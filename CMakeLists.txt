@@ -672,6 +672,7 @@ src/eval/aggregate_lazy.cpp
   src/c_api/parts/pivot_cache.cpp
   src/c_api/parts/pivot_calculated.cpp
   src/c_api/parts/pivot_field.cpp
+  src/c_api/parts/pivot_group.cpp
   src/c_api/parts/pivot_filter.cpp
   src/c_api/parts/pivot_internal.cpp
   src/c_api/parts/pivot_layout.cpp

@@ -1,6 +1,6 @@
 //
-// C ABI - PivotTable field surface (fields, items, date grouping,
-// read-back). Shares helpers with `pivot_table.cpp` via `pivot_internal.h`.
+// C ABI - PivotTable field surface (fields, items, read-back). Grouping lives in
+// `pivot_group.cpp`; shared helpers come from `pivot_internal.h`.
 
 #include <algorithm>
 #include <cstddef>
@@ -15,7 +15,6 @@
 #include "c_api/parts/common.h"
 #include "c_api/parts/pivot_internal.h"
 #include "c_api/parts/struct_v1_sizes.h"
-#include "eval/eval_profile_scope.h"
 #include "pivot/field_grouping.h"
 #include "pivot/field_lookup.h"
 #include "pivot/field_patch.h"
@@ -30,36 +29,30 @@
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_enum_domain;
-using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_limit;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::find_cache;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
-using formulon::c_api::parts::mark_cache_pivots_pending;
+using formulon::c_api::parts::lookup_pivot_field;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::pivot_axis_from_fm;
 using formulon::c_api::parts::pivot_axis_to_fm;
-using formulon::c_api::parts::pivot_calendar_from_fm;
 using formulon::c_api::parts::pivot_count;
 using formulon::c_api::parts::pivot_num_fmt_code;
 using formulon::c_api::parts::pivot_num_fmt_id_text;
 using formulon::c_api::parts::pivot_subtotal_from_fm;
 using formulon::c_api::parts::PivotEdit;
-using formulon::c_api::parts::reproject_edited_pivot;
-using formulon::c_api::parts::resolve_pivot;
 using formulon::c_api::parts::resolve_pivot_checked;
 using formulon::c_api::parts::resolve_pivot_mut;
-using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::set_values_position;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::store_cstr_or_null;
@@ -174,27 +167,6 @@ fm_status_t apply_set_pivot_field_axis(fm_workbook_t* wb, std::size_t sheet_inde
   }
   sync_field_order(*table, static_cast<std::uint32_t>(field_index));
   return edit.commit();
-}
-
-// Resolves `field_index` on a const pivot. Returns 0 with `*out_field` (and
-// `*out_table` when non-NULL) set, or the error status with the binding error
-// populated.
-fm_status_t lookup_pivot_field(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
-                               std::size_t field_index, const formulon::pivot::PivotTable** out_table,
-                               const formulon::pivot::PivotField** out_field) {
-  *out_field = nullptr;
-  const formulon::pivot::PivotTable* table = nullptr;
-  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_index(field_index, table->fields().size(), "field_index"); rc != 0) {
-    return rc;
-  }
-  if (out_table != nullptr) {
-    *out_table = table;
-  }
-  *out_field = &table->fields()[field_index];
-  return 0;
 }
 
 }  // namespace
@@ -339,54 +311,6 @@ fm_status_t apply_clear_pivot_field_items(fm_workbook_t* wb, std::size_t sheet_i
   field->items.clear();
   field->marker_items.clear();
   return edit.commit();
-}
-
-// Grouping edits the shared cache, so every pivot drawing from it is projected
-// right away, each as an edited pivot is. A report that cannot be placed is
-// withheld with `#SPILL!` at its anchor and the grouping succeeds; a
-// projection failure of another kind leaves that report pending.
-fm_status_t apply_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
-                                 const formulon::Expected<void, formulon::Error>& grouped) {
-  if (grouped) {
-    formulon::Workbook& book = wb->workbook();
-    const std::uint32_t cache_id = book.sheet(sheet_index).pivot_tables()[pivot_index]->pivot_cache_id();
-    mark_cache_pivots_pending(book, cache_id);
-    for (std::size_t si = 0; si < book.sheet_count(); ++si) {
-      for (std::size_t pi = 0; pi < book.sheet(si).pivot_tables().size(); ++pi) {
-        const formulon::pivot::PivotTable* table = book.sheet(si).pivot_tables()[pi].get();
-        if (table != nullptr && table->pivot_cache_id() == cache_id) {
-          (void)reproject_edited_pivot(book, si, pi);
-        }
-      }
-    }
-  }
-  return finish_status(grouped);
-}
-
-// Checks the `auto_start` / `auto_end` pair of a grouping record, then reads
-// each bound whose flag is false, which must be finite. A bound that follows
-// the data stays empty and its value is not read.
-fm_status_t read_group_bounds(std::int32_t auto_start, double start_value, std::int32_t auto_end, double end_value,
-                              std::optional<double>* start, std::optional<double>* end) {
-  if (auto rc = check_tristate(auto_start, "auto_start"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_tristate(auto_end, "auto_end"); rc != 0) {
-    return rc;
-  }
-  if (auto_start == FM_TRISTATE_FALSE) {
-    if (auto rc = check_finite(start_value, "start"); rc != 0) {
-      return rc;
-    }
-    *start = start_value;
-  }
-  if (auto_end == FM_TRISTATE_FALSE) {
-    if (auto rc = check_finite(end_value, "end"); rc != 0) {
-      return rc;
-    }
-    *end = end_value;
-  }
-  return 0;
 }
 
 // Refuses an item for shared item `cache_index` when `field` already lists one.
@@ -850,184 +774,6 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_subtotal_functions(fm_workbook_t
   const fm_status_t applied =
       apply_set_pivot_field_subtotal_functions(wb, sheet_index, pivot_index, field_index, functions);
   return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
-}
-
-extern "C" fm_status_t fm_sheet_set_pivot_field_date_group(fm_workbook_t* wb, std::size_t sheet_index,
-                                                           std::size_t pivot_index, std::size_t field_index,
-                                                           const fm_pivot_date_group_t* group) {
-  clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (group == nullptr) {
-    ASSIGN_OR_RETURN_WITH(const auto grouped,
-                          wb->workbook().check_clear_date_group(sheet_index, pivot_index, field_index), set_last_error);
-    // Clearing an ungrouped field changes nothing, so it settles nothing.
-    const auto settle = grouped ? formulon::EditSettle::kWhenCounting : formulon::EditSettle::kNever;
-    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
-      return gate;
-    }
-    const fm_status_t applied =
-        apply_cache_grouping(wb, sheet_index, pivot_index,
-                             formulon::pivot::clear_date_group(wb->workbook(), sheet_index, pivot_index, field_index));
-    return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
-  }
-  if (auto rc = check_record_size(*group); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t rc = check_enum_domain(group->calendar, 0, FM_PIVOT_CALENDAR_JAPANESE, "calendar"); rc != 0) {
-    return rc;
-  }
-  std::optional<double> start;
-  std::optional<double> end;
-  if (auto rc = read_group_bounds(group->auto_start, group->start, group->auto_end, group->end, &start, &end);
-      rc != 0) {
-    return rc;
-  }
-  const formulon::pivot::CalendarSystem calendar =
-      pivot_calendar_from_fm(static_cast<fm_pivot_calendar_t>(group->calendar));
-  if (auto rc = finish_status(wb->workbook().check_date_group(sheet_index, pivot_index, field_index, group->periods,
-                                                              calendar, group->interval_days, start, end));
-      rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied =
-      apply_cache_grouping(wb, sheet_index, pivot_index,
-                           formulon::pivot::set_date_group(wb->workbook(), sheet_index, pivot_index, field_index,
-                                                           group->periods, calendar, group->interval_days, start, end));
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
-}
-
-extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb, std::size_t sheet_index,
-                                                              std::size_t pivot_index, std::size_t field_index,
-                                                              const fm_pivot_numeric_group_t* group) {
-  clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (group == nullptr) {
-    ASSIGN_OR_RETURN_WITH(const auto grouped,
-                          wb->workbook().check_clear_numeric_group(sheet_index, pivot_index, field_index),
-                          set_last_error);
-    // Clearing an ungrouped field changes nothing, so it settles nothing.
-    const auto settle = grouped ? formulon::EditSettle::kWhenCounting : formulon::EditSettle::kNever;
-    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
-      return gate;
-    }
-    // Relisting the field's items collates under the workbook's profile.
-    const formulon::eval::ScopedEvalProfile scope(wb->workbook().excel_profile(), wb->workbook().text_index_unit());
-    const fm_status_t applied = apply_cache_grouping(
-        wb, sheet_index, pivot_index,
-        formulon::pivot::clear_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index));
-    return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
-  }
-  if (auto rc = check_record_size(*group); rc != 0) {
-    return rc;
-  }
-  std::optional<double> start;
-  std::optional<double> end;
-  if (auto rc = read_group_bounds(group->auto_start, group->start, group->auto_end, group->end, &start, &end);
-      rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_finite(group->interval, "interval"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = finish_status(
-          wb->workbook().check_numeric_group(sheet_index, pivot_index, field_index, start, end, group->interval));
-      rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  // Relisting the field's items collates under the workbook's profile.
-  const formulon::eval::ScopedEvalProfile scope(wb->workbook().excel_profile(), wb->workbook().text_index_unit());
-  const fm_status_t applied =
-      apply_cache_grouping(wb, sheet_index, pivot_index,
-                           formulon::pivot::set_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index,
-                                                              start, end, group->interval));
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
-}
-
-extern "C" fm_status_t fm_sheet_get_pivot_field_date_group(const fm_workbook_t* wb, std::size_t sheet_index,
-                                                           std::size_t pivot_index, std::size_t field_index,
-                                                           std::int32_t* out_present, fm_pivot_date_group_t* out) {
-  clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
-  }
-  const formulon::pivot::PivotTable* table = nullptr;
-  const formulon::pivot::PivotField* field = nullptr;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = lookup_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
-    return rc;
-  }
-  if (auto rc = begin_record(out); rc != 0) {
-    return rc;
-  }
-  *out_present = 0;
-  const auto* cache = find_cache(wb->workbook(), table->pivot_cache_id());
-  if (cache != nullptr) {
-    if (const auto state = formulon::pivot::date_group_state(*cache, field_index, wb->workbook().date1904())) {
-      out->periods = state->periods;
-      out->calendar = static_cast<std::int32_t>(state->calendar);
-      out->interval_days = state->interval_days;
-      out->auto_start = tristate_of(state->auto_start);
-      out->start = state->start;
-      out->auto_end = tristate_of(state->auto_end);
-      out->end = state->end;
-      *out_present = 1;
-    }
-  }
-  return 0;
-}
-
-extern "C" fm_status_t fm_sheet_get_pivot_field_numeric_group(const fm_workbook_t* wb, std::size_t sheet_index,
-                                                              std::size_t pivot_index, std::size_t field_index,
-                                                              std::int32_t* out_present,
-                                                              fm_pivot_numeric_group_t* out) {
-  clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
-  }
-  const formulon::pivot::PivotTable* table = nullptr;
-  const formulon::pivot::PivotField* field = nullptr;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = lookup_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
-    return rc;
-  }
-  if (auto rc = begin_record(out); rc != 0) {
-    return rc;
-  }
-  *out_present = 0;
-  const auto* cache = find_cache(wb->workbook(), table->pivot_cache_id());
-  if (cache != nullptr) {
-    if (const auto state = formulon::pivot::numeric_group_state(*cache, field_index)) {
-      out->auto_start = tristate_of(state->auto_start);
-      out->start = state->start;
-      out->auto_end = tristate_of(state->auto_end);
-      out->end = state->end;
-      out->interval = state->interval;
-      *out_present = 1;
-    }
-  }
-  return 0;
 }
 
 extern "C" fm_status_t fm_sheet_get_pivot_field_at(const fm_workbook_t* wb, std::size_t sheet_index,

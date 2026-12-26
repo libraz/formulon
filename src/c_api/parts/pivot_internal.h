@@ -1,7 +1,7 @@
 //
 // Shared private helpers for the pivot-related TUs (`pivot_layout.cpp`,
 // `pivot_cache.cpp`, `pivot_table.cpp`, `pivot_field.cpp`, `pivot_filter.cpp`,
-// `pivot_calculated.cpp`, `pivot_data_field.cpp`, `pivot_options.cpp`).
+// `pivot_calculated.cpp`, `pivot_data_field.cpp`, `pivot_options.cpp`, `pivot_group.cpp`).
 //
 // The pivot mutation surface is split into one TU per cache/table axis; this
 // header holds the helpers that more than one of them needs (mutable-cache
@@ -177,6 +177,13 @@ fm_status_t pivot_count(const fm_workbook_t* wb, std::size_t sheet_index, std::s
 // Newly-added slots are initialised to Blank so existing semantics
 // match the cache reader's behaviour for short rows.
 void grow_record_cells(formulon::pivot::PivotCacheRecord& rec, std::size_t field_index);
+
+// Resolves `field_index` on a const pivot. Returns 0 with `*out_field` (and
+// `*out_table` when non-NULL) set, or the error status with the binding error
+// populated.
+fm_status_t lookup_pivot_field(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                               std::size_t field_index, const formulon::pivot::PivotTable** out_table,
+                               const formulon::pivot::PivotField** out_field);
 
 // The default style the desktop spreadsheet gives a new PivotTable.
 formulon::pivot::PivotStyleInfo new_pivot_style(const formulon::Workbook& book);

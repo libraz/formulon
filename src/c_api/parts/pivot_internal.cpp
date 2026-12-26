@@ -349,6 +349,27 @@ formulon::pivot::PivotStyleInfo new_pivot_style(const formulon::Workbook& book) 
   return style;
 }
 
+// Resolves `field_index` on a const pivot. Returns 0 with `*out_field` (and
+// `*out_table` when non-NULL) set, or the error status with the binding error
+// populated.
+fm_status_t lookup_pivot_field(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                               std::size_t field_index, const formulon::pivot::PivotTable** out_table,
+                               const formulon::pivot::PivotField** out_field) {
+  *out_field = nullptr;
+  const formulon::pivot::PivotTable* table = nullptr;
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_index(field_index, table->fields().size(), "field_index"); rc != 0) {
+    return rc;
+  }
+  if (out_table != nullptr) {
+    *out_table = table;
+  }
+  *out_field = &table->fields()[field_index];
+  return 0;
+}
+
 }  // namespace parts
 }  // namespace c_api
 }  // namespace formulon
