@@ -143,74 +143,97 @@ fm_status_t apply_set_pivot_report_layout(fm_workbook_t* wb, std::size_t sheet_i
   return edit.commit();
 }
 
+using PivotOptionsPatch = fm_pivot_options_patch_t;
+using PivotTableModel = formulon::pivot::PivotTable;
+
+// One boolean option of `fm_pivot_options_patch_t`: its patch members, the model setter and the field name reported.
+struct PivotFlagRow {
+  fm_patch_op_t PivotOptionsPatch::*op;
+  std::int32_t PivotOptionsPatch::*value;
+  void (PivotTableModel::*set)(bool);
+  const char* field;
+};
+
+const PivotFlagRow kPivotFlagRows[] = {
+    {&PivotOptionsPatch::show_error_op, &PivotOptionsPatch::show_error, &PivotTableModel::set_show_error, "show_error"},
+    {&PivotOptionsPatch::show_missing_op, &PivotOptionsPatch::show_missing, &PivotTableModel::set_show_missing,
+     "show_missing"},
+    {&PivotOptionsPatch::show_headers_op, &PivotOptionsPatch::show_headers, &PivotTableModel::set_show_headers,
+     "show_headers"},
+    {&PivotOptionsPatch::show_drill_op, &PivotOptionsPatch::show_drill, &PivotTableModel::set_show_drill, "show_drill"},
+    {&PivotOptionsPatch::show_data_tips_op, &PivotOptionsPatch::show_data_tips, &PivotTableModel::set_show_data_tips,
+     "show_data_tips"},
+    {&PivotOptionsPatch::grid_drop_zones_op, &PivotOptionsPatch::grid_drop_zones, &PivotTableModel::set_grid_drop_zones,
+     "grid_drop_zones"},
+    {&PivotOptionsPatch::show_empty_row_op, &PivotOptionsPatch::show_empty_row, &PivotTableModel::set_show_empty_row,
+     "show_empty_row"},
+    {&PivotOptionsPatch::show_empty_column_op, &PivotOptionsPatch::show_empty_column,
+     &PivotTableModel::set_show_empty_col, "show_empty_column"},
+    {&PivotOptionsPatch::show_data_drop_down_op, &PivotOptionsPatch::show_data_drop_down,
+     &PivotTableModel::set_show_data_drop_down, "show_data_drop_down"},
+    {&PivotOptionsPatch::print_drill_op, &PivotOptionsPatch::print_drill, &PivotTableModel::set_print_drill,
+     "print_drill"},
+    {&PivotOptionsPatch::field_print_titles_op, &PivotOptionsPatch::field_print_titles,
+     &PivotTableModel::set_field_print_titles, "field_print_titles"},
+    {&PivotOptionsPatch::item_print_titles_op, &PivotOptionsPatch::item_print_titles,
+     &PivotTableModel::set_item_print_titles, "item_print_titles"},
+    {&PivotOptionsPatch::merge_item_op, &PivotOptionsPatch::merge_item, &PivotTableModel::set_merge_item, "merge_item"},
+    {&PivotOptionsPatch::page_over_then_down_op, &PivotOptionsPatch::page_over_then_down,
+     &PivotTableModel::set_page_over_then_down, "page_over_then_down"},
+    {&PivotOptionsPatch::multiple_field_filters_op, &PivotOptionsPatch::multiple_field_filters,
+     &PivotTableModel::set_multiple_field_filters, "multiple_field_filters"},
+    {&PivotOptionsPatch::preserve_formatting_op, &PivotOptionsPatch::preserve_formatting,
+     &PivotTableModel::set_preserve_formatting, "preserve_formatting"},
+    {&PivotOptionsPatch::custom_list_sort_op, &PivotOptionsPatch::custom_list_sort,
+     &PivotTableModel::set_custom_list_sort, "custom_list_sort"},
+    {&PivotOptionsPatch::auto_formatting_op, &PivotOptionsPatch::auto_formatting, &PivotTableModel::set_auto_formatting,
+     "auto_formatting"},
+    {&PivotOptionsPatch::enable_drill_op, &PivotOptionsPatch::enable_drill, &PivotTableModel::set_enable_drill,
+     "enable_drill"},
+};
+
+// One clearable string option of `fm_pivot_options_patch_t`. `capped` rows are limited to `kMaxPivotNameUnits` UTF-16
+// units; `set` stores the resolved text, where an unset option is `std::nullopt`.
+struct PivotTextRow {
+  fm_patch_op_t PivotOptionsPatch::*op;
+  const char* PivotOptionsPatch::*value;
+  bool capped;
+  const char* field;
+  void (*set)(PivotTableModel&, std::optional<std::string>);
+};
+
+const PivotTextRow kPivotTextRows[] = {
+    {&PivotOptionsPatch::error_caption_op, &PivotOptionsPatch::error_caption, true, "error_caption",
+     [](PivotTableModel& table, std::optional<std::string> text) { table.set_error_caption(std::move(text)); }},
+    {&PivotOptionsPatch::missing_caption_op, &PivotOptionsPatch::missing_caption, true, "missing_caption",
+     [](PivotTableModel& table, std::optional<std::string> text) { table.set_missing_caption(std::move(text)); }},
+    {&PivotOptionsPatch::alt_text_op, &PivotOptionsPatch::alt_text, true, "alt_text",
+     [](PivotTableModel& table, std::optional<std::string> text) { table.set_alt_text(text.value_or(std::string())); }},
+    {&PivotOptionsPatch::alt_text_summary_op, &PivotOptionsPatch::alt_text_summary, false, "alt_text_summary",
+     [](PivotTableModel& table, std::optional<std::string> text) {
+       table.set_alt_text_summary(text.value_or(std::string()));
+     }},
+    {&PivotOptionsPatch::grand_total_caption_op, &PivotOptionsPatch::grand_total_caption, true, "grand_total_caption",
+     [](PivotTableModel& table, std::optional<std::string> text) { table.set_grand_total_caption(std::move(text)); }},
+};
+
 fm_status_t apply_update_pivot_options(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                        const fm_pivot_options_patch_t& o) {
   formulon::pivot::PivotTable* table = nullptr;
   if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  using Table = formulon::pivot::PivotTable;
-  struct FlagField {
-    fm_patch_op_t op;
-    std::int32_t value;
-    void (Table::*set)(bool);
-  };
-  const FlagField flags[] = {
-      {o.show_error_op, o.show_error, &Table::set_show_error},
-      {o.show_missing_op, o.show_missing, &Table::set_show_missing},
-      {o.show_headers_op, o.show_headers, &Table::set_show_headers},
-      {o.show_drill_op, o.show_drill, &Table::set_show_drill},
-      {o.show_data_tips_op, o.show_data_tips, &Table::set_show_data_tips},
-      {o.grid_drop_zones_op, o.grid_drop_zones, &Table::set_grid_drop_zones},
-      {o.show_empty_row_op, o.show_empty_row, &Table::set_show_empty_row},
-      {o.show_empty_column_op, o.show_empty_column, &Table::set_show_empty_col},
-      {o.show_data_drop_down_op, o.show_data_drop_down, &Table::set_show_data_drop_down},
-      {o.print_drill_op, o.print_drill, &Table::set_print_drill},
-      {o.field_print_titles_op, o.field_print_titles, &Table::set_field_print_titles},
-      {o.item_print_titles_op, o.item_print_titles, &Table::set_item_print_titles},
-      {o.merge_item_op, o.merge_item, &Table::set_merge_item},
-      {o.page_over_then_down_op, o.page_over_then_down, &Table::set_page_over_then_down},
-      {o.multiple_field_filters_op, o.multiple_field_filters, &Table::set_multiple_field_filters},
-      {o.preserve_formatting_op, o.preserve_formatting, &Table::set_preserve_formatting},
-      {o.custom_list_sort_op, o.custom_list_sort, &Table::set_custom_list_sort},
-      {o.auto_formatting_op, o.auto_formatting, &Table::set_auto_formatting},
-      {o.enable_drill_op, o.enable_drill, &Table::set_enable_drill},
-  };
-  struct TextField {
-    fm_patch_op_t op;
-    const char* value;
-  };
-  const TextField texts[] = {
-      {o.error_caption_op, o.error_caption},
-      {o.missing_caption_op, o.missing_caption},
-      {o.alt_text_op, o.alt_text},
-      {o.alt_text_summary_op, o.alt_text_summary},
-      {o.grand_total_caption_op, o.grand_total_caption},
-  };
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  for (const FlagField& flag : flags) {
-    if (flag.op == FM_PATCH_OP_SET) {
-      (table->*flag.set)(flag.value != 0);
+  for (const PivotFlagRow& flag : kPivotFlagRows) {
+    if (o.*flag.op == FM_PATCH_OP_SET) {
+      (table->*flag.set)(o.*flag.value != 0);
     }
   }
   // CLEAR and SET of "" both unset a string option.
-  const auto next_text = [](const TextField& text) {
-    return text.op == FM_PATCH_OP_SET ? optional_text(text.value) : std::nullopt;
-  };
-  if (texts[0].op != FM_PATCH_OP_KEEP) {
-    table->set_error_caption(next_text(texts[0]));
-  }
-  if (texts[1].op != FM_PATCH_OP_KEEP) {
-    table->set_missing_caption(next_text(texts[1]));
-  }
-  if (texts[2].op != FM_PATCH_OP_KEEP) {
-    table->set_alt_text(next_text(texts[2]).value_or(std::string()));
-  }
-  if (texts[3].op != FM_PATCH_OP_KEEP) {
-    table->set_alt_text_summary(next_text(texts[3]).value_or(std::string()));
-  }
-  if (texts[4].op != FM_PATCH_OP_KEEP) {
-    table->set_grand_total_caption(next_text(texts[4]));
+  for (const PivotTextRow& text : kPivotTextRows) {
+    if (o.*text.op != FM_PATCH_OP_KEEP) {
+      text.set(*table, o.*text.op == FM_PATCH_OP_SET ? optional_text(o.*text.value) : std::nullopt);
+    }
   }
   if (o.indent_op == FM_PATCH_OP_SET && !formulon::c_api::parts::is_held_setting(o.indent, table->indent())) {
     table->set_indent(static_cast<std::uint32_t>(o.indent));
@@ -1063,74 +1086,34 @@ extern "C" fm_status_t fm_sheet_update_pivot_options(fm_workbook_t* wb, std::siz
     return rc;
   }
   const fm_pivot_options_patch_t& o = *patch;
-  using Table = formulon::pivot::PivotTable;
-  struct FlagField {
-    fm_patch_op_t op;
-    std::int32_t value;
-    void (Table::*set)(bool);
-    const char* field;
-  };
-  const FlagField flags[] = {
-      {o.show_error_op, o.show_error, &Table::set_show_error, "show_error"},
-      {o.show_missing_op, o.show_missing, &Table::set_show_missing, "show_missing"},
-      {o.show_headers_op, o.show_headers, &Table::set_show_headers, "show_headers"},
-      {o.show_drill_op, o.show_drill, &Table::set_show_drill, "show_drill"},
-      {o.show_data_tips_op, o.show_data_tips, &Table::set_show_data_tips, "show_data_tips"},
-      {o.grid_drop_zones_op, o.grid_drop_zones, &Table::set_grid_drop_zones, "grid_drop_zones"},
-      {o.show_empty_row_op, o.show_empty_row, &Table::set_show_empty_row, "show_empty_row"},
-      {o.show_empty_column_op, o.show_empty_column, &Table::set_show_empty_col, "show_empty_column"},
-      {o.show_data_drop_down_op, o.show_data_drop_down, &Table::set_show_data_drop_down, "show_data_drop_down"},
-      {o.print_drill_op, o.print_drill, &Table::set_print_drill, "print_drill"},
-      {o.field_print_titles_op, o.field_print_titles, &Table::set_field_print_titles, "field_print_titles"},
-      {o.item_print_titles_op, o.item_print_titles, &Table::set_item_print_titles, "item_print_titles"},
-      {o.merge_item_op, o.merge_item, &Table::set_merge_item, "merge_item"},
-      {o.page_over_then_down_op, o.page_over_then_down, &Table::set_page_over_then_down, "page_over_then_down"},
-      {o.multiple_field_filters_op, o.multiple_field_filters, &Table::set_multiple_field_filters,
-       "multiple_field_filters"},
-      {o.preserve_formatting_op, o.preserve_formatting, &Table::set_preserve_formatting, "preserve_formatting"},
-      {o.custom_list_sort_op, o.custom_list_sort, &Table::set_custom_list_sort, "custom_list_sort"},
-      {o.auto_formatting_op, o.auto_formatting, &Table::set_auto_formatting, "auto_formatting"},
-      {o.enable_drill_op, o.enable_drill, &Table::set_enable_drill, "enable_drill"},
-  };
-  struct TextField {
-    fm_patch_op_t op;
-    const char* value;
-    bool capped;
-    const char* field;
-  };
-  const TextField texts[] = {
-      {o.error_caption_op, o.error_caption, true, "error_caption"},
-      {o.missing_caption_op, o.missing_caption, true, "missing_caption"},
-      {o.alt_text_op, o.alt_text, true, "alt_text"},
-      {o.alt_text_summary_op, o.alt_text_summary, false, "alt_text_summary"},
-      {o.grand_total_caption_op, o.grand_total_caption, true, "grand_total_caption"},
-  };
   // The whole patch is checked before anything changes; only the five strings are clearable.
   bool changes = false;
-  for (const FlagField& flag : flags) {
-    if (auto rc = check_patch_op(flag.op, flag.field, false); rc != 0) {
+  for (const PivotFlagRow& flag : kPivotFlagRows) {
+    if (auto rc = check_patch_op(o.*flag.op, flag.field, false); rc != 0) {
       return rc;
     }
-    changes = changes || flag.op == FM_PATCH_OP_SET;
+    changes = changes || o.*flag.op == FM_PATCH_OP_SET;
   }
-  for (const TextField& text : texts) {
-    if (auto rc = check_patch_op(text.op, text.field, true); rc != 0) {
+  for (const PivotTextRow& text : kPivotTextRows) {
+    const fm_patch_op_t op = o.*text.op;
+    const char* const value = o.*text.value;
+    if (auto rc = check_patch_op(op, text.field, true); rc != 0) {
       return rc;
     }
-    if (text.op == FM_PATCH_OP_SET) {
-      if (text.value == nullptr) {
+    if (op == FM_PATCH_OP_SET) {
+      if (value == nullptr) {
         return null_field(text.field);
       }
-      if (auto rc = check_utf8(text.value, "field", text.field); rc != 0) {
+      if (auto rc = check_utf8(value, "field", text.field); rc != 0) {
         return rc;
       }
-      if (text.capped && formulon::utf16_units_in(text.value) > kMaxPivotNameUnits) {
+      if (text.capped && formulon::utf16_units_in(value) > kMaxPivotNameUnits) {
         return invalid_argument(
             (std::string(text.field) + " must be at most " + std::to_string(kMaxPivotNameUnits) + " UTF-16 units")
                 .c_str());
       }
     }
-    changes = changes || text.op != FM_PATCH_OP_KEEP;
+    changes = changes || op != FM_PATCH_OP_KEEP;
   }
   for (const auto& [op, value, current, max, field] :
        {std::tuple<fm_patch_op_t, std::int32_t, std::uint32_t, std::int32_t, const char*>{
