@@ -1700,7 +1700,8 @@ class Workbook {
 
   /// Replaces the bytes of the passthrough part at `path`, leaving its
   /// content type untouched. Returns `kInvalidArgument` when no such part
-  /// exists.
+  /// exists, or when the part records shared-string references (an opaque
+  /// sheet's), since the record was taken from the source table at load.
   Expected<void, Error> replace_passthrough_part(std::string_view path, std::vector<std::uint8_t> bytes);
 
   /// Registers a workbook-level relationship of `type` to the package part

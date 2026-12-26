@@ -32,9 +32,22 @@
 #include <utility>
 #include <vector>
 
+#include "phonetic.h"
 #include "utils/index_sort.h"
 
 namespace formulon {
+
+/// A `t="s"` index a verbatim sheet part stores, with the shared-string item it named in the source table.
+struct PassthroughSharedString {
+  std::uint32_t index = 0;
+  /// The cells of the part that store this index.
+  std::uint32_t references = 0;
+  /// False for an index past the source table, which read as blank.
+  bool resolved = false;
+  std::string text;
+  std::vector<PhoneticRun> phonetic;
+  PhoneticProperties phonetic_props;
+};
 
 /// One Override-listed part the reader did not consume.
 ///
@@ -101,6 +114,8 @@ struct PassthroughPart {
   /// after load. A save whose dxf references differ renumbers the part's dxf
   /// list in place; an equal one leaves the part untouched.
   std::optional<std::uint64_t> dxf_reference_fingerprint;
+  /// For an opaque sheet's part: each shared-string index its cells store, ascending, once each.
+  std::vector<PassthroughSharedString> shared_strings;
 
   /// Whether the part is published as a passthrough: one the reader kept
   /// without modelling it. A retained original of modelled state is the

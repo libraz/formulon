@@ -14,6 +14,7 @@
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
+#include "io/ooxml/shared_strings_writer.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
@@ -171,6 +172,171 @@ TEST(MacroSheetReference, AnXlsxSaveKeepsTheMacroSheetSharedStrings) {
     ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
     EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt")) << worksheet_text;
   }
+}
+
+// The fixture with t="s" cells after B1 on the macro sheet, each naming `indices[k]` of the one-entry source table.
+std::vector<std::uint8_t> WithStringIndexCells(const std::vector<const char*>& indices) {
+  const std::vector<std::uint8_t> input = FixtureBytes();
+  std::string part;
+  EXPECT_TRUE(test::extract_part(io::ByteSpan{input.data(), input.size()}, "xl/macrosheets/sheet1.xml", &part));
+  const std::string cell = "<c r=\"B1\"><v>1</v></c>";
+  std::string added;
+  char column = 'C';
+  for (const char* index : indices) {
+    added.append("<c r=\"").append(1U, column++).append("1\" t=\"s\"><v>").append(index).append("</v></c>");
+  }
+  part.insert(part.find(cell) + cell.size(), added);
+  return test::replace_part(io::ByteSpan{input.data(), input.size()}, "xl/macrosheets/sheet1.xml", part);
+}
+
+std::string SavedSst(const std::vector<std::uint8_t>& saved) {
+  std::string sst;
+  EXPECT_TRUE(test::extract_part(test::span_of(saved), "xl/sharedStrings.xml", &sst));
+  return sst;
+}
+
+std::size_t SiCount(const std::string& sst) {
+  std::size_t n = 0;
+  for (std::size_t at = sst.find("<si>"); at != std::string::npos; at = sst.find("<si>", at + 1U)) {
+    ++n;
+  }
+  return n;
+}
+
+// A macro sheet index past the source table reads as blank; a save adding no string keeps it past the rebuilt table
+// without sizing the table to it.
+TEST(MacroSheetReference, AnXlsxSaveDoesNotSizeTheSharedStringsToAnIndexPastTheTable) {
+  for (const char* index : {"1", "100000", "4294967295"}) {
+    auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells({index})));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    EXPECT_EQ(loaded.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::blank()) << index;
+    auto saved = io::write_ooxml(loaded.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    const std::string sst = SavedSst(saved.value());
+    EXPECT_NE(sst.find("count=\"2\" uniqueCount=\"1\""), std::string::npos) << index << " " << sst.substr(0, 200);
+    EXPECT_EQ(SiCount(sst), 1U) << index;
+    auto back = io::read_ooxml(test::span_of(saved.value()));
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt")) << index;
+    EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::blank()) << index;
+  }
+}
+
+// A string added elsewhere never takes a slot a macro sheet cell names past the source table: the table writes an
+// empty entry there, so the cell reads an empty string once the table grows past it.
+TEST(MacroSheetReference, AStringAddedOnSaveDoesNotTakeAReservedIndex) {
+  struct Case {
+    std::vector<const char*> indices;
+    std::size_t reserved;
+  };
+  const Case cases[] = {{{"1"}, 1U}, {{"1", "2"}, 2U}, {{"2", "1", "2"}, 2U}};
+  for (const Case& c : cases) {
+    auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells(c.indices)));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    Workbook& wb = loaded.value().workbook;
+    wb.sheet(0).set_cell_text(0U, 0U, "new");
+    auto saved = io::write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    const std::string sst = SavedSst(saved.value());
+    EXPECT_NE(sst.find("uniqueCount=\"" + std::to_string(SiCount(sst)) + "\""), std::string::npos) << sst;
+    auto back = io::read_ooxml(test::span_of(saved.value()));
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    const Workbook& reopened = back.value().workbook;
+    EXPECT_EQ(reopened.sheet(0).resolve_cell_value(0U, 0U), Value::text("new")) << c.reserved;
+    EXPECT_EQ(reopened.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt")) << c.reserved;
+    for (std::uint32_t k = 0; k < c.indices.size(); ++k) {
+      EXPECT_EQ(reopened.sheet(1).resolve_cell_value(0U, 2U + k), Value::text("")) << c.reserved << " cell " << k;
+    }
+  }
+}
+
+// An edit to a macro sheet cell does not reach its verbatim part, so the save pins and reserves the indices the part
+// stores from the source table as read: an edited out-of-range cell does not size the table, and an edited in-range
+// cell leaves its slot holding the source text.
+TEST(MacroSheetReference, AnEditedMacroSheetCellDoesNotChangeTheSlotItsPartNames) {
+  for (const char* index : {"100000", "4294967295"}) {
+    auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells({index})));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    Workbook& wb = loaded.value().workbook;
+    wb.sheet(1).set_cell_text(0U, 2U, "x");
+    auto saved = io::write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    const std::string sst = SavedSst(saved.value());
+    EXPECT_NE(sst.find("count=\"2\" uniqueCount=\"1\""), std::string::npos) << index << " " << sst.substr(0, 200);
+    auto back = io::read_ooxml(test::span_of(saved.value()));
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::blank()) << index;
+  }
+  auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells({"0"})));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  wb.sheet(1).set_cell_text(1U, 0U, "edited");
+  auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const std::string sst = SavedSst(saved.value());
+  EXPECT_EQ(SiCount(sst), 1U) << sst;
+  EXPECT_EQ(sst.find("edited"), std::string::npos) << sst;
+  auto back = io::read_ooxml(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt"));
+  EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::text("txt"));
+}
+
+// A dialog sheet loads no cells, so its t="s" cells (A2 names "txt") keep their text only through the part's record.
+TEST(MacroSheetReference, ADialogSheetKeepsItsSharedStringTextThroughAnXlsxSave) {
+  const std::vector<std::uint8_t> input = FixtureBytes();
+  std::string rels;
+  ASSERT_TRUE(test::extract_part(io::ByteSpan{input.data(), input.size()}, "xl/_rels/workbook.xml.rels", &rels));
+  const std::string macro = "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet";
+  ASSERT_NE(rels.find(macro), std::string::npos);
+  rels.replace(rels.find(macro), macro.size(),
+               "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet");
+  const std::vector<std::uint8_t> dialog =
+      test::replace_part(io::ByteSpan{input.data(), input.size()}, "xl/_rels/workbook.xml.rels", rels);
+  auto loaded = io::read_ooxml(test::span_of(dialog));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_EQ(loaded.value().workbook.sheet(1).kind(), SheetKind::kDialogsheet);
+  auto saved = io::write_ooxml(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const std::string sst = SavedSst(saved.value());
+  EXPECT_EQ(SiCount(sst), 1U) << sst;
+  EXPECT_NE(sst.find(">txt</t></si>"), std::string::npos) << sst;
+}
+
+// The macro sheet part's shared-string record cannot go stale: replacing its bytes is refused and the part is kept.
+TEST(MacroSheetReference, AMacroSheetPartWithStringCellsCannotBeReplaced) {
+  auto loaded = io::read_ooxml(test::span_of(WithStringIndexCells({"0"})));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  const std::string replacement = "<worksheet/>";
+  const auto replaced = wb.replace_passthrough_part("xl/macrosheets/sheet1.xml",
+                                                    std::vector<std::uint8_t>(replacement.begin(), replacement.end()));
+  ASSERT_FALSE(static_cast<bool>(replaced));
+  EXPECT_EQ(replaced.error().code, FormulonErrorCode::kInvalidArgument);
+  auto saved = io::write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto back = io::read_ooxml(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  EXPECT_EQ(back.value().workbook.sheet(1).resolve_cell_value(0U, 2U), Value::text("txt"));
+}
+
+// An append that would take a reserved slot writes an empty entry there first, however many reserved slots follow.
+TEST(MacroSheetReference, SharedStringsSkipReservedSlots) {
+  io::SharedStrings table;
+  table.reserve(0U);
+  table.reserve(1U);
+  table.reserve(3U);
+  table.reserve(3U);
+  table.reserve(4294967295U);
+  EXPECT_TRUE(table.empty());
+  EXPECT_EQ(table.intern("a", {}, {}), 2U);
+  EXPECT_EQ(table.intern("b", {}, {}), 4U);
+  EXPECT_EQ(table.intern("a", {}, {}), 2U);
+  ASSERT_EQ(table.entries().size(), 5U);
+  EXPECT_EQ(table.entries()[0].text, "");
+  EXPECT_EQ(table.entries()[1].text, "");
+  EXPECT_EQ(table.entries()[3].text, "");
+  EXPECT_EQ(table.total_count(), 8U);
 }
 
 // An .xlsb save writes a macro sheet read from .xlsx as a worksheet holding its stored values.

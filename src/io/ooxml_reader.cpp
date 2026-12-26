@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <cstring>
 #include <deque>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -69,6 +70,7 @@
 #include "io/workbook_kind_ooxml.h"
 #include "io/xlsb/chartsheet_records.h"
 #include "io/xml_utils.h"
+#include "io/xsd_int.h"
 #include "io/zip_reader.h"
 #include "passthrough_part.h"
 #include "pivot/pivot_cache.h"
@@ -856,6 +858,49 @@ static void MarkLoadedDynamicArrays(ZipReader& zip, Workbook& wb, const std::vec
   }
 }
 
+/// Records on each opaque sheet's verbatim part the shared-string items its `t="s"` cells name in the source table, so
+/// a save keeps those indices naming the same text whatever the model's cells hold by then.
+static void RecordOpaqueSheetStrings(const Workbook& wb, const SharedStringTable& sst,
+                                     std::vector<PassthroughPart>& parts) {
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    const std::string& path = wb.sheet(i).opaque_ooxml_part_path();
+    if (path.empty() || !strings::ends_with(path, ".xml")) {
+      continue;
+    }
+    const auto part =
+        std::find_if(parts.begin(), parts.end(), [&path](const PassthroughPart& p) { return p.path == path; });
+    pugi::xml_document doc;
+    if (part == parts.end() || !load_xml_part(doc, part->bytes, "ooxml_reader", path, kNsSpreadsheetMl)) {
+      continue;
+    }
+    std::map<std::uint32_t, PassthroughSharedString> named;
+    for (const pugi::xml_node row : doc.document_element().child("sheetData").children("row")) {
+      for (const pugi::xml_node c : row.children("c")) {
+        std::uint32_t index = 0;
+        if (std::string_view(c.attribute("t").value()) != "s" || !parse_xsd_nonneg_int(c.child_value("v"), &index)) {
+          continue;
+        }
+        const auto [it, added] = named.try_emplace(index);
+        PassthroughSharedString& entry = it->second;
+        ++entry.references;
+        if (added) {
+          entry.index = index;
+          if (index < sst.entries.size()) {
+            entry.resolved = true;
+            entry.text = std::string(sst.entries[index]);
+            entry.phonetic = sst.phonetic_for_entries[index];
+            entry.phonetic_props = sst.phonetic_props_for_entries[index];
+          }
+        }
+      }
+    }
+    part->shared_strings.clear();
+    for (auto& [index, entry] : named) {
+      part->shared_strings.push_back(std::move(entry));
+    }
+  }
+}
+
 /// Reads an opaque sheet's cached state: a chartsheet's drawing link, or a macrosheet's cached cell values.
 /// The raw part stays unconsumed so it flows into passthrough.
 static Expected<void, Error> ReadOpaqueSheet(ZipReader& zip, Workbook& wb, std::size_t i,
@@ -1274,6 +1319,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
 
   // Stable order so callers / tests can compare deterministically.
   sort_passthrough_parts(unknown_parts);
+  RecordOpaqueSheetStrings(wb, sst, unknown_parts);
   mark_model_derived_parts(wb, unknown_parts);
   MarkUnmodelledPivotParts(unmodelled_pivot_parts, unknown_parts);
 

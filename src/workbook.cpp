@@ -216,6 +216,10 @@ Expected<void, Error> Workbook::erase_passthrough_parts(std::vector<std::uint8_t
 Expected<void, Error> Workbook::replace_passthrough_part(std::string_view path, std::vector<std::uint8_t> bytes) {
   for (PassthroughPart& existing : passthrough_parts_) {
     if (existing.path == path) {
+      if (!existing.shared_strings.empty()) {
+        return make_error(FormulonErrorCode::kInvalidArgument, "The part's shared-string references cannot be replaced",
+                          "path=" + std::string(path));
+      }
       existing.bytes = std::move(bytes);
       return Expected<void, Error>::Ok();
     }

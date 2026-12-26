@@ -5,6 +5,7 @@
 #define FORMULON_IO_OOXML_SHARED_STRINGS_WRITER_H_
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -36,6 +37,10 @@ class SharedStrings {
   /// yet become empty strings. Called before any `intern`.
   void pin(std::uint32_t index, std::string_view text, const std::vector<PhoneticRun>& phonetic,
            PhoneticProperties phonetic_props);
+  /// Counts a `t="s"` reference a verbatim part holds past the source table, which read as blank. The slot stays
+  /// empty: an append that would take it writes an empty entry there first. Called before any `intern`.
+  void reserve(std::uint32_t index);
+
   bool empty() const noexcept { return entries_.empty(); }
   std::uint32_t total_count() const noexcept { return total_count_; }
   const std::vector<SharedStringEntry>& entries() const noexcept { return entries_; }
@@ -43,6 +48,7 @@ class SharedStrings {
  private:
   std::uint32_t total_count_ = 0;
   std::vector<SharedStringEntry> entries_;
+  std::set<std::uint32_t> reserved_;
   std::unordered_map<std::string, std::uint32_t> index_;
 };
 

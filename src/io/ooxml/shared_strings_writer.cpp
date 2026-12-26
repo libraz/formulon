@@ -14,14 +14,10 @@
 #include "io/phonetic_pr.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
-#include "io/xsd_int.h"
 #include "passthrough_part.h"
 #include "phonetic.h"
-#include "pugixml.hpp"
 #include "sheet.h"
-#include "utils/a1_ref.h"
 #include "utils/index_sort.h"
-#include "utils/strings.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -67,6 +63,9 @@ std::uint32_t SharedStrings::intern(std::string_view text, const std::vector<Pho
   if (found != index_.end()) {
     return found->second;
   }
+  while (reserved_.count(static_cast<std::uint32_t>(entries_.size())) != 0U) {
+    entries_.emplace_back();
+  }
   const std::uint32_t index = static_cast<std::uint32_t>(entries_.size());
   entries_.push_back(SharedStringEntry{std::string(text), phonetic, phonetic_props});
   index_.emplace(std::move(key), index);
@@ -81,6 +80,11 @@ std::uint32_t SharedStrings::index_of(std::string_view text, const std::vector<P
   // Keep the writer exception-free even if a future caller violates that
   // internal ordering contract.
   return found == index_.end() ? 0U : found->second;
+}
+
+void SharedStrings::reserve(std::uint32_t index) {
+  ++total_count_;
+  reserved_.insert(index);
 }
 
 void SharedStrings::pin(std::uint32_t index, std::string_view text, const std::vector<PhoneticRun>& phonetic,
@@ -98,29 +102,20 @@ void SharedStrings::pin(std::uint32_t index, std::string_view text, const std::v
 
 namespace {
 
-/// Pins the strings an opaque sheet's verbatim part names through `t="s"` cells at the indices it stores, taking
-/// each cell's text from the model, so the part still resolves against the rebuilt table.
+/// Pins the strings an opaque sheet's verbatim part names through `t="s"` cells at the indices it stores, each with the
+/// source table's text as read, so the part still resolves against the rebuilt table. An index past the source table
+/// is reserved: the table never grows to it.
 void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedStrings& table) {
   const PassthroughPart* part = ooxml::find_passthrough_part(workbook, sheet.opaque_ooxml_part_path());
-  pugi::xml_document doc;
-  if (part == nullptr || !strings::ends_with(part->path, ".xml") ||
-      !load_xml_part(doc, part->bytes, "shared_strings_writer", part->path, kNsSpreadsheetMl)) {
+  if (part == nullptr) {
     return;
   }
-  for (const pugi::xml_node row : doc.document_element().child("sheetData").children("row")) {
-    for (const pugi::xml_node c : row.children("c")) {
-      std::uint32_t index = 0;
-      std::uint32_t r = 0;
-      std::uint32_t col = 0;
-      if (std::string_view(c.attribute("t").value()) != "s" || !parse_xsd_nonneg_int(c.child_value("v"), &index) ||
-          !a1::parse_a1_ref(c.attribute("r").value(), &r, &col)) {
-        continue;
-      }
-      const Cell* cell = sheet.cell_at(r, col);
-      if (cell != nullptr && cell->cached_value.is_text()) {
-        table.pin(index, cell->cached_value.as_text(), cell->phonetic_runs, cell->phonetic_props);
+  for (const PassthroughSharedString& named : part->shared_strings) {
+    for (std::uint32_t k = 0; k < named.references; ++k) {
+      if (named.resolved) {
+        table.pin(named.index, named.text, named.phonetic, named.phonetic_props);
       } else {
-        table.pin(index, std::string_view{}, {}, PhoneticProperties{});
+        table.reserve(named.index);
       }
     }
   }
