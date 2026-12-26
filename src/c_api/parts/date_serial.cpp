@@ -17,8 +17,13 @@ namespace {
 constexpr double kSecondsPerDay = static_cast<double>(formulon::date_time::kSecondsPerDay);
 constexpr double kGhostDaySerial = 60.0;
 
+// The nonexistent 1900-02-29 of the 1900 date system.
+bool is_ghost_day(const fm_civil_time_t& c, bool date1904) {
+  return !date1904 && c.year == 1900 && c.month == 2 && c.day == 29;
+}
+
 bool in_civil_range(const fm_civil_time_t& c, bool date1904) {
-  const bool ghost_day = !date1904 && c.year == 1900 && c.month == 2 && c.day == 29;
+  const bool ghost_day = is_ghost_day(c, date1904);
   if (date1904 && c.year < 1904) {
     return false;
   }
@@ -37,7 +42,7 @@ extern "C" fm_status_t fm_convert_civil_to_serial(const fm_civil_time_t* civil, 
   if (!in_civil_range(*civil, is_1904)) {
     return invalid_argument("civil field out of range");
   }
-  const bool ghost_day = !is_1904 && civil->year == 1900 && civil->month == 2 && civil->day == 29;
+  const bool ghost_day = is_ghost_day(*civil, is_1904);
   const double day = ghost_day ? kGhostDaySerial
                                : formulon::date_time::serial_from_ymd(civil->year, static_cast<unsigned>(civil->month),
                                                                       static_cast<unsigned>(civil->day), is_1904);
