@@ -116,7 +116,7 @@ CellXf hyperlink_cell_xf(const StylesTable& styles, std::uint32_t base, std::uin
 /// merge hides.
 bool takes_link_text(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
   const Cell* cell = sheet.cell_at(row, col);
-  if (cell != nullptr && (!cell->formula_text.empty() || !cell->cached_value.is_blank())) {
+  if (cell != nullptr && has_cell_content(*cell)) {
     return false;
   }
   if (!sheet.resolve_cell_value(row, col).is_blank()) {

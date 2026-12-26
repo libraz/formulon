@@ -145,6 +145,11 @@ struct Cell {
         uncalculated_since_entry(false) {}
 };
 
+/// A stored cell is content when it has a formula or a non-blank value.
+inline bool has_cell_content(const Cell& cell) noexcept {
+  return !cell.formula_text.empty() || !cell.cached_value.is_blank();
+}
+
 }  // namespace formulon
 
 #endif  // FORMULON_CELL_H_

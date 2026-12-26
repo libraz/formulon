@@ -23,7 +23,7 @@ constexpr std::uint32_t kSpillBlockerProbeCells = 64U;
 }  // namespace
 
 bool blocks_spill(const Cell* cell) noexcept {
-  return cell != nullptr && (!cell->formula_text.empty() || !cell->cached_value.is_blank());
+  return cell != nullptr && has_cell_content(*cell);
 }
 
 SpillTarget::SpillTarget(const Sheet& sheet, std::uint32_t target_row, std::uint32_t target_col) noexcept

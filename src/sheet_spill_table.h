@@ -234,11 +234,6 @@ inline std::size_t SpillCellIndex(const SpillRegion& region, std::uint32_t row, 
          static_cast<std::size_t>(col - region.anchor_col);
 }
 
-/// A stored cell is content when it has a formula or a non-blank value.
-inline bool has_cell_content(const Cell& cell) noexcept {
-  return !cell.formula_text.empty() || !cell.cached_value.is_blank();
-}
-
 /// Returns the committed region whose rectangle contains `(row, col)`, anchor
 /// included, or null. Callers hold the spill mutex.
 inline const SpillRegion* find_region_covering(const SpillTable& table, std::uint32_t row, std::uint32_t col) {

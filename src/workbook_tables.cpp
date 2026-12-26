@@ -979,8 +979,7 @@ bool cell_is_date_value(const StylesTable& styles, const CellXf* xf, ExcelProfil
 
 bool cell_is_occupied(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
   const Cell* cell = sheet.cell_at(row, col);
-  return (cell != nullptr && (!cell->formula_text.empty() || !cell->cached_value.is_blank())) ||
-         sheet.committed_spill_footprint_covering(row, col).has_value();
+  return (cell != nullptr && has_cell_content(*cell)) || sheet.committed_spill_footprint_covering(row, col).has_value();
 }
 
 }  // namespace detail

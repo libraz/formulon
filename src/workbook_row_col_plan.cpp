@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "cell.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
@@ -72,7 +73,7 @@ const char* insert_pushes_content_off(const Sheet& sheet, const StylesTable& sty
   // Whether the row's lost cells hold a value or formula; notes whether they draw anything.
   const auto holds_content = [&](const RowCells& cells) {
     for (const RowCells::Entry& entry : cells.entries_in(lost.first_col, lost.last_col + 1ULL)) {
-      if (!entry.cell.formula_text.empty() || !entry.cell.cached_value.is_blank()) {
+      if (has_cell_content(entry.cell)) {
         return true;
       }
       formatted = formatted || xf_is_visible(styles, entry.cell.xf_index);

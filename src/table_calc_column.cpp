@@ -71,7 +71,7 @@ bool holds_plain_formula(const Cell* cell) {
 }
 
 bool is_blank_cell(const Cell* cell) {
-  return cell == nullptr || (cell->formula_text.empty() && cell->cached_value.is_blank());
+  return cell == nullptr || !has_cell_content(*cell);
 }
 
 /// `root` moved by `row_delta` rows and formatted, or nullopt when the move

@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "cell.h"
 #include "data_table.h"
 #include "drawing/slicer_edit.h"
 #include "eval/recalc_engine.h"
@@ -108,7 +109,7 @@ std::optional<Occupant> cell_in(const Sheet& sheet, const MergeRange& target, co
     return std::nullopt;
   }
   const Cell* cell = sheet.cell_at(scan.found->row, scan.found->col);
-  const bool stored = cell != nullptr && (!cell->formula_text.empty() || !cell->cached_value.is_blank());
+  const bool stored = cell != nullptr && has_cell_content(*cell);
   return Occupant{stored ? Occupant::Kind::kCell : Occupant::Kind::kSpill, scan.found->row, scan.found->col};
 }
 

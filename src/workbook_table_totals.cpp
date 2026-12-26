@@ -72,7 +72,7 @@ Expected<void, Error> check_totals_row_free(const Workbook& wb, std::size_t inde
       continue;
     }
     const Cell* cell = sheet.cell_at(at->row, at->col);
-    if (cell != nullptr && (!cell->formula_text.empty() || !cell->cached_value.is_blank())) {
+    if (cell != nullptr && has_cell_content(*cell)) {
       return refuse("patch.totals_row needs the row below the table to be empty");
     }
     if (sheet.committed_spill_footprint_covering(at->row, at->col).has_value()) {

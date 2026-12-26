@@ -83,7 +83,7 @@ bool PhantomForcesDefaultStyle(const Sheet& sheet, std::uint32_t row, std::uint3
   if (!slot || !slot->explicit_xf || slot->xf != 0U) {
     return false;
   }
-  if (stored != nullptr && !(stored->formula_text.empty() && stored->cached_value.is_blank())) {
+  if (stored != nullptr && has_cell_content(*stored)) {
     return false;
   }
   const std::uint64_t end = static_cast<std::uint64_t>(col) + 1U;
