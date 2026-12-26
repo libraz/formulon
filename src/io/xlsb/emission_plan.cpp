@@ -240,10 +240,27 @@ bool xlsb_dxf_references_changed(const Workbook& wb) {
   return raw_styles != nullptr && raw_styles->dxf_reference_fingerprint != current_dxf_reference_fingerprint(wb);
 }
 
+std::unordered_set<std::string> left_out_pivot_parts(const Workbook& wb, WriteDiagnostics* diagnostics) {
+  std::unordered_set<std::string> left_out;
+  for (const PassthroughPart& part : wb.passthrough_parts()) {
+    if (is_xml_pivot_content_type(part.content_type)) {
+      left_out.insert(part.path);
+      left_out.insert(ooxml::rels_path_for_part(part.path));
+    }
+  }
+  // A verbatim pivot group a reference edit made stale is left out whole; its relationships and its PIVOTCACHEIDS
+  // entry go with it. An .xlsx group, left out anyway, is not counted again.
+  const std::unordered_set<std::string> stale = StaleUnmodelledPivotParts(wb, "xlsb", left_out, diagnostics);
+  left_out.insert(stale.begin(), stale.end());
+  return left_out;
+}
+
 Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_present, bool generate_metadata,
                                                 bool generate_rich_values, std::size_t external_link_count,
                                                 std::vector<io::EmissionPlan::CommentsPlan> comments_by_sheet,
-                                                std::vector<std::string> sheet_paths, WriteDiagnostics* diagnostics) {
+                                                std::vector<std::string> sheet_paths,
+                                                const std::unordered_set<std::string>& left_out,
+                                                WriteDiagnostics* diagnostics) {
   EmissionPlan plan;
   plan.comments_by_sheet = std::move(comments_by_sheet);
   plan.sheet_paths = std::move(sheet_paths);
@@ -291,19 +308,6 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
       converted_chartsheet_parts.insert(ooxml::rels_path_for_part(wb.sheet(i).opaque_ooxml_part_path()));
     }
   }
-  // An .xlsx source's pivot parts the reader left unmodelled, with their relationship parts, have no binary form; the
-  // writer counts them deferred.
-  std::unordered_set<std::string> xml_pivot_parts;
-  for (const PassthroughPart& part : wb.passthrough_parts()) {
-    if (is_xml_pivot_content_type(part.content_type)) {
-      xml_pivot_parts.insert(part.path);
-      xml_pivot_parts.insert(ooxml::rels_path_for_part(part.path));
-    }
-  }
-  // A verbatim pivot group a reference edit made stale is left out whole; its relationships and its PIVOTCACHEIDS
-  // entry go with it.
-  const std::unordered_set<std::string> stale_pivot_parts =
-      StaleUnmodelledPivotParts(wb, "xlsb", xml_pivot_parts, diagnostics);
   plan.repaired_drawing_parts.reserve(wb.passthrough_parts().size());
   for (const PassthroughPart& part : wb.passthrough_parts()) {
     if (!ooxml::is_safe_part_name(part.path)) {
@@ -312,8 +316,7 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
     }
     // A modelled pivot group's retained parts are written, or not, by the pivot plan; a group regenerated under
     // the path of its own retained original replaces it rather than colliding with it.
-    if (is_retained_pivot_part(wb, part) || xml_pivot_parts.count(part.path) != 0U ||
-        stale_pivot_parts.count(part.path) != 0U) {
+    if (is_retained_pivot_part(wb, part) || left_out.count(part.path) != 0U) {
       continue;
     }
     // A retained original of modelled state (the styles part) is superseded, not lost, when the model is written.

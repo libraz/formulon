@@ -345,14 +345,10 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
       PinOpaqueSheetStrings(workbook, workbook.sheet(i), sst);
     }
   }
-  // Generated parts are numbered clear of the parts the save writes verbatim, which keep their paths. An .xlsx
-  // source's pivot parts and a verbatim pivot group a reference edit made stale are left out, so they hold nothing.
-  std::unordered_set<std::string> left_out;
-  for (const PassthroughPart& part : workbook.passthrough_parts()) {
-    if (is_xml_pivot_content_type(part.content_type) || IsStaleUnmodelledPivotPart(workbook, part)) {
-      left_out.insert(part.path);
-    }
-  }
+  WriteDiagnostics diagnostics;
+  // Generated parts are numbered clear of the parts the save writes verbatim, which keep their paths; a part the
+  // save leaves out holds nothing.
+  const std::unordered_set<std::string> left_out = left_out_pivot_parts(workbook, &diagnostics);
   io::PartNumberAllocator part_numbers;
   io::HoldVerbatimParts(workbook, left_out, part_numbers);
   // The pivot plan decides which blocked pivots keep their anchor's rich value, so it precedes the metadata plan.
@@ -362,10 +358,9 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
                    convert_verbatim_metadata(workbook, WorkbookFormat::Xlsb));
   const MetadataPlan metadata = BuildMetadataPlan(workbook, pivot_outcome.written,
                                                   metadata_conversion.bytes ? &*metadata_conversion.bytes : nullptr);
-  WriteDiagnostics diagnostics;
   std::uint32_t downgraded_formula_count = 0;
   const XmlCustomViewPlan custom_views = plan_xml_custom_views(workbook);
-  diagnostics.deferred_feature_count = ReportDeferredSheetFeatures(workbook, custom_views);
+  diagnostics.deferred_feature_count += ReportDeferredSheetFeatures(workbook, custom_views);
   if (metadata_conversion.dropped) {
     RecordDroppedPart("xlsb.writer.passthrough_dropped", "xl/metadata.xml", "rich_value_metadata_unconvertible",
                       &diagnostics);
@@ -506,9 +501,9 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   }
   const bool emit_sst_part = !sst.empty();
 
-  auto plan_or =
-      BuildEmissionPlan(workbook, emit_sst_part, metadata.generate_part, !metadata.rich.empty(),
-                        sheet_ranges.links.size(), std::move(comment_parts), std::move(sheet_paths), &diagnostics);
+  auto plan_or = BuildEmissionPlan(workbook, emit_sst_part, metadata.generate_part, !metadata.rich.empty(),
+                                   sheet_ranges.links.size(), std::move(comment_parts), std::move(sheet_paths),
+                                   left_out, &diagnostics);
   if (!plan_or) {
     return std::move(plan_or.error());
   }

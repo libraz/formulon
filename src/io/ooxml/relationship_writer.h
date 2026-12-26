@@ -114,10 +114,6 @@ void RecordDroppedPart(std::string_view event, std::string_view path, std::strin
 /// Counts `path` in `diagnostics` (when non-null) as a dropped part.
 void CountDroppedPart(std::string_view path, WriteDiagnostics* diagnostics);
 
-/// True for a part of a pivot group the reader left unmodelled, once a reference edit
-/// (`Workbook::reference_epoch()` non-zero) has made the group's stored references stale.
-bool IsStaleUnmodelledPivotPart(const Workbook& wb, const PassthroughPart& part);
-
 /// The paths of every part of a pivot group the reader left unmodelled, once a
 /// reference edit (`Workbook::reference_epoch()` non-zero) has made the group's
 /// stored references stale; empty otherwise. Each such group whose cache

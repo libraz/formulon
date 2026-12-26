@@ -123,7 +123,7 @@ struct WriteDiagnostics {
   /// `ooxml_writer.rich_values_kept_verbatim`,
   /// `ooxml_writer.macro_name_left_out`, the OOXML emission plan's
   /// PivotTable and custom-view counts, and `StaleUnmodelledPivotParts`
-  /// through both emission plans.
+  /// through the OOXML emission plan and the xlsb `left_out_pivot_parts`.
   std::uint32_t deferred_feature_count = 0;
   /// Passthrough parts dropped: their package path collided with a path
   /// the writer generates itself (the generated copy wins), two passthrough

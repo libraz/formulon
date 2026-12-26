@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -144,11 +145,19 @@ bool xlsb_styles_regenerated(const Workbook& wb);
 /// of the part stays byte for byte; an equal set leaves the part untouched.
 bool xlsb_dxf_references_changed(const Workbook& wb);
 
+/// The passthrough parts an .xlsb save leaves out by kind: an .xlsx source's pivot parts with their relationships,
+/// which have no binary form, and a verbatim pivot group a reference edit made stale, logged and counted in
+/// `diagnostics` (when non-null) as `StaleUnmodelledPivotParts` counts it.
+std::unordered_set<std::string> left_out_pivot_parts(const Workbook& wb, WriteDiagnostics* diagnostics);
+
 /// `comments_by_sheet` is the comment-parts plan the sheet bodies were written against; the plan takes it.
+/// `left_out` is `left_out_pivot_parts` of the same save.
 Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_present, bool generate_metadata,
                                                 bool generate_rich_values, std::size_t external_link_count,
                                                 std::vector<io::EmissionPlan::CommentsPlan> comments_by_sheet,
-                                                std::vector<std::string> sheet_paths, WriteDiagnostics* diagnostics);
+                                                std::vector<std::string> sheet_paths,
+                                                const std::unordered_set<std::string>& left_out,
+                                                WriteDiagnostics* diagnostics);
 
 std::string BuildContentTypes(const Workbook& wb, const EmissionPlan& plan);
 
