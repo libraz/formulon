@@ -341,8 +341,9 @@ class MacExcelFormulaAssignmentTest(unittest.TestCase):
             macos_excel._assign_formula(cell, "=BROKEN()", context="case rejected")
 
     def test_prefix_readback_is_reported_as_truncation_with_both_lengths(self) -> None:
-        sent = "=" + "+".join(f"A{i}" for i in range(1, 151))
-        kept = "=" + "+".join(f"A{i}" for i in range(1, 67))
+        # Under the setter limit, so the readback guard is what reports it.
+        sent = "=" + "+".join(f"A{i}" for i in range(1, 51))
+        kept = "=" + "+".join(f"A{i}" for i in range(1, 21))
         cell = _FakeCell(formula2_readback=kept)
 
         with self.assertRaisesRegex(
@@ -350,6 +351,37 @@ class MacExcelFormulaAssignmentTest(unittest.TestCase):
             rf"only a prefix.*sent {len(sent)} characters, read back {len(kept)}",
         ):
             macos_excel._assign_formula(cell, sent, context="case long chain")
+
+    def test_formula_over_the_setter_limit_is_refused_before_the_set(self) -> None:
+        sent = "=SUM(" + ",".join("1" for _ in range(255)) + ")"
+        # The shape Excel returns: the first 255 characters with the parenthesis closed.
+        cell = _FakeCell(formula2_readback=sent[:255] + ")")
+
+        with self.assertRaisesRegex(
+            macos_excel._FormulaTooLongError, rf"case long sum.*{len(sent)} UTF-16 units, limit 255"
+        ):
+            macos_excel._assign_formula(cell, sent, context="case long sum")
+
+        self.assertIsNone(cell.assigned_formula)
+
+    def test_formula_at_the_setter_limit_is_assigned(self) -> None:
+        sent = "=" + "1+" * 126 + "11"
+        self.assertEqual(len(sent), macos_excel.APPLEEVENT_FORMULA_MAX_UNITS)
+        cell = _FakeCell(formula2_readback=sent)
+
+        macos_excel._assign_formula(cell, sent, context="case at limit")
+
+        self.assertEqual(cell.assigned_formula, sent)
+
+    def test_setter_limit_counts_utf16_units(self) -> None:
+        # 127 supplementary characters inside a string literal: 133 code points, 260 UTF-16 units.
+        sent = '="' + "\U0001f600" * 127 + '"&""'
+        cell = _FakeCell(formula2_readback=sent)
+
+        with self.assertRaises(macos_excel._FormulaTooLongError):
+            macos_excel._assign_formula(cell, sent, context="case wide text")
+
+        self.assertIsNone(cell.assigned_formula)
 
     def test_shorter_readback_that_is_not_a_prefix_is_accepted_as_canonicalisation(self) -> None:
         # Excel may drop insignificant whitespace, which shortens the readback

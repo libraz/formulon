@@ -105,6 +105,16 @@ class _FormulaRetentionError(RuntimeError):
     """Raised when Excel does not retain an assigned formula as written."""
 
 
+# The AppleEvent formula setter enters only the first 255 characters and closes any open parentheses itself, so the
+# readback is neither the input nor a prefix of it (Excel 16.118.1: a 515-character =SUM(1,...) read back as 256
+# characters ending ",)"). Counted in UTF-16 units, Excel's own string unit.
+APPLEEVENT_FORMULA_MAX_UNITS = 255
+
+
+class _FormulaTooLongError(_FormulaRetentionError):
+    """Raised before the set for a formula longer than the AppleEvent setter enters."""
+
+
 def _formula_readback(cell) -> Optional[str]:
     """Returns a non-empty formula readback from ``cell``, if available.
 
@@ -135,6 +145,10 @@ def _assign_formula(cell, formula: Any, *, context: str) -> None:
     failure modes are caught by reading the formula back:
 
     * Excel accepts the AppleEvent but leaves the cell empty.
+    * The setter enters only the first ``APPLEEVENT_FORMULA_MAX_UNITS``
+      characters and closes the open parentheses itself.  That readback
+      is not a prefix of the input, so a longer formula is refused before
+      the set instead of being detected after it.
     * The AppleEvent setter keeps only a prefix of a long formula.  The cut
       lands wherever the byte budget runs out, so a chain such as
       ``=A1+A2+...+A150`` comes back as ``=A1+...+A66`` -- still a valid
@@ -162,6 +176,13 @@ def _assign_formula(cell, formula: Any, *, context: str) -> None:
     16.112 while establishing that FILTERXML is genuinely absent on Mac.
     """
 
+    units = len(formula.encode("utf-16-le")) // 2 if isinstance(formula, str) else 0
+    if units > APPLEEVENT_FORMULA_MAX_UNITS:
+        raise _FormulaTooLongError(
+            f"Formula for {context} is longer than the AppleEvent setter enters: "
+            f"{units} UTF-16 units, limit {APPLEEVENT_FORMULA_MAX_UNITS}. "
+            f"formula={formula!r}. Assign a formula this long through a saved workbook instead."
+        )
     cell.formula2 = formula
     if not (isinstance(formula, str) and formula and formula.startswith("=")):
         return
