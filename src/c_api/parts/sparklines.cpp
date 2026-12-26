@@ -315,7 +315,7 @@ extern "C" fm_status_t fm_sheet_get_sparkline_group_count(const fm_workbook_t* w
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  *out_count = io::read_sparkline_groups(wb->workbook().sheet(sheet_index).ext_lst_xml()).size();
+  *out_count = io::sheet_sparkline_groups(wb->workbook().sheet(sheet_index)).size();
   return 0;
 }
 
@@ -331,8 +331,7 @@ extern "C" fm_status_t fm_sheet_get_sparkline_group_at(const fm_workbook_t* wb, 
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
   }
-  const std::vector<io::SparklineGroup> groups =
-      io::read_sparkline_groups(wb->workbook().sheet(sheet_index).ext_lst_xml());
+  const std::vector<io::SparklineGroup>& groups = io::sheet_sparkline_groups(wb->workbook().sheet(sheet_index));
   if (auto rc = check_index(idx, groups.size(), "group_index"); rc != 0) {
     return rc;
   }
@@ -403,8 +402,7 @@ extern "C" fm_status_t fm_sheet_get_sparkline_at(const fm_workbook_t* wb, size_t
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  const std::vector<io::SparklineGroup> groups =
-      io::read_sparkline_groups(wb->workbook().sheet(sheet_index).ext_lst_xml());
+  const std::vector<io::SparklineGroup>& groups = io::sheet_sparkline_groups(wb->workbook().sheet(sheet_index));
   if (auto rc = check_index(group_index, groups.size(), "group_index"); rc != 0) {
     return rc;
   }
@@ -466,9 +464,7 @@ extern "C" fm_status_t fm_sheet_update_sparkline_group(fm_workbook_t* wb, size_t
   if (auto rc = require_group(wb, sheet_index, group_id, &group_index); rc != 0) {
     return rc;
   }
-  const std::vector<io::SparklineGroup> groups =
-      io::read_sparkline_groups(wb->workbook().sheet(sheet_index).ext_lst_xml());
-  io::SparklineGroup model = groups[group_index];
+  io::SparklineGroup model = io::sheet_sparkline_groups(wb->workbook().sheet(sheet_index))[group_index];
   if (auto rc = apply_patch(*patch, model); rc != 0) {
     return rc;
   }

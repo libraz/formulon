@@ -1523,7 +1523,15 @@ class Sheet {
   const std::string& ext_lst_xml() const noexcept { return ext_lst_xml_; }
 
   /// Sets the raw worksheet-level `<extLst>` element. Plain metadata.
-  void set_ext_lst_xml(std::string xml) { ext_lst_xml_ = std::move(xml); }
+  void set_ext_lst_xml(std::string xml) {
+    ext_lst_xml_ = std::move(xml);
+    ext_lst_parse_.reset();
+  }
+
+  /// A parse of `ext_lst_xml()` kept by the reader that made it (the sparkline groups); empty until one runs. Its
+  /// type belongs to that reader. `set_ext_lst_xml`, the only writer of the list, drops it, and a copy shares it with
+  /// the text it copies.
+  std::shared_ptr<const void>& ext_lst_parse() const noexcept { return ext_lst_parse_; }
 
   /// Session ids of the sparkline groups in `ext_lst_xml()`, in document
   /// order (see `utils/runtime_id.h`). May be shorter than the group list:
@@ -1902,6 +1910,8 @@ class Sheet {
   std::string ext_lst_xml_;
   // See `sparkline_group_ids()`; a copied sheet's entries start unassigned.
   mutable std::vector<RuntimeId> sparkline_group_ids_;
+  // See `ext_lst_parse()`. Never dereferenced here; io::sheet_sparkline_groups is its only reader and casts it.
+  mutable std::shared_ptr<const void> ext_lst_parse_;
   // Extra `<worksheet>` root namespace declarations captured for verbatim
   // re-emission so namespaced attributes in raw captures resolve. Empty by
   // default.

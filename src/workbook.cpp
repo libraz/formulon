@@ -1354,7 +1354,7 @@ std::optional<std::size_t> Workbook::find_sparkline_group(std::size_t sheet, std
     return std::nullopt;
   }
   const std::vector<RuntimeId>& ids = sheets_[sheet].sparkline_group_ids();
-  const std::size_t count = io::read_sparkline_groups(sheets_[sheet].ext_lst_xml()).size();
+  const std::size_t count = io::sheet_sparkline_groups(sheets_[sheet]).size();
   for (std::size_t i = 0; i < ids.size() && i < count; ++i) {
     if (ids[i].value() == id) {
       return i;

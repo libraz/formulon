@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -430,6 +431,14 @@ std::vector<SparklineGroup> read_sparkline_groups(std::string_view ext_lst_xml) 
     out.push_back(read_group(node));
   }
   return out;
+}
+
+const std::vector<SparklineGroup>& sheet_sparkline_groups(const Sheet& sheet) {
+  std::shared_ptr<const void>& kept = sheet.ext_lst_parse();
+  if (kept == nullptr) {
+    kept = std::make_shared<const std::vector<SparklineGroup>>(read_sparkline_groups(sheet.ext_lst_xml()));
+  }
+  return *static_cast<const std::vector<SparklineGroup>*>(kept.get());
 }
 
 std::string normalize_sparkline_locations(const std::string& ext_lst_xml, ReadDiagnostics* diagnostics) {

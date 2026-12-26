@@ -24,6 +24,7 @@
 #include "utils/expected.h"
 
 namespace formulon {
+class Sheet;
 class Workbook;
 }  // namespace formulon
 
@@ -83,6 +84,10 @@ struct SparklineGroup {
 /// The groups of `ext_lst_xml` in document order; empty for an empty or
 /// unparseable extension.
 std::vector<SparklineGroup> read_sparkline_groups(std::string_view ext_lst_xml);
+
+/// `read_sparkline_groups` of `sheet.ext_lst_xml()`, parsed once per value of the list and kept on the sheet until
+/// `Sheet::set_ext_lst_xml` replaces it. Not for concurrent readers of one sheet.
+const std::vector<SparklineGroup>& sheet_sparkline_groups(const Sheet& sheet);
 
 /// Whether Excel stores `text` as a sparkline source or date-axis reference:
 /// one cell or rectangle naming its sheet, a 3-D span or another workbook, a

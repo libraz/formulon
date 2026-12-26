@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -85,6 +86,65 @@ std::vector<std::uint8_t> ReadFile(const std::string& path) {
   std::ifstream in(path, std::ios::binary);
   EXPECT_TRUE(in.is_open()) << path;
   return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+// The sheet keeps one parse per value of its extension list: a repeated read does not parse again, and every write
+// of the list (group edits and structural edits alike) is read afresh.
+TEST(SheetSparklineGroupsTest, ARepeatedReadDoesNotParseAgainUntilTheListIsWritten) {
+  Workbook wb = Workbook::create();
+  std::vector<std::uint32_t> ids;
+  for (std::uint32_t i = 0; i < 3U; ++i) {
+    SparklineGroup group;
+    group.items.push_back(
+        {"Sheet1!A" + std::to_string(i + 2U) + ":D" + std::to_string(i + 2U), "E" + std::to_string(i + 2U)});
+    auto added = add_sheet_sparkline_group(wb, 0U, group);
+    ASSERT_TRUE(static_cast<bool>(added));
+    ids.push_back(added.value());
+  }
+  const std::vector<SparklineGroup>* kept = &sheet_sparkline_groups(wb.sheet(0));
+  ASSERT_EQ(kept->size(), 3U);
+  EXPECT_EQ(&sheet_sparkline_groups(wb.sheet(0)), kept);
+  EXPECT_EQ(wb.find_sparkline_group(0U, ids[2]), std::optional<std::size_t>(2U));
+  EXPECT_EQ(&sheet_sparkline_groups(wb.sheet(0)), kept);
+
+  // Inserting a row above every group moves their locations down.
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 0U, 1U)));
+  ASSERT_EQ(sheet_sparkline_groups(wb.sheet(0)).size(), 3U);
+  EXPECT_EQ(sheet_sparkline_groups(wb.sheet(0))[0].items[0].location, "E3");
+
+  ASSERT_TRUE(static_cast<bool>(remove_sheet_sparkline_group(wb, 0U, ids[0])));
+  ASSERT_EQ(sheet_sparkline_groups(wb.sheet(0)).size(), 2U);
+  EXPECT_EQ(sheet_sparkline_groups(wb.sheet(0))[0].items[0].location, "E4");
+  EXPECT_EQ(wb.find_sparkline_group(0U, ids[2]), std::optional<std::size_t>(1U));
+
+  // Deleting row 4 drops the group located there.
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0U, 3U, 1U)));
+  ASSERT_EQ(sheet_sparkline_groups(wb.sheet(0)).size(), 1U);
+  EXPECT_EQ(sheet_sparkline_groups(wb.sheet(0))[0].items[0].location, "E4");
+  EXPECT_EQ(read_sparkline_groups(wb.sheet(0).ext_lst_xml()).size(), 1U);
+
+  wb.sheet(0).set_ext_lst_xml(std::string());
+  EXPECT_TRUE(sheet_sparkline_groups(wb.sheet(0)).empty());
+}
+
+// Enumerating a large group reads the kept parse on every call.
+TEST(SheetSparklineGroupsTest, ALargeGroupIsParsedOnceForAllItsReads) {
+  constexpr std::uint32_t kItems = 4000;
+  Workbook wb = Workbook::create();
+  SparklineGroup group;
+  for (std::uint32_t i = 0; i < kItems; ++i) {
+    const std::string row = std::to_string(i + 1U);
+    group.items.push_back({"Sheet1!A" + row + ":D" + row, "E" + row});
+  }
+  ASSERT_TRUE(static_cast<bool>(add_sheet_sparkline_group(wb, 0U, group)));
+  const std::vector<SparklineGroup>* kept = &sheet_sparkline_groups(wb.sheet(0));
+  ASSERT_EQ(kept->size(), 1U);
+  ASSERT_EQ((*kept)[0].items.size(), kItems);
+  for (std::uint32_t i = 0; i < kItems; ++i) {
+    const std::vector<SparklineGroup>& groups = sheet_sparkline_groups(wb.sheet(0));
+    ASSERT_EQ(&groups, kept);
+    ASSERT_EQ(groups[0].items[i].location, "E" + std::to_string(i + 1U));
+  }
 }
 
 TEST(SparklineGroupsReadTest, ARectangleLoadsAsItsTopLeftCellWithoutADiagnostic) {
