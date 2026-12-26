@@ -17,7 +17,7 @@ struct PaperSize {
   PaperDimensions portrait;
 };
 
-// Portrait sizes as ST_PaperSize defines them, except 12 / 13, which keep the JIS B4 / B5 sizes. 66 (A2) is left
+// Sizes as ST_PaperSize defines them, except 12 / 13, which keep the JIS B4 / B5 sizes. 66 (A2) is left
 // out: Mac Excel laid it out on the host's default paper (Letter on the measuring host), so it keeps the A4 fallback.
 constexpr PaperSize kPaperSizes[] = {
     {1U, {inches_to_points(8.5), inches_to_points(11.0)}},      // Letter
@@ -122,22 +122,9 @@ PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& 
 
   const double horizontal_margin = inches_to_points(margins.left + margins.right);
   const double vertical_margin = inches_to_points(margins.top + margins.bottom);
-  // Excel's `<pageMargins>` stores header / footer as the distance from
-  // the page edge to that band, and the top / bottom margins as the
-  // distance to the cell body. The bands therefore sit *inside* the
-  // margins and steal no body height at the standard preset (header 0.3"
-  // inside a 0.75" top margin). Only when a band plus its one-line text
-  // strip reaches past its margin does the body give way, which is what
-  // setting a header margin larger than the top margin does.
-  //
-  // Reserving both bands unconditionally cost ~71 pt of body height and
-  // broke pages Excel keeps whole: the workbook goldens' row
-  // geometry bounds the total reserve at 36.18 pt (print_pagination.
-  // tall_table_horizontal_breaks) and no captured case requires any.
-  //
-  // The strip is sized for the default 11 pt header/footer font at 1.2x
-  // line height, ~13.2 pt; 14 pt keeps the body in lockstep with Excel's
-  // `Pages.Count`.
+  // Header / footer margins measure from the page edge and top / bottom margins to the body, so a band takes body
+  // height only where it plus its text strip passes its margin. The strip is the 11 pt default font at 1.2x line
+  // height, rounded up to 14 pt so the body matches Excel's `Pages.Count`.
   constexpr double kHeaderFooterTextBandPt = 14.0;
   const double header_band = inches_to_points(margins.header);
   const double footer_band = inches_to_points(margins.footer);
