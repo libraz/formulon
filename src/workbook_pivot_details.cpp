@@ -300,11 +300,6 @@ std::vector<Table*> tables_of_cache(const std::vector<Sheet>& sheets, std::uint3
   return tables;
 }
 
-Error pivot_cache_not_found(std::uint32_t cache_id) {
-  return make_error(FormulonErrorCode::kNotFound, "cache_id does not name a pivot cache",
-                    "cache_id=" + std::to_string(cache_id));
-}
-
 }  // namespace
 
 std::vector<pivot::PivotTable*> Workbook::pivots_of_cache(std::uint32_t cache_id) {
@@ -320,7 +315,7 @@ Expected<void, Error> Workbook::check_add_calculated_field(std::uint32_t cache_i
                                                            pivot::PivotFormulaHost& host) const {
   const pivot::PivotCache* cache = find_pivot_cache(cache_id);
   if (cache == nullptr) {
-    return pivot_cache_not_found(cache_id);
+    return detail::unknown_pivot_cache(cache_id);
   }
   return pivot::check_add_calculated_field(*cache, pivots_of_cache(cache_id), name, formula, host);
 }
@@ -330,7 +325,7 @@ Expected<void, Error> Workbook::check_set_calculated_field_formula(std::uint32_t
                                                                    pivot::PivotFormulaHost& host) const {
   const pivot::PivotCache* cache = find_pivot_cache(cache_id);
   if (cache == nullptr) {
-    return pivot_cache_not_found(cache_id);
+    return detail::unknown_pivot_cache(cache_id);
   }
   return pivot::check_set_calculated_field_formula(*cache, field_index, formula, host);
 }
@@ -339,7 +334,7 @@ Expected<void, Error> Workbook::check_remove_calculated_field(std::uint32_t cach
                                                               pivot::PivotFormulaHost& host) const {
   const pivot::PivotCache* cache = find_pivot_cache(cache_id);
   if (cache == nullptr) {
-    return pivot_cache_not_found(cache_id);
+    return detail::unknown_pivot_cache(cache_id);
   }
   return pivot::check_remove_calculated_field(*cache, field_index, host);
 }
@@ -349,7 +344,7 @@ Expected<void, Error> Workbook::check_add_calculated_item(std::uint32_t cache_id
                                                           pivot::PivotFormulaHost& host) const {
   const pivot::PivotCache* cache = find_pivot_cache(cache_id);
   if (cache == nullptr) {
-    return pivot_cache_not_found(cache_id);
+    return detail::unknown_pivot_cache(cache_id);
   }
   const auto checked =
       pivot::check_add_calculated_item(*cache, pivots_of_cache(cache_id), field_index, name, formula, host);
@@ -364,7 +359,7 @@ Expected<void, Error> Workbook::check_set_calculated_item_formula(std::uint32_t 
                                                                   pivot::PivotFormulaHost& host) const {
   const pivot::PivotCache* cache = find_pivot_cache(cache_id);
   if (cache == nullptr) {
-    return pivot_cache_not_found(cache_id);
+    return detail::unknown_pivot_cache(cache_id);
   }
   const auto checked = pivot::check_set_calculated_item_formula(*cache, index, formula, host);
   if (!checked) {
@@ -377,7 +372,7 @@ Expected<void, Error> Workbook::check_move_calculated_item(std::uint32_t cache_i
                                                            std::size_t new_index) const {
   const pivot::PivotCache* cache = find_pivot_cache(cache_id);
   if (cache == nullptr) {
-    return pivot_cache_not_found(cache_id);
+    return detail::unknown_pivot_cache(cache_id);
   }
   return pivot::check_move_calculated_item(*cache, index, new_index);
 }
@@ -386,7 +381,7 @@ Expected<void, Error> Workbook::check_remove_calculated_item(std::uint32_t cache
                                                              pivot::PivotFormulaHost& host) const {
   const pivot::PivotCache* cache = find_pivot_cache(cache_id);
   if (cache == nullptr) {
-    return pivot_cache_not_found(cache_id);
+    return detail::unknown_pivot_cache(cache_id);
   }
   return pivot::check_remove_calculated_item(*cache, index, host);
 }

@@ -167,19 +167,22 @@ std::vector<ProjectedCell> project_cells(const pivot::PivotTable& table, const p
   std::optional<std::uint32_t> first_item_row;
   std::optional<std::uint32_t> body_top;
   std::optional<std::uint16_t> outer_label_format;
+  const auto lower_to = [](std::optional<std::uint32_t>& least, std::uint32_t v) {
+    least = least.has_value() && *least < v ? *least : v;
+  };
   for (const pivot::PivotCell& cell : cells.cells) {
     if (is_value_role(cell.role)) {
       if (!cell.field_name.empty()) {
         column_format.emplace(cell.col, cell.number_format);
       }
-      first_value_col = first_value_col.has_value() && *first_value_col < cell.col ? *first_value_col : cell.col;
+      lower_to(first_value_col, cell.col);
     }
     if (cell.role == PivotCellRole::RowItem || cell.role == PivotCellRole::DataRowLabel) {
-      first_item_row = first_item_row.has_value() && *first_item_row < cell.row ? *first_item_row : cell.row;
+      lower_to(first_item_row, cell.row);
     }
     if (cell.role != PivotCellRole::None && cell.role != PivotCellRole::PageCaption &&
         cell.role != PivotCellRole::PageValue) {
-      body_top = body_top.has_value() && *body_top < cell.row ? *body_top : cell.row;
+      lower_to(body_top, cell.row);
     }
   }
 

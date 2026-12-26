@@ -456,12 +456,8 @@ void Workbook::add_pivot_cache(std::unique_ptr<pivot::PivotCache> cache) {
 }
 
 const pivot::PivotCache* Workbook::find_pivot_cache(std::uint32_t cache_id) const noexcept {
-  for (const std::unique_ptr<pivot::PivotCache>& c : pivot_caches_) {
-    if (c != nullptr && c->cache_id() == cache_id) {
-      return c.get();
-    }
-  }
-  return nullptr;
+  const std::size_t slot = detail::pivot_cache_slot(pivot_caches_, cache_id);
+  return slot == pivot_caches_.size() ? nullptr : pivot_caches_[slot].get();
 }
 
 void Workbook::parse_pivot_cache_formulas(const pivot::PivotCache& cache, pivot::ParsedCacheFormulas* out) {
