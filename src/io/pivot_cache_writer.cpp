@@ -130,10 +130,13 @@ void AppendSharedItem(std::string& out, const Value& v, bool as_date, bool missi
   }
 }
 
-/// A hand-built shared-items index that is negative or fractional writes its integral part, floored at zero, so the
-/// bytes stay well-formed.
+/// A hand-built shared-items index outside `<x v>`'s unsigned 32-bit range writes the nearest bound, and a fractional
+/// one its integral part, so the bytes stay well-formed.
 long long ClampedIndex(double raw) {
-  return raw < 0.0 ? 0 : static_cast<long long>(raw);
+  if (!(raw > 0.0)) {
+    return 0;
+  }
+  return raw >= static_cast<double>(UINT32_MAX) ? static_cast<long long>(UINT32_MAX) : static_cast<long long>(raw);
 }
 
 /// The element record cell `i` is written as; the one per-cell decision `write_pivot_cache_records` and

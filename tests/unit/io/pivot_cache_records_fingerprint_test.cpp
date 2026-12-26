@@ -187,5 +187,25 @@ TEST(PivotCacheRecordsFingerprint, ValuesSpelledAlikeFingerprintAlike) {
   EXPECT_EQ(Fp(empty), Fp(empty_derived));
 }
 
+// A hand-built index past `<x v>`'s unsigned 32-bit range writes the top of that range, and a negative one zero.
+TEST(PivotCacheRecordsFingerprint, AnIndexOutsideTheUnsignedRangeWritesTheNearestBound) {
+  const eval::ScopedEvalProfile scope(default_excel_profile());
+  pivot::PivotCache high = BaseCache();
+  Rec(high).cells[kIndexInt] = Value::number(1e20);
+  pivot::PivotCache top = BaseCache();
+  Rec(top).cells[kIndexInt] = Value::number(4294967295.0);
+  const std::string high_xml = write_pivot_cache_records(high);
+  EXPECT_NE(high_xml.find("<x v=\"4294967295\"/>"), std::string::npos) << high_xml;
+  EXPECT_EQ(high_xml, write_pivot_cache_records(top));
+  EXPECT_EQ(Fp(high), Fp(top));
+
+  pivot::PivotCache low = BaseCache();
+  Rec(low).cells[kIndexInt] = Value::number(-1e20);
+  pivot::PivotCache zero = BaseCache();
+  Rec(zero).cells[kIndexInt] = Value::number(0.0);
+  EXPECT_EQ(write_pivot_cache_records(low), write_pivot_cache_records(zero));
+  EXPECT_EQ(Fp(low), Fp(zero));
+}
+
 }  // namespace
 }  // namespace formulon::io
