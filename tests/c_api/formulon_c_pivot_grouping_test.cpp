@@ -1194,3 +1194,37 @@ TEST(FormulonCApiPivot, NumericGroupingIsSavedOnTheCacheFieldAndReadBack) {
   EXPECT_EQ(read.start, 100.0);
   EXPECT_EQ(read.end, 400.0);
 }
+
+TEST(FormulonCApiPivot, RecordDateEditMovesItsGroupFieldCellsWithIt) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildDaysGroupedPivot(wb.handle, std::numeric_limits<double>::quiet_NaN(), &pivot_index), 0)
+      << fm_get_last_error_message();
+  const double kAuto = std::numeric_limits<double>::quiet_NaN();
+  ASSERT_EQ(SetPivotFieldDateGroup(wb.handle, 0, pivot_index, 2, FM_PIVOT_PERIOD_MONTHS | FM_PIVOT_PERIOD_YEARS,
+                                   FM_PIVOT_CALENDAR_GREGORIAN, 1, kAuto, kAuto),
+            0)
+      << fm_get_last_error_message();
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_sheet_get_pivot_cache_id(wb.handle, 0, pivot_index, &cache_id), 0);
+  // Field 2 is the months group field over the date field 0; record n holds serial n.
+  const auto months_cell = [&](std::size_t record) {
+    fm_value_t cell{};
+    EXPECT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, record, 2U, &cell), FM_STATUS_OK)
+        << fm_get_last_error_message();
+    EXPECT_EQ(cell.kind, FM_VALUE_KIND_NUMBER);
+    return cell.u.number;
+  };
+  const double january = months_cell(1U);
+  const double february = months_cell(45U);
+  ASSERT_NE(january, february);
+
+  // The group cell follows the written date at once, not at the next cache edit.
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_date(wb.handle, cache_id, 1U, 0U, 45.0), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(months_cell(1U), february);
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_date(wb.handle, cache_id, 1U, 0U, 1.0), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(months_cell(1U), january);
+}

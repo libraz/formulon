@@ -642,11 +642,14 @@ formulon::pivot::PivotCacheRecord* lookup_record_mut(fm_workbook_t* wb, std::uin
   if (out_cache != nullptr) {
     *out_cache = cache;
   }
-  // Every record setter routes through here, so invalidating the layout
-  // cache of tables drawing from this cache in one place keeps a stale
-  // projection from surviving a record edit.
-  invalidate_pivot_results_for_cache(wb->workbook(), cache_id);
   return rec;
+}
+
+// Ends every record setter after its write: group fields are re-derived from
+// the written base cell, and the tables drawing from the cache are marked stale.
+fm_status_t finish_record_edit(fm_workbook_t* wb, std::uint32_t cache_id) {
+  invalidate_pivot_results_for_cache(wb->workbook(), cache_id);
+  return 0;
 }
 
 // A cell written through the C API is an inline value: it is never the index
@@ -674,11 +677,11 @@ fm_status_t set_record_cell(fm_workbook_t* wb, std::uint32_t cache_id, std::size
   }
   if (cache->fields()[field_index].items_follow_values) {
     formulon::pivot::write_shared_record_value(*cache, record_index, field_index, value, false);
-    return 0;
+    return finish_record_edit(wb, cache_id);
   }
   reset_cell_encoding(*rec, cache->fields()[field_index], field_index, value);
   rec->cells[field_index] = std::move(value);
-  return 0;
+  return finish_record_edit(wb, cache_id);
 }
 
 fm_status_t apply_set_record_date(fm_workbook_t* wb, std::uint32_t cache_id, std::size_t record_index,
@@ -692,7 +695,7 @@ fm_status_t apply_set_record_date(fm_workbook_t* wb, std::uint32_t cache_id, std
   if (cache->fields()[field_index].items_follow_values) {
     formulon::pivot::write_shared_record_value(*cache, record_index, field_index, formulon::Value::number(serial),
                                                true);
-    return 0;
+    return finish_record_edit(wb, cache_id);
   }
   rec->cells[field_index] = formulon::Value::number(serial);
   rec->cell_is_date.resize(rec->cells.size(), false);
@@ -700,7 +703,7 @@ fm_status_t apply_set_record_date(fm_workbook_t* wb, std::uint32_t cache_id, std
   if (field_index < rec->cell_is_index.size()) {
     rec->cell_is_index[field_index] = false;
   }
-  return 0;
+  return finish_record_edit(wb, cache_id);
 }
 
 fm_status_t apply_set_record_text(fm_workbook_t* wb, std::uint32_t cache_id, std::size_t record_index,
@@ -713,12 +716,12 @@ fm_status_t apply_set_record_text(fm_workbook_t* wb, std::uint32_t cache_id, std
   }
   if (cache->fields()[field_index].items_follow_values) {
     formulon::pivot::write_shared_record_value(*cache, record_index, field_index, formulon::Value::text(text), false);
-    return 0;
+    return finish_record_edit(wb, cache_id);
   }
   // The cache reuses this coordinate's existing storage slot when present.
   FM_CHECK(cache->set_record_text(record_index, field_index, text), "record text coordinate out of range");
   reset_cell_encoding(*rec, cache->fields()[field_index], field_index, rec->cells[field_index]);
-  return 0;
+  return finish_record_edit(wb, cache_id);
 }
 
 }  // namespace
