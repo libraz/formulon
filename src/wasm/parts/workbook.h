@@ -1031,7 +1031,7 @@ struct ChartPatchArena : std::deque<std::string> {
 
 /// Reads a `DrawingColorInput` (`{ base, transforms? }`, or a bare `Color`) named `field`; the `resolved*` keys of a
 /// read-back are not read. A non-object is a type error, and errors report `field`, `field.base` and
-/// `field.transforms[]`.
+/// `field.transforms[]`. The colour's `kind` is required, and `base` too unless `v` names a colour field itself.
 fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, ChartPatchArena& arena, const emscripten::val& v,
                                       const char* field);
 

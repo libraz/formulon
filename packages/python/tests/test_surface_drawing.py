@@ -12,8 +12,11 @@ from formulon import (
     AnchorKind,
     ChartInput,
     ChartPlotType,
+    ChartTitle,
+    Color,
     DrawingAnchor,
     DrawingAnchorInput,
+    DrawingColorInput,
     DrawingObjectKind,
     DrawingPlacementInput,
     FormulonError,
@@ -23,6 +26,8 @@ from formulon import (
     NotFoundError,
     Picture,
     ShapeInput,
+    SparklineGroupInput,
+    SparklineInput,
     Workbook,
     get_image_info,
 )
@@ -346,6 +351,48 @@ class DrawingImageTests(unittest.TestCase):
                 wb.sheet(0).restore_drawing(b"junk")
             with self.assertRaises(FormulonError):
                 wb.sheet(0).drawing(9999).snapshot()
+
+
+class DrawingRequiredFieldTests(unittest.TestCase):
+    def test_a_missing_kind_or_base_is_required_and_adds_nothing(self) -> None:
+        color = Color(kind=None, argb=0xFF112233)  # type: ignore[arg-type]
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            refusals = (
+                (
+                    lambda: ws.add_chart(ChartInput(type=None, range="A1:B3")),  # type: ignore[arg-type]
+                    "Sheet.add_chart input.type is required",
+                ),
+                (
+                    lambda: ws.add_chart(
+                        ChartInput(type=ChartPlotType.BAR, range="A1:B3", title=ChartTitle(kind=None, text="T"))  # type: ignore[arg-type]
+                    ),
+                    "Sheet.add_chart input.title.kind is required",
+                ),
+                (
+                    lambda: ws.add_shape(ShapeInput(font_color=DrawingColorInput(base=None))),  # type: ignore[arg-type]
+                    "Sheet.add_shape spec.font_color.base is required",
+                ),
+                (
+                    lambda: ws.add_shape(ShapeInput(font_color=DrawingColorInput(base=color))),
+                    "Sheet.add_shape spec.font_color.base.kind is required",
+                ),
+                (
+                    lambda: ws.add_sparkline_group(
+                        SparklineGroupInput(
+                            sparklines=[SparklineInput(source="Sheet1!A1:C1", location="D1")], color_high=color
+                        )
+                    ),
+                    "Sheet.add_sparkline_group spec.color_high.kind is required",
+                ),
+            )
+            for call, message in refusals:
+                with self.subTest(message=message):
+                    with self.assertRaises(TypeError) as caught:
+                        call()
+                    self.assertEqual(str(caught.exception), message)
+            self.assertEqual(ws.list_drawings(), [])
+            self.assertEqual(ws.list_sparkline_groups(), [])
 
 
 if __name__ == "__main__":

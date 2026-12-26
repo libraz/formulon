@@ -318,3 +318,13 @@ test('a raw hyperlink write without link.range is a TypeError naming the field',
     }
   });
 });
+
+test('a raw addChart reads type before source, as the WASM reader does', () => {
+  withWorkbook((wb) => {
+    assert.throws(() => wb.addChart(0, { source: 5 }), {
+      name: 'TypeError',
+      message: 'Sheet.addChart input.type is required',
+    });
+    assert.equal(wb.listDrawingObjects(0).length, 0);
+  });
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { StatusCode } from '../../packages/npm/common.mjs';
+import { ChartPlotType, StatusCode } from '../../packages/npm/common.mjs';
 import { expectFailure, readAll } from './smoke_support.mjs';
 
 export function registerMetadataLayout(Module, test) {
@@ -58,12 +58,25 @@ export function registerMetadataLayout(Module, test) {
     try {
       wb.setNumber(0, 0, 0, 1);
       wb.setNumber(0, 1, 0, 2);
-      const insert = (extra) => wb.addChart(0, { source: 'A1:A2', ...extra });
+      const insert = (extra) => wb.addChart(0, { type: ChartPlotType.Bar, source: 'A1:A2', ...extra });
       assert.equal(wb.getChartProperties(0, insert({})).title.kind, 3);
       assert.equal(wb.getChartProperties(0, insert({ title: null })).title, null);
       const text = wb.getChartProperties(0, insert({ title: 'Sales' })).title;
       assert.deepEqual([text.kind, text.text], [1, 'Sales']);
       expectFailure(() => insert({ title: '' }), StatusCode.InvalidArgument);
+    } finally {
+      wb.delete();
+    }
+  });
+
+  test('a raw addChart reads type before source, as the native reader does', () => {
+    const wb = Module.Workbook.createDefault();
+    try {
+      assert.throws(() => wb.addChart(0, { source: 5 }), {
+        name: 'TypeError',
+        message: 'Sheet.addChart input.type is required',
+      });
+      assert.equal(wb.listDrawingObjects(0).length, 0);
     } finally {
       wb.delete();
     }

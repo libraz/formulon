@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Dict, Mapping, Optional, Sequence, cast
 
 from . import _structs as S
-from ._c import LIB, _argument_message, _require_bool, _sint, _uint
+from ._c import LIB, _argument_message, _require_bool, _require_record, _sint, _uint
 from ._drawing_records import (
     DrawingAnchor,
     DrawingAnchorInput,
@@ -193,8 +193,7 @@ _SHAPE_TEXT_NUMBER_KEYS = (
 
 def _pack_shape_spec(scope: _ArgScope, spec: ShapeInput) -> int:
     """Build an ``fm_shape_spec_t`` from a :class:`ShapeInput`; a ``None`` field is left at its zero default."""
-    if not isinstance(spec, ShapeInput):
-        raise TypeError(_argument_message("spec", "must be a ShapeInput"))
+    _require_record(spec, ShapeInput, "spec", "ShapeInput")
     ptr = scope.struct(S.SHAPE_SPEC)
     values: Dict[str, Any] = {
         "placement": _placement_fields(scope, spec, "spec"),

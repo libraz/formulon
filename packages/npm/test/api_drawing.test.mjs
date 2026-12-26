@@ -102,6 +102,80 @@ describe('the anchor is one nested record', () => {
     });
   });
 
+  it('a missing chart type, title kind or font colour base or kind is a TypeError and adds nothing', () => {
+    withSheet((ws) => {
+      const chart = { type: ChartPlotType.Bar, range: 'Sheet1!$A$1:$B$3' };
+      const color = { argb: 0xff112233 };
+      const refusals = [
+        [() => ws.addChart({ range: chart.range }), 'Sheet.addChart input.type is required'],
+        [() => ws.addChart({ ...chart, title: { text: 'T' } }), 'Sheet.addChart input.title.kind is required'],
+        [() => ws.addShape({ anchor: box, fontColor: {} }), 'Sheet.addShape spec.fontColor.base is required'],
+        [
+          () => ws.addShape({ anchor: box, fontColor: { base: null } }),
+          'Sheet.addShape spec.fontColor.base is required',
+        ],
+        [() => ws.addShape({ anchor: box, fontColor: color }), 'Sheet.addShape spec.fontColor.kind is required'],
+        [
+          () => ws.addShape({ anchor: box, fontColor: { base: color } }),
+          'Sheet.addShape spec.fontColor.base.kind is required',
+        ],
+      ];
+      for (const [call, message] of refusals) assert.throws(call, { name: 'TypeError', message });
+      assert.equal(ws.listDrawings().length, 0);
+      const added = ws.addChart({ ...chart, title: 'Kept' });
+      assert.throws(() => added.setTitle({ text: 'T' }), {
+        name: 'TypeError',
+        message: 'Chart.setTitle title.kind is required',
+      });
+      assert.equal(added.getProperties().title.text, 'Kept');
+    });
+  });
+
+  it('a bad title text or formula names the title path on add, set and axis update', () => {
+    withSheet((ws) => {
+      const chart = { type: ChartPlotType.Bar, range: 'Sheet1!$A$1:$B$3' };
+      const bad = (key) => ({ kind: f.ChartTitleKind.Text, text: 'T', [key]: 5 });
+      assert.throws(() => ws.addChart({ ...chart, title: bad('text') }), {
+        name: 'TypeError',
+        message: 'Sheet.addChart input.title.text must be a string',
+      });
+      assert.equal(ws.listDrawings().length, 0);
+      const added = ws.addChart({ ...chart, title: 'Kept' });
+      assert.throws(() => added.setTitle(bad('formula')), {
+        name: 'TypeError',
+        message: 'Chart.setTitle title.formula must be a string',
+      });
+      const axis = added.getProperties().axes[0].id;
+      assert.throws(() => added.updateAxis(axis, { title: bad('text') }), {
+        name: 'TypeError',
+        message: 'Chart.updateAxis patch.title.text must be a string',
+      });
+      assert.equal(added.getProperties().title.text, 'Kept');
+    });
+  });
+
+  it('a colour update without base or kind is a TypeError and changes nothing', () => {
+    withSheet((ws) => {
+      const color = { argb: 0xff112233 };
+      const chart = ws.addChart({ type: ChartPlotType.Bar, range: 'Sheet1!$A$1:$B$3' });
+      const { seriesId } = chart.getProperties().plots[0].series[0];
+      const shape = ws.addShape({ anchor: box });
+      const series = (patch) => () => chart.updateSeries(0, seriesId, patch);
+      const refusals = [
+        [() => ws.addShape({ anchor: box, fill: { color } }), 'Sheet.addShape spec.fill.color.kind is required'],
+        [() => shape.update({ fontColor: color }), 'Shape.update patch.fontColor.kind is required'],
+        [() => shape.update({ fill: { color } }), 'Shape.update patch.fill.color.kind is required'],
+        [() => shape.update({ line: { color: { transforms: [] } } }), 'Shape.update patch.line.color.base is required'],
+        [series({ fill: { color: { base: color } } }), 'Chart.updateSeries patch.fill.color.base.kind is required'],
+        [series({ labels: { fontColor: color } }), 'Chart.updateSeries patch.labels.fontColor.kind is required'],
+      ];
+      const before = [chart.getProperties(), shape.getProperties()];
+      for (const [call, message] of refusals) assert.throws(call, { name: 'TypeError', message });
+      assert.deepEqual([chart.getProperties(), shape.getProperties()], before);
+      assert.equal(ws.listDrawings().length, 2);
+    });
+  });
+
   it('an anchor patch keeps every key it omits and an omitted kind keeps the object kind', () => {
     withSheet((ws) => {
       const chart = chartOf(ws, { anchor: { fromRow: 2, fromCol: 2, toRow: 12, toCol: 8 } });

@@ -7,7 +7,16 @@ from __future__ import annotations
 
 from typing import Dict, Mapping, Sequence, Union
 
-from ._c import FormulonError, _argument_message, _refuse_none_keys, _require_bool, _require_number, _sint, _uint
+from ._c import (
+    FormulonError,
+    _argument_message,
+    _refuse_none_keys,
+    _require_bool,
+    _require_number,
+    _require_record,
+    _sint,
+    _uint,
+)
 from ._chart_records import ChartTitle
 from ._enums import ChartTitleKind
 from ._marshal import _ArgScope
@@ -37,6 +46,7 @@ _PATCH_SET = 2
 def _title_fields(title: Union[str, ChartTitle], scope: _ArgScope, path: str) -> Dict[str, object]:
     """Encode a title given as its text or as a :class:`ChartTitle`; ``path`` names it in a refusal."""
     if isinstance(title, ChartTitle):
+        _require_record(title, ChartTitle, path, "ChartTitle")
         if title.kind == ChartTitleKind.TEXT and title.text is None:
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,

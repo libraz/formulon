@@ -47,6 +47,9 @@ from tools.dev.binding_drift.engine_messages_test import (  # noqa: F401
 from tools.dev.binding_drift.facade_null_gates_test import (  # noqa: F401
     FacadeNullGatesTest,
 )
+from tools.dev.binding_drift.field_paths_test import (  # noqa: F401
+    FieldPathsTest,
+)
 from tools.dev.binding_drift.patch_nullability_test import (  # noqa: F401
     DtsNullKeysTest,
     PatchNullabilityTest,

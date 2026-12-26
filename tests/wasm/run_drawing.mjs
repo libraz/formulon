@@ -3,6 +3,7 @@ import { deflateSync } from 'node:zlib';
 import {
   AnchorEditAs,
   AnchorKind,
+  ChartPlotType,
   ColorKind,
   DrawingObjectKind,
   FontScheme,
@@ -577,7 +578,7 @@ export function registerDrawing(Module, test) {
 
       wb.setNumber(0, 0, 0, 1);
       wb.setNumber(0, 1, 0, 2);
-      const chart = wb.addChart(0, { source: 'A1:A2' });
+      const chart = wb.addChart(0, { type: ChartPlotType.Bar, source: 'A1:A2' });
       wb.updateChartSeries(0, chart, 0, 0, { labels: { showValue: true, fontColor: red } });
       expectFailure(
         () => wb.updateChartSeries(0, chart, 0, 0, { labels: { fontColor: none } }),

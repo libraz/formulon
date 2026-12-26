@@ -1,4 +1,7 @@
-"""``None`` on a ``*_stated`` key is ignored; ``None`` on an optional field of a whole record reads as its default."""
+"""``None`` on a ``*_stated`` key is ignored; ``None`` on an optional field of a whole record reads as its default.
+
+``None`` on a required field of a whole record is ``<call> <path> is required``.
+"""
 
 from __future__ import annotations
 
@@ -85,16 +88,33 @@ class WholeRecordNoneTests(unittest.TestCase):
                 ChartsheetProtection(spin_count=0, allow_edit_content=False, allow_edit_objects=False),
             )
 
-    def test_legend_none_fields_read_as_their_defaults(self) -> None:
+    def test_legend_none_hidden_entries_reads_as_none_hidden(self) -> None:
         with Workbook.create_default() as wb:
             ws = wb.sheet(0)
             for row in range(3):
                 ws.set_number(row, 0, float(row))
             chart = _chart_input.add_chart(ws, _chart_input.COLUMN, "A1:A3")
             chart.set_legend(ChartLegend(ChartLegendPosition.BOTTOM, True, [0]))
-            chart.set_legend(ChartLegend(None, None, None))  # type: ignore[arg-type]
+            chart.set_legend(ChartLegend(ChartLegendPosition.BOTTOM, True, None))  # type: ignore[arg-type]
             legend = chart.get_properties().legend
-            self.assertEqual(legend, ChartLegend(ChartLegendPosition.RIGHT, False, []))
+            self.assertEqual(legend, ChartLegend(ChartLegendPosition.BOTTOM, True, []))
+
+    def test_legend_refuses_none_position_or_overlay(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            for row in range(3):
+                ws.set_number(row, 0, float(row))
+            chart = _chart_input.add_chart(ws, _chart_input.COLUMN, "A1:A3")
+            chart.set_legend(ChartLegend(ChartLegendPosition.BOTTOM, True, [0]))
+            before = chart.get_properties().legend
+            for legend, key in (
+                (ChartLegend(None, False), "position"),  # type: ignore[arg-type]
+                (ChartLegend(ChartLegendPosition.RIGHT, None), "overlay"),  # type: ignore[arg-type]
+            ):
+                with self.assertRaises(TypeError) as caught:
+                    chart.set_legend(legend)
+                self.assertEqual(str(caught.exception), f"Chart.set_legend legend.{key} is required")
+            self.assertEqual(chart.get_properties().legend, before)
 
     def test_legend_still_refuses_a_wrong_type(self) -> None:
         with Workbook.create_default() as wb:

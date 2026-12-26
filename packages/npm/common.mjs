@@ -5119,6 +5119,7 @@ function encodeSparklineGroup(raw, sheet, group, where, storedDateAxis = null) {
           throw new TypeError(`${where} has no field sparklines[${i}].${key}`);
         }
       }
+      if (item.source === undefined) throw new TypeError(`${label}.source is required`);
       const formula = present(item.source)
         ? sparklineRangeText(raw, item.source, sheet, `${label}.source`)
         : (item[STORED_SOURCE] ?? null);
@@ -5412,7 +5413,6 @@ function refuseHostCallbackReentry() {
     );
   }
 }
-const DEFAULT_LEGEND = Object.freeze({ position: ChartLegendPosition.Right, overlay: false, hiddenEntries: [] });
 const GEOMETRY_MODES = new Set(Object.values(GeometryMode));
 
 function isObject(value) {
@@ -8015,16 +8015,16 @@ function makeFacade(Raw, registry, runtime, logSettings) {
   }
 
   class Chart extends Drawing {
-    // The record replaces the legend, a key it leaves out taking Excel's default; `null` removes the legend.
+    // The record replaces the legend, an omitted `hiddenEntries` hiding none; `null` removes the legend.
     setLegend(legend) {
       const where = 'Chart.setLegend';
       const [raw, sheet, id] = drawingState.locate(this);
       if (legend === null) return raw.setChartLegend(sheet, id, null);
       checkPatch(where, withoutNulls(legend, LEGEND_FIELDS), PATCH_FIELDS[where], undefined, 'Chart.updateLegend');
       raw.setChartLegend(sheet, id, {
-        position: legend.position ?? DEFAULT_LEGEND.position,
-        overlay: legend.overlay ?? DEFAULT_LEGEND.overlay,
-        hiddenEntries: legend.hiddenEntries ?? DEFAULT_LEGEND.hiddenEntries,
+        position: legend.position,
+        overlay: legend.overlay,
+        hiddenEntries: legend.hiddenEntries ?? [],
       });
     }
 

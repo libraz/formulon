@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ChartLegendPosition, ChartPlotType } from '../../packages/npm/common.mjs';
 
 // The null rule of a raw patch: an omitted key keeps, `null` clears only a key the patch type declares clearable,
 // and `null` on any other key is a TypeError at the boundary.
@@ -103,7 +104,7 @@ const FAMILIES = {
     setup: (wb) => {
       wb.setNumber(0, 0, 0, 1);
       wb.setNumber(0, 1, 0, 2);
-      return wb.addChart(0, { source: 'A1:A2' });
+      return wb.addChart(0, { type: ChartPlotType.Bar, source: 'A1:A2' });
     },
     apply: (wb, patch, id) => wb.updateChartLegend(0, id, patch),
   },
@@ -255,7 +256,7 @@ export function registerPatchNull(Module, test) {
         const id = legendChart(wb);
         for (const apply of [
           () => wb.updateChartLegend(0, id, { hiddenEntries }),
-          () => wb.setChartLegend(0, id, { hiddenEntries }),
+          () => wb.setChartLegend(0, id, { position: ChartLegendPosition.Right, overlay: false, hiddenEntries }),
         ]) {
           assert.throws(apply, (e) => e.message.includes(text), `expected "${text}"`);
         }

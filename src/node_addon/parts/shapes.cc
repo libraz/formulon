@@ -161,7 +161,7 @@ fm_shape_patch_t PullShapePatch(CheckedSpecReader& reader, const Napi::Object& s
 fm_sparkline_group_t PullGroup(CheckedSpecReader& reader, const Napi::Object& spec, std::string& ref_store) {
   fm_sparkline_group_t g = FM_STRUCT_INIT(fm_sparkline_group_t);
   for (size_t i = 0; i < 8U; ++i) {
-    *GroupColor(g, i) = PullColorSpec(reader, spec, kSparklineColorKeys[i], /*kind_required=*/false);
+    *GroupColor(g, i) = PullColorSpec(reader, spec, kSparklineColorKeys[i], /*kind_required=*/true);
   }
   g.type = reader.I32(spec, "type", FM_SPARKLINE_TYPE_LINE);
   g.markers = reader.Flag(spec, "markers", false);
@@ -453,7 +453,7 @@ fm_sparkline_group_patch_t PullGroupPatch(CheckedSpecReader& reader, const Napi:
   fm_patch_op_t* const color_ops[] = {&g.color_series_op, &g.color_negative_op, &g.color_axis_op, &g.color_markers_op,
                                       &g.color_first_op,  &g.color_last_op,     &g.color_high_op, &g.color_low_op};
   for (size_t i = 0; i < 8U; ++i) {
-    *color_ops[i] = PatchColor(reader, spec, kSparklineColorKeys[i], true, /*kind_required=*/false, colors[i]);
+    *color_ops[i] = PatchColor(reader, spec, kSparklineColorKeys[i], true, /*kind_required=*/true, colors[i]);
   }
   g.type_op = PatchI32(reader, spec, "type", &g.type);
   g.markers_op = PatchBool(reader, spec, "markers", &g.markers);

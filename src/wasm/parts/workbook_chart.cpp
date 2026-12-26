@@ -213,6 +213,17 @@ fm_chart_line_end_t read_line_end(JsNarrowNumericReader& r, const val& v, const 
   return end;
 }
 
+/// Whether the record `v` names a field of a colour record, which makes it a bare colour rather than `{ base }`.
+bool names_color_field(JsNarrowNumericReader& r, const val& v, const char* field) {
+  static constexpr const char* kColorKeys[] = {"kind", "argb", "theme", "tint", "indexed"};
+  for (const char* key : kColorKeys) {
+    if (!r.value(v, key, binding::field_path(field, key).c_str()).isUndefined()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, const val& v, const char* field) {
@@ -225,11 +236,15 @@ fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, co
   if (!r.ok()) {
     return out;
   }
-  if (!js_value_present(base)) {
-    out.base = js_pull_color_spec_value(v, field, &r, /*kind_required=*/false);
+  if (!names_color_field(r, v, field) && !js_value_present(base)) {
+    r.fail_required(base_path.c_str());
     return out;
   }
-  out.base = js_pull_color_spec_value(base, base_path.c_str(), &r, /*kind_required=*/false);
+  if (!js_value_present(base)) {
+    out.base = js_pull_color_spec_value(v, field, &r, /*kind_required=*/true);
+    return out;
+  }
+  out.base = js_pull_color_spec_value(base, base_path.c_str(), &r, /*kind_required=*/true);
   const std::string list_path = binding::field_path(field, "transforms");
   const val list = r.value(v, "transforms", list_path.c_str());
   if (!r.ok() || !js_value_present(list) || !r.require_array(list, list_path.c_str())) {
@@ -275,25 +290,27 @@ fm_chart_data_source_spec_t read_source(JsNarrowNumericReader& r, Arena& arena, 
     spec.formula = arena.back().c_str();
     return spec;
   }
-  spec.kind = r.i32(v, "kind", FM_CHART_SOURCE_KIND_NONE, "kind");
+  spec.kind = r.i32(v, "kind", FM_CHART_SOURCE_KIND_NONE, binding::field_path(field, "kind").c_str());
   if (spec.kind == FM_CHART_SOURCE_KIND_REF) {
-    arena.push_back(r.string(v, "formula", "formula"));
+    arena.push_back(r.string(v, "formula", binding::field_path(field, "formula").c_str()));
     spec.formula = arena.back().c_str();
   } else if (spec.kind == FM_CHART_SOURCE_KIND_LITERAL) {
-    const val literal = r.value(v, "literal", "literal");
+    const std::string literal_path = binding::field_path(field, "literal");
+    const val literal = r.value(v, "literal", literal_path.c_str());
     std::vector<fm_chart_literal_info_t> points;
-    if (r.ok() && js_value_present(literal) && r.require_array(literal, "literal")) {
-      const uint32_t n = r.length(literal, "literal.length");
+    if (r.ok() && js_value_present(literal) && r.require_array(literal, literal_path.c_str())) {
+      const uint32_t n = r.length(literal, literal_path.c_str());
       for (uint32_t i = 0; i < n && r.ok(); ++i) {
-        const val point = r.present_element(literal, i, "literal[]");
+        const std::string point_path = binding::element_path(literal_path, i);
+        const val point = r.present_element(literal, i, point_path.c_str());
         fm_chart_literal_info_t lit = FM_STRUCT_INIT(fm_chart_literal_info_t);
         lit.idx = i;
         if (point.isString()) {
-          arena.push_back(r.string_value(point, "literal[]"));
+          arena.push_back(r.string_value(point, point_path.c_str()));
           lit.is_text = 1;
           lit.text = arena.back().c_str();
         } else {
-          lit.number = r.number_value(point, 0.0, "literal[]");
+          lit.number = r.number_value(point, 0.0, point_path.c_str());
         }
         points.push_back(lit);
       }
@@ -305,15 +322,15 @@ fm_chart_data_source_spec_t read_source(JsNarrowNumericReader& r, Arena& arena, 
   return spec;
 }
 
-/// A title given as its text, or in the read-back shape `{ kind, text, formula }`. An out-of-domain (absent)
-/// kind is left for the C ABI to reject.
+/// A title given as its text, or in the read-back shape `{ kind, text, formula }`, whose `kind` is required; an
+/// out-of-domain kind is left for the C ABI to reject.
 fm_chart_title_t read_title(JsNarrowNumericReader& r, Arena& arena, const val& v, const char* field) {
   fm_chart_title_t t{};
   if (js_is_object_type(v)) {
-    t.kind = r.i32(v, "kind", -1, "kind");
-    arena.push_back(r.string(v, "text", "text"));
+    t.kind = r.required_i32(v, "kind", binding::field_path(field, "kind").c_str());
+    arena.push_back(r.string(v, "text", binding::field_path(field, "text").c_str()));
     t.text = arena.back().c_str();
-    arena.push_back(r.string(v, "formula", "formula"));
+    arena.push_back(r.string(v, "formula", binding::field_path(field, "formula").c_str()));
     t.formula = arena.back().c_str();
   } else {
     t.kind = FM_CHART_TITLE_KIND_TEXT;
@@ -384,7 +401,7 @@ void read_patch(JsNarrowNumericReader& r, Arena& arena, const val& owner, void* 
             store(base, f->value, read_title(r, arena, v, field));
             break;
           case Wr::kColor:
-            store(base, f->value, js_pull_color_spec_value(v, field, &r, /*kind_required=*/false));
+            store(base, f->value, js_pull_color_spec_value(v, field, &r, /*kind_required=*/true));
             break;
           case Wr::kDrawingColor:
             store(base, f->value, read_drawing_color(r, arena, v, field));
@@ -580,7 +597,7 @@ uint32_t JsWorkbook::insertChart(uint32_t sheet, val options) {
   std::string descr_store;
   Arena title_arena;
   fm_chart_spec_t opts = FM_STRUCT_INIT(fm_chart_spec_t);
-  opts.type = reader.i32(options, "type", FM_CHART_PLOT_TYPE_BAR, "input.type");
+  opts.type = reader.required_i32(options, "type", "input.type");
   opts.bar_direction = reader.i32(options, "barDirection", FM_CHART_BAR_DIRECTION_COLUMN, "input.barDirection");
   opts.grouping = reader.i32(options, "grouping", FM_CHART_GROUPING_CLUSTERED, "input.grouping");
   const std::string source = reader.string(options, "source", "input.range");
@@ -662,8 +679,8 @@ void JsWorkbook::setChartLegend(uint32_t sheet, uint32_t objectId, val legend) {
     return;
   }
   JsNarrowNumericReader reader("Chart.setLegend");
-  const int32_t position = reader.i32(legend, "position", FM_CHART_LEGEND_POSITION_RIGHT, "position");
-  const bool overlay = reader.boolean(legend, "overlay", false, "overlay");
+  const int32_t position = reader.required_i32(legend, "position", "position");
+  const bool overlay = reader.required_boolean(legend, "overlay", "overlay");
   const std::vector<uint32_t> hidden =
       read_indices(reader, reader.value(legend, "hiddenEntries", "hiddenEntries"), "hiddenEntries");
   if (!reader.ok()) {

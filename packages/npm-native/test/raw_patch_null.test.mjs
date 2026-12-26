@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { FormulonError } from '../dist/common.mjs';
+import { ChartLegendPosition, ChartPlotType, FormulonError } from '../dist/common.mjs';
 
 // The null rule of a raw patch: an omitted key keeps, `null` clears only a key the patch type declares clearable,
 // and `null` on any other key is a TypeError at the boundary.
@@ -137,7 +137,7 @@ const FAMILIES = {
     setup: (wb) => {
       wb.setNumber(0, 0, 0, 1);
       wb.setNumber(0, 1, 0, 2);
-      return wb.addChart(0, { source: 'A1:A2' });
+      return wb.addChart(0, { type: ChartPlotType.Bar, source: 'A1:A2' });
     },
     apply: (wb, patch, id) => wb.updateChartLegend(0, id, patch),
   },
@@ -265,7 +265,7 @@ for (const [what, hiddenEntries, text] of LEGEND_ENTRY_REFUSALS) {
       const id = legendChart(wb);
       for (const apply of [
         () => wb.updateChartLegend(0, id, { hiddenEntries }),
-        () => wb.setChartLegend(0, id, { hiddenEntries }),
+        () => wb.setChartLegend(0, id, { position: ChartLegendPosition.Right, overlay: false, hiddenEntries }),
       ]) {
         assert.throws(apply, (e) => e.message.includes(text), `expected "${text}"`);
       }

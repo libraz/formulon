@@ -186,6 +186,9 @@ Checks:
                   through a required reader and a Python op reaches
                   `_require_record` once none of its cases is pending;
                   input interfaces carry no `readonly`.
+  field-paths     A WASM reader that takes its parent path names every
+                  field it reads under that path, never as a bare key, so
+                  an error label carries the full path the caller wrote.
   reader-lifetime
                   A native-addon `CheckedSpecReader` declared in a nested
                   block does not fill a record declared outside it that an
@@ -288,6 +291,7 @@ from binding_drift.declaration_checks import (
 )
 from binding_drift.engine_messages import check_engine_messages
 from binding_drift.facade_null_gates import check_facade_null_gates
+from binding_drift.field_paths import check_field_paths
 from binding_drift.patch_nullability import check_patch_nullability
 from binding_drift.patch_reads import check_patch_reads
 from binding_drift.positional_kinds import check_positional
@@ -347,6 +351,7 @@ CHECKS = {
     "patch-reads": check_patch_reads,
     "required-fields": check_required_fields,
     "reader-lifetime": check_reader_lifetime,
+    "field-paths": check_field_paths,
     "tristate-reads": check_tristate_reads,
     "style-record-fields": check_style_record_fields,
     "staged-dist": check_staged_dist,

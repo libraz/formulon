@@ -24,6 +24,7 @@ from ._c import (
     _NoCopy,
     _refuse_none_keys,
     _require_bool,
+    _require_record,
     _sint,
     _uint,
 )
@@ -724,25 +725,24 @@ class Chart(_Snapshotable):
         ``legend.hidden_entries`` holds series ``c:idx`` values; omitted, it hides no entry.
 
         Raises:
-          TypeError: when ``legend`` is neither a :class:`ChartLegend` nor ``None``.
+          TypeError: when ``legend`` is neither a :class:`ChartLegend` nor ``None``, or its ``position`` or
+            ``overlay`` is ``None``.
           InvalidArgumentError: when ``legend.position`` is not a :class:`ChartLegendPosition`.
         """
-        if legend is not None and not isinstance(legend, ChartLegend):
-            raise TypeError(_argument_message("legend", "must be a ChartLegend"))
+        if legend is not None:
+            _require_record(legend, ChartLegend, "legend", "ChartLegend")
         h, sheet, object_id = self._at()
         with _ArgScope() as scope:
             ptr = 0
             if legend is not None:
                 ptr = scope.struct_array(S.CHART_LEGEND, 1)
-                position = ChartLegendPosition.RIGHT if legend.position is None else legend.position
-                overlay = False if legend.overlay is None else legend.overlay
                 hidden_entries = [] if legend.hidden_entries is None else legend.hidden_entries
                 S.CHART_LEGEND.pack(
                     LIB,
                     ptr,
                     {
-                        "position": _sint(position, "position"),
-                        "overlay": int(_require_bool(overlay, "legend.overlay")),
+                        "position": _sint(legend.position, "position"),
+                        "overlay": int(_require_bool(legend.overlay, "legend.overlay")),
                         "hidden_entries": _id_array(hidden_entries, "hidden_entries", scope),
                         "hidden_entries_count": _uint(len(hidden_entries), "hidden_entries_count"),
                     },

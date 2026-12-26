@@ -26,7 +26,8 @@ Field Probe(CheckedSpecReader& reader, const Napi::Object& owner, const char* ke
 bool PatchObjectArg(const Napi::CallbackInfo& info, size_t idx, Napi::Object* out);
 
 /// Reads a `DrawingColorInput` (a `ColorInput`, or `{ base, transforms? }`); the transform array and names live as
-/// long as `reader`. A nullish value reads as no colour.
+/// long as `reader`. A nullish value reads as no colour. The colour's `kind` is required, and `base` too unless the
+/// record names a colour field itself.
 fm_drawing_color_t ReadDrawingColor(CheckedSpecReader& reader, const Napi::Value& value, const char* key);
 
 /// Reads `owner.fill` / `owner.line` into a paint patch: absent keeps every member, `null` clears every member

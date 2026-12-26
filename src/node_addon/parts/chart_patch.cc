@@ -65,7 +65,7 @@ void ReadU32Op(CheckedSpecReader& r, const Napi::Object& owner, const char* key,
 void ReadColorOp(CheckedSpecReader& r, const Napi::Object& owner, const char* key, bool nullable, fm_patch_op_t& op,
                  fm_color_t& out) {
   ReadOp(r, owner, key, nullable, op, out,
-         [&](const Napi::Value& v) { return ReadColorSpec(r, v, key, /*kind_required=*/false); });
+         [&](const Napi::Value& v) { return ReadColorSpec(r, v, key, /*kind_required=*/true); });
 }
 
 void ReadDrawingColorOp(CheckedSpecReader& r, const Napi::Object& owner, const char* key, bool nullable,
@@ -110,15 +110,18 @@ void ReadStringOp(CheckedSpecReader& r, const Napi::Object& owner, const char* k
   }
 }
 
-/// A title given as its text, or in the read-back shape `{ kind, text, formula }`. An out-of-domain (absent)
-/// kind is left for the C ABI to reject.
+/// A title given as its text, or in the read-back shape `{ kind, text, formula }`, whose `kind` is required; an
+/// out-of-domain kind is left for the C ABI to reject.
 fm_chart_title_t ReadTitle(CheckedSpecReader& r, const Napi::Value& v, const char* key, Arena& arena) {
   fm_chart_title_t t{};
   std::string text;
   if (IsRecord(v)) {
-    const Napi::Object spec = v.As<Napi::Object>();
+    Napi::Object spec;
+    if (!r.Object(v, key, &spec)) {
+      return t;
+    }
     std::string formula;
-    t.kind = r.I32(spec, "kind", -1);
+    t.kind = r.RequiredI32(spec, "kind");
     r.String(spec, "text", &text);
     r.String(spec, "formula", &formula);
     t.formula = Intern(arena, std::move(formula));
@@ -194,6 +197,16 @@ void ReadSource(CheckedSpecReader& r, const Napi::Object& owner, const char* key
   }
 }
 
+/// Whether the record `o` names a field of a colour record, which makes it a bare colour rather than `{ base }`.
+bool NamesColorField(CheckedSpecReader& r, const Napi::Object& o) {
+  for (const char* key : {"kind", "argb", "theme", "tint", "indexed"}) {
+    if (!r.Get(o, key).IsUndefined()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 namespace detail {
@@ -208,11 +221,15 @@ fm_drawing_color_t ReadDrawingColor(CheckedSpecReader& r, const Napi::Value& val
   if (!r.ok()) {
     return out;
   }
-  if (base.IsUndefined()) {
-    out.base = ReadColorSpec(r, value, key, /*kind_required=*/false);
+  if (!NamesColorField(r, o) && IsNullish(base)) {
+    r.FailRequired("base");
     return out;
   }
-  out.base = ReadColorSpec(r, base, "base", /*kind_required=*/false);
+  if (IsNullish(base)) {
+    out.base = ReadColorSpec(r, value, key, /*kind_required=*/true);
+    return out;
+  }
+  out.base = ReadColorSpec(r, base, "base", /*kind_required=*/true);
   Napi::Array list;
   if (!r.Array(o, "transforms", &list)) {
     return out;
@@ -489,11 +506,11 @@ Napi::Value Workbook::InsertChart(const Napi::CallbackInfo& info) {
   const Napi::Object spec = ArgObject(info, 1);
   std::string source;
   Arena arena;
-  reader.String(spec, "source", &source);
   fm_chart_spec_t opts = FM_STRUCT_INIT(fm_chart_spec_t);
-  opts.type = reader.I32(spec, "type", FM_CHART_PLOT_TYPE_BAR);
+  opts.type = reader.RequiredI32(spec, "type");
   opts.bar_direction = reader.I32(spec, "barDirection", FM_CHART_BAR_DIRECTION_COLUMN);
   opts.grouping = reader.I32(spec, "grouping", FM_CHART_GROUPING_CLUSTERED);
+  reader.String(spec, "source", &source);
   opts.source = source.c_str();
   opts.direction = reader.I32(spec, "direction", FM_CHART_SERIES_DIRECTION_AUTO);
   opts.header_row = reader.Tristate(spec, "headerRow");
@@ -583,11 +600,11 @@ Napi::Value Workbook::SetChartLegend(const Napi::CallbackInfo& info) {
     return env.Undefined();
   }
   CheckedSpecReader reader(env);
+  fm_chart_legend_t legend = FM_STRUCT_INIT(fm_chart_legend_t);
+  legend.position = reader.RequiredI32(spec, "position");
+  legend.overlay = reader.RequiredFlag(spec, "overlay");
   std::vector<uint32_t> hidden;
   ReadIndexList(reader, reader.Get(spec, "hiddenEntries"), "hiddenEntries", &hidden);
-  fm_chart_legend_t legend = FM_STRUCT_INIT(fm_chart_legend_t);
-  legend.position = reader.I32(spec, "position", FM_CHART_LEGEND_POSITION_RIGHT);
-  legend.overlay = reader.Flag(spec, "overlay", false);
   legend.hidden_entries = hidden.empty() ? nullptr : hidden.data();
   legend.hidden_entries_count = static_cast<uint32_t>(hidden.size());
   if (!reader.ok()) {

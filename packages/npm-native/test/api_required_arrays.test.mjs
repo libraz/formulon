@@ -234,6 +234,33 @@ test('Sheet.addTable: null columns is the same as omitted columns', async () => 
   });
 });
 
+test('Sheet.addSparklineGroup: a colour without kind or a sparkline without source adds no group', async () => {
+  await withWorkbook((_wb, ws) => {
+    const sparklines = [{ source: 'Sheet1!A1:C1', location: 'D1' }];
+    refuses(
+      () => ws.addSparklineGroup({ sparklines, colorHigh: { argb: 0xff112233 } }),
+      'Sheet.addSparklineGroup spec.colorHigh.kind is required',
+    );
+    refuses(
+      () => ws.addSparklineGroup({ sparklines: [{ location: 'D1' }] }),
+      'Sheet.addSparklineGroup spec.sparklines[0].source is required',
+    );
+    assert.equal(ws.listSparklineGroups().length, 0);
+  });
+});
+
+test('Sheet.updateSparklineGroup: a colour without kind changes nothing', async () => {
+  await withWorkbook((_wb, ws) => {
+    const id = ws.addSparklineGroup({ sparklines: [{ source: 'Sheet1!A1:C1', location: 'D1' }] });
+    const before = ws.listSparklineGroups();
+    refuses(
+      () => ws.updateSparklineGroup(id, { colorHigh: { argb: 0xff112233 } }),
+      'Sheet.updateSparklineGroup patch.colorHigh.kind is required',
+    );
+    assert.deepEqual(ws.listSparklineGroups(), before);
+  });
+});
+
 test('Sheet.addSparklineGroup: null sparklines is the same as omitted sparklines', async () => {
   await withWorkbook((_wb, ws, f) => {
     const omitted = outcome(() => ws.addSparklineGroup({ type: f.SparklineType.Line }));

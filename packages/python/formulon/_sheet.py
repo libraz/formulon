@@ -5451,8 +5451,7 @@ class Sheet(_NoCopy):
             ``source`` is accepted and stored without a source.
           SecurityError: when ``spec.sparklines`` holds more than 65536 sparklines.
         """
-        if not isinstance(spec, (SparklineGroupInput, SparklineGroup)):
-            raise TypeError(_argument_message("spec", "must be a SparklineGroupInput"))
+        _require_record(spec, (SparklineGroupInput, SparklineGroup), "spec", "SparklineGroupInput")
         if spec.sparklines is not None:
             _require_sequence(spec.sparklines, "spec.sparklines")
         if not spec.sparklines:

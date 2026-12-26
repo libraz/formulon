@@ -1878,8 +1878,7 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
     The name, description, visibility and anchor of ``insert`` become the embedded
     ``fm_drawing_placement_spec_t``. ``bar_direction`` on a plot type other than ``BAR`` is a ``TypeError``.
     """
-    if not isinstance(insert, ChartInput):
-        raise TypeError(_argument_message("input", "must be a ChartInput"))
+    _require_record(insert, ChartInput, "input", "ChartInput")
     plot_type = _enum(ChartPlotType, _sint(insert.type, "type"))
     if insert.bar_direction is not None and plot_type != ChartPlotType.BAR:
         raise TypeError(_argument_message("input.bar_direction", "applies to a BAR chart only"))
