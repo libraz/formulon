@@ -658,6 +658,7 @@ src/eval/aggregate_lazy.cpp
   src/c_api/parts/chart.cpp
   src/c_api/parts/chart_mutate.cpp
   src/c_api/parts/common.cpp
+  src/c_api/parts/num_fmt_registry.cpp
   src/c_api/parts/record_validators.cpp
   src/c_api/parts/date_serial.cpp
   src/c_api/parts/diagnostics.cpp
