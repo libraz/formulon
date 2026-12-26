@@ -24,6 +24,7 @@
 #include "sheet.h"
 #include "styles.h"
 #include "utils/error.h"
+#include "utils/strings.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -292,7 +293,7 @@ const char* pivot_num_fmt_code(const formulon::Workbook& wb, std::string_view id
   }
   std::uint32_t id = 0;
   for (const char c : id_text) {
-    if (c < '0' || c > '9') {
+    if (!strings::is_ascii_digit(c)) {
       return nullptr;
     }
     id = id * 10U + static_cast<std::uint32_t>(c - '0');
