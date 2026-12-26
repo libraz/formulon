@@ -247,19 +247,17 @@ std::string build_external_link_rels(const Workbook& wb, const ExternalLinkRecor
   BeginRelationships(out);
   // Excel lists the relative URL, then the absolute one, then the target.
   if (!ids.relative.empty()) {
-    AppendRelationship(out, ids.relative, kRelExternalLinkPath, spelling.relative_target, /*target_external=*/true,
-                       /*escape_target=*/true);
+    AppendRelationship(out, ids.relative, kRelExternalLinkPath, spelling.relative_target, /*target_external=*/true);
   }
   if (!ids.absolute.empty()) {
-    AppendRelationship(out, ids.absolute, kRelExternalLinkPath, spelling.absolute_target, /*target_external=*/true,
-                       /*escape_target=*/true);
+    AppendRelationship(out, ids.absolute, kRelExternalLinkPath, spelling.absolute_target, /*target_external=*/true);
   }
   // A missing-path target is stored decoded and re-encoded with only a space and `%` escaped, as Excel does.
   const std::string target = link.target_path_missing
                                  ? parser::percent_encode_target(parser::percent_decode(spelling.target))
                                  : spelling.target;
   AppendRelationship(out, ids.target, link.target_path_missing ? kRelExternalLinkPathMissing : kRelExternalLinkPath,
-                     target, link.target_external, /*escape_target=*/true);
+                     target, link.target_external);
   EndRelationships(out);
   return out;
 }

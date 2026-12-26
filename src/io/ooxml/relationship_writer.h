@@ -64,14 +64,10 @@ void BeginRelationships(std::string& out);
 void EndRelationships(std::string& out);
 
 /// Appends a single `<Override PartName="/<path>" ContentType="<ct>"/>`
-/// entry plus its trailing newline. Used by the package-level Content
-/// Types builder for the per-table / per-pivot / per-comments /
-/// passthrough Override blocks. `path` is escaped to defend against
-/// passthrough paths carrying XML-critical characters; `ct` is a
-/// writer-controlled string view and is emitted verbatim unless
-/// `escape_content_type` is true for a passthrough content type.
-void AppendOverride(std::string& out, std::string_view path, std::string_view ct, bool escape_path = false,
-                    bool escape_content_type = false);
+/// entry plus its trailing newline; both values are attribute-escaped, since
+/// a part path or content type taken from a source package may carry
+/// XML-critical bytes.
+void AppendOverride(std::string& out, std::string_view path, std::string_view ct);
 
 /// Appends an `<Override>` for each kept passthrough part that carried an
 /// explicit content type; parts without one are covered by the package's
@@ -85,15 +81,15 @@ void AppendPassthroughOverrides(std::string& out, const std::vector<const Passth
 void AppendDefault(std::string& out, std::string_view extension, std::string_view ct);
 
 /// Appends a single `<Relationship Id="<id>" Type="<type>"
-/// Target="<target>"/>` entry plus its trailing newline. `id` and `type` are
-/// always attribute-escaped; `target` only with `escape_target`.
+/// Target="<target>"/>` entry plus its trailing newline. `id`, `type` and
+/// `target` are attribute-escaped.
 void AppendRelationship(std::string& out, std::string_view id, std::string_view type, std::string_view target,
-                        bool target_external = false, bool escape_target = false);
+                        bool target_external = false);
 
 /// Same as the string-view overload but formats `"rId<rid>"` as the
 /// relationship id.
 void AppendRelationship(std::string& out, std::uint32_t rid, std::string_view type, std::string_view target,
-                        bool target_external = false, bool escape_target = false);
+                        bool target_external = false);
 
 /// A whole `_rels` part holding the single relationship `rId1` of `type` to
 /// `target`, as a pivot cache definition names its records and a pivot table

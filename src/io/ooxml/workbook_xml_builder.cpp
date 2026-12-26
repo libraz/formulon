@@ -517,7 +517,7 @@ std::string BuildContentTypes(const Workbook& wb, const EmissionPlan& plan) {
   // part and gets its Override below.
   for (const EmissionPlan::ExternalLinkPlan& e : plan.external_links) {
     if (!e.generated_body.empty()) {
-      AppendOverride(out, e.part_path, kCtExternalLink, /*escape_path=*/true);
+      AppendOverride(out, e.part_path, kCtExternalLink);
     }
   }
   // Passthrough overrides: only for entries that carried an explicit
@@ -568,7 +568,7 @@ std::string BuildPackageRels(const Workbook& wb, std::string_view workbook_targe
       RecordDroppedRelationship(skipped_event, r.type, r.target, diagnostics);
       continue;
     }
-    AppendRelationship(out, next_rid++, r.type, r.target, r.target_external, /*escape_target=*/true);
+    AppendRelationship(out, next_rid++, r.type, r.target, r.target_external);
   }
   EndRelationships(out);
   return out;
@@ -897,7 +897,7 @@ std::string BuildWorkbookRels(std::size_t sheet_count, const EmissionPlan& plan,
       continue;
     }
     AppendRelationship(out, e.workbook_rid, kRelExternalLink, TargetRelativeToWorkbook(e.part_path),
-                       /*target_external=*/false, /*escape_target=*/true);
+                       /*target_external=*/false);
   }
   // Round-tripped relationships whose Type URI the reader did not
   // recognise (theme, vbaProject, customXml, ...). Without
@@ -954,8 +954,7 @@ std::string BuildWorkbookRels(std::size_t sheet_count, const EmissionPlan& plan,
     if (id_map != nullptr) {
       id_map->emplace_back(r.id, rel_id_text(next_rid));
     }
-    AppendRelationship(out, next_rid++, std::string_view(r.type), target, r.target_external,
-                       /*escape_target=*/true);
+    AppendRelationship(out, next_rid++, std::string_view(r.type), target, r.target_external);
   }
   EndRelationships(out);
   return out;

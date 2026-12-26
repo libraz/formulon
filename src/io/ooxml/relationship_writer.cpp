@@ -77,20 +77,11 @@ void EndRelationships(std::string& out) {
   out.append("</Relationships>\n");
 }
 
-void AppendOverride(std::string& out, std::string_view path, std::string_view ct, bool escape_path,
-                    bool escape_content_type) {
+void AppendOverride(std::string& out, std::string_view path, std::string_view ct) {
   out.append("  <Override PartName=\"/");
-  if (escape_path) {
-    AppendXmlAttrEscaped(out, path);
-  } else {
-    out.append(path.data(), path.size());
-  }
+  AppendXmlAttrEscaped(out, path);
   out.append("\" ContentType=\"");
-  if (escape_content_type) {
-    AppendXmlAttrEscaped(out, ct);
-  } else {
-    out.append(ct.data(), ct.size());
-  }
+  AppendXmlAttrEscaped(out, ct);
   out.append("\"/>\n");
 }
 
@@ -99,8 +90,7 @@ void AppendPassthroughOverrides(std::string& out, const std::vector<const Passth
     if (part->content_type.empty()) {
       continue;
     }
-    AppendOverride(out, part->path, part->content_type, /*escape_path=*/true,
-                   /*escape_content_type=*/true);
+    AppendOverride(out, part->path, part->content_type);
   }
 }
 
@@ -112,18 +102,14 @@ void AppendDefault(std::string& out, std::string_view extension, std::string_vie
 }
 
 void AppendRelationship(std::string& out, std::string_view id, std::string_view type, std::string_view target,
-                        bool target_external, bool escape_target) {
+                        bool target_external) {
   out.append("  <Relationship");
   append_xml_attr(out, "Id", id);
   append_xml_attr(out, "Type", type);
   out.append(" Target=\"");
-  if (escape_target) {
-    // `Target` is an `xsd:anyURI` the rels reader takes verbatim from the
-    // parser, so it gets the attribute rule and no OOXML escaping.
-    AppendXmlAttrEscaped(out, target);
-  } else {
-    out.append(target);
-  }
+  // `Target` is an `xsd:anyURI` the rels reader takes verbatim from the
+  // parser, so it gets the attribute rule and no OOXML escaping.
+  AppendXmlAttrEscaped(out, target);
   if (target_external) {
     out.append("\" TargetMode=\"External\"/>\n");
   } else {
@@ -132,8 +118,8 @@ void AppendRelationship(std::string& out, std::string_view id, std::string_view 
 }
 
 void AppendRelationship(std::string& out, std::uint32_t rid, std::string_view type, std::string_view target,
-                        bool target_external, bool escape_target) {
-  AppendRelationship(out, rel_id_text(rid), type, target, target_external, escape_target);
+                        bool target_external) {
+  AppendRelationship(out, rel_id_text(rid), type, target, target_external);
 }
 
 std::string BuildSingleRelationshipRels(std::string_view type, std::string_view target) {

@@ -712,7 +712,7 @@ RichValueRelPlan plan_rich_value_rels(const Workbook& wb, const RichErrorTable& 
     const std::uint32_t rid = static_cast<std::uint32_t>(i + 1U);
     rel_xml.append("<rel r:id=\"rId").append(std::to_string(rid)).append("\"/>");
     AppendRelationship(rels_xml, rid, table.rels[i].second, RelativeToRichData(table.rels[i].first),
-                       /*target_external=*/false, /*escape_target=*/true);
+                       /*target_external=*/false);
   }
   rel_xml.append("</richValueRels>");
   EndRelationships(rels_xml);

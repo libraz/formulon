@@ -313,18 +313,18 @@ std::string BuildExternalLinkRels(const Workbook& wb, const ExternalLinkRecord& 
   // Relative path, then absolute, then the target: the order Excel writes.
   if (!spelling.relative_target.empty()) {
     AppendRelationship(out, RelativeRelId(rec, spelling), kRelExternalLinkPath, spelling.relative_target,
-                       /*target_external=*/true, /*escape_target=*/true);
+                       /*target_external=*/true);
   }
   if (!spelling.absolute_target.empty()) {
     AppendRelationship(out, AbsoluteRelId(rec, spelling), kRelExternalLinkPath, spelling.absolute_target,
-                       /*target_external=*/true, /*escape_target=*/true);
+                       /*target_external=*/true);
   }
   if (!spelling.target.empty()) {
     // A missing-path target is stored decoded and re-encoded with only a space and `%` escaped, as Excel does.
     const std::string target = rec.target_path_missing
                                    ? parser::percent_encode_target(parser::percent_decode(spelling.target))
                                    : spelling.target;
-    AppendRelationship(out, TargetRelId(rec), type, target, rec.target_external, /*escape_target=*/true);
+    AppendRelationship(out, TargetRelId(rec), type, target, rec.target_external);
   }
   EndRelationships(out);
   return out;

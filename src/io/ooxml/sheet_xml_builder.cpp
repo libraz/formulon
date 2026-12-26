@@ -753,7 +753,7 @@ SheetRelsResult BuildSheetRels(const Sheet& sheet, const std::vector<EmissionPla
     hyperlink_targets.emplace(rid, h.target);
     res.hyperlink_rids.push_back(rid);
     add_rel(rid, kRelHyperlink, EncodeTargetSpaces(saved_hyperlink(h, plan.book_directory).target),
-            /*target_external=*/true, /*escape_target=*/true);
+            /*target_external=*/true);
   }
   const SheetPrintSettings& print = sheet.print_settings();
   if (!print.printer_settings_path.empty()) {
@@ -813,7 +813,7 @@ SheetRelsResult BuildSheetRels(const Sheet& sheet, const std::vector<EmissionPla
     }
     const std::string target =
         relationship.target_external ? relationship.target : TargetRelativeToWorksheet(relationship.target);
-    add_rel(relationship.id, relationship.type, target, relationship.target_external, /*escape_target=*/true);
+    add_rel(relationship.id, relationship.type, target, relationship.target_external);
   }
   EndRelationships(out);
   return res;

@@ -562,7 +562,7 @@ std::string BuildSheetRels(const Sheet& sheet, const EmissionPlan& plan, const s
       continue;
     }
     const std::string target = rel.target_external ? rel.target : TargetRelativeToWorksheet(rel.target);
-    AppendRelationship(entries, rel.id, rel.type, target, rel.target_external, /*escape_target=*/true);
+    AppendRelationship(entries, rel.id, rel.type, target, rel.target_external);
   }
   std::unordered_set<std::string> emitted_hyperlink_rids;
   emitted_hyperlink_rids.reserve(hyperlink_rids.size());
@@ -576,21 +576,21 @@ std::string BuildSheetRels(const Sheet& sheet, const EmissionPlan& plan, const s
     }
     AppendRelationship(entries, hyperlink_rids[i], kRelHyperlink,
                        EncodeTargetSpaces(saved_hyperlink(hyperlink, plan.book_directory).target),
-                       /*target_external=*/true, /*escape_target=*/true);
+                       /*target_external=*/true);
   }
   for (const XlsbTablePart& table : tables) {
     AppendRelationship(entries, table.rel_id, kRelTable, TargetRelativeToWorksheet(table.path),
-                       /*target_external=*/false, /*escape_target=*/true);
+                       /*target_external=*/false);
   }
   if (pivots != nullptr) {
     for (const EmissionPlan::PivotTablePart& pivot : *pivots) {
       AppendRelationship(entries, pivot.rel_id, kRelPivotTable, TargetRelativeToWorksheet(pivot.path),
-                         /*target_external=*/false, /*escape_target=*/true);
+                         /*target_external=*/false);
     }
   }
   if (!drawing_rid.empty()) {
     AppendRelationship(entries, drawing_rid, kRelDrawing, TargetRelativeToWorksheet(sheet.drawing_rel_target()),
-                       /*target_external=*/false, /*escape_target=*/true);
+                       /*target_external=*/false);
   }
   if (owns_notes && comment_rids != nullptr) {
     for (const auto& [rid, type, path] :
@@ -598,8 +598,7 @@ std::string BuildSheetRels(const Sheet& sheet, const EmissionPlan& plan, const s
           std::tuple{&comment_rids->vml, kRelVmlDrawing, &comments->vml_path},
           std::tuple{&comment_rids->threaded, kRelThreadedComment, &comments->threaded_path}}) {
       if (!rid->empty() && !path->empty()) {
-        AppendRelationship(entries, *rid, type, TargetRelativeToWorksheet(*path), /*target_external=*/false,
-                           /*escape_target=*/true);
+        AppendRelationship(entries, *rid, type, TargetRelativeToWorksheet(*path), /*target_external=*/false);
       }
     }
   }
@@ -641,12 +640,11 @@ std::string BuildWorkbookRels(std::size_t sheet_count, bool emit_sst, const Emis
   for (std::size_t i = 0; i < link_rel_ids.size(); ++i) {
     AppendRelationship(out, link_rel_ids[i], kRelExternalLink,
                        TargetRelativeToWorkbook(external_link_part_path(i + 1U)),
-                       /*target_external=*/false, /*escape_target=*/true);
+                       /*target_external=*/false);
   }
   next_rid += static_cast<std::uint32_t>(link_rel_ids.size());
   if (emit_sst) {
-    AppendRelationship(out, next_rid++, kRelSharedStrings, "sharedStrings.bin", /*target_external=*/false,
-                       /*escape_target=*/true);
+    AppendRelationship(out, next_rid++, kRelSharedStrings, "sharedStrings.bin", /*target_external=*/false);
   }
   // The styles / theme / metadata parts ride the passthrough path, but the
   // reader (and Excel) locate them only through these workbook relationships.
@@ -654,15 +652,13 @@ std::string BuildWorkbookRels(std::size_t sheet_count, bool emit_sst, const Emis
   // table, and the theme / metadata parts are treated as orphans. Emit a rel
   // for each part that is actually present in the package.
   if (plan.has_generated_styles || plan.passthrough_path_index.contains(plan.passthrough_kept, kStylesBinPath)) {
-    AppendRelationship(out, next_rid++, kRelStyles, "styles.bin", /*target_external=*/false, /*escape_target=*/true);
+    AppendRelationship(out, next_rid++, kRelStyles, "styles.bin", /*target_external=*/false);
   }
   if (plan.passthrough_path_index.contains(plan.passthrough_kept, "xl/theme/theme1.xml")) {
-    AppendRelationship(out, next_rid++, kRelTheme, "theme/theme1.xml", /*target_external=*/false,
-                       /*escape_target=*/true);
+    AppendRelationship(out, next_rid++, kRelTheme, "theme/theme1.xml", /*target_external=*/false);
   }
   if (plan.has_generated_metadata || plan.passthrough_path_index.contains(plan.passthrough_kept, kMetadataBinPath)) {
-    AppendRelationship(out, next_rid++, kRelSheetMetadata, "metadata.bin", /*target_external=*/false,
-                       /*escape_target=*/true);
+    AppendRelationship(out, next_rid++, kRelSheetMetadata, "metadata.bin", /*target_external=*/false);
   }
   if (plan.generated_persons) {
     AppendRelationship(out, next_rid++, kRelPerson, TargetRelativeToWorkbook(kPersonsPartPath));
@@ -704,7 +700,7 @@ std::string BuildWorkbookRels(std::size_t sheet_count, bool emit_sst, const Emis
     if (id_map != nullptr) {
       id_map->emplace_back(rel.id, "rId" + std::to_string(next_rid));
     }
-    AppendRelationship(out, next_rid++, rel.type, target, rel.target_external, /*escape_target=*/true);
+    AppendRelationship(out, next_rid++, rel.type, target, rel.target_external);
   }
   EndRelationships(out);
   return out;
