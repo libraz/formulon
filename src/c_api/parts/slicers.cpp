@@ -121,22 +121,6 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, bool add, formulon::SlicerSpec& 
   return 0;
 }
 
-// Finds the position of the slicer whose frame id is `object_id` in `list_slicers`. A non-zero
-// return is the status to report; `*found` is false when no slicer carries the id.
-fm_status_t find_slicer(const fm_workbook_t* wb, size_t sheet_index, uint32_t object_id, size_t* index, bool* found) {
-  ASSIGN_OR_RETURN_WITH(const std::vector<formulon::SlicerInfo> list,
-                        formulon::list_slicers(wb->workbook(), sheet_index), set_last_error);
-  *found = false;
-  for (size_t i = 0; object_id != 0U && i < list.size(); ++i) {
-    if (list[i].object.object_id == object_id) {
-      *index = i;
-      *found = true;
-      break;
-    }
-  }
-  return 0;
-}
-
 fm_status_t apply_add_slicer(fm_workbook_t* wb, size_t sheet_index, size_t table_index, size_t column_index,
                              const formulon::SlicerSpec& model, const fm_drawing_placement_spec_t& placement,
                              uint32_t* out_object_id) {
@@ -161,13 +145,18 @@ extern "C" fm_status_t fm_sheet_get_slicer(const fm_workbook_t* wb, size_t sheet
     return rc;
   }
   *out_present = 0;
-  size_t index = 0;
-  bool found = false;
-  if (auto rc = find_slicer(wb, sheet_index, object_id, &index, &found); rc != 0 || !found) {
-    return rc;
+  ASSIGN_OR_RETURN_WITH(const std::vector<formulon::SlicerInfo> slicers,
+                        formulon::list_slicers(wb->workbook(), sheet_index), set_last_error);
+  const formulon::SlicerInfo* found = nullptr;
+  for (size_t i = 0; object_id != 0U && i < slicers.size() && found == nullptr; ++i) {
+    if (slicers[i].object.object_id == object_id) {
+      found = &slicers[i];
+    }
   }
-  ASSIGN_OR_RETURN_WITH(auto slicers, formulon::list_slicers(wb->workbook(), sheet_index), set_last_error);
-  const formulon::SlicerInfo& info = slicers[index];
+  if (found == nullptr) {
+    return 0;
+  }
+  const formulon::SlicerInfo& info = *found;
   TextStore& store = fresh_read_scratch(wb);
   out->object_id = info.object.object_id;
   out->column_count = info.column_count;

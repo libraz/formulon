@@ -404,6 +404,9 @@ TEST(FormulonCApiSlicers, RejectsBadArguments) {
   EXPECT_EQ(fm_sheet_get_slicer(wb.handle, 7, id, &present, &out), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
   ASSERT_EQ(fm_sheet_get_slicer(wb.handle, 0, id + 1U, &present, &out), 0);
   EXPECT_EQ(present, 0);
+  present = 1;
+  ASSERT_EQ(fm_sheet_get_slicer(wb.handle, 0, 0U, &present, &out), 0);
+  EXPECT_EQ(present, 0);
 }
 
 // A slicer patch writes only its SET fields, CLEAR removes the style, and a
