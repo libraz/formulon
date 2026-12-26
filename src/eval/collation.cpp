@@ -54,6 +54,18 @@ constexpr std::uint32_t kUroLast = 0x9FFFu;
 constexpr std::size_t kUroSize = kUroLast - kUroFirst + 1u;
 constexpr std::uint32_t kSyllableFirst = 0xAC00u;
 constexpr std::uint32_t kSyllableLast = 0xD7A3u;
+// Hangul syllable decomposition (Unicode Standard 3.12).
+constexpr std::uint32_t kJamoLBase = 0x1100u;
+constexpr std::uint32_t kJamoVBase = 0x1161u;
+constexpr std::uint32_t kJamoTBase = 0x11A7u;
+constexpr std::uint32_t kJamoTCount = 28u;
+constexpr std::uint32_t kJamoNCount = 588u;
+constexpr bool is_syllable(std::uint32_t cp) noexcept {
+  return cp >= kSyllableFirst && cp <= kSyllableLast;
+}
+// Combining Diacritical Marks block.
+constexpr std::uint32_t kCombiningFirst = 0x0300u;
+constexpr std::uint32_t kCombiningLast = 0x036Fu;
 constexpr std::int32_t kWeightRadix = 254;
 // @limit: internal
 constexpr std::int32_t kMaxWeight = cd::kMaxCollationWeight;
@@ -74,6 +86,14 @@ struct Weight {
   std::uint8_t cls;
   std::int32_t p, s, d, c;
 };
+
+constexpr Weight base_weight(std::int32_t p) noexcept {
+  return Weight{kBase, p, 0, 0, 0};
+}
+
+constexpr Weight full_weight() noexcept {
+  return Weight{kFull, 0, 0, 0, 0};
+}
 
 // Piecewise shift of primaries: (first source P, its target P), sorted by source.
 using Segments = std::vector<std::pair<std::int32_t, std::int32_t>>;
@@ -275,10 +295,10 @@ const std::vector<std::pair<std::uint32_t, std::uint32_t>>& compositions() {
 
 // The character `base` followed by the combining mark `mark` composes to, or 0.
 std::uint32_t compose_mark(std::uint32_t base, std::uint32_t mark) {
-  if (mark < 0x0300u || mark > 0x036Fu) {
+  if (mark < kCombiningFirst || mark > kCombiningLast) {
     return 0;
   }
-  const std::uint32_t key = base << 7 | (mark - 0x0300u);
+  const std::uint32_t key = base << 7 | (mark - kCombiningFirst);
   const auto& table = compositions();
   const auto it =
       std::lower_bound(table.begin(), table.end(), key,
@@ -561,11 +581,11 @@ bool single_weight(const LocaleData& L, std::uint32_t cp, Weight* out) noexcept 
   if (in_uro(cp)) {
     const std::size_t i = cp - kUroFirst;
     if (!L.han_p.empty() && L.han_p[i] != 0) {
-      *out = Weight{kBase, L.han_p[i], 0, 0, 0};
+      *out = base_weight(L.han_p[i]);
       return true;
     }
     if (L.readings.empty() || L.readings[i] == 0) {
-      *out = Weight{kBase, L.remap_p(L.base->han_rest_p + han_rank()[i]), 0, 0, 0};
+      *out = base_weight(L.remap_p(L.base->han_rest_p + han_rank()[i]));
       return true;
     }
   }
@@ -610,28 +630,28 @@ void append_table_elements(const LocaleData& L, std::uint32_t cp, bool expand, s
     out.back().s += static_cast<std::int32_t>(r & 0xFFFFu);
     return;
   }
-  if (cp >= kSyllableFirst && cp <= kSyllableLast && (L.rules & cd::kRuleHangulJamo) != 0) {
+  if (is_syllable(cp) && (L.rules & cd::kRuleHangulJamo) != 0) {
     const std::uint32_t s = cp - kSyllableFirst;
-    append_elements(L, 0x1100u + s / 588u, expand, out, depth + 1);
-    append_elements(L, 0x1161u + (s % 588u) / 28u, expand, out, depth + 1);
-    if (s % 28u != 0) {
-      append_elements(L, 0x11A7u + s % 28u, expand, out, depth + 1);
+    append_elements(L, kJamoLBase + s / kJamoNCount, expand, out, depth + 1);
+    append_elements(L, kJamoVBase + (s % kJamoNCount) / kJamoTCount, expand, out, depth + 1);
+    if (s % kJamoTCount != 0) {
+      append_elements(L, kJamoTBase + s % kJamoTCount, expand, out, depth + 1);
     }
     return;
   }
   if ((L.rules & cd::kRuleIgnoreUnlisted) != 0) {
-    out.push_back(Weight{kFull, 0, 0, 0, 0});
+    out.push_back(full_weight());
     return;
   }
   if (cp <= 0xFFFFu) {
-    out.push_back(Weight{kBase, L.order_p(L.remap_p(L.base->out_of_range_p + out_of_range_index(cp))), 0, 0, 0});
+    out.push_back(base_weight(L.order_p(L.remap_p(L.base->out_of_range_p + out_of_range_index(cp)))));
     return;
   }
   // Supplementary planes follow every BMP weight in code-point order, as two primaries.
   const std::int32_t top = L.remap_p(L.base->out_of_range_p + out_of_range_index(0xFFFFu));
   const auto index = static_cast<std::int32_t>(cp - 0x10000u);
-  out.push_back(Weight{kBase, L.order_p(top + 1 + index / (kMaxWeight + 1)), 0, 0, 0});
-  out.push_back(Weight{kBase, index % (kMaxWeight + 1), 0, 0, 0});
+  out.push_back(base_weight(L.order_p(top + 1 + index / (kMaxWeight + 1))));
+  out.push_back(base_weight(index % (kMaxWeight + 1)));
 }
 
 void append_elements(const LocaleData& L, std::uint32_t cp, bool expand, std::vector<Weight>& out, int depth) {
@@ -640,7 +660,7 @@ void append_elements(const LocaleData& L, std::uint32_t cp, bool expand, std::ve
     return;
   }
   if (const std::int32_t i = number_form_index(cp); i >= 0) {
-    out.push_back(Weight{kBase, L.number_form_p + i, 0, 0, 0});
+    out.push_back(base_weight(L.number_form_p + i));
     return;
   }
   if (is_halfwidth_voicing_mark(cp)) {
@@ -658,7 +678,7 @@ void append_elements(const LocaleData& L, std::uint32_t cp, bool expand, std::ve
   const std::size_t start = out.size();
   append_table_elements(L, cp, expand, out, depth);
   // A precomposed syllable sorts after the same jamo typed separately.
-  const std::int32_t d = win_kana_d(cp) + (cp >= kSyllableFirst && cp <= kSyllableLast ? 1 : 0);
+  const std::int32_t d = win_kana_d(cp) + (is_syllable(cp) ? 1 : 0);
   const std::int32_t c = win_width(cp);
   for (std::size_t k = start; k < out.size(); ++k) {
     Weight& w = out[k];
