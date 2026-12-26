@@ -446,5 +446,42 @@ std::string spell_bare_calls_as_udf(std::string_view formula, bool (*reads_as_ud
   return out;
 }
 
+std::string spell_udf_callees_as_builtin(std::string_view formula, bool (*is_builtin)(std::string_view)) {
+  std::string out;
+  out.reserve(formula.size());
+  std::size_t bracket_depth = 0;
+  for (std::size_t i = 0; i < formula.size();) {
+    if (CopyOpaqueRun(formula, i, bracket_depth, out)) {
+      continue;
+    }
+    if (bracket_depth == 0U && formula[i] == '_' && !out.empty() && out.back() == '(') {
+      const std::size_t end = ident_run_end(formula, i);
+      const std::string_view run = formula.substr(i, end - i);
+      // Grouping parentheses before the name, the outer ones possibly wrapping the whole call; one after an
+      // identifier opens a call's arguments instead.
+      std::size_t open = out.size();
+      while (open > 0U && out[open - 1U] == '(') {
+        --open;
+      }
+      const std::size_t grouping =
+          out.size() - open - (open > 0U && formula_prefix_is_ident_byte(out[open - 1U]) ? 1U : 0U);
+      std::size_t close = end;
+      while (close < formula.size() && formula[close] == ')') {
+        ++close;
+      }
+      if (close > end && close - end <= grouping && close < formula.size() && formula[close] == '(' &&
+          run.size() > kUdfPrefix.size() && strings::case_insensitive_starts_with(run, kUdfPrefix) &&
+          is_builtin(run.substr(kUdfPrefix.size()))) {
+        out.append(run.substr(kUdfPrefix.size()));
+        i = end;
+        continue;
+      }
+    }
+    out.push_back(formula[i]);
+    ++i;
+  }
+  return out;
+}
+
 }  // namespace parser
 }  // namespace formulon

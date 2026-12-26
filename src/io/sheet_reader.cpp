@@ -273,10 +273,12 @@ void RegisterDataTable(Sheet& sheet, std::uint32_t row, std::uint32_t col, const
 }
 
 /// A cell formula body or shared master as the file stores it, read as Excel's open reads it: bare calls of a
-/// function the file cannot know read as UDFs, and each area token is written top-left corner first. A shared
-/// follower is the shifted master and is not reordered on its own.
+/// function the file cannot know read as UDFs, a built-in called as a value (`(_xludf.SUM)(1)`) shows its bare
+/// name, and each area token is written top-left corner first. A shared follower is the shifted master and is not
+/// reordered on its own.
 std::string LoadedFormulaBody(std::string_view body) {
-  return parser::order_area_corners(parser::spell_bare_calls_as_udf(body, &bare_call_reads_as_udf));
+  return parser::order_area_corners(parser::spell_udf_callees_as_builtin(
+      parser::spell_bare_calls_as_udf(body, &bare_call_reads_as_udf), &stored_call_is_builtin));
 }
 
 /// Reads the `<f>` child of `c_node` and updates `formula_out`. Returns

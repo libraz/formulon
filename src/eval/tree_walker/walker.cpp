@@ -64,6 +64,13 @@ const char* const* lazy_form_names() {
 
 namespace {
 
+// True when the unqualified, unbound `name` is no defined name but a function this host knows: that function as a
+// value (`=TYPE(SUM)`).
+bool names_builtin_value(std::string_view name, const FunctionRegistry& registry, const EvalContext& ctx) {
+  return find_defined_name(ctx, name) == nullptr &&
+         (lookup_on_current_host(registry, name) != nullptr || find_lazy_impl(strip_future_prefix(name)) != nullptr);
+}
+
 // Everything `eval_node_shaped` does not carry at declared size: the node
 // kinds whose value is never a whole column / row.
 Value eval_node_plain(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
@@ -187,6 +194,12 @@ Value eval_node_plain(const parser::AstNode& node, Arena& arena, const FunctionR
       // #REF! in Excel, whatever the cells hold.
       if (is_reference_shape(callee_node)) {
         return Value::error(ErrorCode::Ref);
+      }
+      // A built-in's own bare name as the callee (`(SUM)(1)`, which entry refuses) is #NAME? when a file carries it.
+      if (callee_node.kind() == parser::NodeKind::NameRef && callee_node.as_name_sheet().empty() &&
+          (ctx.name_env() == nullptr || ctx.name_env()->lookup(callee_node.as_name()) == nullptr) &&
+          names_builtin_value(callee_node.as_name(), registry, ctx)) {
+        return Value::error(ErrorCode::Name);
       }
       // The callee is judged before any argument: an error propagates, a
       // reference or a boolean is #REF!, an array is #VALUE! per element.
@@ -553,9 +566,7 @@ Shaped eval_node_shaped_body(const parser::AstNode& node, Arena& arena, const Fu
         }
       }
       // An undefined built-in name is that function as a value (`=TYPE(SUM)`).
-      if (find_defined_name(ctx, node.as_name()) == nullptr &&
-          (lookup_on_current_host(registry, node.as_name()) != nullptr ||
-           find_lazy_impl(strip_future_prefix(node.as_name())) != nullptr)) {
+      if (names_builtin_value(node.as_name(), registry, ctx)) {
         auto* lv = arena.create<LambdaValue>();
         if (lv == nullptr) {
           return Shaped{Value::error(ErrorCode::Num), nullptr};

@@ -109,9 +109,10 @@ Expected<std::vector<DefinedName>, Error> read_defined_names(const pugi::xml_doc
     // special-case the prefixed spelling. A stored `SINGLE(x)` /
     // `ANCHORARRAY(x)` reads back as the `@x` / `x#` the formula bar shows.
     // A future function spelled bare reads as a user-defined one.
-    entry.formula = parser::spell_storage_operators(
-        parser::strip_storage_prefixes(parser::spell_bare_calls_as_udf(entry.formula, &bare_call_reads_as_udf),
-                                       &has_storage_prefix, &stored_call_is_builtin));
+    entry.formula = parser::spell_storage_operators(parser::strip_storage_prefixes(
+        parser::spell_udf_callees_as_builtin(parser::spell_bare_calls_as_udf(entry.formula, &bare_call_reads_as_udf),
+                                             &stored_call_is_builtin),
+        &has_storage_prefix, &stored_call_is_builtin));
 
     out.push_back(std::move(entry));
   }

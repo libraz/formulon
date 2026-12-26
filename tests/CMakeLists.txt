@@ -102,6 +102,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/preset_geometry_test.cpp
   unit/io/drawing_guides_test.cpp
   unit/io/cell_parser_test.cpp
+  unit/io/called_builtin_name_load_test.cpp
   unit/io/cf_layout_test.cpp
   unit/io/cf_merge_test.cpp
   unit/io/cf_overlay_test.cpp
