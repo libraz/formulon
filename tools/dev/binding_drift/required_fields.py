@@ -54,7 +54,7 @@ BASELINES = REPO_ROOT / "tools" / "api" / "required_field_baselines.json"
 PENDING = REPO_ROOT / "tools" / "api" / "required_field_pending.json"
 
 #: The number of rows of `required_field_pending.json`; it only goes down.
-PENDING_CEILING = 303
+PENDING_CEILING = 179
 
 #: The C struct the completeness check leaves to `patch_reads.EXCEPTION`, whose type name is pending.
 PREVIEW_EXCEPTION = _PATCH_READS_EXCEPTION[0]
@@ -1165,6 +1165,8 @@ _WRITERS = frozenset(
         "js_set_cstr_fields",
         "js_set_cstr_or_null",
         "js_set_cstr_or_null_fields",
+        "js_set_present_or_null",
+        "js_set_unless_absent",
         "field_path",
         "element_path",
         "is_array",

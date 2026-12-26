@@ -667,6 +667,16 @@ describe('updateCfRule null restores the default of a clearable payload key', ()
     });
   });
 
+  it("an iconSet patch without name keeps the rule's icon set", () => {
+    withSheet((ws) => {
+      ws.addCfRule({ type: CfRuleType.IconSet, ranges, iconSet: { ...iconSet, name: IconSetName.ThreeFlags } });
+      ws.updateCfRule(0, { iconSet: { reverse: true } });
+      const read = ws.listCfRules()[0].iconSet;
+      assert.equal(read.name, IconSetName.ThreeFlags);
+      assert.equal(read.reverse, true);
+    });
+  });
+
   it('null on a key without a default is a TypeError', () => {
     withSheet((ws) => {
       ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar });

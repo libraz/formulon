@@ -453,7 +453,7 @@ fm_sparkline_group_patch_t PullGroupPatch(CheckedSpecReader& reader, const Napi:
   fm_patch_op_t* const color_ops[] = {&g.color_series_op, &g.color_negative_op, &g.color_axis_op, &g.color_markers_op,
                                       &g.color_first_op,  &g.color_last_op,     &g.color_high_op, &g.color_low_op};
   for (size_t i = 0; i < 8U; ++i) {
-    *color_ops[i] = PatchColor(reader, spec, kSparklineColorKeys[i], true, colors[i]);
+    *color_ops[i] = PatchColor(reader, spec, kSparklineColorKeys[i], true, /*kind_required=*/false, colors[i]);
   }
   g.type_op = PatchI32(reader, spec, "type", &g.type);
   g.markers_op = PatchBool(reader, spec, "markers", &g.markers);

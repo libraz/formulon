@@ -492,6 +492,23 @@ export function registerCellsIo(Module, test) {
       assert.equal(bar.showValue, false);
       assert.equal(bar.fill.argb, 0xff0000ff);
 
+      // An iconSet payload without `name` keeps the rule's icon set.
+      const iconId = wb.addCfRule(0, {
+        ranges: cellA1,
+        type: 4,
+        iconSet: {
+          name: 2,
+          thresholds: [
+            { type: 1, value: '33' },
+            { type: 1, value: '67' },
+          ],
+        },
+      });
+      wb.updateCfRule(0, iconId, { iconSet: { reverse: true } });
+      const icons = wb.getCfRule(0, iconId).iconSet;
+      assert.equal(icons.name, 2);
+      assert.equal(icons.reverse, true);
+
       assert.throws(() => wb.updateCfRule(0, ruleId, { stopIfTrue: null }), TypeError);
       assert.throws(() => wb.updateCfRule(0, ruleId, { dxfIndex: 1.5 }), RangeError);
       expectFailure(() => wb.updateCfRule(0, ruleId, { rank: 3 }), StatusCode.InvalidArgument);

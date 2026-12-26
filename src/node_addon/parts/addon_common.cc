@@ -1192,9 +1192,9 @@ fm_patch_op_t PatchI64(CheckedSpecReader& reader, const Napi::Object& spec, cons
 }
 
 fm_patch_op_t PatchColor(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, bool nullable,
-                         fm_color_t* out) {
+                         bool kind_required, fm_color_t* out) {
   return PatchField(reader, spec, key, nullable,
-                    [&](const Napi::Value& v) { *out = ReadColorSpec(reader, v, key, /*kind_required=*/false); });
+                    [&](const Napi::Value& v) { *out = ReadColorSpec(reader, v, key, kind_required); });
 }
 
 fm_patch_op_t PatchNullableDouble(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, double* out) {

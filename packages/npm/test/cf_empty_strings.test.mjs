@@ -173,8 +173,10 @@ test('addCfRule: text "" is a value, omitted or null is refused', async () => {
     assert.equal(ws.getCfRule(empty).text, '');
     assert.equal(ws.getCfRule(empty).formula1, '=NOT(ISERROR(SEARCH("",A1)))');
     // A text rule requires its text, so an absent one is refused rather than stored.
-    assert.throws(() => ws.addCfRule(rule), invalid(f));
-    assert.throws(() => ws.addCfRule({ ...rule, text: null }), invalid(f));
+    const required = { name: 'TypeError', message: 'Sheet.addCfRule rule.text is required' };
+    assert.throws(() => ws.addCfRule(rule), required);
+    assert.throws(() => ws.addCfRule({ ...rule, text: null }), required);
+    assert.equal(ws.listCfRules().length, 1);
   });
 });
 

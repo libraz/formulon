@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "c_api/borrowed_arena.h"
@@ -16,7 +17,7 @@ namespace {
 
 fm_cfvo_t PullCfvo(CheckedSpecReader& reader, const Napi::Object& spec, formulon::c_api::BorrowedStringArena* strings) {
   fm_cfvo_t out{};
-  out.type = reader.I32(spec, "type", 0);
+  out.type = reader.RequiredI32(spec, "type");
   out.gte = reader.Tristate(spec, "gte");
   std::string value;
   if (reader.String(spec, "value", &value)) {
@@ -45,6 +46,37 @@ int32_t IconLevelSet(CheckedSpecReader& reader, const Napi::Object& icon) {
   }
   return set.IsNull() ? static_cast<int32_t>(FM_ICON_SET_NAME_ABSENT)
                       : reader.I32(set, "iconSet", FM_ICON_SET_NAME_ABSENT);
+}
+
+/// A custom icon level: its `iconSet` as `IconLevelSet` reads it and its required `iconIndex`.
+fm_cf_icon_t PullIcon(CheckedSpecReader& reader, const Napi::Object& icon) {
+  const int32_t icon_set = IconLevelSet(reader, icon);
+  return fm_cf_icon_t{icon_set, reader.RequiredI32(icon, "iconIndex")};
+}
+
+/// Whether a rule of kind `type` requires the input `key` its kind is evaluated from.
+bool CfRuleRequires(int32_t type, std::string_view key) {
+  switch (type) {
+    case FM_CF_RULE_TYPE_EXPRESSION:
+      return key == "formula1";
+    case FM_CF_RULE_TYPE_CELL_IS:
+      return key == "operator" || key == "formula1";
+    case FM_CF_RULE_TYPE_COLOR_SCALE:
+      return key == "colorScale";
+    case FM_CF_RULE_TYPE_DATA_BAR:
+      return key == "dataBar";
+    case FM_CF_RULE_TYPE_ICON_SET:
+      return key == "iconSet";
+    case FM_CF_RULE_TYPE_CONTAINS_TEXT:
+    case FM_CF_RULE_TYPE_NOT_CONTAINS_TEXT:
+    case FM_CF_RULE_TYPE_BEGINS_WITH:
+    case FM_CF_RULE_TYPE_ENDS_WITH:
+      return key == "text";
+    case FM_CF_RULE_TYPE_TIME_PERIOD:
+      return key == "timePeriod";
+    default:
+      return false;
+  }
 }
 
 }  // namespace
@@ -299,13 +331,22 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   std::string formula2;
   std::string text;
   const bool has_id = reader.String(v, "id", &id);
-  const bool has_formula1 = reader.String(v, "formula1", &formula1);
+  const Napi::Value formula1_value = reader.Get(v, "formula1");
+  const bool has_formula1 = reader.String(formula1_value, "formula1", &formula1);
   const bool has_formula2 = reader.String(v, "formula2", &formula2);
-  const bool has_text = reader.String(v, "text", &text);
+  const Napi::Value text_value = reader.Get(v, "text");
+  const bool has_text = reader.String(text_value, "text", &text);
 
   fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
   rule.id = has_id ? id.c_str() : nullptr;
-  rule.type = reader.I32(v, "type", 0);
+  rule.type = reader.RequiredI32(v, "type");
+  // The input a rule's kind is evaluated from is required of that kind: absent or null is refused at its path.
+  if (CfRuleRequires(rule.type, "formula1") && IsNullish(formula1_value)) {
+    reader.FailRequired("formula1");
+  }
+  if (CfRuleRequires(rule.type, "text") && IsNullish(text_value)) {
+    reader.FailRequired("text");
+  }
   rule.priority = reader.I32(v, "priority", 0);
   rule.stop_if_true = reader.Flag(v, "stopIfTrue", false);
   bool dxf_index_present = false;
@@ -323,9 +364,12 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   rule.range_count = ranges_buf.size();
   rule.formula1 = has_formula1 ? formula1.c_str() : nullptr;
   rule.formula2 = has_formula2 ? formula2.c_str() : nullptr;
-  bool op_present = false;
-  rule.op = reader.I32(v, "operator", 0, &op_present);
-  if (op_present) {
+  const Napi::Value op = reader.Get(v, "operator");
+  if (CfRuleRequires(rule.type, "operator") && IsNullish(op)) {
+    reader.FailRequired("operator");
+  }
+  rule.op = reader.I32(op, "operator", 0);
+  if (reader.ok() && !IsNullish(op)) {
     rule.has_op = 1;
   }
   bool rank_present = false;
@@ -343,13 +387,20 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     rule.has_std_dev = 1;
   }
   rule.text = has_text ? text.c_str() : nullptr;
-  bool time_period_present = false;
-  rule.time_period = reader.I32(v, "timePeriod", 0, &time_period_present);
-  if (time_period_present) {
+  const Napi::Value time_period = reader.Get(v, "timePeriod");
+  if (CfRuleRequires(rule.type, "timePeriod") && IsNullish(time_period)) {
+    reader.FailRequired("timePeriod");
+  }
+  rule.time_period = reader.I32(time_period, "timePeriod", 0);
+  if (reader.ok() && !IsNullish(time_period)) {
     rule.has_time_period = 1;
   }
+  const Napi::Value color_scale = reader.Get(v, "colorScale");
+  if (CfRuleRequires(rule.type, "colorScale") && IsNullish(color_scale)) {
+    reader.FailRequired("colorScale");
+  }
   Napi::Object cs;
-  if (reader.Object(v, "colorScale", &cs)) {
+  if (reader.Object(color_scale, "colorScale", &cs)) {
     Napi::Array arr;
     if (reader.RequiredArray(cs, "thresholds", &arr)) {
       color_scale_thresholds.reserve(arr.Length());
@@ -384,15 +435,19 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
           }
           continue;
         }
-        color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]", /*kind_required=*/false));
+        color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]", /*kind_required=*/true));
       }
     }
     rule.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();
     rule.color_scale_colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
     rule.color_scale_count = static_cast<uint32_t>(color_scale_thresholds.size());
   }
+  const Napi::Value data_bar = reader.Get(v, "dataBar");
+  if (CfRuleRequires(rule.type, "dataBar") && IsNullish(data_bar)) {
+    reader.FailRequired("dataBar");
+  }
   Napi::Object db;
-  if (reader.Object(v, "dataBar", &db)) {
+  if (reader.Object(data_bar, "dataBar", &db)) {
     rule.has_data_bar = 1;
     // min, max and fill are required: absent or null is refused at the key's path.
     const auto required = [&](const char* key, Napi::Object* out) {
@@ -412,7 +467,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     }
     Napi::Object fill;
     if (required("fill", &fill)) {
-      rule.data_bar_fill = ReadColorSpec(reader, fill, "fill", /*kind_required=*/false);
+      rule.data_bar_fill = ReadColorSpec(reader, fill, "fill", /*kind_required=*/true);
     }
     rule.data_bar_show_value = reader.Tristate(db, "showValue");
     bool min_length_present = false;
@@ -425,26 +480,30 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     rule.data_bar_axis_position = reader.I32(db, "axisPosition", 0);
     Napi::Object negative_fill;
     if (reader.Object(db, "negativeFill", &negative_fill)) {
-      rule.data_bar_negative_fill = ReadColorSpec(reader, negative_fill, "negativeFill", /*kind_required=*/false);
+      rule.data_bar_negative_fill = ReadColorSpec(reader, negative_fill, "negativeFill", /*kind_required=*/true);
     }
     Napi::Object border;
     if (reader.Object(db, "border", &border)) {
-      rule.data_bar_border = ReadColorSpec(reader, border, "border", /*kind_required=*/false);
+      rule.data_bar_border = ReadColorSpec(reader, border, "border", /*kind_required=*/true);
     }
     Napi::Object negative_border;
     if (reader.Object(db, "negativeBorder", &negative_border)) {
-      rule.data_bar_negative_border = ReadColorSpec(reader, negative_border, "negativeBorder", /*kind_required=*/false);
+      rule.data_bar_negative_border = ReadColorSpec(reader, negative_border, "negativeBorder", /*kind_required=*/true);
     }
     Napi::Object axis_color;
     if (reader.Object(db, "axisColor", &axis_color)) {
-      rule.data_bar_axis_color = ReadColorSpec(reader, axis_color, "axisColor", /*kind_required=*/false);
+      rule.data_bar_axis_color = ReadColorSpec(reader, axis_color, "axisColor", /*kind_required=*/true);
     }
     rule.data_bar_direction = reader.I32(db, "direction", 0);
   }
+  const Napi::Value icon_set = reader.Get(v, "iconSet");
+  if (CfRuleRequires(rule.type, "iconSet") && IsNullish(icon_set)) {
+    reader.FailRequired("iconSet");
+  }
   Napi::Object is;
-  if (reader.Object(v, "iconSet", &is)) {
+  if (reader.Object(icon_set, "iconSet", &is)) {
     rule.has_icon_set = 1;
-    rule.icon_set = reader.I32(is, "name", 0);
+    rule.icon_set = reader.RequiredI32(is, "name");
     Napi::Array arr;
     if (reader.RequiredArray(is, "thresholds", &arr)) {
       icon_set_thresholds.reserve(arr.Length());
@@ -492,7 +551,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
         if (!reader.Object(element, "icons[]", &icon)) {
           break;
         }
-        icon_set_icons.push_back(fm_cf_icon_t{IconLevelSet(reader, icon), reader.I32(icon, "iconIndex", 0)});
+        icon_set_icons.push_back(PullIcon(reader, icon));
       }
       rule.icon_set_icons = icon_set_icons.empty() ? nullptr : icon_set_icons.data();
       rule.icon_set_icon_count = static_cast<uint32_t>(icon_set_icons.size());
@@ -578,7 +637,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
       for (uint32_t i = 0; i < colors_array.Length() && reader.ok(); ++i) {
         Napi::Value color;
         if (reader.ArrayElement(colors_array, i, &color)) {
-          color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]", /*kind_required=*/false));
+          color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]", /*kind_required=*/true));
         }
       }
     }
@@ -588,16 +647,17 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     fm_cf_data_bar_patch_t& db = patch.data_bar;
     db.min_op = cfvo_one(data_bar, "min", &db.min, false);
     db.max_op = cfvo_one(data_bar, "max", &db.max, false);
-    db.fill_op = PatchColor(reader, data_bar, "fill", false, &db.fill);
+    db.fill_op = PatchColor(reader, data_bar, "fill", false, /*kind_required=*/true, &db.fill);
     db.show_value_op = PatchNullableBool(reader, data_bar, "showValue", &db.show_value);
     db.min_length_pct_op = PatchNullableU32(reader, data_bar, "minLengthPct", &db.min_length_pct);
     db.max_length_pct_op = PatchNullableU32(reader, data_bar, "maxLengthPct", &db.max_length_pct);
     db.gradient_op = PatchNullableBool(reader, data_bar, "gradient", &db.gradient);
     db.axis_position_op = PatchNullableI32(reader, data_bar, "axisPosition", &db.axis_position);
-    db.negative_fill_op = PatchColor(reader, data_bar, "negativeFill", true, &db.negative_fill);
-    db.border_op = PatchColor(reader, data_bar, "border", true, &db.border);
-    db.negative_border_op = PatchColor(reader, data_bar, "negativeBorder", true, &db.negative_border);
-    db.axis_color_op = PatchColor(reader, data_bar, "axisColor", true, &db.axis_color);
+    db.negative_fill_op = PatchColor(reader, data_bar, "negativeFill", true, /*kind_required=*/true, &db.negative_fill);
+    db.border_op = PatchColor(reader, data_bar, "border", true, /*kind_required=*/true, &db.border);
+    db.negative_border_op =
+        PatchColor(reader, data_bar, "negativeBorder", true, /*kind_required=*/true, &db.negative_border);
+    db.axis_color_op = PatchColor(reader, data_bar, "axisColor", true, /*kind_required=*/true, &db.axis_color);
     db.direction_op = PatchNullableI32(reader, data_bar, "direction", &db.direction);
   }
   Napi::Object icon_set;
@@ -618,7 +678,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
         Napi::Value element;
         Napi::Object icon;
         if (reader.ArrayElement(icons_array, i, &element) && reader.Object(element, "icons[]", &icon)) {
-          icon_set_icons.push_back(fm_cf_icon_t{IconLevelSet(reader, icon), reader.I32(icon, "iconIndex", 0)});
+          icon_set_icons.push_back(PullIcon(reader, icon));
         }
       }
     }

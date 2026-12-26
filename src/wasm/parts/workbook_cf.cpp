@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -32,7 +33,7 @@ fm_cfvo_t js_pull_cfvo(emscripten::val v, const std::string& field, formulon::c_
   if (js_value_present(v) && !reader.require_object(v, field.c_str())) {
     return out;
   }
-  out.type = reader.i32(v, "type", 0, binding::field_path(field, "type").c_str());
+  out.type = reader.required_i32(v, "type", binding::field_path(field, "type").c_str());
   out.gte = js_tristate_of(reader.boolean(v, "gte", true, binding::field_path(field, "gte").c_str()));
   const std::string value_path = binding::field_path(field, "value");
   const emscripten::val value = reader.value(v, "value", value_path.c_str());
@@ -61,7 +62,7 @@ void pull_color_array(JsNarrowNumericReader& reader, const emscripten::val& arra
   for (uint32_t i = 0; reader.ok() && i < n; ++i) {
     const std::string element = binding::element_path(field, i);
     out.push_back(js_pull_color_spec_value(reader.present_element(array, i, element.c_str()), element.c_str(), &reader,
-                                           /*kind_required=*/false));
+                                           /*kind_required=*/true));
   }
 }
 
@@ -84,8 +85,8 @@ void pull_icon_array(JsNarrowNumericReader& reader, const emscripten::val& icons
     } else if (!set.isNull()) {
       icon_set = reader.i32_value(set, 0, set_path.c_str());
     }
-    out.push_back(
-        fm_cf_icon_t{icon_set, reader.i32(icon, "iconIndex", 0, binding::field_path(element, "iconIndex").c_str())});
+    out.push_back(fm_cf_icon_t{
+        icon_set, reader.required_i32(icon, "iconIndex", binding::field_path(element, "iconIndex").c_str())});
   }
 }
 
@@ -95,6 +96,31 @@ emscripten::val cfvo_to_js(const fm_cfvo_t& cfvo) {
   out.set("gte", cfvo.gte != FM_TRISTATE_FALSE);
   out.set("value", js_cstr_nullable(cfvo.value));
   return out;
+}
+
+/// Whether a rule of kind `type` requires the input `key` its kind is evaluated from.
+bool cf_rule_requires(int32_t type, std::string_view key) {
+  switch (type) {
+    case FM_CF_RULE_TYPE_EXPRESSION:
+      return key == "formula1";
+    case FM_CF_RULE_TYPE_CELL_IS:
+      return key == "operator" || key == "formula1";
+    case FM_CF_RULE_TYPE_COLOR_SCALE:
+      return key == "colorScale";
+    case FM_CF_RULE_TYPE_DATA_BAR:
+      return key == "dataBar";
+    case FM_CF_RULE_TYPE_ICON_SET:
+      return key == "iconSet";
+    case FM_CF_RULE_TYPE_CONTAINS_TEXT:
+    case FM_CF_RULE_TYPE_NOT_CONTAINS_TEXT:
+    case FM_CF_RULE_TYPE_BEGINS_WITH:
+    case FM_CF_RULE_TYPE_ENDS_WITH:
+      return key == "text";
+    case FM_CF_RULE_TYPE_TIME_PERIOD:
+      return key == "timePeriod";
+    default:
+      return false;
+  }
 }
 
 }  // namespace
@@ -356,7 +382,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
 
   fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
   rule.id = reader.optional_string(v, "id", id, "rule.id");
-  rule.type = reader.i32(v, "type", 0, "rule.type");
+  rule.type = reader.required_i32(v, "type", "rule.type");
   rule.priority = reader.i32(v, "priority", 0, "rule.priority");
   rule.stop_if_true = reader.boolean(v, "stopIfTrue", false, "rule.stopIfTrue") ? 1 : 0;
   const emscripten::val dxf_index = reader.value(v, "dxfIndex", "rule.dxfIndex");
@@ -373,9 +399,17 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
   }
   rule.ranges = merge_ranges.empty() ? nullptr : merge_ranges.data();
   rule.range_count = merge_ranges.size();
-  rule.formula1 = reader.optional_string(v, "formula1", formula1, "rule.formula1");
+  // The input a rule's kind is evaluated from is required of that kind: absent or null is refused at its path.
+  const emscripten::val formula1_value = reader.value(v, "formula1", "rule.formula1");
+  if (cf_rule_requires(rule.type, "formula1") && !js_value_present(formula1_value)) {
+    reader.fail_required("rule.formula1");
+  }
+  rule.formula1 = reader.optional_string_value(formula1_value, formula1, "rule.formula1");
   rule.formula2 = reader.optional_string(v, "formula2", formula2, "rule.formula2");
   const emscripten::val op = reader.value(v, "operator", "rule.operator");
+  if (cf_rule_requires(rule.type, "operator") && !js_value_present(op)) {
+    reader.fail_required("rule.operator");
+  }
   if (js_value_present(op)) {
     rule.has_op = 1;
     rule.op = reader.i32_value(op, 0, "rule.operator");
@@ -394,14 +428,24 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.has_std_dev = 1;
     rule.std_dev = reader.number_value(std_dev, 0.0, "rule.stdDev");
   }
-  rule.text = reader.optional_string(v, "text", text, "rule.text");
+  const emscripten::val text_value = reader.value(v, "text", "rule.text");
+  if (cf_rule_requires(rule.type, "text") && !js_value_present(text_value)) {
+    reader.fail_required("rule.text");
+  }
+  rule.text = reader.optional_string_value(text_value, text, "rule.text");
   const emscripten::val time_period = reader.value(v, "timePeriod", "rule.timePeriod");
+  if (cf_rule_requires(rule.type, "timePeriod") && !js_value_present(time_period)) {
+    reader.fail_required("rule.timePeriod");
+  }
   if (js_value_present(time_period)) {
     rule.has_time_period = 1;
     rule.time_period = reader.i32_value(time_period, 0, "rule.timePeriod");
   }
-  const emscripten::val color_scale = reader.object_value(v, "colorScale", "colorScale");
-  if (js_value_present(color_scale)) {
+  const emscripten::val color_scale = reader.value(v, "colorScale", "colorScale");
+  if (cf_rule_requires(rule.type, "colorScale") && !js_value_present(color_scale)) {
+    reader.fail_required("colorScale");
+  }
+  if (js_value_present(color_scale) && reader.require_object(color_scale, "colorScale")) {
     const emscripten::val thresholds = reader.value(color_scale, "thresholds", "colorScale.thresholds");
     if (reader.require_array(thresholds, "colorScale.thresholds")) {
       pull_cfvo_array(reader, thresholds, "colorScale.thresholds", &cfvo_strings, color_scale_thresholds);
@@ -414,8 +458,11 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.color_scale_colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
     rule.color_scale_count = static_cast<uint32_t>(color_scale_thresholds.size());
   }
-  const emscripten::val data_bar = reader.object_value(v, "dataBar", "dataBar");
-  if (js_value_present(data_bar)) {
+  const emscripten::val data_bar = reader.value(v, "dataBar", "dataBar");
+  if (cf_rule_requires(rule.type, "dataBar") && !js_value_present(data_bar)) {
+    reader.fail_required("dataBar");
+  }
+  if (js_value_present(data_bar) && reader.require_object(data_bar, "dataBar")) {
     rule.has_data_bar = 1;
     // min, max and fill are required: absent or null is refused at the key's path.
     const auto required = [&](const char* key, const char* field) {
@@ -427,8 +474,10 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     };
     rule.data_bar_min = js_pull_cfvo(required("min", "dataBar.min"), "dataBar.min", &cfvo_strings, reader);
     rule.data_bar_max = js_pull_cfvo(required("max", "dataBar.max"), "dataBar.max", &cfvo_strings, reader);
-    (void)required("fill", "dataBar.fill");
-    rule.data_bar_fill = js_pull_color_spec(data_bar, "fill", &reader, {}, /*kind_required=*/false);
+    const emscripten::val fill = required("fill", "dataBar.fill");
+    if (reader.ok()) {
+      rule.data_bar_fill = js_pull_color_spec_value(fill, "dataBar.fill", &reader, /*kind_required=*/true);
+    }
     rule.data_bar_show_value = js_tristate(reader, data_bar, "showValue", "dataBar.showValue");
     const emscripten::val min_length = reader.value(data_bar, "minLengthPct", "dataBar.minLengthPct");
     if (js_value_present(min_length)) {
@@ -448,28 +497,31 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     const emscripten::val negative_fill = reader.value(data_bar, "negativeFill", "dataBar.negativeFill");
     if (js_value_present(negative_fill)) {
       rule.data_bar_negative_fill =
-          js_pull_color_spec_value(negative_fill, "dataBar.negativeFill", &reader, /*kind_required=*/false);
+          js_pull_color_spec_value(negative_fill, "dataBar.negativeFill", &reader, /*kind_required=*/true);
     }
     const emscripten::val border = reader.value(data_bar, "border", "dataBar.border");
     if (js_value_present(border)) {
-      rule.data_bar_border = js_pull_color_spec_value(border, "dataBar.border", &reader, /*kind_required=*/false);
+      rule.data_bar_border = js_pull_color_spec_value(border, "dataBar.border", &reader, /*kind_required=*/true);
     }
     const emscripten::val negative_border = reader.value(data_bar, "negativeBorder", "dataBar.negativeBorder");
     if (js_value_present(negative_border)) {
       rule.data_bar_negative_border =
-          js_pull_color_spec_value(negative_border, "dataBar.negativeBorder", &reader, /*kind_required=*/false);
+          js_pull_color_spec_value(negative_border, "dataBar.negativeBorder", &reader, /*kind_required=*/true);
     }
     const emscripten::val axis_color = reader.value(data_bar, "axisColor", "dataBar.axisColor");
     if (js_value_present(axis_color)) {
       rule.data_bar_axis_color =
-          js_pull_color_spec_value(axis_color, "dataBar.axisColor", &reader, /*kind_required=*/false);
+          js_pull_color_spec_value(axis_color, "dataBar.axisColor", &reader, /*kind_required=*/true);
     }
     rule.data_bar_direction = reader.i32(data_bar, "direction", 0, "dataBar.direction");
   }
-  const emscripten::val icon_set = reader.object_value(v, "iconSet", "iconSet");
-  if (js_value_present(icon_set)) {
+  const emscripten::val icon_set = reader.value(v, "iconSet", "iconSet");
+  if (cf_rule_requires(rule.type, "iconSet") && !js_value_present(icon_set)) {
+    reader.fail_required("iconSet");
+  }
+  if (js_value_present(icon_set) && reader.require_object(icon_set, "iconSet")) {
     rule.has_icon_set = 1;
-    rule.icon_set = reader.i32(icon_set, "name", 0, "iconSet.name");
+    rule.icon_set = reader.required_i32(icon_set, "name", "iconSet.name");
     const emscripten::val thresholds = reader.value(icon_set, "thresholds", "iconSet.thresholds");
     if (reader.require_array(thresholds, "iconSet.thresholds")) {
       pull_cfvo_array(reader, thresholds, "iconSet.thresholds", &cfvo_strings, icon_set_thresholds);
@@ -537,7 +589,7 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
                          fm_patch_op_t* op, fm_color_t* value) {
     emscripten::val v;
     if (js_patch_begin(reader, owner, key, field, nullable, op, &v)) {
-      *value = js_pull_color_spec_value(v, field, &reader, /*kind_required=*/false);
+      *value = js_pull_color_spec_value(v, field, &reader, /*kind_required=*/true);
     }
   };
   const auto cfvo_list = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,
