@@ -274,6 +274,10 @@ struct PivotPageField {
   /// kept verbatim; empty when absent.
   std::string name{};
   std::string caption{};
+
+  /// `<ext>` children of the element's `<extLst>`, verbatim. The schema names
+  /// no extension for a page field, so every one is kept whole.
+  std::string raw_ext_xml{};
 };
 
 /// The `<filter>` element a loaded `PivotFilter` was decoded from.

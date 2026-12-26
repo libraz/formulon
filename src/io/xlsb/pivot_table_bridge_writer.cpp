@@ -686,7 +686,8 @@ bool WritePages(const pivot::PivotTable& table, PivotTableDoc& doc) {
   for (const std::uint32_t index : order) {
     const pivot::PivotPageField* entry = table.find_page_field(index);
     const std::optional<std::int32_t> hierarchy = entry != nullptr ? entry->hierarchy : std::optional<std::int32_t>(-1);
-    if (!hierarchy || (entry != nullptr && (!entry->name.empty() || !entry->caption.empty()))) {
+    if (!hierarchy ||
+        (entry != nullptr && (!entry->name.empty() || !entry->caption.empty() || !entry->raw_ext_xml.empty()))) {
       return false;
     }
     SxPageField page;

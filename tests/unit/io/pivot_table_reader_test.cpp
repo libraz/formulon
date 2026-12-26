@@ -364,6 +364,52 @@ TEST(PivotTableReader, PageFieldWithoutASelectionLeavesTheItemAbsent) {
   ASSERT_EQ(table_or.value().page_fields().size(), 1U);
   EXPECT_FALSE(table_or.value().page_fields()[0].item_index.has_value());
 }
+TEST(PivotTableReader, PageFieldExtensionsSurviveASave) {
+  // The schema names no `<pageField>` extension; whatever a file carries
+  // there is written back whole.
+  const std::string ext =
+      "<ext uri=\"{00000000-0000-0000-0000-000000000001}\" xmlns:q=\"urn:q\"><q:x a=\"1\"/></ext>"
+      "<ext uri=\"{00000000-0000-0000-0000-000000000002}\"/>";
+  std::string xml(kXmlDecl);
+  xml.append("<pivotTableDefinition").append(kPivotNs).append(" name=\"P\" cacheId=\"1\">");
+  xml.append("<location ref=\"A1:C5\"/>");
+  xml.append("<pivotFields count=\"1\"><pivotField axis=\"axisPage\"/></pivotFields>");
+  xml.append("<pageFields count=\"1\"><pageField fld=\"0\" item=\"1\" hier=\"-1\"><extLst>")
+      .append(ext)
+      .append("</extLst></pageField></pageFields>");
+  xml.append("</pivotTableDefinition>");
+
+  auto table_or = read_pivot_table_definition(Bytes(xml));
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  ASSERT_EQ(table_or.value().page_fields().size(), 1U);
+  EXPECT_EQ(table_or.value().page_fields()[0].raw_ext_xml, ext);
+  const std::string written = write_pivot_table_definition(table_or.value());
+  EXPECT_NE(written.find("<pageField fld=\"0\" item=\"1\" hier=\"-1\"><extLst>" + ext + "</extLst></pageField>"),
+            std::string::npos)
+      << written;
+}
+TEST(PivotTableReader, ItemsWithoutACacheIndexAreSavedWithTheirPosition) {
+  // An `<item>` without `x` stands for its position among the field's real
+  // items, and the writer states that position.
+  std::string xml(kXmlDecl);
+  xml.append("<pivotTableDefinition").append(kPivotNs).append(" name=\"P\" cacheId=\"0\">");
+  xml.append("<location ref=\"A1:B2\"/>");
+  xml.append("<pivotFields count=\"1\"><pivotField axis=\"axisRow\" showAll=\"0\"><items count=\"4\">");
+  xml.append("<item/><item t=\"blank\"/><item h=\"1\"/><item t=\"default\"/></items></pivotField></pivotFields>");
+  xml.append("</pivotTableDefinition>");
+
+  auto table_or = read_pivot_table_definition(Bytes(xml));
+  ASSERT_TRUE(static_cast<bool>(table_or)) << "read failed: " << table_or.error().message;
+  const auto& items = table_or.value().fields()[0].items;
+  ASSERT_EQ(items.size(), 2U);
+  EXPECT_FALSE(items[0].has_cache_index);
+  EXPECT_EQ(items[0].cache_index, 0U);
+  EXPECT_EQ(items[1].cache_index, 1U);
+  const std::string written = write_pivot_table_definition(table_or.value());
+  EXPECT_NE(written.find("<item x=\"0\"/><item t=\"blank\"/><item x=\"1\" h=\"1\"/><item t=\"default\"/>"),
+            std::string::npos)
+      << written;
+}
 TEST(PivotTableReader, PageFieldWithoutAFieldIndexIsSkipped) {
   // `fld` names the field; absent, the entry designates nothing. Defaulting
   // it to 0 would draw a page header over a field the user never filtered by.

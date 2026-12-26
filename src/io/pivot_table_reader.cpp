@@ -65,10 +65,9 @@ Expected<void, Error> DecodeLocationRef(std::string_view ref, pivot::PivotTable*
 /// `h="1"` (hidden -> `visible = false`) and the `x` attribute, which
 /// indexes the bound cache's `shared_items`. `name` is left empty here
 /// and resolved against the cache after both parts are loaded (see
-/// `resolve_pivot_names`). When `x` is absent we fall back to the item's
-/// document-order position among real items so name resolution still has
-/// an index to look up; `has_cache_index` stays false so the writer can
-/// re-emit the original (attribute-absent) form.
+/// `resolve_pivot_names`). When `x` is absent the item's document-order
+/// position among real items stands in, with `has_cache_index` false, and
+/// the writer states that position as `x`.
 Expected<void, Error> ParseItems(const pugi::xml_node& items_node, pivot::PivotField* field) {
   std::uint32_t ordinal = 0;
   for (pugi::xml_node it = items_node.child("item"); it; it = it.next_sibling("item")) {
@@ -264,6 +263,9 @@ void ParsePageFields(const pugi::xml_node& parent, pivot::PivotTable* out) {
                           : std::nullopt;
     entry.name = node.attribute("name").as_string();
     entry.caption = node.attribute("cap").as_string();
+    for (pugi::xml_node ext : node.child("extLst").children("ext")) {
+      append_raw_xml(entry.raw_ext_xml, ext);
+    }
     out->mutable_page_fields().push_back(std::move(entry));
   }
 }

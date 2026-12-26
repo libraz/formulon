@@ -693,7 +693,13 @@ std::string write_pivot_table_definition(const pivot::PivotTable& table, std::op
       if (page != nullptr && !page->caption.empty()) {
         append_xml_attr(out, "cap", page->caption);
       }
-      out.append("/>");
+      if (page == nullptr || page->raw_ext_xml.empty()) {
+        out.append("/>");
+        continue;
+      }
+      out.append("><extLst>");
+      out.append(page->raw_ext_xml);
+      out.append("</extLst></pageField>");
     }
     out.append("</pageFields>");
   }

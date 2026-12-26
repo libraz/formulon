@@ -961,9 +961,12 @@ TEST(PivotTableBridge, BlockedTableWritesItsAnchorCellAlone) {
   EXPECT_EQ(loc.col_page_count, 0U);
 }
 
-TEST(PivotTableBridge, WriteRefusesAPageFieldNameOrCaption) {
+TEST(PivotTableBridge, WriteRefusesAPageFieldNameCaptionOrExtension) {
   ExpectWriteRefused("B17_page_field", [](pivot::PivotTable& t) { t.mutable_page_fields()[0].name = "Region"; });
   ExpectWriteRefused("B17_page_field", [](pivot::PivotTable& t) { t.mutable_page_fields()[0].caption = "Region"; });
+  ExpectWriteRefused("B17_page_field", [](pivot::PivotTable& t) {
+    t.mutable_page_fields()[0].raw_ext_xml = "<ext uri=\"{00000000-0000-0000-0000-000000000001}\"/>";
+  });
 }
 
 TEST(PivotTableBridge, WriteRefusesAFieldExtension) {
