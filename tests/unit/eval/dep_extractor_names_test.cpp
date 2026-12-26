@@ -359,6 +359,30 @@ TEST(DepExtractor, RecordsEveryNameLookupWithTheScopesItConsults) {
   EXPECT_EQ(NameRecords(deps), expected) << "SUM and the unknown-sheet name record nothing";
 }
 
+// The records keep the order of the lookups that made them: a called name, a curried callee, a LET-bound call's
+// value and a range endpoint's callee, left to right. Lexical and unknown call names record nothing.
+TEST(DepExtractor, RecordsCallNameLookupsInWalkOrder) {
+  Workbook wb = Workbook::create();
+  wb.set_defined_names({
+      DefinedName{"Fn", "=LAMBDA(x,x+1)", -1, false, ""},
+      DefinedName{"Mk", "=LAMBDA(a,LAMBDA(b,a+b))", -1, false, ""},
+      DefinedName{"Curry", "=LAMBDA(a,LAMBDA(b,a+b))", -1, false, ""},
+      DefinedName{"Pick", "=LAMBDA(r,r)", -1, false, ""},
+  });
+  Arena arena;
+  const parser::AstNode* root =
+      ParseFormula("Fn(1)+Mk(1)(2)+LET(h,Curry(1),h(2))+SUM(A1:Pick(B1))+Missing(1)+LET(g,LAMBDA(x,x),g(1))", arena);
+  ASSERT_NE(root, nullptr);
+  const ExtractedDeps deps = extract_deps(*root, CellNodeId{0U, 9U, 9U}, wb);
+  std::vector<std::string> records;
+  for (const NameRefKey& key : deps.names) {
+    records.push_back(std::to_string(key.scope) + ' ' + key.name);
+  }
+  EXPECT_EQ(records, (std::vector<std::string>{NameRecord(0, "Fn"), NameRecord(-1, "Fn"), NameRecord(0, "Mk"),
+                                               NameRecord(-1, "Mk"), NameRecord(0, "Curry"), NameRecord(-1, "Curry"),
+                                               NameRecord(0, "Pick"), NameRecord(-1, "Pick")}));
+}
+
 TEST(DepExtractor, RecordsASelfBookNameInAnyScope) {
   Workbook wb = Workbook::create();
   Arena arena;

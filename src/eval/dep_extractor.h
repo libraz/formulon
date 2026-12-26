@@ -49,10 +49,9 @@
 // re-extraction at the recalc-engine layer; this layer does not maintain
 // a live "table-shape" dep, matching how `RangeOp` is treated.
 //
-// LAMBDA bodies are not descended into here. Captures and parameter lookups
-// happen at evaluator time via the LET / LAMBDA name environment, so static
-// analysis of the body before binding would either over-approximate (treat
-// every captured name as a workbook ref) or be flat-out incorrect.
+// A LAMBDA body is walked where a call invokes it, with its parameters bound
+// to the call's arguments. A lambda value that no call reaches contributes no
+// dependencies, only the host-call facts above.
 
 #ifndef FORMULON_EVAL_DEP_EXTRACTOR_H_
 #define FORMULON_EVAL_DEP_EXTRACTOR_H_
@@ -71,10 +70,6 @@ class Workbook;
 
 namespace eval {
 
-/// Output of a single `extract_deps()` walk.
-///
-/// `cell_deps` is the deduplicated list of cells the formula reads. Order is
-/// not guaranteed; callers that need a stable order must sort externally.
 /// A compact, inclusive rectangle dependency. It is used for whole-column /
 /// whole-row references and for any bounded rectangle wider than
 /// `kMaxMaterializedDependencyCells`, whose individual cells must not be
@@ -152,6 +147,10 @@ struct NameRefKey {
 /// Two spellings the workbook's name or table lookup can match share it.
 std::string name_record_key(std::string_view spelling);
 
+/// Output of a single `extract_deps()` walk.
+///
+/// `cell_deps` is the deduplicated list of cells the formula reads. Order is
+/// not guaranteed; callers that need a stable order must sort externally.
 /// `is_volatile` is true only when any function-call node in the AST names
 /// one of the nine Excel Volatile functions. Full-row / full-column refs use
 /// `range_deps` instead.

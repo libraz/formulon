@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -34,7 +33,6 @@
 #include "parser/reference.h"
 #include "sheet.h"
 #include "sheet_name.h"
-#include "table.h"
 #include "utils/expected.h"
 #include "utils/rect_iterator.h"
 #include "utils/resource_budget.h"
@@ -147,6 +145,17 @@ const WalkState::LexicalBinding* lookup_lexical(std::string_view name, const Wal
   return nullptr;
 }
 
+// Runs `run` with `flag` cleared, then restores it; `*raised` tells whether the run set it.
+template <typename Run>
+auto run_with_flag_cleared(bool& flag, bool* raised, Run run) -> decltype(run()) {
+  const bool outer = flag;
+  flag = false;
+  auto out = run();
+  *raised = flag;
+  flag = outer;
+  return out;
+}
+
 // Extends the current environment with `binding`; the caller restores `state.env` to leave the scope.
 void push_binding(WalkState& state, const WalkState::LexicalBinding& binding) {
   state.env_arena.push_back(WalkState::EnvFrame{binding, state.env});
@@ -167,12 +176,16 @@ bool is_defined_name_ref(const parser::AstNode& node) {
   return node.kind() == parser::NodeKind::NameRef || parser::is_self_book_name_ref(node);
 }
 
-void record_name_key(WalkState& state, std::int32_t scope, std::string_view name) {
-  NameRefKey key{scope, name_record_key(name)};
-  std::vector<NameRefKey>& names = state.out->names;
-  if (std::find(names.begin(), names.end(), key) == names.end()) {
-    names.push_back(std::move(key));
+// Appends `item` unless `items` already holds it.
+template <typename T>
+void add_unique(std::vector<T>& items, T item) {
+  if (std::find(items.begin(), items.end(), item) == items.end()) {
+    items.push_back(std::move(item));
   }
+}
+
+void record_name_key(WalkState& state, std::int32_t scope, std::string_view name) {
+  add_unique(state.out->names, NameRefKey{scope, name_record_key(name)});
 }
 
 // Records a lookup of table `table_name`; an implicit (empty) table name records nothing.
@@ -180,17 +193,24 @@ void record_table_key(WalkState& state, std::string_view table_name) {
   if (table_name.empty()) {
     return;
   }
-  std::string key = name_record_key(table_name);
-  std::vector<std::string>& tables = state.out->tables;
-  if (std::find(tables.begin(), tables.end(), key) == tables.end()) {
-    tables.push_back(std::move(key));
-  }
+  add_unique(state.out->tables, name_record_key(table_name));
 }
 
 // Records a lookup in `scope` that falls back to the workbook scope.
 void record_scoped_name_lookup(WalkState& state, std::int32_t scope, std::string_view name) {
-  record_name_key(state, scope, name);
-  record_name_key(state, NameRefKey::kBookScope, name);
+  std::string key = name_record_key(name);
+  add_unique(state.out->names, NameRefKey{scope, key});
+  add_unique(state.out->names, NameRefKey{NameRefKey::kBookScope, std::move(key)});
+}
+
+// Looks up a sheet by display name; false when no sheet matches.
+bool find_sheet_index(const Workbook& workbook, std::string_view name, std::size_t* out) {
+  const std::size_t idx = workbook.sheet_index_by_name(name);
+  if (idx >= workbook.sheet_count()) {
+    return false;
+  }
+  *out = idx;
+  return true;
 }
 
 // The definition a `NameRef` denotes: `Sheet1!Name` in Sheet1's scope, an
@@ -206,8 +226,8 @@ const DefinedName* find_name_ref_definition(const parser::AstNode& name_ref, Wal
   }
   const std::string_view sheet = name_ref.as_name_sheet();
   if (!sheet.empty()) {
-    const std::size_t sheet_id = state.workbook->sheet_index_by_name(sheet);
-    if (sheet_id >= state.workbook->sheet_count()) {
+    std::size_t sheet_id = 0;
+    if (!find_sheet_index(*state.workbook, sheet, &sheet_id)) {
       return nullptr;
     }
     record_scoped_name_lookup(state, static_cast<std::int32_t>(sheet_id), name_ref.as_name());
@@ -227,23 +247,25 @@ const DefinedName* find_call_name_definition(std::string_view name, WalkState& s
   return def;
 }
 
-bool lambda_is_active(const parser::AstNode* lambda, const WalkState& state) noexcept {
-  for (const parser::AstNode* active : state.lambda_stack) {
-    if (active == lambda) {
-      return true;
+// What a call's name binds to: a lexical binding first, else a visible defined name; neither for a built-in spelling.
+struct CallNameTarget {
+  const WalkState::LexicalBinding* lexical = nullptr;
+  const DefinedName* defined = nullptr;
+};
+
+CallNameTarget call_name_target(std::string_view name, WalkState& state) {
+  CallNameTarget target;
+  if (call_binds_name(name)) {
+    target.lexical = lookup_lexical(name, state);
+    if (target.lexical == nullptr) {
+      target.defined = find_call_name_definition(name, state);
     }
   }
-  return false;
+  return target;
 }
 
-// Looks up a sheet by display name; false when no sheet matches.
-bool find_sheet_index(const Workbook& workbook, std::string_view name, std::size_t* out) {
-  const std::size_t idx = workbook.sheet_index_by_name(name);
-  if (idx >= workbook.sheet_count()) {
-    return false;
-  }
-  *out = idx;
-  return true;
+bool lambda_is_active(const parser::AstNode* lambda, const WalkState& state) noexcept {
+  return std::find(state.lambda_stack.begin(), state.lambda_stack.end(), lambda) != state.lambda_stack.end();
 }
 
 // Resolves the sheet id for a `Reference`. Returns true and writes
@@ -298,15 +320,7 @@ void add_cell_dep(WalkState& state, CellNodeId cell) {
 }
 
 void add_range_dep(WalkState& state, CellRangeDependency range) {
-  if (state.observing) {
-    if (std::find(state.out->observed.begin(), state.out->observed.end(), range) == state.out->observed.end()) {
-      state.out->observed.push_back(range);
-    }
-    return;
-  }
-  if (std::find(state.out->range_deps.begin(), state.out->range_deps.end(), range) == state.out->range_deps.end()) {
-    state.out->range_deps.push_back(range);
-  }
+  add_unique(state.observing ? state.out->observed : state.out->range_deps, range);
 }
 
 void add_three_d_span_dep(WalkState& state, std::size_t sheet_first, std::size_t sheet_last) {
@@ -314,11 +328,8 @@ void add_three_d_span_dep(WalkState& state, std::size_t sheet_first, std::size_t
   if (state.observing || sheet_first >= kRangeNodeSheetId || sheet_last >= kRangeNodeSheetId) {
     return;
   }
-  const ThreeDSheetSpanDependency span{static_cast<std::uint16_t>(sheet_first), static_cast<std::uint16_t>(sheet_last)};
-  if (std::find(state.out->three_d_spans.begin(), state.out->three_d_spans.end(), span) ==
-      state.out->three_d_spans.end()) {
-    state.out->three_d_spans.push_back(span);
-  }
+  add_unique(state.out->three_d_spans, ThreeDSheetSpanDependency{static_cast<std::uint16_t>(sheet_first),
+                                                                 static_cast<std::uint16_t>(sheet_last)});
 }
 
 // Registers `rect` on `sheet_id`. Every rectangle leaves here as either at
@@ -474,6 +485,10 @@ struct DefinedNameFrame {
   std::uint16_t saved_scope = 0;
 };
 
+bool name_is_active(const DefinedName& def, const WalkState& state) {
+  return std::find(state.name_stack.begin(), state.name_stack.end(), &def) != state.name_stack.end();
+}
+
 /// Returns `def`'s parsed body, kept by the workbook's name table, with the
 /// name stack, scope and an empty lexical environment set for the walk. A
 /// cyclic (`Loop = Loop + 1`, `A = B; B = A`), empty or unparseable body
@@ -484,10 +499,8 @@ const parser::AstNode* enter_defined_name_body(const DefinedName& def, WalkState
   // Cycle detection by definition identity: a mixed-case re-entry
   // (`Foo` -> `=foo+1`) resolves to the same entry, while `Sheet1!X` naming
   // `Sheet2!X` reaches a different one.
-  for (const DefinedName* active : state.name_stack) {
-    if (active == &def) {
-      return nullptr;
-    }
+  if (name_is_active(def, state)) {
+    return nullptr;
   }
 
   const parser::AstNode* root = state.workbook->defined_name_table().parsed_body(def, &parse_name_body);
@@ -526,12 +539,17 @@ void expand_defined_name(const DefinedName& def, WalkState& state) {
   }
 }
 
-bool name_is_active(const DefinedName& def, const WalkState& state) {
-  return std::find(state.name_stack.begin(), state.name_stack.end(), &def) != state.name_stack.end();
-}
-
 BoundArg bind_arg(const parser::AstNode& expr, WalkState& state);
 WalkState::LexicalBinding let_binding(const parser::AstNode& let, std::uint32_t index, WalkState& state);
+
+// Pushes LET `node`'s bindings in order; returns the environment to restore when leaving its body.
+const WalkState::EnvFrame* open_let(const parser::AstNode& node, WalkState& state) {
+  const WalkState::EnvFrame* const outer = state.env;
+  for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
+    push_binding(state, let_binding(node, i, state));
+  }
+  return outer;
+}
 
 // What is done with each lambda a callee resolves to: `visit` runs with the state in the lambda's environment and
 // name scope, given the arguments of the call that invokes it (nullptr: not known); `refused` runs instead for a
@@ -671,10 +689,7 @@ void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run) {
       }
       return;
     case parser::NodeKind::LetBinding: {
-      const WalkState::EnvFrame* const outer = state.env;
-      for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
-        push_binding(state, let_binding(node, i, state));
-      }
+      const WalkState::EnvFrame* const outer = open_let(node, state);
       resolve_lambdas(node.as_let_body(), run);
       state.env = outer;
       return;
@@ -691,18 +706,16 @@ void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run) {
     case parser::NodeKind::Call: {
       const std::string_view name = node.as_call_name();
       const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_call_arg(i); };
-      if (call_binds_name(name)) {
-        if (const WalkState::LexicalBinding* lexical = lookup_lexical(name, state); lexical != nullptr) {
-          const WalkState::Producer producer = lexical->producer;
-          resolve_call_result(node, node.as_call_arity(), arg_at, run,
-                              [&producer, &run] { resolve_producer(producer, run); });
-          return;
-        }
-        if (const DefinedName* def = find_call_name_definition(name, state); def != nullptr) {
-          resolve_call_result(node, node.as_call_arity(), arg_at, run,
-                              [def, &run] { resolve_named_lambdas(*def, run); });
-          return;
-        }
+      const CallNameTarget target = call_name_target(name, state);
+      if (target.lexical != nullptr) {
+        const WalkState::Producer producer = target.lexical->producer;
+        resolve_call_result(node, node.as_call_arity(), arg_at, run,
+                            [&producer, &run] { resolve_producer(producer, run); });
+        return;
+      }
+      if (const DefinedName* def = target.defined; def != nullptr) {
+        resolve_call_result(node, node.as_call_arity(), arg_at, run, [def, &run] { resolve_named_lambdas(*def, run); });
+        return;
       }
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
         resolve_lambdas(node.as_call_arg(i), run);
@@ -759,9 +772,8 @@ bool may_yield_lambda(const parser::AstNode& node, WalkState& state) {
     case parser::NodeKind::LetBinding:
       return may_yield_lambda(node.as_let_body(), state);
     case parser::NodeKind::Call: {
-      const std::string_view name = node.as_call_name();
-      return call_binds_name(name) &&
-             (lookup_lexical(name, state) != nullptr || find_call_name_definition(name, state) != nullptr);
+      const CallNameTarget target = call_name_target(node.as_call_name(), state);
+      return target.lexical != nullptr || target.defined != nullptr;
     }
     default:
       return false;
@@ -906,7 +918,6 @@ bool fold_footprint(std::optional<Footprint>& acc, const Footprint& part) {
 }
 
 std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkState& state);
-WalkState::LexicalBinding let_binding(const parser::AstNode& let, std::uint32_t index, WalkState& state);
 
 // The footprint of a lambda's result with each parameter bound to the
 // footprint in `params` (nullptr: none passed); nothing while the same lambda is already open.
@@ -941,11 +952,9 @@ void note_footprint_reentry(const DeferredArgs* /*args*/, WalkState& /*state*/, 
 void fold_lambda_footprint(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state, void* context) {
   FootprintFold& fold = *static_cast<FootprintFold*>(context);
   fold.visited = true;
-  const bool outer_reentered = state.footprint_reentered;
-  state.footprint_reentered = false;
-  const std::optional<Footprint> part = lambda_result_footprint(lambda, args, state);
-  const bool reentered = state.footprint_reentered;
-  state.footprint_reentered = outer_reentered;
+  bool reentered = false;
+  const std::optional<Footprint> part = run_with_flag_cleared(
+      state.footprint_reentered, &reentered, [&] { return lambda_result_footprint(lambda, args, state); });
   if (part) {
     fold.failed = fold.failed || !fold_footprint(fold.acc, *part);
     return;
@@ -993,17 +1002,16 @@ DeferredArgs argument_footprints(std::uint32_t arity, ArgAt arg_at, WalkState& s
 std::optional<Footprint> call_footprint(const parser::AstNode& node, WalkState& state) {
   const std::string_view name = node.as_call_name();
   const std::uint32_t arity = node.as_call_arity();
-  if (call_binds_name(name)) {
-    const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_call_arg(i); };
-    if (const WalkState::LexicalBinding* lexical = lookup_lexical(name, state); lexical != nullptr) {
-      const WalkState::Producer producer = lexical->producer;
-      return called_footprint(argument_footprints(arity, arg_at, state), state,
-                              [&producer](LambdaResolution& run) { resolve_producer(producer, run); });
-    }
-    if (const DefinedName* def = find_call_name_definition(name, state); def != nullptr) {
-      return called_footprint(argument_footprints(arity, arg_at, state), state,
-                              [def](LambdaResolution& run) { resolve_named_lambdas(*def, run); });
-    }
+  const CallNameTarget target = call_name_target(name, state);
+  const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_call_arg(i); };
+  if (target.lexical != nullptr) {
+    const WalkState::Producer producer = target.lexical->producer;
+    return called_footprint(argument_footprints(arity, arg_at, state), state,
+                            [&producer](LambdaResolution& run) { resolve_producer(producer, run); });
+  }
+  if (const DefinedName* def = target.defined; def != nullptr) {
+    return called_footprint(argument_footprints(arity, arg_at, state), state,
+                            [def](LambdaResolution& run) { resolve_named_lambdas(*def, run); });
   }
   if (VolatileTracker::is_dynamic_reference_function(name) || !is_reference_call_name(name)) {
     return std::nullopt;
@@ -1017,11 +1025,9 @@ std::optional<Footprint> call_footprint(const parser::AstNode& node, WalkState& 
     if (!carries || arg.kind() == parser::NodeKind::Literal || arg.kind() == parser::NodeKind::ErrorLiteral) {
       continue;
     }
-    const bool outer_reentered = state.footprint_reentered;
-    state.footprint_reentered = false;
-    const std::optional<Footprint> part = reference_footprint(arg, state);
-    const bool reentered = state.footprint_reentered;
-    state.footprint_reentered = outer_reentered;
+    bool reentered = false;
+    const std::optional<Footprint> part =
+        run_with_flag_cleared(state.footprint_reentered, &reentered, [&] { return reference_footprint(arg, state); });
     if (!part && reentered) {
       continue;
     }
@@ -1119,10 +1125,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
     }
 
     case parser::NodeKind::LetBinding: {
-      const WalkState::EnvFrame* const outer = state.env;
-      for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
-        push_binding(state, let_binding(node, i, state));
-      }
+      const WalkState::EnvFrame* const outer = open_let(node, state);
       std::optional<Footprint> out = reference_footprint(node.as_let_body(), state);
       state.env = outer;
       return out;
@@ -1297,12 +1300,12 @@ const parser::AstNode* deferrable_reference(const parser::AstNode& node, WalkSta
 // rectangle it can name, and the expression itself in the environment it is
 // read in, which a call of the name resolves to the lambdas it can yield.
 BoundArg bind_arg(const parser::AstNode& expr, WalkState& state) {
-  const bool outer_dynamic = state.footprint_dynamic;
-  state.footprint_dynamic = false;
-  BoundArg out{deferrable_reference(expr, state), reference_footprint(expr, state),
-               WalkState::Producer{&expr, state.env, state.name_scope_sheet_id}, false};
-  out.dynamic = state.footprint_dynamic;
-  state.footprint_dynamic = outer_dynamic;
+  bool dynamic = false;
+  BoundArg out = run_with_flag_cleared(state.footprint_dynamic, &dynamic, [&] {
+    return BoundArg{deferrable_reference(expr, state), reference_footprint(expr, state),
+                    WalkState::Producer{&expr, state.env, state.name_scope_sheet_id}, false};
+  });
+  out.dynamic = dynamic;
   return out;
 }
 
@@ -1410,13 +1413,12 @@ int callback_source_arg(CallbackHelper kind, std::uint32_t arity, std::uint32_t 
 // `reference_footprint` of a `:` or intersection that also marks its reader as
 // resolving the box at run time when the footprint walk meets a box only the run time knows.
 std::optional<Footprint> dynamic_aware_footprint(const parser::AstNode& node, WalkState& state) {
-  const bool outer_dynamic = state.footprint_dynamic;
-  state.footprint_dynamic = false;
-  std::optional<Footprint> out = reference_footprint(node, state);
-  if (state.footprint_dynamic) {
+  bool dynamic = false;
+  std::optional<Footprint> out =
+      run_with_flag_cleared(state.footprint_dynamic, &dynamic, [&] { return reference_footprint(node, state); });
+  if (dynamic) {
     state.out->has_dynamic_reference = true;
   }
-  state.footprint_dynamic = outer_dynamic;
   return out;
 }
 
@@ -1472,7 +1474,7 @@ void walk_spill_ref(const parser::AstNode& node, WalkState& state) {
   if (!Sheet::coord_in_grid(ref.row, ref.col)) {
     return;
   }
-  std::uint16_t sheet_id = state.current_sheet_id;
+  std::uint16_t sheet_id = 0;
   if (!resolve_sheet_id(ref, state, &sheet_id)) {
     return;
   }
@@ -1579,10 +1581,9 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
   const bool in_formula_only = state.formula_only_call;
   state.position_only_call = false;
   state.formula_only_call = false;
-  const bool binds_name = call_binds_name(node.as_call_name());
-  const WalkState::LexicalBinding* lexical = binds_name ? lookup_lexical(node.as_call_name(), state) : nullptr;
-  const DefinedName* defined =
-      binds_name && lexical == nullptr ? find_call_name_definition(node.as_call_name(), state) : nullptr;
+  const CallNameTarget target = call_name_target(node.as_call_name(), state);
+  const WalkState::LexicalBinding* const lexical = target.lexical;
+  const DefinedName* const defined = target.defined;
   const bool builtin = lexical == nullptr && defined == nullptr;
   const std::uint32_t arity = node.as_call_arity();
   // A reference argument a lambda binds -- the call's own, or a helper's
