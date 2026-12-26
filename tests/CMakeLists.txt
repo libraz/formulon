@@ -898,6 +898,8 @@ formulon_add_binding_drift_test(binding_drift_positional_kinds positional-kinds)
 formulon_add_binding_drift_test(binding_drift_patch_reads patch-reads)
 # A required field of a whole input record refuses null in every binding; the case table is current.
 formulon_add_binding_drift_test(binding_drift_required_fields required-fields)
+# A WASM reader that takes its parent path names each field it reads under that path.
+formulon_add_binding_drift_test(binding_drift_field_paths field-paths)
 add_test(
   NAME ApiRequiredFieldCases
   COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/gen_required_field_cases.py --check
