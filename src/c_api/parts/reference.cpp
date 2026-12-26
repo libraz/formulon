@@ -16,6 +16,7 @@
 #include "c_api/parts/struct_v1_sizes.h"
 #include "eval/a1_parse.h"
 #include "eval/eval_profile_scope.h"
+#include "eval/formula_localize.h"
 #include "parser/parse_error.h"
 #include "parser/parse_status.h"
 #include "sheet.h"
@@ -27,7 +28,6 @@
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_record_size;
-using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::format_rect_a1;
@@ -35,6 +35,7 @@ using formulon::c_api::parts::formula_parse_failed;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::publish_scratch;
+using formulon::c_api::parts::read_notation;
 using formulon::c_api::parts::reset_record;
 
 extern "C" fm_status_t fm_workbook_parse_reference(const fm_workbook_t* wb, const char* text,
@@ -50,26 +51,9 @@ extern "C" fm_status_t fm_workbook_parse_reference(const fm_workbook_t* wb, cons
   if (auto rc = check_utf8({text}); rc != 0) {
     return rc;
   }
-  fm_reference_notation_spec_t plain = FM_STRUCT_INIT(fm_reference_notation_spec_t);
-  if (spec == nullptr) {
-    spec = &plain;
-  } else if (auto rc = check_record_size(*spec); rc != 0) {
+  formulon::eval::FormulaNotation notation;
+  if (auto rc = read_notation(spec, &notation); rc != 0) {
     return rc;
-  }
-  if (auto rc = check_tristate(spec->r1c1, "r1c1"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_flag(spec->has_base, "has_base"); rc != 0) {
-    return rc;
-  }
-  const bool r1c1 = spec->r1c1 == FM_TRISTATE_TRUE;
-  const std::int32_t has_base = spec->has_base;
-  const std::uint32_t base_row = spec->base_row;
-  const std::uint32_t base_col = spec->base_col;
-  if (has_base == 1) {
-    if (auto rc = check_cell_coord(base_row, base_col); rc != 0) {
-      return rc;
-    }
   }
   reset_record(out);
   namespace refs = formulon::eval::refs_internal;
@@ -77,11 +61,11 @@ extern "C" fm_status_t fm_workbook_parse_reference(const fm_workbook_t* wb, cons
   {
     const formulon::eval::ScopedEvalProfile profile_scope(wb->workbook().excel_profile(),
                                                           wb->workbook().text_index_unit());
-    if (r1c1) {
+    if (notation.r1c1) {
       refs::R1C1Base base;
-      base.present = has_base == 1;
-      base.row = base_row;
-      base.col = base_col;
+      base.present = notation.has_base;
+      base.row = notation.base_row;
+      base.col = notation.base_col;
       parsed = refs::parse_r1c1_ref(text, base);
     } else {
       parsed = refs::parse_a1_ref(text);

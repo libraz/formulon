@@ -26,17 +26,15 @@
 #include "utils/utf8_length.h"
 #include "value.h"
 
-using formulon::c_api::parts::check_cell_coord;
-using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_profile_id;
 using formulon::c_api::parts::check_record_size;
-using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::formula_parse_failed;
 using formulon::c_api::parts::null_argument;
+using formulon::c_api::parts::read_notation;
 
 namespace {
 
@@ -77,32 +75,6 @@ fm_status_t check_parses(std::string_view text, std::string_view caller_text, Pl
     failure.range.column += prefix;
   }
   return formula_parse_failed(caller_text, place(failure.range, failure), "field=formula");
-}
-
-// Reads `spec` (NULL = A1, no base) into `*out` after the checks of `fm_workbook_parse_reference`.
-fm_status_t read_notation(const fm_reference_notation_spec_t* spec, formulon::eval::FormulaNotation* out) {
-  const fm_reference_notation_spec_t plain = FM_STRUCT_INIT(fm_reference_notation_spec_t);
-  if (spec == nullptr) {
-    spec = &plain;
-  } else if (auto rc = check_record_size(*spec); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_tristate(spec->r1c1, "r1c1"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_flag(spec->has_base, "has_base"); rc != 0) {
-    return rc;
-  }
-  if (spec->has_base == 1) {
-    if (auto rc = check_cell_coord(spec->base_row, spec->base_col); rc != 0) {
-      return rc;
-    }
-  }
-  out->r1c1 = spec->r1c1 == FM_TRISTATE_TRUE;
-  out->has_base = spec->has_base == 1;
-  out->base_row = spec->base_row;
-  out->base_col = spec->base_col;
-  return 0;
 }
 
 // Shared body of `fm_localize_formula` / `fm_canonicalize_formula`.

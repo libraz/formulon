@@ -18,11 +18,13 @@
 #include "c_api/binding_status.h"
 #include "c_api/formulon_c.h"
 #include "c_api/parts/enum_map.h"
+#include "c_api/parts/struct_v1_sizes.h"
 #include "cf/cf_types.h"
 #include "drawing/drawing_xml.h"
 #include "eval/coerce.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/formula_entry.h"
+#include "eval/formula_localize.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_reentry.h"
 #include "eval/text_format/number_format.h"
@@ -1077,6 +1079,31 @@ fm_status_t check_cell_coord(std::uint32_t row, std::uint32_t col) {
                               ? ("col " + std::to_string(col) + " is outside the grid").c_str()
                               : ("row " + std::to_string(row) + " is outside the grid").c_str(),
                           "row=" + std::to_string(row) + " col=" + std::to_string(col));
+}
+
+fm_status_t read_notation(const fm_reference_notation_spec_t* spec, formulon::eval::FormulaNotation* out) {
+  const fm_reference_notation_spec_t plain = FM_STRUCT_INIT(fm_reference_notation_spec_t);
+  if (spec == nullptr) {
+    spec = &plain;
+  } else if (auto rc = check_record_size(*spec); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_tristate(spec->r1c1, "r1c1"); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(spec->has_base, "has_base"); rc != 0) {
+    return rc;
+  }
+  if (spec->has_base == 1) {
+    if (auto rc = check_cell_coord(spec->base_row, spec->base_col); rc != 0) {
+      return rc;
+    }
+  }
+  out->r1c1 = spec->r1c1 == FM_TRISTATE_TRUE;
+  out->has_base = spec->has_base == 1;
+  out->base_row = spec->base_row;
+  out->base_col = spec->base_col;
+  return 0;
 }
 
 fm_status_t check_index(std::size_t index, std::size_t size, const char* field) {

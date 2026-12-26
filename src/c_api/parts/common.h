@@ -33,6 +33,9 @@
 
 namespace formulon {
 class Arena;
+namespace eval {
+struct FormulaNotation;
+}  // namespace eval
 namespace parser {
 class AstNode;
 struct ParseFailure;
@@ -716,6 +719,10 @@ const char* publish_scratch(const fm_workbook_t* wb, std::string text);
 // Rejects a cell coordinate outside the sheet grid, naming the offending
 // row / column in the diagnostic context.
 fm_status_t check_cell_coord(std::uint32_t row, std::uint32_t col);
+
+// Reads `spec` (NULL = A1, no base) into `*out` after the checks of `fm_workbook_parse_reference`: record size, the
+// `r1c1` tristate, the `has_base` flag, and the base cell when `has_base` is 1. `*out` is written only on success.
+fm_status_t read_notation(const fm_reference_notation_spec_t* spec, formulon::eval::FormulaNotation* out);
 
 // Bounds-checks a caller-supplied element index against a collection of
 // `size` entries. On failure sets `kIndexOutOfRange` with the message
