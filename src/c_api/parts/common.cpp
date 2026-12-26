@@ -499,6 +499,15 @@ fm_status_t check_rect_list(const fm_cell_rect_t* ranges, std::size_t range_coun
   return 0;
 }
 
+std::vector<formulon::MergeRange> merge_ranges_from_c(const fm_cell_rect_t* rects, std::size_t count) {
+  std::vector<formulon::MergeRange> out;
+  out.reserve(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    out.push_back(to_merge_range(rects[i]));
+  }
+  return out;
+}
+
 const fm_cell_rect_t* publish_rects(const fm_workbook_t* wb, const std::vector<formulon::MergeRange>& ranges) {
   auto& scratch = fresh_arena(wb, &fm_workbook_t::rect_scratch);
   std::vector<fm_cell_rect_t> block;

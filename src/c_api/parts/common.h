@@ -396,6 +396,9 @@ inline formulon::MergeRange to_merge_range(const fm_cell_rect_t& r) {
   return formulon::MergeRange{r.first_row, r.first_col, r.last_row, r.last_col};
 }
 
+// `to_merge_range` over a `count`-long rectangle array, in order. `rects` is not read when `count` is 0.
+std::vector<formulon::MergeRange> merge_ranges_from_c(const fm_cell_rect_t* rects, std::size_t count);
+
 // Copies `ranges` into the handle's rectangle scratch (read-scratch-backed
 // lifetime) and returns the published array, or NULL when it is empty.
 const fm_cell_rect_t* publish_rects(const fm_workbook_t* wb, const std::vector<formulon::MergeRange>& ranges);

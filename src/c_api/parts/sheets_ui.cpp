@@ -39,6 +39,7 @@ using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::ingest_entered_formula;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::merge_ranges_from_c;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
@@ -764,10 +765,7 @@ extern "C" fm_status_t fm_sheet_add_validation(fm_workbook_t* wb, std::size_t sh
       }
     }
   }
-  out.ranges.reserve(v->range_count);
-  for (std::size_t i = 0; i < v->range_count; ++i) {
-    out.ranges.push_back(to_merge_range(v->ranges[i]));
-  }
+  out.ranges = merge_ranges_from_c(v->ranges, v->range_count);
   // `validate` bounded both enumerations to their uint8_t model domains.
   out.type = static_cast<std::uint8_t>(v->type);
   out.op = validation_operator_from_c(v->op);
@@ -901,11 +899,7 @@ extern "C" fm_status_t fm_sheet_update_validation(fm_workbook_t* wb, std::size_t
   }
   formulon::DataValidation& v = wb->workbook().sheet(sheet_index).mutable_validations()[*index];
   if (patch->ranges_op == FM_PATCH_OP_SET) {
-    v.ranges.clear();
-    v.ranges.reserve(patch->range_count);
-    for (std::size_t i = 0; i < patch->range_count; ++i) {
-      v.ranges.push_back(to_merge_range(patch->ranges[i]));
-    }
+    v.ranges = merge_ranges_from_c(patch->ranges, patch->range_count);
   }
   if (patch->type_op == FM_PATCH_OP_SET) {
     v.type = static_cast<std::uint8_t>(patch->type);

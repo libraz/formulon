@@ -37,6 +37,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::merge_ranges_from_c;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::publish_rects;
@@ -48,7 +49,6 @@ using formulon::c_api::parts::store_cstr;
 using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::TextStore;
-using formulon::c_api::parts::to_merge_range;
 using formulon::c_api::parts::tristate_of;
 
 namespace {
@@ -56,12 +56,7 @@ namespace {
 formulon::ProtectedRange ToModel(const fm_protected_range_t& range) {
   formulon::ProtectedRange out;
   out.name = text_or_empty(range.name);
-  std::vector<formulon::MergeRange> ranges;
-  ranges.reserve(range.range_count);
-  for (std::size_t i = 0; i < range.range_count; ++i) {
-    ranges.push_back(to_merge_range(range.ranges[i]));
-  }
-  out.sqref = formulon::io::format_sqref_text(ranges);
+  out.sqref = formulon::io::format_sqref_text(merge_ranges_from_c(range.ranges, range.range_count));
   out.password = text_or_empty(range.legacy_password_hash);
   out.algorithm_name = text_or_empty(range.algorithm_name);
   out.hash_value = text_or_empty(range.hash_value);
@@ -434,12 +429,7 @@ extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t
     updated.spin_count = patch->spin_count;
   }
   if (patch->ranges_op == FM_PATCH_OP_SET) {
-    std::vector<formulon::MergeRange> rects;
-    rects.reserve(patch->range_count);
-    for (std::size_t i = 0; i < patch->range_count; ++i) {
-      rects.push_back(formulon::c_api::parts::to_merge_range(patch->ranges[i]));
-    }
-    updated.sqref = formulon::io::format_sqref_text(rects);
+    updated.sqref = formulon::io::format_sqref_text(merge_ranges_from_c(patch->ranges, patch->range_count));
   }
   if (patch->name_op == FM_PATCH_OP_SET) {
     for (std::size_t i = 0; i < ranges.size(); ++i) {
