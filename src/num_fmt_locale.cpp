@@ -480,6 +480,11 @@ bool cached_code_equals(const CachedCode& cached, std::string_view text) noexcep
 // Highest id with a built-in code (th-TH's last Thai-digit id).
 constexpr std::uint16_t kLastEntryNumFmtId = 81;
 
+// The record-free built-in ids that read the en-US code in every UI locale (see the entry tables below).
+constexpr bool is_en_us_entry_id(std::uint16_t id) noexcept {
+  return id <= 22U || (id >= 37U && id <= 49U);
+}
+
 // The code Excel's NumberFormat reads for record-free built-in ids, measured on Mac Excel 365 in all fourteen UI
 // locales: ids 0-22 and 37-49 read the en-US code everywhere; ja-JP, zh-CN, ko-KR and zh-TW add 23-35, th-TH 59-81.
 // Typing one of these codes into a cell selects the lowest id that reads it.
@@ -588,7 +593,7 @@ const std::array<std::string, kLastEntryNumFmtId + 1U>& en_us_entry_readings() {
   static const std::array<std::string, kLastEntryNumFmtId + 1U> readings = [] {
     std::array<std::string, kLastEntryNumFmtId + 1U> out;
     for (std::uint16_t id = 0; id <= kLastEntryNumFmtId; ++id) {
-      if (id <= 22U || (id >= 37U && id <= 49U)) {
+      if (is_en_us_entry_id(id)) {
         out[id] =
             entry_escape_reading(localized_builtin_num_fmt(id, ExcelProfile{ExcelHost::kWin365, ExcelLocale::kEnUS}));
       }
@@ -651,9 +656,8 @@ std::optional<std::uint16_t> builtin_num_fmt_id_for_entry(std::string_view code,
   const CacheTable own = entry_table(profile.locale);
   const std::string read = entry_escape_reading(code);
   for (std::uint16_t id = 0; id <= kLastEntryNumFmtId; ++id) {
-    const bool en_id = id <= 22U || (id >= 37U && id <= 49U);
-    if ((en_id && (en_us_entry_readings()[id] == read ||
-                   override_matches(kEntrySpelling, std::size(kEntrySpelling), id, read))) ||
+    if ((is_en_us_entry_id(id) && (en_us_entry_readings()[id] == read ||
+                                   override_matches(kEntrySpelling, std::size(kEntrySpelling), id, read))) ||
         override_matches(own.entries, own.count, id, read)) {
       return id;
     }
