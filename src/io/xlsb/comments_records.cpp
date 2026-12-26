@@ -4,7 +4,6 @@
 
 #include "io/xlsb/comments_records.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -90,8 +89,8 @@ Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const
 
 NoteRunFonts::NoteRunFonts(const std::vector<FontRecord>& table,
                            const std::vector<const std::vector<CellComment>*>& notes) {
-  for (const FontRecord& font : table) {
-    keys_.push_back(FontKey(font));
+  for (std::size_t i = 0; i < table.size(); ++i) {
+    index_.emplace(FontKey(table[i]), i);
   }
   for (const std::vector<CellComment>* list : notes) {
     for (const CellComment& note : *list) {
@@ -99,9 +98,7 @@ NoteRunFonts::NoteRunFonts(const std::vector<FontRecord>& table,
         if (!run.font) {
           continue;
         }
-        std::string key = FontKey(*run.font);
-        if (std::find(keys_.begin(), keys_.end(), key) == keys_.end()) {
-          keys_.push_back(std::move(key));
+        if (index_.emplace(FontKey(*run.font), table.size() + appended_.size()).second) {
           appended_.push_back(*run.font);
         }
       }
@@ -113,8 +110,8 @@ std::size_t NoteRunFonts::index_of(const std::optional<FontRecord>& font) const 
   if (!font) {
     return 0U;
   }
-  const auto found = std::find(keys_.begin(), keys_.end(), FontKey(*font));
-  return found == keys_.end() ? 0U : static_cast<std::size_t>(found - keys_.begin());
+  const auto found = index_.find(FontKey(*font));
+  return found == index_.end() ? 0U : found->second;
 }
 
 Expected<std::vector<std::uint8_t>, Error> write_comments_bin(std::vector<CellComment> notes, std::size_t sheet_index,

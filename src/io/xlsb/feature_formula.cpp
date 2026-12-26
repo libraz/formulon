@@ -88,26 +88,24 @@ MergeRange sqref_base(const std::vector<MergeRange>& ranges) {
 Expected<std::string, Error> read_feature_formula(ByteSpan& cursor, std::uint32_t base_row, std::uint32_t base_col,
                                                   const FeatureFormulaReadContext& ctx) {
   ASSIGN_OR_RETURN(const std::uint32_t cce, read_u32(cursor));
-  ByteSpan rgce_span;
-  if (!take_span(cursor, cce, &rgce_span)) {
+  ByteSpan rgce;
+  if (!take_span(cursor, cce, &rgce)) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "feature formula rgce truncated",
                       "context=xlsb_feature_formula");
   }
-  std::vector<std::uint8_t> rgce(rgce_span.data, rgce_span.data + rgce_span.size);
   ASSIGN_OR_RETURN(const std::uint32_t cb, read_u32(cursor));
   ByteSpan rgcb;
   if (!take_span(cursor, cb, &rgcb)) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "feature formula rgcb truncated",
                       "context=xlsb_feature_formula");
   }
-  if (rgce.empty()) {
+  if (rgce.size == 0U) {
     return std::string();
   }
   Arena arena(kDefaultArenaChunkBytes, kMaxLoadArenaBytes);
-  ASSIGN_OR_RETURN(
-      const auto ast,
-      decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, rgcb, arena, ctx.sheet_names, ctx.name_table, ctx.sheet_ranges,
-                  ctx.external_books, static_cast<std::int32_t>(ctx.sheet_index), PtgBaseCell{base_row, base_col}));
+  ASSIGN_OR_RETURN(const auto ast,
+                   decode_ptgs(rgce, rgcb, arena, ctx.sheet_names, ctx.name_table, ctx.sheet_ranges, ctx.external_books,
+                               static_cast<std::int32_t>(ctx.sheet_index), PtgBaseCell{base_row, base_col}));
   // A token rendering, as for a cell: a bare call in it is the stored call, never a user-defined function.
   return parser::format_formula(*ast);
 }

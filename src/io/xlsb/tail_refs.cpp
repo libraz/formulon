@@ -236,8 +236,8 @@ bool FormulaSpans(ByteSpan p, std::vector<std::pair<std::size_t, std::size_t>>& 
     if (!count) {
       return false;
     }
+    std::vector<MergeRange> ranges;
     for (std::uint32_t i = 0; i < count.value(); ++i) {
-      std::vector<MergeRange> ranges;
       if (!read_u32(cursor) || !read_sqref(cursor, ranges)) {
         return false;
       }

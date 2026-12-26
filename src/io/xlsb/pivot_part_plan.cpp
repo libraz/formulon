@@ -3,8 +3,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -121,6 +123,13 @@ bool PassthroughOnlyGroup(const Workbook& wb, std::uint32_t cache_id, const std:
   return tables != 0U && tables == group.size();
 }
 
+/// One cache's members and retained-part verdicts, worked out once per plan.
+struct GroupFacts {
+  std::vector<Member> group;
+  bool passthrough_only = false;
+  std::optional<std::vector<const PassthroughPart*>> kept;
+};
+
 /// The ids of the retained PIVOTCACHEIDS entries whose cache is still a passthrough part.
 std::unordered_set<std::uint32_t> PassthroughCacheIds(const Workbook& wb) {
   std::unordered_set<std::uint32_t> out;
@@ -175,14 +184,29 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
   PivotPartOutcome outcome;
   outcome.lost_tables.assign(wb.sheet_count(), 0U);
   outcome.written.resize(wb.sheet_count());
+  std::unordered_map<std::uint32_t, GroupFacts> facts;
+  const auto facts_of = [&](std::uint32_t cache_id) -> GroupFacts& {
+    auto [it, added] = facts.try_emplace(cache_id);
+    if (added) {
+      it->second.group = GroupOf(wb, cache_id);
+      it->second.passthrough_only = PassthroughOnlyGroup(wb, cache_id, it->second.group);
+    }
+    return it->second;
+  };
+  const auto kept_of = [&](std::uint32_t cache_id) -> const std::vector<const PassthroughPart*>& {
+    GroupFacts& group_facts = facts_of(cache_id);
+    if (!group_facts.kept) {
+      group_facts.kept = KeptParts(wb, cache_id, group_facts.group);
+    }
+    return *group_facts.kept;
+  };
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
     const auto& tables = wb.sheet(s).pivot_tables();
     outcome.written[s].assign(tables.size(), false);
     // A passthrough-only group's retained parts are written by the passthrough list, cache modelled or not.
     for (std::size_t i = 0; i < tables.size(); ++i) {
       if (tables[i] != nullptr) {
-        const std::uint32_t cache_id = tables[i]->pivot_cache_id();
-        outcome.written[s][i] = PassthroughOnlyGroup(wb, cache_id, GroupOf(wb, cache_id));
+        outcome.written[s][i] = facts_of(tables[i]->pivot_cache_id()).passthrough_only;
       }
     }
   }
@@ -198,7 +222,7 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
   std::unordered_set<std::string> reused;
   for (const auto& cache : wb.pivot_caches()) {
     if (cache != nullptr && passthrough_ids.count(cache->cache_id()) == 0U) {
-      for (const PassthroughPart* part : KeptParts(wb, cache->cache_id(), GroupOf(wb, cache->cache_id()))) {
+      for (const PassthroughPart* part : kept_of(cache->cache_id())) {
         reused.insert(part->path);
       }
     }
@@ -219,18 +243,19 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
     if (cache == nullptr) {
       continue;
     }
-    const std::vector<Member> group = GroupOf(wb, cache->cache_id());
-    if (PassthroughOnlyGroup(wb, cache->cache_id(), group)) {
+    const GroupFacts& group_facts = facts_of(cache->cache_id());
+    if (group_facts.passthrough_only) {
       continue;
     }
+    const std::vector<Member>& group = group_facts.group;
     EmissionPlan::PivotCachePart part;
     part.cache_id = cache->cache_id();
     std::vector<std::vector<std::uint8_t>> tables;
     std::vector<std::string> table_paths;
     // A cache id an unmodelled cache of the package already holds would name two caches.
     const bool id_free = passthrough_ids.count(cache->cache_id()) == 0U;
-    const std::vector<const PassthroughPart*> kept =
-        id_free ? KeptParts(wb, cache->cache_id(), group) : std::vector<const PassthroughPart*>{};
+    const std::vector<const PassthroughPart*> none;
+    const std::vector<const PassthroughPart*>& kept = id_free ? kept_of(cache->cache_id()) : none;
     if (!kept.empty()) {
       part.definition_path = kept[0]->path;
       part.records_path = kept[1]->path;

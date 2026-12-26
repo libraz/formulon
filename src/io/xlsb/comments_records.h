@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "io/xlsb/record.h"
@@ -43,8 +44,8 @@ class NoteRunFonts {
   const std::vector<FontRecord>& appended() const noexcept { return appended_; }
 
  private:
-  /// The BrtFont bytes of every font, in table order; a font's index is its position.
-  std::vector<std::string> keys_;
+  /// Each font's BrtFont bytes to its index; a font the table repeats keeps its first position.
+  std::unordered_map<std::string, std::size_t> index_;
   std::vector<FontRecord> appended_;
 };
 

@@ -528,8 +528,10 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   std::vector<ColSpan> spans;
   // Cells inside a merged range take the plan's merged entries. The block pass reads ahead of the row loop, so each
   // keeps its own index to query rows in ascending order.
-  MergedCellIndex block_merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
-  MergedCellIndex merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
+  const std::vector<MergeRange> no_merges;
+  const std::vector<MergeRange>& plan_merges = style_plan != nullptr ? sheet.merges() : no_merges;
+  MergedCellIndex block_merged_cells(plan_merges);
+  MergedCellIndex merged_cells(plan_merges);
   std::size_t block_begin = 0;
   std::size_t block_end = 0;
   const auto start_block = [&](std::size_t first) {
@@ -810,13 +812,13 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   }
   // Table parts are model-owned; their BrtListPart records join the tail.
   splice_list_parts(tail.after_hyperlinks, table_part_rel_ids);
-  RETURN_IF_ERROR(
-      add_range_protections14(tail.after_hyperlinks, read_protected_ranges(sheet.raw_extensions()), own_index));
+  const std::vector<ProtectedRange> protected_ranges = read_protected_ranges(sheet.raw_extensions());
+  RETURN_IF_ERROR(add_range_protections14(tail.after_hyperlinks, protected_ranges, own_index));
   // Sheet and range protection, conditional formatting and data validation
   // are emitted from the model. Protection leads the tail: the one record the grammar
   // puts ahead of it (BrtSheetCalcProp) is one Excel does not persist.
   RETURN_IF_ERROR(emit_sheet_protection(body, sheet.protection()));
-  RETURN_IF_ERROR(emit_range_protections(body, read_protected_ranges(sheet.raw_extensions()), own_index));
+  RETURN_IF_ERROR(emit_range_protections(body, protected_ranges, own_index));
   body.insert(body.end(), tail.before_merges.begin(), tail.before_merges.end());
   EmitMerges(body, sheet);
   std::unordered_set<std::string> x14_payload_ids;
