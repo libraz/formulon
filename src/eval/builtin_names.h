@@ -99,6 +99,13 @@ using NameDefined = bool (*)(const void* ctx, std::string_view name);
 const parser::AstNode* find_builtin_name_range_endpoint(const parser::AstNode& root, NameDefined defined,
                                                         const void* ctx);
 
+/// Returns the first value call's callee in `root` that is a parenthesised,
+/// unqualified name spelling a built-in function of the open profile's host
+/// (`(SUM)(1)`) and that neither a LET / LAMBDA binding nor a visible defined
+/// name (`defined`) takes; Excel refuses such text when typed. nullptr when
+/// there is none. Meaningful for entered text only: a file keeps such a call.
+const parser::AstNode* find_builtin_name_callee(const parser::AstNode& root, NameDefined defined, const void* ctx);
+
 /// Returns the first call in `root` that Excel refuses at entry for its
 /// argument count: more than 255 arguments for any callee, or, for a
 /// built-in, a count outside its arity or one that breaks its argument

@@ -250,19 +250,22 @@ bool is_bound_name_ref(const AstNode& node, const std::vector<std::string_view>&
   return false;
 }
 
-// The first `:` endpoint under `root` for which `hit_at(endpoint, bound)` holds,
-// `bound` holding the LET / LAMBDA names in scope.
+// Where a scoped scan looks: the `:` endpoints, or the callee of each value call (`(Fn)(1)`).
+enum class OperandSite : std::uint8_t { kRangeEndpoint, kCallee };
+
+// The first operand at `site` in `root` that `hit_at` takes, with the LET / LAMBDA names in scope in `bound`.
 template <typename Hit>
-const AstNode* find_range_endpoint_in(const AstNode& root, std::vector<std::string_view>& bound, const Hit& hit_at) {
+const AstNode* find_operand_in(const AstNode& root, OperandSite site, std::vector<std::string_view>& bound,
+                               const Hit& hit_at) {
   const std::size_t depth = bound.size();
   if (root.kind() == NodeKind::LetBinding) {
     const AstNode* hit = nullptr;
     for (std::uint32_t i = 0; hit == nullptr && i < root.as_let_binding_count(); ++i) {
-      hit = find_range_endpoint_in(root.as_let_binding_expr(i), bound, hit_at);
+      hit = find_operand_in(root.as_let_binding_expr(i), site, bound, hit_at);
       bound.push_back(root.as_let_binding_name(i));
     }
     if (hit == nullptr) {
-      hit = find_range_endpoint_in(root.as_let_body(), bound, hit_at);
+      hit = find_operand_in(root.as_let_body(), site, bound, hit_at);
     }
     bound.resize(depth);
     return hit;
@@ -271,11 +274,15 @@ const AstNode* find_range_endpoint_in(const AstNode& root, std::vector<std::stri
     for (std::uint32_t i = 0; i < root.as_lambda_param_count(); ++i) {
       bound.push_back(root.as_lambda_param(i));
     }
-    const AstNode* hit = find_range_endpoint_in(root.as_lambda_body(), bound, hit_at);
+    const AstNode* hit = find_operand_in(root.as_lambda_body(), site, bound, hit_at);
     bound.resize(depth);
     return hit;
   }
-  if (root.kind() == NodeKind::RangeOp) {
+  if (site == OperandSite::kCallee && root.kind() == NodeKind::LambdaCall &&
+      hit_at(root.as_lambda_call_callee(), bound)) {
+    return &root.as_lambda_call_callee();
+  }
+  if (site == OperandSite::kRangeEndpoint && root.kind() == NodeKind::RangeOp) {
     for (std::uint32_t i = 0; i < root.as_range_arity(); ++i) {
       const AstNode& endpoint = root.as_range_operand(i);
       if (hit_at(endpoint, bound)) {
@@ -285,7 +292,7 @@ const AstNode* find_range_endpoint_in(const AstNode& root, std::vector<std::stri
   }
   const AstNode* hit = nullptr;
   parser::any_child_node(root, [&](const AstNode& child) {
-    hit = find_range_endpoint_in(child, bound, hit_at);
+    hit = find_operand_in(child, site, bound, hit_at);
     return hit != nullptr;
   });
   return hit;
@@ -295,18 +302,32 @@ const AstNode* find_range_endpoint_in(const AstNode& root, std::vector<std::stri
 
 const AstNode* find_non_reference_range_endpoint(const AstNode& root) {
   std::vector<std::string_view> bound;
-  return find_range_endpoint_in(root, bound, [](const AstNode& endpoint, const std::vector<std::string_view>&) {
-    return !is_reference_expression(endpoint);
+  return find_operand_in(
+      root, OperandSite::kRangeEndpoint, bound,
+      [](const AstNode& endpoint, const std::vector<std::string_view>&) { return !is_reference_expression(endpoint); });
+}
+
+namespace {
+
+// The first operand at `site` that is an unqualified name spelling a built-in, taken by no binding in scope and no
+// visible defined name.
+const AstNode* find_builtin_name_at(const AstNode& root, OperandSite site, NameDefined defined, const void* ctx) {
+  std::vector<std::string_view> bound;
+  return find_operand_in(root, site, bound, [&](const AstNode& operand, const std::vector<std::string_view>& names) {
+    return operand.kind() == NodeKind::NameRef && operand.as_name_sheet().empty() &&
+           !is_bound_name_ref(operand, names) && resolve_builtin_function_name(operand.as_name()) != nullptr &&
+           !defined(ctx, operand.as_name());
   });
 }
 
+}  // namespace
+
 const AstNode* find_builtin_name_range_endpoint(const AstNode& root, NameDefined defined, const void* ctx) {
-  std::vector<std::string_view> bound;
-  return find_range_endpoint_in(root, bound, [&](const AstNode& endpoint, const std::vector<std::string_view>& names) {
-    return endpoint.kind() == NodeKind::NameRef && endpoint.as_name_sheet().empty() &&
-           !is_bound_name_ref(endpoint, names) && resolve_builtin_function_name(endpoint.as_name()) != nullptr &&
-           !defined(ctx, endpoint.as_name());
-  });
+  return find_builtin_name_at(root, OperandSite::kRangeEndpoint, defined, ctx);
+}
+
+const AstNode* find_builtin_name_callee(const AstNode& root, NameDefined defined, const void* ctx) {
+  return find_builtin_name_at(root, OperandSite::kCallee, defined, ctx);
 }
 
 const AstNode* find_wrong_arity_call(const AstNode& root) {

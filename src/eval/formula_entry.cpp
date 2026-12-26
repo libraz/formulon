@@ -516,30 +516,34 @@ std::optional<ParseFailure> refused_wildcard_sheet_reference(std::string_view fo
 }
 
 // The refusal of typed `formula` text using a built-in's name as a `:` endpoint
-// that no binding or defined name visible from `sheet` (`Workbook::kNoSheet`
-// outside a cell: workbook scope) takes. `root` as `refused_typed_table_reference`.
-std::optional<ParseFailure> refused_builtin_name_endpoint(std::string_view formula, const AstNode* root,
-                                                          const Workbook& book, std::size_t sheet) {
+// or as a parenthesised callee (`(SUM)(1)`) that no binding or defined name
+// visible from `sheet` (`Workbook::kNoSheet` outside a cell: workbook scope)
+// takes. `root` as `refused_typed_table_reference`.
+std::optional<ParseFailure> refused_builtin_name(std::string_view formula, const AstNode* root, const Workbook& book,
+                                                 std::size_t sheet) {
+  if (root == nullptr) {
+    return std::nullopt;
+  }
   struct Visible {
     const Workbook* book;
     std::int32_t local;
   };
   const Visible visible{&book, sheet == Workbook::kNoSheet ? -1 : static_cast<std::int32_t>(sheet)};
-  const AstNode* endpoint = root != nullptr
-                                ? find_builtin_name_range_endpoint(
-                                      *root,
-                                      [](const void* ctx, std::string_view name) {
-                                        const auto& v = *static_cast<const Visible*>(ctx);
-                                        return scoped_name(*v.book, name, v.local, false) != nullptr ||
-                                               (v.local >= 0 && scoped_name(*v.book, name, -1, false) != nullptr);
-                                      },
-                                      &visible)
-                                : nullptr;
-  if (endpoint == nullptr) {
+  const NameDefined defined = [](const void* ctx, std::string_view name) {
+    const auto& v = *static_cast<const Visible*>(ctx);
+    return scoped_name(*v.book, name, v.local, false) != nullptr ||
+           (v.local >= 0 && scoped_name(*v.book, name, -1, false) != nullptr);
+  };
+  ParseErrorCode code = ParseErrorCode::InvalidRange;
+  const AstNode* name = find_builtin_name_range_endpoint(*root, defined, &visible);
+  if (name == nullptr && (name = find_builtin_name_callee(*root, defined, &visible)) != nullptr) {
+    code = ParseErrorCode::UnexpectedToken;
+  }
+  if (name == nullptr) {
     return std::nullopt;
   }
   const std::string_view body = strip_formula_prefix(formula);
-  return shift_parse_failure(failure_at(ParseErrorCode::InvalidRange, endpoint->range()), prefix_units(formula, body));
+  return shift_parse_failure(failure_at(code, name->range()), prefix_units(formula, body));
 }
 
 // Whether `node` holds a one-column data or this-row reference, `T[x]` or `T[@x]`, to a table of
@@ -659,8 +663,7 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
     *failure = *refused;
     return EntryResult::kRefused;
   }
-  if (const std::optional<ParseFailure> refused =
-          refused_builtin_name_endpoint(formula, typed.root, book, Workbook::kNoSheet)) {
+  if (const std::optional<ParseFailure> refused = refused_builtin_name(formula, typed.root, book, Workbook::kNoSheet)) {
     *failure = *refused;
     return EntryResult::kRefused;
   }
@@ -749,7 +752,7 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
     *failure = *refused;
     return EntryResult::kRefused;
   }
-  if (const std::optional<ParseFailure> refused = refused_builtin_name_endpoint(formula, typed.root, book, sheet)) {
+  if (const std::optional<ParseFailure> refused = refused_builtin_name(formula, typed.root, book, sheet)) {
     *failure = *refused;
     return EntryResult::kRefused;
   }

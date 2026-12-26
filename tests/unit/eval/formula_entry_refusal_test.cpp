@@ -57,6 +57,52 @@ TEST(EntryRefusalCallee, ABuiltInThatCannotReturnAReferenceIsRefused) {
   EXPECT_EQ(failure.code, parser::ParseErrorCode::UnexpectedToken);
 }
 
+// A parenthesised built-in spelling is not a callee: Excel refuses `(SUM)(1)` at
+// entry. The refusal is located at the parenthesised name.
+TEST(EntryRefusalCallee, AParenthesisedBuiltInNameIsRefused) {
+  Workbook wb = EntryBook();
+  eval::EnteredSpellings spellings;
+  struct Refused {
+    const char* typed;
+    std::uint32_t start;
+    std::uint32_t end;
+  };
+  for (const Refused& r :
+       {Refused{"=(SUM)(1)", 1U, 6U}, Refused{"=(sum)(1)", 1U, 6U}, Refused{"=1+(ABS)(1)", 3U, 8U}}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, r.typed, &stored, &failure), eval::EntryResult::kRefused)
+        << r.typed;
+    EXPECT_EQ(failure.code, parser::ParseErrorCode::UnexpectedToken) << r.typed;
+    EXPECT_EQ(failure.range.start, r.start) << r.typed;
+    EXPECT_EQ(failure.range.end, r.end) << r.typed;
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=(SUM)(1)", &stored, &failure), eval::EntryResult::kRefused);
+  EXPECT_EQ(failure.code, parser::ParseErrorCode::UnexpectedToken);
+}
+
+// A parenthesised name a binding or a visible defined name takes stays a call.
+TEST(EntryRefusalCallee, AParenthesisedBoundOrDefinedNameIsStored) {
+  Workbook wb = EntryBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fn", "=LAMBDA(x,x+1)")));
+  eval::EnteredSpellings spellings;
+  for (const char* typed :
+       {"=(Fn)(1)", "=((Fn))(1)", "=LET(f,LAMBDA(x,x+1),(f)(1))", "=LET(ABS,LAMBDA(x,x),(ABS)(1))"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed << ": " << failure.message;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("SUM", "=LAMBDA(x,x+1)")));
+  std::string stored;
+  parser::ParseFailure failure;
+  EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, "=(SUM)(1)", &stored, &failure),
+            eval::EntryResult::kStored)
+      << failure.message;
+}
+
 // The built-ins Excel takes as a callee are those that can return a reference;
 // a LET result, a defined name and a lambda call are callees as well.
 TEST(EntryRefusalCallee, AReferenceReturningCalleeIsStored) {
@@ -82,12 +128,12 @@ TEST(EntryRefusalCallee, AReferenceReturningCalleeIsStored) {
       << failure.message;
 }
 
-// A file keeps a callee text that entry refuses.
+// A file keeps a callee text that entry refuses; a bare built-in name saves with its eta prefix.
 TEST(EntryRefusalCallee, AFileKeepsARefusedCallee) {
   constexpr std::string_view kSheet =
       "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
       "<row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><f>SUM(1)(1)</f></c>"
-      "<c r=\"C1\"><f>IFERROR(A1,0)(1)</f></c></row></sheetData></worksheet>";
+      "<c r=\"C1\"><f>IFERROR(A1,0)(1)</f></c><c r=\"D1\"><f>(SUM)(1)</f></c></row></sheetData></worksheet>";
   const std::vector<std::uint8_t> bytes =
       test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
   auto loaded = io::read_ooxml(test::span_of(bytes));
@@ -104,7 +150,7 @@ TEST(EntryRefusalCallee, AFileKeepsARefusedCallee) {
   const ::testing::AssertionResult got_sheet =
       test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
   ASSERT_TRUE(static_cast<bool>(got_sheet)) << got_sheet.message();
-  for (const char* text : {">SUM(1)(1)<", ">IFERROR(A1,0)(1)<"}) {
+  for (const char* text : {">SUM(1)(1)<", ">IFERROR(A1,0)(1)<", ">(_xleta.SUM)(1)<"}) {
     EXPECT_NE(sheet.find(text), std::string::npos) << text << "\n" << sheet;
   }
 }
