@@ -35,6 +35,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "io/ooxml/part_number_allocator.h"
 #include "io/package_diagnostics.h"
 #include "io/xlsb/feature_formula.h"
 #include "io/zip_reader.h"
@@ -177,21 +178,9 @@ struct XlsbTablePart {
   std::vector<std::uint8_t> bytes;
 };
 
-/// Hands out table part paths unique across a package.
-class XlsbTableAllocator {
- public:
-  /// `taken_paths` are part paths already in the package (passthrough).
-  explicit XlsbTableAllocator(std::unordered_set<std::string> taken_paths);
-
-  /// `xl/tables/table<id>.bin`, or a free variant of it.
-  std::string path_for(std::uint32_t id);
-
- private:
-  std::unordered_set<std::string> taken_paths_;
-};
-
 /// Encodes the model tables of sheet `sheet_index`, each with the id
-/// `xlsb_table_id` gives it (the one PtgList tokens name). Relationship ids avoid
+/// `xlsb_table_id` gives it (the one PtgList tokens name), at `xl/tables/table<id>.bin` or the next number `numbers`
+/// leaves free. Relationship ids avoid
 /// `taken_rel_ids` (the sheet's retained and hyperlink ids). Adds the
 /// settings the parts could not hold to `*lost`. Cell-style names are kept as
 /// `write_table_bin` keeps them under `style_plan`.
@@ -199,7 +188,7 @@ std::vector<XlsbTablePart> encode_sheet_tables(const Workbook& wb, std::size_t s
                                                const FeatureFormulaWriteContext& ctx,
                                                const CellStyleSavePlan& style_plan,
                                                const std::unordered_set<std::string>& taken_rel_ids,
-                                               XlsbTableAllocator& allocator, std::uint32_t* lost);
+                                               PartNumberAllocator& numbers, std::uint32_t* lost);
 
 /// Adds one BrtListPart per id in `rel_ids` to the worksheet-tail slot that
 /// follows the hyperlinks: into a retained LISTPARTS block when the slot has

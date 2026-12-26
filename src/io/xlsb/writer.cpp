@@ -345,13 +345,19 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
       PinOpaqueSheetStrings(workbook, workbook.sheet(i), sst);
     }
   }
-  // The pivot plan decides which blocked pivots keep their anchor's rich value, so it precedes the metadata plan.
-  std::unordered_set<std::string> taken_paths;
+  // Generated parts are numbered clear of the parts the save writes verbatim, which keep their paths. An .xlsx
+  // source's pivot parts and a verbatim pivot group a reference edit made stale are left out, so they hold nothing.
+  std::unordered_set<std::string> left_out;
   for (const PassthroughPart& part : workbook.passthrough_parts()) {
-    taken_paths.insert(part.path);
+    if (is_xml_pivot_content_type(part.content_type) || IsStaleUnmodelledPivotPart(workbook, part)) {
+      left_out.insert(part.path);
+    }
   }
+  io::PartNumberAllocator part_numbers;
+  io::HoldVerbatimParts(workbook, left_out, part_numbers);
+  // The pivot plan decides which blocked pivots keep their anchor's rich value, so it precedes the metadata plan.
   EmissionPlan pivots;
-  const PivotPartOutcome pivot_outcome = plan_pivot_parts(workbook, taken_paths, pivots);
+  const PivotPartOutcome pivot_outcome = plan_pivot_parts(workbook, part_numbers, pivots);
   ASSIGN_OR_RETURN(const VerbatimMetadataConversion metadata_conversion,
                    convert_verbatim_metadata(workbook, WorkbookFormat::Xlsb));
   const MetadataPlan metadata = BuildMetadataPlan(workbook, pivot_outcome.written,
@@ -397,7 +403,6 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
                      workbook.passthrough_parts().begin(), workbook.passthrough_parts().end(),
                      [](const PassthroughPart& part) { return part.content_type == kCtPivotCacheDefinition; })),
                  0U);
-  XlsbTableAllocator table_allocator(std::move(taken_paths));
   // The named cell styles styles.bin writes and the names table parts may keep.
   // A retained styles.bin that passes through is the only style table in the file, so every part written beside it
   // takes its stored names, indices and phonetic settings; only a regenerated one takes the save plans.
@@ -416,9 +421,6 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   }
   io::PassthroughPathIndex source_passthrough_index;
   source_passthrough_index.reset(source_passthrough);
-  // Generated parts are numbered clear of the parts the save may write verbatim, which keep their paths.
-  io::PartNumberAllocator part_numbers;
-  io::HoldVerbatimParts(workbook, part_numbers);
   std::vector<std::string> sheet_paths = claim_sheet_paths(workbook, part_numbers);
   std::vector<io::EmissionPlan::CommentsPlan> comment_parts =
       plan_comment_parts(workbook, source_passthrough, source_passthrough_index, ".bin", part_numbers);
@@ -461,7 +463,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     sheet_tables[i] = encode_sheet_tables(
         workbook, i,
         FeatureFormulaWriteContext{sheet_names, sheet_ranges, sheet_name_table, workbook.excel_profile().host},
-        style_plan, taken_rel_ids, table_allocator, &tables_lost);
+        style_plan, taken_rel_ids, part_numbers, &tables_lost);
     ReportDeferred(&diagnostics.deferred_feature_count, "tables", tables_lost, i);
     std::vector<std::string> table_rel_ids;
     for (const XlsbTablePart& table : sheet_tables[i]) {

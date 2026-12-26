@@ -13,7 +13,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -820,12 +819,9 @@ TEST(RichValuePreserve, PicturesCrossBetweenXlsxAndXlsb) {
 // A blocked pivot's anchor keeps its rich value only when its table part is
 // written, as the .xlsb save's pivot plan decides.
 std::vector<std::vector<bool>> WrittenPivots(const Workbook& wb) {
-  std::unordered_set<std::string> taken;
-  for (const PassthroughPart& part : wb.passthrough_parts()) {
-    taken.insert(part.path);
-  }
+  PartNumberAllocator numbers;
   xlsb::EmissionPlan plan;
-  return xlsb::plan_pivot_parts(wb, taken, plan).written;
+  return xlsb::plan_pivot_parts(wb, numbers, plan).written;
 }
 
 TEST(RichValuePreserve, XlsbErrorOnlyBooksWriteTheErrorTable) {

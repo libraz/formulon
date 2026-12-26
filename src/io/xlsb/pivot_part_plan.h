@@ -12,9 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 #include "io/xlsb/emission_plan.h"
@@ -37,10 +35,10 @@ struct PivotPartOutcome {
   std::size_t lost_caches = 0;
 };
 
-/// Fills `plan.pivot_caches` and `plan.sheet_pivots`, numbering generated
-/// parts clear of `taken`. A cache no table draws from is planned like any
-/// other group: kept while unchanged, else encoded, else left out.
-PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<std::string>& taken, EmissionPlan& plan);
+/// Fills `plan.pivot_caches` and `plan.sheet_pivots`. The retained parts the plan keeps are held in `numbers`, and
+/// generated parts are claimed there clear of them. A cache no table draws from is planned like any other group:
+/// kept while unchanged, else encoded, else left out.
+PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbers, EmissionPlan& plan);
 
 /// True for a retained pivot part whose group the pivot plan writes, or not;
 /// such a part never goes through the passthrough list. A group whose table

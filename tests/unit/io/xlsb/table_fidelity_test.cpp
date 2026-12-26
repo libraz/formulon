@@ -891,6 +891,26 @@ TEST(XlsbTableFidelity, ModelTableAvoidsTheIdOfAVerbatimPart) {
   EXPECT_NE(back.tables()[0].id, 3U);
 }
 
+// A kept part at a model table's own part path keeps it; the generated part takes the next free number.
+TEST(XlsbTableFidelity, ModelTablePartMovesOffAKeptPartPath) {
+  Workbook wb = AuthoredBook();
+  PassthroughPart kept;
+  kept.path = "xl/tables/table3.bin";
+  kept.content_type = "application/vnd.example.kept";
+  kept.bytes = {'k', 'e', 'p', 't'};
+  wb.set_passthrough_parts({kept});
+  const std::vector<std::uint8_t> package = SaveXlsb(wb);
+  EXPECT_EQ(Entry(package, "xl/tables/table3.bin"), kept.bytes);
+  const std::vector<FramedRecord> recs = split_records(Entry(package, "xl/tables/table4.bin"));
+  ASSERT_FALSE(recs.empty());
+  EXPECT_EQ(recs.front().type, kBrtBeginList);
+  const std::string rels = EntryText(package, "xl/worksheets/_rels/sheet1.bin.rels");
+  EXPECT_NE(rels.find("relationships/table\" Target=\"../tables/table4.bin\""), std::string::npos) << rels;
+  const Workbook back = LoadXlsb(package);
+  ASSERT_EQ(back.tables().size(), 1U);
+  EXPECT_EQ(back.tables()[0].display_name, "Sales");
+}
+
 TEST(XlsbTableFidelity, CopiedSheetTableAvoidsTheIdOfAVerbatimPart) {
   const std::vector<std::uint8_t> package = SaveXlsb(AuthoredBook());
   const std::vector<std::uint8_t> patched = WithUnknownFutureRecord(Entry(package, "xl/tables/table3.bin"));

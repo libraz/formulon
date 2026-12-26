@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "cell_style_save_plan.h"
+#include "io/ooxml/emission_plan.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml_defs.h"
 #include "io/xlsb/ptg_list.h"
@@ -255,24 +256,11 @@ std::optional<std::vector<std::uint8_t>> drop_unsaved_table_cell_styles(const st
   return out;
 }
 
-XlsbTableAllocator::XlsbTableAllocator(std::unordered_set<std::string> taken_paths)
-    : taken_paths_(std::move(taken_paths)) {}
-
-std::string XlsbTableAllocator::path_for(std::uint32_t id) {
-  std::string path = "xl/tables/table" + std::to_string(id) + ".bin";
-  std::uint32_t n = 1;
-  while (taken_paths_.count(path) != 0U) {
-    path = "xl/tables/table" + std::to_string(id) + "_" + std::to_string(n++) + ".bin";
-  }
-  taken_paths_.insert(path);
-  return path;
-}
-
 std::vector<XlsbTablePart> encode_sheet_tables(const Workbook& wb, std::size_t sheet_index,
                                                const FeatureFormulaWriteContext& ctx,
                                                const CellStyleSavePlan& style_plan,
                                                const std::unordered_set<std::string>& taken_rel_ids,
-                                               XlsbTableAllocator& allocator, std::uint32_t* lost) {
+                                               PartNumberAllocator& numbers, std::uint32_t* lost) {
   std::vector<XlsbTablePart> parts;
   std::size_t next_rel = 1;
   for (std::size_t index = 0; index < wb.tables().size(); ++index) {
@@ -286,7 +274,7 @@ std::vector<XlsbTablePart> encode_sheet_tables(const Workbook& wb, std::size_t s
       continue;
     }
     XlsbTablePart part;
-    part.path = allocator.path_for(id);
+    part.path = ClaimPartPath(numbers, "xl/tables/table" + std::to_string(id) + ".bin", /*with_rels=*/false);
     do {
       part.rel_id = rel_id_text(next_rel++);
     } while (taken_rel_ids.count(part.rel_id) != 0U);

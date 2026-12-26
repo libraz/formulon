@@ -168,6 +168,10 @@ void CountDroppedPart(std::string_view path, WriteDiagnostics* diagnostics) {
   }
 }
 
+bool IsStaleUnmodelledPivotPart(const Workbook& wb, const PassthroughPart& part) {
+  return wb.reference_epoch() != 0U && part.retained_origin == PassthroughPart::RetainedOrigin::kUnmodelledPivot;
+}
+
 std::unordered_set<std::string> StaleUnmodelledPivotParts(const Workbook& wb, std::string_view format,
                                                           const std::unordered_set<std::string>& left_out,
                                                           WriteDiagnostics* diagnostics) {
@@ -176,7 +180,7 @@ std::unordered_set<std::string> StaleUnmodelledPivotParts(const Workbook& wb, st
     return stale;
   }
   for (const PassthroughPart& part : wb.passthrough_parts()) {
-    if (part.retained_origin == PassthroughPart::RetainedOrigin::kUnmodelledPivot) {
+    if (IsStaleUnmodelledPivotPart(wb, part)) {
       stale.insert(part.path);
     }
   }

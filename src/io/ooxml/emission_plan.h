@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "cell.h"
@@ -254,8 +255,9 @@ inline constexpr std::string_view kSharedStringsPartPath = "xl/sharedStrings.xml
 inline constexpr std::string_view kMetadataPartPath = "xl/metadata.xml";
 
 /// Holds in `numbers` every part a save may write verbatim: each passthrough part the reader kept without modelling,
-/// other than a relationships part.
-void HoldVerbatimParts(const Workbook& wb, PartNumberAllocator& numbers);
+/// other than a relationships part or one in `left_out`, the parts the save leaves out by kind.
+void HoldVerbatimParts(const Workbook& wb, const std::unordered_set<std::string>& left_out,
+                       PartNumberAllocator& numbers);
 
 /// Claims `path` in `numbers`, with its rels when `with_rels` (a part whose rels the writer writes itself). When a
 /// held part or an earlier claim has one of them, the name's trailing number (or none) moves to the next free one:

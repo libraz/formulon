@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -55,10 +54,11 @@ std::string NumberedPartPath(std::string_view prefix, std::uint32_t id, std::str
   return path;
 }
 
-void HoldVerbatimParts(const Workbook& wb, PartNumberAllocator& numbers) {
+void HoldVerbatimParts(const Workbook& wb, const std::unordered_set<std::string>& left_out,
+                       PartNumberAllocator& numbers) {
   for (const PassthroughPart& part : wb.passthrough_parts()) {
     // A relationships part is written with its source part and never holds a number of its own.
-    if (part.is_unmodelled() && !strings::ends_with(part.path, ".rels")) {
+    if (part.is_unmodelled() && !strings::ends_with(part.path, ".rels") && left_out.count(part.path) == 0U) {
       numbers.hold(part.path);
     }
   }
@@ -533,9 +533,36 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
     source_passthrough_index.reset(source_passthrough);
   }
 
-  // Generated parts are numbered clear of the parts the save may write verbatim, which keep their paths.
+  // An `.xlsb` source's binary parts cannot be written here; a pivot table the
+  // reader could not model goes with them, its cache and every relationship
+  // to either included, and is counted as a pivot left out.
+  std::unordered_set<std::string> binary_parts;
+  std::unordered_set<std::string> converted_chartsheets;
+  for (std::size_t si = 0; si < wb.sheet_count(); ++si) {
+    if (IsConvertedChartsheet(wb.sheet(si))) {
+      converted_chartsheets.insert(wb.sheet(si).opaque_ooxml_part_path());
+    }
+  }
+  for (const PassthroughPart& part : wb.passthrough_parts()) {
+    if (IsXlsbBinaryContentType(EffectiveContentType(wb, part))) {
+      binary_parts.insert(part.path);
+    }
+  }
+  for (std::size_t si = 0; si < wb.sheet_count() && diagnostics != nullptr; ++si) {
+    for (const UnknownRelationship& rel : wb.sheet(si).unknown_relationships()) {
+      if (rel.type == kRelPivotTable && !rel.target_external && binary_parts.count(rel.target) != 0U) {
+        ++diagnostics->deferred_feature_count;
+      }
+    }
+  }
+  // A verbatim pivot group a reference edit made stale is left out whole; its relationships go with it.
+  const std::unordered_set<std::string> stale_pivot_parts =
+      StaleUnmodelledPivotParts(wb, "xlsx", binary_parts, diagnostics);
+  // Generated parts are numbered clear of the parts the save writes verbatim, which keep their paths.
+  std::unordered_set<std::string> left_out = binary_parts;
+  left_out.insert(stale_pivot_parts.begin(), stale_pivot_parts.end());
   PartNumberAllocator numbers;
-  HoldVerbatimParts(wb, numbers);
+  HoldVerbatimParts(wb, left_out, numbers);
   plan.sheet_paths.reserve(wb.sheet_count());
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     const Sheet& sheet = wb.sheet(i);
@@ -626,34 +653,22 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       }
     }
   }
-  // A pivot part the reader left unmodelled passes through at its own path; generated parts number around it.
-  std::unordered_set<std::string> passthrough_paths;
-  for (const PassthroughPart& part : wb.passthrough_parts()) {
-    if (strings::starts_with(part.path, "xl/pivot")) {
-      passthrough_paths.insert(part.path);
-    }
-  }
-  const auto passthrough_holds = [&passthrough_paths](std::initializer_list<std::string> paths) {
-    return std::any_of(paths.begin(), paths.end(),
-                       [&passthrough_paths](const std::string& path) { return passthrough_paths.count(path) != 0U; });
-  };
   std::uint32_t next_cache_number = 1;
   for (std::size_t source = 0; source < wb.pivot_caches().size(); ++source) {
     const pivot::PivotCache* cache = wb.pivot_caches()[source].get();
     if (cache == nullptr || used_cache_ids.count(cache->cache_id()) == 0U) {
       continue;
     }
-    while (
-        passthrough_holds({NumberedPartPath("xl/pivotCache/pivotCacheDefinition", next_cache_number, ".xml"),
-                           NumberedPartPath("xl/pivotCache/_rels/pivotCacheDefinition", next_cache_number, ".xml.rels"),
-                           NumberedPartPath("xl/pivotCache/pivotCacheRecords", next_cache_number, ".xml"),
-                           NumberedPartPath("xl/pivotCache/richPivotRecords", next_cache_number, ".xml")})) {
-      ++next_cache_number;
-    }
     const std::size_t i = plan.pivot_caches.size();
     EmissionPlan::PivotCachePlan entry;
     entry.cache = cache;
-    entry.numeric_id = next_cache_number++;
+    entry.numeric_id = numbers.claim(next_cache_number, [](std::uint32_t n) {
+      return std::vector<std::string>{NumberedPartPath("xl/pivotCache/pivotCacheDefinition", n, ".xml"),
+                                      NumberedPartPath("xl/pivotCache/_rels/pivotCacheDefinition", n, ".xml.rels"),
+                                      NumberedPartPath("xl/pivotCache/pivotCacheRecords", n, ".xml"),
+                                      NumberedPartPath("xl/pivotCache/richPivotRecords", n, ".xml")};
+    });
+    next_cache_number = entry.numeric_id + 1U;
     entry.cache_id = cache->cache_id();
     entry.definition_path = NumberedPartPath("xl/pivotCache/pivotCacheDefinition", entry.numeric_id, ".xml");
     // saveData=0 or invalid records write neither the records part nor the rels file naming it; an unread records
@@ -688,14 +703,13 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       return a->creation_order() > b->creation_order();
     });
     for (const pivot::PivotTable* tbl : sheet_pivots) {
-      while (
-          passthrough_holds({NumberedPartPath("xl/pivotTables/pivotTable", next_pivot_table_id, ".xml"),
-                             NumberedPartPath("xl/pivotTables/_rels/pivotTable", next_pivot_table_id, ".xml.rels")})) {
-        ++next_pivot_table_id;
-      }
       EmissionPlan::PivotTablePlan entry;
       entry.table = tbl;
-      entry.numeric_id = next_pivot_table_id++;
+      entry.numeric_id = numbers.claim(next_pivot_table_id, [](std::uint32_t n) {
+        return std::vector<std::string>{NumberedPartPath("xl/pivotTables/pivotTable", n, ".xml"),
+                                        NumberedPartPath("xl/pivotTables/_rels/pivotTable", n, ".xml.rels")};
+      });
+      next_pivot_table_id = entry.numeric_id + 1U;
       entry.path = NumberedPartPath("xl/pivotTables/pivotTable", entry.numeric_id, ".xml");
       entry.rels_path = NumberedPartPath("xl/pivotTables/_rels/pivotTable", entry.numeric_id, ".xml.rels");
       // The rels file names the definition of the cache this table draws from; a table whose cache id matches
@@ -732,31 +746,6 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       wb, plan.sheet_paths, flat_tables, plan.pivot_caches, plan.pivot_tables_by_sheet, plan.comments_by_sheet,
       plan.external_links, generated_shared_strings, plan.generated_metadata, !plan.rich_errors.empty());
 
-  // An `.xlsb` source's binary parts cannot be written here; a pivot table the
-  // reader could not model goes with them, its cache and every relationship
-  // to either included, and is counted as a pivot left out.
-  std::unordered_set<std::string> binary_parts;
-  std::unordered_set<std::string> converted_chartsheets;
-  for (std::size_t si = 0; si < wb.sheet_count(); ++si) {
-    if (IsConvertedChartsheet(wb.sheet(si))) {
-      converted_chartsheets.insert(wb.sheet(si).opaque_ooxml_part_path());
-    }
-  }
-  for (const PassthroughPart& part : wb.passthrough_parts()) {
-    if (IsXlsbBinaryContentType(EffectiveContentType(wb, part))) {
-      binary_parts.insert(part.path);
-    }
-  }
-  for (std::size_t si = 0; si < wb.sheet_count() && diagnostics != nullptr; ++si) {
-    for (const UnknownRelationship& rel : wb.sheet(si).unknown_relationships()) {
-      if (rel.type == kRelPivotTable && !rel.target_external && binary_parts.count(rel.target) != 0U) {
-        ++diagnostics->deferred_feature_count;
-      }
-    }
-  }
-  // A verbatim pivot group a reference edit made stale is left out whole; its relationships go with it.
-  const std::unordered_set<std::string> stale_pivot_parts =
-      StaleUnmodelledPivotParts(wb, "xlsx", binary_parts, diagnostics);
   plan.repaired_drawing_parts.reserve(wb.passthrough_parts().size());
   for (const PassthroughPart& part : wb.passthrough_parts()) {
     if (is_excel_rebuilt_part(part.path)) {

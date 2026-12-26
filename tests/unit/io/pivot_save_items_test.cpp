@@ -4,6 +4,7 @@
 // edited table, the bytes read for an untouched one, and a rebuild on open
 // whenever an edited table gets no lines.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -1226,6 +1227,79 @@ TEST(PivotSaveItems, StaleUnmodelledXlsbPivotGroupIsLeftOutAfterAReferenceEdit) 
               xlsx_baseline.value().diagnostics.deferred_feature_count);
     ExpectNoPivotGroup(Entries(xlsx.value().bytes), "xl/workbook.xml");
   }
+}
+
+/// The names of the pivot parts in a saved package, in order.
+std::vector<std::string> PivotPartNames(const std::map<std::string, std::string>& entries) {
+  std::vector<std::string> names;
+  for (const auto& [name, body] : entries) {
+    if (name.rfind("xl/pivot", 0) == 0) {
+      names.push_back(name);
+    }
+  }
+  return names;
+}
+
+// A stale verbatim group the save leaves out holds no part number: the modelled group takes the numbers a book
+// without the stale group gives it.
+TEST(PivotSaveItems, AStaleUnmodelledGroupLeavesItsPartNumbersToTheGeneratedGroup) {
+  std::map<std::string, std::string> entries = Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx")));
+  ASSERT_TRUE(AddSecondPivotGroup(entries));
+  ASSERT_TRUE(ReplaceIn(entries, kTablePart, "<location ", "<location<"));
+  Workbook wb = ReadXlsxEntries(entries);
+  ASSERT_EQ(wb.sheet(0).pivot_tables().size(), 1U);
+  Workbook twin = ReadXlsxEntries(Entries(ReadFileBytes(ExcelFixture("pivot_blank_item.xlsx"))));
+  ASSERT_TRUE(wb.move_pivot(0, 0, 20, 3).has_value());
+  ASSERT_TRUE(twin.move_pivot(0, 0, 20, 3).has_value());
+
+  auto saved = io::write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto baseline = io::write_ooxml_with_result(twin);
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  const std::vector<std::string> names = PivotPartNames(Entries(saved.value().bytes));
+  EXPECT_EQ(names, PivotPartNames(Entries(baseline.value().bytes)));
+  EXPECT_EQ(std::count(names.begin(), names.end(), std::string("xl/pivotTables/pivotTable1.xml")), 1);
+  const std::vector<std::string> findings = test::ValidateXlsxPackage(SpanOf(saved.value().bytes));
+  EXPECT_TRUE(findings.empty()) << findings.front();
+}
+
+// The same for an .xlsb save: parts standing as an unmodelled group at the modelled group's own numbers are left
+// out once stale, and the regenerated group takes those numbers.
+TEST(PivotSaveItems, AStaleUnmodelledXlsbGroupLeavesItsPartNumbersToTheGeneratedGroup) {
+  const std::map<std::string, std::string> source = Entries(ReadFileBytes(ExcelFixture(kXlsbPivotFixture)));
+  Workbook wb = ReadXlsbEntries(source);
+  Workbook twin = ReadXlsbEntries(source);
+  ASSERT_EQ(wb.pivot_caches().size(), 1U);
+  std::vector<PassthroughPart> parts = wb.passthrough_parts();
+  std::size_t retagged = 0;
+  for (PassthroughPart& part : parts) {
+    if (part.retained_origin == PassthroughPart::RetainedOrigin::kPivotTable ||
+        part.retained_origin == PassthroughPart::RetainedOrigin::kPivotCacheDefinition ||
+        part.retained_origin == PassthroughPart::RetainedOrigin::kPivotCacheRecords) {
+      part.retained_origin = PassthroughPart::RetainedOrigin::kUnmodelledPivot;
+      part.model_fingerprint.reset();
+      ++retagged;
+    }
+  }
+  ASSERT_GT(retagged, 0U);
+  wb.set_passthrough_parts(std::move(parts));
+  std::size_t sheet = 0;
+  while (sheet < wb.sheet_count() && wb.sheet(sheet).pivot_tables().empty()) {
+    ++sheet;
+  }
+  ASSERT_LT(sheet, wb.sheet_count());
+  ASSERT_TRUE(wb.move_pivot(sheet, 0, 60, 12).has_value());
+  ASSERT_TRUE(twin.move_pivot(sheet, 0, 60, 12).has_value());
+
+  auto saved = io::xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto baseline = io::xlsb::write_xlsb_with_result(twin);
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  const std::vector<std::string> names = PivotPartNames(Entries(saved.value().bytes));
+  EXPECT_EQ(names, PivotPartNames(Entries(baseline.value().bytes)));
+  EXPECT_EQ(std::count(names.begin(), names.end(), std::string("xl/pivotTables/pivotTable1.bin")), 1);
+  const std::vector<std::string> findings = test::ValidateXlsbPackage(SpanOf(saved.value().bytes));
+  EXPECT_TRUE(findings.empty()) << findings.front();
 }
 
 // Cell, style and formula edits, recalculation, copy_cells and a save-load round trip move no reference: the group

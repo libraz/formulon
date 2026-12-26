@@ -1,6 +1,5 @@
 #include "io/xlsb/pivot_part_plan.h"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -26,6 +25,7 @@
 #include "sheet.h"
 #include "unknown_relationship.h"
 #include "utils/index_sort.h"
+#include "utils/strings.h"
 #include "utils/structured_log.h"
 #include "workbook.h"
 
@@ -143,20 +143,6 @@ std::unordered_set<std::uint32_t> PassthroughCacheIds(const Workbook& wb) {
   return out;
 }
 
-/// The smallest `k` from `first` whose every path `paths(k)` names is free.
-template <typename Paths>
-std::size_t FreePartNumber(std::size_t first, const std::unordered_set<std::string>& taken, const Paths& paths) {
-  for (std::size_t k = first;; ++k) {
-    bool free = true;
-    for (const std::string& path : paths(k)) {
-      free = free && taken.count(path) == 0U;
-    }
-    if (free) {
-      return k;
-    }
-  }
-}
-
 }  // namespace
 
 bool is_retained_pivot_part(const Workbook& wb, const PassthroughPart& part) {
@@ -178,8 +164,7 @@ bool is_retained_pivot_part(const Workbook& wb, const PassthroughPart& part) {
   return !PassthroughOnlyGroup(wb, cache_id, GroupOf(wb, cache_id));
 }
 
-PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<std::string>& taken,
-                                  EmissionPlan& plan) {
+PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbers, EmissionPlan& plan) {
   plan.sheet_pivots.assign(wb.sheet_count(), {});
   PivotPartOutcome outcome;
   outcome.lost_tables.assign(wb.sheet_count(), 0U);
@@ -227,10 +212,13 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
       }
     }
   }
-  std::unordered_set<std::string> occupied = taken;
   for (const PassthroughPart& part : wb.passthrough_parts()) {
-    if (is_retained_pivot_part(wb, part) && reused.count(part.path) == 0U) {
-      occupied.erase(part.path);
+    const bool retained_pivot = part.retained_origin == PassthroughPart::RetainedOrigin::kPivotTable ||
+                                part.retained_origin == PassthroughPart::RetainedOrigin::kPivotCacheDefinition ||
+                                part.retained_origin == PassthroughPart::RetainedOrigin::kPivotCacheRecords;
+    if (retained_pivot && !strings::ends_with(part.path, ".rels") &&
+        (!is_retained_pivot_part(wb, part) || reused.count(part.path) != 0U)) {
+      numbers.hold(part.path);
     }
   }
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
@@ -238,7 +226,7 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
       lost[s] += table != nullptr && wb.find_pivot_cache(table->pivot_cache_id()) == nullptr ? 1U : 0U;
     }
   }
-  std::size_t next_cache = 1;
+  std::uint32_t next_cache = 1;
   for (const auto& cache : wb.pivot_caches()) {
     if (cache == nullptr) {
       continue;
@@ -302,11 +290,11 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
         outcome.lost_caches += group.empty() ? 1U : 0U;
         continue;
       }
-      const std::size_t k = FreePartNumber(next_cache, occupied, [](std::size_t n) {
+      const std::uint32_t k = numbers.claim(next_cache, [](std::uint32_t n) {
         const std::string id = std::to_string(n);
-        return std::array<std::string, 3>{"xl/pivotCache/pivotCacheDefinition" + id + ".bin",
-                                          "xl/pivotCache/_rels/pivotCacheDefinition" + id + ".bin.rels",
-                                          "xl/pivotCache/pivotCacheRecords" + id + ".bin"};
+        return std::vector<std::string>{"xl/pivotCache/pivotCacheDefinition" + id + ".bin",
+                                        "xl/pivotCache/_rels/pivotCacheDefinition" + id + ".bin.rels",
+                                        "xl/pivotCache/pivotCacheRecords" + id + ".bin"};
       });
       next_cache = k + 1U;
       part.definition_path = "xl/pivotCache/pivotCacheDefinition" + std::to_string(k) + ".bin";
@@ -331,15 +319,15 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
     plan.pivot_caches.push_back(std::move(part));
   }
   // Excel numbers a sheet's pivots newest first, with one counter across the package.
-  std::size_t next_table = 1;
+  std::uint32_t next_table = 1;
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
     sort_by_index(planned[s], [](const Planned& a, const Planned& b) { return a.creation_order > b.creation_order; });
     for (Planned& entry : planned[s]) {
       if (entry.part.path.empty()) {
-        const std::size_t k = FreePartNumber(next_table, occupied, [](std::size_t n) {
+        const std::uint32_t k = numbers.claim(next_table, [](std::uint32_t n) {
           const std::string id = std::to_string(n);
-          return std::array<std::string, 2>{"xl/pivotTables/pivotTable" + id + ".bin",
-                                            "xl/pivotTables/_rels/pivotTable" + id + ".bin.rels"};
+          return std::vector<std::string>{"xl/pivotTables/pivotTable" + id + ".bin",
+                                          "xl/pivotTables/_rels/pivotTable" + id + ".bin.rels"};
         });
         next_table = k + 1U;
         entry.part.path = "xl/pivotTables/pivotTable" + std::to_string(k) + ".bin";
