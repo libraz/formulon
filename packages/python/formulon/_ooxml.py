@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import List, Optional, Union
 
 from . import _structs as S
-from ._c import LIB, _argument_message, _NoCopy, _uint
+from ._c import LIB, _NoCopy, _require_record, _uint
 from ._locking import _install_workbook_locks
 from ._marshal import _ArgScope, _check, _opt_cstr, _read_count, _read_optional_cstr_out
 from ._style_codec import (
@@ -307,7 +307,7 @@ class WorkbookOoxml(_NoCopy):
         ``num_fmt_id`` raise :class:`InvalidArgumentError` rather than growing
         the style tables.
         """
-        return self._workbook._add_xf_record(record, LIB.fm_workbook_add_cell_xf)
+        return self._add_xf(record, LIB.fm_workbook_add_cell_xf)
 
     def set_cell_xf(self, xf_index: int, record: Union[CellXfInput, CellXf]) -> None:
         """Overwrite an existing ``<cellXfs>`` slot in place, as :meth:`set_font` does for a font: every cell
@@ -349,7 +349,16 @@ class WorkbookOoxml(_NoCopy):
         the records a ``<cellStyle>`` points at; :meth:`add_cell_xf` writes
         the per-cell ``<cellXfs>`` pool instead.
         """
-        return self._workbook._add_xf_record(record, LIB.fm_workbook_add_cell_style_xf)
+        return self._add_xf(record, LIB.fm_workbook_add_cell_style_xf)
+
+    def _add_xf(self, record: Union[CellXfInput, CellXf], fn) -> int:
+        h = self._workbook._require()
+        with _ArgScope() as scope:
+            ptr = scope.struct(S.CELL_XF)
+            out = scope.out_ptr()
+            S.CELL_XF.pack(LIB, ptr, _cell_xf_fields(record))
+            _check(fn(h, ptr, out))
+            return LIB.read_u32(out)
 
     def add_dxf(self, input: Union[DxfInput, Dxf]) -> int:  # noqa: A002 -- named after the declaration
         """Add (dedup) a differential format and return its index.
@@ -365,8 +374,7 @@ class WorkbookOoxml(_NoCopy):
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` for a ``number_format``
             :meth:`add_number_format` refuses at a full table.
         """
-        if not isinstance(input, (DxfInput, Dxf)):
-            raise TypeError(_argument_message("input", "must be a DxfInput"))
+        _require_record(input, (DxfInput, Dxf), "input", "DxfInput")
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.DXF_RECORD)
@@ -385,8 +393,7 @@ class WorkbookOoxml(_NoCopy):
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` for a ``number_format``
             :meth:`add_number_format` refuses at a full table.
         """
-        if not isinstance(input, (DxfInput, Dxf)):
-            raise TypeError(_argument_message("input", "must be a DxfInput"))
+        _require_record(input, (DxfInput, Dxf), "input", "DxfInput")
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.DXF_RECORD)

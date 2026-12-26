@@ -132,7 +132,7 @@ Napi::Value Workbook::SetSheetTabColor(const Napi::CallbackInfo& info) {
       return fm_sheet_set_tab_color(handle, sheet, nullptr);
     }
     CheckedSpecReader reader(info.Env());
-    const fm_color_t color = ReadColorSpec(reader, info[1], "color");
+    const fm_color_t color = ReadColorSpec(reader, info[1], "color", /*kind_required=*/false);
     if (!reader.ok()) {
       return fm_status_t{0};
     }

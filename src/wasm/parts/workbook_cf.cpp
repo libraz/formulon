@@ -60,8 +60,8 @@ void pull_color_array(JsNarrowNumericReader& reader, const emscripten::val& arra
   out.reserve(n);
   for (uint32_t i = 0; reader.ok() && i < n; ++i) {
     const std::string element = binding::element_path(field, i);
-    out.push_back(
-        js_pull_color_spec_value(reader.present_element(array, i, element.c_str()), element.c_str(), &reader));
+    out.push_back(js_pull_color_spec_value(reader.present_element(array, i, element.c_str()), element.c_str(), &reader,
+                                           /*kind_required=*/false));
   }
 }
 
@@ -428,7 +428,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     rule.data_bar_min = js_pull_cfvo(required("min", "dataBar.min"), "dataBar.min", &cfvo_strings, reader);
     rule.data_bar_max = js_pull_cfvo(required("max", "dataBar.max"), "dataBar.max", &cfvo_strings, reader);
     (void)required("fill", "dataBar.fill");
-    rule.data_bar_fill = js_pull_color_spec(data_bar, "fill", &reader);
+    rule.data_bar_fill = js_pull_color_spec(data_bar, "fill", &reader, {}, /*kind_required=*/false);
     rule.data_bar_show_value = js_tristate(reader, data_bar, "showValue", "dataBar.showValue");
     const emscripten::val min_length = reader.value(data_bar, "minLengthPct", "dataBar.minLengthPct");
     if (js_value_present(min_length)) {
@@ -447,19 +447,22 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     }
     const emscripten::val negative_fill = reader.value(data_bar, "negativeFill", "dataBar.negativeFill");
     if (js_value_present(negative_fill)) {
-      rule.data_bar_negative_fill = js_pull_color_spec_value(negative_fill, "dataBar.negativeFill", &reader);
+      rule.data_bar_negative_fill =
+          js_pull_color_spec_value(negative_fill, "dataBar.negativeFill", &reader, /*kind_required=*/false);
     }
     const emscripten::val border = reader.value(data_bar, "border", "dataBar.border");
     if (js_value_present(border)) {
-      rule.data_bar_border = js_pull_color_spec_value(border, "dataBar.border", &reader);
+      rule.data_bar_border = js_pull_color_spec_value(border, "dataBar.border", &reader, /*kind_required=*/false);
     }
     const emscripten::val negative_border = reader.value(data_bar, "negativeBorder", "dataBar.negativeBorder");
     if (js_value_present(negative_border)) {
-      rule.data_bar_negative_border = js_pull_color_spec_value(negative_border, "dataBar.negativeBorder", &reader);
+      rule.data_bar_negative_border =
+          js_pull_color_spec_value(negative_border, "dataBar.negativeBorder", &reader, /*kind_required=*/false);
     }
     const emscripten::val axis_color = reader.value(data_bar, "axisColor", "dataBar.axisColor");
     if (js_value_present(axis_color)) {
-      rule.data_bar_axis_color = js_pull_color_spec_value(axis_color, "dataBar.axisColor", &reader);
+      rule.data_bar_axis_color =
+          js_pull_color_spec_value(axis_color, "dataBar.axisColor", &reader, /*kind_required=*/false);
     }
     rule.data_bar_direction = reader.i32(data_bar, "direction", 0, "dataBar.direction");
   }
@@ -534,7 +537,7 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
                          fm_patch_op_t* op, fm_color_t* value) {
     emscripten::val v;
     if (js_patch_begin(reader, owner, key, field, nullable, op, &v)) {
-      *value = js_pull_color_spec_value(v, field, &reader);
+      *value = js_pull_color_spec_value(v, field, &reader, /*kind_required=*/false);
     }
   };
   const auto cfvo_list = [&](const emscripten::val& owner, const char* key, const char* field, fm_patch_op_t* op,

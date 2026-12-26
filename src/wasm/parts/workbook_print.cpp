@@ -171,7 +171,7 @@ void JsWorkbook::setSheetTabColor(uint32_t sheet, emscripten::val color) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.setTabColor");
-  const fm_color_t spec = js_pull_color_spec_value(color, "color", &reader);
+  const fm_color_t spec = js_pull_color_spec_value(color, "color", &reader, /*kind_required=*/false);
   if (!reader.ok()) {
     return;
   }

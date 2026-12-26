@@ -15,7 +15,7 @@ export function registerStyles(Module, test) {
       expectFailure(() => wb.setCellXfIndex(0, 2, 3, 9), StatusCode.IndexOutOfRange);
       assert.equal(wb.getCellXfIndex(0, 2, 3), 0);
       const font = wb.addFont({ name: 'Arial', sizePt: 12, bold: true });
-      const xf = wb.addCellXf({ fontIndex: font });
+      const xf = wb.addCellXf({ fontIndex: font, fillIndex: 0, borderIndex: 0, numFmtId: 0 });
       wb.setCellXfIndex(0, 2, 3, xf);
       const r = wb.getCellXfIndex(0, 2, 3);
       assert.equal(r, xf);
@@ -30,7 +30,13 @@ export function registerStyles(Module, test) {
       const fill = wb.addFill({ pattern: 1, foreground: rgb(0xffff0000), background: rgb(0xff000000) });
       const border = wb.addBorder({ left: { style: 1, color: rgb(0xff000000) } });
       const font = wb.addFont({ name: 'Arial', sizePt: 12 });
-      const xf = wb.addCellXf({ fontIndex: font, fillIndex: fill, borderIndex: border, alignment: { wrapText: true } });
+      const xf = wb.addCellXf({
+        fontIndex: font,
+        fillIndex: fill,
+        borderIndex: border,
+        numFmtId: 0,
+        alignment: { wrapText: true },
+      });
       const dxf = wb.addDxf({ font: { bold: true } });
       const counts = [wb.getFillCount(), wb.getBorderCount(), wb.getCellXfCount(), wb.getDxfCount()];
 
@@ -540,7 +546,10 @@ export function registerStyles(Module, test) {
       // An alignment value outside its range is the engine's refusal, not narrowed by the binding.
       expectFailure(() => wb.addDxf({ alignment: { horizontal: 256 } }), StatusCode.InvalidArgument);
       assert.equal(dxfCount(), dxfCount.before);
-      expectFailure(() => wb.addCellXf({ alignment: { readingOrder: 3 } }), StatusCode.InvalidArgument);
+      expectFailure(
+        () => wb.addCellXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, alignment: { readingOrder: 3 } }),
+        StatusCode.InvalidArgument,
+      );
       assert.equal(xfCount(), xfCount.before);
     } finally {
       wb.delete();
@@ -569,7 +578,10 @@ export function registerStyles(Module, test) {
     const wb = Module.Workbook.createDefault();
     try {
       const xfBefore = wb.getCellXfCount();
-      assert.throws(() => wb.addCellXf({ fontIndex: 0x100000000, fillIndex: 0, borderIndex: 0 }), RangeError);
+      assert.throws(
+        () => wb.addCellXf({ fontIndex: 0x100000000, fillIndex: 0, borderIndex: 0, numFmtId: 0 }),
+        RangeError,
+      );
       assert.equal(wb.getCellXfCount(), xfBefore);
 
       const fontBefore = wb.getFontCount();
@@ -578,7 +590,7 @@ export function registerStyles(Module, test) {
 
       const styleXfBefore = wb.getCellStyleXfCount();
       assert.throws(
-        () => wb.addCellStyleXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, styleXfIndex: 0x100000000 }),
+        () => wb.addCellStyleXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, styleXfIndex: 0x100000000 }),
         RangeError,
       );
       assert.equal(wb.getCellStyleXfCount(), styleXfBefore);
@@ -655,8 +667,13 @@ export function registerStyles(Module, test) {
       const border = wb.addBorder({ left: { style: undefined } });
       assert.equal(wb.getBorder(border).left.style, 0);
 
-      const xf = wb.addCellXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: null });
-      assert.equal(wb.getCellXf(xf).numFmtId, 0);
+      // A cell XF index has no default: null is refused rather than read as 0.
+      const xfCount = wb.getCellXfCount();
+      assert.throws(
+        () => wb.addCellXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: null }),
+        (e) => e instanceof TypeError && e.message.includes('record.numFmtId is required'),
+      );
+      assert.equal(wb.getCellXfCount(), xfCount);
 
       const dxf = wb.addDxf({ numberFormat: undefined });
       assert.equal(wb.getDxf(dxf).numberFormat, null);
@@ -794,7 +811,7 @@ export function registerStyles(Module, test) {
     const wb = Module.Workbook.createDefault();
     try {
       let horizontalReads = 0;
-      const xfSpec = { alignment: {} };
+      const xfSpec = { fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, alignment: {} };
       Object.defineProperty(xfSpec.alignment, 'horizontal', {
         get() {
           horizontalReads += 1;

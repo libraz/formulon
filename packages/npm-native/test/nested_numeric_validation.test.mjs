@@ -2,6 +2,7 @@ import test from 'node:test';
 import { assert, getModule } from './smoke_support.mjs';
 
 const RANGE = { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 };
+const XF_BASE = { fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0 };
 
 function dataBarRule(overrides = {}) {
   return {
@@ -25,30 +26,38 @@ test('nested style integers reject narrowing before addXf mutates the workbook',
   const wb = mod.Workbook.createDefault();
   try {
     const before = wb.ooxml.listCellXfs().length;
-    assertInvalidArgument(mod, () => wb.ooxml.addCellXf({ alignment: { horizontal: 256 } }), 'horizontal=256');
+    assertInvalidArgument(
+      mod,
+      () => wb.ooxml.addCellXf({ ...XF_BASE, alignment: { horizontal: 256 } }),
+      'horizontal=256',
+    );
     assert.equal(wb.ooxml.listCellXfs().length, before);
 
     // A number format id is a uint32; one no format registers is the engine's refusal.
-    assert.throws(() => wb.ooxml.addCellXf({ numFmtId: 2 ** 32 }), RangeError);
+    assert.throws(() => wb.ooxml.addCellXf({ ...XF_BASE, numFmtId: 2 ** 32 }), RangeError);
     assert.equal(wb.ooxml.listCellXfs().length, before);
-    assertInvalidArgument(mod, () => wb.ooxml.addCellXf({ numFmtId: 65536 }), 'numFmtId=65536');
+    assertInvalidArgument(mod, () => wb.ooxml.addCellXf({ ...XF_BASE, numFmtId: 65536 }), 'numFmtId=65536');
     assert.equal(wb.ooxml.listCellXfs().length, before);
 
-    assert.throws(() => wb.ooxml.addCellXf({ fontIndex: 2 ** 32 }), RangeError);
+    assert.throws(() => wb.ooxml.addCellXf({ ...XF_BASE, fontIndex: 2 ** 32 }), RangeError);
     assert.equal(wb.ooxml.listCellXfs().length, before);
 
     for (const value of [Number.NaN, Number.POSITIVE_INFINITY, 1.5]) {
       assert.throws(
-        () => wb.ooxml.addCellXf({ alignment: { horizontal: value } }),
+        () => wb.ooxml.addCellXf({ ...XF_BASE, alignment: { horizontal: value } }),
         RangeError,
         `horizontal=${String(value)}`,
       );
       assert.equal(wb.ooxml.listCellXfs().length, before);
     }
-    assertInvalidArgument(mod, () => wb.ooxml.addCellXf({ alignment: { horizontal: -1 } }), 'horizontal=-1');
+    assertInvalidArgument(
+      mod,
+      () => wb.ooxml.addCellXf({ ...XF_BASE, alignment: { horizontal: -1 } }),
+      'horizontal=-1',
+    );
     assert.equal(wb.ooxml.listCellXfs().length, before);
 
-    wb.ooxml.addCellXf({ alignment: null });
+    wb.ooxml.addCellXf({ ...XF_BASE, alignment: null });
     assert.equal(wb.ooxml.listCellXfs().length, before);
   } finally {
     wb.dispose();
@@ -117,10 +126,10 @@ test('nested style and conditional-format fields require primitive numeric value
   const wb = mod.Workbook.createDefault();
   try {
     const beforeXfs = wb.ooxml.listCellXfs().length;
-    assert.throws(() => wb.ooxml.addCellXf({ alignment: { horizontal: '1' } }), TypeError);
+    assert.throws(() => wb.ooxml.addCellXf({ ...XF_BASE, alignment: { horizontal: '1' } }), TypeError);
     assert.equal(wb.ooxml.listCellXfs().length, beforeXfs);
 
-    assert.throws(() => wb.ooxml.addCellXf({ alignment: { horizontal: Symbol('numeric') } }), TypeError);
+    assert.throws(() => wb.ooxml.addCellXf({ ...XF_BASE, alignment: { horizontal: Symbol('numeric') } }), TypeError);
     assert.equal(wb.ooxml.listCellXfs().length, beforeXfs);
 
     assert.throws(() => wb.sheet(0).addCfRule(dataBarRule({ minLengthPct: '10' })), TypeError);
@@ -175,7 +184,7 @@ test('style and conditional-format readers snapshot stateful fields once', async
         return horizontalReads === 1 ? 1 : undefined;
       },
     });
-    const xf = wb.ooxml.addCellXf({ alignment });
+    const xf = wb.ooxml.addCellXf({ ...XF_BASE, alignment });
     assert.equal(horizontalReads, 1);
     const storedXf = wb.ooxml.getCellXf(xf);
     assert.equal(storedXf.alignment.horizontal, 1);

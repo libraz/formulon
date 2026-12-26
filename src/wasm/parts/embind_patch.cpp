@@ -62,16 +62,17 @@ std::vector<fm_cell_rect_t> js_pull_range_array(const emscripten::val& array, co
 }
 
 fm_color_t js_pull_color_spec(const emscripten::val& v, const char* key, JsNarrowNumericReader* reader,
-                              std::string_view parent) {
+                              std::string_view parent, bool kind_required) {
   if (reader == nullptr) {
     return fm_color_t{};
   }
   const std::string field = binding::field_path(parent, key);
   const emscripten::val f = reader->value(v, key, field.c_str());
-  return js_pull_color_spec_value(f, field.c_str(), reader);
+  return js_pull_color_spec_value(f, field.c_str(), reader, kind_required);
 }
 
-fm_color_t js_pull_color_spec_value(const emscripten::val& f, const char* field, JsNarrowNumericReader* reader) {
+fm_color_t js_pull_color_spec_value(const emscripten::val& f, const char* field, JsNarrowNumericReader* reader,
+                                    bool kind_required) {
   fm_color_t spec{};
   if (reader == nullptr || !reader->ok() || !js_value_present(f)) {
     return spec;
@@ -79,7 +80,9 @@ fm_color_t js_pull_color_spec_value(const emscripten::val& f, const char* field,
   if (!reader->require_object(f, field)) {
     return spec;
   }
-  spec.kind = reader->i32(f, "kind", 0, binding::field_path(field, "kind").c_str());
+  const std::string kind_path = binding::field_path(field, "kind");
+  spec.kind =
+      kind_required ? reader->required_i32(f, "kind", kind_path.c_str()) : reader->i32(f, "kind", 0, kind_path.c_str());
   spec.argb = reader->u32(f, "argb", 0U, binding::field_path(field, "argb").c_str());
   spec.theme = reader->u32(f, "theme", 0U, binding::field_path(field, "theme").c_str());
   spec.tint = reader->number(f, "tint", 0.0, binding::field_path(field, "tint").c_str());
@@ -93,7 +96,7 @@ fm_border_side_t js_pull_border_side(const emscripten::val& v, std::string_view 
     return s;
   }
   s.style = reader->i32(v, "style", 0, binding::field_path(field, "style").c_str());
-  s.color = js_pull_color_spec(v, "color", reader, field);
+  s.color = js_pull_color_spec(v, "color", reader, field, /*kind_required=*/true);
   return s;
 }
 

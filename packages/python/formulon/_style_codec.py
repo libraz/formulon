@@ -331,8 +331,7 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf], path: str = "record") ->
     writer, which pack the same struct, so the presence-flag defaulting
     lives in one place.
     """
-    if not isinstance(record, (CellXfInput, CellXf)):
-        raise TypeError(_argument_message(path, "must be a CellXfInput"))
+    _require_record(record, (CellXfInput, CellXf), path, "CellXfInput")
 
     return {
         "font_index": _uint(record.font_index, "font_index", role="position"),

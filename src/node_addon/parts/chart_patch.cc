@@ -64,7 +64,8 @@ void ReadU32Op(CheckedSpecReader& r, const Napi::Object& owner, const char* key,
 
 void ReadColorOp(CheckedSpecReader& r, const Napi::Object& owner, const char* key, bool nullable, fm_patch_op_t& op,
                  fm_color_t& out) {
-  ReadOp(r, owner, key, nullable, op, out, [&](const Napi::Value& v) { return ReadColorSpec(r, v, key); });
+  ReadOp(r, owner, key, nullable, op, out,
+         [&](const Napi::Value& v) { return ReadColorSpec(r, v, key, /*kind_required=*/false); });
 }
 
 void ReadDrawingColorOp(CheckedSpecReader& r, const Napi::Object& owner, const char* key, bool nullable,
@@ -208,10 +209,10 @@ fm_drawing_color_t ReadDrawingColor(CheckedSpecReader& r, const Napi::Value& val
     return out;
   }
   if (base.IsUndefined()) {
-    out.base = ReadColorSpec(r, value, key);
+    out.base = ReadColorSpec(r, value, key, /*kind_required=*/false);
     return out;
   }
-  out.base = ReadColorSpec(r, base, "base");
+  out.base = ReadColorSpec(r, base, "base", /*kind_required=*/false);
   Napi::Array list;
   if (!r.Array(o, "transforms", &list)) {
     return out;

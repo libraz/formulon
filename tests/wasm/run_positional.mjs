@@ -295,7 +295,7 @@ export function registerPositional(Module, test, hookProbe) {
       const wb = Module.Workbook.createDefault();
       try {
         const before = wb.getCellXfCount();
-        const spec = { alignment: {} };
+        const spec = { fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, alignment: {} };
         Object.defineProperty(spec.alignment, 'horizontal', {
           get() {
             wb[lifecycle]();
@@ -323,7 +323,7 @@ export function registerPositional(Module, test, hookProbe) {
       assert.equal(typeof descriptor?.value, 'function', `${String(lifecycle)} descriptor missing`);
       try {
         const before = wb.getCellXfCount();
-        const spec = { alignment: {} };
+        const spec = { fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, alignment: {} };
         Object.defineProperty(spec.alignment, 'horizontal', {
           get() {
             descriptor.value.call(wb);
@@ -361,7 +361,7 @@ export function registerPositional(Module, test, hookProbe) {
       proxy.setNumber(0, 0, 0, 42);
 
       let originalDeleteError;
-      const originalDeleteSpec = { alignment: {} };
+      const originalDeleteSpec = { fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, alignment: {} };
       Object.defineProperty(originalDeleteSpec.alignment, 'horizontal', {
         get() {
           try {
@@ -377,7 +377,7 @@ export function registerPositional(Module, test, hookProbe) {
       assert.equal(proxy.isDeleted(), false);
 
       let proxyDeleteError;
-      const proxyDeleteSpec = { alignment: {} };
+      const proxyDeleteSpec = { fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, alignment: {} };
       Object.defineProperty(proxyDeleteSpec.alignment, 'horizontal', {
         get() {
           try {
@@ -400,7 +400,7 @@ export function registerPositional(Module, test, hookProbe) {
     const wb = Module.Workbook.createDefault();
     try {
       let caught;
-      const spec = { alignment: {} };
+      const spec = { fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 0, alignment: {} };
       Object.defineProperty(spec.alignment, 'horizontal', {
         get() {
           try {

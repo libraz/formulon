@@ -94,7 +94,11 @@ function failureProbes(wb, mod, { ws, cache, pivot, chart }) {
     [false, () => ws.getSelection()],
     // A released handle is the only failure path, which is not usable here.
     [false, () => wb.getTableStyleDefaults()],
-    [true, () => wb.ooxml.addCellXf({ fontIndex: 9999 }), 'WorkbookOoxml.addCellXf'],
+    [
+      true,
+      () => wb.ooxml.addCellXf({ fontIndex: 9999, fillIndex: 0, borderIndex: 0, numFmtId: 0 }),
+      'WorkbookOoxml.addCellXf',
+    ],
     [false, () => wb.ooxml.addNumberFormat('0.00')],
     [false, () => wb.getIterative()],
     [true, () => ws.recalcViewport(rect), 'Sheet.recalcViewport'],

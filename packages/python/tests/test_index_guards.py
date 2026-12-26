@@ -67,7 +67,7 @@ _SIGNED_TYPES = {"int32_t", "fm_status_t"}
 _INDIRECT_CALLERS = {
     "_read_count": (0, 0),
     "_style_count": (0, None),
-    "_add_xf_record": (1, None),
+    "_add_xf": (1, None),
     "_pivot_set_field_order": (0, 1),
     "_trace": (0, 1),
 }
@@ -347,13 +347,20 @@ def _is_non_integer(node: ast.AST) -> bool:
 
 
 def _returned_dict(func: ast.FunctionDef) -> "ast.Dict | None":
-    """The dict literal a one-expression field-projection helper returns."""
+    """The dict literal a one-expression field-projection helper returns; a guard before it (a raising ``if`` or a
+    ``_require_record`` call) is skipped."""
     body = [
         stmt
         for stmt in func.body
         if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant))
         and not isinstance(stmt, ast.FunctionDef)
         and not (isinstance(stmt, ast.If) and all(isinstance(s, ast.Raise) for s in stmt.body) and not stmt.orelse)
+        and not (
+            isinstance(stmt, ast.Expr)
+            and isinstance(stmt.value, ast.Call)
+            and isinstance(stmt.value.func, ast.Name)
+            and stmt.value.func.id == "_require_record"
+        )
     ]
     if len(body) == 1 and isinstance(body[0], ast.Return) and isinstance(body[0].value, ast.Dict):
         return body[0].value

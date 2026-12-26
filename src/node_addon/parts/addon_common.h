@@ -527,11 +527,12 @@ bool ReadRequiredCellRect(CheckedSpecReader& reader, const Napi::Value& value, c
 /// Reads the `{ kind, rgb, theme, tint, indexed }` colour specification out
 /// of `owner[key]`. An absent object leaves `kind` at `FM_COLOR_KIND_NONE` (no
 /// colour). A supplied selector is authoritative; this binding does not
-/// resolve theme/indexed / auto colours.
-fm_color_t PullColorSpec(CheckedSpecReader& reader, const Napi::Object& owner, const char* key);
+/// resolve theme/indexed / auto colours. With `kind_required`, a supplied
+/// object without a `kind` is refused as `<path>.kind is required`.
+fm_color_t PullColorSpec(CheckedSpecReader& reader, const Napi::Object& owner, const char* key, bool kind_required);
 
 /// `PullColorSpec` for a value already in hand; `key` names it in a rejection.
-fm_color_t ReadColorSpec(CheckedSpecReader& reader, const Napi::Value& value, const char* key);
+fm_color_t ReadColorSpec(CheckedSpecReader& reader, const Napi::Value& value, const char* key, bool kind_required);
 
 /// Reads the `CellRect` array `value`; `key` names it in a rejection. A
 /// missing array, or a missing element, reads as nothing.

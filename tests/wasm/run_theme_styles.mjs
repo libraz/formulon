@@ -266,7 +266,7 @@ export function registerThemeStyles(Module, test) {
   test('setCellStyle takes a record and removeCellStyle repoints formats', () => {
     withWorkbook(Module, (wb) => {
       const before = wb.listCellStyles().length;
-      const styleXf = wb.addCellStyleXf({ numFmtId: 14 });
+      const styleXf = wb.addCellStyleXf({ fontIndex: 0, fillIndex: 0, borderIndex: 0, numFmtId: 14 });
       wb.setCellStyle({ name: 'Dated', styleXfIndex: styleXf });
       assert.equal(wb.listCellStyles().length, before + 1);
       let found = null;

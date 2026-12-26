@@ -161,7 +161,7 @@ fm_shape_patch_t PullShapePatch(CheckedSpecReader& reader, const Napi::Object& s
 fm_sparkline_group_t PullGroup(CheckedSpecReader& reader, const Napi::Object& spec, std::string& ref_store) {
   fm_sparkline_group_t g = FM_STRUCT_INIT(fm_sparkline_group_t);
   for (size_t i = 0; i < 8U; ++i) {
-    *GroupColor(g, i) = PullColorSpec(reader, spec, kSparklineColorKeys[i]);
+    *GroupColor(g, i) = PullColorSpec(reader, spec, kSparklineColorKeys[i], /*kind_required=*/false);
   }
   g.type = reader.I32(spec, "type", FM_SPARKLINE_TYPE_LINE);
   g.markers = reader.Flag(spec, "markers", false);

@@ -64,7 +64,7 @@ Napi::Value Workbook::SetThemeColors(const Napi::CallbackInfo& info) {
   for (uint32_t i = 0; i < kThemeColorCount && reader.ok(); ++i) {
     Napi::Value element;
     if (reader.ArrayElement(arr, i, &element)) {
-      colors.argb[i] = ReadColorSpec(reader, element, "colors[]").argb;
+      colors.argb[i] = ReadColorSpec(reader, element, "colors[]", /*kind_required=*/false).argb;
     }
   }
   if (!reader.ok()) {
@@ -175,7 +175,7 @@ Napi::Value Workbook::ResolveColor(const Napi::CallbackInfo& info) {
   if (info.Length() > 0 && IsRecord(info[0])) {
     Napi::Object holder = Napi::Object::New(env);
     holder.Set("spec", info[0]);
-    spec = PullColorSpec(reader, holder, "spec");
+    spec = PullColorSpec(reader, holder, "spec", /*kind_required=*/false);
   }
   if (!reader.ok()) {
     return env.Undefined();

@@ -226,10 +226,10 @@ fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, co
     return out;
   }
   if (!js_value_present(base)) {
-    out.base = js_pull_color_spec_value(v, field, &r);
+    out.base = js_pull_color_spec_value(v, field, &r, /*kind_required=*/false);
     return out;
   }
-  out.base = js_pull_color_spec_value(base, base_path.c_str(), &r);
+  out.base = js_pull_color_spec_value(base, base_path.c_str(), &r, /*kind_required=*/false);
   const std::string list_path = binding::field_path(field, "transforms");
   const val list = r.value(v, "transforms", list_path.c_str());
   if (!r.ok() || !js_value_present(list) || !r.require_array(list, list_path.c_str())) {
@@ -384,7 +384,7 @@ void read_patch(JsNarrowNumericReader& r, Arena& arena, const val& owner, void* 
             store(base, f->value, read_title(r, arena, v, field));
             break;
           case Wr::kColor:
-            store(base, f->value, js_pull_color_spec_value(v, field, &r));
+            store(base, f->value, js_pull_color_spec_value(v, field, &r, /*kind_required=*/false));
             break;
           case Wr::kDrawingColor:
             store(base, f->value, read_drawing_color(r, arena, v, field));

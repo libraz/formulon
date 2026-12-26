@@ -292,7 +292,7 @@ emscripten::val sparkline_group_to_val(fm_sparkline_group_t g, emscripten::val s
 fm_sparkline_group_t pull_group(JsNarrowNumericReader& reader, const emscripten::val& spec, std::string& ref_store) {
   fm_sparkline_group_t g = FM_STRUCT_INIT(fm_sparkline_group_t);
   for (std::size_t i = 0; i < std::size(kSparklineColorKeys); ++i) {
-    *group_color(g, i) = js_pull_color_spec(spec, kSparklineColorKeys[i], &reader);
+    *group_color(g, i) = js_pull_color_spec(spec, kSparklineColorKeys[i], &reader, {}, /*kind_required=*/false);
   }
   g.type = reader.i32(spec, "type", FM_SPARKLINE_TYPE_LINE, "spec.type");
   g.markers = reader.boolean(spec, "markers", false, "spec.markers") ? 1 : 0;
@@ -542,7 +542,9 @@ void JsWorkbook::updateSparklineGroup(uint32_t sheet, const std::string& groupId
   for (std::size_t i = 0; i < std::size(kSparklineColorKeys); ++i) {
     const std::string field = binding::field_path("patch", kSparklineColorKeys[i]);
     js_patch_value(reader, spec, kSparklineColorKeys[i], field.c_str(), true, color_ops[i], colors[i],
-                   [&](const emscripten::val& v) { return js_pull_color_spec_value(v, field.c_str(), &reader); });
+                   [&](const emscripten::val& v) {
+                     return js_pull_color_spec_value(v, field.c_str(), &reader, /*kind_required=*/false);
+                   });
   }
   const auto num = [&](const char* key, bool nullable, fm_patch_op_t* op, double* value) {
     const std::string field = binding::field_path("patch", key);

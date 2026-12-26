@@ -384,7 +384,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
           }
           continue;
         }
-        color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]"));
+        color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]", /*kind_required=*/false));
       }
     }
     rule.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();
@@ -412,7 +412,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     }
     Napi::Object fill;
     if (required("fill", &fill)) {
-      rule.data_bar_fill = ReadColorSpec(reader, fill, "fill");
+      rule.data_bar_fill = ReadColorSpec(reader, fill, "fill", /*kind_required=*/false);
     }
     rule.data_bar_show_value = reader.Tristate(db, "showValue");
     bool min_length_present = false;
@@ -425,19 +425,19 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     rule.data_bar_axis_position = reader.I32(db, "axisPosition", 0);
     Napi::Object negative_fill;
     if (reader.Object(db, "negativeFill", &negative_fill)) {
-      rule.data_bar_negative_fill = ReadColorSpec(reader, negative_fill, "negativeFill");
+      rule.data_bar_negative_fill = ReadColorSpec(reader, negative_fill, "negativeFill", /*kind_required=*/false);
     }
     Napi::Object border;
     if (reader.Object(db, "border", &border)) {
-      rule.data_bar_border = ReadColorSpec(reader, border, "border");
+      rule.data_bar_border = ReadColorSpec(reader, border, "border", /*kind_required=*/false);
     }
     Napi::Object negative_border;
     if (reader.Object(db, "negativeBorder", &negative_border)) {
-      rule.data_bar_negative_border = ReadColorSpec(reader, negative_border, "negativeBorder");
+      rule.data_bar_negative_border = ReadColorSpec(reader, negative_border, "negativeBorder", /*kind_required=*/false);
     }
     Napi::Object axis_color;
     if (reader.Object(db, "axisColor", &axis_color)) {
-      rule.data_bar_axis_color = ReadColorSpec(reader, axis_color, "axisColor");
+      rule.data_bar_axis_color = ReadColorSpec(reader, axis_color, "axisColor", /*kind_required=*/false);
     }
     rule.data_bar_direction = reader.I32(db, "direction", 0);
   }
@@ -578,7 +578,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
       for (uint32_t i = 0; i < colors_array.Length() && reader.ok(); ++i) {
         Napi::Value color;
         if (reader.ArrayElement(colors_array, i, &color)) {
-          color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]"));
+          color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]", /*kind_required=*/false));
         }
       }
     }

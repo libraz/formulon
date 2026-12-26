@@ -556,7 +556,6 @@ from ._style_codec import (  # noqa: F401 -- re-exported: the package and the ha
     _BORDER_SIDES,
     _FONT_TOGGLES,
     _cell_style_from,
-    _cell_xf_fields,
     _cf_match_from,
     _color_fields,
     _color_from,
@@ -4204,15 +4203,6 @@ class Workbook(_NoCopy):
         with _ArgScope() as scope:
             name_ptr = scope.cstr(name, path="name")
             _check(LIB.fm_workbook_remove_cell_style(h, name_ptr))
-
-    def _add_xf_record(self, record: Union[CellXfInput, CellXf], fn) -> int:
-        h = self._require()
-        with _ArgScope() as scope:
-            ptr = scope.struct(S.CELL_XF)
-            out = scope.out_ptr()
-            S.CELL_XF.pack(LIB, ptr, _cell_xf_fields(record))
-            _check(fn(h, ptr, out))
-            return LIB.read_u32(out)
 
     def list_table_styles(self) -> List[TableStyle]:
         """Return the custom table / PivotTable styles in file order."""
