@@ -53,16 +53,25 @@ bool ExternalBook::sheet_readable(std::uint32_t sheet) const noexcept {
   if (!sheet_has_data(sheet)) {
     return false;
   }
-  std::uint32_t last_row = 0;
-  std::uint32_t last_col = 0;
-  return !sheet_refresh_failed(sheet) || cached_extent(sheet, &last_row, &last_col);
+  if (!sheet_refresh_failed(sheet)) {
+    return true;
+  }
+  // A refresh-failed sheet stays readable while it keeps any cached cell.
+  for (const auto& entry : cells) {
+    if ((entry.first >> kSheetShift) == sheet) {
+      return true;
+    }
+  }
+  return false;
 }
 
 Value ExternalBook::referenced_cell(std::uint32_t sheet, std::uint32_t row, std::uint32_t col) const noexcept {
-  if (sheet_refresh_failed(sheet) && cells.find(cell_key(sheet, row, col)) == cells.end()) {
-    return Value::error(ErrorCode::Ref);
+  const auto found = cells.find(cell_key(sheet, row, col));
+  if (found == cells.end()) {
+    return sheet_refresh_failed(sheet) ? Value::error(ErrorCode::Ref)
+                                       : Value::blank(BlankGridProjection::kReferenceGridZero);
   }
-  return cached_cell(sheet, row, col);
+  return found->second.resolved();
 }
 
 Value ExternalBook::cached_cell(std::uint32_t sheet, std::uint32_t row, std::uint32_t col) const noexcept {
