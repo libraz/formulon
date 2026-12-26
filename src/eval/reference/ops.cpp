@@ -93,8 +93,10 @@ bool take_operand(const Value& v, Operator op, RefView* view, Value* out) {
 }
 
 // The sheet a `:` box over `a` and `b` lies on; false when they name two different sheets. Only a spelled left
-// qualifier reaches a bare right side (`Sheet2!A1:B2`); a bare left side stays on the formula's sheet.
-bool range_sheet(const RefArea& a, const RefArea& b, std::uint16_t book, const EvalContext& ctx, std::uint16_t* out) {
+// qualifier reaches a bare right side (`Sheet2!A1:B2`); a bare left side, and a bare `b` out of a union
+// (`Sheet2!A1:(B1,C1)`), stay on the formula's sheet.
+bool range_sheet(const RefArea& a, const RefArea& b, bool b_in_union, std::uint16_t book, const EvalContext& ctx,
+                 std::uint16_t* out) {
   if (a.sheet_first == b.sheet_first) {
     *out = a.sheet_first;
     return true;
@@ -106,7 +108,7 @@ bool range_sheet(const RefArea& a, const RefArea& b, std::uint16_t book, const E
   }
   const RefArea& qualified = a_bare ? b : a;
   const bool own_sheet = book == 0 && qualified.sheet_first == home_sheet_index(ctx);
-  if (!own_sheet && (a_bare || origin_of(qualified) == RefOrigin::kDerived)) {
+  if (!own_sheet && (a_bare || b_in_union || origin_of(qualified) == RefOrigin::kDerived)) {
     return false;
   }
   *out = qualified.sheet_first;
@@ -159,9 +161,9 @@ Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalCont
   RefArea box = a.areas[0];
   bool whole_col = false;
   bool whole_row = false;
-  const auto extend = [&](const RefArea& y) {
+  const auto extend = [&](const RefArea& y, bool in_union) {
     std::uint16_t sheet = RefArea::kHomeSheet;
-    if (!range_sheet(box, y, a.book, ctx, &sheet)) {
+    if (!range_sheet(box, y, in_union, a.book, ctx, &sheet)) {
       return false;
     }
     DeclaredRect bounds;
@@ -175,12 +177,12 @@ Value ref_range(const Value& lhs, const Value& rhs, Arena& arena, const EvalCont
     return true;
   };
   for (std::uint32_t i = 1; i < a.area_count; ++i) {
-    if (!extend(a.areas[i])) {
+    if (!extend(a.areas[i], a.form == RefForm::kUnion)) {
       return Value::error(ErrorCode::Value);
     }
   }
   for (std::uint32_t i = 0; i < b.area_count; ++i) {
-    if (!extend(b.areas[i])) {
+    if (!extend(b.areas[i], b.form == RefForm::kUnion)) {
       return Value::error(ErrorCode::Value);
     }
   }

@@ -335,10 +335,11 @@ bool merge_range_endpoint_sheets(const parser::AstNode& lhs, std::string_view lh
   const parser::AstNode& qualified = lhs_sheet.empty() ? rhs : lhs;
   const std::string_view sheet = lhs_sheet.empty() ? rhs_sheet : lhs_sheet;
   *out_sheet = sheet;
-  // `Sheet2!A1:B2` qualifies both corners; a right qualifier, or one that came out of a name or a call, does not
-  // reach the bare side, which stays on the formula's own sheet.
+  // `Sheet2!A1:B2` qualifies both corners; a right qualifier, one that came out of a name or a call, or one beside a
+  // union (`Sheet2!A1:(B1,C1)`) does not reach the bare side, which stays on the formula's own sheet.
   const bool literal = !lhs_sheet.empty() &&
-                       (qualified.kind() == parser::NodeKind::Ref || qualified.kind() == parser::NodeKind::RangeOp);
+                       (qualified.kind() == parser::NodeKind::Ref || qualified.kind() == parser::NodeKind::RangeOp) &&
+                       rhs.kind() != parser::NodeKind::UnionOp;
   if (literal || ctx.current_sheet() == nullptr || names_sheet(ctx, sheet, *ctx.current_sheet())) {
     return true;
   }

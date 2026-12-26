@@ -269,6 +269,20 @@ TEST(RangeEndpoint, OnlyALeftQualifierReachesTheBareEnd) {
   ExpectNumber(EvalSourceIn("=SUM(Sheet2!A1:B1)", wb, s1), 223.0, "Sheet1: SUM(Sheet2!A1:B1)");
 }
 
+// A union's bare cells lie on the formula's sheet, so a left endpoint qualified with another sheet spans two sheets.
+TEST(RangeEndpoint, AUnionsBareCellsStayOnTheFormulasSheet) {
+  Workbook wb = NamedEndpointBook();
+  const Sheet& s1 = wb.sheet(0);
+  const Sheet& s2 = wb.sheet(1);
+  ExpectError(EvalSourceIn("=SUM(Sheet2!A1:(B1,C1))", wb, s1), ErrorCode::Value, "Sheet1: SUM(Sheet2!A1:(B1,C1))");
+  ExpectError(EvalSourceIn("=AREAS(Sheet2!A1:(B1,C1))", wb, s1), ErrorCode::Value, "Sheet1: AREAS(Sheet2!A1:(B1,C1))");
+  ExpectNumber(EvalSourceIn("=AREAS(Sheet2!A1:(B1,C1))", wb, s2), 1.0, "Sheet2: AREAS(Sheet2!A1:(B1,C1))");
+  ExpectNumber(EvalSourceIn("=SUM(Sheet2!A1:(B1,C1))", wb, s2), 336.0, "Sheet2: SUM(Sheet2!A1:(B1,C1))");
+  ExpectNumber(EvalSourceIn("=SUM(Sheet1!A1:(B1,C1))", wb, s1), 36.0, "Sheet1: SUM(Sheet1!A1:(B1,C1))");
+  ExpectNumber(EvalSourceIn("=SUM(Sheet2!A1:(Sheet2!B1,Sheet2!C1))", wb, s1), 336.0,
+               "Sheet1: SUM(Sheet2!A1:(Sheet2!B1,Sheet2!C1))");
+}
+
 TEST(RangeEndpoint, RefToOffsetSingleCol) {
   // SUM(A1:OFFSET(A1,4,0)) — lhs literal Ref, rhs OFFSET single-cell.
   Workbook wb = Workbook::create();
