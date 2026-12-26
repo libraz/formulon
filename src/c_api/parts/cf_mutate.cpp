@@ -925,13 +925,9 @@ fm_status_t check_set_string(fm_patch_op_t op, const char* value, const char* fi
 
 namespace {
 
-// Applies `patch` to the rule at (block_index, rule_pos) of the sheet.
-fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::size_t block_index, std::size_t rule_pos,
-                            const fm_cf_rule_patch_t* patch) {
-  formulon::Workbook& workbook = wb->workbook();
-  formulon::Sheet& sheet = workbook.sheet(sheet_index);
-  const formulon::cf::ConditionalFormat& current_block = sheet.conditional_formats()[block_index];
-  const formulon::cf::CFRule& current = current_block.rules[rule_pos];
+// Refuses a patch field the rule's type does not use, a malformed op, a SET
+// value that is missing, and counts or percentages out of range.
+fm_status_t check_update_patch(const fm_cf_rule_patch_t& patch, const formulon::cf::CFRule& current) {
   using formulon::cf::RuleType;
   const RuleType type = current.type;
   const bool top10 = type == RuleType::Top10;
@@ -940,26 +936,26 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   const bool data_bar = type == RuleType::DataBar;
   const bool icon_set = type == RuleType::IconSet;
   const bool cell_is = type == RuleType::CellIs;
-  const fm_cf_color_scale_patch_t& cs = patch->color_scale;
-  const fm_cf_data_bar_patch_t& db = patch->data_bar;
-  const fm_cf_icon_set_patch_t& is = patch->icon_set;
+  const fm_cf_color_scale_patch_t& cs = patch.color_scale;
+  const fm_cf_data_bar_patch_t& db = patch.data_bar;
+  const fm_cf_icon_set_patch_t& is = patch.icon_set;
 
   const PatchField fields[] = {
-      {patch->priority_op, "priority", true, false},
-      {patch->stop_if_true_op, "stop_if_true", true, false},
-      {patch->dxf_index_op, "dxf_index", true, true},
-      {patch->ranges_op, "ranges", true, false},
-      {patch->formula1_op, "formula1", cell_is || type == RuleType::Expression, true},
-      {patch->formula2_op, "formula2", cell_is, true},
-      {patch->op_op, "op", cell_is, false},
-      {patch->rank_op, "rank", top10, false},
-      {patch->percent_op, "percent", top10, false},
-      {patch->bottom_op, "bottom", top10, false},
-      {patch->above_average_op, "above_average", average, false},
-      {patch->equal_average_op, "equal_average", average, false},
-      {patch->std_dev_op, "std_dev", average, false},
-      {patch->text_op, "text", is_text_type(type), false},
-      {patch->time_period_op, "time_period", type == RuleType::TimePeriod, false},
+      {patch.priority_op, "priority", true, false},
+      {patch.stop_if_true_op, "stop_if_true", true, false},
+      {patch.dxf_index_op, "dxf_index", true, true},
+      {patch.ranges_op, "ranges", true, false},
+      {patch.formula1_op, "formula1", cell_is || type == RuleType::Expression, true},
+      {patch.formula2_op, "formula2", cell_is, true},
+      {patch.op_op, "op", cell_is, false},
+      {patch.rank_op, "rank", top10, false},
+      {patch.percent_op, "percent", top10, false},
+      {patch.bottom_op, "bottom", top10, false},
+      {patch.above_average_op, "above_average", average, false},
+      {patch.equal_average_op, "equal_average", average, false},
+      {patch.std_dev_op, "std_dev", average, false},
+      {patch.text_op, "text", is_text_type(type), false},
+      {patch.time_period_op, "time_period", type == RuleType::TimePeriod, false},
       {cs.thresholds_op, "color_scale.thresholds", color_scale, false},
       {cs.colors_op, "color_scale.colors", color_scale, false},
       {db.min_op, "data_bar.min", data_bar, false},
@@ -992,16 +988,16 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
                               std::string("field=") + f.name);
     }
   }
-  if (auto rc = check_set_string(patch->formula1_op, patch->formula1, "formula1"); rc != 0) {
+  if (auto rc = check_set_string(patch.formula1_op, patch.formula1, "formula1"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_string(patch->formula2_op, patch->formula2, "formula2"); rc != 0) {
+  if (auto rc = check_set_string(patch.formula2_op, patch.formula2, "formula2"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_string(patch->text_op, patch->text, "text"); rc != 0) {
+  if (auto rc = check_set_string(patch.text_op, patch.text, "text"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_array(patch->ranges_op, patch->ranges, patch->range_count, "ranges"); rc != 0) {
+  if (auto rc = check_set_array(patch.ranges_op, patch.ranges, patch.range_count, "ranges"); rc != 0) {
     return rc;
   }
   if (auto rc = check_set_array(cs.thresholds_op, cs.thresholds, cs.thresholds_count, "color_scale.thresholds");
@@ -1034,248 +1030,231 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
       return invalid_argument("data_bar.max_length_pct must be in 0..100", "data_bar.max_length_pct=invalid");
     }
   }
+  return 0;
+}
 
-  // The merged record: the rule as it reads today, with every SET / CLEAR
-  // applied. It goes through the checks and the builder `fm_sheet_add_cf_rule`
-  // uses, over local storage so the caller's read record stays valid.
-  BorrowedStringArena text_arena;
-  BorrowedArrayArena<fm_cell_rect_t> range_arena;
-  BorrowedArrayArena<fm_cfvo_t> cfvo_arena;
-  BorrowedArrayArena<fm_color_t> color_arena;
-  BorrowedArrayArena<fm_cf_icon_t> icon_arena;
-  fm_cf_rule_t merged{};
-  merged.struct_size = sizeof(fm_cf_rule_t);
-  fill_rule(workbook, current_block, current, workbook.styles().dxfs.size(), text_arena, range_arena, cfvo_arena,
-            color_arena, icon_arena, &merged);
-  merged.id = nullptr;
+// Writes a data-bar patch's SET and CLEAR fields over `merged`.
+void merge_data_bar_patch(const fm_cf_data_bar_patch_t& db, fm_cf_rule_t* merged) {
+  merged->has_data_bar = 1;
+  if (db.min_op == FM_PATCH_OP_SET) {
+    merged->data_bar_min = db.min;
+  }
+  if (db.max_op == FM_PATCH_OP_SET) {
+    merged->data_bar_max = db.max;
+  }
+  if (db.fill_op == FM_PATCH_OP_SET) {
+    merged->data_bar_fill = db.fill;
+  }
+  if (db.show_value_op == FM_PATCH_OP_SET) {
+    merged->data_bar_show_value = tristate_of(db.show_value != 0);
+  } else if (db.show_value_op == FM_PATCH_OP_CLEAR) {
+    merged->data_bar_show_value = FM_TRISTATE_TRUE;
+  }
+  if (db.min_length_pct_op == FM_PATCH_OP_SET) {
+    merged->has_data_bar_min_length_pct = 1;
+    merged->data_bar_min_length_pct = db.min_length_pct;
+  } else if (db.min_length_pct_op == FM_PATCH_OP_CLEAR) {
+    merged->has_data_bar_min_length_pct = 0;
+    merged->data_bar_min_length_pct = 0;
+  }
+  if (db.max_length_pct_op == FM_PATCH_OP_SET) {
+    merged->has_data_bar_max_length_pct = 1;
+    merged->data_bar_max_length_pct = db.max_length_pct;
+  } else if (db.max_length_pct_op == FM_PATCH_OP_CLEAR) {
+    merged->has_data_bar_max_length_pct = 0;
+    merged->data_bar_max_length_pct = 0;
+  }
+  if (db.gradient_op == FM_PATCH_OP_SET) {
+    merged->data_bar_gradient = tristate_of(db.gradient != 0);
+  } else if (db.gradient_op == FM_PATCH_OP_CLEAR) {
+    merged->data_bar_gradient = FM_TRISTATE_TRUE;
+  }
+  if (db.axis_position_op == FM_PATCH_OP_SET) {
+    merged->data_bar_axis_position = db.axis_position;
+  } else if (db.axis_position_op == FM_PATCH_OP_CLEAR) {
+    merged->data_bar_axis_position = FM_CF_DATA_BAR_AXIS_POSITION_AUTOMATIC;
+  }
+  if (db.negative_fill_op == FM_PATCH_OP_SET) {
+    merged->data_bar_negative_fill = db.negative_fill;
+  } else if (db.negative_fill_op == FM_PATCH_OP_CLEAR) {
+    merged->data_bar_negative_fill = fm_color_t{};
+  }
+  if (db.border_op == FM_PATCH_OP_SET) {
+    merged->data_bar_border = db.border;
+  } else if (db.border_op == FM_PATCH_OP_CLEAR) {
+    merged->data_bar_border = fm_color_t{};
+  }
+  if (db.negative_border_op == FM_PATCH_OP_SET) {
+    merged->data_bar_negative_border = db.negative_border;
+  } else if (db.negative_border_op == FM_PATCH_OP_CLEAR) {
+    merged->data_bar_negative_border = fm_color_t{};
+  }
+  if (db.axis_color_op == FM_PATCH_OP_SET) {
+    merged->data_bar_axis_color = db.axis_color;
+  } else if (db.axis_color_op == FM_PATCH_OP_CLEAR) {
+    merged->data_bar_axis_color = fm_color_t{};
+  }
+  if (db.direction_op == FM_PATCH_OP_SET) {
+    merged->data_bar_direction = db.direction;
+  } else if (db.direction_op == FM_PATCH_OP_CLEAR) {
+    merged->data_bar_direction = FM_CF_DATA_BAR_DIRECTION_CONTEXT;
+  }
+}
 
-  if (patch->priority_op == FM_PATCH_OP_SET) {
-    merged.priority = patch->priority;
+// Writes an icon-set patch's SET and CLEAR fields over `merged`.
+void merge_icon_set_patch(const fm_cf_icon_set_patch_t& is, fm_cf_rule_t* merged) {
+  merged->has_icon_set = 1;
+  if (is.name_op == FM_PATCH_OP_SET) {
+    merged->icon_set = is.name;
   }
-  if (patch->stop_if_true_op == FM_PATCH_OP_SET) {
-    merged.stop_if_true = patch->stop_if_true;
+  if (is.thresholds_op == FM_PATCH_OP_SET) {
+    merged->icon_set_thresholds = is.thresholds;
+    merged->icon_set_threshold_count = is.thresholds_count;
   }
-  if (patch->dxf_index_op == FM_PATCH_OP_SET) {
-    merged.has_dxf_index = 1;
-    merged.dxf_index = patch->dxf_index;
-  } else if (patch->dxf_index_op == FM_PATCH_OP_CLEAR) {
-    merged.has_dxf_index = 0;
-    merged.dxf_index = 0;
+  if (is.reverse_op == FM_PATCH_OP_SET) {
+    merged->icon_set_reverse = is.reverse;
   }
-  if (patch->ranges_op == FM_PATCH_OP_SET) {
-    merged.ranges = patch->ranges;
-    merged.range_count = patch->range_count;
+  if (is.show_value_op == FM_PATCH_OP_SET) {
+    merged->icon_set_show_value = tristate_of(is.show_value != 0);
+  } else if (is.show_value_op == FM_PATCH_OP_CLEAR) {
+    merged->icon_set_show_value = FM_TRISTATE_TRUE;
+  }
+  if (is.percent_op == FM_PATCH_OP_SET) {
+    merged->icon_set_percent = tristate_of(is.percent != 0);
+  } else if (is.percent_op == FM_PATCH_OP_CLEAR) {
+    merged->icon_set_percent = FM_TRISTATE_TRUE;
+  }
+  if (is.floor_op == FM_PATCH_OP_SET) {
+    merged->has_icon_set_floor = 1;
+    merged->icon_set_floor = is.floor;
+  } else if (is.floor_op == FM_PATCH_OP_CLEAR) {
+    merged->has_icon_set_floor = 0;
+    merged->icon_set_floor = fm_cfvo_t{};
+  }
+  if (is.icons_op == FM_PATCH_OP_SET) {
+    merged->icon_set_icons = is.icons;
+    merged->icon_set_icon_count = is.icons_count;
+  } else if (is.icons_op == FM_PATCH_OP_CLEAR) {
+    merged->icon_set_icons = nullptr;
+    merged->icon_set_icon_count = 0;
+  }
+}
+
+// Writes every SET and CLEAR field of `patch` over `merged`, the rule as it reads today.
+void merge_update_patch(const fm_cf_rule_patch_t& patch, formulon::cf::RuleType type, fm_cf_rule_t* merged) {
+  const fm_cf_color_scale_patch_t& cs = patch.color_scale;
+  if (patch.priority_op == FM_PATCH_OP_SET) {
+    merged->priority = patch.priority;
+  }
+  if (patch.stop_if_true_op == FM_PATCH_OP_SET) {
+    merged->stop_if_true = patch.stop_if_true;
+  }
+  if (patch.dxf_index_op == FM_PATCH_OP_SET) {
+    merged->has_dxf_index = 1;
+    merged->dxf_index = patch.dxf_index;
+  } else if (patch.dxf_index_op == FM_PATCH_OP_CLEAR) {
+    merged->has_dxf_index = 0;
+    merged->dxf_index = 0;
+  }
+  if (patch.ranges_op == FM_PATCH_OP_SET) {
+    merged->ranges = patch.ranges;
+    merged->range_count = patch.range_count;
   }
   // A derived formula follows the rule's settings and ranges, so it is
   // derived again; the other types take the formula as input.
   if (has_derived_formula(type)) {
-    merged.formula1 = nullptr;
+    merged->formula1 = nullptr;
   }
-  if (patch->formula1_op == FM_PATCH_OP_SET) {
-    merged.formula1 = patch->formula1;
-  } else if (patch->formula1_op == FM_PATCH_OP_CLEAR) {
-    merged.formula1 = nullptr;
+  if (patch.formula1_op == FM_PATCH_OP_SET) {
+    merged->formula1 = patch.formula1;
+  } else if (patch.formula1_op == FM_PATCH_OP_CLEAR) {
+    merged->formula1 = nullptr;
   }
-  if (patch->formula2_op == FM_PATCH_OP_SET) {
-    merged.formula2 = patch->formula2;
-  } else if (patch->formula2_op == FM_PATCH_OP_CLEAR) {
-    merged.formula2 = nullptr;
+  if (patch.formula2_op == FM_PATCH_OP_SET) {
+    merged->formula2 = patch.formula2;
+  } else if (patch.formula2_op == FM_PATCH_OP_CLEAR) {
+    merged->formula2 = nullptr;
   }
-  if (patch->op_op == FM_PATCH_OP_SET) {
-    merged.has_op = 1;
-    merged.op = patch->op;
+  if (patch.op_op == FM_PATCH_OP_SET) {
+    merged->has_op = 1;
+    merged->op = patch.op;
   }
-  if (patch->rank_op == FM_PATCH_OP_SET) {
-    merged.has_rank = 1;
-    merged.rank = patch->rank;
+  if (patch.rank_op == FM_PATCH_OP_SET) {
+    merged->has_rank = 1;
+    merged->rank = patch.rank;
   }
-  if (patch->percent_op == FM_PATCH_OP_SET) {
-    merged.percent = patch->percent;
+  if (patch.percent_op == FM_PATCH_OP_SET) {
+    merged->percent = patch.percent;
   }
-  if (patch->bottom_op == FM_PATCH_OP_SET) {
-    merged.bottom = patch->bottom;
+  if (patch.bottom_op == FM_PATCH_OP_SET) {
+    merged->bottom = patch.bottom;
   }
-  if (patch->above_average_op == FM_PATCH_OP_SET) {
-    merged.above_average = tristate_of(patch->above_average != 0);
+  if (patch.above_average_op == FM_PATCH_OP_SET) {
+    merged->above_average = tristate_of(patch.above_average != 0);
   }
-  if (patch->equal_average_op == FM_PATCH_OP_SET) {
-    merged.equal_average = patch->equal_average;
+  if (patch.equal_average_op == FM_PATCH_OP_SET) {
+    merged->equal_average = patch.equal_average;
   }
-  if (patch->std_dev_op == FM_PATCH_OP_SET) {
-    merged.has_std_dev = 1;
-    merged.std_dev = patch->std_dev;
+  if (patch.std_dev_op == FM_PATCH_OP_SET) {
+    merged->has_std_dev = 1;
+    merged->std_dev = patch.std_dev;
   }
-  if (patch->text_op == FM_PATCH_OP_SET) {
-    merged.text = patch->text;
+  if (patch.text_op == FM_PATCH_OP_SET) {
+    merged->text = patch.text;
   }
-  if (patch->time_period_op == FM_PATCH_OP_SET) {
-    merged.has_time_period = 1;
-    merged.time_period = patch->time_period;
+  if (patch.time_period_op == FM_PATCH_OP_SET) {
+    merged->has_time_period = 1;
+    merged->time_period = patch.time_period;
   }
   if (cs.thresholds_op == FM_PATCH_OP_SET) {
-    merged.color_scale_thresholds = cs.thresholds;
-    merged.color_scale_count = cs.thresholds_count;
+    merged->color_scale_thresholds = cs.thresholds;
+    merged->color_scale_count = cs.thresholds_count;
   }
   if (cs.colors_op == FM_PATCH_OP_SET) {
-    merged.color_scale_colors = cs.colors;
-    merged.color_scale_count = cs.colors_count;
+    merged->color_scale_colors = cs.colors;
+    merged->color_scale_count = cs.colors_count;
   }
-  if (data_bar) {
-    merged.has_data_bar = 1;
-    if (db.min_op == FM_PATCH_OP_SET) {
-      merged.data_bar_min = db.min;
-    }
-    if (db.max_op == FM_PATCH_OP_SET) {
-      merged.data_bar_max = db.max;
-    }
-    if (db.fill_op == FM_PATCH_OP_SET) {
-      merged.data_bar_fill = db.fill;
-    }
-    if (db.show_value_op == FM_PATCH_OP_SET) {
-      merged.data_bar_show_value = tristate_of(db.show_value != 0);
-    } else if (db.show_value_op == FM_PATCH_OP_CLEAR) {
-      merged.data_bar_show_value = FM_TRISTATE_TRUE;
-    }
-    if (db.min_length_pct_op == FM_PATCH_OP_SET) {
-      merged.has_data_bar_min_length_pct = 1;
-      merged.data_bar_min_length_pct = db.min_length_pct;
-    } else if (db.min_length_pct_op == FM_PATCH_OP_CLEAR) {
-      merged.has_data_bar_min_length_pct = 0;
-      merged.data_bar_min_length_pct = 0;
-    }
-    if (db.max_length_pct_op == FM_PATCH_OP_SET) {
-      merged.has_data_bar_max_length_pct = 1;
-      merged.data_bar_max_length_pct = db.max_length_pct;
-    } else if (db.max_length_pct_op == FM_PATCH_OP_CLEAR) {
-      merged.has_data_bar_max_length_pct = 0;
-      merged.data_bar_max_length_pct = 0;
-    }
-    if (db.gradient_op == FM_PATCH_OP_SET) {
-      merged.data_bar_gradient = tristate_of(db.gradient != 0);
-    } else if (db.gradient_op == FM_PATCH_OP_CLEAR) {
-      merged.data_bar_gradient = FM_TRISTATE_TRUE;
-    }
-    if (db.axis_position_op == FM_PATCH_OP_SET) {
-      merged.data_bar_axis_position = db.axis_position;
-    } else if (db.axis_position_op == FM_PATCH_OP_CLEAR) {
-      merged.data_bar_axis_position = FM_CF_DATA_BAR_AXIS_POSITION_AUTOMATIC;
-    }
-    if (db.negative_fill_op == FM_PATCH_OP_SET) {
-      merged.data_bar_negative_fill = db.negative_fill;
-    } else if (db.negative_fill_op == FM_PATCH_OP_CLEAR) {
-      merged.data_bar_negative_fill = fm_color_t{};
-    }
-    if (db.border_op == FM_PATCH_OP_SET) {
-      merged.data_bar_border = db.border;
-    } else if (db.border_op == FM_PATCH_OP_CLEAR) {
-      merged.data_bar_border = fm_color_t{};
-    }
-    if (db.negative_border_op == FM_PATCH_OP_SET) {
-      merged.data_bar_negative_border = db.negative_border;
-    } else if (db.negative_border_op == FM_PATCH_OP_CLEAR) {
-      merged.data_bar_negative_border = fm_color_t{};
-    }
-    if (db.axis_color_op == FM_PATCH_OP_SET) {
-      merged.data_bar_axis_color = db.axis_color;
-    } else if (db.axis_color_op == FM_PATCH_OP_CLEAR) {
-      merged.data_bar_axis_color = fm_color_t{};
-    }
-    if (db.direction_op == FM_PATCH_OP_SET) {
-      merged.data_bar_direction = db.direction;
-    } else if (db.direction_op == FM_PATCH_OP_CLEAR) {
-      merged.data_bar_direction = FM_CF_DATA_BAR_DIRECTION_CONTEXT;
-    }
+  if (type == formulon::cf::RuleType::DataBar) {
+    merge_data_bar_patch(patch.data_bar, merged);
   }
-  if (icon_set) {
-    merged.has_icon_set = 1;
-    if (is.name_op == FM_PATCH_OP_SET) {
-      merged.icon_set = is.name;
-    }
-    if (is.thresholds_op == FM_PATCH_OP_SET) {
-      merged.icon_set_thresholds = is.thresholds;
-      merged.icon_set_threshold_count = is.thresholds_count;
-    }
-    if (is.reverse_op == FM_PATCH_OP_SET) {
-      merged.icon_set_reverse = is.reverse;
-    }
-    if (is.show_value_op == FM_PATCH_OP_SET) {
-      merged.icon_set_show_value = tristate_of(is.show_value != 0);
-    } else if (is.show_value_op == FM_PATCH_OP_CLEAR) {
-      merged.icon_set_show_value = FM_TRISTATE_TRUE;
-    }
-    if (is.percent_op == FM_PATCH_OP_SET) {
-      merged.icon_set_percent = tristate_of(is.percent != 0);
-    } else if (is.percent_op == FM_PATCH_OP_CLEAR) {
-      merged.icon_set_percent = FM_TRISTATE_TRUE;
-    }
-    if (is.floor_op == FM_PATCH_OP_SET) {
-      merged.has_icon_set_floor = 1;
-      merged.icon_set_floor = is.floor;
-    } else if (is.floor_op == FM_PATCH_OP_CLEAR) {
-      merged.has_icon_set_floor = 0;
-      merged.icon_set_floor = fm_cfvo_t{};
-    }
-    if (is.icons_op == FM_PATCH_OP_SET) {
-      merged.icon_set_icons = is.icons;
-      merged.icon_set_icon_count = is.icons_count;
-    } else if (is.icons_op == FM_PATCH_OP_CLEAR) {
-      merged.icon_set_icons = nullptr;
-      merged.icon_set_icon_count = 0;
-    }
+  if (type == formulon::cf::RuleType::IconSet) {
+    merge_icon_set_patch(patch.icon_set, merged);
   }
+}
 
-  if (auto rc = validate(merged); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_payload_colors(merged); rc != 0) {
-    return rc;
-  }
-  formulon::cf::CFRule updated;
-  const std::vector<formulon::cf::CFCellRange> sqref = sqref_from_c(merged.ranges, merged.range_count);
-  if (patch->priority_op == FM_PATCH_OP_SET) {
-    if (auto rc = assign_priority(merged, wb->workbook(), sheet_index, &updated); rc != 0) {
-      return rc;
-    }
-  } else {
-    updated.priority = current.priority;
-  }
-  // A formula the patch does not set is carried over as stored: an update
-  // checks only what it writes, as the validation update does.
+// The stored formulas an update carries over: those the patch does not set.
+KeptFormulas kept_formulas(const fm_cf_rule_patch_t& patch, const formulon::cf::CFRule& current) {
+  const fm_cf_color_scale_patch_t& cs = patch.color_scale;
+  const fm_cf_data_bar_patch_t& db = patch.data_bar;
+  const fm_cf_icon_set_patch_t& is = patch.icon_set;
   KeptFormulas kept;
   kept.rule = &current;
-  kept.formula1 = patch->formula1_op == FM_PATCH_OP_KEEP && !has_derived_formula(type);
-  kept.formula2 = patch->formula2_op == FM_PATCH_OP_KEEP;
+  kept.formula1 = patch.formula1_op == FM_PATCH_OP_KEEP && !has_derived_formula(current.type);
+  kept.formula2 = patch.formula2_op == FM_PATCH_OP_KEEP;
   kept.color_scale_thresholds = current.color_scale.has_value() && cs.thresholds_op == FM_PATCH_OP_KEEP;
   kept.data_bar_min = current.data_bar.has_value() && db.min_op == FM_PATCH_OP_KEEP;
   kept.data_bar_max = current.data_bar.has_value() && db.max_op == FM_PATCH_OP_KEEP;
   kept.icon_floor = current.icon_set.has_value() && is.floor_op == FM_PATCH_OP_KEEP;
   kept.icon_thresholds = current.icon_set.has_value() && is.thresholds_op == FM_PATCH_OP_KEEP;
-  if (auto rc = build_rule(wb, merged, sqref, kept, &updated); rc != 0) {
-    return rc;
-  }
-  ingest_rule_formulas(wb, merged, kept, &updated);
-  updated.id = current.id;
-  updated.runtime_id.assign(current.runtime_id.value());
-  updated.ext_lst_raw = current.ext_lst_raw;
-  // A stored index the styles table cannot resolve reads as absent; an
-  // untouched one stays as stored.
-  if (patch->dxf_index_op == FM_PATCH_OP_KEEP) {
-    updated.dxf_id = current.dxf_id;
-  }
+  return kept;
+}
 
-  // Every check passed; nothing below can fail.
+// Puts `updated` at (block_index, rule_pos). Ranges other than its block's also go into
+// its x14 payload, and the rule moves into a block of its own unless it is the block's only rule.
+void place_updated_rule(formulon::Sheet& sheet, std::size_t block_index, std::size_t rule_pos,
+                        const std::vector<formulon::cf::CFCellRange>& sqref, formulon::cf::CFRule updated) {
   auto& blocks = sheet.mutable_conditional_formats();
   formulon::cf::ConditionalFormat& block = blocks[block_index];
   if (sqref == block.sqref) {
     block.rules[rule_pos] = std::move(updated);
-    return 0;
+    return;
   }
   // The rule's x14 payload names its ranges too; the writer re-emits a captured payload as it stands.
-  sheet.set_ext_lst_xml(formulon::io::place_x14_cf_rule(sheet.ext_lst_xml(), current.id, sqref));
+  sheet.set_ext_lst_xml(formulon::io::place_x14_cf_rule(sheet.ext_lst_xml(), updated.id, sqref));
   if (block.rules.size() == 1U) {
     block.sqref = sqref;
     block.rules[0] = std::move(updated);
-    return 0;
+    return;
   }
   // The block's other rules keep its ranges: the rule moves into a block of
   // its own between the rules before it and the rules after it, so the
@@ -1306,6 +1285,66 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   blocks.erase(blocks.begin() + static_cast<std::ptrdiff_t>(block_index));
   blocks.insert(blocks.begin() + static_cast<std::ptrdiff_t>(block_index), std::make_move_iterator(pieces.begin()),
                 std::make_move_iterator(pieces.end()));
+}
+
+// Applies `patch` to the rule at (block_index, rule_pos) of the sheet.
+fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::size_t block_index, std::size_t rule_pos,
+                            const fm_cf_rule_patch_t* patch) {
+  formulon::Workbook& workbook = wb->workbook();
+  formulon::Sheet& sheet = workbook.sheet(sheet_index);
+  const formulon::cf::ConditionalFormat& current_block = sheet.conditional_formats()[block_index];
+  const formulon::cf::CFRule& current = current_block.rules[rule_pos];
+  if (auto rc = check_update_patch(*patch, current); rc != 0) {
+    return rc;
+  }
+  // The merged record: the rule as it reads today, with every SET / CLEAR
+  // applied. It goes through the checks and the builder `fm_sheet_add_cf_rule`
+  // uses, over local storage so the caller's read record stays valid.
+  BorrowedStringArena text_arena;
+  BorrowedArrayArena<fm_cell_rect_t> range_arena;
+  BorrowedArrayArena<fm_cfvo_t> cfvo_arena;
+  BorrowedArrayArena<fm_color_t> color_arena;
+  BorrowedArrayArena<fm_cf_icon_t> icon_arena;
+  fm_cf_rule_t merged{};
+  merged.struct_size = sizeof(fm_cf_rule_t);
+  fill_rule(workbook, current_block, current, workbook.styles().dxfs.size(), text_arena, range_arena, cfvo_arena,
+            color_arena, icon_arena, &merged);
+  merged.id = nullptr;
+  merge_update_patch(*patch, current.type, &merged);
+
+  if (auto rc = validate(merged); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_payload_colors(merged); rc != 0) {
+    return rc;
+  }
+  formulon::cf::CFRule updated;
+  const std::vector<formulon::cf::CFCellRange> sqref = sqref_from_c(merged.ranges, merged.range_count);
+  if (patch->priority_op == FM_PATCH_OP_SET) {
+    if (auto rc = assign_priority(merged, wb->workbook(), sheet_index, &updated); rc != 0) {
+      return rc;
+    }
+  } else {
+    updated.priority = current.priority;
+  }
+  // A formula the patch does not set is carried over as stored: an update
+  // checks only what it writes, as the validation update does.
+  const KeptFormulas kept = kept_formulas(*patch, current);
+  if (auto rc = build_rule(wb, merged, sqref, kept, &updated); rc != 0) {
+    return rc;
+  }
+  ingest_rule_formulas(wb, merged, kept, &updated);
+  updated.id = current.id;
+  updated.runtime_id.assign(current.runtime_id.value());
+  updated.ext_lst_raw = current.ext_lst_raw;
+  // A stored index the styles table cannot resolve reads as absent; an
+  // untouched one stays as stored.
+  if (patch->dxf_index_op == FM_PATCH_OP_KEEP) {
+    updated.dxf_id = current.dxf_id;
+  }
+
+  // Every check passed; nothing below can fail.
+  place_updated_rule(sheet, block_index, rule_pos, sqref, std::move(updated));
   return 0;
 }
 
