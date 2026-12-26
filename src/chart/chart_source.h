@@ -18,6 +18,7 @@
 namespace formulon {
 
 class Sheet;
+class Value;
 class Workbook;
 
 namespace eval {
@@ -91,6 +92,10 @@ bool values_run_across(const std::vector<SheetRect>& values);
 /// Whether `row` / `col` is hidden by the sheet's layout.
 bool row_hidden(const Sheet& sheet, std::uint32_t row);
 bool col_hidden(const Sheet& sheet, std::uint32_t col);
+
+/// The value a chart reads from a cell; a picture reads as #VALUE!, as Excel's behaviour over a picture is not
+/// modelled.
+Value chart_cell_value(const Sheet& sheet, std::uint32_t row, std::uint32_t col);
 
 /// The resource-limit errors for a source that expands past the cell budget / a series past Excel's row count.
 Error chart_cell_budget_error(std::uint64_t cells);

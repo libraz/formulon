@@ -22,13 +22,6 @@ namespace chart_edit {
 
 namespace {
 
-/// Removes every fill child of `node`.
-void drop_fills(xml_node node) {
-  for (Order f = kFills; *f != nullptr; ++f) {
-    drop(node, *f);
-  }
-}
-
 /// The `c:spPr` of `owner`, created with the `a:effectLst` Excel writes in every shape-properties element.
 xml_node ensure_shape_properties(xml_node owner, Order order) {
   const bool fresh = !child_local(owner, "spPr");
@@ -313,15 +306,14 @@ void settle_marker(xml_node ser, xml_node owner, const Palette& p) {
   // A styled chart keeps its style part only while every shown marker has both a fill and an outline.
   xml_node sp = ensure_shape_properties(m, kMarkerOrder);
   const auto filled = [](const xml_node& n) {
-    return std::any_of(std::begin(kFills), std::end(kFills) - 1,
-                       [&](const char* f) { return static_cast<bool>(child_local(n, f)); });
+    return std::any_of(n.begin(), n.end(), [](const xml_node& c) { return is_fill_element(c); });
   };
   if (!filled(sp)) {
     append_series_color(ensure(sp, "a:solidFill", kShapeOrder), p, idx);
   }
   xml_node ln = ensure(sp, "a:ln", kShapeOrder);
   if (!ln.attribute("w")) {
-    ln.prepend_attribute("w").set_value(kChartMarkerLineWidth);
+    ln.prepend_attribute("w").set_value(kChartHairlineWidth);
   }
   if (!filled(ln)) {
     append_series_color(ensure(ln, "a:solidFill", kLineOrder), p, idx);
@@ -365,7 +357,14 @@ Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& la
   }
   const ChartLabelsPatch& p = patch.value;
   pugi::xml_document frag;
-  const xml_node defaults = fragment(frag, labels_xml(pie, lang));
+  xml_node defaults;
+  // The default labels are parsed on first use.
+  const auto default_labels = [&]() {
+    if (!defaults) {
+      defaults = fragment(frag, labels_xml(pie, lang));
+    }
+    return defaults;
+  };
   xml_node d = child_local(ser, "dLbls");
   if (d && read_ct_boolean(child_local(d, "delete")).value_or(false) && !p.deleted.has_value()) {
     // Deleted labels store no other key, so only an explicit `deleted` changes them.
@@ -375,7 +374,7 @@ Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& la
     return touches ? bad_arg("deleted must be false to change labels that are deleted") : ok();
   }
   if (!d) {
-    d = copy_at(ser, defaults, kSerOrder);
+    d = copy_at(ser, default_labels(), kSerOrder);
   }
   drop(d, "delete");
   static const char* const kShow[] = {"c:showLegendKey", "c:showVal",     "c:showCatName",
@@ -413,11 +412,17 @@ Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& la
   if (!p.font_color.is_keep() || !p.font_size_pt.is_keep()) {
     xml_node tx = child_local(d, "txPr");
     if (!tx) {
-      tx = copy_at(d, child_local(defaults, "txPr"), kLabelsOrder);
+      tx = copy_at(d, child_local(default_labels(), "txPr"), kLabelsOrder);
     }
     xml_node para = ensure(tx, "a:p", kTextOrder);
-    xml_node ppr = child_local(para, "pPr") ? child_local(para, "pPr") : add_first(para, "a:pPr");
-    xml_node rpr = child_local(ppr, "defRPr") ? child_local(ppr, "defRPr") : add_child(ppr, "a:defRPr");
+    xml_node ppr = child_local(para, "pPr");
+    if (!ppr) {
+      ppr = add_first(para, "a:pPr");
+    }
+    xml_node rpr = child_local(ppr, "defRPr");
+    if (!rpr) {
+      rpr = add_child(ppr, "a:defRPr");
+    }
     if (p.font_size_pt.is_clear()) {
       rpr.remove_attribute("sz");
     } else if (p.font_size_pt.is_set()) {

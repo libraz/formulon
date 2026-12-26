@@ -496,6 +496,11 @@ std::size_t rewrite_sites(pugi::xml_document& doc, const parser::RefTransform& t
 
 namespace {
 
+/// A `skip` predicate that drops no chart part.
+bool keep_every_part(const SheetChartPartRef&) {
+  return false;
+}
+
 /// Calls `visit(path, doc)` for each distinct chart part that `skip` does not drop and that loads.
 template <class Skip, class Visit>
 Expected<void, Error> for_each_chart_doc(const Workbook& wb, Skip&& skip, Visit&& visit) {
@@ -536,8 +541,7 @@ std::vector<std::string> chart_part_paths(const Workbook& wb) {
   std::vector<std::string> out;
   const auto parts = all_chart_parts(wb);
   if (parts) {
-    for (const SheetChartPartRef* entry :
-         unique_chart_parts(parts.value(), [](const SheetChartPartRef&) { return false; })) {
+    for (const SheetChartPartRef* entry : unique_chart_parts(parts.value(), keep_every_part)) {
       out.push_back(entry->ref.part_path);
     }
   }
@@ -621,36 +625,32 @@ std::string respell_book_indices(std::string_view text, const std::vector<std::u
 }
 
 void respell_all_book_indices(Workbook& wb, const std::vector<std::uint32_t>& remap) {
-  static_cast<void>(for_each_chart_doc(
-      wb, [](const SheetChartPartRef&) { return false; },
-      [&](const std::string& path, pugi::xml_document& doc) {
-        bool changed = false;
-        for (pugi::xml_node site : enumerate_sites(doc)) {
-          const std::string text = site.child_value();
-          const std::string respelled = respell_book_indices(text, remap);
-          if (respelled != text) {
-            site.text().set(respelled.c_str());
-            changed = true;
-          }
-        }
-        if (changed) {
-          static_cast<void>(io::ooxml::store_part_dom(wb, path, doc));
-        }
-      }));
+  static_cast<void>(for_each_chart_doc(wb, keep_every_part, [&](const std::string& path, pugi::xml_document& doc) {
+    bool changed = false;
+    for (pugi::xml_node site : enumerate_sites(doc)) {
+      const std::string text = site.child_value();
+      const std::string respelled = respell_book_indices(text, remap);
+      if (respelled != text) {
+        site.text().set(respelled.c_str());
+        changed = true;
+      }
+    }
+    if (changed) {
+      static_cast<void>(io::ooxml::store_part_dom(wb, path, doc));
+    }
+  }));
 }
 
 Expected<void, Error> rewrite_all(Workbook& wb, const parser::RefTransform& transform) {
-  return for_each_chart_doc(
-      wb, [](const SheetChartPartRef&) { return false; },
-      [&](const std::string& path, pugi::xml_document& doc) {
-        if (rewrite_sites(doc, transform) == 0) {
-          return;
-        }
-        // Storing fails only for a missing path, and the part was just loaded from this one.
-        const Expected<void, Error> stored = io::ooxml::store_part_dom(wb, path, doc);
-        assert(stored && "a chart part loaded a moment ago is still present");
-        static_cast<void>(stored);
-      });
+  return for_each_chart_doc(wb, keep_every_part, [&](const std::string& path, pugi::xml_document& doc) {
+    if (rewrite_sites(doc, transform) == 0) {
+      return;
+    }
+    // Storing fails only for a missing path, and the part was just loaded from this one.
+    const Expected<void, Error> stored = io::ooxml::store_part_dom(wb, path, doc);
+    assert(stored && "a chart part loaded a moment ago is still present");
+    static_cast<void>(stored);
+  });
 }
 
 }  // namespace chart_ref

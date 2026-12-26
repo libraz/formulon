@@ -635,7 +635,7 @@ Expected<void, Error> set_chart_point(Workbook& wb, std::size_t sheet, std::uint
     const bool stroked =
         name == "lineChart" || (name == "scatterChart" && (!line_empty(patch.line) || !patch.marker.is_keep()));
     for (xml_node e = from.first_child(); e; e = e.next_sibling()) {
-      if (local_name(e) == "ln" ? filled || stroked : filled && rank(kFills, local_name(e)) >= 0) {
+      if (local_name(e) == "ln" ? filled || stroked : filled && is_fill_element(e)) {
         copy_at(child_local(point, "spPr"), e, kShapeOrder);
       }
     }

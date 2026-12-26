@@ -42,7 +42,7 @@ Family family_of(int kind) {
 void carry_series_fill(const xml_node& from, xml_node to) {
   const auto fill_of = [](const xml_node& sp) {
     for (xml_node e = sp.first_child(); e; e = e.next_sibling()) {
-      if (rank(kFills, local_name(e)) >= 0) {
+      if (is_fill_element(e)) {
         return e;
       }
     }
@@ -248,7 +248,7 @@ void convert_points(const xml_node& from, xml_node to, Family old_family, Family
       // A line point without shape properties of its own stays bare.
       xml_node sp = add_child(p, "c:spPr");
       for (xml_node e = series_sp.first_child(); e; e = e.next_sibling()) {
-        if (rank(kFills, local_name(e)) >= 0) {
+        if (is_fill_element(e)) {
           copy_child(sp, e);
         }
       }
@@ -270,7 +270,7 @@ void convert_points(const xml_node& from, xml_node to, Family old_family, Family
 void hide_scatter_line(xml_node sp, bool sized) {
   drop(sp, "ln");
   xml_node ln = ensure(sp, "a:ln", kShapeOrder);
-  ln.append_attribute("w").set_value(sized ? "25400" : "38100");
+  ln.append_attribute("w").set_value(sized ? kChartSeriesLineWidth : kChartWideLineWidth);
   add_child(ln, "a:noFill");
 }
 

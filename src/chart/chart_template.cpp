@@ -130,8 +130,7 @@ struct Grid {
   mutable std::unordered_map<std::uint32_t, bool> date_xf;
 
   Cls cls(std::uint32_t row, std::uint32_t col) const {
-    // A picture reads as #VALUE! here; Excel's behaviour over a picture is not modelled.
-    const Value v = picture_read_as_value_error(sheet->resolve_cell_value(row, col));
+    const Value v = chart_cell_value(*sheet, row, col);
     if (v.is_blank()) {
       return Cls::kBlank;
     }
@@ -449,7 +448,8 @@ const char* chart_base_time_unit(const std::vector<double>& dates) {
 }
 
 void append_grey_ln(std::string& x, int lum) {
-  x += "<a:ln w=\"9525\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod val=\"";
+  x += std::string("<a:ln w=\"") + kChartHairlineWidth +
+       "\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:solidFill><a:schemeClr val=\"tx1\"><a:lumMod val=\"";
   x += std::to_string(lum * 1000);
   x += "\"/><a:lumOff val=\"";
   x += std::to_string(100000 - lum * 1000);
@@ -625,10 +625,12 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
       append_source(x, "tx", s.name, ChartRefKind::kStr);
     }
     if (is_bar || is_area) {
-      x += accent_sppr(colors, i, is_area && i > 0U ? " w=\"25400\"" : "");
+      const std::string area_ln = std::string(" w=\"") + kChartSeriesLineWidth + "\"";
+      x += accent_sppr(colors, i, is_area && i > 0U ? area_ln.c_str() : "");
       x += is_bar ? "<c:invertIfNegative val=\"0\"/>" : "";
     } else if (is_line || is_scatter) {
-      x += std::string("<c:spPr><a:ln w=\"") + (is_line ? kChartAutoLineWidth : "25400") + "\" cap=\"rnd\">";
+      x += std::string("<c:spPr><a:ln w=\"") + (is_line ? kChartAutoLineWidth : kChartSeriesLineWidth) +
+           "\" cap=\"rnd\">";
       if (is_line) {
         x += "<a:solidFill>";
         x += chart_cycle_color(colors, i);
@@ -643,7 +645,7 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
         x += std::string("<c:marker><c:symbol val=\"circle\"/><c:size val=\"") + kChartMarkerSize +
              "\"/><c:spPr><a:solidFill>";
         x += chart_cycle_color(colors, i);
-        x += std::string("</a:solidFill><a:ln w=\"") + kChartMarkerLineWidth + "\"><a:solidFill>";
+        x += std::string("</a:solidFill><a:ln w=\"") + kChartHairlineWidth + "\"><a:solidFill>";
         x += chart_cycle_color(colors, i);
         x += "</a:solidFill></a:ln><a:effectLst/></c:spPr></c:marker>";
       }

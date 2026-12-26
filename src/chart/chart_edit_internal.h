@@ -16,6 +16,7 @@
 #include "chart/chart_ns.h"
 #include "chart/chart_template.h"
 #include "drawing/drawing_xml.h"
+#include "drawing/shape_text_body.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "utils/double_format.h"
@@ -85,7 +86,6 @@ inline constexpr const char* const kRunOrder[] = {"ln", "noFill", "solidFill", "
     "hlinkClick", "hlinkMouseOver", "rtl", "extLst", nullptr};
 inline constexpr const char* const kTextOrder[] = {"bodyPr", "lstStyle", "p", nullptr};
 
-inline constexpr const char* const kFills[] = {"noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill", nullptr};
 // clang-format on
 
 struct Chart {

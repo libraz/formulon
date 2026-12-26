@@ -197,8 +197,7 @@ class Reader {
 
   Pt read(const Pos& p, bool want_display) const {
     const Sheet& sheet = wb_.sheet(p.sheet);
-    // A picture reads as #VALUE! here; Excel's behaviour over a picture is not modelled.
-    const Value v = picture_read_as_value_error(sheet.resolve_cell_value(p.row, p.col));
+    const Value v = chart_cell_value(sheet, p.row, p.col);
     Pt cell;
     if (v.is_number()) {
       cell.kind = Pt::Kind::kNumber;

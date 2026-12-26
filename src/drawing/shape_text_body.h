@@ -91,6 +91,9 @@ pugi::xml_node first_run(const pugi::xml_node& p);
 /// Whether `node` is a fill element (`a:noFill`, `a:solidFill`, `a:gradFill`, `a:blipFill`, `a:pattFill`, `a:grpFill`).
 bool is_fill_element(const pugi::xml_node& node);
 
+/// Removes every fill child of `holder`.
+void drop_fills(pugi::xml_node holder);
+
 /// Appends to `sp` the `xdr:txBody` Excel writes into a new shape: `a:bodyPr`, an empty `a:lstStyle` and one
 /// default paragraph (see `append_default_paragraph`). A shape's `a:bodyPr` is `vertOverflow="clip"
 /// horzOverflow="clip" rtlCol="0" anchor="t"`; a text box's adds `vert="horz"` after `horzOverflow`.

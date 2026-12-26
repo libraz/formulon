@@ -188,6 +188,10 @@ bool values_run_across(const std::vector<SheetRect>& values) {
   return values.size() == 1U && values[0].right - values[0].left > values[0].bottom - values[0].top;
 }
 
+Value chart_cell_value(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
+  return picture_read_as_value_error(sheet.resolve_cell_value(row, col));
+}
+
 bool row_hidden(const Sheet& sheet, std::uint32_t row) {
   if (const RowLayout* entry = find_row_override(sheet.layout(), row); entry != nullptr) {
     return entry->hidden;

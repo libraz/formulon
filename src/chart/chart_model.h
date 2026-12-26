@@ -199,7 +199,9 @@ inline constexpr const char* kChartGroupingTokens[] = {"clustered", "stacked", "
 // Widths (EMU) and sizes Excel gives automatic series formatting.
 inline constexpr const char* kChartAutoLineWidth = "28575";    ///< The line template's series line.
 inline constexpr const char* kChartPieOutlineWidth = "19050";  ///< The outline of a pie or doughnut point.
-inline constexpr const char* kChartMarkerLineWidth = "9525";   ///< A marker's outline.
+inline constexpr const char* kChartHairlineWidth = "9525";     ///< Marker and gridline outlines.
+inline constexpr const char* kChartSeriesLineWidth = "25400";  ///< An area outline or a scatter line (2 pt).
+inline constexpr const char* kChartWideLineWidth = "38100";    ///< A hidden scatter line's width (3 pt).
 inline constexpr const char* kChartMarkerSize = "5";           ///< `c:marker/c:size`.
 
 /// The reference element a series input carries, and the cache element under it.

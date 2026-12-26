@@ -134,16 +134,6 @@ std::vector<pugi::xml_node> runs_of(const pugi::xml_node& p) {
   return out;
 }
 
-void drop_fills(pugi::xml_node holder) {
-  for (pugi::xml_node child = holder.first_child(); child;) {
-    const pugi::xml_node next = child.next_sibling();
-    if (is_fill_element(child)) {
-      holder.remove_child(child);
-    }
-    child = next;
-  }
-}
-
 /// Writes the run-level keys `fields` names into one `a:rPr` or `a:endParaRPr`.
 void apply_run_keys(pugi::xml_node holder, const ShapeTextProps& props, std::uint32_t fields) {
   if ((fields & text_prop_field::kFontSize) != 0U) {
@@ -257,6 +247,16 @@ pugi::xml_node first_run(const pugi::xml_node& p) {
 bool is_fill_element(const pugi::xml_node& node) {
   constexpr std::string_view kFillNames[] = {"noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"};
   return std::find(std::begin(kFillNames), std::end(kFillNames), local_name(node)) != std::end(kFillNames);
+}
+
+void drop_fills(pugi::xml_node holder) {
+  for (pugi::xml_node child = holder.first_child(); child;) {
+    const pugi::xml_node next = child.next_sibling();
+    if (is_fill_element(child)) {
+      holder.remove_child(child);
+    }
+    child = next;
+  }
 }
 
 ShapeTextProps read_text_props(const Workbook& wb, pugi::xml_node sp) {
