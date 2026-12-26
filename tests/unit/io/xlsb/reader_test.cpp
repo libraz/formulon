@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,9 +14,13 @@
 #include "defined_name.h"
 #include "external_link.h"
 #include "gtest/gtest.h"
+#include "io/xlsb/writer.h"
 #include "miniz.h"
 #include "reader_test_helpers.h"
+#include "row_cells.h"
 #include "sheet.h"
+#include "styles.h"
+#include "support/roundtrip_symmetry.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -58,6 +63,71 @@ TEST(XlsbReader, ReadsTwoSheetsWithRealAndIsstCells) {
   // Audit counter: two literal cells decoded.
   EXPECT_EQ(result.value().cells_read, 2U);
 }
+// `pkg` with entry `name` left out, every other entry copied in order.
+std::vector<std::uint8_t> WithoutEntry(const std::vector<std::uint8_t>& pkg, std::string_view name) {
+  mz_zip_archive reader{};
+  mz_zip_archive writer{};
+  std::vector<std::uint8_t> out;
+  if (mz_zip_reader_init_mem(&reader, pkg.data(), pkg.size(), 0) == MZ_FALSE) {
+    ADD_FAILURE() << "zip open failed";
+    return out;
+  }
+  bool ok = mz_zip_writer_init_heap(&writer, 0, 4096) != MZ_FALSE;
+  for (mz_uint i = 0; ok && i < mz_zip_reader_get_num_files(&reader); ++i) {
+    char entry[512];
+    mz_zip_reader_get_filename(&reader, i, entry, sizeof(entry));
+    if (name == entry) {
+      continue;
+    }
+    std::size_t size = 0;
+    void* data = mz_zip_reader_extract_to_heap(&reader, i, &size, 0);
+    ok = data != nullptr &&
+         mz_zip_writer_add_mem(&writer, entry, data, size, static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)) != MZ_FALSE;
+    mz_free(data);
+  }
+  mz_zip_reader_end(&reader);
+  void* archive = nullptr;
+  std::size_t archive_size = 0;
+  ok = ok && mz_zip_writer_finalize_heap_archive(&writer, &archive, &archive_size) != MZ_FALSE;
+  mz_zip_writer_end(&writer);
+  if (ok) {
+    out.assign(static_cast<const std::uint8_t*>(archive), static_cast<const std::uint8_t*>(archive) + archive_size);
+  } else {
+    ADD_FAILURE() << "rezip failed";
+  }
+  mz_free(archive);
+  return out;
+}
+
+// A shared-string index past the table reads as a blank coordinate that keeps its style, as a blank record does;
+// a package without the sharedStrings part takes the same path. A2 names the saved table's second entry.
+TEST(XlsbReader, SharedStringIndexPastTheTableReadsBlank) {
+  Workbook wb = Workbook::create();
+  CellXf xf;
+  xf.num_fmt_id = 10U;
+  xf.apply_number_format = true;
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 0U, Value::text("a")).has_value());
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 0U, Value::text("b")).has_value());
+  ASSERT_TRUE(wb.set_cell_xf_index(0U, 1U, 0U, intern_cell_xf(wb.mutable_styles(), xf)).has_value());
+  auto saved = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const std::vector<std::uint8_t> one_entry = SharedStringsBin("a");
+  const std::vector<std::uint8_t> short_table = test::replace_part(SpanOf(saved.value()), "xl/sharedStrings.bin",
+                                                                   std::string(one_entry.begin(), one_entry.end()));
+  const std::vector<std::uint8_t> no_table = WithoutEntry(saved.value(), "xl/sharedStrings.bin");
+  for (const bool has_sst : {true, false}) {
+    auto result = read_xlsb(SpanOf(has_sst ? short_table : no_table));
+    ASSERT_TRUE(static_cast<bool>(result)) << has_sst << ": " << result.error().message;
+    const Workbook& back = result.value().workbook;
+    EXPECT_EQ(back.sheet(0).resolve_cell_value(0U, 0U), has_sst ? Value::text("a") : Value::blank()) << has_sst;
+    EXPECT_TRUE(back.sheet(0).resolve_cell_value(1U, 0U).is_blank()) << has_sst;
+    const std::optional<StyleSlot> a2 = back.sheet(0).cell_style_at(1U, 0U);
+    ASSERT_TRUE(a2.has_value()) << has_sst;
+    ASSERT_LT(a2->xf, back.styles().cell_xfs.size()) << has_sst;
+    EXPECT_EQ(back.styles().cell_xfs[a2->xf].num_fmt_id, 10U) << has_sst;
+  }
+}
+
 TEST(XlsbReader, DecodesWorksheetFormatDefaults) {
   std::vector<PartFile> parts;
   parts.push_back({"[Content_Types].xml", StringToBytes(ContentTypesXml())});

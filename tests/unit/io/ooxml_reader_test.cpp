@@ -296,7 +296,8 @@ TEST(OoxmlReader, MultiMillionCellRangeLoadsWithoutMaterialisingItsCells) {
   EXPECT_EQ(wb.recalc_engine().dep_graph().node_count(), 1U);
 }
 
-// Excel loads a shared-string index past the table as a blank cell and keeps the formula and style.
+// Excel refuses a shared-string index past the table; the reader keeps the content as a blank cell with the formula
+// and style.
 // A package without a sharedStrings part takes the same path (not measured in Excel).
 TEST(OoxmlReader, SharedStringIndexPastTheTableReadsBlank) {
   constexpr std::string_view kSheetXml =

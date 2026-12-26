@@ -258,23 +258,18 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
     }
     case XlsbRecordType::BrtCellIsst: {
       ASSIGN_OR_RETURN(sst_index, read_u32(p));
-      if (sst_index >= sst_entries.size()) {
-        std::string ctx("context=xlsb_reader sheet_index=");
-        ctx.append(std::to_string(sheet_index));
-        ctx.append(" row=").append(std::to_string(state.current_row));
-        ctx.append(" col=").append(std::to_string(col.col));
-        ctx.append(" sst_index=").append(std::to_string(sst_index));
-        ctx.append(" sst_size=").append(std::to_string(sst_entries.size()));
-        return make_error(FormulonErrorCode::kIoXlsbCorrupt, "xlsb sst index out of range", std::move(ctx));
+      // An index past the table reads as a blank record: the coordinate keeps only its style.
+      if (sst_index < sst_entries.size()) {
+        value = Value::text(sst_entries[sst_index]);
       }
-      value = Value::text(sst_entries[sst_index]);
       break;
     }
     default:
       break;
   }
   Sheet& sheet = wb.sheet(sheet_index);
-  const bool blank_record = type == XlsbRecordType::BrtCellBlank;
+  const bool blank_record =
+      type == XlsbRecordType::BrtCellBlank || (type == XlsbRecordType::BrtCellIsst && sst_index >= sst_entries.size());
   if (blank_record && !col.show_phonetic && !sheet.has_cell(state.current_row, col.col)) {
     // A blank formatted coordinate is a style run of its xf, 0 included; the
     // explicit-default rule runs once the layout is applied.
