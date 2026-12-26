@@ -402,9 +402,10 @@ Expected<void, Error> write_parts(Workbook& wb, const std::vector<PlannedPart>& 
     const bool existed = io::ooxml::find_passthrough_part(wb, part.path) != nullptr;
     RETURN_IF_ERROR(put_part(wb, part.path, *part.content_type, *part.bytes));
     const std::string ext = io::ooxml::extension_of_part(part.path);
-    auto info = probe_image(part.bytes->data(), part.bytes->size());
-    if (!existed && part.content_type->empty() && !ext.empty() && info) {
-      ensure_default_content_type(wb, ext.c_str(), image_content_type(info.value().format));
+    if (!existed && part.content_type->empty() && !ext.empty()) {
+      if (auto info = probe_image(part.bytes->data(), part.bytes->size())) {
+        ensure_default_content_type(wb, ext.c_str(), image_content_type(info.value().format));
+      }
     }
     if (part.rels == nullptr && !has_part_graph) {
       continue;
@@ -470,8 +471,11 @@ pugi::xml_node load_snapshot_object(const DrawingSnapshot& snap, pugi::xml_docum
     }
   }
   pugi::xml_node object;
+  if (elements != 1) {
+    return object;
+  }
   for (const pugi::xml_node& anchor : drawing_anchors(fragment, false)) {
-    if (elements == 1 && !object && is_snapshot_kind(read_drawing_object(anchor, {}).kind) && anchor_cnvpr(anchor)) {
+    if (!object && is_snapshot_kind(read_drawing_object(anchor, {}).kind) && anchor_cnvpr(anchor)) {
       object = anchor;
     }
   }
@@ -661,8 +665,8 @@ Expected<std::vector<std::uint8_t>, Error> snapshot_drawing(const Workbook& wb, 
   bool fits = put_blob(out, xml.data(), xml.size());
   put_u32(out, static_cast<std::uint32_t>(taken.size()));
   std::vector<std::string> top_parts;
+  const pugi::xml_node rels_root = io::ooxml::relationship_root(rels_doc);
   for (const io::ooxml::DrawingRel* rel : taken) {
-    const pugi::xml_node rels_root = io::ooxml::relationship_root(rels_doc);
     pugi::xml_node node;
     for (pugi::xml_node child = rels_root.first_child(); child; child = child.next_sibling()) {
       if (io::ooxml::is_relationship_element(child, rels_root) &&

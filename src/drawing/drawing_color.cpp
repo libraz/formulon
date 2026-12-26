@@ -20,6 +20,10 @@ namespace {
 using pugi::xml_node;
 
 constexpr std::int32_t kUnit = 100000;
+/// True for the four slots a colour-map override can remap.
+bool is_mapped_slot(std::string_view name) {
+  return name == "bg1" || name == "tx1" || name == "bg2" || name == "tx2";
+}
 constexpr std::string_view kSchemeNames[] = {"bg1",     "tx1",     "bg2",     "tx2",     "accent1", "accent2",
                                              "accent3", "accent4", "accent5", "accent6", "hlink",   "folHlink"};
 
@@ -107,8 +111,8 @@ std::uint32_t apply_luminance(std::uint32_t argb, const xml_node& clr) {
   if (!mod && !off) {
     return argb;
   }
-  const double m = mod ? io::attr_f64(mod, "val") / 100000.0 : 1.0;
-  const double o = off ? io::attr_f64(off, "val") / 100000.0 : 0.0;
+  const double m = mod ? io::attr_f64(mod, "val") / static_cast<double>(kUnit) : 1.0;
+  const double o = off ? io::attr_f64(off, "val") / static_cast<double>(kUnit) : 0.0;
   const double tint = o > 0.0 ? o : m - 1.0;
   return apply_tint(argb, std::clamp(tint, -1.0, 1.0));
 }
@@ -464,7 +468,7 @@ std::optional<DrawingColor> parse_drawing_color(const Workbook* wb, const xml_no
       return std::nullopt;
     }
     bool mapped = false;
-    if (*index <= 3U && (val == "bg1" || val == "tx1" || val == "bg2" || val == "tx2")) {
+    if (*index <= 3U && is_mapped_slot(val)) {
       const std::string_view to = clr_map_ovr.attribute(std::string(val).c_str()).value();
       if (!to.empty()) {
         const auto target = scheme_index(to);
@@ -569,7 +573,7 @@ std::optional<ColorSpec> read_theme(const xml_node& clr, bool remapped) {
   if (!index) {
     return std::nullopt;
   }
-  if (remapped && (name == "bg1" || name == "tx1" || name == "bg2" || name == "tx2")) {
+  if (remapped && is_mapped_slot(name)) {
     return std::nullopt;
   }
   const auto tint = tint_of(clr);

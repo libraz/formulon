@@ -92,6 +92,11 @@ void for_each_cnvpr(const pugi::xml_node& node, const Fn& fn) {
 inline constexpr const char* kNoObject = "object_id does not name a picture or chart";
 inline constexpr const char* kNotAbsolute = "anchor.kind may be absolute only on an object whose anchor is absolute";
 inline constexpr const char* kAbsoluteCells = "anchor.from_row and anchor.from_col must be 0 on an absolute anchor";
+inline constexpr const char* kAnchorOutOfRange = "anchor offsets, size and cells must be in range";
+inline constexpr const char* kAnchorOutsideSheet = "anchor must lie within the sheet";
+inline constexpr const char* kAnchorBoxOutsideSheet =
+    "anchor.width_emu and anchor.height_emu must keep the object within the sheet";
+inline constexpr const char* kZeroAnchorSize = "anchor.width_emu and anchor.height_emu must be non-zero";
 inline constexpr const char* kToBeforeFrom =
     "anchor.to_row and anchor.to_col must not precede anchor.from_row and anchor.from_col";
 inline constexpr const char* kNoShapeOrObject = "object_id does not name a picture, chart or shape";

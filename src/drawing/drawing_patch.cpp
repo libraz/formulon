@@ -88,7 +88,7 @@ Expected<MergedAnchor, Error> merge_anchor(const Geometry& geo, const DrawingObj
     m.to = m.from;
     if (!cell_in_range(m.from.row, m.from.col) || !geo.advance(true, m.to.row, m.to.row_off, box_cy) ||
         !geo.advance(false, m.to.col, m.to.col_off, box_cx)) {
-      return invalid("anchor must lie within the sheet");
+      return invalid(kAnchorOutsideSheet);
     }
   }
   m.to.row = p.to_row.value_or(m.to.row);
@@ -96,7 +96,7 @@ Expected<MergedAnchor, Error> merge_anchor(const Geometry& geo, const DrawingObj
   m.to.row_off = p.to_row_off.value_or(m.to.row_off);
   m.to.col_off = p.to_col_off.value_or(m.to.col_off);
   if (!cell_in_range(m.to.row, m.to.col)) {
-    return invalid("anchor offsets, size and cells must be in range");
+    return invalid(kAnchorOutOfRange);
   }
   m.cx = geo.span(false, m.from, m.to);
   m.cy = geo.span(true, m.from, m.to);
@@ -122,7 +122,7 @@ Expected<void, Error> apply_merged_anchor(Workbook& wb, std::size_t sheet, std::
       a.width_emu = swapped ? m.cy : m.cx;
       a.height_emu = swapped ? m.cx : m.cy;
       if (a.width_emu == 0 || a.height_emu == 0) {
-        return invalid("anchor.width_emu and anchor.height_emu must be non-zero");
+        return invalid(kZeroAnchorSize);
       }
       return set_drawing_anchor(wb, sheet, object_id, a);
     }

@@ -482,18 +482,18 @@ Expected<InsertBox, Error> insert_box(const Workbook& wb, std::size_t sheet, con
     return invalid("anchor.kind must be a one-cell or two-cell anchor");
   }
   if (!box_in_range(options.row_off, options.col_off, cx, cy, options.row, options.col)) {
-    return invalid("anchor offsets, size and cells must be in range");
+    return invalid(kAnchorOutOfRange);
   }
   RETURN_IF_ERROR(check_package_growth(wb, parts, len));
   const Geometry geo(wb, wb.sheet(sheet));
   InsertBox box;
   box.from = AnchorPoint{options.row, options.col, options.row_off, options.col_off};
   if (!geo.advance(true, box.from.row, box.from.row_off, 0) || !geo.advance(false, box.from.col, box.from.col_off, 0)) {
-    return invalid("anchor must lie within the sheet");
+    return invalid(kAnchorOutsideSheet);
   }
   box.to = box.from;
   if (!geo.advance(true, box.to.row, box.to.row_off, cy) || !geo.advance(false, box.to.col, box.to.col_off, cx)) {
-    return invalid("anchor.width_emu and anchor.height_emu must keep the object within the sheet");
+    return invalid(kAnchorBoxOutsideSheet);
   }
   box.off_x = geo.point_offset(false, box.from);
   box.off_y = geo.point_offset(true, box.from);
@@ -630,7 +630,7 @@ Expected<std::uint32_t, Error> insert_graphic_frame(Workbook& wb, std::size_t sh
                                                     std::string_view target_part_path, std::string_view rel_type) {
   ASSIGN_OR_RETURN(std::string path, editable_drawing_path(wb, sheet));
   if (placement.width_emu == 0 || placement.height_emu == 0) {
-    return invalid("anchor.width_emu and anchor.height_emu must be non-zero");
+    return invalid(kZeroAnchorSize);
   }
   if (!io::ooxml::is_safe_part_name(target_part_path) || rel_type.empty()) {
     return invalid("Graphic frame target is not a part name");
@@ -768,7 +768,7 @@ std::vector<std::uint32_t> shift_drawing_anchors(Workbook& wb, std::size_t sheet
   std::optional<Geometry> geo;  // built at the first move-only object with a size
   const StructuralEdit edit{index, count, is_delete, row_axis};
   const pugi::xml_node root = doc.document_element();
-  const auto line = [row_axis](const AnchorPoint& p) { return row_axis ? p.row : p.col; };
+  const auto line = [row_axis](const AnchorPoint& p) { return axis_line(p, row_axis).line; };
   std::vector<pugi::xml_node> removed;
   bool changed = false;
   for (const pugi::xml_node& anchor : drawing_anchors(root, true)) {
@@ -906,7 +906,7 @@ Expected<void, Error> set_drawing_anchor(Workbook& wb, std::size_t sheet, std::u
   p.cx = anchor.width_emu != 0 ? anchor.width_emu : cur_cx;
   p.cy = anchor.height_emu != 0 ? anchor.height_emu : cur_cy;
   if (!box_in_range(anchor.row_off, anchor.col_off, p.cx, p.cy, anchor.row, anchor.col)) {
-    return invalid("anchor offsets, size and cells must be in range");
+    return invalid(kAnchorOutOfRange);
   }
   p.from = AnchorPoint{anchor.row, anchor.col, anchor.row_off, anchor.col_off};
   const bool two = p.kind == AnchorKind::kTwoCell;
@@ -917,7 +917,7 @@ Expected<void, Error> set_drawing_anchor(Workbook& wb, std::size_t sheet, std::u
 
   AnchorPoint start = p.from;
   if (!geo.advance(true, start.row, start.row_off, 0) || !geo.advance(false, start.col, start.col_off, 0)) {
-    return invalid("anchor must lie within the sheet");
+    return invalid(kAnchorOutsideSheet);
   }
   // An absolute `xdr:pos` is the whole offset from A1, so only a cell marker folds into its cell.
   if (!absolute) {
@@ -929,7 +929,7 @@ Expected<void, Error> set_drawing_anchor(Workbook& wb, std::size_t sheet, std::u
   p.to = p.from;
   // An absolute position is an offset from A1, so the same walk bounds it.
   if (!geo.advance(true, p.to.row, p.to.row_off, p.box_h) || !geo.advance(false, p.to.col, p.to.col_off, p.box_w)) {
-    return invalid("anchor.width_emu and anchor.height_emu must keep the object within the sheet");
+    return invalid(kAnchorBoxOutsideSheet);
   }
   // `a:off` is the unrotated rectangle sharing the box's centre.
   p.off_x = geo.point_offset(false, p.from) + (p.box_w - p.cx) / 2;
