@@ -27,6 +27,7 @@
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_no_empty_text;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
@@ -64,21 +65,6 @@ formulon::ProtectedRange ToModel(const fm_protected_range_t& range) {
   out.spin_count = range.spin_count;
   out.security_descriptor = text_or_empty(range.security_descriptor);
   return out;
-}
-
-// Refuses an empty hash, salt, algorithm or descriptor string (api-conventions §5 rule 30); `NULL` is the absent value.
-struct OptionalText {
-  const char* value;
-  const char* field;
-};
-
-fm_status_t CheckNoEmptyText(std::initializer_list<OptionalText> texts) {
-  for (const OptionalText& t : texts) {
-    if (t.value != nullptr && t.value[0] == '\0') {
-      return empty_field(t.field);
-    }
-  }
-  return 0;
 }
 
 // A name holds 1..`kMaxProtectedRangeNameUnits` UTF-16 units.
@@ -207,14 +193,14 @@ extern "C" fm_status_t fm_workbook_set_workbook_protection(fm_workbook_t* wb,
   if (auto rc = check_record_size(*protection); rc != 0) {
     return rc;
   }
-  if (auto rc = CheckNoEmptyText({{protection->workbook_legacy_password_hash, "workbook_legacy_password_hash"},
-                                  {protection->workbook_algorithm_name, "workbook_algorithm_name"},
-                                  {protection->workbook_hash_value, "workbook_hash_value"},
-                                  {protection->workbook_salt_value, "workbook_salt_value"},
-                                  {protection->revisions_legacy_password_hash, "revisions_legacy_password_hash"},
-                                  {protection->revisions_algorithm_name, "revisions_algorithm_name"},
-                                  {protection->revisions_hash_value, "revisions_hash_value"},
-                                  {protection->revisions_salt_value, "revisions_salt_value"}});
+  if (auto rc = check_no_empty_text({{protection->workbook_legacy_password_hash, "workbook_legacy_password_hash"},
+                                     {protection->workbook_algorithm_name, "workbook_algorithm_name"},
+                                     {protection->workbook_hash_value, "workbook_hash_value"},
+                                     {protection->workbook_salt_value, "workbook_salt_value"},
+                                     {protection->revisions_legacy_password_hash, "revisions_legacy_password_hash"},
+                                     {protection->revisions_algorithm_name, "revisions_algorithm_name"},
+                                     {protection->revisions_hash_value, "revisions_hash_value"},
+                                     {protection->revisions_salt_value, "revisions_salt_value"}});
       rc != 0) {
     return rc;
   }
@@ -324,11 +310,11 @@ extern "C" fm_status_t fm_sheet_add_protected_range(fm_workbook_t* wb, size_t sh
   if (auto rc = check_record_size(*range); rc != 0) {
     return rc;
   }
-  if (auto rc = CheckNoEmptyText({{range->legacy_password_hash, "legacy_password_hash"},
-                                  {range->algorithm_name, "algorithm_name"},
-                                  {range->hash_value, "hash_value"},
-                                  {range->salt_value, "salt_value"},
-                                  {range->security_descriptor, "security_descriptor"}});
+  if (auto rc = check_no_empty_text({{range->legacy_password_hash, "legacy_password_hash"},
+                                     {range->algorithm_name, "algorithm_name"},
+                                     {range->hash_value, "hash_value"},
+                                     {range->salt_value, "salt_value"},
+                                     {range->security_descriptor, "security_descriptor"}});
       rc != 0) {
     return rc;
   }
@@ -593,14 +579,12 @@ extern "C" fm_status_t fm_sheet_set_sheet_protection(fm_workbook_t* wb, std::siz
     }
     return 0;
   }
-  const std::pair<const char*, const char*> texts[] = {{in->algorithm_name, "algorithm_name"},
-                                                       {in->hash_value, "hash_value"},
-                                                       {in->salt_value, "salt_value"},
-                                                       {in->legacy_password_hash, "legacy_password_hash"}};
-  for (const auto& [value, field] : texts) {
-    if (value != nullptr && value[0] == '\0') {
-      return empty_field(field);
-    }
+  if (auto rc = check_no_empty_text({{in->algorithm_name, "algorithm_name"},
+                                     {in->hash_value, "hash_value"},
+                                     {in->salt_value, "salt_value"},
+                                     {in->legacy_password_hash, "legacy_password_hash"}});
+      rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({in->algorithm_name, in->hash_value, in->salt_value, in->legacy_password_hash}); rc != 0) {
     return rc;

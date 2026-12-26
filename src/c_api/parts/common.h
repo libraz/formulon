@@ -124,6 +124,15 @@ fm_status_t null_field(const std::string& field);
 // "field=<field>"): a required string field is the empty string.
 fm_status_t empty_field(const char* field);
 
+// A nullable text and the field name `check_no_empty_text` reports it under.
+struct OptionalText {
+  const char* value;
+  const char* field;
+};
+
+// `empty_field` for the first entry of `texts` that is non-NULL and empty, in order; `NULL` is the absent value.
+fm_status_t check_no_empty_text(std::initializer_list<OptionalText> texts);
+
 // kInvalidArgument binding error with the sentence `what`, carrying `context`.
 fm_status_t invalid_argument(const char* what, std::string context = std::string());
 

@@ -29,6 +29,7 @@ using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_keeps_visible_sheet;
+using formulon::c_api::parts::check_no_empty_text;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -36,7 +37,6 @@ using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
-using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
@@ -435,14 +435,12 @@ extern "C" fm_status_t fm_sheet_set_chartsheet_protection(fm_workbook_t* wb, siz
   formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
   std::optional<formulon::ChartsheetProtection> wanted;
   if (in != nullptr) {
-    const std::pair<const char*, const char*> texts[] = {{in->algorithm_name, "algorithm_name"},
-                                                         {in->hash_value, "hash_value"},
-                                                         {in->salt_value, "salt_value"},
-                                                         {in->legacy_password_hash, "legacy_password_hash"}};
-    for (const auto& [value, field] : texts) {
-      if (value != nullptr && value[0] == '\0') {
-        return empty_field(field);
-      }
+    if (auto rc = check_no_empty_text({{in->algorithm_name, "algorithm_name"},
+                                       {in->hash_value, "hash_value"},
+                                       {in->salt_value, "salt_value"},
+                                       {in->legacy_password_hash, "legacy_password_hash"}});
+        rc != 0) {
+      return rc;
     }
     if (auto rc = check_utf8({in->algorithm_name, in->hash_value, in->salt_value, in->legacy_password_hash}); rc != 0) {
       return rc;

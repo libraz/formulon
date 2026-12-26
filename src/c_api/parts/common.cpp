@@ -1116,6 +1116,15 @@ fm_status_t empty_field(const char* field) {
   return invalid_argument((std::string(field) + " must not be empty").c_str(), std::string("field=") + field);
 }
 
+fm_status_t check_no_empty_text(std::initializer_list<OptionalText> texts) {
+  for (const OptionalText& t : texts) {
+    if (t.value != nullptr && t.value[0] == '\0') {
+      return empty_field(t.field);
+    }
+  }
+  return 0;
+}
+
 fm_status_t invalid_argument(const char* what, std::string context) {
   return set_binding_error(formulon::FormulonErrorCode::kInvalidArgument, what, std::move(context));
 }
