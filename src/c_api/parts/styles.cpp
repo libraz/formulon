@@ -26,7 +26,6 @@
 #include "utils/index_sort.h"
 #include "workbook.h"
 
-using formulon::effective_num_fmt;
 using formulon::c_api::parts::alignment_to_c;
 using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_index;

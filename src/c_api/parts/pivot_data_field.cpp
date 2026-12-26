@@ -49,6 +49,17 @@ using formulon::c_api::parts::validate;
 
 namespace {
 
+// Stores `spec.number_format`, converted to the numFmtId text the model keeps, into `df`.
+fm_status_t store_number_format(formulon::Workbook& workbook, const fm_pivot_data_field_t& spec,
+                                formulon::pivot::PivotDataField* df) {
+  std::string number_format;
+  if (auto rc = pivot_num_fmt_id_text(workbook, spec.number_format, &number_format); rc != 0) {
+    return rc;
+  }
+  df->number_format = std::move(number_format);
+  return 0;
+}
+
 fm_status_t apply_add_pivot_data_field(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                        const fm_pivot_data_field_t& spec, formulon::pivot::PivotDataField df,
                                        std::size_t* out_index) {
@@ -56,11 +67,9 @@ fm_status_t apply_add_pivot_data_field(fm_workbook_t* wb, std::size_t sheet_inde
   if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  std::string number_format;
-  if (auto rc = pivot_num_fmt_id_text(wb->workbook(), spec.number_format, &number_format); rc != 0) {
+  if (auto rc = store_number_format(wb->workbook(), spec, &df); rc != 0) {
     return rc;
   }
-  df.number_format = std::move(number_format);
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
   table->mutable_data_fields().push_back(std::move(df));
   const std::size_t added = table->data_fields().size() - 1U;
@@ -88,11 +97,9 @@ fm_status_t apply_set_pivot_data_field(fm_workbook_t* wb, std::size_t sheet_inde
   if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  std::string number_format;
-  if (auto rc = pivot_num_fmt_id_text(wb->workbook(), spec.number_format, &number_format); rc != 0) {
+  if (auto rc = store_number_format(wb->workbook(), spec, &df); rc != 0) {
     return rc;
   }
-  df.number_format = std::move(number_format);
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
   table->mutable_data_fields()[data_field_index] = std::move(df);
   return edit.commit();
@@ -131,15 +138,14 @@ std::string default_data_field_name(const formulon::pivot::PivotTable& table, co
 
 // Materialises a `fm_pivot_data_field_t` into a `PivotDataField`.
 // The spec is already validated by `validate(*spec, api)` at the entry
-// point; `number_format` is its format code already converted to the
-// numFmtId text the model stores. `field_index` and a set
+// point. `out` is a default-constructed field. `field_index` and a set
 // `show_as_base_field` must index `table.fields()`, else the binding error
 // is set and the status returned. A NULL name is the one Excel
 // gives a new data field (`exclude` being the entry the spec replaces); an empty one is kept as the caption.
 // `kPreconditionFailed` for a function the cache's calculated items exclude.
 fm_status_t fill_data_field(const formulon::Workbook& workbook, const formulon::pivot::PivotTable& table,
-                            const fm_pivot_data_field_t& spec, std::string number_format,
-                            std::optional<std::size_t> exclude, formulon::pivot::PivotDataField* out) {
+                            const fm_pivot_data_field_t& spec, std::optional<std::size_t> exclude,
+                            formulon::pivot::PivotDataField* out) {
   if (auto rc = check_index(spec.field_index, table.fields().size(), "field_index"); rc != 0) {
     return rc;
   }
@@ -170,17 +176,12 @@ fm_status_t fill_data_field(const formulon::Workbook& workbook, const formulon::
         default_data_field_name(table, cache, out->aggregation, spec.field_index, workbook.excel_profile(), exclude);
   }
   out->field_index = spec.field_index;
-  out->number_format = std::move(number_format);
   out->show_as = pivot_show_as_from_fm(static_cast<fm_pivot_show_values_as_t>(spec.show_as));
   if (spec.has_show_as_base_field != 0) {
     out->show_as_base_field = spec.show_as_base_field;
-  } else {
-    out->show_as_base_field.reset();
   }
   if (spec.has_show_as_base_item != 0) {
     out->show_as_base_item = spec.show_as_base_item;
-  } else {
-    out->show_as_base_item.reset();
   }
   return 0;
 }
@@ -209,7 +210,7 @@ fm_status_t prepare_data_field(fm_workbook_t* wb, std::size_t sheet_index, std::
       return rc;
     }
   }
-  return fill_data_field(wb->workbook(), **table, spec, std::string(), replace_index, df);
+  return fill_data_field(wb->workbook(), **table, spec, replace_index, df);
 }
 
 }  // namespace

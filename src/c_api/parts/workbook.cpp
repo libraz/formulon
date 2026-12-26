@@ -247,14 +247,12 @@ fm_status_t write_workbook(const fm_workbook_t* wb, std::int32_t format, uint8_t
   fm_save_diagnostics_info_t diagnostics = FM_STRUCT_INIT(fm_save_diagnostics_info_t);
   if (format == FM_WORKBOOK_FORMAT_XLSX) {
     ASSIGN_OR_RETURN_WITH(auto result, formulon::io::write_ooxml_with_result(wb->workbook()), set_last_error);
-    formulon::io::OoxmlWriteResult write_result = std::move(result);
-    bytes = std::move(write_result.bytes);
-    diagnostics = to_c_save_diagnostics(write_result.diagnostics);
+    bytes = std::move(result.bytes);
+    diagnostics = to_c_save_diagnostics(result.diagnostics);
   } else {
     ASSIGN_OR_RETURN_WITH(auto result, formulon::io::xlsb::write_xlsb_with_result(wb->workbook()), set_last_error);
-    formulon::io::xlsb::XlsbWriteResult write_result = std::move(result);
-    bytes = std::move(write_result.bytes);
-    diagnostics = to_c_save_diagnostics(write_result.diagnostics);
+    bytes = std::move(result.bytes);
+    diagnostics = to_c_save_diagnostics(result.diagnostics);
   }
 
   copy_owned_bytes(bytes, out_bytes, out_len);
@@ -276,7 +274,6 @@ fm_status_t create_handle(fm_workbook_t** out, formulon::Workbook (*factory)()) 
   if (out == nullptr) {
     return null_argument("out");
   }
-  *out = nullptr;
   publish_new_handle(out, factory());
   return 0;
 }
@@ -347,12 +344,11 @@ extern "C" fm_status_t fm_workbook_load(const uint8_t* bytes, size_t len, const 
   auto handle = std::unique_ptr<fm_workbook_t>(new fm_workbook_t{});
   if (formulon::io::detect_workbook_format(span) == formulon::WorkbookFormat::Xlsb) {
     ASSIGN_OR_RETURN_WITH(auto result, formulon::io::xlsb::read_xlsb(span, options), set_last_error);
-    formulon::io::xlsb::XlsbReadResult read_result = std::move(result);
-    handle->read_diagnostics.undecoded_formula_count = read_result.undecoded_formula_count;
-    handle->read_diagnostics.undecoded_defined_name_count = read_result.undecoded_defined_name_count;
-    handle->read_diagnostics.undecoded_part_count = read_result.dropped_part_count;
-    handle->read_diagnostics.skipped_feature_count = read_result.skipped_feature_count;
-    handle->wb.emplace(std::move(read_result.workbook));
+    handle->read_diagnostics.undecoded_formula_count = result.undecoded_formula_count;
+    handle->read_diagnostics.undecoded_defined_name_count = result.undecoded_defined_name_count;
+    handle->read_diagnostics.undecoded_part_count = result.dropped_part_count;
+    handle->read_diagnostics.skipped_feature_count = result.skipped_feature_count;
+    handle->wb.emplace(std::move(result.workbook));
   } else {
     ASSIGN_OR_RETURN_WITH(auto result, formulon::io::read_ooxml(span, options), set_last_error);
     // The workbook now owns the text-storage deque that backs every

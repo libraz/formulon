@@ -2,10 +2,8 @@
 // C ABI - PivotTable filter surface. Shares helpers with `pivot_table.cpp`
 // via `pivot_internal.h`.
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <utility>
 #include <variant>

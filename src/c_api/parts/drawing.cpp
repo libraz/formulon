@@ -3,7 +3,6 @@
 // objects, reading and inserting pictures, and moving, reordering,
 // capturing, restoring and removing pictures and charts.
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>

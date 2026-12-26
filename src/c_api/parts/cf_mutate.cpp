@@ -1424,7 +1424,7 @@ extern "C" fm_status_t fm_sheet_set_cf_rule_priority_at(fm_workbook_t* wb, std::
   constexpr std::int32_t kMaxPriority = std::numeric_limits<std::int32_t>::max();
   for (const auto& block : sheet.conditional_formats()) {
     for (const auto& rule : block.rules) {
-      if (&rule != target && rule.priority >= priority && rule.priority == kMaxPriority) {
+      if (&rule != target && rule.priority == kMaxPriority) {
         return invalid_argument("priority cannot shift past the maximum", "priority=" + std::to_string(priority));
       }
     }
@@ -1448,10 +1448,9 @@ extern "C" fm_status_t fm_sheet_set_cf_rule_priority_at(fm_workbook_t* wb, std::
   }
 
   auto& blocks = sheet.mutable_conditional_formats();
-  const formulon::cf::CFRule* const target_rule = &blocks[block_index].rules[rule_pos];
   for (auto& block : blocks) {
     for (auto& rule : block.rules) {
-      if (&rule != target_rule && rule.priority >= priority) {
+      if (&rule != target && rule.priority >= priority) {
         ++rule.priority;
       }
     }

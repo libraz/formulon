@@ -3,7 +3,6 @@
 // `parts/table_update.cpp`.
 
 #include <algorithm>
-#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -244,7 +243,6 @@ extern "C" fm_status_t fm_workbook_get_table_index(const fm_workbook_t* wb, cons
     *out_sheet_index = tables[i].sheet_index;
     *out_table_index = local_table_index(wb->workbook(), i);
     *out_present = 1;
-    return 0;
   }
   return 0;
 }
