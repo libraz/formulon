@@ -52,6 +52,36 @@ void EmitCommaList(std::uint32_t count, std::string& out, EmitAt&& emit_at) {
   }
 }
 
+// Emits a unary operation; `emit(node)` writes the operand. Percent is postfix.
+template <typename Emit>
+void EmitUnary(const AstNode& node, std::string& out, Emit&& emit) {
+  if (node.as_unary_op() == UnaryOp::Percent) {
+    emit(node.as_unary_operand());
+    out.push_back('%');
+  } else {
+    out.push_back(node.as_unary_op() == UnaryOp::Plus ? '+' : '-');
+    emit(node.as_unary_operand());
+  }
+}
+
+// Emits a binary operation chain; `emit(node)` writes each operand.
+template <typename Emit>
+void EmitBinary(const AstNode& node, std::string& out, Emit&& emit) {
+  emit(node.as_binary_operand(0));
+  for (std::uint32_t i = 1; i < node.as_binary_arity(); ++i) {
+    out.append(binop_token(node.as_binary_op(i - 1U)));
+    emit(node.as_binary_operand(i));
+  }
+}
+
+// Emits an intersection: its two operands separated by a space.
+template <typename Emit>
+void EmitIntersect(const AstNode& node, std::string& out, Emit&& emit) {
+  emit(node.as_intersect_lhs());
+  out.push_back(' ');
+  emit(node.as_intersect_rhs());
+}
+
 // Appends `[structured]`; nothing when `structured` is empty.
 void AppendStructuredPayload(std::string_view structured, std::string& out);
 

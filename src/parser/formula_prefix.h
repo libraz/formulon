@@ -96,6 +96,9 @@ inline constexpr std::string_view kXllPrefix = "_xll.";
 /// Storage calls that stand for the `@x` and `x#` operators.
 inline constexpr std::string_view kSingleFn = "SINGLE";
 inline constexpr std::string_view kAnchorArrayFn = "ANCHORARRAY";
+/// Storage calls of the LET and LAMBDA special forms.
+inline constexpr std::string_view kLetFn = "LET";
+inline constexpr std::string_view kLambdaFn = "LAMBDA";
 
 /// True when `c` can continue an identifier (letters, digits, `_`, `.`, `?`,
 /// plus any non-ASCII UTF-8 byte, matching the tokenizer's identifier

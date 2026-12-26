@@ -930,14 +930,12 @@ constexpr FuncEntryArray kEntries = {{
     {808, "HIDEALL.INKANNOTS", 0, 1, true, FuncTab::kCetab, true},
 }};
 
-constexpr std::size_t kEntriesCount = kEntries.size();
-
 constexpr bool EntryLess(const XlsbFuncEntry& a, FuncTab kind, std::uint16_t id) {
   return a.kind != kind ? a.kind < kind : a.id < id;
 }
 
 constexpr bool TableIsSortedByKindAndId() {
-  for (std::size_t i = 1; i < kEntriesCount; ++i) {
+  for (std::size_t i = 1; i < kEntriesCountConst; ++i) {
     if (!EntryLess(kEntries[i - 1], kEntries[i].kind, kEntries[i].id)) {
       return false;
     }
@@ -1030,7 +1028,7 @@ std::string EntryPrefix(std::string_view name) {
 
 }  // namespace
 
-const std::size_t kXlsbFuncEntryCount = kEntriesCount;
+const std::size_t kXlsbFuncEntryCount = kEntriesCountConst;
 const XlsbFuncEntry* const kXlsbFuncEntries = kEntries.data();
 
 const XlsbFuncEntry* lookup_func_by_id(FuncTab kind, std::uint16_t id) {
@@ -1055,7 +1053,7 @@ const std::vector<std::uint32_t>& EntriesByName() {
       return strings::case_insensitive_compare(kEntries[a].name, kEntries[b].name) < 0;
     };
     std::vector<std::uint32_t> rows;
-    sorted_index_order(rows, static_cast<std::uint32_t>(kEntriesCount), make_index_less(by_name));
+    sorted_index_order(rows, static_cast<std::uint32_t>(kEntriesCountConst), make_index_less(by_name));
     return rows;
   }();
   return index;

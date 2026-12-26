@@ -48,39 +48,46 @@ void Tokenizer::scan_quoted(char quote, TokenKind kind, LexerErrorCode untermina
   mark_start();
   advance_one();  // consume the opening quote.
 
+  // `buf` is built only once a doubled quote makes the payload differ from the source slice.
+  const std::size_t body_begin = byte_pos_;
+  std::size_t body_end = body_begin;
   std::string buf;
+  bool escaped = false;
   bool terminated = false;
   while (byte_pos_ < source_.size()) {
     const char ch = source_[byte_pos_];
     if (ch == quote) {
       // Doubled quote escape.
       if (byte_pos_ + 1 < source_.size() && source_[byte_pos_ + 1] == quote) {
+        if (!escaped) {
+          escaped = true;
+          buf.assign(source_.substr(body_begin, byte_pos_ - body_begin));
+        }
         buf.push_back(quote);
         advance_one();
         advance_one();
         continue;
       }
       // Closing quote.
+      body_end = byte_pos_;
       advance_one();
       terminated = true;
       break;
     }
-    const CodepointInfo info = peek_codepoint(byte_pos_);
-    if (!info.valid) {
-      // Invalid UTF-8 inside the quotes: append the raw byte and advance.
-      buf.push_back(ch);
-      advance_one();
-      continue;
-    }
     // `advance_one` takes a CRLF pair as one step; append every byte it consumed.
     const std::size_t from = byte_pos_;
     advance_one();
-    buf.append(source_.data() + from, byte_pos_ - from);
+    if (escaped) {
+      buf.append(source_.data() + from, byte_pos_ - from);
+    }
+  }
+  if (!terminated) {
+    body_end = byte_pos_;
   }
 
   Token& t = emit(kind, start);
   // Intern the resolved payload into the arena so the view outlives `buf`.
-  t.text = arena_.intern(std::string_view(buf.data(), buf.size()));
+  t.text = arena_.intern(escaped ? std::string_view(buf) : source_.substr(body_begin, body_end - body_begin));
 
   if (!terminated) {
     record_error(unterminated, start);

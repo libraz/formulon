@@ -556,13 +556,13 @@ AstNode* Parser::parse_ident_or_call_or_full_col(SyncContext ctx) {
     // LET is a special form: binding names are bare identifiers that must
     // NOT be resolved as cell references. Detect it before the generic
     // argument loop kicks in so name slots go through a dedicated parse path.
-    if (is_special_form(ident.lexeme, "LET")) {
+    if (is_special_form(ident.lexeme, kLetFn)) {
       return parse_let_call(ident);
     }
     // LAMBDA is a special form: each non-final slot is a bare parameter name
     // (NOT a name=value pair), and the final slot is the body. Detect it
     // here so the parameter slots go through a dedicated parse path.
-    if (is_special_form(ident.lexeme, "LAMBDA")) {
+    if (is_special_form(ident.lexeme, kLambdaFn)) {
       return parse_lambda_call(ident);
     }
     const std::string_view fn_name = ident.lexeme;

@@ -552,13 +552,13 @@ void FormatArrayLiteral(const AstNode& node, std::string& out, const Layout& lay
 
 void FormatLambda(const AstNode& node, std::string& out, const Layout& layout) {
   detail::EmitLambda(
-      node, /*storage=*/false, *layout.scope, out, [&] { out.append("LAMBDA"); },
+      node, /*storage=*/false, *layout.scope, out, [&] { out.append(kLambdaFn); },
       [&](const AstNode& child) { FormatNode(child, out, layout); });
 }
 
 void FormatLet(const AstNode& node, std::string& out, const Layout& layout) {
   detail::EmitLet(
-      node, /*storage=*/false, *layout.scope, out, [&] { out.append("LET"); },
+      node, /*storage=*/false, *layout.scope, out, [&] { out.append(kLetFn); },
       [&](const AstNode& child) { FormatNode(child, out, layout); });
 }
 
@@ -680,11 +680,14 @@ struct StorageEmitter {
 
   void append_function_name(std::string& out, std::string_view canonical) const { out.append(spell(canonical)); }
 
+  // True when the `@` at `node` is omitted from the written text.
+  bool is_omitted(const AstNode& node) const {
+    return omitted_at != nullptr && std::find(omitted_at->begin(), omitted_at->end(), &node) != omitted_at->end();
+  }
+
   void emit(const AstNode& node, std::string& out) {
     // A `@` stored as a `SINGLE(...)` call needs no precedence parentheses, only those typed.
-    const bool stored_as_call =
-        node.kind() == NodeKind::ImplicitIntersection &&
-        (omitted_at == nullptr || std::find(omitted_at->begin(), omitted_at->end(), &node) == omitted_at->end());
+    const bool stored_as_call = node.kind() == NodeKind::ImplicitIntersection && !is_omitted(node);
     const std::uint16_t n = stored_as_call ? node.paren_depth() : ParenCount(parens, node);
     out.append(n, '(');
     emit_bare(node, out);
@@ -744,20 +747,10 @@ struct StorageEmitter {
         return;
       }
       case NodeKind::UnaryOp:
-        if (node.as_unary_op() == UnaryOp::Percent) {
-          emit(node.as_unary_operand(), out);
-          out.push_back('%');
-        } else {
-          out.push_back(node.as_unary_op() == UnaryOp::Plus ? '+' : '-');
-          emit(node.as_unary_operand(), out);
-        }
+        detail::EmitUnary(node, out, [&](const AstNode& child) { emit(child, out); });
         return;
       case NodeKind::BinaryOp:
-        emit(node.as_binary_operand(0), out);
-        for (std::uint32_t i = 1; i < node.as_binary_arity(); ++i) {
-          out.append(binop_token(node.as_binary_op(i - 1U)));
-          emit(node.as_binary_operand(i), out);
-        }
+        detail::EmitBinary(node, out, [&](const AstNode& child) { emit(child, out); });
         return;
       case NodeKind::RangeOp:
         EmitRangeChain(node, /*storage=*/true, out, [this, &node](const AstNode& operand, std::string& dst) {
@@ -774,12 +767,10 @@ struct StorageEmitter {
         EmitCommaList(node.as_union_arity(), out, [&](std::uint32_t i) { emit(node.as_union_child(i), out); });
         return;
       case NodeKind::IntersectOp:
-        emit(node.as_intersect_lhs(), out);
-        out.push_back(' ');
-        emit(node.as_intersect_rhs(), out);
+        detail::EmitIntersect(node, out, [&](const AstNode& child) { emit(child, out); });
         return;
       case NodeKind::ImplicitIntersection:
-        if (omitted_at != nullptr && std::find(omitted_at->begin(), omitted_at->end(), &node) != omitted_at->end()) {
+        if (is_omitted(node)) {
           emit(node.as_implicit_intersection_operand(), out);
           return;
         }
@@ -834,13 +825,13 @@ struct StorageEmitter {
 
   void emit_lambda(const AstNode& node, std::string& out) {
     detail::EmitLambda(
-        node, /*storage=*/true, scope, out, [&] { append_function_name(out, "LAMBDA"); },
+        node, /*storage=*/true, scope, out, [&] { append_function_name(out, kLambdaFn); },
         [&](const AstNode& child) { emit(child, out); });
   }
 
   void emit_let(const AstNode& node, std::string& out) {
     detail::EmitLet(
-        node, /*storage=*/true, scope, out, [&] { append_function_name(out, "LET"); },
+        node, /*storage=*/true, scope, out, [&] { append_function_name(out, kLetFn); },
         [&](const AstNode& child) { emit(child, out); });
   }
 

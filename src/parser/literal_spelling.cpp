@@ -766,8 +766,8 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
         replace(token, strings::to_ascii_upper(token.lexeme));
       } else if (const char* builtin = names.builtin(without_storage_prefix(token.lexeme))) {
         const std::string_view canonical(builtin);
-        pending.let = canonical == "LET";
-        pending.lambda = canonical == "LAMBDA";
+        pending.let = canonical == kLetFn;
+        pending.lambda = canonical == kLambdaFn;
         replace(token, canonical);
       } else if (const Spelling* param = find_spelling(scope, token.lexeme)) {
         replace(token, param->text);
@@ -1012,15 +1012,6 @@ std::size_t previous_solid(const std::vector<Token>& tokens, std::size_t i) noex
   return tokens.size();
 }
 
-// The token after `i` that is not whitespace.
-std::size_t next_solid(const std::vector<Token>& tokens, std::size_t i) noexcept {
-  ++i;
-  while (i < tokens.size() && tokens[i].kind == TokenKind::Whitespace) {
-    ++i;
-  }
-  return i;
-}
-
 // The names a LET or LAMBDA call opened by a `(` binds so far, or none for any other `(`.
 struct BindingFrame {
   enum class Kind : std::uint8_t { kOther, kLet, kLambda } kind = Kind::kOther;
@@ -1033,10 +1024,10 @@ BindingFrame::Kind binder_kind(const Token& callee) noexcept {
     return BindingFrame::Kind::kOther;
   }
   const std::string_view name = callee.lexeme.substr(callee.lexeme.rfind('.') + 1U);
-  if (strings::case_insensitive_eq(name, "LET")) {
+  if (strings::case_insensitive_eq(name, kLetFn)) {
     return BindingFrame::Kind::kLet;
   }
-  return strings::case_insensitive_eq(name, "LAMBDA") ? BindingFrame::Kind::kLambda : BindingFrame::Kind::kOther;
+  return strings::case_insensitive_eq(name, kLambdaFn) ? BindingFrame::Kind::kLambda : BindingFrame::Kind::kOther;
 }
 
 // True when `lexeme` is a name bound by one of the enclosing LET or LAMBDA calls in `frames`.
@@ -1173,12 +1164,12 @@ std::optional<std::string> reordered_area_corners(std::string_view formula) {
         walk.brackets <= 1) {
       BindingFrame& frame = frames.back();
       const std::size_t before = previous_solid(tokens, i);
-      const std::size_t after = next_solid(tokens, i);
+      const std::size_t after = next_significant(tokens, i);
       const bool optional = walk.brackets == 1 && frame.kind == BindingFrame::Kind::kLambda && before < tokens.size() &&
                             tokens[before].kind == TokenKind::LBracket && after < tokens.size() &&
                             tokens[after].kind == TokenKind::RBracket;
       const std::size_t opener = optional ? previous_solid(tokens, before) : before;
-      const std::size_t closer = optional ? next_solid(tokens, after) : after;
+      const std::size_t closer = optional ? next_significant(tokens, after) : after;
       if ((walk.brackets == 0 || optional) && opener < tokens.size() &&
           (tokens[opener].kind == TokenKind::LParen || tokens[opener].kind == TokenKind::Comma) &&
           closer < tokens.size() && tokens[closer].kind == TokenKind::Comma &&

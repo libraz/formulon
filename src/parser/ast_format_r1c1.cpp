@@ -217,20 +217,10 @@ struct Emitter {
         AppendExternalRef(node, host, out);
         return;
       case NodeKind::UnaryOp:
-        if (node.as_unary_op() == UnaryOp::Percent) {
-          emit(node.as_unary_operand(), out);
-          out.push_back('%');
-        } else {
-          out.push_back(node.as_unary_op() == UnaryOp::Plus ? '+' : '-');
-          emit(node.as_unary_operand(), out);
-        }
+        detail::EmitUnary(node, out, [&](const AstNode& child) { emit(child, out); });
         return;
       case NodeKind::BinaryOp:
-        emit(node.as_binary_operand(0), out);
-        for (std::uint32_t i = 1; i < node.as_binary_arity(); ++i) {
-          out.append(binop_token(node.as_binary_op(i - 1U)));
-          emit(node.as_binary_operand(i), out);
-        }
+        detail::EmitBinary(node, out, [&](const AstNode& child) { emit(child, out); });
         return;
       case NodeKind::RangeOp:
         // A whole column or row is one token in R1C1 (`C8`), so a whole-axis
@@ -246,9 +236,7 @@ struct Emitter {
         detail::EmitCommaList(node.as_union_arity(), out, [&](std::uint32_t i) { emit(node.as_union_child(i), out); });
         return;
       case NodeKind::IntersectOp:
-        emit(node.as_intersect_lhs(), out);
-        out.push_back(' ');
-        emit(node.as_intersect_rhs(), out);
+        detail::EmitIntersect(node, out, [&](const AstNode& child) { emit(child, out); });
         return;
       case NodeKind::ImplicitIntersection:
         if (!IsReferenceShaped(node.as_implicit_intersection_operand())) {
