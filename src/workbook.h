@@ -2215,7 +2215,6 @@ class Workbook {
   ///     exceeds `kMaxPivotCacheRecordCells`.
   ///   * `kPreconditionFailed` as `pivot::build_refreshed_cache`, for a
   ///     numeric or multi-day date group with more items than a field holds.
-  ///   * `kNotImplemented` as `pivot::build_refreshed_cache`.
   ///   * an evaluation error of `ensure_calculated` or of a pivot.
   Expected<void, Error> refresh_pivot_cache(std::uint32_t cache_id, const eval::FunctionRegistry& registry);
 

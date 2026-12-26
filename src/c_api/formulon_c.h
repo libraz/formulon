@@ -9985,9 +9985,7 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_worksheet_source_range(const fm_w
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when (rows - 1) x columns
  *         of the source exceeds the pivot cache record cell limit;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) also when a numeric or multi-day date group of the
- *         cache would hold more items than a field does (context `part=pivot_field_items requested=<n> limit=1048576`);
- *         `FM_STATUS_NOT_IMPLEMENTED` (3) when a numeric group of the cache
- *         has a start, end or interval that is not an integer.
+ *         cache would hold more items than a field does (context `part=pivot_field_items requested=<n> limit=1048576`).
  */
 FM_API fm_status_t fm_workbook_refresh_pivot_cache(fm_workbook_t* wb, uint32_t cache_id);
 

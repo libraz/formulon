@@ -93,10 +93,8 @@ bool same_header(std::string_view a, std::string_view b);
 /// in `context.profile`'s locale, an automatic bound first taking the base's
 /// current minimum or maximum; values outside fall in the first or last item.
 ///
-/// Errors, none of which builds anything: `kNotImplemented` for a years or
-/// multi-day date group whose bounds move and for a blank header in a locale
-/// whose word is unmeasured, and `kPreconditionFailed` for a numeric or
-/// multi-day date range group with more items than a field holds.
+/// Errors, none of which builds anything: `kPreconditionFailed` for a numeric
+/// or multi-day date range group with more items than a field holds.
 Expected<RefreshPlan, Error> build_refreshed_cache(const PivotCache& old, const RefreshSource& source,
                                                    const RefreshContext& context);
 
