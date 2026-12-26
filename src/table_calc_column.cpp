@@ -410,8 +410,7 @@ void Workbook::decide_block_calculated_columns(std::size_t sheet_index, const Me
   Arena root_arena;
   Arena shift_arena;
   for (TableMetadata& table : tables_) {
-    const std::optional<MergeRange> rect =
-        table.sheet_index == sheet_index ? parse_a1_rectangle(table.ref) : std::nullopt;
+    const std::optional<MergeRange> rect = detail::table_rect_on_sheet(table, sheet_index);
     if (!rect.has_value()) {
       continue;
     }

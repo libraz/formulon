@@ -7,15 +7,11 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -44,16 +40,13 @@
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/ast_shift.h"
-#include "parser/parser.h"
 #include "parser/ref_transforms.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_source.h"
-#include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
 #include "sheet_name.h"
 #include "sheet_passthrough.h"
-#include "styles.h"
 #include "table.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -336,6 +329,7 @@ void reregister_three_d_span_owners_after_row_col_edit(const std::vector<eval::C
     if (formula_cell == nullptr || formula_cell->formula_text.empty()) {
       continue;
     }
+    parser_arena.reset();
     const parser::AstNode* root = cell_formula_root(*formula_cell, parser_arena);
     if (root == nullptr) {
       continue;
@@ -400,8 +394,7 @@ void rebase_calculated_columns_for_row_delete(std::vector<TableMetadata>& tables
     return;
   }
   for (TableMetadata& table : tables) {
-    const std::optional<MergeRange> rect =
-        table.sheet_index == sheet_index ? parse_a1_rectangle(table.ref) : std::nullopt;
+    const std::optional<MergeRange> rect = detail::table_rect_on_sheet(table, sheet_index);
     if (!rect.has_value() || (edit.band.has_value() && band_fit(*rect, edit) != BandFit::kInside)) {
       continue;
     }
@@ -786,7 +779,7 @@ std::vector<eval::NameRefKey> erased_names(const std::vector<eval::NameRefKey>& 
   const std::vector<eval::NameRefKey> after = name_record_keys(names);
   std::vector<eval::NameRefKey> erased;
   for (const eval::NameRefKey& key : before) {
-    if (std::find(after.begin(), after.end(), key) == after.end()) {
+    if (!std::binary_search(after.begin(), after.end(), key, name_key_less)) {
       erased.push_back(key);
     }
   }
@@ -824,35 +817,36 @@ std::vector<eval::NameRefKey> rewritten_or_erased_names(const std::vector<NameTe
   return keys;
 }
 
-// The names whose readers' dependencies the edit changes other than by the cell rule, judged on the bodies before
-// the rewrite: a body with a sheet-unqualified reference (it resolves against each reader's sheet) or one whose
-// references do not all translate.
-std::vector<eval::NameRefKey> reshaped_names(const Workbook& wb, const DefinedNameTable& names, std::size_t sheet_index,
-                                             const StructuralEdit& edit) {
+// The record key of every defined name whose parsed body satisfies `pred`, in table order.
+template <typename Pred>
+std::vector<eval::NameRefKey> names_where(const DefinedNameTable& names, Pred pred) {
   std::vector<eval::NameRefKey> keys;
   const DefinedNameTable::BodyReadScope reading(names);
   for (const DefinedName& entry : names.entries()) {
     const parser::AstNode* root = names.parsed_body(entry, &eval::parse_name_body);
-    if (root != nullptr && !eval::references_translate(*root, std::nullopt, sheet_index, edit, wb)) {
+    if (root != nullptr && pred(*root)) {
       keys.push_back(name_ref_key(entry));
     }
   }
   return keys;
 }
 
+// The names whose readers' dependencies the edit changes other than by the cell rule, judged on the bodies before
+// the rewrite: a body with a sheet-unqualified reference (it resolves against each reader's sheet) or one whose
+// references do not all translate.
+std::vector<eval::NameRefKey> reshaped_names(const Workbook& wb, const DefinedNameTable& names, std::size_t sheet_index,
+                                             const StructuralEdit& edit) {
+  return names_where(names, [&](const parser::AstNode& root) {
+    return !eval::references_translate(root, std::nullopt, sheet_index, edit, wb);
+  });
+}
+
 // The names whose body, before the rewrite, names a cell of the edited sheet: their readers recalculate with the
 // edit though their text stays. An unqualified body reference resolves against each reader's sheet and names none.
 std::vector<eval::NameRefKey> names_on_sheet(const Workbook& wb, const DefinedNameTable& names,
                                              std::size_t sheet_index) {
-  std::vector<eval::NameRefKey> keys;
-  const DefinedNameTable::BodyReadScope reading(names);
-  for (const DefinedName& entry : names.entries()) {
-    const parser::AstNode* root = names.parsed_body(entry, &eval::parse_name_body);
-    if (root != nullptr && eval::references_sheet(*root, std::nullopt, sheet_index, wb)) {
-      keys.push_back(name_ref_key(entry));
-    }
-  }
-  return keys;
+  return names_where(
+      names, [&](const parser::AstNode& root) { return eval::references_sheet(root, std::nullopt, sheet_index, wb); });
 }
 
 // A name the edit rewrote or erased changes what its readers compute even where a reader keeps its text and key,
