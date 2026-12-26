@@ -36,11 +36,16 @@ using formulon::SheetPrintSettings;
 constexpr std::uint32_t kWholeSheetColSpanMax = Sheet::kMaxCols - 1U;
 constexpr std::uint32_t kWholeSheetRowSpanMax = Sheet::kMaxRows - 1U;
 
+/// First break whose index is not below `index`: the one at `index` when present, else the insertion point.
+std::vector<ManualBreak>::iterator find_break(std::vector<ManualBreak>& breaks, std::uint32_t index) {
+  return std::lower_bound(breaks.begin(), breaks.end(), index,
+                          [](const ManualBreak& entry, std::uint32_t key) { return entry.id < key; });
+}
+
 /// Upserts a manual break into an axis vector, keeping it sorted by index.
 fm_status_t upsert_break(std::vector<ManualBreak>& breaks, std::uint32_t index, std::uint32_t first, std::uint32_t last,
                          bool manual) {
-  const auto pos = std::lower_bound(breaks.begin(), breaks.end(), index,
-                                    [](const ManualBreak& entry, std::uint32_t key) { return entry.id < key; });
+  const auto pos = find_break(breaks, index);
   if (pos != breaks.end() && pos->id == index) {
     pos->min = first;
     pos->max = last;
@@ -63,8 +68,7 @@ fm_status_t upsert_break(std::vector<ManualBreak>& breaks, std::uint32_t index, 
 
 /// Erases the break at `index`; a no-op when the axis has none there.
 void erase_break(std::vector<ManualBreak>& breaks, std::uint32_t index) {
-  const auto pos = std::lower_bound(breaks.begin(), breaks.end(), index,
-                                    [](const ManualBreak& entry, std::uint32_t key) { return entry.id < key; });
+  const auto pos = find_break(breaks, index);
   if (pos != breaks.end() && pos->id == index) {
     breaks.erase(pos);
   }
