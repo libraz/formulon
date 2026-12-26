@@ -315,8 +315,12 @@ Expected<ClearGroupEditCheck, Error> prepare_clear_date_group(const Workbook& wb
                                                               std::size_t field) {
   ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
   const PivotCache& cache = *wb.pivot_caches()[target.cache];
-  ASSIGN_OR_RETURN(GroupRun run, group_run(cache, target.base));
-  return ClearGroupEditCheck{target, run, run.count != 0U};
+  const bool grouped = date_group_periods(cache, target.base, wb.date1904()) != 0U;
+  GroupRun run;
+  if (grouped) {
+    ASSIGN_OR_RETURN(run, group_run(cache, target.base));
+  }
+  return ClearGroupEditCheck{target, run, grouped};
 }
 
 Expected<ClearGroupEditCheck, Error> prepare_clear_numeric_group(const Workbook& wb, std::size_t sheet,

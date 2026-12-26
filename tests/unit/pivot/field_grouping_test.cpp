@@ -1149,6 +1149,33 @@ TEST(FieldGrouping, ClearDateGroupRestoresTheBaseWhereItsGroupsWere) {
   EXPECT_FALSE(static_cast<bool>(clear_date_group(wb, 0U, 1U, 9U)));
 }
 
+TEST(FieldGrouping, ClearDateGroupLeavesAGroupingThatIsNotByDate) {
+  Workbook wb = DateWorkbook(1U);
+  // Region grouped by hand into a second field, as Excel saves a text grouping.
+  FieldGroup regions;
+  regions.base = 0U;
+  regions.kind = GroupKind::Discrete;
+  regions.discrete_map = {0U};
+  regions.group_items = {Value::text("Group1")};
+  PivotCache& cache = *wb.mutable_pivot_caches().front();
+  cache.mutable_fields().push_back(GroupField("Region2", regions));
+  PivotTable& table = *wb.sheet(0).mutable_pivot_tables()[0];
+  PivotField region2;
+  region2.source_name = "Region2";
+  region2.axis = PivotAxis::None;
+  table.mutable_fields().push_back(std::move(region2));
+
+  const Expected<bool, Error> checked = check_clear_date_group(wb, 0U, 0U, 0U);
+  ASSERT_TRUE(static_cast<bool>(checked));
+  EXPECT_FALSE(checked.value());
+  ASSERT_TRUE(static_cast<bool>(clear_date_group(wb, 0U, 0U, 4U)));
+  ASSERT_TRUE(static_cast<bool>(clear_date_group(wb, 0U, 0U, 0U)));
+  ASSERT_EQ(cache.fields().size(), 5U);
+  ASSERT_TRUE(cache.fields()[4].field_group.has_value());
+  EXPECT_EQ(cache.fields()[4].field_group->kind, GroupKind::Discrete);
+  EXPECT_EQ(table.fields().size(), 5U);
+}
+
 TEST(FieldGrouping, ClearDateGroupRemovesTheFormatsOnItsGroupFields) {
   Workbook wb = DateWorkbook(1U);
   ASSERT_TRUE(static_cast<bool>(set_date_group(wb, 0U, 0U, kDateField, kMonths | kYears, CalendarSystem::Gregorian, 1U,
