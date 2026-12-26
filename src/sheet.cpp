@@ -504,7 +504,7 @@ void Sheet::write_cached_value(std::uint32_t row, std::uint32_t col, Value v, bo
   RowCells& row_cells = rows_[row];
   Cell& slot = row_cells.ensure(col);
   set_cell_cached_value_locked(slot, std::move(v));
-  if (calculated && slot.uncalculated_since_entry) {
+  if (calculated) {
     slot.uncalculated_since_entry = false;
   }
   cell_enumeration_revision_.bump();
@@ -653,9 +653,16 @@ void Sheet::set_cell_show_phonetic(std::uint32_t row, std::uint32_t col, bool sh
   }
 }
 
-XfMap Sheet::constant_xf_map(std::uint32_t xf) noexcept {
-  return XfMap::all_to(xf);
+namespace {
+
+// The part of `run` inside `[first, end)`, as a `[from, to)` piece.
+std::pair<std::uint32_t, std::uint64_t> clamped_run_piece(const StyleRun& run, std::uint32_t first,
+                                                          std::uint64_t end) noexcept {
+  return {std::max<std::uint32_t>(run.first, first),
+          std::min<std::uint64_t>(static_cast<std::uint64_t>(run.last) + 1U, end)};
 }
+
+}  // namespace
 
 void Sheet::set_cell_xf_index(std::uint32_t row, std::uint32_t col, std::uint32_t xf_index) {
   // A style write into a spill phantom must not clear the region.
@@ -696,7 +703,7 @@ void Sheet::restore_cell_style(std::uint32_t row, std::uint32_t col, std::uint32
       return;
     }
   }
-  apply_style_runs_locked(row, col, static_cast<std::uint64_t>(col) + 1U, constant_xf_map(xf_index));
+  apply_style_runs_locked(row, col, static_cast<std::uint64_t>(col) + 1U, XfMap::all_to(xf_index));
 }
 
 std::optional<StyleSlot> Sheet::cell_style_at(std::uint32_t row, std::uint32_t col) const {
@@ -720,7 +727,7 @@ bool Sheet::has_cell_or_style_locked(std::uint32_t row, std::uint32_t col) const
 
 std::size_t Sheet::set_style_runs(std::uint32_t row, std::uint32_t first, std::uint64_t end, std::uint32_t xf) {
   const WriteLock guard(*this);
-  return apply_style_runs_locked(row, first, end, constant_xf_map(xf));
+  return apply_style_runs_locked(row, first, end, XfMap::all_to(xf));
 }
 
 void Sheet::clear_style_runs(std::uint32_t row, std::uint32_t first, std::uint64_t end) {
@@ -745,8 +752,7 @@ std::size_t Sheet::remap_style_runs(std::uint32_t row, std::uint32_t first, std:
   std::vector<std::pair<std::uint32_t, std::uint64_t>> pieces;
   const auto [lo, hi] = it->second.runs_in(first, end);
   for (const StyleRun* run = lo; run != hi; ++run) {
-    pieces.emplace_back(std::max<std::uint32_t>(run->first, first),
-                        std::min<std::uint64_t>(static_cast<std::uint64_t>(run->last) + 1U, end));
+    pieces.push_back(clamped_run_piece(*run, first, end));
   }
   std::size_t added = 0U;
   for (const auto& [from, to] : pieces) {
@@ -787,7 +793,7 @@ std::size_t Sheet::apply_planned_run(std::uint32_t row, std::uint32_t first, std
   }
   std::size_t added = 0U;
   for (const auto& [from, to] : gaps) {
-    added += apply_style_runs_locked(row, from, to, constant_xf_map(xf));
+    added += apply_style_runs_locked(row, from, to, XfMap::all_to(xf));
   }
   cell_enumeration_revision_.bump();
   return added;
@@ -865,8 +871,7 @@ void Sheet::drop_unobservable_default_runs_locked(std::uint32_t row, RowCells& c
   const auto [lo, hi] = cells.runs_in(first, end);
   for (const StyleRun* run = lo; run != hi; ++run) {
     if (run->xf == 0U) {
-      zero.emplace_back(std::max<std::uint32_t>(run->first, first),
-                        std::min<std::uint64_t>(static_cast<std::uint64_t>(run->last) + 1U, end));
+      zero.push_back(clamped_run_piece(*run, first, end));
     }
   }
   std::vector<std::pair<std::uint32_t, std::uint64_t>> drop;
@@ -896,7 +901,7 @@ void Sheet::demote_locked(std::uint32_t row, std::uint32_t col) {
     return;
   }
   if (const std::optional<std::uint32_t> owned = it->second.demote(col)) {
-    apply_style_runs_locked(row, col, static_cast<std::uint64_t>(col) + 1U, constant_xf_map(*owned));
+    apply_style_runs_locked(row, col, static_cast<std::uint64_t>(col) + 1U, XfMap::all_to(*owned));
   }
   cell_enumeration_revision_.bump();
 }
@@ -1128,11 +1133,7 @@ std::vector<CellRichValue> Sheet::rich_values() const {
 Value Sheet::resolve_cell_value(std::uint32_t row, std::uint32_t col) const noexcept {
   const ReadLock guard(*this);
   if (const SpillRegion* covering = spill_region_covering_locked(row, col); covering != nullptr) {
-    const std::uint32_t r_off = row - covering->anchor_row;
-    const std::uint32_t c_off = col - covering->anchor_col;
-    const std::size_t index =
-        static_cast<std::size_t>(r_off) * static_cast<std::size_t>(covering->cols) + static_cast<std::size_t>(c_off);
-    return covering->cells[index];
+    return covering->cells[SpillCellIndex(*covering, row, col)];
   }
   if (const Cell* c = cell_at_locked(row, col); c != nullptr) {
     return c->cached_value;

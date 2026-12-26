@@ -701,13 +701,13 @@ void Sheet::inherit_inserted_formatting_locked(const StructuralEdit& edit) {
     if (edit.row_axis) {
       for (const Piece& piece : source_row_pieces(edit.band->first, static_cast<std::uint64_t>(edit.band->last) + 1U)) {
         for (std::uint32_t row = edit.index; row < end; ++row) {
-          apply_style_runs_locked(row, piece.first, piece.end, constant_xf_map(piece.xf));
+          apply_style_runs_locked(row, piece.first, piece.end, XfMap::all_to(piece.xf));
         }
       }
       return;
     }
     for (const auto& [row, xf_index] : source_col_styles(edit.band->first, edit.band->last)) {
-      apply_style_runs_locked(row, edit.index, end, constant_xf_map(xf_index));
+      apply_style_runs_locked(row, edit.index, end, XfMap::all_to(xf_index));
     }
     return;
   }
@@ -733,7 +733,7 @@ void Sheet::inherit_inserted_formatting_locked(const StructuralEdit& edit) {
     }
     for (const Piece& piece : source_row_pieces(0U, kMaxCols)) {
       for (std::uint32_t row = edit.index; row < end; ++row) {
-        apply_style_runs_locked(row, piece.first, piece.end, constant_xf_map(piece.xf));
+        apply_style_runs_locked(row, piece.first, piece.end, XfMap::all_to(piece.xf));
       }
     }
     return;
@@ -754,7 +754,7 @@ void Sheet::inherit_inserted_formatting_locked(const StructuralEdit& edit) {
     layout_.columns.insert(span + 1, entry);
   }
   for (const auto& [row, xf_index] : source_col_styles(0U, kMaxRows - 1U)) {
-    apply_style_runs_locked(row, edit.index, end, constant_xf_map(xf_index));
+    apply_style_runs_locked(row, edit.index, end, XfMap::all_to(xf_index));
   }
 }
 
@@ -883,7 +883,7 @@ void Sheet::edit_cells_in_band(const StructuralEdit& edit) {
   for (const auto& [line, xf_index] : edge_xfs) {
     const std::uint32_t row = edit.row_axis ? edge : line;
     const std::uint32_t col = edit.row_axis ? line : edge;
-    apply_style_runs_locked(row, col, static_cast<std::uint64_t>(col) + 1U, constant_xf_map(xf_index));
+    apply_style_runs_locked(row, col, static_cast<std::uint64_t>(col) + 1U, XfMap::all_to(xf_index));
   }
   finalize_structural_edit_locked(edit);
 }

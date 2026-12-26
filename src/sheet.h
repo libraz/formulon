@@ -1663,9 +1663,6 @@ class Sheet {
   /// Caller must hold `spill_mutex_`.
   void inherit_inserted_formatting_locked(const StructuralEdit& edit);
 
-  /// The constant map onto `xf`.
-  static XfMap constant_xf_map(std::uint32_t xf) noexcept;
-
   /// `cell_style_at` body; assumes `spill_mutex_` is held.
   std::optional<StyleSlot> cell_style_at_locked(std::uint32_t row, std::uint32_t col) const noexcept;
 
