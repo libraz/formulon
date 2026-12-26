@@ -3,11 +3,15 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 import unittest
 from contextlib import ExitStack
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from tools.oracle import workbook_case_schema
 from tools.oracle.drivers import _locale, base, cell_result, macos_excel, windows_excel
 from tools.oracle.drivers.excel_alerts import alerts_off
 
@@ -1075,6 +1079,53 @@ class MacPrintPathTest(unittest.TestCase):
                 {"id": "c", "sheets": {"Sheet1": {}}}, {"sheet": "Sheet1", "page_setup": {"scale": 50}}
             )
         self.assertEqual(order, ["font", "page_setup", "content", "read", "close"])
+
+
+class MacWorkbookBlockRefusalTest(unittest.TestCase):
+    _ROUNDTRIP = {"base_case": "b", "edits": []}
+
+    def setUp(self) -> None:
+        self.oracle = object.__new__(macos_excel.ExcelOracle)
+        self.printed = []
+        patcher = patch.object(
+            macos_excel.ExcelOracle, "_run_print_case", lambda _self, case, _spec: self.printed.append(case["id"]) or {}
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_every_schema_block_is_captured_or_refused_by_name(self) -> None:
+        captured = set(macos_excel._MAC_WORKBOOK_BLOCKS)
+        refused = set(macos_excel._MAC_BLOCK_REFUSALS)
+        self.assertEqual(captured | refused, set(workbook_case_schema.FEATURE_BLOCKS))
+        self.assertFalse(captured & refused)
+
+    def test_a_roundtrip_only_case_is_refused(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, r"round-trip.*roundtrip goldens.*'rt'"):
+            self.oracle.run_workbook_case({"id": "rt", "sheets": {}, "roundtrip": self._ROUNDTRIP})
+
+    def test_a_captured_block_beside_a_refused_one_refuses_the_case(self) -> None:
+        case = {"id": "mix", "sheets": {}, "print": {"sheet": "Sheet1"}, "roundtrip": self._ROUNDTRIP}
+        with self.assertRaisesRegex(RuntimeError, r"roundtrip goldens.*'mix'"):
+            self.oracle.run_workbook_case(case)
+        self.assertEqual(self.printed, [])
+
+    def test_two_refused_blocks_are_both_named(self) -> None:
+        case = {"id": "pr", "sheets": {}, "pivot": {}, "roundtrip": self._ROUNDTRIP}
+        with self.assertRaisesRegex(RuntimeError, r"PivotTable.*round-trip.*pivot/roundtrip goldens"):
+            self.oracle.run_workbook_case(case)
+
+    def test_the_driver_loads_as_a_top_level_module(self) -> None:
+        # tools/oracle/driver.py and tools/dev/xlsb_func_id_harvest.py import `drivers.macos_excel` this way.
+        oracle_dir = str(Path(macos_excel.__file__).resolve().parent.parent)
+        code = f"import sys; sys.path.insert(0, {oracle_dir!r}); from drivers.macos_excel import ExcelOracle"
+        done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_a_print_case_is_captured_and_a_no_feature_case_is_empty(self) -> None:
+        self.assertEqual(self.oracle.run_workbook_case({"id": "p", "sheets": {}, "print": {"sheet": "Sheet1"}}), {})
+        self.assertEqual(self.printed, ["p"])
+        self.assertEqual(self.oracle.run_workbook_case({"id": "smoke", "sheets": {}}), {})
+        self.assertEqual(self.printed, ["p"])
 
 
 class _AlertApp:

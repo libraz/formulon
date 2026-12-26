@@ -40,7 +40,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 # Local imports -- accept both `python3 tools/oracle/workbook_case_schema.py`
 # (no package) and `python3 -m tools.oracle.workbook_case_schema`.
@@ -527,6 +527,15 @@ def _validate_print_block(raw: Any, where: str) -> None:
                     raise ValidationError(f"{where}/manual_breaks/cols/{i}: expected a column letter, got {col!r}")
 
 
+# The optional feature blocks a case may carry, each with its validator.
+_FEATURE_VALIDATORS: Dict[str, Callable[[Any, str], None]] = {
+    "pivot": _validate_pivot_block,
+    "print": _validate_print_block,
+    "roundtrip": _validate_roundtrip_block,
+}
+FEATURE_BLOCKS = tuple(_FEATURE_VALIDATORS)
+
+
 def _validate_case_entry(case: Any, where: str) -> str:
     """Validates one workbook case and returns its id."""
 
@@ -547,14 +556,16 @@ def _validate_case_entry(case: Any, where: str) -> str:
         _validate_hidden_list(case["hidden_columns"], f"{where}/hidden_columns", label="column letter")
     if "hidden_rows" in case and case["hidden_rows"] is not None:
         _validate_hidden_list(case["hidden_rows"], f"{where}/hidden_rows", label="1-based row number")
-    if "pivot" in case and case["pivot"] is not None:
-        _validate_pivot_block(case["pivot"], f"{where}/pivot")
-    if "print" in case and case["print"] is not None:
-        _validate_print_block(case["print"], f"{where}/print")
-    if "roundtrip" in case and case["roundtrip"] is not None:
-        _validate_roundtrip_block(case["roundtrip"], f"{where}/roundtrip")
+    for block in feature_blocks(case):
+        _FEATURE_VALIDATORS[block](case[block], f"{where}/{block}")
 
     return cid
+
+
+def feature_blocks(case: Dict[str, Any]) -> List[str]:
+    """The feature blocks `case` carries, in schema order."""
+
+    return [block for block in FEATURE_BLOCKS if case.get(block) is not None]
 
 
 def validate_case_json(doc: Any) -> List[str]:

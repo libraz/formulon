@@ -55,6 +55,13 @@ from .base import (
 )
 from .excel_alerts import alerts_off
 
+# tools/oracle/driver.py and tools/dev scripts load this module as the top-level `drivers.macos_excel`, with
+# tools/oracle on sys.path, where a parent-relative import does not resolve.
+try:
+    from ..workbook_case_schema import feature_blocks
+except ImportError:
+    from workbook_case_schema import feature_blocks  # type: ignore
+
 try:
     import xlwings as xw  # type: ignore
 except ImportError as exc:  # pragma: no cover - exercised on minimal CI hosts
@@ -238,6 +245,15 @@ _error_constant = case_sheet.error_constant
 _resolve_print_sheet = case_sheet.resolve_print_sheet
 _normalise_print_area = case_sheet.normalise_print_area
 _PRINT_ORIENTATIONS = case_sheet.PRINT_ORIENTATIONS
+
+# Workbook-case feature blocks this driver captures; every other schema block has a refusal, so the generator skips
+# such a case instead of writing a golden without that block's expect.
+_MAC_WORKBOOK_BLOCKS = frozenset({"print"})
+_MAC_BLOCK_REFUSALS = {
+    # No PivotCaches API comparable to Windows COM.
+    "pivot": "macOS Excel cannot reliably drive PivotTable automation",
+    "roundtrip": "the macOS driver does not capture round-trip workbook cases",
+}
 _repaginate = case_sheet.repaginate
 _classify_python_scalar = cell_result.classify_python_scalar
 _array_cell_from_scalar = cell_result.array_cell_from_scalar
@@ -641,25 +657,17 @@ class ExcelOracle(OracleDriver):
         variant, not a gate, so a partial implementation is acceptable.
         """
 
-        print_spec = case.get("print")
-        if isinstance(print_spec, dict):
-            return self._run_print_case(case, print_spec)
-
-        pivot_spec = case.get("pivot")
-        if not isinstance(pivot_spec, dict):
-            # Both feature blocks are optional in the case schema (see
-            # tests/oracle/cases_wb/README.md); a no-feature case --
-            # typically a schema smoke -- yields an empty expect block.
-            return {}
-        # The macOS object model does not expose a stable PivotCaches API
-        # comparable to Windows COM. Rather than emit a divergent golden,
-        # surface a clear skip so the operator runs the Windows primary
-        # for pivot goldens.
-        raise RuntimeError(
-            "macOS Excel cannot reliably drive PivotTable automation; "
-            "generate pivot goldens on the Windows primary target "
-            f"(case {case.get('id')!r})"
-        )
+        blocks = feature_blocks(case)
+        refused = [block for block in blocks if block not in _MAC_WORKBOOK_BLOCKS]
+        if refused:
+            reasons = "; ".join(_MAC_BLOCK_REFUSALS[block] for block in refused)
+            raise RuntimeError(
+                f"{reasons}; generate {'/'.join(refused)} goldens on the Windows primary target (case {case.get('id')!r})"
+            )
+        if "print" in blocks:
+            return self._run_print_case(case, case["print"])
+        # Every feature block is optional in the case schema; a no-feature case (a schema smoke) has an empty expect.
+        return {}
 
     def _run_print_case(self, case: Dict[str, Any], print_spec: Dict[str, Any]) -> Dict[str, Any]:
         """Builds the case workbook and reads back Excel's pagination.
