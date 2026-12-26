@@ -163,7 +163,7 @@ void EmitSheetTable(std::vector<std::uint8_t>& out, const ExternalBook& book, st
     }
     emit_record(out, static_cast<std::uint16_t>(type), p);
   }
-  emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtEndExternTable), ByteSpan{});
+  emit_empty_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtEndExternTable));
 }
 
 }  // namespace
@@ -205,7 +205,7 @@ std::vector<std::uint8_t> build_external_link_bin(const Workbook& wb, const Exte
     emit_xlwidestring(p, ids.absolute);
     emit_xlwidestring(p, ids.relative);
     emit_record(out, kBrtAlternateUrls, p);
-    emit_record(out, kAcEnd, ByteSpan{});
+    emit_empty_record(out, kAcEnd);
   }
 
   p.clear();
@@ -223,7 +223,7 @@ std::vector<std::uint8_t> build_external_link_bin(const Workbook& wb, const Exte
     EmitNameFormula(p, CachedName(book, i));
     emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtExternNameFmla), p);
     emit_record(out, kBrtExternNameBits, ByteSpan{kNameBitsPayload, sizeof(kNameBitsPayload)});
-    emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtExternNameEnd), ByteSpan{});
+    emit_empty_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtExternNameEnd));
   }
 
   const std::vector<std::uint64_t> keys = book.sorted_cell_keys();
@@ -235,7 +235,7 @@ std::vector<std::uint8_t> build_external_link_bin(const Workbook& wb, const Exte
     EmitSheetTable(out, book, sheet, keys.data() + (lo - keys.begin()), keys.data() + (hi - keys.begin()));
   }
 
-  emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtEndExternalBook), ByteSpan{});
+  emit_empty_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtEndExternalBook));
   return out;
 }
 
