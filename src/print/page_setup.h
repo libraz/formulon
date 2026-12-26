@@ -51,11 +51,9 @@ bool is_known_paper_size(std::uint32_t paper_size) noexcept;
 
 /// Resolves an OOXML `paperSize` code to physical portrait dimensions.
 ///
-/// Recognised codes: 1 (Letter), 5 (Legal), 8 (A3), 9 (A4), 11 (A5),
-/// 12 (B4, JIS), 13 (B5, JIS), 70 (A6). The JIS B-series sizes are their
-/// own standard, distinct from ISO B4/B5. Any unrecognised code falls
-/// back to A4, matching Excel's behaviour of treating an unknown printer
-/// paper as the locale default.
+/// Recognised codes: 1-65, 67, 68 and 70 (A6), each laid out on its own
+/// size; 12 and 13 are the JIS B4 / B5 sizes. Any other code, 66 (A2)
+/// included, falls back to A4.
 PaperDimensions resolve_paper_dimensions(std::uint32_t paper_size) noexcept;
 
 /// Computes the printable body area for a page.
