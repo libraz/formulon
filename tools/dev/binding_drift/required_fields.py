@@ -54,7 +54,7 @@ BASELINES = REPO_ROOT / "tools" / "api" / "required_field_baselines.json"
 PENDING = REPO_ROOT / "tools" / "api" / "required_field_pending.json"
 
 #: The number of rows of `required_field_pending.json`; it only goes down.
-PENDING_CEILING = 98
+PENDING_CEILING = 128
 
 #: The C struct the completeness check leaves to `patch_reads.EXCEPTION`, whose type name is pending.
 PREVIEW_EXCEPTION = _PATCH_READS_EXCEPTION[0]
@@ -261,33 +261,54 @@ def _facade_scope():
 
 
 def c_records(header: str) -> Tuple[Dict[str, CTypedef], Dict[str, Tuple[str, ...]]]:
-    """`(structs, {C function: whole-record parameter types})`."""
+    """`(structs, {C function: whole-record parameter types})`; a `_patch_t` parameter is listed apart in
+    `c_patch_takers`."""
+    structs, takes, _patched = _c_record_params(header)
+    return structs, takes
+
+
+def c_patch_takers(header: str) -> Set[str]:
+    """The C functions that take a `_patch_t` record and no whole one."""
+    _structs, takes, patched = _c_record_params(header)
+    return patched - set(takes)
+
+
+def _c_record_params(header: str) -> Tuple[Dict[str, CTypedef], Dict[str, Tuple[str, ...]], Set[str]]:
     functions, typedefs = parse_header(header)
     structs = {t.name: t for t in typedefs if t.kind == "struct"}
     takes: Dict[str, Tuple[str, ...]] = {}
+    patched: Set[str] = set()
     for fn in functions:
-        found = tuple(
+        records = [
             p.base_type
             for p in fn.params
             if p.pointer_depth == 1
             and p.ctype.startswith("const ")
             and p.base_type in structs
-            and not p.base_type.endswith("_patch_t")
             and not p.name.startswith("out_")
             and p.base_type not in _OPAQUE_FIELD_TYPES
-        )
+        ]
+        found = tuple(t for t in records if not t.endswith("_patch_t"))
         if found:
             takes[fn.name] = found
-    return structs, takes
+        if len(found) < len(records):
+            patched.add(fn.name)
+    return structs, takes, patched
 
 
 def whole_params(ledger: Ledger, dts: Dts, header: str) -> List[Param]:
-    """Every JS parameter that takes records whole, of the ops whose C function takes one."""
+    """Every JS parameter that takes records whole, of the ops whose C function takes one. An op whose C
+    function takes only a `_patch_t` still takes whole each JS parameter rooted in `role: input` records; its
+    `c_structs` is empty, so completeness leaves that C struct to the patch rules."""
     fs = _facade_scope()
     _structs, takes = c_records(header)
+    patch_takers = c_patch_takers(header)
     out: List[Param] = []
     for key, entry in sorted(ledger.entries.items()):
-        if not isinstance(entry, dict) or entry.get("kind") != "op" or entry.get("c") not in takes:
+        if not isinstance(entry, dict) or entry.get("kind") != "op":
+            continue
+        c_name = entry.get("c")
+        if c_name not in takes and c_name not in patch_takers:
             continue
         for call in fs.qualified(entry, "js", ledger.collections):
             cls, method = call.split(".", 1)
@@ -296,8 +317,10 @@ def whole_params(ledger: Ledger, dts: Dts, header: str) -> List[Param]:
                 continue
             for position, (name, type_text) in enumerate(member.params):
                 roots = tuple(dts.refs(type_text))
+                if c_name in patch_takers:
+                    roots = tuple(r for r in roots if dts.records[r.name].get("role") == "input")
                 if roots:
-                    out.append(Param(key, call, position, name, roots, takes[entry["c"]]))
+                    out.append(Param(key, call, position, name, roots, takes.get(c_name, ())))
     return out
 
 

@@ -182,6 +182,17 @@ class DerivationRulesTest(unittest.TestCase):
         rows = {"user_data": {"c": "user_data", "surfaces": ["c"]}}
         self.assertEqual(rf.classify_c_field(s, index, keys(name="string"), lambda _k: {}, rows=rows), ("c-only", ()))
 
+    def test_a_patch_record_parameter_is_listed_apart(self) -> None:
+        header = """
+typedef struct { int32_t x; } fm_box_t;
+typedef struct { int32_t x; } fm_box_patch_t;
+FM_API fm_status_t fm_whole(const fm_box_t* box);
+FM_API fm_status_t fm_patched(const fm_box_patch_t* patch);
+FM_API fm_status_t fm_both(const fm_box_t* box, const fm_box_patch_t* patch);
+"""
+        self.assertEqual(rf.c_records(header)[1], {"fm_whole": ("fm_box_t",), "fm_both": ("fm_box_t",)})
+        self.assertEqual(rf.c_patch_takers(header), {"fm_patched"})
+
 
 PYTHON = """
 from dataclasses import dataclass, field

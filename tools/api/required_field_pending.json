@@ -2,6 +2,126 @@
   "note": "Required-field cases of tools/api/required_field_cases.json a binding does not refuse yet, as {case, binding}. A suite fails a row here whose call now throws the expected TypeError; the row count is PENDING_CEILING in tools/dev/binding_drift/required_fields.py and only goes down. A release fails while this file exists (tools/api/gen_required_field_cases.py --release).",
   "pending": [
     {
+      "case": "Chart.addSeries input.categories.kind",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.categories.kind",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.categories.kind",
+      "binding": "py"
+    },
+    {
+      "case": "Chart.addSeries input.categories.kind (omit)",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.categories.kind (omit)",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.name.kind",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.name.kind",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.name.kind",
+      "binding": "py"
+    },
+    {
+      "case": "Chart.addSeries input.name.kind (omit)",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.name.kind (omit)",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.size.kind",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.size.kind",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.size.kind",
+      "binding": "py"
+    },
+    {
+      "case": "Chart.addSeries input.size.kind (omit)",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.size.kind (omit)",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.values.kind",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.values.kind",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.values.kind",
+      "binding": "py"
+    },
+    {
+      "case": "Chart.addSeries input.values.kind (omit)",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.values.kind (omit)",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.x.kind",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.x.kind",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.x.kind",
+      "binding": "py"
+    },
+    {
+      "case": "Chart.addSeries input.x.kind (omit)",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.x.kind (omit)",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.y.kind",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.y.kind",
+      "binding": "native"
+    },
+    {
+      "case": "Chart.addSeries input.y.kind",
+      "binding": "py"
+    },
+    {
+      "case": "Chart.addSeries input.y.kind (omit)",
+      "binding": "wasm"
+    },
+    {
+      "case": "Chart.addSeries input.y.kind (omit)",
+      "binding": "native"
+    },
+    {
       "case": "Sheet.addDataTable spec.columnInput.col (omit)",
       "binding": "wasm"
     },

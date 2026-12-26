@@ -605,6 +605,21 @@
         }
       }
     },
+    "ChartDataSourceFieldsInput": {
+      "js": {
+        "kind": {
+          "$enum": "ChartSourceKind.Ref"
+        },
+        "formula": "Sheet1!$A$1:$A$2"
+      },
+      "py": {
+        "$record": "ChartDataSourceFieldsInput",
+        "kind": {
+          "$enum": "ChartSourceKind.REF"
+        },
+        "formula": "Sheet1!$A$1:$A$2"
+      }
+    },
     "ChartInput": {
       "js": {
         "type": {
@@ -638,6 +653,15 @@
     },
     "ChartPreviewOverridesInput": {
       "js": {}
+    },
+    "ChartSeriesInput": {
+      "js": {
+        "values": "Sheet1!$B$1:$B$2"
+      },
+      "py": {
+        "$record": "ChartSeriesInput",
+        "values": "Sheet1!$B$1:$B$2"
+      }
     },
     "ChartTitleFieldsInput": {
       "js": {
@@ -1156,6 +1180,110 @@
     }
   },
   "calls": {
+    "Chart.addSeries": {
+      "target": "chart",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "chart",
+        "call": "Chart.add_series",
+        "args": [
+          0,
+          null
+        ]
+      },
+      "paths": {
+        "x": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Scatter"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.SCATTER"
+                  }
+                ]
+              }
+            ]
+          },
+          "records": {
+            "ChartSeriesInput": {
+              "js": {
+                "y": "Sheet1!$B$1:$B$2"
+              },
+              "py": {
+                "$record": "ChartSeriesInput",
+                "y": "Sheet1!$B$1:$B$2"
+              }
+            }
+          }
+        },
+        "y": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Scatter"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.SCATTER"
+                  }
+                ]
+              }
+            ]
+          },
+          "records": {
+            "ChartSeriesInput": {
+              "js": {},
+              "py": {
+                "$record": "ChartSeriesInput"
+              }
+            }
+          }
+        },
+        "size": {
+          "outcome": {
+            "js": {
+              "type": "FormulonError",
+              "message": "Chart.addSeries The plot has no such series input"
+            },
+            "py": {
+              "type": "InvalidArgumentError",
+              "message": "[INVALID_ARGUMENT] Chart.add_series The plot has no such series input"
+            }
+          }
+        }
+      }
+    },
     "Chart.getPreview": {
       "target": "chart",
       "args": [
