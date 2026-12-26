@@ -157,6 +157,28 @@ struct CycleCellState {
   bool kept = false;
 };
 
+/// First-visit FIFO of cells: `seen` holds every cell pushed, `queue` the same cells in push order, walked by index.
+struct CellWorklist {
+  std::unordered_set<CellNodeId, CellNodeIdHash> seen;
+  std::vector<CellNodeId> queue;
+
+  CellWorklist() = default;
+  /// Starts the walk at `start`.
+  explicit CellWorklist(CellNodeId start) { push(start); }
+
+  /// Queues `cell` on its first visit; returns whether it was new.
+  bool push(CellNodeId cell) {
+    if (!seen.insert(cell).second) {
+      return false;
+    }
+    queue.push_back(cell);
+    return true;
+  }
+};
+
+/// Whether the non-empty spill `footprint` overlaps the rectangle `range`.
+bool spill_intersects_range(const SpillFootprint& footprint, const CellRangeDependency& range) noexcept;
+
 /// Single-threaded incremental recalc orchestrator. Owned 1:1 by a
 /// `Workbook`; not copyable, not movable across workbooks.
 ///
@@ -456,7 +478,7 @@ class RecalcEngine {
                           const ExtractedDeps& deps) const;
 
   /// Consumes registered formula candidates and reports whether any lies on a cycle.
-  bool resolve_closure_candidates(const Workbook& workbook);
+  bool resolve_closure_candidates();
 
   /// Drops registered formula candidates without examining them.
   void discard_closure_candidates();
@@ -702,6 +724,8 @@ class RecalcEngine {
   /// `sheet` (the cell's sheet, before any write to it) holds one anchored there.
   void mark_observers_dirty_locked(CellNodeId cell, const Sheet* sheet);
   bool should_count_dirty_mark_locked() const noexcept;
+  /// Counts one edit-driven dirty mark unless marks are uncounted on this thread.
+  void count_dirty_mark_locked() noexcept;
   void reset_graph_locked();
   std::vector<CellNodeId> dependents_of_names_locked(const std::vector<NameRefKey>& names) const;
   std::vector<CellNodeId> dependents_of_tables_locked(const std::vector<std::string>& tables) const;
@@ -726,6 +750,9 @@ class RecalcEngine {
 
   /// Consumes candidates while `mutex_` is held.
   bool resolve_closure_candidates_locked();
+
+  /// Drops the registered formula candidates and the overflow mark while `mutex_` is held.
+  void clear_closure_candidates_locked();
 
   /// Checks the graph for a cycle while `mutex_` is held.
   bool has_graph_cycle_locked(bool count_visits = false) const;
@@ -824,9 +851,7 @@ class RecalcEngine {
     /// from a previous dynamic-read wave. The candidate relationship is
     /// intentionally ephemeral: only the exact spill footprint discovered
     /// after evaluation is installed in the persistent graph.
-    bool seed_pending_candidates(const FunctionRegistry& registry,
-                                 std::unordered_set<CellNodeId, CellNodeIdHash>& closure,
-                                 std::vector<CellNodeId>& bfs_queue);
+    bool seed_pending_candidates(const FunctionRegistry& registry, CellWorklist& closure);
 
     /// Marks the readers the last `end_wave` found stale dirty.
     void mark_stale_dirty();
@@ -945,6 +970,16 @@ class RecalcEngine {
   bool volatile_hit_locked(CellNodeId cell) const { return volatile_reads_.contains(cell); }
   bool volatile_hit_in_range_locked(std::uint16_t sheet_id, const DeclaredRect& rect) const {
     return volatile_reads_.any_in(sheet_id, rect);
+  }
+
+  /// Calls `fn` with each cyclic component of the condensation of `nodes`.
+  template <typename Fn>
+  void for_each_cyclic_component(const std::vector<CellNodeId>& nodes, Fn&& fn) const {
+    for (const ComponentCells component : graph_.tarjan_scc_subset(nodes)) {
+      if (is_cyclic_component(component, graph_)) {
+        fn(component);
+      }
+    }
   }
 
   /// Includes the members of SCCs that close through a learned dynamic edge.

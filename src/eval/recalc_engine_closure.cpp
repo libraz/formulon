@@ -83,13 +83,7 @@ bool RecalcEngine::write_closes_cycle(const Workbook& workbook, std::uint32_t sh
       }
     }
     for (const SpillFootprint& footprint : sheet.committed_spill_footprints()) {
-      if (footprint.rows == 0U || footprint.cols == 0U) {
-        continue;
-      }
-      const std::uint32_t spill_last_row = footprint.anchor_row + footprint.rows - 1U;
-      const std::uint32_t spill_last_col = footprint.anchor_col + footprint.cols - 1U;
-      if (footprint.anchor_row <= range.row_last && spill_last_row >= range.row_first &&
-          footprint.anchor_col <= range.col_last && spill_last_col >= range.col_first) {
+      if (spill_intersects_range(footprint, range)) {
         dependencies.push_back(CellNodeId{range.sheet_id, footprint.anchor_row, footprint.anchor_col});
       }
     }
@@ -132,13 +126,17 @@ bool RecalcEngine::write_closes_cycle(const Workbook& workbook, std::uint32_t sh
   return closure_search_locked(targets, dependencies);
 }
 
-bool RecalcEngine::resolve_closure_candidates(const Workbook& /*workbook*/) {
+bool RecalcEngine::resolve_closure_candidates() {
   std::lock_guard<std::mutex> guard(mutex_);
   return resolve_closure_candidates_locked();
 }
 
 void RecalcEngine::discard_closure_candidates() {
   std::lock_guard<std::mutex> guard(mutex_);
+  clear_closure_candidates_locked();
+}
+
+void RecalcEngine::clear_closure_candidates_locked() {
   closure_candidates_.clear();
   closure_overflow_ = false;
 }
@@ -150,8 +148,7 @@ std::uint64_t RecalcEngine::closure_visits() const {
 
 bool RecalcEngine::resolve_closure_candidates_locked() {
   if (!unresolved_cycle_cells_.empty() || !cycle_readers_.empty()) {
-    closure_candidates_.clear();
-    closure_overflow_ = false;
+    clear_closure_candidates_locked();
     return false;
   }
   const bool overflow = closure_overflow_;
@@ -160,8 +157,7 @@ bool RecalcEngine::resolve_closure_candidates_locked() {
     candidates.assign(closure_candidates_.begin(), closure_candidates_.end());
     sort_cell_ids(candidates);
   }
-  closure_candidates_.clear();
-  closure_overflow_ = false;
+  clear_closure_candidates_locked();
   if (overflow) {
     return has_graph_cycle_locked(/*count_visits=*/true);
   }

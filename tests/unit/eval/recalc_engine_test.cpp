@@ -2002,7 +2002,7 @@ TEST(EditClosure, ResolveClosureCandidatesFindsOneNewCandidate) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
-  EXPECT_TRUE(wb.recalc_engine().resolve_closure_candidates(wb));
+  EXPECT_TRUE(wb.recalc_engine().resolve_closure_candidates());
 }
 
 // A batch of candidates forming a long chain is checked in linear visits, and a cycle registered after the chain
@@ -2019,7 +2019,7 @@ TEST(EditClosure, ResolveClosureCandidatesSkipsClearedChain) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 500U, 0U, "=A502+A" + std::to_string(kChain))));
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 501U, 0U, cyclic ? "=A501" : "=A400")));
     const std::uint64_t before = wb.edit_calc_counters().closure_visits;
-    EXPECT_EQ(wb.recalc_engine().resolve_closure_candidates(wb), cyclic);
+    EXPECT_EQ(wb.recalc_engine().resolve_closure_candidates(), cyclic);
     EXPECT_LE(wb.edit_calc_counters().closure_visits - before, 8U * kChain);
   }
 }
@@ -2041,7 +2041,7 @@ TEST(EditClosure, ResolveClosureCandidatesHandlesOverflow) {
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=B1+1")));
     ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, cyclic ? "=A1+1" : "=D1+1")));
     const std::uint64_t before = wb.edit_calc_counters().closure_visits;
-    EXPECT_EQ(wb.recalc_engine().resolve_closure_candidates(wb), cyclic);
+    EXPECT_EQ(wb.recalc_engine().resolve_closure_candidates(), cyclic);
     // The whole-graph search visits every node; a per-candidate search would stop at A1.
     EXPECT_GE(wb.edit_calc_counters().closure_visits - before, kOverflowFormulas);
   }
@@ -2063,7 +2063,7 @@ void AddThreeDimensionalSpanReader(Workbook& wb, bool overflow_candidates, bool 
 TEST(EditClosure, ResolveClosureCandidatesFindsThreeDimensionalCycleBeforeOverflow) {
   Workbook wb = Workbook::create();
   AddThreeDimensionalSpanReader(wb, false, true);
-  EXPECT_TRUE(wb.recalc_engine().resolve_closure_candidates(wb));
+  EXPECT_TRUE(wb.recalc_engine().resolve_closure_candidates());
 }
 
 TEST(EditClosure, ResolveClosureCandidatesAfterOverflowFindsOnlyCyclesThroughThreeDimensionalSpans) {
@@ -2071,7 +2071,7 @@ TEST(EditClosure, ResolveClosureCandidatesAfterOverflowFindsOnlyCyclesThroughThr
     SCOPED_TRACE(cyclic ? "cyclic" : "acyclic");
     Workbook wb = Workbook::create();
     AddThreeDimensionalSpanReader(wb, true, cyclic);
-    EXPECT_EQ(wb.recalc_engine().resolve_closure_candidates(wb), cyclic);
+    EXPECT_EQ(wb.recalc_engine().resolve_closure_candidates(), cyclic);
   }
 }
 
@@ -2082,7 +2082,7 @@ TEST(EditClosure, ResolveClosureCandidatesSkipsSearchWhenCycleStateExists) {
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   ASSERT_FALSE(wb.recalc_engine().unresolved_cycle_cells(0U).empty());
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=1")));
-  EXPECT_FALSE(wb.recalc_engine().resolve_closure_candidates(wb));
+  EXPECT_FALSE(wb.recalc_engine().resolve_closure_candidates());
 }
 
 void AssertChainClosureVisitsBounded(bool reverse) {

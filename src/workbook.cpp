@@ -570,7 +570,7 @@ void Workbook::invalidate_completed_host_calls() {
 }
 
 bool Workbook::counts_edits() {
-  if (engine_->resolve_closure_candidates(*this)) {
+  if (engine_->resolve_closure_candidates()) {
     cycle_close_pending_ = true;
   }
   return cycle_close_pending_ || engine_->has_cycle_state();

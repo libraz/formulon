@@ -166,29 +166,24 @@ void RecalcEngine::DynamicReadPass::discover_pending_candidates(
   }
 }
 
-bool RecalcEngine::DynamicReadPass::seed_pending_candidates(const FunctionRegistry& registry,
-                                                            std::unordered_set<CellNodeId, CellNodeIdHash>& closure,
-                                                            std::vector<CellNodeId>& bfs_queue) {
+bool RecalcEngine::DynamicReadPass::seed_pending_candidates(const FunctionRegistry& registry, CellWorklist& closure) {
   bool expanded = false;
   Arena potential_arena;
+  const auto admissible = [&](CellNodeId producer) {
+    const SpillPotential* potential = engine_.potential_spill_producers_.find(producer);
+    return potential != nullptr &&
+           SpillProducerIndex::admissible(workbook_, registry, producer, *potential, potential_arena);
+  };
   for (auto pending_it = pending_candidates_.begin(); pending_it != pending_candidates_.end();) {
     const CellNodeId reader = pending_it->first;
-    if (closure.count(reader) == 0U) {
+    if (closure.seen.count(reader) == 0U) {
       ++pending_it;
       continue;
     }
     CandidateSet& attempted = attempted_candidates_[reader];
     for (const CellNodeId producer : pending_it->second) {
       attempted.insert(producer);
-      const SpillPotential* candidate_potential = engine_.potential_spill_producers_.find(producer);
-      if (candidate_potential == nullptr) {
-        continue;
-      }
-      if (!SpillProducerIndex::admissible(workbook_, registry, producer, *candidate_potential, potential_arena)) {
-        continue;
-      }
-      if (closure.insert(producer).second) {
-        bfs_queue.push_back(producer);
+      if (admissible(producer) && closure.push(producer)) {
         expanded = true;
       }
     }
@@ -202,21 +197,18 @@ bool RecalcEngine::DynamicReadPass::seed_pending_candidates(const FunctionRegist
   // dependencies without rediscovering the pair or adding a speculative
   // graph edge. Revalidation removes candidates that were rewritten away.
   for (auto attempted_it = attempted_candidates_.begin(); attempted_it != attempted_candidates_.end();) {
-    if (closure.count(attempted_it->first) == 0U) {
+    if (closure.seen.count(attempted_it->first) == 0U) {
       ++attempted_it;
       continue;
     }
     CandidateSet& attempted = attempted_it->second;
     for (auto producer_it = attempted.begin(); producer_it != attempted.end();) {
       const CellNodeId producer = *producer_it;
-      const SpillPotential* candidate_potential = engine_.potential_spill_producers_.find(producer);
-      if (candidate_potential == nullptr ||
-          !SpillProducerIndex::admissible(workbook_, registry, producer, *candidate_potential, potential_arena)) {
+      if (!admissible(producer)) {
         producer_it = attempted.erase(producer_it);
         continue;
       }
-      if (closure.insert(producer).second) {
-        bfs_queue.push_back(producer);
+      if (closure.push(producer)) {
         expanded = true;
       }
       ++producer_it;

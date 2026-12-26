@@ -29,7 +29,6 @@
 #include "workbook.h"
 
 namespace formulon::eval {
-namespace {
 
 bool spill_intersects_range(const SpillFootprint& footprint, const CellRangeDependency& range) noexcept {
   // Both records use inclusive endpoints / positive dimensions. Convert to
@@ -45,6 +44,8 @@ bool spill_intersects_range(const SpillFootprint& footprint, const CellRangeDepe
          static_cast<std::uint64_t>(footprint.anchor_col) < range_col_end &&
          static_cast<std::uint64_t>(range.col_first) < spill_col_end;
 }
+
+namespace {
 
 // Appends every populated coordinate of `range` to `out`. `extent` is the
 // rectangle's populated bounding box as reported by `Sheet::populated_extent`.
@@ -189,17 +190,19 @@ DepGraph::DependencyDelta RecalcEngine::reconcile_spill_dependencies_locked(cons
 std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
     const Workbook& workbook, const DynamicReadLog& log, const std::unordered_set<CellNodeId, CellNodeIdHash>* closure,
     std::unordered_set<CellNodeId, CellNodeIdHash>& refreshed) {
-  std::unordered_map<CellNodeId, std::vector<CellNodeId>, CellNodeIdHash> desired_by_reader;
-  std::unordered_map<CellNodeId, std::unordered_set<CellNodeId, CellNodeIdHash>, CellNodeIdHash> seen_by_reader;
+  struct ReaderTargets {
+    std::vector<CellNodeId> desired;
+    std::unordered_set<CellNodeId, CellNodeIdHash> seen;
+  };
+  std::unordered_map<CellNodeId, ReaderTargets, CellNodeIdHash> targets_by_reader;
   for (const auto& [reader, ordinal] : log.readers()) {
     (void)ordinal;
     // Edges accumulate across waves, while one wave replaces its read set atomically.
     const bool first_wave = refreshed.insert(reader).second;
-    std::vector<CellNodeId>& desired = desired_by_reader[reader];
-    std::unordered_set<CellNodeId, CellNodeIdHash>& seen = seen_by_reader[reader];
+    ReaderTargets& reader_targets = targets_by_reader[reader];
     if (!first_wave) {
-      desired = graph_.dependencies_of_source(reader, DepGraph::DependencySource::kDynamicReference);
-      seen.insert(desired.begin(), desired.end());
+      reader_targets.desired = graph_.dependencies_of_source(reader, DepGraph::DependencySource::kDynamicReference);
+      reader_targets.seen.insert(reader_targets.desired.begin(), reader_targets.desired.end());
     } else if (!learned_ranges_.empty()) {
       (void)learned_ranges_.erase_owner(reader);
     }
@@ -244,10 +247,14 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
         targets.push_back(CellNodeId{target_sheet, footprint.anchor_row, footprint.anchor_col});
       }
     }
+    if (targets.empty()) {
+      continue;
+    }
+    ReaderTargets& reader_targets = targets_by_reader[read.reader];
     const std::optional<std::uint64_t> reader_component = log.iterative_component(read.reader);
     for (const CellNodeId target : targets) {
-      if (seen_by_reader[read.reader].insert(target).second) {
-        desired_by_reader[read.reader].push_back(target);
+      if (reader_targets.seen.insert(target).second) {
+        reader_targets.desired.push_back(target);
       }
       if (stale_seen.count(read.reader) != 0U) {
         continue;
@@ -266,13 +273,13 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
   }
   // Readers in id order: each one appends to its targets' dependent lists.
   std::vector<CellNodeId> readers;
-  readers.reserve(desired_by_reader.size());
-  for (const auto& entry : desired_by_reader) {
+  readers.reserve(targets_by_reader.size());
+  for (const auto& entry : targets_by_reader) {
     readers.push_back(entry.first);
   }
   sort_cell_ids(readers);
   for (const CellNodeId reader : readers) {
-    graph_.replace_dynamic_dependencies(reader, desired_by_reader[reader]);
+    graph_.replace_dynamic_dependencies(reader, targets_by_reader[reader].desired);
   }
   sort_cell_ids(stale);
   return stale;

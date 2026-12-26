@@ -98,8 +98,9 @@ partial_recalc_next_wave:
   // Phantoms of dynamic-array spills are intentionally NOT seeded
   // separately — the spill anchor is the formula cell, and resolving the
   // anchor forces the spill to refresh.
-  std::vector<CellNodeId> bfs_queue;
-  bfs_queue.reserve(static_cast<std::size_t>(viewport_rect.size()));
+  CellWorklist closure;
+  closure.queue.reserve(static_cast<std::size_t>(viewport_rect.size()));
+  closure.seen.reserve(static_cast<std::size_t>(viewport_rect.size()));
   for (auto [row, col] : viewport_rect) {
     // We seed every coordinate inside the viewport regardless of
     // whether it currently holds a stored cell: a viewport coordinate
@@ -107,7 +108,7 @@ partial_recalc_next_wave:
     // edges (e.g. a formula on it that has been cleared but whose
     // dependents have not been re-registered yet). The closure walk
     // below tolerates absent nodes.
-    bfs_queue.push_back(CellNodeId{viewport.sheet_id, row, col});
+    closure.push(CellNodeId{viewport.sheet_id, row, col});
   }
 
   // ---- Phase 2: compute the dependency closure backward from seeds. ----
@@ -116,21 +117,21 @@ partial_recalc_next_wave:
   // if A reads B, B's value contributes to A. The closure includes the
   // seed cells themselves so any dirty viewport cell still gets
   // evaluated.
-  std::unordered_set<CellNodeId, CellNodeIdHash> closure;
-  closure.reserve(bfs_queue.size());
-  for (CellNodeId seed : bfs_queue) {
-    closure.insert(seed);
-  }
   std::size_t bfs_head = 0;
-  while (bfs_head < bfs_queue.size()) {
-    const CellNodeId current = bfs_queue[bfs_head++];
-    for (const DepGraph::OutEdge& edge : graph_.dependencies(current)) {
-      const CellNodeId predecessor = edge.node;
-      if (closure.insert(predecessor).second) {
-        bfs_queue.push_back(predecessor);
+  // Walks the precedents of every queued cell not yet walked; returns whether the closure grew.
+  const auto expand_precedents = [&]() {
+    bool grew = false;
+    while (bfs_head < closure.queue.size()) {
+      const CellNodeId current = closure.queue[bfs_head++];
+      for (const DepGraph::OutEdge& edge : graph_.dependencies(current)) {
+        if (closure.push(edge.node)) {
+          grew = true;
+        }
       }
     }
-  }
+    return grew;
+  };
+  (void)expand_precedents();
 
   // Pull indexed potential spill producers into the closure: no derived edge exists before the first commit.
   bool expanded_potential_producers = true;
@@ -147,9 +148,8 @@ partial_recalc_next_wave:
     if (!is_admissible_potential_producer(producer, static_potential)) {
       return;
     }
-    if (closure.insert(producer).second) {
+    if (closure.push(producer)) {
       expanded_potential_producers = true;
-      bfs_queue.push_back(producer);
     }
   };
 
@@ -157,11 +157,11 @@ partial_recalc_next_wave:
   std::size_t potential_coordinate_head = 0;
   while (expanded_potential_producers) {
     expanded_potential_producers = false;
-    if (dynamic.seed_pending_candidates(registry, closure, bfs_queue)) {
+    if (dynamic.seed_pending_candidates(registry, closure)) {
       expanded_potential_producers = true;
     }
-    while (potential_coordinate_head < bfs_queue.size()) {
-      const CellNodeId current = bfs_queue[potential_coordinate_head++];
+    while (potential_coordinate_head < closure.queue.size()) {
+      const CellNodeId current = closure.queue[potential_coordinate_head++];
       if (current.sheet_id >= sheet_count || !potential_spill_producers_.has_sheet(current.sheet_id)) {
         continue;
       }
@@ -186,7 +186,7 @@ partial_recalc_next_wave:
             return;
           }
           const bool watched_from_closure = std::any_of(
-              owners.begin(), owners.end(), [&closure](CellNodeId owner) { return closure.count(owner) != 0U; });
+              owners.begin(), owners.end(), [&closure](CellNodeId owner) { return closure.seen.count(owner) != 0U; });
           if (!watched_from_closure) {
             return;
           }
@@ -199,15 +199,8 @@ partial_recalc_next_wave:
             enqueue_potential_producer(producer, static_potential);
           }
         });
-    while (bfs_head < bfs_queue.size()) {
-      const CellNodeId current = bfs_queue[bfs_head++];
-      for (const DepGraph::OutEdge& edge : graph_.dependencies(current)) {
-        const CellNodeId predecessor = edge.node;
-        if (closure.insert(predecessor).second) {
-          bfs_queue.push_back(predecessor);
-          expanded_potential_producers = true;
-        }
-      }
+    if (expand_precedents()) {
+      expanded_potential_producers = true;
     }
   }
 
@@ -218,7 +211,7 @@ partial_recalc_next_wave:
   // unreachable from the viewport, so we do not need to visit it).
   const auto for_each_dirty_in_closure = [&](auto&& visit) {
     dirty_.for_each([&](CellNodeId c) {
-      if (closure.count(c) != 0U) {
+      if (closure.seen.count(c) != 0U) {
         visit(c);
       }
     });
@@ -234,7 +227,7 @@ partial_recalc_next_wave:
   while (prop_head < propagation_queue.size()) {
     const CellNodeId current = propagation_queue[prop_head++];
     for (CellNodeId dependent : graph_.dependents(current)) {
-      if (closure.count(dependent) == 0U) {
+      if (closure.seen.count(dependent) == 0U) {
         continue;
       }
       if (dirty_.mark(dependent)) {
@@ -246,13 +239,13 @@ partial_recalc_next_wave:
   // evaluate as in a full pass, without dirtying their readers. Those
   // OUTSIDE the closure wait for the next full pass.
   volatile_reads_.for_each([&](CellNodeId cell) {
-    if (closure.count(cell) != 0U) {
+    if (closure.seen.count(cell) != 0U) {
       dirty_.mark_seed(cell);
     }
   });
-  mark_seed_ranges_locked(&closure);
+  mark_seed_ranges_locked(&closure.seen);
   volatiles_.for_each([&](CellNodeId cell) {
-    if (closure.count(cell) != 0U) {
+    if (closure.seen.count(cell) != 0U) {
       ++stats.volatile_cells;
     }
   });
@@ -267,7 +260,7 @@ partial_recalc_next_wave:
   sort_cell_ids(dirty_closure);
   ComponentList sccs = condense_dirty_locked(dynamic, workbook, dirty_closure, &observed);
   stats.observed_cells += observed.size();
-  RETURN_IF_ERROR(evaluate_dirty_components_locked(pass, sccs, dirty_closure, &closure, kArenaExhaustedPartial));
+  RETURN_IF_ERROR(evaluate_dirty_components_locked(pass, sccs, dirty_closure, &closure.seen, kArenaExhaustedPartial));
 
   // Reconcile globally after this partial wave. A newly discovered
   // watcher-to-producer edge is retried here only when that watcher belongs
@@ -277,15 +270,15 @@ partial_recalc_next_wave:
   bool dependency_retry_in_closure = false;
   for (const DepGraph::Edge& edge : dependency_delta.added) {
     dirty_.mark(edge.first);
-    if (closure.count(edge.first) != 0U) {
+    if (closure.seen.count(edge.first) != 0U) {
       dependency_retry_in_closure = true;
     }
   }
   // Judged before the closure is unmarked, so a target this viewport left
   // dirty still reads as unevaluated.
-  const std::vector<CellNodeId>& stale_readers = dynamic.end_wave(&closure, &registry);
+  const std::vector<CellNodeId>& stale_readers = dynamic.end_wave(&closure.seen, &registry);
   for (const CellNodeId reader : stale_readers) {
-    if (closure.count(reader) != 0U) {
+    if (closure.seen.count(reader) != 0U) {
       dependency_retry_in_closure = true;
     }
   }
@@ -296,7 +289,7 @@ partial_recalc_next_wave:
   // Snapshot the in-closure dirty entries first to avoid mutating the
   // underlying container during iteration.
   std::vector<CellNodeId> to_unmark;
-  to_unmark.reserve(closure.size());
+  to_unmark.reserve(closure.seen.size());
   for_each_dirty_in_closure([&](CellNodeId c) { to_unmark.push_back(c); });
   std::vector<CellNodeId> changed;
   changed.reserve(to_unmark.size());
@@ -307,7 +300,7 @@ partial_recalc_next_wave:
   }
   // Hand dirtiness on to dependents outside the closure so a later pass still reaches them.
   const auto mark_outside_closure = [&](CellNodeId dependent) {
-    if (closure.count(dependent) == 0U) {
+    if (closure.seen.count(dependent) == 0U) {
       dirty_.mark(dependent);
     }
   };
@@ -325,7 +318,7 @@ partial_recalc_next_wave:
     dirty_.unmark(c);
   }
   for (const DepGraph::Edge& edge : dependency_delta.added) {
-    if (closure.count(edge.first) != 0U) {
+    if (closure.seen.count(edge.first) != 0U) {
       dirty_.mark(edge.first);
     }
   }
@@ -340,7 +333,7 @@ partial_recalc_next_wave:
     mark_spill_release_wave_locked(released);
     bool release_in_closure = false;
     for (const CellNodeId anchor : released) {
-      if (closure.count(anchor) != 0U) {
+      if (closure.seen.count(anchor) != 0U) {
         release_in_closure = true;
         break;
       }
