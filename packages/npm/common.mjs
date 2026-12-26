@@ -5977,16 +5977,23 @@ function normalizeAddress(raw, kind, value, sheet, label) {
 
 const RECT_FIELDS = ['firstRow', 'firstCol', 'lastRow', 'lastCol'];
 
-/** Checks the coordinate fields of a `CellRect`, `CellAddress` or `SheetRect`; absent ones are left to the call. */
+/**
+ * Checks the coordinate fields of a `CellRect`, `CellAddress` or `SheetRect`: a `null` one is `is required`, an
+ * omitted one is left to the call.
+ */
 function checkRangeFields(kind, value, label) {
   const check = (record, fields, path) => {
     for (const field of fields) {
-      if (record[field] !== undefined) requireIndex(record[field], `${path}.${field}`, 'coordinate');
+      if (record[field] !== undefined) {
+        requireIndex(requirePresent(record[field], `${path}.${field}`), `${path}.${field}`, 'coordinate');
+      }
     }
   };
   if (kind === 'CellAddress') check(value, ['row', 'col'], label);
   else if (kind === 'SheetRect') {
-    if (value.sheet !== undefined) requireIndex(value.sheet, `${label}.sheet`, 'sheet');
+    if (value.sheet !== undefined) {
+      requireIndex(requirePresent(value.sheet, `${label}.sheet`), `${label}.sheet`, 'sheet');
+    }
     if (isObject(value.rect)) check(value.rect, RECT_FIELDS, `${label}.rect`);
   } else check(value, RECT_FIELDS, label);
   return value;

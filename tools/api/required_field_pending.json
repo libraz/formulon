@@ -2,46 +2,6 @@
   "note": "Required-field cases of tools/api/required_field_cases.json a binding does not refuse yet, as {case, binding}. A suite fails a row here whose call now throws the expected TypeError; the row count is PENDING_CEILING in tools/dev/binding_drift/required_fields.py and only goes down. A release fails while this file exists (tools/api/gen_required_field_cases.py --release).",
   "pending": [
     {
-      "case": "Chart.getPreview overrides.range.rect.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.rect.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.sheet",
-      "binding": "wasm"
-    },
-    {
-      "case": "Chart.getPreview overrides.range.sheet",
-      "binding": "native"
-    },
-    {
       "case": "Chart.setLegend legend.overlay",
       "binding": "wasm"
     },
@@ -403,326 +363,6 @@
     },
     {
       "case": "Sheet.addCfRule rule.operator (CfCellIsRuleInput) (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfAboveAverageRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfAboveAverageRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfCellIsRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfCellIsRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfColorScaleRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfColorScaleRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfDataBarRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfDataBarRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfExpressionRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfExpressionRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfIconSetRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfIconSetRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfPlainRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfPlainRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfTextRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfTextRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfTimePeriodRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfTimePeriodRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfTop10RuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstCol (CfTop10RuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfAboveAverageRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfAboveAverageRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfCellIsRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfCellIsRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfColorScaleRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfColorScaleRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfDataBarRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfDataBarRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfExpressionRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfExpressionRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfIconSetRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfIconSetRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfPlainRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfPlainRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfTextRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfTextRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfTimePeriodRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfTimePeriodRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfTop10RuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].firstRow (CfTop10RuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfAboveAverageRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfAboveAverageRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfCellIsRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfCellIsRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfColorScaleRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfColorScaleRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfDataBarRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfDataBarRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfExpressionRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfExpressionRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfIconSetRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfIconSetRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfPlainRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfPlainRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfTextRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfTextRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfTimePeriodRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfTimePeriodRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfTop10RuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastCol (CfTop10RuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfAboveAverageRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfAboveAverageRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfCellIsRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfCellIsRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfColorScaleRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfColorScaleRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfDataBarRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfDataBarRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfExpressionRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfExpressionRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfIconSetRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfIconSetRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfPlainRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfPlainRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfTextRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfTextRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfTimePeriodRuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfTimePeriodRuleInput)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfTop10RuleInput)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addCfRule rule.ranges[0].lastRow (CfTop10RuleInput)",
       "binding": "native"
     },
     {
@@ -927,23 +567,7 @@
     },
     {
       "case": "Sheet.addChart input.range.rect.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.addChart input.range.rect.firstRow",
@@ -951,35 +575,11 @@
     },
     {
       "case": "Sheet.addChart input.range.rect.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.lastCol",
       "binding": "py"
     },
     {
       "case": "Sheet.addChart input.range.rect.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addChart input.range.rect.lastRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addChart input.range.sheet",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addChart input.range.sheet",
-      "binding": "native"
     },
     {
       "case": "Sheet.addChart input.range.sheet",
@@ -1027,14 +627,6 @@
     },
     {
       "case": "Sheet.addDataTable spec.columnInput.col",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.columnInput.col",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addDataTable spec.columnInput.col",
       "binding": "py"
     },
     {
@@ -1043,14 +635,6 @@
     },
     {
       "case": "Sheet.addDataTable spec.columnInput.col (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addDataTable spec.columnInput.row",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.columnInput.row",
       "binding": "native"
     },
     {
@@ -1071,23 +655,7 @@
     },
     {
       "case": "Sheet.addDataTable spec.range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addDataTable spec.range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addDataTable spec.range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.addDataTable spec.range.firstRow",
@@ -1095,35 +663,11 @@
     },
     {
       "case": "Sheet.addDataTable spec.range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addDataTable spec.range.lastCol",
       "binding": "py"
     },
     {
       "case": "Sheet.addDataTable spec.range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.range.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addDataTable spec.range.lastRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addDataTable spec.rowInput.col",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.rowInput.col",
-      "binding": "native"
     },
     {
       "case": "Sheet.addDataTable spec.rowInput.col",
@@ -1135,14 +679,6 @@
     },
     {
       "case": "Sheet.addDataTable spec.rowInput.col (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addDataTable spec.rowInput.row",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.rowInput.row",
       "binding": "native"
     },
     {
@@ -1159,23 +695,7 @@
     },
     {
       "case": "Sheet.addMerge range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addMerge range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addMerge range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addMerge range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addMerge range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.addMerge range.firstRow",
@@ -1183,75 +703,11 @@
     },
     {
       "case": "Sheet.addMerge range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addMerge range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addMerge range.lastCol",
       "binding": "py"
     },
     {
       "case": "Sheet.addMerge range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addMerge range.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addMerge range.lastRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.col",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.col",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.row",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addPivot input.anchor.row",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addProtectedRange input.ranges[0].firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addProtectedRange input.ranges[0].firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addProtectedRange input.ranges[0].firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addProtectedRange input.ranges[0].firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addProtectedRange input.ranges[0].lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addProtectedRange input.ranges[0].lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addProtectedRange input.ranges[0].lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addProtectedRange input.ranges[0].lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.addShape spec.fontColor.base",
@@ -1499,23 +955,7 @@
     },
     {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].location.col",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].location.col",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].location.col",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].location.row",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addSparklineGroup spec.sparklines[0].location.row",
-      "binding": "native"
     },
     {
       "case": "Sheet.addSparklineGroup spec.sparklines[0].location.row",
@@ -1559,23 +999,7 @@
     },
     {
       "case": "Sheet.addTable input.range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addTable input.range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addTable input.range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addTable input.range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addTable input.range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.addTable input.range.firstRow",
@@ -1583,35 +1007,11 @@
     },
     {
       "case": "Sheet.addTable input.range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addTable input.range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addTable input.range.lastCol",
       "binding": "py"
     },
     {
       "case": "Sheet.addTable input.range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addTable input.range.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addTable input.range.lastRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.cell.col",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.cell.col",
-      "binding": "native"
     },
     {
       "case": "Sheet.addThreadedComment comment.cell.col (omit)",
@@ -1619,14 +1019,6 @@
     },
     {
       "case": "Sheet.addThreadedComment comment.cell.col (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.cell.row",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.cell.row",
       "binding": "native"
     },
     {
@@ -1638,56 +1030,8 @@
       "binding": "native"
     },
     {
-      "case": "Sheet.addValidation validation.ranges[0].firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addValidation validation.ranges[0].firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addValidation validation.ranges[0].firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addValidation validation.ranges[0].firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addValidation validation.ranges[0].lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addValidation validation.ranges[0].lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addValidation validation.ranges[0].lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addValidation validation.ranges[0].lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.deleteCells range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.deleteCells range.firstCol",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.deleteCells range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.deleteCells range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.deleteCells range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.deleteCells range.firstRow",
@@ -1695,23 +1039,7 @@
     },
     {
       "case": "Sheet.deleteCells range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.deleteCells range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.deleteCells range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.deleteCells range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.deleteCells range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.deleteCells range.lastRow",
@@ -1719,23 +1047,7 @@
     },
     {
       "case": "Sheet.evaluateCfRange range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.evaluateCfRange range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.evaluateCfRange range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.evaluateCfRange range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.evaluateCfRange range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.evaluateCfRange range.firstRow",
@@ -1743,23 +1055,7 @@
     },
     {
       "case": "Sheet.evaluateCfRange range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.evaluateCfRange range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.evaluateCfRange range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.evaluateCfRange range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.evaluateCfRange range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.evaluateCfRange range.lastRow",
@@ -1767,23 +1063,7 @@
     },
     {
       "case": "Sheet.getCellRectPt range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getCellRectPt range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.getCellRectPt range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.getCellRectPt range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getCellRectPt range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.getCellRectPt range.firstRow",
@@ -1791,23 +1071,7 @@
     },
     {
       "case": "Sheet.getCellRectPt range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getCellRectPt range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.getCellRectPt range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.getCellRectPt range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getCellRectPt range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.getCellRectPt range.lastRow",
@@ -1815,23 +1079,7 @@
     },
     {
       "case": "Sheet.getCellsInRange range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getCellsInRange range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.getCellsInRange range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.getCellsInRange range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getCellsInRange range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.getCellsInRange range.firstRow",
@@ -1839,23 +1087,7 @@
     },
     {
       "case": "Sheet.getCellsInRange range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getCellsInRange range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.getCellsInRange range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.getCellsInRange range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getCellsInRange range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.getCellsInRange range.lastRow",
@@ -1863,23 +1095,7 @@
     },
     {
       "case": "Sheet.getMergesInRange range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getMergesInRange range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.getMergesInRange range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.getMergesInRange range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getMergesInRange range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.getMergesInRange range.firstRow",
@@ -1887,23 +1103,7 @@
     },
     {
       "case": "Sheet.getMergesInRange range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getMergesInRange range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.getMergesInRange range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.getMergesInRange range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.getMergesInRange range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.getMergesInRange range.lastRow",
@@ -1911,23 +1111,7 @@
     },
     {
       "case": "Sheet.insertCells range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.insertCells range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.insertCells range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.insertCells range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.insertCells range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.insertCells range.firstRow",
@@ -1935,67 +1119,11 @@
     },
     {
       "case": "Sheet.insertCells range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.insertCells range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.insertCells range.lastCol",
       "binding": "py"
     },
     {
       "case": "Sheet.insertCells range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.insertCells range.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.insertCells range.lastRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.insertHyperlinkAt link.range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.insertHyperlinkAt link.range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.insertHyperlinkAt link.range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.insertHyperlinkAt link.range.firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.insertHyperlinkAt link.range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.insertHyperlinkAt link.range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.insertHyperlinkAt link.range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.insertHyperlinkAt link.range.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.listShowPhoneticCells range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.listShowPhoneticCells range.firstCol",
-      "binding": "native"
     },
     {
       "case": "Sheet.listShowPhoneticCells range.firstCol",
@@ -2003,23 +1131,7 @@
     },
     {
       "case": "Sheet.listShowPhoneticCells range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.listShowPhoneticCells range.firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.listShowPhoneticCells range.firstRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.listShowPhoneticCells range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.listShowPhoneticCells range.lastCol",
-      "binding": "native"
     },
     {
       "case": "Sheet.listShowPhoneticCells range.lastCol",
@@ -2027,23 +1139,7 @@
     },
     {
       "case": "Sheet.listShowPhoneticCells range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.listShowPhoneticCells range.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.listShowPhoneticCells range.lastRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.recalcViewport viewport.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.recalcViewport viewport.firstCol",
-      "binding": "native"
     },
     {
       "case": "Sheet.recalcViewport viewport.firstCol",
@@ -2051,23 +1147,7 @@
     },
     {
       "case": "Sheet.recalcViewport viewport.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.recalcViewport viewport.firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.recalcViewport viewport.firstRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.recalcViewport viewport.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.recalcViewport viewport.lastCol",
-      "binding": "native"
     },
     {
       "case": "Sheet.recalcViewport viewport.lastCol",
@@ -2075,55 +1155,7 @@
     },
     {
       "case": "Sheet.recalcViewport viewport.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.recalcViewport viewport.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.recalcViewport viewport.lastRow",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.removeHyperlink range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.removeHyperlink range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.removeHyperlink range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.removeHyperlink range.firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.removeHyperlink range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.removeHyperlink range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.removeHyperlink range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.removeHyperlink range.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.removeMerge range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.removeMerge range.firstCol",
-      "binding": "native"
     },
     {
       "case": "Sheet.removeMerge range.firstCol",
@@ -2131,35 +1163,11 @@
     },
     {
       "case": "Sheet.removeMerge range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.removeMerge range.firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.removeMerge range.firstRow",
       "binding": "py"
     },
     {
       "case": "Sheet.removeMerge range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.removeMerge range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.removeMerge range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.removeMerge range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.removeMerge range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.removeMerge range.lastRow",
@@ -2175,23 +1183,7 @@
     },
     {
       "case": "Sheet.setArrayFormula arrayFormula.range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setArrayFormula arrayFormula.range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setArrayFormula arrayFormula.range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setArrayFormula arrayFormula.range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setArrayFormula arrayFormula.range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setArrayFormula arrayFormula.range.firstRow",
@@ -2199,23 +1191,7 @@
     },
     {
       "case": "Sheet.setArrayFormula arrayFormula.range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setArrayFormula arrayFormula.range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setArrayFormula arrayFormula.range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setArrayFormula arrayFormula.range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setArrayFormula arrayFormula.range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setArrayFormula arrayFormula.range.lastRow",
@@ -2291,23 +1267,7 @@
     },
     {
       "case": "Sheet.setAutoFilter filter.range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setAutoFilter filter.range.firstRow",
@@ -2315,23 +1275,7 @@
     },
     {
       "case": "Sheet.setAutoFilter filter.range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setAutoFilter filter.range.lastRow",
@@ -2343,23 +1287,7 @@
     },
     {
       "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.firstRow",
@@ -2367,23 +1295,7 @@
     },
     {
       "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setAutoFilter filter.sort.conditions[0].range.lastRow",
@@ -2395,23 +1307,7 @@
     },
     {
       "case": "Sheet.setAutoFilter filter.sort.range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setAutoFilter filter.sort.range.firstRow",
@@ -2419,23 +1315,7 @@
     },
     {
       "case": "Sheet.setAutoFilter filter.sort.range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setAutoFilter filter.sort.range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setAutoFilter filter.sort.range.lastRow",
@@ -2522,56 +1402,8 @@
       "binding": "py"
     },
     {
-      "case": "Sheet.setHyperlink link.range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setHyperlink link.range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setHyperlink link.range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setHyperlink link.range.firstRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setHyperlink link.range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setHyperlink link.range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setHyperlink link.range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setHyperlink link.range.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setPrintArea ranges[0].firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setPrintArea ranges[0].firstCol",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.setPrintArea ranges[0].firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setPrintArea ranges[0].firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setPrintArea ranges[0].firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setPrintArea ranges[0].firstRow",
@@ -2579,23 +1411,7 @@
     },
     {
       "case": "Sheet.setPrintArea ranges[0].lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setPrintArea ranges[0].lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setPrintArea ranges[0].lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setPrintArea ranges[0].lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setPrintArea ranges[0].lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setPrintArea ranges[0].lastRow",
@@ -2639,23 +1455,7 @@
     },
     {
       "case": "Sheet.setSelection selection.active.col",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setSelection selection.active.col",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setSelection selection.active.col",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setSelection selection.active.row",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setSelection selection.active.row",
-      "binding": "native"
     },
     {
       "case": "Sheet.setSelection selection.active.row",
@@ -2663,23 +1463,7 @@
     },
     {
       "case": "Sheet.setSelection selection.ranges[0].firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setSelection selection.ranges[0].firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setSelection selection.ranges[0].firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setSelection selection.ranges[0].firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setSelection selection.ranges[0].firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setSelection selection.ranges[0].firstRow",
@@ -2687,23 +1471,7 @@
     },
     {
       "case": "Sheet.setSelection selection.ranges[0].lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setSelection selection.ranges[0].lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setSelection selection.ranges[0].lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setSelection selection.ranges[0].lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setSelection selection.ranges[0].lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.setSelection selection.ranges[0].lastRow",
@@ -2731,23 +1499,7 @@
     },
     {
       "case": "Sheet.updateCellFormat range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.updateCellFormat range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.updateCellFormat range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.updateCellFormat range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.updateCellFormat range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.updateCellFormat range.firstRow",
@@ -2755,23 +1507,7 @@
     },
     {
       "case": "Sheet.updateCellFormat range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.updateCellFormat range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.updateCellFormat range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.updateCellFormat range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.updateCellFormat range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Sheet.updateCellFormat range.lastRow",
@@ -2779,23 +1515,7 @@
     },
     {
       "case": "SheetOoxml.getRangeXfBases range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBases range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBases range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBases range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBases range.firstRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.getRangeXfBases range.firstRow",
@@ -2803,35 +1523,11 @@
     },
     {
       "case": "SheetOoxml.getRangeXfBases range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBases range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBases range.lastCol",
       "binding": "py"
     },
     {
       "case": "SheetOoxml.getRangeXfBases range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBases range.lastRow",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBases range.lastRow",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].col",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].col",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].col",
@@ -2843,14 +1539,6 @@
     },
     {
       "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].col (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].row",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].row",
       "binding": "native"
     },
     {
@@ -2867,23 +1555,7 @@
     },
     {
       "case": "SheetOoxml.getRangeXfBasesExcluding range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding range.firstRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.getRangeXfBasesExcluding range.firstRow",
@@ -2891,23 +1563,7 @@
     },
     {
       "case": "SheetOoxml.getRangeXfBasesExcluding range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding range.lastRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.getRangeXfBasesExcluding range.lastRow",
@@ -2915,23 +1571,7 @@
     },
     {
       "case": "SheetOoxml.listCellXfIndices range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.listCellXfIndices range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.listCellXfIndices range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.listCellXfIndices range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.listCellXfIndices range.firstRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.listCellXfIndices range.firstRow",
@@ -2939,23 +1579,7 @@
     },
     {
       "case": "SheetOoxml.listCellXfIndices range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.listCellXfIndices range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.listCellXfIndices range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.listCellXfIndices range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.listCellXfIndices range.lastRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.listCellXfIndices range.lastRow",
@@ -2963,23 +1587,7 @@
     },
     {
       "case": "SheetOoxml.remapRangeXfs range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.remapRangeXfs range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.remapRangeXfs range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.remapRangeXfs range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.remapRangeXfs range.firstRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.remapRangeXfs range.firstRow",
@@ -2987,23 +1595,7 @@
     },
     {
       "case": "SheetOoxml.remapRangeXfs range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.remapRangeXfs range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.remapRangeXfs range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.remapRangeXfs range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.remapRangeXfs range.lastRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.remapRangeXfs range.lastRow",
@@ -3011,23 +1603,7 @@
     },
     {
       "case": "SheetOoxml.setRangeXfIndex range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.setRangeXfIndex range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.setRangeXfIndex range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.setRangeXfIndex range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.setRangeXfIndex range.firstRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.setRangeXfIndex range.firstRow",
@@ -3035,23 +1611,7 @@
     },
     {
       "case": "SheetOoxml.setRangeXfIndex range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.setRangeXfIndex range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.setRangeXfIndex range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.setRangeXfIndex range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.setRangeXfIndex range.lastRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.setRangeXfIndex range.lastRow",
@@ -3059,23 +1619,7 @@
     },
     {
       "case": "SheetOoxml.snapshotRangeXfs range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.snapshotRangeXfs range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.snapshotRangeXfs range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.snapshotRangeXfs range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.snapshotRangeXfs range.firstRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.snapshotRangeXfs range.firstRow",
@@ -3083,23 +1627,7 @@
     },
     {
       "case": "SheetOoxml.snapshotRangeXfs range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.snapshotRangeXfs range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.snapshotRangeXfs range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.snapshotRangeXfs range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.snapshotRangeXfs range.lastRow",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.snapshotRangeXfs range.lastRow",
@@ -3175,23 +1703,7 @@
     },
     {
       "case": "Table.setAutoFilter filter.range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Table.setAutoFilter filter.range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Table.setAutoFilter filter.range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Table.setAutoFilter filter.range.firstRow",
@@ -3199,23 +1711,7 @@
     },
     {
       "case": "Table.setAutoFilter filter.range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Table.setAutoFilter filter.range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Table.setAutoFilter filter.range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Table.setAutoFilter filter.range.lastRow",
@@ -3227,23 +1723,7 @@
     },
     {
       "case": "Table.setAutoFilter filter.sort.conditions[0].range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.conditions[0].range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.conditions[0].range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.conditions[0].range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.conditions[0].range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Table.setAutoFilter filter.sort.conditions[0].range.firstRow",
@@ -3251,23 +1731,7 @@
     },
     {
       "case": "Table.setAutoFilter filter.sort.conditions[0].range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.conditions[0].range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.conditions[0].range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.conditions[0].range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.conditions[0].range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Table.setAutoFilter filter.sort.conditions[0].range.lastRow",
@@ -3279,23 +1743,7 @@
     },
     {
       "case": "Table.setAutoFilter filter.sort.range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Table.setAutoFilter filter.sort.range.firstRow",
@@ -3303,23 +1751,7 @@
     },
     {
       "case": "Table.setAutoFilter filter.sort.range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Table.setAutoFilter filter.sort.range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Table.setAutoFilter filter.sort.range.lastRow",
@@ -3335,23 +1767,7 @@
     },
     {
       "case": "Workbook.formatReference range.firstCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.formatReference range.firstCol",
-      "binding": "native"
-    },
-    {
-      "case": "Workbook.formatReference range.firstCol",
       "binding": "py"
-    },
-    {
-      "case": "Workbook.formatReference range.firstRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.formatReference range.firstRow",
-      "binding": "native"
     },
     {
       "case": "Workbook.formatReference range.firstRow",
@@ -3359,23 +1775,7 @@
     },
     {
       "case": "Workbook.formatReference range.lastCol",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.formatReference range.lastCol",
-      "binding": "native"
-    },
-    {
-      "case": "Workbook.formatReference range.lastCol",
       "binding": "py"
-    },
-    {
-      "case": "Workbook.formatReference range.lastRow",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.formatReference range.lastRow",
-      "binding": "native"
     },
     {
       "case": "Workbook.formatReference range.lastRow",
