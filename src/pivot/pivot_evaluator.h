@@ -50,15 +50,29 @@ Expected<PivotResult, Error> evaluate(const PivotTable& table, const PivotCache&
 /// out-of-range text.
 std::optional<std::uint16_t> parse_num_fmt_id(std::string_view text);
 
-/// The number format a numeric item of field `field_index` is shown in: the
-/// pivot field's id when its text parses, else the cache field's. Nothing for
-/// General (`0`) and when neither carries an id.
-std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const PivotCache& cache, std::size_t field_index);
+/// The number formats the numeric items of one field are shown in.
+struct ItemNumFmt {
+  /// The id an item is shown in; nothing for General.
+  std::optional<std::uint16_t> id;
+  /// A whole-day item is shown in short date (built-in id 14) instead of `id`.
+  bool whole_day_short_date = false;
 
-/// `item_num_fmt_id` of the field whose display name is `field_name`; nothing
+  /// The id the numeric item `item` is shown in.
+  std::optional<std::uint16_t> for_item(double item) const;
+};
+
+/// The formats of the numeric items of field `field_index`. The pivot field's
+/// id, when its text parses, holds for every item. Otherwise the cache field's
+/// id holds only when its code (resolved through `styles` when given, else as
+/// a built-in in `profile`'s locale) shows a date or a time, a whole day of a
+/// calendar-date code taking short date; a number shows General.
+ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::size_t field_index,
+                        const StylesTable* styles, ExcelProfile profile);
+
+/// `item_num_fmt` of the field whose display name is `field_name`; General
 /// when no field has that name.
-std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const PivotCache& cache,
-                                             std::string_view field_name);
+ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::string_view field_name,
+                        const StylesTable* styles, ExcelProfile profile);
 
 }  // namespace formulon::pivot
 

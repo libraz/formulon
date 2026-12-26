@@ -100,6 +100,9 @@ struct HierNode {
   Value picture = Value::blank();
 };
 
+/// Built-in short date, which a whole-day item of a calendar-date field is shown in.
+inline constexpr std::uint16_t kShortDateNumFmtId = 14U;
+
 struct HierLevel {
   std::uint32_t field_index;  ///< Index into `PivotTable::fields()`.
   bool ascending;             ///< False reverses this field's item order.
@@ -126,6 +129,9 @@ struct HierLevel {
   std::string number_format{};
   /// The built-in id whose own code `number_format` is; unset for a record of the book's own.
   std::optional<std::uint16_t> number_format_builtin_id{};
+  /// Short date's code in the profile's locale when a whole-day item is shown
+  /// in it instead of `number_format`; empty otherwise.
+  std::string whole_day_number_format{};
 };
 
 struct OrderedHierarchyChild {

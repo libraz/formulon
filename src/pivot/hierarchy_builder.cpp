@@ -2,6 +2,7 @@
 #include "pivot/hierarchy_builder.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -59,6 +60,11 @@ void collect_axis_leaf_groups(const AxisHierarchyNode& node, std::size_t depth, 
   }
 }
 
+/// Whether `raw` is a whole-day item `level` shows in short date.
+bool is_whole_day_item(const HierLevel& level, const Value& raw) {
+  return !level.whole_day_number_format.empty() && raw.is_number() && raw.as_number() == std::floor(raw.as_number());
+}
+
 /// The label a node keyed `raw` on `level` draws for a group item, a blank
 /// source cell or a number format; empty when it draws the value's own text.
 std::string derived_label_for(const HierLevel& level, const Value& raw, std::string_view blank_item_label,
@@ -74,6 +80,9 @@ std::string derived_label_for(const HierLevel& level, const Value& raw, std::str
     // lookup matches labels exactly. The placeholder text itself belongs
     // to the locale and arrives from the caller.
     return std::string(blank_item_label);
+  }
+  if (is_whole_day_item(level, raw)) {
+    return text_format::format_value_for_builtin_id(raw, kShortDateNumFmtId, date1904, profile).text;
   }
   if (!level.number_format.empty() && raw.is_number()) {
     return (level.number_format_builtin_id
@@ -271,7 +280,7 @@ void finalize_hierarchy(HierNode& tree, const std::vector<HierLevel>& levels, st
       }
       const bool captioned = level.captions != nullptr && level.captions->count(key.value) != 0U;
       if (key.value.is_number() && !captioned) {
-        node.number_format = level.number_format;
+        node.number_format = is_whole_day_item(level, key.value) ? level.whole_day_number_format : level.number_format;
       }
     }
     if (child.children.empty()) {

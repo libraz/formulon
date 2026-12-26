@@ -157,9 +157,10 @@ struct ProjectedCell {
   CellFormat format;
 };
 
-// The report cells of `cells` as Excel writes them for `table`.
+// The report cells of `cells` as Excel writes them for `table`; item formats resolve against `styles` in `profile`.
 std::vector<ProjectedCell> project_cells(const pivot::PivotTable& table, const pivot::PivotCache& cache,
-                                         const pivot::PivotCells& cells) {
+                                         const pivot::PivotCells& cells, const StylesTable& styles,
+                                         ExcelProfile profile) {
   // An empty value cell with no data field of its own takes its column's format.
   std::map<std::uint32_t, std::string> column_format;
   std::optional<std::uint32_t> first_value_col;
@@ -214,11 +215,12 @@ std::vector<ProjectedCell> project_cells(const pivot::PivotTable& table, const p
       f.horizontal = kAlignLeft;
       f.indent = *cell.label_indent;
     }
-    // A number or date item is stored as its value, in its field's format; a picture item as the picture.
+    // A number or date item is stored as its value, in the format it is labelled with; a picture item as the picture.
     if ((cell.role == PivotCellRole::RowItem || cell.role == PivotCellRole::ColItem) && cell.item_value.has_value()) {
       p.value = *cell.item_value;
       if (cell.item_value->is_number() && !cell.number_format.empty()) {
-        f.num_fmt = pivot::item_num_fmt_id(table, cache, cell.field_name);
+        f.num_fmt =
+            pivot::item_num_fmt(table, cache, cell.field_name, &styles, profile).for_item(cell.item_value->as_number());
         if (f.num_fmt.has_value()) {
           f.horizontal = kAlignLeft;
           if (cell.role == PivotCellRole::RowItem && cell.depth == 0U && cell.label_indent.has_value()) {
@@ -426,7 +428,7 @@ Expected<void, Error> Workbook::project_planned_pivot_locked(std::size_t sheet_i
     withhold_pivot_report_locked(sheet_index, pivot_index, plan);
     return Expected<void, Error>::Ok();
   }
-  std::vector<ProjectedCell> projected = project_cells(table, *cache, cells);
+  std::vector<ProjectedCell> projected = project_cells(table, *cache, cells, styles_, excel_profile_);
 
   // The previous report goes first: its merges, then its cells and the new range's.
   remove_merges_within_locked(sheet_index, old_extent);

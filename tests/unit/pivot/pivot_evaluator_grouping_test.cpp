@@ -611,7 +611,8 @@ TEST(PivotEvaluator, UngroupedDateItemsAreLabelledInTheFieldNumberFormat) {
 
 TEST(PivotEvaluator, CustomItemNumberFormatResolvesThroughTheWorkbookStyles) {
   PivotCache cache = build_two_field_cache();
-  push_record(cache, date_time::serial_from_ymd(2024, 1U, 15U), 100.0);
+  // An item with a time of day: a whole day of a date field shows short date instead.
+  push_record(cache, date_time::serial_from_ymd(2024, 1U, 15U) + 0.5, 100.0);
   cache.mutable_fields()[0].num_fmt_id = 164U;
   PivotTable table = build_date_table();
   StylesTable styles;
@@ -629,7 +630,41 @@ TEST(PivotEvaluator, CustomItemNumberFormatResolvesThroughTheWorkbookStyles) {
   // Without the styles the custom id has no code and the item stays General.
   auto bare_or = evaluate(table, cache);
   ASSERT_TRUE(static_cast<bool>(bare_or)) << bare_or.error().message;
-  EXPECT_EQ(bare_or.value().rows[0].label, "45306");
+  EXPECT_EQ(bare_or.value().rows[0].label, "45306.5");
+}
+
+TEST(PivotEvaluator, CacheFieldFormatLabelsDateAndTimeItemsOnly) {
+  PivotCache cache = build_two_field_cache();
+  push_record(cache, 2.25, 1.0);
+  push_record(cache, date_time::serial_from_ymd(2024, 1U, 15U), 2.0);
+  push_record(cache, date_time::serial_from_ymd(2024, 1U, 16U) + 0.25, 3.0);
+  PivotTable table = build_date_table();
+  PivotLayoutOptions options;
+  options.profile = mac_365_ja_jp_profile();
+
+  // A number format: every item is labelled General.
+  cache.mutable_fields()[0].num_fmt_id = 2U;
+  auto numbers_or = evaluate(table, cache, options);
+  ASSERT_TRUE(static_cast<bool>(numbers_or)) << numbers_or.error().message;
+  ASSERT_EQ(numbers_or.value().rows.size(), 3U);
+  EXPECT_EQ(numbers_or.value().rows[0].label, "2.25");
+  EXPECT_TRUE(numbers_or.value().rows[0].number_format.empty());
+
+  // A date-time format: a whole day takes short date, an item with a time of day the field's format.
+  cache.mutable_fields()[0].num_fmt_id = 22U;
+  auto dates_or = evaluate(table, cache, options);
+  ASSERT_TRUE(static_cast<bool>(dates_or)) << dates_or.error().message;
+  ASSERT_EQ(dates_or.value().rows.size(), 3U);
+  EXPECT_EQ(dates_or.value().rows[1].label, "2024/1/15");
+  EXPECT_EQ(dates_or.value().rows[1].number_format, "yyyy/m/d");
+  EXPECT_EQ(dates_or.value().rows[2].label, "2024/1/16 6:00");
+
+  // The pivot field's own format holds for every item.
+  table.mutable_fields()[0].number_format = "2";
+  auto own_or = evaluate(table, cache, options);
+  ASSERT_TRUE(static_cast<bool>(own_or)) << own_or.error().message;
+  EXPECT_EQ(own_or.value().rows[0].label, "2.25");
+  EXPECT_EQ(own_or.value().rows[1].label, "45306.00");
 }
 
 TEST(PivotEvaluator, UnformattedNumericItemsKeepTheirGeneralLabel) {

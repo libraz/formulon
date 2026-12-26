@@ -121,6 +121,10 @@ bool is_text_format(std::string_view format, FormatDialect dialect);
 /// month, day, weekday or era token.
 bool shows_calendar_date(std::string_view format, FormatDialect dialect);
 
+/// True when the first section of `format` shows a date or a time: a calendar,
+/// clock, elapsed-time or AM/PM token.
+bool shows_date_or_time(std::string_view format, FormatDialect dialect);
+
 /// True when Excel takes the stored-dialect `format` as a code typed in the
 /// evaluation profile's locale. Excel refuses a section that mixes a date or
 /// time token with a number token, an exponent missing a digit placeholder on

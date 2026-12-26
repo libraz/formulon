@@ -158,9 +158,12 @@ extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::s
                             src.role == formulon::pivot::PivotCellRole::SubtotalValue ||
                             src.role == formulon::pivot::PivotCellRole::GrandTotalValue;
     std::optional<std::string_view> label_code;
-    if (!value_cell && !src.number_format.empty() && item_cache != nullptr) {
+    if (!value_cell && !src.number_format.empty() && item_cache != nullptr && src.item_value.has_value() &&
+        src.item_value->is_number()) {
       if (const std::optional<std::uint16_t> id =
-              formulon::pivot::item_num_fmt_id(*table, *item_cache, src.field_name)) {
+              formulon::pivot::item_num_fmt(*table, *item_cache, src.field_name, &wb->workbook().styles(),
+                                            wb->workbook().excel_profile())
+                  .for_item(src.item_value->as_number())) {
         label_code = resolve_num_fmt_code(wb->workbook(), *id);
       }
     }

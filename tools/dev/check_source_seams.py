@@ -291,6 +291,9 @@ LAYER_BASELINE: dict[tuple[str, str], str] = {
     ("pivot/hierarchy_builder.cpp", "eval/text_format/display_text.h"): (
         "Numeric axis items are labelled in their field's number format, like the cells Excel draws."
     ),
+    ("pivot/pivot_evaluator.cpp", "eval/text_format/number_format.h"): (
+        "A numeric item takes its cache field's format only when that format shows a date or time, as Excel draws it."
+    ),
     ("pivot/field_grouping.cpp", "eval/text_format/display_text.h"): (
         "Date group items show their bounds as the locale's short date, as Excel writes them."
     ),

@@ -484,6 +484,11 @@ bool shows_calendar_date(std::string_view format, FormatDialect dialect) {
   return std::any_of(tokens.begin(), tokens.end(), [](const Token& t) { return is_calendar_tok(t.kind); });
 }
 
+bool shows_date_or_time(std::string_view format, FormatDialect dialect) {
+  const std::shared_ptr<const ParsedFormat> held = parse_format_cached(format, dialect);
+  return held->valid && !held->sections.empty() && held->sections[0].is_date;
+}
+
 namespace {
 
 // The bare byte an unprotected one-byte literal holds, else '\0'.

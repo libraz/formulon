@@ -22,6 +22,7 @@
 #include "pivot/pivot_evaluator.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -35,6 +36,7 @@
 #include <vector>
 
 #include "eval/eval_profile_scope.h"
+#include "eval/text_format/number_format.h"
 #include "num_fmt_locale.h"
 #include "pivot/aggregator.h"
 #include "pivot/calculated.h"
@@ -153,13 +155,17 @@ void resolve_page_selections(const PivotTable& table, const PivotCache& cache, c
   }
 }
 
-/// Sets `level`'s label format to the one a numeric item of field `field_index`
-/// is labelled with (`item_num_fmt_id`), resolved against `styles` when given
-/// (custom record first) and otherwise as a built-in format shown in
+/// Sets `level`'s label formats to the ones the numeric items of field
+/// `field_index` are labelled with (`item_num_fmt`), resolved against `styles`
+/// when given (custom record first) and otherwise as built-in formats shown in
 /// `profile`'s locale. Empty for General and for an id neither resolves.
 void set_item_number_format(HierLevel& level, const PivotTable& table, const PivotCache& cache, std::size_t field_index,
                             ExcelProfile profile, const StylesTable* styles) {
-  const std::optional<std::uint16_t> id = item_num_fmt_id(table, cache, field_index);
+  const ItemNumFmt formats = item_num_fmt(table, cache, field_index, styles, profile);
+  if (formats.whole_day_short_date) {
+    level.whole_day_number_format = std::string(localized_builtin_num_fmt(kShortDateNumFmtId, profile));
+  }
+  const std::optional<std::uint16_t>& id = formats.id;
   if (!id.has_value()) {
     return;
   }
@@ -926,29 +932,43 @@ std::optional<std::uint16_t> parse_num_fmt_id(std::string_view text) {
   return id > kMaxNumFmtId ? std::nullopt : std::optional<std::uint16_t>(static_cast<std::uint16_t>(id));
 }
 
-std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const PivotCache& cache,
-                                             std::size_t field_index) {
-  std::optional<std::uint16_t> id;
-  if (field_index < table.fields().size()) {
-    id = parse_num_fmt_id(table.fields()[field_index].number_format);
-  }
-  if (!id.has_value() && field_index < cache.fields().size()) {
-    const std::optional<std::uint32_t>& cached = cache.fields()[field_index].num_fmt_id;
-    if (cached.has_value() && *cached <= kMaxNumFmtId) {
-      id = static_cast<std::uint16_t>(*cached);
-    }
-  }
-  return id.has_value() && *id != 0U ? id : std::nullopt;
+std::optional<std::uint16_t> ItemNumFmt::for_item(double item) const {
+  return whole_day_short_date && item == std::floor(item) ? std::optional<std::uint16_t>(kShortDateNumFmtId) : id;
 }
 
-std::optional<std::uint16_t> item_num_fmt_id(const PivotTable& table, const PivotCache& cache,
-                                             std::string_view field_name) {
-  for (std::size_t i = 0; i < table.fields().size(); ++i) {
-    if (pivot_field_display_name(table.fields()[i]) == field_name) {
-      return item_num_fmt_id(table, cache, i);
+ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::size_t field_index,
+                        const StylesTable* styles, ExcelProfile profile) {
+  if (field_index < table.fields().size()) {
+    if (const std::optional<std::uint16_t> id = parse_num_fmt_id(table.fields()[field_index].number_format)) {
+      return ItemNumFmt{*id != 0U ? id : std::nullopt, false};
     }
   }
-  return std::nullopt;
+  if (field_index >= cache.fields().size()) {
+    return {};
+  }
+  const std::optional<std::uint32_t>& cached = cache.fields()[field_index].num_fmt_id;
+  if (!cached.has_value() || *cached == 0U || *cached > kMaxNumFmtId) {
+    return {};
+  }
+  const auto id = static_cast<std::uint16_t>(*cached);
+  const std::optional<std::string_view> code =
+      styles != nullptr ? effective_num_fmt(*styles, id, profile)
+                        : std::optional<std::string_view>(localized_builtin_num_fmt(id, profile));
+  // The source cells' format labels date and time items only; a number item shows General.
+  if (!code.has_value() || !text_format::shows_date_or_time(*code, text_format::FormatDialect::kStored)) {
+    return {};
+  }
+  return ItemNumFmt{id, text_format::shows_calendar_date(*code, text_format::FormatDialect::kStored)};
+}
+
+ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::string_view field_name,
+                        const StylesTable* styles, ExcelProfile profile) {
+  for (std::size_t i = 0; i < table.fields().size(); ++i) {
+    if (pivot_field_display_name(table.fields()[i]) == field_name) {
+      return item_num_fmt(table, cache, i, styles, profile);
+    }
+  }
+  return {};
 }
 
 }  // namespace formulon::pivot
