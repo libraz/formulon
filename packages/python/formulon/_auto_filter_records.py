@@ -46,8 +46,8 @@ class AutoFilterCondition:
 
     #: The comparison applied to the cell; any comparison other than between and not-between.
     operator: ComparisonOperator
-    #: The text the cell is compared with (``customFilter val``).
-    value: str = ""
+    #: The text the cell is compared with (``customFilter val``). Required.
+    value: str
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "operator", _enum(ComparisonOperator, self.operator))

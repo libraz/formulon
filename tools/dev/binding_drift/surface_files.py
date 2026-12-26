@@ -48,6 +48,10 @@ PYTHON_STRUCTS = PYTHON_PKG_DIR / "_structs.py"
 # guard that quietly passes when its input is missing is not a guard.
 _SKIPPED: List[str] = []
 
+# A sub-check appends here what it absorbed by a rule a reader should still see,
+# printed beside the verdict and never counted as drift.
+_NOTES: List[str] = []
+
 # C-style block and line comments.
 COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 

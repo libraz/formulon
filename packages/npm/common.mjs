@@ -9449,6 +9449,8 @@ function makeFacade(Raw, registry, runtime, logSettings) {
   function hyperlinkInput(raw, link, where, position) {
     const label = argLabel(where, position);
     requireObject(link, label);
+    // `target` is required, `null` included: `null` makes an in-workbook link.
+    if (link.target === undefined) throw new TypeError(`${label}.target is required`);
     for (const field of ['target', 'location', 'display', 'tooltip']) {
       if (present(link[field])) requireString(link[field], `${label}.${field}`);
     }

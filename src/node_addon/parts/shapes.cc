@@ -200,14 +200,12 @@ bool PullSparklines(CheckedSpecReader& reader, const Napi::Array& array, std::ve
     Napi::Value element;
     Napi::Object item;
     std::string formula;
-    std::string location;
     if (!reader.ArrayElement(array, i, &element) || !reader.Object(element, "sparklines[]", &item)) {
       return false;
     }
     has_formula.push_back(reader.String(item, "formula", &formula));
-    reader.String(item, "location", &location);
     texts.push_back(std::move(formula));
-    texts.push_back(std::move(location));
+    texts.push_back(reader.RequiredString(item, "location"));
   }
   for (size_t i = 0; i < texts.size(); i += 2U) {
     items.push_back(fm_sparkline_t{has_formula[i / 2U] ? texts[i].c_str() : nullptr, texts[i + 1U].c_str()});

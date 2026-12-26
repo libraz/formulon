@@ -55,7 +55,7 @@ def color_input(value: Any, label: str) -> Color:
 
 def optional_color_input(value: Any, label: str) -> Color:
     """:func:`color_input`, with ``None`` read as the absent colour (``ColorKind.NONE``)."""
-    return Color() if value is None else color_input(value, label)
+    return Color(ColorKind.NONE) if value is None else color_input(value, label)
 
 
 # ---------------------------------------------------------------------------

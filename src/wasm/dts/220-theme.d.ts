@@ -43,7 +43,7 @@ export interface ThemeColors {
 export interface ThemeColorsInput {
   /** The 12 scheme colours in `a:clrScheme` order: dk1, lt1, dk2, lt2, accent1 to accent6, hlink, folHlink. Each is an
    *  RGB colour. */
-  readonly colors: readonly ColorInput[];
+  colors: readonly ColorInput[];
 }
 
 /** Argument of `Workbook.setThemeScriptFont`: one script's typeface in the major (`FontScheme.Major`) or minor

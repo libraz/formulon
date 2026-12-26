@@ -18,6 +18,14 @@ async function loadPackage() {
   return import(pathToFileURL(path.resolve(pkgRoot, target)).href);
 }
 
+// Null and omission of a whole record's required field run from tools/api/required_field_cases.json
+// (api_required_fields.test.mjs); a row here whose message the table holds runs only its other checks.
+const GENERATED = new Set(
+  JSON.parse(
+    await readFile(path.resolve(pkgRoot, '..', '..', 'tools', 'api', 'required_field_cases.json'), 'utf8'),
+  ).cases.map((c) => c.message),
+);
+
 let formulonPromise;
 function getFormulon() {
   formulonPromise ??= loadPackage().then((mod) => mod.createFormulon());
@@ -103,14 +111,16 @@ for (const [name, path, call] of ROWS) {
     });
   });
 
-  test(`${name}: a range missing a coordinate names it`, async () => {
-    await withSheet((ws) => {
-      for (const field of FIELDS) {
-        const { [field]: _omitted, ...partial } = RECT;
-        refuses(() => call(ws, partial), `${path}.${field} is required`);
-      }
+  if (!GENERATED.has(`${path}.firstRow is required`)) {
+    test(`${name}: a range missing a coordinate names it`, async () => {
+      await withSheet((ws) => {
+        for (const field of FIELDS) {
+          const { [field]: _omitted, ...partial } = RECT;
+          refuses(() => call(ws, partial), `${path}.${field} is required`);
+        }
+      });
     });
-  });
+  }
 }
 
 test('getCellsInRange: an absent or null range is the used range', async () => {
@@ -131,15 +141,6 @@ test('getCellsInRange: an absent or null range is the used range', async () => {
     assert.equal(explicit.cells.length, 2);
     assert.deepEqual(project(ws.getCellsInRange()), explicit);
     assert.deepEqual(project(ws.getCellsInRange(null)), explicit);
-  });
-});
-
-test('getCellsInRange: a range missing a coordinate names it', async () => {
-  await withSheet((ws) => {
-    for (const field of FIELDS) {
-      const { [field]: _omitted, ...partial } = RECT;
-      refuses(() => ws.getCellsInRange(partial), `Sheet.getCellsInRange range.${field} is required`);
-    }
   });
 });
 

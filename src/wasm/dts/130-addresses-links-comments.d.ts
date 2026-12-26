@@ -50,7 +50,7 @@ export interface Hyperlink {
  *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30); an empty `display` or `tooltip` is none. */
 export interface HyperlinkInput {
   /** The absolute or relative target (URL, email address, file); `null` makes an in-workbook link, which needs
-   *  `location`. */
+   *  `location`. Required: omitted is a `TypeError`. */
   target: string | null;
   /** The in-workbook destination as an A1 reference; omitted or `null` for an external target. */
   location?: string | null;

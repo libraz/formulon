@@ -170,12 +170,7 @@ void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoF
         break;
       }
       fm_date_group_item_t item{};
-      // 0 is a valid year, so an omitted one is refused rather than defaulted.
-      bool has_year = false;
-      item.year = reader.I32(g, "year", 0, &has_year);
-      if (!has_year) {
-        reader.FailRequired("year");
-      }
+      item.year = reader.RequiredI32(g, "year");
       item.month = reader.U16(g, "month", 0);
       item.day = reader.U32(g, "day", 0U);
       item.hour = reader.U16(g, "hour", 0);

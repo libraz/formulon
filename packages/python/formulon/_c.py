@@ -42,6 +42,8 @@ undefined per the C ABI contract.
 
 from __future__ import annotations
 
+import dataclasses
+import functools
 import math
 import numbers
 import operator
@@ -55,7 +57,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
 from types import FrameType
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, FrozenSet, Mapping, Optional, Tuple, Union, get_args, get_type_hints
 
 import wasmtime
 
@@ -220,10 +222,73 @@ def _require_sequence(value: Any, path: str) -> None:
 def _require_record(value: Any, kinds: Any, path: str, noun: str) -> None:
     """Refuse a ``value`` that is not an instance of ``kinds``: ``<call> <path> must be a <noun>``.
 
-    ``None`` is refused the same way, so a missing array element reads as the type it should have been.
+    ``None`` is refused the same way, so a missing array element reads as the type it should have been. A
+    dataclass ``value`` then has every required field checked (:func:`_require_fields`); a read record passed
+    back is held to the ``*Input`` forms among ``kinds``, so a field one of them leaves optional may be ``None``.
     """
     if not isinstance(value, kinds):
         raise TypeError(_argument_message(path, f"must be a {noun}"))
+    _require_fields(value, path, _input_optional(type(value), kinds if isinstance(kinds, tuple) else (kinds,)))
+
+
+@functools.lru_cache(maxsize=None)
+def _input_optional(cls: type, kinds: Tuple[type, ...]) -> FrozenSet[str]:
+    """The fields a ``*Input`` dataclass of ``kinds`` declares and does not require, when ``cls`` is a read record."""
+    out: set = set()
+    if cls.__name__.endswith("Input"):
+        return frozenset()
+    for kind in kinds:
+        if not (dataclasses.is_dataclass(kind) and kind.__name__.endswith("Input")):
+            continue
+        required = _required_field_names(kind)
+        out |= {f.name for f in dataclasses.fields(kind) if f.init and f.name not in required}
+    return frozenset(out)
+
+
+@functools.lru_cache(maxsize=None)
+def _required_field_names(cls: type) -> Tuple[str, ...]:
+    """The fields of the dataclass ``cls`` that refuse ``None``: no default, no default factory, not ``Optional``."""
+    try:
+        hints = get_type_hints(cls)
+    except Exception:  # noqa: BLE001 - an unresolved annotation falls back to its text
+        hints = {}
+    out = []
+    for field in dataclasses.fields(cls):
+        if not field.init or field.default is not dataclasses.MISSING:
+            continue
+        if field.default_factory is not dataclasses.MISSING:
+            continue
+        hint = hints.get(field.name, field.type)
+        if isinstance(hint, str):
+            nullable = "Optional[" in hint or "None" in hint
+        else:
+            nullable = hint is type(None) or type(None) in get_args(hint)
+        if not nullable:
+            out.append(field.name)
+    return tuple(out)
+
+
+def _require_fields(record: Any, path: str, optional: FrozenSet[str] = frozenset()) -> None:
+    """Refuse ``None`` on a required field of the dataclass ``record``: ``<call> <path>.<field> is required``.
+
+    A field named in ``optional`` is not required at this level. Nested dataclass values and sequences of them are
+    walked too, an element at ``<path>.<field>[i]``.
+    """
+    if not dataclasses.is_dataclass(record) or isinstance(record, type):
+        return
+    required = set(_required_field_names(type(record))) - optional
+    for field in dataclasses.fields(record):
+        value = getattr(record, field.name, None)
+        field_path = f"{path}.{field.name}"
+        if value is None:
+            if field.name in required:
+                raise TypeError(_argument_message(field_path, "is required"))
+        elif dataclasses.is_dataclass(value):
+            _require_fields(value, field_path)
+        elif isinstance(value, (list, tuple)):
+            for i, element in enumerate(value):
+                if dataclasses.is_dataclass(element):
+                    _require_fields(element, f"{field_path}[{i}]")
 
 
 def _require_number(value: Any, path: str, *, finite: bool = True) -> float:

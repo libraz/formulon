@@ -84,17 +84,17 @@ export interface CellStyle {
  *  is. */
 export interface CellStyleInput {
   /** The display name of the style. */
-  readonly name: string;
+  name: string;
   /** Index into the `<cellStyleXfs>` table of the format the style applies; defaults to 0. */
-  readonly styleXfIndex?: number;
+  styleXfIndex?: number;
   /** The built-in style ordinal (0..53, or the higher one the style the name resolves to holds); omitted or `null`
    *  is a custom style. */
-  readonly builtinId?: number | null;
+  builtinId?: number | null;
   /** The outline level (0..6) of the RowLevel_n / ColLevel_n styles, or the other one the style the name resolves
    *  to holds; defaults to 0. */
-  readonly outlineLevel?: number;
+  outlineLevel?: number;
   /** Whether the style is hidden from the style gallery; defaults to `false`. */
-  readonly hidden?: boolean;
+  hidden?: boolean;
   /** Whether this is a built-in style the workbook has changed; defaults to `false`. */
-  readonly customBuiltin?: boolean;
+  customBuiltin?: boolean;
 }

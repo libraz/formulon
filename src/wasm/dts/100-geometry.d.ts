@@ -46,21 +46,21 @@ export interface WidthModel {
 export interface SheetFormatDefaultsInput {
   /** The stored default column width in characters, column padding included, 0 to 255; `null` when the sheet stores
    *  none (on update, `null` clears it). */
-  readonly defaultColumnWidthChars: number | null;
+  defaultColumnWidthChars: number | null;
   /** The stored default row height in points, 0 to 409.6; `null` when the sheet stores none (on update, `null` clears
    *  it). Excel reads an `.xlsb` default above 409.5 as 409.5. An update that sets it without `customHeight` also sets
    *  `customHeight` to `true`, and one that clears it sets `customHeight` to `false`, as Excel stores a default row
    *  height the user chose. */
-  readonly defaultRowHeightPt: number | null;
+  defaultRowHeightPt: number | null;
   /** The base column width in characters, a whole number from 0 to 255, from which Excel derives the default column
    *  width when none is stored; the OOXML default is 8. */
-  readonly baseColumnWidthChars: number;
+  baseColumnWidthChars: number;
   /** `true` when `defaultRowHeightPt` is an explicit override that stays as written, rather than a cached figure Excel
    *  recomputes from the Normal font; an omitted key on update keeps the stored flag, unless the same update sets or
    *  clears `defaultRowHeightPt`. */
-  readonly customHeight: boolean;
+  customHeight: boolean;
   /** `true` when rows are hidden by default unless they say otherwise; an omitted key on update keeps the stored flag. */
-  readonly zeroHeight: boolean;
+  zeroHeight: boolean;
 }
 
 /** Argument of `Sheet.updateFormatDefaults`. `null` clears `defaultColumnWidthChars` and `defaultRowHeightPt`; the

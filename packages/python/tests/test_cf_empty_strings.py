@@ -149,7 +149,7 @@ class TextTests(_Base):
         self.assertEqual(self.ws.get_cf_rule(empty).text, "")
         self.assertEqual(self.ws.get_cf_rule(empty).formula1, '=NOT(ISERROR(SEARCH("",A1)))')
         # A text rule requires its text, so an absent one is refused rather than stored.
-        with self.assertRaises(InvalidArgumentError):
+        with self.assertRaisesRegex(TypeError, "^Sheet.add_cf_rule rule.text is required$"):
             self.ws.add_cf_rule(self._text_rule(text=None))
 
     def test_update_to_empty_text_is_kept(self) -> None:

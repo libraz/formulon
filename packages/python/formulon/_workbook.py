@@ -3865,10 +3865,7 @@ class Workbook(_NoCopy):
           InvalidArgumentError: for an id that is not a GUID or is empty, an empty ``provider_id`` (api-conventions
             §5 rule 30), or an empty ``display_name``.
         """
-        if not isinstance(person, (PersonInput, Person)):
-            raise TypeError(_argument_message("person", "must be a PersonInput"))
-        if person.display_name is None:
-            raise TypeError(_argument_message("person.display_name", "is required"))
+        _require_record(person, (PersonInput, Person), "person", "PersonInput")
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct_array(S.PERSON, 1)
@@ -4380,10 +4377,7 @@ class Workbook(_NoCopy):
           TypeError: when ``colors`` is not one of the two record types, or ``colors.colors`` or one of its
             elements is ``None``.
         """
-        if not isinstance(colors, (ThemeColorsInput, ThemeColors)):
-            raise TypeError(_argument_message("colors", "must be a ThemeColorsInput"))
-        if colors.colors is None:
-            raise TypeError(_argument_message("colors.colors", "is required"))
+        _require_record(colors, (ThemeColorsInput, ThemeColors), "colors", "ThemeColorsInput")
         h = self._require()
         for i, c in enumerate(colors.colors):
             if c is None:

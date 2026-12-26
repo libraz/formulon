@@ -126,12 +126,12 @@ class PhoneticRun:
     the single run ``PhoneticRun(0, len(<cell text>), kana)``.
     """
 
-    #: The inclusive start of the span, in code points.
-    start: int = 0
-    #: The exclusive end of the span, in code points.
-    end: int = 0
-    #: The kana reading of the span.
-    text: str = ""
+    #: The inclusive start of the span, in code points. Required.
+    start: int
+    #: The exclusive end of the span, in code points. Required.
+    end: int
+    #: The kana reading of the span. Required.
+    text: str
 
 
 @dataclass(frozen=True)
@@ -140,12 +140,12 @@ class PhoneticProperties:
     ``set_cell_phonetic_properties``.
     """
 
-    #: The index into the workbook's font table of the ruby text.
-    font_index: int = 0
-    #: The kana form, a ``PhoneticType`` value.
-    type: PhoneticType = PhoneticType.HALFWIDTH_KATAKANA
-    #: How the kana is distributed over the characters it covers, a ``PhoneticAlignment`` value.
-    alignment: PhoneticAlignment = PhoneticAlignment.NO_CONTROL
+    #: The index into the workbook's font table of the ruby text. Required.
+    font_index: int
+    #: The kana form, a ``PhoneticType`` value. Required.
+    type: PhoneticType
+    #: How the kana is distributed over the characters it covers, a ``PhoneticAlignment`` value. Required.
+    alignment: PhoneticAlignment
     #: ``True`` when the properties are explicit: a phoneticPr element or a set call, an all-zero triple included;
     #: ``False`` for the state an absent element resolves to. Ignored on input.
     stated: bool = False

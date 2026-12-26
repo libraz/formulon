@@ -428,9 +428,14 @@ void JsWorkbook::removeProtectedRange(uint32_t sheet, const std::string& name) {
 namespace {
 
 /// Reads a `HyperlinkInput` into `hl`; `text` backs the borrowed string views. `link.range` is required: absent or
-/// `null` is a type error. Returns false once `reader` has recorded an error.
+/// `null` is a type error. `link.target` is required too, `null` included as an in-workbook link. Returns false once
+/// `reader` has recorded an error.
 bool read_hyperlink(JsNarrowNumericReader& reader, const emscripten::val& link, std::string (&text)[4],
                     fm_hyperlink_t* hl) {
+  const emscripten::val target = reader.value(link, "target", "link.target");
+  if (reader.ok() && target.isUndefined()) {
+    reader.fail_required("link.target");
+  }
   // An omitted or `null` string is no stored value.
   hl->target = reader.optional_string(link, "target", text[0], "link.target");
   hl->location = reader.optional_string(link, "location", text[1], "link.location");
@@ -611,7 +616,7 @@ emscripten::val JsWorkbook::addValidation(uint32_t sheet, emscripten::val v) {
   fm_data_validation_t dv = FM_STRUCT_INIT(fm_data_validation_t);
   dv.ranges = ranges_buf.empty() ? nullptr : ranges_buf.data();
   dv.range_count = ranges_buf.size();
-  dv.type = reader.i32(v, "type", 0, "validation.type");
+  dv.type = reader.required_i32(v, "type", "validation.type");
   dv.op = reader.i32(v, "operator", 0, "validation.operator");
   dv.error_style = reader.i32(v, "errorStyle", 0, "validation.errorStyle");
   if (!reader.ok()) {

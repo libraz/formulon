@@ -411,34 +411,34 @@ export interface Border {
  *  The {@link CellXf} a read returns passes as is. */
 export interface CellXfInput {
   /** Index of the font in the workbook font table. */
-  readonly fontIndex: number;
+  fontIndex: number;
   /** Index of the fill in the workbook fill table. */
-  readonly fillIndex: number;
+  fillIndex: number;
   /** Index of the border in the workbook border table. */
-  readonly borderIndex: number;
+  borderIndex: number;
   /** The number format id: a built-in id or one declared in `<numFmts>`. */
-  readonly numFmtId: number;
+  numFmtId: number;
   /** The `<alignment>` child; omitted or `null` writes none, `{}` an empty `<alignment/>`. */
-  readonly alignment?: AlignmentInput | null;
+  alignment?: AlignmentInput | null;
   /** Whether this record's number format overrides the one of its parent named style; omitted is `false`. */
-  readonly applyNumberFormat?: boolean;
+  applyNumberFormat?: boolean;
   /** Whether this record's font overrides the one of its parent named style; omitted is `false`. */
-  readonly applyFont?: boolean;
+  applyFont?: boolean;
   /** Whether this record's fill overrides the one of its parent named style; omitted is `false`. */
-  readonly applyFill?: boolean;
+  applyFill?: boolean;
   /** Whether this record's border overrides the one of its parent named style; omitted is `false`. */
-  readonly applyBorder?: boolean;
+  applyBorder?: boolean;
   /** Whether this record's alignment overrides the one of its parent named style; omitted is `false`. */
-  readonly applyAlignment?: boolean;
+  applyAlignment?: boolean;
   /** Whether this record's protection overrides the one of its parent named style; omitted is `false`. */
-  readonly applyProtection?: boolean;
+  applyProtection?: boolean;
   /** Whether the cell text carries a leading apostrophe that marks it as text; omitted is `false`. */
-  readonly quotePrefix?: boolean;
+  quotePrefix?: boolean;
   /** The `<protection>` child; omitted or `null` writes none, `{}` an empty `<protection/>`. */
-  readonly protection?: CellProtectionInput | null;
+  protection?: CellProtectionInput | null;
   /** Index into `<cellStyleXfs>` of the named style this format inherits from; it must name an entry added as a
    *  named-style format. Defaults to 0. */
-  readonly styleXfIndex?: number;
+  styleXfIndex?: number;
 }
 
 /** Return type of `Sheet.getCellFormat`: the format a cell shows, read from its effective XF (cell, then row,
@@ -489,24 +489,24 @@ export interface Alignment {
  *  stated, a schema default included. The {@link Alignment} a read returns passes as is. */
 export interface AlignmentInput {
   /** The horizontal alignment. */
-  readonly horizontal?: HorizontalAlign | null;
+  horizontal?: HorizontalAlign | null;
   /** The vertical alignment. */
-  readonly vertical?: VerticalAlign | null;
+  vertical?: VerticalAlign | null;
   /** Whether text wraps within the cell. */
-  readonly wrapText?: boolean | null;
+  wrapText?: boolean | null;
   /** Whether text shrinks to fit the cell width. */
-  readonly shrinkToFit?: boolean | null;
+  shrinkToFit?: boolean | null;
   /** The indent level, 0 to 255. */
-  readonly indent?: number | null;
+  indent?: number | null;
   /** The text rotation in degrees, 0 to 180, or 255 for vertical text; 181 to 254 only when it equals the rotation
    *  of the record `setCellXf` / `setCellStyleXf` replaces. */
-  readonly textRotation?: number | null;
+  textRotation?: number | null;
   /** The text reading order. */
-  readonly readingOrder?: ReadingOrder | null;
+  readingOrder?: ReadingOrder | null;
   /** Whether the last line is justified, effective with distributed horizontal alignment. */
-  readonly justifyLastLine?: boolean | null;
+  justifyLastLine?: boolean | null;
   /** The signed indent relative to the parent style. */
-  readonly relativeIndent?: number | null;
+  relativeIndent?: number | null;
 }
 
 /** Whether a cell is locked and its formula hidden while the sheet is protected (OOXML `<protection>`). A field is
@@ -525,14 +525,29 @@ export interface CellProtection {
  *  stated, a schema default included. The {@link CellProtection} a read returns passes as is. */
 export interface CellProtectionInput {
   /** Whether cells are locked once the sheet is protected. */
-  readonly locked?: boolean | null;
+  locked?: boolean | null;
   /** Whether the formula is hidden once the sheet is protected. */
-  readonly hidden?: boolean | null;
+  hidden?: boolean | null;
+}
+
+/** The record form of a {@link ColorInput}: a {@link Color} whose selector fields may be left out. An omitted or
+ *  `null` `argb`, `theme`, `tint` or `indexed` is 0. A {@link Color} a read returns passes as is. */
+export interface ColorFieldsInput {
+  /** Which selector the colour carries; only the matching field below is meaningful. */
+  kind: ColorKind;
+  /** The colour as 0xAARRGGBB; meaningful when `kind` is RGB. */
+  argb?: number | null;
+  /** The theme colour index; meaningful when `kind` is theme. */
+  theme?: number | null;
+  /** The tint from -1 (darker) to 1 (lighter), stored as {@link Color.tint} describes. */
+  tint?: number | null;
+  /** The legacy palette index; meaningful when `kind` is indexed. */
+  indexed?: number | null;
 }
 
 /** A colour in a format patch: `"#RRGGBB"` or `"#AARRGGBB"` (either case; alpha defaults to `FF`), or a
- *  {@link Color}. */
-export type ColorInput = string | Color;
+ *  {@link ColorFieldsInput}. */
+export type ColorInput = string | ColorFieldsInput;
 
 /** The font keys of a {@link CellFormatPatch}; an omitted key keeps its value. */
 export interface FontPatch {
@@ -745,16 +760,16 @@ export interface Dxf {
  *  keeps on open reads back as stored, and is narrowed when passed back. */
 export interface DxfInput {
   /** The font part; omitted or `null` is not set. */
-  readonly font?: FontInput | null;
+  font?: FontInput | null;
   /** The fill part; omitted or `null` is not set. */
-  readonly fill?: FillInput | null;
+  fill?: FillInput | null;
   /** The border part; omitted or `null` is not set. */
-  readonly border?: BorderInput | null;
+  border?: BorderInput | null;
   /** A number format code, read as `addNumberFormat` reads it; omitted or `null` is not set. The
    *  format's id is assigned on save. */
-  readonly numberFormat?: string | null;
+  numberFormat?: string | null;
   /** The alignment part; omitted or `null` is not set. */
-  readonly alignment?: AlignmentInput | null;
+  alignment?: AlignmentInput | null;
   /** The protection part; omitted or `null` is not set. */
-  readonly protection?: CellProtectionInput | null;
+  protection?: CellProtectionInput | null;
 }

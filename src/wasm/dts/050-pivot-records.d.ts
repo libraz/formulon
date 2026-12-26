@@ -332,23 +332,23 @@ export interface PivotDataFieldInput {
    *  names it from the workbook profile's pivot wording, such as `Sum of Sales` (en-US) or `合計 / Sales` (ja-JP),
    *  numbered 2, 3, ... while the name repeats another data field's or a field's display name; that needs `fieldIndex`
    *  to be in range. */
-  readonly name?: string;
+  name?: string;
   /** The index of the source pivot field the data field aggregates; it must be in range. */
-  readonly fieldIndex: PivotFieldRef;
+  fieldIndex: PivotFieldRef;
   /** The aggregation function applied to the source field; omitted is `PivotAggregation.Sum`. */
-  readonly aggregation?: PivotAggregation;
+  aggregation?: PivotAggregation;
   /** The number format code of the data field's values; `null` and `""` both mean none, since Excel stores no empty
    *  format code (api-conventions §5 rule 30). */
-  readonly numberFormat?: string | null;
+  numberFormat?: string | null;
   /** How the value is derived from the data: as is, or as a difference, percentage, running total or rank against a
    *  base. */
-  readonly showAs?: PivotShowValuesAs;
+  showAs?: PivotShowValuesAs;
   /** The index of the base pivot field a relative show-as mode compares against; `null` when unset. It must be in
    *  range. */
-  readonly showAsBaseField?: PivotFieldRef | null;
+  showAsBaseField?: PivotFieldRef | null;
   /** The base item of a relative show-as mode: an item index or a `PivotShowAsBase` member; omitted or `null` when
    *  unset. */
-  readonly showAsBaseItem?: number | null;
+  showAsBaseItem?: number | null;
 }
 
 /** Return type of `Pivot.getStyleOptions()`, which returns `null` when the definition has no style element.
@@ -716,20 +716,20 @@ export interface PivotNumericGroup {
 /** Plain-data spec for `Pivot.addFilter`. */
 export interface PivotFilterInput {
   /** The index of the pivot field the filter applies to; the filter takes that field's axis. */
-  readonly fieldIndex: PivotFieldRef;
+  fieldIndex: PivotFieldRef;
   /** The kind of the filter: a value, label, date or relative-period filter, and its comparison. */
-  readonly kind: PivotFilterKind;
+  kind: PivotFilterKind;
   /** The index of the data field a value filter scores; label and date filters ignore it. 0 when omitted. */
-  readonly dataFieldIndex?: number;
+  dataFieldIndex?: number;
   /** The operand: a number for a value filter (a count, a percent, a sum or a measure threshold) or a date filter (an
    *  integer count for the top and bottom count kinds), a string for a label filter; a mismatch is
    *  `StatusCode.InvalidArgument`. Omitted or `null` for a kind with no operand. For a range kind this is the lower
    *  bound. */
-  readonly value?: number | string | null;
+  value?: number | string | null;
   /** The upper bound of a range kind (`ValueBetween`, `ValueNotBetween`, `LabelBetween`, `LabelNotBetween`,
    *  `DateBetween`, `DateNotBetween`), a string for the label ranges; no other kind may set it. Omitted or `null` means
    *  no upper bound. */
-  readonly valueHigh?: number | string | null;
+  valueHigh?: number | string | null;
 }
 
 /** One element of `Pivot.listFilters()`: the stored filter. Semantics match `PivotFilterInput`.

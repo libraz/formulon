@@ -58,9 +58,12 @@ class PhoneticPropertiesSetterTests(unittest.TestCase):
             ws.set_cell_phonetic_properties(2, 2, props)
             self.assertEqual(ws.get_cell_phonetic_properties(2, 2).type, 3)
 
-    def test_record_fields_all_have_defaults(self) -> None:
+    def test_only_stated_has_a_default(self) -> None:
         for f in dataclasses.fields(formulon.PhoneticProperties):
-            self.assertIsNot(f.default, dataclasses.MISSING, f.name)
+            if f.name == "stated":
+                self.assertIsNot(f.default, dataclasses.MISSING, f.name)
+            else:
+                self.assertIs(f.default, dataclasses.MISSING, f.name)
 
     def test_old_keyword_form_is_refused(self) -> None:
         with Workbook.create_default() as wb:

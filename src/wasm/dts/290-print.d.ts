@@ -78,18 +78,18 @@ export type PageOrientation = 0 | 1;
  * "Fit onto one page" needs `fitToPage`, `fitToWidth` and `fitToHeight` together. */
 export interface PageSetupInput {
   /** The page orientation (portrait or landscape). */
-  readonly orientation: PageOrientation;
+  orientation: PageOrientation;
   /** OOXML paperSize code, a number so that unknown codes round-trip; the known ones are named in `PaperSize` (A4 is
    *  9). */
-  readonly paperSize: number;
+  paperSize: number;
   /** Print scale percentage; a value outside [10, 400] is rejected, not clamped. */
-  readonly scalePct: number;
+  scalePct: number;
   /** The number of pages across the fit-to-page mode targets. */
-  readonly fitToWidth: number;
+  fitToWidth: number;
   /** The number of pages down the fit-to-page mode targets. */
-  readonly fitToHeight: number;
+  fitToHeight: number;
   /** `true` selects the fit-to-page mode, stored on `<sheetPr><pageSetUpPr>` rather than `<pageSetup>`. */
-  readonly fitToPage: boolean;
+  fitToPage: boolean;
 }
 
 /** Named OOXML `paperSize` codes the engine knows. `PageSetup.paperSize` stays a `number`: the code set is open
@@ -141,17 +141,17 @@ export interface PageSetup {
  * margin is rejected: the paginator subtracts these from the paper. */
 export interface PageMarginsInput {
   /** The left margin in inches. */
-  readonly leftIn: number;
+  leftIn: number;
   /** The right margin in inches. */
-  readonly rightIn: number;
+  rightIn: number;
   /** The top margin in inches. */
-  readonly topIn: number;
+  topIn: number;
   /** The bottom margin in inches. */
-  readonly bottomIn: number;
+  bottomIn: number;
   /** The distance in inches from the top edge of the paper to the header. */
-  readonly headerIn: number;
+  headerIn: number;
   /** The distance in inches from the bottom edge of the paper to the footer. */
-  readonly footerIn: number;
+  footerIn: number;
 }
 
 /** Argument of `Sheet.updatePageMargins`. */

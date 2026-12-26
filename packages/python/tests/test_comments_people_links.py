@@ -45,7 +45,13 @@ class NoteTests(_Base):
 
     def test_set_cell_phonetic_properties_none_resets(self) -> None:
         self.ws.set_value("A1", "text")
-        self.ws.set_cell_phonetic_properties("A1", formulon.PhoneticProperties(font_index=0, stated=True))
+        props = formulon.PhoneticProperties(
+            font_index=0,
+            type=formulon.PhoneticType.HALFWIDTH_KATAKANA,
+            alignment=formulon.PhoneticAlignment.NO_CONTROL,
+            stated=True,
+        )
+        self.ws.set_cell_phonetic_properties("A1", props)
         self.assertTrue(self.ws.get_cell_phonetic_properties("A1").stated)
         self.ws.set_cell_phonetic_properties("A1", None)  # type: ignore[arg-type]
         self.assertFalse(self.ws.get_cell_phonetic_properties("A1").stated)

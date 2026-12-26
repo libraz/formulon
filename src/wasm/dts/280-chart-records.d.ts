@@ -241,8 +241,20 @@ export interface ChartTitle {
   readonly formula: string | null;
 }
 
-/** A title as its text, or the {@link ChartTitle} record a chart or axis reads back. */
-export type ChartTitleInput = ChartTitle | string;
+/** The record form of a {@link ChartTitleInput}: a {@link ChartTitle} whose `text` and `formula` may be left out.
+ *  An omitted `text` or `formula` is `null`. The {@link ChartTitle} a chart or axis reads back passes as is. */
+export interface ChartTitleFieldsInput {
+  /** Whether the title is absent, automatic, literal text or a cell reference. */
+  kind: ChartTitleKind;
+  /** The text of a text title; omitted or `null` for another kind. */
+  text?: string | null;
+  /** The reference of a reference title, as {@link ChartTitle.formula} describes; omitted or `null` for another
+   *  kind. */
+  formula?: string | null;
+}
+
+/** A title as its text, or a {@link ChartTitleFieldsInput}. */
+export type ChartTitleInput = ChartTitleFieldsInput | string;
 
 /** A chart's legend: where it sits, whether it overlays the plot, and the legend entries it hides (the `c:idx`
  *  values of the entries, which are independent of the series {@link ChartFilter} hides). */
@@ -253,6 +265,17 @@ export interface ChartLegend {
   readonly overlay: boolean;
   /** The `c:idx` values of the series whose legend entry is hidden. */
   readonly hiddenEntries: readonly number[];
+}
+
+/** The input form of a {@link ChartLegend}: the same record, its `hiddenEntries` optional. The {@link ChartLegend}
+ *  `getProperties().legend` returns passes as is. */
+export interface ChartLegendFieldsInput {
+  /** Where the legend sits relative to the plot. */
+  position: ChartLegendPosition;
+  /** `true` when the legend overlays the plot area. */
+  overlay: boolean;
+  /** The `c:idx` values of the series whose legend entry is hidden; omitted hides none. */
+  hiddenEntries?: readonly number[];
 }
 
 /** Argument of `Chart.updateLegend`. An omitted key keeps the legend's value, or takes Excel's default (`Right`,
@@ -522,9 +545,9 @@ export interface ChartInput extends DrawingPlacementInput {
   headerRow?: boolean | null;
   /** `true` when the first column of the source holds names; `null` or omitted follows Excel's detection. */
   headerColumn?: boolean | null;
-  /** The chart title; omitted is Excel's automatic title, `null` is no title, a string or {@link ChartTitle} sets that
+  /** The chart title; omitted is Excel's automatic title, `null` is no title, a {@link ChartTitleInput} sets that
    *  title, and empty text is rejected with `StatusCode.InvalidArgument`. */
-  title?: string | ChartTitle | null;
+  title?: ChartTitleInput | null;
   /** The legend position; omitted is the bottom (Excel's default for a new chart), `null` is no legend. */
   legend?: ChartLegendPosition | null;
 }

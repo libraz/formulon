@@ -721,8 +721,7 @@ class Chart(_Snapshotable):
         """Replace the legend with ``legend`` (the record :meth:`get_properties` returns), or remove it with ``None``.
 
         Removing the legend of a chart that has none does nothing.
-        ``legend.hidden_entries`` holds series ``c:idx`` values. A field of ``legend`` that is ``None`` takes its
-        default: ``RIGHT``, no overlay, no hidden entries.
+        ``legend.hidden_entries`` holds series ``c:idx`` values; omitted, it hides no entry.
 
         Raises:
           TypeError: when ``legend`` is neither a :class:`ChartLegend` nor ``None``.

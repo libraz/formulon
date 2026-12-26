@@ -91,7 +91,7 @@ def _pack_color(ptr: int, spec: ColorInput, label: str = "color") -> None:
 
 def _pack_optional_color(ptr: int, spec: Optional[ColorInput], label: str = "color") -> None:
     """:func:`_pack_color`, with ``None`` writing the absent colour (``ColorKind.NONE``)."""
-    _pack_color(ptr, Color() if spec is None else spec, label)
+    _pack_color(ptr, Color(ColorKind.NONE) if spec is None else spec, label)
 
 
 # The font toggles whose element may be absent, each paired with a ``has_<name>`` C flag.

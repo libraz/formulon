@@ -313,7 +313,7 @@ Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
   ReadRequiredCellRect(reader, reader.Get(spec, "range"), "range", &rect);
   std::string name;
   std::string style_name;
-  reader.String(spec, "name", &name);
+  name = reader.RequiredString(spec, "name");
   // An omitted style takes the workbook default; `styled: false` creates no style element.
   const bool has_style = reader.String(spec, "styleName", &style_name);
   Napi::Array columns;

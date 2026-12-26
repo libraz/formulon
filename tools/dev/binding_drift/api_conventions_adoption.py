@@ -333,6 +333,8 @@ def _rule_ooxml_namespace(ctx: Context) -> Iterable[Violation]:
 
 COLOR_SPEC = {"c": "fm_color_t", "js": "Color", "py": "Color"}
 COLOR_INPUT = "ColorInput"
+# The record half of `ColorInput`: the colour spec with its selector fields optional.
+COLOR_SPEC_INPUT = "ColorFieldsInput"
 RETIRED_COLOR = {"c": "fm_cf_color_t", "js": "CfColor", "py": "CfColor"}
 RESOLVED = "resolved"
 # Per naming style: a raw ARGB / RGB number, a colour-named slot, a presence flag.
@@ -422,7 +424,7 @@ def _binding_color_violations(ctx: Context, surface: str) -> Iterator[Violation]
         if name == retired:
             yield _violation(ctx, "R31.color", surface, key, NO_DISCRIMINATOR, f"`{name}` is retired; use `Color`")
             continue
-        if name == COLOR_SPEC[field] or entry.get("color") == RESOLVED:
+        if name in (COLOR_SPEC[field], COLOR_SPEC_INPUT) or entry.get("color") == RESOLVED:
             continue
         for member, declared in sorted(fields.items()):
             problem = _color_problem(member, alternatives_of(declared), field, entry.get("role") in _INPUT_ROLES)

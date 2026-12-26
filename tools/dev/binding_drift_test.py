@@ -61,6 +61,13 @@ from tools.dev.binding_drift.positional_kinds_test import (  # noqa: F401
 from tools.dev.binding_drift.reader_lifetime_test import (  # noqa: F401
     ReaderLifetimeTest,
 )
+from tools.dev.binding_drift.required_fields_test import (  # noqa: F401
+    AgreementTest,
+    CasesTest,
+    DerivationRulesTest,
+    DtsKindsTest,
+    ReaderCallsTest,
+)
 from tools.dev.binding_drift.sheet_kind_guard_test import (  # noqa: F401
     SheetKindGuardTest,
 )

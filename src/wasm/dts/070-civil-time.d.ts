@@ -46,17 +46,17 @@ export interface WorkbookLocationInput {
 /** A {@link CivilTime} whose time of day may be left out; an omitted `hour`, `minute` or `second` is 0. */
 export interface CivilTimeInput {
   /** The calendar year, 1900 to 9999 (1904 to 9999 in a 1904 date-system conversion). */
-  readonly year: number;
+  year: number;
   /** The month, 1 to 12. */
-  readonly month: number;
+  month: number;
   /** The day of the month, 1 to the length of that month. */
-  readonly day: number;
+  day: number;
   /** The hour, 0 to 23; omitted is 0. */
-  readonly hour?: number;
+  hour?: number;
   /** The minute, 0 to 59; omitted is 0. */
-  readonly minute?: number;
+  minute?: number;
   /** The second, 0 to 59; omitted is 0. */
-  readonly second?: number;
+  second?: number;
 }
 
 /** Options of `Formulon.convertCivilToSerial` / `convertSerialToCivil`. */

@@ -895,6 +895,13 @@ formulon_add_binding_drift_test(binding_drift_sheet_kind_guard sheet-kind-guard)
 formulon_add_binding_drift_test(binding_drift_positional_kinds positional-kinds)
 # A patch reader is used only on a `_patch_t`, and a `_patch_t` is read only through one.
 formulon_add_binding_drift_test(binding_drift_patch_reads patch-reads)
+# A required field of a whole input record refuses null in every binding; the case table is current.
+formulon_add_binding_drift_test(binding_drift_required_fields required-fields)
+add_test(
+  NAME ApiRequiredFieldCases
+  COMMAND ${FORMULON_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/api/gen_required_field_cases.py --check
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
 # Each hand-written facade null gate reads the same keys as the ledger's `clearable:` tables.
 formulon_add_binding_drift_test(binding_drift_facade_null_gates facade-null-gates)
 # The name ledger is well-formed: unique names, known surfaces, `was` chains.
@@ -1086,6 +1093,8 @@ set_tests_properties(
   binding_drift_positional_kinds
   binding_drift_readme_identifiers
   binding_drift_api_conventions
+  binding_drift_required_fields
+  ApiRequiredFieldCases
   ApiNamesValidate
   ApiFieldDocs
   ApiMigrationTableDrift

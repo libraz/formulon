@@ -83,10 +83,9 @@ void JsWorkbook::setCellPhoneticRuns(uint32_t sheet, uint32_t row, uint32_t col,
     const std::string text_path = binding::field_path(run_path, "text");
     const emscripten::val start_value = reader.value(run, "start", start_path.c_str());
     const emscripten::val end_value = reader.value(run, "end", end_path.c_str());
-    const emscripten::val text_value = reader.value(run, "text", text_path.c_str());
     const uint32_t start = reader.u32_value(start_value, 0U, start_path.c_str());
     const uint32_t end = reader.u32_value(end_value, 0U, end_path.c_str());
-    texts.push_back(reader.string_value(text_value, text_path.c_str()));
+    texts.push_back(reader.required_string(run, "text", text_path.c_str()));
     records.push_back(fm_phonetic_run_t{start, end, 0U, 0U, nullptr});
   }
   if (!reader.ok()) {
@@ -461,7 +460,7 @@ uint32_t JsWorkbook::createTable(uint32_t sheet, emscripten::val spec) {
   }
   JsNarrowNumericReader reader("Sheet.addTable");
   const fm_cell_rect_t rect = js_pull_range(reader.value(spec, "range", "range"), &reader);
-  const std::string name = reader.string(spec, "name", "name");
+  const std::string name = reader.required_string(spec, "name", "name");
   // An omitted `styleName` applies the workbook default; `styled: false` creates no style element.
   std::string style_store;
   const char* style_name = reader.optional_string(spec, "styleName", style_store, "styleName");

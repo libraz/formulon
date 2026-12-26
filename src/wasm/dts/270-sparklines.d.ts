@@ -83,60 +83,60 @@ export interface SparklineGroup {
  *  a session handle valid only in its workbook, is ignored on add. */
 export interface SparklineGroupInput {
   /** The sparkline type: line, column or stacked (win/loss). */
-  readonly type?: SparklineType;
+  type?: SparklineType;
   /** Colour of the line or columns; `null` for no colour. */
-  readonly colorSeries?: ColorInput | null;
+  colorSeries?: ColorInput | null;
   /** Colour of negative points; `null` for no colour. */
-  readonly colorNegative?: ColorInput | null;
+  colorNegative?: ColorInput | null;
   /** Colour of the horizontal axis; `null` for no colour. */
-  readonly colorAxis?: ColorInput | null;
+  colorAxis?: ColorInput | null;
   /** Colour of the markers; `null` for no colour. */
-  readonly colorMarkers?: ColorInput | null;
+  colorMarkers?: ColorInput | null;
   /** Colour of the first point; `null` for no colour. */
-  readonly colorFirst?: ColorInput | null;
+  colorFirst?: ColorInput | null;
   /** Colour of the last point; `null` for no colour. */
-  readonly colorLast?: ColorInput | null;
+  colorLast?: ColorInput | null;
   /** Colour of the highest point; `null` for no colour. */
-  readonly colorHigh?: ColorInput | null;
+  colorHigh?: ColorInput | null;
   /** Colour of the lowest point; `null` for no colour. */
-  readonly colorLow?: ColorInput | null;
+  colorLow?: ColorInput | null;
   /** `true` to show a marker at every point of a line sparkline. */
-  readonly markers?: boolean;
+  markers?: boolean;
   /** `true` to highlight the highest point. */
-  readonly high?: boolean;
+  high?: boolean;
   /** `true` to highlight the lowest point. */
-  readonly low?: boolean;
+  low?: boolean;
   /** `true` to highlight the first point. */
-  readonly first?: boolean;
+  first?: boolean;
   /** `true` to highlight the last point. */
-  readonly last?: boolean;
+  last?: boolean;
   /** `true` to highlight negative points. */
-  readonly negative?: boolean;
+  negative?: boolean;
   /** `true` to show the horizontal axis. */
-  readonly displayXAxis?: boolean;
+  displayXAxis?: boolean;
   /** `true` to plot data in hidden rows and columns. */
-  readonly displayHidden?: boolean;
+  displayHidden?: boolean;
   /** `true` to plot the group right to left; the default is `false`. */
-  readonly rightToLeft?: boolean;
+  rightToLeft?: boolean;
   /** How the vertical axis minimum is chosen: per sparkline, shared by the group, or the custom value. */
-  readonly minAxisType?: SparklineAxisType;
+  minAxisType?: SparklineAxisType;
   /** How the vertical axis maximum is chosen: per sparkline, shared by the group, or the custom value. */
-  readonly maxAxisType?: SparklineAxisType;
+  maxAxisType?: SparklineAxisType;
   /** The custom vertical axis minimum; `null` when not set. */
-  readonly manualMin?: number | null;
+  manualMin?: number | null;
   /** The custom vertical axis maximum; `null` when not set. */
-  readonly manualMax?: number | null;
+  manualMax?: number | null;
   /** `true` to space points by a date axis. */
-  readonly dateAxis?: boolean;
+  dateAxis?: boolean;
   /** The group's date range, as a range record or sheet-qualified A1 text; `null` for none, `''` is
    *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
-  readonly dateAxisRange?: SheetRect | string | null;
+  dateAxisRange?: SheetRect | string | null;
   /** Line width in points; 0.75 for a new group. */
-  readonly lineWidthPt?: number;
+  lineWidthPt?: number;
   /** How empty cells are plotted: as a gap, as zero, or by connecting the neighbours. */
-  readonly emptyCellsAs?: BlanksAs;
+  emptyCellsAs?: BlanksAs;
   /** The sparklines of the group; an add needs at least one. */
-  readonly sparklines?: readonly SparklineInput[];
+  sparklines?: readonly SparklineInput[];
 }
 
 /** Argument of `updateSparklineGroup`: every {@link SparklineGroupInput} key, each optional. A key left out is

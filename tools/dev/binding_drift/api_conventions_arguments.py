@@ -327,7 +327,7 @@ def _same_type(patch_type: str, record_type: str, decls: Optional[Dict[str, TsDe
     """The patch key's type is the record field's, `null` aside, the patch of a nested record, a rectangle
     field that also takes its A1 string (a `SheetRect` also a sheet-local `CellRect`), the record type's
     declared input alias or `<X>Input` interface (a `DrawingColor` also `ColorInput | DrawingColorInput`), a list whose elements compare so, or a string-keyed map whose
-    values compare so."""
+    values compare so. The alias names the record or its `<X>FieldsInput` record half."""
     patch = sorted(_strip_null(patch_type, True))
     record = sorted(_strip_null(record_type, True))
     patch_map, record_map = _record_value(patch_type), _record_value(record_type)
@@ -348,8 +348,10 @@ def _same_type(patch_type: str, record_type: str, decls: Optional[Dict[str, TsDe
             return True
     if len(record) == 1 and patch == [f"{record[0]}Input"]:
         alias = (decls or {}).get(patch[0])
-        if alias is not None and alias.kind == "type" and record[0] in _top_union(alias.text):
-            return True
+        if alias is not None and alias.kind == "type":
+            members = _top_union(alias.text)
+            if record[0] in members or f"{record[0]}FieldsInput" in members:
+                return True
         if alias is not None and alias.kind == "interface":
             return True
     if record == ["DrawingColor"] and patch == sorted(["ColorInput", "DrawingColorInput"]):

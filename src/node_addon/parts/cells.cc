@@ -99,9 +99,7 @@ Napi::Value Workbook::SetCellPhoneticRuns(const Napi::CallbackInfo& info) {
       Napi::TypeError::New(env, "Sheet.setCellPhoneticRuns runs[] must be an object").ThrowAsJavaScriptException();
       return env.Undefined();
     }
-    std::string text;
-    (void)reader.String(run, "text", &text);
-    texts.push_back(std::move(text));
+    texts.push_back(reader.RequiredString(run, "text"));
     records.push_back(fm_phonetic_run_t{reader.U32(run, "start", 0U), reader.U32(run, "end", 0U), 0U, 0U, nullptr});
   }
   for (uint32_t i = 0; i < count; ++i) {

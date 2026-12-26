@@ -12,15 +12,12 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Tuple
 
 from formulon import (
-    CellStyle,
     CfColorScaleInput,
     CfColorScaleRuleInput,
     CfIconSetInput,
     CfIconSetRuleInput,
     CfValueObject,
     CfValueObjectType,
-    CommentInput,
-    DataValidationInput,
     DxfInput,
     Fill,
     GradientFill,
@@ -28,15 +25,12 @@ from formulon import (
     MentionInput,
     PersonInput,
     PhoneticRun,
-    ProtectedRangeInput,
     Sheet,
-    TableInput,
     TableStyle,
     TableStyleElement,
     TableStyleElementType,
     ThemeColorsInput,
     ThreadedCommentInput,
-    ValidationType,
     Workbook,
 )
 
@@ -45,54 +39,16 @@ def _person(ws: Sheet) -> str:
     return ws.workbook.add_person(PersonInput(display_name="Bob"))
 
 
-# Each row passes a record whose one required field is ``None``; the message names that field.
+# Each row passes a record whose one required field is ``None``; the message names that field. A whole record's
+# required fields run from tools/api/required_field_cases.json (test_required_fields.py); these are a patch and a
+# record whose Python fields carry defaults.
 ROWS: List[Tuple[str, Callable[[Sheet], Any]]] = [
-    (
-        "Sheet.add_validation validation.ranges",
-        lambda ws: ws.add_validation(DataValidationInput(type=ValidationType.WHOLE, ranges=None)),  # type: ignore[arg-type]
-    ),
-    ("Sheet.set_comment comment.text", lambda ws: ws.set_comment("A1", CommentInput(text=None))),  # type: ignore[arg-type]
-    (
-        "Sheet.add_threaded_comment comment.person_id",
-        lambda ws: ws.add_threaded_comment(ThreadedCommentInput(person_id=None, text="hi")),  # type: ignore[arg-type]
-    ),
-    (
-        "Sheet.add_threaded_comment comment.text",
-        lambda ws: ws.add_threaded_comment(ThreadedCommentInput(person_id=_person(ws), text=None)),  # type: ignore[arg-type]
-    ),
-    (
-        "Sheet.add_threaded_comment comment.mentions[0].person_id",
-        lambda ws: ws.add_threaded_comment(
-            ThreadedCommentInput(
-                person_id=_person(ws),
-                text="hi @Bob",
-                mentions=[MentionInput(person_id=None, start=3, end=7)],  # type: ignore[arg-type]
-            )
-        ),
-    ),
-    (
-        "Sheet.add_protected_range input.name",
-        lambda ws: ws.add_protected_range(ProtectedRangeInput(name=None, ranges="A1:B2")),  # type: ignore[arg-type]
-    ),
     (
         "Sheet.update_threaded_comment mentions[0].person_id",
         lambda ws: ws.update_threaded_comment(
             ws.add_threaded_comment(ThreadedCommentInput(person_id=_person(ws), text="hi @Bob")),
             mentions=[MentionInput(person_id=None, start=3, end=7)],  # type: ignore[arg-type]
         ),
-    ),
-    ("Sheet.add_table input.name", lambda ws: ws.add_table(TableInput(range="A1:B3", name=None))),  # type: ignore[arg-type]
-    (
-        "Workbook.set_theme_colors colors.colors",
-        lambda ws: ws.workbook.set_theme_colors(ThemeColorsInput(colors=None)),  # type: ignore[arg-type]
-    ),
-    (
-        "Workbook.set_cell_style record.name",
-        lambda ws: ws.workbook.set_cell_style(CellStyle(name=None)),  # type: ignore[arg-type]
-    ),
-    (
-        "Workbook.add_person person.display_name",
-        lambda ws: ws.workbook.add_person(PersonInput(display_name=None)),  # type: ignore[arg-type]
     ),
     (
         "Sheet.set_cell_phonetic_runs runs[0].text",

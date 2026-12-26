@@ -1742,6 +1742,11 @@ entries:
     py: Color
     surfaces: [c, wasm, native, py]
     was: { c: fm_color_spec, js: ColorSpec, py: ColorSpec }
+  record.color_fields_input:
+    kind: record
+    role: input
+    js: ColorFieldsInput
+    surfaces: [wasm, native]
   record.font_record:
     kind: record
     role: result
@@ -3155,6 +3160,11 @@ entries:
     py: ChartTitle
     surfaces: [c, wasm, native, py]
     was: { c: fm_chart_title_t, js: ChartTitleInfo, py: ChartTitleInfo }
+  record.chart_title_fields_input:
+    kind: record
+    role: input
+    js: ChartTitleFieldsInput
+    surfaces: [wasm, native]
   record.chart_fill:
     kind: record
     role: result
@@ -4735,6 +4745,11 @@ entries:
     c: fm_chart_legend_t
     surfaces: [c, wasm, native, py]
     was: { py: ChartLegendInfo }
+  record.chart_legend_fields_input:
+    kind: record
+    role: input
+    js: ChartLegendFieldsInput
+    surfaces: [wasm, native]
   record.chart_filter:
     kind: record
     role: result
@@ -15988,7 +16003,7 @@ entries:
     kind: typedef
     js: ChartTitleInput
     surfaces: [wasm, native]
-    exception: "input alias: a ChartTitle record or its text; Python takes Union[ChartTitle, str]"
+    exception: "input alias: a ChartTitleFieldsInput record or its text; Python takes Union[ChartTitle, str]"
   type.sheet_ref:
     kind: typedef
     js: SheetRef

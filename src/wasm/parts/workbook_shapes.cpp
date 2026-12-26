@@ -339,7 +339,7 @@ bool pull_sparklines(JsNarrowNumericReader& reader, const emscripten::val& array
     const emscripten::val formula = reader.value(item, "formula", formula_path.c_str());
     has_formula.push_back(reader.ok() && js_value_present(formula));
     texts.push_back(has_formula.back() ? reader.string_value(formula, formula_path.c_str()) : std::string());
-    texts.push_back(reader.string(item, "location", location_path.c_str()));
+    texts.push_back(reader.required_string(item, "location", location_path.c_str()));
   }
   for (std::size_t i = 0; reader.ok() && i < texts.size(); i += 2U) {
     items.push_back(fm_sparkline_t{has_formula[i / 2U] ? texts[i].c_str() : nullptr, texts[i + 1U].c_str()});

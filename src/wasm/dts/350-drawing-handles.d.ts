@@ -70,13 +70,13 @@ export interface Chart extends Drawing {
     type: ChartPlotType,
     options?: { barDirection?: ChartBarDirection | null; grouping?: ChartGrouping | null },
   ): void;
-  /** Sets the chart title text, or removes the title with `null`. A {@link ChartTitle} sets that kind, so a title
-   *  of kind `ChartTitleKind.Auto` returns the title to Excel's automatic one. An empty string fails with
+  /** Sets the chart title text, or removes the title with `null`. A {@link ChartTitleFieldsInput} sets that kind, so
+   *  a title of kind `ChartTitleKind.Auto` returns the title to Excel's automatic one. An empty string fails with
    *  `StatusCode.InvalidArgument`. */
-  setTitle(title: string | ChartTitle | null): void;
+  setTitle(title: string | ChartTitleFieldsInput | null): void;
   /** Replaces the legend with `legend` (the record `getProperties().legend` returns), or with `null` removes it
    *  (doing nothing when the chart has none). `hiddenEntries` holds legend entry `c:idx` values. */
-  setLegend(legend: ChartLegend | null): void;
+  setLegend(legend: ChartLegendFieldsInput | null): void;
   /** Updates the legend with the keys `patch` names, creating it when absent. */
   updateLegend(patch: ChartLegendPatch): void;
   /** Updates the axis `axis`, an axis id or a {@link ChartAxisKey}; an axis the chart lacks fails with

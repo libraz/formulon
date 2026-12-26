@@ -259,8 +259,8 @@ class CfIcon:
     #: names no icon of a known set (a read gives it, with index 0, for such a file spelling); given back, it is stored
     #: as the no-icons level and takes index 0 only. Required.
     icon_set: Optional[IconSetName]
-    #: The 0-based index of the icon within ``icon_set``.
-    icon_index: int = 0
+    #: The 0-based index of the icon within ``icon_set``. Required.
+    icon_index: int
 
     def __post_init__(self) -> None:
         if self.icon_set is not None:

@@ -196,13 +196,7 @@ emscripten::val js_pull_array(const emscripten::val& v, std::string_view path, c
 fm_date_group_item_t pull_date_group(const emscripten::val& v, std::string_view path, JsNarrowNumericReader& reader) {
   const auto at = [&](const char* key) { return binding::field_path(path, key); };
   fm_date_group_item_t d{};
-  // 0 is a valid year, so an omitted one is refused rather than defaulted.
-  const emscripten::val year = reader.value(v, "year", at("year").c_str());
-  if (js_value_present(year)) {
-    d.year = reader.i32_value(year, 0, at("year").c_str());
-  } else {
-    reader.fail_required(at("year").c_str());
-  }
+  d.year = reader.required_i32(v, "year", at("year").c_str());
   d.month = reader.u16(v, "month", 0, at("month").c_str());
   d.day = reader.u32(v, "day", 0, at("day").c_str());
   d.hour = reader.u16(v, "hour", 0, at("hour").c_str());

@@ -120,6 +120,7 @@ class TsMember(NamedTuple):
     params: Tuple[Tuple[str, str], ...]
     type: str  # return type of a method, declared type of a field
     readonly: bool
+    optional: bool = False  # declared `name?:`
 
 
 class TsDecl(NamedTuple):
@@ -135,7 +136,7 @@ _TS_DECL_RE = re.compile(
 )
 # A module-private interface: an alternative of an exported discriminated union, never published by name.
 _TS_PRIVATE_INTERFACE_RE = re.compile(r"^(?:declare\s+)?interface\s+([A-Za-z_$][\w$]*)", re.M)
-_TS_HEAD_RE = re.compile(r"(readonly\s+)?([A-Za-z_$][\w$]*|\[[^\]]+\])\??\s*")
+_TS_HEAD_RE = re.compile(r"(readonly\s+)?([A-Za-z_$][\w$]*|\[[^\]]+\])(\?)?\s*")
 _TS_PARAM_RE = re.compile(r"(?:\.\.\.)?([A-Za-z_$][\w$]*|\{[^}]*\}|\[[^\]]*\])\??\s*(?::\s*(.*))?$", re.S)
 _OPEN, _CLOSE = "([{<", ")]}>"
 
@@ -184,7 +185,7 @@ def _parse_member(chunk: str) -> Optional[TsMember]:
     head = _TS_HEAD_RE.match(chunk)
     if not head:
         return None
-    readonly, name = bool(head.group(1)), head.group(2)
+    readonly, name, optional = bool(head.group(1)), head.group(2), bool(head.group(3))
     rest = chunk[head.end() :]
     if rest.startswith("<"):
         rest = rest[_scan(rest, 1, ">") + 1 :].lstrip()
@@ -196,9 +197,10 @@ def _parse_member(chunk: str) -> Optional[TsMember]:
             if match:
                 params.append((match.group(1), _norm(match.group(2) or "")))
         returns = rest[close + 1 :].strip()
-        return TsMember(name, True, tuple(params), _norm(returns[1:] if returns.startswith(":") else returns), readonly)
+        returns = _norm(returns[1:] if returns.startswith(":") else returns)
+        return TsMember(name, True, tuple(params), returns, readonly, optional)
     if rest.startswith(":"):
-        return TsMember(name, False, (), _norm(rest[1:]), readonly)
+        return TsMember(name, False, (), _norm(rest[1:]), readonly, optional)
     return None
 
 
@@ -345,6 +347,8 @@ class PyClass(NamedTuple):
     constants: Dict[str, int] = {}
     doc: str = ""
     overloads: Dict[str, Tuple[PyFunc, ...]] = {}
+    #: The annotated fields that carry a default (a value, or a `field()` with `default` / `default_factory`).
+    has_default: frozenset = frozenset()
 
 
 _OVERLOAD_DECORATORS = frozenset({"overload", "typing.overload"})
@@ -372,9 +376,12 @@ def _py_class(node: ast.ClassDef) -> PyClass:
     methods: Dict[str, PyFunc] = {}
     constants: Dict[str, int] = {}
     stubs: Dict[str, List[PyFunc]] = {}
+    defaulted: Set[str] = set()
     for item in node.body:
         if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
             fields[item.target.id] = ast.unparse(item.annotation)
+            if item.value is not None and _py_field_default(item.value):
+                defaulted.add(item.target.id)
         elif isinstance(item, ast.Assign) and len(item.targets) == 1 and isinstance(item.targets[0], ast.Name):
             value = item.value
             if isinstance(value, ast.UnaryOp) and isinstance(value.op, ast.USub):
@@ -407,7 +414,16 @@ def _py_class(node: ast.ClassDef) -> PyClass:
         constants,
         ast.get_docstring(node) or "",
         {name: tuple(found) for name, found in stubs.items()},
+        frozenset(defaulted),
     )
+
+
+def _py_field_default(value: ast.expr) -> bool:
+    """Whether a class-body field value gives the field a default: any value but a `field(...)` call without
+    `default` or `default_factory`."""
+    if isinstance(value, ast.Call) and ast.unparse(value.func) in ("field", "dataclasses.field"):
+        return any(kw.arg in ("default", "default_factory") for kw in value.keywords)
+    return True
 
 
 def _all_names(tree: ast.AST) -> List[str]:

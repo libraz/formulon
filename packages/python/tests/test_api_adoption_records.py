@@ -254,7 +254,7 @@ class StyleColourTests(unittest.TestCase):
 
     def test_colour_input_helpers(self) -> None:
         self.assertEqual(_inputs.color_input("#abcdef", "c"), Color(kind=ColorKind.RGB, argb=0xFFABCDEF))
-        self.assertEqual(_inputs.optional_color_input(None, "c"), Color())
+        self.assertEqual(_inputs.optional_color_input(None, "c"), Color(ColorKind.NONE))
 
 
 class RecordA1Tests(unittest.TestCase):

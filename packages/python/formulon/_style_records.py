@@ -161,8 +161,8 @@ class Color:
     ``"#RRGGBB"`` or ``"#AARRGGBB"`` (:data:`ColorInput`).
     """
 
-    #: Which selector the colour carries; only the matching field below is meaningful.
-    kind: ColorKind = ColorKind.NONE
+    #: Which selector the colour carries; only the matching field below is meaningful. Required.
+    kind: ColorKind
     #: The colour as 0xAARRGGBB; meaningful when ``kind`` is RGB.
     argb: int = 0
     #: The theme colour index; meaningful when ``kind`` is theme.
@@ -175,6 +175,11 @@ class Color:
     tint: float = 0.0
     #: The legacy palette index; meaningful when ``kind`` is indexed.
     indexed: int = 0
+
+
+def _no_color() -> Color:
+    """The absent colour, the default of a record's colour field."""
+    return Color(ColorKind.NONE)
 
 
 @dataclass(frozen=True)
@@ -223,7 +228,7 @@ class Font:
     scheme: FontScheme = FontScheme.NONE
     #: The ``<color>`` element, a ``ColorInput`` (or ``None``, the absent colour) on input; the none kind without one,
     #: which renders as the automatic colour.
-    color: Color = field(default_factory=Color)
+    color: Color = field(default_factory=_no_color)
 
 
 @dataclass(frozen=True)
@@ -233,7 +238,7 @@ class GradientStop:
     #: The position of the stop along the gradient, 0..1.
     position: float = 0.0
     #: The colour at the stop.
-    color: Color = field(default_factory=Color)
+    color: Color = field(default_factory=_no_color)
 
 
 @dataclass(frozen=True)
@@ -263,9 +268,9 @@ class Fill:
     #: The fill pattern (none, solid or one of the standard patterns).
     pattern: FillPattern = FillPattern.NONE
     #: The pattern's ``<fgColor>``, a ``ColorInput`` on input; the none kind when the element is absent.
-    foreground: Color = field(default_factory=Color)
+    foreground: Color = field(default_factory=_no_color)
     #: The pattern's ``<bgColor>``, a ``ColorInput`` on input; the none kind when the element is absent.
-    background: Color = field(default_factory=Color)
+    background: Color = field(default_factory=_no_color)
     #: The gradient of a ``<gradientFill>``, which makes the pattern fields ignored; ``None`` for a pattern fill.
     gradient: Optional[GradientFill] = None
 
@@ -277,7 +282,7 @@ class BorderSide:
     #: The line style of the side (none, thin, medium, dashed, ...).
     style: BorderStyle = BorderStyle.NONE
     #: The side's ``<color>``; the none kind without one.
-    color: Color = field(default_factory=Color)
+    color: Color = field(default_factory=_no_color)
 
 
 @dataclass(frozen=True)

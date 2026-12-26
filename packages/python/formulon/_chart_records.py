@@ -264,7 +264,7 @@ ChartAxisRef = Union[int, ChartAxisKind, ChartAxisKey]
 class ChartLegend:
     """Legend state; ``hidden_entries`` lists the ``c:idx`` of series whose legend entry is hidden.
 
-    A field that is ``None`` takes its default when the record is set: ``RIGHT``, no overlay, no hidden entries.
+    ``position`` and ``overlay`` are required; an omitted ``hidden_entries`` hides no entry.
     """
 
     #: Where the legend sits relative to the plot.

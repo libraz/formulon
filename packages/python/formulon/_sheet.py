@@ -3053,11 +3053,8 @@ class Sheet(_NoCopy):
         return ptr
 
     @staticmethod
-    def _check_hyperlink(link: object) -> None:
-        if not isinstance(link, (HyperlinkInput, Hyperlink)):
-            raise TypeError(_argument_message("link", "must be a HyperlinkInput or a Hyperlink"))
-        if link.range is None:
-            raise TypeError(_argument_message("link.range", "is required"))
+    def _check_hyperlink(link: Any) -> None:
+        _require_record(link, (HyperlinkInput, Hyperlink), "link", "HyperlinkInput or a Hyperlink")
         if link.target is None and link.location is None:
             raise TypeError(_argument_message("link", "needs a target or a location"))
 
@@ -3108,7 +3105,10 @@ class Sheet(_NoCopy):
           SecurityError: when a removed link covers more than 134,217,728 cells and is not a whole
             column or row; nothing is removed. :meth:`remove_hyperlink_at` removes such a link without
             touching cell formats.
+          TypeError: when a coordinate of a :class:`CellRect` ``range`` is ``None``.
         """
+        if isinstance(range, CellRect):
+            _require_record(range, CellRect, "range", "CellRect")
         rect = self._rect(range)
         sheet = self._index()
         h = self._workbook._require()
@@ -3254,10 +3254,8 @@ class Sheet(_NoCopy):
             carries a note or a thread, never both.
         """
         row, col, comment = self._cell_args("set_comment", args, kwargs, ("comment",))
-        if comment is not None and not isinstance(comment, (CommentInput, Comment)):
-            raise TypeError(_argument_message("comment", "must be a CommentInput, a Comment or None"))
-        if comment is not None and comment.text is None:
-            raise TypeError(_argument_message("comment.text", "is required"))
+        if comment is not None:
+            _require_record(comment, (CommentInput, Comment), "comment", "CommentInput, a Comment or None")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -3584,14 +3582,12 @@ class Sheet(_NoCopy):
         :class:`ProtectedRange` read back is accepted in place of a :class:`ProtectedRangeInput`.
 
         Raises:
-          TypeError: when ``input`` is not one of the two record types, or its ``name`` is ``None``.
+          TypeError: when ``input`` is not one of the two record types, or a required field (``name``, ``ranges``, a
+            coordinate of a ``ranges`` element) is ``None``.
           InvalidArgumentError: when name is empty or longer than 255 UTF-16 units, or more than 8191 ranges are given.
           SecurityError: when more than 16384 ranges are given.
         """
-        if not isinstance(input, (ProtectedRangeInput, ProtectedRange)):
-            raise TypeError(_argument_message("input", "must be a ProtectedRangeInput"))
-        if input.name is None:
-            raise TypeError(_argument_message("input.name", "is required"))
+        _require_record(input, (ProtectedRangeInput, ProtectedRange), "input", "ProtectedRangeInput")
         sheet = self._index()
         return self._protected_range_call(
             LIB.fm_sheet_add_protected_range,
@@ -3762,8 +3758,6 @@ class Sheet(_NoCopy):
         """
         _require_record(validation, (DataValidationInput, DataValidation), "validation", "DataValidationInput")
         sheet = self._index()
-        if validation.ranges is None:
-            raise TypeError(_argument_message("validation.ranges", "is required"))
         validation = normalize_record_ranges(validation, self._workbook, sheet=sheet, label="validation")
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -4769,9 +4763,6 @@ class Sheet(_NoCopy):
             ``person_id`` or ``mention_id`` is (api-conventions §5 rule 30).
         """
         _require_record(comment, (ThreadedCommentInput, ThreadedComment), "comment", "ThreadedCommentInput")
-        for fld in ("person_id", "text"):
-            if getattr(comment, fld) is None:
-                raise TypeError(_argument_message(f"comment.{fld}", "is required"))
         row, col = (0, 0) if comment.cell is None else self._cell_address(comment.cell, "comment.cell")
         sheet = self._index()
         h = self._workbook._require()

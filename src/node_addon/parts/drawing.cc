@@ -216,6 +216,9 @@ Napi::Value Workbook::SetCellPicture(const Napi::CallbackInfo& info) {
   fm_cell_picture_t picture = FM_STRUCT_INIT(fm_cell_picture_t);
   if (present) {
     const Napi::Value bytes = reader.Get(in, "bytes");
+    if (IsNullish(bytes)) {
+      reader.FailRequired("bytes");
+    }
     if (!reader.ok()) {
       return env.Undefined();
     }

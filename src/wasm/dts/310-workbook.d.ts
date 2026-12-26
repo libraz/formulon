@@ -734,7 +734,7 @@ export interface Workbook {
   /** Resolves a colour specification to ARGB against the theme and the
    *  indexed palette; `context` decides what an automatic colour means. The tint applies to every kind but
    *  none, auto and indexed 64, quantised as a stored spreadsheet tint is. */
-  resolveColor(spec: Color, context: ColorContext): ResolvedColor;
+  resolveColor(spec: ColorFieldsInput, context: ColorContext): ResolvedColor;
 
   /** Reads the workbook's `<workbookProtection>`; `null` when the workbook has none (one with every lock off is
    *  a record). */

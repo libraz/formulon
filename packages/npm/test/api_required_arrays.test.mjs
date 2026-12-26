@@ -178,7 +178,7 @@ test('Sheet.setValues: a null row names its index', async () => {
 test('a null ranges key of a CF rule or validation patch is refused as a non-clearable key', async () => {
   await withWorkbook((_wb, ws, f) => {
     ws.addCfRule({ type: f.CfRuleType.Expression, ranges: 'A1', formula1: 'A1>1' });
-    ws.addValidation({ ranges: 'B1' });
+    ws.addValidation({ ranges: 'B1', type: f.ValidationType.None });
     refuses(() => ws.updateCfRule(0, { ranges: null }), 'Sheet.updateCfRule patch.ranges must not be null');
     refuses(() => ws.updateValidation(0, { ranges: null }), 'Sheet.updateValidation patch.ranges must not be null');
     assert.equal(ws.listCfRules().length, 1);

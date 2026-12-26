@@ -266,8 +266,15 @@ void JsWorkbook::setCellPicture(uint32_t sheet, uint32_t row, uint32_t col, emsc
   if (!reader.require_object(picture, "picture")) {
     return;
   }
+  const emscripten::val bytes = reader.value(picture, "bytes", "picture.bytes");
+  if (reader.ok() && !js_value_present(bytes)) {
+    reader.fail_required("picture.bytes");
+  }
+  if (!reader.ok()) {
+    return;
+  }
   std::vector<uint8_t> data;
-  if (!val_to_bytes_checked(picture["bytes"], &data)) {
+  if (!val_to_bytes_checked(bytes, &data)) {
     return;
   }
   std::string alt_store;

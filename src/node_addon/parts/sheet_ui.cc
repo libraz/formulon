@@ -363,8 +363,13 @@ Napi::Value Workbook::RemoveProtectedRange(const Napi::CallbackInfo& info) {
 namespace {
 
 // Reads a `HyperlinkInput` into `hl`; `reader` backs the borrowed string views. `range` is required: absent or `null`
-// is a type error. Returns false once `reader` has recorded an error.
+// is a type error. `target` is required too, `null` included as an in-workbook link. Returns false once `reader` has
+// recorded an error.
 bool ReadHyperlinkInput(CheckedSpecReader& reader, const Napi::Object& in, fm_hyperlink_t* hl) {
+  const Napi::Value target = reader.Get(in, "target");
+  if (reader.ok() && target.IsUndefined()) {
+    reader.FailRequired("target");
+  }
   hl->target = reader.OptionalCString(in, "target");
   hl->location = reader.OptionalCString(in, "location");
   hl->display = reader.OptionalCString(in, "display");
@@ -540,7 +545,7 @@ Napi::Value Workbook::AddValidation(const Napi::CallbackInfo& info) {
   fm_data_validation_t dv = FM_STRUCT_INIT(fm_data_validation_t);
   dv.ranges = ranges_buf.empty() ? nullptr : ranges_buf.data();
   dv.range_count = ranges_buf.size();
-  dv.type = reader.I32(v, "type", 0);
+  dv.type = reader.RequiredI32(v, "type");
   dv.op = reader.I32(v, "operator", 0);
   dv.error_style = reader.I32(v, "errorStyle", 0);
   dv.allow_blank = reader.Tristate(v, "allowBlank");

@@ -1,0 +1,2297 @@
+{
+  "note": "Hand-written. One valid input per record (`js`, and `py` as a `$record` object where a Python case uses the record) and, per call, the target and a complete valid argument list whose record slot the suite replaces. `$enum` names an enum member, `$bytes` base64 bytes, `$map` a Map of pairs, `$fn` a callback returning its value, `$target` a value of the suite's fixture (`cacheId`, `personId`). tools/api/gen_required_field_cases.py --check fails on a record or call a case needs and this file lacks, and on one no case uses.",
+  "records": {
+    "ArrayFormulaInput": {
+      "js": {
+        "range": "D1:D2",
+        "formula": "A1:A2*2"
+      },
+      "py": {
+        "$record": "ArrayFormula",
+        "range": "D1:D2",
+        "formula": "A1:A2*2"
+      }
+    },
+    "AutoFilterColumnInput": {
+      "js": {
+        "columnOffset": 0
+      },
+      "py": {
+        "$record": "AutoFilterColumn",
+        "column_offset": 0
+      }
+    },
+    "AutoFilterConditionInput": {
+      "js": {
+        "operator": {
+          "$enum": "ComparisonOperator.Equal"
+        },
+        "value": "1"
+      },
+      "py": {
+        "$record": "AutoFilterCondition",
+        "operator": {
+          "$enum": "ComparisonOperator.EQUAL"
+        },
+        "value": "1"
+      }
+    },
+    "AutoFilterDateGroupInput": {
+      "js": {
+        "year": 2024
+      },
+      "py": {
+        "$record": "AutoFilterDateGroup",
+        "year": 2024
+      }
+    },
+    "AutoFilterInput": {
+      "js": {
+        "range": "A1:B3"
+      },
+      "py": {
+        "$record": "AutoFilterInput",
+        "range": "A1:B3"
+      }
+    },
+    "AutoFilterSortConditionInput": {
+      "js": {
+        "range": "A2:A3"
+      },
+      "py": {
+        "$record": "AutoFilterSortCondition",
+        "range": {
+          "$record": "CellRect",
+          "first_row": 1,
+          "first_col": 0,
+          "last_row": 2,
+          "last_col": 0
+        }
+      }
+    },
+    "AutoFilterSortStateInput": {
+      "js": {
+        "range": "A2:B3"
+      },
+      "py": {
+        "$record": "AutoFilterSortState",
+        "range": {
+          "$record": "CellRect",
+          "first_row": 1,
+          "first_col": 0,
+          "last_row": 2,
+          "last_col": 1
+        }
+      }
+    },
+    "BorderInput": {
+      "js": {},
+      "py": {
+        "$record": "Border"
+      }
+    },
+    "BorderSideInput": {
+      "js": {
+        "style": {
+          "$enum": "BorderStyle.Thin"
+        }
+      },
+      "py": {
+        "$record": "BorderSide",
+        "style": {
+          "$enum": "BorderStyle.THIN"
+        }
+      }
+    },
+    "CellAddress": {
+      "js": {
+        "row": 0,
+        "col": 0
+      },
+      "py": {
+        "$record": "CellAddress",
+        "row": 0,
+        "col": 0
+      }
+    },
+    "CellPictureInput": {
+      "js": {
+        "bytes": {
+          "$bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        }
+      },
+      "py": {
+        "$record": "CellPictureInput",
+        "bytes": {
+          "$bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        }
+      }
+    },
+    "CellRect": {
+      "js": {
+        "firstRow": 0,
+        "firstCol": 0,
+        "lastRow": 1,
+        "lastCol": 1
+      },
+      "py": {
+        "$record": "CellRect",
+        "first_row": 0,
+        "first_col": 0,
+        "last_row": 1,
+        "last_col": 1
+      }
+    },
+    "CellStyleInput": {
+      "js": {
+        "name": "Custom1"
+      },
+      "py": {
+        "$record": "CellStyle",
+        "name": "Custom1"
+      }
+    },
+    "CellXfInput": {
+      "js": {
+        "fontIndex": 0,
+        "fillIndex": 0,
+        "borderIndex": 0,
+        "numFmtId": 0
+      },
+      "py": {
+        "$record": "CellXfInput",
+        "font_index": 0,
+        "fill_index": 0,
+        "border_index": 0,
+        "num_fmt_id": 0
+      }
+    },
+    "CfAboveAverageRuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.AboveAverage"
+        }
+      },
+      "py": {
+        "$record": "CfAboveAverageRuleInput",
+        "ranges": "A1:A5"
+      }
+    },
+    "CfCellIsRuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.CellIs"
+        },
+        "operator": {
+          "$enum": "ComparisonOperator.GreaterThan"
+        },
+        "formula1": "1"
+      },
+      "py": {
+        "$record": "CfCellIsRuleInput",
+        "ranges": "A1:A5",
+        "operator": {
+          "$enum": "ComparisonOperator.GREATER_THAN"
+        },
+        "formula1": "1"
+      }
+    },
+    "CfColorScaleInput": {
+      "js": {
+        "thresholds": [
+          {
+            "type": {
+              "$enum": "CfValueObjectType.Min"
+            }
+          },
+          {
+            "type": {
+              "$enum": "CfValueObjectType.Max"
+            }
+          }
+        ],
+        "colors": [
+          "#FF0000",
+          "#00FF00"
+        ]
+      },
+      "py": {
+        "$record": "CfColorScaleInput",
+        "thresholds": [
+          {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.MIN"
+            }
+          },
+          {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.MAX"
+            }
+          }
+        ],
+        "colors": [
+          "#FF0000",
+          "#00FF00"
+        ]
+      }
+    },
+    "CfColorScaleRuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.ColorScale"
+        },
+        "colorScale": {
+          "thresholds": [
+            {
+              "type": {
+                "$enum": "CfValueObjectType.Min"
+              }
+            },
+            {
+              "type": {
+                "$enum": "CfValueObjectType.Max"
+              }
+            }
+          ],
+          "colors": [
+            "#FF0000",
+            "#00FF00"
+          ]
+        }
+      },
+      "py": {
+        "$record": "CfColorScaleRuleInput",
+        "ranges": "A1:A5",
+        "color_scale": {
+          "$record": "CfColorScaleInput",
+          "thresholds": [
+            {
+              "$record": "CfValueObject",
+              "type": {
+                "$enum": "CfValueObjectType.MIN"
+              }
+            },
+            {
+              "$record": "CfValueObject",
+              "type": {
+                "$enum": "CfValueObjectType.MAX"
+              }
+            }
+          ],
+          "colors": [
+            "#FF0000",
+            "#00FF00"
+          ]
+        }
+      }
+    },
+    "CfDataBarInput": {
+      "js": {
+        "min": {
+          "type": {
+            "$enum": "CfValueObjectType.Min"
+          }
+        },
+        "max": {
+          "type": {
+            "$enum": "CfValueObjectType.Max"
+          }
+        },
+        "fill": "#638EC6"
+      },
+      "py": {
+        "$record": "CfDataBarInput",
+        "min": {
+          "$record": "CfValueObject",
+          "type": {
+            "$enum": "CfValueObjectType.MIN"
+          }
+        },
+        "max": {
+          "$record": "CfValueObject",
+          "type": {
+            "$enum": "CfValueObjectType.MAX"
+          }
+        },
+        "fill": "#638EC6"
+      }
+    },
+    "CfDataBarRuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.DataBar"
+        },
+        "dataBar": {
+          "min": {
+            "type": {
+              "$enum": "CfValueObjectType.Min"
+            }
+          },
+          "max": {
+            "type": {
+              "$enum": "CfValueObjectType.Max"
+            }
+          },
+          "fill": "#638EC6"
+        }
+      },
+      "py": {
+        "$record": "CfDataBarRuleInput",
+        "ranges": "A1:A5",
+        "data_bar": {
+          "$record": "CfDataBarInput",
+          "min": {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.MIN"
+            }
+          },
+          "max": {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.MAX"
+            }
+          },
+          "fill": "#638EC6"
+        }
+      }
+    },
+    "CfExpressionRuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.Expression"
+        },
+        "formula1": "TRUE"
+      },
+      "py": {
+        "$record": "CfExpressionRuleInput",
+        "ranges": "A1:A5",
+        "formula1": "TRUE"
+      }
+    },
+    "CfIconInput": {
+      "js": {
+        "iconSet": {
+          "$enum": "IconSetName.ThreeArrows"
+        },
+        "iconIndex": 0
+      },
+      "py": {
+        "$record": "CfIcon",
+        "icon_set": {
+          "$enum": "IconSetName.THREE_ARROWS"
+        },
+        "icon_index": 0
+      }
+    },
+    "CfIconSetInput": {
+      "js": {
+        "name": {
+          "$enum": "IconSetName.ThreeArrows"
+        },
+        "thresholds": [
+          {
+            "type": {
+              "$enum": "CfValueObjectType.Percent"
+            },
+            "value": "33"
+          },
+          {
+            "type": {
+              "$enum": "CfValueObjectType.Percent"
+            },
+            "value": "67"
+          }
+        ],
+        "icons": [
+          {
+            "iconSet": {
+              "$enum": "IconSetName.ThreeArrows"
+            },
+            "iconIndex": 0
+          },
+          {
+            "iconSet": {
+              "$enum": "IconSetName.ThreeArrows"
+            },
+            "iconIndex": 1
+          },
+          {
+            "iconSet": {
+              "$enum": "IconSetName.ThreeArrows"
+            },
+            "iconIndex": 2
+          }
+        ]
+      },
+      "py": {
+        "$record": "CfIconSetInput",
+        "name": {
+          "$enum": "IconSetName.THREE_ARROWS"
+        },
+        "thresholds": [
+          {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.PERCENT"
+            },
+            "value": "33"
+          },
+          {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.PERCENT"
+            },
+            "value": "67"
+          }
+        ],
+        "icons": [
+          {
+            "$record": "CfIcon",
+            "icon_set": {
+              "$enum": "IconSetName.THREE_ARROWS"
+            },
+            "icon_index": 0
+          },
+          {
+            "$record": "CfIcon",
+            "icon_set": {
+              "$enum": "IconSetName.THREE_ARROWS"
+            },
+            "icon_index": 1
+          },
+          {
+            "$record": "CfIcon",
+            "icon_set": {
+              "$enum": "IconSetName.THREE_ARROWS"
+            },
+            "icon_index": 2
+          }
+        ]
+      }
+    },
+    "CfIconSetRuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.IconSet"
+        },
+        "iconSet": {
+          "name": {
+            "$enum": "IconSetName.ThreeArrows"
+          },
+          "thresholds": [
+            {
+              "type": {
+                "$enum": "CfValueObjectType.Percent"
+              },
+              "value": "33"
+            },
+            {
+              "type": {
+                "$enum": "CfValueObjectType.Percent"
+              },
+              "value": "67"
+            }
+          ]
+        }
+      },
+      "py": {
+        "$record": "CfIconSetRuleInput",
+        "ranges": "A1:A5",
+        "icon_set": {
+          "$record": "CfIconSetInput",
+          "name": {
+            "$enum": "IconSetName.THREE_ARROWS"
+          },
+          "thresholds": [
+            {
+              "$record": "CfValueObject",
+              "type": {
+                "$enum": "CfValueObjectType.PERCENT"
+              },
+              "value": "33"
+            },
+            {
+              "$record": "CfValueObject",
+              "type": {
+                "$enum": "CfValueObjectType.PERCENT"
+              },
+              "value": "67"
+            }
+          ]
+        }
+      }
+    },
+    "CfPlainRuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.ContainsBlanks"
+        }
+      },
+      "py": {
+        "$record": "CfPlainRuleInput",
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.CONTAINS_BLANKS"
+        }
+      }
+    },
+    "CfTextRuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.ContainsText"
+        },
+        "text": "x"
+      },
+      "py": {
+        "$record": "CfTextRuleInput",
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.CONTAINS_TEXT"
+        },
+        "text": "x"
+      }
+    },
+    "CfTimePeriodRuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.TimePeriod"
+        },
+        "timePeriod": {
+          "$enum": "DatePeriod.Today"
+        }
+      },
+      "py": {
+        "$record": "CfTimePeriodRuleInput",
+        "ranges": "A1:A5",
+        "time_period": {
+          "$enum": "DatePeriod.TODAY"
+        }
+      }
+    },
+    "CfTop10RuleInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "CfRuleType.Top10"
+        }
+      },
+      "py": {
+        "$record": "CfTop10RuleInput",
+        "ranges": "A1:A5"
+      }
+    },
+    "CfValueObjectInput": {
+      "js": {
+        "type": {
+          "$enum": "CfValueObjectType.Min"
+        }
+      },
+      "py": {
+        "$record": "CfValueObject",
+        "type": {
+          "$enum": "CfValueObjectType.MIN"
+        }
+      }
+    },
+    "ChartInput": {
+      "js": {
+        "type": {
+          "$enum": "ChartPlotType.Bar"
+        },
+        "range": "Sheet1!$A$1:$B$2"
+      },
+      "py": {
+        "$record": "ChartInput",
+        "type": {
+          "$enum": "ChartPlotType.BAR"
+        },
+        "range": "Sheet1!$A$1:$B$2"
+      }
+    },
+    "ChartLegendFieldsInput": {
+      "js": {
+        "position": {
+          "$enum": "ChartLegendPosition.Right"
+        },
+        "overlay": false,
+        "hiddenEntries": []
+      },
+      "py": {
+        "$record": "ChartLegend",
+        "position": {
+          "$enum": "ChartLegendPosition.RIGHT"
+        },
+        "overlay": false
+      }
+    },
+    "ChartPreviewOverridesInput": {
+      "js": {}
+    },
+    "ChartTitleFieldsInput": {
+      "js": {
+        "kind": {
+          "$enum": "ChartTitleKind.Text"
+        },
+        "text": "T",
+        "formula": null
+      },
+      "py": {
+        "$record": "ChartTitle",
+        "kind": {
+          "$enum": "ChartTitleKind.TEXT"
+        },
+        "text": "T"
+      }
+    },
+    "CivilTimeInput": {
+      "js": {
+        "year": 2024,
+        "month": 1,
+        "day": 2
+      }
+    },
+    "ColorFieldsInput": {
+      "js": {
+        "kind": {
+          "$enum": "ColorKind.Rgb"
+        },
+        "argb": 4278190080
+      },
+      "py": {
+        "$record": "Color",
+        "kind": {
+          "$enum": "ColorKind.RGB"
+        },
+        "argb": 4278190080
+      }
+    },
+    "CommentInput": {
+      "js": {
+        "text": "note"
+      },
+      "py": {
+        "$record": "CommentInput",
+        "text": "note"
+      }
+    },
+    "DataTableInput": {
+      "js": {
+        "range": "B2:C3",
+        "rowInput": "A1"
+      },
+      "py": {
+        "$record": "DataTableInput",
+        "range": "B2:C3",
+        "row_input": "A1"
+      }
+    },
+    "DataValidationInput": {
+      "js": {
+        "ranges": "A1:A5",
+        "type": {
+          "$enum": "ValidationType.Whole"
+        }
+      },
+      "py": {
+        "$record": "DataValidationInput",
+        "type": {
+          "$enum": "ValidationType.WHOLE"
+        },
+        "ranges": "A1:A5"
+      }
+    },
+    "DefinedNameInput": {
+      "js": {
+        "name": "Rate",
+        "formula": "=0.1"
+      },
+      "py": {
+        "$record": "DefinedNameInput",
+        "name": "Rate",
+        "formula": "=0.1"
+      }
+    },
+    "DrawingColorInput": {
+      "js": {
+        "base": "#FF0000"
+      },
+      "py": {
+        "$record": "DrawingColorInput",
+        "base": "#FF0000"
+      }
+    },
+    "DxfInput": {
+      "js": {},
+      "py": {
+        "$record": "DxfInput"
+      }
+    },
+    "FillInput": {
+      "js": {},
+      "py": {
+        "$record": "Fill"
+      }
+    },
+    "FontInput": {
+      "js": {},
+      "py": {
+        "$record": "Font"
+      }
+    },
+    "GradientFillInput": {
+      "js": {},
+      "py": {
+        "$record": "GradientFill"
+      }
+    },
+    "GradientStopInput": {
+      "js": {
+        "position": 0
+      },
+      "py": {
+        "$record": "GradientStop",
+        "position": 0
+      }
+    },
+    "HostFunctionInput": {
+      "js": {
+        "name": "MYFN"
+      },
+      "py": {
+        "$record": "HostFunctionInput",
+        "name": "MYFN"
+      }
+    },
+    "HostParamInput": {
+      "js": {
+        "name": "x"
+      },
+      "py": {
+        "$record": "HostParamInput",
+        "name": "x"
+      }
+    },
+    "HyperlinkInput": {
+      "js": {
+        "range": "A1",
+        "target": "https://example.com/"
+      },
+      "py": {
+        "$record": "HyperlinkInput",
+        "range": "A1",
+        "target": "https://example.com/"
+      }
+    },
+    "MentionInput": {
+      "js": {
+        "personId": {
+          "$target": "personId"
+        },
+        "start": 3,
+        "end": 7
+      },
+      "py": {
+        "$record": "MentionInput",
+        "person_id": {
+          "$target": "personId"
+        },
+        "start": 3,
+        "end": 7
+      }
+    },
+    "PersonInput": {
+      "js": {
+        "displayName": "Ann"
+      },
+      "py": {
+        "$record": "PersonInput",
+        "display_name": "Ann"
+      }
+    },
+    "PhoneticPropertiesInput": {
+      "js": {
+        "fontIndex": 0,
+        "type": {
+          "$enum": "PhoneticType.FullwidthKatakana"
+        },
+        "alignment": {
+          "$enum": "PhoneticAlignment.Left"
+        }
+      },
+      "py": {
+        "$record": "PhoneticProperties",
+        "font_index": 0,
+        "type": {
+          "$enum": "PhoneticType.FULLWIDTH_KATAKANA"
+        },
+        "alignment": {
+          "$enum": "PhoneticAlignment.LEFT"
+        }
+      }
+    },
+    "PhoneticRun": {
+      "js": {
+        "start": 0,
+        "end": 1,
+        "text": "ア"
+      },
+      "py": {
+        "$record": "PhoneticRun",
+        "start": 0,
+        "end": 1,
+        "text": "ア"
+      }
+    },
+    "PivotDataFieldInput": {
+      "js": {
+        "fieldIndex": 1
+      },
+      "py": {
+        "$record": "PivotDataFieldInput",
+        "field_index": 1
+      }
+    },
+    "PivotDateGroupInput": {
+      "js": {
+        "periods": {
+          "$enum": "PivotDatePeriod.Months"
+        }
+      },
+      "py": {
+        "$record": "PivotDateGroupInput",
+        "periods": {
+          "$enum": "PivotDatePeriod.MONTHS"
+        }
+      }
+    },
+    "PivotFilterInput": {
+      "js": {
+        "fieldIndex": 0,
+        "kind": {
+          "$enum": "PivotFilterKind.LabelContains"
+        },
+        "value": "E"
+      },
+      "py": {
+        "$record": "PivotFilterInput",
+        "field_index": 0,
+        "kind": {
+          "$enum": "PivotFilterKind.LABEL_CONTAINS"
+        },
+        "value": "E"
+      }
+    },
+    "PivotInput": {
+      "js": {
+        "name": "P2",
+        "cacheId": {
+          "$target": "cacheId"
+        },
+        "anchor": "K20"
+      },
+      "py": {
+        "$record": "PivotInput",
+        "name": "P2",
+        "cache_id": {
+          "$target": "cacheId"
+        },
+        "anchor": "K20"
+      }
+    },
+    "PivotNumericGroupInput": {
+      "js": {
+        "interval": 10
+      },
+      "py": {
+        "$record": "PivotNumericGroupInput",
+        "interval": 10.0
+      }
+    },
+    "PivotWorksheetSourceInput": {
+      "js": {
+        "range": "A1:B3",
+        "sheet": "Sheet1"
+      },
+      "py": {
+        "$record": "PivotWorksheetSourceInput",
+        "range": "A1:B3",
+        "sheet": "Sheet1"
+      }
+    },
+    "PrintTitlesInput": {
+      "js": {
+        "rows": "1:1",
+        "columns": null
+      },
+      "py": {
+        "$record": "PrintTitlesInput",
+        "rows": "1:1",
+        "columns": null
+      }
+    },
+    "ProtectedRangeInput": {
+      "js": {
+        "name": "Area",
+        "ranges": "A1:B2"
+      },
+      "py": {
+        "$record": "ProtectedRangeInput",
+        "name": "Area",
+        "ranges": "A1:B2"
+      }
+    },
+    "ShapeInput": {
+      "js": {
+        "presetGeometry": "rect",
+        "anchor": {
+          "fromRow": 1,
+          "fromCol": 1,
+          "toRow": 5,
+          "toCol": 4
+        }
+      },
+      "py": {
+        "$record": "ShapeInput",
+        "preset_geometry": "rect",
+        "anchor": {
+          "$record": "DrawingAnchorInput",
+          "from_row": 1,
+          "from_col": 1,
+          "to_row": 5,
+          "to_col": 4
+        }
+      }
+    },
+    "SheetRect": {
+      "js": {
+        "sheet": 0,
+        "rect": {
+          "firstRow": 0,
+          "firstCol": 0,
+          "lastRow": 1,
+          "lastCol": 1
+        }
+      },
+      "py": {
+        "$record": "SheetRect",
+        "sheet": 0,
+        "rect": {
+          "$record": "CellRect",
+          "first_row": 0,
+          "first_col": 0,
+          "last_row": 1,
+          "last_col": 1
+        }
+      }
+    },
+    "SheetSelectionInput": {
+      "js": {
+        "active": "A1"
+      },
+      "py": {
+        "$record": "SheetSelectionInput",
+        "active": "A1"
+      }
+    },
+    "Span": {
+      "js": {
+        "first": 0,
+        "last": 0
+      },
+      "py": {
+        "$record": "Span",
+        "first": 0,
+        "last": 0
+      }
+    },
+    "SparklineGroupInput": {
+      "js": {
+        "sparklines": [
+          {
+            "source": "Sheet1!A1:C1",
+            "location": "D1"
+          }
+        ]
+      },
+      "py": {
+        "$record": "SparklineGroupInput",
+        "sparklines": [
+          {
+            "$record": "SparklineInput",
+            "source": "Sheet1!A1:C1",
+            "location": "D1"
+          }
+        ]
+      }
+    },
+    "SparklineInput": {
+      "js": {
+        "source": "Sheet1!A1:C1",
+        "location": "D1"
+      },
+      "py": {
+        "$record": "SparklineInput",
+        "source": "Sheet1!A1:C1",
+        "location": "D1"
+      }
+    },
+    "TableInput": {
+      "js": {
+        "range": "H1:I3",
+        "name": "Sales"
+      },
+      "py": {
+        "$record": "TableInput",
+        "range": "H1:I3",
+        "name": "Sales"
+      }
+    },
+    "TableStyleElementInput": {
+      "js": {
+        "type": {
+          "$enum": "TableStyleElementType.WholeTable"
+        }
+      },
+      "py": {
+        "$record": "TableStyleElement",
+        "type": {
+          "$enum": "TableStyleElementType.WHOLE_TABLE"
+        }
+      }
+    },
+    "TableStyleInput": {
+      "js": {
+        "name": "Style1"
+      },
+      "py": {
+        "$record": "TableStyle",
+        "name": "Style1"
+      }
+    },
+    "ThemeColorsInput": {
+      "js": {
+        "colors": [
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000"
+        ]
+      },
+      "py": {
+        "$record": "ThemeColorsInput",
+        "colors": [
+          4278190080,
+          4278190080,
+          4278190080,
+          4278190080,
+          4278190080,
+          4278190080,
+          4278190080,
+          4278190080,
+          4278190080,
+          4278190080,
+          4278190080,
+          4278190080
+        ]
+      }
+    },
+    "ThemeFonts": {
+      "js": {
+        "majorLatin": "Calibri Light",
+        "majorEastAsian": "",
+        "minorLatin": "Calibri",
+        "minorEastAsian": ""
+      },
+      "py": {
+        "$record": "ThemeFonts",
+        "major_latin": "Calibri Light",
+        "major_east_asian": "",
+        "minor_latin": "Calibri",
+        "minor_east_asian": ""
+      }
+    },
+    "ThreadedCommentInput": {
+      "js": {
+        "personId": {
+          "$target": "personId"
+        },
+        "text": "hi @Bob"
+      },
+      "py": {
+        "$record": "ThreadedCommentInput",
+        "person_id": {
+          "$target": "personId"
+        },
+        "text": "hi @Bob"
+      }
+    },
+    "WorkbookLocationInput": {
+      "js": {
+        "fileName": "Book1.xlsx"
+      },
+      "py": {
+        "$record": "WorkbookLocationInput",
+        "file_name": "Book1.xlsx"
+      }
+    }
+  },
+  "calls": {
+    "Chart.getPreview": {
+      "target": "chart",
+      "args": [
+        null
+      ]
+    },
+    "Chart.setLegend": {
+      "target": "chart",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "chart",
+        "call": "Chart.set_legend",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Chart.setTitle": {
+      "target": "chart",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "chart",
+        "call": "Chart.set_title",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Pivot.addDataField": {
+      "target": "pivot",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "pivot",
+        "call": "Pivot.add_data_field",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Pivot.addFilter": {
+      "target": "pivot",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "pivot",
+        "call": "Pivot.add_filter",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Pivot.setDataField": {
+      "target": "pivot",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "pivot",
+        "call": "Pivot.set_data_field",
+        "args": [
+          0,
+          null
+        ]
+      }
+    },
+    "Pivot.setFieldDateGroup": {
+      "target": "pivot",
+      "args": [
+        "Date",
+        null
+      ],
+      "py": {
+        "target": "pivot",
+        "call": "Pivot.set_field_date_group",
+        "args": [
+          "Date",
+          null
+        ]
+      }
+    },
+    "Pivot.setFieldNumericGroup": {
+      "target": "pivot",
+      "args": [
+        "Amount",
+        null
+      ],
+      "py": {
+        "target": "pivot",
+        "call": "Pivot.set_field_numeric_group",
+        "args": [
+          "Amount",
+          null
+        ]
+      }
+    },
+    "PivotCache.setWorksheetSource": {
+      "target": "pivotCache",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "pivotCache",
+        "call": "PivotCache.set_worksheet_source",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addCfRule": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_cf_rule",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addChart": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_chart",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addDataTable": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "records": {
+        "CellRect": {
+          "js": {
+            "firstRow": 1,
+            "firstCol": 1,
+            "lastRow": 2,
+            "lastCol": 2
+          },
+          "py": {
+            "$record": "CellRect",
+            "first_row": 1,
+            "first_col": 1,
+            "last_row": 2,
+            "last_col": 2
+          }
+        }
+      },
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_data_table",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addMerge": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_merge",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addPivot": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "records": {
+        "CellAddress": {
+          "js": {
+            "row": 29,
+            "col": 10
+          },
+          "py": {
+            "$record": "CellAddress",
+            "row": 29,
+            "col": 10
+          }
+        }
+      },
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_pivot",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addProtectedRange": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_protected_range",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addShape": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_shape",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addSparklineGroup": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_sparkline_group",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addTable": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_table",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addThreadedComment": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_threaded_comment",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.addValidation": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.add_validation",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.deleteCells": {
+      "target": "sheet",
+      "args": [
+        null,
+        {
+          "$enum": "CellShift.Up"
+        }
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.delete_cells",
+        "args": [
+          null,
+          {
+            "$enum": "CellShift.UP"
+          }
+        ]
+      }
+    },
+    "Sheet.evaluateCfRange": {
+      "target": "sheet",
+      "args": [
+        null,
+        {}
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.evaluate_cf_range",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.getCellRectPt": {
+      "target": "sheet",
+      "args": [
+        null,
+        {
+          "$enum": "GeometryMode.Display"
+        }
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.get_cell_rect_pt",
+        "args": [
+          null,
+          {
+            "$enum": "GeometryMode.DISPLAY"
+          }
+        ]
+      }
+    },
+    "Sheet.getCellsInRange": {
+      "target": "sheet",
+      "args": [
+        null,
+        {}
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.get_cells_in_range",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.getMergesInRange": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.get_merges_in_range",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.insertCells": {
+      "target": "sheet",
+      "args": [
+        null,
+        {
+          "$enum": "CellShift.Down"
+        }
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.insert_cells",
+        "args": [
+          null,
+          {
+            "$enum": "CellShift.DOWN"
+          }
+        ]
+      }
+    },
+    "Sheet.insertHyperlinkAt": {
+      "target": "sheet",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.insert_hyperlink_at",
+        "args": [
+          0,
+          null
+        ]
+      }
+    },
+    "Sheet.listShowPhoneticCells": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.list_show_phonetic_cells",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.recalcViewport": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.recalc_viewport",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.removeHyperlink": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "before": [
+        {
+          "target": "sheet",
+          "method": "setHyperlink",
+          "args": [
+            {
+              "range": "A1",
+              "target": "https://example.com/"
+            }
+          ]
+        }
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.remove_hyperlink",
+        "args": [
+          null
+        ],
+        "before": [
+          {
+            "target": "sheet",
+            "method": "set_hyperlink",
+            "args": [
+              {
+                "$record": "HyperlinkInput",
+                "range": "A1",
+                "target": "https://example.com/"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "Sheet.removeMerge": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "before": [
+        {
+          "target": "sheet",
+          "method": "addMerge",
+          "args": [
+            "A2:A3"
+          ]
+        }
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.remove_merge",
+        "args": [
+          null
+        ],
+        "before": [
+          {
+            "target": "sheet",
+            "method": "add_merge",
+            "args": [
+              "A2:A3"
+            ]
+          }
+        ]
+      }
+    },
+    "Sheet.setArrayFormula": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_array_formula",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.setAutoFilter": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_auto_filter",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.setCellPhoneticProperties": {
+      "target": "sheet",
+      "args": [
+        0,
+        0,
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_cell_phonetic_properties",
+        "args": [
+          0,
+          0,
+          null
+        ]
+      }
+    },
+    "Sheet.setCellPhoneticRuns": {
+      "target": "sheet",
+      "args": [
+        0,
+        0,
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_cell_phonetic_runs",
+        "args": [
+          0,
+          0,
+          null
+        ]
+      }
+    },
+    "Sheet.setCellPicture": {
+      "target": "sheet",
+      "args": [
+        0,
+        0,
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_cell_picture",
+        "args": [
+          0,
+          0,
+          null
+        ]
+      }
+    },
+    "Sheet.setComment": {
+      "target": "sheet",
+      "args": [
+        0,
+        0,
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_comment",
+        "args": [
+          0,
+          0,
+          null
+        ]
+      }
+    },
+    "Sheet.setHyperlink": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_hyperlink",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.setPrintArea": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_print_area",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.setPrintTitles": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_print_titles",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.setSelection": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_selection",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.setTabColor": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.set_tab_color",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Sheet.updateCellFormat": {
+      "target": "sheet",
+      "args": [
+        null,
+        {
+          "numberFormat": "0.00"
+        }
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.update_cell_format",
+        "args": [
+          null
+        ],
+        "kwargs": {
+          "number_format": "0.00"
+        }
+      }
+    },
+    "SheetOoxml.getRangeXfBases": {
+      "target": "sheet.ooxml",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet.ooxml",
+        "call": "SheetOoxml.get_range_xf_bases",
+        "args": [
+          null
+        ]
+      }
+    },
+    "SheetOoxml.getRangeXfBasesExcluding": {
+      "target": "sheet.ooxml",
+      "args": [
+        "A1:B2",
+        [
+          "A1"
+        ]
+      ],
+      "py": {
+        "target": "sheet.ooxml",
+        "call": "SheetOoxml.get_range_xf_bases_excluding",
+        "args": [
+          "A1:B2",
+          [
+            "A1"
+          ]
+        ]
+      }
+    },
+    "SheetOoxml.listCellXfIndices": {
+      "target": "sheet.ooxml",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet.ooxml",
+        "call": "SheetOoxml.list_cell_xf_indices",
+        "args": [
+          null
+        ]
+      }
+    },
+    "SheetOoxml.remapRangeXfs": {
+      "target": "sheet.ooxml",
+      "args": [
+        null,
+        {
+          "$map": [
+            [
+              0,
+              0
+            ]
+          ]
+        }
+      ],
+      "py": {
+        "target": "sheet.ooxml",
+        "call": "SheetOoxml.remap_range_xfs",
+        "args": [
+          null,
+          {
+            "$map": [
+              [
+                0,
+                0
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "SheetOoxml.setRangeXfIndex": {
+      "target": "sheet.ooxml",
+      "args": [
+        null,
+        0
+      ],
+      "py": {
+        "target": "sheet.ooxml",
+        "call": "SheetOoxml.set_range_xf_index",
+        "args": [
+          null,
+          0
+        ]
+      }
+    },
+    "SheetOoxml.snapshotRangeXfs": {
+      "target": "sheet.ooxml",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet.ooxml",
+        "call": "SheetOoxml.snapshot_range_xfs",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Table.setAutoFilter": {
+      "target": "table",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "table",
+        "call": "Table.set_auto_filter",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.addHostFunction": {
+      "target": "workbook",
+      "args": [
+        null,
+        {
+          "$fn": 0
+        }
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.add_host_function",
+        "args": [
+          null,
+          {
+            "$fn": 0
+          }
+        ]
+      }
+    },
+    "Workbook.addPerson": {
+      "target": "workbook",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.add_person",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.formatReference": {
+      "target": "workbook",
+      "args": [
+        null,
+        {}
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.format_reference",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.resolveColor": {
+      "target": "workbook",
+      "args": [
+        null,
+        {
+          "$enum": "ColorContext.Font"
+        }
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.resolve_color",
+        "args": [
+          null,
+          {
+            "$enum": "ColorContext.FONT"
+          }
+        ]
+      }
+    },
+    "Workbook.resolveDefinedNameKey": {
+      "target": "workbook",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.resolve_defined_name_key",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.setCellStyle": {
+      "target": "workbook",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.set_cell_style",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.setDefaultFont": {
+      "target": "workbook",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.set_default_font",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.setDefinedName": {
+      "target": "workbook",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.set_defined_name",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.setLocation": {
+      "target": "workbook",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.set_location",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.setPinnedNow": {
+      "target": "workbook",
+      "args": [
+        null
+      ]
+    },
+    "Workbook.setTableStyle": {
+      "target": "workbook",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.set_table_style",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.setThemeColors": {
+      "target": "workbook",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.set_theme_colors",
+        "args": [
+          null
+        ]
+      }
+    },
+    "Workbook.setThemeFonts": {
+      "target": "workbook",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook",
+        "call": "Workbook.set_theme_fonts",
+        "args": [
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.addBorder": {
+      "target": "workbook.ooxml",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.add_border",
+        "args": [
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.addCellStyleXf": {
+      "target": "workbook.ooxml",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.add_cell_style_xf",
+        "args": [
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.addCellXf": {
+      "target": "workbook.ooxml",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.add_cell_xf",
+        "args": [
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.addDxf": {
+      "target": "workbook.ooxml",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.add_dxf",
+        "args": [
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.addFill": {
+      "target": "workbook.ooxml",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.add_fill",
+        "args": [
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.addFont": {
+      "target": "workbook.ooxml",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.add_font",
+        "args": [
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.setBorder": {
+      "target": "workbook.ooxml",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.set_border",
+        "args": [
+          0,
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.setCellStyleXf": {
+      "target": "workbook.ooxml",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.set_cell_style_xf",
+        "args": [
+          0,
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.setCellXf": {
+      "target": "workbook.ooxml",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.set_cell_xf",
+        "args": [
+          0,
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.setDxf": {
+      "target": "workbook.ooxml",
+      "args": [
+        {
+          "$target": "dxfIndex"
+        },
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.set_dxf",
+        "args": [
+          {
+            "$target": "dxfIndex"
+          },
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.setFill": {
+      "target": "workbook.ooxml",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.set_fill",
+        "args": [
+          0,
+          null
+        ]
+      }
+    },
+    "WorkbookOoxml.setFont": {
+      "target": "workbook.ooxml",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "workbook.ooxml",
+        "call": "WorkbookOoxml.set_font",
+        "args": [
+          0,
+          null
+        ]
+      }
+    }
+  }
+}

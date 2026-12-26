@@ -247,15 +247,14 @@ export function registerFilterValidationComments(Module, test) {
         before,
       );
 
-      // Nullish enum fields keep their documented zero defaults.
-      wb.addValidation(0, { ranges: [range(3, 0, 3, 0)] });
-      assert.equal(
-        readAll(
-          () => wb.getValidationCount(0),
-          (i) => wb.getValidation(0, i),
-        )[1].type,
-        0,
-      );
+      // Nullish optional enum fields keep their documented zero defaults.
+      wb.addValidation(0, { ranges: [range(3, 0, 3, 0)], type: 0, operator: null, errorStyle: null });
+      const added = readAll(
+        () => wb.getValidationCount(0),
+        (i) => wb.getValidation(0, i),
+      )[1];
+      assert.equal(added.operator, 0);
+      assert.equal(added.errorStyle, 0);
     });
   });
 

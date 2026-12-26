@@ -176,6 +176,16 @@ Checks:
                   tests null or undefined by hand beside it. No header struct
                   outside `_patch_t` has `fm_patch_op_t` members, except the
                   one listed row, reported once it stops matching.
+  required-fields
+                  A required field of a record an op takes whole refuses
+                  null in every binding: each field of the C struct is
+                  placed on a d.ts key by a derivation rule or a names.yaml
+                  field row; the d.ts and Python agree on requiredness;
+                  tools/api/required_field_cases.json is current and its
+                  pending rows name real cases; a required key is read
+                  through a required reader and a Python op reaches
+                  `_require_record` once none of its cases is pending;
+                  input interfaces carry no `readonly`.
   reader-lifetime
                   A native-addon `CheckedSpecReader` declared in a nested
                   block does not fill a record declared outside it that an
@@ -290,9 +300,10 @@ from binding_drift.python_checks import (
 from binding_drift.reader_lifetime import check_reader_lifetime
 from binding_drift.readme_checks import check_readme_facts
 from binding_drift.readme_identifiers import check_readme_identifiers
+from binding_drift.required_fields import check_required_fields
 from binding_drift.shape_checks import check_dts_shared_shapes, check_style_record_fields
 from binding_drift.sheet_kind_guard import check_sheet_kind_guard
-from binding_drift.surface_files import _SKIPPED
+from binding_drift.surface_files import _NOTES, _SKIPPED
 from binding_drift.test_imports import check_test_imports
 from binding_drift.tristate_reads import check_tristate_reads
 
@@ -334,6 +345,7 @@ CHECKS = {
     "sheet-kind-guard": check_sheet_kind_guard,
     "positional-kinds": check_positional,
     "patch-reads": check_patch_reads,
+    "required-fields": check_required_fields,
     "reader-lifetime": check_reader_lifetime,
     "tristate-reads": check_tristate_reads,
     "style-record-fields": check_style_record_fields,
@@ -392,6 +404,7 @@ def main(argv: List[str]) -> int:
 
     names = [n for n in CHECKS if n not in _NOT_IN_ALL] if args.check == "all" else [args.check]
     _SKIPPED.clear()
+    _NOTES.clear()
     problems: List[str] = []
     for name in names:
         if name == "api-conventions":
@@ -403,6 +416,8 @@ def main(argv: List[str]) -> int:
     # to tell which parts of the run actually looked at anything.
     for note in _SKIPPED:
         print(f"check_binding_drift ({args.check}): SKIPPED {note}")
+    for note in _NOTES:
+        print(f"check_binding_drift ({args.check}): NOTE {note}")
 
     if problems:
         print(f"check_binding_drift ({args.check}): DRIFT DETECTED")
