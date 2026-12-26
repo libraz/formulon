@@ -29,6 +29,7 @@ using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::drawing_patch_from_c;
@@ -205,8 +206,7 @@ extern "C" fm_status_t fm_sheet_add_slicer(fm_workbook_t* wb, size_t sheet_index
   if (auto rc = check_placement_name(placement); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(placement.hidden, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "placement.hidden");
-      rc != 0) {
+  if (auto rc = check_tristate(placement.hidden, "placement.hidden"); rc != 0) {
     return rc;
   }
   // The engine addresses a table by its workbook-wide position.

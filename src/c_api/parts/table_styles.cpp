@@ -26,6 +26,7 @@ using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_status;
@@ -39,6 +40,7 @@ using formulon::c_api::parts::ordinal_of;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::token_of;
+using formulon::c_api::parts::tristate_of;
 
 namespace {
 
@@ -148,8 +150,8 @@ extern "C" fm_status_t fm_workbook_get_table_style_at(const fm_workbook_t* wb, s
   auto& element_arena = fresh_arena(wb, &fm_workbook_t::table_style_element_scratch);
   reset_record(out);
   out->name = style.name.c_str();
-  out->pivot = style.pivot ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
-  out->table = style.table ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  out->pivot = tristate_of(style.pivot);
+  out->table = tristate_of(style.table);
   out->element_count = static_cast<uint32_t>(elements.size());
   out->elements = element_arena.adopt(std::move(elements));
   return 0;
@@ -196,10 +198,10 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
   if (is_builtin_style_name(name)) {
     return invalid_argument("name must not be a built-in style name", "name=\"" + std::string(name) + "\"");
   }
-  if (auto rc = check_enum_domain(style->pivot, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "pivot"); rc != 0) {
+  if (auto rc = check_tristate(style->pivot, "pivot"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(style->table, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "table"); rc != 0) {
+  if (auto rc = check_tristate(style->table, "table"); rc != 0) {
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();

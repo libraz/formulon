@@ -24,10 +24,10 @@
 
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
-using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
@@ -349,11 +349,10 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
     engine_spec.params.push_back(std::move(engine_param));
   }
 
-  if (auto rc = check_enum_domain(spec->recalc_always, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "recalc_always");
-      rc != 0) {
+  if (auto rc = check_tristate(spec->recalc_always, "recalc_always"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(spec->thread_safe, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "thread_safe"); rc != 0) {
+  if (auto rc = check_tristate(spec->thread_safe, "thread_safe"); rc != 0) {
     return rc;
   }
   engine_spec.repeating_count = spec->repeating_count;

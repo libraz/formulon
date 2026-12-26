@@ -74,8 +74,7 @@ fm_status_t check_cfvos(const fm_cfvo_t* thresholds, std::uint32_t count, const 
         rc != 0) {
       return rc;
     }
-    if (auto rc = check_enum_domain(thresholds[i].gte, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, gte_field.c_str());
-        rc != 0) {
+    if (auto rc = check_tristate(thresholds[i].gte, gte_field.c_str()); rc != 0) {
       return rc;
     }
   }
@@ -106,18 +105,14 @@ fm_status_t validate(const fm_cf_rule_t& rule) {
       return rc;
     }
   }
-  if (auto rc = check_enum_domain(rule.above_average, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "above_average");
-      rc != 0) {
+  if (auto rc = check_tristate(rule.above_average, "above_average"); rc != 0) {
     return rc;
   }
   if (rule.has_data_bar != 0) {
-    if (auto rc =
-            check_enum_domain(rule.data_bar_show_value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "data_bar_show_value");
-        rc != 0) {
+    if (auto rc = check_tristate(rule.data_bar_show_value, "data_bar_show_value"); rc != 0) {
       return rc;
     }
-    if (auto rc = check_enum_domain(rule.data_bar_gradient, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "data_bar_gradient");
-        rc != 0) {
+    if (auto rc = check_tristate(rule.data_bar_gradient, "data_bar_gradient"); rc != 0) {
       return rc;
     }
     if (auto rc = check_cfvos(&rule.data_bar_min, 1U, "data_bar_min"); rc != 0) {
@@ -148,13 +143,10 @@ fm_status_t validate(const fm_cf_rule_t& rule) {
     }
   }
   if (rule.has_icon_set != 0) {
-    if (auto rc =
-            check_enum_domain(rule.icon_set_show_value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "icon_set_show_value");
-        rc != 0) {
+    if (auto rc = check_tristate(rule.icon_set_show_value, "icon_set_show_value"); rc != 0) {
       return rc;
     }
-    if (auto rc = check_enum_domain(rule.icon_set_percent, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "icon_set_percent");
-        rc != 0) {
+    if (auto rc = check_tristate(rule.icon_set_percent, "icon_set_percent"); rc != 0) {
       return rc;
     }
     if (auto rc =
@@ -228,20 +220,16 @@ fm_status_t validate(const fm_data_validation_t& v) {
   if (auto rc = check_enum_domain(v.error_style, 0, 2, "error_style"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(v.allow_blank, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "allow_blank"); rc != 0) {
+  if (auto rc = check_tristate(v.allow_blank, "allow_blank"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(v.show_input_message, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "show_input_message");
-      rc != 0) {
+  if (auto rc = check_tristate(v.show_input_message, "show_input_message"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(v.show_error_message, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "show_error_message");
-      rc != 0) {
+  if (auto rc = check_tristate(v.show_error_message, "show_error_message"); rc != 0) {
     return rc;
   }
-  if (auto rc =
-          check_enum_domain(v.show_in_cell_dropdown, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "show_in_cell_dropdown");
-      rc != 0) {
+  if (auto rc = check_tristate(v.show_in_cell_dropdown, "show_in_cell_dropdown"); rc != 0) {
     return rc;
   }
   return check_utf8({v.error_title, v.error_message, v.prompt_title, v.prompt_message});

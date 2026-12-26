@@ -23,6 +23,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::SheetUse;
+using formulon::c_api::parts::tristate_of;
 
 namespace {
 
@@ -135,7 +136,7 @@ fm_status_t break_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size
   out->*position = entry.id;
   out->first = entry.min;
   out->last = entry.max;
-  out->manual = entry.manual ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  out->manual = tristate_of(entry.manual);
   return 0;
 }
 

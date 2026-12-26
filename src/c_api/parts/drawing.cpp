@@ -44,6 +44,7 @@ using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
@@ -652,7 +653,7 @@ extern "C" fm_status_t fm_sheet_add_picture(fm_workbook_t* wb, size_t sheet_inde
   if (auto rc = check_placement_name(*opts); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(opts->hidden, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "hidden"); rc != 0) {
+  if (auto rc = check_tristate(opts->hidden, "hidden"); rc != 0) {
     return rc;
   }
   AnchorPlan plan;

@@ -27,6 +27,7 @@ using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
+using formulon::c_api::parts::tristate_of;
 
 struct fm_pagination {
   formulon::print::PaginationResult result;
@@ -118,7 +119,7 @@ fm_status_t break_entry(const fm_pagination_t* pagination, size_t index, Record*
   const std::uint32_t at = positions[index];
   const std::vector<bool>& manual = horizontal ? result.h_break_manual : result.v_break_manual;
   out->*position = at;
-  out->manual = index < manual.size() && manual[index] ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  out->manual = tristate_of(index < manual.size() && manual[index]);
   const auto& declared = horizontal ? pagination->declared_row_breaks : pagination->declared_col_breaks;
   for (const formulon::ManualBreak& entry : declared) {
     if (entry.id == at) {

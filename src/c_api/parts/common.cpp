@@ -650,6 +650,10 @@ fm_status_t check_flag(std::int32_t value, const char* field) {
   return check_enum_domain(value, 0, 1, field);
 }
 
+fm_status_t check_tristate(std::int32_t value, const char* field) {
+  return check_enum_domain(value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, field);
+}
+
 bool is_held_setting(std::int32_t value, std::optional<std::uint32_t> held) {
   return held.has_value() && saturate_int32(*held) == value;
 }

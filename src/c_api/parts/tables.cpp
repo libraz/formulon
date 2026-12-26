@@ -37,13 +37,13 @@
 
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::c_str_or_null;
-using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_rect;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula_text;
@@ -405,7 +405,7 @@ extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index,
                                      {spec->show_last_column, "show_last_column"},
                                      {spec->show_row_stripes, "show_row_stripes"},
                                      {spec->show_column_stripes, "show_column_stripes"}}) {
-    if (auto rc = check_enum_domain(value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, field); rc != 0) {
+    if (auto rc = check_tristate(value, field); rc != 0) {
       return rc;
     }
   }

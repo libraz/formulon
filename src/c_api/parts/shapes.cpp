@@ -34,6 +34,7 @@ using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::drawing_color_from_c;
@@ -465,8 +466,7 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
   if (spec->preset_geometry != nullptr && spec->preset_geometry[0] == '\0') {
     return empty_field("preset_geometry");
   }
-  if (auto rc = check_enum_domain(placement.hidden, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "placement.hidden");
-      rc != 0) {
+  if (auto rc = check_tristate(placement.hidden, "placement.hidden"); rc != 0) {
     return rc;
   }
   AnchorPlan plan;
@@ -493,7 +493,7 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
   }
   for (const auto& [flag, name] : {std::pair<std::int32_t, const char*>{spec->flip_h, "flip_h"},
                                    std::pair<std::int32_t, const char*>{spec->flip_v, "flip_v"}}) {
-    if (auto rc = check_enum_domain(flag, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, name); rc != 0) {
+    if (auto rc = check_tristate(flag, name); rc != 0) {
       return rc;
     }
   }

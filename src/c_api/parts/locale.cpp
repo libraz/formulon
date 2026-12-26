@@ -27,11 +27,11 @@
 #include "value.h"
 
 using formulon::c_api::parts::check_cell_coord;
-using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_profile_id;
 using formulon::c_api::parts::check_record_size;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
@@ -87,7 +87,7 @@ fm_status_t read_notation(const fm_reference_notation_spec_t* spec, formulon::ev
   } else if (auto rc = check_record_size(*spec); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(spec->r1c1, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "r1c1"); rc != 0) {
+  if (auto rc = check_tristate(spec->r1c1, "r1c1"); rc != 0) {
     return rc;
   }
   if (auto rc = check_flag(spec->has_base, "has_base"); rc != 0) {

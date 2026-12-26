@@ -73,6 +73,7 @@ using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::to_c;
 using formulon::c_api::parts::token_of;
+using formulon::c_api::parts::tristate_of;
 using formulon::c_api::parts::validate;
 using formulon::c_api::parts::with_formula_prefix;
 
@@ -197,7 +198,7 @@ fm_cfvo_t from_cfvo(const formulon::Workbook& wb, const formulon::cf::CfValueObj
                     BorrowedStringArena& text_arena) {
   fm_cfvo_t out{};
   out.type = static_cast<std::int32_t>(src.type);
-  out.gte = src.gte ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  out.gte = tristate_of(src.gte);
   if (!src.value.empty()) {
     out.value = text_arena.emplace(
         formulon::cf::cfvo_holds_formula(src)
@@ -252,7 +253,7 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
   }
   out->percent = rule.percent ? 1 : 0;
   out->bottom = rule.bottom ? 1 : 0;
-  out->above_average = rule.above_average ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  out->above_average = tristate_of(rule.above_average);
   out->equal_average = rule.equal_average ? 1 : 0;
   if (rule.std_dev.has_value()) {
     out->has_std_dev = 1;
@@ -284,13 +285,13 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
     out->data_bar_min = from_cfvo(wb, spec.min, text_arena);
     out->data_bar_max = from_cfvo(wb, spec.max, text_arena);
     out->data_bar_fill = cf_color_to_c(spec.fill);
-    out->data_bar_show_value = spec.show_value ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    out->data_bar_show_value = tristate_of(spec.show_value);
     // Engage every flag so the record re-adds to the same spec.
     out->has_data_bar_min_length_pct = 1;
     out->data_bar_min_length_pct = spec.min_length_pct;
     out->has_data_bar_max_length_pct = 1;
     out->data_bar_max_length_pct = spec.max_length_pct;
-    out->data_bar_gradient = spec.gradient ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    out->data_bar_gradient = tristate_of(spec.gradient);
     out->data_bar_axis_position = to_c(spec.axis_position);
     out->data_bar_negative_fill = cf_color_to_c(spec.negative_fill);
     if (spec.border.has_value()) {
@@ -314,8 +315,8 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
     out->icon_set_thresholds = cfvo_arena.adopt(std::move(thresholds));
     out->icon_set_threshold_count = static_cast<std::uint32_t>(spec.thresholds.size());
     out->icon_set_reverse = spec.reverse ? 1 : 0;
-    out->icon_set_show_value = spec.show_value ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
-    out->icon_set_percent = spec.percent ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    out->icon_set_show_value = tristate_of(spec.show_value);
+    out->icon_set_percent = tristate_of(spec.percent);
     out->has_icon_set_floor = 1;
     out->icon_set_floor = from_cfvo(wb, spec.floor, text_arena);
     std::vector<fm_cf_icon_t> icons;
@@ -1095,7 +1096,7 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
     merged.bottom = patch->bottom;
   }
   if (patch->above_average_op == FM_PATCH_OP_SET) {
-    merged.above_average = patch->above_average != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+    merged.above_average = tristate_of(patch->above_average != 0);
   }
   if (patch->equal_average_op == FM_PATCH_OP_SET) {
     merged.equal_average = patch->equal_average;
@@ -1131,7 +1132,7 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
       merged.data_bar_fill = db.fill;
     }
     if (db.show_value_op == FM_PATCH_OP_SET) {
-      merged.data_bar_show_value = db.show_value != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      merged.data_bar_show_value = tristate_of(db.show_value != 0);
     } else if (db.show_value_op == FM_PATCH_OP_CLEAR) {
       merged.data_bar_show_value = FM_TRISTATE_TRUE;
     }
@@ -1150,7 +1151,7 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
       merged.data_bar_max_length_pct = 0;
     }
     if (db.gradient_op == FM_PATCH_OP_SET) {
-      merged.data_bar_gradient = db.gradient != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      merged.data_bar_gradient = tristate_of(db.gradient != 0);
     } else if (db.gradient_op == FM_PATCH_OP_CLEAR) {
       merged.data_bar_gradient = FM_TRISTATE_TRUE;
     }
@@ -1198,12 +1199,12 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
       merged.icon_set_reverse = is.reverse;
     }
     if (is.show_value_op == FM_PATCH_OP_SET) {
-      merged.icon_set_show_value = is.show_value != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      merged.icon_set_show_value = tristate_of(is.show_value != 0);
     } else if (is.show_value_op == FM_PATCH_OP_CLEAR) {
       merged.icon_set_show_value = FM_TRISTATE_TRUE;
     }
     if (is.percent_op == FM_PATCH_OP_SET) {
-      merged.icon_set_percent = is.percent != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      merged.icon_set_percent = tristate_of(is.percent != 0);
     } else if (is.percent_op == FM_PATCH_OP_CLEAR) {
       merged.icon_set_percent = FM_TRISTATE_TRUE;
     }

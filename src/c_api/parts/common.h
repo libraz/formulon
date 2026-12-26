@@ -506,6 +506,14 @@ fm_status_t check_color_kind(const fm_color_t& color, const char* field);
 // A 0 / 1 flag: `check_enum_domain(value, 0, 1, field)`.
 fm_status_t check_flag(std::int32_t value, const char* field);
 
+// A tristate field: `check_enum_domain(value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, field)`.
+fm_status_t check_tristate(std::int32_t value, const char* field);
+
+// The tristate a read reports for `value`: never DEFAULT.
+inline std::int32_t tristate_of(bool value) {
+  return value ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+}
+
 // Whether `value` is what the getter reports for the setting's held value (saturated to int32). A bounded setter
 // takes its own getter's output, even a value a file stored outside the settable range, and leaves the stored
 // value as it is.

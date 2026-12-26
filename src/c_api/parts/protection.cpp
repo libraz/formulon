@@ -49,6 +49,7 @@ using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::TextStore;
 using formulon::c_api::parts::to_merge_range;
+using formulon::c_api::parts::tristate_of;
 
 namespace {
 
@@ -536,7 +537,7 @@ void apply_flag(SheetProtection& p, const AllowFlag& flag, std::int32_t value) {
 
 std::int32_t read_flag(const SheetProtection& p, const AllowFlag& flag) {
   const bool allowed = !(p.*flag.locked);
-  return flag.is_select ? (allowed ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE) : (allowed ? 1 : 0);
+  return flag.is_select ? tristate_of(allowed) : (allowed ? 1 : 0);
 }
 
 SheetProtection protection_from_record(const fm_sheet_protection_t& in) {
@@ -703,7 +704,7 @@ extern "C" fm_status_t fm_sheet_update_sheet_protection(fm_workbook_t* wb, std::
   for (const AllowFlag& flag : kAllowFlags) {
     if (patch->*flag.patch_op == FM_PATCH_OP_SET) {
       const std::int32_t value = patch->*flag.patch_value;
-      apply_flag(p, flag, flag.is_select ? (value != 0 ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE) : value);
+      apply_flag(p, flag, flag.is_select ? tristate_of(value != 0) : value);
     }
   }
   wb->workbook().sheet(sheet_index).mutable_protection() = std::move(p);

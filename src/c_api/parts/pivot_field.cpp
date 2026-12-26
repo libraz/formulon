@@ -37,6 +37,7 @@ using formulon::c_api::parts::check_limit;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::find_cache;
@@ -63,6 +64,7 @@ using formulon::c_api::parts::set_values_position;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::store_cstr_or_null;
 using formulon::c_api::parts::text_or_null;
+using formulon::c_api::parts::tristate_of;
 
 namespace {
 
@@ -366,10 +368,10 @@ fm_status_t apply_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std
 // the data stays empty and its value is not read.
 fm_status_t read_group_bounds(std::int32_t auto_start, double start_value, std::int32_t auto_end, double end_value,
                               std::optional<double>* start, std::optional<double>* end) {
-  if (auto rc = check_enum_domain(auto_start, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "auto_start"); rc != 0) {
+  if (auto rc = check_tristate(auto_start, "auto_start"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(auto_end, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, "auto_end"); rc != 0) {
+  if (auto rc = check_tristate(auto_end, "auto_end"); rc != 0) {
     return rc;
   }
   if (auto_start == FM_TRISTATE_FALSE) {
@@ -984,9 +986,9 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_date_group(const fm_workbook_t* 
       out->periods = state->periods;
       out->calendar = static_cast<std::int32_t>(state->calendar);
       out->interval_days = state->interval_days;
-      out->auto_start = state->auto_start ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      out->auto_start = tristate_of(state->auto_start);
       out->start = state->start;
-      out->auto_end = state->auto_end ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      out->auto_end = tristate_of(state->auto_end);
       out->end = state->end;
       *out_present = 1;
     }
@@ -1017,9 +1019,9 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_numeric_group(const fm_workbook_
   const auto* cache = find_cache(wb->workbook(), table->pivot_cache_id());
   if (cache != nullptr) {
     if (const auto state = formulon::pivot::numeric_group_state(*cache, field_index)) {
-      out->auto_start = state->auto_start ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      out->auto_start = tristate_of(state->auto_start);
       out->start = state->start;
-      out->auto_end = state->auto_end ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+      out->auto_end = tristate_of(state->auto_end);
       out->end = state->end;
       out->interval = state->interval;
       *out_present = 1;
@@ -1050,7 +1052,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_at(const fm_workbook_t* wb, std:
   out->custom_name = c_str_or_null(field->custom_name);
   const auto axis = pivot_axis_to_fm(field->axis);
   out->axis = axis.has_value() ? static_cast<std::int32_t>(*axis) : FM_PIVOT_AXIS_ABSENT;
-  out->subtotal_top = field->subtotal_top ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
+  out->subtotal_top = tristate_of(field->subtotal_top);
   out->number_format = text_or_null(pivot_num_fmt_code(wb->workbook(), field->number_format));
   const auto* cache = find_cache(wb->workbook(), table->pivot_cache_id());
   out->has_cache_field_index = cache != nullptr && field_index < cache->fields().size() ? 1 : 0;

@@ -50,6 +50,7 @@ using formulon::c_api::parts::store_cstr;
 using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::to_cell_rect;
 using formulon::c_api::parts::to_merge_range;
+using formulon::c_api::parts::tristate_of;
 using formulon::c_api::parts::validate;
 using formulon::c_api::parts::validation_operator_from_c;
 using formulon::c_api::parts::validation_operator_to_c;
@@ -118,11 +119,6 @@ void fill_comment(const formulon::CellComment& c, fm_comment_t* out) {
   out->col = c.col;
   out->author = c_str_or_null(c.author);
   out->text = c.text.c_str();
-}
-
-/// Reads of a tristate field never report DEFAULT.
-std::int32_t tristate_of(bool value) {
-  return value ? FM_TRISTATE_TRUE : FM_TRISTATE_FALSE;
 }
 
 /// DEFAULT resolves to true, Excel's default for every tristate in this file's records.
