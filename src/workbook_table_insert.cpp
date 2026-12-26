@@ -84,8 +84,7 @@ Expected<void, Error> Workbook::insert_table_rows(std::size_t sheet_index, std::
   const std::optional<MergeRange> rewritten = parse_a1_rectangle(table.ref);
   const bool filled =
       rewritten.has_value() && rewritten->first_row == rect.first_row && rewritten->last_row > rect.last_row;
-  table.ref.clear();
-  append_a1_rectangle(table.ref, MergeRange{rect.first_row, rect.first_col, rect.last_row + count, rect.last_col});
+  detail::set_table_ref(table, MergeRange{rect.first_row, rect.first_col, rect.last_row + count, rect.last_col});
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   if (!filled) {
     detail::fill_calculated_columns_locked(*this, sheets_[sheet_index], mutator, table, band_first,
@@ -111,8 +110,7 @@ Expected<void, Error> Workbook::insert_table_columns(std::size_t sheet_index, st
   // The band edit adds the entries itself when the insert fell inside the table.
   TableMetadata& table = tables_[table_index];
   const MergeRange grown{rect.first_row, rect.first_col, rect.last_row, rect.last_col + count};
-  table.ref.clear();
-  append_a1_rectangle(table.ref, grown);
+  detail::set_table_ref(table, grown);
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   if (table.columns.size() == columns_before) {
     detail::add_table_columns_locked(table, first, count, grown, sheets_[sheet_index], sheet_index, mutator,

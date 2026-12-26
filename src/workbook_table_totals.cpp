@@ -317,8 +317,7 @@ Expected<void, Error> Workbook::set_table_totals_row(std::size_t index, bool sho
   // The range shrinks and the flag clears before the old totals row goes, so
   // the edit below never reads the last data row as the table's end, nor
   // itself as a structural delete of the totals row.
-  tables_[index].ref.clear();
-  append_a1_rectangle(tables_[index].ref, next);
+  detail::set_table_ref(tables_[index], next);
   tables_[index].totals_row = shown;
   if (!shown) {
     const MergeRange totals{rect->last_row, rect->first_col, rect->last_row, rect->last_col};

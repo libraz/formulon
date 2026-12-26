@@ -63,9 +63,7 @@ namespace {
 /// True when writing `name` or `display_name` collides with either of `existing`'s names.
 template <typename Existing>
 bool names_collide(const Existing& existing, std::string_view name, std::string_view display_name) {
-  return sheet_names::write_collides(existing.name, name) || sheet_names::write_collides(existing.display_name, name) ||
-         sheet_names::write_collides(existing.name, display_name) ||
-         sheet_names::write_collides(existing.display_name, display_name);
+  return detail::table_named(existing, name) || detail::table_named(existing, display_name);
 }
 
 bool name_in_use(const std::vector<TableMetadata>& tables, const std::vector<io::xlsb::XlsbRetainedTable>& retained,
@@ -89,16 +87,14 @@ bool name_in_use(const std::vector<TableMetadata>& tables, const std::vector<io:
 Expected<void, Error> check_table_name_syntax(const Workbook& wb, std::string_view name, std::string_view display_name,
                                               std::optional<std::size_t> self) {
   // The display name's syntax already refuses a control; one in the name also makes Excel fail to open the file.
-  if (name.empty() || strings::has_ascii_control(name) || !is_valid_table_name(display_name)) {
-    return detail::invalid_argument(
-        "name is not a valid table name",
-        "name=\"" + std::string(name) + "\" display_name=\"" + std::string(display_name) + "\"");
+  bool invalid = name.empty() || strings::has_ascii_control(name) || !is_valid_table_name(display_name);
+  if (!invalid) {
+    const LocaleFacts& locale = locale_facts(wb.excel_profile());
+    const bool keeps_own_name = self.has_value() && detail::table_named(wb.tables()[*self], name);
+    invalid = !keeps_own_name && (opens_with_r1c1(name, locale.r1c1_row, locale.r1c1_col) ||
+                                  opens_with_r1c1(display_name, locale.r1c1_row, locale.r1c1_col));
   }
-  const LocaleFacts& locale = locale_facts(wb.excel_profile());
-  const bool keeps_own_name = self.has_value() && (sheet_names::write_collides(wb.tables()[*self].name, name) ||
-                                                   sheet_names::write_collides(wb.tables()[*self].display_name, name));
-  if (!keeps_own_name && (opens_with_r1c1(name, locale.r1c1_row, locale.r1c1_col) ||
-                          opens_with_r1c1(display_name, locale.r1c1_row, locale.r1c1_col))) {
+  if (invalid) {
     return detail::invalid_argument(
         "name is not a valid table name",
         "name=\"" + std::string(name) + "\" display_name=\"" + std::string(display_name) + "\"");
@@ -267,8 +263,7 @@ Expected<std::size_t, Error> Workbook::add_table(TableMetadata table) {
     RETURN_IF_ERROR(shifted);
   }
   if (header_only) {
-    table.ref.clear();
-    append_a1_rectangle(table.ref, extent);
+    detail::set_table_ref(table, extent);
     table.insert_row = true;
     table.insert_row_shift = !shifts.empty();
   }
@@ -290,9 +285,7 @@ Expected<std::size_t, Error> Workbook::add_table(TableMetadata table) {
   }
   // Excel unmerges the merges a new table covers.
   RETURN_IF_ERROR(remove_merges_intersecting(table.sheet_index, extent));
-  std::string escaped_ref;
-  io::AppendXmlAttrEscaped(escaped_ref, table.ref);
-  table.auto_filter_xml.set(io::auto_filter_from_xml("<autoFilter ref=\"" + escaped_ref + "\"/>"));
+  detail::reset_table_auto_filter(table);
   // A column already holding one formula becomes a calculated column; its cells stay as they are.
   for (std::size_t i = 0; i < table.columns.size(); ++i) {
     TableColumn& column = table.columns[i];
@@ -300,8 +293,7 @@ Expected<std::size_t, Error> Workbook::add_table(TableMetadata table) {
       continue;
     }
     if (std::optional<std::string> inferred = infer_calculated_column(sheets_[table.sheet_index], table, i)) {
-      column.calculated_column_formula = std::move(*inferred);
-      column.calculated_column_formula_array = false;
+      detail::set_calculated_column_formula(column, std::move(*inferred));
     }
   }
   // A new table has never shown a totals row; one created with it is shown from the start.
@@ -421,8 +413,7 @@ Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange
       RETURN_IF_ERROR(drop_table_columns_locked(index, dropped_left, dropped_right));
     }
   }
-  tables_[index].ref.clear();
-  append_a1_rectangle(tables_[index].ref, rect);
+  detail::set_table_ref(tables_[index], rect);
   if (current && rect.last_col > current->last_col) {
     add_resized_table_columns_locked(index, current->last_col + 1U, rect);
   }
@@ -473,10 +464,7 @@ void Workbook::add_resized_table_columns_locked(std::size_t index, std::uint32_t
                                      : std::string());
   }
   detail::name_new_table_columns(names, new_workbook_defaults(excel_profile_.locale).column_word);
-  std::uint32_t next_id = 1U;
-  for (const TableColumn& column : table.columns) {
-    next_id = std::max(next_id, column.id + 1U);
-  }
+  std::uint32_t next_id = detail::next_table_column_id(table);
   for (std::size_t i = kept; i < names.size(); ++i) {
     TableColumn column;
     column.id = next_id++;
@@ -492,33 +480,18 @@ void Workbook::add_resized_table_columns_locked(std::size_t index, std::uint32_t
 
 namespace {
 
-bool rect_contains(const MergeRange& r, std::uint32_t row, std::uint32_t col) {
-  return row >= r.first_row && row <= r.last_row && col >= r.first_col && col <= r.last_col;
-}
-
 // Whether no cell `grown` newly covers beyond `extent`, outside the written `rect`, holds a value, a formula or a
 // spill.
 bool table_growth_band_free(const Sheet& sheet, const MergeRange& extent, const MergeRange& grown,
                             const MergeRange& rect) {
   for (std::uint32_t row = grown.first_row; row <= grown.last_row; ++row) {
     for (std::uint32_t col = grown.first_col; col <= grown.last_col; ++col) {
-      if (!rect_contains(extent, row, col) && !rect_contains(rect, row, col) &&
-          detail::cell_is_occupied(sheet, row, col)) {
+      if (!contains(extent, row, col) && !contains(rect, row, col) && detail::cell_is_occupied(sheet, row, col)) {
         return false;
       }
     }
   }
   return true;
-}
-
-bool rects_meet(const MergeRange& a, const MergeRange& b) {
-  return a.first_row <= b.last_row && b.first_row <= a.last_row && a.first_col <= b.last_col &&
-         b.first_col <= a.last_col;
-}
-
-bool rect_inside(const MergeRange& inner, const MergeRange& outer) {
-  return inner.first_row >= outer.first_row && inner.last_row <= outer.last_row && inner.first_col >= outer.first_col &&
-         inner.last_col <= outer.last_col;
 }
 
 }  // namespace
@@ -540,8 +513,8 @@ std::optional<TableGrowth> Workbook::plan_table_growth(std::size_t sheet_index, 
     const bool has_below = extent->last_row + 1U < Sheet::kMaxRows;
     const MergeRange right{extent->first_row, extent->last_col + 1U, extent->last_row, extent->last_col + 1U};
     const MergeRange below{extent->last_row + 1U, extent->first_col, extent->last_row + 1U, extent->last_col};
-    const bool grows_right = has_right && rects_meet(rect, right);
-    const bool grows_down = has_below && rects_meet(rect, below);
+    const bool grows_right = has_right && intersects(rect, right);
+    const bool grows_down = has_below && intersects(rect, below);
     if (!grows_right && !grows_down) {
       continue;
     }
@@ -554,7 +527,7 @@ std::optional<TableGrowth> Workbook::plan_table_growth(std::size_t sheet_index, 
     MergeRange grown = *extent;
     grown.last_col = grows_right ? std::max(extent->last_col + 1U, rect.last_col) : extent->last_col;
     grown.last_row = grows_down ? std::max(extent->last_row + 1U, rect.last_row) : extent->last_row;
-    if (!table.header_row || (table.totals_row && grows_down) || !rect_inside(rect, grown) ||
+    if (!table.header_row || (table.totals_row && grows_down) || !contains(grown, rect) ||
         !table_growth_band_free(sheet, *extent, grown, rect) || !check_table_resize(i, grown)) {
       continue;
     }
@@ -568,8 +541,7 @@ void Workbook::grow_table(const TableGrowth& growth) {
   TableMetadata& table = tables_[growth.table];
   const MergeRange before = parse_a1_rectangle(table.ref).value();
   Sheet& sheet = sheets_[table.sheet_index];
-  table.ref.clear();
-  append_a1_rectangle(table.ref, growth.grown);
+  detail::set_table_ref(table, growth.grown);
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   if (growth.grown.last_col > before.last_col) {
     detail::add_table_columns_locked(table, table.columns.size(), growth.grown.last_col - before.last_col, growth.grown,
@@ -829,6 +801,12 @@ Expected<std::string, Error> Workbook::rename_table_column(std::size_t table, st
 
 namespace detail {
 
+void reset_table_auto_filter(TableMetadata& table) {
+  std::string escaped_ref;
+  io::AppendXmlAttrEscaped(escaped_ref, table.ref);
+  table.auto_filter_xml.set(io::auto_filter_from_xml("<autoFilter ref=\"" + escaped_ref + "\"/>"));
+}
+
 std::string totals_subtotal_formula(const TableMetadata& table, std::size_t column, int code) {
   parser::StructuredRefPayload payload;
   payload.columns.push_back(table.columns[column].name);
@@ -891,11 +869,10 @@ void add_table_columns_locked(TableMetadata& table, std::size_t offset, std::uin
                               Sheet& sheet, std::size_t sheet_index, const eval::RecalcEngine::LockedMutator& mutator,
                               std::string_view column_word) {
   offset = std::min(offset, table.columns.size());
-  std::uint32_t next_id = 1;
+  std::uint32_t next_id = next_table_column_id(table);
   std::vector<std::string> taken;
   taken.reserve(table.columns.size() + count);
   for (const TableColumn& column : table.columns) {
-    next_id = std::max(next_id, column.id + 1U);
     taken.push_back(column.name);
   }
   std::string left = offset == 0U ? std::string() : table.columns[offset - 1U].name;

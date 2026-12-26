@@ -250,8 +250,7 @@ Expected<void, Error> Workbook::set_table_calculated_column(std::size_t sheet_in
     bind_external_books_unlocked(*root);
   }
   TableMetadata& table = tables_[table_index];
-  table.columns[column].calculated_column_formula = parser::format_formula(*root);
-  table.columns[column].calculated_column_formula_array = false;
+  detail::set_calculated_column_formula(table.columns[column], parser::format_formula(*root));
   if (rows.count > 0U) {
     Sheet& sheet = sheets_[sheet_index];
     detail::fill_calculated_columns_locked(*this, sheet, mutator, table, rows.first, rows.last(), column, column);
@@ -373,8 +372,7 @@ Expected<void, Error> Workbook::clear_table_calculated_column(std::size_t sheet_
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   RETURN_IF_ERROR(table_column_rect(*this, sheet_index, table_index, column));
   TableMetadata& table = tables_[table_index];
-  table.columns[column].calculated_column_formula.clear();
-  table.columns[column].calculated_column_formula_array = false;
+  detail::set_calculated_column_formula(table.columns[column], std::string());
   reindex_formulas_referencing_table(sheets_, engine_->locked_mutator(), *this, {table.name, table.display_name});
   return Expected<void, Error>::Ok();
 }
@@ -395,8 +393,7 @@ Expected<void, Error> Workbook::drop_calculated_column_if_empty(std::size_t shee
       return Expected<void, Error>::Ok();
     }
   }
-  table.columns[column].calculated_column_formula.clear();
-  table.columns[column].calculated_column_formula_array = false;
+  detail::set_calculated_column_formula(table.columns[column], std::string());
   reindex_formulas_referencing_table(sheets_, engine_->locked_mutator(), *this, {table.name, table.display_name});
   return Expected<void, Error>::Ok();
 }
@@ -441,8 +438,7 @@ void Workbook::decide_block_calculated_columns(std::size_t sheet_index, const Me
       TableColumn& column = table.columns[col - rect->first_col];
       std::string decided = mark.value_or(std::string());
       if (decided != column.calculated_column_formula || column.calculated_column_formula_array) {
-        column.calculated_column_formula = std::move(decided);
-        column.calculated_column_formula_array = false;
+        detail::set_calculated_column_formula(column, std::move(decided));
         changed = true;
       }
     }
@@ -464,8 +460,7 @@ Expected<void, Error> Workbook::infer_table_calculated_columns(std::size_t sheet
     TableColumn& entry = table.columns[column];
     if (entry.calculated_column_formula.empty()) {
       if (std::optional<std::string> inferred = infer_calculated_column(sheet, table, column)) {
-        entry.calculated_column_formula = std::move(*inferred);
-        entry.calculated_column_formula_array = false;
+        detail::set_calculated_column_formula(entry, std::move(*inferred));
       }
       continue;
     }

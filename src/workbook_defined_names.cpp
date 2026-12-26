@@ -301,10 +301,7 @@ Expected<DefinedNameKey, Error> Workbook::resolve_defined_name_key_unlocked(std:
                       "name is a print area or print titles, which needs a worksheet scope",
                       "name=\"" + key.name + "\" " + scope_context(key.local_sheet_id));
   }
-  const auto table_named = [&key](const auto& table) {
-    return sheet_names::write_collides(table.name, key.name) ||
-           sheet_names::write_collides(table.display_name, key.name);
-  };
+  const auto table_named = [&key](const auto& table) { return detail::table_named(table, key.name); };
   const std::vector<io::xlsb::XlsbRetainedTable> retained = io::xlsb::xlsb_retained_tables(*this);
   const LocaleFacts& locale = locale_facts(excel_profile_);
   if (!is_valid_defined_name(key.name) || opens_with_r1c1(key.name, locale.r1c1_row, locale.r1c1_col)) {

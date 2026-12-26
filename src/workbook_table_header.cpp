@@ -12,8 +12,6 @@
 #include "cell.h"
 #include "cf/auto_filter_eval.h"
 #include "eval/recalc_engine.h"
-#include "io/auto_filter_xml.h"
-#include "io/xml_escape.h"
 #include "merge_range.h"
 #include "sheet.h"
 #include "table.h"
@@ -117,13 +115,10 @@ Expected<void, Error> Workbook::set_table_header_row_cells(std::size_t index, bo
     next.first_row = rect.first_row - 1U;
   }
   TableMetadata& table = tables_[index];
-  table.ref.clear();
-  append_a1_rectangle(table.ref, next);
+  detail::set_table_ref(table, next);
   table.header_row = shown;
   if (shown) {
-    std::string escaped_ref;
-    io::AppendXmlAttrEscaped(escaped_ref, table.ref);
-    table.auto_filter_xml.set(io::auto_filter_from_xml("<autoFilter ref=\"" + escaped_ref + "\"/>"));
+    detail::reset_table_auto_filter(table);
     for (std::size_t i = 0; i < table.columns.size(); ++i) {
       put_cell_text_locked(sheet_index, next.first_row, next.first_col + static_cast<std::uint32_t>(i),
                            table.columns[i].name);

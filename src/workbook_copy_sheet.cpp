@@ -111,10 +111,7 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   TakenContext scope{this, &table_copies};
   const auto name_taken = [](void* context, std::string_view candidate) {
     const auto& [workbook, copies] = *static_cast<const TakenContext*>(context);
-    const auto table_named = [candidate](const TableMetadata& table) {
-      return sheet_names::write_collides(table.name, candidate) ||
-             sheet_names::write_collides(table.display_name, candidate);
-    };
+    const auto table_named = [candidate](const TableMetadata& table) { return detail::table_named(table, candidate); };
     return std::any_of(workbook->tables_.begin(), workbook->tables_.end(), table_named) ||
            std::any_of(copies->begin(), copies->end(), table_named) ||
            workbook->defined_names_.index().collides(candidate, NameScope::any());

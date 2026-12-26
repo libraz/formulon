@@ -154,6 +154,36 @@ inline std::optional<MergeRange> table_rect_on_sheet(const TableMetadata& table,
   return table.sheet_index == sheet_index ? parse_a1_rectangle(table.ref) : std::nullopt;
 }
 
+/// Rewrites `table.ref` as the A1 rectangle `rect`.
+inline void set_table_ref(TableMetadata& table, const MergeRange& rect) {
+  table.ref.clear();
+  append_a1_rectangle(table.ref, rect);
+}
+
+/// The id a column appended to `table` takes: one past the largest id in use, at least 1.
+inline std::uint32_t next_table_column_id(const TableMetadata& table) {
+  std::uint32_t next = 1U;
+  for (const TableColumn& column : table.columns) {
+    next = std::max(next, column.id + 1U);
+  }
+  return next;
+}
+
+/// Sets a column's single-cell calculated-column formula (empty clears it).
+inline void set_calculated_column_formula(TableColumn& column, std::string formula) {
+  column.calculated_column_formula = std::move(formula);
+  column.calculated_column_formula_array = false;
+}
+
+/// True when `existing` is a table whose name or display name write-collides with `name`.
+template <typename Existing>
+bool table_named(const Existing& existing, std::string_view name) {
+  return sheet_names::write_collides(existing.name, name) || sheet_names::write_collides(existing.display_name, name);
+}
+
+/// Rebuilds `table`'s AutoFilter element over its current `ref`.
+void reset_table_auto_filter(TableMetadata& table);
+
 /// Index of the cache with `cache_id` in `caches`, or `caches.size()` when none has it.
 std::size_t pivot_cache_slot(const std::vector<std::unique_ptr<pivot::PivotCache>>& caches, std::uint32_t cache_id);
 
