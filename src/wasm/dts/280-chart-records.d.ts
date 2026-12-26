@@ -26,20 +26,32 @@ export type ChartRole = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export interface ChartDataSource {
   /** Whether the input is empty, a range reference or literal points. */
   readonly kind: ChartSourceKind;
-  /** The reference text of a range-reference input, leading `=` included on read and optional on input; empty for
-   *  another kind. */
+  /** The reference text of a range-reference input, leading `=` included; empty for another kind. */
   readonly formula: string;
   /** The literal points of a literal input, numbers or strings in order; empty for another kind. */
   readonly literal: readonly (number | string)[];
 }
 
-/** A series input as text, or the {@link ChartDataSource} record a series reads back (a `ChartSourceKind.Ref`
- *  source sets its `formula`, a `None` source is `null`, a `Literal` source writes its points). Reference text takes
- *  one leading `=` or none. A reference made only of A1 areas is stored sheet-qualified and `$`-absolute
+/** The record form of a {@link ChartDataSourceInput}: a {@link ChartDataSource} whose `formula` and `literal` may be
+ *  left out. A {@link ChartDataSource} read back passes as is. */
+export interface ChartDataSourceFieldsInput {
+  /** Whether the input is empty, a range reference or literal points. */
+  kind: ChartSourceKind;
+  /** The reference text of a range-reference input, leading `=` optional; required of a `ChartSourceKind.Ref`
+   *  source, omitted or `null` for another kind. */
+  formula?: string | null;
+  /** The literal points of a literal input, numbers or strings in order; required of a `ChartSourceKind.Literal`
+   *  source, omitted or `null` for another kind. */
+  literal?: readonly (number | string)[] | null;
+}
+
+/** A series input as text, or a {@link ChartDataSourceFieldsInput} record (a `ChartSourceKind.Ref` source sets its
+ *  `formula`, a `None` source sets no input, a `Literal` source writes its points). Reference text takes one leading
+ *  `=` or none. A reference made only of A1 areas is stored sheet-qualified and `$`-absolute
  *  (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B` for a whole column), an unqualified area taking the chart's sheet and
  *  refused on a chartsheet; a chart reference is not anchored to a cell, so unlike a rule range it keeps no relative
  *  form. Other text is stored as given. An empty string is `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
-export type ChartDataSourceInput = ChartDataSource | string;
+export type ChartDataSourceInput = ChartDataSourceFieldsInput | string;
 
 /** One transform child of a DrawingML colour (`a:lumMod`, `a:shade`, `a:alpha`, ...). */
 export interface ColorTransform {
@@ -724,12 +736,27 @@ export type ChartSeriesPatch = Patch<
 >;
 
 /** Argument of `Chart.addSeries`: the {@link ChartSeriesPatch} keys with the value reference required, `values`
- *  on a category plot or `y` on a scatter or bubble plot (the other is rejected when absent). */
-export interface ChartSeriesInput extends Omit<ChartSeriesPatch, 'values' | 'y'> {
-  /** The values input; required on a category plot, rejected on a scatter or bubble plot. */
-  values?: ChartDataSourceInput | null;
-  /** The y values input; required on a scatter or bubble plot, rejected on a category plot. */
-  y?: ChartDataSourceInput | null;
+ *  on a category plot or `y` on a scatter plot (the other is rejected when absent). */
+export interface ChartSeriesInput
+  extends Omit<ChartSeriesPatch, 'name' | 'categories' | 'values' | 'x' | 'y' | 'size'> {
+  /** The series name input, a reference or a data source. Omitted or `null` adds none; a
+   *  {@link ChartDataSourceFieldsInput} needs its `kind`. */
+  name?: ChartDataSourceInput | null;
+  /** The category labels input, a reference or a data source. Omitted or `null` adds none; a
+   *  {@link ChartDataSourceFieldsInput} needs its `kind`. */
+  categories?: ChartDataSourceInput | null;
+  /** The values input; required on a category plot, rejected on a scatter plot. A
+   *  {@link ChartDataSourceFieldsInput} needs its `kind`. */
+  values?: ChartDataSourceInput;
+  /** The x values input, a reference or a data source. Omitted or `null` adds none; a
+   *  {@link ChartDataSourceFieldsInput} needs its `kind`. */
+  x?: ChartDataSourceInput | null;
+  /** The y values input; required on a scatter plot, rejected on a category plot. A
+   *  {@link ChartDataSourceFieldsInput} needs its `kind`. */
+  y?: ChartDataSourceInput;
+  /** The bubble sizes input, a reference or a data source. `addSeries` adds no series to a bubble plot, so a given
+   *  value is rejected; a {@link ChartDataSourceFieldsInput} needs its `kind`. */
+  size?: ChartDataSourceInput;
 }
 
 /** An empty patch changes nothing; `null` removes the fill, line or marker. A point whose override ends up empty

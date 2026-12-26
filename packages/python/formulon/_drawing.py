@@ -45,6 +45,7 @@ from ._workbook import (
     ChartBarDirection,
     ChartData,
     ChartDataSource,
+    ChartDataSourceFieldsInput,
     ChartDisplayPatch,
     ChartFill,
     ChartFillPatch,
@@ -880,12 +881,12 @@ class Chart(_Snapshotable):
         plot: int,
         series_id: int,
         *,
-        name: Union[str, ChartDataSource, None, Unchanged] = UNCHANGED,
-        categories: Union[str, ChartDataSource, None, Unchanged] = UNCHANGED,
-        values: Union[str, ChartDataSource, Unchanged] = UNCHANGED,
-        x: Union[str, ChartDataSource, None, Unchanged] = UNCHANGED,
-        y: Union[str, ChartDataSource, Unchanged] = UNCHANGED,
-        size: Union[str, ChartDataSource, Unchanged] = UNCHANGED,
+        name: Union[str, ChartDataSourceFieldsInput, ChartDataSource, None, Unchanged] = UNCHANGED,
+        categories: Union[str, ChartDataSourceFieldsInput, ChartDataSource, None, Unchanged] = UNCHANGED,
+        values: Union[str, ChartDataSourceFieldsInput, ChartDataSource, Unchanged] = UNCHANGED,
+        x: Union[str, ChartDataSourceFieldsInput, ChartDataSource, None, Unchanged] = UNCHANGED,
+        y: Union[str, ChartDataSourceFieldsInput, ChartDataSource, Unchanged] = UNCHANGED,
+        size: Union[str, ChartDataSourceFieldsInput, ChartDataSource, Unchanged] = UNCHANGED,
         fill: Union[ChartFillPatch, None, Unchanged] = UNCHANGED,
         line: Union[ChartLinePatch, None, Unchanged] = UNCHANGED,
         marker: Union[ChartMarkerPatch, None, Unchanged] = UNCHANGED,
@@ -894,8 +895,8 @@ class Chart(_Snapshotable):
     ) -> None:
         """Update the series with ``c:idx`` ``series_id`` of plot group ``plot``; an omitted argument keeps its value.
 
-        A reference is its new text or a :class:`ChartDataSource` with a reference; an empty one is rejected
-        (api-conventions §5 rule 30). ``None`` on ``name``,
+        A reference is its new text, or a :class:`ChartDataSourceFieldsInput` or :class:`ChartDataSource` with a
+        reference; an empty one is rejected (api-conventions §5 rule 30). ``None`` on ``name``,
         ``categories``, ``x``, ``fill``, ``line``, ``marker`` or ``labels`` removes it; every other argument
         rejects ``None`` with a ``TypeError``. A changed reference refreshes its cache.
         """

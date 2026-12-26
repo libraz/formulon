@@ -3363,7 +3363,10 @@ entries:
     kind: record
     role: input
     c: fm_chart_data_source_spec_t
-    surfaces: [c]
+    js: ChartDataSourceFieldsInput
+    py: ChartDataSourceFieldsInput
+    surfaces: [c, wasm, native, py]
+    exception: "the JS name derived from the C type, ChartDataSourceInput, is the alias of this record or its reference text; this record is its record half, named as ChartTitleFieldsInput is"
   record.chart_series:
     kind: record
     role: result
@@ -15998,7 +16001,7 @@ entries:
     kind: typedef
     js: ChartDataSourceInput
     surfaces: [wasm, native]
-    exception: "input alias: a ChartDataSource record or its reference text; Python takes Union[ChartDataSource, str]"
+    exception: "input alias: a ChartDataSourceFieldsInput record or its reference text; Python takes Union[ChartDataSourceFieldsInput, ChartDataSource, str]"
   type.chart_title_input:
     kind: typedef
     js: ChartTitleInput

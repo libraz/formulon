@@ -18,7 +18,7 @@ from formulon import (
     ChartAxisCrosses,
     ChartAxisKind,
     ChartAxisPosition,
-    ChartDataSource,
+    ChartDataSourceFieldsInput,
     ChartInput,
     ChartLabelPosition,
     ChartLineDash,
@@ -113,8 +113,8 @@ def _first_series(chart: Any) -> Any:
     return chart.get_properties().plots[0].series[0]
 
 
-def _literal(*points: Any) -> ChartDataSource:
-    return ChartDataSource(kind=ChartSourceKind.LITERAL, literal=list(points))
+def _literal(*points: Any) -> ChartDataSourceFieldsInput:
+    return ChartDataSourceFieldsInput(kind=ChartSourceKind.LITERAL, literal=list(points))
 
 
 def _points(source: Any) -> List[Any]:

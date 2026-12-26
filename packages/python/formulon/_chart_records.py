@@ -7,7 +7,7 @@ the chart data and source reads, and the chart patches and inputs.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional, TypedDict, Union
+from typing import List, Optional, Sequence, TypedDict, Union
 
 from ._coordinates import SheetRect
 from ._drawing_records import (  # noqa: F401 -- ChartInput's inherited anchor field is annotated with it
@@ -44,11 +44,27 @@ class ChartDataSource:
 
     #: Whether the input is empty, a range reference or literal points.
     kind: ChartSourceKind
-    #: The reference text of a range-reference input, leading ``=`` included on read and optional on input; empty
-    #: for another kind.
-    formula: str = ""
+    #: The reference text of a range-reference input, leading ``=`` included; empty for another kind.
+    formula: str
     #: The literal points of a literal input, numbers or strings in order; empty for another kind.
-    literal: List[Union[float, str]] = field(default_factory=list)
+    literal: List[Union[float, str]]
+
+
+@dataclass(frozen=True)
+class ChartDataSourceFieldsInput:
+    """The record form of a series input: a :class:`ChartDataSource` whose ``formula`` and ``literal`` may be left out.
+
+    A :class:`ChartDataSource` read back passes as is.
+    """
+
+    #: Whether the input is empty, a range reference or literal points.
+    kind: ChartSourceKind
+    #: The reference text of a range-reference input, leading ``=`` optional; required of a ``REF`` source, omitted
+    #: or ``None`` for another kind.
+    formula: Optional[str] = None
+    #: The literal points of a literal input, numbers or strings in order; required of a ``LITERAL`` source, omitted
+    #: or ``None`` for another kind.
+    literal: Optional[Sequence[Union[float, str]]] = None
 
 
 @dataclass(frozen=True)
@@ -562,22 +578,22 @@ class ChartSeriesPatch(TypedDict, total=False):
 
     #: The series name input, a reference or a data source; ``None`` removes it and an empty reference is rejected
     #: (api-conventions §5 rule 30). Omitted keeps it.
-    name: Union[ChartDataSource, str, None]
+    name: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None]
     #: The category labels input, a reference or a data source; ``None`` removes it and an empty reference is rejected.
     #: Omitted keeps it.
-    categories: Union[ChartDataSource, str, None]
+    categories: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None]
     #: The values input, a reference or a data source; an empty reference is rejected, and so is ``None``. Omitted keeps
     #: it.
-    values: Union[ChartDataSource, str, None]
+    values: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None]
     #: The x values input, a reference or a data source; ``None`` removes it and an empty reference is rejected. Omitted
     #: keeps it.
-    x: Union[ChartDataSource, str, None]
+    x: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None]
     #: The y values input, a reference or a data source; an empty reference is rejected, and so is ``None``. Omitted
     #: keeps it.
-    y: Union[ChartDataSource, str, None]
+    y: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None]
     #: The bubble sizes input, a reference or a data source; an empty reference is rejected, and so is ``None``. Omitted
     #: keeps it.
-    size: Union[ChartDataSource, str, None]
+    size: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None]
     #: The patch applied to the series fill. Omitted keeps it, ``None`` removes it.
     fill: Optional[ChartFillPatch]
     #: The patch applied to the series outline. Omitted keeps it, ``None`` removes it.
@@ -599,18 +615,18 @@ class ChartSeriesInput:
     Every field other than ``values`` and ``y`` is optional and reads as the same key of :class:`ChartSeriesPatch`.
     """
 
-    #: The values input; required on a category plot, rejected on a scatter or bubble plot.
-    values: Union[ChartDataSource, str, None] = None
+    #: The values input; required on a category plot, rejected on a scatter plot.
+    values: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None] = None
     #: The series name input; omitted adds none.
-    name: Union[ChartDataSource, str, None] = None
+    name: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None] = None
     #: The category labels input; omitted adds none.
-    categories: Union[ChartDataSource, str, None] = None
-    #: The x values input of a scatter or bubble series; omitted adds none.
-    x: Union[ChartDataSource, str, None] = None
-    #: The y values input; required on a scatter or bubble plot, rejected on a category plot.
-    y: Union[ChartDataSource, str, None] = None
-    #: The bubble sizes input of a bubble series; omitted adds none.
-    size: Union[ChartDataSource, str, None] = None
+    categories: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None] = None
+    #: The x values input of a scatter series; omitted adds none.
+    x: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None] = None
+    #: The y values input; required on a scatter plot, rejected on a category plot.
+    y: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None] = None
+    #: The bubble sizes input; ``add_series`` adds no series to a bubble plot, so a given value is rejected.
+    size: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None] = None
     #: The series fill to set; omitted states none.
     fill: Optional[ChartFillPatch] = None
     #: The series outline to set; omitted states none.

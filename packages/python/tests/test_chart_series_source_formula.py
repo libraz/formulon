@@ -9,6 +9,7 @@ import _chart_input
 from formulon import (
     AnchorKind,
     ChartDataSource,
+    ChartDataSourceFieldsInput,
     ChartSeriesInput,
     ChartSourceKind,
     DrawingAnchorInput,
@@ -61,8 +62,8 @@ class ChartSeriesSourceFormulaTests(unittest.TestCase):
             chart.update_series(
                 0,
                 0,
-                values=ChartDataSource(kind=ChartSourceKind.LITERAL, literal=[1.0, 2.0]),
-                name=ChartDataSource(kind=ChartSourceKind.NONE),
+                values=ChartDataSourceFieldsInput(kind=ChartSourceKind.LITERAL, literal=[1.0, 2.0]),
+                name=ChartDataSourceFieldsInput(kind=ChartSourceKind.NONE),
             )
             series = chart.get_properties().plots[0].series[0]
             self.assertEqual(series.values.kind, ChartSourceKind.LITERAL)

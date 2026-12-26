@@ -23,7 +23,7 @@ from formulon import (
     CellRect,
     CfRuleType,
     ChartAxisKind,
-    ChartDataSource,
+    ChartDataSourceFieldsInput,
     ChartInput,
     ChartLabelPosition,
     ChartLineDash,
@@ -158,8 +158,8 @@ def _value_axis(chart: Any) -> Any:
     return next(a for a in chart.get_properties().axes if a.kind == ChartAxisKind.VALUE)
 
 
-def _literal(*points: Any) -> ChartDataSource:
-    return ChartDataSource(kind=ChartSourceKind.LITERAL, literal=list(points))
+def _literal(*points: Any) -> ChartDataSourceFieldsInput:
+    return ChartDataSourceFieldsInput(kind=ChartSourceKind.LITERAL, literal=list(points))
 
 
 def _points(source: Any) -> List[Any]:
