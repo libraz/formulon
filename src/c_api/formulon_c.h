@@ -9984,8 +9984,8 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_worksheet_source_range(const fm_w
  *         name or table, a `#REF!` or dynamic name);
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when (rows - 1) x columns
  *         of the source exceeds the pivot cache record cell limit;
- *         `FM_STATUS_PRECONDITION_FAILED` (9) also when a numeric group of the cache would
- *         hold more items than a field does (context `part=pivot_field_items requested=<n> limit=1048576`);
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) also when a numeric or multi-day date group of the
+ *         cache would hold more items than a field does (context `part=pivot_field_items requested=<n> limit=1048576`);
  *         `FM_STATUS_NOT_IMPLEMENTED` (3) when a numeric group of the cache
  *         has a start, end or interval that is not an integer.
  */
@@ -11110,7 +11110,9 @@ typedef struct {
  *         or with an unknown bit, an unknown `calendar`, `interval_days` of 0 or above 32767,
  *         `interval_days > 1` with any period but days, `auto_start` / `auto_end`
  *         outside `fm_tristate_t`, a NaN or infinite bound with its `auto_*` false, a bound that is
- *         not a valid date serial, or a start after the end;
+ *         not a valid date serial, a start after the end, or runs of `interval_days` that with the
+ *         before and after items outnumber what a field holds (Excel's limit of 1,048,576 unique
+ *         items; context `part=pivot_field_items requested=<n> limit=1048576`);
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when the field holds a blank, a value that is not a
  *         date (a plain number included), or no value, is a calculated field, or is grouped and its group fields are
  * not the last fields of the cache.

@@ -31,10 +31,14 @@ Expected<GroupRun, Error> group_run(const PivotCache& cache, std::size_t base);
 Expected<GroupBounds, Error> resolve_date_group_bounds(const PivotCache& cache, std::size_t base,
                                                        const DateGroupSpec& spec, bool date1904);
 
-/// `code` when `state`'s items would outnumber what a pivot field holds
-/// (Excel's unique-item limit), with context
-/// `part=pivot_field_items requested=<n> limit=<n>`.
-Expected<void, Error> check_numeric_item_count(const NumericGroupState& state, FormulonErrorCode code);
+/// `code` when a range group of `items` items, its before and after items
+/// included, would outnumber what a pivot field holds (Excel's unique-item
+/// limit), with context `part=pivot_field_items requested=<n> limit=<n>`.
+Expected<void, Error> check_group_item_count(double items, FormulonErrorCode code);
+
+/// Items of a group of `interval`-day runs from `start` to `end`, its before
+/// and after items included, as `date_range_group_labels` lists them.
+double day_run_item_count(std::uint32_t interval, double start, double end) noexcept;
 
 /// Checks a numeric grouping of `base` against its present values and
 /// resolves the bounds an empty `start` / `end` takes from them. Errors as

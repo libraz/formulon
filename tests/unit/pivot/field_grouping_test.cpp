@@ -16,6 +16,7 @@
 
 #include "excel_profile.h"
 #include "gtest/gtest.h"
+#include "pivot/field_grouping_internal.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -564,6 +565,27 @@ TEST(FieldGrouping, DaysIntervalAcceptsOneThrough32767) {
         << interval;
     EXPECT_EQ(cache.fields()[4].field_group->range.interval, static_cast<double>(interval)) << interval;
   }
+}
+
+// Runs of days take one item each, as a numeric group's ranges do, under the same field item limit.
+TEST(FieldGrouping, DaysIntervalRunsBeyondAFieldsItemsAreRefused) {
+  DateGroupSpec spec = Periods(kDays);
+  spec.interval_days = 2U;
+  spec.start = 1.0;
+  spec.end = 2097148.0;  // 1,048,574 runs and the before and after items: the limit itself
+  {
+    const PivotCache cache = DateCache(MeasuredDates(), /*as_saved=*/true);
+    EXPECT_TRUE(static_cast<bool>(detail::resolve_date_group_bounds(cache, kDateField, spec, /*date1904=*/false)));
+  }
+  spec.end = 2097149.0;
+  PivotCache cache = DateCache(MeasuredDates(), /*as_saved=*/true);
+  const Expected<std::size_t, Error> grouped =
+      group_cache_by_date(cache, kDateField, spec, /*date1904=*/false, mac_365_ja_jp_profile());
+  ASSERT_FALSE(static_cast<bool>(grouped));
+  EXPECT_EQ(grouped.error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(grouped.error().context, "part=pivot_field_items requested=1048577 limit=1048576");
+  EXPECT_EQ(cache.fields().size(), 4U);
+  EXPECT_FALSE(cache.fields()[kDateField].field_group.has_value());
 }
 
 TEST(FieldGrouping, TimeUnitsKeepTheDataTimesInTheirBounds) {

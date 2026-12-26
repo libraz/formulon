@@ -231,6 +231,11 @@ Expected<void, Error> refresh_date_bounds(PivotCache& cache, FieldGroup& group, 
   const double start =
       range.auto_start ? data.start : group_date_serial(range.start_date, context.date1904).value_or(data.start);
   const double end = range.auto_end ? data.end : group_date_serial(range.end_date, context.date1904).value_or(data.end);
+  if (range.by == GroupBy::Days && range.interval > 1.0) {
+    RETURN_IF_ERROR(
+        detail::check_group_item_count(detail::day_run_item_count(day_interval_count(range.interval), start, end),
+                                       FormulonErrorCode::kPreconditionFailed));
+  }
   const std::string start_iso = group_date_iso(start, context.date1904);
   const std::string end_iso = group_date_iso(end, context.date1904);
   if (start_iso == range.start_date && end_iso == range.end_date) {

@@ -528,18 +528,25 @@ Expected<GroupBounds, Error> resolve_date_group_bounds(const PivotCache& cache, 
   if (bounds.start > bounds.end) {
     return group_error(FormulonErrorCode::kInvalidArgument, "a date group's start must not follow its end");
   }
+  if (spec.interval_days > 1U) {
+    RETURN_IF_ERROR(check_group_item_count(day_run_item_count(spec.interval_days, bounds.start, bounds.end),
+                                           FormulonErrorCode::kInvalidArgument));
+  }
   return bounds;
 }
 
-Expected<void, Error> check_numeric_item_count(const NumericGroupState& state, FormulonErrorCode code) {
-  const double items = numeric_bucket_count(state) + 2.0;
+Expected<void, Error> check_group_item_count(double items, FormulonErrorCode code) {
   if (!(items <= static_cast<double>(kMaxFieldItems))) {
     // The demand can exceed any integer type, so it is clamped to what a decimal field prints.
     const double shown = items < 1e18 ? items : 1e18;
-    return group_error(code, "the numeric group has more items than a field holds",
+    return group_error(code, "the group has more items than a field holds",
                        limit_context("pivot_field_items", static_cast<std::uint64_t>(shown), kMaxFieldItems));
   }
   return Expected<void, Error>::Ok();
+}
+
+double day_run_item_count(std::uint32_t interval, double start, double end) noexcept {
+  return std::floor((std::floor(end) - std::floor(start)) / static_cast<double>(interval)) + 3.0;
 }
 
 Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache, std::size_t base,
@@ -583,7 +590,7 @@ Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache
   if (state.start > state.end) {
     return group_error(FormulonErrorCode::kInvalidArgument, "a numeric group's start must not follow its end");
   }
-  RETURN_IF_ERROR(check_numeric_item_count(state, FormulonErrorCode::kInvalidArgument));
+  RETURN_IF_ERROR(check_group_item_count(numeric_bucket_count(state) + 2.0, FormulonErrorCode::kInvalidArgument));
   return state;
 }
 
@@ -927,7 +934,7 @@ namespace detail {
 
 Expected<void, Error> set_numeric_range(PivotCache& cache, FieldGroup& group, const NumericGroupState& state,
                                         ExcelProfile profile) {
-  RETURN_IF_ERROR(check_numeric_item_count(state, FormulonErrorCode::kPreconditionFailed));
+  RETURN_IF_ERROR(check_group_item_count(numeric_bucket_count(state) + 2.0, FormulonErrorCode::kPreconditionFailed));
   const auto buckets = static_cast<std::size_t>(numeric_bucket_count(state));
   std::vector<Value> items;
   items.reserve(buckets + 2U);

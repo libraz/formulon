@@ -142,8 +142,9 @@ std::string group_date_iso(double serial, bool date1904);
 /// the index of the first appended field.
 ///
 /// `kInvalidArgument` for an empty or unknown period mask, a zero interval,
-/// an interval with any period but days, a bound that is not a valid date or
-/// a start after the end. `kPreconditionFailed` for a base that holds a
+/// an interval with any period but days, a bound that is not a valid date,
+/// a start after the end, or runs of several days that with the before and
+/// after items outnumber what a field holds. `kPreconditionFailed` for a base that holds a
 /// blank, a value that is not a date, or no value at all, a calculated base,
 /// and a base already grouped.
 Expected<std::size_t, Error> group_cache_by_date(PivotCache& cache, std::size_t base, const DateGroupSpec& spec,

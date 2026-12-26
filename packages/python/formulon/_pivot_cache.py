@@ -181,7 +181,8 @@ class PivotCache(_NoCopy):
             name); with
             ``SECURITY_RESOURCE_LIMIT`` when (rows - 1) x columns of the
             source exceeds the record cell limit; with ``PRECONDITION_FAILED``
-            also when a numeric group would hold more items than a field does;
+            also when a numeric or multi-day date group would hold more items
+            than a field does;
             with ``NOT_IMPLEMENTED`` when a numeric group has a start, end or
             interval that is not an integer. Also raised if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.

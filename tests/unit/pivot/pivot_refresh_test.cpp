@@ -1045,6 +1045,20 @@ TEST(PivotRefresh, RemapMultiDayGroupRebuildsItsBucketsWhenTheBoundsMove) {
   }
 }
 
+// A multi-day group whose automatic bounds move past what a field holds is refused, as a numeric group is.
+TEST(PivotRefresh, RemapMultiDayGroupBeyondAFieldsItemsIsRefused) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  const PivotCache old = RangeGroupedDateCache(
+      pivot::GroupBy::Days, 2.0, {"<2024/1/15", "2024/1/15 - 2024/1/16", "2024/7/22 - 2024/7/23", ">2024/7/23"});
+  std::vector<std::vector<Value>> rows{{Value::number(1.0)}, {Value::number(2097149.0)}};
+  std::vector<std::vector<bool>> dates{{true}, {true}};
+  const auto plan = pivot::build_refreshed_cache(old, Source({"Date"}, rows, dates), Context({false, true}));
+  ASSERT_FALSE(static_cast<bool>(plan));
+  EXPECT_EQ(plan.error().code, FormulonErrorCode::kPreconditionFailed);
+  EXPECT_EQ(plan.error().context.rfind("part=pivot_field_items requested=", 0U), 0U) << plan.error().context;
+  EXPECT_NE(plan.error().context.find(" limit=1048576"), std::string::npos) << plan.error().context;
+}
+
 PivotCache MonthGroupedDateCache(const char* start, const char* end, bool auto_start, bool auto_end) {
   PivotCache old;
   old.set_cache_id(kCacheId);

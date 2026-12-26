@@ -379,8 +379,9 @@ export interface Pivot {
    *  last (the midnight after it for a date without a time). The record `getFieldDateGroup` returned is
    *  accepted as it is; an `autoStart` / `autoEnd` of `true` makes that bound follow the data whatever `start` /
    *  `end` hold; an `autoStart` / `autoEnd` of `false` with its bound omitted is a `TypeError`. An empty or unknown
-   *  mask, an `intervalDays` of 0, above 32767, or above 1 with a period other than days, an invalid bound or a start
-   *  after the end is `StatusCode.InvalidArgument`; a field that is calculated or holds a blank, a value that is not a
+   *  mask, an `intervalDays` of 0, above 32767, or above 1 with a period other than days, an invalid bound, a start
+   *  after the end, or runs of `intervalDays` that with the before and after items outnumber what a field holds is
+   *  `StatusCode.InvalidArgument`; a field that is calculated or holds a blank, a value that is not a
    *  date, or no value is `StatusCode.PreconditionFailed`, as is a grouped field whose group fields are not the last
    *  fields. A refusal changes nothing. The field must hold only dates (values from date-formatted cells, or record
    *  values given as a {@link DateInput}): a plain number is a value that is not a date even when it is a valid serial.
@@ -549,7 +550,8 @@ export interface PivotCache {
    *  `StatusCode.PreconditionFailed` when the source does not resolve (none, an external or non-worksheet source,
    *  a missing sheet, name or table, a `#REF!` or dynamic name); with
    *  `StatusCode.SecurityResourceLimit` when (rows - 1) x columns of the source exceeds the record cell limit; with
-   *  `StatusCode.PreconditionFailed` also when a numeric group would hold more items than a field does.
+   *  `StatusCode.PreconditionFailed` also when a numeric or multi-day date group would hold more items than a field
+   *  does.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
