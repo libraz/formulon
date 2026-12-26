@@ -170,12 +170,11 @@ Expected<double, ErrorCode> run_stdev(const NumericInputView& values, bool sampl
 }
 
 Expected<double, ErrorCode> run_stdev(const std::vector<double>& xs, bool sample) {
-  ASSIGN_OR_RETURN(auto var, run_variance(xs, sample));
-  const double v = var;
-  if (v < 0.0) {
+  ASSIGN_OR_RETURN(const double var, run_variance(xs, sample));
+  if (var < 0.0) {
     return ErrorCode::Num;
   }
-  return std::sqrt(v);
+  return std::sqrt(var);
 }
 
 double squared_deviation_sum(const std::vector<double>& xs, double mean) {
