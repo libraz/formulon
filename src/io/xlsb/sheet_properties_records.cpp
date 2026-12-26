@@ -480,7 +480,7 @@ bool decode_phonetic_info(ByteSpan payload, PhoneticProperties& out) {
   }
   out.font_id = font_or.value();
   out.type = static_cast<std::uint8_t>(type_or.value());
-  out.alignment = static_cast<std::uint8_t>(alignment_or.value());
+  out.set_alignment(static_cast<std::uint8_t>(alignment_or.value()));
   return true;
 }
 

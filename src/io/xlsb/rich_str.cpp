@@ -115,7 +115,7 @@ void DecodePhoneticProperties(ByteSpan& cursor, PhoneticProperties& out) {
   }
   out.font_id = font_or.value();
   out.type = static_cast<std::uint8_t>(flags_or.value() & 0x03U);
-  out.alignment = static_cast<std::uint8_t>((flags_or.value() >> 2U) & 0x03U);
+  out.set_alignment(static_cast<std::uint8_t>((flags_or.value() >> 2U) & 0x03U));
 }
 
 Expected<void, Error> DecodePhoneticTail(ByteSpan& cursor, std::string_view surface, std::vector<PhoneticRun>& out,

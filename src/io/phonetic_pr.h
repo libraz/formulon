@@ -24,8 +24,9 @@
 //     attribute falls back to its own schema default, which is a
 //     different state from the element being missing.
 //
-// The writer sidesteps the distinction by spelling all three attributes
-// out beside any non-empty run list, which is what Excel does too.
+// A stored element keeps the attributes it had: Excel saves a `<phoneticPr
+// fontId="1"/>` it read back as written. A guide set in code carries all
+// three attributes.
 
 #ifndef FORMULON_IO_PHONETIC_PR_H_
 #define FORMULON_IO_PHONETIC_PR_H_
@@ -106,19 +107,25 @@ inline const char* phonetic_alignment_name(std::uint8_t alignment) {
   }
 }
 
-/// Appends `<phoneticPr fontId="F" type="T" alignment="A"/>`.
-///
-/// All three attributes are always written, matching Excel: it spells the
-/// defaults out rather than relying on them being inferred, so a saved
-/// package compares byte for byte against the one it was read from.
+/// Appends `<phoneticPr .../>` with the attributes `props` marks present.
 inline void append_phonetic_pr(std::string& out, const PhoneticProperties& props) {
-  out.append("<phoneticPr fontId=\"");
-  out.append(std::to_string(props.font_id));
-  out.append("\" type=\"");
-  out.append(phonetic_type_name(props.type));
-  out.append("\" alignment=\"");
-  out.append(phonetic_alignment_name(props.alignment));
-  out.append("\"/>");
+  out.append("<phoneticPr");
+  if (props.font_id_present != 0U) {
+    out.append(" fontId=\"");
+    out.append(std::to_string(props.font_id));
+    out.push_back('"');
+  }
+  if (props.type_present != 0U) {
+    out.append(" type=\"");
+    out.append(phonetic_type_name(props.type));
+    out.push_back('"');
+  }
+  if (props.alignment_present != 0U) {
+    out.append(" alignment=\"");
+    out.append(phonetic_alignment_name(props.alignment));
+    out.push_back('"');
+  }
+  out.append("/>");
 }
 
 /// Appends every `<rPh>` run in order, followed by `<phoneticPr>` when runs

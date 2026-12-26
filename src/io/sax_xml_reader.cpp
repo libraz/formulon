@@ -375,6 +375,19 @@ std::string_view AttrOfRaw(const TagHeader& header, std::string_view name) noexc
   return {};
 }
 
+/// Whether `header` carries attribute `name`, whatever its value.
+bool HasAttr(const TagHeader& header, std::string_view name) noexcept {
+  AttrIterator it{header.raw_attrs};
+  std::string_view k;
+  std::string_view v;
+  while (it.next(&k, &v)) {
+    if (AttrNameIs(header, k, name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// Same as `AttrOfRaw` but transparently decodes XML entity references
 /// (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&#N;`, `&#xN;`) and applies
 /// literal attribute-whitespace normalization into canonical UTF-8 text.
@@ -978,12 +991,13 @@ bool ScanPhoneticRun(const char* begin, const char* end, const char** p, const T
 }
 
 void ReadPhoneticProperties(const TagHeader& header, CellScratch* scratch) {
-  scratch->inline_string_phonetic_props.font_id =
-      parse_phonetic_font_id(AttrUintOrDecoded(header, "fontId", 0U, &scratch->inline_decoded_attr));
-  scratch->inline_string_phonetic_props.type =
-      parse_phonetic_type(AttrOfDecoded(header, "type", &scratch->inline_decoded_attr));
-  scratch->inline_string_phonetic_props.alignment =
-      parse_phonetic_alignment(AttrOfDecoded(header, "alignment", &scratch->inline_decoded_attr));
+  PhoneticProperties& props = scratch->inline_string_phonetic_props;
+  props.font_id = parse_phonetic_font_id(AttrUintOrDecoded(header, "fontId", 0U, &scratch->inline_decoded_attr));
+  props.type = parse_phonetic_type(AttrOfDecoded(header, "type", &scratch->inline_decoded_attr));
+  props.set_alignment(parse_phonetic_alignment(AttrOfDecoded(header, "alignment", &scratch->inline_decoded_attr)));
+  props.font_id_present = HasAttr(header, "fontId") ? 1U : 0U;
+  props.type_present = HasAttr(header, "type") ? 1U : 0U;
+  props.alignment_present = HasAttr(header, "alignment") ? 1U : 0U;
 }
 
 /// Reads `<is> ... </is>` using the DOM reader's direct-child structure:

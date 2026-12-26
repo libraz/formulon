@@ -20,6 +20,7 @@
 #include "formulon_c_test_helpers.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
@@ -635,6 +636,54 @@ TEST(FormulonCApiPhoneticRecord, NullResets) {
   EXPECT_EQ(runs, 2U);
   // Resetting a cell that does not exist is a no-op.
   EXPECT_EQ(fm_sheet_set_cell_phonetic_properties(wb.handle, 0, 7, 0, nullptr), 0);
+}
+
+namespace {
+
+// A1 holds a shared string whose guide has a bare `<phoneticPr fontId="1"/>`.
+std::vector<std::uint8_t> BarePhoneticPrBook() {
+  formulon::Workbook book = formulon::Workbook::create();
+  EXPECT_TRUE(book.set_cell_value(0U, 0U, 0U, formulon::Value::text("x")).has_value());
+  auto saved = book.save();
+  EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const std::string ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  return formulon::test::replace_parts(
+      formulon::test::span_of(saved.value()),
+      {{"xl/sharedStrings.xml", "<sst xmlns=\"" + ns +
+                                    "\" count=\"1\" uniqueCount=\"1\"><si><t>東京</t><rPh sb=\"0\" eb=\"2\">"
+                                    "<t>トウキョウ</t></rPh><phoneticPr fontId=\"1\"/></si></sst>"},
+       {"xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + ns +
+                                        "\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row>"
+                                        "</sheetData></worksheet>"}});
+}
+
+std::string SavedSharedStrings(fm_workbook_t* wb) {
+  BufferGuard saved;
+  EXPECT_EQ(fm_workbook_save(wb, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0) << fm_get_last_error_message();
+  std::string sst;
+  EXPECT_TRUE(
+      formulon::test::extract_part(formulon::io::ByteSpan{saved.data, saved.len}, "xl/sharedStrings.xml", &sst));
+  return sst;
+}
+
+}  // namespace
+
+// A bare element reads as the schema defaults and saves bare; setting the guide spells every attribute.
+TEST(FormulonCApiPhoneticRecord, BareElementReadsTheDefaultsAndSavesBare) {
+  const std::vector<std::uint8_t> bytes = BarePhoneticPrBook();
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), 0) << fm_get_last_error_message();
+  const fm_phonetic_properties_t read = ReadPhoneticProperties(wb.handle, 0);
+  EXPECT_EQ(read.font_index, 1U);
+  EXPECT_EQ(read.type, FM_PHONETIC_TYPE_FULLWIDTH_KATAKANA);
+  EXPECT_EQ(read.alignment, FM_PHONETIC_ALIGNMENT_LEFT);
+  EXPECT_EQ(read.stated, 1);
+  EXPECT_NE(SavedSharedStrings(wb.handle).find("</rPh><phoneticPr fontId=\"1\"/>"), std::string::npos);
+
+  ASSERT_EQ(fm_sheet_set_cell_phonetic_properties(wb.handle, 0, 0, 0, &read), 0) << fm_get_last_error_message();
+  EXPECT_NE(SavedSharedStrings(wb.handle).find(
+                "</rPh><phoneticPr fontId=\"1\" type=\"fullwidthKatakana\" alignment=\"left\"/>"),
+            std::string::npos);
 }
 
 TEST(FormulonCValues, PictureReadsAsAPictureValueWithItsId) {

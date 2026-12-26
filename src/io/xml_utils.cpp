@@ -990,7 +990,10 @@ PhoneticProperties read_phonetic_properties(const pugi::xml_node& node) {
   if (pugi::xml_node pr = node.child("phoneticPr")) {
     props.font_id = parse_phonetic_font_id(ParsePhoneticIndex(pr.attribute("fontId")));
     props.type = parse_phonetic_type(pr.attribute("type").value());
-    props.alignment = parse_phonetic_alignment(pr.attribute("alignment").value());
+    props.set_alignment(parse_phonetic_alignment(pr.attribute("alignment").value()));
+    props.font_id_present = pr.attribute("fontId") ? 1U : 0U;
+    props.type_present = pr.attribute("type") ? 1U : 0U;
+    props.alignment_present = pr.attribute("alignment") ? 1U : 0U;
   }
   return props;
 }

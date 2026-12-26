@@ -52,6 +52,9 @@ std::string SharedStringKey(std::string_view text, const std::vector<PhoneticRun
     key.append(std::to_string(phonetic_props.type));
     key.push_back(',');
     key.append(std::to_string(phonetic_props.alignment));
+    key.push_back(',');
+    key.append(std::to_string((phonetic_props.font_id_present << 2U) | (phonetic_props.type_present << 1U) |
+                              phonetic_props.alignment_present));
   }
   return key;
 }

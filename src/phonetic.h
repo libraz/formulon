@@ -46,16 +46,35 @@ struct PhoneticRun {
 /// binary paths share this struct without a mapping table.
 ///
 /// Every field's `0` is the value Excel normalises an absent `<phoneticPr>`
-/// to, which is why a default-constructed instance needs no presence flag:
-/// writing the element out with all-zero fields reproduces what Excel would
-/// have inferred anyway.
+/// to. Whether a cell stored the element at all is `Cell::phonetic_present`.
+///
+/// The `*_present` bits record which attributes a stored element spelled
+/// out, so a saved element keeps the attributes it had. A guide built in
+/// code carries all three.
 struct PhoneticProperties {
+  constexpr PhoneticProperties() noexcept
+      : alignment(0U), font_id_present(1U), type_present(1U), alignment_present(1U) {}
+  /// A guide set in code: every attribute is spelled out.
+  constexpr PhoneticProperties(std::uint16_t font, std::uint8_t kana_type, std::uint8_t align) noexcept
+      : font_id(font),
+        type(kana_type),
+        alignment(align & 0x03U),
+        font_id_present(1U),
+        type_present(1U),
+        alignment_present(1U) {}
+
+  constexpr void set_alignment(std::uint8_t align) noexcept { alignment = align & 0x03U; }
+
   /// Index into the workbook's font table for the ruby text.
   std::uint16_t font_id = 0;
   /// 0=halfwidthKatakana, 1=fullwidthKatakana, 2=Hiragana, 3=noConversion.
   std::uint8_t type = 0;
   /// 0=noControl, 1=left, 2=center, 3=distributed.
-  std::uint8_t alignment = 0;
+  std::uint8_t alignment : 2;
+  /// The stored element spelled out `fontId` / `type` / `alignment`.
+  std::uint8_t font_id_present : 1;
+  std::uint8_t type_present : 1;
+  std::uint8_t alignment_present : 1;
 };
 
 /// Returns every run's kana concatenated in run order.

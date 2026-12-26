@@ -872,6 +872,17 @@ TEST(SheetReaderNodeShapeParity, InlinePhoneticAttributesDecodeEntities) {
       "AB", {PhoneticRun{1U, 2U, "kana"}}, expected_props);
 }
 
+// Both readers record which attributes a stored element spelled out, and the writer keeps that spelling.
+TEST(SheetReaderNodeShapeParity, InlinePhoneticPrKeepsItsSpelling) {
+  const std::string body =
+      "<t>東京</t><rPh sb=\"0\" eb=\"2\"><t>トウキョウ</t></rPh><phoneticPr fontId=\"1\" alignment=\"center\"/>";
+  ExpectInlineStringParity(body, "東京", {PhoneticRun{0U, 2U, "トウキョウ"}}, PhoneticProperties{1U, 1U, 2U});
+  const LoadResult dom = LoadDom(
+      WrapSheet(std::string("<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is>").append(body).append("</is></c></row>")));
+  EXPECT_NE(dom.serialized.find("</rPh><phoneticPr fontId=\"1\" alignment=\"center\"/>"), std::string::npos)
+      << dom.serialized;
+}
+
 TEST(SheetReaderNodeShapeParity, InlinePhoneticNumericAttributesRejectNonDecimalForms) {
   constexpr std::string_view invalid_values[] = {"+1", " 1", "1 ", "-1", "0x10", "1tail", "4294967296"};
   for (std::string_view attribute : {"sb", "eb", "fontId"}) {
