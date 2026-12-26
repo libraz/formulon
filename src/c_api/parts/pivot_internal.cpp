@@ -244,7 +244,7 @@ PivotEdit::PivotEdit(formulon::Workbook& wb, std::size_t sheet_index, std::size_
 
 fm_status_t PivotEdit::commit() {
   // Excel refuses any re-layout of a report it keeps as drawn, so the definition goes back unchanged.
-  if (const formulon::pivot::PivotCache* cache = find_cache_mut(wb_, table_.pivot_cache_id());
+  if (const formulon::pivot::PivotCache* cache = find_cache(wb_, table_.pivot_cache_id());
       cache != nullptr && formulon::pivot::report_kept_as_drawn(*cache)) {
     // The snapshot is a clone, whose runtime id is zero; the table stays the same pivot.
     const std::uint32_t runtime_id = table_.runtime_id().value();

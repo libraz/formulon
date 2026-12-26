@@ -500,8 +500,7 @@ fm_status_t check_rect_list(const fm_cell_rect_t* ranges, std::size_t range_coun
 }
 
 const fm_cell_rect_t* publish_rects(const fm_workbook_t* wb, const std::vector<formulon::MergeRange>& ranges) {
-  auto& scratch = const_cast<formulon::c_api::BorrowedArrayArena<fm_cell_rect_t>&>(wb->rect_scratch);
-  scratch.clear();
+  auto& scratch = fresh_arena(wb, &fm_workbook_t::rect_scratch);
   std::vector<fm_cell_rect_t> block;
   block.reserve(ranges.size());
   for (const formulon::MergeRange& r : ranges) {

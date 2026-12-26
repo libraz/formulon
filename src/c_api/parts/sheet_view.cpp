@@ -44,6 +44,8 @@ using formulon::c_api::parts::refuse_opaque_change;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::store_cstr_or_null;
+using formulon::c_api::parts::text_or_empty;
+using formulon::c_api::parts::to_cell_rect;
 using formulon::c_api::parts::to_merge_range;
 
 namespace {
@@ -453,11 +455,11 @@ extern "C" fm_status_t fm_sheet_set_chartsheet_protection(fm_workbook_t* wb, siz
       }
     }
     formulon::ChartsheetProtection model;
-    model.algorithm_name = in->algorithm_name != nullptr ? in->algorithm_name : "";
-    model.hash_value = in->hash_value != nullptr ? in->hash_value : "";
-    model.salt_value = in->salt_value != nullptr ? in->salt_value : "";
+    model.algorithm_name = text_or_empty(in->algorithm_name);
+    model.hash_value = text_or_empty(in->hash_value);
+    model.salt_value = text_or_empty(in->salt_value);
     model.spin_count = in->spin_count;
-    model.legacy_password_hash = in->legacy_password_hash != nullptr ? in->legacy_password_hash : "";
+    model.legacy_password_hash = text_or_empty(in->legacy_password_hash);
     model.content_locked = in->allow_edit_content == 0;
     model.objects_locked = in->allow_edit_objects == 0;
     wanted = std::move(model);
@@ -527,7 +529,7 @@ extern "C" fm_status_t fm_sheet_get_selection(const fm_workbook_t* wb, size_t sh
   const std::vector<formulon::MergeRange>& ranges = selection->ranges;
   *out_count = ranges.size();
   for (std::size_t i = 0; i < ranges.size() && i < capacity; ++i) {
-    out[i] = {ranges[i].first_row, ranges[i].first_col, ranges[i].last_row, ranges[i].last_col};
+    out[i] = to_cell_rect(ranges[i]);
   }
   return 0;
 }

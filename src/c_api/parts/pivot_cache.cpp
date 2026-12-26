@@ -37,6 +37,7 @@
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
+using formulon::c_api::parts::cache_not_found;
 using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
@@ -56,7 +57,6 @@ using formulon::c_api::parts::invalid_error_code;
 using formulon::c_api::parts::invalidate_pivot_results_for_cache;
 using formulon::c_api::parts::is_valid_error_code;
 using formulon::c_api::parts::mark_cache_pivots_pending;
-using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::precondition_failed;
 using formulon::c_api::parts::publish_scratch;
@@ -225,8 +225,7 @@ extern "C" fm_status_t fm_workbook_remove_pivot_cache(fm_workbook_t* wb, std::ui
       return 0;
     }
   }
-  return not_found(("cache_id " + std::to_string(cache_id) + " names no pivot cache").c_str(),
-                   "cache_id=" + std::to_string(cache_id));
+  return cache_not_found(cache_id);
 }
 
 extern "C" fm_status_t fm_workbook_get_pivot_cache_worksheet_source(const fm_workbook_t* wb, std::uint32_t cache_id,

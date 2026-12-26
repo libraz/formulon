@@ -255,6 +255,13 @@ static fm_status_t apply_update_iterative(fm_workbook_t* wb, const fm_iterative_
   return 0;
 }
 
+namespace {
+
+// @limit: excel
+constexpr auto kMaxIterationCount = static_cast<std::int32_t>(formulon::kMaxIterationsCap);
+
+}  // namespace
+
 extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_iterative_settings_patch_t* patch) {
   clear_last_error();
   if (wb == nullptr) {
@@ -274,9 +281,8 @@ extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_
     return rc;
   }
   if (patch->max_iterations_op == FM_PATCH_OP_SET) {
-    if (auto rc =
-            check_bounded_setting(patch->max_iterations, 1, static_cast<std::int32_t>(formulon::kMaxIterationsCap),
-                                  wb->workbook().iterative_options().max_iterations, "max_iterations");
+    if (auto rc = check_bounded_setting(patch->max_iterations, 1, kMaxIterationCount,
+                                        wb->workbook().iterative_options().max_iterations, "max_iterations");
         rc != 0) {
       return rc;
     }
@@ -287,10 +293,9 @@ extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_
     }
   }
   // A held count outside the range restates the stored one and changes nothing.
-  constexpr auto kMaxCount = static_cast<std::int32_t>(formulon::kMaxIterationsCap);
-  const bool count_keeps =
-      patch->max_iterations_op == FM_PATCH_OP_KEEP ||
-      (patch->max_iterations_op == FM_PATCH_OP_SET && (patch->max_iterations < 1 || patch->max_iterations > kMaxCount));
+  const bool count_keeps = patch->max_iterations_op == FM_PATCH_OP_KEEP ||
+                           (patch->max_iterations_op == FM_PATCH_OP_SET &&
+                            (patch->max_iterations < 1 || patch->max_iterations > kMaxIterationCount));
   const bool keep = patch->enabled_op == FM_PATCH_OP_KEEP && count_keeps && patch->max_change_op == FM_PATCH_OP_KEEP;
   const auto settle = keep ? formulon::EditSettle::kNever : formulon::EditSettle::kWhenCounting;
   const formulon::EditPasses passes{static_cast<std::uint8_t>(keep ? 0 : 1), false};
@@ -342,8 +347,7 @@ extern "C" fm_status_t fm_workbook_get_compatibility_version(const fm_workbook_t
   }
   const std::uint32_t version = wb->workbook().compatibility_version();
   // A later Excel's stamp reads as stored; it evaluates as 2 and is kept in the file as read.
-  constexpr auto kMax = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
-  *out_version = static_cast<std::int32_t>(version > kMax ? kMax : version);
+  *out_version = formulon::c_api::parts::saturate_int32(version);
   return 0;
 }
 

@@ -70,8 +70,8 @@ std::string table_auto_filter_xml(std::string_view raw_xml, std::string_view ref
     return std::string(raw_xml);
   }
   const std::size_t name_end = name_start + std::string_view("<autoFilter").size();
-  if (name_end < raw_xml.size() && raw_xml[name_end] != ' ' && raw_xml[name_end] != '\t' && raw_xml[name_end] != '\r' &&
-      raw_xml[name_end] != '\n' && raw_xml[name_end] != '/' && raw_xml[name_end] != '>') {
+  if (name_end < raw_xml.size() && !formulon::io::is_xml_space(raw_xml[name_end]) && raw_xml[name_end] != '/' &&
+      raw_xml[name_end] != '>') {
     return std::string(raw_xml);
   }
 
@@ -122,16 +122,14 @@ std::string table_auto_filter_xml(std::string_view raw_xml, std::string_view ref
       continue;
     }
     std::size_t equal = i + 3U;
-    while (equal < opening_end &&
-           (raw_xml[equal] == ' ' || raw_xml[equal] == '\t' || raw_xml[equal] == '\r' || raw_xml[equal] == '\n')) {
+    while (equal < opening_end && formulon::io::is_xml_space(raw_xml[equal])) {
       ++equal;
     }
     if (equal >= opening_end || raw_xml[equal] != '=') {
       continue;
     }
     ++equal;
-    while (equal < opening_end &&
-           (raw_xml[equal] == ' ' || raw_xml[equal] == '\t' || raw_xml[equal] == '\r' || raw_xml[equal] == '\n')) {
+    while (equal < opening_end && formulon::io::is_xml_space(raw_xml[equal])) {
       ++equal;
     }
     if (equal >= opening_end) {
@@ -147,8 +145,7 @@ std::string table_auto_filter_xml(std::string_view raw_xml, std::string_view ref
         continue;
       }
     } else {
-      while (value_end < opening_end && raw_xml[value_end] != ' ' && raw_xml[value_end] != '\t' &&
-             raw_xml[value_end] != '\r' && raw_xml[value_end] != '\n' && raw_xml[value_end] != '/') {
+      while (value_end < opening_end && !formulon::io::is_xml_space(raw_xml[value_end]) && raw_xml[value_end] != '/') {
         ++value_end;
       }
     }
@@ -160,8 +157,7 @@ std::string table_auto_filter_xml(std::string_view raw_xml, std::string_view ref
   // No ref attribute: insert it immediately before the closing `>` (or the
   // self-closing slash) without touching any existing attributes.
   std::size_t insert_at = opening_end;
-  while (insert_at > name_end && (raw_xml[insert_at - 1U] == ' ' || raw_xml[insert_at - 1U] == '\t' ||
-                                  raw_xml[insert_at - 1U] == '\r' || raw_xml[insert_at - 1U] == '\n')) {
+  while (insert_at > name_end && formulon::io::is_xml_space(raw_xml[insert_at - 1U])) {
     --insert_at;
   }
   if (insert_at > name_end && raw_xml[insert_at - 1U] == '/') {

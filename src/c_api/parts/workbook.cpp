@@ -476,7 +476,7 @@ extern "C" fm_status_t fm_workbook_get_sheet_index(const fm_workbook_t* wb, cons
     return rc;
   }
   const std::size_t found = wb->workbook().sheet_index_by_name(name);
-  if (found != static_cast<std::size_t>(-1)) {
+  if (found != formulon::Workbook::kNoSheet) {
     *out_present = 1;
     *out_sheet_index = found;
   }

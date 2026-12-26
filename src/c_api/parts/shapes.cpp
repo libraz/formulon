@@ -240,20 +240,10 @@ fm_status_t to_spec(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
   if (auto rc = adjust_values_of(p, spec.adjust_values); rc != 0) {
     return rc;
   }
-  if (auto rc = check_patch_op(p.text_vert_op, "text_vert", true); rc != 0) {
+  if (auto rc = text_enum_key(p.text_vert_op, p.text_vert, FM_SHAPE_TEXT_VERT_MONGOLIAN_VERT, "text_vert",
+                              field::kTextVert, spec.fields, spec.text_vert);
+      rc != 0) {
     return rc;
-  }
-  if (p.text_vert_op == FM_PATCH_OP_CLEAR) {
-    spec.fields |= field::kTextVert;
-    spec.text_vert = std::nullopt;
-  } else if (patch_op_is_set(p.text_vert_op)) {
-    if (auto rc =
-            check_enum_domain(p.text_vert, FM_SHAPE_TEXT_VERT_HORZ, FM_SHAPE_TEXT_VERT_MONGOLIAN_VERT, "text_vert");
-        rc != 0) {
-      return rc;
-    }
-    spec.fields |= field::kTextVert;
-    spec.text_vert = static_cast<formulon::ShapeTextVert>(p.text_vert);
   }
   if (auto rc = text_keys_of(p, spec); rc != 0) {
     return rc;

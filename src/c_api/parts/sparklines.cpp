@@ -38,6 +38,7 @@ using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::parse_runtime_id;
+using formulon::c_api::parts::patch_op_is_set;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
@@ -98,7 +99,7 @@ fm_status_t check_group_enums(const fm_sparkline_group_t& g) {
   }
   const fm_color_t* const colors[] = {&g.color_series, &g.color_negative, &g.color_axis, &g.color_markers,
                                       &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
-  for (std::size_t i = 0; i < 8; ++i) {
+  for (std::size_t i = 0; i < std::size(colors); ++i) {
     if (auto rc = check_color_kind(*colors[i], kColorKindFields[i]); rc != 0) {
       return rc;
     }
@@ -161,7 +162,6 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
       rc != 0) {
     return rc;
   }
-  const auto set = [](fm_patch_op_t op) { return op == FM_PATCH_OP_SET; };
   const std::pair<fm_patch_op_t, const fm_color_t*> colors[] = {
       {p.color_series_op, &p.color_series}, {p.color_negative_op, &p.color_negative},
       {p.color_axis_op, &p.color_axis},     {p.color_markers_op, &p.color_markers},
@@ -169,8 +169,8 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
       {p.color_high_op, &p.color_high},     {p.color_low_op, &p.color_low}};
   formulon::ColorSpec* const targets[] = {&g.color_series, &g.color_negative, &g.color_axis, &g.color_markers,
                                           &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
-  for (std::size_t i = 0; i < 8; ++i) {
-    if (set(colors[i].first)) {
+  for (std::size_t i = 0; i < std::size(colors); ++i) {
+    if (patch_op_is_set(colors[i].first)) {
       if (auto rc = check_color_kind(*colors[i].second, kColorKindFields[i]); rc != 0) {
         return rc;
       }
@@ -193,17 +193,17 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
       &g.markers,        &g.high,           &g.low,           &g.first,    &g.last, &g.negative,
       &g.display_x_axis, &g.display_hidden, &g.right_to_left, &g.date_axis};
   for (std::size_t i = 0; i < std::size(flags); ++i) {
-    if (set(flags[i].first)) {
+    if (patch_op_is_set(flags[i].first)) {
       *flag_targets[i] = flags[i].second != 0;
     }
   }
-  if (set(p.type_op)) {
+  if (patch_op_is_set(p.type_op)) {
     if (auto rc = check_enum_domain(p.type, FM_SPARKLINE_TYPE_LINE, FM_SPARKLINE_TYPE_STACKED, "type"); rc != 0) {
       return rc;
     }
     g.type = static_cast<io::SparklineType>(p.type);
   }
-  if (set(p.min_axis_type_op)) {
+  if (patch_op_is_set(p.min_axis_type_op)) {
     if (auto rc = check_enum_domain(p.min_axis_type, FM_SPARKLINE_AXIS_TYPE_INDIVIDUAL, FM_SPARKLINE_AXIS_TYPE_CUSTOM,
                                     "min_axis_type");
         rc != 0) {
@@ -211,7 +211,7 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
     }
     g.min_axis_type = static_cast<io::SparklineAxisType>(p.min_axis_type);
   }
-  if (set(p.max_axis_type_op)) {
+  if (patch_op_is_set(p.max_axis_type_op)) {
     if (auto rc = check_enum_domain(p.max_axis_type, FM_SPARKLINE_AXIS_TYPE_INDIVIDUAL, FM_SPARKLINE_AXIS_TYPE_CUSTOM,
                                     "max_axis_type");
         rc != 0) {
@@ -219,25 +219,25 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
     }
     g.max_axis_type = static_cast<io::SparklineAxisType>(p.max_axis_type);
   }
-  if (set(p.empty_cells_as_op)) {
+  if (patch_op_is_set(p.empty_cells_as_op)) {
     if (auto rc = check_enum_domain(p.empty_cells_as, FM_BLANKS_AS_ZERO, FM_BLANKS_AS_SPAN, "empty_cells_as");
         rc != 0) {
       return rc;
     }
     g.empty_cells_as = sparkline_empty_cells_from_c(p.empty_cells_as);
   }
-  if (set(p.line_width_pt_op)) {
+  if (patch_op_is_set(p.line_width_pt_op)) {
     g.line_weight = p.line_width_pt;
   }
   if (p.manual_min_op != FM_PATCH_OP_KEEP) {
-    g.has_manual_min = set(p.manual_min_op);
-    g.manual_min = set(p.manual_min_op) ? p.manual_min : 0.0;
+    g.has_manual_min = patch_op_is_set(p.manual_min_op);
+    g.manual_min = patch_op_is_set(p.manual_min_op) ? p.manual_min : 0.0;
   }
   if (p.manual_max_op != FM_PATCH_OP_KEEP) {
-    g.has_manual_max = set(p.manual_max_op);
-    g.manual_max = set(p.manual_max_op) ? p.manual_max : 0.0;
+    g.has_manual_max = patch_op_is_set(p.manual_max_op);
+    g.manual_max = patch_op_is_set(p.manual_max_op) ? p.manual_max : 0.0;
   }
-  if (set(p.date_axis_ref_op)) {
+  if (patch_op_is_set(p.date_axis_ref_op)) {
     if (p.date_axis_ref == nullptr) {
       return null_field("date_axis_ref");
     }

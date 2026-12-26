@@ -93,15 +93,6 @@ void mentions_to_utf16(std::string_view text, std::vector<formulon::Mention>* me
   }
 }
 
-// Resets the read scratch and the arenas this file publishes through, and
-// returns the handle they belong to.
-fm_workbook_t* reset_scratch(const fm_workbook_t* wb) {
-  fm_workbook_t* scratch = const_cast<fm_workbook_t*>(wb);
-  fresh_read_scratch(wb);
-  fresh_arena(wb, &fm_workbook_t::mention_scratch);
-  return scratch;
-}
-
 }  // namespace
 
 extern "C" fm_status_t fm_sheet_get_threaded_comment_count(const fm_workbook_t* wb, size_t sheet_index,
@@ -134,26 +125,26 @@ extern "C" fm_status_t fm_sheet_get_threaded_comment_at(const fm_workbook_t* wb,
     return rc;
   }
   const formulon::ThreadedComment& c = list[idx];
-  fm_workbook_t* scratch = reset_scratch(wb);
+  auto& read_scratch = fresh_read_scratch(wb);
+  auto& mention_arena = fresh_arena(wb, &fm_workbook_t::mention_scratch);
   std::vector<fm_mention_t> mentions;
   mentions.reserve(c.mentions.size());
   for (const formulon::Mention& m : c.mentions) {
-    mentions.push_back(fm_mention_t{store_cstr(scratch->read_scratch, m.person_id),
-                                    store_cstr(scratch->read_scratch, m.mention_id), m.start, m.start + m.length,
-                                    utf16_units_to_code_points(c.text, m.start),
+    mentions.push_back(fm_mention_t{store_cstr(read_scratch, m.person_id), store_cstr(read_scratch, m.mention_id),
+                                    m.start, m.start + m.length, utf16_units_to_code_points(c.text, m.start),
                                     utf16_units_to_code_points(c.text, m.start + m.length)});
   }
   reset_record(out);
-  out->id = store_cstr(scratch->read_scratch, c.id);
+  out->id = store_cstr(read_scratch, c.id);
   out->row = c.row;
   out->col = c.col;
-  out->person_id = store_cstr(scratch->read_scratch, c.person_id);
-  out->created = store_cstr_or_null(scratch->read_scratch, c.created);
-  out->text = store_cstr(scratch->read_scratch, c.text);
-  out->parent_id = store_cstr_or_null(scratch->read_scratch, c.parent_id);
+  out->person_id = store_cstr(read_scratch, c.person_id);
+  out->created = store_cstr_or_null(read_scratch, c.created);
+  out->text = store_cstr(read_scratch, c.text);
+  out->parent_id = store_cstr_or_null(read_scratch, c.parent_id);
   out->done = c.done ? 1 : 0;
   out->mentions_count = static_cast<uint32_t>(mentions.size());
-  out->mentions = scratch->mention_scratch.adopt(std::move(mentions));
+  out->mentions = mention_arena.adopt(std::move(mentions));
   return 0;
 }
 
@@ -359,11 +350,12 @@ extern "C" fm_status_t fm_workbook_get_person_at(const fm_workbook_t* wb, size_t
     return rc;
   }
   const formulon::Person& p = persons[idx];
-  fm_workbook_t* scratch = reset_scratch(wb);
-  out->id = store_cstr(scratch->read_scratch, p.id);
-  out->display_name = store_cstr(scratch->read_scratch, p.display_name);
-  out->user_id = store_cstr_or_null(scratch->read_scratch, p.user_id);
-  out->provider_id = store_cstr_or_null(scratch->read_scratch, p.provider_id);
+  auto& read_scratch = fresh_read_scratch(wb);
+  fresh_arena(wb, &fm_workbook_t::mention_scratch);
+  out->id = store_cstr(read_scratch, p.id);
+  out->display_name = store_cstr(read_scratch, p.display_name);
+  out->user_id = store_cstr_or_null(read_scratch, p.user_id);
+  out->provider_id = store_cstr_or_null(read_scratch, p.provider_id);
   return 0;
 }
 
