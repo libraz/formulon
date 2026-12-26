@@ -15,6 +15,7 @@
 
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
+using formulon::c_api::parts::cell_context;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
@@ -124,7 +125,7 @@ extern "C" fm_status_t fm_sheet_remove_data_table(fm_workbook_t* wb, size_t shee
     return rc;
   }
   if (wb->workbook().data_table_at(sheet_index, row, col) == nullptr) {
-    return not_found("no data table at that cell", "row=" + std::to_string(row) + " col=" + std::to_string(col));
+    return not_found("no data table at that cell", cell_context(row, col));
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;

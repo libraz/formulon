@@ -394,7 +394,7 @@ void note_cell_in_error(std::uint32_t row, std::uint32_t col) {
   if (!g_last_error_context.empty()) {
     g_last_error_context += ' ';
   }
-  g_last_error_context += "row=" + std::to_string(row) + " col=" + std::to_string(col);
+  g_last_error_context += cell_context(row, col);
 }
 
 // These C enums carry the engine ordinals unchanged; pin the last member of each.
@@ -1078,7 +1078,11 @@ fm_status_t check_cell_coord(std::uint32_t row, std::uint32_t col) {
   return invalid_argument(formulon::Sheet::kMaxRows > row
                               ? ("col " + std::to_string(col) + " is outside the grid").c_str()
                               : ("row " + std::to_string(row) + " is outside the grid").c_str(),
-                          "row=" + std::to_string(row) + " col=" + std::to_string(col));
+                          cell_context(row, col));
+}
+
+std::string cell_context(std::uint32_t row, std::uint32_t col) {
+  return "row=" + std::to_string(row) + " col=" + std::to_string(col);
 }
 
 fm_status_t read_notation(const fm_reference_notation_spec_t* spec, formulon::eval::FormulaNotation* out) {

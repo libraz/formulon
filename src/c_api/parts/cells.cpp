@@ -43,6 +43,7 @@
 #include "value.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::cell_context;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_cell_text_length;
 using formulon::c_api::parts::check_entered_cell_formula;
@@ -225,8 +226,7 @@ fm_status_t check_set_value(uint32_t row, uint32_t col, const fm_value_t* value)
 // text and a non-null `parsed` the entry parse.
 fm_status_t check_set_formula(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                               const char* formula, std::string* bound, formulon::PreparedFormula* parsed) {
-  return check_entered_cell_formula(wb, sheet_index, row, col, formula,
-                                    "row=" + std::to_string(row) + " col=" + std::to_string(col), bound, parsed);
+  return check_entered_cell_formula(wb, sheet_index, row, col, formula, cell_context(row, col), bound, parsed);
 }
 
 fm_status_t apply_set_number(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, double value) {
@@ -911,8 +911,7 @@ extern "C" fm_status_t fm_sheet_set_array_formula(fm_workbook_t* wb, std::size_t
     return set_range_text(wb, sheet_index, *range, entered_formula_text(formula));
   }
   std::string bound;
-  if (auto rc = check_entered_cell_formula(wb, sheet_index, row, col, formula,
-                                           "row=" + std::to_string(row) + " col=" + std::to_string(col), &bound);
+  if (auto rc = check_entered_cell_formula(wb, sheet_index, row, col, formula, cell_context(row, col), &bound);
       rc != 0) {
     return rc;
   }

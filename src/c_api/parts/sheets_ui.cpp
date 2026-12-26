@@ -23,6 +23,7 @@
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
+using formulon::c_api::parts::cell_context;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
@@ -596,7 +597,7 @@ extern "C" fm_status_t fm_sheet_set_comment_visible(fm_workbook_t* wb, std::size
   }
   formulon::CellComment* note = FindNote(wb, sheet_index, row, col);
   if (note == nullptr) {
-    return not_found("no comment at cell", "row=" + std::to_string(row) + " col=" + std::to_string(col));
+    return not_found("no comment at cell", cell_context(row, col));
   }
   note->visible = visible != 0;
   return 0;

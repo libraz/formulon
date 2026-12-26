@@ -36,6 +36,7 @@
 
 using formulon::c_api::parts::array_member;
 using formulon::c_api::parts::begin_record;
+using formulon::c_api::parts::cell_context;
 using formulon::c_api::parts::cell_rect_from_extent;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_index;
@@ -434,7 +435,7 @@ extern "C" fm_status_t fm_sheet_get_formula_r1c1(const fm_workbook_t* wb, size_t
   const formulon::parser::AstNode* root = formulon::parser::parse_strict(formulon::strip_formula_prefix(text), arena);
   if (root == nullptr) {
     return set_binding_error(formulon::FormulonErrorCode::kParserUnexpectedToken, "stored formula does not parse",
-                             "row=" + std::to_string(row) + " col=" + std::to_string(col));
+                             cell_context(row, col));
   }
   const formulon::sheet_names::NameList table_list = formulon::sheet_names::table_name_list(wb->workbook().tables());
   const formulon::parser::StructuredRefDisplay display{table_display_name_at(wb->workbook(), sheet_index, row, col),
