@@ -553,23 +553,6 @@ Cell transform_cell(const Grid& g, const BaseSpec* base, ShowValuesAs mode, std:
   }
 }
 
-bool is_base_mode(ShowValuesAs mode) {
-  switch (mode) {
-    case ShowValuesAs::RunningTotalInRow:
-    case ShowValuesAs::RunningTotalInCol:
-    case ShowValuesAs::DifferenceFrom:
-    case ShowValuesAs::PercentDifferenceFrom:
-    case ShowValuesAs::PercentOf:
-    case ShowValuesAs::PercentOfRunningTotal:
-    case ShowValuesAs::PercentOfParent:
-    case ShowValuesAs::RankAscending:
-    case ShowValuesAs::RankDescending:
-      return true;
-    default:
-      return false;
-  }
-}
-
 // Keeps the legacy mirrors in step: the flat `subtotals` view tracks `row_subtotals[i].values`
 // and `grand_total` tracks `grand_totals[0]`.
 void sync_legacy_mirrors(PivotResult& result) {
@@ -674,6 +657,47 @@ void apply_transforms(const PivotTable& table, const PivotCache& cache, PivotRes
 }
 
 }  // namespace
+
+bool is_base_mode(ShowValuesAs mode) {
+  switch (mode) {
+    case ShowValuesAs::RunningTotalInRow:
+    case ShowValuesAs::RunningTotalInCol:
+    case ShowValuesAs::DifferenceFrom:
+    case ShowValuesAs::PercentDifferenceFrom:
+    case ShowValuesAs::PercentOf:
+    case ShowValuesAs::PercentOfRunningTotal:
+    case ShowValuesAs::PercentOfParent:
+    case ShowValuesAs::RankAscending:
+    case ShowValuesAs::RankDescending:
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::optional<ShowAsBase> show_as_base(const PivotTable& table, const PivotDataField& df,
+                                       std::optional<PivotLeafCounts> leaves) {
+  if (!is_base_mode(df.show_as)) {
+    return ShowAsBase{df.show_as_base_field.value_or(0U), df.show_as_base_item.value_or(0U)};
+  }
+  // Only the base-item modes read the item; Excel saves `0` on the others.
+  const bool reads_item = df.show_as == ShowValuesAs::DifferenceFrom ||
+                          df.show_as == ShowValuesAs::PercentDifferenceFrom || df.show_as == ShowValuesAs::PercentOf;
+  const std::uint32_t item = df.show_as_base_item.value_or(reads_item ? kShowAsBasePrev : 0U);
+  if (df.show_as_base_field.has_value()) {
+    return ShowAsBase{*df.show_as_base_field, item};
+  }
+  const PivotLeafCounts counts = leaves.value_or(PivotLeafCounts{});
+  const std::optional<BaseRef> ref = resolve_base(table, df, counts.rows, counts.cols);
+  if (!ref.has_value()) {
+    return std::nullopt;
+  }
+  const std::vector<std::uint32_t>& order = ref->on_row ? table.row_field_order() : table.col_field_order();
+  if (ref->depth >= order.size()) {
+    return std::nullopt;
+  }
+  return ShowAsBase{order[ref->depth], item};
+}
 
 void apply_show_values_as_transforms(const PivotTable& table, const PivotCache& cache, PivotResult& result) {
   apply_transforms(table, cache, result);

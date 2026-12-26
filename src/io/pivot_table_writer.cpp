@@ -26,6 +26,7 @@
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot/show_values_as.h"
 #include "utils/a1_ref.h"
 #include "utils/xsd_bool.h"
 
@@ -231,7 +232,8 @@ void AppendStyleInfo(std::string& out, const pivot::PivotStyleInfo& info) {
 
 /// Emits the `<dataFields>` block. Only called when
 /// `table.data_fields()` is non-empty.
-void AppendDataFields(std::string& out, const std::vector<pivot::PivotDataField>& data_fields) {
+void AppendDataFields(std::string& out, const pivot::PivotTable& table, std::optional<pivot::PivotLeafCounts> leaves) {
+  const std::vector<pivot::PivotDataField>& data_fields = table.data_fields();
   out.append("<dataFields count=\"");
   out.append(std::to_string(data_fields.size()));
   out.append("\">");
@@ -260,9 +262,12 @@ void AppendDataFields(std::string& out, const std::vector<pivot::PivotDataField>
       out.append(enum_name(kPivotShowDataAsNames, show_as));
       out.append("\"");
     }
-    // Excel writes both on every data field, `0` when nothing set them.
-    append_xml_attr_uint(out, "baseField", df.show_as_base_field.value_or(0U));
-    append_xml_attr_uint(out, "baseItem", df.show_as_base_item.value_or(0U));
+    // Excel writes both on every data field, `0` when nothing set them. An unset base a mode reads is
+    // saved as the one its evaluation falls back to, and left out when there is none.
+    if (const std::optional<pivot::ShowAsBase> base = pivot::show_as_base(table, df, leaves)) {
+      append_xml_attr_uint(out, "baseField", base->field);
+      append_xml_attr_uint(out, "baseItem", base->item);
+    }
     // The show-as extension carries the x14 mode plus whatever else the
     // source's `<x14:dataField>` held.
     // An extension the reader kept verbatim stays the one copy; its `pivotShowAs` follows the model.
@@ -458,7 +463,8 @@ LocationDefaults ComputeLocationDefaults(const pivot::PivotTable& table) {
 }  // namespace detail
 
 std::string write_pivot_table_definition(const pivot::PivotTable& table, std::optional<PivotRenderedSpan> rendered_span,
-                                         const PivotCacheWritePlan* plan, const PivotItemsXml* items) {
+                                         const PivotCacheWritePlan* plan, const PivotItemsXml* items,
+                                         std::optional<pivot::PivotLeafCounts> leaves) {
   std::string out;
   // Pre-reserve a rough lower bound. The XML declaration + root + location
   // run ~200B; per-field cost is ~80B with a few items each, per data-
@@ -693,7 +699,7 @@ std::string write_pivot_table_definition(const pivot::PivotTable& table, std::op
   }
 
   if (!table.data_fields().empty()) {
-    AppendDataFields(out, table.data_fields());
+    AppendDataFields(out, table, leaves);
   }
 
   // Re-emit the post-dataFields bins around `<pivotTableStyleInfo>`: the

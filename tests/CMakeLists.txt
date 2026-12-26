@@ -150,6 +150,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/pivot_cache_records_fingerprint_test.cpp
   unit/io/pivot_cache_write_plan_test.cpp
   unit/io/pivot_save_items_test.cpp
+  unit/io/pivot_show_as_base_save_test.cpp
   unit/io/package_rels_reader_test.cpp
   unit/io/external_relationship_test.cpp
   unit/io/printer_settings_link_test.cpp

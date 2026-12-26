@@ -31,6 +31,7 @@
 
 #include "io/pivot_cache_writer.h"
 #include "pivot/pivot_table.h"
+#include "pivot/show_values_as.h"
 
 namespace formulon::io {
 
@@ -109,12 +110,18 @@ struct PivotItemsXml {
 /// (`layout_dirty()`) drops the ones it was read with only when the plan asks
 /// Excel to refresh the cache on load; any other table re-emits them.
 ///
+/// `leaves` are the leaf counts of the evaluated report. A data field whose
+/// mode reads a base field it does not set is saved with the base its
+/// evaluation falls back to for that report; with none to fall back to, the
+/// base attributes are left out and read back unset.
+///
 /// Returns an owning `std::string`; there is no error channel because
 /// the inputs are pure-data (no I/O, no allocation failure surfaced).
 std::string write_pivot_table_definition(const pivot::PivotTable& table,
                                          std::optional<PivotRenderedSpan> rendered_span = std::nullopt,
                                          const PivotCacheWritePlan* plan = nullptr,
-                                         const PivotItemsXml* items = nullptr);
+                                         const PivotItemsXml* items = nullptr,
+                                         std::optional<pivot::PivotLeafCounts> leaves = std::nullopt);
 
 }  // namespace formulon::io
 

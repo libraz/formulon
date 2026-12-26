@@ -558,7 +558,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
             const std::string pivot_xml,
             SavedDxfPart(
                 write_pivot_table_definition(*t.table, projection.span, plan_for(t.table->pivot_cache_id()),
-                                             projection.items ? &*projection.items : nullptr),
+                                             projection.items ? &*projection.items : nullptr, projection.leaves),
                 0U, dxf_plan,
                 DxfPartKey{static_cast<std::int32_t>(si), DxfPartType::kPivot, static_cast<std::uint32_t>(ti)}));
         RETURN_IF_ERROR(AddPart(writer.get(), t.path, pivot_xml, &written_paths));

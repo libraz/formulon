@@ -23,6 +23,8 @@ struct ProjectedPivot {
   std::optional<PivotItemsXml> items;
   /// The table was built in memory or edited, so no items read with it describe it.
   bool needs_items = false;
+  /// Leaf lines of the evaluated report, which place a base a data field's mode reads but does not set.
+  std::optional<pivot::PivotLeafCounts> leaves;
 };
 
 /// Projects `table`: the grid it will occupy, for its location, and for an
@@ -47,11 +49,13 @@ struct ProjectedPivot {
 /// that saves each field's items as modelled), and the caller holds the
 /// workbook's `ScopedEvalProfile`.
 ///
-/// The span is left unset, and nothing is evaluated, when no writer would read
-/// it: for a table without generated lines that is blocked or keeps the span
-/// it was read with.
+/// The span is left unset when no writer would read it: for a table without
+/// generated lines that is blocked or keeps the span it was read with. Such a
+/// table is evaluated only for its leaf counts, when a data field's mode reads
+/// a base field it does not set on a lone axis.
 ///
-/// A failed evaluation or projection leaves the span and the lines unset:
+/// A failed evaluation or projection leaves the span, the lines and the leaf
+/// counts unset:
 /// saving then falls back to the table's own span, and a workbook must not
 /// fail to save because one pivot could not be evaluated.
 ProjectedPivot project_pivot(const Workbook& wb, const pivot::PivotTable& table, const PivotCacheWritePlan* plan);

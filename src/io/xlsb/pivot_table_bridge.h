@@ -29,6 +29,7 @@
 #include "io/pivot_table_writer.h"
 #include "io/zip_reader.h"
 #include "pivot/pivot_table.h"
+#include "pivot/show_values_as.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
@@ -42,16 +43,18 @@ namespace xlsb {
 Expected<pivot::PivotTable, Error> pivot_table_from_xlsb(ByteSpan part);
 
 /// Encodes `table`, which sits on sheet `sheet_index`, as `host` saves it.
-/// `rendered_span`, `plan` and `items` are as `write_pivot_table_definition`
+/// `rendered_span`, `plan`, `items` and `leaves` are as `write_pivot_table_definition`
 /// takes them: the span replaces one that is not authored, the plan's cache
 /// fields complete the items of the fields it marks, and the lines replace the
-/// ones read with an edited table, which is not writable without them. A model
+/// ones read with an edited table, which is not writable without them. A data
+/// field whose mode reads an unset base with none to fall back to is not
+/// writable, since the records always state a base. A model
 /// state the records cannot hold, or one with no Excel-saved sample, is
 /// kIoFeatureNotWritable (`kind=pivot_table`).
 Expected<std::vector<std::uint8_t>, Error> pivot_table_to_xlsb(
     const pivot::PivotTable& table, ExcelHost host, std::size_t sheet_index,
     std::optional<PivotRenderedSpan> rendered_span = std::nullopt, const PivotCacheWritePlan* plan = nullptr,
-    const PivotItemsXml* items = nullptr);
+    const PivotItemsXml* items = nullptr, std::optional<pivot::PivotLeafCounts> leaves = std::nullopt);
 
 }  // namespace xlsb
 }  // namespace io

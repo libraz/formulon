@@ -283,8 +283,9 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, const std::unordered_set<s
       for (std::size_t m = 0; parts && m < group.size(); ++m) {
         // The lines address each field's items as the cache part lists them.
         const ProjectedPivot projection = project_pivot(wb, *group[m].table, &write_plan);
-        auto bytes = pivot_table_to_xlsb(*group[m].table, wb.excel_profile().host, group[m].sheet, projection.span,
-                                         &write_plan, projection.items ? &*projection.items : nullptr);
+        auto bytes =
+            pivot_table_to_xlsb(*group[m].table, wb.excel_profile().host, group[m].sheet, projection.span, &write_plan,
+                                projection.items ? &*projection.items : nullptr, projection.leaves);
         if (!bytes) {
           StructuredLog("xlsb.writer.pivot_deferred").field("reason", bytes.error().message).warn();
           break;

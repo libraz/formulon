@@ -35,6 +35,7 @@
 #include "io/xml_utils.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_types.h"
+#include "pivot/show_values_as.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
 #include "utils/status_macros.h"
@@ -698,7 +699,7 @@ bool WritePages(const pivot::PivotTable& table, PivotTableDoc& doc) {
   return true;
 }
 
-bool WriteDataFields(const pivot::PivotTable& table, PivotTableDoc& doc) {
+bool WriteDataFields(const pivot::PivotTable& table, std::optional<pivot::PivotLeafCounts> leaves, PivotTableDoc& doc) {
   for (const pivot::PivotDataField& in : table.data_fields()) {
     SxDataField out;
     // An x14 display mode is SXDI14 beside a plain SXDI.
@@ -726,8 +727,13 @@ bool WriteDataFields(const pivot::PivotTable& table, PivotTableDoc& doc) {
       return false;
     }
     out.show_data_as = static_cast<std::uint32_t>(code - std::begin(kShowDataAs));
-    out.base_field = in.show_as_base_field.value_or(0U);
-    out.base_item = in.show_as_base_item.value_or(0U);
+    // An unset base the mode reads is saved as the one its evaluation falls back to.
+    const std::optional<pivot::ShowAsBase> base = pivot::show_as_base(table, in, leaves);
+    if (!base.has_value()) {
+      return false;
+    }
+    out.base_field = base->field;
+    out.base_item = base->item;
     out.name = in.name;
     if (is_x14) {
       out.pivot_show_as = kSxDataShowAsPercentOfParentRow + static_cast<std::uint32_t>(x14 - std::begin(kPivotShowAs));
@@ -892,7 +898,8 @@ bool WriteLocation(const pivot::PivotTable& table, std::optional<PivotRenderedSp
 
 /// Fills `doc` from `table`; false for a state the records cannot hold or no Excel part shows.
 bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<PivotRenderedSpan> rendered_span,
-                const PivotCacheWritePlan* plan, const PivotItemsXml* items, PivotTableDoc& doc) {
+                const PivotCacheWritePlan* plan, const PivotItemsXml* items,
+                std::optional<pivot::PivotLeafCounts> leaves, PivotTableDoc& doc) {
   if ((table.layout_dirty() && items == nullptr) || !HasExcelDefaults(table) || !table.style_info() ||
       static_cast<int>(table.grand_total_caption().has_value()) + static_cast<int>(table.error_caption().has_value()) +
               static_cast<int>(table.missing_caption().has_value()) >
@@ -988,7 +995,7 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
       !WriteLineItems(items != nullptr ? items->row_items : table.raw_passthrough_after_row_fields(), "rowItems",
                       doc.row_items) ||
       !WriteLineItems(items != nullptr ? items->col_items : table.raw_col_items(), "colItems", doc.col_items) ||
-      !WritePages(table, doc) || !WriteDataFields(table, doc) || !WriteFilters(table, doc.filters)) {
+      !WritePages(table, doc) || !WriteDataFields(table, leaves, doc) || !WriteFilters(table, doc.filters)) {
     return false;
   }
   const pivot::PivotStyleInfo& style = *table.style_info();
@@ -1028,9 +1035,10 @@ Expected<std::vector<std::uint8_t>, Error> pivot_table_to_xlsb(const pivot::Pivo
                                                                std::size_t sheet_index,
                                                                std::optional<PivotRenderedSpan> rendered_span,
                                                                const PivotCacheWritePlan* plan,
-                                                               const PivotItemsXml* items) {
+                                                               const PivotItemsXml* items,
+                                                               std::optional<pivot::PivotLeafCounts> leaves) {
   PivotTableDoc doc;
-  if (!WriteTable(table, host, rendered_span, plan, items, doc)) {
+  if (!WriteTable(table, host, rendered_span, plan, items, leaves, doc)) {
     return not_writable(kNotWritableKind, sheet_index);
   }
   return encode_pivot_table(doc);
