@@ -49,6 +49,7 @@
 #include "io/ooxml_reader.h"
 #include "io/sheet_reader.h"
 #include "io/xlsb/reader.h"
+#include "io/xlsb/sheet_record_flags.h"
 #include "io/xlsb/writer.h"
 #include "parser/formula_prefix.h"
 #include "pugixml.hpp"
@@ -57,6 +58,7 @@
 #include "support/roundtrip_symmetry.h"
 #include "value.h"
 #include "workbook.h"
+#include "xlsb/ptg_codec_udf_call_test_helpers.h"
 
 #ifndef FORMULON_FIXTURES_DIR
 #error "FORMULON_FIXTURES_DIR must be defined by the build"
@@ -359,6 +361,40 @@ TEST(StoragePrefixContainers, WinLoadedJisCallIsKeptAsWritten) {
   auto from_xlsb = xlsb::read_xlsb(test::span_of(xlsb_or.value().bytes));
   ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
   EXPECT_EQ(from_xlsb.value().workbook.sheet(0).cell_at(0U, 0U)->formula_text, "=@JIS(\"ABC\")");
+}
+
+// A Mac call to a function the host lacks evaluates to #NAME?, so Excel saves it always calculated: entered as a
+// dynamic array, `aca` and `ca` on its `t="array"` formula. The same call on a host that has it carries neither.
+TEST(StoragePrefixContainers, AHostAbsentCallIsSavedAlwaysCalculated) {
+  Workbook mac = EnteredBook(mac_365_ja_jp_profile(), {"=filterxml(B1,B2)", "=webservice(B1)", "=Encodeurl(B1)"});
+  ASSERT_TRUE(static_cast<bool>(mac.recalc(eval::default_registry())));
+  const SavedSheetParts from_mac = SaveSheetParts(mac);
+  for (const char* tag : {R"(<c r="A1" t="e" cm="1"><f t="array" aca="1" ref="A1" ca="1">)",
+                          R"(<c r="A2" t="e" cm="1"><f t="array" aca="1" ref="A2" ca="1">)",
+                          R"(<c r="A3" t="e" cm="1"><f t="array" aca="1" ref="A3" ca="1">)"}) {
+    EXPECT_NE(from_mac.xlsx.find(tag), std::string::npos) << tag << "\n" << from_mac.xlsx;
+  }
+  // The .xlsb save carries the same mark: fAlwaysCalc on the cell record and on its BrtArrFmla.
+  namespace wire = xlsb::ptg_codec_udf_call_test_support;
+  const std::vector<std::uint8_t> mac_bin(from_mac.xlsb.begin(), from_mac.xlsb.end());
+  const auto mac_cells = wire::FormulaCells(mac_bin, __LINE__);
+  for (std::uint32_t row = 0U; row < 3U; ++row) {
+    const auto cell = mac_cells.find(wire::CellKey{row, 0U});
+    ASSERT_NE(cell, mac_cells.end()) << "row " << row;
+    EXPECT_NE(cell->second.flags & xlsb::kFmlaAlwaysCalc, 0U) << "row " << row;
+    const auto array = wire::ArrayFormulaWire(mac_bin, wire::CellKey{row, 0U});
+    ASSERT_TRUE(array.has_value()) << "row " << row;
+    EXPECT_NE(array->flags & xlsb::kArrFmlaAlwaysCalc, 0U) << "row " << row;
+  }
+  Workbook win = EnteredBook(win_365_ja_jp_profile(), {"=filterxml(B1,B2)"});
+  ASSERT_TRUE(static_cast<bool>(win.recalc(eval::default_registry())));
+  const SavedSheetParts from_win = SaveSheetParts(win);
+  EXPECT_EQ(from_win.xlsx.find("ca=\"1\""), std::string::npos) << from_win.xlsx;
+  const std::vector<std::uint8_t> win_bin(from_win.xlsb.begin(), from_win.xlsb.end());
+  const auto win_cells = wire::FormulaCells(win_bin, __LINE__);
+  const auto win_cell = win_cells.find(wire::CellKey{0U, 0U});
+  ASSERT_NE(win_cell, win_cells.end());
+  EXPECT_EQ(win_cell->second.flags & xlsb::kFmlaAlwaysCalc, 0U);
 }
 
 TEST(StoragePrefixContainers, AtAndSpillOperatorsRoundTripInBothContainers) {

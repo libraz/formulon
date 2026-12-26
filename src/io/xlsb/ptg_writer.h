@@ -175,10 +175,12 @@ struct XlsbRetainedTable {
 
 enum class HostRecalc : std::uint8_t { kAbsent, kRegistered, kAlways };
 
-/// A borrowed lookup for the callee as written in the formula.
+/// A borrowed lookup for the callee as written in the formula, on the Excel host being written for.
 struct HostFunctionRecalc {
   HostRecalc (*lookup)(const void* context, std::string_view name) = nullptr;
   const void* context = nullptr;
+  /// A built-in this host lacks (`FILTERXML` on Mac) is an unknown call.
+  ExcelHost excel = ExcelHost::kWin365;
 };
 
 /// Mirrors `xl/workbook.bin`'s `BrtExternSheet` table: `xti[i]` is the

@@ -280,8 +280,9 @@ bool is_blocked_spill_anchor(const Sheet& sheet, std::uint32_t row, std::uint32_
 }  // namespace
 
 xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb) {
+  const ExcelHost excel = wb.excel_profile().host;
   if (wb.host_function_count() == 0U) {
-    return {};
+    return {nullptr, nullptr, excel};
   }
   return {[](const void* context, std::string_view name) {
             const auto& workbook = *static_cast<const Workbook*>(context);
@@ -291,7 +292,7 @@ xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb) {
             }
             return *recalc ? xlsb::HostRecalc::kAlways : xlsb::HostRecalc::kRegistered;
           },
-          &wb};
+          &wb, excel};
 }
 
 #ifndef NDEBUG

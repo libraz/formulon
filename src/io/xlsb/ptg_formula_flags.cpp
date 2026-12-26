@@ -475,6 +475,12 @@ HostRecalc LookupHost(HostFunctionRecalc host, std::string_view written) {
   return host.lookup != nullptr ? host.lookup(host.context, written) : HostRecalc::kAbsent;
 }
 
+/// Whether `written` is a built-in of some host that `host` lacks, so a call to it is an unknown call there.
+bool LackedByHost(ExcelHost host, std::string_view written) {
+  return !call_binds_builtin(host, written) &&
+         (call_binds_builtin(ExcelHost::kMac365, written) || call_binds_builtin(ExcelHost::kWin365, written));
+}
+
 /// Includes the flags of a registered host call.
 void IncludeHostCall(HostRecalc registered, FormulaRecalcFlags& flags) {
   flags.calls_registered_host = true;
@@ -498,7 +504,7 @@ void CollectRecalcFlags(const parser::AstNode& node, const NameShapes& names, st
       const std::string_view written = node.as_call_name();
       if (parser::is_volatile_function_name(written)) {
         flags.always_calculates = true;
-      } else if (!IsBuiltin(written)) {
+      } else if (!IsBuiltin(written) || LackedByHost(host.excel, written)) {
         const bool written_bound = is_bound(written);
         const NameShape written_shape = names && !written_bound ? names(node) : NameShape{};
         const HostRecalc registered = LookupHost(host, written);

@@ -74,7 +74,7 @@ class NameShapePass {
 /// `shapes` must outlive the returned function.
 xlsb::NameShapes name_shapes(const Workbook& wb, std::size_t sheet_index, const std::vector<xlsb::NameShape>& shapes);
 
-/// Borrows the registered host functions of a workbook for save-time lookup.
+/// Borrows the registered host functions of a workbook, with its profile's Excel host, for save-time lookup.
 xlsb::HostFunctionRecalc workbook_host_recalc(const Workbook& wb);
 
 /// Why a save marks a formula cell as recalculated on open (`Workbook::saved_recalc_marks`).
