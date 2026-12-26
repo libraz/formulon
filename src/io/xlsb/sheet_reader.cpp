@@ -1191,6 +1191,31 @@ SheetDecodeState DecodeMacroSheetValues(const std::vector<std::uint8_t>& body, s
   return state;
 }
 
+std::vector<PassthroughSharedString> RecordSheetSharedStrings(
+    const std::vector<std::uint8_t>& body, const std::vector<std::string_view>& sst_entries,
+    const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
+    const std::vector<PhoneticProperties>& sst_phonetic_props) {
+  PassthroughSharedStringRecorder recorder(sst_entries, sst_phonetic, sst_phonetic_props);
+  ByteSpan cursor{body.data(), body.size()};
+  while (cursor.size > 0) {
+    auto rec = read_record(cursor);
+    if (!rec || static_cast<XlsbRecordType>(rec.value().type) == XlsbRecordType::BrtEndSheetData) {
+      break;
+    }
+    if (static_cast<XlsbRecordType>(rec.value().type) != XlsbRecordType::BrtCellIsst) {
+      continue;
+    }
+    ByteSpan p = rec.value().payload;
+    if (!ReadCellHeader(p)) {
+      continue;
+    }
+    if (const auto isst = read_u32(p)) {
+      recorder.note(isst.value());
+    }
+  }
+  return recorder.take();
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

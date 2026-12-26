@@ -101,11 +101,6 @@ void SharedStrings::pin(std::uint32_t index, std::string_view text, const std::v
   index_.emplace(SharedStringKey(text, phonetic, phonetic_props), index);
 }
 
-namespace {
-
-/// Pins the strings an opaque sheet's verbatim part names through `t="s"` cells at the indices it stores, each with the
-/// source table's text as read, so the part still resolves against the rebuilt table. An index past the source table
-/// is reserved: the table never grows to it.
 void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedStrings& table) {
   const PassthroughPart* part = ooxml::find_passthrough_part(workbook, sheet.opaque_ooxml_part_path());
   if (part == nullptr) {
@@ -121,8 +116,6 @@ void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedS
     }
   }
 }
-
-}  // namespace
 
 SharedStrings BuildSharedStrings(const Workbook& workbook) {
   SharedStrings strings;

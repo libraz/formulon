@@ -1255,6 +1255,19 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
 
   sort_passthrough_parts(unknown_parts);
   mark_model_derived_parts(wb, unknown_parts);
+  // A macro or dialog sheet part an .xlsb save keeps names shared strings by the source table's indices.
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    const Sheet& sheet = wb.sheet(i);
+    if (!sheet.is_opaque_ooxml_sheet() || IsKeptOpaqueSheet(sheet)) {
+      continue;
+    }
+    const auto part = std::find_if(unknown_parts.begin(), unknown_parts.end(), [&sheet](const PassthroughPart& p) {
+      return p.path == sheet.opaque_ooxml_part_path();
+    });
+    if (part != unknown_parts.end()) {
+      part->shared_strings = RecordSheetSharedStrings(part->bytes, sst_entries, sst_phonetic, sst_phonetic_props);
+    }
+  }
 
   if (dropped_part_count != 0U) {
     StructuredLog("xlsb.package.parts_dropped")

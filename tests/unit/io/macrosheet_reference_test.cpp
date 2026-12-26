@@ -490,6 +490,46 @@ TEST(MacroSheetReference, AnXlsbSaveOfAnXlsbMacroSheetAddsNoSharedString) {
   EXPECT_EQ(sst[0], sst[1]);
 }
 
+// An .xlsb save pins the shared strings a kept macro sheet part names at the indices it stores, so a string added
+// elsewhere takes the next free slot and the part still reads its own text.
+TEST(MacroSheetReference, AnXlsbSaveKeepsTheSharedStringsAKeptMacroSheetNames) {
+  const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
+  auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  wb.sheet(0).set_cell_text(0U, 0U, "new");
+  auto saved = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto back = io::xlsb::read_xlsb(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const Workbook& reopened = back.value().workbook;
+  EXPECT_EQ(reopened.sheet(0).resolve_cell_value(0U, 0U), Value::text("new"));
+  EXPECT_EQ(reopened.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt"));
+}
+
+// An index a kept .xlsb macro sheet part names past the source table is reserved: strings added on save skip it, and
+// the cell reads an empty string once the table grows past it. Row 0 holds an Isst 0 at A1 and an Isst 3 at B1.
+TEST(MacroSheetReference, AnXlsbSaveDoesNotGiveAReservedIndexToAnAddedString) {
+  const std::vector<std::uint8_t> body = {
+      0x00, 0x04, 0x00, 0x00, 0x00, 0x00,                                                   // BrtRowHdr row 0
+      0x07, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,   // BrtCellIsst A1 0
+      0x07, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00};  // BrtCellIsst B1 3
+  auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  for (std::uint32_t row = 0; row < 3U; ++row) {
+    wb.sheet(0).set_cell_text(row, 0U, std::string(1, static_cast<char>('a' + row)));
+  }
+  auto saved = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto back = io::xlsb::read_xlsb(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const Workbook& reopened = back.value().workbook;
+  EXPECT_EQ(reopened.sheet(0).resolve_cell_value(2U, 0U), Value::text("c"));
+  EXPECT_EQ(reopened.sheet(1).resolve_cell_value(0U, 0U), Value::text("txt"));
+  EXPECT_EQ(reopened.sheet(1).resolve_cell_value(0U, 1U), Value::text(""));
+}
+
 // A macro sheet record that does not decode is passed over and a stream that stops framing ends the read: the load
 // keeps the values before and around it. Row 0 holds an Isst past the one-entry table at A1 and an RK 7 at B1, then
 // a record whose length runs past the part.

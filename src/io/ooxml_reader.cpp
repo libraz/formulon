@@ -24,7 +24,6 @@
 #include <cstdint>
 #include <cstring>
 #include <deque>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -873,31 +872,16 @@ static void RecordOpaqueSheetStrings(const Workbook& wb, const SharedStringTable
     if (part == parts.end() || !load_xml_part(doc, part->bytes, "ooxml_reader", path, kNsSpreadsheetMl)) {
       continue;
     }
-    std::map<std::uint32_t, PassthroughSharedString> named;
+    PassthroughSharedStringRecorder recorder(sst.entries, sst.phonetic_for_entries, sst.phonetic_props_for_entries);
     for (const pugi::xml_node row : doc.document_element().child("sheetData").children("row")) {
       for (const pugi::xml_node c : row.children("c")) {
         std::uint32_t index = 0;
-        if (std::string_view(c.attribute("t").value()) != "s" || !parse_xsd_nonneg_int(c.child_value("v"), &index)) {
-          continue;
-        }
-        const auto [it, added] = named.try_emplace(index);
-        PassthroughSharedString& entry = it->second;
-        ++entry.references;
-        if (added) {
-          entry.index = index;
-          if (index < sst.entries.size()) {
-            entry.resolved = true;
-            entry.text = std::string(sst.entries[index]);
-            entry.phonetic = sst.phonetic_for_entries[index];
-            entry.phonetic_props = sst.phonetic_props_for_entries[index];
-          }
+        if (std::string_view(c.attribute("t").value()) == "s" && parse_xsd_nonneg_int(c.child_value("v"), &index)) {
+          recorder.note(index);
         }
       }
     }
-    part->shared_strings.clear();
-    for (auto& [index, entry] : named) {
-      part->shared_strings.push_back(std::move(entry));
-    }
+    part->shared_strings = recorder.take();
   }
 }
 

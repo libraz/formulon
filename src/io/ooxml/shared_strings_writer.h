@@ -14,6 +14,7 @@
 #include "phonetic.h"
 
 namespace formulon {
+class Sheet;
 class Workbook;
 namespace io {
 
@@ -51,6 +52,11 @@ class SharedStrings {
   std::set<std::uint32_t> reserved_;
   std::unordered_map<std::string, std::uint32_t> index_;
 };
+
+/// Pins the strings an opaque sheet's verbatim part names at the indices it stores, each with the source table's text
+/// as its reader recorded it, so the part still resolves against the rebuilt table. An index past the source table is
+/// reserved: the table never grows to it. Called for each sheet whose part a save keeps, before any `intern`.
+void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedStrings& table);
 
 /// Interning key shared by the OOXML and XLSB string tables. Two cells
 /// share an entry only when both their surface text and their full run

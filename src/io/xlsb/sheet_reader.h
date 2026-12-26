@@ -20,6 +20,7 @@
 #include "io/rich_value_errors.h"
 #include "io/rich_values.h"
 #include "io/xlsb/ptg_reader.h"
+#include "passthrough_part.h"
 #include "phonetic.h"
 #include "protection.h"
 #include "sheet.h"
@@ -183,6 +184,14 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
     std::vector<DeferredSpillAnchor>* deferred = nullptr,
     std::optional<std::size_t> verbatim_value_entries = std::nullopt,
     std::uint64_t max_cell_bytes = kMaxSheetLoadCellBytes);
+
+/// The shared-string items a kept sheet part's `BrtCellIsst` records name, one per index in ascending order, each with
+/// its reference count and the source table's text when the index is inside it. A stream that stops framing ends the
+/// walk, and a record too short to hold an index is passed over.
+std::vector<PassthroughSharedString> RecordSheetSharedStrings(
+    const std::vector<std::uint8_t>& body, const std::vector<std::string_view>& sst_entries,
+    const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
+    const std::vector<PhoneticProperties>& sst_phonetic_props);
 
 /// Decodes the stored values of a macro sheet's binary part into `wb.sheet(sheet_index)`, the form the .xlsx reader
 /// loads for one: each cell's literal or cached formula value and its xf, no formula and no sheet feature. A record

@@ -27,8 +27,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -47,6 +49,54 @@ struct PassthroughSharedString {
   std::string text;
   std::vector<PhoneticRun> phonetic;
   PhoneticProperties phonetic_props;
+};
+
+/// Collects the `PassthroughSharedString` list of one verbatim sheet part from the indices its cells store, each
+/// resolved against the source table the reader loaded (`texts`, with its parallel phonetic tables).
+class PassthroughSharedStringRecorder {
+ public:
+  PassthroughSharedStringRecorder(const std::vector<std::string_view>& texts,
+                                  const std::vector<std::vector<PhoneticRun>>& phonetic,
+                                  const std::vector<PhoneticProperties>& phonetic_props)
+      : texts_(texts), phonetic_(phonetic), phonetic_props_(phonetic_props) {}
+
+  /// Counts one cell storing `index`.
+  void note(std::uint32_t index) {
+    const auto [it, added] = named_.try_emplace(index);
+    PassthroughSharedString& entry = it->second;
+    ++entry.references;
+    if (!added) {
+      return;
+    }
+    entry.index = index;
+    if (index < texts_.size()) {
+      entry.resolved = true;
+      entry.text = std::string(texts_[index]);
+      if (index < phonetic_.size()) {
+        entry.phonetic = phonetic_[index];
+      }
+      if (index < phonetic_props_.size()) {
+        entry.phonetic_props = phonetic_props_[index];
+      }
+    }
+  }
+
+  /// The noted indices, ascending.
+  std::vector<PassthroughSharedString> take() {
+    std::vector<PassthroughSharedString> out;
+    out.reserve(named_.size());
+    for (auto& kv : named_) {
+      out.push_back(std::move(kv.second));
+    }
+    named_.clear();
+    return out;
+  }
+
+ private:
+  const std::vector<std::string_view>& texts_;
+  const std::vector<std::vector<PhoneticRun>>& phonetic_;
+  const std::vector<PhoneticProperties>& phonetic_props_;
+  std::map<std::uint32_t, PassthroughSharedString> named_;
 };
 
 /// One Override-listed part the reader did not consume.

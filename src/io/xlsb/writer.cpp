@@ -340,6 +340,11 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   const HostFunctionRecalc host = workbook_host_recalc(workbook);
 
   SharedStrings sst;
+  for (std::size_t i = 0; i < sheet_count; ++i) {
+    if (is_retained_binary_sheet(workbook.sheet(i))) {
+      PinOpaqueSheetStrings(workbook, workbook.sheet(i), sst);
+    }
+  }
   // The pivot plan decides which blocked pivots keep their anchor's rich value, so it precedes the metadata plan.
   std::unordered_set<std::string> taken_paths;
   for (const PassthroughPart& part : workbook.passthrough_parts()) {
