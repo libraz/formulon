@@ -28,6 +28,7 @@
 #include "io/sparkline_groups.h"
 #include "io/xlsb/external_link_writer.h"
 #include "io/xlsb/frt_records.h"
+#include "io/xlsb/name_record_flags.h"
 #include "io/xlsb/protection_records.h"
 #include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/ptg_writer.h"
@@ -908,28 +909,30 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
   const bool is_placeholder = is_param || is_future_fn || is_function_value;
   std::uint32_t flags;
   std::string_view text(name);
+  // Every placeholder is a hidden fFutureFunction macro name.
+  constexpr std::uint32_t kPlaceholder = kBrtNameFlagFutureFunction | kBrtNameFlagProc | kBrtNameFlagHidden;
   if (is_param) {
-    flags = 0x00020019U;
+    flags = kPlaceholder | kBrtNameFlagCalcExp;
   } else if (is_function_value) {
-    flags = 0x00020009U;
+    flags = kPlaceholder;
   } else if (is_future_fn) {
-    flags = 0x0002000bU;
+    flags = kPlaceholder | kBrtNameFlagFunc;
   } else {
-    flags = hidden ? 0x00000001U : 0x00000000U;
-    flags |= (static_cast<std::uint32_t>(function_group) & 0x1FFU) << 6U;  // fGrp
+    flags = hidden ? kBrtNameFlagHidden : 0U;
+    flags |= (static_cast<std::uint32_t>(function_group) & kBrtNameGroupMask) << kBrtNameGroupShift;
     if (macro_kind != NameMacroKind::kNone) {
-      flags |= 0x00000008U;                                                // fProc
-      flags |= macro_kind == NameMacroKind::kFunction ? 0x00000002U : 0U;  // fFunc
-      flags |= macro_future_function ? 0x00020000U : 0U;                   // fFutureFunction
+      flags |= kBrtNameFlagProc;
+      flags |= macro_kind == NameMacroKind::kFunction ? kBrtNameFlagFunc : 0U;
+      flags |= macro_future_function ? kBrtNameFlagFutureFunction : 0U;
     }
     // A built-in is stored as its English name with fBuiltin, without the `_xlnm.` prefix.
     text = RecordNameText(name);
     if (text.size() != name.size()) {
-      flags |= 0x00000020U;  // fBuiltin
+      flags |= kBrtNameFlagBuiltin;
     }
   }
   if (is_placeholder && calc_exp.has_value()) {
-    flags = (flags & ~0x00000010U) | (*calc_exp ? 0x00000010U : 0U);  // fCalcExp
+    flags = (flags & ~kBrtNameFlagCalcExp) | (*calc_exp ? kBrtNameFlagCalcExp : 0U);
   }
   std::vector<std::uint8_t> p;
   emit_u32(p, flags);  // grbit (flags word)

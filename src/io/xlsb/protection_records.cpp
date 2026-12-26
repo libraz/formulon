@@ -12,6 +12,7 @@
 #include "io/protection_xml.h"
 #include "io/sqref_text.h"
 #include "io/xlsb/cf_x14_link.h"
+#include "io/xlsb/frt_formula.h"
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
@@ -375,10 +376,6 @@ Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const
 
 namespace {
 
-// FRTHeader flags (fSqref) and FRTSqref flags (fDoAdjust) of BrtRangeProtection14.
-constexpr std::uint32_t kFrtHeaderSqref = 2U;
-constexpr std::uint32_t kFrtSqrefDoAdjust = 2U;
-
 bool ReadSqRfx(ByteSpan& p, std::vector<MergeRange>& out, std::size_t max_count) {
   auto count = read_u32(p);
   if (!count || count.value() == 0U || count.value() > max_count || p.size / 16U < count.value()) {
@@ -448,8 +445,8 @@ RangeProtectionRead DecodeRangeProtection14(ByteSpan payload, ProtectedRange& ou
   auto flags = read_u32(p);
   auto sqrefs = read_u32(p);
   auto sqref_flags = read_u32(p);
-  if (!flags || flags.value() != kFrtHeaderSqref || !sqrefs || sqrefs.value() != 1U || !sqref_flags ||
-      sqref_flags.value() != kFrtSqrefDoAdjust) {
+  if (!flags || flags.value() != kFrtHeaderSqrefs || !sqrefs || sqrefs.value() != 1U || !sqref_flags ||
+      sqref_flags.value() != kFrtItemFlags) {
     return RangeProtectionRead::kUndecodable;
   }
   std::vector<MergeRange> ranges;
@@ -619,9 +616,9 @@ Expected<void, Error> add_range_protections14(std::vector<std::uint8_t>& records
       continue;
     }
     std::vector<std::uint8_t> payload;
-    emit_u32(payload, kFrtHeaderSqref);
+    emit_u32(payload, kFrtHeaderSqrefs);
     emit_u32(payload, 1U);
-    emit_u32(payload, kFrtSqrefDoAdjust);
+    emit_u32(payload, kFrtItemFlags);
     EmitRects(payload, fields.rects);
     emit_u16(payload, fields.pwd);
     EmitTitle(payload, range.name, fields.descriptor);

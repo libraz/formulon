@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <optional>
 
+#include "io/xlsb/frt_formula.h"
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
@@ -23,7 +24,6 @@ constexpr std::uint16_t kBeginSlicerCacheId = 1072;
 constexpr std::uint16_t kEndSlicerCacheId = 1073;
 constexpr std::uint16_t kTableSlicerCacheIds = 2075;
 constexpr std::uint16_t kTableSlicerCacheId = 2076;
-constexpr std::uint32_t kFrtRelId = 0x08U;
 
 // FRTWORKBOOK blocks in grammar order, by the record that opens each.
 constexpr std::array<std::uint16_t, 15> kBookFrtOrder = {
@@ -38,7 +38,7 @@ std::size_t Rank(std::uint16_t first) {
 /// The relationship id of an FRTHeader carrying only fRelID, and the offset
 /// past it.
 std::optional<std::string> RelId(ByteSpan p, std::size_t& rest) {
-  if (p.size < 6U || load_u32(p.data) != kFrtRelId) {
+  if (p.size < 6U || load_u32(p.data) != kFrtHeaderRelIds) {
     return std::nullopt;
   }
   const std::size_t cch = static_cast<std::size_t>(load_u16(p.data + 4));
@@ -59,7 +59,7 @@ std::optional<std::string> RelId(ByteSpan p, std::size_t& rest) {
 
 std::vector<std::uint8_t> WithRelId(ByteSpan p, std::size_t rest, const std::string& id) {
   std::vector<std::uint8_t> out;
-  emit_u32(out, kFrtRelId);
+  emit_u32(out, kFrtHeaderRelIds);
   emit_u16(out, static_cast<std::uint16_t>(id.size()));
   for (const char c : id) {
     emit_u16(out, static_cast<std::uint16_t>(static_cast<unsigned char>(c)));

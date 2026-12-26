@@ -29,13 +29,11 @@ namespace xlsb {
 namespace {
 
 constexpr std::size_t kBookViewGuidOffset = 24;
-constexpr std::size_t kGuidSize = 16;
-
-using Guid = std::array<std::uint8_t, kGuidSize>;
+using Guid = std::array<std::uint8_t, kGuidBytes>;
 
 Guid GuidAt(const std::uint8_t* data) {
   Guid guid{};
-  std::memcpy(guid.data(), data, kGuidSize);
+  std::memcpy(guid.data(), data, kGuidBytes);
   return guid;
 }
 
@@ -47,7 +45,7 @@ std::set<Guid> SheetViewGuids(const Workbook& workbook) {
     for (const std::vector<std::uint8_t>* slot :
          {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
       for (const FramedRecord& rec : split_records(*slot)) {
-        if (rec.type == kBrtBeginUserShView && rec.payload.size >= kGuidSize) {
+        if (rec.type == kBrtBeginUserShView && rec.payload.size >= kGuidBytes) {
           guids.insert(GuidAt(rec.payload.data));
         }
       }
@@ -244,7 +242,7 @@ RecordCustomViewPlan plan_record_custom_views(const Workbook& workbook) {
   std::vector<DecodedView> books;
   for (const FramedRecord& rec : split_records(book)) {
     DecodedView view;
-    if (rec.type == kBrtUserBookView && rec.payload.size >= kBookViewGuidOffset + kGuidSize) {
+    if (rec.type == kBrtUserBookView && rec.payload.size >= kBookViewGuidOffset + kGuidBytes) {
       view.guid = GuidAt(rec.payload.data + kBookViewGuidOffset);
       view.xml = decode_book_view(rec.payload);
     }
@@ -257,7 +255,7 @@ RecordCustomViewPlan plan_record_custom_views(const Workbook& workbook) {
     readable = SheetRecordViews(workbook.sheet(i).xlsb_tail(), &views) && readable;
     for (const auto& [records, slot] : views) {
       DecodedView view;
-      if (records.front().payload.size >= kGuidSize) {
+      if (records.front().payload.size >= kGuidBytes) {
         view.guid = GuidAt(records.front().payload.data);
         view.xml = decode_sheet_view(records, *slot);
       }
@@ -324,7 +322,7 @@ std::size_t splice_book_user_views(std::vector<std::uint8_t>& workbook_bin, cons
   std::size_t dropped = 0;
   const std::set<Guid> sheet_views = retained.empty() ? std::set<Guid>{} : SheetViewGuids(workbook);
   for (const FramedRecord& rec : split_records(retained)) {
-    if (rec.payload.size >= kBookViewGuidOffset + kGuidSize &&
+    if (rec.payload.size >= kBookViewGuidOffset + kGuidBytes &&
         sheet_views.count(GuidAt(rec.payload.data + kBookViewGuidOffset)) != 0U) {
       append_record(block, retained, rec);
     } else {

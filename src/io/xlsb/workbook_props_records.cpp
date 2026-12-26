@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "io/xlsb/frt_records.h"
+#include "io/xlsb/guid_text.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_escape.h"
@@ -273,7 +274,6 @@ XlsbCalcProps calc_props_for_save(const Workbook& workbook) {
 }
 
 bool decode_file_version(ByteSpan payload, std::string& xml) {
-  constexpr std::size_t kGuidBytes = 16U;
   if (payload.size < kGuidBytes) {
     return false;
   }

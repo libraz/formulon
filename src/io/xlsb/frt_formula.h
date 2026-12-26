@@ -23,8 +23,10 @@ namespace io {
 namespace xlsb {
 
 /// FRTHeader flag bits ([MS-XLSB] 2.5.61).
+inline constexpr std::uint32_t kFrtHeaderRefs = 0x01U;
 inline constexpr std::uint32_t kFrtHeaderSqrefs = 0x02U;
 inline constexpr std::uint32_t kFrtHeaderFormulas = 0x04U;
+inline constexpr std::uint32_t kFrtHeaderRelIds = 0x08U;
 /// The FRTFormula / FRTSqref flag word Excel writes (fDoAdjust / reserved2).
 inline constexpr std::uint32_t kFrtItemFlags = 0x02U;
 

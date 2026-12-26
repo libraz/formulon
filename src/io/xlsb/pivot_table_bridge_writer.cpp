@@ -361,7 +361,7 @@ bool WriteAutoSortScope(std::string_view xml, RawRecords& out) {
     }
     pivot_area::PivotAreaFilter filter;
     filter.field = *field;
-    filter.flags = kAreaFilterAlways | (ref.attribute("selected") ? 0U : pivot_area::kFilterSelected);
+    filter.flags = pivot_area::kFilterAlways | (ref.attribute("selected") ? 0U : pivot_area::kFilterSelected);
     for (const pugi::xml_node& x : *xs) {
       if (std::string_view(x.name()) != "x" || !OnlyAttrs(x, {"v"}) || x.first_child()) {
         return false;
@@ -405,7 +405,7 @@ bool WriteTableArea(const pivot::PivotTableArea& in, pivot_area::PivotArea& out)
     }
     pivot_area::PivotAreaFilter filter;
     filter.field = *ref.field;
-    filter.flags = kAreaFilterAlways | (ref.selected ? pivot_area::kFilterSelected : 0U);
+    filter.flags = pivot_area::kFilterAlways | (ref.selected ? pivot_area::kFilterSelected : 0U);
     filter.items = ref.items;
     filters.push_back(std::move(filter));
   }
@@ -993,10 +993,13 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
     return false;
   }
   const pivot::PivotStyleInfo& style = *table.style_info();
-  doc.style.flags = static_cast<std::uint16_t>(
-      (style.show_last_column ? kStyleLastColumn : 0U) | (style.show_row_stripes ? kStyleRowStripes : 0U) |
-      (style.show_col_stripes ? kStyleColStripes : 0U) | (style.show_row_headers ? kStyleRowHeaders : 0U) |
-      (style.show_col_headers ? kStyleColHeaders : 0U) | (host == ExcelHost::kWin365 ? kStyleFirstColumn : 0U));
+  // fFirstColumn has no `<pivotTableStyleInfo>` attribute: Windows Excel sets it on every table, Mac Excel on none.
+  doc.style.flags = static_cast<std::uint16_t>((style.show_last_column ? kStyleClientLastColumn : 0U) |
+                                               (style.show_row_stripes ? kStyleClientRowStripes : 0U) |
+                                               (style.show_col_stripes ? kStyleClientColumnStripes : 0U) |
+                                               (style.show_row_headers ? kStyleClientRowHeaders : 0U) |
+                                               (style.show_col_headers ? kStyleClientColumnHeaders : 0U) |
+                                               (host == ExcelHost::kWin365 ? kStyleClientFirstColumn : 0U));
   if (!style.name.empty()) {
     doc.style.name = style.name;
   }

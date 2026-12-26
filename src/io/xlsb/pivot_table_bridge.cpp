@@ -255,8 +255,8 @@ Expected<void, Error> ReadAutoSortScope(const RawRecords& block, std::string& ou
   out.append(" outline=\"0\" fieldPosition=\"0\"><references");
   append_xml_open_counted(out, "", area.filters->size());
   for (const pivot_area::PivotAreaFilter& ref : *area.filters) {
-    if ((ref.flags & kAreaFilterAlways) == 0U ||
-        (ref.flags & ~(kAreaFilterAlways | pivot_area::kFilterSelected)) != 0U) {
+    if ((ref.flags & pivot_area::kFilterAlways) == 0U ||
+        (ref.flags & ~(pivot_area::kFilterAlways | pivot_area::kFilterSelected)) != 0U) {
       return Unmeasured("sort scope reference flags");
     }
     out.append("<reference");
@@ -501,18 +501,18 @@ Expected<void, Error> ReadDataFields(const PivotTableDoc& doc, pivot::PivotTable
 }
 
 Expected<void, Error> ReadStyle(const SxStyleClient& in, pivot::PivotTable& table) {
-  constexpr std::uint16_t kNamed =
-      kStyleFirstColumn | kStyleLastColumn | kStyleRowStripes | kStyleColStripes | kStyleRowHeaders | kStyleColHeaders;
+  constexpr std::uint16_t kNamed = kStyleClientFirstColumn | kStyleClientLastColumn | kStyleClientRowStripes |
+                                   kStyleClientColumnStripes | kStyleClientRowHeaders | kStyleClientColumnHeaders;
   if ((in.flags & ~kNamed) != 0U || (in.name && in.name->empty())) {
     return Unmeasured("style client bits");
   }
   pivot::PivotStyleInfo info;
   info.name = in.name.value_or(std::string());
-  info.show_last_column = (in.flags & kStyleLastColumn) != 0U;
-  info.show_row_stripes = (in.flags & kStyleRowStripes) != 0U;
-  info.show_col_stripes = (in.flags & kStyleColStripes) != 0U;
-  info.show_row_headers = (in.flags & kStyleRowHeaders) != 0U;
-  info.show_col_headers = (in.flags & kStyleColHeaders) != 0U;
+  info.show_last_column = (in.flags & kStyleClientLastColumn) != 0U;
+  info.show_row_stripes = (in.flags & kStyleClientRowStripes) != 0U;
+  info.show_col_stripes = (in.flags & kStyleClientColumnStripes) != 0U;
+  info.show_row_headers = (in.flags & kStyleClientRowHeaders) != 0U;
+  info.show_col_headers = (in.flags & kStyleClientColumnHeaders) != 0U;
   table.set_style_info(std::move(info));
   return Expected<void, Error>::Ok();
 }

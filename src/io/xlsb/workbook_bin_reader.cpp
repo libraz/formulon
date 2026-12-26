@@ -15,6 +15,7 @@
 
 #include "builtin_defined_names.h"
 #include "io/xlsb/frt_records.h"
+#include "io/xlsb/name_record_flags.h"
 #include "io/xlsb/protection_records.h"
 #include "io/xlsb/ptg_reader.h"
 #include "io/xlsb/record.h"
@@ -209,14 +210,6 @@ namespace {
 /// BrtName fixed header: flags (u32), chKey (u8), itab (u32).
 constexpr std::size_t kBrtNameHeaderBytes = 9;
 constexpr std::size_t kBrtNameItabOffset = 5;
-constexpr std::uint32_t kBrtNameFlagHidden = 0x00000001U;
-constexpr std::uint32_t kBrtNameFlagFunc = 0x00000002U;
-constexpr std::uint32_t kBrtNameFlagProc = 0x00000008U;
-constexpr std::uint32_t kBrtNameFlagCalcExp = 0x00000010U;
-constexpr std::uint32_t kBrtNameFlagBuiltin = 0x00000020U;
-constexpr std::uint32_t kBrtNameFlagFutureFunction = 0x00020000U;
-constexpr std::uint32_t kBrtNameGroupShift = 6U;
-constexpr std::uint32_t kBrtNameGroupMask = 0x1FFU;
 
 struct BrtNameHeader {
   std::uint32_t flags = 0;

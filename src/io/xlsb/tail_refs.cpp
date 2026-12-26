@@ -13,6 +13,7 @@
 #include "cf/cf_rule_traits.h"
 #include "io/xlsb/cf_x14_records_internal.h"
 #include "io/xlsb/feature_formula.h"
+#include "io/xlsb/frt_formula.h"
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/ptg.h"
 #include "io/xlsb/record.h"
@@ -27,15 +28,12 @@ namespace {
 // BrtBeginWebPubItem source type of a range item.
 constexpr std::uint32_t kWebSourceRange = 4U;
 
-// Future-record header flags: a range list, plus a formula list.
-constexpr std::uint32_t kFrtRanges = 0x02U;
-constexpr std::uint32_t kFrtRangesAndFormulas = 0x06U;
 constexpr std::size_t kSqrefOffset = 12U;
 
 /// The range list of a 1046 / 1043 record in the supported shape; `rest` is
 /// the offset of whatever follows the Sqrfx.
 bool ParseRanges(const FramedRecord& rec, std::vector<MergeRange>& ranges, std::size_t& rest) {
-  const std::uint32_t want = rec.type == kBeginCondFmt14 ? kFrtRanges : kFrtRangesAndFormulas;
+  const std::uint32_t want = rec.type == kBeginCondFmt14 ? kFrtHeaderSqrefs : kFrtHeaderSqrefs | kFrtHeaderFormulas;
   if ((rec.type != kBeginCondFmt14 && rec.type != kSparkline) || rec.payload.size < kSqrefOffset ||
       load_u32(rec.payload.data) != want || load_u32(rec.payload.data + 4) != 1U) {
     return false;
@@ -226,14 +224,14 @@ bool FormulaSpans(ByteSpan p, std::vector<std::pair<std::size_t, std::size_t>>& 
     return false;
   }
   const std::uint32_t flags = load_u32(p.data);
-  if ((flags & 0x04U) == 0U) {
+  if ((flags & kFrtHeaderFormulas) == 0U) {
     return true;
   }
-  if ((flags & 0x01U) != 0U) {
+  if ((flags & kFrtHeaderRefs) != 0U) {
     return false;
   }
   ByteSpan cursor{p.data + 4, p.size - 4U};
-  if ((flags & 0x02U) != 0U) {
+  if ((flags & kFrtHeaderSqrefs) != 0U) {
     auto count = read_u32(cursor);
     if (!count) {
       return false;

@@ -638,10 +638,6 @@ FormulaRecalcFlags formula_recalc_flags(const parser::AstNode& root, const NameS
   return flags;
 }
 
-bool formula_always_calculates(const parser::AstNode& root, const NameShapes& names, HostFunctionRecalc host) {
-  return formula_recalc_flags(root, names, host).always_calculates;
-}
-
 std::vector<const parser::AstNode*> legacy_intersections(const parser::AstNode& root, const NameShapes& names) {
   std::vector<const parser::AstNode*> out;
   LegacyIntersections(names, out).walk(root, Slot{}, /*root=*/true);

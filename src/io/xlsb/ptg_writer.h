@@ -375,7 +375,7 @@ struct NameShape {
   bool calc_exp = false;
   /// The name is defined.
   bool defined = false;
-  /// Its formula is recalculated every time (`formula_always_calculates`).
+  /// Its formula is recalculated every time (`FormulaRecalcFlags::always_calculates`).
   bool always_calculates = false;
   /// Its formula calls a registered host function.
   bool calls_registered_host = false;
@@ -413,16 +413,12 @@ std::vector<const parser::AstNode*> function_value_refs(const parser::AstNode& r
 /// or it refers anywhere to a defined name `names` says carries it.
 bool name_sets_calc_exp(const parser::AstNode& root, const NameShapes& names);
 
-/// True when Excel 365 recalculates the formula `root` every time, and so
-/// stores it with `ca="1"` in .xlsx: it calls a volatile function,
-/// one that is neither built in nor defined, or a reference (`A1(1)`), or
-/// refers to a defined name whose formula `names` says is recalculated every
-/// time. A registered host adds an always-calculate cause when it is marked
-/// `recalc_always`; the non-host causes remain in effect.
-bool formula_always_calculates(const parser::AstNode& root, const NameShapes& names, HostFunctionRecalc host);
-
 /// Formula recalc properties consumed by stored-cell metadata.
 struct FormulaRecalcFlags {
+  /// Excel 365 recalculates the formula every time, and so stores it with `ca="1"` in .xlsx: it calls a volatile
+  /// function, one that is neither built in nor defined, or a reference (`A1(1)`), or refers to a defined name whose
+  /// formula `names` says is recalculated every time. A registered host adds an always-calculate cause when it is
+  /// marked `recalc_always`; the non-host causes remain in effect.
   bool always_calculates;
   bool calls_registered_host;
 };

@@ -100,18 +100,6 @@ constexpr std::uint32_t kNoItemIndex = 0xFFFFFFFFU;
 using pivot::kValuesField;
 constexpr std::uint32_t kNoPageItem = 0x001000FEU;
 
-/// BrtTableStyleClient bits. fFirstColumn has no `<pivotTableStyleInfo>`
-/// attribute: Windows Excel sets it on every table, Mac Excel on none.
-constexpr std::uint16_t kStyleFirstColumn = 0x0001;
-constexpr std::uint16_t kStyleLastColumn = 0x0002;
-constexpr std::uint16_t kStyleRowStripes = 0x0004;
-constexpr std::uint16_t kStyleColStripes = 0x0008;
-constexpr std::uint16_t kStyleRowHeaders = 0x0010;
-constexpr std::uint16_t kStyleColHeaders = 0x0020;
-
-/// BrtBeginPRFilter bit set in every Excel-saved reference, `selected` or not.
-constexpr std::uint32_t kAreaFilterAlways = 0x000001U;
-
 /// The SXView14 / SXView16 blocks of every Excel-saved part, and the table
 /// extLst `<ext>` elements the xlsx twin carries for them. Excel writes SXView14
 /// only for `hideValuesRow="1"`, and omits both it and its `<ext>` for `0`.

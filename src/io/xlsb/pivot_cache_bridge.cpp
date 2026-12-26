@@ -90,8 +90,6 @@ constexpr std::uint16_t kPNameFlags = 0x0001U;
 constexpr std::uint8_t kPNPairByIndex = 0U;
 constexpr std::uint8_t kPNPairAbsolute = 1U;
 constexpr std::uint8_t kPNPairRelative = 3U;
-/// BrtBeginPRFilter bit set in every Excel-saved reference, `selected` or not.
-constexpr std::uint32_t kFilterAlways = 0x000001U;
 
 Error Corrupt(const std::string& message) {
   return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb pivot cache: " + message, kContext);
@@ -686,8 +684,8 @@ Expected<pivot::PivotArea, Error> ReadArea(const pivot_area::PivotArea& in, cons
       return Unmeasured("pivot area with an empty references list");
     }
     for (const pivot_area::PivotAreaFilter& filter : *in.filters) {
-      if ((filter.flags & kFilterAlways) == 0U ||
-          (filter.flags & ~(kFilterAlways | pivot_area::kFilterSelected)) != 0U) {
+      if ((filter.flags & pivot_area::kFilterAlways) == 0U ||
+          (filter.flags & ~(pivot_area::kFilterAlways | pivot_area::kFilterSelected)) != 0U) {
         return Unmeasured("pivot area reference flags");
       }
       if (filter.field >= cache.fields().size()) {
@@ -1379,7 +1377,7 @@ bool WriteArea(const pivot::PivotArea& in, pivot_area::PivotArea* out) {
     }
     pivot_area::PivotAreaFilter filter;
     filter.field = *ref.field;
-    filter.flags = kFilterAlways | pivot_area::kFilterSelected;
+    filter.flags = pivot_area::kFilterAlways | pivot_area::kFilterSelected;
     for (const auto& [name, value] : ref.extra_attrs) {
       if (name != "selected" || parse_xsd_bool(value, true) || (filter.flags & pivot_area::kFilterSelected) == 0U) {
         return false;
