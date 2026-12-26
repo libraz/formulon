@@ -21,16 +21,25 @@ function interfaceBody(dts, name) {
   return null;
 }
 
+// The interfaces a declaration extends; a generic base such as `Omit<X, 'a' | 'b'>` names `X`, its first type argument.
 function interfaceBases(dts, name) {
   const m = dts.match(new RegExp(`^export interface ${name}\\b([^{]*)\\{`, 'm'));
   if (!m) return [];
   const clause = m[1].trim();
   if (!clause.startsWith('extends')) return [];
-  return clause
-    .slice('extends'.length)
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const bases = [];
+  let depth = 0;
+  let start = 'extends'.length;
+  for (let i = start; i <= clause.length; i += 1) {
+    const c = clause[i];
+    if (c === '<') depth += 1;
+    else if (c === '>') depth -= 1;
+    else if (i === clause.length || (c === ',' && depth === 0)) {
+      bases.push(clause.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  return bases.filter(Boolean).map((base) => base.match(/^\w+<\s*(\w+)/)?.[1] ?? base);
 }
 
 // [name, required] for every member, following `extends`.
@@ -206,6 +215,23 @@ function failureProbes(wb, Module, { ws, cache, pivot, shape, picture, chart }) 
     [true, () => ws.ooxml.getEffectiveStyle(-1, 0), 'SheetOoxml.getEffectiveStyle'],
   ];
 }
+
+test('the status scan follows a generic base to its first type argument', () => {
+  const dts = [
+    'export interface A {',
+    '  status: number;',
+    '}',
+    "export interface B extends Omit<A, 'x' | 'y'>, C {",
+    '  z: number;',
+    '}',
+    'export interface C {',
+    '  w: number;',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(interfaceBases(dts, 'B'), ['A', 'C']);
+  assert.deepEqual(typesWithStatus(dts), ['A', 'B']);
+});
 
 test('no declared type carries a status member', async () => {
   const dts = await readFile(path.join(pkgRoot, 'dist', 'formulon.d.ts'), 'utf8');
