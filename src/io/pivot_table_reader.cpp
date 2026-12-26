@@ -289,14 +289,25 @@ Expected<void, Error> ParseDataFields(const pugi::xml_node& parent, pivot::Pivot
     if (pugi::xml_attribute bi = df.attribute("baseItem"); bi) {
       entry.show_as_base_item = parse_xml_u32_attr(bi, 0U);
     }
+    // As on `<pivotField>`: the one `<dataField>` is found under any prefix, and an extension holding anything
+    // else is kept whole, `pivotShowAs` still read from it.
     for (pugi::xml_node ext : df.child("extLst").children("ext")) {
-      if (ext.attribute("uri").as_string() != kPivotDataFieldExtUri) {
+      if (!strings::case_insensitive_eq(ext.attribute("uri").as_string(), kPivotDataFieldExtUri)) {
         append_raw_xml(entry.raw_ext_xml, ext);
         continue;
       }
-      const pugi::xml_node x14 = ext.child("x14:dataField");
+      const pugi::xml_node x14 = child_local(ext, "dataField");
+      std::size_t elements = 0;
+      for (pugi::xml_node child = ext.first_child(); child; child = child.next_sibling()) {
+        elements += child.type() == pugi::node_element ? 1U : 0U;
+      }
       if (pugi::xml_attribute sa = x14.attribute("pivotShowAs"); sa) {
         entry.show_as = enum_from_name(kPivotShowAsX14Names, sa.as_string(), entry.show_as);
+      }
+      const bool foreign_children = std::string_view(x14.name()) != "x14:dataField" && has_element_child(x14);
+      if (!x14 || elements != 1U || foreign_children) {
+        append_raw_xml(entry.raw_ext_xml, ext);
+        continue;
       }
       capture_unknown_attrs(x14, {"pivotShowAs"}, entry.x14_attrs);
       for (pugi::xml_node child = x14.first_child(); child; child = child.next_sibling()) {

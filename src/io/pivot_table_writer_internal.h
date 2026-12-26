@@ -95,6 +95,14 @@ bool IsFieldless(const pivot::PivotTable& table);
 /// fields plus the Values marker on each axis.
 LocationDefaults ComputeLocationDefaults(const pivot::PivotTable& table);
 
+/// Offset of the start tag, inside the extension of `raw_ext_xml` whose URI is `ext_uri` (in any case), of the first
+/// element whose local name is `element`; npos when absent.
+std::size_t FindVerbatimExtElement(std::string_view raw_ext_xml, std::string_view ext_uri, std::string_view element);
+
+/// `xml` with attribute `attr` of its head start tag set to `value`, or removed when `value` is empty; every other
+/// attribute stays as captured.
+std::string WithStartTagAttr(std::string_view xml, std::string_view attr, std::string_view value);
+
 /// Emits one `<pivotField>` (see the definition); `trailing` is what follows its `<items>`.
 void AppendPivotField(std::string& out, const pivot::PivotField& field, const std::vector<pivot::PivotItem>& items,
                       pivot::PivotLayout layout, bool used_as_data, bool measure_filter, const std::string& trailing);

@@ -2156,6 +2156,110 @@ TEST(PivotTableOptionsRoundTrip, AltTextIsAddedToAnExtLstWithoutTheTableExtensio
   EXPECT_EQ(written.find("<extLst"), written.rfind("<extLst")) << written;
 }
 
+std::size_t CountOf(const std::string& text, std::string_view needle) {
+  std::size_t n = 0;
+  for (std::size_t at = text.find(needle); at != std::string::npos; at = text.find(needle, at + 1U)) {
+    ++n;
+  }
+  return n;
+}
+
+constexpr std::string_view kX14NsDecl = " xmlns:p14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"";
+
+// A table whose kept tail holds the x14 table extension `element`, under the prefix it spells.
+pivot::PivotTable TableWithTableExt(std::string_view element) {
+  pivot::PivotTable table;
+  std::string& tail = table.mutable_raw_passthrough_xml();
+  tail.append("<extLst><ext uri=\"{962EF5D1-5CA2-4c93-8EF4-DBF5C05439D2}\"").append(kX14NsDecl).append(">");
+  tail.append(element).append("</ext></extLst>");
+  return table;
+}
+
+// Alt text goes onto the x14 table element under whatever prefix it is spelled with, not into a second extension.
+TEST(PivotTableOptionsRoundTrip, AltTextGoesOntoAKeptTableExtensionUnderAnyPrefix) {
+  pivot::PivotTable table = TableWithTableExt("<p14:pivotTableDefinition hideValuesRow=\"1\"/>");
+  table.set_alt_text("Alt");
+  const std::string written = write_pivot_table_definition(table);
+  EXPECT_EQ(CountOf(written, "962EF5D1"), 1U) << written;
+  EXPECT_NE(written.find("<p14:pivotTableDefinition hideValuesRow=\"1\" altText=\"Alt\"/>"), std::string::npos)
+      << written;
+}
+
+// Alt text set on an x14 table element spelling no attribute goes inside that element's start tag.
+TEST(PivotTableOptionsRoundTrip, AltTextGoesOntoATableExtensionWithoutAttributes) {
+  pivot::PivotTable table = TableWithTableExt("<p14:pivotTableDefinition/>");
+  table.set_alt_text("New");
+  const std::string written = write_pivot_table_definition(table);
+  EXPECT_EQ(CountOf(written, "962EF5D1"), 1U) << written;
+  EXPECT_NE(written.find("<p14:pivotTableDefinition altText=\"New\"/>"), std::string::npos) << written;
+}
+
+std::string DataFieldXml(std::string_view ext) {
+  std::string tail = "<dataFields count=\"1\"><dataField name=\"V\" fld=\"0\" baseField=\"0\" baseItem=\"0\">";
+  if (!ext.empty()) {
+    tail.append("<extLst>").append(ext).append("</extLst>");
+  }
+  tail.append("</dataField></dataFields>");
+  return OptionsXml("", "<pivotField dataField=\"1\"/>", tail);
+}
+
+// A table with one data field whose kept extensions are `raw_ext` and whose show-as mode is `show_as`.
+pivot::PivotTable DataFieldTable(std::string raw_ext, pivot::ShowValuesAs show_as) {
+  auto table = read_pivot_table_definition(Bytes(DataFieldXml("")));
+  EXPECT_TRUE(static_cast<bool>(table)) << table.error().message;
+  pivot::PivotTable out = std::move(table.value());
+  out.mutable_data_fields()[0].raw_ext_xml = std::move(raw_ext);
+  out.mutable_data_fields()[0].show_as = show_as;
+  return out;
+}
+
+std::string DataFieldExt(std::string_view body) {
+  std::string ext = "<ext uri=\"{E15A36E0-9728-4e99-A89B-3F7291B0FE68}\"";
+  ext.append(kX14NsDecl).append(">").append(body).append("</ext>");
+  return ext;
+}
+
+// The data-field extension URI is matched without regard to case, as Excel matches it; written back once.
+TEST(PivotTableWriter, ALowercaseDataFieldExtensionUriKeepsItsShowAsMode) {
+  const std::string ext =
+      "<ext uri=\"{e15a36e0-9728-4e99-a89b-3f7291b0fe68}\" xmlns:x14=\"http://schemas.microsoft.com/office/"
+      "spreadsheetml/2009/9/main\"><x14:dataField pivotShowAs=\"rankAscending\"/></ext>";
+  auto table = read_pivot_table_definition(Bytes(DataFieldXml(ext)));
+  ASSERT_TRUE(static_cast<bool>(table)) << table.error().message;
+  ASSERT_EQ(table.value().data_fields().size(), 1U);
+  EXPECT_EQ(table.value().data_fields()[0].show_as, pivot::ShowValuesAs::RankAscending);
+  const std::string written = write_pivot_table_definition(table.value());
+  EXPECT_EQ(CountOf(written, "E15A36E0") + CountOf(written, "e15a36e0"), 1U) << written;
+}
+
+// A kept extension holding more than its `<dataField>` stays whole, and its `pivotShowAs` follows an edit.
+TEST(PivotTableWriter, AVerbatimDataFieldExtensionFollowsAShowAsEdit) {
+  const pivot::PivotTable table = DataFieldTable(
+      DataFieldExt("<p14:dataField pivotShowAs=\"rankAscending\"/><p14:other/>"), pivot::ShowValuesAs::RankDescending);
+  const std::string written = write_pivot_table_definition(table);
+  EXPECT_EQ(CountOf(written, "E15A36E0"), 1U) << written;
+  EXPECT_NE(written.find("<p14:dataField pivotShowAs=\"rankDescending\"/><p14:other/>"), std::string::npos) << written;
+}
+
+// A show-as edit sets the attribute on an attributeless `<dataField>`, not on the sibling after it.
+TEST(PivotTableWriter, AShowAsEditStaysOnAnAttributelessDataFieldElement) {
+  const pivot::PivotTable table =
+      DataFieldTable(DataFieldExt("<p14:dataField/><p14:other a=\"1\"/>"), pivot::ShowValuesAs::RankDescending);
+  const std::string written = write_pivot_table_definition(table);
+  EXPECT_NE(written.find("<p14:dataField pivotShowAs=\"rankDescending\"/><p14:other a=\"1\"/>"), std::string::npos)
+      << written;
+}
+
+// The search for the data-field element stops at the end of its own extension.
+TEST(PivotTableWriter, AShowAsEditLeavesALaterExtensionUntouched) {
+  const std::string later =
+      "<ext uri=\"{00000000-0000-0000-0000-000000000000}\"><q:dataField xmlns:q=\"urn:q\" a=\"1\"/></ext>";
+  const pivot::PivotTable table =
+      DataFieldTable(DataFieldExt("<p14:other/>") + later, pivot::ShowValuesAs::RankDescending);
+  const std::string written = write_pivot_table_definition(table);
+  EXPECT_NE(written.find(later), std::string::npos) << written;
+}
+
 TEST(PivotTableOptionsRoundTrip, RootAttributesFollowExcelsOrder) {
   pivot::PivotTable table;
   table.set_auto_formatting(true);

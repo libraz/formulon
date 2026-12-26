@@ -84,11 +84,11 @@ struct StartTagAttr {
   std::string_view value;
 };
 
-/// Scans the attributes of the start tag in `xml`, quoted either way.
+/// Scans the attributes of the start tag in `xml`, quoted either way; the scan starts at the end of the tag's name.
 StartTagAttr FindStartTagAttr(std::string_view xml, std::string_view attr) {
   constexpr std::string_view kSpace = " \t\r\n";
   StartTagAttr found;
-  std::size_t pos = xml.find_first_of(kSpace);
+  std::size_t pos = xml.find_first_of(" \t\r\n/>", 1);
   while (pos < xml.size()) {
     const std::size_t name_begin = xml.find_first_not_of(kSpace, pos);
     if (name_begin == std::string_view::npos || xml[name_begin] == '/' || xml[name_begin] == '>') {
@@ -147,36 +147,15 @@ std::string WithStartTagFlag(std::string_view xml, std::string_view attr, bool v
 /// x14 field extension set to `fill_down`; unchanged when that extension or
 /// element is absent.
 std::string WithVerbatimFillDownLabels(const std::string& raw_ext_xml, bool fill_down) {
-  const std::string_view ext_uri(kPivotFieldExtUri);
-  std::size_t uri = std::string::npos;
-  for (std::size_t at = 0; at + ext_uri.size() <= raw_ext_xml.size(); ++at) {
-    if (strings::case_insensitive_eq(std::string_view(raw_ext_xml).substr(at, ext_uri.size()), ext_uri)) {
-      uri = at;
-      break;
-    }
-  }
-  if (uri == std::string::npos) {
+  const std::size_t lt = FindVerbatimExtElement(raw_ext_xml, kPivotFieldExtUri, "pivotField");
+  if (lt == std::string::npos) {
     return raw_ext_xml;
   }
-  for (std::size_t lt = raw_ext_xml.find('<', uri); lt != std::string::npos; lt = raw_ext_xml.find('<', lt + 1)) {
-    const std::size_t name_end = raw_ext_xml.find_first_of(" \t\r\n/>", lt + 1);
-    if (name_end == std::string::npos) {
-      break;
-    }
-    const std::string_view name(raw_ext_xml.data() + lt + 1, name_end - lt - 1);
-    if (name == "/ext" || (!name.empty() && name.front() == '/' && strings::ends_with(name, ":ext"))) {
-      break;
-    }
-    if (name.substr(qname_prefix_colon(name).size()) != "pivotField") {
-      continue;
-    }
-    const std::string_view tail(raw_ext_xml.data() + lt, raw_ext_xml.size() - lt);
-    if (StartTagFlag(tail, "fillDownLabels", false) == fill_down) {
-      return raw_ext_xml;
-    }
-    return raw_ext_xml.substr(0, lt) + WithStartTagFlag(tail, "fillDownLabels", fill_down, false);
+  const std::string_view tail(raw_ext_xml.data() + lt, raw_ext_xml.size() - lt);
+  if (StartTagFlag(tail, "fillDownLabels", false) == fill_down) {
+    return raw_ext_xml;
   }
-  return raw_ext_xml;
+  return raw_ext_xml.substr(0, lt) + WithStartTagFlag(tail, "fillDownLabels", fill_down, false);
 }
 
 /// True when the field's x14 `<pivotField>` extension is generated from the
@@ -219,6 +198,50 @@ void AppendFieldExtLst(std::string& out, const pivot::PivotField& field) {
 }
 
 }  // namespace
+
+std::size_t FindVerbatimExtElement(std::string_view raw_ext_xml, std::string_view ext_uri, std::string_view element) {
+  std::size_t uri = std::string_view::npos;
+  for (std::size_t at = 0; at + ext_uri.size() <= raw_ext_xml.size(); ++at) {
+    if (strings::case_insensitive_eq(raw_ext_xml.substr(at, ext_uri.size()), ext_uri)) {
+      uri = at;
+      break;
+    }
+  }
+  if (uri == std::string_view::npos) {
+    return std::string_view::npos;
+  }
+  for (std::size_t lt = raw_ext_xml.find('<', uri); lt != std::string_view::npos; lt = raw_ext_xml.find('<', lt + 1)) {
+    // An end tag's name keeps its leading `/`.
+    const std::size_t name_from = lt + 1 < raw_ext_xml.size() && raw_ext_xml[lt + 1] == '/' ? lt + 2 : lt + 1;
+    const std::size_t name_end = raw_ext_xml.find_first_of(" \t\r\n/>", name_from);
+    if (name_end == std::string_view::npos) {
+      break;
+    }
+    const std::string_view name = raw_ext_xml.substr(lt + 1, name_end - lt - 1);
+    if (name == "/ext" || (!name.empty() && name.front() == '/' && strings::ends_with(name, ":ext"))) {
+      break;
+    }
+    if (name.substr(qname_prefix_colon(name).size()) == element) {
+      return lt;
+    }
+  }
+  return std::string_view::npos;
+}
+
+std::string WithStartTagAttr(std::string_view xml, std::string_view attr, std::string_view value) {
+  const StartTagAttr found = FindStartTagAttr(xml, attr);
+  std::string spelled;
+  if (!value.empty()) {
+    append_xml_attr(spelled, attr, value);
+  }
+  std::string out(xml);
+  if (found.begin != std::string_view::npos) {
+    out.replace(found.begin, found.end - found.begin, spelled);
+  } else if (!spelled.empty() && found.tag_end != std::string_view::npos) {
+    out.insert(found.tag_end, spelled);
+  }
+  return out;
+}
 
 /// Emits one `<pivotField>` element. Self-closing when there are no
 /// items; open/close pair otherwise.

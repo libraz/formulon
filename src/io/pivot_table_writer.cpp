@@ -39,12 +39,14 @@ using detail::AttrList;
 using detail::BoundItems;
 using detail::ComputeLocationDefaults;
 using detail::FilterFieldIndex;
+using detail::FindVerbatimExtElement;
 using detail::HasFormOverride;
 using detail::HasRawAttr;
 using detail::IsFieldless;
 using detail::LocationDefaults;
 using detail::ReEmitsSource;
 using detail::SavedColValuesPosition;
+using detail::WithStartTagAttr;
 
 /// Emits an A1 range string `"<topLeft>:<bottomRight>"` for the pivot's
 /// rectangular anchor. The reader accepts both single-cell and range
@@ -68,7 +70,9 @@ std::string EncodeA1Range(std::uint32_t row, std::uint32_t col, std::uint32_t sp
 /// alternative text and, when `hide_values_row`, the hidden caption row of the
 /// Values field.
 void AppendTableExt(std::string& out, const pivot::PivotTable& table, bool hide_values_row) {
-  out.append("<ext uri=\"{962EF5D1-5CA2-4c93-8EF4-DBF5C05439D2}\"");
+  out.append("<ext uri=\"");
+  out.append(kPivotTableExtUri);
+  out.append("\"");
   append_xml_ns_decl(out, "x14", kNsX14);
   out.append("><x14:pivotTableDefinition");
   if (!table.alt_text().empty()) {
@@ -94,17 +98,12 @@ void AppendTailWithAltText(std::string& out, const pivot::PivotTable& table) {
     out.append(tail);
     return;
   }
-  constexpr std::string_view kElement = "<x14:pivotTableDefinition";
-  if (const std::size_t at = tail.find(kElement); at != std::string::npos) {
-    const std::size_t name_end = at + kElement.size();
-    out.append(tail, 0, name_end);
-    if (!table.alt_text().empty()) {
-      append_xml_attr(out, "altText", table.alt_text());
-    }
-    if (!table.alt_text_summary().empty()) {
-      append_xml_attr(out, "altTextSummary", table.alt_text_summary());
-    }
-    out.append(tail, name_end, std::string::npos);
+  if (const std::size_t at = FindVerbatimExtElement(tail, kPivotTableExtUri, "pivotTableDefinition");
+      at != std::string::npos) {
+    const std::string_view element(tail.data() + at, tail.size() - at);
+    out.append(tail, 0, at);
+    out.append(WithStartTagAttr(WithStartTagAttr(element, "altText", table.alt_text()), "altTextSummary",
+                                table.alt_text_summary()));
     return;
   }
   if (const std::size_t close = tail.rfind("</extLst>"); close != std::string::npos) {
@@ -266,7 +265,10 @@ void AppendDataFields(std::string& out, const std::vector<pivot::PivotDataField>
     append_xml_attr_uint(out, "baseItem", df.show_as_base_item.value_or(0U));
     // The show-as extension carries the x14 mode plus whatever else the
     // source's `<x14:dataField>` held.
-    const bool x14_ext = !x14_show_as.empty() || !df.x14_attrs.empty() || !df.x14_children_xml.empty();
+    // An extension the reader kept verbatim stays the one copy; its `pivotShowAs` follows the model.
+    const std::size_t verbatim_x14 = FindVerbatimExtElement(df.raw_ext_xml, kPivotDataFieldExtUri, "dataField");
+    const bool x14_ext = verbatim_x14 == std::string::npos &&
+                         (!x14_show_as.empty() || !df.x14_attrs.empty() || !df.x14_children_xml.empty());
     if (!x14_ext && df.raw_ext_xml.empty()) {
       out.append("/>");
       continue;
@@ -291,7 +293,12 @@ void AppendDataFields(std::string& out, const std::vector<pivot::PivotDataField>
         out.append("</x14:dataField></ext>");
       }
     }
-    out.append(df.raw_ext_xml);
+    if (verbatim_x14 == std::string::npos) {
+      out.append(df.raw_ext_xml);
+    } else {
+      out.append(df.raw_ext_xml, 0, verbatim_x14);
+      out.append(WithStartTagAttr(std::string_view(df.raw_ext_xml).substr(verbatim_x14), "pivotShowAs", x14_show_as));
+    }
     out.append("</extLst></dataField>");
   }
   out.append("</dataFields>");

@@ -97,6 +97,9 @@ inline constexpr std::array<EnumName, 6> kPivotShowAsX14Names = {{
 /// `<ext uri>` of the extension carrying `kPivotShowAsX14Names`.
 inline constexpr std::string_view kPivotDataFieldExtUri = "{E15A36E0-9728-4e99-A89B-3F7291B0FE68}";
 
+/// `<ext uri>` of the extension carrying the table's x14 `<pivotTableDefinition>`.
+inline constexpr std::string_view kPivotTableExtUri = "{962EF5D1-5CA2-4c93-8EF4-DBF5C05439D2}";
+
 /// `<rangePr groupBy="...">` spellings.
 inline constexpr std::array<EnumName, 8> kPivotGroupByNames = {{
     {pivot::GroupBy::Range, "range"},
