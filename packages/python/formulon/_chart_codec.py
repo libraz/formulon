@@ -11,7 +11,16 @@ import struct
 from typing import Dict, List, Mapping, Optional, Union
 
 from . import _structs as S
-from ._c import LIB, _argument_message, _require_bool, _require_number, _sint, _uint
+from ._c import (
+    LIB,
+    _argument_message,
+    _require_bool,
+    _require_number,
+    _require_record,
+    _require_sequence,
+    _sint,
+    _uint,
+)
 from ._chart_records import (
     ChartAreaPaint,
     ChartAxis,
@@ -387,25 +396,31 @@ def _encode_labels_patch(patch: Mapping, scope: _ArgScope, path: str = "labels")
 def _data_source_spec(value: object, key: str, scope: _ArgScope) -> Dict[str, object]:
     """Encode a series input as an ``fm_chart_data_source_spec_t``.
 
-    The input is reference text, a :class:`ChartDataSourceFieldsInput` (an omitted ``formula`` reading as ``""``, an
-    omitted ``literal`` as no points) or a :class:`ChartDataSource`.
+    The input is reference text, a :class:`ChartDataSourceFieldsInput` or a :class:`ChartDataSource`; a ``REF``
+    source needs its ``formula`` and a ``LITERAL`` source its ``literal``, and a field the kind does not use is
+    not read.
     """
     if isinstance(value, str):
         return {"kind": ChartSourceKind.REF, "formula": scope.cstr(value, path=key)}
-    if not isinstance(value, (ChartDataSourceFieldsInput, ChartDataSource)):
-        raise TypeError(
-            _argument_message(key, "must be a str, a ChartDataSourceFieldsInput, a ChartDataSource or None")
-        )
-    fields_input = isinstance(value, ChartDataSourceFieldsInput)
+    _require_record(
+        value,
+        (ChartDataSourceFieldsInput, ChartDataSource),
+        key,
+        "str, a ChartDataSourceFieldsInput, a ChartDataSource or None",
+    )
     kind = _enum(ChartSourceKind, _sint(value.kind, f"{key}.kind"))
-    formula = "" if fields_input and value.formula is None else value.formula
-    if not isinstance(formula, str):
-        raise TypeError(_argument_message(f"{key}.formula", "must be a string"))
-    if kind == ChartSourceKind.REF:
-        return {"kind": int(kind), "formula": scope.cstr(formula, path=f"{key}.formula")}
     if kind == ChartSourceKind.NONE:
         return {"kind": int(kind)}
-    points = [] if fields_input and value.literal is None else list(value.literal)
+    if kind == ChartSourceKind.REF:
+        if value.formula is None:
+            raise TypeError(_argument_message(f"{key}.formula", "is required"))
+        if not isinstance(value.formula, str):
+            raise TypeError(_argument_message(f"{key}.formula", "must be a string"))
+        return {"kind": int(kind), "formula": scope.cstr(value.formula, path=f"{key}.formula")}
+    if value.literal is None:
+        raise TypeError(_argument_message(f"{key}.literal", "is required"))
+    _require_sequence(value.literal, f"{key}.literal")
+    points = list(value.literal)
     array = scope.struct_array(S.CHART_LITERAL, len(points))
     for i, point in enumerate(points):
         is_text = isinstance(point, str)

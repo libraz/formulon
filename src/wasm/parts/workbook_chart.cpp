@@ -277,7 +277,9 @@ fm_drawing_color_t read_drawing_color(JsNarrowNumericReader& r, Arena& arena, co
 
 namespace {
 
-/// A series input: reference text (an empty one is refused), or the read-back shape `{ kind, formula, literal }`.
+/// A series input: reference text (an empty one is refused), or the record `{ kind, formula, literal }`, whose `kind`
+/// is required, as is the `formula` of a reference and the `literal` of literal points; a field the kind does not
+/// use is not read.
 fm_chart_data_source_spec_t read_source(JsNarrowNumericReader& r, Arena& arena, const val& v, const char* field) {
   fm_chart_data_source_spec_t spec{};
   if (!js_is_object_type(v)) {
@@ -290,15 +292,15 @@ fm_chart_data_source_spec_t read_source(JsNarrowNumericReader& r, Arena& arena, 
     spec.formula = arena.back().c_str();
     return spec;
   }
-  spec.kind = r.i32(v, "kind", FM_CHART_SOURCE_KIND_NONE, binding::field_path(field, "kind").c_str());
+  spec.kind = r.required_i32(v, "kind", binding::field_path(field, "kind").c_str());
   if (spec.kind == FM_CHART_SOURCE_KIND_REF) {
-    arena.push_back(r.string(v, "formula", binding::field_path(field, "formula").c_str()));
+    arena.push_back(r.required_string(v, "formula", binding::field_path(field, "formula").c_str()));
     spec.formula = arena.back().c_str();
   } else if (spec.kind == FM_CHART_SOURCE_KIND_LITERAL) {
     const std::string literal_path = binding::field_path(field, "literal");
     const val literal = r.value(v, "literal", literal_path.c_str());
     std::vector<fm_chart_literal_info_t> points;
-    if (r.ok() && js_value_present(literal) && r.require_array(literal, literal_path.c_str())) {
+    if (r.ok() && r.require_array(literal, literal_path.c_str())) {
       const uint32_t n = r.length(literal, literal_path.c_str());
       for (uint32_t i = 0; i < n && r.ok(); ++i) {
         const std::string point_path = binding::element_path(literal_path, i);
@@ -343,8 +345,9 @@ fm_chart_title_t read_title(JsNarrowNumericReader& r, Arena& arena, const val& v
 void clear_unset(void* base, const WrField* f);
 
 /// Fills the zeroed patch struct at `base` from the properties of `owner`; `path` names `owner` in a rejection.
+/// On an input record (`input`), `null` on a key that does not clear reads as omitted.
 void read_patch(JsNarrowNumericReader& r, Arena& arena, const val& owner, void* base, const WrField* f,
-                const std::string& path) {
+                const std::string& path, bool input = false) {
   for (; f->key != nullptr && r.ok(); ++f) {
     const std::string label = binding::field_path(path, f->key);
     const char* const field = label.c_str();
@@ -353,6 +356,9 @@ void read_patch(JsNarrowNumericReader& r, Arena& arena, const val& owner, void* 
       continue;
     }
     const bool clear = v.isNull();
+    if (clear && !f->nullable && input) {
+      continue;
+    }
     if (clear && !f->nullable) {
       r.fail_null(field);
       break;
@@ -487,10 +493,10 @@ const uint32_t* data_or_null(const std::vector<uint32_t>& v) {
 }
 
 /// Reads `patch` (absent reads as `{}`), the argument named `param`, into `base`; false after an argument
-/// rejection.
+/// rejection. `input` reads it as an input record, as `read_patch` does.
 bool read_patch_arg(JsNarrowNumericReader& r, const val& patch, const char* param, void* base, const WrField* table,
-                    Arena& arena) {
-  read_patch(r, arena, js_object_or_empty(patch), base, table, param);
+                    Arena& arena, bool input = false) {
+  read_patch(r, arena, js_object_or_empty(patch), base, table, param, input);
   return r.ok();
 }
 
@@ -821,7 +827,7 @@ uint32_t JsWorkbook::addChartSeries(uint32_t sheet, uint32_t objectId, uint32_t 
   JsNarrowNumericReader reader("Chart.addSeries");
   Arena arena;
   fm_chart_series_patch_t p = FM_STRUCT_INIT(fm_chart_series_patch_t);
-  if (!read_patch_arg(reader, patch, "input", &p, kSeriesWr, arena)) {
+  if (!read_patch_arg(reader, patch, "input", &p, kSeriesWr, arena, /*input=*/true)) {
     return 0U;
   }
   uint32_t series_id = 0;

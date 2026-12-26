@@ -7047,13 +7047,13 @@ function serialDate(runtime, serial, date1904) {
 const CHART_SOURCE_KEYS = new Set(['name', 'categories', 'values', 'x', 'y', 'size']);
 
 /**
- * A `ChartDataSource` record as the raw layer reads it: reference text, or the record itself for a literal one. Its
- * `formula` is a string on every kind, `path` naming the record in the refusal.
+ * A `ChartDataSourceFieldsInput` record as the raw layer reads it: the reference text of a `Ref` one, which needs its
+ * `formula`, `null` for `None`, and the record itself otherwise. A field the kind does not use is not read; `path`
+ * names the record in the refusal.
  */
 function chartSourceInput(source, path) {
-  requireString(source.formula, `${path}.formula`);
-  if (source.kind === ChartSourceKind.Literal) return source;
-  return source.kind === ChartSourceKind.Ref ? source.formula : null;
+  if (source.kind === ChartSourceKind.Ref) return requireString(source.formula, `${path}.formula`);
+  return source.kind === ChartSourceKind.None ? null : source;
 }
 
 /**

@@ -1,4 +1,5 @@
-"""A chart series input carries reference text as a ``str`` on every kind, not only on a reference."""
+"""A chart series source record: ``kind`` is required, a ``REF`` source needs its ``formula`` as a ``str`` and a
+``LITERAL`` source its ``literal``, and a field the kind does not use is not read."""
 
 from __future__ import annotations
 
@@ -30,30 +31,67 @@ def _chart_book() -> "tuple[Workbook, int]":
 
 
 class ChartSeriesSourceFormulaTests(unittest.TestCase):
-    def test_a_non_string_formula_is_a_type_error_on_every_kind(self) -> None:
-        wb, oid = _chart_book()
-        with wb:
-            chart = wb.sheet(0).chart(oid)
-            before = chart.get_properties().plots[0].series
-            for kind in (ChartSourceKind.REF, ChartSourceKind.LITERAL, ChartSourceKind.NONE):
-                for formula in (42, None):
-                    with self.subTest(kind=kind, formula=formula):
-                        source = ChartDataSource(kind=kind, formula=formula, literal=[1.0])  # type: ignore[arg-type]
-                        with self.assertRaises(TypeError) as caught:
-                            chart.update_series(0, 0, values=source)
-                        self.assertIn("values.formula", str(caught.exception))
-                        self.assertEqual(chart.get_properties().plots[0].series, before)
+    def _refused(self, chart, source: object, message: str) -> None:
+        before = chart.get_properties().plots[0].series
+        with self.assertRaises(TypeError) as caught:
+            chart.update_series(0, 0, values=source)
+        self.assertEqual(str(caught.exception), message)
+        self.assertEqual(chart.get_properties().plots[0].series, before)
 
-    def test_a_series_record_with_a_non_string_formula_adds_nothing(self) -> None:
+    def test_a_reference_formula_that_is_not_a_str_is_a_type_error(self) -> None:
         wb, oid = _chart_book()
         with wb:
             chart = wb.sheet(0).chart(oid)
+            source = ChartDataSource(kind=ChartSourceKind.REF, formula=42, literal=[1.0])  # type: ignore[arg-type]
+            self._refused(chart, source, "Chart.update_series values.formula must be a string")
+
+    def test_a_reference_without_a_formula_is_refused(self) -> None:
+        wb, oid = _chart_book()
+        with wb:
+            chart = wb.sheet(0).chart(oid)
+            source = ChartDataSourceFieldsInput(kind=ChartSourceKind.REF)
+            self._refused(chart, source, "Chart.update_series values.formula is required")
             count = len(chart.get_properties().plots[0].series)
-            source = ChartDataSource(kind=ChartSourceKind.LITERAL, formula=42, literal=[1.0])  # type: ignore[arg-type]
             with self.assertRaises(TypeError) as caught:
                 chart.add_series(0, ChartSeriesInput(values=source))
-            self.assertIn("input.values.formula", str(caught.exception))
+            self.assertEqual(str(caught.exception), "Chart.add_series input.values.formula is required")
             self.assertEqual(len(chart.get_properties().plots[0].series), count)
+
+    def test_a_literal_without_its_points_is_refused(self) -> None:
+        wb, oid = _chart_book()
+        with wb:
+            chart = wb.sheet(0).chart(oid)
+            source = ChartDataSourceFieldsInput(kind=ChartSourceKind.LITERAL)
+            self._refused(chart, source, "Chart.update_series values.literal is required")
+
+    def test_a_literal_given_as_one_str_is_refused(self) -> None:
+        wb, oid = _chart_book()
+        with wb:
+            chart = wb.sheet(0).chart(oid)
+            source = ChartDataSourceFieldsInput(kind=ChartSourceKind.LITERAL, literal="12")
+            self._refused(chart, source, "Chart.update_series values.literal must be a sequence")
+
+    def test_a_source_without_a_kind_is_refused(self) -> None:
+        wb, oid = _chart_book()
+        with wb:
+            chart = wb.sheet(0).chart(oid)
+            source = ChartDataSourceFieldsInput(kind=None, formula="Sheet1!$B$1:$B$4")  # type: ignore[arg-type]
+            self._refused(chart, source, "Chart.update_series values.kind is required")
+
+    def test_a_field_the_kind_does_not_use_is_not_read(self) -> None:
+        wb, oid = _chart_book()
+        with wb:
+            chart = wb.sheet(0).chart(oid)
+            chart.update_series(
+                0,
+                0,
+                values=ChartDataSource(kind=ChartSourceKind.LITERAL, formula=42, literal=[1.0, 2.0]),  # type: ignore[arg-type]
+                name=ChartDataSourceFieldsInput(kind=ChartSourceKind.NONE, formula=42),  # type: ignore[arg-type]
+            )
+            series = chart.get_properties().plots[0].series[0]
+            self.assertEqual(series.values.kind, ChartSourceKind.LITERAL)
+            self.assertEqual(series.values.literal, [1.0, 2.0])
+            self.assertEqual(series.name.kind, ChartSourceKind.NONE)
 
     def test_an_empty_formula_on_a_literal_or_absent_input_is_accepted(self) -> None:
         wb, oid = _chart_book()

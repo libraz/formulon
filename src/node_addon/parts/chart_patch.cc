@@ -164,7 +164,8 @@ void ReadLiteral(CheckedSpecReader& r, const Napi::Value& value, const char* key
 }
 
 /// A series input: absent keeps, `null` removes when `nullable`, a string is a reference (the C ABI refuses an empty
-/// one), and an object is the read-back shape `{ kind, formula, literal }`.
+/// one), and an object is the record `{ kind, formula, literal }`, whose `kind` is required, as is the `formula` of a
+/// reference and the `literal` of literal points; a field the kind does not use is not read.
 void ReadSource(CheckedSpecReader& r, const Napi::Object& owner, const char* key, bool nullable, Arena& arena,
                 fm_patch_op_t& op, fm_chart_data_source_spec_t& out) {
   const Field f = Probe(r, owner, key, nullable);
@@ -187,13 +188,22 @@ void ReadSource(CheckedSpecReader& r, const Napi::Object& owner, const char* key
   if (!r.Object(f.value, key, &spec)) {
     return;
   }
-  out.kind = r.I32(spec, "kind", FM_CHART_SOURCE_KIND_NONE);
-  std::string formula;
-  if (r.String(spec, "formula", &formula)) {
-    out.formula = Intern(arena, std::move(formula));
+  out.kind = r.RequiredI32(spec, "kind");
+  if (!r.ok()) {
+    return;
   }
-  if (out.kind == FM_CHART_SOURCE_KIND_LITERAL) {
-    ReadLiteral(r, r.Get(spec, "literal"), key, arena, out);
+  if (out.kind == FM_CHART_SOURCE_KIND_REF) {
+    std::string formula = r.RequiredString(spec, "formula");
+    if (r.ok()) {
+      out.formula = Intern(arena, std::move(formula));
+    }
+  } else if (out.kind == FM_CHART_SOURCE_KIND_LITERAL) {
+    const Napi::Value literal = r.Get(spec, "literal");
+    if (r.ok() && IsNullish(literal)) {
+      r.FailRequired("literal");
+      return;
+    }
+    ReadLiteral(r, literal, key, arena, out);
   }
 }
 
@@ -408,17 +418,28 @@ void ReadLabelsPatch(CheckedSpecReader& r, const Napi::Object& owner, Arena& are
   ReadBoolOp(r, o, "deleted", false, out.deleted_op, out.deleted);
 }
 
-void ReadSeriesPatch(CheckedSpecReader& r, const Napi::Object& spec, Arena& arena, fm_chart_series_patch_t& out) {
+/// Reads a series patch; on an input record (`input`), `null` on a key that does not clear reads as omitted.
+void ReadSeriesPatch(CheckedSpecReader& r, const Napi::Object& spec, Arena& arena, fm_chart_series_patch_t& out,
+                     bool input) {
+  const auto null_omits = [input](fm_patch_op_t& op) {
+    if (input && op == FM_PATCH_OP_CLEAR) {
+      op = FM_PATCH_OP_KEEP;
+    }
+  };
   ReadSource(r, spec, "name", true, arena, out.name_op, out.name);
   ReadSource(r, spec, "categories", true, arena, out.categories_op, out.categories);
-  ReadSource(r, spec, "values", false, arena, out.values_op, out.values);
+  ReadSource(r, spec, "values", input, arena, out.values_op, out.values);
+  null_omits(out.values_op);
   ReadSource(r, spec, "x", true, arena, out.x_op, out.x);
-  ReadSource(r, spec, "y", false, arena, out.y_op, out.y);
-  ReadSource(r, spec, "size", false, arena, out.size_op, out.size);
+  ReadSource(r, spec, "y", input, arena, out.y_op, out.y);
+  null_omits(out.y_op);
+  ReadSource(r, spec, "size", input, arena, out.size_op, out.size);
+  null_omits(out.size_op);
   ReadFillPatch(r, spec, out.fill);
   ReadLinePatch(r, spec, out.line);
   ReadMarkerPatch(r, spec, out.marker_op, out.marker);
-  ReadBoolOp(r, spec, "smooth", false, out.smooth_op, out.smooth);
+  ReadBoolOp(r, spec, "smooth", input, out.smooth_op, out.smooth);
+  null_omits(out.smooth_op);
   ReadLabelsPatch(r, spec, arena, out.labels_op, out.labels);
 }
 
@@ -708,7 +729,7 @@ Napi::Value Workbook::SetChartSeries(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   Arena arena;
   fm_chart_series_patch_t patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
-  ReadSeriesPatch(reader, spec, arena, patch);
+  ReadSeriesPatch(reader, spec, arena, patch, /*input=*/false);
   if (!reader.ok()) {
     return env.Undefined();
   }
@@ -807,7 +828,7 @@ Napi::Value Workbook::AddChartSeries(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   Arena arena;
   fm_chart_series_patch_t patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
-  ReadSeriesPatch(reader, spec, arena, patch);
+  ReadSeriesPatch(reader, spec, arena, patch, /*input=*/true);
   if (!reader.ok()) {
     return env.Undefined();
   }

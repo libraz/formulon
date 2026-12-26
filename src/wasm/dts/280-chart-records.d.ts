@@ -738,7 +738,7 @@ export type ChartSeriesPatch = Patch<
 /** Argument of `Chart.addSeries`: the {@link ChartSeriesPatch} keys with the value reference required, `values`
  *  on a category plot or `y` on a scatter plot (the other is rejected when absent). */
 export interface ChartSeriesInput
-  extends Omit<ChartSeriesPatch, 'name' | 'categories' | 'values' | 'x' | 'y' | 'size'> {
+  extends Omit<ChartSeriesPatch, 'name' | 'categories' | 'values' | 'x' | 'y' | 'size' | 'smooth'> {
   /** The series name input, a reference or a data source. Omitted or `null` adds none; a
    *  {@link ChartDataSourceFieldsInput} needs its `kind`. */
   name?: ChartDataSourceInput | null;
@@ -757,6 +757,8 @@ export interface ChartSeriesInput
   /** The bubble sizes input, a reference or a data source. `addSeries` adds no series to a bubble plot, so a given
    *  value is rejected; a {@link ChartDataSourceFieldsInput} needs its `kind`. */
   size?: ChartDataSourceInput;
+  /** Whether the line is drawn smoothed instead of as straight segments; line, stock and scatter series only. */
+  smooth?: boolean;
 }
 
 /** An empty patch changes nothing; `null` removes the fill, line or marker. A point whose override ends up empty
