@@ -388,6 +388,22 @@ emscripten::val JsNarrowNumericReader::fetch(const emscripten::val& owner, const
   return safe_get(owner, emscripten::val(key), field != nullptr ? field : key, fetched);
 }
 
+emscripten::val JsNarrowNumericReader::fetch_required(const emscripten::val& owner, const char* key, const char* field,
+                                                      bool* present) {
+  *present = false;
+  bool fetched = false;
+  emscripten::val value = fetch(owner, key, field, &fetched);
+  if (!fetched) {
+    return value;
+  }
+  if (!js_value_present(value)) {
+    fail_required(field != nullptr ? field : key);
+    return value;
+  }
+  *present = true;
+  return value;
+}
+
 double JsNarrowNumericReader::integer_value(const emscripten::val& value, double dflt, const char* field, double lower,
                                             double upper) {
   if (!ok()) {
@@ -434,13 +450,9 @@ uint32_t JsNarrowNumericReader::u32_value(const emscripten::val& value, uint32_t
 }
 
 std::string JsNarrowNumericReader::required_string(const emscripten::val& owner, const char* key, const char* field) {
-  bool fetched = false;
-  const emscripten::val value = fetch(owner, key, field, &fetched);
-  if (!fetched) {
-    return std::string();
-  }
-  if (!js_value_present(value)) {
-    fail_required(field);
+  bool present = false;
+  const emscripten::val value = fetch_required(owner, key, field, &present);
+  if (!present) {
     return std::string();
   }
   if (!value.isString()) {
@@ -481,20 +493,55 @@ void JsNarrowNumericReader::fail_required(const char* field) {
 }
 
 uint32_t JsNarrowNumericReader::required_u32(const emscripten::val& owner, const char* key, const char* field) {
-  bool fetched = false;
-  const emscripten::val value = fetch(owner, key, field, &fetched);
-  if (!fetched) {
-    return 0U;
-  }
-  if (!js_value_present(value)) {
-    reject_with(field, "is required", kArgumentErrorType);
-    return 0U;
-  }
+  bool present = false;
+  const emscripten::val value = fetch_required(owner, key, field, &present);
   double number = 0.0;
-  if (!read_integer(value, key, field, 0.0, kMaxU32, &number)) {
+  if (!present || !read_integer(value, key, field, 0.0, kMaxU32, &number)) {
     return 0U;
   }
   return static_cast<uint32_t>(number);
+}
+
+int32_t JsNarrowNumericReader::required_i32(const emscripten::val& owner, const char* key, const char* field) {
+  bool present = false;
+  const emscripten::val value = fetch_required(owner, key, field, &present);
+  double number = 0.0;
+  if (!present || !read_integer(value, key, field, kMinI32, kMaxI32, &number)) {
+    return 0;
+  }
+  return static_cast<int32_t>(number);
+}
+
+uint16_t JsNarrowNumericReader::required_u16(const emscripten::val& owner, const char* key, const char* field) {
+  bool present = false;
+  const emscripten::val value = fetch_required(owner, key, field, &present);
+  double number = 0.0;
+  if (!present || !read_integer(value, key, field, 0.0, kMaxU16, &number)) {
+    return 0U;
+  }
+  return static_cast<uint16_t>(number);
+}
+
+int64_t JsNarrowNumericReader::required_i64(const emscripten::val& owner, const char* key, const char* field) {
+  bool present = false;
+  const emscripten::val value = fetch_required(owner, key, field, &present);
+  return present ? i64_value(value, 0, key, field) : 0;
+}
+
+double JsNarrowNumericReader::required_number(const emscripten::val& owner, const char* key, const char* field) {
+  bool present = false;
+  const emscripten::val value = fetch_required(owner, key, field, &present);
+  double number = 0.0;
+  if (!present || !read_number(value, key, field, &number)) {
+    return 0.0;
+  }
+  return number;
+}
+
+bool JsNarrowNumericReader::required_boolean(const emscripten::val& owner, const char* key, const char* field) {
+  bool present = false;
+  const emscripten::val value = fetch_required(owner, key, field, &present);
+  return present && boolean_value(value, false, field != nullptr ? field : key);
 }
 
 int32_t JsNarrowNumericReader::i32_value(const emscripten::val& value, int32_t dflt, const char* field) {
@@ -504,9 +551,11 @@ int32_t JsNarrowNumericReader::i32_value(const emscripten::val& value, int32_t d
 int64_t JsNarrowNumericReader::i64(const emscripten::val& owner, const char* key, int64_t dflt, const char* field) {
   bool fetched = false;
   const emscripten::val value = fetch(owner, key, field, &fetched);
-  if (!fetched) {
-    return dflt;
-  }
+  return fetched ? i64_value(value, dflt, key, field) : dflt;
+}
+
+int64_t JsNarrowNumericReader::i64_value(const emscripten::val& value, int64_t dflt, const char* key,
+                                         const char* field) {
   double number = 0.0;
   if (!read_integer(value, key, field, -0x1p63, 0x1p63, &number)) {
     return dflt;

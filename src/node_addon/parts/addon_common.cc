@@ -554,24 +554,45 @@ Napi::Value CheckedSpecReader::Get(const Napi::Object& owner, const char* key) {
   return ok() ? value : env_.Undefined();
 }
 
-uint32_t CheckedSpecReader::RequiredU32(const Napi::Object& owner, const char* key) {
+template <typename T, typename Read>
+T CheckedSpecReader::ReadRequired(const Napi::Object& owner, const char* key, Read read) {
   Napi::Value value;
   if (!ReadOptional(owner, key, &value)) {
     if (ok()) {
       ReportFailure<Napi::TypeError>(key, "is required");
     }
-    return 0U;
+    return T{};
   }
-  if (!value.IsNumber()) {
-    FailType(key, "a number");
-    return 0U;
-  }
-  const double number = value.As<Napi::Number>().DoubleValue();
-  if (!std::isfinite(number) || std::trunc(number) != number || number < 0.0 || number > kUint32MaxNumber) {
-    FailInteger(key, number, 0.0);
-    return 0U;
-  }
-  return static_cast<uint32_t>(number);
+  return read(value, key, T{});
+}
+
+uint32_t CheckedSpecReader::RequiredU32(const Napi::Object& owner, const char* key) {
+  return ReadRequired<uint32_t>(
+      owner, key, [this](const Napi::Value& v, const char* k, uint32_t d) { return ReadIntegral<uint32_t>(v, k, d); });
+}
+
+int32_t CheckedSpecReader::RequiredI32(const Napi::Object& owner, const char* key) {
+  return ReadRequired<int32_t>(
+      owner, key, [this](const Napi::Value& v, const char* k, int32_t d) { return ReadIntegral<int32_t>(v, k, d); });
+}
+
+uint16_t CheckedSpecReader::RequiredU16(const Napi::Object& owner, const char* key) {
+  return ReadRequired<uint16_t>(
+      owner, key, [this](const Napi::Value& v, const char* k, uint16_t d) { return ReadIntegral<uint16_t>(v, k, d); });
+}
+
+int64_t CheckedSpecReader::RequiredI64(const Napi::Object& owner, const char* key) {
+  return ReadRequired<int64_t>(owner, key,
+                               [this](const Napi::Value& v, const char* k, int64_t d) { return I64(v, k, d); });
+}
+
+double CheckedSpecReader::RequiredDouble(const Napi::Object& owner, const char* key) {
+  return ReadRequired<double>(owner, key,
+                              [this](const Napi::Value& v, const char* k, double d) { return Double(v, k, d); });
+}
+
+bool CheckedSpecReader::RequiredBool(const Napi::Object& owner, const char* key) {
+  return ReadRequired<bool>(owner, key, [this](const Napi::Value& v, const char* k, bool d) { return Bool(v, k, d); });
 }
 
 int64_t CheckedSpecReader::NarrowI64(double number, const char* key, int64_t dflt) {

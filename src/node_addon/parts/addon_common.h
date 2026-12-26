@@ -389,6 +389,16 @@ class CheckedSpecReader final {
   /// Reads a required uint32 field: absent or a non-number is a TypeError, a
   /// non-integer or too-large value a RangeError, a negative one an InvalidArgument error.
   uint32_t RequiredU32(const Napi::Object& owner, const char* key);
+  /// `RequiredU32` for a signed 32-bit, an unsigned 16-bit and a signed 64-bit field.
+  int32_t RequiredI32(const Napi::Object& owner, const char* key);
+  uint16_t RequiredU16(const Napi::Object& owner, const char* key);
+  int64_t RequiredI64(const Napi::Object& owner, const char* key);
+  /// Reads a required number field: absent or `null` is `<path> is required`, a non-number `must be a number`.
+  double RequiredDouble(const Napi::Object& owner, const char* key);
+  /// Reads a required boolean field: absent or `null` is `<path> is required`, a non-boolean `must be a boolean`.
+  bool RequiredBool(const Napi::Object& owner, const char* key);
+  /// `RequiredBool` as the C ABI's `int32_t` flag.
+  int32_t RequiredFlag(const Napi::Object& owner, const char* key) { return RequiredBool(owner, key) ? 1 : 0; }
   /// `Object` / `Array` for a required field: absent or `null` is `<path> is required`, another type `must be a(n) …`.
   bool RequiredObject(const Napi::Object& owner, const char* key, Napi::Object* out);
   bool RequiredArray(const Napi::Object& owner, const char* key, Napi::Array* out);
@@ -416,6 +426,10 @@ class CheckedSpecReader final {
 
  private:
   bool ReadOptional(const Napi::Object& owner, const char* key, Napi::Value* out, bool* present = nullptr);
+  /// Reads the required field `owner[key]` through `read(value, key, T{})`; absent or `null` is
+  /// `<path> is required` and yields `T{}`.
+  template <typename T, typename Read>
+  T ReadRequired(const Napi::Object& owner, const char* key, Read read);
   bool ReadNumber(const Napi::Object& owner, const char* key, double* out, bool* present = nullptr);
   bool ReadNumber(const Napi::Value& value, const char* key, double* out);
   bool ReadInteger(const Napi::Object& owner, const char* key, double* out, double min_value, double max_value,

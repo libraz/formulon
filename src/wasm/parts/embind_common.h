@@ -211,6 +211,17 @@ class JsNarrowNumericReader {
   /// Reads a required uint32 field: absent or non-number is a type error, a
   /// non-integer or too-large value a range error, a negative one InvalidArgument.
   uint32_t required_u32(const emscripten::val& owner, const char* key, const char* field);
+  /// `required_u32` for a signed 32-bit field.
+  int32_t required_i32(const emscripten::val& owner, const char* key, const char* field);
+  /// `required_u32` for an unsigned 16-bit field.
+  uint16_t required_u16(const emscripten::val& owner, const char* key, const char* field);
+  /// `required_u32` for a signed 64-bit field; the valid interval is [-2^63, 2^63).
+  int64_t required_i64(const emscripten::val& owner, const char* key, const char* field);
+  /// Reads a required number field: absent or `null` is `<field> is required`, a non-number a type error.
+  double required_number(const emscripten::val& owner, const char* key, const char* field);
+  /// Reads a required boolean field: absent or `null` is `<field> is required`, anything but `true` / `false` a
+  /// type error.
+  bool required_boolean(const emscripten::val& owner, const char* key, const char* field);
   int64_t i64(const emscripten::val& owner, const char* key, int64_t dflt, const char* field = nullptr);
   double number(const emscripten::val& owner, const char* key, double dflt, const char* field = nullptr);
   double number_value(const emscripten::val& value, double dflt, const char* field);
@@ -259,6 +270,11 @@ class JsNarrowNumericReader {
  private:
   /// Reads `owner[key]`; `*fetched` is false when the reader already failed or the access threw.
   emscripten::val fetch(const emscripten::val& owner, const char* key, const char* field, bool* fetched);
+  /// Reads `owner[key]` for a required field; `*present` is false when the reader already failed, the access threw,
+  /// or the value is absent or `null`, which last fails the reader with `<field> is required`.
+  emscripten::val fetch_required(const emscripten::val& owner, const char* key, const char* field, bool* present);
+  /// Narrows a present number to int64 in [-2^63, 2^63): anything else fails the reader and yields `dflt`.
+  int64_t i64_value(const emscripten::val& value, int64_t dflt, const char* key, const char* field);
   /// Reads `value` as an integer in [lower, upper]: absent yields `dflt`, a rejected value 0.
   double integer_value(const emscripten::val& value, double dflt, const char* field, double lower, double upper);
   bool safe_predicate(const emscripten::val& owner, const emscripten::val& key, int32_t operation, const char* key_name,
