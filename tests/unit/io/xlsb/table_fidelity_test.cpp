@@ -35,6 +35,7 @@
 #include "passthrough_part.h"
 #include "styles.h"
 #include "table.h"
+#include "utils/strings.h"
 #include "value.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
@@ -909,6 +910,58 @@ TEST(XlsbTableFidelity, ModelTablePartMovesOffAKeptPartPath) {
   const Workbook back = LoadXlsb(package);
   ASSERT_EQ(back.tables().size(), 1U);
   EXPECT_EQ(back.tables()[0].display_name, "Sales");
+}
+
+/// The entry names of `package` that equal an earlier one once ASCII case is folded, as OPC compares part names.
+std::vector<std::string> CaseFoldedDuplicates(const std::vector<std::uint8_t>& package) {
+  ZipReader zip;
+  EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
+  std::map<std::string, std::string> seen;
+  std::vector<std::string> duplicates;
+  for (const std::string& name : zip.list_entries()) {
+    if (!seen.emplace(strings::to_ascii_lower(name), name).second) {
+      duplicates.push_back(name);
+    }
+  }
+  return duplicates;
+}
+
+// A part the reader keeps under a name in another case still holds its number: OPC part names compare
+// case-insensitively, so a generated part under the same name in lower case would collide with it.
+TEST(XlsbTableFidelity, ModelTablePartMovesOffAKeptPartPathInAnotherCase) {
+  const std::vector<std::uint8_t> package =
+      WithAddedEntries(SaveXlsb(AuthoredBook()), {{"xl/tables/Table4.bin", "kept"}});
+  Workbook wb = LoadXlsb(package);
+  ASSERT_EQ(wb.tables().size(), 1U);
+  ASSERT_TRUE(std::any_of(wb.passthrough_parts().begin(), wb.passthrough_parts().end(),
+                          [](const PassthroughPart& part) { return part.path == "xl/tables/Table4.bin"; }));
+  wb.mutable_tables()[0].id = 4;
+  const std::vector<std::uint8_t> saved = SaveXlsb(wb);
+  EXPECT_EQ(EntryText(saved, "xl/tables/Table4.bin"), "kept");
+  EXPECT_EQ(CaseFoldedDuplicates(saved), std::vector<std::string>{});
+  const Workbook back = LoadXlsb(saved);
+  ASSERT_EQ(back.tables().size(), 1U);
+  EXPECT_EQ(back.tables()[0].display_name, "Sales");
+}
+
+TEST(XlsxTableCellStyles, ModelTablePartMovesOffAKeptPartPathInAnotherCase) {
+  auto source = write_ooxml(AuthoredBook());
+  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message;
+  auto loaded = read_ooxml(SpanOf(WithAddedEntries(source.value(), {{"xl/tables/Table4.xml", "kept"}})));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook wb = std::move(loaded.value().workbook);
+  ASSERT_EQ(wb.tables().size(), 1U);
+  ASSERT_TRUE(std::any_of(wb.passthrough_parts().begin(), wb.passthrough_parts().end(),
+                          [](const PassthroughPart& part) { return part.path == "xl/tables/Table4.xml"; }));
+  wb.mutable_tables()[0].id = 4;
+  auto saved = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(EntryText(saved.value(), "xl/tables/Table4.xml"), "kept");
+  EXPECT_EQ(CaseFoldedDuplicates(saved.value()), std::vector<std::string>{});
+  auto back = read_ooxml(SpanOf(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_EQ(back.value().workbook.tables().size(), 1U);
+  EXPECT_EQ(back.value().workbook.tables()[0].display_name, "Sales");
 }
 
 TEST(XlsbTableFidelity, CopiedSheetTableAvoidsTheIdOfAVerbatimPart) {

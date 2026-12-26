@@ -222,7 +222,11 @@ std::unordered_set<std::string> BuildGeneratedPathSet(const Workbook& wb, bool e
     paths.insert(external_link_part_path(i));
     paths.insert(ExternalLinkRelsPath(i));
   }
-  return paths;
+  std::unordered_set<std::string> keys;
+  for (const std::string& path : paths) {
+    keys.insert(part_name_key(path));
+  }
+  return keys;
 }
 
 }  // namespace
@@ -326,7 +330,7 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
       continue;
     }
     // A retained original of modelled state (the styles part) is superseded, not lost, when the model is written.
-    if (generated.count(part.path) != 0U) {
+    if (generated.count(part_name_key(part.path)) != 0U) {
       if (part.is_unmodelled()) {
         RecordDroppedPart("xlsb.writer.passthrough_collision", part.path, "generated_path_wins", diagnostics);
       }
@@ -348,7 +352,7 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
     if (converted_chartsheet_parts.count(part.path) != 0U) {
       continue;
     }
-    if (!kept_paths.insert(part.path).second) {
+    if (!kept_paths.insert(part_name_key(part.path)).second) {
       RecordDroppedPart("xlsb.writer.passthrough_collision", part.path, "duplicate_passthrough_path", diagnostics);
       continue;
     }

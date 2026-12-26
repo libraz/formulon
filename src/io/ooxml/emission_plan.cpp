@@ -192,7 +192,7 @@ bool IsXlsbBinaryContentType(std::string_view content_type) {
 
 namespace {
 
-/// Returns writer-owned paths reserved before passthrough collision handling.
+/// Returns the `part_name_key` of every writer-owned path reserved before passthrough collision handling.
 /// Some reserved paths (notably empty sheet `.rels` parts) are ultimately not
 /// emitted, but reserving them keeps a source passthrough copy from winning
 /// the collision before its relationships can be planned.
@@ -274,7 +274,11 @@ std::unordered_set<std::string> BuildGeneratedPathSet(
       paths.insert(ooxml::rels_path_for_part(link.part_path));
     }
   }
-  return paths;
+  std::unordered_set<std::string> keys;
+  for (const std::string& path : paths) {
+    keys.insert(part_name_key(path));
+  }
+  return keys;
 }
 
 /// Resolves the content type a passthrough part will actually be served
@@ -746,6 +750,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       wb, plan.sheet_paths, flat_tables, plan.pivot_caches, plan.pivot_tables_by_sheet, plan.comments_by_sheet,
       plan.external_links, generated_shared_strings, plan.generated_metadata, !plan.rich_errors.empty());
 
+  std::unordered_set<std::string> kept_paths;
   plan.repaired_drawing_parts.reserve(wb.passthrough_parts().size());
   for (const PassthroughPart& part : wb.passthrough_parts()) {
     if (is_excel_rebuilt_part(part.path)) {
@@ -766,7 +771,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       continue;
     }
     // A retained original of modelled state (a sheet's note drawing) is superseded, not lost.
-    if (generated.count(part.path) != 0U) {
+    if (generated.count(part_name_key(part.path)) != 0U) {
       if (part.is_unmodelled()) {
         RecordDroppedPart("ooxml_writer.passthrough_collision", part.path, "generated_path_wins", diagnostics);
       }
@@ -795,6 +800,11 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       continue;
     }
     if (stale_pivot_parts.count(part.path) != 0U) {
+      continue;
+    }
+    // One OPC part name per package: a later passthrough whose name folds to a kept one is dropped.
+    if (!kept_paths.insert(part_name_key(part.path)).second) {
+      RecordDroppedPart("ooxml_writer.passthrough_collision", part.path, "duplicate_passthrough_path", diagnostics);
       continue;
     }
     std::size_t refused = 0;

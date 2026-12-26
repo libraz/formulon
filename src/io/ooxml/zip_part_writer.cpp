@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/ooxml/part_number_allocator.h"
 #include "miniz.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -22,7 +23,7 @@ namespace io {
 
 namespace {
 
-/// Returns an `Error` when `path` is already in `*seen_paths`, else
+/// Returns an `Error` when `path`, ASCII case folded as OPC compares part names, is already in `*seen_paths`, else
 /// records it and returns success. A no-op (always succeeds) when
 /// `seen_paths` is null, so callers that have not opted into the guard
 /// see no behaviour change.
@@ -30,7 +31,7 @@ Expected<void, Error> CheckAndRecordPath(std::string_view path, std::unordered_s
   if (seen_paths == nullptr) {
     return Expected<void, Error>::Ok();
   }
-  if (!seen_paths->emplace(path).second) {
+  if (!seen_paths->emplace(part_name_key(path)).second) {
     std::string context("part=");
     context.append(path);
     return make_error(FormulonErrorCode::kIoWriteFailed, "duplicate zip entry path", std::move(context));

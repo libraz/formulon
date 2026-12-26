@@ -2,7 +2,8 @@
 // Numbers the generated parts of one save clear of the parts it writes
 // verbatim. A kept part keeps its path, since other kept parts' relationships
 // name it; a generated part whose preferred number a kept part holds takes the
-// next number whose every path is free. Shared by the xlsx and xlsb writers.
+// next number whose every path is free. Paths compare with ASCII case
+// folded, as OPC compares part names. Shared by the xlsx and xlsb writers.
 
 #ifndef FORMULON_IO_OOXML_PART_NUMBER_ALLOCATOR_H_
 #define FORMULON_IO_OOXML_PART_NUMBER_ALLOCATOR_H_
@@ -11,19 +12,25 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
-#include <utility>
 #include <vector>
+
+#include "utils/strings.h"
 
 namespace formulon {
 namespace io {
 
+/// The key two part names share when OPC takes them for one part: the name with ASCII case folded.
+inline std::string part_name_key(std::string_view path) {
+  return strings::to_ascii_lower(path);
+}
+
 class PartNumberAllocator {
  public:
   /// Records a path the save writes verbatim.
-  void hold(std::string path) { taken_.insert(std::move(path)); }
+  void hold(std::string_view path) { taken_.insert(part_name_key(path)); }
 
   /// True when a held part or an earlier claim has `path`.
-  bool holds(std::string_view path) const { return taken_.count(std::string(path)) != 0U; }
+  bool holds(std::string_view path) const { return taken_.count(part_name_key(path)) != 0U; }
 
   /// Returns `preferred` when every path of `family(preferred)` is free, else the lowest higher number whose family
   /// is; that family is then taken. `family(n)` returns every path of number `n` (a part and its rels, or a set of
@@ -35,8 +42,8 @@ class PartNumberAllocator {
     while (!all_free(paths)) {
       paths = family(++n);
     }
-    for (std::string& path : paths) {
-      taken_.insert(std::move(path));
+    for (const std::string& path : paths) {
+      hold(path);
     }
     return n;
   }
@@ -44,7 +51,7 @@ class PartNumberAllocator {
  private:
   bool all_free(const std::vector<std::string>& paths) const {
     for (const std::string& path : paths) {
-      if (taken_.count(path) != 0U) {
+      if (holds(path)) {
         return false;
       }
     }

@@ -160,6 +160,61 @@ TEST(OoxmlWriteDiagnostics, PassthroughPartCollidingWithAGeneratedPathIsCounted)
   EXPECT_EQ(result.value().diagnostics.dropped_relationship_count, 0U);
 }
 
+// OPC compares part names case-insensitively, so a preserved copy whose name differs from a generated one only in
+// case collides with it.
+TEST(OoxmlWriteDiagnostics, PassthroughPartCollidingWithAGeneratedPathInAnotherCaseIsCounted) {
+  Workbook wb = OneSheetWorkbook();
+  PassthroughPart stale;
+  stale.path = "xl/Styles.xml";
+  stale.content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
+  stale.bytes = {'<', '/', '>'};
+  wb.set_passthrough_parts({std::move(stale)});
+
+  auto result = write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
+  EXPECT_FALSE(zip.has_entry("xl/Styles.xml"));
+  EXPECT_TRUE(zip.has_entry("xl/styles.xml"));
+}
+
+TEST(OoxmlWriteDiagnostics, TwoPassthroughEntriesClaimingOnePathCountOneDrop) {
+  Workbook wb = OneSheetWorkbook();
+  PassthroughPart first;
+  first.path = "xl/media/a.png";
+  first.content_type = "image/png";
+  first.bytes = {0x01};
+  PassthroughPart duplicate = first;
+  duplicate.bytes = {0x02};
+  wb.set_passthrough_parts({std::move(first), std::move(duplicate)});
+
+  auto result = write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
+  EXPECT_TRUE(zip.has_entry("xl/media/a.png"));
+}
+
+TEST(OoxmlWriteDiagnostics, TwoPassthroughPartsDifferingOnlyInCaseCountOneDrop) {
+  Workbook wb = OneSheetWorkbook();
+  PassthroughPart upper;
+  upper.path = "xl/media/A.png";
+  upper.content_type = "image/png";
+  upper.bytes = {0x01};
+  PassthroughPart lower = upper;
+  lower.path = "xl/media/a.png";
+  wb.set_passthrough_parts({std::move(upper), std::move(lower)});
+
+  auto result = write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
+  EXPECT_NE(zip.has_entry("xl/media/A.png"), zip.has_entry("xl/media/a.png"));
+}
+
 TEST(OoxmlWriteDiagnostics, ASinglePackageScopeRelationshipDropCountsExactlyOne) {
   // `dropped_relationship_count` is fed from several sites; each has to
   // count one per dropped relationship, not one per pass. Drive exactly one
@@ -516,6 +571,23 @@ TEST(XlsbWriteDiagnostics, PassthroughPartCollidingWithAGeneratedPathIsCounted) 
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
 }
 
+TEST(XlsbWriteDiagnostics, PassthroughPartCollidingWithAGeneratedPathInAnotherCaseIsCounted) {
+  Workbook wb = OneSheetWorkbook();
+  PassthroughPart stale;
+  stale.path = "xl/Workbook.bin";
+  stale.content_type = "application/vnd.ms-excel.sheet.binary.macroEnabled.main";
+  stale.bytes = {0x00};
+  wb.set_passthrough_parts({std::move(stale)});
+
+  auto result = xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
+  EXPECT_FALSE(zip.has_entry("xl/Workbook.bin"));
+  EXPECT_TRUE(zip.has_entry("xl/workbook.bin"));
+}
+
 TEST(XlsbWriteDiagnostics, TwoPassthroughEntriesClaimingOnePathCountOneDrop) {
   // The second site inside the XLSB emission plan: a duplicate passthrough
   // path. The first entry wins, the second is dropped exactly once.
@@ -531,6 +603,24 @@ TEST(XlsbWriteDiagnostics, TwoPassthroughEntriesClaimingOnePathCountOneDrop) {
   auto result = xlsb::write_xlsb_with_result(wb);
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
+}
+
+TEST(XlsbWriteDiagnostics, TwoPassthroughPartsDifferingOnlyInCaseCountOneDrop) {
+  Workbook wb = OneSheetWorkbook();
+  PassthroughPart upper;
+  upper.path = "xl/media/A.png";
+  upper.content_type = "image/png";
+  upper.bytes = {0x01};
+  PassthroughPart lower = upper;
+  lower.path = "xl/media/a.png";
+  wb.set_passthrough_parts({std::move(upper), std::move(lower)});
+
+  auto result = xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().diagnostics.dropped_part_count, 1U);
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{result.value().bytes.data(), result.value().bytes.size()})));
+  EXPECT_NE(zip.has_entry("xl/media/A.png"), zip.has_entry("xl/media/a.png"));
 }
 
 TEST(XlsbWriteDiagnostics, EachRelationshipScopeDropsExactlyOne) {
