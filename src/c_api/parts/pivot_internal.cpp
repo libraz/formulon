@@ -13,6 +13,7 @@
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
 #include "c_api/parts/enum_map.h"
+#include "c_api/parts/table_style_defaults.h"
 #include "eval/eval_profile_scope.h"
 #include "pivot/drawn_report.h"
 #include "pivot/field_remap.h"
@@ -336,6 +337,16 @@ void grow_record_cells(formulon::pivot::PivotCacheRecord& rec, std::size_t field
   if (rec.cells.size() <= field_index) {
     rec.cells.resize(field_index + 1U, formulon::Value::blank());
   }
+}
+
+// The default style the desktop spreadsheet gives a new PivotTable.
+formulon::pivot::PivotStyleInfo new_pivot_style(const formulon::Workbook& book) {
+  formulon::pivot::PivotStyleInfo style;
+  style.name = std::string(formulon::c_api::parts::default_pivot_style_name(book));
+  style.show_row_headers = true;
+  style.show_col_headers = true;
+  style.show_last_column = true;
+  return style;
 }
 
 }  // namespace parts

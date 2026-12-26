@@ -676,6 +676,7 @@ src/eval/aggregate_lazy.cpp
   src/c_api/parts/pivot_internal.cpp
   src/c_api/parts/pivot_layout.cpp
   src/c_api/parts/pivot_table.cpp
+  src/c_api/parts/pivot_options.cpp
   src/c_api/parts/pivot_data_field.cpp
   src/c_api/parts/pagination.cpp
   src/c_api/parts/print_area_titles.cpp
