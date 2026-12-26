@@ -14,7 +14,6 @@
 #include "io/xlsb/ptg_reader.h"
 
 #include <cstdint>
-#include <cstring>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -647,8 +646,10 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
     }
     // `LAMBDA(z,z*z)(4)`, a curried call and `CHOOSE(1,SUM,ABS)(5)` store the
     // callee expression itself as the first operand; `[0]!Fn(3)` stores the
-    // self-book name, and `A1(1)` / `(A1:A2)(1)` / `(A1,B1)(1)` the reference.
-    if (ops[0]->kind() != parser::NodeKind::NameRef || parser::is_self_book_name_ref(*ops[0])) {
+    // self-book name, `(Fn)(1)` the parenthesised name, and `A1(1)` / `(A1:A2)(1)` / `(A1,B1)(1)` the reference.
+    if (ops[0]->kind() != parser::NodeKind::NameRef || parser::is_self_book_name_ref(*ops[0]) ||
+        // An add-in name is consumed only as a PtgFuncVar callee, so it keeps the plain call.
+        (ops[0]->paren_depth() > 0U && addin_name_refs.count(ops[0]) == 0U)) {
       parser::AstNode* n = parser::make_lambda_call(arena, const_cast<parser::AstNode*>(ops[0]), ops + 1, real_count);
       if (n == nullptr) {
         return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (LAMBDA call)", kCtx);
@@ -964,8 +965,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         if (cursor.size < 8) {
           return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "PtgNum payload truncated", kCtx);
         }
-        double v;
-        std::memcpy(&v, cursor.data, sizeof(v));
+        const double v = load_f64(cursor.data);
         cursor.data += 8;
         cursor.size -= 8;
         // Excel stores a typed `-1` as the negative number; read it back as
@@ -1041,8 +1041,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
               if (extra.size < 8) {
                 return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "PtgArray number truncated", kCtx);
               }
-              double v;
-              std::memcpy(&v, extra.data, sizeof(v));
+              const double v = load_f64(extra.data);
               extra.data += 8;
               extra.size -= 8;
               elem = parser::make_literal(arena, Value::number(v));

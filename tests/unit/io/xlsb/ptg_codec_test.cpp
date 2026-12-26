@@ -152,6 +152,26 @@ TEST(XlsbPtgCodec, NameLocalToAnotherSheetDecodesSheetQualified) {
     EXPECT_EQ(parser::format_formula(*decoded.value()), c.want);
   }
 }
+// A parenthesised name before PtgFuncVar(255) stays a call of the parenthesised expression, as the text parses.
+TEST(XlsbPtgCodec, ParenthesisedNameCalleeKeepsItsParentheses) {
+  const std::vector<std::string> sheets = {"Sheet1"};
+  const std::vector<XlsbName> names = {XlsbName{-1, "Fn", false}};
+  struct Case {
+    std::vector<std::uint8_t> rgce;
+    const char* want;
+  };
+  const Case cases[] = {
+      {{0x23, 0x01, 0x00, 0x00, 0x00, 0x15, 0x1E, 0x03, 0x00, 0x42, 0x02, 0xFF, 0x00}, "(Fn)(3)"},
+      {{0x23, 0x01, 0x00, 0x00, 0x00, 0x1E, 0x03, 0x00, 0x42, 0x02, 0xFF, 0x00}, "Fn(3)"},
+  };
+  for (const Case& c : cases) {
+    Arena arena;
+    auto decoded = decode_ptgs(ByteSpan{c.rgce.data(), c.rgce.size()}, {}, arena, sheets, names, {}, {},
+                               /*host_itab=*/0);
+    ASSERT_TRUE(static_cast<bool>(decoded)) << (decoded ? "" : decoded.error().message);
+    EXPECT_EQ(parser::format_formula(*decoded.value()), c.want);
+  }
+}
 TEST(XlsbPtgCodec, WorkbookNameHiddenByAHostLocalNameDecodesSelfBookQualified) {
   const std::vector<std::string> sheets = {"Sheet1", "Sheet2"};
   const std::vector<XlsbName> hidden = {XlsbName{0, "print_area", false}, XlsbName{-1, "Print_Area", false}};
