@@ -41,6 +41,7 @@ using formulon::c_api::parts::check_date_serial;
 using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
+using formulon::c_api::parts::check_pivot_pointers;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
@@ -129,8 +130,8 @@ fm_status_t apply_set_pivot_cache_worksheet_source(fm_workbook_t* wb, std::uint3
 
 extern "C" fm_status_t fm_workbook_get_pivot_cache_count(const fm_workbook_t* wb, std::size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   *out_count = wb->workbook().pivot_caches().size();
   return 0;
@@ -139,8 +140,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_count(const fm_workbook_t* wb
 extern "C" fm_status_t fm_workbook_get_pivot_cache_id_at(const fm_workbook_t* wb, std::size_t idx,
                                                          std::uint32_t* out_cache_id) {
   clear_last_error();
-  if (wb == nullptr || out_cache_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_cache_id}); rc != 0) {
+    return rc;
   }
   const auto& caches = wb->workbook().pivot_caches();
   if (auto rc = check_index(idx, caches.size(), "index"); rc != 0) {
@@ -153,8 +154,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_id_at(const fm_workbook_t* wb
 extern "C" fm_status_t fm_workbook_add_pivot_cache(fm_workbook_t* wb, std::uint32_t requested_id,
                                                    std::uint32_t* out_cache_id) {
   clear_last_error();
-  if (wb == nullptr || out_cache_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_cache_id}); rc != 0) {
+    return rc;
   }
   std::uint32_t assigned = requested_id;
   if (requested_id == 0U) {
@@ -217,8 +218,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_worksheet_source(const fm_wor
                                                                     std::int32_t* out_present,
                                                                     fm_pivot_worksheet_source_t* out) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
@@ -245,8 +246,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_worksheet_source_range(const 
                                                                           std::int32_t* out_present,
                                                                           fm_sheet_rect_t* out) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
@@ -325,8 +326,8 @@ extern "C" fm_status_t fm_workbook_refresh_pivot_cache(fm_workbook_t* wb, std::u
 extern "C" fm_status_t fm_workbook_get_pivot_cache_field_count(const fm_workbook_t* wb, std::uint32_t cache_id,
                                                                std::size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
@@ -339,8 +340,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_field_count(const fm_workbook
 extern "C" fm_status_t fm_workbook_get_pivot_cache_field_name(const fm_workbook_t* wb, std::uint32_t cache_id,
                                                               std::size_t field_index, const char** out_utf8) {
   clear_last_error();
-  if (wb == nullptr || out_utf8 == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_utf8}); rc != 0) {
+    return rc;
   }
   fm_status_t status = 0;
   const auto* field = lookup_cache_field(wb, cache_id, field_index, &status);
@@ -355,8 +356,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_field_index(const fm_workbook
                                                                const char* name, std::int32_t* out_present,
                                                                std::size_t* out_field_index) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out_field_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_present, out_field_index}); rc != 0) {
+    return rc;
   }
   *out_present = 0;
   *out_field_index = 0;
@@ -382,8 +383,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_field_types(const fm_workbook
                                                                std::size_t field_index,
                                                                fm_pivot_cache_field_types_info_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
@@ -413,8 +414,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_field_types(const fm_workbook
 extern "C" fm_status_t fm_workbook_add_pivot_cache_field(fm_workbook_t* wb, std::uint32_t cache_id,
                                                          const char* utf8_name, std::size_t* out_field_index) {
   clear_last_error();
-  if (wb == nullptr || utf8_name == nullptr || out_field_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {utf8_name, out_field_index}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({utf8_name}); rc != 0) {
     return rc;
@@ -469,8 +470,8 @@ extern "C" fm_status_t fm_workbook_clear_pivot_cache_fields(fm_workbook_t* wb, s
 extern "C" fm_status_t fm_workbook_get_pivot_cache_record_count(const fm_workbook_t* wb, std::uint32_t cache_id,
                                                                 std::size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
@@ -484,8 +485,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_record_value(const fm_workboo
                                                                 std::size_t record_index, std::size_t field_index,
                                                                 fm_value_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
@@ -517,8 +518,8 @@ extern "C" fm_status_t fm_workbook_is_pivot_cache_record_value_date(const fm_wor
                                                                     std::size_t record_index, std::size_t field_index,
                                                                     std::int32_t* out_is_date) {
   clear_last_error();
-  if (wb == nullptr || out_is_date == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_is_date}); rc != 0) {
+    return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
@@ -552,8 +553,8 @@ extern "C" fm_status_t fm_workbook_is_pivot_cache_record_value_date(const fm_wor
 extern "C" fm_status_t fm_workbook_add_pivot_cache_record(fm_workbook_t* wb, std::uint32_t cache_id,
                                                           std::size_t* out_record_index) {
   clear_last_error();
-  if (wb == nullptr || out_record_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_record_index}); rc != 0) {
+    return rc;
   }
   formulon::pivot::PivotCache* cache = nullptr;
   const formulon::pivot::PivotCache* checked_cache = nullptr;
@@ -851,8 +852,8 @@ constexpr std::int32_t kMaxMissingItemsLimit = 1048576;
 extern "C" fm_status_t fm_workbook_get_pivot_cache_options(const fm_workbook_t* wb, std::uint32_t cache_id,
                                                            fm_pivot_cache_options_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
@@ -871,8 +872,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_options(const fm_workbook_t* 
 extern "C" fm_status_t fm_workbook_update_pivot_cache_options(fm_workbook_t* wb, std::uint32_t cache_id,
                                                               const fm_pivot_cache_options_patch_t* patch) {
   clear_last_error();
-  if (wb == nullptr || patch == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {patch}); rc != 0) {
+    return rc;
   }
   formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache_mut(wb, cache_id, &cache); rc != 0) {
@@ -927,8 +928,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_field_formula(const fm_workbo
                                                                  std::size_t field_index, std::int32_t* out_present,
                                                                  const char** out_formula) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out_formula == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_present, out_formula}); rc != 0) {
+    return rc;
   }
   fm_status_t status = 0;
   const auto* field = lookup_cache_field(wb, cache_id, field_index, &status);

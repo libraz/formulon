@@ -25,7 +25,10 @@ using formulon::c_api::parts::SheetUse;
 
 extern "C" fm_status_t fm_sheet_get_cell_count(const fm_workbook_t* wb, size_t sheet_index, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (out_count == nullptr) {
     return null_argument();
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -40,7 +43,10 @@ extern "C" fm_status_t fm_sheet_get_cell_count(const fm_workbook_t* wb, size_t s
 
 extern "C" fm_status_t fm_sheet_get_pivot_count(const fm_workbook_t* wb, size_t sheet_index, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (out_count == nullptr) {
     return null_argument();
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {

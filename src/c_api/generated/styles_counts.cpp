@@ -22,7 +22,10 @@ using formulon::c_api::parts::null_argument;
 
 extern "C" fm_status_t fm_workbook_get_border_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (out_count == nullptr) {
     return null_argument();
   }
   *out_count = wb->workbook().styles().borders.size();
@@ -31,7 +34,10 @@ extern "C" fm_status_t fm_workbook_get_border_count(const fm_workbook_t* wb, siz
 
 extern "C" fm_status_t fm_workbook_get_cell_xf_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (out_count == nullptr) {
     return null_argument();
   }
   *out_count = wb->workbook().styles().cell_xfs.size();
@@ -40,7 +46,10 @@ extern "C" fm_status_t fm_workbook_get_cell_xf_count(const fm_workbook_t* wb, si
 
 extern "C" fm_status_t fm_workbook_get_fill_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (out_count == nullptr) {
     return null_argument();
   }
   *out_count = wb->workbook().styles().fills.size();
@@ -49,7 +58,10 @@ extern "C" fm_status_t fm_workbook_get_fill_count(const fm_workbook_t* wb, size_
 
 extern "C" fm_status_t fm_workbook_get_font_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (out_count == nullptr) {
     return null_argument();
   }
   *out_count = wb->workbook().styles().fonts.size();

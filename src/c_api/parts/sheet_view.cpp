@@ -28,6 +28,7 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_keeps_visible_sheet;
 using formulon::c_api::parts::check_no_empty_text;
 using formulon::c_api::parts::check_patch_ops;
@@ -448,8 +449,8 @@ extern "C" fm_status_t fm_sheet_set_chartsheet_protection(fm_workbook_t* wb, siz
     const std::pair<std::int32_t, const char*> flags[] = {{in->allow_edit_content, "allow_edit_content"},
                                                           {in->allow_edit_objects, "allow_edit_objects"}};
     for (const auto& [value, field] : flags) {
-      if (value != 0 && value != 1) {
-        return invalid_argument((std::string(field) + " is out of range").c_str());
+      if (auto rc = check_flag(value, field); rc != 0) {
+        return rc;
       }
     }
     formulon::ChartsheetProtection model;

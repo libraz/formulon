@@ -193,8 +193,13 @@ TEST(FormulonCApiChartsheetOwnSettings, ProtectionArgumentsAreChecked) {
                 "field=salt_value");
   record.salt_value = nullptr;
   record.allow_edit_content = 2;
-  EXPECT_EQ(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record), kInvalidArgument);
+  ExpectRefusal(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record),
+                "allow_edit_content 2 is out of range", "allow_edit_content=2 min=0 max=1");
   record.allow_edit_content = 0;
+  record.allow_edit_objects = -1;
+  ExpectRefusal(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record),
+                "allow_edit_objects -1 is out of range", "allow_edit_objects=-1 min=0 max=1");
+  record.allow_edit_objects = 0;
   record.struct_size = 1;
   EXPECT_EQ(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record), kInvalidArgument);
   EXPECT_EQ(ReadProtection(wb).present, 0);

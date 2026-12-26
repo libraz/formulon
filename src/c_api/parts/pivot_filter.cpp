@@ -21,6 +21,7 @@
 
 using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_pivot_pointers;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::clear_last_error;
@@ -234,8 +235,8 @@ fm_status_t apply_remove_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index
 extern "C" fm_status_t fm_sheet_get_pivot_filter_count(const fm_workbook_t* wb, std::size_t sheet_index,
                                                        std::size_t pivot_index, std::size_t* out_count) {
   clear_last_error();
-  if (out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -249,8 +250,8 @@ extern "C" fm_status_t fm_sheet_get_pivot_filter_at(const fm_workbook_t* wb, std
                                                     fm_pivot_filter_t* out) {
   clear_last_error();
   const formulon::pivot::PivotTable* table = nullptr;
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -293,8 +294,8 @@ extern "C" fm_status_t fm_sheet_get_pivot_filter_at(const fm_workbook_t* wb, std
 extern "C" fm_status_t fm_sheet_add_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                                  const fm_pivot_filter_t* spec, std::size_t* out_index) {
   clear_last_error();
-  if (spec == nullptr || out_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {spec, out_index}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

@@ -34,6 +34,7 @@
 
 using formulon::c_api::parts::cell_rect_from_extent;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_pivot_pointers;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::clear_last_error;
@@ -90,8 +91,8 @@ fm_pivot_cell_kind_t pivot_cell_kind_to_fm(formulon::pivot::PivotCellKind kind) 
 extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::size_t sheet_index,
                                                  std::size_t pivot_index, fm_pivot_report_t** out) {
   clear_last_error();
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   *out = nullptr;
   const formulon::pivot::PivotTable* table = nullptr;

@@ -64,9 +64,14 @@ fm_status_t resolve_pivot(const fm_workbook_t* wb, std::size_t sheet_index, std:
 fm_status_t resolve_pivot_checked(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                                   formulon::pivot::PivotTable** out);
 
-// Read-path variant: rejects a NULL `wb` or any NULL entry of `out_args`
-// (`null_argument`), then resolves like `resolve_pivot`. Returns 0 with
-// `*out` set, or the error status with the binding error populated.
+// Rejects a NULL `wb` by name, then any NULL entry of `args` with the general
+// text; 0 when every pointer is set. Pivot entry points run it before
+// `check_sheet`, so a NULL workbook is the one named whatever else is NULL.
+fm_status_t check_pivot_pointers(const fm_workbook_t* wb, std::initializer_list<const void*> args);
+
+// Read-path variant: `check_pivot_pointers` over `wb` and `out_args`, then
+// resolves like `resolve_pivot`. Returns 0 with `*out` set, or the error
+// status with the binding error populated.
 fm_status_t resolve_pivot_checked(const fm_workbook_t* wb, std::initializer_list<const void*> out_args,
                                   std::size_t sheet_index, std::size_t pivot_index,
                                   const formulon::pivot::PivotTable** out);

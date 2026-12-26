@@ -204,7 +204,10 @@ def _select_body_template(body: str, templates: Dict[str, str]) -> str:
 #   status_sizet_out:
 #       extern "C" fm_status_t NAME(const fm_workbook_t* wb, size_t* out_count) {
 #         clear_last_error();
-#         if (wb == nullptr || out_count == nullptr) {
+#         if (wb == nullptr) {
+#           return null_argument("wb");
+#         }
+#         if (out_count == nullptr) {
 #           return null_argument();
 #         }
 #         *out_count = ACCESSOR;
@@ -215,7 +218,10 @@ def _select_body_template(body: str, templates: Dict[str, str]) -> str:
 #       extern "C" fm_status_t NAME(const fm_workbook_t* wb, size_t sheet_index,
 #                                   size_t* out_count) {
 #         clear_last_error();
-#         if (wb == nullptr || out_count == nullptr) {
+#         if (wb == nullptr) {
+#           return null_argument("wb");
+#         }
+#         if (out_count == nullptr) {
 #           return null_argument();
 #         }
 #         if (auto rc = check_sheet(wb, sheet_index, SheetUse::USE); rc != 0) {
@@ -236,7 +242,10 @@ def _select_body_template(body: str, templates: Dict[str, str]) -> str:
 _CAPI_BODY_STATUS_SIZE_OUT = """\
 extern "C" fm_status_t {name}(const fm_workbook_t* wb, size_t* out_count) {{
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {{
+  if (wb == nullptr) {{
+    return null_argument("wb");
+  }}
+  if (out_count == nullptr) {{
     return null_argument();
   }}
   *out_count = {accessor};
@@ -247,7 +256,10 @@ extern "C" fm_status_t {name}(const fm_workbook_t* wb, size_t* out_count) {{
 _CAPI_BODY_STATUS_SIZE_WITH_SHEET = """\
 extern "C" fm_status_t {name}(const fm_workbook_t* wb, size_t sheet_index, size_t* out_count) {{
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {{
+  if (wb == nullptr) {{
+    return null_argument("wb");
+  }}
+  if (out_count == nullptr) {{
     return null_argument();
   }}
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::{sheet_use}); rc != 0) {{

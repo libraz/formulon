@@ -122,15 +122,23 @@ fm_status_t resolve_pivot_checked(fm_workbook_t* wb, std::size_t sheet_index, st
   return resolve_pivot_mut(wb, sheet_index, pivot_index, out);
 }
 
+fm_status_t check_pivot_pointers(const fm_workbook_t* wb, std::initializer_list<const void*> args) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  for (const void* arg : args) {
+    if (arg == nullptr) {
+      return null_argument();
+    }
+  }
+  return 0;
+}
+
 fm_status_t resolve_pivot_checked(const fm_workbook_t* wb, std::initializer_list<const void*> out_args,
                                   std::size_t sheet_index, std::size_t pivot_index,
                                   const formulon::pivot::PivotTable** out) {
-  bool null_arg = wb == nullptr;
-  for (const void* arg : out_args) {
-    null_arg = null_arg || arg == nullptr;
-  }
-  if (null_arg) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, out_args); rc != 0) {
+    return rc;
   }
   return resolve_pivot(wb, sheet_index, pivot_index, out);
 }

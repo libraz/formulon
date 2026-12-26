@@ -26,6 +26,7 @@
 
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_no_empty_text;
 using formulon::c_api::parts::check_patch_op;
@@ -33,6 +34,7 @@ using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_rect_list;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
@@ -498,10 +500,6 @@ const AllowFlag kAllowFlags[] = {
 
 #undef FM_ALLOW_FLAG
 
-bool flag_in_domain(const AllowFlag& flag, std::int32_t value) {
-  return value >= 0 && value <= (flag.is_select ? static_cast<std::int32_t>(FM_TRISTATE_TRUE) : 1);
-}
-
 /// Whether the flag value permits the action (DEFAULT permits, as Excel's select flags do).
 bool permits(const AllowFlag& flag, std::int32_t value) {
   return flag.is_select ? value != FM_TRISTATE_FALSE : value != 0;
@@ -590,8 +588,9 @@ extern "C" fm_status_t fm_sheet_set_sheet_protection(fm_workbook_t* wb, std::siz
     return rc;
   }
   for (const AllowFlag& flag : kAllowFlags) {
-    if (!flag_in_domain(flag, in->*flag.value)) {
-      return formulon::c_api::parts::invalid_argument((std::string(flag.name) + " is out of range").c_str());
+    const std::int32_t value = in->*flag.value;
+    if (auto rc = flag.is_select ? check_tristate(value, flag.name) : check_flag(value, flag.name); rc != 0) {
+      return rc;
     }
   }
   wb->workbook().sheet(sheet_index).mutable_protection() = protection_from_record(*in);
@@ -651,8 +650,10 @@ extern "C" fm_status_t fm_sheet_update_sheet_protection(fm_workbook_t* wb, std::
       return rc;
     }
     // A patch value is a plain 0 / 1; only the record's select flags carry a tristate.
-    if (op == FM_PATCH_OP_SET && patch->*flag.patch_value != 0 && patch->*flag.patch_value != 1) {
-      return formulon::c_api::parts::invalid_argument((std::string(flag.name) + " must be in 0..1").c_str());
+    if (op == FM_PATCH_OP_SET) {
+      if (auto rc = check_flag(patch->*flag.patch_value, flag.name); rc != 0) {
+        return rc;
+      }
     }
     any_change = any_change || op != FM_PATCH_OP_KEEP;
   }

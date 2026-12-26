@@ -22,6 +22,7 @@ using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_date_serial;
 using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_pivot_pointers;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
@@ -41,8 +42,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_field_shared_item_count(const
                                                                            std::size_t field_index,
                                                                            std::size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   fm_status_t status = 0;
   const auto* field = lookup_cache_field(wb, cache_id, field_index, &status);
@@ -58,8 +59,8 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_field_shared_item_value(const
                                                                            std::size_t field_index,
                                                                            std::size_t item_index, fm_value_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   fm_status_t status = 0;
   const auto* field = lookup_cache_field(wb, cache_id, field_index, &status);
@@ -79,8 +80,8 @@ extern "C" fm_status_t fm_workbook_is_pivot_cache_field_shared_item_date(const f
                                                                          std::size_t item_index,
                                                                          std::int32_t* out_is_date) {
   clear_last_error();
-  if (wb == nullptr || out_is_date == nullptr) {
-    return null_argument();
+  if (auto rc = check_pivot_pointers(wb, {out_is_date}); rc != 0) {
+    return rc;
   }
   fm_status_t status = 0;
   const auto* field = lookup_cache_field(wb, cache_id, field_index, &status);
@@ -294,6 +295,9 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_bool(fm_wor
                                                                           std::size_t field_index, std::int32_t value,
                                                                           std::size_t* out_shared_item_index) {
   clear_last_error();
+  if (auto rc = check_pivot_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_shared_item_index == nullptr) {
     return null_argument("out_shared_item_index");
   }
@@ -314,6 +318,9 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_blank(fm_wo
                                                                            std::size_t field_index,
                                                                            std::size_t* out_shared_item_index) {
   clear_last_error();
+  if (auto rc = check_pivot_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_shared_item_index == nullptr) {
     return null_argument("out_shared_item_index");
   }

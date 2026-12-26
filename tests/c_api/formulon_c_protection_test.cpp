@@ -149,10 +149,23 @@ TEST(FormulonCApiProtection, SetRejectsOutOfDomainFlagsWithoutChange) {
   fm_sheet_protection_t bad_select = FM_STRUCT_INIT(fm_sheet_protection_t);
   bad_select.allow_select_locked_cells = 3;
   EXPECT_EQ(fm_sheet_set_sheet_protection(wb.handle, 0, &bad_select), kInvalid);
+  EXPECT_STREQ(fm_get_last_error_message(), "allow_select_locked_cells 3 is out of range");
+  EXPECT_STREQ(fm_get_last_error_context(), "allow_select_locked_cells=3 min=0 max=2");
   fm_sheet_protection_t bad_flag = FM_STRUCT_INIT(fm_sheet_protection_t);
   bad_flag.allow_sort = 2;
   EXPECT_EQ(fm_sheet_set_sheet_protection(wb.handle, 0, &bad_flag), kInvalid);
+  EXPECT_STREQ(fm_get_last_error_message(), "allow_sort 2 is out of range");
+  EXPECT_STREQ(fm_get_last_error_context(), "allow_sort=2 min=0 max=1");
   EXPECT_EQ(IsProtected(wb.handle), 0);
+}
+
+TEST(FormulonCApiProtection, SetAcceptsTheWholeSelectFlagDomain) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_sheet_protection_t in = FM_STRUCT_INIT(fm_sheet_protection_t);
+  in.allow_select_locked_cells = FM_TRISTATE_TRUE;
+  EXPECT_EQ(fm_sheet_set_sheet_protection(wb.handle, 0, &in), 0) << fm_get_last_error_message();
+  EXPECT_EQ(IsProtected(wb.handle), 1);
 }
 
 TEST(FormulonCApiProtection, UpdateOnUnprotectedSheetProtectsWithDefaults) {
@@ -253,6 +266,13 @@ TEST(FormulonCApiProtection, UpdateValidatesWholePatchBeforeChanging) {
   EXPECT_EQ(fm_sheet_update_sheet_protection(wb.handle, 0, &bad_op), kInvalid);
   EXPECT_STREQ(fm_get_last_error_message(), "allow_sort_op is not a patch op");
   EXPECT_STREQ(fm_get_last_error_context(), "allow_sort_op=3");
+
+  fm_sheet_protection_patch_t bad_value = FM_STRUCT_INIT(fm_sheet_protection_patch_t);
+  bad_value.allow_sort_op = FM_PATCH_OP_SET;
+  bad_value.allow_sort = 2;
+  EXPECT_EQ(fm_sheet_update_sheet_protection(wb.handle, 0, &bad_value), kInvalid);
+  EXPECT_STREQ(fm_get_last_error_message(), "allow_sort 2 is out of range");
+  EXPECT_STREQ(fm_get_last_error_context(), "allow_sort=2 min=0 max=1");
 
   fm_sheet_protection_patch_t bad_string_op = FM_STRUCT_INIT(fm_sheet_protection_patch_t);
   bad_string_op.hash_value_op = static_cast<fm_patch_op_t>(3);
