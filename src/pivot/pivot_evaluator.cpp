@@ -268,19 +268,20 @@ class LevelBuilder {
   }
 
  private:
-  const std::map<Value, std::size_t, ValueLess>* manual_order_for(std::uint32_t fi) {
+  const ManualOrder* manual_order_for(std::uint32_t fi) {
     if (auto it = manual_order_cache_.find(fi); it != manual_order_cache_.end()) {
       return &it->second;
     }
-    std::map<Value, std::size_t, ValueLess> positions;
+    ManualOrder positions;
     if (fi < table_.fields().size()) {
       const std::vector<PivotItem>& items = table_.fields()[fi].items;
       for (std::size_t i = 0; i < items.size(); ++i) {
         if (const std::optional<Value> key = pivot_item_record_value(cache_, fi, items[i])) {
-          positions.emplace(*key, i);
+          positions.add(*key, i);
         }
       }
     }
+    positions.finish();
     return &manual_order_cache_.emplace(fi, std::move(positions)).first->second;
   }
 
@@ -336,7 +337,7 @@ class LevelBuilder {
   const PivotCache& cache_;
   const PivotLayoutOptions& options_;
   const PivotFilterEnv& env_;
-  std::unordered_map<std::uint32_t, std::map<Value, std::size_t, ValueLess>> manual_order_cache_;
+  std::unordered_map<std::uint32_t, ManualOrder> manual_order_cache_;
   std::unordered_map<std::uint32_t, std::map<Value, std::string, ValueLess>> caption_cache_;
   std::unordered_map<std::uint32_t, std::map<Value, bool, ValueLess>> detail_cache_;
 };

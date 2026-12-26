@@ -18,6 +18,7 @@
 #include "pivot/record_access.h"
 #include "pivot/value_order.h"
 #include "utils/checked_index.h"
+#include "utils/index_sort.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -307,6 +308,47 @@ std::vector<AxisLeafGroup> axis_leaf_groups_at_depth(const std::vector<AxisHiera
     collect_axis_leaf_groups(root, 0, target_depth, 0, next_parent, leaf_cursor, groups);
   }
   return groups;
+}
+
+void ManualOrder::add(const Value& value, std::size_t position) {
+  entries_.push_back(entry_for(value, position));
+}
+
+void ManualOrder::finish() {
+  // Stable, so the first enumerated of the values one value matches leads its run and is the one kept.
+  sort_by_index(entries_, less);
+  std::size_t kept = 0;
+  for (std::size_t i = 0; i < entries_.size(); ++i) {
+    if (kept != 0 && !less(entries_[kept - 1U], entries_[i])) {
+      continue;
+    }
+    if (kept != i) {
+      entries_[kept] = std::move(entries_[i]);
+    }
+    ++kept;
+  }
+  entries_.erase(entries_.begin() + static_cast<std::ptrdiff_t>(kept), entries_.end());
+}
+
+std::optional<std::size_t> ManualOrder::find(const Value& value) const {
+  const Entry probe = entry_for(value, 0);
+  const auto it = std::lower_bound(entries_.begin(), entries_.end(), probe, less);
+  if (it == entries_.end() || less(probe, *it)) {
+    return std::nullopt;
+  }
+  return it->position;
+}
+
+ManualOrder::Entry ManualOrder::entry_for(const Value& value, std::size_t position) {
+  std::string key = value.is_text() ? text_order_key(value.as_text()) : std::string();
+  return Entry{value, std::move(key), position};
+}
+
+bool ManualOrder::less(const Entry& lhs, const Entry& rhs) {
+  if (lhs.value.is_text() && rhs.value.is_text()) {
+    return text_order_key_less(lhs.text_key, rhs.text_key);
+  }
+  return value_less(lhs.value, rhs.value);
 }
 
 }  // namespace formulon::pivot

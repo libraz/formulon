@@ -87,6 +87,18 @@ inline bool same_value(const Value& a, const Value& b) noexcept {
   return !value_less(a, b) && !value_less(b, a);
 }
 
+/// `value_less`'s text order as a key, built under the same profile: bytewise (`text_order_key_less`) it orders as
+/// the `collate` call above does (`eval::collation_key`), so a text compared many times is collated once.
+inline std::string text_order_key(std::string_view text) {
+  assert(eval::eval_profile_scope_active());
+  return eval::collation_key(text, eval::current_eval_profile(), eval::CollationStrength::kDynamic);
+}
+
+/// Whether text key `a` orders before text key `b`; both from `text_order_key`.
+inline bool text_order_key_less(std::string_view a, std::string_view b) noexcept {
+  return eval::collate_key_compare(a, b) < 0;
+}
+
 /// Renders a cache `Value` to the same string that would appear in a
 /// `PivotItem::name`. Mirrors what the OOXML reader would have written
 /// out: numbers as their canonical decimal, bools as TRUE/FALSE, errors

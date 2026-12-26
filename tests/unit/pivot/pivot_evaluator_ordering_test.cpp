@@ -623,5 +623,84 @@ TEST(PivotEvaluator, ManualSortAppendsUnlistedItemsInSourceOrder) {
   EXPECT_EQ(r.rows[3].label, "North");
 }
 
+// A manual order matches and orders values as the collated map it replaces: for every profile, each probe finds the
+// position of the first enumerated value equal to it under `ValueLess`, including values that are distinct cache
+// entries but one item under the dynamic collation (case, width, kana, accents, ligatures, signed zero).
+TEST(PivotManualOrder, FindsWhatTheCollatedMapFindsInEveryProfile) {
+  const std::vector<Value> items = {
+      Value::text("ABC"),
+      Value::text("abc"),
+      Value::text("\xEF\xBC\xA1\xEF\xBC\xA2\xEF\xBC\xA3"),
+      Value::text("Abc"),
+      Value::text("\xE3\x82\xA2"),
+      Value::text("\xE3\x81\x82"),
+      Value::text("\xEF\xBD\xB1"),
+      Value::text("\xE3\x82\xAC"),
+      Value::text("\xEF\xBD\xB6\xEF\xBE\x9E"),
+      Value::text("e"),
+      Value::text("\xC3\xA9"),
+      Value::text("E"),
+      Value::text("ss"),
+      Value::text("\xC3\x9F"),
+      Value::text("ae"),
+      Value::text("\xC3\xA6"),
+      Value::text("\xE4\xB8\xAD"),
+      Value::text("\xEA\xB0\x80"),
+      Value::text("\xE0\xB8\x81"),
+      Value::text(""),
+      Value::blank(),
+      Value::number(0.0),
+      Value::number(-0.0),
+      Value::number(45000.0),
+      Value::number(45000.0),
+      Value::boolean(true),
+      Value::boolean(false),
+      Value::error(ErrorCode::NA),
+      Value::error(ErrorCode::Div0),
+      Value::text("abc"),
+  };
+  std::vector<Value> probes = items;
+  for (const char* extra : {"abd", "AB", "\xEF\xBD\x81\xEF\xBD\x82\xEF\xBD\x83", "SS", "\xC3\x89"}) {
+    probes.push_back(Value::text(extra));
+  }
+  probes.push_back(Value::number(1.0));
+  probes.push_back(Value::error(ErrorCode::Value));
+  // The non-empty texts alone, so the value that orders first is a text whose key must survive the ordering.
+  std::vector<Value> texts;
+  for (const Value& item : items) {
+    if (item.is_text() && !item.as_text().empty()) {
+      texts.push_back(item);
+    }
+  }
+  const auto expect_same_finds = [&probes](const std::vector<Value>& enumerated) {
+    std::map<Value, std::size_t, ValueLess> collated;
+    ManualOrder order;
+    for (std::size_t i = 0; i < enumerated.size(); ++i) {
+      collated.emplace(enumerated[i], i);
+      order.add(enumerated[i], i);
+    }
+    order.finish();
+    for (std::size_t p = 0; p < probes.size(); ++p) {
+      SCOPED_TRACE(p);
+      const auto it = collated.find(probes[p]);
+      const std::optional<std::size_t> expected =
+          it == collated.end() ? std::nullopt : std::optional<std::size_t>(it->second);
+      EXPECT_EQ(order.find(probes[p]), expected);
+    }
+    return collated.size();
+  };
+  std::size_t profiles_with_merges = 0;
+  for (const auto& entry : detail::kExcelProfileIds) {
+    SCOPED_TRACE(entry.id);
+    const eval::ScopedEvalProfile scope(entry.profile);
+    if (expect_same_finds(items) + 3U < items.size()) {
+      ++profiles_with_merges;
+    }
+    expect_same_finds(texts);
+  }
+  // Beyond the repeated "abc", 45000 and the signed zero, the collation merges items in every profile.
+  EXPECT_EQ(profiles_with_merges, detail::kExcelProfileIds.size());
+}
+
 }  // namespace
 }  // namespace formulon::pivot

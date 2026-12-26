@@ -48,6 +48,31 @@ struct HierarchyKeyLess {
   }
 };
 
+/// The document position of each cache value a manually sorted field's `<items>` enumerates, matched and ordered as
+/// `ValueLess` matches and orders: text by `text_order_key`, so each text is collated once rather than once per
+/// comparison; every other kind by `value_less`. Of the items one value matches, the first enumerated keeps its
+/// position. Built and read inside `pivot::evaluate`'s profile scope.
+class ManualOrder {
+ public:
+  /// Adds `value` at `position`; positions arrive ascending.
+  void add(const Value& value, std::size_t position);
+  /// Orders the added values; call once, after the last `add` and before any `find`.
+  void finish();
+  /// The position of the value `value` matches, if any.
+  std::optional<std::size_t> find(const Value& value) const;
+
+ private:
+  struct Entry {
+    Value value;
+    std::string text_key;
+    std::size_t position;
+  };
+  static Entry entry_for(const Value& value, std::size_t position);
+  static bool less(const Entry& lhs, const Entry& rhs);
+
+  std::vector<Entry> entries_;
+};
+
 struct HierNode {
   std::map<HierarchyKey, HierNode, HierarchyKeyLess> children;
   /// The child each shared-item position already landed on, sorted by position: `insert_path` collates a
@@ -86,7 +111,7 @@ struct HierLevel {
   /// by label. A value the map does not contain (the cache carries data
   /// `<items>` never enumerated) sorts after every mapped value, in the
   /// source first-appearance order.
-  const std::map<Value, std::size_t, ValueLess>* manual_order;
+  const ManualOrder* manual_order;
   /// Non-null for a grouped field: its `<groupItems>`, which label the
   /// group-item numbers `axis_cell_value` reads from the records.
   const std::vector<Value>* group_items = nullptr;
@@ -106,6 +131,8 @@ struct HierLevel {
 struct OrderedHierarchyChild {
   const HierarchyKey* key;
   HierNode* node;
+  /// The child's authored position when its level sorts manually and `<items>` enumerates its value.
+  std::optional<std::size_t> manual_position;
 };
 
 /// Returns children in the same display order used by both hierarchy
@@ -117,12 +144,11 @@ inline std::vector<OrderedHierarchyChild> ordered_children(HierNode& tree, const
   std::vector<OrderedHierarchyChild> entries;
   entries.reserve(tree.children.size());
   for (auto& [key, child] : tree.children) {
-    entries.push_back({&key, &child});
+    entries.push_back({&key, &child, std::nullopt});
   }
   const bool ascending = depth >= levels.size() || levels[depth].ascending;
   const bool sort_by_value = depth < levels.size() && levels[depth].value_sort_field.has_value();
-  const std::map<Value, std::size_t, ValueLess>* manual_order =
-      depth < levels.size() ? levels[depth].manual_order : nullptr;
+  const ManualOrder* manual_order = depth < levels.size() ? levels[depth].manual_order : nullptr;
 
   // Map order is HierarchyKeyLess with unique keys, so descending is its reverse.
   if (manual_order == nullptr && !sort_by_value) {
@@ -132,15 +158,18 @@ inline std::vector<OrderedHierarchyChild> ordered_children(HierNode& tree, const
     return entries;
   }
 
+  if (manual_order != nullptr) {
+    for (OrderedHierarchyChild& entry : entries) {
+      entry.manual_position = manual_order->find(entry.key->value);
+    }
+  }
   sort_by_index(entries, [&](const OrderedHierarchyChild& lhs, const OrderedHierarchyChild& rhs) {
     if (manual_order != nullptr) {
-      const auto lit = manual_order->find(lhs.key->value);
-      const auto rit = manual_order->find(rhs.key->value);
-      const bool l_mapped = lit != manual_order->end();
-      const bool r_mapped = rit != manual_order->end();
+      const bool l_mapped = lhs.manual_position.has_value();
+      const bool r_mapped = rhs.manual_position.has_value();
       if (l_mapped && r_mapped) {
-        if (lit->second != rit->second) {
-          return lit->second < rit->second;
+        if (*lhs.manual_position != *rhs.manual_position) {
+          return *lhs.manual_position < *rhs.manual_position;
         }
         // Equal authored position (a malformed file): fall through to
         // label order below.
