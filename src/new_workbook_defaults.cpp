@@ -30,16 +30,18 @@ constexpr std::array<std::string_view, 7> kCalcFeatures = {
 constexpr NewSheetMargins kDefaultMargins = {
     "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>",
     PageMargins{}};
+// 20 mm as Excel stores it in the de-DE and pt-BR new-sheet top and bottom margins.
+constexpr double kPageMargin20mmInches = 0.78740157499999996;
 constexpr NewSheetMargins kDeMargins = {
     "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.78740157499999996\" bottom=\"0.78740157499999996\" "
     "header=\"0.3\" footer=\"0.3\"/>",
-    PageMargins{ooxml_defaults::kPageMarginSideInches, ooxml_defaults::kPageMarginSideInches, 0.78740157499999996,
-                0.78740157499999996, ooxml_defaults::kPageMarginHeaderFooterInches,
+    PageMargins{ooxml_defaults::kPageMarginSideInches, ooxml_defaults::kPageMarginSideInches, kPageMargin20mmInches,
+                kPageMargin20mmInches, ooxml_defaults::kPageMarginHeaderFooterInches,
                 ooxml_defaults::kPageMarginHeaderFooterInches}};
 constexpr NewSheetMargins kPtBrMargins = {
     "<pageMargins left=\"0.511811024\" right=\"0.511811024\" top=\"0.78740157499999996\" "
     "bottom=\"0.78740157499999996\" header=\"0.31496062000000002\" footer=\"0.31496062000000002\"/>",
-    PageMargins{0.511811024, 0.511811024, 0.78740157499999996, 0.78740157499999996, 0.31496062000000002,
+    PageMargins{0.511811024, 0.511811024, kPageMargin20mmInches, kPageMargin20mmInches, 0.31496062000000002,
                 0.31496062000000002}};
 
 // @size-budget: 5 KB
