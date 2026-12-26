@@ -445,6 +445,80 @@ TEST(DrawingEditKinds, SlicerZOrderMovesTheWholeFrame) {
   ExpectSlicerFrame(Tops(doc)[0], book.slicer);
 }
 
+TEST(DrawingEditKinds, ManySlicersEachListWithTheirOwnFrame) {
+  constexpr std::size_t kColumns = 96;
+  Workbook wb = Workbook::create();
+  TableMetadata table;
+  table.sheet_index = 0;
+  table.name = "Wide";
+  table.display_name = "Wide";
+  for (std::size_t c = 0; c < kColumns; ++c) {
+    const std::string name = "C" + std::to_string(c);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, static_cast<std::uint32_t>(c), Value::text(name))));
+    TableColumn column;
+    column.name = name;
+    table.columns.push_back(std::move(column));
+  }
+  table.ref = "A1:CR2";
+  ASSERT_TRUE(static_cast<bool>(wb.add_table(std::move(table))));
+  std::vector<std::uint32_t> ids;
+  for (std::size_t c = 0; c < kColumns; ++c) {
+    SlicerSpec spec;
+    spec.fields = slicer_field::kAnchor;
+    const auto row = static_cast<std::uint32_t>(3U + 5U * c);
+    spec.from = AnchorPoint{row, 1, 0, 0};
+    spec.to = AnchorPoint{row + 4U, 3, 0, 0};
+    auto id = add_slicer(wb, 0, 0, c, spec);
+    ASSERT_TRUE(static_cast<bool>(id)) << c;
+    ids.push_back(id.value());
+  }
+  auto slicers = list_slicers(wb, 0);
+  ASSERT_TRUE(static_cast<bool>(slicers));
+  ASSERT_EQ(slicers.value().size(), kColumns);
+  for (std::size_t c = 0; c < kColumns; ++c) {
+    const SlicerInfo& info = slicers.value()[c];
+    EXPECT_EQ(info.name, "C" + std::to_string(c));
+    EXPECT_EQ(info.column_name, "C" + std::to_string(c));
+    EXPECT_EQ(info.object.object_id, ids[c]) << c;
+  }
+}
+
+// Two anchors naming the same slicer: the first in document order is its frame, and the renamed one frames nothing.
+TEST(DrawingEditKinds, SlicerNameOnTwoAnchorsResolvesToTheFirst) {
+  Workbook wb = Workbook::create();
+  AddSalesTable(wb);
+  std::vector<std::uint32_t> ids;
+  for (std::size_t c = 0; c < 2; ++c) {
+    SlicerSpec spec;
+    spec.fields = slicer_field::kAnchor;
+    spec.from = AnchorPoint{static_cast<std::uint32_t>(3U + 10U * c), 4, 0, 0};
+    spec.to = AnchorPoint{static_cast<std::uint32_t>(12U + 10U * c), 6, 0, 0};
+    auto id = add_slicer(wb, 0, 0, c, spec);
+    ASSERT_TRUE(static_cast<bool>(id));
+    ids.push_back(id.value());
+  }
+  pugi::xml_document doc;
+  ParseDrawing(wb, 0, doc);
+  const std::vector<pugi::xml_node> tops = Tops(doc);
+  ASSERT_EQ(tops.size(), 2U);
+  pugi::xml_node second = find_descendant(tops[1], "slicer");
+  ASSERT_STREQ(second.attribute("name").value(), "Amount");
+  second.attribute("name").set_value("Product");
+  std::ostringstream xml;
+  doc.save(xml, "", pugi::format_raw);
+  const std::string text = xml.str();
+  ASSERT_TRUE(static_cast<bool>(
+      wb.replace_passthrough_part(wb.sheet(0).drawing_rel_target(), Bytes(text.begin(), text.end()))));
+
+  auto slicers = list_slicers(wb, 0);
+  ASSERT_TRUE(static_cast<bool>(slicers));
+  ASSERT_EQ(slicers.value().size(), 2U);
+  EXPECT_EQ(slicers.value()[0].name, "Product");
+  EXPECT_EQ(slicers.value()[0].object.object_id, ids[0]);
+  EXPECT_EQ(slicers.value()[1].name, "Amount");
+  EXPECT_EQ(slicers.value()[1].object.object_id, 0U);
+}
+
 TEST(DrawingEditKinds, SlicerFrameUsesThePrefixesTheDrawingBinds) {
   Workbook wb = Workbook::create();
   AddSalesTable(wb);

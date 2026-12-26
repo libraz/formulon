@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -88,10 +89,8 @@ class CacheIndex {
   explicit CacheIndex(const Workbook& wb) : wb_(wb) {}
 
   const Entry* find(std::string_view name) {
-    for (const std::unique_ptr<Entry>& entry : entries_) {
-      if (name == entry->doc.document_element().attribute("name").value()) {
-        return entry.get();
-      }
+    if (const auto hit = by_name_.find(name); hit != by_name_.end()) {
+      return hit->second;
     }
     const std::vector<UnknownRelationship>& rels = wb_.unknown_workbook_rels();
     while (next_rel_ < rels.size()) {
@@ -104,8 +103,11 @@ class CacheIndex {
         continue;
       }
       entry->path = rel.target;
+      const std::string_view entry_name = entry->doc.document_element().attribute("name").value();
       entries_.push_back(std::move(entry));
-      if (name == entries_.back()->doc.document_element().attribute("name").value()) {
+      // The first cache loaded under a name keeps it, as a front-to-back search would find it.
+      by_name_.emplace(entry_name, entries_.back().get());
+      if (name == entry_name) {
         return entries_.back().get();
       }
     }
@@ -116,6 +118,8 @@ class CacheIndex {
   const Workbook& wb_;
   std::size_t next_rel_ = 0;
   std::vector<std::unique_ptr<Entry>> entries_;
+  // Keys view the attribute text inside each entry's document, which the unique_ptr keeps in place.
+  std::unordered_map<std::string_view, const Entry*> by_name_;
 };
 
 // The drawing anchor holding the frame of the slicer called `name`.
@@ -128,6 +132,21 @@ pugi::xml_node find_frame(const pugi::xml_document& drawing, std::string_view na
     }
   }
   return {};
+}
+
+// The anchors of `drawing` by the name of each slicer element inside them. The first anchor in document order keeps a
+// name, so a lookup answers as `find_frame` does.
+std::unordered_map<std::string, pugi::xml_node> frames_by_name(const pugi::xml_document& drawing) {
+  std::unordered_map<std::string, pugi::xml_node> frames;
+  for (const pugi::xml_node& anchor : drawing_anchors(drawing.document_element(), false)) {
+    anchor.find_node([&frames, &anchor](const pugi::xml_node& node) {
+      if (is_element(node, "slicer")) {
+        frames.emplace(node.attribute("name").value(), anchor);
+      }
+      return false;
+    });
+  }
+  return frames;
 }
 
 // One table slicer and the parts that hold it.
@@ -158,6 +177,7 @@ Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t wa
   }
   pugi::xml_document drawing;
   bool drawing_loaded = false;
+  std::unordered_map<std::string, pugi::xml_node> frames;
   CacheIndex caches(wb);
   std::size_t ordinal = 0;
   for (const UnknownRelationship& rel : wb.sheet(sheet).unknown_relationships()) {
@@ -167,6 +187,7 @@ Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t wa
     }
     if (!drawing_loaded) {
       RETURN_IF_ERROR(load_drawing(wb, sheet, drawing));
+      frames = frames_by_name(drawing);
       drawing_loaded = true;
     }
     for (const pugi::xml_node& node : children_local(doc.document_element(), "slicer")) {
@@ -206,8 +227,8 @@ Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t wa
       info.cross_filter = cross == "none"                  ? SlicerCrossFilter::kNone
                           : cross == "showItemsWithNoData" ? SlicerCrossFilter::kShowItemsWithNoData
                                                            : SlicerCrossFilter::kShowItemsWithDataAtTop;
-      if (const pugi::xml_node anchor = find_frame(drawing, info.name)) {
-        info.object = read_drawing_object(anchor, {});
+      if (const auto frame = frames.find(info.name); frame != frames.end()) {
+        info.object = read_drawing_object(frame->second, {});
       }
       if (all != nullptr) {
         all->push_back(std::move(slot));
