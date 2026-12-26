@@ -29,15 +29,11 @@
 namespace formulon {
 namespace {
 
-Error registration_reentry_error(const char* what) {
-  return make_error(FormulonErrorCode::kGraphRecalcReentrant,
-                    "Workbook host function registration called from inside a recalc or a host function callback",
-                    std::string("operation=") + what);
-}
-
 Expected<void, Error> check_registration_reentry(const char* what) {
   if (eval::detail::in_engine_reentry_scope()) {
-    return registration_reentry_error(what);
+    return make_error(FormulonErrorCode::kGraphRecalcReentrant,
+                      "Workbook host function registration called from inside a recalc or a host function callback",
+                      std::string("operation=") + what);
   }
   return Expected<void, Error>::Ok();
 }
