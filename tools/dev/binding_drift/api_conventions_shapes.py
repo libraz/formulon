@@ -41,6 +41,7 @@ from .api_conventions_bindings import (
     _entry_surfaces,
     _field,
     _in_tree,
+    _js_fields,
     _key,
     _lookup,
     _optional_lookups,
@@ -462,41 +463,16 @@ def _record_of(alternatives: Sequence[str], records: Dict[str, Set[str]]) -> Opt
     return alternatives[0] if len(alternatives) == 1 and alternatives[0] in records else None
 
 
-_TS_EXTENDS_RE = re.compile(r"^export\s+interface\s+([A-Za-z_$][\w$]*)\s+extends\s+([^{]+)\{", re.M)
-
-
 def _js_records(ctx: Context, surface: str) -> Dict[str, Set[str]]:
     """Interface name -> its field names, inherited ones included."""
     js = surfaces(ctx).js[surface]
-    own = {n: {m.name for m in d.members if not m.is_method} for n, d in js.decls.items() if d.kind == "interface"}
-    parents = {m.group(1): [p.strip() for p in m.group(2).split(",")] for m in _TS_EXTENDS_RE.finditer(js.raw)}
-
-    def fields(name: str, seen: Tuple[str, ...] = ()) -> Set[str]:
-        out = set(own.get(name, ()))
-        for parent in parents.get(name, ()):
-            if parent not in seen:
-                out |= fields(parent, seen + (name,))
-        return out
-
-    return {name: fields(name) for name in own}
+    return {n: set(_js_fields(js.decls, js.raw, n) or ()) for n, d in js.decls.items() if d.kind == "interface"}
 
 
 def _js_field_types(ctx: Context, surface: str, name: str) -> Dict[str, str]:
     """Field name -> declared type of interface `name`, inherited fields included."""
     js = surfaces(ctx).js[surface]
-    parents = {m.group(1): [p.strip() for p in m.group(2).split(",")] for m in _TS_EXTENDS_RE.finditer(js.raw)}
-
-    def fields(name: str, seen: Tuple[str, ...]) -> Dict[str, str]:
-        out: Dict[str, str] = {}
-        for parent in parents.get(name, ()):
-            if parent not in seen:
-                out.update(fields(parent, seen + (name,)))
-        decl = js.decls.get(name)
-        if decl is not None and decl.kind == "interface":
-            out.update({m.name: m.type for m in decl.members if not m.is_method})
-        return out
-
-    return fields(name, ())
+    return _js_fields(js.decls, js.raw, name) or {}
 
 
 _SHEET_INDEX_FIELD_RE = re.compile(r"(?:^s|S)heet(?:Id|Index)$")

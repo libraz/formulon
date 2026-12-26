@@ -1931,6 +1931,23 @@ class SetterSymmetryTest(BindingRuleTestBase):
             [("wasm", "setIterative", "shape"), ("wasm", "setOptions", "Partial:o"), ("wasm", "setThing", "fields")],
         )
 
+    def test_r18_js_reads_an_input_through_an_omit_base(self) -> None:
+        records = (
+            "export interface Thing {\n  readonly a: number;\n}\n"
+            "export interface ThingFields {\n  b?: number;\n  c?: number;\n}\n"
+        )
+        setter = _wb("  getThing(sheet: number): Thing | null;\n  setThing(sheet: number, t: ThingInput): void;\n")
+        bad = records + "export interface ThingInput extends Omit<ThingFields, 'c'> {\n  a: number;\n}\n" + setter
+        good = (
+            records + "export interface ThingInput extends Omit<ThingFields, 'b' | 'c'> {\n  a: number;\n}\n" + setter
+        )
+        self.assert_rule(
+            "R18.js",
+            self.fixture.context("", None, wasm=bad),
+            self.fixture.context("", None, wasm=good),
+            [("wasm", "setThing", "fields")],
+        )
+
     def test_r18_a_merge_map_patch_matches_its_read_map(self) -> None:
         from tools.dev.binding_drift.api_conventions_arguments import _same_type
 

@@ -115,6 +115,8 @@ def _ts_interface_declaration(text: str, name: str, source: Path) -> tuple[str, 
     Unlike `_find_interface_body` this tolerates `extends`, which matters
     here: a record type that inherits its fields declares none of them
     locally, so the base list is part of the shape being compared.
+    The clause is compared as text, not resolved; `_js_fields` in
+    api_conventions_bindings is the reader that follows a base's fields.
     """
     match = re.search(r"^export interface %s\b([^{]*)\{" % re.escape(name), text, re.MULTILINE)
     if not match:

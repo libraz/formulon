@@ -75,6 +75,7 @@ def _dts_exposed_bases(lines: List[str]) -> set:
     for line in lines:
         match = re.match(r"^(export )?(?:declare )?(?:interface|class) (\w+)\b(.*)\{\s*$", line)
         if match:
+            # Every capitalised name in the clause, so a base inside `Omit<Base, 'k'>` is found too; fields are not resolved here.
             bases = (
                 re.findall(r"\b([A-Z]\w*)", match.group(3).split("extends", 1)[1])
                 if "extends" in match.group(3)
