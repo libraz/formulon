@@ -654,19 +654,21 @@ void mark_row_visibility_dependents_dirty_locked(const std::vector<Sheet>& sheet
         // The scan folds ASCII case only, so a non-ASCII or control byte on either side defers to the parse.
         bool affected = visibility_sensitive(cell.formula_text);
         const std::string_view text = cell.formula_text;
-        const auto ascii = [](std::string_view s) {
-          return std::all_of(s.begin(), s.end(), [](char c) {
-            const auto byte = static_cast<unsigned char>(c);
-            return byte >= 0x20U && byte < 0x7FU;
-          });
-        };
-        const bool text_ascii = ascii(text);
-        const auto spells_name = [&](const std::string& name) {
-          return !text_ascii || !ascii(name) || strings::case_insensitive_contains(text, name);
-        };
-        if (!affected && std::any_of(affected_names.begin(), affected_names.end(), spells_name)) {
-          const parser::AstNode* root = cell_formula_root(cell, parser_arena);
-          affected = root != nullptr && references_any_name(*root, affected_names);
+        if (!affected && !affected_names.empty()) {
+          const auto ascii = [](std::string_view s) {
+            return std::all_of(s.begin(), s.end(), [](char c) {
+              const auto byte = static_cast<unsigned char>(c);
+              return byte >= 0x20U && byte < 0x7FU;
+            });
+          };
+          const bool text_ascii = ascii(text);
+          const auto spells_name = [&](const std::string& name) {
+            return !text_ascii || !ascii(name) || strings::case_insensitive_contains(text, name);
+          };
+          if (std::any_of(affected_names.begin(), affected_names.end(), spells_name)) {
+            const parser::AstNode* root = cell_formula_root(cell, parser_arena);
+            affected = root != nullptr && references_any_name(*root, affected_names);
+          }
         }
         if (affected) {
           mutator.mark_dirty(make_node(sheet_idx, row, static_cast<std::uint32_t>(col)));

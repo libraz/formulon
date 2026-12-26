@@ -305,18 +305,21 @@ Expected<void, Error> Workbook::rename_sheet(std::uint32_t index, std::string ne
   // resolvable for the next recalc.
   sheets_[index].set_name(std::move(new_name));
   // Sheet-table entries name this workbook's sheets; the retained records index them, so they follow the rename.
+  const auto names_renamed = [&](const std::string& named) {
+    return sheet_names::same(named, old_name, sheet_names::Fold::kNarrow);
+  };
+  const auto follows_rename = [&](const XlsbExternSheetEntry& entry) {
+    return entry.external_book == 0U && (names_renamed(entry.first) || names_renamed(entry.last));
+  };
   const auto follow_rename = [&](XlsbExternSheetEntry& entry) {
-    bool changed = false;
     if (entry.external_book != 0U) {
-      return changed;
+      return;
     }
     for (std::string* named : {&entry.first, &entry.last}) {
-      if (sheet_names::same(*named, old_name, sheet_names::Fold::kNarrow)) {
+      if (names_renamed(*named)) {
         *named = sheets_[index].name();
-        changed = true;
       }
     }
-    return changed;
   };
   for (XlsbExternSheetEntry& entry : xti_order_) {
     follow_rename(entry);
@@ -324,8 +327,7 @@ Expected<void, Error> Workbook::rename_sheet(std::uint32_t index, std::string ne
   set_xti_order(std::move(xti_order_));
   for (Sheet& sheet : sheets_) {
     const std::vector<XlsbExternSheetEntry>& entries = sheet.xlsb_tail().extern_sheets;
-    if (std::none_of(entries.begin(), entries.end(),
-                     [&](XlsbExternSheetEntry probe) { return follow_rename(probe); })) {
+    if (std::none_of(entries.begin(), entries.end(), follows_rename)) {
       continue;
     }
     XlsbSheetTail tail = sheet.xlsb_tail();

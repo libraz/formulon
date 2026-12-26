@@ -149,6 +149,9 @@ struct PicturePayload {
   std::uint32_t media_id;
 };
 
+/// CalcOrigin of a picture placed in a cell.
+inline constexpr std::uint8_t kPlacedPictureOrigin = 5;
+
 /// Out-of-line reference payload. Arena-allocated, trivially destructible.
 struct RefValue {
   const RefArea* areas;                ///< kUnion: `area_count` areas; kGrid: rows * cols, row-major.

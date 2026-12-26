@@ -77,6 +77,12 @@ void release_host_registrations(eval::HostFunctionTable& table, eval::HostTokenS
   }
   store.flush();
 }
+
+// True when `node` addresses an existing cell that holds a formula.
+bool holds_formula(const std::vector<Sheet>& sheets, const eval::CellNodeId& node) {
+  const Cell* cell = node.sheet_id < sheets.size() ? sheets[node.sheet_id].cell_at(node.row, node.col) : nullptr;
+  return cell != nullptr && !cell->formula_text.empty();
+}
 }  // namespace
 
 // Range check for a mutator addressing one sheet.
@@ -787,29 +793,22 @@ Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry
   return stats;
 }
 
-Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionRegistry& registry, CyclePass pass) {
-  // A write that dirtied only a data table's header or input cell evaluates nothing, yet changes the table.
-  const bool had_dirty = has_dirty_cells();
-  const std::size_t blocked = blocked_pivot_count();
-  auto result = engine_->recalc(*this, registry, pass);
-  if (!result) {
-    return result;
-  }
+template <typename Again>
+Expected<void, Error> Workbook::settle_after_pass(bool had_dirty, std::size_t blocked, std::uint64_t cells_evaluated,
+                                                  const eval::FunctionRegistry& registry, Again&& again) {
   // An aborted solve ends calculation for the call: no data tables, no follow-up rounds.
   if (engine_->progress_aborted()) {
     calc_aborted_ = true;
-    return result;
+    return {};
   }
-  RETURN_IF_ERROR(recalc_data_tables_after_pass(had_dirty || result.value().cells_evaluated != 0U, registry));
+  // A write that dirtied only a data table's header or input cell evaluates nothing, yet changes the table.
+  RETURN_IF_ERROR(recalc_data_tables_after_pass(had_dirty || cells_evaluated != 0U, registry));
   // A blocked report projected after the pass changes cells its dependents read; each extra pass is bounded.
   for (std::size_t rounds = blocked + 1U; rounds > 0U && settle_blocked_pivots() > 0U; --rounds) {
-    auto again = engine_->recalc(*this, registry, CyclePass::kSkip);
-    if (!again) {
-      return again;
-    }
+    RETURN_IF_ERROR(again());
     if (engine_->progress_aborted()) {
       calc_aborted_ = true;
-      return result;
+      return {};
     }
     RETURN_IF_ERROR(recalc_data_tables_after_pass(true, registry));
   }
@@ -817,6 +816,24 @@ Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionReg
   if (!has_dirty_cells()) {
     calc_options_.calc_completed = true;
   }
+  return {};
+}
+
+Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionRegistry& registry, CyclePass pass) {
+  const bool had_dirty = has_dirty_cells();
+  const std::size_t blocked = blocked_pivot_count();
+  auto result = engine_->recalc(*this, registry, pass);
+  if (!result) {
+    return result;
+  }
+  RETURN_IF_ERROR(
+      settle_after_pass(had_dirty, blocked, result.value().cells_evaluated, registry, [&]() -> Expected<void, Error> {
+        auto again = engine_->recalc(*this, registry, CyclePass::kSkip);
+        if (!again) {
+          return std::move(again.error());
+        }
+        return {};
+      }));
   return result;
 }
 
@@ -855,24 +872,10 @@ Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistr
   const bool had_dirty = has_dirty_cells();
   const std::size_t blocked = blocked_pivot_count();
   RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &pass_stats, *engine_, pass));
-  if (engine_->progress_aborted()) {
-    calc_aborted_ = true;
-    return Expected<void, Error>::Ok();
-  }
-  RETURN_IF_ERROR(recalc_data_tables_after_pass(had_dirty || pass_stats.cells_evaluated != 0U, registry));
-  for (std::size_t rounds = blocked + 1U; rounds > 0U && settle_blocked_pivots() > 0U; --rounds) {
+  return settle_after_pass(had_dirty, blocked, pass_stats.cells_evaluated, registry, [&]() -> Expected<void, Error> {
     eval::SchedulerStats again;
-    RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &again, *engine_, CyclePass::kSkip));
-    if (engine_->progress_aborted()) {
-      calc_aborted_ = true;
-      return Expected<void, Error>::Ok();
-    }
-    RETURN_IF_ERROR(recalc_data_tables_after_pass(true, registry));
-  }
-  if (!has_dirty_cells()) {
-    calc_options_.calc_completed = true;
-  }
-  return Expected<void, Error>::Ok();
+    return eval::recalc_parallel_impl(*this, registry, cfg, &again, *engine_, CyclePass::kSkip);
+  });
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc_full(const eval::FunctionRegistry& registry) {
@@ -1124,10 +1127,7 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
 
 std::vector<Workbook::SavedRecalcMarks> Workbook::saved_recalc_marks() const {
   std::vector<SavedRecalcMarks> out(sheets_.size());
-  const auto is_formula = [&](const eval::CellNodeId& node) {
-    const Cell* cell = node.sheet_id < sheets_.size() ? sheets_[node.sheet_id].cell_at(node.row, node.col) : nullptr;
-    return cell != nullptr && !cell->formula_text.empty();
-  };
+  const auto is_formula = [&](const eval::CellNodeId& node) { return holds_formula(sheets_, node); };
   std::vector<eval::CellNodeId> cycle;
   for (std::size_t sheet_idx = 0; sheet_idx < sheets_.size(); ++sheet_idx) {
     cycle.clear();
@@ -1167,8 +1167,7 @@ bool Workbook::saves_stale_formulas() const {
     return true;
   }
   for (const eval::CellNodeId& node : engine_->stale_cells()) {
-    const Cell* cell = node.sheet_id < sheets_.size() ? sheets_[node.sheet_id].cell_at(node.row, node.col) : nullptr;
-    if (cell != nullptr && !cell->formula_text.empty()) {
+    if (holds_formula(sheets_, node)) {
       return true;
     }
   }

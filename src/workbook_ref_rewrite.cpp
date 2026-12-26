@@ -1,6 +1,7 @@
 #include "workbook_ref_rewrite.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -211,20 +212,14 @@ void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets
                                      std::string_view direct_sheet_old, std::string_view direct_sheet_new,
                                      std::string_view removed_sheet_name,
                                      const parser::RefTransform& unowned_transform) {
+  assert(per_sheet.size() == sheets.size());
   if (per_sheet.empty()) {
-    // No transform to apply at all. A short `per_sheet` is instead absorbed
-    // per sheet below: degrading one sheet to the first slot keeps the rest
-    // rewritten, whereas returning here would silently rewrite nothing and
-    // leave every holder pointing at pre-edit coordinates.
     return;
   }
   // Every edit that rewrites stored references passes here; a verbatim part from the load may now name the wrong cells.
   owner.bump_reference_epoch();
 
-  // A short `per_sheet` degrades to its first slot.
-  const auto transform_for = [&per_sheet](std::size_t i) -> const parser::RefTransform& {
-    return *per_sheet[i < per_sheet.size() ? i : 0U];
-  };
+  const auto transform_for = [&per_sheet](std::size_t i) -> const parser::RefTransform& { return *per_sheet[i]; };
 
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     Sheet& sheet = sheets[sheet_idx];
@@ -366,7 +361,8 @@ bool rewrite_defined_names(DefinedNameTable& names, const std::vector<const pars
   const auto transform_of = [&](const DefinedName& entry) {
     if (entry.local_sheet_id >= 0) {
       const std::size_t owner = static_cast<std::size_t>(entry.local_sheet_id);
-      if (owner < per_sheet.size() && per_sheet[owner] != nullptr) {
+      if (owner < per_sheet.size()) {
+        assert(per_sheet[owner] != nullptr);
         return per_sheet[owner];
       }
     }

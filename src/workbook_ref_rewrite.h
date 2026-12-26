@@ -81,9 +81,7 @@ std::vector<std::string_view> sheet_name_views(const std::vector<Sheet>& sheets)
 // bumps `owner`'s reference epoch; `sheets`, `tables` and `pivot_caches` are
 // `owner`'s own.
 //
-// Callers pass one slot per sheet. A short `per_sheet` degrades the excess
-// sheet-attached metadata to the first slot rather than skipping the rewrite,
-// so no exit path leaves a formula holder describing pre-edit coordinates.
+// `per_sheet` holds one non-null slot per sheet.
 void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets,
                                      const std::vector<const parser::RefTransform*>& per_sheet,
                                      std::vector<TableMetadata>& tables,

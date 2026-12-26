@@ -195,7 +195,8 @@ Expected<void, Error> Workbook::set_hyperlink(std::size_t sheet_index, Hyperlink
   const std::size_t style_xf_count = styles_.cell_style_xfs.size();
   const std::size_t style_count = styles_.cell_styles.size();
   const std::size_t xf_count = styles_.cell_xfs.size();
-  const std::uint32_t style_index = hyperlink_style_xf(styles_, builtin_style_name(8U, 0U, excel_profile_.locale));
+  const std::uint32_t style_index =
+      hyperlink_style_xf(styles_, builtin_style_name(kHyperlinkBuiltinId, 0U, excel_profile_.locale));
   std::vector<XfRemap> map;
   for (const std::uint32_t base : formulon::range_style_bases(sheet, rect, {})) {
     map.push_back({base, intern_cell_xf(styles_, hyperlink_cell_xf(styles_, base, style_index))});

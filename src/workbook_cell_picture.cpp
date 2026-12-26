@@ -35,8 +35,6 @@ namespace {
 // The largest image accepted into a cell; a larger one is refused with kSecurityResourceLimit.
 // @limit: engine
 constexpr std::size_t kMaxPictureBytes = 32ULL * 1024ULL * 1024ULL;
-// The CalcOrigin of a placed picture.
-constexpr std::uint8_t kPlacedOrigin = 5;
 constexpr std::string_view kModule = "cell_picture";
 
 /// The picture table's media getter over the part store of `ctx`, a `Workbook`.
@@ -197,7 +195,7 @@ Expected<void, Error> Workbook::place_picture_value(std::size_t sheet, std::uint
                       "picture_id=" + std::to_string(picture_id));
   }
   RETURN_IF_ERROR(detail::check_cell_writable(sheets_, sheet, row, col));
-  put_cell_value(sheet, row, col, Value::picture(PicturePayload{picture_id, entry->media_id}, kPlacedOrigin));
+  put_cell_value(sheet, row, col, Value::picture(PicturePayload{picture_id, entry->media_id}, kPlacedPictureOrigin));
   return Expected<void, Error>::Ok();
 }
 
@@ -261,7 +259,7 @@ Expected<void, Error> Workbook::set_cell_picture(std::size_t sheet, std::uint32_
 
   const PicturePayload payload =
       intern_picture(media_path, MediaSpan{bytes, len}, alt_text, &part_store_bytes, static_cast<const void*>(this));
-  put_cell_value(sheet, row, col, Value::picture(payload, kPlacedOrigin));
+  put_cell_value(sheet, row, col, Value::picture(payload, kPlacedPictureOrigin));
   return Expected<void, Error>::Ok();
 }
 

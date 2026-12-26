@@ -2918,6 +2918,10 @@ class Workbook {
   std::size_t blocked_pivot_count_locked() const;
   // The data-table step of `recalc()` / `recalc_parallel()`.
   Expected<void, Error> recalc_data_tables_after_pass(bool evaluated_any, const eval::FunctionRegistry& registry);
+  // What follows a first recalc pass: data tables, then bounded extra passes (`again`) while blocked reports settle.
+  template <typename Again>
+  Expected<void, Error> settle_after_pass(bool had_dirty, std::size_t blocked, std::uint64_t cells_evaluated,
+                                          const eval::FunctionRegistry& registry, Again&& again);
   // `settle_pivot_refresh_on_load` once a refresh is pending.
   void refresh_pivot_caches_pending_on_load(const eval::FunctionRegistry& registry);
   Expected<void, Error> compute_data_tables(const eval::FunctionRegistry& registry);

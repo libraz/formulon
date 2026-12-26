@@ -426,6 +426,18 @@ const char* AxisConflict(const SheetLayout& layout, const MergeRange& r) {
   return nullptr;
 }
 
+// True when an A1 range, `$` ignored, touches `m` or does not parse.
+bool RefTouches(std::string_view text, const Rects& m) {
+  std::string plain;
+  for (const char ch : text) {
+    if (ch != '$') {
+      plain.push_back(ch);
+    }
+  }
+  const std::optional<MergeRange> rect = parse_a1_rectangle(plain);
+  return !rect.has_value() || Hits(*rect, m);
+}
+
 // True when a space-separated A1 list holds a range touching `m`, or one that
 // does not parse.
 bool SqrefTouches(std::string_view sqref, const Rects& m) {
@@ -440,14 +452,7 @@ bool SqrefTouches(std::string_view sqref, const Rects& m) {
     if (token.empty()) {
       continue;
     }
-    std::string plain;
-    for (const char ch : token) {
-      if (ch != '$') {
-        plain.push_back(ch);
-      }
-    }
-    const std::optional<MergeRange> rect = parse_a1_rectangle(plain);
-    if (!rect.has_value() || Hits(*rect, m)) {
+    if (RefTouches(token, m)) {
       return true;
     }
   }
@@ -493,14 +498,7 @@ bool PivotSourceTouches(const Workbook& wb, std::size_t sheet_index, const Rects
     if (index != sheet_index) {
       continue;
     }
-    std::string plain;
-    for (const char ch : ref) {
-      if (ch != '$') {
-        plain.push_back(ch);
-      }
-    }
-    const std::optional<MergeRange> rect = parse_a1_rectangle(plain);
-    if (!rect.has_value() || Hits(*rect, m)) {
+    if (RefTouches(ref, m)) {
       return true;
     }
   }
@@ -698,7 +696,7 @@ Expected<std::vector<SourceCell>, Error> ReadSource(const Sheet& sheet, const Me
         }
       } else if (cell.cached_value.is_picture()) {
         // A moved or copied picture is a placement: origin 5.
-        out.value = cell.cached_value.with_picture_origin(5);
+        out.value = cell.cached_value.with_picture_origin(kPlacedPictureOrigin);
       } else {
         return Unsupported(op, "cells holding anything but a plain value or formula");
       }
