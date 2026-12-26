@@ -171,11 +171,8 @@ void replace_lone_surrogates_with_space(std::string& text) {
 }
 
 std::uint32_t decode_utf8_step(std::string_view text, std::size_t i, std::size_t* out_bytes) noexcept {
-  // Pre-bounds check: callers (e.g. the byte-mode wildcard matcher) may
-  // probe positions past the end. Returning U+FFFD with a zero-byte
-  // advance preserves the original `criteria.cpp` contract; the other
-  // sites guarantee `i < text.size()` so the branch is dead-code there
-  // and folds out at -O2.
+  // A position at or past the end decodes as U+FFFD with a zero-byte advance; the byte-mode wildcard matcher
+  // probes there.
   if (i >= text.size()) {
     *out_bytes = 0;
     return 0xFFFDu;
