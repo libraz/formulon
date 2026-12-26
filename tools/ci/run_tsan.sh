@@ -22,6 +22,7 @@
 #   CTEST                    ctest binary (default: ctest)
 #   CMAKE_BUILD_TYPE         Build type (default: RelWithDebInfo)
 #   CXX_COMPILER             Override CXX (default: leave to CMake's auto-detect)
+#   C_COMPILER               Override CC (default: clang when CXX_COMPILER is clang++ and CC is unset)
 #
 # Exit codes:
 #   0 -- every TSan test passed AND no race warnings were emitted
@@ -67,6 +68,11 @@ if [ -z "${CXX_COMPILER:-}" ]; then
     CXX_COMPILER=""  # Let CMake decide.
   fi
 fi
+# The sanitizer linker flags also reach the C try-compile, so C must use the same toolchain.
+if [ -z "${C_COMPILER:-}" ] && [ -z "${CC:-}" ] && [ "${CXX_COMPILER}" = "clang++" ] &&
+  command -v clang >/dev/null 2>&1; then
+  C_COMPILER="clang"
+fi
 
 # TSan-specific flags. `-O1 -g` is the canonical recipe: optimisation
 # light enough to keep the runtime overhead bounded, debug info dense
@@ -90,6 +96,9 @@ set -- \
   -DFM_BUILD_CLI=OFF
 if [ -n "${CXX_COMPILER}" ]; then
   set -- "$@" -DCMAKE_CXX_COMPILER="${CXX_COMPILER}"
+fi
+if [ -n "${C_COMPILER:-}" ]; then
+  set -- "$@" -DCMAKE_C_COMPILER="${C_COMPILER}"
 fi
 
 if ! "${CMAKE}" "$@" > "${CONFIG_LOG}" 2>&1; then
