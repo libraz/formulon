@@ -527,9 +527,11 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
 
   // Distribute tables to their owning sheets, assigning fallback
   // numeric ids when the source `id` is 0 (which would collide with
-  // every other id-less table).
+  // every other id-less table) or repeats an earlier table's id, which
+  // would name the same part; the first table keeps the id, as on xlsb.
   std::vector<EmissionPlan::PerSheetTable> flat_tables;
   std::unordered_set<std::uint32_t> used_ids;
+  std::unordered_set<std::uint32_t> planned_ids;
   for (const TableMetadata& t : wb.tables()) {
     used_ids.insert(t.id);
   }
@@ -556,7 +558,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
     EmissionPlan::PerSheetTable entry;
     entry.table = &t;
     entry.numeric_id = t.id;
-    if (entry.numeric_id == 0) {
+    if (entry.numeric_id == 0 || !planned_ids.insert(entry.numeric_id).second) {
       // Find the first unused fallback id so generated filenames stay
       // unique across all tables in the package.
       while (used_ids.count(next_fallback_id) != 0U) {
@@ -564,6 +566,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       }
       entry.numeric_id = next_fallback_id;
       used_ids.insert(entry.numeric_id);
+      planned_ids.insert(entry.numeric_id);
       ++next_fallback_id;
       StructuredLog("ooxml_writer.table_id_fallback")
           .field("table_name", t.name)

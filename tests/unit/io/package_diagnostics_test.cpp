@@ -253,6 +253,34 @@ TEST(OoxmlWriteDiagnostics, TableWithoutAnIdIsCountedAsRenumbered) {
   EXPECT_EQ(result.value().diagnostics.dropped_part_count, 0U);
 }
 
+// Two tables read with the same id would name one part. The first keeps the id and the second takes a fresh one,
+// counted as renumbered, so the book still saves with both tables.
+TEST(OoxmlWriteDiagnostics, ASecondTableRepeatingAnIdIsRenumbered) {
+  Workbook wb = OneSheetWorkbook();
+  for (const char* name : {"First", "Second"}) {
+    TableMetadata table;
+    table.id = 3;
+    table.name = name;
+    table.display_name = name;
+    table.ref = std::string(name) == "First" ? "A1:B2" : "D1:E2";
+    table.sheet_index = 0;
+    wb.mutable_tables().push_back(std::move(table));
+  }
+
+  auto result = write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().diagnostics.renumbered_part_count, 1U);
+  const std::vector<std::uint8_t>& bytes = result.value().bytes;
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(ByteSpan{bytes.data(), bytes.size()})));
+  auto first = zip.read_entry("xl/tables/table3.xml");
+  ASSERT_TRUE(static_cast<bool>(first));
+  EXPECT_NE(std::string(first.value().begin(), first.value().end()).find("name=\"First\""), std::string::npos);
+  auto back = read_ooxml(ByteSpan{bytes.data(), bytes.size()});
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  EXPECT_EQ(back.value().workbook.tables().size(), 2U);
+}
+
 TEST(OoxmlWriteDiagnostics, TableNamingARemovedSheetFailsTheSaveRatherThanCountingALoss) {
   // The writer refuses this workbook outright, which is why
   // `deferred_feature_count` has no OOXML source: the caller loses the save,
