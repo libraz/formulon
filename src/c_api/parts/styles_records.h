@@ -1,7 +1,7 @@
 //
 // Style-record helpers and font / alignment limits shared by the C-ABI parts that write the font, fill and border
 // tables and cell alignment (`styles_mutate.cpp`, `cell_format_patch.cpp`,
-// `record_validators.cpp`).
+// `record_validators.cpp`). Defined in `styles_records.cpp`.
 
 #ifndef FORMULON_C_API_PARTS_STYLES_RECORDS_H_
 #define FORMULON_C_API_PARTS_STYLES_RECORDS_H_
