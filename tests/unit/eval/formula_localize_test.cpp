@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "c_api/formulon_c.h"
+#include "eval/locale_function_names.h"
 #include "excel_locale.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
@@ -43,10 +44,40 @@ TEST(FormulaLocalize, FunctionNameTable) {
 
   EXPECT_STREQ(canonical_function_name(ExcelLocale::kDeDE, "summe"), "SUM");
   EXPECT_STREQ(canonical_function_name(ExcelLocale::kDeDE, "Z\xC3\x84HLENWENN"), "COUNTIF");
+  EXPECT_STREQ(canonical_function_name(ExcelLocale::kDeDE, "l\xC3\xA4nge"), "LEN");
+  EXPECT_STREQ(canonical_function_name(ExcelLocale::kDeDE, "z\xC3\xA4hlenwenn"), "COUNTIF");
+  EXPECT_EQ(canonical_function_name(ExcelLocale::kDeDE, "lange"), nullptr);
   // fr spells MIRR as TRIM; the localized spelling wins in that locale.
   EXPECT_STREQ(canonical_function_name(ExcelLocale::kFrFR, "TRIM"), "MIRR");
   EXPECT_EQ(canonical_function_name(ExcelLocale::kFrFR, "SUM"), nullptr);
   EXPECT_EQ(canonical_function_name(ExcelLocale::kZhCN, "SUM"), nullptr);
+}
+
+// The folded lookup returns the first match, so no two spellings of one locale may fold together: each spelling
+// reads back as its own function.
+TEST(FormulaLocalize, EveryLocalizedSpellingReadsBackAsItsOwnFunction) {
+  for (std::uint8_t l = 0; l <= static_cast<std::uint8_t>(ExcelLocale::kNlNL); ++l) {
+    const auto locale = static_cast<ExcelLocale>(l);
+    const int column = locale_function_name_column(locale);
+    if (column < 0) {
+      continue;
+    }
+    const char* p = kLocaleFunctionNames;
+    const char* const end = kLocaleFunctionNames + kLocaleFunctionNamesSize;
+    while (p < end) {
+      const std::string canonical(p);
+      p += canonical.size() + 1;
+      for (int c = 0; c < kLocaleFunctionNameColumns; ++c) {
+        const std::string field(p);
+        p += field.size() + 1;
+        if (c == column && !field.empty()) {
+          const char* back = canonical_function_name(locale, field);
+          ASSERT_NE(back, nullptr) << field;
+          EXPECT_EQ(std::string(back), canonical) << "locale " << int{l} << ": " << field;
+        }
+      }
+    }
+  }
 }
 
 TEST(FormulaLocalize, CatalogApiReadsTheSameTable) {
@@ -111,6 +142,7 @@ TEST(FormulaLocalize, CanonicalizeInvertsTheCaptures) {
   EXPECT_EQ(canonicalize_in(ExcelLocale::kDeDE, "SUMME(\"a;b\";'a;b'!A1)"), "SUM(\"a;b\",'a;b'!A1)");
   EXPECT_EQ(canonicalize_in(ExcelLocale::kDeDE, "=SUMME(T[[#Headers],[a;b]];1)"), "=SUM(T[[#Headers],[a;b]],1)");
   EXPECT_EQ(canonicalize_in(ExcelLocale::kDeDE, "= summe( 1 ; LOG10(A1) )"), "= SUM( 1 , LOG10(A1) )");
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kDeDE, "=l\xC3\xA4nge(\"ab\")"), "=LEN(\"ab\")");
   EXPECT_EQ(canonicalize_in(ExcelLocale::kJaJP, "=IF(TRUE,1.5,{1,2;3,4})"), "=IF(TRUE,1.5,{1,2;3,4})");
 }
 

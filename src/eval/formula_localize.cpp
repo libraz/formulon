@@ -858,9 +858,11 @@ const char* localized_function_name(ExcelLocale locale, std::string_view canonic
   });
 }
 
+// A localized spelling matches under the `=` collation fold unknown names take, so a non-ASCII letter folds too
+// (`länge` is LEN in de-DE).
 const char* canonical_function_name(ExcelLocale locale, std::string_view localized) noexcept {
   return find_function_name(locale, [localized](const char* name, const char* field) -> const char* {
-    return strings::case_insensitive_eq(field, localized) ? name : nullptr;
+    return sheet_names::wide_equal(field, localized) ? name : nullptr;
   });
 }
 
