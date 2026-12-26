@@ -586,6 +586,35 @@ TEST(DrawingAnchorUpdate, ConvertsBetweenAnchorKinds) {
   ExpectPlaced(anchor, AnchorKind::kTwoCell, ExpectedBox(absolute, pinned, 381000, 762000, 0), 381000, 762000);
 }
 
+TEST(DrawingAnchorUpdate, AbsoluteAnchorWithoutPosOrExtGetsThem) {
+  for (const std::string& kept : {std::string(), std::string("<xdr:pos x=\"5000\" y=\"6000\"/>"),
+                                  std::string("<xdr:ext cx=\"381000\" cy=\"762000\"/>")}) {
+    SCOPED_TRACE(kept);
+    Workbook wb = OnePicture("<xdr:absoluteAnchor>" + kept + RichPic(2, "") + "</xdr:absoluteAnchor>");
+    DrawingAnchor a;
+    a.anchor_kind = AnchorKind::kAbsolute;
+    a.row_off = 8000;
+    a.col_off = 7000;
+    a.width_emu = 381000;
+    a.height_emu = 762000;
+    ASSERT_TRUE(static_cast<bool>(set_drawing_anchor(wb, 0, 2, a)));
+    pugi::xml_document doc;
+    ParseDrawing(wb, doc);
+    const pugi::xml_node anchor = doc.document_element().first_child();
+    const pugi::xml_node pos = anchor.first_child();
+    ASSERT_STREQ(pos.name(), "xdr:pos");
+    EXPECT_STREQ(pos.attribute("x").value(), "7000");
+    EXPECT_STREQ(pos.attribute("y").value(), "8000");
+    const pugi::xml_node ext = pos.next_sibling();
+    ASSERT_STREQ(ext.name(), "xdr:ext");
+    EXPECT_STREQ(ext.attribute("cx").value(), "381000");
+    EXPECT_STREQ(ext.attribute("cy").value(), "762000");
+    EXPECT_EQ(local_name(ext.next_sibling()), "pic");
+    EXPECT_EQ(List(wb)[0].from.col_off, 7000);
+    EXPECT_EQ(List(wb)[0].from.row_off, 8000);
+  }
+}
+
 TEST(DrawingAnchorUpdate, EditAsChangesOnlyWithItsValue) {
   struct Case {
     const char* attr;

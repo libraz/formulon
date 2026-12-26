@@ -269,6 +269,18 @@ TEST(ChartEdit, NoOpAndFailedEditsWriteNothing) {
       set_chart_axis(wb, c.sheet, c.id, m.axes[0].kind == ChartAxisKind::kCategory ? m.axes[0].id : m.axes[1].id, unit),
       Code::kInvalidArgument);
   ExpectCode(set_chart_axis(wb, c.sheet, c.id, 12345U, unit), Code::kNotFound);
+  // A refusal found after the earlier fields were applied still leaves the stored chart as it was.
+  const std::uint32_t value_axis = m.axes[0].kind == ChartAxisKind::kCategory ? m.axes[1].id : m.axes[0].id;
+  ChartAxisPatch late;
+  late.title = ChartPatchField<ChartTitle>::Set({ChartTitleKind::kText, "Late", ""});
+  late.min = ChartPatchField<double>::Set(1.0);
+  late.major_unit = ChartPatchField<double>::Set(5.0);
+  late.major_gridlines = false;
+  late.position = static_cast<ChartAxisPosition>(99);
+  ExpectCode(set_chart_axis(wb, c.sheet, c.id, value_axis, late), Code::kInvalidArgument);
+  late.position.reset();
+  late.tick_label_pos = ChartPatchField<std::string>::Set("middle");
+  ExpectCode(set_chart_axis(wb, c.sheet, c.id, value_axis, late), Code::kInvalidArgument);
   ExpectCode(set_chart_filter(wb, c.sheet, c.id, {99}, {}), Code::kNotFound);
   ExpectCode(set_chart_filter(wb, c.sheet, c.id, {}, {0, 1, 2, 3}), Code::kInvalidArgument);
   ChartPlotPatch angle;

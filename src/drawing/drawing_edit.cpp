@@ -365,11 +365,18 @@ void place_anchor(pugi::xml_node anchor, const Placement& p) {
     write_edit_as(anchor, p.edit_as);
   }
   if (p.kind == AnchorKind::kAbsolute) {
-    // Only an absolute anchor stays absolute: its `xdr:pos` and `xdr:ext` are already there.
+    // Only an absolute anchor stays absolute; a stored one may lack its `xdr:pos` or `xdr:ext`.
+    const std::string xp(io::qname_prefix_colon(anchor.name()));
     pugi::xml_node pos = child_local(anchor, "pos");
+    if (!pos) {
+      pos = anchor.prepend_child((xp + "pos").c_str());
+    }
     io::set_attr(pos, "x", p.from.col_off);
     io::set_attr(pos, "y", p.from.row_off);
     pugi::xml_node ext = child_local(anchor, "ext");
+    if (!ext) {
+      ext = anchor.insert_child_after((xp + "ext").c_str(), pos);
+    }
     io::set_attr(ext, "cx", p.box_w);
     io::set_attr(ext, "cy", p.box_h);
   } else if (const pugi::xml_node from = put_marker(anchor, {}, "from", p.from); two) {
