@@ -595,19 +595,9 @@ AstNode* Parser::parse_ident_or_call_or_full_col(SyncContext ctx) {
     // `Book.xlsx!Name`: a qualifier spelled as a workbook file names that
     // workbook's book-scope name; with cells after the `!` it stays a sheet.
     if (HasWorkbookExtension(sheet) && defined_name_at(1)) {
-      AstNode* ext = parse_external_ref_tail({}, sheet, {}, {}, sheet_range);
-      if (ext != nullptr) {
-        return ext;
-      }
-      skip_to_sync(ctx);
-      return make_recovery_placeholder(sheet_range);
+      return or_resync(parse_external_ref_tail({}, sheet, {}, {}, sheet_range), ctx, sheet_range);
     }
-    AstNode* n = parse_sheet_qualified_ref(sheet, /*quoted=*/false, sheet_range);
-    if (n != nullptr) {
-      return n;
-    }
-    skip_to_sync(ctx);
-    return make_recovery_placeholder(sheet_range);
+    return or_resync(parse_sheet_qualified_ref(sheet, /*quoted=*/false, sheet_range), ctx, sheet_range);
   }
 
   // 3-D reference `Sheet2:Sheet3!A1`: an Ident followed by `:` then a bare
@@ -617,31 +607,27 @@ AstNode* Parser::parse_ident_or_call_or_full_col(SyncContext ctx) {
   // Before a defined name (`S1:S2!nm`) or after a LET / LAMBDA name bound in scope (`x:Sheet1!A1`, `LET(LE,5,LE:B)`)
   // the `:` is the range operator instead; a bound right side does not stop the column pair, and a trim colon does
   // not count as bound.
-  const bool name_follows_span = qualified_name_at(2);
-  const bool bound_left =
-      peek_at(1).trim == TrimRefMode::None && detail::ContainsNameIgnoreCase(binding_scope_, ident.lexeme);
-  if (next == TokenKind::Colon && sheet_span_end_at(2) && peek_kind_at(3) == TokenKind::Bang && !name_follows_span &&
-      !bound_left) {
-    const std::string_view sheet1 = ident.lexeme;
-    const TextRange sheet1_range = ident.range;
-    advance();  // Ident (sheet1)
-    AstNode* n = parse_3d_ref(sheet1, sheet1_range);
-    if (n != nullptr) {
-      return n;
+  if (next == TokenKind::Colon) {
+    const bool name_follows_span = qualified_name_at(2);
+    const bool bound_left =
+        peek_at(1).trim == TrimRefMode::None && detail::ContainsNameIgnoreCase(binding_scope_, ident.lexeme);
+    if (sheet_span_end_at(2) && peek_kind_at(3) == TokenKind::Bang && !name_follows_span && !bound_left) {
+      const std::string_view sheet1 = ident.lexeme;
+      const TextRange sheet1_range = ident.range;
+      advance();  // Ident (sheet1)
+      return or_resync(parse_3d_ref(sheet1, sheet1_range), ctx, sheet1_range);
     }
-    skip_to_sync(ctx);
-    return make_recovery_placeholder(sheet1_range);
-  }
 
-  Reference lhs_ref;
-  Reference rhs_ref;
-  if (!name_follows_span && !bound_left && decode_whole_axis_pair(0, &lhs_ref, &rhs_ref)) {
-    // `A:A` is a single whole-column Ref, `A:C` a range spanning two.
-    const Token& rhs = peek_at(2);
-    advance();  // Ident
-    advance();  // Colon
-    advance();  // Ident
-    return make_whole_axis_ref(lhs_ref, rhs_ref, ident.range, rhs.range);
+    Reference lhs_ref;
+    Reference rhs_ref;
+    if (!name_follows_span && !bound_left && decode_whole_axis_pair(0, &lhs_ref, &rhs_ref)) {
+      // `A:A` is a single whole-column Ref, `A:C` a range spanning two.
+      const Token& rhs = peek_at(2);
+      advance();  // Ident
+      advance();  // Colon
+      advance();  // Ident
+      return make_whole_axis_ref(lhs_ref, rhs_ref, ident.range, rhs.range);
+    }
   }
   // Otherwise the Ident is a defined name; the binary `:` rule will pair it
   // with whatever the RHS atom parses to.

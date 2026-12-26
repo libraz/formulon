@@ -95,10 +95,8 @@ bool Parser::decode_full_row_endpoint(const Token& tok, Reference* out) noexcept
   if (!tok.is_integer || lex.empty()) {
     return false;
   }
-  for (char c : lex) {
-    if (!strings::is_ascii_digit(c)) {
-      return false;
-    }
+  if (!detail::IsAllAsciiDigits(lex)) {
+    return false;
   }
   // Clamped so a pathological 20-digit row literal cannot wrap a
   // `std::uint64_t` back into the valid range.
@@ -202,13 +200,7 @@ AstNode* Parser::parse_quoted_qualifier_ref(SyncContext ctx) {
     skip_to_sync(ctx);
     return make_recovery_placeholder(tok.range);
   };
-  auto finish = [&](AstNode* n) {
-    if (n != nullptr) {
-      return n;
-    }
-    skip_to_sync(ctx);
-    return make_recovery_placeholder(tok.range);
-  };
+  auto finish = [&](AstNode* n) { return or_resync(n, ctx, tok.range); };
 
   // `'<path>[Book.xlsx]Sheet'` or the 3-D `'<path>[Book.xlsx]S1:S2'`. The
   // last `[` opens the book, so a directory may itself hold brackets or a

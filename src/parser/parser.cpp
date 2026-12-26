@@ -54,7 +54,6 @@
 #include "parser/token.h"
 #include "parser/tokenizer.h"
 #include "utils/arena.h"
-#include "utils/strings.h"
 
 namespace formulon {
 namespace parser {
@@ -369,6 +368,14 @@ void Parser::skip_to_sync(SyncContext ctx) noexcept {
     }
     advance();
   }
+}
+
+AstNode* Parser::or_resync(AstNode* node, SyncContext ctx, TextRange range) {
+  if (node != nullptr) {
+    return node;
+  }
+  skip_to_sync(ctx);
+  return make_recovery_placeholder(range);
 }
 
 AstNode* Parser::make_recovery_placeholder(TextRange range) {
@@ -755,8 +762,7 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       // `A:A#` / `1:1#` are not legal Excel spill anchors either.
       if (!is_spill_anchor(*lhs)) {
         // A span whose trim operator was just refused already reported this token; its `#` adds nothing.
-        const bool anchor_span = lhs->kind() == NodeKind::Ref3D ||
-                                 (lhs->kind() == NodeKind::ExternalRef && !lhs->as_external_ref_sheet_end().empty());
+        const bool anchor_span = IsThreeDOperand(*lhs);
         const bool trim_refused =
             anchor_span && !errors_.empty() && errors_.back().code == ParseErrorCode::InvalidRange &&
             errors_.back().range.start >= lhs->range().start && errors_.back().range.end <= lhs->range().end;
@@ -979,12 +985,7 @@ AstNode* Parser::parse_atom(SyncContext ctx) {
         sheet_end = sheet.substr(colon + 1);
         sheet = sheet.substr(0, colon);
       }
-      AstNode* ext = parse_external_ref_tail({}, book, sheet, sheet_end, qualifier.range);
-      if (ext != nullptr) {
-        return ext;
-      }
-      skip_to_sync(ctx);
-      return make_recovery_placeholder(qualifier.range);
+      return or_resync(parse_external_ref_tail({}, book, sheet, sheet_end, qualifier.range), ctx, qualifier.range);
     }
     case TokenKind::LBracket: {
       // `[` opening an atom that is no bare `[book]sheet!` qualifier: the
@@ -1004,12 +1005,7 @@ AstNode* Parser::parse_atom(SyncContext ctx) {
         const Token& open = advance();  // LBracket
         const Token& index = advance();
         advance();  // RBracket
-        AstNode* ext = parse_external_ref_tail({}, index.lexeme, {}, {}, open.range);
-        if (ext != nullptr) {
-          return ext;
-        }
-        skip_to_sync(ctx);
-        return make_recovery_placeholder(open.range);
+        return or_resync(parse_external_ref_tail({}, index.lexeme, {}, {}, open.range), ctx, open.range);
       }
       const Token& lbracket = peek();
       const std::size_t close_offset = matching_rbracket_offset(0);

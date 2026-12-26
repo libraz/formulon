@@ -183,6 +183,8 @@ class Parser {
   void skip_to_sync(SyncContext ctx) noexcept;
   // Builds an ErrorPlaceholder carrying `range`.
   AstNode* make_recovery_placeholder(TextRange range);
+  // Returns `node` when non-null; otherwise recovers to `ctx` and returns a placeholder carrying `range`.
+  AstNode* or_resync(AstNode* node, SyncContext ctx, TextRange range);
   // Records a token-based error, recovers to `ctx`, and returns a placeholder.
   AstNode* recover_with_placeholder(ParseErrorCode code, const Token& tok, SyncContext ctx);
 
@@ -293,6 +295,8 @@ class Parser {
   // On any validation failure the helper records a diagnostic and returns an
   // `ErrorPlaceholder` so siblings keep parsing.
   AstNode* parse_let_call(const Token& name_tok);
+  // An empty slot (next token is `,`) becomes a blank literal; otherwise a call-argument expression.
+  AstNode* parse_arg_or_blank();
   // Parses a `LAMBDA(p1, p2, ..., pn, body)` invocation. Same calling
   // convention as `parse_let_call`: the caller has identified the "LAMBDA"
   // ident and verified `(` follows, but neither token is consumed yet. All

@@ -84,6 +84,13 @@ TextRange Parser::consume_close_paren(const TextRange& call_start, std::string_v
 // LET bindings
 // ---------------------------------------------------------------------------
 
+AstNode* Parser::parse_arg_or_blank() {
+  if (peek_kind() == TokenKind::Comma) {
+    return detail::make_literal_at(arena_, Value::blank(), peek().range);
+  }
+  return parse_expression(0, SyncContext::CallArg);
+}
+
 AstNode* Parser::parse_let_call(const Token& name_tok) {
   const TextRange call_start = name_tok.range;
   advance();  // LET Ident
@@ -128,12 +135,7 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
         advance();  // consume the comma
       }
       // Parse (and discard) the would-be initialiser so siblings continue; an omitted one is a blank.
-      AstNode* expr = nullptr;
-      if (peek_kind() == TokenKind::Comma) {
-        expr = detail::make_literal_at(arena_, Value::blank(), peek().range);
-      } else {
-        expr = parse_expression(0, SyncContext::CallArg);
-      }
+      AstNode* expr = parse_arg_or_blank();
       if (expr == nullptr) {
         return nullptr;
       }
@@ -157,12 +159,7 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
       advance();  // Ident
       advance();  // Comma
       // An omitted value (`LET(x,,x)`) binds a blank, as an empty call argument does.
-      AstNode* expr = nullptr;
-      if (peek_kind() == TokenKind::Comma) {
-        expr = detail::make_literal_at(arena_, Value::blank(), peek().range);
-      } else {
-        expr = parse_expression(0, SyncContext::CallArg);
-      }
+      AstNode* expr = parse_arg_or_blank();
       if (expr == nullptr) {
         return nullptr;  // hard arena failure
       }
