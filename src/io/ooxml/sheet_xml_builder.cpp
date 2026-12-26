@@ -709,9 +709,8 @@ SheetRelsResult BuildSheetRels(const Sheet& sheet, const std::vector<EmissionPla
   };
   res.table_rids.reserve(sheet_tables.size());
   for (std::size_t i = 0; i < sheet_tables.size(); ++i) {
-    const std::string target = "../tables/table" + std::to_string(sheet_tables[i].numeric_id) + ".xml";
     const std::string rid = next_unique_rid();
-    add_rel(rid, kRelTable, target);
+    add_rel(rid, kRelTable, TargetRelativeToWorksheet(sheet_tables[i].path));
     res.table_rids.push_back(rid);
   }
   // Pivot-table relationships follow the table relationships, listed with

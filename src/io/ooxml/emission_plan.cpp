@@ -55,26 +55,53 @@ std::string NumberedPartPath(std::string_view prefix, std::uint32_t id, std::str
   return path;
 }
 
-std::string SheetPartPath(std::size_t index) {
-  return NumberedPartPath("xl/worksheets/sheet", static_cast<std::uint32_t>(index + 1U), ".xml");
+void HoldVerbatimParts(const Workbook& wb, PartNumberAllocator& numbers) {
+  for (const PassthroughPart& part : wb.passthrough_parts()) {
+    // A relationships part is written with its source part and never holds a number of its own.
+    if (part.is_unmodelled() && !strings::ends_with(part.path, ".rels")) {
+      numbers.hold(part.path);
+    }
+  }
 }
 
-std::string ConvertedChartsheetPath(const Sheet& sheet) {
-  const std::string& path = sheet.opaque_ooxml_part_path();
-  if (!sheet.is_opaque_ooxml_sheet() || !strings::ends_with(sheet.opaque_ooxml_relationship_type(), "/chartsheet") ||
-      !strings::ends_with(path, ".bin")) {
-    return {};
+std::string ClaimPartPath(PartNumberAllocator& numbers, const std::string& path, bool with_rels) {
+  // A name of more digits than this keeps them as text and numbers after them.
+  constexpr std::size_t kLongestPartNumber = 9;
+  const std::size_t name_start = path.rfind('/') == std::string::npos ? 0U : path.rfind('/') + 1U;
+  const std::size_t dot = path.rfind('.');
+  const std::size_t stem_end = dot == std::string::npos || dot < name_start ? path.size() : dot;
+  std::size_t digits = stem_end;
+  while (digits > name_start && strings::is_ascii_digit(path[digits - 1U])) {
+    --digits;
   }
-  return path.substr(0, path.size() - 4U) + ".xml";
+  std::uint32_t preferred = 0;
+  if (stem_end - digits > kLongestPartNumber) {
+    digits = stem_end;
+  }
+  for (std::size_t i = digits; i < stem_end; ++i) {
+    preferred = preferred * 10U + static_cast<std::uint32_t>(path[i] - '0');
+  }
+  const std::string prefix = path.substr(0, digits);
+  const std::string suffix = path.substr(stem_end);
+  const auto name = [&](std::uint32_t n) { return n == preferred ? path : NumberedPartPath(prefix, n, suffix); };
+  const std::uint32_t number = numbers.claim(preferred, [&](std::uint32_t n) {
+    std::vector<std::string> family{name(n)};
+    if (with_rels) {
+      family.push_back(ooxml::rels_path_for_part(family.front()));
+    }
+    return family;
+  });
+  return name(number);
+}
+
+bool IsConvertedChartsheet(const Sheet& sheet) {
+  return sheet.is_opaque_ooxml_sheet() && strings::ends_with(sheet.opaque_ooxml_relationship_type(), "/chartsheet") &&
+         strings::ends_with(sheet.opaque_ooxml_part_path(), ".bin");
 }
 
 bool IsKeptOpaqueSheet(const Sheet& sheet) {
   return sheet.is_opaque_ooxml_sheet() && (!strings::ends_with(sheet.opaque_ooxml_part_path(), ".bin") ||
                                            strings::ends_with(sheet.opaque_ooxml_relationship_type(), "/chartsheet"));
-}
-
-std::string SheetRelsPartPath(std::size_t index) {
-  return NumberedPartPath("xl/worksheets/_rels/sheet", static_cast<std::uint32_t>(index + 1U), ".xml.rels");
 }
 
 bool HasPassthroughPart(const EmissionPlan& plan, std::string_view path) {
@@ -170,7 +197,8 @@ namespace {
 /// emitted, but reserving them keeps a source passthrough copy from winning
 /// the collision before its relationships can be planned.
 std::unordered_set<std::string> BuildGeneratedPathSet(
-    const Workbook& wb, const std::vector<EmissionPlan::PerSheetTable>& flat_tables,
+    const Workbook& wb, const std::vector<std::string>& sheet_paths,
+    const std::vector<EmissionPlan::PerSheetTable>& flat_tables,
     const std::vector<EmissionPlan::PivotCachePlan>& pivot_caches,
     const std::vector<std::vector<EmissionPlan::PivotTablePlan>>& pivot_tables_by_sheet,
     const std::vector<EmissionPlan::CommentsPlan>& comments_by_sheet,
@@ -193,12 +221,12 @@ std::unordered_set<std::string> BuildGeneratedPathSet(
     paths.insert(std::string(kRdRichValueStructurePartPath));
     paths.insert(std::string(kRdRichValueTypesPartPath));
   }
+  // Each sheet's part and rels, reserved even when the eventual rels document has no relationships, so a source copy
+  // can never win over the writer's own sheet rels output; a kept opaque sheet's part is written from passthrough.
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    if (!IsKeptOpaqueSheet(wb.sheet(i))) {
-      paths.insert(SheetPartPath(i));
-    } else if (std::string converted = ConvertedChartsheetPath(wb.sheet(i)); !converted.empty()) {
-      paths.insert(ooxml::rels_path_for_part(converted));
-      paths.insert(std::move(converted));
+    if (!IsKeptOpaqueSheet(wb.sheet(i)) || IsConvertedChartsheet(wb.sheet(i))) {
+      paths.insert(sheet_paths[i]);
+      paths.insert(ooxml::rels_path_for_part(sheet_paths[i]));
     }
   }
   for (const EmissionPlan::PerSheetTable& t : flat_tables) {
@@ -244,15 +272,6 @@ std::unordered_set<std::string> BuildGeneratedPathSet(
   for (const EmissionPlan::ExternalLinkPlan& link : external_links) {
     if (link.written) {
       paths.insert(ooxml::rels_path_for_part(link.part_path));
-    }
-  }
-  // Sheet rels are model-owned paths even when the eventual rels document
-  // turns out to have no relationships. Reserve every canonical path before
-  // resolving passthrough collisions so a source copy can never win over the
-  // writer's own sheet rels output.
-  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    if (!IsKeptOpaqueSheet(wb.sheet(i))) {
-      paths.insert(SheetRelsPartPath(i));
     }
   }
   return paths;
@@ -403,31 +422,13 @@ void PlanExternalLinks(const Workbook& wb, const std::vector<const PassthroughPa
 // matching `vmlDrawing<N>.vml` (a thread is also written as a legacy
 // stub note), plus `threadedComment<N>.xml` when it has threads. The
 // numeric id matches between them so the sheet rels file pairs them by
-// ordinal.
-//
-// A vmlDrawing target still named by some sheet's `unknown_relationships()`
-// (for example a `<legacyDrawingHF>` header/footer VML preserved
-// verbatim, see `sheet_aux_rels_reader.h`) already occupies a
-// `xl/drawings/vmlDrawing<N>.vml` path the counter would otherwise
-// assign. Skip any id that collides so the auto-numbered comment VML
-// never overwrites a part a live relationship still points at.
-//
-// This is deliberately narrower than "any passthrough part at that
-// path": an orphaned passthrough part left over from a since-removed
-// sheet's comment VML is not referenced by anything anymore, and
-// reusing its path for the next sheet's own renumbered comment VML is
-// the desired outcome, not a collision.
+// ordinal. A number any of the three paths of which a kept part holds (a
+// header/footer VML, say) is skipped; a sheet's own note drawing is the
+// writer's copy and holds nothing.
 std::vector<EmissionPlan::CommentsPlan> plan_comment_parts(
     const Workbook& wb, const std::vector<const PassthroughPart*>& source_passthrough,
-    const PassthroughPathIndex& source_passthrough_index, std::string_view comments_extension) {
-  std::unordered_set<std::string> retained_paths;
-  for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
-    for (const UnknownRelationship& rel : wb.sheet(s).unknown_relationships()) {
-      if (rel.type == kRelVmlDrawing && !rel.target_external) {
-        retained_paths.insert(rel.target);
-      }
-    }
-  }
+    const PassthroughPathIndex& source_passthrough_index, std::string_view comments_extension,
+    PartNumberAllocator& numbers) {
   std::vector<EmissionPlan::CommentsPlan> out(wb.sheet_count());
   std::uint32_t next_comments_id = 1;
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
@@ -437,11 +438,13 @@ std::vector<EmissionPlan::CommentsPlan> plan_comment_parts(
     if (!has_notes && sheet.comment_vml_extra_xml().empty()) {
       continue;
     }
-    while (retained_paths.count(NumberedPartPath("xl/drawings/vmlDrawing", next_comments_id, ".vml")) != 0U) {
-      ++next_comments_id;
-    }
     EmissionPlan::CommentsPlan entry;
-    entry.numeric_id = next_comments_id++;
+    entry.numeric_id = numbers.claim(next_comments_id, [comments_extension](std::uint32_t n) {
+      return std::vector<std::string>{NumberedPartPath("xl/comments", n, comments_extension),
+                                      NumberedPartPath("xl/drawings/vmlDrawing", n, ".vml"),
+                                      NumberedPartPath("xl/threadedComments/threadedComment", n, ".xml")};
+    });
+    next_comments_id = entry.numeric_id + 1U;
     if (has_notes) {
       entry.comments_path = NumberedPartPath("xl/comments", entry.numeric_id, comments_extension);
     }
@@ -530,6 +533,25 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
     source_passthrough_index.reset(source_passthrough);
   }
 
+  // Generated parts are numbered clear of the parts the save may write verbatim, which keep their paths.
+  PartNumberAllocator numbers;
+  HoldVerbatimParts(wb, numbers);
+  plan.sheet_paths.reserve(wb.sheet_count());
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    const Sheet& sheet = wb.sheet(i);
+    const std::string& source = sheet.opaque_ooxml_part_path();
+    if (IsConvertedChartsheet(sheet)) {
+      plan.sheet_paths.push_back(
+          ClaimPartPath(numbers, source.substr(0, source.size() - 4U) + ".xml", /*with_rels=*/true));
+    } else if (IsKeptOpaqueSheet(sheet)) {
+      plan.sheet_paths.push_back(source);
+    } else {
+      plan.sheet_paths.push_back(
+          ClaimPartPath(numbers, NumberedPartPath("xl/worksheets/sheet", static_cast<std::uint32_t>(i + 1U), ".xml"),
+                        /*with_rels=*/true));
+    }
+  }
+
   // Distribute tables to their owning sheets, assigning fallback
   // numeric ids when the source `id` is 0 (which would collide with
   // every other id-less table) or repeats an earlier table's id, which
@@ -581,7 +603,8 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
         ++diagnostics->renumbered_part_count;
       }
     }
-    entry.path = NumberedPartPath("xl/tables/table", entry.numeric_id, ".xml");
+    entry.path =
+        ClaimPartPath(numbers, NumberedPartPath("xl/tables/table", entry.numeric_id, ".xml"), /*with_rels=*/false);
     plan.tables_by_sheet[t.sheet_index].push_back(entry);
     flat_tables.push_back(entry);
   }
@@ -687,7 +710,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
     }
   }
 
-  plan.comments_by_sheet = plan_comment_parts(wb, source_passthrough, source_passthrough_index, ".xml");
+  plan.comments_by_sheet = plan_comment_parts(wb, source_passthrough, source_passthrough_index, ".xml", numbers);
 
   // External link relationships. Assigned rIds follow the pivot caches
   // in the workbook-rels numbering scheme, mirroring how Excel emits
@@ -706,8 +729,8 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
   // Collision detection between generated paths and passthrough paths.
   // Generated paths win; passthrough copy is dropped with a warning.
   std::unordered_set<std::string> generated = BuildGeneratedPathSet(
-      wb, flat_tables, plan.pivot_caches, plan.pivot_tables_by_sheet, plan.comments_by_sheet, plan.external_links,
-      generated_shared_strings, plan.generated_metadata, !plan.rich_errors.empty());
+      wb, plan.sheet_paths, flat_tables, plan.pivot_caches, plan.pivot_tables_by_sheet, plan.comments_by_sheet,
+      plan.external_links, generated_shared_strings, plan.generated_metadata, !plan.rich_errors.empty());
 
   // An `.xlsb` source's binary parts cannot be written here; a pivot table the
   // reader could not model goes with them, its cache and every relationship
@@ -715,7 +738,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
   std::unordered_set<std::string> binary_parts;
   std::unordered_set<std::string> converted_chartsheets;
   for (std::size_t si = 0; si < wb.sheet_count(); ++si) {
-    if (!ConvertedChartsheetPath(wb.sheet(si)).empty()) {
+    if (IsConvertedChartsheet(wb.sheet(si))) {
       converted_chartsheets.insert(wb.sheet(si).opaque_ooxml_part_path());
     }
   }

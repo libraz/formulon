@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -23,6 +24,7 @@
 #include "sheet.h"
 #include "support/prefixed_xml.h"
 #include "support/roundtrip_symmetry.h"
+#include "support/xlsb_package_validator.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -544,6 +546,95 @@ TEST(MacroSheetReference, AnUndecodableXlsbMacroSheetRecordIsSkipped) {
   const Workbook& wb = loaded.value().workbook;
   EXPECT_EQ(wb.sheet(1).resolve_cell_value(0U, 0U), Value::blank());
   EXPECT_EQ(wb.sheet(1).resolve_cell_value(0U, 1U), Value::number(7.0));
+}
+
+// A kept .xlsb macro sheet part holds its path: a worksheet ordered after it, whose number names the same path, moves
+// to the next free one and the macro sheet keeps its bytes and values.
+TEST(MacroSheetReference, AnXlsbSaveMovesAWorksheetOffAKeptMacroSheetPath) {
+  const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
+  auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(kMacroRel, &body)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  ASSERT_TRUE(static_cast<bool>(wb.move_sheet(1U, 0U)));
+  auto saved = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string part;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet2.bin", &part));
+  EXPECT_EQ(part, std::string(reinterpret_cast<const char*>(body.data()), body.size()));
+  EXPECT_EQ(test::ValidateXlsbPackage(test::span_of(saved.value())), std::vector<std::string>{});
+  auto back = io::xlsb::read_xlsb(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const Workbook& reopened = back.value().workbook;
+  ASSERT_EQ(reopened.sheet_count(), 2U);
+  EXPECT_EQ(reopened.sheet(0).kind(), SheetKind::kMacrosheet);
+  EXPECT_EQ(reopened.sheet(0).resolve_cell_value(1U, 0U), Value::text("txt"));
+  EXPECT_EQ(reopened.sheet(1).name(), "Sheet1");
+  EXPECT_EQ(reopened.sheet(1).resolve_cell_value(0U, 1U), Value::number(7.0));
+}
+
+// `text` with each occurrence of `a` and `b` traded; each must occur once.
+std::string Trade(std::string text, const std::string& a, const std::string& b) {
+  const std::size_t at_a = text.find(a);
+  const std::size_t at_b = text.find(b);
+  EXPECT_TRUE(at_a != std::string::npos && text.find(a, at_a + 1U) == std::string::npos) << a;
+  EXPECT_TRUE(at_b != std::string::npos && text.find(b, at_b + 1U) == std::string::npos) << b;
+  if (at_a == std::string::npos || at_b == std::string::npos) {
+    return text;
+  }
+  if (at_a < at_b) {
+    text.replace(at_b, b.size(), a);
+    text.replace(at_a, a.size(), b);
+  } else {
+    text.replace(at_a, a.size(), b);
+    text.replace(at_b, b.size(), a);
+  }
+  return text;
+}
+
+// The fixture with its two sheet parts trading paths: the macro sheet at xl/worksheets/sheet1.xml, the worksheet at
+// xl/macrosheets/sheet1.xml.
+std::vector<std::uint8_t> XlsmWithTheMacroSheetAtWorksheetOne() {
+  const std::vector<std::uint8_t> input = FixtureBytes();
+  const io::ByteSpan span{input.data(), input.size()};
+  std::string rels;
+  std::string types;
+  std::string worksheet;
+  std::string macro;
+  EXPECT_TRUE(test::extract_part(span, "xl/_rels/workbook.xml.rels", &rels));
+  EXPECT_TRUE(test::extract_part(span, "[Content_Types].xml", &types));
+  EXPECT_TRUE(test::extract_part(span, "xl/worksheets/sheet1.xml", &worksheet));
+  EXPECT_TRUE(test::extract_part(span, "xl/macrosheets/sheet1.xml", &macro));
+  return test::replace_parts(
+      span,
+      std::map<std::string, std::string>{
+          {"xl/_rels/workbook.xml.rels", Trade(rels, "\"worksheets/sheet1.xml\"", "\"macrosheets/sheet1.xml\"")},
+          {"[Content_Types].xml", Trade(types, "\"/xl/worksheets/sheet1.xml\"", "\"/xl/macrosheets/sheet1.xml\"")},
+          {"xl/worksheets/sheet1.xml", macro},
+          {"xl/macrosheets/sheet1.xml", worksheet}});
+}
+
+// A kept .xlsx macro sheet part holds its path: the worksheet whose number names the same path moves to the next
+// free one and the macro sheet keeps its bytes and values.
+TEST(MacroSheetReference, AnXlsxSaveMovesAWorksheetOffAKeptMacroSheetPath) {
+  const std::vector<std::uint8_t> input = XlsmWithTheMacroSheetAtWorksheetOne();
+  auto loaded = io::read_ooxml(test::span_of(input));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_EQ(loaded.value().workbook.sheet(1).kind(), SheetKind::kMacrosheet);
+  auto saved = io::write_ooxml(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string before;
+  std::string after;
+  ASSERT_TRUE(test::extract_part(test::span_of(input), "xl/worksheets/sheet1.xml", &before));
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &after));
+  EXPECT_EQ(before, after);
+  auto back = io::read_ooxml(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const Workbook& reopened = back.value().workbook;
+  ASSERT_EQ(reopened.sheet_count(), 2U);
+  EXPECT_EQ(reopened.sheet(1).kind(), SheetKind::kMacrosheet);
+  EXPECT_EQ(reopened.sheet(1).resolve_cell_value(1U, 0U), Value::text("txt"));
+  EXPECT_EQ(reopened.sheet(0).kind(), SheetKind::kWorksheet);
+  EXPECT_EQ(reopened.sheet(0).resolve_cell_value(0U, 1U), Value::number(7.0));
 }
 
 }  // namespace

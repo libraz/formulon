@@ -20,6 +20,7 @@
 
 #include "cell.h"
 #include "io/ooxml/external_link_writer.h"
+#include "io/ooxml/part_number_allocator.h"
 #include "io/package_diagnostics.h"
 #include "io/rich_value_errors.h"
 #include "io/rich_values.h"
@@ -152,7 +153,7 @@ struct EmissionPlan {
   struct PerSheetTable {
     const TableMetadata* table = nullptr;
     std::string path;
-    std::uint32_t numeric_id = 0;  // matches the path's `tableN.xml` suffix
+    std::uint32_t numeric_id = 0;  // the table's id; the path's number unless a kept part holds that path
   };
   std::vector<std::vector<PerSheetTable>> tables_by_sheet;
   // Workbook-level pivot caches. One entry per cache a pivot table draws
@@ -233,6 +234,9 @@ struct EmissionPlan {
   // points into `passthrough_kept`; the vector and pointed-to parts stay
   // immutable after this plan is built.
   PassthroughPathIndex passthrough_path_index;
+  // Per sheet, the part the save writes it at: its worksheet part, a converted chartsheet's part, or a kept opaque
+  // sheet's own path (`ClaimPartPath`).
+  std::vector<std::string> sheet_paths;
   // Per-sheet rels build, indexed by sheet index (opaque sheets carry a
   // default-constructed, unused entry). Built once after passthrough
   // collision filtering so internal unknown relationships only survive when
@@ -249,17 +253,17 @@ inline constexpr std::string_view kStylesPartPath = "xl/styles.xml";
 inline constexpr std::string_view kSharedStringsPartPath = "xl/sharedStrings.xml";
 inline constexpr std::string_view kMetadataPartPath = "xl/metadata.xml";
 
-/// Package path of the worksheet at 0-based position `index`
-/// (`xl/worksheets/sheet<index+1>.xml`).
-std::string SheetPartPath(std::size_t index);
+/// Holds in `numbers` every part a save may write verbatim: each passthrough part the reader kept without modelling,
+/// other than a relationships part.
+void HoldVerbatimParts(const Workbook& wb, PartNumberAllocator& numbers);
 
-/// Package path of that worksheet's rels file.
-std::string SheetRelsPartPath(std::size_t index);
+/// Claims `path` in `numbers`, with its rels when `with_rels` (a part whose rels the writer writes itself). When a
+/// held part or an earlier claim has one of them, the name's trailing number (or none) moves to the next free one:
+/// `xl/worksheets/sheet2.xml` becomes `sheet3.xml`.
+std::string ClaimPartPath(PartNumberAllocator& numbers, const std::string& path, bool with_rels);
 
-/// The `<chartsheet>` part an .xlsx save writes from the records of a
-/// chartsheet read from an .xlsb (its `.bin` path ending in `.xml`), or empty
-/// for any other sheet.
-std::string ConvertedChartsheetPath(const Sheet& sheet);
+/// Whether an .xlsx save writes `sheet`, a chartsheet read from an .xlsb, as the `<chartsheet>` its records state.
+bool IsConvertedChartsheet(const Sheet& sheet);
 
 /// Whether an .xlsx save keeps an opaque sheet as its own part (verbatim, or a
 /// converted chartsheet). An .xlsb macro or dialog sheet is written as a
@@ -296,11 +300,13 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
                                VerbatimMetadataConversion metadata = {});
 
 /// Plans each sheet's comments part, VML drawing and threaded-comment part, as the xlsx and xlsb writers both name
-/// them; `comments_extension` is the comments part's (".xml" or ".bin"). `source_passthrough_index` is built over
-/// `source_passthrough` whenever a sheet carries a comment VML path.
+/// them; `comments_extension` is the comments part's (".xml" or ".bin"). The three share one number, claimed in
+/// `numbers`. `source_passthrough_index` is built over `source_passthrough` whenever a sheet carries a comment VML
+/// path.
 std::vector<EmissionPlan::CommentsPlan> plan_comment_parts(
     const Workbook& wb, const std::vector<const PassthroughPart*>& source_passthrough,
-    const PassthroughPathIndex& source_passthrough_index, std::string_view comments_extension);
+    const PassthroughPathIndex& source_passthrough_index, std::string_view comments_extension,
+    PartNumberAllocator& numbers);
 
 /// Helper: composes a path of the form `<prefix><id><suffix>` (e.g.
 /// `("xl/tables/table", 3, ".xml")` -> `"xl/tables/table3.xml"`).

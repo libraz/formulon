@@ -90,6 +90,8 @@ struct EmissionPlan {
   /// Each sheet's comments, VML drawing and threaded-comment parts
   /// (`plan_comment_parts`); `numeric_id` is 0 for a sheet with none.
   std::vector<io::EmissionPlan::CommentsPlan> comments_by_sheet;
+  /// The part each sheet is written at (`claim_sheet_paths`).
+  std::vector<std::string> sheet_paths;
   /// The relationship ids naming each sheet's planned comment parts.
   struct CommentRelIds {
     std::string comments;
@@ -118,14 +120,14 @@ Expected<void, Error> CheckRetainedPartFreshness(const Workbook& workbook, const
 /// place of a worksheet part.
 bool is_retained_binary_sheet(const Sheet& sheet);
 
-/// The binary part an .xlsb save writes from a chartsheet read from an .xlsx
-/// (its `.xml` path ending in `.bin`), or empty for any other sheet.
-std::string converted_chartsheet_bin_path(const Sheet& sheet);
+/// Whether an .xlsb save writes `sheet`, a chartsheet read from an .xlsx, as the records its `<chartsheet>` states.
+bool is_converted_chartsheet(const Sheet& sheet);
 
-/// Package paths of the 1-based `position`-th worksheet part, its rels, and
-/// the rels of the `position`-th external link part.
-std::string sheet_part_path(std::size_t position);
-std::string sheet_rels_part_path(std::size_t position);
+/// The part an .xlsb save writes each sheet at, claimed in `numbers`: its worksheet part, a converted chartsheet's
+/// `.bin`, or a retained binary sheet's own path.
+std::vector<std::string> claim_sheet_paths(const Workbook& wb, PartNumberAllocator& numbers);
+
+/// Package path of the rels of the 1-based `position`-th external link part.
 std::string ExternalLinkRelsPath(std::size_t position);
 
 /// True when the save writes styles.bin from the model rather than passing a
@@ -146,7 +148,7 @@ bool xlsb_dxf_references_changed(const Workbook& wb);
 Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_present, bool generate_metadata,
                                                 bool generate_rich_values, std::size_t external_link_count,
                                                 std::vector<io::EmissionPlan::CommentsPlan> comments_by_sheet,
-                                                WriteDiagnostics* diagnostics);
+                                                std::vector<std::string> sheet_paths, WriteDiagnostics* diagnostics);
 
 std::string BuildContentTypes(const Workbook& wb, const EmissionPlan& plan);
 

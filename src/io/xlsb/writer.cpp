@@ -416,8 +416,12 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   }
   io::PassthroughPathIndex source_passthrough_index;
   source_passthrough_index.reset(source_passthrough);
+  // Generated parts are numbered clear of the parts the save may write verbatim, which keep their paths.
+  io::PartNumberAllocator part_numbers;
+  io::HoldVerbatimParts(workbook, part_numbers);
+  std::vector<std::string> sheet_paths = claim_sheet_paths(workbook, part_numbers);
   std::vector<io::EmissionPlan::CommentsPlan> comment_parts =
-      plan_comment_parts(workbook, source_passthrough, source_passthrough_index, ".bin");
+      plan_comment_parts(workbook, source_passthrough, source_passthrough_index, ".bin", part_numbers);
   std::vector<const std::vector<CellComment>*> sheet_notes;
   for (std::size_t i = 0; i < sheet_count; ++i) {
     sheet_notes.push_back(&workbook.sheet(i).comments());
@@ -500,8 +504,9 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   }
   const bool emit_sst_part = !sst.empty();
 
-  auto plan_or = BuildEmissionPlan(workbook, emit_sst_part, metadata.generate_part, !metadata.rich.empty(),
-                                   sheet_ranges.links.size(), std::move(comment_parts), &diagnostics);
+  auto plan_or =
+      BuildEmissionPlan(workbook, emit_sst_part, metadata.generate_part, !metadata.rich.empty(),
+                        sheet_ranges.links.size(), std::move(comment_parts), std::move(sheet_paths), &diagnostics);
   if (!plan_or) {
     return std::move(plan_or.error());
   }
@@ -553,13 +558,16 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     return make_error(FormulonErrorCode::kIoWriteFailed, "miniz mz_zip_writer_init_heap failed", kWriteXlsbContext);
   }
 
+  // Every part goes through one path guard, so two writes at one path fail the save instead of shadowing an entry.
+  std::unordered_set<std::string> written_paths;
   // 1. [Content_Types].xml
-  RETURN_IF_ERROR(AddPart(writer.get(), "[Content_Types].xml", BuildContentTypes(workbook, plan)));
+  RETURN_IF_ERROR(AddPart(writer.get(), "[Content_Types].xml", BuildContentTypes(workbook, plan), &written_paths));
   // 2. _rels/.rels
   RETURN_IF_ERROR(
       AddPart(writer.get(), kPackageRelsPath,
               BuildPackageRels(workbook, kWorkbookBinPath, plan.passthrough_kept, plan.passthrough_path_index,
-                               "xlsb.writer.package_rel_skipped", &diagnostics)));
+                               "xlsb.writer.package_rel_skipped", &diagnostics),
+              &written_paths));
   // 3. xl/_rels/workbook.bin.rels
   // Passthrough parts (styles.bin, theme, metadata, sharedStrings) are only
   // discoverable through workbook relationships; BuildWorkbookRels emits a rel
@@ -567,7 +575,8 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   std::vector<std::pair<std::string, std::string>> workbook_rel_ids;
   RETURN_IF_ERROR(AddPart(
       writer.get(), kWorkbookBinRelsPath,
-      BuildWorkbookRels(sheet_count, emit_sst_part, plan, workbook, link_rel_ids, &diagnostics, &workbook_rel_ids)));
+      BuildWorkbookRels(sheet_count, emit_sst_part, plan, workbook, link_rel_ids, &diagnostics, &workbook_rel_ids),
+      &written_paths));
   // 4. xl/workbook.bin
   {
     ASSIGN_OR_RETURN(auto wb_bytes, BuildWorkbookBin(workbook, ordered_names, defined_shapes, sheet_ranges, sheet_names,
@@ -577,7 +586,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     splice_book_pivot_cache_ids(wb_bytes, book_pivot_cache_ids(workbook.xlsb_pivot_cache_ids(), plan),
                                 workbook_rel_ids);
     splice_book_slicer_cache_ids(wb_bytes, workbook.xlsb_book_frt(), workbook_rel_ids);
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), kWorkbookBinPath, wb_bytes));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), kWorkbookBinPath, wb_bytes, &written_paths));
   }
   // 4b. xl/styles.bin, when the source was not already an XLSB package with
   // an opaque style payload to preserve.  Its relationship is emitted above
@@ -586,23 +595,24 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     ASSIGN_OR_RETURN(
         const std::vector<std::uint8_t> styles_bytes,
         write_styles_bin(workbook.styles(), &dxf_plan, &style_plan, &font_plan, &note_fonts.appended(), &num_fmt_plan));
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), kStylesBinPath, styles_bytes));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), kStylesBinPath, styles_bytes, &written_paths));
   }
   // 4c. xl/metadata.bin for dynamic-array spill anchors and rich values, with
   // the rich values themselves. The worksheet BrtCellMeta / BrtValueMeta
   // records and workbook relationships are emitted in lockstep.
   if (metadata.converted != nullptr) {
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), kMetadataBinPath, *metadata.converted));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), kMetadataBinPath, *metadata.converted, &written_paths));
   } else if (plan.has_generated_metadata) {
     const std::vector<std::uint8_t> metadata_bytes =
         build_metadata_bin(metadata.dynamic_arrays, metadata.rich.values.size(), metadata.rich.pictures_first);
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), kMetadataBinPath, metadata_bytes));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), kMetadataBinPath, metadata_bytes, &written_paths));
   }
   if (plan.has_generated_rich_values) {
-    RETURN_IF_ERROR(AddPart(writer.get(), kRdRichValuePartPath, serialize_rdrichvalue(metadata.rich)));
+    RETURN_IF_ERROR(AddPart(writer.get(), kRdRichValuePartPath, serialize_rdrichvalue(metadata.rich), &written_paths));
+    RETURN_IF_ERROR(AddPart(writer.get(), kRdRichValueStructurePartPath, serialize_rdrichvaluestructure(metadata.rich),
+                            &written_paths));
     RETURN_IF_ERROR(
-        AddPart(writer.get(), kRdRichValueStructurePartPath, serialize_rdrichvaluestructure(metadata.rich)));
-    RETURN_IF_ERROR(AddPart(writer.get(), kRdRichValueTypesPartPath, std::string(rich_value_types_xml())));
+        AddPart(writer.get(), kRdRichValueTypesPartPath, std::string(rich_value_types_xml()), &written_paths));
   }
   // 5. xl/worksheets/sheet<N>.bin, plus its rels when the sheet's retained
   // records reference other parts (hyperlinks, drawings, table definitions).
@@ -612,7 +622,8 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     }
     // A chartsheet read from an .xlsx is written as the records its `<chartsheet>` states, with its sheet's tab
     // colour and view, and its relationships.
-    if (const std::string converted = converted_chartsheet_bin_path(workbook.sheet(i)); !converted.empty()) {
+    if (is_converted_chartsheet(workbook.sheet(i))) {
+      const std::string& converted = plan.sheet_paths[i];
       const std::string& xml_path = workbook.sheet(i).opaque_ooxml_part_path();
       const PassthroughPart* xml = source_passthrough_index.find(source_passthrough, xml_path);
       if (xml == nullptr) {
@@ -631,10 +642,11 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
       RETURN_IF_ERROR(
           AddPartBytes(writer.get(), converted,
                        chartsheet_records_with_view(ByteSpan{chartsheet.bytes.data(), chartsheet.bytes.size()},
-                                                    chartsheet_view_of(view))));
+                                                    chartsheet_view_of(view)),
+                       &written_paths));
       if (const PassthroughPart* rels =
               source_passthrough_index.find(source_passthrough, ooxml::rels_path_for_part(xml_path))) {
-        RETURN_IF_ERROR(AddPartBytes(writer.get(), ooxml::rels_path_for_part(converted), rels->bytes));
+        RETURN_IF_ERROR(AddPartBytes(writer.get(), ooxml::rels_path_for_part(converted), rels->bytes, &written_paths));
       }
       if (chartsheet.unconverted != 0U) {
         StructuredLog("xlsb.writer.chartsheet_left_out")
@@ -645,23 +657,25 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
       }
       continue;
     }
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), sheet_part_path(i + 1U), sheet_bodies[i]));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), plan.sheet_paths[i], sheet_bodies[i], &written_paths));
     for (const XlsbTablePart& table : plan.sheet_tables[i]) {
-      RETURN_IF_ERROR(AddPartBytes(writer.get(), table.path, table.bytes));
+      RETURN_IF_ERROR(AddPartBytes(writer.get(), table.path, table.bytes, &written_paths));
     }
     for (const EmissionPlan::PivotTablePart& pivot : plan.sheet_pivots[i]) {
-      RETURN_IF_ERROR(AddPartBytes(writer.get(), pivot.path, pivot.bytes));
+      RETURN_IF_ERROR(AddPartBytes(writer.get(), pivot.path, pivot.bytes, &written_paths));
       const std::string& definition = plan.pivot_caches[pivot.cache].definition_path;
       RETURN_IF_ERROR(
           AddPart(writer.get(), ooxml::rels_path_for_part(pivot.path),
-                  BuildSingleRelationshipRels(kRelPivotCacheDefinition, TargetRelativeToPart(pivot.path, definition))));
+                  BuildSingleRelationshipRels(kRelPivotCacheDefinition, TargetRelativeToPart(pivot.path, definition)),
+                  &written_paths));
     }
     const std::string sheet_rels =
         BuildSheetRels(workbook.sheet(i), plan, plan.sheet_tables[i], sheet_hyperlink_rids[i],
                        plan.sheet_owns_drawing[i], plan.sheet_drawing_rids[i], &diagnostics, &plan.comments_by_sheet[i],
                        &plan.sheet_comment_rids[i], &plan.sheet_pivots[i]);
     if (!sheet_rels.empty()) {
-      RETURN_IF_ERROR(AddPart(writer.get(), sheet_rels_part_path(i + 1U), sheet_rels));
+      RETURN_IF_ERROR(
+          AddPart(writer.get(), ooxml::rels_path_for_part(plan.sheet_paths[i]), sheet_rels, &written_paths));
     }
     // The sheet's notes, their VML drawing (the source bytes while current) and its threads.
     const io::EmissionPlan::CommentsPlan& notes = plan.comments_by_sheet[i];
@@ -672,45 +686,48 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     if (!notes.comments_path.empty()) {
       ASSIGN_OR_RETURN(const std::vector<std::uint8_t> comments_bytes,
                        write_comments_bin(std::move(written_notes[i]), i, note_fonts));
-      RETURN_IF_ERROR(AddPartBytes(writer.get(), notes.comments_path, comments_bytes));
+      RETURN_IF_ERROR(AddPartBytes(writer.get(), notes.comments_path, comments_bytes, &written_paths));
     }
     if (notes.vml_source != nullptr) {
-      RETURN_IF_ERROR(AddPartBytes(writer.get(), notes.vml_path, notes.vml_source->bytes));
+      RETURN_IF_ERROR(AddPartBytes(writer.get(), notes.vml_path, notes.vml_source->bytes, &written_paths));
     } else {
-      RETURN_IF_ERROR(
-          AddPart(writer.get(), notes.vml_path,
-                  write_vml_drawing(sheet.comment_shapes(), notes.numeric_id, sheet.comment_vml_extra_xml())));
+      RETURN_IF_ERROR(AddPart(
+          writer.get(), notes.vml_path,
+          write_vml_drawing(sheet.comment_shapes(), notes.numeric_id, sheet.comment_vml_extra_xml()), &written_paths));
     }
     if (!notes.threaded_path.empty()) {
-      RETURN_IF_ERROR(AddPart(writer.get(), notes.threaded_path, write_threaded_comments(sheet.threaded_comments())));
+      RETURN_IF_ERROR(AddPart(writer.get(), notes.threaded_path, write_threaded_comments(sheet.threaded_comments()),
+                              &written_paths));
     }
   }
   if (plan.generated_persons) {
-    RETURN_IF_ERROR(AddPart(writer.get(), std::string(kPersonsPartPath), write_persons(workbook.persons())));
+    RETURN_IF_ERROR(
+        AddPart(writer.get(), std::string(kPersonsPartPath), write_persons(workbook.persons()), &written_paths));
   }
   // 5a. The pivot caches the tables above draw from, each definition related to its records, if it saves them.
   for (const EmissionPlan::PivotCachePart& cache : plan.pivot_caches) {
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), cache.definition_path, cache.definition));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), cache.definition_path, cache.definition, &written_paths));
     if (cache.records_path.empty()) {
       continue;
     }
-    RETURN_IF_ERROR(
-        AddPart(writer.get(), ooxml::rels_path_for_part(cache.definition_path),
-                BuildSingleRelationshipRels(kRelPivotCacheRecords,
-                                            TargetRelativeToPart(cache.definition_path, cache.records_path))));
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), cache.records_path, cache.records));
+    RETURN_IF_ERROR(AddPart(writer.get(), ooxml::rels_path_for_part(cache.definition_path),
+                            BuildSingleRelationshipRels(
+                                kRelPivotCacheRecords, TargetRelativeToPart(cache.definition_path, cache.records_path)),
+                            &written_paths));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), cache.records_path, cache.records, &written_paths));
   }
   // 5b. xl/externalLinks/externalLink<N>.bin and its rels, one per link, in
   // the order `BrtSupBookSrc` lists them.
   for (std::size_t i = 0; i < links.size(); ++i) {
     const std::vector<std::uint8_t> link_bytes = build_external_link_bin(workbook, *links[i], sheet_ranges.links[i]);
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), external_link_part_path(i + 1U), link_bytes));
-    RETURN_IF_ERROR(AddPart(writer.get(), ExternalLinkRelsPath(i + 1U), build_external_link_rels(workbook, *links[i])));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), external_link_part_path(i + 1U), link_bytes, &written_paths));
+    RETURN_IF_ERROR(AddPart(writer.get(), ExternalLinkRelsPath(i + 1U), build_external_link_rels(workbook, *links[i]),
+                            &written_paths));
   }
   // 6. xl/sharedStrings.bin (conditional)
   if (emit_sst_part) {
     ASSIGN_OR_RETURN(auto sst_body, emit_sst(sst));
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), kSharedStringsBinPath, sst_body));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), kSharedStringsBinPath, sst_body, &written_paths));
   }
   // 7. Passthrough parts. Chart caches are refreshed into replacement bytes;
   // the model is untouched.
@@ -737,7 +754,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     const auto& part_bytes = copy != dxf_copies.end() ? copy->second
                              : replacement != nullptr ? replacement->bytes
                                                       : part->bytes;
-    RETURN_IF_ERROR(AddPartBytes(writer.get(), part->path, part_bytes));
+    RETURN_IF_ERROR(AddPartBytes(writer.get(), part->path, part_bytes, &written_paths));
   }
 
   ASSIGN_OR_RETURN(auto bytes, FinalizeArchive(writer, kWriteXlsbContext));

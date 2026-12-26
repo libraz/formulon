@@ -459,13 +459,11 @@ std::string BuildContentTypes(const Workbook& wb, const EmissionPlan& plan) {
   }
   AppendOverride(out, kWorkbookPartPath, workbook_kind_content_type(wb.kind()));
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    if (IsKeptOpaqueSheet(wb.sheet(i))) {
-      if (const std::string converted = ConvertedChartsheetPath(wb.sheet(i)); !converted.empty()) {
-        AppendOverride(out, converted, kCtChartsheet);
-      }
-      continue;
+    if (IsConvertedChartsheet(wb.sheet(i))) {
+      AppendOverride(out, plan.sheet_paths[i], kCtChartsheet);
+    } else if (!IsKeptOpaqueSheet(wb.sheet(i))) {
+      AppendOverride(out, plan.sheet_paths[i], kCtWorksheet);
     }
-    AppendOverride(out, SheetPartPath(i), kCtWorksheet);
   }
   AppendOverride(out, kStylesPartPath, kCtStyles);
   if (plan.generated_metadata) {
@@ -865,13 +863,9 @@ std::string BuildWorkbookRels(std::size_t sheet_count, const EmissionPlan& plan,
   BeginRelationships(out);
   for (std::size_t i = 0; i < sheet_count; ++i) {
     const Sheet& sheet = wb.sheet(i);
-    if (IsKeptOpaqueSheet(sheet)) {
-      const std::string converted = ConvertedChartsheetPath(sheet);
-      AppendRelationship(out, SheetRelId(i), sheet.opaque_ooxml_relationship_type(),
-                         TargetRelativeToWorkbook(converted.empty() ? sheet.opaque_ooxml_part_path() : converted));
-    } else {
-      AppendRelationship(out, SheetRelId(i), kRelWorksheet, TargetRelativeToWorkbook(SheetPartPath(i)));
-    }
+    AppendRelationship(out, SheetRelId(i),
+                       IsKeptOpaqueSheet(sheet) ? sheet.opaque_ooxml_relationship_type() : kRelWorksheet,
+                       TargetRelativeToWorkbook(plan.sheet_paths[i]));
   }
   // Styles relationship follows the worksheet relationships.
   AppendRelationship(out, StylesRelId(sheet_count), kRelStyles, "styles.xml");

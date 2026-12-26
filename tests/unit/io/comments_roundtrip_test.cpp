@@ -11,10 +11,14 @@
 #include "gtest/gtest.h"
 #include "io/comments_reader.h"
 #include "io/comments_writer.h"
+#include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
 #include "io/vml_anchor_edit.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
+#include "support/ooxml_package_fixture.h"
 #include "support/roundtrip_symmetry.h"
+#include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
 #error "FORMULON_FIXTURES_DIR must be defined by the build"
@@ -443,6 +447,33 @@ TEST(CommentsRoundTrip, KeptShapeOnTheLastIdOfItsBlockKeepsTheId) {
       "<x:Column>0</x:Column></x:ClientData></v:shape>";
   const std::string vml = write_vml_drawing({shape}, 1U);
   EXPECT_NE(vml.find("id=\"_x0000_s2048\""), std::string::npos) << vml;
+}
+
+// A comments part the reader kept unmodelled holds its path: the notes written on save take the next number free for
+// the comments, VML and threaded-comment parts together, and the kept part keeps its bytes.
+TEST(CommentsRoundTrip, NotesWrittenOnSaveMoveOffAKeptCommentsPartPath) {
+  const std::string kept =
+      "<comments xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><authors><author>kept</author>"
+      "</authors><commentList/></comments>";
+  const std::vector<std::uint8_t> input =
+      test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), test::kEmptySheetXml,
+                              test::kOneSheetWorkbookXml, test::kOneSheetWorkbookRels, {{"xl/comments1.xml", kept}});
+  auto loaded = read_ooxml(test::span_of(input));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  wb.sheet(0).mutable_comments().emplace_back(0U, 0U, "Author", "note");
+  auto saved = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string part;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/comments1.xml", &part));
+  EXPECT_EQ(part, kept);
+  EXPECT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/comments2.xml", &part));
+  EXPECT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/drawings/vmlDrawing2.vml", &part));
+  auto back = read_ooxml(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const std::vector<CellComment>& notes = back.value().workbook.sheet(0).comments();
+  ASSERT_EQ(notes.size(), 1U);
+  EXPECT_EQ(notes[0].text, "note");
 }
 
 }  // namespace

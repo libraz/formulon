@@ -120,21 +120,28 @@ bool is_retained_binary_sheet(const Sheet& sheet) {
   return sheet.is_opaque_ooxml_sheet() && strings::ends_with(sheet.opaque_ooxml_part_path(), ".bin");
 }
 
-std::string converted_chartsheet_bin_path(const Sheet& sheet) {
-  const std::string& path = sheet.opaque_ooxml_part_path();
-  if (!sheet.is_opaque_ooxml_sheet() || !strings::ends_with(sheet.opaque_ooxml_relationship_type(), "/chartsheet") ||
-      !strings::ends_with(path, ".xml")) {
-    return {};
+bool is_converted_chartsheet(const Sheet& sheet) {
+  return sheet.is_opaque_ooxml_sheet() && strings::ends_with(sheet.opaque_ooxml_relationship_type(), "/chartsheet") &&
+         strings::ends_with(sheet.opaque_ooxml_part_path(), ".xml");
+}
+
+std::vector<std::string> claim_sheet_paths(const Workbook& wb, PartNumberAllocator& numbers) {
+  std::vector<std::string> paths;
+  paths.reserve(wb.sheet_count());
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    const Sheet& sheet = wb.sheet(i);
+    const std::string& source = sheet.opaque_ooxml_part_path();
+    if (is_retained_binary_sheet(sheet)) {
+      paths.push_back(source);
+    } else if (is_converted_chartsheet(sheet)) {
+      paths.push_back(ClaimPartPath(numbers, source.substr(0, source.size() - 4U) + ".bin", /*with_rels=*/true));
+    } else {
+      paths.push_back(ClaimPartPath(numbers,
+                                    NumberedPartPath("xl/worksheets/sheet", static_cast<std::uint32_t>(i + 1U), ".bin"),
+                                    /*with_rels=*/true));
+    }
   }
-  return path.substr(0, path.size() - 4U) + ".bin";
-}
-
-std::string sheet_part_path(std::size_t position) {
-  return "xl/worksheets/sheet" + std::to_string(position) + ".bin";
-}
-
-std::string sheet_rels_part_path(std::size_t position) {
-  return "xl/worksheets/_rels/sheet" + std::to_string(position) + ".bin.rels";
+  return paths;
 }
 
 std::string ExternalLinkRelsPath(std::size_t position) {
@@ -166,7 +173,8 @@ bool HasModelledStyles(const Workbook& wb) {
 std::unordered_set<std::string> BuildGeneratedPathSet(const Workbook& wb, bool emit_sst_part, bool emit_styles_part,
                                                       bool emit_metadata_part, bool emit_rich_value_parts,
                                                       std::size_t external_link_count,
-                                                      const std::vector<io::EmissionPlan::CommentsPlan>& comments) {
+                                                      const std::vector<io::EmissionPlan::CommentsPlan>& comments,
+                                                      const std::vector<std::string>& sheet_paths) {
   std::unordered_set<std::string> paths;
   for (const io::EmissionPlan::CommentsPlan& c : comments) {
     for (const std::string* path : {&c.comments_path, &c.vml_path, &c.threaded_path}) {
@@ -187,8 +195,8 @@ std::unordered_set<std::string> BuildGeneratedPathSet(const Workbook& wb, bool e
     if (is_retained_binary_sheet(wb.sheet(i))) {
       continue;
     }
-    paths.insert(sheet_part_path(i + 1U));
-    paths.insert(sheet_rels_part_path(i + 1U));
+    paths.insert(sheet_paths[i]);
+    paths.insert(ooxml::rels_path_for_part(sheet_paths[i]));
   }
   if (emit_sst_part) {
     paths.insert(std::string(kSharedStringsBinPath));
@@ -235,9 +243,10 @@ bool xlsb_dxf_references_changed(const Workbook& wb) {
 Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_present, bool generate_metadata,
                                                 bool generate_rich_values, std::size_t external_link_count,
                                                 std::vector<io::EmissionPlan::CommentsPlan> comments_by_sheet,
-                                                WriteDiagnostics* diagnostics) {
+                                                std::vector<std::string> sheet_paths, WriteDiagnostics* diagnostics) {
   EmissionPlan plan;
   plan.comments_by_sheet = std::move(comments_by_sheet);
+  plan.sheet_paths = std::move(sheet_paths);
   plan.generated_persons = !wb.persons().empty();
   plan.has_text_cells = sst_present;
   // A retained styles.bin that still matches the model is emitted verbatim,
@@ -252,9 +261,9 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
   plan.has_generated_rich_values = generate_rich_values;
   plan.external_link_count = external_link_count;
 
-  const std::unordered_set<std::string> generated =
-      BuildGeneratedPathSet(wb, sst_present, plan.has_generated_styles, plan.has_generated_metadata,
-                            plan.has_generated_rich_values, external_link_count, plan.comments_by_sheet);
+  const std::unordered_set<std::string> generated = BuildGeneratedPathSet(
+      wb, sst_present, plan.has_generated_styles, plan.has_generated_metadata, plan.has_generated_rich_values,
+      external_link_count, plan.comments_by_sheet, plan.sheet_paths);
 
   // The reader rejects conflicting defaults, but Workbook is also a public
   // construction surface. Validate that hand-built workbooks cannot produce
@@ -277,7 +286,7 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
   std::unordered_set<std::string> kept_paths;
   std::unordered_set<std::string> converted_chartsheet_parts;
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    if (!converted_chartsheet_bin_path(wb.sheet(i)).empty()) {
+    if (is_converted_chartsheet(wb.sheet(i))) {
       converted_chartsheet_parts.insert(wb.sheet(i).opaque_ooxml_part_path());
       converted_chartsheet_parts.insert(ooxml::rels_path_for_part(wb.sheet(i).opaque_ooxml_part_path()));
     }
@@ -447,8 +456,8 @@ std::string BuildContentTypes(const Workbook& wb, const EmissionPlan& plan) {
       if (is_retained_binary_sheet(wb.sheet(i))) {
         continue;
       }
-      if (const std::string converted = converted_chartsheet_bin_path(wb.sheet(i)); !converted.empty()) {
-        AppendOverride(out, ooxml::rels_path_for_part(converted), kCtPackageRels);
+      if (is_converted_chartsheet(wb.sheet(i))) {
+        AppendOverride(out, ooxml::rels_path_for_part(plan.sheet_paths[i]), kCtPackageRels);
         continue;
       }
       bool has_emitted_sheet_rels = (i < plan.sheet_tables.size() && !plan.sheet_tables[i].empty()) ||
@@ -470,15 +479,15 @@ std::string BuildContentTypes(const Workbook& wb, const EmissionPlan& plan) {
         }
       }
       if (has_emitted_sheet_rels) {
-        AppendOverride(out, sheet_rels_part_path(i + 1U), kCtPackageRels);
+        AppendOverride(out, ooxml::rels_path_for_part(plan.sheet_paths[i]), kCtPackageRels);
       }
     }
   }
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    if (const std::string converted = converted_chartsheet_bin_path(wb.sheet(i)); !converted.empty()) {
-      AppendOverride(out, converted, kCtChartsheetXlsb);
+    if (is_converted_chartsheet(wb.sheet(i))) {
+      AppendOverride(out, plan.sheet_paths[i], kCtChartsheetXlsb);
     } else if (!is_retained_binary_sheet(wb.sheet(i))) {
-      AppendOverride(out, sheet_part_path(i + 1U), kCtWorksheetXlsb);
+      AppendOverride(out, plan.sheet_paths[i], kCtWorksheetXlsb);
     }
   }
   if (plan.has_text_cells) {
@@ -628,17 +637,11 @@ std::string BuildWorkbookRels(std::size_t sheet_count, bool emit_sst, const Emis
   std::uint32_t next_rid = 1;
   for (std::size_t i = 0; i < sheet_count; ++i) {
     const Sheet& sheet = wb.sheet(i);
-    if (is_retained_binary_sheet(sheet)) {
-      AppendRelationship(out, next_rid++, sheet.opaque_ooxml_relationship_type(),
-                         TargetRelativeToWorkbook(sheet.opaque_ooxml_part_path()));
-      continue;
-    }
-    if (const std::string converted = converted_chartsheet_bin_path(sheet); !converted.empty()) {
-      AppendRelationship(out, next_rid++, sheet.opaque_ooxml_relationship_type(), TargetRelativeToWorkbook(converted));
-      continue;
-    }
-    const std::string target = "worksheets/sheet" + std::to_string(i + 1U) + ".bin";
-    AppendRelationship(out, next_rid++, kRelWorksheet, target);
+    AppendRelationship(out, next_rid++,
+                       is_retained_binary_sheet(sheet) || is_converted_chartsheet(sheet)
+                           ? std::string_view(sheet.opaque_ooxml_relationship_type())
+                           : kRelWorksheet,
+                       TargetRelativeToWorkbook(plan.sheet_paths[i]));
   }
   // The ids `BrtSupBookSrc` names each link by, numbered right after the sheets.
   for (std::size_t i = 0; i < link_rel_ids.size(); ++i) {

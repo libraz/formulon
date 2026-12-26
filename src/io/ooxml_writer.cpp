@@ -402,7 +402,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
     ASSIGN_OR_RETURN(sheet_xml,
                      SavedDxfPart(std::move(sheet_xml), sheet_data_end == std::string::npos ? 0U : sheet_data_end,
                                   dxf_plan, DxfPartKey{static_cast<std::int32_t>(i), DxfPartType::kWorksheet, 0U}));
-    RETURN_IF_ERROR(AddPart(writer.get(), SheetPartPath(i), sheet_xml, &written_paths));
+    RETURN_IF_ERROR(AddPart(writer.get(), plan.sheet_paths[i], sheet_xml, &written_paths));
     // An empty rels file is invalid OOXML; Excel repairs the package and
     // drops it. `relationship_count` is the single predicate for whether
     // this sheet's rels part is worth writing at all — for example, a
@@ -410,7 +410,8 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
     // the inline `location=` attribute) declares zero relationships and
     // gets no rels part.
     if (rels_result.relationship_count > 0) {
-      RETURN_IF_ERROR(AddPart(writer.get(), SheetRelsPartPath(i), rels_result.xml, &written_paths));
+      RETURN_IF_ERROR(
+          AddPart(writer.get(), ooxml::rels_path_for_part(plan.sheet_paths[i]), rels_result.xml, &written_paths));
     }
   }
 
@@ -642,10 +643,10 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
   // A chartsheet read from an .xlsb is written as the `<chartsheet>` its records state, with its sheet's view and
   // tab colour, and its relationships.
   for (std::size_t i = 0; i < sheet_count; ++i) {
-    const std::string converted = ConvertedChartsheetPath(wb.sheet(i));
-    if (converted.empty()) {
+    if (!IsConvertedChartsheet(wb.sheet(i))) {
       continue;
     }
+    const std::string& converted = plan.sheet_paths[i];
     const PassthroughPart* bin = source_index.find(wb.sheet(i).opaque_ooxml_part_path());
     ASSIGN_OR_RETURN(const xlsb::ChartsheetXml chartsheet,
                      xlsb::chartsheet_xml_from_records(ByteSpan{bin->bytes.data(), bin->bytes.size()}));
