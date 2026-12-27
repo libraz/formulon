@@ -18,6 +18,7 @@ using formulon::c_api::parts::cell_range_page_size;
 using formulon::c_api::parts::check_cell_cursor;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_sheet_area;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
@@ -27,10 +28,15 @@ extern "C" fm_status_t fm_sheet_get_cells_in_range(const fm_workbook_t* wb, size
                                                    const fm_cell_rect_t* range, uint64_t cursor, uint32_t limit,
                                                    fm_cell_range_t** out) {
   clear_last_error();
+  if (out != nullptr) {
+    *out = nullptr;
+  }
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
-  *out = nullptr;
   if (range == nullptr) {
     return null_argument("range");
   }

@@ -34,6 +34,7 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_area;
 using formulon::c_api::parts::check_sheet_cell;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::fresh_read_scratch;
@@ -94,8 +95,8 @@ extern "C" fm_status_t fm_workbook_recalc_full(fm_workbook_t* wb) {
 
 extern "C" fm_status_t fm_workbook_has_dirty_cells(const fm_workbook_t* wb, int32_t* out_has_dirty) {
   clear_last_error();
-  if (wb == nullptr || out_has_dirty == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_has_dirty}); rc != 0) {
+    return rc;
   }
   // A recalc on this thread holds the engine and is mid-way through the dirty set.
   if (formulon::eval::detail::in_engine_reentry_scope()) {
@@ -126,8 +127,8 @@ std::vector<formulon::eval::CellNodeId> circular_reference_cells(const fm_workbo
 extern "C" fm_status_t fm_sheet_get_circular_reference_count(const fm_workbook_t* wb, std::size_t sheet_index,
                                                              std::size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -145,8 +146,8 @@ extern "C" fm_status_t fm_sheet_get_circular_reference_count(const fm_workbook_t
 extern "C" fm_status_t fm_sheet_get_circular_reference_at(const fm_workbook_t* wb, std::size_t sheet_index,
                                                           std::size_t index, fm_cell_address_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -169,8 +170,8 @@ extern "C" fm_status_t fm_sheet_get_circular_reference_at(const fm_workbook_t* w
 extern "C" fm_status_t fm_sheet_is_cell_stale(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row,
                                               std::uint32_t col, int32_t* out_stale) {
   clear_last_error();
-  if (wb == nullptr || out_stale == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_stale}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
@@ -312,8 +313,8 @@ extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_
 
 extern "C" fm_status_t fm_workbook_get_iterative(const fm_workbook_t* wb, fm_iterative_settings_info_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = begin_record(out); rc != 0) {
     return rc;
@@ -327,8 +328,8 @@ extern "C" fm_status_t fm_workbook_get_iterative(const fm_workbook_t* wb, fm_ite
 
 extern "C" fm_status_t fm_workbook_get_calc_mode(const fm_workbook_t* wb, std::int32_t* out_mode) {
   clear_last_error();
-  if (wb == nullptr || out_mode == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_mode}); rc != 0) {
+    return rc;
   }
   *out_mode = to_c(wb->workbook().calc_mode());
   return 0;
@@ -336,8 +337,8 @@ extern "C" fm_status_t fm_workbook_get_calc_mode(const fm_workbook_t* wb, std::i
 
 extern "C" fm_status_t fm_workbook_get_compatibility_version(const fm_workbook_t* wb, std::int32_t* out_version) {
   clear_last_error();
-  if (wb == nullptr || out_version == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_version}); rc != 0) {
+    return rc;
   }
   const std::uint32_t version = wb->workbook().compatibility_version();
   // A later Excel's stamp reads as stored; it evaluates as 2 and is kept in the file as read.
@@ -413,8 +414,8 @@ namespace {
 template <typename Read>
 fm_status_t read_workbook_flag(const fm_workbook_t* wb, std::int32_t* out, Read read) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   *out = read(wb->workbook()) ? 1 : 0;
   return 0;
@@ -460,8 +461,8 @@ extern "C" fm_status_t fm_workbook_set_calc_on_save(fm_workbook_t* wb, std::int3
 
 extern "C" fm_status_t fm_workbook_get_ref_mode(const fm_workbook_t* wb, std::int32_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   *out = to_c(wb->workbook().calc_options().ref_mode);
   return 0;
@@ -499,8 +500,8 @@ extern "C" fm_status_t fm_workbook_set_date1904(fm_workbook_t* wb, std::int32_t 
 extern "C" fm_status_t fm_workbook_get_pinned_now(const fm_workbook_t* wb, std::int32_t* out_present,
                                                   fm_civil_time_t* out_now) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out_now == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out_now}); rc != 0) {
+    return rc;
   }
   *out_now = fm_civil_time_t{};
   const auto& pinned = wb->workbook().pinned_now();
@@ -533,7 +534,7 @@ static fm_status_t apply_set_pinned_now(fm_workbook_t* wb, const fm_civil_time_t
 extern "C" fm_status_t fm_workbook_set_pinned_now(fm_workbook_t* wb, const fm_civil_time_t* now) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   if (now != nullptr) {
     if (!formulon::date_time::civil_time_valid(now->year, now->month, now->day, now->hour, now->minute, now->second)) {
@@ -554,8 +555,8 @@ extern "C" fm_status_t fm_workbook_set_pinned_now(fm_workbook_t* wb, const fm_ci
 
 extern "C" fm_status_t fm_workbook_get_profile_id(const fm_workbook_t* wb, const char** out_profile_id) {
   clear_last_error();
-  if (wb == nullptr || out_profile_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_profile_id}); rc != 0) {
+    return rc;
   }
   *out_profile_id = formulon::excel_profile_id(wb->workbook().excel_profile());
   return 0;
@@ -577,8 +578,8 @@ static fm_status_t apply_set_profile_id(fm_workbook_t* wb, formulon::ExcelProfil
 
 extern "C" fm_status_t fm_workbook_set_profile_id(fm_workbook_t* wb, const char* profile_id) {
   clear_last_error();
-  if (wb == nullptr || profile_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {profile_id}); rc != 0) {
+    return rc;
   }
   formulon::ExcelProfile profile;
   if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
@@ -595,8 +596,8 @@ extern "C" fm_status_t fm_workbook_set_profile_id(fm_workbook_t* wb, const char*
 extern "C" fm_status_t fm_workbook_get_location(const fm_workbook_t* wb, std::int32_t* out_present,
                                                 fm_workbook_location_t* out) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = begin_record(out); rc != 0) {
     return rc;
@@ -615,7 +616,7 @@ extern "C" fm_status_t fm_workbook_get_location(const fm_workbook_t* wb, std::in
 extern "C" fm_status_t fm_workbook_set_location(fm_workbook_t* wb, const fm_workbook_location_t* location) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   std::optional<formulon::WorkbookLocation> next;
   if (location != nullptr) {
@@ -640,8 +641,8 @@ extern "C" fm_status_t fm_workbook_set_location(fm_workbook_t* wb, const fm_work
 extern "C" fm_status_t fm_sheet_recalc_viewport(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* viewport,
                                                 uint32_t* out_recomputed_count) {
   clear_last_error();
-  if (wb == nullptr || viewport == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {viewport}); rc != 0) {
+    return rc;
   }
   // A sheet index past the end reaches the engine as a closure that
   // matches nothing, so the call would report a successful no-op recalc

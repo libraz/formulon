@@ -37,6 +37,7 @@
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_spec_to_c;
 using formulon::c_api::parts::ensure_calculated;
@@ -122,10 +123,12 @@ extern "C" fm_status_t fm_sheet_evaluate_cf_range(const fm_workbook_t* wb, size_
                                                   const fm_cell_rect_t* range,
                                                   const fm_cf_range_evaluation_spec_t* options, fm_cf_results_t** out) {
   clear_last_error();
-  if (range == nullptr || out == nullptr) {
-    return null_argument();
+  if (out != nullptr) {
+    *out = nullptr;
   }
-  *out = nullptr;
+  if (auto rc = check_wb_pointers(wb, {range, out}); rc != 0) {
+    return rc;
+  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }

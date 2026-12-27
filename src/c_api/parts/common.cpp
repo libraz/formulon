@@ -855,6 +855,18 @@ fm_status_t null_argument(const char* what) {
                            (std::string(what) + " must not be NULL").c_str());
 }
 
+fm_status_t check_wb_pointers(const fm_workbook_t* wb, std::initializer_list<const void*> args) {
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  for (const void* arg : args) {
+    if (arg == nullptr) {
+      return null_argument();
+    }
+  }
+  return 0;
+}
+
 fm_status_t null_field(const std::string& field) {
   return set_binding_error(formulon::FormulonErrorCode::kInvalidArgument, (field + " must not be NULL").c_str(),
                            field + "=NULL");

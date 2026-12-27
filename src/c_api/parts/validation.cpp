@@ -25,6 +25,7 @@ using formulon::c_api::parts::check_cell_cursor;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
@@ -52,8 +53,8 @@ struct Candidate {
 extern "C" fm_status_t fm_sheet_validate_value(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                                const fm_value_t* proposed, fm_validation_outcome_info_t* out) {
   clear_last_error();
-  if (proposed == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {proposed, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
@@ -85,10 +86,15 @@ extern "C" fm_status_t fm_sheet_validate_value(const fm_workbook_t* wb, size_t s
 extern "C" fm_status_t fm_sheet_get_invalid_cells(const fm_workbook_t* wb, size_t sheet_index, uint64_t cursor,
                                                   uint32_t limit, fm_cell_range_t** out) {
   clear_last_error();
+  if (out != nullptr) {
+    *out = nullptr;
+  }
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
-  *out = nullptr;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }

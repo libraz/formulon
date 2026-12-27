@@ -37,6 +37,7 @@ using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::ingest_entered_formula;
@@ -200,7 +201,7 @@ formulon::Expected<formulon::ChartInsertKind, formulon::Error> insert_kind_of(st
 fm_status_t edit_entry(const void* required) {
   clear_last_error();
   if (required == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   return 0;
 }
@@ -230,8 +231,8 @@ fm_status_t stored_crosses_at(const fm_workbook_t* wb, std::size_t sheet_index, 
 
 extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index, const fm_chart_spec_t* opts,
                                           uint32_t* out_object_id) {
-  if (out_object_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_object_id}); rc != 0) {
+    return rc;
   }
   if (auto rc = edit_entry(opts); rc != 0) {
     return rc;
@@ -356,6 +357,9 @@ extern "C" fm_status_t fm_sheet_set_chart_type(fm_workbook_t* wb, size_t sheet_i
 
 extern "C" fm_status_t fm_sheet_set_chart_title(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                 const fm_chart_title_t* title) {
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (auto rc = edit_entry(title); rc != 0) {
     return rc;
   }
@@ -409,6 +413,9 @@ extern "C" fm_status_t fm_sheet_set_chart_legend(fm_workbook_t* wb, size_t sheet
 
 extern "C" fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                     const fm_chart_legend_patch_t* patch) {
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (auto rc = edit_entry(patch); rc != 0) {
     return rc;
   }
@@ -458,6 +465,9 @@ extern "C" fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sh
 
 extern "C" fm_status_t fm_sheet_update_chart_axis(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                   uint32_t axis_id, const fm_chart_axis_patch_t* patch) {
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (auto rc = edit_entry(patch); rc != 0) {
     return rc;
   }
@@ -515,6 +525,9 @@ extern "C" fm_status_t fm_sheet_update_chart_axis(fm_workbook_t* wb, size_t shee
 
 extern "C" fm_status_t fm_sheet_update_chart_display(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                      const fm_chart_display_patch_t* patch) {
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (auto rc = edit_entry(patch); rc != 0) {
     return rc;
   }
@@ -547,6 +560,9 @@ extern "C" fm_status_t fm_sheet_update_chart_display(fm_workbook_t* wb, size_t s
 extern "C" fm_status_t fm_sheet_update_chart_series(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                     size_t plot_index, uint32_t series_id,
                                                     const fm_chart_series_patch_t* patch) {
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (auto rc = edit_entry(patch); rc != 0) {
     return rc;
   }
@@ -569,6 +585,9 @@ extern "C" fm_status_t fm_sheet_update_chart_series(fm_workbook_t* wb, size_t sh
 extern "C" fm_status_t fm_sheet_update_chart_point(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                    size_t plot_index, uint32_t series_id, size_t point_index,
                                                    const fm_chart_point_patch_t* patch) {
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (auto rc = edit_entry(patch); rc != 0) {
     return rc;
   }
@@ -594,6 +613,9 @@ extern "C" fm_status_t fm_sheet_update_chart_point(fm_workbook_t* wb, size_t she
 
 extern "C" fm_status_t fm_sheet_update_chart_plot(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                   size_t plot_index, const fm_chart_plot_patch_t* patch) {
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (auto rc = edit_entry(patch); rc != 0) {
     return rc;
   }
@@ -644,8 +666,8 @@ extern "C" fm_status_t fm_sheet_set_chart_filter(fm_workbook_t* wb, size_t sheet
 extern "C" fm_status_t fm_sheet_add_chart_series(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                  size_t plot_index, const fm_chart_series_patch_t* patch,
                                                  uint32_t* out_series_id) {
-  if (out_series_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_series_id}); rc != 0) {
+    return rc;
   }
   if (auto rc = edit_entry(patch); rc != 0) {
     return rc;
@@ -682,6 +704,9 @@ extern "C" fm_status_t fm_sheet_remove_chart_series(fm_workbook_t* wb, size_t sh
 extern "C" fm_status_t fm_sheet_set_chart_source(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                  const char* source, int32_t direction, int32_t header_row,
                                                  int32_t header_column) {
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (auto rc = edit_entry(source); rc != 0) {
     return rc;
   }

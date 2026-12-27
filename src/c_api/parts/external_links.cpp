@@ -15,14 +15,14 @@
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::to_c;
 
 extern "C" fm_status_t fm_workbook_get_external_link_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   *out_count = wb->workbook().external_links().size();
   return 0;
@@ -31,8 +31,8 @@ extern "C" fm_status_t fm_workbook_get_external_link_count(const fm_workbook_t* 
 extern "C" fm_status_t fm_workbook_get_external_link_at(const fm_workbook_t* wb, size_t external_link_index,
                                                         fm_external_link_info_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;

@@ -22,9 +22,9 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_index;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_rect;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::kWidthPlatformTokens;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::ordinal_of;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
@@ -47,8 +47,8 @@ formulon::ColumnWidthModel width_model_for(const fm_workbook_t* wb, int32_t mode
 extern "C" fm_status_t fm_sheet_get_cell_rect_pt(const fm_workbook_t* wb, size_t sheet_index,
                                                  const fm_cell_rect_t* range, int32_t mode, fm_rect_pt_info_t* out) {
   clear_last_error();
-  if (range == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {range, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -85,8 +85,8 @@ extern "C" fm_status_t fm_sheet_get_cell_rect_pt(const fm_workbook_t* wb, size_t
 extern "C" fm_status_t fm_sheet_get_column_width_pt(const fm_workbook_t* wb, size_t sheet_index, uint32_t col,
                                                     int32_t mode, double* out_pt) {
   clear_last_error();
-  if (out_pt == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_pt}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -105,8 +105,8 @@ extern "C" fm_status_t fm_sheet_get_column_width_pt(const fm_workbook_t* wb, siz
 extern "C" fm_status_t fm_sheet_get_row_height_pt(const fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                   double* out_pt) {
   clear_last_error();
-  if (out_pt == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_pt}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -122,8 +122,8 @@ extern "C" fm_status_t fm_sheet_get_row_height_pt(const fm_workbook_t* wb, size_
 extern "C" fm_status_t fm_sheet_get_width_model(const fm_workbook_t* wb, size_t sheet_index, int32_t mode,
                                                 fm_width_model_info_t* out) {
   clear_last_error();
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -148,8 +148,8 @@ extern "C" fm_status_t fm_sheet_get_width_model(const fm_workbook_t* wb, size_t 
 extern "C" fm_status_t fm_sheet_convert_column_chars_to_pt(const fm_workbook_t* wb, size_t sheet_index, double chars,
                                                            int32_t mode, double* out_pt) {
   clear_last_error();
-  if (out_pt == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_pt}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -167,8 +167,8 @@ extern "C" fm_status_t fm_sheet_convert_column_chars_to_pt(const fm_workbook_t* 
 extern "C" fm_status_t fm_sheet_convert_column_pt_to_chars(const fm_workbook_t* wb, size_t sheet_index, double pt,
                                                            int32_t mode, double* out_chars) {
   clear_last_error();
-  if (out_chars == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_chars}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

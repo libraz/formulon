@@ -896,6 +896,8 @@ formulon_add_binding_drift_test(binding_drift_error_codes error-codes)
 formulon_add_binding_drift_test(binding_drift_test_imports test-imports)
 # Every sheet-scope C entry refuses exactly the sheet kinds its `sheet_kinds` ledger value excludes.
 formulon_add_binding_drift_test(binding_drift_sheet_kind_guard sheet-kind-guard)
+# Every C entry taking `wb` refuses a NULL `wb` first among its NULL-pointer refusals, and by name.
+formulon_add_binding_drift_test(binding_drift_wb_first wb-first)
 # A positional argument that must be an array is registered with the array mask, not the object mask.
 formulon_add_binding_drift_test(binding_drift_positional_kinds positional-kinds)
 # A patch reader is used only on a `_patch_t`, and a `_patch_t` is read only through one.

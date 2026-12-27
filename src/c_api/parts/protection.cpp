@@ -36,6 +36,7 @@ using formulon::c_api::parts::check_rect_list;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::fresh_read_scratch;
@@ -151,8 +152,8 @@ struct StringPatch {
 extern "C" fm_status_t fm_workbook_get_workbook_protection(const fm_workbook_t* wb, int32_t* out_present,
                                                            fm_workbook_protection_t* out) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
@@ -186,7 +187,7 @@ extern "C" fm_status_t fm_workbook_set_workbook_protection(fm_workbook_t* wb,
                                                            const fm_workbook_protection_t* protection) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   if (protection == nullptr) {
     wb->workbook().set_workbook_protection_xml(std::string());
@@ -240,6 +241,9 @@ extern "C" fm_status_t fm_workbook_set_workbook_protection(fm_workbook_t* wb,
 extern "C" fm_status_t fm_sheet_get_protected_range_count(const fm_workbook_t* wb, size_t sheet_index,
                                                           size_t* out_count) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_count == nullptr) {
     return null_argument("out_count");
   }
@@ -253,6 +257,9 @@ extern "C" fm_status_t fm_sheet_get_protected_range_count(const fm_workbook_t* w
 extern "C" fm_status_t fm_sheet_get_protected_range_at(const fm_workbook_t* wb, size_t sheet_index,
                                                        size_t protected_range_index, fm_protected_range_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
@@ -273,6 +280,9 @@ extern "C" fm_status_t fm_sheet_get_protected_range_at(const fm_workbook_t* wb, 
 extern "C" fm_status_t fm_sheet_get_protected_range(const fm_workbook_t* wb, size_t sheet_index, const char* name,
                                                     int32_t* out_present, fm_protected_range_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (name == nullptr || out_present == nullptr || out == nullptr) {
     return null_argument(name == nullptr ? "name" : (out_present == nullptr ? "out_present" : "out"));
   }
@@ -302,6 +312,9 @@ extern "C" fm_status_t fm_sheet_add_protected_range(fm_workbook_t* wb, size_t sh
   clear_last_error();
   if (out_name != nullptr) {
     *out_name = nullptr;
+  }
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
   }
   if (range == nullptr) {
     return null_argument("range");
@@ -343,6 +356,9 @@ extern "C" fm_status_t fm_sheet_add_protected_range(fm_workbook_t* wb, size_t sh
 extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t sheet_index, const char* name,
                                                        const fm_protected_range_patch_t* patch) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (name == nullptr || patch == nullptr) {
     return null_argument(name == nullptr ? "name" : "patch");
   }
@@ -434,6 +450,9 @@ extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t
 
 extern "C" fm_status_t fm_sheet_remove_protected_range(fm_workbook_t* wb, size_t sheet_index, const char* name) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (name == nullptr) {
     return null_argument("name");
   }
@@ -534,8 +553,8 @@ SheetProtection protection_from_record(const fm_sheet_protection_t& in) {
 extern "C" fm_status_t fm_sheet_get_sheet_protection(const fm_workbook_t* wb, std::size_t sheet_index,
                                                      std::int32_t* out_present, fm_sheet_protection_t* out) {
   clear_last_error();
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -600,6 +619,9 @@ extern "C" fm_status_t fm_sheet_set_sheet_protection(fm_workbook_t* wb, std::siz
 extern "C" fm_status_t fm_sheet_update_sheet_protection(fm_workbook_t* wb, std::size_t sheet_index,
                                                         const fm_sheet_protection_patch_t* patch) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (patch == nullptr) {
     return null_argument("patch");
   }

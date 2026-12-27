@@ -52,6 +52,7 @@ using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_stored_formula;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_spec_from_c;
 using formulon::c_api::parts::color_spec_to_c;
@@ -597,8 +598,8 @@ void read_rule(const fm_workbook_t* wb, const formulon::cf::ConditionalFormat& b
 extern "C" fm_status_t fm_sheet_get_cf_rule_count(const fm_workbook_t* wb, std::size_t sheet_index,
                                                   std::size_t* out_count) {
   clear_last_error();
-  if (out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -614,8 +615,8 @@ extern "C" fm_status_t fm_sheet_get_cf_rule_count(const fm_workbook_t* wb, std::
 extern "C" fm_status_t fm_sheet_get_cf_rule_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t idx,
                                                fm_cf_rule_t* out) {
   clear_last_error();
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -636,6 +637,9 @@ extern "C" fm_status_t fm_sheet_get_cf_rule_at(const fm_workbook_t* wb, std::siz
 extern "C" fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, std::size_t sheet_index, const char* id,
                                             std::int32_t* out_present, fm_cf_rule_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (id == nullptr || out_present == nullptr || out == nullptr) {
     return null_argument(id == nullptr ? "id" : (out_present == nullptr ? "out_present" : "out"));
   }
@@ -827,6 +831,9 @@ std::vector<formulon::cf::CFCellRange> sqref_from_c(const fm_cell_rect_t* ranges
 extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet_index, const fm_cf_rule_t* rule,
                                             const char** out_cf_rule_id) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (rule == nullptr) {
     return null_argument("rule");
   }
@@ -1367,6 +1374,9 @@ fm_status_t remove_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
 extern "C" fm_status_t fm_sheet_update_cf_rule(fm_workbook_t* wb, std::size_t sheet_index, const char* id,
                                                const fm_cf_rule_patch_t* patch) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (id == nullptr || patch == nullptr) {
     return null_argument(id == nullptr ? "id" : "patch");
   }
@@ -1390,6 +1400,9 @@ extern "C" fm_status_t fm_sheet_update_cf_rule(fm_workbook_t* wb, std::size_t sh
 extern "C" fm_status_t fm_sheet_update_cf_rule_at(fm_workbook_t* wb, std::size_t sheet_index, std::size_t cf_rule_index,
                                                   const fm_cf_rule_patch_t* patch) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (patch == nullptr) {
     return null_argument("patch");
   }
@@ -1411,6 +1424,9 @@ extern "C" fm_status_t fm_sheet_update_cf_rule_at(fm_workbook_t* wb, std::size_t
 
 extern "C" fm_status_t fm_sheet_remove_cf_rule(fm_workbook_t* wb, std::size_t sheet_index, const char* id) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (id == nullptr) {
     return null_argument("id");
   }

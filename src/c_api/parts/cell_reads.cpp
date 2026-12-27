@@ -43,6 +43,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula;
 using formulon::c_api::parts::display_formula_text;
@@ -68,8 +69,8 @@ using formulon::c_api::parts::with_formula_prefix;
 extern "C" fm_status_t fm_sheet_get_value(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                           fm_value_t* out) {
   clear_last_error();
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
@@ -91,11 +92,15 @@ extern "C" fm_status_t fm_sheet_get_value(const fm_workbook_t* wb, size_t sheet_
 extern "C" fm_status_t fm_sheet_get_lambda_text(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                                 int32_t* out_present, const char** out_text) {
   clear_last_error();
-  if (out_present == nullptr || out_text == nullptr) {
-    return null_argument();
+  if (out_present != nullptr) {
+    *out_present = 0;
   }
-  *out_present = 0;
-  *out_text = nullptr;
+  if (out_text != nullptr) {
+    *out_text = nullptr;
+  }
+  if (auto rc = check_wb_pointers(wb, {out_present, out_text}); rc != 0) {
+    return rc;
+  }
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
   }
@@ -192,8 +197,8 @@ const std::vector<formulon::Sheet::EnumerationRow>& cached_cell_rows(const fm_wo
 extern "C" fm_status_t fm_sheet_get_cell_at(const fm_workbook_t* wb, size_t sheet_index, size_t idx, uint32_t* out_row,
                                             uint32_t* out_col, const char** out_formula, fm_value_t* out_value) {
   clear_last_error();
-  if (out_row == nullptr || out_col == nullptr || out_value == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_row, out_col, out_value}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -269,6 +274,9 @@ extern "C" fm_status_t fm_sheet_get_cell_at(const fm_workbook_t* wb, size_t shee
 extern "C" fm_status_t fm_sheet_get_spill(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row,
                                           std::uint32_t col, std::int32_t* out_present, fm_spill_info_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_present == nullptr) {
     return null_argument("out_present");
   }
@@ -335,6 +343,9 @@ extern "C" fm_status_t fm_sheet_get_array_formula(const fm_workbook_t* wb, std::
                                                   std::uint32_t col, std::int32_t* out_present,
                                                   fm_array_formula_info_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_present == nullptr) {
     return null_argument("out_present");
   }
@@ -397,8 +408,8 @@ extern "C" fm_status_t fm_sheet_get_formula(const fm_workbook_t* wb, size_t shee
                                             int32_t* out_present, const char** out_formula) {
   clear_last_error();
   std::string text;
-  if (out_present == nullptr || out_formula == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out_formula}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -419,8 +430,8 @@ extern "C" fm_status_t fm_sheet_get_formula_r1c1(const fm_workbook_t* wb, size_t
                                                  uint32_t col, int32_t* out_present, const char** out_formula) {
   clear_last_error();
   std::string text;
-  if (out_present == nullptr || out_formula == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out_formula}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

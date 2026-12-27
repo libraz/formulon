@@ -33,6 +33,7 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_from_c;
 using formulon::c_api::parts::ensure_default_cell_xf;
@@ -48,7 +49,6 @@ using formulon::c_api::parts::kMaxFontCharset;
 using formulon::c_api::parts::kMaxIndent;
 using formulon::c_api::parts::kMaxTextRotation;
 using formulon::c_api::parts::kVerticalTextRotation;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
 using formulon::c_api::parts::set_last_error;
@@ -499,8 +499,8 @@ fm_status_t check_text_rotation(const fm_alignment_patch_t& p, const formulon::S
 extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                                    const fm_cell_format_patch_t* patch) {
   clear_last_error();
-  if (wb == nullptr || range == nullptr || patch == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {range, patch}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

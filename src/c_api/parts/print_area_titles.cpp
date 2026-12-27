@@ -32,6 +32,7 @@ using formulon::c_api::parts::check_column_span;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_span;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
@@ -68,6 +69,9 @@ static fm_status_t apply_print_name(fm_workbook_t* wb, size_t sheet_index, std::
 extern "C" fm_status_t fm_sheet_set_print_area(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* ranges,
                                                size_t range_count) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (range_count != 0U && ranges == nullptr) {
     return null_argument("ranges");
   }
@@ -98,6 +102,9 @@ extern "C" fm_status_t fm_sheet_set_print_area(fm_workbook_t* wb, size_t sheet_i
 extern "C" fm_status_t fm_sheet_get_print_area(const fm_workbook_t* wb, size_t sheet_index, fm_cell_rect_t* out,
                                                size_t capacity, size_t* out_count) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_count == nullptr) {
     return null_argument("out_count");
   }
@@ -176,6 +183,9 @@ extern "C" fm_status_t fm_sheet_set_print_titles(fm_workbook_t* wb, size_t sheet
 
 extern "C" fm_status_t fm_sheet_get_print_titles(const fm_workbook_t* wb, size_t sheet_index, fm_print_titles_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }

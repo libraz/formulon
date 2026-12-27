@@ -29,6 +29,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_use;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
@@ -88,10 +89,15 @@ std::vector<formulon::eval::CellNodeId> bfs_collect(formulon::eval::CellNodeId s
 fm_status_t check_trace_args(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
                              fm_cell_nodes_t** out) {
   clear_last_error();
+  if (out != nullptr) {
+    *out = nullptr;
+  }
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
-  *out = nullptr;
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }

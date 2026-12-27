@@ -39,6 +39,7 @@ using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_spec_to_c;
 using formulon::c_api::parts::ensure_calculated;
@@ -303,11 +304,15 @@ std::unique_ptr<fm_chart_data_t> make_data_handle(formulon::ChartData data) {
 extern "C" fm_status_t fm_sheet_get_chart(const fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                           int32_t* out_present, fm_chart_t** out) {
   clear_last_error();
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (out_present != nullptr) {
+    *out_present = 0;
   }
-  *out_present = 0;
-  *out = nullptr;
+  if (out != nullptr) {
+    *out = nullptr;
+  }
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
+  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
@@ -600,10 +605,12 @@ extern "C" fm_status_t fm_sheet_get_chart_data(const fm_workbook_t* wb, size_t s
   if (out != nullptr) {
     *out = nullptr;
   }
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (out_present != nullptr) {
+    *out_present = 0;
   }
-  *out_present = 0;
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
+  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
@@ -627,10 +634,12 @@ extern "C" fm_status_t fm_sheet_get_chart_preview(const fm_workbook_t* wb, size_
   if (out != nullptr) {
     *out = nullptr;
   }
-  if (out_present == nullptr || out == nullptr || overrides == nullptr) {
-    return null_argument();
+  if (out_present != nullptr) {
+    *out_present = 0;
   }
-  *out_present = 0;
+  if (auto rc = check_wb_pointers(wb, {out_present, out, overrides}); rc != 0) {
+    return rc;
+  }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }

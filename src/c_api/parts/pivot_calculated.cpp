@@ -29,9 +29,9 @@
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::cache_tables;
 using formulon::c_api::parts::check_index;
-using formulon::c_api::parts::check_pivot_pointers;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::formula_parse_failed;
@@ -209,7 +209,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_calculated_field(fm_workbook_
                                                                     const char* name, const char* formula,
                                                                     std::size_t* out_field_index) {
   clear_last_error();
-  if (auto rc = check_pivot_pointers(wb, {out_field_index}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out_field_index}); rc != 0) {
     return rc;
   }
   if (auto rc = check_calculated_text(name, "name", kMaxPivotNameUnits); rc != 0) {
@@ -292,7 +292,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_calculated_item(fm_workbook_t
                                                                    std::size_t field_index, const char* name,
                                                                    const char* formula, std::size_t* out_index) {
   clear_last_error();
-  if (auto rc = check_pivot_pointers(wb, {out_index}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out_index}); rc != 0) {
     return rc;
   }
   if (auto rc = check_calculated_text(name, "name", kMaxPivotNameUnits); rc != 0) {
@@ -324,7 +324,7 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_calculated_item_count(const f
                                                                          std::uint32_t cache_id,
                                                                          std::size_t* out_count) {
   clear_last_error();
-  if (auto rc = check_pivot_pointers(wb, {out_count}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
     return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;
@@ -339,7 +339,7 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_calculated_item_at(const fm_w
                                                                       std::size_t idx,
                                                                       fm_pivot_calculated_item_info_t* out) {
   clear_last_error();
-  if (auto rc = check_pivot_pointers(wb, {out}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
     return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;

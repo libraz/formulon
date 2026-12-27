@@ -28,6 +28,7 @@ using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_spec_from_c;
 using formulon::c_api::parts::color_spec_to_c;
@@ -309,6 +310,9 @@ fm_status_t edit_ext_lst(fm_workbook_t* wb, size_t sheet_index, Edit edit) {
 extern "C" fm_status_t fm_sheet_get_sparkline_group_count(const fm_workbook_t* wb, size_t sheet_index,
                                                           size_t* out_count) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_count == nullptr) {
     return null_argument("out_count");
   }
@@ -322,6 +326,9 @@ extern "C" fm_status_t fm_sheet_get_sparkline_group_count(const fm_workbook_t* w
 extern "C" fm_status_t fm_sheet_get_sparkline_group_at(const fm_workbook_t* wb, size_t sheet_index, size_t idx,
                                                        fm_sparkline_group_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
@@ -374,8 +381,8 @@ extern "C" fm_status_t fm_sheet_get_sparkline_group_at(const fm_workbook_t* wb, 
 extern "C" fm_status_t fm_sheet_get_sparkline_group(const fm_workbook_t* wb, size_t sheet_index, const char* group_id,
                                                     int32_t* out_present, fm_sparkline_group_t* out) {
   clear_last_error();
-  if (group_id == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {group_id, out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -396,6 +403,9 @@ extern "C" fm_status_t fm_sheet_get_sparkline_group(const fm_workbook_t* wb, siz
 extern "C" fm_status_t fm_sheet_get_sparkline_at(const fm_workbook_t* wb, size_t sheet_index, size_t group_index,
                                                  size_t idx, fm_sparkline_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
@@ -420,8 +430,8 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
                                                     const fm_sparkline_group_t* group, const fm_sparkline_t* items,
                                                     size_t count, const char** out_group_id) {
   clear_last_error();
-  if (group == nullptr || items == nullptr || out_group_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {group, items, out_group_id}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -451,8 +461,8 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
 extern "C" fm_status_t fm_sheet_update_sparkline_group(fm_workbook_t* wb, size_t sheet_index, const char* group_id,
                                                        const fm_sparkline_group_patch_t* patch) {
   clear_last_error();
-  if (wb == nullptr || group_id == nullptr || patch == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {group_id, patch}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -494,8 +504,8 @@ extern "C" fm_status_t fm_sheet_update_sparkline_group(fm_workbook_t* wb, size_t
 
 extern "C" fm_status_t fm_sheet_remove_sparkline_group(fm_workbook_t* wb, size_t sheet_index, const char* group_id) {
   clear_last_error();
-  if (wb == nullptr || group_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {group_id}); rc != 0) {
+    return rc;
   }
   size_t index = 0;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {

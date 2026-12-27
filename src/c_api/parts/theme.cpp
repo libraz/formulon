@@ -31,6 +31,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
 using formulon::c_api::parts::finish_counted_edit;
@@ -91,8 +92,8 @@ fm_status_t check_font_set(int32_t scheme) {
 extern "C" fm_status_t fm_workbook_get_theme_colors(const fm_workbook_t* wb, fm_theme_colors_t* out,
                                                     int32_t* out_source) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr || out_source == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out, out_source}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
@@ -107,8 +108,8 @@ extern "C" fm_status_t fm_workbook_get_theme_colors(const fm_workbook_t* wb, fm_
 
 extern "C" fm_status_t fm_workbook_set_theme_colors(fm_workbook_t* wb, const fm_theme_colors_t* colors) {
   clear_last_error();
-  if (wb == nullptr || colors == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {colors}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*colors); rc != 0) {
     return rc;
@@ -122,8 +123,8 @@ extern "C" fm_status_t fm_workbook_set_theme_colors(fm_workbook_t* wb, const fm_
 
 extern "C" fm_status_t fm_workbook_get_theme_fonts(const fm_workbook_t* wb, fm_theme_fonts_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
@@ -139,8 +140,11 @@ extern "C" fm_status_t fm_workbook_get_theme_fonts(const fm_workbook_t* wb, fm_t
 
 extern "C" fm_status_t fm_workbook_set_theme_fonts(fm_workbook_t* wb, const fm_theme_fonts_t* fonts) {
   clear_last_error();
-  if (wb == nullptr || fonts == nullptr || fonts->major_latin == nullptr || fonts->major_east_asian == nullptr ||
-      fonts->minor_latin == nullptr || fonts->minor_east_asian == nullptr) {
+  if (auto rc = check_wb_pointers(wb, {fonts}); rc != 0) {
+    return rc;
+  }
+  if (fonts->major_latin == nullptr || fonts->major_east_asian == nullptr || fonts->minor_latin == nullptr ||
+      fonts->minor_east_asian == nullptr) {
     return null_argument();
   }
   if (auto rc = check_record_size(*fonts); rc != 0) {
@@ -174,8 +178,8 @@ extern "C" fm_status_t fm_workbook_set_theme_fonts(fm_workbook_t* wb, const fm_t
 extern "C" fm_status_t fm_workbook_get_theme_script_font_count(const fm_workbook_t* wb, int32_t scheme,
                                                                size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_font_set(scheme); rc != 0) {
     return rc;
@@ -189,8 +193,8 @@ extern "C" fm_status_t fm_workbook_get_theme_script_font_count(const fm_workbook
 extern "C" fm_status_t fm_workbook_get_theme_script_font_at(const fm_workbook_t* wb, int32_t scheme, size_t idx,
                                                             const char** out_script, const char** out_typeface) {
   clear_last_error();
-  if (wb == nullptr || out_script == nullptr || out_typeface == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_script, out_typeface}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_font_set(scheme); rc != 0) {
     return rc;
@@ -211,8 +215,8 @@ extern "C" fm_status_t fm_workbook_get_theme_script_font_at(const fm_workbook_t*
 extern "C" fm_status_t fm_workbook_get_theme_script_font(const fm_workbook_t* wb, int32_t scheme, const char* script,
                                                          int32_t* out_present, const char** out_typeface) {
   clear_last_error();
-  if (wb == nullptr || script == nullptr || out_present == nullptr || out_typeface == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {script, out_present, out_typeface}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_font_set(scheme); rc != 0) {
     return rc;
@@ -237,8 +241,8 @@ extern "C" fm_status_t fm_workbook_get_theme_script_font(const fm_workbook_t* wb
 extern "C" fm_status_t fm_workbook_set_theme_script_font(fm_workbook_t* wb, int32_t scheme, const char* script,
                                                          const char* typeface) {
   clear_last_error();
-  if (wb == nullptr || script == nullptr || typeface == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {script, typeface}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_font_set(scheme); rc != 0) {
     return rc;
@@ -268,7 +272,7 @@ extern "C" fm_status_t fm_workbook_set_theme_script_font(fm_workbook_t* wb, int3
 extern "C" fm_status_t fm_workbook_reset_theme(fm_workbook_t* wb) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   // A workbook without a theme part keeps the default theme.
   const bool keep = wb->workbook().load_theme().source == formulon::ThemeSource::kDefault;
@@ -310,8 +314,8 @@ extern "C" fm_status_t fm_workbook_save_theme(const fm_workbook_t* wb, uint8_t**
   if (out_len != nullptr) {
     *out_len = 0;
   }
-  if (wb == nullptr || out_bytes == nullptr || out_len == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_bytes, out_len}); rc != 0) {
+    return rc;
   }
   ASSIGN_OR_RETURN_WITH(auto result, wb->workbook().save_theme(), set_last_error);
   copy_owned_bytes(result, out_bytes, out_len);
@@ -321,8 +325,8 @@ extern "C" fm_status_t fm_workbook_save_theme(const fm_workbook_t* wb, uint8_t**
 extern "C" fm_status_t fm_workbook_resolve_color(const fm_workbook_t* wb, const fm_color_t* spec, int32_t context,
                                                  uint32_t* out_argb, int32_t* out_resolution) {
   clear_last_error();
-  if (wb == nullptr || spec == nullptr || out_argb == nullptr || out_resolution == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {spec, out_argb, out_resolution}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_enum_domain(context, 0, static_cast<std::int64_t>(formulon::ColorContext::kBorder), "context");
       rc != 0) {
@@ -350,8 +354,8 @@ extern "C" fm_status_t fm_workbook_resolve_color(const fm_workbook_t* wb, const 
 extern "C" fm_status_t fm_sheet_get_effective_style(const fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                     uint32_t col, fm_effective_style_info_t* out) {
   clear_last_error();
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

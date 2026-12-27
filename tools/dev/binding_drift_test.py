@@ -80,6 +80,9 @@ from tools.dev.binding_drift.sheet_kind_guard_test import (  # noqa: F401
 from tools.dev.binding_drift.tristate_reads_test import (  # noqa: F401
     TristateReadsTest,
 )
+from tools.dev.binding_drift.wb_first_test import (  # noqa: F401
+    WbFirstTest,
+)
 
 
 def _load_codegen(name: str):

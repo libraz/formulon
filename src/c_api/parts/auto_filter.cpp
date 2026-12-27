@@ -32,6 +32,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::filter_operator_from_c;
@@ -602,6 +603,9 @@ bool evaluate_args_missing(const uint8_t* out, size_t capacity, const size_t* ou
 extern "C" fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t sheet_index, int32_t* out_present,
                                                 fm_auto_filter_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr || out_present == nullptr) {
     return null_argument("out");
   }
@@ -679,6 +683,9 @@ extern "C" fm_status_t fm_sheet_clear_auto_filter_criteria(fm_workbook_t* wb, si
 extern "C" fm_status_t fm_sheet_evaluate_auto_filter(const fm_workbook_t* wb, size_t sheet_index, uint8_t* out,
                                                      size_t capacity, size_t* out_count, uint32_t* out_first_row) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (evaluate_args_missing(out, capacity, out_count, out_first_row)) {
     return null_argument();
   }
@@ -700,6 +707,9 @@ extern "C" fm_status_t fm_sheet_evaluate_auto_filter(const fm_workbook_t* wb, si
 extern "C" fm_status_t fm_sheet_get_table_auto_filter(const fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                       int32_t* out_present, fm_auto_filter_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr || out_present == nullptr) {
     return null_argument("out");
   }
@@ -780,6 +790,9 @@ extern "C" fm_status_t fm_sheet_evaluate_table_auto_filter(const fm_workbook_t* 
                                                            size_t table_index, uint8_t* out, size_t capacity,
                                                            size_t* out_count, uint32_t* out_first_row) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (evaluate_args_missing(out, capacity, out_count, out_first_row)) {
     return null_argument();
   }
@@ -798,6 +811,9 @@ extern "C" fm_status_t fm_sheet_evaluate_table_auto_filter(const fm_workbook_t* 
 
 extern "C" fm_status_t fm_sheet_get_auto_filter_xml(const fm_workbook_t* wb, size_t sheet_index, const char** out_xml) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_xml == nullptr) {
     return null_argument("out_xml");
   }

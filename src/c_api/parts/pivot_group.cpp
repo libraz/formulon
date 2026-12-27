@@ -20,16 +20,15 @@
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite;
-using formulon::c_api::parts::check_pivot_pointers;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_tristate;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::find_cache;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::lookup_pivot_field;
 using formulon::c_api::parts::mark_cache_pivots_pending;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::pivot_calendar_from_fm;
 using formulon::c_api::parts::reproject_edited_pivot;
 using formulon::c_api::parts::set_last_error;
@@ -195,7 +194,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_date_group(const fm_workbook_t* 
                                                            std::size_t pivot_index, std::size_t field_index,
                                                            std::int32_t* out_present, fm_pivot_date_group_t* out) {
   clear_last_error();
-  if (auto rc = check_pivot_pointers(wb, {out_present, out}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
     return rc;
   }
   const formulon::pivot::PivotTable* table = nullptr;
@@ -231,7 +230,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_numeric_group(const fm_workbook_
                                                               std::int32_t* out_present,
                                                               fm_pivot_numeric_group_t* out) {
   clear_last_error();
-  if (auto rc = check_pivot_pointers(wb, {out_present, out}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
     return rc;
   }
   const formulon::pivot::PivotTable* table = nullptr;

@@ -28,6 +28,7 @@ using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::code_points_to_utf16_units;
 using formulon::c_api::parts::empty_field;
@@ -98,6 +99,9 @@ void mentions_to_utf16(std::string_view text, std::vector<formulon::Mention>* me
 extern "C" fm_status_t fm_sheet_get_threaded_comment_count(const fm_workbook_t* wb, size_t sheet_index,
                                                            size_t* out_count) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_count == nullptr) {
     return null_argument("out_count");
   }
@@ -111,6 +115,9 @@ extern "C" fm_status_t fm_sheet_get_threaded_comment_count(const fm_workbook_t* 
 extern "C" fm_status_t fm_sheet_get_threaded_comment_at(const fm_workbook_t* wb, size_t sheet_index, size_t idx,
                                                         fm_threaded_comment_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
@@ -151,8 +158,8 @@ extern "C" fm_status_t fm_sheet_get_threaded_comment_at(const fm_workbook_t* wb,
 extern "C" fm_status_t fm_sheet_get_threaded_comment(const fm_workbook_t* wb, size_t sheet_index, const char* id,
                                                      int32_t* out_present, fm_threaded_comment_t* out) {
   clear_last_error();
-  if (id == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {id, out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -176,6 +183,9 @@ extern "C" fm_status_t fm_sheet_get_threaded_comment(const fm_workbook_t* wb, si
 extern "C" fm_status_t fm_sheet_add_threaded_comment(fm_workbook_t* wb, size_t sheet_index, int32_t offset_unit,
                                                      const fm_threaded_comment_t* comment, const char** out_id) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (comment == nullptr || out_id == nullptr) {
     return null_argument(comment == nullptr ? "comment" : "out_id");
   }
@@ -235,6 +245,9 @@ extern "C" fm_status_t fm_sheet_add_threaded_comment(fm_workbook_t* wb, size_t s
 extern "C" fm_status_t fm_sheet_update_threaded_comment(fm_workbook_t* wb, size_t sheet_index, const char* id,
                                                         int32_t offset_unit, const fm_threaded_comment_patch_t* patch) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (id == nullptr) {
     return null_argument("id");
   }
@@ -312,6 +325,9 @@ extern "C" fm_status_t fm_sheet_update_threaded_comment(fm_workbook_t* wb, size_
 
 extern "C" fm_status_t fm_sheet_remove_threaded_comment(fm_workbook_t* wb, size_t sheet_index, const char* id) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (id == nullptr) {
     return null_argument("id");
   }
@@ -330,8 +346,8 @@ extern "C" fm_status_t fm_sheet_remove_threaded_comment(fm_workbook_t* wb, size_
 
 extern "C" fm_status_t fm_workbook_get_person_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   *out_count = wb->workbook().persons().size();
   return 0;
@@ -339,8 +355,8 @@ extern "C" fm_status_t fm_workbook_get_person_count(const fm_workbook_t* wb, siz
 
 extern "C" fm_status_t fm_workbook_get_person_at(const fm_workbook_t* wb, size_t idx, fm_person_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
@@ -362,8 +378,8 @@ extern "C" fm_status_t fm_workbook_get_person_at(const fm_workbook_t* wb, size_t
 extern "C" fm_status_t fm_workbook_get_person(const fm_workbook_t* wb, const char* id, int32_t* out_present,
                                               fm_person_t* out) {
   clear_last_error();
-  if (wb == nullptr || id == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {id, out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({id}); rc != 0) {
     return rc;
@@ -385,8 +401,8 @@ extern "C" fm_status_t fm_workbook_get_person(const fm_workbook_t* wb, const cha
 extern "C" fm_status_t fm_workbook_add_person(fm_workbook_t* wb, const fm_person_t* person,
                                               const char** out_person_id) {
   clear_last_error();
-  if (wb == nullptr || person == nullptr || out_person_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {person, out_person_id}); rc != 0) {
+    return rc;
   }
   *out_person_id = nullptr;
   if (auto rc = check_record_size(*person); rc != 0) {
@@ -413,8 +429,8 @@ extern "C" fm_status_t fm_workbook_add_person(fm_workbook_t* wb, const fm_person
 
 extern "C" fm_status_t fm_workbook_remove_person(fm_workbook_t* wb, const char* id) {
   clear_last_error();
-  if (wb == nullptr || id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {id}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({id}); rc != 0) {
     return rc;

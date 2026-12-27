@@ -31,12 +31,12 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
 using formulon::c_api::parts::plan_add_anchor;
@@ -135,8 +135,8 @@ fm_status_t apply_add_slicer(fm_workbook_t* wb, size_t sheet_index, size_t table
 extern "C" fm_status_t fm_sheet_get_slicer(const fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                            int32_t* out_present, fm_slicer_info_t* out) {
   clear_last_error();
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -176,8 +176,8 @@ extern "C" fm_status_t fm_sheet_add_slicer(fm_workbook_t* wb, size_t sheet_index
                                            size_t table_index, size_t column_index, const fm_slicer_spec_t* spec,
                                            uint32_t* out_object_id) {
   clear_last_error();
-  if (spec == nullptr || out_object_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {spec, out_object_id}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

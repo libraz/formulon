@@ -27,6 +27,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::null_argument;
@@ -100,8 +101,8 @@ fm_status_t parse_failure_status(const formulon::Arena& arena, fm_status_t rc) {
 extern "C" fm_status_t fm_sheet_evaluate_formula_array(const fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                        uint32_t col, const char* formula, fm_value_array_t** out) {
   clear_last_error();
-  if (out == nullptr || formula == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out, formula}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -200,8 +201,8 @@ extern "C" fm_status_t fm_sheet_evaluate_cf_formula(const fm_workbook_t* wb, siz
                                                     uint32_t col, uint32_t anchor_row, uint32_t anchor_col,
                                                     const char* formula, fm_value_t* out) {
   clear_last_error();
-  if (out == nullptr || formula == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out, formula}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

@@ -27,13 +27,12 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
-using formulon::c_api::parts::check_pivot_pointers;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::find_cache;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::pivot_agg_from_fm;
 using formulon::c_api::parts::pivot_count;
 using formulon::c_api::parts::pivot_num_fmt_code;
@@ -115,7 +114,7 @@ fm_status_t apply_set_pivot_data_field(fm_workbook_t* wb, std::size_t sheet_inde
 extern "C" fm_status_t fm_sheet_get_pivot_data_field_count(const fm_workbook_t* wb, std::size_t sheet_index,
                                                            std::size_t pivot_index, std::size_t* out_count) {
   clear_last_error();
-  if (auto rc = check_pivot_pointers(wb, {out_count}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -220,7 +219,7 @@ extern "C" fm_status_t fm_sheet_add_pivot_data_field(fm_workbook_t* wb, std::siz
                                                      std::size_t pivot_index, const fm_pivot_data_field_t* spec,
                                                      std::size_t* out_index) {
   clear_last_error();
-  if (auto rc = check_pivot_pointers(wb, {spec, out_index}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {spec, out_index}); rc != 0) {
     return rc;
   }
   formulon::pivot::PivotTable* table = nullptr;
@@ -261,7 +260,7 @@ extern "C" fm_status_t fm_sheet_set_pivot_data_field(fm_workbook_t* wb, std::siz
                                                      std::size_t pivot_index, std::size_t data_field_index,
                                                      const fm_pivot_data_field_t* spec) {
   clear_last_error();
-  if (auto rc = check_pivot_pointers(wb, {spec}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {spec}); rc != 0) {
     return rc;
   }
   formulon::pivot::PivotTable* table = nullptr;
@@ -286,7 +285,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_data_field_at(const fm_workbook_t* wb,
                                                         fm_pivot_data_field_t* out) {
   clear_last_error();
   const formulon::pivot::PivotTable* table = nullptr;
-  if (auto rc = check_pivot_pointers(wb, {out}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -320,7 +319,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_data_field_default_name(const fm_workb
                                                                   std::size_t exclude_data_field, const char** out) {
   clear_last_error();
   const formulon::pivot::PivotTable* table = nullptr;
-  if (auto rc = check_pivot_pointers(wb, {out}); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {

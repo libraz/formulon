@@ -37,6 +37,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
@@ -113,8 +114,8 @@ void fill_view_info(const formulon::SheetView& v, fm_sheet_view_info_t* out) {
 
 extern "C" fm_status_t fm_sheet_get_view(const fm_workbook_t* wb, size_t sheet_index, fm_sheet_view_info_t* out) {
   clear_last_error();
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -177,6 +178,9 @@ bool changes_beyond_zoom_and_tab(const fm_sheet_view_patch_t& patch, const fm_sh
 
 extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_index, const fm_sheet_view_patch_t* patch) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (patch == nullptr) {
     return null_argument("patch");
   }
@@ -338,6 +342,9 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
 
 extern "C" fm_status_t fm_sheet_get_visibility(const fm_workbook_t* wb, size_t sheet_index, int32_t* out_visibility) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_visibility == nullptr) {
     return null_argument("out_visibility");
   }
@@ -352,6 +359,9 @@ extern "C" fm_status_t fm_sheet_get_visibility(const fm_workbook_t* wb, size_t s
 
 extern "C" fm_status_t fm_sheet_get_kind(const fm_workbook_t* wb, size_t sheet_index, int32_t* out_kind) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_kind == nullptr) {
     return null_argument("out_kind");
   }
@@ -365,14 +375,21 @@ extern "C" fm_status_t fm_sheet_get_kind(const fm_workbook_t* wb, size_t sheet_i
 extern "C" fm_status_t fm_sheet_get_chartsheet_chart(const fm_workbook_t* wb, size_t sheet_index, int32_t* out_present,
                                                      uint32_t* out_object_id) {
   clear_last_error();
+  if (out_present != nullptr) {
+    *out_present = 0;
+  }
+  if (out_object_id != nullptr) {
+    *out_object_id = 0;
+  }
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_present == nullptr) {
     return null_argument("out_present");
   }
   if (out_object_id == nullptr) {
     return null_argument("out_object_id");
   }
-  *out_present = 0;
-  *out_object_id = 0;
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }
@@ -390,8 +407,8 @@ extern "C" fm_status_t fm_sheet_get_chartsheet_chart(const fm_workbook_t* wb, si
 extern "C" fm_status_t fm_sheet_get_chartsheet_protection(const fm_workbook_t* wb, size_t sheet_index,
                                                           int32_t* out_present, fm_chartsheet_protection_t* out) {
   clear_last_error();
-  if (out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
@@ -506,8 +523,10 @@ extern "C" fm_status_t fm_sheet_get_selection(const fm_workbook_t* wb, size_t sh
                                               uint32_t* out_active_col, fm_cell_rect_t* out, size_t capacity,
                                               size_t* out_count) {
   clear_last_error();
-  if (out_active_row == nullptr || out_active_col == nullptr || out_count == nullptr ||
-      (out == nullptr && capacity != 0U)) {
+  if (auto rc = check_wb_pointers(wb, {out_active_row, out_active_col, out_count}); rc != 0) {
+    return rc;
+  }
+  if (out == nullptr && capacity != 0U) {
     return null_argument();
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
@@ -536,6 +555,9 @@ extern "C" fm_status_t fm_sheet_get_selection(const fm_workbook_t* wb, size_t sh
 extern "C" fm_status_t fm_sheet_set_selection(fm_workbook_t* wb, size_t sheet_index, uint32_t active_row,
                                               uint32_t active_col, const fm_cell_rect_t* ranges, size_t range_count) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (range_count != 0U && ranges == nullptr) {
     return null_argument("ranges");
   }

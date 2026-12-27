@@ -119,6 +119,11 @@ fm_status_t null_argument();
 // Binding error for a NULL required argument: "<what> must not be NULL".
 fm_status_t null_argument(const char* what);
 
+// Rejects a NULL `wb` by name, then any NULL entry of `args` with the general
+// text; 0 when every pointer is set. Entry points run it ahead of their other
+// pointer refusals, so a NULL workbook is the one named whatever else is NULL.
+fm_status_t check_wb_pointers(const fm_workbook_t* wb, std::initializer_list<const void*> args);
+
 // kInvalidArgument binding error "<field> must not be NULL" (context
 // "<field>=NULL"): a record or patch field that is required is NULL.
 fm_status_t null_field(const std::string& field);

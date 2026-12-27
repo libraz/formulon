@@ -41,6 +41,7 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_span;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_rect;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
 using formulon::c_api::parts::finish_counted_edit;
@@ -73,8 +74,8 @@ fm_status_t check_bounded(double value, double max, const char* field) {
 extern "C" fm_status_t fm_sheet_get_column_layout_count(const fm_workbook_t* wb, size_t sheet_index,
                                                         size_t* out_count) {
   clear_last_error();
-  if (out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -86,8 +87,8 @@ extern "C" fm_status_t fm_sheet_get_column_layout_count(const fm_workbook_t* wb,
 extern "C" fm_status_t fm_sheet_get_column_layout_at(const fm_workbook_t* wb, size_t sheet_index, size_t idx,
                                                      fm_column_layout_info_t* out) {
   clear_last_error();
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -114,8 +115,8 @@ extern "C" fm_status_t fm_sheet_get_column_layout_at(const fm_workbook_t* wb, si
 
 extern "C" fm_status_t fm_sheet_get_row_layout_count(const fm_workbook_t* wb, size_t sheet_index, size_t* out_count) {
   clear_last_error();
-  if (out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -127,8 +128,8 @@ extern "C" fm_status_t fm_sheet_get_row_layout_count(const fm_workbook_t* wb, si
 extern "C" fm_status_t fm_sheet_get_row_layout_at(const fm_workbook_t* wb, size_t sheet_index, size_t idx,
                                                   fm_row_layout_info_t* out) {
   clear_last_error();
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -558,8 +559,8 @@ fm_status_t range_style_bases_into(const fm_workbook_t* wb, size_t sheet_index, 
 extern "C" fm_status_t fm_sheet_get_range_xf_bases(const fm_workbook_t* wb, size_t sheet_index,
                                                    const fm_cell_rect_t* range, uint32_t* out, size_t capacity,
                                                    size_t* out_count) {
-  if (range == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {range, out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -571,8 +572,8 @@ extern "C" fm_status_t fm_sheet_get_range_xf_bases_excluding(const fm_workbook_t
                                                              const fm_cell_rect_t* range,
                                                              const fm_cell_address_t* excluded, size_t excluded_count,
                                                              uint32_t* out, size_t capacity, size_t* out_count) {
-  if (range == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {range, out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -587,7 +588,10 @@ extern "C" fm_status_t fm_sheet_get_cell_xf_indices(const fm_workbook_t* wb, siz
   if (out_count != nullptr) {
     *out_count = 0U;
   }
-  if (range == nullptr || out_count == nullptr || (out == nullptr && capacity > 0U)) {
+  if (auto rc = check_wb_pointers(wb, {range, out_count}); rc != 0) {
+    return rc;
+  }
+  if (out == nullptr && capacity > 0U) {
     return null_argument();
   }
   formulon::StyleRect rect{};
@@ -612,6 +616,9 @@ extern "C" fm_status_t fm_sheet_get_cell_xf_indices(const fm_workbook_t* wb, siz
 extern "C" fm_status_t fm_sheet_remap_range_xfs(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                                 const fm_xf_remap_t* pairs, size_t count) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (count > 0U && pairs == nullptr) {
     return null_argument();
   }
@@ -641,8 +648,8 @@ extern "C" fm_status_t fm_sheet_snapshot_range_xfs(const fm_workbook_t* wb, size
   if (out_len != nullptr) {
     *out_len = 0U;
   }
-  if (out_bytes == nullptr || out_len == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_bytes, out_len}); rc != 0) {
+    return rc;
   }
   formulon::StyleRect rect;
   if (range == nullptr) {
@@ -662,6 +669,9 @@ extern "C" fm_status_t fm_sheet_snapshot_range_xfs(const fm_workbook_t* wb, size
 extern "C" fm_status_t fm_sheet_restore_range_xfs(fm_workbook_t* wb, size_t sheet_index, const uint8_t* bytes,
                                                   size_t len) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (bytes == nullptr && len > 0U) {
     return null_argument();
   }
@@ -691,8 +701,8 @@ extern "C" fm_status_t fm_sheet_reset_row_height(fm_workbook_t* wb, size_t sheet
 extern "C" fm_status_t fm_sheet_get_format_defaults(const fm_workbook_t* wb, size_t sheet_index,
                                                     fm_sheet_format_defaults_t* out) {
   clear_last_error();
-  if (out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -754,6 +764,9 @@ static fm_status_t apply_update_format_defaults(fm_workbook_t* wb, size_t sheet_
 extern "C" fm_status_t fm_sheet_update_format_defaults(fm_workbook_t* wb, size_t sheet_index,
                                                        const fm_sheet_format_defaults_patch_t* patch) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (patch == nullptr) {
     return null_argument("patch");
   }

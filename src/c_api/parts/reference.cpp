@@ -29,11 +29,11 @@ using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::format_rect_a1;
 using formulon::c_api::parts::formula_parse_failed;
 using formulon::c_api::parts::invalid_argument;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::read_notation;
 using formulon::c_api::parts::reset_record;
@@ -42,8 +42,8 @@ extern "C" fm_status_t fm_workbook_parse_reference(const fm_workbook_t* wb, cons
                                                    const fm_reference_notation_spec_t* spec,
                                                    fm_parsed_reference_info_t* out) {
   clear_last_error();
-  if (wb == nullptr || text == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {text, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
@@ -94,8 +94,8 @@ extern "C" fm_status_t fm_workbook_format_reference(const fm_workbook_t* wb, con
                                                     const fm_cell_rect_t* range, int32_t absolute,
                                                     const char** out_text) {
   clear_last_error();
-  if (wb == nullptr || range == nullptr || out_text == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {range, out_text}); rc != 0) {
+    return rc;
   }
   const std::uint32_t row0 = range->first_row;
   const std::uint32_t col0 = range->first_col;

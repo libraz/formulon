@@ -154,6 +154,11 @@ Checks:
                   guard; `worksheet`, `worksheet_or_chartsheet` and
                   `chartsheet` call `check_sheet` (or `check_sheet_use`) with
                   the matching `SheetUse` enumerator.
+  wb-first        Every C entry point under src/c_api that takes `wb` refuses
+                  a NULL `wb` first among its NULL-pointer refusals, and as
+                  "wb must not be NULL"; helpers are followed by reading their
+                  bodies, and no argument of `check_wb_pointers` reaches
+                  through a pointer.
   positional-kinds
                   A positional argument whose d.ts type is an array carries the
                   `array` mask of its N-API registration, one whose type is a
@@ -310,6 +315,7 @@ from binding_drift.sheet_kind_guard import check_sheet_kind_guard
 from binding_drift.surface_files import _NOTES, _SKIPPED
 from binding_drift.test_imports import check_test_imports
 from binding_drift.tristate_reads import check_tristate_reads
+from binding_drift.wb_first import check_wb_first
 
 
 def check_parse_error_codes() -> List[str]:
@@ -347,6 +353,7 @@ CHECKS = {
     "facade-null-gates": check_facade_null_gates,
     "engine-messages": check_engine_messages,
     "sheet-kind-guard": check_sheet_kind_guard,
+    "wb-first": check_wb_first,
     "positional-kinds": check_positional,
     "patch-reads": check_patch_reads,
     "required-fields": check_required_fields,

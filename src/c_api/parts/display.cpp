@@ -19,9 +19,9 @@
 using formulon::c_api::parts::builtin_num_fmt_id_for_code;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::ensure_calculated;
-using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::typed_num_fmt_code;
@@ -49,8 +49,8 @@ void publish(const fm_workbook_t* wb, formulon::text_format::DisplayText display
 extern "C" fm_status_t fm_sheet_get_display_text(const fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                  uint32_t col, const char** out_text, int32_t* out_status) {
   clear_last_error();
-  if (out_text == nullptr || out_status == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_text, out_status}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
@@ -67,8 +67,8 @@ extern "C" fm_status_t fm_sheet_get_display_text(const fm_workbook_t* wb, size_t
 extern "C" fm_status_t fm_workbook_format_value(const fm_workbook_t* wb, const fm_value_t* value,
                                                 const char* number_format, const char** out_text, int32_t* out_status) {
   clear_last_error();
-  if (wb == nullptr || value == nullptr || number_format == nullptr || out_text == nullptr || out_status == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {value, number_format, out_text, out_status}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({number_format}); rc != 0) {
     return rc;

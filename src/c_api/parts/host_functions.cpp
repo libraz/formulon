@@ -29,6 +29,7 @@ using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::finish_counted_edit;
@@ -805,8 +806,8 @@ extern "C" fm_status_t fm_workbook_set_host_result_listener(fm_workbook_t* wb, f
 
 extern "C" fm_status_t fm_workbook_has_pending_host_calls(const fm_workbook_t* wb, int32_t* out_has_pending) {
   clear_last_error();
-  if (wb == nullptr || out_has_pending == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_has_pending}); rc != 0) {
+    return rc;
   }
   *out_has_pending = wb->workbook_before_refresh_on_load().has_pending_host_calls() ? 1 : 0;
   return FM_STATUS_OK;

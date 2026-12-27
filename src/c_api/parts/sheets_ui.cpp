@@ -33,6 +33,7 @@ using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_stored_formula;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula_text;
 using formulon::c_api::parts::finish_counted_edit;
@@ -239,6 +240,9 @@ extern "C" fm_status_t fm_sheet_clear_hyperlinks(fm_workbook_t* wb, std::size_t 
 extern "C" fm_status_t fm_sheet_get_hyperlink_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
                                                  fm_hyperlink_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
@@ -259,6 +263,9 @@ extern "C" fm_status_t fm_sheet_get_hyperlink_at(const fm_workbook_t* wb, std::s
 extern "C" fm_status_t fm_sheet_get_hyperlink(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row,
                                               std::uint32_t col, std::int32_t* out_present, fm_hyperlink_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_present == nullptr || out == nullptr) {
     return null_argument("out");
   }
@@ -283,8 +290,8 @@ extern "C" fm_status_t fm_sheet_get_hyperlink(const fm_workbook_t* wb, std::size
 extern "C" fm_status_t fm_sheet_get_hyperlink_count(const fm_workbook_t* wb, std::size_t sheet_index,
                                                     std::size_t* out_count) {
   clear_last_error();
-  if (out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -313,6 +320,9 @@ extern "C" fm_status_t fm_sheet_add_merge(fm_workbook_t* wb, std::size_t sheet_i
   if (out_merge != nullptr) {
     *out_merge = fm_cell_rect_t{};
   }
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (merge == nullptr) {
     return null_argument("merge");
   }
@@ -329,6 +339,9 @@ extern "C" fm_status_t fm_sheet_add_merge(fm_workbook_t* wb, std::size_t sheet_i
 
 extern "C" fm_status_t fm_sheet_remove_merge(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t* range) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (range == nullptr) {
     return null_argument("range");
   }
@@ -384,6 +397,9 @@ extern "C" fm_status_t fm_sheet_clear_merges(fm_workbook_t* wb, std::size_t shee
 extern "C" fm_status_t fm_sheet_get_merge_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
                                              fm_cell_rect_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
@@ -402,8 +418,8 @@ extern "C" fm_status_t fm_sheet_get_merge_at(const fm_workbook_t* wb, std::size_
 extern "C" fm_status_t fm_sheet_get_merge_count(const fm_workbook_t* wb, std::size_t sheet_index,
                                                 std::size_t* out_count) {
   clear_last_error();
-  if (out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -415,7 +431,10 @@ extern "C" fm_status_t fm_sheet_get_merges_in_range(const fm_workbook_t* wb, std
                                                     const fm_cell_rect_t* range, fm_cell_rect_t* out,
                                                     std::size_t capacity, std::size_t* out_count) {
   clear_last_error();
-  if (range == nullptr || out_count == nullptr || (out == nullptr && capacity > 0U)) {
+  if (auto rc = check_wb_pointers(wb, {range, out_count}); rc != 0) {
+    return rc;
+  }
+  if (out == nullptr && capacity > 0U) {
     return null_argument();
   }
   if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheetOrChartsheet, *range); rc != 0) {
@@ -444,6 +463,9 @@ extern "C" fm_status_t fm_sheet_get_merges_in_range(const fm_workbook_t* wb, std
 extern "C" fm_status_t fm_sheet_get_comment(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t row,
                                             std::uint32_t col, int32_t* out_present, fm_comment_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out_present == nullptr) {
     return null_argument("out_present");
   }
@@ -473,8 +495,8 @@ extern "C" fm_status_t fm_sheet_get_comment(const fm_workbook_t* wb, std::size_t
 extern "C" fm_status_t fm_sheet_get_comment_count(const fm_workbook_t* wb, std::size_t sheet_index,
                                                   std::size_t* out_count) {
   clear_last_error();
-  if (out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -485,6 +507,9 @@ extern "C" fm_status_t fm_sheet_get_comment_count(const fm_workbook_t* wb, std::
 extern "C" fm_status_t fm_sheet_get_comment_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
                                                fm_comment_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
@@ -572,8 +597,8 @@ extern "C" fm_status_t fm_sheet_get_comment_visible(const fm_workbook_t* wb, std
                                                     std::uint32_t col, std::int32_t* out_present,
                                                     std::int32_t* out_visible) {
   clear_last_error();
-  if (out_present == nullptr || out_visible == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out_visible}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
@@ -629,8 +654,8 @@ static_assert(offsetof(fm_cell_rect_t, last_col) == offsetof(formulon::MergeRang
 extern "C" fm_status_t fm_sheet_get_validation_count(const fm_workbook_t* wb, std::size_t sheet_index,
                                                      std::size_t* out_count) {
   clear_last_error();
-  if (out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -693,6 +718,9 @@ fm_status_t validation_not_found(const char* id) {
 extern "C" fm_status_t fm_sheet_get_validation_at(const fm_workbook_t* wb, std::size_t sheet_index,
                                                   std::size_t validation_index, fm_data_validation_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr) {
     return null_argument("out");
   }
@@ -713,6 +741,9 @@ extern "C" fm_status_t fm_sheet_get_validation_at(const fm_workbook_t* wb, std::
 extern "C" fm_status_t fm_sheet_get_validation(const fm_workbook_t* wb, std::size_t sheet_index, const char* id,
                                                std::int32_t* out_present, fm_data_validation_t* out) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (id == nullptr || out_present == nullptr || out == nullptr) {
     return null_argument(id == nullptr ? "id" : (out_present == nullptr ? "out_present" : "out"));
   }
@@ -739,6 +770,9 @@ extern "C" fm_status_t fm_sheet_get_validation(const fm_workbook_t* wb, std::siz
 extern "C" fm_status_t fm_sheet_add_validation(fm_workbook_t* wb, std::size_t sheet_index,
                                                const fm_data_validation_t* v, const char** out_validation_id) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (v == nullptr || out_validation_id == nullptr) {
     return null_argument(v == nullptr ? "v" : "out_validation_id");
   }
@@ -878,8 +912,11 @@ fm_status_t check_validation_patch(const fm_workbook_t* wb, const fm_data_valida
 extern "C" fm_status_t fm_sheet_update_validation(fm_workbook_t* wb, std::size_t sheet_index, const char* id,
                                                   const fm_data_validation_patch_t* patch) {
   clear_last_error();
-  if (wb == nullptr || id == nullptr || patch == nullptr) {
-    return null_argument(wb == nullptr ? "wb" : (id == nullptr ? "id" : "patch"));
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
+  if (id == nullptr || patch == nullptr) {
+    return null_argument(id == nullptr ? "id" : "patch");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -938,8 +975,11 @@ extern "C" fm_status_t fm_sheet_update_validation(fm_workbook_t* wb, std::size_t
 
 extern "C" fm_status_t fm_sheet_remove_validation(fm_workbook_t* wb, std::size_t sheet_index, const char* id) {
   clear_last_error();
-  if (wb == nullptr || id == nullptr) {
-    return null_argument(wb == nullptr ? "wb" : "id");
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
+  if (id == nullptr) {
+    return null_argument("id");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
