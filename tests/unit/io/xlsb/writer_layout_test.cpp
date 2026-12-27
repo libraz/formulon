@@ -661,6 +661,37 @@ TEST(XlsbWriter, CollapsedAndViewFlagsSurviveRoundTrip) {
   EXPECT_EQ(v.zoom_scale_page_layout_view, 70U);
 }
 
+// Excel 16.115 saves column D, collapsed at width 10.85546875, as BrtColInfo with fCollapsed at bit 12.
+TEST(XlsbWriter, CollapsedColumnWritesExcelsBrtColInfo) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  ColumnLayout col;
+  col.first = 3;
+  col.last = 3;
+  col.width = 10.85546875;
+  col.has_width = true;
+  col.collapsed = true;
+  sheet.mutable_layout().columns.push_back(col);
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  ZipReader zip;
+  ASSERT_TRUE(zip.open(SpanOf(bytes_or.value())));
+  auto part = zip.read_entry("xl/worksheets/sheet1.bin");
+  ASSERT_TRUE(static_cast<bool>(part));
+  std::vector<std::uint8_t> col_info;
+  ByteSpan cursor = SpanOf(part.value());
+  while (cursor.size > 0U) {
+    auto rec = read_record(cursor);
+    ASSERT_TRUE(static_cast<bool>(rec));
+    if (rec.value().type == static_cast<std::uint16_t>(XlsbRecordType::BrtColInfo)) {
+      col_info.assign(rec.value().payload.data, rec.value().payload.data + rec.value().payload.size);
+    }
+  }
+  const std::vector<std::uint8_t> excel = {0x03, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0xDB,
+                                           0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10};
+  EXPECT_EQ(col_info, excel);
+}
+
 TEST(XlsbWriter, DefaultViewKeepsExcelsFlagWord) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Plain");

@@ -37,7 +37,8 @@ constexpr std::uint16_t kColUserSet = 0x0002U;
 constexpr std::uint16_t kColPhonetic = 0x0008U;
 constexpr unsigned kColOutlineShift = 8U;
 constexpr std::uint16_t kColOutlineLevelMask = 0x07U;
-constexpr std::uint16_t kColCollapsed = 0x0800U;
+/// fCollapsed sits above an unused bit after the three outline-level bits.
+constexpr std::uint16_t kColCollapsed = 0x1000U;
 
 }  // namespace xlsb
 }  // namespace io
