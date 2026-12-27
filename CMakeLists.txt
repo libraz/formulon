@@ -161,6 +161,7 @@ set(FORMULON_CORE_SOURCES
   src/workbook_calc.cpp
   src/workbook_auto_filter.cpp
   src/workbook_cell_edit.cpp
+  src/workbook_cell_styles.cpp
   src/workbook_sheets.cpp
   src/workbook_copy_sheet.cpp
   src/workbook_error_detail.cpp

@@ -219,6 +219,7 @@ _FACADE_FILES = frozenset(
         "workbook_error_detail.cpp",
         "workbook_external_links.cpp",
         "workbook_location.cpp",
+        "workbook_cell_styles.cpp",
         "workbook_hyperlinks.cpp",
         "workbook_host_functions.cpp",
         "workbook_merges_arrays.cpp",
