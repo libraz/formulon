@@ -272,8 +272,9 @@ struct CFHost {
 /// The plan owns no workbook data: rule and sqref pointers refer to `sheet`,
 /// which must outlive this object. Neither the sheet's conditional formats nor
 /// its cells may change while the plan is alive, and `host.eval_ctx` must be
-/// evaluating on `sheet`. The viewport and AutoFilter walkers share one plan
-/// and its per-block population caches.
+/// evaluating on `sheet`. Rules read each formula cell they reference at its
+/// stored value, the one the sheet shows. The viewport and AutoFilter walkers
+/// share one plan and its per-block population caches.
 class PreparedCfEvaluator {
  public:
   PreparedCfEvaluator(const Sheet& sheet, const CFHost& host);

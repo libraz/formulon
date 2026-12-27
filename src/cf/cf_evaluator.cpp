@@ -152,26 +152,6 @@ void merge_spans(std::vector<Span>& spans) {
   spans.resize(out);
 }
 
-// `source` whose evaluation context drops its recursive state: a rule reads each formula cell it references at its
-// stored value, the one the sheet shows, rather than evaluating it again.
-class RuleReadHost {
- public:
-  explicit RuleReadHost(const CFHost& source) : host_(source) {
-    if (host_.eval_ctx != nullptr) {
-      stored_ctx_.emplace(host_.eval_ctx->without_state());
-      host_.eval_ctx = &*stored_ctx_;
-    }
-  }
-  RuleReadHost(const RuleReadHost&) = delete;
-  RuleReadHost& operator=(const RuleReadHost&) = delete;
-
-  const CFHost& host() const noexcept { return host_; }
-
- private:
-  CFHost host_;
-  std::optional<eval::EvalContext> stored_ctx_;
-};
-
 }  // namespace
 
 struct PreparedCfEvaluator::Impl {
@@ -183,6 +163,9 @@ struct PreparedCfEvaluator::Impl {
   };
 
   const Sheet& sheet;
+  // The host's context without its recursive state: a rule reads each formula cell it references at its stored
+  // value, the one the sheet shows, rather than evaluating it again.
+  std::optional<eval::EvalContext> stored_ctx;
   CFHost host;
   std::vector<RulePlanEntry> plan;
   std::vector<std::optional<ColorScalePopulation>> populations;
@@ -190,6 +173,10 @@ struct PreparedCfEvaluator::Impl {
   PreparedCfFormulaCache formula_cache;
 
   Impl(const Sheet& source, const CFHost& source_host) : sheet(source), host(source_host) {
+    if (host.eval_ctx != nullptr) {
+      stored_ctx.emplace(host.eval_ctx->without_state());
+      host.eval_ctx = &*stored_ctx;
+    }
     if (!host_complete(host)) {
       return;
     }
@@ -329,8 +316,7 @@ Expected<std::vector<CFMatch>, Error> PreparedCfEvaluator::evaluate_checked(Cell
 std::vector<CFMatch> evaluate_cf_at(const Sheet& sheet, CellAddress target, const CFHost& host) {
   const eval::RecalcEngine::HostFailureLog::Scope host_failures(host.eval_ctx != nullptr ? host.eval_ctx->workbook()
                                                                                          : nullptr);
-  const RuleReadHost reads(host);
-  PreparedCfEvaluator prepared(sheet, reads.host());
+  PreparedCfEvaluator prepared(sheet, host);
   return prepared.evaluate(target);
 }
 
@@ -368,8 +354,7 @@ Expected<std::vector<CFRangeCellMatches>, Error> evaluate_cf_for_range(const She
   }
 
   // One priority plan and its per-block caches serve the whole viewport.
-  const RuleReadHost reads(host);
-  PreparedCfEvaluator prepared(sheet, reads.host());
+  PreparedCfEvaluator prepared(sheet, host);
 
   // Row-major sweep over the union of the clipped rectangles. Rows come
   // from their merged row spans (ascending, disjoint) and each row's

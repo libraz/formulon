@@ -9,13 +9,20 @@
 #include <utility>
 #include <vector>
 
+#include "calc_settings.h"
+#include "cf/cf_evaluator.h"
 #include "cf/cf_types.h"
+#include "eval/eval_context.h"
+#include "eval/eval_state.h"
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/xlsb/reader.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
+#include "styles.h"
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/date_time.h"
@@ -214,6 +221,58 @@ TEST(AutoFilterEval, ConditionalFormatResourceFailureLeavesRowVisibilityUnchange
   EXPECT_EQ(result.error().context.find("requested="), std::string::npos);
   EXPECT_TRUE(RowHidden(sheet, 1U));
   EXPECT_FALSE(RowHidden(sheet, 2U));
+}
+
+// Under manual calculation a colour filter sees the fill a rule draws from a stale formula cell's stored value, the
+// fill the sheet shows, not one from the cell evaluated again.
+TEST(AutoFilterEval, ColorFilterReadsAStaleFormulaCellAsTheDrawnRuleDoes) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 0U, Value::text("header")).has_value());
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 0U, Value::number(1.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_value(0U, 2U, 0U, Value::number(2.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 2U, Value::number(1.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 3U, "=C1*2").has_value());
+  ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());
+  wb.set_calc_mode(CalcMode::kManual);
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 2U, Value::number(10.0)).has_value());
+  ASSERT_TRUE(wb.has_dirty_cells());
+
+  DifferentialFormat red;
+  red.has_fill = true;
+  red.fill.pattern = 1U;
+  red.fill.fg.kind = ColorSpec::Kind::kRgb;
+  red.fill.fg.rgb = 0xFFFF0000U;
+  red.fill.fg_argb = 0xFFFF0000U;
+  wb.mutable_styles().dxfs.push_back(red);
+  Sheet& sheet = wb.sheet(0);
+  cf::CFRule expression;
+  expression.type = cf::RuleType::Expression;
+  expression.priority = 1;
+  expression.formula1 = "$D$1>5";
+  expression.dxf_id = 0U;
+  cf::ConditionalFormat block;
+  block.sqref.push_back(cf::CFCellRange{CellAddress{1U, 0U}, CellAddress{2U, 0U}});
+  block.rules.push_back(std::move(expression));
+  sheet.mutable_conditional_formats().push_back(std::move(block));
+
+  Arena arena;
+  eval::EvalState state;
+  const eval::EvalContext eval_ctx(wb, sheet, state);
+  cf::CFHost host;
+  host.arena = &arena;
+  host.registry = &eval::default_registry();
+  host.eval_ctx = &eval_ctx;
+  EXPECT_TRUE(cf::evaluate_cf_at(sheet, CellAddress{1U, 0U}, host).empty());
+
+  AutoFilter filter;
+  filter.range = MergeRange{0U, 0U, 2U, 0U};
+  FilterColumn column;
+  column.kind = FilterKind::kColor;
+  column.color.dxf_id = 0U;
+  filter.columns.push_back(std::move(column));
+  const auto visible = evaluate_auto_filter(wb, sheet, filter);
+  ASSERT_TRUE(static_cast<bool>(visible));
+  EXPECT_EQ(visible.value(), (std::vector<bool>{false, false}));
 }
 
 TEST(AutoFilterEval, Top10UsesNthElementAndKeepsCutoffTies) {
