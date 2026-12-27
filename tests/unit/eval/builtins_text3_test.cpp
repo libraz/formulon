@@ -840,6 +840,16 @@ TEST(BuiltinsText3OmittedArgs, FixedOmittedDecimalsIsTwo) {
   ExpectTextResult(EvalWithBlankA99("=FIXED(1234.567,1,)"), "1,234.6", "FIXED omitted no_commas");
 }
 
+TEST(BuiltinsText3OmittedArgs, DollarOmittedDecimalsIsTheCurrencyDefault) {
+  for (const char* const name : {"DOLLAR", "USDOLLAR"}) {
+    const std::string call = "=" + std::string(name) + "(1234.567";
+    const Value absent = EvalSource(call + ")");
+    ASSERT_TRUE(absent.is_text()) << name;
+    ExpectTextResult(EvalSource(call + ",)"), std::string(absent.as_text()), name);
+  }
+  ExpectTextResult(EvalSource("=USDOLLAR(1234.567,)"), "$1,234.57", "USDOLLAR omitted decimals");
+}
+
 TEST(BuiltinsText3OmittedArgs, FixedBlankReferenceDecimalsIsZero) {
   ExpectTextResult(EvalWithBlankA99("=FIXED(1.234,A99)"), "1", "FIXED blank reference decimals");
 }

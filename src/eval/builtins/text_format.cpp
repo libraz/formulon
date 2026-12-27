@@ -623,6 +623,9 @@ constexpr OmittedArgDefault kFixedOmitted[] = {
     {2u, OmittedArgDefault::Kind::kBool, 0.0},
 };
 
+// decimals of DOLLAR and USDOLLAR, whose default is the currency's own.
+constexpr OmittedArgDefault kDollarOmitted[] = {{1u, OmittedArgDefault::Kind::kAbsent, 0.0}};
+
 }  // namespace
 
 void register_text_format_builtins(FunctionRegistry& registry) {
@@ -636,8 +639,8 @@ void register_text_format_builtins(FunctionRegistry& registry) {
       builtins_detail::checks_args_last_first({"VALUETOTEXT", 1u, 2u, &ValueToText_, /*propagate_errors=*/false}),
       {"ARRAYTOTEXT", 1u, 2u, &ArrayToText_},
       builtins_detail::with_omitted_defaults({"FIXED", 1u, 3u, &Fixed_}, kFixedOmitted),
-      {"DOLLAR", 1u, 2u, &Dollar_},
-      {"USDOLLAR", 1u, 2u, &UsDollar_},
+      builtins_detail::with_omitted_defaults({"DOLLAR", 1u, 2u, &Dollar_}, kDollarOmitted),
+      builtins_detail::with_omitted_defaults({"USDOLLAR", 1u, 2u, &UsDollar_}, kDollarOmitted),
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));
 }
