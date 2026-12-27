@@ -547,6 +547,12 @@ TEST(DateTimeDateLimits, TimeLimits) {
   ExpectError("=TIME(0,0,100000)", ErrorCode::Num);
 }
 
+TEST(DateTimeNetworkdays, ATimeOnTheLastCalendarDayIsThatDay) {
+  ExpectNumber("=NETWORKDAYS(2958465,2958465.5)", 1.0);
+  ExpectNumber("=NETWORKDAYS.INTL(2958465.5,2958465.5,1)", 1.0);
+  ExpectError("=NETWORKDAYS(1,2958466)", ErrorCode::Num);
+}
+
 TEST(DateTimeFebruary1900, HasTwentyNineDays) {
   ExpectNumber("=EOMONTH(32,0)", 60.0);
   ExpectNumber("=EOMONTH(61,-1)", 60.0);

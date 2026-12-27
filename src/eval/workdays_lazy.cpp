@@ -45,10 +45,6 @@ double max_workday_serial(bool date1904) noexcept {
   return date_time::serial_from_ymd(9999, 12, 31, date1904);
 }
 
-bool is_valid_workday_serial(double value, bool date1904) noexcept {
-  return std::isfinite(value) && value >= 0.0 && value <= max_workday_serial(date1904);
-}
-
 bool is_valid_workday_count(double value, bool date1904) noexcept {
   return std::isfinite(value) && std::fabs(std::trunc(value)) <= max_workday_serial(date1904);
 }
@@ -298,8 +294,9 @@ Value workday_cell(const WorkdayCall& c, const Value* a, std::uint32_t n) {
   // WORKDAY truncates a fractional start before the range check.
   const double start = c.add_days ? std::trunc(first_n) : first_n;
   const double second = second_n;
-  if (!is_valid_workday_serial(start, c.date1904) ||
-      !(c.add_days ? is_valid_workday_count(second, c.date1904) : is_valid_workday_serial(second, c.date1904))) {
+  if (!date_time::is_valid_date_serial(start, c.date1904) ||
+      !(c.add_days ? is_valid_workday_count(second, c.date1904)
+                   : date_time::is_valid_date_serial(second, c.date1904))) {
     return Value::error(ErrorCode::Num);
   }
   std::uint8_t mask = kSatSunWeekendMask;
