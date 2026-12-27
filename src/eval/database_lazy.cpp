@@ -35,8 +35,8 @@
 #include "numeric_aggregate_kernels.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
+#include "utils/case_map.h"
 #include "utils/error.h"
-#include "utils/strings.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
 
@@ -85,7 +85,8 @@ struct FoldedHeaders {
 };
 
 std::string fold_header_text(std::string_view text, bool jp_fold, bool fold_halfwidth_kana) {
-  return jp_fold ? fold_jp_text(text, /*fold_fullwidth_digits=*/true, fold_halfwidth_kana) : std::string(text);
+  return case_map_to_upper(jp_fold ? fold_jp_text(text, /*fold_fullwidth_digits=*/true, fold_halfwidth_kana)
+                                   : std::string(text));
 }
 
 FoldedHeaders fold_headers(const std::vector<Value>& db_cells, std::uint32_t db_cols, bool jp_fold,
@@ -105,12 +106,10 @@ FoldedHeaders fold_headers(const std::vector<Value>& db_cells, std::uint32_t db_
   return headers;
 }
 
-// The first column whose folded header equals `folded_needle` under
-// case-insensitive ASCII equality; the header count when none does.
+// The first column whose folded header equals `folded_needle`; the header count when none does.
 std::uint32_t find_header_column(const std::string& folded_needle, const FoldedHeaders& headers) {
   for (std::uint32_t c = 0; c < headers.text.size(); ++c) {
-    if (headers.valid[c] &&
-        strings::case_insensitive_eq(std::string_view(headers.text[c]), std::string_view(folded_needle))) {
+    if (headers.valid[c] && headers.text[c] == folded_needle) {
       return c;
     }
   }
@@ -123,7 +122,7 @@ std::uint32_t find_header_column(const std::string& folded_needle, const FoldedH
 //    `[1, db_cols]`.
 //  * Bool  : TRUE coerces to 1 (column A); FALSE coerces to 0 and is
 //    rejected with `#VALUE!` (no zero-th column).
-//  * Text  : case-insensitive ASCII equality against each header cell's
+//  * Text  : case-insensitive equality against each header cell's
 //    `coerce_to_text` rendering; first match wins.
 //  * Blank / Error: rejected with `#VALUE!`, whatever the error (the caller
 //    propagates an error computed in the argument itself).

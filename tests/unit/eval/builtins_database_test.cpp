@@ -1047,6 +1047,17 @@ TEST(BuiltinsDatabase, DSumNotEqualComparatorIsExact) {
   EXPECT_EQ(v.as_number(), 120.0);
 }
 
+TEST(BuiltinsDatabase, HeadersMatchWithoutCaseBeyondAscii) {
+  Workbook wb = MakeFruitWorkbook();
+  SetSingleFruitCriterion(wb, "Apple");
+  wb.sheet(0).set_cell_value(0, 0, Value::text("Vari\xC3\xA9t\xC3\xA9"));  // Variété
+  wb.sheet(0).set_cell_value(0, 2, Value::text("Qt\xC3\xA9"));             // Qté
+  wb.sheet(0).set_cell_value(0, 4, Value::text("VARI\xC3\x89T\xC3\x89"));  // VARIÉTÉ
+  const Value v = EvalIn("=DSUM(A1:C5, \"QT\xC3\x89\", E1:E2)", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_number()) << v.debug_to_string();
+  EXPECT_EQ(v.as_number(), 300.0);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
