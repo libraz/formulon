@@ -10,12 +10,14 @@
 #include <vector>
 
 #include "excel_profile.h"
+#include "font_metrics.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "pugixml.hpp"
 #include "sheet_passthrough.h"
 #include "styles.h"
 #include "support/roundtrip_symmetry.h"
+#include "theme.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -244,6 +246,18 @@ TEST(NewWorkbookDefaults, MacProfilesMatchExcelCaptures) {
 TEST(NewWorkbookDefaults, WindowsEstimateUsesBodySize11AndEngineRowMetrics) {
   CheckProfile(kMac[10], "win-365-ja_JP", /*mac=*/false, 18.75);
   CheckProfile(kMac[0], "win-365-en_US", /*mac=*/false, 15.0);
+}
+
+// The row height a new Mac sheet stores is the one the width table gives its Normal font, so the two cannot drift.
+TEST(NewWorkbookDefaults, MacDefaultRowHeightIsTheNormalFontsAutomaticRowHeight) {
+  for (const Captured& c : kMac) {
+    SCOPED_TRACE(c.profile_id);
+    const ExcelProfile profile = ProfileOf(c.profile_id);
+    const Workbook wb = Workbook::create_for_profile(profile);
+    const NormalFontMetrics metrics = normal_font_metrics(wb.styles(), wb.load_theme().theme, profile);
+    EXPECT_TRUE(metrics.row_height_calibrated);
+    EXPECT_EQ(wb.sheet(0).format_defaults().default_row_height, metrics.row_height_pt);
+  }
 }
 
 TEST(NewWorkbookDefaults, AddedSheetsMatchTheFirstSheet) {
