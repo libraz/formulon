@@ -37,6 +37,7 @@
 #include "eval/eval_context.h"
 #include "eval/holt_winters.h"
 #include "eval/lazy_impls.h"
+#include "eval/omitted_arg.h"
 #include "eval/range_args.h"
 #include "eval/scalar_args.h"
 #include "eval/shape_ops_lazy.h"
@@ -91,20 +92,16 @@ using ets::whole_count;
 // errors propagate.
 bool read_double_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx, double default_value, double* out, Value* out_err) {
-  const Value v = eval_node(node, arena, registry, ctx);
-  if (v.is_error()) {
-    *out_err = v;
-    return false;
-  }
-  if (v.is_blank()) {
+  // An empty slot takes the default; a blank cell is the number 0.
+  if (is_omitted_arg(node)) {
     *out = default_value;
     return true;
   }
-  return number_from_value(v, *out, *out_err);
+  return number_from_value(eval_node(node, arena, registry, ctx), *out, *out_err);
 }
 
 // Reads an optional option argument that must be an integer in [lo, hi];
-// anything else is `#NUM!`. A missing or blank argument yields `default_value`.
+// anything else is `#NUM!`. A missing argument or an empty slot yields `default_value`.
 bool read_option(const parser::AstNode* node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                  std::int64_t default_value, std::int64_t lo, std::int64_t hi, std::int64_t* out, Value* out_err) {
   double d = static_cast<double>(default_value);

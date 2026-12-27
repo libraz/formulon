@@ -1188,6 +1188,28 @@ TEST(ForecastEts, OnePairIsDivZeroAndOptionErrorsOutrankConfidence) {
   EXPECT_EQ(error_of("=FORECAST.ETS.CONFINT(1,1,1,1,1,1,D3)"), ErrorCode::Value);
 }
 
+TEST(ForecastEtsOptions, ABlankCellIsZeroAndAnEmptySlotTheDefault) {
+  Workbook wb = Workbook::create();
+  Sheet& s = wb.sheet(0);
+  const double ys[10] = {10.0, 12.0, 0.0, 14.0, 0.0, 16.0, 15.0, 18.0, 17.0, 20.0};
+  for (std::uint32_t i = 0; i < 10; ++i) {
+    s.set_cell_value(i, 1, Value::number(static_cast<double>(i + 1)));
+    if (i != 2U && i != 4U) {
+      s.set_cell_value(i, 0, Value::number(ys[i]));
+    }
+  }
+  const auto eval = [&](const char* f) {
+    const Value v = EvalSourceIn(f, wb, wb.sheet(0));
+    EXPECT_TRUE(v.is_number()) << f;
+    return v.is_number() ? v.as_number() : 0.0;
+  };
+  const double interpolated = eval("=FORECAST.ETS(11, A1:A10, B1:B10, 0, 1)");
+  const double zeros = eval("=FORECAST.ETS(11, A1:A10, B1:B10, 0, 0)");
+  EXPECT_NE(interpolated, zeros);
+  EXPECT_EQ(eval("=FORECAST.ETS(11, A1:A10, B1:B10, 0, H1)"), zeros);
+  EXPECT_EQ(eval("=FORECAST.ETS(11, A1:A10, B1:B10, 0, , 1)"), interpolated);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
