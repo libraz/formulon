@@ -180,9 +180,9 @@ emscripten::val JsWorkbook::resolveColor(emscripten::val spec, int32_t context) 
     return emscripten::val::undefined();
   }
   emscripten::val holder = emscripten::val::object();
-  holder.set("c", spec);
+  holder.set("spec", spec);
   JsNarrowNumericReader reader("Workbook.resolveColor");
-  const fm_color_t color = js_pull_color_spec(holder, "c", &reader, {}, /*kind_required=*/false);
+  const fm_color_t color = js_pull_color_spec(holder, "spec", &reader, {}, /*kind_required=*/true);
   if (!reader.ok()) {
     return emscripten::val::undefined();
   }

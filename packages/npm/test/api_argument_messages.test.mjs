@@ -543,6 +543,18 @@ test('a function given as a record names its own path, and a class instance is a
   });
 });
 
+test('a colour spec to resolve without a kind, or with a null one, is refused at its own path', async () => {
+  await withWorkbook((wb) => {
+    for (const spec of [{ argb: 0xffff0000 }, { kind: null, argb: 0xffff0000 }, { theme: 4 }]) {
+      assert.throws(() => wb.resolveColor(spec, 0), {
+        name: 'TypeError',
+        message: 'Workbook.resolveColor spec.kind is required',
+      });
+    }
+    assert.equal(wb.resolveColor({ kind: 1, argb: 0xffff0000 }, 0).argb >>> 0, 0xffff0000);
+  });
+});
+
 test('a missing required record is required, a null element must not be null, and a null format is omitted', async () => {
   await withWorkbook((wb, f) => {
     const { ws, pivot } = makeHandles(f, wb);

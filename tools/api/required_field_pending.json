@@ -254,22 +254,6 @@
       "binding": "py"
     },
     {
-      "case": "Workbook.resolveColor spec.kind",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.resolveColor spec.kind",
-      "binding": "native"
-    },
-    {
-      "case": "Workbook.resolveColor spec.kind (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.resolveColor spec.kind (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Workbook.setLocation location.fileName",
       "binding": "py"
     },

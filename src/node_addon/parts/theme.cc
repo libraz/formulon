@@ -175,7 +175,7 @@ Napi::Value Workbook::ResolveColor(const Napi::CallbackInfo& info) {
   if (info.Length() > 0 && IsRecord(info[0])) {
     Napi::Object holder = Napi::Object::New(env);
     holder.Set("spec", info[0]);
-    spec = PullColorSpec(reader, holder, "spec", /*kind_required=*/false);
+    spec = PullColorSpec(reader, holder, "spec", /*kind_required=*/true);
   }
   if (!reader.ok()) {
     return env.Undefined();
