@@ -617,6 +617,19 @@ TEST(XlsbTableFidelity, UnrepresentableSettingsAreCountedAsDeferred) {
   EXPECT_TRUE(back.tables()[0].columns[0].trailing_children_xml.empty());
 }
 
+TEST(XlsbTableFidelity, ArrayColumnFormulasAreCountedAsDeferredNotWrittenPlain) {
+  Workbook wb = AuthoredBook();
+  TableColumn& tax = wb.mutable_tables()[0].columns[2];
+  tax.calculated_column_formula_array = true;
+  tax.totals_row_formula_array = true;
+  WriteDiagnostics diagnostics;
+  const Workbook back = LoadXlsb(SaveXlsb(wb, &diagnostics));
+  EXPECT_EQ(diagnostics.deferred_feature_count, 2U);
+  ASSERT_EQ(back.tables().size(), 1U);
+  EXPECT_TRUE(back.tables()[0].columns[2].calculated_column_formula.empty());
+  EXPECT_TRUE(back.tables()[0].columns[2].totals_row_formula.empty());
+}
+
 TEST(XlsbTableFidelity, TableOnAMissingSheetFailsTheSave) {
   Workbook wb = AuthoredBook();
   wb.mutable_tables()[0].sheet_index = 4;

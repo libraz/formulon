@@ -505,15 +505,20 @@ std::uint32_t EmitListCol(std::vector<std::uint8_t>& out, const TableColumn& col
     emit_xlnullablewidestring(payload, SavedStyleAttr(attrs, name, style_plan));
   }
   emit_record(out, kBrtBeginListCol, payload);
+  // EncodeListFormula writes the plain form only; an array formula is lost, not downgraded.
   if (!col.calculated_column_formula.empty()) {
-    if (auto bytes = EncodeListFormula(col.calculated_column_formula, ctx)) {
+    if (col.calculated_column_formula_array) {
+      ++lost;
+    } else if (auto bytes = EncodeListFormula(col.calculated_column_formula, ctx)) {
       emit_record(out, kBrtListCCFmla, *bytes);
     } else {
       ++lost;
     }
   }
   if (writes_totals_row_formula(col)) {
-    if (auto bytes = EncodeListFormula(col.totals_row_formula, ctx)) {
+    if (col.totals_row_formula_array) {
+      ++lost;
+    } else if (auto bytes = EncodeListFormula(col.totals_row_formula, ctx)) {
       emit_record(out, kBrtListTrFmla, *bytes);
     } else {
       ++lost;
