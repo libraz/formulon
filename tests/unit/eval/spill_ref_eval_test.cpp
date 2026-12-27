@@ -1263,6 +1263,15 @@ TEST(SpillRangeOperand, SpillOverAnAreaIsRef) {
   }
 }
 
+// `#` after a trim range applies to the trimmed area, never a spill anchor, even when its right corner anchors one.
+TEST(SpillRangeOperand, SpillOverATrimRangeIsRef) {
+  for (const char* formula : {"=SUM(D1:.F1#)", "=SUM(D1.:F1#)", "=SUM(D1.:.F1#)", "=SUM((D1:.F1)#)", "=SUM(D1:.F3#)"}) {
+    const Value got = SpillBoxProbe(formula);
+    ASSERT_TRUE(got.is_error()) << formula << ": " << got.debug_to_string();
+    EXPECT_EQ(got.as_error(), ErrorCode::Ref) << formula;
+  }
+}
+
 // A name as a spill anchor answers the error its reference does: undefined is #NAME?, several cells #REF!, and a
 // value that is no reference #VALUE!.
 TEST(SpillRangeOperand, NameAnchorErrors) {

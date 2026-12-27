@@ -120,6 +120,10 @@ class OperatorRespeller {
       return std::string(slice(r.start, arg.range().start)) + text(arg, false) +
              std::string(slice(arg.range().end, r.end));
     }
+    // A trim range whose right corner would take the `#` keeps it off with parentheses.
+    if (trim_ref_call_mode(arg) != TrimRefMode::None && !trim_area_spill_reads_back(arg)) {
+      return "(" + text(arg, false) + ")#";
+    }
     return text(arg, false) + "#";
   }
 

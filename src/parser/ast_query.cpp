@@ -158,6 +158,18 @@ bool trim_ref_operator_form(const AstNode& call) noexcept {
   }
 }
 
+bool trim_area_spill_reads_back(const AstNode& call) noexcept {
+  if (!trim_ref_operator_form(call)) {
+    return false;
+  }
+  const AstNode& area = call.as_call_arg(0);
+  if (area.kind() != NodeKind::RangeOp || !is_spill_anchor(area)) {
+    return false;
+  }
+  const AstNode& first = area.as_range_operand(0);
+  return first.kind() == NodeKind::Ref && first.as_ref().sheet.empty() && first.paren_depth() == 0U;
+}
+
 bool is_spill_anchor(const AstNode& node) noexcept {
   switch (node.kind()) {
     case NodeKind::Ref:

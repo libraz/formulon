@@ -745,9 +745,9 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
     // consumed either way so the surrounding context keeps parsing.
     //
     // Bound tighter than `:`, so `=F1#:D3` takes `#` against `F1` and the
-    // SpillRef closes the range. The exception is a bare `cell:cell` pair:
-    // its `#` applies to the whole area (`D1:F3#`), so the right corner
-    // hands it back to the `:` loop. `=A1#+B1#` parses as
+    // SpillRef closes the range. The exception is a bare `cell:cell` pair,
+    // trimmed or not: its `#` applies to the whole area (`D1:F3#`,
+    // `D1:.F3#`), so the right corner hands it back to the `:` loop. `=A1#+B1#` parses as
     // `SpillRef(A1)+SpillRef(B1)`.
     if (kind == TokenKind::Hash) {
       if (kBpPostfixHash < min_bp) {
@@ -809,7 +809,7 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
     const bool outer_area_rhs = area_rhs_;
     const bool outer_area_hash_rhs = area_hash_rhs_;
     area_rhs_ = kind == TokenKind::Colon && !chain_.open(mark) && IsCellRef(*lhs);
-    area_hash_rhs_ = area_rhs_ && op_tok.trim == TrimRefMode::None && IsBareCell(*lhs);
+    area_hash_rhs_ = area_rhs_ && IsBareCell(*lhs);
     AstNode* rhs = parse_expression(right_bp, ctx);
     area_rhs_ = outer_area_rhs;
     area_hash_rhs_ = outer_area_hash_rhs;

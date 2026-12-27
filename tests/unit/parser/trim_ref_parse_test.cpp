@@ -234,6 +234,67 @@ TEST(TrimRefParse, RelativeShiftMovesTheRangeAndKeepsTheOperator) {
   EXPECT_EQ(format_formula(*shifted), "SUM(B2:.B11)+ROWS($B$2.:D4)+COLUMNS(2:.2)");
 }
 
+// A `#` after the bare right corner applies to the whole trim range, as it does to a `cell:cell` area.
+TEST(TrimRefParse, HashAfterTheRightCornerTakesTheWholeTrimRange) {
+  const struct {
+    const char* text;
+    TrimRefMode mode;
+    const char* range;
+    const char* stored;
+  } cases[] = {
+      {"=ROWS(A1:.H1#)", TrimRefMode::Trailing, "=A1:H1", "ROWS(ANCHORARRAY(_xlfn._TRO_TRAILING(A1:H1)))"},
+      {"=ROWS(A1.:H1#)", TrimRefMode::Leading, "=A1:H1", "ROWS(ANCHORARRAY(_xlfn._TRO_LEADING(A1:H1)))"},
+      {"=ROWS(A1.:.H1#)", TrimRefMode::Both, "=A1:H1", "ROWS(ANCHORARRAY(_xlfn._TRO_ALL(A1:H1)))"},
+      {"=ROWS($A$1:.B2#)", TrimRefMode::Trailing, "=$A$1:B2", "ROWS(ANCHORARRAY(_xlfn._TRO_TRAILING($A$1:B2)))"},
+  };
+  for (const auto& c : cases) {
+    Arena arena;
+    const AstNode* root = ParseOk(arena, c.text);
+    ASSERT_NE(root, nullptr);
+    const AstNode& spill = root->as_call_arg(0);
+    ASSERT_EQ(spill.kind(), NodeKind::SpillRef) << c.text;
+    const AstNode* anchor = spill.as_spill_ref_anchor_expr();
+    ASSERT_NE(anchor, nullptr) << c.text;
+    ASSERT_EQ(trim_ref_call_mode(*anchor), c.mode) << c.text;
+    const AstNode* plain = ParseOk(arena, c.range);
+    ASSERT_NE(plain, nullptr);
+    EXPECT_EQ(dump_sexpr(anchor->as_call_arg(0)), dump_sexpr(*plain)) << c.text;
+    EXPECT_EQ("=" + format_formula(*root), c.text);
+    EXPECT_EQ(format_formula_storage(*root, &SpellForTest, kNoBuiltinCalls), c.stored) << c.text;
+    EXPECT_EQ(spell_storage_operators(strip_storage_prefixes(std::string("=") + c.stored)), c.text);
+  }
+  Arena arena;
+  // Written parentheses stay, spaces around the operator go, and as a right endpoint the spill keeps its own.
+  const struct {
+    const char* text;
+    const char* printed;
+  } prints[] = {
+      {"=ROWS((A1:.H1)#)", "=ROWS((A1:.H1)#)"},
+      {"=ROWS(A1 :. H1#)", "=ROWS(A1:.H1#)"},
+      {"=ROWS(C1:(A1:.B2#))", "=ROWS(C1:(A1:.B2#))"},
+  };
+  for (const auto& p : prints) {
+    const AstNode* root = ParseOk(arena, p.text);
+    ASSERT_NE(root, nullptr);
+    EXPECT_EQ("=" + format_formula(*root), p.printed) << p.text;
+  }
+  // A stored spill of a trim range that `#` cannot follow bare reads back in parentheses, and parses.
+  const struct {
+    const char* stored;
+    const char* text;
+  } loads[] = {
+      {"=ROWS(_xlfn.ANCHORARRAY(_xlfn._TRO_TRAILING(Sheet2!A1:B2)))", "=ROWS((Sheet2!A1:.B2)#)"},
+      {"=ROWS(_xlfn.ANCHORARRAY(_xlfn._TRO_TRAILING(A:B)))", "=ROWS((A:.B)#)"},
+  };
+  for (const auto& l : loads) {
+    const std::string text = spell_storage_operators(strip_storage_prefixes(l.stored));
+    EXPECT_EQ(text, l.text);
+    const AstNode* root = ParseOk(arena, text);
+    ASSERT_NE(root, nullptr);
+    EXPECT_EQ("=" + format_formula(*root), text);
+  }
+}
+
 TEST(TrimRefRefusal, TrailingAndBothNeedOneA1Token) {
   const char* const patterns[] = {
       "=ROWS(A1@Sheet2!A10)",

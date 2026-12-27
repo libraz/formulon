@@ -768,6 +768,12 @@ bool is_external_area(const AstNode& node) noexcept;
 /// `trim_token_forms` holds.
 bool trim_ref_operator_form(const AstNode& call) noexcept;
 
+/// True iff a `#` written right after `call`, a trim-reference call, reads
+/// back as the spill of that call: its operator form is a `cell:cell` area
+/// whose first corner is an unqualified cell (`A1:.B2#`). Any other trim
+/// anchor of `#` keeps parentheses (`(Sheet2!A1:.B2)#`).
+bool trim_area_spill_reads_back(const AstNode& call) noexcept;
+
 /// True iff `node` may stand before the postfix `#` operator: a cell
 /// reference written out (never a whole column or row), a call or
 /// defined name that may return one, or a two-corner `cell:cell` area

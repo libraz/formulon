@@ -66,9 +66,12 @@ bool RightEndpointTakesParens(const AstNode& lhs, const AstNode& rhs, const Name
          rhs.as_name_sheet().empty() && is_a1_column_shaped(rhs.as_name());
 }
 
-// A spill reference over a `cell:cell` area (`D1:F3#`).
+// A spill reference over a `cell:cell` area, trimmed or not (`D1:F3#`, `D1:.F3#`).
 bool IsAreaSpill(const AstNode& node) noexcept {
   const AstNode* anchor = node.kind() == NodeKind::SpillRef ? node.as_spill_ref_anchor_expr() : nullptr;
+  if (anchor != nullptr && trim_ref_call_mode(*anchor) != TrimRefMode::None) {
+    return trim_area_spill_reads_back(*anchor);
+  }
   return anchor != nullptr && anchor->kind() == NodeKind::RangeOp && is_spill_anchor(*anchor);
 }
 

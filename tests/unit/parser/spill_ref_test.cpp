@@ -158,8 +158,7 @@ TEST(SpillRef, HashAsLhsOfColonParses) {
 }
 
 TEST(SpillRef, ShapesWithoutASingleAnchorStayRefused) {
-  for (const char* src :
-       {"=(A1:B2:C3)#", "=(A1,B1)#", "=(A1 B1)#", "=F1#:1", "=F1#:\"x\"", "=F1#:.D3", "=D1:.F1#", "=(F1#:D3)#"}) {
+  for (const char* src : {"=(A1:B2:C3)#", "=(A1,B1)#", "=(A1 B1)#", "=F1#:1", "=F1#:\"x\"", "=F1#:.D3", "=(F1#:D3)#"}) {
     Arena a;
     Parser p(src, a);
     (void)p.parse();
