@@ -395,6 +395,30 @@ TEST(XlsbPrintFamilies, PrintOptionsWithAnUnmeasuredBitStayRetainedAndCounted) {
   EXPECT_EQ(unwritten_print_families(stream, print), 1U);
 }
 
+TEST(XlsbPrintFamilies, ClearedGridLinesSetIsReadAsStated) {
+  const Bytes stream = PrintOptionsRecord(0x04U);
+  const SheetPrintSettings print = Decoded(stream);
+  EXPECT_EQ(print.print_options_xml, "<printOptions headings=\"1\" gridLinesSet=\"0\"/>");
+  EXPECT_EQ(unwritten_print_families(stream, print), 0U);
+  // A custom view keeps refusing it: Excel was not seen to write it there.
+  EXPECT_FALSE(decode_print_options(split_records(stream).at(0).payload).has_value());
+}
+
+TEST(XlsbPrintFamilies, GridLinesSetFalseSurvivesAnXlsbRoundTripAndResavesTheSameRecord) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).mutable_print_settings().print_options_xml = "<printOptions headings=\"1\" gridLinesSet=\"0\"/>";
+  auto first = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  EXPECT_EQ(first.value().diagnostics.deferred_feature_count, 0U);
+  auto back = read_xlsb(SpanOf(first.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  EXPECT_EQ(back.value().workbook.sheet(0).print_settings().print_options_xml,
+            "<printOptions headings=\"1\" gridLinesSet=\"0\"/>");
+  auto second = write_xlsb_with_result(back.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  EXPECT_EQ(PrintRecords(second.value().bytes), PrintRecords(first.value().bytes));
+}
+
 /// The deferred-feature count of an `.xlsx` save of the Excel xlsb `hf_codes` with `extra` appended to its sheet tail.
 std::uint32_t XlsxDeferredCountWithTailExtra(const Bytes& extra) {
   auto loaded = read_xlsb(SpanOf(ReadFile(Fixture("hf_codes.xlsb"))));

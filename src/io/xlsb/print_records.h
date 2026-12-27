@@ -29,10 +29,12 @@ bool model_owns_print_records(const SheetPrintSettings& print);
 /// manual break records retained in a loaded sheet's `after_hyperlinks` slot
 /// into `print_options_xml`, `page_setup_xml` / `page_margins_xml` (and their
 /// structured views), `header_footer_xml` and the manual row / column breaks,
-/// as the `.xlsx` twin states them. The print options, header and footer and
-/// break families are read only when the writer would re-emit exactly their
-/// retained bytes (no automatic break, unknown flag bit or non-canonical
-/// string); a record the reader cannot state exactly stays retained only.
+/// as the `.xlsx` twin states them; a cleared gridLinesSet bit reads as the
+/// `gridLinesSet="0"` the writer encodes it from. The print options, header
+/// and footer and break families are read only when the writer would re-emit
+/// exactly their retained bytes (no automatic break, unknown flag bit or
+/// non-canonical string); a record the reader cannot state exactly stays
+/// retained only.
 void decode_print_records(const std::vector<std::uint8_t>& after_hyperlinks, SheetPrintSettings& print);
 
 /// The `<printOptions>` of a BrtPrintOptions payload, empty when every

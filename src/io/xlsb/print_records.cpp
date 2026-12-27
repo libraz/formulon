@@ -76,6 +76,27 @@ std::uint16_t PrintOptionsFlags(const std::string& xml) {
   return static_cast<std::uint16_t>(flags);
 }
 
+/// The `<printOptions>` stating `flags`, empty when every option is at its
+/// default; nullopt for a bit outside the five BrtPrintOptions defines.
+std::optional<std::string> PrintOptionsXml(std::uint32_t flags) {
+  if ((flags & ~(kGridLinesSet | kHorizontalCentered | kVerticalCentered | kHeadings | kGridLines)) != 0U) {
+    return std::nullopt;
+  }
+  std::string xml;
+  for (const auto& [name, mask] : {std::pair<const char*, std::uint32_t>{"horizontalCentered", kHorizontalCentered},
+                                   {"verticalCentered", kVerticalCentered},
+                                   {"headings", kHeadings},
+                                   {"gridLines", kGridLines}}) {
+    if ((flags & mask) != 0U) {
+      xml.append(" ").append(name).append("=\"1\"");
+    }
+  }
+  if ((flags & kGridLinesSet) == 0U) {
+    xml.append(" gridLinesSet=\"0\"");
+  }
+  return xml.empty() ? std::string() : "<printOptions" + xml + "/>";
+}
+
 void EmitMargins(std::vector<std::uint8_t>& dst, const std::string& xml) {
   pugi::xml_document doc;
   const pugi::xml_node node = ParseRoot(doc, xml, "pageMargins");
@@ -497,8 +518,9 @@ void decode_print_records(const std::vector<std::uint8_t>& after_hyperlinks, She
       }
     } else if (rec.type == kBrtPrintOptions && print.print_options_xml.empty()) {
       // Adopted only when the writer re-emits exactly the retained payload.
-      std::optional<std::string> xml = decode_print_options(rec.payload);
-      if (xml && !xml->empty() && rec.payload.size == 2U && load_u16(rec.payload.data) == PrintOptionsFlags(*xml)) {
+      std::optional<std::string> xml =
+          rec.payload.size == 2U ? PrintOptionsXml(load_u16(rec.payload.data)) : std::nullopt;
+      if (xml && !xml->empty() && load_u16(rec.payload.data) == PrintOptionsFlags(*xml)) {
         print.print_options_xml = std::move(*xml);
       }
     }
@@ -514,20 +536,10 @@ std::optional<std::string> decode_print_options(ByteSpan payload) {
     return std::nullopt;
   }
   const std::uint32_t flags = load_u16(payload.data);
-  if ((flags & ~(kGridLinesSet | kHorizontalCentered | kVerticalCentered | kHeadings | kGridLines)) != 0U ||
-      (flags & kGridLinesSet) == 0U) {
+  if ((flags & kGridLinesSet) == 0U) {
     return std::nullopt;
   }
-  std::string xml;
-  for (const auto& [name, mask] : {std::pair<const char*, std::uint32_t>{"horizontalCentered", kHorizontalCentered},
-                                   {"verticalCentered", kVerticalCentered},
-                                   {"headings", kHeadings},
-                                   {"gridLines", kGridLines}}) {
-    if ((flags & mask) != 0U) {
-      xml.append(" ").append(name).append("=\"1\"");
-    }
-  }
-  return xml.empty() ? std::string() : "<printOptions" + xml + "/>";
+  return PrintOptionsXml(flags);
 }
 
 std::uint32_t unwritten_print_families(const std::vector<std::uint8_t>& after_hyperlinks,
