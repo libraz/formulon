@@ -158,6 +158,42 @@ TEST(HLookupArrayIndex, InvalidIndexElementReturnsOneRef) {
   ExpectError(v, ErrorCode::Ref);
 }
 
+TEST(VLookupArrayIndex, AnArrayIndexBroadcastsWithAnArrayLookupValue) {
+  Workbook wb = Workbook::create();
+  const Value v = EvalSourceIn("=VLOOKUP({1;9;2},{1,10,100;2,20,200},{2,3},0)", wb, wb.sheet(0));
+  ExpectArrayShape(v, 3U, 2U);
+  ExpectNumber(v.as_array_cells()[0], 10.0);
+  ExpectNumber(v.as_array_cells()[1], 100.0);
+  ExpectError(v.as_array_cells()[2], ErrorCode::NA);
+  ExpectError(v.as_array_cells()[3], ErrorCode::NA);
+  ExpectNumber(v.as_array_cells()[4], 20.0);
+  ExpectNumber(v.as_array_cells()[5], 200.0);
+}
+
+TEST(VLookupArrayIndex, AnArrayIndexBroadcastsWithAnArrayRangeLookup) {
+  Workbook wb = Workbook::create();
+  const Value v = EvalSourceIn("=VLOOKUP(1.5,{1,10,100;2,20,200},{2,3},{1;0})", wb, wb.sheet(0));
+  ExpectArrayShape(v, 2U, 2U);
+  ExpectNumber(v.as_array_cells()[0], 10.0);
+  ExpectNumber(v.as_array_cells()[1], 100.0);
+  ExpectError(v.as_array_cells()[2], ErrorCode::NA);
+  ExpectError(v.as_array_cells()[3], ErrorCode::NA);
+}
+
+TEST(MatchArrayType, AnArrayMatchTypeBroadcastsWithTheLookupValue) {
+  Workbook wb = Workbook::create();
+  const Value one = EvalSourceIn("=MATCH(2.5,{1;2;3},{1,0})", wb, wb.sheet(0));
+  ExpectArrayShape(one, 1U, 2U);
+  ExpectNumber(one.as_array_cells()[0], 2.0);
+  ExpectError(one.as_array_cells()[1], ErrorCode::NA);
+  const Value both = EvalSourceIn("=MATCH({2.5;3},{1;2;3},{1,0})", wb, wb.sheet(0));
+  ExpectArrayShape(both, 2U, 2U);
+  ExpectNumber(both.as_array_cells()[0], 2.0);
+  ExpectError(both.as_array_cells()[1], ErrorCode::NA);
+  ExpectNumber(both.as_array_cells()[2], 3.0);
+  ExpectNumber(both.as_array_cells()[3], 3.0);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

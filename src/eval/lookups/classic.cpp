@@ -6,6 +6,7 @@
 
 #include "eval/lookups/classic.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,17 +16,21 @@
 #include <utility>
 #include <vector>
 
+#include "eval/array_alloc.h"
 #include "eval/coerce.h"
 #include "eval/collation.h"
 #include "eval/declared_rect.h"
+#include "eval/element_lift_scope.h"
 #include "eval/eval_context.h"
 #include "eval/function_registry.h"
 #include "eval/lazy_impls.h"
 #include "eval/lookups/binary_search.h"
 #include "eval/lookups/common.h"
+#include "eval/lookups/selector.h"
 #include "eval/name_env_resolve.h"
 #include "eval/range_args.h"
 #include "eval/scalar_args.h"
+#include "eval/tree_walker/broadcast.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/status_macros.h"
@@ -332,8 +337,8 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
     *out = static_cast<std::uint32_t>(index_raw);
     return std::nullopt;
   };
-  // A scalar lookup with an array index picks one column (row) per element.
-  const bool index_array = !array_lookup && index_val.is_array();
+  // An array index picks one column (row) per element.
+  const bool index_array = index_val.is_array();
   std::uint32_t result_index = 0U;
   if (!index_unusable && !index_array) {
     if (std::optional<Value> bad = index_error(index_val, &result_index)) {
@@ -348,7 +353,7 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
   bool flag_array = false;
   if (arity == 4) {
     rl_val = eval_node(call.as_call_arg(3), arena, registry, ctx);
-    flag_array = rl_val.is_array() && !index_array;
+    flag_array = rl_val.is_array();
   }
   if (arity == 4 && !flag_array) {
     if (rl_val.is_error()) {
@@ -413,6 +418,23 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
                        declared_line);
   };
   const auto scan = [&](const Value& query) { return scan_as(query, approximate); };
+  // An array index beside an array lookup value or an array range_lookup broadcasts with it, each lane on its own.
+  if (index_array && (array_lookup || flag_array)) {
+    const Value args[3] = {lookup, index_val, flag_array ? rl_val : Value::boolean(approximate)};
+    return lift_over_array_args(args, 3U, arena, [&](const Value* lane_args, std::uint32_t) -> Value {
+      auto as_bool = coerce_to_bool(lane_args[2]);
+      if (!as_bool) {
+        return Value::error(as_bool.error());
+      }
+      const std::size_t off = scan_as(lane_args[0], as_bool.value());
+      if (off == SIZE_MAX) {
+        return Value::error(ErrorCode::NA);
+      }
+      std::uint32_t pick = 0U;
+      const std::optional<Value> bad = index_error(lane_args[1], &pick);
+      return bad ? *bad : fetch(off, pick);
+    });
+  }
   if (index_array) {
     const std::size_t off = scan(lookup);
     if (off == SIZE_MAX) {
@@ -529,18 +551,23 @@ Value eval_match_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   }
 
   // match_type: default 1. Excel reads only its sign: positive is ascending, zero exact, negative descending.
+  const auto read_match_type = [](const Value& value, int* out) -> std::optional<Value> {
+    if (value.is_error()) {
+      return Value::error(ErrorCode::Ref);
+    }
+    ASSIGN_OR_RETURN_WITH(const double raw, coerce_to_number(value), Value::error);
+    *out = raw > 0.0 ? 1 : (raw < 0.0 ? -1 : 0);
+    return std::nullopt;
+  };
   int match_type = 1;
+  Value mt_val = Value::number(1.0);
   if (arity == 3) {
-    const Value mt_val = eval_node(call.as_call_arg(2), arena, registry, ctx);
-    if (mt_val.is_error()) {
-      return fail_lookup(lookup, arena, Value::error(ErrorCode::Ref));
+    mt_val = eval_node(call.as_call_arg(2), arena, registry, ctx);
+    if (!mt_val.is_array()) {
+      if (std::optional<Value> bad = read_match_type(mt_val, &match_type)) {
+        return fail_lookup(lookup, arena, *bad);
+      }
     }
-    auto mt_number = coerce_to_number(mt_val);
-    if (!mt_number) {
-      return fail_lookup(lookup, arena, Value::error(mt_number.error()));
-    }
-    const double mt_raw = mt_number.value();
-    match_type = mt_raw > 0.0 ? 1 : (mt_raw < 0.0 ? -1 : 0);
   }
 
   const std::size_t n = cells.size();
@@ -552,6 +579,30 @@ Value eval_match_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   const std::size_t declared = by_reference && by_reference.value()
                                    ? static_cast<std::size_t>(table.declared.rows()) * table.declared.cols()
                                    : 0U;
+  // An array match_type broadcasts with the lookup value.
+  if (mt_val.is_array()) {
+    note_element_lift();
+    const lookup_selector::SelectorView queries = lookup_selector::make_selector_view(lookup);
+    const lookup_selector::SelectorView types = lookup_selector::make_selector_view(mt_val);
+    const std::uint32_t out_rows = std::max(queries.rows, types.rows);
+    const std::uint32_t out_cols = std::max(queries.cols, types.cols);
+    return build_derived_array_value(out_rows, out_cols, arena, [&](Value* out) {
+      for (std::uint32_t r = 0; r < out_rows; ++r) {
+        for (std::uint32_t c = 0; c < out_cols; ++c) {
+          Value& slot = out[static_cast<std::size_t>(r) * out_cols + c];
+          const Value* query = broadcast_cell(queries, r, c);
+          const Value* type = broadcast_cell(types, r, c);
+          if (query == nullptr || type == nullptr) {
+            slot = Value::error(ErrorCode::NA);
+            continue;
+          }
+          int lane_type = 1;
+          const std::optional<Value> bad = query->is_error() ? *query : read_match_type(*type, &lane_type);
+          slot = bad ? *bad : match_lookup_one(cells, *query, lane_type, ctx.excel_profile(), declared);
+        }
+      }
+    });
+  }
   if (array_lookup) {
     return map_query_lanes(lookup, arena, [&](const Value& query) {
       return match_lookup_one(cells, query, match_type, ctx.excel_profile(), declared);
