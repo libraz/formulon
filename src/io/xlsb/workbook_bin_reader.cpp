@@ -19,6 +19,7 @@
 #include "io/xlsb/protection_records.h"
 #include "io/xlsb/ptg_reader.h"
 #include "io/xlsb/record.h"
+#include "io/xml_utils.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/formula_prefix.h"
@@ -213,6 +214,7 @@ constexpr std::size_t kBrtNameItabOffset = 5;
 
 struct BrtNameHeader {
   std::uint32_t flags = 0;
+  std::uint8_t ch_key = 0;
   std::uint32_t itab = 0;
 };
 
@@ -222,6 +224,7 @@ bool ReadBrtNameHeader(ByteSpan& p, BrtNameHeader& out) {
     return false;
   }
   out.flags = load_u32(p.data);
+  out.ch_key = p.data[4];
   out.itab = load_u32(p.data + kBrtNameItabOffset);
   p.data += kBrtNameHeaderBytes;
   p.size -= kBrtNameHeaderBytes;
@@ -580,6 +583,25 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
       if (skipped_feature_count != nullptr) {
         ++*skipped_feature_count;
       }
+    }
+    // The `<definedName>` attributes the record holds, in schema order.
+    if (dn.macro_kind == NameMacroKind::kNone && dn.function_group != 0U) {
+      append_xml_attr_uint(dn.extra_attrs, "functionGroupId", dn.function_group);
+    }
+    if (header.ch_key >= 0x80U) {
+      // A key byte outside ASCII has no single-character `shortcutKey` spelling.
+      StructuredLog("xlsb.defined_name.shortcut_key_dropped").field("name", entry.name).warn();
+      if (skipped_feature_count != nullptr) {
+        ++*skipped_feature_count;
+      }
+    } else if (header.ch_key != 0U) {
+      append_xml_attr_text(dn.extra_attrs, "shortcutKey", std::string(1, static_cast<char>(header.ch_key)));
+    }
+    if ((header.flags & kBrtNameFlagPublished) != 0U) {
+      dn.extra_attrs.append(" publishToServer=\"1\"");
+    }
+    if ((header.flags & kBrtNameFlagWorkbookParam) != 0U) {
+      dn.extra_attrs.append(" workbookParameter=\"1\"");
     }
     out.push_back(std::move(dn));
   }

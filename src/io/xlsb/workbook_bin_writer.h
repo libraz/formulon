@@ -53,6 +53,11 @@ Expected<SheetRangeTable, Error> BuildNameAndSheetRangeTables(const Workbook& wb
                                                               const std::vector<std::string>& sheet_names,
                                                               std::vector<OrderedName>& ordered_names);
 
+/// Attributes of `name.extra_attrs` its BrtName has no field for; the
+/// record carries publishToServer, workbookParameter, functionGroupId and a
+/// one-character ASCII shortcutKey.
+std::uint32_t unwritten_name_attrs(const DefinedName& name);
+
 /// Emits the whole `xl/workbook.bin` record stream. `link_rel_ids` holds
 /// the workbook relationship id of each external link part, in
 /// `sheet_ranges.links` order; `shapes` is `defined_name_shapes(wb)`.

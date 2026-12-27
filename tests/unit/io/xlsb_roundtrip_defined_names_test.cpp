@@ -546,6 +546,37 @@ TEST(FeatureFormulaSpelling, XlsxLoadRespellsNamesConditionalFormatsAndValidatio
   ExpectFeatureFormula(loaded.value().workbook, "SUM( 1.5, 1000 )-0+ 5", "xlsx");
 }
 
+// A workbook-scoped name `Rate` = 1 whose unmodelled attributes are `attrs`.
+Workbook BookWithNameAttrs(std::string attrs) {
+  Workbook wb = Workbook::create();
+  DefinedName name("Rate", "1", -1, false, "");
+  name.extra_attrs = std::move(attrs);
+  wb.set_defined_names({name});
+  return wb;
+}
+
+// [MS-XLSB] BrtName holds functionGroupId in fGrp, shortcutKey in chKey, and the fPublished and fWorkbookParam flags.
+TEST(XlsbDefinedNameAttrs, RecordFieldsSurviveRoundTrip) {
+  const std::string attrs = " functionGroupId=\"3\" shortcutKey=\"k\" publishToServer=\"1\" workbookParameter=\"1\"";
+  auto saved = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(attrs));
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto plain = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(""));
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count);
+  auto loaded = io::xlsb::read_xlsb(test::span_of(saved.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  ASSERT_EQ(loaded.value().workbook.defined_names().size(), 1U);
+  EXPECT_EQ(loaded.value().workbook.defined_names()[0].extra_attrs, attrs);
+}
+
+TEST(XlsbDefinedNameAttrs, AttributeWithoutARecordFieldIsCountedAsDeferred) {
+  auto saved = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(" description=\"d\""));
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto plain = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(""));
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count + 1U);
+}
+
 TEST(FeatureFormulaSpelling, XlsbLoadKeepsTheRenderedSigns) {
   // A sign Excel kept against a literal is not absorbed again on load.
   const Workbook wb = BookWithFeatureFormula("-0+1");

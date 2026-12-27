@@ -36,9 +36,11 @@
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/table_records.h"
 #include "io/xlsb/workbook_props_records.h"
+#include "io/xml_utils.h"
 #include "parser/ast.h"
 #include "parser/formula_prefix.h"
 #include "parser/parser.h"
+#include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_name.h"
 #include "unknown_relationship.h"
@@ -49,6 +51,7 @@
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
+#include "utils/xsd_bool.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -881,11 +884,54 @@ void EmitExternSheet(std::vector<std::uint8_t>& body, const SheetRangeTable& ran
 /// this writer's own reader to round-trip the name table). For a placeholder,
 /// `calc_exp` is the `fCalcExp` bit an `.xlsb` source declared it with; empty
 /// keeps the bit Excel gives a newly declared one.
+/// BrtName fields held among a `<definedName>`'s unmodelled attributes.
+struct NameRecordAttrs {
+  std::uint32_t flags = 0;  // fPublished, fWorkbookParam
+  std::uint16_t function_group = 0;
+  std::uint8_t ch_key = 0;
+  std::uint32_t unwritten = 0;  // attributes BrtName has no field for
+};
+
+NameRecordAttrs ParseNameRecordAttrs(std::string_view extra_attrs) {
+  NameRecordAttrs out;
+  if (extra_attrs.empty()) {
+    return out;
+  }
+  std::string xml = "<n";
+  xml.append(extra_attrs);
+  xml.append("/>");
+  pugi::xml_document doc;
+  if (!doc.load_buffer(xml.data(), xml.size())) {
+    out.unwritten = 1;
+    return out;
+  }
+  for (const pugi::xml_attribute& attr : doc.document_element().attributes()) {
+    const std::string_view key = attr.name();
+    const std::string_view value = attr.value();
+    // A malformed or out-of-range group reads as one past the mask, so it counts as unwritten.
+    const std::uint32_t group =
+        key == "functionGroupId" ? parse_xml_u32_attr_strict(attr).value_or(kBrtNameGroupMask + 1U) : 0U;
+    if (key == "publishToServer") {
+      out.flags |= read_xsd_bool(attr, false) ? kBrtNameFlagPublished : 0U;
+    } else if (key == "workbookParameter") {
+      out.flags |= read_xsd_bool(attr, false) ? kBrtNameFlagWorkbookParam : 0U;
+    } else if (key == "functionGroupId" && group <= kBrtNameGroupMask) {
+      out.function_group = static_cast<std::uint16_t>(group);
+    } else if (key == "shortcutKey" && value.size() == 1U && static_cast<unsigned char>(value[0]) < 0x80U) {
+      // chKey is one byte; a key outside ASCII has no encoding in it.
+      out.ch_key = static_cast<std::uint8_t>(value[0]);
+    } else {
+      ++out.unwritten;
+    }
+  }
+  return out;
+}
+
 Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::string& name, std::string_view formula,
                                std::int32_t itab, bool hidden, std::optional<bool> calc_exp, NameMacroKind macro_kind,
                                bool macro_future_function, std::uint16_t function_group, std::string_view comment,
-                               const std::vector<std::string>& sheet_names, const SheetRangeTable& sheet_ranges,
-                               const NameTable& name_table, ExcelHost host) {
+                               std::string_view extra_attrs, const std::vector<std::string>& sheet_names,
+                               const SheetRangeTable& sheet_ranges, const NameTable& name_table, ExcelHost host) {
   // Names carrying Excel's hidden storage prefixes are not ordinary
   // defined names: `_xlfn.<FN>` registers a post-2007 "future function"
   // and `_xlpm.<param>` a LET / LAMBDA parameter. Real Excel stores each
@@ -909,6 +955,7 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
   const bool is_placeholder = is_param || is_future_fn || is_function_value;
   std::uint32_t flags;
   std::string_view text(name);
+  const NameRecordAttrs attrs = ParseNameRecordAttrs(extra_attrs);
   // Every placeholder is a hidden fFutureFunction macro name.
   constexpr std::uint32_t kPlaceholder = kBrtNameFlagFutureFunction | kBrtNameFlagProc | kBrtNameFlagHidden;
   if (is_param) {
@@ -918,8 +965,9 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
   } else if (is_future_fn) {
     flags = kPlaceholder | kBrtNameFlagFunc;
   } else {
-    flags = hidden ? kBrtNameFlagHidden : 0U;
-    flags |= (static_cast<std::uint32_t>(function_group) & kBrtNameGroupMask) << kBrtNameGroupShift;
+    flags = (hidden ? kBrtNameFlagHidden : 0U) | attrs.flags;
+    const std::uint16_t group = function_group != 0U ? function_group : attrs.function_group;
+    flags |= (static_cast<std::uint32_t>(group) & kBrtNameGroupMask) << kBrtNameGroupShift;
     if (macro_kind != NameMacroKind::kNone) {
       flags |= kBrtNameFlagProc;
       flags |= macro_kind == NameMacroKind::kFunction ? kBrtNameFlagFunc : 0U;
@@ -936,7 +984,7 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
   }
   std::vector<std::uint8_t> p;
   emit_u32(p, flags);  // grbit (flags word)
-  emit_u8(p, 0);       // chKey
+  emit_u8(p, attrs.ch_key);
   emit_u32(p, static_cast<std::uint32_t>(itab));
   emit_xlwidestring(p, text);
   if (is_placeholder) {
@@ -992,6 +1040,10 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
 }
 
 }  // namespace
+
+std::uint32_t unwritten_name_attrs(const DefinedName& name) {
+  return ParseNameRecordAttrs(name.extra_attrs).unwritten;
+}
 
 // ---------------------------------------------------------------------------
 // Workbook stream (xl/workbook.bin)
@@ -1114,8 +1166,8 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
     if (const std::optional<std::size_t> k = ordered_names[i].defined_index; k.has_value()) {
       const DefinedName& dn = wb.defined_names()[*k];
       RETURN_IF_ERROR(EmitName(body, dn.name, dn.formula, dn.local_sheet_id, dn.hidden, shapes[*k].calc_exp,
-                               dn.macro_kind, dn.macro_future_function, dn.function_group, dn.comment, sheet_names,
-                               sheet_ranges, table_for_scope(dn.local_sheet_id), wb.excel_profile().host));
+                               dn.macro_kind, dn.macro_future_function, dn.function_group, dn.comment, dn.extra_attrs,
+                               sheet_names, sheet_ranges, table_for_scope(dn.local_sheet_id), wb.excel_profile().host));
     } else {
       // Placeholders carry no formula body, so the table they are handed is
       // never consulted; the workbook-scope one keeps the call uniform. A
@@ -1126,7 +1178,7 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
           mark != placeholder_marks.end() ? std::optional<bool>(mark->second) : slot.calc_exp;
       RETURN_IF_ERROR(EmitName(body, slot.name, /*formula=*/{}, slot.itab, /*hidden=*/false, calc_exp,
                                NameMacroKind::kNone, /*macro_future_function=*/false, /*function_group=*/0U,
-                               /*comment=*/{}, sheet_names, sheet_ranges, table_for_scope(-1),
+                               /*comment=*/{}, /*extra_attrs=*/{}, sheet_names, sheet_ranges, table_for_scope(-1),
                                wb.excel_profile().host));
     }
   }

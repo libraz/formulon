@@ -16,6 +16,8 @@ inline constexpr std::uint32_t kBrtNameFlagFunc = 0x00000002U;
 inline constexpr std::uint32_t kBrtNameFlagProc = 0x00000008U;
 inline constexpr std::uint32_t kBrtNameFlagCalcExp = 0x00000010U;
 inline constexpr std::uint32_t kBrtNameFlagBuiltin = 0x00000020U;
+inline constexpr std::uint32_t kBrtNameFlagPublished = 0x00008000U;
+inline constexpr std::uint32_t kBrtNameFlagWorkbookParam = 0x00010000U;
 inline constexpr std::uint32_t kBrtNameFlagFutureFunction = 0x00020000U;
 /// fGrp, the function group, sits in bits 6..14.
 inline constexpr std::uint32_t kBrtNameGroupShift = 6U;
