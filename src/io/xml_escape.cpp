@@ -12,33 +12,6 @@ namespace formulon {
 namespace io {
 namespace {
 
-bool IsOoxmlEscape(std::string_view in, std::size_t pos, std::uint16_t* code) {
-  if (pos + 7U > in.size() || in[pos] != '_' || in[pos + 1U] != 'x' || in[pos + 6U] != '_') {
-    return false;
-  }
-  std::uint16_t value = 0;
-  for (std::size_t i = pos + 2U; i < pos + 6U; ++i) {
-    const char c = in[i];
-    const int digit = strings::hex_digit_value(c);
-    if (digit < 0) {
-      return false;
-    }
-    value = static_cast<std::uint16_t>((value << 4U) | static_cast<std::uint16_t>(digit));
-  }
-  *code = value;
-  return true;
-}
-
-// Element text spells the digits upper-case and attribute text lower-case, as Excel writes each.
-void AppendOoxmlEscape(std::string& out, std::uint16_t unit, bool lower = false) {
-  out.append("_x");
-  for (int shift = 12; shift >= 0; shift -= 4) {
-    const char digit = strings::hex_digit_upper(static_cast<unsigned>(unit >> shift));
-    out.push_back(lower ? strings::ascii_to_lower(digit) : digit);
-  }
-  out.push_back('_');
-}
-
 // The surrogate a 3-byte ED A0..BF form at `in[i]` carries, or 0 for any other bytes.
 std::uint32_t LoneSurrogateAt(std::string_view in, std::size_t i) {
   if (static_cast<unsigned char>(in[i]) != 0xEDU) {
@@ -177,6 +150,32 @@ void AppendXmlEscapedImpl(std::string& out, std::string_view in, XmlEscapingMode
 }
 
 }  // namespace
+
+bool IsOoxmlEscape(std::string_view in, std::size_t pos, std::uint16_t* code) {
+  if (pos + 7U > in.size() || in[pos] != '_' || in[pos + 1U] != 'x' || in[pos + 6U] != '_') {
+    return false;
+  }
+  std::uint16_t value = 0;
+  for (std::size_t i = pos + 2U; i < pos + 6U; ++i) {
+    const char c = in[i];
+    const int digit = strings::hex_digit_value(c);
+    if (digit < 0) {
+      return false;
+    }
+    value = static_cast<std::uint16_t>((value << 4U) | static_cast<std::uint16_t>(digit));
+  }
+  *code = value;
+  return true;
+}
+
+void AppendOoxmlEscape(std::string& out, std::uint16_t unit, bool lower) {
+  out.append("_x");
+  for (int shift = 12; shift >= 0; shift -= 4) {
+    const char digit = strings::hex_digit_upper(static_cast<unsigned>(unit >> shift));
+    out.push_back(lower ? strings::ascii_to_lower(digit) : digit);
+  }
+  out.push_back('_');
+}
 
 bool xml_attribute_text_is_lossless(std::string_view in) noexcept {
   while (!in.empty()) {

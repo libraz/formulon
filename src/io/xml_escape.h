@@ -11,6 +11,8 @@
 #ifndef FORMULON_IO_XML_ESCAPE_H_
 #define FORMULON_IO_XML_ESCAPE_H_
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -35,6 +37,13 @@ void AppendXmlFormulaEscaped(std::string& out, std::string_view in);
 // CRLF Excel stores in threaded-comment text and its legacy note. A parser's
 // line-end normalisation reads it back as LF.
 void AppendXmlEscapedCrlf(std::string& out, std::string_view in);
+
+// True when `in` holds an OOXML `_xHHHH_` escape at `pos`; its unit goes to `*code`.
+bool IsOoxmlEscape(std::string_view in, std::size_t pos, std::uint16_t* code);
+
+// Appends the `_xHHHH_` escape of `unit`. Element text spells the digits
+// upper-case and attribute text lower-case, as Excel writes each.
+void AppendOoxmlEscape(std::string& out, std::uint16_t unit, bool lower = false);
 
 // Encodes OOXML `_xHHHH_` escapes without XML-escaping markup characters.
 // Use before assigning text to a DOM node for legacy ST_Xstring payloads:

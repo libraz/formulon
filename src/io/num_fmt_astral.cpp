@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <optional>
 
-#include "utils/strings.h"
+#include "io/xml_escape.h"
 #include "utils/text_ops.h"
 
 namespace formulon::io {
@@ -29,31 +29,6 @@ std::optional<std::uint32_t> SurrogateAt(std::string_view s, std::size_t i) {
   return 0xD000U | ((b1 & 0x3FU) << 6U) | (b2 & 0x3FU);
 }
 
-// The unit of an `_xHHHH_` escape at `i`.
-std::optional<std::uint32_t> EscapeAt(std::string_view s, std::size_t i) {
-  if (i + 7U > s.size() || s[i] != '_' || s[i + 1U] != 'x' || s[i + 6U] != '_') {
-    return std::nullopt;
-  }
-  std::uint32_t unit = 0;
-  for (std::size_t k = 2; k < 6U; ++k) {
-    const int d = strings::hex_digit_value(s[i + k]);
-    if (d < 0) {
-      return std::nullopt;
-    }
-    unit = (unit << 4U) | static_cast<std::uint32_t>(d);
-  }
-  return unit;
-}
-
-void AppendEscape(std::string& out, std::uint32_t unit) {
-  static constexpr char kHex[] = "0123456789abcdef";
-  out += "_x";
-  for (int shift = 12; shift >= 0; shift -= 4) {
-    out += kHex[(unit >> static_cast<unsigned>(shift)) & 0xFU];
-  }
-  out += '_';
-}
-
 }  // namespace
 
 std::string decode_format_code_surrogates(std::string_view text) {
@@ -61,15 +36,17 @@ std::string decode_format_code_surrogates(std::string_view text) {
   out.reserve(text.size());
   std::size_t i = 0;
   while (i < text.size()) {
-    const std::optional<std::uint32_t> unit = EscapeAt(text, i);
-    if (unit && *unit >= kHighFirst && *unit < kSurrogateEnd) {
-      append_utf8_codepoint(out, *unit);
+    std::uint16_t code = 0;
+    const bool escape = IsOoxmlEscape(text, i, &code);
+    const std::uint32_t unit = code;
+    if (escape && unit >= kHighFirst && unit < kSurrogateEnd) {
+      append_utf8_codepoint(out, unit);
       i += 7U;
-    } else if (unit && *unit == 0x5FU) {
+    } else if (escape && unit == 0x5FU) {
       // `_x005F_` escapes the underscore of the escape after it; both stay as written.
       out.append(text.substr(i, 7U));
       i += 7U;
-      if (EscapeAt(text, i - 1U)) {
+      if (IsOoxmlEscape(text, i - 1U, &code)) {
         out.append(text.substr(i, 6U));
         i += 6U;
       }
@@ -145,7 +122,7 @@ std::string xlsx_format_code_text(std::string_view code) {
   std::size_t i = 0;
   while (i < split.size()) {
     if (const std::optional<std::uint32_t> unit = SurrogateAt(split, i)) {
-      AppendEscape(out, *unit);
+      AppendOoxmlEscape(out, static_cast<std::uint16_t>(*unit), /*lower=*/true);
       i += 3U;
     } else {
       out += split[i];
