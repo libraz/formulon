@@ -608,6 +608,29 @@ TEST(BuiltinsLinest, SaturatedFitReportsZeroErrorsAndZeroDf) {
   EXPECT_EQ(c[10].as_number(), 0.0);
 }
 
+TEST(BuiltinsLinest, OmittedKnownXIsTheCountingSequence) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  EvalState state;
+  const EvalContext ctx(wb, sheet, state);
+  Arena parse_arena;
+  Arena eval_arena;
+  const char* pairs[][2] = {
+      {"=LINEST({2;4.5;6},,TRUE,TRUE)", "=LINEST({2;4.5;6},{1;2;3},TRUE,TRUE)"},
+      {"=LOGEST({2;4.5;6},)", "=LOGEST({2;4.5;6},{1;2;3})"},
+      {"=TREND({2;4.5;6},,{4;5})", "=TREND({2;4.5;6},{1;2;3},{4;5})"},
+      {"=GROWTH({2,4.5,6},,{4,5})", "=GROWTH({2,4.5,6},{1,2,3},{4,5})"},
+  };
+  for (const auto& pair : pairs) {
+    const Value omitted = EvalUnder(pair[0], &parse_arena, &eval_arena, ctx);
+    const Value given = EvalUnder(pair[1], &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(omitted.is_array()) << pair[0];
+    ASSERT_TRUE(given.is_array()) << pair[1];
+    EXPECT_EQ(omitted.as_array_cells()[0].as_number(), given.as_array_cells()[0].as_number()) << pair[0];
+    EXPECT_EQ(omitted.as_array_cells()[1].as_number(), given.as_array_cells()[1].as_number()) << pair[0];
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

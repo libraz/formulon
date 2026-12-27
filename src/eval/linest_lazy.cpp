@@ -582,7 +582,8 @@ bool read_known_xy(const parser::AstNode& call, Arena& arena, const FunctionRegi
     return false;
   }
   if (!resolve_array_value(call.as_call_arg(0), arena, registry, ctx, out_y, out_err) ||
-      (arity >= 2U && !resolve_array_value(call.as_call_arg(1), arena, registry, ctx, out_x, out_err))) {
+      (call_arg_supplied(call, 1U) &&
+       !resolve_array_value(call.as_call_arg(1), arena, registry, ctx, out_x, out_err))) {
     *out_err = Value::error(ErrorCode::Value);
     return false;
   }
