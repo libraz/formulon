@@ -236,6 +236,14 @@ TEST(PivotItemNumberFormat, WholeDayItemsOfADateTimeFieldShowShortDateAfterARefr
   }
 }
 
+TEST(PivotItemNumberFormat, ItemsWithATimeOfADateOnlyFieldShowDateTimeAfterARefresh) {
+  for (const LocaleRows& rows : Rows()) {
+    const Report report = RefreshedItems(rows.locale, 14U, {kMar15 + 0.25, kMar15 + 1.75, kMar15 + 2.5, kMar15 + 3.0});
+    EXPECT_EQ(report.texts, rows.date_times) << rows.locale;
+    EXPECT_EQ(report.num_fmt_ids, (std::vector<std::uint32_t>{22U, 22U, 22U, 14U})) << rows.locale;
+  }
+}
+
 TEST(PivotItemNumberFormat, DateItemsOfAShortDateFieldShowShortDateAfterARefresh) {
   for (const LocaleRows& rows : Rows()) {
     const Report report = RefreshedItems(rows.locale, 14U, {kMar15, kMar15 + 1.0, kMar15 + 2.0, kMar15 + 3.0});

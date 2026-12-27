@@ -950,7 +950,12 @@ ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::s
   if (!code.has_value() || !text_format::shows_date_or_time(*code, text_format::FormatDialect::kStored)) {
     return {};
   }
-  return ItemNumFmt{id, text_format::shows_calendar_date(*code, text_format::FormatDialect::kStored)};
+  if (!text_format::shows_calendar_date(*code, text_format::FormatDialect::kStored)) {
+    return ItemNumFmt{id, false};
+  }
+  // An item with a time under a date-only code shows date-time; a whole day shows short date.
+  const bool date_only = !text_format::shows_time_of_day(*code, text_format::FormatDialect::kStored);
+  return ItemNumFmt{date_only ? kDateTimeNumFmtId : id, true};
 }
 
 ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::string_view field_name,

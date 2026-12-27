@@ -102,6 +102,8 @@ struct HierNode {
 
 /// Built-in short date, which a whole-day item of a calendar-date field is shown in.
 inline constexpr std::uint16_t kShortDateNumFmtId = 14U;
+/// Built-in date-time, which an item with a time of a date-only field is shown in.
+inline constexpr std::uint16_t kDateTimeNumFmtId = 22U;
 
 struct HierLevel {
   std::uint32_t field_index;  ///< Index into `PivotTable::fields()`.

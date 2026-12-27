@@ -445,6 +445,27 @@ bool is_text_format(std::string_view format, FormatDialect dialect) {
 
 namespace {
 
+bool is_clock_tok(Tok t) noexcept {
+  switch (t) {
+    case Tok::DateH:
+    case Tok::DateHH:
+    case Tok::DateMin:
+    case Tok::DateMMMin:
+    case Tok::DateS:
+    case Tok::DateSS:
+    case Tok::FracSecDigits:
+    case Tok::DateElapsedH:
+    case Tok::DateElapsedM:
+    case Tok::DateElapsedS:
+    case Tok::AmPm:
+    case Tok::AP:
+    case Tok::AmPmChinese:
+      return true;
+    default:
+      return false;
+  }
+}
+
 bool is_calendar_tok(Tok t) noexcept {
   switch (t) {
     case Tok::DateY2:
@@ -487,6 +508,15 @@ bool shows_calendar_date(std::string_view format, FormatDialect dialect) {
 bool shows_date_or_time(std::string_view format, FormatDialect dialect) {
   const std::shared_ptr<const ParsedFormat> held = parse_format_cached(format, dialect);
   return held->valid && !held->sections.empty() && held->sections[0].is_date;
+}
+
+bool shows_time_of_day(std::string_view format, FormatDialect dialect) {
+  const std::shared_ptr<const ParsedFormat> held = parse_format_cached(format, dialect);
+  if (!held->valid || held->sections.empty()) {
+    return false;
+  }
+  const std::vector<Token>& tokens = held->sections[0].tokens;
+  return std::any_of(tokens.begin(), tokens.end(), [](const Token& t) { return is_clock_tok(t.kind); });
 }
 
 namespace {

@@ -65,7 +65,8 @@ struct ItemNumFmt {
 /// id, when its text parses, holds for every item. Otherwise the cache field's
 /// id holds only when its code (resolved through `styles` when given, else as
 /// a built-in in `profile`'s locale) shows a date or a time, a whole day of a
-/// calendar-date code taking short date; a number shows General.
+/// calendar-date code taking short date and an item with a time of a code
+/// showing no time of day taking date-time; a number shows General.
 ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::size_t field_index,
                         const StylesTable* styles, ExcelProfile profile);
 
