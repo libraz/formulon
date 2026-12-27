@@ -193,6 +193,14 @@ void shift_cf_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit
 /// covering inserted cells as `shift_cf_sqref_ranges` does.
 void shift_validation_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit& edit);
 
+/// A conditional format's sqref ranges after a row/column edit of its own sheet `own_sheet`, as the sheet moves them;
+/// empty when the edit leaves the format no cell.
+std::vector<MergeRange> cf_sqref_after_edit(const cf::ConditionalFormat& format, const StructuralEdit& edit,
+                                            std::string_view own_sheet);
+
+/// Moves a data validation's ranges for a row/column edit as the sheet does; empty when the edit leaves it no cell.
+void shift_validation_ranges(std::vector<MergeRange>& ranges, const StructuralEdit& edit);
+
 /// The order a band edit leaves `format`'s sqref pieces in, by the kind of its rules. An icon set whose threshold
 /// names a sheet other than `own_sheet` (spellings resolved among `sheet_list`, when given) takes the value order.
 SqrefOrder cf_sqref_order(const cf::ConditionalFormat& format, std::string_view own_sheet,

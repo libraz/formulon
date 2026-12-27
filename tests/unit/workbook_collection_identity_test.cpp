@@ -6,6 +6,8 @@
 #include <utility>
 #include <vector>
 
+#include "cf/cf_types.h"
+#include "cf/validation_eval.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/sparkline_groups.h"
@@ -206,6 +208,79 @@ TEST(CollectionIdentity, AValidationWithoutReferencesStaysOneThroughACut) {
     ASSERT_EQ(dvs[0].ranges.size(), 1U);
     EXPECT_EQ(dvs[0].ranges[0].last_row, 3U);
     EXPECT_EQ(wb.find_validation(0, id), std::optional<std::size_t>(0));
+  }
+}
+
+// An insert that pushes an untouched item off the grid drops it. The kept and re-adjusted items around it keep their
+// order: the re-adjusted one (its formula reads a cell) before the untouched one after it.
+struct PushOffCase {
+  bool row_axis;
+  MergeRange last_line;  // pushed off by the insert
+  MergeRange readjusted;
+  MergeRange untouched;
+  MergeRange probe;  // a cell the re-adjusted and untouched items share after the insert
+};
+
+std::vector<PushOffCase> PushOffCases() {
+  return {{true, MergeRange{Sheet::kMaxRows - 1U, 0, Sheet::kMaxRows - 1U, 0}, MergeRange{0, 0, 0, 0},
+           MergeRange{0, 0, 2, 0}, MergeRange{1, 0, 1, 0}},
+          {false, MergeRange{0, Sheet::kMaxCols - 1U, 0, Sheet::kMaxCols - 1U}, MergeRange{0, 0, 0, 0},
+           MergeRange{0, 0, 0, 2}, MergeRange{0, 1, 0, 1}}};
+}
+
+Expected<void, Error> InsertOneLine(Workbook& wb, bool row_axis) {
+  return row_axis ? wb.insert_rows(0, 0, 1) : wb.insert_cols(0, 0, 1);
+}
+
+TEST(CollectionIdentity, AValidationPushedOffTheGridLeavesTheOthersInOrder) {
+  for (const PushOffCase& c : PushOffCases()) {
+    SCOPED_TRACE(c.row_axis ? "rows" : "columns");
+    Workbook wb = Workbook::create();
+    std::vector<DataValidation>& dvs = wb.sheet(0).mutable_validations();
+    DataValidation pushed;
+    pushed.type = 1;
+    pushed.formula1 = "Lim";
+    pushed.ranges.push_back(c.last_line);
+    DataValidation readjusted;
+    readjusted.type = 7;
+    readjusted.formula1 = "LEN(A1)<3";
+    readjusted.ranges.push_back(c.readjusted);
+    DataValidation untouched;
+    untouched.ranges.push_back(c.untouched);
+    dvs = {pushed, readjusted, untouched};
+    ASSERT_TRUE(static_cast<bool>(InsertOneLine(wb, c.row_axis)));
+    const std::vector<DataValidation>& after = wb.sheet(0).validations();
+    ASSERT_EQ(after.size(), 2U);
+    EXPECT_EQ(after[0].type, 7U);
+    EXPECT_EQ(after[1].type, 0U);
+    // The first validation over a cell decides it: the re-adjusted one refuses a four-character entry.
+    const Expected<ValidationOutcome, Error> outcome =
+        validate_value(wb, wb.sheet(0), c.probe.first_row, c.probe.first_col, Value::text("abcd"));
+    ASSERT_TRUE(static_cast<bool>(outcome));
+    EXPECT_FALSE(outcome.value().valid);
+  }
+}
+
+TEST(CollectionIdentity, AConditionalFormatPushedOffTheGridLeavesTheOthersInOrder) {
+  const auto format = [](const MergeRange& r, const char* formula) {
+    cf::ConditionalFormat f;
+    f.sqref.push_back(cf::CFCellRange{CellAddress{r.first_row, r.first_col}, CellAddress{r.last_row, r.last_col}});
+    cf::CFRule rule;
+    rule.type = cf::RuleType::Expression;
+    rule.formula1 = formula;
+    f.rules.push_back(rule);
+    return f;
+  };
+  for (const PushOffCase& c : PushOffCases()) {
+    SCOPED_TRACE(c.row_axis ? "rows" : "columns");
+    Workbook wb = Workbook::create();
+    wb.sheet(0).mutable_conditional_formats() = {format(c.last_line, "Lim"), format(c.readjusted, "A1>0"),
+                                                 format(c.untouched, "Kept")};
+    ASSERT_TRUE(static_cast<bool>(InsertOneLine(wb, c.row_axis)));
+    const std::vector<cf::ConditionalFormat>& after = wb.sheet(0).conditional_formats();
+    ASSERT_EQ(after.size(), 2U);
+    EXPECT_EQ(after[0].rules[0].formula1.value_or(""), c.row_axis ? "A2>0" : "B1>0");
+    EXPECT_EQ(after[1].rules[0].formula1.value_or(""), "Kept");
   }
 }
 

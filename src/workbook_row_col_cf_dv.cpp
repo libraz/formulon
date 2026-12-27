@@ -1010,15 +1010,6 @@ std::optional<CfTakenFormat> dv_taken(const DataValidation& dv, const std::vecto
   return cf_taken_texts(sqref, texts, e);
 }
 
-// Whether `edit`, a whole-line delete, removes every range of `ranges`.
-bool deleted_whole(const std::vector<cf::CFCellRange>& ranges, const StructuralEdit& edit) {
-  const bool row_axis = edit.row_axis;
-  return edit.is_delete && std::all_of(ranges.begin(), ranges.end(), [&](const cf::CFCellRange& r) {
-           return (row_axis ? r.first.row : r.first.col) >= edit.index &&
-                  static_cast<std::uint64_t>(row_axis ? r.last.row : r.last.col) < edit.end();
-         });
-}
-
 // Takes the items `plan` re-adjusts out of `items`, keeping the rest in order.
 template <typename T>
 void take_pieced(std::vector<T>& items, const PieceEdit<T>& plan) {
@@ -1207,7 +1198,8 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
   for (const cf::ConditionalFormat& format : formats) {
     taken.push_back(cf_taken_format(format, e));
     plan.taken.push_back(taken.back().has_value());
-    plan.survives.push_back(!taken.back().has_value() && !format.sqref.empty() && !deleted_whole(format.sqref, edit));
+    plan.survives.push_back(!taken.back().has_value() &&
+                            !cf_sqref_after_edit(format, edit, sheets[sheet_index].name()).empty());
     plan.kept.emplace_back();
   }
   std::vector<CfRuleOutcome> outcomes = cf_outcomes(taken, e);
@@ -1278,7 +1270,9 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit) {
     const std::vector<cf::CFCellRange> sqref = cf_ranges_of(dv.ranges);
     taken.push_back(dv_taken(dv, sqref, e));
     plan.taken.push_back(taken.back().has_value());
-    plan.survives.push_back(!taken.back().has_value() && !sqref.empty() && !deleted_whole(sqref, edit));
+    std::vector<MergeRange> after = dv.ranges;
+    shift_validation_ranges(after, edit);
+    plan.survives.push_back(!taken.back().has_value() && !after.empty());
     plan.kept.emplace_back();
   }
   const std::vector<CfRuleOutcome> outcomes = cf_outcomes(taken, e);
