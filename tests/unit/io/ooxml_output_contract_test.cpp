@@ -161,6 +161,22 @@ TEST(OoxmlDimension, AColumnWidthAloneDoesNotCount) {
   EXPECT_EQ(SavedDimensionRef(wb), "A1");
 }
 
+TEST(OoxmlDimension, AColumnFormatReachesItsColumnsUnlessItSpansEveryColumn) {
+  // Mac Excel 365 re-saves D20 beside a format on column A as A20:D20, and D20 under a format on A:XFD as D20.
+  for (const auto& [last, expected] : {std::make_pair(0U, "A20:D20"), std::make_pair(Sheet::kMaxCols - 1U, "D20")}) {
+    Workbook wb = Workbook::create_empty();
+    wb.add_sheet("Sheet1");
+    wb.sheet(0).set_cell_value(19U, 3U, Value::number(1.0));
+    ColumnLayout column;
+    column.first = 0U;
+    column.last = last;
+    column.has_style = true;
+    column.style_xf = 7U;
+    wb.sheet(0).mutable_layout().columns.push_back(column);
+    EXPECT_EQ(SavedDimensionRef(wb), expected) << last;
+  }
+}
+
 TEST(OoxmlDimension, AFormatOnlyCellIsCovered) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");

@@ -881,8 +881,10 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
       widen(rows, entry.row, entry.row);
     }
   }
+  // A column format spanning every column leaves the used range where the cells put it, as Excel saves it.
   for (const ColumnLayout& span : layout.columns) {
-    if (span.has_style && span.style_xf != 0U && !collapsed(span.style_xf)) {
+    const bool every_column = span.first == 0U && span.last + 1U >= Sheet::kMaxCols;
+    if (span.has_style && span.style_xf != 0U && !collapsed(span.style_xf) && !every_column) {
       widen(cols, span.first, span.last);
     }
   }
