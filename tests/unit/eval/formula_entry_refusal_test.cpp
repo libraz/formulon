@@ -1,6 +1,7 @@
 // Entry refusals Mac Excel 16.118 applies to typed text only: a built-in callee
-// that cannot return a reference, and a built-in's name as a `:` endpoint. A
-// file holding the same text loads, evaluates and saves it back verbatim.
+// that cannot return a reference, a built-in's name as a `:` endpoint, and a LET
+// binding one name twice. A file holding the same text loads, evaluates and
+// saves it back verbatim.
 
 #include <cstdint>
 #include <string>
@@ -256,6 +257,71 @@ TEST(EntryRefusalEndpoint, AnUndefinedNameEndpointKeepsItsTextAndReadsName) {
     EXPECT_EQ(wb.sheet(0).resolve_cell_value(9U, col), Value::error(ErrorCode::Name)) << col;
   }
   EXPECT_EQ(wb.sheet(0).cell_at(9U, 5U)->formula_text, "=A1:ABS");
+}
+
+// A LET that binds one name twice, under case folding, is refused at entry,
+// located at that LET, in a cell and outside one.
+TEST(EntryRefusalLet, ANameBoundTwiceInOneLetIsRefused) {
+  Workbook wb = EntryBook();
+  eval::EnteredSpellings spellings;
+  struct Refused {
+    const char* typed;
+    std::uint32_t start;
+    std::uint32_t end;
+  };
+  for (const Refused& r : {Refused{"=LET(x,1,x,2,x)", 1U, 15U}, Refused{"=LET(x,1,X,2,x)", 1U, 15U},
+                           Refused{"=\"\xF0\x9F\x98\x80\"&LET(x,1,x,2,x)", 6U, 20U},
+                           Refused{"=1+LET(a,1,LET(x,1,y,2,x,3,x))", 11U, 29U}}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, r.typed, &stored, &failure), eval::EntryResult::kRefused)
+        << r.typed;
+    EXPECT_EQ(failure.code, parser::ParseErrorCode::LetInvalidName) << r.typed;
+    EXPECT_EQ(failure.range.start, r.start) << r.typed;
+    EXPECT_EQ(failure.range.end, r.end) << r.typed;
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=LET(x,1,x,2,x)", &stored, &failure),
+            eval::EntryResult::kRefused);
+  EXPECT_EQ(failure.code, parser::ParseErrorCode::LetInvalidName);
+  failure = parser::ParseFailure{};
+  EXPECT_EQ(eval::enter_name_body(wb, spellings, "=LET(x,1,x,2,x)", &stored, &failure), eval::EntryResult::kRefused);
+  EXPECT_EQ(failure.code, parser::ParseErrorCode::LetInvalidName);
+}
+
+// Distinct names in one LET, and a name an inner LET binds again, are stored.
+TEST(EntryRefusalLet, DistinctNamesAndAnInnerRebindingAreStored) {
+  Workbook wb = EntryBook();
+  eval::EnteredSpellings spellings;
+  for (const char* typed : {"=LET(x,1,y,2,x+y)", "=LET(x,1,LET(x,2,x))"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed << ": " << failure.message;
+  }
+}
+
+// A file keeps a LET that binds a name twice; the later binding is the one the body reads.
+TEST(EntryRefusalLet, AFileKeepsANameBoundTwice) {
+  constexpr std::string_view kSheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+      "<row r=\"1\"><c r=\"A1\"><f>_xlfn.LET(_xlpm.x,1,_xlpm.x,2,_xlpm.x)</f></c></row></sheetData></worksheet>";
+  const std::vector<std::uint8_t> bytes =
+      test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet);
+  auto loaded = io::read_ooxml(test::span_of(bytes));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  auto recalc = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 0U), Value::number(2.0));
+  auto saved = wb.save();
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string sheet;
+  const ::testing::AssertionResult got_sheet =
+      test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &sheet);
+  ASSERT_TRUE(static_cast<bool>(got_sheet)) << got_sheet.message();
+  EXPECT_NE(sheet.find("_xlfn.LET(_xlpm.x,1,_xlpm.x,2,_xlpm.x)"), std::string::npos) << sheet;
 }
 
 }  // namespace

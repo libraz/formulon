@@ -60,7 +60,8 @@ enum class ParseErrorCode : std::uint16_t {
   NestedFormulaTooDeep,  // nesting past max_parse_depth or Excel's call / parenthesis limits
   TooManyErrors,         // accumulated error count hit the cap
   // Parser-level: LET-specific validation.
-  LetInvalidName,  // LET binding name is empty, clashes with an A1 cell ref, or fails the identifier syntax
+  LetInvalidName,  // LET binding name is empty, clashes with an A1 cell ref, fails the identifier syntax, or (at
+                   // entry) repeats an earlier binding of the same LET
   LetWrongArity,   // LET argument count is even, or less than the required body-plus-one-binding minimum
   // Parser-level: LAMBDA-specific validation.
   LambdaInvalidParam,    // LAMBDA parameter slot is not a bare identifier, or has a cell-ref shape

@@ -332,10 +332,30 @@ const AstNode* call_taking(const AstNode& node, const AstNode* arg) {
 // qualified built-in, and with `refusals` a non-reference argument to a
 // reference-only parameter (`SUBTOTAL(9,)`), an argument count the callee
 // does not take (`ROWS()`), a newer error literal (`#CALC!`), a typed
-// `ANCHORARRAY` call, an Excel 4.0 macro call (`GOTO(A1)`, `ABS?(1)`), or a `:` endpoint that cannot be a reference
-// (`A9:IFERROR(A2:A4,0)`).
+// `ANCHORARRAY` call, an Excel 4.0 macro call (`GOTO(A1)`, `ABS?(1)`), a `:` endpoint that cannot be a reference
+// (`A9:IFERROR(A2:A4,0)`), or a LET binding one name twice (`LET(x,1,x,2,x)`).
 // The grammar entry parses in: a cell formula's, or a defined-name body's.
 using EntryParse = AstNode* (*)(std::string_view, Arena&, ParseFailure*);
+
+// The first LET under `node`, `node` included, that binds a name twice under
+// case folding; nullptr when there is none.
+const AstNode* find_duplicate_let_name(const AstNode& node) {
+  if (node.kind() == parser::NodeKind::LetBinding) {
+    for (std::uint32_t i = 1; i < node.as_let_binding_count(); ++i) {
+      for (std::uint32_t j = 0; j < i; ++j) {
+        if (strings::case_insensitive_eq(node.as_let_binding_name(j), node.as_let_binding_name(i))) {
+          return &node;
+        }
+      }
+    }
+  }
+  const AstNode* hit = nullptr;
+  parser::any_child_node(node, [&](const AstNode& child) {
+    hit = find_duplicate_let_name(child);
+    return hit != nullptr;
+  });
+  return hit;
+}
 
 // `root`, entry-parsed from `src`, or nullptr with `*failure` set when a refusal of `diagnose_entry` applies.
 const AstNode* refuse_entry(const AstNode& root, std::string_view src, ParseFailure* failure) {
@@ -359,6 +379,8 @@ const AstNode* refuse_entry(const AstNode& root, std::string_view src, ParseFail
     code = ParseErrorCode::InvalidRange;
   } else if ((call = find_overlong_external_sheet(root)) != nullptr) {
     code = ParseErrorCode::InvalidReference;
+  } else if ((call = find_duplicate_let_name(root)) != nullptr) {
+    code = ParseErrorCode::LetInvalidName;
   } else {
     return &root;
   }
