@@ -41,6 +41,7 @@
 #include <string_view>
 
 #include "eval/builtins/registration_helpers.h"
+#include "eval/builtins/text_detail.h"
 #include "eval/coerce.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
@@ -176,19 +177,14 @@ void append_codepoint(std::string& out, std::uint32_t cp) {
 }
 
 // ASC(text) - full-width to half-width conversion.
-Value Asc(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
+std::string asc_text(std::string_view src) {
   const LocaleFacts& facts = locale_facts(current_eval_profile());
   if (facts.dbcs_codepage == DbcsCodepage::kNone) {
-    return Value::text(arena.intern(text.value()));
+    return std::string(src);
   }
   // Kana and yen conversion follow the single-byte katakana of CP932 (ja);
   // zh / ko leave them as-is (width.asc_voiced_ga, width.dbcs_unvoiced_row).
   const bool kana = facts.halfwidth_kana_single_byte;
-  const std::string& src = text.value();
   std::string out;
   out.reserve(src.size());
   std::string_view view = src;
@@ -226,23 +222,22 @@ Value Asc(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
     }
     view.remove_prefix(d.byte_len);
   }
-  return Value::text(arena.intern(out));
+  return out;
+}
+
+Value Asc(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
+  return text_detail::mapped_text(args, arena, &asc_text);
 }
 
 // JIS(text) / DBCS(text) - half-width to full-width conversion. Shared
 // implementation; the two names differ only in registration.
-Value Jis(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
+std::string jis_text(std::string_view src) {
   const LocaleFacts& facts = locale_facts(current_eval_profile());
   if (facts.dbcs_codepage == DbcsCodepage::kNone) {
-    return Value::text(arena.intern(text.value()));
+    return std::string(src);
   }
   // Half-width katakana stays as-is outside ja (width.dbcs_unvoiced_row).
   const bool kana = facts.halfwidth_kana_single_byte;
-  const std::string& src = text.value();
   std::string out;
   // Full-width codepoints are 3 UTF-8 bytes; a single ASCII input grows
   // to 3 bytes. Reserve generously to avoid re-allocations.
@@ -317,7 +312,11 @@ Value Jis(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
     out.append(view.data(), d.byte_len);
     view.remove_prefix(d.byte_len);
   }
-  return Value::text(arena.intern(out));
+  return out;
+}
+
+Value Jis(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
+  return text_detail::mapped_text(args, arena, &jis_text);
 }
 
 }  // namespace

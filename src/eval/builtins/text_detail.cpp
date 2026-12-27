@@ -183,6 +183,14 @@ bool uses_dbcs_profile() noexcept {
   return locale_facts(current_eval_profile()).dbcs_codepage != DbcsCodepage::kNone;
 }
 
+Value mapped_text(const Value* args, Arena& arena, std::string (*map)(std::string_view)) {
+  auto text = coerce_to_text(args[0]);
+  if (!text) {
+    return Value::error(text.error());
+  }
+  return Value::text(arena.intern(map(text.value())));
+}
+
 Value left_in(const std::string& text, int n, TextIndexUnit unit, Arena& arena) {
   if (n == 0) {
     return Value::text({});

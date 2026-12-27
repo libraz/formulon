@@ -102,6 +102,9 @@ Expected<TextWindowArgs, ErrorCode> read_text_window_args(const Value* args, std
 // True when the active profile's locale uses a double-byte code page.
 bool uses_dbcs_profile() noexcept;
 
+// Coerces `args[0]` to text and interns `map(text)`; a coercion error is the result.
+Value mapped_text(const Value* args, Arena& arena, std::string (*map)(std::string_view));
+
 // LEFT / RIGHT of the first / last `n` positions of `text` counted in `unit`; `n == 0` is the empty string.
 Value left_in(const std::string& text, int n, TextIndexUnit unit, Arena& arena);
 Value right_in(const std::string& text, int n, TextIndexUnit unit, Arena& arena);

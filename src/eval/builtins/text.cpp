@@ -57,23 +57,14 @@ Expected<std::uint32_t, ErrorCode> read_first_codepoint(const Value& value) {
   return first_codepoint_of(text);
 }
 
-// Shared shell of UPPER / LOWER / PROPER: coerce to text, map, intern.
-Value case_mapped_text(const Value* args, Arena& arena, std::string (*map)(std::string_view)) {
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
-  return Value::text(arena.intern(map(text.value())));
-}
-
 // UPPER(text) / LOWER(text) - simple Unicode case mapping (`utils/case_map.h`);
 // no mapping changes a character's length.
 Value Upper(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  return case_mapped_text(args, arena, &case_map_to_upper);
+  return text_detail::mapped_text(args, arena, &case_map_to_upper);
 }
 
 Value Lower(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  return case_mapped_text(args, arena, &case_map_to_lower);
+  return text_detail::mapped_text(args, arena, &case_map_to_lower);
 }
 
 // TRIM(text) - removes leading and trailing ASCII spaces (0x20), plus the
@@ -87,12 +78,7 @@ Value Lower(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 // run takes its first member, so `" 　 "` collapses to `" "` while `"　 "`
 // collapses to `"　"`. A full-width space between two words is typography
 // rather than padding, so it is never rewritten to an ASCII space.
-Value Trim(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
-  const std::string& src = text.value();
+std::string trim_text(std::string_view src) {
   const bool dbcs = text_detail::uses_dbcs_profile();
   // Detects U+3000 (UTF-8: 0xE3 0x80 0x80) starting at byte index `i` in
   // src. The bound is written `i + 3 <= src.size()` rather than the
@@ -133,7 +119,11 @@ Value Trim(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
     ++i;
     seen_non_space = true;
   }
-  return Value::text(arena.intern(out));
+  return out;
+}
+
+Value Trim(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
+  return text_detail::mapped_text(args, arena, &trim_text);
 }
 
 using text_detail::read_text_and_count;
@@ -334,12 +324,7 @@ Value Unicode_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // 0x80..0xFF) are preserved verbatim. Embedded NUL is NOT a string
 // terminator here: the input is a `string_view` and we copy through every
 // non-control byte.
-Value Clean(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
-  const std::string& src = text.value();
+std::string clean_text(std::string_view src) {
   std::string out;
   out.reserve(src.size());
   for (char c : src) {
@@ -347,7 +332,11 @@ Value Clean(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
       out.push_back(c);
     }
   }
-  return Value::text(arena.intern(out));
+  return out;
+}
+
+Value Clean(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
+  return text_detail::mapped_text(args, arena, &clean_text);
 }
 
 // --- CHAR / CODE ---------------------------------------------------------
@@ -467,7 +456,7 @@ Value Code_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // (`utils/case_map.h`). Digits, punctuation and characters outside the BMP
 // start a new word.
 Value Proper(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  return case_mapped_text(args, arena, &case_map_to_proper);
+  return text_detail::mapped_text(args, arena, &case_map_to_proper);
 }
 
 // HYPERLINK(link_location, [friendly_name]) - Excel's hyperlink function

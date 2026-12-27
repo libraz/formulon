@@ -29,6 +29,7 @@
 
 #include "eval/array_alloc.h"
 #include "eval/builtins/registration_helpers.h"
+#include "eval/builtins/text_detail.h"
 #include "eval/coerce.h"
 #include "eval/function_registry.h"
 #include "pugixml.hpp"
@@ -70,12 +71,7 @@ bool is_unreserved(unsigned char c) noexcept {
   return c == '-' || c == '_' || c == '.';
 }
 
-Value EncodeUrl(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
-  auto text = coerce_to_text(args[0]);
-  if (!text) {
-    return Value::error(text.error());
-  }
-  const std::string& s = text.value();
+std::string encode_url_text(std::string_view s) {
   std::string out;
   // Worst case: every byte expands to 3 characters.
   out.reserve(s.size() * 3);
@@ -89,7 +85,11 @@ Value EncodeUrl(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
     out.push_back(strings::hex_digit_upper(c >> 4U));
     out.push_back(strings::hex_digit_upper(c));
   }
-  return Value::text(arena.intern(out));
+  return out;
+}
+
+Value EncodeUrl(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
+  return text_detail::mapped_text(args, arena, &encode_url_text);
 }
 
 // ---------------------------------------------------------------------------
