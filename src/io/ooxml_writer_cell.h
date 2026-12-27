@@ -115,7 +115,8 @@ struct SavedColumn {
 /// at the merge's edges and its inside pieces take the axis format, and the
 /// columns no span covers are added as spans of it at the sheet default width.
 /// A style the plan writes as xf 0 counts as none. Without `style_plan`, or a
-/// plan writing no merged entry of xf 0, the spans are the model's.
+/// plan writing no merged entry of xf 0, the spans are the model's. Adjacent
+/// spans whose written attributes are all equal are joined into one.
 std::vector<SavedColumn> saved_columns(const Sheet& sheet, const CellStyleSavePlan* style_plan);
 
 /// The rows of every merge spanning every column but not every row

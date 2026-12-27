@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -27,6 +28,8 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/package_diagnostics.h"
+#include "io/xlsb/reader.h"
+#include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "passthrough_part.h"
 #include "pugixml.hpp"
@@ -175,6 +178,35 @@ TEST(OoxmlDimension, AColumnFormatReachesItsColumnsUnlessItSpansEveryColumn) {
     wb.sheet(0).mutable_layout().columns.push_back(column);
     EXPECT_EQ(SavedDimensionRef(wb), expected) << last;
   }
+}
+
+// Mac Excel 365 writes adjacent columns of one width as one span, <col min="2" max="3"> and one BrtColInfo.
+TEST(OoxmlColumns, AdjacentEqualColumnsAreWrittenAsOneSpan) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  for (const auto& [col, width] : {std::make_pair(1U, 10.7109375), std::make_pair(2U, 10.7109375),
+                                   std::make_pair(3U, 12.0), std::make_pair(5U, 12.0)}) {
+    ColumnLayout column;
+    column.first = column.last = col;
+    column.width = width;
+    column.has_width = true;
+    column.custom_width = true;
+    wb.sheet(0).mutable_layout().columns.push_back(column);
+  }
+  const std::string xml = SavedPart(wb, "xl/worksheets/sheet1.xml");
+  EXPECT_NE(xml.find("<cols><col min=\"2\" max=\"3\" width=\"10.7109375\" customWidth=\"1\"/>"
+                     "<col min=\"4\" max=\"4\" width=\"12\" customWidth=\"1\"/>"
+                     "<col min=\"6\" max=\"6\" width=\"12\" customWidth=\"1\"/></cols>"),
+            std::string::npos)
+      << xml;
+  auto bin = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  auto back = io::xlsb::read_xlsb(test::span_of(bin.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const std::vector<ColumnLayout>& cols = back.value().workbook.sheet(0).layout().columns;
+  ASSERT_EQ(cols.size(), 3U);
+  EXPECT_EQ(cols[0].first, 1U);
+  EXPECT_EQ(cols[0].last, 2U);
 }
 
 TEST(OoxmlDimension, AFormatOnlyCellIsCovered) {

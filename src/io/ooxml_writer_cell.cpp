@@ -816,6 +816,41 @@ bool KeepsOwnStyle(bool has_style, std::uint32_t style_xf, const CellStyleSavePl
   return axis_has_own_style(has_style, style_xf) && !style_plan.collapsed_to_default(style_xf);
 }
 
+// `columns` with each span joined to the next when they touch and every attribute a save writes is equal, as Excel
+// writes adjacent equal columns as one.
+std::vector<SavedColumn> JoinEqualColumns(std::vector<SavedColumn> columns, const CellStyleSavePlan* style_plan) {
+  const auto written_xf = [style_plan](const SavedColumn& c) -> std::uint64_t {
+    if (c.merged_style) {
+      return std::uint64_t{1} << 32U;
+    }
+    if (!c.layout.has_style) {
+      return 0U;
+    }
+    return style_plan != nullptr ? style_plan->cell_xf_index(c.layout.style_xf) : c.layout.style_xf;
+  };
+  const auto same = [&](const SavedColumn& a, const SavedColumn& b) {
+    const ColumnLayout& x = a.layout;
+    const ColumnLayout& y = b.layout;
+    const bool x_width = HasExplicitColumnWidth(x);
+    return x_width == HasExplicitColumnWidth(y) &&
+           (!x_width || (x.width == y.width && x.custom_width == y.custom_width)) && written_xf(a) == written_xf(b) &&
+           x.hidden == y.hidden && x.outline_level == y.outline_level && x.collapsed == y.collapsed &&
+           x.show_phonetic == y.show_phonetic;
+  };
+  std::vector<SavedColumn> out;
+  out.reserve(columns.size());
+  for (SavedColumn& column : columns) {
+    SavedColumn* last = out.empty() ? nullptr : &out.back();
+    if (last != nullptr && last->layout.first <= last->layout.last && column.layout.first <= column.layout.last &&
+        static_cast<std::uint64_t>(last->layout.last) + 1U == column.layout.first && same(*last, column)) {
+      last->layout.last = column.layout.last;
+    } else {
+      out.push_back(std::move(column));
+    }
+  }
+  return out;
+}
+
 // The union of `spans`, ascending and disjoint.
 std::vector<std::pair<std::uint32_t, std::uint32_t>> SpanUnion(
     std::vector<std::pair<std::uint32_t, std::uint32_t>> spans) {
@@ -897,7 +932,7 @@ std::vector<SavedColumn> saved_columns(const Sheet& sheet, const CellStyleSavePl
     for (const ColumnLayout& span : spans) {
       out.push_back(SavedColumn{span, false});
     }
-    return out;
+    return JoinEqualColumns(std::move(out), style_plan);
   }
   // Appends the pieces of `span` over columns [first, last]; those inside `formatted` carry the axis format, the
   // others are written only when `outside` holds.
@@ -946,7 +981,7 @@ std::vector<SavedColumn> saved_columns(const Sheet& sheet, const CellStyleSavePl
   if (next < Sheet::kMaxCols) {
     add_pieces(ColumnLayout{}, next, Sheet::kMaxCols - 1U, false);
   }
-  return out;
+  return JoinEqualColumns(std::move(out), style_plan);
 }
 
 std::vector<std::pair<std::uint32_t, std::uint32_t>> merge_format_rows(const Sheet& sheet,
