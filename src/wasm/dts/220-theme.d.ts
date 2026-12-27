@@ -33,16 +33,16 @@ export interface ThemeScriptFont {
 export interface ThemeColors {
   /** Where the theme came from: the theme part, or the default theme when the part is absent or unparseable. */
   readonly source: ThemeSource;
-  /** The 12 scheme colours as 0xFFRRGGBB in `a:clrScheme` order: dk1, lt1, dk2, lt2, accent1 to accent6, hlink,
-   *  folHlink. This is not the order of a colour's theme index, which swaps the first two pairs (0 = lt1, 1 = dk1, 2 =
-   *  lt2, 3 = dk2). */
-  readonly colors: readonly number[];
+  /** The 12 scheme colours as `Color` values, each an RGB colour with alpha FF, in `a:clrScheme` order: dk1, lt1, dk2,
+   *  lt2, accent1 to accent6, hlink, folHlink. This is not the order of a colour's theme index, which swaps the first
+   *  two pairs (0 = lt1, 1 = dk1, 2 = lt2, 3 = dk2). A value read here passes to `Workbook.setThemeColors` unchanged. */
+  readonly colors: readonly Color[];
 }
 
 /** Argument of `Workbook.setThemeColors`: the 12 scheme colours, each a {@link ColorInput} (an RGB colour). */
 export interface ThemeColorsInput {
   /** The 12 scheme colours in `a:clrScheme` order: dk1, lt1, dk2, lt2, accent1 to accent6, hlink, folHlink. Each is an
-   *  RGB colour. */
+   *  RGB colour; its alpha is ignored. */
   colors: readonly ColorInput[];
 }
 

@@ -50,7 +50,7 @@ class ThemeTests(unittest.TestCase):
         self.assertTrue(fonts.minor_latin)
 
     def test_set_theme_colors_roundtrip(self) -> None:
-        colors = [0xFF000000 | (0x112233 * (i + 1) & 0xFFFFFF) for i in range(12)]
+        colors = [Color(kind=_RGB_KIND, argb=0xFF000000 | (0x112233 * (i + 1) & 0xFFFFFF)) for i in range(12)]
         with Workbook.create_default() as wb:
             wb.set_theme_colors(ThemeColorsInput(colors=colors))
             theme = wb.get_theme_colors()
@@ -59,6 +59,27 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(theme.source, ThemeSource.PART)
         self.assertEqual(theme.colors, colors)
 
+    def test_theme_colors_are_rgb_colours_with_the_alpha_ignored(self) -> None:
+        with Workbook.create_default() as wb:
+            for color in wb.get_theme_colors().colors:
+                self.assertEqual(color.kind, _RGB_KIND)
+                self.assertEqual(color.argb >> 24, 0xFF)
+            colors: list = ["#000000"] * 12
+            colors[3] = "#80123456"
+            colors[4] = Color(kind=_RGB_KIND, argb=0x00ABCDEF)
+            wb.set_theme_colors(ThemeColorsInput(colors=colors))
+            read = wb.get_theme_colors().colors
+            self.assertEqual(read[0], Color(kind=_RGB_KIND, argb=0xFF000000))
+            self.assertEqual(read[3], Color(kind=_RGB_KIND, argb=0xFF123456))
+            self.assertEqual(read[4], Color(kind=_RGB_KIND, argb=0xFFABCDEF))
+            with self.assertRaisesRegex(TypeError, r"colors\.colors\[0\] must be a colour string or a Color"):
+                wb.set_theme_colors(ThemeColorsInput(colors=[0xFF000000] * 12))
+            with self.assertRaisesRegex(TypeError, r"colors\.colors\[4\] must be an RGB colour"):
+                wb.set_theme_colors(
+                    ThemeColorsInput(colors=[*colors[:4], Color(kind=_THEME_KIND, theme=3), *colors[5:]])
+                )
+            self.assertEqual(wb.get_theme_colors().colors, read)
+
     def test_set_theme_fonts_roundtrip(self) -> None:
         fonts = ThemeFonts("Arial", "MS Gothic", "Verdana", "Meiryo")
         with Workbook.create_default() as wb:
@@ -66,7 +87,7 @@ class ThemeTests(unittest.TestCase):
             self.assertEqual(wb.get_theme_fonts(), fonts)
 
     def test_reset_theme_returns_to_default(self) -> None:
-        colors = [0xFF000000 | (0x112233 * (i + 1) & 0xFFFFFF) for i in range(12)]
+        colors = [Color(kind=_RGB_KIND, argb=0xFF000000 | (0x112233 * (i + 1) & 0xFFFFFF)) for i in range(12)]
         with Workbook.create_default() as wb:
             wb.reset_theme()
             self.assertEqual(wb.get_theme_colors().source, ThemeSource.DEFAULT)
@@ -84,11 +105,11 @@ class ThemeTests(unittest.TestCase):
             self.assertEqual(rgb.argb, 0xFF123456)
             self.assertEqual(rgb.resolution, ColorResolution.EXACT)
 
-            colors = [0xFF000000 + i * 0x010101 for i in range(12)]
+            colors = [Color(kind=_RGB_KIND, argb=0xFF000000 + i * 0x010101) for i in range(12)]
             wb.set_theme_colors(ThemeColorsInput(colors=colors))
             # Theme index 1 is dk1, which is clrScheme slot 0.
             theme = wb.resolve_color(Color(kind=_THEME_KIND, theme=1), ColorContext.FONT)
-            self.assertEqual(theme.argb, colors[0])
+            self.assertEqual(theme.argb, colors[0].argb)
             self.assertEqual(theme.resolution, ColorResolution.EXACT)
 
             auto_font = wb.resolve_color(Color(kind=_AUTO_KIND), ColorContext.FONT)

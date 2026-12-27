@@ -614,7 +614,7 @@ class SingletonRemovalTests(SurfaceTestCase):
 
     def test_reset_theme_restores_the_default_theme(self) -> None:
         with Workbook.create_default() as wb:
-            wb.set_theme_colors(ThemeColorsInput(colors=[0xFF000000 | i for i in range(12)]))
+            wb.set_theme_colors(ThemeColorsInput(colors=[f"#0000{i:02X}" for i in range(12)]))
             self.assertEqual(wb.get_theme_colors().source, ThemeSource.PART)
             wb.reset_theme()
             self.assertEqual(wb.get_theme_colors().source, ThemeSource.DEFAULT)

@@ -48,7 +48,7 @@
       "message": "Workbook.setThemeColors colors.colors[0] must not be null",
       "py": {
         "call": "set_theme_colors",
-        "message": "Workbook.set_theme_colors colors.colors[0] must be an integer"
+        "message": "Workbook.set_theme_colors colors.colors[0] must be a colour string or a Color"
       }
     },
     {

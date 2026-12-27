@@ -32,7 +32,7 @@ export function registerThemeStyles(Module, test) {
       const c = wb.getThemeColors();
       assert.equal(c.source, SOURCE_DEFAULT);
       assert.equal(c.colors.length, 12);
-      assert.equal(c.colors[4], ACCENT1_DEFAULT);
+      assert.deepEqual(c.colors[4], themeColor(ACCENT1_DEFAULT));
       const f = wb.getThemeFonts();
       assert.deepEqual(Object.keys(f).sort(), ['majorEastAsian', 'majorLatin', 'minorEastAsian', 'minorLatin']);
       assert.equal(f.majorLatin, 'Aptos Display');
@@ -54,7 +54,7 @@ export function registerThemeStyles(Module, test) {
       });
       const live = wb.getThemeColors();
       assert.equal(live.source, SOURCE_PART);
-      assert.deepEqual(live.colors, colors);
+      assert.deepEqual(live.colors, colors.map(themeColor));
       assert.equal(wb.getThemeFonts().majorLatin, 'Arial');
 
       const saved = wb.save();
@@ -62,7 +62,7 @@ export function registerThemeStyles(Module, test) {
       try {
         const c = reloaded.getThemeColors();
         assert.equal(c.source, SOURCE_PART);
-        assert.deepEqual(c.colors, colors);
+        assert.deepEqual(c.colors, colors.map(themeColor));
         const f = reloaded.getThemeFonts();
         assert.equal(f.minorLatin, 'Verdana');
         assert.equal(f.minorEastAsian, 'MS Mincho');
@@ -82,7 +82,7 @@ export function registerThemeStyles(Module, test) {
       wb.resetTheme();
       const t = wb.getThemeColors();
       assert.equal(t.source, SOURCE_DEFAULT);
-      assert.equal(t.colors[4], ACCENT1_DEFAULT);
+      assert.equal(t.colors[4].argb, ACCENT1_DEFAULT);
 
       const saved = wb.save();
       assert.equal(Buffer.from(saved).includes('xl/theme/theme1.xml'), false);
@@ -113,7 +113,7 @@ export function registerThemeStyles(Module, test) {
       assert.equal(fromDefault.argb, ACCENT1_DEFAULT);
       assert.equal(fromDefault.resolution, RESOLUTION_DEFAULT_THEME);
 
-      wb.setThemeColors(wb.getThemeColors().colors.map(themeColor));
+      wb.setThemeColors(wb.getThemeColors().colors);
       const lighter = wb.resolveColor(themeSpec(4, 0.4), CONTEXT_FILL_FG);
       assert.equal(lighter.argb, 0xff44b3e1);
       assert.equal(lighter.resolution, RESOLUTION_EXACT);

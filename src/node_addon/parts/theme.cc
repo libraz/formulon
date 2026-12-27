@@ -28,7 +28,10 @@ Napi::Value Workbook::GetThemeColors(const Napi::CallbackInfo& info) {
   }
   Napi::Array arr = Napi::Array::New(env, kThemeColorCount);
   for (uint32_t i = 0; i < kThemeColorCount; ++i) {
-    arr.Set(i, Napi::Number::New(env, colors.argb[i]));
+    fm_color_t color{};
+    color.kind = FM_COLOR_KIND_RGB;
+    color.argb = colors.argb[i];
+    arr.Set(i, ColorSpecToJs(env, color));
   }
   Napi::Object out = Napi::Object::New(env);
   out.Set("source", Napi::Number::New(env, source));

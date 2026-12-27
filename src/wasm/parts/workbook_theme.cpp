@@ -75,7 +75,10 @@ emscripten::val JsWorkbook::getThemeColors() const {
   }
   emscripten::val list = emscripten::val::array();
   for (uint32_t i = 0; i < std::size(colors.argb); ++i) {
-    list.set(i, colors.argb[i]);
+    fm_color_t color{};
+    color.kind = FM_COLOR_KIND_RGB;
+    color.argb = colors.argb[i];
+    list.set(i, js_color_spec(color));
   }
   emscripten::val o = emscripten::val::object();
   o.set("source", source);

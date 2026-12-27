@@ -560,26 +560,25 @@ class ThemeScriptFont:
 
 @dataclass(frozen=True)
 class ThemeColors:
-    """The theme's 12 scheme colours as ``0xFFRRGGBB`` values in ``a:clrScheme`` order."""
+    """The theme's 12 scheme colours as RGB :class:`Color` values in ``a:clrScheme`` order."""
 
     #: Where the theme came from: the theme part, or the default theme when the part is absent or unparseable.
     source: ThemeSource
-    #: The 12 scheme colours as 0xFFRRGGBB in ``a:clrScheme`` order: dk1, lt1, dk2, lt2, accent1 to accent6, hlink,
-    #: folHlink. This is not the order of a colour's theme index, which swaps the first two pairs (0 = lt1, 1 = dk1, 2 =
-    #: lt2, 3 = dk2).
-    colors: List[int]
+    #: The 12 scheme colours, each an RGB colour with alpha FF, in ``a:clrScheme`` order: dk1, lt1, dk2, lt2, accent1 to
+    #: accent6, hlink, folHlink. This is not the order of a colour's theme index, which swaps the first two pairs (0 =
+    #: lt1, 1 = dk1, 2 = lt2, 3 = dk2).
+    colors: List[Color]
 
 
 @dataclass
 class ThemeColorsInput:
-    """The 12 scheme colours :meth:`Workbook.set_theme_colors` writes, as ``0xFFRRGGBB`` values in
-    ``a:clrScheme`` order (alpha ignored). A :class:`ThemeColors` read back is accepted in its place; its
-    ``source`` is ignored.
+    """The 12 scheme colours :meth:`Workbook.set_theme_colors` writes, in ``a:clrScheme`` order. A
+    :class:`ThemeColors` read back is accepted in its place; its ``source`` is ignored.
     """
 
     #: The 12 scheme colours in ``a:clrScheme`` order: dk1, lt1, dk2, lt2, accent1 to accent6, hlink, folHlink. Each is
-    #: an RGB colour.
-    colors: Sequence[int]
+    #: an RGB colour (:data:`ColorInput`); its alpha is ignored.
+    colors: Sequence[ColorInput]
 
 
 @dataclass(frozen=True)

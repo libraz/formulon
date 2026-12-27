@@ -513,7 +513,7 @@ from ._pivot_records import (  # noqa: F401 -- re-exported: the package and the 
     PivotStyleOptions,
     PivotWorksheetSource,
 )
-from ._scalar_inputs import civil_datetime
+from ._scalar_inputs import civil_datetime, color_input
 from ._sheet_settings import (  # noqa: F401 -- re-exported: the package and the handle modules import them from here
     ChartsheetProtection,
     ChartsheetProtectionInput,
@@ -4353,24 +4353,33 @@ class Workbook(_NoCopy):
             _check(LIB.fm_workbook_get_theme_colors(h, colors_ptr, source_ptr))
             return ThemeColors(
                 source=ThemeSource(LIB.read_i32(source_ptr)),
-                colors=list(struct.unpack("<12I", LIB.read_bytes(colors_ptr + S.THEME_COLORS.offsets["argb"][1], 48))),
+                colors=[
+                    Color(kind=ColorKind.RGB, argb=argb)
+                    for argb in struct.unpack(
+                        "<12I", LIB.read_bytes(colors_ptr + S.THEME_COLORS.offsets["argb"][1], 48)
+                    )
+                ],
             )
 
     def set_theme_colors(self, colors: Union[ThemeColorsInput, ThemeColors]) -> None:
         """Replace the theme's 12 scheme colours (``a:clrScheme`` order; alpha ignored).
 
-        A :class:`ThemeColors` read back is accepted; its ``source`` is ignored.
+        Each colour is a :data:`ColorInput` naming an RGB colour; its alpha is ignored. A :class:`ThemeColors` read
+        back is accepted; its ``source`` is ignored.
 
         Raises:
-          TypeError: when ``colors`` is not one of the two record types, or ``colors.colors`` or one of its
-            elements is ``None``.
+          TypeError: when ``colors`` is not one of the two record types, or an element of ``colors.colors`` is not a
+            colour string or a :class:`Color`, or is a colour of another kind than RGB.
         """
         _require_record(colors, (ThemeColorsInput, ThemeColors), "colors", "ThemeColorsInput")
         h = self._require()
+        values = []
         for i, c in enumerate(colors.colors):
-            if c is None:
-                raise TypeError(_argument_message(f"colors.colors[{i}]", "must be an integer"))
-        values = [_uint(c, "colors") for c in colors.colors]
+            path = f"colors.colors[{i}]"
+            color = color_input(c, path)
+            if color.kind != ColorKind.RGB:
+                raise TypeError(_argument_message(path, "must be an RGB colour"))
+            values.append(_uint(color.argb, f"{path}.argb"))
         if len(values) != 12:
             raise ValueError(_argument_message("colors.colors", "must hold 12 entries"))
         with _ArgScope() as scope:

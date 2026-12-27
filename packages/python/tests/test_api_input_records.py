@@ -581,10 +581,10 @@ class ThemeInputTests(unittest.TestCase):
     def test_theme_colors_take_the_record_the_getter_returns(self) -> None:
         with Workbook.create_default() as wb:
             colors = list(wb.get_theme_colors().colors)
-            colors[4] = 0xFF123456
+            colors[4] = "#123456"
             wb.set_theme_colors(formulon.ThemeColorsInput(colors=colors))
             read = wb.get_theme_colors()
-            self.assertEqual(read.colors[4], 0xFF123456)
+            self.assertEqual(read.colors[4], formulon.Color(kind=formulon.ColorKind.RGB, argb=0xFF123456))
             wb.set_theme_colors(read)
             self.assertEqual(wb.get_theme_colors().colors, read.colors)
             with self.assertRaises(TypeError):

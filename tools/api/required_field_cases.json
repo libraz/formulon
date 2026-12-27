@@ -47036,7 +47036,29 @@
       ],
       "case": "null",
       "message": "Workbook.setThemeColors colors.colors[0].kind is required",
-      "py": null
+      "py": {
+        "call": "Workbook.set_theme_colors",
+        "position": 0,
+        "keys": [
+          "colors",
+          0,
+          "kind"
+        ],
+        "records": [
+          {
+            "at": [],
+            "record": "ThemeColorsInput"
+          },
+          {
+            "at": [
+              "colors",
+              0
+            ],
+            "record": "Color"
+          }
+        ],
+        "message": "Workbook.set_theme_colors colors.colors[0].kind is required"
+      }
     },
     {
       "id": "Workbook.setThemeColors colors.colors[0].kind (omit)",

@@ -873,9 +873,7 @@ test('round trip: every reshaped setter takes what its getter returns', async ()
       (v) => wb.setThemeScriptFont(v),
     );
     const colors = wb.getThemeColors();
-    wb.setThemeColors({
-      colors: colors.colors.map((value) => `#${(value >>> 0).toString(16).toUpperCase().padStart(8, '0')}`),
-    });
+    wb.setThemeColors(colors);
     assert.deepEqual(wb.getThemeColors().colors, colors.colors);
     wb.setDefinedName({ name: 'Rate', formula: 'Sheet1!$A$1', scope: 0, comment: 'c', hidden: true });
     same(

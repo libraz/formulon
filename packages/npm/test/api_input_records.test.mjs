@@ -467,7 +467,15 @@ describe('a record a getter returns is accepted by the matching setter', () => {
       );
       assert.deepEqual(wb.getThemeColors().colors, before);
       wb.setThemeColors({ colors: scheme(4, { kind: f.ColorKind.Rgb, argb: 0xff123456 }) });
-      assert.equal(wb.getThemeColors().colors[4] >>> 0, 0xff123456);
+      assert.deepEqual(wb.getThemeColors().colors[4], {
+        kind: f.ColorKind.Rgb,
+        argb: 0xff123456,
+        theme: 0,
+        tint: 0,
+        indexed: 0,
+      });
+      wb.setThemeColors({ colors: scheme(4, '#80ABCDEF') });
+      assert.equal(wb.getThemeColors().colors[4].argb, 0xffabcdef);
     });
   });
 

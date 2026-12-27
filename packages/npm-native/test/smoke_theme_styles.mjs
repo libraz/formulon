@@ -15,7 +15,7 @@ test('getThemeColors / getThemeFonts read the default theme of a fresh workbook'
     assert.equal(typeof fonts.majorLatin, 'string');
     assert.equal(typeof fonts.minorEastAsian, 'string');
     assert.ok(fonts.minorLatin.length > 0);
-    assert.equal(theme.colors[4] >>> 0, DEFAULT_ACCENT1 >>> 0);
+    assert.equal(theme.colors[4].argb, DEFAULT_ACCENT1 >>> 0);
   } finally {
     wb.dispose();
   }
@@ -35,7 +35,10 @@ test('setThemeColors and setThemeFonts round-trip through their getters', async 
     });
     const theme = wb.getThemeColors();
     assert.equal(theme.source, 0);
-    assert.deepEqual(theme.colors, colors);
+    assert.deepEqual(
+      theme.colors,
+      colors.map((argb) => ({ kind: 1, argb, theme: 0, tint: 0, indexed: 0 })),
+    );
     assert.deepEqual(wb.getThemeFonts(), {
       majorLatin: 'Aptos Display',
       majorEastAsian: 'Yu Gothic',
@@ -61,7 +64,7 @@ test('resetTheme returns an edited theme to the default', async () => {
     wb.resetTheme();
     const theme = wb.getThemeColors();
     assert.equal(theme.source, 1);
-    assert.equal(theme.colors[4] >>> 0, DEFAULT_ACCENT1 >>> 0);
+    assert.equal(theme.colors[4].argb, DEFAULT_ACCENT1 >>> 0);
 
     const saved = wb.save();
     assert.equal(Buffer.from(saved).includes('xl/theme/theme1.xml'), false);
