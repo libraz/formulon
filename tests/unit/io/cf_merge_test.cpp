@@ -1103,12 +1103,14 @@ INSTANTIATE_TEST_SUITE_P(Cases, CfSqrefJoinFixture, ::testing::ValuesIn(JoinFixt
                            return std::string(param_info.param.name);
                          });
 
-// The swap applies on every load, so a saved and reloaded block alternates between two orders.
+// The swap applies on every load, so a saved and reloaded block alternates between two orders. The data bar has no
+// axis, so it saves without an x14 link.
 TEST(CfSqrefLead, AReloadedSaveTradesBack) {
   for (const std::size_t colours : {0U, 2U, 3U}) {
     Workbook wb = Book();
-    AddBlock(wb, "B2 B3",
-             {colours == 0U ? LeadRule(LeadKind::DataBar, 1) : LeadRule(LeadKind::ColourScale, 1, colours)});
+    cf::CFRule bar = LeadRule(LeadKind::DataBar, 1);
+    bar.data_bar->axis_position = cf::DataBarAxisPosition::None;
+    AddBlock(wb, "B2 B3", {colours == 0U ? bar : LeadRule(LeadKind::ColourScale, 1, colours)});
     ASSERT_EQ(Merged(wb), (Rules{"p1 B3 B2"})) << colours;
 
     auto xlsx_bytes = write_ooxml(wb);
