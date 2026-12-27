@@ -49,9 +49,10 @@ struct FormulaCellUpdate {
   std::string formula;
 };
 
-/// The formula cells of `sheet` that `transform` rewrites, in row-major order,
-/// with their rewritten text. Nothing is written to the sheet.
-std::vector<FormulaCellUpdate> rewritten_formula_cells(const Sheet& sheet, const parser::RefTransform& transform);
+/// The formula cells of `sheet` that `transform` rewrites, with their rewritten text: in (row, col) order for a
+/// transform that names the defined-name spellings it requires (`required_name_references`), else in the cell
+/// store's order. Nothing is written to the sheet.
+std::vector<FormulaCellUpdate> rewritten_formula_cells(Sheet& sheet, const parser::RefTransform& transform);
 
 /// The names of `sheets` in order, as views into the sheets.
 std::vector<std::string_view> sheet_name_views(const std::vector<Sheet>& sheets);

@@ -53,6 +53,10 @@ namespace formulon {
 
 class Arena;
 
+namespace parser {
+class AstNode;
+}  // namespace parser
+
 /// The sheet type a workbook's `<sheet>` entry points at. Opaque sheets are
 /// classified by their workbook-relationship type; every other sheet is a
 /// worksheet.
@@ -99,6 +103,18 @@ class EnumerationRevision {
 
  private:
   std::atomic<std::uint64_t> value_{0};
+};
+
+/// Name mentions of a sheet's formula cells (`Sheet::formula_cells_mentioning`): postings keyed
+/// `(row << 32) | col` under the narrow fold and the wide key that `sheet_names::write_collides` compares.
+struct FormulaMentionIndex {
+  std::unordered_map<std::string, std::vector<std::uint64_t>> fold;
+  std::unordered_map<std::string, std::vector<std::uint64_t>> wide;
+  // Formula cells that did not parse when indexed.
+  std::vector<std::uint64_t> unparsed;
+  // Cells to index before the next lookup, and the count queued since the index was built.
+  std::vector<std::uint64_t> pending;
+  std::size_t requeued = 0;
 };
 
 /// Sheet members whose copy is not a plain member-wise copy. Each one carries
@@ -156,6 +172,15 @@ struct SpillTablePtr : std::unique_ptr<SpillTable> {
   SpillTablePtr(SpillTablePtr&&) noexcept = default;
   SpillTablePtr& operator=(SpillTablePtr&&) noexcept = default;
   using std::unique_ptr<SpillTable>::operator=;
+};
+
+/// Lazily built name-mention index; a copy starts without one (the next lookup builds it).
+struct MentionIndexPtr : std::unique_ptr<FormulaMentionIndex> {
+  MentionIndexPtr() = default;
+  MentionIndexPtr(const MentionIndexPtr&) noexcept;
+  MentionIndexPtr(MentionIndexPtr&&) noexcept = default;
+  MentionIndexPtr& operator=(MentionIndexPtr&&) noexcept = default;
+  using std::unique_ptr<FormulaMentionIndex>::operator=;
 };
 
 /// Pivot tables; a copy clones each one without its cached result.
@@ -654,6 +679,22 @@ class Sheet {
 
   /// True when any cell of the sheet holds formula text.
   bool has_formula_cells() const;
+  /// How many cells of the sheet hold formula text.
+  std::size_t formula_cell_count() const;
+
+  /// Parses a formula cell into `arena`; nullptr when it does not parse. Every caller passes the same parser.
+  using FormulaCellParser = const parser::AstNode* (*)(const Cell& cell, Arena& arena);
+  /// Lists into `out` the name spellings a parsed formula mentions. Every caller passes the same lister.
+  using NameMentionLister = void (*)(const parser::AstNode& root, std::vector<std::string_view>& out);
+  /// The formula cells, in (row, col) order and distinct, whose parse `list` reports mentioning a spelling that
+  /// `sheet_names::write_collides` with one of `names`, and with `with_unparsed` every one `parse` cannot read.
+  /// May hold more: a cell rewritten or cleared since it was indexed keeps its old postings, so a caller re-tests
+  /// each. The first lookup builds the index; a structural edit or a copy drops it. Only write paths under the
+  /// workbook's compound lock look it up, never a recalc.
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> formula_cells_mentioning(const std::vector<std::string>& names,
+                                                                                bool with_unparsed,
+                                                                                FormulaCellParser parse,
+                                                                                NameMentionLister list);
 
   /// Number of stored cells and style-run columns, plus spill phantoms on
   /// neither.
@@ -1784,6 +1825,10 @@ class Sheet {
   /// Caller must hold `spill_mutex_`.
   void index_formula_cell_locked(std::uint32_t row, std::uint32_t col, bool has_formula);
 
+  /// Queues `(row, col)` for re-listing in a built mention index; past one queued cell per formula cell the index is
+  /// dropped instead. Caller must hold `spill_mutex_`.
+  void requeue_formula_mentions_locked(std::uint32_t row, std::uint32_t col);
+
   /// Rebuilds `formula_cells_` from `rows_`. Caller must hold `spill_mutex_`.
   void rebuild_formula_index_locked();
 
@@ -1808,6 +1853,8 @@ class Sheet {
   // `(col << 32) | row` so a rectangle query walks one ordered row interval
   // per column. Guarded by `spill_mutex_` together with `rows_`.
   std::set<std::uint64_t> formula_cells_;
+  // Name mentions of the cells in `formula_cells_`, null until the first lookup. Guarded by `spill_mutex_`.
+  sheet_copy::MentionIndexPtr formula_mentions_;
   // Bumped by every mutator while `spill_mutex_` is held, but read without
   // it (see `cell_enumeration_revision()`), so the type carries the
   // synchronisation the accessor cannot.

@@ -458,6 +458,30 @@ std::vector<std::size_t> defined_names_maybe_referencing(const DefinedNameTable&
   return std::vector<std::size_t>(found.begin(), found.end());
 }
 
+std::vector<std::pair<std::uint32_t, std::uint32_t>> formula_cells_maybe_referencing(
+    Sheet& sheet, const std::vector<std::string>& names, bool with_unparsed) {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> cells =
+      sheet.formula_cells_mentioning(names, with_unparsed, &cell_formula_root, &list_name_mentions);
+#ifndef NDEBUG
+  if (sheet.formula_cell_count() <= kScanCheckEntries) {
+    Arena arena;
+    for (const auto& [row, row_cells] : sheet.rows()) {
+      for (const auto& [col, cell] : row_cells) {
+        if (cell.formula_text.empty()) {
+          continue;
+        }
+        const parser::AstNode* root = cell_formula_root(cell, arena);
+        if (root == nullptr ? with_unparsed : references_any_name(*root, names)) {
+          [[maybe_unused]] const std::pair<std::uint32_t, std::uint32_t> at{row, static_cast<std::uint32_t>(col)};
+          assert(std::binary_search(cells.begin(), cells.end(), at) && "the mention index misses a cell");
+        }
+      }
+    }
+  }
+#endif
+  return cells;
+}
+
 namespace {
 
 #ifndef NDEBUG
@@ -677,11 +701,31 @@ std::vector<std::string> collect_affected_names_referencing_sheet(const DefinedN
 
 }  // namespace
 
+void reindex_formulas_referencing_any_name(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
+                                           const Workbook& workbook, const std::vector<std::string>& names) {
+  Arena cycle_arena;
+  TakenCycleState cycle_state = take_cycle_state(sheets, mutator, workbook, cycle_arena);
+  Arena parser_arena;
+  for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
+    Sheet& sheet = sheets[sheet_idx];
+    for (const auto& [row, col] : formula_cells_maybe_referencing(sheet, names, false)) {
+      const Cell* cell = sheet.cell_at(row, col);
+      if (cell == nullptr || cell->formula_text.empty()) {
+        continue;
+      }
+      const parser::AstNode* root = cell_formula_root(*cell, parser_arena);
+      if (root != nullptr && references_any_name(*root, names)) {
+        reindex_formula_cell(sheet, sheet_idx, row, col, *root, mutator, workbook);
+      }
+    }
+  }
+  restore_cycle_state(sheets, mutator, std::move(cycle_state));
+}
+
 void reindex_formulas_referencing_name(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                                        const Workbook& workbook, std::string_view changed_name) {
-  const std::vector<std::string> affected = collect_affected_names(workbook.defined_name_table(), changed_name);
-  reindex_formulas_if(sheets, mutator, workbook,
-                      [&](const parser::AstNode& root) { return references_any_name(root, affected); });
+  reindex_formulas_referencing_any_name(sheets, mutator, workbook,
+                                        collect_affected_names(workbook.defined_name_table(), changed_name));
 }
 
 void reindex_formulas_referencing_sheet(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,

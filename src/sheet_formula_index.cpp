@@ -1,17 +1,25 @@
 //
 // The formula-cell index of `Sheet`: the ordered set of formula cells kept
 // beside the cell store, its range and array-block queries, and its
-// rebuild and shift under row and column edits.
+// rebuild and shift under row and column edits; and the name-mention index
+// over those cells, built by its first lookup and dropped by a structural edit.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <memory>
+#include <optional>
 #include <set>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "cell.h"
 #include "sheet.h"
+#include "sheet_name.h"
+#include "utils/arena.h"
 #include "utils/index_sort.h"
 
 namespace formulon {
@@ -19,6 +27,11 @@ namespace formulon {
 bool Sheet::has_formula_cells() const {
   const ReadLock guard(*this);
   return !formula_cells_.empty();
+}
+
+std::size_t Sheet::formula_cell_count() const {
+  const ReadLock guard(*this);
+  return formula_cells_.size();
 }
 
 namespace {
@@ -33,6 +46,19 @@ std::uint32_t formula_key_row(std::uint64_t key) noexcept {
 
 std::uint32_t formula_key_col(std::uint64_t key) noexcept {
   return static_cast<std::uint32_t>(key >> 32U);
+}
+
+// A mention posting's key, `(row << 32) | col`, so that sorting the keys orders the cells by row, then column.
+std::uint64_t mention_cell_key(std::uint32_t row, std::uint32_t col) noexcept {
+  return (static_cast<std::uint64_t>(row) << 32U) | col;
+}
+
+std::uint32_t mention_key_row(std::uint64_t key) noexcept {
+  return static_cast<std::uint32_t>(key >> 32U);
+}
+
+std::uint32_t mention_key_col(std::uint64_t key) noexcept {
+  return static_cast<std::uint32_t>(key & 0xFFFFFFFFU);
 }
 
 // Hands `visit(row, col)` every key of `cells` inside the rectangle, column-major: one ordered interval per column,
@@ -144,9 +170,92 @@ std::vector<MergeRange> Sheet::array_blocks_in(std::uint32_t last_row, std::uint
 void Sheet::index_formula_cell_locked(std::uint32_t row, std::uint32_t col, bool has_formula) {
   if (has_formula) {
     formula_cells_.insert(formula_cell_key(row, col));
+    requeue_formula_mentions_locked(row, col);
   } else {
+    // A cleared cell keeps its postings; every lookup's caller re-tests the cell it is handed.
     formula_cells_.erase(formula_cell_key(row, col));
   }
+}
+
+void Sheet::requeue_formula_mentions_locked(std::uint32_t row, std::uint32_t col) {
+  FormulaMentionIndex* index = formula_mentions_.get();
+  if (index == nullptr) {
+    return;
+  }
+  // Each rewrite leaves its old postings behind; past one per formula cell, a rebuild costs less than carrying them.
+  if (++index->requeued > formula_cells_.size()) {
+    formula_mentions_.reset();
+    return;
+  }
+  index->pending.push_back(mention_cell_key(row, col));
+}
+
+std::vector<std::pair<std::uint32_t, std::uint32_t>> Sheet::formula_cells_mentioning(
+    const std::vector<std::string>& names, bool with_unparsed, FormulaCellParser parse, NameMentionLister list) {
+  const WriteLock guard(*this);
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> cells;
+  // A sheet without formulas, as every sheet is while a load installs its names, answers without building.
+  if (formula_cells_.empty()) {
+    return cells;
+  }
+  if (formula_mentions_ == nullptr) {
+    formula_mentions_ = std::make_unique<FormulaMentionIndex>();
+    formula_mentions_->pending.reserve(formula_cells_.size());
+    for (const std::uint64_t key : formula_cells_) {
+      formula_mentions_->pending.push_back(mention_cell_key(formula_key_row(key), formula_key_col(key)));
+    }
+  }
+  FormulaMentionIndex& index = *formula_mentions_;
+  const auto post = [](std::vector<std::uint64_t>& postings, std::uint64_t key) {
+    if (postings.empty() || postings.back() != key) {
+      postings.push_back(key);
+    }
+  };
+  Arena arena;
+  std::vector<std::string_view> mentions;
+  for (const std::uint64_t key : index.pending) {
+    const Cell* cell = cell_at_locked(mention_key_row(key), mention_key_col(key));
+    if (cell == nullptr || cell->formula_text.empty()) {
+      continue;
+    }
+    const parser::AstNode* root = parse(*cell, arena);
+    if (root == nullptr) {
+      index.unparsed.push_back(key);
+      continue;
+    }
+    mentions.clear();
+    list(*root, mentions);
+    for (const std::string_view mention : mentions) {
+      post(index.fold[collection_names::fold_key(mention)], key);
+      if (std::optional<std::string> wide = sheet_names::wide_key(mention); wide.has_value()) {
+        post(index.wide[std::move(*wide)], key);
+      }
+    }
+  }
+  index.pending.clear();
+
+  std::vector<std::uint64_t> found;
+  const auto gather = [&found](const auto& postings, const std::string& key) {
+    if (const auto it = postings.find(key); it != postings.end()) {
+      found.insert(found.end(), it->second.begin(), it->second.end());
+    }
+  };
+  for (const std::string& name : names) {
+    gather(index.fold, collection_names::fold_key(name));
+    if (const std::optional<std::string> wide = sheet_names::wide_key(name); wide.has_value()) {
+      gather(index.wide, *wide);
+    }
+  }
+  if (with_unparsed) {
+    found.insert(found.end(), index.unparsed.begin(), index.unparsed.end());
+  }
+  sort_by_index(found, [](std::uint64_t lhs, std::uint64_t rhs) { return lhs < rhs; });
+  found.erase(std::unique(found.begin(), found.end()), found.end());
+  cells.reserve(found.size());
+  for (const std::uint64_t key : found) {
+    cells.emplace_back(mention_key_row(key), mention_key_col(key));
+  }
+  return cells;
 }
 
 void Sheet::rebuild_formula_index_locked() {

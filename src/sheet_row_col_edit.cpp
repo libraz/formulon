@@ -644,6 +644,8 @@ void Sheet::shift_sheet_metadata(const StructuralEdit& edit) {
 void Sheet::finalize_structural_edit_locked(const StructuralEdit& edit) {
   clear_committed_spills_locked();
   shift_formula_index_locked(edit);
+  // Mention postings are keyed by position; the next lookup rebuilds them.
+  formula_mentions_.reset();
 #ifndef NDEBUG
   const std::set<std::uint64_t> shifted = formula_cells_;
   rebuild_formula_index_locked();

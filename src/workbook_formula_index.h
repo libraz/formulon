@@ -92,6 +92,11 @@ inline constexpr std::size_t kScanCheckEntries = 256;
 /// `DefinedNameTable::BodyReadScope`.
 std::vector<std::size_t> defined_names_maybe_referencing(const DefinedNameTable& defined_names,
                                                          const std::vector<std::string>& names);
+/// The formula cells of `sheet`, in (row, col) order, that may reference one of `names` as
+/// `references_any_name` reads them, and with `with_unparsed` every one `cell_formula_root` cannot read; every
+/// cell it would accept is among them (`Sheet::formula_cells_mentioning`).
+std::vector<std::pair<std::uint32_t, std::uint32_t>> formula_cells_maybe_referencing(
+    Sheet& sheet, const std::vector<std::string>& names, bool with_unparsed);
 
 // The local names of the sheet at `removed_index` that survive its removal
 // as `[0]!Name`: those a surviving owner (another sheet's cells, CF and DV
@@ -105,18 +110,25 @@ std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vect
                                                                  std::size_t removed_index,
                                                                  const std::vector<std::string>& extra_formulas);
 
+// Re-registers and dirties the formula cell at `(row, col)` of the sheet at `sheet_idx`, parsed as `root`.
+inline void reindex_formula_cell(Sheet& sheet, std::size_t sheet_idx, std::uint32_t row, std::uint32_t col,
+                                 const parser::AstNode& root, const eval::RecalcEngine::LockedMutator& mutator,
+                                 const Workbook& workbook) {
+  const eval::CellNodeId node{static_cast<std::uint16_t>(sheet_idx), row, col};
+  // No-op when `(row, col)` is not a spill anchor.
+  sheet.clear_spill(row, col);
+  mutator.register_formula(node, root, workbook);
+  mutator.mark_dirty(node);
+}
+
 // Re-registers and dirties only the formula cells whose value can change
-// when `changed_name` (and every name that transitively references it, per
-// `collect_affected_names`) is added, retargeted, or removed. Unlike
-// `reindex_all_formulas`, this leaves every unaffected formula's dep-graph
-// edges, cached value, and spill geometry untouched, so setting a print
-// area/print titles/unrelated name does not wipe spills workbook-wide or
-// force every formula to recompute. Shared by every scoped-reindex caller
-// (defined names, table structure) via `affected`, which tests the
-// already-parsed AST; the parse itself cannot be skipped for the unaffected
-// majority (no per-name/per-table dependent index exists in the recalc
-// engine to look this up directly), so cost is proportional to the
-// workbook's formula count regardless of how few are actually affected.
+// when a sheet or table that `affected` tests the already-parsed AST for is
+// added, renamed, or removed. Unlike `reindex_all_formulas`, this leaves
+// every unaffected formula's dep-graph edges, cached value, and spill
+// geometry untouched. Every formula cell is parsed and tested, so the cost is
+// proportional to the workbook's formula count; a change to defined names
+// goes through `reindex_formulas_referencing_any_name`, which visits only
+// the cells that may mention one.
 // Cycle registrations survive the re-registration; with iteration off the
 // spill state of their cells is recommitted, which leaves a spill that was
 // not cleared as it was.
@@ -137,16 +149,17 @@ void reindex_formulas_if(std::vector<Sheet>& sheets, const eval::RecalcEngine::L
         if (root == nullptr || !affected(*root)) {
           continue;
         }
-        const eval::CellNodeId node{static_cast<std::uint16_t>(sheet_idx), row, static_cast<std::uint32_t>(col)};
-        // No-op when `(row, col)` is not a spill anchor.
-        sheet.clear_spill(row, static_cast<std::uint32_t>(col));
-        mutator.register_formula(node, *root, workbook);
-        mutator.mark_dirty(node);
+        reindex_formula_cell(sheet, sheet_idx, row, static_cast<std::uint32_t>(col), *root, mutator, workbook);
       }
     }
   }
   restore_cycle_state(sheets, mutator, std::move(cycle_state));
 }
+
+// `reindex_formulas_if` over the cells that reference one of `names` as `references_any_name` reads them, visited
+// sheet by sheet in (row, col) order. Callers pass the names a change affects, closed over the bodies that use them.
+void reindex_formulas_referencing_any_name(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
+                                           const Workbook& workbook, const std::vector<std::string>& names);
 
 void reindex_formulas_referencing_name(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                                        const Workbook& workbook, std::string_view changed_name);

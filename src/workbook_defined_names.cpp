@@ -238,10 +238,9 @@ void Workbook::set_defined_names(std::vector<DefinedName> names) {
   if (changed.empty()) {
     return;
   }
-  const auto affected = close_affected_names(defined_names_, std::move(changed));
+  const std::vector<std::string> affected = close_affected_names(defined_names_, std::move(changed));
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  reindex_formulas_if(sheets_, mutator, *this,
-                      [&](const parser::AstNode& root) { return references_any_name(root, affected); });
+  reindex_formulas_referencing_any_name(sheets_, mutator, *this, affected);
 }
 
 Expected<void, Error> Workbook::set_defined_name(std::string name, std::string formula) {

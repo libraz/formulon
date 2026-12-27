@@ -173,6 +173,8 @@ namespace sheet_copy {
 
 SpillTablePtr::SpillTablePtr(const SpillTablePtr&) noexcept : std::unique_ptr<SpillTable>() {}
 
+MentionIndexPtr::MentionIndexPtr(const MentionIndexPtr&) noexcept : std::unique_ptr<FormulaMentionIndex>() {}
+
 RowStore::RowStore(const RowStore& other) : std::unordered_map<std::uint32_t, RowCells>() {
   reserve(other.size());
   for (const auto& [row, cells] : other) {
@@ -441,6 +443,7 @@ void Sheet::set_cell_formula_text(std::uint32_t row, std::uint32_t col, std::str
   if (Cell* cell = find_formula_cell(rows_, row, col); cell != nullptr && !formula.empty()) {
     cell->formula_text = std::move(formula);
     cell->tree = std::move(tree);
+    requeue_formula_mentions_locked(row, col);
   }
 }
 

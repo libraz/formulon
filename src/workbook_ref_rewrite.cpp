@@ -28,6 +28,7 @@
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "table.h"
+#include "utils/index_sort.h"
 #include "utils/strings.h"
 #include "workbook.h"
 #include "workbook_formula_index.h"
@@ -143,20 +144,62 @@ bool rewrite_name_body_in_place(std::string& text, const parser::RefTransform& t
   return true;
 }
 
-std::vector<FormulaCellUpdate> rewritten_formula_cells(const Sheet& sheet, const parser::RefTransform& transform) {
+namespace {
+
+// Appends the rewrite of the formula cell `cell` at `(row, col)` to `updates` when `transform` changes it.
+void collect_rewritten_cell(std::uint32_t row, std::uint32_t col, const Cell& cell,
+                            const parser::RefTransform& transform, std::vector<FormulaCellUpdate>& updates) {
+  if (cell.formula_text.empty() ||
+      (transform.filters_parsed_trees() && cell.tree != nullptr && !transform.may_rewrite(cell.tree->root()))) {
+    return;
+  }
+  FormulaRewriteResult result = rewrite_formula(cell.formula_text, transform);
+  if (result.changed) {
+    updates.push_back(FormulaCellUpdate{row, col, std::move(result.text)});
+  }
+}
+
+std::vector<FormulaCellUpdate> rewritten_formula_cells_by_scan(const Sheet& sheet,
+                                                               const parser::RefTransform& transform) {
   std::vector<FormulaCellUpdate> updates;
   for (const auto& [row, cells] : sheet.rows()) {
     for (const auto& [col, cell] : cells) {
-      if (cell.formula_text.empty() ||
-          (transform.filters_parsed_trees() && cell.tree != nullptr && !transform.may_rewrite(cell.tree->root()))) {
-        continue;
-      }
-      FormulaRewriteResult result = rewrite_formula(cell.formula_text, transform);
-      if (result.changed) {
-        updates.push_back(FormulaCellUpdate{row, col, std::move(result.text)});
-      }
+      collect_rewritten_cell(row, static_cast<std::uint32_t>(col), cell, transform, updates);
     }
   }
+  return updates;
+}
+
+}  // namespace
+
+std::vector<FormulaCellUpdate> rewritten_formula_cells(Sheet& sheet, const parser::RefTransform& transform) {
+  const std::vector<std::string>* names =
+      transform.filters_parsed_trees() ? transform.required_name_references() : nullptr;
+  if (names == nullptr) {
+    return rewritten_formula_cells_by_scan(sheet, transform);
+  }
+  // Only a cell that mentions a required spelling can change, or one that does not parse and so only the text
+  // rewrite reads.
+  std::vector<FormulaCellUpdate> updates;
+  for (const auto& [row, col] : formula_cells_maybe_referencing(sheet, *names, true)) {
+    if (const Cell* cell = sheet.cell_at(row, col); cell != nullptr) {
+      collect_rewritten_cell(row, col, *cell, transform, updates);
+    }
+  }
+#ifndef NDEBUG
+  if (sheet.formula_cell_count() <= kScanCheckEntries) {
+    std::vector<FormulaCellUpdate> scanned = rewritten_formula_cells_by_scan(sheet, transform);
+    sort_by_index(scanned, [](const FormulaCellUpdate& lhs, const FormulaCellUpdate& rhs) {
+      return lhs.row != rhs.row ? lhs.row < rhs.row : lhs.col < rhs.col;
+    });
+    assert(scanned.size() == updates.size() &&
+           std::equal(scanned.begin(), scanned.end(), updates.begin(),
+                      [](const FormulaCellUpdate& lhs, const FormulaCellUpdate& rhs) {
+                        return lhs.row == rhs.row && lhs.col == rhs.col && lhs.formula == rhs.formula;
+                      }) &&
+           "the rename walk over the mention index differs from the full scan");
+  }
+#endif
   return updates;
 }
 
