@@ -659,6 +659,31 @@ TEST(EnteredSpellingUnknownNames, ACallOfADefinedNameTakesItsSpelling) {
   EXPECT_EQ(wb.sheet(0).cell_at(3, 3)->cached_value.debug_to_string(), Value::number(6.0).debug_to_string());
 }
 
+// Mac Excel stores a defined name typed in another non-ASCII case in the definition's spelling (straße read as STRAẞE,
+// Ωm as ωm); an accent is another name.
+TEST(EnteredSpellingUnknownNames, ADefinedNameTakesItsSpellingUnderTheCollationFold) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_defined_name("stra\xC3\x9F"
+                                            "e",
+                                            "=12")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("\xCE\xA9m", "=15")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("ename", "=3")));
+  eval::EnteredSpellings spellings;
+  ExpectStoredInOrder(wb, spellings,
+                      {{false,
+                        "=STRA\xE1\xBA\x9E"
+                        "E*1",
+                        "=stra\xC3\x9F"
+                        "e*1"},
+                       {false, "=\xCF\x89m+1", "=\xCE\xA9m+1"},
+                       {false, "=ENAME+1", "=ename+1"},
+                       {false, "=\xC3\x89NAME+1", "=\xC3\x89NAME+1"}});
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->cached_value.debug_to_string(), Value::number(12.0).debug_to_string());
+  EXPECT_EQ(wb.sheet(0).cell_at(1, 0)->cached_value.debug_to_string(), Value::number(16.0).debug_to_string());
+}
+
 // Mac Excel spells a typed call of a built-in name the built-in's way, with or without such a name defined, and a
 // call of a deleted name keeps the name's spelling.
 TEST(EnteredSpellingUnknownNames, BuiltInAndDeletedNameCallsKeepTheNameSpelling) {

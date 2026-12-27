@@ -84,7 +84,8 @@ const LoadedNameFold* folded_name(const std::vector<LoadedNameFold>* folds, std:
 }
 
 // The defined name `typed` reaches in scope `local` (a sheet index, or negative
-// for workbook scope): its exact spelling, or with `builtin` the `_xlnm.` name.
+// for workbook scope) under the `=` collation fold the name table keys by, or
+// with `builtin` the `_xlnm.` name.
 const DefinedName* scoped_name(const Workbook& book, std::string_view typed, std::int32_t local, bool builtin) {
   for (const DefinedName& name : book.defined_names()) {
     if (!in_scope(name.local_sheet_id, local)) {
@@ -97,7 +98,7 @@ const DefinedName* scoped_name(const Workbook& book, std::string_view typed, std
       }
       stored.remove_prefix(parser::kNamePrefix.size());
     }
-    if (strings::case_insensitive_eq(stored, typed)) {
+    if (sheet_names::wide_equal(stored, typed)) {
       return &name;
     }
   }
@@ -197,7 +198,7 @@ struct FoldedNameContext {
 // The entry of `names` spelled `typed` in scope `local`, or nullptr.
 const DefinedName* listed_name(const std::vector<DefinedName>& names, std::string_view typed, std::int32_t local) {
   for (const DefinedName& name : names) {
-    if (in_scope(name.local_sheet_id, local) && strings::case_insensitive_eq(name.name, typed)) {
+    if (in_scope(name.local_sheet_id, local) && sheet_names::wide_equal(name.name, typed)) {
       return &name;
     }
   }
