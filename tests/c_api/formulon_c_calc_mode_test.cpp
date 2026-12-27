@@ -2161,6 +2161,6 @@ TEST(FormulonCApiEditCalcRule, NullPivotSlotIsRefusedBeforeSettling) {
   ASSERT_EQ(BuildScratchPivot(wb.handle, nullptr, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
   wb.handle->workbook().sheet(0U).mutable_pivot_tables().push_back(nullptr);
   ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
-  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_INVALID_ARGUMENT,
+  ExpectRefusedWithoutSettle(wb.handle, static_cast<fm_status_t>(formulon::FormulonErrorCode::kEvalPivotInvalid),
                              [&] { return fm_sheet_remove_pivot(wb.handle, 0U, 1U); });
 }

@@ -2070,8 +2070,8 @@ class Workbook {
   Expected<std::size_t, Error> add_pivot(std::size_t sheet, std::unique_ptr<pivot::PivotTable> table);
 
   /// Renames pivot `pivot` on sheet `sheet`. Fails with `kSheetIndexOutOfRange` for
-  /// a bad sheet, `kInvalidArgument` for an empty name, `kIndexOutOfRange` for a pivot index past the sheet's
-  /// pivots, and `kAlreadyExists` for a name another pivot on the sheet holds
+  /// a bad sheet, `kInvalidArgument` for an empty name, `check_pivot_slot`'s error for a pivot index that names no
+  /// table, and `kAlreadyExists` for a name another pivot on the sheet holds
   /// under the name identity rule.
   Expected<void, Error> rename_pivot(std::size_t sheet, std::size_t pivot, std::string_view name);
 
@@ -2081,11 +2081,11 @@ class Workbook {
   /// Removes pivot `pivot` from sheet `sheet`, clearing the cells and merges
   /// its report wrote. Retained `.xlsb` parts of the later pivots on the sheet
   /// follow their tables; the removed table's part no longer matches one.
-  /// Fails with `kSheetIndexOutOfRange` for a bad sheet and `kIndexOutOfRange` for
-  /// a pivot index past the sheet's pivots.
+  /// Fails with `check_pivot_slot`'s error for a (sheet, pivot) pair that names no table.
   Expected<void, Error> remove_pivot(std::size_t sheet, std::size_t pivot);
 
-  /// Refuses a (sheet, pivot) pair that names no pivot table.
+  /// Refuses a (sheet, pivot) pair that names no pivot table: `kSheetIndexOutOfRange` for a bad sheet,
+  /// `kIndexOutOfRange` for a pivot index past the sheet's pivots, `kEvalPivotInvalid` for an empty slot.
   Expected<void, Error> check_pivot_slot(std::size_t sheet, std::size_t pivot) const;
 
   /// Checks whether the pivot field can accept the requested date grouping.
@@ -2122,8 +2122,8 @@ class Workbook {
   /// field's number format. The block becomes a `TableStyleMedium9` table
   /// named the locale's table word plus the smallest unused number.
   ///
-  /// Errors: `kSheetIndexOutOfRange` for a sheet index out of range; `kInvalidArgument` for a
-  /// pivot index out of range or a cell that is not a data, subtotal or grand-total cell; `kPreconditionFailed` when
+  /// Errors: `check_pivot_slot`'s error for a (sheet, pivot) pair that names no table; `kInvalidArgument` for a
+  /// cell that is not a data, subtotal or grand-total cell; `kPreconditionFailed` when
   /// the pivot disables drill-down or its cache refuses re-layout
   /// (`pivot::cache_refuses_relayout`); `kEvalPivotMissing` when its cache is absent;
   /// the sheet-capacity error of `add_sheet_entered`.
@@ -2150,8 +2150,7 @@ class Workbook {
   /// recalc renders it once the range is free (`settle_blocked_pivots`).
   ///
   /// Errors, each leaving the sheet unchanged:
-  ///   * `kSheetIndexOutOfRange` for a sheet index out of range.
-  ///   * `kInvalidArgument` for a pivot index out of range.
+  ///   * `check_pivot_slot`'s error for a (sheet, pivot) pair that names no table.
   ///   * `kEvalPivotMissing` when the pivot's cache is absent.
   ///   * `kPreconditionFailed` under `kRefuse`, naming the occupant or the edge.
   ///   * an evaluation or layout error of the pivot.
@@ -2165,8 +2164,8 @@ class Workbook {
   /// beyond that rectangle (a page-field block wider than it) can block it.
   ///
   /// Errors, each leaving the workbook unchanged:
-  ///   * `kSheetIndexOutOfRange` for a sheet index out of range.
-  ///   * `kInvalidArgument` for a pivot index or coordinate out of range.
+  ///   * `check_pivot_slot`'s error for a (sheet, pivot) pair that names no table.
+  ///   * `kInvalidArgument` for a coordinate outside the grid.
   ///   * `kEvalPivotMissing` when the pivot's cache is absent.
   ///   * `kPreconditionFailed` when the destination rectangle leaves the
   ///     grid, covers another PivotTable, or meets a legacy array block or a
@@ -2212,8 +2211,7 @@ class Workbook {
   /// projection's extent, or for a pivot never projected its file location
   /// with the page fields above it.
   ///
-  /// Errors: `kSheetIndexOutOfRange` for a sheet index out of range, `kInvalidArgument` for a
-  /// pivot index out of range.
+  /// Errors: `check_pivot_slot`'s error for a (sheet, pivot) pair that names no table.
   Expected<void, Error> clear_pivot_projection(std::size_t sheet_index, std::size_t pivot_index);
 
   /// Every pivot table, across all sheets in sheet order, drawing from cache

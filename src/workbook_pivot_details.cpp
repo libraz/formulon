@@ -139,13 +139,7 @@ std::vector<std::size_t> display_ranks(const pivot::PivotTable& table, const piv
 }  // namespace
 
 Expected<void, Error> Workbook::check_show_pivot_details(std::size_t sheet, std::size_t pivot) const {
-  if (sheet >= sheet_count()) {
-    return sheet_index_out_of_range(sheet, sheet_count());
-  }
-  if (pivot >= sheets_[sheet].pivot_tables().size() || sheets_[sheet].pivot_tables()[pivot] == nullptr) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "pivot index out of range",
-                      "sheet=" + std::to_string(sheet) + " pivot=" + std::to_string(pivot));
-  }
+  RETURN_IF_ERROR(check_pivot_slot(sheet, pivot));
   const pivot::PivotTable& table = *sheets_[sheet].pivot_tables()[pivot];
   if (!table.enable_drill()) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "The pivot disables drill-down");
@@ -506,29 +500,16 @@ Expected<std::size_t, Error> Workbook::add_pivot(std::size_t sheet, std::unique_
 }
 
 Expected<void, Error> Workbook::rename_pivot(std::size_t sheet, std::size_t pivot, std::string_view name) {
-  if (sheet >= sheet_count()) {
-    return sheet_index_out_of_range(sheet, sheet_count());
-  }
+  RETURN_IF_ERROR(check_pivot_slot(sheet, pivot));
   Sheet& target = this->sheet(sheet);
-  if (pivot >= target.pivot_tables().size()) {
-    return make_error(FormulonErrorCode::kIndexOutOfRange, "pivot_index is out of range",
-                      "pivot=" + std::to_string(pivot));
-  }
   RETURN_IF_ERROR(check_pivot_name(target, name, pivot));
   target.mutable_pivot_tables()[pivot]->set_name(std::string(name));
   return Expected<void, Error>::Ok();
 }
 
 Expected<void, Error> Workbook::remove_pivot(std::size_t sheet, std::size_t pivot) {
-  if (sheet >= sheet_count()) {
-    return sheet_index_out_of_range(sheet, sheet_count());
-  }
-  auto& pivots = this->sheet(sheet).mutable_pivot_tables();
-  if (pivot >= pivots.size()) {
-    return make_error(FormulonErrorCode::kIndexOutOfRange, "pivot_index is out of range",
-                      "pivot=" + std::to_string(pivot));
-  }
   RETURN_IF_ERROR(clear_pivot_projection(sheet, pivot));
+  auto& pivots = this->sheet(sheet).mutable_pivot_tables();
   // The removed table's part points at no pivot afterwards, so it reads as stale.
   for (PassthroughPart& part : passthrough_parts_) {
     if (part.retained_origin != PassthroughPart::RetainedOrigin::kPivotTable || part.origin_sheet_index != sheet ||

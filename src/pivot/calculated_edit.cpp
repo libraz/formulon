@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "index_error.h"
 #include "pivot/calculated.h"
 #include "pivot/calculated_internal.h"
 #include "pivot/field_remap.h"
@@ -32,15 +33,6 @@ namespace formulon::pivot {
 using namespace detail;
 
 namespace {
-
-// Same wording and context as the C API's collection-index check.
-Error out_of_range(std::string_view field, std::size_t index, std::size_t count) {
-  const std::string i = std::to_string(index);
-  const std::string n = std::to_string(count);
-  return make_error(FormulonErrorCode::kIndexOutOfRange,
-                    std::string(field) + " " + i + " is out of range (" + n + " items)",
-                    std::string(field) + "=" + i + " count=" + n);
-}
 
 Error precondition(std::string message) {
   return make_error(FormulonErrorCode::kPreconditionFailed, std::move(message));
@@ -260,7 +252,7 @@ Expected<std::size_t, Error> add_calculated_field(PivotCache& cache, const std::
 Expected<void, Error> check_set_calculated_field_formula(const PivotCache& cache, std::size_t field_index,
                                                          std::string_view formula, PivotFormulaHost& host) {
   if (field_index >= cache.fields().size()) {
-    return out_of_range("field_index", field_index, cache.fields().size());
+    return index_out_of_range("field_index", field_index, cache.fields().size());
   }
   if (!cache.fields()[field_index].formula.has_value()) {
     return invalid("field_index does not name a calculated field");
@@ -286,7 +278,7 @@ Expected<void, Error> set_calculated_field_formula(PivotCache& cache, std::size_
 Expected<void, Error> check_remove_calculated_field(const PivotCache& cache, std::size_t field_index,
                                                     PivotFormulaHost& host) {
   if (field_index >= cache.fields().size()) {
-    return out_of_range("field_index", field_index, cache.fields().size());
+    return index_out_of_range("field_index", field_index, cache.fields().size());
   }
   if (!cache.fields()[field_index].formula.has_value()) {
     return invalid("field_index does not name a calculated field");
@@ -380,7 +372,7 @@ Expected<CalculatedItemCheck, Error> check_add_calculated_item(const PivotCache&
                                                                std::size_t field_index, std::string_view name,
                                                                std::string_view formula, PivotFormulaHost& host) {
   if (field_index >= cache.fields().size()) {
-    return out_of_range("field_index", field_index, cache.fields().size());
+    return index_out_of_range("field_index", field_index, cache.fields().size());
   }
   const PivotCacheField& cache_field = cache.fields()[field_index];
   if (cache_field.formula.has_value() || cache_field.field_group.has_value()) {
@@ -467,7 +459,7 @@ Expected<std::size_t, Error> add_calculated_item(PivotCache& cache, const std::v
 Expected<std::string, Error> check_set_calculated_item_formula(const PivotCache& cache, std::size_t index,
                                                                std::string_view formula, PivotFormulaHost& host) {
   if (index >= cache.calculated_items().size()) {
-    return out_of_range("index", index, cache.calculated_items().size());
+    return index_out_of_range("index", index, cache.calculated_items().size());
   }
   const PivotCalculatedItem& entry = cache.calculated_items()[index];
   const std::size_t field = entry.cache_field_index;
@@ -490,10 +482,10 @@ Expected<void, Error> set_calculated_item_formula(PivotCache& cache, std::size_t
 Expected<void, Error> check_move_calculated_item(const PivotCache& cache, std::size_t index, std::size_t new_index) {
   const std::vector<PivotCalculatedItem>& entries = cache.calculated_items();
   if (index >= entries.size()) {
-    return out_of_range("index", index, entries.size());
+    return index_out_of_range("index", index, entries.size());
   }
   if (new_index >= entries.size()) {
-    return out_of_range("new_index", new_index, entries.size());
+    return index_out_of_range("new_index", new_index, entries.size());
   }
   return Expected<void, Error>::Ok();
 }
@@ -509,7 +501,7 @@ Expected<void, Error> move_calculated_item(PivotCache& cache, std::size_t index,
 
 Expected<void, Error> check_remove_calculated_item(const PivotCache& cache, std::size_t index, PivotFormulaHost& host) {
   if (index >= cache.calculated_items().size()) {
-    return out_of_range("index", index, cache.calculated_items().size());
+    return index_out_of_range("index", index, cache.calculated_items().size());
   }
   const std::size_t field = cache.calculated_items()[index].cache_field_index;
   const std::optional<std::uint32_t> item = entry_item(cache.calculated_items()[index]);

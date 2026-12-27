@@ -10,7 +10,6 @@
 #include "pivot/pivot_layout.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
-#include "sheet_index_error.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
@@ -49,13 +48,7 @@ Expected<void, Error> Workbook::restore_error_detail(std::size_t sheet_index, st
 Expected<void, Error> Workbook::restore_blocked_pivot(std::size_t sheet_index, std::size_t pivot_index,
                                                       std::uint32_t body_rows, std::uint32_t cols,
                                                       std::uint32_t sub_type) {
-  if (sheet_index >= sheets_.size()) {
-    return sheet_index_out_of_range(sheet_index, sheets_.size());
-  }
-  if (pivot_index >= sheets_[sheet_index].pivot_tables().size() ||
-      sheets_[sheet_index].pivot_tables()[pivot_index] == nullptr) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "pivot index out of range");
-  }
+  RETURN_IF_ERROR(check_pivot_slot(sheet_index, pivot_index));
   pivot::PivotTable& table = *sheets_[sheet_index].mutable_pivot_tables()[pivot_index];
   const std::uint32_t row = table.anchor_row();
   const std::uint32_t col = table.anchor_col();

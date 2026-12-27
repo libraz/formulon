@@ -111,15 +111,20 @@ inline Expected<void, Error> check_sheet_in_range(std::size_t sheet_index, std::
   return Expected<void, Error>::Ok();
 }
 
-// Target check for a cell setter: the sheet index, then the grid coordinate.
-inline Expected<void, Error> check_cell_target(std::size_t sheet_index, std::size_t sheet_count, std::uint32_t row,
-                                               std::uint32_t col) {
-  RETURN_IF_ERROR(check_sheet_in_range(sheet_index, sheet_count));
+// Grid check for a cell coordinate.
+inline Expected<void, Error> check_grid_coord(std::uint32_t row, std::uint32_t col) {
   if (!Sheet::coord_in_grid(row, col)) {
     return make_error(FormulonErrorCode::kInvalidArgument, "row and col lie outside the grid",
                       "row=" + std::to_string(row) + " col=" + std::to_string(col));
   }
   return Expected<void, Error>::Ok();
+}
+
+// Target check for a cell setter: the sheet index, then the grid coordinate.
+inline Expected<void, Error> check_cell_target(std::size_t sheet_index, std::size_t sheet_count, std::uint32_t row,
+                                               std::uint32_t col) {
+  RETURN_IF_ERROR(check_sheet_in_range(sheet_index, sheet_count));
+  return check_grid_coord(row, col);
 }
 
 // Whether `formula` can contain a cross-workbook reference at all: every

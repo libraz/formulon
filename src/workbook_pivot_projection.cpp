@@ -35,6 +35,7 @@
 #include "eval/eval_profile_scope.h"
 #include "eval/pivot_formula.h"
 #include "eval/recalc_engine.h"
+#include "index_error.h"
 #include "io/styles_writer.h"
 #include "merge_range.h"
 #include "parser/ast_format.h"
@@ -547,10 +548,12 @@ Expected<void, Error> Workbook::check_pivot_slot(std::size_t sheet_index, std::s
   if (sheet_index >= sheets_.size()) {
     return sheet_index_out_of_range(sheet_index, sheets_.size());
   }
-  if (pivot_index >= sheets_[sheet_index].pivot_tables().size() ||
-      sheets_[sheet_index].pivot_tables()[pivot_index] == nullptr) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "pivot index out of range",
-                      "sheet=" + std::to_string(sheet_index) + " pivot=" + std::to_string(pivot_index));
+  const auto& pivots = sheets_[sheet_index].pivot_tables();
+  if (pivot_index >= pivots.size()) {
+    return index_out_of_range("pivot_index", pivot_index, pivots.size());
+  }
+  if (pivots[pivot_index] == nullptr) {
+    return pivot_slot_empty(sheet_index, pivot_index);
   }
   return Expected<void, Error>::Ok();
 }

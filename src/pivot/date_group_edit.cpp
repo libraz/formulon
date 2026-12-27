@@ -23,7 +23,6 @@
 #include "pivot/record_access.h"
 #include "pivot/show_values_as.h"
 #include "sheet.h"
-#include "sheet_index_error.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
@@ -256,16 +255,8 @@ Expected<GroupTarget, Error> resolve_group_target(const Workbook& wb, std::size_
                                                   std::size_t field) {
   const std::string where =
       "sheet=" + std::to_string(sheet) + " pivot=" + std::to_string(pivot) + " field=" + std::to_string(field);
-  if (sheet >= wb.sheet_count()) {
-    return sheet_index_out_of_range(sheet, wb.sheet_count());
-  }
-  if (pivot >= wb.sheet(sheet).pivot_tables().size()) {
-    return group_error(FormulonErrorCode::kIndexOutOfRange, "no such pivot table", where);
-  }
+  RETURN_IF_ERROR(wb.check_pivot_slot(sheet, pivot));
   const PivotTable* table = wb.sheet(sheet).pivot_tables()[pivot].get();
-  if (table == nullptr) {
-    return group_error(FormulonErrorCode::kInvalidArgument, "no such pivot table", where);
-  }
   const auto& caches = wb.pivot_caches();
   std::size_t cache_index = caches.size();
   for (std::size_t i = 0; i < caches.size(); ++i) {

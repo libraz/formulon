@@ -25,6 +25,7 @@
 #include "eval/formula_localize.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_reentry.h"
+#include "index_error.h"
 #include "parser/formula_prefix.h"
 #include "parser/parse_status.h"
 #include "parser/reference.h"
@@ -93,11 +94,6 @@ thread_local std::string g_last_error_context;
 // Position of the current call's formula syntax failure, if it had one.
 thread_local ParseErrorRecord g_last_parse_error;
 thread_local bool g_has_last_parse_error = false;
-
-// `is out of range (<count> <noun>)`, the noun plural unless `count` is 1: the wording every binding uses.
-std::string past_count(std::size_t count, const char* noun) {
-  return "is out of range (" + std::to_string(count) + " " + noun + (count == 1U ? ")" : "s)");
-}
 
 }  // namespace
 
@@ -831,9 +827,8 @@ fm_status_t check_index(std::size_t index, std::size_t size, const char* field) 
   if (index < size) {
     return 0;
   }
-  return set_binding_error(formulon::FormulonErrorCode::kIndexOutOfRange,
-                           (std::string(field) + " " + std::to_string(index) + " " + past_count(size, "item")).c_str(),
-                           std::string(field) + "=" + std::to_string(index) + " count=" + std::to_string(size));
+  const formulon::Error err = formulon::index_out_of_range(field, index, size);
+  return set_binding_error(err.code, err.message.c_str(), err.context);
 }
 
 fm_status_t check_limit(std::size_t value, std::size_t bound, const char* field) {

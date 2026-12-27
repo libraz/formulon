@@ -30,7 +30,6 @@
 #include "pivot/field_remap.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
-#include "sheet_index_error.h"
 #include "table.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -324,14 +323,8 @@ void Workbook::remove_tables_meeting(std::size_t sheet_index, const MergeRange& 
 
 Expected<void, Error> Workbook::move_pivot(std::size_t sheet_index, std::size_t pivot_index, std::uint32_t row,
                                            std::uint32_t col) {
-  if (sheet_index >= sheets_.size()) {
-    return sheet_index_out_of_range(sheet_index, sheets_.size());
-  }
-  if (pivot_index >= sheets_[sheet_index].pivot_tables().size() ||
-      sheets_[sheet_index].pivot_tables()[pivot_index] == nullptr || !Sheet::coord_in_grid(row, col)) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "pivot index or coordinate out of range",
-                      "sheet=" + std::to_string(sheet_index) + " pivot=" + std::to_string(pivot_index));
-  }
+  RETURN_IF_ERROR(check_pivot_slot(sheet_index, pivot_index));
+  RETURN_IF_ERROR(detail::check_grid_coord(row, col));
   pivot::PivotTable& table = *sheets_[sheet_index].mutable_pivot_tables()[pivot_index];
   const auto refuse = [&](const char* what) {
     return make_error(FormulonErrorCode::kPreconditionFailed, std::string(what),

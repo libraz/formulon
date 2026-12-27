@@ -430,6 +430,42 @@ TEST(PivotShowDetails, NumberItemCellTakesTheFormatOfItsLabel) {
   }
 }
 
+TEST(PivotShowDetails, EveryPivotEntryRefusesAMissingPivotAlike) {
+  Workbook wb = PivotBook(RowsPivot({kRegion, kProduct}));
+  const auto expect_past = [](const Error& error) {
+    EXPECT_EQ(error.code, FormulonErrorCode::kIndexOutOfRange);
+    EXPECT_EQ(error.message, "pivot_index 1 is out of range (1 item)");
+    EXPECT_EQ(error.context, "pivot_index=1 count=1");
+  };
+  expect_past(wb.check_pivot_slot(kPivotSheet, 1U).error());
+  expect_past(wb.show_pivot_details(kPivotSheet, 1U, 0U, 0U).error());
+  expect_past(wb.project_pivot(kPivotSheet, 1U, ReportPlacement::kBlock).error());
+  expect_past(wb.clear_pivot_projection(kPivotSheet, 1U).error());
+  expect_past(wb.rename_pivot(kPivotSheet, 1U, "Other").error());
+  expect_past(wb.remove_pivot(kPivotSheet, 1U).error());
+  expect_past(wb.restore_blocked_pivot(kPivotSheet, 1U, 1U, 1U, 3U).error());
+  expect_past(wb.check_clear_date_group(kPivotSheet, 1U, 0U).error());
+  // The pivot index is checked before the destination coordinate.
+  expect_past(wb.move_pivot(kPivotSheet, 1U, Sheet::kMaxRows, 0U).error());
+  const Error outside = wb.move_pivot(kPivotSheet, 0U, Sheet::kMaxRows, 0U).error();
+  EXPECT_EQ(outside.code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(outside.message, "row and col lie outside the grid");
+  EXPECT_EQ(outside.context, "row=1048576 col=0");
+
+  wb.sheet(kPivotSheet).mutable_pivot_tables().push_back(nullptr);
+  const auto expect_empty = [](const Error& error) {
+    EXPECT_EQ(error.code, FormulonErrorCode::kEvalPivotInvalid);
+    EXPECT_EQ(error.message, "pivot table entry is NULL");
+    EXPECT_EQ(error.context, "sheet_index=1 pivot_index=1");
+  };
+  expect_empty(wb.check_pivot_slot(kPivotSheet, 1U).error());
+  expect_empty(wb.rename_pivot(kPivotSheet, 1U, "Other").error());
+  expect_empty(wb.remove_pivot(kPivotSheet, 1U).error());
+  expect_empty(wb.move_pivot(kPivotSheet, 1U, 0U, 0U).error());
+  expect_empty(wb.check_clear_date_group(kPivotSheet, 1U, 0U).error());
+  wb.sheet(kPivotSheet).mutable_pivot_tables().pop_back();
+}
+
 TEST(PivotShowDetails, RejectsCellsThatAreNotValueCells) {
   Workbook wb = PivotBook(RowsPivot({kRegion, kProduct}));
   const CellAt label = FindCell(wb, PivotCellKind::RowLabel);
@@ -440,9 +476,9 @@ TEST(PivotShowDetails, RejectsCellsThatAreNotValueCells) {
     EXPECT_EQ(shown.error().code, FormulonErrorCode::kInvalidArgument);
   }
   const CellAt data = FindCell(wb, PivotCellKind::Data, 100.0);
-  EXPECT_EQ(wb.show_pivot_details(0U, 0U, data.row, data.col).error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(wb.show_pivot_details(0U, 0U, data.row, data.col).error().code, FormulonErrorCode::kIndexOutOfRange);
   EXPECT_EQ(wb.show_pivot_details(kPivotSheet, 1U, data.row, data.col).error().code,
-            FormulonErrorCode::kInvalidArgument);
+            FormulonErrorCode::kIndexOutOfRange);
   EXPECT_EQ(wb.show_pivot_details(9U, 0U, data.row, data.col).error().code, FormulonErrorCode::kSheetIndexOutOfRange);
 
   PivotOf(wb).set_enable_drill(false);

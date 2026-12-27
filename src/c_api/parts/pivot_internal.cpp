@@ -15,6 +15,7 @@
 #include "c_api/parts/enum_map.h"
 #include "c_api/parts/table_style_defaults.h"
 #include "eval/eval_profile_scope.h"
+#include "index_error.h"
 #include "pivot/date_serial.h"
 #include "pivot/drawn_report.h"
 #include "pivot/field_remap.h"
@@ -96,9 +97,8 @@ fm_status_t resolve_pivot(const fm_workbook_t* wb, std::size_t sheet_index, std:
   }
   const formulon::pivot::PivotTable* table = sheet.pivot_tables()[pivot_index].get();
   if (table == nullptr) {
-    return set_binding_error(
-        formulon::FormulonErrorCode::kEvalPivotInvalid, "pivot table entry is NULL",
-        "sheet_index=" + std::to_string(sheet_index) + " pivot_index=" + std::to_string(pivot_index));
+    const formulon::Error err = formulon::pivot_slot_empty(sheet_index, pivot_index);
+    return set_binding_error(err.code, err.message.c_str(), err.context);
   }
   *out = table;
   return 0;
