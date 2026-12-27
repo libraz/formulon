@@ -25,11 +25,17 @@ import re
 import subprocess
 import sys
 
-PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("gitignored corpus path", re.compile(r"\bbackup/")),
-    ("notes README section or label", re.compile(r"\bREADME *(?:§|[A-Z]{1,2}-?[0-9])")),
-    ("measurement batch number", re.compile(r"\bround [0-9]+\b|\brounds [0-9]+ *- *[0-9]+\b")),
-    ("probe output or script", re.compile(r"\bresult(?:[0-9]+[a-z]?)?\.json\b|\bprobe[0-9]+\.py\b")),
+# Each pattern with the literals one of which any match contains: a file holding none of them is not searched,
+# since a pattern opening with \b gets no literal-prefix scan from `re`.
+PATTERNS: list[tuple[str, tuple[str, ...], re.Pattern[str]]] = [
+    ("gitignored corpus path", ("backup/",), re.compile(r"\bbackup/")),
+    ("notes README section or label", ("README",), re.compile(r"\bREADME *(?:§|[A-Z]{1,2}-?[0-9])")),
+    ("measurement batch number", ("round",), re.compile(r"\bround [0-9]+\b|\brounds [0-9]+ *- *[0-9]+\b")),
+    (
+        "probe output or script",
+        ("result", "probe"),
+        re.compile(r"\bresult(?:[0-9]+[a-z]?)?\.json\b|\bprobe[0-9]+\.py\b"),
+    ),
 ]
 
 
@@ -39,18 +45,43 @@ def tracked_files() -> list[str]:
     return [p for p in out.decode("utf-8").split("\0") if p and p not in skip]
 
 
+def file_hits(path: str, text: str) -> list[str]:
+    """Each (line, label) hit of `text`, ordered by line and then by pattern.
+
+    No pattern can match across a newline, so one search over the whole text finds what a per-line scan finds;
+    only the lines that hold a match are split out.
+    """
+    found: dict[int, set[int]] = {}
+    for index, (_, literals, pattern) in enumerate(PATTERNS):
+        if not any(literal in text for literal in literals):
+            continue
+        for match in pattern.finditer(text):
+            line_start = text.rfind("\n", 0, match.start()) + 1
+            found.setdefault(line_start, set()).add(index)
+    hits: list[str] = []
+    for line_start in sorted(found):
+        number = text.count("\n", 0, line_start) + 1
+        line_end = text.find("\n", line_start)
+        line = text[line_start:] if line_end < 0 else text[line_start : line_end + 1]
+        for index in sorted(found[line_start]):
+            hits.append(f"{path}:{number}: {PATTERNS[index][0]}: {line.strip()}")
+    return hits
+
+
 def main() -> int:
     hits: list[str] = []
     for path in tracked_files():
         try:
-            with open(path, encoding="utf-8") as fh:
-                lines = fh.readlines()
-        except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
+            with open(path, "rb") as fh:
+                data = fh.read()
+        except (FileNotFoundError, IsADirectoryError):
             continue
-        for number, line in enumerate(lines, 1):
-            for label, pattern in PATTERNS:
-                if pattern.search(line):
-                    hits.append(f"{path}:{number}: {label}: {line.strip()}")
+        # Invalid UTF-8 marks a binary fixture, which is not scanned.
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        hits.extend(file_hits(path, text.replace("\r\n", "\n").replace("\r", "\n")))
     if hits:
         print("check_internal_refs: tracked files cite local-only material:")
         for hit in hits:
