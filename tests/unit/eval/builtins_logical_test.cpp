@@ -928,6 +928,34 @@ TEST(BuiltinsSwitch, ArrayCaseSelectsPerCell) {
   EXPECT_EQ(scalar_hit.as_number(), 10.0);
 }
 
+TEST(BuiltinsLogicalArrayResult, BlankCellsAreElementsOfTheResult) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 1, Value::number(1));
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=COUNTA(IF({TRUE,FALSE},A1,1))", 2.0},
+      {"=COUNTA(IF({TRUE;TRUE;FALSE},A1:A3,1))", 3.0},
+      {"=COUNTA(IFS({TRUE,FALSE},A1,TRUE,1))", 2.0},
+      {"=COUNTA(SWITCH({1,2},1,A1,2))", 2.0},
+      {"=COUNTA(IFERROR(A1:B1,0))", 2.0},
+      {"=COUNTA(IFNA(A1:A3,0))", 3.0},
+      {"=COUNTA(IFERROR(IF({1,0},1/0,2),A1))", 2.0},
+      {"=COUNTA(MAP(A1:A3,LAMBDA(x,x)))", 3.0},
+      {"=COUNTA(BYROW(A1:A3,LAMBDA(r,INDEX(r,1))))", 3.0},
+      {"=COUNTA(MAKEARRAY(2,2,LAMBDA(r,c,A1)))", 4.0},
+      // The elements stay blank, and a scalar condition still hands over the reference.
+      {"=SUM(--ISBLANK(IFERROR(A1:B1,0)))", 1.0},
+      {"=COUNTA(IF(TRUE,A1:B1,0))", 1.0},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << c.formula << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+}
+
 // SWITCH text equality follows the profile's collation.
 // ---------------------------------------------------------------------------
 

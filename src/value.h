@@ -552,6 +552,15 @@ class Value {
     return Value::blank(BlankGridProjection::kValueArrayZero);
   }
 
+  /// This value as an element of a computed array: a blank read from a cell
+  /// becomes the value-array blank; evaluator-internal blanks are unchanged.
+  Value to_value_array_element() const noexcept {
+    if (is_blank() && blank_projection_ == BlankGridProjection::kPreserve) {
+      return Value::blank(BlankGridProjection::kValueArrayZero);
+    }
+    return promote_reference_blank_to_value_array();
+  }
+
   /// Returns the numeric payload. Aborts if `kind() != Number`.
   double as_number() const;
 

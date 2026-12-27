@@ -70,7 +70,7 @@ bool store_scalar_result(const Value& res, Value* slot) {
     *slot = Value::error(ErrorCode::Calc);
     return true;
   }
-  *slot = scalar_res;
+  *slot = scalar_res.to_value_array_element();
   return true;
 }
 

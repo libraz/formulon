@@ -42,9 +42,9 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// The broadcast cell, or #N/A where the view has no cell.
-Value cell_or_na(const Value* cell) {
-  return cell == nullptr ? Value::error(ErrorCode::NA) : *cell;
+// The broadcast cell as an element of the result array, or #N/A where the view has no cell.
+Value element_or_na(const Value* cell) {
+  return cell == nullptr ? Value::error(ErrorCode::NA) : cell->to_value_array_element();
 }
 
 LogicalCoerce logical_coerce_for_host(const Value& v, const EvalContext& ctx, bool* out_bool,
@@ -282,7 +282,7 @@ Value eval_if_array_cond_lazy(const parser::AstNode& call, const Value& cond, Ar
           continue;
         }
         const Value* pick = b.value() ? broadcast_cell(tv, r, c) : broadcast_cell(ev, r, c);
-        buf[i] = cell_or_na(pick);
+        buf[i] = element_or_na(pick);
       }
     }
   });
@@ -381,7 +381,9 @@ Value replace_array_errors(const parser::AstNode& call, const Value& primary, bo
     }
   }
   if (!any_caught) {
-    return primary;
+    const Value kept =
+        map_array_with(*primary.as_array(), [](const Value& cell) { return cell.to_value_array_element(); }, arena);
+    return primary.array_selected() ? kept.with_array_selected() : kept;
   }
   forget_error_origin();
   const Value fallback = eval_node(call.as_call_arg(1), arena, registry, ctx);
@@ -398,10 +400,10 @@ Value replace_array_errors(const parser::AstNode& call, const Value& primary, bo
         if (cell == nullptr) {
           buf[i] = Value::error(ErrorCode::NA);
         } else if (!is_caught_error(*cell, na_only)) {
-          buf[i] = *cell;
+          buf[i] = cell->to_value_array_element();
         } else {
           const Value* pick = broadcast_cell(fv, r, c);
-          buf[i] = cell_or_na(pick);
+          buf[i] = element_or_na(pick);
         }
       }
     }
@@ -576,7 +578,7 @@ Value eval_ifs_array_cond(const parser::AstNode& call, std::uint32_t first, cons
           }
           if (lc == LogicalCoerce::HasValue && truth) {
             const Value* value_cell = broadcast_cell(arms[arm + 1U], r, c);
-            picked = cell_or_na(value_cell);
+            picked = element_or_na(value_cell);
             decided = true;
           }
         }
@@ -779,7 +781,7 @@ Value eval_switch_array(const parser::AstNode& call, const Value& subject, std::
           }
           if (switch_equal(*subject_cell, *case_cell)) {
             const Value* value_cell = broadcast_cell(arms[arm + 1U], r, c);
-            picked = cell_or_na(value_cell);
+            picked = element_or_na(value_cell);
             decided = true;
             break;
           }
@@ -789,7 +791,7 @@ Value eval_switch_array(const parser::AstNode& call, const Value& subject, std::
         // leaves nothing, and the `#N/A` initialiser stands.
         if (!decided && arm < arm_count) {
           const Value* default_cell = broadcast_cell(arms[arm], r, c);
-          picked = cell_or_na(default_cell);
+          picked = element_or_na(default_cell);
         }
         buf[i] = picked;
       }
