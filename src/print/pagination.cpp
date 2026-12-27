@@ -535,8 +535,13 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   std::vector<std::uint32_t> all_v;
   std::vector<std::uint32_t> manual_h;
   std::vector<std::uint32_t> manual_v;
-  const std::vector<std::uint32_t> manual_row_ids = CollectManualBreakIds(settings.manual_row_breaks);
-  const std::vector<std::uint32_t> manual_col_ids = CollectManualBreakIds(settings.manual_col_breaks);
+  // Under fit to page a manual break pages only along an axis whose fit count is 0.
+  const bool fit_rows = page_setup.fit_to_page && page_setup.fit_to_height > 0U;
+  const bool fit_cols = page_setup.fit_to_page && page_setup.fit_to_width > 0U;
+  const std::vector<std::uint32_t> manual_row_ids =
+      fit_rows ? std::vector<std::uint32_t>{} : CollectManualBreakIds(settings.manual_row_breaks);
+  const std::vector<std::uint32_t> manual_col_ids =
+      fit_cols ? std::vector<std::uint32_t>{} : CollectManualBreakIds(settings.manual_col_breaks);
   // Accumulated in 64 bits: one axis can produce a page per grid track, so
   // the per-area product reaches 2^34 and the sum across areas grows past
   // that again. A 32-bit accumulator would wrap and report a count that is

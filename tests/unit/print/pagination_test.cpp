@@ -807,6 +807,41 @@ TEST(PaginationTest, ManualRowBreakIsHonored) {
   EXPECT_EQ(result.value().page_count, 2U);
 }
 
+// Under fit to page a manual break pages only along an axis left unconstrained (a fit count of 0).
+TEST(PaginationTest, FitToPageHonoursManualBreaksOnlyOnAnUnconstrainedAxis) {
+  struct Row {
+    std::uint32_t width;
+    std::uint32_t height;
+    std::uint32_t pages;
+    std::vector<std::uint32_t> h;
+    std::vector<std::uint32_t> v;
+  };
+  for (const Row& row : {Row{1U, 1U, 1U, {}, {}}, Row{1U, 0U, 2U, {40U}, {}}, Row{0U, 1U, 2U, {}, {1U}}}) {
+    Workbook wb = A4Workbook();
+    Sheet& sheet = wb.sheet(0);
+    SetColumnWidth(&sheet, 0, 7, 30.0);
+    wb.set_defined_names({PrintArea("Sheet1!$A$1:$H$120", 0)});
+    ManualBreak row_break;
+    row_break.id = 40;
+    row_break.manual = true;
+    sheet.mutable_print_settings().manual_row_breaks.push_back(row_break);
+    ManualBreak col_break;
+    col_break.id = 1;
+    col_break.manual = true;
+    sheet.mutable_print_settings().manual_col_breaks.push_back(col_break);
+    PageSetup& setup = sheet.mutable_print_settings().page_setup;
+    setup.fit_to_page = true;
+    setup.fit_to_width = row.width;
+    setup.fit_to_height = row.height;
+
+    auto result = paginate(wb, 0);
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    EXPECT_EQ(result.value().page_count, row.pages) << row.width << "/" << row.height;
+    EXPECT_EQ(result.value().h_breaks, row.h) << row.width << "/" << row.height;
+    EXPECT_EQ(result.value().v_breaks, row.v) << row.width << "/" << row.height;
+  }
+}
+
 TEST(PaginationTest, FitToWidthCollapsesToSingleColumnPage) {
   Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
