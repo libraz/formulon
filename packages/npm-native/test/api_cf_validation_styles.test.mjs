@@ -705,6 +705,38 @@ describe('updateCfRule null restores the default of a clearable payload key', ()
     });
   });
 
+  it('a rule read back passes to updateCfRule unchanged, for every rule type', () => {
+    const colorScale = { thresholds: [{ type: Cfvo.Min }, { type: Cfvo.Max }], colors: ['#FF0000', '#00FF00'] };
+    const inputs = {
+      [CfRuleType.Expression]: { formula1: 'A1>1' },
+      [CfRuleType.CellIs]: { operator: f.ComparisonOperator.GreaterThan, formula1: '1' },
+      [CfRuleType.ColorScale]: { colorScale },
+      [CfRuleType.DataBar]: { dataBar },
+      [CfRuleType.IconSet]: { iconSet },
+      [CfRuleType.Top10]: { rank: 3 },
+      [CfRuleType.AboveAverage]: {},
+      [CfRuleType.ContainsText]: { text: 'a' },
+      [CfRuleType.NotContainsText]: { text: 'a' },
+      [CfRuleType.BeginsWith]: { text: 'a' },
+      [CfRuleType.EndsWith]: { text: 'a' },
+      [CfRuleType.TimePeriod]: { timePeriod: f.DatePeriod.Today },
+      [CfRuleType.ContainsBlanks]: {},
+      [CfRuleType.NotContainsBlanks]: {},
+      [CfRuleType.ContainsErrors]: {},
+      [CfRuleType.NotContainsErrors]: {},
+      [CfRuleType.DuplicateValues]: {},
+      [CfRuleType.UniqueValues]: {},
+    };
+    for (const type of Object.values(CfRuleType)) {
+      withSheet((ws) => {
+        ws.addCfRule({ type, ranges, ...inputs[type] });
+        const read = ws.getCfRule(0);
+        ws.updateCfRule(0, read);
+        assert.deepEqual(ws.getCfRule(0), read, `type ${type}`);
+      });
+    }
+  });
+
   it('a colour scale with fewer colours than thresholds is refused before the engine', () => {
     withSheet((ws) => {
       const colorScale = { thresholds: [{ type: Cfvo.Min }, { type: Cfvo.Max }], colors: ['#FF0000'] };

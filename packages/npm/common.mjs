@@ -5422,6 +5422,19 @@ function isObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** True when `a` and `b` hold the same value: primitives by `Object.is`, arrays and records element by element. */
+function sameValue(a, b) {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.length === b.length && a.every((item, i) => sameValue(item, b[i]));
+  }
+  if (!isObject(a) || !isObject(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameValue(a[key], b[key]))
+  );
+}
+
 /** Whether `value` is a record written as a literal: an object whose prototype is `Object.prototype` or `null`. */
 function isPlainRecord(value) {
   if (!isObject(value)) return false;
@@ -8624,15 +8637,18 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       patch = colorInputs(patch, argLabel(where, 1));
       const [ref] = resolveRef(raw, sheet, where, [0, 'cfRule'], [cfRule, patch]);
       if (isObject(patch)) {
-        const { type } = this.#cfRuleByRef(raw, sheet, ref, where);
+        const current = this.#cfRuleByRef(raw, sheet, ref, where);
+        const { type } = current;
         const used = CF_PATCH_KEYS[type] ?? [];
-        // `null` on a key the rule's type does not use is "not specified", so a read record passes back.
+        // `null` on a key the rule's type does not use is "not specified", and a key equal to the rule's current
+        // value changes nothing, so a read record passes back.
         const specified = {};
         for (const [key, value] of Object.entries(patch)) {
           if (value === undefined || (value === null && !used.includes(key))) continue;
           if (!READ_ONLY_KEYS[where].includes(key) && !used.includes(key)) {
             throw new TypeError(`${argLabel(where, 1)} has no field ${key}`);
           }
+          if (sameValue(value, current[key])) continue;
           specified[key] = value;
         }
         patch = specified;

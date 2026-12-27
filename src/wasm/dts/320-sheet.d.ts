@@ -1262,7 +1262,8 @@ export interface Sheet {
    *  sheet refuses its held id with `StatusCode.AlreadyExists`). More than 16384 ranges fail with
    *  `StatusCode.SecurityResourceLimit`. */
   addCfRule(rule: ConditionalFormat): CfRuleId;
-  /** Updates the CF rule `cfRule` with the keys `patch` names; see {@link ConditionalFormatPatch}. More than 16384 ranges fail with `StatusCode.SecurityResourceLimit`. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position. */
+  /** Updates the CF rule `cfRule` with the keys `patch` names; see {@link ConditionalFormatPatch}. A key equal to the
+   *  rule's current value changes nothing, so a rule `getCfRule` read passes back unchanged. More than 16384 ranges fail with `StatusCode.SecurityResourceLimit`. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position. */
   updateCfRule(cfRule: CfRuleRef, patch: ConditionalFormatPatch): void;
   /** Removes the CF rule `cfRule`. When the containing block becomes empty it is removed too. A file can hold rules that share one id; an id names the first of them in list order, and a later one is addressed by its position. */
   removeCfRule(cfRule: CfRuleRef): void;
