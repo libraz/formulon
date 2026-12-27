@@ -223,6 +223,19 @@ TEST(XlsbSparklineFidelity, ModelGroupsAreWrittenAndReadBack) {
   ExpectAuthored(again[0]);
 }
 
+// A weight past the 1584 points Excel's dialog allows, which the xlsx reader and the setter keep, reads back.
+TEST(XlsbSparklineFidelity, HeavyLineWeightReadsBack) {
+  SparklineGroup g = AuthoredGroup();
+  g.line_weight = 2000.0;
+  std::string xml;
+  ASSERT_TRUE(static_cast<bool>(add_sparkline_group(xml, g)));
+  Workbook wb = AuthoredBook();
+  wb.sheet(0).set_ext_lst_xml(xml);
+  const std::vector<SparklineGroup> groups = read_sparkline_groups(LoadXlsb(SaveXlsb(wb)).sheet(0).ext_lst_xml());
+  ASSERT_EQ(groups.size(), 1U);
+  EXPECT_EQ(groups[0].line_weight, 2000.0);
+}
+
 TEST(XlsbSparklineFidelity, UnencodableGroupFailsTheSave) {
   Workbook wb = AuthoredBook();
   SparklineGroup extra;

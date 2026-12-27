@@ -43,8 +43,6 @@ constexpr std::uint16_t kGroupAutoMax = 0x2000;
 constexpr std::uint16_t kGroupAutoMin = 0x4000;
 constexpr std::uint16_t kRightToLeft = 0x8000;
 constexpr std::size_t kGroupFixedBytes = 2U + 8U * 8U + 3U * 8U + 4U;
-// @limit: excel
-constexpr double kMaxLineWeight = 1584.0;
 // The BrtColor Excel writes for an absent group colour: automatic, index 0, all channels 0.
 constexpr std::array<std::uint8_t, 8> kAbsentColor = {0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 // The source Excel stores as an absent formula.
@@ -138,8 +136,9 @@ bool DecodeGroupHead(ByteSpan p, const FeatureFormulaReadContext& ctx, Sparkline
   const double manual_min = load_f64(nums + 8);
   g.line_weight = load_f64(nums + 16);
   const std::uint32_t type = load_u32(nums + 24);
+  // Any finite non-negative weight loads, as from xlsx; the writer emits what the model holds.
   if (!std::isfinite(manual_max) || !std::isfinite(manual_min) || !std::isfinite(g.line_weight) ||
-      g.line_weight < 0.0 || g.line_weight > kMaxLineWeight || type > 2U) {
+      g.line_weight < 0.0 || type > 2U) {
     return false;
   }
   g.type = static_cast<SparklineType>(type);
