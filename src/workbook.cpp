@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "auto_filter.h"
+#include "cf/cf_rule_traits.h"
 #include "chart/chart_ref.h"
 #include "defined_name.h"
 #include "drawing/drawing_edit.h"
@@ -515,11 +516,9 @@ void Workbook::respell_loaded_formulas(const ExcelProfile& profile, const std::v
   for (Sheet& sheet : sheets_) {
     for (cf::ConditionalFormat& format : sheet.mutable_conditional_formats()) {
       for (cf::CFRule& rule : format.rules) {
-        for (std::optional<std::string>* text : {&rule.formula1, &rule.formula2}) {
-          if (text->has_value()) {
-            **text = parser::order_area_corners(eval::order_loaded_qualifiers(*this, **text));
-          }
-        }
+        cf::for_each_rule_formula(rule, [this](std::string& text) {
+          text = parser::order_area_corners(eval::order_loaded_qualifiers(*this, text));
+        });
       }
     }
     for (DataValidation& validation : sheet.mutable_validations()) {

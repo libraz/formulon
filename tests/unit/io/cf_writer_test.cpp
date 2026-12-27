@@ -18,6 +18,7 @@
 #include "gtest/gtest.h"
 #include "io/cf_overlay.h"
 #include "io/cf_reader.h"
+#include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/styles_writer.h"
 #include "pugixml.hpp"
@@ -1140,6 +1141,36 @@ TEST(CFWriter, X14OnlyRuleOverAWholeColumnIsSpelledByCornersAndReadsBack) {
   ASSERT_EQ(out_or.value()[1].sqref.size(), 1u);
   EXPECT_TRUE(out_or.value()[1].sqref[0].is_full_col());
   EXPECT_EQ(out_or.value()[1].sqref, cf.sqref);
+}
+
+// A loaded threshold formula is spelled as a loaded rule formula is: each area top-left corner first.
+TEST(CFWriter, LoadedThresholdFormulaIsSpelledLikeARuleFormula) {
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back(cf::CFCellRange{CellAddress{0, 2}, CellAddress{2, 2}});
+  cf::CFRule scale;
+  scale.type = cf::RuleType::ColorScale;
+  scale.priority = 1;
+  scale.color_scale = cf::ColorScaleSpec{{cf::CfValueObject{cf::CfvoType::Min, "", true},
+                                          cf::CfValueObject{cf::CfvoType::Formula, "SUM($B$2:$A$1)", true}},
+                                         {cf::Color{0, 0, 0, 255}, cf::Color{255, 255, 255, 255}}};
+  format.rules.push_back(scale);
+  cf::CFRule expression;
+  expression.type = cf::RuleType::Expression;
+  expression.priority = 2;
+  expression.formula1 = "SUM($B$2:$A$1)>0";
+  format.rules.push_back(expression);
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  const auto bytes = write_ooxml(wb);
+  ASSERT_TRUE(bytes.has_value());
+  auto read = read_ooxml(ByteSpan{bytes.value().data(), bytes.value().size()});
+  ASSERT_TRUE(read.has_value()) << read.error().message;
+  const std::vector<cf::ConditionalFormat>& formats = read.value().workbook.sheet(0).conditional_formats();
+  ASSERT_EQ(formats.size(), 1U);
+  ASSERT_EQ(formats[0].rules.size(), 2U);
+  ASSERT_TRUE(formats[0].rules[0].color_scale.has_value());
+  EXPECT_EQ(formats[0].rules[1].formula1.value_or(""), "SUM($A$1:$B$2)>0");
+  EXPECT_EQ(formats[0].rules[0].color_scale->thresholds[1].value, "SUM($A$1:$B$2)");
 }
 
 }  // namespace
