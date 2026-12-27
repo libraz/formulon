@@ -4,6 +4,7 @@
 
 #include "eval/regex_replacement.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -57,11 +58,12 @@ bool append_code_point(std::string& out, std::uint32_t cp) {
   return out.size() != before;
 }
 
-// Reads `[0-9]{1,max_digits}` at `i`, advancing it.
+// Reads `[0-9]{1,max_digits}` at `i`, advancing it; a value past `kMaxGroup` reads as it.
 std::uint32_t read_digits(std::string_view s, std::size_t& i, std::size_t max_digits) {
+  constexpr std::uint32_t kMaxGroup = 1000000;  // past any pattern's group count
   std::uint32_t n = 0;
   for (std::size_t k = 0; k < max_digits && i < s.size() && strings::is_ascii_digit(s[i]); ++k, ++i) {
-    n = n * 10U + static_cast<std::uint32_t>(s[i] - '0');
+    n = std::min(n * 10U + static_cast<std::uint32_t>(s[i] - '0'), kMaxGroup);
   }
   return n;
 }

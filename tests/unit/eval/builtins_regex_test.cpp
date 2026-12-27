@@ -1165,6 +1165,17 @@ TEST(RegexSurrogate, LoneSurrogateSubjectIsValueError) {
   EXPECT_EQ(std::string(v.as_text()), "x\xF0\x9F\x98\x80");
 }
 
+TEST(RegexReplace, GroupNumberPastEveryGroupIsValueError) {
+  for (const char* src :
+       {"=REGEXREPLACE(\"abc\",\"(b)\",\"[${2}]\")", "=REGEXREPLACE(\"abc\",\"(b)\",\"[${4294967297}]\")",
+        "=REGEXREPLACE(\"abc\",\"(b)\",\"[\\g<4294967297>]\")",
+        "=REGEXREPLACE(\"abc\",\"(b)\",\"[${42949672960000000001}]\")"}) {
+    const Value v = formulon::test::EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
