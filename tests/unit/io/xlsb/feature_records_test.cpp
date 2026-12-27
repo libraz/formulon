@@ -62,6 +62,7 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/cf_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
@@ -490,6 +491,31 @@ TEST(XlsbFeatureRecords, SelfSheetQualifierIsDroppedOnLoad) {
   ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
   const Workbook back = ReadXlsbBytes(written.value());
   EXPECT_EQ(back.sheet(0).conditional_formats().at(0).rules.at(0).formula1.value(), "$A$1>0");
+}
+
+// A pivot-scoped block comes back from its own XLSB save as the rules it holds, still pivot-scoped, and saves once.
+TEST(XlsbFeatureRecords, PivotScopedBlockLoadsAsItsRules) {
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back({{1, 0}, {2, 0}});
+  format.pivot_scope = true;
+  cf::CFRule rule;
+  rule.type = cf::RuleType::Expression;
+  rule.priority = 1;
+  rule.formula1 = "$A$2>0";
+  format.rules.push_back(std::move(rule));
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const Workbook back = ReadXlsbBytes(written.value());
+  ASSERT_EQ(back.sheet(0).conditional_formats().size(), 1U);
+  const cf::ConditionalFormat& read = back.sheet(0).conditional_formats()[0];
+  EXPECT_TRUE(read.pivot_scope);
+  ASSERT_EQ(read.rules.size(), 1U);
+  EXPECT_EQ(read.rules[0].formula1.value_or(""), "$A$2>0");
+  auto resaved = io::xlsb::write_xlsb(back);
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  EXPECT_EQ(CountRecords(resaved.value(), "xl/worksheets/sheet1.bin", io::xlsb::kBrtBeginConditionalFormatting), 1U);
 }
 
 // A rule holding only a second formula keeps it second through the records (cbFmla1 = 0), as Mac Excel 365 reads them.

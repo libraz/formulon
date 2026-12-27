@@ -772,11 +772,12 @@ std::optional<cf::ConditionalFormat> decode_cf_block(ByteSpan block, const Featu
   auto count = read_u32(p);
   auto pivot = read_u32(p);
   std::vector<MergeRange> ranges;
-  if (!count || !pivot || pivot.value() != 0U || !read_sqref(p, ranges) || !Consumed(p)) {
+  if (!count || !pivot || pivot.value() > 1U || !read_sqref(p, ranges) || !Consumed(p)) {
     return std::nullopt;
   }
   const MergeRange base = sqref_base(ranges);
   cf::ConditionalFormat out;
+  out.pivot_scope = pivot.value() == 1U;
   for (const MergeRange& r : ranges) {
     out.sqref.push_back(cf::CFCellRange{{r.first_row, r.first_col}, {r.last_row, r.last_col}});
   }

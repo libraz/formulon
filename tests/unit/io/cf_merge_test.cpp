@@ -203,18 +203,13 @@ struct ExpectedRule {
 };
 
 struct MergeCase {
-  // From ranges: GCC 14 -Werror=stringop-overflow misjudges a vector built from a one-element braced list.
-  MergeCase(const char* case_name, std::initializer_list<ExpectedRule> case_rules,
-            std::initializer_list<ExpectedRule> case_xlsb_rules = {})
-      : name(case_name),
-        rules(case_rules.begin(), case_rules.end()),
-        xlsb_rules(case_xlsb_rules.begin(), case_xlsb_rules.end()) {}
+  // Assigned in the body: GCC 14 -Werror=stringop-overflow misjudges a vector initialised from a one-element list.
+  MergeCase(const char* case_name, std::initializer_list<ExpectedRule> case_rules) : name(case_name) {
+    rules.assign(case_rules.begin(), case_rules.end());
+  }
 
   const char* name;
   std::vector<ExpectedRule> rules;
-  /// The rules the xlsb load holds when it differs: the xlsb loader keeps a
-  /// pivot-scoped block as raw records, which also keeps the sheet unmerged.
-  std::vector<ExpectedRule> xlsb_rules;
 };
 
 constexpr std::size_t kCfSheet = 2;
@@ -285,8 +280,7 @@ const std::vector<MergeCase>& Cases() {
       {"no_dxf", {{"H1:I3", 1, "expression", "TRUE", nullptr, false, ""}}},
       {"pivot_block",
        {{"H1:H3", 1, "expression", "TRUE", nullptr, false, "CC2222"},
-        {"I1:I3", 2, "expression", "TRUE", nullptr, false, "CC2222"}},
-       {{"I1:I3", 2, "expression", "TRUE", nullptr, false, "CC2222"}}},
+        {"I1:I3", 2, "expression", "TRUE", nullptr, false, "CC2222"}}},
       {"tie_same_sqref_two_blocks",
        {{"H1:H3", 1, "expression", "TRUE", nullptr, false, "CC2222"},
         {"H1:H3", 2, "expression", "TRUE", nullptr, false, "22CC22"}}},
@@ -340,7 +334,7 @@ TEST_P(CfMergeFixture, XlsxLoadHoldsExcelsRules) {
 TEST_P(CfMergeFixture, XlsbLoadHoldsExcelsRules) {
   const std::optional<Workbook> wb = LoadXlsb(GetParam().name);
   ASSERT_TRUE(wb.has_value());
-  ExpectRules(*wb, GetParam().xlsb_rules.empty() ? GetParam().rules : GetParam().xlsb_rules, "xlsb");
+  ExpectRules(*wb, GetParam().rules, "xlsb");
 }
 
 INSTANTIATE_TEST_SUITE_P(Cases, CfMergeFixture, ::testing::ValuesIn(Cases()),
