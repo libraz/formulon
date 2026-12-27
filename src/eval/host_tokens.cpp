@@ -53,6 +53,7 @@ void wait_until(std::condition_variable& cv, std::unique_lock<std::mutex>& lock,
 constexpr std::uint64_t kMaxPublicToken = (1ULL << 53U) - 1U;
 
 constexpr const char* kTokenNotFound = "host token was not found";
+constexpr const char* kAsyncOneFinal = "ASYNC calls accept one final value";
 
 using detail::encode_key;
 using detail::hash_key;
@@ -62,6 +63,11 @@ using detail::OwnedValue;
 using detail::token_error;
 
 thread_local bool g_in_host_result_listener = false;
+
+HostTokenClaim num_error_claim(HostTokenClaim miss) {
+  miss.value = Value::error(ErrorCode::Num);
+  return miss;
+}
 
 }  // namespace
 
@@ -197,9 +203,7 @@ struct HostTokenStore::Impl {
   }
 
   void queue_free_locked(HostRegistration* registration) noexcept {
-    if (registration == nullptr) {
-      return;
-    }
+    assert(registration != nullptr);
     registration->release_next = free_head;
     free_head = registration;
   }
@@ -284,14 +288,28 @@ struct HostTokenStore::Impl {
     retire_locked(it);
   }
 
-  void invalidate_entry_locked(std::uint64_t entry_id) noexcept {
+  // Calls `fn(iterator)` per record; the iterator advances first, so `fn` may erase its record.
+  template <typename Fn>
+  void for_each_record_locked(Fn&& fn) {
     auto it = records_by_seq.begin();
     while (it != records_by_seq.end()) {
       auto current = it++;
+      fn(current);
+    }
+  }
+
+  void invalidate_entry_locked(std::uint64_t entry_id) noexcept {
+    for_each_record_locked([&](auto current) {
       if (current->second->entry_id == entry_id) {
         cancel_and_retire_locked(current);
       }
-    }
+    });
+  }
+
+  void clear_cells_locked() noexcept {
+    cell_touches.clear();
+    reverse_index.clear();
+    cells_with_touches.store(0U, std::memory_order_relaxed);
   }
 
   void remove_cell_reverse_locked(CellNodeId cell, std::uint64_t seq) noexcept {
@@ -358,6 +376,45 @@ struct HostTokenStore::Impl {
     dispatch.in_flight_hook = in_flight_hook;
     dispatch.in_flight_user_data = in_flight_user_data;
     return dispatch;
+  }
+
+  // Slot payloads replaced by a post; released after the store lock is dropped.
+  struct Displaced {
+    OwnedValue value;
+    OwnedText failure;
+  };
+
+  static void store_slot_value(Record& record, OwnedValue&& prepared, bool is_final, Displaced& displaced) {
+    if (record.slot.kind == SlotKind::kPartial) {
+      displaced.value = std::move(record.slot.value);
+    }
+    record.slot.value = std::move(prepared);
+    record.slot.kind = is_final ? SlotKind::kFinal : SlotKind::kPartial;
+  }
+
+  // Runs the hook, finds the postable record, applies `fill` under the lock, then dispatches the post.
+  template <typename Fill>
+  Expected<void, Error> post_locked(std::uint64_t token, Fill&& fill) {
+    Displaced displaced;
+    PostDispatch dispatch;
+    run_pre_admission_hook(token);
+    {
+      std::lock_guard<std::mutex> lock(tokens_mutex);
+      auto found = find_postable_locked(token);
+      if (!found) {
+        return found.error();
+      }
+      Record& record = *found.value();
+      auto filled = fill(record, displaced);
+      if (!filled) {
+        return filled.error();
+      }
+      dispatch = admit_post_locked(record);
+    }
+
+    displaced = Displaced{};
+    dispatch_post(dispatch);
+    return Expected<void, Error>::Ok();
   }
 
   // Runs the in-flight hook and the listener without the store lock, then releases the post.
@@ -455,19 +512,16 @@ HostTokenClaim HostTokenStore::lookup_or_claim(const HostFunctionEntry& entry, b
   KeyWriter counter(nullptr, 0U);
   encode_key(entry.id, date1904, args, arg_count, counter);
   if (!counter.valid()) {
-    miss.value = Value::error(ErrorCode::Num);
-    return miss;
+    return num_error_claim(miss);
   }
   char* key_bytes = static_cast<char*>(arena.allocate(counter.size(), alignof(char)));
   if (key_bytes == nullptr) {
-    miss.value = Value::error(ErrorCode::Num);
-    return miss;
+    return num_error_claim(miss);
   }
   KeyWriter writer(key_bytes, counter.size());
   encode_key(entry.id, date1904, args, arg_count, writer);
   if (!writer.valid() || writer.size() != counter.size()) {
-    miss.value = Value::error(ErrorCode::Num);
-    return miss;
+    return num_error_claim(miss);
   }
   const std::string_view probe(key_bytes, writer.size());
   const std::size_t hash = hash_key(probe);
@@ -500,13 +554,11 @@ HostTokenClaim HostTokenStore::lookup_or_claim(const HostFunctionEntry& entry, b
 
   std::unique_ptr<Impl::Record> pending(new (std::nothrow) Impl::Record());
   if (!pending) {
-    miss.value = Value::error(ErrorCode::Num);
-    return miss;
+    return num_error_claim(miss);
   }
   pending->key.reset(new (std::nothrow) char[probe.size()]);
   if (!pending->key) {
-    miss.value = Value::error(ErrorCode::Num);
-    return miss;
+    return num_error_claim(miss);
   }
   if (!probe.empty()) {
     std::memcpy(pending->key.get(), probe.data(), probe.size());
@@ -627,39 +679,18 @@ Expected<void, Error> HostTokenStore::post_value(std::uint64_t token, const Valu
     prepared = copied.take();
   }
 
-  OwnedValue displaced;
-  Impl::PostDispatch dispatch;
-  impl_->run_pre_admission_hook(token);
-  {
-    std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-    auto found = impl_->find_postable_locked(token);
-    if (!found) {
-      return found.error();
-    }
-    Impl::Record& record = *found.value();
+  return impl_->post_locked(token, [&](Impl::Record& record, Impl::Displaced& displaced) -> Expected<void, Error> {
     if (record.mode == HostFunctionMode::kAsync && (!is_final || valueless_end)) {
-      return token_error(FormulonErrorCode::kPreconditionFailed, "ASYNC calls accept one final value");
+      return token_error(FormulonErrorCode::kPreconditionFailed, kAsyncOneFinal);
     }
-
     if (valueless_end) {
-      if (record.slot.kind == Impl::SlotKind::kPartial) {
-        record.slot.kind = Impl::SlotKind::kPartialEnd;
-      } else {
-        record.slot.kind = Impl::SlotKind::kEnd;
-      }
+      record.slot.kind =
+          record.slot.kind == Impl::SlotKind::kPartial ? Impl::SlotKind::kPartialEnd : Impl::SlotKind::kEnd;
     } else {
-      if (record.slot.kind == Impl::SlotKind::kPartial) {
-        displaced = std::move(record.slot.value);
-      }
-      record.slot.value = std::move(prepared);
-      record.slot.kind = is_final ? Impl::SlotKind::kFinal : Impl::SlotKind::kPartial;
+      Impl::store_slot_value(record, std::move(prepared), is_final, displaced);
     }
-    dispatch = impl_->admit_post_locked(record);
-  }
-
-  displaced = OwnedValue{};
-  impl_->dispatch_post(dispatch);
-  return Expected<void, Error>::Ok();
+    return Expected<void, Error>::Ok();
+  });
 }
 
 Expected<void, Error> HostTokenStore::post_array(std::uint64_t token, std::uint32_t rows, std::uint32_t columns,
@@ -674,30 +705,13 @@ Expected<void, Error> HostTokenStore::post_array(std::uint64_t token, std::uint3
   }
   OwnedValue prepared = copied.take();
 
-  OwnedValue displaced;
-  Impl::PostDispatch dispatch;
-  impl_->run_pre_admission_hook(token);
-  {
-    std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-    auto found = impl_->find_postable_locked(token);
-    if (!found) {
-      return found.error();
-    }
-    Impl::Record& record = *found.value();
+  return impl_->post_locked(token, [&](Impl::Record& record, Impl::Displaced& displaced) -> Expected<void, Error> {
     if (record.mode == HostFunctionMode::kAsync && !is_final) {
-      return token_error(FormulonErrorCode::kPreconditionFailed, "ASYNC calls accept one final value");
+      return token_error(FormulonErrorCode::kPreconditionFailed, kAsyncOneFinal);
     }
-    if (record.slot.kind == Impl::SlotKind::kPartial) {
-      displaced = std::move(record.slot.value);
-    }
-    record.slot.value = std::move(prepared);
-    record.slot.kind = is_final ? Impl::SlotKind::kFinal : Impl::SlotKind::kPartial;
-    dispatch = impl_->admit_post_locked(record);
-  }
-
-  displaced = OwnedValue{};
-  impl_->dispatch_post(dispatch);
-  return Expected<void, Error>::Ok();
+    Impl::store_slot_value(record, std::move(prepared), is_final, displaced);
+    return Expected<void, Error>::Ok();
+  });
 }
 
 Expected<void, Error> HostTokenStore::post_failure(std::uint64_t token, std::optional<std::string_view> message) {
@@ -716,30 +730,15 @@ Expected<void, Error> HostTokenStore::post_failure(std::uint64_t token, std::opt
     prepared = copied.take();
   }
 
-  OwnedValue displaced;
-  OwnedText displaced_failure;
-  Impl::PostDispatch dispatch;
-  impl_->run_pre_admission_hook(token);
-  {
-    std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-    auto found = impl_->find_postable_locked(token);
-    if (!found) {
-      return found.error();
-    }
-    Impl::Record& record = *found.value();
+  return impl_->post_locked(token, [&](Impl::Record& record, Impl::Displaced& displaced) -> Expected<void, Error> {
     if (record.slot.kind == Impl::SlotKind::kPartial) {
-      displaced = std::move(record.slot.value);
+      displaced.value = std::move(record.slot.value);
     }
-    displaced_failure = std::move(record.slot.failure_message);
+    displaced.failure = std::move(record.slot.failure_message);
     record.slot.failure_message = std::move(prepared);
     record.slot.kind = Impl::SlotKind::kFailure;
-    dispatch = impl_->admit_post_locked(record);
-  }
-
-  displaced = OwnedValue{};
-  displaced_failure = OwnedText{};
-  impl_->dispatch_post(dispatch);
-  return Expected<void, Error>::Ok();
+    return Expected<void, Error>::Ok();
+  });
 }
 
 void HostTokenStore::set_listener(ResultListener listener, void* user_data) {
@@ -906,13 +905,7 @@ void HostTokenStore::suspend_all_cells() {
     return;
   }
   std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-  for (const auto& cell : impl_->cell_touches) {
-    for (const std::uint64_t seq : cell.second) {
-      impl_->remove_cell_reverse_locked(cell.first, seq);
-    }
-  }
-  impl_->cell_touches.clear();
-  impl_->cells_with_touches.store(0U, std::memory_order_relaxed);
+  impl_->clear_cells_locked();
 }
 
 void HostTokenStore::drain(RecalcEngine& engine, const PictureTable& pictures) {
@@ -930,7 +923,6 @@ void HostTokenStore::drain(RecalcEngine& engine, const PictureTable& pictures) {
       ++count;
     }
     displaced_values.reserve(count);
-    failures.reserve(count);
 
     Impl::Record* record = impl_->filled_head;
     while (record != nullptr) {
@@ -983,26 +975,22 @@ void HostTokenStore::drain(RecalcEngine& engine, const PictureTable& pictures) {
 
 void HostTokenStore::sweep() {
   std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-  auto it = impl_->records_by_seq.begin();
-  while (it != impl_->records_by_seq.end()) {
-    auto current = it++;
+  impl_->for_each_record_locked([this](auto current) {
     if (impl_->reverse_index.find(current->second->seq) == impl_->reverse_index.end()) {
       impl_->cancel_and_retire_locked(current);
     }
-  }
+  });
 }
 
 void HostTokenStore::invalidate_completed() {
   std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-  auto it = impl_->records_by_seq.begin();
-  while (it != impl_->records_by_seq.end()) {
-    auto current = it++;
+  impl_->for_each_record_locked([this](auto current) {
     const Impl::Record& record = *current->second;
     if (record.state == Impl::State::kFailed ||
         (record.mode == HostFunctionMode::kAsync && record.state == Impl::State::kResolved)) {
       impl_->retire_locked(current);
     }
-  }
+  });
 }
 
 void HostTokenStore::detach_entry(HostFunctionEntry& entry) {
@@ -1059,9 +1047,7 @@ void HostTokenStore::flush() {
         }
         {
           std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
-          if (registration != nullptr) {
-            impl_->drop_registration_ref_locked(registration);
-          }
+          impl_->drop_registration_ref_locked(registration);
           current->cancel_registration = nullptr;
           current->cancel_queued = false;
           assert(impl_->cancel_callbacks_in_flight != 0U);
@@ -1087,8 +1073,9 @@ void HostTokenStore::flush() {
 
     std::lock_guard<std::mutex> lock(impl_->tokens_mutex);
     bool has_ready_retired = false;
-    for (Impl::Record* current = impl_->retired_head; current != nullptr; current = current->retired_next) {
-      has_ready_retired = has_ready_retired || !current->cancel_queued;
+    for (Impl::Record* current = impl_->retired_head; current != nullptr && !has_ready_retired;
+         current = current->retired_next) {
+      has_ready_retired = !current->cancel_queued;
     }
     if (impl_->cancel_head == nullptr && impl_->free_head == nullptr && !has_ready_retired) {
       assert(impl_->flushers_in_flight != 0U);
@@ -1107,14 +1094,8 @@ void HostTokenStore::close() {
       return;
     }
     impl_->closing = true;
-    auto it = impl_->records_by_seq.begin();
-    while (it != impl_->records_by_seq.end()) {
-      auto current = it++;
-      impl_->cancel_and_retire_locked(current);
-    }
-    impl_->cell_touches.clear();
-    impl_->reverse_index.clear();
-    impl_->cells_with_touches.store(0U, std::memory_order_relaxed);
+    impl_->for_each_record_locked([this](auto current) { impl_->cancel_and_retire_locked(current); });
+    impl_->clear_cells_locked();
     if (impl_->close_observer != nullptr) {
       impl_->close_observer->store(true, std::memory_order_release);
     }
