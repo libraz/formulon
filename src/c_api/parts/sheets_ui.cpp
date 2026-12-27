@@ -135,12 +135,10 @@ bool tristate_to_bool(std::int32_t value) {
 // Hyperlinks
 // ---------------------------------------------------------------------------
 
-static fm_status_t apply_set_hyperlink(fm_workbook_t* wb, std::size_t sheet_index, formulon::Hyperlink link) {
-  return finish_status(wb->workbook().set_hyperlink(sheet_index, std::move(link)));
-}
-
-extern "C" fm_status_t fm_sheet_set_hyperlink(fm_workbook_t* wb, std::size_t sheet_index, const fm_hyperlink_t* hl) {
-  clear_last_error();
+// The checks the hyperlink writers share, in order: `wb`, `hl`, the
+// worksheet, the record size, then the record's conversion into `*link`.
+static fm_status_t prepare_hyperlink(fm_workbook_t* wb, std::size_t sheet_index, const fm_hyperlink_t* hl,
+                                     formulon::Hyperlink* link) {
   if (wb == nullptr) {
     return null_argument("wb");
   }
@@ -153,8 +151,17 @@ extern "C" fm_status_t fm_sheet_set_hyperlink(fm_workbook_t* wb, std::size_t she
   if (auto rc = check_record_size(*hl); rc != 0) {
     return rc;
   }
+  return convert_hyperlink(*hl, link);
+}
+
+static fm_status_t apply_set_hyperlink(fm_workbook_t* wb, std::size_t sheet_index, formulon::Hyperlink link) {
+  return finish_status(wb->workbook().set_hyperlink(sheet_index, std::move(link)));
+}
+
+extern "C" fm_status_t fm_sheet_set_hyperlink(fm_workbook_t* wb, std::size_t sheet_index, const fm_hyperlink_t* hl) {
+  clear_last_error();
   formulon::Hyperlink link;
-  if (auto rc = convert_hyperlink(*hl, &link); rc != 0) {
+  if (auto rc = prepare_hyperlink(wb, sheet_index, hl, &link); rc != 0) {
     return rc;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -167,20 +174,8 @@ extern "C" fm_status_t fm_sheet_set_hyperlink(fm_workbook_t* wb, std::size_t she
 extern "C" fm_status_t fm_sheet_insert_hyperlink_at(fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
                                                     const fm_hyperlink_t* hl) {
   clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
-  if (hl == nullptr) {
-    return null_argument("hl");
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_record_size(*hl); rc != 0) {
-    return rc;
-  }
   formulon::Hyperlink link;
-  if (auto rc = convert_hyperlink(*hl, &link); rc != 0) {
+  if (auto rc = prepare_hyperlink(wb, sheet_index, hl, &link); rc != 0) {
     return rc;
   }
   auto& hls = wb->workbook().sheet(sheet_index).mutable_hyperlinks();
