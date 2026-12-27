@@ -5,6 +5,7 @@
 #include "io/xlsb/sheet_writer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -357,6 +358,25 @@ std::unordered_map<std::uint64_t, EncodedFormula> SharedRecordTokens(const Sheet
 }
 
 }  // namespace
+
+std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children) {
+  // Converted by the splices and emitters in `emit_sheet`, or not saved by Excel (`sheetCalcPr`, and form controls,
+  // which Excel's .xlsb keeps in the VML drawing alone).
+  static constexpr std::array<std::string_view, 9> kWritten = {
+      "sheetCalcPr", "protectedRanges", "scenarios",     "sortState", "customSheetViews",
+      "phoneticPr",  "cellWatches",     "ignoredErrors", "controls",
+  };
+  std::size_t lost = 0U;
+  for (const WorksheetRawChild& child : children) {
+    const std::string_view xml = child.xml;
+    const std::size_t open = xml.find('<');
+    const std::size_t start = open == std::string_view::npos ? xml.size() : open + 1U;
+    const std::string_view name = xml.substr(start, xml.find_first_of(" \t\r\n/>", start) - start);
+    const bool wraps_controls = name == "mc:AlternateContent" && xml.find("<controls") != std::string_view::npos;
+    lost += wraps_controls || std::find(kWritten.begin(), kWritten.end(), name) != kWritten.end() ? 0U : 1U;
+  }
+  return lost;
+}
 
 std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet) {
   std::unordered_set<std::string> used;

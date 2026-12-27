@@ -31,6 +31,7 @@
 #include "io/worksheet_child_refs.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/sheet_writer.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "workbook.h"
@@ -501,6 +502,46 @@ TEST(RetainedChildrenEditFixture, RemovingEveryControlDropsTheWrapper) {
   EXPECT_TRUE(std::none_of(children.begin(), children.end(), [](const WorksheetRawChild& child) {
     return child.xml.find("AlternateContent") != std::string::npos;
   }));
+}
+
+std::uint32_t DeferredOnXlsbSave(const Workbook& wb) {
+  auto saved = xlsb::write_xlsb_with_result(wb);
+  EXPECT_TRUE(static_cast<bool>(saved));
+  return saved ? saved.value().diagnostics.deferred_feature_count : 0U;
+}
+
+// Excel's .xlsb saves of these books keep the consolidation source, the web-publish item and the OLE object as records;
+// the form controls it keeps in the VML drawing alone. An .xlsb save of the .xlsx counts each retained child it has no
+// record for as deferred, and none it converts or Excel leaves out.
+TEST(RetainedChildrenEditFixture, XlsbSaveCountsEachRetainedChildItCannotWrite) {
+  struct Case {
+    const char* book;
+    std::vector<std::string> unwritten;
+  };
+  const Case cases[] = {
+      {"children_0_base", {"<dataConsolidate", "<webPublishItems"}},
+      {"controls_0_base", {}},
+      {"ole_move_0_base", {"<oleObjects"}},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.book);
+    Workbook wb = Load(ReadFixture(std::string(c.book) + ".xlsx"), false);
+    const std::uint32_t with = DeferredOnXlsbSave(wb);
+    WorksheetRawExtensions& children = wb.sheet(0).mutable_raw_extensions();
+    const std::size_t before = children.size();
+    children.erase(std::remove_if(children.begin(), children.end(),
+                                  [&c](const WorksheetRawChild& child) {
+                                    return std::any_of(c.unwritten.begin(), c.unwritten.end(),
+                                                       [&child](const auto& open) {
+                                                         return child.xml.compare(0, open.size(), open) == 0;
+                                                       });
+                                  }),
+                   children.end());
+    ASSERT_EQ(before - children.size(), c.unwritten.size());
+    ASSERT_FALSE(children.empty());
+    EXPECT_EQ(xlsb::unwritten_worksheet_children(children), 0U);
+    EXPECT_EQ(with - DeferredOnXlsbSave(wb), c.unwritten.size());
+  }
 }
 
 // The deletion rule reads a control's worksheet anchor as well as its drawing

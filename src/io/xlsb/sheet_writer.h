@@ -42,6 +42,7 @@
 #include "phonetic.h"
 #include "row_cells.h"
 #include "sheet.h"
+#include "sheet_passthrough.h"
 #include "styles.h"
 #include "theme.h"
 #include "utils/error.h"
@@ -57,6 +58,13 @@ namespace xlsb {
 /// external ids are reused when they do not collide with unrelated retained
 /// relationships; fresh ids avoid every retained id.
 std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet);
+
+/// The retained `<worksheet>` children `emit_sheet` has no record for, which
+/// the save reports as deferred `worksheet_children` (`dataConsolidate`,
+/// `webPublishItems`, `oleObjects`, ...). Children it converts are not
+/// counted, nor are `sheetCalcPr` and form `controls`, bare or wrapped, which
+/// Excel does not save in .xlsb either.
+std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children);
 
 /// Serialises `sheet` as the body of an `xl/worksheets/sheet<N>.bin`
 /// part. `sst` is updated as text cells are interned (the same builder

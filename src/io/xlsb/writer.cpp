@@ -117,6 +117,7 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     ReportDeferred(&count, "cell_watches", unwritten_cell_watches(sheet.raw_extensions()), i);
     ReportDeferred(&count, "ignored_errors", unwritten_ignored_errors(sheet.raw_extensions()), i);
     ReportDeferred(&count, "scenarios", unwritten_scenarios(sheet.raw_extensions()), i);
+    ReportDeferred(&count, "worksheet_children", unwritten_worksheet_children(sheet.raw_extensions()), i);
   }
   ReportDeferred(&count, "custom_workbook_views", custom_views.refused_book_views, 0U);
   // Workbook globals the BrtBookProtection / BrtWbProp / BrtBookView records
