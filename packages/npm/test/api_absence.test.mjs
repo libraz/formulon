@@ -239,10 +239,24 @@ test('a differential format reads null for the groups it does not carry and pass
   await withWorkbook((wb) => {
     const fontOnly = wb.ooxml.addDxf({ font: { bold: true } });
     const read = wb.ooxml.getDxf(fontOnly);
+    assert.equal(read.font.name, null);
     assert.equal(read.fill, null);
     assert.equal(read.alignment, null);
     assert.equal(read.protection, null);
     assert.equal(wb.ooxml.addDxf(read), fontOnly);
+  });
+});
+
+test('every workbook font write refuses an empty name', async () => {
+  await withWorkbook((wb, f) => {
+    const writes = [
+      () => wb.ooxml.addFont({ name: '' }),
+      () => wb.ooxml.setFont(0, { name: '' }),
+      () => wb.setDefaultFont({ name: '' }),
+    ];
+    for (const write of writes) {
+      assert.throws(write, (e) => isFormulonError(f.StatusCode.InvalidArgument)(e) && e.context === 'field=font.name');
+    }
   });
 });
 

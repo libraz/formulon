@@ -724,6 +724,8 @@ TEST(FormulonCApiCellFormatPatch, BadOperationsAndValuesAreInvalidArguments) {
       },
       kUtf8Error);
   refused([&](fm_cell_format_patch_t& p) { p.font.name_op = FM_PATCH_OP_SET; });
+  refused([&](fm_cell_format_patch_t& p) { SetName(&p, ""); });
+  EXPECT_STREQ(fm_get_last_error_message(), "font.name must not be empty");
   refused([&](fm_cell_format_patch_t& p) { SetName(&p, "\xED\xA0\x80"); }, kUtf8Error);
   for (const double size :
        {0.0, 0.5, 410.0, -1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {

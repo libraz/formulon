@@ -15177,7 +15177,8 @@ FM_API fm_status_t fm_workbook_get_cell_style_xf_at(const fm_workbook_t* wb, uin
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_font_index` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite, an
- *           enum field is outside its table, or a stated `charset` is outside `0..255`.
+ *           enum field is outside its table, or a stated `charset` is outside `0..255`, or
+ *           `record->name` is empty.
  */
 FM_API fm_status_t fm_workbook_add_font(fm_workbook_t* wb, const fm_font_t* record, uint32_t* out_font_index);
 
@@ -15202,7 +15203,8 @@ FM_API fm_status_t fm_workbook_add_font(fm_workbook_t* wb, const fm_font_t* reco
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `record` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite, an
- *           enum field is outside its table, or a stated `charset` is outside `0..255`;
+ *           enum field is outside its table, or a stated `charset` is outside `0..255`, or
+ *           `record->name` is empty;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `font_index >= fonts.size()`.
  */
 FM_API fm_status_t fm_workbook_set_font(fm_workbook_t* wb, uint32_t font_index, const fm_font_t* record);
@@ -15246,7 +15248,8 @@ FM_API fm_status_t fm_workbook_set_font(fm_workbook_t* wb, uint32_t font_index, 
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `record` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite, an
- *           enum field is outside its table, or a stated `charset` is outside `0..255`.
+ *           enum field is outside its table, or a stated `charset` is outside `0..255`, or
+ *           `record->name` is empty.
  */
 FM_API fm_status_t fm_workbook_set_default_font(fm_workbook_t* wb, const fm_font_t* record);
 
@@ -15520,8 +15523,8 @@ FM_API fm_status_t fm_workbook_remove_cell_style(fm_workbook_t* wb, const char* 
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a font name or format code is
  *           malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `batch->struct_size` is wrong, a font size is
- *           outside `1..409`, a font charset outside `0..255`, an xf is invalid, or a format code is a new
- *           code Excel refuses (`fm_workbook_add_number_format` step 3);
+ *           outside `1..409`, a font charset outside `0..255`, a font name empty, an xf is invalid, or a
+ *           format code is a new code Excel refuses (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when an xf's font, fill, border or style xf index
  *           is past its table (counting the batch's own records);
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when a fill has more than 1024 gradient stops;

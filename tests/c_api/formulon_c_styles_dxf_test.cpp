@@ -402,6 +402,8 @@ TEST(FormulonCApiStyles, DxfFontWithoutSizeRoundTripsAndCellFontKeepsSize) {
   fm_dxf_t loaded{};
   ASSERT_EQ(fm_workbook_get_dxf_at(wb.handle, index, &loaded), 0);
   EXPECT_EQ(loaded.font.has_size_pt, 0);
+  // A differential font that names no face reads NULL, as the record's own doc states.
+  EXPECT_EQ(loaded.font.name, nullptr);
 
   // The dxf is the only font-bearing entry that may omit the size.
   const std::string dxf_xml = formulon::io::write_styles(wb.handle->workbook().styles());

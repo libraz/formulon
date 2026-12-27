@@ -24,6 +24,7 @@ from formulon import (
     DatePeriod,
     DxfInput,
     FilterKind,
+    Font,
     IconSetName,
     InvalidArgumentError,
     PageOrientation,
@@ -206,6 +207,25 @@ class AutoFilterAbsenceTests(unittest.TestCase):
                     got = sheet.get_auto_filter()
                     assert got is not None
                     self.assertEqual(got.columns[0].dxf_index, dxf)
+
+
+class FontNameAbsenceTests(unittest.TestCase):
+    def test_a_differential_font_without_a_name_reads_none(self) -> None:
+        with Workbook.create_default() as wb:
+            index = wb.ooxml.add_dxf(DxfInput(font=Font(bold=True)))
+            self.assertIsNone(wb.ooxml.get_dxf(index).font.name)
+
+    def test_every_workbook_font_write_refuses_an_empty_name(self) -> None:
+        with Workbook.create_default() as wb:
+            writes = [
+                lambda: wb.ooxml.add_font(Font(name="")),
+                lambda: wb.ooxml.set_font(0, Font(name="")),
+                lambda: wb.set_default_font(Font(name="")),
+            ]
+            for write in writes:
+                with self.subTest(write=write), self.assertRaises(InvalidArgumentError) as caught:
+                    write()
+                self.assertEqual(caught.exception.context, "field=font.name")
 
 
 class TableAbsenceTests(unittest.TestCase):

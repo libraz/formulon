@@ -21,7 +21,7 @@ namespace {
 /// element reads as `null`.
 Napi::Object FontRecordToJs(Napi::Env env, const fm_font_t& f) {
   Napi::Object out = Napi::Object::New(env);
-  out.Set("name", JsString(env, f.name));
+  out.Set("name", JsStringOrNull(env, f.name));
   out.Set("sizePt", JsNumberOrNull(env, f.has_size_pt, f.size_pt));
   out.Set("bold", JsBoolOrNull(env, f.has_bold, f.bold));
   out.Set("italic", JsBoolOrNull(env, f.has_italic, f.italic));

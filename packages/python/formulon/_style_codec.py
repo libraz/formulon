@@ -102,7 +102,7 @@ def _decode_font(ptr: int) -> Font:
     d = S.FONT_RECORD.unpack(LIB, ptr)
     color = _decode_color(ptr + S.FONT_RECORD.offsets["color"][1])
     return Font(
-        name=LIB.read_cstr(d["name"]),
+        name=LIB.read_optional_cstr(d["name"]),
         size_pt=d["size_pt"] if d["has_size_pt"] else None,
         **{name: bool(d[name]) if d[f"has_{name}"] else None for name in _FONT_TOGGLES},
         underline=_enum(UnderlineStyle, d["underline"]),
@@ -133,7 +133,7 @@ def _pack_font(ptr: int, record: Font, scope: _ArgScope, path: str) -> None:
         fields[f"has_{name}"] = 0 if value is None else 1
     S.FONT_RECORD.pack(LIB, ptr, fields)
     _pack_optional_color(ptr + S.FONT_RECORD.offsets["color"][1], record.color, f"{path}.color")
-    S.write_str_field(LIB, ptr, S.FONT_RECORD, "name", record.name, scope, path=f"{path}.name")
+    S.write_str_field(LIB, ptr, S.FONT_RECORD, "name", record.name, scope, path=f"{path}.name", allow_empty=True)
 
 
 def _decode_fill(ptr: int) -> Fill:

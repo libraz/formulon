@@ -143,7 +143,7 @@ namespace {
 /// round-trip colour specification, so `fm_workbook_add_font(out)` names the
 /// record it was read from instead of appending a lossy copy of it.
 void font_to_c(const formulon::FontRecord& f, fm_font_t* out) noexcept {
-  out->name = f.name.c_str();
+  out->name = f.name.empty() ? nullptr : f.name.c_str();
   out->size_pt = f.size;
   out->bold = f.bold ? 1 : 0;
   out->italic = f.italic ? 1 : 0;

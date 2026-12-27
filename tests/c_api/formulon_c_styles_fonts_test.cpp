@@ -274,6 +274,31 @@ TEST(FormulonCApiStyles, AddBatchRejectsInvalidFontsTransactionally) {
   }
 }
 
+TEST(FormulonCApiStyles, EveryCellFontWriteRefusesAnEmptyName) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const std::string before_xml = StylesXml(wb.handle);
+  fm_font_t font = MakeArial();
+  font.name = "";
+  const auto expect_refused = [](fm_status_t rc) {
+    EXPECT_EQ(rc, kInvalidArgument);
+    EXPECT_STREQ(fm_get_last_error_message(), "font.name must not be empty");
+    EXPECT_STREQ(fm_get_last_error_context(), "field=font.name");
+  };
+  std::uint32_t out_index = 0xA1A2A3A4U;
+  expect_refused(fm_workbook_add_font(wb.handle, &font, &out_index));
+  EXPECT_EQ(out_index, 0xA1A2A3A4U);
+  expect_refused(fm_workbook_set_font(wb.handle, 0U, &font));
+  expect_refused(fm_workbook_set_default_font(wb.handle, &font));
+  uint32_t font_indices[] = {0xA1A2A3A4U};
+  fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+  batch.fonts = &font;
+  batch.font_count = 1U;
+  batch.font_indices = font_indices;
+  expect_refused(fm_workbook_add_batch(wb.handle, &batch));
+  EXPECT_EQ(StylesXml(wb.handle), before_xml);
+}
+
 TEST(FormulonCApiStyles, AddDxfRejectsInvalidPresentFontSizesWithoutMutation) {
   for (const double size : kInvalidFontSizes) {
     WorkbookGuard wb;

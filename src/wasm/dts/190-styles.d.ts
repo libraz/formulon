@@ -203,7 +203,7 @@ export interface Color {
  */
 export interface Font {
   /** The typeface name; `null` when the font names none. */
-  readonly name: string;
+  readonly name: string | null;
   /** The font size in points; `null` without a `<sz>` element, which on a differential font leaves the size unchanged
    *  (a workbook font always has one). */
   readonly sizePt: number | null;
@@ -242,7 +242,7 @@ export interface Font {
  *  returns passes as is. */
 export interface FontInput {
   /** The typeface name; omitted or `null` takes the Normal style's name on a workbook font and is absent on a
-   *  differential font. */
+   *  differential font. A workbook font refuses an empty name. */
   name?: string | null;
   /** The font size in points; omitted or `null` takes the Normal style's size on a workbook font and leaves the size
    *  unchanged on a differential font. */

@@ -145,7 +145,7 @@ fm_border_t js_pull_border_record(const emscripten::val& record, std::string_vie
 /// element reads as `null`.
 emscripten::val js_font_record(const fm_font_t& f) {
   emscripten::val o = emscripten::val::object();
-  js_set_cstr(o, "name", f.name);
+  js_set_cstr_or_null(o, "name", f.name);
   js_set_present_or_null(o, "sizePt", f.has_size_pt, f.size_pt);
   js_set_present_or_null(o, "bold", f.has_bold, f.bold != 0);
   js_set_present_or_null(o, "italic", f.has_italic, f.italic != 0);

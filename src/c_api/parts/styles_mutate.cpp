@@ -42,6 +42,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_from_c;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::ensure_default_cell_xf;
 using formulon::c_api::parts::ensure_default_style_roots;
 using formulon::c_api::parts::entry_accepts_num_fmt;
@@ -185,10 +186,13 @@ formulon::FontRecord cell_font_from_c(const fm_font_t& record, const formulon::F
   return out;
 }
 
-/// `validate` of a cell font plus its size range.
+/// `validate` of a cell font plus its size range and a non-empty name.
 fm_status_t validate_cell_font(const fm_font_t& record) {
   if (auto rc = validate(record); rc != 0) {
     return rc;
+  }
+  if (record.name != nullptr && record.name[0] == '\0') {
+    return empty_field("font.name");
   }
   return record.has_size_pt != 0 ? check_font_size_pt(record.size_pt) : 0;
 }

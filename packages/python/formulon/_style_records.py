@@ -194,7 +194,7 @@ class Font:
     save and reload it reads ``None``; a differential font keeps ``False``.
     """
 
-    #: The typeface name; ``None`` when the font names none.
+    #: The typeface name; ``None`` when the font names none. A workbook font refuses ``""``.
     name: Optional[str] = None
     #: The font size in points; ``None`` without a ``<sz>`` element, which on a differential font leaves the size
     #: unchanged (a workbook font always has one).

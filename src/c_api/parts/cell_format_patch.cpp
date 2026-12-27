@@ -36,6 +36,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_from_c;
+using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::ensure_default_cell_xf;
 using formulon::c_api::parts::fill_from_c;
 using formulon::c_api::parts::fill_key;
@@ -138,6 +139,9 @@ fm_status_t validate_font(const fm_font_patch_t& p) {
   if (patch_op_is_set(p.name_op)) {
     if (p.name == nullptr) {
       return null_field("font.name");
+    }
+    if (p.name[0] == '\0') {
+      return empty_field("font.name");
     }
     if (auto rc = check_utf8(p.name, "field", "font.name"); rc != 0) {
       return rc;
