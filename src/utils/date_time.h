@@ -121,9 +121,15 @@ inline constexpr bool is_leap_year(int y) noexcept {
 /// mis-normalised month from clamping a date it should have rolled over.
 unsigned days_in_month(int y, unsigned m) noexcept;
 
+/// `days_in_month` in the 1900 date system's calendar, whose February 1900
+/// has 29 days. The 1904 system starts later, so it serves both.
+inline unsigned workbook_days_in_month(int y, unsigned m) noexcept {
+  return (y == 1900 && m == 2u) ? 29u : days_in_month(y, m);
+}
+
 /// True when `d` is the last day of February in its year.
 inline bool is_feb_end(const YMD& d) noexcept {
-  return d.m == 2u && d.d == days_in_month(d.y, 2u);
+  return d.m == 2u && d.d == workbook_days_in_month(d.y, 2u);
 }
 
 /// True when the fields name a real wall-clock second the engine's calendar can hold: year 1900..9999, a month,

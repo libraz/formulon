@@ -147,7 +147,7 @@ double serial_from_ymd(int y, unsigned m, unsigned d, bool date1904) noexcept {
 }
 
 double serial_from_ymd_clamped(int y, unsigned m, unsigned anchor_day, bool date1904) noexcept {
-  const unsigned last = days_in_month(y, m);
+  const unsigned last = workbook_days_in_month(y, m);
   const unsigned day = anchor_day > last ? last : anchor_day;
   return serial_from_ymd(y, m, day, date1904);
 }

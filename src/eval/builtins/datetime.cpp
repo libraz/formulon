@@ -47,11 +47,11 @@ namespace {
 
 // The calendar builtins below read their date arguments through
 // `coerce_bounded_date_arg`, which rejects serials outside the workbook's
-// date range as `#NUM!`. `days_in_month` (from `utils/date_time.h`) returns
-// the last valid day-of-month for a (year, month) pair under the Gregorian
-// leap rule; EDATE / EOMONTH use it to clamp the day after a month shift.
-using date_time::days_in_month;
+// date range as `#NUM!`. `workbook_days_in_month` (from `utils/date_time.h`) returns
+// the last valid day-of-month for a (year, month) pair in the workbook's
+// calendar; EDATE / EOMONTH use it to clamp the day after a month shift.
 using date_time::kSecondsPerDay;
+using date_time::workbook_days_in_month;
 
 using date_time::kDate1904EpochGap;
 
@@ -59,19 +59,6 @@ using date_time::max_date_serial;
 
 bool is_valid_generated_date_serial(double serial, bool date1904) noexcept {
   return std::isfinite(serial) && serial >= 0.0 && serial <= max_date_serial(date1904);
-}
-
-double serial_from_date_components(int y, unsigned m, long long d, bool date1904) noexcept {
-  // Preserve the 1900-system ghost-day spellings (Feb 29, or day 0 of March) before normalising the raw
-  // components into a civil date. All other dates can be converted from the
-  // civil day of the first of the month plus the signed day offset, avoiding
-  // any signed-to-unsigned wrap for valid negative day arguments.
-  if (!date1904 && y == 1900 && ((m == 2u && d == 29) || (m == 3u && d == 0))) {
-    return 60.0;
-  }
-  const std::int64_t civil_day = date_time::days_from_civil(y, m, 1u) + d - 1;
-  const date_time::YMD normalised = date_time::civil_from_days(civil_day);
-  return date_time::serial_from_ymd(normalised.y, normalised.m, normalised.d, date1904);
 }
 
 // A date argument keeps the raw serial produced by generic numeric coercion,
@@ -237,12 +224,9 @@ Value Date_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool d
   if (yy < date_time::kMinCalendarYear || yy > date_time::kMaxCalendarYear) {
     return Value::error(ErrorCode::Num);
   }
-  const std::int64_t first_civil_day = date_time::days_from_civil(yy, mm, 1u);
-  const std::int64_t min_civil_day =
-      date1904 ? date_time::days_from_civil(1904, 1, 1) : date_time::days_from_civil(1899, 12, 31);
-  const std::int64_t max_civil_day = date_time::days_from_civil(date_time::kMaxCalendarYear, 12, 31);
-  const double min_day = static_cast<double>(min_civil_day - first_civil_day + 1);
-  const double max_day = static_cast<double>(max_civil_day - first_civil_day + 1);
+  const double first_serial = date_time::serial_from_ymd(yy, mm, 1u, date1904);
+  const double min_day = 1.0 - first_serial;
+  const double max_day = max_date_serial(date1904) - first_serial + 1.0;
   if (!std::isfinite(d)) {
     return Value::error(ErrorCode::Num);
   }
@@ -251,8 +235,8 @@ Value Date_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool d
   if (day < min_day || day > max_day) {
     return Value::error(ErrorCode::Num);
   }
-  const auto day_value = static_cast<long long>(day);
-  const double serial = serial_from_date_components(yy, mm, day_value, date1904);
+  // Days count in serials from the first of the month, so 1900-02-29 is a day like any other.
+  const double serial = first_serial + std::trunc(day) - 1.0;
   if (!is_valid_generated_date_serial(serial, date1904)) {
     return Value::error(ErrorCode::Num);
   }
@@ -445,7 +429,7 @@ struct MonthFields {
 MonthFields shift_month_fields(const date_time::YMD& base, long long months) noexcept {
   MonthFields out{base.y, base.m, base.d, 0u};
   date_time::shift_year_month(out.y, out.m, static_cast<std::int64_t>(months));
-  out.eom_d = days_in_month(out.y, out.m);
+  out.eom_d = workbook_days_in_month(out.y, out.m);
   out.d = base.d > out.eom_d ? out.eom_d : base.d;
   return out;
 }
@@ -661,11 +645,6 @@ Value Yearfrac_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
   const date_time::YMD b = end_endpoint.ymd;
   // Basis 2 / 3 use the raw serial difference, which honours the 1900 leap bug.
   return Value::number(builtins_detail::yearfrac_by_basis(basis, s, e, a, b));
-}
-
-// Days in a month of Excel's calendar, where February 1900 has 29 days.
-unsigned workbook_days_in_month(int y, unsigned m) noexcept {
-  return (y == 1900 && m == 2u) ? 29u : days_in_month(y, m);
 }
 
 // DATEDIF "MD": the day-of-month difference, borrowing the length of the

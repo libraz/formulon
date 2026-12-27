@@ -171,13 +171,33 @@ TEST(DateTimeDate, DayOverflowPastUpperEndpointIsNum) {
 }
 
 TEST(DateTimeDate, NegativeDayNormalisesToLowerBoundary) {
-  const Value serial_one = EvalSource("=DATE(1901, 1, -364)");
+  // 1900 has 366 days in the 1900 date system, 29 February included.
+  const Value serial_one = EvalSource("=DATE(1901, 1, -365)");
   ASSERT_TRUE(serial_one.is_number());
   EXPECT_EQ(serial_one.as_number(), 1.0);
 
-  const Value serial_zero = EvalSource("=DATE(1901, 1, -365)");
+  const Value serial_zero = EvalSource("=DATE(1901, 1, -366)");
   ASSERT_TRUE(serial_zero.is_number());
   EXPECT_EQ(serial_zero.as_number(), 0.0);
+
+  const Value below = EvalSource("=DATE(1901, 1, -367)");
+  ASSERT_TRUE(below.is_error());
+  EXPECT_EQ(below.as_error(), ErrorCode::Num);
+}
+
+TEST(DateTimeDate, DaysCountAcrossTheEndOfFebruary1900) {
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=DATE(1900,1,60)", 60.0}, {"=DATE(1900,1,61)", 61.0},  {"=DATE(1900,2,30)", 61.0}, {"=DATE(1900,3,0)", 60.0},
+      {"=DATE(1900,3,-1)", 59.0}, {"=DATE(1900,4,-31)", 60.0}, {"=DATE(1901,1,0)", 366.0}, {"=DATE(1901,1,-306)", 60.0},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_number()) << c.formula;
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
 }
 
 TEST(DateTimeDate, Year10000Rejected) {

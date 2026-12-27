@@ -547,6 +547,17 @@ TEST(DateTimeDateLimits, TimeLimits) {
   ExpectError("=TIME(0,0,100000)", ErrorCode::Num);
 }
 
+TEST(DateTimeFebruary1900, HasTwentyNineDays) {
+  ExpectNumber("=EOMONTH(32,0)", 60.0);
+  ExpectNumber("=EOMONTH(61,-1)", 60.0);
+  ExpectNumber("=EDATE(31,1)", 60.0);
+  ExpectNumber("=EDATE(60,12)", 425.0);
+  // Both 30/360 counts agree with DAYS360 across the month's end.
+  ExpectNumber("=DAYS360(59,60)", 1.0);
+  ExpectNumber("=YEARFRAC(59,60,0)*360", 1.0);
+  ExpectNumber("=YEARFRAC(60,61,0)*360", 1.0);
+}
+
 TEST(DateTimeSerialZero, EomonthAndEdate) {
   ExpectNumber("=EOMONTH(0,0)", 31.0);
   ExpectNumber("=EOMONTH(0,7)", 244.0);
