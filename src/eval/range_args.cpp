@@ -255,8 +255,16 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
     return expand_resolved_rect_cells(union_sheet, union_top, union_left, union_bottom, union_right, arena, registry,
                                       ctx, out_cells, out_err_code, &out_rows, &out_cols);
   }
-  if (arg_node.kind() == parser::NodeKind::Ref) {
-    const parser::Reference& ref = arg_node.as_ref();
+  // A table reference reads as the A1 area it denotes; one that does not resolve keeps its error below.
+  parser::Reference table_first{};
+  parser::Reference table_last{};
+  const bool table_area = arg_node.kind() == parser::NodeKind::StructuredRef &&
+                          reference_endpoint_pair(arg_node, &table_first, &table_last, ctx);
+  if (table_area && (table_first.row != table_last.row || table_first.col != table_last.col)) {
+    return assign_expanded(ctx, table_first, table_last, arena, registry, out_cells, out_err_code, out_rows, out_cols);
+  }
+  if (table_area || arg_node.kind() == parser::NodeKind::Ref) {
+    const parser::Reference& ref = table_area ? table_first : arg_node.as_ref();
     if (ref.is_full_col || ref.is_full_row) {
       // Whole-column (`A:A`) / whole-row (`1:1`) reference: expand against
       // the sheet's used range so range-aware consumers (SUM / COUNTIF /

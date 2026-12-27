@@ -80,7 +80,9 @@ enum class LookupAxis : std::uint8_t { Column, Row };
 bool resolve_table_array(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, std::vector<Value>* out_cells, ErrorCode* out_err_code,
                          std::uint32_t* out_rows, std::uint32_t* out_cols, bool* out_lone) {
-  const bool value_shaped = arg_node.kind() != parser::NodeKind::Ref && !is_range_shaped_ast(arg_node);
+  const bool value_shaped = arg_node.kind() != parser::NodeKind::Ref &&
+                            arg_node.kind() != parser::NodeKind::StructuredRef &&
+                            arg_node.kind() != parser::NodeKind::IntersectOp && !is_range_shaped_ast(arg_node);
   *out_lone = false;
   auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
   if (resolved) {

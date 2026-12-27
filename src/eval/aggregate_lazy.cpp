@@ -911,7 +911,8 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
                                       : ref);
       continue;
     }
-    if (k == parser::NodeKind::Ref || is_range_shaped_ast(node)) {
+    if (k == parser::NodeKind::Ref || k == parser::NodeKind::StructuredRef || k == parser::NodeKind::IntersectOp ||
+        is_range_shaped_ast(node)) {
       ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(node, arena, registry, ctx), Value::error);
       if (resolved.value_array) {
         return refused(resolved.rows, resolved.cols);

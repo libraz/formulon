@@ -545,6 +545,21 @@ TEST(StructuredRefEval, TableReferenceIsTheAreaItDenotes) {
       {"N(<T>)", Value::number(10.0)},
       {"OR(ISFORMULA(<T>))", Value::boolean(false)},
       {"SUM(--ISNA(FORMULATEXT(<T>)))", Value::number(3.0)},
+      {"COUNTIF(<T>,\">10\")", Value::number(2.0)},
+      {"COUNTIFS(<T>,\">10\",$A$2:$A$4,\"E*\")", Value::number(1.0)},
+      {"SUMIF(<T>,\">10\")", Value::number(50.0)},
+      {"SUMIF($A$2:$A$4,\"South\",<T>)", Value::number(20.0)},
+      {"SUMIFS(<T>,<T>,\"<30\")", Value::number(30.0)},
+      {"AVERAGEIF(<T>,\">10\")", Value::number(25.0)},
+      {"AVERAGEIFS(<T>,<T>,\"<30\")", Value::number(15.0)},
+      {"MAXIFS(<T>,<T>,\"<30\")", Value::number(20.0)},
+      {"MINIFS(<T>,<T>,\">10\")", Value::number(20.0)},
+      {"COUNTBLANK(<T>)", Value::number(0.0)},
+      {"SUMPRODUCT(<T>)", Value::number(60.0)},
+      {"SUMPRODUCT(<T>,<T>)", Value::number(1400.0)},
+      {"SUMPRODUCT($C$2:$C$4,<T>)", Value::number(1400.0)},
+      {"VLOOKUP(20,<T>,1,FALSE)", Value::number(20.0)},
+      {"MATCH(30,<T>,0)", Value::number(3.0)},
   };
   for (const TwinCase& c : cases) {
     const std::string table = EvalTwin(wb, c.form, "Sales[Amount]", /*row=*/2);
@@ -802,6 +817,67 @@ TEST(StructuredRefEval, OneRowTableThatIsItsTotalsRowIsRef) {
   const Value v = EvalAt(wb, "=Tot[Col1]", /*formula_row=*/4, arena);
   ASSERT_TRUE(v.is_error()) << v.debug_to_string();
   EXPECT_EQ(v.as_error(), ErrorCode::Ref);
+}
+
+// The special items denote their A1 areas too: the whole table with its headers, one column with its header, the
+// header row, and one header cell.
+TEST(StructuredRefEval, SpecialItemsReadAsTheirAreaInCriteriaAndSumproduct) {
+  const Workbook wb = MakeWorkbookWithSalesTable(/*with_totals_row=*/false);
+  struct Area {
+    const char* table;
+    const char* a1;
+    TwinCase cases[3];
+  };
+  const Area areas[] = {
+      {"Sales[#All]",
+       "$A$1:$C$4",
+       {{"COUNTIF(<T>,\">10\")", Value::number(2.0)},
+        {"COUNTIF(<T>,\"Amount\")", Value::number(1.0)},
+        {"SUMPRODUCT(<T>)", Value::number(60.0)}}},
+      {"Sales[[#All],[Amount]]",
+       "$C$1:$C$4",
+       {{"COUNTIF(<T>,\"Amount\")", Value::number(1.0)},
+        {"SUMIF(<T>,\">10\")", Value::number(50.0)},
+        {"SUMPRODUCT(<T>,<T>)", Value::number(1400.0)}}},
+      {"Sales[#Headers]",
+       "$A$1:$C$1",
+       {{"COUNTIF(<T>,\"*o*\")", Value::number(3.0)},
+        {"COUNTBLANK(<T>)", Value::number(0.0)},
+        {"SUMPRODUCT(<T>)", Value::number(0.0)}}},
+      {"Sales[[#Headers],[Amount]]",
+       "$C$1",
+       {{"COUNTIF(<T>,\"Amount\")", Value::number(1.0)},
+        {"SUMPRODUCT(<T>)", Value::number(0.0)},
+        {"VLOOKUP(\"Amount\",<T>,1,FALSE)", Value::text("Amount")}}},
+  };
+  for (const Area& area : areas) {
+    for (const TwinCase& c : area.cases) {
+      const std::string table = EvalTwin(wb, c.form, area.table, /*row=*/8);
+      EXPECT_EQ(table, EvalTwin(wb, c.form, area.a1, /*row=*/8)) << area.table << " " << c.form;
+      EXPECT_EQ(table, c.expected.debug_to_string()) << area.table << " " << c.form;
+    }
+  }
+}
+
+// A table column of one row is a reference to its cell, not the cell's value.
+TEST(StructuredRefEval, OneRowTableColumnIsAReferenceForLookups) {
+  Workbook wb = MakeWorkbookWithSalesTable(/*with_totals_row=*/false);
+  for (const char* form : {"VLOOKUP(\"North\",<T>,1,FALSE)", "COUNTIF(<T>,\"North\")", "COUNTBLANK(<T>)"}) {
+    EXPECT_EQ(EvalTwin(wb, form, "Sales[@Region]", /*row=*/1), EvalTwin(wb, form, "$A$2", /*row=*/1)) << form;
+  }
+}
+
+TEST(StructuredRefEval, SumproductReadsTheArrayAnyArgumentGives) {
+  const Workbook wb = MakeWorkbookWithSalesTable(/*with_totals_row=*/false);
+  const TwinCase cases[] = {
+      {"SUMPRODUCT($C$2:$C$4 $B$2:$C$3)", Value::number(30.0)},
+      {"SUMPRODUCT(LET(x,$C$2:$C$4,x*2))", Value::number(120.0)},
+      {"SUMPRODUCT(LET(x,{1,#N/A},x))", Value::error(ErrorCode::NA)},
+      {"COUNTBLANK($C$2:$D$4 $D$3:$D$9)", Value::number(2.0)},
+  };
+  for (const TwinCase& c : cases) {
+    EXPECT_EQ(EvalTwin(wb, c.form, "", /*row=*/8), c.expected.debug_to_string()) << c.form;
+  }
 }
 
 }  // namespace

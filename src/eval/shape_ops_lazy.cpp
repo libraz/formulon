@@ -656,11 +656,26 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
         spans_axis = rect && (rect.value().rows() == Sheet::kMaxRows || rect.value().cols() == Sheet::kMaxCols);
       }
     }
-    if (spans_axis || k == parser::NodeKind::BinaryOp || k == parser::NodeKind::UnaryOp ||
-        k == parser::NodeKind::NameRef || k == parser::NodeKind::ExternalRef || k == parser::NodeKind::Literal) {
+    if (!spans_axis &&
+        (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
+         k == parser::NodeKind::StructuredRef || k == parser::NodeKind::Call)) {
+      // A Call (OFFSET / CHOOSE / IF after LET passthrough), a spill and a table
+      // reference are expanded the same way as a literal `RangeOp` argument,
+      // keeping their row/col shape.
+      ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg_node, arena, registry, ctx), Value::error);
+      auto& rr = resolved;
+      a.rows = rr.rows;
+      a.cols = rr.cols;
+      a.cells = std::move(rr.cells);
+    } else if (k == parser::NodeKind::ArrayLiteral) {
+      Value err = Value::blank();
+      if (!resolve_error_free_range(arg_node, arena, registry, ctx, &a.cells, &a.rows, &a.cols, &err)) {
+        return err;
+      }
+    } else {
       // Operators broadcast cellwise, so `(A:A="k2")*B:B` stays a tail array
-      // and is never expanded to the declared size. A literal is a value or an
-      // array the dispatcher read a grid of references into.
+      // and is never expanded to the declared size. Any other argument is the
+      // value or the array it evaluates to; an error is one error cell.
       const Shaped shaped = eval_node_shaped(arg_node, arena, registry, ctx);
       if (shaped.tail_array != nullptr) {
         a.rows = shaped.tail_array->rows;
@@ -676,27 +691,6 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
         a.cols = 1U;
         a.cells.push_back(shaped.value);
       }
-    } else if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
-               k == parser::NodeKind::Call) {
-      // A Call (OFFSET / CHOOSE / IF after LET passthrough) and a spill
-      // reference are expanded the same way as a literal `RangeOp` argument,
-      // keeping their row/col shape.
-      ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg_node, arena, registry, ctx), Value::error);
-      auto& rr = resolved;
-      a.rows = rr.rows;
-      a.cols = rr.cols;
-      a.cells = std::move(rr.cells);
-    } else if (k == parser::NodeKind::ArrayLiteral) {
-      Value err = Value::blank();
-      if (!resolve_error_free_range(arg_node, arena, registry, ctx, &a.cells, &a.rows, &a.cols, &err)) {
-        return err;
-      }
-    } else {
-      // Scalar argument: evaluate and treat as 1x1; an error is one error cell.
-      const Value v = eval_node(arg_node, arena, registry, ctx);
-      a.rows = 1U;
-      a.cols = 1U;
-      a.cells.push_back(v);
     }
     all_args.push_back(std::move(a));
   }
