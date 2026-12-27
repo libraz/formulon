@@ -816,6 +816,47 @@ TEST(CellXfsCompactionGoldenMergeMembers, MergesPastTheMemberCapWriteNoMembers) 
   }
 }
 
+// Column formats covering every column between them leave the used range where the cells put it, however many spans
+// the columns are written as; with one column unformatted every formatted span widens it.
+TEST(CellXfsCompactionGoldenColumnFormats, ColumnFormatsCoveringEveryColumnTogetherDoNotWidenTheUsedRange) {
+  for (const bool gap : {false, true}) {
+    auto wb = std::make_unique<Workbook>(Workbook::create_for_profile(mac_365_ja_jp_profile()));
+    StylesTable& styles = wb->mutable_styles();
+    CellXf xf = styles.cell_xfs.front();
+    xf.num_fmt_id = 4U;
+    xf.apply_number_format = true;
+    styles.cell_xfs.resize(1U);
+    styles.cell_xfs.push_back(xf);
+    Sheet& sheet = wb->sheet(0);
+    sheet.set_cell_value(19, 3, Value::number(1.0));
+    std::vector<ColumnLayout>& columns = sheet.mutable_layout().columns;
+    for (const auto& [first, last] :
+         {std::make_pair(0U, 1U), std::make_pair(2U, 2U), std::make_pair(3U, Sheet::kMaxCols - 1U)}) {
+      if (gap && first == 2U) {
+        continue;
+      }
+      ColumnLayout column;
+      column.first = first;
+      column.last = last;
+      column.has_style = true;
+      column.style_xf = 1U;
+      if (first == 2U) {
+        column.width = 20.0;
+        column.has_width = true;
+        column.custom_width = true;
+      }
+      columns.push_back(column);
+    }
+    const Lines used = gap ? Lines{"dim A20:XFD20", "D20"} : Lines{"dim D20", "D20"};
+    Bytes ours;
+    ASSERT_TRUE(SaveXlsx(*wb, &ours)) << gap;
+    EXPECT_EQ(used, XlsxUsedCells(ours)) << gap;
+    Bytes xlsb;
+    ASSERT_TRUE(SaveXlsb(*wb, &xlsb)) << gap;
+    EXPECT_EQ(used, XlsbUsedCells(xlsb)) << gap;
+  }
+}
+
 // A merge spanning whole columns, whole rows or the whole sheet writes no members. Its axis format widens the used
 // range over its columns or rows, except a column format spanning every column.
 TEST(CellXfsCompactionGoldenMergeMembers, WholeAxisMergeWritesNoMembers) {
