@@ -49,6 +49,13 @@ Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& t
                                                             const std::vector<FontRecord>* appended_fonts = nullptr,
                                                             const NumFmtSavePlan* num_fmt_plan = nullptr);
 
+/// The `<styleSheet>` content of `table` that `write_styles_bin` leaves out,
+/// which the save reports as deferred `styles`: each `<colors>` child besides
+/// the indexed palette (`mruColors`), each `<extLst>` entry other than a bare
+/// built-in default slicer or timeline style, and each unrecognised top-level
+/// element.
+std::size_t unwritten_styles(const StylesTable& table);
+
 /// Appends `font` as one BrtFont record.
 void emit_font_record(std::vector<std::uint8_t>& out, const FontRecord& font);
 

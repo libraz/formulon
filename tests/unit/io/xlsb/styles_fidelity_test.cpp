@@ -421,7 +421,8 @@ TEST(XlsbStylesFidelity, ExcelWrittenNamedStylesLoad) {
   EXPECT_TRUE(normal);
 }
 
-std::vector<std::uint8_t> PackageEntry(const std::string& fixture, const char* entry) {
+/// The bytes of `fixture` under the Excel PivotTable twins.
+std::vector<std::uint8_t> PackageEntryFile(const std::string& fixture) {
   std::vector<std::uint8_t> bytes;
   FILE* f = std::fopen((std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_pivot_twins/" + fixture).c_str(), "rb");
   EXPECT_NE(f, nullptr) << fixture;
@@ -433,6 +434,11 @@ std::vector<std::uint8_t> PackageEntry(const std::string& fixture, const char* e
     bytes.insert(bytes.end(), buf, buf + n);
   }
   std::fclose(f);
+  return bytes;
+}
+
+std::vector<std::uint8_t> PackageEntry(const std::string& fixture, const char* entry) {
+  const std::vector<std::uint8_t> bytes = PackageEntryFile(fixture);
   ZipReader zip;
   if (!zip.open(SpanOf(bytes)) || !zip.has_entry(entry)) {
     ADD_FAILURE() << fixture << " has no " << entry;
@@ -497,6 +503,35 @@ TEST(XlsbStylesFidelity, PivotButtonIsTheBrtXfSxButtonBit) {
     ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
     EXPECT_EQ(SxButtonXfs(written.value()), buttons);
   }
+}
+
+std::uint32_t DeferredOnXlsbSave(const Workbook& wb) {
+  auto saved = write_xlsb_with_result(wb);
+  EXPECT_TRUE(static_cast<bool>(saved));
+  return saved ? saved.value().diagnostics.deferred_feature_count : 0U;
+}
+
+// styles.bin carries neither MRU colours nor style extensions beyond the built-in default slicer and timeline styles
+// Excel's own .xlsx declares; an .xlsb save counts each one left out.
+TEST(XlsbStylesFidelity, StyleSheetContentTheBinaryPartLeavesOutIsCountedAsDeferred) {
+  auto loaded = read_ooxml(SpanOf(PackageEntryFile("C05_sort_asc.xlsx")));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  ASSERT_NE(wb.styles().ext_lst_xml.find("defaultSlicerStyle=\"SlicerStyleLight1\""), std::string::npos);
+  EXPECT_EQ(unwritten_styles(wb.styles()), 0U);
+  const std::uint32_t base = DeferredOnXlsbSave(wb);
+
+  StylesTable& styles = wb.mutable_styles();
+  styles.colors_xml = "<colors><mruColors><color rgb=\"FF112233\"/></mruColors></colors>";
+  EXPECT_EQ(DeferredOnXlsbSave(wb), base + 1U);
+  const std::string builtin = styles.ext_lst_xml;
+  const std::string::size_type at = builtin.find("SlicerStyleLight1");
+  ASSERT_NE(at, std::string::npos);
+  styles.ext_lst_xml = std::string(builtin).replace(at, 17U, "SlicerStyleDark2");
+  EXPECT_EQ(DeferredOnXlsbSave(wb), base + 2U);
+  styles.ext_lst_xml = builtin;
+  styles.unknown_top_level_xml.push_back("<futureSection/>");
+  EXPECT_EQ(DeferredOnXlsbSave(wb), base + 2U);
 }
 
 StylesTable TableWithGradientStops(std::size_t stops, bool in_dxf) {

@@ -410,6 +410,8 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   // A retained styles.bin that passes through is the only style table in the file, so every part written beside it
   // takes its stored names, indices and phonetic settings; only a regenerated one takes the save plans.
   const bool styles_regenerated = xlsb_styles_regenerated(workbook);
+  ReportDeferred(&diagnostics.deferred_feature_count, "styles",
+                 styles_regenerated ? unwritten_styles(workbook.styles()) : 0U, 0U);
   NumFmtSavePlan num_fmt_plan(workbook);
   const CellStyleSavePlan style_plan =
       styles_regenerated ? build_cell_style_save_plan(workbook.styles(), collect_used_cell_xfs(workbook),

@@ -31,6 +31,7 @@
 #include "sheet_layout.h"
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
+#include "utils/strings.h"
 #include "utils/xsd_bool.h"
 
 namespace formulon {
@@ -505,6 +506,48 @@ bool table_style_is_written(const CustomTableStyle& style) {
   return std::all_of(style.elements.begin(), style.elements.end(), [](const TableStyleElement& element) {
     return element.dxf_id.has_value() && table_style_element_type(element.type) < kTableStyleElementTypes.size();
   });
+}
+
+namespace {
+
+/// The element children of the root of `xml`; an unparsable fragment counts as one.
+std::size_t ElementChildren(const std::string& xml, const char* root, bool (*kept)(const pugi::xml_node&)) {
+  if (xml.empty()) {
+    return 0U;
+  }
+  pugi::xml_document doc;
+  const pugi::xml_node node = doc.load_buffer(xml.data(), xml.size()) ? doc.child(root) : pugi::xml_node();
+  if (!node) {
+    return 1U;
+  }
+  std::size_t count = 0U;
+  for (const pugi::xml_node child : node.children()) {
+    count += child.type() == pugi::node_element && !kept(child) ? 1U : 0U;
+  }
+  return count;
+}
+
+/// An `<ext>` declaring only the built-in default slicer or timeline style, which reads back the same without it.
+bool DeclaresBuiltinDefaultStyle(const pugi::xml_node& ext) {
+  const pugi::xml_node only = ext.first_child();
+  if (only.type() != pugi::node_element || only.next_sibling() || only.first_child()) {
+    return false;
+  }
+  const std::string_view name = only.name();
+  const auto is_default = [&only](const char* attr, std::string_view builtin) {
+    const pugi::xml_attribute value = only.attribute(attr);
+    return only.first_attribute() == value && !value.next_attribute() && (!value || value.value() == builtin);
+  };
+  return (strings::ends_with(name, ":slicerStyles") && is_default("defaultSlicerStyle", "SlicerStyleLight1")) ||
+         (strings::ends_with(name, ":timelineStyles") && is_default("defaultTimelineStyle", "TimeSlicerStyleLight1"));
+}
+
+}  // namespace
+
+std::size_t unwritten_styles(const StylesTable& table) {
+  const auto none = [](const pugi::xml_node&) { return false; };
+  return table.unknown_top_level_xml.size() + ElementChildren(table.colors_xml, "colors", none) +
+         ElementChildren(table.ext_lst_xml, "extLst", DeclaresBuiltinDefaultStyle);
 }
 
 Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& table, const DxfSavePlan* plan,
