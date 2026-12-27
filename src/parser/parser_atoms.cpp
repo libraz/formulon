@@ -240,7 +240,8 @@ AstNode* Parser::parse_array_literal_atom() {
   auto parse_element = [&]() -> AstNode* {
     const TokenKind k = peek_kind();
     AstNode* node = nullptr;
-    // Allow a unary minus / plus in front of a number literal (Excel does).
+    // A unary minus / plus is taken in front of a number literal only; Excel's
+    // entry refuses one on a logical, error or text element.
     UnaryOp prefix_op = UnaryOp::Plus;
     bool have_prefix = false;
     if (k == TokenKind::Minus) {
@@ -252,6 +253,12 @@ AstNode* Parser::parse_array_literal_atom() {
       advance();
     }
     const TokenKind k2 = peek_kind();
+    if (have_prefix && k2 != TokenKind::Number) {
+      const Token& tok = peek();
+      record_error_with_token(ParseErrorCode::ExpectedExpression, tok.range, tok.lexeme);
+      skip_to_sync(SyncContext::ArrayElem);
+      return make_recovery_placeholder(tok.range);
+    }
     switch (k2) {
       case TokenKind::Number: {
         const Token& nt = advance();
@@ -271,15 +278,6 @@ AstNode* Parser::parse_array_literal_atom() {
         return node;
       }
       case TokenKind::String: {
-        if (have_prefix) {
-          // Unary -/+ is only meaningful on numeric literals inside an
-          // array; a prefix on a string surfaces as a syntax error. Mirror
-          // the recovery in the `default:` arm so siblings keep parsing.
-          const Token& tok = peek();
-          record_error_with_token(ParseErrorCode::ExpectedExpression, tok.range, tok.lexeme);
-          skip_to_sync(SyncContext::ArrayElem);
-          return make_recovery_placeholder(tok.range);
-        }
         // The tokenizer's `text` field is the escape-resolved payload,
         // already interned in the tokenizer arena, so we can hand it
         // straight to `Value::text` without copying — same pattern as

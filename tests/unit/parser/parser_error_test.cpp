@@ -151,6 +151,33 @@ TEST(ParserErrors, RejectsUnaryPrefixOnStringInArray) {
   EXPECT_EQ(root->kind(), NodeKind::ArrayLiteral);
 }
 
+// Mac Excel 16.118 refuses a sign on a logical or error array element at entry; the diagnostic points at the element.
+TEST(ParserErrors, RejectsUnaryPrefixOnLogicalOrErrorInArray) {
+  struct Case {
+    const char* src;
+    std::uint32_t start;
+    std::uint32_t end;
+  };
+  for (const Case& c :
+       {Case{"={-TRUE}", 3U, 7U}, Case{"={+#N/A}", 3U, 7U}, Case{"={-#DIV/0!}", 3U, 10U}, Case{"={1,-TRUE}", 5U, 9U},
+        Case{"=SUM({-TRUE,2})", 7U, 11U}, Case{"={--TRUE}", 3U, 4U}, Case{"=ROWS({-TRUE;1})", 8U, 12U}}) {
+    Arena a;
+    Parser p(c.src, a);
+    AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.src;
+    ASSERT_EQ(p.errors().size(), 1U) << c.src;
+    EXPECT_EQ(p.errors()[0].code, ParseErrorCode::ExpectedExpression) << c.src;
+    EXPECT_EQ(p.errors()[0].range.start, c.start) << c.src;
+    EXPECT_EQ(p.errors()[0].range.end, c.end) << c.src;
+  }
+  for (const char* src : {"={-1}", "={+1}", "={1,-2}"}) {
+    Arena a;
+    Parser p(src, a);
+    ASSERT_NE(p.parse(), nullptr) << src;
+    EXPECT_TRUE(p.errors().empty()) << src;
+  }
+}
+
 TEST(ParserErrors, TrailingCommaInCallIsBlankArg) {
   // Excel accepts empty argument slots in function calls and treats them as
   // blank (the function's documented default). `SUM(1,)` parses as arity-2
