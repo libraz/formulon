@@ -429,8 +429,8 @@ std::string_view A1QuotedName(std::string_view name) noexcept {
 // tokens. Both A1 emitters share this so the spelling cannot drift
 // between them. `storage` selects the stored text's quoting of a qualified
 // right operand. Returns the offset of the last `:` written.
-template <typename Emit>
-std::size_t EmitRangeChain(const AstNode& node, bool storage, std::string& out, Emit&& emit) {
+using OperandEmit = void (*)(const void* ctx, const AstNode& operand, std::string& out);
+std::size_t EmitRangeChain(const AstNode& node, bool storage, std::string& out, OperandEmit emit, const void* ctx) {
   std::size_t last_colon = std::string::npos;
   const std::uint32_t n = node.as_range_arity();
   for (std::uint32_t i = 0; i < n; ++i) {
@@ -444,7 +444,7 @@ std::size_t EmitRangeChain(const AstNode& node, bool storage, std::string& out, 
     const bool qualified_right = detail::QuotesQualifiedRightOperand(node, i, storage);
     if (spliced || !quoted_unit.empty() || qualified_right) {
       std::string text;
-      emit(operand, text);
+      emit(ctx, operand, text);
       if (qualified_right) {
         detail::QuoteLeadingQualifier(text);
       } else if (!quoted_unit.empty()) {
@@ -452,10 +452,18 @@ std::size_t EmitRangeChain(const AstNode& node, bool storage, std::string& out, 
       }
       out.append(text, 0, spliced ? text.find(':') : std::string::npos);
     } else {
-      emit(operand, out);
+      emit(ctx, operand, out);
     }
   }
   return last_colon;
+}
+
+template <typename Emit>
+std::size_t EmitRangeChain(const AstNode& node, bool storage, std::string& out, const Emit& emit) {
+  return EmitRangeChain(
+      node, storage, out,
+      [](const void* ctx, const AstNode& operand, std::string& dst) { (*static_cast<const Emit*>(ctx))(operand, dst); },
+      &emit);
 }
 
 void FormatRangeOp(const AstNode& node, std::string& out, const Layout& layout) {
@@ -474,8 +482,8 @@ void FormatIntersect(const AstNode& node, std::string& out, const Layout& layout
 // Excel array constant admits only literal constants: no parentheses and no
 // expressions. A negative literal therefore has to be written with a bare
 // sign, or the emitted text is text Excel -- and this parser -- rejects.
-template <typename EmitElement>
-void EmitArrayConstant(const AstNode& node, std::string& out, EmitElement&& emit_element) {
+using ElementEmit = void (*)(const void* ctx, const AstNode& element);
+void EmitArrayConstant(const AstNode& node, std::string& out, ElementEmit emit_element, const void* ctx) {
   out.push_back('{');
   const std::uint32_t rows = node.as_array_rows();
   const std::uint32_t cols = node.as_array_cols();
@@ -488,11 +496,18 @@ void EmitArrayConstant(const AstNode& node, std::string& out, EmitElement&& emit
       if (element.kind() == NodeKind::Literal) {
         FormatLiteral(element.as_literal(), out, /*parenthesise_negative=*/false);
       } else {
-        emit_element(element);
+        emit_element(ctx, element);
       }
     });
   }
   out.push_back('}');
+}
+
+template <typename EmitElement>
+void EmitArrayConstant(const AstNode& node, std::string& out, const EmitElement& emit_element) {
+  EmitArrayConstant(
+      node, out, [](const void* ctx, const AstNode& element) { (*static_cast<const EmitElement*>(ctx))(element); },
+      &emit_element);
 }
 
 void FormatUnion(const AstNode& node, std::string& out, const Layout& layout) {
