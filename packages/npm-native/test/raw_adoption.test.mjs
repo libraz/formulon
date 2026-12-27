@@ -307,6 +307,9 @@ test('a scheme colour is an RGB colour with a kind, or the scheme is left as it 
       name: 'TypeError',
       message: /colors must be an array of 12 RGB colours$/,
     });
+    for (const absent of [null, undefined]) {
+      assert.throws(() => wb.setThemeColors(absent), { name: 'TypeError', message: /colors is required$/ });
+    }
     assert.deepEqual(wb.getThemeColors().colors, before);
   });
 });

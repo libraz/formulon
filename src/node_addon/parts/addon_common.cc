@@ -526,6 +526,16 @@ bool CheckedSpecReader::RequiredArray(const Napi::Object& owner, const char* key
   return false;
 }
 
+bool CheckedSpecReader::RequiredArray(const Napi::Value& value, const char* key, Napi::Array* out) {
+  if (Array(value, key, out)) {
+    return true;
+  }
+  if (ok()) {
+    FailRequired(key);
+  }
+  return false;
+}
+
 std::string CheckedSpecReader::RequiredString(const Napi::Object& owner, const char* key) {
   const Napi::Value value = Get(owner, key);
   if (!ok()) {

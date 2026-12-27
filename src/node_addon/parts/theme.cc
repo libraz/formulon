@@ -53,14 +53,15 @@ Napi::Value Workbook::GetThemeFonts(const Napi::CallbackInfo& info) {
 
 Napi::Value Workbook::SetThemeColors(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  CheckedSpecReader reader(env);
   Napi::Array arr;
-  if (!ArrayArg(info, 0, &arr) || arr.Length() != kThemeColorCount) {
+  if (!reader.RequiredArray(info[0], "colors", &arr)) {
+    return env.Undefined();
+  }
+  if (arr.Length() != kThemeColorCount) {
     ThrowArgumentTypeError(env, "colors", "must be an array of 12 RGB colours");
     return env.Undefined();
   }
-  CheckedSpecReader reader(env);
-  // Registers the list so a refusal inside an element names it as `colors[i]`.
-  reader.Array(info[0], "colors", &arr);
   fm_theme_colors_t colors = FM_STRUCT_INIT(fm_theme_colors_t);
   for (uint32_t i = 0; i < kThemeColorCount && reader.ok(); ++i) {
     Napi::Value element;

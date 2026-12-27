@@ -405,6 +405,8 @@ class CheckedSpecReader final {
   /// `Object` / `Array` for a required field: absent or `null` is `<path> is required`, another type `must be a(n) …`.
   bool RequiredObject(const Napi::Object& owner, const char* key, Napi::Object* out);
   bool RequiredArray(const Napi::Object& owner, const char* key, Napi::Array* out);
+  /// `RequiredArray` for a value already in hand.
+  bool RequiredArray(const Napi::Value& value, const char* key, Napi::Array* out);
   /// Reads a required string field: absent or `null` is `<path> is required`, a non-string `must be a string`.
   std::string RequiredString(const Napi::Object& owner, const char* key);
   /// `owner[key]` as stored, `undefined` when absent; unlike the typed
