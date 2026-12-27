@@ -631,6 +631,7 @@ constexpr LocaleFacts kJapaneseFacts{
     "値 ",
     kJapaneseDaysLong,   // weekdays_aaaa
     kJapaneseDaysShort,  // weekdays_aaa
+    9,                   // default_paper_size
 };
 
 constexpr LocaleFacts kEnglishFacts{
@@ -704,6 +705,7 @@ constexpr LocaleFacts kEnglishFacts{
     "Value ",
     kEnglishDaysLong,   // weekdays_aaaa
     kEnglishDaysShort,  // weekdays_aaa
+    1,                  // default_paper_size
 };
 
 constexpr LocaleFacts kGermanFacts{
@@ -779,6 +781,7 @@ constexpr LocaleFacts kGermanFacts{
     "Wert ",                                                                // groupby.groupby_fh2_hdr
     kGermanDaysLong,                                                        // weekdays_aaaa
     kGermanDaysShort,                                                       // weekdays_aaa
+    9,                                                                      // default_paper_size
 };
 
 constexpr LocaleFacts kFrenchFacts{
@@ -854,6 +857,7 @@ constexpr LocaleFacts kFrenchFacts{
     "Valeur ",                                                               // groupby.groupby_fh2_hdr
     kEnglishDaysLong,   // assumed: aaaa is a year token (weekdays_aaaa)
     kEnglishDaysShort,  // assumed: aaa is a year token (weekdays_aaa)
+    9,                  // default_paper_size
 };
 
 constexpr LocaleFacts kChineseFacts{
@@ -927,6 +931,7 @@ constexpr LocaleFacts kChineseFacts{
     "值 ",                                                               // groupby.groupby_fh2_hdr
     kChineseDaysLong,                                                    // weekdays_aaaa
     kChineseDaysShort,                                                   // weekdays_aaa
+    9,                                                                   // default_paper_size
 };
 
 constexpr LocaleFacts kKoreanFacts{
@@ -1000,6 +1005,7 @@ constexpr LocaleFacts kKoreanFacts{
     "값 ",                                                             // groupby.groupby_fh2_hdr
     kKoreanDaysLong,                                                   // weekdays_aaaa
     kKoreanDaysShort,                                                  // weekdays_aaa
+    9,                                                                 // default_paper_size
 };
 
 constexpr LocaleFacts kThaiFacts{
@@ -1073,6 +1079,7 @@ constexpr LocaleFacts kThaiFacts{
     "ค่า ",                                                               // groupby.groupby_fh2_hdr
     kThaiDaysLong,                                                       // weekdays_aaaa
     kThaiDaysShort,                                                      // weekdays_aaa
+    9,                                                                   // default_paper_size
 };
 
 constexpr LocaleFacts kRussianFacts{
@@ -1150,6 +1157,7 @@ constexpr LocaleFacts kRussianFacts{
     "Значение ",        // groupby.groupby_fh2_hdr
     kRussianDaysLong,   // weekdays_aaaa
     kRussianDaysShort,  // weekdays_aaa
+    9,                  // default_paper_size
 };
 
 constexpr LocaleFacts kTraditionalChineseFacts{
@@ -1224,6 +1232,7 @@ constexpr LocaleFacts kTraditionalChineseFacts{
     "值 ",                                                             // groupby.groupby_fh2_hdr
     kChineseDaysLong,                                                  // weekdays_aaaa
     kTraditionalChineseDaysShort,                                      // weekdays_aaa
+    9,                                                                 // default_paper_size
 };
 
 constexpr LocaleFacts kItalianFacts{
@@ -1300,6 +1309,7 @@ constexpr LocaleFacts kItalianFacts{
     "Valore ",             // groupby.groupby_fh2_hdr
     kEnglishDaysLong,      // assumed: aaaa is a year token (weekdays_aaaa)
     kEnglishDaysShort,     // assumed: aaa is a year token (weekdays_aaa)
+    9,                     // default_paper_size
 };
 
 constexpr LocaleFacts kDutchFacts{
@@ -1376,6 +1386,7 @@ constexpr LocaleFacts kDutchFacts{
     "Waarde ",                                                               // groupby.groupby_fh2_hdr
     kDutchDaysLong,                                                          // weekdays_aaaa
     kDutchDaysShort,                                                         // weekdays_aaa
+    9,                                                                       // default_paper_size
 };
 
 // a is the year letter and aaa / aaaa are year tokens, so there is no weekday letter.
@@ -1454,6 +1465,7 @@ constexpr LocaleFacts kSpanishFacts{
     "Valor ",             // groupby.groupby_fh2_hdr
     kEnglishDaysLong,     // assumed: aaaa is a year token (weekdays_aaaa)
     kEnglishDaysShort,    // assumed: aaa is a year token (weekdays_aaa)
+    9,                    // default_paper_size
 };
 
 // es-MX keeps the en-US separators and number-format dialect; month and weekday names, bool names, currency
@@ -1531,6 +1543,7 @@ constexpr LocaleFacts kMexicanSpanishFacts{
     "Valor ",             // groupby.groupby_fh2_hdr
     kEnglishDaysLong,     // assumed: aaaa is a year token (weekdays_aaaa)
     kEnglishDaysShort,    // assumed: aaa is a year token (weekdays_aaa)
+    9,                    // default_paper_size
 };
 
 constexpr LocaleFacts kPortugueseFacts{
@@ -1605,6 +1618,7 @@ constexpr LocaleFacts kPortugueseFacts{
     "Valor ",            // groupby.groupby_fh2_hdr
     kEnglishDaysLong,    // assumed: aaaa is a year token (weekdays_aaaa)
     kEnglishDaysShort,   // assumed: aaa is a year token (weekdays_aaa)
+    9,                   // default_paper_size
 };
 
 }  // namespace

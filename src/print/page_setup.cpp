@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstddef>
 
+#include "excel_locale.h"
+
 namespace formulon {
 namespace print {
 namespace {
@@ -109,6 +111,10 @@ PaperDimensions resolve_paper_dimensions(std::uint32_t paper_size) noexcept {
 
 bool is_known_paper_size(std::uint32_t paper_size) noexcept {
   return FindPaperSize(paper_size) != nullptr;
+}
+
+std::uint32_t sheet_paper_size(const SheetPrintSettings& settings, const ExcelProfile& profile) noexcept {
+  return settings.page_setup_xml.empty() ? locale_facts(profile).default_paper_size : settings.page_setup.paper_size;
 }
 
 PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& margins) noexcept {

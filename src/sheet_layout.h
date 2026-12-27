@@ -108,8 +108,8 @@ inline constexpr double kBaseColWidthChars = 8.0;
 /// Normal font's row height instead (`default_row_height_pt`).
 inline constexpr double kStandardRowHeightPt = 102.0 / 7.0;
 
-/// `<pageSetup paperSize>` default (9 = A4).
-inline constexpr std::uint32_t kPaperSize = 9;
+/// `<pageSetup paperSize>` default (1 = Letter).
+inline constexpr std::uint32_t kPaperSize = 1;
 
 /// `<pageSetup scale>` default (percentage).
 inline constexpr std::uint32_t kPageScalePercent = 100;
@@ -229,7 +229,7 @@ enum class PageOrder : std::int32_t {
 /// without re-parsing XML. Missing attributes keep the defaults shown.
 struct PageSetup {
   Orientation orientation = Orientation::kDefault;  ///< `orientation` attribute.
-  /// `paperSize`; OOXML default 9 (A4).
+  /// `paperSize`; OOXML default 1 (Letter). A sheet with no `<pageSetup>` prints on its locale's paper instead.
   std::uint32_t paper_size = ooxml_defaults::kPaperSize;
   /// `scale`, as a percentage.
   std::uint32_t scale = ooxml_defaults::kPageScalePercent;

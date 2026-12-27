@@ -31,9 +31,17 @@ DefinedName SheetName(std::string name, std::string formula) {
 
 // A4 portrait with 60-character columns and 300 pt rows: one column and two
 // rows fit per page, so an A1:D4 area is a 4-wide by 2-tall page grid.
+// States `xml` as the sheet's `<pageSetup>`, as reading it from a file does.
+void SetPageSetup(Sheet& sheet, const char* xml) {
+  SheetPrintSettings& settings = sheet.mutable_print_settings();
+  settings.page_setup_xml = xml;
+  io::ooxml::refresh_structured_views("pageSetup", xml, settings);
+}
+
 Workbook MakeGridWorkbook() {
   Workbook wb = Workbook::create();
   Sheet& sheet = wb.sheet(0);
+  SetPageSetup(sheet, "<pageSetup paperSize=\"9\"/>");
   ColumnLayout span;
   span.first = 0;
   span.last = 3;
@@ -147,7 +155,7 @@ TEST(PaginationDetail, ReportsPaperMarginsPrintableAndScale) {
 
 TEST(PaginationDetail, UnknownPaperCodeIsFlagged) {
   Workbook wb = MakeGridWorkbook();
-  wb.sheet(0).mutable_print_settings().page_setup.paper_size = 9999;
+  SetPageSetup(wb.sheet(0), "<pageSetup paperSize=\"9999\"/>");
   auto result = paginate(wb, 0);
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
   EXPECT_FALSE(result.value().paper.known);
@@ -159,7 +167,7 @@ PaginationResult PaginateOnPaper(std::uint32_t paper) {
   Workbook wb = Workbook::create();
   wb.set_excel_profile(mac_365_ja_jp_profile());
   wb.set_defined_names({SheetName("_xlnm.Print_Area", "Sheet1!$A$1:$AD$200")});
-  wb.sheet(0).mutable_print_settings().page_setup.paper_size = paper;
+  SetPageSetup(wb.sheet(0), ("<pageSetup paperSize=\"" + std::to_string(paper) + "\"/>").c_str());
   auto result = paginate(wb, 0);
   EXPECT_TRUE(static_cast<bool>(result)) << result.error().message;
   return result ? std::move(result.value()) : PaginationResult{};

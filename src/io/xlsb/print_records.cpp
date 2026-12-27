@@ -44,7 +44,6 @@ constexpr std::uint32_t kCellComments = 0x0020U;
 constexpr std::uint32_t kUseFirstPageNumber = 0x0080U;
 constexpr std::uint32_t kCommentsAtEnd = 0x0100U;
 constexpr unsigned kErrorsShift = 9U;
-constexpr unsigned kDefaultPaperSize = 1U;
 constexpr unsigned kDefaultScale = 100U;
 constexpr unsigned kDefaultDpi = 600U;
 
@@ -156,7 +155,7 @@ void EmitPageSetup(std::vector<std::uint8_t>& dst, const std::string& xml) {
     flags |= kCellComments | kCommentsAtEnd;
   }
   std::vector<std::uint8_t> payload;
-  emit_u32(payload, attr_u32(node, "paperSize", kDefaultPaperSize));
+  emit_u32(payload, attr_u32(node, "paperSize", ooxml_defaults::kPaperSize));
   emit_u32(payload, attr_u32(node, "scale", kDefaultScale));
   emit_u32(payload, attr_u32(node, "horizontalDpi", kDefaultDpi));
   emit_u32(payload, attr_u32(node, "verticalDpi", kDefaultDpi));
@@ -191,7 +190,7 @@ std::string DecodePageSetup(ByteSpan payload) {
     return std::string();
   }
   std::string xml = "<pageSetup";
-  append_xml_attr_uint_if(xml, "paperSize", load_u32(p), kDefaultPaperSize);
+  append_xml_attr_uint_if(xml, "paperSize", load_u32(p), ooxml_defaults::kPaperSize);
   append_xml_attr_uint_if(xml, "scale", load_u32(p + 4U), kDefaultScale);
   append_xml_attr_uint_if(xml, "firstPageNumber", load_u32(p + 20U), 1U);
   append_xml_attr_uint_if(xml, "fitToWidth", load_u32(p + 24U), 1U);

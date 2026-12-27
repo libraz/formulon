@@ -44,6 +44,7 @@
 #include "c_api/parts/xml_fragment.h"
 #include "io/ooxml/print_settings_parse.h"
 #include "io/xml_utils.h"
+#include "print/page_setup.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "utils/double_format.h"
@@ -425,9 +426,10 @@ struct U32Attr {
   std::uint32_t value;
 };
 
-/// Writes the `<pageSetup>` half of a page-setup patch and re-derives the view.
+/// Writes the `<pageSetup>` half of a page-setup patch and re-derives the view. `paper` is the paper the sheet prints
+/// on before the patch; a setup that leaves the paper unstated states it when it is not the schema default.
 void write_page_setup(SheetPrintSettings& print, const fm_page_setup_patch_t& patch, const U32Attr* attrs,
-                      std::size_t count) {
+                      std::size_t count, std::uint32_t paper) {
   pugi::xml_document doc;
   pugi::xml_node root = load_or_create_root(doc, print.page_setup_xml, "pageSetup");
   if (patch.orientation_op == FM_PATCH_OP_SET) {
@@ -439,6 +441,10 @@ void write_page_setup(SheetPrintSettings& print, const fm_page_setup_patch_t& pa
     if (attrs[i].op == FM_PATCH_OP_SET) {
       set_attr_u32(root, attrs[i].attr, attrs[i].value);
     }
+  }
+  // A sheet with no setup prints on its locale's paper; the setup made for it keeps that paper.
+  if (!root.attribute("paperSize") && paper != formulon::ooxml_defaults::kPaperSize) {
+    set_attr_u32(root, "paperSize", paper);
   }
   print.page_setup_xml = raw_xml(root);
   refresh_structured_views("pageSetup", print.page_setup_xml, print);
@@ -700,7 +706,8 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
     return update_chartsheet_page_setup(print, held, sheet_index);
   }
   if (touches_page_setup) {
-    write_page_setup(print, *patch, attrs, std::size(attrs));
+    write_page_setup(print, *patch, attrs, std::size(attrs),
+                     formulon::print::sheet_paper_size(print, wb->workbook().excel_profile()));
   }
   // `fitToPage` is not a `<pageSetup>` attribute; it rides along on this
   // patch because callers think of it as part of one page-setup decision.

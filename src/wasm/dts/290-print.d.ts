@@ -115,7 +115,8 @@ export type PageSetupPatch = Patch<PageSetupInput, 'orientation'>;
 export interface PageSetup {
   /** The page orientation (portrait or landscape); `null` when the sheet states none (Excel prints portrait). */
   readonly orientation: PageOrientation | null;
-  /** The OOXML paperSize code in force; an open set, so unknown codes round-trip. */
+  /** The OOXML paperSize code, 1 (Letter) when the attribute is absent; an open set, so unknown codes round-trip. A
+   *  sheet with no `<pageSetup>` reads 1 but prints on its locale's paper, which `Pagination.paper` reports. */
   readonly paperSize: number;
   /** The print scale as a percentage, 10 to 400; 100 when the attribute is absent. */
   readonly scalePct: number;

@@ -260,6 +260,8 @@ struct LocaleFacts {
   /// aaa / aaaa names, Sunday first.
   std::array<std::string_view, 7> weekday_long;
   std::array<std::string_view, 7> weekday_short;
+  /// `paperSize` code a sheet with no `<pageSetup>` prints on: Letter (1) for en-US, A4 (9) for ja-JP.
+  std::uint32_t default_paper_size;
 };
 
 const LocaleFacts& locale_facts(ExcelProfile profile) noexcept;

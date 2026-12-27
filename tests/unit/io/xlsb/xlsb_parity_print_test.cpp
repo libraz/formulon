@@ -510,6 +510,32 @@ TEST(XlsbParityPrint, FreshBookOfEveryProfileDefersNothing) {
   EXPECT_EQ(plain.value().diagnostics.deferred_feature_count, 0U);
 }
 
+// A sheet with no page setup saves none in either format and reads back without one, so it keeps printing on its
+// locale's paper; one stating only an orientation reads back with a setup on the default Letter paper.
+TEST(XlsbParityPrint, APageSetupIsKeptOrAbsentAcrossASave) {
+  const Workbook bare = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  auto bare_xlsx = write_ooxml(bare);
+  ASSERT_TRUE(static_cast<bool>(bare_xlsx));
+  EXPECT_EQ(SheetXml(bare_xlsx.value()).find("<pageSetup"), std::string::npos);
+  auto bare_xlsb = write_xlsb_with_result(bare);
+  ASSERT_TRUE(static_cast<bool>(bare_xlsb));
+  auto bare_back = read_xlsb(SpanOf(bare_xlsb.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(bare_back)) << bare_back.error().message;
+  EXPECT_TRUE(bare_back.value().workbook.sheet(0).print_settings().page_setup_xml.empty());
+
+  Workbook stated = Workbook::create();
+  SheetPrintSettings& settings = stated.sheet(0).mutable_print_settings();
+  settings.page_setup_xml = "<pageSetup orientation=\"portrait\"/>";
+  settings.page_setup.orientation = Orientation::kPortrait;
+  auto stated_xlsb = write_xlsb_with_result(stated);
+  ASSERT_TRUE(static_cast<bool>(stated_xlsb));
+  auto stated_back = read_xlsb(SpanOf(stated_xlsb.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(stated_back)) << stated_back.error().message;
+  const SheetPrintSettings& print = stated_back.value().workbook.sheet(0).print_settings();
+  EXPECT_FALSE(print.page_setup_xml.empty());
+  EXPECT_EQ(print.page_setup.paper_size, 1U);
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

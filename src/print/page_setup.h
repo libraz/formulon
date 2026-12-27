@@ -11,6 +11,7 @@
 
 #include <cstdint>
 
+#include "excel_profile.h"
 #include "sheet.h"
 
 namespace formulon {
@@ -55,6 +56,10 @@ bool is_known_paper_size(std::uint32_t paper_size) noexcept;
 /// size; 12 and 13 are the JIS B4 / B5 sizes. Any other code, 66 (A2)
 /// included, falls back to A4.
 PaperDimensions resolve_paper_dimensions(std::uint32_t paper_size) noexcept;
+
+/// The `paperSize` code a sheet prints on: the one its `<pageSetup>` reads (Letter when the element states none),
+/// or the profile locale's paper when the sheet has no `<pageSetup>`.
+std::uint32_t sheet_paper_size(const SheetPrintSettings& settings, const ExcelProfile& profile) noexcept;
 
 /// Computes the printable body area for a page.
 ///

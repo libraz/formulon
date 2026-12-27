@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/zip_reader.h"
@@ -472,7 +473,7 @@ TEST(SheetPrintGeometry, StructuredPageSetupKeepsDefaultsWhenAttributesAbsent) {
   ASSERT_TRUE(static_cast<bool>(result_or)) << "read_ooxml: " << result_or.error().message;
   const SheetPrintSettings& print = result_or.value().workbook.sheet(0).print_settings();
   EXPECT_EQ(print.page_setup.orientation, Orientation::kDefault);
-  EXPECT_EQ(print.page_setup.paper_size, 9U);
+  EXPECT_EQ(print.page_setup.paper_size, 1U);
   EXPECT_EQ(print.page_setup.scale, 100U);
   EXPECT_EQ(print.page_setup.fit_to_width, 1U);
   EXPECT_EQ(print.page_setup.fit_to_height, 1U);
@@ -481,6 +482,33 @@ TEST(SheetPrintGeometry, StructuredPageSetupKeepsDefaultsWhenAttributesAbsent) {
   EXPECT_EQ(print.page_margins.left, 0.7);
   EXPECT_EQ(print.page_margins.top, 0.75);
   EXPECT_EQ(print.page_margins.header, 0.3);
+}
+
+// A sheet with no `<pageSetup>` prints on its locale's paper, A4 under ja-JP and Letter under en-US; a bare
+// `<pageSetup/>` prints on Letter under both (Mac Excel 365).
+TEST(SheetPrintGeometry, PaperFollowsThePageSetupElseTheLocale) {
+  constexpr double kA4WidthPt = 210.0 * 72.0 / 25.4;
+  for (const bool stated : {false, true}) {
+    SCOPED_TRACE(stated);
+    const std::string sheet_xml = std::string(
+                                      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                                      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                                      "<sheetData/>") +
+                                  (stated ? "<pageSetup orientation=\"portrait\"/>" : "") + "</worksheet>";
+    const std::vector<std::uint8_t> source = BuildPackageWithSheetXml(sheet_xml);
+    auto read = io::read_ooxml(SpanOf(source));
+    ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+    Workbook& wb = read.value().workbook;
+    EXPECT_EQ(wb.sheet(0).print_settings().page_setup_xml.empty(), !stated);
+    wb.set_excel_profile(mac_365_ja_jp_profile());
+    auto ja = print::paginate(wb, 0);
+    ASSERT_TRUE(static_cast<bool>(ja)) << ja.error().message;
+    EXPECT_EQ(ja.value().paper.width_pt, stated ? 612.0 : kA4WidthPt);
+    wb.set_excel_profile(mac_365_en_us_profile());
+    auto en = print::paginate(wb, 0);
+    ASSERT_TRUE(static_cast<bool>(en)) << en.error().message;
+    EXPECT_EQ(en.value().paper.width_pt, 612.0);
+  }
 }
 
 }  // namespace

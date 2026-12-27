@@ -288,7 +288,14 @@ Expected<BuiltPrint, Error> build_print_from_spec(const JsonValue& spec, ExcelPr
   // --- page setup ----------------------------------------------------------
   if (const JsonValue* setup_v = print.find("page_setup"); setup_v != nullptr && !setup_v->is_null()) {
     ASSIGN_OR_RETURN(PageSetup setup, page_setup_from_spec(*setup_v));
-    sheet.mutable_print_settings().page_setup = setup;
+    SheetPrintSettings& settings = sheet.mutable_print_settings();
+    settings.page_setup = setup;
+    // The sheet now has a page setup, so it prints on the paper the setup states rather than the locale's.
+    std::string xml = "<pageSetup";
+    if (const JsonValue* paper = setup_v->find("paper"); paper != nullptr && !paper->is_null()) {
+      xml += " paperSize=\"" + std::to_string(setup.paper_size) + "\"";
+    }
+    settings.page_setup_xml = xml + "/>";
   }
 
   // --- manual breaks -------------------------------------------------------

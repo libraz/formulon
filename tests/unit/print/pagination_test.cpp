@@ -26,6 +26,15 @@ namespace formulon {
 namespace print {
 namespace {
 
+// A new workbook whose first sheet states A4 paper, the page these layouts are written against.
+Workbook A4Workbook() {
+  Workbook wb = Workbook::create();
+  SheetPrintSettings& settings = wb.sheet(0).mutable_print_settings();
+  settings.page_setup_xml = "<pageSetup paperSize=\"9\"/>";
+  settings.page_setup.paper_size = 9;
+  return wb;
+}
+
 DefinedName PrintArea(std::string formula, std::int32_t sheet_id) {
   DefinedName dn;
   dn.name = "_xlnm.Print_Area";
@@ -75,7 +84,7 @@ void SetRowHeight(Sheet* sheet, std::uint32_t row, double height) {
 }
 
 TEST(PaginationTest, EmptySheetWithNoPrintAreaProducesNoPages) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   auto result = paginate(wb, 0);
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
   EXPECT_EQ(result.value().page_count, 0U);
@@ -83,14 +92,14 @@ TEST(PaginationTest, EmptySheetWithNoPrintAreaProducesNoPages) {
 }
 
 TEST(PaginationTest, OutOfRangeSheetIndexIsRejected) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   auto result = paginate(wb, 99);
   ASSERT_FALSE(static_cast<bool>(result));
   EXPECT_EQ(result.error().code, FormulonErrorCode::kSheetIndexOutOfRange);
 }
 
 TEST(PaginationTest, SingleSmallPrintAreaIsOnePage) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$C$3", 0)});
   auto result = paginate(wb, 0);
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
@@ -100,7 +109,7 @@ TEST(PaginationTest, SingleSmallPrintAreaIsOnePage) {
 }
 
 TEST(PaginationTest, WideTableWrapsOntoFurtherPageColumns) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   // 20 very wide columns (60 char units ~= 315 pt each) overrun the ~494 pt
   // A4 body width several times, so the overflow wraps onto further
@@ -124,7 +133,7 @@ TEST(PaginationTest, WideTableWrapsOntoFurtherPageColumns) {
 }
 
 TEST(PaginationTest, CalibriNormalFontBaselineColumnGeometryUnchanged) {
-  Workbook wb = Workbook::create();  // Seeds Normal on Calibri 11, the calibrated baseline row.
+  Workbook wb = A4Workbook();  // Seeds Normal on Calibri 11, the calibrated baseline row.
   Sheet& sheet = wb.sheet(0);
   // Five columns of stored width 30: Calibri 11's print-layout geometry
   // (not its 96-DPI display geometry -- see `resolve_column_width_model`)
@@ -140,7 +149,7 @@ TEST(PaginationTest, CalibriNormalFontBaselineColumnGeometryUnchanged) {
 }
 
 TEST(PaginationTest, NonCalibriNormalFontUsesExcelColumnGeometry) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   // Meiryo UI 14's print-layout geometry (its 96-DPI display MDW/padding
   // scaled by Calibri 11's print/display ratio -- only Calibri's
@@ -159,7 +168,7 @@ TEST(PaginationTest, NonCalibriNormalFontUsesExcelColumnGeometry) {
 }
 
 TEST(PaginationTest, UntabulatedNormalFontSizeFallsBackToCalibriBaseline) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   // Meiryo UI at 20pt is outside the table (8-18pt only); the
   // geometry must fall back to the Calibri-11 baseline rather than
@@ -176,7 +185,7 @@ TEST(PaginationTest, UntabulatedNormalFontSizeFallsBackToCalibriBaseline) {
 }
 
 TEST(PaginationTest, TallTableForcesHorizontalBreak) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   // Inflate the first 30 rows to 100 pt each so a 30-row print area
   // (3000 pt) far exceeds the ~734 pt A4 body height.
@@ -198,7 +207,7 @@ TEST(PaginationTest, EmptySheetWithFullColumnPrintAreaProducesNoPages) {
   // A whole-column print area on an empty sheet must short-circuit rather
   // than walk all 1,048,576 rows. The result mirrors the empty-sheet /
   // no-content spec: zero pages, returned immediately.
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   wb.set_defined_names({PrintArea("Sheet1!$A:$A", 0)});
   auto result = paginate(wb, 0);
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
@@ -208,7 +217,7 @@ TEST(PaginationTest, EmptySheetWithFullColumnPrintAreaProducesNoPages) {
 }
 
 TEST(PaginationTest, EmptySheetWithFullRowPrintAreaProducesNoPages) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   wb.set_defined_names({PrintArea("Sheet1!$1:$1", 0)});
   auto result = paginate(wb, 0);
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
@@ -226,7 +235,7 @@ TEST(PaginationTest, EmptySheetWithFullRowPrintAreaProducesNoPages) {
 // walk that ran past the content would report breaks past it.
 TEST(PaginationTest, FullColumnPrintAreaOnPopulatedSheetWalksOnlyThePopulatedRows) {
   const auto build = [](const char* area) {
-    Workbook wb = Workbook::create();
+    Workbook wb = A4Workbook();
     Sheet& sheet = wb.sheet(0);
     for (std::uint32_t row = 0; row < 10U; ++row) {
       SetRowHeight(&sheet, row, 100.0);  // ~7 rows to an A4 body
@@ -265,7 +274,7 @@ TEST(PaginationTest, FullColumnPrintAreaOnPopulatedSheetWalksOnlyThePopulatedRow
 
 TEST(PaginationTest, FullRowPrintAreaOnPopulatedSheetWalksOnlyThePopulatedColumns) {
   const auto build = [](const char* area) {
-    Workbook wb = Workbook::create();
+    Workbook wb = A4Workbook();
     Sheet& sheet = wb.sheet(0);
     SetColumnWidth(&sheet, 0U, 3U, 60.0);  // ~315 pt each, ~1 column to a body
     for (std::uint32_t row = 0; row < 2U; ++row) {
@@ -294,7 +303,7 @@ TEST(PaginationTest, FullColumnPrintAreaStartingPastTheContentProducesNoPages) {
   // The clip leaves this rectangle empty (content ends at row 10, the
   // area starts at row 100), so it contributes no pages rather than
   // paginating a million blank rows.
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   for (std::uint32_t row = 0; row < 10U; ++row) {
     sheet.set_cell_value(row, 0U, Value::number(1.0));
@@ -326,7 +335,7 @@ TEST(PaginationTest, PrintTitleReservationIsScaledLikeTheDataItCompetesWith) {
   // other.
   constexpr double kTitleRows = 5.0;
 
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   sheet.mutable_format_defaults().has_default_row_height = true;
   sheet.mutable_format_defaults().default_row_height = kRowHeightPt;
@@ -352,7 +361,7 @@ TEST(PaginationTest, PrintTitleReservationIsScaledLikeTheDataItCompetesWith) {
 // whatever the Normal font's screen row height is.
 TEST(PaginationTest, UndeclaredRowHeightPaginatesOnThePrintRowHeight) {
   const auto paginate_rows = [](bool declare, double height_pt) {
-    Workbook wb = Workbook::create();
+    Workbook wb = A4Workbook();
     SetNormalFont(&wb, "游ゴシック", 11.0);
     Sheet& sheet = wb.sheet(0);
     sheet.mutable_format_defaults().has_default_row_height = declare;
@@ -385,7 +394,7 @@ TEST(PaginationTest, UndeclaredRowHeightPaginatesOnThePrintRowHeight) {
 // from it. `fitToHeight=1` has no such ambiguity and is pinned exactly.
 TEST(PaginationTest, FitToPageAccommodatesRepeatedTitlesOnEveryPage) {
   const auto build = [](std::uint32_t pages_tall, bool with_titles) {
-    Workbook wb = Workbook::create();
+    Workbook wb = A4Workbook();
     Sheet& sheet = wb.sheet(0);
     sheet.mutable_format_defaults().has_default_row_height = true;
     sheet.mutable_format_defaults().default_row_height = 30.0;
@@ -422,7 +431,7 @@ TEST(PaginationTest, FitToPageAccommodatesRepeatedTitlesOnEveryPage) {
 }
 
 TEST(PaginationTest, PrintTitleGeometryOutsidePrintAreaPreservesTrackSemantics) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   auto& defaults = sheet.mutable_format_defaults();
   defaults.has_default_row_height = true;
@@ -522,7 +531,7 @@ TEST(PaginationTest, BoundedPrintAreaIsNotClippedToTheContent) {
   // whether or not the cells inside it are populated, so a sparse sheet
   // and a dense one break identically under the same declaration.
   const auto build = [](bool dense) {
-    Workbook wb = Workbook::create();
+    Workbook wb = A4Workbook();
     Sheet& sheet = wb.sheet(0);
     SetColumnWidth(&sheet, 0U, 7U, 60.0);
     for (std::uint32_t row = 0; row < 30U; ++row) {
@@ -550,7 +559,7 @@ TEST(PaginationTest, BoundedPrintAreaIsNotClippedToTheContent) {
 TEST(PaginationTest, HiddenRowsAreExcludedFromPaginationExtent) {
   // 30 rows at 100 pt each force several horizontal breaks; hiding all but
   // the first five collapses the printed height to a single page.
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   for (std::uint32_t row = 0; row < 30; ++row) {
     RowLayout layout;
@@ -569,7 +578,7 @@ TEST(PaginationTest, HiddenRowsAreExcludedFromPaginationExtent) {
 
 TEST(PaginationTest, DefaultHiddenRowsDoNotConsumePaginationHeight) {
   const auto make_workbook = [](bool zero_height) {
-    Workbook wb = Workbook::create();
+    Workbook wb = A4Workbook();
     Sheet& sheet = wb.sheet(0);
     sheet.mutable_format_defaults().zero_height = zero_height;
     for (std::uint32_t row = 0; row < 100U; ++row) {
@@ -605,7 +614,7 @@ TEST(PaginationTest, HiddenWidthlessColumnDoesNotConsumeFitToPageWidth) {
   // show up as a smaller page count -- observable without reaching into an
   // internal geometry helper.
   const auto make_workbook = [](bool hidden, bool explicit_width) {
-    Workbook wb = Workbook::create();
+    Workbook wb = A4Workbook();
     Sheet& sheet = wb.sheet(0);
     sheet.set_cell_value(0U, 0U, Value::number(1.0));
     sheet.set_cell_value(4999U, 1U, Value::number(2.0));
@@ -663,7 +672,7 @@ TEST(PaginationTest, ManyHiddenColumnsDoNotShiftBreaksOrPageCount) {
   // comparable to the ~494 pt A4 body width and would visibly shift
   // v_breaks / page_count if the bug were still present.
   const auto make_workbook = [](std::uint32_t trailing_hidden_cols) {
-    Workbook wb = Workbook::create();
+    Workbook wb = A4Workbook();
     Sheet& sheet = wb.sheet(0);
     // Same wide-column setup as WideTableWrapsOntoFurtherPageColumns.
     SetColumnWidth(&sheet, 0, 19, 60.0);
@@ -694,7 +703,7 @@ TEST(PaginationTest, ManyHiddenColumnsDoNotShiftBreaksOrPageCount) {
 }
 
 TEST(PaginationTest, OutlineOnlyRowUsesDefaultHeight) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   sheet.set_cell_value(0, 0, Value::number(1.0));
   sheet.set_cell_value(199, 0, Value::number(2.0));
@@ -708,7 +717,7 @@ TEST(PaginationTest, OutlineOnlyRowUsesDefaultHeight) {
   // Compared against the same sheet with no override at all. Asserting a
   // page count here would only say what the current body height is; what
   // has to hold is that carrying outline metadata changes nothing.
-  Workbook control = Workbook::create();
+  Workbook control = A4Workbook();
   control.sheet(0).set_cell_value(0, 0, Value::number(1.0));
   control.sheet(0).set_cell_value(199, 0, Value::number(2.0));
   control.set_defined_names({PrintArea("Sheet1!$A$1:$A$200", 0)});
@@ -721,7 +730,7 @@ TEST(PaginationTest, OutlineOnlyRowUsesDefaultHeight) {
 }
 
 TEST(PaginationTest, ExplicitVisibleRowWithoutHeightUsesDefaultHeight) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   sheet.set_cell_value(0, 0, Value::number(1.0));
   sheet.set_cell_value(199, 0, Value::number(2.0));
@@ -734,7 +743,7 @@ TEST(PaginationTest, ExplicitVisibleRowWithoutHeightUsesDefaultHeight) {
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
 
   // Same control as the outline-only case: the override must be inert.
-  Workbook control = Workbook::create();
+  Workbook control = A4Workbook();
   control.sheet(0).set_cell_value(0, 0, Value::number(1.0));
   control.sheet(0).set_cell_value(199, 0, Value::number(2.0));
   control.set_defined_names({PrintArea("Sheet1!$A$1:$A$200", 0)});
@@ -747,7 +756,7 @@ TEST(PaginationTest, ExplicitVisibleRowWithoutHeightUsesDefaultHeight) {
 }
 
 TEST(PaginationTest, FiftyThousandMetadataOnlyRowsRemainPractical) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   constexpr std::uint32_t kRows = 50'000U;
   sheet.set_cell_value(0, 0, Value::number(1.0));
@@ -764,7 +773,7 @@ TEST(PaginationTest, FiftyThousandMetadataOnlyRowsRemainPractical) {
 }
 
 TEST(PaginationTest, ManualColumnBreakIsHonored) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$F$3", 0)});
   // Force a vertical break before column index 3 (column D).
@@ -783,7 +792,7 @@ TEST(PaginationTest, ManualColumnBreakIsHonored) {
 }
 
 TEST(PaginationTest, ManualRowBreakIsHonored) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$B$10", 0)});
   ManualBreak brk;
@@ -799,7 +808,7 @@ TEST(PaginationTest, ManualRowBreakIsHonored) {
 }
 
 TEST(PaginationTest, FitToWidthCollapsesToSingleColumnPage) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   // Without fit-to-page this wide print area would need multiple
   // column-pages; fitToWidth=1 must shrink it to exactly one.
@@ -816,7 +825,7 @@ TEST(PaginationTest, FitToWidthCollapsesToSingleColumnPage) {
   // And the same area without fit-to-page does need several column pages,
   // so the collapse above is the fit doing work rather than the geometry
   // happening to fit.
-  Workbook unfitted = Workbook::create();
+  Workbook unfitted = A4Workbook();
   SetColumnWidth(&unfitted.sheet(0), 0, 19, 60.0);
   unfitted.set_defined_names({PrintArea("Sheet1!$A$1:$T$5", 0)});
   auto unfitted_result = paginate(unfitted, 0);
@@ -825,7 +834,7 @@ TEST(PaginationTest, FitToWidthCollapsesToSingleColumnPage) {
 }
 
 TEST(PaginationTest, ScalePercentChangesPageCount) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   // A tall single-column print area that fits on one page at 100% scale.
   // One column never breaks horizontally, so this exercises the ROW axis:
@@ -844,7 +853,7 @@ TEST(PaginationTest, ScalePercentChangesPageCount) {
 }
 
 TEST(PaginationTest, UsedRangeIsPaginatedWhenPrintAreaAbsent) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   sheet.set_cell_value(0, 0, Value::number(1.0));
   sheet.set_cell_value(2, 4, Value::number(2.0));
@@ -865,7 +874,7 @@ TEST(PaginationTest, SpillPhantomsExtendUsedRangeForPagination) {
   // single-column spill A1:A60 (60 rows * 15 pt = 900 pt) exceeds the A4 body
   // height and forces at least one horizontal break; counting only the anchor
   // A1 would leave a single page.
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   std::vector<Value> cells;
   cells.reserve(60);
@@ -883,7 +892,7 @@ TEST(PaginationTest, SpillPhantomsExtendUsedRangeForPagination) {
 TEST(PaginationTest, AutomaticColumnBreakDoesNotForceAnExtraPage) {
   // Excel persists automatic breaks (man="0") once a sheet is previewed.
   // An auto column break must not be treated as a forced page boundary.
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$F$3", 0)});
   ManualBreak brk;
@@ -898,7 +907,7 @@ TEST(PaginationTest, AutomaticColumnBreakDoesNotForceAnExtraPage) {
 }
 
 TEST(PaginationTest, AutomaticRowBreakDoesNotForceAnExtraPage) {
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$B$10", 0)});
   ManualBreak brk;
@@ -920,7 +929,7 @@ TEST(PaginationTest, MultiAreaColumnBreakCountedPerArea) {
   // side-by-side areas. Each area is a single row-band, so
   // page_count = 2 + 2 = 4. The break still appears once in the
   // de-duplicated v_breaks position collection.
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$F$3,Sheet1!$A$5:$F$7", 0)});
   // Populate both rectangles so the used-range intersection keeps them.
@@ -949,7 +958,7 @@ TEST(PaginationTest, MultiAreaRowAndColumnBreaksAreSymmetric) {
   //
   // Side-by-side areas + shared row break: each area splits into 2 row-bands
   // over 1 column-page -> 2 + 2 = 4.
-  Workbook rows_wb = Workbook::create();
+  Workbook rows_wb = A4Workbook();
   Sheet& rows_sheet = rows_wb.sheet(0);
   rows_wb.set_defined_names({PrintArea("Sheet1!$A$1:$C$6,Sheet1!$E$1:$G$6", 0)});
   rows_sheet.set_cell_value(0, 0, Value::number(1.0));
@@ -965,7 +974,7 @@ TEST(PaginationTest, MultiAreaRowAndColumnBreaksAreSymmetric) {
   EXPECT_EQ(rows_result.value().page_count, 4U);
 
   // Stacked areas + shared column break: mirror shape -> also 4.
-  Workbook cols_wb = Workbook::create();
+  Workbook cols_wb = A4Workbook();
   Sheet& cols_sheet = cols_wb.sheet(0);
   cols_wb.set_defined_names({PrintArea("Sheet1!$A$1:$F$3,Sheet1!$A$5:$F$7", 0)});
   cols_sheet.set_cell_value(0, 0, Value::number(1.0));
@@ -1011,7 +1020,7 @@ TEST(PaginationTest, PageGridBeyondTheCeilingIsRejected) {
   // caps how many entries it may carry. Its true page count is 2^32, which a
   // 32-bit product wraps to 0. Pagination must refuse the request instead of
   // reporting a count it cannot represent.
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   constexpr std::uint32_t kRows = 524288U;  // 2^19
   constexpr std::uint32_t kCols = 8192U;    // 2^13
@@ -1031,7 +1040,7 @@ TEST(PaginationTest, LargePageCountBelowTheCeilingIsExact) {
   // 100,000 row-pages across 101 column-pages is 10,100,000 pages: far past
   // what a 32-bit multiply of the two axes handles comfortably, yet inside
   // `kMaxPaginationPages`, so it must be counted rather than rejected.
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   constexpr std::uint32_t kRows = 100000U;
   constexpr std::uint32_t kCols = 101U;
@@ -1050,7 +1059,7 @@ TEST(PaginationTest, LargePageCountBelowTheCeilingIsExact) {
 TEST(PaginationTest, MultiAreaPageCountIsExact) {
   // Two stacked areas, each split by a manual row break and the shared manual
   // column break: 2 row-pages * 2 column-pages per area, summed over both.
-  Workbook wb = Workbook::create();
+  Workbook wb = A4Workbook();
   Sheet& sheet = wb.sheet(0);
   wb.set_defined_names({PrintArea("Sheet1!$A$1:$F$6,Sheet1!$A$8:$F$13", 0)});
   sheet.set_cell_value(0, 0, Value::number(1.0));

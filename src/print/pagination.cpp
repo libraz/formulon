@@ -193,8 +193,8 @@ double ComputeScaleFactor(const PageSetup& setup, const PrintableArea& area, dou
 }
 
 /// Fills the page description that depends only on the page setup.
-void DescribePage(const SheetPrintSettings& settings, const PrintableArea& page_body, PaginationResult* result) {
-  const PageSetup& page_setup = settings.page_setup;
+void DescribePage(const SheetPrintSettings& settings, const PageSetup& page_setup, const PrintableArea& page_body,
+                  PaginationResult* result) {
   const PageMargins& page_margins = settings.page_margins;
   const PaperDimensions paper = resolve_paper_dimensions(page_setup.paper_size);
   result->paper.landscape = page_setup.orientation == Orientation::kLandscape;
@@ -458,8 +458,10 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // Page description that depends only on the page setup, so it is reported
   // even for a sheet with nothing to print.
   const SheetPrintSettings& settings = sheet.print_settings();
-  const PrintableArea page_body = compute_printable_area(settings.page_setup, settings.page_margins);
-  DescribePage(settings, page_body, &result);
+  PageSetup page_setup = settings.page_setup;
+  page_setup.paper_size = sheet_paper_size(settings, wb.excel_profile());
+  const PrintableArea page_body = compute_printable_area(page_setup, settings.page_margins);
+  DescribePage(settings, page_setup, page_body, &result);
 
   const EffectiveAreas effective = ResolveEffectiveAreas(sheet, result.print_area);
   if (effective.areas.empty()) {
