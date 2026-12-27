@@ -948,6 +948,24 @@ TEST(FormulonCApiAutoFilter, GetThenSetKeepsUnmodelledContent) {
 
 }  // namespace
 
+// Date groups read as plain children of `<filters>` are written back in that form after a get-then-set.
+TEST(FormulonCApiAutoFilter, GetThenSetKeepsPlainDateGroupsPlain) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_auto_filter_xml(wb.handle, 0,
+                                         "<autoFilter ref=\"A1:A9\"><filterColumn colId=\"0\"><filters>"
+                                         "<dateGroupItem year=\"2024\" month=\"3\" dateTimeGrouping=\"month\"/>"
+                                         "</filters></filterColumn></autoFilter>"),
+            0)
+      << fm_get_last_error_message();
+  const std::string before = formulon::io::auto_filter_xml(wb.handle->workbook().sheet(0).auto_filter());
+  ASSERT_NE(before.find("<dateGroupItem"), std::string::npos) << before;
+  const FilterCopy copy = GetSheetFilter(wb.handle);
+  const OwnedRecord record(copy);
+  ASSERT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, record.get()), 0) << fm_get_last_error_message();
+  EXPECT_EQ(formulon::io::auto_filter_xml(wb.handle->workbook().sheet(0).auto_filter()), before);
+}
+
 TEST(FormulonCApiAutoFilter, EnteredCriterionComparesLiterallyWithoutAWildcard) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

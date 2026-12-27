@@ -425,7 +425,7 @@ void keep_held_icon(std::optional<uint32_t>& now, const std::optional<uint32_t>&
 
 // Copies from `existing` what the C records have no slot for: unmodelled
 // attributes and extensions of the filter, its sort state and each column
-// (matched by `col_id`), a values filter's `calendarType`, and the literal
+// (matched by `col_id`), a values filter's `calendarType` and date-group form, and the literal
 // bit of a custom column set back unchanged: only a re-entered criterion
 // takes the entry rule. A held icon index past int32 is kept for a column
 // and for a sort condition at the same position and ref.
@@ -453,6 +453,10 @@ void carry_unmodelled(const formulon::AutoFilter& existing, formulon::AutoFilter
       column.extra_xml = old.extra_xml;
       column.ext_xml = old.ext_xml;
       column.values.calendar_type = old.values.calendar_type;
+      if (column.kind == formulon::FilterKind::kValues && old.kind == formulon::FilterKind::kValues &&
+          !column.values.date_groups.empty()) {
+        column.values.plain_date_groups = old.values.plain_date_groups;
+      }
       if (column.kind == formulon::FilterKind::kIcon && old.kind == formulon::FilterKind::kIcon) {
         keep_held_icon(column.icon.icon_id, old.icon.icon_id);
       }
