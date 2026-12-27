@@ -580,6 +580,10 @@ test('a missing required record is required, a null element must not be null, an
     // The facade passes a field order to the raw call as given, so the raw array guard words the refusal.
     exact(() => pivot.setRowFieldOrder(5), 'Pivot.setRowFieldOrder fields must be an array');
     exact(() => pivot.setRowFieldOrder(new Uint8Array(1)), 'Pivot.setRowFieldOrder fields must be an array');
+    // A missing element is no field, not field 0.
+    for (const fields of [[null], [undefined], new Array(1)]) {
+      exact(() => pivot.setRowFieldOrder(fields), 'Pivot.setRowFieldOrder fields[0] must not be null');
+    }
     // A byte input is required, and the facade words a wrong type itself before the raw call does.
     for (const absent of [null, undefined]) {
       exact(() => f.Workbook.load(absent), 'Workbook.load bytes is required');

@@ -727,14 +727,13 @@ void set_pivot_field_order(fm_workbook_t* wb, uint32_t sheet, uint32_t pivotInde
   std::vector<uint32_t> v;
   v.reserve(length);
   for (uint32_t i = 0; i < length && reader.ok(); ++i) {
-    // Read the raw element once through the guarded property reader, then
-    // let the checked conversion reject a symbol, fraction, non-finite value,
-    // or uint32 overflow. No subsequent JS reads occur after failure.
-    const std::string key = std::to_string(i);
-    const emscripten::val value = reader.value(indices, key.c_str(), "indices");
+    // Read the raw element once through the guarded element reader, which refuses a missing element, then let the
+    // checked conversion reject a symbol, fraction, non-finite value or uint32 overflow.
+    const std::string element = binding::element_path("fields", i);
+    const emscripten::val value = reader.present_element(indices, i, element.c_str());
     // -2 is the Values level; any other negative reaches the C ABI as an
     // out-of-range index and is rejected there.
-    const int32_t index = reader.i32_value(value, 0, "indices");
+    const int32_t index = reader.i32_value(value, 0, element.c_str());
     v.push_back(index == kPivotValuesFieldJs ? FM_PIVOT_VALUES_FIELD : static_cast<uint32_t>(index));
   }
   if (!reader.ok()) {

@@ -146,6 +146,16 @@ test('pivot filters validate field, kind, and data-field index before mutation',
   }
 });
 
+test('a missing pivot order element is refused, not read as field 0', async () => {
+  const mod = await getModule();
+  for (const fields of [[null], [undefined], new Array(1)]) {
+    withPivot(mod.Workbook, ({ wb, pivot }) => {
+      assert.throws(() => pivot.setRowFieldOrder(fields), TypeError);
+      assert.deepEqual(pivotGrid(wb, pivot), BASE_GRID);
+    });
+  }
+});
+
 test('pivot order arrays validate every element before replacing the order', async () => {
   const mod = await getModule();
   const invalid = [2 ** 32 + 1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Symbol('pivot order')];
