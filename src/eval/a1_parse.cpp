@@ -362,6 +362,10 @@ bool resolve_r1c1_axis(const R1C1EndpointAxis& axis, bool base_present, std::uin
   return true;
 }
 
+R1C1Letters r1c1_letters(const LocaleFacts& facts) noexcept {
+  return R1C1Letters{facts.r1c1_row, facts.r1c1_col, facts.r1c1_open, facts.r1c1_close};
+}
+
 A1Parse parse_r1c1_ref(std::string_view text, const R1C1Base& base) {
   const LocaleFacts& facts = locale_facts(current_eval_profile());
   A1Parse out;
@@ -374,7 +378,7 @@ A1Parse parse_r1c1_ref(std::string_view text, const R1C1Base& base) {
   }
 
   // An absolute axis outside the grid reads as a name, which is no reference here.
-  const R1C1Letters letters{facts.r1c1_row, facts.r1c1_col, facts.r1c1_open, facts.r1c1_close};
+  const R1C1Letters letters = r1c1_letters(facts);
   const R1C1Endpoint first = parse_r1c1_endpoint_axes(text, i, letters);
   if (first.kind != R1C1EndpointKind::kReference) {
     return out;

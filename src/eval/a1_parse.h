@@ -28,6 +28,9 @@
 #include <string_view>
 
 namespace formulon {
+
+struct LocaleFacts;
+
 namespace eval {
 namespace refs_internal {
 
@@ -86,6 +89,9 @@ struct R1C1Letters {
   char open = '[';
   char close = ']';
 };
+
+/// The R1C1 letters `facts` spells endpoints with.
+R1C1Letters r1c1_letters(const LocaleFacts& facts) noexcept;
 
 /// One axis of an R1C1 endpoint as written.
 struct R1C1EndpointAxis {

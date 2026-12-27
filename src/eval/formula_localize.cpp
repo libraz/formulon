@@ -55,33 +55,45 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// Scans the generated records for the first one `match(canonical, field)`
-// accepts in `locale`'s column, skipping empty (English) fields.
+// Walks the packed records, calling `visit(canonical, fields)` with one
+// field per locale column; stops and returns true at the first visit that does.
+template <typename Visit>
+bool for_each_function_record(Visit visit) noexcept {
+  const char* p = kLocaleFunctionNames;
+  const char* const end = kLocaleFunctionNames + kLocaleFunctionNamesSize;
+  while (p < end) {
+    const char* canonical = p;
+    p += std::strlen(p) + 1;
+    const char* fields[kLocaleFunctionNameColumns];
+    for (const char*& field : fields) {
+      field = p;
+      p += std::strlen(p) + 1;
+    }
+    if (visit(canonical, fields)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The first record `match(canonical, field)` accepts in `locale`'s column,
+// skipping empty (English) fields.
 template <typename Match>
 const char* find_function_name(ExcelLocale locale, Match match) noexcept {
   const int column = locale_function_name_column(locale);
   if (column < 0) {
     return nullptr;
   }
-  const char* p = kLocaleFunctionNames;
-  const char* const end = kLocaleFunctionNames + kLocaleFunctionNamesSize;
-  while (p < end) {
-    const char* canonical = p;
-    p += std::strlen(p) + 1;
-    const char* field = nullptr;
-    for (int c = 0; c < kLocaleFunctionNameColumns; ++c) {
-      if (c == column) {
-        field = p;
-      }
-      p += std::strlen(p) + 1;
+  const char* hit = nullptr;
+  for_each_function_record([&](const char* canonical, const char* const* fields) {
+    const char* field = fields[column];
+    if (*field == '\0') {
+      return false;
     }
-    if (*field != '\0') {
-      if (const char* hit = match(canonical, field); hit != nullptr) {
-        return hit;
-      }
-    }
-  }
-  return nullptr;
+    hit = match(canonical, field);
+    return hit != nullptr;
+  });
+  return hit;
 }
 
 bool is_function_name_token(parser::TokenKind kind) noexcept {
@@ -98,16 +110,15 @@ std::string_view localized_builtin_name(ExcelLocale locale, std::string_view nam
   if (stored) {
     name.remove_prefix(parser::kNamePrefix.size());
   }
-  for (const BuiltinNameSpelling& spelling : kBuiltinNameSpellings) {
-    if (strings::case_insensitive_eq(spelling.english, name)) {
-      const std::string_view local = spelling.local[static_cast<std::size_t>(locale)];
-      if (local.empty()) {
-        return spelling.english;
-      }
-      return stored ? local : std::string_view();
-    }
+  const BuiltinNameSpelling* spelling = find_builtin_spelling(name);
+  if (spelling == nullptr) {
+    return {};
   }
-  return {};
+  const std::string_view local = spelling->local[static_cast<std::size_t>(locale)];
+  if (local.empty()) {
+    return spelling->english;
+  }
+  return stored ? local : std::string_view();
 }
 
 // The English built-in name `locale` spells as `typed` in any letter case,
@@ -518,7 +529,12 @@ class ReferenceCollector {
  public:
   ReferenceCollector(std::string_view formula, std::size_t body_at, const LocaleFacts& facts,
                      const FormulaNotation& notation)
-      : formula_(formula), body_(formula.substr(body_at)), body_at_(body_at), facts_(facts), notation_(notation) {}
+      : formula_(formula),
+        body_(formula.substr(body_at)),
+        body_at_(body_at),
+        facts_(facts),
+        letters_(refs_internal::r1c1_letters(facts)),
+        notation_(notation) {}
 
   void visit(const parser::AstNode& node) {
     switch (node.kind()) {
@@ -565,9 +581,7 @@ class ReferenceCollector {
         [](void* ctx, const parser::AstNode& node) {
           auto& self = *static_cast<ReferenceCollector*>(ctx);
           const std::string_view name = node.as_name();
-          const refs_internal::R1C1Letters letters{self.facts_.r1c1_row, self.facts_.r1c1_col, self.facts_.r1c1_open,
-                                                   self.facts_.r1c1_close};
-          const refs_internal::R1C1Endpoint ep = refs_internal::parse_r1c1_endpoint_axes(name, 0, letters);
+          const refs_internal::R1C1Endpoint ep = refs_internal::parse_r1c1_endpoint_axes(name, 0, self.letters_);
           if (ep.kind != refs_internal::R1C1EndpointKind::kReference || ep.end != name.size()) {
             return;
           }
@@ -659,6 +673,7 @@ class ReferenceCollector {
   std::string_view body_;
   std::size_t body_at_;
   const LocaleFacts& facts_;
+  const refs_internal::R1C1Letters letters_;
   FormulaNotation notation_;
   std::vector<ReferenceRewrite> rewrites_;
   bool relative_ = false;
@@ -733,6 +748,18 @@ RewriteRules stored_rules() {
   return rules;
 }
 
+// Parses `formula` without its storage prefix; a failure's positions count
+// from the start of `formula`.
+Expected<const parser::AstNode*, parser::ParseFailure> parse_formula_body(std::string_view formula, Arena& arena) {
+  const std::string_view body = strip_formula_prefix(formula);
+  parser::ParseFailure failure;
+  const parser::AstNode* root = parse_formula_entry_with_diagnostics(body, arena, &failure);
+  if (root == nullptr) {
+    return shift_parse_failure(failure, utf16_units_in(formula.substr(0, formula.size() - body.size())));
+  }
+  return root;
+}
+
 // Parses `formula` once and collects its rewrites in source order: the
 // quoted spelling of every name that reads as a reference in `profile`'s R1C1
 // letters and, with `notation.r1c1`, the R1C1 spelling of every reference.
@@ -743,14 +770,13 @@ Expected<std::vector<ReferenceRewrite>, parser::ParseFailure> collect_rewrites(s
   if (formula.empty()) {
     return std::vector<ReferenceRewrite>{};
   }
-  const std::string_view body = strip_formula_prefix(formula);
   const std::size_t body_at = formula_prefix_len(formula);
   Arena arena;
-  parser::ParseFailure failure;
-  const parser::AstNode* root = parse_formula_entry_with_diagnostics(body, arena, &failure);
-  if (root == nullptr) {
-    return shift_parse_failure(failure, utf16_units_in(formula.substr(0, body_at)));
+  const Expected<const parser::AstNode*, parser::ParseFailure> parsed = parse_formula_body(formula, arena);
+  if (!parsed) {
+    return parsed.error();
   }
+  const parser::AstNode* root = parsed.value();
   ReferenceCollector collector(formula, body_at, locale_facts(profile), notation);
   if (notation.r1c1) {
     collector.visit(*root);
@@ -844,13 +870,12 @@ std::string displayed_defined_name(ExcelLocale locale, std::string_view name) {
     return std::string(name);
   }
   const std::string_view bare = name.substr(parser::kNamePrefix.size());
-  for (const BuiltinNameSpelling& spelling : kBuiltinNameSpellings) {
-    if (strings::case_insensitive_eq(spelling.english, bare)) {
-      const std::string_view local = spelling.local[static_cast<std::size_t>(locale)];
-      return std::string(local.empty() ? bare : local);
-    }
+  const BuiltinNameSpelling* spelling = find_builtin_spelling(bare);
+  if (spelling == nullptr) {
+    return std::string(name);
   }
-  return std::string(name);
+  const std::string_view local = spelling->local[static_cast<std::size_t>(locale)];
+  return std::string(local.empty() ? bare : local);
 }
 
 const char* localized_function_name(ExcelLocale locale, std::string_view canonical) noexcept {
@@ -869,19 +894,15 @@ const char* canonical_function_name(ExcelLocale locale, std::string_view localiz
 
 bool any_localized_function_name(bool (*visit)(std::string_view localized, const void* context),
                                  const void* context) noexcept {
-  const char* p = kLocaleFunctionNames;
-  const char* const end = kLocaleFunctionNames + kLocaleFunctionNamesSize;
-  while (p < end) {
-    p += std::strlen(p) + 1;
+  return for_each_function_record([&](const char*, const char* const* fields) {
     for (int c = 0; c < kLocaleFunctionNameColumns; ++c) {
-      const std::string_view field(p);
-      p += field.size() + 1;
+      const std::string_view field(fields[c]);
       if (!field.empty() && visit(field, context)) {
         return true;
       }
     }
-  }
-  return false;
+    return false;
+  });
 }
 
 void append_sheet_qualifier(std::string& out, std::string_view first, std::string_view last, bool quote) {
@@ -954,7 +975,7 @@ Expected<MappedFormulaText, parser::ParseFailure> canonicalize_formula_text_r1c1
   const ScopedEvalProfile profile_scope(profile);
   const LocaleFacts& facts = locale_facts(profile);
   R1C1RewriteOptions options;
-  options.letters = refs_internal::R1C1Letters{facts.r1c1_row, facts.r1c1_col, facts.r1c1_open, facts.r1c1_close};
+  options.letters = refs_internal::r1c1_letters(facts);
   options.array_row_separator = facts.array_row_separator;
   options.has_base = notation.has_base;
   options.base_row = notation.base_row;
@@ -968,16 +989,14 @@ Expected<MappedFormulaText, parser::ParseFailure> canonicalize_formula_text_r1c1
   if (canonical.text.empty()) {
     return canonical;
   }
-  const std::string_view body = strip_formula_prefix(canonical.text);
   Arena arena;
-  parser::ParseFailure failure;
-  const parser::AstNode* root = parse_formula_entry_with_diagnostics(body, arena, &failure);
-  if (root == nullptr) {
-    const std::string_view prefix = std::string_view(canonical.text).substr(0, canonical.text.size() - body.size());
-    failure = shift_parse_failure(failure, utf16_units_in(prefix));
+  const Expected<const parser::AstNode*, parser::ParseFailure> parsed = parse_formula_body(canonical.text, arena);
+  if (!parsed) {
+    parser::ParseFailure failure = parsed.error();
     failure.range = canonical.source_range(formula, failure.range);
     return failure;
   }
+  const parser::AstNode* root = parsed.value();
   // A cell-shaped name reads back with `_xlpm.` when a LET / LAMBDA binds it, else `_xlnm.`.
   respell_unbound_cell_names(*root, canonical.text);
   return canonical;

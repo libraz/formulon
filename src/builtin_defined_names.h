@@ -63,15 +63,22 @@ inline constexpr BuiltinNameSpelling kBuiltinNameSpellings[] = {
       "Desativar_auto", "Авто_дезактивизировать", "", "Auto_disattiva", "Auto_deactiveren"}},
 };
 
+/// The spelling record of the built-in defined name `name` (no `_xlnm.` prefix, ASCII case-insensitive), or null
+/// when it is none.
+inline const BuiltinNameSpelling* find_builtin_spelling(std::string_view name) noexcept {
+  for (const BuiltinNameSpelling& spelling : kBuiltinNameSpellings) {
+    if (strings::case_insensitive_eq(spelling.english, name)) {
+      return &spelling;
+    }
+  }
+  return nullptr;
+}
+
 /// The English spelling of the built-in defined name `name` (no `_xlnm.` prefix, ASCII case-insensitive), or empty
 /// when it is none.
 inline std::string_view builtin_name_english(std::string_view name) noexcept {
-  for (const BuiltinNameSpelling& spelling : kBuiltinNameSpellings) {
-    if (strings::case_insensitive_eq(spelling.english, name)) {
-      return spelling.english;
-    }
-  }
-  return {};
+  const BuiltinNameSpelling* spelling = find_builtin_spelling(name);
+  return spelling != nullptr ? spelling->english : std::string_view();
 }
 
 }  // namespace formulon
