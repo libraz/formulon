@@ -7271,7 +7271,7 @@ function formatColor(value, label) {
   for (const [key, item] of Object.entries(value)) {
     if (item !== undefined && !COLOR_FIELDS.includes(key)) throw new TypeError(`${label} has no field ${key}`);
   }
-  const kind = formatCount(value.kind, `${label}.kind`);
+  const kind = formatCount(requirePresent(value.kind, `${label}.kind`), `${label}.kind`);
   if (kind > ColorKind.Auto) throw outOfRange(`${label}.kind`, kind);
   return value;
 }

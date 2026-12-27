@@ -419,6 +419,34 @@ describe('a record a getter returns is accepted by the matching setter', () => {
     });
   });
 
+  it('a cell format patch or tab colour without a kind is refused at its own path and changes nothing', () => {
+    withSheet((ws) => {
+      const before = plain(ws.getCellFormat('A1'));
+      for (const color of [{ argb: 0xffff0000 }, { kind: null, argb: 0xffff0000 }]) {
+        for (const [patch, at] of [
+          [{ font: { color } }, 'font.color'],
+          [{ fill: { foreground: color } }, 'fill.foreground'],
+          [{ fill: { background: color } }, 'fill.background'],
+          [{ border: { left: { color } } }, 'border.left.color'],
+          [{ fill: { gradient: { stops: [{ position: 0, color }] } } }, 'fill.gradient.stops[0].color'],
+        ]) {
+          assert.throws(() => ws.updateCellFormat('A1', patch), {
+            name: 'TypeError',
+            message: `Sheet.updateCellFormat patch.${at}.kind is required`,
+          });
+        }
+      }
+      assert.deepEqual(plain(ws.getCellFormat('A1')), before);
+      for (const color of [{ argb: 0xffff0000 }, { kind: null, argb: 0xffff0000 }]) {
+        assert.throws(() => ws.setTabColor(color), {
+          name: 'TypeError',
+          message: 'Sheet.setTabColor color.kind is required',
+        });
+      }
+      assert.equal(ws.getTabColor(), null);
+    });
+  });
+
   it('a protection attribute on a flat cell XF key or of the wrong type is a TypeError', () => {
     withSheet((_ws, wb) => {
       const { ooxml } = wb;

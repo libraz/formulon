@@ -371,20 +371,20 @@ void PullFontPatch(CheckedSpecReader& reader, const Napi::Object& spec, CellForm
   out->family_op = PatchNullableI32(reader, spec, "family", &out->family);
   out->charset_op = PatchNullableI32(reader, spec, "charset", &out->charset);
   out->scheme_op = PatchI32(reader, spec, "scheme", &out->scheme);
-  out->color_op = PatchColor(reader, spec, "color", true, /*kind_required=*/false, &out->color);
+  out->color_op = PatchColor(reader, spec, "color", true, /*kind_required=*/true, &out->color);
 }
 
 void PullFillPatch(CheckedSpecReader& reader, const Napi::Object& spec, CellFormatPatchStore* store,
                    fm_fill_patch_t* out) {
   out->pattern_op = PatchI32(reader, spec, "pattern", &out->pattern);
-  out->foreground_op = PatchColor(reader, spec, "foreground", false, /*kind_required=*/false, &out->foreground);
-  out->background_op = PatchColor(reader, spec, "background", false, /*kind_required=*/false, &out->background);
+  out->foreground_op = PatchColor(reader, spec, "foreground", false, /*kind_required=*/true, &out->foreground);
+  out->background_op = PatchColor(reader, spec, "background", false, /*kind_required=*/true, &out->background);
   const Napi::Value value = reader.Get(spec, "gradient");
   const PatchKey state = ClassifyPatchKey(reader, value, "gradient", true);
   out->gradient_op = static_cast<fm_patch_op_t>(state);
   Napi::Object gradient;
   if (state == PatchKey::kSet && reader.Object(spec, "gradient", &gradient)) {
-    PullGradient(reader, gradient, &store->gradient_stops, /*kind_required=*/false, &store->gradient);
+    PullGradient(reader, gradient, &store->gradient_stops, /*kind_required=*/true, &store->gradient);
     out->gradient = &store->gradient;
   }
 }
@@ -396,7 +396,7 @@ void PullBorderSidePatch(CheckedSpecReader& reader, const Napi::Object& owner, c
     return;
   }
   out->style_op = PatchI32(reader, side, "style", &out->style);
-  out->color_op = PatchColor(reader, side, "color", false, /*kind_required=*/false, &out->color);
+  out->color_op = PatchColor(reader, side, "color", false, /*kind_required=*/true, &out->color);
 }
 
 void PullBorderPatch(CheckedSpecReader& reader, const Napi::Object& spec, fm_border_patch_t* out) {

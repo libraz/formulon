@@ -231,23 +231,7 @@
     },
     {
       "case": "Sheet.setTabColor color.kind",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setTabColor color.kind",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setTabColor color.kind",
       "binding": "py"
-    },
-    {
-      "case": "Sheet.setTabColor color.kind (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setTabColor color.kind (omit)",
-      "binding": "native"
     },
     {
       "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].col (omit)",

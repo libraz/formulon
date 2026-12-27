@@ -690,7 +690,7 @@ void format_color(PatchReader& reader, const emscripten::val& owner, std::string
                   bool nullable, fm_patch_op_t* op, fm_color_t* value) {
   const std::string field = binding::field_path(group, key);
   js_patch_value(reader, owner, key, field.c_str(), nullable, op, value, [&](const emscripten::val& v) {
-    return js_pull_color_spec_value(v, field.c_str(), &reader, /*kind_required=*/false);
+    return js_pull_color_spec_value(v, field.c_str(), &reader, /*kind_required=*/true);
   });
 }
 
@@ -734,7 +734,7 @@ void format_fill(PatchReader& reader, const emscripten::val& fill, std::vector<f
   format_color(reader, fill, g, "background", false, &p->background_op, &p->background);
   emscripten::val value;
   if (js_patch_begin(reader, fill, "gradient", "fill.gradient", true, &p->gradient_op, &value) && reader.ok()) {
-    *gradient = js_pull_fill_record(fill, stops, reader, g, /*kind_required=*/false);
+    *gradient = js_pull_fill_record(fill, stops, reader, g, /*kind_required=*/true);
     p->gradient = gradient;
   }
 }
