@@ -142,32 +142,50 @@ fm_status_t apply_rename_sheet(fm_workbook_t* wb, std::size_t index, const char*
   return finish_status(wb->workbook().rename_sheet(saturate_index(index), std::string(new_name)));
 }
 
-fm_status_t apply_insert_rows(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t first, std::uint32_t count) {
-  return finish_status(wb->workbook().insert_rows(sheet_index, first, count));
+// A row or column insert or delete of rows/columns `first..last` (at most `limit`) through `op`.
+fm_status_t row_col_edit(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t first, std::uint32_t last,
+                         std::uint32_t limit,
+                         formulon::Expected<void, formulon::Error> (formulon::Workbook::*op)(std::size_t, std::uint32_t,
+                                                                                             std::uint32_t)) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_span(first, last, limit); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = finish_status((wb->workbook().*op)(sheet_index, first, last - first + 1U));
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
-fm_status_t apply_delete_rows(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t first, std::uint32_t count) {
-  return finish_status(wb->workbook().delete_rows(sheet_index, first, count));
-}
-
-fm_status_t apply_insert_columns(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t first, std::uint32_t count) {
-  return finish_status(wb->workbook().insert_cols(sheet_index, first, count));
-}
-
-fm_status_t apply_delete_columns(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t first, std::uint32_t count) {
-  return finish_status(wb->workbook().delete_cols(sheet_index, first, count));
-}
-
-fm_status_t apply_insert_cells(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t& range,
-                               std::int32_t shift) {
-  return finish_status(
-      wb->workbook().insert_cells(sheet_index, to_merge_range(range), static_cast<formulon::CellShift>(shift)));
-}
-
-fm_status_t apply_delete_cells(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t& range,
-                               std::int32_t shift) {
-  return finish_status(
-      wb->workbook().delete_cells(sheet_index, to_merge_range(range), static_cast<formulon::CellShift>(shift)));
+// A cell insert or delete over `range` shifting the rest by `shift`, through `op`.
+fm_status_t cell_shift_edit(fm_workbook_t* wb, std::size_t sheet_index, const fm_cell_rect_t* range, std::int32_t shift,
+                            formulon::Expected<void, formulon::Error> (formulon::Workbook::*op)(
+                                std::size_t, const formulon::MergeRange&, formulon::CellShift)) {
+  clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {range}); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_cell_edit(wb, sheet_index, *range, shift); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied =
+      finish_status((wb->workbook().*op)(sheet_index, to_merge_range(*range), static_cast<formulon::CellShift>(shift)));
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
 }
 
 fm_status_t refuse_sheet_position(std::size_t position, std::size_t count, const char* what) {
@@ -728,119 +746,29 @@ extern "C" fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t*
 }
 
 extern "C" fm_status_t fm_sheet_insert_rows(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
-  clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_span(first, last, formulon::Sheet::kMaxRows); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_insert_rows(wb, sheet_index, first, last - first + 1U);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return row_col_edit(wb, sheet_index, first, last, formulon::Sheet::kMaxRows, &formulon::Workbook::insert_rows);
 }
 
 extern "C" fm_status_t fm_sheet_delete_rows(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
-  clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_span(first, last, formulon::Sheet::kMaxRows); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_delete_rows(wb, sheet_index, first, last - first + 1U);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return row_col_edit(wb, sheet_index, first, last, formulon::Sheet::kMaxRows, &formulon::Workbook::delete_rows);
 }
 
 extern "C" fm_status_t fm_sheet_insert_columns(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
-  clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_span(first, last, formulon::Sheet::kMaxCols); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_insert_columns(wb, sheet_index, first, last - first + 1U);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return row_col_edit(wb, sheet_index, first, last, formulon::Sheet::kMaxCols, &formulon::Workbook::insert_cols);
 }
 
 extern "C" fm_status_t fm_sheet_delete_columns(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
-  clear_last_error();
-  if (wb == nullptr) {
-    return null_argument("wb");
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_span(first, last, formulon::Sheet::kMaxCols); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_delete_columns(wb, sheet_index, first, last - first + 1U);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return row_col_edit(wb, sheet_index, first, last, formulon::Sheet::kMaxCols, &formulon::Workbook::delete_cols);
 }
 
 extern "C" fm_status_t fm_sheet_insert_cells(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                              int32_t shift) {
-  clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {range}); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_edit(wb, sheet_index, *range, shift); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_insert_cells(wb, sheet_index, *range, shift);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return cell_shift_edit(wb, sheet_index, range, shift, &formulon::Workbook::insert_cells);
 }
 
 extern "C" fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                              int32_t shift) {
-  clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {range}); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_cell_edit(wb, sheet_index, *range, shift); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_delete_cells(wb, sheet_index, *range, shift);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1U, false});
+  return cell_shift_edit(wb, sheet_index, range, shift, &formulon::Workbook::delete_cells);
 }
 
 // ---------------------------------------------------------------------------
