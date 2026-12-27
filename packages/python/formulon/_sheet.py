@@ -6183,24 +6183,24 @@ class Sheet(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
-        if titles is not None and not isinstance(titles, (PrintTitlesInput, PrintTitles)):
-            raise TypeError(_argument_message("titles", "must be a PrintTitlesInput"))
+        if titles is not None:
+            _require_record(titles, (PrintTitlesInput, PrintTitles), "titles", "PrintTitlesInput")
         sheet = self._index()
         h = self._workbook._require()
         if titles is None:
             _check(LIB.fm_sheet_set_print_titles(h, _uint(sheet, "sheet_index", role="sheet"), 0))
             return
         values: Dict[str, int] = {}
-        for axis, kind, (flag, first, last) in (
-            (titles.rows, "row", ("has_rows", "first_row", "last_row")),
-            (titles.columns, "col", ("has_columns", "first_col", "last_col")),
+        for axis, kind, name, (flag, first, last) in (
+            (titles.rows, "row", "titles.rows", ("has_rows", "first_row", "last_row")),
+            (titles.columns, "col", "titles.columns", ("has_columns", "first_col", "last_col")),
         ):
             if isinstance(axis, str):
                 axis = Span(*self._span(axis, kind))
             if axis is not None:
                 values[flag] = 1
-                values[first] = _uint(axis.first, first, role="coordinate")
-                values[last] = _uint(axis.last, last, role="coordinate")
+                values[first] = _uint(axis.first, f"{name}.first", role="coordinate")
+                values[last] = _uint(axis.last, f"{name}.last", role="coordinate")
         with _ArgScope() as scope:
             ptr = scope.struct(S.PRINT_TITLES)
             S.PRINT_TITLES.pack(LIB, ptr, values)

@@ -229,13 +229,20 @@ void JsWorkbook::setSheetPrintTitles(uint32_t sheet, emscripten::val titles) {
     return;
   }
   fm_print_titles_t in = FM_STRUCT_INIT(fm_print_titles_t);
+  // Both axes are required, `null` included as no repeat.
   const emscripten::val rows = reader.value(titles, "rows", "rows");
+  if (reader.ok() && rows.isUndefined()) {
+    reader.fail_required("rows");
+  }
   if (reader.ok() && js_value_present(rows) && reader.require_object(rows, "rows")) {
     in.has_rows = 1;
     in.first_row = reader.required_u32(rows, "first", "rows.first");
     in.last_row = reader.required_u32(rows, "last", "rows.last");
   }
   const emscripten::val columns = reader.value(titles, "columns", "columns");
+  if (reader.ok() && columns.isUndefined()) {
+    reader.fail_required("columns");
+  }
   if (reader.ok() && js_value_present(columns) && reader.require_object(columns, "columns")) {
     in.has_columns = 1;
     in.first_col = reader.required_u32(columns, "first", "columns.first");

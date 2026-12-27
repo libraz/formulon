@@ -10,38 +10,6 @@
       "binding": "py"
     },
     {
-      "case": "Sheet.setPrintTitles titles.columns",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setPrintTitles titles.columns",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setPrintTitles titles.columns.first",
-      "binding": "py"
-    },
-    {
-      "case": "Sheet.setPrintTitles titles.columns.last",
-      "binding": "py"
-    },
-    {
-      "case": "Sheet.setPrintTitles titles.rows",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.setPrintTitles titles.rows",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.setPrintTitles titles.rows.first",
-      "binding": "py"
-    },
-    {
-      "case": "Sheet.setPrintTitles titles.rows.last",
-      "binding": "py"
-    },
-    {
       "case": "Workbook.addHostFunction input.name",
       "binding": "py"
     },

@@ -191,14 +191,21 @@ Napi::Value Workbook::SetSheetPrintTitles(const Napi::CallbackInfo& info) {
     return env.Undefined();
   }
   fm_print_titles_t in = FM_STRUCT_INIT(fm_print_titles_t);
+  // Both axes are required, `null` included as no repeat.
+  if (reader.Get(titles, "rows").IsUndefined()) {
+    reader.FailRequired("rows");
+  }
   Napi::Object rows;
-  if (reader.Object(titles, "rows", &rows)) {
+  if (reader.ok() && reader.Object(titles, "rows", &rows)) {
     in.has_rows = 1;
     in.first_row = reader.RequiredU32(rows, "first");
     in.last_row = reader.RequiredU32(rows, "last");
   }
+  if (reader.ok() && reader.Get(titles, "columns").IsUndefined()) {
+    reader.FailRequired("columns");
+  }
   Napi::Object columns;
-  if (reader.Object(titles, "columns", &columns)) {
+  if (reader.ok() && reader.Object(titles, "columns", &columns)) {
     in.has_columns = 1;
     in.first_col = reader.RequiredU32(columns, "first");
     in.last_col = reader.RequiredU32(columns, "last");
