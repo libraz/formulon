@@ -12574,7 +12574,8 @@ typedef struct {
   /** 1 when the row stores a height; 0 means none is stored. */
   int32_t has_height_pt;
   /** `1` when the height is an explicit override (`customHeight="1"`) rather than an auto height that Excel recomputes
-   *  on its own; the state `fm_sheet_set_row_height` produces. */
+   *  on its own; the state `fm_sheet_set_row_height` produces. It may be `1` while `has_height_pt` is `0` (a row that
+   *  states `customHeight` and no height); a save then writes the sheet's default row height. */
   int32_t custom_height;
 } fm_row_layout_info_t;
 

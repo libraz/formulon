@@ -294,7 +294,8 @@ class RowLayout:
     #: The outline level of the row; 0 means not grouped.
     outline_level: int
     #: ``True`` when the height is an explicit override (``customHeight="1"``) rather than an auto height that Excel
-    #: recomputes on its own.
+    #: recomputes on its own. It may be ``True`` while ``height_pt`` is ``None`` (a row that states ``customHeight`` and
+    #: no height); a save then writes the sheet's default row height.
     custom_height: bool = False
     #: ``True`` when the outline group this row summarises is collapsed (the ``collapsed`` attribute).
     collapsed: bool = False

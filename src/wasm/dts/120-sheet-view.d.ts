@@ -284,7 +284,8 @@ export interface RowLayout {
   /** `true` when the outline group this row summarises is collapsed (the `collapsed` attribute). */
   readonly collapsed: boolean;
   /** `true` when the height is an explicit override (`customHeight="1"`) rather than an auto height that Excel
-   *  recomputes on its own. */
+   *  recomputes on its own. It may be `true` while `heightPt` is `null` (a row that states `customHeight` and no
+   *  height); a save then writes the sheet's default row height. */
   readonly customHeight: boolean;
 }
 
