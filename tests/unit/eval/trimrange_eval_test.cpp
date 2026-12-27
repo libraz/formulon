@@ -10,6 +10,7 @@
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
@@ -438,6 +439,18 @@ TEST(BuiltinsTrimRange, FourArgsRejected) {
   const Value v = EvalSrc("=TRIMRANGE({1}, 0, 0, 0)");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
+}
+
+TEST(BuiltinsTrimRange, AnEmptyModeSlotTrimsBothEnds) {
+  for (const char* src : {"=ROWS(TRIMRANGE(A1:C5,))", "=COLUMNS(TRIMRANGE(A1:C5,3,))", "=ROWS(TRIMRANGE(A1:C5,,0))"}) {
+    Workbook wb = Workbook::create();
+    wb.sheet(0).set_cell_value(1, 1, Value::number(1.0));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 9, 9, src)));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    const Value v = wb.sheet(0).cell_at(9, 9)->cached_value;
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 1.0) << src;
+  }
 }
 
 }  // namespace

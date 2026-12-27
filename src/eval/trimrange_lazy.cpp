@@ -12,6 +12,7 @@
 #include "eval/declared_rect.h"
 #include "eval/eval_context.h"
 #include "eval/lazy_impls.h"
+#include "eval/omitted_arg.h"
 #include "eval/range_resolvers.h"
 #include "eval/reference/ref_value.h"
 #include "eval/scalar_args.h"
@@ -69,13 +70,13 @@ bool read_modes(const parser::AstNode& call, Arena& arena, const FunctionRegistr
   }
   *trim_rows = 3;
   *trim_cols = 3;
-  if (arity >= 2U) {
+  if (call_arg_supplied(call, 1U)) {
     *trim_rows = read_mode_opt(call.as_call_arg(1), arena, registry, ctx, 3, out_err);
     if (out_err->is_error()) {
       return false;
     }
   }
-  if (arity >= 3U) {
+  if (call_arg_supplied(call, 2U)) {
     *trim_cols = read_mode_opt(call.as_call_arg(2), arena, registry, ctx, 3, out_err);
     if (out_err->is_error()) {
       return false;
