@@ -499,7 +499,7 @@ TEST(DrawingSnapshot, RefusesWhatItCannotCaptureOrPlace) {
   };
   EXPECT_EQ(snap_code(3), FormulonErrorCode::kOk);
   EXPECT_EQ(snap_code(9), FormulonErrorCode::kNotFound);
-  EXPECT_EQ(snapshot_drawing(wb, 4, 2).error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(snapshot_drawing(wb, 4, 2).error().code, FormulonErrorCode::kSheetIndexOutOfRange);
   const Bytes snap4 = Snapshot(wb, 4);
 
   // Id 3 belongs to a content part on the target sheet, which no snapshot holds.

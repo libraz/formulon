@@ -25,6 +25,7 @@
 #include "parser/ref_transforms.h"
 #include "sheet.h"
 #include "sheet_copy_names.h"
+#include "sheet_index_error.h"
 #include "sheet_name.h"
 #include "table.h"
 #include "unknown_relationship.h"
@@ -58,10 +59,11 @@ std::string rewritten_name_body(std::string body, const parser::RefTransform& tr
 
 Expected<void, Error> Workbook::check_copy_sheet(std::size_t source, std::size_t insert_before,
                                                  const std::optional<std::string>& new_name) const {
-  if (source >= sheets_.size() || insert_before > sheets_.size()) {
-    return make_error(FormulonErrorCode::kSheetIndexOutOfRange, "index out of range",
-                      "source=" + std::to_string(source) + " insert_before=" + std::to_string(insert_before) +
-                          " sheet_count=" + std::to_string(sheets_.size()));
+  if (source >= sheets_.size()) {
+    return sheet_position_out_of_range("source_index", source, sheets_.size());
+  }
+  if (insert_before > sheets_.size()) {
+    return sheet_position_out_of_range("insert_before", insert_before, sheets_.size());
   }
   RETURN_IF_ERROR(check_sheet_capacity());
   const Sheet& src = sheets_[source];

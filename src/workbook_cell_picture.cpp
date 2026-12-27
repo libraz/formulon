@@ -23,6 +23,7 @@
 #include "picture_table.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "unknown_relationship.h"
 #include "utils/status_macros.h"
 #include "value.h"
@@ -265,7 +266,7 @@ Expected<void, Error> Workbook::set_cell_picture(std::size_t sheet, std::uint32_
 
 Expected<void, Error> Workbook::clear_cell_picture(std::size_t sheet, std::uint32_t row, std::uint32_t col) {
   if (sheet >= sheet_count()) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index is out of range");
+    return sheet_index_out_of_range(sheet, sheet_count());
   }
   const Cell* cell = sheets_[sheet].cell_at(row, col);
   if (cell == nullptr || !cell->formula_text.empty() || !cell->cached_value.is_picture() ||

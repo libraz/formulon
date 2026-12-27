@@ -88,7 +88,7 @@ struct SlicerAddCheck {
 };
 
 /// Table slicers hosted by sheet `sheet`, in list order. Fails with
-/// `kInvalidArgument` for a bad sheet and `kIoDrawingUnparseable` when the
+/// `kSheetIndexOutOfRange` for a bad sheet and `kIoDrawingUnparseable` when the
 /// sheet's drawing does not parse.
 Expected<std::vector<SlicerInfo>, Error> list_slicers(const Workbook& wb, std::size_t sheet);
 
@@ -100,7 +100,7 @@ Expected<SlicerAddCheck, Error> check_add_slicer(const Workbook& wb, std::size_t
 /// `table_index`, with its cache, relationships, content types, `Slicer_*`
 /// defined name and drawing frame, and returns the frame's `cNvPr` id.
 /// Fails with `kIndexOutOfRange` for a column past the table's columns,
-/// `kInvalidArgument` for a bad sheet, table, column name, anchor or text, and
+/// `kSheetIndexOutOfRange` for a bad sheet, `kInvalidArgument` for a bad table, column name, anchor or text, and
 /// `kIoDrawingUnparseable` for a drawing that does not parse or was retained
 /// from an `.xlsb` package.
 Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::size_t table_index, std::size_t column,

@@ -37,6 +37,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "sheet_metadata.h"
 #include "sheet_name.h"
 #include "styles.h"
@@ -118,8 +119,11 @@ Expected<void, Error> Workbook::check_add_table(std::size_t sheet_index, std::st
                                                 std::string_view display_name, std::size_t column_count,
                                                 bool header_row, bool totals_row,
                                                 std::optional<std::string_view> style_name) const {
-  if (sheet_index >= sheet_count() || ref.empty() || name.empty() || display_name.empty() || column_count == 0U) {
-    return detail::invalid_argument("sheet_index is out of range, or name, range, or column_names is empty");
+  if (sheet_index >= sheet_count()) {
+    return sheet_index_out_of_range(sheet_index, sheet_count());
+  }
+  if (ref.empty() || name.empty() || display_name.empty() || column_count == 0U) {
+    return detail::invalid_argument("name, range, or column_names is empty");
   }
   const std::size_t width = rect ? static_cast<std::size_t>(rect->last_col - rect->first_col) + 1U : 0U;
   if (width != column_count) {

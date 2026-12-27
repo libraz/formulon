@@ -21,6 +21,7 @@
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "sheet_name.h"
 #include "unknown_relationship.h"
 #include "utils/name_syntax.h"
@@ -173,7 +174,7 @@ Expected<void, Error> load_drawing(const Workbook& wb, std::size_t sheet, pugi::
 // mode (`out`) the walk stops at the slicer with ordinal `want`, leaves it in `*out` and returns true.
 Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t want, Slot* out, std::vector<Slot>* all) {
   if (sheet >= wb.sheet_count()) {
-    return invalid("sheet_index must be less than the sheet count");
+    return sheet_index_out_of_range(sheet, wb.sheet_count());
   }
   pugi::xml_document drawing;
   bool drawing_loaded = false;
@@ -500,9 +501,12 @@ Expected<std::vector<SlicerInfo>, Error> list_slicers(const Workbook& wb, std::s
 Expected<SlicerAddCheck, Error> check_add_slicer(const Workbook& wb, std::size_t sheet, std::size_t table_index,
                                                  std::size_t column, const SlicerSpec& spec) {
   RETURN_IF_ERROR(check_spec(spec));
-  if (sheet >= wb.sheet_count() || wb.sheet(sheet).is_opaque_ooxml_sheet() || table_index >= wb.tables().size() ||
+  if (sheet >= wb.sheet_count()) {
+    return sheet_index_out_of_range(sheet, wb.sheet_count());
+  }
+  if (wb.sheet(sheet).is_opaque_ooxml_sheet() || table_index >= wb.tables().size() ||
       (spec.fields & slicer_field::kAnchor) == 0U) {
-    return invalid("sheet_index or table_index is out of range, or placement.anchor is missing");
+    return invalid("sheet_index is not a worksheet, table_index is out of range, or placement.anchor is missing");
   }
   if (column >= wb.tables()[table_index].columns.size()) {
     return make_error(FormulonErrorCode::kIndexOutOfRange, "column_index must be less than the table column count");

@@ -167,7 +167,7 @@ TEST(ChartEdit, InsertTitleLegendAndRefusals) {
 
   o.source = "Sheet1!#REF!";
   ExpectCode(insert_chart(wb, 0, o), Code::kIoChartInvalidReference);
-  ExpectCode(insert_chart(wb, 9, o), Code::kInvalidArgument);
+  ExpectCode(insert_chart(wb, 9, o), Code::kSheetIndexOutOfRange);
   ExpectCode(get_chart(wb, 0, 999), Code::kNotFound);
 
   Workbook xlsb = LoadFixture("chart_xlsb.xlsb");

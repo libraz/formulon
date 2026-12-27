@@ -171,7 +171,7 @@ std::vector<DrawingObject> read_drawing_objects(const pugi::xml_document& doc,
                                                 const std::vector<io::ooxml::DrawingRel>& rels);
 
 /// Package path of sheet `sheet`'s drawing, or empty when it has none. Fails
-/// with `kInvalidArgument` for a bad sheet and with `kIoDrawingUnparseable`
+/// with `kSheetIndexOutOfRange` for a bad sheet and with `kIoDrawingUnparseable`
 /// when a chartsheet's rels part does not parse.
 Expected<std::string, Error> sheet_drawing_path(const Workbook& wb, std::size_t sheet);
 
@@ -180,7 +180,7 @@ Expected<std::string, Error> sheet_drawing_path(const Workbook& wb, std::size_t 
 Expected<void, Error> load_drawing_part(const Workbook& wb, std::string_view path, pugi::xml_document& doc);
 
 /// Path of sheet `sheet`'s typed-editable drawing, or empty when it has none.
-/// Fails with `kInvalidArgument` for a bad sheet or a non-worksheet, and with
+/// Fails with `kSheetIndexOutOfRange` for a bad sheet, `kInvalidArgument` for a non-worksheet, and with
 /// `kIoDrawingUnparseable` for an `.xlsb` drawing the reader could not lift
 /// (still a drawing relationship in `Sheet::unknown_relationships()`).
 Expected<std::string, Error> editable_drawing_path(const Workbook& wb, std::size_t sheet);

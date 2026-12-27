@@ -493,7 +493,7 @@ TEST(OoxmlDataTable, AddAndRemoveBuildTheTableStructure) {
   EXPECT_EQ(wb.add_data_table(0, MergeRange{2, 1, 3, 1}, DataTableInput{}, inside).error().code,
             FormulonErrorCode::kDataTableInvalid);
   EXPECT_EQ(wb.add_data_table(1, MergeRange{2, 1, 3, 1}, DataTableInput{}, col_input).error().code,
-            FormulonErrorCode::kInvalidArgument);
+            FormulonErrorCode::kSheetIndexOutOfRange);
 
   ASSERT_TRUE(static_cast<bool>(wb.add_data_table(0, MergeRange{2, 1, 3, 1}, DataTableInput{}, col_input)));
   EXPECT_EQ(wb.add_data_table(0, MergeRange{3, 1, 3, 1}, DataTableInput{}, col_input).error().code,

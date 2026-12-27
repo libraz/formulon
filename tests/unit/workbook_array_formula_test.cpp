@@ -253,7 +253,7 @@ TEST(WorkbookArrayFormula, PivotTableAreaIsRefused) {
 
 TEST(WorkbookArrayFormula, InvalidArgumentsAreRefused) {
   Workbook wb = OneSheet();
-  EXPECT_EQ(wb.set_array_formula(3, 0, 0, 1, 1, "=1").error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(wb.set_array_formula(3, 0, 0, 1, 1, "=1").error().code, FormulonErrorCode::kSheetIndexOutOfRange);
   EXPECT_EQ(wb.set_array_formula(0, Sheet::kMaxRows, 0, 1, 1, "=1").error().code, FormulonErrorCode::kInvalidArgument);
   EXPECT_EQ(wb.set_array_formula(0, 0, 0, 0, 1, "=1").error().code, FormulonErrorCode::kInvalidArgument);
   EXPECT_EQ(wb.set_array_formula(0, 0, 0, 1, 0, "=1").error().code, FormulonErrorCode::kInvalidArgument);

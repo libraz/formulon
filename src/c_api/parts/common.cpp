@@ -30,6 +30,7 @@
 #include "parser/reference.h"
 #include "parser/structured_ref_spelling.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "sheet_name.h"
 #include "styles.h"
 #include "utils/arena.h"
@@ -729,9 +730,8 @@ fm_status_t check_sheet_index(const fm_workbook_t* wb, std::size_t sheet_index) 
   }
   const std::size_t count = wb->workbook().sheet_count();
   if (sheet_index >= count) {
-    return set_binding_error(formulon::FormulonErrorCode::kSheetIndexOutOfRange,
-                             ("sheet_index " + std::to_string(sheet_index) + " " + past_count(count, "sheet")).c_str(),
-                             "sheet_index=" + std::to_string(sheet_index) + " sheet_count=" + std::to_string(count));
+    const formulon::Error err = formulon::sheet_index_out_of_range(sheet_index, count);
+    return set_binding_error(err.code, err.message.c_str(), err.context);
   }
   return 0;
 }

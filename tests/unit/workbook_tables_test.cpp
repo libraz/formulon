@@ -89,7 +89,7 @@ TEST(WorkbookTables, AddTableRejectsBadSheet) {
   Workbook wb = Workbook::create();
   auto bad = wb.add_table(make_table("Sales", "A1:B5", 2, 99));
   ASSERT_FALSE(bad.has_value());
-  EXPECT_EQ(bad.error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(bad.error().code, FormulonErrorCode::kSheetIndexOutOfRange);
 }
 
 TableMetadata table_with_columns(std::string ref, const std::vector<std::string>& names) {

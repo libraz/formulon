@@ -23,6 +23,7 @@
 #include "pivot/record_access.h"
 #include "pivot/show_values_as.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
@@ -256,7 +257,7 @@ Expected<GroupTarget, Error> resolve_group_target(const Workbook& wb, std::size_
   const std::string where =
       "sheet=" + std::to_string(sheet) + " pivot=" + std::to_string(pivot) + " field=" + std::to_string(field);
   if (sheet >= wb.sheet_count()) {
-    return group_error(FormulonErrorCode::kSheetIndexOutOfRange, "no such sheet", where);
+    return sheet_index_out_of_range(sheet, wb.sheet_count());
   }
   if (pivot >= wb.sheet(sheet).pivot_tables().size()) {
     return group_error(FormulonErrorCode::kIndexOutOfRange, "no such pivot table", where);

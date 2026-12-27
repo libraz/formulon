@@ -30,6 +30,7 @@
 #include "io/xlsb/writer.h"
 #include "passthrough_part.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "utils/error.h"
 #include "utils/status_macros.h"
 #include "value.h"
@@ -169,21 +170,15 @@ fm_status_t apply_delete_cells(fm_workbook_t* wb, std::size_t sheet_index, const
       wb->workbook().delete_cells(sheet_index, to_merge_range(range), static_cast<formulon::CellShift>(shift)));
 }
 
-fm_status_t sheet_index_out_of_range(std::size_t position, std::size_t count, const char* what) {
-  return formulon::c_api::parts::set_binding_error(
-      formulon::FormulonErrorCode::kSheetIndexOutOfRange,
-      (std::string(what) + " " + std::to_string(position) + " is out of range (" + std::to_string(count) + " sheets)")
-          .c_str(),
-      std::string(what) + "=" + std::to_string(position));
+fm_status_t refuse_sheet_position(std::size_t position, std::size_t count, const char* what) {
+  return set_last_error(formulon::sheet_position_out_of_range(what, position, count));
 }
 
 fm_status_t check_sheet_edit_index(std::size_t index, std::size_t count) {
   if (index < count) {
     return 0;
   }
-  return set_last_error(
-      formulon::make_error(formulon::FormulonErrorCode::kSheetIndexOutOfRange, "index out of range",
-                           "index=" + std::to_string(saturate_index(index)) + " sheet_count=" + std::to_string(count)));
+  return set_last_error(formulon::sheet_index_out_of_range(index, count));
 }
 
 // Projects the io layer's `WriteDiagnostics` onto the C ABI struct. Both
@@ -501,7 +496,7 @@ extern "C" fm_status_t fm_workbook_add_sheet(fm_workbook_t* wb, const char* utf8
   formulon::Workbook& book = wb->workbook_before_refresh_on_load();
   const std::size_t count = book.sheet_count();
   if (insert_before > count) {
-    return sheet_index_out_of_range(insert_before, count, "insert_before");
+    return refuse_sheet_position(insert_before, count, "insert_before");
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
       gate != 0) {
@@ -518,10 +513,10 @@ extern "C" fm_status_t fm_workbook_move_sheet(fm_workbook_t* wb, size_t from_ind
   }
   const std::size_t count = wb->workbook_before_refresh_on_load().sheet_count();
   if (from_index >= count) {
-    return sheet_index_out_of_range(from_index, count, "from_index");
+    return refuse_sheet_position(from_index, count, "from_index");
   }
   if (insert_before > count) {
-    return sheet_index_out_of_range(insert_before, count, "insert_before");
+    return refuse_sheet_position(insert_before, count, "insert_before");
   }
   // The engine's target index is a position in the list after the sheet is lifted out.
   const std::size_t to_index = insert_before > from_index ? insert_before - 1U : insert_before;

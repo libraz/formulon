@@ -166,7 +166,7 @@ Expected<std::vector<ShapeInfo>, Error> list_shapes(const Workbook& wb, std::siz
 /// box also states its white fill and grey outline, which `paint_fill`
 /// replaces and `paint_line` edits member by member. The text keys apply over
 /// that default body. A sheet without a drawing gets one. Fails with
-/// `kInvalidArgument` for a bad sheet, a missing anchor, a `prst` that is not
+/// `kSheetIndexOutOfRange` for a bad sheet, `kInvalidArgument` for a missing anchor, a `prst` that is not
 /// an ECMA-376 `ST_ShapeType` name, a paint patch `write_paint_properties`
 /// refuses, an offset or size outside [0, 2^31) EMU, a cell outside the
 /// sheet, a two-cell `to` cell in an earlier row or column than the `from`

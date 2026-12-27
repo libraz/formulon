@@ -20,6 +20,7 @@
 #include "parser/parser.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "utils/arena.h"
 #include "utils/number_text.h"
 #include "utils/resource_budget.h"
@@ -563,18 +564,9 @@ Expected<void, Error> remove_sparkline_group(std::string& ext_lst_xml, std::size
   return Expected<void, Error>::Ok();
 }
 
-namespace {
-
-Error sheet_out_of_range(std::size_t sheet, std::size_t count) {
-  return make_error(FormulonErrorCode::kSheetIndexOutOfRange, "sheet index out of range",
-                    "sheet=" + std::to_string(sheet) + " sheet_count=" + std::to_string(count));
-}
-
-}  // namespace
-
 Expected<std::uint32_t, Error> add_sheet_sparkline_group(Workbook& wb, std::size_t sheet, const SparklineGroup& group) {
   if (sheet >= wb.sheet_count()) {
-    return sheet_out_of_range(sheet, wb.sheet_count());
+    return sheet_index_out_of_range(sheet, wb.sheet_count());
   }
   Sheet& target = wb.sheet(sheet);
   std::string xml = target.ext_lst_xml();
@@ -589,7 +581,7 @@ Expected<std::uint32_t, Error> add_sheet_sparkline_group(Workbook& wb, std::size
 
 Expected<void, Error> remove_sheet_sparkline_group(Workbook& wb, std::size_t sheet, std::uint32_t id) {
   if (sheet >= wb.sheet_count()) {
-    return sheet_out_of_range(sheet, wb.sheet_count());
+    return sheet_index_out_of_range(sheet, wb.sheet_count());
   }
   const std::optional<std::size_t> index = wb.find_sparkline_group(sheet, id);
   if (!index.has_value()) {

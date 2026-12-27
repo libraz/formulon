@@ -355,7 +355,7 @@ TEST(DrawingEdit, InsertGraphicFrameRejectsBadInput) {
   EXPECT_EQ(code(ok, "<a:graphicData>", "xl/charts/chart2.xml"), FormulonErrorCode::kInvalidArgument);
   EXPECT_EQ(code(ok, kChartData, "../outside.xml"), FormulonErrorCode::kInvalidArgument);
   EXPECT_EQ(insert_graphic_frame(wb, 3, ok, kChartData, "xl/charts/chart2.xml", kChartRel).error().code,
-            FormulonErrorCode::kInvalidArgument);
+            FormulonErrorCode::kSheetIndexOutOfRange);
   ASSERT_EQ(wb.passthrough_parts().size(), before.size());
   for (std::size_t i = 0; i < before.size(); ++i) {
     EXPECT_EQ(wb.passthrough_parts()[i].bytes, before[i].bytes) << before[i].path;
@@ -674,7 +674,7 @@ TEST(DrawingAnchorUpdate, RefusesBadPlacements) {
   past_end.row = Sheet::kMaxRows - 1;
   EXPECT_EQ(Code(set_drawing_anchor(wb, 0, 2, past_end)), FormulonErrorCode::kInvalidArgument);
   EXPECT_EQ(Code(set_drawing_anchor(wb, 0, 9, ok)), FormulonErrorCode::kNotFound);
-  EXPECT_EQ(Code(set_drawing_anchor(wb, 5, 2, ok)), FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(Code(set_drawing_anchor(wb, 5, 2, ok)), FormulonErrorCode::kSheetIndexOutOfRange);
   EXPECT_EQ(Part(wb, kDrawingPath)->bytes, before);
 
   // Only pictures and charts move: the diagram frame with id 2 is refused.
@@ -877,7 +877,7 @@ TEST(DrawingZOrder, RefusesOutOfRange) {
   EXPECT_EQ(Code(set_drawing_z_order(wb, 0, 2, 3)), FormulonErrorCode::kIndexOutOfRange);
   EXPECT_EQ(Code(set_drawing_z_order(wb, 0, 3, 3)), FormulonErrorCode::kIndexOutOfRange);
   EXPECT_EQ(Code(set_drawing_z_order(wb, 0, 7, 0)), FormulonErrorCode::kNotFound);
-  EXPECT_EQ(Code(set_drawing_z_order(wb, 2, 2, 0)), FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(Code(set_drawing_z_order(wb, 2, 2, 0)), FormulonErrorCode::kSheetIndexOutOfRange);
   Workbook empty = Workbook::create();
   EXPECT_EQ(Code(set_drawing_z_order(empty, 0, 2, 0)), FormulonErrorCode::kNotFound);
   EXPECT_EQ(AllBytes(wb), before);

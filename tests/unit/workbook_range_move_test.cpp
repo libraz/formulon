@@ -352,10 +352,10 @@ TEST(RangeMove, ASourceOffTheGridOrInvertedIsAnInvalidArgument) {
   ExpectCode(wb.move_cells(0U, MergeRange{0U, 0U, 1048576U, 1U}, 4U, 3U), FormulonErrorCode::kInvalidArgument);
 }
 
-TEST(RangeMove, ABadSheetIndexIsAnInvalidArgument) {
+TEST(RangeMove, ABadSheetIndexIsOutOfRange) {
   Workbook wb = SourceBook();
-  ExpectCode(wb.move_cells(5U, Rect("A1:B2"), 4U, 3U), FormulonErrorCode::kInvalidArgument);
-  ExpectCode(wb.copy_cells(5U, Rect("A1:B2"), 0U, 3U), FormulonErrorCode::kInvalidArgument);
+  ExpectCode(wb.move_cells(5U, Rect("A1:B2"), 4U, 3U), FormulonErrorCode::kSheetIndexOutOfRange);
+  ExpectCode(wb.copy_cells(5U, Rect("A1:B2"), 0U, 3U), FormulonErrorCode::kSheetIndexOutOfRange);
 }
 
 // ---------------------------------------------------------------------------

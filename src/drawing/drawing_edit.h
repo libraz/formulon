@@ -88,8 +88,8 @@ inline constexpr std::size_t kMaxImageBytes = 32U * 1024U * 1024U;
 Expected<std::vector<DrawingObject>, Error> list_drawing_objects(const Workbook& wb, std::size_t sheet);
 
 /// Inserts `bytes` as a picture and returns its `cNvPr` id, which is unique
-/// within the sheet's drawing. Fails with `kInvalidArgument` for a bad sheet,
-/// an absolute anchor kind, a negative or 2^31-EMU-or-larger offset or size,
+/// within the sheet's drawing. Fails with `kSheetIndexOutOfRange` for a bad sheet,
+/// with `kInvalidArgument` for an absolute anchor kind, a negative or 2^31-EMU-or-larger offset or size,
 /// or an anchor outside the sheet; with `kSecurityResourceLimit` for an image
 /// over `kMaxImageBytes` or a package that would exceed the reader's part or
 /// size limits.

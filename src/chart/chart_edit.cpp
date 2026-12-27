@@ -26,6 +26,7 @@
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "utils/status_macros.h"
 #include "utils/xsd_bool.h"
 #include "workbook.h"
@@ -326,7 +327,7 @@ Expected<ChartData, Error> preview_chart_data(const Workbook& wb, std::size_t sh
 
 Expected<std::uint32_t, Error> insert_chart(Workbook& wb, std::size_t sheet, const ChartInsertOptions& options) {
   if (sheet >= wb.sheet_count()) {
-    return bad_arg("sheet_index must be less than the sheet count");
+    return sheet_index_out_of_range(sheet, wb.sheet_count());
   }
   if (!valid_kind_grouping(options.kind, options.grouping)) {
     return bad_arg("type and grouping must be a known chart kind and grouping");

@@ -23,6 +23,7 @@
 #include "eval/text_format/display_text.h"
 #include "eval/wildcard.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "sheet_layout_edit.h"
 #include "style_resolve.h"
 #include "styles.h"
@@ -591,8 +592,7 @@ Expected<std::vector<bool>, Error> evaluate_auto_filter(const Workbook& wb, cons
 Expected<void, Error> apply_auto_filter(Workbook& wb, std::size_t sheet_index, const AutoFilter& filter,
                                         const AutoFilterEvalDeps& deps) {
   if (sheet_index >= wb.sheet_count()) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index out of range",
-                      "sheet_index=" + std::to_string(sheet_index));
+    return sheet_index_out_of_range(sheet_index, wb.sheet_count());
   }
   Sheet& sheet = wb.sheet(sheet_index);
   ASSIGN_OR_RETURN(auto visible, evaluate_auto_filter(wb, sheet, filter, deps));

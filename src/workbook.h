@@ -454,8 +454,8 @@ class Workbook {
   /// visibility, is not tab-selected, and the active sheet does not change.
   ///
   /// Errors (the workbook is left unchanged):
-  ///   * `kSheetIndexOutOfRange` when `source >= sheet_count()` or
-  ///     `insert_before > sheet_count()`.
+  ///   * `kSheetIndexOutOfRange` when `source >= sheet_count()` (reported as
+  ///     `source_index`) or `insert_before > sheet_count()`.
   ///   * `kSecurityResourceLimit` when the workbook is full.
   ///   * `kPreconditionFailed` for a very hidden source.
   ///   * `kNotImplemented` when the source is not a worksheet or carries
@@ -523,7 +523,7 @@ class Workbook {
   ///     recalc pass would discover them via BFS anyway, but eager marking
   ///     keeps the dirty set inspectable between mutations.
   ///
-  /// Returns `kInvalidArgument` when `sheet_index >= sheet_count()`, and
+  /// Returns `kSheetIndexOutOfRange` when `sheet_index >= sheet_count()`, and
   /// `kPreconditionFailed`, changing nothing, when the cell is a non-anchor
   /// cell of a legacy array formula block; a write to the anchor replaces
   /// the whole block. A cell inside a data table's result range is refused
@@ -534,8 +534,8 @@ class Workbook {
   /// `sheet_index` would meet first, decided before any of them: a cell in a
   /// data table's result range, or a non-anchor cell of a legacy array block
   /// whose anchor lies outside `block` (an anchor inside replaces its block
-  /// before its other cells are reached). Returns `kInvalidArgument` for a
-  /// missing sheet or a block off the grid, and `kPreconditionFailed` as the
+  /// before its other cells are reached). Returns `kSheetIndexOutOfRange` for a
+  /// missing sheet, `kInvalidArgument` for a block off the grid, and `kPreconditionFailed` as the
   /// single-cell setters do.
   Expected<void, Error> check_block_writable(std::size_t sheet_index, const MergeRange& block) const;
 
@@ -581,7 +581,7 @@ class Workbook {
   ///   * Re-registers the cell with the dep graph and volatile tracker.
   ///   * Marks the cell and its existing dependents dirty.
   ///
-  /// Returns `kInvalidArgument` when `sheet_index >= sheet_count()`, and
+  /// Returns `kSheetIndexOutOfRange` when `sheet_index >= sheet_count()`, and
   /// `kPreconditionFailed`, changing nothing, when the cell is a non-anchor
   /// cell of a legacy array formula block; a write to the anchor replaces
   /// the whole block.
@@ -631,8 +631,8 @@ class Workbook {
   /// reach. A write to the anchor replaces the whole block, which is how a
   /// block is cleared.
   ///
-  /// Returns `kInvalidArgument` for a missing sheet, a zero extent, or a
-  /// rectangle outside the grid. Returns `kSecurityResourceLimit` for more
+  /// Returns `kSheetIndexOutOfRange` for a missing sheet, and `kInvalidArgument` for a zero
+  /// extent or a rectangle outside the grid. Returns `kSecurityResourceLimit` for more
   /// cells than a spill may hold. Returns
   /// `kPreconditionFailed`, changing nothing, when the rectangle partially
   /// overlaps another array block (one wholly inside it is replaced),
@@ -780,8 +780,8 @@ class Workbook {
   /// Adds a normalized merge range through the workbook mutation path.  The
   /// engine mutex is held while the sheet merge vector is updated so a spill
   /// collision check cannot observe a partially-written metadata mutation.
-  /// Returns `kInvalidArgument` for a missing sheet or a range outside the
-  /// grid, `kAlreadyExists` when the range intersects an existing merge (an
+  /// Returns `kSheetIndexOutOfRange` for a missing sheet, `kInvalidArgument` for a range
+  /// outside the grid, `kAlreadyExists` when the range intersects an existing merge (an
   /// identical one included), and `kPreconditionFailed` when it intersects a
   /// table, a PivotTable, a legacy array formula or a data table's result
   /// range; nothing changes on a refusal. File readers do not come here.
@@ -819,7 +819,7 @@ class Workbook {
   /// spilled value, not hidden by a merge) receives `display`, else `target`,
   /// else `location`, as text. With a location directory set, a relative
   /// local target is stored resolved against it (`resolve_relative_target`).
-  /// `kInvalidArgument` for a bad sheet or range or
+  /// `kSheetIndexOutOfRange` for a bad sheet; `kInvalidArgument` for a bad range or
   /// that text over 32,767 UTF-16 units; `kSecurityResourceLimit` when the
   /// range fails `check_styled_range_area`. Nothing changes on failure. File
   /// readers do not come here.
@@ -848,8 +848,8 @@ class Workbook {
   /// gives a one-variable table, both a two-variable one. The result cells
   /// are set to 0 until the next recalc fills them.
   ///
-  /// Returns `kInvalidArgument` for a bad sheet index, a `ref` or input
-  /// outside the grid, and `kDataTableInvalid` when no input is given, `ref`
+  /// Returns `kSheetIndexOutOfRange` for a bad sheet index, `kInvalidArgument` for a `ref`
+  /// or input outside the grid, and `kDataTableInvalid` when no input is given, `ref`
   /// has no row above or column left of it, an input lies inside `ref`, or
   /// `ref` overlaps another table.
   Expected<void, Error> add_data_table(std::size_t sheet_index, MergeRange ref, DataTableInput row_input,
@@ -1267,7 +1267,7 @@ class Workbook {
   /// Replaces the sheet AutoFilter with `filter` and creates or updates the
   /// sheet's hidden `_xlnm._FilterDatabase` name over its range. Returns
   /// `kAutoFilterInvalid` when `validate_auto_filter_entry` rejects the model and
-  /// `kInvalidArgument` for a bad sheet index.
+  /// `kSheetIndexOutOfRange` for a bad sheet index.
   Expected<void, Error> set_sheet_auto_filter(std::size_t sheet_index, AutoFilter filter);
 
   /// Removes the sheet AutoFilter and its `_xlnm._FilterDatabase` name.
@@ -1281,7 +1281,7 @@ class Workbook {
 
   /// Replaces the AutoFilter of table `table_index`. Tables carry no
   /// `_FilterDatabase` name. Returns `kAutoFilterInvalid` or
-  /// `kInvalidArgument` as `set_sheet_auto_filter` does.
+  /// `kSheetIndexOutOfRange` as `set_sheet_auto_filter` does.
   Expected<void, Error> set_table_auto_filter(std::size_t table_index, AutoFilter filter);
 
   /// Removes the AutoFilter of table `table_index`.
@@ -1348,8 +1348,8 @@ class Workbook {
   /// `table.ref` must be a single-area A1 range as wide as `table.columns`,
   /// whose names must be non-empty and pairwise free of
   /// `sheet_names::write_collides` collisions.
-  /// Returns `kInvalidArgument` for a bad sheet index, an empty or unparsable
-  /// identity or range, a column mismatch, or a display name
+  /// Returns `kSheetIndexOutOfRange` for a bad sheet index; `kInvalidArgument` for an empty
+  /// or unparsable identity or range, a column mismatch, or a display name
   /// `is_valid_table_name` refuses; `kAlreadyExists` for a name or display
   /// name any existing table (a verbatim-retained XLSB table part included)
   /// or defined name of any scope already uses; `kPreconditionFailed` for a
@@ -1518,7 +1518,8 @@ class Workbook {
   /// with the row); other columns stay blank.
   ///
   /// Errors, each leaving the workbook unchanged:
-  ///   * `kInvalidArgument` for an out-of-range sheet or table index, a table
+  ///   * `kSheetIndexOutOfRange` for an out-of-range sheet index.
+  ///   * `kInvalidArgument` for an out-of-range table index, a table
   ///     not on `sheet_index`, `first` past the data-row count, `last` below
   ///     `first`, or a span reaching past the grid.
   ///   * `kPreconditionFailed` as `insert_cells` for the band below the
@@ -1552,8 +1553,8 @@ class Workbook {
   /// not recalculated every time is registered as a shared-formula group over
   /// those cells. A table with no data row only takes the mark.
   ///
-  /// Returns `kInvalidArgument` for a missing sheet, table or column, an
-  /// empty formula, a dynamic-array formula, or one whose references would
+  /// Returns `kSheetIndexOutOfRange` for a missing sheet; `kInvalidArgument` for a missing
+  /// table or column, an empty formula, a dynamic-array formula, or one whose references would
   /// leave the grid in the last data row; the parse status for text that does
   /// not parse. Nothing changes on a refusal.
   Expected<void, Error> set_table_calculated_column(std::size_t sheet_index, std::size_t table_index,
@@ -1574,7 +1575,7 @@ class Workbook {
   /// `set_table_calculated_column` does) and shows the entered
   /// cell's number format. A dynamic-array formula or a 1 x 1 legacy array
   /// entered into a marked column, and any entry into a column whose mark is
-  /// an array mark, write the entered cell alone. Returns `kInvalidArgument` for a missing sheet.
+  /// an array mark, write the entered cell alone. Returns `kSheetIndexOutOfRange` for a missing sheet.
   Expected<MergeRange, Error> follow_entered_table_formula(std::size_t sheet_index, std::uint32_t row,
                                                            std::uint32_t col);
 
@@ -1617,7 +1618,7 @@ class Workbook {
   /// `infer_calculated_column` finds, leaving its cells as they are, and a
   /// marked column keeps its mark and fills its blank data cells from sheet
   /// row `first_new_row` down (the rows a resize added) with it.
-  /// Returns `kInvalidArgument` for a missing sheet or table.
+  /// Returns `kSheetIndexOutOfRange` for a missing sheet and `kInvalidArgument` for a missing table.
   Expected<void, Error> infer_table_calculated_columns(std::size_t sheet_index, std::size_t table_index,
                                                        std::uint32_t first_new_row);
 
@@ -1807,7 +1808,7 @@ class Workbook {
   ///
   /// `kBindingNullPointer` for NULL `bytes`; `kIoImageUnsupported` for empty
   /// data or any other format; `kSecurityResourceLimit` above 32 MiB;
-  /// `kInvalidArgument` for a bad sheet or address; `kIoFeatureNotWritable`
+  /// `kSheetIndexOutOfRange` for a bad sheet; `kInvalidArgument` for a bad address; `kIoFeatureNotWritable`
   /// when the book keeps its rich values verbatim, which cannot take a new one.
   Expected<void, Error> set_cell_picture(std::size_t sheet, std::uint32_t row, std::uint32_t col,
                                          const std::uint8_t* bytes, std::size_t len,
@@ -2059,13 +2060,13 @@ class Workbook {
   /// Appends `table` to sheet `sheet` and returns its pivot index. The table
   /// is bound to its `pivot_cache_id()` cache and gets one unplaced field per
   /// cache field and a creation order after every existing pivot; its report is not projected. Fails with
-  /// `kInvalidArgument` for a bad sheet or an empty name, `kNotFound` for an unknown cache, `kAlreadyExists` for a
-  /// name another pivot on the sheet holds under the name identity rule, and `kPreconditionFailed` for a cache Excel
-  /// keeps as drawn (`pivot::cache_refuses_relayout`).
+  /// `kSheetIndexOutOfRange` for a bad sheet, `kInvalidArgument` for an empty name, `kNotFound` for an unknown cache,
+  /// `kAlreadyExists` for a name another pivot on the sheet holds under the name identity rule, and
+  /// `kPreconditionFailed` for a cache Excel keeps as drawn (`pivot::cache_refuses_relayout`).
   Expected<std::size_t, Error> add_pivot(std::size_t sheet, std::unique_ptr<pivot::PivotTable> table);
 
-  /// Renames pivot `pivot` on sheet `sheet`. Fails with `kInvalidArgument` for
-  /// a bad sheet or an empty name, `kIndexOutOfRange` for a pivot index past the sheet's
+  /// Renames pivot `pivot` on sheet `sheet`. Fails with `kSheetIndexOutOfRange` for
+  /// a bad sheet, `kInvalidArgument` for an empty name, `kIndexOutOfRange` for a pivot index past the sheet's
   /// pivots, and `kAlreadyExists` for a name another pivot on the sheet holds
   /// under the name identity rule.
   Expected<void, Error> rename_pivot(std::size_t sheet, std::size_t pivot, std::string_view name);
@@ -2076,7 +2077,7 @@ class Workbook {
   /// Removes pivot `pivot` from sheet `sheet`, clearing the cells and merges
   /// its report wrote. Retained `.xlsb` parts of the later pivots on the sheet
   /// follow their tables; the removed table's part no longer matches one.
-  /// Fails with `kInvalidArgument` for a bad sheet and `kIndexOutOfRange` for
+  /// Fails with `kSheetIndexOutOfRange` for a bad sheet and `kIndexOutOfRange` for
   /// a pivot index past the sheet's pivots.
   Expected<void, Error> remove_pivot(std::size_t sheet, std::size_t pivot);
 
@@ -2117,9 +2118,9 @@ class Workbook {
   /// field's number format. The block becomes a `TableStyleMedium9` table
   /// named the locale's table word plus the smallest unused number.
   ///
-  /// Errors: `kInvalidArgument` for an index out of range or a cell that is
-  /// not a data, subtotal or grand-total cell; `kPreconditionFailed` when the
-  /// pivot disables drill-down or its cache refuses re-layout
+  /// Errors: `kSheetIndexOutOfRange` for a sheet index out of range; `kInvalidArgument` for a
+  /// pivot index out of range or a cell that is not a data, subtotal or grand-total cell; `kPreconditionFailed` when
+  /// the pivot disables drill-down or its cache refuses re-layout
   /// (`pivot::cache_refuses_relayout`); `kEvalPivotMissing` when its cache is absent;
   /// the sheet-capacity error of `add_sheet_entered`.
   Expected<std::size_t, Error> show_pivot_details(std::size_t sheet, std::size_t pivot, std::uint32_t row,
@@ -2145,7 +2146,8 @@ class Workbook {
   /// recalc renders it once the range is free (`settle_blocked_pivots`).
   ///
   /// Errors, each leaving the sheet unchanged:
-  ///   * `kInvalidArgument` for an index out of range.
+  ///   * `kSheetIndexOutOfRange` for a sheet index out of range.
+  ///   * `kInvalidArgument` for a pivot index out of range.
   ///   * `kEvalPivotMissing` when the pivot's cache is absent.
   ///   * `kPreconditionFailed` under `kRefuse`, naming the occupant or the edge.
   ///   * an evaluation or layout error of the pivot.
@@ -2159,7 +2161,8 @@ class Workbook {
   /// beyond that rectangle (a page-field block wider than it) can block it.
   ///
   /// Errors, each leaving the workbook unchanged:
-  ///   * `kInvalidArgument` for an index or coordinate out of range.
+  ///   * `kSheetIndexOutOfRange` for a sheet index out of range.
+  ///   * `kInvalidArgument` for a pivot index or coordinate out of range.
   ///   * `kEvalPivotMissing` when the pivot's cache is absent.
   ///   * `kPreconditionFailed` when the destination rectangle leaves the
   ///     grid, covers another PivotTable, or meets a legacy array block or a
@@ -2205,7 +2208,8 @@ class Workbook {
   /// projection's extent, or for a pivot never projected its file location
   /// with the page fields above it.
   ///
-  /// Errors: `kInvalidArgument` for an index out of range.
+  /// Errors: `kSheetIndexOutOfRange` for a sheet index out of range, `kInvalidArgument` for a
+  /// pivot index out of range.
   Expected<void, Error> clear_pivot_projection(std::size_t sheet_index, std::size_t pivot_index);
 
   /// Every pivot table, across all sheets in sheet order, drawing from cache
@@ -2618,7 +2622,7 @@ class Workbook {
 
   /// Persists the cell-level xf index without otherwise mutating cell
   /// state, under the rules of `Sheet::set_cell_xf_index` (a blank
-  /// coordinate takes it as a style run). Returns `kInvalidArgument` for an
+  /// coordinate takes it as a style run). Returns `kSheetIndexOutOfRange` for an
   /// out-of-range `sheet_index`. Coexists with `set_cell_value` /
   /// `set_cell_formula`: those calls leave `xf_index` untouched, so the
   /// caller can layer a style update on top of a value or formula
@@ -2629,12 +2633,12 @@ class Workbook {
   /// Drops the cell-level style assignment at `(row, col)` without touching
   /// value, formula, phonetic or comment state, so a blank cell inherits
   /// its row / column style again; a blank coordinate stops existing. Returns
-  /// `kInvalidArgument` for an out-of-range sheet or address.
+  /// `kSheetIndexOutOfRange` for an out-of-range sheet, `kInvalidArgument` for an out-of-range address.
   Expected<void, Error> clear_cell_xf_index(std::size_t sheet_index, std::uint32_t row, std::uint32_t col);
 
   /// Every xf some cell of `rect` outside `excluded` resolves to, ascending
-  /// (see `formulon::range_style_bases`). `kInvalidArgument` for a bad sheet
-  /// or a rect outside the grid or with `first > last`.
+  /// (see `formulon::range_style_bases`). `kSheetIndexOutOfRange` for a bad sheet;
+  /// `kInvalidArgument` for a rect outside the grid or with `first > last`.
   Expected<std::vector<std::uint32_t>, Error> range_style_bases(std::size_t sheet_index, const StyleRect& rect,
                                                                 std::vector<StyleCell> excluded = {}) const;
 
@@ -2660,8 +2664,8 @@ class Workbook {
 
   /// Gives every cell of `rect` the format `xf_index` (see
   /// `formulon::set_range_xf_index`): whole columns or rows become axis
-  /// formats, blank cells style runs. `kInvalidArgument` for a bad sheet or
-  /// rect, `kIndexOutOfRange` for an xf past `cellXfs`, then
+  /// formats, blank cells style runs. `kSheetIndexOutOfRange` for a bad sheet,
+  /// `kInvalidArgument` for a bad rect, `kIndexOutOfRange` for an xf past `cellXfs`, then
   /// `check_styled_range_area`. Nothing changes on failure.
   Expected<void, Error> set_range_xf_index(std::size_t sheet_index, const StyleRect& rect, std::uint32_t xf_index);
 
@@ -2702,8 +2706,8 @@ class Workbook {
   /// when the insert falls inside it.
   ///
   /// Errors, each leaving the workbook unchanged:
-  ///   * `kInvalidArgument` for an out-of-range sheet index, a row beyond
-  ///     the sheet bound, or `count == 0`.
+  ///   * `kSheetIndexOutOfRange` for an out-of-range sheet index.
+  ///   * `kInvalidArgument` for a row beyond the sheet bound or `count == 0`.
   ///   * `kPreconditionFailed` when the insert falls inside a data table's
   ///     block, a legacy array block or a PivotTable, or would push one of
   ///     them or a table past the sheet bound.
@@ -2752,8 +2756,8 @@ class Workbook {
   /// below and leaves the table's range as it was, clearing the mark.
   ///
   /// Errors, each leaving the workbook unchanged:
-  ///   * `kInvalidArgument` for an out-of-range sheet index, a range outside
-  ///     the grid, `kUp` / `kLeft`, or a whole-column range shifted down (a
+  ///   * `kSheetIndexOutOfRange` for an out-of-range sheet index.
+  ///   * `kInvalidArgument` for a range outside the grid, `kUp` / `kLeft`, or a whole-column range shifted down (a
   ///     whole-row range shifted right).
   ///   * `kPreconditionFailed` when the moving region meets a table, a
   ///     multi-cell array formula or a data table its band does not wholly
@@ -2775,8 +2779,8 @@ class Workbook {
   /// the deleted rectangle is unmerged.
   ///
   /// Errors, each leaving the workbook unchanged:
-  ///   * `kInvalidArgument` as `insert_cells`, with `kDown` / `kRight` the
-  ///     refused shifts.
+  ///   * `kSheetIndexOutOfRange` and `kInvalidArgument` as `insert_cells`, with `kDown` /
+  ///     `kRight` the refused shifts.
   ///   * `kPreconditionFailed` on the same objects as `insert_cells`; a
   ///     delete inside a PivotTable is refused rather than hiding an item.
   ///     A `kUp` delete spanning a table's columns follows `delete_rows` for
@@ -2799,8 +2803,8 @@ class Workbook {
   /// object is refused, so a move never deletes one.
   ///
   /// Errors, each leaving the workbook unchanged:
-  ///   * `kInvalidArgument` for an out-of-range sheet index, a `src`
-  ///     outside the grid or inverted, or a destination rectangle outside
+  ///   * `kSheetIndexOutOfRange` for an out-of-range sheet index.
+  ///   * `kInvalidArgument` for a `src` outside the grid or inverted, or a destination rectangle outside
   ///     the grid.
   ///   * `kNotImplemented` for every input outside the supported set.
   Expected<void, Error> move_cells(std::size_t sheet_index, const MergeRange& src, std::uint32_t dst_row,

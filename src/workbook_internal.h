@@ -22,6 +22,7 @@
 #include "eval/recalc_engine.h"
 #include "pivot/pivot_layout.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "sheet_name.h"
 #include "styles.h"
 #include "table.h"
@@ -102,11 +103,10 @@ inline Expected<void, Error> check_table_index(std::size_t index, std::size_t ta
   return Expected<void, Error>::Ok();
 }
 
-// Sheet index range check whose detail names the sheet count.
+// Sheet index range check.
 inline Expected<void, Error> check_sheet_in_range(std::size_t sheet_index, std::size_t sheet_count) {
   if (sheet_index >= sheet_count) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index is out of range",
-                      "sheet_index=" + std::to_string(sheet_index) + " sheet_count=" + std::to_string(sheet_count));
+    return sheet_index_out_of_range(sheet_index, sheet_count);
   }
   return Expected<void, Error>::Ok();
 }
@@ -396,7 +396,7 @@ inline Error invalid_argument(std::string message, std::string context = {}) {
 /// The range of table `table_index`, which must be a table of `sheet_index`.
 inline Expected<MergeRange, Error> table_rect(const Workbook& wb, std::size_t sheet_index, std::size_t table_index) {
   if (sheet_index >= wb.sheet_count()) {
-    return invalid_argument("sheet index out of range", "sheet=" + std::to_string(sheet_index));
+    return sheet_index_out_of_range(sheet_index, wb.sheet_count());
   }
   if (table_index >= wb.tables().size() || wb.tables()[table_index].sheet_index != sheet_index) {
     return invalid_argument("table index out of range", "table=" + std::to_string(table_index));

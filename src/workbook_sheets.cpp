@@ -24,6 +24,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "sheet_name.h"
 #include "table.h"
 #include "unknown_relationship.h"
@@ -137,8 +138,7 @@ Expected<Sheet*, Error> Workbook::add_sheet_entered(std::string name, std::size_
     insert_before = count;
   }
   if (insert_before > count) {
-    return make_error(FormulonErrorCode::kSheetIndexOutOfRange, "index out of range",
-                      "insert_before=" + std::to_string(insert_before) + " sheet_count=" + std::to_string(count));
+    return sheet_position_out_of_range("insert_before", insert_before, count);
   }
   RETURN_IF_ERROR(check_entered_new_sheet_name(name));
   RETURN_IF_ERROR(check_sheet_headroom(count));
@@ -263,8 +263,7 @@ void move_table_sheet_indices(std::vector<TableMetadata>& tables, std::size_t fr
 Expected<void, Error> Workbook::rename_sheet(std::uint32_t index, std::string new_name) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   if (static_cast<std::size_t>(index) >= sheets_.size()) {
-    return make_error(FormulonErrorCode::kSheetIndexOutOfRange, "index out of range",
-                      "index=" + std::to_string(index) + " sheet_count=" + std::to_string(sheets_.size()));
+    return sheet_index_out_of_range(index, sheets_.size());
   }
   // Validate the new name (non-empty, ≤ 31 code units, no forbidden
   // characters, none of the names Excel's naming UI refuses) via the shared
@@ -403,8 +402,7 @@ Expected<void, Error> Workbook::remove_sheet(std::uint32_t index) {
   // pre-removal or post-removal workbook, never the metadata halfway state.
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   if (static_cast<std::size_t>(index) >= sheets_.size()) {
-    return make_error(FormulonErrorCode::kSheetIndexOutOfRange, "index out of range",
-                      "index=" + std::to_string(index) + " sheet_count=" + std::to_string(sheets_.size()));
+    return sheet_index_out_of_range(index, sheets_.size());
   }
   if (sheets_.size() <= 1U) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "Cannot remove the only sheet",
@@ -543,10 +541,11 @@ Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
 
 Expected<void, Error> Workbook::move_sheet(std::uint32_t from_index, std::uint32_t to_index) {
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  if (static_cast<std::size_t>(from_index) >= sheets_.size() || static_cast<std::size_t>(to_index) >= sheets_.size()) {
-    return make_error(FormulonErrorCode::kSheetIndexOutOfRange, "index out of range",
-                      "from=" + std::to_string(from_index) + " to=" + std::to_string(to_index) +
-                          " sheet_count=" + std::to_string(sheets_.size()));
+  if (static_cast<std::size_t>(from_index) >= sheets_.size()) {
+    return sheet_position_out_of_range("from_index", from_index, sheets_.size());
+  }
+  if (static_cast<std::size_t>(to_index) >= sheets_.size()) {
+    return sheet_position_out_of_range("to_index", to_index, sheets_.size());
   }
   if (from_index != to_index) {
     // Spans resolve against the pre-move order, so the rewrite runs before the reorder.

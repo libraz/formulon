@@ -11,6 +11,7 @@
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "unknown_relationship.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
@@ -292,7 +293,7 @@ namespace {
 
 Expected<const Sheet*, Error> checked_sheet(const Workbook& wb, std::size_t sheet) {
   if (sheet >= wb.sheet_count()) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index must be less than the sheet count");
+    return sheet_index_out_of_range(sheet, wb.sheet_count());
   }
   return &wb.sheet(sheet);
 }

@@ -966,7 +966,7 @@ TEST(DrawingEdit, RejectsInvalidInsertions) {
       "part=image_bytes requested=" + std::to_string(kMaxImageBytes + 1U) + " limit=" + std::to_string(kMaxImageBytes));
   auto bad_sheet = insert_image(wb, 3, png.data(), png.size(), ImageInsertOptions{});
   ASSERT_FALSE(static_cast<bool>(bad_sheet));
-  EXPECT_EQ(bad_sheet.error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(bad_sheet.error().code, FormulonErrorCode::kSheetIndexOutOfRange);
   // Nothing was added by the refused insertions.
   EXPECT_TRUE(wb.passthrough_parts().empty());
   EXPECT_TRUE(wb.sheet(0).drawing_rel_target().empty());

@@ -826,7 +826,7 @@ TEST(WorkbookRowColEdits, RejectsOutOfRangeSheetIndex) {
   Workbook wb = Workbook::create();
   auto r = wb.delete_cols(99, /*col=*/0, /*count=*/1);
   ASSERT_FALSE(static_cast<bool>(r));
-  EXPECT_EQ(r.error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(r.error().code, FormulonErrorCode::kSheetIndexOutOfRange);
 }
 
 TEST(WorkbookSheetOps, RowInsertKeepsWrittenParentheses) {

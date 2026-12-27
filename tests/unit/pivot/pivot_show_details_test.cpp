@@ -443,7 +443,7 @@ TEST(PivotShowDetails, RejectsCellsThatAreNotValueCells) {
   EXPECT_EQ(wb.show_pivot_details(0U, 0U, data.row, data.col).error().code, FormulonErrorCode::kInvalidArgument);
   EXPECT_EQ(wb.show_pivot_details(kPivotSheet, 1U, data.row, data.col).error().code,
             FormulonErrorCode::kInvalidArgument);
-  EXPECT_EQ(wb.show_pivot_details(9U, 0U, data.row, data.col).error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(wb.show_pivot_details(9U, 0U, data.row, data.col).error().code, FormulonErrorCode::kSheetIndexOutOfRange);
 
   PivotOf(wb).set_enable_drill(false);
   EXPECT_EQ(wb.show_pivot_details(kPivotSheet, 0U, data.row, data.col).error().code,

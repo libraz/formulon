@@ -11,6 +11,7 @@
 #include "print/print_area.h"
 #include "print/sheet_geometry.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "styles.h"
 #include "utils/index_sort.h"
 #include "utils/resource_budget.h"
@@ -437,8 +438,7 @@ std::vector<bool> FlagManualBreaks(const std::vector<std::uint32_t>& all, const 
 
 Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t sheet_index) {
   if (sheet_index >= wb.sheet_count()) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "Sheet index out of range for pagination",
-                      "sheet_index=" + std::to_string(sheet_index));
+    return sheet_index_out_of_range(sheet_index, wb.sheet_count());
   }
   const Sheet& sheet = wb.sheet(sheet_index);
 

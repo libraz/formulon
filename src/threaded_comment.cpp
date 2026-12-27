@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -198,8 +199,7 @@ Expected<void, Error> ValidateText(std::string_view text, std::vector<Mention>& 
 
 Expected<Sheet*, Error> SheetAt(Workbook& wb, std::size_t sheet) {
   if (sheet >= wb.sheet_count()) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index is out of range",
-                      "sheet=" + std::to_string(sheet));
+    return sheet_index_out_of_range(sheet, wb.sheet_count());
   }
   return &wb.sheet(sheet);
 }

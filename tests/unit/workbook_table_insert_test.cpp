@@ -282,7 +282,7 @@ TEST(WorkbookTableInsert, RowArgumentsAreChecked) {
   ExpectCode(wb.insert_table_rows(0U, 0U, 1U, 0U), FormulonErrorCode::kInvalidArgument);           // last < first
   ExpectCode(wb.insert_table_rows(0U, 0U, 2U, 0xFFFFFFFFU), FormulonErrorCode::kInvalidArgument);  // past the grid
   ExpectCode(wb.insert_table_rows(0U, 1U, 0U, 0U), FormulonErrorCode::kInvalidArgument);           // no such table
-  ExpectCode(wb.insert_table_rows(1U, 0U, 0U, 0U), FormulonErrorCode::kInvalidArgument);           // no such sheet
+  ExpectCode(wb.insert_table_rows(1U, 0U, 0U, 0U), FormulonErrorCode::kSheetIndexOutOfRange);      // no such sheet
   EXPECT_EQ(wb.tables()[0].ref, "A1:B3");
   EXPECT_EQ(Show(wb, "A3"), "2");
 }
@@ -454,7 +454,7 @@ TEST(WorkbookTableInsert, ColumnArgumentsAreChecked) {
   ExpectCode(wb.insert_table_columns(0U, 0U, 1U, 0U), FormulonErrorCode::kInvalidArgument);  // last < first
   ExpectCode(wb.insert_table_columns(0U, 0U, 2U, 0xFFFFFFFFU), FormulonErrorCode::kInvalidArgument);
   ExpectCode(wb.insert_table_columns(0U, 1U, 0U, 0U), FormulonErrorCode::kInvalidArgument);
-  ExpectCode(wb.insert_table_columns(1U, 0U, 0U, 0U), FormulonErrorCode::kInvalidArgument);
+  ExpectCode(wb.insert_table_columns(1U, 0U, 0U, 0U), FormulonErrorCode::kSheetIndexOutOfRange);
   EXPECT_EQ(wb.tables()[0].ref, "A1:B3");
   EXPECT_EQ(Names(wb), "Item,Qty");
 }

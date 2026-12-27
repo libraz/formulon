@@ -481,7 +481,7 @@ TEST(DrawingXml, ListsChartPartsOfASheet) {
   auto none = list_chart_parts(empty, 0);
   ASSERT_TRUE(static_cast<bool>(none));
   EXPECT_TRUE(none.value().empty());
-  EXPECT_EQ(list_chart_parts(empty, 1).error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(list_chart_parts(empty, 1).error().code, FormulonErrorCode::kSheetIndexOutOfRange);
   ASSERT_TRUE(static_cast<bool>(
       empty.add_passthrough_part(PassthroughPart("xl/drawings/drawing1.xml", kCtDrawing, ToBytes("<notDrawing/>")))));
   empty.sheet(0).set_drawing_rel_target("xl/drawings/drawing1.xml");

@@ -35,6 +35,7 @@
 #include "pivot/record_access.h"
 #include "pivot/value_order.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "sheet_name.h"
 #include "styles.h"
 #include "table.h"
@@ -138,9 +139,11 @@ std::vector<std::size_t> display_ranks(const pivot::PivotTable& table, const piv
 }  // namespace
 
 Expected<void, Error> Workbook::check_show_pivot_details(std::size_t sheet, std::size_t pivot) const {
-  if (sheet >= sheet_count() || pivot >= sheets_[sheet].pivot_tables().size() ||
-      sheets_[sheet].pivot_tables()[pivot] == nullptr) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet or pivot index out of range",
+  if (sheet >= sheet_count()) {
+    return sheet_index_out_of_range(sheet, sheet_count());
+  }
+  if (pivot >= sheets_[sheet].pivot_tables().size() || sheets_[sheet].pivot_tables()[pivot] == nullptr) {
+    return make_error(FormulonErrorCode::kInvalidArgument, "pivot index out of range",
                       "sheet=" + std::to_string(sheet) + " pivot=" + std::to_string(pivot));
   }
   const pivot::PivotTable& table = *sheets_[sheet].pivot_tables()[pivot];
@@ -466,9 +469,11 @@ Expected<std::size_t, Error> Workbook::add_pivot_cache_field(std::uint32_t cache
 }
 
 Expected<std::size_t, Error> Workbook::add_pivot(std::size_t sheet, std::unique_ptr<pivot::PivotTable> table) {
-  if (sheet >= sheet_count() || table == nullptr) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index is out of range or the pivot is missing",
-                      "sheet=" + std::to_string(sheet));
+  if (sheet >= sheet_count()) {
+    return sheet_index_out_of_range(sheet, sheet_count());
+  }
+  if (table == nullptr) {
+    return make_error(FormulonErrorCode::kInvalidArgument, "table is missing", "sheet=" + std::to_string(sheet));
   }
   Sheet& target = this->sheet(sheet);
   RETURN_IF_ERROR(check_pivot_name(target, table->name(), target.pivot_tables().size()));
@@ -502,8 +507,7 @@ Expected<std::size_t, Error> Workbook::add_pivot(std::size_t sheet, std::unique_
 
 Expected<void, Error> Workbook::rename_pivot(std::size_t sheet, std::size_t pivot, std::string_view name) {
   if (sheet >= sheet_count()) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index is out of range",
-                      "sheet=" + std::to_string(sheet));
+    return sheet_index_out_of_range(sheet, sheet_count());
   }
   Sheet& target = this->sheet(sheet);
   if (pivot >= target.pivot_tables().size()) {
@@ -517,8 +521,7 @@ Expected<void, Error> Workbook::rename_pivot(std::size_t sheet, std::size_t pivo
 
 Expected<void, Error> Workbook::remove_pivot(std::size_t sheet, std::size_t pivot) {
   if (sheet >= sheet_count()) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index is out of range",
-                      "sheet=" + std::to_string(sheet));
+    return sheet_index_out_of_range(sheet, sheet_count());
   }
   auto& pivots = this->sheet(sheet).mutable_pivot_tables();
   if (pivot >= pivots.size()) {

@@ -55,7 +55,7 @@ Expected<std::vector<bool>, Error> evaluate_auto_filter(const Workbook& wb, cons
 /// flag to the negation of its match, so a matching row hidden by hand is
 /// shown again; rows outside the body are untouched. Row-visibility
 /// dependents (SUBTOTAL / AGGREGATE) are marked dirty when any flag changes.
-/// Fails with `kInvalidArgument` for a bad sheet index, otherwise as
+/// Fails with `kSheetIndexOutOfRange` for a bad sheet index, otherwise as
 /// `evaluate_auto_filter`.
 Expected<void, Error> apply_auto_filter(Workbook& wb, std::size_t sheet_index, const AutoFilter& filter,
                                         const AutoFilterEvalDeps& deps = {});

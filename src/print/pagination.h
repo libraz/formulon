@@ -128,7 +128,7 @@ struct PaginationResult {
 /// a break before each overflowing track. Manual breaks always force a
 /// break before their track.
 ///
-/// Returns `kInvalidArgument` when `sheet_index` is out of range. A print
+/// Returns `kSheetIndexOutOfRange` when `sheet_index` is out of range. A print
 /// name whose body yields no areas on the sheet paginates as no print area
 /// (the used range). An empty sheet with no print area yields `page_count == 0`.
 ///

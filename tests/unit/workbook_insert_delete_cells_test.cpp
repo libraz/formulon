@@ -365,10 +365,10 @@ TEST(InsertDeleteCells, DeleteRefusesADownOrRightShift) {
   EXPECT_EQ(At(wb, "B3"), Value::number(1.0));
 }
 
-TEST(InsertDeleteCells, AnOutOfRangeSheetIsAnInvalidArgument) {
+TEST(InsertDeleteCells, AnOutOfRangeSheetIsRefused) {
   Workbook wb = Workbook::create();
-  ExpectCode(wb.insert_cells(1U, Rect("B3:C4"), CellShift::kDown), FormulonErrorCode::kInvalidArgument);
-  ExpectCode(wb.delete_cells(1U, Rect("B3:C4"), CellShift::kUp), FormulonErrorCode::kInvalidArgument);
+  ExpectCode(wb.insert_cells(1U, Rect("B3:C4"), CellShift::kDown), FormulonErrorCode::kSheetIndexOutOfRange);
+  ExpectCode(wb.delete_cells(1U, Rect("B3:C4"), CellShift::kUp), FormulonErrorCode::kSheetIndexOutOfRange);
 }
 
 TEST(InsertDeleteCells, ARangeOutsideTheGridIsAnInvalidArgument) {

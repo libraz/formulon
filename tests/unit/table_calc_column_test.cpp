@@ -304,7 +304,7 @@ TEST(TableCalcColumnSet, RefusalsChangeNothing) {
   ExpectCode(wb.set_table_calculated_column(0U, 0U, 2U, "=A1048574"), FormulonErrorCode::kInvalidArgument);
   ExpectCode(wb.set_table_calculated_column(0U, 0U, 3U, "=A3"), FormulonErrorCode::kInvalidArgument);
   ExpectCode(wb.set_table_calculated_column(0U, 1U, 2U, "=A3"), FormulonErrorCode::kInvalidArgument);
-  ExpectCode(wb.set_table_calculated_column(1U, 0U, 2U, "=A3"), FormulonErrorCode::kInvalidArgument);
+  ExpectCode(wb.set_table_calculated_column(1U, 0U, 2U, "=A3"), FormulonErrorCode::kSheetIndexOutOfRange);
   const Expected<void, Error> unparsable = wb.set_table_calculated_column(0U, 0U, 2U, "=A3*");
   ASSERT_FALSE(unparsable.has_value());
   EXPECT_GE(static_cast<int>(unparsable.error().code), static_cast<int>(FormulonErrorCode::kParserUnexpectedToken));
@@ -627,7 +627,7 @@ TEST(TableBlockWritable, ArrayMemberRefusedOnlyWhenItsAnchorIsOutsideTheBlock) {
   ExpectCode(wb.check_block_writable(0U, Block("F3", "F4")), FormulonErrorCode::kPreconditionFailed);
   ExpectCode(wb.check_block_writable(0U, Block("A4", "F4")), FormulonErrorCode::kPreconditionFailed);
   EXPECT_TRUE(wb.check_block_writable(0U, Block("A1", "C3")).has_value());
-  ExpectCode(wb.check_block_writable(1U, Block("A1", "A1")), FormulonErrorCode::kInvalidArgument);
+  ExpectCode(wb.check_block_writable(1U, Block("A1", "A1")), FormulonErrorCode::kSheetIndexOutOfRange);
 }
 
 }  // namespace

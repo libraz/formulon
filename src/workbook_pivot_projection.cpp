@@ -48,6 +48,7 @@
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "styles.h"
 #include "table.h"
 #include "utils/a1_ref.h"
@@ -543,9 +544,12 @@ void Workbook::project_pending_pivots() {
 }
 
 Expected<void, Error> Workbook::check_pivot_slot(std::size_t sheet_index, std::size_t pivot_index) const {
-  if (sheet_index >= sheets_.size() || pivot_index >= sheets_[sheet_index].pivot_tables().size() ||
+  if (sheet_index >= sheets_.size()) {
+    return sheet_index_out_of_range(sheet_index, sheets_.size());
+  }
+  if (pivot_index >= sheets_[sheet_index].pivot_tables().size() ||
       sheets_[sheet_index].pivot_tables()[pivot_index] == nullptr) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "index out of range",
+    return make_error(FormulonErrorCode::kInvalidArgument, "pivot index out of range",
                       "sheet=" + std::to_string(sheet_index) + " pivot=" + std::to_string(pivot_index));
   }
   return Expected<void, Error>::Ok();

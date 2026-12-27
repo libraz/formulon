@@ -49,6 +49,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_formula_host.h"
 #include "sheet.h"
+#include "sheet_index_error.h"
 #include "sheet_name.h"
 #include "styles.h"
 #include "utils/arena.h"
@@ -84,8 +85,7 @@ bool holds_formula(const std::vector<Sheet>& sheets, const eval::CellNodeId& nod
 // Range check for a mutator addressing one sheet.
 Expected<void, Error> check_sheet_index(std::size_t sheet_index, std::size_t sheet_count) {
   if (sheet_index >= sheet_count) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index is out of range",
-                      "sheet_index=" + std::to_string(sheet_index));
+    return sheet_index_out_of_range(sheet_index, sheet_count);
   }
   return Expected<void, Error>::Ok();
 }
@@ -772,18 +772,13 @@ Expected<std::vector<std::uint8_t>, Error> Workbook::snapshot_range_style(std::s
 Expected<void, Error> Workbook::restore_range_style(std::size_t sheet_index, const std::uint8_t* bytes,
                                                     std::size_t len) {
   if (sheet_index >= sheets_.size()) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet_index out of range");
+    return sheet_index_out_of_range(sheet_index, sheets_.size());
   }
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   return formulon::restore_range_style(sheets_[sheet_index], bytes, len, styles_.cell_xfs.size());
 }
 
 namespace {
-
-Error sheet_out_of_range(std::size_t sheet, std::size_t count) {
-  return make_error(FormulonErrorCode::kSheetIndexOutOfRange, "sheet index out of range",
-                    "sheet=" + std::to_string(sheet) + " sheet_count=" + std::to_string(count));
-}
 
 // `id`'s value, assigning the next session id first when it has none.
 std::uint32_t assigned(const Workbook& wb, RuntimeId& id) {
@@ -818,7 +813,7 @@ std::optional<std::size_t> Workbook::find_validation(std::size_t sheet, std::uin
 
 Expected<std::uint32_t, Error> Workbook::add_validation(std::size_t sheet, DataValidation validation) {
   if (sheet >= sheets_.size()) {
-    return sheet_out_of_range(sheet, sheets_.size());
+    return sheet_index_out_of_range(sheet, sheets_.size());
   }
   validation.runtime_id.assign(allocate_runtime_id());
   std::vector<DataValidation>& validations = sheets_[sheet].mutable_validations();
@@ -828,7 +823,7 @@ Expected<std::uint32_t, Error> Workbook::add_validation(std::size_t sheet, DataV
 
 Expected<void, Error> Workbook::remove_validation(std::size_t sheet, std::uint32_t id) {
   if (sheet >= sheets_.size()) {
-    return sheet_out_of_range(sheet, sheets_.size());
+    return sheet_index_out_of_range(sheet, sheets_.size());
   }
   const std::optional<std::size_t> index = find_validation(sheet, id);
   if (!index.has_value()) {

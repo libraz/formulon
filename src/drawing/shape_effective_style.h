@@ -40,7 +40,7 @@ struct ShapeEffectiveStyle {
 
 /// The resolved style of the shape or connector `object_id` on sheet `sheet`. Unset when the sheet has no
 /// drawing or the id names no top-level shape or connector (a group, a picture, a chart, a missing id). Fails
-/// with `kInvalidArgument` for a bad sheet and with `kIoDrawingUnparseable` when the drawing part does not parse.
+/// with `kSheetIndexOutOfRange` for a bad sheet and with `kIoDrawingUnparseable` when the drawing part does not parse.
 Expected<std::optional<ShapeEffectiveStyle>, Error> shape_effective_style(const Workbook& wb, std::size_t sheet,
                                                                           std::uint32_t object_id);
 

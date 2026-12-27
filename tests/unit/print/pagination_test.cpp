@@ -86,7 +86,7 @@ TEST(PaginationTest, OutOfRangeSheetIndexIsRejected) {
   Workbook wb = Workbook::create();
   auto result = paginate(wb, 99);
   ASSERT_FALSE(static_cast<bool>(result));
-  EXPECT_EQ(result.error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(result.error().code, FormulonErrorCode::kSheetIndexOutOfRange);
 }
 
 TEST(PaginationTest, SingleSmallPrintAreaIsOnePage) {
