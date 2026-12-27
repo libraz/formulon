@@ -48,6 +48,20 @@ TEST(FormulonCApiErrorText, SheetIndexOutOfRangeNamesTheIndexAndTheSheetCount) {
   EXPECT_EQ(Message(), "sheet_index 2 is out of range (2 sheets)");
 }
 
+TEST(FormulonCApiErrorText, DefinedNameScopeOutOfRangeNamesTheScopeAndTheSheetCount) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_workbook_remove_defined_name(wb.handle, "Rate", 3), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
+  EXPECT_EQ(Message(), "local_sheet_id 3 is out of range (1 sheet)");
+  EXPECT_EQ(Context(), "scope=3 sheet_count=1");
+
+  size_t added = 0;
+  ASSERT_EQ(fm_workbook_add_sheet(wb.handle, "Second", append_position(wb.handle), &added), 0);
+  ASSERT_EQ(fm_workbook_remove_defined_name(wb.handle, "Rate", -2), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
+  EXPECT_EQ(Message(), "local_sheet_id -2 is out of range (2 sheets)");
+  EXPECT_EQ(Context(), "scope=-2 sheet_count=2");
+}
+
 TEST(FormulonCApiErrorText, FontIndexOutOfRangeNamesTheFieldTheIndexAndTheCount) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

@@ -265,8 +265,7 @@ Expected<DefinedNameKey, Error> Workbook::resolve_defined_name_key_unlocked(std:
     return make_error(FormulonErrorCode::kInvalidArgument, "name is empty");
   }
   if (local_sheet_id < -1 || (local_sheet_id >= 0 && static_cast<std::size_t>(local_sheet_id) >= sheets_.size())) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "local_sheet_id is out of range",
-                      scope_context(local_sheet_id) + " sheet_count=" + std::to_string(sheets_.size()));
+    return local_sheet_id_out_of_range(local_sheet_id, sheets_.size());
   }
   DefinedNameKey key{addressed_defined_name(name, local_sheet_id), local_sheet_id};
   // An existing entry is upserted unchecked, and an empty formula with no entry is a no-op.

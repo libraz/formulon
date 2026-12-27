@@ -1223,8 +1223,9 @@ class Workbook {
   /// (`resolve_defined_name_key`).
   ///
   /// Returns `kInvalidArgument` when `name` is empty, is not a valid new
-  /// name, is such a new built-in while the active sheet is neither a
-  /// worksheet nor a chartsheet, or `local_sheet_id` names a sheet outside the workbook, and
+  /// name, or is such a new built-in while the active sheet is neither a
+  /// worksheet nor a chartsheet; `kSheetIndexOutOfRange` when `local_sheet_id`
+  /// is neither `-1` nor a sheet of the workbook; and
   /// `kAlreadyExists` when a new name collides (`sheet_names::write_collides`)
   /// with a table's name or with a name of the same scope it does not
   /// resolve to.

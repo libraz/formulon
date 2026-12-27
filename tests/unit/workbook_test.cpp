@@ -503,6 +503,19 @@ TEST(WorkbookTest, RedefiningLambdaNameRecalcsSheetQualifiedCallers) {
   EXPECT_EQ(v.as_number(), 4.0);
 }
 
+TEST(WorkbookTest, DefinedNameScopeOutsideTheWorkbookIsASheetIndexRefusal) {
+  Workbook wb = Workbook::create();
+  ASSERT_EQ(wb.sheet_count(), 1U);
+  for (const std::int32_t scope : {1, -2}) {
+    const auto set = wb.set_defined_name_scoped("Rate", "=1", scope);
+    ASSERT_FALSE(static_cast<bool>(set));
+    EXPECT_EQ(set.error().code, FormulonErrorCode::kSheetIndexOutOfRange);
+    EXPECT_EQ(set.error().message, "local_sheet_id " + std::to_string(scope) + " is out of range (1 sheet)");
+    EXPECT_EQ(set.error().context, "scope=" + std::to_string(scope) + " sheet_count=1");
+  }
+  EXPECT_TRUE(wb.defined_names().empty());
+}
+
 TEST(WorkbookTest, RedefiningInnerNameRecalcsCallersOfLambdaUsingIt) {
   // Fn's body calls Inner; redefining Inner must reach a formula that only
   // mentions Fn.

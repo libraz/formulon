@@ -823,7 +823,7 @@ TEST(DefinedNameResolve, RefusalContextNamesTheScope) {
   EXPECT_NE(sheet_scope.error().context.find("scope=0"), std::string::npos);
   const auto out_of_range = wb.set_defined_name_scoped("Rate", "0.1", 5);
   ASSERT_FALSE(static_cast<bool>(out_of_range));
-  EXPECT_EQ(out_of_range.error().code, FormulonErrorCode::kInvalidArgument);
+  EXPECT_EQ(out_of_range.error().code, FormulonErrorCode::kSheetIndexOutOfRange);
   EXPECT_NE(out_of_range.error().context.find("scope=5"), std::string::npos);
 }
 

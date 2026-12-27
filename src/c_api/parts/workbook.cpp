@@ -625,16 +625,15 @@ std::string scope_context(std::int32_t local_sheet_id) {
                                                           : "scope=" + std::to_string(local_sheet_id);
 }
 
-// Rejects a defined-name scope that is neither workbook scope nor a sheet of the workbook.
+// Rejects a defined-name scope that is neither workbook scope nor a sheet of the workbook; get and remove reach no
+// engine scope check, so the C entries keep this guard.
 fm_status_t check_local_sheet_id(const fm_workbook_t* wb, std::int32_t local_sheet_id) {
   const std::size_t count = wb->workbook().sheet_count();
   if (local_sheet_id == FM_DEFINED_NAME_SCOPE_WORKBOOK ||
       (local_sheet_id >= 0 && static_cast<std::size_t>(local_sheet_id) < count)) {
     return 0;
   }
-  return formulon::c_api::parts::set_binding_error(
-      formulon::FormulonErrorCode::kSheetIndexOutOfRange, "defined-name scope is neither the workbook nor a sheet",
-      scope_context(local_sheet_id) + " sheet_count=" + std::to_string(count));
+  return set_last_error(formulon::local_sheet_id_out_of_range(local_sheet_id, count));
 }
 
 }  // namespace
