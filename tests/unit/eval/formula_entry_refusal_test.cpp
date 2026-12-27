@@ -259,8 +259,9 @@ TEST(EntryRefusalEndpoint, AnUndefinedNameEndpointKeepsItsTextAndReadsName) {
   EXPECT_EQ(wb.sheet(0).cell_at(9U, 5U)->formula_text, "=A1:ABS");
 }
 
-// A LET that binds one name twice, under case folding, is refused at entry,
-// located at that LET, in a cell and outside one.
+// A LET that binds one name twice, under case folding beyond ASCII and width
+// folding (Mac Excel 16.118 refuses LET(a-umlaut,1,A-umlaut,2,a-umlaut) and
+// LET(full-width x,1,x,2,x)), is refused at entry, located at that LET, in a cell and outside one.
 TEST(EntryRefusalLet, ANameBoundTwiceInOneLetIsRefused) {
   Workbook wb = EntryBook();
   eval::EnteredSpellings spellings;
@@ -269,9 +270,10 @@ TEST(EntryRefusalLet, ANameBoundTwiceInOneLetIsRefused) {
     std::uint32_t start;
     std::uint32_t end;
   };
-  for (const Refused& r : {Refused{"=LET(x,1,x,2,x)", 1U, 15U}, Refused{"=LET(x,1,X,2,x)", 1U, 15U},
-                           Refused{"=\"\xF0\x9F\x98\x80\"&LET(x,1,x,2,x)", 6U, 20U},
-                           Refused{"=1+LET(a,1,LET(x,1,y,2,x,3,x))", 11U, 29U}}) {
+  for (const Refused& r :
+       {Refused{"=LET(x,1,x,2,x)", 1U, 15U}, Refused{"=LET(x,1,X,2,x)", 1U, 15U},
+        Refused{"=\"\xF0\x9F\x98\x80\"&LET(x,1,x,2,x)", 6U, 20U}, Refused{"=1+LET(a,1,LET(x,1,y,2,x,3,x))", 11U, 29U},
+        Refused{"=LET(\xC3\xA4,1,\xC3\x84,2,\xC3\xA4)", 1U, 15U}, Refused{"=LET(\xEF\xBD\x98,1,x,2,x)", 1U, 15U}}) {
     std::string stored;
     parser::ParseFailure failure;
     ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, r.typed, &stored, &failure), eval::EntryResult::kRefused)

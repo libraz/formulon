@@ -338,12 +338,12 @@ const AstNode* call_taking(const AstNode& node, const AstNode* arg) {
 using EntryParse = AstNode* (*)(std::string_view, Arena&, ParseFailure*);
 
 // The first LET under `node`, `node` included, that binds a name twice under
-// case folding; nullptr when there is none.
+// defined-name identity (case beyond ASCII, width); nullptr when there is none.
 const AstNode* find_duplicate_let_name(const AstNode& node) {
   if (node.kind() == parser::NodeKind::LetBinding) {
     for (std::uint32_t i = 1; i < node.as_let_binding_count(); ++i) {
       for (std::uint32_t j = 0; j < i; ++j) {
-        if (strings::case_insensitive_eq(node.as_let_binding_name(j), node.as_let_binding_name(i))) {
+        if (sheet_names::write_collides(node.as_let_binding_name(j), node.as_let_binding_name(i))) {
           return &node;
         }
       }
