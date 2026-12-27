@@ -909,6 +909,54 @@ TEST(ChartData, BubbleSizesAndXYDomain) {
   EXPECT_EQ(data.series[0].sizes, (std::vector<double>{1, 2}));
 }
 
+// A series' number format is the second cell's of the reference as written, as the saved cache takes it: a whole
+// column or row is not trimmed to the populated extent first. B2 (or the row's B2) is an empty "0%" cell.
+TEST(ChartData, NumberFormatIsTheSecondCellOfTheReferenceAsWritten) {
+  struct Row {
+    const char* name;
+    const char* values;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> numbers_general;  ///< (row, col) holding a General number.
+    bool b1_number;
+    bool a2_number;
+  };
+  const std::vector<Row> rows = {
+      {"whole column, extent ends at B1", "Sheet1!$B:$B", {}, true, false},
+      {"whole column, extent reaches row 9", "Sheet1!$B:$B", {{8U, 3U}}, true, false},
+      {"whole column, no value on the sheet", "Sheet1!$B:$B", {}, false, false},
+      {"whole row, extent ends at A2", "Sheet1!$2:$2", {}, false, true},
+      {"bounded column", "Sheet1!$B$1:$B$6", {{2U, 1U}, {3U, 1U}, {4U, 1U}, {5U, 1U}}, true, false},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.name);
+    Workbook wb = Workbook::create();
+    const auto add_xf = [&wb](std::uint16_t num_fmt_id) {
+      CellXf xf;
+      xf.num_fmt_id = num_fmt_id;
+      xf.apply_number_format = true;
+      wb.mutable_styles().cell_xfs.push_back(xf);
+      return static_cast<std::uint32_t>(wb.styles().cell_xfs.size() - 1);
+    };
+    const std::uint32_t two_places = add_xf(2);
+    const std::uint32_t percent = add_xf(9);
+    Sheet& s = wb.sheet(0);
+    if (row.b1_number) {
+      s.set_cell_value(0, 1, Value::number(1));
+      s.set_cell_xf_index(0, 1, two_places);
+    }
+    if (row.a2_number) {
+      s.set_cell_value(1, 0, Value::number(1));
+      s.set_cell_xf_index(1, 0, two_places);
+    }
+    s.set_cell_xf_index(1, 1, percent);
+    for (const auto& [r, c] : row.numbers_general) {
+      s.set_cell_value(r, c, Value::number(r + 1));
+    }
+    const ChartData data = ResolveSynthetic(wb, OneSeries(ChartPlotType::kBar, "", row.values));
+    ASSERT_EQ(data.series.size(), 1U);
+    EXPECT_EQ(data.series[0].format_code, "0%");
+  }
+}
+
 TEST(ChartData, XYSeriesCarriesTheXAndYFormatCodes) {
   Workbook wb = GridBook();
   CellXf pct;

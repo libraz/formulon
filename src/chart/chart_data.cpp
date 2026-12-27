@@ -129,10 +129,10 @@ class Reader {
     if (ranges_only) {
       return out;
     }
-    Pos first{};
-    Pos second{};
-    bool has_first = false;
-    bool has_second = false;
+    if (!areas.empty()) {
+      const SheetRect at = chart_format_cell(areas);
+      out.format_code = cell_format_code(Pos{at.sheet, at.top, at.left});
+    }
     for (const SheetRect& r : trimmed) {
       const Sheet& sheet = wb_.sheet(r.sheet);
       for (std::uint32_t col = r.left; col <= r.right && r.top <= r.bottom; ++col) {
@@ -140,22 +140,11 @@ class Reader {
         const bool col_dropped = plot_vis_only_ && col_hidden(sheet, col);
         for (std::uint32_t row = r.top; row <= r.bottom; ++row) {
           const Pos p{r.sheet, row, col};
-          if (!has_first) {
-            first = p;
-            has_first = true;
-          } else if (!has_second) {
-            second = p;
-            has_second = true;
-            out.format_code = cell_format_code(second);
-          }
           if (!col_dropped && !(plot_vis_only_ && row_hidden(sheet, row))) {
             out.cells.push_back(read(p, want_display));
           }
         }
       }
-    }
-    if (has_first && !has_second) {
-      out.format_code = cell_format_code(first);
     }
     return out;
   }

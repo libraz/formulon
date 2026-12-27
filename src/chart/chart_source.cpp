@@ -170,6 +170,18 @@ SheetRect trim_to_populated(const Workbook& wb, SheetRect r) {
   return r;
 }
 
+SheetRect chart_format_cell(const std::vector<SheetRect>& areas) {
+  const SheetRect& a = areas[0];
+  if (a.bottom > a.top) {
+    return SheetRect{a.sheet, a.top + 1U, a.left, a.top + 1U, a.left};
+  }
+  if (a.right > a.left) {
+    return SheetRect{a.sheet, a.top, a.left + 1U, a.top, a.left + 1U};
+  }
+  const SheetRect& b = areas.size() > 1 ? areas[1] : a;
+  return SheetRect{b.sheet, b.top, b.left, b.top, b.left};
+}
+
 SheetRect category_points(const Workbook& wb, const SheetRect& area, bool square_across) {
   SheetRect r = area;
   const auto extent = wb.sheet(area.sheet).populated_extent(area.top, area.left, area.bottom, area.right);

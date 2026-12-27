@@ -113,7 +113,7 @@ TEST(ChartDataGather, OverlappingAreasKeepDuplicatePointsInSourceOrder) {
   EXPECT_EQ(data.series[0].format_code, "0.00%");
 }
 
-TEST(ChartDataGather, LonePointUsesItsFormatAndEmptyTrimmedRangeHasNone) {
+TEST(ChartDataGather, LonePointUsesItsFormatAndEmptyWholeColumnReadsItsSecondCell) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(1, 1, Value::number(0.5));
   SetPercentFormat(wb, 1, 1);
@@ -127,7 +127,7 @@ TEST(ChartDataGather, LonePointUsesItsFormatAndEmptyTrimmedRangeHasNone) {
   const ChartData empty = Resolve(empty_wb, OneSeries("Sheet1!$A:$A"));
   ASSERT_EQ(empty.series.size(), 1U);
   EXPECT_TRUE(empty.series[0].points.empty());
-  EXPECT_TRUE(empty.series[0].format_code.empty());
+  EXPECT_EQ(empty.series[0].format_code, "General");  // A2's, as the saved cache takes it
 }
 
 TEST(ChartDataGather, MultiLevelFormatsUseSecondLowestPointInBothOrientations) {

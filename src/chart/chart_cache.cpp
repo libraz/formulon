@@ -137,7 +137,8 @@ class Gatherer {
     }
     cache.lvls.emplace_back();
     if (kind == ChartRefKind::kNum) {
-      cache.format_code = format_code_at(second_position(areas));
+      const SheetRect at = chart_format_cell(areas);
+      cache.format_code = chart_cell_format_code(wb_, at.sheet, at.top, at.left);
       if (items.empty() && had_cells && hide) {
         cache.present = false;  // every cell hidden: the ref keeps `c:f` alone
         return true;
@@ -292,21 +293,6 @@ class Gatherer {
     }
     point_count = next;
     return true;
-  }
-
-  /// The cache's format is that of the range's second cell, or the only one.
-  Pos second_position(const std::vector<SheetRect>& areas) const {
-    const SheetRect& a = areas[0];
-    if (a.bottom > a.top) {
-      return Pos{a.sheet, a.top + 1U, a.left};
-    }
-    if (a.right > a.left) {
-      return Pos{a.sheet, a.top, a.left + 1U};
-    }
-    if (areas.size() > 1) {
-      return Pos{areas[1].sheet, areas[1].top, areas[1].left};
-    }
-    return Pos{a.sheet, a.top, a.left};
   }
 
   std::string format_code_at(const Pos& p) const { return chart_cell_format_code(wb_, p.sheet, p.row, p.col); }

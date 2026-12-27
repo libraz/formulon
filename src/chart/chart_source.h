@@ -59,6 +59,10 @@ std::string chart_ref_storage(const Workbook& wb, std::size_t host_sheet, std::s
 /// empty extent yields an inverted rectangle (`top > bottom`).
 SheetRect trim_to_populated(const Workbook& wb, SheetRect r);
 
+/// The one-cell rectangle whose number format a series' numbers take: the second cell of the first area as written,
+/// a whole column or row untrimmed, else the next area's first cell, else the only cell. `areas` is not empty.
+SheetRect chart_format_cell(const std::vector<SheetRect>& areas);
+
 /// Axis geometry of a 2-D category reference: points run along the longer side of
 /// the reference as written, and along the series' values when it is square; the
 /// other axis holds the levels.
