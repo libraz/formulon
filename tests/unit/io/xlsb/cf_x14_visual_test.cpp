@@ -355,6 +355,17 @@ void ExpectWritten(const cf::CFRule& rule) {
   ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
 }
 
+TEST(XlsbX14Visual, NegativePriorityReadsBack) {
+  cf::CFRule rule;
+  rule.type = cf::RuleType::DuplicateValues;
+  rule.priority = -1;
+  rule.dxf_id = 0U;
+  const Workbook back = LoadXlsb(SaveXlsb(BookWith(rule)));
+  const cf::CFRule* read = FindRule(back, cf::RuleType::DuplicateValues);
+  ASSERT_NE(read, nullptr);
+  EXPECT_EQ(read->priority, -1);
+}
+
 TEST(XlsbX14Visual, IdLessRulesGetTheIdExcelGivesAndGivenIdsAreKept) {
   // An id-less rule gets the id Excel gives it; a given id is kept.
   for (cf::CFRule rule : {CrossDataBar(), CrossColorScale(), CrossIconSet()}) {

@@ -401,8 +401,7 @@ std::optional<cf::CFRule> DecodeRuleHeader(ByteSpan p, const MergeRange& base, c
   auto cb2 = read_u32(p);
   auto cb3 = read_u32(p);
   if (!itype || !tmpl || !dxf || !pri || !param || !reserved1 || !reserved2 || !flags || !cb1 || !cb2 || !cb3 ||
-      reserved1.value() != 0U || reserved2.value() != 0U || cb3.value() != 0U || (flags.value() & ~kKnownFlags) != 0U ||
-      pri.value() > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())) {
+      reserved1.value() != 0U || reserved2.value() != 0U || cb3.value() != 0U || (flags.value() & ~kKnownFlags) != 0U) {
     return std::nullopt;
   }
   // A null string (length 0xFFFFFFFF) is an absent text attribute, which
@@ -417,6 +416,7 @@ std::optional<cf::CFRule> DecodeRuleHeader(ByteSpan p, const MergeRange& base, c
                              text_is_null ? std::nullopt : std::optional<std::string>(std::move(text).value()), rule)) {
     return std::nullopt;
   }
+  // The priority is the signed value the writer stores, as the xlsx reader keeps a negative one.
   rule.priority = static_cast<std::int32_t>(pri.value());
   if (dxf.value() != kNoDxf) {
     rule.dxf_id = dxf.value();
