@@ -109,8 +109,7 @@ def _check_paths(call: str, paths: object, cases: Sequence[rf.Case]) -> List[str
             problems += _check_outcome(where, section["outcome"], has_py)
         used: Dict[str, Optional[str]] = {}
         for c in at_path:
-            for i, (_at, record) in enumerate(c.records):
-                py_record = c.py["records"][i]["record"] if c.py is not None else None
+            for (_at, record), py_record in zip(c.records, _py_records(c)):
                 used[record] = used.get(record) or py_record
         records = section.get("records", {})
         if not isinstance(records, dict):
@@ -124,6 +123,14 @@ def _check_paths(call: str, paths: object, cases: Sequence[rf.Case]) -> List[str
             elif _py_class(override.get("py")) != used[record]:
                 problems.append(f"baselines: {where} record {record} needs the Python baseline of its cases")
     return problems
+
+
+def _py_records(case: rf.Case) -> List[Optional[str]]:
+    """The Python class of each JS record of `case`, None above the records a keyword twin starts at."""
+    if case.py is None:
+        return [None] * len(case.records)
+    py = [r["record"] for r in case.py["records"]]
+    return [None] * (len(case.records) - len(py)) + py
 
 
 def _check_before(where: str, before: object) -> List[str]:
@@ -157,21 +164,24 @@ def check_baselines(cases: Sequence[rf.Case], baselines: dict) -> List[str]:
             need_js.setdefault(record, case.id)
             used.setdefault(record, None)
         if case.py is not None:
-            for (_at, record), py_record in zip(case.records, case.py["records"]):
-                used[record] = py_record["record"]
+            for (_at, record), py_record in zip(case.records, _py_records(case)):
+                if py_record is not None:
+                    used[record] = py_record
         if case.py is not None:
             need_py_calls.setdefault(case.py["call"], case.id)
             call_entry = calls.get(case.call) or {}
             section = (call_entry.get("paths") or {}).get(path_key(case)) or {}
             overridden = {**(call_entry.get("records") or {}), **(section.get("records") or {})}
-            for (_at, record), py_record in zip(case.records, case.py["records"]):
+            for (_at, record), py_record in zip(case.records, _py_records(case)):
+                if py_record is None:
+                    continue
                 py_seen.add(record)
                 # A call's or path's own baseline of a record carries its own Python class; the shared one need not
                 # match it.
                 if record in overridden:
                     continue
-                if need_py.setdefault(record, py_record["record"]) != py_record["record"]:
-                    problems.append(f"baselines: {record} is Python {need_py[record]} and {py_record['record']}")
+                if need_py.setdefault(record, py_record) != py_record:
+                    problems.append(f"baselines: {record} is Python {need_py[record]} and {py_record}")
     for record, case_id in sorted(need_js.items()):
         entry = records.get(record)
         if not isinstance(entry, dict) or "js" not in entry:

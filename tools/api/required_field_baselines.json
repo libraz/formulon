@@ -1202,6 +1202,186 @@
         "$record": "WorkbookLocationInput",
         "file_name": "Book1.xlsx"
       }
+    },
+    "ConditionalFormatPatch": {
+      "js": {}
+    },
+    "SparklineGroupPatch": {
+      "js": {}
+    },
+    "ChartSeriesPatch": {
+      "js": {}
+    },
+    "ChartDisplayPatch": {
+      "js": {}
+    },
+    "ChartPointPatch": {
+      "js": {}
+    },
+    "ShapePatch": {
+      "js": {}
+    },
+    "TablePatch": {
+      "js": {}
+    },
+    "CellFormatPatch": {
+      "js": {}
+    },
+    "ProtectedRangePatch": {
+      "js": {}
+    },
+    "DataValidationPatch": {
+      "js": {}
+    },
+    "Patch<Omit<SheetView, 'topLeft' | 'paneTopLeft' | 'zoomToFit'>>": {
+      "js": {}
+    },
+    "ThreadedCommentPatch": {
+      "js": {}
+    },
+    "ChartAxisPatch": {
+      "js": {}
+    },
+    "ChartAreaPaintPatch": {
+      "js": {},
+      "py": {
+        "$record": "ChartAreaPaintPatch"
+      }
+    },
+    "ChartMarkerPatch": {
+      "js": {},
+      "py": {
+        "$record": "ChartMarkerPatch"
+      }
+    },
+    "ChartLabelsPatch": {
+      "js": {},
+      "py": {
+        "$record": "ChartLabelsPatch"
+      }
+    },
+    "ChartFillPatch": {
+      "js": {},
+      "py": {
+        "$record": "ChartFillPatch"
+      }
+    },
+    "ChartLinePatch": {
+      "js": {},
+      "py": {
+        "$record": "ChartLinePatch"
+      }
+    },
+    "BorderPatch": {
+      "js": {},
+      "py": {
+        "$record": "Border"
+      }
+    },
+    "BorderSidePatch": {
+      "js": {},
+      "py": {
+        "$record": "BorderSide",
+        "style": {
+          "$enum": "BorderStyle.THIN"
+        }
+      }
+    },
+    "FillPatch": {
+      "js": {},
+      "py": {
+        "$record": "Fill"
+      }
+    },
+    "FontPatch": {
+      "js": {},
+      "py": {
+        "$record": "Font"
+      }
+    },
+    "CfColorScalePatch": {
+      "js": {},
+      "py": {
+        "$record": "CfColorScale",
+        "thresholds": [
+          {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.MIN"
+            }
+          },
+          {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.MAX"
+            }
+          }
+        ],
+        "colors": [
+          {
+            "$record": "Color",
+            "kind": {
+              "$enum": "ColorKind.RGB"
+            },
+            "argb": 4278190080
+          },
+          {
+            "$record": "Color",
+            "kind": {
+              "$enum": "ColorKind.RGB"
+            },
+            "argb": 4278190080
+          }
+        ]
+      }
+    },
+    "CfDataBarPatch": {
+      "js": {},
+      "py": {
+        "$record": "CfDataBar",
+        "min": {
+          "$record": "CfValueObject",
+          "type": {
+            "$enum": "CfValueObjectType.MIN"
+          }
+        },
+        "max": {
+          "$record": "CfValueObject",
+          "type": {
+            "$enum": "CfValueObjectType.MAX"
+          }
+        },
+        "fill": {
+          "$record": "Color",
+          "kind": {
+            "$enum": "ColorKind.RGB"
+          },
+          "argb": 4278190080
+        }
+      }
+    },
+    "CfIconSetPatch": {
+      "js": {},
+      "py": {
+        "$record": "CfIconSet",
+        "name": {
+          "$enum": "IconSetName.THREE_ARROWS"
+        },
+        "thresholds": [
+          {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.PERCENT"
+            }
+          },
+          {
+            "$record": "CfValueObject",
+            "type": {
+              "$enum": "CfValueObjectType.PERCENT"
+            }
+          }
+        ]
+      }
     }
   },
   "calls": {
@@ -2046,7 +2226,7 @@
     "Sheet.updateCellFormat": {
       "target": "sheet",
       "args": [
-        null,
+        "A1",
         {
           "numberFormat": "0.00"
         }
@@ -2055,7 +2235,7 @@
         "target": "sheet",
         "call": "Sheet.update_cell_format",
         "args": [
-          null
+          "A1"
         ],
         "kwargs": {
           "number_format": "0.00"
@@ -2522,6 +2702,1935 @@
           0,
           null
         ]
+      }
+    },
+    "Sheet.updateSparklineGroup": {
+      "target": "sheet",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.update_sparkline_group",
+        "args": [
+          0
+        ],
+        "before": [
+          {
+            "target": "sheet",
+            "method": "add_sparkline_group",
+            "args": [
+              {
+                "$record": "SparklineGroupInput",
+                "sparklines": [
+                  {
+                    "$record": "SparklineInput",
+                    "source": "Sheet1!A1:C1",
+                    "location": "D1"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "before": [
+        {
+          "target": "sheet",
+          "method": "addSparklineGroup",
+          "args": [
+            {
+              "sparklines": [
+                {
+                  "source": "Sheet1!A1:C1",
+                  "location": "D1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Sheet.updateValidation": {
+      "target": "sheet",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.update_validation",
+        "args": [
+          0
+        ],
+        "before": [
+          {
+            "target": "sheet",
+            "method": "add_validation",
+            "args": [
+              {
+                "$record": "DataValidationInput",
+                "type": {
+                  "$enum": "ValidationType.WHOLE"
+                },
+                "ranges": "A1:A5"
+              }
+            ]
+          }
+        ]
+      },
+      "before": [
+        {
+          "target": "sheet",
+          "method": "addValidation",
+          "args": [
+            {
+              "ranges": "A1:A5",
+              "type": {
+                "$enum": "ValidationType.Whole"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "Sheet.updateProtectedRange": {
+      "target": "sheet",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.update_protected_range",
+        "args": [
+          0
+        ],
+        "before": [
+          {
+            "target": "sheet",
+            "method": "add_protected_range",
+            "args": [
+              {
+                "$record": "ProtectedRangeInput",
+                "name": "Area",
+                "ranges": "A1:B2"
+              }
+            ]
+          }
+        ]
+      },
+      "before": [
+        {
+          "target": "sheet",
+          "method": "addProtectedRange",
+          "args": [
+            {
+              "name": "Area",
+              "ranges": "A1:B2"
+            }
+          ]
+        }
+      ]
+    },
+    "Sheet.updateThreadedComment": {
+      "target": "sheet",
+      "args": [
+        {
+          "$target": "threadedCommentId"
+        },
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.update_threaded_comment",
+        "args": [
+          {
+            "$target": "threadedCommentId"
+          }
+        ]
+      },
+      "records": {
+        "MentionInput": {
+          "js": {
+            "personId": {
+              "$target": "personId"
+            },
+            "start": 0,
+            "end": 1
+          },
+          "py": {
+            "$record": "MentionInput",
+            "person_id": {
+              "$target": "personId"
+            },
+            "start": 0,
+            "end": 1
+          }
+        }
+      }
+    },
+    "Sheet.updateView": {
+      "target": "sheet",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.update_view",
+        "args": []
+      }
+    },
+    "Table.update": {
+      "target": "table",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "table",
+        "call": "Table.update",
+        "args": []
+      },
+      "records": {
+        "CellRect": {
+          "js": {
+            "firstRow": 0,
+            "firstCol": 12,
+            "lastRow": 1,
+            "lastCol": 13
+          },
+          "py": {
+            "$record": "CellRect",
+            "first_row": 0,
+            "first_col": 12,
+            "last_row": 1,
+            "last_col": 13
+          }
+        },
+        "SheetRect": {
+          "js": {
+            "sheet": 0,
+            "rect": {
+              "firstRow": 0,
+              "firstCol": 12,
+              "lastRow": 1,
+              "lastCol": 13
+            }
+          },
+          "py": {
+            "$record": "SheetRect",
+            "sheet": 0,
+            "rect": {
+              "$record": "CellRect",
+              "first_row": 0,
+              "first_col": 12,
+              "last_row": 1,
+              "last_col": 13
+            }
+          }
+        }
+      }
+    },
+    "Shape.update": {
+      "target": "shape",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "shape",
+        "call": "Shape.update",
+        "args": []
+      },
+      "records": {
+        "ChartFillPatch": {
+          "js": {},
+          "py": {
+            "$record": "ChartFill"
+          }
+        },
+        "ChartLinePatch": {
+          "js": {},
+          "py": {
+            "$record": "ChartLine"
+          }
+        }
+      },
+      "paths": {
+        "fill.color": {
+          "records": {
+            "DrawingColorInput": {
+              "js": {
+                "base": "#FF0000"
+              },
+              "py": {
+                "$record": "DrawingColor",
+                "base": {
+                  "$record": "Color",
+                  "kind": {
+                    "$enum": "ColorKind.RGB"
+                  },
+                  "argb": 4278190080
+                }
+              }
+            }
+          }
+        },
+        "fill.color.base": {
+          "records": {
+            "DrawingColorInput": {
+              "js": {
+                "base": "#FF0000"
+              },
+              "py": {
+                "$record": "DrawingColor",
+                "base": {
+                  "$record": "Color",
+                  "kind": {
+                    "$enum": "ColorKind.RGB"
+                  },
+                  "argb": 4278190080
+                }
+              }
+            }
+          }
+        },
+        "line.color": {
+          "records": {
+            "DrawingColorInput": {
+              "js": {
+                "base": "#FF0000"
+              },
+              "py": {
+                "$record": "DrawingColor",
+                "base": {
+                  "$record": "Color",
+                  "kind": {
+                    "$enum": "ColorKind.RGB"
+                  },
+                  "argb": 4278190080
+                }
+              }
+            }
+          }
+        },
+        "line.color.base": {
+          "records": {
+            "DrawingColorInput": {
+              "js": {
+                "base": "#FF0000"
+              },
+              "py": {
+                "$record": "DrawingColor",
+                "base": {
+                  "$record": "Color",
+                  "kind": {
+                    "$enum": "ColorKind.RGB"
+                  },
+                  "argb": 4278190080
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Chart.updateDisplay": {
+      "target": "chart",
+      "args": [
+        null
+      ],
+      "py": {
+        "target": "chart",
+        "call": "Chart.update_display",
+        "args": []
+      },
+      "records": {
+        "ChartLineEndInput": {
+          "js": {
+            "type": {
+              "$enum": "ChartLineEndType.Triangle"
+            }
+          },
+          "py": {
+            "$record": "ChartLineEndInput",
+            "type": {
+              "$enum": "ChartLineEndType.TRIANGLE"
+            }
+          }
+        }
+      }
+    },
+    "Chart.updateAxis": {
+      "target": "chart",
+      "args": [
+        {
+          "kind": {
+            "$enum": "ChartAxisKind.Value"
+          }
+        },
+        null
+      ],
+      "py": {
+        "target": "chart",
+        "call": "Chart.update_axis",
+        "args": [
+          {
+            "$record": "ChartAxisKey",
+            "kind": {
+              "$enum": "ChartAxisKind.VALUE"
+            }
+          }
+        ]
+      }
+    },
+    "Chart.updatePoint": {
+      "target": "chart",
+      "args": [
+        0,
+        0,
+        0,
+        null
+      ],
+      "py": {
+        "target": "chart",
+        "call": "Chart.update_point",
+        "args": [
+          0,
+          0,
+          0
+        ]
+      },
+      "records": {
+        "ChartLineEndInput": {
+          "js": {
+            "type": {
+              "$enum": "ChartLineEndType.Triangle"
+            }
+          },
+          "py": {
+            "$record": "ChartLineEndInput",
+            "type": {
+              "$enum": "ChartLineEndType.TRIANGLE"
+            }
+          }
+        }
+      },
+      "paths": {
+        "marker.fill.color": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.fill.color.base": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.line.color": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.line.color.base": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.line.headEnd": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.line.tailEnd": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Chart.updateSeries": {
+      "target": "chart",
+      "args": [
+        0,
+        0,
+        null
+      ],
+      "py": {
+        "target": "chart",
+        "call": "Chart.update_series",
+        "args": [
+          0,
+          0
+        ]
+      },
+      "paths": {
+        "x": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Scatter"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.SCATTER"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "y": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Scatter"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.SCATTER"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "size": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Scatter"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.SCATTER"
+                  }
+                ]
+              }
+            ]
+          },
+          "outcome": {
+            "js": {
+              "type": "FormulonError",
+              "message": "Chart.updateSeries The plot has no such series input"
+            },
+            "py": {
+              "type": "InvalidArgumentError",
+              "message": "[INVALID_ARGUMENT] Chart.update_series The plot has no such series input"
+            }
+          }
+        },
+        "marker.fill.color": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.fill.color.base": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.line.color": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.line.color.base": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.line.headEnd": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "marker.line.tailEnd": {
+          "before": [
+            {
+              "target": "chart",
+              "method": "setType",
+              "args": [
+                0,
+                {
+                  "$enum": "ChartPlotType.Line"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "chart",
+                "method": "set_type",
+                "args": [
+                  0,
+                  {
+                    "$enum": "ChartPlotType.LINE"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "records": {
+        "ChartLineEndInput": {
+          "js": {
+            "type": {
+              "$enum": "ChartLineEndType.Triangle"
+            }
+          },
+          "py": {
+            "$record": "ChartLineEndInput",
+            "type": {
+              "$enum": "ChartLineEndType.TRIANGLE"
+            }
+          }
+        }
+      }
+    },
+    "Sheet.updateCfRule": {
+      "target": "sheet",
+      "args": [
+        0,
+        null
+      ],
+      "py": {
+        "target": "sheet",
+        "call": "Sheet.update_cf_rule",
+        "args": [
+          0
+        ]
+      },
+      "paths": {
+        "colorScale.colors.0": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.ColorScale"
+                  },
+                  "colorScale": {
+                    "thresholds": [
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Min"
+                        }
+                      },
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Max"
+                        }
+                      }
+                    ],
+                    "colors": [
+                      "#FF0000",
+                      "#00FF00"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfColorScaleRuleInput",
+                    "ranges": "A1:A5",
+                    "color_scale": {
+                      "$record": "CfColorScaleInput",
+                      "thresholds": [
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.MIN"
+                          }
+                        },
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.MAX"
+                          }
+                        }
+                      ],
+                      "colors": [
+                        "#FF0000",
+                        "#00FF00"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "records": {
+            "CfColorScalePatch": {
+              "js": {
+                "thresholds": [
+                  {
+                    "type": {
+                      "$enum": "CfValueObjectType.Min"
+                    }
+                  },
+                  {
+                    "type": {
+                      "$enum": "CfValueObjectType.Max"
+                    }
+                  }
+                ],
+                "colors": [
+                  "#FF0000",
+                  "#00FF00"
+                ]
+              },
+              "py": {
+                "$record": "CfColorScale",
+                "thresholds": [
+                  {
+                    "$record": "CfValueObject",
+                    "type": {
+                      "$enum": "CfValueObjectType.MIN"
+                    }
+                  },
+                  {
+                    "$record": "CfValueObject",
+                    "type": {
+                      "$enum": "CfValueObjectType.MAX"
+                    }
+                  }
+                ],
+                "colors": [
+                  {
+                    "$record": "Color",
+                    "kind": {
+                      "$enum": "ColorKind.RGB"
+                    },
+                    "argb": 4278190080
+                  },
+                  {
+                    "$record": "Color",
+                    "kind": {
+                      "$enum": "ColorKind.RGB"
+                    },
+                    "argb": 4278190080
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "colorScale.thresholds.0": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.ColorScale"
+                  },
+                  "colorScale": {
+                    "thresholds": [
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Min"
+                        }
+                      },
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Max"
+                        }
+                      }
+                    ],
+                    "colors": [
+                      "#FF0000",
+                      "#00FF00"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfColorScaleRuleInput",
+                    "ranges": "A1:A5",
+                    "color_scale": {
+                      "$record": "CfColorScaleInput",
+                      "thresholds": [
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.MIN"
+                          }
+                        },
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.MAX"
+                          }
+                        }
+                      ],
+                      "colors": [
+                        "#FF0000",
+                        "#00FF00"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "records": {
+            "CfColorScalePatch": {
+              "js": {
+                "thresholds": [
+                  {
+                    "type": {
+                      "$enum": "CfValueObjectType.Min"
+                    }
+                  },
+                  {
+                    "type": {
+                      "$enum": "CfValueObjectType.Max"
+                    }
+                  }
+                ],
+                "colors": [
+                  "#FF0000",
+                  "#00FF00"
+                ]
+              },
+              "py": {
+                "$record": "CfColorScale",
+                "thresholds": [
+                  {
+                    "$record": "CfValueObject",
+                    "type": {
+                      "$enum": "CfValueObjectType.MIN"
+                    }
+                  },
+                  {
+                    "$record": "CfValueObject",
+                    "type": {
+                      "$enum": "CfValueObjectType.MAX"
+                    }
+                  }
+                ],
+                "colors": [
+                  {
+                    "$record": "Color",
+                    "kind": {
+                      "$enum": "ColorKind.RGB"
+                    },
+                    "argb": 4278190080
+                  },
+                  {
+                    "$record": "Color",
+                    "kind": {
+                      "$enum": "ColorKind.RGB"
+                    },
+                    "argb": 4278190080
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "dataBar.axisColor": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.DataBar"
+                  },
+                  "dataBar": {
+                    "min": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Min"
+                      }
+                    },
+                    "max": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Max"
+                      }
+                    },
+                    "fill": "#638EC6"
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfDataBarRuleInput",
+                    "ranges": "A1:A5",
+                    "data_bar": {
+                      "$record": "CfDataBarInput",
+                      "min": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MIN"
+                        }
+                      },
+                      "max": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MAX"
+                        }
+                      },
+                      "fill": "#638EC6"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "dataBar.border": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.DataBar"
+                  },
+                  "dataBar": {
+                    "min": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Min"
+                      }
+                    },
+                    "max": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Max"
+                      }
+                    },
+                    "fill": "#638EC6"
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfDataBarRuleInput",
+                    "ranges": "A1:A5",
+                    "data_bar": {
+                      "$record": "CfDataBarInput",
+                      "min": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MIN"
+                        }
+                      },
+                      "max": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MAX"
+                        }
+                      },
+                      "fill": "#638EC6"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "dataBar.fill": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.DataBar"
+                  },
+                  "dataBar": {
+                    "min": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Min"
+                      }
+                    },
+                    "max": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Max"
+                      }
+                    },
+                    "fill": "#638EC6"
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfDataBarRuleInput",
+                    "ranges": "A1:A5",
+                    "data_bar": {
+                      "$record": "CfDataBarInput",
+                      "min": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MIN"
+                        }
+                      },
+                      "max": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MAX"
+                        }
+                      },
+                      "fill": "#638EC6"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "dataBar.max": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.DataBar"
+                  },
+                  "dataBar": {
+                    "min": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Min"
+                      }
+                    },
+                    "max": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Max"
+                      }
+                    },
+                    "fill": "#638EC6"
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfDataBarRuleInput",
+                    "ranges": "A1:A5",
+                    "data_bar": {
+                      "$record": "CfDataBarInput",
+                      "min": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MIN"
+                        }
+                      },
+                      "max": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MAX"
+                        }
+                      },
+                      "fill": "#638EC6"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "dataBar.min": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.DataBar"
+                  },
+                  "dataBar": {
+                    "min": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Min"
+                      }
+                    },
+                    "max": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Max"
+                      }
+                    },
+                    "fill": "#638EC6"
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfDataBarRuleInput",
+                    "ranges": "A1:A5",
+                    "data_bar": {
+                      "$record": "CfDataBarInput",
+                      "min": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MIN"
+                        }
+                      },
+                      "max": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MAX"
+                        }
+                      },
+                      "fill": "#638EC6"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "dataBar.negativeBorder": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.DataBar"
+                  },
+                  "dataBar": {
+                    "min": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Min"
+                      }
+                    },
+                    "max": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Max"
+                      }
+                    },
+                    "fill": "#638EC6"
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfDataBarRuleInput",
+                    "ranges": "A1:A5",
+                    "data_bar": {
+                      "$record": "CfDataBarInput",
+                      "min": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MIN"
+                        }
+                      },
+                      "max": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MAX"
+                        }
+                      },
+                      "fill": "#638EC6"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "dataBar.negativeFill": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.DataBar"
+                  },
+                  "dataBar": {
+                    "min": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Min"
+                      }
+                    },
+                    "max": {
+                      "type": {
+                        "$enum": "CfValueObjectType.Max"
+                      }
+                    },
+                    "fill": "#638EC6"
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfDataBarRuleInput",
+                    "ranges": "A1:A5",
+                    "data_bar": {
+                      "$record": "CfDataBarInput",
+                      "min": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MIN"
+                        }
+                      },
+                      "max": {
+                        "$record": "CfValueObject",
+                        "type": {
+                          "$enum": "CfValueObjectType.MAX"
+                        }
+                      },
+                      "fill": "#638EC6"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "iconSet.floor": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.IconSet"
+                  },
+                  "iconSet": {
+                    "name": {
+                      "$enum": "IconSetName.ThreeArrows"
+                    },
+                    "thresholds": [
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Percent"
+                        },
+                        "value": "33"
+                      },
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Percent"
+                        },
+                        "value": "67"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfIconSetRuleInput",
+                    "ranges": "A1:A5",
+                    "icon_set": {
+                      "$record": "CfIconSetInput",
+                      "name": {
+                        "$enum": "IconSetName.THREE_ARROWS"
+                      },
+                      "thresholds": [
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.PERCENT"
+                          },
+                          "value": "33"
+                        },
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.PERCENT"
+                          },
+                          "value": "67"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "iconSet.icons.0": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.IconSet"
+                  },
+                  "iconSet": {
+                    "name": {
+                      "$enum": "IconSetName.ThreeArrows"
+                    },
+                    "thresholds": [
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Percent"
+                        },
+                        "value": "33"
+                      },
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Percent"
+                        },
+                        "value": "67"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfIconSetRuleInput",
+                    "ranges": "A1:A5",
+                    "icon_set": {
+                      "$record": "CfIconSetInput",
+                      "name": {
+                        "$enum": "IconSetName.THREE_ARROWS"
+                      },
+                      "thresholds": [
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.PERCENT"
+                          },
+                          "value": "33"
+                        },
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.PERCENT"
+                          },
+                          "value": "67"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "records": {
+            "CfIconSetPatch": {
+              "js": {
+                "name": {
+                  "$enum": "IconSetName.ThreeArrows"
+                },
+                "thresholds": [
+                  {
+                    "type": {
+                      "$enum": "CfValueObjectType.Percent"
+                    },
+                    "value": "33"
+                  },
+                  {
+                    "type": {
+                      "$enum": "CfValueObjectType.Percent"
+                    },
+                    "value": "67"
+                  }
+                ],
+                "icons": [
+                  {
+                    "iconSet": {
+                      "$enum": "IconSetName.ThreeArrows"
+                    },
+                    "iconIndex": 0
+                  },
+                  {
+                    "iconSet": {
+                      "$enum": "IconSetName.ThreeArrows"
+                    },
+                    "iconIndex": 0
+                  },
+                  {
+                    "iconSet": {
+                      "$enum": "IconSetName.ThreeArrows"
+                    },
+                    "iconIndex": 0
+                  }
+                ]
+              },
+              "py": {
+                "$record": "CfIconSet",
+                "name": {
+                  "$enum": "IconSetName.THREE_ARROWS"
+                },
+                "thresholds": [
+                  {
+                    "$record": "CfValueObject",
+                    "type": {
+                      "$enum": "CfValueObjectType.PERCENT"
+                    }
+                  },
+                  {
+                    "$record": "CfValueObject",
+                    "type": {
+                      "$enum": "CfValueObjectType.PERCENT"
+                    }
+                  }
+                ],
+                "icons": [
+                  {
+                    "$record": "CfIcon",
+                    "icon_set": {
+                      "$enum": "IconSetName.THREE_ARROWS"
+                    },
+                    "icon_index": 0
+                  },
+                  {
+                    "$record": "CfIcon",
+                    "icon_set": {
+                      "$enum": "IconSetName.THREE_ARROWS"
+                    },
+                    "icon_index": 0
+                  },
+                  {
+                    "$record": "CfIcon",
+                    "icon_set": {
+                      "$enum": "IconSetName.THREE_ARROWS"
+                    },
+                    "icon_index": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "iconSet.thresholds.0": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.IconSet"
+                  },
+                  "iconSet": {
+                    "name": {
+                      "$enum": "IconSetName.ThreeArrows"
+                    },
+                    "thresholds": [
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Percent"
+                        },
+                        "value": "33"
+                      },
+                      {
+                        "type": {
+                          "$enum": "CfValueObjectType.Percent"
+                        },
+                        "value": "67"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfIconSetRuleInput",
+                    "ranges": "A1:A5",
+                    "icon_set": {
+                      "$record": "CfIconSetInput",
+                      "name": {
+                        "$enum": "IconSetName.THREE_ARROWS"
+                      },
+                      "thresholds": [
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.PERCENT"
+                          },
+                          "value": "33"
+                        },
+                        {
+                          "$record": "CfValueObject",
+                          "type": {
+                            "$enum": "CfValueObjectType.PERCENT"
+                          },
+                          "value": "67"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "records": {
+            "CfIconSetPatch": {
+              "js": {
+                "name": {
+                  "$enum": "IconSetName.ThreeArrows"
+                },
+                "thresholds": [
+                  {
+                    "type": {
+                      "$enum": "CfValueObjectType.Percent"
+                    },
+                    "value": "33"
+                  },
+                  {
+                    "type": {
+                      "$enum": "CfValueObjectType.Percent"
+                    },
+                    "value": "67"
+                  }
+                ]
+              },
+              "py": {
+                "$record": "CfIconSet",
+                "name": {
+                  "$enum": "IconSetName.THREE_ARROWS"
+                },
+                "thresholds": [
+                  {
+                    "$record": "CfValueObject",
+                    "type": {
+                      "$enum": "CfValueObjectType.PERCENT"
+                    }
+                  },
+                  {
+                    "$record": "CfValueObject",
+                    "type": {
+                      "$enum": "CfValueObjectType.PERCENT"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "ranges.0": {
+          "before": [
+            {
+              "target": "sheet",
+              "method": "addCfRule",
+              "args": [
+                {
+                  "ranges": "A1:A5",
+                  "type": {
+                    "$enum": "CfRuleType.Expression"
+                  },
+                  "formula1": "TRUE"
+                }
+              ]
+            }
+          ],
+          "py": {
+            "before": [
+              {
+                "target": "sheet",
+                "method": "add_cf_rule",
+                "args": [
+                  {
+                    "$record": "CfExpressionRuleInput",
+                    "ranges": "A1:A5",
+                    "formula1": "TRUE"
+                  }
+                ]
+              }
+            ]
+          }
+        }
       }
     }
   }

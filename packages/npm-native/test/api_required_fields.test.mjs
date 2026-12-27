@@ -58,6 +58,7 @@ function fixture(wb) {
   pivot.setFieldAxis('Region', f.PivotAxis.Row);
   pivot.setFieldAxis('Amount', f.PivotAxis.Value);
   pivot.addDataField({ name: 'Sum of Amount', fieldIndex: 1, aggregation: f.PivotAggregation.Sum });
+  const personId = wb.addPerson({ displayName: 'Bob' });
   return {
     workbook: wb,
     sheet: ws,
@@ -68,7 +69,9 @@ function fixture(wb) {
     pivot,
     pivotCache,
     cacheId: pivotCache.cacheId,
-    personId: wb.addPerson({ displayName: 'Bob' }),
+    personId,
+    threadedCommentId: ws.addThreadedComment({ cell: 'Z9', personId, text: 'hi' }),
+    shape: ws.addShape({ presetGeometry: 'rect', anchor: { fromRow: 1, fromCol: 1, toRow: 5, toCol: 4 } }),
     dxfIndex: wb.ooxml.addDxf({ font: { bold: true } }),
   };
 }

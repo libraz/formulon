@@ -4,7 +4,8 @@ Requiredness is read from the d.ts, per op and never per interface: an op whose 
 `const fm_x_t*` that is not a `_patch_t` takes the interfaces of its JS parameter types whole (aliases and arrays
 followed, a read twin whose C type is an `_info_t` dropped beside its input type), and the records their fields
 name, nested to any depth. `x: T` is required, `x?: T` optional, `x: T | null` required but nullable: omitting it
-is refused, `null` is a value. Nothing reached only through `Patch<...>` is required.
+is refused, `null` is a value. A patch's own keys are never required, but a record a patch key names whole is
+taken whole: its required keys are required wherever the patch nests it.
 
 The checks:
 
@@ -40,7 +41,7 @@ from pathlib import Path
 from typing import Dict, Iterator, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from .api_conventions import CTypedef, Ledger, load_ledger, parse_header
-from .api_conventions_bindings import JsSurface, PyClass, PySurface, TsMember, _split_top
+from .api_conventions_bindings import JsSurface, PyClass, PySurface, TsMember, _parse_members, _split_top
 from .patch_reads import EXCEPTION as _PATCH_READS_EXCEPTION
 from .patch_reads import EXEMPT_FILES as _PATCH_READS_EXEMPT
 from .patch_reads import _functions
@@ -99,10 +100,12 @@ class Key(NamedTuple):
 
 
 class Ref(NamedTuple):
-    """A record a type names, and whether it is named as an array element."""
+    """A record a type names, whether it is named as an array element, and whether it is a patch (a `role: patch`
+    record or a `Patch<...>` / `Partial<...>` type), whose own keys are never required."""
 
     name: str
     array: bool
+    patch: bool = False
 
 
 def _nullable(type_text: str) -> bool:
@@ -184,6 +187,63 @@ class Dts:
             if member.is_method:
                 own.setdefault(member.name, member)
         out.update(own)
+        return out
+
+    def patch_refs(self, type_text: str, seen: Tuple[str, ...] = ()) -> List[Ref]:
+        """The patches `type_text` names: `role: patch` interfaces, aliases of a `Patch<...>` / `Partial<...>` type
+        (by the alias name) and a bare `Patch<X>` (by its text); each is a `Ref` with `patch` set."""
+        out: List[Ref] = []
+        for part in _split_top(type_text, "|&"):
+            part = part.strip()
+            if part.startswith("readonly "):
+                part = part[len("readonly ") :].strip()
+            array = False
+            while part.endswith("[]"):
+                part, array = part[:-2].strip(), True
+            generic = _GENERIC_RE.match(part)
+            if generic and generic.group(1) in ("Patch", "Partial"):
+                out.append(Ref(part, array, True))
+            elif generic and generic.group(1) in ("Readonly", "ReadonlyArray", "Array"):
+                inner = _split_top(generic.group(2), ",")[0].strip()
+                is_array = array or generic.group(1) != "Readonly"
+                out.extend(r._replace(array=r.array or is_array) for r in self.patch_refs(inner, seen))
+            elif _IDENT_RE.fullmatch(part) and part not in seen:
+                decl = self.decl(part)
+                if decl is None:
+                    continue
+                if decl.kind == "type":
+                    text = decl.text.strip()
+                    target = _GENERIC_RE.match(text)
+                    if target and target.group(1) in ("Patch", "Partial"):
+                        out.append(Ref(part, array, True))
+                    else:
+                        out.extend(r._replace(array=r.array or array) for r in self.patch_refs(text, seen + (part,)))
+                elif decl.kind == "interface" and self.records.get(part, {}).get("role") == "patch":
+                    out.append(Ref(part, array, True))
+        return out
+
+    def patch_keys(self, name: str) -> Dict[str, Key]:
+        """The keys of patch `name` (a `patch_refs` name), each optional."""
+        if name in self._keys:
+            return self._keys[name]
+        text = name
+        decl = self.decl(name) if _IDENT_RE.fullmatch(name) else None
+        if decl is not None and decl.kind == "interface":
+            keys = dict(self.keys(name))
+        else:
+            if decl is not None:
+                text = decl.text.strip()
+            generic = _GENERIC_RE.match(text)
+            inner = _split_top(generic.group(2), ",")[0].strip() if generic else ""
+            if inner.startswith("{") and inner.endswith("}"):
+                keys = {m.name: _key(m) for m in _parse_members(inner[1:-1]) if not m.is_method}
+            else:
+                keys = {}
+                names = [r.name for r in self.refs(inner)] or ([inner] if _IDENT_RE.fullmatch(inner) else [])
+                for ref_name in names:
+                    keys.update(self.keys(ref_name))
+        out = {k: v._replace(optional=True) for k, v in keys.items()}
+        self._keys[name] = out
         return out
 
     def refs(self, type_text: str, seen: Tuple[str, ...] = ()) -> List[Ref]:
@@ -319,6 +379,7 @@ def whole_params(ledger: Ledger, dts: Dts, header: str) -> List[Param]:
                 roots = tuple(dts.refs(type_text))
                 if c_name in patch_takers:
                     roots = tuple(r for r in roots if dts.records[r.name].get("role") == "input")
+                roots += tuple(dts.patch_refs(type_text))
                 if roots:
                     out.append(Param(key, call, position, name, roots, takes.get(c_name, ())))
     return out
@@ -414,6 +475,22 @@ class Python:
         if js_record in names:
             return js_record
         return names[0] if len(names) == 1 else None
+
+    def typed_dict(self, annotation: str, js_record: str) -> Optional[str]:
+        """The `TypedDict` `annotation` names for the JS patch `js_record`: the one spelled like it, else the one
+        named."""
+        names = [
+            n
+            for n in dict.fromkeys(_IDENT_RE.findall(annotation))
+            if self.cls(n) is not None and "TypedDict" in self.cls(n).bases
+        ]
+        if js_record in names:
+            return js_record
+        return names[0] if len(names) == 1 else None
+
+    def is_typed_dict(self, name: str) -> bool:
+        cls = self.cls(name)
+        return cls is not None and "TypedDict" in cls.bases
 
     def is_dataclass(self, name: str) -> bool:
         cls = self.cls(name)
@@ -520,17 +597,22 @@ def _sep(segments: Sequence) -> str:
     return "" if not segments or isinstance(segments[0], int) else "."
 
 
-def _walk(dts: Dts, record: str, at: Tuple, chain: Tuple, stack: Tuple[str, ...]) -> Iterator[Tuple]:
-    """`(segments, chain, Key)` of every key under `record` at `at`, nested records included; `chain` is the
-    `(segments, record)` of `record` and each record above it."""
+def _walk(
+    dts: Dts, record: str, at: Tuple, chain: Tuple, stack: Tuple[str, ...], patch: bool = False
+) -> Iterator[Tuple]:
+    """`(segments, chain, Key)` of every key under `record` at `at`, nested records and the records a nested patch
+    names whole included; `chain` is the `(segments, record)` of `record` and each record above it. A `patch`
+    record's keys are all optional."""
     chain = chain + ((at, record),)
-    for key in dts.keys(record).values():
+    for key in (dts.patch_keys(record) if patch else dts.keys(record)).values():
         segments = at + (key.name,)
         yield segments, chain, key
-        for ref in dts.refs(key.type):
+        for ref in dts.refs(key.type) + dts.patch_refs(key.type):
             if ref.name in stack:
                 continue
-            yield from _walk(dts, ref.name, segments + ((0,) if ref.array else ()), chain, stack + (ref.name,))
+            yield from _walk(
+                dts, ref.name, segments + ((0,) if ref.array else ()), chain, stack + (ref.name,), ref.patch
+            )
 
 
 def _py_snake(segments: Sequence) -> Tuple:
@@ -564,6 +646,18 @@ def py_param(ledger: Ledger, dts: Dts, python: Python, param: Param) -> Optional
     return None
 
 
+def py_keywords(ledger: Ledger, python: Python, param: Param) -> Optional[Tuple[str, Dict[str, str]]]:
+    """`(Class.method, {keyword: annotation})` of the Python method that takes the keys of JS patch parameter
+    `param` as keyword arguments, one per key."""
+    calls = _facade_scope().qualified(ledger.entries[param.op], "py", ledger.collections)
+    js_cls = param.call.split(".", 1)[0]
+    call = next((c for c in calls if c.split(".", 1)[0] == js_cls), calls[0] if calls else None)
+    func = python.method(*call.split(".", 1)) if call is not None else None
+    if func is None:
+        return None
+    return call, dict(func.params)
+
+
 def py_chain(python: Python, dts: Dts, annotation: str, chain: Tuple) -> Optional[List[str]]:
     """The Python class of each record of `chain`, the root's named by `annotation` and each nested one by the
     annotation of the Python field that holds it; None once a step has no Python class."""
@@ -588,9 +682,10 @@ def build_cases(ledger: Ledger, dts: Dts, header: str, python: Python) -> List[C
     cases: Dict[str, Case] = {}
     for param in whole_params(ledger, dts, header):
         twin = py_param(ledger, dts, python, param)
+        keywords = py_keywords(ledger, python, param) if any(r.patch for r in param.roots) else None
         for root in param.roots:
             start = (0,) if root.array else ()
-            for segments, chain, key in _walk(dts, root.name, start, (), (root.name,)):
+            for segments, chain, key in _walk(dts, root.name, start, (), (root.name,), root.patch):
                 if key.optional:
                     continue
                 case_id = f"{param.call} {param.name}{_sep(segments)}{_path(segments)}"
@@ -598,7 +693,9 @@ def build_cases(ledger: Ledger, dts: Dts, header: str, python: Python) -> List[C
                     case_id += f" ({root.name})"
                 message = f"{param.call} {param.name}{_sep(segments)}{_path(segments)} is required"
                 py = None
-                classes = py_chain(python, dts, twin.annotation, chain) if twin is not None else None
+                if root.patch:
+                    py = _py_keyword_twin(python, dts, keywords, segments, chain, key)
+                classes = py_chain(python, dts, twin.annotation, chain) if twin is not None and not root.patch else None
                 if key.kind == "required" and twin is not None and classes is not None:
                     field = python.fields(classes[-1]).get(snake_case(key.name))
                     if field is not None and not field[1]:
@@ -626,6 +723,52 @@ def build_cases(ledger: Ledger, dts: Dts, header: str, python: Python) -> List[C
                     omit_id, param.op, param.call, param.position, segments, chain, key.kind, message, None, "omit"
                 )
     return [cases[k] for k in sorted(cases)]
+
+
+def _py_patch_chain(python: Python, dts: Dts, annotation: str, chain: Tuple) -> Optional[List[str]]:
+    """`py_chain` where a step may also be the `TypedDict` a Python patch keyword or patch key takes."""
+    out: List[str] = []
+    for index, (at, record) in enumerate(chain):
+        if index:
+            names = [s for s in at if isinstance(s, str)]
+            field = python.fields(out[-1]).get(snake_case(names[-1]))
+            if field is None:
+                return None
+            annotation = field[0]
+        cls = python.record(annotation, record, dts) or python.typed_dict(annotation, record)
+        if cls is None:
+            return None
+        out.append(cls)
+    return out
+
+
+def _py_keyword_twin(
+    python: Python, dts: Dts, keywords: Optional[Tuple[str, Dict[str, str]]], segments: Tuple, chain: Tuple, key: Key
+) -> Optional[dict]:
+    """The Python twin of a case under a patch parameter whose Python method takes each patch key as a keyword
+    argument: the keyword names the patch's top key, and the records below it are installed under that keyword."""
+    if keywords is None or key.kind != "required" or len(chain) < 2:
+        return None
+    call, params = keywords
+    py_segments = _py_snake(segments)
+    keyword = py_segments[0]
+    annotation = params.get(keyword)
+    if annotation is None:
+        return None
+    classes = _py_patch_chain(python, dts, annotation, chain[1:])
+    if classes is None:
+        return None
+    field = python.fields(classes[-1]).get(snake_case(key.name))
+    if field is None or field[1]:
+        return None
+    rest = py_segments[1:]
+    return {
+        "call": call,
+        "keyword": keyword,
+        "keys": list(rest),
+        "records": [{"at": list(_py_snake(at))[1:], "record": rec} for (at, _r), rec in zip(chain[1:], classes)],
+        "message": f"{call} {keyword}{_sep(rest)}{_path(rest)} is required",
+    }
 
 
 def render_cases(cases: Sequence[Case]) -> str:
@@ -1050,7 +1193,7 @@ def _record_pairs(ledger: Ledger, dts: Dts, header: str, python: Python) -> Dict
             continue
         for root in param.roots:
             start = (0,) if root.array else ()
-            for _segments, chain, _key in _walk(dts, root.name, start, (), (root.name,)):
+            for _segments, chain, _key in _walk(dts, root.name, start, (), (root.name,), root.patch):
                 classes = py_chain(python, dts, twin.annotation, chain) or []
                 for (_at, record), cls in zip(chain, classes):
                     out.setdefault((record, cls), param.call)

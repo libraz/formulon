@@ -21,13 +21,16 @@ import formulon
 from formulon import (
     ChartInput,
     ChartPlotType,
+    DrawingAnchorInput,
     DxfInput,
     Font,
     PersonInput,
     PivotAxis,
     PivotDataFieldInput,
     PivotInput,
+    ShapeInput,
     TableInput,
+    ThreadedCommentInput,
     Workbook,
 )
 
@@ -71,6 +74,7 @@ def _fixture(wb: Workbook) -> Dict[str, Any]:
     pivot.set_field_axis("Region", PivotAxis.ROW)
     pivot.set_field_axis("Amount", PivotAxis.VALUE)
     pivot.add_data_field(PivotDataFieldInput(field_index=1, name="Sum of Amount"))
+    person_id = wb.add_person(PersonInput(display_name="Bob"))
     return {
         "workbook": wb,
         "sheet": ws,
@@ -81,7 +85,11 @@ def _fixture(wb: Workbook) -> Dict[str, Any]:
         "pivot": pivot,
         "pivotCache": cache,
         "cacheId": cache.cache_id,
-        "personId": wb.add_person(PersonInput(display_name="Bob")),
+        "personId": person_id,
+        "threadedCommentId": ws.add_threaded_comment(ThreadedCommentInput(cell="Z9", person_id=person_id, text="hi")),
+        "shape": ws.add_shape(
+            ShapeInput(preset_geometry="rect", anchor=DrawingAnchorInput(from_row=1, from_col=1, to_row=5, to_col=4))
+        ),
         "dxfIndex": wb.ooxml.add_dxf(DxfInput(font=Font(bold=True))),
     }
 
@@ -142,7 +150,8 @@ def _argument(case: dict, null: bool) -> Any:
     twin = case["py"]
     overrides = {**_CALL_RECORDS[twin["call"]], **_section(case).get("records", {})}
     arg = None
-    for js, py in zip(case["records"], twin["records"]):
+    # A keyword twin's records start below the JS patch the keyword's key belongs to.
+    for js, py in zip(case["records"][len(case["records"]) - len(twin["records"]) :], twin["records"]):
         baseline = overrides.get(js["record"]) or _BASELINES["records"][js["record"]]
         arg = _install(arg, py["at"], copy.deepcopy(baseline["py"]))
     if null:
@@ -161,10 +170,14 @@ def _attempt(case: dict, null: bool) -> Optional[BaseException]:
         for step in call.get("before", []) + _section(case).get("py", {}).get("before", []):
             getattr(fx[step["target"]], step["method"])(*_revive(step["args"], fx))
         args = copy.deepcopy(call["args"])
-        args[twin["position"]] = _argument(case, null)
+        kwargs = _revive(call.get("kwargs", {}), fx)
+        if "keyword" in twin:
+            kwargs[twin["keyword"]] = _revive(_argument(case, null), fx)
+        else:
+            args[twin["position"]] = _argument(case, null)
         method = getattr(fx[call["target"]], twin["call"].split(".", 1)[1])
         try:
-            method(*_revive(args, fx), **_revive(call.get("kwargs", {}), fx))
+            method(*_revive(args, fx), **kwargs)
         except Exception as exc:  # noqa: BLE001 - the case compares the type and the message
             return exc
     return None
