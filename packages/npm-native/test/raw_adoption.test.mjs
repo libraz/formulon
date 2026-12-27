@@ -286,6 +286,31 @@ test('tab colour round-trips and clears', () => {
   });
 });
 
+test('a scheme colour is an RGB colour with a kind, or the scheme is left as it was', () => {
+  withWorkbook((wb) => {
+    const before = wb.getThemeColors().colors;
+    const scheme = (at, color) =>
+      Array.from({ length: 12 }, (_, i) =>
+        i === at ? color : { kind: kColorRgb, argb: 0xff000000, theme: 0, tint: 0, indexed: 0 },
+      );
+    for (const color of [{ argb: 0xffff0000 }, { kind: null, argb: 0xffff0000 }]) {
+      assert.throws(() => wb.setThemeColors(scheme(0, color)), {
+        name: 'TypeError',
+        message: /colors\[0\]\.kind is required$/,
+      });
+    }
+    assert.throws(() => wb.setThemeColors(scheme(4, { kind: kColorTheme, theme: 3 })), {
+      name: 'TypeError',
+      message: /colors\[4\] must be an RGB colour$/,
+    });
+    assert.throws(() => wb.setThemeColors(scheme(0, null).slice(1)), {
+      name: 'TypeError',
+      message: /colors must be an array of 12 RGB colours$/,
+    });
+    assert.deepEqual(wb.getThemeColors().colors, before);
+  });
+});
+
 test('the profile id accessors use the profile name', () => {
   withWorkbook((wb) => {
     assert.equal(wb.getProfileId(), 'win-365-en_US');

@@ -482,7 +482,7 @@ fm_patch_op_t PatchI32(CheckedSpecReader& reader, const Napi::Object& spec, cons
 fm_patch_op_t PatchU32(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, uint32_t* out);
 fm_patch_op_t PatchI64(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, int64_t* out);
 fm_patch_op_t PatchColor(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, bool nullable,
-                         bool kind_required, fm_color_t* out);
+                         fm_color_t* out);
 /// `PatchDouble` for a field `null` clears.
 fm_patch_op_t PatchNullableDouble(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, double* out);
 /// `PatchI32` for a field `null` clears.
@@ -530,12 +530,12 @@ bool ReadRequiredCellRect(CheckedSpecReader& reader, const Napi::Value& value, c
 /// Reads the `{ kind, rgb, theme, tint, indexed }` colour specification out
 /// of `owner[key]`. An absent object leaves `kind` at `FM_COLOR_KIND_NONE` (no
 /// colour). A supplied selector is authoritative; this binding does not
-/// resolve theme/indexed / auto colours. With `kind_required`, a supplied
-/// object without a `kind` is refused as `<path>.kind is required`.
-fm_color_t PullColorSpec(CheckedSpecReader& reader, const Napi::Object& owner, const char* key, bool kind_required);
+/// resolve theme/indexed / auto colours. A supplied object without a `kind`,
+/// or with a null one, is refused as `<path>.kind is required`.
+fm_color_t PullColorSpec(CheckedSpecReader& reader, const Napi::Object& owner, const char* key);
 
 /// `PullColorSpec` for a value already in hand; `key` names it in a rejection.
-fm_color_t ReadColorSpec(CheckedSpecReader& reader, const Napi::Value& value, const char* key, bool kind_required);
+fm_color_t ReadColorSpec(CheckedSpecReader& reader, const Napi::Value& value, const char* key);
 
 /// Reads the `CellRect` array `value`; `key` names it in a rejection. A
 /// missing array, or a missing element, reads as nothing.

@@ -55,17 +55,24 @@ Napi::Value Workbook::SetThemeColors(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   Napi::Array arr;
   if (!ArrayArg(info, 0, &arr) || arr.Length() != kThemeColorCount) {
-    ThrowArgumentTypeError(env, "colors", "must be an array of 12 colors");
+    ThrowArgumentTypeError(env, "colors", "must be an array of 12 RGB colours");
     return env.Undefined();
   }
-  // Each scheme colour is a `Color` record; only its `argb` is stored.
   CheckedSpecReader reader(env);
+  // Registers the list so a refusal inside an element names it as `colors[i]`.
+  reader.Array(info[0], "colors", &arr);
   fm_theme_colors_t colors = FM_STRUCT_INIT(fm_theme_colors_t);
   for (uint32_t i = 0; i < kThemeColorCount && reader.ok(); ++i) {
     Napi::Value element;
-    if (reader.ArrayElement(arr, i, &element)) {
-      colors.argb[i] = ReadColorSpec(reader, element, "colors[]", /*kind_required=*/false).argb;
+    if (!reader.ArrayElement(arr, i, &element)) {
+      continue;
     }
+    const fm_color_t color = ReadColorSpec(reader, element, "colors[]");
+    if (reader.ok() && color.kind != FM_COLOR_KIND_RGB) {
+      ThrowArgumentTypeError(env, formulon::binding::element_path("colors", i), "must be an RGB colour");
+      return env.Undefined();
+    }
+    colors.argb[i] = color.argb;
   }
   if (!reader.ok()) {
     return env.Undefined();
@@ -175,7 +182,7 @@ Napi::Value Workbook::ResolveColor(const Napi::CallbackInfo& info) {
   if (info.Length() > 0 && IsRecord(info[0])) {
     Napi::Object holder = Napi::Object::New(env);
     holder.Set("spec", info[0]);
-    spec = PullColorSpec(reader, holder, "spec", /*kind_required=*/true);
+    spec = PullColorSpec(reader, holder, "spec");
   }
   if (!reader.ok()) {
     return env.Undefined();

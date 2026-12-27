@@ -109,13 +109,12 @@ void JsWorkbook::setThemeColors(emscripten::val colors) {
   for (uint32_t i = 0; i < std::size(tc.argb); ++i) {
     const std::string element = binding::element_path("colors", i);
     const fm_color_t color =
-        js_pull_color_spec_value(reader.present_element(colors, i, element.c_str()), element.c_str(), &reader,
-                                 /*kind_required=*/false);
+        js_pull_color_spec_value(reader.present_element(colors, i, element.c_str()), element.c_str(), &reader);
     if (!reader.ok()) {
       return;
     }
     if (color.kind != FM_COLOR_KIND_RGB) {
-      record_type_error("Workbook.setThemeColors colors must hold only RGB colours");
+      record_type_error(("Workbook.setThemeColors " + element + " must be an RGB colour").c_str());
       return;
     }
     tc.argb[i] = color.argb;
@@ -182,7 +181,7 @@ emscripten::val JsWorkbook::resolveColor(emscripten::val spec, int32_t context) 
   emscripten::val holder = emscripten::val::object();
   holder.set("spec", spec);
   JsNarrowNumericReader reader("Workbook.resolveColor");
-  const fm_color_t color = js_pull_color_spec(holder, "spec", &reader, {}, /*kind_required=*/true);
+  const fm_color_t color = js_pull_color_spec(holder, "spec", &reader, {});
   if (!reader.ok()) {
     return emscripten::val::undefined();
   }

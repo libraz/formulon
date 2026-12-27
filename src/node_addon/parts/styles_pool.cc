@@ -65,7 +65,7 @@ void PullFontRecord(CheckedSpecReader& reader, const Napi::Object& record, fm_fo
   flag("shadow", &out->has_shadow, &out->shadow);
   flag("condense", &out->has_condense, &out->condense);
   flag("extend", &out->has_extend, &out->extend);
-  out->color = PullColorSpec(reader, record, "color", /*kind_required=*/true);
+  out->color = PullColorSpec(reader, record, "color");
 }
 
 // ---- Cell protection <-> fm_cell_protection_t ---------------------------
@@ -158,9 +158,9 @@ Napi::Object FillRecordToJs(Napi::Env env, const fm_fill_t& f) {
 }
 
 /// Reads a gradient out of a JS object into the `gradient_*` fields of `out`. `stops` owns the gradient stops
-/// for the duration of the C ABI call, which borrows the pointer. `kind_required` applies to each stop colour.
+/// for the duration of the C ABI call, which borrows the pointer.
 void PullGradient(CheckedSpecReader& reader, const Napi::Object& gradient, std::vector<fm_gradient_stop_t>* stops,
-                  bool kind_required, fm_fill_t* out) {
+                  fm_fill_t* out) {
   out->has_gradient = 1;
   out->gradient_type = static_cast<int32_t>(reader.U32(gradient, "type", 0U));
   out->gradient_angle_deg = reader.Double(gradient, "angleDeg", 0.0);
@@ -183,7 +183,7 @@ void PullGradient(CheckedSpecReader& reader, const Napi::Object& gradient, std::
       }
       fm_gradient_stop_t stop{};
       stop.position = reader.Double(item, "position", 0.0);
-      stop.color = PullColorSpec(reader, item, "color", kind_required);
+      stop.color = PullColorSpec(reader, item, "color");
       stops->push_back(stop);
     }
   }
@@ -197,11 +197,11 @@ fm_fill_t PullFillRecord(CheckedSpecReader& reader, const Napi::Object& record,
                          std::vector<fm_gradient_stop_t>* stops) {
   fm_fill_t out{};
   out.pattern = reader.I32(record, "pattern", 0);
-  out.foreground = PullColorSpec(reader, record, "foreground", /*kind_required=*/true);
-  out.background = PullColorSpec(reader, record, "background", /*kind_required=*/true);
+  out.foreground = PullColorSpec(reader, record, "foreground");
+  out.background = PullColorSpec(reader, record, "background");
   Napi::Object gradient;
   if (reader.Object(record, "gradient", &gradient)) {
-    PullGradient(reader, gradient, stops, /*kind_required=*/true, &out);
+    PullGradient(reader, gradient, stops, &out);
   }
   return out;
 }
@@ -232,7 +232,7 @@ fm_border_side_t PullBorderSide(CheckedSpecReader& reader, const Napi::Object& o
     return s;
   }
   s.style = reader.I32(v, "style", 0);
-  s.color = PullColorSpec(reader, v, "color", /*kind_required=*/true);
+  s.color = PullColorSpec(reader, v, "color");
   return s;
 }
 
@@ -371,20 +371,20 @@ void PullFontPatch(CheckedSpecReader& reader, const Napi::Object& spec, CellForm
   out->family_op = PatchNullableI32(reader, spec, "family", &out->family);
   out->charset_op = PatchNullableI32(reader, spec, "charset", &out->charset);
   out->scheme_op = PatchI32(reader, spec, "scheme", &out->scheme);
-  out->color_op = PatchColor(reader, spec, "color", true, /*kind_required=*/true, &out->color);
+  out->color_op = PatchColor(reader, spec, "color", true, &out->color);
 }
 
 void PullFillPatch(CheckedSpecReader& reader, const Napi::Object& spec, CellFormatPatchStore* store,
                    fm_fill_patch_t* out) {
   out->pattern_op = PatchI32(reader, spec, "pattern", &out->pattern);
-  out->foreground_op = PatchColor(reader, spec, "foreground", false, /*kind_required=*/true, &out->foreground);
-  out->background_op = PatchColor(reader, spec, "background", false, /*kind_required=*/true, &out->background);
+  out->foreground_op = PatchColor(reader, spec, "foreground", false, &out->foreground);
+  out->background_op = PatchColor(reader, spec, "background", false, &out->background);
   const Napi::Value value = reader.Get(spec, "gradient");
   const PatchKey state = ClassifyPatchKey(reader, value, "gradient", true);
   out->gradient_op = static_cast<fm_patch_op_t>(state);
   Napi::Object gradient;
   if (state == PatchKey::kSet && reader.Object(spec, "gradient", &gradient)) {
-    PullGradient(reader, gradient, &store->gradient_stops, /*kind_required=*/true, &store->gradient);
+    PullGradient(reader, gradient, &store->gradient_stops, &store->gradient);
     out->gradient = &store->gradient;
   }
 }
@@ -396,7 +396,7 @@ void PullBorderSidePatch(CheckedSpecReader& reader, const Napi::Object& owner, c
     return;
   }
   out->style_op = PatchI32(reader, side, "style", &out->style);
-  out->color_op = PatchColor(reader, side, "color", false, /*kind_required=*/true, &out->color);
+  out->color_op = PatchColor(reader, side, "color", false, &out->color);
 }
 
 void PullBorderPatch(CheckedSpecReader& reader, const Napi::Object& spec, fm_border_patch_t* out) {

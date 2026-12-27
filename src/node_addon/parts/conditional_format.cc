@@ -435,7 +435,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
           }
           continue;
         }
-        color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]", /*kind_required=*/true));
+        color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]"));
       }
     }
     rule.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();
@@ -467,7 +467,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     }
     Napi::Object fill;
     if (required("fill", &fill)) {
-      rule.data_bar_fill = ReadColorSpec(reader, fill, "fill", /*kind_required=*/true);
+      rule.data_bar_fill = ReadColorSpec(reader, fill, "fill");
     }
     rule.data_bar_show_value = reader.Tristate(db, "showValue");
     bool min_length_present = false;
@@ -480,19 +480,19 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     rule.data_bar_axis_position = reader.I32(db, "axisPosition", 0);
     Napi::Object negative_fill;
     if (reader.Object(db, "negativeFill", &negative_fill)) {
-      rule.data_bar_negative_fill = ReadColorSpec(reader, negative_fill, "negativeFill", /*kind_required=*/true);
+      rule.data_bar_negative_fill = ReadColorSpec(reader, negative_fill, "negativeFill");
     }
     Napi::Object border;
     if (reader.Object(db, "border", &border)) {
-      rule.data_bar_border = ReadColorSpec(reader, border, "border", /*kind_required=*/true);
+      rule.data_bar_border = ReadColorSpec(reader, border, "border");
     }
     Napi::Object negative_border;
     if (reader.Object(db, "negativeBorder", &negative_border)) {
-      rule.data_bar_negative_border = ReadColorSpec(reader, negative_border, "negativeBorder", /*kind_required=*/true);
+      rule.data_bar_negative_border = ReadColorSpec(reader, negative_border, "negativeBorder");
     }
     Napi::Object axis_color;
     if (reader.Object(db, "axisColor", &axis_color)) {
-      rule.data_bar_axis_color = ReadColorSpec(reader, axis_color, "axisColor", /*kind_required=*/true);
+      rule.data_bar_axis_color = ReadColorSpec(reader, axis_color, "axisColor");
     }
     rule.data_bar_direction = reader.I32(db, "direction", 0);
   }
@@ -637,7 +637,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
       for (uint32_t i = 0; i < colors_array.Length() && reader.ok(); ++i) {
         Napi::Value color;
         if (reader.ArrayElement(colors_array, i, &color)) {
-          color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]", /*kind_required=*/true));
+          color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]"));
         }
       }
     }
@@ -647,17 +647,16 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
     fm_cf_data_bar_patch_t& db = patch.data_bar;
     db.min_op = cfvo_one(data_bar, "min", &db.min, false);
     db.max_op = cfvo_one(data_bar, "max", &db.max, false);
-    db.fill_op = PatchColor(reader, data_bar, "fill", false, /*kind_required=*/true, &db.fill);
+    db.fill_op = PatchColor(reader, data_bar, "fill", false, &db.fill);
     db.show_value_op = PatchNullableBool(reader, data_bar, "showValue", &db.show_value);
     db.min_length_pct_op = PatchNullableU32(reader, data_bar, "minLengthPct", &db.min_length_pct);
     db.max_length_pct_op = PatchNullableU32(reader, data_bar, "maxLengthPct", &db.max_length_pct);
     db.gradient_op = PatchNullableBool(reader, data_bar, "gradient", &db.gradient);
     db.axis_position_op = PatchNullableI32(reader, data_bar, "axisPosition", &db.axis_position);
-    db.negative_fill_op = PatchColor(reader, data_bar, "negativeFill", true, /*kind_required=*/true, &db.negative_fill);
-    db.border_op = PatchColor(reader, data_bar, "border", true, /*kind_required=*/true, &db.border);
-    db.negative_border_op =
-        PatchColor(reader, data_bar, "negativeBorder", true, /*kind_required=*/true, &db.negative_border);
-    db.axis_color_op = PatchColor(reader, data_bar, "axisColor", true, /*kind_required=*/true, &db.axis_color);
+    db.negative_fill_op = PatchColor(reader, data_bar, "negativeFill", true, &db.negative_fill);
+    db.border_op = PatchColor(reader, data_bar, "border", true, &db.border);
+    db.negative_border_op = PatchColor(reader, data_bar, "negativeBorder", true, &db.negative_border);
+    db.axis_color_op = PatchColor(reader, data_bar, "axisColor", true, &db.axis_color);
     db.direction_op = PatchNullableI32(reader, data_bar, "direction", &db.direction);
   }
   Napi::Object icon_set;

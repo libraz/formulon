@@ -7263,6 +7263,8 @@ function formatCount(value, label) {
 }
 
 const COLOR_FIELDS = Object.freeze(['kind', 'argb', 'theme', 'tint', 'indexed']);
+/** The scheme colours of a theme (`a:clrScheme`): dk1, lt1, dk2, lt2, accent1 to accent6, hlink, folHlink. */
+const THEME_COLOR_COUNT = 12;
 
 /** A `ColorInput` as a `Color`: `#RRGGBB` (opaque) or `#AARRGGBB`, or a `Color` record. */
 function formatColor(value, label) {
@@ -9954,11 +9956,18 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const where = 'Workbook.setThemeColors';
       requireObject(colors, argLabel(where, 0));
       const listLabel = argLabel(where, 0, 'colors');
-      requireArray(colors.colors, listLabel).forEach((color, i) => {
-        if (color === undefined || color === null) throw new TypeError(`${listLabel}[${i}] must not be null`);
+      const list = requireArray(colors.colors, listLabel);
+      if (list.length !== THEME_COLOR_COUNT) {
+        throw new TypeError(`${listLabel} must be an array of ${THEME_COLOR_COUNT} RGB colours`);
+      }
+      const values = list.map((color, i) => {
+        const label = `${listLabel}[${i}]`;
+        if (color === undefined || color === null) throw new TypeError(`${label} must not be null`);
+        const value = formatColor(color, label);
+        if (value.kind !== ColorKind.Rgb) throw new TypeError(`${label} must be an RGB colour`);
+        return value;
       });
-      const input = colorInputs(colors, argLabel(where, 0));
-      this.#raw.setThemeColors(requireArray(input.colors, listLabel));
+      this.#raw.setThemeColors(values);
     }
 
     getDefaultFont() {

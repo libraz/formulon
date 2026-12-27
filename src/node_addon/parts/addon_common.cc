@@ -1192,9 +1192,8 @@ fm_patch_op_t PatchI64(CheckedSpecReader& reader, const Napi::Object& spec, cons
 }
 
 fm_patch_op_t PatchColor(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, bool nullable,
-                         bool kind_required, fm_color_t* out) {
-  return PatchField(reader, spec, key, nullable,
-                    [&](const Napi::Value& v) { *out = ReadColorSpec(reader, v, key, kind_required); });
+                         fm_color_t* out) {
+  return PatchField(reader, spec, key, nullable, [&](const Napi::Value& v) { *out = ReadColorSpec(reader, v, key); });
 }
 
 fm_patch_op_t PatchNullableDouble(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, double* out) {
@@ -1312,9 +1311,9 @@ bool ReadCellRects(CheckedSpecReader& reader, const Napi::Value& value, const ch
 
 namespace {
 
-fm_color_t ColorSpecFields(CheckedSpecReader& reader, const Napi::Object& v, bool kind_required) {
+fm_color_t ColorSpecFields(CheckedSpecReader& reader, const Napi::Object& v) {
   fm_color_t spec{};
-  spec.kind = kind_required ? reader.RequiredI32(v, "kind") : reader.I32(v, "kind", 0);
+  spec.kind = reader.RequiredI32(v, "kind");
   spec.argb = reader.U32(v, "argb", 0U);
   spec.theme = reader.U32(v, "theme", 0U);
   spec.tint = reader.Double(v, "tint", 0.0);
@@ -1324,14 +1323,14 @@ fm_color_t ColorSpecFields(CheckedSpecReader& reader, const Napi::Object& v, boo
 
 }  // namespace
 
-fm_color_t PullColorSpec(CheckedSpecReader& reader, const Napi::Object& owner, const char* key, bool kind_required) {
+fm_color_t PullColorSpec(CheckedSpecReader& reader, const Napi::Object& owner, const char* key) {
   Napi::Object v;
-  return reader.Object(owner, key, &v) ? ColorSpecFields(reader, v, kind_required) : fm_color_t{};
+  return reader.Object(owner, key, &v) ? ColorSpecFields(reader, v) : fm_color_t{};
 }
 
-fm_color_t ReadColorSpec(CheckedSpecReader& reader, const Napi::Value& value, const char* key, bool kind_required) {
+fm_color_t ReadColorSpec(CheckedSpecReader& reader, const Napi::Value& value, const char* key) {
   Napi::Object v;
-  return reader.Object(value, key, &v) ? ColorSpecFields(reader, v, kind_required) : fm_color_t{};
+  return reader.Object(value, key, &v) ? ColorSpecFields(reader, v) : fm_color_t{};
 }
 
 }  // namespace formulon_node

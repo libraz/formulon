@@ -258,22 +258,6 @@
       "binding": "py"
     },
     {
-      "case": "Workbook.setThemeColors colors.colors[0].kind",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.setThemeColors colors.colors[0].kind",
-      "binding": "native"
-    },
-    {
-      "case": "Workbook.setThemeColors colors.colors[0].kind (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Workbook.setThemeColors colors.colors[0].kind (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Workbook.setThemeFonts fonts.majorEastAsian",
       "binding": "py"
     },

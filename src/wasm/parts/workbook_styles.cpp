@@ -195,7 +195,7 @@ void js_pull_font_record(const emscripten::val& record, std::string* name_storag
   flag("shadow", &out->has_shadow, &out->shadow);
   flag("condense", &out->has_condense, &out->condense);
   flag("extend", &out->has_extend, &out->extend);
-  out->color = js_pull_color_spec(record, "color", &reader, parent, /*kind_required=*/true);
+  out->color = js_pull_color_spec(record, "color", &reader, parent);
 }
 
 emscripten::val js_fill_record(const fm_fill_t& f) {
@@ -228,14 +228,13 @@ emscripten::val js_fill_record(const fm_fill_t& f) {
 
 /// Reads a fill record out of a JS object. `stops` owns the gradient stops
 /// for the duration of the C ABI call, which borrows the pointer.
-/// `kind_required` applies to every colour in the record.
 fm_fill_t js_pull_fill_record(const emscripten::val& record, std::vector<fm_gradient_stop_t>* stops,
-                              JsNarrowNumericReader& reader, std::string_view parent, bool kind_required) {
+                              JsNarrowNumericReader& reader, std::string_view parent) {
   const auto at = [&](const char* key) { return binding::field_path(parent, key); };
   fm_fill_t fr{};
   fr.pattern = reader.i32(record, "pattern", 0, at("pattern").c_str());
-  fr.foreground = js_pull_color_spec(record, "foreground", &reader, parent, kind_required);
-  fr.background = js_pull_color_spec(record, "background", &reader, parent, kind_required);
+  fr.foreground = js_pull_color_spec(record, "foreground", &reader, parent);
+  fr.background = js_pull_color_spec(record, "background", &reader, parent);
   const emscripten::val gradient = reader.object_value(record, "gradient", at("gradient").c_str());
   if (js_value_present(gradient)) {
     fr.has_gradient = 1;
@@ -254,7 +253,7 @@ fm_fill_t js_pull_fill_record(const emscripten::val& record, std::vector<fm_grad
         const emscripten::val item = reader.present_element(list, i, element.c_str());
         fm_gradient_stop_t stop{};
         stop.position = reader.number(item, "position", 0.0, binding::field_path(element, "position").c_str());
-        stop.color = js_pull_color_spec(item, "color", &reader, element, kind_required);
+        stop.color = js_pull_color_spec(item, "color", &reader, element);
         stops->push_back(stop);
       }
     }
@@ -510,7 +509,7 @@ uint32_t JsWorkbook::addFill(emscripten::val record) {
   return add_style_record(
       "WorkbookOoxml.addFill", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) {
-        fr = js_pull_fill_record(rec, &stops, reader, {}, /*kind_required=*/true);
+        fr = js_pull_fill_record(rec, &stops, reader, {});
       },
       [&](fm_workbook_t* handle, std::size_t* idx) { return add_indexed(fm_workbook_add_fill, handle, &fr, idx); });
 }
@@ -521,7 +520,7 @@ void JsWorkbook::setFill(uint32_t fill_index, emscripten::val record) {
   set_style_record(
       "WorkbookOoxml.setFill", record,
       [&](JsNarrowNumericReader& reader, const emscripten::val& rec) {
-        fr = js_pull_fill_record(rec, &stops, reader, {}, /*kind_required=*/true);
+        fr = js_pull_fill_record(rec, &stops, reader, {});
       },
       [&](fm_workbook_t* handle) { return fm_workbook_set_fill(handle, fill_index, &fr); });
 }
@@ -579,7 +578,7 @@ void pull_dxf(JsNarrowNumericReader& reader, const emscripten::val& rec, std::st
   emscripten::val fill = reader.object_value(rec, "fill", at("fill").c_str());
   if (js_value_present(fill)) {
     dxf.has_fill = 1;
-    dxf.fill = js_pull_fill_record(fill, &store.fill_stops, reader, at("fill"), /*kind_required=*/true);
+    dxf.fill = js_pull_fill_record(fill, &store.fill_stops, reader, at("fill"));
   }
 
   emscripten::val border = reader.object_value(rec, "border", at("border").c_str());
@@ -689,9 +688,8 @@ void format_enum(PatchReader& reader, const emscripten::val& owner, std::string_
 void format_color(PatchReader& reader, const emscripten::val& owner, std::string_view group, const char* key,
                   bool nullable, fm_patch_op_t* op, fm_color_t* value) {
   const std::string field = binding::field_path(group, key);
-  js_patch_value(reader, owner, key, field.c_str(), nullable, op, value, [&](const emscripten::val& v) {
-    return js_pull_color_spec_value(v, field.c_str(), &reader, /*kind_required=*/true);
-  });
+  js_patch_value(reader, owner, key, field.c_str(), nullable, op, value,
+                 [&](const emscripten::val& v) { return js_pull_color_spec_value(v, field.c_str(), &reader); });
 }
 
 /// The object under `owner[key]` when the patch gives one; false for an omitted key, and `null` is a type error.
@@ -734,7 +732,7 @@ void format_fill(PatchReader& reader, const emscripten::val& fill, std::vector<f
   format_color(reader, fill, g, "background", false, &p->background_op, &p->background);
   emscripten::val value;
   if (js_patch_begin(reader, fill, "gradient", "fill.gradient", true, &p->gradient_op, &value) && reader.ok()) {
-    *gradient = js_pull_fill_record(fill, stops, reader, g, /*kind_required=*/true);
+    *gradient = js_pull_fill_record(fill, stops, reader, g);
     p->gradient = gradient;
   }
 }

@@ -509,16 +509,15 @@ std::vector<fm_cell_rect_t> js_pull_range_array(const emscripten::val& array, co
 /// of `v[key]`. An absent object leaves `kind` at `FM_COLOR_KIND_NONE` (no
 /// colour). A supplied selector is authoritative; the binding does not
 /// resolve theme/indexed / auto colours. `parent` is the path of `v` under the
-/// call's record parameter (empty at the top level). With `kind_required`, a
-/// supplied object without a `kind` is refused as `<path>.kind is required`.
+/// call's record parameter (empty at the top level). A supplied object without
+/// a `kind`, or with a null one, is refused as `<path>.kind is required`.
 fm_color_t js_pull_color_spec(const emscripten::val& v, const char* key, JsNarrowNumericReader* reader,
-                              std::string_view parent, bool kind_required);
+                              std::string_view parent);
 
 /// `js_pull_color_spec` for a value already in hand; `field` is its path, which
 /// a rejection of it or of one of its members names. A missing value reads as
 /// `FM_COLOR_KIND_NONE`.
-fm_color_t js_pull_color_spec_value(const emscripten::val& value, const char* field, JsNarrowNumericReader* reader,
-                                    bool kind_required);
+fm_color_t js_pull_color_spec_value(const emscripten::val& value, const char* field, JsNarrowNumericReader* reader);
 
 /// Pulls a `{style, color}` border-side record out of `v`, defaulting every
 /// absent field to zero; `field` is its path.

@@ -445,6 +445,30 @@ describe('a record a getter returns is accepted by the matching setter', () => {
     });
   });
 
+  it('a scheme colour is an RGB colour with a kind, or the theme is left as it was', () => {
+    withSheet((_ws, wb) => {
+      const before = wb.getThemeColors().colors;
+      const scheme = (at, color) => Array.from({ length: 12 }, (_, i) => (i === at ? color : '#000000'));
+      const refuses = (colors, message) =>
+        assert.throws(() => wb.setThemeColors({ colors }), { name: 'TypeError', message });
+      for (const color of [{ argb: 0xffff0000 }, { kind: null, argb: 0xffff0000 }]) {
+        refuses(scheme(0, color), 'Workbook.setThemeColors colors.colors[0].kind is required');
+      }
+      refuses(
+        scheme(4, { kind: f.ColorKind.Theme, theme: 3 }),
+        'Workbook.setThemeColors colors.colors[4] must be an RGB colour',
+      );
+      refuses(scheme(4, { kind: f.ColorKind.Auto }), 'Workbook.setThemeColors colors.colors[4] must be an RGB colour');
+      refuses(
+        scheme(0, '#000000').slice(1),
+        'Workbook.setThemeColors colors.colors must be an array of 12 RGB colours',
+      );
+      assert.deepEqual(wb.getThemeColors().colors, before);
+      wb.setThemeColors({ colors: scheme(4, { kind: f.ColorKind.Rgb, argb: 0xff123456 }) });
+      assert.equal(wb.getThemeColors().colors[4] >>> 0, 0xff123456);
+    });
+  });
+
   it('a protection attribute on a flat cell XF key or of the wrong type is a TypeError', () => {
     withSheet((_ws, wb) => {
       const { ooxml } = wb;
