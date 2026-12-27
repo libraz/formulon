@@ -354,12 +354,13 @@ Value substitute_nth(const CompiledPattern& program, std::string_view subject, c
 // Array broadcast: runs `per_cell` once per text-coerced cell of `in`,
 // output shape = input shape. Error cells and failed coercions pass
 // through as the cell's error.
-template <typename PerCell>
-Value broadcast_over_text(const ArrayValue* in, Arena& arena, PerCell&& per_cell) {
+using TextCellFn = Value (*)(const void* ctx, std::string_view subject);
+
+Value broadcast_over_text(const ArrayValue* in, Arena& arena, TextCellFn per_cell, const void* ctx) {
   // Results are interned into the arena, so a subject only lives for its own cell.
   return map_array_with(
       *in,
-      [&per_cell](const Value& cell) -> Value {
+      [per_cell, ctx](const Value& cell) -> Value {
         if (cell.is_error()) {
           return cell;
         }
@@ -368,9 +369,16 @@ Value broadcast_over_text(const ArrayValue* in, Arena& arena, PerCell&& per_cell
           return Value::error(ErrorCode::Value);
         }
         const std::string subject = std::move(t);
-        return per_cell(std::string_view(subject));
+        return per_cell(ctx, std::string_view(subject));
       },
       arena);
+}
+
+template <typename PerCell>
+Value broadcast_over_text(const ArrayValue* in, Arena& arena, const PerCell& per_cell) {
+  return broadcast_over_text(
+      in, arena, [](const void* ctx, std::string_view subject) { return (*static_cast<const PerCell*>(ctx))(subject); },
+      &per_cell);
 }
 
 // Resolves the leading (text, pattern) pair every REGEX* function takes, in
