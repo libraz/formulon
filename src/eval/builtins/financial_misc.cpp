@@ -231,7 +231,7 @@ Value Rri(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // raw algebraic result).
 Value IsPmt(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   double v[4];
-  RETURN_IF_ERROR_WITH(read_required_numbers(args, "nnnn", v), Value::error);
+  RETURN_IF_ERROR_WITH(read_plain_numbers(args, 4, v), Value::error);
   const double rate = v[0];
   const double per = v[1];
   const double nper = v[2];

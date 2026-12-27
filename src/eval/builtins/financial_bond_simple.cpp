@@ -42,9 +42,10 @@ struct MaturityInterestArgs {
 
 // Reads `MaturityInterestArgs`; `#NUM!` unless issue < settlement < maturity
 // and rate >= 0. The amount's sign rule is the caller's.
-Expected<MaturityInterestArgs, ErrorCode> read_maturity_interest_args(const Value* args, std::uint32_t arity) {
+Expected<MaturityInterestArgs, ErrorCode> read_maturity_interest_args(const Value* args, std::uint32_t arity,
+                                                                      bool date1904) {
   double v[5];
-  RETURN_IF_ERROR(read_required_numbers(args, "dddnn", v));
+  RETURN_IF_ERROR(read_required_numbers(args, "dddnn", v, date1904));
   ASSIGN_OR_RETURN(auto basis, read_day_count_basis(args, arity, 5));
   if (v[2] >= v[0]) {
     return ErrorCode::Num;
@@ -123,7 +124,7 @@ Value PriceDisc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
 //   - basis not in {0, 1, 2, 3, 4}        ->  #NUM!
 //   - 1 + DSM * yld == 0 (degenerate)     ->  #NUM!
 Value PriceMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto parsed, read_maturity_interest_args(args, arity), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_maturity_interest_args(args, arity, date1904), Value::error);
   const double rate = parsed.rate;
   const double yld = parsed.amount;
   if (yld < 0.0) {
@@ -160,7 +161,7 @@ Value PriceMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
 //   - pr/100 + A * rate == 0           ->  #NUM!
 //   - DSM == 0                         ->  #NUM!
 Value YieldMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto parsed, read_maturity_interest_args(args, arity), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_maturity_interest_args(args, arity, date1904), Value::error);
   const double rate = parsed.rate;
   const double pr = parsed.amount;
   if (pr <= 0.0) {

@@ -193,13 +193,10 @@ Value irr_solve(const std::vector<double>& flows, double guess, bool guess_given
 //
 //   MIRR = POWER(-((A * F) / q) / B, 1 / (n - 1)) - 1
 //
-// with F = q^n the reinvestment growth factor after the walk. Returns NaN when
-// `flows` holds fewer than two values or the negative accumulator is zero.
-double mirr_closed_form(const std::vector<double>& flows, double finance_rate, double reinvest_rate) noexcept {
+// with F = q^n the reinvestment growth factor after the walk. `flows` holds two values or more. #DIV/0! when a flow
+// discounts by a zero factor (its rate is -1) or the negative accumulator is zero.
+Value mirr_closed_form(const std::vector<double>& flows, double finance_rate, double reinvest_rate) noexcept {
   const std::size_t n = flows.size();
-  if (n < 2) {
-    return std::numeric_limits<double>::quiet_NaN();
-  }
   const double q = 1.0 + reinvest_rate;
   const double p = 1.0 + finance_rate;
   double npv_pos = 0.0;
@@ -207,19 +204,23 @@ double mirr_closed_form(const std::vector<double>& flows, double finance_rate, d
   double pos_factor = 1.0;
   double neg_factor = 1.0;
   for (std::size_t i = 0; i < n; ++i) {
+    const double factor = flows[i] > 0.0 ? pos_factor : neg_factor;
+    if (flows[i] != 0.0 && factor == 0.0) {
+      return Value::error(ErrorCode::Div0);
+    }
     if (flows[i] > 0.0) {
-      npv_pos = npv_pos + flows[i] / pos_factor;
+      npv_pos = npv_pos + flows[i] / factor;
     } else if (flows[i] < 0.0) {
-      npv_neg = npv_neg + flows[i] / neg_factor;
+      npv_neg = npv_neg + flows[i] / factor;
     }
     pos_factor = pos_factor * q;
     neg_factor = neg_factor * p;
   }
   if (npv_neg == 0.0) {
-    return std::numeric_limits<double>::quiet_NaN();
+    return Value::error(ErrorCode::Div0);
   }
   const double base = (-((npv_pos * pos_factor) / q)) / npv_neg;
-  return financial_detail::excel_power(base, 1.0 / static_cast<double>(n - 1)) - 1.0;
+  return to_finite_value(financial_detail::excel_power(base, 1.0 / static_cast<double>(n - 1)) - 1.0);
 }
 
 // Reads one guess or rate value into `*out`: a blank cell is 0. `arg` is the
@@ -345,7 +346,7 @@ Value eval_mirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
 
   // The finance and reinvestment rates lift element by element.
   return lift_rates(call, 1U, kNoDefaults, /*analysis_toolpak=*/false, arena, registry, ctx, [&](const double* rates) {
-    return solvable ? to_finite_value(mirr_closed_form(flows, rates[0], rates[1])) : Value::error(ErrorCode::Div0);
+    return solvable ? mirr_closed_form(flows, rates[0], rates[1]) : Value::error(ErrorCode::Div0);
   });
 }
 
@@ -491,10 +492,10 @@ bool collect_xpairs(XFinKind which, const parser::AstNode& values_arg, const par
     }
     pairs.emplace_back(std::trunc(d_num.value()), v_num.value());
   }
-  // Excel rejects pre-1900 / negative serial dates; the oracle treats
-  // this as #NUM! for both functions.
+  // A negative date is #NUM! for both functions, and so is one past 9999-12-31, which no serial names.
+  const double last_date = date_time::max_date_serial(ctx.date1904());
   for (const auto& p : pairs) {
-    if (p.first < 0.0) {
+    if (p.first < 0.0 || p.first > last_date) {
       *out_err = Value::error(ErrorCode::Num);
       return false;
     }

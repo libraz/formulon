@@ -135,7 +135,7 @@ double accrint_periods(double issue, double first_interest, double settlement, i
 //   - basis not in {0, 1, 2, 3, 4}   ->  #NUM!
 Value Accrint(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
   double v[5];
-  RETURN_IF_ERROR_WITH(read_required_numbers(args, "dddnn", v), Value::error);
+  RETURN_IF_ERROR_WITH(read_required_numbers(args, "dddnn", v, date1904), Value::error);
   const double issue = std::trunc(v[0]);
   const double first_interest = std::trunc(v[1]);
   const double settlement = std::trunc(v[2]);
@@ -167,7 +167,7 @@ Value Accrint(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool dat
 //   - par <= 0                       ->  #NUM!
 //   - basis not in {0, 1, 2, 3, 4}   ->  #NUM!
 Value Accrintm(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto parsed, read_security_rate_args(args, arity), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_security_rate_args(args, arity, date1904), Value::error);
   const auto [issue, settlement, rate, par, basis] = parsed;
   ASSIGN_OR_RETURN_WITH(auto yf, yearfrac_for_basis(issue, settlement, basis, date1904), Value::error);
   return to_finite_value(par * rate * yf);

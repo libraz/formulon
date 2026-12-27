@@ -487,6 +487,16 @@ TEST(DecliningBalance, OutOfDomainIsNum) {
   }
 }
 
+TEST(BuiltinsMirr, DiscountingByAZeroFactorIsDiv0) {
+  for (const char* src : {"=MIRR({-100,50,-10,80},-1,0.1)", "=MIRR({-100,50,80},0.1,-1)"}) {
+    const Value v = formulon::test::EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Div0) << src;
+  }
+  // The first flow is undiscounted, so a finance rate of -1 is no division when no later flow is negative.
+  EXPECT_TRUE(formulon::test::EvalSource("=MIRR({-100,50,80},-1,0.1)").is_number());
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

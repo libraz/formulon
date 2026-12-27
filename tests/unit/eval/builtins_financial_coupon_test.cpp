@@ -473,6 +473,14 @@ TEST(BuiltinsCouponAnalysisToolPak, SettlementOrderOutranksFrequencyAndBasis) {
   EXPECT_EQ(error_of("=COUPDAYBS(1,\"x\",1/0)"), ErrorCode::Value);
 }
 
+TEST(FinancialCoupon1904, DatePastTheLastSerialOfTheSystemIsNum) {
+  EXPECT_TRUE(EvalSource1904("=COUPPCD(2956000,2957003,1)").is_number());
+  const Value v = EvalSource1904("=COUPPCD(2956000,2957004,1)");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Num);
+  EXPECT_TRUE(EvalSource("=COUPPCD(2958000,2958465,1)").is_number());
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

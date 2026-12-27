@@ -105,7 +105,7 @@ Expected<OddLastSchedule, ErrorCode> compute_odd_last_schedule(double settlement
 Expected<OddLastInputs, ErrorCode> read_odd_last_inputs(const Value* args, std::uint32_t arity,
                                                         bool slot4_must_be_positive, bool date1904) {
   double dates[3];
-  RETURN_IF_ERROR(read_required_numbers(args, "ddd", dates));
+  RETURN_IF_ERROR(read_required_numbers(args, "ddd", dates, date1904));
   const double settlement = dates[0];
   const double maturity = dates[1];
   const double last_interest = dates[2];

@@ -46,28 +46,36 @@ using builtins_detail::to_finite_value;
 // @limit: excel
 inline constexpr double kMaxDepreciationPeriods = static_cast<double>(::formulon::a1::kMaxRows);
 
-// Reads a required date argument, truncating toward zero. Dates outside
-// Excel's supported serial range [0, 2958465] (9999-12-31) are rejected as
-// `#NUM!` before coupon / day-count loops consume them.
-inline Expected<double, ErrorCode> read_financial_date(const Value* args, std::uint32_t index) {
+// Reads a required date argument, truncating toward zero. A serial below 0 or past 9999-12-31 in the workbook's date
+// system is `#NUM!` before coupon / day-count loops consume it.
+inline Expected<double, ErrorCode> read_financial_date(const Value* args, std::uint32_t index, bool date1904) {
   ASSIGN_OR_RETURN(auto raw, read_required_number(args, index));
   const double t = std::trunc(raw);
-  if (!std::isfinite(t) || t < 0.0 || t > date_time::kMaxSerial1900) {
+  if (!std::isfinite(t) || t < 0.0 || t > date_time::max_date_serial(date1904)) {
     return ErrorCode::Num;
   }
   return t;
 }
 
 // Reads `args[0..n)` into `out`, where `kinds` holds one character per slot:
-// 'n' for a plain number, 'd' for a financial date. All slots are read before
+// 'n' for a plain number, 'd' for a financial date of the `date1904` system. All slots are read before
 // the caller applies any domain check, and the left-most error wins.
-inline Expected<void, ErrorCode> read_required_numbers(const Value* args, const char* kinds, double* out) {
+inline Expected<void, ErrorCode> read_required_numbers(const Value* args, const char* kinds, double* out,
+                                                       bool date1904) {
   for (std::uint32_t i = 0; kinds[i] != '\0'; ++i) {
-    auto v = kinds[i] == 'd' ? read_financial_date(args, i) : read_required_number(args, i);
+    auto v = kinds[i] == 'd' ? read_financial_date(args, i, date1904) : read_required_number(args, i);
     if (!v) {
       return Expected<void, ErrorCode>::Err(v.error());
     }
     out[i] = v.value();
+  }
+  return Expected<void, ErrorCode>::Ok();
+}
+
+// `read_required_numbers` for `count` plain numbers.
+inline Expected<void, ErrorCode> read_plain_numbers(const Value* args, std::uint32_t count, double* out) {
+  for (std::uint32_t i = 0; i < count; ++i) {
+    ASSIGN_OR_RETURN(out[i], read_required_number(args, i));
   }
   return Expected<void, ErrorCode>::Ok();
 }
@@ -112,9 +120,10 @@ struct SecurityRateArgs {
 
 // Reads `SecurityRateArgs` from positions 0..4. `#NUM!` unless
 // `settlement < maturity` and both amounts are positive.
-inline Expected<SecurityRateArgs, ErrorCode> read_security_rate_args(const Value* args, std::uint32_t arity) {
+inline Expected<SecurityRateArgs, ErrorCode> read_security_rate_args(const Value* args, std::uint32_t arity,
+                                                                     bool date1904) {
   double v[4];
-  RETURN_IF_ERROR(read_required_numbers(args, "ddnn", v));
+  RETURN_IF_ERROR(read_required_numbers(args, "ddnn", v, date1904));
   ASSIGN_OR_RETURN(auto basis, read_day_count_basis(args, arity, 4));
   if (v[0] >= v[1]) {
     return ErrorCode::Num;
@@ -142,7 +151,7 @@ struct CouponBondTail {
 inline Expected<CouponBondTail, ErrorCode> read_coupon_bond_tail(const Value* args, std::uint32_t arity,
                                                                  std::uint32_t rate_index) {
   double v[3];
-  RETURN_IF_ERROR(read_required_numbers(args + rate_index, "nnn", v));
+  RETURN_IF_ERROR(read_plain_numbers(args + rate_index, 3, v));
   ASSIGN_OR_RETURN(auto frequency, read_coupon_frequency(args, rate_index + 3));
   ASSIGN_OR_RETURN(auto basis, read_day_count_basis(args, arity, rate_index + 4));
   if (v[0] < 0.0 || v[2] <= 0.0) {
@@ -227,7 +236,7 @@ struct SecurityRateSpan {
 // argument error precedes the basis error.
 inline Expected<SecurityRateSpan, ErrorCode> read_security_rate_span(const Value* args, std::uint32_t arity,
                                                                      bool date1904) {
-  ASSIGN_OR_RETURN(auto parsed, read_security_rate_args(args, arity));
+  ASSIGN_OR_RETURN(auto parsed, read_security_rate_args(args, arity, date1904));
   const SecurityRateArgs& a = parsed;
   ASSIGN_OR_RETURN(auto span, day_count_span(a.settlement, a.maturity, a.basis, date1904));
   return SecurityRateSpan{a.amount1, a.amount2, span};

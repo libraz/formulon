@@ -54,8 +54,8 @@ using financial_detail::payment_factor;
 using financial_detail::pmt_scalar;
 using financial_detail::ppmt_scalar;
 using financial_detail::read_optional_number;
+using financial_detail::read_plain_numbers;
 using financial_detail::read_required_number;
-using financial_detail::read_required_numbers;
 using financial_detail::to_finite_value;
 
 struct TvmArgs {
@@ -95,7 +95,7 @@ struct CumPaymentArgs {
 
 Expected<TvmArgs, ErrorCode> read_tvm_args(const Value* args, std::uint32_t arity) {
   double v[3];
-  RETURN_IF_ERROR(read_required_numbers(args, "nnn", v));
+  RETURN_IF_ERROR(read_plain_numbers(args, 3, v));
   ASSIGN_OR_RETURN(auto fourth, read_optional_number(args, arity, 3, 0.0));
   ASSIGN_OR_RETURN(auto type, read_optional_number(args, arity, 4, 0.0));
   return TvmArgs{v[0], v[1], v[2], fourth, normalize_type(type)};
@@ -109,7 +109,7 @@ Expected<RateArgs, ErrorCode> read_rate_args(const Value* args, std::uint32_t ar
 
 Expected<PaymentArgs, ErrorCode> read_payment_args(const Value* args, std::uint32_t arity) {
   double v[4];
-  RETURN_IF_ERROR(read_required_numbers(args, "nnnn", v));
+  RETURN_IF_ERROR(read_plain_numbers(args, 4, v));
   ASSIGN_OR_RETURN(auto fv, read_optional_number(args, arity, 4, 0.0));
   ASSIGN_OR_RETURN(auto type, read_optional_number(args, arity, 5, 0.0));
   return PaymentArgs{v[0], v[1], v[2], v[3], fv, normalize_type(type)};
@@ -118,7 +118,7 @@ Expected<PaymentArgs, ErrorCode> read_payment_args(const Value* args, std::uint3
 Expected<CumPaymentArgs, ErrorCode> read_cum_payment_args(const Value* args) {
   RETURN_IF_ERROR(builtins_detail::reject_bool_args(args, 6U));
   double v[6];
-  RETURN_IF_ERROR(read_required_numbers(args, "nnnnnn", v));
+  RETURN_IF_ERROR(read_plain_numbers(args, 6, v));
   if (v[5] != 0.0 && v[5] != 1.0) {
     return ErrorCode::Num;
   }
@@ -442,9 +442,6 @@ Value cum_payment_sum(const Value* args, bool principal) {
   ASSIGN_OR_RETURN_WITH(auto bounds, cum_period_bounds(input.start, input.end, nper), Value::error);
   const std::int64_t start_i = bounds.first;
   const std::int64_t end_i = bounds.second;
-  if (static_cast<double>(end_i - start_i) + 1.0 > financial_detail::kMaxDepreciationPeriods) {
-    return Value::error(ErrorCode::Num);
-  }
   return to_finite_value(cum_payment_closed(rate, nper, pv, static_cast<double>(start_i), static_cast<double>(end_i),
                                             input.type, principal));
 }

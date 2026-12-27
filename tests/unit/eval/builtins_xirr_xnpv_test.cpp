@@ -310,6 +310,15 @@ TEST(BuiltinsXirrAnalysisToolPak, OmittedGuessMatchesAbsentGuess) {
   EXPECT_EQ(omitted.as_number(), absent.as_number());
 }
 
+TEST(BuiltinsXnpvXirr, DatePastTheLastSerialIsNum) {
+  for (const char* src : {"=XNPV(0.1,{-100,110},{45000,2958466})", "=XIRR({-100,110},{45000,3000000})"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;
+  }
+  EXPECT_TRUE(EvalSource("=XNPV(0.1,{-100,110},{2958000,2958465})").is_number());
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

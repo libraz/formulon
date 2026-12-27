@@ -40,8 +40,8 @@ namespace formulon {
 namespace eval {
 namespace financial_detail {
 Expected<CouponBondInputs, ErrorCode> read_coupon_bond(const Value* args, std::uint32_t arity, bool date1904) {
-  ASSIGN_OR_RETURN(auto settlement, read_financial_date(args, 0));
-  ASSIGN_OR_RETURN(auto maturity, read_financial_date(args, 1));
+  ASSIGN_OR_RETURN(auto settlement, read_financial_date(args, 0, date1904));
+  ASSIGN_OR_RETURN(auto maturity, read_financial_date(args, 1, date1904));
   ASSIGN_OR_RETURN(auto tail, read_coupon_bond_tail(args, arity, 2));
   // Every domain check past the reads is `#NUM!`, so the tail reader's rate / redemption checks may run
   // ahead of the date ordering.

@@ -96,8 +96,8 @@ Expected<double, ErrorCode> compute_yield(const Value* args, std::uint32_t arity
     return ErrorCode::Num;
   }
   const std::int32_t n = cd.coupons_remaining;
-  auto settlement = read_financial_date(args, 0);
-  auto maturity = read_financial_date(args, 1);
+  auto settlement = read_financial_date(args, 0, date1904);
+  auto maturity = read_financial_date(args, 1, date1904);
   if (!settlement || !maturity) {
     return ErrorCode::Num;
   }

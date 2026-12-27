@@ -69,8 +69,8 @@ Expected<TBillArgs, ErrorCode> read_tbill_args(const Value* args, bool date1904)
   // than coercing TRUE/FALSE to 1/0. See the DEC2BIN precedent in
   // `engineering.cpp::convert_from_dec`.
   RETURN_IF_ERROR(builtins_detail::reject_bool_args(args, 3U));
-  ASSIGN_OR_RETURN(auto settlement, read_financial_date(args, 0));
-  ASSIGN_OR_RETURN(auto maturity, read_financial_date(args, 1));
+  ASSIGN_OR_RETURN(auto settlement, read_financial_date(args, 0, date1904));
+  ASSIGN_OR_RETURN(auto maturity, read_financial_date(args, 1, date1904));
   ASSIGN_OR_RETURN(auto value, read_required_number(args, 2));
   ASSIGN_OR_RETURN(auto dsm, t_bill_dsm(settlement, maturity, date1904));
   if (value <= 0.0) {

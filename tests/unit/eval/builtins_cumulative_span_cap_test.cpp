@@ -1,4 +1,4 @@
-// Work caps on the cumulative-term financial functions, and the HYPGEOM.DIST count bound.
+// Long spans of the cumulative financial functions, and the HYPGEOM.DIST count bound.
 
 #include "gtest/gtest.h"
 #include "util/test_eval_helpers.h"
@@ -47,16 +47,14 @@ TEST(HypgeomDistCumulative, SmallSpanStillSums) {
   EXPECT_LT(mid.as_number(), 1.0);
 }
 
-TEST(FinancialCumulative, CumipmtHugeSpanIsNum) {
-  const Value v = EvalSource("=CUMIPMT(0.01,1E15,1000,1,1E15,0)");
-  ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.as_error(), ErrorCode::Num);
-}
-
-TEST(FinancialCumulative, CumprincHugeSpanIsNum) {
-  const Value v = EvalSource("=CUMPRINC(0.01,1E15,1000,1,1E15,0)");
-  ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.as_error(), ErrorCode::Num);
+TEST(FinancialCumulative, HugeSpanAnswers) {
+  const Value principal = EvalSource("=CUMPRINC(0.01,1E15,1000,1,1E15,0)");
+  ASSERT_TRUE(principal.is_number());
+  EXPECT_NEAR(principal.as_number(), -1000.0, 1e-6);
+  // Every payment is 10, all but the principal of it interest.
+  const Value interest = EvalSource("=CUMIPMT(0.01,1E15,1000,1,1E15,0)");
+  ASSERT_TRUE(interest.is_number());
+  EXPECT_NEAR(interest.as_number() / -1e16, 1.0, 1e-9);
 }
 
 TEST(FinancialCumulative, NormalSpanUnchanged) {
@@ -75,6 +73,16 @@ TEST(HypgeomDistCumulative, HugeSpanStopsOnceTermsVanish) {
   const Value v = EvalSource("=HYPGEOM.DIST(500000000,1000000000,1000000000,2000000000,TRUE)");
   ASSERT_TRUE(v.is_number());
   EXPECT_NEAR(v.as_number(), 0.5, 1e-4);
+}
+
+TEST(FinancialCumulative, SpanLongerThanAWorksheetColumnAnswers) {
+  const Value interest = EvalSource("=CUMIPMT(0.000001,2000000,1000,1,2000000,0)");
+  const Value principal = EvalSource("=CUMPRINC(0.000001,2000000,1000,1,2000000,0)");
+  ASSERT_TRUE(interest.is_number());
+  ASSERT_TRUE(principal.is_number());
+  EXPECT_NEAR(principal.as_number(), -1000.0, 1e-6);
+  EXPECT_NEAR(interest.as_number() + principal.as_number(),
+              2000000.0 * EvalSource("=PMT(0.000001,2000000,1000)").as_number(), 1e-6);
 }
 
 }  // namespace

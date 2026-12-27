@@ -55,13 +55,13 @@ struct AmorArgs {
 
 Expected<DepreciationArgs4, ErrorCode> read_depreciation_args4(const Value* args) {
   double v[4];
-  RETURN_IF_ERROR(read_required_numbers(args, "nnnn", v));
+  RETURN_IF_ERROR(read_plain_numbers(args, 4, v));
   return DepreciationArgs4{v[0], v[1], v[2], v[3]};
 }
 
 Expected<VdbArgs, ErrorCode> read_vdb_args(const Value* args, std::uint32_t arity) {
   double v[5];
-  RETURN_IF_ERROR(read_required_numbers(args, "nnnnn", v));
+  RETURN_IF_ERROR(read_plain_numbers(args, 5, v));
   ASSIGN_OR_RETURN(auto factor, read_optional_number(args, arity, 5, 2.0));
   ASSIGN_OR_RETURN(auto no_switch, read_optional_number(args, arity, 6, 0.0));
   return VdbArgs{v[0], v[1], v[2], v[3], v[4], factor, no_switch != 0.0};
@@ -70,9 +70,10 @@ Expected<VdbArgs, ErrorCode> read_vdb_args(const Value* args, std::uint32_t arit
 // Reads the AMORDEGRC / AMORLINC arguments and applies their shared domain checks
 // (including basis 2 and a first period before the purchase date being #NUM!).
 // `salvage_may_equal_cost` admits a salvage equal to the cost (AMORDEGRC returns 0 there).
-Expected<AmorArgs, ErrorCode> read_amor_args(const Value* args, std::uint32_t arity, bool salvage_may_equal_cost) {
+Expected<AmorArgs, ErrorCode> read_amor_args(const Value* args, std::uint32_t arity, bool salvage_may_equal_cost,
+                                             bool date1904) {
   double v[6];
-  RETURN_IF_ERROR(read_required_numbers(args, "nddnnn", v));
+  RETURN_IF_ERROR(read_required_numbers(args, "nddnnn", v, date1904));
   ASSIGN_OR_RETURN(auto basis, read_day_count_basis(args, arity, 6));
   const double cost = v[0];
   const double salvage = v[3];
@@ -406,7 +407,8 @@ double amordegrc_first_period_fraction(double purchased, double first_period, in
 }
 
 Value Amordegrc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto parsed, read_amor_args(args, arity, /*salvage_may_equal_cost=*/true), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_amor_args(args, arity, /*salvage_may_equal_cost=*/true, date1904),
+                        Value::error);
   const double cost = parsed.cost;
   const double salvage = parsed.salvage;
   const double rate = parsed.rate;
@@ -472,7 +474,8 @@ Value Amordegrc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
 // Domain: same as AMORDEGRC minus the life-bucket rejection (AMORLINC
 // is valid for every positive rate); basis 2 and first_period < date_purchased are #NUM!.
 Value Amorlinc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto parsed, read_amor_args(args, arity, /*salvage_may_equal_cost=*/false), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto parsed, read_amor_args(args, arity, /*salvage_may_equal_cost=*/false, date1904),
+                        Value::error);
   const double cost = parsed.cost;
   const double salvage = parsed.salvage;
   const double rate = parsed.rate;
