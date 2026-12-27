@@ -264,6 +264,16 @@ TEST(RegexExtract, Mode1SingleMatchStillArray) {
   EXPECT_EQ(arr->cells[0].as_text(), "123");
 }
 
+TEST(RegexExtract, RowModesOverAnArrayOfTextsAreCalc) {
+  for (const char* source :
+       {"=REGEXEXTRACT({\"a1\";\"b2\"}, \"([a-z])(\\d)\", 1)", "=REGEXEXTRACT({\"a1\";\"b2\"}, \"([a-z])(\\d)\", 2)",
+        "=REGEXEXTRACT({\"a1\";\"b2\"}, \"([a-z])\\d\", 2)"}) {
+    const Value v = EvalSource(source);
+    ASSERT_TRUE(v.is_error()) << source << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::Calc) << source;
+  }
+}
+
 TEST(RegexExtract, Mode1NoMatchNA) {
   const Value v = EvalSource("=REGEXEXTRACT(\"abc def\", \"\\d+\", 1)");
   ASSERT_TRUE(v.is_error());

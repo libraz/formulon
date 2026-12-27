@@ -491,21 +491,17 @@ Value eval_regexextract_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return err;
   }
 
-  // For mode 1 a single match already yields an array — so
-  // running them in array context (per-cell broadcast) produces an
-  // array of arrays which Excel/Formulon do not represent.
-  // Mac Excel surfaces #CALC! in that situation; we follow suit by
-  // collapsing the broadcast to per-cell scalars only when the mode
-  // is 0 or 2 (both produce a single scalar / row), and rejecting
-  // arrays for mode 1.
-  const bool mode_yields_array = (mode == 1);
+  // Modes 1 (every match) and 2 (every group) answer a row per subject, so
+  // an array of subjects would nest arrays: #CALC!, as Mac Excel gives for
+  // mode 1.
+  const bool mode_yields_array = mode != 0;
 
   // Compile once for the whole call; every subject reuses the program.
   const CompiledPattern program(pattern, case_insensitive);
 
   // find_all is needed for mode 1; modes 0 and 2 want only the first match.
   auto per_subject = [&](std::string_view subject) -> Value {
-    KernelResult kr = regex_kernel(program, subject, /*find_all=*/mode_yields_array,
+    KernelResult kr = regex_kernel(program, subject, /*find_all=*/mode == 1,
                                    /*on_match_limit_returns_no_match=*/false);
     if (!kr.ok) {
       return kr.err;
