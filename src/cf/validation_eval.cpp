@@ -198,7 +198,7 @@ std::vector<std::string> inline_items(const std::string& formula) {
 }
 
 bool is_inline_list(const std::string& f) {
-  return f.size() >= 2U && f.front() == '"' && f.back() == '"';
+  return cf::helpers::is_quoted_text_literal(f);
 }
 
 /// VALUE's numeric phase; the active eval profile selects separators and full-width folding.

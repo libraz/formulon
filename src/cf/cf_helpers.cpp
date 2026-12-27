@@ -71,21 +71,34 @@ namespace formulon::cf::helpers {
 // Literal-operand helpers.
 // ---------------------------------------------------------------------------
 
+bool is_quoted_text_literal(std::string_view source) {
+  if (source.size() < 2U || source.front() != '"' || source.back() != '"') {
+    return false;
+  }
+  for (std::size_t i = 1; i + 1 < source.size(); ++i) {
+    if (source[i] == '"') {
+      if (i + 2 >= source.size() || source[i + 1] != '"') {
+        return false;
+      }
+      ++i;
+    }
+  }
+  return true;
+}
+
 std::optional<LiteralOperand> parse_literal(const std::string& source) {
   if (source.empty()) {
     return std::nullopt;
   }
 
   // Quoted text literal with `""` -> `"` unescape.
-  if (source.size() >= 2 && source.front() == '"' && source.back() == '"') {
+  if (is_quoted_text_literal(source)) {
     std::string out;
     out.reserve(source.size() - 2);
     for (std::size_t i = 1; i + 1 < source.size(); ++i) {
-      if (source[i] == '"' && i + 2 < source.size() && source[i + 1] == '"') {
-        out.push_back('"');
+      out.push_back(source[i]);
+      if (source[i] == '"') {
         ++i;
-      } else {
-        out.push_back(source[i]);
       }
     }
     return LiteralOperand::text(std::move(out));

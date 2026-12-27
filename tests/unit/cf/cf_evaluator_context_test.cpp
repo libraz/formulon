@@ -257,6 +257,20 @@ TEST(CFEvaluator, CellIsLiteralPathStillWorksThroughEvaluatorOverload) {
   EXPECT_FALSE(match_rule(r, Value::number(43.0), harness.context(At(0, 0), At(0, 0))));
 }
 
+TEST(CFEvaluator, CellIsQuotedOperandIsOneLiteralOnlyWhenItsInnerQuotesPairUp) {
+  CFEvalHarness harness;
+  CFRule r = MakeRule(RuleType::CellIs);
+  r.op = CellIsOperator::Equal;
+  // A concatenation that opens and closes with a quote is a formula: it compares with "ab".
+  r.formula1 = "\"a\"&\"b\"";
+  EXPECT_TRUE(match_rule(r, Value::text("ab"), harness.context(At(0, 0), At(0, 0))));
+  EXPECT_FALSE(match_rule(r, Value::text("a\"&\"b"), harness.context(At(0, 0), At(0, 0))));
+  // A doubled quote stays inside the literal.
+  r.formula1 = "\"a\"\"b\"";
+  EXPECT_TRUE(match_rule(r, Value::text("a\"b"), harness.context(At(0, 0), At(0, 0))));
+  EXPECT_FALSE(match_rule(r, Value::text("ab"), harness.context(At(0, 0), At(0, 0))));
+}
+
 TEST(CFEvaluator, CellIsReferenceShiftsWithTarget) {
   // CellIs with `A1` operand, anchor at A1, target at A2 → operand is A2.
   CFEvalHarness harness;

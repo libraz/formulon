@@ -1151,6 +1151,19 @@ TEST(ValidationEvalInline, NumbersCompareThroughDisplay) {
   EXPECT_TRUE(InlineValid("1234,3", Value::number(1234.0), "#,##0"));
 }
 
+TEST(ValidationEvalInline, QuotedSourceIsAnInlineListOnlyWhenItsInnerQuotesPairUp) {
+  // A concatenation that opens and closes with a quote is a formula source, not the list of a"&" and b.
+  Fixture concat;
+  concat.AddRule(Ty::kList, Op::kNone, false, "\"a\"&\",b\"");
+  EXPECT_FALSE(concat.Check(Text("a\"&\"")).valid);
+  EXPECT_FALSE(concat.Check(Text("b")).valid);
+  // A doubled quote stays inside the list item.
+  Fixture doubled;
+  doubled.AddRule(Ty::kList, Op::kNone, false, "\"a\"\"x,b\"");
+  EXPECT_TRUE(doubled.Check(Text("a\"x")).valid);
+  EXPECT_TRUE(doubled.Check(Text("b")).valid);
+}
+
 TEST(ValidationEvalInline, BooleanAndBlank) {
   EXPECT_TRUE(InlineValid("TRUE,FALSE", Value::boolean(true)));
   EXPECT_FALSE(InlineValid("TRUE,FALSE", Text("true")));
