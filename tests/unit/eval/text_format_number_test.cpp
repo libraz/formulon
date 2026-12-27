@@ -937,7 +937,10 @@ TEST(NumberFormatLocaleTag, SystemDateAndTime) {
   EXPECT_EQ(Render(kMarch5th2024 + 0.5, "[$-F800]"), "2024年3月5日 火曜日");
   EXPECT_EQ(Render(kMarch5th2024 + 0.5, "[$-x-sysdate]dddd"), "2024年3月5日 火曜日");
   EXPECT_EQ(Render(0.5, "[$-F400]"), "12:00:00");
-  EXPECT_EQ(StatusJaJp(-1.0, "[$-F800]"), FormatStatus::kValueError);
+  // Below zero there is no date, as for any date format.
+  EXPECT_EQ(StatusJaJp(-1.0, "[$-F800]"), FormatStatus::kOverflow);
+  EXPECT_EQ(StatusJaJp(-1.0, "[$-F400]"), FormatStatus::kOverflow);
+  EXPECT_EQ(StatusJaJp(-1.0, "yyyy/m/d"), FormatStatus::kOverflow);
 }
 
 std::string RenderWinJaJp(double value, std::string_view format) {

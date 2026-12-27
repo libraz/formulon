@@ -364,7 +364,7 @@ FormatStatus apply_format(double value, std::string_view format, std::string& ou
     // `[$-F800]` / `[$-F400]` show the value in the system's own date or time
     // form, whatever else the section holds (locale_tokens.text_system_date_tag).
     if (value < 0.0) {
-      return FormatStatus::kValueError;
+      return date1904 ? FormatStatus::kValueError : FormatStatus::kOverflow;
     }
     const ExcelProfile profile = eval::current_eval_profile();
     const std::string_view system = section.tag.system == number_format_detail::SystemFormat::kLongDate
