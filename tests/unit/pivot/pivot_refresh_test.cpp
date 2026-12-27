@@ -965,6 +965,37 @@ TEST(PivotRefresh, RemapDateGroupBoundsAndBoundaryLabelsFollowTheData) {
   EXPECT_EQ(group.group_items.back().as_text(), ">2026/3/2");
 }
 
+// A months group read without date bounds is still a date group: its base refreshes as a bounded one's does.
+TEST(PivotRefresh, MonthsGroupWithoutDateBoundsRefreshesItsBaseAsADateGroup) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  const auto refreshed_base_items = [](bool bounded) {
+    PivotCache old;
+    old.set_cache_id(kCacheId);
+    old.mutable_fields().push_back(PivotCacheField{"Date", {}});
+    PivotCacheField months;
+    months.name = "Months";
+    months.is_database_field = false;
+    months.field_group = pivot::FieldGroup{};
+    months.field_group->base = 0U;
+    months.field_group->kind = pivot::GroupKind::Range;
+    months.field_group->range.by = pivot::GroupBy::Months;
+    if (bounded) {
+      months.field_group->range.is_date = true;
+      months.field_group->range.start_date = "2026-01-01T00:00:00";
+      months.field_group->range.end_date = "2026-03-02T00:00:00";
+    }
+    for (const char* label : {"<2026/1/1", "1月", ">2026/3/2"}) {
+      months.field_group->group_items.push_back(Value::text(label));
+    }
+    old.mutable_fields().push_back(std::move(months));
+    const RefreshPlan plan =
+        Build(old, Source({"Date"}, {{Value::number(kJan1)}, {Value::number(kMar1)}}, {{true}, {true}}),
+              Context({false, true}));
+    return plan.cache.fields()[0].shared_items.size();
+  };
+  EXPECT_EQ(refreshed_base_items(false), refreshed_base_items(true));
+}
+
 // A Date field grouped by `by` (`interval` days a bucket) over 2024-01-15..2024-07-23, with `labels` as its items.
 PivotCache RangeGroupedDateCache(pivot::GroupBy by, double interval, std::vector<const char*> labels) {
   PivotCache old;

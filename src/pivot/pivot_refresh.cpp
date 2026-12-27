@@ -481,7 +481,7 @@ std::vector<bool> fields_keeping_shared_items(const std::vector<PivotCacheField>
     shared[i] = shared[i] || flag_at(context.axis_fields, i) || any_set(old_fields[i].shared_item_is_calculated);
     const std::optional<FieldGroup>& group = old_fields[i].field_group;
     const bool keeps_base_items = group.has_value() && (group->kind == GroupKind::Discrete ||
-                                                        (group->kind == GroupKind::Range && !group->range.is_date));
+                                                        (group->kind == GroupKind::Range && !is_date_range(*group)));
     if (keeps_base_items && group->base.has_value() && *group->base < old_count) {
       shared[*group->base] = true;
     }
