@@ -60,14 +60,15 @@ bool StyledColumnCrossesEveryRow(const SheetLayout& layout, const CellStyleSaveP
 /// Whether a save writes `layout`'s row style (`customFormat`, BrtRowHdr
 /// fGhostDirty and iStyleRef): any style the plan does not collapse into xf 0,
 /// and a collapsed one only where `styled_column_crosses`
-/// (`StyledColumnCrossesEveryRow`).
-bool RowStyleIsWritten(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses);
+/// (`StyledColumnCrossesEveryRow`) or, under `zero_height`, on a visible row.
+bool RowStyleIsWritten(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses,
+                       bool zero_height);
 
-/// Whether `layout` states anything a row writes: a height, hidden, an outline
-/// level, collapsed, the phonetic flag or a written row style. A row with no
-/// written cell is written only when this holds or, under `zeroHeight`, when
-/// it is visible.
-bool RowLayoutIsStated(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses);
+/// Whether a row with no written cell is still written for `layout`: a height,
+/// a custom height, hidden, an outline level, collapsed or a written row style,
+/// or, under `zero_height`, a visible row. The phonetic flag alone is not.
+bool RowWrittenWithoutCells(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses,
+                            bool zero_height);
 
 /// An inclusive cell rectangle.
 struct SheetDimension {

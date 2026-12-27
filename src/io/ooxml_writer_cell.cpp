@@ -46,6 +46,7 @@
 #include "io/shared_formula_groups.h"
 #include "io/stored_cell_error.h"
 #include "io/xlsb/ptg_writer.h"
+#include "io/xlsb/sheet_properties_records.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "parser/ast.h"
@@ -638,11 +639,12 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
 // override field is emitted only when it differs from the OOXML
 // default (height -> none, hidden -> "0", outlineLevel -> 0); `hidden="0"`
 // is never written. Excel emits `customHeight="1"` only for an explicit
-// override, so an auto height stays auto across a save. `default_observable`
+// override, so an auto height stays auto across a save; a custom height with
+// no height of its own states the sheet's default height. `default_observable`
 // says a column style crosses the row, so a row style equal to xf 0 still
 // differs from what the row would show without it.
 void AppendRowOverrideAttrs(std::string& out, const RowLayout& layout, const CellStyleSavePlan* style_plan,
-                            bool default_observable) {
+                            bool default_observable, const SheetFormatDefaults& defaults) {
   if (layout.has_height || layout.height > 0.0) {
     out.append(" ht=\"");
     // Shortest round-trip spelling, the same one cell values use: a
@@ -653,6 +655,11 @@ void AppendRowOverrideAttrs(std::string& out, const RowLayout& layout, const Cel
     if (layout.custom_height) {
       emit_xsd_bool_attr(out, "customHeight", true);
     }
+  } else if (layout.custom_height) {
+    out.append(" ht=\"");
+    append_xml_number(out, static_cast<double>(xlsb::default_row_height_twips(defaults)) / kTwipsPerPoint);
+    out.append("\"");
+    emit_xsd_bool_attr(out, "customHeight", true);
   }
   if (layout.hidden) {
     emit_xsd_bool_attr(out, "hidden", true);
@@ -667,7 +674,7 @@ void AppendRowOverrideAttrs(std::string& out, const RowLayout& layout, const Cel
   if (layout.show_phonetic) {
     emit_xsd_bool_attr(out, "ph", true);
   }
-  if (RowStyleIsWritten(layout, style_plan, default_observable)) {
+  if (RowStyleIsWritten(layout, style_plan, default_observable, defaults.zero_height)) {
     // OOXML row style is effective only with customFormat=1, which alone
     // reads as xf 0; Excel omits `s` for xf 0. A style equal to xf 0 is
     // written only where a column style crosses the row, as customFormat alone.
@@ -686,8 +693,8 @@ void AppendRowOverrideAttrs(std::string& out, const RowLayout& layout, const Cel
 // ascending; a phantom wins over a stored entry in the same column. When
 // `override_attrs` is non-empty it is appended to the `<row>` start-tag (between `r="N"` and the closing `>`), allowing
 // the caller to merge per-row layout overrides without reshaping the body. When the row body collapses to nothing but
-// `override_attrs` is non-empty, an empty self-closing `<row r="N" .../>` is still emitted so the override survives the
-// round-trip. `keep_empty_row` forces that bare element even with no attributes, for a visible row under `zeroHeight`;
+// `keep_empty_row` holds (`RowWrittenWithoutCells`), an empty self-closing `<row r="N" .../>` is still emitted so the
+// override survives the round-trip, attributes or not;
 // `implicit_hidden` adds `hidden="1"` to a written row that has no override under `zeroHeight`.
 // `recalc_marks` is this sheet's `Workbook::saved_recalc_marks`, null for none.
 bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const RowCells& row_cells,
@@ -785,7 +792,7 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
     ++entry;
   }
   if (out.size() == body_start) {
-    if (override_attrs.empty() && !keep_empty_row) {
+    if (!keep_empty_row) {
       out.resize(row_start);
       return false;
     }
@@ -806,14 +813,17 @@ bool StyledColumnCrossesEveryRow(const SheetLayout& layout, const CellStyleSaveP
   });
 }
 
-bool RowStyleIsWritten(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses) {
-  return layout.has_style &&
-         (styled_column_crosses || !(style_plan != nullptr && style_plan->collapsed_to_default(layout.style_xf)));
+bool RowStyleIsWritten(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses,
+                       bool zero_height) {
+  return layout.has_style && (styled_column_crosses || (zero_height && !layout.hidden) ||
+                              !(style_plan != nullptr && style_plan->collapsed_to_default(layout.style_xf)));
 }
 
-bool RowLayoutIsStated(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses) {
-  return layout.has_height || layout.height > 0.0 || layout.hidden || layout.outline_level != 0U || layout.collapsed ||
-         layout.show_phonetic || RowStyleIsWritten(layout, style_plan, styled_column_crosses);
+bool RowWrittenWithoutCells(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses,
+                            bool zero_height) {
+  return layout.has_height || layout.height > 0.0 || layout.custom_height || layout.hidden ||
+         layout.outline_level != 0U || layout.collapsed || (zero_height && !layout.hidden) ||
+         RowStyleIsWritten(layout, style_plan, styled_column_crosses, zero_height);
 }
 
 bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
@@ -865,10 +875,9 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
   }
   const SheetLayout& layout = sheet.layout();
   const bool default_observable = StyledColumnCrossesEveryRow(layout, style_plan);
+  const bool zero_height = sheet.format_defaults().zero_height;
   for (const RowLayout& entry : layout.row_overrides) {
-    // A row whose only override is a style written as xf 0 is not written, unless a styled column crosses it.
-    const bool style_only = entry.has_style && !RowLayoutIsStated(entry, style_plan, default_observable);
-    if (entry.row < Sheet::kMaxRows && !style_only) {
+    if (entry.row < Sheet::kMaxRows && RowWrittenWithoutCells(entry, style_plan, default_observable, zero_height)) {
       widen(rows, entry.row, entry.row);
     }
   }
@@ -945,36 +954,34 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
   const SharedRoles shared_roles = CollectSharedRoles(sheet, name_shapes, host);
   MergedCellIndex merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
   const bool default_observable = StyledColumnCrossesEveryRow(sheet.layout(), style_plan);
+  const SheetFormatDefaults& format_defaults = sheet.format_defaults();
+  const bool zero_height = format_defaults.zero_height;
   for (std::uint32_t row : row_indices) {
     std::string override_attrs;
-    const bool zero_height = sheet.format_defaults().zero_height;
     const RowLayout* row_layout = find_row_override(sheet.layout(), row);
-    if (row_layout != nullptr) {
-      AppendRowOverrideAttrs(override_attrs, *row_layout, style_plan, default_observable);
-    }
     // Under zeroHeight a present row is visible unless it says otherwise; an entry-less row is hidden.
-    const bool keep_empty_row = zero_height && row_layout != nullptr && !row_layout->hidden;
-    bool implicit_hidden = zero_height && row_layout == nullptr;
+    const bool implicit_hidden = zero_height && row_layout == nullptr;
     auto cells_it = rows_map.find(row);
     const RowCells& row_cells = (cells_it != rows_map.end()) ? cells_it->second : kEmptyRow;
     const auto phantoms_it = phantom_cols.find(row);
     const RowEmitPlan plan = row_emit_plan(sheet, row, row_cells, phantoms_it != phantom_cols.end(), style_plan,
                                            merged_cells.empty() ? nullptr : &merged_cells.spans(row));
+    // The row's explicit defaults become its own xf-0 row format.
+    RowLayout converted;
     if (plan.as_row_format) {
-      // The row's explicit defaults become its own xf-0 row format.
-      RowLayout converted;
       if (row_layout != nullptr) {
         converted = *row_layout;
-      } else {
-        converted.hidden = zero_height;
       }
       converted.row = row;
       converted.has_style = true;
       converted.style_xf = 0U;
-      override_attrs.clear();
-      AppendRowOverrideAttrs(override_attrs, converted, style_plan, default_observable);
-      implicit_hidden = false;
+      row_layout = &converted;
     }
+    if (row_layout != nullptr) {
+      AppendRowOverrideAttrs(override_attrs, *row_layout, style_plan, default_observable, format_defaults);
+    }
+    const bool keep_empty_row =
+        row_layout != nullptr && RowWrittenWithoutCells(*row_layout, style_plan, default_observable, zero_height);
     AppendRowXml(out, sheet, row, row_cells, plan.runs,
                  phantoms_it != phantom_cols.end() ? phantoms_it->second : kNoPhantoms, override_attrs, keep_empty_row,
                  implicit_hidden, shared_strings, dynamic_array_cm_index, name_shapes, host, excel_host,

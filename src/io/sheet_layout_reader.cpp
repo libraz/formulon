@@ -209,8 +209,9 @@ void ApplyRowOverrides(const pugi::xml_node& worksheet, SheetLayout& layout, boo
     const bool has_height = ht_attr && parse_xsd_nonneg_double(attr_str(row, "ht"), &height);
     const bool show_phonetic = read_xsd_bool(row, "ph", false);
     const bool collapsed = read_xsd_bool(row, "collapsed", false);
-    if (!has_height && !hidden_attr && !outline_attr && !custom_format && !show_phonetic && !collapsed &&
-        !default_hidden) {
+    const bool custom_height = read_xsd_bool(row, "customHeight", false);
+    if (!has_height && !custom_height && !hidden_attr && !outline_attr && !custom_format && !show_phonetic &&
+        !collapsed && !default_hidden) {
       continue;
     }
     if (!r_attr) {
@@ -228,10 +229,10 @@ void ApplyRowOverrides(const pugi::xml_node& worksheet, SheetLayout& layout, boo
     entry.row = r_v - 1U;
     entry.show_phonetic = show_phonetic;
     entry.collapsed = collapsed;
+    entry.custom_height = custom_height;
     if (has_height) {
       entry.height = height;
       entry.has_height = true;
-      entry.custom_height = read_xsd_bool(row, "customHeight", false);
     }
     if (hidden_attr) {
       entry.hidden = read_xsd_bool(row, "hidden", false);

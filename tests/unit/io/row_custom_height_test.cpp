@@ -1,9 +1,10 @@
 // Row height provenance: an explicit (custom) height is distinct from an auto
 // height that only caches `ht`, in OOXML (`customHeight`) and XLSB
-// (`BrtRowHdr` fUnsynced).
+// (`BrtRowHdr` fUnsynced). Also which rows without cells a save writes.
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -11,6 +12,8 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
+#include "io/xlsb/record.h"
+#include "io/xlsb/sheet_record_flags.h"
 #include "io/xlsb/writer.h"
 #include "sheet.h"
 #include "sheet_layout.h"
@@ -213,6 +216,166 @@ TEST(RowCustomHeight, PresentRowsUnderZeroHeightLoadVisible) {
     const RowLayout* found = FindRow(back, row);
     EXPECT_TRUE(found == nullptr || found->hidden) << row;
   }
+}
+
+constexpr std::string_view kNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+// xf k carries built-in number format k (k = 1..4); xf 5 equals xf 0.
+constexpr std::string_view kCellXfs =
+    "<cellXfs count=\"6\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+    "<xf numFmtId=\"1\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>"
+    "<xf numFmtId=\"2\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>"
+    "<xf numFmtId=\"3\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>"
+    "<xf numFmtId=\"4\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>"
+    "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>";
+constexpr std::string_view kDefaultRowHeight20 = "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"20\"/>";
+constexpr std::string_view kZeroHeight =
+    "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"20\" zeroHeight=\"1\"/>";
+constexpr std::string_view kA1B2 =
+    "<row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c></row>"
+    "<row r=\"2\"><c r=\"A2\"><v>3</v></c><c r=\"B2\"><v>4</v></c></row>";
+
+// A one-sheet package whose worksheet holds `format_pr` and `rows` as written, its cell formats `kCellXfs`.
+std::vector<std::uint8_t> RowBook(std::string_view format_pr, std::string_view rows) {
+  auto saved = Workbook::create().save();
+  EXPECT_TRUE(static_cast<bool>(saved));
+  if (!saved) {
+    return {};
+  }
+  std::string styles;
+  EXPECT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/styles.xml", &styles));
+  constexpr std::string_view kEnd = "</cellXfs>";
+  const std::size_t first = styles.find("<cellXfs");
+  const std::size_t last = styles.find(kEnd);
+  if (first == std::string::npos || last == std::string::npos) {
+    ADD_FAILURE() << styles;
+    return {};
+  }
+  styles.replace(first, last + kEnd.size() - first, kCellXfs);
+  const std::string sheet = std::string("<worksheet xmlns=\"")
+                                .append(kNs)
+                                .append("\"><dimension ref=\"A1\"/>")
+                                .append(format_pr)
+                                .append("<sheetData>")
+                                .append(rows)
+                                .append("</sheetData></worksheet>");
+  return test::replace_parts(test::span_of(saved.value()), {{"xl/styles.xml", styles}, {kSheetPart, sheet}});
+}
+
+Workbook Load(const std::vector<std::uint8_t>& pkg) {
+  auto loaded = io::read_ooxml(test::span_of(pkg));
+  EXPECT_TRUE(static_cast<bool>(loaded)) << (loaded ? "" : loaded.error().message);
+  return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
+}
+
+std::string SavedSheetXml(const Workbook& wb) {
+  auto saved = io::write_ooxml(wb);
+  EXPECT_TRUE(static_cast<bool>(saved));
+  std::string xml;
+  if (saved) {
+    EXPECT_TRUE(test::extract_part(test::span_of(saved.value()), kSheetPart, &xml));
+  }
+  return xml;
+}
+
+struct XlsbRowHeader {
+  std::uint32_t row = 0;
+  std::uint16_t twips = 0;
+  std::uint8_t flags = 0;  // flags2: hidden, collapsed, fUnsynced, fGhostDirty
+};
+
+struct XlsbSheetRows {
+  std::vector<XlsbRowHeader> headers;
+  std::uint32_t dim_first_row = 0;
+  std::uint32_t dim_last_row = 0;
+};
+
+// The row headers and the `BrtWsDim` rows of `wb` saved as `.xlsb`.
+XlsbSheetRows SavedXlsbRows(const Workbook& wb) {
+  XlsbSheetRows out;
+  auto saved = io::xlsb::write_xlsb(wb);
+  EXPECT_TRUE(static_cast<bool>(saved));
+  std::string body;
+  if (!saved || !test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.bin", &body)) {
+    ADD_FAILURE() << "no sheet1.bin";
+    return out;
+  }
+  io::ByteSpan cursor{reinterpret_cast<const std::uint8_t*>(body.data()), body.size()};
+  while (cursor.size > 0U) {
+    auto rec = io::xlsb::read_record(cursor);
+    if (!rec) {
+      ADD_FAILURE() << rec.error().message;
+      break;
+    }
+    const io::ByteSpan p = rec.value().payload;
+    if (rec.value().type == static_cast<std::uint16_t>(io::xlsb::XlsbRecordType::BrtRowHdr) && p.size >= 12U) {
+      out.headers.push_back(XlsbRowHeader{io::xlsb::load_u32(p.data), io::xlsb::load_u16(p.data + 8), p.data[11]});
+    } else if (rec.value().type == static_cast<std::uint16_t>(io::xlsb::XlsbRecordType::BrtWsDim) && p.size >= 8U) {
+      out.dim_first_row = io::xlsb::load_u32(p.data);
+      out.dim_last_row = io::xlsb::load_u32(p.data + 4);
+    }
+  }
+  return out;
+}
+
+const XlsbRowHeader* FindHeader(const XlsbSheetRows& rows, std::uint32_t row) {
+  for (const XlsbRowHeader& header : rows.headers) {
+    if (header.row == row) {
+      return &header;
+    }
+  }
+  return nullptr;
+}
+
+TEST(RowWrittenWithoutCells, PhoneticFlagAloneDoesNotWriteTheRow) {
+  const Workbook wb =
+      Load(RowBook(kDefaultRowHeight20, "<row r=\"3\" ph=\"1\"/><row r=\"5\"><c r=\"A5\"><v>1</v></c></row>"));
+  const std::string xml = SavedSheetXml(wb);
+  EXPECT_EQ(xml.find("<row r=\"3\""), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<dimension ref=\"A5\"/>"), std::string::npos) << xml;
+  const XlsbSheetRows xlsb = SavedXlsbRows(wb);
+  EXPECT_EQ(FindHeader(xlsb, 2U), nullptr);
+  EXPECT_EQ(xlsb.dim_first_row, 4U);
+  EXPECT_EQ(xlsb.dim_last_row, 4U);
+}
+
+TEST(RowWrittenWithoutCells, CustomHeightAloneStatesTheDefaultHeight) {
+  const std::vector<std::uint8_t> pkg =
+      RowBook(kDefaultRowHeight20, std::string(kA1B2).append("<row r=\"7\" customHeight=\"1\"/>"));
+  auto sax = io::internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(pkg), 0U);
+  ASSERT_TRUE(sax.has_value());
+  const RowLayout* sax_row = FindRow(sax.value().workbook, 6U);
+  ASSERT_NE(sax_row, nullptr);
+  EXPECT_TRUE(sax_row->custom_height);
+  EXPECT_FALSE(sax_row->has_height);
+  const Workbook wb = Load(pkg);
+  const RowLayout* row = FindRow(wb, 6U);
+  ASSERT_NE(row, nullptr);
+  EXPECT_TRUE(row->custom_height);
+  EXPECT_FALSE(row->has_height);
+
+  const std::string xml = SavedSheetXml(wb);
+  EXPECT_NE(xml.find("<row r=\"7\" ht=\"20\" customHeight=\"1\"/>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<dimension ref=\"A1:B7\"/>"), std::string::npos) << xml;
+  const XlsbSheetRows xlsb = SavedXlsbRows(wb);
+  const XlsbRowHeader* header = FindHeader(xlsb, 6U);
+  ASSERT_NE(header, nullptr);
+  EXPECT_EQ(header->twips, 400U);
+  EXPECT_EQ(header->flags, io::xlsb::kRowUnsynced);
+  EXPECT_EQ(xlsb.dim_first_row, 0U);
+  EXPECT_EQ(xlsb.dim_last_row, 6U);
+}
+
+TEST(RowWrittenWithoutCells, RowStyleEqualToDefaultIsWrittenOnZeroHeightSheet) {
+  const Workbook wb = Load(RowBook(kZeroHeight, "<row r=\"6\" s=\"5\" customFormat=\"1\"/>"));
+  const std::string xml = SavedSheetXml(wb);
+  EXPECT_NE(xml.find("<row r=\"6\" customFormat=\"1\"/>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<dimension ref=\"A6\"/>"), std::string::npos) << xml;
+  const XlsbSheetRows xlsb = SavedXlsbRows(wb);
+  const XlsbRowHeader* header = FindHeader(xlsb, 5U);
+  ASSERT_NE(header, nullptr);
+  EXPECT_EQ(header->flags, io::xlsb::kRowGhostDirty);
+  EXPECT_EQ(xlsb.dim_first_row, 5U);
+  EXPECT_EQ(xlsb.dim_last_row, 5U);
 }
 
 }  // namespace

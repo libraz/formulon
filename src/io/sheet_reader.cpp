@@ -764,9 +764,9 @@ Expected<void, Error> SaxOnSheetFormatTrampoline(void* user_data, std::string_vi
 
 // Captures per-row overrides on the SAX path, mirroring the DOM
 // `ApplyRowOverrides`: a row contributes a `RowLayout` when it carries
-// `ht`, `hidden`, `outlineLevel`, or effective `customFormat=1` style
-// metadata. `customHeight` alone does not, matching the DOM path. Under
-// `zeroHeight` every present row contributes, as a visible entry.
+// `ht`, `customHeight`, `hidden`, `outlineLevel`, `ph`, `collapsed`, or
+// effective `customFormat=1` style metadata. Under `zeroHeight` every present
+// row contributes, as a visible entry.
 Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& rec) {
   auto* st = static_cast<SaxApplyState*>(user_data);
   const bool custom_format = !rec.custom_format.empty() && parse_xsd_bool(rec.custom_format, false);
@@ -774,9 +774,10 @@ Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& 
   const bool has_height = parse_xsd_nonneg_double(rec.ht, &height);
   const bool show_phonetic = parse_xsd_bool(rec.ph, false);
   const bool collapsed = parse_xsd_bool(rec.collapsed, false);
+  const bool custom_height = parse_xsd_bool(rec.custom_height, false);
   const bool default_hidden = st->workbook->sheet(st->sheet_index).format_defaults().zero_height;
-  if (!has_height && rec.hidden.empty() && rec.outline_level.empty() && !custom_format && !show_phonetic &&
-      !collapsed && !default_hidden) {
+  if (!has_height && !custom_height && rec.hidden.empty() && rec.outline_level.empty() && !custom_format &&
+      !show_phonetic && !collapsed && !default_hidden) {
     return Expected<void, Error>::Ok();
   }
   if (rec.row_1based < 1U) {
@@ -786,10 +787,10 @@ Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& 
   entry.row = rec.row_1based - 1U;
   entry.show_phonetic = show_phonetic;
   entry.collapsed = collapsed;
+  entry.custom_height = custom_height;
   if (has_height) {
     entry.height = height;
     entry.has_height = true;
-    entry.custom_height = parse_xsd_bool(rec.custom_height, false);
   }
   if (!rec.hidden.empty()) {
     entry.hidden = parse_xsd_bool(rec.hidden, false);

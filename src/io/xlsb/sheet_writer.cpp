@@ -135,7 +135,8 @@ void AddColToSpans(std::vector<ColSpan>& spans, std::uint32_t col) {
 void EmitRowHeader(std::vector<std::uint8_t>& dst, std::uint32_t row, const RowLayout* layout, bool default_hidden,
                    std::uint16_t default_twips, const std::vector<ColSpan>& spans, const CellStyleSavePlan* style_plan,
                    bool styled_column_crosses) {
-  const bool style_written = layout != nullptr && RowStyleIsWritten(*layout, style_plan, styled_column_crosses);
+  const bool style_written =
+      layout != nullptr && RowStyleIsWritten(*layout, style_plan, styled_column_crosses, default_hidden);
   std::vector<std::uint8_t> p;
   emit_u32(p, row);
   emit_u32(p, style_written ? saved_cell_xf(style_plan, layout->style_xf) : 0U);  // iStyleRef
@@ -631,9 +632,8 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     if (row_phantoms != nullptr) {
       any = any || !row_phantoms->empty();
     }
-    // A row without written cells is written only for a layout it states, or, under zeroHeight, as a visible row.
-    if (!any && (row_layout == nullptr || (!RowLayoutIsStated(*row_layout, style_plan, styled_column_crosses) &&
-                                           !(zero_height && !row_layout->hidden)))) {
+    if (!any && (row_layout == nullptr ||
+                 !RowWrittenWithoutCells(*row_layout, style_plan, styled_column_crosses, zero_height))) {
       continue;
     }
 
