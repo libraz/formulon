@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -29,6 +30,16 @@ class FunctionRegistry;
 // (`sheet`, `row`, `col`): `#SPILL!` when the cell is a blocked spill anchor,
 // `#REF!` when it is no anchor at all.
 ErrorCode spill_read_failure_code(const Sheet& sheet, std::uint32_t row, std::uint32_t col);
+
+// Reads the spill region anchored at (`sheet`, `row`, `col`) into `cells`
+// (appended, row-major) and its extent into `*rows` / `*cols` when non-null,
+// re-homing Text payloads into `arena`. An empty `sheet` means the context's
+// current sheet. On failure returns false with `*err` set to `#NAME?` (no
+// current sheet), `#REF!` (unknown sheet or off-grid anchor) or
+// `spill_read_failure_code`.
+bool read_spill_at_anchor(std::string_view sheet, std::uint32_t row, std::uint32_t col, Arena& arena,
+                          const FunctionRegistry& registry, const EvalContext& ctx, std::vector<Value>& cells,
+                          std::uint32_t* rows, std::uint32_t* cols, ErrorCode* err);
 
 // Resolves the spill region anchored at (`sheet`, `row`, `col`) and
 // copies it into a fresh `ArrayValue` allocated from `arena`. An empty

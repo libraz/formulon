@@ -299,36 +299,9 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       *out_err_code = unresolved.as_error();
       return false;
     }
-    const Sheet* current = ctx.current_sheet();
-    if (current == nullptr) {
-      *out_err_code = ErrorCode::Name;
-      return false;
-    }
-    const Sheet* target = current;
-    if (!anchor_sheet.empty()) {
-      const Workbook* wb = ctx.workbook();
-      if (wb == nullptr) {
-        *out_err_code = ErrorCode::Ref;
-        return false;
-      }
-      target = wb->sheet_by_name(anchor_sheet);
-      if (target == nullptr) {
-        *out_err_code = ErrorCode::Ref;
-        return false;
-      }
-    }
-    if (!Sheet::coord_in_grid(anchor_row, anchor_col)) {
-      *out_err_code = ErrorCode::Ref;
-      return false;
-    }
-    // The copied cells outlive the region, so the read re-homes any Text
-    // payload into `arena` while the sheet lock is held.
     out_cells->clear();
-    if (!ctx.read_spill_region(*target, anchor_row, anchor_col, arena, registry, *out_cells, &out_rows, &out_cols)) {
-      *out_err_code = spill_read_failure_code(*target, anchor_row, anchor_col);
-      return false;
-    }
-    return true;
+    return read_spill_at_anchor(anchor_sheet, anchor_row, anchor_col, arena, registry, ctx, *out_cells, &out_rows,
+                                &out_cols, out_err_code);
   }
   if (arg_node.kind() == parser::NodeKind::ArrayLiteral) {
     const std::uint32_t rows = arg_node.as_array_rows();

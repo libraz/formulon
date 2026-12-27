@@ -29,7 +29,6 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "value.h"
-#include "workbook.h"
 
 namespace formulon {
 namespace eval {
@@ -202,29 +201,11 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
                                    &unresolved)) {
       return absorb_error_outcome(def, unresolved, values, result);
     }
-    ErrorCode spill_err = ErrorCode::Ref;
-    const Sheet* current = ctx.current_sheet();
-    const Sheet* target = current;
-    if (current == nullptr) {
-      spill_err = ErrorCode::Name;
-    } else if (!anchor_sheet.empty()) {
-      const Workbook* wb = ctx.workbook();
-      if (wb == nullptr) {
-        target = nullptr;
-      } else {
-        target = wb->sheet_by_name(anchor_sheet);
-      }
-    }
-    if (target == nullptr || !Sheet::coord_in_grid(anchor_row, anchor_col)) {
-      return absorb_error_outcome(def, Value::error(spill_err), values, result);
-    }
-    // Copied out under the sheet lock, with Text payloads re-homed into
-    // `arena`: the flattened values feed the whole call and outlive the
-    // region they came from.
     std::vector<Value> region_cells;
-    if (!ctx.read_spill_region(*target, anchor_row, anchor_col, arena, registry, region_cells, nullptr, nullptr)) {
-      return absorb_error_outcome(def, Value::error(spill_read_failure_code(*target, anchor_row, anchor_col)), values,
-                                  result);
+    ErrorCode spill_err = ErrorCode::Ref;
+    if (!read_spill_at_anchor(anchor_sheet, anchor_row, anchor_col, arena, registry, ctx, region_cells, nullptr,
+                              nullptr, &spill_err)) {
+      return absorb_error_outcome(def, Value::error(spill_err), values, result);
     }
     return append_sourced_outcome(def, region_cells.data(), region_cells.size(), values, result, read_cells);
   }
