@@ -336,6 +336,27 @@ TEST(BuiltinsChoose, ChooseNestedRecurses) {
   EXPECT_EQ(v.as_number(), 60.0);
 }
 
+TEST(BuiltinsChoose, AnArrayIndexPastEveryBranchIsValueAtAnySize) {
+  Workbook wb = Workbook::create();
+  const Value v = EvalSourceIn("=CHOOSE({3,5000000000,1},7,8)", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_array());
+  EXPECT_EQ(v.as_array_cells()[0].as_error(), ErrorCode::Value);
+  EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Value);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 7.0);
+}
+
+TEST(BuiltinsAreas, ASelectorErrorIsTheResult) {
+  Workbook wb = Workbook::create();
+  for (const char* src : {"=AREAS(IF(1/0,A1,B1))", "=AREAS(CHOOSE(1/0,A1,B1))"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Div0) << src;
+  }
+  const Value beyond = EvalSourceIn("=AREAS(CHOOSE(3,A1,B1))", wb, wb.sheet(0));
+  ASSERT_TRUE(beyond.is_error());
+  EXPECT_EQ(beyond.as_error(), ErrorCode::Value);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

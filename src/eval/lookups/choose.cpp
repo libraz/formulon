@@ -25,6 +25,7 @@ namespace eval {
 using lookup_selector::decode_index_cell;
 using lookup_selector::DecodedIndex;
 using lookup_selector::IndexAxisState;
+using lookup_selector::IndexFault;
 using lookup_selector::IndexSnap;
 using lookup_selector::make_selector_view;
 using lookup_selector::selector_at;
@@ -80,7 +81,9 @@ Value eval_choose_array_index_lazy(const parser::AstNode& call, const Value& ind
         }
         const DecodedIndex decoded = decode_index_cell(*index_cell, IndexSnap::kNone);
         if (decoded.state == IndexAxisState::kError) {
-          output_cells[output_index] = decoded.error;
+          // Past the branches by any distance is #VALUE!, not INDEX's bounds #REF!.
+          output_cells[output_index] =
+              decoded.fault == IndexFault::kBeyond ? Value::error(ErrorCode::Value) : decoded.error;
           continue;
         }
         if (decoded.index < 1U || decoded.index > branch_count) {

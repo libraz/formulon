@@ -133,8 +133,12 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
       if (picked.kind == SelectedBranch::Kind::kArgument) {
         return count_areas(n.as_call_arg(picked.arg), arena, registry, ctx, propagated);
       }
-      if (picked.kind == SelectedBranch::Kind::kArraySubject || picked.value.is_error()) {
+      if (picked.kind == SelectedBranch::Kind::kArraySubject) {
         return kAreasInvalid;
+      }
+      if (picked.value.is_error()) {
+        *propagated = picked.value;
+        return kAreasPropagate;
       }
       return 1;
     }
@@ -144,6 +148,10 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
       const SelectedBranch picked = select_choose_branch(n, arena, registry, ctx);
       if (picked.kind == SelectedBranch::Kind::kArgument) {
         return count_areas(n.as_call_arg(picked.arg), arena, registry, ctx, propagated);
+      }
+      if (picked.kind == SelectedBranch::Kind::kResult) {
+        *propagated = picked.value;
+        return kAreasPropagate;
       }
       return kAreasInvalid;
     }
