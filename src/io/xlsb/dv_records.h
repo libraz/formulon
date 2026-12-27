@@ -34,6 +34,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -53,13 +54,18 @@ inline constexpr std::uint16_t kBrtEndDVals = 574;
 
 /// Decodes one framed container. Returns nothing when any validation in it
 /// holds content outside the supported set; the caller then keeps the bytes.
-std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const FeatureFormulaReadContext& ctx);
+/// On success `container_attrs` receives the header's `<dataValidations>`
+/// attributes (disablePrompts, xWindow, yWindow) in escaped XML form.
+std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const FeatureFormulaReadContext& ctx,
+                                                           std::string* container_attrs);
 
 /// Emits the validations of `validations` that `data_validation_in_x14`
 /// leaves in the main records as one framed container; nothing when none
-/// covers a cell.
+/// covers a cell. `container_attrs` (`Sheet::validations_extra_attrs`)
+/// supplies the header's disablePrompts, xWindow and yWindow.
 Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::vector<DataValidation>& validations,
-                                    const FeatureFormulaWriteContext& ctx, std::string_view own_sheet);
+                                    const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
+                                    std::string_view container_attrs);
 
 /// Appends every BrtDVal14 of the retained tail `records` to `validations`,
 /// The records stay in the tail as the slots

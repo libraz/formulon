@@ -314,7 +314,7 @@ Expected<void, Error> EmitFormattingAndValidation(std::vector<std::uint8_t>& bod
     return make_error(FormulonErrorCode::kIoXlsbRetainedPartStale,
                       "retained XLSB data validations cannot be merged with model validations", kWriteXlsbContext);
   }
-  if (auto s = emit_dv_block(body, sheet.validations(), ctx, sheet.name()); !s) {
+  if (auto s = emit_dv_block(body, sheet.validations(), ctx, sheet.name(), sheet.validations_extra_attrs()); !s) {
     return s;
   }
   body.insert(body.end(), retained.begin() + raw_dvals, retained.end());

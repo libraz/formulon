@@ -15,8 +15,11 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xml_utils.h"
+#include "pugixml.hpp"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {
@@ -24,6 +27,54 @@ namespace xlsb {
 namespace {
 
 constexpr std::size_t kHeaderZeroBytes = 14;
+// BrtBeginDVals fWnClosed: the `disablePrompts` container attribute.
+constexpr std::uint16_t kDValsWindowClosed = 0x0001U;
+
+/// BrtBeginDVals header (flags, xLeft, yTop, unused) from the
+/// `<dataValidations>` container attributes.
+void EmitDValsHead(std::vector<std::uint8_t>& head, std::string_view attrs) {
+  std::uint16_t flags = 0;
+  std::uint32_t x_window = 0;
+  std::uint32_t y_window = 0;
+  std::string xml = "<d";
+  xml.append(attrs);
+  xml.append("/>");
+  pugi::xml_document doc;
+  if (doc.load_buffer(xml.data(), xml.size())) {
+    const pugi::xml_node d = doc.document_element();
+    if (read_xsd_bool(d, "disablePrompts", false)) {
+      flags = kDValsWindowClosed;
+    }
+    x_window = attr_u32(d, "xWindow");
+    y_window = attr_u32(d, "yWindow");
+  }
+  emit_u16(head, flags);
+  emit_u32(head, x_window);
+  emit_u32(head, y_window);
+  emit_u32(head, 0U);
+}
+
+/// Container attributes of a BrtBeginDVals header; nothing for unknown flag
+/// bits or a set unused field.
+std::optional<std::string> ReadDValsHead(ByteSpan& hp) {
+  const std::uint16_t flags = read_u16(hp).value();
+  const std::uint32_t x_window = read_u32(hp).value();
+  const std::uint32_t y_window = read_u32(hp).value();
+  if ((flags & ~kDValsWindowClosed) != 0U || read_u32(hp).value() != 0U) {
+    return std::nullopt;
+  }
+  std::string attrs;
+  if (flags != 0U) {
+    attrs.append(" disablePrompts=\"1\"");
+  }
+  if (x_window != 0U) {
+    append_xml_attr_uint(attrs, "xWindow", x_window);
+  }
+  if (y_window != 0U) {
+    append_xml_attr_uint(attrs, "yWindow", y_window);
+  }
+  return attrs;
+}
 constexpr std::size_t kFrtHeaderBytes = 4;
 
 constexpr std::uint8_t kTypeList = 3;
@@ -330,20 +381,18 @@ std::size_t NewContainerAt(const std::vector<FramedRecord>& recs, std::size_t si
 
 }  // namespace
 
-std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const FeatureFormulaReadContext& ctx) {
+std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const FeatureFormulaReadContext& ctx,
+                                                           std::string* container_attrs) {
   ByteSpan cursor = block;
   auto head = read_record(cursor);
   if (!head || head.value().type != kBrtBeginDVals || head.value().payload.size != kHeaderZeroBytes + 4U) {
     return std::nullopt;
   }
   ByteSpan hp = head.value().payload;
-  for (std::size_t i = 0; i < kHeaderZeroBytes; ++i) {
-    if (hp.data[i] != 0U) {
-      return std::nullopt;
-    }
+  std::optional<std::string> attrs = ReadDValsHead(hp);
+  if (!attrs) {
+    return std::nullopt;
   }
-  hp.data += kHeaderZeroBytes;
-  hp.size -= kHeaderZeroBytes;
   const std::uint32_t count = read_u32(hp).value();
   std::vector<DataValidation> out;
   while (cursor.size != 0U) {
@@ -356,6 +405,7 @@ std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const
       if (r.payload.size != 0U || cursor.size != 0U || out.size() != count) {
         return std::nullopt;
       }
+      *container_attrs = std::move(*attrs);
       return out;
     }
     if (r.type == kAcBegin) {
@@ -382,7 +432,8 @@ std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const
 }
 
 Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::vector<DataValidation>& validations,
-                                    const FeatureFormulaWriteContext& ctx, std::string_view own_sheet) {
+                                    const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
+                                    std::string_view container_attrs) {
   // A validation covering no cells has no Sqrfx to carry; like an .xlsx
   // entry without `sqref`, it is left out.
   std::vector<const DataValidation*> listed;
@@ -395,7 +446,8 @@ Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::v
     return Expected<void, Error>::Ok();
   }
   std::vector<std::uint8_t> body;
-  std::vector<std::uint8_t> head(kHeaderZeroBytes, 0U);
+  std::vector<std::uint8_t> head;
+  EmitDValsHead(head, container_attrs);
   emit_u32(head, static_cast<std::uint32_t>(listed.size()));
   emit_record(body, kBrtBeginDVals, head);
   for (const DataValidation* dv : listed) {

@@ -317,7 +317,10 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
       sheet.mutable_conditional_formats().push_back(std::move(*format));
       decoded = true;
     }
-  } else if (auto validations = decode_dv_block(block, ctx)) {
+  } else if (std::string attrs; auto validations = decode_dv_block(block, ctx, &attrs)) {
+    if (sheet.validations_extra_attrs().empty()) {
+      sheet.set_validations_extra_attrs(std::move(attrs));
+    }
     std::vector<DataValidation>& dst = sheet.mutable_validations();
     dst.insert(dst.end(), std::make_move_iterator(validations->begin()), std::make_move_iterator(validations->end()));
     decoded = true;

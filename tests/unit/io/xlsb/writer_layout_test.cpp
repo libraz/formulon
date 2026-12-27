@@ -694,6 +694,25 @@ TEST(XlsbWriter, FileSharingIsCountedAsDeferred) {
   EXPECT_EQ(shared.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count + 1U);
 }
 
+// [MS-XLSB] BrtBeginDVals carries the container's disablePrompts (fWnClosed), xWindow and yWindow.
+TEST(XlsbWriter, ValidationContainerAttributesSurviveRoundTrip) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  DataValidation validation;
+  validation.ranges.push_back(MergeRange{0U, 4U, 4U, 4U});
+  validation.type = 7;  // custom
+  validation.formula1 = "TRUE";
+  sheet.mutable_validations().push_back(std::move(validation));
+  sheet.set_validations_extra_attrs(" disablePrompts=\"1\" xWindow=\"100\" yWindow=\"50\"");
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  auto loaded = read_xlsb(SpanOf(bytes_or.value()));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Sheet& back = loaded.value().workbook.sheet(0);
+  EXPECT_EQ(back.validations().size(), 1U);
+  EXPECT_EQ(back.validations_extra_attrs(), " disablePrompts=\"1\" xWindow=\"100\" yWindow=\"50\"");
+}
+
 // Excel 16.115 saves column D, collapsed at width 10.85546875, as BrtColInfo with fCollapsed at bit 12.
 TEST(XlsbWriter, CollapsedColumnWritesExcelsBrtColInfo) {
   Workbook wb = Workbook::create_empty();
