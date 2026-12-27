@@ -21,6 +21,7 @@
 #include "eval/function_registry.h"
 #include "excel_locale.h"
 #include "parser/ast_format.h"
+#include "parser/ast_format_r1c1.h"
 #include "parser/reference.h"
 #include "sheet.h"
 #include "utils/a1_column.h"
@@ -61,16 +62,10 @@ void append_quoted_sheet(std::string* out, std::string_view name) {
   out->push_back('!');
 }
 
-// One R1C1 axis: the axis letter, then the index, bracketed when relative.
-void append_r1c1_axis(std::string& out, const LocaleFacts& facts, char axis, int index, bool absolute) {
-  out.push_back(axis);
-  if (absolute) {
-    out.append(std::to_string(index));
-  } else {
-    out.push_back(facts.r1c1_open);
-    out.append(std::to_string(index));
-    out.push_back(facts.r1c1_close);
-  }
+// One R1C1 axis of the 1-based `index`: bare when absolute, else bracketed as
+// an offset from a host before the grid, since ADDRESS has no current cell.
+void append_address_r1c1_axis(std::string& out, const LocaleFacts& facts, char axis, int index, bool absolute) {
+  parser::append_r1c1_axis(axis, facts.r1c1_open, facts.r1c1_close, absolute ? index - 1 : index, 0, absolute, out);
 }
 
 // ADDRESS(row, col, [abs_num], [a1], [sheet_text])
@@ -144,8 +139,8 @@ Value Address(const Value* args, std::uint32_t arity, Arena& arena) {
     // write the same index in brackets, since ADDRESS has no current cell to
     // offset from.
     const LocaleFacts& facts = locale_facts(current_eval_profile());
-    append_r1c1_axis(out, facts, facts.r1c1_row, row, row_abs);
-    append_r1c1_axis(out, facts, facts.r1c1_col, col, col_abs);
+    append_address_r1c1_axis(out, facts, facts.r1c1_row, row, row_abs);
+    append_address_r1c1_axis(out, facts, facts.r1c1_col, col, col_abs);
   }
 
   return Value::text(arena.intern(out));
