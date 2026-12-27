@@ -12,9 +12,11 @@
 #include "cf/cf_types.h"
 #include "cf_evaluator_fixtures.h"
 #include "eval/eval_context.h"
+#include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "utils/arena.h"
@@ -320,6 +322,42 @@ double Serial(int year, unsigned month, unsigned day) {
   return date_time::serial_from_ymd(year, month, day);
 }
 
+// A date text reads as the stored FLOOR / MONTH coerce it (Mac Excel 365 ja-JP); other text does not match.
+TEST(CFEvaluator, TimePeriodReadsADateTextAsItsDate) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  CFEvalHarness harness;
+  CFRule today = MakeRule(RuleType::TimePeriod);
+  today.time_period = TimePeriod::Today;
+  const CFEvalContext ctx = PinnedContext(harness, Serial(2024, 3, 13));
+  EXPECT_TRUE(match_rule(today, Value::text("2024/03/13"), ctx));
+  EXPECT_FALSE(match_rule(today, Value::text("2024/03/12"), ctx));
+  EXPECT_FALSE(match_rule(today, Value::text("abc"), ctx));
+  EXPECT_FALSE(match_rule(today, Value::boolean(true), ctx));
+  CFRule month = MakeRule(RuleType::TimePeriod);
+  month.time_period = TimePeriod::ThisMonth;
+  EXPECT_TRUE(match_rule(month, Value::text("2024/03/01"), ctx));
+  EXPECT_FALSE(match_rule(month, Value::text("2024/01/13"), ctx));
+}
+
+// Blanks and errors rules draw by their stored formula (Mac Excel 365 ja-JP), here the complement of the type's test.
+TEST(CFEvaluator, BlanksAndErrorsRulesDrawByTheStoredFormula) {
+  CFEvalHarness harness;
+  CFRule errors = MakeRule(RuleType::ContainsErrors);
+  errors.formula1 = "NOT(ISERROR(A1))";
+  CFRule blanks = MakeRule(RuleType::ContainsBlanks);
+  blanks.formula1 = "NOT(LEN(TRIM(A1))=0)";
+  harness.sheet.set_cell_value(0, 0, Value::error(ErrorCode::NA));
+  EXPECT_FALSE(match_rule(errors, Value::error(ErrorCode::NA), harness.context(At(0, 0), At(0, 0))));
+  harness.sheet.set_cell_value(0, 0, Value::number(1.0));
+  EXPECT_TRUE(match_rule(errors, Value::number(1.0), harness.context(At(0, 0), At(0, 0))));
+  EXPECT_TRUE(match_rule(blanks, Value::number(1.0), harness.context(At(0, 0), At(0, 0))));
+  harness.sheet.set_cell_value(0, 0, Value::blank());
+  EXPECT_FALSE(match_rule(blanks, Value::blank(), harness.context(At(0, 0), At(0, 0))));
+  // Without a stored formula the type decides.
+  errors.formula1.reset();
+  EXPECT_FALSE(match_rule(errors, Value::number(1.0), harness.context(At(0, 0), At(0, 0))));
+}
+
 TEST(CFEvaluator, TimePeriodWithoutTodaySerialDoesNotMatch) {
   CFEvalHarness harness;
   CFRule r = MakeRule(RuleType::TimePeriod);
@@ -335,12 +373,12 @@ TEST(CFEvaluator, TimePeriodMissingBucketDoesNotMatch) {
   EXPECT_FALSE(match_rule(r, Value::number(Serial(2024, 3, 13)), PinnedContext(harness, Serial(2024, 3, 13))));
 }
 
-TEST(CFEvaluator, TimePeriodNonNumericCellDoesNotMatch) {
+TEST(CFEvaluator, TimePeriodNonDateCellDoesNotMatch) {
   CFEvalHarness harness;
   CFRule r = MakeRule(RuleType::TimePeriod);
   r.time_period = TimePeriod::Today;
   const auto ctx = PinnedContext(harness, Serial(2024, 3, 13));
-  EXPECT_FALSE(match_rule(r, Value::text("2024-03-13"), ctx));
+  EXPECT_FALSE(match_rule(r, Value::text("today"), ctx));
   EXPECT_FALSE(match_rule(r, Value::boolean(true), ctx));
   EXPECT_FALSE(match_rule(r, Value::error(ErrorCode::NA), ctx));
   EXPECT_FALSE(match_rule(r, Value::blank(), ctx));

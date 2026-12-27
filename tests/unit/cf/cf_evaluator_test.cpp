@@ -76,8 +76,9 @@ TEST(CFEvaluator, NotContainsBlanksIsComplementOfContainsBlanks) {
   EXPECT_TRUE(match_rule(r, Value::number(1.0)));
   EXPECT_TRUE(match_rule(r, Value::text("x")));
   EXPECT_TRUE(match_rule(r, Value::boolean(true)));
-  // LEN(TRIM(#DIV/0!))>0 is an error, so the cell is not formatted.
-  EXPECT_FALSE(match_rule(r, Value::error(ErrorCode::Div0)));
+  // An error cell is not blank (Mac Excel 365 ja-JP draws `=NA()` under the rule).
+  EXPECT_TRUE(match_rule(r, Value::error(ErrorCode::Div0)));
+  EXPECT_TRUE(match_rule(r, Value::error(ErrorCode::NA)));
 }
 
 TEST(CFEvaluator, ContainsErrorsMatchesAnyError) {

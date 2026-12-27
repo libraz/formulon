@@ -239,19 +239,30 @@ bool match_time_period(const CFRule& rule, const Value& cell_value, const CFEval
   if (!rule.time_period.has_value() || !ctx.today_serial.has_value()) {
     return false;
   }
-  if (!cell_value.is_number()) {
-    return false;
-  }
-  const double cell_serial = std::floor(cell_value.as_number());
-  if (cell_serial < 0.0) {
-    return false;
-  }
-  const double today = std::floor(*ctx.today_serial);
   // The workbook's epoch, so `cell_serial`/`today` decode onto the same
   // civil calendar they were stored under; a null `eval_ctx` (no
   // workbook to consult) falls back to the 1900 system, matching
   // `ymd_from_serial`'s own default.
   const bool date1904 = ctx.eval_ctx != nullptr && ctx.eval_ctx->date1904();
+  double number = 0.0;
+  if (cell_value.is_number()) {
+    number = cell_value.as_number();
+  } else if (cell_value.is_text()) {
+    // A date or number text reads as the type's stored formula coerces it.
+    bool from_date_text = false;
+    const Expected<double, ErrorCode> parsed = eval::coerce_text_to_number(cell_value.as_text(), &from_date_text);
+    if (!parsed.has_value()) {
+      return false;
+    }
+    number = parsed.value() - (from_date_text && date1904 ? date_time::kDate1904EpochGap : 0.0);
+  } else {
+    return false;
+  }
+  const double cell_serial = std::floor(number);
+  if (cell_serial < 0.0) {
+    return false;
+  }
+  const double today = std::floor(*ctx.today_serial);
 
   switch (*rule.time_period) {
     case TimePeriod::Today:
@@ -402,8 +413,8 @@ bool match_rule(const CFRule& rule, const Value& cell_value) {
     case RuleType::ContainsBlanks:
       return is_cf_blank(cell_value);
     case RuleType::NotContainsBlanks:
-      // `LEN(TRIM(cell))>0` is an error on an error cell, so no match.
-      return !cell_value.is_error() && !is_cf_blank(cell_value);
+      // An error cell is not blank, so it matches.
+      return !is_cf_blank(cell_value);
     case RuleType::ContainsErrors:
       return cell_value.is_error();
     case RuleType::NotContainsErrors:
@@ -460,12 +471,11 @@ bool match_rule(const CFRule& rule, const Value& cell_value, const CFEvalContext
       // operand, so a rule with no formula formats nothing.
       return match_expression(rule, ctx);
     case RuleType::ContainsBlanks:
-    case RuleType::NotContainsBlanks:
     case RuleType::ContainsErrors:
+      // Excel draws these by the stored formula; a rule stored without one draws by its type.
+      return rule.formula1.has_value() ? match_expression(rule, ctx) : match_rule(rule, cell_value);
+    case RuleType::NotContainsBlanks:
     case RuleType::NotContainsErrors:
-      // Value-only and not-yet-implemented rule types delegate to the
-      // simple overload, which already encodes their semantics (or
-      // false-fallthrough for the unimplemented kinds).
       return match_rule(rule, cell_value);
   }
   return false;
