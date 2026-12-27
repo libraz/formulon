@@ -435,6 +435,7 @@ cf::CFRule ReadCfRule(const pugi::xml_node& rule) {
     return true;
   };
   std::size_t formula_idx = 0;
+  bool first_formula_empty = false;
   for (pugi::xml_node child = rule.first_child(); child; child = child.next_sibling()) {
     const std::string_view name = child.name();
     if (name == "formula") {
@@ -447,6 +448,7 @@ cf::CFRule ReadCfRule(const pugi::xml_node& rule) {
       ReadFormulaElementText(body, child);
       // Excel reads an empty `<formula/>` as an absent one and saves it back absent.
       if (body.empty()) {
+        first_formula_empty = first_formula_empty || formula_idx == 0;
         ++formula_idx;
         continue;
       }
@@ -475,6 +477,11 @@ cf::CFRule ReadCfRule(const pugi::xml_node& rule) {
         out.icon_set = std::move(spec);
       }
     }
+  }
+  // An empty first formula before a second one leaves that one first, as Excel reads it.
+  if (formula_idx == 2U && first_formula_empty && out.formula2.has_value()) {
+    out.formula1 = std::move(out.formula2);
+    out.formula2.reset();
   }
 
   // `CT_CfRule`'s schema-trailing `extLst?`: captured rather than interpreted

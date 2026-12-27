@@ -92,6 +92,41 @@ TEST(CFWriter, CellIsBetweenTwoFormulasRoundTrips) {
   EXPECT_EQ(out[0].rules[0].op.value(), cf::CellIsOperator::Between);
 }
 
+// Mac Excel 365 saves a rule holding only a second formula with no formula element.
+TEST(CFWriter, SecondFormulaWithoutAFirstIsNotWritten) {
+  cf::ConditionalFormat cf{};
+  cf.sqref.push_back({{0, 0}, {5, 0}});
+  cf::CFRule r;
+  r.type = cf::RuleType::CellIs;
+  r.op = cf::CellIsOperator::Between;
+  r.formula2 = "4";
+  r.dxf_id = 0u;
+  cf.rules.push_back(std::move(r));
+
+  const std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
+  EXPECT_EQ(xml.find("<formula"), std::string::npos) << xml;
+  auto out = RoundTrip({cf});
+  EXPECT_FALSE(out[0].rules[0].formula1.has_value());
+  EXPECT_FALSE(out[0].rules[0].formula2.has_value());
+}
+
+TEST(CFWriter, FirstFormulaWithoutASecondIsWritten) {
+  cf::ConditionalFormat cf{};
+  cf.sqref.push_back({{0, 0}, {5, 0}});
+  cf::CFRule r;
+  r.type = cf::RuleType::CellIs;
+  r.op = cf::CellIsOperator::Between;
+  r.formula1 = "2";
+  r.dxf_id = 0u;
+  cf.rules.push_back(std::move(r));
+
+  const std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
+  EXPECT_NE(xml.find("<formula>2</formula>"), std::string::npos) << xml;
+  auto out = RoundTrip({cf});
+  EXPECT_EQ(out[0].rules[0].formula1.value(), "2");
+  EXPECT_FALSE(out[0].rules[0].formula2.has_value());
+}
+
 TEST(CFWriter, ExpressionFormulaIsXmlEscaped) {
   cf::ConditionalFormat cf{};
   cf.sqref.push_back({{0, 0}, {0, 0}});
@@ -930,6 +965,20 @@ TEST(CFWriter, CrossSheetRuleIsWrittenInExcelsX14Shape) {
                          "\"><x14:cfRule type=\"expression\" priority=\"1\" "
                          "id=\"{00000000-000E-0000-0100-000001000000}\"><xm:f>Sheet1!$A$1&gt;0</xm:f><x14:dxf/>"
                          "</x14:cfRule><xm:sqref>C1:C3</xm:sqref></x14:conditionalFormatting>");
+}
+
+TEST(CFWriter, CrossSheetSecondFormulaWithoutAFirstIsNotWritten) {
+  cf::ConditionalFormat cf{};
+  cf.sqref.push_back({{0, 4}, {2, 4}});
+  cf::CFRule r = ExpressionRule(4, "");
+  r.formula1.reset();
+  r.type = cf::RuleType::CellIs;
+  r.op = cf::CellIsOperator::Between;
+  r.formula2 = "Sheet1!$A$1";
+  cf.rules.push_back(r);
+  const std::string entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host, nullptr, kSheet2);
+  EXPECT_NE(entries.find("<x14:cfRule type=\"cellIs\" priority=\"4\""), std::string::npos) << entries;
+  EXPECT_EQ(entries.find("<xm:f>"), std::string::npos) << entries;
 }
 
 TEST(CFWriter, CrossSheetCellIsRuleKeepsExcelsAttributeOrder) {

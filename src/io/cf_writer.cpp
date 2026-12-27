@@ -520,8 +520,9 @@ void AppendX14OnlyRuleEntry(std::string& out, const cf::CFRule& r, std::string_v
   } else if (r.icon_set.has_value()) {
     AppendX14IconSet(out, *r.icon_set, host, indexer);
   } else {
+    // A second formula with no first is not written, as in the legacy element.
     for (const std::optional<std::string>* formula : {&r.formula1, &r.formula2}) {
-      if (formula->has_value()) {
+      if (formula->has_value() && r.formula1.has_value()) {
         out.append("<xm:f>");
         const parser::RefErrorsByName x14_indexer(indexer);
         AppendXmlEscaped(out, storage_feature_formula(**formula, host, x14_indexer.get()));
@@ -602,7 +603,8 @@ void AppendCfRule(std::string& out, const cf::CFRule& r, std::size_t dxf_count, 
     AppendXmlFormulaEscaped(out, storage_feature_formula(r.formula1.value(), host, indexer));
     out.append("</formula>");
   }
-  if (r.formula2.has_value()) {
+  // A second formula with no first is not written, as Excel saves it.
+  if (r.formula1.has_value() && r.formula2.has_value()) {
     out.append("<formula>");
     AppendXmlFormulaEscaped(out, storage_feature_formula(r.formula2.value(), host, indexer));
     out.append("</formula>");

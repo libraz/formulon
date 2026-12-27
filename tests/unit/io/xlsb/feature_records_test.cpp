@@ -492,6 +492,27 @@ TEST(XlsbFeatureRecords, SelfSheetQualifierIsDroppedOnLoad) {
   EXPECT_EQ(back.sheet(0).conditional_formats().at(0).rules.at(0).formula1.value(), "$A$1>0");
 }
 
+// A rule holding only a second formula keeps it second through the records (cbFmla1 = 0), as Mac Excel 365 reads them.
+TEST(XlsbFeatureRecords, SecondFormulaWithoutAFirstKeepsItsSlot) {
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back({{0, 0}, {5, 0}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::CellIs;
+  rule.op = cf::CellIsOperator::Between;
+  rule.priority = 1;
+  rule.formula2 = "4";
+  format.rules.push_back(std::move(rule));
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const Workbook back = ReadXlsbBytes(written.value());
+  const cf::CFRule& read = back.sheet(0).conditional_formats().at(0).rules.at(0);
+  EXPECT_FALSE(read.formula1.has_value());
+  ASSERT_TRUE(read.formula2.has_value());
+  EXPECT_EQ(read.formula2.value(), "4");
+}
+
 // A model data bar with x14-only settings and no retained x14 record (an
 // .xlsx source here) gets one written.
 TEST(XlsbFeatureRecords, X14DataBarsFromAnXlsxSourceAreWritten) {

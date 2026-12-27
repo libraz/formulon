@@ -424,8 +424,11 @@ std::optional<cf::CFRule> DecodeRuleHeader(ByteSpan p, const MergeRange& base, c
   if (!cf_rule_has_formulas(rule.type) && (cb1.value() != 0U || cb2.value() != 0U)) {
     return std::nullopt;
   }
-  for (std::uint32_t cb : {cb1.value(), cb2.value()}) {
-    if (cb == 0U) {
+  // Each formula keeps its slot: an absent first one (cbFmla1 = 0) leaves the second in place.
+  std::optional<std::string>* slots[2] = {&rule.formula1, &rule.formula2};
+  const std::uint32_t cbs[2] = {cb1.value(), cb2.value()};
+  for (std::size_t i = 0; i < 2U; ++i) {
+    if (cbs[i] == 0U) {
       continue;
     }
     auto f = read_feature_formula(p, base.first_row, base.first_col, ctx);
@@ -433,7 +436,7 @@ std::optional<cf::CFRule> DecodeRuleHeader(ByteSpan p, const MergeRange& base, c
       StructuredLog("xlsb.cf.formula_not_decoded").field("reason", f.error().message).warn();
       return std::nullopt;
     }
-    (rule.formula1 ? rule.formula2 : rule.formula1) = std::move(f).value();
+    *slots[i] = std::move(f).value();
   }
   if (!Consumed(p)) {
     return std::nullopt;
