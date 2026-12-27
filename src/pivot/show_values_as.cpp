@@ -679,15 +679,18 @@ bool is_base_mode(ShowValuesAs mode) {
   }
 }
 
+bool reads_base_item(ShowValuesAs mode) {
+  return mode == ShowValuesAs::DifferenceFrom || mode == ShowValuesAs::PercentDifferenceFrom ||
+         mode == ShowValuesAs::PercentOf;
+}
+
 std::optional<ShowAsBase> show_as_base(const PivotTable& table, const PivotDataField& df,
                                        std::optional<PivotLeafCounts> leaves) {
   if (!is_base_mode(df.show_as)) {
     return ShowAsBase{df.show_as_base_field.value_or(0U), df.show_as_base_item.value_or(0U)};
   }
   // Only the base-item modes read the item; Excel saves `0` on the others.
-  const bool reads_item = df.show_as == ShowValuesAs::DifferenceFrom ||
-                          df.show_as == ShowValuesAs::PercentDifferenceFrom || df.show_as == ShowValuesAs::PercentOf;
-  const std::uint32_t item = df.show_as_base_item.value_or(reads_item ? kShowAsBasePrev : 0U);
+  const std::uint32_t item = df.show_as_base_item.value_or(reads_base_item(df.show_as) ? kShowAsBasePrev : 0U);
   if (df.show_as_base_field.has_value()) {
     return ShowAsBase{*df.show_as_base_field, item};
   }

@@ -895,8 +895,8 @@ PivotDataField DifferenceFrom(std::size_t base_field, std::uint32_t base_item) {
   return data;
 }
 
-// Grouping relists the base field's items, so a base item addressing the old list goes; (previous) and (next) stay.
-TEST(NumericGroup, GroupingDropsAShowValuesAsBaseItemOnTheRelistedField) {
+// Grouping resets a base-item show-as on the grouped field to Normal, (previous) included; one on another field stays.
+TEST(NumericGroup, GroupingResetsAShowValuesAsOnTheGroupedFieldToNormal) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   Workbook wb = AmountWorkbook(Numbers({20, 300}));
   PivotTable& table = *wb.sheet(0).mutable_pivot_tables()[0];
@@ -906,14 +906,17 @@ TEST(NumericGroup, GroupingDropsAShowValuesAsBaseItemOnTheRelistedField) {
   ASSERT_TRUE(static_cast<bool>(set_numeric_group(wb, 0U, 0U, kAmt, std::nullopt, std::nullopt, 100.0)));
   const auto& data = table.data_fields();
   ASSERT_EQ(data.size(), 4U);
-  EXPECT_EQ(data[1].show_as_base_field, std::optional<std::uint32_t>(kAmt));
-  EXPECT_EQ(data[1].show_as_base_item, std::nullopt);
-  EXPECT_EQ(data[2].show_as_base_item, std::optional<std::uint32_t>(kShowAsBasePrev));
+  for (std::size_t d = 1; d <= 2U; ++d) {
+    EXPECT_EQ(data[d].show_as, ShowValuesAs::Normal);
+    EXPECT_EQ(data[d].show_as_base_field, std::nullopt);
+    EXPECT_EQ(data[d].show_as_base_item, std::nullopt);
+  }
+  EXPECT_EQ(data[3].show_as, ShowValuesAs::DifferenceFrom);
   EXPECT_EQ(data[3].show_as_base_item, std::optional<std::uint32_t>(1U));
 }
 
-// Clearing a separate group field from a file removes the field, so a data field shown against it loses its base.
-TEST(NumericGroup, ClearingASeparateGroupFieldDropsAShowValuesAsBaseOnIt) {
+// Clearing a separate group field from a file resets a base-item show-as on it to Normal.
+TEST(NumericGroup, ClearingASeparateGroupFieldResetsAShowValuesAsOnItToNormal) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   Workbook wb = AmountWorkbook(Numbers({20, 300}));
   PivotCache& cache = *wb.mutable_pivot_caches().front();
@@ -940,6 +943,7 @@ TEST(NumericGroup, ClearingASeparateGroupFieldDropsAShowValuesAsBaseOnIt) {
   ASSERT_EQ(table.fields().size(), 3U);
   const auto& data = table.data_fields();
   ASSERT_EQ(data.size(), 3U);
+  EXPECT_EQ(data[1].show_as, ShowValuesAs::Normal);
   EXPECT_EQ(data[1].show_as_base_field, std::nullopt);
   EXPECT_EQ(data[1].show_as_base_item, std::nullopt);
   EXPECT_EQ(data[2].show_as_base_field, std::optional<std::uint32_t>(kRegion));

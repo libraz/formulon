@@ -1239,6 +1239,59 @@ TEST(FieldGrouping, RegroupingReplacesTheGroupFields) {
   EXPECT_EQ(cache.fields().size(), 5U);
 }
 
+PivotDataField ShownAs(ShowValuesAs mode, std::size_t base_field, std::uint32_t base_item) {
+  PivotDataField data;
+  data.name = "Shown";
+  data.field_index = 3U;
+  data.show_as = mode;
+  data.show_as_base_field = static_cast<std::uint32_t>(base_field);
+  data.show_as_base_item = base_item;
+  return data;
+}
+
+void ExpectNormal(const PivotDataField& data) {
+  EXPECT_EQ(data.show_as, ShowValuesAs::Normal);
+  EXPECT_EQ(data.show_as_base_field, std::nullopt);
+  EXPECT_EQ(data.show_as_base_item, std::nullopt);
+}
+
+// Grouping, regrouping or ungrouping a base field resets a base-item show-as on it, or on its group fields, to Normal.
+TEST(FieldGrouping, GroupEditsResetABaseItemShowValuesAsToNormal) {
+  Workbook wb = DateWorkbook(1U);
+  PivotTable& table = *wb.sheet(0).mutable_pivot_tables()[0];
+  auto& data = table.mutable_data_fields();
+  data.push_back(ShownAs(ShowValuesAs::DifferenceFrom, kDateField, 3U));
+  data.push_back(ShownAs(ShowValuesAs::DifferenceFrom, kDateField, kShowAsBasePrev));
+  data.push_back(ShownAs(ShowValuesAs::DifferenceFrom, kDateField, kShowAsBaseNext));
+  data.push_back(ShownAs(ShowValuesAs::PercentOf, kDateField, 1U));
+  data.push_back(ShownAs(ShowValuesAs::DifferenceFrom, 0U, 1U));
+  ASSERT_TRUE(static_cast<bool>(set_date_group(wb, 0U, 0U, kDateField, kMonths | kYears, CalendarSystem::Gregorian, 1U,
+                                               std::nullopt, std::nullopt)));
+  for (std::size_t d = 1; d <= 4U; ++d) {
+    SCOPED_TRACE(d);
+    ExpectNormal(data[d]);
+  }
+  EXPECT_EQ(data[5].show_as, ShowValuesAs::DifferenceFrom);
+  EXPECT_EQ(data[5].show_as_base_field, std::optional<std::uint32_t>(0U));
+  EXPECT_EQ(data[5].show_as_base_item, std::optional<std::uint32_t>(1U));
+
+  // A regroup that drops the years field.
+  data[1] = ShownAs(ShowValuesAs::DifferenceFrom, 5U, 1U);
+  data[2] = ShownAs(ShowValuesAs::PercentDifferenceFrom, kDateField, kShowAsBasePrev);
+  ASSERT_TRUE(static_cast<bool>(
+      set_date_group(wb, 0U, 0U, 4U, kMonths, CalendarSystem::Gregorian, 1U, std::nullopt, std::nullopt)));
+  ExpectNormal(data[1]);
+  ExpectNormal(data[2]);
+
+  // Ungrouping through the group field.
+  data[1] = ShownAs(ShowValuesAs::DifferenceFrom, 4U, 2U);
+  data[2] = ShownAs(ShowValuesAs::DifferenceFrom, kDateField, 3U);
+  ASSERT_TRUE(static_cast<bool>(clear_date_group(wb, 0U, 0U, 4U)));
+  ExpectNormal(data[1]);
+  ExpectNormal(data[2]);
+  EXPECT_EQ(data[5].show_as, ShowValuesAs::DifferenceFrom);
+}
+
 TEST(FieldGrouping, GroupDateIsoSaturatesAtTheLastInstant) {
   EXPECT_EQ(group_date_iso(2958465.99999, false), "9999-12-31T23:59:59");
   EXPECT_EQ(group_date_iso(2958465.0, false), "9999-12-31T00:00:00");

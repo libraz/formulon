@@ -49,6 +49,9 @@ struct ShowAsBase {
 /// percent of parent.
 bool is_base_mode(ShowValuesAs mode);
 
+/// True for the modes that read a base item: difference, percent difference and percent of.
+bool reads_base_item(ShowValuesAs mode);
+
 /// The base field and item the transform of `df` reads, for a report with `leaves` leaf lines: the
 /// set ones, else the field the transform falls back to and, for the modes that read an item
 /// (difference, percent difference, percent of), "(previous)". An unread item and a mode that reads

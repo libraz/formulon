@@ -21,6 +21,7 @@
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "pivot/record_access.h"
+#include "pivot/show_values_as.h"
 #include "sheet.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -193,9 +194,9 @@ void mark_base_dates(PivotCache& cache, std::size_t base) {
 
 // Lists `base`'s own items again on every pivot of `cache` that shows it on an
 // axis or listed items for it, as its grouping changed what they stand for. A
-// grouped field lists its items in group order, with no sort stated. Formats,
-// a page selection and a show-values-as base item addressing the old items
-// go. The caller holds an `eval::ScopedEvalProfile`.
+// grouped field lists its items in group order, with no sort stated. Formats
+// and a page selection addressing the old items go. The caller holds an
+// `eval::ScopedEvalProfile`.
 void relist_base_items(Workbook& wb, const PivotCache& cache, std::size_t base, bool grouped) {
   for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
     if (base >= table.fields().size() || base >= cache.fields().size()) {
@@ -211,13 +212,6 @@ void relist_base_items(Workbook& wb, const PivotCache& cache, std::size_t base, 
     for (PivotPageField& page : table.mutable_page_fields()) {
       if (page.field_index == base) {
         page.item_index.reset();
-      }
-    }
-    for (PivotDataField& data_field : table.mutable_data_fields()) {
-      if (data_field.show_as != ShowValuesAs::Normal && data_field.show_as_base_field == base &&
-          data_field.show_as_base_item.has_value() && *data_field.show_as_base_item != kShowAsBasePrev &&
-          *data_field.show_as_base_item != kShowAsBaseNext) {
-        data_field.show_as_base_item.reset();
       }
     }
     std::vector<bool> gone(table.fields().size(), false);
@@ -335,11 +329,26 @@ Expected<ClearGroupEditCheck, Error> prepare_clear_numeric_group(const Workbook&
   return ClearGroupEditCheck{target, run, grouped};
 }
 
+// A data field shown against an item of `base` or of a group field from `first` on goes back to Normal, as
+// regrouping or ungrouping the base resets it, whichever item it named.
+void reset_base_item_show_as(PivotTable& table, std::size_t base, std::size_t first) {
+  for (PivotDataField& data_field : table.mutable_data_fields()) {
+    if (reads_base_item(data_field.show_as) && data_field.show_as_base_field.has_value() &&
+        (*data_field.show_as_base_field == base || *data_field.show_as_base_field >= first)) {
+      data_field.show_as = ShowValuesAs::Normal;
+      data_field.show_as_base_field.reset();
+      data_field.show_as_base_item.reset();
+    }
+  }
+}
+
 // Takes the group fields over `base` off every pivot on `cache` and out of
 // the cache; `run` is their checked position.
 void remove_group(Workbook& wb, PivotCache& cache, std::size_t base, const GroupRun& run) {
-  for_each_cache_table(wb, cache.cache_id(),
-                       [&](PivotTable& table) { remove_group_pivot_fields(table, base, run.first); });
+  for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
+    reset_base_item_show_as(table, base, run.first);
+    remove_group_pivot_fields(table, base, run.first);
+  });
   (void)ungroup_cache_field(cache, base);
 }
 
@@ -415,6 +424,8 @@ Expected<void, Error> clear_numeric_group(Workbook& wb, std::size_t sheet, std::
   const GroupRun run = checked.run;
   if (is_in_place_group(cache.fields()[target.base])) {
     cache.mutable_fields()[target.base].field_group.reset();
+    for_each_cache_table(wb, cache.cache_id(),
+                         [&](PivotTable& table) { reset_base_item_show_as(table, target.base, run.first); });
     share_cache_axis_fields(wb, cache);
     relist_base_items(wb, cache, target.base, /*grouped=*/false);
     invalidate_tables(wb, cache.cache_id());
