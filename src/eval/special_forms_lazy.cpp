@@ -539,7 +539,10 @@ Value eval_ifs_array_cond(const parser::AstNode& call, std::uint32_t first, cons
   arm_values.reserve(arm_count);
   arm_values.push_back(first_cond);
   for (std::uint32_t i = first + 1U; i < arity; ++i) {
-    arm_values.push_back(eval_node(call.as_call_arg(i), arena, registry, ctx));
+    const parser::AstNode& arm = call.as_call_arg(i);
+    const bool is_value = i % 2U == 1U;
+    arm_values.push_back(is_value ? eval_selected_arm(arm, arena, registry, ctx)
+                                  : eval_node(arm, arena, registry, ctx));
   }
   std::uint32_t out_rows = 1U;
   std::uint32_t out_cols = 1U;
@@ -712,23 +715,32 @@ bool switch_equal(const Value& lhs, const Value& rhs) {
   }
 }
 
-// SWITCH over an Array subject. Like the array-condition `IF`, there is NO
-// short-circuit: an array subject selects a different arm per cell, so
-// every case, value and default subtree is evaluated exactly once and then
+// SWITCH from argument `first` onward, once the subject or the case there is
+// an Array. `first_case`, when given, is that case already evaluated; every
+// earlier case was a scalar that missed. Like the array-condition `IF`, there
+// is NO short-circuit: a different arm wins per cell, so every remaining case,
+// value and default subtree is evaluated exactly once and then
 // broadcast against the subject with the binary operators' rules. Each
 // output cell walks the (case, value) pairs in source order and takes the
 // first `switch_equal` hit, falling back to the trailing default and then
 // to `#N/A`, which is the scalar path's rule applied cellwise. A subject or
 // case cell holding an error lands in that output cell only; a position an
 // operand cannot supply is `#N/A`, exactly as `broadcast_binop` fills it.
-Value eval_switch_array_subject(const parser::AstNode& call, const Value& subject, Arena& arena,
-                                const FunctionRegistry& registry, const EvalContext& ctx) {
+Value eval_switch_array(const parser::AstNode& call, const Value& subject, std::uint32_t first, const Value* first_case,
+                        Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
-  const std::size_t arm_count = static_cast<std::size_t>(arity) - 1U;
+  const std::size_t arm_count = static_cast<std::size_t>(arity) - first;
   std::vector<Value> arm_values;
   arm_values.reserve(arm_count);
-  for (std::uint32_t i = 1; i < arity; ++i) {
-    arm_values.push_back(eval_node(call.as_call_arg(i), arena, registry, ctx));
+  for (std::uint32_t i = first; i < arity; ++i) {
+    if (i == first && first_case != nullptr) {
+      arm_values.push_back(*first_case);
+      continue;
+    }
+    const parser::AstNode& arm = call.as_call_arg(i);
+    const bool is_value = i % 2U == 0U || i + 1U == arity;
+    arm_values.push_back(is_value ? eval_selected_arm(arm, arena, registry, ctx)
+                                  : eval_node(arm, arena, registry, ctx));
   }
   Value subject_slot = Value::blank();
   const ArrayView sv = as_array_view(subject, &subject_slot);
@@ -788,8 +800,10 @@ Value eval_switch_array_subject(const parser::AstNode& call, const Value& subjec
 namespace {
 
 // Picks the SWITCH value paired with the first matching case, or the default.
+// `array_subject` names the argument the cellwise walk starts from and carries
+// the subject; when an Array case started it, that case is in `*array_case`.
 SelectedBranch select_switch_branch(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                                    const EvalContext& ctx) {
+                                    const EvalContext& ctx, std::optional<Value>* array_case) {
   const std::uint32_t arity = call.as_call_arity();
   // Minimum useful form is SWITCH(expr, case, val): 3 args. A bare
   // SWITCH(expr) or SWITCH(expr, default) is rejected as an arity
@@ -802,7 +816,7 @@ SelectedBranch select_switch_branch(const parser::AstNode& call, Arena& arena, c
     return SelectedBranch::result(expr);
   }
   if (expr.is_array()) {
-    return SelectedBranch::array_subject(0, expr);
+    return SelectedBranch::array_subject(1, expr);
   }
   // Walk (case, value) pairs starting at index 1. If a trailing single
   // argument remains at the end it is the default.
@@ -811,6 +825,10 @@ SelectedBranch select_switch_branch(const parser::AstNode& call, Arena& arena, c
     const Value case_val = eval_node(call.as_call_arg(i), arena, registry, ctx);
     if (case_val.is_error()) {
       return SelectedBranch::result(case_val);
+    }
+    if (case_val.is_array()) {
+      *array_case = case_val;
+      return SelectedBranch::array_subject(i, expr);
     }
     if (switch_equal(expr, case_val)) {
       return SelectedBranch::argument(i + 1);
@@ -830,16 +848,18 @@ SelectedBranch select_switch_branch(const parser::AstNode& call, Arena& arena, c
 // `expr` wins; only that branch's value subtree is evaluated. An extra
 // trailing argument (odd arity after expr) is the default. No match and
 // no default -> #N/A. Errors in `expr` or in any evaluated case expression
-// propagate. An Array `expr` instead spills element-wise via
-// `eval_switch_array_subject` above, which cannot short-circuit.
+// propagate. An Array `expr` or an Array case instead spills element-wise via
+// `eval_switch_array` above, which cannot short-circuit.
 Value eval_switch_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
-  const SelectedBranch picked = select_switch_branch(call, arena, registry, ctx);
+  std::optional<Value> array_case;
+  const SelectedBranch picked = select_switch_branch(call, arena, registry, ctx, &array_case);
   switch (picked.kind) {
     case SelectedBranch::Kind::kArgument:
       return eval_value_arm_ref(call.as_call_arg(picked.arg), arena, registry, ctx);
     case SelectedBranch::Kind::kArraySubject:
-      return eval_switch_array_subject(call, picked.value, arena, registry, ctx);
+      return eval_switch_array(call, picked.value, picked.arg, array_case ? &*array_case : nullptr, arena, registry,
+                               ctx);
     case SelectedBranch::Kind::kResult:
       break;
   }

@@ -992,6 +992,18 @@ TEST_F(SelectedThreeDArmTest, IfsAndSwitchGiveTheErrorValue) {
   });
 }
 
+TEST_F(SelectedThreeDArmTest, CellwiseIfsAndSwitchGiveTheErrorValue) {
+  const Value value_error = Value::error(ErrorCode::Value);
+  ExpectCases({
+      {"=INDEX(IF({TRUE,FALSE},Sa:Sb!A1,0),1)", value_error},
+      {"=INDEX(IFS({TRUE,FALSE},Sa:Sb!A1,TRUE,0),1)", value_error},
+      {"=INDEX(IFS({FALSE,TRUE},0,TRUE,Sa:Sb!A1),1)", value_error},
+      {"=INDEX(SWITCH({1,2},1,Sa:Sb!A1,0),1)", value_error},
+      {"=INDEX(SWITCH({1,2},2,0,Sa:Sb!A1),1)", value_error},
+      {"=INDEX(SWITCH(1,{1,2},Sa:Sb!A1,0),1)", value_error},
+  });
+}
+
 TEST_F(SelectedThreeDArmTest, TheReferenceItselfReadsAsBefore) {
   const Value ref_error = Value::error(ErrorCode::Ref);
   const Value value_error = Value::error(ErrorCode::Value);

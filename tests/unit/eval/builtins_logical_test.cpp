@@ -917,6 +917,17 @@ TEST(BuiltinsSwitch, ArraySubjectLandsArmErrorsPerCell) {
 }
 
 // ---------------------------------------------------------------------------
+TEST(BuiltinsSwitch, ArrayCaseSelectsPerCell) {
+  Workbook wb = AscendingColumn();
+  ExpectColumn(EvalSourceIn("=SWITCH(2,A1:A5,10,0)", wb, wb.sheet(0)), {0.0, 10.0, 0.0, 0.0, 0.0});
+  // A scalar case that missed is not revisited; a later scalar case still answers the cells the array missed.
+  ExpectColumn(EvalSourceIn("=SWITCH(2,7,1/0,A1:A5,10,2,A1:A5,0)", wb, wb.sheet(0)), {1.0, 10.0, 3.0, 4.0, 5.0});
+  // A scalar case that hits ends the walk before the array case.
+  const Value scalar_hit = EvalSourceIn("=SWITCH(2,2,10,A1:A5,1/0)", wb, wb.sheet(0));
+  ASSERT_TRUE(scalar_hit.is_number());
+  EXPECT_EQ(scalar_hit.as_number(), 10.0);
+}
+
 // SWITCH text equality follows the profile's collation.
 // ---------------------------------------------------------------------------
 
