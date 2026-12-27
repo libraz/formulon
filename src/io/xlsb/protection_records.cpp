@@ -581,6 +581,14 @@ RangeProtectionRead decode_range_protection(ByteSpan payload, ByteSpan iso, Prot
   return RangeProtectionRead::kDecoded;
 }
 
+std::uint32_t unwritten_range_passwords(const std::vector<ProtectedRange>& ranges) {
+  std::uint32_t count = 0U;
+  for (const ProtectedRange& range : ranges) {
+    count += !range.hash_value.empty() && !range.password.empty() ? 1U : 0U;
+  }
+  return count;
+}
+
 Expected<void, Error> emit_range_protections(std::vector<std::uint8_t>& dst, const std::vector<ProtectedRange>& ranges,
                                              std::size_t sheet_index) {
   for (const ProtectedRange& range : ranges) {

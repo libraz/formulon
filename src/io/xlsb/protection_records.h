@@ -162,6 +162,11 @@ enum class RangeProtectionRead : std::uint8_t {
 /// before it (empty when none). `out` is set only for `kDecoded`.
 RangeProtectionRead decode_range_protection(ByteSpan payload, ByteSpan iso, ProtectedRange& out);
 
+/// The ranges whose legacy password is left out because a modern hash is
+/// written beside it: the BrtRangeProtection after an Iso record carries no
+/// verifier, as BrtBookProtection after BrtBookProtectionIso does not.
+std::uint32_t unwritten_range_passwords(const std::vector<ProtectedRange>& ranges);
+
 /// Emits ([BrtRangeProtectionIso] BrtRangeProtection) for each range of at
 /// most `kMaxProtectedRangeRects` areas, the Iso record when a modern hash is
 /// set; longer ranges are left to `add_range_protections14`. Fails with `kIoFeatureNotWritable`

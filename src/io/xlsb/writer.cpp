@@ -37,6 +37,7 @@
 #include "io/ooxml/zip_part_writer.h"
 #include "io/ooxml_defs.h"
 #include "io/passthrough_part_index.h"
+#include "io/protection_xml.h"
 #include "io/rich_value_errors.h"
 #include "io/rich_values.h"
 #include "io/sheet_selection.h"
@@ -114,6 +115,8 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     ReportDeferred(&count, "format_defaults", unwritable_format_default_count(sheet.format_defaults()), i);
     ReportDeferred(&count, "sheet_view", unwritten_sheet_view_count(sheet.view()), i);
     ReportDeferred(&count, "sheet_protection", unwritten_sheet_protection(sheet.protection()), i);
+    ReportDeferred(&count, "protected_ranges", unwritten_range_passwords(read_protected_ranges(sheet.raw_extensions())),
+                   i);
     ReportDeferred(&count, "cell_watches", unwritten_cell_watches(sheet.raw_extensions()), i);
     ReportDeferred(&count, "ignored_errors", unwritten_ignored_errors(sheet.raw_extensions()), i);
     ReportDeferred(&count, "scenarios", unwritten_scenarios(sheet.raw_extensions()), i);

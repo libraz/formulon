@@ -264,6 +264,21 @@ TEST(XlsbParityProtectedRange, HashedRectsPastCapAreNotWritable) {
   ExpectNotWritable(wb, "protected_range_rects");
 }
 
+TEST(XlsbParityProtectedRange, LegacyPasswordBesideAHashIsCountedAsDeferred) {
+  Workbook wb = LoadXlsx(Fixture("hash_sha512_src.xlsx"));
+  auto plain = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  std::vector<ProtectedRange> ranges = Ranges(wb);
+  ASSERT_EQ(ranges.size(), 1U);
+  ASSERT_FALSE(ranges[0].hash_value.empty());
+  ranges[0].password = "CC3D";
+  write_protected_ranges(wb.sheet(0).mutable_raw_extensions(), ranges);
+  auto both = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(both)) << both.error().message;
+  EXPECT_EQ(both.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count + 1U);
+  EXPECT_EQ(RangeRecords(both.value().bytes), RangeRecords(plain.value().bytes));
+}
+
 Bytes RangeProtection(std::uint32_t count, const std::string& title, const Bytes& descriptor) {
   Bytes payload;
   emit_u16(payload, 0U);
