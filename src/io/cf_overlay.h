@@ -40,6 +40,10 @@ namespace formulon::parser {
 struct ExternalBookIndexer;
 }  // namespace formulon::parser
 
+namespace formulon {
+class Workbook;
+}  // namespace formulon
+
 namespace formulon::io {
 
 /// Prunes from `ext_lst_xml` every `<x14:cfRule id="...">` whose id no
@@ -120,6 +124,10 @@ std::string separate_shared_x14_links(std::vector<cf::ConditionalFormat>& format
 /// 0 when there is none. Nothing when the XML does not parse as one `<extLst>`
 /// or a priority is not an integer.
 std::optional<std::int32_t> max_x14_cf_priority(const std::string& ext_lst_xml);
+
+/// Largest priority a rule of sheet `sheet_index` holds outside the model: a retained x14 rule of its extension list
+/// or a rule of its retained XLSB records, capped at the largest `int32`; 0 when there is none or it cannot be read.
+std::int32_t retained_cf_priority(const Workbook& wb, std::size_t sheet_index);
 
 /// Every id an `<x14:cfRule>` of `ext_lst_xml` claims, at any depth; empty
 /// for an empty or unparseable list.

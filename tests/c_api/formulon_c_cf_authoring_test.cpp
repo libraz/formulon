@@ -1,5 +1,6 @@
 // Stable C ABI conditional-format authoring tests.
 
+#include <algorithm>
 #include <cctype>
 #include <iterator>
 #include <limits>
@@ -1795,6 +1796,39 @@ TEST(FormulonCApiCfMutate, UnkeyedRuleSplitByARowDeleteKeepsItsIdAndTheNewPieceG
   EXPECT_NE(a, b);
   EXPECT_EQ(SetStopIfTrue(wb, 0, a), 0) << fm_get_last_error_message();
   EXPECT_EQ(SetStopIfTrue(wb, 0, b), 0) << fm_get_last_error_message();
+}
+
+// A piece a row delete re-creates takes a priority past a retained x14 rule's too, as an added rule does.
+TEST(FormulonCApiCfMutate, RuleRecreatedByARowDeleteTakesAPriorityPastARetainedRule) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  formulon::cf::ConditionalFormat block;
+  block.sqref = {MakeRange(1, 1, 2, 1), MakeRange(9, 1, 10, 1)};
+  formulon::cf::CFRule rule;
+  rule.type = formulon::cf::RuleType::Expression;
+  rule.priority = 1;
+  rule.formula1 = "A5>0";
+  block.rules.push_back(rule);
+  formulon::Sheet& sheet = wb.handle->workbook().sheet(0);
+  sheet.mutable_conditional_formats().push_back(block);
+  sheet.set_ext_lst_xml(
+      "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" "
+      "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:conditionalFormattings>"
+      "<x14:conditionalFormatting xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\">"
+      "<x14:cfRule type=\"iconSet\" priority=\"2\" id=\"{00000000-0000-0000-0000-0000000000A1}\">"
+      "<x14:iconSet iconSet=\"3Moons\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo></x14:iconSet>"
+      "</x14:cfRule><xm:sqref>D1:D10</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext>"
+      "</extLst>");
+
+  ASSERT_EQ(fm_sheet_delete_rows(wb.handle, 0, 3, 3), 0) << fm_get_last_error_message();
+  const std::vector<formulon::cf::ConditionalFormat>& formats = wb.handle->workbook().sheet(0).conditional_formats();
+  ASSERT_EQ(formats.size(), 2U);
+  std::vector<std::int32_t> priorities;
+  for (const formulon::cf::ConditionalFormat& format : formats) {
+    priorities.push_back(format.rules.at(0).priority);
+  }
+  std::sort(priorities.begin(), priorities.end());
+  EXPECT_EQ(priorities, (std::vector<std::int32_t>{1, 3}));
 }
 
 namespace {

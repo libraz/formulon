@@ -29,8 +29,10 @@ using CfPieceEdit = PieceEdit<cf::ConditionalFormat>;
 using DvPieceEdit = PieceEdit<DataValidation>;
 
 // Takes the edited sheet's conditional formats that `edit` re-adjusts out of
-// `sheets[sheet_index]`; a band edit takes none.
-CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_index, const StructuralEdit& edit);
+// `sheets[sheet_index]`; a band edit takes none. Re-created rules take priorities past the book's modelled rules
+// and past `retained_priority`, the highest a rule of the sheet holds outside the model.
+CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_index, const StructuralEdit& edit,
+                               std::int32_t retained_priority);
 
 // Takes the validations of `sheet` that `edit` re-adjusts; a band edit takes none.
 DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit);

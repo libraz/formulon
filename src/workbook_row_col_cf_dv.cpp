@@ -1022,15 +1022,16 @@ void take_pieced(std::vector<T>& items, const PieceEdit<T>& plan) {
   items = std::move(rest);
 }
 
-// The priorities re-created rules take, from one past the book's highest; read from the book on first use.
+// The priorities re-created rules take, from one past the book's highest and `floor`; read from the book on first
+// use.
 class CfPriorities {
  public:
-  explicit CfPriorities(const std::vector<Sheet>& sheets) noexcept : sheets_(sheets) {}
+  CfPriorities(const std::vector<Sheet>& sheets, std::int32_t floor) noexcept : sheets_(sheets), floor_(floor) {}
 
   // The first of `count` consecutive priorities.
   std::int32_t take(std::size_t count) {
     if (!next_.has_value()) {
-      std::int32_t highest = 0;
+      std::int32_t highest = floor_;
       for (const Sheet& sheet : sheets_) {
         for (const cf::ConditionalFormat& format : sheet.conditional_formats()) {
           for (const cf::CFRule& rule : format.rules) {
@@ -1047,6 +1048,7 @@ class CfPriorities {
 
  private:
   const std::vector<Sheet>& sheets_;
+  std::int32_t floor_;
   std::optional<std::int32_t> next_;
 };
 
@@ -1187,7 +1189,8 @@ std::optional<std::vector<std::string>> cf_written_texts(const CfRuleOutcome& r,
 
 }  // namespace
 
-CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_index, const StructuralEdit& edit) {
+CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_index, const StructuralEdit& edit,
+                               std::int32_t retained_priority) {
   CfPieceEdit plan;
   if (edit.band.has_value()) {
     return plan;
@@ -1207,7 +1210,7 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
     return CfPieceEdit{};
   }
   // Re-created rule lists take priorities in the order they are made, joined ones included.
-  CfPriorities priorities(sheets);
+  CfPriorities priorities(sheets, retained_priority);
   for (CfRuleOutcome& r : outcomes) {
     if (r.recreated) {
       r.priority = priorities.take(formats[r.source].rules.size());

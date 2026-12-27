@@ -28,9 +28,11 @@
 #include "io/cf_writer.h"
 #include "io/ooxml_defs.h"
 #include "io/sqref_text.h"
+#include "io/xlsb/cf_records.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "utils/strings.h"
+#include "workbook.h"
 
 namespace formulon::io {
 namespace {
@@ -431,6 +433,15 @@ std::optional<std::int32_t> max_x14_cf_priority(const std::string& ext_lst_xml) 
     return std::nullopt;
   }
   return max;
+}
+
+std::int32_t retained_cf_priority(const Workbook& wb, std::size_t sheet_index) {
+  std::int32_t highest = max_x14_cf_priority(wb.sheet(sheet_index).ext_lst_xml()).value_or(0);
+  std::int64_t tail = 0;
+  if (xlsb::retained_cf_priority_max(wb, sheet_index, &tail) && tail > highest) {
+    highest = static_cast<std::int32_t>(std::min<std::int64_t>(tail, std::numeric_limits<std::int32_t>::max()));
+  }
+  return highest;
 }
 
 std::optional<std::string> shift_x14_cf_priorities(const std::string& ext_lst_xml, std::int32_t from) {

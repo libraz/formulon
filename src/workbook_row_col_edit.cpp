@@ -32,6 +32,7 @@
 #include "eval/recalc_engine.h"
 #include "eval/structural_edit_shape.h"
 #include "io/auto_filter_xml.h"
+#include "io/cf_overlay.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
@@ -1384,7 +1385,7 @@ struct PreEditSnapshot {
   // The text is rewritten against pre-edit coordinates, like the cells above
   // and unlike the sqref/anchor rectangles, which `Sheet::insert_rows` and
   // friends move afterwards.
-  CfPieceEdit cf_pieces = take_cf_piece_edit(sheets, sheet_index, edit);
+  CfPieceEdit cf_pieces = take_cf_piece_edit(sheets, sheet_index, edit, io::retained_cf_priority(wb, sheet_index));
   DvPieceEdit dv_pieces = take_dv_piece_edit(sheets[sheet_index], edit);
   rewrite_sheet_metadata_formulas(wb, sheets, per_sheet_transforms, wb.mutable_tables(), wb.mutable_pivot_caches(), {},
                                   {}, {}, name_rewrite);

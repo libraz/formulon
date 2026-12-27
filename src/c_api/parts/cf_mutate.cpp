@@ -685,16 +685,8 @@ fm_status_t assign_priority(const fm_cf_rule_t& rule, const formulon::Workbook& 
       }
     }
   }
-  // Rules kept outside the model hold priorities of the same space; a file whose retained priority cannot be read
-  // leaves the modelled maximum.
-  if (const auto x14_max = formulon::io::max_x14_cf_priority(sheet.ext_lst_xml()); x14_max.has_value()) {
-    max_priority = std::max(max_priority, *x14_max);
-  }
-  std::int64_t tail_max = 0;
-  if (formulon::io::xlsb::retained_cf_priority_max(workbook, sheet_index, &tail_max) && tail_max > max_priority) {
-    max_priority =
-        static_cast<std::int32_t>(std::min<std::int64_t>(tail_max, std::numeric_limits<std::int32_t>::max()));
-  }
+  // Rules kept outside the model hold priorities of the same space.
+  max_priority = std::max(max_priority, formulon::io::retained_cf_priority(workbook, sheet_index));
   if (max_priority == std::numeric_limits<std::int32_t>::max()) {
     return invalid_argument("priority cannot be auto-assigned past the maximum",
                             "max_existing_priority=" + std::to_string(max_priority));
