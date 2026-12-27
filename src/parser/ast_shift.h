@@ -162,6 +162,11 @@ class RefTransform {
   /// holding a parsed tree skips the text rewrite when it cannot.
   virtual bool may_rewrite(const AstNode& /*root*/) const { return true; }
 
+  /// For a transform that `filters_parsed_trees`: spellings one of which a tree must reference as a defined
+  /// name (a name, a `[0]!` name or a callee) for `may_rewrite` to hold, so a store indexing its trees by the
+  /// names they mention may test only those. nullptr when `may_rewrite` needs no such reference.
+  virtual const std::vector<std::string>* required_name_references() const noexcept { return nullptr; }
+
   /// The LET / LAMBDA names in scope at the node being walked; `shift_refs` maintains them.
   void bind_name(std::string_view name) const { bound_names_.push_back(name); }
   void unbind_names(std::size_t count) const { bound_names_.resize(bound_names_.size() - count); }

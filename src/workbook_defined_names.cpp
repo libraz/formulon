@@ -79,6 +79,7 @@ class DefinedNameRespell final : public parser::RefTransform {
 
   bool filters_parsed_trees() const noexcept override { return true; }
   bool may_rewrite(const parser::AstNode& root) const override { return references_any_name(root, keys_); }
+  const std::vector<std::string>* required_name_references() const noexcept override { return &keys_; }
 
   std::optional<std::string_view> apply_call_name(std::string_view name) const override {
     if (!sheet_names::wide_equal(name, name_) || eval::resolve_builtin_function_name(name) != nullptr ||

@@ -177,5 +177,49 @@ TEST(WorkbookDefinedNameClosure, CellShapedNameInABody) {
   ExpectFresh(wb, probes, 2, "retargeted");
 }
 
+// The stored body of each name, by name.
+std::string BodyOf(const Workbook& wb, const std::string& name) {
+  for (const DefinedName& entry : wb.defined_names()) {
+    if (entry.name == name) {
+      return entry.formula;
+    }
+  }
+  return "<absent>";
+}
+
+// Defining or respelling a name respells the other names' bodies that use it, and only those uses.
+TEST(WorkbookDefinedNameRespell, AppendRespellsOnlyFreeUses) {
+  Workbook wb = InputBook();
+  wb.set_defined_names(
+      {DefinedName{"Plain", "fresh*2", -1, false, ""}, DefinedName{"Called", "fresh(1)", -1, false, ""},
+       DefinedName{"LetBound", "LET(fresh,1,fresh*3)", -1, false, ""},
+       DefinedName{"LambdaBound", "LAMBDA(fresh,fresh+1)(4)", -1, false, ""},
+       DefinedName{"Qualified", "Sheet1!fresh*5", -1, false, ""}, DefinedName{"Other", "Sheet1!$A$1", -1, false, ""}});
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Fresh", "Sheet1!$A$2")));
+  EXPECT_EQ(BodyOf(wb, "Plain"), "Fresh*2");
+  EXPECT_EQ(BodyOf(wb, "Called"), "Fresh(1)");
+  EXPECT_EQ(BodyOf(wb, "LetBound"), "LET(fresh,1,fresh*3)");
+  EXPECT_EQ(BodyOf(wb, "LambdaBound"), "LAMBDA(fresh,fresh+1)(4)");
+  EXPECT_EQ(BodyOf(wb, "Qualified"), "[0]!Fresh*5");
+  EXPECT_EQ(BodyOf(wb, "Other"), "Sheet1!$A$1");
+}
+
+TEST(WorkbookDefinedNameRespell, RespellingAnEntryRespellsOnlyFreeUses) {
+  Workbook wb = InputBook();
+  wb.set_defined_names(
+      {DefinedName{"Rate", "Sheet1!$A$1", -1, false, ""}, DefinedName{"Plain", "rate*2", -1, false, ""},
+       DefinedName{"SameCase", "RATE*3", -1, false, ""}, DefinedName{"LetBound", "LET(rate,1,rate*3)", -1, false, ""},
+       DefinedName{"LambdaBound", "LAMBDA(rate,rate+1)(4)", -1, false, ""},
+       DefinedName{"Qualified", "Sheet1!rate*5", -1, false, ""}, DefinedName{"Local", "rate*7", 1, false, ""},
+       DefinedName{"Rate", "Sheet1!$A$3", 1, false, ""}});
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("RATE", "Sheet1!$A$1")));
+  EXPECT_EQ(BodyOf(wb, "Plain"), "RATE*2");
+  EXPECT_EQ(BodyOf(wb, "SameCase"), "RATE*3");
+  EXPECT_EQ(BodyOf(wb, "LetBound"), "LET(rate,1,rate*3)");
+  EXPECT_EQ(BodyOf(wb, "LambdaBound"), "LAMBDA(rate,rate+1)(4)");
+  EXPECT_EQ(BodyOf(wb, "Qualified"), "[0]!RATE*5");
+  EXPECT_EQ(BodyOf(wb, "Local"), "rate*7");
+}
+
 }  // namespace
 }  // namespace formulon

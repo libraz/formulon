@@ -152,6 +152,9 @@ class DefinedNameTable {
   /// its old mentions until the map is rebuilt. Bodies come from `parsed_body`, so the caller holds a
   /// `BodyReadScope`. Only write paths look it up, never a recalc.
   std::vector<std::uint32_t> mentioning(std::string_view name, BodyParser parse, MentionLister list) const;
+  /// Positions, ascending and distinct, of every entry whose body `parsed_body` reads as nullptr, possibly with
+  /// others that parsed since they were indexed. Same contract as `mentioning`.
+  std::vector<std::uint32_t> unparsed(BodyParser parse, MentionLister list) const;
 
   /// Spans a walk that holds trees from `parsed_body`. Writes free those trees,
   /// so they run only while no scope is open (checked in assertion builds).
@@ -205,6 +208,7 @@ class DefinedNameTable {
     std::uint64_t built = kUnbuilt;
     std::unordered_map<std::string, std::vector<std::uint32_t>> fold;
     std::unordered_map<std::string, std::vector<std::uint32_t>> wide;
+    std::vector<std::uint32_t> unparsed;
     // Entries to index before the next lookup, and the count re-indexed since the last rebuild.
     std::vector<std::uint32_t> pending;
     std::size_t requeued = 0;
@@ -228,6 +232,8 @@ class DefinedNameTable {
 
   void forget_body(std::size_t i) noexcept;
   void requeue_mentions(std::uint64_t before, std::uint32_t position, bool rewritten);
+  // Brings the map up to the current entries; the caller holds a `MentionUse`.
+  void index_mentions(BodyParser parse, MentionLister list) const;
   // Trees are freed only by exclusive writes, which no walk holding one overlaps.
   void assert_no_body_readers() const noexcept {
 #ifndef NDEBUG

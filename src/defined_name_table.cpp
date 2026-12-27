@@ -340,13 +340,21 @@ void DefinedNameTable::requeue_mentions(std::uint64_t before, std::uint32_t posi
   map.built = generation_;
 }
 
-std::vector<std::uint32_t> DefinedNameTable::mentioning(std::string_view name, BodyParser parse,
-                                                        MentionLister list) const {
+namespace {
+
+void sort_unique_positions(std::vector<std::uint32_t>& positions) {
+  sort_by_index(positions, [](std::uint32_t lhs, std::uint32_t rhs) { return lhs < rhs; });
+  positions.erase(std::unique(positions.begin(), positions.end()), positions.end());
+}
+
+}  // namespace
+
+void DefinedNameTable::index_mentions(BodyParser parse, MentionLister list) const {
   MentionMap& map = *mentions_;
-  const MentionUse use(map);
   if (map.built != generation_) {
     map.fold.clear();
     map.wide.clear();
+    map.unparsed.clear();
     map.pending.resize(entries_.size());
     for (std::size_t i = 0; i < entries_.size(); ++i) {
       map.pending[i] = static_cast<std::uint32_t>(i);
@@ -363,6 +371,7 @@ std::vector<std::uint32_t> DefinedNameTable::mentioning(std::string_view name, B
   for (const std::uint32_t position : map.pending) {
     const parser::AstNode* root = parsed_body(entries_[position], parse);
     if (root == nullptr) {
+      map.unparsed.push_back(position);
       continue;
     }
     mentions.clear();
@@ -375,7 +384,13 @@ std::vector<std::uint32_t> DefinedNameTable::mentioning(std::string_view name, B
     }
   }
   map.pending.clear();
+}
 
+std::vector<std::uint32_t> DefinedNameTable::mentioning(std::string_view name, BodyParser parse,
+                                                        MentionLister list) const {
+  MentionMap& map = *mentions_;
+  const MentionUse use(map);
+  index_mentions(parse, list);
   std::vector<std::uint32_t> found;
   const auto gather = [&found](const auto& postings, const std::string& key) {
     if (const auto it = postings.find(key); it != postings.end()) {
@@ -386,8 +401,16 @@ std::vector<std::uint32_t> DefinedNameTable::mentioning(std::string_view name, B
   if (const std::optional<std::string> wide = sheet_names::wide_key(name); wide.has_value()) {
     gather(map.wide, *wide);
   }
-  sort_by_index(found, [](std::uint32_t lhs, std::uint32_t rhs) { return lhs < rhs; });
-  found.erase(std::unique(found.begin(), found.end()), found.end());
+  sort_unique_positions(found);
+  return found;
+}
+
+std::vector<std::uint32_t> DefinedNameTable::unparsed(BodyParser parse, MentionLister list) const {
+  MentionMap& map = *mentions_;
+  const MentionUse use(map);
+  index_mentions(parse, list);
+  std::vector<std::uint32_t> found = map.unparsed;
+  sort_unique_positions(found);
   return found;
 }
 

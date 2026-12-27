@@ -372,18 +372,57 @@ bool rewrite_defined_names(DefinedNameTable& names, const std::vector<const pars
   std::vector<std::size_t> candidates;
   {
     const DefinedNameTable::BodyReadScope reading(names);
-    for (std::size_t i = 0; i < names.size(); ++i) {
+    // When every transform rewrites only trees naming some spelling, the table's mention map narrows the walk.
+    std::vector<std::string> required;
+    bool narrowed = true;
+    const auto require = [&](const parser::RefTransform* transform) {
+      if (transform == nullptr) {
+        return;
+      }
+      const std::vector<std::string>* spellings =
+          transform->filters_parsed_trees() ? transform->required_name_references() : nullptr;
+      if (spellings == nullptr) {
+        narrowed = false;
+        return;
+      }
+      required.insert(required.end(), spellings->begin(), spellings->end());
+    };
+    for (const parser::RefTransform* transform : per_sheet) {
+      require(transform);
+    }
+    require(&unowned_transform);
+    const auto accepts = [&](std::size_t i) {
       const DefinedName& entry = names.entries()[i];
       const parser::RefTransform& transform = *transform_of(entry);
       if (!transform.filters_parsed_trees()) {
-        candidates.push_back(i);
-        continue;
+        return true;
       }
       const parser::AstNode* root = names.parsed_body(entry, &eval::parse_name_body);
-      if (root == nullptr || transform.may_rewrite(*root)) {
+      return root == nullptr || transform.may_rewrite(*root);
+    };
+    std::vector<std::size_t> every;
+    if (!narrowed) {
+      every.resize(names.size());
+      for (std::size_t i = 0; i < every.size(); ++i) {
+        every[i] = i;
+      }
+    }
+    for (const std::size_t i : narrowed ? defined_names_maybe_referencing(names, required) : every) {
+      if (accepts(i)) {
         candidates.push_back(i);
       }
     }
+#ifndef NDEBUG
+    if (names.size() <= kScanCheckEntries) {
+      std::vector<std::size_t> expected;
+      for (std::size_t i = 0; i < names.size(); ++i) {
+        if (accepts(i)) {
+          expected.push_back(i);
+        }
+      }
+      assert(candidates == expected);
+    }
+#endif
   }
   bool any_changed = false;
   for (const std::size_t i : candidates) {

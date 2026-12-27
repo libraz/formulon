@@ -445,12 +445,22 @@ bool contains_affected_name(const std::vector<std::string>& affected, std::strin
 
 }  // namespace
 
+std::vector<std::size_t> defined_names_maybe_referencing(const DefinedNameTable& defined_names,
+                                                         const std::vector<std::string>& names) {
+  std::vector<std::uint32_t> found = defined_names.unparsed(&eval::parse_name_body, &list_name_mentions);
+  for (const std::string& name : names) {
+    const std::vector<std::uint32_t> mentions =
+        defined_names.mentioning(name, &eval::parse_name_body, &list_name_mentions);
+    found.insert(found.end(), mentions.begin(), mentions.end());
+  }
+  sort_by_index(found, [](std::uint32_t lhs, std::uint32_t rhs) { return lhs < rhs; });
+  found.erase(std::unique(found.begin(), found.end()), found.end());
+  return std::vector<std::size_t>(found.begin(), found.end());
+}
+
 namespace {
 
 #ifndef NDEBUG
-// Assertion builds re-derive the result by scan, which is quadratic, only up to this many entries.
-constexpr std::size_t kScanCheckEntries = 256;
-
 // The fixpoint `close_affected_names` reproduces: whole-table passes until one adds nothing.
 std::vector<std::string> close_affected_names_by_scan(const DefinedNameTable& defined_names,
                                                       std::vector<std::string> affected) {

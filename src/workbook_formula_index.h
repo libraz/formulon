@@ -83,6 +83,15 @@ void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::
                           const Workbook& workbook, const std::vector<std::uint32_t>* new_to_old_sheet);
 bool references_any_name(const parser::AstNode& root, const std::vector<std::string>& candidates);
 std::vector<std::string> close_affected_names(const DefinedNameTable& defined_names, std::vector<std::string> affected);
+#ifndef NDEBUG
+/// Assertion builds re-derive a mention-map answer by whole-table scan only up to this many entries.
+inline constexpr std::size_t kScanCheckEntries = 256;
+#endif
+/// Positions, ascending, of the entries of `defined_names` whose body does not parse or may reference one of
+/// `names` as `references_any_name` reads it; every entry it would accept is among them. The caller holds a
+/// `DefinedNameTable::BodyReadScope`.
+std::vector<std::size_t> defined_names_maybe_referencing(const DefinedNameTable& defined_names,
+                                                         const std::vector<std::string>& names);
 
 // The local names of the sheet at `removed_index` that survive its removal
 // as `[0]!Name`: those a surviving owner (another sheet's cells, CF and DV
