@@ -627,6 +627,23 @@ TEST(GetPivotDataLazy, OddFieldItemArityReturnsRef) {
   EXPECT_EQ(v.as_error(), ErrorCode::Ref);
 }
 
+TEST(GetPivotDataLazy, ThreeDAnchorReturnsValue) {
+  Workbook wb = BuildBasicWorkbook();
+  wb.add_sheet("Sheet2");
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(1), state);
+  const Value v = EvalWith("=GETPIVOTDATA(\"Sum of Amount\", Sheet1:Sheet2!A3)", ctx);
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Value);
+  // A union of areas on the pivot's sheet stays #REF!.
+  const Value areas = EvalWith("=GETPIVOTDATA(\"Sum of Amount\", (Sheet1!A3, Sheet1!B5))", ctx);
+  ASSERT_TRUE(areas.is_error());
+  EXPECT_EQ(areas.as_error(), ErrorCode::Ref);
+  const Value control = EvalWith("=GETPIVOTDATA(\"Sum of Amount\", Sheet1!A3)", ctx);
+  ASSERT_TRUE(control.is_number());
+  EXPECT_EQ(control.as_number(), 1000.0);
+}
+
 TEST(GetPivotDataLazy, ZeroArityReturnsRef) {
   Workbook wb = BuildBasicWorkbook();
   EvalState state;

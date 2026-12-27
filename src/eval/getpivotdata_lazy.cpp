@@ -503,7 +503,7 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
   }
 
   // 2. The anchor is the top-left cell of the one area the argument evaluates to as a reference, however it is
-  // reached (written, a name, a LET or LAMBDA binding, a call). Its own error propagates; anything else is #REF!.
+  // reached (written, a name, a LET or LAMBDA binding, a call). Its own error propagates.
   const Value anchor_ref = eval_node_ref(call.as_call_arg(1), arena, registry, ctx);
   if (anchor_ref.is_error()) {
     return anchor_ref;
@@ -514,8 +514,13 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
   if (anchor_ref.is_ref() && one_area_of(anchor_ref, ctx, &anchor_sheet, &anchor_area)) {
     anchor = AnchorCell{anchor_sheet, anchor_area.row_first, anchor_area.col_first};
   }
+  // A 3-D anchor spans sheets, so it names no one pivot: #VALUE!; any other unusable shape is #REF!.
+  ErrorCode anchor_error = kPivotRefError;
+  if (anchor_ref.is_ref() && anchor_ref.ref_form() == RefForm::kSpan3D) {
+    anchor_error = ErrorCode::Value;
+  }
 
-  // An error in a field name propagates ahead of the argument-shape #REF! and the pivot lookup;
+  // An error in a field name propagates ahead of the anchor and argument-shape errors and the pivot lookup;
   // an error in an item does not.
   for (std::uint32_t i = 2U; i < arity; i += 2U) {
     const Value field = eval_node(call.as_call_arg(i), arena, registry, ctx);
@@ -523,7 +528,11 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
       return field;
     }
   }
-  if (!anchor.has_value() || ((arity - 2U) % 2U) != 0U) {
+  // The anchor's error comes ahead of an unpaired trailing field.
+  if (!anchor.has_value()) {
+    return Value::error(anchor_error);
+  }
+  if (((arity - 2U) % 2U) != 0U) {
     return Value::error(kPivotRefError);
   }
 
