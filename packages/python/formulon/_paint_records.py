@@ -69,7 +69,7 @@ class ChartFill:
     #: ``True`` for an explicit no-fill.
     none: bool = False
     #: ``True`` on a read when the stored paint cannot be stated by this record (a gradient, pattern or picture, or a
-    #: colour element it cannot hold); read only.
+    #: colour element it cannot hold); read only, and ignored on input.
     other: bool = False
 
 
@@ -113,7 +113,7 @@ class ChartLine:
     #: ``True`` for an explicit no-line.
     none: bool = False
     #: ``True`` on a read when the outline fill cannot be stated by this record (a gradient, pattern or a colour
-    #: element it cannot hold); read only.
+    #: element it cannot hold); read only, and ignored on input.
     other: bool = False
     #: The decoration at the line's start; ``None`` when the outline states none.
     head_end: Optional[ChartLineEnd] = None

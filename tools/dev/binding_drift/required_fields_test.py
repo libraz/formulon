@@ -504,6 +504,14 @@ class BaselinePathsTest(unittest.TestCase):
                 problems = self.problems(paths)
                 self.assertTrue(any(fragment in p for p in problems), problems)
 
+    def test_a_path_baseline_may_name_another_python_class(self) -> None:
+        other = json.loads(json.dumps(self.cases[0].py))
+        other["records"][1]["record"] = "Point"
+        self.cases.append(self.cases[0]._replace(id="A.b p.corner.x (Point)", py=other))
+        self.assertTrue(any("is Python" in p for p in self.problems({})))
+        own = {"js": {"x": 1}, "py": {"$record": "Point", "x": 1}}
+        self.assertNotIn("is Python", " ".join(self.problems({"corner": {"records": {"PointInput": own}}})))
+
 
 if __name__ == "__main__":
     unittest.main()

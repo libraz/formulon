@@ -589,6 +589,37 @@ export interface DrawingColorInput {
   transforms?: readonly { name: string; value?: number | null }[] | null;
 }
 
+/** The fill of a new shape, read whole: an omitted or `null` member states none. A colour takes the forms of
+ *  {@link ChartFillPatch}. A read {@link ChartFill} is accepted in its place; its `other` is ignored, so a fill read
+ *  with `other` set and passed back draws the shape style's fill. */
+export interface ChartFillInput {
+  /** The solid fill colour, an RGB or theme colour, with optional transforms; omitted or `null` states none. */
+  color?: ColorInput | DrawingColorInput | null;
+  /** The fill transparency as a percentage, 0 to 100; omitted or `null` states none. */
+  transparencyPct?: number | null;
+  /** `true` writes an explicit no-fill; omitted or `null` is `false`. */
+  none?: boolean | null;
+}
+
+/** The outline of a new shape, read as a {@link ChartFillInput} is. A read {@link ChartLine} is accepted in its place;
+ *  its `other` is ignored, so an outline read with `other` set and passed back draws the shape style's outline. */
+export interface ChartLineInput {
+  /** The outline colour, an RGB or theme colour, with optional transforms; omitted or `null` states none. */
+  color?: ColorInput | DrawingColorInput | null;
+  /** The outline transparency as a percentage, 0 to 100; omitted or `null` states none. */
+  transparencyPct?: number | null;
+  /** The outline width in points; omitted or `null` states none. */
+  widthPt?: number | null;
+  /** The dash style of the outline; omitted or `null` states none. */
+  dash?: ChartLineDash | null;
+  /** `true` writes an explicit no-line; omitted or `null` is `false`. */
+  none?: boolean | null;
+  /** The decoration at the line's start; omitted or `null` states none. */
+  headEnd?: ChartLineEndInput | null;
+  /** The decoration at the line's end; omitted or `null` states none. */
+  tailEnd?: ChartLineEndInput | null;
+}
+
 /** A patch leaves an omitted field unchanged; `null` removes the element of a key that accepts it, and `none: true`
  *  writes an explicit no-fill (no-line on a {@link ChartLinePatch}). A colour is `"#RRGGBB"`,
  *  `"#AARRGGBB"`, a `ColorKind.Rgb` {@link Color} or a `ColorKind.Theme` {@link Color} (`theme` 0..11 as in a
@@ -606,7 +637,8 @@ export type ChartFillPatch = Patch<
   'color' | 'transparencyPct'
 >;
 
-/** A line end for {@link ChartLinePatch}: `type`, and a `width` and `length` left out or `null` for none. */
+/** A line end for {@link ChartLinePatch} and {@link ChartLineInput}: `type`, and a `width` and `length` left out or
+ *  `null` for none. */
 export interface ChartLineEndInput {
   /** The decoration drawn at the end. */
   type: ChartLineEndType;

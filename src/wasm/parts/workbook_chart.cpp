@@ -572,18 +572,42 @@ void pull_chart_line_patch(JsNarrowNumericReader& reader, Arena& arena, const va
   read_patch(reader, arena, owner, out, kLineKeyWr, param);
 }
 
+namespace {
+
+/// `owner.<key>` as a paint record of a new object, the object at `out`; false when it is omitted or `null` (the
+/// style's paint) or after a rejection. `path` names it in a rejection.
+bool paint_record(JsNarrowNumericReader& r, const val& owner, const char* key, const std::string& path, val* out) {
+  *out = r.value(owner, key, path.c_str());
+  if (!r.ok() || !js_value_present(*out)) {
+    return false;
+  }
+  return r.require_object(*out, path.c_str());
+}
+
+}  // namespace
+
 fm_chart_fill_t pull_chart_fill(JsNarrowNumericReader& reader, Arena& arena, const val& owner, const char* param) {
-  fm_chart_fill_patch_t p{};
-  pull_chart_fill_patch(reader, arena, owner, param, &p);
   fm_chart_fill_t out{};
+  const std::string path = binding::field_path(param, "fill");
+  val fill;
+  if (!paint_record(reader, owner, "fill", path, &fill)) {
+    return out;
+  }
+  fm_chart_fill_patch_t p{};
+  read_patch(reader, arena, fill, &p, kFillWr, path, /*input=*/true);
   patch_to_record(&p, kFillWr, kFillRec, &out);
   return out;
 }
 
 fm_chart_line_t pull_chart_line(JsNarrowNumericReader& reader, Arena& arena, const val& owner, const char* param) {
-  fm_chart_line_patch_t p{};
-  pull_chart_line_patch(reader, arena, owner, param, &p);
   fm_chart_line_t out{};
+  const std::string path = binding::field_path(param, "line");
+  val line;
+  if (!paint_record(reader, owner, "line", path, &line)) {
+    return out;
+  }
+  fm_chart_line_patch_t p{};
+  read_patch(reader, arena, line, &p, kLineWr, path, /*input=*/true);
   patch_to_record(&p, kLineWr, kLineRec, &out);
   return out;
 }

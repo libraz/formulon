@@ -70,12 +70,16 @@ def _line_end_fields(value: object, label: str) -> Dict[str, Any]:
 
 
 def _chart_fill_fields(fill: Optional[ChartFill], scope: _ArgScope, path: str) -> Dict[str, Any]:
-    """The ``fm_chart_fill_t`` fields of ``fill``; ``None`` is the all-zero record (the style's fill)."""
+    """The ``fm_chart_fill_t`` fields of ``fill``; ``None`` is the all-zero record (the style's fill), and a ``None``
+    member is an omitted one."""
     if fill is None:
         return {}
     if not isinstance(fill, ChartFill):
         raise TypeError(_argument_message(path, "must be a ChartFill or None"))
-    fields: Dict[str, Any] = {"none": _require_bool(fill.none, "none"), "other": _require_bool(fill.other, "other")}
+    # ``other`` is a read-only flag of a read record and is ignored; ``none=None`` reads as omitted.
+    fields: Dict[str, Any] = {}
+    if fill.none is not None:
+        fields["none"] = _require_bool(fill.none, f"{path}.none")
     if fill.color is not None:
         fields["color"] = _drawing_color_fields(fill.color, f"{path}.color", scope)
     if fill.transparency_pct is not None:
@@ -85,12 +89,16 @@ def _chart_fill_fields(fill: Optional[ChartFill], scope: _ArgScope, path: str) -
 
 
 def _chart_line_fields(line: Optional[ChartLine], scope: _ArgScope, path: str) -> Dict[str, Any]:
-    """The ``fm_chart_line_t`` fields of ``line``; ``None`` is the all-zero record (the style's outline)."""
+    """The ``fm_chart_line_t`` fields of ``line``; ``None`` is the all-zero record (the style's outline), and a ``None``
+    member is an omitted one."""
     if line is None:
         return {}
     if not isinstance(line, ChartLine):
         raise TypeError(_argument_message(path, "must be a ChartLine or None"))
-    fields: Dict[str, Any] = {"none": _require_bool(line.none, "none"), "other": _require_bool(line.other, "other")}
+    # ``other`` is a read-only flag of a read record and is ignored; ``none=None`` reads as omitted.
+    fields: Dict[str, Any] = {}
+    if line.none is not None:
+        fields["none"] = _require_bool(line.none, f"{path}.none")
     if line.color is not None:
         fields["color"] = _drawing_color_fields(line.color, f"{path}.color", scope)
     if line.transparency_pct is not None:

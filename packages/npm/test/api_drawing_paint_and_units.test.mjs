@@ -134,6 +134,45 @@ describe('a shape paints with the chart fill and line records', () => {
     });
   });
 
+  it('a new shape reads its paint whole', () => {
+    withSheet((ws) => {
+      // A null member reads as omitted; the read-only `other` of a read record is ignored.
+      const shape = ws.addShape({
+        anchor: box,
+        fill: { color: '#FF0000', none: null, transparencyPct: null },
+        line: { color: '#00FF00', none: null, widthPt: null, dash: null, headEnd: null, tailEnd: null },
+      });
+      const props = shape.getProperties();
+      assert.equal(props.fill.color.base.argb >>> 0, 0xffff0000);
+      assert.equal(props.fill.none, false);
+      assert.equal(props.fill.transparencyPct, null);
+      assert.equal(props.line.color.base.argb >>> 0, 0xff00ff00);
+      assert.equal(props.line.none, false);
+      assert.equal(props.line.widthPt, null);
+      const copy = ws.addShape({
+        anchor: box,
+        fill: { ...props.fill, other: true },
+        line: { ...props.line, other: true },
+      });
+      assert.deepEqual(copy.getProperties().fill, props.fill);
+      assert.deepEqual(copy.getProperties().line, props.line);
+      assert.throws(() => ws.addShape({ anchor: box, fill: { color: {} } }), {
+        name: 'TypeError',
+        message: 'Sheet.addShape spec.fill.color.base is required',
+      });
+      assert.throws(() => ws.addShape({ anchor: box, fill: { color: { tint: 0.5 } } }), {
+        name: 'TypeError',
+        message: 'Sheet.addShape spec.fill.color.kind is required',
+      });
+      for (const end of ['headEnd', 'tailEnd']) {
+        assert.throws(() => ws.addShape({ anchor: box, presetGeometry: 'line', line: { [end]: {} } }), {
+          name: 'TypeError',
+          message: `Sheet.addShape spec.line.${end}.type is required`,
+        });
+      }
+    });
+  });
+
   it('series fill null when unstated', () => {
     withSheet((ws) => {
       const chart = chartOf(ws);
@@ -384,6 +423,18 @@ describe('a paint colour carries its transforms', () => {
       const read = chart.getProperties().plots[0].series[0].fill.color;
       assert.equal(read.base.argb >>> 0, 0xff336699);
       assert.deepEqual(read.transforms, [{ name: 'lumMod', value: 50000 }]);
+    });
+  });
+
+  it('a bare colour record without a kind is refused at its own path', () => {
+    withSheet((ws) => {
+      const chart = chartOf(ws);
+      for (const color of [{ kind: null, argb: 0xffff0000 }, { argb: 0xffff0000 }]) {
+        assert.throws(() => chart.updateSeries(0, 0, { fill: { color } }), {
+          name: 'TypeError',
+          message: 'Chart.updateSeries patch.fill.color.kind is required',
+        });
+      }
     });
   });
 });

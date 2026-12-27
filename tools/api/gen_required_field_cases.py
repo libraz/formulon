@@ -27,7 +27,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Set
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "dev"))
@@ -146,6 +146,7 @@ def check_baselines(cases: Sequence[rf.Case], baselines: dict) -> List[str]:
         problems.append(f"baselines: unknown top-level keys {sorted(unknown)}")
     need_js: Dict[str, str] = {}
     need_py: Dict[str, str] = {}
+    py_seen: Set[str] = set()
     need_calls: Dict[str, str] = {}
     need_py_calls: Dict[str, str] = {}
     call_records: Dict[str, Dict[str, Optional[str]]] = {}
@@ -160,7 +161,15 @@ def check_baselines(cases: Sequence[rf.Case], baselines: dict) -> List[str]:
                 used[record] = py_record["record"]
         if case.py is not None:
             need_py_calls.setdefault(case.py["call"], case.id)
+            call_entry = calls.get(case.call) or {}
+            section = (call_entry.get("paths") or {}).get(path_key(case)) or {}
+            overridden = {**(call_entry.get("records") or {}), **(section.get("records") or {})}
             for (_at, record), py_record in zip(case.records, case.py["records"]):
+                py_seen.add(record)
+                # A call's or path's own baseline of a record carries its own Python class; the shared one need not
+                # match it.
+                if record in overridden:
+                    continue
                 if need_py.setdefault(record, py_record["record"]) != py_record["record"]:
                     problems.append(f"baselines: {record} is Python {need_py[record]} and {py_record['record']}")
     for record, case_id in sorted(need_js.items()):
@@ -176,7 +185,7 @@ def check_baselines(cases: Sequence[rf.Case], baselines: dict) -> List[str]:
             problems.append(f"baselines: unknown record {record}")
         elif set(entry) - {"js", "py"}:
             problems.append(f"baselines: record {record} has unknown keys {sorted(set(entry) - {'js', 'py'})}")
-        elif "py" in entry and record not in need_py:
+        elif "py" in entry and record not in py_seen:
             problems.append(f"baselines: record {record} has a Python baseline no case uses")
     for call, case_id in sorted(need_calls.items()):
         entry = calls.get(call)

@@ -308,9 +308,11 @@ class ShapeInput(DrawingPlacementInput):
     text: Optional[str] = None
     #: Whether the shape is a text box.
     text_box: Optional[bool] = None
-    #: The shape's own fill; unset draws the shape style's.
+    #: The shape's own fill; unset draws the shape style's, and a ``None`` member of it is an omitted one. Its
+    #: ``other`` is ignored, so a fill read with ``other`` set and passed back draws the shape style's.
     fill: Optional[ChartFill] = None
-    #: The shape's own outline; unset draws the shape style's.
+    #: The shape's own outline, read as ``fill`` is; an outline read with ``other`` set and passed back draws the
+    #: shape style's.
     line: Optional[ChartLine] = None
     #: Clockwise rotation in degrees, stored as given to 1/60000 degree; a value that is not finite or beyond about
     #: +/-35791 degrees is an ``InvalidArgumentError``.

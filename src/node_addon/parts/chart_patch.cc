@@ -273,10 +273,7 @@ fm_chart_line_end_t ReadLineEnd(CheckedSpecReader& r, const Napi::Value& value, 
     return out;
   }
   bool present = false;
-  out.type = r.I32(o, "type", 0, &present);
-  if (!present) {
-    r.FailRequired("type");
-  }
+  out.type = r.RequiredI32(o, "type");
   out.width = r.I32(o, "width", 0, &present);
   out.has_width = present ? 1 : 0;
   out.length = r.I32(o, "length", 0, &present);

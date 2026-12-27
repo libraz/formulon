@@ -7120,8 +7120,7 @@ function colorInputs(value, label) {
   for (const [key, item] of Object.entries(value)) {
     const path = `${label}.${key}`;
     let next;
-    if (key === 'color' && PAINT_PARENT.test(label) && (typeof item === 'string' || isPlainColor(item)))
-      next = { base: asColor(item, path) };
+    if (key === 'color' && PAINT_PARENT.test(label) && typeof item === 'string') next = { base: asColor(item, path) };
     else if (COLOR_INPUT_KEYS.has(key) && typeof item === 'string') next = formatColor(item, path);
     else if (key === 'colors' && Array.isArray(item)) next = item.map((c, i) => asColor(c, `${path}[${i}]`));
     else if (CHART_SOURCE_KEYS.has(key) && isObject(item) && typeof item.kind === 'number')

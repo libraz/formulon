@@ -285,7 +285,7 @@ export interface ShapeConnection {
 /** Argument of `Sheet.addShape`: the {@link DrawingPlacementInput} keys (its anchor needs a non-zero size or a
  *  `to*` box; `name` defaults to the locale's word and the object id less one for a text box or a preset of Excel's
  *  shape gallery (connectors included), else `Shape <id>`) and the shape fields; a key left out is not applied.
- *  `fill` / `line` take the chart paint patches ({@link ChartFillPatch}, {@link ChartLinePatch}).
+ *  `fill` / `line` take whole paint records ({@link ChartFillInput}, {@link ChartLineInput}).
  *
  *  The shape carries what Excel writes for an inserted one: style references (accent fill and outline and light
  *  text for a closed preset, outline only and dark text for `arc` and the bracket and brace presets, the accent
@@ -303,10 +303,12 @@ export interface ShapeInput extends DrawingPlacementInput {
   text?: string;
   /** Whether the shape is a text box. */
   textBox?: boolean;
-  /** The shape's own fill; omitted or `null` draws the shape style's. */
-  fill?: ChartFillPatch | null;
-  /** The shape's own outline; omitted or `null` draws the shape style's. */
-  line?: ChartLinePatch | null;
+  /** The shape's own fill; omitted or `null` draws the shape style's. The `other` of a read {@link ChartFill} is
+   *  ignored, so a fill read with `other` set and passed back draws the shape style's. */
+  fill?: ChartFillInput | null;
+  /** The shape's own outline; omitted or `null` draws the shape style's. The `other` of a read {@link ChartLine} is
+   *  ignored, so an outline read with `other` set and passed back draws the shape style's. */
+  line?: ChartLineInput | null;
   /** Clockwise rotation in degrees, stored as given to 1/60000 degree; 0 for none. A value that is not finite, or
    *  beyond about +/-35791 degrees, fails with `StatusCode.InvalidArgument`. */
   rotationDeg?: number;

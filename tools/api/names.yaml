@@ -3181,6 +3181,18 @@ entries:
     py: ChartLine
     surfaces: [c, wasm, native, py]
     was: { c: fm_chart_line_t, js: ChartLineInfo, py: ChartLineInfo }
+  record.chart_fill_input:
+    kind: record
+    role: input
+    js: ChartFillInput
+    surfaces: [wasm, native]
+    read_only_keys: [other, color.resolved, color.resolved_transparency_pct]
+  record.chart_line_input:
+    kind: record
+    role: input
+    js: ChartLineInput
+    surfaces: [wasm, native]
+    read_only_keys: [other, color.resolved, color.resolved_transparency_pct]
   record.color_transform:
     kind: record
     role: result

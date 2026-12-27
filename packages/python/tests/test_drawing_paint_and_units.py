@@ -152,6 +152,35 @@ class ShapePaintTests(unittest.TestCase):
             self.assertIsNone(plain.get_properties().fill)
             self.assertIsNone(plain.get_properties().line)
 
+    def test_a_new_shape_reads_its_paint_whole(self) -> None:
+        # A None member of a new shape's fill or line reads as omitted, and the read-only ``other`` is ignored.
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            shape = ws.add_shape(
+                ShapeInput(
+                    **_box(
+                        fill=ChartFill(color=RED, none=None),  # type: ignore[arg-type]
+                        line=ChartLine(color=RED, width_pt=2.0, none=None),  # type: ignore[arg-type]
+                    )
+                )
+            )
+            props = shape.get_properties()
+            self.assertEqual((props.fill.color.base, props.fill.none), (RED, False))
+            self.assertEqual((props.line.color.base, props.line.none), (RED, False))
+            copied = ws.add_shape(
+                ShapeInput(
+                    **_box(
+                        fill=dataclasses.replace(props.fill, other=True),
+                        line=dataclasses.replace(props.line, other=True),
+                    )
+                )
+            )
+            self.assertEqual((copied.get_properties().fill, copied.get_properties().line), (props.fill, props.line))
+            with self.assertRaisesRegex(TypeError, r"^Sheet\.add_shape spec\.fill\.none must be a boolean$"):
+                ws.add_shape(ShapeInput(**_box(fill=ChartFill(none="yes"))))  # type: ignore[arg-type]
+            with self.assertRaisesRegex(TypeError, r"^Sheet\.add_shape spec\.line\.none must be a boolean$"):
+                ws.add_shape(ShapeInput(**_box(line=ChartLine(none="yes"))))  # type: ignore[arg-type]
+
     def test_set_colour_without_a_base_is_refused(self) -> None:
         # Only None removes a colour; a colour of kind NONE is not a way to say it.
         no_colour = Color(ColorKind.NONE)

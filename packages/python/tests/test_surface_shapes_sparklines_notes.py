@@ -192,7 +192,6 @@ class ShapeTests(unittest.TestCase):
         with Workbook.create_default() as wb:
             for bad in (
                 _box(anchor=DrawingAnchorInput(kind=9, from_row=1, from_col=1, to_row=5, to_col=4)),
-                _box(fill=ChartFill(other=True)),
                 _box(anchor=DrawingAnchorInput(kind=AnchorKind.TWO_CELL, from_row=1, from_col=1, to_row=0, to_col=4)),
                 _box(preset_geometry='a"/>'),
             ):

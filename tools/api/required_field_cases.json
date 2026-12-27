@@ -19383,6 +19383,287 @@
       "py": null
     },
     {
+      "id": "Sheet.addShape spec.fill.color.base",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "fill",
+        "color",
+        "base"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "fill"
+          ],
+          "record": "ChartFillInput"
+        },
+        {
+          "at": [
+            "fill",
+            "color"
+          ],
+          "record": "DrawingColorInput"
+        }
+      ],
+      "case": "null",
+      "message": "Sheet.addShape spec.fill.color.base is required",
+      "py": {
+        "call": "Sheet.add_shape",
+        "position": 0,
+        "keys": [
+          "fill",
+          "color",
+          "base"
+        ],
+        "records": [
+          {
+            "at": [],
+            "record": "ShapeInput"
+          },
+          {
+            "at": [
+              "fill"
+            ],
+            "record": "ChartFill"
+          },
+          {
+            "at": [
+              "fill",
+              "color"
+            ],
+            "record": "DrawingColor"
+          }
+        ],
+        "message": "Sheet.add_shape spec.fill.color.base is required"
+      }
+    },
+    {
+      "id": "Sheet.addShape spec.fill.color.base (omit)",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "fill",
+        "color",
+        "base"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "fill"
+          ],
+          "record": "ChartFillInput"
+        },
+        {
+          "at": [
+            "fill",
+            "color"
+          ],
+          "record": "DrawingColorInput"
+        }
+      ],
+      "case": "omit",
+      "message": "Sheet.addShape spec.fill.color.base is required",
+      "py": null
+    },
+    {
+      "id": "Sheet.addShape spec.fill.color.base.kind",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "fill",
+        "color",
+        "base",
+        "kind"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "fill"
+          ],
+          "record": "ChartFillInput"
+        },
+        {
+          "at": [
+            "fill",
+            "color"
+          ],
+          "record": "DrawingColorInput"
+        },
+        {
+          "at": [
+            "fill",
+            "color",
+            "base"
+          ],
+          "record": "ColorFieldsInput"
+        }
+      ],
+      "case": "null",
+      "message": "Sheet.addShape spec.fill.color.base.kind is required",
+      "py": {
+        "call": "Sheet.add_shape",
+        "position": 0,
+        "keys": [
+          "fill",
+          "color",
+          "base",
+          "kind"
+        ],
+        "records": [
+          {
+            "at": [],
+            "record": "ShapeInput"
+          },
+          {
+            "at": [
+              "fill"
+            ],
+            "record": "ChartFill"
+          },
+          {
+            "at": [
+              "fill",
+              "color"
+            ],
+            "record": "DrawingColor"
+          },
+          {
+            "at": [
+              "fill",
+              "color",
+              "base"
+            ],
+            "record": "Color"
+          }
+        ],
+        "message": "Sheet.add_shape spec.fill.color.base.kind is required"
+      }
+    },
+    {
+      "id": "Sheet.addShape spec.fill.color.base.kind (omit)",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "fill",
+        "color",
+        "base",
+        "kind"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "fill"
+          ],
+          "record": "ChartFillInput"
+        },
+        {
+          "at": [
+            "fill",
+            "color"
+          ],
+          "record": "DrawingColorInput"
+        },
+        {
+          "at": [
+            "fill",
+            "color",
+            "base"
+          ],
+          "record": "ColorFieldsInput"
+        }
+      ],
+      "case": "omit",
+      "message": "Sheet.addShape spec.fill.color.base.kind is required",
+      "py": null
+    },
+    {
+      "id": "Sheet.addShape spec.fill.color.kind",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "fill",
+        "color",
+        "kind"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "fill"
+          ],
+          "record": "ChartFillInput"
+        },
+        {
+          "at": [
+            "fill",
+            "color"
+          ],
+          "record": "ColorFieldsInput"
+        }
+      ],
+      "case": "null",
+      "message": "Sheet.addShape spec.fill.color.kind is required",
+      "py": null
+    },
+    {
+      "id": "Sheet.addShape spec.fill.color.kind (omit)",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "fill",
+        "color",
+        "kind"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "fill"
+          ],
+          "record": "ChartFillInput"
+        },
+        {
+          "at": [
+            "fill",
+            "color"
+          ],
+          "record": "ColorFieldsInput"
+        }
+      ],
+      "case": "omit",
+      "message": "Sheet.addShape spec.fill.color.kind is required",
+      "py": null
+    },
+    {
       "id": "Sheet.addShape spec.fontColor.base",
       "op": "shape.add",
       "call": "Sheet.addShape",
@@ -19594,6 +19875,475 @@
       ],
       "case": "omit",
       "message": "Sheet.addShape spec.fontColor.kind is required",
+      "py": null
+    },
+    {
+      "id": "Sheet.addShape spec.line.color.base",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "color",
+        "base"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "color"
+          ],
+          "record": "DrawingColorInput"
+        }
+      ],
+      "case": "null",
+      "message": "Sheet.addShape spec.line.color.base is required",
+      "py": {
+        "call": "Sheet.add_shape",
+        "position": 0,
+        "keys": [
+          "line",
+          "color",
+          "base"
+        ],
+        "records": [
+          {
+            "at": [],
+            "record": "ShapeInput"
+          },
+          {
+            "at": [
+              "line"
+            ],
+            "record": "ChartLine"
+          },
+          {
+            "at": [
+              "line",
+              "color"
+            ],
+            "record": "DrawingColor"
+          }
+        ],
+        "message": "Sheet.add_shape spec.line.color.base is required"
+      }
+    },
+    {
+      "id": "Sheet.addShape spec.line.color.base (omit)",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "color",
+        "base"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "color"
+          ],
+          "record": "DrawingColorInput"
+        }
+      ],
+      "case": "omit",
+      "message": "Sheet.addShape spec.line.color.base is required",
+      "py": null
+    },
+    {
+      "id": "Sheet.addShape spec.line.color.base.kind",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "color",
+        "base",
+        "kind"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "color"
+          ],
+          "record": "DrawingColorInput"
+        },
+        {
+          "at": [
+            "line",
+            "color",
+            "base"
+          ],
+          "record": "ColorFieldsInput"
+        }
+      ],
+      "case": "null",
+      "message": "Sheet.addShape spec.line.color.base.kind is required",
+      "py": {
+        "call": "Sheet.add_shape",
+        "position": 0,
+        "keys": [
+          "line",
+          "color",
+          "base",
+          "kind"
+        ],
+        "records": [
+          {
+            "at": [],
+            "record": "ShapeInput"
+          },
+          {
+            "at": [
+              "line"
+            ],
+            "record": "ChartLine"
+          },
+          {
+            "at": [
+              "line",
+              "color"
+            ],
+            "record": "DrawingColor"
+          },
+          {
+            "at": [
+              "line",
+              "color",
+              "base"
+            ],
+            "record": "Color"
+          }
+        ],
+        "message": "Sheet.add_shape spec.line.color.base.kind is required"
+      }
+    },
+    {
+      "id": "Sheet.addShape spec.line.color.base.kind (omit)",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "color",
+        "base",
+        "kind"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "color"
+          ],
+          "record": "DrawingColorInput"
+        },
+        {
+          "at": [
+            "line",
+            "color",
+            "base"
+          ],
+          "record": "ColorFieldsInput"
+        }
+      ],
+      "case": "omit",
+      "message": "Sheet.addShape spec.line.color.base.kind is required",
+      "py": null
+    },
+    {
+      "id": "Sheet.addShape spec.line.color.kind",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "color",
+        "kind"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "color"
+          ],
+          "record": "ColorFieldsInput"
+        }
+      ],
+      "case": "null",
+      "message": "Sheet.addShape spec.line.color.kind is required",
+      "py": null
+    },
+    {
+      "id": "Sheet.addShape spec.line.color.kind (omit)",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "color",
+        "kind"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "color"
+          ],
+          "record": "ColorFieldsInput"
+        }
+      ],
+      "case": "omit",
+      "message": "Sheet.addShape spec.line.color.kind is required",
+      "py": null
+    },
+    {
+      "id": "Sheet.addShape spec.line.headEnd.type",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "headEnd",
+        "type"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "headEnd"
+          ],
+          "record": "ChartLineEndInput"
+        }
+      ],
+      "case": "null",
+      "message": "Sheet.addShape spec.line.headEnd.type is required",
+      "py": {
+        "call": "Sheet.add_shape",
+        "position": 0,
+        "keys": [
+          "line",
+          "head_end",
+          "type"
+        ],
+        "records": [
+          {
+            "at": [],
+            "record": "ShapeInput"
+          },
+          {
+            "at": [
+              "line"
+            ],
+            "record": "ChartLine"
+          },
+          {
+            "at": [
+              "line",
+              "head_end"
+            ],
+            "record": "ChartLineEnd"
+          }
+        ],
+        "message": "Sheet.add_shape spec.line.head_end.type is required"
+      }
+    },
+    {
+      "id": "Sheet.addShape spec.line.headEnd.type (omit)",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "headEnd",
+        "type"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "headEnd"
+          ],
+          "record": "ChartLineEndInput"
+        }
+      ],
+      "case": "omit",
+      "message": "Sheet.addShape spec.line.headEnd.type is required",
+      "py": null
+    },
+    {
+      "id": "Sheet.addShape spec.line.tailEnd.type",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "tailEnd",
+        "type"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "tailEnd"
+          ],
+          "record": "ChartLineEndInput"
+        }
+      ],
+      "case": "null",
+      "message": "Sheet.addShape spec.line.tailEnd.type is required",
+      "py": {
+        "call": "Sheet.add_shape",
+        "position": 0,
+        "keys": [
+          "line",
+          "tail_end",
+          "type"
+        ],
+        "records": [
+          {
+            "at": [],
+            "record": "ShapeInput"
+          },
+          {
+            "at": [
+              "line"
+            ],
+            "record": "ChartLine"
+          },
+          {
+            "at": [
+              "line",
+              "tail_end"
+            ],
+            "record": "ChartLineEnd"
+          }
+        ],
+        "message": "Sheet.add_shape spec.line.tail_end.type is required"
+      }
+    },
+    {
+      "id": "Sheet.addShape spec.line.tailEnd.type (omit)",
+      "op": "shape.add",
+      "call": "Sheet.addShape",
+      "position": 0,
+      "keys": [
+        "line",
+        "tailEnd",
+        "type"
+      ],
+      "records": [
+        {
+          "at": [],
+          "record": "ShapeInput"
+        },
+        {
+          "at": [
+            "line"
+          ],
+          "record": "ChartLineInput"
+        },
+        {
+          "at": [
+            "line",
+            "tailEnd"
+          ],
+          "record": "ChartLineEndInput"
+        }
+      ],
+      "case": "omit",
+      "message": "Sheet.addShape spec.line.tailEnd.type is required",
       "py": null
     },
     {
