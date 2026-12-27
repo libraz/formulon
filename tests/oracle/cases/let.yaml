@@ -33,7 +33,7 @@ cases:
 
   # -- Shadowing -----------------------------------------------------------
   # Note: Excel does NOT accept rebinding the same name within a single LET
-  # (it treats `=LET(x, 1, x, x+10, x)` as a parse error). Shadowing across
+  # (it refuses the entry of `=LET(x, 1, x, x+10, x)`). Shadowing across
   # nested LETs is valid and tested below.
   - id: inner_let_does_not_leak
     description: "Inner LET's shadow of x is local; outer x recovers after"
