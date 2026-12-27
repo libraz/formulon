@@ -43,10 +43,10 @@ constexpr std::uint64_t kMaxFractionDenominator = 999999999999999999ULL;
 // token, or immediately following an hour token, or immediately preceding
 // a second token, is interpreted as minute. Otherwise it's a month.
 void disambiguate_minutes(std::vector<Token>& toks) noexcept {
-  // Walk left->right to find hour tokens; after an hour, treat subsequent
-  // DateMOrMin as minute until we see a non-date token that isn't a
-  // separator (colon, space, literal). Also walk right->left: any
-  // DateMOrMin immediately preceding a second token is a minute.
+  // Separators between the two tokens (literals, `.`, `,`, `_x`) do not break the adjacency, so `h.mm` is a time.
+  auto is_separator = [](const Token& t) {
+    return t.kind == Tok::Literal || t.kind == Tok::Point || t.kind == Tok::Comma || t.kind == Tok::Space;
+  };
   auto is_minute_neighbor = [](const Token& t) {
     return t.kind == Tok::DateH || t.kind == Tok::DateHH || t.kind == Tok::DateS || t.kind == Tok::DateSS ||
            t.kind == Tok::DateElapsedH || t.kind == Tok::DateElapsedS || t.kind == Tok::DateMin ||
@@ -58,8 +58,8 @@ void disambiguate_minutes(std::vector<Token>& toks) noexcept {
       // Look backward for the nearest non-literal, non-separator token.
       for (std::size_t k = i; k > 0; --k) {
         const Token& prev = toks[k - 1];
-        if (prev.kind == Tok::Literal) {
-          continue;  // Skip `:` or space.
+        if (is_separator(prev)) {
+          continue;
         }
         if (is_minute_neighbor(prev)) {
           toks[i].kind = (toks[i].width >= 2) ? Tok::DateMMMin : Tok::DateMin;
@@ -75,7 +75,7 @@ void disambiguate_minutes(std::vector<Token>& toks) noexcept {
     }
     for (std::size_t k = i + 1; k < toks.size(); ++k) {
       const Token& nxt = toks[k];
-      if (nxt.kind == Tok::Literal) {
+      if (is_separator(nxt)) {
         continue;
       }
       if (nxt.kind == Tok::DateS || nxt.kind == Tok::DateSS || nxt.kind == Tok::DateElapsedS) {

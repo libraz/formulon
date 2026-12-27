@@ -419,6 +419,19 @@ TEST(DateFormatRange, Negative1904SerialShowsALeadingMinus) {
   EXPECT_EQ(out, "-29629:37");
 }
 
+TEST(DateFormatMinutes, SeparatorsKeepTheMinuteReading) {
+  struct Case {
+    const char* format;
+    const char* expected;
+  };
+  const Case cases[] = {{"h.mm", "6.07"}, {"h_:mm", "6 07"}, {"mm.ss", "07.09"}, {"d.mm", "5.03"}};
+  for (const Case& c : cases) {
+    std::string out;
+    EXPECT_EQ(apply_format(45356.0 + (6.0 * 3600.0 + 7.0 * 60.0 + 9.0) / 86400.0, c.format, out), FormatStatus::kOk);
+    EXPECT_EQ(out, c.expected) << c.format;
+  }
+}
+
 }  // namespace
 }  // namespace text_format
 }  // namespace formulon
