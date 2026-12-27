@@ -254,20 +254,6 @@ std::optional<LiteralOperand> cell_is_operand(const std::string& source, const C
 // Population gathering / caching.
 // ---------------------------------------------------------------------------
 
-bool cf_values_equal(const Value& lhs, const Value& rhs) {
-  if (lhs.is_number() && rhs.is_number()) {
-    return lhs.as_number() == rhs.as_number();
-  }
-  if (lhs.is_boolean() && rhs.is_boolean()) {
-    return lhs.as_boolean() == rhs.as_boolean();
-  }
-  if (lhs.is_text() && rhs.is_text()) {
-    return eval::collate(lhs.as_text(), rhs.as_text(), eval::current_eval_profile(),
-                         eval::CollationStrength::kCompare) == 0;
-  }
-  return false;
-}
-
 namespace {
 
 // Small rectangles avoid the callback machinery and retain the direct path
@@ -322,16 +308,6 @@ void for_each_sqref_value(const std::vector<CFCellRange>& sqref, const Sheet& sh
 }
 
 }  // namespace
-
-std::size_t count_matches_in_sqref(const Value& target, const std::vector<CFCellRange>& sqref, const Sheet& sheet) {
-  std::size_t count = 0;
-  for_each_sqref_value(sqref, sheet, [&](const Value& cell) {
-    if (cf_values_equal(target, cell)) {
-      ++count;
-    }
-  });
-  return count;
-}
 
 std::vector<double> collect_numeric_values(const std::vector<CFCellRange>& sqref, const Sheet& sheet) {
   std::vector<double> values;

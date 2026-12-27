@@ -160,17 +160,6 @@ std::optional<LiteralOperand> cell_is_operand(const std::string& source, const C
 // Population gathering / caching.
 // ---------------------------------------------------------------------------
 
-/// Cross-kind=false equality used for duplicate detection. Numbers
-/// compare by exact IEEE-754 equality. Text uses ASCII case-insensitive
-/// equality. Booleans compare by identity. Errors and blanks never
-/// participate.
-bool cf_values_equal(const Value& lhs, const Value& rhs);
-
-/// Counts how many cells inside `sqref` (read spill-aware via
-/// `Sheet::resolve_cell_value`) carry a value equal to `target` under
-/// `cf_values_equal`.
-std::size_t count_matches_in_sqref(const Value& target, const std::vector<CFCellRange>& sqref, const Sheet& sheet);
-
 /// Collects every numeric value in `sqref`. Booleans and text are
 /// skipped — Excel's AboveAverage / Top10 / scale-family rules use the
 /// numeric-only population.
@@ -190,9 +179,9 @@ ColorScalePopulation gather_population(const std::vector<CFCellRange>& sqref, co
 /// UniqueValues count.
 bool duplicate_eligible(const Value& value);
 
-/// Builds a per-block count cache using the same type separation and text
-/// collation as `cf_values_equal`. Every occurrence in every sqref rectangle
-/// is counted, including overlaps.
+/// Builds a per-block count cache keyed by kind-separated value identity, text
+/// at `kCompare` collation. Every occurrence in every sqref rectangle is
+/// counted, including overlaps.
 DuplicateValuePopulation gather_duplicate_population(const std::vector<CFCellRange>& sqref, const Sheet& sheet,
                                                      ExcelProfile profile);
 

@@ -1041,7 +1041,9 @@ TEST(CFHelpers, ExplicitGiantSqrefIsClampedToPopulatedExtent) {
   ASSERT_FALSE(giant.is_full_row());
   const std::vector<CFCellRange> sqref{giant};
 
-  EXPECT_EQ(helpers::count_matches_in_sqref(Value::number(5.0), sqref, sheet), 3u);
+  const DuplicateValuePopulation duplicates =
+      helpers::gather_duplicate_population(sqref, sheet, default_excel_profile());
+  EXPECT_EQ(helpers::count_matches_in_population(Value::number(5.0), duplicates), 3u);
 
   const std::vector<double> numbers = helpers::collect_numeric_values(sqref, sheet);
   EXPECT_EQ(numbers.size(), 4u);  // three 5s + one 9
@@ -1059,8 +1061,10 @@ TEST(CFHelpers, WholeAxisExtentIncludesPhantomOnlyColumn) {
                                   Value::number(5.0), Value::number(6.0)}));
 
   const std::vector<CFCellRange> sqref{MakeRange(0U, 1U, kCfMaxRows - 1U, 1U)};
-  EXPECT_EQ(helpers::count_matches_in_sqref(Value::number(2.0), sqref, sheet), 1U);
-  EXPECT_EQ(helpers::count_matches_in_sqref(Value::number(4.0), sqref, sheet), 1U);
+  const DuplicateValuePopulation duplicates =
+      helpers::gather_duplicate_population(sqref, sheet, default_excel_profile());
+  EXPECT_EQ(helpers::count_matches_in_population(Value::number(2.0), duplicates), 1U);
+  EXPECT_EQ(helpers::count_matches_in_population(Value::number(4.0), duplicates), 1U);
   const std::vector<double> values = helpers::collect_numeric_values(sqref, sheet);
   ASSERT_EQ(values.size(), 3U);
   EXPECT_EQ(values[0], 2.0);

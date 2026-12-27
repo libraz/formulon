@@ -297,10 +297,14 @@ bool match_duplicate_or_unique(const CFRule& rule, const Value& cell_value, cons
   if (!helpers::duplicate_eligible(cell_value)) {
     return false;
   }
-  const std::size_t count =
-      ctx.cached_duplicates != nullptr
-          ? helpers::count_matches_in_population(cell_value, *ctx.cached_duplicates)
-          : helpers::count_matches_in_sqref(cell_value, *ctx.sqref, *ctx.eval_ctx->current_sheet());
+  DuplicateValuePopulation fallback;
+  const DuplicateValuePopulation* population = ctx.cached_duplicates;
+  if (population == nullptr) {
+    fallback =
+        helpers::gather_duplicate_population(*ctx.sqref, *ctx.eval_ctx->current_sheet(), ctx.eval_ctx->excel_profile());
+    population = &fallback;
+  }
+  const std::size_t count = helpers::count_matches_in_population(cell_value, *population);
   switch (rule.type) {
     case RuleType::DuplicateValues:
       return count >= 2;

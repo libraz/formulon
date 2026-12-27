@@ -126,6 +126,28 @@ TEST(CFEvaluator, DuplicateValuesAcrossMultipleSqrefRanges) {
   EXPECT_FALSE(match_rule(r, Value::number(99.0), ctx));
 }
 
+TEST(CFEvaluator, DuplicateValuesCountsTheSameWithAndWithoutAPreparedCache) {
+  CFEvalHarness harness;
+  const std::vector<Value> column{Value::number(0.0), Value::number(-0.0), Value::text("apple"), Value::text("APPLE"),
+                                  Value::number(1.0), Value::text("1"),    Value::boolean(true), Value::text("orange")};
+  for (std::uint32_t row = 0; row < column.size(); ++row) {
+    harness.sheet.set_cell_value(row, 0, column[row]);
+  }
+  const std::vector<CFCellRange> sqref{MakeRange(0, 0, static_cast<std::uint32_t>(column.size() - 1U), 0)};
+  const DuplicateValuePopulation prepared =
+      helpers::gather_duplicate_population(sqref, harness.sheet, default_excel_profile());
+  const auto ctx = SqrefContext(harness, sqref);
+  auto cached_ctx = ctx;
+  cached_ctx.cached_duplicates = &prepared;
+  for (const RuleType type : {RuleType::DuplicateValues, RuleType::UniqueValues}) {
+    const CFRule r = MakeRule(type);
+    for (const Value& value : column) {
+      EXPECT_EQ(match_rule(r, value, ctx), match_rule(r, value, cached_ctx));
+    }
+  }
+  EXPECT_TRUE(match_rule(MakeRule(RuleType::DuplicateValues), Value::number(-0.0), ctx));
+}
+
 TEST(CFEvaluator, UniqueValuesMatchesValueAppearingExactlyOnce) {
   CFEvalHarness harness;
   harness.sheet.set_cell_value(0, 0, Value::number(7.0));
@@ -380,7 +402,6 @@ TEST(CFEvaluator, OversizedSparsePopulationPreservesSpillsFormulaValuesAndOverla
     EXPECT_EQ(values[i], expected[i]) << "index=" << i;
   }
 
-  EXPECT_EQ(helpers::count_matches_in_sqref(Value::number(20.0), sqref, harness.sheet), 2U);
   const DuplicateValuePopulation duplicates =
       helpers::gather_duplicate_population(sqref, harness.sheet, default_excel_profile());
   EXPECT_EQ(helpers::count_matches_in_population(Value::number(20.0), duplicates), 2U);
