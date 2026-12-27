@@ -397,58 +397,44 @@ fm_status_t apply_field_order(fm_workbook_t* wb, std::size_t sheet_index, std::s
   return edit.commit();
 }
 
+// Sets the row (`row`) or column field order of a pivot.
+fm_status_t set_field_order(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                            const std::uint32_t* indices, std::size_t count, bool row) {
+  clear_last_error();
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (count > 0 && indices == nullptr) {
+    return null_argument("indices");
+  }
+  formulon::pivot::PivotTable* table = nullptr;
+  if (auto rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  FieldOrderRequest request;
+  if (auto rc = validate_field_order(*table, indices, count, row, &request); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
+      gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = apply_field_order(wb, sheet_index, pivot_index, request, row);
+  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
+}
+
 }  // namespace
 
 extern "C" fm_status_t fm_sheet_set_pivot_row_field_order(fm_workbook_t* wb, std::size_t sheet_index,
                                                           std::size_t pivot_index, const std::uint32_t* indices,
                                                           std::size_t count) {
-  clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (count > 0 && indices == nullptr) {
-    return null_argument("indices");
-  }
-  formulon::pivot::PivotTable* table = nullptr;
-  if (auto rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
-    return rc;
-  }
-  FieldOrderRequest request;
-  if (auto rc = validate_field_order(*table, indices, count, true, &request); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_field_order(wb, sheet_index, pivot_index, request, true);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
+  return set_field_order(wb, sheet_index, pivot_index, indices, count, true);
 }
 
 extern "C" fm_status_t fm_sheet_set_pivot_column_field_order(fm_workbook_t* wb, std::size_t sheet_index,
                                                              std::size_t pivot_index, const std::uint32_t* indices,
                                                              std::size_t count) {
-  clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (count > 0 && indices == nullptr) {
-    return null_argument("indices");
-  }
-  formulon::pivot::PivotTable* table = nullptr;
-  if (auto rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
-    return rc;
-  }
-  FieldOrderRequest request;
-  if (auto rc = validate_field_order(*table, indices, count, false, &request); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_field_order(wb, sheet_index, pivot_index, request, false);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
+  return set_field_order(wb, sheet_index, pivot_index, indices, count, false);
 }
 
 // ---------------------------------------------------------------------------
