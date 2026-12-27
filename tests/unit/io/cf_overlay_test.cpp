@@ -311,12 +311,44 @@ TEST(CfOverlay, AWholeRuleSharingAnIdWithACapturedRuleIsWrittenUnlessAPayloadHol
       merge_x14_cf_entries(stars, {block}, default_excel_profile().host, nullptr, CfSheetContext{"Sheet2", 1, nullptr});
   EXPECT_TRUE(Contains(merged, whole)) << merged;
   EXPECT_TRUE(Contains(merged, "3Moons")) << merged;
-  // A legacy rule's payload at that id still claims it.
+  // The payload of a legacy rule the model holds at that id still claims it.
   const std::string payload = CapturedRuleAtExcelId(
       "type=\"dataBar\"", "<x14:dataBar><x14:cfvo type=\"min\"/><x14:cfvo type=\"max\"/></x14:dataBar>");
-  merged = merge_x14_cf_entries(payload, {block}, default_excel_profile().host, nullptr,
+  cf::ConditionalFormat legacy{};
+  legacy.sqref.push_back({{0, 3}, {2, 3}});
+  cf::CFRule bar_rule;
+  bar_rule.type = cf::RuleType::DataBar;
+  bar_rule.priority = 2;
+  bar_rule.id = kExcelId1;
+  bar_rule.data_bar = cf::DataBarSpec{};
+  legacy.rules.push_back(bar_rule);
+  merged = merge_x14_cf_entries(payload, {block, legacy}, default_excel_profile().host, nullptr,
                                 CfSheetContext{"Sheet2", 1, nullptr});
   EXPECT_FALSE(Contains(merged, whole)) << merged;
+}
+
+TEST(CfOverlay, ALegacyDataBarNowNamingAnotherSheetReplacesItsPayloadWithTheWholeRule) {
+  cf::ConditionalFormat block{};
+  block.sqref.push_back({{0, 3}, {2, 3}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::DataBar;
+  rule.priority = 1;
+  rule.id = kExcelId1;
+  cf::DataBarSpec bar;
+  bar.min = {cf::CfvoType::Min, "", true};
+  bar.max = {cf::CfvoType::Formula, "Sheet1!$A$1", true};
+  rule.data_bar = bar;
+  block.rules.push_back(rule);
+  const std::string payload = CapturedRuleAtExcelId(
+      "type=\"dataBar\"", "<x14:dataBar><x14:cfvo type=\"min\"/><x14:cfvo type=\"max\"/></x14:dataBar>");
+  const std::string merged = merge_x14_cf_entries(payload, {block}, default_excel_profile().host, nullptr,
+                                                  CfSheetContext{"Sheet2", 1, nullptr});
+  EXPECT_TRUE(Contains(merged, "<x14:cfRule type=\"dataBar\" priority=\"1\" id=\"" + std::string(kExcelId1) + "\">"))
+      << merged;
+  EXPECT_TRUE(Contains(merged, "<xm:f>Sheet1!$A$1</xm:f>")) << merged;
+  EXPECT_FALSE(Contains(merged, "<x14:cfRule type=\"dataBar\" id=")) << merged;
+  const std::string entry = "id=\"" + std::string(kExcelId1) + "\"";
+  EXPECT_EQ(merged.find(entry, merged.find(entry) + 1U), std::string::npos) << merged;
 }
 
 TEST(CfOverlay, ALegacyPayloadIdIsWrittenOnce) {

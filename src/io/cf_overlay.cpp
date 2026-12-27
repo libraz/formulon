@@ -265,10 +265,11 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
   std::unordered_map<std::string, const cf::DataBarSpec*> model_bars;
   std::unordered_map<std::string, const cf::IconSetSpec*> model_icon_sets;
   std::unordered_set<std::string> whole_ids;
+  std::unordered_set<std::string> legacy_ids;
   for (const cf::ConditionalFormat& format : formats) {
     for (const cf::CFRule& rule : format.rules) {
-      if (!rule.id.empty() && cf::rule_is_x14_only(rule, sheet.sheet_name, sheet.sheet_names)) {
-        whole_ids.insert(rule.id);
+      if (!rule.id.empty()) {
+        (cf::rule_is_x14_only(rule, sheet.sheet_name, sheet.sheet_names) ? whole_ids : legacy_ids).insert(rule.id);
       }
       if (!rule.id.empty() && rule.data_bar.has_value()) {
         model_bars.emplace(rule.id, &*rule.data_bar);
@@ -314,6 +315,25 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
       }
     }
   });
+
+  // A payload whose legacy rule the model now writes whole goes; the whole rule replaces it.
+  std::unordered_set<std::string> orphaned;
+  for (const std::string& id : whole_ids) {
+    if (claimed_payloads.count(id) != 0U && legacy_ids.count(id) == 0U) {
+      orphaned.insert(id);
+    }
+  }
+  if (!orphaned.empty()) {
+    ForEachX14Block(ext_lst, [&](const pugi::xml_node& block) {
+      changed |= RemoveMatchingChildren(block, "x14:cfRule", [&](const pugi::xml_node& rule) {
+        return !rule.attribute("priority") && orphaned.count(rule.attribute("id").value()) != 0U;
+      });
+    });
+    PruneHollowCfContainers(ext_lst);
+    for (const std::string& id : orphaned) {
+      claimed_payloads.erase(id);
+    }
+  }
 
   pugi::xml_node formattings;
   // Rebuilt entries go ahead of the captured ones, as Excel orders a rule
