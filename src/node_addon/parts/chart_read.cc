@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -425,8 +426,9 @@ Napi::Object ChartDataToJs(Napi::Env env, const fm_chart_data_t* data, fm_status
     int32_t has_value = 0;
     if (Step(rc, fm_chart_data_get_category_at(data, i, &label, &has_value, &value))) {
       labels.Set(static_cast<uint32_t>(i), JsString(env, label));
+      // A category without a number among numeric ones reads as NaN in the values array.
       if (numeric) {
-        values[i] = value;
+        values[i] = has_value != 0 ? value : std::numeric_limits<double>::quiet_NaN();
       }
     }
   }

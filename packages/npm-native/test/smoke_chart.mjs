@@ -736,3 +736,21 @@ test('a chart format read from a cell on a built-in id reads as getNumberFormat 
     wb.dispose();
   }
 });
+
+test('a blank category among numeric ones reads as NaN in the category values', async () => {
+  const mod = await getModule();
+  const wb = newBook(mod);
+  try {
+    [1, 2, null, 4].forEach((n, r) => {
+      if (n === null) wb.sheet(0).setBlank(r + 1, 0);
+      else wb.sheet(0).setNumber(r + 1, 0, n);
+    });
+    const { objectId: id } = insert(wb, mod, { type: mod.ChartPlotType.Line });
+    const values = dataOf(wb, id).categories.values;
+    assert.ok(values instanceof Float64Array);
+    assert.deepEqual([values[0], values[1], values[3]], [1, 2, 4]);
+    assert.ok(Number.isNaN(values[2]));
+  } finally {
+    wb.dispose();
+  }
+});
