@@ -5286,9 +5286,11 @@ function insertSpan(where, first, last, count) {
 
 /**
  * A `TablePatch.range` as the table's new `CellRect`: an A1 string, unqualified or naming the table's sheet, a
- * `CellRect`, or a `SheetRect` on that sheet. Another sheet is `InvalidArgument`.
+ * `CellRect`, or a `SheetRect` on that sheet. Another sheet is `InvalidArgument`. An object giving `sheet` or `rect`
+ * (`null` included) is a `SheetRect`, so a refusal names the key the caller left out.
  */
 function tableRange(raw, sheet, range, where) {
+  const label = recordLabel(where, ['range']);
   let onSheet;
   let rect;
   if (typeof range === 'string') {
@@ -5297,24 +5299,25 @@ function tableRange(raw, sheet, range, where) {
     if (onSheet === null) {
       throw new FormulonError(
         StatusCode.NotFound,
-        `${argLabel(where, 0, 'range')} names no sheet of this workbook`,
+        `${label} names no sheet of this workbook`,
         `sheet_name="${ref.sheetName}"`,
       );
     }
     rect = ref.rect;
-  } else if (isObject(range) && range.rect === undefined) {
+  } else if (isObject(range) && range.sheet === undefined && range.rect === undefined) {
     onSheet = sheet;
-    rect = range;
+    rect = requireRectFields(range, label);
   } else if (isObject(range)) {
-    onSheet = requireIndex(range.sheet, `${where} range.sheet`, 'sheet');
-    rect = requireObject(range.rect, `${where} range.rect`);
+    requireSheetRectFields(range, label);
+    onSheet = requireIndex(range.sheet, `${label}.sheet`, 'sheet');
+    rect = range.rect;
   } else {
-    throw new TypeError(`${where} range must be a CellRect, a SheetRect or an A1 string`);
+    throw new TypeError(`${label} must be a CellRect, a SheetRect or an A1 string`);
   }
   if (onSheet !== sheet) {
     throw new FormulonError(
       StatusCode.InvalidArgument,
-      `${argLabel(where, 0, 'range')} must be on the table's sheet`,
+      `${label} must be on the table's sheet`,
       `sheet_index=${sheet}`,
     );
   }
@@ -6003,6 +6006,7 @@ function checkRangeFields(kind, value, label) {
 function addressOf(raw, value, label) {
   if (typeof value === 'string') return normalizeAddress(raw, 'CellAddress', value, undefined, label);
   requireObject(value, label);
+  for (const field of ['row', 'col']) requirePresent(value[field], `${label}.${field}`);
   return checkRangeFields('CellAddress', value, label);
 }
 
@@ -9005,9 +9009,10 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         const value = patch[key];
         delete patch[key];
         if (value === undefined) continue;
-        const cell = addressOf(raw, value, `${where} ${key}`);
-        patch[rowKey] = requireIndex(cell.row, `${where} ${key}.row`, 'coordinate');
-        patch[colKey] = requireIndex(cell.col, `${where} ${key}.col`, 'coordinate');
+        const label = recordLabel(where, [key]);
+        const cell = addressOf(raw, value, label);
+        patch[rowKey] = requireIndex(cell.row, `${label}.row`, 'coordinate');
+        patch[colKey] = requireIndex(cell.col, `${label}.col`, 'coordinate');
       }
       raw.updateView(this.#current(), patch);
     }

@@ -116,6 +116,48 @@ describe('a sheet view carries its scroll cells as addresses', () => {
       expectTypeError(() => ws.updateView({ topLeft: null }));
     });
   });
+
+  it('a view address without a row or a column is refused at its patch path, omitted or null', () => {
+    withSheet((ws) => {
+      for (const key of ['topLeft', 'paneTopLeft']) {
+        for (const [address, field] of [
+          [{ col: 1 }, 'row'],
+          [{ row: 1 }, 'col'],
+          [{ row: null, col: 1 }, 'row'],
+          [{ row: 1, col: null }, 'col'],
+        ]) {
+          assert.throws(() => ws.updateView({ [key]: address }), {
+            name: 'TypeError',
+            message: `Sheet.updateView patch.${key}.${field} is required`,
+          });
+        }
+      }
+    });
+  });
+
+  it('a table range record without one of its keys is refused at its full patch path, omitted or null', () => {
+    withSheet((ws) => {
+      const table = ws.addTable({ range: 'A1:B3', name: 'T' });
+      const rect = { firstRow: 0, firstCol: 0, lastRow: 3, lastCol: 1 };
+      for (const [range, at] of [
+        [{ rect }, 'sheet'],
+        [{ sheet: null, rect }, 'sheet'],
+        [{ sheet: 0 }, 'rect'],
+        [{ sheet: 0, rect: null }, 'rect'],
+        [{ sheet: 0, rect: { ...rect, lastRow: undefined } }, 'rect.lastRow'],
+        [{ sheet: 0, rect: { ...rect, firstCol: null } }, 'rect.firstCol'],
+        [{ ...rect, firstRow: undefined }, 'firstRow'],
+        [{ ...rect, lastCol: null }, 'lastCol'],
+      ]) {
+        assert.throws(() => table.update({ range }), {
+          name: 'TypeError',
+          message: `Table.update patch.range.${at} is required`,
+        });
+      }
+      table.update({ range: { sheet: 0, rect } });
+      assert.deepEqual(plain(table.getProperties().range.rect), rect);
+    });
+  });
 });
 
 describe('threaded comments carry their anchor as a cell', () => {

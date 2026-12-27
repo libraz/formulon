@@ -2,54 +2,6 @@
   "note": "Required-field cases of tools/api/required_field_cases.json a binding does not refuse yet, as {case, binding}. A suite fails a row here whose call now throws the expected TypeError; the row count is PENDING_CEILING in tools/dev/binding_drift/required_fields.py and only goes down. A release fails while this file exists (tools/api/gen_required_field_cases.py --release).",
   "pending": [
     {
-      "case": "Sheet.addDataTable spec.columnInput.col (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.columnInput.col (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addDataTable spec.columnInput.row (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.columnInput.row (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addDataTable spec.rowInput.col (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.rowInput.col (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addDataTable spec.rowInput.row (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addDataTable spec.rowInput.row (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.cell.col (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.cell.col (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.cell.row (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "Sheet.addThreadedComment comment.cell.row (omit)",
-      "binding": "native"
-    },
-    {
       "case": "Sheet.setArrayFormula arrayFormula.formula",
       "binding": "py"
     },
@@ -232,22 +184,6 @@
     {
       "case": "Sheet.setTabColor color.kind",
       "binding": "py"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].col (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].col (omit)",
-      "binding": "native"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].row (omit)",
-      "binding": "wasm"
-    },
-    {
-      "case": "SheetOoxml.getRangeXfBasesExcluding excluded[0].row (omit)",
-      "binding": "native"
     },
     {
       "case": "Table.setAutoFilter filter.columns[0].columnOffset",
