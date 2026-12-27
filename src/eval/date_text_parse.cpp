@@ -37,21 +37,19 @@ namespace {
 // Day-of-month clamping shares the calendar helper with the date builtins.
 using date_time::days_in_month;
 
-// UTF-8 byte sequences for the kanji the date / time parser recognises.
-// Declared as 4-byte arrays (3 UTF-8 bytes + NUL) so they forward cleanly
-// into `starts_with_utf8` without array-decay pitfalls.
-constexpr char kKanjiNen[4] = {'\xE5', '\xB9', '\xB4', '\0'};     // 年 year
-constexpr char kKanjiGatsu[4] = {'\xE6', '\x9C', '\x88', '\0'};   // 月 month
-constexpr char kKanjiNichi[4] = {'\xE6', '\x97', '\xA5', '\0'};   // 日 day
-constexpr char kKanjiJi[4] = {'\xE6', '\x99', '\x82', '\0'};      // 時 hour
-constexpr char kKanjiFun[4] = {'\xE5', '\x88', '\x86', '\0'};     // 分 minute
-constexpr char kKanjiByou[4] = {'\xE7', '\xA7', '\x92', '\0'};    // 秒 second
-constexpr char kHangulNyeon[4] = {'\xEB', '\x85', '\x84', '\0'};  // 년 year
-constexpr char kHangulWol[4] = {'\xEC', '\x9B', '\x94', '\0'};    // 월 month
-constexpr char kHangulIl[4] = {'\xEC', '\x9D', '\xBC', '\0'};     // 일 day
-constexpr char kHangulSi[4] = {'\xEC', '\x8B', '\x9C', '\0'};     // 시 hour
-constexpr char kHangulBun[4] = {'\xEB', '\xB6', '\x84', '\0'};    // 분 minute
-constexpr char kHangulCho[4] = {'\xEC', '\xB4', '\x88', '\0'};    // 초 second
+// UTF-8 byte sequences for the kanji and hangul units the date / time parser recognises.
+constexpr std::string_view kKanjiNen = "\xE5\xB9\xB4";     // 年 year
+constexpr std::string_view kKanjiGatsu = "\xE6\x9C\x88";   // 月 month
+constexpr std::string_view kKanjiNichi = "\xE6\x97\xA5";   // 日 day
+constexpr std::string_view kKanjiJi = "\xE6\x99\x82";      // 時 hour
+constexpr std::string_view kKanjiFun = "\xE5\x88\x86";     // 分 minute
+constexpr std::string_view kKanjiByou = "\xE7\xA7\x92";    // 秒 second
+constexpr std::string_view kHangulNyeon = "\xEB\x85\x84";  // 년 year
+constexpr std::string_view kHangulWol = "\xEC\x9B\x94";    // 월 month
+constexpr std::string_view kHangulIl = "\xEC\x9D\xBC";     // 일 day
+constexpr std::string_view kHangulSi = "\xEC\x8B\x9C";     // 시 hour
+constexpr std::string_view kHangulBun = "\xEB\xB6\x84";    // 분 minute
+constexpr std::string_view kHangulCho = "\xEC\xB4\x88";    // 초 second
 
 constexpr std::string_view kEnglishMonths[12] = {
     "January", "February", "March",     "April",   "May",      "June",
@@ -82,7 +80,7 @@ bool skip_wide_blanks(std::string_view* s) noexcept {
   for (;;) {
     if (!s->empty() && (*s)[0] == ' ') {
       s->remove_prefix(1);
-    } else if (s->substr(0, kIdeographicSpace.size()) == kIdeographicSpace) {
+    } else if (strings::starts_with(*s, kIdeographicSpace)) {
       s->remove_prefix(kIdeographicSpace.size());
     } else {
       return s->size() != before;
@@ -119,11 +117,6 @@ bool is_time_sep(char c) noexcept {
   return c == ':';
 }
 
-// Returns true iff `s` begins with the given 3-byte UTF-8 sequence.
-bool starts_with_utf8(std::string_view s, const char (&expected)[4]) noexcept {
-  return s.size() >= 3 && s[0] == expected[0] && s[1] == expected[1] && s[2] == expected[2];
-}
-
 // Folds what the recogniser reads as ASCII: the decimal digit scripts and
 // the full-width letters everywhere; where the profile reads CJK widths, also
 // the other full-width ASCII forms U+FF01..U+FF5E and the ideographic space
@@ -138,7 +131,7 @@ std::string fold_date_text(std::string_view s) {
       const auto b0 = static_cast<unsigned char>(scripts[i]);
       const auto b1 = static_cast<unsigned char>(scripts[i + 1]);
       const auto b2 = static_cast<unsigned char>(scripts[i + 2]);
-      if (cjk_width && std::string_view(scripts).substr(i, 3) == kIdeographicSpace) {
+      if (cjk_width && strings::starts_with(std::string_view(scripts).substr(i), kIdeographicSpace)) {
         out.push_back(' ');
         i += 3;
         continue;
@@ -249,11 +242,11 @@ struct DateCandidates {
 enum class ShapeMatch : std::uint8_t { kNoMatch, kInvalid, kSuccess };
 
 // Scans a digit run (any number of leading zeros) closed by the kanji `unit`.
-bool scan_run_with_unit(std::string_view* s, const char (&unit)[4], DigitRun* out) noexcept {
-  if (!scan_run(s, out) || !starts_with_utf8(*s, unit)) {
+bool scan_run_with_unit(std::string_view* s, std::string_view unit, DigitRun* out) noexcept {
+  if (!scan_run(s, out) || !strings::starts_with(*s, unit)) {
     return false;
   }
-  s->remove_prefix(3);
+  s->remove_prefix(unit.size());
   return true;
 }
 
@@ -274,7 +267,7 @@ ShapeMatch parse_era_text(std::string_view s, double* out_serial, std::string_vi
   DigitRun day{};
   for (const japanese_era::EraInfo& era : japanese_era::kEras) {
     const std::string_view kanji(era.kanji2);
-    if (s.substr(0, kanji.size()) == kanji) {
+    if (strings::starts_with(s, kanji)) {
       s.remove_prefix(kanji.size());
       if (!scan_run_with_unit(&s, kKanjiNen, &year) || !scan_run_with_unit(&s, kKanjiGatsu, &month) ||
           !scan_run_with_unit(&s, kKanjiNichi, &day) || !era_serial(era, year, month, day, out_serial)) {
@@ -318,8 +311,8 @@ bool parse_kanji_date(DigitRun first, std::string_view s, const YearSource& curr
   DigitRun month{};
   DigitRun day{};
   const bool all_forms = forms == KanjiDateText::kAll;
-  if (starts_with_utf8(s, kKanjiNen)) {
-    s.remove_prefix(3);
+  if (strings::starts_with(s, kKanjiNen)) {
+    s.remove_prefix(kKanjiNen.size());
     if (!scan_run_with_unit(&s, kKanjiGatsu, &month)) {
       return false;
     }
@@ -334,7 +327,7 @@ bool parse_kanji_date(DigitRun first, std::string_view s, const YearSource& curr
     *rest = s;
     return serial_from_parsed_ymd(first.value, year_digits, month.value, day.value, out_serial);
   }
-  s.remove_prefix(3);
+  s.remove_prefix(kKanjiGatsu.size());
   if (!all_forms || !scan_run_with_unit(&s, kKanjiNichi, &day)) {
     return false;
   }
@@ -343,7 +336,7 @@ bool parse_kanji_date(DigitRun first, std::string_view s, const YearSource& curr
 }
 
 // One U+0020, then a digit run closed by the hangul `unit`.
-bool scan_spaced_hangul_field(std::string_view* s, const char (&unit)[4], DigitRun* out) noexcept {
+bool scan_spaced_hangul_field(std::string_view* s, std::string_view unit, DigitRun* out) noexcept {
   if (s->size() < 2 || (*s)[0] != ' ' || !strings::is_ascii_digit((*s)[1])) {
     return false;
   }
@@ -521,7 +514,7 @@ bool scan_month_word(std::string_view* s, int* month) noexcept {
   std::size_t letters = 0;
   const std::size_t bytes = name_token(*s, &letters);
   const std::string_view token = s->substr(0, bytes);
-  for (std::size_t i = 0; letters >= 3 && i < 12; ++i) {
+  for (std::size_t i = 0; letters >= 3 && i < facts.month_long.size(); ++i) {
     bool match = false;
     switch (facts.month_name_text) {
       case MonthNameText::kEnglishPrefix:
@@ -541,7 +534,7 @@ bool scan_month_word(std::string_view* s, int* month) noexcept {
       return true;
     }
   }
-  for (std::size_t i = 0; letters > 0 && i < 12; ++i) {
+  for (std::size_t i = 0; letters > 0 && i < facts.month_long.size(); ++i) {
     const std::string_view extra = facts.month_extra_names[i];
     if (!extra.empty() && extra.size() == bytes && token_prefixes_name(token, extra)) {
       *month = static_cast<int>(i) + 1;
@@ -553,7 +546,7 @@ bool scan_month_word(std::string_view* s, int* month) noexcept {
     return false;
   }
   for (const auto* names : {&facts.month_long, &facts.month_short}) {
-    for (std::size_t i = 0; i < 12; ++i) {
+    for (std::size_t i = 0; i < facts.month_long.size(); ++i) {
       const std::string_view name = (*names)[i];
       std::size_t more = 0;
       if (!name.empty() && strings::case_insensitive_starts_with(*s, name) &&
@@ -586,7 +579,7 @@ bool skip_year_comma(std::string_view* s) noexcept {
   const bool ideographic = s->substr(0, s->size() - t.size()).find(kIdeographicSpace) != std::string_view::npos;
   if (!t.empty() && t[0] == ',') {
     t.remove_prefix(1);
-  } else if (t.substr(0, kFullwidthComma.size()) == kFullwidthComma) {
+  } else if (strings::starts_with(t, kFullwidthComma)) {
     t.remove_prefix(kFullwidthComma.size());
   } else if (!ideographic) {
     return false;
@@ -697,15 +690,15 @@ void date_candidates(std::string_view s, const YearSource& current_year, DateCan
     month_first_candidates(s, current_year, out);
     return;
   }
-  if (starts_with_utf8(s, kKanjiNen) || starts_with_utf8(s, kKanjiGatsu)) {
+  if (strings::starts_with(s, kKanjiNen) || strings::starts_with(s, kKanjiGatsu)) {
     if (facts.kanji_date_text != KanjiDateText::kNone &&
         parse_kanji_date(first, s, current_year, facts.kanji_date_text, &serial, &rest)) {
       out->add(serial, rest, true);
     }
     return;
   }
-  if (starts_with_utf8(s, kHangulNyeon)) {
-    if (facts.hangul_date_time_text && finish_hangul_ymd(s.substr(3), first, &serial, &rest)) {
+  if (strings::starts_with(s, kHangulNyeon)) {
+    if (facts.hangul_date_time_text && finish_hangul_ymd(s.substr(kHangulNyeon.size()), first, &serial, &rest)) {
       out->add(serial, rest, true);
     }
     return;
@@ -738,6 +731,12 @@ int round_millis(std::string_view digits) noexcept {
   return digits.size() > 3 && digits[3] >= '5' ? millis + 1 : millis;
 }
 
+// Day fraction of a clock time; `millis` adds a whole-millisecond tail.
+double day_fraction(int hour, int minute, int second, int millis) noexcept {
+  const double seconds = hour * 3600.0 + minute * 60.0 + second + millis / 1000.0;
+  return seconds / static_cast<double>(date_time::kSecondsPerDay);
+}
+
 // Range-checks a CJK-unit clock time (h <= 23, m <= 59, s <= 59) and yields
 // its day fraction and the unconsumed tail.
 bool finish_clock_time(const DigitRun& hour, const DigitRun& minute, const DigitRun& second, std::string_view tail,
@@ -745,8 +744,7 @@ bool finish_clock_time(const DigitRun& hour, const DigitRun& minute, const Digit
   if (hour.value > 23 || minute.value > 59 || second.value > 59) {
     return false;
   }
-  const double seconds = hour.value * 3600.0 + minute.value * 60.0 + second.value;
-  *out_days = seconds / static_cast<double>(date_time::kSecondsPerDay);
+  *out_days = day_fraction(hour.value, minute.value, second.value, 0);
   *rest = tail;
   return true;
 }
@@ -821,7 +819,7 @@ bool scan_meridiem(std::string_view* s, bool* pm) noexcept {
     }
     // The further spellings end at anything but an ASCII letter or digit (`下午.`).
     const std::string_view text_name = facts.meridiem_text_names[is_pm ? 1 : 0];
-    if (!text_name.empty() && tail.substr(0, text_name.size()) == text_name &&
+    if (!text_name.empty() && strings::starts_with(tail, text_name) &&
         (tail.size() == text_name.size() ||
          (!strings::is_ascii_alpha(tail[text_name.size()]) && !strings::is_ascii_digit(tail[text_name.size()])))) {
       *pm = is_pm;
@@ -966,8 +964,7 @@ bool parse_time_text(std::string_view s, double* out_days, std::string_view* res
   } else if ((hour > 23 ? 1 : 0) + (minute > 59 ? 1 : 0) + (second > 59 ? 1 : 0) > 1) {
     return false;
   }
-  const double seconds = hour * 3600.0 + minute * 60.0 + second + millis / 1000.0;
-  *out_days = seconds / static_cast<double>(date_time::kSecondsPerDay);
+  *out_days = day_fraction(hour, minute, second, millis);
   *rest = s;
   *closed_out = closed;
   return true;
@@ -1006,8 +1003,8 @@ bool recognise(std::string_view s, const YearSource& current_year, DateTimeText*
     std::string_view probe = s;
     DigitRun hour{};
     const bool digits = scan_run(&probe, &hour);
-    const bool kanji = digits && facts.kanji_time_text && starts_with_utf8(probe, kKanjiJi);
-    const bool hangul = digits && facts.hangul_date_time_text && starts_with_utf8(probe, kHangulSi);
+    const bool kanji = digits && facts.kanji_time_text && strings::starts_with(probe, kKanjiJi);
+    const bool hangul = digits && facts.hangul_date_time_text && strings::starts_with(probe, kHangulSi);
     if (kanji || hangul) {
       double days = 0.0;
       std::string_view rest;

@@ -40,6 +40,13 @@ int format_general(char* buf, std::size_t cap, double v, int precision);
 /// Equivalent of `"%d"` / `"%lld"` (min_width 0) or `"%0<min_width>d"`.
 int format_signed(char* buf, std::size_t cap, long long v, int min_width = 0);
 
+/// Appends `v` to `out` as `format_signed` writes it, zero-padded to `min_width` digits.
+inline void append_padded(std::string& out, long long v, int min_width) {
+  char buf[24];
+  format_signed(buf, sizeof buf, v, min_width);
+  out += buf;
+}
+
 /// Equivalent of `"%u"` / `"%llu"` (min_width 0) or `"%0<min_width>u"`.
 int format_unsigned(char* buf, std::size_t cap, unsigned long long v, int min_width = 0);
 

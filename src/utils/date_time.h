@@ -23,6 +23,7 @@
 #ifndef FORMULON_UTILS_DATE_TIME_H_
 #define FORMULON_UTILS_DATE_TIME_H_
 
+#include <cmath>
 #include <cstdint>
 
 namespace formulon {
@@ -72,6 +73,8 @@ inline bool same_civil_time(const CivilTime& lhs, const CivilTime& rhs) noexcept
 /// Number of seconds in one day. Floating-point expressions explicitly cast
 /// this value where needed; integer date rendering can use it directly.
 inline constexpr std::int64_t kSecondsPerDay = 86400;
+inline constexpr std::int64_t kSecondsPerHour = 3600;
+inline constexpr std::int64_t kSecondsPerMinute = 60;
 
 /// Reads the host's local wall clock.
 ///
@@ -94,6 +97,12 @@ inline constexpr double kDate1904EpochGap = 1462.0;
 /// same day, `kDate1904EpochGap` serials earlier.
 // @limit: excel
 inline constexpr double kMaxSerial1900 = 2958465.0;
+
+/// First and last calendar years a date serial can name.
+// @limit: excel
+inline constexpr int kMinCalendarYear = 1900;
+// @limit: excel
+inline constexpr int kMaxCalendarYear = 9999;
 
 /// First serial that names a calendar day: 1900-01-01 is serial 1, while the
 /// 1904 system starts at serial 0 (1904-01-01).
@@ -191,6 +200,12 @@ double serial_from_ymd(int y, unsigned m, unsigned d, bool date1904 = false) noe
 /// Serial of 9999-12-31, the last day a date serial can name.
 inline constexpr double max_date_serial(bool date1904) noexcept {
   return date1904 ? kMaxSerial1900 - kDate1904EpochGap : kMaxSerial1900;
+}
+
+/// True for a finite, non-negative serial on or before 9999-12-31; fractions on that day count. Convert a
+/// serial to a calendar date only after this check succeeds.
+inline bool is_valid_date_serial(double serial, bool date1904) noexcept {
+  return std::isfinite(serial) && serial >= 0.0 && serial < max_date_serial(date1904) + 1.0;
 }
 
 /// Converts a year/month and anchor day to a serial, clamping the day to the

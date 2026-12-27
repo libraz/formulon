@@ -61,10 +61,6 @@ bool is_valid_generated_date_serial(double serial, bool date1904) noexcept {
   return std::isfinite(serial) && serial >= 0.0 && serial <= max_date_serial(date1904);
 }
 
-bool is_valid_date_time_serial(double serial, bool date1904) noexcept {
-  return std::isfinite(serial) && serial >= 0.0 && serial < max_date_serial(date1904) + 1.0;
-}
-
 double serial_from_date_components(int y, unsigned m, long long d, bool date1904) noexcept {
   // Preserve the 1900-system ghost-day spellings (Feb 29, or day 0 of March) before normalising the raw
   // components into a civil date. All other dates can be converted from the
@@ -129,7 +125,7 @@ double workbook_date_serial(const CoercedDateArg& arg, bool date1904) noexcept {
 Expected<CoercedDateArg, ErrorCode> coerce_bounded_date_arg(const Value& v, bool date1904) {
   ASSIGN_OR_RETURN(auto out, coerce_date_arg(v, date1904));
   const double workbook_serial = workbook_date_serial(out, date1904);
-  if (!is_valid_date_time_serial(workbook_serial, date1904)) {
+  if (!date_time::is_valid_date_serial(workbook_serial, date1904)) {
     return ErrorCode::Num;
   }
   return out;
@@ -180,7 +176,7 @@ Expected<int, ErrorCode> read_optional_truncated_int_arg(const Value* args, std:
 // representable day is `#NUM!`.
 Expected<CoercedDateArg, ErrorCode> round_date_arg_to_second(CoercedDateArg arg, bool date1904) {
   arg.serial = round_to_second(arg.serial);
-  if (!is_valid_date_time_serial(workbook_date_serial(arg, date1904), date1904)) {
+  if (!date_time::is_valid_date_serial(workbook_date_serial(arg, date1904), date1904)) {
     return ErrorCode::Num;
   }
   return arg;
@@ -220,19 +216,15 @@ Value Date_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool d
   if (y >= 0.0 && y < 1900.0) {
     y += 1900.0;
   }
-  if (!std::isfinite(y) || y < 1900.0 || y > 9999.0) {
+  if (!std::isfinite(y) || y < date_time::kMinCalendarYear || y > date_time::kMaxCalendarYear) {
     return Value::error(ErrorCode::Num);
   }
-  // Normalise month into [1, 12] so the ymd -> days routine stays within a
-  // representable range (it accepts any month, but keeping things tidy also
-  // helps when building the Excel serial afterwards).
-  // The conversion itself tolerates arbitrary (m, d); we only constrain y.
   const int yi = static_cast<int>(y);
   // Funnel month overflow into a year shift; the shift floor-normalises, so month 0 is the previous December.
   int yy = yi;
   unsigned mm = 1u;
-  const double min_month = std::max(static_cast<double>(12LL * (1900 - yi) + 1), kDateMonthMin);
-  const double max_month = std::min(static_cast<double>(12LL * (9999 - yi) + 12), kDateMonthMax);
+  const double min_month = std::max(static_cast<double>(12LL * (date_time::kMinCalendarYear - yi) + 1), kDateMonthMin);
+  const double max_month = std::min(static_cast<double>(12LL * (date_time::kMaxCalendarYear - yi) + 12), kDateMonthMax);
   if (!std::isfinite(m) || m < min_month || m > max_month) {
     return Value::error(ErrorCode::Num);
   }
@@ -242,13 +234,13 @@ Value Date_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool d
   // `DATE(9999, 13, -1)` nominally resolves to 9999-12-30 after day rewind,
   // but the intermediate month step pushed the year to 10000, so Excel
   // returns #NUM! before day normalisation runs.
-  if (yy < 1900 || yy > 9999) {
+  if (yy < date_time::kMinCalendarYear || yy > date_time::kMaxCalendarYear) {
     return Value::error(ErrorCode::Num);
   }
   const std::int64_t first_civil_day = date_time::days_from_civil(yy, mm, 1u);
   const std::int64_t min_civil_day =
       date1904 ? date_time::days_from_civil(1904, 1, 1) : date_time::days_from_civil(1899, 12, 31);
-  const std::int64_t max_civil_day = date_time::days_from_civil(9999, 12, 31);
+  const std::int64_t max_civil_day = date_time::days_from_civil(date_time::kMaxCalendarYear, 12, 31);
   const double min_day = static_cast<double>(min_civil_day - first_civil_day + 1);
   const double max_day = static_cast<double>(max_civil_day - first_civil_day + 1);
   if (!std::isfinite(d)) {
@@ -283,7 +275,8 @@ Value Time_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   if (hours > kTimeComponentMax || minutes > kTimeComponentMax || seconds > kTimeComponentMax) {
     return Value::error(ErrorCode::Num);
   }
-  const double total = hours * 3600.0 + minutes * 60.0 + seconds;
+  const double total = hours * static_cast<double>(date_time::kSecondsPerHour) +
+                       minutes * static_cast<double>(date_time::kSecondsPerMinute) + seconds;
   if (!std::isfinite(total) || total < 0.0) {
     return Value::error(ErrorCode::Num);
   }
@@ -319,15 +312,6 @@ Value Day_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool da
   return serial_field(coerce_serial_ymd(args[0], date1904), &date_time::YMD::d);
 }
 
-// Appends `n` in decimal, zero-padded to at least `width` digits.
-void append_padded(std::string& out, int n, std::size_t width) {
-  const std::string digits = std::to_string(n);
-  if (digits.size() < width) {
-    out.append(width - digits.size(), '0');
-  }
-  out += digits;
-}
-
 /// DATESTRING(serial). Locale-gated: ja_JP renders the era date, ko_KR /
 /// zh_CN a two-digit-year date, zh_TW a four-digit-year date; every other
 /// locale is `#N/A`.
@@ -347,7 +331,7 @@ Value Datestring_(const Value* args, std::uint32_t /*arity*/, Arena& arena, bool
     return Value::error(ymd.error() == ErrorCode::Num ? ErrorCode::Value : ymd.error());
   }
   const date_time::YMD d = ymd.value();
-  const int year = static_cast<int>(d.y);
+  const int year = d.y;
   std::string out;
   const char* year_sep = "\xE5\xB9\xB4";   // 年
   const char* month_sep = "\xE6\x9C\x88";  // 月
@@ -406,7 +390,7 @@ Expected<DateAndReturnType, ErrorCode> read_date_and_return_type(const Value* ar
   // The return_type is coerced before the serial's range is judged: `WEEKDAY(-1,"abc")` is `#VALUE!`.
   ASSIGN_OR_RETURN(auto serial, coerce_date_arg(args[0], date1904));
   ASSIGN_OR_RETURN(auto return_type, read_optional_truncated_int_arg(args, arity, 1, 1, /*snap=*/true));
-  if (!is_valid_date_time_serial(workbook_date_serial(serial, date1904), date1904)) {
+  if (!date_time::is_valid_date_serial(workbook_date_serial(serial, date1904), date1904)) {
     return ErrorCode::Num;
   }
   return DateAndReturnType{serial, return_type};
@@ -434,8 +418,7 @@ int week_start_sun0(int return_type) noexcept {
 /// which simply rotate the week start. Anything else is `#NUM!`.
 Value Weekday_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
   ASSIGN_OR_RETURN_WITH(auto in, read_date_and_return_type(args, arity, date1904), Value::error);
-  ASSIGN_OR_RETURN_WITH(auto rounded, round_date_arg_to_second(in.serial, date1904), Value::error);
-  const CoercedDateArg& serial = rounded;
+  ASSIGN_OR_RETURN_WITH(auto serial, round_date_arg_to_second(in.serial, date1904), Value::error);
   const int return_type = in.return_type;
   const int sun0 = date_time::weekday_sun0(normal_date_serial(serial, date1904));  // 0..6, Sun=0
   if (return_type == 3) {
@@ -471,13 +454,12 @@ struct ShiftedMonth {
   MonthFields target;
   bool direct_date_text;
   long long months;
-  double legacy_input_1900;
+  double workbook_serial;
 };
 
 Expected<ShiftedMonth, ErrorCode> shift_months(const Value* args, bool date1904) {
   ASSIGN_OR_RETURN(auto serial, coerce_bounded_date_arg(args[0], date1904));
   ASSIGN_OR_RETURN(auto months_c, coerce_to_number(args[1]));
-  const double canonical_input = workbook_date_serial(serial, date1904);
   const double truncated_months = std::trunc(months_c);
   // Serial 0 is 1900-01-00; a month shift from it may not leave January 1900.
   const date_time::YMD base = date_time::legacy_1900_ymd(normal_date_serial(serial, date1904));
@@ -493,7 +475,7 @@ Expected<ShiftedMonth, ErrorCode> shift_months(const Value* args, bool date1904)
   out.target = shift_month_fields(base, months);
   out.direct_date_text = serial.direct_date_text;
   out.months = months;
-  out.legacy_input_1900 = canonical_input;
+  out.workbook_serial = workbook_date_serial(serial, date1904);
   return out;
 }
 
@@ -503,7 +485,7 @@ double serial_from_month_fields(int y, unsigned m, unsigned d, bool date1904) no
 }
 
 MonthFields legacy_month_target(const ShiftedMonth& shifted) noexcept {
-  return shift_month_fields(date_time::legacy_1900_ymd(shifted.legacy_input_1900), shifted.months);
+  return shift_month_fields(date_time::legacy_1900_ymd(shifted.workbook_serial), shifted.months);
 }
 
 double legacy_edate_result(const ShiftedMonth& shifted) noexcept {
@@ -661,9 +643,11 @@ Value Yearfrac_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
   ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
   const CoercedDateArg& start = dates.first;
   const CoercedDateArg& end = dates.second;
-  ASSIGN_OR_RETURN_WITH(auto basis_arg, read_optional_truncated_int_arg(args, arity, 2, 0, /*snap=*/false),
+  ASSIGN_OR_RETURN_WITH(const int basis, read_optional_truncated_int_arg(args, arity, 2, 0, /*snap=*/false),
                         Value::error);
-  const int basis = basis_arg;
+  if (basis < 0 || basis > 4) {
+    return Value::error(ErrorCode::Num);
+  }
   YearfracEndpoint start_endpoint = make_yearfrac_endpoint(start, date1904);
   YearfracEndpoint end_endpoint = make_yearfrac_endpoint(end, date1904);
   if (start_endpoint.serial > end_endpoint.serial) {
@@ -675,9 +659,6 @@ Value Yearfrac_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
   const double e = end_endpoint.serial;
   const date_time::YMD a = start_endpoint.ymd;
   const date_time::YMD b = end_endpoint.ymd;
-  if (basis < 0 || basis > 4) {
-    return Value::error(ErrorCode::Num);
-  }
   // Basis 2 / 3 use the raw serial difference, which honours the 1900 leap bug.
   return Value::number(builtins_detail::yearfrac_by_basis(basis, s, e, a, b));
 }
@@ -693,12 +674,9 @@ long long datedif_md_days(const date_time::YMD& a, const date_time::YMD& b) noex
   long long diff = static_cast<long long>(b.d) - static_cast<long long>(a.d);
   if (diff < 0) {
     int prev_y = b.y;
-    int prev_m = static_cast<int>(b.m) - 1;
-    if (prev_m == 0) {
-      prev_m = 12;
-      prev_y -= 1;
-    }
-    diff += static_cast<long long>(workbook_days_in_month(prev_y, static_cast<unsigned>(prev_m)));
+    unsigned prev_m = b.m;
+    date_time::shift_year_month(prev_y, prev_m, -1);
+    diff += static_cast<long long>(workbook_days_in_month(prev_y, prev_m));
   }
   return diff;
 }
@@ -753,10 +731,7 @@ Value Datedif_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, boo
     unsigned walk_m = a.m;
     for (long long i = 0; i < months; ++i) {
       days += static_cast<long long>(workbook_days_in_month(walk_y, walk_m));
-      if (++walk_m > 12u) {
-        walk_m = 1u;
-        ++walk_y;
-      }
+      date_time::shift_year_month(walk_y, walk_m, 1);
     }
     return Value::number(static_cast<double>(days));
   }
@@ -800,8 +775,7 @@ Value Days360_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
   const CoercedDateArg& start_n = dates.first;
   const CoercedDateArg& end_n = dates.second;
-  ASSIGN_OR_RETURN_WITH(auto european_e, builtins_detail::read_optional_bool(args, arity, 2, false), Value::error);
-  const bool european = european_e;
+  ASSIGN_OR_RETURN_WITH(const bool european, builtins_detail::read_optional_bool(args, arity, 2, false), Value::error);
   // The date component is taken after rounding to the nearest second, and serial 0 reads as 1900-01-00.
   const double start_f = std::floor(round_to_second(normal_date_serial(start_n, date1904)));
   const double end_f = std::floor(round_to_second(normal_date_serial(end_n, date1904)));
@@ -866,8 +840,9 @@ struct SerialNow {
 
 SerialNow serial_from_civil(const date_time::CivilTime& now, bool date1904) noexcept {
   const double date_serial = date_time::serial_from_ymd(now.date.y, now.date.m, now.date.d, date1904);
-  const std::int64_t seconds = static_cast<std::int64_t>(now.time.h) * 3600 +
-                               static_cast<std::int64_t>(now.time.m) * 60 + static_cast<std::int64_t>(now.time.s);
+  const std::int64_t seconds = static_cast<std::int64_t>(now.time.h) * date_time::kSecondsPerHour +
+                               static_cast<std::int64_t>(now.time.m) * date_time::kSecondsPerMinute +
+                               static_cast<std::int64_t>(now.time.s);
   const double tod = static_cast<double>(seconds * 100 + static_cast<std::int64_t>(now.centisecond)) /
                      static_cast<double>(kSecondsPerDay * 100);
   return SerialNow{date_serial, tod};

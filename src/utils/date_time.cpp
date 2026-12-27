@@ -279,7 +279,7 @@ unsigned days_in_month(int y, unsigned m) noexcept {
 }
 
 bool civil_time_valid(int year, int month, int day, int hour, int minute, int second) noexcept {
-  return year >= 1900 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 &&
+  return year >= kMinCalendarYear && year <= kMaxCalendarYear && month >= 1 && month <= 12 && day >= 1 &&
          day <= static_cast<int>(days_in_month(year, static_cast<unsigned>(month))) && hour >= 0 && hour <= 23 &&
          minute >= 0 && minute <= 59 && second >= 0 && second <= 59;
 }
