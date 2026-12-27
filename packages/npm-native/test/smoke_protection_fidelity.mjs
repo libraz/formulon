@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { assert, getModule, isFormulonError } from './smoke_support.mjs';
+import { rewritePackage } from './zip_rewrite.mjs';
 
 // ---- Workbook protection, protected ranges and note visibility ---------------
 
@@ -171,4 +172,47 @@ test('range-list inputs need at least one rectangle', async () => {
   );
   assert.equal(wb.sheet(0).listValidations().length, 0);
   release(wb);
+});
+
+test('a stored sheet protection that does not lock the sheet reads as absent and is kept on save', async () => {
+  const mod = await getModule();
+  const sheetXml = (bytes) => {
+    let text = '';
+    rewritePackage(bytes, {
+      'xl/worksheets/sheet1.xml': (xml) => {
+        text = xml;
+        return xml;
+      },
+    });
+    return text;
+  };
+  const wb = mod.Workbook.createDefault();
+  wb.sheet(0).setSheetProtection({ allowSort: true });
+  const bytes = rewritePackage(wb.save(), {
+    'xl/worksheets/sheet1.xml': (xml) => {
+      assert.equal(xml.split(' sheet="1"').length, 2);
+      return xml.replace(' sheet="1"', '');
+    },
+  });
+  release(wb);
+
+  // The getter reports no protection, and a save writes the stored element back without `sheet`.
+  const loaded = mod.Workbook.load(bytes);
+  assert.equal(loaded.sheet(0).getSheetProtection(), null);
+  const saved = sheetXml(loaded.save());
+  assert.match(saved, /<sheetProtection [^>]*sort="0"/);
+  assert.doesNotMatch(saved, / sheet="1"/);
+
+  // A patch starts from the defaults rather than the stored flags, and protects the sheet.
+  loaded.sheet(0).updateSheetProtection({ allowFormatRows: true });
+  const patched = loaded.sheet(0).getSheetProtection();
+  assert.equal(patched.allowFormatRows, true);
+  assert.equal(patched.allowSort, false);
+  release(loaded);
+
+  // `null` removes the stored element.
+  const removed = mod.Workbook.load(bytes);
+  removed.sheet(0).setSheetProtection(null);
+  assert.doesNotMatch(sheetXml(removed.save()), /<sheetProtection/);
+  release(removed);
 });

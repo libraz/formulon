@@ -296,6 +296,10 @@ struct SheetProtection {
   bool sort = true;
   bool auto_filter = true;
   bool pivot_tables = true;
+
+  /// True when the stored element locks the sheet (`sheet="1"`). An element
+  /// without it round-trips with its fields but guards no edit.
+  bool locks_sheet() const noexcept { return enabled && sheet; }
 };
 
 }  // namespace formulon

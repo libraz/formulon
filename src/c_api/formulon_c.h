@@ -6164,7 +6164,8 @@ FM_API fm_status_t fm_workbook_set_location(fm_workbook_t* wb, const fm_workbook
  * A sheet is protected exactly when it has this record:
  * `fm_sheet_set_sheet_protection` with a record protects it, with `NULL`
  * unprotects it, and `fm_sheet_get_sheet_protection` reports the record's
- * presence in `*out_present`.
+ * presence in `*out_present`: 0 when the sheet is not protected, including a
+ * stored `<sheetProtection>` without `sheet="1"`, which is saved back unchanged.
  *
  * Strings are NUL-terminated UTF-8. On the read path the pointers are
  * model-backed views into the workbook's own storage and remain valid until
@@ -6334,7 +6335,9 @@ typedef struct {
  *
  * `*out_present` is `1` when the sheet is protected and `*out` then holds the
  * record; otherwise `*out_present` is `0` and `*out` is zero-filled except
- * `struct_size` (still `FM_STATUS_OK` (0)). A chartsheet's protection is read by
+ * `struct_size` (still `FM_STATUS_OK` (0)). `*out_present` is `0` when the sheet
+ * is not protected, including a stored `<sheetProtection>` without `sheet="1"`,
+ * which is saved back unchanged. A chartsheet's protection is read by
  * `fm_sheet_get_chartsheet_protection`.
  *
  * Lifetime: transient.
@@ -6356,8 +6359,8 @@ FM_API fm_status_t fm_sheet_get_sheet_protection(const fm_workbook_t* wb, size_t
 
 /**
  * @brief Protects the sheet with record `in`, replacing any protection it
- *        has, or unprotects it when `in` is `NULL` (a no-op on an unprotected
- *        sheet). Strings are deep-copied into the workbook.
+ *        has, or with `NULL` removes any stored `<sheetProtection>`, including
+ *        one that does not lock the sheet (a no-op when none is stored). Strings are deep-copied into the workbook.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is NULL;

@@ -105,7 +105,8 @@ export interface SheetSelection {
 
 /**
  * Protection of one sheet (`<sheetProtection>`, ECMA-376 §18.3.1.85), as `Sheet.getSheetProtection()` returns
- * it; that getter returns `null` for an unprotected sheet, so the record's presence is the protection.
+ * it; that getter returns `null` for an unprotected sheet, so the record's presence is the protection. A stored
+ * `<sheetProtection>` that does not lock the sheet (no `sheet="1"`) reads as `null` and is saved back unchanged.
  *
  * Round-trip metadata only: the engine does not enforce locks at evaluation time. The `allow*` flags follow the
  * "Protect Sheet" dialog; the host computes the hash fields.

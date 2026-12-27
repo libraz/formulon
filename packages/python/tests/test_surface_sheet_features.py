@@ -308,6 +308,41 @@ class SheetViewProtectionTests(unittest.TestCase):
         self.assertIn('selectLockedCells="1"', element)
         self.assertNotIn("formatColumns", element)
 
+    def test_stored_protection_that_does_not_lock_the_sheet_reads_as_absent(self) -> None:
+        def sheet_xml(package: bytes) -> str:
+            with zipfile.ZipFile(io.BytesIO(package)) as archive:
+                return archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+
+        def without_sheet_flag(package: bytes) -> bytes:
+            out = io.BytesIO()
+            with zipfile.ZipFile(io.BytesIO(package)) as source, zipfile.ZipFile(out, "w") as target:
+                for info in source.infolist():
+                    data = source.read(info.filename)
+                    if info.filename == "xl/worksheets/sheet1.xml":
+                        text = data.decode("utf-8")
+                        self.assertEqual(text.count(' sheet="1"'), 1)
+                        data = text.replace(' sheet="1"', "").encode("utf-8")
+                    target.writestr(info.filename, data)
+            return out.getvalue()
+
+        with Workbook.create_default() as wb:
+            wb.sheet(0).set_sheet_protection(SheetProtectionInput(allow_sort=True))
+            package = without_sheet_flag(wb.save())
+        with Workbook.load(package) as loaded:
+            self.assertIsNone(loaded.sheet(0).get_sheet_protection())
+            saved = sheet_xml(loaded.save())
+            self.assertRegex(saved, r'<sheetProtection [^>]*sort="0"')
+            self.assertNotIn(' sheet="1"', saved)
+            # A patch starts from the defaults rather than the stored flags.
+            loaded.sheet(0).update_sheet_protection(allow_format_rows=True)
+            patched = loaded.sheet(0).get_sheet_protection()
+            self.assertIsNotNone(patched)
+            self.assertTrue(patched.allow_format_rows)
+            self.assertFalse(patched.allow_sort)
+        with Workbook.load(package) as removed:
+            removed.sheet(0).set_sheet_protection(None)
+            self.assertNotIn("<sheetProtection", sheet_xml(removed.save()))
+
 
 if __name__ == "__main__":
     unittest.main()

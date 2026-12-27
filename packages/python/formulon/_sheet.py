@@ -3955,7 +3955,8 @@ class Sheet(_NoCopy):
     def get_sheet_protection(self) -> Optional[SheetProtection]:
         """Read the sheet's ``<sheetProtection>`` record, or ``None`` when the sheet is not protected.
 
-        A chartsheet's protection is read by :meth:`get_chartsheet_protection`.
+        A stored element that does not lock the sheet (no ``sheet="1"``) reads as ``None`` and is saved back
+        unchanged. A chartsheet's protection is read by :meth:`get_chartsheet_protection`.
         """
         sheet = self._index()
         h = self._workbook._require()
@@ -4077,7 +4078,8 @@ class Sheet(_NoCopy):
 
         The defaults of :class:`SheetProtectionInput` are those of Excel's
         Protect Sheet dialog. A :class:`SheetProtection` read back is
-        accepted as it is. A field given as ``None`` takes its default. Unprotecting an unprotected sheet does nothing.
+        accepted as it is. A field given as ``None`` takes its default. ``None`` also removes a stored
+        element that does not lock the sheet; with nothing stored it does nothing.
 
         Raises:
           TypeError: when ``protection`` is neither a :class:`SheetProtectionInput`,

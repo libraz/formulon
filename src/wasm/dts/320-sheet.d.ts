@@ -919,12 +919,13 @@ export interface Sheet {
    *  kept. */
   setSelection(selection: SheetSelectionInput): void;
 
-  /** Reads the sheet's protection; `null` when the sheet is not protected. A chartsheet's protection is read by
-   *  {@link Sheet.getChartsheetProtection}. The returned object is independent of the workbook's storage. */
+  /** Reads the sheet's protection; `null` when the sheet is not protected, including a stored element that does
+   *  not lock the sheet. A chartsheet's protection is read by {@link Sheet.getChartsheetProtection}. The returned
+   *  object is independent of the workbook's storage. */
   getSheetProtection(): SheetProtection | null;
   /** Protects the sheet with `protection`, replacing any protection it has (an omitted key takes its
-   *  {@link SheetProtectionInput} default), or with `null` unprotects it (doing nothing when it is not
-   *  protected). */
+   *  {@link SheetProtectionInput} default), or with `null` removes any stored protection, including an element
+   *  that does not lock the sheet (doing nothing when there is none). */
   setSheetProtection(protection: SheetProtectionInput | null): void;
   /** Merges `patch` into the sheet's protection. On an unprotected sheet the patch applies to the
    *  {@link SheetProtectionInput} defaults and protects the sheet, unless every key is omitted. */

@@ -563,7 +563,7 @@ extern "C" fm_status_t fm_sheet_get_sheet_protection(const fm_workbook_t* wb, st
     return rc;
   }
   const SheetProtection& p = wb->workbook().sheet(sheet_index).protection();
-  if (!p.enabled) {
+  if (!p.locks_sheet()) {
     *out_present = 0;
     return 0;
   }
@@ -683,7 +683,7 @@ extern "C" fm_status_t fm_sheet_update_sheet_protection(fm_workbook_t* wb, std::
     return 0;
   }
   SheetProtection p = wb->workbook().sheet(sheet_index).protection();
-  if (!p.enabled) {
+  if (!p.locks_sheet()) {
     p = protection_from_record(FM_STRUCT_INIT(fm_sheet_protection_t));
   }
   for (const StringField& f : strings) {

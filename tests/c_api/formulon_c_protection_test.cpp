@@ -9,8 +9,12 @@
 #include <string>
 
 #include "c_api/formulon_c.h"
+#include "c_api/parts/common.h"
 #include "gtest/gtest.h"
+#include "sheet.h"
+#include "sheet_view.h"
 #include "utils/error.h"
+#include "workbook.h"
 
 namespace {
 
@@ -42,6 +46,29 @@ int32_t IsProtected(const fm_workbook_t* wb) {
   fm_sheet_protection_t p = FM_STRUCT_INIT(fm_sheet_protection_t);
   EXPECT_EQ(fm_sheet_get_sheet_protection(wb, 0, &present, &p), 0);
   return present;
+}
+
+/// Loads back, through `format`, a sheet whose `<sheetProtection>` carries a
+/// legacy password and an unlocked format_cells but no `sheet="1"`.
+void LoadElementWithoutSheet(std::int32_t format, WorkbookGuard& out) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  formulon::SheetProtection& p = wb.handle->workbook().sheet(0).mutable_protection();
+  p.enabled = true;
+  p.legacy_password = "CC1A";
+  p.format_cells = false;
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, format, &saved.data, &saved.len), 0);
+  ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &out.handle), 0);
+}
+
+void ExpectElementWithoutSheet(const fm_workbook_t* wb) {
+  const formulon::SheetProtection& p = wb->workbook().sheet(0).protection();
+  EXPECT_TRUE(p.enabled);
+  EXPECT_FALSE(p.sheet);
+  EXPECT_EQ(p.legacy_password, "CC1A");
+  EXPECT_FALSE(p.format_cells);
+  EXPECT_TRUE(p.format_rows);
 }
 
 }  // namespace
@@ -404,4 +431,50 @@ TEST(FormulonCApiProtection, LegacyPasswordHashRoundTrips) {
   ASSERT_EQ(fm_sheet_get_sheet_protection(wb2.handle, 0, &present, &out), 0);
   EXPECT_EQ(present, 1);
   EXPECT_STREQ(out.legacy_password_hash, "CC53");
+}
+
+TEST(FormulonCApiProtection, ElementWithoutSheetReadsAbsentAndSavesUnchanged) {
+  for (const std::int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    SCOPED_TRACE(format);
+    WorkbookGuard wb;
+    LoadElementWithoutSheet(format, wb);
+    ASSERT_NE(wb.handle, nullptr);
+    ExpectElementWithoutSheet(wb.handle);
+    EXPECT_EQ(IsProtected(wb.handle), 0);
+
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, format, &saved.data, &saved.len), 0);
+    WorkbookGuard wb2;
+    ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &wb2.handle), 0);
+    ExpectElementWithoutSheet(wb2.handle);
+  }
+}
+
+TEST(FormulonCApiProtection, UpdateOnElementWithoutSheetStartsFromTheDefaults) {
+  for (const std::int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    SCOPED_TRACE(format);
+    WorkbookGuard wb;
+    LoadElementWithoutSheet(format, wb);
+    ASSERT_NE(wb.handle, nullptr);
+    fm_sheet_protection_patch_t patch = FM_STRUCT_INIT(fm_sheet_protection_patch_t);
+    patch.allow_sort_op = FM_PATCH_OP_SET;
+    patch.allow_sort = 1;
+    ASSERT_EQ(fm_sheet_update_sheet_protection(wb.handle, 0, &patch), 0);
+
+    int32_t present = 0;
+    fm_sheet_protection_t out = FM_STRUCT_INIT(fm_sheet_protection_t);
+    ASSERT_EQ(fm_sheet_get_sheet_protection(wb.handle, 0, &present, &out), 0);
+    EXPECT_EQ(present, 1);
+    EXPECT_EQ(out.legacy_password_hash, nullptr);
+    EXPECT_EQ(out.allow_sort, 1);
+    EXPECT_EQ(out.allow_format_cells, 0);
+  }
+}
+
+TEST(FormulonCApiProtection, SetWithNullRecordRemovesAnElementWithoutSheet) {
+  WorkbookGuard wb;
+  LoadElementWithoutSheet(FM_WORKBOOK_FORMAT_XLSX, wb);
+  ASSERT_NE(wb.handle, nullptr);
+  ASSERT_EQ(fm_sheet_set_sheet_protection(wb.handle, 0, nullptr), 0);
+  EXPECT_FALSE(wb.handle->workbook().sheet(0).protection().enabled);
 }

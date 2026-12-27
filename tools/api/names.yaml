@@ -6889,6 +6889,7 @@ entries:
     py: set_sheet_protection
     surfaces: [c, wasm, native, py]
     was: { c: fm_sheet_set_protection, js: setSheetProtection, py: set_sheet_protection }
+    exception: "null also removes a stored sheetProtection that does not lock the sheet, which the getter reports as absent, so passing the getter's absent value back drops that element"
   sheet_protection.update:
     kind: op
     scope: sheet

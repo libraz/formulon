@@ -9,11 +9,15 @@
 #include <vector>
 
 #include "c_api/formulon_c.h"
+#include "c_api/parts/common.h"
 #include "formulon_c_out_index.h"
 #include "formulon_c_record_arg.h"
 #include "formulon_c_setters.h"
 #include "formulon_c_test_helpers.h"
 #include "gtest/gtest.h"
+#include "sheet.h"
+#include "sheet_view.h"
+#include "workbook.h"
 
 namespace {
 
@@ -401,6 +405,25 @@ TEST(FormulonCApiTableAutoExpand, ProtectedSheetDoesNotGrow) {
   ASSERT_EQ(fm_sheet_set_sheet_protection(wb.handle, 0, &protection), 0);
   fm_sheet_set_number(wb.handle, 0, 4, 1, 3.0);
   EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
+}
+
+// A stored `<sheetProtection>` without `sheet="1"` does not lock the sheet, whichever format it was read from.
+TEST(FormulonCApiTableAutoExpand, ProtectionElementWithoutSheetStillGrows) {
+  for (const std::int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    SCOPED_TRACE(format);
+    WorkbookGuard wb;
+    BuildTable(wb);
+    formulon::SheetProtection& p = wb.handle->workbook().sheet(0).mutable_protection();
+    p.enabled = true;
+    p.legacy_password = "CC1A";
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, format, &saved.data, &saved.len), 0);
+    WorkbookGuard loaded;
+    ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0);
+    ASSERT_TRUE(loaded.handle->workbook().sheet(0).protection().enabled);
+    ASSERT_EQ(fm_sheet_set_number(loaded.handle, 0, 4, 1, 3.0), 0);
+    EXPECT_TRUE(RangeIs(loaded.handle, {1, 1, 4, 2}));
+  }
 }
 
 // --- After growth ---------------------------------------------------------------------------------------------------

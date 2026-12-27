@@ -18,7 +18,10 @@
 #include "eval/recalc_engine.h"
 #include "eval/scheduler.h"
 #include "gtest/gtest.h"
+#include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/reader.h"
+#include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "merge_range.h"
 #include "picture_table.h"
@@ -489,7 +492,26 @@ TEST(RangeMove, AWholeRowSourceRefuses) {
 TEST(RangeMove, AProtectedSheetRefuses) {
   Workbook wb = SourceBook();
   wb.sheet(0).mutable_protection().enabled = true;
+  wb.sheet(0).mutable_protection().sheet = true;
   ExpectMoveRefused(wb, "A1:B2", "D5");
+}
+
+// A `<sheetProtection>` without `sheet="1"` locks nothing, as read from either format.
+TEST(RangeMove, AProtectionElementWithoutSheetMoves) {
+  Workbook source = SourceBook();
+  source.sheet(0).mutable_protection().enabled = true;
+  source.sheet(0).mutable_protection().legacy_password = "CC1A";
+  const Expected<std::vector<std::uint8_t>, Error> xlsx = io::write_ooxml(source);
+  const Expected<std::vector<std::uint8_t>, Error> xlsb = io::xlsb::write_xlsb(source);
+  ASSERT_TRUE(xlsx.has_value() && xlsb.has_value());
+  auto from_xlsx = io::read_ooxml(io::ByteSpan{xlsx.value().data(), xlsx.value().size()});
+  auto from_xlsb = io::xlsb::read_xlsb(io::ByteSpan{xlsb.value().data(), xlsb.value().size()});
+  ASSERT_TRUE(from_xlsx.has_value() && from_xlsb.has_value());
+  for (Workbook* wb : {&from_xlsx.value().workbook, &from_xlsb.value().workbook}) {
+    ASSERT_TRUE(wb->sheet(0).protection().enabled);
+    ExpectOk(wb->move_cells(0U, Rect("A1:B2"), Addr("D5").row, Addr("D5").col));
+    EXPECT_EQ(FormulaAt(*wb, "D6"), "=D5*2");
+  }
 }
 
 // ---------------------------------------------------------------------------

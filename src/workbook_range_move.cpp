@@ -738,7 +738,7 @@ Expected<std::vector<SourceCell>, Error> PlanRangeMove(const Workbook& wb, std::
   if (sheet.is_opaque_ooxml_sheet()) {
     return Unsupported(op, "cells on a sheet that is not a worksheet");
   }
-  if (sheet.protection().enabled) {
+  if (sheet.protection().locks_sheet()) {
     return Unsupported(op, "cells on a protected sheet");
   }
   RETURN_IF_ERROR(CheckSheetObjects(wb, sheet_index, m, op));

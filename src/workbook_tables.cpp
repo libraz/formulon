@@ -502,7 +502,7 @@ bool table_growth_band_free(const Sheet& sheet, const MergeRange& extent, const 
 }  // namespace
 
 std::optional<TableGrowth> Workbook::plan_table_growth(std::size_t sheet_index, const MergeRange& rect) const {
-  if (sheet_index >= sheets_.size() || sheets_[sheet_index].protection().enabled) {
+  if (sheet_index >= sheets_.size() || sheets_[sheet_index].protection().locks_sheet()) {
     return std::nullopt;
   }
   const Sheet& sheet = sheets_[sheet_index];
