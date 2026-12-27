@@ -354,8 +354,8 @@ void emit_page_block(const LayoutPlan& plan, PivotCells& cells) {
 namespace {
 
 // Emits one column-level label row at `depth`. Excel shows a non-leaf
-// level's label once per contiguous run and blanks the repeats; the leaf-
-// most level always shows its own value. A subtotal column carries its
+// level's label once per item run and blanks the levels a column shares with
+// the previous plain column; the leaf-most level always shows its own value. A subtotal column carries its
 // label on its own group's level and blanks below it. The grand-totals-
 // rows strip is left blank except on `total_header_row`.
 void emit_col_hierarchy_row(const LayoutPlan& plan, PivotCells& cells, std::uint32_t row, std::size_t depth,
@@ -363,8 +363,13 @@ void emit_col_hierarchy_row(const LayoutPlan& plan, PivotCells& cells, std::uint
   const PivotTable& table = plan.table;
   const std::vector<AxisEntry>& col_entries = plan.col_entries;
   const bool leaf_depth = depth + 1 >= plan.col_levels;
+  const AxisEntry* prev_plain = nullptr;
   for (std::size_t c_entry = 0; c_entry < col_entries.size(); ++c_entry) {
     const AxisEntry& entry = col_entries[c_entry];
+    const AxisEntry* prev = prev_plain;
+    if (is_plain_entry(entry)) {
+      prev_plain = &entry;
+    }
     // A collapsed item's columns are labelled like a leaf's.
     const bool subtotal_here =
         entry.kind == EntryKind::Subtotal && !entry.heads_group && depth + 1 == entry.labels.size();
@@ -375,12 +380,9 @@ void emit_col_hierarchy_row(const LayoutPlan& plan, PivotCells& cells, std::uint
     const PivotField* field = axis_level_field(plan.col_shape, depth);
     if (subtotal_here) {
       label = entry_subtotal_label(plan, entry, label);
-    } else if (blank_repeats && !leaf_depth && c_entry > 0 && (field == nullptr || !field->fill_down_labels)) {
-      const std::vector<std::string>& prev = col_entries[c_entry - 1].labels;
-      if (prev.size() > depth && entry.labels.size() > depth &&
-          std::equal(prev.begin(), prev.begin() + static_cast<std::ptrdiff_t>(depth + 1), entry.labels.begin())) {
-        label.clear();
-      }
+    } else if (blank_repeats && !leaf_depth && (field == nullptr || !field->fill_down_labels) && !entry.nodes.empty() &&
+               depth < shared_levels(prev, entry, entry.nodes.size() - 1)) {
+      label.clear();
     }
     const std::uint32_t col = plan.data_left + static_cast<std::uint32_t>(c_entry);
     if (!subtotal_here && plan.col_shape.values_at == depth && entry.data_field) {
@@ -585,7 +587,7 @@ struct BodyLabel {
 };
 
 // Label of row entry `r_entry` in label column `depth`. `shared` counts the
-// leading levels the row shares with the previous tabular leaf row.
+// leading levels the row shares with the previous plain tabular row.
 BodyLabel body_row_label(const LayoutPlan& plan, std::size_t r_entry, std::size_t depth, std::size_t shared) {
   const AxisEntry& entry = plan.row_entries[r_entry];
   const std::vector<std::string>& labels = entry.labels;
@@ -595,11 +597,12 @@ BodyLabel body_row_label(const LayoutPlan& plan, std::size_t r_entry, std::size_
   if (plan.multi_col_layout) {
     const PivotField* field = axis_level_field(plan.row_shape, depth);
     const bool fill_down = field != nullptr && field->fill_down_labels && depth < last_depth;
-    if (subtotal || entry.kind == EntryKind::Group || plan.outline) {
+    if ((subtotal && !entry.heads_group) || entry.kind == EntryKind::Group || plan.outline) {
       // Subtotal and group rows, and every outline row, label only
       // their own level and the fill-down levels above it. A subtotal
       // takes the localized wording unless it doubles as the group's
-      // heading row.
+      // heading row; a tabular one that does (a collapsed item) is
+      // labelled like a leaf row.
       if (depth == last_depth && depth < labels.size()) {
         out.text = labels[depth];
         if (subtotal && !entry.heads_group) {
@@ -612,9 +615,8 @@ BodyLabel body_row_label(const LayoutPlan& plan, std::size_t r_entry, std::size_
         out.bare_level = depth;
       }
     } else if (depth < labels.size()) {
-      // Tabular leaf rows repeat the path but blank a parent whose
-      // whole path matches the previous leaf row's; the leaf-most level
-      // always shows.
+      // Tabular leaf rows repeat the path but blank a parent the row
+      // shares with the previous plain row; the leaf-most level always shows.
       if (fill_down || depth + 1 == labels.size() || depth >= shared) {
         out.text = labels[depth];
         out.bare_level = depth;
@@ -690,15 +692,14 @@ const Value* body_cell_value(const PivotResult& result, const AxisEntry& entry, 
 
 }  // namespace
 
-// Row labels and data cells. Tabular tracks the previous leaf row's label
-// so a parent path shared with the leaf row above is blanked, unless the
-// parent's field fills its label down.
+// Row labels and data cells. Tabular tracks the previous plain row so a
+// parent it shares with the row above is blanked, unless the parent's field
+// fills its label down.
 void emit_body_rows(const LayoutPlan& plan, PivotCells& cells) {
   const std::vector<AxisEntry>& row_entries = plan.row_entries;
   const std::vector<AxisEntry>& col_entries = plan.col_entries;
   const std::size_t row_header_cols = plan.row_header_cols;
-  std::vector<std::string> prev_row_labels(row_header_cols);
-  std::vector<bool> prev_row_labels_filled(row_header_cols, false);
+  const AxisEntry* prev_plain = nullptr;
   for (std::size_t r_entry = 0; r_entry < row_entries.size(); ++r_entry) {
     const AxisEntry& entry = row_entries[r_entry];
     const std::uint32_t row = plan.data_top + static_cast<std::uint32_t>(r_entry);
@@ -716,12 +717,12 @@ void emit_body_rows(const LayoutPlan& plan, PivotCells& cells) {
     }
     const std::vector<std::string>& labels = entry.labels;
     const std::size_t last_depth = labels.empty() ? 0 : labels.size() - 1;
-    // Leading levels this row shares with the previous leaf row; a level
-    // under a changed outer item starts a new block and shows its label.
-    std::size_t shared = 0;
-    while (shared < labels.size() && shared < row_header_cols && prev_row_labels_filled[shared] &&
-           prev_row_labels[shared] == labels[shared]) {
-      ++shared;
+    // Leading levels this row shares with the previous plain row, counted as
+    // its written line is; a level under a changed outer item starts a new
+    // block and shows its label.
+    const std::size_t shared = plan.tabular ? shared_levels(prev_plain, entry, last_depth) : 0;
+    if (plan.tabular && is_plain_entry(entry)) {
+      prev_plain = &entry;
     }
     const PivotCellKind label_kind =
         entry.kind == EntryKind::Subtotal ? PivotCellKind::RowSubtotal : PivotCellKind::RowLabel;
@@ -745,10 +746,6 @@ void emit_body_rows(const LayoutPlan& plan, PivotCells& cells) {
         if (plan.compact && label.role != PivotCellRole::FieldHeader) {
           set_compact_indent(plan, cells, level);
         }
-      }
-      if (plan.tabular && entry.kind == EntryKind::Leaf && depth < labels.size()) {
-        prev_row_labels[depth] = labels[depth];
-        prev_row_labels_filled[depth] = true;
       }
     }
     if (entry.kind == EntryKind::Group || plan.valueless) {

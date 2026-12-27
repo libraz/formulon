@@ -157,13 +157,6 @@ PivotLineX x_at(const AxisEntry& entry, std::size_t level, const AxisView& axis)
   return x;
 }
 
-bool same_step(const AxisEntry& a, const AxisEntry& b, std::size_t level) {
-  if (a.nodes[level] != b.nodes[level]) {
-    return false;
-  }
-  return a.nodes[level] != nullptr || a.data_field == b.data_field;
-}
-
 std::vector<PivotLine> axis_lines(const AxisView& axis) {
   std::vector<PivotLine> lines;
   if (axis.shape->depth == 0) {
@@ -189,8 +182,7 @@ std::vector<PivotLine> axis_lines(const AxisView& axis) {
     PivotLine line;
     line.i = static_cast<std::uint32_t>(entry.data_field.value_or(0));
     const std::size_t last = entry.nodes.size() - 1;
-    const bool plain = entry.kind == EntryKind::Leaf || entry.kind == EntryKind::Group ||
-                       (entry.kind == EntryKind::Subtotal && entry.heads_group);
+    const bool plain = is_plain_entry(entry);
     if (entry.kind == EntryKind::Blank) {
       line.type = PivotLineType::kBlank;
     } else if (!plain) {
@@ -211,11 +203,7 @@ std::vector<PivotLine> axis_lines(const AxisView& axis) {
     }
     std::size_t first = last;
     if (plain && !axis.group_rows) {
-      first = 0;
-      while (prev_leaf != nullptr && first < last && first < prev_leaf->nodes.size() &&
-             same_step(*prev_leaf, entry, first)) {
-        ++first;
-      }
+      first = shared_levels(prev_leaf, entry, last);
       prev_leaf = &entry;
     }
     line.r = static_cast<std::uint32_t>(first);

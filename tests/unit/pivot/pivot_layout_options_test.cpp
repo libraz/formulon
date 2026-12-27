@@ -1535,5 +1535,215 @@ TEST(PivotLayoutCellItemPath, GrandTotalStripCellsNameTheirDataFieldWithValuesOn
   ExpectEveryValueCellNamesItsDataField(/*values_on_rows=*/true);
 }
 
+// ---------------------------------------------------------------------------
+// Items drawing the same text
+// ---------------------------------------------------------------------------
+
+// Outer items that draw the same text: the number 1 and the text "1", or two
+// times of one day under a short-date format. Each has inner items A and B.
+PivotCache build_same_text_cache(bool dates) {
+  PivotCache cache;
+  cache.set_cache_id(kCacheId);
+  for (const char* name : {"Outer", "Inner", "Amt"}) {
+    cache.mutable_fields().push_back(PivotCacheField{name, {}});
+  }
+  std::vector<Value> outer;
+  if (dates) {
+    cache.mutable_fields()[0].num_fmt_id = 14;
+    outer = {Value::number(45306.375), Value::number(45306.625)};
+  } else {
+    outer = {Value::number(1.0), owned_text(cache, "1")};
+  }
+  for (const Value& item : outer) {
+    for (const auto& [inner, amt] : {std::pair<const char*, double>{"A", 10.0}, {"B", 20.0}}) {
+      PivotCacheRecord rec;
+      rec.cells.push_back(item);
+      rec.cells.push_back(owned_text(cache, inner));
+      rec.cells.push_back(Value::number(amt));
+      cache.mutable_records().push_back(std::move(rec));
+    }
+  }
+  return cache;
+}
+
+/// Outer and Inner on `axis`, Sum of Amt as the lone data field, no grand totals.
+PivotTable build_same_text_table(PivotAxis axis, PivotLayout layout) {
+  PivotTable table;
+  table.set_name("PivotTable1");
+  table.set_pivot_cache_id(kCacheId);
+  table.set_anchor(2, 0, 1, 1);
+  for (const char* name : {"Outer", "Inner", "Amt"}) {
+    PivotField field;
+    field.source_name = name;
+    field.axis = PivotAxis::None;
+    table.mutable_fields().push_back(std::move(field));
+  }
+  table.mutable_fields()[0].axis = axis;
+  table.mutable_fields()[1].axis = axis;
+  table.mutable_fields()[2].axis = PivotAxis::Value;
+  if (axis == PivotAxis::Row) {
+    table.mutable_row_field_order() = {0, 1};
+  } else {
+    table.mutable_col_field_order() = {0, 1};
+  }
+  PivotDataField sum;
+  sum.name = "Sum of Amt";
+  sum.field_index = 2;
+  sum.aggregation = Aggregation::Sum;
+  table.mutable_data_fields().push_back(std::move(sum));
+  table.set_grand_totals(false, false);
+  table.set_layout(layout);
+  return table;
+}
+
+PivotCells ProjectWithLines(const PivotTable& table, const PivotCache& cache, PivotLineItems& lines) {
+  const PivotLayoutOptions options = ja_jp_layout_options();
+  auto result_or = evaluate(table, cache, options);
+  EXPECT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  if (!result_or) {
+    return {};
+  }
+  auto cells_or = layout(table, result_or.value(), options, &lines);
+  EXPECT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  return cells_or ? std::move(cells_or.value()) : PivotCells{};
+}
+
+/// The non-empty item labels of the outermost field on one axis, in cell order.
+std::vector<std::string> OuterLabels(const PivotCells& cells, PivotCellRole role) {
+  std::vector<std::string> labels;
+  for (const PivotCell& cell : cells.cells) {
+    if (cell.role == role && cell.depth == 0 && cell.value.is_text() && !cell.value.as_text().empty()) {
+      labels.emplace_back(cell.value.as_text());
+    }
+  }
+  return labels;
+}
+
+TEST(PivotLayoutOptions, TabularLabelsEachRowItemThatDrawsThePreviousItemsText) {
+  for (const bool dates : {false, true}) {
+    const PivotCache cache = build_same_text_cache(dates);
+    PivotLineItems lines;
+    const PivotCells cells =
+        ProjectWithLines(build_same_text_table(PivotAxis::Row, PivotLayout::Tabular), cache, lines);
+    const std::vector<std::string> labels = OuterLabels(cells, PivotCellRole::RowItem);
+    ASSERT_EQ(labels.size(), 2U) << dates;
+    EXPECT_EQ(labels[0], labels[1]) << dates;
+  }
+}
+
+TEST(PivotLayoutOptions, ColumnHeaderLabelsEachItemThatDrawsThePreviousItemsText) {
+  for (const bool dates : {false, true}) {
+    const PivotCache cache = build_same_text_cache(dates);
+    PivotLineItems lines;
+    const PivotCells cells =
+        ProjectWithLines(build_same_text_table(PivotAxis::Col, PivotLayout::Compact), cache, lines);
+    const std::vector<std::string> labels = OuterLabels(cells, PivotCellRole::ColItem);
+    ASSERT_EQ(labels.size(), 2U) << dates;
+    EXPECT_EQ(labels[0], labels[1]) << dates;
+  }
+}
+
+TEST(PivotLayoutOptions, ColumnHeaderStillBlanksARepeatedDistinctItem) {
+  const PivotCache cache = build_region_product_cache();
+  PivotTable table = build_region_product_table(PivotLayout::Compact);
+  table.mutable_data_fields().pop_back();
+  table.mutable_fields()[3].axis = PivotAxis::None;
+  table.mutable_fields()[0].axis = PivotAxis::Col;
+  table.mutable_fields()[1].axis = PivotAxis::Col;
+  table.mutable_row_field_order().clear();
+  table.mutable_col_field_order() = {0, 1};
+  PivotLineItems lines;
+  const PivotCells cells = ProjectWithLines(table, cache, lines);
+  EXPECT_EQ(OuterLabels(cells, PivotCellRole::ColItem), (std::vector<std::string>{"East", "North", "South"}));
+}
+
+// Each written row line repeats as many leading levels as the drawn row leaves blank.
+// Outer, Mid and Inner on the rows in tabular form, with Mid item A collapsed, so
+// each outer block opens on a collapsed row.
+std::pair<PivotTable, PivotCache> build_collapsed_middle_report() {
+  PivotCache cache;
+  cache.set_cache_id(kCacheId);
+  for (const char* name : {"Outer", "Mid", "Inner", "Amt"}) {
+    cache.mutable_fields().push_back(PivotCacheField{name, {}});
+  }
+  for (const char* path : {"NAx", "NAy", "NBx", "SAx", "SBx"}) {
+    PivotCacheRecord rec;
+    for (std::size_t level = 0; level < 3U; ++level) {
+      rec.cells.push_back(owned_text(cache, std::string(1, path[level])));
+    }
+    rec.cells.push_back(Value::number(1.0));
+    cache.mutable_records().push_back(std::move(rec));
+  }
+  PivotTable table;
+  table.set_name("PivotTable1");
+  table.set_pivot_cache_id(kCacheId);
+  table.set_anchor(2, 0, 1, 1);
+  for (const char* name : {"Outer", "Mid", "Inner", "Amt"}) {
+    PivotField field;
+    field.source_name = name;
+    field.axis = PivotAxis::Row;
+    table.mutable_fields().push_back(std::move(field));
+  }
+  table.mutable_fields()[3].axis = PivotAxis::Value;
+  for (const char* name : {"A", "B"}) {
+    PivotItem item;
+    item.name = name;
+    item.show_detail = std::string(name) != "A";
+    table.mutable_fields()[1].items.push_back(std::move(item));
+  }
+  table.mutable_row_field_order() = {0, 1, 2};
+  PivotDataField sum;
+  sum.name = "Sum of Amt";
+  sum.field_index = 3;
+  sum.aggregation = Aggregation::Sum;
+  table.mutable_data_fields().push_back(std::move(sum));
+  table.set_layout(PivotLayout::Tabular);
+  return {std::move(table), std::move(cache)};
+}
+
+// A block that opens on a collapsed middle item still shows its outer label.
+TEST(PivotLayoutOptions, TabularBlockOpeningOnACollapsedItemShowsItsOuterLabel) {
+  const auto [table, cache] = build_collapsed_middle_report();
+  const std::vector<std::string> grid = RenderGrid(table, cache);
+  ASSERT_GE(grid.size(), 2U);
+  EXPECT_EQ(grid[1].rfind("N|A|", 0), 0U) << grid[1];
+}
+
+TEST(PivotLayoutOptions, RowLineRepeatCountMatchesTheBlankedLabelCells) {
+  std::vector<std::pair<PivotTable, PivotCache>> cases;
+  PivotTable collapsed = build_region_product_table(PivotLayout::Tabular);
+  CollapseItem(collapsed, 0);
+  cases.emplace_back(std::move(collapsed), build_region_product_cache());
+  cases.emplace_back(build_same_text_table(PivotAxis::Row, PivotLayout::Tabular), build_same_text_cache(false));
+  cases.push_back(build_collapsed_middle_report());
+  for (std::size_t n = 0; n < cases.size(); ++n) {
+    const std::uint32_t label_cols = static_cast<std::uint32_t>(cases[n].first.row_field_order().size());
+    PivotLineItems lines;
+    const PivotCells cells = ProjectWithLines(cases[n].first, cases[n].second, lines);
+    ASSERT_FALSE(lines.row_refusal.has_value()) << n;
+    ASSERT_GE(cells.rows, lines.rows.size()) << n;
+    const std::uint32_t header_rows = cells.rows - static_cast<std::uint32_t>(lines.rows.size());
+    std::vector<std::vector<bool>> filled(cells.rows, std::vector<bool>(cells.cols, false));
+    for (const PivotCell& cell : cells.cells) {
+      const std::uint32_t r = cell.row - cells.top;
+      const std::uint32_t c = cell.col - cells.left;
+      if (r < cells.rows && c < cells.cols) {
+        filled[r][c] = !CellText(cell.value).empty();
+      }
+    }
+    for (std::size_t k = 0; k < lines.rows.size(); ++k) {
+      const PivotLine& line = lines.rows[k];
+      if (line.type == PivotLineType::kBlank || line.type == PivotLineType::kGrand) {
+        continue;
+      }
+      std::uint32_t blanked = 0;
+      while (blanked < label_cols && !filled[header_rows + k][blanked]) {
+        ++blanked;
+      }
+      EXPECT_EQ(line.r, blanked) << n << " line " << k;
+    }
+  }
+}
+
 }  // namespace
 }  // namespace formulon::pivot

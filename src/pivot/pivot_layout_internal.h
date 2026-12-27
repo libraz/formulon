@@ -146,6 +146,28 @@ struct LayoutPlan {
   std::uint32_t total_header_row = 0;
 };
 
+/// Whether `entry` is a plain line of its axis: a leaf, a group heading, or a
+/// subtotal standing in as its group's heading (a collapsed item's included).
+inline bool is_plain_entry(const AxisEntry& entry) {
+  return entry.kind == EntryKind::Leaf || entry.kind == EntryKind::Group ||
+         (entry.kind == EntryKind::Subtotal && entry.heads_group);
+}
+
+/// Leading levels, at most `limit`, that `entry` shares with `prev`, the
+/// previous plain entry of its axis (none when null). A level is shared when
+/// both pass through the same item there -- two items drawing the same text
+/// are still two -- or, at the Values level, carry the same data field. The
+/// written item lines and the drawn labels both count with this.
+inline std::size_t shared_levels(const AxisEntry* prev, const AxisEntry& entry, std::size_t limit) {
+  std::size_t shared = 0;
+  while (prev != nullptr && shared < limit && shared < prev->nodes.size() && shared < entry.nodes.size() &&
+         prev->nodes[shared] == entry.nodes[shared] &&
+         (entry.nodes[shared] != nullptr || prev->data_field == entry.data_field)) {
+    ++shared;
+  }
+  return shared;
+}
+
 // Axis planning (pivot_layout_axis.cpp).
 std::vector<AxisLeaf> collect_axis_leaves(const std::vector<AxisHierarchyNode>& roots, std::size_t depth);
 /// The number of leaves `collect_axis_leaves` would return.
