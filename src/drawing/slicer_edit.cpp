@@ -337,16 +337,6 @@ Expected<void, Error> check_spec(const SlicerSpec& s) {
   return Expected<void, Error>::Ok();
 }
 
-// First `<stem><N>.xml` with no part.
-std::string unused_path(const Workbook& wb, const std::string& stem) {
-  for (std::uint32_t n = 1;; ++n) {
-    std::string path = stem + std::to_string(n) + ".xml";
-    if (io::ooxml::find_passthrough_part(wb, path) == nullptr) {
-      return path;
-    }
-  }
-}
-
 // Appends `entry` to the list element of the extension `skeleton` describes, in the `<extLst>` text `xml`,
 // copying the extension from `skeleton` when absent.
 void add_ext_entry(std::string& xml, const char* skeleton, const std::string& entry) {
@@ -560,7 +550,7 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
   std::string drawing_path = wb.sheet(sheet).drawing_rel_target();
   const bool fresh_drawing = drawing_path.empty();
   if (fresh_drawing) {
-    drawing_path = unused_path(wb, "xl/drawings/drawing");
+    drawing_path = drawing_edit::unused_part_path(wb, "xl/drawings/drawing", "xml");
     drawing.load_string(kDrawingRoot);
   } else {
     RETURN_IF_ERROR(load_drawing(wb, sheet, drawing));
@@ -596,7 +586,7 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
   const bool fresh_slicers = slicers_path.empty();
   pugi::xml_document slicers;
   if (fresh_slicers) {
-    slicers_path = unused_path(wb, "xl/slicers/slicer");
+    slicers_path = drawing_edit::unused_part_path(wb, "xl/slicers/slicer", "xml");
     slicers.load_string(kSlicersRoot);
   } else {
     RETURN_IF_ERROR(io::ooxml::load_part_dom(wb, slicers_path, "slicer", slicers));
@@ -616,7 +606,7 @@ Expected<std::uint32_t, Error> add_slicer(Workbook& wb, std::size_t sheet, std::
   io::set_attr(table_cache, "column", col.id);
   apply_cache(table_cache, spec);
 
-  const std::string cache_path = unused_path(wb, "xl/slicerCaches/slicerCache");
+  const std::string cache_path = drawing_edit::unused_part_path(wb, "xl/slicerCaches/slicerCache", "xml");
   RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, cache_path, "application/vnd.ms-excel.slicerCache+xml", cache));
   RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, slicers_path, "application/vnd.ms-excel.slicer+xml", slicers));
   RETURN_IF_ERROR(drawing_edit::write_part_dom(wb, drawing_path, chart_ns::kCtDrawing, drawing));

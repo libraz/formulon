@@ -1791,5 +1791,24 @@ TEST(DrawingEditKinds, InsertsIntoARootLevelDrawingWithTargetsInsideThePackage) 
   EXPECT_EQ(charts.value()[0].part_path, "xl/charts/chart1.xml");
 }
 
+// A slicer's new parts skip a number another part already takes under a different extension, as a new
+// picture's drawing and media parts do.
+TEST(DrawingEditKinds, SlicerPartsSkipANumberTakenUnderAnotherExtension) {
+  Workbook wb = Workbook::create();
+  AddSalesTable(wb);
+  for (const char* path : {"xl/drawings/drawing1.bin", "xl/slicers/slicer1.bin", "xl/slicerCaches/slicerCache1.bin"}) {
+    ASSERT_TRUE(static_cast<bool>(wb.add_passthrough_part(PassthroughPart(path, "", Bytes{0}))));
+  }
+  SlicerSpec slicer;
+  slicer.fields = slicer_field::kAnchor;
+  slicer.from = AnchorPoint{3, 4, 0, 0};
+  slicer.to = AnchorPoint{13, 6, 0, 0};
+  ASSERT_TRUE(static_cast<bool>(add_slicer(wb, 0, 0, 0, slicer)));
+  for (const char* stem : {"xl/drawings/drawing", "xl/slicers/slicer", "xl/slicerCaches/slicerCache"}) {
+    EXPECT_EQ(io::ooxml::find_passthrough_part(wb, std::string(stem) + "1.xml"), nullptr) << stem;
+    EXPECT_NE(io::ooxml::find_passthrough_part(wb, std::string(stem) + "2.xml"), nullptr) << stem;
+  }
+}
+
 }  // namespace
 }  // namespace formulon
