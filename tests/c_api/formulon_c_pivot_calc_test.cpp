@@ -176,9 +176,9 @@ Shown Copy(const fm_value_t& value) {
 
 // The report cell in the row labelled `row_label` (first report column) and
 // the column headed `column` (any other column), as the layout API draws it.
-Shown ReportAt(fm_workbook_t* wb, const std::string& row_label, const std::string& column) {
+Shown ReportAt(fm_workbook_t* wb, const std::string& row_label, const std::string& column, std::size_t sheet = 0U) {
   PivotCellsGuard projected;
-  EXPECT_EQ(fm_sheet_get_pivot_layout(wb, 0U, kPivot, &projected.handle), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_get_pivot_layout(wb, sheet, kPivot, &projected.handle), 0) << fm_get_last_error_message();
   std::uint32_t top = 0;
   std::uint32_t left = 0;
   std::uint32_t rows = 0;
@@ -385,6 +385,115 @@ TEST(FormulonCApiPivotCalc, QuotedNamesAndIfApplyToTheSums) {
   ExpectNumber(wb.handle, kGrandTotal, SumOf("Cond"), 630.0);
   const std::string cache_xml = SavedPart(wb.handle, "xl/pivotCache/pivotCacheDefinition1.xml");
   EXPECT_NE(cache_xml.find("formula=\"IF(Qty>2,'Amt',0)\""), std::string::npos) << cache_xml;
+}
+
+// The layout read evaluates a report with no result of its own under the workbook's text unit, and keeps that result.
+TEST(FormulonCApiPivotCalc, LayoutReadCountsTextInTheWorkbooksUnit) {
+  WorkbookGuard wb;
+  std::uint32_t cache = 0;
+  BuildSales(wb, &cache);
+  ASSERT_EQ(fm_workbook_set_compatibility_version(wb.handle, FM_COMPATIBILITY_VERSION_1), 0);
+  std::size_t wide = 99;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_field(wb.handle, cache, "Wide", "=Amt", &wide), 0)
+      << fm_get_last_error_message();
+  AddDataField(wb.handle, wide, FM_PIVOT_AGGREGATION_SUM);
+  // A cache edit drops the evaluated result, so the layout read evaluates the report itself.
+  const std::string formula = std::string("=Amt*LEN(\"") + kEmoji + "\")";
+  ASSERT_EQ(fm_workbook_set_pivot_cache_calculated_field_formula(wb.handle, cache, wide, formula.c_str()), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(Pending(wb.handle), 1);
+  // Version 1 counts UTF-16 units: the emoji is two long.
+  for (int read = 0; read < 2; ++read) {
+    const Shown shown = ReportAt(wb.handle, kGrandTotal, SumOf("Wide"));
+    ASSERT_EQ(shown.kind, FM_VALUE_KIND_NUMBER) << read;
+    EXPECT_EQ(shown.number, 1260.0) << read;
+  }
+}
+
+TEST(FormulonCApiPivotCalc, ProjectionCountsTextInTheWorkbooksUnit) {
+  WorkbookGuard wb;
+  std::uint32_t cache = 0;
+  BuildSales(wb, &cache);
+  ASSERT_EQ(fm_workbook_set_compatibility_version(wb.handle, FM_COMPATIBILITY_VERSION_1), 0);
+  const std::string formula = std::string("=Amt*FIND(\"x\",\"") + kEmoji + "x\")";
+  std::size_t wide = 99;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_field(wb.handle, cache, "Wide", formula.c_str(), &wide), 0)
+      << fm_get_last_error_message();
+  AddDataField(wb.handle, wide, FM_PIVOT_AGGREGATION_SUM);
+  ASSERT_EQ(fm_sheet_project_pivot(wb.handle, 0U, kPivot), 0) << fm_get_last_error_message();
+  // Version 1 counts UTF-16 units: x follows the emoji's two.
+  ExpectNumber(wb.handle, kGrandTotal, SumOf("Wide"), 1890.0);
+}
+
+namespace {
+
+// A v1 book whose calculated field Wide reads =Amt*FIND("x", emoji & "x"): 3 x 630 in UTF-16 units.
+void BuildWideFind(WorkbookGuard& wb, std::uint32_t* cache, std::size_t* wide) {
+  BuildSales(wb, cache);
+  ASSERT_EQ(fm_workbook_set_compatibility_version(wb.handle, FM_COMPATIBILITY_VERSION_1), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_field(wb.handle, *cache, "Wide", "=Amt", wide), 0)
+      << fm_get_last_error_message();
+  AddDataField(wb.handle, *wide, FM_PIVOT_AGGREGATION_SUM);
+  const std::string formula = std::string("=Amt*FIND(\"x\",\"") + kEmoji + "x\")";
+  // The edit drops the evaluated result; the next reader evaluates the report itself.
+  ASSERT_EQ(fm_workbook_set_pivot_cache_calculated_field_formula(wb.handle, *cache, *wide, formula.c_str()), 0)
+      << fm_get_last_error_message();
+}
+
+}  // namespace
+
+TEST(FormulonCApiPivotCalc, GetPivotDataReadsACalculatedFieldAsTheReportDoes) {
+  WorkbookGuard wb;
+  std::uint32_t cache = 0;
+  std::size_t wide = 99;
+  BuildWideFind(wb, &cache, &wide);
+  const std::string formula = "=GETPIVOTDATA(\"" + SumOf("Wide") + "\",A3)";
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 5U, formula.c_str()), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0) << fm_get_last_error_message();
+  fm_value_t read{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0U, 0U, 5U, &read), 0);
+  ASSERT_EQ(read.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(read.u.number, 1890.0);
+  const Shown shown = ReportAt(wb.handle, kGrandTotal, SumOf("Wide"));
+  ASSERT_EQ(shown.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(shown.number, 1890.0);
+}
+
+TEST(FormulonCApiPivotCalc, ShowDetailsEvaluatesACalculatedFieldAsTheReportDoes) {
+  WorkbookGuard wb;
+  std::uint32_t cache = 0;
+  std::size_t wide = 99;
+  BuildWideFind(wb, &cache, &wide);
+  ASSERT_EQ(Pending(wb.handle), 1);
+  // The grand total of Wide sits where the =Amt field drew it; locate it on a projected copy.
+  const Shown before = ReportAt(wb.handle, kGrandTotal, SumOf("Wide"));
+  ASSERT_TRUE(before.found);
+  ASSERT_EQ(fm_workbook_set_pivot_cache_calculated_field_formula(
+                wb.handle, cache, wide, (std::string("=Amt*FIND(\"x\",\"") + kEmoji + "x\")+0").c_str()),
+            0)
+      << fm_get_last_error_message();
+  std::size_t created = 99;
+  ASSERT_EQ(fm_sheet_show_pivot_details(wb.handle, 0U, kPivot, before.row, before.col, &created), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(created, 0U);
+  // Show Details evaluated the report; the pivot, now on sheet 1, reads that result.
+  const Shown shown = ReportAt(wb.handle, kGrandTotal, SumOf("Wide"), 1U);
+  ASSERT_EQ(shown.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(shown.number, 1890.0);
+}
+
+TEST(FormulonCApiPivotCalc, CalculatedFieldEvaluatesUnderTheWorkbooksProfile) {
+  WorkbookGuard wb;
+  std::uint32_t cache = 0;
+  BuildSales(wb, &cache);
+  std::size_t wide = 99;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_calculated_field(wb.handle, cache, "Wide", "=Amt*LENB(\"\xE3\x81\x82\")",
+                                                         &wide),  // あ
+            0)
+      << fm_get_last_error_message();
+  AddDataField(wb.handle, wide, FM_PIVOT_AGGREGATION_SUM);
+  // The ja-JP profile counts a kana as two bytes.
+  ExpectNumber(wb.handle, kGrandTotal, SumOf("Wide"), 1260.0);
 }
 
 TEST(FormulonCApiPivotCalc, DataFieldFunctionRenamesButKeepsTheSumBasedValues) {

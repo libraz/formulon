@@ -31,6 +31,7 @@
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "sheet.h"
+#include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -165,7 +166,7 @@ const pivot::PivotTable* FirstPivot(const Workbook& wb) {
 TEST(PivotFilterTypesFixture, EvaluationMatchesTheExcelFilteredRender) {
   ExcelProfile profile;
   ASSERT_TRUE(parse_excel_profile_id("mac-365-ja_JP", &profile));
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile);
+  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile, TextIndexUnit::kCodePoints);
   std::size_t checked = 0;
   for (const FilterCase& c : Cases()) {
     SCOPED_TRACE(c.file);

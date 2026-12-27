@@ -509,7 +509,7 @@ std::string_view label_at(const std::array<std::string_view, kAggregationCount>&
 
 }  // namespace
 
-pivot::PivotLayoutOptions pivot_layout_options_for(ExcelProfile profile) {
+pivot::PivotLayoutOptions pivot_layout_options_for(ExcelProfile profile, TextIndexUnit unit) {
   const PivotLocaleLabels& labels = locale_labels(profile.locale);
   pivot::PivotLayoutOptions options;
   options.grand_total_label = labels.grand_total_label;
@@ -524,6 +524,7 @@ pivot::PivotLayoutOptions pivot_layout_options_for(ExcelProfile profile) {
   options.data_total_prefix = labels.data_total_prefix;
   options.data_total_suffix = labels.data_total_suffix;
   options.profile = profile;
+  options.text_index_unit = unit;
   return options;
 }
 

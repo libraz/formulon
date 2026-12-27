@@ -176,8 +176,9 @@ std::optional<Report> Evaluate(Workbook& wb) {
     return std::nullopt;
   }
   const eval::ScopedEvalProfile scope(wb.excel_profile());
-  auto result_or = pivot::evaluate(*table, *cache, pivot::pivot_layout_options_for(wb.excel_profile()),
-                                   pivot::PivotFilterEnv{wb.pinned_now(), wb.date1904(), &wb.styles()});
+  auto result_or =
+      pivot::evaluate(*table, *cache, pivot::pivot_layout_options_for(wb.excel_profile(), wb.text_index_unit()),
+                      pivot::PivotFilterEnv{wb.pinned_now(), wb.date1904(), &wb.styles()});
   EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
   if (!result_or) {
     return std::nullopt;

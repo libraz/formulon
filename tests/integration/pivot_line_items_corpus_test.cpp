@@ -46,6 +46,7 @@
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
+#include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -258,7 +259,7 @@ void Classify(const std::string& key, const Workbook& wb, const Sheet& sheet, co
     }
   }
   const io::PivotCacheWritePlan plan = io::build_pivot_cache_write_plan(*cache, users, wb.date1904());
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile);
+  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile, TextIndexUnit::kCodePoints);
   auto result_or =
       pivot::evaluate(table, *cache, options, pivot::PivotFilterEnv{wb.pinned_now(), wb.date1904(), &wb.styles()});
   if (!result_or) {

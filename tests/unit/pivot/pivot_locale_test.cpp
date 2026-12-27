@@ -19,6 +19,7 @@
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "pivot_layout_test_helpers.h"
+#include "utils/text_ops.h"
 
 namespace formulon::pivot {
 namespace {
@@ -129,7 +130,7 @@ TEST(PivotLocale, DataFieldNamesMatchExcelPerLocale) {
 
 TEST(PivotLocale, LayoutLabelsMatchExcelPerLocale) {
   for (const ExcelLocaleRow& m : kExcelLocales) {
-    const PivotLayoutOptions options = pivot_layout_options_for(profile_of(m.profile_id));
+    const PivotLayoutOptions options = pivot_layout_options_for(profile_of(m.profile_id), TextIndexUnit::kCodePoints);
     EXPECT_EQ(options.grand_total_label, m.grand_total) << m.profile_id;
     EXPECT_EQ(options.row_labels_label, m.row_labels) << m.profile_id;
     EXPECT_EQ(options.column_labels_label, m.column_labels) << m.profile_id;
@@ -144,7 +145,7 @@ TEST(PivotLocale, TabularSubtotalRowIsLabelledPerLocale) {
   PivotTable table = layout_test::build_table(/*row=*/{0, 1}, /*col=*/{});
   table.set_layout(PivotLayout::Tabular);
   for (const ExcelLocaleRow& m : kExcelLocales) {
-    const PivotLayoutOptions options = pivot_layout_options_for(profile_of(m.profile_id));
+    const PivotLayoutOptions options = pivot_layout_options_for(profile_of(m.profile_id), TextIndexUnit::kCodePoints);
     auto result_or = evaluate(table, cache, options);
     ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
     auto cells_or = layout(table, result_or.value(), options);

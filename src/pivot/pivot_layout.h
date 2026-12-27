@@ -18,6 +18,7 @@
 #include "pivot/pivot_table.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/text_ops.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -80,6 +81,7 @@ struct PivotLayoutOptions {
   std::string data_total_prefix = "Total ";        ///< Grand total of one of several data fields, e.g. "全体の ".
   std::string data_total_suffix;                   ///< e.g. "汇总" (zh-CN); placed after the data-field name.
   ExcelProfile profile = default_excel_profile();  ///< Collates item text while the pivot is evaluated.
+  TextIndexUnit text_index_unit = TextIndexUnit::kCodePoints;  ///< Counts text positions in its formulas then.
 };
 
 /// What a projected cell is in the report Excel writes, which decides how its

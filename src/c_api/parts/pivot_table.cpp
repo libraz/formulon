@@ -78,7 +78,9 @@ fm_status_t apply_add_pivot(fm_workbook_t* wb, std::size_t sheet_index, const fm
   // Default span is 1x1; callers can adjust it with `fm_sheet_set_pivot_anchor`.
   table->set_anchor(spec.anchor_row, spec.anchor_col, 1U, 1U);
   // Preserve the creating profile's Values caption across locales.
-  table->set_data_caption(formulon::pivot::pivot_layout_options_for(wb->workbook().excel_profile()).values_label);
+  table->set_data_caption(
+      formulon::pivot::pivot_layout_options_for(wb->workbook().excel_profile(), wb->workbook().text_index_unit())
+          .values_label);
   table->set_style_info(new_pivot_style(wb->workbook()));
   table->apply_new_pivot_defaults();
   // The model rejects a taken or empty name and creates one field per cache field.

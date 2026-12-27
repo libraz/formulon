@@ -27,6 +27,7 @@
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
+#include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -137,7 +138,8 @@ std::vector<Row> EvaluatedRows(const char* file, const char* sheet_name, const c
   if (cache == nullptr) {
     return {};
   }
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(mac_365_ja_jp_profile());
+  const pivot::PivotLayoutOptions options =
+      pivot::pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints);
   auto result_or = pivot::evaluate(*table, *cache, options, pivot::PivotFilterEnv{std::nullopt, wb.date1904()});
   EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
   if (!result_or) {

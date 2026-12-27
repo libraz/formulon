@@ -888,8 +888,8 @@ Expected<PivotResult, Error> evaluate_table(const PivotTable& table, const Pivot
 
 Expected<PivotResult, Error> evaluate(const PivotTable& table, const PivotCache& cache,
                                       const PivotLayoutOptions& options, const PivotFilterEnv& env) {
-  // Item identity, ordering and label filters collate under this profile.
-  const eval::ScopedEvalProfile profile_scope(options.profile);
+  // Item identity, ordering and label filters collate under this profile; formulas count text in its unit.
+  const eval::ScopedEvalProfile profile_scope(options.profile, options.text_index_unit);
   // 1. Validate.
   if (table.pivot_cache_id() != cache.cache_id()) {
     return make_error(FormulonErrorCode::kEvalPivotMissing, "pivot table cache_id does not match supplied PivotCache",

@@ -43,6 +43,7 @@
 #include "table.h"
 #include "utils/error.h"
 #include "utils/resource_budget.h"
+#include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
 #include "workbook_format.h"
@@ -2329,7 +2330,8 @@ TEST(PivotRefresh, InPlaceNumericGroupEvaluatesToItsRanges) {
     EXPECT_EQ(pivot::cell_value(*cache, first, kGroupedQty), Value::number(1.0));
     EXPECT_EQ(pivot::axis_cell_value(*cache, first, kGroupedQty), Value::number(1.0));
     EXPECT_EQ(pivot::axis_cell_value(*cache, cache->records().back(), kGroupedQty), Value::number(3.0));
-    const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(mac_365_ja_jp_profile());
+    const pivot::PivotLayoutOptions options =
+        pivot::pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints);
     auto result =
         pivot::evaluate(table, *cache, options, pivot::PivotFilterEnv{wb->pinned_now(), wb->date1904(), &wb->styles()});
     ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;

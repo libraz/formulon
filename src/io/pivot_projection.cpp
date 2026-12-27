@@ -38,7 +38,7 @@ ProjectedPivot project_pivot(const Workbook& wb, const pivot::PivotTable& table,
   if (!wants_span && !reads_base_by_leaves(table)) {
     return out;
   }
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(wb.excel_profile());
+  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(wb.excel_profile(), wb.text_index_unit());
   const pivot::PivotCache* cache = wb.find_pivot_cache(table.pivot_cache_id());
   // Reuse the result a host evaluation left behind; otherwise evaluate
   // without memoising, since this path has no formula host.

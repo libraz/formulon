@@ -414,6 +414,13 @@ class EvalContext {
     return copy;
   }
 
+  /// Returns a copy of `*this` with a different text position unit.
+  EvalContext with_text_index_unit(TextIndexUnit unit) const noexcept {
+    EvalContext copy = *this;
+    copy.text_index_unit_ = unit;
+    return copy;
+  }
+
   /// True when the bound workbook uses the 1904 date system. Date-aware
   /// evaluators that decompose or compose serials (see
   /// `date_time::serial_from_ymd` / `ymd_from_serial`) must thread

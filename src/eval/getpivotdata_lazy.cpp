@@ -582,9 +582,9 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
     // named, and that label is what the (field, item) pairs below match, so it
     // has to be resolved before the hierarchy is built.
     PivotFormulaEvaluator formulas;
-    Expected<pivot::PivotResult, Error> evaluated =
-        pivot::evaluate(*table, *cache, pivot::pivot_layout_options_for(ctx.workbook()->excel_profile()),
-                        pivot::PivotFilterEnv{ctx.pinned_now(), ctx.date1904(), &ctx.workbook()->styles(), &formulas});
+    Expected<pivot::PivotResult, Error> evaluated = pivot::evaluate(
+        *table, *cache, pivot::pivot_layout_options_for(ctx.workbook()->excel_profile(), ctx.text_index_unit()),
+        pivot::PivotFilterEnv{ctx.pinned_now(), ctx.date1904(), &ctx.workbook()->styles(), &formulas});
     if (!evaluated) {
       // Hide internal evaluator error codes behind the Mac-visible
       // GETPIVOTDATA surface.
@@ -672,7 +672,8 @@ Value eval_getpivotdata_lazy(const parser::AstNode& call, Arena& arena, const Fu
   // A blocked report draws no cells. Through its anchor a request shows #SPILL! when it names the first data
   // cell of the report the table would draw, unnamed fields taking its items, and #REF! otherwise.
   if (blocked) {
-    const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(ctx.workbook()->excel_profile());
+    const pivot::PivotLayoutOptions options =
+        pivot::pivot_layout_options_for(ctx.workbook()->excel_profile(), ctx.text_index_unit());
     return requests_first_data_cell(*table, pivot_result, options, row_path, col_path, df_idx)
                ? Value::error(ErrorCode::Spill)
                : Value::error(kPivotRefError);

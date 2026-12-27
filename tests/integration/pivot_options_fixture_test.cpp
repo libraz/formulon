@@ -40,6 +40,7 @@
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "utils/strings.h"
+#include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -424,7 +425,8 @@ std::optional<pivot::PivotCells> Project(const Workbook& wb, const pivot::PivotT
   if (cache == nullptr) {
     return std::nullopt;
   }
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(mac_365_ja_jp_profile());
+  const pivot::PivotLayoutOptions options =
+      pivot::pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints);
   auto result_or = pivot::evaluate(table, *cache, options, pivot::PivotFilterEnv{std::nullopt, wb.date1904()});
   EXPECT_TRUE(static_cast<bool>(result_or)) << (result_or ? "" : result_or.error().message);
   if (!result_or) {

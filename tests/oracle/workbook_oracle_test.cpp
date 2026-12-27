@@ -515,7 +515,8 @@ TEST_P(WorkbookOracleTest, Matches) {
   // `layout` leaves a blank group spelled in English under a ja-JP profile
   // while every other label is localized. Both production call sites
   // (getpivotdata_lazy.cpp, c_api/parts/pivot_layout.cpp) pass them here.
-  const pivot::PivotLayoutOptions layout_options = pivot::pivot_layout_options_for(built.workbook->excel_profile());
+  const pivot::PivotLayoutOptions layout_options =
+      pivot::pivot_layout_options_for(built.workbook->excel_profile(), built.workbook->text_index_unit());
   auto result_or = pivot::evaluate(built.table, built.cache, layout_options);
   ASSERT_TRUE(static_cast<bool>(result_or)) << "pivot::evaluate failed: " << result_or.error().message;
 

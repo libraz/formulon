@@ -48,6 +48,7 @@
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "sheet.h"
+#include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -216,7 +217,7 @@ TEST(PivotBlankItemFixture, TheJaJpProfileNamesTheBlankGroupAsExcelDid) {
   ExcelProfile profile;
   profile.locale = ExcelLocale::kJaJP;
   const std::vector<std::pair<std::string, double>> rows =
-      EvaluateRows(workbook, pivot::pivot_layout_options_for(profile));
+      EvaluateRows(workbook, pivot::pivot_layout_options_for(profile, TextIndexUnit::kCodePoints));
   ASSERT_EQ(rows.size(), 3U);
   EXPECT_EQ(rows[2].first, "(空白)");
   EXPECT_EQ(rows[2].second, kBlank);

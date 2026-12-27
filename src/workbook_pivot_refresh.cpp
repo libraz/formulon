@@ -265,7 +265,7 @@ Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, cons
   for (auto it = planned.rbegin(); it != planned.rend(); ++it) {
     pivot::place_calculated_item_areas(plan.cache, *it->table);
   }
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(excel_profile_);
+  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(excel_profile_, text_index_unit());
   eval::PivotFormulaEvaluator formulas;
   // The plans are what projection would compute: nothing below changes a definition, the cache, the styles' number
   // formats or the evaluation context before each report is projected.

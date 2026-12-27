@@ -581,7 +581,8 @@ TEST(OoxmlWriterPivot, LocationRefCoversTheRenderedGridNotThePlaceholderSpan) {
   const pivot::PivotTable& built = *source.sheet(0).pivot_tables().front();
   const pivot::PivotCache* cache = source.find_pivot_cache(built.pivot_cache_id());
   ASSERT_NE(cache, nullptr);
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(source.excel_profile());
+  const pivot::PivotLayoutOptions options =
+      pivot::pivot_layout_options_for(source.excel_profile(), source.text_index_unit());
   auto eval_or = pivot::evaluate(built, *cache, options);
   ASSERT_TRUE(static_cast<bool>(eval_or)) << eval_or.error().message;
   auto cells_or = pivot::layout(built, eval_or.value(), options);

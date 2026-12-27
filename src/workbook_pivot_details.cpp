@@ -170,7 +170,7 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
   {
     // Evaluation, selection and order collate items under the workbook's profile.
     const eval::ScopedEvalProfile profile_scope(excel_profile_, text_index_unit());
-    const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(excel_profile_);
+    const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(excel_profile_, text_index_unit());
     // Calculated fields and items are evaluated through the formula host.
     eval::PivotFormulaEvaluator formulas;
     pivot::PivotFilterEnv env{pinned_now_, date1904_, &styles_, &formulas};

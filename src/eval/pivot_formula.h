@@ -32,7 +32,8 @@ Expected<void, Error> parse_pivot_formula(std::string_view formula, const pivot:
 /// Compiles and evaluates calculated-field / calculated-item formulas.
 ///
 /// Ids are indices into this instance; each compiled AST lives as long as the
-/// host. A text result stays valid until the next `evaluate` call.
+/// host. A text result stays valid until the next `evaluate` call. `evaluate`
+/// runs under the caller's `ScopedEvalProfile`: its profile and text unit.
 class PivotFormulaEvaluator final : public pivot::PivotFormulaHost {
  public:
   Expected<std::uint32_t, Error> compile(std::string_view formula, const pivot::FormulaScope& scope,

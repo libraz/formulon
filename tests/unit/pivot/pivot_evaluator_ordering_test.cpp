@@ -24,6 +24,7 @@
 #include "pivot/pivot_types.h"
 #include "pivot/value_order.h"
 #include "pivot_evaluator_fixtures.h"
+#include "utils/text_ops.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -476,7 +477,7 @@ PivotTable build_label_table() {
 PivotResult evaluate_labels(const std::vector<std::string>& labels, ExcelProfile profile,
                             const PivotTable& table = build_label_table()) {
   const PivotCache cache = build_label_cache(labels);
-  auto r_or = evaluate(table, cache, pivot_layout_options_for(profile));
+  auto r_or = evaluate(table, cache, pivot_layout_options_for(profile, TextIndexUnit::kCodePoints));
   EXPECT_TRUE(static_cast<bool>(r_or));
   return r_or ? std::move(r_or.value()) : PivotResult{};
 }

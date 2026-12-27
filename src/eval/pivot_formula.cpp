@@ -464,7 +464,11 @@ Value PivotFormulaEvaluator::evaluate(std::uint32_t formula_id, const Value* ref
   for (std::size_t i = 0; i < ref_count; ++i) {
     env = env.extend(names_[i], ref_values[i], scratch_);
   }
-  const EvalContext ctx = EvalContext().with_name_env(&env);
+  // The top-level evaluation reopens the profile scope from `ctx`, so it carries the caller's.
+  const EvalContext ctx = EvalContext()
+                              .with_excel_profile(current_eval_profile())
+                              .with_text_index_unit(current_text_index_unit())
+                              .with_name_env(&env);
   // A calculated field evaluated inside a cell's formula leaves that cell's origin as it was.
   const ErrorOriginScope origin_scope;
   return evaluate_first_element(*formulas_[formula_id].root, scratch_, default_registry(), ctx);

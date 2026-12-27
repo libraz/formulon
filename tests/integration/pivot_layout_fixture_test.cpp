@@ -28,6 +28,7 @@
 #include "pivot/pivot_locale.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
+#include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -105,7 +106,7 @@ TEST_P(PivotLayoutFixture, ProjectionMatchesTheGridExcelSaved) {
 
   ExcelProfile profile;
   ASSERT_TRUE(parse_excel_profile_id(fx.profile, &profile));
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile);
+  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile, TextIndexUnit::kCodePoints);
   auto result_or = pivot::evaluate(table, *cache, options);
   ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
   auto cells_or = pivot::layout(table, result_or.value(), options);

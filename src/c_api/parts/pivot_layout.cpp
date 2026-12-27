@@ -110,7 +110,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_layout(const fm_workbook_t* wb, std::s
   // axis group with no source value is baked into the result rather than
   // synthesised by the projection.
   const formulon::pivot::PivotLayoutOptions layout_options =
-      formulon::pivot::pivot_layout_options_for(wb->workbook().excel_profile());
+      formulon::pivot::pivot_layout_options_for(wb->workbook().excel_profile(), wb->workbook().text_index_unit());
 
   std::shared_ptr<const formulon::pivot::PivotResult> result = table->last_result();
   if (!result) {

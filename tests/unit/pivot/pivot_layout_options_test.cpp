@@ -24,6 +24,7 @@
 #include "pivot/pivot_types.h"
 #include "pivot_layout_test_helpers.h"
 #include "utils/error.h"
+#include "utils/text_ops.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -233,7 +234,8 @@ TEST(PivotLayoutOptions, EmptyDataFieldCaptionKeepsTheDataTotalAffixes) {
   table.mutable_data_fields()[0].name.clear();
   table.mutable_data_fields()[1].name = " ";
   for (std::uint8_t l = 0; l <= static_cast<std::uint8_t>(ExcelLocale::kNlNL); ++l) {
-    const PivotLayoutOptions options = pivot_layout_options_for(ExcelProfile{ExcelHost::kMac365, ExcelLocale(l)});
+    const PivotLayoutOptions options =
+        pivot_layout_options_for(ExcelProfile{ExcelHost::kMac365, ExcelLocale(l)}, TextIndexUnit::kCodePoints);
     auto result_or = evaluate(table, cache, options);
     ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
     auto cells_or = layout(table, result_or.value(), options);
@@ -246,7 +248,8 @@ TEST(PivotLayoutOptions, EmptyDataFieldCaptionKeepsTheDataTotalAffixes) {
     EXPECT_EQ(grid[11], options.data_total_prefix + " " + options.data_total_suffix + "|15") << int(l);
   }
   // "全体の " / "全体の  ".
-  const PivotLayoutOptions ja = pivot_layout_options_for(ExcelProfile{ExcelHost::kMac365, ExcelLocale::kJaJP});
+  const PivotLayoutOptions ja =
+      pivot_layout_options_for(ExcelProfile{ExcelHost::kMac365, ExcelLocale::kJaJP}, TextIndexUnit::kCodePoints);
   EXPECT_EQ(ja.data_total_prefix + ja.data_total_suffix, "\xE5\x85\xA8\xE4\xBD\x93\xE3\x81\xAE ");
 }
 

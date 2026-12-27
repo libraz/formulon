@@ -30,6 +30,7 @@
 #include "pivot/pivot_table.h"
 #include "pivot/value_order.h"
 #include "sheet.h"
+#include "utils/text_ops.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -104,7 +105,7 @@ TEST_P(PivotCalcFixture, EngineDrawsTheGridExcelSaved) {
 
   ExcelProfile profile;
   ASSERT_TRUE(parse_excel_profile_id("mac-365-ja_JP", &profile));
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile);
+  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile, TextIndexUnit::kCodePoints);
   eval::PivotFormulaEvaluator host;
   pivot::PivotFilterEnv env;
   env.formulas = &host;

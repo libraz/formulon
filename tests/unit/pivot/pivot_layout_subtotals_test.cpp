@@ -18,6 +18,7 @@
 #include "pivot/pivot_types.h"
 #include "pivot_layout_test_helpers.h"
 #include "utils/error.h"
+#include "utils/text_ops.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -1018,7 +1019,9 @@ PivotCells layout_custom_subtotals(PivotLayout mode, bool subtotal_top, std::vec
     ADD_FAILURE() << result_or.error().message;
     return {};
   }
-  auto cells_or = layout(table, result_or.value(), pivot_layout_options_for(ExcelProfile{ExcelHost::kMac365, locale}));
+  auto cells_or =
+      layout(table, result_or.value(),
+             pivot_layout_options_for(ExcelProfile{ExcelHost::kMac365, locale}, TextIndexUnit::kCodePoints));
   if (!cells_or) {
     ADD_FAILURE() << cells_or.error().message;
     return {};

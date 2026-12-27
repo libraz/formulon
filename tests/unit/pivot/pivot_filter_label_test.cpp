@@ -20,6 +20,7 @@
 #include "pivot/pivot_types.h"
 #include "pivot_evaluator_fixtures.h"
 #include "pivot_filter_test_helpers.h"
+#include "utils/text_ops.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -235,7 +236,7 @@ PivotCache build_probe_label_cache() {
 // Bit mask of the probe records `table` keeps under mac-365-ja_JP.
 unsigned surviving_probe_mask(const PivotTable& table) {
   const PivotCache cache = build_probe_label_cache();
-  auto r_or = evaluate(table, cache, pivot_layout_options_for(mac_365_ja_jp_profile()));
+  auto r_or = evaluate(table, cache, pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints));
   EXPECT_TRUE(static_cast<bool>(r_or));
   if (!r_or || !r_or.value().grand_total.is_number()) {
     return 0U;
@@ -359,7 +360,7 @@ double surviving_fruit_total(PivotFilter filter) {
   const PivotCache cache = build_fruit_cache();
   PivotTable table = build_sum_amount_table(/*row=*/{0}, /*col=*/{});
   table.mutable_active_filters().push_back(std::move(filter));
-  auto r_or = evaluate(table, cache, pivot_layout_options_for(mac_365_ja_jp_profile()));
+  auto r_or = evaluate(table, cache, pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints));
   EXPECT_TRUE(static_cast<bool>(r_or));
   if (!r_or || !r_or.value().grand_total.is_number()) {
     return 0.0;
@@ -422,7 +423,7 @@ TEST(PivotEvaluatorCaptionFilter, NumericLabelsCompareAsNumbers) {
   const auto total = [&](PivotFilter filter) {
     PivotTable table = build_sum_amount_table(/*row=*/{0}, /*col=*/{});
     table.mutable_active_filters().push_back(std::move(filter));
-    auto r_or = evaluate(table, cache, pivot_layout_options_for(mac_365_ja_jp_profile()));
+    auto r_or = evaluate(table, cache, pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints));
     EXPECT_TRUE(static_cast<bool>(r_or));
     return r_or && r_or.value().grand_total.is_number() ? r_or.value().grand_total.as_number() : 0.0;
   };
@@ -452,7 +453,7 @@ TEST(PivotEvaluatorCaptionFilter, NumericLabelsOrderBeforeTextOperands) {
   const auto total = [&](PivotFilter filter) {
     PivotTable table = build_sum_amount_table(/*row=*/{0}, /*col=*/{});
     table.mutable_active_filters().push_back(std::move(filter));
-    auto r_or = evaluate(table, cache, pivot_layout_options_for(mac_365_ja_jp_profile()));
+    auto r_or = evaluate(table, cache, pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints));
     EXPECT_TRUE(static_cast<bool>(r_or));
     return r_or && r_or.value().grand_total.is_number() ? r_or.value().grand_total.as_number() : 0.0;
   };

@@ -141,7 +141,7 @@ CellAt FindCell(Workbook& wb, PivotCellKind kind, std::optional<double> value = 
   const bool numeric = kind == PivotCellKind::Data || kind == PivotCellKind::RowSubtotal ||
                        kind == PivotCellKind::ColSubtotal || kind == PivotCellKind::GrandTotal;
   const PivotTable& table = PivotOf(wb, sheet);
-  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(wb.excel_profile());
+  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(wb.excel_profile(), wb.text_index_unit());
   auto result = pivot::evaluate(table, *wb.find_pivot_cache(1U), options);
   EXPECT_TRUE(static_cast<bool>(result));
   const eval::ScopedEvalProfile scope(wb.excel_profile());
