@@ -1015,5 +1015,104 @@ TEST(PivotEvaluator, ShowAsPercentOfParentRowIsBlankWhenTheParentIsZero) {
   EXPECT_EQ(r.values[2][0][0].as_number(), 70.0 / 120.0);
 }
 
+// Region > Product on rows with Product items A, B: North A 1, North B 2, South A 4, South B 8, East A 16.
+PivotCache build_absent_base_cache() {
+  PivotCache cache;
+  cache.set_cache_id(1);
+  cache.mutable_fields().push_back(PivotCacheField{"Region", {}});
+  cache.mutable_fields().push_back(PivotCacheField{"Product", {}});
+  cache.mutable_fields().push_back(PivotCacheField{"Amount", {}});
+  auto add = [&](const char* region, const char* product, double amount) {
+    PivotCacheRecord rec;
+    rec.cells.push_back(owned_text(cache, region));
+    rec.cells.push_back(owned_text(cache, product));
+    rec.cells.push_back(Value::number(amount));
+    cache.mutable_records().push_back(std::move(rec));
+  };
+  add("North", "A", 1.0);
+  add("North", "B", 2.0);
+  add("South", "A", 4.0);
+  add("South", "B", 8.0);
+  add("East", "A", 16.0);
+  return cache;
+}
+
+PivotTable build_absent_base_table(ShowValuesAs mode, bool base_visible) {
+  PivotTable table;
+  table.set_pivot_cache_id(1);
+  PivotField region_f;
+  region_f.source_name = "Region";
+  region_f.axis = PivotAxis::Row;
+  PivotField product_f;
+  product_f.source_name = "Product";
+  product_f.axis = PivotAxis::Row;
+  product_f.items.push_back(PivotItem{"A", true});
+  product_f.items.push_back(PivotItem{"B", base_visible});
+  PivotField amount_f;
+  amount_f.source_name = "Amount";
+  amount_f.axis = PivotAxis::Value;
+  table.mutable_fields().push_back(std::move(region_f));
+  table.mutable_fields().push_back(std::move(product_f));
+  table.mutable_fields().push_back(std::move(amount_f));
+  table.mutable_row_field_order() = {0, 1};
+  PivotDataField sum_amount;
+  sum_amount.name = "Sum of Amount";
+  sum_amount.field_index = 2;
+  sum_amount.aggregation = Aggregation::Sum;
+  sum_amount.show_as = mode;
+  sum_amount.show_as_base_field = 1U;
+  sum_amount.show_as_base_item = 1U;  // Product B
+  table.mutable_data_fields().push_back(std::move(sum_amount));
+  table.set_grand_totals(/*rows=*/false, /*cols=*/false);
+  return table;
+}
+
+// The leaf row of Region / Product, counted in row-axis DFS order.
+std::size_t leaf_row(const PivotResult& r, const std::string& region, const std::string& product) {
+  std::size_t leaf = 0;
+  for (const AxisHierarchyNode& outer : r.rows) {
+    for (const AxisHierarchyNode& inner : outer.children) {
+      if (outer.label == region && inner.label == product) {
+        return leaf;
+      }
+      ++leaf;
+    }
+  }
+  return static_cast<std::size_t>(-1);
+}
+
+void expect_na(const PivotResult& r, std::size_t row) {
+  ASSERT_LT(row, r.values.size());
+  ASSERT_TRUE(r.values[row][0][0].is_error());
+  EXPECT_EQ(r.values[row][0][0].as_error(), ErrorCode::NA);
+}
+
+TEST(PivotEvaluator, ShowAsBaseItemAGroupDoesNotDrawIsNA) {
+  PivotCache cache = build_absent_base_cache();
+  for (const ShowValuesAs mode :
+       {ShowValuesAs::DifferenceFrom, ShowValuesAs::PercentDifferenceFrom, ShowValuesAs::PercentOf}) {
+    SCOPED_TRACE(static_cast<int>(mode));
+    auto r_or = evaluate(build_absent_base_table(mode, /*base_visible=*/true), cache);
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    const PivotResult& r = r_or.value();
+    expect_na(r, leaf_row(r, "East", "A"));
+    const Value& north_a = r.values[leaf_row(r, "North", "A")][0][0];
+    ASSERT_TRUE(north_a.is_number());
+    EXPECT_EQ(north_a.as_number(), mode == ShowValuesAs::DifferenceFrom          ? -1.0
+                                   : mode == ShowValuesAs::PercentDifferenceFrom ? -0.5
+                                                                                 : 0.5);
+  }
+}
+
+TEST(PivotEvaluator, ShowAsHiddenBaseItemIsNA) {
+  PivotCache cache = build_absent_base_cache();
+  auto r_or = evaluate(build_absent_base_table(ShowValuesAs::DifferenceFrom, /*base_visible=*/false), cache);
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  const PivotResult& r = r_or.value();
+  expect_na(r, leaf_row(r, "North", "A"));
+  expect_na(r, leaf_row(r, "South", "A"));
+  expect_na(r, leaf_row(r, "East", "A"));
+}
+
 }  // namespace
 }  // namespace formulon::pivot

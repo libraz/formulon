@@ -427,6 +427,10 @@ Cell base_item_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_
         break;
       }
     }
+    // A named base item this group does not draw, hidden ones included, has no value to compare with.
+    if (!bq.has_value()) {
+      return make_err(ErrorCode::NA);
+    }
   }
   const Cell b = bq.has_value() ? base_cell(g, s, ri, ci, *bq) : Cell{};
   const bool self = bq.has_value() && *bq == cur;
