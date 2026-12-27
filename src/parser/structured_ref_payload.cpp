@@ -126,8 +126,9 @@ bool ParseItemList(std::string_view s, StructuredRefPayload* out) {
   }
 }
 
+// A space or tab at either end, which the unbracketed form would trim.
 bool HasEdgeSpace(std::string_view name) noexcept {
-  return !name.empty() && (name.front() == ' ' || name.back() == ' ');
+  return strings::trim_blanks(name).size() != name.size();
 }
 
 // `name` with `'` before each of `' [ ] #`, and before `@` for display.

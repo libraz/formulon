@@ -148,6 +148,24 @@ TEST(StructuredRefPayloadStored, ExcelSavedSpelling) {
   }
 }
 
+// A column name with a tab at either end keeps its brackets, as one with a space does, so it reads back whole.
+TEST(StructuredRefPayloadStored, EdgeTabColumnReadsBackWhole) {
+  for (const char* name : {"\tab", "ab\t", " ab", "ab "}) {
+    SCOPED_TRACE(name);
+    const StructuredRefPayload column{0U, {name}};
+    const auto stored = Parse(stored_payload(column));
+    ASSERT_TRUE(stored);
+    ASSERT_EQ(stored->columns.size(), 1U);
+    EXPECT_EQ(stored->columns.front(), name);
+    const std::string shown = display_structured_ref("t", column, false);
+    ASSERT_GE(shown.size(), 3U);
+    const auto displayed = Parse(std::string_view(shown).substr(2, shown.size() - 3));
+    ASSERT_TRUE(displayed);
+    ASSERT_EQ(displayed->columns.size(), 1U);
+    EXPECT_EQ(displayed->columns.front(), name);
+  }
+}
+
 // --- Display form (D1, D2, D3) ----------------------------------------------
 
 // D1: tblSales with a header row, 20 data rows and a totals row.
