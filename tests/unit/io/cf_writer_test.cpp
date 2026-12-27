@@ -21,6 +21,8 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/styles_writer.h"
+#include "io/xlsb/reader.h"
+#include "io/xlsb/writer.h"
 #include "pugixml.hpp"
 #include "styles.h"
 #include "utils/error.h"
@@ -1171,6 +1173,42 @@ TEST(CFWriter, LoadedThresholdFormulaIsSpelledLikeARuleFormula) {
   ASSERT_TRUE(formats[0].rules[0].color_scale.has_value());
   EXPECT_EQ(formats[0].rules[1].formula1.value_or(""), "SUM($A$1:$B$2)>0");
   EXPECT_EQ(formats[0].rules[0].color_scale->thresholds[1].value, "SUM($A$1:$B$2)");
+}
+
+// A data bar without an id whose settings only the x14 element holds is linked on save, as one at length 0 or 100 is.
+TEST(CFWriter, ADataBarWithoutAnIdKeepsItsExtensionSettingsAcrossASave) {
+  cf::ConditionalFormat format = DataBarWithExtensionSettings("");
+  format.rules[0].priority = 1;
+  format.rules[0].data_bar->min_length_pct = cf::kDefaultDataBarMinLengthPct;
+  format.rules[0].data_bar->max_length_pct = cf::kDefaultDataBarMaxLengthPct;
+  for (const bool xlsb : {false, true}) {
+    SCOPED_TRACE(xlsb ? "xlsb" : "xlsx");
+    Workbook wb = Workbook::create();
+    wb.sheet(0).mutable_conditional_formats().push_back(format);
+    Workbook back = Workbook::create();
+    if (xlsb) {
+      const auto bytes = xlsb::write_xlsb(wb);
+      ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+      auto read = xlsb::read_xlsb(ByteSpan{bytes.value().data(), bytes.value().size()});
+      ASSERT_TRUE(read.has_value()) << read.error().message;
+      back = std::move(read.value().workbook);
+    } else {
+      const auto bytes = write_ooxml(wb);
+      ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+      auto read = read_ooxml(ByteSpan{bytes.value().data(), bytes.value().size()});
+      ASSERT_TRUE(read.has_value()) << read.error().message;
+      back = std::move(read.value().workbook);
+    }
+    const std::vector<cf::ConditionalFormat>& formats = back.sheet(0).conditional_formats();
+    ASSERT_EQ(formats.size(), 1U);
+    ASSERT_EQ(formats[0].rules.size(), 1U);
+    ASSERT_TRUE(formats[0].rules[0].data_bar.has_value());
+    const cf::DataBarSpec& bar = *formats[0].rules[0].data_bar;
+    EXPECT_FALSE(bar.gradient);
+    EXPECT_EQ(bar.axis_position, cf::DataBarAxisPosition::Middle);
+    EXPECT_EQ(bar.negative_fill, (cf::Color{0xFF, 0x00, 0x00, 255}));
+    EXPECT_EQ(bar.border, (cf::Color{0x00, 0x33, 0x66, 255}));
+  }
 }
 
 }  // namespace

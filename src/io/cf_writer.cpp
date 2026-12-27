@@ -724,7 +724,7 @@ void assign_x14_data_bar_ids(std::vector<cf::ConditionalFormat>& formats, std::s
   }
   for (cf::ConditionalFormat& block : formats) {
     for (cf::CFRule& rule : block.rules) {
-      if (rule.id.empty() && rule.data_bar.has_value() && cf::data_bar_lengths_need_x14(*rule.data_bar)) {
+      if (rule.id.empty() && rule.data_bar.has_value() && NeedsX14DataBarPayload(*rule.data_bar)) {
         const std::uint32_t ordinal = rule.priority > 0 ? static_cast<std::uint32_t>(rule.priority) : 0U;
         rule.id = cf::x14_rule_id(sheet_index, ordinal, used);
         used.insert(rule.id);

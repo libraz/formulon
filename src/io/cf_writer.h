@@ -139,8 +139,8 @@ std::string build_x14_cf_overlay_entries(const std::vector<cf::ConditionalFormat
 /// counterpart, as Excel saves it.
 bool data_bar_needs_x14(const cf::DataBarSpec& bar);
 
-/// Gives each data-bar rule of `formats` whose lengths need an x14
-/// counterpart and has no id one, `cf::x14_rule_id(sheet_index, priority, ...)`, distinct
+/// Gives each data-bar rule of `formats` that needs an x14 counterpart
+/// (`data_bar_needs_x14`) and has no id one, `cf::x14_rule_id(sheet_index, priority, ...)`, distinct
 /// from every id in `formats` and `reserved`, so a save can link it as
 /// Excel does. Run on a save's copy of the rules.
 void assign_x14_data_bar_ids(std::vector<cf::ConditionalFormat>& formats, std::size_t sheet_index,
