@@ -446,14 +446,16 @@ class Table(_NoCopy):
 
     # -- Columns -----------------------------------------------------------
     def rename_column(self, column: int, name: str) -> str:
-        """Rename column ``column`` (0-based) and return the final name.
+        """Rename column ``column`` (0-based) and return its final name.
 
         As typing over the header cell does: an empty ``name`` takes the
-        profile's ``Column<N>`` (``列<N>``) with the lowest unused N, a name
-        that collides with another column's as sheet names do (ignoring case
-        and width) gains the
-        lowest unused N >= 2, and anything else is kept verbatim. Structured
-        references to the column through this table are rewritten in cell,
+        profile's ``Column<N>`` (``列<N>``) with the lowest unused N. If
+        ``name`` collides with another column's as sheet names do (ignoring
+        case and width), the column further right of the two gains its own
+        name plus the lowest unused N >= 2: this column, or the other one when
+        it lies to the right, which then changes name while this column keeps
+        ``name``. Anything else is kept verbatim. Structured references to a
+        renamed column through this table are rewritten in cell,
         totals-row and defined-name formulas and chart series. Writing a
         value to a header cell (``set_text``, ``set_number``, ...) renames the
         same way.

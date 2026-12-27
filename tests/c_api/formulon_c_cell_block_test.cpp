@@ -269,13 +269,15 @@ TEST(FormulonCApiCellBlock, HeaderCellsAreWrittenLastSoARenameRewritesTheBlocksF
   EXPECT_EQ(NumberAt(wb, 1, 2), 10.0);
 }
 
-TEST(FormulonCApiCellBlock, ACollidingHeaderTakesTheNextFreeNameAndAFormulaLeavesZero) {
+// Headers are written left to right, each by the single-write rule: `b` over the first header renames its right-hand
+// collider, which the second value then overwrites.
+TEST(FormulonCApiCellBlock, HeadersAreWrittenLeftToRightByTheSingleWriteRuleAndAFormulaLeavesZero) {
   WorkbookGuard collide;
   BuildTable(collide);
   const fm_cell_rect_t headers{0, 0, 0, 1};
   ASSERT_EQ(Block(collide, headers, {S("b"), S("x")}), 0) << fm_get_last_error_message();
   const auto& columns = collide.handle->workbook().tables()[0].columns;
-  EXPECT_EQ(columns[0].name, "b2");
+  EXPECT_EQ(columns[0].name, "b");
   EXPECT_EQ(columns[1].name, "x");
 
   WorkbookGuard zero;

@@ -171,6 +171,31 @@ test('renameTableColumn renames the column and its structured references', async
   }
 });
 
+test('renameColumn suffixes the right column of a colliding pair', async () => {
+  const mod = await getModule();
+  {
+    const wb = salesWorkbook(mod);
+    try {
+      wb.sheet(0).setFormula(0, 3, '=SUM(Sales[Amount])');
+      assert.equal(wb.sheet(0).table(0).renameColumn(0, 'AMOUNT'), 'AMOUNT');
+      assert.equal(wb.sheet(0).getTypedValue(0, 0).text, 'AMOUNT');
+      assert.equal(wb.sheet(0).getTypedValue(0, 1).text, 'Amount2');
+      assert.equal(wb.sheet(0).getFormula(0, 3), '=SUM(Sales[Amount2])');
+    } finally {
+      release(wb);
+    }
+  }
+  {
+    const wb = salesWorkbook(mod);
+    try {
+      assert.equal(wb.sheet(0).table(0).renameColumn(1, 'PRODUCT'), 'PRODUCT2');
+      assert.equal(wb.sheet(0).getTypedValue(0, 0).text, 'Product');
+    } finally {
+      release(wb);
+    }
+  }
+});
+
 function addScratchPivot(wb, name = 'ByProduct', anchor = 'E10') {
   const cache = wb.addPivotCache();
   cache.setWorksheetSource({ range: 'A1:B3', sheet: 'Sheet1' });

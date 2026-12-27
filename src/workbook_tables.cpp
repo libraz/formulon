@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -711,14 +712,22 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
 
 namespace {
 
-/// Maps a structured reference through `tables[table]` naming its column
-/// `column` (still under its old name) to the same reference naming
-/// `new_column`, re-spelled in the stored form.
+/// A column of a table and the name it takes; `column` is `sheet_names::kNotFound` for an unused entry.
+struct ColumnRename {
+  std::size_t column = sheet_names::kNotFound;
+  std::string_view name;
+};
+
+/// Maps a structured reference through `tables[table]` naming a column of
+/// `renames` (still under its old name) to the same reference naming that
+/// column's new name, re-spelled in the stored form. Every column is found by
+/// the names as they are before any of them changes, so a reference keeps its
+/// column when one new name equals another column's old one.
 class TableColumnRenameTransform final : public parser::RefTransform {
  public:
-  TableColumnRenameTransform(const std::vector<TableMetadata>& tables, std::size_t table, std::size_t column,
-                             std::string_view new_column)
-      : tables_(tables), table_(table), column_(column), new_column_(new_column) {}
+  TableColumnRenameTransform(const std::vector<TableMetadata>& tables, std::size_t table,
+                             const std::array<ColumnRename, 2>& renames)
+      : tables_(tables), table_(table), renames_(renames) {}
 
   std::optional<parser::Reference> apply(const parser::Reference& ref) const override { return ref; }
 
@@ -733,9 +742,12 @@ class TableColumnRenameTransform final : public parser::RefTransform {
     }
     bool renamed = false;
     for (std::string& name : payload->columns) {
-      if (sheet_names::resolve_named(tables_[table_].columns, name) == column_) {
-        name.assign(new_column_);
-        renamed = true;
+      const std::size_t at = sheet_names::resolve_named(tables_[table_].columns, name);
+      for (const ColumnRename& rename : renames_) {
+        if (at != sheet_names::kNotFound && at == rename.column) {
+          name.assign(rename.name);
+          renamed = true;
+        }
       }
     }
     if (!renamed) {
@@ -747,8 +759,7 @@ class TableColumnRenameTransform final : public parser::RefTransform {
  private:
   const std::vector<TableMetadata>& tables_;
   std::size_t table_;
-  std::size_t column_;
-  std::string_view new_column_;
+  std::array<ColumnRename, 2> renames_;
 };
 
 }  // namespace
@@ -772,31 +783,66 @@ Expected<std::string, Error> Workbook::rename_table_column(std::size_t table, st
       others.push_back(columns[i].name);
     }
   }
-  // An empty header takes `<word>N` from N = 1; a duplicate takes `<name>N` from N = 2.
+  // An empty header takes `<word>N` from N = 1. Of a colliding pair the column further right takes `<its name>N`
+  // from N = 2: the written column, or the other one when it lies to the right. A loaded table that already holds
+  // a name twice is judged by its leftmost collider alone.
   std::string final_name(name);
+  std::size_t right_collider = sheet_names::kNotFound;
   if (name.empty()) {
     final_name = detail::first_free_numbered_name(new_workbook_defaults(excel_profile_.locale).column_word, 1U, others);
-  } else if (sheet_names::write_collides(others, name, sheet_names::kNotFound)) {
-    final_name = detail::first_free_numbered_name(name, 2U, others);
+  } else {
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+      if (i != column && sheet_names::write_collides(columns[i].name, name)) {
+        if (i < column) {
+          final_name = detail::first_free_numbered_name(name, 2U, others);
+        } else {
+          right_collider = i;
+        }
+        break;
+      }
+    }
   }
 
+  // The collider's number is the lowest free among the names as they are after the write.
+  std::string collider_name;
+  if (right_collider != sheet_names::kNotFound) {
+    std::vector<std::string> taken;
+    taken.reserve(columns.size());
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+      if (i != right_collider) {
+        taken.push_back(i == column ? final_name : columns[i].name);
+      }
+    }
+    collider_name = detail::first_free_numbered_name(columns[right_collider].name, 2U, taken);
+  }
+  const std::array<ColumnRename, 2> renames = {ColumnRename{column, final_name},
+                                               ColumnRename{right_collider, collider_name}};
+
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  const std::string old_name = columns[column].name;
-  const bool renamed = final_name != old_name;
+  const bool renamed = right_collider != sheet_names::kNotFound || final_name != columns[column].name;
   if (renamed) {
-    const TableColumnRenameTransform transform(tables_, table, column, final_name);
+    // One pass maps both columns, so no reference meets a table holding one name twice.
+    const TableColumnRenameTransform transform(tables_, table, renames);
     const bool defined_names_changed = rewrite_workbook_references(
         *this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, kept_tree_bytes_, {}, {}, {});
     RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
-    tables_[table].columns[column].name = final_name;
+    for (const ColumnRename& rename : renames) {
+      if (rename.column != sheet_names::kNotFound) {
+        columns[rename.column].name.assign(rename.name);
+      }
+    }
     if (defined_names_changed) {
       mark_all_formulas_dirty_locked(sheets_, mutator);
     }
   }
   const std::optional<MergeRange> rect = parse_a1_rectangle(tables_[table].ref);
   if (tables_[table].header_row && rect.has_value() && tables_[table].sheet_index < sheets_.size()) {
-    const std::uint32_t header_col = rect->first_col + static_cast<std::uint32_t>(column);
-    put_cell_text_locked(tables_[table].sheet_index, rect->first_row, header_col, final_name);
+    for (const ColumnRename& rename : renames) {
+      if (rename.column != sheet_names::kNotFound) {
+        const std::uint32_t header_col = rect->first_col + static_cast<std::uint32_t>(rename.column);
+        put_cell_text_locked(tables_[table].sheet_index, rect->first_row, header_col, rename.name);
+      }
+    }
   }
   if (renamed) {
     reindex_formulas_referencing_table(sheets_, mutator, *this, {tables_[table].name, tables_[table].display_name});

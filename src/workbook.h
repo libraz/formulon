@@ -1685,13 +1685,16 @@ class Workbook {
   Expected<void, Error> rename_table(std::size_t index, std::string name, std::string display_name);
 
   /// Renames column `column` of table `table` from a typed header and
-  /// returns the name it takes: an empty `name` becomes the profile's column
-  /// word plus the lowest unused N >= 1, a name another column already uses
-  /// (`sheet_names::write_collides`) gains the lowest unused N >= 2, and anything
-  /// else, spaces and a case-only change included, is kept. Every structured
-  /// reference to the old name through this table is rewritten (cell,
-  /// defined-name, metadata and chart formulas), and the header cell, when
-  /// the table has a header row, receives the name as text. Returns
+  /// returns the name the written column ends with: an empty `name` becomes
+  /// the profile's column word plus the lowest unused N >= 1, and anything
+  /// else, spaces and a case-only change included, is kept. When the name
+  /// collides with another column's (`sheet_names::write_collides`), the
+  /// column further right of the pair gains its own name plus the lowest
+  /// unused N >= 2: the written column, or else the other one, which then
+  /// changes name while the returned name is the typed one. Every structured
+  /// reference to a renamed column through this table is rewritten (cell,
+  /// defined-name, metadata and chart formulas), and each renamed column's
+  /// header cell, when the table has a header row, receives its name as text. Returns
   /// `kInvalidArgument` for an out-of-range index.
   Expected<std::string, Error> rename_table_column(std::size_t table, std::size_t column, std::string_view name);
 

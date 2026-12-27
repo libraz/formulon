@@ -1966,12 +1966,14 @@ typedef struct {
  * column, except one that is the block's only cell among that column's data rows: it is entered
  * exactly as `fm_sheet_set_formula` enters it. A column whose data rows all lie inside `rect` takes
  * the mark of the one formula (in R1C1 terms) all its cells hold, and loses its mark otherwise; a
- * column the block covers in part keeps its mark. Header cells are written last, so a column
- * renamed by the block rewrites the block's own formulas that name it, which bind against the
- * table as it was before the block. A block that meets the column right of a table within its
- * rows, or the row directly below it within its columns, grows the table to the block's last
- * column, to its last row or to both as "Table growth" describes, when the grown range holds the
- * whole block; any other block leaves the table's range as it is.
+ * column the block covers in part keeps its mark. Header cells are written last, left to right,
+ * each renaming its column as `fm_sheet_rename_table_column` does (a colliding column to its right
+ * can be renamed and then overwritten), so a column renamed by the block rewrites the block's own
+ * formulas that name it, which bind against the table as it was before the block. A block that
+ * meets the column right of a table within its rows, or the row directly below it within its
+ * columns, grows the table to the block's last column, to its last row or to both as "Table growth"
+ * describes, when the grown range holds the whole block; any other block leaves the table's range
+ * as it is.
  *
  * Counted edit: see "Counted edits" under Status rules.
  * Batchable edit: see "Edit batches" under Status rules; the block is one edit.
@@ -3310,18 +3312,22 @@ FM_API fm_status_t fm_sheet_rename_table(fm_workbook_t* wb, size_t sheet_index, 
  *
  * The final name is `name` kept verbatim (spaces and a case-only change
  * included), except that an empty `name` takes the profile's default
- * `<word>N` (`Column1`, `列1`) with the lowest unused N >= 1, and a name
- * another column of the table already has (under Unicode simple case
- * folding) takes `<name>N` with the lowest unused N >= 2 (`Amount2` becomes
- * `Amount22`). When it differs from the current name, every structured
- * reference to the column through this table is rewritten: cell formulas
- * on every sheet, totals-row formulas, defined names and chart series. A
- * table with a header row has the final name written to the header cell,
- * also when the name is unchanged. External-book references, `INDIRECT`
- * text and pivot caches are not rewritten.
+ * `<word>N` (`Column1`, `列1`) with the lowest unused N >= 1. When `name`
+ * matches another column's (under Unicode simple case folding), the column
+ * further right of the two takes its own name plus the lowest unused N >= 2:
+ * this column (`Amount2` typed right of `Amount2` becomes `Amount22`), or the
+ * other one when it lies to the right (typing `H3` over the first header of
+ * `h1|h2|h3` gives `H3|h2|h32`), which then changes name while this column
+ * keeps `name`. When a column's name changes, every structured reference to
+ * it through this table is rewritten: cell formulas on every sheet,
+ * totals-row formulas, defined names and chart series. A table with a
+ * header row has each final name written to its header cell, also when the
+ * name is unchanged. External-book references, `INDIRECT` text and pivot
+ * caches are not rewritten.
  *
- * `*out_name` receives the final name, read-scratch-backed: valid until the
- * next successful scratch-backed read, any mutation, or handle destruction.
+ * `*out_name` receives the final name of column `column_index`,
+ * read-scratch-backed: valid until the next successful scratch-backed read,
+ * any mutation, or handle destruction.
  *
  * Lifetime: transient.
  *

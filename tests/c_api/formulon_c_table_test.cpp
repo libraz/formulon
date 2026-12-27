@@ -1504,6 +1504,45 @@ TEST(FormulonCApiTable, ColumnRenameFoldsNonAsciiCase) {
       << "a duplicate under the fold takes a number";
 }
 
+std::string HeaderText(fm_workbook_t* wb, std::uint32_t col) {
+  const char* text = nullptr;
+  int32_t status = 0;
+  EXPECT_EQ(fm_sheet_get_display_text(wb, 0, 0, col, &text, &status), 0);
+  return text != nullptr ? std::string(text) : std::string();
+}
+
+// Of a colliding pair the column further right takes the suffix: the other column when it lies to the right (the
+// written one keeps the typed name and is what the call returns), the written column otherwise.
+TEST(FormulonCApiTable, ColumnRenameSuffixesTheRightColumnOfACollidingPair) {
+  {
+    WorkbookGuard wb;
+    CreateSalesTable(wb);
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 3, "=SUM(Sales[Amount])"), 0);
+    const char* name = nullptr;
+    ASSERT_EQ(fm_sheet_rename_table_column(wb.handle, 0, 0, 0, "AMOUNT", &name), 0) << fm_get_last_error_message();
+    EXPECT_STREQ(name, "AMOUNT");
+    EXPECT_EQ(HeaderText(wb.handle, 0), "AMOUNT");
+    EXPECT_EQ(HeaderText(wb.handle, 1), "Amount2");
+    EXPECT_EQ(Formula(wb.handle, 0, 3), "=SUM(Sales[Amount2])");
+  }
+  {
+    WorkbookGuard wb;
+    CreateSalesTable(wb);
+    ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 0, "amount"), 0) << fm_get_last_error_message();
+    EXPECT_EQ(HeaderText(wb.handle, 0), "amount");
+    EXPECT_EQ(HeaderText(wb.handle, 1), "Amount2");
+  }
+  {
+    WorkbookGuard wb;
+    CreateSalesTable(wb);
+    const char* name = nullptr;
+    ASSERT_EQ(fm_sheet_rename_table_column(wb.handle, 0, 0, 1, "PRODUCT", &name), 0) << fm_get_last_error_message();
+    EXPECT_STREQ(name, "PRODUCT2");
+    EXPECT_EQ(HeaderText(wb.handle, 0), "Product");
+    EXPECT_EQ(HeaderText(wb.handle, 1), "PRODUCT2");
+  }
+}
+
 TEST(FormulonCApiTableStyles, CustomStyleNamesFoldNonAsciiCase) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

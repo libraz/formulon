@@ -83,11 +83,13 @@ export interface Table {
   /** Updates the table's style name and toggles with the keys `patch` names. A `styleName` that is a custom style
    *  that does not apply to tables, or a built-in slicer style, fails with `StatusCode.InvalidArgument`. */
   updateStyleOptions(patch: TableStyleOptionsPatch): void;
-  /** Renames column `column` (0-based), as typing over its header cell does, and returns the final name. An empty
-   *  `name` takes the Excel profile's `Column<N>` (`列<N>`) with the lowest unused N, a name another column already has
-   *  (by name identity, see {@link Workbook}) gains the lowest unused N >= 2, and anything else is kept verbatim. Every
-   *  structured reference to the column through this table follows: cell, totals-row and defined-name formulas
-   *  and chart series. Writing a value to a header cell (`setText`, `setNumber`, ...) renames the same way.
+  /** Renames column `column` (0-based), as typing over its header cell does, and returns this column's final name.
+   *  An empty `name` takes the Excel profile's `Column<N>` (`列<N>`) with the lowest unused N, a name another column
+   *  already has (by name identity, see {@link Workbook}) renames the column further right of the two, this one or
+   *  the other, to its own name plus the lowest unused N >= 2 (when the other one is renamed, this column keeps
+   *  `name`), and anything else is kept verbatim. Every structured reference to a renamed column through this table
+   *  follows: cell, totals-row and defined-name formulas and chart series. Writing a value to a header cell
+   *  (`setText`, `setNumber`, ...) renames the same way.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

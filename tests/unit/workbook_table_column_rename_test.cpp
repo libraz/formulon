@@ -1,7 +1,8 @@
 // `Workbook::rename_table_column` and the entered-formula bind of structured
 // references, checked against Mac Excel 365 16.114 (ja-JP, plus the en-US
 // default column word). Expected strings are Excel's stored spellings, never
-// engine output.
+// engine output. Which column of a colliding pair takes the suffix was last
+// verified on Mac Excel 365 16.118.
 
 #include <cstddef>
 #include <cstdint>
@@ -220,9 +221,78 @@ TEST(WorkbookTableColumnRename, CaseOnlyChangeRenamesAndRewrites) {
   EXPECT_EQ(FormulaAt(wb, 0, 2, 7), "=SUM(tblSales[qty])");
 }
 
-TEST(WorkbookTableColumnRename, CaseInsensitiveDuplicateGainsSuffix) {
+// The collider lies to the right, so it takes the suffix and the written column keeps the typed name.
+TEST(WorkbookTableColumnRename, CaseInsensitiveDuplicateRenamesTheRightColumn) {
   Workbook wb = MakeNumberingBook("mac-365-ja_JP");
-  EXPECT_EQ(Rename(wb, 0, 0, "AMOUNT2"), "AMOUNT22");
+  EXPECT_EQ(Rename(wb, 0, 0, "AMOUNT2"), "AMOUNT2");
+  EXPECT_EQ(wb.tables()[0].columns[0].name, "AMOUNT2");
+  EXPECT_EQ(wb.tables()[0].columns[1].name, "Amount22");
+  EXPECT_EQ(TextAt(wb, 0, 0, 1), "Amount22");
+}
+
+// A ja-JP book holding tblP on A1:C3 with columns h1, h2, h3 and E1:E3 summing each.
+Workbook MakePairBook() {
+  Workbook wb = Workbook::create_for_profile(ProfileOf("mac-365-ja_JP"));
+  const std::vector<std::string> columns = {"h1", "h2", "h3"};
+  EXPECT_TRUE(wb.add_table(MakeTable("tblP", "A1:C3", columns)).has_value());
+  for (std::uint32_t c = 0; c < columns.size(); ++c) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(0, 0, c, columns[c])));
+  }
+  SetFormula(wb, 0, 0, 4, "=SUM(tblP[h1])");
+  SetFormula(wb, 0, 1, 4, "=SUM(tblP[h2])");
+  SetFormula(wb, 0, 2, 4, "=SUM(tblP[h3])");
+  return wb;
+}
+
+// Of a colliding pair the column further right takes `<its name>N`, whichever was written; references follow.
+TEST(WorkbookTableColumnRename, CollidingPairSuffixesTheRightColumn) {
+  {
+    Workbook wb = MakePairBook();
+    EXPECT_EQ(Rename(wb, 0, 0, "H3"), "H3");
+    EXPECT_EQ(TextAt(wb, 0, 0, 0), "H3");
+    EXPECT_EQ(TextAt(wb, 0, 0, 2), "h32");
+    EXPECT_EQ(wb.tables()[0].columns[2].name, "h32");
+    EXPECT_EQ(FormulaAt(wb, 0, 0, 4), "=SUM(tblP[H3])");
+    EXPECT_EQ(FormulaAt(wb, 0, 2, 4), "=SUM(tblP[h32])");
+  }
+  {
+    Workbook wb = MakePairBook();
+    EXPECT_EQ(Rename(wb, 0, 1, "h3"), "h3");
+    EXPECT_EQ(TextAt(wb, 0, 0, 1), "h3");
+    EXPECT_EQ(TextAt(wb, 0, 0, 2), "h32");
+    EXPECT_EQ(FormulaAt(wb, 0, 1, 4), "=SUM(tblP[h3])");
+    EXPECT_EQ(FormulaAt(wb, 0, 2, 4), "=SUM(tblP[h32])");
+  }
+  {
+    Workbook wb = MakePairBook();
+    EXPECT_EQ(Rename(wb, 0, 2, "H1"), "H12");
+    EXPECT_EQ(TextAt(wb, 0, 0, 0), "h1");
+    EXPECT_EQ(TextAt(wb, 0, 0, 2), "H12");
+    EXPECT_EQ(FormulaAt(wb, 0, 0, 4), "=SUM(tblP[h1])");
+    EXPECT_EQ(FormulaAt(wb, 0, 2, 4), "=SUM(tblP[H12])");
+  }
+}
+
+// The collider's new name can equal the written column's old one: both names change in one step, each reference
+// stays on its own column, and the number is the lowest free among the names after the write.
+TEST(WorkbookTableColumnRename, ColliderTakingTheWrittenColumnsOldNameKeepsReferencesApart) {
+  Workbook wb = Workbook::create_for_profile(ProfileOf("mac-365-ja_JP"));
+  const std::vector<std::string> columns = {"b2", "b", "c"};
+  EXPECT_TRUE(wb.add_table(MakeTable("tblQ", "A1:C3", columns)).has_value());
+  for (std::uint32_t c = 0; c < columns.size(); ++c) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(0, 0, c, columns[c])));
+  }
+  SetFormula(wb, 0, 0, 4, "=SUM(tblQ[b2])");
+  SetFormula(wb, 0, 1, 4, "=SUM(tblQ[b])");
+  SetFormula(wb, 0, 2, 4, "=SUM(tblQ[[b2]:[b]])");
+  EXPECT_EQ(Rename(wb, 0, 0, "B"), "B");
+  EXPECT_EQ(wb.tables()[0].columns[0].name, "B");
+  EXPECT_EQ(wb.tables()[0].columns[1].name, "b2");
+  EXPECT_EQ(TextAt(wb, 0, 0, 0), "B");
+  EXPECT_EQ(TextAt(wb, 0, 0, 1), "b2");
+  EXPECT_EQ(FormulaAt(wb, 0, 0, 4), "=SUM(tblQ[B])");
+  EXPECT_EQ(FormulaAt(wb, 0, 1, 4), "=SUM(tblQ[b2])");
+  EXPECT_EQ(FormulaAt(wb, 0, 2, 4), "=SUM(tblQ[[B]:[b2]])");
 }
 
 TEST(WorkbookTableColumnRename, IdenticalNameRewritesNothingButWritesHeader) {

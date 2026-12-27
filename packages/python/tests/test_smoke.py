@@ -453,6 +453,20 @@ class IteratorHandleLivenessTests(unittest.TestCase):
             with self.assertRaises(FormulonError):
                 wb.table("T").rename_column(1, "X")
 
+    def test_table_rename_column_suffixes_the_right_column_of_a_colliding_pair(self) -> None:
+        for column, typed, returned, headers in (
+            (0, "QTY", "QTY", ("QTY", "Qty2")),
+            (1, "ITEM", "ITEM2", ("Item", "ITEM2")),
+        ):
+            with Workbook.create_default() as wb:
+                wb.sheet(0).set_text(0, 0, "Item")
+                wb.sheet(0).set_text(0, 1, "Qty")
+                wb.sheet(0).add_table(TableInput(range=CellRect(0, 0, 1, 1), name="T", columns=["Item", "Qty"]))
+                wb.sheet(0).set_formula(0, 3, "=SUM(T[Qty])")
+                self.assertEqual(wb.table("T").rename_column(column, typed), returned)
+                self.assertEqual((wb.sheet(0).get_value(0, 0), wb.sheet(0).get_value(0, 1)), headers)
+                self.assertEqual(wb.sheet(0).get_formula(0, 3), "=SUM(T[" + headers[1] + "])")
+
 
 if __name__ == "__main__":
     unittest.main()
