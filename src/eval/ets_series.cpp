@@ -228,7 +228,7 @@ bool prepare_series(const std::vector<SeriesCell>& values, const std::vector<Ser
   std::vector<double> y2;
   if (irregular) {
     std::int64_t missing = 0;
-    if (!build_grid(&t, &y, tl, data_completion, aggregation, &t2, &y2, &missing, err)) {
+    if (!build_grid(t, &y, tl, data_completion, aggregation, &t2, &y2, &missing, err)) {
       return false;
     }
     if (kMaxMissingPercent * static_cast<std::int64_t>(t2.size()) < 100 * missing) {

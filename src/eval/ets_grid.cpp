@@ -542,7 +542,6 @@ struct GridContext {
   double step;
   AggregationMode agg;
   bool count_mode;
-  int completion;
   double tol;
   double half;
 };
@@ -877,20 +876,20 @@ bool previous_node(const GridContext& g, const std::vector<double>& t, std::vect
 
 // Rebuilds the series on a regular grid, filling skipped nodes per the data
 // completion option. `*missing` counts the filled nodes.
-bool build_grid(std::vector<double>* tv, std::vector<double>* yv, const Timeline& tl, int completion,
+bool build_grid(const std::vector<double>& t, std::vector<double>* yv, const Timeline& tl, int completion,
                 AggregationMode agg, std::vector<double>* out_t, std::vector<double>* out_y, std::int64_t* missing,
                 ErrorCode* err) {
-  const std::vector<double>& t = *tv;
   const std::int64_t n = static_cast<std::int64_t>(t.size());
   GridContext g{&tl,
                 tl.step,
                 agg,
                 agg == AggregationMode::kCount || agg == AggregationMode::kCountA,
-                completion,
                 guarded_div(tl.step, 10.0),
                 guarded_div(tl.step, 2.0)};
   const std::int64_t cap = grid_capacity(n, t.front(), t.back(), g.step);
   std::int64_t room = cap - 1;
+  out_t->reserve(static_cast<std::size_t>(std::max<std::int64_t>(cap, 0)));
+  out_y->reserve(static_cast<std::size_t>(std::max<std::int64_t>(cap, 0)));
   *missing = 0;
   const auto append = [&](double time, double value, bool real) {
     if (room < 0 || room > cap) {

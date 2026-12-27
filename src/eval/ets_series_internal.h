@@ -135,7 +135,7 @@ bool detect_step(const std::vector<double>& t, const StepStats& st, Timeline* tl
 
 /// Rebuilds the series on a regular grid, filling skipped nodes per the data
 /// completion option. `*missing` counts the filled nodes.
-bool build_grid(std::vector<double>* tv, std::vector<double>* yv, const Timeline& tl, int completion,
+bool build_grid(const std::vector<double>& t, std::vector<double>* yv, const Timeline& tl, int completion,
                 AggregationMode agg, std::vector<double>* out_t, std::vector<double>* out_y, std::int64_t* missing,
                 ErrorCode* err);
 
