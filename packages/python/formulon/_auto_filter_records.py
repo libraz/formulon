@@ -44,7 +44,7 @@ class AutoFilterDateGroup:
 class AutoFilterCondition:
     """One custom condition of an AutoFilter column: a comparison ``operator`` and its ``value`` text."""
 
-    #: The comparison applied to the cell; any comparison other than between and not-between.
+    #: The comparison applied to the cell; any comparison other than between and not-between. Required.
     operator: ComparisonOperator
     #: The text the cell is compared with (``customFilter val``). Required.
     value: str
@@ -57,7 +57,7 @@ class AutoFilterCondition:
 class AutoFilterColumn:
     """One ``<filterColumn>``; only the fields of the criterion selected by ``kind`` are read."""
 
-    #: The column's 0-based offset from the filter range's first column.
+    #: The column's 0-based offset from the filter range's first column. Required.
     column_offset: int
     #: ``True`` when the column's filter button is hidden.
     hidden_button: bool = False

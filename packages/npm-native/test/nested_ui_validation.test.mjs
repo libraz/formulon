@@ -172,7 +172,7 @@ test('nullish UI fields retain their defaults', async () => {
     wb.sheet(0).setAutoFilter({
       range: { ...RANGE, lastCol: 1 },
       columns: [
-        { columnOffset: null, kind: undefined },
+        { columnOffset: 0, kind: undefined },
         { columnOffset: 1, kind: 1, dateGroups: [{ year: 2026, month: null }] },
       ],
       sort: null,

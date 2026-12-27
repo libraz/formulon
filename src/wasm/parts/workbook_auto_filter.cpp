@@ -215,7 +215,7 @@ void pull_filter_column(const emscripten::val& v, std::string_view path, FilterC
                         JsNarrowNumericReader& reader) {
   const auto at = [&](const char* key) { return binding::field_path(path, key); };
   c = fm_filter_column_t{};
-  c.column_offset = reader.u32(v, "columnOffset", 0U, at("columnOffset").c_str());
+  c.column_offset = reader.required_u32(v, "columnOffset", at("columnOffset").c_str());
   if (!reader.ok()) {
     return;
   }
@@ -290,8 +290,9 @@ void pull_filter_column(const emscripten::val& v, std::string_view path, FilterC
       return;
     }
     fm_filter_condition_t entry{};
-    entry.op = reader.i32(condition, "operator", 0, binding::field_path(element, "operator").c_str());
-    st.condition_values.push_back(reader.string(condition, "value", binding::field_path(element, "value").c_str()));
+    entry.op = reader.required_i32(condition, "operator", binding::field_path(element, "operator").c_str());
+    st.condition_values.push_back(
+        reader.required_string(condition, "value", binding::field_path(element, "value").c_str()));
     if (!reader.ok()) {
       return;
     }

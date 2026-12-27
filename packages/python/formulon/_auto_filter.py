@@ -12,7 +12,7 @@ from typing import Optional, Union
 
 from . import _structs as S
 from ._auto_filter_records import AutoFilter, AutoFilterInput, AutoFilterSortState
-from ._c import LIB, _argument_message, _require_sequence, _uint
+from ._c import LIB, _argument_message, _require_fields, _require_sequence, _uint
 from ._filter_codec import _decode_auto_filter
 from ._inputs import cell_rect
 from ._marshal import _ArgScope, _check
@@ -24,6 +24,8 @@ def _normalize_auto_filter(auto_filter: Union[AutoFilterInput, AutoFilter], work
     if not isinstance(auto_filter, (AutoFilterInput, AutoFilter)):
         raise TypeError(_argument_message("filter", "must be an AutoFilterInput"))
     _require_sequence(auto_filter.columns, "filter.columns")
+    for i, column in enumerate(auto_filter.columns):
+        _require_fields(column, f"filter.columns[{i}]")
     sort = auto_filter.sort
     if sort is not None:
         if not isinstance(sort, AutoFilterSortState):

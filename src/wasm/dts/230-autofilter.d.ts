@@ -32,9 +32,9 @@ export interface AutoFilterCondition {
 
 /** Input form of {@link AutoFilterCondition}. */
 export interface AutoFilterConditionInput {
-  /** The comparison applied to the cell; any comparison other than between and not-between. */
+  /** The comparison applied to the cell; any comparison other than between and not-between. Required. */
   operator: ComparisonOperator;
-  /** The text the cell is compared with (`customFilter val`). */
+  /** The text the cell is compared with (`customFilter val`). Required. */
   value: string;
 }
 
@@ -162,7 +162,7 @@ export interface AutoFilterDateGroupInput {
  *  fields read as zero / false / empty / `null`, except `showButton` and `top`
  *  (true) and `dxfIndex` (absent). */
 export interface AutoFilterColumnInput {
-  /** 0-based offset of the column from the first column of the AutoFilter range. */
+  /** 0-based offset of the column from the first column of the AutoFilter range. Required. */
   columnOffset: number;
   /** `true` to hide the column's filter dropdown button; omitted reads as `false`. */
   hiddenButton?: boolean;

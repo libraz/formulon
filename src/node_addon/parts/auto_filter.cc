@@ -132,7 +132,7 @@ struct AutoFilterInput {
 
 void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoFilterInput& in, fm_filter_column_t& c) {
   c = fm_filter_column_t{};
-  c.column_offset = reader.U32(spec, "columnOffset", 0U);
+  c.column_offset = reader.RequiredU32(spec, "columnOffset");
   c.hidden_button = reader.Flag(spec, "hiddenButton", false);
   c.show_button = reader.Flag(spec, "showButton", true);
   c.kind = reader.I32(spec, "kind", 0);
@@ -200,10 +200,8 @@ void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoF
         break;
       }
       fm_filter_condition_t item{};
-      item.op = reader.I32(condition, "operator", 0);
-      std::string text;
-      reader.String(condition, "value", &text);
-      item.value = in.Keep(std::move(text));
+      item.op = reader.RequiredI32(condition, "operator");
+      item.value = in.Keep(reader.RequiredString(condition, "value"));
       if (!reader.ok()) {
         break;
       }
