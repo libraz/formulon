@@ -71,6 +71,12 @@ TEST(ComplexInspectors, ImabsOverflowIsNum) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
+TEST(HypgeomDistCumulative, HugeSpanStopsOnceTermsVanish) {
+  const Value v = EvalSource("=HYPGEOM.DIST(500000000,1000000000,1000000000,2000000000,TRUE)");
+  ASSERT_TRUE(v.is_number());
+  EXPECT_NEAR(v.as_number(), 0.5, 1e-4);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

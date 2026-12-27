@@ -504,6 +504,9 @@ double hyp_lower(double a, double b, double c, double x) noexcept {
     u = mul(b - k, a - k);
     t = div(t, u);
     r = mul(r, t);
+    if (t <= 1.0 && out + r == out) {
+      break;  // the ratio falls with k, so no later term changes the sum
+    }
     out += r;
   }
   out += 1.0;
