@@ -58,6 +58,8 @@ struct RecordCustomViewPlan {
   std::vector<std::string> sheet_xml;
   /// Workbook views left out with their sheet views.
   std::size_t refused_book_views = 0;
+  /// Per sheet, sheet views naming no workbook view, which are left out.
+  std::vector<std::size_t> orphan_sheet_views;
 };
 
 RecordCustomViewPlan plan_record_custom_views(const Workbook& workbook);

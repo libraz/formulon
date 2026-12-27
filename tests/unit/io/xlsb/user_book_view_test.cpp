@@ -169,7 +169,16 @@ TEST(XlsbUserBookView, XlsxSourceWritesBothSidesAsExcelDoes) {
     ASSERT_LT(end + 1U, sheet_types.size());
     ASSERT_LT(twin_end + 1U, twin_types.size());
     EXPECT_EQ(sheet_types[end + 1U], twin_types[twin_end + 1U]);
-    EXPECT_EQ(written.value().diagnostics.deferred_feature_count, 0U);
+    // Excel's twin keeps the consolidation source and the web-publish items as records the save has none for, so
+    // each counts as deferred.
+    const std::vector<std::uint8_t> source_xml =
+        Entry(Fixture(std::string(name) + ".xlsx"), "xl/worksheets/sheet1.xml");
+    const std::string source(source_xml.begin(), source_xml.end());
+    std::uint32_t unwritten = 0U;
+    for (const char* child : {"<dataConsolidate", "<webPublishItems"}) {
+      unwritten += source.find(child) != std::string::npos ? 1U : 0U;
+    }
+    EXPECT_EQ(written.value().diagnostics.deferred_feature_count, unwritten);
   }
 }
 
@@ -230,6 +239,30 @@ TEST(XlsbUserBookView, XlsbViewWithoutAnXlsxFormLeavesBothSidesOut) {
             baseline.value().diagnostics.deferred_feature_count + 1U);
   EXPECT_EQ(Text(Entry(written.value().bytes, "xl/workbook.xml")).find("customWorkbookView"), std::string::npos);
   EXPECT_EQ(Text(Entry(written.value().bytes, "xl/worksheets/sheet1.xml")).find("customSheetView"), std::string::npos);
+}
+
+// A sheet view naming no workbook view is left out of an .xlsx save and counted, as on an .xlsb save.
+TEST(XlsbUserBookView, XlsbSheetViewNamingNoBookViewCountsOnAnXlsxSave) {
+  auto read = read_xlsb(SpanOf(Fixture("children_0_base.xlsb")));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  Workbook& wb = read.value().workbook;
+  auto baseline = write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(baseline)) << baseline.error().message;
+  std::vector<std::uint8_t> views = wb.xlsb_user_book_views();
+  const std::vector<FramedRecord> recs = split_records(views);
+  ASSERT_EQ(recs.size(), 1U);
+  views[static_cast<std::size_t>(recs[0].payload.data - views.data()) + 24U] ^= 0xFFU;
+  wb.set_xlsb_user_book_views(views);
+  auto renamed = write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(renamed)) << renamed.error().message;
+  // The workbook view no sheet names and the sheet view naming no workbook view.
+  EXPECT_EQ(renamed.value().diagnostics.deferred_feature_count,
+            baseline.value().diagnostics.deferred_feature_count + 2U);
+  wb.set_xlsb_user_book_views({});
+  auto bare = write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(bare)) << bare.error().message;
+  EXPECT_EQ(bare.value().diagnostics.deferred_feature_count, baseline.value().diagnostics.deferred_feature_count + 1U);
+  EXPECT_EQ(Text(Entry(bare.value().bytes, "xl/worksheets/sheet1.xml")).find("customSheetView"), std::string::npos);
 }
 
 using Guid = std::array<std::uint8_t, 16>;

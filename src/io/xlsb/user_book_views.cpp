@@ -235,8 +235,9 @@ RecordCustomViewPlan plan_record_custom_views(const Workbook& workbook) {
   const std::size_t sheet_count = workbook.sheet_count();
   RecordCustomViewPlan plan;
   plan.sheet_xml.resize(sheet_count);
+  plan.orphan_sheet_views.assign(sheet_count, 0U);
   const std::vector<std::uint8_t>& book = workbook.xlsb_user_book_views();
-  if (book.empty() || xml_book_view_count(workbook) != 0U) {
+  if (xml_book_view_count(workbook) != 0U) {
     return plan;
   }
   std::vector<DecodedView> books;
@@ -284,6 +285,11 @@ RecordCustomViewPlan plan_record_custom_views(const Workbook& workbook) {
       book_views.append(*view.xml);
     } else {
       ++plan.refused_book_views;
+    }
+  }
+  for (std::size_t i = 0; i < sheet_count; ++i) {
+    for (const DecodedView& view : sheets[i]) {
+      plan.orphan_sheet_views[i] += GuidCount(book_guids, view.guid) == 0U ? 1U : 0U;
     }
   }
   if (book_views.empty()) {

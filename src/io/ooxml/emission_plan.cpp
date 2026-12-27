@@ -510,6 +510,9 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
   plan.custom_views = xlsb::plan_record_custom_views(wb);
   if (diagnostics != nullptr) {
     diagnostics->deferred_feature_count += static_cast<std::uint32_t>(plan.custom_views.refused_book_views);
+    for (const std::size_t orphans : plan.custom_views.orphan_sheet_views) {
+      diagnostics->deferred_feature_count += static_cast<std::uint32_t>(orphans);
+    }
     // An xlsb sheet's print records the reader could not state exactly stay retained for an xlsb save only.
     for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
       const Sheet& sheet = wb.sheet(s);
