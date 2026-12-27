@@ -930,25 +930,17 @@ class Chart(_Snapshotable):
         if not isinstance(point, ChartPoint):
             raise TypeError(_argument_message("point", "must be a ChartPoint"))
         _require_point_members(point)
-        # An absent member is written as ``None``, which clears whatever the point has there; a marker is
-        # cleared only where the point has one, as plots without markers reject any marker key.
+        # An absent member is written as ``None``, which clears whatever the point has there; clearing the marker
+        # of a plot without markers changes nothing.
+        marker: Optional[ChartMarkerPatch] = None
         if point.marker is not None:
-            marker: Union[ChartMarkerPatch, None, Unchanged] = {
+            marker = {
                 "symbol": point.marker.symbol,
                 "size_pt": point.marker.size_pt,
                 "fill": _fill_patch_of(point.marker.fill),
                 "line": _line_patch_of(point.marker.line),
             }
-        else:
-            marker = UNCHANGED
-            plots = self.get_properties().plots
-            for series in plots[plot].series if 0 <= plot < len(plots) else ():
-                if series.series_id == series_id:
-                    if any(p.index == point_index and p.marker is not None for p in series.points):
-                        marker = None
-                    break
-        members = {"fill": _fill_patch_of(point.fill), "line": _line_patch_of(point.line), "marker": marker}
-        patch = {key: value for key, value in members.items() if value is not UNCHANGED}
+        patch = {"fill": _fill_patch_of(point.fill), "line": _line_patch_of(point.line), "marker": marker}
         self._patch_point(plot, series_id, point_index, patch, "point")
 
     def update_point(

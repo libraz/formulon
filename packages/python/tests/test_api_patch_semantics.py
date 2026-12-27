@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 from typing import Any
 
@@ -193,6 +194,16 @@ class ChartPatchTests(unittest.TestCase):
             point = chart.get_properties().plots[0].series[0].points[0]
             chart.set_point(0, 0, 2, point)
             self.assertEqual(len(chart.get_properties().plots[0].series[0].points), 2)
+
+    def test_set_point_without_a_marker_clears_the_points_marker(self) -> None:
+        with Workbook.create_default() as wb:
+            _grid(wb.sheet(0))
+            chart = wb.sheet(0).add_chart(formulon.ChartInput(type=ChartPlotType.LINE, range="Sheet1!A1:C4"))
+            chart.update_point(0, 0, 1, fill={"color": "#FF0000"}, marker={"symbol": formulon.ChartMarkerSymbol.CIRCLE})
+            read = chart.get_properties().plots[0].series[0].points[0]
+            self.assertIsNotNone(read.marker)
+            chart.set_point(0, 0, 1, dataclasses.replace(read, marker=None))
+            self.assertEqual(chart.get_properties().plots[0].series[0].points, [dataclasses.replace(read, marker=None)])
 
     def test_set_point_refuses_a_marker_without_a_symbol(self) -> None:
         with Workbook.create_default() as wb:
