@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence, Union
 
 from . import _structs as S
-from ._c import LIB, _argument_message, _require_bool, _sint
+from ._c import LIB, _argument_message, _require_bool, _require_fields, _sint
 from ._enums import ChartLineDash, ChartLineEndSize, ChartLineEndType, ColorResolution, _enum
 from ._marshal import _ArgScope, _finite
 from ._paint_records import (
@@ -30,12 +30,15 @@ def _drawing_color_fields(value: object, label: str, scope: _ArgScope) -> Dict[s
     """The ``fm_drawing_color_t`` fields of a colour: a ``ColorInput``, a :class:`DrawingColor` or a
     :class:`DrawingColorInput`; ``resolved`` and ``resolved_transparency_pct`` are never written."""
     transforms: Sequence[Any] = ()
+    base_label = label
     if isinstance(value, (DrawingColor, DrawingColorInput)):
+        _require_fields(value, label)
         base = value.base
+        base_label = label + ".base"
         transforms = () if value.transforms is None else value.transforms
     else:
         base = value
-    fields: Dict[str, Any] = {"base": _color_fields(color_input(base, label + ".base" if transforms else label))}
+    fields: Dict[str, Any] = {"base": _color_fields(color_input(base, base_label), base_label)}
     if isinstance(transforms, (str, bytes)) or not isinstance(transforms, Sequence):
         raise TypeError(_argument_message(label + ".transforms", "must be a sequence"))
     if transforms:
@@ -60,6 +63,7 @@ def _line_end_fields(value: object, label: str) -> Dict[str, Any]:
     """The ``fm_chart_line_end_t`` fields of a :class:`ChartLineEnd` or :class:`ChartLineEndInput`."""
     if not isinstance(value, (ChartLineEnd, ChartLineEndInput)):
         raise TypeError(_argument_message(label, "must be a ChartLineEnd, a ChartLineEndInput or None"))
+    _require_fields(value, label)
     fields: Dict[str, Any] = {"type": _sint(value.type, label + ".type")}
     for key in ("width", "length"):
         size = getattr(value, key)

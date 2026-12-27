@@ -67,7 +67,7 @@ def _patch_scalar(kind: str, value, key: str, scope: _ArgScope, path: str = ""):
     if kind == "u32":
         return _uint(value, key)
     if kind == "color":
-        return _color_fields(color_input(value, key))
+        return _color_fields(color_input(value, key), key)
     if kind == "drawing_color":
         return _drawing_color_fields(value, key, scope)
     if kind == "line_end":

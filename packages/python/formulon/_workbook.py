@@ -1930,12 +1930,11 @@ def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _Arg
         return 0
     base = scope.struct_array(S.MENTION, len(mentions))
     for i, m in enumerate(mentions):
-        if not isinstance(m, (MentionInput, Mention)):
-            raise TypeError(_argument_message(f"{path}[{i}]", "must be a MentionInput"))
-        if m.person_id is None:
-            raise TypeError(_argument_message(f"{path}[{i}].person_id", "is required"))
+        _require_record(m, (MentionInput, Mention), f"{path}[{i}]", "MentionInput")
         ptr = base + i * S.MENTION.size
-        S.MENTION.pack(LIB, ptr, {"start_cp": _uint(m.start, "start"), "end_cp": _uint(m.end, "end")})
+        S.MENTION.pack(
+            LIB, ptr, {"start_cp": _uint(m.start, f"{path}[{i}].start"), "end_cp": _uint(m.end, f"{path}[{i}].end")}
+        )
         S.write_str_field(
             LIB, ptr, S.MENTION, "person_id", m.person_id, scope, path=f"{path}[{i}].person_id", allow_empty=True
         )

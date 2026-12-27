@@ -219,7 +219,7 @@ def _font_patch_values(font: Dict[str, Any], scope: _ArgScope) -> Dict[str, obje
         elif key in ("family", "charset"):
             _op_value(values, key, value, int)
         elif key == "color":
-            _op_value(values, key, value, _color_fields)
+            _op_value(values, key, value, lambda color: _color_fields(color, "font.color"))
         elif key in ("underline", "vert_align", "scheme"):
             values[key + "_op"] = _PATCH_SET
             values[key] = int(value)
@@ -245,7 +245,7 @@ def _fill_patch_values(fill: Dict[str, Any], scope: _ArgScope) -> Dict[str, obje
             values["pattern"] = int(value)
         else:
             values[key + "_op"] = _PATCH_SET
-            values[key] = _color_fields(value)
+            values[key] = _color_fields(value, f"fill.{key}")
     return values
 
 
@@ -260,7 +260,7 @@ def _border_patch_values(border: Dict[str, Any]) -> Dict[str, object]:
         side: Dict[str, object] = {}
         for name, item in value.items():
             side[name + "_op"] = _PATCH_SET
-            side[name] = int(item) if name == "style" else _color_fields(item)
+            side[name] = int(item) if name == "style" else _color_fields(item, f"border.{key}.{name}")
         values[key] = side
     return values
 

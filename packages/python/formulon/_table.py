@@ -10,7 +10,17 @@ from typing import Mapping, Optional, Sequence, Tuple, Union
 
 from . import _structs as S
 from ._auto_filter import _normalize_auto_filter, _read_auto_filter
-from ._c import LIB, FormulonError, _argument_message, _call_message, _NoCopy, _refuse_none_keys, _require_bool, _uint
+from ._c import (
+    LIB,
+    FormulonError,
+    _argument_message,
+    _call_message,
+    _NoCopy,
+    _refuse_none_keys,
+    _require_bool,
+    _require_record,
+    _uint,
+)
 from ._status import StatusCode
 from ._workbook import (
     _PATCH_CLEAR,
@@ -272,8 +282,8 @@ class Table(_NoCopy):
         for key, flag in (("header_row", header_row), ("totals_row", totals_row)):
             if flag is not UNCHANGED:
                 _require_bool(flag, key)
-        if range is not UNCHANGED and not isinstance(range, (SheetRect, CellRect, str)):
-            raise TypeError(_argument_message("range", "must be a string, a CellRect or a SheetRect"))
+        if range is not UNCHANGED and not isinstance(range, str):
+            _require_record(range, (SheetRect, CellRect), "range", "string, a CellRect or a SheetRect")
         if columns is not UNCHANGED:
             if isinstance(columns, (str, bytes)) or not isinstance(columns, Sequence):
                 raise TypeError(_argument_message("columns", "must be a sequence of TableColumnPatch"))

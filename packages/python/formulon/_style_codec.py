@@ -61,14 +61,14 @@ def _decode_optional_color(ptr: int) -> Optional[Color]:
     return _optional_color_from(S.COLOR_SPEC.unpack(LIB, ptr))
 
 
-def _color_fields(spec: Color) -> Dict[str, object]:
-    """The colour-spec record fields of ``spec``."""
+def _color_fields(spec: Color, path: str) -> Dict[str, object]:
+    """The colour-spec record fields of ``spec``; ``path`` names it in a refusal."""
     return {
-        "kind": _sint(spec.kind, "kind"),
-        "argb": _uint(spec.argb, "argb"),
-        "theme": _uint(spec.theme, "theme"),
-        "tint": _require_number(spec.tint, "tint", finite=False),
-        "indexed": _uint(spec.indexed, "indexed"),
+        "kind": _sint(spec.kind, f"{path}.kind"),
+        "argb": _uint(spec.argb, f"{path}.argb"),
+        "theme": _uint(spec.theme, f"{path}.theme"),
+        "tint": _require_number(spec.tint, f"{path}.tint", finite=False),
+        "indexed": _uint(spec.indexed, f"{path}.indexed"),
     }
 
 
@@ -86,7 +86,7 @@ def _optional_color_from(d: Mapping[str, Any]) -> Optional[Color]:
 
 def _pack_color(ptr: int, spec: ColorInput, label: str = "color") -> None:
     """Write the ``ColorInput`` ``spec`` as the colour-spec record at ``ptr``."""
-    S.COLOR_SPEC.pack(LIB, ptr, _color_fields(color_input(spec, label)))
+    S.COLOR_SPEC.pack(LIB, ptr, _color_fields(color_input(spec, label), label))
 
 
 def _pack_optional_color(ptr: int, spec: Optional[ColorInput], label: str = "color") -> None:

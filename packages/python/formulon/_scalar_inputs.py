@@ -11,7 +11,7 @@ import numbers
 import re
 from typing import Any, Tuple
 
-from ._c import FormulonError, _argument_message
+from ._c import FormulonError, _argument_message, _require_record
 from ._enums import ColorKind
 from ._status import StatusCode
 from ._style_records import Color
@@ -42,14 +42,14 @@ def value_input(value: Any, path: str) -> Value:
 
 
 def color_input(value: Any, label: str) -> Color:
-    """A ``ColorInput`` as a :class:`Color`: ``"#RRGGBB"`` (opaque), ``"#AARRGGBB"`` or a :class:`Color`."""
+    """A ``ColorInput`` as a :class:`Color`: ``"#RRGGBB"`` (opaque), ``"#AARRGGBB"`` or a :class:`Color` whose ``kind``
+    is given (``<label>.kind is required``)."""
     if isinstance(value, str):
         if not _COLOR_TEXT.fullmatch(value):
             raise TypeError(_argument_message(label, 'must be "#RRGGBB" or "#AARRGGBB"'))
         digits = value[1:] if len(value) == 9 else "FF" + value[1:]
         return Color(kind=ColorKind.RGB, argb=int(digits, 16))
-    if not isinstance(value, Color):
-        raise TypeError(_argument_message(label, "must be a colour string or a Color"))
+    _require_record(value, Color, label, "colour string or a Color")
     return value
 
 
