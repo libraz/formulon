@@ -91,17 +91,6 @@ std::vector<std::uint8_t> MinimalPackage(std::string_view calc_pr, std::string_v
   return BuildPackage(false, calc_pr, sheet_data, "Sheet1", {});
 }
 
-// `xl/metadata.xml` whose cell metadata 1 is the dynamic-array (XLDAPR) mark a `cm="1"` cell carries.
-constexpr std::string_view kDynamicArrayMetadata =
-    "<metadata xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
-    "xmlns:xda=\"http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray\">"
-    "<metadataTypes count=\"1\"><metadataType name=\"XLDAPR\" minSupportedVersion=\"120000\" copy=\"1\" "
-    "pasteAll=\"1\" pasteValues=\"1\" merge=\"1\" splitFirst=\"1\" rowColShift=\"1\" clearFormats=\"1\" "
-    "clearComments=\"1\" assign=\"1\" coerce=\"1\" cellMeta=\"1\"/></metadataTypes>"
-    "<futureMetadata name=\"XLDAPR\" count=\"1\"><bk><extLst><ext uri=\"{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}\">"
-    "<xda:dynamicArrayProperties fDynamic=\"1\" fCollapsed=\"0\"/></ext></extLst></bk></futureMetadata>"
-    "<cellMetadata count=\"1\"><bk><rc t=\"1\" v=\"0\"/></bk></cellMetadata></metadata>";
-
 // A1 = 2; B1 = A1*10 cached 7 (clean); C1 = A1+1 with no cached value; D1 = A1*2 cached 0, marked ca.
 constexpr std::string_view kCachedRow =
     "<row r=\"1\"><c r=\"A1\"><v>2</v></c><c r=\"B1\"><f>A1*10</f><v>7</v></c><c r=\"C1\"><f>A1+1</f></c>"
@@ -695,7 +684,7 @@ TEST(StaleRoundtrip, ShrunkenDynamicArrayExtentHoldsUntilAFullRecalc) {
       "_xlfn.MAP(A1:A2,_xlfn.LAMBDA(_xlpm.x,ROW(_xlpm.x)))</f><v>1</v></c></row>";
   for (const bool sax : {false, true}) {
     SCOPED_TRACE(sax ? "sax" : "dom");
-    Workbook wb = Load(Package("calcId=\"191029\"", kRows, "Sheet1", kDynamicArrayMetadata), sax);
+    Workbook wb = Load(Package("calcId=\"191029\"", kRows, "Sheet1", test::kDynamicArrayMetadataXml), sax);
     EXPECT_EQ(Number(wb, 0, 21, 5), 1.0);
     EXPECT_TRUE(wb.sheet(0).resolve_cell_value(22U, 5U).is_blank());
     ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
@@ -715,7 +704,8 @@ TEST(StaleRoundtrip, LegacyCellIntersectsTheFirstReferenceOfAGrid) {
       "<row r=\"10\"><c r=\"B10\"><f ca=\"1\">SUM(OFFSET(A1:A3,{0;1;2},0)*1)</f><v>0</v></c>"
       "<c r=\"C10\" cm=\"1\"><f t=\"array\" aca=\"1\" ref=\"C10\" ca=\"1\">"
       "SUM(_xlfn.SINGLE(OFFSET(A1:A3,{0;1;2},0))*1)</f><v>0</v></c></row>";
-  const std::vector<std::uint8_t> package = Package("calcId=\"191029\"", kRows, "Sheet1", kDynamicArrayMetadata);
+  const std::vector<std::uint8_t> package =
+      Package("calcId=\"191029\"", kRows, "Sheet1", test::kDynamicArrayMetadataXml);
   const auto expect_values = [](Workbook wb) {
     ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
     EXPECT_EQ(Number(wb, 0, 2, 1), 3.0);

@@ -130,12 +130,6 @@ struct WalkState {
   bool footprint_dynamic = false;
 };
 
-// A call spelled as a built-in calls the built-in, never a LET, LAMBDA or
-// defined name of the same spelling.
-bool call_binds_name(std::string_view name) {
-  return resolve_builtin_function_name(strip_future_prefix(name)) == nullptr;
-}
-
 const WalkState::LexicalBinding* lookup_lexical(std::string_view name, const WalkState& state) {
   for (const WalkState::EnvFrame* frame = state.env; frame != nullptr; frame = frame->parent) {
     if (strings::case_insensitive_eq(frame->binding.name, name)) {

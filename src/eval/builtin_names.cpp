@@ -10,6 +10,7 @@
 #include "eval/function_registry.h"
 #include "eval/special_forms_catalog.h"
 #include "eval/tree_walker.h"
+#include "eval/tree_walker/dispatch.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "parser/formula_prefix.h"
 #include "parser/func_id_table.h"
@@ -155,6 +156,10 @@ const char* resolve_builtin_function_name(std::string_view name, ExcelHost host)
 const char* resolve_builtin_function_name(std::string_view name) {
   assert(eval_profile_scope_active());
   return resolve_builtin_function_name(name, current_eval_profile().host);
+}
+
+bool call_binds_name(std::string_view name) {
+  return resolve_builtin_function_name(strip_future_prefix(name)) == nullptr;
 }
 
 const char* entered_builtin_spelling(std::string_view name) {

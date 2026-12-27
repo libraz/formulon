@@ -1,8 +1,9 @@
 // Which formulas a structural edit recalculates in a book whose cached values were kept at open. Every plant is
 // saved with a cached 999 that no formula computes, so a plant still reading 999 after the edit and a recalc was
 // not recalculated. The expectations are Mac Excel's: every formula on the edited sheet, every formula naming one of
-// its cells or reading it through a defined name or a table, a formula lying between two formulas naming it at most
-// three cells apart in a column or row of another sheet, and the formulas reading any of these.
+// its cells or reading it through a defined name or a table, a formula lying between two formulas that both name its
+// cells, or both read it through one name or one table, at most three cells apart in a column or row of another sheet,
+// and the formulas reading any of these.
 
 #include <algorithm>
 #include <cstddef>
@@ -45,9 +46,14 @@ struct Plant {
 // sheet. Book 'c' also holds Z1 = 9, A40 = 40, the tables tX (H1:H4, column V = 1..3) and tW (J40:J43, column
 // W = 10..30) on Sheet3, Sheet5!A1 = 3, and the names nX = Sheet3!A2, nA = Sheet3!A1, nZ = Sheet3!Z1,
 // nB = Sheet3!A40 and nY = Sheet5!A1. Its plants: formulas between two readers of Sheet3 at a given distance along
-// Sheet1 columns and Sheet2 rows (R01-R33); readers through names and tables, which recalculate but bracket nothing,
-// and a dependent, on Sheet4 (R34-R48); a row bracket of two Sheet3!A2 readers and a formula reading nothing on
-// Sheet5 (R49-R52).
+// Sheet1 columns and Sheet2 rows (R01-R33); a reader through a name or table beside a reader through another one or
+// a static one, which bracket nothing, and a dependent, on Sheet4 (R34-R48); a row bracket of two Sheet3!A2 readers
+// and a formula reading nothing on Sheet5 (R49-R52).
+//
+// Book 'd' edits Sheet3 and adds to book 'c' the table tQ (P1:Q4 on Sheet3, columns v = 1..3 and w = 100..300) and the
+// names of `kPairNames`. Its plants are pairs of readers with the formulas between them: pairs through one object on
+// Sheet1 and Sheet2, pairs through two on Sheet4, and readers naming several objects on Sheet5. Books 'e' and 'f' are
+// book 'd' with other plants: readers of the names cA and cB of one cycle, cA's first in 'e' and cB's first in 'f'.
 constexpr Plant kPlants[] = {
     {"P01", 'a', 1, "G1", "4*1", 4},
     {"P02", 'a', 1, "G30", "5*1", 5},
@@ -129,7 +135,116 @@ constexpr Plant kPlants[] = {
     {"R50", 'c', 5, "C3", "151*1", 151},
     {"R51", 'c', 5, "D3", "Sheet3!A2*8", 16},
     {"R52", 'c', 5, "B6", "152*1", 152},
+    {"one name first", 'd', 1, "B1", "nX*1", 2},
+    {"one name between", 'd', 1, "B2", "201*1", 201},
+    {"one name second", 'd', 1, "B3", "nX*2", 4},
+    {"one table column first", 'd', 1, "G1", "SUM(tQ[v])*1", 6},
+    {"one table column between", 'd', 1, "G2", "202*1", 202},
+    {"one table column second", 'd', 1, "G3", "SUM(tQ[v])*2", 12},
+    {"two columns of a table first", 'd', 1, "L1", "SUM(tQ[v])*1", 6},
+    {"two columns of a table between", 'd', 1, "L2", "203*1", 203},
+    {"two columns of a table second", 'd', 1, "L3", "SUM(tQ[w])*1", 600},
+    {"LET over a name first", 'd', 1, "Q1", "_xlfn.LET(_xlpm.a,nX,_xlpm.a*1)", 2},
+    {"LET over a name between", 'd', 1, "Q2", "204*1", 204},
+    {"LET over a name second", 'd', 1, "Q3", "_xlfn.LET(_xlpm.a,nX,_xlpm.a*2)", 4},
+    {"LET beside its name first", 'd', 1, "V1", "_xlfn.LET(_xlpm.a,nX,_xlpm.a*1)", 2},
+    {"LET beside its name between", 'd', 1, "V2", "205*1", 205},
+    {"LET beside its name second", 'd', 1, "V3", "nX*1", 2},
+    {"one named LAMBDA first", 'd', 1, "AA1", "fL(1)", 6},
+    {"one named LAMBDA between", 'd', 1, "AA2", "206*1", 206},
+    {"one named LAMBDA second", 'd', 1, "AA3", "fL(2)", 7},
+    {"name over a name over a table first", 'd', 1, "AF1", "SUM(nU)*1", 6},
+    {"name over a name over a table between", 'd', 1, "AF2", "207*1", 207},
+    {"name over a name over a table second", 'd', 1, "AF3", "SUM(nU)*2", 12},
+    {"one name three apart first", 'd', 1, "AK1", "nX*1", 2},
+    {"one name three apart between 2", 'd', 1, "AK2", "208*1", 208},
+    {"one name three apart between 3", 'd', 1, "AK3", "209*1", 209},
+    {"one name three apart second", 'd', 1, "AK4", "nX*2", 4},
+    {"one name along a row first", 'd', 2, "B2", "nX*1", 2},
+    {"one name along a row between", 'd', 2, "C2", "210*1", 210},
+    {"one name along a row second", 'd', 2, "D2", "nX*2", 4},
+    {"two names first", 'd', 4, "B1", "nX*1", 2},
+    {"two names between", 'd', 4, "B2", "211*1", 211},
+    {"two names second", 'd', 4, "B3", "nB*1", 40},
+    {"two names over a cell first", 'd', 4, "G1", "nX*1", 2},
+    {"two names over a cell between", 'd', 4, "G2", "212*1", 212},
+    {"two names over a cell second", 'd', 4, "G3", "nSame*1", 2},
+    {"name over a table beside the table first", 'd', 4, "L1", "SUM(nT)*1", 6},
+    {"name over a table beside the table between", 'd', 4, "L2", "213*1", 213},
+    {"name over a table beside the table second", 'd', 4, "L3", "SUM(tQ[v])*1", 6},
+    {"static beside a name first", 'd', 4, "Q1", "Sheet3!A5*1", 5},
+    {"static beside a name between", 'd', 4, "Q2", "214*1", 214},
+    {"static beside a name second", 'd', 4, "Q3", "nX*1", 2},
+    {"named LAMBDA beside its name first", 'd', 4, "V1", "gL(1)", 3},
+    {"named LAMBDA beside its name between", 'd', 4, "V2", "215*1", 215},
+    {"named LAMBDA beside its name second", 'd', 4, "V3", "nX*1", 2},
+    {"one name four apart first", 'd', 4, "AA1", "nX*1", 2},
+    {"one name four apart between", 'd', 4, "AA3", "216*1", 216},
+    {"one name four apart second", 'd', 4, "AA5", "nX*2", 4},
+    {"spill anchor", 'd', 4, "AD1", "Sheet3!A1:A3*1", 1},
+    {"one name of a spill area first", 'd', 4, "AI1", "COUNT(nH)*0+7", 7},
+    {"one name of a spill area between", 'd', 4, "AI2", "217*1", 217},
+    {"one name of a spill area second", 'd', 4, "AI3", "COUNT(nH)*0+8", 8},
+    {"shared name off the sheet first", 'd', 5, "C1", "nY+nX", 5},
+    {"shared name off the sheet between", 'd', 5, "C2", "218*1", 218},
+    {"shared name off the sheet second", 'd', 5, "C3", "nY+nB", 43},
+    {"two names beside the first first", 'd', 5, "H1", "nX+nB", 42},
+    {"two names beside the first between", 'd', 5, "H2", "219*1", 219},
+    {"two names beside the first second", 'd', 5, "H3", "nX*1", 2},
+    {"two names beside the second first", 'd', 5, "M1", "nX+nB", 42},
+    {"two names beside the second between", 'd', 5, "M2", "220*1", 220},
+    {"two names beside the second second", 'd', 5, "M3", "nB*1", 40},
+    {"cyclic name reaching the sheet first", 'd', 5, "R1", "IFERROR(cB,5)*1", 5},
+    {"cyclic name reaching the sheet between", 'd', 5, "R2", "221*1", 221},
+    {"cyclic name reaching the sheet second", 'd', 5, "R3", "IFERROR(cB,5)*2", 10},
+    {"cyclic name off the sheet first", 'd', 5, "W1", "IFERROR(cC,5)+nX", 7},
+    {"cyclic name off the sheet between", 'd', 5, "W2", "222*1", 222},
+    {"cyclic name off the sheet second", 'd', 5, "W3", "IFERROR(cC,5)+nB", 45},
+    {"e cA first", 'e', 1, "B1", "IFERROR(cA,5)*1", 5},
+    {"e cA between", 'e', 1, "B2", "231*1", 231},
+    {"e cA second", 'e', 1, "B3", "IFERROR(cA,5)*2", 10},
+    {"e cB first", 'e', 1, "G1", "IFERROR(cB,5)*1", 5},
+    {"e cB between", 'e', 1, "G2", "232*1", 232},
+    {"e cB second", 'e', 1, "G3", "IFERROR(cB,5)*2", 10},
+    {"f cB first", 'f', 1, "B1", "IFERROR(cB,5)*1", 5},
+    {"f cB between", 'f', 1, "B2", "233*1", 233},
+    {"f cB second", 'f', 1, "B3", "IFERROR(cB,5)*2", 10},
+    {"f cA first", 'f', 1, "G1", "IFERROR(cA,5)*1", 5},
+    {"f cA between", 'f', 1, "G2", "234*1", 234},
+    {"f cA second", 'f', 1, "G3", "IFERROR(cA,5)*2", 10},
 };
+
+// Book 'd' names beyond book 'c''s, in file spelling.
+constexpr const char* kPairNames =
+    "<definedName name=\"nSame\">Sheet3!$A$2</definedName><definedName name=\"nT\">tQ[v]</definedName>"
+    "<definedName name=\"nU\">nT</definedName><definedName name=\"nH\">_xlfn.ANCHORARRAY(Sheet4!$AD$1)</definedName>"
+    "<definedName name=\"fL\">_xlfn.LAMBDA(_xlpm.x,_xlpm.x+Sheet3!$A$5)</definedName>"
+    "<definedName name=\"gL\">_xlfn.LAMBDA(_xlpm.x,_xlpm.x+nX)</definedName>"
+    "<definedName name=\"cA\">cB+nX</definedName><definedName name=\"cB\">cA</definedName>"
+    "<definedName name=\"cC\">cD</definedName><definedName name=\"cD\">cC</definedName>";
+
+bool HasTables(char book) {
+  return book >= 'c';
+}
+
+// A table on Sheet3 with three data rows; `first` holds each column's first value, the next two its multiples.
+struct TablePlant {
+  const char* name;
+  const char* ref;
+  std::vector<std::tuple<const char*, const char*, int>> columns;  // header cell, name, first value
+};
+
+std::vector<TablePlant> TablesOf(char book) {
+  std::vector<TablePlant> tables;
+  if (HasTables(book)) {
+    tables.push_back({"tX", "H1:H4", {{"H1", "V", 1}}});
+    tables.push_back({"tW", "J40:J43", {{"J40", "W", 10}}});
+  }
+  if (book >= 'd') {
+    tables.push_back({"tQ", "P1:Q4", {{"P1", "v", 1}, {"Q1", "w", 100}}});
+  }
+  return tables;
+}
 
 int EditedSheet(char book) {
   return book == 'a' ? 1 : 3;
@@ -162,30 +277,38 @@ std::string SheetXml(char book, int sheet) {
     put("E2", "<v>5</v>");
     put("E20", "<v>7</v>");
   }
-  const bool tables = book == 'c' && sheet == 3;
-  if (tables) {
+  const std::vector<TablePlant> tables = sheet == 3 ? TablesOf(book) : std::vector<TablePlant>{};
+  if (!tables.empty()) {
     put("Z1", "<v>9</v>");
     put("A40", "<v>40</v>");
-    for (const auto& [head, column, first] : {std::tuple<const char*, const char*, int>{"H1", "V", 1},
-                                              std::tuple<const char*, const char*, int>{"J40", "W", 10}}) {
-      cells[{RowOf(head), ColOf(head)}] =
-          "<c r=\"" + std::string(head) + "\" t=\"inlineStr\"><is><t>" + column + "</t></is></c>";
-      for (int i = 1; i <= 3; ++i) {
-        const std::string ref = std::string(1, head[0]) + std::to_string(RowOf(head) + 1U + i);
-        put(ref.c_str(), "<v>" + std::to_string(first * i) + "</v>");
+    for (const TablePlant& table : tables) {
+      for (const auto& [head, column, first] : table.columns) {
+        cells[{RowOf(head), ColOf(head)}] =
+            "<c r=\"" + std::string(head) + "\" t=\"inlineStr\"><is><t>" + column + "</t></is></c>";
+        for (int i = 1; i <= 3; ++i) {
+          const std::string ref = std::string(1, head[0]) + std::to_string(RowOf(head) + 1U + i);
+          put(ref.c_str(), "<v>" + std::to_string(first * i) + "</v>");
+        }
       }
     }
   }
   if (book == 'c' && sheet == 1) {
     put("F12", "<v>500</v>");
   }
-  if (book == 'c' && sheet == 5) {
+  if (HasTables(book) && sheet == 5) {
     put("A1", "<v>3</v>");
   }
   for (const Plant& p : kPlants) {
     if (p.book == book && p.sheet == sheet) {
       put(p.cell, "<f>" + std::string(p.formula) + "</f><v>999</v>");
     }
+  }
+  if (book == 'd' && sheet == 4) {
+    // The anchor of the area nH names is a dynamic array over three rows.
+    cells[{RowOf("AD1"), ColOf("AD1")}] =
+        "<c r=\"AD1\" cm=\"1\"><f t=\"array\" ref=\"AD1:AD3\">Sheet3!A1:A3*1</f><v>999</v></c>";
+    put("AD2", "<v>999</v>");
+    put("AD3", "<v>999</v>");
   }
   std::string out =
       "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
@@ -201,8 +324,12 @@ std::string SheetXml(char book, int sheet) {
   }
   out += open_row == UINT32_MAX ? "" : "</row>";
   out += "</sheetData>";
-  if (tables) {
-    out += "<tableParts count=\"2\"><tablePart r:id=\"rId1\"/><tablePart r:id=\"rId2\"/></tableParts>";
+  if (!tables.empty()) {
+    out += "<tableParts count=\"" + std::to_string(tables.size()) + "\">";
+    for (std::size_t i = 1; i <= tables.size(); ++i) {
+      out += "<tablePart r:id=\"rId" + std::to_string(i) + "\"/>";
+    }
+    out += "</tableParts>";
   }
   return out + "</worksheet>";
 }
@@ -229,30 +356,46 @@ Workbook LoadBook(char book) {
   }
   std::vector<std::pair<std::string, std::string>> parts;
   std::string names;
-  if (book == 'c') {
+  if (HasTables(book)) {
     const std::string table_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml";
     std::string sheet_rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">";
     int id = 0;
-    for (const auto& [name, ref, column] : {std::tuple<const char*, const char*, const char*>{"tX", "H1:H4", "V"},
-                                            std::tuple<const char*, const char*, const char*>{"tW", "J40:J43", "W"}}) {
+    for (const TablePlant& table : TablesOf(book)) {
+      const std::string name = table.name;
+      const std::string ref = table.ref;
       const std::string n = std::to_string(++id);
       types += "<Override PartName=\"/xl/tables/table" + n + ".xml\" ContentType=\"" + table_type + "\"/>";
       sheet_rels += "<Relationship Id=\"rId" + n +
                     "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/table\" "
                     "Target=\"../tables/table" +
                     n + ".xml\"/>";
-      parts.emplace_back(
-          "xl/tables/table" + n + ".xml",
-          "<table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" id=\"" + n + "\" name=\"" + name +
-              "\" displayName=\"" + name + "\" ref=\"" + ref + "\" totalsRowShown=\"0\"><autoFilter ref=\"" + ref +
-              "\"/><tableColumns count=\"1\"><tableColumn id=\"1\" name=\"" + column + "\"/></tableColumns></table>");
+      std::string body = "<table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" id=\"" + n +
+                         "\" name=\"" + name + "\" displayName=\"" + name + "\" ref=\"" + ref +
+                         "\" totalsRowShown=\"0\"><autoFilter ref=\"" + ref + "\"/><tableColumns count=\"" +
+                         std::to_string(table.columns.size()) + "\">";
+      int column_id = 0;
+      for (const auto& column : table.columns) {
+        body += "<tableColumn id=\"" + std::to_string(++column_id) + "\" name=\"" + std::get<1>(column) + "\"/>";
+      }
+      parts.emplace_back("xl/tables/table" + n + ".xml", body + "</tableColumns></table>");
     }
     parts.emplace_back("xl/worksheets/_rels/sheet3.xml.rels", sheet_rels + "</Relationships>");
     names =
         "<definedNames><definedName name=\"nX\">Sheet3!$A$2</definedName>"
         "<definedName name=\"nA\">Sheet3!$A$1</definedName><definedName name=\"nZ\">Sheet3!$Z$1</definedName>"
         "<definedName name=\"nB\">Sheet3!$A$40</definedName>"
-        "<definedName name=\"nY\">Sheet5!$A$1</definedName></definedNames>";
+        "<definedName name=\"nY\">Sheet5!$A$1</definedName>" +
+        std::string(book >= 'd' ? kPairNames : "") + "</definedNames>";
+  }
+  if (book == 'd') {
+    types +=
+        "<Override PartName=\"/xl/metadata.xml\" "
+        "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml\"/>";
+    rels +=
+        "<Relationship Id=\"rId99\" "
+        "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata\" "
+        "Target=\"metadata.xml\"/>";
+    parts.emplace_back("xl/metadata.xml", std::string(test::kDynamicArrayMetadataXml));
   }
   types += "</Types>";
   rels += "</Relationships>";
@@ -330,13 +473,29 @@ std::vector<std::string_view> KeptByEdit() {
   return {"R11", "R14", "R21", "R22", "R28", "R35", "R38", "R41", "R48", "R52"};
 }
 
+// The book 'd' formulas no edit of Sheet3 reaches: between readers through two objects, readers of one name four apart,
+// and readers of a name of a spill area on another sheet. The last two lie between readers that share only a name off
+// the edited sheet. The Sheet5 pairs, those over names defined in a cycle included, state the engine's rule, not an
+// Excel observation.
+std::vector<std::string_view> KeptPairs() {
+  return {"two names between",
+          "two names over a cell between",
+          "name over a table beside the table between",
+          "static beside a name between",
+          "named LAMBDA beside its name between",
+          "one name four apart between",
+          "one name of a spill area between",
+          "shared name off the sheet between",
+          "cyclic name off the sheet between"};
+}
+
 void Recalc(Workbook& wb) {
   const auto done = wb.recalc(eval::default_registry());
   EXPECT_TRUE(static_cast<bool>(done)) << (done ? "" : done.error().message);
 }
 
 TEST(StructuralEditRecalcScope, OpenKeepsEveryPlantedCache) {
-  for (const char book : {'a', 'b', 'c'}) {
+  for (const char book : {'a', 'b', 'c', 'd', 'e', 'f'}) {
     Workbook wb = LoadBook(book);
     Recalc(wb);
     for (const Plant& p : kPlants) {
@@ -463,6 +622,39 @@ TEST(StructuralEditRecalcScope, DeleteRowRecalculatesFormulasBetweenNearbyReader
   ASSERT_TRUE(static_cast<bool>(wb.delete_rows(2, 9, 1)));
   Recalc(wb);
   ExpectOutcomes(wb, 'c', InPlaceOutcomes('c', KeptByEdit(), false));
+}
+
+TEST(StructuralEditRecalcScope, InsertRowsRecalculatesFormulasBetweenReadersOfOneNameOrTable) {
+  Workbook wb = LoadBook('d');
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(2, 9, 3)));
+  Recalc(wb);
+  ExpectOutcomes(wb, 'd', InPlaceOutcomes('d', KeptPairs(), false));
+  EXPECT_EQ(Read(wb, 4, "AD3"), 3.0);  // the area nH names is spilled
+}
+
+TEST(StructuralEditRecalcScope, InsertColumnRecalculatesFormulasBetweenReadersOfOneNameOrTable) {
+  Workbook wb = LoadBook('d');
+  ASSERT_TRUE(static_cast<bool>(wb.insert_cols(2, 2, 1)));
+  Recalc(wb);
+  ExpectOutcomes(wb, 'd', InPlaceOutcomes('d', KeptPairs(), false));
+}
+
+TEST(StructuralEditRecalcScope, DeleteRowRecalculatesFormulasBetweenReadersOfOneNameOrTable) {
+  Workbook wb = LoadBook('d');
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(2, 9, 1)));
+  Recalc(wb);
+  ExpectOutcomes(wb, 'd', InPlaceOutcomes('d', KeptPairs(), false));
+}
+
+// The engine's rule, not an Excel observation: a name reaches the edited sheet when any chain of bodies from it does,
+// whichever member of a cycle is read first.
+TEST(StructuralEditRecalcScope, NamesOfACycleBracketWhicheverIsReadFirst) {
+  for (const char book : {'e', 'f'}) {
+    Workbook wb = LoadBook(book);
+    ASSERT_TRUE(static_cast<bool>(wb.insert_rows(2, 9, 3)));
+    Recalc(wb);
+    ExpectOutcomes(wb, book, InPlaceOutcomes(book, {}, false));
+  }
 }
 
 TEST(StructuralEditRecalcScope, ValueEditRecalculatesOnlyItsReaders) {

@@ -9,12 +9,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "sheet_metadata.h"
 
 namespace formulon {
 
 class Workbook;
+struct DefinedName;
 struct TableMetadata;
 
 namespace parser {
@@ -35,6 +37,18 @@ bool references_translate(const parser::AstNode& root, std::optional<std::uint16
 /// names, structured references, 3-D and external references to other paths.
 bool references_sheet(const parser::AstNode& root, std::optional<std::uint16_t> formula_sheet, std::size_t sheet,
                       const Workbook& workbook);
+
+/// A defined name or a table; exactly one pointer is set.
+struct NamedObject {
+  const DefinedName* name = nullptr;
+  const TableMetadata* table = nullptr;
+};
+
+/// Appends to `out` every defined name and table the text of `root` itself names, resolved from `scope_sheet`; a
+/// repeated one repeats. A name's body is not entered, a LET or LAMBDA binding is not a defined name, and a
+/// structured reference without a table name is skipped. Needs an open `ScopedEvalProfile`.
+void append_named_objects(const parser::AstNode& root, std::uint16_t scope_sheet, const Workbook& workbook,
+                          std::vector<NamedObject>& out);
 
 /// Whether `edit` on `edited_sheet` changes `table`'s rectangle other than by translating it.
 bool table_reshaped(const TableMetadata& table, std::size_t edited_sheet, const StructuralEdit& edit);

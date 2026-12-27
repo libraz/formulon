@@ -39,6 +39,11 @@ const char* resolve_builtin_function_name(std::string_view name, ExcelHost host)
 /// which the caller must have opened (entry opens the book's).
 const char* resolve_builtin_function_name(std::string_view name);
 
+/// Whether a call spelled `name`, storage prefix allowed, may call a LET,
+/// LAMBDA or defined name: a built-in's spelling always calls the built-in.
+/// Judged on the host of the open `ScopedEvalProfile`.
+bool call_binds_name(std::string_view name);
+
 /// The spelling formula entry gives a call of `name` on the host of the open
 /// `ScopedEvalProfile`: the built-in's canonical name, or the name Excel
 /// stores for a localised spelling the host also takes in invariant text

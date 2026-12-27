@@ -7,7 +7,11 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
+#include "defined_name.h"
+#include "eval/eval_profile_scope.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
@@ -104,6 +108,47 @@ TEST_F(StructuralEditShape, TableRectangles) {
   table.sheet_index = 0U;
   table.ref = "";
   EXPECT_TRUE(table_reshaped(table, 0U, edit));
+}
+
+TEST_F(StructuralEditShape, NamedObjectsAreThoseTheTextItselfNames) {
+  TableMetadata table;
+  table.id = 1U;
+  table.name = "Sales";
+  table.display_name = "Sales";
+  table.ref = "A1:A3";
+  table.columns.push_back(TableColumn(1U, "v", "", "", ""));
+  ASSERT_TRUE(static_cast<bool>(wb_.add_table(table)));
+  for (const auto& [name, body] : {std::pair<const char*, const char*>{"base", "Sheet1!$C$2"},
+                                   std::pair<const char*, const char*>{"outer", "base+1"},
+                                   std::pair<const char*, const char*>{"twice", "LAMBDA(x,x*base)"}}) {
+    ASSERT_TRUE(static_cast<bool>(wb_.set_defined_name(name, body))) << name;
+  }
+  const auto named = [this](const char* formula) {
+    Arena arena;
+    parser::Parser parser(formula, arena);
+    const parser::AstNode* root = parser.parse();
+    EXPECT_NE(root, nullptr) << formula;
+    std::vector<NamedObject> objects;
+    const ScopedEvalProfile profile_scope(wb_.excel_profile(), wb_.text_index_unit());
+    if (root != nullptr) {
+      append_named_objects(*root, 1U, wb_, objects);
+    }
+    std::string out;
+    for (const NamedObject& object : objects) {
+      out += (object.name != nullptr ? object.name->name : object.table->name) + ";";
+    }
+    return out;
+  };
+  EXPECT_EQ(named("base+BASE"), "base;base;");
+  EXPECT_EQ(named("outer*2"), "outer;");
+  EXPECT_EQ(named("twice(outer)"), "twice;outer;");
+  EXPECT_EQ(named("SUM(Sales[v])+Sheet1!C2"), "Sales;");
+  EXPECT_EQ(named("Sheet1!base+[0]!outer"), "base;outer;");
+  EXPECT_EQ(named("LET(a,base,a+1)"), "base;");
+  // A binding shadows a defined name of its spelling from the next binding on, calls included.
+  EXPECT_EQ(named("LET(base,base,base+1)"), "base;");
+  EXPECT_EQ(named("LET(twice,LAMBDA(outer,outer),twice(1))+outer"), "outer;");
+  EXPECT_EQ(named("missing+Sheet2!C2"), "");
 }
 
 }  // namespace
