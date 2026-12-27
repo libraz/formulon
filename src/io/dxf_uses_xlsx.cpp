@@ -20,6 +20,7 @@
 #include "io/ooxml/emission_plan.h"
 #include "io/passthrough_part_index.h"
 #include "io/writer_common.h"
+#include "io/xml_utils.h"
 #include "passthrough_part.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
@@ -232,7 +233,7 @@ bool ExtensionStylesMayIndexMainTable(std::string_view ext) {
       const std::string_view tag = ext.substr(at, tag_end == std::string_view::npos ? tag_end : tag_end - at);
       for (std::size_t attr = tag.find("dxfId"); attr != std::string_view::npos; attr = tag.find("dxfId", attr + 1U)) {
         const char before = tag[attr - 1U];
-        if (before == ' ' || before == '\t' || before == '\r' || before == '\n') {
+        if (is_xml_space(before)) {
           return true;
         }
       }

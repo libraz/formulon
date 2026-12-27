@@ -27,6 +27,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
+#include "utils/strings.h"
 
 namespace formulon::io {
 
@@ -106,10 +107,6 @@ Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::u
 }
 
 namespace {
-
-bool IsVmlSpace(char ch) {
-  return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
-}
 
 /// Each `xmlns:<prefix>="<uri>"` of `vml` in text order.
 template <typename Fn>
@@ -233,7 +230,7 @@ std::string canonical_vml_prefixes(std::string_view vml) {
     }
     out.append(vml.substr(lt, i - lt));
     std::size_t name_end = i;
-    while (name_end < vml.size() && !IsVmlSpace(vml[name_end]) && vml[name_end] != '>' && vml[name_end] != '/') {
+    while (name_end < vml.size() && !is_xml_space(vml[name_end]) && vml[name_end] != '>' && vml[name_end] != '/') {
       ++name_end;
     }
     append_name(vml.substr(i, name_end - i));
@@ -245,12 +242,12 @@ std::string canonical_vml_prefixes(std::string_view vml) {
         const std::size_t stop = close == std::string_view::npos ? vml.size() : close + 1U;
         out.append(vml.substr(i, stop - i));
         i = stop;
-      } else if (IsVmlSpace(ch) || ch == '/' || ch == '=') {
+      } else if (is_xml_space(ch) || ch == '/' || ch == '=') {
         out.push_back(ch);
         ++i;
       } else {
         std::size_t end = i;
-        while (end < vml.size() && !IsVmlSpace(vml[end]) && vml[end] != '=' && vml[end] != '>' && vml[end] != '/') {
+        while (end < vml.size() && !is_xml_space(vml[end]) && vml[end] != '=' && vml[end] != '>' && vml[end] != '/') {
           ++end;
         }
         append_name(vml.substr(i, end - i));
@@ -317,7 +314,7 @@ bool ParseInt(std::string_view text, std::int64_t& out) {
   }
   std::int64_t value = 0;
   for (const char ch : text) {
-    if (ch < '0' || ch > '9') {
+    if (!strings::is_ascii_digit(ch)) {
       return false;
     }
     value = value * 10 + (ch - '0');

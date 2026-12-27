@@ -753,7 +753,7 @@ void DecodeXmlInto(std::string_view src, std::string* out, XmlNormalization norm
         ok = ent.size() > 1;
         for (std::size_t j = 1; j < ent.size() && ok; ++j) {
           const char d = ent[j];
-          if (d < '0' || d > '9') {
+          if (!strings::is_ascii_digit(d)) {
             ok = false;
             break;
           }

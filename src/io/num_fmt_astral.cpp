@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "utils/strings.h"
 #include "utils/text_ops.h"
 
 namespace formulon::io {
@@ -28,19 +29,6 @@ std::optional<std::uint32_t> SurrogateAt(std::string_view s, std::size_t i) {
   return 0xD000U | ((b1 & 0x3FU) << 6U) | (b2 & 0x3FU);
 }
 
-int HexDigit(char c) {
-  if (c >= '0' && c <= '9') {
-    return c - '0';
-  }
-  if (c >= 'a' && c <= 'f') {
-    return c - 'a' + 10;
-  }
-  if (c >= 'A' && c <= 'F') {
-    return c - 'A' + 10;
-  }
-  return -1;
-}
-
 // The unit of an `_xHHHH_` escape at `i`.
 std::optional<std::uint32_t> EscapeAt(std::string_view s, std::size_t i) {
   if (i + 7U > s.size() || s[i] != '_' || s[i + 1U] != 'x' || s[i + 6U] != '_') {
@@ -48,7 +36,7 @@ std::optional<std::uint32_t> EscapeAt(std::string_view s, std::size_t i) {
   }
   std::uint32_t unit = 0;
   for (std::size_t k = 2; k < 6U; ++k) {
-    const int d = HexDigit(s[i + k]);
+    const int d = strings::hex_digit_value(s[i + k]);
     if (d < 0) {
       return std::nullopt;
     }

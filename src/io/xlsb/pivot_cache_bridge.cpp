@@ -132,7 +132,7 @@ std::optional<std::uint32_t> ParseUnsigned(std::string_view text, std::uint32_t 
   }
   std::uint64_t value = 0;
   for (const char c : text) {
-    if (c < '0' || c > '9') {
+    if (!strings::is_ascii_digit(c)) {
       return std::nullopt;
     }
     value = value * 10U + static_cast<std::uint64_t>(c - '0');

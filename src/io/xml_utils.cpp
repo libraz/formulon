@@ -172,7 +172,7 @@ std::int32_t parse_xml_i32_attr(const pugi::xml_attribute& attr, std::int32_t de
 
 std::optional<std::int64_t> parse_xml_i64(const char* raw) {
   // strtoll alone would also skip leading whitespace, which Excel refuses.
-  if (raw == nullptr || (*raw != '+' && *raw != '-' && (*raw < '0' || *raw > '9'))) {
+  if (raw == nullptr || (*raw != '+' && *raw != '-' && !strings::is_ascii_digit(*raw))) {
     return std::nullopt;
   }
   errno = 0;

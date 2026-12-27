@@ -28,6 +28,7 @@
 #include "utils/arena.h"
 #include "utils/resource_budget.h"
 #include "utils/status_macros.h"
+#include "utils/strings.h"
 #include "utils/structured_log.h"
 #include "utils/xsd_bool.h"
 
@@ -132,7 +133,7 @@ std::uint32_t DxfAttr(const Attrs& attrs, std::string_view name) {
   }
   std::uint32_t parsed = 0;
   for (const char c : *value) {
-    if (c < '0' || c > '9' || parsed > 0x0FFFFFFFU) {
+    if (!strings::is_ascii_digit(c) || parsed > 0x0FFFFFFFU) {
       return kNoDxf;
     }
     parsed = parsed * 10U + static_cast<std::uint32_t>(c - '0');
