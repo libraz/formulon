@@ -22,6 +22,7 @@
 
 #include "auto_filter.h"
 #include "cell.h"
+#include "cf/cf_rule_traits.h"
 #include "cf/cf_types.h"
 #include "defined_name.h"
 #include "eval/array_context.h"
@@ -617,12 +618,7 @@ std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vect
     }
     for (const cf::ConditionalFormat& conditional_format : sheet.conditional_formats()) {
       for (const cf::CFRule& rule : conditional_format.rules) {
-        if (rule.formula1.has_value()) {
-          scan(*rule.formula1);
-        }
-        if (rule.formula2.has_value()) {
-          scan(*rule.formula2);
-        }
+        cf::for_each_rule_formula(rule, scan);
       }
     }
     for (const DataValidation& validation : sheet.validations()) {

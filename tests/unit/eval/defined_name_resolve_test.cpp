@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "calc_settings.h"
+#include "cf/cf_types.h"
 #include "defined_name.h"
 #include "eval/eval_context.h"
 #include "eval/eval_state.h"
@@ -410,6 +411,41 @@ TEST(DefinedNameResolve, RemovedSheetPromotesTheLocalsAUnionBodyReaches) {
   };
   EXPECT_TRUE(book_scoped("LocalA"));
   EXPECT_TRUE(book_scoped("LocalB"));
+}
+
+// A conditional format threshold that names a removed sheet's local keeps it, as a rule formula does.
+TEST(DefinedNameResolve, RemovedSheetPromotesALocalAConditionalFormatThresholdNames) {
+  for (const bool in_threshold : {false, true}) {
+    Workbook wb = Workbook::create_empty();
+    wb.add_sheet("Sheet1");
+    wb.add_sheet("Sheet2");
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("Limit", "Sheet2!$A$1", 1)));
+    cf::ConditionalFormat format;
+    cf::CFCellRange range;
+    range.first = CellAddress{0U, 0U};
+    range.last = CellAddress{2U, 0U};
+    format.sqref.push_back(range);
+    cf::CFRule rule;
+    rule.priority = 1;
+    if (in_threshold) {
+      rule.type = cf::RuleType::DataBar;
+      cf::DataBarSpec bar;
+      bar.min = cf::CfValueObject{cf::CfvoType::Min, "", true};
+      bar.max = cf::CfValueObject{cf::CfvoType::Formula, "Sheet2!Limit", true};
+      rule.data_bar = std::move(bar);
+    } else {
+      rule.type = cf::RuleType::Expression;
+      rule.formula1 = "A1>Sheet2!Limit";
+    }
+    format.rules.push_back(std::move(rule));
+    wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+
+    ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(1U)));
+    SCOPED_TRACE(in_threshold ? "threshold" : "rule formula");
+    EXPECT_TRUE(std::any_of(wb.defined_names().begin(), wb.defined_names().end(), [](const DefinedName& entry) {
+      return entry.name == "Limit" && entry.local_sheet_id == -1;
+    }));
+  }
 }
 
 // (c') The same sheet-scoped name resolves on its owning sheet.
