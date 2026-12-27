@@ -277,6 +277,10 @@ test('tab colour round-trips and clears', () => {
     assert.equal(wb.getTabColor(0), null);
     wb.setTabColor(0, { kind: kColorNone });
     assert.equal(wb.getTabColor(0), null);
+    for (const color of [{ argb: 0xffff0000 }, { kind: null, argb: 0xffff0000 }]) {
+      assert.throws(() => wb.setTabColor(0, color), { name: 'TypeError', message: /color\.kind is required$/ });
+    }
+    assert.equal(wb.getTabColor(0), null);
     assert.throws(() => wb.setTabColor(0), TypeError);
     assert.throws(() => wb.setTabColor(0, 'red'), TypeError);
   });
