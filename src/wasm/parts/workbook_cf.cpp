@@ -454,6 +454,11 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     if (reader.require_array(colors, "colorScale.colors")) {
       pull_color_array(reader, colors, "colorScale.colors", color_scale_colors);
     }
+    if (reader.ok() && color_scale_thresholds.size() != color_scale_colors.size()) {
+      reader.fail_invalid("colorScale", "must hold as many thresholds as colors",
+                          "thresholds=" + std::to_string(color_scale_thresholds.size()) +
+                              " colors=" + std::to_string(color_scale_colors.size()));
+    }
     rule.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();
     rule.color_scale_colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
     rule.color_scale_count = static_cast<uint32_t>(color_scale_thresholds.size());

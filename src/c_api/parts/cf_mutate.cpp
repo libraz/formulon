@@ -1018,7 +1018,8 @@ fm_status_t check_update_patch(const fm_cf_rule_patch_t& patch, const formulon::
     const std::size_t thresholds = cs.thresholds_op == FM_PATCH_OP_SET ? cs.thresholds_count : stored_thresholds;
     const std::size_t colors = cs.colors_op == FM_PATCH_OP_SET ? cs.colors_count : stored_colors;
     if (thresholds != colors) {
-      return invalid_argument("color_scale.thresholds and color_scale.colors must have the same count");
+      return invalid_argument("color_scale must hold as many thresholds as colors",
+                              "thresholds=" + std::to_string(thresholds) + " colors=" + std::to_string(colors));
     }
   }
   if (data_bar) {

@@ -90,9 +90,10 @@ Napi::Value ThrowStatus(Napi::Env env, fm_status_t rc);
 /// The engine-owned buffer as a `Uint8Array`, or the failure of `rc`; the buffer is released either way.
 Napi::Value SavedBytesOrThrow(Napi::Env env, fm_status_t rc, uint8_t* bytes, std::size_t len);
 
-/// Throws a `FormulonError` carrying `code` and `message` for a failure the
+/// Throws a `FormulonError` carrying `code`, `message` and `context` for a failure the
 /// binding detects before any C-ABI call; returns `env.Undefined()`.
-Napi::Value ThrowBindingStatus(Napi::Env env, fm_status_t code, const std::string& message);
+Napi::Value ThrowBindingStatus(Napi::Env env, fm_status_t code, const std::string& message,
+                               const std::string& context = std::string());
 
 /// Throws the `FormulonError` of a call on a disposed workbook
 /// (`BindingInvalidHandle`, "the workbook is disposed") and returns
@@ -422,6 +423,8 @@ class CheckedSpecReader final {
   void FailNull(const char* key);
   /// Records a TypeError for `key`: "is required".
   void FailRequired(const char* key);
+  /// Records an InvalidArgument FormulonError for `owner[key]`: "`constraint`", carrying `context`.
+  void FailInvalid(const Napi::Object& owner, const char* key, const char* constraint, const std::string& context);
   /// Records the refusal of the number `number` read for the integer field `key`: a non-integral value is a
   /// RangeError "must be an integer"; a negative one for a field whose smallest value is `min_value >= 0` is an
   /// InvalidArgument FormulonError "must not be negative"; any other value is a RangeError "is too large".

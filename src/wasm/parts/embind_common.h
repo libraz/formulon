@@ -253,6 +253,8 @@ class JsNarrowNumericReader {
   void fail_null(const char* field);
   /// Records a type error for `field` (it "is required").
   void fail_required(const char* field);
+  /// Records InvalidArgument for `field` (it "`constraint`"), carrying `context`.
+  void fail_invalid(const char* field, const char* constraint, const std::string& context);
   /// The own enumerable string keys of the object `owner` as a JS array; empty after a rejection.
   emscripten::val own_keys(const emscripten::val& owner, const char* field);
   uint32_t length(const emscripten::val& array, const char* field = nullptr);

@@ -160,6 +160,19 @@ void CheckedSpecReader::FailRequired(const char* key) {
   ReportFailure<Napi::TypeError>(key, "is required");
 }
 
+void CheckedSpecReader::FailInvalid(const Napi::Object& owner, const char* key, const char* constraint,
+                                    const std::string& context) {
+  if (failed_ || env_.IsExceptionPending()) {
+    failed_ = true;
+    return;
+  }
+  Enter(owner);
+  const std::string call = CurrentCallLabel();
+  const std::string path = formulon::binding::record_path(call, PathOf(key));
+  ThrowBindingStatus(env_, FM_STATUS_INVALID_ARGUMENT, LabelledMessage(call, path, constraint), context);
+  failed_ = true;
+}
+
 void CheckedSpecReader::ReportNegative(const char* key) {
   if (failed_ || env_.IsExceptionPending()) {
     failed_ = true;
@@ -795,11 +808,12 @@ Napi::Value SavedBytesOrThrow(Napi::Env env, fm_status_t rc, uint8_t* bytes, std
   return TakeSavedBytes(env, bytes, len);
 }
 
-Napi::Value ThrowBindingStatus(Napi::Env env, fm_status_t code, const std::string& message) {
+Napi::Value ThrowBindingStatus(Napi::Env env, fm_status_t code, const std::string& message,
+                               const std::string& context) {
   if (env.IsExceptionPending()) {
     return env.Undefined();
   }
-  return ThrowFormulonError(env, code, message.c_str(), "", env.Undefined());
+  return ThrowFormulonError(env, code, message.c_str(), context.c_str(), env.Undefined());
 }
 
 Napi::Value ThrowInvalidHandle(Napi::Env env) {

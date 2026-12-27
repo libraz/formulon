@@ -7291,7 +7291,11 @@ class Sheet(_NoCopy):
                 _require_sequence(color_scale.colors, "rule.color_scale.colors")
                 count = len(color_scale.thresholds)
                 if count != len(color_scale.colors):
-                    raise ValueError(_argument_message("rule.color_scale", "must hold as many thresholds as colors"))
+                    raise FormulonError(
+                        StatusCode.INVALID_ARGUMENT,
+                        _argument_message("rule.color_scale", "must hold as many thresholds as colors"),
+                        f"thresholds={count} colors={len(color_scale.colors)}",
+                    )
                 thresholds = scope.alloc(count * S.CFVO.size)
                 colors = scope.alloc(count * S.COLOR_SPEC.size)
                 for i, value in enumerate(color_scale.thresholds):
@@ -7556,8 +7560,6 @@ class Sheet(_NoCopy):
                 for key in ("thresholds", "colors"):
                     if key in fields:
                         _require_sequence(fields[key], f"color_scale.{key}")
-                if "thresholds" in fields and "colors" in fields and len(fields["thresholds"]) != len(fields["colors"]):
-                    raise ValueError(_argument_message("color_scale", "must hold as many thresholds as colors"))
                 if "thresholds" in fields:
                     count = len(fields["thresholds"])
                     thresholds = scope.alloc(count * S.CFVO.size)

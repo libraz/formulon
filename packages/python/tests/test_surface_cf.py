@@ -26,6 +26,7 @@ from formulon import (
     ComparisonOperator,
     ConditionalFormatInput,
     DxfInput,
+    InvalidArgumentError,
     NotFoundError,
     Workbook,
 )
@@ -442,6 +443,23 @@ class ConditionalFormatTests(unittest.TestCase):
                 index = 0 if "color_scale" in patch else 1
                 with self.subTest(patch=patch), self.assertRaises(TypeError):
                     ws.update_cf_rule(index, **patch)  # type: ignore[arg-type]
+            self.assertEqual(ws.list_cf_rules(), before)
+
+    def test_a_colour_scale_count_mismatch_is_an_invalid_argument_on_add_and_update(self) -> None:
+        cfvos = [CfValueObject(1, "0"), CfValueObject(1, "100")]
+        colors = [_rgb(255, 0, 0), _rgb(0, 255, 0)]
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            with self.assertRaises(InvalidArgumentError) as add:
+                ws.add_cf_rule(CfColorScaleRuleInput(ranges="A1:A3", color_scale=CfColorScaleInput(cfvos, colors[:1])))
+            self.assertIn("rule.color_scale must hold as many thresholds as colors", add.exception.message)
+            self.assertEqual(add.exception.context, "thresholds=2 colors=1")
+            self.assertEqual(ws.list_cf_rules(), [])
+            ws.add_cf_rule(CfColorScaleRuleInput(ranges="A1:A3", color_scale=CfColorScaleInput(cfvos, colors)))
+            before = ws.list_cf_rules()
+            with self.assertRaises(InvalidArgumentError) as update:
+                ws.update_cf_rule(0, color_scale={"colors": colors + [_rgb(0, 0, 255)]})
+            self.assertEqual(update.exception.context, "thresholds=2 colors=3")
             self.assertEqual(ws.list_cf_rules(), before)
 
     def test_update_color_scale_patch_keeps_the_omitted_key(self) -> None:

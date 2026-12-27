@@ -484,6 +484,14 @@ void JsNarrowNumericReader::fail_range(const char* field, const char* range) {
   fm_wasm_record_status_error(FM_STATUS_INVALID_ARGUMENT, message_.c_str(), name, nullptr);
 }
 
+void JsNarrowNumericReader::fail_invalid(const char* field, const char* constraint, const std::string& context) {
+  if (!message_.empty()) {
+    return;
+  }
+  message_ = binding::argument_message(operation_, path_of(field), constraint);
+  fm_wasm_record_status_error(FM_STATUS_INVALID_ARGUMENT, message_.c_str(), context.c_str(), nullptr);
+}
+
 void JsNarrowNumericReader::fail_null(const char* field) {
   reject_with(field, "must not be null", kArgumentErrorType);
 }

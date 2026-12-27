@@ -438,6 +438,11 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
         color_scale_colors.push_back(ReadColorSpec(reader, color, "colors[]"));
       }
     }
+    if (reader.ok() && color_scale_thresholds.size() != color_scale_colors.size()) {
+      reader.FailInvalid(v, "colorScale", "must hold as many thresholds as colors",
+                         "thresholds=" + std::to_string(color_scale_thresholds.size()) +
+                             " colors=" + std::to_string(color_scale_colors.size()));
+    }
     rule.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();
     rule.color_scale_colors = color_scale_colors.empty() ? nullptr : color_scale_colors.data();
     rule.color_scale_count = static_cast<uint32_t>(color_scale_thresholds.size());

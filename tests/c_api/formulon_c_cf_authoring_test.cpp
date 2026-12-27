@@ -1090,6 +1090,8 @@ TEST(FormulonCApiCfMutate, UpdateColorScaleNeedsMatchingThresholdAndColorCounts)
   three_colors.color_scale.colors_count = 3;
   EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, CfRuleIdAt(wb.handle, 0, 0).c_str(), &three_colors),
             FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "color_scale must hold as many thresholds as colors");
+  EXPECT_STREQ(fm_get_last_error_context(), "thresholds=2 colors=3");
   EXPECT_EQ(ReadRule(wb, 0).color_scale_count, 2U);
 }
 

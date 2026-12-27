@@ -706,6 +706,23 @@ describe('updateCfRule null restores the default of a clearable payload key', ()
       }
     });
   });
+
+  it('a colour scale with fewer colours than thresholds is refused before the engine', () => {
+    withSheet((ws) => {
+      const colorScale = { thresholds: [{ type: Cfvo.Min }, { type: Cfvo.Max }], colors: ['#FF0000'] };
+      assert.throws(
+        () => ws.addCfRule({ type: CfRuleType.ColorScale, ranges, colorScale }),
+        (e) => {
+          assert.equal(e.name, 'FormulonError', `expected a FormulonError, got ${e}`);
+          assert.equal(e.code, StatusCode.InvalidArgument);
+          assert.equal(e.message, 'Sheet.addCfRule rule.colorScale must hold as many thresholds as colors');
+          assert.equal(e.context, 'thresholds=2 colors=1');
+          return true;
+        },
+      );
+      assert.equal(ws.listCfRules().length, 0);
+    });
+  });
 });
 
 describe('the ooxml style tables overwrite a record in place', () => {
