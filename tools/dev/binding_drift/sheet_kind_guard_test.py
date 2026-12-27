@@ -120,6 +120,73 @@ class SheetKindGuardTest(unittest.TestCase):
                 (Path(tmp) / "parts" / "a.cpp").write_text(body % (GUARD % use), encoding="utf-8")
                 self.assertEqual(len(check_sheet_kind_guard(Path(tmp), entries)), expected, use)
 
+    def _helper_case(self, value_body: str, files: dict) -> list:
+        text = source().replace(GUARD % "kWorksheet", value_body)
+        with TemporaryDirectory() as tmp:
+            parts = Path(tmp) / "parts"
+            parts.mkdir()
+            (Path(tmp) / "generated").mkdir()
+            (parts / "a.cpp").write_text(text + files.pop("a.cpp", ""), encoding="utf-8")
+            for name, body in files.items():
+                (parts / name).write_text(body, encoding="utf-8")
+            return check_sheet_kind_guard(Path(tmp), ENTRIES)
+
+    _ROW_COL = (
+        "\nnamespace {\n// A row or column edit.\n"
+        "fm_status_t row_col_edit(fm_workbook_t* wb, std::size_t sheet_index, int first) {\n"
+        + GUARD % "kWorksheet"
+        + "  return 0;\n}\n}  // namespace\n"
+    )
+
+    def test_a_listed_helper_in_the_same_file_is_the_guard(self) -> None:
+        self.assertEqual(
+            self._helper_case("  return row_col_edit(wb, sheet_index, 1);\n", {"a.cpp": self._ROW_COL}), []
+        )
+
+    def test_a_static_or_template_helper_is_the_guard(self) -> None:
+        static = "static fm_status_t prepare_hyperlink(fm_workbook_t* wb, std::size_t sheet_index) {\n"
+        template = "template <typename Patch>\nfm_status_t patch_entry(const fm_workbook_t* wb, std::size_t sheet_index,\n    const Patch* patch) {\n"
+        for head, call in (
+            (static, "  if (auto rc = prepare_hyperlink(wb, sheet_index); rc != 0) return rc;\n"),
+            (template, "  if (auto rc = patch_entry(wb, sheet_index, patch); rc != 0) return rc;\n"),
+        ):
+            helper = "\n" + head + GUARD % "kWorksheet" + "  return 0;\n}\n"
+            self.assertEqual(self._helper_case(call, {"a.cpp": helper}), [], head)
+
+    def test_a_listed_helper_defined_in_one_other_file_is_the_guard(self) -> None:
+        other = (
+            "namespace formulon::c_api::parts {\n"
+            "fm_status_t pivot_table_edit(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {\n"
+            + GUARD % "kWorksheet"
+            + "  return 0;\n}\n}  // namespace formulon::c_api::parts\n"
+        )
+        call = "  return parts::pivot_table_edit(wb, sheet_index, 0);\n"
+        self.assertEqual(self._helper_case(call, {"pivot.cpp": other}), [])
+        self.assertEqual(len(self._helper_case(call, {"pivot.cpp": other, "pivot2.cpp": other})), 1)
+
+    def test_an_unlisted_helper_is_not_the_guard(self) -> None:
+        helper = self._ROW_COL.replace("row_col_edit", "row_col_shift")
+        problems = self._helper_case("  return row_col_shift(wb, sheet_index, 1);\n", {"a.cpp": helper})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("fm_sheet_get_value", problems[0])
+
+    def test_a_helper_named_only_in_a_comment_is_not_the_guard(self) -> None:
+        problems = self._helper_case(
+            "  // row_col_edit(wb, sheet_index, 1) is not used here\n  return 0;\n", {"a.cpp": self._ROW_COL}
+        )
+        self.assertEqual(len(problems), 1)
+
+    def test_a_helper_is_followed_one_level_only(self) -> None:
+        outer = "\nfm_status_t cell_shift_edit(fm_workbook_t* wb, std::size_t sheet_index) {\n  return row_col_edit(wb, sheet_index, 1);\n}\n"
+        problems = self._helper_case("  return cell_shift_edit(wb, sheet_index);\n", {"a.cpp": self._ROW_COL + outer})
+        self.assertEqual(len(problems), 1)
+
+    def test_an_entry_guarding_beside_its_helper_guards_twice(self) -> None:
+        call = GUARD % "kWorksheet" + "  return row_col_edit(wb, sheet_index, 1);\n"
+        problems = self._helper_case(call, {"a.cpp": self._ROW_COL})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("kWorksheet', 'kWorksheet", problems[0])
+
     def test_missing_body_fails(self) -> None:
         problems = run(source().replace("fm_sheet_get_merge_count", "fm_sheet_get_other"))
         self.assertEqual(len(problems), 1)

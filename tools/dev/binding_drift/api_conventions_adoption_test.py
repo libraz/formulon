@@ -345,6 +345,28 @@ class AdoptionLedgerRuleTest(BindingRuleTestBase):
         ctx = self._calculates_context("/** Sets a value. */\n", self._CALCULATES_BODY)
         self.assertEqual(self._calculates(ctx), ["doc"])
 
+    _CALCULATES_HELPER = (
+        "namespace {\n"
+        "fm_status_t row_col_edit(fm_workbook_t* wb, size_t sheet_index, const fm_value_t* v) {\n"
+        "  auto edit = parts::begin_counted_edit(wb);\n  apply(wb, v);\n"
+        "  return parts::finish_counted_edit(wb, edit);\n}\n}  // namespace\n"
+        'extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index, const fm_value_t* v) {\n'
+        "  return row_col_edit(wb, sheet_index, v);\n}\n"
+    )
+
+    def test_r34_calculates_through_a_listed_helper(self) -> None:
+        ctx = self._calculates_context(self._CALCULATES_DOC, self._CALCULATES_HELPER)
+        self.assertEqual(self._calculates(ctx), [])
+
+    def test_r34_calculates_undeclared_through_a_listed_helper(self) -> None:
+        ctx = self._calculates_context(self._CALCULATES_DOC, self._CALCULATES_HELPER, declared=False)
+        self.assertEqual(self._calculates(ctx), ["undeclared"])
+
+    def test_r34_calculates_through_an_unlisted_helper_is_a_gate_gap(self) -> None:
+        body = self._CALCULATES_HELPER.replace("row_col_edit", "row_col_apply")
+        ctx = self._calculates_context(self._CALCULATES_DOC, body)
+        self.assertEqual(self._calculates(ctx), ["gate"])
+
     def _batchable_context(self, header_doc: str, body: str, declared: bool = True) -> api_conventions.Context:
         header = (
             header_doc

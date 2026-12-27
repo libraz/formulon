@@ -5,7 +5,7 @@
 src/c_api/generated must call `check_sheet(wb, sheet_index, SheetUse::<kind>)`, `check_sheet_use(...)`, or the
 combined `check_sheet_cell(...)` / `check_sheet_area(...)` with the matching enumerator literal (a variable kind is
 not a guard), and an `all` function must not call any of them, so a hand-written entry cannot drift from its ledger
-value without running it.
+value without running it. A call to a listed entry helper (`entry_helpers.ENTRY_HELPERS`) counts as the helper's body.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .api_conventions import load_ledger
+from .entry_helpers import expand, helper_definitions
 from .surface_files import REPO_ROOT
 
 _C_API_DIR = REPO_ROOT / "src" / "c_api"
@@ -28,14 +29,16 @@ _USE_CALL = re.compile(r"\bcheck_sheet(?:_use|_cell|_area)?\(\s*wb\s*,\s*sheet_i
 
 
 def function_bodies(c_api_dir: Path = _C_API_DIR) -> Dict[str, str]:
-    """The text of each `extern "C" fm_status_t <name>(...) { ... }` under the parts and generated directories."""
+    """The text of each `extern "C" fm_status_t <name>(...) { ... }` under the parts and generated directories,
+    followed by the bodies of the listed entry helpers it calls."""
+    helpers = helper_definitions(c_api_dir)
     bodies: Dict[str, str] = {}
     for part in _BODY_DIRS:
         for path in sorted((c_api_dir / part).glob("*.cpp")):
             text = path.read_text(encoding="utf-8", errors="replace")
             for match in re.finditer(r'^extern "C" [\w:]+ (fm_[a-z0-9_]+)\(', text, re.M):
                 end = text.find("\n}\n", match.end())
-                bodies[match.group(1)] = text[match.start() : end if end >= 0 else len(text)]
+                bodies[match.group(1)] = expand(text[match.start() : end if end >= 0 else len(text)], path, helpers)
     return bodies
 
 

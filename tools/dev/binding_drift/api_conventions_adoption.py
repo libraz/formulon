@@ -55,6 +55,7 @@ from .api_conventions_bindings import (
     _words,
     surfaces,
 )
+from .entry_helpers import blank, c_scan, expand, helper_definitions
 
 C_API_DIR = Path("src") / "c_api"
 
@@ -561,47 +562,27 @@ def _rule_lifetime(ctx: Context) -> Iterable[Violation]:
 GATE_CALL = "ensure_calculated"
 _GATE_RE = re.compile(rf"\b{GATE_CALL}\s*\(")
 _DEFINITION_RE = re.compile(r'extern\s+"C"\s+[^;{}()"]*?\b(fm_\w+)\s*\(')
-_BLANKED_RE = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
-
-
-def _blank(text: str) -> str:
-    """`text` with comments and literals replaced by spaces, offsets and newlines kept."""
-    return _BLANKED_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
-
-
-def _c_scan(clean: str, start: int, stop: str) -> int:
-    """Index of the first `stop` at bracket depth 0 from `start` in blanked C++, or `len(clean)`.
-
-    Unlike `_scan`, angle brackets are not brackets here: `->`, `<` and `>` are operators in a body.
-    """
-    depth = 0
-    for i in range(start, len(clean)):
-        char = clean[i]
-        if depth == 0 and char == stop:
-            return i
-        if char in "([{":
-            depth += 1
-        elif char in ")]}":
-            depth -= 1
-    return len(clean)
 
 
 def c_definitions(root: Path) -> Dict[str, Tuple[str, int, str]]:
-    """`{fm_* name: (path, line, body)}` of the `extern "C"` definitions under src/c_api of `root`."""
+    """`{fm_* name: (path, line, body)}` of the `extern "C"` definitions under src/c_api of `root`; a body is
+    followed by the bodies of the listed entry helpers it calls (`entry_helpers.ENTRY_HELPERS`)."""
     out: Dict[str, Tuple[str, int, str]] = {}
     base = root / C_API_DIR
+    helpers = helper_definitions(base)
     for path in sorted(base.rglob("*.cpp")) if base.is_dir() else ():
         raw = path.read_text(encoding="utf-8")
-        clean = _blank(raw)
+        clean = blank(raw)
         for match in _DEFINITION_RE.finditer(raw):
-            brace = _c_scan(clean, match.end(), ")") + 1
+            brace = c_scan(clean, match.end(), ")") + 1
             while brace < len(clean) and clean[brace].isspace():
                 brace += 1
             if brace >= len(clean) or clean[brace] != "{":
                 continue
-            end = _c_scan(clean, brace + 1, "}")
+            end = c_scan(clean, brace + 1, "}")
             line = raw.count("\n", 0, match.start()) + 1
-            out.setdefault(match.group(1), (str(path.relative_to(root)), line, clean[brace : end + 1]))
+            body = expand(clean[brace : end + 1], path, helpers)
+            out.setdefault(match.group(1), (str(path.relative_to(root)), line, body))
     return out
 
 
