@@ -120,12 +120,16 @@ struct RowEmitPlan {
 /// is written unless its xf equals the xf it would inherit (the row format,
 /// else the column format, else 0), split per `axis_segments` piece.
 ///
-/// With `style_plan`, a run piece outside `merged_spans` (the row's merged
-/// column spans, `{first, last}`) whose xf the plan collapses into xf 0 is
-/// judged as an xf-0 run.
+/// Every column of `member_spans` (the row's column spans of the merges whose
+/// members are written, `{first, last}`) is written: one no stored cell or run
+/// piece writes becomes a piece of the xf it shows (`select_effective_xf`), and
+/// a row holding such columns never becomes a row format. With `style_plan`, a
+/// run piece outside `merged_spans` (the spans of every merge) whose xf the
+/// plan collapses into xf 0 is judged as an xf-0 run.
 RowEmitPlan row_emit_plan(const Sheet& sheet, std::uint32_t row, const RowCells& cells, bool row_has_phantoms,
                           const CellStyleSavePlan* style_plan,
-                          const std::vector<std::pair<std::uint32_t, std::uint32_t>>* merged_spans);
+                          const std::vector<std::pair<std::uint32_t, std::uint32_t>>* merged_spans,
+                          const std::vector<std::pair<std::uint32_t, std::uint32_t>>* member_spans);
 
 /// Whether `cell` supplies its own XF rather than inheriting one: an explicit
 /// assignment, a non-zero index, a formula or a non-blank value.

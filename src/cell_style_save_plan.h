@@ -19,8 +19,8 @@
 // structure references drop (xf 0 always stays), and the rest keep source
 // order. Identity compares the written record, apply flags, parent and xf
 // extLst included, with each number-format id as the save writes it. A cell inside a merged range takes a separate
-// entry of the same content: those entries follow the others, one per group, in the order the cells first appear
-// (sheet, row, column).
+// entry of the same content: those entries follow the others, one per group, in the order the members first appear
+// (sheet, then each sheet's merge list, each merge row by row).
 
 #ifndef FORMULON_CELL_STYLE_SAVE_PLAN_H_
 #define FORMULON_CELL_STYLE_SAVE_PLAN_H_
@@ -49,34 +49,58 @@ struct UsedCellXfs {
   std::vector<bool> used;
   /// Every cell xf counts as referenced (a sheet the engine cannot scan is present).
   bool all_used = false;
-  /// Cell xfs referenced by cells inside a merged range, each once, in the
-  /// order such a cell first appears. `used` does not count these references.
+  /// Cell xfs shown by the members of merged ranges, each once, in the order
+  /// such a member first appears: sheet order, then each sheet's merge list,
+  /// each merge row by row. Every written member counts, stored or not.
+  /// `used` does not count these references.
   std::vector<std::uint32_t> merged;
 };
 
+/// True when `merge` spans every row (whole columns) or every column (whole
+/// rows) of the sheet. A save writes no member of such a merge.
+bool merge_spans_whole_axis(const MergeRange& merge) noexcept;
+
+/// Most members a save writes over a sheet's merges together: Excel writes every member up to this count, measured;
+/// past it what Excel writes is not known, and a sheet over it writes its merges without members.
+inline constexpr std::uint64_t kMaxWrittenMergeMembers = 1048575U;  // @limit: engine
+
+/// True when a save writes the members of the sheet holding `merges`: the merges not spanning a whole axis hold at
+/// most `kMaxWrittenMergeMembers` members together.
+bool merges_write_members(const std::vector<MergeRange>& merges) noexcept;
+
 /// Answers whether a cell lies inside one of a sheet's merged ranges. Queries
 /// for one row reuse that row's column spans; rows queried in ascending order
-/// sweep the merges once, and a lower row restarts the sweep.
+/// sweep the merges once, and a lower row restarts the sweep. Storage is
+/// proportional to the merge count, never to the rows or cells they cover.
 class MergedCellIndex {
  public:
   explicit MergedCellIndex(const std::vector<MergeRange>& merges);
   bool empty() const noexcept { return by_first_row_.empty(); }
   bool covers(std::uint32_t row, std::uint32_t col);
+  /// True when `(row, col)` is a member a save writes: inside a merge that does
+  /// not span a whole axis, on a sheet whose merges write members (`merges_write_members`).
+  bool covers_member(std::uint32_t row, std::uint32_t col);
   /// Sorted, possibly overlapping `{first, last}` column spans merged on `row`.
   const std::vector<std::pair<std::uint32_t, std::uint32_t>>& spans(std::uint32_t row);
+  /// `spans` of the merges whose members a save writes.
+  const std::vector<std::pair<std::uint32_t, std::uint32_t>>& member_spans(std::uint32_t row);
 
  private:
   std::vector<MergeRange> by_first_row_;
+  bool write_members_ = false;
   std::uint32_t row_ = 0xFFFFFFFFU;
   // Merges before `next_` start at or above `row_`; `active_` holds those of them still covering it.
   std::size_t next_ = 0;
   std::vector<std::size_t> active_;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> spans_;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> member_spans_;
 };
 
 /// Collects the cell xfs referenced by every sheet: stored cells, style runs,
-/// row styles (`has_style`) and column styles (`has_style`); a stored cell or
-/// run column inside a merged range goes to `merged` instead. `all_used` is set
+/// row styles (`has_style`) and column styles (`has_style`); a member of a
+/// merged range goes to `merged` instead, with the xf it shows
+/// (`select_effective_xf`). A merge spanning a whole axis writes no members:
+/// only its stored cells and run columns go to `merged`. `all_used` is set
 /// by a part the save writes back unread that names cell xfs: an opaque sheet
 /// other than a chartsheet, or a retained revision log, macro sheet or dialog
 /// sheet part. Indices outside `styles().cell_xfs` are ignored.

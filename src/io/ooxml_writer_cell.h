@@ -11,9 +11,11 @@
 #ifndef FORMULON_IO_OOXML_WRITER_CELL_H_
 #define FORMULON_IO_OOXML_WRITER_CELL_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "cell.h"
@@ -35,7 +37,9 @@ class SharedStrings;
 /// True when a save writes a `<c>` element for `cell`, the stored cell at
 /// `(row, col)` of `sheet`.
 ///
-/// A cell with a formula, a value, a non-zero style or phonetic state ships.
+/// A member of a merged range whose members are all written (`member`) always
+/// ships, as Excel writes every member of such a merge. Elsewhere,
+/// a cell with a formula, a value, a non-zero style or phonetic state ships.
 /// A blank one holding only an explicit default style ships, as a bare
 /// `<c r="..."/>`, only where that default overrides a row or column format
 /// (`explicit_default_observable`); elsewhere it is indistinguishable from
@@ -48,10 +52,10 @@ class SharedStrings;
 /// makes a package's declared used range contradict its own cells.
 ///
 /// With `style_plan` (null when the save writes the stored styles unchanged),
-/// a cell outside a merged range (`merged` false) whose xf the plan collapses
-/// into xf 0 is judged as an explicit xf 0.
+/// a cell outside every merged range (`merged` false) whose xf the plan
+/// collapses into xf 0 is judged as an explicit xf 0.
 bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
-                   const CellStyleSavePlan* style_plan, bool merged);
+                   const CellStyleSavePlan* style_plan, bool merged, bool member);
 
 /// Whether any column carries a style not written as xf 0. Every row crosses
 /// every column, so a row style equal to xf 0 is then still observable.
@@ -82,12 +86,39 @@ struct SheetDimension {
 /// source both writers use: the span of the rows the save writes (rows with
 /// a written cell, run or spill phantom, rows written as a row format, rows
 /// with a layout override) by the span of the written cell columns together
-/// with every column of non-zero style, widened by the anchor cell of every
-/// note and threaded comment. Width-only columns do not count. An
+/// with every column of non-zero style, widened by every merged range whose
+/// members are written (not one spanning a whole axis), and by the anchor cell
+/// of every note and threaded comment. Width-only columns do not count. An
 /// axis with nothing on it is its first index; nullopt when neither has
 /// anything. With `style_plan`, an xf the plan collapses into xf 0 counts as
 /// xf 0, so a row or column carrying only such a style is not counted.
 std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyleSavePlan* style_plan);
+
+/// The `{first, last}` rows of each merged range whose members a save writes
+/// (`merge_spans_whole_axis` false, on a sheet where `merges_write_members`), in merge-list order.
+std::vector<std::pair<std::uint32_t, std::uint32_t>> written_merge_rows(const Sheet& sheet);
+
+/// Yields, ascending and once each, the union of the `points` rows and the
+/// inclusive `{first, last}` row `intervals`, without expanding an interval:
+/// what it holds stays the input vectors, whatever the rows they cover.
+class SavedRowSweep {
+ public:
+  explicit SavedRowSweep(std::vector<std::uint32_t> points,
+                         std::vector<std::pair<std::uint32_t, std::uint32_t>> intervals);
+  /// The next row, nullopt once every row has been yielded.
+  std::optional<std::uint32_t> next();
+  /// Elements of storage held, points and intervals together.
+  std::size_t retained_capacity() const noexcept { return points_.capacity() + intervals_.capacity(); }
+
+ private:
+  std::vector<std::uint32_t> points_;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> intervals_;
+  std::size_t point_ = 0;
+  std::size_t interval_ = 0;
+  // Rows below `cursor_` are yielded; every row below `covered_end_` lies in an interval already reached.
+  std::uint64_t cursor_ = 0;
+  std::uint64_t covered_end_ = 0;
+};
 
 /// A cell's part in a shared-formula group a save writes: the master holds the
 /// tokens and the group's `ref`, a member names the master. `members` counts

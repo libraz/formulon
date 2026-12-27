@@ -71,9 +71,49 @@ void mark(UsedCellXfs& out, std::uint32_t xf) {
   }
 }
 
+// Appends `xf` to `out.merged` the first time a merged reference names it.
+void mark_merged(UsedCellXfs& out, std::vector<bool>& in_merged, std::uint32_t xf) {
+  if (xf < in_merged.size() && !in_merged[xf]) {
+    in_merged[xf] = true;
+    out.merged.push_back(xf);
+  }
+}
+
 // A stored cell the xlsx writer may emit; a blank xf-0 cell only when its explicit default is written.
 bool may_emit(const Cell& cell) {
   return cell_owns_style(cell) || cell.show_phonetic;
+}
+
+// The merged references of a merge whose members are not written: its stored cells and run columns, row by row, each
+// row in column order. `row_order` is the sheet's stored rows, ascending.
+void mark_merge_without_members(const Sheet& sheet, const MergeRange& merge,
+                                const std::vector<std::uint32_t>& row_order, UsedCellXfs& out,
+                                std::vector<bool>& in_merged) {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> refs;
+  for (auto it = std::lower_bound(row_order.begin(), row_order.end(), merge.first_row);
+       it != row_order.end() && *it <= merge.last_row; ++it) {
+    const RowCells& cells = sheet.rows().at(*it);
+    refs.clear();
+    for (const RowCells::Entry entry : cells) {
+      if (entry.col < merge.first_col || entry.col > merge.last_col) {
+        continue;
+      }
+      if (may_emit(entry.cell)) {
+        refs.emplace_back(entry.col, entry.cell.xf_index);
+      } else {
+        mark(out, entry.cell.xf_index);
+      }
+    }
+    for (const StyleRun& run : cells.runs()) {
+      if (run.last >= merge.first_col && run.first <= merge.last_col) {
+        refs.emplace_back(std::max<std::uint32_t>(run.first, merge.first_col), run.xf);
+      }
+    }
+    sort_by_index(refs, [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (const auto& ref : refs) {
+      mark_merged(out, in_merged, ref.second);
+    }
+  }
 }
 
 struct CellXfLayout {
@@ -185,7 +225,27 @@ CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
 
 }  // namespace
 
-MergedCellIndex::MergedCellIndex(const std::vector<MergeRange>& merges) : by_first_row_(merges) {
+bool merge_spans_whole_axis(const MergeRange& merge) noexcept {
+  return (merge.first_row == 0U && merge.last_row == Sheet::kMaxRows - 1U) ||
+         (merge.first_col == 0U && merge.last_col == Sheet::kMaxCols - 1U);
+}
+
+bool merges_write_members(const std::vector<MergeRange>& merges) noexcept {
+  std::uint64_t members = 0;
+  for (const MergeRange& merge : merges) {
+    if (!merge_spans_whole_axis(merge)) {
+      members += (static_cast<std::uint64_t>(merge.last_row) - merge.first_row + 1U) *
+                 (static_cast<std::uint64_t>(merge.last_col) - merge.first_col + 1U);
+      if (members > kMaxWrittenMergeMembers) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+MergedCellIndex::MergedCellIndex(const std::vector<MergeRange>& merges)
+    : by_first_row_(merges), write_members_(merges_write_members(merges)) {
   sort_by_index(by_first_row_, [](const MergeRange& a, const MergeRange& b) { return a.first_row < b.first_row; });
 }
 
@@ -193,30 +253,46 @@ const std::vector<std::pair<std::uint32_t, std::uint32_t>>& MergedCellIndex::spa
   if (row == row_) {
     return spans_;
   }
-  if (row < row_) {
+  bool changed = row < row_;
+  if (changed) {
     next_ = 0;
     active_.clear();
   }
   row_ = row;
   for (; next_ < by_first_row_.size() && by_first_row_[next_].first_row <= row; ++next_) {
     active_.push_back(next_);
+    changed = true;
   }
-  active_.erase(std::remove_if(active_.begin(), active_.end(),
-                               [this, row](std::size_t i) { return by_first_row_[i].last_row < row; }),
-                active_.end());
+  const auto still_active = std::remove_if(active_.begin(), active_.end(),
+                                           [this, row](std::size_t i) { return by_first_row_[i].last_row < row; });
+  changed = changed || still_active != active_.end();
+  active_.erase(still_active, active_.end());
+  // A row inside the same merges as the last one keeps its spans.
+  if (!changed) {
+    return spans_;
+  }
   spans_.clear();
+  member_spans_.clear();
   for (const std::size_t i : active_) {
     spans_.emplace_back(by_first_row_[i].first_col, by_first_row_[i].last_col);
+    if (write_members_ && !merge_spans_whole_axis(by_first_row_[i])) {
+      member_spans_.emplace_back(by_first_row_[i].first_col, by_first_row_[i].last_col);
+    }
   }
   sort_by_index(spans_, [](const auto& a, const auto& b) { return a < b; });
+  sort_by_index(member_spans_, [](const auto& a, const auto& b) { return a < b; });
   return spans_;
 }
 
-bool MergedCellIndex::covers(std::uint32_t row, std::uint32_t col) {
-  if (by_first_row_.empty()) {
-    return false;
-  }
-  for (const auto& span : spans(row)) {
+const std::vector<std::pair<std::uint32_t, std::uint32_t>>& MergedCellIndex::member_spans(std::uint32_t row) {
+  (void)spans(row);
+  return member_spans_;
+}
+
+namespace {
+
+bool spans_cover(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& spans, std::uint32_t col) {
+  for (const auto& span : spans) {
     if (span.first > col) {
       break;
     }
@@ -225,6 +301,16 @@ bool MergedCellIndex::covers(std::uint32_t row, std::uint32_t col) {
     }
   }
   return false;
+}
+
+}  // namespace
+
+bool MergedCellIndex::covers(std::uint32_t row, std::uint32_t col) {
+  return !by_first_row_.empty() && spans_cover(spans(row), col);
+}
+
+bool MergedCellIndex::covers_member(std::uint32_t row, std::uint32_t col) {
+  return !by_first_row_.empty() && spans_cover(member_spans(row), col);
 }
 
 UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
@@ -240,7 +326,6 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
       continue;
     }
     MergedCellIndex merges(sheet.merges());
-    // Merged references are recorded in sheet, row, column order, the order Excel appends their entries.
     std::vector<std::uint32_t> row_order;
     row_order.reserve(sheet.rows().size());
     for (const auto& row : sheet.rows()) {
@@ -249,15 +334,11 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
     if (!merges.empty()) {
       sort_ascending(row_order);
     }
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> merged_refs;
     for (const std::uint32_t r : row_order) {
       const RowCells& cells = sheet.rows().at(r);
-      merged_refs.clear();
       for (const RowCells::Entry entry : cells) {
-        if (merges.empty() || !may_emit(entry.cell) || !merges.covers(r, entry.col)) {
+        if (merges.empty() || !merges.covers(r, entry.col)) {
           mark(out, entry.cell.xf_index);
-        } else {
-          merged_refs.emplace_back(entry.col, entry.cell.xf_index);
         }
       }
       for (const StyleRun& run : cells.runs()) {
@@ -265,7 +346,7 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
           mark(out, run.xf);
           continue;
         }
-        // Columns of the run inside a merge are merged references; any other column is a plain one.
+        // Columns of the run outside every merge are plain references; the merged ones are counted below.
         std::uint32_t next = run.first;
         for (const auto& span : merges.spans(r)) {
           if (span.second < next || span.first > run.last) {
@@ -274,7 +355,6 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
           if (span.first > next) {
             mark(out, run.xf);
           }
-          merged_refs.emplace_back(std::max<std::uint32_t>(span.first, next), run.xf);
           next = span.second + 1U;
           if (next > run.last) {
             break;
@@ -284,11 +364,20 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
           mark(out, run.xf);
         }
       }
-      sort_by_index(merged_refs, [](const auto& a, const auto& b) { return a.first < b.first; });
-      for (const auto& ref : merged_refs) {
-        if (ref.second < in_merged.size() && !in_merged[ref.second]) {
-          in_merged[ref.second] = true;
-          out.merged.push_back(ref.second);
+    }
+    // Every member of every merge is written, each a merged reference; they are recorded in merge-list order, each
+    // merge row by row, the order Excel appends their entries in.
+    const bool write_members = merges_write_members(sheet.merges());
+    for (const MergeRange& merge : sheet.merges()) {
+      if (!write_members || merge_spans_whole_axis(merge)) {
+        mark_merge_without_members(sheet, merge, row_order, out, in_merged);
+        continue;
+      }
+      for (std::uint64_t r = merge.first_row; r <= merge.last_row; ++r) {
+        for (std::uint64_t c = merge.first_col; c <= merge.last_col; ++c) {
+          mark_merged(
+              out, in_merged,
+              select_effective_xf(sheet, static_cast<std::uint32_t>(r), static_cast<std::uint32_t>(c)).xf_index);
         }
       }
     }

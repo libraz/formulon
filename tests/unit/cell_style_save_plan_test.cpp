@@ -659,13 +659,69 @@ TEST(CellStyleSavePlan, CollectUsedCellXfsSendsMergedCellsAndRunColumnsApart) {
   sheet.set_cell_xf_index(2, 5, 6U);
   // Row 1: a run over A1:E1 with B1:C1 merged; A1, D1 and E1 stay plain.
   sheet.set_style_runs(0, 0, 5, 4U);
-  // Row 2: A2 xf 3 merged, appearing before row 3 although its xf is lower.
+  // Row 2: A2 xf 3 merged; B2, stored nowhere, shows xf 0.
   sheet.set_cell_value(1, 0, Value::number(1.0));
   sheet.set_cell_xf_index(1, 0, 3U);
+  // Merged entries follow the merge list, each merge row by row, whatever the cell order.
   sheet.mutable_merges() = {MergeRange{2, 2, 2, 3}, MergeRange{0, 1, 0, 2}, MergeRange{1, 0, 1, 1}};
   const UsedCellXfs used = collect_used_cell_xfs(wb);
   EXPECT_EQ(used.used, (std::vector<bool>{false, false, false, false, true, false, true, false}));
-  EXPECT_EQ(used.merged, (std::vector<std::uint32_t>{4, 3, 5}));
+  EXPECT_EQ(used.merged, (std::vector<std::uint32_t>{5, 4, 3, 0}));
+}
+
+// A merge spanning a whole axis writes no members: only its stored cells and run columns are merged references.
+TEST(CellStyleSavePlan, CollectUsedCellXfsTakesOnlyStoredContentOfAWholeAxisMerge) {
+  Workbook wb = Workbook::create();
+  wb.mutable_styles().cell_xfs.resize(8);
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(4, 0, Value::number(1.0));
+  sheet.set_cell_xf_index(4, 0, 5U);
+  sheet.set_style_runs(9, 0, 1, 6U);
+  sheet.set_cell_value(2, 3, Value::number(1.0));
+  sheet.set_cell_xf_index(2, 3, 7U);
+  sheet.mutable_merges() = {MergeRange{0, 0, Sheet::kMaxRows - 1U, 0}};
+  const UsedCellXfs used = collect_used_cell_xfs(wb);
+  EXPECT_EQ(used.used, (std::vector<bool>{false, false, false, false, false, false, false, true}));
+  EXPECT_EQ(used.merged, (std::vector<std::uint32_t>{5, 6}));
+}
+
+// Members are counted over every merge of the sheet, whole-axis merges aside, and written up to the cap inclusive.
+TEST(MergedCellIndex, MembersAreWrittenWhileTheSheetTotalStaysWithinTheCap) {
+  const std::uint32_t short_rows = Sheet::kMaxRows - 1U;
+  ASSERT_EQ(short_rows, kMaxWrittenMergeMembers);
+  const MergeRange at_cap{0, 0, short_rows - 1U, 0};
+  const MergeRange one_short{0, 0, short_rows - 2U, 0};
+  const MergeRange one_cell{0, 2, 0, 2};
+  const MergeRange two_cells{0, 2, 1, 2};
+  const MergeRange whole_column{0, 4, Sheet::kMaxRows - 1U, 4};
+  EXPECT_TRUE(merges_write_members({at_cap}));
+  EXPECT_FALSE(merges_write_members({MergeRange{0, 0, short_rows - 1U, 1}}));
+  EXPECT_TRUE(merges_write_members({one_short, one_cell}));
+  EXPECT_FALSE(merges_write_members({one_short, two_cells}));
+  EXPECT_FALSE(merges_write_members({at_cap, one_cell}));
+  EXPECT_TRUE(merges_write_members({at_cap, whole_column}));
+  EXPECT_FALSE(merges_write_members({MergeRange{0, 0, Sheet::kMaxRows - 2U, Sheet::kMaxCols - 2U}}));
+  MergedCellIndex over({one_short, two_cells});
+  EXPECT_TRUE(over.covers(0, 2));
+  EXPECT_FALSE(over.covers_member(0, 2));
+  EXPECT_TRUE(over.member_spans(0).empty());
+}
+
+TEST(MergedCellIndex, MemberSpansLeaveOutWholeAxisMerges) {
+  const MergeRange column{0, 1, Sheet::kMaxRows - 1U, 1};
+  const MergeRange row{3, 0, 3, Sheet::kMaxCols - 1U};
+  const MergeRange short_column{0, 4, Sheet::kMaxRows - 2U, 4};
+  EXPECT_TRUE(merge_spans_whole_axis(column));
+  EXPECT_TRUE(merge_spans_whole_axis(row));
+  EXPECT_FALSE(merge_spans_whole_axis(short_column));
+  MergedCellIndex index({column, row, short_column});
+  using Spans = std::vector<std::pair<std::uint32_t, std::uint32_t>>;
+  EXPECT_EQ(index.spans(3), (Spans{{0, Sheet::kMaxCols - 1U}, {1, 1}, {4, 4}}));
+  EXPECT_EQ(index.member_spans(3), (Spans{{4, 4}}));
+  EXPECT_TRUE(index.covers(5, 1));
+  EXPECT_FALSE(index.covers_member(5, 1));
+  EXPECT_TRUE(index.covers_member(5, 4));
+  EXPECT_EQ(index.member_spans(Sheet::kMaxRows - 1U), Spans{});
 }
 
 // Ascending rows, a repeated row and a jump back up all answer as a scan of every merge would.

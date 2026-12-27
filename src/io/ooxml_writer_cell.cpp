@@ -458,15 +458,15 @@ namespace {
 //
 // `shared` is the cell's verified shared-formula role, or null. `vm` is the
 // cell's rich-error value metadata, 0 for none. `mark` is the cell's
-// `Workbook::saved_recalc_marks` entry.
+// `Workbook::saved_recalc_marks` entry. `merged` and `member` are as `CellIsEmitted` takes them.
 bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                    const SharedStrings* shared_strings, std::uint32_t dynamic_array_cm_index,
                    const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host, ExcelHost excel_host,
                    const parser::ExternalBookIndexer* indexer, const SharedRole* shared, std::uint32_t vm,
-                   const CellStyleSavePlan* style_plan, bool merged, RecalcMark mark) {
+                   const CellStyleSavePlan* style_plan, bool merged, bool member, RecalcMark mark) {
   const bool has_formula = !cell.formula_text.empty();
   const std::uint32_t xf = saved_cell_xf(style_plan, cell.xf_index, merged);
-  if (!CellIsEmitted(sheet, row, col, cell, style_plan, merged)) {
+  if (!CellIsEmitted(sheet, row, col, cell, style_plan, merged, member)) {
     return false;
   }
 
@@ -788,7 +788,8 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
     const RowCells::Entry e = *entry;
     (void)AppendCellXml(out, sheet, row, e.col, e.cell, shared_strings, dynamic_array_cm_index, name_shapes, host,
                         excel_host, indexer, shared_roles.find(row, e.col), VmAt(rich_error_vm, row, e.col), style_plan,
-                        merged_cells.covers(row, e.col), recalc_mark_at(recalc_marks, row, e.col));
+                        merged_cells.covers(row, e.col), merged_cells.covers_member(row, e.col),
+                        recalc_mark_at(recalc_marks, row, e.col));
     ++entry;
   }
   if (out.size() == body_start) {
@@ -827,7 +828,10 @@ bool RowWrittenWithoutCells(const RowLayout& layout, const CellStyleSavePlan* st
 }
 
 bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
-                   const CellStyleSavePlan* style_plan, bool merged) {
+                   const CellStyleSavePlan* style_plan, bool merged, bool member) {
+  if (member) {
+    return true;
+  }
   const bool collapsed = style_plan != nullptr && !merged && style_plan->collapsed_to_default(cell.xf_index);
   if (!cell.formula_text.empty() || !cell.cached_value.is_blank() || (cell.xf_index != 0U && !collapsed) ||
       cell.show_phonetic) {
@@ -835,6 +839,47 @@ bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, con
   }
   return (cell.has_explicit_xf || collapsed) &&
          !explicit_default_observable(sheet.layout(), row, col, static_cast<std::uint64_t>(col) + 1U).empty();
+}
+
+std::vector<std::pair<std::uint32_t, std::uint32_t>> written_merge_rows(const Sheet& sheet) {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
+  if (!merges_write_members(sheet.merges())) {
+    return out;
+  }
+  for (const MergeRange& merge : sheet.merges()) {
+    if (!merge_spans_whole_axis(merge)) {
+      out.emplace_back(merge.first_row, merge.last_row);
+    }
+  }
+  return out;
+}
+
+SavedRowSweep::SavedRowSweep(std::vector<std::uint32_t> points,
+                             std::vector<std::pair<std::uint32_t, std::uint32_t>> intervals)
+    : points_(std::move(points)), intervals_(std::move(intervals)) {
+  sort_ascending(points_);
+  sort_by_index(intervals_, [](const auto& a, const auto& b) { return a.first < b.first; });
+}
+
+std::optional<std::uint32_t> SavedRowSweep::next() {
+  constexpr std::uint64_t kDone = UINT64_MAX;
+  while (point_ < points_.size() && points_[point_] < cursor_) {
+    ++point_;
+  }
+  while (interval_ < intervals_.size() && intervals_[interval_].first <= cursor_) {
+    covered_end_ = std::max<std::uint64_t>(covered_end_, static_cast<std::uint64_t>(intervals_[interval_].second) + 1U);
+    ++interval_;
+  }
+  // Past every interval reached so far, jump to the nearer of the next point and the next interval.
+  if (cursor_ >= covered_end_) {
+    const std::uint64_t point = point_ < points_.size() ? points_[point_] : kDone;
+    const std::uint64_t start = interval_ < intervals_.size() ? intervals_[interval_].first : kDone;
+    cursor_ = std::min(point, start);
+    if (cursor_ == kDone) {
+      return std::nullopt;
+    }
+  }
+  return static_cast<std::uint32_t>(cursor_++);
 }
 
 std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyleSavePlan* style_plan) {
@@ -848,7 +893,7 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
   Span rows;
   Span cols;
   std::unordered_set<std::uint32_t> phantom_rows;
-  MergedCellIndex merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
+  MergedCellIndex merged_cells(sheet.merges());
   for (const CellAddress& phantom : sheet.spill_phantom_addresses()) {
     widen(rows, phantom.row, phantom.row);
     widen(cols, phantom.col, phantom.col);
@@ -858,13 +903,14 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
     bool written = false;
     for (const auto& [col, cell] : cells) {
       const bool merged = !merged_cells.empty() && merged_cells.covers(row, col);
-      if (CellIsEmitted(sheet, row, col, cell, style_plan, merged)) {
+      if (CellIsEmitted(sheet, row, col, cell, style_plan, merged, merged && merged_cells.covers_member(row, col))) {
         widen(cols, col, col);
         written = true;
       }
     }
     const RowEmitPlan plan = row_emit_plan(sheet, row, cells, phantom_rows.count(row) != 0U, style_plan,
-                                           merged_cells.empty() ? nullptr : &merged_cells.spans(row));
+                                           merged_cells.empty() ? nullptr : &merged_cells.spans(row),
+                                           merged_cells.empty() ? nullptr : &merged_cells.member_spans(row));
     if (!plan.runs.empty()) {
       widen(cols, plan.runs.front().first, static_cast<std::uint32_t>(plan.runs.back().end - 1U));
       written = true;
@@ -886,6 +932,14 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
     const bool every_column = span.first == 0U && span.last + 1U >= Sheet::kMaxCols;
     if (span.has_style && span.style_xf != 0U && !collapsed(span.style_xf) && !every_column) {
       widen(cols, span.first, span.last);
+    }
+  }
+  // Every member of a merged range is written, except in a merge spanning a whole axis or on a sheet past the cap.
+  const bool write_members = merges_write_members(sheet.merges());
+  for (const MergeRange& merge : sheet.merges()) {
+    if (write_members && !merge_spans_whole_axis(merge)) {
+      widen(rows, merge.first_row, merge.last_row);
+      widen(cols, merge.first_col, merge.last_col);
     }
   }
   // A note's or a thread's anchor cell counts as used, written or not, as Excel saves it.
@@ -942,8 +996,8 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
       row_indices.push_back(ro.row);
     }
   }
-  sort_ascending(row_indices);
-  row_indices.erase(std::unique(row_indices.begin(), row_indices.end()), row_indices.end());
+  // The rows of every merge whose members are written are written too.
+  SavedRowSweep saved_rows(std::move(row_indices), written_merge_rows(sheet));
 
   const std::size_t sheet_data_start = out.size();
   out.append("<sheetData>");
@@ -954,11 +1008,12 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
   static const std::vector<std::uint32_t> kNoPhantoms;
   std::unordered_map<std::uint64_t, bool> calculate_on_open_by_anchor;
   const SharedRoles shared_roles = CollectSharedRoles(sheet, name_shapes, host);
-  MergedCellIndex merged_cells(style_plan != nullptr ? sheet.merges() : std::vector<MergeRange>{});
+  MergedCellIndex merged_cells(sheet.merges());
   const bool default_observable = StyledColumnCrossesEveryRow(sheet.layout(), style_plan);
   const SheetFormatDefaults& format_defaults = sheet.format_defaults();
   const bool zero_height = format_defaults.zero_height;
-  for (std::uint32_t row : row_indices) {
+  for (std::optional<std::uint32_t> next = saved_rows.next(); next; next = saved_rows.next()) {
+    const std::uint32_t row = *next;
     std::string override_attrs;
     const RowLayout* row_layout = find_row_override(sheet.layout(), row);
     // Under zeroHeight a present row is visible unless it says otherwise; an entry-less row is hidden.
@@ -967,7 +1022,8 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
     const RowCells& row_cells = (cells_it != rows_map.end()) ? cells_it->second : kEmptyRow;
     const auto phantoms_it = phantom_cols.find(row);
     const RowEmitPlan plan = row_emit_plan(sheet, row, row_cells, phantoms_it != phantom_cols.end(), style_plan,
-                                           merged_cells.empty() ? nullptr : &merged_cells.spans(row));
+                                           merged_cells.empty() ? nullptr : &merged_cells.spans(row),
+                                           merged_cells.empty() ? nullptr : &merged_cells.member_spans(row));
     // The row's explicit defaults become its own xf-0 row format.
     RowLayout converted;
     if (plan.as_row_format) {

@@ -76,7 +76,8 @@ namespace {
 /// column format.
 bool IsEmptySlot(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,
                  const CellStyleSavePlan* style_plan, MergedCellIndex& merged_cells) {
-  return !CellIsEmitted(sheet, row, col, cell, style_plan, !merged_cells.empty() && merged_cells.covers(row, col));
+  const bool merged = !merged_cells.empty() && merged_cells.covers(row, col);
+  return !CellIsEmitted(sheet, row, col, cell, style_plan, merged, merged && merged_cells.covers_member(row, col));
 }
 
 /// Adds columns `[first, end)` to a row's spans, which `add_col` keeps per
@@ -514,8 +515,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
 
   // Walk rows in ascending order. The Sheet's row map is unordered, so we
   // collect indices first (union of stored rows and phantom-only rows) and
-  // sort. Workbooks rarely reach more than a few thousand populated rows,
-  // so this is comfortably cheap.
+  // sweep them with the rows of every merge whose members are written.
   std::vector<std::uint32_t> row_indices;
   row_indices.reserve(sheet.rows().size() + phantoms.size() + sheet.layout().row_overrides.size());
   for (const auto& kv : sheet.rows()) {
@@ -529,8 +529,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
       row_indices.push_back(layout.row);
     }
   }
-  sort_ascending(row_indices);
-  row_indices.erase(std::unique(row_indices.begin(), row_indices.end()), row_indices.end());
+  SavedRowSweep saved_rows(std::move(row_indices), written_merge_rows(sheet));
 
   std::unordered_set<std::uint64_t> downgraded_array_anchors;
 
@@ -545,33 +544,35 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   for (const ThreadedComment& thread : sheet.threaded_comments()) {
     anchor_cols_by_block[thread.row / kSpanBlockRows].push_back(thread.col);
   }
+  static const RowCells kNoCells;
+  // The rows of the current 16-row block, read one row ahead of the sweep, and their plans.
+  std::vector<std::uint32_t> block_rows;
+  std::optional<std::uint32_t> next_row = saved_rows.next();
   std::vector<RowEmitPlan> block_plans;
   std::vector<ColSpan> spans;
-  // Cells inside a merged range take the plan's merged entries. The block pass reads ahead of the row loop, so each
-  // keeps its own index to query rows in ascending order.
-  const std::vector<MergeRange> no_merges;
-  const std::vector<MergeRange>& plan_merges = style_plan != nullptr ? sheet.merges() : no_merges;
-  MergedCellIndex block_merged_cells(plan_merges);
-  MergedCellIndex merged_cells(plan_merges);
-  std::size_t block_begin = 0;
-  std::size_t block_end = 0;
-  const auto start_block = [&](std::size_t first) {
-    const std::uint32_t block = row_indices[first] / kSpanBlockRows;
-    block_begin = first;
-    block_end = first;
-    while (block_end < row_indices.size() && row_indices[block_end] / kSpanBlockRows == block) {
-      ++block_end;
+  // Cells inside a merged range take the plan's merged entries; every member of one not spanning a whole axis is
+  // written. The block pass reads ahead of the row loop, so each keeps its own index to query rows in ascending order.
+  MergedCellIndex block_merged_cells(sheet.merges());
+  MergedCellIndex merged_cells(sheet.merges());
+  const auto start_block = [&]() {
+    const std::uint32_t block = *next_row / kSpanBlockRows;
+    block_rows.clear();
+    while (next_row && *next_row / kSpanBlockRows == block) {
+      block_rows.push_back(*next_row);
+      next_row = saved_rows.next();
     }
-    block_plans.assign(block_end - block_begin, RowEmitPlan());
+    block_plans.assign(block_rows.size(), RowEmitPlan());
     spans.clear();
-    for (std::size_t i = block_begin; i < block_end; ++i) {
-      const std::uint32_t row = row_indices[i];
+    for (std::size_t i = 0; i < block_rows.size(); ++i) {
+      const std::uint32_t row = block_rows[i];
       const auto stored_it = sheet.rows().find(row);
       const auto phantom_it = phantoms.find(row);
-      RowEmitPlan& plan = block_plans[i - block_begin];
+      RowEmitPlan& plan = block_plans[i];
+      plan = row_emit_plan(sheet, row, stored_it != sheet.rows().end() ? stored_it->second : kNoCells,
+                           phantom_it != phantoms.end(), style_plan,
+                           block_merged_cells.empty() ? nullptr : &block_merged_cells.spans(row),
+                           block_merged_cells.empty() ? nullptr : &block_merged_cells.member_spans(row));
       if (stored_it != sheet.rows().end()) {
-        plan = row_emit_plan(sheet, row, stored_it->second, phantom_it != phantoms.end(), style_plan,
-                             block_merged_cells.empty() ? nullptr : &block_merged_cells.spans(row));
         for (const auto& [col, cell] : stored_it->second) {
           if (!IsEmptySlot(sheet, row, col, cell, style_plan, block_merged_cells)) {
             AddColToSpans(spans, col);
@@ -611,11 +612,14 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     emit_u32(cell_payload, vm);
     emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtValueMeta), cell_payload);
   };
-  for (std::size_t row_at = 0; row_at < row_indices.size(); ++row_at) {
-    if (row_at == block_end) {
-      start_block(row_at);
+  std::size_t block_at = 0;
+  while (block_at < block_rows.size() || next_row) {
+    if (block_at == block_rows.size()) {
+      start_block();
+      block_at = 0;
     }
-    const std::uint32_t row = row_indices[row_at];
+    const std::size_t row_at = block_at++;
+    const std::uint32_t row = block_rows[row_at];
     const RowLayout* row_layout = find_row_override(sheet.layout(), row);
     const auto stored_it = sheet.rows().find(row);
     const RowCells* row_cells = stored_it != sheet.rows().end() ? &stored_it->second : nullptr;
@@ -625,7 +629,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
 
     // Blank formatted columns, written as `BrtCellBlank` records, or the
     // row's explicit defaults written as its own xf-0 row format.
-    const RowEmitPlan& plan = block_plans[row_at - block_begin];
+    const RowEmitPlan& plan = block_plans[row_at];
     const std::vector<EmittedRun>& runs = plan.runs;
     RowLayout converted;
     if (plan.as_row_format) {

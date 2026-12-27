@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -152,13 +153,59 @@ std::vector<StyleRun> collapse_default_runs(const std::vector<StyleRun>& runs, c
   return out;
 }
 
+// Adds to `runs` every column of `member_spans` that neither a stored cell nor a run piece writes, as a piece of the
+// xf the coordinate shows: every member of a merged range is written, as Excel saves it.
+void add_merge_members(const Sheet& sheet, std::uint32_t row, const RowCells& cells,
+                       const std::vector<std::pair<std::uint32_t, std::uint32_t>>& member_spans,
+                       std::vector<EmittedRun>& runs) {
+  std::vector<EmittedRun> members;
+  std::uint64_t next = 0;
+  auto written = runs.begin();
+  for (const auto& [first, last] : member_spans) {
+    for (std::uint64_t col = std::max<std::uint64_t>(first, next); col <= last; ++col) {
+      while (written != runs.end() && written->end <= col) {
+        ++written;
+      }
+      const auto at = static_cast<std::uint32_t>(col);
+      if ((written != runs.end() && written->first <= col) || cells.find(at) != nullptr) {
+        continue;
+      }
+      const std::uint32_t xf = select_effective_xf(sheet, row, at).xf_index;
+      // Adjacent members of one xf share a piece, so the pieces grow with the xf changes, not the members.
+      if (!members.empty() && members.back().end == col && members.back().xf == xf) {
+        members.back().end = col + 1U;
+      } else {
+        members.push_back({at, col + 1U, xf});
+      }
+    }
+    next = std::max<std::uint64_t>(next, static_cast<std::uint64_t>(last) + 1U);
+  }
+  if (members.empty()) {
+    return;
+  }
+  std::vector<EmittedRun> merged;
+  merged.reserve(runs.size() + members.size());
+  std::merge(runs.begin(), runs.end(), members.begin(), members.end(), std::back_inserter(merged),
+             [](const EmittedRun& a, const EmittedRun& b) { return a.first < b.first; });
+  runs.clear();
+  for (const EmittedRun& piece : merged) {
+    if (!runs.empty() && runs.back().end == piece.first && runs.back().xf == piece.xf) {
+      runs.back().end = piece.end;
+    } else {
+      runs.push_back(piece);
+    }
+  }
+}
+
 }  // namespace
 
 RowEmitPlan row_emit_plan(const Sheet& sheet, std::uint32_t row, const RowCells& cells, bool row_has_phantoms,
                           const CellStyleSavePlan* style_plan,
-                          const std::vector<std::pair<std::uint32_t, std::uint32_t>>* merged_spans) {
+                          const std::vector<std::pair<std::uint32_t, std::uint32_t>>* merged_spans,
+                          const std::vector<std::pair<std::uint32_t, std::uint32_t>>* member_spans) {
   RowEmitPlan plan;
-  if (cells.runs().empty()) {
+  const bool has_members = member_spans != nullptr && !member_spans->empty();
+  if (cells.runs().empty() && !has_members) {
     return plan;
   }
   std::vector<StyleRun> collapsed;
@@ -167,7 +214,8 @@ RowEmitPlan row_emit_plan(const Sheet& sheet, std::uint32_t row, const RowCells&
   }
   const std::vector<StyleRun>& runs = style_plan != nullptr ? collapsed : cells.runs();
   const SheetLayout& layout = sheet.layout();
-  if (!sheet.format_defaults().zero_height && converts_to_row_format(layout, row, cells, row_has_phantoms)) {
+  if (!has_members && !sheet.format_defaults().zero_height &&
+      converts_to_row_format(layout, row, cells, row_has_phantoms)) {
     plan.as_row_format = true;
     return plan;
   }
@@ -199,6 +247,9 @@ RowEmitPlan row_emit_plan(const Sheet& sheet, std::uint32_t row, const RowCells&
     if (run.xf != 0U) {
       keep(at, end, run.xf);
     }
+  }
+  if (has_members) {
+    add_merge_members(sheet, row, cells, *member_spans, plan.runs);
   }
   return plan;
 }

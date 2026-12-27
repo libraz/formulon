@@ -1,11 +1,12 @@
 // What a save writes for `<cellXfs>`, against Excel 365 (Mac, ja-JP UI)
 // re-saving the same files: which entries survive, in which order, and the
-// index every cell, customFormat row and column style names. Every
-// expectation is read from Excel's own `_resaved` file next to the authored
-// input.
+// index every cell, customFormat row and column style names.
+// Every expectation is transcribed from Excel's re-save of the same input.
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,13 +15,17 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/ooxml_writer_cell.h"
 #include "io/styles_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
+#include "merge_range.h"
 #include "pugixml.hpp"
+#include "sheet.h"
 #include "support/roundtrip_symmetry.h"
 #include "utils/a1_ref.h"
+#include "value.h"
 #include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -61,6 +66,7 @@ const std::vector<Case>& MatchingCases() {
       {"cellxfs_compaction", "cx1_D11_dup_position"},
       {"cellxfs_compaction", "cx1_D12_lone_lacks_apply"},
       {"cellxfs_compaction", "cx1_D13_dup_position_late_first_use"},
+      {"cellxfs_compaction", "mg1_M2_merge_on_xf0"},
       {"cellxfs_compaction", "mg1_M3_in_and_out"},
       {"cellxfs_compaction", "mg1_M5_two_merge_dups"},
       {"cellxfs_compaction", "mg1_M6_merge_dup_of_plain"},
@@ -572,25 +578,285 @@ TEST(CellXfsCompactionGoldenXlsb, EditedXlsbStylesCompact) {
   EXPECT_EQ(XlsbSheetRefLines(excel), XlsbSheetRefLines(ours));
 }
 
-// A merge over xf-0 cells takes its own entry. The model keeps no blank xf-0
-// cell, so the merge's empty second cell B20, which Excel writes with that
-// entry, is not written; everything else matches Excel.
-TEST(CellXfsCompactionGoldenMergeOnXf0, MergedXf0CellsTakeTheirOwnEntry) {
-  const Case c{"cellxfs_compaction", "mg1_M2_merge_on_xf0"};
-  const auto wb = LoadAuthored(c);
-  ASSERT_TRUE(wb);
-  Bytes ours;
-  ASSERT_TRUE(SaveXlsx(*wb, &ours));
-  const Bytes excel = test::read_file_bytes(FixturePath(c, "_resaved.xlsx"));
-  EXPECT_EQ(CellXfLines(excel), CellXfLines(ours));
-  Lines expected;
-  for (const std::string& line : SheetRefLines(excel)) {
-    if (line != "sheet1.xml cell B20 s=2") {
-      expected.push_back(line);
+// Every member of a merged range is written, whether the model stores it or not, with the merged entry of the xf
+// it shows; a stored member keeps its own xf. Each case is a sheet Excel re-saved: the source's row 20/22 cells and
+// merge list go into the M2 book (its styles give xf k number format k), and the expectation is Excel's saved
+// used range, row 20+ cells with each one's number format, and `<cellXfs>` number formats in order.
+struct MergeMemberCase {
+  const char* id;
+  const char* rows;
+  const char* merges;
+  const char* dim;
+  Lines cells;
+  std::vector<unsigned> cell_xfs;
+};
+
+const std::vector<MergeMemberCase>& MergeMemberCases() {
+  static const std::vector<MergeMemberCase> cases = {
+      {"no_cells",
+       R"(<row r="20"><c r="D20" s="3"><v>1</v></c></row>)",
+       R"(<mergeCell ref="A22:B22"/>)",
+       "A1:D22",
+       {"D20 numFmt=3", "A22 numFmt=0", "B22 numFmt=0"},
+       {0, 3, 0}},
+      {"anchor_only",
+       R"(<row r="20"><c r="A20" s="5"><v>1</v></c><c r="D20" s="3"><v>1</v></c></row>)",
+       R"(<mergeCell ref="A20:B20"/>)",
+       "A1:D20",
+       {"A20 numFmt=5", "B20 numFmt=0", "D20 numFmt=3"},
+       {0, 3, 5, 0}},
+      {"second_only",
+       R"(<row r="20"><c r="B20" s="5"/><c r="D20" s="3"><v>1</v></c></row>)",
+       R"(<mergeCell ref="A20:B20"/>)",
+       "A1:D20",
+       {"A20 numFmt=0", "B20 numFmt=5", "D20 numFmt=3"},
+       {0, 3, 0, 5}},
+      {"list_order_reversed",
+       R"(<row r="20"><c r="A20" s="5"><v>1</v></c><c r="B20" s="5"/><c r="D20" s="3"><v>1</v></c><c r="E20" s="3"/></row>)",
+       R"(<mergeCell ref="D20:E20"/><mergeCell ref="A20:B20"/>)",
+       "A1:E20",
+       {"A20 numFmt=5", "B20 numFmt=5", "D20 numFmt=3", "E20 numFmt=3"},
+       {0, 3, 5}},
+      {"list_order_rows",
+       R"(<row r="20"><c r="D20" s="3"><v>1</v></c><c r="E20" s="3"/></row><row r="22"><c r="A22" s="5"><v>1</v></c><c r="B22" s="5"/></row>)",
+       R"(<mergeCell ref="A22:B22"/><mergeCell ref="D20:E20"/>)",
+       "A1:E22",
+       {"D20 numFmt=3", "E20 numFmt=3", "A22 numFmt=5", "B22 numFmt=5"},
+       {0, 5, 3}},
+      {"list_order_reversed_absent",
+       R"(<row r="20"><c r="A20" s="5"><v>1</v></c><c r="D20" s="3"><v>1</v></c></row>)",
+       R"(<mergeCell ref="D20:E20"/><mergeCell ref="A20:B20"/>)",
+       "A1:E20",
+       {"A20 numFmt=5", "B20 numFmt=0", "D20 numFmt=3", "E20 numFmt=0"},
+       {0, 3, 0, 5}},
+  };
+  return cases;
+}
+
+/// The M2 book with its row 20 and merge list replaced by `c`'s.
+std::unique_ptr<Workbook> LoadMergeMemberCase(const MergeMemberCase& c) {
+  const Bytes base = test::read_file_bytes(FixturePath({"cellxfs_compaction", "mg1_M2_merge_on_xf0"}, ".xlsx"));
+  std::string sheet = PartText(base, "xl/worksheets/sheet1.xml");
+  const std::size_t row_at = sheet.find("<row r=\"20\">");
+  const std::size_t row_end = sheet.find("</sheetData>");
+  const std::size_t merges_at = sheet.find("<mergeCell ");
+  const std::size_t merges_end = sheet.find("</mergeCells>");
+  if (row_at == std::string::npos || row_end == std::string::npos || merges_at == std::string::npos ||
+      merges_end == std::string::npos) {
+    ADD_FAILURE() << "M2 sheet1.xml lacks row 20 or its merge list";
+    return nullptr;
+  }
+  sheet = sheet.substr(0, row_at) + c.rows + sheet.substr(row_end, merges_at - row_end) + c.merges +
+          sheet.substr(merges_end);
+  return LoadXlsxBytes(test::replace_part(test::span_of(base), "xl/worksheets/sheet1.xml", sheet), c.id);
+}
+
+std::vector<unsigned> XlsxCellXfNumFmts(const Bytes& pkg) {
+  pugi::xml_document doc;
+  const pugi::xml_node root = LoadRoot(doc, PartText(pkg, "xl/styles.xml"), "styleSheet");
+  std::vector<unsigned> out;
+  for (const pugi::xml_node xf : root.child("cellXfs").children("xf")) {
+    out.push_back(xf.attribute("numFmtId").as_uint());
+  }
+  return out;
+}
+
+std::vector<unsigned> XlsbCellXfNumFmts(const Bytes& pkg) {
+  std::vector<unsigned> out;
+  bool in_cell_xfs = false;
+  ForEachRecord(PartText(pkg, "xl/styles.bin"), [&](std::uint16_t type, ByteSpan payload) {
+    if (type == kBeginCellXfs || type == kEndCellXfs) {
+      in_cell_xfs = type == kBeginCellXfs;
+    } else if (type == kXf && in_cell_xfs && payload.size >= 4U) {
+      out.push_back(static_cast<unsigned>(payload.data[2] | (payload.data[3] << 8)));
+    }
+  });
+  return out;
+}
+
+std::string NumFmtLine(const std::string& ref, std::uint32_t xf, const std::vector<unsigned>& num_fmts) {
+  return ref + " numFmt=" + (xf < num_fmts.size() ? std::to_string(num_fmts[xf]) : "out-of-range");
+}
+
+/// The cells of rows 20 and below as "A20 numFmt=N", in sheet order.
+Lines XlsxMemberCells(const Bytes& pkg) {
+  const std::vector<unsigned> num_fmts = XlsxCellXfNumFmts(pkg);
+  pugi::xml_document doc;
+  const pugi::xml_node ws = LoadRoot(doc, PartText(pkg, "xl/worksheets/sheet1.xml"), "worksheet");
+  Lines out;
+  for (const pugi::xml_node row : ws.child("sheetData").children("row")) {
+    if (row.attribute("r").as_uint() < 20U) {
+      continue;
+    }
+    for (const pugi::xml_node c : row.children("c")) {
+      out.push_back(NumFmtLine(c.attribute("r").value(), c.attribute("s").as_uint(), num_fmts));
     }
   }
-  ASSERT_EQ(expected.size() + 1U, SheetRefLines(excel).size());
-  EXPECT_EQ(expected, SheetRefLines(ours));
+  return out;
+}
+
+/// `XlsxMemberCells` read from sheet1.bin.
+Lines XlsbMemberCells(const Bytes& pkg) {
+  const std::vector<unsigned> num_fmts = XlsbCellXfNumFmts(pkg);
+  Lines out;
+  std::uint32_t row = 0;
+  ForEachRecord(PartText(pkg, "xl/worksheets/sheet1.bin"), [&](std::uint16_t type, ByteSpan payload) {
+    if (type == kRowHdr && payload.size >= 4U) {
+      row = xlsb::load_u32(payload.data);
+    } else if (((type >= 1U && type <= 11U) || type == kCellRString) && payload.size >= 8U && row >= 19U) {
+      out.push_back(NumFmtLine(a1::encode_a1(row, xlsb::load_u32(payload.data)),
+                               xlsb::load_u32(payload.data + 4) & 0xFFFFFFU, num_fmts));
+    }
+  });
+  return out;
+}
+
+TEST(CellXfsCompactionGoldenMergeMembers, XlsxWritesEveryMemberOfEveryMerge) {
+  for (const MergeMemberCase& c : MergeMemberCases()) {
+    const auto wb = LoadMergeMemberCase(c);
+    ASSERT_TRUE(wb) << c.id;
+    Bytes ours;
+    ASSERT_TRUE(SaveXlsx(*wb, &ours)) << c.id;
+    EXPECT_EQ(c.dim, DimensionRef(ours)) << c.id;
+    EXPECT_EQ(c.cells, XlsxMemberCells(ours)) << c.id;
+    EXPECT_EQ(c.cell_xfs, XlsxCellXfNumFmts(ours)) << c.id;
+  }
+}
+
+TEST(CellXfsCompactionGoldenMergeMembers, XlsbWritesEveryMemberOfEveryMerge) {
+  for (const MergeMemberCase& c : MergeMemberCases()) {
+    const auto wb = LoadMergeMemberCase(c);
+    ASSERT_TRUE(wb) << c.id;
+    Bytes ours;
+    ASSERT_TRUE(SaveXlsb(*wb, &ours)) << c.id;
+    const Lines used = XlsbUsedCells(ours);
+    ASSERT_FALSE(used.empty()) << c.id;
+    EXPECT_EQ("dim " + std::string(c.dim), used.front()) << c.id;
+    EXPECT_EQ(c.cells, XlsbMemberCells(ours)) << c.id;
+    EXPECT_EQ(c.cell_xfs, XlsbCellXfNumFmts(ours)) << c.id;
+  }
+}
+
+/// A new book whose first sheet holds 1 at D20 and the single merge `merge`.
+std::unique_ptr<Workbook> BookWithMerge(const MergeRange& merge) {
+  auto wb = std::make_unique<Workbook>(Workbook::create());
+  wb->set_excel_profile(mac_365_ja_jp_profile());
+  Sheet& sheet = wb->sheet(0);
+  sheet.set_cell_value(19, 3, Value::number(1.0));
+  sheet.mutable_merges() = {merge};
+  return wb;
+}
+
+/// `<dimension ref>` read from the sheet XML text, without parsing the document.
+std::string DimensionRefText(const std::string& sheet_xml) {
+  const std::string open = "<dimension ref=\"";
+  const std::size_t at = sheet_xml.find(open);
+  if (at == std::string::npos) {
+    return "";
+  }
+  const std::size_t first = at + open.size();
+  return sheet_xml.substr(first, sheet_xml.find('"', first) - first);
+}
+
+std::size_t CountOf(const std::string& text, const std::string& needle) {
+  std::size_t count = 0;
+  for (std::size_t at = text.find(needle); at != std::string::npos; at = text.find(needle, at + needle.size())) {
+    ++count;
+  }
+  return count;
+}
+
+// A merge one row short of a whole column writes all 1,048,575 members and widens the used range over them.
+TEST(CellXfsCompactionGoldenMergeMembers, ColumnMergeOneShortOfTheAxisWritesEveryMember) {
+  const auto wb = BookWithMerge(MergeRange{0, 0, Sheet::kMaxRows - 2U, 0});
+  Bytes ours;
+  ASSERT_TRUE(SaveXlsx(*wb, &ours));
+  const std::string sheet = PartText(ours, "xl/worksheets/sheet1.xml");
+  EXPECT_EQ("A1:D1048575", DimensionRefText(sheet));
+  EXPECT_NE(std::string::npos, sheet.find("<c r=\"A1048575\" s=\""));
+  EXPECT_EQ(1048575U, CountOf(sheet, "<c r=\"A"));
+  Bytes xlsb;
+  EXPECT_TRUE(SaveXlsb(*wb, &xlsb));
+}
+
+// A merge one column short of a whole row widens the used range over it.
+TEST(CellXfsCompactionGoldenMergeMembers, RowMergeOneShortOfTheAxisWidensTheUsedRange) {
+  const auto wb = BookWithMerge(MergeRange{0, 0, 0, Sheet::kMaxCols - 2U});
+  Bytes ours;
+  ASSERT_TRUE(SaveXlsx(*wb, &ours));
+  EXPECT_EQ("A1:XFC20", DimensionRefText(PartText(ours, "xl/worksheets/sheet1.xml")));
+  Bytes xlsb;
+  ASSERT_TRUE(SaveXlsb(*wb, &xlsb));
+  const Lines used = XlsbUsedCells(xlsb);
+  ASSERT_FALSE(used.empty());
+  EXPECT_EQ("dim A1:XFC20", used.front());
+}
+
+// A sheet whose merges hold more members together than the measured extent writes its merges without members and
+// without widening the used range over them, in both containers; the merge list itself is kept.
+TEST(CellXfsCompactionGoldenMergeMembers, MergesPastTheMemberCapWriteNoMembers) {
+  const std::vector<MergeRange> cases[] = {
+      {MergeRange{0, 0, Sheet::kMaxRows - 2U, Sheet::kMaxCols - 2U}},
+      {MergeRange{0, 0, Sheet::kMaxRows - 3U, 0}, MergeRange{0, 2, 1, 2}},
+  };
+  for (const std::vector<MergeRange>& merges : cases) {
+    const std::string what = a1::encode_a1(merges.front().last_row, merges.front().last_col);
+    auto wb = BookWithMerge(merges.front());
+    wb->sheet(0).mutable_merges() = merges;
+    Bytes ours;
+    ASSERT_TRUE(SaveXlsx(*wb, &ours)) << what;
+    const std::string sheet = PartText(ours, "xl/worksheets/sheet1.xml");
+    EXPECT_EQ((Lines{"dim D20", "D20"}), XlsxUsedCells(ours)) << what;
+    EXPECT_EQ(merges.size(), CountOf(sheet, "<mergeCell ref=")) << what;
+    Bytes xlsb;
+    ASSERT_TRUE(SaveXlsb(*wb, &xlsb)) << what;
+    EXPECT_EQ((Lines{"dim D20", "D20"}), XlsbUsedCells(xlsb)) << what;
+  }
+}
+
+// A merge spanning whole columns, whole rows or the whole sheet writes no members and leaves the used range alone.
+TEST(CellXfsCompactionGoldenMergeMembers, WholeAxisMergeWritesNoMembers) {
+  const MergeRange merges[] = {
+      MergeRange{0, 0, Sheet::kMaxRows - 1U, 0},
+      MergeRange{0, 0, 0, Sheet::kMaxCols - 1U},
+      MergeRange{0, 0, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U},
+  };
+  for (const MergeRange& merge : merges) {
+    const std::string what =
+        a1::encode_a1(merge.first_row, merge.first_col) + ":" + a1::encode_a1(merge.last_row, merge.last_col);
+    const auto wb = BookWithMerge(merge);
+    Bytes ours;
+    ASSERT_TRUE(SaveXlsx(*wb, &ours)) << what;
+    EXPECT_EQ((Lines{"dim D20", "D20"}), XlsxUsedCells(ours)) << what;
+    Bytes xlsb;
+    EXPECT_TRUE(SaveXlsb(*wb, &xlsb)) << what;
+  }
+}
+
+TEST(SavedRowSweep, YieldsTheAscendingUnionOfPointsAndIntervals) {
+  SavedRowSweep sweep({5, 3, 3, 900}, {{10, 12}, {11, 14}, {2, 4}});
+  std::vector<std::uint32_t> rows;
+  for (std::optional<std::uint32_t> row = sweep.next(); row; row = sweep.next()) {
+    rows.push_back(*row);
+  }
+  EXPECT_EQ((std::vector<std::uint32_t>{2, 3, 4, 5, 10, 11, 12, 13, 14, 900}), rows);
+  EXPECT_FALSE(sweep.next());
+}
+
+TEST(SavedRowSweep, HoldsOnlyItsInputsWhateverTheIntervalsCover) {
+  std::vector<std::uint32_t> points{7};
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> intervals{{0, 1000000}};
+  const std::size_t input = points.capacity() + intervals.capacity();
+  SavedRowSweep sweep(std::move(points), std::move(intervals));
+  std::uint32_t count = 0;
+  std::uint32_t last = 0;
+  for (std::optional<std::uint32_t> row = sweep.next(); row; row = sweep.next()) {
+    ++count;
+    last = *row;
+  }
+  EXPECT_EQ(1000001U, count);
+  EXPECT_EQ(1000000U, last);
+  EXPECT_EQ(input, sweep.retained_capacity());
 }
 
 // Pivot tables Excel wrote with merged item labels: the entries, and the index
