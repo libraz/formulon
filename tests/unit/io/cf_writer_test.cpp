@@ -365,6 +365,22 @@ TEST(CFWriter, AboveAverageRoundTrip) {
   EXPECT_EQ(out[0].rules[0].std_dev.value(), 2.0);
 }
 
+TEST(CFWriter, AboveAverageStdDevKeepsEveryDigit) {
+  for (const double std_dev : {1.23456789, 1234567.0}) {
+    SCOPED_TRACE(std_dev);
+    cf::ConditionalFormat cf{};
+    cf.sqref.push_back({{0, 1}, {49, 1}});
+    cf::CFRule r;
+    r.type = cf::RuleType::AboveAverage;
+    r.std_dev = std_dev;
+    r.dxf_id = 0u;
+    cf.rules.push_back(std::move(r));
+    auto out = RoundTrip({cf});
+    ASSERT_TRUE(out[0].rules[0].std_dev.has_value());
+    EXPECT_EQ(out[0].rules[0].std_dev.value(), std_dev);
+  }
+}
+
 TEST(CFWriter, ContainsTextRoundTrip) {
   cf::ConditionalFormat cf{};
   cf.sqref.push_back({{0, 0}, {9, 0}});

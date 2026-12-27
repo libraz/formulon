@@ -4,6 +4,7 @@
 
 #include "io/cf_writer.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -37,6 +38,19 @@
 
 namespace formulon::io {
 namespace {
+
+// `stdDev` at full precision, as every other rule number; a non-finite value keeps the general form.
+void AppendStdDev(std::string& out, double value) {
+  std::string text;
+  if (std::isfinite(value)) {
+    append_xml_number(text, value);
+  } else {
+    char buf[32];
+    format_general(buf, sizeof(buf), value, 6);
+    text = buf;
+  }
+  append_xml_attr(out, "stdDev", text);
+}
 
 std::string_view IconSetNameToString(cf::IconSetName n) {
   return cf::kIconSetNames[static_cast<std::size_t>(n)];
@@ -496,9 +510,7 @@ void AppendX14OnlyRuleEntry(std::string& out, const cf::CFRule& r, std::string_v
   }
   if (r.type == cf::RuleType::AboveAverage) {
     if (r.std_dev.has_value()) {
-      char buf[32];
-      format_general(buf, sizeof(buf), r.std_dev.value(), 6);
-      append_xml_attr(out, "stdDev", buf);
+      AppendStdDev(out, r.std_dev.value());
     }
     if (r.equal_average) {
       out.append(" equalAverage=\"1\"");
@@ -586,9 +598,7 @@ void AppendCfRule(std::string& out, const cf::CFRule& r, std::size_t dxf_count, 
       out.append(" equalAverage=\"1\"");
     }
     if (r.std_dev.has_value()) {
-      char buf[32];
-      format_general(buf, sizeof(buf), r.std_dev.value(), 6);
-      append_xml_attr(out, "stdDev", buf);
+      AppendStdDev(out, r.std_dev.value());
     }
   }
   if (r.type == cf::RuleType::TimePeriod && r.time_period.has_value()) {
