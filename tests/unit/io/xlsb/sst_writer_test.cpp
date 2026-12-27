@@ -343,8 +343,8 @@ TEST(XlsbSstWriter, BeginRecordSeparatesRepeatedReferencesFromUniqueEntries) {
 #error "FORMULON_FIXTURES_DIR must be defined by the build"
 #endif
 
-/// Whether a `RichStr` carries a phonetic tail with no `PhRun`s: Excel's form for a whole-string reading or for
-/// properties without a reading, which the writer spells with an explicit run or leaves out.
+/// Whether a `RichStr` carries a phonetic tail with no `PhRun`s: Excel's form for a whole-string reading and for
+/// properties without a reading.
 bool PhoneticRunsElided(ByteSpan payload) {
   auto flags = read_u8(payload);
   if (!flags || (flags.value() & kRichStrPhonetic) == 0U || !read_xlwidestring(payload)) {
@@ -363,12 +363,19 @@ bool PhoneticRunsElided(ByteSpan payload) {
   return kana && count && count.value() == 0U;
 }
 
-// Every `BrtSSTItem` in the fixtures decodes and re-encodes to its own bytes. Items whose phonetic tail holds a
-// reading with no runs are counted apart: the writer spells that reading with an explicit run.
+// The closing phonetic flags word of a `RichStr` whose phonetic flag is set: the tail ends the item.
+std::uint16_t PhoneticFlagsWord(ByteSpan payload) {
+  return static_cast<std::uint16_t>(payload.data[payload.size - 2U] | (payload.data[payload.size - 1U] << 8U));
+}
+
+// Every `BrtSSTItem` in the fixtures decodes and re-encodes to its own bytes, a whole-string reading written with
+// no runs among them. Bits 4-5 of the phonetic flags word are not modelled, so an item stored with them clear is
+// counted apart.
 TEST(XlsbRichStr, EverySharedStringInTheFixturesReEncodesByteIdentical) {
   std::size_t items = 0;
   std::size_t with_phonetic = 0;
   std::size_t elided = 0;
+  std::size_t unmodelled_flags = 0;
   for (const auto& entry : std::filesystem::recursive_directory_iterator(FORMULON_FIXTURES_DIR)) {
     if (!entry.is_regular_file() || entry.path().extension() != ".xlsb") {
       continue;
@@ -401,8 +408,8 @@ TEST(XlsbRichStr, EverySharedStringInTheFixturesReEncodesByteIdentical) {
       ByteSpan item_cursor = payload;
       auto item = read_rich_str(item_cursor);
       ASSERT_TRUE(static_cast<bool>(item)) << entry.path();
-      if (PhoneticRunsElided(payload) && !item.value().phonetic.empty()) {
-        ++elided;
+      if (item.value().phonetic_present && (PhoneticFlagsWord(payload) & 0x30U) != 0x30U) {
+        ++unmodelled_flags;
         continue;
       }
       std::vector<std::uint8_t> out;
@@ -411,11 +418,13 @@ TEST(XlsbRichStr, EverySharedStringInTheFixturesReEncodesByteIdentical) {
       EXPECT_EQ(out, std::vector<std::uint8_t>(payload.data, payload.data + payload.size)) << entry.path();
       ++items;
       with_phonetic += item.value().phonetic.empty() ? 0U : 1U;
+      elided += PhoneticRunsElided(payload) && !item.value().phonetic.empty() ? 1U : 0U;
     }
   }
   EXPECT_GT(items, 1000U);
   EXPECT_GT(with_phonetic, 0U);
   EXPECT_GT(elided, 0U);
+  EXPECT_GT(unmodelled_flags, 0U);
 }
 
 }  // namespace

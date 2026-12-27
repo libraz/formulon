@@ -258,6 +258,34 @@ TEST(PhoneticPrAttributes, ElementWithoutRunsThroughXlsb) {
   EXPECT_EQ(SstItemShapes(again.value()), (std::vector<std::pair<std::uint8_t, std::size_t>>{{2U, 23U}}));
 }
 
+// One reading over the whole text is written with no runs, as Excel saves it; a reading over part of it keeps its run.
+TEST(PhoneticPrAttributes, WholeTextReadingThroughXlsbHasNoRuns) {
+  for (const bool whole : {true, false}) {
+    const std::string tail = std::string("<rPh sb=\"0\" eb=\"")
+                                 .append(whole ? "3" : "1")
+                                 .append("\"><t>エイ</t></rPh><phoneticPr fontId=\"1\"/>");
+    auto loaded = read_ooxml(test::span_of(TextBook(true, tail)));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << whole << ": " << loaded.error().message;
+    auto xlsb_bytes = xlsb::write_xlsb(loaded.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(xlsb_bytes)) << whole << ": " << xlsb_bytes.error().message;
+    // The flag byte, "abc", the two-unit reading, the run count, a 6-byte run when one is written, font and flags.
+    const std::vector<std::pair<std::uint8_t, std::size_t>> shape{{2U, whole ? 27U : 33U}};
+    EXPECT_EQ(SstItemShapes(xlsb_bytes.value()), shape) << whole;
+
+    auto back = xlsb::read_xlsb(test::span_of(xlsb_bytes.value()));
+    ASSERT_TRUE(static_cast<bool>(back)) << whole << ": " << back.error().message;
+    const Cell* a1 = back.value().workbook.sheet(0).cell_at(0U, 0U);
+    ASSERT_NE(a1, nullptr) << whole;
+    ASSERT_EQ(a1->phonetic_runs.size(), 1U) << whole;
+    EXPECT_EQ(a1->phonetic_runs[0].sb, 0U) << whole;
+    EXPECT_EQ(a1->phonetic_runs[0].eb, whole ? 3U : 1U) << whole;
+    EXPECT_EQ(a1->phonetic_runs[0].text, "エイ") << whole;
+    auto again = xlsb::write_xlsb(back.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(again)) << whole << ": " << again.error().message;
+    EXPECT_EQ(SstItemShapes(again.value()), shape) << whole;
+  }
+}
+
 }  // namespace
 }  // namespace io
 }  // namespace formulon

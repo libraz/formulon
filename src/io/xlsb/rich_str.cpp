@@ -170,7 +170,8 @@ Expected<void, Error> DecodePhoneticTail(ByteSpan& cursor, std::string_view surf
 /// The constant high bits of the phonetic tail's closing flags word.
 ///
 /// The word packs the annotation type in bits 0-1 and its alignment in
-/// bits 2-3; bits 4-5 are set on every guide Excel writes. An all-default
+/// bits 2-3. Bits 4-5 are not modelled and are always written set, as Excel
+/// writes most guides; a guide stored with them clear loses that. An all-default
 /// `PhoneticProperties` therefore encodes as `0x0030`, which is
 /// `halfwidthKatakana` / `noControl` — the pair Excel infers for a guide
 /// that arrived without a `<phoneticPr>`.
@@ -192,19 +193,26 @@ std::uint16_t narrow_offset(std::uint32_t units) {
   return static_cast<std::uint16_t>(units < kMax ? units : kMax);
 }
 
-/// Appends the phonetic tail for `runs` to `payload`.
-void emit_phonetic_tail(std::vector<std::uint8_t>& payload, const std::vector<PhoneticRun>& runs,
-                        PhoneticProperties props) {
+/// Appends the phonetic tail for `runs` over `surface` to `payload`.
+///
+/// One non-empty reading over the whole text is written with no `PhRun`s,
+/// as Excel writes it; the reader restores the run from the text length.
+void emit_phonetic_tail(std::vector<std::uint8_t>& payload, std::string_view surface,
+                        const std::vector<PhoneticRun>& runs, PhoneticProperties props) {
   std::string kana;
   for (const PhoneticRun& run : runs) {
     kana.append(run.text);
   }
   emit_xlwidestring(payload, kana);
-  emit_u32(payload, static_cast<std::uint32_t>(runs.size()));
+  const bool whole_reading =
+      runs.size() == 1U && runs[0].sb == 0U && runs[0].eb == utf16_units_in(surface) && !runs[0].text.empty();
+  const std::vector<PhoneticRun> no_runs;
+  const std::vector<PhoneticRun>& written = whole_reading ? no_runs : runs;
+  emit_u32(payload, static_cast<std::uint32_t>(written.size()));
   // `ichFirst` is a running offset into the concatenation above, so the
   // slice boundaries are recovered on read from consecutive runs.
   std::uint32_t kana_offset = 0;
-  for (const PhoneticRun& run : runs) {
+  for (const PhoneticRun& run : written) {
     emit_u16(payload, narrow_offset(kana_offset));
     emit_u16(payload, narrow_offset(run.sb));
     emit_u16(payload, narrow_offset(run.eb > run.sb ? run.eb - run.sb : 0U));
@@ -257,7 +265,7 @@ void emit_rich_str(std::vector<std::uint8_t>& out, std::string_view text, const 
     }
   }
   if (tail) {
-    emit_phonetic_tail(out, phonetic, phonetic_props);
+    emit_phonetic_tail(out, text, phonetic, phonetic_props);
   }
 }
 
