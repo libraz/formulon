@@ -683,6 +683,17 @@ TEST(XlsbWriter, RowPhoneticShowSurvivesRoundTrip) {
   EXPECT_TRUE(back[0].show_phonetic);
 }
 
+TEST(XlsbWriter, FileSharingIsCountedAsDeferred) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  auto plain = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  wb.set_file_sharing_xml("<fileSharing readOnlyRecommended=\"1\" userName=\"x\"/>");
+  auto shared = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(shared)) << shared.error().message;
+  EXPECT_EQ(shared.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count + 1U);
+}
+
 // Excel 16.115 saves column D, collapsed at width 10.85546875, as BrtColInfo with fCollapsed at bit 12.
 TEST(XlsbWriter, CollapsedColumnWritesExcelsBrtColInfo) {
   Workbook wb = Workbook::create_empty();

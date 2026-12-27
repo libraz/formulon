@@ -128,6 +128,8 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
   std::vector<std::uint8_t> scratch;
   const auto book_protection = emit_book_protection(scratch, workbook.workbook_protection_xml());
   ReportDeferred(&count, "workbook_protection", book_protection && !book_protection.value() ? 1U : 0U, 0U);
+  // No BrtFileSharing is written: read-only recommendation and the reserving user stay out.
+  ReportDeferred(&count, "file_sharing", workbook.file_sharing_xml().empty() ? 0U : 1U, 0U);
   const bool wb_prop_carried = emit_wb_prop(scratch, workbook.workbook_pr_xml(), workbook.date1904());
   ReportDeferred(&count, "workbook_properties", wb_prop_carried ? 0U : 1U, 0U);
   const bool file_version_carried = emit_file_version(scratch, workbook.file_version_xml());
