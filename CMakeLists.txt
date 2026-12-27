@@ -186,6 +186,7 @@ set(FORMULON_CORE_SOURCES
   src/workbook_range_move.cpp
   src/workbook_table_loss.cpp
   src/workbook_external_links.cpp
+  src/workbook_location.cpp
   src/workbook_defined_names.cpp
   src/workbook_hyperlinks.cpp
   src/workbook_host_functions.cpp
