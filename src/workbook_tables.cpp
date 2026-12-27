@@ -1005,6 +1005,47 @@ void shift_calculated_column_anchor(TableMetadata& table, std::int32_t row_delta
   }
 }
 
+namespace {
+
+// A criterion and a sort condition follow their sheet column through a change of the table's columns; those whose
+// column the table no longer covers go, and the sort state goes with the last of its conditions.
+void retarget_table_filter_columns(AutoFilter& filter, std::uint32_t first_col, std::uint32_t last_col) {
+  const std::uint32_t old_first = filter.range.first_col;
+  if (old_first == first_col && filter.range.last_col == last_col) {
+    return;
+  }
+  std::vector<FilterColumn> kept;
+  kept.reserve(filter.columns.size());
+  for (FilterColumn& col : filter.columns) {
+    const std::uint64_t absolute = static_cast<std::uint64_t>(old_first) + col.col_id;
+    if (absolute < first_col || absolute > last_col) {
+      continue;
+    }
+    col.col_id = static_cast<std::uint32_t>(absolute - first_col);
+    kept.push_back(std::move(col));
+  }
+  filter.columns = std::move(kept);
+  if (!filter.sort) {
+    return;
+  }
+  std::vector<SortCondition>& conditions = filter.sort->conditions;
+  const bool had_conditions = !conditions.empty();
+  conditions.erase(std::remove_if(conditions.begin(), conditions.end(),
+                                  [&](const SortCondition& cond) {
+                                    return cond.ref.last_col < first_col || cond.ref.first_col > last_col;
+                                  }),
+                   conditions.end());
+  MergeRange& sort_ref = filter.sort->ref;
+  if ((had_conditions && conditions.empty()) || sort_ref.last_col < first_col || sort_ref.first_col > last_col) {
+    filter.sort.reset();
+    return;
+  }
+  sort_ref.first_col = std::max(sort_ref.first_col, first_col);
+  sort_ref.last_col = std::min(sort_ref.last_col, last_col);
+}
+
+}  // namespace
+
 void finish_table_extent_change_locked(Workbook& wb, std::vector<Sheet>& sheets,
                                        const eval::RecalcEngine::LockedMutator& mutator,
                                        const DefinedNameTable& defined_names, std::size_t index) {
@@ -1013,6 +1054,7 @@ void finish_table_extent_change_locked(Workbook& wb, std::vector<Sheet>& sheets,
   table.insert_row_shift = false;
   const std::optional<MergeRange> rect = parse_a1_rectangle(table.ref);
   if (AutoFilter* filter = table.auto_filter_xml.get(); filter != nullptr && !filter->is_opaque() && rect) {
+    retarget_table_filter_columns(*filter, rect->first_col, rect->last_col);
     filter->range = *rect;
     if (table.totals_row && rect->last_row > rect->first_row) {
       filter->range.last_row = rect->last_row - 1U;

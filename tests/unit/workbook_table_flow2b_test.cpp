@@ -14,6 +14,7 @@
 #include "eval/recalc_engine.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
+#include "io/auto_filter_xml.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
@@ -793,6 +794,48 @@ TEST(WorkbookTableHeaderOnly, AResizeEndsThePlaceholderRow) {
   ASSERT_TRUE(wb.resize_table(0, Rect("A1:C3")).has_value());
   EXPECT_EQ(wb.tables()[0].ref, "A1:C3");
   EXPECT_FALSE(wb.tables()[0].insert_row);
+}
+
+// A table on A1:C3 filtered on B and C and sorted by C.
+Workbook FilteredTableBook() {
+  Workbook wb = Book();
+  PutText(wb, "A1", "H1");
+  PutText(wb, "B1", "H2");
+  PutText(wb, "C1", "H3");
+  AddTable(wb, MakeTable("Sales", "A1:C3", {"H1", "H2", "H3"}));
+  wb.mutable_tables()[0].auto_filter_xml.set(io::auto_filter_from_xml(
+      "<autoFilter ref=\"A1:C3\"><filterColumn colId=\"1\"><filters><filter val=\"b\"/></filters></filterColumn>"
+      "<filterColumn colId=\"2\"><filters><filter val=\"c\"/></filters></filterColumn>"
+      "<sortState ref=\"A2:C3\"><sortCondition ref=\"C2:C3\"/></sortState></autoFilter>"));
+  return wb;
+}
+
+TEST(WorkbookTableResize, ACriterionOnADroppedRightColumnGoesWithIt) {
+  Workbook wb = FilteredTableBook();
+  ASSERT_TRUE(wb.resize_table(0, Rect("A1:B3")).has_value());
+  const AutoFilter* filter = wb.tables()[0].auto_filter_xml.get();
+  ASSERT_NE(filter, nullptr);
+  ASSERT_EQ(filter->columns.size(), 1U);
+  EXPECT_EQ(filter->columns[0].col_id, 1U);
+  EXPECT_FALSE(filter->sort.has_value());
+  const Workbook back = LoadXlsb(SaveXlsb(wb));
+  ASSERT_EQ(back.tables().size(), 1U);
+  ASSERT_NE(back.tables()[0].auto_filter_xml.get(), nullptr);
+  EXPECT_EQ(back.tables()[0].auto_filter_xml.get()->columns.size(), 1U);
+}
+
+TEST(WorkbookTableResize, ALeftTrimKeepsEachCriterionOnItsSheetColumn) {
+  Workbook wb = FilteredTableBook();
+  ASSERT_TRUE(wb.resize_table(0, Rect("B1:C3")).has_value());
+  const AutoFilter* filter = wb.tables()[0].auto_filter_xml.get();
+  ASSERT_NE(filter, nullptr);
+  ASSERT_EQ(filter->columns.size(), 2U);
+  EXPECT_EQ(filter->columns[0].col_id, 0U);
+  EXPECT_EQ(filter->columns[1].col_id, 1U);
+  ASSERT_TRUE(filter->sort.has_value());
+  EXPECT_EQ(filter->sort->ref, Rect("B2:C3"));
+  ASSERT_EQ(filter->sort->conditions.size(), 1U);
+  EXPECT_EQ(filter->sort->conditions[0].ref, Rect("C2:C3"));
 }
 
 TEST(WorkbookTableHeaderOnly, InsertingCellsAtThePlaceholderRowLeavesTheRange) {
