@@ -963,6 +963,16 @@ class SetViewTests(unittest.TestCase):
             wb.sheet(0).update_view()
             self.assertEqual(wb.sheet(0).get_view(), before)
 
+    def test_empty_patch_reaches_the_engine(self) -> None:
+        with _open() as wb:
+            removed = wb.add_sheet("Other")
+            wb.remove_sheet(removed)
+            with self.assertRaises(FormulonError) as keyed:
+                removed.update_view(show_zeros=True)
+            with self.assertRaises(FormulonError) as empty:
+                removed.update_view()
+            self.assertEqual((empty.exception.code, str(empty.exception)), (keyed.exception.code, str(keyed.exception)))
+
     def test_none_is_a_type_error(self) -> None:
         with _open() as wb:
             with self.assertRaises(TypeError):

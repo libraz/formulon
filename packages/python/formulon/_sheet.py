@@ -5942,8 +5942,6 @@ class Sheet(_NoCopy):
         for key in flag_keys:
             if key in given:
                 _require_bool(given[key], key)
-        if not given:
-            return
         values: Dict[str, object] = {}
         if "zoom_pct" in given:
             values["zoom_pct"] = _sint(given["zoom_pct"], "zoom_pct")
