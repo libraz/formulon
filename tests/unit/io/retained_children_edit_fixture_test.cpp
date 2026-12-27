@@ -544,6 +544,24 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsEachRetainedChildItCannotWrite) 
   }
 }
 
+// The other direction: an .xlsx save of Excel's .xlsb books counts each record block the sheet keeps in its tail with
+// no .xlsx converter (the consolidation source, the web-publish items, the OLE objects), all of which Excel's .xlsx of
+// the same book states. The form-control book has no such block.
+TEST(RetainedChildrenEditFixture, XlsxSaveCountsEachRetainedRecordBlockItCannotWrite) {
+  const std::pair<const char*, std::uint32_t> cases[] = {
+      {"children_0_base", 2U},
+      {"controls_0_base", 0U},
+      {"ole_move_0_base", 1U},
+  };
+  for (const auto& [book, blocks] : cases) {
+    SCOPED_TRACE(book);
+    const Workbook wb = Load(ReadFixture(std::string(book) + ".xlsb"), true);
+    auto saved = write_ooxml_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(saved));
+    EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, blocks);
+  }
+}
+
 // The deletion rule reads a control's worksheet anchor as well as its drawing
 // frame: Button 2 (move-and-size, rows 9..11) goes, Check Box 1 (move-only)
 // never does, and a sheet without the drawing still loses the button.

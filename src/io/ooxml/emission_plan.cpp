@@ -32,6 +32,8 @@
 #include "io/rich_values.h"
 #include "io/xlsb/part_paths.h"
 #include "io/xlsb/print_records.h"
+#include "io/xlsb/record.h"
+#include "io/xlsb/record_ids.h"
 #include "passthrough_part.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
@@ -419,6 +421,32 @@ void PlanExternalLinks(const Workbook& wb, const std::vector<const PassthroughPa
   plan.external_link_ordinals = ExternalLinkOrdinals(wb, std::move(written_indices));
 }
 
+/// Record blocks an .xlsb sheet keeps in its tail that the .xlsx save has no converter for, though Excel's .xlsx keeps
+/// them: a consolidation source, web-publish items, OLE objects, ActiveX controls, a background picture and a
+/// header/footer drawing.
+std::size_t UnwrittenTailBlocks(const XlsbSheetTail& tail) {
+  constexpr std::uint16_t kBrtBeginDCon = 495;
+  std::size_t lost = 0U;
+  for (const std::vector<std::uint8_t>* slot :
+       {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
+    for (const xlsb::FramedRecord& rec : xlsb::split_records(*slot)) {
+      switch (rec.type) {
+        case kBrtBeginDCon:
+        case xlsb::kBrtBeginWebPubItems:
+        case xlsb::kBrtBeginOleObjects:
+        case xlsb::kBrtBeginActiveXControls:
+        case xlsb::kBrtBkhim:
+        case xlsb::kBrtLegacyDrawingHF:
+          ++lost;
+          break;
+        default:
+          break;
+      }
+    }
+  }
+  return lost;
+}
+
 }  // namespace
 
 // Comments / VML parts. One package-wide numeric counter; each sheet
@@ -493,6 +521,13 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
             .field("families", static_cast<std::int64_t>(lost))
             .warn();
         diagnostics->deferred_feature_count += lost;
+      }
+      if (const std::size_t blocks = UnwrittenTailBlocks(sheet.xlsb_tail()); blocks != 0U) {
+        StructuredLog("ooxml_writer.tail_records_left_out")
+            .field("sheet_index", static_cast<std::int64_t>(s))
+            .field("blocks", static_cast<std::int64_t>(blocks))
+            .warn();
+        diagnostics->deferred_feature_count += static_cast<std::uint32_t>(blocks);
       }
     }
   }
