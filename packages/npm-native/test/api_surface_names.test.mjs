@@ -1037,7 +1037,7 @@ describe('colours, fills and styles', () => {
       assert.equal(run.start, 0);
       assert.equal(run.end, 2);
       lacksKeys(run, ['sb', 'eb']);
-      ws.setCellPhoneticProperties('A1', { fontIndex: 0 });
+      ws.setCellPhoneticProperties('A1', { fontIndex: 0, type: 0, alignment: 0 });
       const props = ws.getCellPhoneticProperties('A1');
       hasKeys(props, ['fontIndex']);
       lacksKeys(props, ['fontId']);

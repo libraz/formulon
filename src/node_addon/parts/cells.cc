@@ -99,8 +99,10 @@ Napi::Value Workbook::SetCellPhoneticRuns(const Napi::CallbackInfo& info) {
       Napi::TypeError::New(env, "Sheet.setCellPhoneticRuns runs[] must be an object").ThrowAsJavaScriptException();
       return env.Undefined();
     }
+    const uint32_t start = reader.RequiredU32(run, "start");
+    const uint32_t end = reader.RequiredU32(run, "end");
     texts.push_back(reader.RequiredString(run, "text"));
-    records.push_back(fm_phonetic_run_t{reader.U32(run, "start", 0U), reader.U32(run, "end", 0U), 0U, 0U, nullptr});
+    records.push_back(fm_phonetic_run_t{start, end, 0U, 0U, nullptr});
   }
   for (uint32_t i = 0; i < count; ++i) {
     records[i].text = texts[i].c_str();
@@ -124,9 +126,9 @@ Napi::Value Workbook::SetCellPhoneticProperties(const Napi::CallbackInfo& info) 
   const bool present = reader.Object(info[3], "", &props);
   fm_phonetic_properties_t record = FM_STRUCT_INIT(fm_phonetic_properties_t);
   if (present) {
-    record.font_index = reader.U32(props, "fontIndex", 0U);
-    record.type = reader.I32(props, "type", 0);
-    record.alignment = reader.I32(props, "alignment", 0);
+    record.font_index = reader.RequiredU32(props, "fontIndex");
+    record.type = reader.RequiredI32(props, "type");
+    record.alignment = reader.RequiredI32(props, "alignment");
   }
   if (!reader.ok()) {
     // A malformed field left a pending JS exception: stop before the C ABI

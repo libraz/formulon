@@ -9467,7 +9467,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         requireElementObject(run, runLabel);
         refuseOtherKeys(runLabel, run, ['start', 'end', 'text']);
         for (const key of ['start', 'end', 'text']) {
-          if (run[key] === undefined) throw new TypeError(`${runLabel}.${key} is required`);
+          if (run[key] === undefined || run[key] === null) throw new TypeError(`${runLabel}.${key} is required`);
         }
         return {
           start: requireInteger(run.start, `${runLabel}.start`),

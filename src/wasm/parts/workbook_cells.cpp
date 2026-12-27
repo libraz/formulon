@@ -81,10 +81,8 @@ void JsWorkbook::setCellPhoneticRuns(uint32_t sheet, uint32_t row, uint32_t col,
     const std::string start_path = binding::field_path(run_path, "start");
     const std::string end_path = binding::field_path(run_path, "end");
     const std::string text_path = binding::field_path(run_path, "text");
-    const emscripten::val start_value = reader.value(run, "start", start_path.c_str());
-    const emscripten::val end_value = reader.value(run, "end", end_path.c_str());
-    const uint32_t start = reader.u32_value(start_value, 0U, start_path.c_str());
-    const uint32_t end = reader.u32_value(end_value, 0U, end_path.c_str());
+    const uint32_t start = reader.required_u32(run, "start", start_path.c_str());
+    const uint32_t end = reader.required_u32(run, "end", end_path.c_str());
     texts.push_back(reader.required_string(run, "text", text_path.c_str()));
     records.push_back(fm_phonetic_run_t{start, end, 0U, 0U, nullptr});
   }
@@ -113,9 +111,9 @@ void JsWorkbook::setCellPhoneticProperties(uint32_t sheet, uint32_t row, uint32_
     return;
   }
   fm_phonetic_properties_t record = FM_STRUCT_INIT(fm_phonetic_properties_t);
-  record.font_index = reader.u32(properties, "fontIndex", 0U, "properties.fontIndex");
-  record.type = reader.i32(properties, "type", 0, "properties.type");
-  record.alignment = reader.i32(properties, "alignment", 0, "properties.alignment");
+  record.font_index = reader.required_u32(properties, "fontIndex", "properties.fontIndex");
+  record.type = reader.required_i32(properties, "type", "properties.type");
+  record.alignment = reader.required_i32(properties, "alignment", "properties.alignment");
   if (!reader.ok()) {
     return;
   }

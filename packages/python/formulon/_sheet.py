@@ -1956,8 +1956,8 @@ class Sheet(_NoCopy):
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         row, col, properties = self._cell_args("set_cell_phonetic_properties", args, kwargs, ("properties",))
-        if properties is not None and not isinstance(properties, PhoneticProperties):
-            raise TypeError(_argument_message("properties", "must be a PhoneticProperties or None"))
+        if properties is not None:
+            _require_record(properties, PhoneticProperties, "properties", "PhoneticProperties or None")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -1968,9 +1968,9 @@ class Sheet(_NoCopy):
                     LIB,
                     ptr,
                     {
-                        "font_index": _uint(properties.font_index, "font_index", role="position"),
-                        "type": _uint(properties.type, "type"),
-                        "alignment": _uint(properties.alignment, "alignment"),
+                        "font_index": _uint(properties.font_index, "properties.font_index", role="position"),
+                        "type": _uint(properties.type, "properties.type"),
+                        "alignment": _uint(properties.alignment, "properties.alignment"),
                     },
                 )
             _check(
