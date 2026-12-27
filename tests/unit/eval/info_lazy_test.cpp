@@ -695,6 +695,17 @@ TEST(BuiltinsSheets, NoWorkbookReturnsOne) {
   EXPECT_EQ(v.as_number(), 1.0);
 }
 
+TEST(BuiltinsInfo, WrongArgumentCountIsValue) {
+  Workbook wb = Workbook::create();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  for (const char* src : {"=INFO()", "=INFO(\"recalc\",1)"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

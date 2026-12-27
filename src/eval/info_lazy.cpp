@@ -409,6 +409,9 @@ Value info_of(const Value& type_text, const std::optional<std::string>& director
 
 Value eval_info_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx) {
+  if (call.as_call_arity() != 1U) {
+    return Value::error(ErrorCode::Value);
+  }
   const Workbook* workbook = ctx.workbook();
   const std::optional<std::string> directory =
       workbook != nullptr ? app_current_directory(workbook->location()) : std::nullopt;
