@@ -259,20 +259,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_count(const fm_workbook_t* wb, s
 
 extern "C" fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, std::size_t sheet_index,
                                                    std::size_t pivot_index) {
-  clear_last_error();
-  formulon::pivot::PivotTable* table = nullptr;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t rc = resolve_pivot_checked(wb, sheet_index, pivot_index, &table); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_clear_pivot_fields(wb, sheet_index, pivot_index);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
+  return formulon::c_api::parts::pivot_table_edit(wb, sheet_index, pivot_index, &apply_clear_pivot_fields);
 }
 
 namespace {

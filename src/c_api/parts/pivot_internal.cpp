@@ -330,6 +330,21 @@ fm_status_t pivot_count(const fm_workbook_t* wb, std::size_t sheet_index, std::s
   return 0;
 }
 
+fm_status_t pivot_table_edit(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index, TableEdit apply) {
+  clear_last_error();
+  formulon::pivot::PivotTable* table = nullptr;
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t rc = resolve_pivot_checked(wb, sheet_index, pivot_index, &table); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  return finish_counted_edit(wb, apply(wb, sheet_index, pivot_index), formulon::EditPasses{1, false});
+}
+
 void grow_record_cells(formulon::pivot::PivotCacheRecord& rec, std::size_t field_index) {
   if (rec.cells.size() <= field_index) {
     rec.cells.resize(field_index + 1U, formulon::Value::blank());

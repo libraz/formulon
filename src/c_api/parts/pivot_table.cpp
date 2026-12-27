@@ -613,20 +613,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_column_field_order(const fm_workbook_t
 // ---------------------------------------------------------------------------
 
 extern "C" fm_status_t fm_sheet_project_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {
-  clear_last_error();
-  formulon::pivot::PivotTable* table = nullptr;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t rc = resolve_pivot_checked(wb, sheet_index, pivot_index, &table); rc != 0) {
-    return rc;
-  }
-  if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
-      gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_project_pivot(wb, sheet_index, pivot_index);
-  return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, false});
+  return formulon::c_api::parts::pivot_table_edit(wb, sheet_index, pivot_index, &apply_project_pivot);
 }
 
 extern "C" fm_status_t fm_sheet_is_pivot_projection_pending(const fm_workbook_t* wb, std::size_t sheet_index,
