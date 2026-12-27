@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_evaluator.h"
+#include "pivot/pivot_index.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -1112,6 +1113,82 @@ TEST(PivotEvaluator, ShowAsHiddenBaseItemIsNA) {
   expect_na(r, leaf_row(r, "North", "A"));
   expect_na(r, leaf_row(r, "South", "A"));
   expect_na(r, leaf_row(r, "East", "A"));
+}
+
+// Group "g" over a shared Key field holding the number 1 and the text "1", with the text item hidden.
+PivotCache build_number_text_key_cache() {
+  PivotCache cache;
+  cache.set_cache_id(1);
+  cache.mutable_fields().push_back(PivotCacheField{"Grp", {}});
+  PivotCacheField key;
+  key.name = "Key";
+  key.shared_items = {Value::number(1.0), owned_text(cache, "1")};
+  cache.mutable_fields().push_back(std::move(key));
+  cache.mutable_fields().push_back(PivotCacheField{"Amount", {}});
+  for (std::uint32_t k = 0; k < 2U; ++k) {
+    PivotCacheRecord rec;
+    rec.cells = {owned_text(cache, "g"), Value::number(k), Value::number(k == 0U ? 10.0 : 20.0)};
+    rec.cell_is_index = {false, true, false};
+    cache.mutable_records().push_back(std::move(rec));
+  }
+  return cache;
+}
+
+PivotTable build_number_text_key_table(ShowValuesAs mode, std::uint32_t base_item, const PivotCache& cache) {
+  PivotTable table;
+  table.set_pivot_cache_id(1);
+  for (const char* name : {"Grp", "Key", "Amount"}) {
+    PivotField field;
+    field.source_name = name;
+    table.mutable_fields().push_back(std::move(field));
+  }
+  table.mutable_fields()[0].axis = PivotAxis::Row;
+  table.mutable_fields()[1].axis = PivotAxis::Row;
+  table.mutable_fields()[2].axis = PivotAxis::Value;
+  for (std::uint32_t k = 0; k < 2U; ++k) {
+    PivotItem item;
+    item.has_cache_index = true;
+    item.cache_index = k;
+    item.visible = k == 0U;
+    table.mutable_fields()[1].items.push_back(std::move(item));
+  }
+  table.mutable_row_field_order() = {0, 1};
+  PivotDataField sum_amount;
+  sum_amount.name = "Sum of Amount";
+  sum_amount.field_index = 2;
+  sum_amount.aggregation = Aggregation::Sum;
+  sum_amount.show_as = mode;
+  sum_amount.show_as_base_field = 1U;
+  sum_amount.show_as_base_item = base_item;
+  table.mutable_data_fields().push_back(std::move(sum_amount));
+  table.set_grand_totals(/*rows=*/false, /*cols=*/false);
+  resolve_pivot_names(table, cache);
+  return table;
+}
+
+// With the text "1" hidden the number 1 still draws, under the same label. A base item naming the hidden text is a
+// hidden base, #N/A, not the number drawn with its label; the number as base is the row itself; % of parent row
+// divides by the group, which holds the number alone.
+TEST(PivotEvaluator, ShowAsBaseItemTellsANumberFromTheSameTextWhenTheTextIsHidden) {
+  const PivotCache cache = build_number_text_key_cache();
+  const auto leaf = [&cache](ShowValuesAs mode, std::uint32_t base_item) {
+    auto r_or = evaluate(build_number_text_key_table(mode, base_item, cache), cache);
+    EXPECT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    if (!r_or || r_or.value().rows.size() != 1U || r_or.value().rows[0].children.size() != 1U ||
+        r_or.value().values.empty()) {
+      ADD_FAILURE() << "expected one group with one drawn key";
+      return Value::blank();
+    }
+    EXPECT_EQ(r_or.value().rows[0].children[0].label, "1");
+    return r_or.value().values[0][0][0];
+  };
+  const Value hidden_base = leaf(ShowValuesAs::DifferenceFrom, 1U);
+  ASSERT_TRUE(hidden_base.is_error());
+  EXPECT_EQ(hidden_base.as_error(), ErrorCode::NA);
+  EXPECT_TRUE(leaf(ShowValuesAs::DifferenceFrom, 0U).is_blank());
+  const Value of_parent = leaf(ShowValuesAs::PercentOfParentRow, 0U);
+  ASSERT_TRUE(of_parent.is_number());
+  EXPECT_EQ(of_parent.as_number(), 1.0);
 }
 
 }  // namespace

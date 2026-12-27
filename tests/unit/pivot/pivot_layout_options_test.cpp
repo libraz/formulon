@@ -17,6 +17,7 @@
 #include "gtest/gtest.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_evaluator.h"
+#include "pivot/pivot_index.h"
 #include "pivot/pivot_layout.h"
 #include "pivot/pivot_locale.h"
 #include "pivot/pivot_result.h"
@@ -596,6 +597,66 @@ TEST(PivotLayoutOptions, ItemLabelsReportTheirExpandCollapseState) {
   columns.mutable_row_field_order().clear();
   CollapseItem(columns, 0);
   ExpectExpansionStates(ProjectCells(columns, cache));
+}
+
+// A collapsed bound item collapses the node of the value it binds to: of the number 1 and the text "1", only the text.
+TEST(PivotLayoutOptions, ACollapsedBoundItemCollapsesOnlyTheNodeOfItsValue) {
+  PivotCache cache;
+  cache.set_cache_id(kCacheId);
+  PivotCacheField key;
+  key.name = "Key";
+  key.shared_items = {Value::number(1.0), owned_text(cache, "1")};
+  cache.mutable_fields().push_back(std::move(key));
+  cache.mutable_fields().push_back(PivotCacheField{"Sub", {}});
+  cache.mutable_fields().push_back(PivotCacheField{"Amt", {}});
+  for (std::uint32_t k = 0; k < 2U; ++k) {
+    PivotCacheRecord rec;
+    rec.cells = {Value::number(k), owned_text(cache, "x"), Value::number(1.0)};
+    rec.cell_is_index = {true, false, false};
+    cache.mutable_records().push_back(std::move(rec));
+  }
+  PivotTable table;
+  table.set_pivot_cache_id(kCacheId);
+  table.set_anchor(2, 0, 1, 1);
+  for (const char* name : {"Key", "Sub", "Amt"}) {
+    PivotField field;
+    field.source_name = name;
+    table.mutable_fields().push_back(std::move(field));
+  }
+  table.mutable_fields()[0].axis = PivotAxis::Row;
+  table.mutable_fields()[1].axis = PivotAxis::Row;
+  table.mutable_fields()[2].axis = PivotAxis::Value;
+  for (std::uint32_t k = 0; k < 2U; ++k) {
+    PivotItem item;
+    item.has_cache_index = true;
+    item.cache_index = k;
+    item.show_detail = k == 0U;
+    table.mutable_fields()[0].items.push_back(std::move(item));
+  }
+  resolve_pivot_names(table, cache);
+  table.mutable_row_field_order() = {0, 1};
+  PivotDataField sum;
+  sum.name = "Sum of Amt";
+  sum.field_index = 2;
+  sum.aggregation = Aggregation::Sum;
+  table.mutable_data_fields().push_back(std::move(sum));
+  table.set_layout(PivotLayout::Outline);
+
+  std::optional<bool> number_collapsed;
+  std::optional<bool> text_collapsed;
+  // Both items draw the label "1"; only the number item's cell carries an item value.
+  for (const PivotCell& cell : ProjectCells(table, cache).cells) {
+    if (!cell.collapsed.has_value() || !cell.value.is_text() || cell.value.as_text() != "1") {
+      continue;
+    }
+    if (cell.item_value.has_value() && cell.item_value->is_number() && cell.item_value->as_number() == 1.0) {
+      number_collapsed = cell.collapsed;
+    } else if (!cell.item_value.has_value()) {
+      text_collapsed = cell.collapsed;
+    }
+  }
+  EXPECT_EQ(number_collapsed, std::optional<bool>(false));
+  EXPECT_EQ(text_collapsed, std::optional<bool>(true));
 }
 
 // Rows Region, Values, Product, Size with the last Product item collapsed: no data field's group row reports

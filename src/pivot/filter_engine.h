@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -30,6 +31,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
+#include "pivot/value_order.h"
 #include "utils/date_time.h"
 #include "value.h"
 
@@ -191,15 +193,12 @@ class PreparedRecordFilter {
   /// value (Excel authors the list for any field it places on an axis,
   /// hidden items or not).
   ///
-  /// A hidden item normally matches records by its label (`pivot_item_label`,
-  /// so an item built by cache index matches its bound value's rendering).
-  /// A group field's item is matched by its group-item number. The blank
-  /// item is the exception: it has no label of its own, so it is
-  /// matched by the cache value it binds to (`pivot_item_cache_value`) being
-  /// blank. Identifying it by the placeholder the grid draws instead would
-  /// also hide any genuine text value spelled the same way. An item that is
-  /// unlabelled *and* binds to nothing resolvable is malformed and filters
-  /// nothing.
+  /// A hidden item bound to the cache (by index, or the unlabelled blank item)
+  /// matches records by the value it binds to, compared as axis items are
+  /// (`value_less`), so the number 1 and the text "1" stay apart; a group
+  /// field's item matches by its group-item number. Only an item named
+  /// without a binding falls back to its label. An item that is unlabelled
+  /// *and* binds to nothing resolvable is malformed and filters nothing.
   ///
   /// A filter designates its field through `filter_field_index`; one that
   /// designates nothing filters nothing, because the public mutators already
@@ -207,16 +206,16 @@ class PreparedRecordFilter {
   bool passes(const PivotCacheRecord& record) const;
 
  private:
-  /// The labels one field hides, keyed for O(1) membership. `hides_blank` is
-  /// the unlabelled item's rule, resolved through its cache binding at build
-  /// time; an unlabelled item that binds to nothing resolvable is malformed
-  /// and contributes neither. A group field hides by group-item number
-  /// instead, which is what its records carry.
+  /// What one field hides: the values its bound items stand for (a group
+  /// field's group-item numbers), resolved per shared item at build time so a
+  /// record indexing one costs a lookup; and the labels of items named
+  /// without a binding, keyed for O(1) membership.
   struct HiddenItems {
     std::size_t field_index = 0;
+    bool group_field = false;
+    std::set<Value, ValueLess> values;
+    std::vector<bool> shared_hidden;
     std::unordered_set<std::string_view> labels;
-    bool hides_blank = false;
-    std::unordered_set<std::uint32_t> group_items;
   };
 
   /// A caption or date entry of `active_filters` with its field resolved and

@@ -264,41 +264,42 @@ PreparedRecordFilter::PreparedRecordFilter(const PivotTable& table, const PivotC
     if (is_page && page->item_index.has_value() && *page->item_index < field_items.size()) {
       selected_pos = *page->item_index;
     }
-    const bool group_field = fi < cache.fields().size() && has_group_items(cache.fields()[fi]);
+    hidden.group_field = fi < cache.fields().size() && has_group_items(cache.fields()[fi]);
     for (std::size_t item_pos = 0; item_pos < field_items.size(); ++item_pos) {
       const PivotItem& item = field_items[item_pos];
       const bool selected_out = selected_pos < field_items.size() && selected_pos != item_pos;
       if (item.visible && !selected_out) {
         continue;
       }
-      if (group_field) {
-        if (item.has_cache_index && pivot_item_cache_value(cache, fi, item) != nullptr) {
-          hidden.group_items.insert(item.cache_index);
+      // A bound item hides the value its binding resolves to, as the axis keys its node. The blank item binds to a
+      // value that renders to nothing, so a text spelled like the blank placeholder stays apart from it.
+      const Value* bound = pivot_item_cache_value(cache, fi, item);
+      if (hidden.group_field) {
+        if (item.has_cache_index && bound != nullptr) {
+          hidden.values.insert(Value::number(static_cast<double>(item.cache_index)));
         }
         continue;
       }
-      if (item.name.empty()) {
-        // The one axis item with no label of its own is the blank: it binds to
-        // a cache value that renders to nothing. Identify it by that binding
-        // rather than by the label it is drawn with — the placeholder is an
-        // ordinary string a genuine text value is free to spell identically,
-        // and matching on it would hide that value too.
-        const Value* bound = pivot_item_cache_value(cache, fi, item);
-        if (bound != nullptr && bound->is_blank()) {
-          hidden.hides_blank = true;
-          continue;
-        }
+      if (bound != nullptr && (item.has_cache_index || item.name.empty())) {
+        hidden.values.insert(*bound);
+        continue;
       }
-      // An item whose binding does not resolve has no label and is merely
-      // malformed; it must not filter anything.
+      // An item named without a binding hides by its name; one with neither is malformed and filters nothing.
       std::string label = pivot_item_label(cache, fi, item);
       if (label.empty()) {
         continue;
       }
       hidden.labels.insert(std::string_view{hidden_labels_.emplace_back(std::move(label))});
     }
-    if (hidden.labels.empty() && !hidden.hides_blank && hidden.group_items.empty()) {
+    if (hidden.labels.empty() && hidden.values.empty()) {
       continue;
+    }
+    if (!hidden.group_field && !hidden.values.empty() && fi < cache.fields().size()) {
+      const std::vector<Value>& shared = cache.fields()[fi].shared_items;
+      hidden.shared_hidden.resize(shared.size());
+      for (std::size_t k = 0; k < shared.size(); ++k) {
+        hidden.shared_hidden[k] = hidden.values.count(shared[k]) != 0U;
+      }
     }
     hidden_items_.push_back(std::move(hidden));
   }
@@ -478,25 +479,23 @@ bool PreparedRecordFilter::date_passes(const ResolvedFilter& f, const Value& v, 
 bool PreparedRecordFilter::passes(const PivotCacheRecord& record) const {
   const PivotCache& cache = *cache_;
   for (const HiddenItems& hidden : hidden_items_) {
+    if (!hidden.shared_hidden.empty()) {
+      if (const std::optional<std::size_t> k = shared_item_index(cache, record, hidden.field_index)) {
+        if (hidden.shared_hidden[*k]) {
+          return false;
+        }
+        if (hidden.labels.empty()) {
+          continue;
+        }
+      }
+    }
     const Value v = axis_cell_value(cache, record, hidden.field_index);
-    if (!hidden.group_items.empty()) {
-      const std::optional<std::size_t> number =
-          v.is_number() ? index_from_double(v.as_number(), std::size_t{0xFFFFFFFFU}) : std::nullopt;
-      if (number.has_value() && hidden.group_items.count(static_cast<std::uint32_t>(*number)) != 0) {
-        return false;
-      }
-      continue;
+    if (!hidden.values.empty() && hidden.values.count(v) != 0U) {
+      return false;
     }
-    if (v.is_blank()) {
-      // A blank renders to the empty label, which no named item can spell:
-      // the unlabelled item's rule is the only one that can hide it.
-      if (hidden.hides_blank) {
-        return false;
-      }
+    // A blank renders to the empty label, which no named item can spell.
+    if (v.is_blank() || hidden.labels.empty()) {
       continue;
-    }
-    if (hidden.labels.empty()) {
-      continue;  // Hides only the blank, and this record is not blank.
     }
     // A hidden item matches the label the grid draws for the record's value.
     // Text is its own label and is looked up without building a string; every

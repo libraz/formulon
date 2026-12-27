@@ -747,6 +747,70 @@ TEST(PivotEvaluator, AnUnlabelledHiddenItemBoundToAValueHidesThatValue) {
   EXPECT_EQ(total, 10.0 + 7.0);
 }
 
+// One shared field holding the number 1, the text "1", and "a" / "A"; each record indexes one of them.
+PivotCache build_mixed_key_cache() {
+  PivotCache cache;
+  cache.set_cache_id(1);
+  PivotCacheField key;
+  key.name = "Key";
+  key.shared_items = {Value::number(1.0), owned_text(cache, "1"), owned_text(cache, "a"), owned_text(cache, "A")};
+  cache.mutable_fields().push_back(std::move(key));
+  cache.mutable_fields().push_back(PivotCacheField{"Sub", {}});
+  cache.mutable_fields().push_back(PivotCacheField{"Amount", {}});
+  const double amounts[] = {10.0, 20.0, 30.0, 40.0};
+  for (std::uint32_t k = 0; k < 4U; ++k) {
+    PivotCacheRecord rec;
+    rec.cells = {Value::number(k), owned_text(cache, "x"), Value::number(amounts[k])};
+    rec.cell_is_index = {true, false, false};
+    cache.mutable_records().push_back(std::move(rec));
+  }
+  return cache;
+}
+
+// A hidden item hides the value it binds to, as the axis keys its node: the number 1 and the text "1" are two items,
+// while "a" and "A" are one.
+TEST(PivotEvaluator, AHiddenBoundItemHidesTheValueItBindsToNotItsLabel) {
+  const PivotCache cache = build_mixed_key_cache();
+  const auto total_with_hidden = [&cache](std::uint32_t hidden_index) {
+    PivotTable table;
+    table.set_pivot_cache_id(1);
+    for (const char* name : {"Key", "Sub", "Amount"}) {
+      PivotField field;
+      field.source_name = name;
+      table.mutable_fields().push_back(std::move(field));
+    }
+    table.mutable_fields()[0].axis = PivotAxis::Row;
+    table.mutable_fields()[2].axis = PivotAxis::Value;
+    table.mutable_row_field_order() = {0};
+    table.set_grand_totals(/*rows=*/false, /*cols=*/false);
+    PivotDataField sum;
+    sum.name = "Sum of Amount";
+    sum.field_index = 2;
+    sum.aggregation = Aggregation::Sum;
+    table.mutable_data_fields().push_back(std::move(sum));
+    for (std::uint32_t k = 0; k < 4U; ++k) {
+      PivotItem item;
+      item.has_cache_index = true;
+      item.cache_index = k;
+      item.visible = k != hidden_index;
+      table.mutable_fields()[0].items.push_back(std::move(item));
+    }
+    resolve_pivot_names(table, cache);
+    auto r_or = evaluate(table, cache);
+    EXPECT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    double total = 0.0;
+    if (r_or) {
+      for (std::size_t i = 0; i < r_or.value().rows.size(); ++i) {
+        total += r_or.value().values[i][0][0].as_number();
+      }
+    }
+    return total;
+  };
+  EXPECT_EQ(total_with_hidden(1U), 10.0 + 30.0 + 40.0);  // the text "1"; the number 1 stays
+  EXPECT_EQ(total_with_hidden(0U), 20.0 + 30.0 + 40.0);  // the number 1; the text "1" stays
+  EXPECT_EQ(total_with_hidden(3U), 10.0 + 20.0);         // "A" is the item "a" is
+}
+
 TEST(PivotEvaluator, ManualFilterMatchesANumericLabelAmongManyItems) {
   PivotCache cache = build_basic_cache();
   PivotTable table = build_sum_amount_table(/*row=*/{0}, /*col=*/{});

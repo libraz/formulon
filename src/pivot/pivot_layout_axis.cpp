@@ -162,25 +162,15 @@ Expected<void, Error> check_axis_impl(const AxisHierarchyNode& node, std::vector
   return Expected<void, Error>::Ok();
 }
 
-// The `<item>` a node renders by its stored name: by group item number, else
-// by the cache label `PivotItem::name` spells. Nameless items are not matched.
-const PivotItem* item_for_node(const PivotField& field, const AxisHierarchyNode& node) {
-  if (!node.identity.has_value()) {
+// The `<item>` named without a cache binding that a node's label spells; a bound item reaches the node through
+// `AxisHierarchyNode::show_detail`, keyed by the value it binds to.
+const PivotItem* named_item_for_node(const PivotField& field, const AxisHierarchyNode& node) {
+  if (!node.identity.has_value() || node.identity_is_group_item) {
     return nullptr;
   }
-  const Value& identity = *node.identity;
-  if (node.identity_is_group_item) {
-    for (const PivotItem& item : field.items) {
-      if (identity.is_number() && item.has_cache_index &&
-          static_cast<double>(item.cache_index) == identity.as_number()) {
-        return &item;
-      }
-    }
-    return nullptr;
-  }
-  const std::string label = display_string(identity);
+  const std::string label = display_string(*node.identity);
   for (const PivotItem& item : field.items) {
-    if (!item.name.empty() && item.name == label) {
+    if (!item.has_cache_index && !item.name.empty() && item.name == label) {
       return &item;
     }
   }
@@ -259,12 +249,12 @@ class AxisWalk {
       return false;
     }
     const PivotField& field = *shape_.fields[depth];
-    if (const PivotItem* item = item_for_node(field, node); item != nullptr) {
-      return !item->show_detail;
-    }
-    // An item listed by cache index alone: the evaluator resolved it by record value.
+    // The evaluator resolved the node's item by the value it binds to, as the axis keys the node.
     if (node.show_detail.has_value()) {
       return !*node.show_detail;
+    }
+    if (const PivotItem* item = named_item_for_node(field, node); item != nullptr) {
+      return !item->show_detail;
     }
     for (const PivotMarkerItem& marker : field.marker_items) {
       if (marker.type == "default") {

@@ -255,6 +255,16 @@ std::optional<std::string> label_with_identity(const std::vector<AxisHierarchyNo
   return std::nullopt;
 }
 
+// True when some node at `depth` carries an identity, so an item is drawn there only under its own.
+bool level_has_identity(const std::vector<AxisHierarchyNode>& nodes, std::size_t depth) {
+  for (const AxisHierarchyNode& node : nodes) {
+    if (depth == 0 ? node.identity.has_value() : level_has_identity(node.children, depth - 1U)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 struct BaseRef {
   bool on_row = true;
   std::size_t depth = 0;
@@ -307,6 +317,8 @@ struct BaseSpec {
   // Rank modes: sorted distinct numbers of each sibling group with the other axis fixed, at
   // `group * other_lines + other_line`; filled by `build_rank_values` once the grid is.
   std::vector<std::vector<double>> rank_values;
+  // The specific baseItem is bound to a value no node of its level draws.
+  bool item_undrawn = false;
 };
 
 // Line of the axis that `base_cell` holds fixed.
@@ -420,6 +432,8 @@ Cell base_item_cell(const Grid& g, const BaseSpec& s, std::size_t ri, std::size_
     bq = pos > 0 ? sib[pos - 1] : cur;
   } else if (s.item == kShowAsBaseNext) {
     bq = pos + 1 < sib.size() ? sib[pos + 1] : cur;
+  } else if (s.item_undrawn) {
+    return make_err(ErrorCode::NA);
   } else if (s.item_label.has_value()) {
     for (const std::size_t li : sib) {
       if (ax.lines[li].path[s.base.depth] == *s.item_label) {
@@ -624,10 +638,12 @@ void apply_transforms(const PivotTable& table, const PivotCache& cache, PivotRes
           // no node holds by value (built by name, or on a level whose keys are
           // synthetic) is matched by its label.
           const PivotItem& item = items[*spec.item];
+          const std::vector<AxisHierarchyNode>& nodes = ref->on_row ? result.rows : result.cols;
           if (const std::optional<Value> key = pivot_item_record_value(cache, *df.show_as_base_field, item)) {
-            spec.item_label = label_with_identity(ref->on_row ? result.rows : result.cols, ref->depth, *key);
+            spec.item_label = label_with_identity(nodes, ref->depth, *key);
+            spec.item_undrawn = !spec.item_label.has_value() && level_has_identity(nodes, ref->depth);
           }
-          if (!spec.item_label.has_value()) {
+          if (!spec.item_label.has_value() && !spec.item_undrawn) {
             spec.item_label =
                 item_has_caption(item) ? item.caption : pivot_item_label(cache, *df.show_as_base_field, item);
           }
