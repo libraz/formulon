@@ -759,7 +759,7 @@ void JsWorkbook::restoreRangeStyle(uint32_t sheet, emscripten::val bytes) {
   if (!val_to_bytes_checked(bytes, &data)) {
     return;
   }
-  succeeded(fm_sheet_restore_range_xfs(handle_, sheet, data.data(), data.size()));
+  succeeded(fm_sheet_restore_range_xfs(handle_, sheet, bytes_or_empty(data), data.size()));
 }
 
 void JsWorkbook::clearRowHeight(uint32_t sheet, uint32_t first, uint32_t last) {

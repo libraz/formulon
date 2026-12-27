@@ -474,6 +474,10 @@ emscripten::val pivot_cell_to_val(const fm_pivot_cell_info_t& cell);
 /// array returns true with `*out` empty.
 bool val_to_bytes_checked(const emscripten::val& v, std::vector<uint8_t>* out);
 
+/// The pointer handed to the C ABI for a byte input: an empty vector has no data pointer, and a non-NULL one lets the
+/// C ABI report the empty input rather than a NULL argument.
+const uint8_t* bytes_or_empty(const std::vector<uint8_t>& data);
+
 /// Materialises a fresh JS `Uint8Array` from a contiguous byte range
 /// (a single bulk `set` from a transient WASM memory view).
 emscripten::val bytes_to_val(const uint8_t* data, std::size_t len);

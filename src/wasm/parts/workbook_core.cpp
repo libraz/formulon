@@ -212,9 +212,7 @@ emscripten::val JsWorkbook::loadBytes(emscripten::val bytes, emscripten::val opt
   fm_load_options_spec_t spec = FM_STRUCT_INIT(fm_load_options_spec_t);
   spec.profile_id = profile_id;
   auto wb = std::unique_ptr<JsWorkbook>(new JsWorkbook());
-  // An empty array still reaches C, which rejects it with its own diagnostic.
-  static const uint8_t kEmpty = 0;
-  const fm_status_t rc = fm_workbook_load(data.empty() ? &kEmpty : data.data(), data.size(), &spec, &wb->handle_);
+  const fm_status_t rc = fm_workbook_load(bytes_or_empty(data), data.size(), &spec, &wb->handle_);
   return factory_result(rc, std::move(wb));
 }
 

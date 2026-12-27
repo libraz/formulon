@@ -831,6 +831,11 @@ bool val_to_bytes_checked(const emscripten::val& v, std::vector<uint8_t>* out) {
   return true;
 }
 
+const uint8_t* bytes_or_empty(const std::vector<uint8_t>& data) {
+  static const uint8_t kEmpty = 0;
+  return data.empty() ? &kEmpty : data.data();
+}
+
 namespace {
 
 /// Records a `Value` type error for `path` and returns false.

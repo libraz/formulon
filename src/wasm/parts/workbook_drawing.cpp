@@ -164,7 +164,7 @@ emscripten::val probe_image(emscripten::val bytes) {
     return emscripten::val::undefined();
   }
   fm_image_info_t info = FM_STRUCT_INIT(fm_image_info_t);
-  if (!succeeded(fm_get_image_info(data.data(), data.size(), &info))) {
+  if (!succeeded(fm_get_image_info(bytes_or_empty(data), data.size(), &info))) {
     return emscripten::val::undefined();
   }
   return image_info_to_val(info);
@@ -283,9 +283,7 @@ void JsWorkbook::setCellPicture(uint32_t sheet, uint32_t row, uint32_t col, emsc
   if (!reader.ok()) {
     return;
   }
-  // An empty vector has no data pointer; the engine refuses empty data, not a NULL pointer.
-  static const uint8_t kEmpty = 0;
-  input.bytes = data.empty() ? &kEmpty : data.data();
+  input.bytes = bytes_or_empty(data);
   input.len = data.size();
   succeeded(fm_sheet_set_cell_picture(handle_, sheet, row, col, &input));
 }
@@ -306,7 +304,7 @@ uint32_t JsWorkbook::insertImage(uint32_t sheet, emscripten::val bytes, emscript
     return 0U;
   }
   uint32_t id = 0;
-  if (!succeeded(fm_sheet_add_picture(handle_, sheet, data.data(), data.size(), &ins, &id))) {
+  if (!succeeded(fm_sheet_add_picture(handle_, sheet, bytes_or_empty(data), data.size(), &ins, &id))) {
     return 0U;
   }
   return id;
@@ -361,7 +359,7 @@ uint32_t JsWorkbook::restoreDrawing(uint32_t sheet, emscripten::val bytes, emscr
     return 0U;
   }
   uint32_t id = 0;
-  if (!succeeded(fm_sheet_restore_drawing(handle_, sheet, data.data(), data.size(), flags, &id))) {
+  if (!succeeded(fm_sheet_restore_drawing(handle_, sheet, bytes_or_empty(data), data.size(), flags, &id))) {
     return 0U;
   }
   return id;

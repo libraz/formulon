@@ -553,11 +553,7 @@ Napi::Value Workbook::LoadBytes(const Napi::CallbackInfo& info) {
   spec.profile_id = has_profile ? profile_id.c_str() : nullptr;
   Napi::Object jsobj = GetClass(env).New({});
   Workbook* wb = Napi::ObjectWrap<Workbook>::Unwrap(jsobj);
-  // An empty array may have no backing store; a non-NULL pointer lets the
-  // C ABI report the empty input rather than a NULL argument.
-  static const uint8_t kEmptyInput = 0;
-  const uint8_t* data = len == 0 ? &kEmptyInput : input.data();
-  return FactoryResult(env, jsobj, wb, fm_workbook_load(data, len, &spec, &wb->handle_));
+  return FactoryResult(env, jsobj, wb, fm_workbook_load(BytesOrEmpty(input.data(), len), len, &spec, &wb->handle_));
 }
 
 // ---- Class registration ---------------------------------------------

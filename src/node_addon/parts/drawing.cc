@@ -34,13 +34,6 @@ bool ReadImageBytes(const Napi::CallbackInfo& info, size_t idx, std::vector<uint
   return true;
 }
 
-// The pointer handed to the C ABI: an empty array may have no backing store, and a non-NULL pointer lets the
-// C ABI report the empty image rather than a NULL argument.
-const uint8_t* ImageBytesData(const std::vector<uint8_t>& bytes) {
-  static const uint8_t kEmptyInput = 0;
-  return bytes.empty() ? &kEmptyInput : bytes.data();
-}
-
 struct BytesWithOpts {
   std::vector<uint8_t> bytes;
   Napi::Object spec;
@@ -110,7 +103,7 @@ Napi::Value ProbeImage(const Napi::CallbackInfo& info) {
   std::vector<uint8_t> bytes;
   CopyImageBytes(info[0].As<Napi::Uint8Array>(), bytes);
   fm_image_info_t img = FM_STRUCT_INIT(fm_image_info_t);
-  const fm_status_t rc = fm_get_image_info(ImageBytesData(bytes), bytes.size(), &img);
+  const fm_status_t rc = fm_get_image_info(BytesOrEmpty(bytes.data(), bytes.size()), bytes.size(), &img);
   if (rc != 0) {
     return ThrowStatus(env, rc);
   }
@@ -227,10 +220,8 @@ Napi::Value Workbook::SetCellPicture(const Napi::CallbackInfo& info) {
       return env.Undefined();
     }
     const Napi::Uint8Array u8 = bytes.As<Napi::Uint8Array>();
-    // An empty array may have no backing store; a non-NULL pointer lets the C ABI report the empty image.
-    static const uint8_t kEmptyInput = 0;
     picture.len = u8.ElementLength();
-    picture.bytes = picture.len == 0 ? &kEmptyInput : u8.Data();
+    picture.bytes = BytesOrEmpty(u8.Data(), picture.len);
     picture.alt_text = reader.OptionalCString(in, "altText");
   }
   if (!reader.ok()) {
@@ -254,7 +245,8 @@ Napi::Value Workbook::InsertImage(const Napi::CallbackInfo& info) {
   }
   uint32_t object_id = 0;
   const fm_status_t rc =
-      fm_sheet_add_picture(handle_, ArgU32(info, 0), ImageBytesData(args.bytes), args.bytes.size(), &opts, &object_id);
+      fm_sheet_add_picture(handle_, ArgU32(info, 0), BytesOrEmpty(args.bytes.data(), args.bytes.size()),
+                           args.bytes.size(), &opts, &object_id);
   return ValueOrThrow(env, rc, JsNumber(env, object_id));
 }
 
@@ -299,8 +291,9 @@ Napi::Value Workbook::RestoreDrawing(const Napi::CallbackInfo& info) {
     return env.Undefined();
   }
   uint32_t object_id = 0;
-  const fm_status_t rc = fm_sheet_restore_drawing(handle_, ArgU32(info, 0), ImageBytesData(args.bytes),
-                                                  args.bytes.size(), flags, &object_id);
+  const fm_status_t rc =
+      fm_sheet_restore_drawing(handle_, ArgU32(info, 0), BytesOrEmpty(args.bytes.data(), args.bytes.size()),
+                               args.bytes.size(), flags, &object_id);
   return ValueOrThrow(env, rc, JsNumber(env, object_id));
 }
 

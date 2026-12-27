@@ -162,9 +162,7 @@ void JsWorkbook::applyTheme(emscripten::val bytes) {
   if (!val_to_bytes_checked(bytes, &data)) {
     return;
   }
-  // An empty array still reaches C, which rejects it with its own diagnostic.
-  static const uint8_t kEmpty = 0;
-  succeeded(fm_workbook_apply_theme(handle_, data.empty() ? &kEmpty : data.data(), data.size()));
+  succeeded(fm_workbook_apply_theme(handle_, bytes_or_empty(data), data.size()));
 }
 
 emscripten::val JsWorkbook::saveTheme() const {

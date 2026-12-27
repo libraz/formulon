@@ -1054,6 +1054,11 @@ Napi::Object TranslateCfMatch(Napi::Env env, const fm_cf_match_info_t& m) {
   return o;
 }
 
+const uint8_t* BytesOrEmpty(const uint8_t* data, std::size_t len) {
+  static const uint8_t kEmptyInput = 0;
+  return len == 0 ? &kEmptyInput : data;
+}
+
 Napi::Object ColorSpecToJs(Napi::Env env, const fm_color_t& spec) {
   Napi::Object out = Napi::Object::New(env);
   out.Set("kind", Napi::Number::New(env, static_cast<uint32_t>(spec.kind)));

@@ -241,6 +241,10 @@ Napi::Object TranslatePivotCell(Napi::Env env, const fm_pivot_cell_info_t& cell)
 /// Translates an `fm_cf_match_info_t` into the JS shape used by embind.
 Napi::Object TranslateCfMatch(Napi::Env env, const fm_cf_match_info_t& m);
 
+/// The pointer handed to the C ABI for a byte input: an empty array may have no backing store, and a non-NULL pointer
+/// lets the C ABI report the empty input rather than a NULL argument.
+const uint8_t* BytesOrEmpty(const uint8_t* data, std::size_t len);
+
 /// Translates an `fm_color_t` into `{ kind, rgb, theme, tint, indexed }`.
 Napi::Object ColorSpecToJs(Napi::Env env, const fm_color_t& spec);
 

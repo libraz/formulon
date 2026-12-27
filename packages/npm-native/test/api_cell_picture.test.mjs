@@ -367,3 +367,14 @@ test('formatValue refuses a picture value', async () => {
     assert.throws(() => wb.formatValue(picture, 'General'), isStatus(f.StatusCode.InvalidArgument));
   });
 });
+
+test('empty bytes reach the engine on every image input, as they do for a cell picture', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    const empty = new Uint8Array(0);
+    assert.throws(() => f.getImageInfo(empty), isStatus(f.StatusCode.IoImageUnsupported));
+    assert.throws(() => ws.addPicture(empty), isStatus(f.StatusCode.IoImageUnsupported));
+    assert.throws(() => ws.restoreDrawing(empty), isStatus(f.StatusCode.InvalidArgument));
+    assert.deepEqual(ws.listDrawings(), []);
+  });
+});

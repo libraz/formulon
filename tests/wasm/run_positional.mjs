@@ -264,7 +264,7 @@ export function registerPositional(Module, test, hookProbe) {
 
       wb.getCellsInRange(0, RANGE, 0, 1);
       wb.getInvalidCells(0, 0, 1);
-      expectFailure(() => wb.addImage(0, new Uint8Array(), {}), StatusCode.BindingNullPointer);
+      expectFailure(() => wb.addImage(0, new Uint8Array(), {}), StatusCode.IoImageUnsupported);
 
       const nestedRange = {};
       Object.defineProperties(nestedRange, {

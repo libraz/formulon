@@ -747,8 +747,9 @@ Napi::Value Workbook::SnapshotRangeStyle(const Napi::CallbackInfo& info) {
 Napi::Value Workbook::RestoreRangeStyle(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   const Napi::Uint8Array u8 = info[1].As<Napi::Uint8Array>();
+  const std::size_t len = u8.ElementLength();
   const fm_status_t rc =
-      fm_sheet_restore_range_xfs(handle_, static_cast<std::size_t>(ArgU32(info, 0)), u8.Data(), u8.ElementLength());
+      fm_sheet_restore_range_xfs(handle_, static_cast<std::size_t>(ArgU32(info, 0)), BytesOrEmpty(u8.Data(), len), len);
   return ValueOrThrow(env, rc, env.Undefined());
 }
 

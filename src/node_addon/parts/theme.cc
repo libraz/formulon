@@ -164,11 +164,8 @@ Napi::Value Workbook::ResetTheme(const Napi::CallbackInfo& info) {
 Napi::Value Workbook::ApplyTheme(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   const Napi::Uint8Array u8 = info[0].As<Napi::Uint8Array>();
-  // An empty array may have no backing store; a non-NULL pointer lets the
-  // C ABI report the empty input rather than a NULL argument.
-  static const uint8_t kEmptyInput = 0;
   const std::size_t len = u8.ElementLength();
-  return ValueOrThrow(env, fm_workbook_apply_theme(handle_, len == 0 ? &kEmptyInput : u8.Data(), len), env.Undefined());
+  return ValueOrThrow(env, fm_workbook_apply_theme(handle_, BytesOrEmpty(u8.Data(), len), len), env.Undefined());
 }
 
 Napi::Value Workbook::SaveTheme(const Napi::CallbackInfo& info) {
