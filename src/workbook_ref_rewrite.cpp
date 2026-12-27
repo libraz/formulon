@@ -269,32 +269,7 @@ void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets
     const parser::RefTransform& transform = transform_for(sheet_idx);
     for (cf::ConditionalFormat& conditional_format : sheet.mutable_conditional_formats()) {
       for (cf::CFRule& rule : conditional_format.rules) {
-        if (rule.formula1.has_value()) {
-          rewrite_formula_in_place(*rule.formula1, transform);
-        }
-        if (rule.formula2.has_value()) {
-          rewrite_formula_in_place(*rule.formula2, transform);
-        }
-        const auto rewrite_cfvo = [&transform](cf::CfValueObject& value) {
-          if (cf::cfvo_holds_formula(value)) {
-            rewrite_formula_in_place(value.value, transform);
-          }
-        };
-        if (rule.color_scale.has_value()) {
-          for (cf::CfValueObject& value : rule.color_scale->thresholds) {
-            rewrite_cfvo(value);
-          }
-        }
-        if (rule.icon_set.has_value()) {
-          rewrite_cfvo(rule.icon_set->floor);
-          for (cf::CfValueObject& value : rule.icon_set->thresholds) {
-            rewrite_cfvo(value);
-          }
-        }
-        if (rule.data_bar.has_value()) {
-          rewrite_cfvo(rule.data_bar->min);
-          rewrite_cfvo(rule.data_bar->max);
-        }
+        cf::for_each_rule_formula(rule, [&transform](std::string& text) { rewrite_formula_in_place(text, transform); });
       }
     }
 

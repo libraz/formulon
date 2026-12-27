@@ -95,26 +95,10 @@ void ForEachSheetFormula(const Sheet& sheet, Visit&& visit) {
       visit(std::string_view(text), site, static_cast<const parser::AstNode*>(nullptr));
     }
   };
-  const auto visit_cfvo = [&visit_text](const cf::CfValueObject& v) {
-    if (cf::cfvo_holds_formula(v)) {
-      visit_text(v.value, SheetFormulaSite::kRule);
-    }
-  };
   for (const cf::ConditionalFormat& format : sheet.conditional_formats()) {
     for (const cf::CFRule& rule : format.rules) {
-      visit_text(rule.formula1.value_or(std::string()), SheetFormulaSite::kRule);
-      visit_text(rule.formula2.value_or(std::string()), SheetFormulaSite::kRule);
-      if (rule.color_scale) {
-        std::for_each(rule.color_scale->thresholds.begin(), rule.color_scale->thresholds.end(), visit_cfvo);
-      }
-      if (rule.data_bar) {
-        visit_cfvo(rule.data_bar->min);
-        visit_cfvo(rule.data_bar->max);
-      }
-      if (rule.icon_set) {
-        visit_cfvo(rule.icon_set->floor);
-        std::for_each(rule.icon_set->thresholds.begin(), rule.icon_set->thresholds.end(), visit_cfvo);
-      }
+      cf::for_each_rule_formula(rule,
+                                [&visit_text](const std::string& text) { visit_text(text, SheetFormulaSite::kRule); });
       if (RuleAddsOwnRange(rule)) {
         visit(std::string_view(), SheetFormulaSite::kOwnRange, static_cast<const parser::AstNode*>(nullptr));
       }
