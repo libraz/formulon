@@ -270,7 +270,9 @@ bool resolve_fraction_value(const Section& section, double abs_v, bool has_int_g
       return false;
     }
     fraction_num = 0;
-    den = 1;
+    if (!section.fraction_fixed_denominator) {
+      den = 1;
+    }
   }
   *out = FractionValue{integer_part, fraction_num, den};
   return true;

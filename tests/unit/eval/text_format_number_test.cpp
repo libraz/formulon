@@ -1076,6 +1076,9 @@ TEST(NumberFormatFraction, ScalingCommaIsInvalidForFractionFormats) {
 TEST(NumberFormatFraction, FixedDenominatorAndPlaceholderWidths) {
   EXPECT_EQ(Render(0.3, "# ?/8"), " 2/8");
   EXPECT_EQ(Render(1.3, "# ?/8"), "1 2/8");
+  // A fraction that rounds up to a whole keeps the written denominator, as a whole value does.
+  EXPECT_EQ(Render(1.9999, "# 0/8"), "2 0/8");
+  EXPECT_EQ(Render(2.0, "# 0/8"), "2 0/8");
   EXPECT_EQ(Render(1.3, "?/8"), "10/8");
   EXPECT_EQ(Render(0.3, "# ?/16"), " 5/16");
   EXPECT_EQ(Render(0.5, "# ?/10"), " 5/10");
