@@ -275,6 +275,23 @@ TEST(CFEvaluator, ColorScaleNumberCfvoUsesLiteralThreshold) {
   EXPECT_EQ(*match.resolved_fill_color, RGB(127, 127, 127));
 }
 
+TEST(CFEvaluator, ColorScaleAutomaticCfvoUsesThePopulationBounds) {
+  // A file may carry autoMin/autoMax on a colour scale; only data bars keep zero in the span.
+  CFEvalHarness harness;
+  PopulateLinearPopulation(harness);
+  const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
+  CFRule r = MakeRule(RuleType::ColorScale);
+  ColorScaleSpec spec;
+  spec.thresholds = {Cfvo(CfvoType::AutoMin), Cfvo(CfvoType::AutoMax)};
+  spec.colors = {RGB(0, 0, 0), RGB(255, 255, 255)};
+  r.color_scale = std::move(spec);
+  const auto ctx = SqrefContext(harness, sqref);
+
+  CFMatch lo = make_match(r, Value::number(10.0), ctx);
+  ASSERT_TRUE(lo.resolved_fill_color.has_value());
+  EXPECT_EQ(*lo.resolved_fill_color, RGB(0, 0, 0));
+}
+
 TEST(CFEvaluator, ColorScalePercentCfvoUsesPopulationRangeFraction) {
   // Population [10, 20, 30, 40, 50]; min=10, max=50 → range=40.
   // Percent 25 → 10 + 0.25*40 = 20. Percent 75 → 10 + 0.75*40 = 40.
@@ -765,6 +782,35 @@ TEST(CFEvaluator, DataBarAllPositiveDataKeepsWholeRangeLinearLength) {
   CFMatch mid = make_match(r, Value::number(30.0), ctx);
   ASSERT_TRUE(mid.data_bar_render.has_value());
   EXPECT_EQ(mid.data_bar_render->length_pct, 50.0);
+}
+
+TEST(CFEvaluator, DataBarAutomaticBoundsKeepZeroInTheSpan) {
+  // Population [10, 20, 30, 40, 50]: the automatic minimum is 0, so each bar is its value over 50.
+  CFEvalHarness harness;
+  PopulateLinearPopulation(harness);
+  const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
+  CFRule r = MakeRule(RuleType::DataBar);
+  r.data_bar = MakeDataBarSpec(Cfvo(CfvoType::AutoMin), Cfvo(CfvoType::AutoMax));
+  const auto ctx = SqrefContext(harness, sqref);
+
+  CFMatch lo = make_match(r, Value::number(10.0), ctx);
+  ASSERT_TRUE(lo.data_bar_render.has_value());
+  EXPECT_EQ(lo.data_bar_render->length_pct, 20.0);
+  CFMatch hi = make_match(r, Value::number(50.0), ctx);
+  ASSERT_TRUE(hi.data_bar_render.has_value());
+  EXPECT_EQ(hi.data_bar_render->length_pct, 100.0);
+
+  // All negative [-50, -30, -10]: the automatic maximum is 0; the axis stays at the right edge.
+  CFEvalHarness negative;
+  negative.sheet.set_cell_value(0, 0, Value::number(-50.0));
+  negative.sheet.set_cell_value(1, 0, Value::number(-30.0));
+  negative.sheet.set_cell_value(2, 0, Value::number(-10.0));
+  const std::vector<CFCellRange> negative_sqref{MakeRange(0, 0, 2, 0)};
+  const auto negative_ctx = SqrefContext(negative, negative_sqref);
+  CFMatch top = make_match(r, Value::number(-10.0), negative_ctx);
+  ASSERT_TRUE(top.data_bar_render.has_value());
+  EXPECT_EQ(top.data_bar_render->length_pct, 80.0);
+  EXPECT_EQ(top.data_bar_render->axis_position_pct, 100.0);
 }
 
 TEST(CFEvaluator, DataBarMiddleAxisIsAlwaysFifty) {

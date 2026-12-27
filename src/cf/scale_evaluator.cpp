@@ -331,6 +331,13 @@ std::optional<DataBarRender> resolve_data_bar(const CFRule& rule, const Value& c
   if (!threshold_min.has_value() || !threshold_max.has_value()) {
     return std::nullopt;
   }
+  // An automatic bar bound keeps zero in the span, so bars stay proportional to their values.
+  if (spec.min.type == CfvoType::AutoMin) {
+    threshold_min = std::min(0.0, *threshold_min);
+  }
+  if (spec.max.type == CfvoType::AutoMax) {
+    threshold_max = std::max(0.0, *threshold_max);
+  }
   // Excel renders a constant population as a full bar. Returning no match
   // here makes every data bar disappear for a range such as [42, 42, 42].
   if (*threshold_min == *threshold_max) {
