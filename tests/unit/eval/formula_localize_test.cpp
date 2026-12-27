@@ -496,6 +496,25 @@ TEST(FormulaLocalize, StructuredRefSpecifierWordsAndSeparatorInEveryLocale) {
   }
 }
 
+// A local specifier and a local function name match in any case of the locale's letters, as Mac Excel reads them.
+TEST(FormulaLocalize, LocalSpecifiersAndNamesFoldNonAsciiCase) {
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kFrFR,
+                            "=SUM(Tq[#DONN\xC3\x89"
+                            "ES])"),
+            "=SUM(Tq[#Data])");
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kFrFR, "=COUNTA(Tq[#EN-T\xC3\x8ATES])"), "=COUNTA(Tq[#Headers])");
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kRuRU, "=SUM(Tq[#\xD0\x94\xD0\x90\xD0\x9D\xD0\x9D\xD0\xAB\xD0\x95])"),
+            "=SUM(Tq[#Data])");
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kRuRU, "=SUM(Tq[#\xD0\xB4\xD0\xB0\xD0\xBD\xD0\xBD\xD1\x8B\xD0\xB5])"),
+            "=SUM(Tq[#Data])");
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kRuRU,
+                            "=COUNTA(Tq[#\xD0\x97\xD0\x90\xD0\x93\xD0\x9E\xD0\x9B\xD0\x9E\xD0\x92\xD0\x9A\xD0\x98])"),
+            "=COUNTA(Tq[#Headers])");
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kRuRU, "=\xD0\xB4\xD0\xBB\xD1\x81\xD1\x82\xD1\x80(\"ab\")"), "=LEN(\"ab\")");
+  // An accent stays a difference.
+  EXPECT_EQ(canonicalize_in(ExcelLocale::kFrFR, "=SUM(Tq[#DONNEES])"), "=SUM(Tq[#DONNEES])");
+}
+
 TEST(FormulaLocalize, StructuredRefSpecifierGermanTotals) {
   EXPECT_EQ(localize_in(ExcelLocale::kDeDE, "=tblSales[[#Totals],[Qty]]"), "=tblSales[[#Ergebnisse];[Qty]]");
   EXPECT_EQ(canonicalize_in(ExcelLocale::kDeDE, "=tblSales[[#Ergebnisse];[Qty]]"), "=tblSales[[#Totals],[Qty]]");

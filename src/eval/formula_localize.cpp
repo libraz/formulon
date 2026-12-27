@@ -156,11 +156,12 @@ constexpr const char* kSpecifierWords[14][4] = {
     {"Alles", "Gegevens", "Kopteksten", "Totalen"},
 };
 
-// Spelling of the specifier `word` (no `#`) in the other direction, or nullptr.
+// Spelling of the specifier `word` (no `#`) in the other direction, or nullptr. A spelling matches under the `=`
+// collation fold a localized function name takes, so a non-ASCII letter folds too (`#DONNÉES` is `#Data` in fr-FR).
 const char* translate_specifier(std::string_view word, ExcelLocale locale, bool to_locale) noexcept {
   const char* const* local = kSpecifierWords[static_cast<std::size_t>(locale)];
   for (std::size_t k = 0; k < 4; ++k) {
-    if (strings::case_insensitive_eq(word, to_locale ? kCanonicalSpecifiers[k] : local[k])) {
+    if (sheet_names::wide_equal(word, to_locale ? kCanonicalSpecifiers[k] : local[k])) {
       return to_locale ? local[k] : kCanonicalSpecifiers[k];
     }
   }
