@@ -723,10 +723,8 @@ Expected<AutoFilter, Error> read_auto_filter_block(ByteSpan& cursor, ByteSpan be
     if (rec.type != kBrtBeginFilterColumn || filter.sort) {
       return Unsupported(rec.type);
     }
+    // A column past the range is kept as the xlsx reader keeps a colId past its ref.
     ASSIGN_OR_RETURN(FilterColumn col, ReadFilterColumn(cursor, rec.payload));
-    if (col.col_id > range.last_col - range.first_col) {
-      return Corrupt("xlsb filter column is outside the range");
-    }
     filter.columns.push_back(std::move(col));
   }
 }
