@@ -144,19 +144,19 @@ constexpr std::string_view kXrPrefix = "xr";
 
 /// Root attributes Excel writes on every pivot table, `0` but for `applyWidthHeightFormats`
 /// (SXView byte 7); an absent one reads as `0`.
-constexpr std::string_view kApplyFormats[] = {"applyNumberFormats",    "applyBorderFormats",
-                                              "applyFontFormats",      "applyPatternFormats",
-                                              "applyAlignmentFormats", "applyWidthHeightFormats"};
+inline constexpr std::string_view kApplyFormats[] = {"applyNumberFormats",    "applyBorderFormats",
+                                                     "applyFontFormats",      "applyPatternFormats",
+                                                     "applyAlignmentFormats", "applyWidthHeightFormats"};
 constexpr std::size_t kApplyWidthHeight = std::size(kApplyFormats) - 1U;
 
 /// `<i t>` spellings by BrtBeginSXLI `t`.
-constexpr std::string_view kLineItemTypes[] = {"data",    "default", "sum",     "countA", "avg",
-                                               "max",     "min",     "product", "count",  "stdDev",
-                                               "stdDevP", "var",     "varP",    "grand",  "blank"};
+inline constexpr std::string_view kLineItemTypes[] = {"data",    "default", "sum",     "countA", "avg",
+                                                      "max",     "min",     "product", "count",  "stdDev",
+                                                      "stdDevP", "var",     "varP",    "grand",  "blank"};
 static_assert(std::size(kLineItemTypes) == kSxLineItemTypeMax + 1U);
 
 /// BrtBeginSXDI `show_data_as` codes, in ST_ShowDataAs order.
-constexpr pivot::ShowValuesAs kShowDataAs[] = {
+inline constexpr pivot::ShowValuesAs kShowDataAs[] = {
     pivot::ShowValuesAs::Normal,
     pivot::ShowValuesAs::DifferenceFrom,
     pivot::ShowValuesAs::PercentOf,
@@ -169,7 +169,7 @@ constexpr pivot::ShowValuesAs kShowDataAs[] = {
 };
 
 /// SXDI14 `pivotShowAs` codes from kSxDataShowAsPercentOfParentRow, in ST_PivotShowAs order.
-constexpr pivot::ShowValuesAs kPivotShowAs[] = {
+inline constexpr pivot::ShowValuesAs kPivotShowAs[] = {
     pivot::ShowValuesAs::PercentOfParentRow, pivot::ShowValuesAs::PercentOfParentCol,
     pivot::ShowValuesAs::PercentOfParent,    pivot::ShowValuesAs::PercentOfRunningTotal,
     pivot::ShowValuesAs::RankAscending,      pivot::ShowValuesAs::RankDescending,
@@ -177,7 +177,7 @@ constexpr pivot::ShowValuesAs kPivotShowAs[] = {
 static_assert(std::size(kPivotShowAs) == kSxDataShowAsRankDescending - kSxDataShowAsPercentOfParentRow + 1U);
 
 /// `ST_PivotFilterType` spellings by BrtBeginSXFilter type (PivotFilterType order).
-constexpr std::string_view kPivotFilterTypes[] = {
+inline constexpr std::string_view kPivotFilterTypes[] = {
     "unknown",
     "count",
     "percent",
@@ -246,7 +246,7 @@ constexpr std::string_view kPivotFilterTypes[] = {
     "dateNotBetween",
 };
 /// BrtBeginSXFilter `cch*` presence bits, in the order the strings follow.
-constexpr std::string_view kFilterStringAttrs[] = {"name", "description", "stringValue1", "stringValue2"};
+inline constexpr std::string_view kFilterStringAttrs[] = {"name", "description", "stringValue1", "stringValue2"};
 constexpr std::uint32_t kNoFilterIndex = 0xFFFFFFFFU;
 
 /// BrtBeginPRule `type` codes and the model area types they spell.
@@ -254,7 +254,7 @@ struct AreaTypeCode {
   std::uint8_t code;
   pivot::PivotAreaType type;
 };
-constexpr AreaTypeCode kAreaTypes[] = {
+inline constexpr AreaTypeCode kAreaTypes[] = {
     {pivot_area::kAreaTypeNormal, pivot::PivotAreaType::Normal},
     {pivot_area::kAreaTypeData, pivot::PivotAreaType::Data},
     {pivot_area::kAreaTypeAll, pivot::PivotAreaType::All},
