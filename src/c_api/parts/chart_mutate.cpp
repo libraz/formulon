@@ -197,11 +197,12 @@ formulon::Expected<formulon::ChartInsertKind, formulon::Error> insert_kind_of(st
                                          : formulon::ChartBarDirection::kAbsent);
 }
 
-/// Shared entry checks of the edit functions; the sheet checks follow at each call site.
-fm_status_t edit_entry(const void* required) {
+/// Shared entry checks of the edit functions: `required` is the argument named `name`. The sheet checks follow at
+/// each call site.
+fm_status_t edit_entry(const void* required, const char* name) {
   clear_last_error();
   if (required == nullptr) {
-    return null_argument("wb");
+    return null_argument(name);
   }
   return 0;
 }
@@ -234,7 +235,7 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
   if (auto rc = check_wb_pointers(wb, {out_object_id}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(opts); rc != 0) {
+  if (auto rc = edit_entry(opts, "spec"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
@@ -337,7 +338,8 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
 extern "C" fm_status_t fm_sheet_set_chart_type(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                size_t plot_index, int32_t type, int32_t bar_direction,
                                                int32_t grouping) {
-  if (auto rc = edit_entry(wb); rc != 0) {
+  clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -360,7 +362,7 @@ extern "C" fm_status_t fm_sheet_set_chart_title(fm_workbook_t* wb, size_t sheet_
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(title); rc != 0) {
+  if (auto rc = edit_entry(title, "title"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -379,7 +381,8 @@ extern "C" fm_status_t fm_sheet_set_chart_title(fm_workbook_t* wb, size_t sheet_
 
 extern "C" fm_status_t fm_sheet_set_chart_legend(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                  const fm_chart_legend_t* legend) {
-  if (auto rc = edit_entry(wb); rc != 0) {
+  clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -416,7 +419,7 @@ extern "C" fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sh
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(patch); rc != 0) {
+  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -468,7 +471,7 @@ extern "C" fm_status_t fm_sheet_update_chart_axis(fm_workbook_t* wb, size_t shee
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(patch); rc != 0) {
+  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -528,7 +531,7 @@ extern "C" fm_status_t fm_sheet_update_chart_display(fm_workbook_t* wb, size_t s
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(patch); rc != 0) {
+  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -563,7 +566,7 @@ extern "C" fm_status_t fm_sheet_update_chart_series(fm_workbook_t* wb, size_t sh
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(patch); rc != 0) {
+  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -588,7 +591,7 @@ extern "C" fm_status_t fm_sheet_update_chart_point(fm_workbook_t* wb, size_t she
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(patch); rc != 0) {
+  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -616,7 +619,7 @@ extern "C" fm_status_t fm_sheet_update_chart_plot(fm_workbook_t* wb, size_t shee
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(patch); rc != 0) {
+  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -642,7 +645,8 @@ extern "C" fm_status_t fm_sheet_update_chart_plot(fm_workbook_t* wb, size_t shee
 extern "C" fm_status_t fm_sheet_set_chart_filter(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                  const uint32_t* hidden_series, size_t hidden_series_count,
                                                  const uint32_t* hidden_categories, size_t hidden_category_count) {
-  if (auto rc = edit_entry(wb); rc != 0) {
+  clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -669,7 +673,7 @@ extern "C" fm_status_t fm_sheet_add_chart_series(fm_workbook_t* wb, size_t sheet
   if (auto rc = check_wb_pointers(wb, {out_series_id}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(patch); rc != 0) {
+  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -692,7 +696,8 @@ extern "C" fm_status_t fm_sheet_add_chart_series(fm_workbook_t* wb, size_t sheet
 
 extern "C" fm_status_t fm_sheet_remove_chart_series(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                     size_t plot_index, uint32_t series_id) {
-  if (auto rc = edit_entry(wb); rc != 0) {
+  clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -707,7 +712,7 @@ extern "C" fm_status_t fm_sheet_set_chart_source(fm_workbook_t* wb, size_t sheet
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(source); rc != 0) {
+  if (auto rc = edit_entry(source, "source"); rc != 0) {
     return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {

@@ -2429,3 +2429,27 @@ TEST(FormulonCApiChart, CellNumberFormatsReadBackAsTheCellsDo) {
     EXPECT_STREQ(pairs.number_format, row.reading);
   }
 }
+
+// A NULL record argument is named in the error text, as every other patch entry names it.
+TEST(FormulonCApiChart, NullRecordArgumentsNameThemselves) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  FillGrid(wb.handle);
+  const uint32_t id = Insert(wb.handle, kLine);
+  uint32_t out = 0;
+  const auto expect_null = [](fm_status_t rc, const char* message) {
+    EXPECT_EQ(rc, kBindingNullPointer);
+    EXPECT_STREQ(fm_get_last_error_message(), message);
+  };
+  expect_null(fm_sheet_add_chart(wb.handle, 0, nullptr, &out), "spec must not be NULL");
+  expect_null(fm_sheet_set_chart_title(wb.handle, 0, id, nullptr), "title must not be NULL");
+  expect_null(fm_sheet_set_chart_title(nullptr, 0, id, nullptr), "wb must not be NULL");
+  expect_null(fm_sheet_update_chart_legend(wb.handle, 0, id, nullptr), "patch must not be NULL");
+  expect_null(fm_sheet_update_chart_axis(wb.handle, 0, id, 0, nullptr), "patch must not be NULL");
+  expect_null(fm_sheet_update_chart_display(wb.handle, 0, id, nullptr), "patch must not be NULL");
+  expect_null(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, nullptr), "patch must not be NULL");
+  expect_null(fm_sheet_update_chart_point(wb.handle, 0, id, 0, 0, 0, nullptr), "patch must not be NULL");
+  expect_null(fm_sheet_update_chart_plot(wb.handle, 0, id, 0, nullptr), "patch must not be NULL");
+  expect_null(fm_sheet_add_chart_series(wb.handle, 0, id, 0, nullptr, &out), "patch must not be NULL");
+  expect_null(fm_sheet_set_chart_source(wb.handle, 0, id, nullptr, 0, 0, 0), "source must not be NULL");
+}
