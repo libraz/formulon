@@ -133,15 +133,15 @@ void AddColToSpans(std::vector<ColSpan>& spans, std::uint32_t col) {
 /// it.  An empty layout-only row legitimately has no spans.
 ///
 /// The row style is written under the .xlsx `customFormat` rule
-/// (`RowStyleIsWritten`).
+/// (`RowStyleIsWritten`), as its merged entry under `merge_format`.
 void EmitRowHeader(std::vector<std::uint8_t>& dst, std::uint32_t row, const RowLayout* layout, bool default_hidden,
                    std::uint16_t default_twips, const std::vector<ColSpan>& spans, const CellStyleSavePlan* style_plan,
-                   bool styled_column_crosses) {
+                   bool styled_column_crosses, bool merge_format) {
   const bool style_written =
       layout != nullptr && RowStyleIsWritten(*layout, style_plan, styled_column_crosses, default_hidden);
   std::vector<std::uint8_t> p;
   emit_u32(p, row);
-  emit_u32(p, style_written ? saved_cell_xf(style_plan, layout->style_xf) : 0U);  // iStyleRef
+  emit_u32(p, style_written ? saved_cell_xf(style_plan, layout->style_xf, merge_format) : 0U);  // iStyleRef
   const bool has_height = layout != nullptr && (layout->has_height || layout->height > 0.0);
   const bool hidden = layout != nullptr ? layout->hidden : default_hidden;
   // A hidden row without its own height also states the sheet default, as Excel writes it.
@@ -174,14 +174,17 @@ void EmitRowHeader(std::vector<std::uint8_t>& dst, std::uint32_t row, const RowL
   emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtRowHdr), p);
 }
 
-void EmitColumnInfos(std::vector<std::uint8_t>& dst, const SheetLayout& layout, const CellStyleSavePlan* style_plan,
+/// Emits a BrtColInfo per saved column span (`saved_columns`).
+void EmitColumnInfos(std::vector<std::uint8_t>& dst, const Sheet& sheet, const CellStyleSavePlan* style_plan,
                      double unsized_width) {
-  if (layout.columns.empty()) {
+  const std::vector<SavedColumn> columns = saved_columns(sheet, style_plan);
+  if (columns.empty()) {
     return;
   }
   emit_empty_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginColInfos));
   std::vector<std::uint8_t> p;
-  for (const ColumnLayout& column : layout.columns) {
+  for (const SavedColumn& saved : columns) {
+    const ColumnLayout& column = saved.layout;
     if (column.first > column.last || column.last >= Sheet::kMaxCols) {
       continue;
     }
@@ -194,7 +197,11 @@ void EmitColumnInfos(std::vector<std::uint8_t>& dst, const SheetLayout& layout, 
     emit_u32(p, static_cast<std::uint32_t>(std::clamp(width256, 0.0, 65535.0)));
     // BrtColInfo has no style-presence bit; ixfe is mandatory. OOXML spans
     // without a style therefore canonicalize to style 0 on an XLSB reload.
-    emit_u32(p, column.has_style ? saved_cell_xf(style_plan, column.style_xf) : 0U);  // ixfe
+    std::uint32_t ixfe = column.has_style ? saved_cell_xf(style_plan, column.style_xf) : 0U;
+    if (saved.merged_style) {
+      ixfe = saved_cell_xf(style_plan, 0U, true);
+    }
+    emit_u32(p, ixfe);  // ixfe
     std::uint16_t flags = has_width && column.custom_width ? kColUserSet : 0U;
     if (column.hidden) {
       flags |= kColHidden;
@@ -464,7 +471,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   SheetView view = sheet.view();
   view.tab_selected = view.tab_selected || selected_by_save;
   RETURN_IF_ERROR(EmitWorksheetViewsAndFormatting(body, view, format_defaults, own_index));
-  EmitColumnInfos(body, sheet.layout(), style_plan, unsized_column_width);
+  EmitColumnInfos(body, sheet, style_plan, unsized_column_width);
   emit_empty_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBeginSheetData));
 
   const SharedRoles shared_roles = CollectSharedRoles(sheet, name_shapes, host);
@@ -529,7 +536,11 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
       row_indices.push_back(layout.row);
     }
   }
-  SavedRowSweep saved_rows(std::move(row_indices), written_merge_rows(sheet));
+  // The rows a whole-row merge formats are written too.
+  const std::vector<std::pair<std::uint32_t, std::uint32_t>> format_rows = merge_format_rows(sheet, style_plan);
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> row_intervals = written_merge_rows(sheet);
+  row_intervals.insert(row_intervals.end(), format_rows.begin(), format_rows.end());
+  SavedRowSweep saved_rows(std::move(row_indices), std::move(row_intervals));
 
   std::unordered_set<std::uint64_t> downgraded_array_anchors;
 
@@ -631,8 +642,10 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
     // row's explicit defaults written as its own xf-0 row format.
     const RowEmitPlan& plan = block_plans[row_at];
     const std::vector<EmittedRun>& runs = plan.runs;
+    // A row a whole-row merge formats takes the merged entry of xf 0 as its row format.
+    const bool merge_format = row_takes_merge_format(format_rows, row_layout, row, style_plan);
     RowLayout converted;
-    if (plan.as_row_format) {
+    if (plan.as_row_format || merge_format) {
       if (row_layout != nullptr) {
         converted = *row_layout;
       }
@@ -661,7 +674,8 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
       continue;
     }
 
-    EmitRowHeader(body, row, row_layout, zero_height, default_row_twips, spans, style_plan, styled_column_crosses);
+    EmitRowHeader(body, row, row_layout, zero_height, default_row_twips, spans, style_plan, styled_column_crosses,
+                  merge_format);
     // Ascending three-way merge of stored entries, phantoms and run columns; a
     // column in both a stored entry and a phantom takes the entry path unless
     // it is style-only, a phantom wins over a run column, and a stored entry

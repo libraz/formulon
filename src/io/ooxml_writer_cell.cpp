@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -642,9 +643,9 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
 // override, so an auto height stays auto across a save; a custom height with
 // no height of its own states the sheet's default height. `default_observable`
 // says a column style crosses the row, so a row style equal to xf 0 still
-// differs from what the row would show without it.
+// differs from what the row would show without it. Under `merge_format` the row style is written as its merged entry.
 void AppendRowOverrideAttrs(std::string& out, const RowLayout& layout, const CellStyleSavePlan* style_plan,
-                            bool default_observable, const SheetFormatDefaults& defaults) {
+                            bool default_observable, const SheetFormatDefaults& defaults, bool merge_format) {
   if (layout.has_height || layout.height > 0.0) {
     out.append(" ht=\"");
     // Shortest round-trip spelling, the same one cell values use: a
@@ -678,7 +679,7 @@ void AppendRowOverrideAttrs(std::string& out, const RowLayout& layout, const Cel
     // OOXML row style is effective only with customFormat=1, which alone
     // reads as xf 0; Excel omits `s` for xf 0. A style equal to xf 0 is
     // written only where a column style crosses the row, as customFormat alone.
-    const std::uint32_t xf = saved_cell_xf(style_plan, layout.style_xf);
+    const std::uint32_t xf = saved_cell_xf(style_plan, layout.style_xf, merge_format);
     if (xf != 0U) {
       append_xml_attr_uint(out, "s", xf);
     }
@@ -805,6 +806,31 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
   return true;
 }
 
+// True when the plan writes the merged entry of xf 0, the axis format of a merge spanning a whole axis.
+bool WritesAxisFormat(const CellStyleSavePlan* style_plan) {
+  return style_plan != nullptr && style_plan->merged_cell_xf_index(0U) != style_plan->cell_xf_index(0U);
+}
+
+// True when a column or row keeps its own style under an axis format: a style the plan does not write as xf 0.
+bool KeepsOwnStyle(bool has_style, std::uint32_t style_xf, const CellStyleSavePlan& style_plan) {
+  return axis_has_own_style(has_style, style_xf) && !style_plan.collapsed_to_default(style_xf);
+}
+
+// The union of `spans`, ascending and disjoint.
+std::vector<std::pair<std::uint32_t, std::uint32_t>> SpanUnion(
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> spans) {
+  sort_by_index(spans, [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
+  for (const auto& span : spans) {
+    if (!out.empty() && static_cast<std::uint64_t>(out.back().second) + 1U >= span.first) {
+      out.back().second = std::max(out.back().second, span.second);
+    } else {
+      out.push_back(span);
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 bool StyledColumnCrossesEveryRow(const SheetLayout& layout, const CellStyleSavePlan* style_plan) {
@@ -852,6 +878,99 @@ std::vector<std::pair<std::uint32_t, std::uint32_t>> written_merge_rows(const Sh
     }
   }
   return out;
+}
+
+std::vector<SavedColumn> saved_columns(const Sheet& sheet, const CellStyleSavePlan* style_plan) {
+  const std::vector<ColumnLayout>& spans = sheet.layout().columns;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> formatted;
+  if (WritesAxisFormat(style_plan)) {
+    for (const MergeRange& merge : sheet.merges()) {
+      if (merge_formats_columns(merge)) {
+        formatted.emplace_back(merge.first_col, merge.last_col);
+      }
+    }
+  }
+  formatted = SpanUnion(std::move(formatted));
+  std::vector<SavedColumn> out;
+  out.reserve(spans.size() + 2U * formatted.size());
+  if (formatted.empty()) {
+    for (const ColumnLayout& span : spans) {
+      out.push_back(SavedColumn{span, false});
+    }
+    return out;
+  }
+  // Appends the pieces of `span` over columns [first, last]; those inside `formatted` carry the axis format, the
+  // others are written only when `outside` holds.
+  const auto add_pieces = [&](const ColumnLayout& span, std::uint64_t first, std::uint64_t last, bool outside) {
+    const auto piece = [&](std::uint64_t lo, std::uint64_t hi, bool merged_style) {
+      SavedColumn column{span, merged_style};
+      column.layout.first = static_cast<std::uint32_t>(lo);
+      column.layout.last = static_cast<std::uint32_t>(hi);
+      out.push_back(column);
+    };
+    std::uint64_t at = first;
+    for (const auto& [lo, hi] : formatted) {
+      if (hi < at) {
+        continue;
+      }
+      if (lo > last) {
+        break;
+      }
+      if (lo > at && outside) {
+        piece(at, lo - 1U, false);
+      }
+      const std::uint64_t end = std::min<std::uint64_t>(hi, last);
+      piece(std::max<std::uint64_t>(lo, at), end, true);
+      at = end + 1U;
+    }
+    if (at <= last && outside) {
+      piece(at, last, false);
+    }
+  };
+  std::uint64_t next = 0;
+  for (const ColumnLayout& span : spans) {
+    if (span.first > span.last || span.last >= Sheet::kMaxCols) {
+      out.push_back(SavedColumn{span, false});
+      continue;
+    }
+    if (span.first > next) {
+      add_pieces(ColumnLayout{}, next, span.first - 1U, false);
+    }
+    if (KeepsOwnStyle(span.has_style, span.style_xf, *style_plan)) {
+      out.push_back(SavedColumn{span, false});
+    } else {
+      add_pieces(span, span.first, span.last, true);
+    }
+    next = std::max<std::uint64_t>(next, static_cast<std::uint64_t>(span.last) + 1U);
+  }
+  if (next < Sheet::kMaxCols) {
+    add_pieces(ColumnLayout{}, next, Sheet::kMaxCols - 1U, false);
+  }
+  return out;
+}
+
+std::vector<std::pair<std::uint32_t, std::uint32_t>> merge_format_rows(const Sheet& sheet,
+                                                                       const CellStyleSavePlan* style_plan) {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> rows;
+  if (WritesAxisFormat(style_plan)) {
+    for (const MergeRange& merge : sheet.merges()) {
+      if (merge_formats_rows(merge)) {
+        rows.emplace_back(merge.first_row, merge.last_row);
+      }
+    }
+  }
+  return SpanUnion(std::move(rows));
+}
+
+bool row_takes_merge_format(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& format_rows,
+                            const RowLayout* layout, std::uint32_t row, const CellStyleSavePlan* style_plan) {
+  if (format_rows.empty() || style_plan == nullptr ||
+      (layout != nullptr && KeepsOwnStyle(layout->has_style, layout->style_xf, *style_plan))) {
+    return false;
+  }
+  const auto after = std::upper_bound(format_rows.begin(), format_rows.end(), row,
+                                      [](std::uint32_t at, const auto& span) { return at < span.first; });
+  return after != format_rows.begin() && std::prev(after)->second >= row;
 }
 
 SavedRowSweep::SavedRowSweep(std::vector<std::uint32_t> points,
@@ -928,11 +1047,17 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
     }
   }
   // A column format spanning every column leaves the used range where the cells put it, as Excel saves it.
-  for (const ColumnLayout& span : layout.columns) {
+  for (const SavedColumn& column : saved_columns(sheet, style_plan)) {
+    const ColumnLayout& span = column.layout;
     const bool every_column = span.first == 0U && span.last + 1U >= Sheet::kMaxCols;
-    if (span.has_style && span.style_xf != 0U && !collapsed(span.style_xf) && !every_column) {
+    const bool styled = column.merged_style || (span.has_style && span.style_xf != 0U && !collapsed(span.style_xf));
+    if (styled && !every_column) {
       widen(cols, span.first, span.last);
     }
+  }
+  // Every row of a whole-row merge is written as a row format, its own or the axis format.
+  for (const auto& [first, last] : merge_format_rows(sheet, style_plan)) {
+    widen(rows, first, last);
   }
   // Every member of a merged range is written, except in a merge spanning a whole axis or on a sheet past the cap.
   const bool write_members = merges_write_members(sheet.merges());
@@ -996,8 +1121,11 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
       row_indices.push_back(ro.row);
     }
   }
-  // The rows of every merge whose members are written are written too.
-  SavedRowSweep saved_rows(std::move(row_indices), written_merge_rows(sheet));
+  // The rows of every merge whose members are written are written too, and so are those a whole-row merge formats.
+  const std::vector<std::pair<std::uint32_t, std::uint32_t>> format_rows = merge_format_rows(sheet, style_plan);
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> row_intervals = written_merge_rows(sheet);
+  row_intervals.insert(row_intervals.end(), format_rows.begin(), format_rows.end());
+  SavedRowSweep saved_rows(std::move(row_indices), std::move(row_intervals));
 
   const std::size_t sheet_data_start = out.size();
   out.append("<sheetData>");
@@ -1024,9 +1152,10 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
     const RowEmitPlan plan = row_emit_plan(sheet, row, row_cells, phantoms_it != phantom_cols.end(), style_plan,
                                            merged_cells.empty() ? nullptr : &merged_cells.spans(row),
                                            merged_cells.empty() ? nullptr : &merged_cells.member_spans(row));
-    // The row's explicit defaults become its own xf-0 row format.
+    // The row's explicit defaults become its own xf-0 row format; a whole-row merge's axis format is its merged entry.
+    const bool merge_format = row_takes_merge_format(format_rows, row_layout, row, style_plan);
     RowLayout converted;
-    if (plan.as_row_format) {
+    if (plan.as_row_format || merge_format) {
       if (row_layout != nullptr) {
         converted = *row_layout;
       }
@@ -1036,7 +1165,8 @@ void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunction
       row_layout = &converted;
     }
     if (row_layout != nullptr) {
-      AppendRowOverrideAttrs(override_attrs, *row_layout, style_plan, default_observable, format_defaults);
+      AppendRowOverrideAttrs(override_attrs, *row_layout, style_plan, default_observable, format_defaults,
+                             merge_format);
     }
     const bool keep_empty_row =
         row_layout != nullptr && RowWrittenWithoutCells(*row_layout, style_plan, default_observable, zero_height);

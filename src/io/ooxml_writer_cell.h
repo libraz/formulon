@@ -22,6 +22,7 @@
 #include "io/rich_value_errors.h"
 #include "io/xlsb/ptg_writer.h"
 #include "row_cells.h"
+#include "sheet_layout.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -86,9 +87,11 @@ struct SheetDimension {
 /// source both writers use: the span of the rows the save writes (rows with
 /// a written cell, run or spill phantom, rows written as a row format, rows
 /// with a layout override) by the span of the written cell columns together
-/// with every column of non-zero style, widened by every merged range whose
-/// members are written (not one spanning a whole axis), and by the anchor cell
-/// of every note and threaded comment. Width-only columns do not count. An
+/// with every column of non-zero style (`saved_columns`, the axis format of a
+/// whole-column merge included), widened by every merged range whose members
+/// are written (not one spanning a whole axis), the rows of a whole-row merge's
+/// axis format (`merge_format_rows`), and by the anchor cell of every note and
+/// threaded comment. Width-only columns do not count. An
 /// axis with nothing on it is its first index; nullopt when neither has
 /// anything. With `style_plan`, an xf the plan collapses into xf 0 counts as
 /// xf 0, so a row or column carrying only such a style is not counted.
@@ -97,6 +100,36 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
 /// The `{first, last}` rows of each merged range whose members a save writes
 /// (`merge_spans_whole_axis` false, on a sheet where `merges_write_members`), in merge-list order.
 std::vector<std::pair<std::uint32_t, std::uint32_t>> written_merge_rows(const Sheet& sheet);
+
+/// A column span a save writes (`<col>`, BrtColInfo). `merged_style` marks the
+/// axis format of a whole-column merge: the span is written with the merged
+/// entry of xf 0 in place of `layout`'s style.
+struct SavedColumn {
+  ColumnLayout layout;
+  bool merged_style = false;
+};
+
+/// The sheet's column spans as a save writes them, the one source of both
+/// writers and `sheet_dimension`. Over the columns of a merge spanning every
+/// row (`merge_formats_columns`), a span without a style of its own is split
+/// at the merge's edges and its inside pieces take the axis format, and the
+/// columns no span covers are added as spans of it at the sheet default width.
+/// A style the plan writes as xf 0 counts as none. Without `style_plan`, or a
+/// plan writing no merged entry of xf 0, the spans are the model's.
+std::vector<SavedColumn> saved_columns(const Sheet& sheet, const CellStyleSavePlan* style_plan);
+
+/// The rows of every merge spanning every column but not every row
+/// (`merge_formats_rows`) as ascending, disjoint `{first, last}` intervals,
+/// under the gate of `saved_columns`. Each is written as a row format.
+std::vector<std::pair<std::uint32_t, std::uint32_t>> merge_format_rows(const Sheet& sheet,
+                                                                       const CellStyleSavePlan* style_plan);
+
+/// Whether `row` (`layout` its override, null for none) is written with the
+/// axis format of a whole-row merge: it lies in `format_rows`
+/// (`merge_format_rows`) and has no row style of its own, one the plan writes
+/// as xf 0 counting as none.
+bool row_takes_merge_format(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& format_rows,
+                            const RowLayout* layout, std::uint32_t row, const CellStyleSavePlan* style_plan);
 
 /// Yields, ascending and once each, the union of the `points` rows and the
 /// inclusive `{first, last}` row `intervals`, without expanding an interval:

@@ -386,27 +386,30 @@ std::string BuildSheetProtectionXml(const SheetProtection& p) {
   return out;
 }
 
-/// Emits `<cols>...</cols>` containing one `<col>` per
-/// `ColumnLayout` entry. Returns an empty string when there are no
-/// column layout overrides. `style_plan` renumbers each `style`; null writes
-/// model indices. A column with no width of its own is written at
-/// `unsized_width`, the sheet default, without `customWidth`.
-std::string BuildColsXml(const SheetLayout& layout, const CellStyleSavePlan* style_plan, double unsized_width) {
-  if (layout.columns.empty()) {
+/// Emits `<cols>...</cols>` containing one `<col>` per saved column span
+/// (`saved_columns`). Returns an empty string when there is none to write.
+/// `style_plan` renumbers each `style`; null writes model indices. A column
+/// with no width of its own is written at `unsized_width`, the sheet default,
+/// without `customWidth`.
+std::string BuildColsXml(const std::vector<SavedColumn>& columns, const CellStyleSavePlan* style_plan,
+                         double unsized_width) {
+  if (columns.empty()) {
     return std::string();
   }
   std::string out;
-  out.reserve(32U + layout.columns.size() * 96U);
+  out.reserve(32U + columns.size() * 96U);
   out.append("<cols>");
   bool any = false;
-  for (const ColumnLayout& col : layout.columns) {
+  for (const SavedColumn& saved : columns) {
+    const ColumnLayout& col = saved.layout;
     // Keep the legacy convenience of treating a non-zero programmatic
     // width as logically explicit, while preserving an explicit width="0"
     // and distinguishing it from an absent width.
     const bool has_width = HasExplicitColumnWidth(col);
     // Excel never writes a column style of xf 0.
-    const std::uint32_t xf = style_plan != nullptr ? style_plan->cell_xf_index(col.style_xf) : col.style_xf;
-    const bool has_style = col.has_style && xf != 0U;
+    const std::uint32_t xf =
+        saved.merged_style ? saved_cell_xf(style_plan, 0U, true) : saved_cell_xf(style_plan, col.style_xf);
+    const bool has_style = (saved.merged_style || col.has_style) && xf != 0U;
     if (!has_width && !has_style && !col.hidden && col.outline_level == 0U && !col.collapsed && !col.show_phonetic) {
       continue;
     }
@@ -486,7 +489,7 @@ std::string BuildWorksheetXml(const Sheet& sheet, xlsb::HostFunctionRecalc host,
   const std::string sheet_view_xml = BuildSheetViewXml(view);
   const std::string sheet_format_xml =
       BuildSheetFormatPrXml(WithDerivedOutlineLevels(sheet.format_defaults(), sheet.layout()), unsized_row_height);
-  const std::string cols_xml = BuildColsXml(sheet.layout(), style_plan, unsized_column_width);
+  const std::string cols_xml = BuildColsXml(saved_columns(sheet, style_plan), style_plan, unsized_column_width);
   const SheetPrintSettings& print = sheet.print_settings();
   const WorksheetRawExtensions& raw_extensions = sheet.raw_extensions();
   const std::string page_setup_xml = PageSetupWithRelationshipId(print.page_setup_xml, printer_settings_rid);

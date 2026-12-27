@@ -84,11 +84,70 @@ bool may_emit(const Cell& cell) {
   return cell_owns_style(cell) || cell.show_phonetic;
 }
 
-// The merged references of a merge whose members are not written: its stored cells and run columns, row by row, each
-// row in column order. `row_order` is the sheet's stored rows, ascending.
+// The axis format of `merge`, a merge spanning a whole axis, placed before `merged[before]`: its columns when it spans
+// every row, else its rows. `seen` marks the own styles already listed.
+UsedCellXfs::AxisFormat axis_format_of(const Sheet& sheet, const MergeRange& merge, std::size_t before,
+                                       std::vector<bool>& seen) {
+  UsedCellXfs::AxisFormat out;
+  out.before = before;
+  const auto add_own = [&](std::uint32_t xf) {
+    if (xf < seen.size() && !seen[xf]) {
+      seen[xf] = true;
+      out.own_styles.push_back(xf);
+    }
+  };
+  std::uint64_t styled = 0;
+  std::uint64_t width = 0;
+  if (merge_formats_columns(merge)) {
+    width = static_cast<std::uint64_t>(merge.last_col) - merge.first_col + 1U;
+    // Spans are sorted by `first`; `next` keeps an overlap from counting twice.
+    std::uint64_t next = merge.first_col;
+    for (const ColumnLayout& span : sheet.layout().columns) {
+      if (span.first > span.last || span.last >= Sheet::kMaxCols ||
+          !axis_has_own_style(span.has_style, span.style_xf)) {
+        continue;
+      }
+      const std::uint64_t lo = std::max<std::uint64_t>(span.first, next);
+      const std::uint64_t hi = std::min(span.last, merge.last_col);
+      if (lo > hi) {
+        continue;
+      }
+      styled += hi - lo + 1U;
+      next = hi + 1U;
+      add_own(span.style_xf);
+    }
+  } else {
+    width = static_cast<std::uint64_t>(merge.last_row) - merge.first_row + 1U;
+    const std::vector<RowLayout>& rows = sheet.layout().row_overrides;
+    auto it = std::lower_bound(rows.begin(), rows.end(), merge.first_row,
+                               [](const RowLayout& row, std::uint32_t at) { return row.row < at; });
+    for (; it != rows.end() && it->row <= merge.last_row; ++it) {
+      if (axis_has_own_style(it->has_style, it->style_xf)) {
+        ++styled;
+        add_own(it->style_xf);
+      }
+    }
+  }
+  out.unstyled = styled < width;
+  for (const std::uint32_t xf : out.own_styles) {
+    seen[xf] = false;
+  }
+  return out;
+}
+
+// The merged references of a merge whose members are not written: the anchor cell's, the axis format of a merge
+// spanning a whole axis, then its other stored cells and run columns, row by row, each row in column order.
+// `row_order` is the sheet's stored rows, ascending.
 void mark_merge_without_members(const Sheet& sheet, const MergeRange& merge,
                                 const std::vector<std::uint32_t>& row_order, UsedCellXfs& out,
-                                std::vector<bool>& in_merged) {
+                                std::vector<bool>& in_merged, std::vector<bool>& seen) {
+  bool axis_placed = !merge_spans_whole_axis(merge);
+  const auto place_axis = [&]() {
+    if (!axis_placed) {
+      axis_placed = true;
+      out.axis_formats.push_back(axis_format_of(sheet, merge, out.merged.size(), seen));
+    }
+  };
   std::vector<std::pair<std::uint32_t, std::uint32_t>> refs;
   for (auto it = std::lower_bound(row_order.begin(), row_order.end(), merge.first_row);
        it != row_order.end() && *it <= merge.last_row; ++it) {
@@ -110,10 +169,17 @@ void mark_merge_without_members(const Sheet& sheet, const MergeRange& merge,
       }
     }
     sort_by_index(refs, [](const auto& a, const auto& b) { return a.first < b.first; });
-    for (const auto& ref : refs) {
-      mark_merged(out, in_merged, ref.second);
+    std::size_t at = 0;
+    if (*it == merge.first_row && !refs.empty() && refs.front().first == merge.first_col) {
+      mark_merged(out, in_merged, refs.front().second);
+      at = 1;
+    }
+    place_axis();
+    for (; at < refs.size(); ++at) {
+      mark_merged(out, in_merged, refs[at].second);
     }
   }
+  place_axis();
 }
 
 struct CellXfLayout {
@@ -196,20 +262,34 @@ CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
   }
   // Merged-cell entries follow, one per group, written as the group's first merged member.
   std::vector<std::uint32_t> merged_position(count, kNone);
-  for (const std::uint32_t m : used.merged) {
+  std::vector<bool> merged_used(count, false);
+  const auto place_merged = [&](std::uint32_t m) {
     if (m < count && merged_position[first_of[m]] == kNone) {
       merged_position[first_of[m]] = static_cast<std::uint32_t>(out.order.size());
       out.order.push_back(m);
     }
-  }
-  out.index.resize(count);
-  out.merged_index.resize(count);
-  std::vector<bool> merged_used(count, false);
-  for (const std::uint32_t m : used.merged) {
     if (m < count) {
       merged_used[m] = true;
     }
+  };
+  // An axis format is the merged entry of xf 0, written where a covered column or row shows xf 0.
+  std::size_t axis = 0;
+  const auto place_axis_formats = [&](std::size_t before) {
+    for (; axis < used.axis_formats.size() && used.axis_formats[axis].before <= before; ++axis) {
+      const UsedCellXfs::AxisFormat& format = used.axis_formats[axis];
+      if (format.unstyled || std::any_of(format.own_styles.begin(), format.own_styles.end(),
+                                         [&](std::uint32_t xf) { return xf < count && first_of[xf] == 0U; })) {
+        place_merged(0U);
+      }
+    }
+  };
+  for (std::size_t i = 0; i < used.merged.size(); ++i) {
+    place_axis_formats(i);
+    place_merged(used.merged[i]);
   }
+  place_axis_formats(used.merged.size());
+  out.index.resize(count);
+  out.merged_index.resize(count);
   bool identity = out.order.size() == count;
   for (std::uint32_t c = 0; c < count; ++c) {
     // Members of a dropped group are never written; 0 keeps the value in range.
@@ -228,6 +308,14 @@ CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
 bool merge_spans_whole_axis(const MergeRange& merge) noexcept {
   return (merge.first_row == 0U && merge.last_row == Sheet::kMaxRows - 1U) ||
          (merge.first_col == 0U && merge.last_col == Sheet::kMaxCols - 1U);
+}
+
+bool merge_formats_columns(const MergeRange& merge) noexcept {
+  return merge.first_row == 0U && merge.last_row == Sheet::kMaxRows - 1U;
+}
+
+bool merge_formats_rows(const MergeRange& merge) noexcept {
+  return merge.first_col == 0U && merge.last_col == Sheet::kMaxCols - 1U && !merge_formats_columns(merge);
 }
 
 bool merges_write_members(const std::vector<MergeRange>& merges) noexcept {
@@ -318,6 +406,7 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
   out.used.assign(wb.styles().cell_xfs.size(), false);
   out.all_used = retains_cell_xf_part(wb);
   std::vector<bool> in_merged(out.used.size(), false);
+  std::vector<bool> seen(out.used.size(), false);
   for (std::size_t si = 0; si < wb.sheet_count(); ++si) {
     const Sheet& sheet = wb.sheet(si);
     if (sheet.is_opaque_ooxml_sheet()) {
@@ -370,7 +459,7 @@ UsedCellXfs collect_used_cell_xfs(const Workbook& wb) {
     const bool write_members = merges_write_members(sheet.merges());
     for (const MergeRange& merge : sheet.merges()) {
       if (!write_members || merge_spans_whole_axis(merge)) {
-        mark_merge_without_members(sheet, merge, row_order, out, in_merged);
+        mark_merge_without_members(sheet, merge, row_order, out, in_merged, seen);
         continue;
       }
       for (std::uint64_t r = merge.first_row; r <= merge.last_row; ++r) {

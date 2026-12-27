@@ -683,6 +683,43 @@ TEST(CellStyleSavePlan, CollectUsedCellXfsTakesOnlyStoredContentOfAWholeAxisMerg
   const UsedCellXfs used = collect_used_cell_xfs(wb);
   EXPECT_EQ(used.used, (std::vector<bool>{false, false, false, false, false, false, false, true}));
   EXPECT_EQ(used.merged, (std::vector<std::uint32_t>{5, 6}));
+  ASSERT_EQ(used.axis_formats.size(), 1U);
+  EXPECT_EQ(used.axis_formats[0].before, 0U);
+  EXPECT_TRUE(used.axis_formats[0].unstyled);
+}
+
+// A whole-axis merge's axis format follows its anchor cell's merged reference and precedes the rest; a column or row
+// with a style of its own lists that style instead of leaving the axis unstyled.
+TEST(CellStyleSavePlan, CollectUsedCellXfsPlacesTheAxisFormatAfterTheAnchor) {
+  Workbook wb = Workbook::create();
+  wb.mutable_styles().cell_xfs.resize(8);
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_xf_index(0, 0, 3U);
+  sheet.set_cell_value(19, 0, Value::number(1.0));
+  sheet.set_cell_xf_index(19, 0, 5U);
+  ColumnLayout styled_col;
+  styled_col.first = 0;
+  styled_col.last = 0;
+  styled_col.has_style = true;
+  styled_col.style_xf = 4U;
+  sheet.mutable_layout().columns.push_back(styled_col);
+  RowLayout styled_row;
+  styled_row.row = 30;
+  styled_row.has_style = true;
+  styled_row.style_xf = 6U;
+  sheet.mutable_layout().row_overrides = {styled_row};
+  sheet.mutable_merges() = {MergeRange{0, 0, Sheet::kMaxRows - 1U, 0}, MergeRange{30, 0, 30, Sheet::kMaxCols - 1U},
+                            MergeRange{31, 0, 32, Sheet::kMaxCols - 1U}};
+  const UsedCellXfs used = collect_used_cell_xfs(wb);
+  EXPECT_EQ(used.merged, (std::vector<std::uint32_t>{3, 5}));
+  ASSERT_EQ(used.axis_formats.size(), 3U);
+  EXPECT_EQ(used.axis_formats[0].before, 1U);
+  EXPECT_FALSE(used.axis_formats[0].unstyled);
+  EXPECT_EQ(used.axis_formats[0].own_styles, (std::vector<std::uint32_t>{4}));
+  EXPECT_FALSE(used.axis_formats[1].unstyled);
+  EXPECT_EQ(used.axis_formats[1].own_styles, (std::vector<std::uint32_t>{6}));
+  EXPECT_TRUE(used.axis_formats[2].unstyled);
+  EXPECT_TRUE(used.axis_formats[2].own_styles.empty());
 }
 
 // Members are counted over every merge of the sheet, whole-axis merges aside, and written up to the cap inclusive.

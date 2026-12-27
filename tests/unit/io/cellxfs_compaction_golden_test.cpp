@@ -23,6 +23,8 @@
 #include "merge_range.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "sheet_layout.h"
+#include "styles.h"
 #include "support/roundtrip_symmetry.h"
 #include "utils/a1_ref.h"
 #include "value.h"
@@ -814,23 +816,223 @@ TEST(CellXfsCompactionGoldenMergeMembers, MergesPastTheMemberCapWriteNoMembers) 
   }
 }
 
-// A merge spanning whole columns, whole rows or the whole sheet writes no members and leaves the used range alone.
+// A merge spanning whole columns, whole rows or the whole sheet writes no members. Its axis format widens the used
+// range over its columns or rows, except a column format spanning every column.
 TEST(CellXfsCompactionGoldenMergeMembers, WholeAxisMergeWritesNoMembers) {
-  const MergeRange merges[] = {
-      MergeRange{0, 0, Sheet::kMaxRows - 1U, 0},
-      MergeRange{0, 0, 0, Sheet::kMaxCols - 1U},
-      MergeRange{0, 0, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U},
+  const std::pair<MergeRange, Lines> cases[] = {
+      {MergeRange{0, 0, Sheet::kMaxRows - 1U, 0}, Lines{"dim A20:D20", "D20"}},
+      {MergeRange{0, 0, 0, Sheet::kMaxCols - 1U}, Lines{"dim D1:D20", "D20"}},
+      {MergeRange{0, 0, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U}, Lines{"dim D20", "D20"}},
   };
-  for (const MergeRange& merge : merges) {
+  for (const auto& [merge, used] : cases) {
     const std::string what =
         a1::encode_a1(merge.first_row, merge.first_col) + ":" + a1::encode_a1(merge.last_row, merge.last_col);
     const auto wb = BookWithMerge(merge);
     Bytes ours;
     ASSERT_TRUE(SaveXlsx(*wb, &ours)) << what;
-    EXPECT_EQ((Lines{"dim D20", "D20"}), XlsxUsedCells(ours)) << what;
+    EXPECT_EQ(used, XlsxUsedCells(ours)) << what;
     Bytes xlsb;
-    EXPECT_TRUE(SaveXlsb(*wb, &xlsb)) << what;
+    ASSERT_TRUE(SaveXlsb(*wb, &xlsb)) << what;
+    EXPECT_EQ(used, XlsbUsedCells(xlsb)) << what;
   }
+}
+
+// A merge spanning a whole axis formats that axis with the merged entry of xf 0: every column of a whole-column merge
+// (the whole sheet included) without a style of its own, at the sheet default width, and every row of a whole-row
+// merge without one, as a customFormat row. An axis with a style keeps it. Each case is a sheet Excel re-saved: a
+// ja-JP book whose xf k has number format k and xf 13 a fill, holding D20 of xf 3, the merge and the case's setup.
+struct AxisMergeCase {
+  const char* id;
+  MergeRange merge;
+  void (*setup)(Sheet&);
+  const char* dim;
+  Lines xlsx_refs;
+  Lines xlsb_refs;
+  Lines cell_xfs;
+};
+
+constexpr MergeRange kColumnA{0, 0, Sheet::kMaxRows - 1U, 0};
+constexpr MergeRange kRow1{0, 0, 0, Sheet::kMaxCols - 1U};
+constexpr MergeRange kWholeSheet{0, 0, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U};
+
+const std::vector<AxisMergeCase>& AxisMergeCases() {
+  static const std::vector<AxisMergeCase> cases = {
+      {"K1",
+       kColumnA,
+       [](Sheet&) {},
+       "A20:D20",
+       {"sheet1.xml col 1-1 style=2", "sheet1.xml cell D20 s=1"},
+       {"sheet1.bin col 0-0 ixfe=2", "sheet1.bin cell r20 c3 ixfe=1"},
+       {"numFmt=0 fill=none", "numFmt=3 fill=none", "numFmt=0 fill=none"}},
+      {"AC3",
+       kColumnA,
+       [](Sheet& sheet) { sheet.set_cell_xf_index(0, 0, 3U); },
+       "A1:D20",
+       {"sheet1.xml col 1-1 style=3", "sheet1.xml cell A1 s=2", "sheet1.xml cell D20 s=1"},
+       {"sheet1.bin col 0-0 ixfe=3", "sheet1.bin cell r1 c0 ixfe=2", "sheet1.bin cell r20 c3 ixfe=1"},
+       {"numFmt=0 fill=none", "numFmt=3 fill=none", "numFmt=3 fill=none", "numFmt=0 fill=none"}},
+      {"AR3",
+       kRow1,
+       [](Sheet& sheet) { sheet.set_cell_xf_index(0, 0, 3U); },
+       "A1:D20",
+       {"sheet1.xml row 1 s=3 customFormat=1", "sheet1.xml cell A1 s=2", "sheet1.xml cell D20 s=1"},
+       {"sheet1.bin row 1 ixfe=3", "sheet1.bin cell r1 c0 ixfe=2", "sheet1.bin cell r20 c3 ixfe=1"},
+       {"numFmt=0 fill=none", "numFmt=3 fill=none", "numFmt=3 fill=none", "numFmt=0 fill=none"}},
+      {"M2",
+       kRow1,
+       [](Sheet&) {},
+       "D1:D20",
+       {"sheet1.xml row 1 s=2 customFormat=1", "sheet1.xml cell D20 s=1"},
+       {"sheet1.bin row 1 ixfe=2", "sheet1.bin cell r20 c3 ixfe=1"},
+       {"numFmt=0 fill=none", "numFmt=3 fill=none", "numFmt=0 fill=none"}},
+      {"ASF",
+       kWholeSheet,
+       [](Sheet& sheet) { sheet.set_cell_xf_index(0, 0, 13U); },
+       "A1:D20",
+       {"sheet1.xml col 1-16384 style=2", "sheet1.xml cell A1 s=1", "sheet1.xml cell D20 s=3"},
+       {"sheet1.bin col 0-16383 ixfe=2", "sheet1.bin cell r1 c0 ixfe=1", "sheet1.bin cell r20 c3 ixfe=3"},
+       {"numFmt=0 fill=none", "numFmt=0 fill=set", "numFmt=0 fill=none", "numFmt=3 fill=none"}},
+      {"CC",
+       kColumnA,
+       [](Sheet& sheet) {
+         ColumnLayout column;
+         column.has_style = true;
+         column.style_xf = 4U;
+         sheet.mutable_layout().columns = {column};
+       },
+       "A20:D20",
+       {"sheet1.xml col 1-1 style=2", "sheet1.xml cell D20 s=1"},
+       {"sheet1.bin col 0-0 ixfe=2", "sheet1.bin cell r20 c3 ixfe=1"},
+       {"numFmt=0 fill=none", "numFmt=3 fill=none", "numFmt=4 fill=none"}},
+      {"CR",
+       kRow1,
+       [](Sheet& sheet) {
+         RowLayout row;
+         row.has_style = true;
+         row.style_xf = 4U;
+         sheet.mutable_layout().row_overrides = {row};
+       },
+       "D1:D20",
+       {"sheet1.xml row 1 s=2 customFormat=1", "sheet1.xml cell D20 s=1"},
+       {"sheet1.bin row 1 ixfe=2", "sheet1.bin cell r20 c3 ixfe=1"},
+       {"numFmt=0 fill=none", "numFmt=3 fill=none", "numFmt=4 fill=none"}},
+      {"WV",
+       kColumnA,
+       [](Sheet& sheet) { sheet.set_cell_value(4, 6, Value::number(1.0)); },
+       "A5:G20",
+       {"sheet1.xml col 1-1 style=2", "sheet1.xml cell G5 s=", "sheet1.xml cell D20 s=1"},
+       {"sheet1.bin col 0-0 ixfe=2", "sheet1.bin cell r5 c6 ixfe=0", "sheet1.bin cell r20 c3 ixfe=1"},
+       {"numFmt=0 fill=none", "numFmt=3 fill=none", "numFmt=0 fill=none"}},
+  };
+  return cases;
+}
+
+/// The book `c` describes.
+std::unique_ptr<Workbook> AxisMergeBook(const AxisMergeCase& c) {
+  auto wb = std::make_unique<Workbook>(Workbook::create_for_profile(mac_365_ja_jp_profile()));
+  StylesTable& styles = wb->mutable_styles();
+  const CellXf base = styles.cell_xfs.front();
+  styles.cell_xfs.resize(1U);
+  for (std::uint16_t k = 1; k <= 12U; ++k) {
+    CellXf xf = base;
+    xf.num_fmt_id = k;
+    xf.apply_number_format = true;
+    styles.cell_xfs.push_back(xf);
+  }
+  FillRecord solid;
+  solid.pattern = 1U;
+  solid.fg_argb = 0xFFFFFF00U;
+  styles.fills.push_back(solid);
+  CellXf filled = base;
+  filled.fill_index = static_cast<std::uint32_t>(styles.fills.size() - 1U);
+  filled.apply_fill = true;
+  styles.cell_xfs.push_back(filled);
+  Sheet& sheet = wb->sheet(0);
+  sheet.set_cell_value(19, 3, Value::number(1.0));
+  sheet.set_cell_xf_index(19, 3, 3U);
+  c.setup(sheet);
+  sheet.mutable_merges() = {c.merge};
+  return wb;
+}
+
+/// Each `<cellXfs>` entry as "numFmt=N fill=none|set".
+Lines XlsxCellXfForms(const Bytes& pkg) {
+  pugi::xml_document doc;
+  const pugi::xml_node root = LoadRoot(doc, PartText(pkg, "xl/styles.xml"), "styleSheet");
+  Lines out;
+  for (const pugi::xml_node xf : root.child("cellXfs").children("xf")) {
+    out.push_back("numFmt=" + std::string(xf.attribute("numFmtId").value()) +
+                  (xf.attribute("fillId").as_uint() == 0U ? " fill=none" : " fill=set"));
+  }
+  return out;
+}
+
+/// `XlsxCellXfForms` read from styles.bin's BrtXF (iFmt, iFill).
+Lines XlsbCellXfForms(const Bytes& pkg) {
+  Lines out;
+  bool in_cell_xfs = false;
+  ForEachRecord(PartText(pkg, "xl/styles.bin"), [&](std::uint16_t type, ByteSpan payload) {
+    if (type == kBeginCellXfs || type == kEndCellXfs) {
+      in_cell_xfs = type == kBeginCellXfs;
+    } else if (type == kXf && in_cell_xfs && payload.size >= 8U) {
+      out.push_back("numFmt=" + std::to_string(payload.data[2] | (payload.data[3] << 8)) +
+                    ((payload.data[6] | (payload.data[7] << 8)) == 0 ? " fill=none" : " fill=set"));
+    }
+  });
+  return out;
+}
+
+TEST(CellXfsCompactionGoldenAxisMerge, XlsxFormatsTheAxisOfAWholeAxisMerge) {
+  for (const AxisMergeCase& c : AxisMergeCases()) {
+    const auto wb = AxisMergeBook(c);
+    Bytes ours;
+    ASSERT_TRUE(SaveXlsx(*wb, &ours)) << c.id;
+    EXPECT_EQ(c.dim, DimensionRef(ours)) << c.id;
+    EXPECT_EQ(c.xlsx_refs, SheetRefLines(ours)) << c.id;
+    EXPECT_EQ(c.cell_xfs, XlsxCellXfForms(ours)) << c.id;
+  }
+}
+
+TEST(CellXfsCompactionGoldenAxisMerge, XlsbFormatsTheAxisOfAWholeAxisMerge) {
+  for (const AxisMergeCase& c : AxisMergeCases()) {
+    const auto wb = AxisMergeBook(c);
+    Bytes ours;
+    ASSERT_TRUE(SaveXlsb(*wb, &ours)) << c.id;
+    const Lines used = XlsbUsedCells(ours);
+    ASSERT_FALSE(used.empty()) << c.id;
+    EXPECT_EQ("dim " + std::string(c.dim), used.front()) << c.id;
+    EXPECT_EQ(c.xlsb_refs, XlsbSheetRefLines(ours)) << c.id;
+    EXPECT_EQ(c.cell_xfs, XlsbCellXfForms(ours)) << c.id;
+  }
+}
+
+// The axis format's column carries the sheet default width without customWidth, the column Excel writes for K1 and
+// ASF.
+TEST(CellXfsCompactionGoldenAxisMerge, AxisFormatColumnsTakeTheSheetDefaultWidth) {
+  for (const AxisMergeCase& c : AxisMergeCases()) {
+    const std::string id = c.id;
+    if (id != "K1" && id != "ASF") {
+      continue;
+    }
+    const auto wb = AxisMergeBook(c);
+    Bytes ours;
+    ASSERT_TRUE(SaveXlsx(*wb, &ours)) << c.id;
+    const Lines expected{id == "K1" ? "1-1 width=10.7109375" : "1-16384 width=10.7109375"};
+    EXPECT_EQ(expected, ColWidthLines(ours)) << c.id;
+    EXPECT_EQ(std::string::npos, PartText(ours, "xl/worksheets/sheet1.xml").find("customWidth")) << c.id;
+  }
+}
+
+// A whole-row merge's rows are written one by one without holding anything per row.
+TEST(CellXfsCompactionGoldenAxisMerge, RowMergeOverMostOfTheSheetWritesEveryRow) {
+  const auto wb = BookWithMerge(MergeRange{1, 0, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U});
+  Bytes ours;
+  ASSERT_TRUE(SaveXlsx(*wb, &ours));
+  const std::string sheet = PartText(ours, "xl/worksheets/sheet1.xml");
+  EXPECT_EQ("D2:D1048576", DimensionRefText(sheet));
+  EXPECT_EQ(Sheet::kMaxRows - 1U, CountOf(sheet, " customFormat=\"1\""));
+  Bytes xlsb;
+  EXPECT_TRUE(SaveXlsb(*wb, &xlsb));
 }
 
 TEST(SavedRowSweep, YieldsTheAscendingUnionOfPointsAndIntervals) {

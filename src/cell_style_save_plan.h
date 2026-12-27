@@ -54,6 +54,16 @@ struct UsedCellXfs {
   /// each merge row by row. Every written member counts, stored or not.
   /// `used` does not count these references.
   std::vector<std::uint32_t> merged;
+  /// The axis format of a merge spanning a whole axis, the merged entry of xf 0,
+  /// ordered before `merged[before]`. It is written when a covered column or row
+  /// has no style of its own (`unstyled`) or one of `own_styles` equals xf 0.
+  struct AxisFormat {
+    std::size_t before = 0;
+    bool unstyled = false;
+    std::vector<std::uint32_t> own_styles;
+  };
+  /// One per whole-axis merge with an axis to format, in merge-list order.
+  std::vector<AxisFormat> axis_formats;
 };
 
 /// True when `merge` spans every row (whole columns) or every column (whole
@@ -67,6 +77,20 @@ inline constexpr std::uint64_t kMaxWrittenMergeMembers = 1048575U;  // @limit: e
 /// True when a save writes the members of the sheet holding `merges`: the merges not spanning a whole axis hold at
 /// most `kMaxWrittenMergeMembers` members together.
 bool merges_write_members(const std::vector<MergeRange>& merges) noexcept;
+
+/// True when `merge` spans every row: a save formats its columns with the
+/// merged entry of xf 0. The whole sheet is one.
+bool merge_formats_columns(const MergeRange& merge) noexcept;
+
+/// True when `merge` spans every column but not every row: a save formats its
+/// rows with the merged entry of xf 0.
+bool merge_formats_rows(const MergeRange& merge) noexcept;
+
+/// True when a column or row carrying `has_style` / `style_xf` keeps its own
+/// style under a whole-axis merge's axis format, as the model holds it.
+inline bool axis_has_own_style(bool has_style, std::uint32_t style_xf) noexcept {
+  return has_style && style_xf != 0U;
+}
 
 /// Answers whether a cell lies inside one of a sheet's merged ranges. Queries
 /// for one row reuse that row's column spans; rows queried in ascending order
@@ -100,7 +124,8 @@ class MergedCellIndex {
 /// row styles (`has_style`) and column styles (`has_style`); a member of a
 /// merged range goes to `merged` instead, with the xf it shows
 /// (`select_effective_xf`). A merge spanning a whole axis writes no members:
-/// only its stored cells and run columns go to `merged`. `all_used` is set
+/// its stored cells and run columns go to `merged`, the anchor's first, and its
+/// axis format to `axis_formats`, ordered after the anchor. `all_used` is set
 /// by a part the save writes back unread that names cell xfs: an opaque sheet
 /// other than a chartsheet, or a retained revision log, macro sheet or dialog
 /// sheet part. Indices outside `styles().cell_xfs` are ignored.
