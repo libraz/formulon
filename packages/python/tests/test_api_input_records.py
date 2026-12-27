@@ -402,6 +402,14 @@ class PivotInputTests(unittest.TestCase):
             with self.assertRaises(TypeError):
                 table.update(columns=[{"function": formulon.TableTotalsRowFunction.SUM}])  # type: ignore[list-item]
 
+    def test_a_column_name_that_is_not_a_string_is_a_type_error(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            with self.assertRaises(TypeError) as raised:
+                ws.add_table(TableInput(range="A1:B3", name="T", columns=["Key", 2]))  # type: ignore[list-item]
+            self.assertIn("input.columns[1] must be a string", str(raised.exception))
+            self.assertEqual(ws.list_tables(), [])
+
 
 class SheetRecordInputTests(unittest.TestCase):
     def test_selection_takes_the_record_the_getter_returns(self) -> None:
