@@ -1,7 +1,8 @@
 #ifndef FORMULON_DRAWING_DRAWING_EDIT_INTERNAL_H_
 #define FORMULON_DRAWING_DRAWING_EDIT_INTERNAL_H_
 
-// Drawing-part editing primitives shared by `drawing_edit.cpp` and `drawing_snapshot.cpp`.
+// Drawing-part editing primitives, defined in `drawing_edit_internal.cpp` and shared by the drawing, shape,
+// connector, slicer, snapshot, cell-picture and theme-package editors.
 
 #include <cstddef>
 #include <cstdint>
