@@ -50,13 +50,20 @@ inline constexpr std::uint16_t kBrtBookProtectionIso = 677;
 
 /// Folds a BrtSheetProtection payload into `out`. Returns false, leaving
 /// `out` untouched, for a payload whose width or values are not supported.
-/// A record with fLocked clear leaves the sheet unprotected: Excel writes
-/// one for every sheet and omits `<sheetProtection>` from .xlsx for it.
+/// Excel writes a record for every sheet; its unprotected one (fLocked clear,
+/// no password, every action flag at its default) states no
+/// `<sheetProtection>`. Any other record states one, `sheet` from fLocked.
+/// Expects the BrtSheetProtectionIso of the same sheet to be folded first.
 bool decode_sheet_protection(ByteSpan payload, SheetProtection& out);
 
-/// Folds a BrtSheetProtectionIso payload's password fields into `out`.
+/// Folds a BrtSheetProtectionIso payload's password fields into `out`; the
+/// record states a `<sheetProtection>` whatever its fLocked.
 /// Same refusal contract as `decode_sheet_protection`.
 bool decode_sheet_protection_iso(ByteSpan payload, SheetProtection& out);
+
+/// 1 for a `<sheetProtection>` without `sheet` that states nothing else: its
+/// record is Excel's unprotected one, so it reads back as no element.
+std::uint32_t unwritten_sheet_protection(const SheetProtection& protection);
 
 /// Emits BrtSheetProtectionIso (when a modern hash is set) and
 /// BrtSheetProtection for an enabled `protection`; nothing otherwise.

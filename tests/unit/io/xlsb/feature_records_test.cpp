@@ -1231,6 +1231,66 @@ TEST(XlsbFeatureRecords, XlsxSourcedFeaturesAreWrittenToXlsb) {
   EXPECT_EQ(DxfRecords(SpanOf(styles.value())).size(), from_xlsx.styles().dxfs.size());
 }
 
+/// The `<sheetProtection>` element of the first sheet of an `.xlsx` save of `wb`, empty when there is none.
+std::string XlsxSheetProtection(const Workbook& wb) {
+  auto written = io::write_ooxml(wb);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  if (!written) {
+    return std::string();
+  }
+  io::ZipReader zip;
+  EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
+  auto part = zip.read_entry("xl/worksheets/sheet1.xml");
+  EXPECT_TRUE(static_cast<bool>(part));
+  if (!part) {
+    return std::string();
+  }
+  const std::string xml(part.value().begin(), part.value().end());
+  const std::size_t at = xml.find("<sheetProtection");
+  return at == std::string::npos ? std::string() : xml.substr(at, xml.find("/>", at) + 2U - at);
+}
+
+// The xlsx reader keeps a `<sheetProtection>` without sheet="1" (enabled, sheet off); the xlsb records
+// carry it as an fLocked-clear pair that reads back to the same state.
+TEST(XlsbFeatureRecords, UnlockedSheetProtectionSurvivesAnXlsbRoundTrip) {
+  Workbook wb = Workbook::create();
+  SheetProtection& p = wb.sheet(0).mutable_protection();
+  p.enabled = true;
+  p.sheet = false;
+  p.legacy_password = "CC1A";
+  p.algorithm_name = "SHA-512";
+  p.hash_value = "AAECAwQFBgc=";
+  p.salt_value = "CAkKCwwNDg8=";
+  p.spin_count = 100000U;
+  p.format_cells = false;
+  p.sort = false;
+  const std::string expected = XlsxSheetProtection(wb);
+  ASSERT_FALSE(expected.empty());
+  auto written = io::xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  EXPECT_EQ(written.value().diagnostics.deferred_feature_count, 0U);
+  const Workbook back = ReadXlsbBytes(written.value().bytes);
+  const SheetProtection& q = back.sheet(0).protection();
+  EXPECT_TRUE(q.enabled);
+  EXPECT_FALSE(q.sheet);
+  EXPECT_EQ(q.legacy_password, "CC1A");
+  EXPECT_EQ(q.algorithm_name, "SHA-512");
+  EXPECT_EQ(q.hash_value, "AAECAwQFBgc=");
+  EXPECT_EQ(q.salt_value, "CAkKCwwNDg8=");
+  EXPECT_EQ(q.spin_count, 100000U);
+  EXPECT_EQ(XlsxSheetProtection(back), expected);
+}
+
+// A bare `<sheetProtection/>` writes Excel's unprotected record, so the save reports it rather than dropping it.
+TEST(XlsbFeatureRecords, BareSheetProtectionIsCountedAsDeferred) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).mutable_protection().enabled = true;
+  auto written = io::xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  EXPECT_EQ(written.value().diagnostics.deferred_feature_count, 1U);
+  EXPECT_FALSE(ReadXlsbBytes(written.value().bytes).sheet(0).protection().enabled);
+}
+
 constexpr std::uint16_t kDVal = 64;
 constexpr std::uint16_t kBeginDVals = 573;
 constexpr std::uint16_t kDVal14 = 1053;

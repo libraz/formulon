@@ -53,8 +53,20 @@ bool ReadFlags(ByteSpan& p, std::array<bool, kFlagCount>& flags) {
   return true;
 }
 
+/// True for the record Excel writes for every unprotected sheet: fLocked clear
+/// and each action flag at its `<sheetProtection>` default.
+bool IsUnprotectedDefault(const std::array<bool, kFlagCount>& flags) {
+  const SheetProtection defaults;
+  for (std::size_t i = 0; i < kActionFlags.size(); ++i) {
+    if (flags[i + 1] == defaults.*kActionFlags[i]) {
+      return false;
+    }
+  }
+  return !flags[0];
+}
+
 void ApplyFlags(const std::array<bool, kFlagCount>& flags, SheetProtection& out) {
-  out.enabled = flags[0];
+  out.enabled = true;
   out.sheet = flags[0];
   for (std::size_t i = 0; i < kActionFlags.size(); ++i) {
     out.*kActionFlags[i] = !flags[i + 1];
@@ -185,7 +197,7 @@ bool decode_sheet_protection(ByteSpan payload, SheetProtection& out) {
   if (!pwd || !ReadFlags(p, flags) || p.size != 0U) {
     return false;
   }
-  if (!flags[0]) {
+  if (pwd.value() == 0U && IsUnprotectedDefault(flags) && out.algorithm_name.empty()) {
     out = SheetProtection{};
     return true;
   }
@@ -207,14 +219,26 @@ bool decode_sheet_protection_iso(ByteSpan payload, SheetProtection& out) {
   if (!algorithm || p.size != 0U) {
     return false;
   }
-  if (!flags[0]) {
-    return true;
-  }
+  out.enabled = true;
   out.spin_count = spin.value();
   out.hash_value = base64_encode(hash.data(), hash.size());
   out.salt_value = base64_encode(salt.data(), salt.size());
   out.algorithm_name = std::move(algorithm).value();
   return true;
+}
+
+std::uint32_t unwritten_sheet_protection(const SheetProtection& protection) {
+  if (!protection.enabled || protection.sheet || !protection.legacy_password.empty() ||
+      !protection.algorithm_name.empty()) {
+    return 0U;
+  }
+  const SheetProtection defaults;
+  for (bool SheetProtection::*member : kActionFlags) {
+    if (protection.*member != defaults.*member) {
+      return 0U;
+    }
+  }
+  return 1U;
 }
 
 Expected<void, Error> emit_sheet_protection(std::vector<std::uint8_t>& dst, const SheetProtection& protection) {
