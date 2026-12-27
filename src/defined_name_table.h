@@ -13,6 +13,9 @@
 // leaves the index alone. `append` bumps it too but carries a built index and
 // the other entries' parsed bodies forward, and the attribute writers
 // (`set_hidden`, `set_comment`) touch nothing a lookup or a body reads.
+// The mention map (`mentioning`) follows the same writes: `edit` drops it,
+// `append` and a `formula` write queue the one entry for re-indexing. It is
+// read only by writes, so it shares their lock and takes none of its own.
 // Lookups may run concurrently (recalc layers) and race only to build the
 // index or a parsed body; writes run under the engine's compound lock, which
 // no recalc overlaps.
@@ -28,6 +31,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -141,6 +145,14 @@ class DefinedNameTable {
   /// next write to the table.
   const parser::AstNode* parsed_body(const DefinedName& entry, BodyParser parse) const;
 
+  /// Lists into `out` the name spellings a parsed body mentions. Every caller passes the same lister.
+  using MentionLister = void (*)(const parser::AstNode& root, std::vector<std::string_view>& out);
+  /// Positions, ascending and distinct, of every entry whose parsed body `list` reports mentioning a spelling
+  /// that `sheet_names::write_collides` with `name`. May hold more: a body rewritten since it was indexed keeps
+  /// its old mentions until the map is rebuilt. Bodies come from `parsed_body`, so the caller holds a
+  /// `BodyReadScope`. Only write paths look it up, never a recalc.
+  std::vector<std::uint32_t> mentioning(std::string_view name, BodyParser parse, MentionLister list) const;
+
   /// Spans a walk that holds trees from `parsed_body`. Writes free those trees,
   /// so they run only while no scope is open (checked in assertion builds).
   class BodyReadScope {
@@ -188,7 +200,34 @@ class DefinedNameTable {
   };
   static constexpr std::uint64_t kUnbuilt = ~std::uint64_t{0};
 
+  // Postings by mentioned-spelling key, under the narrow fold and the wide key that `write_collides` compares.
+  struct MentionMap {
+    std::uint64_t built = kUnbuilt;
+    std::unordered_map<std::string, std::vector<std::uint32_t>> fold;
+    std::unordered_map<std::string, std::vector<std::uint32_t>> wide;
+    // Entries to index before the next lookup, and the count re-indexed since the last rebuild.
+    std::vector<std::uint32_t> pending;
+    std::size_t requeued = 0;
+#ifndef NDEBUG
+    std::atomic<bool> busy{false};
+#endif
+  };
+  // Asserts that no other thread is inside the map, which only the shared write lock rules out.
+  class MentionUse {
+   public:
+    explicit MentionUse(MentionMap& map) noexcept;
+    ~MentionUse();
+    MentionUse(const MentionUse&) = delete;
+    MentionUse& operator=(const MentionUse&) = delete;
+
+   private:
+#ifndef NDEBUG
+    MentionMap& map_;
+#endif
+  };
+
   void forget_body(std::size_t i) noexcept;
+  void requeue_mentions(std::uint64_t before, std::uint32_t position, bool rewritten);
   // Trees are freed only by exclusive writes, which no walk holding one overlaps.
   void assert_no_body_readers() const noexcept {
 #ifndef NDEBUG
@@ -199,6 +238,7 @@ class DefinedNameTable {
   std::vector<DefinedName> entries_;
   std::uint64_t generation_ = 0;
   std::unique_ptr<Cache> cache_ = std::make_unique<Cache>();
+  std::unique_ptr<MentionMap> mentions_ = std::make_unique<MentionMap>();
 };
 
 }  // namespace formulon

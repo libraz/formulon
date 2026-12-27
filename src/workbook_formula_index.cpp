@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -296,8 +297,7 @@ namespace {
 // Which reference spelling `references_any` compares against its candidates.
 enum class RefKind : std::uint8_t { kName, kTable, kSheet };
 
-// True once any entry of `candidates` (any spelling that could resolve to it) is named by a
-// reference of `kind` in `node`'s subtree. A name is a `NameRef`, a `[0]!Name`
+// True once `visit(kind, spelling)` holds for a reference in `node`'s subtree. A name is a `NameRef`, a `[0]!Name`
 // or a `Call` callee (a LAMBDA-valued defined name is called as `Fn(args)`; a
 // built-in callee simply matches no defined name); a table is a
 // `StructuredRef`'s table specifier. Node-kind coverage mirrors
@@ -306,14 +306,8 @@ enum class RefKind : std::uint8_t { kName, kTable, kSheet };
 // unions...) is found; a reference shadowed by an enclosing LET/LAMBDA
 // parameter of the same spelling still counts -- treating it as a real
 // reference only costs an unnecessary reindex, never a missed one.
-bool references_any(const parser::AstNode& node, const std::vector<std::string>& candidates, RefKind kind) {
-  const auto matches = [&](RefKind ref_kind, std::string_view ref) {
-    if (ref_kind != kind) {
-      return false;
-    }
-    return std::any_of(candidates.begin(), candidates.end(),
-                       [&](const std::string& n) { return sheet_names::write_collides(n, ref); });
-  };
+template <typename Visit>
+bool any_reference(const parser::AstNode& node, const Visit& matches) {
   switch (node.kind()) {
     case parser::NodeKind::NameRef:
       return matches(RefKind::kSheet, node.as_name_sheet()) || matches(RefKind::kName, node.as_name());
@@ -322,8 +316,7 @@ bool references_any(const parser::AstNode& node, const std::vector<std::string>&
     case parser::NodeKind::ExternalRef:
       // External workbook sheets and literals are outside this workbook. The
       // self-book form is a defined-name spelling and has no sheet qualifier.
-      return kind != RefKind::kSheet && parser::is_self_book_name_ref(node) &&
-             matches(RefKind::kName, node.as_external_ref_name());
+      return parser::is_self_book_name_ref(node) && matches(RefKind::kName, node.as_external_ref_name());
     case parser::NodeKind::Literal:
     case parser::NodeKind::ErrorLiteral:
     case parser::NodeKind::ErrorPlaceholder:
@@ -347,8 +340,25 @@ bool references_any(const parser::AstNode& node, const std::vector<std::string>&
       break;
   }
 
-  return parser::any_child_node(node,
-                                [&](const parser::AstNode& child) { return references_any(child, candidates, kind); });
+  return parser::any_child_node(node, [&](const parser::AstNode& child) { return any_reference(child, matches); });
+}
+
+// True once any entry of `candidates` (any spelling that could resolve to it) is named by a reference of `kind`.
+bool references_any(const parser::AstNode& node, const std::vector<std::string>& candidates, RefKind kind) {
+  return any_reference(node, [&](RefKind ref_kind, std::string_view ref) {
+    return ref_kind == kind && std::any_of(candidates.begin(), candidates.end(),
+                                           [&](const std::string& n) { return sheet_names::write_collides(n, ref); });
+  });
+}
+
+// Every name spelling `references_any_name` compares, for the table's mention map.
+void list_name_mentions(const parser::AstNode& root, std::vector<std::string_view>& out) {
+  any_reference(root, [&out](RefKind kind, std::string_view ref) {
+    if (kind == RefKind::kName) {
+      out.push_back(ref);
+    }
+    return false;
+  });
 }
 
 }  // namespace
@@ -435,9 +445,15 @@ bool contains_affected_name(const std::vector<std::string>& affected, std::strin
 
 }  // namespace
 
-std::vector<std::string> close_affected_names(const DefinedNameTable& defined_names,
-                                              std::vector<std::string> affected) {
-  const DefinedNameTable::BodyReadScope reading(defined_names);
+namespace {
+
+#ifndef NDEBUG
+// Assertion builds re-derive the result by scan, which is quadratic, only up to this many entries.
+constexpr std::size_t kScanCheckEntries = 256;
+
+// The fixpoint `close_affected_names` reproduces: whole-table passes until one adds nothing.
+std::vector<std::string> close_affected_names_by_scan(const DefinedNameTable& defined_names,
+                                                      std::vector<std::string> affected) {
   bool grew = true;
   while (grew) {
     grew = false;
@@ -452,6 +468,52 @@ std::vector<std::string> close_affected_names(const DefinedNameTable& defined_na
       }
     }
   }
+  return affected;
+}
+#endif
+
+}  // namespace
+
+// Visits the entries the scan above would, in its order, but only those whose body mentions an affected name:
+// an entry examined and refused is posted again only when a name it mentions joins, which is the only way a
+// later pass could accept it. The position cursor wraps where the scan would start its next pass.
+std::vector<std::string> close_affected_names(const DefinedNameTable& defined_names,
+                                              std::vector<std::string> affected) {
+  const DefinedNameTable::BodyReadScope reading(defined_names);
+#ifndef NDEBUG
+  const bool scan_check = defined_names.size() <= kScanCheckEntries;
+  const std::vector<std::string> expected =
+      scan_check ? close_affected_names_by_scan(defined_names, affected) : std::vector<std::string>{};
+#endif
+  std::set<std::uint32_t> pending;
+  const auto post = [&](std::string_view name) {
+    for (const std::uint32_t position : defined_names.mentioning(name, &eval::parse_name_body, &list_name_mentions)) {
+      pending.insert(position);
+    }
+  };
+  for (const std::string& name : affected) {
+    post(name);
+  }
+  std::uint32_t cursor = 0;
+  while (!pending.empty()) {
+    auto next = pending.lower_bound(cursor);
+    if (next == pending.end()) {
+      next = pending.begin();
+    }
+    const std::uint32_t position = *next;
+    pending.erase(next);
+    cursor = position + 1U;
+    const DefinedName& entry = defined_names.entries()[position];
+    if (contains_affected_name(affected, entry.name)) {
+      continue;
+    }
+    const parser::AstNode* root = defined_names.parsed_body(entry, &eval::parse_name_body);
+    if (root != nullptr && references_any_name(*root, affected)) {
+      affected.emplace_back(entry.name);
+      post(affected.back());
+    }
+  }
+  assert(!scan_check || affected == expected);
   return affected;
 }
 
@@ -572,10 +634,8 @@ namespace {
 // Closure of defined names whose resolved value can change when
 // `changed_name` is added, retargeted, or removed: `changed_name` itself,
 // plus every other defined name whose own formula references it
-// (transitively). `defined_names` is a handful of entries in practice, so
-// the O(names^2) fixpoint here is cheap next to reparsing every formula
-// cell in the workbook, which the caller below does exactly once per
-// affected cell rather than once per cell regardless of relevance.
+// (transitively). The caller below reparses only the formula cells that
+// mention one of them.
 std::vector<std::string> collect_affected_names(const DefinedNameTable& defined_names, std::string_view changed_name) {
   return close_affected_names(defined_names, {std::string(changed_name)});
 }

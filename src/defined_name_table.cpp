@@ -211,9 +211,13 @@ DefinedNameTable& DefinedNameTable::operator=(const DefinedNameTable& other) {
 }
 
 DefinedNameTable::DefinedNameTable(DefinedNameTable&& other) noexcept
-    : entries_(std::move(other.entries_)), generation_(other.generation_), cache_(std::move(other.cache_)) {
+    : entries_(std::move(other.entries_)),
+      generation_(other.generation_),
+      cache_(std::move(other.cache_)),
+      mentions_(std::move(other.mentions_)) {
   other.entries_.clear();
   other.cache_ = std::make_unique<Cache>();
+  other.mentions_ = std::make_unique<MentionMap>();
 }
 
 DefinedNameTable& DefinedNameTable::operator=(DefinedNameTable&& other) noexcept {
@@ -222,8 +226,10 @@ DefinedNameTable& DefinedNameTable::operator=(DefinedNameTable&& other) noexcept
     entries_ = std::move(other.entries_);
     generation_ = other.generation_;
     cache_ = std::move(other.cache_);
+    mentions_ = std::move(other.mentions_);
     other.entries_.clear();
     other.cache_ = std::make_unique<Cache>();
+    other.mentions_ = std::make_unique<MentionMap>();
   }
   return *this;
 }
@@ -247,6 +253,7 @@ void DefinedNameTable::append(DefinedName entry) {
     entries_.push_back(std::move(entry));
   }
   const auto position = static_cast<std::uint32_t>(entries_.size() - 1U);
+  requeue_mentions(before, position, false);
   Cache& cache = *cache_;
   const std::lock_guard<std::mutex> guard(cache.mutex);
   if (cache.built.load(std::memory_order_relaxed) == before) {
@@ -294,12 +301,94 @@ const parser::AstNode* DefinedNameTable::parsed_body(const DefinedName& entry, B
 
 void DefinedNameTable::forget_body(std::size_t i) noexcept {
   assert_no_body_readers();
-  Cache& cache = *cache_;
-  const std::lock_guard<std::mutex> guard(cache.mutex);
-  if (cache.bodies_built.load(std::memory_order_relaxed) == generation_ && i < cache.bodies.size()) {
-    cache.published[i].store(nullptr, std::memory_order_relaxed);
-    cache.bodies[i].reset();
+  {
+    Cache& cache = *cache_;
+    const std::lock_guard<std::mutex> guard(cache.mutex);
+    if (cache.bodies_built.load(std::memory_order_relaxed) == generation_ && i < cache.bodies.size()) {
+      cache.published[i].store(nullptr, std::memory_order_relaxed);
+      cache.bodies[i].reset();
+    }
   }
+  requeue_mentions(generation_, static_cast<std::uint32_t>(i), true);
+}
+
+#ifndef NDEBUG
+DefinedNameTable::MentionUse::MentionUse(MentionMap& map) noexcept : map_(map) {
+  [[maybe_unused]] const bool entered = map_.busy.exchange(true, std::memory_order_acq_rel);
+  assert(!entered);
+}
+DefinedNameTable::MentionUse::~MentionUse() {
+  map_.busy.store(false, std::memory_order_release);
+}
+#else
+DefinedNameTable::MentionUse::MentionUse(MentionMap&) noexcept {}
+DefinedNameTable::MentionUse::~MentionUse() = default;
+#endif
+
+void DefinedNameTable::requeue_mentions(std::uint64_t before, std::uint32_t position, bool rewritten) {
+  MentionMap& map = *mentions_;
+  const MentionUse use(map);
+  if (map.built != before) {
+    return;
+  }
+  // Each rewrite leaves its old postings behind; past one per entry, a rebuild costs less than carrying them.
+  if (rewritten && ++map.requeued > entries_.size()) {
+    map.built = kUnbuilt;
+    return;
+  }
+  map.pending.push_back(position);
+  map.built = generation_;
+}
+
+std::vector<std::uint32_t> DefinedNameTable::mentioning(std::string_view name, BodyParser parse,
+                                                        MentionLister list) const {
+  MentionMap& map = *mentions_;
+  const MentionUse use(map);
+  if (map.built != generation_) {
+    map.fold.clear();
+    map.wide.clear();
+    map.pending.resize(entries_.size());
+    for (std::size_t i = 0; i < entries_.size(); ++i) {
+      map.pending[i] = static_cast<std::uint32_t>(i);
+    }
+    map.requeued = 0;
+    map.built = generation_;
+  }
+  const auto post = [](std::vector<std::uint32_t>& postings, std::uint32_t position) {
+    if (postings.empty() || postings.back() != position) {
+      postings.push_back(position);
+    }
+  };
+  std::vector<std::string_view> mentions;
+  for (const std::uint32_t position : map.pending) {
+    const parser::AstNode* root = parsed_body(entries_[position], parse);
+    if (root == nullptr) {
+      continue;
+    }
+    mentions.clear();
+    list(*root, mentions);
+    for (const std::string_view mention : mentions) {
+      post(map.fold[collection_names::fold_key(mention)], position);
+      if (std::optional<std::string> wide = sheet_names::wide_key(mention); wide.has_value()) {
+        post(map.wide[std::move(*wide)], position);
+      }
+    }
+  }
+  map.pending.clear();
+
+  std::vector<std::uint32_t> found;
+  const auto gather = [&found](const auto& postings, const std::string& key) {
+    if (const auto it = postings.find(key); it != postings.end()) {
+      found.insert(found.end(), it->second.begin(), it->second.end());
+    }
+  };
+  gather(map.fold, collection_names::fold_key(name));
+  if (const std::optional<std::string> wide = sheet_names::wide_key(name); wide.has_value()) {
+    gather(map.wide, *wide);
+  }
+  sort_by_index(found, [](std::uint32_t lhs, std::uint32_t rhs) { return lhs < rhs; });
+  found.erase(std::unique(found.begin(), found.end()), found.end());
+  return found;
 }
 
 #ifndef NDEBUG
