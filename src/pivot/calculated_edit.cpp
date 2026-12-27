@@ -20,6 +20,7 @@
 #include "pivot/pivot_formula_host.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot/record_access.h"
 #include "pivot/value_order.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -551,13 +552,12 @@ Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vecto
   erase_at(cache_field.shared_item_is_missing, removed);
   erase_at(cache_field.shared_item_picture, removed);
   for (PivotCacheRecord& record : cache.mutable_records()) {
-    if (field >= record.cells.size() || !record.cells[field].is_number()) {
+    if (field >= record.cells.size() || !record.cells[field].is_number() ||
+        !cell_is_shared_index(record, cache_field, field)) {
       continue;
     }
-    const bool is_index =
-        field < record.cell_is_index.size() ? record.cell_is_index[field] : !cache_field.shared_items.empty();
     const double index_value = record.cells[field].as_number();
-    if (is_index && index_value > static_cast<double>(removed)) {
+    if (index_value > static_cast<double>(removed)) {
       record.cells[field] = Value::number(index_value - 1.0);
     }
   }

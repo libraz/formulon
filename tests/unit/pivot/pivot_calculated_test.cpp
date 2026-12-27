@@ -415,6 +415,32 @@ TEST_F(PivotCalculated, RemovingAnItemKeepsABlankMarkerAfterTheSameItem) {
   EXPECT_EQ(kept[2].after_items, 1U);
 }
 
+// Removing an item renumbers the shared-item indices after it; a date stored in that field is a value, not an index.
+TEST_F(PivotCalculated, RemovingAnItemLeavesADateInItsFieldUnchanged) {
+  PivotTable table = BuildTable();
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "X", "North+South", host_)));
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "Y", "East*2", host_)));
+  PivotCacheRecord dated;
+  dated.cells = {Value::number(46000.0), Value::number(0.0), Value::number(1.0), Value::number(1.0)};
+  dated.cell_is_date = {true, false, false, false};
+  cache_.mutable_records().push_back(std::move(dated));
+  ASSERT_TRUE(static_cast<bool>(remove_calculated_item(cache_, {&table}, 0, host_)));
+  EXPECT_EQ(cache_.records().back().cells[kRegion].as_number(), 46000.0);
+  EXPECT_EQ(cache_.records().front().cells[kRegion].as_number(), 0.0);
+}
+
+// An index read from an unreadable <x v> is a Blank cell with its index flag set; removal leaves it Blank.
+TEST_F(PivotCalculated, RemovingAnItemLeavesAnUnreadableIndexBlank) {
+  PivotTable table = BuildTable();
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "X", "North+South", host_)));
+  PivotCacheRecord unreadable;
+  unreadable.cells = {Value::blank(), Value::number(0.0), Value::number(1.0), Value::number(1.0)};
+  unreadable.cell_is_index = {true, true, false, false};
+  cache_.mutable_records().push_back(std::move(unreadable));
+  ASSERT_TRUE(static_cast<bool>(remove_calculated_item(cache_, {&table}, 0, host_)));
+  EXPECT_TRUE(cache_.records().back().cells[kRegion].is_blank());
+}
+
 TEST_F(PivotCalculated, AFieldAnotherFormulaNamesCannotBeRemoved) {
   PivotTable table = BuildTable();
   ASSERT_TRUE(static_cast<bool>(add_calculated_field(cache_, {&table}, "Price", "Amt/Qty", host_)));
