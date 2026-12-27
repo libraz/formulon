@@ -419,6 +419,22 @@ TEST(XlsbPrintFamilies, GridLinesSetFalseSurvivesAnXlsbRoundTripAndResavesTheSam
   EXPECT_EQ(PrintRecords(second.value().bytes), PrintRecords(first.value().bytes));
 }
 
+// Breaks out of order or repeated, which the xlsx reader keeps in document order, read back as written.
+TEST(XlsbPrintFamilies, ManualBreaksOutOfOrderReadBackAsWritten) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).mutable_print_settings().manual_row_breaks = {
+      ManualBreak{20U, 0U, 16383U, true}, ManualBreak{10U, 0U, 16383U, true}, ManualBreak{10U, 0U, 16383U, true}};
+  auto first = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  auto back = read_xlsb(SpanOf(first.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const std::vector<ManualBreak>& breaks = back.value().workbook.sheet(0).print_settings().manual_row_breaks;
+  ASSERT_EQ(breaks.size(), 3U);
+  EXPECT_EQ(breaks[0].id, 20U);
+  EXPECT_EQ(breaks[1].id, 10U);
+  EXPECT_EQ(breaks[2].id, 10U);
+}
+
 /// The deferred-feature count of an `.xlsx` save of the Excel xlsb `hf_codes` with `extra` appended to its sheet tail.
 std::uint32_t XlsxDeferredCountWithTailExtra(const Bytes& extra) {
   auto loaded = read_xlsb(SpanOf(ReadFile(Fixture("hf_codes.xlsb"))));

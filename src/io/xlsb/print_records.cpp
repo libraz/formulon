@@ -468,8 +468,9 @@ void DecodeBreakFamilies(const std::vector<std::uint8_t>& stream, const std::vec
       axis_ok = nullptr;
     } else if (rec.type == kBrtBrk && axis != nullptr && *axis_ok) {
       const std::uint8_t* p = rec.payload.data;
+      // Breaks load in stored order, as from xlsx; pagination sorts them.
       const bool exact = rec.payload.size == kBreakSize && load_u32(p + 12U) == 1U && load_u32(p + 16U) == 0U &&
-                         axis->size() < kMaxManualBreaksPerAxis && (axis->empty() || axis->back().id < load_u32(p));
+                         axis->size() < kMaxManualBreaksPerAxis;
       if (!exact) {
         *axis_ok = false;
         continue;
