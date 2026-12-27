@@ -136,12 +136,9 @@ struct Located {
 /// The chart whose part is `part` (`xl/charts/chartN.xml`), or the first chart when empty.
 inline Located Find(const Workbook& wb, const std::string& part = {}) {
   auto all = all_chart_parts(wb);
-  EXPECT_TRUE(static_cast<bool>(all));
-  if (all) {
-    for (const SheetChartPartRef& e : all.value()) {
-      if (part.empty() || e.ref.part_path == part) {
-        return Located{e.sheet, e.ref.object_id, e.ref.part_path};
-      }
+  for (const SheetChartPartRef& e : all) {
+    if (part.empty() || e.ref.part_path == part) {
+      return Located{e.sheet, e.ref.object_id, e.ref.part_path};
     }
   }
   ADD_FAILURE() << "no chart " << part;
@@ -204,8 +201,7 @@ inline void ExpectSameForm(const std::string& got, const std::string& want) {
 }
 
 inline bool NoRefresh(const Workbook& wb) {
-  auto got = refreshed_chart_parts(wb);
-  return got && got.value().empty();
+  return refreshed_chart_parts(wb).empty();
 }
 
 template <typename T>

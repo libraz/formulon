@@ -90,11 +90,7 @@ struct LoadedChart {
 std::vector<LoadedChart> LoadCharts(const Workbook& wb) {
   std::vector<LoadedChart> out;
   auto refs = all_chart_parts(wb);
-  EXPECT_TRUE(static_cast<bool>(refs));
-  if (!refs) {
-    return out;
-  }
-  for (const SheetChartPartRef& item : refs.value()) {
+  for (const SheetChartPartRef& item : refs) {
     LoadedChart chart;
     auto objects = list_drawing_objects(wb, item.sheet);
     if (objects) {

@@ -29,7 +29,6 @@
 #include "style_resolve.h"
 #include "styles.h"
 #include "utils/resource_budget.h"
-#include "utils/status_macros.h"
 #include "utils/xsd_bool.h"
 #include "workbook.h"
 
@@ -523,8 +522,8 @@ bool refresh_chart_caches(const Workbook& wb, std::size_t host_sheet, pugi::xml_
   return changed;
 }
 
-Expected<std::vector<PassthroughPart>, Error> refreshed_chart_parts(const Workbook& wb) {
-  ASSIGN_OR_RETURN(std::vector<SheetChartPartRef> charts, all_chart_parts(wb));
+std::vector<PassthroughPart> refreshed_chart_parts(const Workbook& wb) {
+  const std::vector<SheetChartPartRef> charts = all_chart_parts(wb);
   std::vector<PassthroughPart> out;
   const io::PassthroughPartIndex source_index(wb.passthrough_parts());
   for (const SheetChartPartRef* chart :

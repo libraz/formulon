@@ -677,8 +677,7 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
   // verbatim. Their `<Override>` registration was already emitted with
   // [Content_Types].xml (when content_type was non-empty).
   // Chart caches are refreshed into replacement bytes; the model is untouched.
-  ASSIGN_OR_RETURN(auto refreshed_or, refreshed_chart_parts(wb));
-  const std::vector<PassthroughPart>& refreshed = refreshed_or;
+  const std::vector<PassthroughPart> refreshed = refreshed_chart_parts(wb);
   const PassthroughPartIndex refreshed_index(refreshed);
   const std::vector<PassthroughPart> restated = xlsb::restated_chartsheet_parts(wb);
   const PassthroughPartIndex restated_index(restated);

@@ -561,16 +561,15 @@ TEST(DrawingXml, AllChartPartsCoversEverySheet) {
   wb.sheet(broken).set_drawing_rel_target("xl/drawings/drawing9.xml");
 
   auto all = all_chart_parts(wb);
-  ASSERT_TRUE(static_cast<bool>(all));
-  ASSERT_EQ(all.value().size(), 4U);
-  EXPECT_EQ(all.value()[0].sheet, 0U);
-  EXPECT_EQ(all.value()[0].ref.part_path, "xl/charts/chart1.xml");
-  EXPECT_EQ(all.value()[1].sheet, 0U);
-  EXPECT_TRUE(all.value()[1].ref.is_chartex);
-  EXPECT_EQ(all.value()[2].sheet, 0U);
-  EXPECT_EQ(all.value()[3].sheet, chartsheet);
-  EXPECT_EQ(all.value()[3].ref.object_id, 2U);
-  EXPECT_EQ(all.value()[3].ref.part_path, "xl/charts/chart2.xml");
+  ASSERT_EQ(all.size(), 4U);
+  EXPECT_EQ(all[0].sheet, 0U);
+  EXPECT_EQ(all[0].ref.part_path, "xl/charts/chart1.xml");
+  EXPECT_EQ(all[1].sheet, 0U);
+  EXPECT_TRUE(all[1].ref.is_chartex);
+  EXPECT_EQ(all[2].sheet, 0U);
+  EXPECT_EQ(all[3].sheet, chartsheet);
+  EXPECT_EQ(all[3].ref.object_id, 2U);
+  EXPECT_EQ(all[3].ref.part_path, "xl/charts/chart2.xml");
 }
 
 TEST(DrawingXml, ChartsheetSurvivesSaveAndReload) {
@@ -583,10 +582,9 @@ TEST(DrawingXml, ChartsheetSurvivesSaveAndReload) {
   const Workbook& reloaded = read.value().workbook;
   ASSERT_TRUE(reloaded.sheet(chartsheet).is_opaque_ooxml_sheet());
   auto all = all_chart_parts(reloaded);
-  ASSERT_TRUE(static_cast<bool>(all));
-  ASSERT_EQ(all.value().size(), 4U);
-  EXPECT_EQ(all.value()[3].sheet, chartsheet);
-  EXPECT_EQ(all.value()[3].ref.part_path, "xl/charts/chart2.xml");
+  ASSERT_EQ(all.size(), 4U);
+  EXPECT_EQ(all[3].sheet, chartsheet);
+  EXPECT_EQ(all[3].ref.part_path, "xl/charts/chart2.xml");
 }
 
 }  // namespace

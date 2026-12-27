@@ -406,7 +406,7 @@ Expected<std::vector<ChartPartRef>, Error> list_chart_parts(const Workbook& wb, 
   return charts;
 }
 
-Expected<std::vector<SheetChartPartRef>, Error> all_chart_parts(const Workbook& wb) {
+std::vector<SheetChartPartRef> all_chart_parts(const Workbook& wb) {
   std::vector<SheetChartPartRef> charts;
   for (std::size_t sheet = 0; sheet < wb.sheet_count(); ++sheet) {
     auto refs = list_chart_parts(wb, sheet);

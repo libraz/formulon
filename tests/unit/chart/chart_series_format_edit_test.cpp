@@ -275,7 +275,7 @@ TEST(ChartEdit, MarkerSettlesAsExcel) {
   const std::uint32_t line = Insert(plain, K::kLine);
   MustOk(set_chart_series(plain, 0, line, 0, 0, patch(S::kDiamond, 7, true, false, true)));
   ExpectSameForm(
-      Between(PartText(plain, Must(all_chart_parts(plain))[0].ref.part_path), "<c:marker><c:symbol val=\"diamond",
+      Between(PartText(plain, all_chart_parts(plain)[0].ref.part_path), "<c:marker><c:symbol val=\"diamond",
               "</c:marker>"),
       "<c:marker><c:symbol val=\"diamond\"/><c:size val=\"7\"/><c:spPr><a:solidFill><a:srgbClr "
       "val=\"AA0000\"/></a:solidFill><a:ln><a:prstDash val=\"dash\"/></a:ln><a:effectLst/></c:spPr></c:marker>");

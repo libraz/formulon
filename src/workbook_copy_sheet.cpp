@@ -203,7 +203,7 @@ Expected<std::size_t, Error> Workbook::copy_sheet(std::size_t source, std::size_
   }
 
   if (auto applied = apply_drawing_copy(*this, n, drawing_plan, transform); !applied) {
-    (void)remove_sheet_locked(static_cast<std::uint32_t>(n));
+    remove_sheet_locked(static_cast<std::uint32_t>(n));
     return applied.error();
   }
 

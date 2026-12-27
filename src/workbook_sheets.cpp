@@ -291,7 +291,7 @@ Expected<void, Error> Workbook::rename_sheet(std::uint32_t index, std::string ne
   const bool defined_names_changed =
       rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator,
                                   kept_tree_bytes_, old_name, new_name, {});
-  RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
+  chart_ref::rewrite_all(*this, transform);
   if (defined_names_changed) {
     // Defined-name expansion can change a formula's value without changing
     // the formula cell's own text. Sheet ids survive a rename, so retaining
@@ -408,12 +408,13 @@ Expected<void, Error> Workbook::remove_sheet(std::uint32_t index) {
     return make_error(FormulonErrorCode::kPreconditionFailed, "Cannot remove the only sheet",
                       "sheet_count=" + std::to_string(sheets_.size()));
   }
-  return remove_sheet_locked(index);
+  remove_sheet_locked(index);
+  return Expected<void, Error>::Ok();
 }
 
-Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
+void Workbook::remove_sheet_locked(std::uint32_t index) {
   // Read before anything changes: a surviving chart series counts toward the promoted names.
-  ASSIGN_OR_RETURN(auto chart_formulas, chart_ref::collect_formula_texts(*this, index));
+  auto chart_formulas = chart_ref::collect_formula_texts(*this, index);
   const std::string removed_name = sheets_[index].name();
   // A span losing an endpoint keeps its place, narrowed to the next sheet inward; a single-sheet entry goes.
   const auto names_removed = [&](const std::string& name) {
@@ -488,7 +489,7 @@ Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
   const TableLossTransform transform(removal, table_losses, &table_list);
   rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator,
                               kept_tree_bytes_, {}, {}, removed_name);
-  RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
+  chart_ref::rewrite_all(*this, transform);
 
   // The removed sheet's referenced names without a workbook-scoped namesake
   // become workbook-scoped in place; its other names disappear. Names scoped
@@ -536,7 +537,6 @@ Expected<void, Error> Workbook::remove_sheet_locked(std::uint32_t index) {
     new_to_old[new_index] = new_index < index ? new_index : new_index + 1U;
   }
   reindex_all_formulas(sheets_, mutator, *this, &new_to_old);
-  return Expected<void, Error>::Ok();
 }
 
 Expected<void, Error> Workbook::move_sheet(std::uint32_t from_index, std::uint32_t to_index) {
@@ -554,7 +554,7 @@ Expected<void, Error> Workbook::move_sheet(std::uint32_t from_index, std::uint32
     const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
     rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator,
                                 kept_tree_bytes_, {}, {}, {});
-    RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
+    chart_ref::rewrite_all(*this, transform);
   }
   move_sheet_locked(from_index, to_index);
   return Expected<void, Error>::Ok();

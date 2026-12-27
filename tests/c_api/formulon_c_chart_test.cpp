@@ -227,11 +227,8 @@ struct Located {
 std::vector<Located> AllCharts(fm_workbook_t* wb) {
   std::vector<Located> out;
   auto all = formulon::all_chart_parts(wb->workbook());
-  EXPECT_TRUE(static_cast<bool>(all));
-  if (all) {
-    for (const formulon::SheetChartPartRef& e : all.value()) {
-      out.push_back(Located{e.sheet, e.ref.object_id});
-    }
+  for (const formulon::SheetChartPartRef& e : all) {
+    out.push_back(Located{e.sheet, e.ref.object_id});
   }
   return out;
 }
@@ -1608,12 +1605,9 @@ int32_t NaAsBlank(fm_workbook_t* wb, uint32_t id, size_t sheet = 0) {
 /// The part path of chart `id` on sheet 0.
 std::string ChartPath(fm_workbook_t* wb, uint32_t id) {
   auto all = formulon::all_chart_parts(wb->workbook());
-  EXPECT_TRUE(static_cast<bool>(all));
-  if (all) {
-    for (const formulon::SheetChartPartRef& e : all.value()) {
-      if (e.sheet == 0 && e.ref.object_id == id) {
-        return e.ref.part_path;
-      }
+  for (const formulon::SheetChartPartRef& e : all) {
+    if (e.sheet == 0 && e.ref.object_id == id) {
+      return e.ref.part_path;
     }
   }
   ADD_FAILURE() << "no chart " << id;

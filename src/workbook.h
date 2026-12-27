@@ -2843,7 +2843,7 @@ class Workbook {
   void put_cell_text_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string_view text);
   // `resize_table`'s narrowing: drops `left` columns from the start of table `index` and `right` from its end,
   // rewriting structured references to them to #REF!.
-  Expected<void, Error> drop_table_columns_locked(std::size_t index, std::size_t left, std::size_t right);
+  void drop_table_columns_locked(std::size_t index, std::size_t left, std::size_t right);
   // `resize_table`'s widening: adds the columns of `rect` from `first_col` on, named from their header cells.
   void add_resized_table_columns_locked(std::size_t index, std::uint32_t first_col, const MergeRange& rect);
   // `set_table_header_row` after its argument checks, without the row visibility the filter left behind.
@@ -2966,7 +2966,7 @@ class Workbook {
   // `move_sheet` and `remove_sheet` past their argument checks, for a caller
   // already holding the engine mutex.
   void move_sheet_locked(std::uint32_t from_index, std::uint32_t to_index);
-  Expected<void, Error> remove_sheet_locked(std::uint32_t index);
+  void remove_sheet_locked(std::uint32_t index);
   // The name and capacity checks `add_sheet_entered` applies to a new sheet.
   Expected<void, Error> check_entered_new_sheet_name(std::string_view name) const;
   Expected<void, Error> check_sheet_capacity() const;

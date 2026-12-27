@@ -92,7 +92,7 @@ TEST(ChartEdit, SourceChangeRelinksAxes) {
   o.kind = K::kColumn;
   o.source = "Sheet1!$A$1:$B$5";
   const std::uint32_t id = Must(insert_chart(wb, 0, o));
-  const std::string path = Must(all_chart_parts(wb))[0].ref.part_path;
+  const std::string path = all_chart_parts(wb)[0].ref.part_path;
   const auto edit = [&](const char* source) {
     MustOk(set_chart_source(wb, 0, id, source, D::kAuto, H::kAuto, H::kAuto));
     return PartText(wb, path);

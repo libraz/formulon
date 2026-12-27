@@ -16,7 +16,8 @@
 #include "parser/ast_format.h"
 #include "parser/parser.h"
 #include "utils/arena.h"
-#include "utils/status_macros.h"
+#include "utils/error.h"
+#include "utils/expected.h"
 #include "utils/strings.h"
 #include "workbook.h"
 
@@ -503,8 +504,8 @@ bool keep_every_part(const SheetChartPartRef&) {
 
 /// Calls `visit(path, doc)` for each distinct chart part that `skip` does not drop and that loads.
 template <class Skip, class Visit>
-Expected<void, Error> for_each_chart_doc(const Workbook& wb, Skip&& skip, Visit&& visit) {
-  ASSIGN_OR_RETURN(const auto parts, all_chart_parts(wb));
+void for_each_chart_doc(const Workbook& wb, Skip&& skip, Visit&& visit) {
+  const auto parts = all_chart_parts(wb);
   for (const SheetChartPartRef* entry : unique_chart_parts(parts, skip)) {
     const std::string& path = entry->ref.part_path;
     pugi::xml_document doc;
@@ -512,7 +513,6 @@ Expected<void, Error> for_each_chart_doc(const Workbook& wb, Skip&& skip, Visit&
       visit(path, doc);
     }
   }
-  return Expected<void, Error>::Ok();
 }
 
 /// Calls `visit(text)` for each formula site of `doc` that is not a `c15:sqref`.
@@ -527,23 +527,21 @@ void for_each_formula_site(const pugi::xml_document& doc, Visit&& visit) {
 
 }  // namespace
 
-Expected<std::vector<std::string>, Error> collect_formula_texts(const Workbook& wb, std::size_t exclude_sheet) {
+std::vector<std::string> collect_formula_texts(const Workbook& wb, std::size_t exclude_sheet) {
   std::vector<std::string> texts;
-  RETURN_IF_ERROR(for_each_chart_doc(
+  for_each_chart_doc(
       wb, [&](const SheetChartPartRef& e) { return e.sheet == exclude_sheet; },
       [&](const std::string&, const pugi::xml_document& doc) {
         for_each_formula_site(doc, [&](std::string_view text) { texts.emplace_back(text); });
-      }));
+      });
   return texts;
 }
 
 std::vector<std::string> chart_part_paths(const Workbook& wb) {
   std::vector<std::string> out;
   const auto parts = all_chart_parts(wb);
-  if (parts) {
-    for (const SheetChartPartRef* entry : unique_chart_parts(parts.value(), keep_every_part)) {
-      out.push_back(entry->ref.part_path);
-    }
+  for (const SheetChartPartRef* entry : unique_chart_parts(parts, keep_every_part)) {
+    out.push_back(entry->ref.part_path);
   }
   return out;
 }
@@ -625,7 +623,7 @@ std::string respell_book_indices(std::string_view text, const std::vector<std::u
 }
 
 void respell_all_book_indices(Workbook& wb, const std::vector<std::uint32_t>& remap) {
-  static_cast<void>(for_each_chart_doc(wb, keep_every_part, [&](const std::string& path, pugi::xml_document& doc) {
+  for_each_chart_doc(wb, keep_every_part, [&](const std::string& path, pugi::xml_document& doc) {
     bool changed = false;
     for (pugi::xml_node site : enumerate_sites(doc)) {
       const std::string text = site.child_value();
@@ -638,11 +636,11 @@ void respell_all_book_indices(Workbook& wb, const std::vector<std::uint32_t>& re
     if (changed) {
       static_cast<void>(io::ooxml::store_part_dom(wb, path, doc));
     }
-  }));
+  });
 }
 
-Expected<void, Error> rewrite_all(Workbook& wb, const parser::RefTransform& transform) {
-  return for_each_chart_doc(wb, keep_every_part, [&](const std::string& path, pugi::xml_document& doc) {
+void rewrite_all(Workbook& wb, const parser::RefTransform& transform) {
+  for_each_chart_doc(wb, keep_every_part, [&](const std::string& path, pugi::xml_document& doc) {
     if (rewrite_sites(doc, transform) == 0) {
       return;
     }

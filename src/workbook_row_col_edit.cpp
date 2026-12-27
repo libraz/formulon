@@ -1272,7 +1272,7 @@ struct PreEditSnapshot {
   const TableLossTransform name_rewrite(name_transform, losses, &table_list);
   const TableLossTransform local_rewrite(local_transform, losses, &table_list);
   // Chart refs are always sheet-qualified, so the unowned policy is the right one.
-  RETURN_IF_ERROR(chart_ref::rewrite_all(wb, name_rewrite));
+  chart_ref::rewrite_all(wb, name_rewrite);
 
   // The caches whose source this edit marks as edited, judged against the source before the edit.
   std::vector<pivot::PivotCache*> edited_sources;

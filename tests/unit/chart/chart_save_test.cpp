@@ -95,11 +95,8 @@ std::string PartText(const Workbook& wb, const std::string& path) {
 std::vector<std::string> ChartPaths(const Workbook& wb) {
   std::vector<std::string> paths;
   auto refs = all_chart_parts(wb);
-  EXPECT_TRUE(static_cast<bool>(refs));
-  if (refs) {
-    for (const SheetChartPartRef& entry : refs.value()) {
-      paths.push_back(entry.ref.part_path);
-    }
+  for (const SheetChartPartRef& entry : refs) {
+    paths.push_back(entry.ref.part_path);
   }
   return paths;
 }
@@ -114,9 +111,7 @@ TEST(ChartSave, UneditedFixturesKeepChartPartBytes) {
     const Workbook wb = LoadFixture(name);
     const std::vector<std::string> paths = ChartPaths(wb);
     EXPECT_FALSE(paths.empty()) << name;
-    auto refreshed = refreshed_chart_parts(wb);
-    ASSERT_TRUE(static_cast<bool>(refreshed)) << name;
-    for (const PassthroughPart& part : refreshed.value()) {
+    for (const PassthroughPart& part : refreshed_chart_parts(wb)) {
       ADD_FAILURE() << name << " refreshed " << part.path;
     }
     const Workbook saved = SaveAndReload(wb, false);

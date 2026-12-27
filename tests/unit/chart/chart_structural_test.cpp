@@ -169,10 +169,9 @@ TEST(ChartStructural, ChartInsideAGroupFollowsEditsAndRefreshes) {
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 2, 1, Value::number(7.0))));
   auto refreshed = refreshed_chart_parts(wb);
-  ASSERT_TRUE(static_cast<bool>(refreshed));
-  const auto part = std::find_if(refreshed.value().begin(), refreshed.value().end(),
-                                 [](const PassthroughPart& p) { return p.path == kChartPath; });
-  ASSERT_NE(part, refreshed.value().end());
+  const auto part =
+      std::find_if(refreshed.begin(), refreshed.end(), [](const PassthroughPart& p) { return p.path == kChartPath; });
+  ASSERT_NE(part, refreshed.end());
   EXPECT_TRUE(Has(std::string(part->bytes.begin(), part->bytes.end()), "<c:v>7</c:v>"));
 }
 

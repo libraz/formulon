@@ -368,11 +368,7 @@ std::string Header(const ChartModel& m, const std::string& id_name) {
 std::vector<std::string> DescribeAll(const Workbook& wb) {
   std::vector<std::string> out;
   auto refs = all_chart_parts(wb);
-  EXPECT_TRUE(static_cast<bool>(refs));
-  if (!refs) {
-    return out;
-  }
-  for (const SheetChartPartRef& item : refs.value()) {
+  for (const SheetChartPartRef& item : refs) {
     std::string id_name = std::to_string(item.ref.object_id);
     auto objects = list_drawing_objects(wb, item.sheet);
     if (objects) {
@@ -799,10 +795,9 @@ TEST(ChartXml, PivotFixtureIsFlaggedAndHasNoSeriesColour) {
 TEST(ChartXml, ChartexFixtureBindsDataThroughDataId) {
   const Workbook wb = LoadFixture("chart_chartex.xlsx");
   auto refs = all_chart_parts(wb);
-  ASSERT_TRUE(static_cast<bool>(refs));
-  ASSERT_EQ(refs.value().size(), 1U);
-  EXPECT_TRUE(refs.value()[0].ref.is_chartex);
-  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, refs.value()[0].ref.part_path);
+  ASSERT_EQ(refs.size(), 1U);
+  EXPECT_TRUE(refs[0].ref.is_chartex);
+  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, refs[0].ref.part_path);
   ASSERT_NE(part, nullptr);
   pugi::xml_document doc;
   ASSERT_TRUE(static_cast<bool>(parse_chart_part(part->bytes, doc)));
@@ -879,9 +874,8 @@ TEST(ChartXml, ChartexSeriesSharingAxesListEachAxisOnce) {
 TEST(ChartXml, ChartexAxisIdTakesTheChartGrammar) {
   const Workbook wb = LoadFixture("chart_chartex.xlsx");
   auto refs = all_chart_parts(wb);
-  ASSERT_TRUE(static_cast<bool>(refs));
-  ASSERT_EQ(refs.value().size(), 1U);
-  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, refs.value()[0].ref.part_path);
+  ASSERT_EQ(refs.size(), 1U);
+  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, refs[0].ref.part_path);
   ASSERT_NE(part, nullptr);
   const std::string xml(part->bytes.begin(), part->bytes.end());
   const std::string old = "<cx:axis id=\"1\">";
@@ -904,8 +898,7 @@ TEST(ChartXml, ChartexAxisIdTakesTheChartGrammar) {
 TEST(ChartXml, FixtureAxesLegendAndStyleAreRead) {
   const Workbook wb = LoadFixture("chart_format.xlsx");
   auto refs = all_chart_parts(wb);
-  ASSERT_TRUE(static_cast<bool>(refs));
-  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, refs.value()[0].ref.part_path);
+  const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, refs[0].ref.part_path);
   ASSERT_NE(part, nullptr);
   pugi::xml_document doc;
   ASSERT_TRUE(static_cast<bool>(parse_chart_part(part->bytes, doc)));

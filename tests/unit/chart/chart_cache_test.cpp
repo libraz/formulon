@@ -97,12 +97,6 @@ std::string PartText(const Workbook& wb, const std::string& path) {
   return part == nullptr ? std::string() : std::string(part->bytes.begin(), part->bytes.end());
 }
 
-std::vector<PassthroughPart> Refreshed(const Workbook& wb) {
-  auto got = refreshed_chart_parts(wb);
-  EXPECT_TRUE(static_cast<bool>(got)) << (got ? "" : got.error().message);
-  return got ? std::move(got.value()) : std::vector<PassthroughPart>{};
-}
-
 std::string Text(const PassthroughPart& part) {
   return std::string(part.bytes.begin(), part.bytes.end());
 }
@@ -124,13 +118,10 @@ TEST(ChartCache, PassthroughPathIndexKeepsFirstDuplicate) {
 /// Path of the first chart part whose text contains `needle`.
 std::string ChartPathWith(const Workbook& wb, const std::string& needle) {
   auto refs = all_chart_parts(wb);
-  EXPECT_TRUE(static_cast<bool>(refs));
-  if (refs) {
-    for (const SheetChartPartRef& entry : refs.value()) {
-      const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, entry.ref.part_path);
-      if (part != nullptr && Contains(std::string(part->bytes.begin(), part->bytes.end()), needle)) {
-        return entry.ref.part_path;
-      }
+  for (const SheetChartPartRef& entry : refs) {
+    const PassthroughPart* part = io::ooxml::find_passthrough_part(wb, entry.ref.part_path);
+    if (part != nullptr && Contains(std::string(part->bytes.begin(), part->bytes.end()), needle)) {
+      return entry.ref.part_path;
     }
   }
   ADD_FAILURE() << "no chart part with " << needle;
@@ -150,19 +141,17 @@ TEST(ChartCache, RefreshUsesFirstDuplicateChartPart) {
   }
   ASSERT_LT(position, parts.size());
   wb.sheet(0).set_cell_value(1, 1, Value::number(99));
-  ASSERT_FALSE(Refreshed(wb).empty());
+  ASSERT_FALSE(refreshed_chart_parts(wb).empty());
   PassthroughPart duplicate = parts[position];
   duplicate.bytes = {'n', 'o', 't', ' ', 'x', 'm', 'l'};
   parts.insert(parts.begin() + static_cast<std::ptrdiff_t>(position), std::move(duplicate));
   wb.set_passthrough_parts(std::move(parts));
-  auto charts = all_chart_parts(wb);
-  ASSERT_TRUE(static_cast<bool>(charts));
-  ASSERT_FALSE(charts.value().empty());
+  ASSERT_FALSE(all_chart_parts(wb).empty());
 
   // Refresh reads the first duplicate, so its malformed bytes suppress
   // replacement for this path; other charts still refresh.
   bool duplicate_was_refreshed = false;
-  for (const PassthroughPart& part : Refreshed(wb)) {
+  for (const PassthroughPart& part : refreshed_chart_parts(wb)) {
     duplicate_was_refreshed = duplicate_was_refreshed || part.path == path;
   }
   EXPECT_FALSE(duplicate_was_refreshed);
@@ -170,7 +159,7 @@ TEST(ChartCache, RefreshUsesFirstDuplicateChartPart) {
 
 /// The refreshed part at `path`, or an empty string when it was not rewritten.
 std::string RefreshedText(const Workbook& wb, const std::string& path) {
-  for (const PassthroughPart& part : Refreshed(wb)) {
+  for (const PassthroughPart& part : refreshed_chart_parts(wb)) {
     if (part.path == path) {
       return Text(part);
     }
@@ -213,9 +202,7 @@ TEST(ChartCache, ExcelSavedFixturesNeedNoRefresh) {
                                "chart_xlsb.xlsb"};
   for (const char* name : names) {
     const Workbook wb = LoadFixture(name);
-    auto got = refreshed_chart_parts(wb);
-    ASSERT_TRUE(static_cast<bool>(got)) << name;
-    for (const PassthroughPart& part : got.value()) {
+    for (const PassthroughPart& part : refreshed_chart_parts(wb)) {
       ADD_FAILURE() << name << " refreshed " << part.path << "\n" << Text(part);
     }
   }
@@ -245,9 +232,7 @@ TEST(ChartCache, BuiltinIdsCacheTheLocaleSpelling) {
   for (const auto& [name, profile] : cases) {
     Workbook wb = LoadFixture(name);
     wb.set_excel_profile(profile);
-    auto got = refreshed_chart_parts(wb);
-    ASSERT_TRUE(static_cast<bool>(got)) << name;
-    for (const PassthroughPart& part : got.value()) {
+    for (const PassthroughPart& part : refreshed_chart_parts(wb)) {
       ADD_FAILURE() << name << " refreshed " << part.path << "\n" << Text(part);
     }
   }
@@ -262,7 +247,7 @@ TEST(ChartCache, DateSystemFlagIsSavedAsTheWorkbooks) {
   for (const auto& [name, flag] : stale) {
     Workbook wb = LoadFixture(name);
     wb.set_excel_profile(mac_365_ja_jp_profile());
-    const std::vector<PassthroughPart> got = Refreshed(wb);
+    const std::vector<PassthroughPart> got = refreshed_chart_parts(wb);
     ASSERT_EQ(got.size(), 1U) << name;
     EXPECT_TRUE(Contains(Text(got[0]), flag)) << name;
   }
@@ -270,7 +255,7 @@ TEST(ChartCache, DateSystemFlagIsSavedAsTheWorkbooks) {
        {"chart_date_system/part1904_book1900_excel.xlsx", "chart_date_system/part1900_book1904_excel.xlsx"}) {
     Workbook wb = LoadFixture(name);
     wb.set_excel_profile(mac_365_ja_jp_profile());
-    for (const PassthroughPart& part : Refreshed(wb)) {
+    for (const PassthroughPart& part : refreshed_chart_parts(wb)) {
       ADD_FAILURE() << name << " refreshed " << part.path << "\n" << Text(part);
     }
   }
@@ -284,7 +269,7 @@ TEST(ChartCache, MultiLevelCategoryCacheMatchesExcelSaves) {
                            "chart_multilevel_extent/cols3_excel.xlsx", "chart_multilevel_extent/bounded_excel.xlsx"}) {
     Workbook wb = LoadFixture(name);
     wb.set_excel_profile(mac_365_ja_jp_profile());
-    for (const PassthroughPart& part : Refreshed(wb)) {
+    for (const PassthroughPart& part : refreshed_chart_parts(wb)) {
       ADD_FAILURE() << name << " refreshed " << part.path << "\n" << Text(part);
     }
   }
@@ -299,7 +284,7 @@ TEST(ChartCache, SquareMultiLevelCategoryFollowsTheValuesInExcelSaves) {
         "chart_multilevel_extent/wide_row_excel.xlsx", "chart_multilevel_extent/tall_col_excel.xlsx"}) {
     Workbook wb = LoadFixture(name);
     wb.set_excel_profile(mac_365_ja_jp_profile());
-    for (const PassthroughPart& part : Refreshed(wb)) {
+    for (const PassthroughPart& part : refreshed_chart_parts(wb)) {
       ADD_FAILURE() << name << " refreshed " << part.path << "\n" << Text(part);
     }
   }
@@ -343,7 +328,7 @@ TEST(ChartCache, NonNormalNumbersMatchNumErrorAndRefreshOnce) {
     ASSERT_EQ(nonfinite_path, path);
     wb.sheet(0).set_cell_value(1U, 1U, Value::number(value));
 
-    const std::vector<PassthroughPart> refreshed = Refreshed(wb);
+    const std::vector<PassthroughPart> refreshed = refreshed_chart_parts(wb);
     ASSERT_FALSE(refreshed.empty());
     bool found_target = false;
     for (const PassthroughPart& part : refreshed) {
@@ -354,7 +339,7 @@ TEST(ChartCache, NonNormalNumbersMatchNumErrorAndRefreshOnce) {
       SetPart(wb, part.path, Text(part));
     }
     EXPECT_TRUE(found_target);
-    EXPECT_TRUE(Refreshed(wb).empty());
+    EXPECT_TRUE(refreshed_chart_parts(wb).empty());
   }
 }
 
@@ -464,8 +449,7 @@ TEST(ChartCache, PivotAndChartexPartsAreNotRefreshed) {
   for (const char* name : {"chart_pivot.xlsx", "chart_chartex.xlsx"}) {
     Workbook wb = LoadFixture(name);
     auto refs = all_chart_parts(wb);
-    ASSERT_TRUE(static_cast<bool>(refs)) << name;
-    for (const SheetChartPartRef& entry : refs.value()) {
+    for (const SheetChartPartRef& entry : refs) {
       std::string text = PartText(wb, entry.ref.part_path);
       const std::size_t at = text.find("<c:v>");
       if (at != std::string::npos) {
@@ -473,7 +457,7 @@ TEST(ChartCache, PivotAndChartexPartsAreNotRefreshed) {
         SetPart(wb, entry.ref.part_path, text);
       }
     }
-    EXPECT_TRUE(Refreshed(wb).empty()) << name;
+    EXPECT_TRUE(refreshed_chart_parts(wb).empty()) << name;
   }
 }
 

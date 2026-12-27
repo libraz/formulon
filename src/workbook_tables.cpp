@@ -415,7 +415,7 @@ Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange
     const std::size_t dropped_left = rect.first_col - current->first_col;
     const std::size_t dropped_right = current->last_col > rect.last_col ? current->last_col - rect.last_col : 0U;
     if (dropped_left + dropped_right > 0U) {
-      RETURN_IF_ERROR(drop_table_columns_locked(index, dropped_left, dropped_right));
+      drop_table_columns_locked(index, dropped_left, dropped_right);
     }
   }
   detail::set_table_ref(tables_[index], rect);
@@ -427,7 +427,7 @@ Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange
   return Expected<void, Error>::Ok();
 }
 
-Expected<void, Error> Workbook::drop_table_columns_locked(std::size_t index, std::size_t left, std::size_t right) {
+void Workbook::drop_table_columns_locked(std::size_t index, std::size_t left, std::size_t right) {
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   TableMetadata& table = tables_[index];
   TableLoss loss{table.name, table.display_name, false, {}, {}};
@@ -444,14 +444,13 @@ Expected<void, Error> Workbook::drop_table_columns_locked(std::size_t index, std
   const TableLossTransform transform(identity, losses, &table_list);
   const bool defined_names_changed = rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_,
                                                                  transform, mutator, kept_tree_bytes_, {}, {}, {});
-  RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
+  chart_ref::rewrite_all(*this, transform);
   std::vector<TableColumn>& columns = tables_[index].columns;
   columns.erase(columns.end() - static_cast<std::ptrdiff_t>(right), columns.end());
   columns.erase(columns.begin(), columns.begin() + static_cast<std::ptrdiff_t>(left));
   if (defined_names_changed) {
     mark_all_formulas_dirty_locked(sheets_, mutator);
   }
-  return Expected<void, Error>::Ok();
 }
 
 void Workbook::add_resized_table_columns_locked(std::size_t index, std::uint32_t first_col, const MergeRange& rect) {
@@ -691,7 +690,7 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
       unresolved_table_reference_formula_cells(sheets_, *this, new_table_names);
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   const TableRenameTransform transform(tables_, index, display_name);
-  RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
+  chart_ref::rewrite_all(*this, transform);
   rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator,
                               kept_tree_bytes_, {}, {}, {}, FormulaRebind::kRespell);
   for (std::unique_ptr<pivot::PivotCache>& cache : pivot_caches_) {
@@ -825,7 +824,7 @@ Expected<std::string, Error> Workbook::rename_table_column(std::size_t table, st
     const TableColumnRenameTransform transform(tables_, table, renames);
     const bool defined_names_changed = rewrite_workbook_references(
         *this, sheets_, defined_names_, tables_, pivot_caches_, transform, mutator, kept_tree_bytes_, {}, {}, {});
-    RETURN_IF_ERROR(chart_ref::rewrite_all(*this, transform));
+    chart_ref::rewrite_all(*this, transform);
     for (const ColumnRename& rename : renames) {
       if (rename.column != sheet_names::kNotFound) {
         columns[rename.column].name.assign(rename.name);

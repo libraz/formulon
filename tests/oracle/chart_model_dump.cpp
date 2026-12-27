@@ -1395,7 +1395,7 @@ Expected<Workbook, Error> build_chart_case(const JsonValue& spec, const std::str
 /// `{"charts": [...]}` with the requested views of every chart, sheets in
 /// workbook order and charts in drawing order.
 Expected<std::string, Error> dump_charts_json(const Workbook& wb, const std::vector<std::string>& views) {
-  ASSIGN_OR_RETURN(const std::vector<SheetChartPartRef> parts, all_chart_parts(wb));
+  const std::vector<SheetChartPartRef> parts = all_chart_parts(wb);
   std::string out;
   Json j(out, wb);
   j.open('{');

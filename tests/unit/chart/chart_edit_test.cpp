@@ -687,8 +687,7 @@ TEST(ChartEdit, DoughnutHoleSizeAndRefusals) {
   Workbook wb = LoadFixture("chart_combo.xlsx");
   Located d;
   auto all = all_chart_parts(wb);
-  ASSERT_TRUE(static_cast<bool>(all));
-  for (const SheetChartPartRef& e : all.value()) {
+  for (const SheetChartPartRef& e : all) {
     if (PartText(wb, e.ref.part_path).find("<c:doughnutChart>") != std::string::npos) {
       d = Located{e.sheet, e.ref.object_id, e.ref.part_path};
     }
@@ -743,7 +742,7 @@ TEST(ChartEdit, DoughnutFormsMatchExcel) {
   EXPECT_TRUE(NoRefresh(wb));  // Excel's caches already match the cells.
   const auto excel = [&](int n) { return PlotForm(PartText(wb, "xl/charts/chart" + std::to_string(n) + ".xml")); };
   const auto made = [&](std::uint32_t id) {
-    for (const SheetChartPartRef& e : Must(all_chart_parts(wb))) {
+    for (const SheetChartPartRef& e : all_chart_parts(wb)) {
       if (e.ref.object_id == id) {
         return PlotForm(PartText(wb, e.ref.part_path));
       }

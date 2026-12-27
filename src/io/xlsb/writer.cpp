@@ -748,7 +748,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   }
   // 7. Passthrough parts. Chart caches are refreshed into replacement bytes;
   // the model is untouched.
-  ASSIGN_OR_RETURN(auto refreshed, refreshed_chart_parts(workbook));
+  const std::vector<PassthroughPart> refreshed = refreshed_chart_parts(workbook);
   const io::PassthroughPartIndex refreshed_index(refreshed);
   const std::vector<PassthroughPart> restated = restated_chartsheet_parts(workbook);
   const io::PassthroughPartIndex restated_index(restated);

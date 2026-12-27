@@ -12,8 +12,6 @@
 
 #include "passthrough_part.h"
 #include "pugixml.hpp"
-#include "utils/error.h"
-#include "utils/expected.h"
 
 namespace formulon {
 
@@ -23,7 +21,7 @@ class Workbook;
 /// updated bytes. Parts already in sync, and refs that are `#REF!`, external
 /// or unparseable, are left out; so are pivot charts, chartex parts and parts
 /// that do not parse. Does not change `wb`.
-Expected<std::vector<PassthroughPart>, Error> refreshed_chart_parts(const Workbook& wb);
+std::vector<PassthroughPart> refreshed_chart_parts(const Workbook& wb);
 
 /// Rewrites, in `doc`, the cache of every series reference (`c:tx`, `c:cat`,
 /// `c:val`, `c:xVal`, `c:yVal`, `c:bubbleSize`, filtered series included)

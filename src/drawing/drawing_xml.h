@@ -197,7 +197,7 @@ Expected<std::vector<ChartPartRef>, Error> list_chart_parts(const Workbook& wb, 
 
 /// `list_chart_parts` over every sheet, chartsheets included. A sheet whose
 /// drawing does not parse contributes nothing.
-Expected<std::vector<SheetChartPartRef>, Error> all_chart_parts(const Workbook& wb);
+std::vector<SheetChartPartRef> all_chart_parts(const Workbook& wb);
 
 /// The entries of `parts` with a non-empty part path, in order, keeping the
 /// first entry per path. Entries for which `skip(entry)` is true are dropped

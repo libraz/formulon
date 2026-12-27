@@ -647,24 +647,24 @@ TEST(ChartRef, RewriteAllStoresOnlyChangedParts) {
 
   const parser::RowColShiftTransform other("Other", parser::RowColAxis::kRow, parser::RowColEdit::kInsert, 0, 1);
   const parser::RowColShiftTransform unrelated("Missing", parser::RowColAxis::kRow, parser::RowColEdit::kInsert, 0, 1);
-  ASSERT_TRUE(static_cast<bool>(chart_ref::rewrite_all(wb, unrelated)));
+  chart_ref::rewrite_all(wb, unrelated);
   EXPECT_EQ(PartText(wb), before);
 
-  ASSERT_TRUE(static_cast<bool>(chart_ref::rewrite_all(wb, InsertRows(0, 1))));
+  chart_ref::rewrite_all(wb, InsertRows(0, 1));
   const std::string after = PartText(wb);
   EXPECT_NE(after, before);
   EXPECT_NE(after.find("<c:f>Sheet1!$B$2</c:f>"), std::string::npos);
   EXPECT_NE(after.find("<c:f>Sheet1!$A$3:$A$4</c:f>"), std::string::npos);
   EXPECT_NE(after.find("<c:f>Other!$B$2</c:f>"), std::string::npos);
 
-  ASSERT_TRUE(static_cast<bool>(chart_ref::rewrite_all(wb, other)));
+  chart_ref::rewrite_all(wb, other);
   EXPECT_NE(PartText(wb).find("<c:f>Other!$B$3</c:f>"), std::string::npos);
 }
 
 TEST(ChartRef, RewriteAllFollowsASheetRename) {
   Workbook wb = WithChart(std::string(kChartOpen) + Series("Sheet1!$B$1", "Sheet1!$A$2", "Sheet1!$B$2") + kChartClose);
   const parser::SheetRenameTransform rename("Sheet1", "Sales");
-  ASSERT_TRUE(static_cast<bool>(chart_ref::rewrite_all(wb, rename)));
+  chart_ref::rewrite_all(wb, rename);
   const std::string after = PartText(wb);
   EXPECT_NE(after.find("<c:f>Sales!$B$1</c:f>"), std::string::npos);
   EXPECT_EQ(after.find("Sheet1"), std::string::npos);
