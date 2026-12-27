@@ -133,6 +133,19 @@ TEST_F(CountBlankCountIfTail, SumIfAndAverageIfIgnoreTheTail) {
   ExpectNumber("=AVERAGEIF(L!A:A,\"<>k1\",L!B:B)", 35.0);
 }
 
+TEST_F(CountBlankCountIfTail, SumIfReachesTheValueRowsPastTheCriteriaColumnsLastCell) {
+  Sheet& l = wb_.sheet(1);
+  l.set_cell_value(7, 1, Value::number(7.0));
+  l.set_cell_value(8, 1, Value::number(9.0));
+  ExpectNumber("=SUMIF(L!A:A,\"\",L!B1)", 56.0);
+  ExpectNumber("=SUMIF(L!A:A,\"\",L!B1:B9)", 56.0);
+  ExpectNumber("=SUMIF(L!A:A,\"\",OFFSET(L!B1,0,0))", 56.0);
+  ExpectNumber("=SUMIF(L!A:A,\"<>k1\",L!B2)", 136.0);
+  ExpectNumber("=AVERAGEIF(L!A:A,\"\",L!B1)", 56.0 / 3.0);
+  ExpectNumber("=SUMIF(L!C:C,\"\",L!B1)", 166.0);
+  ExpectNumber("=SUMIF(L!A:A,\"k5\",L!B1)", 50.0);
+}
+
 TEST_F(CountBlankCountIfTail, CountBlankOverNonReferenceArgumentsCountsEvaluatedValues) {
   ExpectNumber("=COUNTBLANK(\"\")", 1.0);
   ExpectNumber("=COUNTBLANK(0,\"\",\"x\",\"\")", 2.0);
