@@ -693,6 +693,9 @@ Value SqrtPi(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   return to_finite_value(std::sqrt(x * kPi));
 }
 
+// significance of the precise rounding family.
+constexpr OmittedArgDefault kPreciseOmitted[] = {{1u, OmittedArgDefault::Kind::kNumber, 1.0}};
+
 }  // namespace
 
 void register_math_combinatorics_builtins(FunctionRegistry& registry) {
@@ -707,9 +710,9 @@ void register_math_combinatorics_builtins(FunctionRegistry& registry) {
       {"ROMAN", 1u, 2u, &Roman},
       {"BASE", 2u, 3u, &Base},
       {"DECIMAL", 2u, 2u, &Decimal},
-      {"CEILING.PRECISE", 1u, 2u, &CeilingPrecise},
-      {"FLOOR.PRECISE", 1u, 2u, &FloorPrecise},
-      {"ISO.CEILING", 1u, 2u, &IsoCeiling},
+      builtins_detail::with_omitted_defaults({"CEILING.PRECISE", 1u, 2u, &CeilingPrecise}, kPreciseOmitted),
+      builtins_detail::with_omitted_defaults({"FLOOR.PRECISE", 1u, 2u, &FloorPrecise}, kPreciseOmitted),
+      builtins_detail::with_omitted_defaults({"ISO.CEILING", 1u, 2u, &IsoCeiling}, kPreciseOmitted),
       builtins_detail::analysis_toolpak({"SQRTPI", 1u, 1u, &SqrtPi}),
       builtins_detail::analysis_toolpak({"MULTINOMIAL", 1u, kVariadic, &Multinomial, true, true, false, false, false,
                                          FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank, ErrorCode::Value}),

@@ -1205,6 +1205,12 @@ TEST(CombinatoricsRanges, OutOfRangeIsNum) {
   }
 }
 
+TEST(BuiltinsPreciseRounding, OmittedSignificanceIsOne) {
+  EXPECT_EQ(formulon::test::EvalSource("=CEILING.PRECISE(4.3,)").as_number(), 5.0);
+  EXPECT_EQ(formulon::test::EvalSource("=ISO.CEILING(4.3,)").as_number(), 5.0);
+  EXPECT_EQ(formulon::test::EvalSource("=FLOOR.PRECISE(4.3,)").as_number(), 4.0);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
