@@ -1,13 +1,20 @@
-// `<sheetFormatPr>` attributes survive an xlsx save -> load round trip.
+// `<sheetFormatPr>` attributes survive an xlsx save -> load round trip, and
+// rows on a sheet whose rows are hidden by default keep their cells.
 
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
+#include "io/xlsb/reader.h"
+#include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -101,6 +108,84 @@ TEST(SheetFormatPrRoundTrip, OutlineOnlySheetWritesDefaultRowHeight) {
   const std::string element = xml.substr(at, xml.find("/>", at) - at);
   EXPECT_NE(element.find("outlineLevelRow=\"1\""), std::string::npos) << element;
   EXPECT_NE(element.find("defaultRowHeight=\""), std::string::npos) << element;
+}
+
+// Columns B:D carry xf 4 (built-in number format 4) on a zeroHeight sheet; row 4
+// holds B4:D4 as explicit xf-0 cells, row 5 a value.
+std::vector<std::uint8_t> ZeroHeightDefaultCellsBook() {
+  auto saved = Workbook::create().save();
+  EXPECT_TRUE(static_cast<bool>(saved));
+  if (!saved) {
+    return {};
+  }
+  std::string styles;
+  EXPECT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/styles.xml", &styles));
+  constexpr std::string_view kEnd = "</cellXfs>";
+  const std::size_t first = styles.find("<cellXfs");
+  const std::size_t last = styles.find(kEnd);
+  if (first == std::string::npos || last == std::string::npos) {
+    ADD_FAILURE() << styles;
+    return {};
+  }
+  std::string xfs = "<cellXfs count=\"5\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>";
+  for (int k = 1; k <= 4; ++k) {
+    xfs.append("<xf numFmtId=\"")
+        .append(std::to_string(k))
+        .append("\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>");
+  }
+  xfs.append(kEnd);
+  styles.replace(first, last + kEnd.size() - first, xfs);
+  const std::string sheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><dimension ref=\"A4:D5\"/>"
+      "<sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"20\" zeroHeight=\"1\"/>"
+      "<cols><col min=\"2\" max=\"4\" width=\"10.83203125\" style=\"4\"/></cols><sheetData>"
+      "<row r=\"4\"><c r=\"B4\" s=\"0\"/><c r=\"C4\" s=\"0\"/><c r=\"D4\" s=\"0\"/></row>"
+      "<row r=\"5\"><c r=\"A5\"><v>1</v></c></row></sheetData></worksheet>";
+  return test::replace_parts(test::span_of(saved.value()),
+                             {{"xl/styles.xml", styles}, {"xl/worksheets/sheet1.xml", sheet}});
+}
+
+// The `<row r="4" ...>` element of `wb` saved as `.xlsx`, up to its end.
+std::string SavedRow4(const Workbook& wb) {
+  auto saved = io::write_ooxml(wb);
+  EXPECT_TRUE(static_cast<bool>(saved));
+  std::string xml;
+  if (!saved || !test::extract_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", &xml)) {
+    return {};
+  }
+  const std::size_t at = xml.find("<row r=\"4\"");
+  if (at == std::string::npos) {
+    return xml;
+  }
+  const std::size_t tag_end = xml.find('>', at);
+  if (xml[tag_end - 1U] == '/') {
+    return xml.substr(at, tag_end + 1U - at);
+  }
+  return xml.substr(at, xml.find("</row>", at) + 6U - at);
+}
+
+void ExpectRow4KeepsItsCells(const std::string& row) {
+  EXPECT_EQ(row.rfind("<row r=\"4\"", 0), 0U) << row;
+  EXPECT_EQ(row.find("customFormat"), std::string::npos) << row;
+  for (const char* ref : {"<c r=\"B4\"", "<c r=\"C4\"", "<c r=\"D4\""}) {
+    EXPECT_NE(row.find(ref), std::string::npos) << ref << " in " << row;
+  }
+}
+
+TEST(SheetFormatPrRoundTrip, ZeroHeightRowOfDefaultCellsKeepsItsCells) {
+  auto loaded = io::read_ooxml(test::span_of(ZeroHeightDefaultCellsBook()));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Workbook& wb = loaded.value().workbook;
+  ExpectRow4KeepsItsCells(SavedRow4(wb));
+
+  auto xlsb = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb));
+  auto back = io::xlsb::read_xlsb(test::span_of(xlsb.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  for (const RowLayout& entry : back.value().workbook.sheet(0).layout().row_overrides) {
+    EXPECT_FALSE(entry.row == 3U && entry.has_style);
+  }
+  ExpectRow4KeepsItsCells(SavedRow4(back.value().workbook));
 }
 
 }  // namespace

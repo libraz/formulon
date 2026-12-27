@@ -115,7 +115,8 @@ struct RowEmitPlan {
 ///
 /// A row with no row format whose content is only xf-0 runs, each under a
 /// column of non-zero style, together covering every such column of the sheet
-/// and at least three of them, becomes a row format. Otherwise each run piece
+/// and at least three of them, becomes a row format, except on a sheet whose
+/// rows are hidden by default (`zeroHeight`). Otherwise each run piece
 /// is written unless its xf equals the xf it would inherit (the row format,
 /// else the column format, else 0), split per `axis_segments` piece.
 ///

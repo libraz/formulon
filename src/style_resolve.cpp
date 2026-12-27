@@ -167,7 +167,7 @@ RowEmitPlan row_emit_plan(const Sheet& sheet, std::uint32_t row, const RowCells&
   }
   const std::vector<StyleRun>& runs = style_plan != nullptr ? collapsed : cells.runs();
   const SheetLayout& layout = sheet.layout();
-  if (converts_to_row_format(layout, row, cells, row_has_phantoms)) {
+  if (!sheet.format_defaults().zero_height && converts_to_row_format(layout, row, cells, row_has_phantoms)) {
     plan.as_row_format = true;
     return plan;
   }
