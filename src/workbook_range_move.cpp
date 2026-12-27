@@ -21,6 +21,7 @@
 
 #include "auto_filter.h"
 #include "cell.h"
+#include "cf/cf_rule_traits.h"
 #include "cf/cf_types.h"
 #include "defined_name.h"
 #include "eval/recalc_engine.h"
@@ -349,11 +350,13 @@ Expected<void, Error> CheckWorkbookReferences(const Workbook& wb, std::size_t sh
     }
     for (const cf::ConditionalFormat& format : sheet.conditional_formats()) {
       for (const cf::CFRule& rule : format.rules) {
-        for (const std::optional<std::string>* formula : {&rule.formula1, &rule.formula2}) {
-          if (formula->has_value() && !(*formula)->empty()) {
-            RETURN_IF_ERROR(CheckFormulaRefs(wb, **formula, s, sheet_index, m, op, false, true));
+        Expected<void, Error> checked = Expected<void, Error>::Ok();
+        cf::for_each_rule_formula(rule, [&](const std::string& formula) {
+          if (checked.has_value()) {
+            checked = CheckFormulaRefs(wb, formula, s, sheet_index, m, op, false, true);
           }
-        }
+        });
+        RETURN_IF_ERROR(std::move(checked));
       }
     }
     for (const DataValidation& validation : sheet.validations()) {

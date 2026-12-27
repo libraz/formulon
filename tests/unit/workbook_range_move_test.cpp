@@ -536,6 +536,35 @@ TEST(RangeMove, AConditionalFormatOverTheSourceRefuses) {
   ExpectMoveRefused(wb, "A1:B2", "D5");
 }
 
+TEST(RangeMove, AConditionalFormatThresholdFormulaReachingTheSourceRefuses) {
+  for (const bool in_threshold : {false, true}) {
+    Workbook wb = SourceBook();
+    cf::ConditionalFormat format;
+    const MergeRange r = Rect("H1:H3");
+    cf::CFCellRange range;
+    range.first = CellAddress{r.first_row, r.first_col};
+    range.last = CellAddress{r.last_row, r.last_col};
+    format.sqref.push_back(range);
+    cf::CFRule rule;
+    rule.priority = 1;
+    if (in_threshold) {
+      rule.type = cf::RuleType::ColorScale;
+      cf::ColorScaleSpec scale;
+      scale.thresholds = {cf::CfValueObject{cf::CfvoType::Min, "", true},
+                          cf::CfValueObject{cf::CfvoType::Formula, "$A$1", true}};
+      scale.colors = {cf::Color{}, cf::Color{}};
+      rule.color_scale = std::move(scale);
+    } else {
+      rule.type = cf::RuleType::Expression;
+      rule.formula1 = "$A$1>0";
+    }
+    format.rules.push_back(std::move(rule));
+    wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+    SCOPED_TRACE(in_threshold ? "threshold" : "rule formula");
+    ExpectMoveRefused(wb, "A1:B2", "D5");
+  }
+}
+
 TEST(RangeMove, ADataValidationOverTheDestinationRefuses) {
   Workbook wb = SourceBook();
   DataValidation dv;
