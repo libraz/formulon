@@ -36,6 +36,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cell.h"
@@ -395,6 +396,220 @@ TEST(StoragePrefixContainers, AHostAbsentCallIsSavedAlwaysCalculated) {
   const auto win_cell = win_cells.find(wire::CellKey{0U, 0U});
   ASSERT_NE(win_cell, win_cells.end());
   EXPECT_EQ(win_cell->second.flags & xlsb::kFmlaAlwaysCalc, 0U);
+}
+
+TEST(StoragePrefixContainers, AHostAbsentCallIsSavedWithoutThePrefix) {
+  for (const ExcelProfile profile : {mac_365_ja_jp_profile(), mac_365_en_us_profile()}) {
+    Workbook wb = EnteredBook(
+        profile, {"=filterxml(B1,B2)", "=FILTERXML(B1,B2)", "=webservice(B1)", "=Encodeurl(B1)", "=ENCODEURL(B1)"});
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    const SavedSheetParts parts = SaveSheetParts(wb);
+    EXPECT_EQ(parts.xlsx.find("_xlfn."), std::string::npos) << parts.xlsx;
+    for (const char* text : {">filterxml(B1,B2)</f>", ">webservice(B1)</f>", ">Encodeurl(B1)</f>"}) {
+      EXPECT_NE(parts.xlsx.find(text), std::string::npos) << text << "\n" << parts.xlsx;
+    }
+    EXPECT_EQ(parts.xlsx.find(">FILTERXML("), std::string::npos) << parts.xlsx;
+    EXPECT_EQ(parts.xlsx.find(">ENCODEURL("), std::string::npos) << parts.xlsx;
+  }
+  Workbook win = EnteredBook(win_365_ja_jp_profile(), {"=filterxml(B1,B2)", "=webservice(B1)", "=Encodeurl(B1)"});
+  ASSERT_TRUE(static_cast<bool>(win.recalc(eval::default_registry())));
+  const SavedSheetParts parts = SaveSheetParts(win);
+  for (const char* text : {">_xlfn.FILTERXML(B1,B2)</f>", ">_xlfn.WEBSERVICE(B1)</f>", ">_xlfn.ENCODEURL(B1)</f>"}) {
+    EXPECT_NE(parts.xlsx.find(text), std::string::npos) << text << "\n" << parts.xlsx;
+  }
+}
+
+// Mac Excel's own save of three calls it lacks, entered through Formula2: the first spelling, bare.
+constexpr std::string_view kMacBareHostAbsentSheet =
+    "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+    "<row r=\"1\"><c r=\"A1\" t=\"e\" cm=\"1\"><f t=\"array\" aca=\"1\" ref=\"A1\" ca=\"1\">"
+    "filterxml(\"&lt;a&gt;1&lt;/a&gt;\",\"//a\")</f><v>#NAME?</v></c></row>"
+    "<row r=\"2\"><c r=\"A2\" t=\"e\" cm=\"1\"><f t=\"array\" aca=\"1\" ref=\"A2\" ca=\"1\">"
+    "Encodeurl(\"a b\")</f><v>#NAME?</v></c></row>"
+    "<row r=\"3\"><c r=\"A3\" t=\"e\" cm=\"1\"><f t=\"array\" aca=\"1\" ref=\"A3\" ca=\"1\">"
+    "webservice(\"x\")</f><v>#NAME?</v></c></row>"
+    "</sheetData></worksheet>";
+
+Workbook LoadOnProfile(std::string_view sheet_xml, ExcelProfile profile) {
+  const std::vector<std::uint8_t> bytes =
+      test::BuildOoxmlPackage(test::OoxmlContentTypes(test::kXlsxWorkbookContentType), sheet_xml);
+  ReadOptions options;
+  options.profile = profile;
+  auto loaded = read_ooxml(test::span_of(bytes), options);
+  EXPECT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  return loaded ? std::move(loaded.value().workbook) : Workbook::create_empty();
+}
+
+// Mac Excel reads its own bare save back as the same unknown call and saves it bare.
+TEST(StoragePrefixContainers, MacReopensItsBareHostAbsentCallAsTheSameCall) {
+  Workbook wb = LoadOnProfile(kMacBareHostAbsentSheet, mac_365_ja_jp_profile());
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->formula_text, "=filterxml(\"<a>1</a>\",\"//a\")");
+  EXPECT_EQ(wb.sheet(0).cell_at(1U, 0U)->formula_text, "=Encodeurl(\"a b\")");
+  EXPECT_EQ(wb.sheet(0).cell_at(2U, 0U)->formula_text, "=webservice(\"x\")");
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  const Value v = wb.sheet(0).resolve_cell_value(0U, 0U);
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Name);
+  const SavedSheetParts parts = SaveSheetParts(wb);
+  EXPECT_EQ(parts.xlsx.find("_xludf."), std::string::npos) << parts.xlsx;
+  EXPECT_EQ(parts.xlsx.find("_xlfn."), std::string::npos) << parts.xlsx;
+  for (const char* tag :
+       {R"(ref="A1" ca="1">filterxml(&quot;&lt;a&gt;1&lt;/a&gt;&quot;,&quot;//a&quot;)</f>)",
+        R"(ref="A2" ca="1">Encodeurl(&quot;a b&quot;)</f>)", R"(ref="A3" ca="1">webservice(&quot;x&quot;)</f>)"}) {
+    EXPECT_NE(parts.xlsx.find(tag), std::string::npos) << tag << "\n" << parts.xlsx;
+  }
+}
+
+// A file call stored with the `_xlfn.` prefix keeps it through a Mac save, the bare first spelling being only what
+// Mac Excel writes for a call entered there. A legacy cell shows the call it may spill from intersected.
+TEST(StoragePrefixContainers, MacKeepsTheStoredPrefixOfAHostAbsentCall) {
+  constexpr std::string_view kSheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+      "<row r=\"1\"><c r=\"A1\"><f>_xlfn.FILTERXML(\"&lt;a&gt;1&lt;/a&gt;\",\"//a\")</f><v>1</v></c></row>"
+      "</sheetData></worksheet>";
+  Workbook wb = LoadOnProfile(kSheet, mac_365_ja_jp_profile());
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->formula_text, "=@_xlfn.FILTERXML(\"<a>1</a>\",\"//a\")");
+  const SavedSheetParts parts = SaveSheetParts(wb);
+  EXPECT_NE(parts.xlsx.find(">_xlfn.FILTERXML(&quot;&lt;a&gt;1&lt;/a&gt;&quot;,&quot;//a&quot;)</f>"),
+            std::string::npos)
+      << parts.xlsx;
+  // A host with the function reads the prefixed call as that function.
+  Workbook win = LoadOnProfile(kSheet, win_365_ja_jp_profile());
+  EXPECT_EQ(win.sheet(0).cell_at(0U, 0U)->formula_text, "=@FILTERXML(\"<a>1</a>\",\"//a\")");
+}
+
+// Names and conditional formats read the prefixed call as cells do, by the host the book loads under.
+TEST(StoragePrefixContainers, NameAndRuleReadTheStoredPrefixByHost) {
+  constexpr std::string_view kWorkbook =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+      "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+      "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+      "<definedNames><definedName name=\"nm\">_xlfn.WEBSERVICE(\"x\")</definedName></definedNames>"
+      "</workbook>";
+  constexpr std::string_view kSheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+      "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData>"
+      "<conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" priority=\"1\">"
+      "<formula>_xlfn.ENCODEURL(A1)=\"1\"</formula></cfRule></conditionalFormatting></worksheet>";
+  const std::vector<std::uint8_t> bytes = test::BuildOoxmlPackage(
+      test::OoxmlContentTypes(test::kXlsxWorkbookContentType), kSheet, kWorkbook, test::kOneSheetWorkbookRels);
+  for (const auto& [profile, prefix] :
+       {std::pair<ExcelProfile, std::string>{mac_365_ja_jp_profile(), "_xlfn."}, {win_365_ja_jp_profile(), ""}}) {
+    ReadOptions options;
+    options.profile = profile;
+    auto loaded = read_ooxml(test::span_of(bytes), options);
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    const Workbook& wb = loaded.value().workbook;
+    ASSERT_EQ(wb.defined_names().size(), 1U);
+    EXPECT_EQ(wb.defined_names()[0].formula, prefix + "WEBSERVICE(\"x\")");
+    ASSERT_EQ(wb.sheet(0).conditional_formats().size(), 1U);
+    ASSERT_EQ(wb.sheet(0).conditional_formats()[0].rules.size(), 1U);
+    EXPECT_EQ(wb.sheet(0).conditional_formats()[0].rules[0].formula1, prefix + "ENCODEURL(A1)=\"1\"");
+  }
+}
+
+// A Mac book keeps the stored prefix it loaded through every rewrite of the text a cell holds; Windows reads the
+// same file as the function.
+constexpr std::string_view kHeldPrefixSheet =
+    "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+    "<row r=\"1\"><c r=\"A1\"><f>_xlfn.FILTERXML(\"&lt;a&gt;1&lt;/a&gt;\",\"//a\")</f><v>1</v></c>"
+    "<c r=\"E1\"><f>A1</f><v>1</v></c></row>"
+    "<row r=\"2\"><c r=\"D2\"><v>2</v></c></row><row r=\"3\"><c r=\"D3\"><v>3</v></c></row>"
+    "</sheetData></worksheet>";
+constexpr std::string_view kHeldCall = "FILTERXML(\"<a>1</a>\",\"//a\")";
+// Both hosts save it with the prefix: Mac keeps the one it loaded, Windows spells its own function so.
+constexpr std::string_view kSavedHeldCall = ">_xlfn.FILTERXML(&quot;&lt;a&gt;1&lt;/a&gt;&quot;,&quot;//a&quot;)</f>";
+
+void ExpectSavedHeldCall(const Workbook& wb, bool mac) {
+  const SavedSheetParts parts = SaveSheetParts(wb);
+  EXPECT_NE(parts.xlsx.find(kSavedHeldCall), std::string::npos) << mac << "\n" << parts.xlsx;
+}
+
+std::string HeldCall(bool mac) {
+  return (mac ? std::string("_xlfn.") : std::string()) + std::string(kHeldCall);
+}
+
+// The text of the loaded legacy cell holding it, intersected.
+std::string LoadedHeldCell(bool mac) {
+  return "=@" + HeldCall(mac);
+}
+
+TEST(StoragePrefixContainers, MovedCellKeepsTheLoadedPrefixOnItsHost) {
+  for (const bool mac : {true, false}) {
+    Workbook wb = LoadOnProfile(kHeldPrefixSheet, mac ? mac_365_ja_jp_profile() : win_365_ja_jp_profile());
+    // E1 reads A1, so the row moves whole.
+    const auto moved_ok = wb.move_cells(0U, MergeRange{0U, 0U, 0U, 4U}, 9U, 0U);
+    ASSERT_TRUE(static_cast<bool>(moved_ok)) << mac << " " << moved_ok.error().message;
+    const Cell* moved = wb.sheet(0).cell_at(9U, 0U);
+    ASSERT_NE(moved, nullptr);
+    EXPECT_EQ(moved->formula_text, LoadedHeldCell(mac)) << mac;
+    ExpectSavedHeldCall(wb, mac);
+  }
+}
+
+TEST(StoragePrefixContainers, DataTableInputKeepsTheLoadedPrefixOnItsHost) {
+  for (const bool mac : {true, false}) {
+    Workbook wb = LoadOnProfile(kHeldPrefixSheet, mac ? mac_365_ja_jp_profile() : win_365_ja_jp_profile());
+    DataTableInput input;
+    input.present = true;
+    ASSERT_TRUE(static_cast<bool>(wb.add_data_table(0U, MergeRange{1U, 4U, 2U, 4U}, DataTableInput{}, input)));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+    EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->formula_text, LoadedHeldCell(mac)) << mac;
+    ExpectSavedHeldCall(wb, mac);
+  }
+}
+
+TEST(StoragePrefixContainers, CalculatedColumnFillKeepsTheHeldPrefixOnItsHost) {
+  for (const bool mac : {true, false}) {
+    Workbook wb = Workbook::create_empty();
+    wb.set_excel_profile(mac ? mac_365_ja_jp_profile() : win_365_ja_jp_profile());
+    ASSERT_EQ(wb.add_sheet("F"), 0U);
+    TableMetadata table;
+    table.sheet_index = 0U;
+    table.name = table.display_name = "tbl";
+    table.ref = "A1:B3";
+    table.header_row = true;
+    for (const char* name : {"Item", "Calc"}) {
+      TableColumn column;
+      column.name = name;
+      table.columns.push_back(std::move(column));
+    }
+    // The text a Mac load holds for a stored prefixed call, and what Windows holds for it.
+    table.columns[1].calculated_column_formula = HeldCall(mac);
+    ASSERT_TRUE(static_cast<bool>(wb.add_table(std::move(table))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "Item")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 1U, "Calc")));
+    ASSERT_TRUE(static_cast<bool>(wb.insert_table_rows(0U, 0U, 2U, 2U)));
+    const Cell* filled = wb.sheet(0).cell_at(3U, 1U);
+    ASSERT_NE(filled, nullptr);
+    EXPECT_EQ(filled->formula_text, "=" + HeldCall(mac)) << mac;
+    ExpectSavedHeldCall(wb, mac);
+  }
+}
+
+// An `.xlsb` read keeps its strip on every host: the rendered call reads as the function on a Mac load too.
+TEST(StoragePrefixContainers, XlsbReadOfAFutureCallStripsOnEveryHost) {
+  Workbook win = Workbook::create_empty();
+  win.set_excel_profile(win_365_ja_jp_profile());
+  ASSERT_EQ(win.add_sheet("F"), 0U);
+  ASSERT_TRUE(static_cast<bool>(win.set_cell_formula(0U, 0U, 0U, "=" + std::string(kHeldCall))));
+  auto write_or = xlsb::write_xlsb_with_result(win);
+  ASSERT_TRUE(static_cast<bool>(write_or)) << write_or.error().message;
+  ReadOptions options;
+  options.profile = mac_365_ja_jp_profile();
+  auto read_or = xlsb::read_xlsb(test::span_of(write_or.value().bytes), options);
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  EXPECT_EQ(read_or.value().workbook.sheet(0).cell_at(0U, 0U)->formula_text, "=" + std::string(kHeldCall));
+}
+
+// Typing the stored spelling is entry, not a load: the loaded-prefix rule leaves it as entry spells it.
+TEST(StoragePrefixContainers, TypedPrefixedHostAbsentCallKeepsTheEntrySpelling) {
+  Workbook wb = Workbook::create_empty();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  const std::size_t sheet = wb.add_sheet("F");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, 0U, 0U, "=_xlfn.FILTERXML(\"<a>1</a>\",\"//a\")")));
+  EXPECT_EQ(wb.sheet(sheet).cell_at(0U, 0U)->formula_text, "=FILTERXML(\"<a>1</a>\",\"//a\")");
 }
 
 TEST(StoragePrefixContainers, AtAndSpillOperatorsRoundTripInBothContainers) {

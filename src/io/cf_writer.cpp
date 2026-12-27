@@ -689,7 +689,7 @@ std::string storage_feature_formula(std::string_view formula, ExcelHost host,
     return std::string(formula);
   }
   const std::vector<const parser::AstNode*> function_values = xlsb::function_value_refs(*root, {});
-  std::string storage = parser::format_formula_storage(*root, &storage_call_name, {&call_binds_builtin, host},
+  std::string storage = parser::format_formula_storage(*root, storage_call_speller(host), {&call_binds_builtin, host},
                                                        /*omitted_at=*/nullptr, indexer, &function_values);
   // A classic formula is written verbatim, keeping its exact spelling.
   return NeedsStorageSpelling(*root, storage) ? parser::respell_storage_over_source(formula, storage)

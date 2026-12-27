@@ -73,6 +73,8 @@ struct SheetReadContext {
   std::vector<CellAddress> arrays_without_aca;
   /// Store each cell's `<v>` value only, ignoring `<f>`, array anchors and `vm=`/`cm=` metadata.
   bool cached_values_only = false;
+  /// The host the book loads under, which reads each cell formula (`Workbook::ingest_stored_formula`).
+  ExcelHost host = ExcelHost::kWin365;
 };
 
 /// Registers each of `anchors` as a spill region on `sheet`, so the cached

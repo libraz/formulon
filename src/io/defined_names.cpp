@@ -112,7 +112,7 @@ Expected<std::vector<DefinedName>, Error> read_defined_names(const pugi::xml_doc
     entry.formula = parser::spell_storage_operators(parser::strip_storage_prefixes(
         parser::spell_udf_callees_as_builtin(parser::spell_bare_calls_as_udf(entry.formula, &bare_call_reads_as_udf),
                                              &stored_call_is_builtin),
-        &has_storage_prefix, &stored_call_is_builtin));
+        &stored_prefix_strips_on_read, &stored_call_is_builtin));
 
     out.push_back(std::move(entry));
   }

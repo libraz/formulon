@@ -1001,12 +1001,12 @@ static Expected<void, Error> ReadWorksheetPart(
 }
 
 /// Ingests each table column's stored formulas and hands the tables to the workbook.
-static void AdoptTables(Workbook& wb, std::vector<TableMetadata>& tables_metadata) {
+static void AdoptTables(Workbook& wb, std::vector<TableMetadata>& tables_metadata, ExcelHost host) {
   for (TableMetadata& table : tables_metadata) {
     for (TableColumn& column : table.columns) {
       for (std::string* text : {&column.calculated_column_formula, &column.totals_row_formula}) {
         if (!text->empty()) {
-          *text = wb.ingest_stored_table_formula(*text, Workbook::FormulaSource::kEntered);
+          *text = wb.ingest_stored_table_formula(*text, Workbook::FormulaSource::kEntered, host);
         }
       }
     }
@@ -1048,7 +1048,7 @@ static Expected<std::vector<LoadedNameFold>, Error> LoadDefinedNames(const pugi:
   std::vector<LoadedNameFold> name_folds = wb.fold_loaded_builtin_names(defined_names, load_locale(wb, options));
   for (DefinedName& entry : defined_names) {
     entry.formula = wb.ingest_stored_formula(entry.formula, Workbook::FormulaSource::kEntered,
-                                             Workbook::UnknownQualifierBinding::kBind);
+                                             Workbook::UnknownQualifierBinding::kBind, load_host(wb, options));
   }
   wb.set_defined_names(std::move(defined_names));
   return name_folds;
@@ -1196,6 +1196,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   std::vector<PendingPivotTable> pending_pivots;
   for (std::size_t i = 0; i < sheet_part_paths.size(); ++i) {
     const ooxml::PartTarget& sheet_part = sheet_part_paths[i];
+    sheet_contexts[i].host = load_host(wb, options);
     if (wb.sheet(i).is_opaque_ooxml_sheet()) {
       RETURN_IF_ERROR(ReadOpaqueSheet(zip, wb, i, sheet_part, sheet_contexts[i], result_text_storage, diagnostics));
       continue;
@@ -1207,7 +1208,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
 
   // 5b. Conditional-format and data-validation formulas name other books
   // through the same `[N]` cell formulas do.
-  ingest_feature_formulas(wb, Workbook::FormulaSource::kEntered);
+  ingest_feature_formulas(wb, Workbook::FormulaSource::kEntered, load_host(wb, options));
   merge_cf_rules_on_load(wb);
 
   // Every sheet view and visibility is loaded: settle the active sheet as Excel does on open.
@@ -1257,7 +1258,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
 
   // 8. Tables — already accumulated in the per-sheet loop above. Move
   // the workbook-scope vector onto the workbook for round-trip.
-  AdoptTables(wb, tables_metadata);
+  AdoptTables(wb, tables_metadata, load_host(wb, options));
 
   // 9. Pivot caches. The workbook XML's `<pivotCaches>` element pairs
   // each `cacheId` with a workbook-scoped relationship id; the
@@ -1284,7 +1285,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   wb.adopt_saved_blocked_pivots();
   // Cells and tables are both loaded, so the totals cells settle the columns' totals metadata.
   wb.normalize_table_totals_cells();
-  wb.respell_loaded_formulas(load_locale(wb, options), name_folds);
+  wb.respell_loaded_formulas(load_profile(wb, options), name_folds);
 
   // Compute unknown_parts: every part the reader did not consume,
   // captured raw so the writer can re-emit it verbatim. Two sources:

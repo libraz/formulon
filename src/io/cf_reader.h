@@ -111,8 +111,9 @@ std::string canonical_feature_formula(std::string_view stored);
 /// formula of every sheet through `Workbook::ingest_stored_formula`, once the
 /// workbook's external links are loaded, so their `[N]` link indexes read
 /// back as book names and every book they name has a link. `source` is
-/// `kEntered` for `.xlsx` text and `kRendered` for `.xlsb` Ptg renderings.
-void ingest_feature_formulas(Workbook& wb, Workbook::FormulaSource source);
+/// `kEntered` for `.xlsx` text and `kRendered` for `.xlsb` Ptg renderings;
+/// `host` as `ingest_stored_formula`'s.
+void ingest_feature_formulas(Workbook& wb, Workbook::FormulaSource source, ExcelHost host = ExcelHost::kWin365);
 
 /// Folds an `<x14:dataBar>` element onto a data bar decoded from its
 /// legacy `<dataBar>`: the settings only the extension carries (negative

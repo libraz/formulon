@@ -385,7 +385,7 @@ void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table, Ex
       const HiddenBuiltinScope hidden_scope{&table, n.local_sheet_id};
       const parser::ExternalBookIndexer name_indexer = WithBareHiddenBuiltins(indexer, hidden_scope);
       const std::string storage =
-          parser::format_formula_storage(*formula_root, &storage_call_name, {&call_binds_builtin, host},
+          parser::format_formula_storage(*formula_root, storage_call_speller(host), {&call_binds_builtin, host},
                                          /*omitted_at=*/nullptr, &name_indexer, &function_values);
       // Only re-spell when the storage form differs in substance, keeping
       // the text's own whitespace; a classic formula is emitted verbatim

@@ -504,7 +504,7 @@ Expected<std::vector<std::uint8_t>, Error> Workbook::save_as(WorkbookFormat form
                     "context=workbook_save_as");
 }
 
-void Workbook::respell_loaded_formulas(ExcelLocale locale, const std::vector<LoadedNameFold>& folds) {
+void Workbook::respell_loaded_formulas(const ExcelProfile& profile, const std::vector<LoadedNameFold>& folds) {
   for (std::size_t i = 0; i < defined_names_.entries().size(); ++i) {
     std::string ordered =
         parser::order_area_corners(eval::order_loaded_qualifiers(*this, defined_names_.entries()[i].formula));
@@ -545,7 +545,7 @@ void Workbook::respell_loaded_formulas(ExcelLocale locale, const std::vector<Loa
       if (cell == nullptr) {
         continue;
       }
-      std::string text = eval::spell_loaded_cell_formula(*this, index, locale, folds, cell->formula_text);
+      std::string text = eval::spell_loaded_cell_formula(*this, index, profile, folds, cell->formula_text);
       if (text == cell->formula_text) {
         continue;
       }

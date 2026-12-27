@@ -30,8 +30,14 @@ Error sheet_add_error(Error error, std::string_view message, std::string context
 /// index a sheet relationship names, and the part of each external-book link with its relationships part.
 void mark_model_derived_parts(const Workbook& wb, std::vector<PassthroughPart>& parts);
 
-/// The locale of the profile a package read assigns: the one in `options`, else the workbook's.
+/// The profile a package read assigns: the one in `options`, else the workbook's.
+ExcelProfile load_profile(const Workbook& wb, const ReadOptions& options);
+
+/// The locale of the profile a package read assigns (`load_profile`).
 ExcelLocale load_locale(const Workbook& wb, const ReadOptions& options);
+
+/// The host of the profile a package read assigns, as `load_locale`.
+ExcelHost load_host(const Workbook& wb, const ReadOptions& options);
 
 /// Completes the styles just read from a package under the profile the load assigns (`load_locale`), before anything
 /// fingerprints them: the cell fonts, and the characters Excel narrows in each number-format code read from the file.

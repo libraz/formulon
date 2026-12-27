@@ -559,9 +559,10 @@ void Workbook::grow_table(const TableGrowth& growth) {
 namespace {
 
 // The parsed calculated-column formula of `column` in `arena`, or nullptr when it does not parse.
-const parser::AstNode* parse_calculated_column(const TableColumn& column, Arena& arena) {
-  const std::string text =
-      Workbook::normalize_formula_text("=" + column.calculated_column_formula, Workbook::FormulaSource::kRendered);
+const parser::AstNode* parse_calculated_column(const TableColumn& column, Workbook::PrefixFilter strips_prefix,
+                                               Arena& arena) {
+  const std::string text = Workbook::normalize_formula_text("=" + column.calculated_column_formula,
+                                                            Workbook::FormulaSource::kRendered, strips_prefix);
   return parse_stored_formula(text, arena);
 }
 
@@ -911,7 +912,7 @@ void fill_calculated_columns_locked(const Workbook& wb, Sheet& sheet, const eval
     if (column.calculated_column_formula.empty()) {
       continue;
     }
-    const parser::AstNode* root = parse_calculated_column(column, formula_arena);
+    const parser::AstNode* root = parse_calculated_column(column, wb.held_prefix_filter(), formula_arena);
     if (root == nullptr) {
       continue;
     }
@@ -934,14 +935,15 @@ void fill_calculated_columns_locked(const Workbook& wb, Sheet& sheet, const eval
   }
 }
 
-void shift_calculated_column_anchor(TableMetadata& table, std::int32_t row_delta) {
+void shift_calculated_column_anchor(TableMetadata& table, std::int32_t row_delta,
+                                    Workbook::PrefixFilter strips_prefix) {
   Arena formula_arena;
   Arena shift_arena;
   for (TableColumn& column : table.columns) {
     if (column.calculated_column_formula.empty()) {
       continue;
     }
-    const parser::AstNode* root = parse_calculated_column(column, formula_arena);
+    const parser::AstNode* root = parse_calculated_column(column, strips_prefix, formula_arena);
     if (root == nullptr) {
       continue;
     }

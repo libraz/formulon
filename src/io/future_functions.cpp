@@ -195,9 +195,46 @@ void for_each_storage_prefixed_name(void (*visit)(std::string_view name, void* c
   }
 }
 
+bool host_absent_future_call(ExcelHost host, std::string_view name) {
+  return classify_storage_prefix(name) == parser::StoragePrefixKind::Xlfn &&
+         eval::resolve_builtin_function_name(name, host) == nullptr &&
+         eval::resolve_builtin_function_name(name, ExcelHost::kWin365) != nullptr;
+}
+
+namespace {
+
+// True when some host lacks the `_xlfn.` function `name` (only Mac lacks any).
+bool absent_on_some_host(std::string_view name) {
+  return host_absent_future_call(ExcelHost::kMac365, name);
+}
+
+std::string mac_storage_call_name(std::string_view name) {
+  return absent_on_some_host(name) ? std::string(name) : storage_call_name(name);
+}
+
+}  // namespace
+
+bool stored_prefix_strips_on_read(std::string_view canonical_name) {
+  return has_storage_prefix(canonical_name) && !absent_on_some_host(canonical_name);
+}
+
+bool (*loaded_prefix_filter(ExcelHost host))(std::string_view) {
+  return host == ExcelHost::kMac365 ? &stored_prefix_strips_on_read : &has_storage_prefix;
+}
+
+std::string spell_loaded_host_calls(std::string_view formula, ExcelHost host) {
+  return host == ExcelHost::kMac365 ? std::string(formula)
+                                    : parser::spell_bare_calls_as_udf(formula, &absent_on_some_host);
+}
+
+parser::StorageFunctionNameSpeller storage_call_speller(ExcelHost host) {
+  return host == ExcelHost::kMac365 ? &mac_storage_call_name : &storage_call_name;
+}
+
 bool bare_call_reads_as_udf(std::string_view name) {
   const std::string upper = strings::to_ascii_upper(name);
-  return classify_storage_prefix(upper) == parser::StoragePrefixKind::Xlfn && upper != parser::kAnchorArrayFn;
+  return classify_storage_prefix(upper) == parser::StoragePrefixKind::Xlfn && upper != parser::kAnchorArrayFn &&
+         !absent_on_some_host(upper);
 }
 
 std::string function_value_storage_name(std::string_view name) {

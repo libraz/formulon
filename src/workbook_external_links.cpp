@@ -18,6 +18,7 @@
 #include "external_link.h"
 #include "hyperlink_address.h"
 #include "io/format_detect.h"
+#include "io/future_functions.h"
 #include "local_path.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
@@ -757,8 +758,12 @@ class RuleExternalRewriter final : public parser::RefTransform {
 }  // namespace
 
 std::string Workbook::ingest_stored_formula(std::string_view stored, FormulaSource source,
-                                            UnknownQualifierBinding binding) {
-  std::string text = normalize_formula_text(std::string(stored), source);
+                                            UnknownQualifierBinding binding, ExcelHost host) {
+  // The reader's host-free passes left a call some host lacks as stored for the host the file loads under.
+  std::string text =
+      source == FormulaSource::kEntered
+          ? normalize_formula_text(io::spell_loaded_host_calls(stored, host), source, io::loaded_prefix_filter(host))
+          : normalize_formula_text(std::string(stored), source);
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   if (text.find('[') != std::string::npos) {
     // A link whose rels named no target is the book its index spells.
@@ -787,10 +792,11 @@ std::string Workbook::ingest_stored_formula(std::string_view stored, FormulaSour
   return text;
 }
 
-std::string Workbook::ingest_stored_table_formula(std::string_view stored, FormulaSource source) {
+std::string Workbook::ingest_stored_table_formula(std::string_view stored, FormulaSource source, ExcelHost host) {
   std::string with_eq("=");
   with_eq.append(stored);
-  return std::string(strip_formula_prefix(ingest_stored_formula(with_eq, source, UnknownQualifierBinding::kBind)));
+  return std::string(
+      strip_formula_prefix(ingest_stored_formula(with_eq, source, UnknownQualifierBinding::kBind, host)));
 }
 
 namespace {

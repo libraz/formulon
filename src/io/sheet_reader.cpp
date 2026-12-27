@@ -171,7 +171,8 @@ std::string ShiftSharedFormulaText(SharedFormulaMaster& master, std::uint32_t ta
     // canonical (formula-bar) text this produces.
     auto parsed = std::make_unique<SharedFormulaMaster::Parsed>();
     parsed->source.assign("=");
-    parsed->source.append(parser::strip_storage_prefixes(master.text, &has_storage_prefix, &stored_call_is_builtin));
+    parsed->source.append(
+        parser::strip_storage_prefixes(master.text, &stored_prefix_strips_on_read, &stored_call_is_builtin));
     parsed->parser = std::make_unique<parser::Parser>(parsed->source, parsed->arena);
     parsed->root = parsed->parser->parse();
     if (parsed->root == nullptr || !parsed->parser->errors().empty()) {
@@ -411,11 +412,11 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
     // '=' here.
     std::string with_eq("=");
     with_eq.append(formula_text);
-    auto wf =
-        workbook.set_loaded_cell_formula(sheet_index, parsed.row, parsed.col,
-                                         workbook.ingest_stored_formula(with_eq, Workbook::FormulaSource::kEntered,
-                                                                        Workbook::UnknownQualifierBinding::kBind),
-                                         Workbook::FormulaSource::kRendered);
+    auto wf = workbook.set_loaded_cell_formula(
+        sheet_index, parsed.row, parsed.col,
+        workbook.ingest_stored_formula(with_eq, Workbook::FormulaSource::kEntered,
+                                       Workbook::UnknownQualifierBinding::kBind, ctx.host),
+        Workbook::FormulaSource::kRendered, loaded_prefix_filter(ctx.host));
     if (!wf) {
       return std::move(wf.error());
     }

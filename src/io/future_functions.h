@@ -98,13 +98,36 @@ bool xlsb_uses_hidden_name(std::string_view canonical_name);
 /// for these (`parser::strip_storage_prefixes`).
 bool has_storage_prefix(std::string_view canonical_name);
 
+/// True when `name` (any case, no prefix) is an `_xlfn.` function `host` lacks (on Mac: FILTERXML, WEBSERVICE,
+/// ENCODEURL). Mac Excel saves a call to one bare in the spelling the book holds, reads that bare call back as the
+/// same call, and keeps an `_xlfn.` prefix a file stores on one; how a call to one reads is the book's host's, so
+/// the host-free text passes of a reader leave it as stored for `Workbook::ingest_stored_formula`.
+bool host_absent_future_call(ExcelHost host, std::string_view name);
+
+/// `has_storage_prefix` for a reader's host-free pass over stored text: false for a call some host lacks
+/// (`host_absent_future_call`), whose prefix the book's host decides.
+bool stored_prefix_strips_on_read(std::string_view canonical_name);
+
+/// The `Workbook::normalize_formula_text` prefix filter for `.xlsx` text a book loads under `host`: on Mac
+/// `stored_prefix_strips_on_read`, so a stored prefix on a call Mac lacks stays; elsewhere `has_storage_prefix`.
+bool (*loaded_prefix_filter(ExcelHost host))(std::string_view);
+
+/// `.xlsx` text read under `host`, before `Workbook::normalize_formula_text`: a host that has a
+/// `host_absent_future_call` reads a bare call to it as a user-defined one (`parser::spell_bare_calls_as_udf`);
+/// Mac reads it as the same call, so its text is unchanged.
+std::string spell_loaded_host_calls(std::string_view formula, ExcelHost host);
+
+/// The `storage_call_name` a writer for `host` spells calls with: on Mac a `host_absent_future_call` stays bare.
+parser::StorageFunctionNameSpeller storage_call_speller(ExcelHost host);
+
 /// Calls `visit(name, context)` once for each upper-case name for which
 /// `has_storage_prefix` holds.
 void for_each_storage_prefixed_name(void (*visit)(std::string_view name, void* context), void* context);
 
 /// True when Excel reads a call to `name` (any case) spelled bare in stored
 /// formula text as a user-defined function: any `_xlfn.` function but
-/// `ANCHORARRAY`, which stays bare. Such a formula evaluates to `#NAME?` and
+/// `ANCHORARRAY`, which stays bare, and a `host_absent_future_call`, which the
+/// book's host reads (`spell_loaded_host_calls`). Such a formula evaluates to `#NAME?` and
 /// saves as `_xludf.NAME` (`parser::spell_bare_calls_as_udf`), in a cell, a
 /// defined name, a conditional format or a validation alike.
 bool bare_call_reads_as_udf(std::string_view name);

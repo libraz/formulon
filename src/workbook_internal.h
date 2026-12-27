@@ -293,7 +293,8 @@ void fill_calculated_columns_locked(const Workbook& wb, Sheet& sheet, const eval
 /// Moves the relative references of every calculated-column formula of
 /// `table` by `row_delta` rows, re-anchoring them on the first data row after
 /// rows were inserted at it. A formula that does not parse stays as it is.
-void shift_calculated_column_anchor(TableMetadata& table, std::int32_t row_delta);
+/// `strips_prefix` is the book's `Workbook::held_prefix_filter`.
+void shift_calculated_column_anchor(TableMetadata& table, std::int32_t row_delta, Workbook::PrefixFilter strips_prefix);
 
 /// A built-in `ST_TotalsRowFunction` token and its `SUBTOTAL` function number;
 /// the 1xx forms skip hidden rows, as the desktop application writes them.

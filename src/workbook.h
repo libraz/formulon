@@ -547,6 +547,9 @@ class Workbook {
   Expected<void, Error> set_cell_text(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
                                       std::string_view text);
 
+  /// Which stored callee's prefix `normalize_formula_text` drops; null is `io::has_storage_prefix`.
+  using PrefixFilter = bool (*)(std::string_view);
+
   /// Where formula text handed to the workbook comes from.
   enum class FormulaSource : std::uint8_t {
     /// Text Excel parses on entry, typed, set through an API or read from an
@@ -589,13 +592,17 @@ class Workbook {
                                          PreparedFormula formula);
   /// `set_cell_formula` for a workbook reader, leaving the cell's dynamic-array mark to the file: only a reader
   /// that then runs `apply_loaded_dynamic_array_marks` on the sheet and ends with `apply_loaded_recalc_marks`
-  /// may call it.
+  /// may call it. `strips_prefix` is `normalize_formula_text`'s, chosen by the host the file loads under; null is
+  /// `io::has_storage_prefix` whatever the book's host, as the `.xlsb` reader reads.
   Expected<void, Error> set_loaded_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
-                                                std::string formula, FormulaSource source);
+                                                std::string formula, FormulaSource source,
+                                                PrefixFilter strips_prefix = nullptr);
 
   /// `formula` in the spelling a cell stores (`source` as `set_cell_formula`), parsed once: `reuse`'s parse
   /// (`eval::enter_cell_formula`) is taken over when its text has the same body, else the text is parsed.
-  PreparedFormula prepare_formula(std::string formula, FormulaSource source, PreparedFormula* reuse = nullptr) const;
+  /// `kRendered` text with no `strips_prefix` is text the book already holds and takes `held_prefix_filter`.
+  PreparedFormula prepare_formula(std::string formula, FormulaSource source, PreparedFormula* reuse = nullptr,
+                                  PrefixFilter strips_prefix = nullptr) const;
 
   /// The legacy array formula (CSE block) that `(row, col)` belongs to.
   struct ArrayFormulaInfo {
@@ -646,8 +653,15 @@ class Workbook {
   /// `_xlfn.` / `_xlws.` / `_xlpm.` storage prefixes stripped, the stored
   /// `SINGLE` / `ANCHORARRAY` calls read back as `@x` / `x#`, and, for
   /// `kEntered` text, `parser::spell_entered_formula` applied. Exposed so an
-  /// entry check judges the text that would be stored.
-  static std::string normalize_formula_text(std::string formula, FormulaSource source);
+  /// entry check judges the text that would be stored. `strips_prefix` says
+  /// which callee's prefix is dropped: a reader's `io::loaded_prefix_filter`,
+  /// or `held_prefix_filter` for text the book already holds.
+  static std::string normalize_formula_text(std::string formula, FormulaSource source,
+                                            PrefixFilter strips_prefix = nullptr);
+
+  /// The prefix filter for formula text this book already holds and rewrites (a move, a table edit, a data table
+  /// restore): its host's `io::loaded_prefix_filter`, so a Mac book keeps a stored prefix it loaded.
+  PrefixFilter held_prefix_filter() const;
 
   /// Model spelling of a formula read from a file:
   /// `normalize_formula_text(stored, source)`, then every `[N]` link index
@@ -661,16 +675,20 @@ class Workbook {
   /// or range address into the `#REF!` site of its book and sheet (an
   /// external defined name, a structured reference and a 3-D span are left
   /// as stored), and re-points a `#REF!` site naming no link at the one link
-  /// of that file name. The result is `kRendered` text.
+  /// of that file name. The result is `kRendered` text. `host` is the host the
+  /// file loads under and decides `kEntered` (`.xlsx`) text only: a call some
+  /// host lacks (`io::host_absent_future_call`) reads as that host reads it.
   enum class UnknownQualifierBinding : std::uint8_t { kKeep, kBind, kRule };
   std::string ingest_stored_formula(std::string_view stored, FormulaSource source,
-                                    UnknownQualifierBinding binding = UnknownQualifierBinding::kKeep);
+                                    UnknownQualifierBinding binding = UnknownQualifierBinding::kKeep,
+                                    ExcelHost host = ExcelHost::kWin365);
 
   /// A table's calculated-column or totals-row formula as read from a file
   /// (no leading `=`), in model spelling: `ingest_stored_formula` with
-  /// `source` and `kBind`, as a cell formula is read, without the `=`.
+  /// `source`, `kBind` and `host`, as a cell formula is read, without the `=`.
   /// `kEntered` for `.xlsx` text, `kRendered` for a decoded `.xlsb` formula.
-  std::string ingest_stored_table_formula(std::string_view stored, FormulaSource source);
+  std::string ingest_stored_table_formula(std::string_view stored, FormulaSource source,
+                                          ExcelHost host = ExcelHost::kWin365);
 
   /// Model spelling of entered formula text, in place:
   /// `normalize_formula_text(formula, kEntered)`, then the structured-
@@ -1615,14 +1633,15 @@ class Workbook {
   void normalize_table_totals_cells();
 
   /// Respells every cell formula with the name and reference spelling entry
-  /// stores, as Excel does on open under `locale`; the .xlsx reader calls it
+  /// stores, as Excel does on open under `profile`, the one the file loads
+  /// under (its host decides which calls are built-ins); the .xlsx reader calls it
   /// once sheets, defined names and tables are in. A token naming an entry
   /// `folds` renamed takes its new name. Defined names, conditional formats
   /// and validations keep their text except a 3-D span's order and quoting
   /// and each area token's corner order; a table column's calculated and
   /// totals formulas get a cell formula's span and corner order and quoting.
   /// Cached values and recalc marks stay.
-  void respell_loaded_formulas(ExcelLocale locale, const std::vector<LoadedNameFold>& folds);
+  void respell_loaded_formulas(const ExcelProfile& profile, const std::vector<LoadedNameFold>& folds);
 
   /// Smallest N >= 1 such that `<word><N>` is not the name or display name
   /// of any table nor a defined name (`sheet_names::write_collides`), as
@@ -2823,7 +2842,7 @@ class Workbook {
   void add_resized_table_columns_locked(std::size_t index, std::uint32_t first_col, const MergeRange& rect);
   // `set_table_header_row` after its argument checks, without the row visibility the filter left behind.
   Expected<void, Error> set_table_header_row_cells(std::size_t index, bool shown, const MergeRange& rect);
-  std::string prepare_cell_formula(std::string formula, FormulaSource source) const;
+  std::string prepare_cell_formula(std::string formula, FormulaSource source, PrefixFilter strips_prefix) const;
   void put_cell_formula_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string formula,
                                FormulaSource source, std::uint32_t block_rows, std::uint32_t block_cols);
   void note_sheet_awaiting_dynamic_array_marks(std::size_t sheet_index);

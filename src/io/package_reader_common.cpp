@@ -66,8 +66,16 @@ Error sheet_add_error(Error error, std::string_view message, std::string context
   return make_error(FormulonErrorCode::kIoSheetCorrupt, std::string(message), std::move(context));
 }
 
+ExcelProfile load_profile(const Workbook& wb, const ReadOptions& options) {
+  return options.profile.value_or(wb.excel_profile());
+}
+
 ExcelLocale load_locale(const Workbook& wb, const ReadOptions& options) {
-  return options.profile.value_or(wb.excel_profile()).locale;
+  return load_profile(wb, options).locale;
+}
+
+ExcelHost load_host(const Workbook& wb, const ReadOptions& options) {
+  return load_profile(wb, options).host;
 }
 
 void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadOptions& options) {

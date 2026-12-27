@@ -743,16 +743,16 @@ std::string canonical_feature_formula(std::string_view stored) {
   return parser::spell_storage_operators(parser::strip_storage_prefixes(
       parser::spell_udf_callees_as_builtin(parser::spell_bare_calls_as_udf(stored, &bare_call_reads_as_udf),
                                            &stored_call_is_builtin),
-      &has_storage_prefix, &stored_call_is_builtin));
+      &stored_prefix_strips_on_read, &stored_call_is_builtin));
 }
 
-void ingest_feature_formulas(Workbook& wb, Workbook::FormulaSource source) {
+void ingest_feature_formulas(Workbook& wb, Workbook::FormulaSource source, ExcelHost host) {
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     Sheet& sheet = wb.sheet(i);
     const OwnSheetQualifierStripper strip_own_sheet(wb, i);
     const auto ingest_rule_formula = [&](std::string& formula) {
       if (!formula.empty()) {
-        formula = wb.ingest_stored_formula(formula, source, Workbook::UnknownQualifierBinding::kRule);
+        formula = wb.ingest_stored_formula(formula, source, Workbook::UnknownQualifierBinding::kRule, host);
         parser::FormulaRewriteResult stripped = parser::rewrite_formula(formula, strip_own_sheet);
         if (stripped.changed && !stripped.error) {
           // A collapsed own-sheet 3-D span leaves `Sheet3!ref`; strip that too.

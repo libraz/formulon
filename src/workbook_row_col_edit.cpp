@@ -389,7 +389,7 @@ void update_table_columns(TableMetadata& table, const MergeRange& before, const 
 // moves its calculated columns' anchor to the first data row that survives, so the reference rewrite lands each
 // formula on the new first data row as Excel stores it.
 void rebase_calculated_columns_for_row_delete(std::vector<TableMetadata>& tables, std::size_t sheet_index,
-                                              const StructuralEdit& edit) {
+                                              const StructuralEdit& edit, Workbook::PrefixFilter strips_prefix) {
   if (!edit.row_axis || !edit.is_delete) {
     return;
   }
@@ -401,7 +401,7 @@ void rebase_calculated_columns_for_row_delete(std::vector<TableMetadata>& tables
     const std::uint64_t anchor = static_cast<std::uint64_t>(rect->first_row) + (table.header_row ? 1U : 0U);
     const std::uint64_t last_data = static_cast<std::uint64_t>(rect->last_row) - (table.totals_row ? 1U : 0U);
     if (edit.index <= anchor && anchor < edit.end() && edit.end() <= last_data) {
-      detail::shift_calculated_column_anchor(table, static_cast<std::int32_t>(edit.end() - anchor));
+      detail::shift_calculated_column_anchor(table, static_cast<std::int32_t>(edit.end() - anchor), strips_prefix);
     }
   }
 }
@@ -468,7 +468,7 @@ std::vector<std::string> update_tables_for_row_col_edit(const Workbook& wb, std:
                                   static_cast<std::uint64_t>(after->last_row) - (table.totals_row ? 1U : 0U));
       // Rows inserted at the first data row moved the formulas' anchor cell down; the anchor stays put.
       if (table.header_row && edit.index == after->first_row + 1U) {
-        detail::shift_calculated_column_anchor(table, -static_cast<std::int32_t>(edit.count));
+        detail::shift_calculated_column_anchor(table, -static_cast<std::int32_t>(edit.count), wb.held_prefix_filter());
       }
       if (first <= last) {
         fills.push_back(Fill{retained.size(), static_cast<std::uint32_t>(first), static_cast<std::uint32_t>(last)});
@@ -1176,7 +1176,7 @@ struct PreEditSnapshot {
     }
   }
   apply_row_col_texts(formulas.updates, wb);
-  rebase_calculated_columns_for_row_delete(wb.mutable_tables(), sheet_index, edit);
+  rebase_calculated_columns_for_row_delete(wb.mutable_tables(), sheet_index, edit, wb.held_prefix_filter());
   // Metadata formulas follow the same per-sheet policy as cell formulas: a
   // qualified reference to the edited sheet shifts no matter which sheet owns
   // the rule, while an unqualified one is in scope only on the edited sheet.

@@ -813,10 +813,10 @@ EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, s
                             /*refuse_lambda=*/false);
 }
 
-std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, ExcelLocale locale,
+std::string spell_loaded_cell_formula(const Workbook& book, std::size_t sheet, const ExcelProfile& profile,
                                       const std::vector<LoadedNameFold>& folds, std::string_view formula) {
-  const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
-  const EntrySpellingContext ctx{&book, nullptr, sheet, locale, &folds};
+  const ScopedEvalProfile profile_scope(profile, book.text_index_unit());
+  const EntrySpellingContext ctx{&book, nullptr, sheet, profile.locale, &folds};
   const parser::EnteredNames names{&resolve_builtin_function_name, &own_entry_name, &kept_unknown_name, &ctx};
   std::string spelled = parser::spell_entered_names(formula, names);
   if (spelled.find('!') == std::string::npos) {

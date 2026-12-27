@@ -315,9 +315,9 @@ std::string Workbook::with_legacy_intersections(std::string text, std::size_t sh
   return InsertLegacyIntersections(std::move(text), io::name_shapes(*this, sheet_index));
 }
 
-std::string Workbook::normalize_formula_text(std::string formula, FormulaSource source) {
-  std::string text = parser::spell_storage_operators(
-      parser::strip_storage_prefixes(formula, &io::has_storage_prefix, &io::stored_call_is_builtin));
+std::string Workbook::normalize_formula_text(std::string formula, FormulaSource source, PrefixFilter strips_prefix) {
+  std::string text = parser::spell_storage_operators(parser::strip_storage_prefixes(
+      formula, strips_prefix != nullptr ? strips_prefix : &io::has_storage_prefix, &io::stored_call_is_builtin));
   if (source == FormulaSource::kEntered) {
     text = parser::spell_entered_formula(text);
   }
@@ -339,11 +339,14 @@ Expected<void, Error> Workbook::set_cell_formula(std::size_t sheet_index, std::u
 }
 
 Expected<void, Error> Workbook::set_loaded_cell_formula(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
-                                                        std::string formula, FormulaSource source) {
+                                                        std::string formula, FormulaSource source,
+                                                        PrefixFilter strips_prefix) {
   RETURN_IF_ERROR(check_cell_writable(sheets_, sheet_index, row, col));
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  put_cell_formula_locked(sheet_index, row, col, prepare_formula(std::move(formula), source), 0U, 0U,
-                          DynamicArrayMark::kSetByReader);
+  put_cell_formula_locked(sheet_index, row, col,
+                          prepare_formula(std::move(formula), source, nullptr,
+                                          strips_prefix != nullptr ? strips_prefix : &io::has_storage_prefix),
+                          0U, 0U, DynamicArrayMark::kSetByReader);
   return Expected<void, Error>::Ok();
 }
 
@@ -377,18 +380,27 @@ void Workbook::put_cell_formula(std::size_t sheet_index, std::uint32_t row, std:
   put_cell_formula_locked(sheet_index, row, col, std::move(formula), block_rows, block_cols);
 }
 
-std::string Workbook::prepare_cell_formula(std::string formula, FormulaSource source) const {
+Workbook::PrefixFilter Workbook::held_prefix_filter() const {
+  return io::loaded_prefix_filter(excel_profile_.host);
+}
+
+std::string Workbook::prepare_cell_formula(std::string formula, FormulaSource source,
+                                           PrefixFilter strips_prefix) const {
+  if (strips_prefix == nullptr && source == FormulaSource::kRendered) {
+    strips_prefix = held_prefix_filter();
+  }
   // Every reader and binding funnels through here: storage prefixes become formula-bar spelling so `_xlpm.` names
   // resolve and the writer can re-apply them on save; explicit self-book names bind to workbook scope.
-  formula = normalize_formula_text(std::move(formula), source);
+  formula = normalize_formula_text(std::move(formula), source, strips_prefix);
   if (source == FormulaSource::kEntered && !file_name().empty()) {
     formula = parser::bind_self_book_names(formula, file_name());
   }
   return formula;
 }
 
-PreparedFormula Workbook::prepare_formula(std::string formula, FormulaSource source, PreparedFormula* reuse) const {
-  PreparedFormula prepared(prepare_cell_formula(std::move(formula), source));
+PreparedFormula Workbook::prepare_formula(std::string formula, FormulaSource source, PreparedFormula* reuse,
+                                          PrefixFilter strips_prefix) const {
+  PreparedFormula prepared(prepare_cell_formula(std::move(formula), source, strips_prefix));
   const std::string_view body = strip_formula_prefix(prepared.text);
   if (reuse != nullptr && reuse->root != nullptr && strip_formula_prefix(reuse->text) == body) {
     prepared.arena = std::move(reuse->arena);
