@@ -435,6 +435,30 @@ TEST(XlsbPrintFamilies, ManualBreaksOutOfOrderReadBackAsWritten) {
   EXPECT_EQ(breaks[2].id, 10U);
 }
 
+// A loaded break or header and footer cleared from the model is not written back from the file's records.
+TEST(XlsbPrintFamilies, LoadedBreaksAndHeaderFooterClearedFromTheModelStayCleared) {
+  Workbook wb = Workbook::create();
+  SheetPrintSettings& print = wb.sheet(0).mutable_print_settings();
+  print.manual_row_breaks.push_back(ManualBreak{10U, 0U, 16383U, true});
+  print.header_footer_xml = "<headerFooter><oddHeader>&amp;CPage</oddHeader></headerFooter>";
+  auto first = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+  auto back = read_xlsb(SpanOf(first.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  Workbook& loaded = back.value().workbook;
+  ASSERT_EQ(loaded.sheet(0).print_settings().manual_row_breaks.size(), 1U);
+  ASSERT_FALSE(loaded.sheet(0).print_settings().header_footer_xml.empty());
+  SheetPrintSettings& cleared = loaded.sheet(0).mutable_print_settings();
+  cleared.manual_row_breaks.clear();
+  cleared.header_footer_xml.clear();
+  auto second = write_xlsb_with_result(loaded);
+  ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+  auto again = read_xlsb(SpanOf(second.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  EXPECT_TRUE(again.value().workbook.sheet(0).print_settings().manual_row_breaks.empty());
+  EXPECT_TRUE(again.value().workbook.sheet(0).print_settings().header_footer_xml.empty());
+}
+
 /// The deferred-feature count of an `.xlsx` save of the Excel xlsb `hf_codes` with `extra` appended to its sheet tail.
 std::uint32_t XlsxDeferredCountWithTailExtra(const Bytes& extra) {
   auto loaded = read_xlsb(SpanOf(ReadFile(Fixture("hf_codes.xlsb"))));

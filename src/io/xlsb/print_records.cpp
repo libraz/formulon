@@ -585,6 +585,23 @@ void emit_chartsheet_print_records(std::vector<std::uint8_t>& dst, const SheetPr
   }
 }
 
+void drop_modelled_print_records(std::vector<std::uint8_t>& after_hyperlinks, const SheetPrintSettings& print) {
+  const std::vector<FramedRecord> recs = split_records(after_hyperlinks);
+  if (recs.empty()) {
+    return;
+  }
+  std::vector<std::uint8_t> kept;
+  bool in_row_breaks = true;
+  for (const FramedRecord& rec : recs) {
+    const Family family = FamilyOf(rec.type, in_row_breaks);
+    if (family == Family::kNone || !ModelHolds(family, print)) {
+      kept.insert(kept.end(), after_hyperlinks.begin() + static_cast<std::ptrdiff_t>(rec.begin),
+                  after_hyperlinks.begin() + static_cast<std::ptrdiff_t>(rec.end));
+    }
+  }
+  after_hyperlinks = std::move(kept);
+}
+
 bool has_deferred_print_settings(const SheetPrintSettings& print) {
   // The xlsb save writes no printer-settings part, so a sheet linking one loses it.
   return !sheet_pr_writes_all(print.sheet_pr_xml) || !print.printer_settings_rid.empty();

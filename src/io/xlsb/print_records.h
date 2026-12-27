@@ -37,6 +37,11 @@ bool model_owns_print_records(const SheetPrintSettings& print);
 /// retained only.
 void decode_print_records(const std::vector<std::uint8_t>& after_hyperlinks, SheetPrintSettings& print);
 
+/// Drops from a loaded sheet's `after_hyperlinks` the records of every print family `print` holds, which the writer
+/// emits from the model from then on, so a family later cleared from the model is not written back from the file.
+/// A non-empty buffer that does not split into records is left untouched.
+void drop_modelled_print_records(std::vector<std::uint8_t>& after_hyperlinks, const SheetPrintSettings& print);
+
 /// The `<printOptions>` of a BrtPrintOptions payload, empty when every
 /// option is at its default; nullopt for a payload whose bits Excel was not
 /// seen to write in a custom view (gridLinesSet cleared among them).
