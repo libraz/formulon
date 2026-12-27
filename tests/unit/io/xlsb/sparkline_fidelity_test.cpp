@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -249,6 +250,27 @@ TEST(XlsbSparklineFidelity, UnencodableGroupFailsTheSave) {
   xml.replace(at, source.size(), "(Data!A5:D5,Data!A6:D6)");
   wb.sheet(0).set_ext_lst_xml(xml);
   ASSERT_EQ(read_sparkline_groups(xml).size(), 2U);
+
+  auto result = write_xlsb_with_result(wb);
+  ASSERT_FALSE(static_cast<bool>(result));
+  EXPECT_EQ(result.error().code, FormulonErrorCode::kIoFeatureNotWritable);
+  EXPECT_EQ(result.error().context, "context=write_xlsb kind=sparklines sheet_index=0");
+}
+
+TEST(XlsbSparklineFidelity, GroupWithoutSparklinesFailsTheSave) {
+  Workbook wb = AuthoredBook();
+  std::string xml = wb.sheet(0).ext_lst_xml();
+  const std::string_view tag = "sparklines>";
+  const std::size_t open_end = xml.find(tag);
+  ASSERT_NE(open_end, std::string::npos);
+  const std::size_t body = open_end + tag.size();
+  const std::size_t close_start = xml.rfind("</", xml.find(tag, body));
+  ASSERT_GT(close_start, body);
+  xml.erase(body, close_start - body);
+  wb.sheet(0).set_ext_lst_xml(xml);
+  const std::vector<SparklineGroup> groups = read_sparkline_groups(xml);
+  ASSERT_EQ(groups.size(), 1U);
+  ASSERT_TRUE(groups[0].items.empty());
 
   auto result = write_xlsb_with_result(wb);
   ASSERT_FALSE(static_cast<bool>(result));

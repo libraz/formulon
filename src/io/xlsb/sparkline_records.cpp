@@ -309,6 +309,10 @@ Expected<EncodedFeatureFormula, Error> EncodeReference(const std::string& text, 
 
 Expected<void, Error> EmitGroup(std::vector<std::uint8_t>& dst, const SparklineGroup& g,
                                 const FeatureFormulaWriteContext& ctx, std::string_view sheet_name) {
+  // The reader refuses a group without a sparkline, as the sparkline setters do.
+  if (g.items.empty()) {
+    return refuse_write("XLSB sparkline group has no sparkline");
+  }
   std::array<std::uint8_t, kGuidBytes> guid{};
   if (!g.uid.empty() && ParseGuid(g.uid, guid)) {
     emit_acuid(dst, kGroupUidBeginPayload, guid);
