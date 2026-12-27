@@ -30,6 +30,8 @@
 #include "io/ooxml_defs.h"
 #include "io/pivot_built_defaults.h"
 #include "io/rich_values.h"
+#include "io/xlsb/cf_records.h"
+#include "io/xlsb/dv_records.h"
 #include "io/xlsb/part_paths.h"
 #include "io/xlsb/print_records.h"
 #include "io/xlsb/record.h"
@@ -422,8 +424,8 @@ void PlanExternalLinks(const Workbook& wb, const std::vector<const PassthroughPa
 }
 
 /// Record blocks an .xlsb sheet keeps in its tail that the .xlsx save has no converter for, though Excel's .xlsx keeps
-/// them: a consolidation source, web-publish items, OLE objects, ActiveX controls, a background picture and a
-/// header/footer drawing.
+/// them: a consolidation source, web-publish items, OLE objects, ActiveX controls, a background picture, a
+/// header/footer drawing, and a conditional-format or data-validation block the reader could not take apart.
 std::size_t UnwrittenTailBlocks(const XlsbSheetTail& tail) {
   constexpr std::uint16_t kBrtBeginDCon = 495;
   std::size_t lost = 0U;
@@ -432,6 +434,8 @@ std::size_t UnwrittenTailBlocks(const XlsbSheetTail& tail) {
     for (const xlsb::FramedRecord& rec : xlsb::split_records(*slot)) {
       switch (rec.type) {
         case kBrtBeginDCon:
+        case xlsb::kBrtBeginConditionalFormatting:
+        case xlsb::kBrtBeginDVals:
         case xlsb::kBrtBeginWebPubItems:
         case xlsb::kBrtBeginOleObjects:
         case xlsb::kBrtBeginActiveXControls:

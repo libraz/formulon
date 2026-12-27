@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
@@ -421,6 +422,21 @@ TEST(XlsbSheetTail, ReaderRetainsRecordsAfterTheCellTable) {
   EXPECT_EQ(after, (std::vector<std::uint16_t>{kBrtBeginCondFmt, kBrtBeginCFRule, kBrtEndCFRule, kBrtEndCondFmt,
                                                kBrtBeginDVals, kBrtDVal, kBrtEndDVals}));
   EXPECT_TRUE(tail.after_hyperlinks.empty());
+}
+
+TEST(XlsbSheetTail, XlsxSaveCountsRetainedFormatAndValidationBlocks) {
+  const std::vector<std::uint8_t> archive = BuildZip(SourceParts(
+      /*with_merges=*/true, /*with_sheet_rels=*/false, /*with_drawing_part=*/false));
+  auto read_or = read_xlsb(SpanOf(archive));
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  Workbook wb = std::move(read_or.value().workbook);
+  auto kept = io::write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message;
+  wb.sheet(0).set_xlsb_tail({});
+  auto cleared = io::write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(cleared)) << cleared.error().message;
+  // The raw conditional-format block and the raw data-validation block have no .xlsx form.
+  EXPECT_EQ(kept.value().diagnostics.deferred_feature_count, cleared.value().diagnostics.deferred_feature_count + 2U);
 }
 
 TEST(XlsbSheetTail, RoundTripKeepsEverySheetLevelFeature) {
