@@ -17,7 +17,6 @@
 #include "io/xlsb/record_writer.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
-#include "utils/structured_log.h"
 #include "utils/xsd_bool.h"
 
 namespace formulon::io::xlsb {
@@ -87,6 +86,31 @@ std::optional<std::vector<std::uint8_t>> EncodeIgnoredError(const pugi::xml_node
   return payload;
 }
 
+/// Appends a BrtCellIgnoreEC per `<ignoredError>` of the retained `<ignoredErrors>` children; returns the elements it
+/// cannot write, an unparsable child counting as one.
+std::size_t EncodeIgnoredErrors(const WorksheetRawExtensions& children, std::vector<std::uint8_t>& block) {
+  std::size_t dropped = 0U;
+  for (const WorksheetRawChild& child : children) {
+    if (!IsIgnoredErrors(child)) {
+      continue;
+    }
+    pugi::xml_document doc;
+    if (!doc.load_buffer(child.xml.data(), child.xml.size())) {
+      ++dropped;
+      continue;
+    }
+    for (const pugi::xml_node element : doc.child(kIgnoredErrors.data()).children("ignoredError")) {
+      const std::optional<std::vector<std::uint8_t>> payload = EncodeIgnoredError(element);
+      if (!payload) {
+        ++dropped;
+        continue;
+      }
+      emit_record(block, kBrtCellIgnoreEC, *payload);
+    }
+  }
+  return dropped;
+}
+
 }  // namespace
 
 std::optional<std::string> decode_ignored_error(ByteSpan payload) {
@@ -131,22 +155,14 @@ void write_ignored_errors(WorksheetRawExtensions& children, const std::vector<st
                                                std::move(xml)});
 }
 
+std::size_t unwritten_ignored_errors(const WorksheetRawExtensions& children) {
+  std::vector<std::uint8_t> scratch;
+  return EncodeIgnoredErrors(children, scratch);
+}
+
 void splice_ignored_errors(std::vector<std::uint8_t>& after_hyperlinks, const WorksheetRawExtensions& children) {
   std::vector<std::uint8_t> block;
-  for (const WorksheetRawChild& child : children) {
-    pugi::xml_document doc;
-    if (!IsIgnoredErrors(child) || !doc.load_buffer(child.xml.data(), child.xml.size())) {
-      continue;
-    }
-    for (const pugi::xml_node element : doc.child(kIgnoredErrors.data()).children("ignoredError")) {
-      const std::optional<std::vector<std::uint8_t>> payload = EncodeIgnoredError(element);
-      if (!payload) {
-        StructuredLog("xlsb.ignored_error.skipped").field("sqref", attr_str(element, "sqref")).warn();
-        continue;
-      }
-      emit_record(block, kBrtCellIgnoreEC, *payload);
-    }
-  }
+  EncodeIgnoredErrors(children, block);
   insert_framed_block(after_hyperlinks, block, PrecedesIgnoredErrors, kBrtBeginCellIgnoreECs, kBrtEndCellIgnoreECs);
 }
 

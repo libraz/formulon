@@ -14,7 +14,6 @@
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
-#include "utils/structured_log.h"
 
 namespace formulon::io::xlsb {
 namespace {
@@ -24,6 +23,35 @@ constexpr std::size_t kCellWatchSize = 8U;
 
 bool IsCellWatches(const WorksheetRawChild& child) {
   return child.xml.compare(0, kCellWatches.size() + 1U, "<cellWatches") == 0;
+}
+
+/// Appends a BrtCellWatch per watch of the retained `<cellWatches>` children; returns the watches it cannot write, an
+/// unparsable child counting as one.
+std::size_t EncodeCellWatches(const WorksheetRawExtensions& children, std::vector<std::uint8_t>& block) {
+  std::size_t dropped = 0U;
+  for (const WorksheetRawChild& child : children) {
+    if (!IsCellWatches(child)) {
+      continue;
+    }
+    pugi::xml_document doc;
+    if (!doc.load_buffer(child.xml.data(), child.xml.size())) {
+      ++dropped;
+      continue;
+    }
+    for (const pugi::xml_node watch : doc.child(kCellWatches.data()).children("cellWatch")) {
+      std::uint32_t row = 0;
+      std::uint32_t col = 0;
+      if (!a1::parse_a1_ref(attr_str(watch, "r"), &row, &col)) {
+        ++dropped;
+        continue;
+      }
+      std::vector<std::uint8_t> payload;
+      emit_u32(payload, row);
+      emit_u32(payload, col);
+      emit_record(block, kBrtCellWatch, payload);
+    }
+  }
+  return dropped;
 }
 
 }  // namespace
@@ -79,26 +107,14 @@ void write_cell_watches(WorksheetRawExtensions& children, const std::vector<std:
       children, WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of(kCellWatches)), std::move(xml)});
 }
 
+std::size_t unwritten_cell_watches(const WorksheetRawExtensions& children) {
+  std::vector<std::uint8_t> scratch;
+  return EncodeCellWatches(children, scratch);
+}
+
 void splice_cell_watches(std::vector<std::uint8_t>& after_hyperlinks, const WorksheetRawExtensions& children) {
   std::vector<std::uint8_t> block;
-  for (const WorksheetRawChild& child : children) {
-    pugi::xml_document doc;
-    if (!IsCellWatches(child) || !doc.load_buffer(child.xml.data(), child.xml.size())) {
-      continue;
-    }
-    for (const pugi::xml_node watch : doc.child(kCellWatches.data()).children("cellWatch")) {
-      std::uint32_t row = 0;
-      std::uint32_t col = 0;
-      if (!a1::parse_a1_ref(attr_str(watch, "r"), &row, &col)) {
-        StructuredLog("xlsb.cell_watch.skipped").field("ref", attr_str(watch, "r")).warn();
-        continue;
-      }
-      std::vector<std::uint8_t> payload;
-      emit_u32(payload, row);
-      emit_u32(payload, col);
-      emit_record(block, kBrtCellWatch, payload);
-    }
-  }
+  EncodeCellWatches(children, block);
   insert_framed_block(after_hyperlinks, block, precedes_cell_watches, kBrtBeginCellWatches, kBrtEndCellWatches);
 }
 

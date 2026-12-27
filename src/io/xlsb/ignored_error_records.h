@@ -7,6 +7,7 @@
 #ifndef FORMULON_IO_XLSB_IGNORED_ERROR_RECORDS_H_
 #define FORMULON_IO_XLSB_IGNORED_ERROR_RECORDS_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -28,6 +29,10 @@ void write_ignored_errors(WorksheetRawExtensions& children, const std::vector<st
 /// print records, BrtBigName and the cell-watch block; nothing when the sheet has none. An element whose sqref does
 /// not parse, or that sets no mapped flag or an attribute outside them, is left out.
 void splice_ignored_errors(std::vector<std::uint8_t>& after_hyperlinks, const WorksheetRawExtensions& children);
+
+/// The `<ignoredError>` elements `splice_ignored_errors` leaves out, an unparsable `<ignoredErrors>` child counting
+/// as one.
+std::size_t unwritten_ignored_errors(const WorksheetRawExtensions& children);
 
 }  // namespace formulon::io::xlsb
 

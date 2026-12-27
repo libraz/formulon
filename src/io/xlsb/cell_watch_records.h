@@ -6,6 +6,7 @@
 #ifndef FORMULON_IO_XLSB_CELL_WATCH_RECORDS_H_
 #define FORMULON_IO_XLSB_CELL_WATCH_RECORDS_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -32,6 +33,9 @@ void write_cell_watches(WorksheetRawExtensions& children, const std::vector<std:
 /// records and BrtBigName that precede it; nothing when the sheet has no watch. A watch whose reference does not parse
 /// as a cell is left out.
 void splice_cell_watches(std::vector<std::uint8_t>& after_hyperlinks, const WorksheetRawExtensions& children);
+
+/// The watches `splice_cell_watches` leaves out, an unparsable `<cellWatches>` child counting as one.
+std::size_t unwritten_cell_watches(const WorksheetRawExtensions& children);
 
 }  // namespace formulon::io::xlsb
 

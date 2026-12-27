@@ -1,7 +1,9 @@
 #include "io/xlsb/scenario_records.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,7 +18,6 @@
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "utils/a1_ref.h"
-#include "utils/structured_log.h"
 #include "utils/xsd_bool.h"
 
 namespace formulon::io::xlsb {
@@ -282,6 +283,30 @@ bool EncodeScenarios(const pugi::xml_node& root, std::vector<std::uint8_t>& out)
   return true;
 }
 
+/// Appends the scenario-manager block of the retained `<scenarios>` children; returns the scenarios it cannot write.
+/// One child the records cannot carry leaves the whole block out, so every scenario counts then, each child as at
+/// least one.
+std::size_t EncodeScenarioChildren(const WorksheetRawExtensions& children, std::vector<std::uint8_t>& block) {
+  std::size_t scenarios = 0U;
+  bool refused = false;
+  for (const WorksheetRawChild& child : children) {
+    if (!IsScenarios(child)) {
+      continue;
+    }
+    pugi::xml_document doc;
+    const bool parsed = static_cast<bool>(doc.load_buffer(child.xml.data(), child.xml.size()));
+    const pugi::xml_node root = doc.child(kScenarios.data());
+    const auto listed = root.children("scenario");
+    scenarios += std::max<std::size_t>(static_cast<std::size_t>(std::distance(listed.begin(), listed.end())), 1U);
+    refused = refused || !parsed || !EncodeScenarios(root, block);
+  }
+  if (!refused) {
+    return 0U;
+  }
+  block.clear();
+  return scenarios;
+}
+
 }  // namespace
 
 std::optional<std::string> decode_scenarios(const std::vector<XlsbRecord>& records) {
@@ -324,19 +349,14 @@ void write_scenarios(WorksheetRawExtensions& children, std::string xml) {
                    WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of(kScenarios)), std::move(xml)});
 }
 
+std::size_t unwritten_scenarios(const WorksheetRawExtensions& children) {
+  std::vector<std::uint8_t> scratch;
+  return EncodeScenarioChildren(children, scratch);
+}
+
 void splice_scenarios(std::vector<std::uint8_t>& before_merges, const WorksheetRawExtensions& children) {
   std::vector<std::uint8_t> block;
-  for (const WorksheetRawChild& child : children) {
-    pugi::xml_document doc;
-    if (!IsScenarios(child) || !doc.load_buffer(child.xml.data(), child.xml.size())) {
-      continue;
-    }
-    if (!EncodeScenarios(doc.child(kScenarios.data()), block)) {
-      StructuredLog("xlsb.scenarios.skipped").warn();
-      return;
-    }
-  }
-  if (block.empty()) {
+  if (EncodeScenarioChildren(children, block) != 0U || block.empty()) {
     return;
   }
   for (const FramedRecord& rec : split_records(before_merges)) {

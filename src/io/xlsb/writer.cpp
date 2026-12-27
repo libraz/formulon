@@ -43,12 +43,14 @@
 #include "io/threaded_comments_io.h"
 #include "io/writer_common.h"
 #include "io/xlsb/auto_filter_records.h"
+#include "io/xlsb/cell_watch_records.h"
 #include "io/xlsb/chartsheet_records.h"
 #include "io/xlsb/comments_records.h"
 #include "io/xlsb/drawing_record.h"
 #include "io/xlsb/dxf_uses_xlsb.h"
 #include "io/xlsb/emission_plan.h"
 #include "io/xlsb/external_link_writer.h"
+#include "io/xlsb/ignored_error_records.h"
 #include "io/xlsb/metadata_bin.h"
 #include "io/xlsb/part_paths.h"
 #include "io/xlsb/pivot_cache_ids.h"
@@ -58,6 +60,7 @@
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xlsb/scenario_records.h"
 #include "io/xlsb/sheet_properties_records.h"
 #include "io/xlsb/sheet_writer.h"
 #include "io/xlsb/slicer_records.h"
@@ -111,6 +114,9 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     ReportDeferred(&count, "format_defaults", unwritable_format_default_count(sheet.format_defaults()), i);
     ReportDeferred(&count, "sheet_view", unwritten_sheet_view_count(sheet.view()), i);
     ReportDeferred(&count, "sheet_protection", unwritten_sheet_protection(sheet.protection()), i);
+    ReportDeferred(&count, "cell_watches", unwritten_cell_watches(sheet.raw_extensions()), i);
+    ReportDeferred(&count, "ignored_errors", unwritten_ignored_errors(sheet.raw_extensions()), i);
+    ReportDeferred(&count, "scenarios", unwritten_scenarios(sheet.raw_extensions()), i);
   }
   ReportDeferred(&count, "custom_workbook_views", custom_views.refused_book_views, 0U);
   // Workbook globals the BrtBookProtection / BrtWbProp / BrtBookView records

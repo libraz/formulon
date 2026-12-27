@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -21,6 +23,7 @@
 #include "io/xlsb/writer.h"
 #include "sheet_metadata.h"
 #include "sheet_passthrough.h"
+#include "workbook.h"
 #include "xlsb_twin_compare.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -79,6 +82,29 @@ ScenarioBlock ScenariosOf(const tc::Bytes& package) {
     out.records.push_back(records[i]);
   }
   return out;
+}
+
+/// The retained child of `wb`'s first sheet whose text starts with `open`; empty when it has none.
+std::string RawChild(const Workbook& wb, std::string_view open) {
+  for (const WorksheetRawChild& child : wb.sheet(0).raw_extensions()) {
+    if (child.xml.compare(0, open.size(), open) == 0) {
+      return child.xml;
+    }
+  }
+  return {};
+}
+
+/// Saves `wb` as .xlsb, checks the deferred count, and reads the result back.
+Workbook SaveAndReload(const Workbook& wb, std::uint32_t deferred) {
+  auto written = write_xlsb_with_result(wb);
+  EXPECT_TRUE(written.has_value());
+  if (!written) {
+    return Workbook::create();
+  }
+  EXPECT_EQ(written.value().diagnostics.deferred_feature_count, deferred);
+  auto read = read_xlsb(ByteSpan{written.value().bytes.data(), written.value().bytes.size()});
+  EXPECT_TRUE(read.has_value());
+  return read ? std::move(read.value().workbook) : Workbook::create();
 }
 
 void ExpectSameBlock(const ScenarioBlock& ours, const ScenarioBlock& excel) {
@@ -195,6 +221,32 @@ TEST(XlsbScenarioRecords, InputCellFlagReadsOnlyZeroOrOne) {
   ASSERT_TRUE(deleted.has_value());
   EXPECT_NE(deleted->find("deleted=\"1\""), std::string::npos);
   EXPECT_FALSE(DecodeWithDeletedFlag(2U).has_value());
+}
+
+// A `<scenarios>` element writes as a block and reads back, or every one of its scenarios counts as deferred when part
+// of it falls outside the records; a child that does not parse counts as one.
+TEST(XlsbScenarioLoss, EveryScenarioIsWrittenOrCountedAsDeferred) {
+  const tc::Bytes xlsx = tc::ReadBytes(Fixture("excel/scenarios/three_scenarios", "xlsx"));
+  auto read = read_ooxml(ByteSpan{xlsx.data(), xlsx.size()});
+  ASSERT_TRUE(read.has_value()) << read.error().message;
+  Workbook& wb = read.value().workbook;
+  const std::string element = RawChild(wb, "<scenarios");
+  ASSERT_FALSE(element.empty());
+  std::uint32_t scenarios = 0U;
+  for (std::size_t at = element.find("<scenario "); at != std::string::npos; at = element.find("<scenario ", at + 1U)) {
+    ++scenarios;
+  }
+  ASSERT_EQ(scenarios, 3U);
+  auto plain = write_xlsb_with_result(wb);
+  ASSERT_TRUE(plain.has_value());
+  const std::uint32_t base = plain.value().diagnostics.deferred_feature_count;
+  EXPECT_EQ(RawChild(SaveAndReload(wb, base), "<scenarios"), element);
+
+  write_scenarios(wb.sheet(0).mutable_raw_extensions(), "<scenarios unknownAttr=\"1\"" + element.substr(10U));
+  EXPECT_EQ(RawChild(SaveAndReload(wb, base + scenarios), "<scenarios"), "");
+
+  write_scenarios(wb.sheet(0).mutable_raw_extensions(), "<scenarios><scenario name=\"a\">");
+  EXPECT_EQ(RawChild(SaveAndReload(wb, base + 1U), "<scenarios"), "");
 }
 
 }  // namespace

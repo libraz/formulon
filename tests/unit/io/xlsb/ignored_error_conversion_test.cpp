@@ -7,14 +7,20 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/ignored_error_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/writer.h"
+#include "sheet.h"
+#include "sheet_passthrough.h"
+#include "workbook.h"
 #include "xlsb_twin_compare.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -64,6 +70,29 @@ IgnoreBlock IgnoredOf(const tc::Bytes& package) {
     out.records.push_back(records[i]);
   }
   return out;
+}
+
+/// The retained child of `wb`'s first sheet whose text starts with `open`; empty when it has none.
+std::string RawChild(const Workbook& wb, std::string_view open) {
+  for (const WorksheetRawChild& child : wb.sheet(0).raw_extensions()) {
+    if (child.xml.compare(0, open.size(), open) == 0) {
+      return child.xml;
+    }
+  }
+  return {};
+}
+
+/// Saves `wb` as .xlsb, checks the deferred count, and reads the result back.
+Workbook SaveAndReload(const Workbook& wb, std::uint32_t deferred) {
+  auto written = write_xlsb_with_result(wb);
+  EXPECT_TRUE(written.has_value());
+  if (!written) {
+    return Workbook::create();
+  }
+  EXPECT_EQ(written.value().diagnostics.deferred_feature_count, deferred);
+  auto read = read_xlsb(ByteSpan{written.value().bytes.data(), written.value().bytes.size()});
+  EXPECT_TRUE(read.has_value());
+  return read ? std::move(read.value().workbook) : Workbook::create();
 }
 
 void ExpectSameBlock(const IgnoreBlock& ours, const IgnoreBlock& excel) {
@@ -120,6 +149,22 @@ TEST_P(XlsbIgnoredErrorConversion, XlsbRecordsSaveAsExcelsXlsxElement) {
 }
 
 INSTANTIATE_TEST_SUITE_P(ExcelPairs, XlsbIgnoredErrorConversion, ::testing::ValuesIn(kBooks));
+
+// Each `<ignoredError>` writes as a record and reads back, or counts as deferred: an attribute outside the nine
+// flags, no flag set, an sqref that does not parse, and an `<ignoredErrors>` child that does not parse.
+TEST(XlsbIgnoredErrorLoss, EveryElementIsWrittenOrCountedAsDeferred) {
+  Workbook wb = Workbook::create();
+  write_ignored_errors(wb.sheet(0).mutable_raw_extensions(),
+                       {"<ignoredError sqref=\"A1\" numberStoredAsText=\"1\"/>",
+                        "<ignoredError sqref=\"B2\" formula=\"1\" unknownFlag=\"1\"/>", "<ignoredError sqref=\"C3\"/>",
+                        "<ignoredError sqref=\"C3:\" formula=\"1\"/>"});
+  insert_raw_child(wb.sheet(0).mutable_raw_extensions(),
+                   WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of("ignoredErrors")),
+                                     "<ignoredErrors><ignoredError sqref=\"D4\" formula=\"1\"></ignoredErrors>"});
+  const Workbook back = SaveAndReload(wb, 4U);
+  EXPECT_EQ(RawChild(back, "<ignoredErrors"),
+            "<ignoredErrors><ignoredError sqref=\"A1\" numberStoredAsText=\"1\"/></ignoredErrors>");
+}
 
 }  // namespace
 }  // namespace formulon::io::xlsb

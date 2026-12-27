@@ -9,6 +9,7 @@
 #ifndef FORMULON_IO_XLSB_SCENARIO_RECORDS_H_
 #define FORMULON_IO_XLSB_SCENARIO_RECORDS_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -30,6 +31,10 @@ void write_scenarios(WorksheetRawExtensions& children, std::string xml);
 /// the grammar puts it after the protection records; nothing when the sheet has none, when the tail already holds a
 /// block kept as read, or when any part of the element falls outside what the records carry.
 void splice_scenarios(std::vector<std::uint8_t>& before_merges, const WorksheetRawExtensions& children);
+
+/// The scenarios `splice_scenarios` leaves out because part of the element falls outside the records: all of them
+/// then, each `<scenarios>` child counting as at least one.
+std::size_t unwritten_scenarios(const WorksheetRawExtensions& children);
 
 }  // namespace formulon::io::xlsb
 
