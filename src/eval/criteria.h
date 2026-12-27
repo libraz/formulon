@@ -35,6 +35,7 @@
 #include <string>
 #include <string_view>
 
+#include "eval/collated_wildcard.h"
 #include "eval/collation.h"
 #include "excel_profile.h"
 #include "value.h"
@@ -155,6 +156,10 @@ struct ParsedCriterion {
   };
   const CollationRhs& cached_collation_rhs(ExcelProfile profile, bool unescape_first) const;
 
+  /// Wildcard pattern over `cached_folded_rhs(profile, false)` whose literals
+  /// compare by `=` collation class, cached per profile.
+  const CollatedWildcard& cached_collated_wildcard(ExcelProfile profile) const;
+
  private:
   /// Owns the re-buffered RHS when the parser needed to strip a comparator
   /// prefix from an interned `Value::text` view. External callers should
@@ -178,6 +183,8 @@ struct ParsedCriterion {
   mutable bool rhs_key_cache_unescape_first_ = false;
   mutable ExcelProfile rhs_key_cache_profile_{};
   mutable CollationRhs rhs_key_cache_;
+  mutable ExcelProfile rhs_wildcard_cache_profile_{};
+  mutable std::optional<CollatedWildcard> rhs_wildcard_cache_;
 
   friend ParsedCriterion parse_criterion(const Value&);
   friend ParsedCriterion parse_criterion_dfunc(const Value&);

@@ -220,6 +220,7 @@ void ParsedCriterion::reset_caches() noexcept {
   rhs_fold_cached_ = false;
   rhs_fold_cache_.clear();
   rhs_key_cached_ = false;
+  rhs_wildcard_cache_.reset();
 }
 
 ParsedCriterion& ParsedCriterion::operator=(const ParsedCriterion& other) {
@@ -252,6 +253,15 @@ const std::string& ParsedCriterion::cached_folded_rhs(ExcelProfile profile, bool
   rhs_fold_cache_profile_ = profile;
   rhs_fold_cached_ = true;
   return rhs_fold_cache_;
+}
+
+const CollatedWildcard& ParsedCriterion::cached_collated_wildcard(ExcelProfile profile) const {
+  if (rhs_wildcard_cache_.has_value() && same_profile(rhs_wildcard_cache_profile_, profile)) {
+    return *rhs_wildcard_cache_;
+  }
+  rhs_wildcard_cache_.emplace(cached_folded_rhs(profile, /*unescape_first=*/false), profile);
+  rhs_wildcard_cache_profile_ = profile;
+  return *rhs_wildcard_cache_;
 }
 
 const ParsedCriterion::CollationRhs& ParsedCriterion::cached_collation_rhs(ExcelProfile profile,
@@ -506,18 +516,23 @@ bool matches_text(const Value& cell, const ParsedCriterion& c, ExcelProfile prof
     cell_text = coerced_text;
   }
 
-  // Text equality and ordering go through the collator; the wildcard path
-  // keeps the byte-level fold. Wildcard detection on the criterion happened
-  // earlier on the original raw RHS, so a full-width ＊ stays un-flagged and
-  // compares as a literal rather than gaining wildcard semantics.
+  // Text equality and ordering go through the collator. The wildcard path
+  // keeps the byte-level fold and then compares literals by `=` collation
+  // class; two all-ASCII sides stay on the ASCII matcher. Wildcard detection
+  // happened earlier on the raw RHS, so a full-width ＊ stays a literal.
   // Folding leaves ASCII text unchanged under every profile.
   std::string wildcard_storage;
-  const auto wildcard_cell_folded = [&]() -> std::string_view {
-    if (is_all_ascii(cell_text)) {
-      return cell_text;
+  const auto wildcard_matches = [&]() {
+    std::string_view cell_folded = cell_text;
+    if (!is_all_ascii(cell_text)) {
+      wildcard_storage = fold_criteria_text_for_profile(cell_text, profile);
+      cell_folded = wildcard_storage;
     }
-    wildcard_storage = fold_criteria_text_for_profile(cell_text, profile);
-    return wildcard_storage;
+    const std::string& rhs_folded = c.cached_folded_rhs(profile, /*unescape_first=*/false);
+    if (is_all_ascii(rhs_folded) && is_all_ascii(cell_folded)) {
+      return wildcard_match(rhs_folded, cell_folded);
+    }
+    return c.cached_collated_wildcard(profile).match(cell_folded);
   };
   // Pre-folding leaves ASCII text unchanged, so such a cell is viewed in place.
   std::string prefolded_storage;
@@ -551,8 +566,7 @@ bool matches_text(const Value& cell, const ParsedCriterion& c, ExcelProfile prof
         // tests/oracle/cases/countif.yaml case
         // `countif_wildcard_star_alone_text_only` (Mac=3 over `[apple, "",
         // 10, banana]`).
-        const std::string& rhs_folded = c.cached_folded_rhs(profile, /*unescape_first=*/false);
-        return wildcard_match(rhs_folded, wildcard_cell_folded());
+        return wildcard_matches();
       }
       // D-function "begins-with" semantics: per Excel docs, the plain-text
       // criterion "Sm" matches "Smith" and "Smithfield".
@@ -563,8 +577,7 @@ bool matches_text(const Value& cell, const ParsedCriterion& c, ExcelProfile prof
         // Mirror of the Eq branch: a non-text cell is never "equal" to a
         // wildcard text pattern, so `<>12*` against a Number cell is
         // trivially true.
-        const std::string& rhs_folded = c.cached_folded_rhs(profile, /*unescape_first=*/false);
-        return !wildcard_match(rhs_folded, wildcard_cell_folded());
+        return !wildcard_matches();
       }
       return c.prefix_match ? !collated_prefix() : collated_cmp(true) != 0;
     }
