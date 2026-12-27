@@ -1,4 +1,4 @@
-"""Flag arguments: a ``bool`` field refuses ``None`` and truthy non-bools; an ``Optional[bool]`` field keeps ``None``."""
+"""Flag arguments: a ``bool`` field refuses truthy non-bools and reads ``None`` as its default."""
 
 from __future__ import annotations
 
@@ -26,18 +26,18 @@ def _rgb(red: int, green: int, blue: int) -> Color:
     return Color(ColorKind.RGB, argb=0xFF000000 | (red << 16) | (green << 8) | blue)
 
 
-class RequiredBoolFieldTests(unittest.TestCase):
-    def test_table_input_flags_refuse_none_and_non_bools(self) -> None:
+class BoolFieldTests(unittest.TestCase):
+    def test_table_input_flags_refuse_non_bools(self) -> None:
         for name in ("styled", "header_row", "totals_row"):
-            for bad in (None, *_BAD):
+            for bad in _BAD:
                 with self.subTest(field=name, value=bad), Workbook.create_default() as wb:
                     table = TableInput(range="A1:B3", name="T", **{name: bad})  # type: ignore[arg-type]
                     with self.assertRaises(TypeError):
                         wb.sheet(0).add_table(table)
 
-    def test_table_style_flags_refuse_none_and_non_bools(self) -> None:
+    def test_table_style_flags_refuse_non_bools(self) -> None:
         for name in ("pivot", "table"):
-            for bad in (None, *_BAD):
+            for bad in _BAD:
                 with self.subTest(field=name, value=bad), Workbook.create_default() as wb:
                     with self.assertRaises(TypeError):
                         wb.set_table_style(TableStyle(name="S", **{name: bad}))  # type: ignore[arg-type]

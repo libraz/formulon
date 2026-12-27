@@ -1216,7 +1216,7 @@ class DefinedNameInput:
     scope: Optional[SheetRef] = None
     #: The Name Manager note; omitted or ``None`` means no comment.
     comment: Optional[str] = None
-    #: ``True`` hides the name from the Name Manager; omitted means visible.
+    #: ``True`` hides the name from the Name Manager; omitted or ``None`` means visible.
     hidden: bool = False
 
 
@@ -1332,6 +1332,7 @@ class WorkbookProtection:
 class WorkbookProtectionInput:
     """The ``<workbookProtection>`` :meth:`Workbook.set_workbook_protection` writes; every field defaults as in
     :class:`WorkbookProtection`. A :class:`WorkbookProtection` read back is accepted in its place.
+    A field given as ``None`` takes its default.
     """
 
     #: ``True`` locks the workbook structure; omitted is ``False``.
@@ -3097,6 +3098,9 @@ class Workbook(_NoCopy):
             if array_ptr:
                 LIB.write_bytes(array_ptr, b"".join(struct.pack("<I", p) for p in name_ptrs))
             spec = scope.struct(S.TABLE_SPEC)
+            styled = True if table.styled is None else table.styled
+            header_row = True if table.header_row is None else table.header_row
+            totals_row = False if table.totals_row is None else table.totals_row
             S.TABLE_SPEC.pack(
                 LIB,
                 spec,
@@ -3106,13 +3110,9 @@ class Workbook(_NoCopy):
                     "column_names": array_ptr,
                     "column_count": _uint(len(name_ptrs), "column_count"),
                     "style_name": scope.opt_cstr(table.style_name, path="input.style_name"),
-                    "styled": _tristate_default(_require_bool(table.styled, "input.styled"), "input.styled"),
-                    "header_row": _tristate_default(
-                        _require_bool(table.header_row, "input.header_row"), "input.header_row"
-                    ),
-                    "totals_row": _tristate_default(
-                        _require_bool(table.totals_row, "input.totals_row"), "input.totals_row"
-                    ),
+                    "styled": _tristate_default(_require_bool(styled, "input.styled"), "input.styled"),
+                    "header_row": _tristate_default(_require_bool(header_row, "input.header_row"), "input.header_row"),
+                    "totals_row": _tristate_default(_require_bool(totals_row, "input.totals_row"), "input.totals_row"),
                     "show_first_column": _tristate_default(table.show_first_column, "input.show_first_column"),
                     "show_last_column": _tristate_default(table.show_last_column, "input.show_last_column"),
                     "show_row_stripes": _tristate_default(table.show_row_stripes, "input.show_row_stripes"),
@@ -3294,7 +3294,7 @@ class Workbook(_NoCopy):
                 "formula": scope.cstr(defined_name.formula, path="defined_name.formula"),
                 "local_sheet_id": _sint(local_sheet_id, "local_sheet_id"),
                 "comment": scope.nonempty_cstr(defined_name.comment, path="defined_name.comment"),
-                "hidden": _require_bool(defined_name.hidden, "hidden"),
+                "hidden": _require_bool(False if defined_name.hidden is None else defined_name.hidden, "hidden"),
             },
         )
         return ptr
@@ -3761,11 +3761,23 @@ class Workbook(_NoCopy):
                 LIB,
                 ptr,
                 {
-                    "lock_structure": _require_bool(protection.lock_structure, "lock_structure"),
-                    "lock_windows": _require_bool(protection.lock_windows, "lock_windows"),
-                    "lock_revision": _require_bool(protection.lock_revision, "lock_revision"),
-                    "workbook_spin_count": _uint(protection.workbook_spin_count, "workbook_spin_count"),
-                    "revisions_spin_count": _uint(protection.revisions_spin_count, "revisions_spin_count"),
+                    "lock_structure": _require_bool(
+                        False if protection.lock_structure is None else protection.lock_structure, "lock_structure"
+                    ),
+                    "lock_windows": _require_bool(
+                        False if protection.lock_windows is None else protection.lock_windows, "lock_windows"
+                    ),
+                    "lock_revision": _require_bool(
+                        False if protection.lock_revision is None else protection.lock_revision, "lock_revision"
+                    ),
+                    "workbook_spin_count": _uint(
+                        0 if protection.workbook_spin_count is None else protection.workbook_spin_count,
+                        "workbook_spin_count",
+                    ),
+                    "revisions_spin_count": _uint(
+                        0 if protection.revisions_spin_count is None else protection.revisions_spin_count,
+                        "revisions_spin_count",
+                    ),
                 },
             )
             for fld in self._WORKBOOK_PROTECTION_TEXT:
@@ -4176,12 +4188,20 @@ class Workbook(_NoCopy):
                 LIB,
                 ptr,
                 {
-                    "style_xf_index": _uint(record.style_xf_index, "style_xf_index", role="position"),
+                    "style_xf_index": _uint(
+                        0 if record.style_xf_index is None else record.style_xf_index,
+                        "style_xf_index",
+                        role="position",
+                    ),
                     "has_builtin_id": 0 if record.builtin_id is None else 1,
                     "builtin_id": 0 if record.builtin_id is None else _sint(record.builtin_id, "builtin_id"),
-                    "outline_level": _sint(record.outline_level, "outline_level"),
+                    "outline_level": _sint(
+                        0 if record.outline_level is None else record.outline_level, "outline_level"
+                    ),
                     "hidden": _require_bool(record.hidden, "hidden") if record.hidden is not None else 0,
-                    "custom_builtin": _require_bool(record.custom_builtin, "custom_builtin"),
+                    "custom_builtin": _require_bool(
+                        False if record.custom_builtin is None else record.custom_builtin, "custom_builtin"
+                    ),
                 },
             )
             S.write_str_field(
@@ -4251,7 +4271,7 @@ class Workbook(_NoCopy):
                         elements_ptr + i * S.TABLE_STYLE_ELEMENT.size,
                         {
                             "type": _uint(element.type, f"{path}.type"),
-                            "size": _uint(element.size, f"{path}.size"),
+                            "size": _uint(1 if element.size is None else element.size, f"{path}.size"),
                             "has_dxf_index": 0 if element.dxf_index is None else 1,
                             "dxf_index": _uint(
                                 0 if element.dxf_index is None else element.dxf_index,
@@ -4261,13 +4281,15 @@ class Workbook(_NoCopy):
                         },
                     )
             name_ptr = scope.cstr(style.name, path="style.name")
+            pivot = True if style.pivot is None else style.pivot
+            table = True if style.table is None else style.table
             S.TABLE_STYLE.pack(
                 LIB,
                 ptr,
                 {
                     "name": name_ptr,
-                    "pivot": _tristate_default(_require_bool(style.pivot, "style.pivot"), "style.pivot"),
-                    "table": _tristate_default(_require_bool(style.table, "style.table"), "style.table"),
+                    "pivot": _tristate_default(_require_bool(pivot, "style.pivot"), "style.pivot"),
+                    "table": _tristate_default(_require_bool(table, "style.table"), "style.table"),
                     "elements": elements_ptr,
                     "element_count": _uint(len(elements), "element_count"),
                 },

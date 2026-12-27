@@ -56,7 +56,7 @@ class ProtectedRangeInput:
     hash_value: Optional[str] = None
     #: The salt the password hash was computed with, stored as given; omitted or ``None`` is absent.
     salt_value: Optional[str] = None
-    #: The number of hash iterations; omitted is 0, which is absent.
+    #: The number of hash iterations; omitted or ``None`` is 0, which is absent.
     spin_count: int = 0
     #: The security descriptor (SDDL text) naming who may edit the range without a password; omitted or ``None`` is
     #: absent. A form Excel encodes is stored in Excel's spelling (aliases upper-cased, sections in owner, group,
@@ -319,8 +319,8 @@ class SheetSelectionInput:
 
     #: The active cell, as a cell address or an A1 string.
     active: Union[CellAddress, str]
-    #: The selected ranges, as rectangles or A1 strings, or one A1 string; empty or omitted selects the active cell
-    #: alone.
+    #: The selected ranges, as rectangles or A1 strings, or one A1 string; empty, omitted or ``None`` selects the active
+    #: cell alone.
     ranges: Union[Sequence[Union[CellRect, str]], str] = ()
 
 
@@ -548,6 +548,7 @@ class PageBreakInput:
     """The break :meth:`Sheet.set_row_break` / :meth:`Sheet.set_column_break` write.
 
     It covers the cross-axis span ``first..last``; ``first == last == 0`` covers the whole row or column.
+    A field given as ``None`` takes its default.
     """
 
     #: The first row or column the break covers on the perpendicular axis; 0 together with ``last`` covers the whole row

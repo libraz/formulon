@@ -119,13 +119,15 @@ def _pack_font(ptr: int, record: Font, scope: _ArgScope, path: str) -> None:
     fields: Dict[str, object] = {
         "size_pt": 0.0 if record.size_pt is None else _require_number(record.size_pt, "size_pt", finite=False),
         "has_size_pt": 0 if record.size_pt is None else 1,
-        "underline": _sint(record.underline, "underline"),
-        "vert_align": _sint(record.vert_align, "vert_align"),
+        "underline": _sint(UnderlineStyle.NONE if record.underline is None else record.underline, "underline"),
+        "vert_align": _sint(
+            FontVerticalAlign.BASELINE if record.vert_align is None else record.vert_align, "vert_align"
+        ),
         "has_family": 0 if record.family is None else 1,
         "family": _sint(0 if record.family is None else record.family, "family"),
         "has_charset": 0 if record.charset is None else 1,
         "charset": _sint(0 if record.charset is None else record.charset, "charset"),
-        "scheme": _sint(record.scheme, "scheme"),
+        "scheme": _sint(FontScheme.NONE if record.scheme is None else record.scheme, "scheme"),
     }
     for name in _FONT_TOGGLES:
         value = getattr(record, name)
@@ -169,7 +171,7 @@ def _pack_fill(ptr: int, record: Fill, scope: _ArgScope, path: str) -> None:
     stops are allocated through ``scope``."""
     _require_record(record, Fill, path, "Fill")
     values: Dict[str, object] = {
-        "pattern": _sint(record.pattern, "pattern"),
+        "pattern": _sint(FillPattern.NONE if record.pattern is None else record.pattern, "pattern"),
     }
     gradient = record.gradient
     if gradient is not None and not isinstance(gradient, GradientFill):
@@ -185,26 +187,25 @@ def _pack_fill(ptr: int, record: Fill, scope: _ArgScope, path: str) -> None:
             for i, stop in enumerate(gradient_stops):
                 _require_record(stop, GradientStop, f"{path}.gradient.stops[{i}]", "GradientStop")
                 stop_ptr = stops_ptr + i * stop_size
-                S.GRADIENT_STOP.pack(
-                    LIB, stop_ptr, {"position": _require_number(stop.position, "position", finite=False)}
-                )
-                _pack_color(
+                position = 0.0 if stop.position is None else stop.position
+                S.GRADIENT_STOP.pack(LIB, stop_ptr, {"position": _require_number(position, "position", finite=False)})
+                _pack_optional_color(
                     stop_ptr + S.GRADIENT_STOP.offsets["color"][1], stop.color, f"{path}.gradient.stops[{i}].color"
                 )
+        geometry = {}
+        for name in ("angle_deg", "left", "right", "top", "bottom"):
+            value = getattr(gradient, name)
+            geometry[f"gradient_{name}"] = _require_number(0.0 if value is None else value, name, finite=False)
         values.update(
+            geometry,
             has_gradient=1,
-            gradient_type=_sint(gradient.type, "gradient.type"),
-            gradient_angle_deg=_require_number(gradient.angle_deg, "angle_deg", finite=False),
-            gradient_left=_require_number(gradient.left, "left", finite=False),
-            gradient_right=_require_number(gradient.right, "right", finite=False),
-            gradient_top=_require_number(gradient.top, "top", finite=False),
-            gradient_bottom=_require_number(gradient.bottom, "bottom", finite=False),
+            gradient_type=_sint(GradientType.LINEAR if gradient.type is None else gradient.type, "gradient.type"),
             gradient_stops=stops_ptr,
             gradient_stop_count=len(gradient_stops),
         )
     S.FILL_RECORD.pack(LIB, ptr, values)
-    _pack_color(ptr + S.FILL_RECORD.offsets["foreground"][1], record.foreground, f"{path}.foreground")
-    _pack_color(ptr + S.FILL_RECORD.offsets["background"][1], record.background, f"{path}.background")
+    _pack_optional_color(ptr + S.FILL_RECORD.offsets["foreground"][1], record.foreground, f"{path}.foreground")
+    _pack_optional_color(ptr + S.FILL_RECORD.offsets["background"][1], record.background, f"{path}.background")
 
 
 def _decode_border_record(ptr: int) -> Border:
@@ -224,8 +225,10 @@ def _pack_border_record(ptr: int, border: Border, path: str) -> None:
         LIB,
         ptr,
         {
-            "diagonal_up": _require_bool(border.diagonal_up, "diagonal_up"),
-            "diagonal_down": _require_bool(border.diagonal_down, "diagonal_down"),
+            "diagonal_up": _require_bool(False if border.diagonal_up is None else border.diagonal_up, "diagonal_up"),
+            "diagonal_down": _require_bool(
+                False if border.diagonal_down is None else border.diagonal_down, "diagonal_down"
+            ),
         },
     )
     for side in _BORDER_SIDES:
@@ -235,8 +238,9 @@ def _pack_border_record(ptr: int, border: Border, path: str) -> None:
         elif not isinstance(spec, BorderSide):
             raise TypeError(_argument_message(f"{path}.{side}", "must be a BorderSide or None"))
         side_ptr = ptr + S.BORDER_RECORD.offsets[side][1]
-        S.BORDER_SIDE.pack(LIB, side_ptr, {"style": _sint(spec.style, "style")})
-        _pack_color(side_ptr + S.BORDER_SIDE.offsets["color"][1], spec.color, f"{path}.{side}.color")
+        style = BorderStyle.NONE if spec.style is None else spec.style
+        S.BORDER_SIDE.pack(LIB, side_ptr, {"style": _sint(style, "style")})
+        _pack_optional_color(side_ptr + S.BORDER_SIDE.offsets["color"][1], spec.color, f"{path}.{side}.color")
 
 
 _ALIGNMENT_ENUMS = {"horizontal": HorizontalAlign, "vertical": VerticalAlign, "reading_order": ReadingOrder}
@@ -333,6 +337,11 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf], path: str = "record") ->
     """
     _require_record(record, (CellXfInput, CellXf), path, "CellXfInput")
 
+    def flag(name: str) -> bool:
+        value = getattr(record, name)
+        return _require_bool(False if value is None else value, name)
+
+    style_xf_index = 0 if record.style_xf_index is None else record.style_xf_index
     return {
         "font_index": _uint(record.font_index, "font_index", role="position"),
         "fill_index": _uint(record.fill_index, "fill_index", role="position"),
@@ -340,14 +349,14 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf], path: str = "record") ->
         "num_fmt_id": _uint(record.num_fmt_id, "num_fmt_id"),
         "has_alignment": 1 if record.alignment is not None else 0,
         "alignment": _pack_alignment_fields(record.alignment, f"{path}.alignment"),
-        "style_xf_index": _uint(record.style_xf_index, "style_xf_index", role="position"),
-        "apply_number_format": _require_bool(record.apply_number_format, "apply_number_format"),
-        "apply_font": _require_bool(record.apply_font, "apply_font"),
-        "apply_fill": _require_bool(record.apply_fill, "apply_fill"),
-        "apply_border": _require_bool(record.apply_border, "apply_border"),
-        "apply_alignment": _require_bool(record.apply_alignment, "apply_alignment"),
-        "apply_protection": _require_bool(record.apply_protection, "apply_protection"),
-        "quote_prefix": _require_bool(record.quote_prefix, "quote_prefix"),
+        "style_xf_index": _uint(style_xf_index, "style_xf_index", role="position"),
+        "apply_number_format": flag("apply_number_format"),
+        "apply_font": flag("apply_font"),
+        "apply_fill": flag("apply_fill"),
+        "apply_border": flag("apply_border"),
+        "apply_alignment": flag("apply_alignment"),
+        "apply_protection": flag("apply_protection"),
+        "quote_prefix": flag("quote_prefix"),
         "has_protection": 1 if record.protection is not None else 0,
         "protection": _pack_protection_fields(record.protection, f"{path}.protection"),
     }

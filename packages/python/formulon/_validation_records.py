@@ -58,8 +58,8 @@ class DataValidation:
 class DataValidationInput:
     """Argument shape for :meth:`Sheet.add_validation`.
 
-    Every field except ``type`` and ``ranges`` has a default; the texts default to empty. A read record's ``id``,
-    a session handle valid only in its workbook, is ignored on add.
+    Every field except ``type`` and ``ranges`` has a default; the texts default to empty. A field given
+    as ``None`` takes its default. A read record's ``id``, a session handle valid only in its workbook, is ignored on add.
     """
 
     #: The kind of value the rule allows.

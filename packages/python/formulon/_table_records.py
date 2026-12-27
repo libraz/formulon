@@ -96,7 +96,7 @@ class TableStyleOptions:
 
 @dataclass
 class TableInput:
-    """A table :meth:`Sheet.add_table` creates."""
+    """A table :meth:`Sheet.add_table` creates. A field given as ``None`` takes its default."""
 
     #: The cells the table covers, header row included, as a ``CellRect`` or an unqualified A1 range on the receiving
     #: sheet.
@@ -133,7 +133,7 @@ class TableInput:
 
 @dataclass(frozen=True)
 class TableStyleElement:
-    """One region of a custom table style."""
+    """One region of a custom table style. As an input, a ``None`` ``size`` takes the default."""
 
     #: The table region this element formats (a table style element type).
     type: TableStyleElementType
@@ -148,7 +148,10 @@ class TableStyleElement:
 
 @dataclass(frozen=True)
 class TableStyle:
-    """A custom table / PivotTable style from ``<tableStyles>``."""
+    """A custom table / PivotTable style from ``<tableStyles>``.
+
+    As an input, a field given as ``None`` takes its default.
+    """
 
     #: The style name.
     name: str

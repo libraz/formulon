@@ -119,6 +119,7 @@ class CellXfInput:
     ``alignment`` ``None`` writes no ``<alignment>`` element and ``Alignment()`` an empty one; likewise
     ``protection`` ``None`` writes no ``<protection>`` element and ``CellProtection()`` an empty one.
     A :class:`CellXf` read back is accepted in its place. ``style_xf_index`` applies to ``add_cell_xf`` only.
+    A field given as ``None`` takes its default.
     """
 
     #: Index of the font in the workbook font table.
@@ -192,6 +193,8 @@ class Font:
 
     A cell font saves a ``False`` flag (``bold`` through ``extend``) the way Excel does, as no flag at all, so after a
     save and reload it reads ``None``; a differential font keeps ``False``.
+
+    ``None`` on ``underline``, ``vert_align`` or ``scheme`` takes the default.
     """
 
     #: The typeface name; ``None`` when the font names none. A workbook font refuses ``""``.
@@ -233,7 +236,10 @@ class Font:
 
 @dataclass(frozen=True)
 class GradientStop:
-    """One ``<stop>`` of a gradient fill: a colour at ``position`` (0..1)."""
+    """One ``<stop>`` of a gradient fill: a colour at ``position`` (0..1).
+
+    As an input, a field given as ``None`` takes its default.
+    """
 
     #: The position of the stop along the gradient, 0..1.
     position: float = 0.0
@@ -243,7 +249,10 @@ class GradientStop:
 
 @dataclass(frozen=True)
 class GradientFill:
-    """A ``<gradientFill>``."""
+    """A ``<gradientFill>``.
+
+    As an input, a field given as ``None`` takes its default.
+    """
 
     #: Whether the gradient is linear or path.
     type: GradientType = GradientType.LINEAR
@@ -263,7 +272,7 @@ class GradientFill:
 
 @dataclass(frozen=True)
 class Fill:
-    """A fill record."""
+    """A fill record. As an input, a field given as ``None`` takes its default."""
 
     #: The fill pattern (none, solid or one of the standard patterns).
     pattern: FillPattern = FillPattern.NONE
@@ -287,7 +296,10 @@ class BorderSide:
 
 @dataclass(frozen=True)
 class Border:
-    """A border record of the style table: four sides, the diagonal and its directions."""
+    """A border record of the style table: four sides, the diagonal and its directions.
+
+    As an input, a field given as ``None`` takes its default, on the record and on each :class:`BorderSide`.
+    """
 
     #: The left side.
     left: BorderSide = field(default_factory=BorderSide)
@@ -514,7 +526,10 @@ class NumberFormat:
 
 @dataclass(frozen=True)
 class CellStyle:
-    """A named cell style (``<cellStyle>`` entry); ``style_xf_index`` is its ``<cellStyleXfs>`` entry."""
+    """A named cell style (``<cellStyle>`` entry); ``style_xf_index`` is its ``<cellStyleXfs>`` entry.
+
+    As an input, a field given as ``None`` takes its default.
+    """
 
     #: The display name of the style.
     name: str

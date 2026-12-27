@@ -124,9 +124,9 @@ class ThreadedCommentInput:
     #: The id of the thread's opening comment to reply to; omitted or ``None`` opens a new thread, and an empty string
     #: is rejected.
     parent_id: Optional[str] = None
-    #: ``True`` marks a new thread as resolved; default ``False``. Ignored on a reply.
+    #: ``True`` marks a new thread as resolved; omitted or ``None`` is ``False``. Ignored on a reply.
     done: bool = False
-    #: The people mentioned in the text; omitted is none.
+    #: The people mentioned in the text; omitted or ``None`` is none.
     mentions: Sequence[Union[MentionInput, Mention]] = ()
 
 

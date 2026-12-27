@@ -3557,7 +3557,7 @@ class Sheet(_NoCopy):
                 LIB,
                 ptr,
                 {
-                    "spin_count": _uint(protected.spin_count, "spin_count"),
+                    "spin_count": _uint(0 if protected.spin_count is None else protected.spin_count, "spin_count"),
                     "ranges": ranges_ptr,
                     "range_count": 0 if keep_ranges else _uint(len(rects), "range_count"),
                 },
@@ -3769,8 +3769,13 @@ class Sheet(_NoCopy):
                 ptr,
                 {
                     "type": _sint(validation.type, "type"),
-                    "op": _sint(validation.operator, "operator"),
-                    "error_style": _sint(validation.error_style, "error_style"),
+                    "op": _sint(
+                        ComparisonOperator.BETWEEN if validation.operator is None else validation.operator, "operator"
+                    ),
+                    "error_style": _sint(
+                        ValidationErrorStyle.STOP if validation.error_style is None else validation.error_style,
+                        "error_style",
+                    ),
                     "allow_blank": _tristate_default(validation.allow_blank, "allow_blank"),
                     "show_input_message": _tristate_default(validation.show_input_message, "show_input_message"),
                     "show_error_message": _tristate_default(validation.show_error_message, "show_error_message"),
@@ -4780,7 +4785,7 @@ class Sheet(_NoCopy):
                 {
                     "row": _uint(row, "row", role="coordinate"),
                     "col": _uint(col, "col", role="coordinate"),
-                    "done": int(_require_bool(comment.done, "comment.done")),
+                    "done": int(_require_bool(False if comment.done is None else comment.done, "comment.done")),
                 },
             )
             for fld, text in (
@@ -4811,7 +4816,7 @@ class Sheet(_NoCopy):
                 path="comment.parent_id",
                 allow_empty=True,
             )
-            _write_mentions(ptr, S.THREADED_COMMENT, comment.mentions, scope)
+            _write_mentions(ptr, S.THREADED_COMMENT, () if comment.mentions is None else comment.mentions, scope)
             out = scope.out_ptr()
             _check(
                 LIB.fm_sheet_add_threaded_comment(
@@ -6043,7 +6048,8 @@ class Sheet(_NoCopy):
         if not isinstance(selection, (SheetSelectionInput, SheetSelection)):
             raise TypeError(_argument_message("selection", "must be a SheetSelectionInput"))
         active_row, active_col = self._cell_address(selection.active, "selection.active")
-        rects = _cell_rects(self._workbook, selection.ranges, "selection.ranges")
+        ranges = () if selection.ranges is None else selection.ranges
+        rects = _cell_rects(self._workbook, ranges, "selection.ranges")
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -6253,13 +6259,14 @@ class Sheet(_NoCopy):
         if not isinstance(brk, (PageBreakInput, RowBreak, ColumnBreak)):
             raise TypeError(_argument_message("input", "must be a PageBreakInput, a RowBreak, a ColumnBreak or None"))
         ptr = scope.struct(layout)
+        manual = True if brk.manual is None else brk.manual
         layout.pack(
             LIB,
             ptr,
             {
-                "first": _uint(brk.first, "first", role="coordinate"),
-                "last": _uint(brk.last, "last", role="coordinate"),
-                "manual": _tristate_default(_require_bool(brk.manual, "input.manual"), "input.manual"),
+                "first": _uint(0 if brk.first is None else brk.first, "first", role="coordinate"),
+                "last": _uint(0 if brk.last is None else brk.last, "last", role="coordinate"),
+                "manual": _tristate_default(_require_bool(manual, "input.manual"), "input.manual"),
             },
         )
         return ptr
