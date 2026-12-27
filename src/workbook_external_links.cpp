@@ -3,6 +3,7 @@
 // binding of external-book references in formulas, formula ingestion and the
 // self-book-name spelling.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -469,6 +470,12 @@ std::vector<const ExternalLinkRecord*> Workbook::external_links_by_index(bool sk
   return out;
 }
 
+bool Workbook::links_book_named(std::string_view name) const {
+  return std::any_of(external_links_.begin(), external_links_.end(), [name](const ExternalLinkRecord& link) {
+    return strings::case_insensitive_eq(LinkBookName(link), name);
+  });
+}
+
 const ExternalLinkRecord* Workbook::find_external_link(std::string_view path, std::string_view book) const noexcept {
   const std::size_t at = FindLinkPosition(external_links_, path, book, MainRoot(*this));
   return at == external_links_.size() ? nullptr : &external_links_[at];
@@ -893,7 +900,7 @@ constexpr std::size_t kMaxFileNameBytes = 218;
 // @limit: engine
 constexpr std::size_t kMaxLocationPathBytes = 1024;
 
-Expected<void, Error> CheckFileName(std::string_view name, const std::vector<ExternalLinkRecord>& links) {
+Expected<void, Error> CheckFileName(std::string_view name, bool linked_book) {
   const auto refuse = [name](const char* reason) {
     return make_error(FormulonErrorCode::kInvalidArgument, std::string(reason),
                       "file_name=\"" + std::string(name) + "\"");
@@ -913,10 +920,8 @@ Expected<void, Error> CheckFileName(std::string_view name, const std::vector<Ext
   if (name.size() > kMaxFileNameBytes) {
     return refuse("file_name is longer than 218 bytes");
   }
-  for (const ExternalLinkRecord& link : links) {
-    if (strings::case_insensitive_eq(LinkBookName(link), name)) {
-      return refuse("file_name is the book of an external link");
-    }
+  if (linked_book) {
+    return refuse("file_name is the book of an external link");
   }
   return Expected<void, Error>::Ok();
 }
@@ -1008,7 +1013,7 @@ Expected<void, Error> Workbook::set_location(std::optional<WorkbookLocation> new
   }
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
   if (new_location) {
-    RETURN_IF_ERROR(CheckFileName(new_location->file_name, external_links_));
+    RETURN_IF_ERROR(CheckFileName(new_location->file_name, links_book_named(new_location->file_name)));
   }
   const bool had_directory = location_ && location_->directory;
   location_ = std::move(new_location);

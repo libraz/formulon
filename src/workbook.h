@@ -2835,6 +2835,9 @@ class Workbook {
   // host.
   void stamp_new_workbook_calc_properties();
 
+  // Whether `name` is, ignoring case, the book an external link points at.
+  bool links_book_named(std::string_view name) const;
+
   // `set_cell_value` without the array / data-table write refusals.
   void put_cell_value(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, Value value);
   void put_cell_text(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, std::string_view text);
