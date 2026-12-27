@@ -141,11 +141,11 @@ TEST(XlsbSstWriter, EmptyTableEmitsBeginEndFraming) {
 
 TEST(XlsbSstWriter, InternsIdenticalStringsToSameIndex) {
   SharedStrings sst;
-  EXPECT_EQ(sst.intern("apple", kNoPhonetic, kDefaultProps), 0U);
-  EXPECT_EQ(sst.intern("banana", kNoPhonetic, kDefaultProps), 1U);
-  EXPECT_EQ(sst.intern("apple", kNoPhonetic, kDefaultProps), 0U);
-  EXPECT_EQ(sst.intern("cherry", kNoPhonetic, kDefaultProps), 2U);
-  EXPECT_EQ(sst.intern("banana", kNoPhonetic, kDefaultProps), 1U);
+  EXPECT_EQ(sst.intern("apple", kNoPhonetic, kDefaultProps, false), 0U);
+  EXPECT_EQ(sst.intern("banana", kNoPhonetic, kDefaultProps, false), 1U);
+  EXPECT_EQ(sst.intern("apple", kNoPhonetic, kDefaultProps, false), 0U);
+  EXPECT_EQ(sst.intern("cherry", kNoPhonetic, kDefaultProps, false), 2U);
+  EXPECT_EQ(sst.intern("banana", kNoPhonetic, kDefaultProps, false), 1U);
   EXPECT_EQ(sst.entries().size(), 3U);
 
   ASSERT_EQ(sst.entries().size(), 3U);
@@ -156,10 +156,10 @@ TEST(XlsbSstWriter, InternsIdenticalStringsToSameIndex) {
 
 TEST(XlsbSstWriter, EmittedStreamRoundTripsThroughReader) {
   SharedStrings sst;
-  sst.intern("alpha", kNoPhonetic, kDefaultProps);
-  sst.intern("beta", kNoPhonetic, kDefaultProps);
-  sst.intern("alpha", kNoPhonetic, kDefaultProps);
-  sst.intern("gamma", kNoPhonetic, kDefaultProps);
+  sst.intern("alpha", kNoPhonetic, kDefaultProps, false);
+  sst.intern("beta", kNoPhonetic, kDefaultProps, false);
+  sst.intern("alpha", kNoPhonetic, kDefaultProps, false);
+  sst.intern("gamma", kNoPhonetic, kDefaultProps, false);
 
   auto body_or = emit_sst(sst);
   ASSERT_TRUE(static_cast<bool>(body_or));
@@ -174,10 +174,10 @@ TEST(XlsbSstWriter, InternHandlesBmpAndSurrogatePairStrings) {
   SharedStrings sst;
   // BMP only ("日本") and a string that triggers surrogate pairs ("🌟ok")
   // to exercise the writer's UTF-16 expansion.
-  EXPECT_EQ(sst.intern("\xE6\x97\xA5\xE6\x9C\xAC", kNoPhonetic, kDefaultProps), 0U);
+  EXPECT_EQ(sst.intern("\xE6\x97\xA5\xE6\x9C\xAC", kNoPhonetic, kDefaultProps, false), 0U);
   EXPECT_EQ(sst.intern("\xF0\x9F\x8C\x9F"
                        "ok",
-                       kNoPhonetic, kDefaultProps),
+                       kNoPhonetic, kDefaultProps, false),
             1U);
 
   auto body_or = emit_sst(sst);
@@ -196,10 +196,10 @@ TEST(XlsbSstWriter, PhoneticGuideKeepsItsSpansAndSplitsTheInternKey) {
   const std::vector<PhoneticRun> other{{0U, 3U, "ヒガシキョウト"}};
   // Same surface text, different readings: the guide is part of the entry,
   // so merging them would move one cell's furigana onto the other.
-  EXPECT_EQ(sst.intern("東京都", tokyo, kDefaultProps), 0U);
-  EXPECT_EQ(sst.intern("東京都", other, kDefaultProps), 1U);
-  EXPECT_EQ(sst.intern("東京都", tokyo, kDefaultProps), 0U);
-  EXPECT_EQ(sst.intern("東京都", kNoPhonetic, kDefaultProps), 2U);
+  EXPECT_EQ(sst.intern("東京都", tokyo, kDefaultProps, false), 0U);
+  EXPECT_EQ(sst.intern("東京都", other, kDefaultProps, false), 1U);
+  EXPECT_EQ(sst.intern("東京都", tokyo, kDefaultProps, false), 0U);
+  EXPECT_EQ(sst.intern("東京都", kNoPhonetic, kDefaultProps, false), 2U);
   EXPECT_EQ(sst.entries().size(), 3U);
 
   auto body_or = emit_sst(sst);
@@ -296,8 +296,8 @@ TEST(XlsbSstWriter, RichRunCannotReadBytesFromFollowingRecord) {
 
 TEST(XlsbSstWriter, BeginRecordCarriesCountFields) {
   SharedStrings sst;
-  sst.intern("a", kNoPhonetic, kDefaultProps);
-  sst.intern("b", kNoPhonetic, kDefaultProps);
+  sst.intern("a", kNoPhonetic, kDefaultProps, false);
+  sst.intern("b", kNoPhonetic, kDefaultProps, false);
   auto body_or = emit_sst(sst);
   ASSERT_TRUE(static_cast<bool>(body_or));
   const std::vector<std::uint8_t>& body = body_or.value();
@@ -317,9 +317,9 @@ TEST(XlsbSstWriter, BeginRecordCarriesCountFields) {
 
 TEST(XlsbSstWriter, BeginRecordSeparatesRepeatedReferencesFromUniqueEntries) {
   SharedStrings sst;
-  EXPECT_EQ(sst.intern("same", kNoPhonetic, kDefaultProps), 0U);
-  EXPECT_EQ(sst.intern("other", kNoPhonetic, kDefaultProps), 1U);
-  EXPECT_EQ(sst.intern("same", kNoPhonetic, kDefaultProps), 0U);
+  EXPECT_EQ(sst.intern("same", kNoPhonetic, kDefaultProps, false), 0U);
+  EXPECT_EQ(sst.intern("other", kNoPhonetic, kDefaultProps, false), 1U);
+  EXPECT_EQ(sst.intern("same", kNoPhonetic, kDefaultProps, false), 0U);
   EXPECT_EQ(sst.total_count(), 3U);
   EXPECT_EQ(sst.entries().size(), 2U);
 
@@ -363,8 +363,8 @@ bool PhoneticRunsElided(ByteSpan payload) {
   return kana && count && count.value() == 0U;
 }
 
-// Every `BrtSSTItem` in the fixtures decodes and re-encodes to its own bytes. Items whose phonetic tail has no runs
-// are counted apart: the writer has always written those differently, and the codec keeps that.
+// Every `BrtSSTItem` in the fixtures decodes and re-encodes to its own bytes. Items whose phonetic tail holds a
+// reading with no runs are counted apart: the writer spells that reading with an explicit run.
 TEST(XlsbRichStr, EverySharedStringInTheFixturesReEncodesByteIdentical) {
   std::size_t items = 0;
   std::size_t with_phonetic = 0;
@@ -401,12 +401,13 @@ TEST(XlsbRichStr, EverySharedStringInTheFixturesReEncodesByteIdentical) {
       ByteSpan item_cursor = payload;
       auto item = read_rich_str(item_cursor);
       ASSERT_TRUE(static_cast<bool>(item)) << entry.path();
-      if (PhoneticRunsElided(payload)) {
+      if (PhoneticRunsElided(payload) && !item.value().phonetic.empty()) {
         ++elided;
         continue;
       }
       std::vector<std::uint8_t> out;
-      emit_rich_str(out, item.value().text, item.value().runs, item.value().phonetic, item.value().phonetic_props);
+      emit_rich_str(out, item.value().text, item.value().runs, item.value().phonetic, item.value().phonetic_props,
+                    item.value().phonetic_present);
       EXPECT_EQ(out, std::vector<std::uint8_t>(payload.data, payload.data + payload.size)) << entry.path();
       ++items;
       with_phonetic += item.value().phonetic.empty() ? 0U : 1U;

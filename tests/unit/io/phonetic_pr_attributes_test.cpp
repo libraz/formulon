@@ -1,17 +1,20 @@
 // A stored `<phoneticPr>` keeps the attributes it had on an xlsx save, from a
 // shared string and from an inline string alike, while the values it reads as
 // stay the schema defaults; a guide set in code, or one that went through
-// xlsb, spells all three attributes out.
+// xlsb, spells all three attributes out. An element stored with no `<rPh>`
+// run is kept too, in both formats.
 
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cell.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/xlsb/reader.h"
+#include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "phonetic.h"
 #include "sheet.h"
@@ -138,6 +141,121 @@ TEST(PhoneticPrAttributes, BareElementThroughXlsbSpellsEveryAttribute) {
   ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
   const std::string parts = GuideParts(saved.value());
   EXPECT_NE(parts.find(kFullSaved), std::string::npos) << parts;
+}
+
+constexpr std::string_view kNoRunGuide = "<phoneticPr fontId=\"1\" type=\"noConversion\"/>";
+
+// A1 holds `abc` with `si_tail` after its text, as a shared string or inline.
+std::vector<std::uint8_t> TextBook(bool shared, std::string_view si_tail) {
+  Workbook wb = Workbook::create();
+  EXPECT_TRUE(wb.set_cell_value(0U, 0U, 0U, Value::text("x")).has_value());
+  auto saved = wb.save();
+  EXPECT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  const std::string sst = std::string("<sst xmlns=\"")
+                              .append(kNs)
+                              .append("\" count=\"1\" uniqueCount=\"1\"><si><t>abc</t>")
+                              .append(si_tail)
+                              .append("</si></sst>");
+  const std::string cell =
+      shared ? std::string("<c r=\"A1\" t=\"s\"><v>0</v></c>")
+             : std::string("<c r=\"A1\" t=\"inlineStr\"><is><t>abc</t>").append(si_tail).append("</is></c>");
+  return test::replace_parts(test::span_of(saved.value()),
+                             {{"xl/sharedStrings.xml", sst}, {"xl/worksheets/sheet1.xml", SheetXml(cell)}});
+}
+
+void ExpectNoRunGuide(const Workbook& wb, std::string_view where) {
+  const Cell* a1 = wb.sheet(0).cell_at(0U, 0U);
+  ASSERT_NE(a1, nullptr) << where;
+  EXPECT_TRUE(a1->phonetic_runs.empty()) << where;
+  EXPECT_TRUE(a1->phonetic_present) << where;
+  EXPECT_EQ(a1->phonetic_props.font_id, 1U) << where;
+  EXPECT_EQ(a1->phonetic_props.type, 3U) << where;
+}
+
+// The flag byte and payload length of each `BrtSSTItem` in a package's shared-string part.
+std::vector<std::pair<std::uint8_t, std::size_t>> SstItemShapes(const std::vector<std::uint8_t>& pkg) {
+  std::string body;
+  EXPECT_TRUE(test::extract_part(test::span_of(pkg), "xl/sharedStrings.bin", &body));
+  std::vector<std::pair<std::uint8_t, std::size_t>> out;
+  ByteSpan cursor{reinterpret_cast<const std::uint8_t*>(body.data()), body.size()};
+  while (cursor.size > 0U) {
+    auto rec = xlsb::read_record(cursor);
+    if (!rec) {
+      ADD_FAILURE() << rec.error().message;
+      break;
+    }
+    if (rec.value().type == static_cast<std::uint16_t>(xlsb::XlsbRecordType::BrtSSTItem) &&
+        rec.value().payload.size > 0U) {
+      out.emplace_back(rec.value().payload.data[0], rec.value().payload.size);
+    }
+  }
+  return out;
+}
+
+TEST(PhoneticPrAttributes, ElementWithoutRunsIsKeptOnXlsxSave) {
+  for (const bool shared : {true, false}) {
+    auto loaded = read_ooxml(test::span_of(TextBook(shared, kNoRunGuide)));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << shared << ": " << loaded.error().message;
+    ExpectNoRunGuide(loaded.value().workbook, shared ? "shared" : "inline");
+    auto saved = loaded.value().workbook.save();
+    ASSERT_TRUE(static_cast<bool>(saved)) << shared << ": " << saved.error().message;
+    const std::string parts = GuideParts(saved.value());
+    EXPECT_NE(parts.find(std::string("abc</t>").append(kNoRunGuide)), std::string::npos) << shared << ": " << parts;
+
+    auto reloaded = read_ooxml(test::span_of(saved.value()));
+    ASSERT_TRUE(static_cast<bool>(reloaded)) << shared << ": " << reloaded.error().message;
+    ExpectNoRunGuide(reloaded.value().workbook, shared ? "shared reloaded" : "inline reloaded");
+  }
+}
+
+TEST(PhoneticPrAttributes, TextWithoutTheElementWritesNone) {
+  auto loaded = read_ooxml(test::span_of(TextBook(true, "")));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_FALSE(loaded.value().workbook.sheet(0).cell_at(0U, 0U)->phonetic_present);
+  auto saved = loaded.value().workbook.save();
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(GuideParts(saved.value()).find("abc</t><phoneticPr"), std::string::npos);
+  auto xlsb_bytes = xlsb::write_xlsb(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(xlsb_bytes)) << xlsb_bytes.error().message;
+  // "abc" alone: the flag byte and its 10-byte XLWideString.
+  EXPECT_EQ(SstItemShapes(xlsb_bytes.value()), (std::vector<std::pair<std::uint8_t, std::size_t>>{{0U, 11U}}));
+}
+
+// The same text with and without the element stays two shared-string items.
+TEST(PhoneticPrAttributes, ElementWithoutRunsKeepsItsOwnSharedString) {
+  auto loaded = read_ooxml(test::span_of(TextBook(true, kNoRunGuide)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  Workbook& wb = loaded.value().workbook;
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 0U, Value::text("abc")).has_value());
+  auto saved = wb.save();
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string sst;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/sharedStrings.xml", &sst));
+  EXPECT_NE(sst.find("uniqueCount=\"2\""), std::string::npos) << sst;
+  EXPECT_NE(sst.find(std::string("abc</t>").append(kNoRunGuide).append("</si>")), std::string::npos) << sst;
+  EXPECT_NE(sst.find("abc</t></si>"), std::string::npos) << sst;
+}
+
+// The xlsb item sets the phonetic flag and carries the properties tail with an empty reading.
+TEST(PhoneticPrAttributes, ElementWithoutRunsThroughXlsb) {
+  auto loaded = read_ooxml(test::span_of(TextBook(true, kNoRunGuide)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  auto xlsb_bytes = xlsb::write_xlsb(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(xlsb_bytes)) << xlsb_bytes.error().message;
+  EXPECT_EQ(SstItemShapes(xlsb_bytes.value()), (std::vector<std::pair<std::uint8_t, std::size_t>>{{2U, 23U}}));
+
+  auto back = xlsb::read_xlsb(test::span_of(xlsb_bytes.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ExpectNoRunGuide(back.value().workbook, "xlsb");
+  auto saved = back.value().workbook.save();
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_NE(
+      GuideParts(saved.value()).find("abc</t><phoneticPr fontId=\"1\" type=\"noConversion\" alignment=\"left\"/>"),
+      std::string::npos)
+      << GuideParts(saved.value());
+  auto again = xlsb::write_xlsb(back.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  EXPECT_EQ(SstItemShapes(again.value()), (std::vector<std::pair<std::uint8_t, std::size_t>>{{2U, 23U}}));
 }
 
 }  // namespace

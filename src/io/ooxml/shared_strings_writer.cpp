@@ -26,7 +26,7 @@ namespace formulon {
 namespace io {
 
 std::string SharedStringKey(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                            PhoneticProperties phonetic_props) {
+                            PhoneticProperties phonetic_props, bool phonetic_present) {
   std::string key;
   key.reserve(text.size() + 32U + phonetic.size() * 16U);
   key.append(std::to_string(text.size()));
@@ -45,7 +45,8 @@ std::string SharedStringKey(std::string_view text, const std::vector<PhoneticRun
     key.push_back(':');
     key.append(run.text);
   }
-  if (!phonetic.empty()) {
+  // The block joins the key exactly when the writers emit it.
+  if (!phonetic.empty() || phonetic_present) {
     key.push_back('|');
     key.append(std::to_string(phonetic_props.font_id));
     key.push_back(',');
@@ -60,9 +61,9 @@ std::string SharedStringKey(std::string_view text, const std::vector<PhoneticRun
 }
 
 std::uint32_t SharedStrings::intern(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                                    PhoneticProperties phonetic_props) {
+                                    PhoneticProperties phonetic_props, bool phonetic_present) {
   ++total_count_;
-  std::string key = SharedStringKey(text, phonetic, phonetic_props);
+  std::string key = SharedStringKey(text, phonetic, phonetic_props, phonetic_present);
   const auto found = index_.find(key);
   if (found != index_.end()) {
     return found->second;
@@ -71,14 +72,14 @@ std::uint32_t SharedStrings::intern(std::string_view text, const std::vector<Pho
     entries_.emplace_back();
   }
   const std::uint32_t index = static_cast<std::uint32_t>(entries_.size());
-  entries_.push_back(SharedStringEntry{std::string(text), phonetic, phonetic_props});
+  entries_.push_back(SharedStringEntry{std::string(text), phonetic, phonetic_props, phonetic_present});
   index_.emplace(std::move(key), index);
   return index;
 }
 
 std::uint32_t SharedStrings::index_of(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                                      PhoneticProperties phonetic_props) const {
-  const auto found = index_.find(SharedStringKey(text, phonetic, phonetic_props));
+                                      PhoneticProperties phonetic_props, bool phonetic_present) const {
+  const auto found = index_.find(SharedStringKey(text, phonetic, phonetic_props, phonetic_present));
   // `BuildSharedStrings` visits the same literal-cell set before any
   // worksheet is written, so this fallback is unreachable in normal use.
   // Keep the writer exception-free even if a future caller violates that
@@ -92,7 +93,7 @@ void SharedStrings::reserve(std::uint32_t index) {
 }
 
 void SharedStrings::pin(std::uint32_t index, std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                        PhoneticProperties phonetic_props) {
+                        PhoneticProperties phonetic_props, bool phonetic_present) {
   ++total_count_;
   if (index < entries_.size() && !entries_[index].text.empty()) {
     return;
@@ -100,8 +101,8 @@ void SharedStrings::pin(std::uint32_t index, std::string_view text, const std::v
   if (index >= entries_.size()) {
     entries_.resize(static_cast<std::size_t>(index) + 1U);
   }
-  entries_[index] = SharedStringEntry{std::string(text), phonetic, phonetic_props};
-  index_.emplace(SharedStringKey(text, phonetic, phonetic_props), index);
+  entries_[index] = SharedStringEntry{std::string(text), phonetic, phonetic_props, phonetic_present};
+  index_.emplace(SharedStringKey(text, phonetic, phonetic_props, phonetic_present), index);
 }
 
 void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedStrings& table) {
@@ -112,7 +113,7 @@ void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedS
   for (const PassthroughSharedString& named : part->shared_strings) {
     for (std::uint32_t k = 0; k < named.references; ++k) {
       if (named.resolved) {
-        table.pin(named.index, named.text, named.phonetic, named.phonetic_props);
+        table.pin(named.index, named.text, named.phonetic, named.phonetic_props, named.phonetic_present);
       } else {
         table.reserve(named.index);
       }
@@ -148,7 +149,7 @@ SharedStrings BuildSharedStrings(const Workbook& workbook) {
       for (const auto& [col, cell] : cells) {
         (void)col;
         if (cell.formula_text.empty() && cell.cached_value.is_text()) {
-          strings.intern(cell.cached_value.as_text(), cell.phonetic_runs, cell.phonetic_props);
+          strings.intern(cell.cached_value.as_text(), cell.phonetic_runs, cell.phonetic_props, cell.phonetic_present);
         }
       }
     }
@@ -171,7 +172,7 @@ std::string WriteSharedStrings(const SharedStrings& strings) {
     out.append("<si><t xml:space=\"preserve\">");
     AppendXmlEscaped(out, entry.text);
     out.append("</t>");
-    append_phonetic_runs(out, entry.phonetic, entry.phonetic_props);
+    append_phonetic_runs(out, entry.phonetic, entry.phonetic_props, entry.phonetic_present);
     out.append("</si>");
   }
   out.append("</sst>\n");

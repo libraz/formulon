@@ -40,7 +40,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sst(const SharedStrings& sst) {
   std::vector<std::uint8_t> p;
   for (const SharedStringEntry& entry : sst.entries()) {
     p.clear();
-    emit_rich_str(p, entry.text, {}, entry.phonetic, entry.phonetic_props);
+    emit_rich_str(p, entry.text, {}, entry.phonetic, entry.phonetic_props, entry.phonetic_present);
     emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtSSTItem), p);
   }
 

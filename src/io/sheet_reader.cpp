@@ -385,7 +385,7 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
   }
   Sheet& target = workbook.sheet(sheet_index);
   if (formula_text.empty() && !parsed.is_sst_index && !parsed.show_phonetic && !stored_value.is_blank() &&
-      (phonetic_runs == nullptr || phonetic_runs->empty())) {
+      (phonetic_runs == nullptr || phonetic_runs->empty()) && !parsed.phonetic_pr_present) {
     // A plain literal onto an absent coordinate: value and xf in one write, charged once it is known to be new.
     const bool styled = xf_index != 0U || parsed.has_explicit_xf;
     bool row_created = false;
@@ -468,8 +468,11 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
     }
   }
 
-  if (!parsed.is_sst_index && phonetic_runs != nullptr && !phonetic_runs->empty()) {
-    workbook.sheet(sheet_index).set_cell_phonetic_runs(parsed.row, parsed.col, *phonetic_runs);
+  const bool inline_runs = phonetic_runs != nullptr && !phonetic_runs->empty();
+  if (!parsed.is_sst_index && (inline_runs || parsed.phonetic_pr_present)) {
+    if (inline_runs) {
+      workbook.sheet(sheet_index).set_cell_phonetic_runs(parsed.row, parsed.col, *phonetic_runs);
+    }
     workbook.sheet(sheet_index)
         .set_cell_phonetic_props(parsed.row, parsed.col, phonetic_props, parsed.phonetic_pr_present);
   }

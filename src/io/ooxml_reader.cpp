@@ -782,17 +782,18 @@ static void ResolveSharedStrings(Workbook& wb, const std::vector<SheetReadContex
       sheet.set_cell_cached_value_borrowed(row, col, Value::text(sst.entries[idx]));
       // Propagate any <rPh> annotation from the SST entry onto the cell
       // so PHONETIC() can surface the kana over the characters it
-      // covers. The SST reader keeps `phonetic_for_entries` parallel to
-      // `entries`, empty for unannotated entries; we only commit a
-      // non-empty annotation to avoid touching `Cell::phonetic_runs` for
-      // the common unannotated case. Several cells may share one `<si>`,
-      // so the runs are copied rather than moved out.
-      if (idx < sst.phonetic_for_entries.size() && !sst.phonetic_for_entries[idx].empty()) {
-        sheet.set_cell_phonetic_runs(row, col, sst.phonetic_for_entries[idx]);
-        if (idx < sst.phonetic_props_for_entries.size()) {
-          sheet.set_cell_phonetic_props(row, col, sst.phonetic_props_for_entries[idx],
-                                        sst.phonetic_pr_present_for_entries[idx]);
+      // covers, and the entry's `<phoneticPr>` even without runs. The SST
+      // reader keeps its phonetic tables parallel to `entries`; an entry
+      // with neither leaves the cell's phonetic state untouched. Several
+      // cells may share one `<si>`, so the runs are copied rather than
+      // moved out.
+      if (idx < sst.phonetic_for_entries.size() &&
+          (!sst.phonetic_for_entries[idx].empty() || sst.phonetic_pr_present_for_entries[idx])) {
+        if (!sst.phonetic_for_entries[idx].empty()) {
+          sheet.set_cell_phonetic_runs(row, col, sst.phonetic_for_entries[idx]);
         }
+        sheet.set_cell_phonetic_props(row, col, sst.phonetic_props_for_entries[idx],
+                                      sst.phonetic_pr_present_for_entries[idx]);
       }
       ++*resolved;
     }
@@ -869,7 +870,8 @@ static void RecordOpaqueSheetStrings(const Workbook& wb, const SharedStringTable
     if (part == parts.end() || !load_xml_part(doc, part->bytes, "ooxml_reader", path, kNsSpreadsheetMl)) {
       continue;
     }
-    PassthroughSharedStringRecorder recorder(sst.entries, sst.phonetic_for_entries, sst.phonetic_props_for_entries);
+    PassthroughSharedStringRecorder recorder(sst.entries, sst.phonetic_for_entries, sst.phonetic_props_for_entries,
+                                             sst.phonetic_pr_present_for_entries);
     for (const pugi::xml_node row : doc.document_element().child("sheetData").children("row")) {
       for (const pugi::xml_node c : row.children("c")) {
         std::uint32_t index = 0;

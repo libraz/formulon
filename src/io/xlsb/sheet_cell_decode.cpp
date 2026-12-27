@@ -278,8 +278,10 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
     ++state.cells_decoded;
     return RecordDisposition::kModelled;
   }
-  const bool sst_guide = type == XlsbRecordType::BrtCellIsst && sst_index < sst.phonetic_for_entries.size() &&
-                         !sst.phonetic_for_entries[sst_index].empty();
+  // A guide, or the properties an item stores without one.
+  const bool sst_guide =
+      type == XlsbRecordType::BrtCellIsst && sst_index < sst.phonetic_for_entries.size() &&
+      (!sst.phonetic_for_entries[sst_index].empty() || sst.phonetic_pr_present_for_entries[sst_index]);
   if (!blank_record && !value.is_blank() && !col.show_phonetic && !sst_guide) {
     // A plain literal onto an absent coordinate: value and xf in one write, charged once it is known to be new.
     const std::uint32_t xf_index = ClampCellXf(wb, col.xf_index);
@@ -303,13 +305,14 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
   }
   // Attached after the value, mirroring the OOXML reader: every
   // value-mutating setter clears the annotation, so the order is
-  // load-bearing. Skipped when the entry carries no guide so an
+  // load-bearing. Skipped when the entry carries neither so an
   // unannotated cell keeps its default-constructed run vector.
   if (sst_guide) {
-    sheet.set_cell_phonetic_runs(state.current_row, col.col, sst.phonetic_for_entries[sst_index]);
-    if (sst_index < sst.phonetic_props_for_entries.size()) {
-      sheet.set_cell_phonetic_props(state.current_row, col.col, sst.phonetic_props_for_entries[sst_index]);
+    if (!sst.phonetic_for_entries[sst_index].empty()) {
+      sheet.set_cell_phonetic_runs(state.current_row, col.col, sst.phonetic_for_entries[sst_index]);
     }
+    sheet.set_cell_phonetic_props(state.current_row, col.col, sst.phonetic_props_for_entries[sst_index],
+                                  sst.phonetic_pr_present_for_entries[sst_index]);
   }
   RETURN_IF_ERROR(CommitCell(wb, sheet_index, state, col, /*explicit_xf=*/type == XlsbRecordType::BrtCellBlank));
   return RecordDisposition::kModelled;

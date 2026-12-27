@@ -243,9 +243,10 @@ Expected<RichStr, Error> read_rich_str(ByteSpan& cursor) {
 }
 
 void emit_rich_str(std::vector<std::uint8_t>& out, std::string_view text, const std::vector<StrRun>& runs,
-                   const std::vector<PhoneticRun>& phonetic, PhoneticProperties phonetic_props) {
+                   const std::vector<PhoneticRun>& phonetic, PhoneticProperties phonetic_props, bool phonetic_present) {
+  const bool tail = !phonetic.empty() || phonetic_present;
   const std::uint8_t flags =
-      static_cast<std::uint8_t>((runs.empty() ? 0U : kRichStrRichRuns) | (phonetic.empty() ? 0U : kRichStrPhonetic));
+      static_cast<std::uint8_t>((runs.empty() ? 0U : kRichStrRichRuns) | (tail ? kRichStrPhonetic : 0U));
   emit_u8(out, flags);
   emit_xlwidestring(out, text);
   if (!runs.empty()) {
@@ -255,7 +256,7 @@ void emit_rich_str(std::vector<std::uint8_t>& out, std::string_view text, const 
       emit_u16(out, run.ifnt);
     }
   }
-  if (!phonetic.empty()) {
+  if (tail) {
     emit_phonetic_tail(out, phonetic, phonetic_props);
   }
 }

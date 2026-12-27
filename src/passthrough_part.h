@@ -49,6 +49,8 @@ struct PassthroughSharedString {
   std::string text;
   std::vector<PhoneticRun> phonetic;
   PhoneticProperties phonetic_props;
+  /// The item stored its phonetic properties (`<phoneticPr>`, or the xlsb phonetic flag).
+  bool phonetic_present = false;
 };
 
 /// Collects the `PassthroughSharedString` list of one verbatim sheet part from the indices its cells store, each
@@ -57,8 +59,9 @@ class PassthroughSharedStringRecorder {
  public:
   PassthroughSharedStringRecorder(const std::vector<std::string_view>& texts,
                                   const std::vector<std::vector<PhoneticRun>>& phonetic,
-                                  const std::vector<PhoneticProperties>& phonetic_props)
-      : texts_(texts), phonetic_(phonetic), phonetic_props_(phonetic_props) {}
+                                  const std::vector<PhoneticProperties>& phonetic_props,
+                                  const std::vector<bool>& phonetic_present)
+      : texts_(texts), phonetic_(phonetic), phonetic_props_(phonetic_props), phonetic_present_(phonetic_present) {}
 
   /// Counts one cell storing `index`.
   void note(std::uint32_t index) {
@@ -78,6 +81,9 @@ class PassthroughSharedStringRecorder {
       if (index < phonetic_props_.size()) {
         entry.phonetic_props = phonetic_props_[index];
       }
+      if (index < phonetic_present_.size()) {
+        entry.phonetic_present = phonetic_present_[index];
+      }
     }
   }
 
@@ -96,6 +102,7 @@ class PassthroughSharedStringRecorder {
   const std::vector<std::string_view>& texts_;
   const std::vector<std::vector<PhoneticRun>>& phonetic_;
   const std::vector<PhoneticProperties>& phonetic_props_;
+  const std::vector<bool>& phonetic_present_;
   std::map<std::uint32_t, PassthroughSharedString> named_;
 };
 

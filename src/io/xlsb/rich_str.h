@@ -44,10 +44,11 @@ struct RichStr {
 /// Reads one `RichStr` from the front of `cursor`.
 Expected<RichStr, Error> read_rich_str(ByteSpan& cursor);
 
-/// Appends a `RichStr`; the runs flag is set when `runs` is non-empty and the
-/// phonetic flag when `phonetic` is.
+/// Appends a `RichStr`; the runs flag is set when `runs` is non-empty, and
+/// the phonetic flag with its tail when `phonetic` is or `phonetic_present`
+/// asks for the properties alone.
 void emit_rich_str(std::vector<std::uint8_t>& out, std::string_view text, const std::vector<StrRun>& runs,
-                   const std::vector<PhoneticRun>& phonetic, PhoneticProperties phonetic_props);
+                   const std::vector<PhoneticRun>& phonetic, PhoneticProperties phonetic_props, bool phonetic_present);
 
 }  // namespace xlsb
 }  // namespace io

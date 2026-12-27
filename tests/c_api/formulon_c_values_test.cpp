@@ -640,8 +640,8 @@ TEST(FormulonCApiPhoneticRecord, NullResets) {
 
 namespace {
 
-// A1 holds a shared string whose guide has a bare `<phoneticPr fontId="1"/>`.
-std::vector<std::uint8_t> BarePhoneticPrBook() {
+// A1 holds a shared string `<si>` with `si_body` inside it.
+std::vector<std::uint8_t> SharedStringBook(const std::string& si_body) {
   formulon::Workbook book = formulon::Workbook::create();
   EXPECT_TRUE(book.set_cell_value(0U, 0U, 0U, formulon::Value::text("x")).has_value());
   auto saved = book.save();
@@ -649,12 +649,16 @@ std::vector<std::uint8_t> BarePhoneticPrBook() {
   const std::string ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   return formulon::test::replace_parts(
       formulon::test::span_of(saved.value()),
-      {{"xl/sharedStrings.xml", "<sst xmlns=\"" + ns +
-                                    "\" count=\"1\" uniqueCount=\"1\"><si><t>東京</t><rPh sb=\"0\" eb=\"2\">"
-                                    "<t>トウキョウ</t></rPh><phoneticPr fontId=\"1\"/></si></sst>"},
+      {{"xl/sharedStrings.xml",
+        "<sst xmlns=\"" + ns + "\" count=\"1\" uniqueCount=\"1\"><si>" + si_body + "</si></sst>"},
        {"xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + ns +
                                         "\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row>"
                                         "</sheetData></worksheet>"}});
+}
+
+// A1 holds a shared string whose guide has a bare `<phoneticPr fontId="1"/>`.
+std::vector<std::uint8_t> BarePhoneticPrBook() {
+  return SharedStringBook("<t>東京</t><rPh sb=\"0\" eb=\"2\"><t>トウキョウ</t></rPh><phoneticPr fontId=\"1\"/>");
 }
 
 std::string SavedSharedStrings(fm_workbook_t* wb) {
@@ -683,6 +687,24 @@ TEST(FormulonCApiPhoneticRecord, BareElementReadsTheDefaultsAndSavesBare) {
   ASSERT_EQ(fm_sheet_set_cell_phonetic_properties(wb.handle, 0, 0, 0, &read), 0) << fm_get_last_error_message();
   EXPECT_NE(SavedSharedStrings(wb.handle).find(
                 "</rPh><phoneticPr fontId=\"1\" type=\"fullwidthKatakana\" alignment=\"left\"/>"),
+            std::string::npos);
+}
+
+// An element stored with no reading is stated with its own values and saves as it was.
+TEST(FormulonCApiPhoneticRecord, ElementWithoutRunsIsStated) {
+  const std::vector<std::uint8_t> bytes =
+      SharedStringBook("<t>abc</t><phoneticPr fontId=\"1\" type=\"noConversion\"/>");
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), 0) << fm_get_last_error_message();
+  const fm_phonetic_properties_t read = ReadPhoneticProperties(wb.handle, 0);
+  EXPECT_EQ(read.stated, 1);
+  EXPECT_EQ(read.font_index, 1U);
+  EXPECT_EQ(read.type, FM_PHONETIC_TYPE_NO_CONVERSION);
+  EXPECT_EQ(read.alignment, FM_PHONETIC_ALIGNMENT_LEFT);
+  std::size_t runs = 1;
+  ASSERT_EQ(fm_sheet_get_cell_phonetic_run_count(wb.handle, 0, 0, 0, &runs), 0);
+  EXPECT_EQ(runs, 0U);
+  EXPECT_NE(SavedSharedStrings(wb.handle).find("abc</t><phoneticPr fontId=\"1\" type=\"noConversion\"/></si>"),
             std::string::npos);
 }
 

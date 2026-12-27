@@ -220,7 +220,7 @@ void EmitArrayFormulaRecord(std::vector<std::uint8_t>& dst, std::vector<std::uin
 /// two cells reading the same kanji differently need distinct entries.
 void EmitLiteralCellRecord(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, std::uint32_t col,
                            std::uint32_t xf_index, const Value& cached, const std::vector<PhoneticRun>& phonetic,
-                           PhoneticProperties phonetic_props, SharedStrings& sst) {
+                           PhoneticProperties phonetic_props, bool phonetic_present, SharedStrings& sst) {
   scratch.clear();
   std::vector<std::uint8_t>& p = scratch;
   EmitCellHeader(p, col, xf_index);
@@ -249,7 +249,7 @@ void EmitLiteralCellRecord(std::vector<std::uint8_t>& dst, std::vector<std::uint
     }
     case ValueKind::Text:
       type = XlsbRecordType::BrtCellIsst;
-      emit_u32(p, sst.intern(cached.as_text(), phonetic, phonetic_props));
+      emit_u32(p, sst.intern(cached.as_text(), phonetic, phonetic_props, phonetic_present));
       break;
     case ValueKind::Array:
     case ValueKind::Lambda:
@@ -298,7 +298,7 @@ Expected<void, Error> emit_cell(std::vector<std::uint8_t>& dst, std::vector<std:
         ++*downgraded_formula_count;
       }
       EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), cell.cached_value, cell.phonetic_runs,
-                            cell.phonetic_props, sst);
+                            cell.phonetic_props, cell.phonetic_present, sst);
       return Expected<void, Error>::Ok();
     }
     EmitFormulaCellRecord(dst, scratch, col, StyleWord(cell, xf_index), cell.cached_value, formula_or.value(),
@@ -307,7 +307,7 @@ Expected<void, Error> emit_cell(std::vector<std::uint8_t>& dst, std::vector<std:
   }
 
   EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), cell.cached_value, cell.phonetic_runs,
-                        cell.phonetic_props, sst);
+                        cell.phonetic_props, cell.phonetic_present, sst);
   return Expected<void, Error>::Ok();
 }
 
@@ -359,7 +359,7 @@ Expected<void, Error> emit_array_anchor(std::vector<std::uint8_t>& dst, std::vec
       *downgraded_to_literal = true;
     }
     EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), anchor_value, cell.phonetic_runs,
-                          cell.phonetic_props, sst);
+                          cell.phonetic_props, cell.phonetic_present, sst);
     return Expected<void, Error>::Ok();
   }
   // The anchor's own cell record is a PtgExp shell typed by the spilled
@@ -399,7 +399,7 @@ void emit_data_table_anchor(std::vector<std::uint8_t>& dst, std::vector<std::uin
   // A blank result reads as 0 in a data table, and the grammar has no blank anchor.
   const Value scalar = v.is_number() || v.is_boolean() || v.is_error() ? v : Value::number(0.0);
   EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), scalar, cell.phonetic_runs, cell.phonetic_props,
-                        sst);
+                        cell.phonetic_present, sst);
 }
 
 void emit_array_phantom(std::vector<std::uint8_t>& dst, std::vector<std::uint8_t>& scratch, std::uint32_t col,

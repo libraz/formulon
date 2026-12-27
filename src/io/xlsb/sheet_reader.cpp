@@ -1187,7 +1187,8 @@ SheetDecodeState DecodeMacroSheetValues(const std::vector<std::uint8_t>& body, s
 
 std::vector<PassthroughSharedString> RecordSheetSharedStrings(const std::vector<std::uint8_t>& body,
                                                               const SharedStringTable& sst) {
-  PassthroughSharedStringRecorder recorder(sst.entries, sst.phonetic_for_entries, sst.phonetic_props_for_entries);
+  PassthroughSharedStringRecorder recorder(sst.entries, sst.phonetic_for_entries, sst.phonetic_props_for_entries,
+                                           sst.phonetic_pr_present_for_entries);
   ByteSpan cursor{body.data(), body.size()};
   while (cursor.size > 0) {
     auto rec = read_record(cursor);

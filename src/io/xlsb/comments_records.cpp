@@ -171,7 +171,7 @@ Expected<std::vector<std::uint8_t>, Error> write_comments_bin(std::vector<CellCo
       }
     }
     payload.clear();
-    emit_rich_str(payload, note.text, runs, {}, PhoneticProperties{});
+    emit_rich_str(payload, note.text, runs, {}, PhoneticProperties{}, /*phonetic_present=*/false);
     emit_record(out, kBrtCommentText, payload);
     emit_empty_record(out, kBrtEndComment);
   }

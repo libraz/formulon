@@ -156,9 +156,11 @@ void AppendErrorCellXml(std::string& out, std::string_view addr, ErrorCode code,
 // emitted as stored rather than merged into one whole-string block:
 // PHONETIC leaves the text outside every span in place, so a merged
 // block would read kana over characters it does not cover.
+// `phonetic_present` writes `<phoneticPr>` even when there is no run.
 void AppendLiteralCellBody(std::string& out, const Value& literal, const std::vector<PhoneticRun>& phonetic,
-                           PhoneticProperties phonetic_props, const SharedStrings* shared_strings,
-                           std::uint32_t xf_index, bool show_phonetic, std::uint32_t vm) {
+                           PhoneticProperties phonetic_props, bool phonetic_present,
+                           const SharedStrings* shared_strings, std::uint32_t xf_index, bool show_phonetic,
+                           std::uint32_t vm) {
   const Value value = stored_cell_value(literal);
   out.push_back('"');
   AppendStyleAttr(out, xf_index, false, show_phonetic);
@@ -177,14 +179,14 @@ void AppendLiteralCellBody(std::string& out, const Value& literal, const std::ve
   if (value.is_text()) {
     if (shared_strings != nullptr) {
       out.append(" t=\"s\"><v>");
-      out.append(std::to_string(shared_strings->index_of(value.as_text(), phonetic, phonetic_props)));
+      out.append(std::to_string(shared_strings->index_of(value.as_text(), phonetic, phonetic_props, phonetic_present)));
       out.append("</v></c>");
       return;
     }
     out.append(" t=\"inlineStr\"><is><t xml:space=\"preserve\">");
     AppendXmlEscaped(out, value.as_text());
     out.append("</t>");
-    append_phonetic_runs(out, phonetic, phonetic_props);
+    append_phonetic_runs(out, phonetic, phonetic_props, phonetic_present);
     out.append("</is></c>");
     return;
   }
@@ -626,8 +628,8 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
   // through the inline-string block, spans intact.
   out.append("<c r=\"");
   out.append(addr);
-  AppendLiteralCellBody(out, cell.cached_value, cell.phonetic_runs, cell.phonetic_props, shared_strings, xf,
-                        cell.show_phonetic, vm);
+  AppendLiteralCellBody(out, cell.cached_value, cell.phonetic_runs, cell.phonetic_props, cell.phonetic_present,
+                        shared_strings, xf, cell.show_phonetic, vm);
   return true;
 }
 

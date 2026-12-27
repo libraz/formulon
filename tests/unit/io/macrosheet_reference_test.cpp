@@ -332,9 +332,9 @@ TEST(MacroSheetReference, SharedStringsSkipReservedSlots) {
   table.reserve(3U);
   table.reserve(4294967295U);
   EXPECT_TRUE(table.empty());
-  EXPECT_EQ(table.intern("a", {}, {}), 2U);
-  EXPECT_EQ(table.intern("b", {}, {}), 4U);
-  EXPECT_EQ(table.intern("a", {}, {}), 2U);
+  EXPECT_EQ(table.intern("a", {}, {}, false), 2U);
+  EXPECT_EQ(table.intern("b", {}, {}, false), 4U);
+  EXPECT_EQ(table.intern("a", {}, {}, false), 2U);
   ASSERT_EQ(table.entries().size(), 5U);
   EXPECT_EQ(table.entries()[0].text, "");
   EXPECT_EQ(table.entries()[1].text, "");
