@@ -935,5 +935,33 @@ TEST_F(PivotCalculated, ACalculatedItemSortsByItsValue) {
   EXPECT_EQ(RowLabels(Evaluate(table, cache_)), (std::vector<std::string>{"X", "South", "North", "East"}));
 }
 
+// Spread = (Amt-200)*(Amt-200) over each region's Sums: North 100, East 16900, South 22500.
+TEST_F(PivotCalculated, AFieldSortsByACalculatedFieldsValues) {
+  for (const bool ascending : {true, false}) {
+    PivotTable table = BuildTable();
+    ASSERT_TRUE(static_cast<bool>(add_calculated_field(cache_, {&table}, "Spread", "(Amt-200)*(Amt-200)", host_)));
+    table.mutable_data_fields().push_back(DataField("Sum of Spread", 4));
+    PivotField& region = table.mutable_fields()[kRegion];
+    region.sort.manual = false;
+    region.sort.ascending = ascending;
+    region.sort.by_field = "Sum of Spread";
+    const std::vector<std::string> expected = ascending ? std::vector<std::string>{"North", "East", "South"}
+                                                        : std::vector<std::string>{"South", "East", "North"};
+    EXPECT_EQ(RowLabels(Evaluate(table, cache_)), expected) << ascending;
+    cache_ = BuildCache();
+  }
+}
+
+TEST_F(PivotCalculated, ASortByAPlainDataFieldBesideACalculatedFieldKeepsItsOrder) {
+  PivotTable table = BuildTable();
+  ASSERT_TRUE(static_cast<bool>(add_calculated_field(cache_, {&table}, "Spread", "(Amt-200)*(Amt-200)", host_)));
+  table.mutable_data_fields().push_back(DataField("Sum of Spread", 4));
+  PivotField& region = table.mutable_fields()[kRegion];
+  region.sort.manual = false;
+  region.sort.ascending = false;
+  region.sort.by_field = "Sum of Amt";
+  EXPECT_EQ(RowLabels(Evaluate(table, cache_)), (std::vector<std::string>{"South", "North", "East"}));
+}
+
 }  // namespace
 }  // namespace formulon::pivot

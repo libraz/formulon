@@ -106,8 +106,8 @@ inline constexpr std::uint16_t kShortDateNumFmtId = 14U;
 struct HierLevel {
   std::uint32_t field_index;  ///< Index into `PivotTable::fields()`.
   bool ascending;             ///< False reverses this field's item order.
-  std::optional<std::uint32_t> value_sort_field;
-  std::optional<Aggregation> value_sort_aggregation;
+  /// Data-field slot whose value orders this field's items; unset orders them by label.
+  std::optional<std::size_t> value_sort_slot;
   /// Non-null when this field's `SortSpec::manual` is set: maps each
   /// `<items>`-enumerated cache value to its document position, so
   /// `ordered_children` can sort siblings by authored order instead of
@@ -153,7 +153,7 @@ inline std::vector<OrderedHierarchyChild> ordered_children(HierNode& tree, const
     entries.push_back({&key, &child, std::nullopt});
   }
   const bool ascending = depth >= levels.size() || levels[depth].ascending;
-  const bool sort_by_value = depth < levels.size() && levels[depth].value_sort_field.has_value();
+  const bool sort_by_value = depth < levels.size() && levels[depth].value_sort_slot.has_value();
   const ManualOrder* manual_order = depth < levels.size() ? levels[depth].manual_order : nullptr;
 
   // Map order is HierarchyKeyLess with unique keys, so descending is its reverse.

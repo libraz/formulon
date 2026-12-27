@@ -64,12 +64,8 @@
 namespace formulon::pivot {
 namespace {
 
-struct ValueSortSpec {
-  std::uint32_t field_index;
-  Aggregation aggregation;
-};
-
-std::optional<ValueSortSpec> resolve_value_sort(const PivotTable& table, std::uint32_t pivot_field_index) {
+/// The data-field slot a value sort on field `pivot_field_index` orders its items by.
+std::optional<std::size_t> resolve_value_sort(const PivotTable& table, std::uint32_t pivot_field_index) {
   if (pivot_field_index >= table.fields().size()) {
     return std::nullopt;
   }
@@ -77,12 +73,7 @@ std::optional<ValueSortSpec> resolve_value_sort(const PivotTable& table, std::ui
   if (by_field.empty()) {
     return std::nullopt;
   }
-  const std::optional<std::size_t> index = find_value_sort_data_field(table, by_field);
-  if (!index.has_value()) {
-    return std::nullopt;
-  }
-  const PivotDataField& data_field = table.data_fields()[*index];
-  return ValueSortSpec{data_field.field_index, data_field.aggregation};
+  return find_value_sort_data_field(table, by_field);
 }
 
 /// Whether the field carries `multipleItemSelectionAllowed="1"` (Excel's "Select Multiple Items").
@@ -258,11 +249,7 @@ class LevelBuilder {
   HierLevel level_for(std::uint32_t fi) {
     const bool manual = fi < table_.fields().size() && table_.fields()[fi].sort.manual;
     const bool ascending = fi >= table_.fields().size() || table_.fields()[fi].sort.ascending;
-    const std::optional<ValueSortSpec> value_sort = resolve_value_sort(source_, fi);
-    HierLevel level{fi, ascending,
-                    value_sort.has_value() ? std::optional<std::uint32_t>(value_sort->field_index) : std::nullopt,
-                    value_sort.has_value() ? std::optional<Aggregation>(value_sort->aggregation) : std::nullopt,
-                    manual ? manual_order_for(fi) : nullptr};
+    HierLevel level{fi, ascending, resolve_value_sort(source_, fi), manual ? manual_order_for(fi) : nullptr};
     level.captions = captions_for(fi);
     level.show_detail = details_for(fi);
     if (fi < cache_.fields().size() && has_group_items(cache_.fields()[fi])) {
@@ -447,9 +434,9 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
 }
 
 /// Populates the value-sort keys of both hierarchies.
-void assign_hierarchy_value_sort_keys(const PivotCache& cache, const CalculatedPlan& plan, HierNode& row_tree,
-                                      const std::vector<HierLevel>& row_levels, HierNode& col_tree,
-                                      const std::vector<HierLevel>& col_levels) {
+void assign_hierarchy_value_sort_keys(const PivotTable& table, const PivotCache& cache, const CalculatedPlan& plan,
+                                      HierNode& row_tree, const std::vector<HierLevel>& row_levels, HierNode& col_tree,
+                                      const std::vector<HierLevel>& col_levels, PivotResult& result) {
   // A non-empty SortSpec::by_field orders siblings by the aggregate of the
   // named value field rather than by their display labels. Populate those
   // keys before finalising either hierarchy so leaf indices, values, and the
@@ -460,12 +447,17 @@ void assign_hierarchy_value_sort_keys(const PivotCache& cache, const CalculatedP
       return;
     }
     const HierLevel& level = levels[depth];
-    const bool by_value = level.value_sort_field.has_value() && level.value_sort_aggregation.has_value();
+    const std::optional<std::size_t> slot = level.value_sort_slot;
+    const bool by_value = slot.has_value();
     std::map<Value, Value, ValueLess> real_keys;
     for (auto& [key, child] : node.children) {
       if (by_value && !child.calculated) {
-        child.value_sort_key = apply_record_aggregation(*level.value_sort_aggregation, cache, child.record_indices,
-                                                        *level.value_sort_field);
+        // An item sorts by the value its row or column shows, a calculated field's included.
+        const std::vector<std::size_t>& records = child.record_indices;
+        child.value_sort_key = group_slot_value(table, plan, *slot, result, [&](std::size_t j) {
+          const PivotDataField& df = table.data_fields()[j];
+          return apply_record_aggregation(df.aggregation, cache, records, df.field_index);
+        });
         real_keys.emplace(key.value, *child.value_sort_key);
       }
       self(self, child, levels, depth + 1U);
@@ -841,9 +833,9 @@ Expected<PivotResult, Error> evaluate_table(const PivotTable& table, const Pivot
 
   add_recordless_items(table, cache, options, resolved_env, record_filter, surviving, row_tree, row_levels, col_tree,
                        col_levels);
-  assign_hierarchy_value_sort_keys(cache, plan, row_tree, row_levels, col_tree, col_levels);
-
   PivotResult result;
+  assign_hierarchy_value_sort_keys(table, cache, plan, row_tree, row_levels, col_tree, col_levels, result);
+
   std::vector<HierNode*> row_leaves;
   std::vector<HierNode*> col_leaves;
   finalize_axes(table, cache, options, row_tree, row_levels, col_tree, col_levels, row_leaves, col_leaves, result);

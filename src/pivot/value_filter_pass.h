@@ -14,8 +14,29 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
+#include "value.h"
 
 namespace formulon::pivot {
+
+/// The value data-field `slot` of `table` shows for one group of a pivot axis. Each plain slot is
+/// `plain_slot(j)`; a calculated field then evaluates its formula over the hidden Sum slots. A plain
+/// `slot` reads only its own. Text results live in `result`.
+template <typename PlainSlot>
+Value group_slot_value(const PivotTable& table, const CalculatedPlan& plan, std::size_t slot, PivotResult& result,
+                       PlainSlot&& plain_slot) {
+  const std::vector<bool>& calculated = plan.calculated_slots();
+  if (slot >= calculated.size() || !calculated[slot]) {
+    return plain_slot(slot);
+  }
+  std::vector<Value> slots(table.data_fields().size(), Value::blank());
+  for (std::size_t j = 0; j < slots.size(); ++j) {
+    if (j >= calculated.size() || !calculated[j]) {
+      slots[j] = plain_slot(j);
+    }
+  }
+  plan.fill_field_slots(slots, result);
+  return slots[slot];
+}
 
 /// Applies every value-axis filter of `table` to `result`.
 ///

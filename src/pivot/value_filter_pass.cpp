@@ -191,23 +191,15 @@ struct ValueFilterState {
 // fold cannot rebuild. `cross` lists every standing cross leaf position.
 Value displayed_group_value(const ValueFilterState& state, bool row_axis, const std::vector<std::size_t>& positions,
                             const std::vector<std::size_t>& cross, const RecordIndexView& records, std::size_t slot) {
-  const PivotTable& table = state.table;
-  const std::vector<bool>& calculated = state.plan.calculated_slots();
-  std::vector<Value> slots(table.data_fields().size(), Value::blank());
-  for (std::size_t j = 0; j < slots.size(); ++j) {
-    if (j < calculated.size() && calculated[j]) {
-      continue;
-    }
-    const PivotDataField& df = table.data_fields()[j];
+  return group_slot_value(state.table, state.plan, slot, state.result, [&](std::size_t j) {
+    const PivotDataField& df = state.table.data_fields()[j];
     if (state.has_calculated_cells && aggregation_combines_cells(df.aggregation)) {
-      slots[j] =
-          fold_leaf_cells(df.aggregation, state.result, row_axis ? positions : cross, row_axis ? cross : positions, j);
-    } else if (!records.empty()) {
-      slots[j] = apply_record_aggregation(df.aggregation, state.cache, records, df.field_index);
+      return fold_leaf_cells(df.aggregation, state.result, row_axis ? positions : cross, row_axis ? cross : positions,
+                             j);
     }
-  }
-  state.plan.fill_field_slots(slots, state.result);
-  return slots[slot];
+    return records.empty() ? Value::blank()
+                           : apply_record_aggregation(df.aggregation, state.cache, records, df.field_index);
+  });
 }
 
 // Applies the value filter `f` to the leaves of `axis`, pruning the items of

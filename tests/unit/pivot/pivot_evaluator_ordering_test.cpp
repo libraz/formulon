@@ -136,8 +136,8 @@ TEST(HierarchyBuilder, StoresRecordIndicesOnlyForValueSortedLevels) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   PivotCache cache = build_basic_cache();
   const std::vector<HierLevel> levels = {
-      HierLevel{0U, true, std::nullopt, std::nullopt, nullptr},
-      HierLevel{1U, true, std::optional<std::uint32_t>(2U), std::optional<Aggregation>(Aggregation::Sum), nullptr},
+      HierLevel{0U, true, std::nullopt, nullptr},
+      HierLevel{1U, true, std::optional<std::size_t>(0U), nullptr},
   };
   HierNode tree;
   for (std::size_t i = 0; i < cache.records().size(); ++i) {
@@ -173,8 +173,8 @@ TEST(HierarchyBuilder, SharedAndInlineCellsThatCollateEqualShareOneNode) {
   add(Value::number(2.0), true, Value::number(0.0), true);       // shared "ABC", another position
   add(Value::number(1.0), true, Value::number(0.0), true);       // shared "North"
   const std::vector<HierLevel> levels = {
-      HierLevel{0U, true, std::nullopt, std::nullopt, nullptr},
-      HierLevel{1U, true, std::nullopt, std::nullopt, nullptr},
+      HierLevel{0U, true, std::nullopt, nullptr},
+      HierLevel{1U, true, std::nullopt, nullptr},
   };
   for (const std::vector<std::size_t>& order :
        {std::vector<std::size_t>{0U, 1U, 2U, 0U, 1U, 3U}, std::vector<std::size_t>{1U, 0U, 2U, 1U, 0U, 3U}}) {
