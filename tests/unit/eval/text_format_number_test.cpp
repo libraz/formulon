@@ -1466,6 +1466,21 @@ TEST(NumberFormatStoredDate, SeparatorsFollowTheLocale) {
   EXPECT_EQ(render(ExcelLocale::kKoKR, 45366.0, "yyyy/m/d", FormatDialect::kLocalized), "2024/3/15");
 }
 
+TEST(NumberFormatNoIntegerPlaceholder, TheIntegerPartIsWrittenWhole) {
+  struct Case {
+    double value;
+    const char* format;
+    const char* expected;
+  };
+  const Case cases[] = {{12.3, ".00", "12.30"}, {-12.3, ".00", "-12.30"}, {0.5, ".00", ".50"},
+                        {0.0, ".00", ".00"},    {1.234, ".0%", "123.4%"}, {12.3, "\"x\".0", "x12.3"}};
+  for (const Case& c : cases) {
+    std::string out;
+    EXPECT_EQ(apply_format(c.value, c.format, out), FormatStatus::kOk) << c.format;
+    EXPECT_EQ(out, c.expected) << c.format;
+  }
+}
+
 }  // namespace
 }  // namespace text_format
 }  // namespace formulon

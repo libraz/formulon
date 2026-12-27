@@ -567,6 +567,12 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
         }
         break;
       case Tok::Point:
+        // Without an integer placeholder the integer part is written whole before the point (`.00` of 12.3 -> `12.30`).
+        if (n_int_tokens == 0 && !past_point && !in_exponent) {
+          for (char d : int_digits) {
+            emit_int_digit_char(d);
+          }
+        }
         if (frac_digits > 0 || !frac_digits_str.empty()) {
           result.push_back(facts.decimal_separator);
         }
