@@ -17,9 +17,7 @@
 //   * only `row_delimiter` -> M x 1 column
 //   * both -> M x N matrix
 //
-// Match mode is ASCII case folding (Excel's documented behaviour for the
-// modern text family — Unicode case folding is intentionally deferred
-// until the locale layer lands).
+// Match mode 1 compares under simple per-code-point case folding, as TEXTBEFORE and TEXTAFTER do.
 //
 // Empty-delimiter entries inside a delimiter array are filtered out
 // (matches Mac Excel: an `""` entry has no observable effect on the
@@ -59,7 +57,7 @@ class FunctionRegistry;
 ///   * `ignore_empty` — bool (optional, default FALSE). When TRUE, empty
 ///     tokens are dropped from each axis before padding.
 ///   * `match_mode` — `0` case-sensitive (default) or `1` case-insensitive
-///     ASCII (matches TEXTBEFORE / TEXTAFTER). Anything else -> `#VALUE!`.
+///     (matches TEXTBEFORE / TEXTAFTER). Anything else -> `#VALUE!`.
 ///   * `pad_with` — any value (optional, default `#N/A`). Used to fill
 ///     short rows when the column counts differ.
 ///

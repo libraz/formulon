@@ -14,6 +14,7 @@
 #include "eval/lazy_impls.h"
 #include "eval/omitted_arg.h"
 #include "eval/scalar_args.h"
+#include "eval/text_before_after_lazy.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -67,80 +68,19 @@ std::vector<std::string> extract_delimiters(const parser::AstNode& node, Arena& 
   return result;
 }
 
-// Splits `text` on any occurrence of any string in `needles`. Empty
-// needles are assumed already filtered out by the caller. When `needles`
-// is empty the function returns a single token containing all of `text`
-// (matches Excel: an effective-empty delimiter list at a level is a
-// no-op). Match precedence at a tied position is longest-needle-first. The
-// caller folds the needles once when match_mode=1; this helper only folds
-// each haystack when requested, and always slices the original text so the
-// output keeps its original casing and UTF-8 bytes.
-std::vector<std::string> split_by_any(std::string_view text, const std::vector<std::string>& needles,
-                                      bool fold_haystack) {
+// Splits `text` at every hit of `needles`, compared under simple case folding with `fold`; no needles leave one token.
+std::vector<std::string> split_by_any(std::string_view text, const std::vector<std::string>& needles, bool fold) {
   std::vector<std::string> tokens;
-  if (needles.empty()) {
-    tokens.emplace_back(text);
-    return tokens;
-  }
-
-  std::string folded;
-  std::string_view hay = text;
-  if (fold_haystack) {
-    folded = strings::to_ascii_lower(text);
-    hay = folded;
-  }
-
-  // The common scalar-delimiter path can use the string library's find loop;
-  // unlike the general path it does not inspect every byte against every
-  // delimiter. ASCII folding is byte-preserving, so offsets in `hay` are
-  // also valid offsets in the original `text`.
-  if (needles.size() == 1U) {
-    const std::string& needle = needles.front();
-    if (needle.empty()) {
-      tokens.emplace_back(text);
-      return tokens;
+  std::size_t start = 0;
+  std::size_t scan = 0;
+  if (!needles.empty()) {
+    for (std::size_t hit = next_delimiter_hit(text, needles, fold, scan); hit != std::string_view::npos;
+         hit = next_delimiter_hit(text, needles, fold, scan)) {
+      tokens.emplace_back(text.substr(start, hit - start));
+      start = scan;
     }
-    std::size_t token_start = 0;
-    std::size_t search_start = 0;
-    while (true) {
-      const std::size_t match = hay.find(needle, search_start);
-      if (match == std::string_view::npos) {
-        break;
-      }
-      tokens.emplace_back(text.substr(token_start, match - token_start));
-      token_start = match + needle.size();
-      search_start = token_start;
-    }
-    tokens.emplace_back(text.substr(token_start));
-    return tokens;
   }
-
-  std::size_t token_start = 0;
-  std::size_t i = 0;
-  while (i < text.size()) {
-    std::size_t best_match_len = 0;
-    for (const auto& needle : needles) {
-      if (needle.empty()) {
-        continue;
-      }
-      if (i + needle.size() > hay.size()) {
-        continue;
-      }
-      if (hay.compare(i, needle.size(), needle) == 0) {
-        if (needle.size() > best_match_len) {
-          best_match_len = needle.size();
-        }
-      }
-    }
-    if (best_match_len > 0) {
-      tokens.emplace_back(text.substr(token_start, i - token_start));
-      i += best_match_len;
-      token_start = i;
-      continue;
-    }
-    ++i;
-  }
-  tokens.emplace_back(text.substr(token_start));
+  tokens.emplace_back(text.substr(start));
   return tokens;
 }
 
@@ -228,7 +168,7 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
   const bool case_insensitive = match_mode == 1;
 
   Value pad = Value::error(ErrorCode::NA);
-  if (arity == 6U) {
+  if (call_arg_supplied(call, 5U)) {
     const Value pad_v = eval_node(call.as_call_arg(5), arena, registry, ctx);
     // An error pad fills the padded cells like any other value.
     if (pad_v.is_array()) {
@@ -245,19 +185,6 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // An empty source text is #VALUE! unless ignore_empty turns it into the empty-grid #CALC!.
   if (text.empty() && !ignore_empty) {
     return Value::error(ErrorCode::Value);
-  }
-
-  // Fold effective delimiters once after every argument has been evaluated.
-  // The folded strings keep their existing allocations; split_by_any can then
-  // reuse them for every row instead of rebuilding a folded needle list per
-  // invocation.
-  if (case_insensitive) {
-    for (auto& delimiter : col_delims) {
-      delimiter = strings::to_ascii_lower_owned(std::move(delimiter));
-    }
-    for (auto& delimiter : row_delims) {
-      delimiter = strings::to_ascii_lower_owned(std::move(delimiter));
-    }
   }
 
   // Split into rows first. When the row delimiter is omitted, we have a

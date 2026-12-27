@@ -11,6 +11,11 @@
 #ifndef FORMULON_EVAL_TEXT_BEFORE_AFTER_LAZY_H_
 #define FORMULON_EVAL_TEXT_BEFORE_AFTER_LAZY_H_
 
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <vector>
+
 #include "utils/arena.h"
 #include "value.h"
 
@@ -24,6 +29,11 @@ namespace eval {
 
 class EvalContext;
 class FunctionRegistry;
+
+/// Next hit of any of `needles` (none empty) in `hay` at or after `scan`, or npos; the longest needle at the earliest
+/// position wins and `scan` advances past it. With `fold`, code points compare under simple case folding.
+std::size_t next_delimiter_hit(std::string_view hay, const std::vector<std::string>& needles, bool fold,
+                               std::size_t& scan);
 
 /// `TEXTBEFORE`: the text before the selected delimiter hit.
 Value eval_textbefore_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,

@@ -382,6 +382,35 @@ TEST(BuiltinsTextSplit, SevenArgsRejected) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+TEST(BuiltinsTextSplit, OmittedPadIsNA) {
+  for (const char* src : {"=TEXTSPLIT(\"a,b;c\",\",\",\";\",,,)", "=TEXTSPLIT(\"a,b;c\",\",\",\";\")"}) {
+    const Value v = EvalSrc(src);
+    ASSERT_TRUE(v.is_array()) << src;
+    ASSERT_EQ(v.as_array_rows(), 2U) << src;
+    ASSERT_EQ(v.as_array_cols(), 2U) << src;
+    ASSERT_TRUE(v.as_array_cells()[3].is_error()) << src;
+    EXPECT_EQ(v.as_array_cells()[3].as_error(), ErrorCode::NA) << src;
+  }
+}
+
+TEST(BuiltinsTextSplit, CaseInsensitiveMatchFoldsBeyondAscii) {
+  for (const char* src : {"=TEXTSPLIT(\"x\u00C9y\",\"\u00E9\",,,1)", "=TEXTSPLIT(\"x\u03A3y\",{\"\u03C3\",\"q\"},,,1)",
+                          "=TEXTSPLIT(\"x\uFF21y\",\"\uFF41\",,,1)"}) {
+    const Value v = EvalSrc(src);
+    ASSERT_TRUE(v.is_array()) << src;
+    ASSERT_EQ(v.as_array_cols(), 2U) << src;
+    EXPECT_EQ(std::string(v.as_array_cells()[0].as_text()), "x") << src;
+    EXPECT_EQ(std::string(v.as_array_cells()[1].as_text()), "y") << src;
+  }
+}
+
+TEST(BuiltinsTextSplit, LongestDelimiterWinsAtOnePosition) {
+  const Value v = EvalSrc("=TEXTSPLIT(\"a--b-c\",{\"-\",\"--\"})");
+  ASSERT_TRUE(v.is_array());
+  ASSERT_EQ(v.as_array_cols(), 3U);
+  EXPECT_EQ(std::string(v.as_array_cells()[1].as_text()), "b");
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

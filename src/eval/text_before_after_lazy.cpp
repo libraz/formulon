@@ -82,31 +82,29 @@ std::size_t folded_match_end(std::string_view hay, std::size_t pos, std::string_
   return h;
 }
 
-// Next hit of any needle at or after `scan`, or npos; the longest needle at the earliest position wins and
-// `scan` advances past it. With `fold`, code points compare under simple case folding.
-std::size_t next_hit(std::string_view hay, const std::vector<std::string>& needles, bool fold, std::size_t& scan) {
+}  // namespace
+
+std::size_t next_delimiter_hit(std::string_view hay, const std::vector<std::string>& needles, bool fold,
+                               std::size_t& scan) {
   if (scan > hay.size()) {
     return std::string_view::npos;
   }
-  if (!fold) {
-    std::size_t best = std::string_view::npos;
-    std::size_t best_end = 0;
-    for (const std::string& needle : needles) {
-      const std::size_t pos = hay.find(needle, scan);
-      if (pos != std::string_view::npos && (pos < best || (pos == best && pos + needle.size() > best_end))) {
-        best = pos;
-        best_end = pos + needle.size();
-      }
+  if (!fold && needles.size() == 1U) {
+    const std::size_t pos = hay.find(needles.front(), scan);
+    if (pos != std::string_view::npos) {
+      scan = pos + needles.front().size();
     }
-    if (best != std::string_view::npos) {
-      scan = best_end;
-    }
-    return best;
+    return pos;
   }
   for (std::size_t pos = scan; pos < hay.size();) {
     std::size_t best_end = std::string_view::npos;
     for (const std::string& needle : needles) {
-      const std::size_t end = folded_match_end(hay, pos, needle);
+      std::size_t end = std::string_view::npos;
+      if (fold) {
+        end = folded_match_end(hay, pos, needle);
+      } else if (hay.compare(pos, needle.size(), needle) == 0) {
+        end = pos + needle.size();
+      }
       if (end != std::string_view::npos && (best_end == std::string_view::npos || end > best_end)) {
         best_end = end;
       }
@@ -121,6 +119,8 @@ std::size_t next_hit(std::string_view hay, const std::vector<std::string>& needl
   }
   return std::string_view::npos;
 }
+
+namespace {
 
 // Locates the `instance_num`th hit of `delims` in `text`. Sets `*out_err_value` on a malformed
 // argument; returns `{found=false}` when the instance does not exist.
@@ -147,8 +147,8 @@ TextMatchResult find_text_instance(std::string_view text, const DelimiterSet& de
     const std::size_t wanted = static_cast<std::size_t>(instance_num);
     std::size_t ordinal = 0;
     std::size_t scan = 0;
-    for (std::size_t pos = next_hit(text, needles, fold, scan); pos != std::string_view::npos;
-         pos = next_hit(text, needles, fold, scan)) {
+    for (std::size_t pos = next_delimiter_hit(text, needles, fold, scan); pos != std::string_view::npos;
+         pos = next_delimiter_hit(text, needles, fold, scan)) {
       ++ordinal;
       if (ordinal == wanted) {
         return TextMatchResult{true, pos, scan};
@@ -165,8 +165,8 @@ TextMatchResult find_text_instance(std::string_view text, const DelimiterSet& de
   if (wanted_from_end == 1u) {
     TextMatchResult last;
     std::size_t scan = 0;
-    for (std::size_t pos = next_hit(text, needles, fold, scan); pos != std::string_view::npos;
-         pos = next_hit(text, needles, fold, scan)) {
+    for (std::size_t pos = next_delimiter_hit(text, needles, fold, scan); pos != std::string_view::npos;
+         pos = next_delimiter_hit(text, needles, fold, scan)) {
       last = TextMatchResult{true, pos, scan};
     }
     return last.found ? last : (use_virtual_start ? TextMatchResult{true, 0u, 0u} : TextMatchResult{});
@@ -175,8 +175,8 @@ TextMatchResult find_text_instance(std::string_view text, const DelimiterSet& de
   // The forward hit windows, kept so a general negative instance reads them back without a second scan.
   std::vector<std::pair<std::size_t, std::size_t>> hits;
   std::size_t scan = 0;
-  for (std::size_t pos = next_hit(text, needles, fold, scan); pos != std::string_view::npos;
-       pos = next_hit(text, needles, fold, scan)) {
+  for (std::size_t pos = next_delimiter_hit(text, needles, fold, scan); pos != std::string_view::npos;
+       pos = next_delimiter_hit(text, needles, fold, scan)) {
     hits.emplace_back(pos, scan);
   }
   if (wanted_from_end <= hits.size()) {
