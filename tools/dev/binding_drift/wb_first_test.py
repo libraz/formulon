@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Dict, Set
+from typing import Dict
 
 from tools.dev.binding_drift.wb_first import check_wb_first
 
@@ -58,7 +58,7 @@ ENTRY = 'extern "C" fm_status_t fm_sheet_probe(const fm_workbook_t* wb, size_t s
 WB_GUARD = "  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {\n    return rc;\n  }\n"
 
 
-def run(body: str, files: Dict[str, str] = None, pending: Set[str] = frozenset()) -> list:
+def run(body: str, files: Dict[str, str] = None) -> list:
     with TemporaryDirectory() as tmp:
         parts = Path(tmp) / "parts"
         parts.mkdir()
@@ -67,7 +67,7 @@ def run(body: str, files: Dict[str, str] = None, pending: Set[str] = frozenset()
         (parts / "a.cpp").write_text(ENTRY % body, encoding="utf-8")
         for name, text in (files or {}).items():
             (parts / name).write_text(text, encoding="utf-8")
-        return check_wb_first(Path(tmp), set(pending))
+        return check_wb_first(Path(tmp))
 
 
 class WbFirstTest(unittest.TestCase):
@@ -158,14 +158,18 @@ class WbFirstTest(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("out->x", problems[0])
 
-    def test_pending_file_tolerates_its_failures(self) -> None:
-        combined = "  if (wb == nullptr || out == nullptr) {\n    return null_argument();\n  }\n"
-        self.assertEqual(run(combined, pending={"parts/a.cpp"}), [])
+    def test_unbraced_writes_before_wb_are_seen(self) -> None:
+        self.assertEqual(run("  if (out != nullptr) *out = 0;\n" + WB_GUARD), [])
+        for body in ("  if (sheet_index == 0) *out = 1;\n", "  if (sheet_index == 0) {\n  } else *out = 1;\n"):
+            problems = run(body + WB_GUARD)
+            self.assertEqual(len(problems), 1, body)
+            self.assertIn("writes through `out`", problems[0])
 
-    def test_pending_file_without_a_failure_must_be_dropped(self) -> None:
-        problems = run(WB_GUARD, pending={"parts/a.cpp"})
-        self.assertEqual(len(problems), 1)
-        self.assertIn("drop it", problems[0])
+    def test_compound_and_subscript_writes_before_wb_fail(self) -> None:
+        for write in ("*out += 1;", "*out |= 1;", "out[0] = 0;"):
+            problems = run(f"  if (out != nullptr) {{\n    {write}\n  }}\n" + WB_GUARD)
+            self.assertEqual(len(problems), 1, write)
+            self.assertIn("writes through `out`", problems[0])
 
 
 if __name__ == "__main__":

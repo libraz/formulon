@@ -44,6 +44,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula_text;
 using formulon::c_api::parts::empty_field;
@@ -174,8 +175,8 @@ fm_status_t freeze_header_values(formulon::Workbook& book, std::size_t sheet_ind
 
 extern "C" fm_status_t fm_sheet_get_table_count(const fm_workbook_t* wb, size_t sheet_index, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -189,8 +190,8 @@ extern "C" fm_status_t fm_sheet_get_table_count(const fm_workbook_t* wb, size_t 
 extern "C" fm_status_t fm_sheet_get_table_at(const fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                              fm_table_info_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -225,8 +226,8 @@ extern "C" fm_status_t fm_sheet_get_table_at(const fm_workbook_t* wb, size_t she
 extern "C" fm_status_t fm_workbook_get_table_index(const fm_workbook_t* wb, const char* name, int32_t* out_present,
                                                    size_t* out_sheet_index, size_t* out_table_index) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out_sheet_index == nullptr || out_table_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out_sheet_index, out_table_index}); rc != 0) {
+    return rc;
   }
   *out_present = 0;
   *out_sheet_index = 0;
@@ -250,8 +251,8 @@ extern "C" fm_status_t fm_workbook_get_table_index(const fm_workbook_t* wb, cons
 extern "C" fm_status_t fm_sheet_get_table_runtime_id(const fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                      uint32_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   std::size_t global = 0;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -271,8 +272,8 @@ extern "C" fm_status_t fm_sheet_get_table_runtime_id(const fm_workbook_t* wb, si
 extern "C" fm_status_t fm_workbook_resolve_table_runtime_id(const fm_workbook_t* wb, uint32_t id,
                                                             size_t* out_sheet_index, size_t* out_table_index) {
   clear_last_error();
-  if (wb == nullptr || out_sheet_index == nullptr || out_table_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_sheet_index, out_table_index}); rc != 0) {
+    return rc;
   }
   const auto& tables = wb->workbook().tables();
   // Zero is the id of a table nobody has asked about, so it names none.
@@ -361,8 +362,8 @@ static fm_status_t apply_add_table(formulon::Workbook& book, size_t sheet_index,
 extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index, const fm_table_spec_t* spec,
                                           size_t* out_table_index) {
   clear_last_error();
-  if (wb == nullptr || spec == nullptr || out_table_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {spec, out_table_index}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -498,8 +499,8 @@ extern "C" fm_status_t fm_sheet_get_table_column_index(const fm_workbook_t* wb, 
                                                        const char* name, int32_t* out_present,
                                                        size_t* out_column_index) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out_column_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out_column_index}); rc != 0) {
+    return rc;
   }
   *out_present = 0;
   *out_column_index = 0;
@@ -527,8 +528,8 @@ extern "C" fm_status_t fm_sheet_get_table_column_index(const fm_workbook_t* wb, 
 extern "C" fm_status_t fm_sheet_get_table_column_at(const fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                     size_t column_index, fm_table_column_info_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -569,8 +570,8 @@ extern "C" fm_status_t fm_sheet_get_table_column_at(const fm_workbook_t* wb, siz
 extern "C" fm_status_t fm_sheet_get_table_style_options(const fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                         int32_t* out_present, fm_table_style_options_t* out) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -611,8 +612,8 @@ fm_status_t check_toggle_patch(fm_patch_op_t op, int32_t value, const char* fiel
 extern "C" fm_status_t fm_sheet_update_table_style_options(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                            const fm_table_style_options_patch_t* patch) {
   clear_last_error();
-  if (wb == nullptr || patch == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {patch}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -689,8 +690,8 @@ extern "C" fm_status_t fm_sheet_update_table_style_options(fm_workbook_t* wb, si
 extern "C" fm_status_t fm_sheet_rename_table(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                              const char* name) {
   clear_last_error();
-  if (wb == nullptr || name == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {name}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -717,8 +718,8 @@ static fm_status_t apply_rename_table_column(formulon::Workbook& book, fm_workbo
 extern "C" fm_status_t fm_sheet_rename_table_column(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                     size_t column_index, const char* name, const char** out_name) {
   clear_last_error();
-  if (wb == nullptr || name == nullptr || out_name == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {name, out_name}); rc != 0) {
+    return rc;
   }
   formulon::Workbook& book = wb->workbook();
   std::size_t index = 0;
@@ -750,7 +751,7 @@ extern "C" fm_status_t fm_sheet_insert_table_rows(fm_workbook_t* wb, size_t shee
                                                   uint32_t first, uint32_t last) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   std::size_t index = 0;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
@@ -778,7 +779,7 @@ extern "C" fm_status_t fm_sheet_insert_table_columns(fm_workbook_t* wb, size_t s
                                                      uint32_t first, uint32_t last) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   std::size_t index = 0;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {

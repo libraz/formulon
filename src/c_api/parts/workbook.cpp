@@ -46,6 +46,7 @@ using formulon::c_api::parts::check_sheet_index;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_stored_name_body;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::copy_owned_bytes;
 using formulon::c_api::parts::display_formula_text;
@@ -215,8 +216,10 @@ fm_status_t begin_save(const fm_workbook_t* wb, std::int32_t format, uint8_t** o
       return rc;
     }
   }
-  if (wb == nullptr || !wb->wb.has_value() || out_bytes == nullptr || out_len == nullptr ||
-      out_diagnostics == nullptr) {
+  if (auto rc = check_wb_pointers(wb, {out_bytes, out_len, out_diagnostics}); rc != 0) {
+    return rc;
+  }
+  if (!wb->wb.has_value()) {
     return null_argument();
   }
   if (format != FM_WORKBOOK_FORMAT_XLSX && format != FM_WORKBOOK_FORMAT_XLSB) {
@@ -366,10 +369,12 @@ extern "C" fm_status_t fm_workbook_load(const uint8_t* bytes, size_t len, const 
 extern "C" fm_status_t fm_workbook_get_diagnostics(const fm_workbook_t* wb,
                                                    fm_read_diagnostics_info_t* out_diagnostics) {
   clear_last_error();
-  if (out_diagnostics == nullptr) {
-    return null_argument();
+  if (out_diagnostics != nullptr) {
+    if (auto rc = begin_record(out_diagnostics); rc != 0) {
+      return rc;
+    }
   }
-  if (auto rc = begin_record(out_diagnostics); rc != 0) {
+  if (auto rc = check_wb_pointers(wb, {out_diagnostics}); rc != 0) {
     return rc;
   }
   const std::uint32_t struct_size = out_diagnostics->struct_size;
@@ -383,7 +388,10 @@ extern "C" fm_status_t fm_workbook_get_diagnostics(const fm_workbook_t* wb,
 
 extern "C" fm_status_t fm_workbook_get_memory_usage(const fm_workbook_t* wb, size_t* out_bytes) {
   clear_last_error();
-  if (wb == nullptr || out_bytes == nullptr || !wb->wb.has_value()) {
+  if (auto rc = check_wb_pointers(wb, {out_bytes}); rc != 0) {
+    return rc;
+  }
+  if (!wb->wb.has_value()) {
     return null_argument();
   }
   *out_bytes = wb->wb->approximate_memory_bytes();
@@ -445,8 +453,8 @@ extern "C" void fm_buffer_destroy(uint8_t* bytes) {
 
 extern "C" fm_status_t fm_workbook_get_sheet_name(const fm_workbook_t* wb, size_t index, const char** out_utf8) {
   clear_last_error();
-  if (wb == nullptr || out_utf8 == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_utf8}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet_index(wb, index); rc != 0) {
     return rc;
@@ -460,8 +468,8 @@ extern "C" fm_status_t fm_workbook_get_sheet_name(const fm_workbook_t* wb, size_
 extern "C" fm_status_t fm_workbook_get_sheet_index(const fm_workbook_t* wb, const char* name, int32_t* out_present,
                                                    size_t* out_sheet_index) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out_sheet_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out_sheet_index}); rc != 0) {
+    return rc;
   }
   *out_present = 0;
   *out_sheet_index = 0;
@@ -482,8 +490,8 @@ extern "C" fm_status_t fm_workbook_get_sheet_index(const fm_workbook_t* wb, cons
 extern "C" fm_status_t fm_workbook_add_sheet(fm_workbook_t* wb, const char* utf8_name, size_t insert_before,
                                              size_t* out_index) {
   clear_last_error();
-  if (wb == nullptr || out_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_index}); rc != 0) {
+    return rc;
   }
   if (utf8_name != nullptr) {
     if (auto rc = check_utf8({utf8_name}); rc != 0) {
@@ -528,8 +536,8 @@ extern "C" fm_status_t fm_workbook_move_sheet(fm_workbook_t* wb, size_t from_ind
 extern "C" fm_status_t fm_workbook_copy_sheet(fm_workbook_t* wb, size_t source_index, size_t insert_before,
                                               const char* new_name, size_t* out_index) {
   clear_last_error();
-  if (wb == nullptr || out_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_index}); rc != 0) {
+    return rc;
   }
   std::optional<std::string> name;
   if (new_name != nullptr) {
@@ -553,8 +561,8 @@ extern "C" fm_status_t fm_workbook_copy_sheet(fm_workbook_t* wb, size_t source_i
 
 extern "C" fm_status_t fm_workbook_get_active_sheet(const fm_workbook_t* wb, size_t* out_index) {
   clear_last_error();
-  if (wb == nullptr || out_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_index}); rc != 0) {
+    return rc;
   }
   *out_index = wb->workbook().active_sheet();
   return 0;
@@ -597,8 +605,8 @@ extern "C" fm_status_t fm_workbook_remove_sheet(fm_workbook_t* wb, size_t index)
 
 extern "C" fm_status_t fm_workbook_rename_sheet(fm_workbook_t* wb, size_t index, const char* new_name) {
   clear_last_error();
-  if (wb == nullptr || new_name == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {new_name}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({new_name}); rc != 0) {
     return rc;
@@ -691,8 +699,8 @@ fm_status_t apply_remove_defined_name(fm_workbook_t* wb, const char* name, std::
 
 extern "C" fm_status_t fm_workbook_set_defined_name(fm_workbook_t* wb, const fm_defined_name_t* input) {
   clear_last_error();
-  if (wb == nullptr || input == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {input}); rc != 0) {
+    return rc;
   }
   std::string stored;
   if (auto rc = check_defined_name_input(wb, input, &stored); rc != 0) {
@@ -709,8 +717,8 @@ extern "C" fm_status_t fm_workbook_set_defined_name(fm_workbook_t* wb, const fm_
 extern "C" fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t* wb, const fm_defined_name_t* input,
                                                             const char** out_name, int32_t* out_local_sheet_id) {
   clear_last_error();
-  if (wb == nullptr || input == nullptr || out_name == nullptr || out_local_sheet_id == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {input, out_name, out_local_sheet_id}); rc != 0) {
+    return rc;
   }
   std::string stored;
   if (auto rc = check_defined_name_input(wb, input, &stored); rc != 0) {
@@ -728,7 +736,7 @@ extern "C" fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t*
 extern "C" fm_status_t fm_sheet_insert_rows(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -747,7 +755,7 @@ extern "C" fm_status_t fm_sheet_insert_rows(fm_workbook_t* wb, size_t sheet_inde
 extern "C" fm_status_t fm_sheet_delete_rows(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -766,7 +774,7 @@ extern "C" fm_status_t fm_sheet_delete_rows(fm_workbook_t* wb, size_t sheet_inde
 extern "C" fm_status_t fm_sheet_insert_columns(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -785,7 +793,7 @@ extern "C" fm_status_t fm_sheet_insert_columns(fm_workbook_t* wb, size_t sheet_i
 extern "C" fm_status_t fm_sheet_delete_columns(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last) {
   clear_last_error();
   if (wb == nullptr) {
-    return null_argument();
+    return null_argument("wb");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -804,8 +812,8 @@ extern "C" fm_status_t fm_sheet_delete_columns(fm_workbook_t* wb, size_t sheet_i
 extern "C" fm_status_t fm_sheet_insert_cells(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                              int32_t shift) {
   clear_last_error();
-  if (wb == nullptr || range == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {range}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -824,8 +832,8 @@ extern "C" fm_status_t fm_sheet_insert_cells(fm_workbook_t* wb, size_t sheet_ind
 extern "C" fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                              int32_t shift) {
   clear_last_error();
-  if (wb == nullptr || range == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {range}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -850,8 +858,8 @@ extern "C" fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_ind
 
 extern "C" fm_status_t fm_workbook_get_defined_name_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   *out_count = wb->workbook().defined_names().size();
   return 0;
@@ -859,8 +867,8 @@ extern "C" fm_status_t fm_workbook_get_defined_name_count(const fm_workbook_t* w
 
 extern "C" fm_status_t fm_workbook_get_defined_name_at(const fm_workbook_t* wb, size_t idx, fm_defined_name_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   const auto& names = wb->workbook().defined_names();
   if (auto rc = check_index(idx, names.size(), "index"); rc != 0) {
@@ -893,8 +901,8 @@ std::size_t find_defined_name_index(const fm_workbook_t* wb, const char* name_in
 extern "C" fm_status_t fm_workbook_get_defined_name(const fm_workbook_t* wb, const char* name, int32_t local_sheet_id,
                                                     int32_t* out_present, fm_defined_name_t* out) {
   clear_last_error();
-  if (wb == nullptr || name == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {name, out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
@@ -919,8 +927,8 @@ extern "C" fm_status_t fm_workbook_get_defined_name(const fm_workbook_t* wb, con
 
 extern "C" fm_status_t fm_workbook_remove_defined_name(fm_workbook_t* wb, const char* name, int32_t local_sheet_id) {
   clear_last_error();
-  if (wb == nullptr || name == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {name}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
@@ -942,8 +950,8 @@ extern "C" fm_status_t fm_workbook_remove_defined_name(fm_workbook_t* wb, const 
 
 extern "C" fm_status_t fm_workbook_get_passthrough_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   const auto& parts = wb->workbook().passthrough_parts();
   *out_count = static_cast<std::size_t>(std::count_if(
@@ -953,8 +961,8 @@ extern "C" fm_status_t fm_workbook_get_passthrough_count(const fm_workbook_t* wb
 
 extern "C" fm_status_t fm_workbook_get_passthrough_at(const fm_workbook_t* wb, size_t idx, const char** out_path) {
   clear_last_error();
-  if (wb == nullptr || out_path == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_path}); rc != 0) {
+    return rc;
   }
   const auto& parts = wb->workbook().passthrough_parts();
   std::size_t listed = 0;
@@ -973,8 +981,8 @@ extern "C" fm_status_t fm_workbook_get_passthrough_at(const fm_workbook_t* wb, s
 
 extern "C" fm_status_t fm_workbook_has_passthrough(const fm_workbook_t* wb, const char* path, int32_t* out_present) {
   clear_last_error();
-  if (wb == nullptr || path == nullptr || out_present == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {path, out_present}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({path}); rc != 0) {
     return rc;

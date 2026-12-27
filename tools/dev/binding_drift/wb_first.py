@@ -18,30 +18,17 @@ on failure is cleared even when `wb` is NULL. Any other write through a paramete
 
 Every argument of `check_wb_pointers` is evaluated before any of them is tested, so none may reach through a pointer
 (`p->x`, `p.x`, `*p`, `p[i]`): a member of a record is tested after the record pointer, in its own guard.
-
-`_PENDING_FILES` names the parts whose entry points are not checked yet. A listed part with no failing entry point is
-itself a failure, so the set can only shrink; once it is empty it goes.
 """
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from .surface_files import REPO_ROOT
 
 _C_API_DIR = REPO_ROOT / "src" / "c_api"
-_PENDING_FILES = frozenset(
-    {
-        "parts/workbook.cpp",
-        "parts/styles.cpp",
-        "parts/styles_mutate.cpp",
-        "parts/tables.cpp",
-        "parts/table_styles.cpp",
-        "parts/table_update.cpp",
-    }
-)
 _KEYWORDS = frozenset(
     {"if", "for", "while", "switch", "return", "sizeof", "static_cast", "reinterpret_cast", "const_cast", "catch"}
 )
@@ -50,7 +37,12 @@ _CALL_RE = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 _REFUSAL_RE = re.compile(r"\bnull_argument\s*\(|\bkBindingNullPointer\b")
 _GUARD_CALL_RE = re.compile(r"\bcheck_wb_pointers\s*\(")
 _PLAIN_POINTER_RE = re.compile(r"^[A-Za-z_]\w*$")
-_WRITE_RE = re.compile(r"(?:(?<=[;{}])|^)\s*(?:\*\s*(\w+)|(\w+)\s*->\s*\w+)\s*=(?!=)\s*([^;]*);")
+# A statement storing through a parameter: `*p`, `p->m` or `p[i]` as the target of `=` or a compound assignment,
+# after a statement boundary, an unbraced `if (...)`/`for (...)` head or `else`.
+_WRITE_RE = re.compile(
+    r"(?:(?<=[;{})])|(?<=\belse)|^)\s*(?:\*\s*(\w+)|(\w+)\s*->\s*\w+|(\w+)\s*\[[^\];]*\])"
+    r"\s*((?:<<|>>|[-+*/%&|^])?=)(?!=)\s*([^;]*);"
+)
 _RESET_VALUE_RE = re.compile(r"^(?:nullptr|0[uU]?|false|FM_[A-Z0-9_]+|\w*\{\})$")
 
 
@@ -201,10 +193,14 @@ def _normalize(cond: str) -> str:
     return cond
 
 
+def _write_target(m: re.Match) -> str:
+    return m.group(1) or m.group(2) or m.group(3)
+
+
 def _is_out_reset(body: str, m: re.Match) -> bool:
     """True for `*p = <literal>;` directly under `if (p != nullptr)`."""
     target = m.group(1)
-    if target is None or not _RESET_VALUE_RE.match(re.sub(r"\s+", "", m.group(3))):
+    if target is None or m.group(4) != "=" or not _RESET_VALUE_RE.match(re.sub(r"\s+", "", m.group(5))):
         return False
     cond = _enclosing_condition(body, m.start(1))
     return cond is not None and _normalize(cond) in (f"{target}!=nullptr", f"nullptr!={target}", target)
@@ -233,7 +229,7 @@ class Analyzer:
         for m in _REFUSAL_RE.finditer(body):
             events.append((m.start(), "refusal", m))
         for m in _WRITE_RE.finditer(body):
-            if (m.group(1) or m.group(2)) in d.params and not _REFUSAL_RE.search(m.group(3)):
+            if _write_target(m) in d.params and not _REFUSAL_RE.search(m.group(5)):
                 events.append((m.start(), "write", m))
         for m in _CALL_RE.finditer(body):
             name = m.group(1)
@@ -246,7 +242,7 @@ class Analyzer:
                 return self._judge_refusal(body, raw, pos, m, param)
             if kind == "write":
                 if param is not None and not _is_out_reset(body, m):
-                    target = m.group(1) or m.group(2)
+                    target = _write_target(m)
                     guard = f"`if ({target} != nullptr)`"
                     return f"writes through `{target}` before wb is checked, outside an {guard} reset"
                 continue
@@ -330,15 +326,9 @@ def guard_argument_problems(c_api_dir: Path = _C_API_DIR) -> List[str]:
     return problems
 
 
-def check_wb_first(c_api_dir: Path = _C_API_DIR, pending: Set[str] = _PENDING_FILES) -> List[str]:
-    """One problem per entry point that does not refuse a NULL wb first and by name, outside the pending parts."""
+def check_wb_first(c_api_dir: Path = _C_API_DIR) -> List[str]:
+    """One problem per entry point that does not refuse a NULL wb first and by name."""
     problems: List[str] = guard_argument_problems(c_api_dir)
-    failing_files: Set[str] = set()
     for name, path, line, reason in wb_first_failures(c_api_dir):
-        failing_files.add(path)
-        if path in pending:
-            continue
         problems.append(f"wb-first: {name} (src/c_api/{path}:{line}) {reason}")
-    for path in sorted(pending - failing_files):
-        problems.append(f"wb-first: src/c_api/{path} is pending but every entry point in it names wb first; drop it")
     return problems

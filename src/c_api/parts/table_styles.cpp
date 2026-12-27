@@ -28,6 +28,7 @@ using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
@@ -114,8 +115,8 @@ fm_status_t check_default_style_kind(const formulon::Workbook& book, formulon::S
 
 extern "C" fm_status_t fm_workbook_get_table_style_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   *out_count = wb->workbook().styles().table_styles.styles.size();
   return 0;
@@ -123,8 +124,8 @@ extern "C" fm_status_t fm_workbook_get_table_style_count(const fm_workbook_t* wb
 
 extern "C" fm_status_t fm_workbook_get_table_style_at(const fm_workbook_t* wb, size_t index, fm_table_style_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
@@ -160,8 +161,8 @@ extern "C" fm_status_t fm_workbook_get_table_style_at(const fm_workbook_t* wb, s
 extern "C" fm_status_t fm_workbook_get_table_style(const fm_workbook_t* wb, const char* name, int32_t* out_present,
                                                    fm_table_style_t* out) {
   clear_last_error();
-  if (wb == nullptr || name == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {name, out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
@@ -181,8 +182,10 @@ extern "C" fm_status_t fm_workbook_get_table_style(const fm_workbook_t* wb, cons
 
 extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_table_style_t* style) {
   clear_last_error();
-  if (wb == nullptr || style == nullptr || style->name == nullptr ||
-      (style->element_count != 0U && style->elements == nullptr)) {
+  if (auto rc = check_wb_pointers(wb, {style}); rc != 0) {
+    return rc;
+  }
+  if (style->name == nullptr || (style->element_count != 0U && style->elements == nullptr)) {
     return null_argument();
   }
   if (auto rc = check_record_size(*style); rc != 0) {
@@ -270,8 +273,8 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
 
 extern "C" fm_status_t fm_workbook_remove_table_style(fm_workbook_t* wb, const char* name) {
   clear_last_error();
-  if (wb == nullptr || name == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {name}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
@@ -281,8 +284,8 @@ extern "C" fm_status_t fm_workbook_remove_table_style(fm_workbook_t* wb, const c
 
 extern "C" fm_status_t fm_workbook_get_table_style_defaults(const fm_workbook_t* wb, fm_table_style_defaults_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = begin_record(out); rc != 0) {
     return rc;
@@ -296,8 +299,8 @@ extern "C" fm_status_t fm_workbook_get_table_style_defaults(const fm_workbook_t*
 extern "C" fm_status_t fm_workbook_update_table_style_defaults(fm_workbook_t* wb,
                                                                const fm_table_style_defaults_patch_t* patch) {
   clear_last_error();
-  if (wb == nullptr || patch == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {patch}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*patch); rc != 0) {
     return rc;

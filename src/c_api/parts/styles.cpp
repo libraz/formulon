@@ -34,6 +34,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_area;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_utf8;
+using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
@@ -47,8 +48,8 @@ using formulon::c_api::parts::SheetUse;
 extern "C" fm_status_t fm_sheet_get_cell_xf_index(const fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                   uint32_t col, int32_t* out_present, uint32_t* out_xf_index) {
   clear_last_error();
-  if (out_present == nullptr || out_xf_index == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out_xf_index}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
     return rc;
@@ -82,6 +83,9 @@ extern "C" fm_status_t fm_sheet_reset_cell_xf_index(fm_workbook_t* wb, size_t sh
 extern "C" fm_status_t fm_sheet_set_range_xf_index(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
                                                    uint32_t xf_index) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (range == nullptr) {
     return null_argument("range");
   }
@@ -122,8 +126,8 @@ void cell_xf_to_c(const formulon::CellXf& xf, fm_cell_xf_t* out) {
 
 extern "C" fm_status_t fm_workbook_get_cell_xf_at(const fm_workbook_t* wb, uint32_t xf_index, fm_cell_xf_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_cell_xf_index(wb, xf_index); rc != 0) {
     return rc;
@@ -214,8 +218,8 @@ void border_to_c(const formulon::BorderRecord& b, fm_border_t* out) noexcept {
 
 extern "C" fm_status_t fm_workbook_get_font_at(const fm_workbook_t* wb, uint32_t font_index, fm_font_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   const formulon::StylesTable& styles = wb->workbook().styles();
   if (auto rc = check_index(font_index, styles.fonts.size(), "font_index"); rc != 0) {
@@ -228,8 +232,8 @@ extern "C" fm_status_t fm_workbook_get_font_at(const fm_workbook_t* wb, uint32_t
 extern "C" fm_status_t fm_workbook_get_number_format(const fm_workbook_t* wb, uint32_t num_fmt_id, int32_t* out_present,
                                                      const char** out) {
   clear_last_error();
-  if (wb == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
   }
   *out_present = 0;
   *out = nullptr;
@@ -264,8 +268,8 @@ std::vector<std::uint32_t> declared_num_fmt_ids(const formulon::StylesTable& sty
 
 extern "C" fm_status_t fm_workbook_get_number_format_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   *out_count = declared_num_fmt_ids(wb->workbook().styles()).size();
   return 0;
@@ -274,8 +278,8 @@ extern "C" fm_status_t fm_workbook_get_number_format_count(const fm_workbook_t* 
 extern "C" fm_status_t fm_workbook_get_number_format_at(const fm_workbook_t* wb, size_t index,
                                                         fm_number_format_info_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
     return rc;
@@ -294,8 +298,8 @@ extern "C" fm_status_t fm_workbook_get_number_format_at(const fm_workbook_t* wb,
 
 extern "C" fm_status_t fm_workbook_get_fill_at(const fm_workbook_t* wb, uint32_t fill_index, fm_fill_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   const formulon::StylesTable& styles = wb->workbook().styles();
   if (auto rc = check_index(fill_index, styles.fills.size(), "fill_index"); rc != 0) {
@@ -307,8 +311,8 @@ extern "C" fm_status_t fm_workbook_get_fill_at(const fm_workbook_t* wb, uint32_t
 
 extern "C" fm_status_t fm_workbook_get_border_at(const fm_workbook_t* wb, uint32_t border_index, fm_border_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   const formulon::StylesTable& styles = wb->workbook().styles();
   if (auto rc = check_index(border_index, styles.borders.size(), "border_index"); rc != 0) {
@@ -320,8 +324,8 @@ extern "C" fm_status_t fm_workbook_get_border_at(const fm_workbook_t* wb, uint32
 
 extern "C" fm_status_t fm_workbook_get_dxf_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   *out_count = wb->workbook().styles().dxfs.size();
   return 0;
@@ -329,8 +333,8 @@ extern "C" fm_status_t fm_workbook_get_dxf_count(const fm_workbook_t* wb, size_t
 
 extern "C" fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_index, fm_dxf_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   const formulon::StylesTable& styles = wb->workbook().styles();
   if (auto rc = check_index(dxf_index, styles.dxfs.size(), "dxf_index"); rc != 0) {
@@ -389,8 +393,8 @@ extern "C" fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t 
 
 extern "C" fm_status_t fm_workbook_get_cell_style_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   *out_count = wb->workbook().styles().cell_styles.size();
   return 0;
@@ -398,8 +402,8 @@ extern "C" fm_status_t fm_workbook_get_cell_style_count(const fm_workbook_t* wb,
 
 extern "C" fm_status_t fm_workbook_get_cell_style_at(const fm_workbook_t* wb, size_t index, fm_cell_style_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   const formulon::StylesTable& styles = wb->workbook().styles();
   if (auto rc = check_index(index, styles.cell_styles.size(), "index"); rc != 0) {
@@ -420,8 +424,8 @@ extern "C" fm_status_t fm_workbook_get_cell_style_at(const fm_workbook_t* wb, si
 extern "C" fm_status_t fm_workbook_get_cell_style(const fm_workbook_t* wb, const char* name, int32_t* out_present,
                                                   fm_cell_style_t* out) {
   clear_last_error();
-  if (wb == nullptr || name == nullptr || out_present == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {name, out_present, out}); rc != 0) {
+    return rc;
   }
   if (auto rc = check_utf8({name}); rc != 0) {
     return rc;
@@ -438,8 +442,8 @@ extern "C" fm_status_t fm_workbook_get_cell_style(const fm_workbook_t* wb, const
 
 extern "C" fm_status_t fm_workbook_get_cell_style_xf_count(const fm_workbook_t* wb, size_t* out_count) {
   clear_last_error();
-  if (wb == nullptr || out_count == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
   }
   *out_count = wb->workbook().styles().cell_style_xfs.size();
   return 0;
@@ -448,8 +452,8 @@ extern "C" fm_status_t fm_workbook_get_cell_style_xf_count(const fm_workbook_t* 
 extern "C" fm_status_t fm_workbook_get_cell_style_xf_at(const fm_workbook_t* wb, uint32_t cell_style_xf_index,
                                                         fm_cell_xf_t* out) {
   clear_last_error();
-  if (wb == nullptr || out == nullptr) {
-    return null_argument();
+  if (auto rc = check_wb_pointers(wb, {out}); rc != 0) {
+    return rc;
   }
   const formulon::StylesTable& styles = wb->workbook().styles();
   if (auto rc = check_index(cell_style_xf_index, styles.cell_style_xfs.size(), "cell_style_xf_index"); rc != 0) {
