@@ -220,14 +220,15 @@ def _require_sequence(value: Any, path: str) -> None:
 
 
 def _require_record(value: Any, kinds: Any, path: str, noun: str) -> None:
-    """Refuse a ``value`` that is not an instance of ``kinds``: ``<call> <path> must be a <noun>``.
+    """Refuse a ``value`` that is not an instance of ``kinds``: ``<call> <path> must be a(n) <noun>``.
 
     ``None`` is refused the same way, so a missing array element reads as the type it should have been. A
     dataclass ``value`` then has every required field checked (:func:`_require_fields`); a read record passed
     back is held to the ``*Input`` forms among ``kinds``, so a field one of them leaves optional may be ``None``.
     """
     if not isinstance(value, kinds):
-        raise TypeError(_argument_message(path, f"must be a {noun}"))
+        word = "an" if noun[:1] in "AEIOU" else "a"
+        raise TypeError(_argument_message(path, f"must be {word} {noun}"))
     _require_fields(value, path, _input_optional(type(value), kinds if isinstance(kinds, tuple) else (kinds,)))
 
 

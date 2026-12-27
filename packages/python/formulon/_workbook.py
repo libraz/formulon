@@ -3675,10 +3675,12 @@ class Workbook(_NoCopy):
         if location is None:
             _check(LIB.fm_workbook_set_location(h, 0))
             return
-        if not isinstance(location, (WorkbookLocationInput, WorkbookLocation)):
-            raise TypeError(
-                _argument_message("location", "must be a WorkbookLocationInput, a WorkbookLocation or None")
-            )
+        _require_record(
+            location,
+            (WorkbookLocationInput, WorkbookLocation),
+            "location",
+            "WorkbookLocationInput, a WorkbookLocation or None",
+        )
         if not isinstance(location.file_name, str):
             raise TypeError(_argument_message("location.file_name", "must be a string"))
         if location.directory is not None and not isinstance(location.directory, str):
@@ -3953,6 +3955,7 @@ class Workbook(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
+        _require_record(input, (HostFunctionInput, HostFunction), "input", "HostFunctionInput or HostFunction")
         h = self._require()
         if self._host_registry is None:
             self._host_registry = _HostRegistry(date1904=self.get_date1904())
@@ -4384,6 +4387,7 @@ class Workbook(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
+        _require_record(fonts, ThemeFonts, "fonts", "ThemeFonts")
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.THEME_FONTS)

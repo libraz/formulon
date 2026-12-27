@@ -3349,8 +3349,9 @@ class Sheet(_NoCopy):
         """
         row, col, picture = self._cell_args("set_cell_picture", args, kwargs, ("picture",))
         if picture is not None:
-            if not isinstance(picture, (CellPictureInput, CellPicture)):
-                raise TypeError(_argument_message("picture", "must be a CellPictureInput, a CellPicture or None"))
+            _require_record(
+                picture, (CellPictureInput, CellPicture), "picture", "CellPictureInput, a CellPicture or None"
+            )
             if not isinstance(picture.bytes, (builtins.bytes, bytearray, memoryview)):
                 raise TypeError(_argument_message("picture.bytes", "must be bytes-like"))
             if picture.alt_text is not None and not isinstance(picture.alt_text, str):
@@ -8203,6 +8204,7 @@ class Sheet(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
+        _require_record(array_formula, ArrayFormula, "array_formula", "ArrayFormula")
         rect = self._rect(array_formula.range, "array_formula.range")
         sheet = self._index()
         h = self._workbook._require()
