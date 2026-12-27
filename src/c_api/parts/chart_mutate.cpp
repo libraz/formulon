@@ -207,6 +207,21 @@ fm_status_t edit_entry(const void* required, const char* name) {
   return 0;
 }
 
+/// Shared entry checks of the patch edits, in order: `wb`, `patch`, the sheet, then the record size.
+template <typename Patch>
+fm_status_t patch_entry(const fm_workbook_t* wb, std::size_t sheet_index, const Patch* patch) {
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
+  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
+    return rc;
+  }
+  return check_record_size(*patch);
+}
+
 /// The axis' own `c:crossesAt` (NaN without one, which the edit refuses), for a crossing set to `AT` without a
 /// value. An unknown chart or axis leaves NaN for the edit to report.
 fm_status_t stored_crosses_at(const fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t object_id,
@@ -416,16 +431,7 @@ extern "C" fm_status_t fm_sheet_set_chart_legend(fm_workbook_t* wb, size_t sheet
 
 extern "C" fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                     const fm_chart_legend_patch_t* patch) {
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
-    return rc;
-  }
-  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_record_size(*patch); rc != 0) {
+  if (auto rc = patch_entry(wb, sheet_index, patch); rc != 0) {
     return rc;
   }
   if (patch->hidden_entries == nullptr && patch->hidden_entries_count != 0) {
@@ -468,16 +474,7 @@ extern "C" fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sh
 
 extern "C" fm_status_t fm_sheet_update_chart_axis(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                   uint32_t axis_id, const fm_chart_axis_patch_t* patch) {
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
-    return rc;
-  }
-  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_record_size(*patch); rc != 0) {
+  if (auto rc = patch_entry(wb, sheet_index, patch); rc != 0) {
     return rc;
   }
   PatchReader r;
@@ -528,16 +525,7 @@ extern "C" fm_status_t fm_sheet_update_chart_axis(fm_workbook_t* wb, size_t shee
 
 extern "C" fm_status_t fm_sheet_update_chart_display(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                      const fm_chart_display_patch_t* patch) {
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
-    return rc;
-  }
-  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_record_size(*patch); rc != 0) {
+  if (auto rc = patch_entry(wb, sheet_index, patch); rc != 0) {
     return rc;
   }
   PatchReader r;
@@ -563,16 +551,7 @@ extern "C" fm_status_t fm_sheet_update_chart_display(fm_workbook_t* wb, size_t s
 extern "C" fm_status_t fm_sheet_update_chart_series(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                     size_t plot_index, uint32_t series_id,
                                                     const fm_chart_series_patch_t* patch) {
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
-    return rc;
-  }
-  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_record_size(*patch); rc != 0) {
+  if (auto rc = patch_entry(wb, sheet_index, patch); rc != 0) {
     return rc;
   }
   PatchReader r;
@@ -588,16 +567,7 @@ extern "C" fm_status_t fm_sheet_update_chart_series(fm_workbook_t* wb, size_t sh
 extern "C" fm_status_t fm_sheet_update_chart_point(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                    size_t plot_index, uint32_t series_id, size_t point_index,
                                                    const fm_chart_point_patch_t* patch) {
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
-    return rc;
-  }
-  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_record_size(*patch); rc != 0) {
+  if (auto rc = patch_entry(wb, sheet_index, patch); rc != 0) {
     return rc;
   }
   PatchReader r;
@@ -616,16 +586,7 @@ extern "C" fm_status_t fm_sheet_update_chart_point(fm_workbook_t* wb, size_t she
 
 extern "C" fm_status_t fm_sheet_update_chart_plot(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                                   size_t plot_index, const fm_chart_plot_patch_t* patch) {
-  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
-    return rc;
-  }
-  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_record_size(*patch); rc != 0) {
+  if (auto rc = patch_entry(wb, sheet_index, patch); rc != 0) {
     return rc;
   }
   PatchReader r;
