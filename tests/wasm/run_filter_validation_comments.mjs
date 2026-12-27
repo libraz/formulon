@@ -322,7 +322,7 @@ export function registerFilterValidationComments(Module, test) {
       wb.setAutoFilter(0, {
         range: range(0, 0, 2, 1),
         columns: [
-          { columnOffset: null, kind: undefined },
+          { columnOffset: 0, kind: undefined },
           { columnOffset: 1, kind: 1, dateGroups: [{ year: 2026, month: null }] },
         ],
         sort: null,
