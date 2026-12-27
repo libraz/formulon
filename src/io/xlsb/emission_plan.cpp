@@ -277,7 +277,7 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
   plan.generated_persons = !wb.persons().empty();
   plan.has_text_cells = sst_present;
   // A retained styles.bin that still matches the model is emitted verbatim,
-  // which keeps BrtXF fMergeCell/fSxButton and dxf properties the table does
+  // which keeps BrtXF fMergeCell and dxf properties the table does
   // not represent.  Without a raw part (XLSX/native source) or once the model
   // styles changed since load, styles.bin is generated from the model and the
   // stale raw part is dropped as a generated-path collision.

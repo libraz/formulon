@@ -434,6 +434,9 @@ Expected<void, Error> DecodeXf(ByteSpan payload, XfTarget target, StylesTable& t
   xf.indent = indent;
   xf.has_indent = xf.indent != 0U;
   xf.quote_prefix = (flags & kXfQuotePrefix) != 0U;
+  if ((flags & kXfPivotButton) != 0U) {
+    xf.extra_attrs = " pivotButton=\"1\"";
+  }
   xf.locked = (flags & kXfLocked) != 0U;
   xf.hidden = (flags & kXfHidden) != 0U;
   // `<protection>` is absent exactly when both halves hold their schema

@@ -15,12 +15,11 @@
 // retained bytes, so every field `CellXf` can hold is decoded here,
 // including the alignment, protection and `apply*` groups.
 //
-// Two record fields have no shared-model equivalent and are consumed
-// without being modelled: `BrtXF`'s `fMergeCell` and `fSxButton`, which
-// state a sheet-level condition rather
-// than a cell format and have no `<xf>` attribute to carry them. They
-// survive an `.xlsb` -> `.xlsb` cycle through the raw passthrough copy of
-// the part. The gap runs the other way too: `CellXf::relative_indent` has
+// `BrtXF`'s `fSxButton` reads as the `pivotButton="1"` the `<xf>` keeps in
+// its unmodelled attributes. `fMergeCell` states a merge range rather than a
+// cell format and has no `<xf>` attribute; it is consumed without being
+// modelled and survives an `.xlsb` -> `.xlsb` cycle through the raw
+// passthrough copy of the part. The gap runs the other way too: `CellXf::relative_indent` has
 // no `BrtXF` field at all, so it does not reach an `.xlsb` save.
 
 #ifndef FORMULON_IO_XLSB_STYLES_READER_H_

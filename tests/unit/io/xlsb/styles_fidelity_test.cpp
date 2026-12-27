@@ -421,6 +421,84 @@ TEST(XlsbStylesFidelity, ExcelWrittenNamedStylesLoad) {
   EXPECT_TRUE(normal);
 }
 
+std::vector<std::uint8_t> PackageEntry(const std::string& fixture, const char* entry) {
+  std::vector<std::uint8_t> bytes;
+  FILE* f = std::fopen((std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_pivot_twins/" + fixture).c_str(), "rb");
+  EXPECT_NE(f, nullptr) << fixture;
+  if (f == nullptr) {
+    return bytes;
+  }
+  std::uint8_t buf[4096];
+  for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) {
+    bytes.insert(bytes.end(), buf, buf + n);
+  }
+  std::fclose(f);
+  ZipReader zip;
+  if (!zip.open(SpanOf(bytes)) || !zip.has_entry(entry)) {
+    ADD_FAILURE() << fixture << " has no " << entry;
+    return {};
+  }
+  auto part = zip.read_entry(entry);
+  return part ? std::move(part.value()) : std::vector<std::uint8_t>{};
+}
+
+/// The `<cellXfs>` positions whose BrtXF sets fSxButton.
+std::vector<std::size_t> SxButtonXfs(const std::vector<std::uint8_t>& bin) {
+  std::vector<std::size_t> out;
+  ByteSpan cursor = SpanOf(bin);
+  bool in_cell_xfs = false;
+  std::size_t index = 0U;
+  while (cursor.size > 0U) {
+    auto rec = read_record(cursor);
+    if (!rec) {
+      break;
+    }
+    const std::uint16_t type = rec.value().type;
+    in_cell_xfs = type == static_cast<std::uint16_t>(XlsbRecordType::BrtBeginCellXFs) ||
+                  (in_cell_xfs && type != static_cast<std::uint16_t>(XlsbRecordType::BrtEndCellXFs));
+    if (in_cell_xfs && type == static_cast<std::uint16_t>(XlsbRecordType::BrtXF)) {
+      const std::uint8_t* p = rec.value().payload.data;
+      if (rec.value().payload.size >= 14U && ((p[12] | (p[13] << 8)) & 0x4000) != 0) {
+        out.push_back(index);
+      }
+      ++index;
+    }
+  }
+  return out;
+}
+
+/// The `cell_xfs` positions whose unmodelled attributes are `pivotButton="1"`.
+std::vector<std::size_t> PivotButtonXfs(const StylesTable& styles) {
+  std::vector<std::size_t> out;
+  for (std::size_t i = 0; i < styles.cell_xfs.size(); ++i) {
+    if (styles.cell_xfs[i].extra_attrs == " pivotButton=\"1\"") {
+      out.push_back(i);
+    }
+  }
+  return out;
+}
+
+// Excel saves a PivotTable button xf as `pivotButton="1"` in .xlsx and as BrtXF fSxButton in .xlsb.
+TEST(XlsbStylesFidelity, PivotButtonIsTheBrtXfSxButtonBit) {
+  for (const char* name : {"C05_sort_asc", "B17_page_field", "D04_data_renamed"}) {
+    SCOPED_TRACE(name);
+    const std::string stem(name);
+    const std::vector<std::uint8_t> excel_bin = PackageEntry(stem + ".xlsb", "xl/styles.bin");
+    auto xlsx = io::read_styles(PackageEntry(stem + ".xlsx", "xl/styles.xml"));
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    const std::vector<std::size_t> buttons = PivotButtonXfs(xlsx.value());
+    ASSERT_FALSE(buttons.empty());
+    ASSERT_EQ(SxButtonXfs(excel_bin), buttons);
+
+    auto from_bin = read_styles_bin(SpanOf(excel_bin));
+    ASSERT_TRUE(static_cast<bool>(from_bin)) << from_bin.error().message;
+    EXPECT_EQ(PivotButtonXfs(from_bin.value()), buttons);
+    auto written = write_styles_bin(xlsx.value());
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    EXPECT_EQ(SxButtonXfs(written.value()), buttons);
+  }
+}
+
 StylesTable TableWithGradientStops(std::size_t stops, bool in_dxf) {
   StylesTable table = ParseXlsxStyles();
   GradientFill gradient;

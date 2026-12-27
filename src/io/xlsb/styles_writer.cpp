@@ -27,9 +27,11 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/xf_flags.h"
+#include "pugixml.hpp"
 #include "sheet_layout.h"
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {
@@ -159,6 +161,16 @@ void EmitBorder(std::vector<std::uint8_t>& out, const BorderRecord& border) {
   emit_record(out, static_cast<std::uint16_t>(XlsbRecordType::BrtBorder), payload);
 }
 
+/// Whether the unmodelled `<xf>` attributes `extra_attrs` set `pivotButton`.
+bool StatesPivotButton(const std::string& extra_attrs) {
+  if (extra_attrs.empty()) {
+    return false;
+  }
+  const std::string xml = "<xf" + extra_attrs + "/>";
+  pugi::xml_document doc;
+  return doc.load_buffer(xml.data(), xml.size()) && read_xsd_bool(doc.first_child(), "pivotButton", false);
+}
+
 // `parent` is the written ixfeParent, absent for a style xf; `parent_xf` is that
 // style xf's record, null for a style xf, which carries no apply flags.
 // An index past its u16 field, or a parent equal to the no-parent sentinel,
@@ -203,6 +215,8 @@ Expected<void, Error> EmitXf(std::vector<std::uint8_t>& out, const CellXf& xf, s
     flags |= kXfHidden;
   if (xf.quote_prefix)
     flags |= kXfQuotePrefix;
+  if (StatesPivotButton(xf.extra_attrs))
+    flags |= kXfPivotButton;
   emit_u16(payload, flags);
   std::uint16_t apply = 0U;
   if (parent_xf != nullptr) {
