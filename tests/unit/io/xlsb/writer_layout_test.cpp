@@ -661,6 +661,28 @@ TEST(XlsbWriter, CollapsedAndViewFlagsSurviveRoundTrip) {
   EXPECT_EQ(v.zoom_scale_page_layout_view, 70U);
 }
 
+// A row showing its phonetic guide (`<row ph="1">`) keeps it through BrtRowHdr fPhShow, as a column does through
+// BrtColInfo fPhonetic.
+TEST(XlsbWriter, RowPhoneticShowSurvivesRoundTrip) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  RowLayout row;
+  row.row = 2;
+  row.height = 30.0;
+  row.has_height = true;
+  row.custom_height = true;
+  row.show_phonetic = true;
+  sheet.mutable_layout().row_overrides.push_back(row);
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  auto read_or = read_xlsb(SpanOf(bytes_or.value()));
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  const std::vector<RowLayout>& back = read_or.value().workbook.sheet(0).layout().row_overrides;
+  ASSERT_EQ(back.size(), 1U);
+  EXPECT_EQ(back[0].row, 2U);
+  EXPECT_TRUE(back[0].show_phonetic);
+}
+
 // Excel 16.115 saves column D, collapsed at width 10.85546875, as BrtColInfo with fCollapsed at bit 12.
 TEST(XlsbWriter, CollapsedColumnWritesExcelsBrtColInfo) {
   Workbook wb = Workbook::create_empty();

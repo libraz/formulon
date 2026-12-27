@@ -164,7 +164,7 @@ void EmitRowHeader(std::vector<std::uint8_t>& dst, std::uint32_t row, const RowL
   emit_u8(p, flags2);
   // fPhShow is a distinct byte, not part of flags2.  It is required even
   // when the phonetic guide is disabled; otherwise ccolspan is misaligned.
-  emit_u8(p, 0U);
+  emit_u8(p, layout != nullptr && layout->show_phonetic ? kRowPhoneticShow : 0U);
   emit_u32(p, static_cast<std::uint32_t>(spans.size()));  // ccolspan
   for (const ColSpan& span : spans) {
     emit_u32(p, span.first);  // colMic

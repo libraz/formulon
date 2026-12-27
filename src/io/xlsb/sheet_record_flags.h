@@ -30,6 +30,8 @@ constexpr std::uint8_t kRowCollapsed = 0x08U;
 constexpr std::uint8_t kRowZeroHeight = 0x10U;  ///< fDyZero: the row is hidden.
 constexpr std::uint8_t kRowUnsynced = 0x20U;    ///< Custom height.
 constexpr std::uint8_t kRowGhostDirty = 0x40U;  ///< `iStyleRef` is an effective row style.
+/// `BrtRowHdr` fPhShow, the low bit of the byte after the flag bytes.
+constexpr std::uint8_t kRowPhoneticShow = 0x01U;
 
 /// `BrtColInfo` flag word.
 constexpr std::uint16_t kColHidden = 0x0001U;
