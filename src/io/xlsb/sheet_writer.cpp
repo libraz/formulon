@@ -817,7 +817,8 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
                                 retained14_ids));
   // Validations naming another sheet are model-owned BrtDVal14 records,
   // rewritten in place like the x14 CF rules.
-  RETURN_IF_ERROR(place_x14_validations(tail, sheet.validations(), frt_ctx, sheet.name()));
+  RETURN_IF_ERROR(
+      place_x14_validations(tail, sheet.validations(), frt_ctx, sheet.name(), sheet.validations_extra_attrs()));
   RETURN_IF_ERROR(add_sparkline_groups(tail.after_hyperlinks, sheet.ext_lst_xml(), frt_ctx, sheet.name(), own_index));
   // A model-owned drawing replaces any retained BrtDrawing record.
   if (owns_drawing) {

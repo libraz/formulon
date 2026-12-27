@@ -713,6 +713,27 @@ TEST(XlsbWriter, ValidationContainerAttributesSurviveRoundTrip) {
   EXPECT_EQ(back.validations_extra_attrs(), " disablePrompts=\"1\" xWindow=\"100\" yWindow=\"50\"");
 }
 
+// With every validation in BrtDVal14 records, the attributes ride on the BrtBeginDVals14 header instead.
+TEST(XlsbWriter, ValidationContainerAttributesMoveToTheX14Container) {
+  Workbook wb = Workbook::create_empty();
+  const std::size_t first = wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  Sheet& sheet = wb.sheet(first);
+  DataValidation validation;
+  validation.ranges.push_back(MergeRange{0U, 0U, 0U, 0U});
+  validation.type = 3;  // list
+  validation.formula1 = "Sheet2!$A$1:$A$3";
+  sheet.mutable_validations().push_back(std::move(validation));
+  sheet.set_validations_extra_attrs(" disablePrompts=\"1\" yWindow=\"7\"");
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  auto loaded = read_xlsb(SpanOf(bytes_or.value()));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Sheet& back = loaded.value().workbook.sheet(0);
+  EXPECT_EQ(back.validations().size(), 1U);
+  EXPECT_EQ(back.validations_extra_attrs(), " disablePrompts=\"1\" yWindow=\"7\"");
+}
+
 // Excel 16.115 saves column D, collapsed at width 10.85546875, as BrtColInfo with fCollapsed at bit 12.
 TEST(XlsbWriter, CollapsedColumnWritesExcelsBrtColInfo) {
   Workbook wb = Workbook::create_empty();

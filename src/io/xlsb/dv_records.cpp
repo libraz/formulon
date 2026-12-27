@@ -313,6 +313,7 @@ struct Dv14Container {
   std::size_t open = 0;
   std::size_t close = 0;
   std::vector<Dv14Item> items;
+  std::string attrs;  // the header's container attributes
 };
 
 /// The container at `recs[i]`, or nothing when it is not one of the shape
@@ -336,19 +337,25 @@ std::optional<Dv14Container> ParseContainer(const std::vector<FramedRecord>& rec
   if (k + 1U >= n || recs[k].payload.size != 0U || recs[k + 1U].type != kFrtEnd) {
     return std::nullopt;
   }
-  const ByteSpan head = recs[i + 1U].payload;
-  constexpr std::size_t kZeroBytes = kFrtHeaderBytes + kHeaderZeroBytes;
-  if (head.size != kZeroBytes + 4U ||
-      std::any_of(head.data, head.data + kZeroBytes, [](std::uint8_t b) { return b != 0U; }) ||
-      load_u32(head.data + kZeroBytes) != c.items.size()) {
+  ByteSpan head = recs[i + 1U].payload;
+  if (head.size != kFrtHeaderBytes + kHeaderZeroBytes + 4U ||
+      std::any_of(head.data, head.data + kFrtHeaderBytes, [](std::uint8_t b) { return b != 0U; })) {
     return std::nullopt;
   }
+  head.data += kFrtHeaderBytes;
+  head.size -= kFrtHeaderBytes;
+  std::optional<std::string> attrs = ReadDValsHead(head);
+  if (!attrs || load_u32(head.data) != c.items.size()) {
+    return std::nullopt;
+  }
+  c.attrs = std::move(*attrs);
   c.close = k + 1U;
   return c;
 }
 
-void EmitDVals14Head(std::vector<std::uint8_t>& dst, std::uint32_t count) {
-  std::vector<std::uint8_t> head(kFrtHeaderBytes + kHeaderZeroBytes, 0U);
+void EmitDVals14Head(std::vector<std::uint8_t>& dst, std::uint32_t count, std::string_view attrs) {
+  std::vector<std::uint8_t> head(kFrtHeaderBytes, 0U);
+  EmitDValsHead(head, attrs);
   emit_u32(head, count);
   emit_record(dst, kBeginDVals14, head);
 }
@@ -470,13 +477,16 @@ Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::v
 }
 
 void take_x14_validations(const std::vector<std::uint8_t>& records, const FeatureFormulaReadContext& ctx,
-                          std::vector<DataValidation>& validations) {
+                          std::vector<DataValidation>& validations, std::string* container_attrs) {
   const std::vector<FramedRecord> recs = split_records(records);
   for (std::size_t i = 0; i < recs.size();) {
     const std::optional<Dv14Container> c = ParseContainer(recs, i);
     if (!c) {
       ++i;
       continue;
+    }
+    if (container_attrs->empty()) {
+      *container_attrs = c->attrs;
     }
     for (const Dv14Item& item : c->items) {
       if (std::optional<DataValidation> dv = DecodeDVal14(recs[item.record].payload, ctx)) {
@@ -490,13 +500,22 @@ void take_x14_validations(const std::vector<std::uint8_t>& records, const Featur
 }
 
 Expected<void, Error> place_x14_validations(XlsbSheetTail& tail, const std::vector<DataValidation>& validations,
-                                            const FeatureFormulaWriteContext& ctx, std::string_view own_sheet) {
+                                            const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
+                                            std::string_view container_attrs) {
   std::vector<const DataValidation*> pending;
+  bool listed = false;
   for (const DataValidation& dv : validations) {
-    if (!dv.ranges.empty() && data_validation_in_x14(dv, own_sheet, &ctx.sheet_names)) {
+    if (dv.ranges.empty()) {
+      continue;
+    }
+    if (data_validation_in_x14(dv, own_sheet, &ctx.sheet_names)) {
       pending.push_back(&dv);
+    } else {
+      listed = true;
     }
   }
+  // The attributes go on the x14 container only when no BrtBeginDVals container is written.
+  const std::string_view head_attrs = listed ? std::string_view() : container_attrs;
   const FeatureFormulaLoadView load_view(ctx, tail.extern_sheets, own_sheet);
   const FeatureFormulaReadContext& read_ctx = load_view.context();
   std::size_t next = 0;
@@ -539,7 +558,7 @@ Expected<void, Error> place_x14_validations(XlsbSheetTail& tail, const std::vect
       }
       if (count != 0U) {
         append_record(out, *slot, recs[c->open]);
-        EmitDVals14Head(out, count);
+        EmitDVals14Head(out, count, head_attrs);
         out.insert(out.end(), items.begin(), items.end());
         append_record(out, *slot, recs[c->close - 1U]);
         append_record(out, *slot, recs[c->close]);
@@ -565,7 +584,7 @@ Expected<void, Error> place_x14_validations(XlsbSheetTail& tail, const std::vect
   for (const FramedRecord& r : split_records(block)) {
     if (r.type == kBeginDVals14) {
       std::vector<std::uint8_t> head;
-      EmitDVals14Head(head, static_cast<std::uint32_t>(pending.size() - next));
+      EmitDVals14Head(head, static_cast<std::uint32_t>(pending.size() - next), head_attrs);
       block.erase(block.begin() + static_cast<std::ptrdiff_t>(r.begin),
                   block.begin() + static_cast<std::ptrdiff_t>(r.end));
       block.insert(block.begin() + static_cast<std::ptrdiff_t>(r.begin), head.begin(), head.end());

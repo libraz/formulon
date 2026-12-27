@@ -68,20 +68,23 @@ Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::v
                                     std::string_view container_attrs);
 
 /// Appends every BrtDVal14 of the retained tail `records` to `validations`,
+/// and the first container's header attributes to an empty `container_attrs`.
 /// The records stay in the tail as the slots
 /// `place_x14_validations` rewrites: a retained future record is what keeps
 /// the source BrtExternSheet table seeding the written one, which the 3-D
 /// references of a record it cannot adopt index.
 void take_x14_validations(const std::vector<std::uint8_t>& records, const FeatureFormulaReadContext& ctx,
-                          std::vector<DataValidation>& validations);
+                          std::vector<DataValidation>& validations, std::string* container_attrs);
 
 /// Writes the validations `data_validation_in_x14` selects into `tail`'s
 /// BrtDVal14 records: the first retained container's adoptable records are
 /// rewritten from them in order and the rest appended to it, or to a new
 /// container after the x14 CF one. A record `take_x14_validations` could not
-/// adopt stays verbatim; a container left empty goes.
+/// adopt stays verbatim; a container left empty goes. The container header
+/// carries `container_attrs` when no validation is left for BrtBeginDVals.
 Expected<void, Error> place_x14_validations(XlsbSheetTail& tail, const std::vector<DataValidation>& validations,
-                                            const FeatureFormulaWriteContext& ctx, std::string_view own_sheet);
+                                            const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
+                                            std::string_view container_attrs);
 
 }  // namespace xlsb
 }  // namespace io

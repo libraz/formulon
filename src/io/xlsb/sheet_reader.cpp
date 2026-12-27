@@ -1085,12 +1085,14 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
   RETURN_IF_ERROR(RegisterArraySpills(wb, sheet_index, state.array_anchors));
   if (!state.tail.empty()) {
     std::vector<cf::ConditionalFormat>& formats = wb.sheet(sheet_index).mutable_conditional_formats();
+    std::string dv_attrs = wb.sheet(sheet_index).validations_extra_attrs();
     for (std::vector<std::uint8_t>* slot :
          {&state.tail.before_merges, &state.tail.after_merges_before_hyperlinks, &state.tail.after_hyperlinks}) {
       take_x14_rules(*slot, feature_ctx, formats);
       apply_x14_data_bar_overlays(ByteSpan{slot->data(), slot->size()}, formats);
-      take_x14_validations(*slot, feature_ctx, wb.sheet(sheet_index).mutable_validations());
+      take_x14_validations(*slot, feature_ctx, wb.sheet(sheet_index).mutable_validations(), &dv_attrs);
     }
+    wb.sheet(sheet_index).set_validations_extra_attrs(std::move(dv_attrs));
     // Sparkline groups the records describe move into the sheet's extension XML.
     std::string ext_lst = wb.sheet(sheet_index).ext_lst_xml();
     take_sparkline_groups(state.tail, feature_ctx, ext_lst, &state.skipped_features);
