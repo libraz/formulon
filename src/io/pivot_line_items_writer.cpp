@@ -14,11 +14,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "io/pivot_attr_names.h"
 #include "io/pivot_items_binding.h"
 #include "io/xml_utils.h"
+#include "pivot/field_grouping.h"
+#include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_types.h"
@@ -61,9 +64,21 @@ bool ClosesItemList(std::string_view type) {
                      [type](const PivotSubtotalName& name) { return name.item == type; });
 }
 
+/// True for an item a refresh kept although the source no longer holds it (`m="1"`).
+bool IsMissingItem(const pivot::PivotCache& cache, std::uint32_t field_index, const pivot::PivotItem& item) {
+  if (!item.has_cache_index || field_index >= cache.fields().size()) {
+    return false;
+  }
+  const pivot::PivotCacheField& cache_field = cache.fields()[field_index];
+  return !pivot::has_group_items(cache_field) && pivot::flag_at(cache_field.shared_item_is_missing, item.cache_index);
+}
+
 /// Position of each identified item in the field's written `<items>`. Two
 /// items one identity cannot tell apart (a date and the number with its
-/// serial) get no position, so a line naming either cannot be encoded.
+/// serial) get no position, so a line naming either cannot be encoded. A
+/// missing item whose identity a live item holds yields to it, unless a showAll
+/// field draws both, which leaves the identity without a position; any other
+/// missing item keeps its position, since a showAll field draws it.
 PositionMap BuildPositions(const pivot::PivotTable& table, const pivot::PivotCache& cache,
                            const PivotCacheWritePlan* plan, std::uint32_t field_index) {
   const pivot::PivotField& field = table.fields()[field_index];
@@ -74,6 +89,7 @@ PositionMap BuildPositions(const pivot::PivotTable& table, const pivot::PivotCac
   const std::vector<pivot::PivotItem> items = detail::BoundItems(field, fp, &by_position);
   PositionMap positions;
   std::vector<Value> ambiguous;
+  std::vector<std::pair<Value, std::uint32_t>> missing;
   for (std::size_t i = 0; i < items.size(); ++i) {
     // `blank` markers anchored at or before the item are written ahead of it.
     std::size_t markers = 0;
@@ -84,6 +100,10 @@ PositionMap BuildPositions(const pivot::PivotTable& table, const pivot::PivotCac
     std::optional<Value> identity;
     if (!derived) {
       identity = pivot::pivot_item_record_value(cache, field_index, item);
+      if (identity.has_value() && IsMissingItem(cache, field_index, item)) {
+        missing.emplace_back(*identity, static_cast<std::uint32_t>(i + markers));
+        continue;
+      }
     } else if (!by_position[i] && item.cache_index < fp->items.size()) {
       identity = fp->items[item.cache_index];
     }
@@ -91,9 +111,22 @@ PositionMap BuildPositions(const pivot::PivotTable& table, const pivot::PivotCac
       ambiguous.push_back(*identity);
     }
   }
+  // A live identity, ambiguous ones included, outranks a missing item's.
+  PositionMap kept_missing;
+  for (const auto& [identity, position] : missing) {
+    if (positions.count(identity) != 0U) {
+      if (field.show_all) {
+        ambiguous.push_back(identity);
+      }
+    } else if (!kept_missing.emplace(identity, position).second) {
+      ambiguous.push_back(identity);
+    }
+  }
   for (const Value& identity : ambiguous) {
     positions.erase(identity);
+    kept_missing.erase(identity);
   }
+  positions.insert(kept_missing.begin(), kept_missing.end());
   return positions;
 }
 

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "eval/eval_profile_scope.h"
+#include "eval/function_registry.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
@@ -30,6 +31,7 @@
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "sheet.h"
+#include "styles.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -3031,4 +3033,127 @@ TEST(PivotTableTypedFormats, CreatedTableKeepsTheValuesRowRule) {
 }
 
 }  // namespace
+
+namespace {
+
+/// Saved `pivotTable1.xml` of a pivot with `F` on rows and the sum of `V`, refreshed over `first`, saved and
+/// read back, then refreshed again after the F cells take `second`, each as `(value, number format id)`.
+std::string RefreshedTwicePivotPart(const std::vector<std::pair<Value, std::uint16_t>>& first,
+                                    const std::vector<std::pair<Value, std::uint16_t>>& second, bool show_all) {
+  Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "F")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 1U, "V")));
+  const auto fill = [](Workbook& book, const std::vector<std::pair<Value, std::uint16_t>>& cells) {
+    for (std::uint32_t r = 0; r < cells.size(); ++r) {
+      CellXf xf = book.styles().cell_xfs.empty() ? CellXf{} : book.styles().cell_xfs.front();
+      xf.num_fmt_id = cells[r].second;
+      xf.apply_number_format = cells[r].second != 0U;
+      const std::uint32_t formatted = intern_cell_xf(book.mutable_styles(), xf);
+      EXPECT_TRUE(static_cast<bool>(book.set_cell_value(0U, r + 1U, 0U, cells[r].first)));
+      EXPECT_TRUE(static_cast<bool>(book.set_cell_xf_index(0U, r + 1U, 0U, formatted)));
+      EXPECT_TRUE(static_cast<bool>(book.set_cell_value(0U, r + 1U, 1U, Value::number(r + 1.0))));
+    }
+  };
+  fill(wb, first);
+  auto cache = std::make_unique<pivot::PivotCache>();
+  cache->set_cache_id(1U);
+  cache->mutable_fields().push_back(pivot::PivotCacheField{"F", {}});
+  cache->mutable_fields().push_back(pivot::PivotCacheField{"V", {}});
+  cache->mutable_worksheet_source().present = true;
+  cache->mutable_worksheet_source().ref = "A1:B" + std::to_string(first.size() + 1U);
+  cache->mutable_worksheet_source().sheet = wb.sheet(0U).name();
+  wb.add_pivot_cache(std::move(cache));
+  EXPECT_TRUE(static_cast<bool>(wb.add_sheet_entered("Pivot")));
+  auto table = std::make_unique<pivot::PivotTable>();
+  table->set_name("PT");
+  table->set_pivot_cache_id(1U);
+  table->mutable_fields().push_back(BareField("F", pivot::PivotAxis::Row));
+  table->mutable_fields().back().show_all = show_all;
+  table->mutable_fields().push_back(BareField("V", pivot::PivotAxis::Value));
+  table->mutable_row_field_order() = {0U};
+  pivot::PivotDataField sum;
+  sum.name = "Sum of V";
+  sum.field_index = 1U;
+  table->mutable_data_fields().push_back(std::move(sum));
+  table->set_anchor(2U, 0U, 1U, 1U);
+  EXPECT_TRUE(static_cast<bool>(wb.add_pivot(1U, std::move(table))));
+  EXPECT_TRUE(static_cast<bool>(wb.refresh_pivot_cache(1U, eval::default_registry())));
+  // Read back, the field's items are authored, so the next refresh keeps the ones it drops as missing items.
+  const auto bytes_or = write_ooxml(wb);
+  EXPECT_TRUE(static_cast<bool>(bytes_or));
+  if (!bytes_or) {
+    return {};
+  }
+  auto read_or = read_ooxml(ByteSpan{bytes_or.value().data(), bytes_or.value().size()});
+  EXPECT_TRUE(static_cast<bool>(read_or));
+  if (!read_or) {
+    return {};
+  }
+  Workbook loaded = std::move(read_or.value().workbook);
+  fill(loaded, second);
+  EXPECT_TRUE(static_cast<bool>(loaded.refresh_pivot_cache(1U, eval::default_registry())));
+  const pivot::PivotTable& pivot = *loaded.sheet(1U).pivot_tables().front();
+  if (pivot.projection_pending() || !pivot.projected_extent().has_value()) {
+    EXPECT_TRUE(static_cast<bool>(loaded.project_pivot(1U, 0U, ReportPlacement::kBlock)));
+  }
+  return SavedPart(loaded, "xl/pivotTables/pivotTable1.xml");
+}
+
+/// `RefreshedTwicePivotPart` over numbers, each as `(serial, number format id)`, on a field without showAll.
+std::string SerialsPivotPart(const std::vector<std::pair<double, std::uint16_t>>& first,
+                             const std::vector<std::pair<double, std::uint16_t>>& second) {
+  const auto values = [](const std::vector<std::pair<double, std::uint16_t>>& cells) {
+    std::vector<std::pair<Value, std::uint16_t>> out;
+    for (const auto& [serial, format] : cells) {
+      out.emplace_back(Value::number(serial), format);
+    }
+    return out;
+  };
+  return RefreshedTwicePivotPart(values(first), values(second), false);
+}
+
+constexpr double kMorning = 45306.375;
+constexpr double kAfternoon = 45306.625;
+constexpr std::uint16_t kShortDate = 14U;
+
+}  // namespace
+
+TEST(PivotTableWriter, ItemsKeptMissingBesideDatesOfTheirSerialsLeaveTheLinesWritten) {
+  // The numbers become dates: the refresh keeps the numbers as missing items beside the dates.
+  const std::string xml =
+      SerialsPivotPart({{kMorning, 0U}, {kAfternoon, 0U}}, {{kMorning, kShortDate}, {kAfternoon, kShortDate}});
+  EXPECT_NE(xml.find("m=\"1\""), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<rowItems"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<colItems"), std::string::npos) << xml;
+}
+
+TEST(PivotTableWriter, ALiveDateAndTheNumberOfItsSerialStillWriteNoLines) {
+  const std::string xml =
+      SerialsPivotPart({{kMorning, kShortDate}, {kMorning, 0U}}, {{kMorning, kShortDate}, {kMorning, 0U}});
+  EXPECT_EQ(xml.find("m=\"1\""), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<rowFields"), std::string::npos) << xml;
+  EXPECT_EQ(xml.find("<rowItems"), std::string::npos) << xml;
+}
+
+TEST(PivotTableWriter, AMissingItemOfAShowAllFieldKeepsTheLinesWritten) {
+  // a, b become a, c: the refresh keeps b as a missing item, which a showAll field draws as a line.
+  const std::string xml = RefreshedTwicePivotPart({{Value::text("a"), 0U}, {Value::text("b"), 0U}},
+                                                  {{Value::text("a"), 0U}, {Value::text("c"), 0U}}, /*show_all=*/true);
+  EXPECT_NE(xml.find("m=\"1\""), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<rowItems"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<colItems"), std::string::npos) << xml;
+}
+
+TEST(PivotTableWriter, AShowAllFieldDrawingAMissingNumberBesideTheDateOfItsSerialWritesNoLines) {
+  // Both items are drawn and one identity cannot tell them apart, so no line can name either.
+  const auto cells = [](std::uint16_t format) {
+    return std::vector<std::pair<Value, std::uint16_t>>{{Value::number(kMorning), format},
+                                                        {Value::number(kAfternoon), format}};
+  };
+  const std::string xml = RefreshedTwicePivotPart(cells(0U), cells(kShortDate), /*show_all=*/true);
+  EXPECT_NE(xml.find("m=\"1\""), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<rowFields"), std::string::npos) << xml;
+  EXPECT_EQ(xml.find("<rowItems"), std::string::npos) << xml;
+}
+
 }  // namespace formulon::io
