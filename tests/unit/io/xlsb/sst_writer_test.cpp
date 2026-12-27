@@ -50,18 +50,18 @@ struct DecodedSstItem {
 // non-owning views returned by `DecodeSharedStringsBin`.
 std::vector<DecodedSstItem> DecodeSstItems(const std::vector<std::uint8_t>& body) {
   std::deque<std::string> text_storage;
-  std::vector<std::vector<PhoneticRun>> phonetic;
-  std::vector<PhoneticProperties> phonetic_props;
-  auto entries = DecodeSharedStringsBin(body, text_storage, phonetic, phonetic_props);
-  if (!entries) {
-    ADD_FAILURE() << "DecodeSharedStringsBin failed: " << entries.error().message;
+  auto table = DecodeSharedStringsBin(body, text_storage);
+  if (!table) {
+    ADD_FAILURE() << "DecodeSharedStringsBin failed: " << table.error().message;
     return {};
   }
 
+  SharedStringTable& sst = table.value();
   std::vector<DecodedSstItem> out;
-  out.reserve(entries.value().size());
-  for (std::size_t i = 0; i < entries.value().size(); ++i) {
-    out.push_back(DecodedSstItem{std::string(entries.value()[i]), std::move(phonetic[i]), phonetic_props[i]});
+  out.reserve(sst.entries.size());
+  for (std::size_t i = 0; i < sst.entries.size(); ++i) {
+    out.push_back(DecodedSstItem{std::string(sst.entries[i]), std::move(sst.phonetic_for_entries[i]),
+                                 sst.phonetic_props_for_entries[i]});
   }
   return out;
 }
@@ -115,15 +115,13 @@ std::vector<std::uint8_t> BuildSstItemWithRichRuns(std::uint8_t flags, std::uint
 
 Expected<std::vector<std::string>, Error> DecodeSharedStringRecords(const std::vector<std::uint8_t>& body) {
   std::deque<std::string> text_storage;
-  std::vector<std::vector<PhoneticRun>> phonetic;
-  std::vector<PhoneticProperties> phonetic_props;
-  auto entries = DecodeSharedStringsBin(body, text_storage, phonetic, phonetic_props);
-  if (!entries) {
-    return std::move(entries.error());
+  auto table = DecodeSharedStringsBin(body, text_storage);
+  if (!table) {
+    return std::move(table.error());
   }
   std::vector<std::string> decoded;
-  decoded.reserve(entries.value().size());
-  for (const std::string_view entry : entries.value()) {
+  decoded.reserve(table.value().entries.size());
+  for (const std::string_view entry : table.value().entries) {
     decoded.emplace_back(entry);
   }
   return decoded;

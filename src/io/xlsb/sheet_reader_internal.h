@@ -9,13 +9,12 @@
 #include <deque>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
+#include "io/sst_reader.h"
 #include "io/xlsb/ptg_reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/sheet_reader.h"
-#include "phonetic.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
@@ -101,9 +100,7 @@ Expected<void, Error> ReadCellParsedFormula(ByteSpan& p, const char* what, ByteS
 /// Decodes one literal cell record (blank, RK, real, bool, error, inline or shared string).
 Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, XlsbRecordType type,
                                                      SheetDecodeState& state, std::size_t sheet_index, Workbook& wb,
-                                                     const std::vector<std::string_view>& sst_entries,
-                                                     const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-                                                     const std::vector<PhoneticProperties>& sst_phonetic_props,
+                                                     const SharedStringTable& sst,
                                                      std::deque<std::string>& text_storage);
 
 }  // namespace detail

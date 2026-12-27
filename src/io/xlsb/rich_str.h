@@ -37,6 +37,8 @@ struct RichStr {
   std::vector<StrRun> runs;
   std::vector<PhoneticRun> phonetic;
   PhoneticProperties phonetic_props;
+  /// The phonetic flag was set, so `phonetic_props` came from the record.
+  bool phonetic_present = false;
 };
 
 /// Reads one `RichStr` from the front of `cursor`.

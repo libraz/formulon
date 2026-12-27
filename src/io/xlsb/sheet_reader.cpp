@@ -389,9 +389,7 @@ void ApplyDecodedRowHeaders(Sheet& sheet, const std::vector<SheetDecodeState::De
 
 /// Workbook-level tables a worksheet record decodes against.
 struct SheetDecodeInputs {
-  const std::vector<std::string_view>& sst_entries;
-  const std::vector<std::vector<PhoneticRun>>& sst_phonetic;
-  const std::vector<PhoneticProperties>& sst_phonetic_props;
+  const SharedStringTable& sst;
   std::deque<std::string>& text_storage;
   const std::vector<std::string>& sheet_names;
   const std::vector<XlsbName>& name_table;
@@ -693,8 +691,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
     case XlsbRecordType::BrtCellError:
     case XlsbRecordType::BrtCellSt:
     case XlsbRecordType::BrtCellIsst:
-      return DecodeLiteralCell(rec, type, state, sheet_index, wb, in.sst_entries, in.sst_phonetic,
-                               in.sst_phonetic_props, in.text_storage);
+      return DecodeLiteralCell(rec, type, state, sheet_index, wb, in.sst, in.text_storage);
     case XlsbRecordType::BrtFmlaNum:
     case XlsbRecordType::BrtFmlaString:
     case XlsbRecordType::BrtFmlaBool:
@@ -988,20 +985,24 @@ std::vector<XlsbExternSheetEntry> ToExternSheetEntries(const std::vector<XlsbShe
 }
 
 Expected<SheetDecodeState, Error> DecodeSheetBin(
-    const std::vector<std::uint8_t>& body, std::size_t sheet_index, Workbook& wb,
-    const std::vector<std::string_view>& sst_entries, const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-    const std::vector<PhoneticProperties>& sst_phonetic_props, std::deque<std::string>& text_storage,
-    const std::vector<std::string>& sheet_names, const std::vector<XlsbName>& name_table,
-    const std::vector<XlsbSheetRange>& sheet_ranges, const XlsbExternalBooks& external_books,
-    std::uint32_t* undecoded_formula_count, RichValueSet* rich_values, std::vector<DeferredSpillAnchor>* deferred,
-    std::optional<std::size_t> verbatim_value_entries, std::uint64_t max_cell_bytes) {
+    const std::vector<std::uint8_t>& body, std::size_t sheet_index, Workbook& wb, const SharedStringTable& sst,
+    std::deque<std::string>& text_storage, const std::vector<std::string>& sheet_names,
+    const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
+    const XlsbExternalBooks& external_books, std::uint32_t* undecoded_formula_count, RichValueSet* rich_values,
+    std::vector<DeferredSpillAnchor>* deferred, std::optional<std::size_t> verbatim_value_entries,
+    std::uint64_t max_cell_bytes) {
   SheetDecodeState state(max_cell_bytes);
   const FeatureFormulaReadContext feature_ctx{sheet_names, name_table, sheet_ranges, external_books, sheet_index};
   const std::vector<std::size_t> host_local_names =
       local_name_positions(name_table, static_cast<std::int32_t>(sheet_index));
-  const SheetDecodeInputs inputs{
-      sst_entries, sst_phonetic,     sst_phonetic_props, text_storage,   sheet_names,
-      name_table,  host_local_names, sheet_ranges,       external_books, undecoded_formula_count};
+  const SheetDecodeInputs inputs{sst,
+                                 text_storage,
+                                 sheet_names,
+                                 name_table,
+                                 host_local_names,
+                                 sheet_ranges,
+                                 external_books,
+                                 undecoded_formula_count};
   ByteSpan cursor{body.data(), body.size()};
   while (cursor.size > 0) {
     const std::uint8_t* const framed = cursor.data;
@@ -1099,10 +1100,7 @@ namespace {
 /// One record of a macro sheet's stored values: a row header, a literal cell, or a formula cell's cached result
 /// stored as its value. Any other record is not a stored value and is passed over.
 Expected<void, Error> DecodeMacroSheetValueRecord(const XlsbRecord& rec, XlsbRecordType type, SheetDecodeState& state,
-                                                  std::size_t sheet_index, Workbook& wb,
-                                                  const std::vector<std::string_view>& sst_entries,
-                                                  const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-                                                  const std::vector<PhoneticProperties>& sst_phonetic_props,
+                                                  std::size_t sheet_index, Workbook& wb, const SharedStringTable& sst,
                                                   std::deque<std::string>& text_storage) {
   switch (type) {
     case XlsbRecordType::BrtRowHdr: {
@@ -1124,8 +1122,7 @@ Expected<void, Error> DecodeMacroSheetValueRecord(const XlsbRecord& rec, XlsbRec
     case XlsbRecordType::BrtCellSt:
     case XlsbRecordType::BrtCellIsst: {
       ASSIGN_OR_RETURN(const RecordDisposition disposition,
-                       DecodeLiteralCell(rec, type, state, sheet_index, wb, sst_entries, sst_phonetic,
-                                         sst_phonetic_props, text_storage));
+                       DecodeLiteralCell(rec, type, state, sheet_index, wb, sst, text_storage));
       (void)disposition;
       return Expected<void, Error>::Ok();
     }
@@ -1171,10 +1168,8 @@ Expected<void, Error> DecodeMacroSheetValueRecord(const XlsbRecord& rec, XlsbRec
 }  // namespace
 
 SheetDecodeState DecodeMacroSheetValues(const std::vector<std::uint8_t>& body, std::size_t sheet_index, Workbook& wb,
-                                        const std::vector<std::string_view>& sst_entries,
-                                        const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-                                        const std::vector<PhoneticProperties>& sst_phonetic_props,
-                                        std::deque<std::string>& text_storage, std::uint64_t max_cell_bytes) {
+                                        const SharedStringTable& sst, std::deque<std::string>& text_storage,
+                                        std::uint64_t max_cell_bytes) {
   SheetDecodeState state(max_cell_bytes);
   ByteSpan cursor{body.data(), body.size()};
   while (cursor.size > 0) {
@@ -1183,19 +1178,16 @@ SheetDecodeState DecodeMacroSheetValues(const std::vector<std::uint8_t>& body, s
       break;
     }
     const auto type = static_cast<XlsbRecordType>(rec.value().type);
-    if (!DecodeMacroSheetValueRecord(rec.value(), type, state, sheet_index, wb, sst_entries, sst_phonetic,
-                                     sst_phonetic_props, text_storage)) {
+    if (!DecodeMacroSheetValueRecord(rec.value(), type, state, sheet_index, wb, sst, text_storage)) {
       ++state.dropped_records;
     }
   }
   return state;
 }
 
-std::vector<PassthroughSharedString> RecordSheetSharedStrings(
-    const std::vector<std::uint8_t>& body, const std::vector<std::string_view>& sst_entries,
-    const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-    const std::vector<PhoneticProperties>& sst_phonetic_props) {
-  PassthroughSharedStringRecorder recorder(sst_entries, sst_phonetic, sst_phonetic_props);
+std::vector<PassthroughSharedString> RecordSheetSharedStrings(const std::vector<std::uint8_t>& body,
+                                                              const SharedStringTable& sst) {
+  PassthroughSharedStringRecorder recorder(sst.entries, sst.phonetic_for_entries, sst.phonetic_props_for_entries);
   ByteSpan cursor{body.data(), body.size()};
   while (cursor.size > 0) {
     auto rec = read_record(cursor);

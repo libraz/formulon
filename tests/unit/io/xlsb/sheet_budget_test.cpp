@@ -48,7 +48,7 @@ Expected<SheetDecodeState, Error> Decode(const std::vector<std::uint8_t>& body, 
                                          std::uint64_t max_cell_bytes) {
   std::deque<std::string> text_storage;
   std::uint32_t undecoded = 0;
-  return DecodeSheetBin(body, 0, wb, {}, {}, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
+  return DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
                         /*rich_errors=*/nullptr, /*deferred=*/nullptr, /*verbatim_value_entries=*/std::nullopt,
                         max_cell_bytes);
 }

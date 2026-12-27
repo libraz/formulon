@@ -46,6 +46,7 @@
 #include "io/rich_values.h"
 #include "io/shared_formula_groups.h"
 #include "io/sheet_phonetic.h"
+#include "io/sst_reader.h"
 #include "io/threaded_comments_io.h"
 #include "io/xlsb/chartsheet_records.h"
 #include "io/xlsb/comments_records.h"
@@ -75,7 +76,6 @@
 #include "io/zip_reader.h"
 #include "parser/ast.h"
 #include "passthrough_part.h"
-#include "phonetic.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_table.h"
@@ -934,16 +934,12 @@ void RemoveDroppedTableOrphans(const ZipReader& zip, Workbook& wb, const std::ve
   ooxml::remove_orphans(wb, std::move(orphaned));
 }
 
-/// Decodes `xl/sharedStrings.bin`, when the package has it, into `sst_entries` and its parallel phonetic tables.
+/// Decodes `xl/sharedStrings.bin`, when the package has it, into `sst`.
 Expected<void, Error> ReadSharedStrings(const ZipReader& zip, const WorkbookRels& wb_rels,
-                                        std::deque<std::string>& text_storage,
-                                        std::vector<std::string_view>& sst_entries,
-                                        std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-                                        std::vector<PhoneticProperties>& sst_phonetic_props) {
+                                        std::deque<std::string>& text_storage, SharedStringTable& sst) {
   if (ooxml::has_part(zip, wb_rels.sst)) {
     ASSIGN_OR_RETURN(auto sst_bytes, zip.read_entry(wb_rels.sst.path));
-    ASSIGN_OR_RETURN(auto sst, DecodeSharedStringsBin(sst_bytes, text_storage, sst_phonetic, sst_phonetic_props));
-    sst_entries = std::move(sst);
+    ASSIGN_OR_RETURN(sst, DecodeSharedStringsBin(sst_bytes, text_storage));
   }
   return {};
 }
@@ -968,11 +964,10 @@ Expected<void, Error> LoadStylesPart(const ZipReader& zip, const WorkbookRels& w
 /// Decodes every sheet binary into `wb`, accumulating the load counters and each sheet's recalc-marked cells.
 Expected<void, Error> DecodeSheets(
     const ZipReader& zip, Workbook& wb, const std::vector<ooxml::PartTarget>& sheet_part_paths,
-    const std::vector<std::string_view>& sst_entries, const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-    const std::vector<PhoneticProperties>& sst_phonetic_props, std::deque<std::string>& text_storage,
-    const std::vector<std::string>& sheet_names, const std::vector<XlsbName>& name_table,
-    const std::vector<XlsbSheetRange>& sheet_ranges, const XlsbExternalBooks& external_books,
-    std::uint32_t dynamic_array_ifmd, const RichValueConsumption& rich_consumption, RichValueSet& rich_values,
+    const SharedStringTable& sst, std::deque<std::string>& text_storage, const std::vector<std::string>& sheet_names,
+    const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
+    const XlsbExternalBooks& external_books, std::uint32_t dynamic_array_ifmd,
+    const RichValueConsumption& rich_consumption, RichValueSet& rich_values,
     std::vector<DeferredSpillAnchor>& deferred_spill_anchors, std::unordered_set<std::string>& consumed_parts,
     std::vector<std::vector<CellAddress>>& recalc_marked, std::vector<std::vector<CellAddress>>& arrays_without_aca,
     std::uint32_t& cells_read, std::uint32_t& dropped_record_count, std::uint32_t& undecoded_formula_count,
@@ -987,8 +982,7 @@ Expected<void, Error> DecodeSheets(
       if (wb.sheet(i).kind() == SheetKind::kMacrosheet && !IsKeptOpaqueSheet(wb.sheet(i)) &&
           ooxml::has_part(zip, sheet_part_paths[i])) {
         ASSIGN_OR_RETURN(auto macro_bytes, zip.read_entry(sheet_path));
-        const SheetDecodeState macro =
-            DecodeMacroSheetValues(macro_bytes, i, wb, sst_entries, sst_phonetic, sst_phonetic_props, text_storage);
+        const SheetDecodeState macro = DecodeMacroSheetValues(macro_bytes, i, wb, sst, text_storage);
         cells_read += macro.cells_decoded;
         dropped_record_count += macro.dropped_records;
       }
@@ -1000,11 +994,10 @@ Expected<void, Error> DecodeSheets(
       return make_error(FormulonErrorCode::kIoXlsbCorrupt, "sheet binary part missing from package", std::move(ctx));
     }
     ASSIGN_OR_RETURN(auto sheet_bytes, zip.read_entry(sheet_path));
-    ASSIGN_OR_RETURN(auto state_or,
-                     DecodeSheetBin(sheet_bytes, i, wb, sst_entries, sst_phonetic, sst_phonetic_props, text_storage,
-                                    sheet_names, name_table, sheet_ranges, external_books, &undecoded_formula_count,
-                                    rich_consumption.consumed ? &rich_values : nullptr, &deferred_spill_anchors,
-                                    rich_consumption.verbatim_value_entries));
+    ASSIGN_OR_RETURN(auto state_or, DecodeSheetBin(sheet_bytes, i, wb, sst, text_storage, sheet_names, name_table,
+                                                   sheet_ranges, external_books, &undecoded_formula_count,
+                                                   rich_consumption.consumed ? &rich_values : nullptr,
+                                                   &deferred_spill_anchors, rich_consumption.verbatim_value_entries));
     cells_read += state_or.cells_decoded;
     dropped_record_count += state_or.dropped_records;
     skipped_feature_count += state_or.skipped_features;
@@ -1177,11 +1170,8 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   // owned by the workbook itself so `Value::text` views remain valid
   // after the caller moves the workbook out of the read result.
   std::deque<std::string>& text_storage = wb.mutable_text_storage();
-  std::vector<std::string_view> sst_entries;
-  // Parallel to `sst_entries`, one (possibly empty) run list per index.
-  std::vector<std::vector<PhoneticRun>> sst_phonetic;
-  std::vector<PhoneticProperties> sst_phonetic_props;
-  RETURN_IF_ERROR(ReadSharedStrings(zip, wb_rels, text_storage, sst_entries, sst_phonetic, sst_phonetic_props));
+  SharedStringTable sst;
+  RETURN_IF_ERROR(ReadSharedStrings(zip, wb_rels, text_storage, sst));
 
   // Links each retained pivot / styles part's package path to the model
   // object its `PassthroughPart::model_fingerprint` must track, so step 8
@@ -1223,11 +1213,10 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
       ConsumeRichValueParts(zip, &rich_values, consumed_parts, wb_rels_or.unknown_rels);
   rich_values.zip = &zip;
 
-  RETURN_IF_ERROR(DecodeSheets(zip, wb, sheet_part_paths, sst_entries, sst_phonetic, sst_phonetic_props, text_storage,
-                               sheet_names, name_table, sheet_ranges, external_books, dynamic_array_ifmd,
-                               rich_consumption, rich_values, deferred_spill_anchors, consumed_parts, recalc_marked,
-                               arrays_without_aca, cells_read, dropped_record_count, undecoded_formula_count,
-                               skipped_feature_count));
+  RETURN_IF_ERROR(DecodeSheets(zip, wb, sheet_part_paths, sst, text_storage, sheet_names, name_table, sheet_ranges,
+                               external_books, dynamic_array_ifmd, rich_consumption, rich_values,
+                               deferred_spill_anchors, consumed_parts, recalc_marked, arrays_without_aca, cells_read,
+                               dropped_record_count, undecoded_formula_count, skipped_feature_count));
 
   std::unordered_map<std::string, std::vector<std::uint8_t>> retained_table_bytes;
   ASSIGN_OR_RETURN(
@@ -1265,7 +1254,7 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
       return p.path == sheet.opaque_ooxml_part_path();
     });
     if (part != unknown_parts.end()) {
-      part->shared_strings = RecordSheetSharedStrings(part->bytes, sst_entries, sst_phonetic, sst_phonetic_props);
+      part->shared_strings = RecordSheetSharedStrings(part->bytes, sst);
     }
   }
 

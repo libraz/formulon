@@ -236,6 +236,7 @@ Expected<RichStr, Error> read_rich_str(ByteSpan& cursor) {
     }
   }
   if ((flags & kRichStrPhonetic) != 0U) {
+    out.phonetic_present = true;
     RETURN_IF_ERROR(DecodePhoneticTail(cursor, out.text, out.phonetic, out.phonetic_props));
   }
   return out;

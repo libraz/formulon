@@ -11,7 +11,6 @@
 #include <deque>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -19,9 +18,9 @@
 #include "io/array_anchor_budget.h"
 #include "io/rich_value_errors.h"
 #include "io/rich_values.h"
+#include "io/sst_reader.h"
 #include "io/xlsb/ptg_reader.h"
 #include "passthrough_part.h"
-#include "phonetic.h"
 #include "protection.h"
 #include "sheet.h"
 #include "utils/error.h"
@@ -166,8 +165,8 @@ std::vector<XlsbExternSheetEntry> ToExternSheetEntries(const std::vector<XlsbShe
 
 /// Decodes one sheet binary part. Cells (literal + formula) flow into
 /// `wb.sheet(sheet_index)`. SST indices are resolved against
-/// `sst_entries`; out-of-range indices are returned as
-/// `kIoXlsbCorrupt`. A non-null `rich_values` restores the sheet's rich values
+/// `sst.entries`; an out-of-range index reads as a blank that keeps its
+/// style. A non-null `rich_values` restores the sheet's rich values
 /// before its spill regions are registered; a constant saved with a spill
 /// value is appended to `*deferred` for the pivot hook. Without `rich_values`,
 /// a set `verbatim_value_entries` records each cell's `vm` against the
@@ -175,33 +174,26 @@ std::vector<XlsbExternSheetEntry> ToExternSheetEntries(const std::vector<XlsbShe
 /// `kSecurityResourceLimit` once the sheet's load charges exceed
 /// `max_cell_bytes` (tests inject a smaller value).
 Expected<SheetDecodeState, Error> DecodeSheetBin(
-    const std::vector<std::uint8_t>& body, std::size_t sheet_index, Workbook& wb,
-    const std::vector<std::string_view>& sst_entries, const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-    const std::vector<PhoneticProperties>& sst_phonetic_props, std::deque<std::string>& text_storage,
-    const std::vector<std::string>& sheet_names, const std::vector<XlsbName>& name_table,
-    const std::vector<XlsbSheetRange>& sheet_ranges, const XlsbExternalBooks& external_books,
-    std::uint32_t* undecoded_formula_count, RichValueSet* rich_values = nullptr,
-    std::vector<DeferredSpillAnchor>* deferred = nullptr,
+    const std::vector<std::uint8_t>& body, std::size_t sheet_index, Workbook& wb, const SharedStringTable& sst,
+    std::deque<std::string>& text_storage, const std::vector<std::string>& sheet_names,
+    const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
+    const XlsbExternalBooks& external_books, std::uint32_t* undecoded_formula_count,
+    RichValueSet* rich_values = nullptr, std::vector<DeferredSpillAnchor>* deferred = nullptr,
     std::optional<std::size_t> verbatim_value_entries = std::nullopt,
     std::uint64_t max_cell_bytes = kMaxSheetLoadCellBytes);
 
 /// The shared-string items a kept sheet part's `BrtCellIsst` records name, one per index in ascending order, each with
 /// its reference count and the source table's text when the index is inside it. A stream that stops framing ends the
 /// walk, and a record too short to hold an index is passed over.
-std::vector<PassthroughSharedString> RecordSheetSharedStrings(
-    const std::vector<std::uint8_t>& body, const std::vector<std::string_view>& sst_entries,
-    const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-    const std::vector<PhoneticProperties>& sst_phonetic_props);
+std::vector<PassthroughSharedString> RecordSheetSharedStrings(const std::vector<std::uint8_t>& body,
+                                                              const SharedStringTable& sst);
 
 /// Decodes the stored values of a macro sheet's binary part into `wb.sheet(sheet_index)`, the form the .xlsx reader
 /// loads for one: each cell's literal or cached formula value and its xf, no formula and no sheet feature. A record
 /// that does not decode is skipped and counted in `dropped_records`, and a stream that stops framing ends the read,
 /// so the part never fails the load.
 SheetDecodeState DecodeMacroSheetValues(const std::vector<std::uint8_t>& body, std::size_t sheet_index, Workbook& wb,
-                                        const std::vector<std::string_view>& sst_entries,
-                                        const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-                                        const std::vector<PhoneticProperties>& sst_phonetic_props,
-                                        std::deque<std::string>& text_storage,
+                                        const SharedStringTable& sst, std::deque<std::string>& text_storage,
                                         std::uint64_t max_cell_bytes = kMaxSheetLoadCellBytes);
 
 /// True for a worksheet-tail record the grammar places after the hyperlinks

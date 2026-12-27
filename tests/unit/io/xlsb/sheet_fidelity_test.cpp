@@ -83,7 +83,7 @@ std::vector<std::uint8_t> EmitSheetBody(const Sheet& sheet) {
 SheetDecodeState DecodeBody(const std::vector<std::uint8_t>& body, Workbook& wb) {
   std::deque<std::string> text_storage;
   std::uint32_t undecoded = 0;
-  auto state = DecodeSheetBin(body, 0, wb, {}, {}, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded);
+  auto state = DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded);
   EXPECT_TRUE(static_cast<bool>(state)) << state.error().message;
   return std::move(state.value());
 }

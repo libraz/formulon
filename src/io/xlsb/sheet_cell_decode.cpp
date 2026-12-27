@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "io/sheet_reader.h"
+#include "io/sst_reader.h"
 #include "io/xlsb/ptg_reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
@@ -18,7 +19,6 @@
 #include "io/xlsb/sheet_reader_internal.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
-#include "phonetic.h"
 #include "sheet.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -205,9 +205,7 @@ Expected<void, Error> ReadCellParsedFormula(ByteSpan& p, const char* what, ByteS
 /// blank stores its xf explicitly; the value records skip the default one.
 Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, XlsbRecordType type,
                                                      SheetDecodeState& state, std::size_t sheet_index, Workbook& wb,
-                                                     const std::vector<std::string_view>& sst_entries,
-                                                     const std::vector<std::vector<PhoneticRun>>& sst_phonetic,
-                                                     const std::vector<PhoneticProperties>& sst_phonetic_props,
+                                                     const SharedStringTable& sst,
                                                      std::deque<std::string>& text_storage) {
   // A pending `BrtCellMeta` names this record; a literal cell carries no formula for it to mark.
   state.pending_cell_meta = 0U;
@@ -259,8 +257,8 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
     case XlsbRecordType::BrtCellIsst: {
       ASSIGN_OR_RETURN(sst_index, read_u32(p));
       // An index past the table reads as a blank record: the coordinate keeps only its style.
-      if (sst_index < sst_entries.size()) {
-        value = Value::text(sst_entries[sst_index]);
+      if (sst_index < sst.entries.size()) {
+        value = Value::text(sst.entries[sst_index]);
       }
       break;
     }
@@ -269,7 +267,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
   }
   Sheet& sheet = wb.sheet(sheet_index);
   const bool blank_record =
-      type == XlsbRecordType::BrtCellBlank || (type == XlsbRecordType::BrtCellIsst && sst_index >= sst_entries.size());
+      type == XlsbRecordType::BrtCellBlank || (type == XlsbRecordType::BrtCellIsst && sst_index >= sst.entries.size());
   if (blank_record && !col.show_phonetic && !sheet.has_cell(state.current_row, col.col)) {
     // A blank formatted coordinate is a style run of its xf, 0 included; the
     // explicit-default rule runs once the layout is applied.
@@ -280,8 +278,8 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
     ++state.cells_decoded;
     return RecordDisposition::kModelled;
   }
-  const bool sst_guide =
-      type == XlsbRecordType::BrtCellIsst && sst_index < sst_phonetic.size() && !sst_phonetic[sst_index].empty();
+  const bool sst_guide = type == XlsbRecordType::BrtCellIsst && sst_index < sst.phonetic_for_entries.size() &&
+                         !sst.phonetic_for_entries[sst_index].empty();
   if (!blank_record && !value.is_blank() && !col.show_phonetic && !sst_guide) {
     // A plain literal onto an absent coordinate: value and xf in one write, charged once it is known to be new.
     const std::uint32_t xf_index = ClampCellXf(wb, col.xf_index);
@@ -308,9 +306,9 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
   // load-bearing. Skipped when the entry carries no guide so an
   // unannotated cell keeps its default-constructed run vector.
   if (sst_guide) {
-    sheet.set_cell_phonetic_runs(state.current_row, col.col, sst_phonetic[sst_index]);
-    if (sst_index < sst_phonetic_props.size()) {
-      sheet.set_cell_phonetic_props(state.current_row, col.col, sst_phonetic_props[sst_index]);
+    sheet.set_cell_phonetic_runs(state.current_row, col.col, sst.phonetic_for_entries[sst_index]);
+    if (sst_index < sst.phonetic_props_for_entries.size()) {
+      sheet.set_cell_phonetic_props(state.current_row, col.col, sst.phonetic_props_for_entries[sst_index]);
     }
   }
   RETURN_IF_ERROR(CommitCell(wb, sheet_index, state, col, /*explicit_xf=*/type == XlsbRecordType::BrtCellBlank));

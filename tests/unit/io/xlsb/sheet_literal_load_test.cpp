@@ -113,7 +113,7 @@ TEST(XlsbSheetLiteralLoad, LiteralCellsKeepColumnOrderStylesAndDuplicates) {
   wb.mutable_styles().cell_xfs.resize(4U);
   std::deque<std::string> text_storage;
   std::uint32_t undecoded = 0;
-  auto decoded = DecodeSheetBin(body, 0, wb, {}, {}, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
+  auto decoded = DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
                                 /*rich_errors=*/nullptr, /*deferred=*/nullptr,
                                 /*verbatim_value_entries=*/std::nullopt);
   ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
@@ -166,7 +166,7 @@ TEST(XlsbSheetLiteralLoad, CellMetaAheadOfALiteralMarksNoLaterFormula) {
   Workbook wb = Workbook::create();
   std::deque<std::string> text_storage;
   std::uint32_t undecoded = 0;
-  auto decoded = DecodeSheetBin(body, 0, wb, {}, {}, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
+  auto decoded = DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
                                 /*rich_errors=*/nullptr, /*deferred=*/nullptr,
                                 /*verbatim_value_entries=*/std::nullopt);
   ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
@@ -189,7 +189,7 @@ TEST(XlsbSheetLiteralLoad, CellMetaAheadOfADroppedFormulaMarksNoLaterFormula) {
   Workbook wb = Workbook::create();
   std::deque<std::string> text_storage;
   std::uint32_t undecoded = 0;
-  auto decoded = DecodeSheetBin(body, 0, wb, {}, {}, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
+  auto decoded = DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
                                 /*rich_errors=*/nullptr, /*deferred=*/nullptr,
                                 /*verbatim_value_entries=*/std::nullopt);
   ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
