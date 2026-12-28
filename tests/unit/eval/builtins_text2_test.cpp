@@ -199,6 +199,27 @@ TEST(BuiltinsText2Concat, ConcatPastCapIsCalcError) {
   }
 }
 
+// A result longer than a cell holds is an error in the text functions that can lengthen their input.
+TEST(BuiltinsText2Cap, LengthenedTextPastTheCapIsAnError) {
+  const struct {
+    const char* formula;
+    ErrorCode expected;
+  } cases[] = {{"=ASC(REPT(\"\xE3\x82\xAC\",32767))", ErrorCode::Value},
+               {"=TEXT(REPT(\"a\",32767),\"@\\x\")", ErrorCode::Value},
+               {"=ADDRESS(1,1,1,TRUE,REPT(\"a\",32767))", ErrorCode::Value},
+               {"=VALUETOTEXT(REPT(\"a\",32767),1)", ErrorCode::Calc},
+               {"=ARRAYTOTEXT(MAKEARRAY(200,1,LAMBDA(r,c,REPT(\"a\",200))))", ErrorCode::Calc}};
+  const Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
+  for (const auto& c : cases) {
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << c.formula;
+    EXPECT_EQ(v.as_error(), c.expected) << c.formula;
+  }
+  const Value at_cap = EvalSource("=LEN(VALUETOTEXT(REPT(\"a\",32765),1))");
+  ASSERT_TRUE(at_cap.is_number());
+  EXPECT_EQ(at_cap.as_number(), 32767.0);
+}
+
 TEST(BuiltinsText2Concat, AmpersandAndConcatenateCutAtCap) {
   for (const char* formula : {"=LEN(REPT(\"a\",32767)&\"b\")", "=LEN(CONCATENATE(REPT(\"a\",32767),\"b\"))",
                               "=LEN(REPT(\"a\",32767)&REPT(\"b\",32767))"}) {

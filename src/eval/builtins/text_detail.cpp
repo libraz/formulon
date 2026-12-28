@@ -17,6 +17,7 @@
 #include "excel_locale.h"
 #include "utils/status_macros.h"
 #include "utils/text_ops.h"
+#include "utils/utf8_length.h"
 
 namespace formulon {
 namespace eval {
@@ -183,12 +184,19 @@ bool uses_dbcs_profile() noexcept {
   return locale_facts(current_eval_profile()).dbcs_codepage != DbcsCodepage::kNone;
 }
 
+Value capped_text(std::string_view text, Arena& arena) {
+  if (text.size() > kExcelTextCapUnits && utf16_units_in(text) > kExcelTextCapUnits) {
+    return Value::error(ErrorCode::Value);
+  }
+  return Value::text(arena.intern(text));
+}
+
 Value mapped_text(const Value* args, Arena& arena, std::string (*map)(std::string_view)) {
   auto text = coerce_to_text(args[0]);
   if (!text) {
     return Value::error(text.error());
   }
-  return Value::text(arena.intern(map(text.value())));
+  return capped_text(map(text.value()), arena);
 }
 
 Value left_in(const std::string& text, int n, TextIndexUnit unit, Arena& arena) {

@@ -20,6 +20,7 @@
 #include "eval/array_context.h"
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/registration_helpers.h"
+#include "eval/builtins/text_detail.h"
 #include "eval/builtins/text_format_detail.h"
 #include "eval/coerce.h"
 #include "eval/date_text_parse.h"
@@ -74,7 +75,10 @@ Value formatted_number_text(const std::string& text, Arena& arena) {
 // (`find_date_entry`) + the lazy TEXT wrapper, not the eager registry.
 // ---------------------------------------------------------------------------
 
-Value text_builtin_impl(const Value* args, std::uint32_t /*arity*/, Arena& arena, bool date1904) {
+namespace {
+
+// TEXT(value, format_text) before the length limit of its result.
+Value formatted_text_value(const Value* args, Arena& arena, bool date1904) {
   const Value& v = args[0];
 
   // Error and non-scalar inputs short-circuit before we even look at the
@@ -142,6 +146,13 @@ Value text_builtin_impl(const Value* args, std::uint32_t /*arity*/, Arena& arena
     return Value::error(ErrorCode::Value);
   }
   return formatted_number_text(out, arena);
+}
+
+}  // namespace
+
+Value text_builtin_impl(const Value* args, std::uint32_t /*arity*/, Arena& arena, bool date1904) {
+  const Value shown = formatted_text_value(args, arena, date1904);
+  return shown.is_text() ? text_detail::capped_text(shown.as_text(), arena) : shown;
 }
 
 namespace {
@@ -460,13 +471,25 @@ bool append_value_text(const Value& v, bool strict, std::string& out, ErrorCode*
   return true;
 }
 
+namespace {
+
+// The text of an array or a value: #CALC! past the length a cell holds.
+Value array_text_result(const std::string& out, Arena& arena) {
+  if (out.size() > kExcelTextCapUnits && utf16_units_in(out) > kExcelTextCapUnits) {
+    return Value::error(ErrorCode::Calc);
+  }
+  return Value::text(arena.intern(out));
+}
+
+}  // namespace
+
 Value arraytotext_scalar(const Value& v, bool strict, Arena& arena) {
   std::string out;
   ErrorCode error = ErrorCode::Value;
   if (!append_value_text(v, strict, out, &error)) {
     return Value::error(error);
   }
-  return Value::text(arena.intern(out));
+  return array_text_result(out, arena);
 }
 
 // Emits the rows x cols grid; fetch(r, c, &cell) returns false when the cell
@@ -497,7 +520,7 @@ Value arraytotext_emit(std::uint32_t rows, std::uint32_t cols, bool strict, Aren
   if (strict) {
     out.push_back('}');
   }
-  return Value::text(arena.intern(out));
+  return array_text_result(out, arena);
 }
 
 Value arraytotext_from_array(const ArrayValue& arr, bool strict, Arena& arena) {

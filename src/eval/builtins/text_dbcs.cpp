@@ -434,10 +434,7 @@ Value ReplaceB_(const Value* args, std::uint32_t arity, Arena& arena) {
     out.push_back(' ');
   }
   out.append(suffix);
-  if (static_cast<std::uint64_t>(utf16_units_in(out)) > kExcelTextCapUnits) {
-    return Value::error(ErrorCode::Value);
-  }
-  return Value::text(arena.intern(out));
+  return text_detail::capped_text(out, arena);
 }
 
 }  // namespace text_detail

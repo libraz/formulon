@@ -16,6 +16,7 @@
 #include "eval/a1_parse.h"
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/builtins/registration_helpers.h"
+#include "eval/builtins/text_detail.h"
 #include "eval/coerce.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/function_registry.h"
@@ -143,7 +144,7 @@ Value Address(const Value* args, std::uint32_t arity, Arena& arena) {
     append_address_r1c1_axis(out, facts, facts.r1c1_col, col, col_abs);
   }
 
-  return Value::text(arena.intern(out));
+  return text_detail::capped_text(out, arena);
 }
 
 // abs_num, a1 and sheet_text of ADDRESS; an omitted sheet_text writes no sheet.
