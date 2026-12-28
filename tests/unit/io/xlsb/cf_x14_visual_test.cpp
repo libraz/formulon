@@ -506,7 +506,8 @@ TEST(XlsbX14Visual, UnreadableStandaloneDataBarSurvivesTheSave) {
   const std::vector<std::uint8_t> source = ReadFixture(VisualFixture(8, "_sit.xlsb"));
   std::vector<std::uint8_t> patched_part;
   bool doubled = false;
-  for (const FramedRecord& rec : split_records(SheetPart(source))) {
+  const std::vector<std::uint8_t> part_bytes = SheetPart(source);
+  for (const FramedRecord& rec : split_records(part_bytes)) {
     emit_record(patched_part, rec.type, rec.payload);
     if (rec.type == kColor14Id && !doubled) {
       emit_record(patched_part, rec.type, rec.payload);
@@ -649,7 +650,8 @@ TEST(XlsbX14Visual, GeneratedIdsAvoidRetainedRuleGuids) {
   const std::vector<std::uint8_t> source = ReadFixture(VisualFixture(2, "_sit.xlsb"));
   std::vector<std::uint8_t> patched_part;
   bool doubled = false;
-  for (const FramedRecord& rec : split_records(SheetPart(source))) {
+  const std::vector<std::uint8_t> part_bytes = SheetPart(source);
+  for (const FramedRecord& rec : split_records(part_bytes)) {
     emit_record(patched_part, rec.type, rec.payload);
     if (rec.type == kColor14Id && !doubled) {
       emit_record(patched_part, rec.type, rec.payload);

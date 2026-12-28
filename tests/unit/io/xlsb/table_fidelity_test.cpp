@@ -277,7 +277,8 @@ TEST(XlsbTableFidelity, PackageCarriesThePartItsRelationshipAndContentType) {
   EXPECT_NE(rels.find("relationships/table\" Target=\"../tables/table3.bin\""), std::string::npos) << rels;
 
   // The sheet names the part through exactly one BrtListPart.
-  const std::vector<FramedRecord> sheet = split_records(Entry(package, "xl/worksheets/sheet1.bin"));
+  const std::vector<std::uint8_t> part_bytes = Entry(package, "xl/worksheets/sheet1.bin");
+  const std::vector<FramedRecord> sheet = split_records(part_bytes);
   std::size_t parts = 0;
   bool block = false;
   for (const FramedRecord& rec : sheet) {
@@ -528,7 +529,8 @@ TEST(XlsbTableFidelity, RevisionUidsTravelAsAcuidBlocks) {
                                               {"xr:uid", "{00000000-0009-0000-0100-000001000000}"});
   const std::vector<std::uint8_t> package = SaveXlsb(wb);
   std::size_t acuids = 0;
-  for (const FramedRecord& rec : split_records(Entry(package, "xl/tables/table3.bin"))) {
+  const std::vector<std::uint8_t> part_bytes = Entry(package, "xl/tables/table3.bin");
+  for (const FramedRecord& rec : split_records(part_bytes)) {
     acuids += rec.type == 3072U ? 1U : 0U;
   }
   EXPECT_EQ(acuids, 3U);
@@ -771,7 +773,8 @@ TEST(XlsbTableFidelity, AnUnframeablePartIsDroppedWithItsRelationship) {
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(resaved))));
   EXPECT_FALSE(zip.has_entry("xl/tables/table3.bin"));
-  for (const FramedRecord& rec : split_records(Entry(resaved, "xl/worksheets/sheet1.bin"))) {
+  const std::vector<std::uint8_t> part_bytes = Entry(resaved, "xl/worksheets/sheet1.bin");
+  for (const FramedRecord& rec : split_records(part_bytes)) {
     EXPECT_NE(rec.type, kBrtBeginListParts);
   }
   EXPECT_TRUE(LoadXlsb(resaved).tables().empty());
@@ -893,7 +896,8 @@ TEST(XlsbTableFidelity, ModelTableJoinsARetainedListPartsBlock) {
   const std::vector<std::uint8_t> resaved = SaveXlsb(wb);
   std::size_t parts = 0;
   std::size_t blocks = 0;
-  for (const FramedRecord& rec : split_records(Entry(resaved, "xl/worksheets/sheet1.bin"))) {
+  const std::vector<std::uint8_t> part_bytes = Entry(resaved, "xl/worksheets/sheet1.bin");
+  for (const FramedRecord& rec : split_records(part_bytes)) {
     blocks += rec.type == kBrtBeginListParts ? 1U : 0U;
     parts += rec.type == kBrtListPart ? 1U : 0U;
   }
@@ -931,7 +935,8 @@ TEST(XlsbTableFidelity, ModelTablePartMovesOffAKeptPartPath) {
   wb.set_passthrough_parts({kept});
   const std::vector<std::uint8_t> package = SaveXlsb(wb);
   EXPECT_EQ(Entry(package, "xl/tables/table3.bin"), kept.bytes);
-  const std::vector<FramedRecord> recs = split_records(Entry(package, "xl/tables/table4.bin"));
+  const std::vector<std::uint8_t> part_bytes = Entry(package, "xl/tables/table4.bin");
+  const std::vector<FramedRecord> recs = split_records(part_bytes);
   ASSERT_FALSE(recs.empty());
   EXPECT_EQ(recs.front().type, kBrtBeginList);
   const std::string rels = EntryText(package, "xl/worksheets/_rels/sheet1.bin.rels");
@@ -1192,7 +1197,8 @@ TEST(XlsbTableFidelity, StructuredRefsIntoADroppedPartCountAsUndecoded) {
   // A first column record too short to hold its names: the identity still reads, the header slots do not.
   std::vector<std::uint8_t> part;
   bool shortened = false;
-  for (const FramedRecord& rec : split_records(Entry(package, "xl/tables/table4.bin"))) {
+  const std::vector<std::uint8_t> part_bytes = Entry(package, "xl/tables/table4.bin");
+  for (const FramedRecord& rec : split_records(part_bytes)) {
     std::vector<std::uint8_t> body(rec.payload.data, rec.payload.data + rec.payload.size);
     if (rec.type == 347U && !shortened) {
       body.resize(20U);
@@ -1234,7 +1240,8 @@ TEST(XlsbTableFidelity, NameUsedOnlyInATableFormulaIsWritten) {
   const std::vector<std::uint8_t> saved = SaveXlsb(wb, &diagnostics);
   EXPECT_EQ(diagnostics.deferred_feature_count, 0U);
   bool has_formula = false;
-  for (const FramedRecord& rec : split_records(Entry(saved, "xl/tables/table1.bin"))) {
+  const std::vector<std::uint8_t> part_bytes = Entry(saved, "xl/tables/table1.bin");
+  for (const FramedRecord& rec : split_records(part_bytes)) {
     has_formula = has_formula || rec.type == 351U;
   }
   EXPECT_TRUE(has_formula);

@@ -301,7 +301,8 @@ TEST(XlsbPivotFidelity, SaveKeepsThePivotCacheListOfEveryTwin) {
     ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
     EXPECT_EQ(PivotCacheIds(xlsb.value()), expected);
     // The list sits ahead of BrtFileRecover, the future-record blocks and BrtEndBook, as Excel places it.
-    const std::vector<FramedRecord> recs = split_records(Entry(xlsb.value(), "xl/workbook.bin"));
+    const std::vector<std::uint8_t> part_bytes = Entry(xlsb.value(), "xl/workbook.bin");
+    const std::vector<FramedRecord> recs = split_records(part_bytes);
     const auto list_end = std::find_if(recs.begin(), recs.end(), [](const FramedRecord& r) { return r.type == 385U; });
     const auto trailer = std::find_if(recs.begin(), recs.end(), [](const FramedRecord& r) {
       return r.type == 155U || r.type == 35U || r.type == 132U;

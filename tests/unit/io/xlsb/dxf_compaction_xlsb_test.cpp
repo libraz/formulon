@@ -110,7 +110,8 @@ void ExpectNoDanglingSlot(const std::vector<std::uint8_t>& package) {
   ZipReader zip;
   ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
   std::size_t saved = 0;
-  for (const FramedRecord& rec : split_records(Entry(package, "xl/styles.bin"))) {
+  const std::vector<std::uint8_t> part_bytes = Entry(package, "xl/styles.bin");
+  for (const FramedRecord& rec : split_records(part_bytes)) {
     saved += rec.type == kBrtDxf ? 1U : 0U;
   }
   for (const std::string& name : zip.list_entries()) {
