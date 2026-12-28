@@ -33,6 +33,7 @@
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/relationship_writer.h"
+#include "io/ooxml/workbook_part_reader.h"
 #include "io/ooxml/workbook_xml_builder.h"
 #include "io/ooxml/zip_part_writer.h"
 #include "io/ooxml_defs.h"
@@ -103,6 +104,21 @@ void ReportDeferred(std::uint32_t* count, std::string_view kind, std::size_t ite
       .warn();
 }
 
+// Retained `<workbook>` schema children no workbook.bin record carries; `customWorkbookViews` is counted per view by
+// the custom-view plan, and names outside the schema sequence are extension markup.
+std::size_t UnwrittenWorkbookChildren(const WorksheetRawExtensions& children) {
+  std::size_t lost = 0U;
+  for (const WorksheetRawChild& child : children) {
+    const std::string_view xml = child.xml;
+    const std::size_t open = xml.find('<');
+    const std::size_t start = open == std::string_view::npos ? xml.size() : open + 1U;
+    const std::string_view name = xml.substr(start, xml.find_first_of(" \t\r\n/>", start) - start);
+    const bool in_schema = ooxml::workbook_child::slot_of(name) != ooxml::workbook_child::kCount;
+    lost += in_schema && name != "customWorkbookViews" ? 1U : 0U;
+  }
+  return lost;
+}
+
 std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCustomViewPlan& custom_views) {
   std::uint32_t count = 0U;
   for (std::size_t i = 0; i < workbook.sheet_count(); ++i) {
@@ -124,6 +140,7 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
                    unwritten_worksheet_children(sheet.raw_extensions(), sheet.unknown_relationships()), i);
   }
   ReportDeferred(&count, "custom_workbook_views", custom_views.refused_book_views, 0U);
+  ReportDeferred(&count, "workbook_children", UnwrittenWorkbookChildren(workbook.raw_children()), 0U);
   // Workbook globals the BrtBookProtection / BrtWbProp / BrtBookView records
   // cannot hold.
   std::vector<std::uint8_t> scratch;

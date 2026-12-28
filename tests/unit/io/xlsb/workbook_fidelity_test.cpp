@@ -316,6 +316,19 @@ TEST(XlsbWorkbookFidelity, OnlyAWorkbookPrSettingExcelKeepsIsReportedDeferred) {
   EXPECT_EQ(deferred, baseline + 1U);
 }
 
+// A retained workbook child no workbook.bin record carries is reported; extension markup outside the schema is not.
+TEST(XlsbWorkbookFidelity, RetainedWorkbookChildrenTheSaveDropsAreReportedDeferred) {
+  std::uint32_t baseline = 99U;
+  ToXlsb(Workbook::create(), &baseline);
+  Workbook wb = Workbook::create();
+  wb.mutable_raw_children().push_back({2U, "<xr:revisionPtr revIDLastSave=\"0\" documentId=\"8_{0}\"/>"});
+  wb.mutable_raw_children().push_back({10U, "<oleSize ref=\"A1:C3\"/>"});
+  wb.mutable_raw_children().push_back({16U, "<fileRecoveryPr autoRecover=\"0\"/>"});
+  std::uint32_t deferred = 0U;
+  ToXlsb(wb, &deferred);
+  EXPECT_EQ(deferred, baseline + 2U);
+}
+
 // Each workbook-global setting Excel drops from its own xlsb save is written as Excel writes it and not reported:
 // the workbook properties and book view records equal Excel's, and nothing is deferred.
 TEST(XlsbParityWorkbookGlobals, SettingsExcelDropsAreDroppedAsExcelDoes) {
