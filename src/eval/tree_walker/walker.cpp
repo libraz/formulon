@@ -6,7 +6,8 @@
 // `tree_walker/spill_position.cpp`.
 //
 // The function-call dispatch path (`dispatch_call`, range-argument
-// expansion) lives in `tree_walker/dispatch.cpp`, the runtime lambda
+// expansion) lives in `tree_walker/dispatch.cpp`, the host-function call
+// path in `tree_walker/host_dispatch.cpp`, the runtime lambda
 // invocation (`invoke_lambda`) in `tree_walker/lambda_invoke.cpp`; the
 // array-broadcasting helpers (`broadcast_binop`, `broadcast_unary`,
 // `apply_binop_per_cell`) live in `tree_walker/broadcast.cpp`. The
@@ -418,7 +419,8 @@ Shaped eval_root_shaped(const parser::AstNode& node, Arena& arena, const Functio
 // operator helpers it calls below -- `apply_unary`, `apply_arithmetic`,
 // `apply_concat`, `apply_comparison` -- live in `eval/scalar_ops.h` and are
 // reachable via ordinary unqualified lookup. `dispatch_call` lives in
-// `tree_walker/dispatch.cpp` and is declared in
+// `tree_walker/dispatch.cpp` (`dispatch_external_name_call` in
+// `tree_walker/host_dispatch.cpp`), both declared in
 // `eval/tree_walker/dispatch.h`; the broadcast helpers live in
 // `tree_walker/broadcast.cpp` and are declared in
 // `eval/tree_walker/broadcast.h`.

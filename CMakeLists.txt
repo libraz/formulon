@@ -552,6 +552,7 @@ set(FORMULON_CORE_SOURCES
   src/eval/tree_walker/binding_source.cpp
   src/eval/tree_walker/broadcast.cpp
   src/eval/tree_walker/dispatch.cpp
+  src/eval/tree_walker/host_dispatch.cpp
   src/eval/tree_walker/evaluate_top.cpp
   src/eval/tree_walker/lambda_invoke.cpp
   src/eval/tree_walker/range_args_collect.cpp
