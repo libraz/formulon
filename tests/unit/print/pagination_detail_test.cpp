@@ -326,7 +326,7 @@ TEST(PaginationDetail, MalformedPageSetupNumbersReadAsAbsent) {
   EXPECT_EQ(setup.fit_to_width, defaults.fit_to_width);
   EXPECT_EQ(setup.fit_to_height, defaults.fit_to_height);
   std::vector<ManualBreak> breaks;
-  io::ooxml::read_manual_breaks(doc.child("r").child("rowBreaks"), breaks);
+  EXPECT_EQ(io::ooxml::read_manual_breaks(doc.child("r").child("rowBreaks"), breaks), 3U);
   ASSERT_EQ(breaks.size(), 2U);
   EXPECT_EQ(breaks[0].id, 7U);
   EXPECT_EQ(breaks[0].min, 0U);

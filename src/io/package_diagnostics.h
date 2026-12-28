@@ -71,7 +71,9 @@ struct ReadDiagnostics {
   /// far enough to clear those slots.
   /// Also counts one per .xlsx sparkline group dropped because an item's
   /// location is not one range, and one per .xlsb sparkline group, protected
-  /// range, sheet view or sheet format default that does not decode.
+  /// range, sheet view or sheet format default that does not decode, and
+  /// one per .xlsx manual page break dropped: an `id` that is not an
+  /// unsigned integer, a repeated `id`, or one past the per-axis cap.
   /// Also counts one per defined name whose `xlm`, `function` or
   /// `vbProcedure` flag an .xlsx load drops because the book has no macro
   /// sheet, and one per .xlsb name whose lone `fFunc` flag the load drops.
@@ -79,7 +81,7 @@ struct ReadDiagnostics {
   /// Also counts one per pivot table part and one per pivot cache a read
   /// leaves unmodelled; their parts stay passthrough.
   /// Fed by: `io.sheet.overlay.skip`, `io.cf.skip`, `io.sheet.formula.data_table_skip`,
-  /// `io.table.column_header.skip`, `io.defined_name.macro_flag_dropped`,
+  /// `io.table.column_header.skip`, `io.defined_name.macro_flag_dropped`, `io.sheet.page_break.skip`,
   /// `io.sparkline.skip`, `xlsb.defined_name.function_flag_dropped`, `xlsb.table.unreadable_dropped`,
   /// `xlsb.file_version.not_decoded`, `xlsb.calc_features.not_decoded`, `xlsb.reader.skipped`, `pivot.skipped`.
   std::uint32_t skipped_feature_count = 0;

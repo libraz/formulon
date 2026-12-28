@@ -25,6 +25,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
+#include "utils/structured_log.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -148,8 +149,17 @@ Expected<void, Error> apply_worksheet_metadata(const pugi::xml_document& doc, st
   // re-emitted (mirrors the workbook-root handling; keeps the output
   // well-formed).
   wb.sheet(i).set_root_extra_ns_attrs(capture_root_extra_ns_attrs(worksheet));
-  read_manual_breaks(worksheet.child("rowBreaks"), print.manual_row_breaks);
-  read_manual_breaks(worksheet.child("colBreaks"), print.manual_col_breaks);
+  const std::size_t dropped_breaks = read_manual_breaks(worksheet.child("rowBreaks"), print.manual_row_breaks) +
+                                     read_manual_breaks(worksheet.child("colBreaks"), print.manual_col_breaks);
+  if (dropped_breaks != 0U) {
+    StructuredLog("io.sheet.page_break.skip")
+        .field("sheet_index", static_cast<std::int64_t>(i))
+        .field("count", static_cast<std::int64_t>(dropped_breaks))
+        .warn();
+    if (diagnostics != nullptr) {
+      diagnostics->skipped_feature_count += static_cast<std::uint32_t>(dropped_breaks);
+    }
+  }
   return Expected<void, Error>::Ok();
 }
 

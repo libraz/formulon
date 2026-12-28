@@ -253,8 +253,11 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
         return false;
       }
     }
-    ooxml::read_manual_breaks(
-        breaks, std::string_view(axis) == "rowBreaks" ? print->manual_row_breaks : print->manual_col_breaks);
+    // A view whose breaks would not all load as stated stays in its xml form.
+    if (ooxml::read_manual_breaks(breaks, std::string_view(axis) == "rowBreaks" ? print->manual_row_breaks
+                                                                                : print->manual_col_breaks) != 0U) {
+      return false;
+    }
   }
   return true;
 }

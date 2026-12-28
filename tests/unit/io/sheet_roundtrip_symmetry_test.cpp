@@ -12,10 +12,12 @@
 // attribute-set (`attributes_preserved`) granularity.
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "io/auto_filter_xml.h"
+#include "io/ooxml_reader.h"
 #include "sheet.h"
 #include "support/roundtrip_symmetry.h"
 #include "workbook.h"
@@ -111,6 +113,32 @@ TEST(SheetSymmetry, HeaderFooterElementSurvives) {
   ASSERT_TRUE(test::parse_xml(after_xml, &after));
   EXPECT_TRUE(after.select_node("//headerFooter/oddHeader")) << after_xml;
   EXPECT_TRUE(after.select_node("//headerFooter/oddFooter")) << after_xml;
+}
+
+// A manual page break the reader drops (a repeated id, or one that is not an unsigned integer) is counted as a skipped
+// feature; the breaks it keeps load as stated.
+TEST(SheetRoundtripSymmetry, DroppedManualPageBreaksAreCounted) {
+  auto saved = Workbook::create().save();
+  ASSERT_TRUE(static_cast<bool>(saved));
+  const std::string sheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/>"
+      "<rowBreaks count=\"3\" manualBreakCount=\"3\"><brk id=\"5\" max=\"16383\" man=\"1\"/>"
+      "<brk id=\"5\" min=\"2\" max=\"9\" man=\"1\"/><brk id=\"x\" max=\"16383\" man=\"1\"/></rowBreaks>"
+      "<colBreaks count=\"1\" manualBreakCount=\"1\"><brk id=\"3\" max=\"1048575\" man=\"1\"/></colBreaks>"
+      "</worksheet>";
+  const std::vector<std::uint8_t> pkg =
+      test::replace_part(test::span_of(saved.value()), "xl/worksheets/sheet1.xml", sheet);
+  auto plain = io::read_ooxml(test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(plain));
+  auto read = io::read_ooxml(test::span_of(pkg));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  EXPECT_EQ(read.value().diagnostics.skipped_feature_count, plain.value().diagnostics.skipped_feature_count + 2U);
+  const SheetPrintSettings& print = read.value().workbook.sheet(0).print_settings();
+  ASSERT_EQ(print.manual_row_breaks.size(), 1U);
+  EXPECT_EQ(print.manual_row_breaks[0].id, 5U);
+  EXPECT_EQ(print.manual_row_breaks[0].max, 16383U);
+  ASSERT_EQ(print.manual_col_breaks.size(), 1U);
+  EXPECT_EQ(print.manual_col_breaks[0].id, 3U);
 }
 
 }  // namespace

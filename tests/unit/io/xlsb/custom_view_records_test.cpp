@@ -566,6 +566,18 @@ TEST(CustomViewRecords, SheetViewWithAnAutomaticBreakIsNotDecoded) {
   EXPECT_FALSE(encode_sheet_view(doc.document_element(), true, bytes));
 }
 
+TEST(CustomViewRecords, SheetViewWithABreakTheReaderDropsIsNotEncoded) {
+  // A repeated id or one that is not an unsigned integer would not load as stated; the view keeps its xml form.
+  for (const char* breaks : {"<brk id=\"5\" max=\"16383\" man=\"1\"/><brk id=\"5\" min=\"2\" max=\"9\" man=\"1\"/>",
+                             "<brk id=\"5\" max=\"16383\" man=\"1\"/><brk id=\"x\" max=\"16383\" man=\"1\"/>"}) {
+    pugi::xml_document doc;
+    ASSERT_TRUE(
+        doc.load_string(SheetView("", std::string(kBaseMargins) + "<rowBreaks>" + breaks + "</rowBreaks>").c_str()));
+    std::vector<std::uint8_t> bytes;
+    EXPECT_FALSE(encode_sheet_view(doc.document_element(), true, bytes)) << breaks;
+  }
+}
+
 TEST(CustomViewRecords, SheetViewWithoutPrintSettingsKeepsNoPrintRecords) {
   // The workbook view's includePrintSettings="0": Excel drops the view's margins and writes no print record.
   pugi::xml_document doc;

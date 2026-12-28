@@ -15,6 +15,7 @@
 #ifndef FORMULON_IO_OOXML_PRINT_SETTINGS_PARSE_H_
 #define FORMULON_IO_OOXML_PRINT_SETTINGS_PARSE_H_
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,8 +55,9 @@ void apply_structured_page_margins(const pugi::xml_node& page_margins, PageMargi
 /// break vectors assumes and the shape the mutation API maintains. A
 /// document is free to spell its `<brk>` children in any order and to
 /// repeat an `id`; the first entry for each `id` wins, and any excess
-/// past the axis cap is dropped.
-void read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBreak>& out);
+/// past the axis cap is dropped. Returns the `<brk>` entries dropped: an
+/// `id` that is not an unsigned integer, a repeated `id`, or one past the cap.
+[[nodiscard]] std::size_t read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBreak>& out);
 
 /// Emits a `<rowBreaks>` or `<colBreaks>` block for the given manual
 /// breaks. Returns an empty string when `breaks` is empty so the caller

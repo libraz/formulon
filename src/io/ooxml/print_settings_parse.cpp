@@ -67,11 +67,14 @@ void apply_structured_page_margins(const pugi::xml_node& page_margins, PageMargi
   margin("footer", out.footer);
 }
 
-void read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBreak>& out) {
+std::size_t read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBreak>& out) {
   if (!breaks_node) {
-    return;
+    return 0U;
   }
+  const std::size_t before = out.size();
+  std::size_t stated = 0U;
   for (pugi::xml_node brk = breaks_node.child("brk"); brk; brk = brk.next_sibling("brk")) {
+    ++stated;
     // Excel drops a break whose stated `id` is not an unsigned integer.
     const pugi::xml_attribute id = brk.attribute("id");
     const std::optional<std::uint32_t> index = id ? parse_xml_u32_attr_strict(id) : std::optional<std::uint32_t>(0U);
@@ -119,6 +122,7 @@ void read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBre
   if (out.size() > kMaxManualBreaksPerAxis) {
     out.resize(kMaxManualBreaksPerAxis);
   }
+  return before + stated - out.size();
 }
 
 bool read_fit_to_page(const pugi::xml_node& sheet_pr) {
