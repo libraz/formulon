@@ -74,10 +74,12 @@ struct IndirectReference {
 // Evaluates the INDIRECT call AST, decoding its text argument into a
 // rectangle. Returns `false` on any error and writes the error the call
 // answers into `*out_error`, an argument's own error as it was read; on
-// success populates `*out` and returns `true`.
+// success populates `*out` and returns `true`. Text neither grammar reads is
+// also handed back in `*out_unread`, which stays untouched otherwise.
 // Records no dynamic read: the caller that reads the rectangle does.
 bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                                const EvalContext& ctx, IndirectReference* out, Value* out_error);
+                                const EvalContext& ctx, IndirectReference* out, Value* out_error,
+                                std::string_view* out_unread);
 
 // Normalises the base reference from OFFSET's first argument. Literal
 // Ref and `Ref:Ref` RangeOp shapes are accepted directly, including a

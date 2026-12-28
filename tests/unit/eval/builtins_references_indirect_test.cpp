@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "builtins_references_test_helpers.h"
+#include "eval/recalc_engine.h"
 
 namespace formulon {
 namespace eval {
@@ -476,6 +477,50 @@ TEST(BuiltinsIndirectFullColRow, RowOfARowSpanIsAnIndexVector) {
   const Value npv = EvalSourceIn("=NPV(-0.9,--MID(\"123\",ROW(INDIRECT(\"1:3\")),1)/10)", wb, wb.sheet(0));
   ASSERT_TRUE(npv.is_number());
   EXPECT_NEAR(npv.as_number(), 321.0, 1e-9);
+}
+
+TEST(BuiltinsIndirect, ANameWrittenAsAReferenceIsItsArea) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Data");
+  for (std::uint32_t r = 0; r < 3; ++r) {
+    wb.sheet(1).set_cell_value(r, 0, Value::number(r + 1.0));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Qty", "Data!$A$1:$A$3")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Alias", "Qty")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Moving", "OFFSET(Data!$A$1,0,0,3,1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Rate", "0.5")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Two", "(Data!$A$1,Data!$A$3)")));
+  for (const char* src : {"=SUM(INDIRECT(\"Qty\"))", "=SUM(INDIRECT(\"qty\"))", "=SUM(INDIRECT(\"Qty\",FALSE))",
+                          "=SUM(INDIRECT(\"Sheet1!Qty\"))"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 6.0) << src;
+  }
+  // A body that is a union, another name, a formula or a constant, a missing name and a LET binding are no
+  // reference text.
+  for (const char* src :
+       {"=INDIRECT(\"Two\")", "=SUM(INDIRECT(\"Alias\"))", "=SUM(INDIRECT(\"Moving\"))", "=INDIRECT(\"Rate\")",
+        "=INDIRECT(\"Missing\")", "=INDIRECT(\"(Qty)\")", "=INDIRECT(\"SUM\")", "=LET(v,Data!A1,INDIRECT(\"v\"))"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::Ref) << src;
+  }
+}
+
+TEST(BuiltinsIndirect, ANameFollowsItsTargetAndItsRedefinition) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
+  wb.sheet(0).set_cell_value(0, 1, Value::number(5.0));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Pick", "Sheet1!$A$1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 3, 3, "=INDIRECT(\"Pick\")")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(wb.sheet(0).cell_at(3, 3)->cached_value.as_number(), 1.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 0, 0, Value::number(2.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(wb.sheet(0).cell_at(3, 3)->cached_value.as_number(), 2.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Pick", "Sheet1!$B$1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(wb.sheet(0).cell_at(3, 3)->cached_value.as_number(), 5.0);
 }
 
 }  // namespace

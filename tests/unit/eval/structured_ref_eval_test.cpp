@@ -892,6 +892,27 @@ TEST(ThreeDReferenceCap, AnOversizedSpanIsCalcAsARangeIs) {
   }
 }
 
+TEST(StructuredRefEval, IndirectReadsATableReference) {
+  Workbook wb = MakeWorkbookWithSalesTable(/*with_totals_row=*/false);
+  struct Case {
+    const char* formula;
+    double expected;
+  };
+  for (const Case& c : {Case{"=SUM(INDIRECT(\"Sales[Amount]\"))", 60.0}, Case{"=ROWS(INDIRECT(\"Sales\"))", 3.0},
+                        Case{"=ROWS(INDIRECT(\"Sales[#All]\"))", 4.0}, Case{"=INDIRECT(\"Sales[@Amount]\")", 20.0}}) {
+    Arena arena;
+    const Value v = EvalAt(wb, c.formula, /*formula_row=*/2, arena);
+    ASSERT_TRUE(v.is_number()) << c.formula << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+  for (const char* formula : {"=INDIRECT(\"Sales[Nope]\")", "=INDIRECT(\"Other[Amount]\")"}) {
+    Arena arena;
+    const Value v = EvalAt(wb, formula, /*formula_row=*/2, arena);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Ref) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

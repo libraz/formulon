@@ -63,7 +63,8 @@ void axis_span(std::uint32_t a, std::uint32_t b, std::uint32_t* first, std::uint
 }  // namespace
 
 bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                                const EvalContext& ctx, IndirectReference* out, Value* out_error) {
+                                const EvalContext& ctx, IndirectReference* out, Value* out_error,
+                                std::string_view* out_unread) {
   const std::uint32_t arity = call.as_call_arity();
   if (arity < 1U || arity > 2U) {
     *out_error = Value::error(ErrorCode::Value);
@@ -100,6 +101,7 @@ bool resolve_indirect_reference(const parser::AstNode& call, Arena& arena, const
   const A1Parse parsed = a1_style ? parse_a1_ref(src) : parse_r1c1_ref(src, base);
   if (!parsed.valid) {
     *out_error = Value::error(ErrorCode::Ref);
+    *out_unread = arena.intern(src);
     return false;
   }
 
