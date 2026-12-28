@@ -1270,17 +1270,12 @@ struct ReferenceOnlyArg {
   bool (*applies)(const parser::AstNode& call);
 };
 constexpr ReferenceOnlyArg kReferenceOnlyArgs[] = {
-    {"ROW", 0U, ReferenceUse::kPosition, nullptr},
-    {"COLUMN", 0U, ReferenceUse::kPosition, nullptr},
-    {"ROWS", 0U, ReferenceUse::kPosition, nullptr},
-    {"COLUMNS", 0U, ReferenceUse::kPosition, nullptr},
-    {"AREAS", 0U, ReferenceUse::kPosition, nullptr},
-    {"ISREF", 0U, ReferenceUse::kPosition, nullptr},
-    {"SHEET", 0U, ReferenceUse::kPosition, nullptr},
-    {"OFFSET", 0U, ReferenceUse::kPosition, nullptr},
-    {"CELL", 1U, ReferenceUse::kPosition, &cell_info_is_positional},
-    {"ISFORMULA", 0U, ReferenceUse::kFormula, nullptr},
-    {"FORMULATEXT", 0U, ReferenceUse::kFormula, nullptr},
+    {"ROW", 0U, ReferenceUse::kPosition, nullptr},      {"COLUMN", 0U, ReferenceUse::kPosition, nullptr},
+    {"ROWS", 0U, ReferenceUse::kPosition, nullptr},     {"COLUMNS", 0U, ReferenceUse::kPosition, nullptr},
+    {"AREAS", 0U, ReferenceUse::kPosition, nullptr},    {"ISREF", 0U, ReferenceUse::kPosition, nullptr},
+    {"SHEET", 0U, ReferenceUse::kPosition, nullptr},    {"SHEETS", 0U, ReferenceUse::kPosition, nullptr},
+    {"OFFSET", 0U, ReferenceUse::kPosition, nullptr},   {"CELL", 1U, ReferenceUse::kPosition, &cell_info_is_positional},
+    {"ISFORMULA", 0U, ReferenceUse::kFormula, nullptr}, {"FORMULATEXT", 0U, ReferenceUse::kFormula, nullptr},
 };
 
 ReferenceUse reference_arg_use(const parser::AstNode& call, std::uint32_t arg_index) {

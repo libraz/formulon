@@ -80,7 +80,13 @@ void ExpectNumberAt(const Workbook& wb, At at, double want, const char* what) {
 }
 
 TEST(DynamicReferenceRecalc, ReferenceOnlyFunctionsOnTheirOwnCellAreNotCircular) {
-  const char* formulas[] = {"=ROW(A1)", "=ROWS(A1)", "=AREAS(A1)", "=ROWS(OFFSET(A1,0,0))"};
+  const char* formulas[] = {"=ROW(A1)",
+                            "=ROWS(A1)",
+                            "=AREAS(A1)",
+                            "=SHEETS(A1)",
+                            "=SHEET(A1)",
+                            "=ROWS(OFFSET(A1,0,0))",
+                            "=SHEETS(OFFSET(A1,0,0))"};
   for (const char* f : formulas) {
     Workbook wb = Workbook::create();
     Formula(wb, {0U, kA}, f);
