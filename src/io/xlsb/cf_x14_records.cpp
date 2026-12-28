@@ -39,6 +39,7 @@ namespace formulon {
 namespace io {
 namespace xlsb {
 
+using detail::DecodeColor14;
 using detail::DecodeColorScaleRule14;
 using detail::DecodeDataBarRule14;
 using detail::DecodeIconRule14;
@@ -124,8 +125,7 @@ void apply_x14_data_bar_overlays(ByteSpan records, std::vector<cf::ConditionalFo
         rule14.bar.gradient = (rule14.flags & kBar14Gradient) != 0U;
       }
     } else if (rec.type == kColor14 && rule14.measured) {
-      const bool framed = rec.payload.size == 12U && d[0] == 0U && d[1] == 0U && d[2] == 0U && d[3] == 0U;
-      const std::optional<cf::Color> color = framed ? DecodeColor(ByteSpan{d + 4, 8U}) : std::nullopt;
+      const std::optional<cf::Color> color = DecodeColor14(rec.type, rec.payload);
       rule14.measured = color.has_value();
       if (color) {
         rule14.colors.push_back(*color);
@@ -352,14 +352,18 @@ void InsertX14Blocks(std::vector<std::uint8_t>& records, const std::vector<std::
   records.insert(records.begin() + static_cast<std::ptrdiff_t>(at), block.begin(), block.end());
 }
 
-/// BrtBeginConditionalFormatting14 for `format`'s ranges holding `rules` rules.
-void EmitBlockHead(std::vector<std::uint8_t>& dst, const cf::ConditionalFormat& format, std::uint32_t rules,
-                   bool pivot) {
-  std::vector<std::uint8_t> head = {0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00};
+std::vector<MergeRange> ToMergeRanges(const std::vector<cf::CFCellRange>& sqref) {
   std::vector<MergeRange> ranges;
-  for (const cf::CFCellRange& r : format.sqref) {
+  for (const cf::CFCellRange& r : sqref) {
     ranges.push_back(MergeRange{r.first.row, r.first.col, r.last.row, r.last.col});
   }
+  return ranges;
+}
+
+/// BrtBeginConditionalFormatting14 for `ranges` holding `rules` rules.
+void EmitBlockHead(std::vector<std::uint8_t>& dst, const std::vector<MergeRange>& ranges, std::uint32_t rules,
+                   bool pivot) {
+  std::vector<std::uint8_t> head = {0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00};
   emit_sqref(head, ranges);
   emit_u32(head, rules);
   emit_u32(head, pivot ? 1U : 0U);
@@ -404,10 +408,7 @@ Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
                                         const FeatureFormulaWriteContext& ctx) {
   std::vector<std::uint8_t> groups;
   for (const cf::ConditionalFormat& format : formats) {
-    std::vector<MergeRange> ranges;
-    for (const cf::CFCellRange& r : format.sqref) {
-      ranges.push_back(MergeRange{r.first.row, r.first.col, r.last.row, r.last.col});
-    }
+    const std::vector<MergeRange> ranges = ToMergeRanges(format.sqref);
     const MergeRange base = sqref_base(ranges);
     // Excel writes one x14 block per legacy block, holding every payload that block's rules need.
     std::vector<const cf::CFRule*> pending;
@@ -422,7 +423,7 @@ Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
     if (pending.empty()) {
       continue;
     }
-    EmitBlockHead(groups, format, static_cast<std::uint32_t>(pending.size()), /*pivot=*/false);
+    EmitBlockHead(groups, ranges, static_cast<std::uint32_t>(pending.size()), /*pivot=*/false);
     for (const cf::CFRule* rule : pending) {
       std::array<std::uint8_t, kGuidBytes> guid{};
       if (!ParseGuid(rule->id, guid)) {
@@ -676,16 +677,42 @@ bool is_x14_visual_rule(const cf::CFRule& rule, std::string_view own_sheet,
   return IsVisualRule(rule.type) && is_x14_only_rule(rule, own_sheet, sheet_list);
 }
 
-void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaReadContext& ctx,
-                    std::vector<cf::ConditionalFormat>& formats) {
-  std::unordered_set<std::string> model_ids;
+namespace {
+
+/// `ids` plus the non-empty id of every rule in `formats`.
+std::unordered_set<std::string> CollectRuleIds(const std::vector<cf::ConditionalFormat>& formats,
+                                               std::unordered_set<std::string> ids = {}) {
   for (const cf::ConditionalFormat& format : formats) {
     for (const cf::CFRule& rule : format.rules) {
       if (!rule.id.empty()) {
-        model_ids.insert(rule.id);
+        ids.insert(rule.id);
       }
     }
   }
+  return ids;
+}
+
+std::vector<cf::CFCellRange> ToCfRanges(const std::vector<MergeRange>& ranges) {
+  std::vector<cf::CFCellRange> sqref;
+  for (const MergeRange& r : ranges) {
+    sqref.push_back(cf::CFCellRange{{r.first_row, r.first_col}, {r.last_row, r.last_col}});
+  }
+  return sqref;
+}
+
+/// A model block over `ranges`, holding no rules yet.
+cf::ConditionalFormat NewBlockFormat(const std::vector<MergeRange>& ranges, bool pivot) {
+  cf::ConditionalFormat format;
+  format.sqref = ToCfRanges(ranges);
+  format.pivot_scope = pivot;
+  return format;
+}
+
+}  // namespace
+
+void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaReadContext& ctx,
+                    std::vector<cf::ConditionalFormat>& formats) {
+  std::unordered_set<std::string> model_ids = CollectRuleIds(formats);
   // The model block the current x14 block's formula rules join.
   std::size_t open_block = std::numeric_limits<std::size_t>::max();
   std::size_t open_format = 0;
@@ -711,12 +738,7 @@ void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaRead
       }
       model_ids.insert(formula_rule->id);
       if (block != open_block) {
-        cf::ConditionalFormat format;
-        for (const MergeRange& r : ranges) {
-          format.sqref.push_back(cf::CFCellRange{{r.first_row, r.first_col}, {r.last_row, r.last_col}});
-        }
-        format.pivot_scope = pivot;
-        formats.push_back(std::move(format));
+        formats.push_back(NewBlockFormat(ranges, pivot));
         open_block = block;
         open_format = formats.size() - 1U;
       }
@@ -764,11 +786,7 @@ void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaRead
     if (same != formats.end()) {
       same->rules.push_back(std::move(*rule));
     } else {
-      cf::ConditionalFormat format;
-      for (const MergeRange& r : ranges) {
-        format.sqref.push_back(cf::CFCellRange{{r.first_row, r.first_col}, {r.last_row, r.last_col}});
-      }
-      format.pivot_scope = pivot;
+      cf::ConditionalFormat format = NewBlockFormat(ranges, pivot);
       format.rules.push_back(std::move(*rule));
       formats.push_back(std::move(format));
     }
@@ -778,14 +796,7 @@ void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaRead
 }
 
 bool tail_holds_unmodelled_cf(const XlsbSheetTail& tail, const std::vector<cf::ConditionalFormat>& formats) {
-  std::unordered_set<std::string> model_ids;
-  for (const cf::ConditionalFormat& format : formats) {
-    for (const cf::CFRule& rule : format.rules) {
-      if (!rule.id.empty()) {
-        model_ids.insert(rule.id);
-      }
-    }
-  }
+  std::unordered_set<std::string> model_ids = CollectRuleIds(formats);
   for (const std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     ByteSpan cursor{slot->data(), slot->size()};
@@ -842,14 +853,7 @@ bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::
   const Sheet& sheet = wb.sheet(sheet_index);
   const XlsbSheetTail& tail = sheet.xlsb_tail();
   const std::vector<cf::ConditionalFormat>& formats = sheet.conditional_formats();
-  std::unordered_set<std::string> model_ids;
-  for (const cf::ConditionalFormat& format : formats) {
-    for (const cf::CFRule& rule : format.rules) {
-      if (!rule.id.empty()) {
-        model_ids.insert(rule.id);
-      }
-    }
-  }
+  std::unordered_set<std::string> model_ids = CollectRuleIds(formats);
   // The save-time context, built when the first record needs it.
   std::vector<std::string> sheet_names;
   std::vector<OrderedName> ordered_names;
@@ -1000,23 +1004,22 @@ Expected<void, Error> add_x14_rules(std::vector<std::uint8_t>& records,
                                     const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
                                     std::size_t sheet_index, const std::unordered_set<std::string>& linked,
                                     const std::unordered_set<std::string>& retained_ids) {
-  std::unordered_set<std::string> used_ids = retained_ids;
-  for (const cf::ConditionalFormat& format : formats) {
-    for (const cf::CFRule& rule : format.rules) {
-      if (!rule.id.empty()) {
-        used_ids.insert(rule.id);
-      }
+  std::unordered_set<std::string> used_ids = CollectRuleIds(formats, retained_ids);
+  // The rule's own id, else a generated one that is then taken.
+  const auto rule_id = [&](const cf::CFRule& rule) {
+    std::string id = rule.id;
+    if (id.empty()) {
+      id = cf::x14_rule_id(sheet_index, rule.priority > 0 ? static_cast<std::uint32_t>(rule.priority) : 0U, used_ids);
+      used_ids.insert(id);
     }
-  }
+    return id;
+  };
   std::vector<std::uint8_t> groups;
   for (const cf::ConditionalFormat& format : formats) {
     if (format.sqref.empty()) {
       continue;
     }
-    std::vector<MergeRange> ranges;
-    for (const cf::CFCellRange& r : format.sqref) {
-      ranges.push_back(MergeRange{r.first.row, r.first.col, r.last.row, r.last.col});
-    }
+    const std::vector<MergeRange> ranges = ToMergeRanges(format.sqref);
     const MergeRange base = sqref_base(ranges);
     const auto is_visual = [&](const cf::CFRule& rule) {
       return is_x14_visual_rule(rule, own_sheet, &ctx.sheet_names);
@@ -1024,17 +1027,12 @@ Expected<void, Error> add_x14_rules(std::vector<std::uint8_t>& records,
     const auto visual_rules =
         static_cast<std::uint32_t>(std::count_if(format.rules.begin(), format.rules.end(), is_visual));
     if (visual_rules != 0U) {
-      EmitBlockHead(groups, format, visual_rules, format.pivot_scope);
+      EmitBlockHead(groups, ranges, visual_rules, format.pivot_scope);
       for (const cf::CFRule& rule : format.rules) {
         if (!is_visual(rule)) {
           continue;
         }
-        std::string id = rule.id;
-        if (id.empty()) {
-          id = cf::x14_rule_id(sheet_index, rule.priority > 0 ? static_cast<std::uint32_t>(rule.priority) : 0U,
-                               used_ids);
-          used_ids.insert(id);
-        }
+        const std::string id = rule_id(rule);
         Expected<void, Error> status =
             rule.type == cf::RuleType::DataBar      ? EmitDataBarRule14(groups, rule, id, base, ctx)
             : rule.type == cf::RuleType::ColorScale ? EmitColorScaleRule14(groups, rule, id, base, ctx)
@@ -1050,12 +1048,8 @@ Expected<void, Error> add_x14_rules(std::vector<std::uint8_t>& records,
           (!rule.id.empty() && linked.count(rule.id) != 0U)) {
         continue;
       }
-      std::string id = rule.id;
-      if (id.empty()) {
-        id = cf::x14_rule_id(sheet_index, rule.priority > 0 ? static_cast<std::uint32_t>(rule.priority) : 0U, used_ids);
-        used_ids.insert(id);
-      }
-      EmitBlockHead(groups, format, 1U, format.pivot_scope);
+      const std::string id = rule_id(rule);
+      EmitBlockHead(groups, ranges, 1U, format.pivot_scope);
       if (auto s = EmitFormulaRule14(groups, rule, id, base, ctx); !s) {
         return s;
       }

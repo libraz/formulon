@@ -33,17 +33,16 @@ void EmitColor14(std::vector<std::uint8_t>& dst, const cf::Color& c) {
   emit_record(dst, kColor14, payload);
 }
 
-std::optional<cf::Color> DecodeColor14(const FramedRecord& rec) {
-  const ByteSpan p = rec.payload;
-  if (rec.type != kColor14 || p.size != 12U || load_u32(p.data) != 0U) {
+}  // namespace
+
+namespace detail {
+
+std::optional<cf::Color> DecodeColor14(std::uint16_t type, ByteSpan p) {
+  if (type != kColor14 || p.size != 12U || load_u32(p.data) != 0U) {
     return std::nullopt;
   }
   return DecodeColor(ByteSpan{p.data + 4, 8U});
 }
-
-}  // namespace
-
-namespace detail {
 
 /// BrtBeginDataBar14 and the BrtColor14 run for `bar` after the fill. `show_value` is the record's showValue byte.
 void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& colors, const cf::DataBarSpec& bar,
@@ -62,23 +61,17 @@ void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& c
   p.push_back(static_cast<std::uint8_t>(bar.axis_position));
   emit_u16(p, flags);
   emit_record(head, kBeginDataBar14, p);
-  const auto color = [&colors](cf::Color c) {
-    std::vector<std::uint8_t> payload(4U, 0U);
-    const auto bytes = EncodeColor(c);
-    payload.insert(payload.end(), bytes.begin(), bytes.end());
-    emit_record(colors, kColor14, payload);
-  };
   if (border) {
-    color(*bar.border);
+    EmitColor14(colors, *bar.border);
   }
   if (negative_fill) {
-    color(bar.negative_fill);
+    EmitColor14(colors, bar.negative_fill);
   }
   if (negative_border) {
-    color(*bar.negative_border);
+    EmitColor14(colors, *bar.negative_border);
   }
   if (bar.axis_position != cf::DataBarAxisPosition::None) {
-    color(bar.axis_color);
+    EmitColor14(colors, bar.axis_color);
   }
 }
 
@@ -188,7 +181,7 @@ std::optional<cf::CFRule> DecodeDataBarRule14(const std::vector<FramedRecord>& r
   }
   std::vector<cf::Color> run;
   for (std::size_t i = 0; i < colors; ++i) {
-    std::optional<cf::Color> c = DecodeColor14(recs[first + 4U + i]);
+    std::optional<cf::Color> c = DecodeColor14(recs[first + 4U + i].type, recs[first + 4U + i].payload);
     if (!c) {
       return std::nullopt;
     }
@@ -238,7 +231,8 @@ std::optional<cf::CFRule> DecodeColorScaleRule14(const std::vector<FramedRecord>
     const FramedRecord& rec = recs[first + 2U + i];
     std::optional<cf::CfValueObject> v =
         rec.type == kCfvo14 ? detail::DecodeCfvo14(rec.payload, /*icon=*/false, base, ctx) : std::nullopt;
-    std::optional<cf::Color> c = DecodeColor14(recs[first + 2U + stops + i]);
+    const FramedRecord& color = recs[first + 2U + stops + i];
+    std::optional<cf::Color> c = DecodeColor14(color.type, color.payload);
     if (!v || !c) {
       return std::nullopt;
     }
