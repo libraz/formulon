@@ -545,7 +545,8 @@ std::vector<std::pair<std::uint32_t, std::uint16_t>> FormulaCellFlags(const std:
     } else if (type == XlsbRecordType::BrtFmlaBool || type == XlsbRecordType::BrtFmlaError) {
       value_size = 1U;
     } else if (type == XlsbRecordType::BrtFmlaString && p.size >= 12U) {
-      value_size = 4U + 2U * (p.data[8] | (p.data[9] << 8) | (p.data[10] << 16) | (std::uint32_t{p.data[11]} << 24));
+      value_size = 4U + 2U * (std::uint32_t{p.data[8]} | (std::uint32_t{p.data[9]} << 8U) |
+                              (std::uint32_t{p.data[10]} << 16U) | (std::uint32_t{p.data[11]} << 24U));
     } else {
       continue;
     }

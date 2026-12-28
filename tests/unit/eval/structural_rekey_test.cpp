@@ -717,7 +717,7 @@ TEST(StructuralEditCaller, UnmovedReaderOfReshapedNameRegistersAgain) {
   std::vector<DefinedName> names;
   names.push_back(DefinedName{"Span", "=Sheet1!$C$5:$C$9", -1, false, ""});
   wb.set_defined_names(std::move(names));
-  for (int i = 0; i < 5; ++i) {
+  for (std::uint32_t i = 0; i < 5U; ++i) {
     EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 4U + i, 2U, Value::number(i + 1.0))));
   }
   Put(wb, 1U, "A1", "=SUM(Span)");

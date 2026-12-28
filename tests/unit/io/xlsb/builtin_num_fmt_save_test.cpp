@@ -135,9 +135,9 @@ TEST(BuiltinNumFmtSave, XlsxSavesExcelsXlsbRecords) {
 Formats BinFormatPairsOf(const tc::Bytes& package) {
   Formats out;
   for (const tc::IndexedRecord& rec : BinFormatsOf(package)) {
-    const std::uint32_t id = rec.payload[0] | (rec.payload[1] << 8U);
-    const std::uint32_t cch =
-        rec.payload[2] | (rec.payload[3] << 8U) | (rec.payload[4] << 16U) | (rec.payload[5] << 24U);
+    const std::uint32_t id = std::uint32_t{rec.payload[0]} | (std::uint32_t{rec.payload[1]} << 8U);
+    const std::uint32_t cch = std::uint32_t{rec.payload[2]} | (std::uint32_t{rec.payload[3]} << 8U) |
+                              (std::uint32_t{rec.payload[4]} << 16U) | (std::uint32_t{rec.payload[5]} << 24U);
     std::u16string code;
     for (std::uint32_t i = 0; i < cch; ++i) {
       code.push_back(static_cast<char16_t>(rec.payload[6 + 2 * i] | (rec.payload[7 + 2 * i] << 8U)));

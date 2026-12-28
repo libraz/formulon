@@ -296,9 +296,10 @@ std::string SheetXml(char book, int sheet) {
       for (const auto& [head, column, first] : table.columns) {
         cells[{RowOf(head), ColOf(head)}] =
             "<c r=\"" + std::string(head) + "\" t=\"inlineStr\"><is><t>" + column + "</t></is></c>";
-        for (int i = 1; i <= 3; ++i) {
-          const std::string ref = std::string(1, head[0]) + std::to_string(RowOf(head) + 1U + i);
-          put(ref.c_str(), "<v>" + std::to_string(first * i) + "</v>");
+        int value = first;
+        for (std::uint32_t row = RowOf(head) + 2U; row <= RowOf(head) + 4U; ++row, value += first) {
+          const std::string ref = std::string(1, head[0]) + std::to_string(row);
+          put(ref.c_str(), "<v>" + std::to_string(value) + "</v>");
         }
       }
     }
