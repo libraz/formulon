@@ -50,6 +50,7 @@ void ApplyWorkbookBinInfo(const WorkbookBinInfo& info, Workbook& wb) {
   wb.set_date1904(info.date1904);
   wb.set_workbook_pr_xml(info.workbook_pr_xml);
   wb.set_workbook_protection_xml(info.protection_xml);
+  wb.set_file_sharing_xml(info.file_sharing_xml);
   wb.set_book_views_xml(info.book_views_xml);
   wb.set_loaded_abs_path(info.abs_path);
   wb.set_file_version_xml(info.file_version_xml);
@@ -69,12 +70,14 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
   WorkbookBinInfo info;
   std::string book_views;
   ByteSpan protection_iso{};
+  ByteSpan file_sharing_iso{};
   bool file_version_seen = false;
   bool file_version_not_decoded = false;
   // Each undecodable kind is dropped from the load and reported once.
   bool book_view_not_decoded = false;
   bool calc_prop_not_decoded = false;
   bool book_protection_not_decoded = false;
+  bool file_sharing_not_decoded = false;
   const auto report_once = [&info](bool& reported, const char* event) {
     if (!reported) {
       ++info.skipped_feature_count;
@@ -163,6 +166,17 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
       if (!decode_book_protection(rec.payload, protection_iso, info.protection_xml)) {
         info.protection_xml.clear();
         report_once(book_protection_not_decoded, "xlsb.book_protection.not_decoded");
+      }
+      continue;
+    }
+    if (rec.type == kBrtFileSharingIso) {
+      file_sharing_iso = rec.payload;
+      continue;
+    }
+    if (rec.type == kBrtFileSharing) {
+      if (!decode_file_sharing(rec.payload, file_sharing_iso, info.file_sharing_xml)) {
+        info.file_sharing_xml.clear();
+        report_once(file_sharing_not_decoded, "xlsb.file_sharing.not_decoded");
       }
       continue;
     }

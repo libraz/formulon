@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 #include "io/auto_filter_xml.h"
 #include "io/xlsb/brt_color.h"
+#include "io/xlsb/protection_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
@@ -724,15 +725,76 @@ TEST(XlsbWriter, RowWithOnlyThePhoneticFlagKeepsItForItsCell) {
   EXPECT_FALSE(back[0].has_height);
 }
 
-TEST(XlsbWriter, FileSharingIsCountedAsDeferred) {
+TEST(XlsbWriter, FileSharingSurvivesRoundTrip) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
   auto plain = write_xlsb_with_result(wb);
   ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
-  wb.set_file_sharing_xml("<fileSharing readOnlyRecommended=\"1\" userName=\"x\"/>");
+  const std::string xml = "<fileSharing readOnlyRecommended=\"1\" userName=\"user\" reservationPassword=\"C99D\"/>";
+  wb.set_file_sharing_xml(xml);
   auto shared = write_xlsb_with_result(wb);
   ASSERT_TRUE(static_cast<bool>(shared)) << shared.error().message;
-  EXPECT_EQ(shared.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count + 1U);
+  EXPECT_EQ(shared.value().diagnostics.deferred_feature_count, plain.value().diagnostics.deferred_feature_count);
+  auto read_or = read_xlsb(SpanOf(shared.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  EXPECT_EQ(read_or.value().workbook.file_sharing_xml(), xml);
+}
+
+// Excel saves a read-only recommendation alone as fReadOnlyRec 1, no verifier and a null user name.
+TEST(XlsbWriter, FileSharingReadOnlyRecommendationIsWrittenAsExcelSavesIt) {
+  const std::vector<std::uint8_t> payload = {0x01, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF};
+  std::vector<std::uint8_t> expected;
+  emit_record(expected, kBrtFileSharing, payload);
+  std::vector<std::uint8_t> written;
+  auto carried = emit_file_sharing(written, "<fileSharing readOnlyRecommended=\"1\"/>");
+  ASSERT_TRUE(static_cast<bool>(carried)) << carried.error().message;
+  EXPECT_TRUE(carried.value());
+  EXPECT_EQ(written, expected);
+  std::string xml;
+  ASSERT_TRUE(decode_file_sharing(SpanOf(payload), ByteSpan{}, xml));
+  EXPECT_EQ(xml, "<fileSharing readOnlyRecommended=\"1\"/>");
+}
+
+// A reservation with a modern hash is BrtFileSharingIso, then BrtFileSharing with a zero verifier and the same user.
+TEST(XlsbWriter, FileSharingReservationHashPrecedesTheLegacyRecord) {
+  const std::string xml =
+      "<fileSharing userName=\"user\" algorithmName=\"SHA-512\" hashValue=\"AAEC\" saltValue=\"AwQF\" "
+      "spinCount=\"100000\"/>";
+  const std::vector<std::uint8_t> user = {0x04, 0x00, 0x00, 0x00, 'u', 0x00, 's', 0x00, 'e', 0x00, 'r', 0x00};
+  std::vector<std::uint8_t> iso = {0xA0, 0x86, 0x01, 0x00, 0x00, 0x00};
+  iso.insert(iso.end(), user.begin(), user.end());
+  const std::vector<std::uint8_t> blobs = {0x03, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x00, 0x00, 0x00,
+                                           0x03, 0x04, 0x05, 0x07, 0x00, 0x00, 0x00, 'S',  0x00, 'H',  0x00,
+                                           'A',  0x00, '-',  0x00, '5',  0x00, '1',  0x00, '2',  0x00};
+  iso.insert(iso.end(), blobs.begin(), blobs.end());
+  std::vector<std::uint8_t> legacy = {0x00, 0x00, 0x00, 0x00};
+  legacy.insert(legacy.end(), user.begin(), user.end());
+  std::vector<std::uint8_t> expected;
+  emit_record(expected, kBrtFileSharingIso, iso);
+  emit_record(expected, kBrtFileSharing, legacy);
+  std::vector<std::uint8_t> written;
+  auto carried = emit_file_sharing(written, xml);
+  ASSERT_TRUE(static_cast<bool>(carried)) << carried.error().message;
+  EXPECT_TRUE(carried.value());
+  EXPECT_EQ(written, expected);
+  std::string decoded;
+  ASSERT_TRUE(decode_file_sharing(SpanOf(legacy), SpanOf(iso), decoded));
+  EXPECT_EQ(decoded, xml);
+  const std::vector<std::uint8_t> other_user = {0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF};
+  EXPECT_FALSE(decode_file_sharing(SpanOf(other_user), SpanOf(iso), decoded));
+}
+
+// A legacy verifier beside a modern hash, or an attribute without a field, is reported as not carried.
+TEST(XlsbWriter, FileSharingWithoutARecordFieldIsNotCarried) {
+  std::vector<std::uint8_t> written;
+  auto both = emit_file_sharing(written,
+                                "<fileSharing reservationPassword=\"C99D\" algorithmName=\"SHA-512\" "
+                                "hashValue=\"AAEC\" saltValue=\"AwQF\" spinCount=\"1\"/>");
+  ASSERT_TRUE(static_cast<bool>(both)) << both.error().message;
+  EXPECT_FALSE(both.value());
+  auto unknown = emit_file_sharing(written, "<fileSharing readOnlyRecommended=\"1\" extra=\"1\"/>");
+  ASSERT_TRUE(static_cast<bool>(unknown)) << unknown.error().message;
+  EXPECT_FALSE(unknown.value());
 }
 
 // [MS-XLSB] BrtBeginDVals carries the container's disablePrompts (fWnClosed), xWindow and yWindow.

@@ -16,11 +16,13 @@
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "utils/number_text.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "utils/utf8_length.h"
+#include "utils/xsd_bool.h"
 
 namespace formulon {
 namespace io {
@@ -343,12 +345,17 @@ constexpr std::array<std::string_view, 13> kBookProtectionAttrs = {
     "workbookHashValue",      "workbookSaltValue",  "workbookSpinCount",
 };
 
-bool CarriesEveryAttribute(const pugi::xml_node& element) {
+// The `<fileSharing>` attributes BrtFileSharing and BrtFileSharingIso carry.
+constexpr std::array<std::string_view, 7> kFileSharingAttrs = {
+    "readOnlyRecommended", "userName", "reservationPassword", "algorithmName", "hashValue", "saltValue", "spinCount",
+};
+
+template <std::size_t N>
+bool CarriesEveryAttribute(const pugi::xml_node& element, const std::array<std::string_view, N>& carried) {
   for (const pugi::xml_attribute& attr : element.attributes()) {
     const std::string_view name = attr.name();
     const bool declaration = name == "xmlns" || name.substr(0, 6) == "xmlns:";
-    if (!declaration &&
-        std::find(kBookProtectionAttrs.begin(), kBookProtectionAttrs.end(), name) == kBookProtectionAttrs.end()) {
+    if (!declaration && std::find(carried.begin(), carried.end(), name) == carried.end()) {
       return false;
     }
   }
@@ -374,7 +381,7 @@ Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const
   flags |= prot.lock_windows ? kLockWindows : 0U;
   flags |= prot.lock_revision ? kLockRevision : 0U;
   const bool has_iso = !prot.workbook_algorithm_name.empty() || !prot.revisions_algorithm_name.empty();
-  bool carried = CarriesEveryAttribute(doc.child("workbookProtection"));
+  bool carried = CarriesEveryAttribute(doc.child("workbookProtection"), kBookProtectionAttrs);
   if (has_iso) {
     std::vector<std::uint8_t> iso;
     emit_u32(iso, prot.workbook_spin_count);
@@ -398,6 +405,88 @@ Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const
     emit_u16(payload, flags);
     emit_record(dst, kBrtBookProtection, payload);
   }
+  return carried;
+}
+
+bool decode_file_sharing(ByteSpan payload, ByteSpan iso, std::string& xml) {
+  ByteSpan p = payload;
+  auto read_only = read_u16(p);
+  auto reservation = read_u16(p);
+  auto user = read_xlnullablewidestring(p);
+  if (!read_only || !reservation || !user || read_only.value() > 1U || p.size != 0U) {
+    return false;
+  }
+  std::string algorithm;
+  std::string hash;
+  std::string salt;
+  std::uint32_t spin_count = 0U;
+  if (iso.size != 0U) {
+    ByteSpan q = iso;
+    auto iso_spin = read_u32(q);
+    auto iso_read_only = read_u16(q);
+    auto iso_user = read_xlnullablewidestring(q);
+    if (!iso_spin || !iso_read_only || iso_read_only.value() != read_only.value() || !iso_user ||
+        iso_user.value() != user.value() || !ReadIsoPassword(q, algorithm, hash, salt) || q.size != 0U) {
+      return false;
+    }
+    if (!algorithm.empty()) {
+      spin_count = iso_spin.value();
+    }
+  }
+  xml = "<fileSharing";
+  if (read_only.value() != 0U) {
+    append_xml_attr(xml, "readOnlyRecommended", "1");
+  }
+  if (!user.value().empty()) {
+    append_xml_attr(xml, "userName", user.value());
+  }
+  if (reservation.value() != 0U) {
+    append_xml_attr(xml, "reservationPassword", legacy_hex(reservation.value()));
+  }
+  append_password_hash_attrs(xml, algorithm, hash, salt, spin_count);
+  xml += "/>";
+  return true;
+}
+
+Expected<bool, Error> emit_file_sharing(std::vector<std::uint8_t>& dst, const std::string& xml) {
+  if (xml.empty()) {
+    return true;
+  }
+  pugi::xml_document doc;
+  const pugi::xml_node node = doc.load_string(xml.c_str()) ? doc.child("fileSharing") : pugi::xml_node();
+  if (!node) {
+    return make_error(FormulonErrorCode::kInvalidArgument, "File sharing is not a <fileSharing> element",
+                      kWriteXlsbContext);
+  }
+  const std::uint16_t read_only = read_xsd_bool(node, "readOnlyRecommended", false) ? 1U : 0U;
+  const std::string_view user = attr_str(node, "userName");
+  std::uint16_t reservation = legacy_password_verifier(attr_str(node, "reservationPassword"));
+  const std::string algorithm(attr_str(node, "algorithmName"));
+  const std::string hash(attr_str(node, "hashValue"));
+  const std::string salt(attr_str(node, "saltValue"));
+  const std::uint32_t spin_count = attr_u32(node, "spinCount", 0U);
+  bool carried = CarriesEveryAttribute(node, kFileSharingAttrs);
+  if (algorithm.empty()) {
+    carried = carried && hash.empty() && salt.empty() && spin_count == 0U;
+  } else {
+    std::vector<std::uint8_t> iso;
+    emit_u32(iso, spin_count);
+    emit_u16(iso, read_only);
+    emit_xlwidestring(iso, user);
+    if (!EncodeIsoPassword(iso, algorithm, hash, salt)) {
+      return make_error(FormulonErrorCode::kInvalidArgument, "File sharing hash or salt is not base64",
+                        kWriteXlsbContext);
+    }
+    emit_record(dst, kBrtFileSharingIso, iso);
+    // BrtFileSharing after the Iso record must carry a zero verifier.
+    carried = carried && reservation == 0U;
+    reservation = 0U;
+  }
+  std::vector<std::uint8_t> payload;
+  emit_u16(payload, read_only);
+  emit_u16(payload, reservation);
+  emit_xlnullablewidestring(payload, user.empty() ? std::nullopt : std::make_optional(user));
+  emit_record(dst, kBrtFileSharing, payload);
   return carried;
 }
 

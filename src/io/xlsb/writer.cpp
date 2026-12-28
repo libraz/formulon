@@ -147,13 +147,13 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
   }
   ReportDeferred(&count, "custom_workbook_views", custom_views.refused_book_views, 0U);
   ReportDeferred(&count, "workbook_children", UnwrittenWorkbookChildren(workbook.raw_children()), 0U);
-  // Workbook globals the BrtBookProtection / BrtWbProp / BrtBookView records
-  // cannot hold.
+  // Workbook globals the BrtBookProtection / BrtFileSharing / BrtWbProp /
+  // BrtBookView records cannot hold.
   std::vector<std::uint8_t> scratch;
   const auto book_protection = emit_book_protection(scratch, workbook.workbook_protection_xml());
   ReportDeferred(&count, "workbook_protection", book_protection && !book_protection.value() ? 1U : 0U, 0U);
-  // No BrtFileSharing is written: read-only recommendation and the reserving user stay out.
-  ReportDeferred(&count, "file_sharing", workbook.file_sharing_xml().empty() ? 0U : 1U, 0U);
+  const auto file_sharing = emit_file_sharing(scratch, workbook.file_sharing_xml());
+  ReportDeferred(&count, "file_sharing", file_sharing && !file_sharing.value() ? 1U : 0U, 0U);
   std::uint32_t name_attrs = 0U;
   for (const DefinedName& name : workbook.defined_names()) {
     name_attrs += unwritten_name_attrs(name);

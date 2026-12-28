@@ -321,6 +321,8 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
 
   // File version and workbook properties precede the sheet bundle.
   emit_file_version(body, wb.file_version_xml());
+  // Excel places the file-sharing records between BrtFileVersion and BrtWbProp.
+  RETURN_IF_ERROR(emit_file_sharing(body, wb.file_sharing_xml()));
   // A `<workbookPr>` attribute without a field is reported by the writer.
   emit_wb_prop(body, wb.workbook_pr_xml(), wb.date1904());
   emit_abs_path(body, wb);

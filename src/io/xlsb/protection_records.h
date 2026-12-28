@@ -47,6 +47,8 @@ inline constexpr std::uint16_t kBrtSheetProtection = 535;
 inline constexpr std::uint16_t kBrtSheetProtectionIso = 678;
 inline constexpr std::uint16_t kBrtBookProtection = 534;
 inline constexpr std::uint16_t kBrtBookProtectionIso = 677;
+inline constexpr std::uint16_t kBrtFileSharing = 548;
+inline constexpr std::uint16_t kBrtFileSharingIso = 676;
 
 /// Folds a BrtSheetProtection payload into `out`. Returns false, leaving
 /// `out` untouched, for a payload whose width or values are not supported.
@@ -85,6 +87,21 @@ bool decode_book_protection(ByteSpan payload, ByteSpan iso, std::string& xml);
 /// verifiers, so the legacy one is left out. Fails on a hash, salt or
 /// password the records cannot carry.
 Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const std::string& xml);
+
+/// File sharing decoded to the `<fileSharing>` element the model carries
+/// (`Workbook::file_sharing_xml`), attributes in schema order. BrtFileSharing
+/// ([MS-XLSB] 2.4.118): fReadOnlyRec u16, wResPass u16, nullable user name;
+/// BrtFileSharingIso (2.4.119, precedes 548): spin count u32, fReadOnlyRec
+/// u16, user name, IsoPasswordData. `iso` may be empty. Returns false for a
+/// malformed payload or an Iso record that disagrees with the 548 one.
+bool decode_file_sharing(ByteSpan payload, ByteSpan iso, std::string& xml);
+
+/// Emits BrtFileSharingIso (when a modern hash is set) and BrtFileSharing for
+/// a `<fileSharing>` element; nothing for an empty `xml`. Returns false when
+/// an attribute has no record field, or when a legacy reservation password
+/// sits beside a modern hash: the 548 record after an Iso record carries a
+/// zero verifier. Fails on a hash or salt that is not base64.
+Expected<bool, Error> emit_file_sharing(std::vector<std::uint8_t>& dst, const std::string& xml);
 
 /// Base64 (RFC 4648, padded) of `bytes`; the spelling OOXML hash and salt
 /// attributes use.

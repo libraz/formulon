@@ -47,6 +47,9 @@ struct WorkbookBinInfo {
   /// `<workbookProtection>` rebuilt from BrtBookProtection(Iso); empty
   /// when the book is unprotected or the records were not decodable.
   std::string protection_xml;
+  /// `<fileSharing>` rebuilt from BrtFileSharing(Iso); empty when absent or
+  /// not decodable.
+  std::string file_sharing_xml;
   /// `<workbookPr>` rebuilt from BrtWbProp; empty when every field holds
   /// its default.
   std::string workbook_pr_xml;
