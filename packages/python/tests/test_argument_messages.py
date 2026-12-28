@@ -14,25 +14,48 @@ from typing import Any, Callable
 import formulon
 from formulon import (
     AnchorKind,
+    AutoFilterColumn,
     AutoFilterInput,
+    AutoFilterSortState,
     Border,
+    BorderSide,
     CellAddress,
     CellRect,
+    CellStyle,
+    CellXfInput,
+    CfCellIsRuleInput,
+    CfColorScaleInput,
     CfColorScaleRuleInput,
     CfDataBarRuleInput,
     CfIconSetRuleInput,
+    CfValueObject,
+    CfValueObjectType,
+    ChartInput,
+    ChartPlotType,
+    ComparisonOperator,
+    DataValidationInput,
     DefinedNameInput,
     DrawingAnchorInput,
     DrawingPlacementInput,
     DxfInput,
     Fill,
+    Font,
+    FontScheme,
+    GradientFill,
+    GradientStop,
     IndexOutOfRangeError,
     InvalidArgumentError,
+    PhoneticRun,
+    PivotDataFieldInput,
     PivotInput,
     PivotNumericGroupInput,
     ShapeInput,
+    SlicerInput,
     SparklineGroupInput,
+    SparklineInput,
     TableInput,
+    ThemeScriptFont,
+    ValidationType,
     Workbook,
 )
 
@@ -439,6 +462,264 @@ class OptionalSubRecordTests(_MessageCase):
             auto_filter = ws.get_auto_filter()
             self.assertIsNotNone(auto_filter)
             self.assertIsNone(auto_filter.sort)
+
+
+class ElementAndPathMessageTests(_MessageCase):
+    def assert_rows(self, rows: Any) -> None:
+        for expected, call in rows:
+            with self.subTest(expected=expected):
+                message = _raised(TypeError, call)
+                self.assertEqual(message, expected)
+                self.assert_public_words(message)
+
+    def test_a_none_list_element_names_its_record_type(self) -> None:
+        rect = CellRect(0, 0, 3, 0)
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+
+            def filtered(**column: Any) -> None:
+                ws.set_auto_filter(AutoFilterInput(range=rect, columns=[AutoFilterColumn(column_offset=0, **column)]))
+
+            self.assert_rows(
+                (
+                    (
+                        "Sheet.set_auto_filter filter.columns[0] must be an AutoFilterColumn",
+                        lambda: ws.set_auto_filter(AutoFilterInput(range=rect, columns=[None])),  # type: ignore[list-item]
+                    ),
+                    (
+                        "Sheet.set_auto_filter filter.columns[0].conditions[0] must be an AutoFilterCondition",
+                        lambda: filtered(conditions=[None]),
+                    ),
+                    (
+                        "Sheet.set_auto_filter filter.columns[0].date_groups[0] must be an AutoFilterDateGroup",
+                        lambda: filtered(date_groups=[None]),
+                    ),
+                    (
+                        "Sheet.set_auto_filter filter.sort.conditions[0] must be an AutoFilterSortCondition",
+                        lambda: ws.set_auto_filter(
+                            AutoFilterInput(range=rect, sort=AutoFilterSortState(range=rect, conditions=[None]))  # type: ignore[list-item]
+                        ),
+                    ),
+                    (
+                        "Sheet.add_sparkline_group spec.sparklines[0] must be a SparklineInput",
+                        lambda: ws.add_sparkline_group(SparklineGroupInput(sparklines=[None])),  # type: ignore[list-item]
+                    ),
+                )
+            )
+
+    def test_a_missing_theme_script_font_member_is_required(self) -> None:
+        with Workbook.create_default() as wb:
+
+            def font(**given: Any) -> None:
+                fields: Any = {"scheme": FontScheme.MAJOR, "script": "Jpan", "typeface": "Face", **given}
+                wb.set_theme_script_font(ThemeScriptFont(**fields))
+
+            self.assert_rows(
+                (f"Workbook.set_theme_script_font font.{name} is required", lambda name=name: font(**{name: None}))
+                for name in ("scheme", "script", "typeface")
+            )
+
+    def test_cell_xf_paths(self) -> None:
+        with Workbook.create_default() as wb:
+            record = CellXfInput(font_index="x", fill_index=0, border_index=0, num_fmt_id=0)  # type: ignore[arg-type]
+            self.assert_rows(
+                (
+                    (
+                        "WorkbookOoxml.add_cell_xf record.font_index must be an integer",
+                        lambda: wb.ooxml.add_cell_xf(record),
+                    ),
+                )
+            )
+
+    def test_cell_style_paths(self) -> None:
+        with Workbook.create_default() as wb:
+            record = CellStyle(name="Mine", outline_level="x")  # type: ignore[arg-type]
+            self.assert_rows(
+                (
+                    (
+                        "Workbook.set_cell_style record.outline_level must be an integer",
+                        lambda: wb.set_cell_style(record),
+                    ),
+                )
+            )
+
+    def test_sparkline_group_paths(self) -> None:
+        with Workbook.create_default() as wb:
+            spec = SparklineGroupInput(line_width_pt="x", sparklines=[SparklineInput("A1:D1", "F1")])  # type: ignore[arg-type]
+            self.assert_rows(
+                (
+                    (
+                        "Sheet.add_sparkline_group spec.line_width_pt must be a number",
+                        lambda: wb.sheet(0).add_sparkline_group(spec),
+                    ),
+                )
+            )
+
+    def test_chart_paths(self) -> None:
+        with Workbook.create_default() as wb:
+            record = ChartInput(type=ChartPlotType.LINE, range="A1:B3", grouping="x")  # type: ignore[arg-type]
+            self.assert_rows(
+                (("Sheet.add_chart input.grouping must be an integer", lambda: wb.sheet(0).add_chart(record)),)
+            )
+
+    def test_pivot_paths(self) -> None:
+        with Workbook.create_default() as wb:
+            cache = wb.add_pivot_cache()
+            cache.add_field("Amount")
+            ws = wb.sheet(0)
+            pivot = ws.add_pivot(PivotInput(name="P", cache_id=cache.cache_id, anchor="E1"))
+            spec = PivotDataFieldInput(field_index="Amount", aggregation="x")  # type: ignore[arg-type]
+            self.assert_rows(
+                (("Pivot.add_data_field spec.aggregation must be an integer", lambda: pivot.add_data_field(spec)),)
+            )
+
+    def test_cf_rule_paths(self) -> None:
+        with Workbook.create_default() as wb:
+            rule = CfCellIsRuleInput(
+                ranges="A1:A3",
+                operator=ComparisonOperator.GREATER_THAN,
+                formula1="1",
+                priority="x",  # type: ignore[arg-type]
+            )
+            self.assert_rows(
+                (("Sheet.add_cf_rule rule.priority must be an integer", lambda: wb.sheet(0).add_cf_rule(rule)),)
+            )
+
+    def test_data_validation_paths(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+
+            def add(**given: Any) -> None:
+                ws.add_validation(DataValidationInput(type=ValidationType.WHOLE, ranges="A1", formula1="1", **given))
+
+            self.assert_rows(
+                (
+                    ("Sheet.add_validation validation.operator must be an integer", lambda: add(operator="x")),
+                    ("Sheet.add_validation validation.error_style must be an integer", lambda: add(error_style="x")),
+                    (
+                        "Sheet.add_validation validation.allow_blank must be a boolean or None",
+                        lambda: add(allow_blank=1),
+                    ),
+                )
+            )
+
+    def test_shape_spec_paths(self) -> None:
+        with Workbook.create_default() as wb:
+            spec = ShapeInput(preset_geometry="rect", rotation_deg="x")  # type: ignore[arg-type]
+            self.assert_rows(
+                (("Sheet.add_shape spec.rotation_deg must be a number", lambda: wb.sheet(0).add_shape(spec)),)
+            )
+
+    def test_slicer_spec_paths(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.set_values("A1", [["Item", "Qty"], ["Apple", 3]])
+            table = ws.add_table(TableInput(range="A1:B2", name="Sales"))
+            spec = SlicerInput(column_count="x")  # type: ignore[arg-type]
+            self.assert_rows(
+                (("Sheet.add_slicer spec.column_count must be an integer", lambda: ws.add_slicer(table, "Item", spec)),)
+            )
+
+    def test_rectangle_paths(self) -> None:
+        bad = CellRect(-1, 0, 3, 0)
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            validation = DataValidationInput(type=ValidationType.WHOLE, ranges=[bad], formula1="1")
+            cases = (
+                ("Sheet.add_merge range.first_row -1 is outside the grid", lambda: ws.add_merge(bad)),
+                (
+                    "Sheet.set_auto_filter filter.range.first_row -1 is outside the grid",
+                    lambda: ws.set_auto_filter(AutoFilterInput(range=bad)),
+                ),
+                (
+                    "Sheet.add_validation validation.ranges[0].first_row -1 is outside the grid",
+                    lambda: ws.add_validation(validation),
+                ),
+            )
+            for expected, call in cases:
+                with self.subTest(expected=expected):
+                    self.assertEqual(_raised(InvalidArgumentError, call), expected)
+
+    def test_differential_format_paths_follow_the_caller(self) -> None:
+        with Workbook.create_default() as wb:
+            rule = CfCellIsRuleInput(
+                ranges="A1:A3",
+                operator=ComparisonOperator.GREATER_THAN,
+                formula1="1",
+                format=DxfInput(font=5),  # type: ignore[arg-type]
+            )
+            self.assert_rows(
+                (
+                    (
+                        "Sheet.add_cf_rule rule.format.font must be a Font or None",
+                        lambda: wb.sheet(0).add_cf_rule(rule),
+                    ),
+                    (
+                        "WorkbookOoxml.add_dxf input.font must be a Font or None",
+                        lambda: wb.ooxml.add_dxf(DxfInput(font=5)),  # type: ignore[arg-type]
+                    ),
+                )
+            )
+
+    def test_record_member_paths_carry_their_prefix(self) -> None:
+        rect = CellRect(0, 0, 3, 0)
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ox = wb.ooxml
+            low = CfValueObject(CfValueObjectType.MIN)
+            bad = CfValueObject("x")  # type: ignore[arg-type]
+            scale = CfColorScaleInput(thresholds=[bad, low], colors=["#FF0000", "#00FF00"])
+            self.assert_rows(
+                (
+                    (
+                        "Sheet.set_cell_phonetic_runs runs[0].start must be an integer",
+                        lambda: ws.set_cell_phonetic_runs("A1", [PhoneticRun("x", 1, "a")]),  # type: ignore[arg-type]
+                    ),
+                    (
+                        "Sheet.set_auto_filter filter.columns[0].column_offset must be an integer",
+                        lambda: ws.set_auto_filter(
+                            AutoFilterInput(range=rect, columns=[AutoFilterColumn(column_offset="x")])  # type: ignore[arg-type]
+                        ),
+                    ),
+                    (
+                        "Sheet.set_auto_filter filter.sort.case_sensitive must be a boolean",
+                        lambda: ws.set_auto_filter(
+                            AutoFilterInput(range=rect, sort=AutoFilterSortState(range=rect, case_sensitive=1))  # type: ignore[arg-type]
+                        ),
+                    ),
+                    (
+                        "Sheet.add_cf_rule rule.color_scale.thresholds[0].type must be an integer",
+                        lambda: ws.add_cf_rule(CfColorScaleRuleInput(ranges="A1:A3", color_scale=scale)),
+                    ),
+                    (
+                        "WorkbookOoxml.add_font record.size_pt must be a number",
+                        lambda: ox.add_font(Font(size_pt="x")),  # type: ignore[arg-type]
+                    ),
+                    (
+                        "WorkbookOoxml.add_font record.family must be an integer",
+                        lambda: ox.add_font(Font(family="x")),  # type: ignore[arg-type]
+                    ),
+                    (
+                        "WorkbookOoxml.add_fill record.gradient.stops[0].position must be a number",
+                        lambda: ox.add_fill(Fill(gradient=GradientFill(stops=[GradientStop(position="x")]))),  # type: ignore[arg-type]
+                    ),
+                    (
+                        "WorkbookOoxml.add_fill record.gradient.stops must be a sequence",
+                        lambda: ox.add_fill(Fill(gradient=GradientFill(stops="x"))),  # type: ignore[arg-type]
+                    ),
+                    (
+                        "WorkbookOoxml.add_border record.left.style must be an integer",
+                        lambda: ox.add_border(Border(left=BorderSide(style="x"))),  # type: ignore[arg-type]
+                    ),
+                    (
+                        "Sheet.add_picture input.anchor.from_row must be an integer",
+                        lambda: ws.add_picture(
+                            b"x",
+                            DrawingPlacementInput(anchor=DrawingAnchorInput(from_row="x")),  # type: ignore[arg-type]
+                        ),
+                    ),
+                )
+            )
 
 
 if __name__ == "__main__":

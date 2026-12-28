@@ -379,7 +379,7 @@ class WorkbookOoxml(_NoCopy):
         with _ArgScope() as scope:
             ptr = scope.struct(S.DXF_RECORD)
             out = scope.out_ptr()
-            _pack_dxf(ptr, input, scope)
+            _pack_dxf(ptr, input, scope, "input")
             _check(LIB.fm_workbook_add_dxf(h, ptr, out))
             return LIB.read_u32(out)
 
@@ -397,7 +397,7 @@ class WorkbookOoxml(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.DXF_RECORD)
-            _pack_dxf(ptr, input, scope)
+            _pack_dxf(ptr, input, scope, "input")
             _check(LIB.fm_workbook_set_dxf(h, _uint(dxf_index, "dxf_index", role="position"), ptr))
 
     def get_cell_style_xf(self, cell_style_xf_index: int) -> CellXf:

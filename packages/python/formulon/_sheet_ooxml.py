@@ -412,7 +412,7 @@ class SheetOoxml(_NoCopy):
         h = self._sheet._workbook._require()
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "range")
             bytes_ptr = scope.out_ptr()
             len_ptr = scope.out_ptr()
             data_ptr = 0
@@ -491,7 +491,7 @@ class SheetOoxml(_NoCopy):
         rect = _WHOLE_SHEET if range is None else cell_rect(self._sheet._workbook, range, "range")
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "range")
             len_ptr = scope.out_ptr()
             # Size the buffer first, then fetch.
             _check(LIB.fm_sheet_get_cell_xf_indices(h, _uint(sheet, "sheet_index", role="sheet"), rp, 0, 0, len_ptr))
@@ -530,7 +530,7 @@ class SheetOoxml(_NoCopy):
         count = len(cells)
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "range")
             cells_buf = 0
             if count:
                 cells_buf = scope.buffer(
@@ -600,7 +600,7 @@ class SheetOoxml(_NoCopy):
         pairs_buf = 0
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "range")
             if count:
                 pairs_buf = scope.buffer(
                     b"".join(
@@ -729,7 +729,7 @@ class SheetOoxml(_NoCopy):
         h = self._sheet._workbook._require()
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "range")
             _check(
                 LIB.fm_sheet_set_range_xf_index(
                     h, _uint(sheet, "sheet", role="sheet"), rp, _uint(xf_index, "xf_index", role="position")

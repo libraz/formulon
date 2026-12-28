@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import unittest
-from typing import Any
+from typing import Any, Callable
 
 import formulon
 from formulon import (
@@ -632,3 +632,57 @@ class HandleConstructorTests(unittest.TestCase):
             self.assertIsInstance(chart, formulon.Chart)
             with self.assertRaises(TypeError):
                 formulon.Chart(wb.sheet(0), chart.object_id, formulon.DrawingObjectKind.CHART)  # type: ignore[call-arg]
+
+
+class MissingRequiredMemberTests(unittest.TestCase):
+    """``None`` on a required member is refused by the binding, before the engine sees it."""
+
+    def assert_refused(self, call: Callable[[], Any], message: str) -> None:
+        with self.assertRaises(TypeError) as caught:
+            call()
+        self.assertIs(type(caught.exception), TypeError)
+        self.assertEqual(str(caught.exception), message)
+
+    def test_a_table_or_pivot_name(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            cache = _pivot_cache(wb)
+            self.assert_refused(
+                lambda: ws.add_table(TableInput(range="A1:C4", name=None)),  # type: ignore[arg-type]
+                "Sheet.add_table input.name is required",
+            )
+            self.assert_refused(
+                lambda: ws.add_pivot(PivotInput(name=None, cache_id=cache.cache_id, anchor="E1")),  # type: ignore[arg-type]
+                "Sheet.add_pivot input.name is required",
+            )
+
+    def test_a_defined_name_member(self) -> None:
+        with Workbook.create_default() as wb:
+            records = (
+                ("name", formulon.DefinedNameInput(name=None, formula="1")),  # type: ignore[arg-type]
+                ("formula", formulon.DefinedNameInput(name="Rate", formula=None)),  # type: ignore[arg-type]
+            )
+            for member, record in records:
+                self.assert_refused(
+                    lambda record=record: wb.set_defined_name(record),
+                    f"Workbook.set_defined_name defined_name.{member} is required",
+                )
+                self.assert_refused(
+                    lambda record=record: wb.resolve_defined_name_key(record),
+                    f"Workbook.resolve_defined_name_key defined_name.{member} is required",
+                )
+
+    def test_cell_picture_bytes(self) -> None:
+        with Workbook.create_default() as wb:
+            picture = formulon.CellPictureInput(bytes=None)  # type: ignore[arg-type]
+            self.assert_refused(
+                lambda: wb.sheet(0).set_cell_picture("A1", picture),
+                "Sheet.set_cell_picture picture.bytes is required",
+            )
+
+    def test_cell_text(self) -> None:
+        with Workbook.create_default() as wb:
+            self.assert_refused(
+                lambda: wb.sheet(0).set_text("A1", None),  # type: ignore[arg-type]
+                "Sheet.set_text value must be a string",
+            )

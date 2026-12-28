@@ -84,14 +84,15 @@ def _anchor_fields(anchor: Optional[DrawingAnchorInput], path: str) -> Dict[str,
     """The ``fm_drawing_anchor_t`` fields of an anchor to add; an omitted field is ``0`` (the default kind)."""
     anchor = _anchor_input(anchor, path)
     fields: Dict[str, int] = {
-        "kind": _sint(AnchorKind.DEFAULT if anchor.kind is None else anchor.kind, "kind"),
-        "edit_as": _sint(AnchorEditAs.DEFAULT if anchor.edit_as is None else anchor.edit_as, "edit_as"),
+        "kind": _sint(AnchorKind.DEFAULT if anchor.kind is None else anchor.kind, f"{path}.kind"),
+        "edit_as": _sint(AnchorEditAs.DEFAULT if anchor.edit_as is None else anchor.edit_as, f"{path}.edit_as"),
     }
     for key, how in _ANCHOR_FIELDS:
         value = getattr(anchor, key)
         if value is None:
             continue
-        fields[key] = _sint(value, key, 64) if how == 64 else _uint(value, key, role=how)
+        where = f"{path}.{key}"
+        fields[key] = _sint(value, where, 64) if how == 64 else _uint(value, where, role=how)
     return fields
 
 
@@ -100,13 +101,14 @@ def _anchor_patch_fields(anchor: Optional[DrawingAnchorInput], path: str = "anch
     anchor = _anchor_input(anchor, path)
     fields: Dict[str, int] = {}
     if anchor.kind is not None:
-        fields["kind"] = _sint(anchor.kind, "kind")
+        fields["kind"] = _sint(anchor.kind, f"{path}.kind")
     if anchor.edit_as is not None:
-        fields["edit_as"] = _sint(anchor.edit_as, "edit_as")
+        fields["edit_as"] = _sint(anchor.edit_as, f"{path}.edit_as")
     for key, how in _ANCHOR_FIELDS:
         value = getattr(anchor, key)
         if value is not None:
-            fields[key] = _sint(value, key, 64) if how == 64 else _uint(value, key, role=how)
+            where = f"{path}.{key}"
+            fields[key] = _sint(value, where, 64) if how == 64 else _uint(value, where, role=how)
     for key in list(fields):
         fields[key + "_op"] = _PATCH_SET
     return fields
@@ -124,7 +126,7 @@ def _placement_fields(scope: _ArgScope, placement: Optional[DrawingPlacementInpu
         "anchor": _anchor_fields(placement.anchor, f"{label}.anchor"),
     }
     if placement.hidden is not None:
-        fields["hidden"] = _tristate_default(_require_bool(placement.hidden, "hidden"), "hidden")
+        fields["hidden"] = _tristate_default(_require_bool(placement.hidden, f"{label}.hidden"), f"{label}.hidden")
     return fields
 
 
@@ -156,21 +158,23 @@ def _shape_paint_patch(name: str, value: object, scope: _ArgScope, *, clear: boo
     return _encode_clearable_patch(spec, clearable, value, where, scope, _PAINT_PATCH_READ_ONLY)
 
 
-def _adjust_array(scope: _ArgScope, adjust_values: object, *, patch: bool) -> Dict[str, Any]:
+def _adjust_array(
+    scope: _ArgScope, adjust_values: object, *, patch: bool, path: str = "adjust_values"
+) -> Dict[str, Any]:
     """The ``adjust_values`` pointer and count of a shape spec or patch.
 
     A patch maps a name to its new value or ``None`` (remove the guide); a spec maps a name to its value.
     """
     if not isinstance(adjust_values, Mapping):
-        raise TypeError(_argument_message("adjust_values", "must be a mapping of guide name to value"))
+        raise TypeError(_argument_message(path, "must be a mapping of guide name to value"))
     if not adjust_values:
         return {}
     layout = S.SHAPE_ADJUST_PATCH if patch else S.SHAPE_ADJUST
     array = scope.struct_array(layout, len(adjust_values))
     for i, (name, value) in enumerate(adjust_values.items()):
         if not isinstance(name, str):
-            raise TypeError(_argument_message("adjust_values", "has a key that is not a str"))
-        where = f"adjust_values.{name}"
+            raise TypeError(_argument_message(path, "has a key that is not a str"))
+        where = f"{path}.{name}"
         slot: Dict[str, Any] = {"name": scope.cstr(name, path=where)}
         if patch:
             slot["value_op"] = _PATCH_CLEAR if value is None else _PATCH_SET
@@ -201,32 +205,32 @@ def _pack_shape_spec(scope: _ArgScope, spec: ShapeInput) -> int:
         "line": _chart_line_fields(spec.line, scope, "spec.line"),
     }
     if spec.rotation_deg is not None:
-        values["rotation_deg"] = _finite(spec.rotation_deg, "rotation_deg")
+        values["rotation_deg"] = _finite(spec.rotation_deg, "spec.rotation_deg")
     if spec.text_box is not None:
-        values["text_box"] = _require_bool(spec.text_box, "text_box")
+        values["text_box"] = _require_bool(spec.text_box, "spec.text_box")
     values["preset_geometry"] = scope.opt_cstr(spec.preset_geometry, path="spec.preset_geometry")
     values["text"] = scope.opt_cstr(spec.text, path="spec.text")
     for name in ("flip_h", "flip_v"):
         flag = getattr(spec, name)
         if flag is not None:
-            values[name] = _tristate_default(_require_bool(flag, name), name)
+            values[name] = _tristate_default(_require_bool(flag, f"spec.{name}"), f"spec.{name}")
     if spec.adjust_values is not None:
-        values.update(_adjust_array(scope, spec.adjust_values, patch=False))
+        values.update(_adjust_array(scope, spec.adjust_values, patch=False, path="spec.adjust_values"))
     if spec.text_vert is not None:
         values["has_text_vert"] = 1
-        values["text_vert"] = _sint(spec.text_vert, "text_vert")
+        values["text_vert"] = _sint(spec.text_vert, "spec.text_vert")
     for name in _SHAPE_TEXT_ENUM_KEYS:
         value = getattr(spec, name)
         if value is not None:
             values["has_" + name] = 1
-            values[name] = _sint(value, name)
+            values[name] = _sint(value, f"spec.{name}")
     for name in _SHAPE_TEXT_NUMBER_KEYS:
         value = getattr(spec, name)
         if value is not None:
             values["has_" + name] = 1
-            values[name] = _finite(value, name)
+            values[name] = _finite(value, f"spec.{name}")
     if spec.font_color is not None:
-        values["font_color"] = _drawing_color_fields(spec.font_color, "font_color", scope)
+        values["font_color"] = _drawing_color_fields(spec.font_color, "spec.font_color", scope)
     S.SHAPE_SPEC.pack(LIB, ptr, values)
     return ptr
 
@@ -335,13 +339,13 @@ def _pack_slicer_spec(scope: _ArgScope, spec: SlicerInput) -> int:
     ptr = scope.struct(S.SLICER_SPEC)
     values: Dict[str, Any] = {"placement": _placement_fields(scope, spec, "spec")}
     if spec.column_count is not None:
-        values["column_count"] = _uint(spec.column_count, "column_count")
+        values["column_count"] = _uint(spec.column_count, "spec.column_count")
     if spec.sort_order is not None:
-        values["sort_order"] = _sint(spec.sort_order, "sort_order")
+        values["sort_order"] = _sint(spec.sort_order, "spec.sort_order")
     if spec.cross_filter is not None:
-        values["cross_filter"] = _sint(spec.cross_filter, "cross_filter")
+        values["cross_filter"] = _sint(spec.cross_filter, "spec.cross_filter")
     if spec.row_height_pt is not None:
-        values["row_height_pt"] = _finite(spec.row_height_pt, "row_height_pt")
+        values["row_height_pt"] = _finite(spec.row_height_pt, "spec.row_height_pt")
     values["caption"] = scope.opt_cstr(spec.caption, path="spec.caption")
     values["style_name"] = scope.opt_cstr(spec.style_name, path="spec.style_name")
     S.SLICER_SPEC.pack(LIB, ptr, values)

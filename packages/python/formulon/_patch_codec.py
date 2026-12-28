@@ -54,7 +54,7 @@ def _title_fields(title: Union[str, ChartTitle], scope: _ArgScope, path: str) ->
                 "field=text",
             )
         return {
-            "kind": _sint(title.kind, "kind"),
+            "kind": _sint(title.kind, f"{path}.kind"),
             "text": scope.opt_cstr(title.text, path=f"{path}.text"),
             "formula": scope.opt_cstr(title.formula, path=f"{path}.formula"),
         }

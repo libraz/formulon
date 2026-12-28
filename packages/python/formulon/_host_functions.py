@@ -84,7 +84,8 @@ class HostParam:
 
 @dataclass
 class HostParamInput:
-    """A parameter declaration supplied when registering a host function."""
+    """A parameter declaration supplied when registering a host function. A field given as ``None`` takes its
+    default."""
 
     #: The parameter name shown in function metadata.
     name: str
@@ -120,7 +121,7 @@ class HostFunction:
 
 @dataclass
 class HostFunctionInput:
-    """Metadata supplied to :meth:`Workbook.add_host_function`."""
+    """Metadata supplied to :meth:`Workbook.add_host_function`. A field given as ``None`` takes its default."""
 
     #: The function name used in formulas: a valid defined name (1 to 255 UTF-16 units) that opens with neither
     #: ``_`` nor U+FF3F, holds none of ``?``, ``\``, U+FF1F, U+FF3C and U+FEFF, and that no locale reads as a cell
@@ -508,27 +509,31 @@ def _validate_registration(
 
     name = _host_text(input.name, "input.name")
     description = _optional_text(input.description, "input.description")
-    if isinstance(input.params, (str, bytes)) or not isinstance(input.params, Sequence):
+    declared = () if input.params is None else input.params
+    if isinstance(declared, (str, bytes)) or not isinstance(declared, Sequence):
         raise TypeError(_argument_message("input.params", "must be a sequence"))
-    if len(input.params) > _MAX_PARAMS:
-        raise _invalid_argument("input.params", f"must contain at most {_MAX_PARAMS} parameters", len(input.params))
+    if len(declared) > _MAX_PARAMS:
+        raise _invalid_argument("input.params", f"must contain at most {_MAX_PARAMS} parameters", len(declared))
 
     params: list[tuple[str, Optional[str], int, bool]] = []
-    for index, param in enumerate(input.params):
+    for index, param in enumerate(declared):
         path = f"input.params[{index}]"
         if not isinstance(param, (HostParamInput, HostParam)):
             raise TypeError(_argument_message(path, "must be a HostParamInput or HostParam"))
         param_name = _host_text(param.name, f"{path}.name")
         param_description = _optional_text(param.description, f"{path}.description")
-        kind = _enum_input(param.kind, f"{path}.kind", HostParamKind)
+        given_kind = HostParamKind.VALUE if param.kind is None else param.kind
+        kind = _enum_input(given_kind, f"{path}.kind", HostParamKind)
         optional = _strict_bool_or_none(param.optional, f"{path}.optional")
         params.append((param_name, param_description, kind, bool(optional)))
 
-    repeating_count = _uint(input.repeating_count, "input.repeating_count", bits=64)
+    given_count = 0 if input.repeating_count is None else input.repeating_count
+    repeating_count = _uint(given_count, "input.repeating_count", bits=64)
     if repeating_count > _U32_MAX:
         raise _invalid_argument("input.repeating_count", "exceeds the number of parameters", repeating_count)
     recalc_always = _strict_bool_or_none(input.recalc_always, "input.recalc_always")
-    mode = HostFunctionMode(_enum_input(input.mode, "input.mode", HostFunctionMode))
+    given_mode = HostFunctionMode.SYNC if input.mode is None else input.mode
+    mode = HostFunctionMode(_enum_input(given_mode, "input.mode", HostFunctionMode))
     return name, description, params, repeating_count, recalc_always, mode
 
 

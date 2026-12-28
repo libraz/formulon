@@ -308,7 +308,7 @@ class ChartSource:
 @dataclass
 class ChartSourceInput:
     """A chart source :meth:`Chart.set_source` takes. A :class:`ChartSource` read back is accepted in its
-    place.
+    place. ``None`` on ``direction`` takes its default.
     """
 
     #: The source range, a rectangle or an A1 range (an unqualified one resolves on the chart's sheet).
@@ -337,7 +337,8 @@ class ChartInput(DrawingPlacementInput):
     :class:`DrawingPlacementInput`.
 
     The anchor reads as for :meth:`Sheet.add_picture`, except that a zero ``width_emu`` or ``height_emu`` means
-    Excel's default 360 x 216 pt frame and an omitted anchor kind is two-cell.
+    Excel's default 360 x 216 pt frame and an omitted anchor kind is two-cell. ``None`` on ``grouping`` or
+    ``direction`` takes its default.
     """
 
     #: The plot type of the new chart: bar, line, area, pie, doughnut or scatter.

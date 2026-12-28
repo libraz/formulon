@@ -159,7 +159,7 @@ class Color:
 
     Records read from a file keep the specification as written, so a theme
     colour stays a theme reference. An input that takes a colour also takes
-    ``"#RRGGBB"`` or ``"#AARRGGBB"`` (:data:`ColorInput`).
+    ``"#RRGGBB"`` or ``"#AARRGGBB"`` (:data:`ColorInput`). As an input, a field given as ``None`` takes its default.
     """
 
     #: Which selector the colour carries; only the matching field below is meaningful. Required.

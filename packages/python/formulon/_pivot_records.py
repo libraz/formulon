@@ -85,7 +85,10 @@ class PivotWorksheetSource:
 
 @dataclass
 class PivotDateGroupInput:
-    """A date grouping :meth:`Pivot.set_field_date_group` applies."""
+    """A date grouping :meth:`Pivot.set_field_date_group` applies.
+
+    ``None`` on ``calendar`` or ``interval_days`` takes its default.
+    """
 
     #: The date periods to group by, an OR of ``PivotDatePeriod`` bits.
     periods: PivotDatePeriod

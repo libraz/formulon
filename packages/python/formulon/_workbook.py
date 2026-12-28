@@ -1484,7 +1484,10 @@ class PivotInput:
 
 @dataclass
 class PivotDataFieldInput:
-    """Argument shape for :meth:`Pivot.add_data_field` / :meth:`Pivot.set_data_field`."""
+    """Argument shape for :meth:`Pivot.add_data_field` / :meth:`Pivot.set_data_field`.
+
+    ``None`` on ``aggregation`` or ``show_as`` takes its default.
+    """
 
     #: The index of the source pivot field the data field aggregates; it must be in range.
     field_index: PivotFieldRef
@@ -1510,7 +1513,7 @@ class PivotDataFieldInput:
 
 @dataclass(kw_only=True)
 class PivotFilterInput:
-    """Argument shape for :meth:`Pivot.add_filter`."""
+    """Argument shape for :meth:`Pivot.add_filter`. ``None`` on ``data_field_index`` takes its default."""
 
     #: The index of the pivot field the filter applies to; the filter takes that field's axis.
     field_index: PivotFieldRef
@@ -1718,33 +1721,46 @@ def _pack_sparkline_group(
     ``sheet`` is the index of the receiving sheet, which resolves an unqualified ``date_axis_range``.
     """
     ptr = scope.struct_array(S.SPARKLINE_GROUP, 1)
+
+    def flag(name: str) -> bool:
+        value = getattr(group, name)
+        return _require_bool(False if value is None else value, f"spec.{name}")
+
+    min_axis = SparklineAxisType.INDIVIDUAL if group.min_axis_type is None else group.min_axis_type
+    max_axis = SparklineAxisType.INDIVIDUAL if group.max_axis_type is None else group.max_axis_type
     S.SPARKLINE_GROUP.pack(
         LIB,
         ptr,
         {
-            "type": _sint(group.type, "type"),
-            "markers": _require_bool(group.markers, "markers"),
-            "high": _require_bool(group.high, "high"),
-            "low": _require_bool(group.low, "low"),
-            "first": _require_bool(group.first, "first"),
-            "last": _require_bool(group.last, "last"),
-            "negative": _require_bool(group.negative, "negative"),
-            "display_x_axis": _require_bool(group.display_x_axis, "display_x_axis"),
-            "display_hidden": _require_bool(group.display_hidden, "display_hidden"),
-            "right_to_left": _require_bool(group.right_to_left, "right_to_left"),
-            "min_axis_type": _sint(group.min_axis_type, "min_axis_type"),
-            "max_axis_type": _sint(group.max_axis_type, "max_axis_type"),
+            "type": _sint(SparklineType.LINE if group.type is None else group.type, "spec.type"),
+            "markers": flag("markers"),
+            "high": flag("high"),
+            "low": flag("low"),
+            "first": flag("first"),
+            "last": flag("last"),
+            "negative": flag("negative"),
+            "display_x_axis": flag("display_x_axis"),
+            "display_hidden": flag("display_hidden"),
+            "right_to_left": flag("right_to_left"),
+            "min_axis_type": _sint(min_axis, "spec.min_axis_type"),
+            "max_axis_type": _sint(max_axis, "spec.max_axis_type"),
             "has_manual_min": 0 if group.manual_min is None else 1,
             "has_manual_max": 0 if group.manual_max is None else 1,
             "manual_min": 0.0
             if group.manual_min is None
-            else _require_number(group.manual_min, "manual_min", finite=False),
+            else _require_number(group.manual_min, "spec.manual_min", finite=False),
             "manual_max": 0.0
             if group.manual_max is None
-            else _require_number(group.manual_max, "manual_max", finite=False),
-            "date_axis": _require_bool(group.date_axis, "date_axis"),
-            "line_width_pt": _require_number(group.line_width_pt, "line_width_pt", finite=False),
-            "empty_cells_as": _sint(group.empty_cells_as, "empty_cells_as"),
+            else _require_number(group.manual_max, "spec.manual_max", finite=False),
+            "date_axis": flag("date_axis"),
+            "line_width_pt": _require_number(
+                SparklineGroupInput.line_width_pt if group.line_width_pt is None else group.line_width_pt,
+                "spec.line_width_pt",
+                finite=False,
+            ),
+            "empty_cells_as": _sint(
+                BlanksAs.GAP if group.empty_cells_as is None else group.empty_cells_as, "spec.empty_cells_as"
+            ),
         },
     )
     for key in _SPARKLINE_COLORS:
@@ -1774,6 +1790,7 @@ def _pack_sparklines(
     _require_sequence(sparklines, path)
     ptr = scope.struct_array(S.SPARKLINE, max(len(sparklines), 1))
     for i, item in enumerate(sparklines):
+        _require_record(item, (SparklineInput, Sparkline), f"{path}[{i}]", "SparklineInput")
         base = ptr + i * S.SPARKLINE.size
         source = _sparkline_range_text(
             workbook, item.source, sheet, f"{path}[{i}].source", getattr(item, "_stored_source", None)
@@ -1869,9 +1886,9 @@ def _chart_source_fields(
         raise TypeError(_argument_message("source", "must be a ChartSourceInput"))
     return (
         _chart_range_text(workbook, source.range, sheet, "source.range"),
-        _sint(source.direction, "direction"),
-        _sint(_header_mode(source.header_row, "source.header_row"), "header_row"),
-        _sint(_header_mode(source.header_column, "source.header_column"), "header_column"),
+        _sint(ChartSeriesDirection.AUTO if source.direction is None else source.direction, "source.direction"),
+        _sint(_header_mode(source.header_row, "source.header_row"), "source.header_row"),
+        _sint(_header_mode(source.header_column, "source.header_column"), "source.header_column"),
     )
 
 
@@ -1882,7 +1899,7 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
     ``fm_drawing_placement_spec_t``. ``bar_direction`` on a plot type other than ``BAR`` is a ``TypeError``.
     """
     _require_record(insert, ChartInput, "input", "ChartInput")
-    plot_type = _enum(ChartPlotType, _sint(insert.type, "type"))
+    plot_type = _enum(ChartPlotType, _sint(insert.type, "input.type"))
     if insert.bar_direction is not None and plot_type != ChartPlotType.BAR:
         raise TypeError(_argument_message("input.bar_direction", "applies to a BAR chart only"))
     title = insert.title
@@ -1896,19 +1913,24 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
         LIB,
         ptr,
         {
-            "type": _sint(plot_type, "type"),
+            "type": _sint(plot_type, "input.type"),
             "bar_direction": _sint(
-                ChartBarDirection.COLUMN if insert.bar_direction is None else insert.bar_direction, "bar_direction"
+                ChartBarDirection.COLUMN if insert.bar_direction is None else insert.bar_direction,
+                "input.bar_direction",
             ),
-            "grouping": _sint(insert.grouping, "grouping"),
+            "grouping": _sint(
+                ChartGrouping.CLUSTERED if insert.grouping is None else insert.grouping, "input.grouping"
+            ),
             "source": scope.cstr(_chart_range_text(workbook, insert.range, sheet, "input.range"), path="input.range"),
-            "direction": _sint(insert.direction, "direction"),
-            "header_row": _sint(_header_mode(insert.header_row, "input.header_row"), "header_row"),
-            "header_column": _sint(_header_mode(insert.header_column, "input.header_column"), "header_column"),
+            "direction": _sint(
+                ChartSeriesDirection.AUTO if insert.direction is None else insert.direction, "input.direction"
+            ),
+            "header_row": _sint(_header_mode(insert.header_row, "input.header_row"), "input.header_row"),
+            "header_column": _sint(_header_mode(insert.header_column, "input.header_column"), "input.header_column"),
             "has_title": 0 if auto_title else 1,
             "title": {} if auto_title else title_fields,
             "has_legend": 1,
-            "legend": _sint(_nullable_enum(insert.legend, "legend"), "legend"),
+            "legend": _sint(_nullable_enum(insert.legend, "input.legend"), "input.legend"),
             "placement": _placement_fields(scope, insert, "input"),
         },
     )
@@ -2045,7 +2067,11 @@ def _pack_phonetic_run_array(runs: Sequence[PhoneticRun], scope: _ArgScope) -> i
         _require_record(run, PhoneticRun, f"runs[{i}]", "PhoneticRun")
         if run.text is None:
             raise TypeError(_argument_message(f"runs[{i}].text", "is required"))
-        S.PHONETIC_RUN.pack(LIB, slot, {"start_cp": _uint(run.start, "start"), "end_cp": _uint(run.end, "end")})
+        S.PHONETIC_RUN.pack(
+            LIB,
+            slot,
+            {"start_cp": _uint(run.start, f"runs[{i}].start"), "end_cp": _uint(run.end, f"runs[{i}].end")},
+        )
         S.write_str_field(LIB, slot, S.PHONETIC_RUN, "text", run.text, scope, path=f"runs[{i}].text", allow_empty=True)
     return ptr
 
@@ -3105,7 +3131,7 @@ class Workbook(_NoCopy):
                 LIB,
                 spec,
                 {
-                    "range": _cell_rect_fields(rect),
+                    "range": _cell_rect_fields(rect, "input.range"),
                     "name": scope.opt_cstr(table.name, path="input.name"),
                     "column_names": array_ptr,
                     "column_count": _uint(len(name_ptrs), "column_count"),
@@ -3294,7 +3320,9 @@ class Workbook(_NoCopy):
                 "formula": scope.cstr(defined_name.formula, path="defined_name.formula"),
                 "local_sheet_id": _sint(local_sheet_id, "local_sheet_id"),
                 "comment": scope.nonempty_cstr(defined_name.comment, path="defined_name.comment"),
-                "hidden": _require_bool(False if defined_name.hidden is None else defined_name.hidden, "hidden"),
+                "hidden": _require_bool(
+                    False if defined_name.hidden is None else defined_name.hidden, "defined_name.hidden"
+                ),
             },
         )
         return ptr
@@ -3762,21 +3790,23 @@ class Workbook(_NoCopy):
                 ptr,
                 {
                     "lock_structure": _require_bool(
-                        False if protection.lock_structure is None else protection.lock_structure, "lock_structure"
+                        False if protection.lock_structure is None else protection.lock_structure,
+                        "protection.lock_structure",
                     ),
                     "lock_windows": _require_bool(
-                        False if protection.lock_windows is None else protection.lock_windows, "lock_windows"
+                        False if protection.lock_windows is None else protection.lock_windows, "protection.lock_windows"
                     ),
                     "lock_revision": _require_bool(
-                        False if protection.lock_revision is None else protection.lock_revision, "lock_revision"
+                        False if protection.lock_revision is None else protection.lock_revision,
+                        "protection.lock_revision",
                     ),
                     "workbook_spin_count": _uint(
                         0 if protection.workbook_spin_count is None else protection.workbook_spin_count,
-                        "workbook_spin_count",
+                        "protection.workbook_spin_count",
                     ),
                     "revisions_spin_count": _uint(
                         0 if protection.revisions_spin_count is None else protection.revisions_spin_count,
-                        "revisions_spin_count",
+                        "protection.revisions_spin_count",
                     ),
                 },
             )
@@ -4190,17 +4220,17 @@ class Workbook(_NoCopy):
                 {
                     "style_xf_index": _uint(
                         0 if record.style_xf_index is None else record.style_xf_index,
-                        "style_xf_index",
+                        "record.style_xf_index",
                         role="position",
                     ),
                     "has_builtin_id": 0 if record.builtin_id is None else 1,
-                    "builtin_id": 0 if record.builtin_id is None else _sint(record.builtin_id, "builtin_id"),
+                    "builtin_id": 0 if record.builtin_id is None else _sint(record.builtin_id, "record.builtin_id"),
                     "outline_level": _sint(
-                        0 if record.outline_level is None else record.outline_level, "outline_level"
+                        0 if record.outline_level is None else record.outline_level, "record.outline_level"
                     ),
-                    "hidden": _require_bool(record.hidden, "hidden") if record.hidden is not None else 0,
+                    "hidden": _require_bool(record.hidden, "record.hidden") if record.hidden is not None else 0,
                     "custom_builtin": _require_bool(
-                        False if record.custom_builtin is None else record.custom_builtin, "custom_builtin"
+                        False if record.custom_builtin is None else record.custom_builtin, "record.custom_builtin"
                     ),
                 },
             )
@@ -4401,7 +4431,7 @@ class Workbook(_NoCopy):
             color = color_input(c, path)
             if color.kind != ColorKind.RGB:
                 raise TypeError(_argument_message(path, "must be an RGB colour"))
-            values.append(_uint(color.argb, f"{path}.argb"))
+            values.append(_uint(0 if color.argb is None else color.argb, f"{path}.argb"))
         if len(values) != 12:
             raise ValueError(_argument_message("colors.colors", "must hold 12 entries"))
         with _ArgScope() as scope:
@@ -4499,13 +4529,12 @@ class Workbook(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
-        if not isinstance(font, ThemeScriptFont):
-            raise TypeError(_argument_message("font", "must be a ThemeScriptFont"))
+        _require_record(font, ThemeScriptFont, "font", "ThemeScriptFont")
         h = self._require()
         with _ArgScope() as scope:
             script_ptr = scope.cstr(font.script, path="font.script")
             face_ptr = scope.cstr(font.typeface, path="font.typeface")
-            _check(LIB.fm_workbook_set_theme_script_font(h, _sint(font.scheme, "scheme"), script_ptr, face_ptr))
+            _check(LIB.fm_workbook_set_theme_script_font(h, _sint(font.scheme, "font.scheme"), script_ptr, face_ptr))
 
     def reset_theme(self) -> None:
         """Restore the default Office theme by removing the theme part.
@@ -4742,7 +4771,7 @@ class Workbook(_NoCopy):
         with _ArgScope() as scope:
             out = scope.out_ptr()
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "range")
             _check(
                 LIB.fm_workbook_format_reference(
                     h,

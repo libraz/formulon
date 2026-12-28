@@ -11,8 +11,14 @@ import dataclasses
 from typing import Optional, Union
 
 from . import _structs as S
-from ._auto_filter_records import AutoFilter, AutoFilterInput, AutoFilterSortState
-from ._c import LIB, _argument_message, _require_fields, _require_sequence, _uint
+from ._auto_filter_records import (
+    AutoFilter,
+    AutoFilterColumn,
+    AutoFilterInput,
+    AutoFilterSortCondition,
+    AutoFilterSortState,
+)
+from ._c import LIB, _argument_message, _require_record, _require_sequence, _uint
 from ._filter_codec import _decode_auto_filter
 from ._inputs import cell_rect
 from ._marshal import _ArgScope, _check
@@ -23,25 +29,31 @@ def _normalize_auto_filter(auto_filter: Union[AutoFilterInput, AutoFilter], work
     """The :class:`AutoFilter` ``auto_filter`` describes, with the A1 text of its ranges resolved."""
     if not isinstance(auto_filter, (AutoFilterInput, AutoFilter)):
         raise TypeError(_argument_message("filter", "must be an AutoFilterInput"))
-    _require_sequence(auto_filter.columns, "filter.columns")
-    for i, column in enumerate(auto_filter.columns):
-        _require_fields(column, f"filter.columns[{i}]")
+    columns = () if auto_filter.columns is None else auto_filter.columns
+    _require_sequence(columns, "filter.columns")
+    for i, column in enumerate(columns):
+        _require_record(column, AutoFilterColumn, f"filter.columns[{i}]", "AutoFilterColumn")
     sort = auto_filter.sort
     if sort is not None:
         if not isinstance(sort, AutoFilterSortState):
             raise TypeError(_argument_message("filter.sort", "must be an AutoFilterSortState or None"))
-        _require_sequence(sort.conditions, "filter.sort.conditions")
+        conditions = () if sort.conditions is None else sort.conditions
+        _require_sequence(conditions, "filter.sort.conditions")
+        for i, condition in enumerate(conditions):
+            _require_record(
+                condition, AutoFilterSortCondition, f"filter.sort.conditions[{i}]", "AutoFilterSortCondition"
+            )
         sort = dataclasses.replace(
             sort,
             range=cell_rect(workbook, sort.range, "filter.sort.range"),
             conditions=[
                 dataclasses.replace(c, range=cell_rect(workbook, c.range, f"filter.sort.conditions[{i}].range"))
-                for i, c in enumerate(sort.conditions)
+                for i, c in enumerate(conditions)
             ],
         )
     return AutoFilter(
         range=cell_rect(workbook, auto_filter.range, "filter.range"),
-        columns=list(auto_filter.columns),
+        columns=list(columns),
         sort=sort,
     )
 

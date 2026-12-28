@@ -225,7 +225,7 @@ class CfIconSet:
 
 @dataclass
 class CfIconSetInput:
-    """``<iconSet>`` payload of a rule to add."""
+    """``<iconSet>`` payload of a rule to add. ``None`` on ``reverse`` takes its default."""
 
     #: The icon set the rule draws from, ``THREE_ARROWS`` .. ``FIVE_BOXES``; ``NO_ICONS`` raises :class:`InvalidArgumentError`.
     name: IconSetName
@@ -414,7 +414,7 @@ class ConditionalFormat:
 
 @dataclass(kw_only=True)
 class _CfRuleInput:
-    """The members every rule input shares."""
+    """The members every rule input shares. ``None`` on ``priority`` or ``stop_if_true`` takes its default."""
 
     #: Rectangles, unqualified A1 ranges, or one A1 string.
     ranges: Union[List[Union[CellRect, str]], str]

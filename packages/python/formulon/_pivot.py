@@ -230,7 +230,7 @@ class Pivot(_NoCopy):
             style_options=self.get_style_options(),
         )
 
-    def _field_index(self, field: PivotFieldRef) -> int:
+    def _field_index(self, field: PivotFieldRef, path: str = "field_index") -> int:
         """The pivot field index ``field`` names: an index as it is, a source name through the cache's fields.
 
         A name resolves as sheet names do: exact, case-only, then a unique width fold.
@@ -241,8 +241,8 @@ class Pivot(_NoCopy):
         if isinstance(field, str):
             return self.cache()._field_ref(field)
         if isinstance(field, bool):
-            raise TypeError(_argument_message("field_index", "must be an integer or a string"))
-        return _uint(field, "field_index", role="position")
+            raise TypeError(_argument_message(path, "must be an integer or a string"))
+        return _uint(field, path, role="position")
 
     def __repr__(self) -> str:
         try:
@@ -1496,17 +1496,23 @@ class Pivot(_NoCopy):
             LIB,
             ptr,
             {
-                "field_index": _uint(field_index, "field_index", role="position"),
-                "aggregation": _sint(spec.aggregation, "aggregation"),
-                "show_as": _sint(spec.show_as, "show_as"),
+                "field_index": _uint(field_index, "spec.field_index", role="position"),
+                "aggregation": _sint(
+                    PivotAggregation.SUM if spec.aggregation is None else spec.aggregation, "spec.aggregation"
+                ),
+                "show_as": _sint(PivotShowValuesAs.NORMAL if spec.show_as is None else spec.show_as, "spec.show_as"),
                 "has_show_as_base_field": 0 if spec.show_as_base_field is None else 1,
                 "show_as_base_field": 0
                 if spec.show_as_base_field is None
-                else _uint(self._field_index(spec.show_as_base_field), "show_as_base_field", role="position"),
+                else _uint(
+                    self._field_index(spec.show_as_base_field, "spec.show_as_base_field"),
+                    "spec.show_as_base_field",
+                    role="position",
+                ),
                 "has_show_as_base_item": 0 if spec.show_as_base_item is None else 1,
                 "show_as_base_item": 0
                 if spec.show_as_base_item is None
-                else _uint(spec.show_as_base_item, "show_as_base_item", role="position"),
+                else _uint(spec.show_as_base_item, "spec.show_as_base_item", role="position"),
             },
         )
         S.write_str_field(
@@ -1545,7 +1551,7 @@ class Pivot(_NoCopy):
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         _require_record(spec, (PivotDataFieldInput, PivotDataField), "spec", "PivotDataFieldInput")
-        field_index = self._field_index(spec.field_index)
+        field_index = self._field_index(spec.field_index, "spec.field_index")
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:
             out = scope.out_ptr()
@@ -1574,7 +1580,7 @@ class Pivot(_NoCopy):
           FormulonError: as in :meth:`add_data_field`.
         """
         _require_record(spec, (PivotDataFieldInput, PivotDataField), "spec", "PivotDataFieldInput")
-        field_index = self._field_index(spec.field_index)
+        field_index = self._field_index(spec.field_index, "spec.field_index")
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:
             ptr = self._pack_data_field_spec(spec, field_index, scope)
@@ -1696,7 +1702,7 @@ class Pivot(_NoCopy):
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         _require_record(spec, (PivotFilterInput, PivotFilter), "spec", "PivotFilterInput or a PivotFilter")
-        field_index = self._field_index(spec.field_index)
+        field_index = self._field_index(spec.field_index, "spec.field_index")
         h, sheet, pivot_index = self._locate()
         operands = _encode_pivot_filter_operands(spec)
         with _ArgScope() as scope:
@@ -1705,9 +1711,13 @@ class Pivot(_NoCopy):
                 LIB,
                 ptr,
                 {
-                    "field_index": _uint(field_index, "field_index", role="position"),
-                    "kind": _sint(spec.kind, "kind"),
-                    "data_field_index": _uint(spec.data_field_index, "data_field_index", role="position"),
+                    "field_index": _uint(field_index, "spec.field_index", role="position"),
+                    "kind": _sint(spec.kind, "spec.kind"),
+                    "data_field_index": _uint(
+                        0 if spec.data_field_index is None else spec.data_field_index,
+                        "spec.data_field_index",
+                        role="position",
+                    ),
                     "value_kind": _sint(operands["value_kind"], "value_kind"),
                     "value_int": _sint(operands.get("value_int", 0), "value_int"),
                     "value_double": float(operands.get("value_double", 0.0)),

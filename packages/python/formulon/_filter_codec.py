@@ -18,7 +18,7 @@ from ._auto_filter_records import (
     AutoFilterSortCondition,
     AutoFilterSortState,
 )
-from ._c import LIB, _require_bool, _require_number, _require_sequence, _sint, _uint
+from ._c import LIB, _require_bool, _require_number, _require_record, _require_sequence, _sint, _uint
 from ._enums import ComparisonOperator, _enum
 from ._marshal import _ArgScope, _decode_cell_rect_at, _pack_cell_rect_at
 
@@ -51,70 +51,84 @@ _FILTER_COLUMN_STRINGS = (
 )
 
 
+def _given_or_default(record: object, name: str) -> object:
+    """``record.<name>``, the field's class default when it is ``None``."""
+    value = getattr(record, name)
+    return getattr(type(record), name) if value is None else value
+
+
 def _pack_filter_column(ptr: int, col: AutoFilterColumn, scope: _ArgScope, path: str) -> None:
     fields: Dict[str, object] = {
-        "column_offset": _uint(col.column_offset, "column_offset"),
+        "column_offset": _uint(col.column_offset, f"{path}.column_offset"),
         "has_dxf_index": 0 if col.dxf_index is None else 1,
-        "dxf_index": _uint(0 if col.dxf_index is None else col.dxf_index, "dxf_index", role="position"),
+        "dxf_index": _uint(0 if col.dxf_index is None else col.dxf_index, f"{path}.dxf_index", role="position"),
     }
     for name in _FILTER_COLUMN_BOOLS:
-        fields[name] = int(_require_bool(getattr(col, name), name))
+        fields[name] = int(_require_bool(_given_or_default(col, name), f"{path}.{name}"))
     for name, c_name in _FILTER_COLUMN_INTS:
-        fields[c_name] = _sint(getattr(col, name), name)
+        fields[c_name] = _sint(_given_or_default(col, name), f"{path}.{name}")
     for name, c_name in _FILTER_COLUMN_DOUBLES:
-        fields[c_name] = _require_number(getattr(col, name), name, finite=False)
+        fields[c_name] = _require_number(_given_or_default(col, name), f"{path}.{name}", finite=False)
     for name, c_name, flag in _FILTER_COLUMN_OPTIONAL:
         value = getattr(col, name)
         fields[flag] = 0 if value is None else 1
         if value is None:
             continue
         if name == "icon_index":
-            fields[c_name] = _sint(value, name)
+            fields[c_name] = _sint(value, f"{path}.{name}")
         else:
-            fields[c_name] = _require_number(value, name, finite=False)
-    _require_sequence(col.values, "values")
-    _require_sequence(col.date_groups, "date_groups")
-    _require_sequence(col.conditions, "conditions")
-    fields["value_count"] = _uint(len(col.values), "value_count")
-    fields["date_group_count"] = _uint(len(col.date_groups), "date_group_count")
-    fields["condition_count"] = _uint(len(col.conditions), "condition_count")
+            fields[c_name] = _require_number(value, f"{path}.{name}", finite=False)
+    values = () if col.values is None else col.values
+    date_groups = () if col.date_groups is None else col.date_groups
+    conditions = () if col.conditions is None else col.conditions
+    _require_sequence(values, f"{path}.values")
+    _require_sequence(date_groups, f"{path}.date_groups")
+    _require_sequence(conditions, f"{path}.conditions")
+    for i, condition in enumerate(conditions):
+        _require_record(condition, AutoFilterCondition, f"{path}.conditions[{i}]", "AutoFilterCondition")
+    for i, group in enumerate(date_groups):
+        _require_record(group, AutoFilterDateGroup, f"{path}.date_groups[{i}]", "AutoFilterDateGroup")
+    fields["value_count"] = _uint(len(values), "value_count")
+    fields["date_group_count"] = _uint(len(date_groups), "date_group_count")
+    fields["condition_count"] = _uint(len(conditions), "condition_count")
     S.FILTER_COLUMN.pack(LIB, ptr, fields)
     for name, c_name in _FILTER_COLUMN_STRINGS:
         S.write_str_field(
             LIB, ptr, S.FILTER_COLUMN, c_name, getattr(col, name), scope, path=f"{path}.{name}", allow_empty=True
         )
-    if col.values:
-        arr = scope.alloc(4 * len(col.values))
-        for i, text in enumerate(col.values):
+    if values:
+        arr = scope.alloc(4 * len(values))
+        for i, text in enumerate(values):
             text_ptr = scope.cstr(text, path=f"{path}.values[{i}]")
             LIB.write_bytes(arr + 4 * i, struct.pack("<I", text_ptr))
         LIB.write_bytes(ptr + S.FILTER_COLUMN.offsets["values"][1], struct.pack("<I", arr))
-    if col.conditions:
-        base = scope.struct_array(S.FILTER_CONDITION, len(col.conditions))
-        for i, condition in enumerate(col.conditions):
+    if conditions:
+        base = scope.struct_array(S.FILTER_CONDITION, len(conditions))
+        for i, condition in enumerate(conditions):
             S.FILTER_CONDITION.pack(
                 LIB,
                 base + i * S.FILTER_CONDITION.size,
                 {
-                    "op": _sint(condition.operator, "operator"),
+                    "op": _sint(condition.operator, f"{path}.conditions[{i}].operator"),
                     "value": scope.cstr(condition.value, path=f"{path}.conditions[{i}].value"),
                 },
             )
         LIB.write_bytes(ptr + S.FILTER_COLUMN.offsets["conditions"][1], struct.pack("<I", base))
-    if col.date_groups:
-        base = scope.struct_array(S.DATE_GROUP_ITEM, len(col.date_groups))
-        for i, g in enumerate(col.date_groups):
+    if date_groups:
+        base = scope.struct_array(S.DATE_GROUP_ITEM, len(date_groups))
+        for i, g in enumerate(date_groups):
+            where = f"{path}.date_groups[{i}]"
             S.DATE_GROUP_ITEM.pack(
                 LIB,
                 base + i * S.DATE_GROUP_ITEM.size,
                 {
-                    "year": _sint(g.year, "year"),
-                    "month": _uint(g.month, "month", 16),
-                    "day": _uint(g.day, "day", 32),
-                    "hour": _uint(g.hour, "hour", 16),
-                    "minute": _uint(g.minute, "minute", 16),
-                    "second": _uint(g.second, "second", 16),
-                    "grouping": _sint(g.grouping, "grouping"),
+                    "year": _sint(g.year, f"{where}.year"),
+                    "month": _uint(_given_or_default(g, "month"), f"{where}.month", 16),
+                    "day": _uint(_given_or_default(g, "day"), f"{where}.day", 32),
+                    "hour": _uint(_given_or_default(g, "hour"), f"{where}.hour", 16),
+                    "minute": _uint(_given_or_default(g, "minute"), f"{where}.minute", 16),
+                    "second": _uint(_given_or_default(g, "second"), f"{where}.second", 16),
+                    "grouping": _sint(_given_or_default(g, "grouping"), f"{where}.grouping"),
                 },
             )
         LIB.write_bytes(ptr + S.FILTER_COLUMN.offsets["date_groups"][1], struct.pack("<I", base))
@@ -125,22 +139,22 @@ def _pack_sort_condition(ptr: int, cond: AutoFilterSortCondition, scope: _ArgSco
         LIB,
         ptr,
         {
-            "descending": _require_bool(cond.descending, "descending"),
-            "sort_by": _sint(cond.sort_by, "sort_by"),
-            "dxf_index": _uint(0 if cond.dxf_index is None else cond.dxf_index, "dxf_index", role="position"),
+            "descending": _require_bool(_given_or_default(cond, "descending"), f"{path}.descending"),
+            "sort_by": _sint(_given_or_default(cond, "sort_by"), f"{path}.sort_by"),
+            "dxf_index": _uint(0 if cond.dxf_index is None else cond.dxf_index, f"{path}.dxf_index", role="position"),
             "has_dxf_index": 0 if cond.dxf_index is None else 1,
-            "icon_set": _sint(cond.icon_set, "icon_set"),
-            "icon_index": _sint(0 if cond.icon_index is None else cond.icon_index, "icon_index"),
+            "icon_set": _sint(_given_or_default(cond, "icon_set"), f"{path}.icon_set"),
+            "icon_index": _sint(0 if cond.icon_index is None else cond.icon_index, f"{path}.icon_index"),
             "has_icon_index": 0 if cond.icon_index is None else 1,
         },
     )
-    _pack_cell_rect_at(ptr + S.SORT_CONDITION.offsets["ref"][1], cond.range)
+    _pack_cell_rect_at(ptr + S.SORT_CONDITION.offsets["ref"][1], cond.range, f"{path}.range")
     S.write_str_field(LIB, ptr, S.SORT_CONDITION, "custom_list", cond.custom_list, scope, path=f"{path}.custom_list")
 
 
 def _pack_auto_filter(ptr: int, af: AutoFilter, scope: _ArgScope) -> None:
     """Fill the AutoFilter struct at ``ptr``; every nested buffer is allocated through ``scope``."""
-    _require_sequence(af.columns, "columns")
+    _require_sequence(af.columns, "filter.columns")
     S.AUTO_FILTER.pack(
         LIB,
         ptr,
@@ -149,7 +163,7 @@ def _pack_auto_filter(ptr: int, af: AutoFilter, scope: _ArgScope) -> None:
         },
     )
     off = S.AUTO_FILTER.offsets
-    _pack_cell_rect_at(ptr + off["range"][1], af.range)
+    _pack_cell_rect_at(ptr + off["range"][1], af.range, "filter.range")
     if af.columns:
         base = scope.struct_array(S.FILTER_COLUMN, len(af.columns))
         for i, col in enumerate(af.columns):
@@ -158,17 +172,17 @@ def _pack_auto_filter(ptr: int, af: AutoFilter, scope: _ArgScope) -> None:
     sort = af.sort
     if sort is None:
         return
-    _require_sequence(sort.conditions, "sort.conditions")
+    _require_sequence(sort.conditions, "filter.sort.conditions")
     fields = {
         "has_sort": 1,
-        "column_sort": _require_bool(sort.column_sort, "column_sort"),
-        "case_sensitive": _require_bool(sort.case_sensitive, "case_sensitive"),
-        "sort_method": _sint(sort.sort_method, "sort_method"),
+        "column_sort": _require_bool(_given_or_default(sort, "column_sort"), "filter.sort.column_sort"),
+        "case_sensitive": _require_bool(_given_or_default(sort, "case_sensitive"), "filter.sort.case_sensitive"),
+        "sort_method": _sint(_given_or_default(sort, "sort_method"), "filter.sort.sort_method"),
         "condition_count": _uint(len(sort.conditions), "condition_count"),
     }
     for name, value in fields.items():
         LIB.write_bytes(ptr + off[name][1], struct.pack("<i" if name != "condition_count" else "<I", value))
-    _pack_cell_rect_at(ptr + off["sort_ref"][1], sort.range)
+    _pack_cell_rect_at(ptr + off["sort_ref"][1], sort.range, "filter.sort.range")
     if sort.conditions:
         base = scope.struct_array(S.SORT_CONDITION, len(sort.conditions))
         for i, cond in enumerate(sort.conditions):

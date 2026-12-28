@@ -843,7 +843,7 @@ class IndexRangeTests(unittest.TestCase):
 
             with self.assertRaises(formulon.InvalidArgumentError) as ctx:
                 wb.sheet(0).add_merge(formulon.CellRect(first_row=-1, first_col=0, last_row=1, last_col=1))
-            self.assertEqual(ctx.exception.context, "first_row=-1")
+            self.assertEqual(ctx.exception.context, "range.first_row=-1")
 
     def test_font_enum_ordinals_outside_the_domain_reach_the_engine(self) -> None:
         # An int32 enum field is not narrowed in the binding; the engine refuses the ordinal.

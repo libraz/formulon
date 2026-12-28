@@ -2089,7 +2089,7 @@ class Sheet(_NoCopy):
         rect = _WHOLE_SHEET if range is None else self._rect(range, "range")
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "range")
             len_ptr = scope.out_ptr()
             # Size the buffer first, then fetch.
             _check(
@@ -2461,7 +2461,8 @@ class Sheet(_NoCopy):
             entries_ptr = scope.buffer(bytes(entries))
             rect_ptr = scope.struct(S.CELL_RECT)
             last_row, last_col = row + len(grid) - 1, col + width - 1
-            _pack_cell_rect_at(rect_ptr, CellRect(first_row=row, first_col=col, last_row=last_row, last_col=last_col))
+            block = CellRect(first_row=row, first_col=col, last_row=last_row, last_col=last_col)
+            _pack_cell_rect_at(rect_ptr, block, "values")
             _check(LIB.fm_workbook_begin_edit_batch(h))
             try:
                 _check(
@@ -2838,7 +2839,7 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(ptr, rect)
+            _pack_cell_rect_at(ptr, rect, "range")
             _check(fn(h, _uint(sheet, "sheet", role="sheet"), ptr, _sint(shift, "shift")))
 
     # -- Partial recalc ----------------------------------------------------
@@ -2853,7 +2854,7 @@ class Sheet(_NoCopy):
         with _ArgScope() as scope:
             vp = scope.struct(S.CELL_RECT)
             out = scope.out_ptr()
-            _pack_cell_rect_at(vp, rect)
+            _pack_cell_rect_at(vp, rect, "viewport")
             _check(LIB.fm_sheet_recalc_viewport(h, _uint(sheet, "sheet", role="sheet"), vp, out))
             return LIB.read_u32(out)
 
@@ -2898,7 +2899,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            ptr = _pack_cell_rect_array([merge], scope)
+            ptr = _pack_cell_rect_array([merge], scope, "range", indexed=False)
             out = scope.struct(S.CELL_RECT)
             _check(LIB.fm_sheet_add_merge(h, _uint(sheet, "sheet", role="sheet"), ptr, out))
             return _decode_cell_rect_at(out)
@@ -2916,7 +2917,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            ptr = _pack_cell_rect_array([merge], scope)
+            ptr = _pack_cell_rect_array([merge], scope, "range", indexed=False)
             _check(LIB.fm_sheet_remove_merge(h, _uint(sheet, "sheet", role="sheet"), ptr))
 
     def clear_merges(self) -> None:
@@ -3044,7 +3045,7 @@ class Sheet(_NoCopy):
 
     def _pack_hyperlink(self, scope: _ArgScope, link: Union[HyperlinkInput, Hyperlink], rect: CellRect) -> int:
         ptr = scope.struct(S.HYPERLINK)
-        S.HYPERLINK.pack(LIB, ptr, {"rect": _cell_rect_fields(rect)})
+        S.HYPERLINK.pack(LIB, ptr, {"rect": _cell_rect_fields(rect, "link.range")})
         S.write_str_field(LIB, ptr, S.HYPERLINK, "target", link.target, scope, path="link.target", allow_empty=True)
         S.write_str_field(
             LIB, ptr, S.HYPERLINK, "location", link.location, scope, path="link.location", allow_empty=True
@@ -3114,7 +3115,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            ptr = _pack_cell_rect_array([rect], scope)
+            ptr = _pack_cell_rect_array([rect], scope, "range", indexed=False)
             _check(LIB.fm_sheet_remove_hyperlink(h, _uint(sheet, "sheet_index", role="sheet"), ptr))
 
     def remove_hyperlink_at(self, hyperlink_index: int) -> None:
@@ -3546,18 +3547,21 @@ class Sheet(_NoCopy):
         keep_ranges: bool = False,
     ) -> str:
         h = self._workbook._require()
-        rects = [] if keep_ranges else _cell_rects(self._workbook, protected.ranges, "ranges")
+        rects = [] if keep_ranges else _cell_rects(self._workbook, protected.ranges, "input.ranges")
         with _ArgScope() as scope:
             ptr = scope.struct(S.PROTECTED_RANGE)
             # NULL with a zero count keeps the stored rectangles; an empty list needs a non-NULL pointer to stay empty.
             ranges_ptr = 0
             if not keep_ranges:
-                ranges_ptr = _pack_cell_rect_array(rects, scope) or scope.struct_array(S.CELL_RECT, 1)
+                ranges_ptr = _pack_cell_rect_array(rects, scope, "input.ranges")
+                ranges_ptr = ranges_ptr or scope.struct_array(S.CELL_RECT, 1)
             S.PROTECTED_RANGE.pack(
                 LIB,
                 ptr,
                 {
-                    "spin_count": _uint(0 if protected.spin_count is None else protected.spin_count, "spin_count"),
+                    "spin_count": _uint(
+                        0 if protected.spin_count is None else protected.spin_count, "input.spin_count"
+                    ),
                     "ranges": ranges_ptr,
                     "range_count": 0 if keep_ranges else _uint(len(rects), "range_count"),
                 },
@@ -3660,7 +3664,7 @@ class Sheet(_NoCopy):
                 rects = _cell_rects(self._workbook, given["ranges"], "ranges")
                 # An empty list still needs a non-NULL pointer; the engine refuses it by count.
                 values["ranges_op"] = _PATCH_SET
-                values["ranges"] = _pack_cell_rect_array(rects, scope) or scope.struct_array(S.CELL_RECT, 1)
+                values["ranges"] = _pack_cell_rect_array(rects, scope, "ranges") or scope.struct_array(S.CELL_RECT, 1)
                 values["range_count"] = _uint(len(rects), "range_count")
             for key in self._PROTECTED_RANGE_TEXT:
                 if key not in given:
@@ -3768,23 +3772,28 @@ class Sheet(_NoCopy):
                 LIB,
                 ptr,
                 {
-                    "type": _sint(validation.type, "type"),
+                    "type": _sint(validation.type, "validation.type"),
                     "op": _sint(
-                        ComparisonOperator.BETWEEN if validation.operator is None else validation.operator, "operator"
+                        ComparisonOperator.BETWEEN if validation.operator is None else validation.operator,
+                        "validation.operator",
                     ),
                     "error_style": _sint(
                         ValidationErrorStyle.STOP if validation.error_style is None else validation.error_style,
-                        "error_style",
+                        "validation.error_style",
                     ),
-                    "allow_blank": _tristate_default(validation.allow_blank, "allow_blank"),
-                    "show_input_message": _tristate_default(validation.show_input_message, "show_input_message"),
-                    "show_error_message": _tristate_default(validation.show_error_message, "show_error_message"),
+                    "allow_blank": _tristate_default(validation.allow_blank, "validation.allow_blank"),
+                    "show_input_message": _tristate_default(
+                        validation.show_input_message, "validation.show_input_message"
+                    ),
+                    "show_error_message": _tristate_default(
+                        validation.show_error_message, "validation.show_error_message"
+                    ),
                     "show_in_cell_dropdown": _tristate_default(
-                        validation.show_in_cell_dropdown, "show_in_cell_dropdown"
+                        validation.show_in_cell_dropdown, "validation.show_in_cell_dropdown"
                     ),
                 },
             )
-            ranges_ptr = _pack_cell_rect_array(validation.ranges, scope)
+            ranges_ptr = _pack_cell_rect_array(validation.ranges, scope, "validation.ranges")
             ro = S.DATA_VALIDATION.offsets
             LIB.write_bytes(ptr + ro["ranges"][1], struct.pack("<I", ranges_ptr))
             LIB.write_bytes(
@@ -3922,7 +3931,7 @@ class Sheet(_NoCopy):
                 rects = _cell_rects(self._workbook, given["ranges"], "ranges")
                 # An empty list still needs a non-NULL pointer; the engine refuses it by count.
                 values["ranges_op"] = _PATCH_SET
-                values["ranges"] = _pack_cell_rect_array(rects, scope) or scope.struct_array(S.CELL_RECT, 1)
+                values["ranges"] = _pack_cell_rect_array(rects, scope, "ranges") or scope.struct_array(S.CELL_RECT, 1)
                 values["range_count"] = _uint(len(rects), "range_count")
             for key in ("type", "op", "error_style"):
                 if key in given:
@@ -4050,18 +4059,18 @@ class Sheet(_NoCopy):
                     ptr,
                     {
                         "spin_count": _uint(
-                            0 if protection.spin_count is None else protection.spin_count, "spin_count"
+                            0 if protection.spin_count is None else protection.spin_count, "protection.spin_count"
                         ),
                         "allow_edit_content": int(
                             _require_bool(
                                 False if protection.allow_edit_content is None else protection.allow_edit_content,
-                                "allow_edit_content",
+                                "protection.allow_edit_content",
                             )
                         ),
                         "allow_edit_objects": int(
                             _require_bool(
                                 False if protection.allow_edit_objects is None else protection.allow_edit_objects,
-                                "allow_edit_objects",
+                                "protection.allow_edit_objects",
                             )
                         ),
                     },
@@ -4102,13 +4111,14 @@ class Sheet(_NoCopy):
             if protection is not None:
                 ptr = scope.struct(S.SHEET_PROTECTION)
                 spin_count = 0 if protection.spin_count is None else protection.spin_count
-                values: Dict[str, int] = {"spin_count": _uint(spin_count, "spin_count")}
+                values: Dict[str, int] = {"spin_count": _uint(spin_count, "protection.spin_count")}
                 for flag in S.SHEET_PROTECTION_ALLOW_FLAGS:
                     value = getattr(protection, flag)
                     if flag in self._PROTECT_TRISTATE:
-                        values[flag] = _tristate_default(value, flag)
+                        values[flag] = _tristate_default(value, f"protection.{flag}")
                     else:
-                        values[flag] = int(_require_bool(False if value is None else value, flag))
+                        given_flag = False if value is None else value
+                        values[flag] = int(_require_bool(given_flag, f"protection.{flag}"))
                 S.SHEET_PROTECTION.pack(LIB, ptr, values)
                 for fld in S.SHEET_PROTECTION_TEXT_FIELDS:
                     S.write_str_field(
@@ -4332,7 +4342,7 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, cell_range)
+            _pack_cell_rect_at(rp, cell_range, "range")
             ptr = scope.struct(S.RECT_PT)
             _check(
                 LIB.fm_sheet_get_cell_rect_pt(
@@ -4521,7 +4531,7 @@ class Sheet(_NoCopy):
             return [], None
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "range")
             return self._read_cell_range_page(
                 LIB.fm_sheet_get_cells_in_range, h, _uint(sheet, "sheet_index", role="sheet"), rp, *page
             )
@@ -5245,7 +5255,7 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             ptr = scope.struct_array(S.DATA_TABLE, 1)
-            values: Dict[str, object] = {"rect": _cell_rect_fields(rect)}
+            values: Dict[str, object] = {"rect": _cell_rect_fields(rect, "spec.range")}
             for prefix, cell in (("row_input", inputs[0]), ("column_input", inputs[1])):
                 if cell is not None:
                     values["has_" + prefix] = 1
@@ -5674,7 +5684,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            range_ptr = _pack_cell_rect_array([cell_range], scope)
+            range_ptr = _pack_cell_rect_array([cell_range], scope, "range", indexed=False)
             count_ptr = scope.out_ptr()
             # Size the buffer first, then fetch.
             _check(
@@ -6051,13 +6061,13 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            ptr = _pack_cell_rect_array(rects, scope)
+            ptr = _pack_cell_rect_array(rects, scope, "selection.ranges")
             _check(
                 LIB.fm_sheet_set_selection(
                     h,
                     _uint(sheet, "sheet_index", role="sheet"),
-                    _uint(active_row, "active_row", role="coordinate"),
-                    _uint(active_col, "active_col", role="coordinate"),
+                    _uint(active_row, "selection.active.row", role="coordinate"),
+                    _uint(active_col, "selection.active.col", role="coordinate"),
                     ptr,
                     _uint(len(rects), "count"),
                 )
@@ -6143,7 +6153,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
-            ranges_ptr = _pack_cell_rect_array(rects, scope)
+            ranges_ptr = _pack_cell_rect_array(rects, scope, "ranges")
             _check(
                 LIB.fm_sheet_set_print_area(
                     h, _uint(sheet, "sheet_index", role="sheet"), ranges_ptr, _uint(len(rects), "range_count")
@@ -6262,8 +6272,8 @@ class Sheet(_NoCopy):
             LIB,
             ptr,
             {
-                "first": _uint(0 if brk.first is None else brk.first, "first", role="coordinate"),
-                "last": _uint(0 if brk.last is None else brk.last, "last", role="coordinate"),
+                "first": _uint(0 if brk.first is None else brk.first, "input.first", role="coordinate"),
+                "last": _uint(0 if brk.last is None else brk.last, "input.last", role="coordinate"),
                 "manual": _tristate_default(_require_bool(manual, "input.manual"), "input.manual"),
             },
         )
@@ -6965,7 +6975,7 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             rect_ptr = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rect_ptr, rect)
+            _pack_cell_rect_at(rect_ptr, rect, "range")
             options = scope.struct(S.CF_RANGE_EVALUATION_SPEC)
             S.CF_RANGE_EVALUATION_SPEC.pack(
                 LIB,
@@ -7053,7 +7063,11 @@ class Sheet(_NoCopy):
     @staticmethod
     def _write_cfvo(ptr: int, value: CfValueObject, scope: _ArgScope, path: str) -> None:
         _require_record(value, CfValueObject, path, "CfValueObject")
-        S.CFVO.pack(LIB, ptr, {"type": _sint(value.type, "type"), "gte": _tristate_default(value.gte, f"{path}.gte")})
+        S.CFVO.pack(
+            LIB,
+            ptr,
+            {"type": _sint(value.type, f"{path}.type"), "gte": _tristate_default(value.gte, f"{path}.gte")},
+        )
         if value.value is not None:
             S.write_str_field(LIB, ptr, S.CFVO, "value", value.value, scope, path=f"{path}.value", allow_empty=True)
 
@@ -7241,17 +7255,19 @@ class Sheet(_NoCopy):
                 LIB,
                 ptr,
                 {
-                    "type": _sint(rule.type, "type"),
+                    "type": _sint(rule.type, "rule.type"),
                     "has_op": 1 if operator is not None else 0,
-                    "op": _sint(0 if operator is None else operator, "operator"),
+                    "op": _sint(0 if operator is None else operator, "rule.operator"),
                     "has_time_period": 1 if time_period is not None else 0,
-                    "time_period": _sint(0 if time_period is None else time_period, "time_period"),
-                    "priority": _sint(rule.priority, "priority"),
-                    "stop_if_true": int(_require_bool(rule.stop_if_true, "rule.stop_if_true")),
+                    "time_period": _sint(0 if time_period is None else time_period, "rule.time_period"),
+                    "priority": _sint(0 if rule.priority is None else rule.priority, "rule.priority"),
+                    "stop_if_true": int(
+                        _require_bool(False if rule.stop_if_true is None else rule.stop_if_true, "rule.stop_if_true")
+                    ),
                     "has_dxf_index": 1 if dxf_index is not None else 0,
-                    "dxf_index": _uint(0 if dxf_index is None else dxf_index, "dxf_index", role="position"),
+                    "dxf_index": _uint(0 if dxf_index is None else dxf_index, "rule.dxf_index", role="position"),
                     "has_rank": 1 if rank is not None else 0,
-                    "rank": _sint(0 if rank is None else rank, "rank"),
+                    "rank": _sint(0 if rank is None else rank, "rule.rank"),
                     "percent": 1 if _require_optional_bool(getattr(rule, "percent", None), "rule.percent") else 0,
                     "bottom": 1 if _require_optional_bool(getattr(rule, "bottom", None), "rule.bottom") else 0,
                     "above_average": _tristate_default(getattr(rule, "above_average", None), "rule.above_average"),
@@ -7266,7 +7282,7 @@ class Sheet(_NoCopy):
                     "icon_set_percent": _tristate_default(icon_percent, "rule.icon_set.percent"),
                 },
             )
-            ranges_ptr = _pack_cell_rect_array(ranges, scope)
+            ranges_ptr = _pack_cell_rect_array(ranges, scope, "rule.ranges")
             ro = S.CF_RULE.offsets
             LIB.write_bytes(ptr + ro["ranges"][1], struct.pack("<I", ranges_ptr))
             LIB.write_bytes(ptr + ro["range_count"][1], struct.pack("<I", len(ranges)))
@@ -7360,7 +7376,14 @@ class Sheet(_NoCopy):
                 LIB.write_bytes(ptr + ro["icon_set_threshold_count"][1], struct.pack("<I", count))
                 LIB.write_bytes(
                     ptr + ro["icon_set_reverse"][1],
-                    struct.pack("<i", int(_require_bool(icon_set.reverse, "rule.icon_set.reverse"))),
+                    struct.pack(
+                        "<i",
+                        int(
+                            _require_bool(
+                                False if icon_set.reverse is None else icon_set.reverse, "rule.icon_set.reverse"
+                            )
+                        ),
+                    ),
                 )
                 if icon_set.floor is not None:
                     LIB.write_bytes(ptr + ro["has_icon_set_floor"][1], struct.pack("<i", 1))
@@ -7385,7 +7408,7 @@ class Sheet(_NoCopy):
                     LIB.write_bytes(ptr + ro["icon_set_icon_count"][1], struct.pack("<I", len(icon_set.icons)))
             if dxf_format is not None:
                 format_ptr = scope.struct(S.DXF_RECORD)
-                _pack_dxf(format_ptr, dxf_format, scope)
+                _pack_dxf(format_ptr, dxf_format, scope, "rule.format")
                 LIB.write_bytes(ptr + ro["format"][1], struct.pack("<I", format_ptr))
             _check(LIB.fm_sheet_add_cf_rule(h, _uint(sheet, "sheet_index", role="sheet"), ptr, out))
             return LIB.read_cstr(LIB.read_u32(out))
@@ -7545,7 +7568,7 @@ class Sheet(_NoCopy):
             if "ranges" in given:
                 rects = _cell_rects(self._workbook, given["ranges"], "ranges")
                 values["ranges_op"] = _PATCH_SET
-                values["ranges"] = _pack_cell_rect_array(rects, scope)
+                values["ranges"] = _pack_cell_rect_array(rects, scope, "ranges")
                 values["range_count"] = _uint(len(rects), "range_count")
             for key in ("formula1", "formula2", "text"):
                 if key not in given:
@@ -7797,7 +7820,7 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "range")
             ptr = scope.struct(S.CELL_FORMAT_PATCH)
             S.CELL_FORMAT_PATCH.pack(LIB, ptr, _cell_format_patch_values(patch, scope))
             _check(LIB.fm_sheet_update_cell_format(h, _uint(sheet, "sheet_index", role="sheet"), rp, ptr))
@@ -8220,7 +8243,7 @@ class Sheet(_NoCopy):
         h = self._workbook._require()
         with _ArgScope() as scope:
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect)
+            _pack_cell_rect_at(rp, rect, "array_formula.range")
             formula_ptr = scope.cstr(array_formula.formula, path="array_formula.formula")
             status = LIB.fm_sheet_set_array_formula(h, _uint(sheet, "sheet", role="sheet"), rp, formula_ptr)
             _check(status)

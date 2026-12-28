@@ -743,9 +743,9 @@ class Chart(_Snapshotable):
                     LIB,
                     ptr,
                     {
-                        "position": _sint(legend.position, "position"),
+                        "position": _sint(legend.position, "legend.position"),
                         "overlay": int(_require_bool(legend.overlay, "legend.overlay")),
-                        "hidden_entries": _id_array(hidden_entries, "hidden_entries", scope),
+                        "hidden_entries": _id_array(hidden_entries, "legend.hidden_entries", scope),
                         "hidden_entries_count": _uint(len(hidden_entries), "hidden_entries_count"),
                     },
                 )
@@ -1021,9 +1021,9 @@ class Chart(_Snapshotable):
                     h,
                     sheet,
                     object_id,
-                    _id_array(filter.hidden_series, "hidden_series", scope),
+                    _id_array(filter.hidden_series, "filter.hidden_series", scope),
                     _uint(len(filter.hidden_series), "hidden_series_count"),
-                    _id_array(filter.hidden_categories, "hidden_categories", scope),
+                    _id_array(filter.hidden_categories, "filter.hidden_categories", scope),
                     _uint(len(filter.hidden_categories), "hidden_category_count"),
                 )
             )

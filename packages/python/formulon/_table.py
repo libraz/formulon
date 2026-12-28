@@ -301,7 +301,7 @@ class Table(_NoCopy):
         with _ArgScope() as scope:
             ptr = scope.struct(S.TABLE_PATCH)
             if range is not UNCHANGED:
-                _pack_cell_rect_at(ptr + S.TABLE_PATCH.offsets["range"][1], self._range_rect(range, sheet))
+                _pack_cell_rect_at(ptr + S.TABLE_PATCH.offsets["range"][1], self._range_rect(range, sheet), "range")
             if columns is not UNCHANGED:
                 values["columns_op"] = _PATCH_SET
                 values["columns"] = self._pack_column_patches(scope, columns)

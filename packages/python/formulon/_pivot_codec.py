@@ -13,7 +13,7 @@ from typing import Dict, Mapping, Optional, Sequence, Union
 
 from . import _structs as S
 from ._c import LIB, _argument_message, _require_bool, _sint, _uint
-from ._enums import PivotFilterKind
+from ._enums import PivotCalendar, PivotFilterKind
 from ._marshal import _ArgScope, _finite
 from ._patch_codec import _encode_clearable_patch
 from ._pivot_records import PivotDateGroupInput, PivotNumericGroup, PivotNumericGroupInput
@@ -34,7 +34,7 @@ def _operand_fields(value: object, name: str, *, count_filter: bool) -> Dict[str
     if isinstance(value, str):
         return {name + "_kind": _OPERAND_TEXT, name + "_text": value}
     if isinstance(value, bool) or not isinstance(value, numbers.Real):
-        raise TypeError(_argument_message(name, "must be a number, a str or None"))
+        raise TypeError(_argument_message(f"spec.{name}", "must be a number, a str or None"))
     if count_filter and math.isfinite(value) and value == int(value) and abs(value) < (1 << 31):
         return {name + "_kind": _OPERAND_INT, name + "_int": int(value)}
     return {name + "_kind": _OPERAND_DOUBLE, name + "_double": float(value)}
@@ -121,9 +121,9 @@ def _pack_pivot_spec(scope: _ArgScope, name: str, cache_id: int, anchor_row: int
         ptr,
         {
             "name": scope.cstr(name, path="input.name"),
-            "cache_id": _uint(cache_id, "cache_id"),
-            "anchor_row": _uint(anchor_row, "anchor_row", role="coordinate"),
-            "anchor_col": _uint(anchor_col, "anchor_col", role="coordinate"),
+            "cache_id": _uint(cache_id, "input.cache_id"),
+            "anchor_row": _uint(anchor_row, "input.anchor.row", role="coordinate"),
+            "anchor_col": _uint(anchor_col, "input.anchor.col", role="coordinate"),
         },
     )
     return ptr
@@ -139,8 +139,8 @@ def _pack_pivot_date_group(scope: _ArgScope, group: PivotDateGroupInput, *, date
 
     fields: Dict[str, object] = {
         "periods": _uint(group.periods, "group.periods"),
-        "calendar": _sint(group.calendar, "group.calendar"),
-        "interval_days": _uint(group.interval_days, "group.interval_days"),
+        "calendar": _sint(PivotCalendar.GREGORIAN if group.calendar is None else group.calendar, "group.calendar"),
+        "interval_days": _uint(1 if group.interval_days is None else group.interval_days, "group.interval_days"),
     }
     for name, bound in (("start", group.start), ("end", group.end)):
         auto = getattr(group, "auto_" + name)

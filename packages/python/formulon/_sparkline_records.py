@@ -109,7 +109,8 @@ class SparklineGroup:
 class SparklineGroupInput:
     """A sparkline group :meth:`Sheet.add_sparkline_group` adds: every :class:`SparklineGroup` field, each
     defaulting as a new line group does. A :class:`SparklineGroup` read back is accepted in its place; its ``id``,
-    a session handle valid only in its workbook, is ignored on add.
+    a session handle valid only in its workbook, is ignored on add. As an input, a field given as ``None`` takes its
+    default.
     """
 
     #: The sparkline type: line, column or stacked (win/loss).

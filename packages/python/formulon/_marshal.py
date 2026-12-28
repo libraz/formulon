@@ -278,17 +278,18 @@ def _read_owned_buffer(fn, *args) -> bytes:
                 LIB.fm_buffer_destroy(data_ptr)
 
 
-def _pack_cell_rect_array(ranges: Sequence[CellRect], scope: _ArgScope) -> int:
+def _pack_cell_rect_array(ranges: Sequence[CellRect], scope: _ArgScope, path: str, *, indexed: bool = True) -> int:
     """Pack a list of ``CellRect`` into a contiguous engine-memory array.
 
-    Returns the array pointer (0 when empty), allocated through ``scope``.
+    Returns the array pointer (0 when empty), allocated through ``scope``. A refusal names ``path[i]``, or
+    ``path`` itself when ``indexed`` is false (one rectangle given as a single argument).
     """
     if not ranges:
         return 0
     size = S.CELL_RECT.size
     ptr = scope.alloc(size * len(ranges))
     for i, r in enumerate(ranges):
-        _pack_cell_rect_at(ptr + i * size, r)
+        _pack_cell_rect_at(ptr + i * size, r, f"{path}[{i}]" if indexed else path)
     return ptr
 
 
@@ -298,20 +299,22 @@ def _decode_cell_rect_array(ptr: int, count: int) -> List[CellRect]:
     return [_decode_cell_rect_at(ptr + i * size) for i in range(count)]
 
 
-def _require_cell_rect(r: object, path: str = "range") -> CellRect:
+def _require_cell_rect(r: object, path: str) -> CellRect:
     if not isinstance(r, CellRect):
         raise TypeError(_argument_message(path, "must be a CellRect"))
     return r
 
 
-def _cell_rect_fields(r: CellRect) -> Dict[str, int]:
-    """The cell rect struct field values of ``r``; anything but a :class:`CellRect` is a ``TypeError``."""
-    r = _require_cell_rect(r)
+def _cell_rect_fields(r: CellRect, path: str) -> Dict[str, int]:
+    """The cell rect struct field values of ``r``, named ``path`` in a refusal; anything but a :class:`CellRect` is a
+    ``TypeError``.
+    """
+    r = _require_cell_rect(r, path)
     return {
-        "first_row": _uint(r.first_row, "first_row", role="coordinate"),
-        "first_col": _uint(r.first_col, "first_col", role="coordinate"),
-        "last_row": _uint(r.last_row, "last_row", role="coordinate"),
-        "last_col": _uint(r.last_col, "last_col", role="coordinate"),
+        "first_row": _uint(r.first_row, f"{path}.first_row", role="coordinate"),
+        "first_col": _uint(r.first_col, f"{path}.first_col", role="coordinate"),
+        "last_row": _uint(r.last_row, f"{path}.last_row", role="coordinate"),
+        "last_col": _uint(r.last_col, f"{path}.last_col", role="coordinate"),
     }
 
 
@@ -319,16 +322,16 @@ def _cell_rect_from(d: Dict[str, int]) -> CellRect:
     return CellRect(d["first_row"], d["first_col"], d["last_row"], d["last_col"])
 
 
-def _pack_cell_rect_at(ptr: int, r: CellRect) -> None:
-    r = _require_cell_rect(r)
+def _pack_cell_rect_at(ptr: int, r: CellRect, path: str) -> None:
+    r = _require_cell_rect(r, path)
     S.CELL_RECT.pack(
         LIB,
         ptr,
         {
-            "first_row": _uint(r.first_row, "first_row", role="coordinate"),
-            "first_col": _uint(r.first_col, "first_col", role="coordinate"),
-            "last_row": _uint(r.last_row, "last_row", role="coordinate"),
-            "last_col": _uint(r.last_col, "last_col", role="coordinate"),
+            "first_row": _uint(r.first_row, f"{path}.first_row", role="coordinate"),
+            "first_col": _uint(r.first_col, f"{path}.first_col", role="coordinate"),
+            "last_row": _uint(r.last_row, f"{path}.last_row", role="coordinate"),
+            "last_col": _uint(r.last_col, f"{path}.last_col", role="coordinate"),
         },
     )
 

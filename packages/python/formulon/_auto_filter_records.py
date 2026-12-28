@@ -160,7 +160,8 @@ class AutoFilter:
 class AutoFilterInput:
     """An AutoFilter :meth:`Sheet.set_auto_filter` writes.
 
-    An :class:`AutoFilter` read back is accepted in its place.
+    An :class:`AutoFilter` read back is accepted in its place. A field given as ``None`` takes its default, on the
+    record and on each record it holds; a ``None`` list is empty.
     """
 
     #: The filtered range, header row included, as a ``CellRect`` or an unqualified A1 range.
