@@ -17,6 +17,7 @@
 #include "io/xlsb/writer.h"
 #include "reader_test_helpers.h"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "workbook.h"
 #include "xlsb_twin_compare.h"
 
@@ -216,6 +217,38 @@ TEST(XlsbParitySheetView, NormaliseViewExtensionIsLeftOutOfXlsb) {
     }
   }
   EXPECT_EQ(types, (std::vector<std::uint16_t>{133, kBrtBeginWsView, kBrtSel, kBrtEndWsView, 134}));
+}
+
+// A save writes the main view as window 0, so window 0's view is the main one wherever it stands, and a view of
+// another window ahead of it stays an extra view through either save.
+TEST(XlsbParitySheetView, WindowZeroViewIsTheMainViewWhereverItStands) {
+  auto created = Workbook::create().save();
+  ASSERT_TRUE(static_cast<bool>(created));
+  const std::string sheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews>"
+      "<sheetView zoomScale=\"150\" workbookViewId=\"1\"><selection activeCell=\"B2\" sqref=\"B2\"/></sheetView>"
+      "<sheetView zoomScale=\"120\" workbookViewId=\"0\"><selection activeCell=\"C3\" sqref=\"C3\"/></sheetView>"
+      "</sheetViews><sheetData/></worksheet>";
+  const auto expect_main = [](const Workbook& book, const char* route) {
+    const SheetView& view = book.sheet(0).view();
+    EXPECT_EQ(view.zoom_scale, 120U) << route;
+    ASSERT_EQ(view.selections.size(), 1U) << route;
+    EXPECT_EQ(view.selections[0].active_cell, "C3") << route;
+    EXPECT_NE(view.extra_views_xml.find("workbookViewId=\"1\" zoomScale=\"150\""), std::string::npos)
+        << route << ": " << view.extra_views_xml;
+    EXPECT_EQ(view.extra_views_xml.find("workbookViewId=\"0\""), std::string::npos) << route;
+  };
+  auto loaded = read_ooxml(formulon::test::span_of(
+      formulon::test::replace_part(formulon::test::span_of(created.value()), "xl/worksheets/sheet1.xml", sheet)));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  const Workbook& book = loaded.value().workbook;
+  expect_main(book, "xlsx");
+  auto saved = write_ooxml(book);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto reloaded = read_ooxml(formulon::test::span_of(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  expect_main(reloaded.value().workbook, "xlsx save");
+  expect_main(ReadXlsb(WriteXlsb(book)).workbook, "xlsb save");
 }
 
 TEST(XlsbParitySheetView, NormaliseWindowPastTheBookViewsIsWrittenToXlsbAndReadBack) {

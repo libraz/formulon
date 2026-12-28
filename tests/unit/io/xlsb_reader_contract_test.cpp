@@ -771,6 +771,25 @@ TEST(XlsbSheetView, ABadSplitIsSkippedAndAnEmptyFreezeIsNotAFrozenSplit) {
   }
 }
 
+TEST(XlsbSheetView, AViewOfWindowZeroAfterAnotherWindowsViewIsTheMainView) {
+  // The first view shows window 1; the later view of window 0 becomes the main
+  // view and the first stays as window 1's extra view, as the .xlsx reader has them.
+  std::vector<std::uint8_t> window_one = WsViewPayload(3U, 2U);
+  window_one[window_one.size() - 4U] = 1U;
+  const std::vector<std::uint8_t> archive = BuildPackage(SheetBinFramed(
+      WsPropPayload(kDefaultWsPropFlags, 0U, 0x40U, 0U, ""), {}, {},
+      {{138, {}}, {137, WsViewPayload(5U, 5U)}, {152, SelPayload(3U, 6U, 6U, {{6U, 6U, 6U, 6U}})}}, &window_one));
+  auto result = io::xlsb::read_xlsb(test::span_of(archive));
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  const SheetView& view = result.value().workbook.sheet(0).view();
+  EXPECT_EQ(view.top_left_cell, "F6");
+  ASSERT_EQ(view.selections.size(), 1U);
+  EXPECT_EQ(view.selections[0].active_cell, "G7");
+  EXPECT_NE(view.extra_views_xml.find("topLeftCell=\"C4\""), std::string::npos) << view.extra_views_xml;
+  EXPECT_NE(view.extra_views_xml.find("workbookViewId=\"1\""), std::string::npos) << view.extra_views_xml;
+  EXPECT_EQ(result.value().skipped_feature_count, 0U);
+}
+
 TEST(XlsbSheetView, ALaterMainWindowViewReplacesTheFirstAndTailPanesStayOut) {
   // A second view of window 0 replaces the first, as Excel keeps the later of
   // two; pane / selection records in the tail (as a custom sheet view carries

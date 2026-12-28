@@ -39,10 +39,10 @@ namespace io {
 
 namespace {
 
-/// Parses the first window's `<sheetView>` into `view` and keeps the other
-/// windows' read and rebuilt the same way, so each loses what the first does.
-/// Of two views naming one window Excel keeps the later, at the earlier one's
-/// place.
+/// Parses window 0's `<sheetView>`, else the first window's, into `view` and
+/// keeps the other windows' read and rebuilt the same way, so each loses what
+/// the main one does. Of two views naming one window Excel keeps the later, at
+/// the earlier one's place.
 void ApplySheetView(const pugi::xml_node& worksheet, SheetView& view) {
   std::vector<pugi::xml_node> windows;
   for (pugi::xml_node node = worksheet.child("sheetViews").child("sheetView"); node;
@@ -59,6 +59,13 @@ void ApplySheetView(const pugi::xml_node& worksheet, SheetView& view) {
   }
   if (windows.empty()) {
     return;
+  }
+  // A save writes the main view as window 0, so a view of window 0 elsewhere would come back as a second one.
+  const auto main_window = std::find_if(windows.begin(), windows.end(), [](const pugi::xml_node& kept) {
+    return attr_u32(kept, "workbookViewId", 0U) == 0U;
+  });
+  if (main_window != windows.end()) {
+    std::rotate(windows.begin(), main_window, main_window + 1);
   }
   read_sheet_view_element(windows.front(), view);
   for (std::size_t i = 1; i < windows.size(); ++i) {

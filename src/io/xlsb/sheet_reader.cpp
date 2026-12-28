@@ -538,6 +538,8 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       }
       if (state.in_extra_ws_view) {
         state.extra_workbook_view = workbook_view;
+      } else {
+        state.main_workbook_view = workbook_view;
       }
       return RecordDisposition::kModelled;
     }
@@ -1052,7 +1054,8 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
       state.in_tail = true;
     } else if (type == XlsbRecordType::BrtEndWsView) {
       if (state.in_extra_ws_view) {
-        if (!append_extra_view(wb.sheet(sheet_index).mutable_view(), state.extra_view, state.extra_workbook_view)) {
+        if (!append_extra_view(wb.sheet(sheet_index).mutable_view(), state.main_workbook_view, state.extra_view,
+                               state.extra_workbook_view)) {
           CountSkippedFeature(state, "sheet_view", sheet_index);
         }
         state.in_extra_ws_view = false;

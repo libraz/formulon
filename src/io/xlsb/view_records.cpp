@@ -336,14 +336,20 @@ std::size_t unwritten_sheet_view_count(const SheetView& view) {
   return renamed_modes + left_out;
 }
 
-bool append_extra_view(SheetView& main, const SheetView& extra, std::uint32_t workbook_view) {
-  if (workbook_view == 0U) {
-    // A later view of the main window replaces it; the sheet-level state stays.
+bool append_extra_view(SheetView& main, std::uint32_t& main_workbook_view, const SheetView& extra,
+                       std::uint32_t workbook_view) {
+  if (workbook_view == main_workbook_view || workbook_view == 0U) {
+    // A later view of the main window replaces it, and a view of window 0 becomes the main view, the first view
+    // of another window moving ahead of the extra views as the .xlsx reader orders them. The sheet-level state stays.
     SheetView replaced = extra;
     replaced.tab_hidden = main.tab_hidden;
     replaced.tab_very_hidden = main.tab_very_hidden;
     replaced.tail_xml = std::move(main.tail_xml);
     replaced.extra_views_xml = std::move(main.extra_views_xml);
+    if (workbook_view != main_workbook_view) {
+      replaced.extra_views_xml.insert(0, build_sheet_view_element_xml(main, main_workbook_view));
+      main_workbook_view = 0U;
+    }
     main = std::move(replaced);
     return true;
   }

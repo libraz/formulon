@@ -102,6 +102,8 @@ struct SheetDecodeState {
   /// the model carries.
   bool in_main_ws_view = false;
   bool main_ws_view_seen = false;
+  /// The main view's iWbkView.
+  std::uint32_t main_workbook_view = 0;
   /// A later BrtBeginWsView's view (another workbook window) and its
   /// iWbkView, open until its BrtEndWsView appends it to `extra_views_xml`.
   bool in_extra_ws_view = false;

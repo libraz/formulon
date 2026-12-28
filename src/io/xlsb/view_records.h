@@ -44,10 +44,14 @@ Expected<void, Error> emit_extra_ws_views(std::vector<std::uint8_t>& dst, const 
 std::size_t unwritten_sheet_view_count(const SheetView& view);
 
 /// Adds the view of workbook window `workbook_view` decoded from XLSB after
-/// the sheet's first: it replaces the main view or an extra view of the same
-/// window, as the later view does in Excel, else joins
-/// `main.extra_views_xml`. False when `main.extra_views_xml` does not parse.
-bool append_extra_view(SheetView& main, const SheetView& extra, std::uint32_t workbook_view);
+/// the sheet's first, whose window is `main_workbook_view`. A later view of the
+/// main window replaces it, as the later view does in Excel; a view of window 0
+/// becomes the main view, moving a main view of another window to the front of
+/// `main.extra_views_xml` and setting `main_workbook_view` to 0. Another view
+/// replaces an extra view of the same window or joins `main.extra_views_xml`.
+/// False when `main.extra_views_xml` does not parse.
+bool append_extra_view(SheetView& main, std::uint32_t& main_workbook_view, const SheetView& extra,
+                       std::uint32_t workbook_view);
 
 /// Decodes one BrtPane into `view`'s freeze or split fields. False for an
 /// unfrozen pane with no valid split; an error when a frozen pane's counts
