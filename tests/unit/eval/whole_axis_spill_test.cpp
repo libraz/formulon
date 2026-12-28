@@ -774,6 +774,15 @@ TEST(WholeAxisArgumentShape, ArrayFunctionsPairNamedAndReturnedColumns) {
   }
 }
 
+// SUMPRODUCT reads the overlap of two whole-column references as the column it is.
+TEST(WholeAxisArgumentShape, SumproductReadsAWholeColumnIntersection) {
+  for (const auto& [formula, expected] :
+       {std::pair("=SUMPRODUCT(A:C B:B)", 60.0), std::pair("=SUMPRODUCT(A:C B:B,A:A)", 140.0),
+        std::pair("=SUMPRODUCT(A1:C2 B:B)", 30.0), std::pair("=SUMPRODUCT(1:2 2:3)", 22.0)}) {
+    ExpectNumber(UnevenValue(formula), expected, formula);
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
