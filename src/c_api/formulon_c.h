@@ -7695,9 +7695,9 @@ typedef struct {
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `wb`, `range` or `out` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `range` is inverted or outside the grid,
- *           `options->time_period_rules` is outside `fm_tristate_t`, or
- *           `options->has_today_serial` is non-zero and `options->today_serial`
- *           is NaN or infinite.
+ *           `options->time_period_rules` is outside `fm_tristate_t`,
+ *           `options->has_today_serial` is not 0 or 1, or it is 1 and
+ *           `options->today_serial` is NaN or infinite.
  *
  * On success the caller owns `*out` and must free it with
  * `fm_cf_results_destroy`.
@@ -8589,7 +8589,7 @@ FM_API fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, size_t sheet_in
  * every existing one, the rule's flattened position equals the flattened
  * rule count observed just before the call.
  *
- * When `rule.has_dxf_index` is non-zero, `rule.dxf_index` must already name a
+ * When `rule.has_dxf_index` is `1`, `rule.dxf_index` must already name a
  * registered differential format (`fm_workbook_add_dxf`). A rule referencing a
  * missing `<dxf>` is what makes Excel discard every conditional format in
  * the workbook on open, so the reference is validated here rather than at
@@ -8634,7 +8634,10 @@ FM_API fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, size_t sheet_in
  *           `rule.id` is not a brace-wrapped GUID (`""` included), when `rule.formula1`,
  *           `rule.formula2` or a present `fm_cfvo_t.value` is `""`, when `rule.above_average`,
  *           `rule.data_bar_show_value`, `rule.data_bar_gradient`, `rule.icon_set_show_value` or
- *           `rule.icon_set_percent` is outside `fm_tristate_t`, when `rule.type`
+ *           `rule.icon_set_percent` is outside `fm_tristate_t`, when `rule.stop_if_true`, `rule.percent`,
+ *           `rule.bottom`, `rule.equal_average` or a `rule.has_*` flag is not 0 or 1 (the data-bar and icon-set
+ *           flags, `rule.icon_set_reverse` included, only with `rule.has_data_bar` / `rule.has_icon_set` 1),
+ *           when `rule.type`
  *           / `rule.op` / `rule.time_period` / `rule.icon_set` /
  *           `rule.data_bar_axis_position` or any present `fm_cfvo_t`
  *           `type` names no declared enumerator, when `rule.dxf_index` is
@@ -8699,7 +8702,7 @@ typedef struct {
   fm_color_t fill;
   /** Operation on `show_value`; `CLEAR` shows the value. */
   fm_patch_op_t show_value_op;
-  /** Non-zero shows the cell value beside the data bar; zero hides it. */
+  /** Whether the cell value is shown beside the data bar, `0` or `1`. */
   int32_t show_value;
   /** Operation on `min_length_pct`; `CLEAR` restores 10. */
   fm_patch_op_t min_length_pct_op;
@@ -8711,7 +8714,7 @@ typedef struct {
   uint32_t max_length_pct;
   /** Operation on `gradient`; `CLEAR` restores the gradient fill. */
   fm_patch_op_t gradient_op;
-  /** Non-zero fills the data bar with a gradient; zero with a solid colour. */
+  /** Whether the data bar is filled with a gradient rather than a solid colour, `0` or `1`. */
   int32_t gradient;
   /** Operation on `axis_position`; `CLEAR` restores automatic. */
   fm_patch_op_t axis_position_op;
@@ -8761,15 +8764,15 @@ typedef struct {
   uint32_t thresholds_count;
   /** Operation on `reverse`; it cannot be cleared. */
   fm_patch_op_t reverse_op;
-  /** Non-zero draws the icons in reverse order. */
+  /** Whether the icons are drawn in reverse order, `0` or `1`. */
   int32_t reverse;
   /** Operation on `show_value`; `CLEAR` shows the value. */
   fm_patch_op_t show_value_op;
-  /** Non-zero shows the cell value beside the icon; zero hides it. */
+  /** Whether the cell value is shown beside the icon, `0` or `1`. */
   int32_t show_value;
   /** Operation on `percent`; `CLEAR` restores true. */
   fm_patch_op_t percent_op;
-  /** Round-trip only: preserved across load and save but never consulted during evaluation. */
+  /** Round-trip only, `0` or `1`: preserved across load and save but never consulted during evaluation. */
   int32_t percent;
   /** Operation on `floor`; `CLEAR` restores an inclusive percent threshold of 0. */
   fm_patch_op_t floor_op;
@@ -8893,7 +8896,7 @@ typedef struct {
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_NOT_FOUND` (6) when no rule of the sheet has `id`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field that cannot be
- *           cleared, a `SET` field is not used by the rule's type, or a
+ *           cleared, a `SET` field is not used by the rule's type, a `SET` flag is not 0 or 1, or a
  *           `SET` value fails a check `fm_sheet_add_cf_rule` applies, or the merged rule lacks a part its
  *           type requires, as `fm_sheet_add_cf_rule` states;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `id` or a `SET` string is not valid UTF-8;
@@ -13096,13 +13099,13 @@ typedef struct {
 typedef struct {
   /** The column's 0-based offset from the filter range's first column. */
   uint32_t column_offset;
-  /** 1 when the column's filter button is hidden. */
+  /** Whether the column's filter button is hidden, `0` or `1`. */
   int32_t hidden_button;
-  /** 1 when the column's filter button is shown. */
+  /** Whether the column's filter button is shown, `0` or `1`. */
   int32_t show_button;
   /** Which criterion the column filters on, an `fm_filter_kind_t`; only that criterion's fields are meaningful. */
   int32_t kind;
-  /** 1 when the values filter also matches blank cells. */
+  /** Whether the values filter also matches blank cells, `0` or `1`. */
   int32_t filter_blank;
   /** The displayed texts the values filter keeps; a `NULL` entry reads as an empty string. */
   const char* const* values;
@@ -13122,7 +13125,7 @@ typedef struct {
   uint32_t condition_count;
   /** 1 when the top-10 filter keeps the top items, 0 for the bottom ones. */
   int32_t top;
-  /** 1 when `top_val` is a percentage rather than an item count. */
+  /** Whether `top_val` is a percentage rather than an item count, `0` or `1`. */
   int32_t percent;
   /** 1 when `filter_val` is set; 0 means Excel stored no top-10 threshold. */
   int32_t has_filter_val;
@@ -13175,7 +13178,7 @@ typedef struct {
 typedef struct {
   /** The cells the condition sorts by, the key column of the sorted range. */
   fm_cell_rect_t ref;
-  /** 1 sorts in descending order. */
+  /** Whether the sort is in descending order, `0` or `1`. */
   int32_t descending;
   /** What the condition sorts by: the value, the cell colour, the font colour or the icon, an `fm_sort_by_t`. */
   int32_t sort_by;
@@ -13218,9 +13221,9 @@ typedef struct {
   int32_t has_sort;
   /** The cells the sort state applies to. */
   fm_cell_rect_t sort_ref;
-  /** 1 when the sort is by columns (left to right) rather than by rows. */
+  /** Whether the sort is by columns (left to right) rather than by rows, `0` or `1`. */
   int32_t column_sort;
-  /** 1 when text comparison in the sort is case-sensitive. */
+  /** Whether text comparison in the sort is case-sensitive, `0` or `1`. */
   int32_t case_sensitive;
   /** How East Asian text is ordered: by default order, by pinyin or by stroke count, an `fm_sort_method_t`. */
   int32_t sort_method;
@@ -13271,7 +13274,9 @@ FM_API fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t shee
  *         not ascending, a custom filter has other than one or two conditions,
  *         a date group item has a field outside its range (`fm_date_group_item_t`), a top-10 or dynamic
  *         column's number is NaN or infinite (`top_val`, a stated `filter_val`, `dyn_val`, `dyn_max_val`), or a
- *         top-10 `top_val` is outside the amounts it takes (see `fm_filter_column_t`);
+ *         top-10 `top_val` is outside the amounts it takes (see `fm_filter_column_t`), or a flag is not 0 or 1
+ *         (`hidden_button`, `show_button`, `has_sort`, those the column's kind reads and, with `has_sort` 1, the
+ *         sort state's);
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when a present color filter or sort condition `dxf_index` is not below
  *         the workbook's dxf count (`fm_workbook_get_dxf_count`);
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a filter value, a condition's `value`, `val_iso`,
@@ -17788,23 +17793,23 @@ typedef struct {
   double line_width_pt;
   /** The sparkline type: line, column or stacked (win/loss), an `fm_sparkline_type_t`. */
   int32_t type;
-  /** `1` to show a marker at every point of a line sparkline. */
+  /** Whether a marker is shown at every point of a line sparkline, `0` or `1`. */
   int32_t markers;
-  /** `1` to highlight the highest point. */
+  /** Whether the highest point is highlighted, `0` or `1`. */
   int32_t high;
-  /** `1` to highlight the lowest point. */
+  /** Whether the lowest point is highlighted, `0` or `1`. */
   int32_t low;
-  /** `1` to highlight the first point. */
+  /** Whether the first point is highlighted, `0` or `1`. */
   int32_t first;
-  /** `1` to highlight the last point. */
+  /** Whether the last point is highlighted, `0` or `1`. */
   int32_t last;
-  /** `1` to highlight negative points. */
+  /** Whether negative points are highlighted, `0` or `1`. */
   int32_t negative;
-  /** `1` to show the horizontal axis. */
+  /** Whether the horizontal axis is shown, `0` or `1`. */
   int32_t display_x_axis;
-  /** `1` to plot data in hidden rows and columns. */
+  /** Whether data in hidden rows and columns is plotted, `0` or `1`. */
   int32_t display_hidden;
-  /** `1` to plot the group right to left; the default is `0`. */
+  /** Whether the group is plotted right to left, `0` or `1`; the default is `0`. */
   int32_t right_to_left;
   /** How the vertical axis minimum is chosen: per sparkline, shared by the group, or the custom value, an
    *  `fm_sparkline_axis_type_t`. */
@@ -17816,7 +17821,7 @@ typedef struct {
   int32_t has_manual_min;
   /** 1 when `manual_max` is set; 0 means the axis maximum is not set. */
   int32_t has_manual_max;
-  /** `1` to space points by a date axis. */
+  /** Whether points are spaced by a date axis, `0` or `1`. */
   int32_t date_axis;
   /** How empty cells are plotted: as a gap, as zero, or by connecting the neighbours, an `fm_blanks_as_t` other than
    *  `FM_BLANKS_AS_ABSENT`. */
@@ -17895,39 +17900,39 @@ typedef struct {
   int32_t type;
   /** Patch operation for `markers`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t markers_op;
-  /** `1` to show a marker at every point of a line sparkline. Applies when `markers_op` sets it. */
+  /** Whether a marker is shown at every point of a line sparkline, `0` or `1`. Applies when `markers_op` sets it. */
   int32_t markers;
   /** Patch operation for `high`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t high_op;
-  /** `1` to highlight the highest point. Applies when `high_op` sets it. */
+  /** Whether the highest point is highlighted, `0` or `1`. Applies when `high_op` sets it. */
   int32_t high;
   /** Patch operation for `low`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t low_op;
-  /** `1` to highlight the lowest point. Applies when `low_op` sets it. */
+  /** Whether the lowest point is highlighted, `0` or `1`. Applies when `low_op` sets it. */
   int32_t low;
   /** Patch operation for `first`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t first_op;
-  /** `1` to highlight the first point. Applies when `first_op` sets it. */
+  /** Whether the first point is highlighted, `0` or `1`. Applies when `first_op` sets it. */
   int32_t first;
   /** Patch operation for `last`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t last_op;
-  /** `1` to highlight the last point. Applies when `last_op` sets it. */
+  /** Whether the last point is highlighted, `0` or `1`. Applies when `last_op` sets it. */
   int32_t last;
   /** Patch operation for `negative`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t negative_op;
-  /** `1` to highlight negative points. Applies when `negative_op` sets it. */
+  /** Whether negative points are highlighted, `0` or `1`. Applies when `negative_op` sets it. */
   int32_t negative;
   /** Patch operation for `display_x_axis`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t display_x_axis_op;
-  /** `1` to show the horizontal axis. Applies when `display_x_axis_op` sets it. */
+  /** Whether the horizontal axis is shown, `0` or `1`. Applies when `display_x_axis_op` sets it. */
   int32_t display_x_axis;
   /** Patch operation for `display_hidden`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t display_hidden_op;
-  /** `1` to plot data in hidden rows and columns. Applies when `display_hidden_op` sets it. */
+  /** Whether data in hidden rows and columns is plotted, `0` or `1`. Applies when `display_hidden_op` sets it. */
   int32_t display_hidden;
   /** Patch operation for `right_to_left`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t right_to_left_op;
-  /** `1` to plot the group right to left. Applies when `right_to_left_op` sets it. */
+  /** Whether the group is plotted right to left, `0` or `1`. Applies when `right_to_left_op` sets it. */
   int32_t right_to_left;
   /** Patch operation for `min_axis_type`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t min_axis_type_op;
@@ -17941,7 +17946,7 @@ typedef struct {
   int32_t max_axis_type;
   /** Patch operation for `date_axis`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t date_axis_op;
-  /** `1` to space points by a date axis. Applies when `date_axis_op` sets it. */
+  /** Whether points are spaced by a date axis, `0` or `1`. Applies when `date_axis_op` sets it. */
   int32_t date_axis;
   /** Patch operation for `empty_cells_as`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t empty_cells_as_op;
@@ -18043,7 +18048,8 @@ FM_API fm_status_t fm_sheet_get_sparkline_at(const fm_workbook_t* wb, size_t she
  *         a structured reference, an expression, a sheet-qualified `#REF!`;
  *         context `formula=<text>` or `date_axis_ref=<text>`), a formula or
  *         `date_axis_ref` whose cell or rectangle names no sheet, a non-finite
- *         number, a negative line weight, an enumeration out of range, or an empty formula or `date_axis_ref`.
+ *         number, a negative line weight, an enumeration out of range, a flag that is not 0 or 1, or an empty
+ *         formula or `date_axis_ref`.
  *         A `NULL` formula is not refused: it is stored as a deleted (`#REF!`) source;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when `count` is above 65536
  *         (context `part=sparkline_items requested=<n> limit=65536`).
@@ -19688,7 +19694,7 @@ typedef struct {
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `spec == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when a
- *         coordinate is outside the grid;
+ *         coordinate is outside the grid, or `has_row_input` or `has_column_input` is not 0 or 1;
  *         `FM_STATUS_DATA_TABLE_INVALID` (8005) when neither input is given, the range
  *         has no row above or column left of it, an input lies inside the
  *         range, or the range overlaps another data table.

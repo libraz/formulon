@@ -2095,3 +2095,180 @@ TEST(FormulonCApiCfMutate, CopiedSheetRulesReadNewSessionIds) {
   EXPECT_EQ(CfRuleIdAt(wb.handle, 0, 0), id);
   EXPECT_TRUE(wb.handle->workbook().sheet(1).conditional_formats()[0].rules[0].id.empty());
 }
+
+TEST(FormulonCApiCfMutate, AddRuleRefusesAFlagOutsideZeroOrOne) {
+  const fm_cell_rect_t range{0, 0, 4, 0};
+  fm_cfvo_t thresholds[2]{};
+  for (fm_cfvo_t& t : thresholds) {
+    t.type = 1;  // Percent
+    t.value = "50";
+    t.gte = FM_TRISTATE_TRUE;
+  }
+  fm_cf_rule_t icons = FM_STRUCT_INIT(fm_cf_rule_t);
+  icons.type = 4;  // IconSet
+  icons.has_icon_set = 1;
+  icons.icon_set_thresholds = thresholds;
+  icons.icon_set_threshold_count = 2;
+
+  const struct {
+    fm_cf_rule_t base;
+    int32_t fm_cf_rule_t::*flag;
+    const char* name;
+  } cases[] = {
+      {CellIsRule("1"), &fm_cf_rule_t::has_op, "has_op"},
+      {CellIsRule("1"), &fm_cf_rule_t::has_time_period, "has_time_period"},
+      {CellIsRule("1"), &fm_cf_rule_t::stop_if_true, "stop_if_true"},
+      {CellIsRule("1"), &fm_cf_rule_t::has_dxf_index, "has_dxf_index"},
+      {CellIsRule("1"), &fm_cf_rule_t::has_rank, "has_rank"},
+      {CellIsRule("1"), &fm_cf_rule_t::percent, "percent"},
+      {CellIsRule("1"), &fm_cf_rule_t::bottom, "bottom"},
+      {CellIsRule("1"), &fm_cf_rule_t::equal_average, "equal_average"},
+      {CellIsRule("1"), &fm_cf_rule_t::has_std_dev, "has_std_dev"},
+      {CellIsRule("1"), &fm_cf_rule_t::has_data_bar, "has_data_bar"},
+      {CellIsRule("1"), &fm_cf_rule_t::has_icon_set, "has_icon_set"},
+      {MakeDataBarRule(nullptr), &fm_cf_rule_t::has_data_bar_min_length_pct, "has_data_bar_min_length_pct"},
+      {MakeDataBarRule(nullptr), &fm_cf_rule_t::has_data_bar_max_length_pct, "has_data_bar_max_length_pct"},
+      {icons, &fm_cf_rule_t::icon_set_reverse, "icon_set_reverse"},
+      {icons, &fm_cf_rule_t::has_icon_set_floor, "has_icon_set_floor"},
+  };
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.name);
+    fm_cf_rule_t rule = c.base;
+    rule.ranges = &range;
+    rule.range_count = 1;
+    rule.*c.flag = 2;
+    const char* rule_id = nullptr;
+    EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(rule_id, nullptr);
+  }
+  std::size_t count = 1;
+  ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+  EXPECT_EQ(count, 0U);
+
+  fm_cf_rule_t ones = CellIsRule("1");
+  ones.stop_if_true = 1;
+  ones.percent = 1;
+  ones.bottom = 1;
+  ones.equal_average = 1;
+  ASSERT_FALSE(AddRule(wb, ones, &range).empty());
+
+  // Flags of a payload the record does not state are not read.
+  fm_cf_rule_t unstated = CellIsRule("1");
+  unstated.has_data_bar_min_length_pct = 7;
+  unstated.has_data_bar_max_length_pct = 7;
+  unstated.icon_set_reverse = 7;
+  unstated.has_icon_set_floor = 7;
+  EXPECT_FALSE(AddRule(wb, unstated, &range).empty());
+}
+
+TEST(FormulonCApiCfMutate, UpdateRefusesASetFlagOutsideZeroOrOne) {
+  const fm_cell_rect_t range{0, 0, 4, 0};
+  fm_cfvo_t thresholds[2]{};
+  for (fm_cfvo_t& t : thresholds) {
+    t.type = 1;  // Percent
+    t.value = "50";
+    t.gte = FM_TRISTATE_TRUE;
+  }
+  fm_cf_rule_t top10 = FM_STRUCT_INIT(fm_cf_rule_t);
+  top10.type = 5;  // Top10
+  top10.has_rank = 1;
+  top10.rank = 3;
+  fm_cf_rule_t average = FM_STRUCT_INIT(fm_cf_rule_t);
+  average.type = 6;  // AboveAverage
+  fm_cf_rule_t icons = FM_STRUCT_INIT(fm_cf_rule_t);
+  icons.type = 4;  // IconSet
+  icons.has_icon_set = 1;
+  icons.icon_set_thresholds = thresholds;
+  icons.icon_set_threshold_count = 2;
+
+  using Patch = fm_cf_rule_patch_t;
+  const struct {
+    fm_cf_rule_t base;
+    void (*set)(Patch&, fm_patch_op_t, int32_t);
+    int32_t fm_cf_rule_t::*read;
+    const char* name;
+  } cases[] = {
+      {CellIsRule("1"),
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.stop_if_true_op = op;
+         p.stop_if_true = v;
+       },
+       &fm_cf_rule_t::stop_if_true, "stop_if_true"},
+      {top10,
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.percent_op = op;
+         p.percent = v;
+       },
+       &fm_cf_rule_t::percent, "percent"},
+      {top10,
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.bottom_op = op;
+         p.bottom = v;
+       },
+       &fm_cf_rule_t::bottom, "bottom"},
+      {average,
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.above_average_op = op;
+         p.above_average = v;
+       },
+       &fm_cf_rule_t::above_average, "above_average"},
+      {average,
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.equal_average_op = op;
+         p.equal_average = v;
+       },
+       &fm_cf_rule_t::equal_average, "equal_average"},
+      {MakeDataBarRule(nullptr),
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.data_bar.show_value_op = op;
+         p.data_bar.show_value = v;
+       },
+       &fm_cf_rule_t::data_bar_show_value, "data_bar.show_value"},
+      {MakeDataBarRule(nullptr),
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.data_bar.gradient_op = op;
+         p.data_bar.gradient = v;
+       },
+       &fm_cf_rule_t::data_bar_gradient, "data_bar.gradient"},
+      {icons,
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.icon_set.reverse_op = op;
+         p.icon_set.reverse = v;
+       },
+       &fm_cf_rule_t::icon_set_reverse, "icon_set.reverse"},
+      {icons,
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.icon_set.show_value_op = op;
+         p.icon_set.show_value = v;
+       },
+       &fm_cf_rule_t::icon_set_show_value, "icon_set.show_value"},
+      {icons,
+       [](Patch& p, fm_patch_op_t op, int32_t v) {
+         p.icon_set.percent_op = op;
+         p.icon_set.percent = v;
+       },
+       &fm_cf_rule_t::icon_set_percent, "icon_set.percent"},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.name);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    ASSERT_FALSE(AddRule(wb, c.base, &range).empty());
+    const std::string id = CfRuleIdAt(wb.handle, 0, 0);
+    const int32_t before = ReadRule(wb, 0).*c.read;
+
+    Patch bad = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    c.set(bad, FM_PATCH_OP_SET, 2);
+    EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &bad), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(ReadRule(wb, 0).*c.read, before);
+
+    Patch kept = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    c.set(kept, FM_PATCH_OP_KEEP, 7);
+    EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &kept), 0) << fm_get_last_error_message();
+    Patch good = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    c.set(good, FM_PATCH_OP_SET, 1);
+    EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &good), 0) << fm_get_last_error_message();
+  }
+}

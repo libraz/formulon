@@ -140,6 +140,22 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
       rc != 0) {
     return rc;
   }
+  const std::pair<std::int32_t, const char*> flags[] = {{rule.has_op, "has_op"},
+                                                        {rule.has_time_period, "has_time_period"},
+                                                        {rule.stop_if_true, "stop_if_true"},
+                                                        {rule.has_dxf_index, "has_dxf_index"},
+                                                        {rule.has_rank, "has_rank"},
+                                                        {rule.percent, "percent"},
+                                                        {rule.bottom, "bottom"},
+                                                        {rule.equal_average, "equal_average"},
+                                                        {rule.has_std_dev, "has_std_dev"},
+                                                        {rule.has_data_bar, "has_data_bar"},
+                                                        {rule.has_icon_set, "has_icon_set"}};
+  for (const auto& [value, member] : flags) {
+    if (auto rc = check_flag(value, at(member).c_str()); rc != 0) {
+      return rc;
+    }
+  }
   if (rule.has_op != 0) {
     if (auto rc = check_enum_domain(rule.op, 0, FM_COMPARISON_OPERATOR_GREATER_THAN_OR_EQUAL, at("op").c_str());
         rc != 0) {
@@ -161,6 +177,12 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
     }
   }
   if (rule.has_data_bar != 0) {
+    if (auto rc = check_flag(rule.has_data_bar_min_length_pct, at("has_data_bar_min_length_pct").c_str()); rc != 0) {
+      return rc;
+    }
+    if (auto rc = check_flag(rule.has_data_bar_max_length_pct, at("has_data_bar_max_length_pct").c_str()); rc != 0) {
+      return rc;
+    }
     if (auto rc = check_tristate(rule.data_bar_show_value, at("data_bar_show_value").c_str()); rc != 0) {
       return rc;
     }
@@ -196,6 +218,12 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
   }
   // AutoMin and AutoMax have no icon-set threshold form in either file format.
   if (rule.has_icon_set != 0) {
+    if (auto rc = check_flag(rule.icon_set_reverse, at("icon_set_reverse").c_str()); rc != 0) {
+      return rc;
+    }
+    if (auto rc = check_flag(rule.has_icon_set_floor, at("has_icon_set_floor").c_str()); rc != 0) {
+      return rc;
+    }
     if (auto rc = check_tristate(rule.icon_set_show_value, at("icon_set_show_value").c_str()); rc != 0) {
       return rc;
     }

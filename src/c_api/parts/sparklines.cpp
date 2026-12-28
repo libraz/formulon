@@ -23,6 +23,7 @@
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_color;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
@@ -95,12 +96,29 @@ io::SparklineGroup group_from_c(const fm_sparkline_group_t& g) {
 constexpr const char* kColorFields[] = {"color_series", "color_negative", "color_axis", "color_markers",
                                         "color_first",  "color_last",     "color_high", "color_low"};
 
-// A group always states how it draws empty cells, so `ABSENT` is not a value here.
+// The enum, flag and colour domains. A group always states how it draws empty cells, so `ABSENT` is not a value here.
 fm_status_t check_group_enums(const fm_sparkline_group_t& g, const std::string& path) {
   if (auto rc = check_enum_domain(g.empty_cells_as, FM_BLANKS_AS_ZERO, FM_BLANKS_AS_SPAN,
                                   member_path(path, "empty_cells_as").c_str());
       rc != 0) {
     return rc;
+  }
+  const std::pair<std::int32_t, const char*> flags[] = {{g.markers, "markers"},
+                                                        {g.high, "high"},
+                                                        {g.low, "low"},
+                                                        {g.first, "first"},
+                                                        {g.last, "last"},
+                                                        {g.negative, "negative"},
+                                                        {g.display_x_axis, "display_x_axis"},
+                                                        {g.display_hidden, "display_hidden"},
+                                                        {g.right_to_left, "right_to_left"},
+                                                        {g.date_axis, "date_axis"},
+                                                        {g.has_manual_min, "has_manual_min"},
+                                                        {g.has_manual_max, "has_manual_max"}};
+  for (const auto& [value, member] : flags) {
+    if (auto rc = check_flag(value, member_path(path, member).c_str()); rc != 0) {
+      return rc;
+    }
   }
   const fm_color_t* const colors[] = {&g.color_series, &g.color_negative, &g.color_axis, &g.color_markers,
                                       &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
@@ -198,8 +216,13 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
   bool* const flag_targets[] = {
       &g.markers,        &g.high,           &g.low,           &g.first,    &g.last, &g.negative,
       &g.display_x_axis, &g.display_hidden, &g.right_to_left, &g.date_axis};
+  const char* const flag_names[] = {"markers",        "high",           "low",           "first",    "last", "negative",
+                                    "display_x_axis", "display_hidden", "right_to_left", "date_axis"};
   for (std::size_t i = 0; i < std::size(flags); ++i) {
     if (patch_op_is_set(flags[i].first)) {
+      if (auto rc = check_flag(flags[i].second, flag_names[i]); rc != 0) {
+        return rc;
+      }
       *flag_targets[i] = flags[i].second != 0;
     }
   }

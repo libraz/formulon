@@ -16,6 +16,7 @@
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::cell_context;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
@@ -69,6 +70,12 @@ extern "C" fm_status_t fm_sheet_add_data_table(fm_workbook_t* wb, size_t sheet_i
     return rc;
   }
   if (auto rc = check_record_size(*spec); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(spec->has_row_input, "spec.has_row_input"); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(spec->has_column_input, "spec.has_column_input"); rc != 0) {
     return rc;
   }
   const auto ref =

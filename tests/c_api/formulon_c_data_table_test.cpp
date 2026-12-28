@@ -434,4 +434,25 @@ TEST(FormulonCApiDataTableAdd, OverlapIsDataTableInvalid) {
   ExpectZeroCell(cell);
 }
 
+TEST(FormulonCApiDataTableAdd, InputFlagOutsideZeroOrOneIsInvalidArgument) {
+  WorkbookGuard wb;
+  BuildSquares(wb);
+  for (int which = 0; which < 2; ++which) {
+    SCOPED_TRACE(which);
+    fm_data_table_t spec = SquaresSpec();
+    (which == 0 ? spec.has_row_input : spec.has_column_input) = 2;
+    EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, nullptr), kInvalidArgument);
+    int32_t present = 1;
+    fm_data_table_t info = FM_STRUCT_INIT(fm_data_table_t);
+    ASSERT_EQ(fm_sheet_get_data_table(wb.handle, 0, 3, 1, &present, &info), 0);
+    EXPECT_EQ(present, 0);
+  }
+  fm_data_table_t spec = SquaresSpec();
+  spec.has_column_input = 0;
+  spec.has_row_input = 1;
+  spec.row_input_row = 0;
+  spec.row_input_col = 1;
+  EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, nullptr), 0) << fm_get_last_error_message();
+}
+
 }  // namespace

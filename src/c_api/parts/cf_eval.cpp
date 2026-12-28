@@ -34,6 +34,7 @@
 #include "value.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -153,6 +154,9 @@ extern "C" fm_status_t fm_sheet_evaluate_cf_range(const fm_workbook_t* wb, size_
     return invalid_argument(
         ("options.time_period_rules " + std::to_string(spec.time_period_rules) + " is not a tristate").c_str(),
         "time_period_rules=" + std::to_string(spec.time_period_rules));
+  }
+  if (auto rc = check_flag(spec.has_today_serial, "options.has_today_serial"); rc != 0) {
+    return rc;
   }
   if (spec.has_today_serial != 0 && !std::isfinite(spec.today_serial)) {
     return invalid_argument("options.today_serial must be finite",

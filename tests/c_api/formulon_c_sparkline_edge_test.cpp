@@ -231,4 +231,70 @@ TEST(ApiEdge, SparklineDateAxisShape) {
   EXPECT_STREQ(out.date_axis_ref, "=Sheet1!A1:D1");
 }
 
+TEST(ApiEdge, SparklineFlagOutsideZeroOrOneIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_sparkline_t items[] = {{"Sheet1!E1:E6", "H1"}};
+  int32_t fm_sparkline_group_t::*const record_flags[] = {&fm_sparkline_group_t::markers,
+                                                         &fm_sparkline_group_t::high,
+                                                         &fm_sparkline_group_t::low,
+                                                         &fm_sparkline_group_t::first,
+                                                         &fm_sparkline_group_t::last,
+                                                         &fm_sparkline_group_t::negative,
+                                                         &fm_sparkline_group_t::display_x_axis,
+                                                         &fm_sparkline_group_t::display_hidden,
+                                                         &fm_sparkline_group_t::right_to_left,
+                                                         &fm_sparkline_group_t::date_axis,
+                                                         &fm_sparkline_group_t::has_manual_min,
+                                                         &fm_sparkline_group_t::has_manual_max};
+  for (std::size_t i = 0; i < std::size(record_flags); ++i) {
+    SCOPED_TRACE(i);
+    fm_sparkline_group_t g = LineGroup();
+    g.*record_flags[i] = 2;
+    EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, items, 1, ignored_id()), kInvalidArgument);
+    EXPECT_EQ(GroupCount(wb.handle), i);
+    g.*record_flags[i] = 1;
+    EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, items, 1, ignored_id()), 0) << fm_get_last_error_message();
+  }
+
+  using Patch = fm_sparkline_group_patch_t;
+  using Record = fm_sparkline_group_t;
+  const struct {
+    fm_patch_op_t Patch::*op;
+    int32_t Patch::*value;
+    int32_t Record::*read;
+  } patch_flags[] = {
+      {&Patch::markers_op, &Patch::markers, &Record::markers},
+      {&Patch::high_op, &Patch::high, &Record::high},
+      {&Patch::low_op, &Patch::low, &Record::low},
+      {&Patch::first_op, &Patch::first, &Record::first},
+      {&Patch::last_op, &Patch::last, &Record::last},
+      {&Patch::negative_op, &Patch::negative, &Record::negative},
+      {&Patch::display_x_axis_op, &Patch::display_x_axis, &Record::display_x_axis},
+      {&Patch::display_hidden_op, &Patch::display_hidden, &Record::display_hidden},
+      {&Patch::right_to_left_op, &Patch::right_to_left, &Record::right_to_left},
+      {&Patch::date_axis_op, &Patch::date_axis, &Record::date_axis},
+  };
+  WorkbookGuard patched;
+  ASSERT_EQ(fm_workbook_create_default(&patched.handle), 0);
+  const std::string id = AddGroup(patched.handle);
+  for (std::size_t i = 0; i < std::size(patch_flags); ++i) {
+    SCOPED_TRACE(i);
+    const auto& flag = patch_flags[i];
+    Patch patch = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
+    patch.*flag.op = FM_PATCH_OP_SET;
+    patch.*flag.value = 2;
+    EXPECT_EQ(fm_sheet_update_sparkline_group(patched.handle, 0, id.c_str(), &patch), kInvalidArgument);
+    fm_sparkline_group_t out = FM_STRUCT_INIT(fm_sparkline_group_t);
+    ASSERT_EQ(fm_sheet_get_sparkline_group_at(patched.handle, 0, 0, &out), 0);
+    EXPECT_EQ(out.*flag.read, 0);
+    patch.*flag.op = FM_PATCH_OP_KEEP;
+    patch.*flag.value = 7;
+    EXPECT_EQ(fm_sheet_update_sparkline_group(patched.handle, 0, id.c_str(), &patch), 0) << fm_get_last_error_message();
+    patch.*flag.op = FM_PATCH_OP_SET;
+    patch.*flag.value = 1;
+    EXPECT_EQ(fm_sheet_update_sparkline_group(patched.handle, 0, id.c_str(), &patch), 0) << fm_get_last_error_message();
+  }
+}
+
 }  // namespace

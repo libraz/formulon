@@ -23,6 +23,7 @@
 #include "io/auto_filter_xml.h"
 #include "utils/error.h"
 #include "utils/number_text.h"
+#include "workbook.h"
 
 namespace {
 
@@ -1496,4 +1497,112 @@ TEST(FormulonCApiAutoFilter, DxfIndexRangeReadsADanglingStoredIdAsAbsent) {
   ASSERT_EQ(out.condition_count, 1U);
   EXPECT_EQ(out.conditions[0].has_dxf_index, 0);
   EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &out), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiAutoFilter, AColumnFlagOutsideZeroOrOneIsRefused) {
+  const char* values[] = {"1"};
+  const fm_filter_condition_t conditions[] = {{FM_COMPARISON_OPERATOR_EQUAL, "1"}};
+  auto column_of = [&](int32_t kind) {
+    fm_filter_column_t c{};
+    c.show_button = 1;
+    c.kind = kind;
+    c.values = values;
+    c.value_count = 1;
+    c.conditions = conditions;
+    c.condition_count = 1;
+    c.top_val = 3.0;
+    c.dynamic_type = 1;
+    return c;
+  };
+  const struct {
+    int32_t kind;
+    int32_t fm_filter_column_t::*flag;
+    const char* name;
+  } cases[] = {
+      {FM_FILTER_KIND_NONE, &fm_filter_column_t::hidden_button, "hidden_button"},
+      {FM_FILTER_KIND_NONE, &fm_filter_column_t::show_button, "show_button"},
+      {FM_FILTER_KIND_VALUES, &fm_filter_column_t::filter_blank, "filter_blank"},
+      {FM_FILTER_KIND_CUSTOM, &fm_filter_column_t::custom_and, "custom_and"},
+      {FM_FILTER_KIND_TOP10, &fm_filter_column_t::top, "top"},
+      {FM_FILTER_KIND_TOP10, &fm_filter_column_t::percent, "percent"},
+      {FM_FILTER_KIND_TOP10, &fm_filter_column_t::has_filter_val, "has_filter_val"},
+      {FM_FILTER_KIND_DYNAMIC, &fm_filter_column_t::has_dyn_val, "has_dyn_val"},
+      {FM_FILTER_KIND_DYNAMIC, &fm_filter_column_t::has_dyn_max_val, "has_dyn_max_val"},
+      {FM_FILTER_KIND_COLOR, &fm_filter_column_t::has_dxf_index, "has_dxf_index"},
+      {FM_FILTER_KIND_COLOR, &fm_filter_column_t::cell_color, "cell_color"},
+      {FM_FILTER_KIND_ICON, &fm_filter_column_t::has_icon_index, "has_icon_index"},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.name);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    wb.handle->workbook().mutable_styles().dxfs.resize(1);  // the colour filter's dxf_index 0
+    fm_filter_column_t column = column_of(c.kind);
+    column.*c.flag = 2;
+    fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+    filter.range = fm_cell_rect_t{0, 0, 5, 0};
+    filter.columns = &column;
+    filter.column_count = 1;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
+    fm_auto_filter_t out = FM_STRUCT_INIT(fm_auto_filter_t);
+    int32_t present = 1;
+    ASSERT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &out), 0);
+    EXPECT_EQ(present, 0);
+    column.*c.flag = 1;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), 0) << fm_get_last_error_message();
+  }
+
+  // Members another kind reads are not checked.
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_filter_column_t column = column_of(FM_FILTER_KIND_VALUES);
+  column.custom_and = column.top = column.percent = column.cell_color = 7;
+  column.has_filter_val = column.has_dyn_val = column.has_dyn_max_val = 7;
+  column.has_dxf_index = column.has_icon_index = 7;
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  filter.range = fm_cell_rect_t{0, 0, 5, 0};
+  filter.columns = &column;
+  filter.column_count = 1;
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiAutoFilter, ASortFlagOutsideZeroOrOneIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_sort_condition_t condition{};
+  condition.ref = fm_cell_rect_t{1, 0, 5, 0};
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  filter.range = fm_cell_rect_t{0, 0, 5, 0};
+  filter.has_sort = 1;
+  filter.sort_ref = fm_cell_rect_t{1, 0, 5, 0};
+  filter.conditions = &condition;
+  filter.condition_count = 1;
+
+  const auto expect_refused = [&](int32_t& flag, const char* name) {
+    SCOPED_TRACE(name);
+    const int32_t held = flag;
+    flag = 2;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
+    fm_auto_filter_t out = FM_STRUCT_INIT(fm_auto_filter_t);
+    int32_t present = 1;
+    ASSERT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &out), 0);
+    EXPECT_EQ(present, 0);
+    flag = held;
+  };
+  expect_refused(filter.has_sort, "has_sort");
+  expect_refused(filter.column_sort, "column_sort");
+  expect_refused(filter.case_sensitive, "case_sensitive");
+  expect_refused(condition.descending, "descending");
+  expect_refused(condition.has_dxf_index, "has_dxf_index");
+  expect_refused(condition.has_icon_index, "has_icon_index");
+
+  filter.case_sensitive = 1;
+  condition.descending = 1;
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), 0) << fm_get_last_error_message();
+
+  // Without a sort state its members are not read.
+  filter.has_sort = 0;
+  filter.column_sort = filter.case_sensitive = 7;
+  condition.descending = 7;
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), 0) << fm_get_last_error_message();
 }

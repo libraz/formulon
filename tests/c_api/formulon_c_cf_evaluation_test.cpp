@@ -755,3 +755,16 @@ TEST(FormulonCApiCf, NonFiniteTodaySerialWithItsFlagIsRejected) {
     EXPECT_EQ(out, nullptr);
   }
 }
+
+TEST(FormulonCApiCfRangeEvaluationOptions, TodaySerialFlagOutsideZeroOrOneIsRefused) {
+  WorkbookGuard wb = TodayRuleWorkbook();
+  ASSERT_NE(wb.handle, nullptr);
+  fm_cf_range_evaluation_spec_t spec = SerialSpec(45000.0);
+  spec.has_today_serial = 2;
+  fm_cf_results_t* out = nullptr;
+  EXPECT_EQ(fm_sheet_evaluate_cf_range(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 0, 0}), &spec, &out),
+            FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(out, nullptr);
+  spec.has_today_serial = 1;
+  EXPECT_EQ(TodayMatchCount(wb, &spec), 1U);
+}

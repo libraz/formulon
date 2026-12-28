@@ -5,14 +5,17 @@
 #include "c_api/parts/cf_rule_patch.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
 #include "cf/cf_types.h"
 
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::member_path;
@@ -227,6 +230,26 @@ fm_status_t check_update_patch(const fm_cf_rule_patch_t& patch, const formulon::
     if (f.op != FM_PATCH_OP_KEEP && !f.used) {
       return invalid_argument((std::string(f.name) + " is not used by the rule type").c_str(),
                               std::string("field=") + f.name);
+    }
+  }
+  // The merge reads a SET flag as `!= 0`, so its domain is checked on the patch.
+  const std::tuple<fm_patch_op_t, std::int32_t, const char*> flags[] = {
+      {patch.stop_if_true_op, patch.stop_if_true, "stop_if_true"},
+      {patch.percent_op, patch.percent, "percent"},
+      {patch.bottom_op, patch.bottom, "bottom"},
+      {patch.above_average_op, patch.above_average, "above_average"},
+      {patch.equal_average_op, patch.equal_average, "equal_average"},
+      {db.show_value_op, db.show_value, "data_bar.show_value"},
+      {db.gradient_op, db.gradient, "data_bar.gradient"},
+      {is.reverse_op, is.reverse, "icon_set.reverse"},
+      {is.show_value_op, is.show_value, "icon_set.show_value"},
+      {is.percent_op, is.percent, "icon_set.percent"}};
+  for (const auto& [op, value, name] : flags) {
+    if (op != FM_PATCH_OP_SET) {
+      continue;
+    }
+    if (auto rc = check_flag(value, name); rc != 0) {
+      return rc;
     }
   }
   if (auto rc = check_set_string(patch.formula1_op, patch.formula1, "formula1"); rc != 0) {
