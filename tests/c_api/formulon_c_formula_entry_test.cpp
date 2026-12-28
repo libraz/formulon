@@ -2018,4 +2018,32 @@ TEST(FormulonCApiFormulaEntry, QuotedNameRangedWithANameOnAMissingSheetBindsALin
   }
 }
 
+// A sign inside an array constant is taken in front of a number only.
+TEST(FormulonCApiFormulaEntry, SignOnLogicalOrErrorArrayElementIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  struct Case {
+    const char* formula;
+    uint32_t start;
+    uint32_t end;
+  };
+  for (const Case& c : {Case{"={-TRUE}", 3U, 7U}, Case{"={+#N/A}", 3U, 7U}, Case{"=SUM({-TRUE,2})", 7U, 11U}}) {
+    SCOPED_TRACE(c.formula);
+    EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, c.formula), FM_STATUS_PARSER_UNEXPECTED_TOKEN);
+    EXPECT_STREQ(fm_get_last_error_message(), "expected expression");
+    fm_parse_error_info_t error = FM_STRUCT_INIT(fm_parse_error_info_t);
+    int32_t present = 0;
+    ASSERT_EQ(fm_get_last_parse_error(&present, &error), 0);
+    ASSERT_EQ(present, 1);
+    EXPECT_EQ(error.code, FM_PARSE_ERROR_CODE_EXPECTED_EXPRESSION);
+    EXPECT_EQ(error.start, c.start);
+    EXPECT_EQ(error.end, c.end);
+    EXPECT_EQ(GetFormula(wb.handle, 0, 0), "");
+  }
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "={-1}"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 0, 0), "={-1}");
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 0, "={+1}"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 1, 0), "={1}");
+}
+
 }  // namespace

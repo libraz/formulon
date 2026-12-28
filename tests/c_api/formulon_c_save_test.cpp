@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <iterator>
 #include <limits>
 #include <string>
@@ -26,6 +27,7 @@
 #include "io/zip_reader.h"
 #include "passthrough_part.h"
 #include "sheet.h"
+#include "support/ooxml_package_fixture.h"
 #include "unknown_relationship.h"
 #include "utils/error.h"
 #include "value.h"
@@ -700,4 +702,112 @@ TEST(FormulonCApi, VersionStringNonEmpty) {
   const char* v = fm_get_version();
   ASSERT_NE(v, nullptr);
   EXPECT_GT(std::strlen(v), 0U);
+}
+
+namespace {
+
+void CollectLogRecord(const char* record, size_t len, void* user_data) {
+  static_cast<std::vector<std::string>*>(user_data)->emplace_back(record, len);
+}
+
+/// Collects warn records until destroyed, then restores the silent default.
+struct LogCapture {
+  std::vector<std::string> records;
+  LogCapture() {
+    EXPECT_EQ(fm_set_log_sink(&CollectLogRecord, &records), 0);
+    EXPECT_EQ(fm_set_log_min_level(FM_LOG_LEVEL_WARN), 0);
+  }
+  ~LogCapture() {
+    fm_set_log_min_level(FM_LOG_LEVEL_OFF);
+    fm_set_log_sink(nullptr, nullptr);
+  }
+  LogCapture(const LogCapture&) = delete;
+  LogCapture& operator=(const LogCapture&) = delete;
+
+  /// Records holding `fragment`.
+  std::size_t Count(const std::string& fragment) const {
+    return static_cast<std::size_t>(std::count_if(
+        records.begin(), records.end(), [&](const std::string& r) { return r.find(fragment) != std::string::npos; }));
+  }
+};
+
+/// A one-sheet package; `lossy` adds content the .xlsb writer has no record for.
+std::vector<std::uint8_t> DeferredKindsPackage(bool lossy) {
+  std::string content_types = formulon::test::OoxmlContentTypes(formulon::test::kXlsxWorkbookContentType);
+  content_types.insert(content_types.find("</Types>"),
+                       "<Override PartName=\"/xl/styles.xml\" "
+                       "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
+  std::string rels(formulon::test::kOneSheetWorkbookRels);
+  rels.insert(rels.find("</Relationships>"),
+              "<Relationship Id=\"rId2\" "
+              "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" "
+              "Target=\"styles.xml\"/>");
+  std::string sheet =
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+      "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData>";
+  std::string styles =
+      "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+      "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>"
+      "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill>"
+      "<fill><patternFill patternType=\"gray125\"/></fill></fills>"
+      "<borders count=\"1\"><border/></borders><cellStyleXfs count=\"1\"><xf/></cellStyleXfs>"
+      "<cellXfs count=\"1\"><xf/></cellXfs>";
+  if (lossy) {
+    sheet +=
+        "<scenarios unknownAttr=\"1\"><scenario name=\"a\"><inputCells r=\"A1\" val=\"1\"/></scenario>"
+        "<scenario name=\"b\"><inputCells r=\"A1\" val=\"2\"/></scenario></scenarios>"
+        "<dataConsolidate/>"
+        "<cellWatches><cellWatch r=\"A1:B2\"/></cellWatches>"
+        "<ignoredErrors><ignoredError sqref=\"C3\"/></ignoredErrors>";
+    styles += "<colors><mruColors><color rgb=\"FF112233\"/></mruColors></colors>";
+  }
+  sheet += "</worksheet>";
+  styles += "</styleSheet>";
+  return formulon::test::BuildOoxmlPackage(content_types, sheet, formulon::test::kOneSheetWorkbookXml, rels,
+                                           {{"xl/styles.xml", styles}});
+}
+
+/// The deferred count of saving the workbook read from `bytes` as `format`.
+std::uint32_t DeferredOnSave(const std::vector<std::uint8_t>& bytes, fm_workbook_format_t format) {
+  WorkbookGuard wb;
+  EXPECT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), 0) << fm_get_last_error_message();
+  BufferGuard saved;
+  fm_save_diagnostics_info_t diagnostics = FM_STRUCT_INIT(fm_save_diagnostics_info_t);
+  EXPECT_EQ(fm_workbook_save_with_diagnostics(wb.handle, format, &saved.data, &saved.len, &diagnostics), 0)
+      << fm_get_last_error_message();
+  return diagnostics.deferred_feature_count;
+}
+
+std::vector<std::uint8_t> RetainedChildrenFixture(const std::string& file) {
+  std::ifstream in(std::string(FORMULON_FIXTURES_DIR) + "/excel/retained_children_edit/" + file, std::ios::binary);
+  EXPECT_TRUE(in.good()) << file;
+  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+}  // namespace
+
+TEST(FormulonCApi, XlsbSaveNamesEachDeferredKindInItsLogRecord) {
+  const std::uint32_t base = DeferredOnSave(DeferredKindsPackage(false), FM_WORKBOOK_FORMAT_XLSB);
+  LogCapture log;
+  EXPECT_EQ(DeferredOnSave(DeferredKindsPackage(true), FM_WORKBOOK_FORMAT_XLSB), base + 6U);
+  for (const char* record : {"\"kind\":\"cell_watches\",\"count\":1", "\"kind\":\"ignored_errors\",\"count\":1",
+                             "\"kind\":\"scenarios\",\"count\":2", "\"kind\":\"worksheet_children\",\"count\":1",
+                             "\"kind\":\"styles\",\"count\":1"}) {
+    EXPECT_EQ(log.Count(record), 1U) << record;
+  }
+}
+
+TEST(FormulonCApi, XlsbSaveDefersRetainedWorksheetChildren) {
+  const std::vector<std::uint8_t> bytes = RetainedChildrenFixture("children_0_base.xlsx");
+  LogCapture log;
+  EXPECT_GE(DeferredOnSave(bytes, FM_WORKBOOK_FORMAT_XLSB), 2U);
+  EXPECT_EQ(log.Count("\"kind\":\"worksheet_children\",\"count\":2"), 1U);
+}
+
+TEST(FormulonCApi, XlsxSaveDefersRetainedRecordBlocks) {
+  const std::vector<std::uint8_t> bytes = RetainedChildrenFixture("children_0_base.xlsb");
+  LogCapture log;
+  EXPECT_EQ(DeferredOnSave(bytes, FM_WORKBOOK_FORMAT_XLSX), 2U);
+  EXPECT_EQ(log.Count("\"event\":\"ooxml_writer.tail_records_left_out\""), 1U);
+  EXPECT_EQ(log.Count("\"blocks\":2"), 1U);
 }

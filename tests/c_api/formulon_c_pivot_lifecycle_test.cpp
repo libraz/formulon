@@ -712,3 +712,62 @@ TEST(FormulonCApiPivot, RuntimeIdFollowsThePivotAcrossEditsAndIsNeverReused) {
   EXPECT_EQ(fm_sheet_resolve_pivot_runtime_id(wb.handle, 0, added_id, nullptr), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_EQ(fm_sheet_resolve_pivot_runtime_id(wb.handle, 9, added_id, &index), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
 }
+
+// A label of a short-date field reads date-time (22) for an item with a time of day, and keeps 14 for a whole day.
+TEST(FormulonCApiPivot, LayoutDateLabelsWithATimeCarryTheDateTimeFormatCode) {
+  constexpr double kWithTime = 45366.375;
+  constexpr double kWholeDay = 45367.0;
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_xf_t xf{};
+  xf.num_fmt_id = 14U;
+  xf.apply_number_format = 1;
+  std::uint32_t short_date = 0;
+  ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &short_date), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0U, 0U, 0U, "Date"), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0U, 0U, 1U, "Amount"), 0);
+  const double dates[] = {kWithTime, kWholeDay};
+  for (std::uint32_t i = 0; i < 2U; ++i) {
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0U, i + 1U, 0U, dates[i]), 0);
+    ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0U, i + 1U, 0U, short_date), 0);
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0U, i + 1U, 1U, 10.0), 0);
+  }
+
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0, &cache_id), 0);
+  ASSERT_EQ(SetPivotCacheWorksheetSource(wb.handle, cache_id, /*present=*/1, "A1:B3", "Sheet1", nullptr), 0);
+  std::size_t date_field = 0;
+  std::size_t amount_field = 0;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(wb.handle, cache_id, "Date", &date_field), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(wb.handle, cache_id, "Amount", &amount_field), 0);
+  ASSERT_EQ(fm_workbook_refresh_pivot_cache(wb.handle, cache_id), 0) << fm_get_last_error_message();
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(AddPivot(wb.handle, 0, "PT", cache_id, /*anchor_row=*/0U, /*anchor_col=*/3U, &pivot_index), 0);
+  ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0, pivot_index, date_field, FM_PIVOT_AXIS_ROW), 0);
+  fm_pivot_data_field_t sum = SumOfAmount("");
+  sum.field_index = static_cast<std::uint32_t>(amount_field);
+  std::size_t data_index = 0;
+  ASSERT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, pivot_index, &sum, &data_index), 0)
+      << fm_get_last_error_message();
+
+  const auto code_of = [&wb](std::uint32_t id) {
+    std::int32_t present = 0;
+    const char* code = nullptr;
+    EXPECT_EQ(fm_workbook_get_number_format(wb.handle, id, &present, &code), 0);
+    return std::string(present != 0 ? code : "");
+  };
+  const std::string date_time = code_of(22U);
+  const std::string date_only = code_of(14U);
+  ASSERT_NE(date_time, date_only);
+
+  PivotCellsGuard projected;
+  ASSERT_EQ(fm_sheet_get_pivot_layout(wb.handle, 0, pivot_index, &projected.handle), 0) << fm_get_last_error_message();
+  // Item labels are text drawn with their code; the items sort ascending, so the timed one comes first.
+  std::vector<std::string> codes;
+  for (const fm_pivot_cell_info_t& cell : CollectCells(projected.handle)) {
+    if (cell.kind == FM_PIVOT_CELL_KIND_ROW_LABEL && cell.number_format != nullptr && cell.number_format[0] != '\0') {
+      codes.emplace_back(cell.number_format);
+    }
+  }
+  EXPECT_EQ(codes, (std::vector<std::string>{date_time, date_only}));
+}

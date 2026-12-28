@@ -578,4 +578,44 @@ TEST(FormulonCApiStructuredRef, NewTableTakesManualHeaderFormulaShownValue) {
   EXPECT_EQ(CellText(wb, 0, 0), "2");
 }
 
+TEST(FormulonCApiStructuredRef, TableColumnIsReadAsItsAreaByConditionalAggregates) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  // Qty over A2:A5 holds 1, 2, a blank and 5.
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 0, "Qty"), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 1, 0, 1.0), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 2, 0, 2.0), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 4, 0, 5.0), 0);
+  std::size_t index = 0;
+  ASSERT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 4, 0}), "Table1", nullptr, 0, nullptr, 1, 0, &index),
+            0)
+      << fm_get_last_error_message();
+  // The criteria column G ends at G1, above the last value rows of H.
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 6, "k"), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 7, 1.0), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 7, 7, 7.0), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 8, 7, 9.0), 0);
+  struct Case {
+    const char* formula;
+    double expected;
+  };
+  const Case cases[] = {
+      {"=COUNTIF(Table1[Qty],\">1\")", 2.0}, {"=SUMIF(Table1[Qty],\">1\")", 7.0}, {"=SUMPRODUCT(Table1[Qty])", 8.0},
+      {"=COUNTBLANK(Table1[Qty])", 1.0},     {"=SUMIF(G:G,\"\",H1)", 16.0},       {"=AVERAGEIF(G:G,\"\",H1)", 8.0},
+  };
+  std::uint32_t row = 0;
+  for (const Case& c : cases) {
+    ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, row++, 3, c.formula), 0) << fm_get_last_error_message();
+  }
+  ASSERT_EQ(fm_workbook_recalc(wb.handle), 0);
+  row = 0;
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.formula);
+    fm_value_t value{};
+    ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, row++, 3, &value), 0);
+    ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+    EXPECT_DOUBLE_EQ(value.u.number, c.expected);
+  }
+}
+
 }  // namespace

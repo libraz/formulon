@@ -2717,3 +2717,28 @@ TEST(FormulonCApiPrintSettings, AnOrientationAloneKeepsTheLocalePaper) {
   ASSERT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &patch), 0);
   EXPECT_EQ(GetPageSetupXml(wb.handle), "<pageSetup orientation=\"landscape\"/>");
 }
+
+// An unstated paper size reads 1 (Letter). A setup the setters create on a sheet without one states the ja-JP paper 9.
+TEST(FormulonCApiPrintSettings, PaperSizeReadsLetterUnlessStatedOrTakenFromTheLocale) {
+  struct Case {
+    const char* profile;
+    std::uint32_t after_setter;
+  };
+  for (const Case& c : {Case{"mac-365-ja_JP", 9U}, Case{"mac-365-en_US", 1U}}) {
+    SCOPED_TRACE(c.profile);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_for_profile(c.profile, &wb.handle), 0);
+    fm_page_setup_patch_t patch = FM_STRUCT_INIT(fm_page_setup_patch_t);
+    patch.orientation_op = FM_PATCH_OP_SET;
+    patch.orientation = FM_PAGE_ORIENTATION_LANDSCAPE;
+    ASSERT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &patch), 0);
+    fm_page_setup_t read = FM_STRUCT_INIT(fm_page_setup_t);
+    ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &read), 0);
+    EXPECT_EQ(read.paper_size, c.after_setter);
+
+    ASSERT_EQ(fm_sheet_set_page_setup_xml(wb.handle, 0, "<pageSetup orientation=\"portrait\"/>"), 0);
+    ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &read), 0);
+    EXPECT_EQ(read.has_paper_size, 0);
+    EXPECT_EQ(read.paper_size, 1U);
+  }
+}
