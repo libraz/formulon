@@ -385,13 +385,11 @@ bool decode_ws_fmt_info(const XlsbRecord& rec, Sheet& sheet) {
   const std::uint32_t flags = flags_or.value();
   const std::uint8_t row_outline_max = static_cast<std::uint8_t>((flags >> 16U) & 0xFFU);
   const std::uint8_t col_outline_max = static_cast<std::uint8_t>((flags >> 24U) & 0xFFU);
-  const bool width_valid = dx_g_col == kAbsentDefaultColumnWidth ||
-                           IsValidDefaultColWidth(static_cast<double>(dx_g_col) / kColumnWidthUnits);
-  if (!width_valid || !IsValidBaseColWidth(static_cast<double>(cch_def_col_width)) ||
-      (flags & kWsFmtReservedFlags) != 0U || row_outline_max > kMaxOutlineLevel || col_outline_max > kMaxOutlineLevel) {
+  if ((flags & kWsFmtReservedFlags) != 0U) {
     return false;
   }
 
+  // Out-of-range widths and outline levels are kept as read, as the .xlsx reader keeps them.
   SheetFormatDefaults& defaults = sheet.mutable_format_defaults();
   defaults.base_col_width = static_cast<double>(cch_def_col_width);
   if (dx_g_col == kAbsentDefaultColumnWidth) {

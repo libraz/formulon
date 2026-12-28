@@ -332,11 +332,6 @@ TEST(XlsbParityFormatDefaults, ReadSkipsUndecodable) {
   using reader_test_support::WorksheetFormatPayload;
   const std::vector<std::uint8_t> valid = WorksheetFormatPayload(0xFFFFFFFFU, 8U, 300U, 0U);
   std::vector<std::vector<std::uint8_t>> skipped = {
-      WorksheetFormatPayload(255U * 256U + 1U, 8U, 300U, 0U),  // width past 255
-      WorksheetFormatPayload(65536U, 8U, 300U, 0U),
-      WorksheetFormatPayload(0xFFFFFFFFU, 256U, 300U, 0U),
-      WorksheetFormatPayload(0xFFFFFFFFU, 8U, 300U, 8U << 16U),
-      WorksheetFormatPayload(0xFFFFFFFFU, 8U, 300U, 8U << 24U),
       WorksheetFormatPayload(0xFFFFFFFFU, 8U, 300U, 0x10U),  // reserved flag bit
   };
   for (const std::size_t length : {3U, 5U, 7U, 11U}) {
@@ -357,6 +352,20 @@ TEST(XlsbParityFormatDefaults, ReadSkipsUndecodable) {
   const XlsbReadResult trailing_read = ReadXlsb(BookWithFormatPayload(trailing));
   EXPECT_EQ(trailing_read.skipped_feature_count, 0U);
   EXPECT_EQ(trailing_read.workbook.sheet(0).format_defaults().base_col_width, 10.0);
+}
+
+TEST(XlsbParityFormatDefaults, ReadKeepsOutOfRangeValuesBesideValidOnes) {
+  using reader_test_support::WorksheetFormatPayload;
+  const XlsbReadResult read =
+      ReadXlsb(BookWithFormatPayload(WorksheetFormatPayload(65536U, 256U, 300U, (8U << 16U) | (9U << 24U))));
+  EXPECT_EQ(read.skipped_feature_count, 0U);
+  const SheetFormatDefaults& defaults = read.workbook.sheet(0).format_defaults();
+  EXPECT_TRUE(defaults.has_default_col_width);
+  EXPECT_EQ(defaults.default_col_width, 256.0);
+  EXPECT_EQ(defaults.base_col_width, 256.0);
+  EXPECT_EQ(defaults.default_row_height, 15.0);
+  EXPECT_EQ(defaults.outline_level_row, 8U);
+  EXPECT_EQ(defaults.outline_level_col, 9U);
 }
 
 TEST(XlsbParityFormatDefaults, ReadClampsDefaultRowHeightAsExcel) {

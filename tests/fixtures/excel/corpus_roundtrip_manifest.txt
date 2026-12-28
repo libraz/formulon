@@ -57,6 +57,7 @@ xlsb_parity/format/base_256_src.xlsx validate_xlsx column_width_max_255 mirrors_
 xlsb_parity/format/base_large_src.xlsx validate_xlsx column_width_max_255 mirrors_excel_refused_source  # carries the refused source value through
 xlsb_parity/format/width_256_src.xlsx validate_xlsx column_width_max_255 mirrors_excel_refused_source  # carries the refused source value through
 xlsb_parity/format/width_large_src.xlsx validate_xlsx column_width_max_255 mirrors_excel_refused_source  # carries the refused source value through
+xlsb_parity/format/width_record_max.xlsb validate_xlsx column_width_max_255 mirrors_excel_refused_source  # carries the refused source value through
 xlsb_parity/format/width_record_max.xlsx validate_xlsx column_width_max_255 mirrors_excel_refused_source  # carries the refused source value through
 xlsb_parity/print/breaks_col_1025_src.xlsx validate_xlsb page_break_count mirrors_excel_refused_source  # carries the refused source value through
 xlsb_parity/print/breaks_col_1025_src.xlsx validate_xlsx page_breaks_max_1024 mirrors_excel_refused_source  # carries the refused source value through
