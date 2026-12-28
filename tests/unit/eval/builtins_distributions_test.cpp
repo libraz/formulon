@@ -342,9 +342,9 @@ TEST(BuiltinsDistributionBounds, BinomCdfAnswersPastTheTermCeiling) {
 }
 
 TEST(BuiltinsDistributionBounds, BinomCdfFullSupportIsExactlyOne) {
-  // `number_s == trials` is the whole support at any magnitude and needs
+  // `number_s == trials` is the whole support at any trial count and needs
   // no beta evaluation, so it answers regardless of the shape bound.
-  const Value v = EvalSource("=BINOM.DIST(1E12, 1E12, 0.5, TRUE)");
+  const Value v = EvalSource("=BINOM.DIST(2E9, 2E9, 0.5, TRUE)");
   ASSERT_TRUE(v.is_number());
   EXPECT_EQ(v.as_number(), 1.0);
 }
@@ -352,7 +352,7 @@ TEST(BuiltinsDistributionBounds, BinomCdfFullSupportIsExactlyOne) {
 TEST(BuiltinsDistributionBounds, BinomCdfBalancedShapesAnswerPromptly) {
   // The cdf is a single incomplete-beta evaluation, so balanced shapes this
   // large answer at once rather than being summed.
-  const Value v = EvalSource("=BINOM.DIST(5E11, 1E12, 0.5, TRUE)");
+  const Value v = EvalSource("=BINOM.DIST(1E9, 2E9, 0.5, TRUE)");
   ASSERT_TRUE(v.is_number());
   EXPECT_GE(v.as_number(), 0.0);
   EXPECT_LE(v.as_number(), 1.0);
@@ -361,7 +361,7 @@ TEST(BuiltinsDistributionBounds, BinomCdfBalancedShapesAnswerPromptly) {
 TEST(BuiltinsDistributionBounds, BinomPmfIsUnaffectedByTheCeiling) {
   // The ceiling is on summed terms. A point query does one evaluation at
   // any magnitude, so it must keep answering.
-  const Value v = EvalSource("=BINOM.DIST(1E12, 1E12, 0.5, FALSE)");
+  const Value v = EvalSource("=BINOM.DIST(2E9, 2E9, 0.5, FALSE)");
   ASSERT_TRUE(v.is_number());
   EXPECT_GE(v.as_number(), 0.0);
 }

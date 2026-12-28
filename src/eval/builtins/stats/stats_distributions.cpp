@@ -113,14 +113,14 @@ double BinomPmf(double k, double n, double prob) {
 // BINOM.DIST(number_s, trials, probability_s, cumulative) - binomial
 // distribution PMF or CDF. `number_s` and `trials` are floored toward
 // negative infinity (Excel truncates non-integer inputs before the
-// domain check). Any negative count, `number_s > trials`, or probability
-// outside [0, 1] yields `#NUM!`. The CDF is one incomplete-beta evaluation.
+// domain check). Any negative count, `number_s > trials`, `trials` above
+// `kMaxBinomialTrials`, or probability outside [0, 1] yields `#NUM!`. The CDF is one incomplete-beta evaluation.
 Value BinomDist(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto input, read_triple_cumulative(args), Value::error);
   const double k = std::floor(input.first);
   const double n = std::floor(input.second);
   const double p = input.third;
-  if (k < 0.0 || n < 0.0 || k > n || p < 0.0 || p > 1.0) {
+  if (k < 0.0 || n < 0.0 || n > kMaxBinomialTrials || k > n || p < 0.0 || p > 1.0) {
     return Value::error(ErrorCode::Num);
   }
   double r;

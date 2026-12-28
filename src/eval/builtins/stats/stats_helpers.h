@@ -29,6 +29,10 @@ namespace formulon {
 namespace eval {
 namespace stats_detail {
 
+// The most trials BINOM.DIST, BINOMDIST, BINOM.DIST.RANGE, BINOM.INV and CRITBINOM take; more is #NUM!.
+// @limit: excel
+inline constexpr double kMaxBinomialTrials = 2147483646.0;
+
 // Extracts the numeric values from `args[0..count-1]`. Non-Number values
 // (text / bool / blank after range expansion) are silently skipped. Errors
 // never reach this helper because the dispatcher short-circuits with

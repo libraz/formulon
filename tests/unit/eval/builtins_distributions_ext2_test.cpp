@@ -377,10 +377,8 @@ TEST(BuiltinsDistributionBounds, BinomInvBalancedShapesAnswerPromptly) {
 }
 
 TEST(BuiltinsDistributionBounds, BinomInvBoundsTermsRatherThanTrials) {
-  // The ceiling counts the terms actually consumed, not `trials`. A huge
-  // trial count whose quantile still lands in the first few terms is
-  // answered normally -- refusing on `trials` alone would reject a
-  // question the walk can reach in microseconds.
+  // Up to the trial limit, a large trial count whose quantile lands in the
+  // first few counts is answered normally.
   const Value v = EvalSource("=BINOM.INV(2E9, 1E-9, 0.5)");
   ASSERT_TRUE(v.is_number());
   EXPECT_GE(v.as_number(), 0.0);
@@ -391,7 +389,7 @@ TEST(BuiltinsDistributionBounds, BinomDistRangeFullSupportIsOne) {
   // A span this wide is far past the summation ceiling, so it becomes a
   // difference of closed-form CDFs. Over the whole support that is
   // exactly 1, and neither endpoint needs a balanced beta pair.
-  const Value v = EvalSource("=BINOM.DIST.RANGE(1E12, 0.5, 0, 1E12)");
+  const Value v = EvalSource("=BINOM.DIST.RANGE(2E9, 0.5, 0, 2E9)");
   ASSERT_TRUE(v.is_number());
   EXPECT_EQ(v.as_number(), 1.0);
 }
@@ -399,7 +397,7 @@ TEST(BuiltinsDistributionBounds, BinomDistRangeFullSupportIsOne) {
 TEST(BuiltinsDistributionBounds, BinomDistRangeMidSupportEndpointAnswers) {
   // The range is the cdf at the upper endpoint, one incomplete-beta
   // evaluation however balanced the shapes are.
-  const Value v = EvalSource("=BINOM.DIST.RANGE(1E12, 0.5, 0, 5E11)");
+  const Value v = EvalSource("=BINOM.DIST.RANGE(2E9, 0.5, 0, 1E9)");
   ASSERT_TRUE(v.is_number());
   EXPECT_GE(v.as_number(), 0.0);
   EXPECT_LE(v.as_number(), 1.0);
@@ -408,7 +406,7 @@ TEST(BuiltinsDistributionBounds, BinomDistRangeMidSupportEndpointAnswers) {
 TEST(BuiltinsDistributionBounds, BinomDistRangeNarrowSpanAtHugeTrialsAnswers) {
   // The ceiling is on the span, not on `trials`: a two-term window inside
   // a huge trial count is two evaluations and must still be answered.
-  const Value v = EvalSource("=BINOM.DIST.RANGE(1E12, 0.5, 1E11, 1E11)");
+  const Value v = EvalSource("=BINOM.DIST.RANGE(2E9, 0.5, 1E8, 1E8)");
   ASSERT_TRUE(v.is_number());
   EXPECT_GE(v.as_number(), 0.0);
 }

@@ -86,12 +86,9 @@ Value ConfidenceT(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) 
 // BINOM.INV / CRITBINOM
 // ---------------------------------------------------------------------------
 
-// @limit: excel
-constexpr double kMaxBinomInvTrials = 2147483646.0;
-
 // BINOM.INV(trials, probability_s, alpha) - smallest integer k in [0, trials]
 // with CDF(k) >= alpha, found by bisection on the binomial CDF. `trials`
-// floors toward -inf. Domain: 0 <= trials <= kMaxBinomInvTrials, prob in
+// floors toward -inf. Domain: 0 <= trials <= kMaxBinomialTrials, prob in
 // (0, 1), alpha in (0, 1) -- Excel rejects both endpoints of either
 // probability with #NUM!.
 Value BinomInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
@@ -99,7 +96,7 @@ Value BinomInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   const double n = std::floor(input.first);
   const double p = input.second;
   const double alpha = input.third;
-  if (n < 0.0 || n > kMaxBinomInvTrials || p <= 0.0 || p >= 1.0 || alpha <= 0.0 || alpha >= 1.0) {
+  if (n < 0.0 || n > kMaxBinomialTrials || p <= 0.0 || p >= 1.0 || alpha <= 0.0 || alpha >= 1.0) {
     return Value::error(ErrorCode::Num);
   }
   return to_finite_value(stats::binom_inv_excel(n, p, alpha));
@@ -192,7 +189,7 @@ Value NegBinomDistLegacy(const Value* args, std::uint32_t /*arity*/, Arena& aren
 // BINOM.DIST.RANGE(trials, probability_s, number_s, [number_s2]) - probability
 // of obtaining between `number_s` and `number_s2` successes (inclusive).
 // With 3 args, `number_s2` defaults to `number_s` (single-point PMF query).
-// Domain: trials >= 0, prob in [0, 1], 0 <= number_s <= trials, and
+// Domain: trials in [0, kMaxBinomialTrials], prob in [0, 1], 0 <= number_s <= trials, and
 // (when supplied) number_s <= number_s2 <= trials. Any violation surfaces
 // `#NUM!`. Evaluated by `stats::binom_range_excel` (the point mass, a CDF, or
 // a difference of two incomplete betas).
@@ -203,7 +200,7 @@ Value BinomDistRange(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   const double s1 = std::floor(input.third);
   ASSIGN_OR_RETURN_WITH(auto s2_arg, builtins_detail::read_optional_number(args, arity, 3, s1), Value::error);
   const double s2 = std::floor(s2_arg);
-  if (n < 0.0 || p < 0.0 || p > 1.0 || s1 < 0.0 || s1 > n || s2 < s1 || s2 > n) {
+  if (n < 0.0 || n > kMaxBinomialTrials || p < 0.0 || p > 1.0 || s1 < 0.0 || s1 > n || s2 < s1 || s2 > n) {
     return Value::error(ErrorCode::Num);
   }
   return to_finite_value(stats::binom_range_excel(n, p, s1, s2));
