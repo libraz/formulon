@@ -172,7 +172,8 @@ class Color:
     #: tab, sparkline) carries it on any kind and draws it on all but none, auto and indexed 64, storing it as Excel
     #: does, a signed 16-bit fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back
     #: as 16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour reads it only when ``kind``
-    #: is theme and keeps its 1e-5 quantisation.
+    #: is theme and keeps its 1e-5 quantisation. Must be finite; writing NaN or infinity raises
+    #: ``InvalidArgumentError``.
     tint: float = 0.0
     #: The legacy palette index; meaningful when ``kind`` is indexed.
     indexed: int = 0

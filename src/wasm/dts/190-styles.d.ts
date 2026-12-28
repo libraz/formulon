@@ -185,7 +185,8 @@ export interface Color {
    *  sparkline) carries it on any kind and draws it on all but none, auto and indexed 64, storing it as Excel does, a
    *  signed 16-bit fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back as
    *  16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour reads it only when `kind` is
-   *  theme and keeps its 1e-5 quantisation. */
+   *  theme and keeps its 1e-5 quantisation. Must be finite; NaN or infinity fails with
+   *  `StatusCode.InvalidArgument`. */
   readonly tint: number;
   /** The legacy palette index; meaningful when `kind` is indexed. */
   readonly indexed: number;

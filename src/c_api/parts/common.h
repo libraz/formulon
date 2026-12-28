@@ -531,9 +531,13 @@ fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out, const char
 // rather than as a rejected one.
 fm_status_t check_enum_domain(std::int64_t value, std::int64_t min, std::int64_t max, const char* field);
 
-// Rejects a colour whose `kind` names no `fm_color_kind_t`. `field` names the
-// `kind` member as the caller states it, for example `font.color.kind`.
-fm_status_t check_color_kind(const fm_color_t& color, const char* field);
+// Rejects a colour whose `kind` names no `fm_color_kind_t` or whose `tint` is
+// not finite. `path` names the colour as the caller states it, for example
+// `font.color`.
+fm_status_t check_color(const fm_color_t& color, const std::string& path);
+
+// The `tint` half of `check_color`, for a colour whose `kind` follows other rules.
+fm_status_t check_color_tint(const fm_color_t& color, const std::string& path);
 
 // A 0 / 1 flag: `check_enum_domain(value, 0, 1, field)`.
 fm_status_t check_flag(std::int32_t value, const char* field);

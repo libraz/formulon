@@ -24,7 +24,7 @@
 
 using formulon::c_api::parts::add_num_fmt_code;
 using formulon::c_api::parts::border_key;
-using formulon::c_api::parts::check_color_kind;
+using formulon::c_api::parts::check_color;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_font_size_pt;
 using formulon::c_api::parts::check_patch_op;
@@ -51,6 +51,7 @@ using formulon::c_api::parts::kMaxFontCharset;
 using formulon::c_api::parts::kMaxIndent;
 using formulon::c_api::parts::kMaxTextRotation;
 using formulon::c_api::parts::kVerticalTextRotation;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
 using formulon::c_api::parts::set_last_error;
@@ -111,8 +112,8 @@ fm_status_t check_set_enum(fm_patch_op_t op, std::int64_t value, std::int64_t ma
   return patch_op_is_set(op) ? check_enum_domain(value, 0, max, field) : 0;
 }
 
-fm_status_t check_set_color(fm_patch_op_t op, const fm_color_t& color, const char* field) {
-  return patch_op_is_set(op) ? check_color_kind(color, field) : 0;
+fm_status_t check_set_color(fm_patch_op_t op, const fm_color_t& color, const std::string& path) {
+  return patch_op_is_set(op) ? check_color(color, path) : 0;
 }
 
 fm_status_t validate_font(const fm_font_patch_t& p) {
@@ -173,7 +174,7 @@ fm_status_t validate_font(const fm_font_patch_t& p) {
   if (auto rc = check_set_enum(p.scheme_op, p.scheme, FM_FONT_SCHEME_MINOR, "font.scheme"); rc != 0) {
     return rc;
   }
-  return check_set_color(p.color_op, p.color, "font.color.kind");
+  return check_set_color(p.color_op, p.color, "font.color");
 }
 
 // The `fm_fill_t` a gradient `SET` states: the caller's gradient fields, read as a gradient fill.
@@ -197,10 +198,10 @@ fm_status_t validate_fill(const fm_fill_patch_t& p) {
   if (auto rc = check_set_enum(p.pattern_op, p.pattern, FM_FILL_PATTERN_GRAY0625, "fill.pattern"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_color(p.foreground_op, p.foreground, "fill.foreground.kind"); rc != 0) {
+  if (auto rc = check_set_color(p.foreground_op, p.foreground, "fill.foreground"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_color(p.background_op, p.background, "fill.background.kind"); rc != 0) {
+  if (auto rc = check_set_color(p.background_op, p.background, "fill.background"); rc != 0) {
     return rc;
   }
   // The gradient itself is checked by `check_gradient`, which needs the range's fills.
@@ -210,14 +211,17 @@ fm_status_t validate_fill(const fm_fill_patch_t& p) {
   return 0;
 }
 
-fm_status_t validate_side(const fm_border_side_patch_t& p, const char* style_field, const char* color_field) {
-  if (auto rc = check_patch_ops({{p.style_op, style_field, false}, {p.color_op, color_field, false}}); rc != 0) {
+fm_status_t validate_side(const fm_border_side_patch_t& p, const std::string& path) {
+  const std::string style = member_path(path, "style");
+  const std::string color_kind = member_path(path, "color.kind");
+  if (auto rc = check_patch_ops({{p.style_op, style.c_str(), false}, {p.color_op, color_kind.c_str(), false}});
+      rc != 0) {
     return rc;
   }
-  if (auto rc = check_set_enum(p.style_op, p.style, FM_BORDER_STYLE_SLANT_DASH_DOT, style_field); rc != 0) {
+  if (auto rc = check_set_enum(p.style_op, p.style, FM_BORDER_STYLE_SLANT_DASH_DOT, style.c_str()); rc != 0) {
     return rc;
   }
-  return check_set_color(p.color_op, p.color, color_field);
+  return check_set_color(p.color_op, p.color, member_path(path, "color"));
 }
 
 fm_status_t validate_border(const fm_border_patch_t& p) {
@@ -226,19 +230,19 @@ fm_status_t validate_border(const fm_border_patch_t& p) {
       rc != 0) {
     return rc;
   }
-  if (auto rc = validate_side(p.left, "border.left.style", "border.left.color.kind"); rc != 0) {
+  if (auto rc = validate_side(p.left, "border.left"); rc != 0) {
     return rc;
   }
-  if (auto rc = validate_side(p.right, "border.right.style", "border.right.color.kind"); rc != 0) {
+  if (auto rc = validate_side(p.right, "border.right"); rc != 0) {
     return rc;
   }
-  if (auto rc = validate_side(p.top, "border.top.style", "border.top.color.kind"); rc != 0) {
+  if (auto rc = validate_side(p.top, "border.top"); rc != 0) {
     return rc;
   }
-  if (auto rc = validate_side(p.bottom, "border.bottom.style", "border.bottom.color.kind"); rc != 0) {
+  if (auto rc = validate_side(p.bottom, "border.bottom"); rc != 0) {
     return rc;
   }
-  return validate_side(p.diagonal, "border.diagonal.style", "border.diagonal.color.kind");
+  return validate_side(p.diagonal, "border.diagonal");
 }
 
 fm_status_t validate_alignment(const fm_alignment_patch_t& p) {

@@ -1,7 +1,6 @@
 //
 // C ABI - sheet tab colour: get and set `<sheetPr><tabColor>`.
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -15,11 +14,10 @@
 #include "sheet.h"
 #include "workbook.h"
 
-using formulon::c_api::parts::check_color_kind;
+using formulon::c_api::parts::check_color;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
-using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::load_or_create_root;
 using formulon::c_api::parts::SheetUse;
 
@@ -63,11 +61,8 @@ extern "C" fm_status_t fm_sheet_set_tab_color(fm_workbook_t* wb, size_t sheet_in
   }
   formulon::ColorSpec spec;
   if (color != nullptr) {
-    if (auto rc = check_color_kind(*color, "color.kind"); rc != 0) {
+    if (auto rc = check_color(*color, "color"); rc != 0) {
       return rc;
-    }
-    if (!std::isfinite(color->tint)) {
-      return invalid_argument("color.tint must be finite", "field=color.tint");
     }
     spec = formulon::c_api::parts::color_spec_from_c(*color);
   }

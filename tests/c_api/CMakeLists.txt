@@ -38,6 +38,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_chartsheet_own_settings_test.cpp
   formulon_c_clock_test.cpp
   formulon_c_collation_test.cpp
+  formulon_c_color_tint_finite_test.cpp
   formulon_c_date_serial_test.cpp
   formulon_c_display_text_test.cpp
   formulon_c_drawing_color_test.cpp

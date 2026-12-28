@@ -41,7 +41,7 @@ std::string border_key(const formulon::BorderRecord& value) {
 }
 
 /// Accepts a colour specification the caller's validator has already checked with
-/// `check_color_kind`; `out_argb` receives the record's legacy ARGB field.
+/// `check_color`; `out_argb` receives the record's legacy ARGB field.
 formulon::ColorSpec color_from_c(fm_color_t src, std::uint32_t* out_argb) {
   return color_spec_from_c(src, out_argb);
 }

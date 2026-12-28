@@ -323,7 +323,7 @@ fm_status_t check_font_enums(const fm_font_t& font, const std::string& path) {
   if (fm_status_t rc = check_enum_domain(font.scheme, 0, FM_FONT_SCHEME_MINOR, at("scheme").c_str()); rc != 0) {
     return rc;
   }
-  return check_color_kind(font.color, at("color.kind").c_str());
+  return check_color(font.color, at("color"));
 }
 
 fm_status_t validate(const fm_fill_t& fill, const std::string& path, const HeldFills& held) {
@@ -337,10 +337,10 @@ fm_status_t validate(const fm_fill_t& fill, const std::string& path, const HeldF
   }
   // A gradient fill carries its colours in the stops; the pattern colours do not exist on it.
   if (fill.has_gradient == 0) {
-    if (fm_status_t rc = check_color_kind(fill.foreground, at("foreground.kind").c_str()); rc != 0) {
+    if (fm_status_t rc = check_color(fill.foreground, at("foreground")); rc != 0) {
       return rc;
     }
-    return check_color_kind(fill.background, at("background.kind").c_str());
+    return check_color(fill.background, at("background"));
   }
   if (fill.gradient_stop_count > 0U && fill.gradient_stops == nullptr) {
     return null_field(at("gradient_stops"));
@@ -352,8 +352,8 @@ fm_status_t validate(const fm_fill_t& fill, const std::string& path, const HeldF
         formulon::limit_context("gradient_stops", fill.gradient_stop_count, formulon::kMaxGradientStops));
   }
   for (std::uint32_t i = 0; i < fill.gradient_stop_count; ++i) {
-    const std::string kind = member_path(element_path(at("gradient_stops"), i), "color.kind");
-    if (fm_status_t rc = check_color_kind(fill.gradient_stops[i].color, kind.c_str()); rc != 0) {
+    const std::string color = member_path(element_path(at("gradient_stops"), i), "color");
+    if (fm_status_t rc = check_color(fill.gradient_stops[i].color, color); rc != 0) {
       return rc;
     }
   }
@@ -397,7 +397,7 @@ fm_status_t validate(const fm_border_t& border, const std::string& path) {
         rc != 0) {
       return rc;
     }
-    if (fm_status_t rc = check_color_kind(side->color, member_path(at, "color.kind").c_str()); rc != 0) {
+    if (fm_status_t rc = check_color(side->color, member_path(at, "color")); rc != 0) {
       return rc;
     }
   }

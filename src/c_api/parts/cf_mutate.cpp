@@ -48,7 +48,7 @@ using formulon::c_api::BorrowedArrayArena;
 using formulon::c_api::BorrowedStringArena;
 using formulon::c_api::parts::cf_operator_from_c;
 using formulon::c_api::parts::cf_rule_member;
-using formulon::c_api::parts::check_color_kind;
+using formulon::c_api::parts::check_color;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
@@ -339,7 +339,7 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
 }
 
 // Inverse of `cf_color_to_c`: `FM_COLOR_KIND_NONE` is the literal colour with all
-// four channels zero. The kind is checked by `check_payload_colors`.
+// four channels zero. The colour is checked by `check_payload_colors`.
 formulon::cf::Color cf_color_from_c(const fm_color_t& src) {
   std::uint32_t argb = 0;
   const formulon::ColorSpec spec = color_spec_from_c(src, &argb);
@@ -356,14 +356,13 @@ formulon::cf::Color cf_color_from_c(const fm_color_t& src) {
   return out;
 }
 
-// Rejects a colour of the engaged payloads whose `kind` names no
-// `fm_color_kind_t`. The colour-scale array is scanned only in the shape
-// `copy_color_scale_payload` accepts.
+// Rejects a colour of the engaged payloads that `check_color` refuses. The
+// colour-scale array is scanned only in the shape `copy_color_scale_payload` accepts.
 fm_status_t check_payload_colors(const fm_cf_rule_t& rule, const std::string& path) {
   if (rule.color_scale_colors != nullptr && rule.color_scale_count >= 2U && rule.color_scale_count <= 3U) {
     for (std::uint32_t i = 0; i < rule.color_scale_count; ++i) {
-      const std::string kind = member_path(element_path(cf_rule_member(path, "color_scale_colors"), i), "kind");
-      if (auto rc = check_color_kind(rule.color_scale_colors[i], kind.c_str()); rc != 0) {
+      const std::string color = element_path(cf_rule_member(path, "color_scale_colors"), i);
+      if (auto rc = check_color(rule.color_scale_colors[i], color); rc != 0) {
         return rc;
       }
     }
@@ -378,7 +377,7 @@ fm_status_t check_payload_colors(const fm_cf_rule_t& rule, const std::string& pa
       {&rule.data_bar_negative_border, "data_bar_negative_border"},
       {&rule.data_bar_axis_color, "data_bar_axis_color"}};
   for (const auto& [color, member] : colors) {
-    if (auto rc = check_color_kind(*color, member_path(cf_rule_member(path, member), "kind").c_str()); rc != 0) {
+    if (auto rc = check_color(*color, cf_rule_member(path, member)); rc != 0) {
       return rc;
     }
   }

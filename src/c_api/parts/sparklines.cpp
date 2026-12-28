@@ -21,7 +21,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::begin_record;
-using formulon::c_api::parts::check_color_kind;
+using formulon::c_api::parts::check_color;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_ops;
@@ -91,9 +91,8 @@ io::SparklineGroup group_from_c(const fm_sparkline_group_t& g) {
   return out;
 }
 
-constexpr const char* kColorKindFields[] = {"color_series.kind",  "color_negative.kind", "color_axis.kind",
-                                            "color_markers.kind", "color_first.kind",    "color_last.kind",
-                                            "color_high.kind",    "color_low.kind"};
+constexpr const char* kColorFields[] = {"color_series", "color_negative", "color_axis", "color_markers",
+                                        "color_first",  "color_last",     "color_high", "color_low"};
 
 // A group always states how it draws empty cells, so `ABSENT` is not a value here.
 fm_status_t check_group_enums(const fm_sparkline_group_t& g, const std::string& path) {
@@ -105,7 +104,7 @@ fm_status_t check_group_enums(const fm_sparkline_group_t& g, const std::string& 
   const fm_color_t* const colors[] = {&g.color_series, &g.color_negative, &g.color_axis, &g.color_markers,
                                       &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
   for (std::size_t i = 0; i < std::size(colors); ++i) {
-    if (auto rc = check_color_kind(*colors[i], member_path(path, kColorKindFields[i]).c_str()); rc != 0) {
+    if (auto rc = check_color(*colors[i], member_path(path, kColorFields[i])); rc != 0) {
       return rc;
     }
   }
@@ -177,7 +176,7 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
                                           &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
   for (std::size_t i = 0; i < std::size(colors); ++i) {
     if (patch_op_is_set(colors[i].first)) {
-      if (auto rc = check_color_kind(*colors[i].second, kColorKindFields[i]); rc != 0) {
+      if (auto rc = check_color(*colors[i].second, kColorFields[i]); rc != 0) {
         return rc;
       }
       *targets[i] = color_spec_from_c(*colors[i].second);

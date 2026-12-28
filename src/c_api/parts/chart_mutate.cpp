@@ -69,8 +69,8 @@ formulon::ChartMarkerPatch read_marker(PatchReader& r, const fm_chart_marker_pat
   formulon::ChartMarkerPatch out;
   r.enum_optional(p.symbol_op, p.symbol, formulon::ChartMarkerSymbol::kDash, out.symbol, "marker.symbol");
   r.field(p.size_pt_op, p.size_pt, out.size, "marker.size_pt_op");
-  out.fill = read_fill(r, p.fill);
-  out.line = read_line(r, p.line);
+  out.fill = read_fill(r, p.fill, "marker.fill");
+  out.line = read_line(r, p.line, "marker.line");
   return out;
 }
 
@@ -155,8 +155,8 @@ formulon::ChartSeriesPatch read_series(PatchReader& r, const fm_chart_series_pat
   read_source(r, p.x_op, p.x, out.x, "x", "x_op", true);
   read_source(r, p.y_op, p.y, out.y, "y", "y_op", false);
   read_source(r, p.size_op, p.size, out.size, "size", "size_op", false);
-  out.fill = read_fill(r, p.fill);
-  out.line = read_line(r, p.line);
+  out.fill = read_fill(r, p.fill, "fill");
+  out.line = read_line(r, p.line, "line");
   r.field(p.marker_op, p.marker_op == FM_PATCH_OP_SET ? read_marker(r, p.marker) : formulon::ChartMarkerPatch{},
           out.marker, "marker_op");
   r.flag(p.smooth_op, p.smooth, out.smooth, "smooth_op");
@@ -545,10 +545,10 @@ extern "C" fm_status_t fm_sheet_update_chart_display(fm_workbook_t* wb, size_t s
   r.bool_field(patch->plot_visible_only_op, patch->plot_visible_only, model.plot_vis_only, "plot_visible_only");
   r.bool_field(patch->na_as_blank_op, patch->na_as_blank, model.na_as_blank, "na_as_blank");
   r.field(patch->style_op, patch->style, model.style, "style_op");
-  model.chart_area =
-      formulon::ChartAreaPaintPatch{read_fill(r, patch->chart_area.fill), read_line(r, patch->chart_area.line)};
-  model.plot_area =
-      formulon::ChartAreaPaintPatch{read_fill(r, patch->plot_area.fill), read_line(r, patch->plot_area.line)};
+  model.chart_area = formulon::ChartAreaPaintPatch{read_fill(r, patch->chart_area.fill, "chart_area.fill"),
+                                                   read_line(r, patch->chart_area.line, "chart_area.line")};
+  model.plot_area = formulon::ChartAreaPaintPatch{read_fill(r, patch->plot_area.fill, "plot_area.fill"),
+                                                  read_line(r, patch->plot_area.line, "plot_area.line")};
   if (r.status() != 0) {
     return r.status();
   }
@@ -579,8 +579,8 @@ extern "C" fm_status_t fm_sheet_update_chart_point(fm_workbook_t* wb, size_t she
   }
   PatchReader r;
   formulon::ChartPointPatch model;
-  model.fill = read_fill(r, patch->fill);
-  model.line = read_line(r, patch->line);
+  model.fill = read_fill(r, patch->fill, "fill");
+  model.line = read_line(r, patch->line, "line");
   r.field(patch->marker_op,
           patch->marker_op == FM_PATCH_OP_SET ? read_marker(r, patch->marker) : formulon::ChartMarkerPatch{},
           model.marker, "marker_op");

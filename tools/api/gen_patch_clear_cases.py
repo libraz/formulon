@@ -246,7 +246,7 @@ def c_cases(
                     if f"{child_key}_op" not in fields[child_c]:
                         raise _fail(f"{child}.{child_key} has no `{child_key}_op` in {child_c}")
                     child_ops.append(
-                        COp(f"offsetof({c}, {key}) + offsetof({child_c}, {child_key}_op)", f"{key}.{child_key}")
+                        COp(f"offsetof({c}, {key}) + offsetof({child_c}, {child_key}_op)", f"{prefix}{key}.{child_key}")
                     )
                 out.append(CCase(record, c, key, True, tuple(child_ops)))
                 continue

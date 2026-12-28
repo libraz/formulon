@@ -424,7 +424,8 @@ typedef struct {
    *  sparkline) carries it on any kind and draws it on all but none, auto and indexed 64, storing it as Excel does, a
    *  signed 16-bit fraction of 32767 truncated toward zero, so a set tint reads back quantised (0.5 reads back as
    *  16383/32767) and one that truncates to 0 reads back as 0. A chart or shape colour reads it only when `kind` is
-   *  theme; see the paragraph above for its 1e-5 quantisation. */
+   *  theme; see the paragraph above for its 1e-5 quantisation. Must be finite; a non-finite value is refused with
+   *  FM_STATUS_INVALID_ARGUMENT. */
   double tint;
   /** The colour as 0xAARRGGBB; meaningful when `kind` is RGB. */
   uint32_t argb;

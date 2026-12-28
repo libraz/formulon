@@ -75,15 +75,15 @@ FM_CLEAR_CASE(CfIconSetPatch, fm_cf_icon_set_patch_t, "show_value", 1,
 FM_CLEAR_CASE(CfIconSetPatch, fm_cf_icon_set_patch_t, "thresholds", 0,
               FM_CLEAR_OP(offsetof(fm_cf_icon_set_patch_t, thresholds_op), "icon_set.thresholds"))
 FM_CLEAR_CASE(ChartAreaPaintPatch, fm_chart_area_paint_patch_t, "fill", 1,
-              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, fill) + offsetof(fm_chart_fill_patch_t, color_op), "fill.color"),
-              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, fill) + offsetof(fm_chart_fill_patch_t, transparency_pct_op), "fill.transparency_pct"))
+              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, fill) + offsetof(fm_chart_fill_patch_t, color_op), "chart_area.fill.color"),
+              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, fill) + offsetof(fm_chart_fill_patch_t, transparency_pct_op), "chart_area.fill.transparency_pct"))
 FM_CLEAR_CASE(ChartAreaPaintPatch, fm_chart_area_paint_patch_t, "line", 1,
-              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, color_op), "line.color"),
-              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, dash_op), "line.dash"),
-              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, head_end_op), "line.head_end"),
-              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, tail_end_op), "line.tail_end"),
-              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, transparency_pct_op), "line.transparency_pct"),
-              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, width_pt_op), "line.width_pt"))
+              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, color_op), "chart_area.line.color"),
+              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, dash_op), "chart_area.line.dash"),
+              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, head_end_op), "chart_area.line.head_end"),
+              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, tail_end_op), "chart_area.line.tail_end"),
+              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, transparency_pct_op), "chart_area.line.transparency_pct"),
+              FM_CLEAR_OP(offsetof(fm_chart_area_paint_patch_t, line) + offsetof(fm_chart_line_patch_t, width_pt_op), "chart_area.line.width_pt"))
 FM_CLEAR_CASE(ChartAxisPatch, fm_chart_axis_patch_t, "crosses", 0,
               FM_CLEAR_OP(offsetof(fm_chart_axis_patch_t, crosses_op), "crosses"))
 FM_CLEAR_CASE(ChartAxisPatch, fm_chart_axis_patch_t, "crosses_at", 0,
@@ -175,15 +175,15 @@ FM_CLEAR_CASE(ChartLinePatch, fm_chart_line_patch_t, "transparency_pct", 1,
 FM_CLEAR_CASE(ChartLinePatch, fm_chart_line_patch_t, "width_pt", 1,
               FM_CLEAR_OP(offsetof(fm_chart_line_patch_t, width_pt_op), "line.width_pt"))
 FM_CLEAR_CASE(ChartMarkerPatch, fm_chart_marker_patch_t, "fill", 1,
-              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, fill) + offsetof(fm_chart_fill_patch_t, color_op), "fill.color"),
-              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, fill) + offsetof(fm_chart_fill_patch_t, transparency_pct_op), "fill.transparency_pct"))
+              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, fill) + offsetof(fm_chart_fill_patch_t, color_op), "marker.fill.color"),
+              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, fill) + offsetof(fm_chart_fill_patch_t, transparency_pct_op), "marker.fill.transparency_pct"))
 FM_CLEAR_CASE(ChartMarkerPatch, fm_chart_marker_patch_t, "line", 1,
-              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, color_op), "line.color"),
-              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, dash_op), "line.dash"),
-              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, head_end_op), "line.head_end"),
-              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, tail_end_op), "line.tail_end"),
-              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, transparency_pct_op), "line.transparency_pct"),
-              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, width_pt_op), "line.width_pt"))
+              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, color_op), "marker.line.color"),
+              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, dash_op), "marker.line.dash"),
+              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, head_end_op), "marker.line.head_end"),
+              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, tail_end_op), "marker.line.tail_end"),
+              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, transparency_pct_op), "marker.line.transparency_pct"),
+              FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, line) + offsetof(fm_chart_line_patch_t, width_pt_op), "marker.line.width_pt"))
 FM_CLEAR_CASE(ChartMarkerPatch, fm_chart_marker_patch_t, "size_pt", 1,
               FM_CLEAR_OP(offsetof(fm_chart_marker_patch_t, size_pt_op), "marker.size_pt"))
 FM_CLEAR_CASE(ChartMarkerPatch, fm_chart_marker_patch_t, "symbol", 0,

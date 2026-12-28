@@ -658,8 +658,16 @@ fm_status_t check_enum_domain(std::int64_t value, std::int64_t min, std::int64_t
       std::string(field) + "=" + std::to_string(value) + " min=" + std::to_string(min) + " max=" + std::to_string(max));
 }
 
-fm_status_t check_color_kind(const fm_color_t& color, const char* field) {
-  return check_enum_domain(color.kind, FM_COLOR_KIND_NONE, FM_COLOR_KIND_AUTO, field);
+fm_status_t check_color(const fm_color_t& color, const std::string& path) {
+  const std::string kind = member_path(path, "kind");
+  if (auto rc = check_enum_domain(color.kind, FM_COLOR_KIND_NONE, FM_COLOR_KIND_AUTO, kind.c_str()); rc != 0) {
+    return rc;
+  }
+  return check_color_tint(color, path);
+}
+
+fm_status_t check_color_tint(const fm_color_t& color, const std::string& path) {
+  return check_finite(color.tint, member_path(path, "tint").c_str());
 }
 
 fm_status_t check_flag(std::int32_t value, const char* field) {

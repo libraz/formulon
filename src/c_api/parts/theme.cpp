@@ -24,9 +24,8 @@
 
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_cell_coord;
-using formulon::c_api::parts::check_color_kind;
+using formulon::c_api::parts::check_color;
 using formulon::c_api::parts::check_enum_domain;
-using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -332,7 +331,7 @@ extern "C" fm_status_t fm_workbook_resolve_color(const fm_workbook_t* wb, const 
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_color_kind(*spec, "spec.kind"); rc != 0) {
+  if (auto rc = check_color(*spec, "spec"); rc != 0) {
     return rc;
   }
   formulon::ColorSpec model;
@@ -340,9 +339,6 @@ extern "C" fm_status_t fm_workbook_resolve_color(const fm_workbook_t* wb, const 
   model.rgb = spec->argb;
   model.theme = spec->theme;
   model.indexed = spec->indexed;
-  if (auto rc = check_finite(spec->tint, "spec.tint"); rc != 0) {
-    return rc;
-  }
   model.tint = formulon::quantize_tint(spec->tint);
   const formulon::ResolvedColor resolved =
       formulon::resolve_color(wb->workbook(), model, static_cast<formulon::ColorContext>(context));

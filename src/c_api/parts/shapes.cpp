@@ -27,6 +27,7 @@ using formulon::c_api::parts::apply_placement_extras;
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::chart_fill_to_c;
 using formulon::c_api::parts::chart_line_to_c;
+using formulon::c_api::parts::check_color_tint;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_patch_op;
@@ -239,8 +240,8 @@ fm_status_t to_spec(const fm_shape_patch_t& p, const std::string& path, formulon
     return rc;
   }
   PatchReader r(path);
-  spec.paint_fill = read_fill(r, p.fill);
-  spec.paint_line = read_line(r, p.line);
+  spec.paint_fill = read_fill(r, p.fill, "fill");
+  spec.paint_line = read_line(r, p.line, "line");
   if (r.status() != 0) {
     return r.status();
   }
@@ -305,6 +306,10 @@ fm_status_t fill_patch_of(const fm_chart_fill_t& f, const std::string& path, fm_
   if (auto rc = check_flag(f.none, at("none").c_str()); rc != 0) {
     return rc;
   }
+  // An omitted colour is not read below, so its tint is checked here.
+  if (auto rc = check_color_tint(f.color.base, at("color.base")); rc != 0) {
+    return rc;
+  }
   out = fm_chart_fill_patch_t{};
   if (f.color.base.kind != FM_COLOR_KIND_NONE || f.color.transform_count != 0U) {
     out.color_op = FM_PATCH_OP_SET;
@@ -337,6 +342,9 @@ fm_status_t line_patch_of(const fm_chart_line_t& l, const std::string& path, fm_
     if (auto rc = check_flag(value, at(member).c_str()); rc != 0) {
       return rc;
     }
+  }
+  if (auto rc = check_color_tint(l.color.base, at("color.base")); rc != 0) {
+    return rc;
   }
   out = fm_chart_line_patch_t{};
   if (l.color.base.kind != FM_COLOR_KIND_NONE || l.color.transform_count != 0U) {
@@ -547,6 +555,10 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
   fields.text_inset_right_pt = spec->text_inset_right_pt;
   fields.text_inset_bottom_pt = spec->text_inset_bottom_pt;
   fields.font_size_pt = spec->font_size_pt;
+  // An omitted font colour is not read below, so its tint is checked here.
+  if (auto rc = check_color_tint(spec->font_color.base, "spec.font_color.base"); rc != 0) {
+    return rc;
+  }
   if (spec->font_color.base.kind != FM_COLOR_KIND_NONE || spec->font_color.transform_count != 0U) {
     fields.font_color_op = FM_PATCH_OP_SET;
     fields.font_color = spec->font_color;

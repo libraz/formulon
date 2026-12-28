@@ -137,6 +137,9 @@ class PatchReader {
   void color_field(std::int32_t op, const fm_color_t& value, ChartPatchField<formulon::ColorSpec>& out,
                    const char* name) {
     if (op == FM_PATCH_OP_SET) {
+      if (!tint_ok(value, rooted(name))) {
+        return;
+      }
       if (const char* why = color_spec_problem(value); why != nullptr) {
         fail(name, why);
         return;
@@ -198,6 +201,14 @@ class PatchReader {
     optional(op, from_c(value), out, name);
   }
 
+  /// Records the `check_color_tint` refusal of the colour at `path`; true while no failure is recorded.
+  bool tint_ok(const fm_color_t& value, const std::string& path) {
+    if (rc_ == 0) {
+      rc_ = check_color_tint(value, path);
+    }
+    return rc_ == 0;
+  }
+
   bool enum_ok(std::int64_t value, std::int64_t min, std::int64_t max, const char* name) {
     if (rc_ == 0) {
       rc_ = check_enum_domain(value, min, max, rooted(name).c_str());
@@ -254,6 +265,9 @@ class PatchReader {
 inline formulon::DrawingColor drawing_color_from_c(PatchReader& r, const fm_drawing_color_t& value,
                                                    const std::string& name) {
   formulon::DrawingColor out;
+  if (!r.tint_ok(value.base, member_path(r.rooted(name), "base"))) {
+    return out;
+  }
   if (const char* why = color_spec_problem(value.base); why != nullptr) {
     r.fail(name.c_str(), why);
     return out;
@@ -374,25 +388,25 @@ fm_chart_line_t chart_line_to_c(const formulon::ChartLine& l, Sink& sink) {
   return out;
 }
 
-/// A C fill patch as the model's; shared by the chart and shape edits.
-inline formulon::ChartFillPatch read_fill(PatchReader& r, const fm_chart_fill_patch_t& p) {
+/// A C fill patch as the model's; shared by the chart and shape edits. `at` is the fill's path in the patch.
+inline formulon::ChartFillPatch read_fill(PatchReader& r, const fm_chart_fill_patch_t& p, const std::string& at) {
   formulon::ChartFillPatch out;
-  r.drawing_color_field(p.color_op, p.color, out.color, "fill.color_op");
-  r.field(p.transparency_pct_op, p.transparency_pct, out.transparency_pct, "fill.transparency_pct_op");
-  r.flag(p.none_op, p.none, out.none, "fill.none_op");
+  r.drawing_color_field(p.color_op, p.color, out.color, (at + ".color_op").c_str());
+  r.field(p.transparency_pct_op, p.transparency_pct, out.transparency_pct, (at + ".transparency_pct_op").c_str());
+  r.flag(p.none_op, p.none, out.none, (at + ".none_op").c_str());
   return out;
 }
 
-/// A C outline patch as the model's; shared by the chart and shape edits.
-inline formulon::ChartLinePatch read_line(PatchReader& r, const fm_chart_line_patch_t& p) {
+/// A C outline patch as the model's; shared by the chart and shape edits. `at` is the line's path in the patch.
+inline formulon::ChartLinePatch read_line(PatchReader& r, const fm_chart_line_patch_t& p, const std::string& at) {
   formulon::ChartLinePatch out;
-  r.drawing_color_field(p.color_op, p.color, out.color, "line.color_op");
-  r.field(p.transparency_pct_op, p.transparency_pct, out.transparency_pct, "line.transparency_pct_op");
-  r.field(p.width_pt_op, p.width_pt, out.width_pt, "line.width_pt_op");
-  r.enum_field(p.dash_op, p.dash, formulon::ChartLineDash::kSysDashDotDot, out.dash, "line.dash");
-  r.line_end_field(p.head_end_op, p.head_end, out.head_end, "line.head_end_op");
-  r.line_end_field(p.tail_end_op, p.tail_end, out.tail_end, "line.tail_end_op");
-  r.flag(p.none_op, p.none, out.none, "line.none_op");
+  r.drawing_color_field(p.color_op, p.color, out.color, (at + ".color_op").c_str());
+  r.field(p.transparency_pct_op, p.transparency_pct, out.transparency_pct, (at + ".transparency_pct_op").c_str());
+  r.field(p.width_pt_op, p.width_pt, out.width_pt, (at + ".width_pt_op").c_str());
+  r.enum_field(p.dash_op, p.dash, formulon::ChartLineDash::kSysDashDotDot, out.dash, (at + ".dash").c_str());
+  r.line_end_field(p.head_end_op, p.head_end, out.head_end, (at + ".head_end_op").c_str());
+  r.line_end_field(p.tail_end_op, p.tail_end, out.tail_end, (at + ".tail_end_op").c_str());
+  r.flag(p.none_op, p.none, out.none, (at + ".none_op").c_str());
   return out;
 }
 
