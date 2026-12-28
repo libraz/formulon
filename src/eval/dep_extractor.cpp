@@ -584,16 +584,24 @@ void leave_defined_name_body(WalkState& state, DefinedNameFrame& frame) {
   state.env = frame.saved_env;
 }
 
+/// Calls `fn` with `def`'s body between `enter_defined_name_body` and
+/// `leave_defined_name_body`, which must stay paired; not at all when there is
+/// no body to enter.
+template <typename Fn>
+void with_defined_name_body(const DefinedName& def, WalkState& state, const Fn& fn) {
+  DefinedNameFrame frame;
+  if (const parser::AstNode* body = enter_defined_name_body(def, state, frame)) {
+    fn(*body);
+    leave_defined_name_body(state, frame);
+  }
+}
+
 // Walks a defined name's body as a value read, recursing into it through the shared `walk()`.
 void expand_defined_name(const DefinedName& def, WalkState& state) {
   if (!take_body(&def, state)) {
     return;
   }
-  DefinedNameFrame frame;
-  if (const parser::AstNode* body = enter_defined_name_body(def, state, frame)) {
-    walk(*body, state);
-    leave_defined_name_body(state, frame);
-  }
+  with_defined_name_body(def, state, [&state](const parser::AstNode& body) { walk(body, state); });
 }
 
 BoundArg bind_arg(const parser::AstNode& expr, WalkState& state);
@@ -680,11 +688,7 @@ void resolve_named_lambdas(const DefinedName& def, LambdaResolution& run) {
   if (!run.take_body(&def)) {
     return;
   }
-  DefinedNameFrame frame;
-  if (const parser::AstNode* body = enter_defined_name_body(def, run.state, frame)) {
-    resolve_lambdas(*body, run);
-    leave_defined_name_body(run.state, frame);
-  }
+  with_defined_name_body(def, run.state, [&run](const parser::AstNode& body) { resolve_lambdas(body, run); });
 }
 
 // Binds the next call's arguments to `lambda`'s parameters and resolves the body for the calls after it; the last
@@ -711,6 +715,17 @@ void resolve_called_lambda(const parser::AstNode& lambda, LambdaResolution& run)
   close_lambda(outer, state);
 }
 
+// What a call binds to each parameter, read in the caller's scope.
+template <typename ArgAt>
+DeferredArgs argument_footprints(std::uint32_t arity, ArgAt arg_at, WalkState& state) {
+  DeferredArgs out;
+  out.reserve(arity);
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    out.push_back(bind_arg(arg_at(i), state));
+  }
+  return out;
+}
+
 // The arguments of `call`, whose `arg_at` gives each, bound in the current environment.
 template <typename ArgAt>
 const DeferredArgs& call_arg_list(const parser::AstNode& call, std::uint32_t arity, ArgAt arg_at,
@@ -723,10 +738,7 @@ const DeferredArgs& call_arg_list(const parser::AstNode& call, std::uint32_t ari
   }
   LambdaResolution::ArgList& list =
       run.arg_lists.emplace_back(LambdaResolution::ArgList{&call, state.env, state.name_scope_sheet_id, {}});
-  list.args.reserve(arity);
-  for (std::uint32_t i = 0; i < arity; ++i) {
-    list.args.push_back(bind_arg(arg_at(i), state));
-  }
+  list.args = argument_footprints(arity, arg_at, state);
   return list.args;
 }
 
@@ -949,15 +961,23 @@ void walk_structured_ref(const parser::AstNode& node, WalkState& state) {
   }
 }
 
+// Sets `out`'s sheet from two operands; false when both are qualified and disagree.
+bool join_footprint_sheets(const Footprint& a, const Footprint& b, Footprint& out) {
+  if (a.sheet_explicit && b.sheet_explicit && a.sheet_id != b.sheet_id) {
+    return false;
+  }
+  out.sheet_explicit = a.sheet_explicit || b.sheet_explicit;
+  out.sheet_id = a.sheet_explicit ? a.sheet_id : b.sheet_id;
+  return true;
+}
+
 // Unions two footprints the way `:` composes its endpoints: two qualified
 // sheets must agree, and a bare side takes the other side's sheet.
 std::optional<Footprint> union_footprints(const Footprint& a, const Footprint& b) {
-  if (a.sheet_explicit && b.sheet_explicit && a.sheet_id != b.sheet_id) {
+  Footprint out;
+  if (!join_footprint_sheets(a, b, out)) {
     return std::nullopt;
   }
-  Footprint out;
-  out.sheet_explicit = a.sheet_explicit || b.sheet_explicit;
-  out.sheet_id = a.sheet_explicit ? a.sheet_id : b.sheet_id;
   out.rect.row_first = std::min(a.rect.row_first, b.rect.row_first);
   out.rect.row_last = std::max(a.rect.row_last, b.rect.row_last);
   out.rect.col_first = std::min(a.rect.col_first, b.rect.col_first);
@@ -968,12 +988,10 @@ std::optional<Footprint> union_footprints(const Footprint& a, const Footprint& b
 
 // The rectangle common to two footprints, as ` ` intersects its operands; nothing when they do not overlap.
 std::optional<Footprint> intersect_footprints(const Footprint& a, const Footprint& b) {
-  if (a.sheet_explicit && b.sheet_explicit && a.sheet_id != b.sheet_id) {
+  Footprint out;
+  if (!join_footprint_sheets(a, b, out)) {
     return std::nullopt;
   }
-  Footprint out;
-  out.sheet_explicit = a.sheet_explicit || b.sheet_explicit;
-  out.sheet_id = a.sheet_explicit ? a.sheet_id : b.sheet_id;
   out.rect.row_first = std::max(a.rect.row_first, b.rect.row_first);
   out.rect.row_last = std::min(a.rect.row_last, b.rect.row_last);
   out.rect.col_first = std::max(a.rect.col_first, b.rect.col_first);
@@ -1061,17 +1079,6 @@ std::optional<Footprint> called_footprint(const DeferredArgs& params, WalkState&
     state.footprint_reentered = true;
   }
   return fold.acc;
-}
-
-// What a call binds to each parameter, read in the caller's scope.
-template <typename ArgAt>
-DeferredArgs argument_footprints(std::uint32_t arity, ArgAt arg_at, WalkState& state) {
-  DeferredArgs out;
-  out.reserve(arity);
-  for (std::uint32_t i = 0; i < arity; ++i) {
-    out.push_back(bind_arg(arg_at(i), state));
-  }
-  return out;
 }
 
 // The footprint of a reference-returning call: the union over every argument
@@ -1174,11 +1181,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
         return std::nullopt;
       }
       std::optional<Footprint> out;
-      DefinedNameFrame frame;
-      if (const parser::AstNode* body = enter_defined_name_body(*def, state, frame)) {
-        out = reference_footprint(*body, state);
-        leave_defined_name_body(state, frame);
-      }
+      with_defined_name_body(*def, state, [&](const parser::AstNode& body) { out = reference_footprint(body, state); });
       return out;
     }
 
@@ -1328,11 +1331,8 @@ bool is_static_reference(const parser::AstNode& node, WalkState& state) {
         return false;
       }
       bool is_static = false;
-      DefinedNameFrame frame;
-      if (const parser::AstNode* body = enter_defined_name_body(*def, state, frame)) {
-        is_static = is_static_reference(*body, state);
-        leave_defined_name_body(state, frame);
-      }
+      with_defined_name_body(*def, state,
+                             [&](const parser::AstNode& body) { is_static = is_static_reference(body, state); });
       return is_static;
     }
     default:
@@ -1779,10 +1779,8 @@ void walk_lambda_call(const parser::AstNode& node, WalkState& state) {
     }
     return;
   }
-  DeferredArgs deferred(arity);
-  for (std::uint32_t i = 0; i < arity; ++i) {
-    deferred[i] = bind_arg(node.as_lambda_call_arg(i), state);
-  }
+  const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_lambda_call_arg(i); };
+  const DeferredArgs deferred = argument_footprints(arity, arg_at, state);
   // A directly-invoked LAMBDA's body is walked as invoked below; any other callee is evaluated first: a name, a
   // nested call (currying, `LAMBDA(x, LAMBDA(y, x+y))(3)(4)`) or a LET. `(f)(5)` calls what the name denotes, a
   // LET or LAMBDA binding first, as `f(5)` does.
