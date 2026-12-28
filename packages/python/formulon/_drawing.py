@@ -212,6 +212,13 @@ def _removed(object_id: int) -> FormulonError:
     )
 
 
+def _no_axis(axis_id: int) -> FormulonError:
+    """The error an axis edit raises when the chart has no axis of id ``axis_id``."""
+    return FormulonError(
+        StatusCode.NOT_FOUND, _argument_message("axis", "names no axis; address an axis by its kind"), f"axis={axis_id}"
+    )
+
+
 def _raw_kind(sheet: Sheet, object_id: int) -> Optional[int]:
     """The raw kind of drawing object ``object_id`` of ``sheet``, or ``None`` when its drawing has none."""
     return sheet._workbook._lookup(
@@ -844,7 +851,7 @@ class Chart(_Snapshotable):
 
         Raises:
           TypeError: when an argument other than those five is ``None``, or ``axis`` has the wrong type.
-          NotFoundError: when the plot group has no axis of the kind ``axis`` names.
+          NotFoundError: when no axis has the id ``axis``, or the plot group has no axis of the kind ``axis`` names.
         """
         patch = _given(dict(locals()), ChartAxisPatch, _CLEARABLE_AXIS_NAMES)
         if isinstance(axis, int) and not isinstance(axis, (bool, ChartAxisKind)):
@@ -856,16 +863,14 @@ class Chart(_Snapshotable):
             ptr = scope.struct_array(S.CHART_AXIS_PATCH, 1)
             fields = _encode_axis_patch(patch, scope)
             S.CHART_AXIS_PATCH.pack(LIB, ptr, fields)
+            if not 0 <= axis_id < 1 << 32:
+                raise _no_axis(int(axis_id))
             try:
-                _check(LIB.fm_sheet_update_chart_axis(h, sheet, object_id, _uint(axis_id, "axis_id"), ptr))
+                _check(LIB.fm_sheet_update_chart_axis(h, sheet, object_id, _uint(axis_id, "axis"), ptr))
             except FormulonError as error:
                 if error.code != StatusCode.NOT_FOUND:
                     raise
-                raise FormulonError(
-                    StatusCode.NOT_FOUND,
-                    _argument_message("axis", "names no axis; address an axis by its kind"),
-                    f"axis={int(axis_id)}",
-                ) from None
+                raise _no_axis(int(axis_id)) from None
 
     def update_display(
         self,

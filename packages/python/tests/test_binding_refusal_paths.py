@@ -14,6 +14,7 @@ from formulon import (
     ChartPlotType,
     IndexOutOfRangeError,
     InvalidArgumentError,
+    NotFoundError,
     ShapeInput,
     Workbook,
 )
@@ -113,6 +114,18 @@ class IdArrayTests(unittest.TestCase):
             for expected, call in rows:
                 with self.subTest(expected=expected):
                     self.assertEqual(_raised(TypeError, call), expected)
+
+
+class ChartAxisTests(unittest.TestCase):
+    def test_an_axis_id_outside_the_id_range_names_no_axis(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            for axis in (-1, 2**32, 2**64):
+                with self.subTest(axis=axis):
+                    self.assertEqual(
+                        _raised(NotFoundError, lambda axis=axis: chart.update_axis(axis, visible=True)),
+                        "Chart.update_axis axis names no axis; address an axis by its kind",
+                    )
 
 
 class CfFormulaAnchorTests(unittest.TestCase):
