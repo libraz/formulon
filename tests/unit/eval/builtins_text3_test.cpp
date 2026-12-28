@@ -845,7 +845,8 @@ TEST(BuiltinsText3OmittedArgs, DollarOmittedDecimalsIsZero) {
   ExpectTextResult(EvalSource("=USDOLLAR(1234.567,)"), "$1,235", "USDOLLAR omitted decimals");
   const Value zero = EvalSource("=DOLLAR(1234.567,0)");
   ASSERT_TRUE(zero.is_text());
-  ExpectTextResult(EvalSource("=DOLLAR(1234.567,)"), std::string(zero.as_text()), "DOLLAR omitted decimals");
+  const std::string expected(zero.as_text());
+  ExpectTextResult(EvalSource("=DOLLAR(1234.567,)"), expected, "DOLLAR omitted decimals");
 }
 
 TEST(BuiltinsText3OmittedArgs, FixedBlankReferenceDecimalsIsZero) {
