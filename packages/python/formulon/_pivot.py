@@ -74,6 +74,7 @@ from ._workbook import (
     _decode_cell_rect_at,
     _decode_pivot_filter_operand,
     _encode_pivot_filter_operands,
+    _enum,
     _install_workbook_locks,
     _nullable_enum,
     _pack_pivot_date_group,
@@ -315,11 +316,11 @@ class Pivot(_NoCopy):
                             row=d["row"],
                             col=d["col"],
                             value=to_native(value),
-                            kind=PivotCellKind(d["kind"]),
+                            kind=_enum(PivotCellKind, d["kind"]),
                             depth=d["depth"],
                             field_name=LIB.read_optional_cstr(d["field_name"]),
                             number_format=LIB.read_optional_cstr(d["number_format"]),
-                            expansion=None if d["expansion"] == -1 else PivotCellExpansion(d["expansion"]),
+                            expansion=None if d["expansion"] == -1 else _enum(PivotCellExpansion, d["expansion"]),
                         )
                     )
                 return PivotLayout(range=rect, cells=cells)
@@ -504,7 +505,7 @@ class Pivot(_NoCopy):
                     out,
                 )
             )
-            return PivotReportLayout(LIB.read_i32(out))
+            return _enum(PivotReportLayout, LIB.read_i32(out))
 
     def set_report_layout(self, layout: PivotReportLayout) -> None:
         """Set the pivot's compact, tabular, or outline report layout.
@@ -798,11 +799,11 @@ class Pivot(_NoCopy):
             return PivotField(
                 source_name=LIB.read_cstr(d["source_name"]),
                 custom_name=LIB.read_cstr(d["custom_name"]) or None,
-                axis=PivotAxis(d["axis"]) if d["axis"] >= 0 else None,
+                axis=_enum(PivotAxis, d["axis"]) if d["axis"] >= 0 else None,
                 subtotal_top=S.tristate_flag(d["subtotal_top"]),
                 number_format=LIB.read_cstr(d["number_format"]) or None,
                 cache_field_index=d["cache_field_index"] if d["has_cache_field_index"] else None,
-                sort_order=PivotSortOrder(d["sort_order"]),
+                sort_order=_enum(PivotSortOrder, d["sort_order"]),
                 sort_by_field=LIB.read_cstr(d["sort_by_field"]) or None,
                 group_base_index=d["group_base_index"] if d["has_group_base_index"] else None,
                 default_subtotal=d["default_subtotal"] != 0,
@@ -1037,8 +1038,8 @@ class Pivot(_NoCopy):
             d = S.PIVOT_DATE_GROUP.unpack(LIB, ptr)
         date1904 = self._sheet._workbook.get_date1904()
         return PivotDateGroup(
-            periods=PivotDatePeriod(d["periods"]),
-            calendar=PivotCalendar(d["calendar"]),
+            periods=_enum(PivotDatePeriod, d["periods"]),
+            calendar=_enum(PivotCalendar, d["calendar"]),
             interval_days=d["interval_days"],
             start=serial_datetime(d["start"], date1904=date1904),
             end=serial_datetime(d["end"], date1904=date1904),
@@ -1485,9 +1486,9 @@ class Pivot(_NoCopy):
             return PivotDataField(
                 name=LIB.read_cstr(d["name"]),
                 field_index=d["field_index"],
-                aggregation=PivotAggregation(d["aggregation"]),
+                aggregation=_enum(PivotAggregation, d["aggregation"]),
                 number_format=LIB.read_cstr(d["number_format"]) or None,
-                show_as=PivotShowValuesAs(d["show_as"]),
+                show_as=_enum(PivotShowValuesAs, d["show_as"]),
                 show_as_base_field=d["show_as_base_field"] if d["has_show_as_base_field"] else None,
                 show_as_base_item=d["show_as_base_item"] if d["has_show_as_base_item"] else None,
             )
@@ -1686,7 +1687,7 @@ class Pivot(_NoCopy):
             d = S.PIVOT_FILTER_SPEC.unpack(LIB, ptr)
             return PivotFilter(
                 field_index=d["field_index"],
-                kind=PivotFilterKind(d["kind"]),
+                kind=_enum(PivotFilterKind, d["kind"]),
                 value=_decode_pivot_filter_operand(d, "value"),
                 value_high=_decode_pivot_filter_operand(d, "value_high"),
                 data_field_index=d["data_field_index"],

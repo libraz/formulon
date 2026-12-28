@@ -54,7 +54,7 @@ from ._patch_codec import _PATCH_CLEAR, _PATCH_SET, _encode_clearable_patch
 def _read_image_info(ptr: int) -> ImageInfo:
     """Decode an image info struct."""
     d = S.IMAGE_INFO.unpack(LIB, ptr)
-    return ImageInfo(format=ImageFormat(d["format"]), width_px=d["width_px"], height_px=d["height_px"])
+    return ImageInfo(format=_enum(ImageFormat, d["format"]), width_px=d["width_px"], height_px=d["height_px"])
 
 
 _ANCHOR_FIELDS = (

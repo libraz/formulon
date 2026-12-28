@@ -3410,7 +3410,7 @@ class Workbook(_NoCopy):
         with _ArgScope() as scope:
             out = scope.out_ptr()
             _check(LIB.fm_workbook_get_calc_mode(h, out))
-            return CalcMode(LIB.read_i32(out))
+            return _enum(CalcMode, LIB.read_i32(out))
 
     def set_calc_mode(self, mode: CalcMode) -> None:
         """Set the workbook's calc mode (see :class:`CalcMode`).
@@ -3447,7 +3447,7 @@ class Workbook(_NoCopy):
         with _ArgScope() as scope:
             out = scope.out_ptr()
             _check(LIB.fm_workbook_get_compatibility_version(h, out))
-            return CompatibilityVersion(LIB.read_i32(out))
+            return _enum(CompatibilityVersion, LIB.read_i32(out))
 
     def set_compatibility_version(self, version: CompatibilityVersion) -> None:
         """Set the Compatibility Version (see :class:`CompatibilityVersion`).
@@ -3507,7 +3507,7 @@ class Workbook(_NoCopy):
         with _ArgScope() as scope:
             out = scope.out_ptr()
             _check(LIB.fm_workbook_get_ref_mode(h, out))
-            return RefMode(LIB.read_i32(out))
+            return _enum(RefMode, LIB.read_i32(out))
 
     def set_ref_mode(self, mode: RefMode) -> None:
         """Set ``<calcPr refMode>``."""
@@ -4104,7 +4104,7 @@ class Workbook(_NoCopy):
             _write_value_input(value, value_ptr, scope, path="value")
             fmt_ptr = scope.cstr(number_format, path="number_format")
             _check(LIB.fm_workbook_format_value(h, value_ptr, fmt_ptr, text_ptr, status_ptr))
-            return DisplayText(LIB.read_cstr(LIB.read_u32(text_ptr)), DisplayStatus(LIB.read_i32(status_ptr)))
+            return DisplayText(LIB.read_cstr(LIB.read_u32(text_ptr)), _enum(DisplayStatus, LIB.read_i32(status_ptr)))
 
     # -- Print settings: raw XML -------------------------------------------
     #
@@ -4420,7 +4420,7 @@ class Workbook(_NoCopy):
             source_ptr = scope.out_ptr()
             _check(LIB.fm_workbook_get_theme_colors(h, colors_ptr, source_ptr))
             return ThemeColors(
-                source=ThemeSource(LIB.read_i32(source_ptr)),
+                source=_enum(ThemeSource, LIB.read_i32(source_ptr)),
                 colors=[
                     Color(kind=ColorKind.RGB, argb=argb)
                     for argb in struct.unpack(
@@ -4624,7 +4624,7 @@ class Workbook(_NoCopy):
             res_ptr = scope.out_ptr()
             _pack_color(spec_ptr, spec, "spec")
             _check(LIB.fm_workbook_resolve_color(h, spec_ptr, _sint(context, "context"), argb_ptr, res_ptr))
-            return ResolvedColor(LIB.read_u32(argb_ptr), ColorResolution(LIB.read_i32(res_ptr)))
+            return ResolvedColor(LIB.read_u32(argb_ptr), _enum(ColorResolution, LIB.read_i32(res_ptr)))
 
     # -- Pivot caches ------------------------------------------------------
     def list_pivot_caches(self) -> List[PivotCache]:
@@ -4825,7 +4825,7 @@ class Workbook(_NoCopy):
                 part_path=LIB.read_cstr(d["part_path"]),
                 target=LIB.read_optional_cstr(d["target"]),
                 target_external=bool(d["target_external"]),
-                kind=ExternalLinkKind(d["kind"]),
+                kind=_enum(ExternalLinkKind, d["kind"]),
             )
 
 

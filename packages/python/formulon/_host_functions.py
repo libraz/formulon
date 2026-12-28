@@ -14,7 +14,7 @@ from enum import Enum, IntEnum
 from typing import Callable, Dict, List, Literal, Optional, Protocol, Sequence, Union
 
 from . import _structs as S
-from ._c import LIB, FormulonError, ValueKind, _call_message, _sint, _uint, fm_value_t_size
+from ._c import LIB, FormulonError, ValueKind, _call_message, _enum, _sint, _uint, fm_value_t_size
 from ._sheet import CellValueInput, _value_of_input
 from ._status import StatusCode
 from ._workbook import (
@@ -548,7 +548,7 @@ def _host_function_from(d: dict[str, int]) -> HostFunction:
             HostParam(
                 name=LIB.read_cstr(param["name"]),
                 description=LIB.read_optional_cstr(param["description"]),
-                kind=HostParamKind(param["kind"]),
+                kind=_enum(HostParamKind, param["kind"]),
                 optional=bool(param["optional"]),
             )
         )
@@ -560,7 +560,7 @@ def _host_function_from(d: dict[str, int]) -> HostFunction:
         min_arity=d["min_arity"],
         max_arity=d["max_arity"],
         recalc_always=bool(d["recalc_always"]),
-        mode=HostFunctionMode(d["mode"]),
+        mode=_enum(HostFunctionMode, d["mode"]),
     )
 
 

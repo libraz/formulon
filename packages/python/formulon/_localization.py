@@ -395,7 +395,7 @@ def get_locale_facts(profile_id: ProfileId) -> LocaleFacts:
             array_row_separator=LIB.read_cstr(d["array_row_separator"]),
             true_name=LIB.read_cstr(d["true_name"]),
             false_name=LIB.read_cstr(d["false_name"]),
-            date_order=LocaleDateOrder(d["date_order"]),
+            date_order=_enum(LocaleDateOrder, d["date_order"]),
             currency_symbol=LIB.read_cstr(d["currency_symbol"]),
             currency_suffix=d["currency_suffix"] != 0,
             currency_space=d["currency_space"] != 0,

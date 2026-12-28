@@ -15,7 +15,7 @@ from ._c import LIB, FormulonError, _argument_message, _NoCopy, _uint
 from ._cell_records import XfCell
 from ._coordinate_forms import _coordinate_form, _span_form
 from ._coordinates import CellAddress, CellRect
-from ._enums import ColorResolution, EffectiveStyleSource
+from ._enums import ColorResolution, EffectiveStyleSource, _enum
 from ._inputs import cell_rect
 from ._marshal import _ArgScope, _check, _pack_cell_rect_at, _read_cstr_out
 from ._status import StatusCode
@@ -380,19 +380,19 @@ class SheetOoxml(_NoCopy):
             border_res = struct.unpack("<5i", LIB.read_bytes(ptr + offsets["border_resolution"][1], 20))
             return EffectiveStyle(
                 xf_index=d["xf_index"],
-                source=EffectiveStyleSource(d["source"]),
+                source=_enum(EffectiveStyleSource, d["source"]),
                 font_index=d["font_index"],
                 fill_index=d["fill_index"],
                 border_index=d["border_index"],
-                font_color=ResolvedColor(d["font_argb"], ColorResolution(d["font_resolution"])),
+                font_color=ResolvedColor(d["font_argb"], _enum(ColorResolution, d["font_resolution"])),
                 fill_foreground=ResolvedColor(
-                    d["fill_foreground_argb"], ColorResolution(d["fill_foreground_resolution"])
+                    d["fill_foreground_argb"], _enum(ColorResolution, d["fill_foreground_resolution"])
                 ),
                 fill_background=ResolvedColor(
-                    d["fill_background_argb"], ColorResolution(d["fill_background_resolution"])
+                    d["fill_background_argb"], _enum(ColorResolution, d["fill_background_resolution"])
                 ),
                 borders=EffectiveBorders(
-                    *(ResolvedColor(a, ColorResolution(r)) for a, r in zip(border_argb, border_res))
+                    *(ResolvedColor(a, _enum(ColorResolution, r)) for a, r in zip(border_argb, border_res))
                 ),
                 protection=EffectiveProtection(locked=bool(d["locked"]), hidden=bool(d["hidden"])),
                 number_format=LIB.read_cstr(d["number_format"]),

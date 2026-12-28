@@ -134,6 +134,14 @@ def _call_label() -> str:
     return _public_call()[0]
 
 
+def _enum(cls, value: int):
+    """Wrap ``value`` in ``cls``, keeping the raw integer for a member the binding does not know."""
+    try:
+        return cls(value)
+    except ValueError:
+        return value
+
+
 def _argument_message(path: str, constraint: str) -> str:
     """``<Class>.<method> <path> <constraint>`` for the public call on the stack; the call is omitted when none."""
     assert path
@@ -605,10 +613,7 @@ class FormulonError(Exception):
         context: str = "",
         parse_error: Optional[ParseError] = None,
     ) -> None:
-        try:
-            self.code = StatusCode(int(code))
-        except ValueError:
-            self.code = int(code)
+        self.code = _enum(StatusCode, int(code))
         self.message = message
         self.context = context
         self.parse_error = parse_error
@@ -2006,7 +2011,7 @@ class _WasmInstance:
             return None
         raw = raw[4:]
         d = PARSE_ERROR.unpack_from(raw)
-        return ParseError(ParseErrorCode(d["code"]), d["start_cp"], d["end_cp"], d["line"], d["column_cp"])
+        return ParseError(_enum(ParseErrorCode, d["code"]), d["start_cp"], d["end_cp"], d["line"], d["column_cp"])
 
     def _parse_error_slot(self) -> threading.local:
         # Lazy for the same seam as `_export_wrappers`: tests build this

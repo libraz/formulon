@@ -10,7 +10,7 @@ import enum
 from enum import IntEnum, IntFlag
 from typing import Optional
 
-from ._c import _argument_message
+from ._c import _argument_message, _enum
 
 
 class TableTotalsRowFunction(IntEnum):
@@ -1252,14 +1252,6 @@ class ChartSourceKind(IntEnum):
     NONE = 0
     REF = 1
     LITERAL = 2
-
-
-def _enum(cls, value: int):
-    """Wrap ``value`` in ``cls``, keeping the raw integer for a member the binding does not know."""
-    try:
-        return cls(value)
-    except ValueError:
-        return value
 
 
 def _enum_or_none(cls, value: int):

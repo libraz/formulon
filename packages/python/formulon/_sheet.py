@@ -1258,7 +1258,7 @@ class Sheet(_NoCopy):
         with _ArgScope() as scope:
             out = scope.out_ptr()
             _check(LIB.fm_sheet_get_kind(h, _uint(sheet, "sheet_index", role="sheet"), out))
-            return SheetKind(LIB.read_i32(out))
+            return _enum(SheetKind, LIB.read_i32(out))
 
     def _index(self) -> int:
         self._workbook._require()
@@ -4717,7 +4717,7 @@ class Sheet(_NoCopy):
         return ValidationOutcome(
             valid=bool(d["valid"]),
             rule_id=LIB.read_cstr(d["rule_id"]) if has_rule else None,
-            error_style=ValidationErrorStyle(d["error_style"]) if has_rule else None,
+            error_style=_enum(ValidationErrorStyle, d["error_style"]) if has_rule else None,
         )
 
     def get_invalid_cells(self, *, cursor: Optional[int] = None, limit: Optional[int] = None) -> CellsInRange:
@@ -5784,7 +5784,7 @@ class Sheet(_NoCopy):
                     status_ptr,
                 )
             )
-            return DisplayText(LIB.read_cstr(LIB.read_u32(text_ptr)), DisplayStatus(LIB.read_i32(status_ptr)))
+            return DisplayText(LIB.read_cstr(LIB.read_u32(text_ptr)), _enum(DisplayStatus, LIB.read_i32(status_ptr)))
 
     # -- Sheet view / layout -----------------------------------------------
     def get_pagination(self) -> Pagination:
@@ -5913,7 +5913,7 @@ class Sheet(_NoCopy):
                 show_zeros=bool(d["show_zeros"]),
                 right_to_left=bool(d["right_to_left"]),
                 tab_selected=bool(d["tab_selected"]),
-                view_mode=SheetViewMode(d["view_mode"]),
+                view_mode=_enum(SheetViewMode, d["view_mode"]),
                 top_left=CellAddress(row=d["top_left_row"], col=d["top_left_col"]),
                 pane_top_left=CellAddress(row=d["pane_top_left_row"], col=d["pane_top_left_col"]),
                 split_x_twips=d["split_x_twips"],
@@ -6034,7 +6034,7 @@ class Sheet(_NoCopy):
         with _ArgScope() as scope:
             out = scope.out_ptr()
             _check(LIB.fm_sheet_get_visibility(h, _uint(sheet, "sheet_index", role="sheet"), out))
-            return SheetVisibility(LIB.read_i32(out))
+            return _enum(SheetVisibility, LIB.read_i32(out))
 
     def set_visibility(self, visibility: SheetVisibility) -> None:
         """Set the sheet's tab visibility.
@@ -6636,7 +6636,7 @@ class Sheet(_NoCopy):
             _check(LIB.fm_sheet_get_page_setup(h, _uint(sheet, "sheet_index", role="sheet"), ptr))
             d = S.PAGE_SETUP.unpack(LIB, ptr)
             return PageSetup(
-                orientation=PageOrientation(d["orientation"]) if d["has_orientation"] else None,
+                orientation=_enum(PageOrientation, d["orientation"]) if d["has_orientation"] else None,
                 paper_size=d["paper_size"],
                 scale_pct=d["scale_pct"],
                 fit_to_width=d["fit_to_width"],
