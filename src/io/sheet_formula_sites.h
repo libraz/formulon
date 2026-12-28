@@ -8,16 +8,13 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <type_traits>
 
-#include "cf/cf_rule_traits.h"
 #include "cf/cf_types.h"
-#include "io/sparkline_groups.h"
 #include "parser/ast.h"
 #include "sheet.h"
 #include "table.h"
 #include "utils/formula_text.h"
-#include "utils/index_sort.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -63,6 +60,10 @@ inline bool ValidationAddsOwnRange(const DataValidation& dv) {
   return dv.type != kListType || strip_formula_prefix(dv.formula1).substr(0, 1) != "\"";
 }
 
+/// The callback of `ForEachSheetFormula`; `ctx` is the pointer passed to the walk.
+using SheetFormulaVisit = void (*)(void* ctx, std::string_view text, SheetFormulaSite site,
+                                   const parser::AstNode* tree);
+
 /// Calls `visit(text, site, tree)` with the text (no leading `=`) of every
 /// formula a sheet part carries, in the order Excel numbers ExternSheet entries: cell
 /// formulas in row-major order, then each conditional-format rule's formulas
@@ -71,52 +72,17 @@ inline bool ValidationAddsOwnRange(const DataValidation& dv) {
 /// sheet's own range. `tree` is the cell's kept parse tree in a cell visit and
 /// null for every other visit. The name and ExternSheet tables are both built
 /// over this one walk, so every formula the sheet writer encodes finds its entries.
+void ForEachSheetFormula(const Sheet& sheet, SheetFormulaVisit visit, void* ctx);
+
+/// The walk above for a callable `visit(text, site, tree)`.
 template <typename Visit>
 void ForEachSheetFormula(const Sheet& sheet, Visit&& visit) {
-  std::vector<std::uint32_t> rows;
-  rows.reserve(sheet.rows().size());
-  for (const auto& kv : sheet.rows()) {
-    rows.push_back(kv.first);
-  }
-  sort_ascending(rows);
-  for (const std::uint32_t row : rows) {
-    for (const auto& [col, cell] : sheet.rows().at(row)) {
-      const std::string_view body = strip_formula_prefix(cell.formula_text);
-      if (!body.empty()) {
-        const bool legacy =
-            !cell.dynamic_array && cell.array_block_rows == 0U && sheet.spill_region_at_anchor(row, col) == nullptr;
-        const parser::AstNode* tree = cell.tree ? &cell.tree->root() : nullptr;
-        visit(body, legacy ? SheetFormulaSite::kLegacyCell : SheetFormulaSite::kCell, tree);
-      }
-    }
-  }
-  const auto visit_text = [&visit](const std::string& text, SheetFormulaSite site) {
-    if (!text.empty()) {
-      visit(std::string_view(text), site, static_cast<const parser::AstNode*>(nullptr));
-    }
-  };
-  for (const cf::ConditionalFormat& format : sheet.conditional_formats()) {
-    for (const cf::CFRule& rule : format.rules) {
-      cf::for_each_rule_formula(rule,
-                                [&visit_text](const std::string& text) { visit_text(text, SheetFormulaSite::kRule); });
-      if (RuleAddsOwnRange(rule)) {
-        visit(std::string_view(), SheetFormulaSite::kOwnRange, static_cast<const parser::AstNode*>(nullptr));
-      }
-    }
-  }
-  for (const DataValidation& dv : sheet.validations()) {
-    visit_text(dv.formula1, SheetFormulaSite::kRule);
-    visit_text(dv.formula2, SheetFormulaSite::kRule);
-    if (ValidationAddsOwnRange(dv)) {
-      visit(std::string_view(), SheetFormulaSite::kOwnRange, static_cast<const parser::AstNode*>(nullptr));
-    }
-  }
-  for (const SparklineGroup& group : read_sparkline_groups(sheet.ext_lst_xml())) {
-    visit_text(group.date_axis_ref, SheetFormulaSite::kCell);
-    for (const SparklineItem& item : group.items) {
-      visit_text(item.formula, SheetFormulaSite::kCell);
-    }
-  }
+  ForEachSheetFormula(
+      sheet,
+      [](void* self, std::string_view text, SheetFormulaSite site, const parser::AstNode* tree) {
+        (*static_cast<std::remove_reference_t<Visit>*>(self))(text, site, tree);
+      },
+      static_cast<void*>(&visit));
 }
 
 /// Calls `visit` with the text and sheet of every calculated-column and
