@@ -824,7 +824,7 @@ entries:
     cause: engine-gap
     mode: skip-oracle
     scope: unit-test
-    evidence: [src/io/xlsb/workbook_bin_writer.cpp, tests/unit/io/xlsb/writer_formula_test.cpp]
+    evidence: [src/io/xlsb/workbook_bin_writer.cpp, src/io/xlsb/name_xti_tables.cpp, tests/unit/io/xlsb/writer_formula_test.cpp]
     reason: "A formula whose sheet qualifier names no sheet of the workbook (`=Nope!A1`, `=SUM(Data:Nope!A1)` with Nope absent) is written to XLSB as its cached value alone, with no formula, while an XLSX save keeps the formula text. Excel holds such a qualifier as a link to an external book of that name and saves the formula through that link in both formats."
     prefer: excel
     first_noted: 2026-11-19

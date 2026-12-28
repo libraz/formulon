@@ -363,6 +363,7 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/user_book_views.cpp
   src/io/xlsb/workbook_bin_reader.cpp
   src/io/xlsb/workbook_bin_writer.cpp
+  src/io/xlsb/name_xti_tables.cpp
   src/io/xlsb/workbook_props_records.cpp
   src/io/xlsb/writer.cpp
   src/io/xlsb/emission_plan.cpp
