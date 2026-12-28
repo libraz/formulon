@@ -801,9 +801,10 @@ Expected<HeaderLayout, ErrorCode> resolve_header_layout(int field_headers, std::
   return Expected<HeaderLayout, ErrorCode>::Ok(layout);
 }
 
-// Applies a filter read by `filter_arg` to `data_row_count` rows.
-bool apply_filter_mask(const FilterArg& filter, const EvalContext& ctx, std::uint32_t data_row_count,
-                       std::vector<bool>* include_row, Value* out_err) {
+// Applies a filter read by `filter_arg` to `data_row_count` rows. A filter as long as the input also covers the
+// `header_rows` above them, whose entries are not read.
+bool apply_filter_mask(const FilterArg& filter, const EvalContext& ctx, std::uint32_t header_rows,
+                       std::uint32_t data_row_count, std::vector<bool>* include_row, Value* out_err) {
   if (filter.mask == nullptr) {
     *out_err = filter.error;
     return false;
@@ -811,12 +812,13 @@ bool apply_filter_mask(const FilterArg& filter, const EvalContext& ctx, std::uin
   const ArrayValue& mask = *filter.mask;
   const bool lone = !filter.is_array();
   if (!lone && (!dynamic_array::is_declared_vector(*filter.node, ctx, mask.rows, mask.cols) || mask.cols != 1U ||
-                mask.rows != data_row_count)) {
+                (mask.rows != data_row_count && mask.rows != header_rows + data_row_count))) {
     *out_err = Value::error(ErrorCode::Value);
     return false;
   }
+  const std::uint32_t first = !lone && mask.rows != data_row_count ? header_rows : 0U;
   for (std::uint32_t i = 0; i < data_row_count; ++i) {
-    const Value& cell = mask.cells[lone ? 0U : i];
+    const Value& cell = mask.cells[lone ? 0U : first + i];
     bool keep = false;
     Value ignored = Value::blank();
     // Text and error entries are #VALUE!, whatever they hold.
@@ -841,7 +843,7 @@ bool read_layout_and_mask(const FilterArg& filter, int field_headers, std::uint3
   *layout = layout_result.take();
   include_row->assign(layout->data_row_count, true);
   if (filter.node != nullptr) {
-    return apply_filter_mask(filter, ctx, layout->data_row_count, include_row, out_err);
+    return apply_filter_mask(filter, ctx, layout->data_start_row, layout->data_row_count, include_row, out_err);
   }
   return true;
 }

@@ -2012,6 +2012,19 @@ TEST(GroupByFieldRelationship, RejectsOutOfDomainValuesAndFlatSubtotals) {
   }
 }
 
+TEST(GroupBy, AFilterAsLongAsTheInputCoversTheHeaderRow) {
+  for (const char* src : {"=GROUPBY({\"k\";\"a\";\"b\";\"a\"},{\"v\";1;2;3},SUM,1,0,,{TRUE;TRUE;FALSE;TRUE})",
+                          "=GROUPBY({\"k\";\"a\";\"b\";\"a\"},{\"v\";1;2;3},SUM,1,0,,{\"x\";TRUE;FALSE;TRUE})",
+                          "=GROUPBY({\"k\";\"a\";\"b\";\"a\"},{\"v\";1;2;3},SUM,1,0,,{TRUE;FALSE;TRUE})"}) {
+    const Value v = EvalSrc(src);
+    ASSERT_TRUE(v.is_array()) << src << " " << v.debug_to_string();
+    ASSERT_EQ(v.as_array_rows(), 1U) << src;
+    ASSERT_EQ(v.as_array_cols(), 2U) << src;
+    EXPECT_EQ(v.as_array_cells()[0].as_text(), "a") << src;
+    EXPECT_EQ(v.as_array_cells()[1].as_number(), 4.0) << src;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
