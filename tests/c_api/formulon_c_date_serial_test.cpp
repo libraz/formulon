@@ -166,10 +166,3 @@ TEST(FormulonCApiDateSerial, NullPointersAreRejected) {
   EXPECT_EQ(fm_convert_serial_to_civil(1.0, 0, nullptr), kNullPointer);
   EXPECT_EQ(fm_convert_serial_to_civil(1.0, 0, &out), 0);
 }
-
-TEST(FormulonCApiDateSerial, AnyNonZeroFlagSelectsThe1904System) {
-  const fm_civil_time_t civil{1904, 1, 1, 0, 0, 0};
-  double serial = -1.0;
-  ASSERT_EQ(fm_convert_civil_to_serial(&civil, 7, &serial), 0);
-  EXPECT_EQ(serial, 0.0);
-}

@@ -48,6 +48,7 @@ using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_cell_text_length;
 using formulon::c_api::parts::check_entered_cell_formula;
 using formulon::c_api::parts::check_finite;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_sheet_rect;
@@ -526,6 +527,9 @@ extern "C" fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, 
     return rc;
   }
   if (auto rc = validate_set_bool(row, col); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(value, "value"); rc != 0) {
     return rc;
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_cell_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {

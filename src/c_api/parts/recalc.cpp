@@ -28,6 +28,7 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::calc_mode_from_c;
 using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_finite_non_negative;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_profile_id;
 using formulon::c_api::parts::check_record_size;
@@ -285,6 +286,11 @@ extern "C" fm_status_t fm_workbook_update_iterative(fm_workbook_t* wb, const fm_
       rc != 0) {
     return rc;
   }
+  if (patch->enabled_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_flag(patch->enabled, "enabled"); rc != 0) {
+      return rc;
+    }
+  }
   if (patch->max_iterations_op == FM_PATCH_OP_SET) {
     if (auto rc = check_bounded_setting(patch->max_iterations, 1, kMaxIterationCount,
                                         wb->workbook().iterative_options().max_iterations, "max_iterations");
@@ -442,6 +448,9 @@ extern "C" fm_status_t fm_workbook_set_full_precision(fm_workbook_t* wb, std::in
   if (wb == nullptr) {
     return null_argument("wb");
   }
+  if (auto rc = check_flag(full_precision, "full_precision"); rc != 0) {
+    return rc;
+  }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
@@ -455,6 +464,13 @@ extern "C" fm_status_t fm_workbook_get_calc_on_save(const fm_workbook_t* wb, std
 }
 
 extern "C" fm_status_t fm_workbook_set_calc_on_save(fm_workbook_t* wb, std::int32_t calc_on_save) {
+  clear_last_error();
+  if (wb == nullptr) {
+    return null_argument("wb");
+  }
+  if (auto rc = check_flag(calc_on_save, "calc_on_save"); rc != 0) {
+    return rc;
+  }
   return write_workbook_flag(
       wb, [calc_on_save](formulon::Workbook& w) { w.mutable_calc_options().calc_on_save = calc_on_save != 0; });
 }
@@ -488,6 +504,9 @@ extern "C" fm_status_t fm_workbook_set_date1904(fm_workbook_t* wb, std::int32_t 
   clear_last_error();
   if (wb == nullptr) {
     return null_argument("wb");
+  }
+  if (auto rc = check_flag(date1904, "date1904"); rc != 0) {
+    return rc;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;

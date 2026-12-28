@@ -8,6 +8,7 @@
 #include "c_api/parts/common.h"
 #include "utils/date_time.h"
 
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::context_number;
 using formulon::c_api::parts::invalid_argument;
@@ -39,6 +40,9 @@ extern "C" fm_status_t fm_convert_civil_to_serial(const fm_civil_time_t* civil, 
   if (civil == nullptr || out_serial == nullptr) {
     return null_argument();
   }
+  if (auto rc = check_flag(date1904, "date1904"); rc != 0) {
+    return rc;
+  }
   const bool is_1904 = date1904 != 0;
   if (!in_civil_range(*civil, is_1904)) {
     return invalid_argument("civil field out of range");
@@ -57,6 +61,9 @@ extern "C" fm_status_t fm_convert_serial_to_civil(double serial, int32_t date190
   clear_last_error();
   if (out_civil == nullptr) {
     return null_argument("out_civil");
+  }
+  if (auto rc = check_flag(date1904, "date1904"); rc != 0) {
+    return rc;
   }
   const bool is_1904 = date1904 != 0;
   const double max_serial = formulon::date_time::max_date_serial(is_1904);

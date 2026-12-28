@@ -23,6 +23,7 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_cell_text_length;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_limit;
 using formulon::c_api::parts::check_record_size;
@@ -243,6 +244,9 @@ extern "C" fm_status_t fm_sheet_set_cell_show_phonetic(fm_workbook_t* wb, size_t
                                                        uint32_t col, int32_t show) {
   clear_last_error();
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(show, "show"); rc != 0) {
     return rc;
   }
   wb->workbook().sheet(sheet_index).set_cell_show_phonetic(row, col, show != 0);

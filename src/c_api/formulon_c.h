@@ -500,7 +500,8 @@ typedef struct {
   union {
     /** The IEEE-754 double of a number value. */
     double number;
-    /** 0 (FALSE) or 1 (TRUE) of a bool value. */
+    /** 0 (FALSE) or 1 (TRUE) of a bool value. On value inputs and host-function results alike, any non-zero is
+     *  TRUE. */
     int32_t boolean;
     /** The error of an error value, an `fm_error_code_t`. */
     int32_t error_code;
@@ -1543,8 +1544,7 @@ FM_API fm_status_t fm_sheet_delete_cells(fm_workbook_t* wb, size_t sheet_index, 
 FM_API fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, double value);
 
 /**
- * @brief Stores a boolean literal. `value` is interpreted as a C
- *        boolean: `0` is FALSE, any non-zero is TRUE.
+ * @brief Stores a boolean literal. `value` is `0` (FALSE) or `1` (TRUE).
  *
  * A table's header cell takes `TRUE` or `FALSE` as text instead: the column is renamed
  * to it (`fm_sheet_rename_table_column`), and the cell holds the final
@@ -1555,7 +1555,8 @@ FM_API fm_status_t fm_sheet_set_number(fm_workbook_t* wb, size_t sheet_index, ui
  * Table growth: see "Table growth" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`.
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value` is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_set_bool(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, int32_t value);
 
@@ -1759,8 +1760,11 @@ typedef enum {
  * (`phonetic`) flags read from OOXML are preserved on save but have no setter
  * here.
  *
+ * `show` is `0` or `1`.
+ *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`.
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `show` is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_set_cell_show_phonetic(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                                    int32_t show);
@@ -3858,13 +3862,14 @@ FM_API fm_status_t fm_sheet_get_comment_visible(const fm_workbook_t* wb, size_t 
                                                 int32_t* out_present, int32_t* out_visible);
 
 /**
- * @brief Shows (`visible != 0`) or hides the note at `(row, col)`. The note's
- *        box geometry is kept.
+ * @brief Shows (`visible` is `1`) or hides (`0`) the note at `(row, col)`. The
+ *        note's box geometry is kept.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_NOT_FOUND` (6) when no note is anchored at the cell.
+ *         `FM_STATUS_NOT_FOUND` (6) when no note is anchored at the cell;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `visible` is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_set_comment_visible(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                                 int32_t visible);
@@ -5625,7 +5630,7 @@ typedef struct {
   uint32_t struct_size;
   /** What to do with `enabled`: keep, or set (clear is not supported). */
   fm_patch_op_t enabled_op;
-  /** With a set operation, 0 disables iterative calculation and any other value enables it. */
+  /** With a set operation, `1` enables iterative calculation and `0` disables it. */
   int32_t enabled;
   /** What to do with `max_iterations`: keep, or set (clear is not supported). */
   fm_patch_op_t max_iterations_op;
@@ -5657,7 +5662,8 @@ typedef struct {
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`, a `SET`
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`, a `SET` `enabled`
+ *           is not 0 or 1, a `SET`
  *           `max_iterations` is outside 1..32767 and not the value the getter reports, or a `SET` `max_change` is
  *           negative, NaN or infinite;
  *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
@@ -5838,7 +5844,7 @@ typedef enum {
 FM_API fm_status_t fm_workbook_get_full_precision(const fm_workbook_t* wb, int32_t* out);
 
 /**
- * @brief Sets `<calcPr fullPrecision>` (non-zero = full precision).
+ * @brief Sets `<calcPr fullPrecision>`: `full_precision` is `0` or `1` (`1` = full precision).
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -5847,6 +5853,7 @@ FM_API fm_status_t fm_workbook_get_full_precision(const fm_workbook_t* wb, int32
  * calculate.
  *
  * @return `FM_STATUS_OK` (0), or `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is NULL;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `full_precision` is not 0 or 1;
  *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
  *         the calculation's status when the calculation fails (see "Counted edits" under Status rules).
  */
@@ -5856,8 +5863,9 @@ FM_API fm_status_t fm_workbook_set_full_precision(fm_workbook_t* wb, int32_t ful
  * (7001) if `wb` or `out` is NULL. */
 FM_API fm_status_t fm_workbook_get_calc_on_save(const fm_workbook_t* wb, int32_t* out);
 
-/** @brief Sets `<calcPr calcOnSave>` (non-zero = recalculate before saving). @return `FM_STATUS_OK` (0), or
- * `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is NULL. */
+/** @brief Sets `<calcPr calcOnSave>`: `calc_on_save` is `0` or `1` (`1` = recalculate before saving).
+ * @return `FM_STATUS_OK` (0), `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is NULL, or
+ * `FM_STATUS_INVALID_ARGUMENT` (2) when `calc_on_save` is not 0 or 1. */
 FM_API fm_status_t fm_workbook_set_calc_on_save(fm_workbook_t* wb, int32_t calc_on_save);
 
 /** @brief Reads `<calcPr refMode>` as an `fm_ref_mode_t`. @return `FM_STATUS_OK` (0), or
@@ -5878,7 +5886,7 @@ FM_API fm_status_t fm_workbook_set_ref_mode(fm_workbook_t* wb, int32_t mode);
 FM_API fm_status_t fm_workbook_get_date1904(const fm_workbook_t* wb, int32_t* out);
 
 /**
- * @brief Sets the 1904 date system flag.
+ * @brief Sets the 1904 date system flag: `date1904` is `1` for the 1904 date system, `0` for 1900.
  *
  * Existing date serials keep their numbers, so every date shifts by 1462
  * days; cached results depending on the date system are invalidated.
@@ -5890,6 +5898,7 @@ FM_API fm_status_t fm_workbook_get_date1904(const fm_workbook_t* wb, int32_t* ou
  * calculate.
  *
  * @return `FM_STATUS_OK` (0), or `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is NULL;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `date1904` is not 0 or 1;
  *         `FM_STATUS_GRAPH_RECALC_REENTRANT` (4005) when called inside a recalc or a host function callback;
  *         the calculation's status when the calculation fails (see "Counted edits" under Status rules).
  */
@@ -5984,13 +5993,13 @@ FM_API fm_status_t fm_workbook_set_pinned_now(fm_workbook_t* wb, const fm_civil_
  * 1904-01-01.
  *
  * @param civil      The civil reading. Must not be NULL.
- * @param date1904   Non-zero for the 1904 date system, `0` for 1900.
+ * @param date1904   `1` for the 1904 date system, `0` for 1900.
  * @param out_serial Receives the serial. Must not be NULL; untouched on failure.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `civil` or `out_serial` is NULL;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) if a field is out of range or the
- *         date precedes the date system's first day.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) if a field is out of range, the
+ *         date precedes the date system's first day, or `date1904` is not 0 or 1.
  */
 FM_API fm_status_t fm_convert_civil_to_serial(const fm_civil_time_t* civil, int32_t date1904, double* out_serial);
 
@@ -6007,12 +6016,12 @@ FM_API fm_status_t fm_convert_civil_to_serial(const fm_civil_time_t* civil, int3
  * past 9999-12-31 23:59:59 is out of range.
  *
  * @param serial    The serial to convert.
- * @param date1904  Non-zero for the 1904 date system, `0` for 1900.
+ * @param date1904  `1` for the 1904 date system, `0` for 1900.
  * @param out_civil Receives the civil fields. Must not be NULL; untouched on failure.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `out_civil` is NULL;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) if the serial is out of range.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) if the serial is out of range or `date1904` is not 0 or 1.
  */
 FM_API fm_status_t fm_convert_serial_to_civil(double serial, int32_t date1904, fm_civil_time_t* out_civil);
 

@@ -17,6 +17,7 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::cell_context;
 using formulon::c_api::parts::check_cell_coord;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -199,6 +200,9 @@ extern "C" fm_status_t fm_sheet_set_comment_visible(fm_workbook_t* wb, std::size
                                                     std::uint32_t col, std::int32_t visible) {
   clear_last_error();
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, row, col); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(visible, "visible"); rc != 0) {
     return rc;
   }
   formulon::CellComment* note = FindNote(wb, sheet_index, row, col);
