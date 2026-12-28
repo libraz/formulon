@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -146,8 +147,9 @@ Expected<bool, Error> decode_pane(const XlsbRecord& rec, SheetView& view) {
     view.split_x = cols;
     view.split_y = rows;
   } else {
-    if (!valid || std::trunc(rows) != rows || std::trunc(cols) != cols || rows >= Sheet::kMaxRows ||
-        cols >= Sheet::kMaxCols) {
+    // A count past the grid is kept as read, as the .xlsx reader keeps it.
+    constexpr double kMaxCount = std::numeric_limits<std::uint32_t>::max();
+    if (!valid || std::trunc(rows) != rows || std::trunc(cols) != cols || rows > kMaxCount || cols > kMaxCount) {
       return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtPane frozen counts invalid",
                         kReadXlsbContext);
     }

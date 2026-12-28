@@ -314,6 +314,21 @@ TEST(XlsbWriter, SheetViewAndFrozenPanesSurviveRoundTrip) {
   EXPECT_TRUE(rt.tab_selected);
 }
 
+// A frozen count at or past the grid edge, which an .xlsx pane can state, is written and read back as it is.
+TEST(XlsbWriter, FrozenCountsAtTheGridEdgeSurviveRoundTrip) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Edge"));
+  sheet.mutable_view().freeze_rows = 1048576U;
+  sheet.mutable_view().freeze_cols = 16384U;
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  auto read_or = read_xlsb(SpanOf(bytes_or.value()));
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  const SheetView& rt = read_or.value().workbook.sheet(0).view();
+  EXPECT_EQ(rt.freeze_rows, 1048576U);
+  EXPECT_EQ(rt.freeze_cols, 16384U);
+}
+
 TEST(XlsbWriter, ReportsDeferredSheetFeatures) {
   Workbook wb = Workbook::create_empty();
   Sheet& sheet = wb.sheet(wb.add_sheet("Deferred"));
