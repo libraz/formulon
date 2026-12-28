@@ -1,6 +1,6 @@
 """A number format code entered through each setter reads back as entered until a save, and as the file stores it,
 with its literals escaped as Excel writes them and a currency sign as the profile's quoted symbol, after a save
-and reload."""
+and reload. A number-format record reads that code in Excel's spelling, which drops some of its backslashes."""
 
 from __future__ import annotations
 
@@ -45,6 +45,10 @@ CODES = {
     "two_currency_signs": ("$$0", '"\u00a5""\u00a5"0'),
     "signed_currency": ("$0;-$0", '"\u00a5"0;\\-"\u00a5"0'),
 }
+# A number-format record reads the stored code in Excel's spelling, which drops the backslash before a literal such
+# as `-`; a dxf reads the stored code. The kinds whose spelling differs from the stored code:
+SPELLED = {"signed_currency": '"\u00a5"0;-"\u00a5"0'}
+DXF_SETTERS = ("add_dxf", "set_dxf")
 # Pairwise over setter x container x code x locale. A pivot is read back after an .xlsx save only: an .xlsb
 # PivotTable is kept as stored on load and not listed. The currency kinds go through .xlsx only; locales past ja-JP
 # and en-US carry currency_sign only, and two_currency_signs and signed_currency are read under ja-JP.
@@ -264,6 +268,8 @@ class NumberFormatSaveEscapingTests(unittest.TestCase):
         for name, container, kind, locale in ROWS:
             entered, saved = CODES[kind]
             stored = saved if saved is not None else f'"{CURRENCY[locale]}"0'
+            if name not in DXF_SETTERS:
+                stored = SPELLED.get(kind, stored)
             fmt = WorkbookFormat.XLSB if container == "xlsb" else WorkbookFormat.XLSX
             with self.subTest(setter=name, container=container, code=kind, locale=locale):
                 with _book_with_pivot(locale) as wb:
@@ -312,7 +318,8 @@ class NumberFormatSaveEscapingTests(unittest.TestCase):
             # The profile renders id 5 this way, but Excel reads id 5 as the code above.
             num_fmt_id = wb.ooxml.add_number_format("$#,##0;$\\-#,##0")
             self.assertGreaterEqual(num_fmt_id, 164)
-            self.assertEqual(wb.ooxml.get_number_format(num_fmt_id), "$#,##0;$\\-#,##0")
+            # The record reads in Excel's spelling, without the backslash before `-`.
+            self.assertEqual(wb.ooxml.get_number_format(num_fmt_id), "$#,##0;$-#,##0")
 
     def test_an_unclosed_quote_holding_the_sign_is_refused(self) -> None:
         for held in (False, True):

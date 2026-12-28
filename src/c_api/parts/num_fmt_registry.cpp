@@ -142,6 +142,7 @@ fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const TypedNumF
     styles.num_fmt_strings.push_back(code.entered);
   }
   styles.num_fmts.push_back(rec);
+  formulon::num_fmt_spell_read_back(styles, styles.num_fmts.size() - 1U);
   *out_id = rec.id;
   return 0;
 }
@@ -213,7 +214,7 @@ std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const
                                           : formulon::io::escape_num_fmt_literals(typed.effective, profile.locale);
   for (const formulon::NumFmtRecord& n : styles.num_fmts) {
     std::optional<std::string_view> effective = formulon::num_fmt_record_code(styles, n);
-    std::optional<std::string_view> read_back = formulon::num_fmt_record_read_back(styles, n, profile);
+    std::optional<std::string_view> read_back = formulon::num_fmt_record_reading(styles, n, profile);
     const bool own_code = effective.has_value();
     if (!own_code) {
       // A record with no code resolves as its id does.

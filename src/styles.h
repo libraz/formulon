@@ -210,8 +210,8 @@ struct BorderRecord {
   std::string leading_children_xml;
 };
 
-/// `NumFmtRecord::entered_string_index` of a record whose code reads back as it renders.
-inline constexpr std::uint32_t kNoEnteredCode = 0xFFFFFFFFU;
+/// A `NumFmtRecord` string index that names no string.
+inline constexpr std::uint32_t kNoNumFmtString = 0xFFFFFFFFU;
 
 /// One `<numFmt>` entry inside `<numFmts>`. The format string itself is
 /// stored once in `StylesTable::num_fmt_strings`; this record only
@@ -225,8 +225,11 @@ struct NumFmtRecord {
   /// after them, and a built-in id the API adds keeps its id.
   bool loaded = false;
   /// The code as entered through the API where entry read a currency sign as
-  /// the locale currency (`$0` beside `"¥"0`); `kNoEnteredCode` otherwise.
-  std::uint32_t entered_string_index = kNoEnteredCode;
+  /// the locale currency (`$0` beside `"¥"0`); `kNoNumFmtString` otherwise.
+  std::uint32_t entered_string_index = kNoNumFmtString;
+  /// The entered (else rendering) code as Excel's NumberFormat spells it, where that drops a `\`
+  /// (`num_fmt_spell_read_back`); `kNoNumFmtString` when it reads unchanged.
+  std::uint32_t read_back_string_index = kNoNumFmtString;
 };
 
 /// Largest number-format id an `<xf>` can carry: the id is stored in 16 bits.
@@ -613,10 +616,20 @@ std::optional<std::string_view> num_fmt_record_code(const formulon::StylesTable&
 bool num_fmt_record_reads_as_builtin(const formulon::StylesTable& styles, const NumFmtRecord& record,
                                      ExcelProfile profile);
 
-/// The code `record` reads back as under `profile`: the entered code when it holds one; the id's reading
-/// (`builtin_num_fmt_reading`) when `num_fmt_record_reads_as_builtin`; else `num_fmt_record_code`.
+/// The code `record` reads as under `profile`, before the read-back spelling: the entered code when it holds one; the
+/// id's reading (`builtin_num_fmt_reading`) when `num_fmt_record_reads_as_builtin`; else `num_fmt_record_code`.
+/// Matching an entered code against held records uses this form.
+std::optional<std::string_view> num_fmt_record_reading(const formulon::StylesTable& styles, const NumFmtRecord& record,
+                                                       ExcelProfile profile);
+
+/// The code `record` reads back as under `profile`: `num_fmt_record_reading`, spelled as Excel's NumberFormat
+/// spells a custom code (`read_back_string_index`).
 std::optional<std::string_view> num_fmt_record_read_back(const formulon::StylesTable& styles,
                                                          const NumFmtRecord& record, ExcelProfile profile);
+
+/// Fills `styles.num_fmts[index].read_back_string_index` from the record's entered (else rendering) code. Called once
+/// the record's strings are final: when an entered code is added and after a load completes its codes.
+void num_fmt_spell_read_back(formulon::StylesTable& styles, std::size_t index);
 
 /// Resolves a number-format id using the effective OOXML mapping. A valid
 /// custom record wins over the built-in slot, and duplicate ids resolve to
@@ -631,10 +644,10 @@ std::optional<std::string_view> effective_num_fmt(const formulon::StylesTable& s
 std::optional<std::string_view> effective_num_fmt(const formulon::StylesTable& styles, std::uint16_t id,
                                                   ExcelProfile profile);
 
-/// `id` as a cell's number format reads back: the code entered through the
-/// API for a record that holds one, else the record's code, else the code
-/// Excel's NumberFormat reads for the built-in id (`builtin_num_fmt_reading`).
-/// Renderers and writers use `effective_num_fmt`.
+/// `id` as a cell's number format reads back: a custom record's
+/// `num_fmt_record_read_back`, else the code Excel's NumberFormat reads for
+/// the built-in id (`builtin_num_fmt_reading`). Renderers and writers use
+/// `effective_num_fmt`.
 std::optional<std::string_view> read_back_num_fmt(const formulon::StylesTable& styles, std::uint16_t id,
                                                   ExcelProfile profile);
 

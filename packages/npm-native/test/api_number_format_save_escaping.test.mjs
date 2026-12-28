@@ -1,6 +1,6 @@
 // A number format code entered through each setter reads back as entered until a save, and as the file stores it,
 // with its literals escaped as Excel writes them and a currency sign as the profile's quoted symbol, after a save
-// and reload.
+// and reload. A number-format record reads that code in Excel's spelling, which drops some of its backslashes.
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -34,6 +34,10 @@ const CODES = {
   twoCurrencySigns: ['$$0', '"\u00a5""\u00a5"0'],
   signedCurrency: ['$0;-$0', '"\u00a5"0;\\-"\u00a5"0'],
 };
+// A number-format record reads the stored code in Excel's spelling, which drops the backslash before a literal such
+// as `-`; a dxf reads the stored code. The kinds whose spelling differs from the stored code:
+const SPELLED = { signedCurrency: '"\u00a5"0;-"\u00a5"0' };
+const DXF_SETTERS = ['addDxf', 'setDxf'];
 
 // A book of the locale with a pivot over A1:B2 whose data field is Sum of Amount.
 function bookWithPivot(f, locale) {
@@ -238,7 +242,10 @@ for (const [name, container, kind, locale] of ROWS) {
   test(`${name} with ${kind} under ${locale}: as entered, then as stored after a ${container} round trip`, async () => {
     const f = await getModule();
     const [entered, saved] = CODES[kind];
-    const stored = typeof saved === 'function' ? saved(locale) : saved;
+    let stored = typeof saved === 'function' ? saved(locale) : saved;
+    if (!DXF_SETTERS.includes(name) && kind in SPELLED) {
+      stored = SPELLED[kind];
+    }
     const wb = bookWithPivot(f, locale);
     try {
       const read = applyWith(f, wb, name, entered);
@@ -334,7 +341,8 @@ test('under ja-JP a currency code takes the built-in id whose code it is', async
     // The profile renders id 5 this way, but Excel reads id 5 as the code above.
     const id = wb.ooxml.addNumberFormat('$#,##0;$\\-#,##0');
     assert.ok(id >= 164, `id ${id}`);
-    assert.equal(wb.ooxml.getNumberFormat(id), '$#,##0;$\\-#,##0');
+    // The record reads in Excel's spelling, without the backslash before `-`.
+    assert.equal(wb.ooxml.getNumberFormat(id), '$#,##0;$-#,##0');
   } finally {
     wb.dispose();
   }

@@ -350,8 +350,8 @@ bool num_fmt_record_reads_as_builtin(const StylesTable& styles, const NumFmtReco
   return code.has_value() && *code == localized_builtin_num_fmt(record.id, profile);
 }
 
-std::optional<std::string_view> num_fmt_record_read_back(const StylesTable& styles, const NumFmtRecord& record,
-                                                         ExcelProfile profile) {
+std::optional<std::string_view> num_fmt_record_reading(const StylesTable& styles, const NumFmtRecord& record,
+                                                       ExcelProfile profile) {
   if (record.entered_string_index < styles.num_fmt_strings.size()) {
     return styles.num_fmt_strings[record.entered_string_index];
   }
@@ -359,6 +359,71 @@ std::optional<std::string_view> num_fmt_record_read_back(const StylesTable& styl
     return builtin_num_fmt_reading(record.id, profile);
   }
   return num_fmt_record_code(styles, record);
+}
+
+std::optional<std::string_view> num_fmt_record_read_back(const StylesTable& styles, const NumFmtRecord& record,
+                                                         ExcelProfile profile) {
+  if (record.read_back_string_index < styles.num_fmt_strings.size() &&
+      !num_fmt_record_reads_as_builtin(styles, record, profile)) {
+    return styles.num_fmt_strings[record.read_back_string_index];
+  }
+  return num_fmt_record_reading(styles, record, profile);
+}
+
+namespace {
+
+// Characters before which Excel's NumberFormat reads a custom code without its `\`, outside quoted text and brackets.
+constexpr std::string_view kReadBackBareAfterEscape = "TJQcfx+-() <=>'^&{|}";
+
+// `code` as Excel's NumberFormat spells it; a sign after a bare `E` or `e` keeps its `\`, which stops it reading as an
+// exponent.
+std::string spell_read_back(std::string_view code) {
+  std::string out;
+  out.reserve(code.size());
+  bool after_exponent_letter = false;
+  for (std::size_t i = 0; i < code.size();) {
+    const char c = code[i];
+    if (c == '"' || c == '[') {
+      const std::size_t close = code.find(c == '"' ? '"' : ']', i + 1U);
+      const std::size_t end = close == std::string_view::npos ? code.size() : close + 1U;
+      out.append(code.substr(i, end - i));
+      i = end;
+      after_exponent_letter = false;
+    } else if ((c == '\\' || c == '_' || c == '*') && i + 1U < code.size()) {
+      const char next = code[i + 1U];
+      const bool bare = c == '\\' && kReadBackBareAfterEscape.find(next) != std::string_view::npos &&
+                        !((next == '+' || next == '-') && after_exponent_letter);
+      if (!bare) {
+        out.push_back(c);
+      }
+      out.push_back(next);
+      i += 2U;
+      after_exponent_letter = false;
+    } else {
+      out.push_back(c);
+      after_exponent_letter = c == 'E' || c == 'e';
+      ++i;
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+void num_fmt_spell_read_back(StylesTable& styles, std::size_t index) {
+  NumFmtRecord& record = styles.num_fmts[index];
+  record.read_back_string_index = kNoNumFmtString;
+  const std::uint32_t source = record.entered_string_index < styles.num_fmt_strings.size() ? record.entered_string_index
+                                                                                           : record.format_string_index;
+  if (source >= styles.num_fmt_strings.size()) {
+    return;
+  }
+  std::string spelled = spell_read_back(styles.num_fmt_strings[source]);
+  if (spelled == styles.num_fmt_strings[source]) {
+    return;
+  }
+  record.read_back_string_index = static_cast<std::uint32_t>(styles.num_fmt_strings.size());
+  styles.num_fmt_strings.push_back(std::move(spelled));
 }
 
 const char* builtin_num_fmt(std::uint16_t id) {

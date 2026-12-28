@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "formulon_c_styles_test_helpers.h"
@@ -825,7 +826,7 @@ void FormatA1(WorkbookGuard& wb, const char* profile, const char* code) {
   ASSERT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &rect, &patch), 0) << fm_get_last_error_message();
 }
 
-// The code A1's format reads as once `wb` is saved as xlsx and loaded again.
+// The code A1's format is saved with, as `wb`'s xlsx save holds it once loaded again.
 std::string SavedA1Code(fm_workbook_t* wb) {
   BufferGuard saved;
   EXPECT_EQ(fm_workbook_save(wb, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
@@ -834,7 +835,15 @@ std::string SavedA1Code(fm_workbook_t* wb) {
   std::uint32_t xf = 0;
   EXPECT_EQ(GetCellXfIndex(reloaded.handle, 0, 0, 0, &xf), 0);
   const formulon::StylesTable& styles = reloaded.handle->workbook().styles();
-  return xf < styles.cell_xfs.size() ? NumFmtCode(reloaded.handle, styles.cell_xfs[xf].num_fmt_id) : std::string();
+  if (xf >= styles.cell_xfs.size()) {
+    return std::string();
+  }
+  for (const formulon::NumFmtRecord& record : styles.num_fmts) {
+    if (record.id == styles.cell_xfs[xf].num_fmt_id) {
+      return std::string(formulon::num_fmt_record_code(styles, record).value_or(std::string_view()));
+    }
+  }
+  return NumFmtCode(reloaded.handle, styles.cell_xfs[xf].num_fmt_id);
 }
 
 }  // namespace
@@ -985,7 +994,7 @@ TEST(FormulonCApiStyles, JaYenBeforeAGroupedCodeKeepsTheCommaLiteral) {
 }
 
 // A currency code takes the built-in whose en-US code it is, its `"$"` spelling included; one matching only the
-// locale's rendering of a built-in is a custom code read back as entered.
+// locale's rendering of a built-in is a custom code, read back as Excel's NumberFormat spells it.
 TEST(FormulonCApiStyles, CurrencyCodeTakesTheBuiltinWhoseCodeItIs) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
@@ -997,7 +1006,7 @@ TEST(FormulonCApiStyles, CurrencyCodeTakesTheBuiltinWhoseCodeItIs) {
   std::uint32_t id = 0;
   ASSERT_EQ(fm_workbook_add_number_format(wb.handle, "$#,##0;$\\-#,##0", &id), 0);
   EXPECT_GE(id, 164U);
-  EXPECT_EQ(NumFmtCode(wb.handle, id), "$#,##0;$\\-#,##0");
+  EXPECT_EQ(NumFmtCode(wb.handle, id), "$#,##0;$-#,##0");
 }
 
 // A differential format set with a currency code reads it back as entered and holds the symbol it renders with.
@@ -1125,6 +1134,56 @@ TEST(FormulonCApiStyles, HeldBareDollarIsALiteralInEveryLocale) {
       if (std::string(profile) != "mac-365-ja_JP") {
         EXPECT_EQ(LoadedCellNumFmtId(reloaded.handle, 2), dollar);
         EXPECT_EQ(reloaded.handle->workbook().styles().num_fmts.size(), 3U);
+      }
+    }
+  }
+}
+
+// Range.NumberFormat reads a custom code without the `\` before T J c f x + - ( ) > { | and keeps it before b Y : and
+// `,`, in en-US and de-DE alike (Mac Excel 16.118); the saved formatCode keeps every `\`, and the code reads the same
+// once loaded.
+TEST(FormulonCApiStyles, NumFmtReadsBackAsExcelSpellsItAndSavesAsEntered) {
+  const std::pair<const char*, const char*> rows[] = {
+      {"0\\T", "0T"},           {"0\\J", "0J"},       {"0\\c", "0c"},   {"0\\f", "0f"},       {"0\\x", "0x"},
+      {"0\\+", "0+"},           {"0\\)", "0)"},       {"0\\b", "0\\b"}, {"0\\Y", "0\\Y"},     {"0\\,0", "0\\,0"},
+      {"0\"\\T\"", "0\"\\T\""}, {"0\\-", "0-"},       {"0\\(", "0("},   {"yyyy\\T", "yyyyT"}, {"0\\>", "0>"},
+      {"yyyy\\{", "yyyy{"},     {"yyyy\\|", "yyyy|"}, {"0\\:", "0\\:"},
+  };
+  for (const char* profile : {"mac-365-en_US", "mac-365-de_DE"}) {
+    SCOPED_TRACE(profile);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_for_profile(profile, &wb.handle), 0);
+    std::uint32_t row = 0;
+    for (const auto& [entered, read] : rows) {
+      SCOPED_TRACE(entered);
+      uint32_t id = 0;
+      ASSERT_EQ(fm_workbook_add_number_format(wb.handle, entered, &id), 0) << fm_get_last_error_message();
+      EXPECT_EQ(NumFmtCode(wb.handle, id), read);
+      uint32_t again = 0;
+      ASSERT_EQ(fm_workbook_add_number_format(wb.handle, entered, &again), 0);
+      EXPECT_EQ(again, id);
+      fm_cell_xf_t xf{};
+      xf.num_fmt_id = id;
+      xf.apply_number_format = 1;
+      std::uint32_t xf_index = 0;
+      ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
+      ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, row, 0, 1.0), 0);
+      ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, row, 0, xf_index), 0);
+      ++row;
+    }
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+    const std::string styles_xml = ExtractStylesXml(saved);
+    EXPECT_NE(styles_xml.find("formatCode=\"0\\T\""), std::string::npos) << styles_xml;
+    EXPECT_NE(styles_xml.find("formatCode=\"0\\x\""), std::string::npos) << styles_xml;
+    for (const fm_workbook_format_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+      SCOPED_TRACE(format);
+      BufferGuard bytes;
+      ASSERT_EQ(fm_workbook_save(wb.handle, format, &bytes.data, &bytes.len), 0);
+      WorkbookGuard reloaded;
+      ASSERT_EQ(fm_workbook_load(bytes.data, bytes.len, nullptr, &reloaded.handle), 0);
+      for (std::uint32_t r = 0; r < row; ++r) {
+        EXPECT_EQ(NumFmtCode(reloaded.handle, LoadedCellNumFmtId(reloaded.handle, r)), rows[r].second) << rows[r].first;
       }
     }
   }

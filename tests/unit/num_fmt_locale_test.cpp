@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "eval/text_format/display_text.h"
 #include "excel_profile.h"
@@ -293,6 +294,67 @@ TEST(NumFmtLocale, CellDisplayUsesWorkbookLocale) {
     EXPECT_EQ(text_format::format_cell_for_display(workbook, workbook.sheet(0), 0U, 0U).text, c.text);
     EXPECT_EQ(workbook.styles().cell_xfs.back().num_fmt_id, 14U);
   }
+}
+
+// A one-record table holding `code`, with `entered` as its entered code when given, its read-back spelling filled.
+StylesTable OneRecord(std::uint16_t id, const char* code, const char* entered = nullptr, bool loaded = false) {
+  StylesTable styles;
+  NumFmtRecord record;
+  record.id = id;
+  record.loaded = loaded;
+  record.format_string_index = 0U;
+  styles.num_fmt_strings.emplace_back(code);
+  if (entered != nullptr) {
+    record.entered_string_index = 1U;
+    styles.num_fmt_strings.emplace_back(entered);
+  }
+  styles.num_fmts.push_back(record);
+  num_fmt_spell_read_back(styles, 0U);
+  return styles;
+}
+
+// Excel's NumberFormat reads a custom code without the `\` before T J Q c f x + - ( ) space < = ' ^ & }, outside quoted
+// text and brackets and in a date section as in a number one; a sign after a bare exponent letter keeps it. The code
+// that renders and saves keeps every `\`.
+TEST(NumFmtReadBack, CustomCodeDropsTheEscapeWhereExcelsNumberFormatDoes) {
+  const ExcelProfile en{ExcelHost::kMac365, ExcelLocale::kEnUS};
+  const std::pair<const char*, const char*> rows[] = {
+      {"0\\T", "0T"},           {"0\\J", "0J"},           {"0\\c", "0c"},           {"0\\f", "0f"},
+      {"0\\x", "0x"},           {"0\\+", "0+"},           {"0\\)", "0)"},           {"0\\<", "0<"},
+      {"0\\=", "0="},           {"0\\'", "0'"},           {"0\\^", "0^"},           {"0\\&", "0&"},
+      {"0\\}", "0}"},           {"0\\T;0\\x", "0T;0x"},   {"0\\b", "0\\b"},         {"0\\n", "0\\n"},
+      {"0\\g", "0\\g"},         {"0\\r", "0\\r"},         {"0\\Y", "0\\Y"},         {"0\\D", "0\\D"},
+      {"0\\M", "0\\M"},         {"0\\S", "0\\S"},         {"0\\H", "0\\H"},         {"0\\;", "0\\;"},
+      {"0\\]", "0\\]"},         {"0\\.", "0\\."},         {"0\\,0", "0\\,0"},       {"\\$0", "\\$0"},
+      {"0\"\\T\"", "0\"\\T\""}, {"[\\T]0", "[\\T]0"},     {"0_\\T", "0_\\T"},       {"0*\\x", "0*\\x"},
+      {"0\\\\\\T", "0\\\\T"},   {"0.0E\\+0", "0.0E\\+0"}, {"0.0e\\+0", "0.0e\\+0"}, {"\\E\\+0", "\\E+0"},
+      {"0\\-", "0-"},           {"0\\(", "0("},           {"0\\ ", "0 "},           {"0\\Q", "0Q"},
+      {"yyyy\\T", "yyyyT"},     {"[h]\\T", "[h]T"},       {"yyyy\\x", "yyyyx"},     {"0.0E\\-0", "0.0E\\-0"},
+  };
+  for (const auto& [code, read] : rows) {
+    SCOPED_TRACE(code);
+    const StylesTable styles = OneRecord(164, code);
+    const NumFmtRecord& record = styles.num_fmts[0];
+    EXPECT_EQ(num_fmt_record_read_back(styles, record, en), std::optional<std::string_view>(read));
+    EXPECT_EQ(read_back_num_fmt(styles, 164, en), std::optional<std::string_view>(read));
+    EXPECT_EQ(num_fmt_record_reading(styles, record, en), std::optional<std::string_view>(code));
+    EXPECT_EQ(num_fmt_record_code(styles, record), std::optional<std::string_view>(code));
+  }
+}
+
+// The spelling reads from the entered code where a record holds one; a record that reads as its built-in id keeps
+// the built-in's reading.
+TEST(NumFmtReadBack, EnteredCodeIsSpelledAndABuiltinReadingWins) {
+  const ExcelProfile en{ExcelHost::kMac365, ExcelLocale::kEnUS};
+  const StylesTable entered = OneRecord(164, "\"\xC2\xA5\"0\\T", "$0\\T");
+  EXPECT_EQ(num_fmt_record_read_back(entered, entered.num_fmts[0], en), std::optional<std::string_view>("$0T"));
+  EXPECT_EQ(num_fmt_record_reading(entered, entered.num_fmts[0], en), std::optional<std::string_view>("$0\\T"));
+
+  const std::string builtin(localized_builtin_num_fmt(37, en));
+  const StylesTable held = OneRecord(37, builtin.c_str(), nullptr, /*loaded=*/true);
+  ASSERT_TRUE(num_fmt_record_reads_as_builtin(held, held.num_fmts[0], en));
+  EXPECT_EQ(num_fmt_record_read_back(held, held.num_fmts[0], en),
+            std::optional<std::string_view>(builtin_num_fmt_reading(37, en)));
 }
 
 }  // namespace

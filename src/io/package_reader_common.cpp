@@ -1,6 +1,7 @@
 #include "io/package_reader_common.h"
 
 #include <cmath>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -106,10 +107,12 @@ void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadO
   for (FontRecord& font : styles.fonts) {
     complete_font_from_face(font, locale);
   }
-  for (const NumFmtRecord& record : styles.num_fmts) {
+  for (std::size_t i = 0; i < styles.num_fmts.size(); ++i) {
+    const NumFmtRecord& record = styles.num_fmts[i];
     if (record.loaded && record.format_string_index < styles.num_fmt_strings.size()) {
       std::string& code = styles.num_fmt_strings[record.format_string_index];
       code = narrow_num_fmt_literals(code, locale, NumFmtReading::kLoad);
+      num_fmt_spell_read_back(styles, i);
     }
   }
 }
