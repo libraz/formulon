@@ -48,6 +48,7 @@ from ._c import (
     _past_count,
     _refuse_none_keys,
     _require_bool,
+    _require_bytes,
     _require_number,
     _require_optional_bool,
     _require_record,
@@ -3403,8 +3404,7 @@ class Sheet(_NoCopy):
             _require_record(
                 picture, (CellPictureInput, CellPicture), "picture", "CellPictureInput, a CellPicture or None"
             )
-            if not isinstance(picture.bytes, (builtins.bytes, bytearray, memoryview)):
-                raise TypeError(_argument_message("picture.bytes", "must be bytes-like"))
+            _require_bytes(picture.bytes, "picture.bytes")
             if picture.alt_text is not None and not isinstance(picture.alt_text, str):
                 raise TypeError(_argument_message("picture.alt_text", "must be a str or None"))
         sheet = self._index()
@@ -5111,12 +5111,13 @@ class Sheet(_NoCopy):
         content is kept.
 
         Raises:
+          TypeError: when ``bytes`` is not bytes-like.
           SecurityError: when ``bytes`` is longer than 32 MiB or the package would
             exceed the reader's part or size limits.
         """
         sheet = self._index()
         h = self._workbook._require()
-        raw = builtins.bytes(bytes)
+        raw = _require_bytes(bytes, "bytes")
         with _ArgScope() as scope:
             out = scope.out_ptr()
             buf = scope.buffer(raw)
@@ -5245,11 +5246,12 @@ class Sheet(_NoCopy):
         ``assign_new_id`` it is added on top as a copy with a fresh id.
 
         Raises:
+          TypeError: when ``bytes`` is not bytes-like.
           SecurityError: when the package would exceed the reader's part or size limits.
         """
         sheet = self._index()
         h = self._workbook._require()
-        raw = builtins.bytes(bytes)
+        raw = _require_bytes(bytes, "bytes")
         with _ArgScope() as scope:
             buf = scope.buffer(raw)
             out = scope.out_ptr()

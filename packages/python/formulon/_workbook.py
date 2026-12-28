@@ -25,7 +25,6 @@ plumbing.
 
 from __future__ import annotations
 
-import builtins
 import datetime
 import enum
 import numbers
@@ -73,6 +72,7 @@ from ._c import (
     _past_count,
     _refuse_none_keys,
     _require_bool,
+    _require_bytes,
     _require_number,
     _require_record,
     _require_sequence,
@@ -4585,6 +4585,7 @@ class Workbook(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``bytes`` is not bytes-like.
           InvalidArgumentError: when ``bytes`` is empty.
           InvalidFileError: when ``bytes`` is not a zip archive
             (``StatusCode.IO_ZIP_CORRUPT``), has no theme or a missing target
@@ -4595,7 +4596,7 @@ class Workbook(_NoCopy):
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h = self._require()
-        raw = builtins.bytes(bytes)
+        raw = _require_bytes(bytes, "bytes")
         with _ArgScope() as scope:
             # An empty input still passes a real pointer: the engine reports
             # it as empty rather than as a missing buffer.
@@ -4848,10 +4849,11 @@ def get_image_info(
     """Sniff the format and pixel size of PNG, JPEG, GIF or BMP bytes from the header alone.
 
     Raises:
+      TypeError: when ``bytes`` is not bytes-like.
       IoError: with ``StatusCode.IO_IMAGE_UNSUPPORTED`` when the bytes are
         not a recognised image, the header is truncated, or a dimension is zero.
     """
-    raw = builtins.bytes(bytes)
+    raw = _require_bytes(bytes, "bytes")
     with _ArgScope() as scope:
         buf = scope.buffer(raw)
         info = scope.struct(S.IMAGE_INFO)

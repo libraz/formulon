@@ -11,7 +11,7 @@ import struct
 from typing import Any, List, Mapping, Optional, Sequence, Tuple, Union, overload
 
 from . import _structs as S
-from ._c import LIB, FormulonError, _argument_message, _NoCopy, _uint
+from ._c import LIB, FormulonError, _argument_message, _NoCopy, _require_bytes, _uint
 from ._cell_records import XfCell
 from ._coordinate_forms import _coordinate_form, _span_form
 from ._coordinates import CellAddress, CellRect
@@ -445,10 +445,13 @@ class SheetOoxml(_NoCopy):
         span whose first column is past its last, a flag or tag with an unknown
         value, or an XF past the cell-XF table) raises
         :class:`InvalidArgumentError` and changes nothing.
+
+        Raises:
+          TypeError: when ``bytes`` is not bytes-like.
         """
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
-        raw = builtins.bytes(bytes)
+        raw = _require_bytes(bytes, "bytes")
         with _ArgScope() as scope:
             buf = scope.buffer(raw) if raw else 0
             _check(

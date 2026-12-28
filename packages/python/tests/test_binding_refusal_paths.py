@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import array
 import dataclasses
 import io
+import struct
 import unittest
 import zipfile
+import zlib
 from typing import Any, Callable
 
 from formulon import (
     CalcMode,
+    CellPictureInput,
     CellRect,
     CfExpressionRuleInput,
     ChartBarDirection,
@@ -43,6 +47,7 @@ from formulon import (
     Value,
     ValueKind,
     Workbook,
+    get_image_info,
 )
 
 
@@ -418,9 +423,9 @@ class ArrayValueTests(unittest.TestCase):
             (TypeError, [[one, one], [one, 2]], "Value.array[1][1] must be a scalar Value"),
             (ValueError, [[one], []], "Value.array must hold at least one non-empty row"),
         )
-        for expected, array, message in rows:
+        for expected, cells, message in rows:
             with self.subTest(message=message):
-                self.assertEqual(_raised(expected, lambda a=array: Value(kind=ValueKind.ARRAY, array=a)), message)
+                self.assertEqual(_raised(expected, lambda a=cells: Value(kind=ValueKind.ARRAY, array=a)), message)
 
 
 class ChartRecordPatchTests(unittest.TestCase):
@@ -601,6 +606,50 @@ class ListArgumentSequenceTests(unittest.TestCase):
                         self.assertEqual(_raised(TypeError, lambda c=call, m=make: c(m())), expected)
             self.assertEqual(
                 _raised(TypeError, lambda: ws.set_print_area({"A1": 1})), f"Sheet.set_print_area ranges {array}"
+            )
+
+
+def _png(width: int, height: int) -> bytes:
+    """A minimal valid RGB PNG of the given size."""
+
+    def chunk(tag: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+
+    rows = b"".join(b"\x00" + b"\xff\x00\x00" * width for _ in range(height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+class BytesArgumentTests(unittest.TestCase):
+    def test_any_buffer_is_bytes_like(self) -> None:
+        png = _png(3, 2)
+        for value in (bytearray(png), memoryview(png), array.array("B", png)):
+            with self.subTest(value=type(value).__name__):
+                self.assertEqual(get_image_info(value), get_image_info(png))
+
+    def test_an_int_a_list_or_a_str_is_not_bytes_like(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            rows: Any = (
+                ("Sheet.add_picture", ws.add_picture),
+                ("Sheet.restore_drawing", ws.restore_drawing),
+                ("SheetOoxml.restore_range_xfs", ws.ooxml.restore_range_xfs),
+                ("Workbook.apply_theme", wb.apply_theme),
+                ("formulon.get_image_info", get_image_info),
+            )
+            for name, call in rows:
+                for bad in (3, [1, 2], "ab"):
+                    with self.subTest(call=name, value=bad):
+                        self.assertEqual(
+                            _raised(TypeError, lambda c=call, b=bad: c(b)), f"{name} bytes must be bytes-like"
+                        )
+            self.assertEqual(
+                _raised(TypeError, lambda: ws.set_cell_picture("A1", CellPictureInput(bytes=3))),
+                "Sheet.set_cell_picture picture.bytes must be bytes-like",
             )
 
 
