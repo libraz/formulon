@@ -8,12 +8,14 @@ from typing import Any, Callable
 from formulon import (
     CalcMode,
     CellRect,
+    CfExpressionRuleInput,
     ChartBarDirection,
     ChartFilter,
     ChartInput,
     ChartLegend,
     ChartLegendPosition,
     ChartPlotType,
+    DataValidationInput,
     ErrorCode,
     ExcelError,
     HostFunctionInput,
@@ -26,9 +28,12 @@ from formulon import (
     PivotAxis,
     PivotInput,
     PivotWorksheetSourceInput,
+    ProtectedRangeInput,
     ShapeInput,
+    SheetSelectionInput,
     SlicerInput,
     TableInput,
+    ValidationType,
     Workbook,
 )
 
@@ -334,6 +339,59 @@ class RemapRangeXfsTests(unittest.TestCase):
                     self.assertEqual(
                         _raised(expected_type, lambda mapping=mapping: ox.remap_range_xfs("A1", mapping)), expected
                     )
+
+
+class SequenceArgumentTests(unittest.TestCase):
+    """A set, dict, generator or bare string is refused where a sequence is taken."""
+
+    def test_a_pivot_field_order_is_a_sequence(self) -> None:
+        with Workbook.create_default() as wb:
+            pivot = PivotSubtotalFunctionTests._pivot(wb)
+            makers = (lambda: {0}, lambda: {0: 0}, lambda: (i for i in [0]), lambda: "Region")
+            for axis in ("row", "column", "page"):
+                setter = getattr(pivot, f"set_{axis}_field_order")
+                expected = f"Pivot.set_{axis}_field_order fields must be a sequence"
+                for make in makers:
+                    with self.subTest(axis=axis, fields=make()):
+                        self.assertEqual(_raised(TypeError, lambda s=setter, m=make: s(m())), expected)
+            self.assertEqual(pivot.get_row_field_order(), [0])
+
+    def test_ranges_are_a_sequence_or_one_a1_string(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_protected_range(ProtectedRangeInput(name="P", ranges="A1"))
+            ws.add_validation(DataValidationInput(type=ValidationType.WHOLE, ranges="A1", formula1="1"))
+            ws.add_cf_rule(CfExpressionRuleInput(ranges="A1", formula1="TRUE"))
+            array = "must be an array or one A1 string"
+            rows: Any = (
+                (
+                    f"Sheet.add_protected_range input.ranges {array}",
+                    lambda r: ws.add_protected_range(ProtectedRangeInput(name="Q", ranges=r)),
+                ),
+                (f"Sheet.update_protected_range ranges {array}", lambda r: ws.update_protected_range("P", ranges=r)),
+                (f"Sheet.update_validation ranges {array}", lambda r: ws.update_validation(0, ranges=r)),
+                (
+                    f"Sheet.set_selection selection.ranges {array}",
+                    lambda r: ws.set_selection(SheetSelectionInput(active="A1", ranges=r)),
+                ),
+                (
+                    f"Sheet.add_cf_rule rule.ranges {array}",
+                    lambda r: ws.add_cf_rule(CfExpressionRuleInput(ranges=r, formula1="TRUE")),
+                ),
+                (f"Sheet.update_cf_rule ranges {array}", lambda r: ws.update_cf_rule(0, ranges=r)),
+                (
+                    "Sheet.add_validation validation.ranges must be a list or one A1 string",
+                    lambda r: ws.add_validation(DataValidationInput(type=ValidationType.WHOLE, ranges=r, formula1="1")),
+                ),
+            )
+            makers = (lambda: {"B2"}, lambda: (r for r in ["B2"]))
+            for expected, call in rows:
+                for make in makers:
+                    with self.subTest(expected=expected, ranges=make()):
+                        self.assertEqual(_raised(TypeError, lambda c=call, m=make: c(m())), expected)
+            self.assertEqual(len(ws.list_protected_ranges()), 1)
+            self.assertEqual(len(ws.list_validations()), 1)
+            self.assertEqual(len(ws.list_cf_rules()), 1)
 
 
 if __name__ == "__main__":

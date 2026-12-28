@@ -342,6 +342,17 @@ test('a setFieldSubtotalFunctions element refusal names aggregations', async () 
   });
 });
 
+test('a field order element refusal names fields', async () => {
+  await withWorkbook((wb, f) => {
+    const { pivot } = makeHandles(f, wb);
+    for (const method of ['setRowFieldOrder', 'setColumnFieldOrder', 'setPageFieldOrder']) {
+      refusesWith(() => pivot[method]([0, 1.5]), RangeError, `Pivot.${method} fields[1] must be an integer`);
+      refusesWith(() => pivot[method]([0, 2 ** 31]), RangeError, `Pivot.${method} fields[1] is too large`);
+      refusesWith(() => pivot[method]([0, null]), TypeError, `Pivot.${method} fields[1] must not be null`);
+    }
+  });
+});
+
 test('a table style whose elements is no array names the record path', async () => {
   await withWorkbook((wb) => {
     refusesWith(

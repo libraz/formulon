@@ -352,6 +352,17 @@ test('a setFieldSubtotalFunctions element refusal names aggregations', async () 
   });
 });
 
+test('a field order element refusal names fields', async () => {
+  await withWorkbook((wb, f) => {
+    const { pivot } = makeHandles(f, wb);
+    for (const method of ['setRowFieldOrder', 'setColumnFieldOrder', 'setPageFieldOrder']) {
+      refusesWith(() => pivot[method]([0, 1.5]), RangeError, `Pivot.${method} fields[1] must be an integer`);
+      refusesWith(() => pivot[method]([0, 2 ** 31]), RangeError, `Pivot.${method} fields[1] is too large`);
+      refusesWith(() => pivot[method]([0, null]), TypeError, `Pivot.${method} fields[1] must not be null`);
+    }
+  });
+});
+
 test('a table style whose elements is no array names the record path', async () => {
   await withWorkbook((wb) => {
     refusesWith(
@@ -790,6 +801,10 @@ test('a missing required record is required, a null element must not be null, an
     // The facade passes a field order to the raw call as given, so the raw array guard words the refusal.
     exact(() => pivot.setRowFieldOrder(5), 'Pivot.setRowFieldOrder fields must be an array');
     exact(() => pivot.setRowFieldOrder(new Uint8Array(1)), 'Pivot.setRowFieldOrder fields must be an array');
+    // A missing element is no field, not field 0.
+    for (const fields of [[null], [undefined], new Array(1)]) {
+      exact(() => pivot.setRowFieldOrder(fields), 'Pivot.setRowFieldOrder fields[0] must not be null');
+    }
     // A byte input is required, and the facade words a wrong type itself before the raw call does.
     for (const absent of [null, undefined]) {
       exact(() => f.Workbook.load(absent), 'Workbook.load bytes is required');

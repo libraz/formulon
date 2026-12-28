@@ -1029,8 +1029,7 @@ def _geometry_mode(mode: Any) -> int:
 def _cell_rects(workbook: Workbook, value: Any, label: str) -> List[CellRect]:
     """A list of :class:`CellRect` or unqualified A1 ranges, or one A1 string, as :class:`CellRect` objects."""
     items = [value] if isinstance(value, str) else value
-    if isinstance(items, (bytes, dict)) or not hasattr(items, "__iter__"):
-        raise TypeError(_argument_message(label, "must be an array or one A1 string"))
+    _require_sequence(items, label, "must be an array or one A1 string")
     return [cell_rect(workbook, item, f"{label}[{i}]") for i, item in enumerate(items)]
 
 
@@ -3638,7 +3637,8 @@ class Sheet(_NoCopy):
 
         Raises:
           TypeError: when ``input`` is not one of the two record types, or a required field (``name``, ``ranges``, a
-            coordinate of a ``ranges`` element) is ``None``.
+            coordinate of a ``ranges`` element) is ``None``, or ``ranges`` is neither a sequence nor one A1
+            string (a set or generator included).
           InvalidArgumentError: when name is empty or longer than 255 UTF-16 units, or more than 8191 ranges are given.
           SecurityError: when more than 16384 ranges are given.
         """
@@ -3679,7 +3679,8 @@ class Sheet(_NoCopy):
         Omitting ``ranges`` keeps the stored rectangles, including any the reader could not parse.
 
         Raises:
-          TypeError: for ``None`` on ``name``, ``ranges`` or ``spin_count``.
+          TypeError: for ``None`` on ``name``, ``ranges`` or ``spin_count``, or ``ranges`` that is neither a
+            sequence nor one A1 string (a set or generator included).
           NotFoundError: when no protected range has the name ``protected_range``.
           IndexOutOfRangeError: when ``protected_range`` is an index past the last one.
           InvalidArgumentError: when ``ranges`` is empty, ``name`` is empty or longer than 255 UTF-16 units, a text
@@ -3809,7 +3810,8 @@ class Sheet(_NoCopy):
         is ignored and the new rule gets a fresh one.
 
         Raises:
-          TypeError: when ``validation`` is not one of the two record types, or ``validation.ranges`` is ``None``.
+          TypeError: when ``validation`` is not one of the two record types, or ``validation.ranges`` is ``None``
+            or neither a sequence nor one A1 string (a set or generator included).
           SecurityError: when more than 16384 ranges are given.
         """
         _require_record(validation, (DataValidationInput, DataValidation), "validation", "DataValidationInput")
@@ -3945,7 +3947,8 @@ class Sheet(_NoCopy):
         anything changes.
 
         Raises:
-          TypeError: for ``None`` on an argument that is not clearable.
+          TypeError: for ``None`` on an argument that is not clearable, or ``ranges`` that is neither a sequence
+            nor one A1 string (a set or generator included).
           NotFoundError: when no rule has the id ``validation``.
           IndexOutOfRangeError: when ``validation`` is a position past the last rule.
           InvalidArgumentError: when ``ranges`` is empty or a value is outside its domain.
@@ -6119,7 +6122,8 @@ class Sheet(_NoCopy):
         of a :class:`SheetSelectionInput`.
 
         Raises:
-          TypeError: when ``selection`` is not one of the two record types.
+          TypeError: when ``selection`` is not one of the two record types, or ``selection.ranges`` is neither a
+            sequence nor one A1 string (a set or generator included).
         """
         if not isinstance(selection, (SheetSelectionInput, SheetSelection)):
             raise TypeError(_argument_message("selection", "must be a SheetSelectionInput"))
@@ -7273,7 +7277,8 @@ class Sheet(_NoCopy):
 
         Raises:
           TypeError: when ``rule`` is not a :class:`ConditionalFormatInput` or a :class:`ConditionalFormat`, or a
-            threshold or icon is not a :class:`CfValueObject` or a :class:`CfIcon`.
+            threshold or icon is not a :class:`CfValueObject` or a :class:`CfIcon`, or ``rule.ranges`` is neither a
+            sequence nor one A1 string (a set or generator included).
           AlreadyExistsError: when ``rule.id`` is already used on the sheet.
           SecurityError: when more than 16384 ranges are given, or ``rule.format`` has a fill with more than 1024
             gradient stops.
@@ -7568,7 +7573,8 @@ class Sheet(_NoCopy):
 
         Raises:
           TypeError: for ``None`` on an argument or payload key that is not clearable, an unknown payload key, or an
-            add-time ``*Input`` dataclass in place of a patch.
+            add-time ``*Input`` dataclass in place of a patch, or ``ranges`` that is neither a sequence nor one A1
+            string (a set or generator included).
           NotFoundError: when no rule has the id ``cf_rule``.
           IndexOutOfRangeError: when ``cf_rule`` is an index past the last rule.
           InvalidArgumentError: when an argument is not used by the rule's type, or a value is outside its domain.

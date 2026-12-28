@@ -657,8 +657,12 @@ Napi::Value Workbook::InvokePivotFieldOrder(const Napi::CallbackInfo& info, Pivo
   Napi::Env env = info.Env();
   const std::size_t sheet = static_cast<std::size_t>(ArgU32(info, 0));
   const std::size_t pivot_index = static_cast<std::size_t>(ArgU32(info, 1));
-  const Napi::Array array = info[2].As<Napi::Array>();
   CheckedSpecReader reader(env);
+  // Registered under its parameter name so that an element refusal reads `fields[i]`.
+  Napi::Array array;
+  if (!reader.RequiredArray(info[2], "fields", &array)) {
+    return env.Undefined();
+  }
   std::vector<uint32_t> indices;
   const uint32_t length = array.Length();
   indices.reserve(length);

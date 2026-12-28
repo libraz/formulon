@@ -236,10 +236,10 @@ def _require_optional_bool(value: Any, path: str) -> Optional[bool]:
     return value
 
 
-def _require_sequence(value: Any, path: str) -> None:
-    """Refuse anything but a ``Sequence``; a ``str`` or ``bytes`` is not one here."""
+def _require_sequence(value: Any, path: str, constraint: str = "must be a sequence") -> None:
+    """Refuse anything but a ``Sequence`` with ``constraint``; a ``str`` or ``bytes`` is not one here."""
     if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
-        raise TypeError(_argument_message(path, "must be a sequence"))
+        raise TypeError(_argument_message(path, constraint))
 
 
 def _require_record(value: Any, kinds: Any, path: str, noun: str) -> None:

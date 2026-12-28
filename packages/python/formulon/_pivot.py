@@ -1366,6 +1366,7 @@ class Pivot(_NoCopy):
             return [PIVOT_VALUES_FIELD if v == _PIVOT_VALUES_FIELD_C else v for v in struct.unpack("<%dI" % count, raw)]
 
     def _set_field_order(self, fn, fields: Sequence[PivotFieldRef]) -> None:
+        _require_sequence(fields, "fields")
         indices = [
             i if i == PIVOT_VALUES_FIELD else self._field_index(i, f"fields[{at}]") for at, i in enumerate(fields)
         ]
@@ -1406,6 +1407,8 @@ class Pivot(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``fields`` is not a sequence (a set, dict or generator included) or an element is neither
+            an integer nor a string.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
@@ -1423,6 +1426,8 @@ class Pivot(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``fields`` is not a sequence (a set, dict or generator included) or an element is neither
+            an integer nor a string.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
@@ -1444,6 +1449,8 @@ class Pivot(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``fields`` is not a sequence (a set, dict or generator included) or an element is neither
+            an integer nor a string.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """

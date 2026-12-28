@@ -12,7 +12,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Any, Dict, Optional, Tuple
 
-from ._c import FormulonError, _argument_message, _member_context, _require_record
+from ._c import FormulonError, _argument_message, _member_context, _require_record, _require_sequence
 from ._scalar_inputs import (  # noqa: F401 -- re-exported: the facade and the handle modules import them from here
     _invalid,
     civil_datetime,
@@ -147,8 +147,7 @@ def _normalize_field(workbook: Workbook, kind: str, value: Any, sheet: Optional[
     if kind.endswith("[]"):
         element = kind[:-2]
         items = [value] if isinstance(value, str) else value
-        if isinstance(items, (bytes, dict)) or not hasattr(items, "__iter__"):
-            raise TypeError(_argument_message(label, "must be a list or one A1 string"))
+        _require_sequence(items, label, "must be a list or one A1 string")
         return [_normalize_field(workbook, element, item, sheet, f"{label}[{i}]") for i, item in enumerate(items)]
     if kind == "CellRect":
         return cell_rect(workbook, value, label)
