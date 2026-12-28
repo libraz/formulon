@@ -288,6 +288,7 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/comments_records.cpp
   src/io/xlsb/cf_x14_records.cpp
   src/io/xlsb/cf_x14_icon_set.cpp
+  src/io/xlsb/cf_x14_visual_rules.cpp
   src/io/xlsb/dv_records.cpp
   src/io/xlsb/drawing_record.cpp
   src/io/xlsb/dxf_record_slots.cpp

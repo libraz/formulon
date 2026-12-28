@@ -2,7 +2,7 @@
 #define FORMULON_IO_XLSB_CF_X14_RECORDS_INTERNAL_H_
 
 // Declarations shared by the x14 conditional-format record units
-// (cf_x14_records.cpp, cf_x14_icon_set.cpp).
+// (cf_x14_records.cpp, cf_x14_icon_set.cpp, cf_x14_visual_rules.cpp).
 
 #include <array>
 #include <cstddef>
@@ -38,6 +38,23 @@ inline constexpr std::uint32_t kRule14TemplateColorScale = 2;
 inline constexpr std::uint32_t kRule14TemplateDataBar = 3;
 inline constexpr std::uint32_t kRule14TemplateIconSet = 4;
 
+// x14 conditional-format records (inside a sheet-level FRT block).
+// BrtBeginCFRule14 for a data bar is 70 bytes with the rule GUID at offset
+// 50; BrtBeginDataBar14 is a zero u32, minLength, maxLength, showValue,
+// direction (0 context, 1 left-to-right, 2 right-to-left), axis
+// position (0 automatic, 1 middle, 2 none) and a u16
+// flag word; each BrtColor14 is a zero u32 and a BrtColor, positional in
+// the order border, negative fill, negative border, axis. A standalone rule
+// (iPri > 0) leads its run with the fill colour.
+inline constexpr std::uint16_t kBeginDataBar14 = 1051;
+inline constexpr std::uint16_t kColor14 = 1055;
+inline constexpr std::size_t kDataBar14Bytes = 11;
+inline constexpr std::uint16_t kBar14Border = 0x01;
+inline constexpr std::uint16_t kBar14Gradient = 0x02;
+inline constexpr std::uint16_t kBar14NegativeFill = 0x04;
+inline constexpr std::uint16_t kBar14NegativeBorder = 0x08;
+inline constexpr std::uint16_t kEndDataBar14 = 1156;
+
 /// Writes the 70-byte BrtBeginCFRule14 of a standalone visual rule: no FRT formulas, dxfId none, every other
 /// field zero, an empty (not null) strParam, then the GUID and fGuid = 1.
 void EmitRule14Head(std::vector<std::uint8_t>& dst, std::uint32_t itype, std::uint32_t tmpl, std::int32_t priority,
@@ -66,6 +83,33 @@ std::optional<cf::CFRule> DecodeIconRule14(const std::vector<FramedRecord>& recs
 
 Expected<void, Error> EmitIconRule14(std::vector<std::uint8_t>& dst, const cf::CFRule& rule, const std::string& id,
                                      const MergeRange& base, const FeatureFormulaWriteContext& ctx);
+
+/// BrtBeginDataBar14 and the BrtColor14 run for `bar` after the fill. `show_value` is the record's showValue byte.
+void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& colors, const cf::DataBarSpec& bar,
+                   std::uint8_t show_value);
+
+/// `rule` as a standalone data bar: BrtBeginCFRule14, BrtBeginDataBar14, two BrtCFVO14, the BrtColor14 run (fill
+/// first) and BrtEndDataBar14.
+Expected<void, Error> EmitDataBarRule14(std::vector<std::uint8_t>& dst, const cf::CFRule& rule, const std::string& id,
+                                        const MergeRange& base, const FeatureFormulaWriteContext& ctx);
+
+/// `rule` as a standalone colour scale: BrtBeginCFRule14, BrtBeginColorScale14, one BrtCFVO14 and one BrtColor14
+/// per stop, BrtEndColorScale14.
+Expected<void, Error> EmitColorScaleRule14(std::vector<std::uint8_t>& dst, const cf::CFRule& rule,
+                                           const std::string& id, const MergeRange& base,
+                                           const FeatureFormulaWriteContext& ctx);
+
+/// The standalone data bar `recs[first..last]`, or nothing for any record outside the shape
+/// `EmitDataBarRule14` writes.
+std::optional<cf::CFRule> DecodeDataBarRule14(const std::vector<FramedRecord>& recs, std::size_t first,
+                                              std::size_t last, const MergeRange& base,
+                                              const FeatureFormulaReadContext& ctx);
+
+/// The standalone colour scale `recs[first..last]`, or nothing for any record outside the shape
+/// `EmitColorScaleRule14` writes.
+std::optional<cf::CFRule> DecodeColorScaleRule14(const std::vector<FramedRecord>& recs, std::size_t first,
+                                                 std::size_t last, const MergeRange& base,
+                                                 const FeatureFormulaReadContext& ctx);
 
 /// What a BrtBeginCFRule14 payload names: its rule type, or nothing for a head that cannot be read or a kind outside
 /// the supported set, and its GUID, empty unless the head ends with a GUID and fGuid = 1.
