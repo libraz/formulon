@@ -722,6 +722,39 @@ TEST(BuiltinsSortCollation, EqualKeysStayStable) {
   EXPECT_EQ(v.as_array_cells()[2].as_text(), "ア");
 }
 
+TEST(BuiltinsSort, ArrayIndexSortsByEveryKeyInTurn) {
+  Workbook wb = Workbook::create();
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state);
+  Arena parse_arena;
+  Arena eval_arena;
+  struct Case {
+    const char* formula;
+    std::vector<double> expected;
+  };
+  const Case cases[] = {
+      {"=SORT({1,5;2,4;1,3;2,9},{1,2},{1,-1})", {1, 5, 1, 3, 2, 9, 2, 4}},
+      {"=SORT({1,5;2,4;1,3;2,9},{1;2})", {1, 3, 1, 5, 2, 4, 2, 9}},
+      {"=SORT({1,5;2,4;1,3;2,9},{1,2},-1)", {2, 9, 2, 4, 1, 5, 1, 3}},
+      {"=SORT({1,1,0;3,2,5},{1;2},1,TRUE)", {0, 1, 1, 5, 2, 3}},
+  };
+  for (const Case& c : cases) {
+    const Value v = EvalUnder(c.formula, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_array()) << c.formula << " " << v.debug_to_string();
+    ASSERT_EQ(static_cast<std::size_t>(v.as_array_rows()) * v.as_array_cols(), c.expected.size()) << c.formula;
+    for (std::size_t i = 0; i < c.expected.size(); ++i) {
+      EXPECT_EQ(v.as_array_cells()[i].as_number(), c.expected[i]) << c.formula << " " << i;
+    }
+  }
+  for (const char* formula : {"=SORT({1,5;2,4},{1,2},{1,-1,1})", "=SORT({1,5;2,4},{1,3})", "=SORT({1,5;2,4},1,{1,-1})",
+                              "=SORT({1,5;2,4},{1,2;2,1})", "=SORT({1,5;2,4},{1,2},{1,2})", "=SORT({3;1;2},{1;#N/A})",
+                              "=SORT({1,5;2,4},{1,#N/A})", "=SORT({1,5;2,4},{1,2},{1,#N/A})"}) {
+    const Value v = EvalUnder(formula, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

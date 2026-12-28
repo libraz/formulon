@@ -240,6 +240,33 @@ Value eval_unique_lazy(const parser::AstNode& call, Arena& arena, const Function
   return dynamic_array::materialise_selected_lanes(*array, kept, by_col, arena);
 }
 
+namespace {
+
+// The elements of a SORT key argument, one per sort key: a scalar, or a one-row or one-column array.
+bool read_key_elements(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                       const EvalContext& ctx, std::vector<Value>* out, Value* out_err) {
+  const Value v = eval_node(node, arena, registry, ctx);
+  if (!v.is_array()) {
+    out->push_back(v);
+    return true;
+  }
+  if (v.as_array_rows() > 1U && v.as_array_cols() > 1U) {
+    *out_err = Value::error(ErrorCode::Value);
+    return false;
+  }
+  const std::size_t count = static_cast<std::size_t>(v.as_array_rows()) * v.as_array_cols();
+  const Value* const cells = v.as_array_cells();
+  // An error among several keys is #VALUE!, whatever the error.
+  if (count > 1U && std::any_of(cells, cells + count, [](const Value& cell) { return cell.is_error(); })) {
+    *out_err = Value::error(ErrorCode::Value);
+    return false;
+  }
+  out->assign(cells, cells + count);
+  return true;
+}
+
+}  // namespace
+
 Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
@@ -271,41 +298,62 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   // upper bound depends on the axis: row-sort uses a column index, so
   // limit is `cols`; col-sort uses a row index, so limit is `rows`.
   const std::uint32_t key_max = by_col ? array->rows : array->cols;
-  std::uint32_t sort_index = 1U;
+  std::vector<std::uint32_t> key_indices{0U};
   if (call_arg_supplied(call, 1U)) {
-    // A fractional index truncates toward zero before the bounds check, so 2.5 picks the second lane.
-    double n = 0.0;
-    if (!dynamic_array::eval_truncated_number_arg(call.as_call_arg(1), arena, registry, ctx, n, err)) {
+    std::vector<Value> elements;
+    if (!read_key_elements(call.as_call_arg(1), arena, registry, ctx, &elements, &err)) {
       return err;
     }
-    // Validate the floating input before converting to uint32_t. A huge or
-    // non-finite value has no valid lane index and casting it first is
-    // undefined behaviour on some targets.
-    if (!std::isfinite(n) || n < 1.0 || n > static_cast<double>(key_max)) {
+    key_indices.clear();
+    for (const Value& element : elements) {
+      double n = 0.0;
+      if (!number_from_value(element, n, err)) {
+        return err;
+      }
+      // A fractional index truncates toward zero before the bounds check, so 2.5 picks the second lane.
+      n = std::trunc(n);
+      if (!std::isfinite(n) || n < 1.0 || n > static_cast<double>(key_max)) {
+        return Value::error(ErrorCode::Value);
+      }
+      key_indices.push_back(static_cast<std::uint32_t>(n) - 1U);
+    }
+  }
+
+  // sort_order: 1 ascending (default), -1 descending, anything else #VALUE!. One order applies to every key; an
+  // array of orders pairs with an array of keys of the same length.
+  std::vector<bool> descending{false};
+  if (call_arg_supplied(call, 2U)) {
+    std::vector<Value> elements;
+    if (!read_key_elements(call.as_call_arg(2), arena, registry, ctx, &elements, &err)) {
+      return err;
+    }
+    descending.clear();
+    for (const Value& element : elements) {
+      double n = 0.0;
+      if (!number_from_value(element, n, err)) {
+        return err;
+      }
+      if (n != 1.0 && n != -1.0) {
+        return Value::error(ErrorCode::Value);
+      }
+      descending.push_back(n < 0.0);
+    }
+    if (descending.size() != 1U && descending.size() != key_indices.size()) {
       return Value::error(ErrorCode::Value);
     }
-    sort_index = static_cast<std::uint32_t>(n);
-  }
-  const std::uint32_t key_idx = sort_index - 1U;  // convert to 0-based
-
-  // sort_order: 1 ascending (default), -1 descending. Anything else is
-  // #VALUE! (matches Excel's "the sort order must be 1 or -1" surface).
-  bool descending = false;
-  if (arity >= 3U) {
-    Value order_err = Value::error(ErrorCode::Value);
-    if (!dynamic_array::resolve_sort_order_arg(call.as_call_arg(2), arena, registry, ctx, descending, order_err)) {
-      return order_err;
-    }
   }
 
-  // Sort a permutation of lane indices stably by the chosen key column / row,
+  // Sort a permutation of lane indices stably by the chosen key columns / rows,
   // then materialise the output by gathering lanes.
   const std::uint32_t lanes = by_col ? array->cols : array->rows;
   const ArrayValue& arr_ref = *array;
   std::vector<dynamic_array::SortKey> keys;
-  keys.push_back(by_col ? dynamic_array::make_sort_key(arr_ref.cells + static_cast<std::size_t>(key_idx) * arr_ref.cols,
-                                                       1U, lanes, descending)
-                        : dynamic_array::make_sort_key(arr_ref.cells + key_idx, arr_ref.cols, lanes, descending));
+  keys.reserve(key_indices.size());
+  for (std::size_t k = 0; k < key_indices.size(); ++k) {
+    const std::size_t first = by_col ? static_cast<std::size_t>(key_indices[k]) * arr_ref.cols : key_indices[k];
+    keys.push_back(dynamic_array::make_sort_key(arr_ref.cells + first, by_col ? 1U : arr_ref.cols, lanes,
+                                                descending[descending.size() == 1U ? 0U : k]));
+  }
   std::vector<std::uint32_t> perm;
   dynamic_array::sorted_lane_order(perm, lanes, keys);
   if (grid.is_ref()) {
