@@ -584,7 +584,7 @@ TEST(CFEvaluator, DataBarLengthIsLinearBetweenMinAndMax) {
   EXPECT_EQ(mid.data_bar_render->length_pct, 50.0);
 }
 
-TEST(CFEvaluator, DataBarExtremeFiniteThresholdsKeepHalfLengthAndAxis) {
+TEST(CFEvaluator, DataBarExtremeFiniteThresholdsKeepAFiniteScaleAndAxis) {
   CFEvalHarness harness;
   harness.sheet.set_cell_value(0, 0, Value::number(-9e307));
   harness.sheet.set_cell_value(1, 0, Value::number(0.0));
@@ -602,7 +602,10 @@ TEST(CFEvaluator, DataBarExtremeFiniteThresholdsKeepHalfLengthAndAxis) {
   r.data_bar->axis_position = DataBarAxisPosition::Middle;
   CFMatch middle_axis = make_match(r, Value::number(0.0), ctx);
   ASSERT_TRUE(middle_axis.data_bar_render.has_value());
-  EXPECT_EQ(middle_axis.data_bar_render->length_pct, 50.0);
+  EXPECT_EQ(middle_axis.data_bar_render->length_pct, 0.0);
+  CFMatch middle_top = make_match(r, Value::number(9e307), ctx);
+  ASSERT_TRUE(middle_top.data_bar_render.has_value());
+  EXPECT_EQ(middle_top.data_bar_render->length_pct, 100.0);
 
   r.data_bar->axis_position = DataBarAxisPosition::None;
   CFMatch no_axis = make_match(r, Value::number(0.0), ctx);
@@ -618,7 +621,7 @@ TEST(CFEvaluator, DataBarPercentCfvosInterpolateAcrossExtremeFinitePopulation) {
   const std::vector<CFCellRange> sqref{MakeRange(0, 0, 2, 0)};
   CFRule r = MakeRule(RuleType::DataBar);
   DataBarSpec spec = MakeDataBarSpec(Cfvo(CfvoType::Percent, "25"), Cfvo(CfvoType::Percent, "75"));
-  spec.axis_position = DataBarAxisPosition::Middle;
+  spec.axis_position = DataBarAxisPosition::None;
   r.data_bar = std::move(spec);
 
   CFMatch mid = make_match(r, Value::number(0.0), SqrefContext(harness, sqref));
@@ -834,6 +837,61 @@ TEST(CFEvaluator, DataBarMiddleAxisIsAlwaysFifty) {
   CFMatch match = make_match(r, Value::number(30.0), ctx);
   ASSERT_TRUE(match.data_bar_render.has_value());
   EXPECT_EQ(match.data_bar_render->axis_position_pct, 50.0);
+}
+
+// A midpoint axis scales both sides by the larger of |lowest| and |highest|.
+TEST(CFEvaluator, DataBarMiddleAxisScalesBothSidesByTheLargerBound) {
+  CFEvalHarness harness;
+  harness.sheet.set_cell_value(0, 0, Value::number(-50.0));
+  harness.sheet.set_cell_value(1, 0, Value::number(0.0));
+  harness.sheet.set_cell_value(2, 0, Value::number(10.0));
+  harness.sheet.set_cell_value(3, 0, Value::number(100.0));
+  const std::vector<CFCellRange> sqref{MakeRange(0, 0, 3, 0)};
+  CFRule r = MakeRule(RuleType::DataBar);
+  r.data_bar = MakeDataBarSpec(Cfvo(CfvoType::Min), Cfvo(CfvoType::Max), RGB(0, 0, 255), DataBarAxisPosition::Middle);
+  const auto ctx = SqrefContext(harness, sqref);
+
+  const std::vector<std::pair<double, double>> cases{{-50.0, 50.0}, {0.0, 0.0}, {10.0, 10.0}, {100.0, 100.0}};
+  for (const auto& [value, length] : cases) {
+    CFMatch match = make_match(r, Value::number(value), ctx);
+    ASSERT_TRUE(match.data_bar_render.has_value()) << value;
+    EXPECT_EQ(match.data_bar_render->length_pct, length) << value;
+    EXPECT_EQ(match.data_bar_render->axis_position_pct, 50.0) << value;
+    EXPECT_EQ(match.data_bar_render->is_negative, value < 0.0) << value;
+  }
+  // Percent bounds resolve to -50 and 100 here, so the scale is the same.
+  r.data_bar->min = Cfvo(CfvoType::Percent, "0");
+  r.data_bar->max = Cfvo(CfvoType::Percent, "100");
+  for (const auto& [value, length] : cases) {
+    CFMatch match = make_match(r, Value::number(value), ctx);
+    ASSERT_TRUE(match.data_bar_render.has_value()) << value;
+    EXPECT_EQ(match.data_bar_render->length_pct, length) << value;
+  }
+}
+
+// On a midpoint axis a value past a bound draws that bound's bar, the bound nearest zero included.
+TEST(CFEvaluator, DataBarMiddleAxisClampsAtEitherBound) {
+  CFEvalHarness harness;
+  harness.sheet.set_cell_value(0, 0, Value::number(10.0));
+  const std::vector<CFCellRange> sqref{MakeRange(0, 0, 0, 0)};
+  const auto ctx = SqrefContext(harness, sqref);
+  CFRule r = MakeRule(RuleType::DataBar);
+  r.data_bar = MakeDataBarSpec(Cfvo(CfvoType::Number, "10"), Cfvo(CfvoType::Number, "100"), RGB(0, 0, 255),
+                               DataBarAxisPosition::Middle);
+  const std::vector<std::pair<double, double>> positive{{5.0, 10.0}, {10.0, 10.0}, {55.0, 55.0}, {150.0, 100.0}};
+  for (const auto& [value, length] : positive) {
+    CFMatch match = make_match(r, Value::number(value), ctx);
+    ASSERT_TRUE(match.data_bar_render.has_value()) << value;
+    EXPECT_DOUBLE_EQ(match.data_bar_render->length_pct, length) << value;
+  }
+  r.data_bar->min = Cfvo(CfvoType::Number, "-100");
+  r.data_bar->max = Cfvo(CfvoType::Number, "-10");
+  const std::vector<std::pair<double, double>> negative{{-5.0, 10.0}, {-55.0, 55.0}, {-150.0, 100.0}};
+  for (const auto& [value, length] : negative) {
+    CFMatch match = make_match(r, Value::number(value), ctx);
+    ASSERT_TRUE(match.data_bar_render.has_value()) << value;
+    EXPECT_DOUBLE_EQ(match.data_bar_render->length_pct, length) << value;
+  }
 }
 
 TEST(CFEvaluator, DataBarNoneAxisIsZero) {

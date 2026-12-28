@@ -369,6 +369,12 @@ std::optional<DataBarRender> resolve_data_bar(const CFRule& rule, const Value& c
   } else if (automatic && *threshold_max <= 0.0) {
     const double raw_fraction = helpers::interval_fraction(cell, *threshold_max, *threshold_min);
     clamped_fraction = std::max(0.0, std::min(1.0, raw_fraction));
+  } else if (spec.axis_position == DataBarAxisPosition::Middle) {
+    // A midpoint axis scales both sides by the larger bound magnitude, so equal magnitudes draw equal bars; a value
+    // past a bound draws that bound's bar.
+    const double lo = std::min(*threshold_min, *threshold_max);
+    const double hi = std::max(*threshold_min, *threshold_max);
+    clamped_fraction = std::abs(std::clamp(cell, lo, hi)) / std::max(std::abs(lo), std::abs(hi));
   } else {
     const double raw_fraction = helpers::interval_fraction(cell, *threshold_min, *threshold_max);
     clamped_fraction = std::max(0.0, std::min(1.0, raw_fraction));
