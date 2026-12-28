@@ -15,7 +15,9 @@ from formulon import (
     AutoFilterInput,
     FilterKind,
     InvalidArgumentError,
+    PivotAggregation,
     PivotAxis,
+    PivotDataFieldInput,
     PivotFilterInput,
     PivotFilterKind,
     PivotInput,
@@ -118,7 +120,9 @@ class TopAmountRoundTripTests(unittest.TestCase):
                 cache.set_record_value(record, 1, amount)
             pivot = ws.add_pivot(PivotInput(name="Pivot1", cache_id=cache, anchor="E1"))
             pivot.set_field_axis("Region", PivotAxis.ROW)
-            pivot.set_field_axis("Amount", PivotAxis.VALUE)
+            pivot.add_data_field(
+                PivotDataFieldInput(name="Sum of Amount", field_index="Amount", aggregation=PivotAggregation.SUM)
+            )
             pivot.add_filter(
                 PivotFilterInput(
                     field_index="Region", kind=PivotFilterKind.VALUE_TOP_SUM, data_field_index=0, value=5.0

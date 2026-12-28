@@ -125,7 +125,7 @@ test('a loaded pivot top sum of -1 is taken back while a filter holds it', async
     });
     const pivot = ws.addPivot({ name: 'Pivot1', cacheId: cache.cacheId, anchor: 'E1' });
     pivot.setFieldAxis('Region', f.PivotAxis.Row);
-    pivot.setFieldAxis('Amount', f.PivotAxis.Value);
+    pivot.addDataField({ name: 'Sum of Amount', fieldIndex: 'Amount', aggregation: f.PivotAggregation.Sum });
     pivot.addFilter({ fieldIndex: 'Region', kind: f.PivotFilterKind.ValueTopSum, dataFieldIndex: 0, value: 5 });
   };
   const wb = loadRewritten(f, build, 'xl/pivotTables/pivotTable1.xml', -1);
