@@ -22,6 +22,7 @@
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
+#include "table.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -922,6 +923,51 @@ TEST(EnteredSpellingUnknownNames, AnInvariantR1C1ReferenceIsReadInADutchBook) {
     parser::ParseFailure failure;
     EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, typed, &stored, &failure), eval::EntryResult::kRefused)
         << typed;
+  }
+}
+
+// A refused name's range starts at the name itself, past a qualifier and parentheses, with that start's line and
+// column; a table reference refused under its locale reports the table name the same way.
+TEST(EnteredSpellingUnknownNames, ARefusedNameReportsTheLineAndColumnOfItsOwnStart) {
+  struct Refused {
+    const char* typed;
+    std::uint32_t start;
+    std::uint32_t end;
+    std::uint32_t line;
+    std::uint32_t column;
+  };
+  const auto expect_refused = [](Workbook& wb, const Refused& r) {
+    eval::EnteredSpellings spellings;
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 0, 1, r.typed, &stored, &failure), eval::EntryResult::kRefused)
+        << r.typed;
+    EXPECT_EQ(failure.code, parser::ParseErrorCode::InvalidReference) << r.typed;
+    EXPECT_EQ(failure.range.start, r.start) << r.typed;
+    EXPECT_EQ(failure.range.end, r.end) << r.typed;
+    EXPECT_EQ(failure.range.line, r.line) << r.typed;
+    EXPECT_EQ(failure.range.column, r.column) << r.typed;
+  };
+  Workbook names = TwoSheetBook();
+  for (const Refused& r : {Refused{"=Sheet1!R1X", 8U, 11U, 1U, 9U}, Refused{"=(R1X)+1", 2U, 5U, 1U, 3U},
+                           Refused{"=\"\xf0\x9f\x98\x80\"&R1X", 6U, 9U, 1U, 7U}, Refused{"=1+\nR1X", 4U, 7U, 2U, 1U}}) {
+    expect_refused(names, r);
+  }
+  Workbook tables = TwoSheetBook();
+  ASSERT_TRUE(static_cast<bool>(tables.set_cell_text(1U, 0U, 0U, "Col")));
+  TableMetadata table;
+  table.sheet_index = 1;
+  table.name = "F";
+  table.display_name = "F";
+  table.ref = "A1:A3";
+  TableColumn column;
+  column.name = "Col";
+  table.columns.push_back(std::move(column));
+  ASSERT_TRUE(tables.add_table(std::move(table)).has_value());
+  tables.set_excel_profile(ExcelProfile{ExcelHost::kWin365, ExcelLocale::kEsES});
+  for (const Refused& r : {Refused{"=F[Col]", 1U, 2U, 1U, 2U}, Refused{"=(F[Col])", 2U, 3U, 1U, 3U},
+                           Refused{"=1+\n( F[Col])", 6U, 7U, 2U, 3U}}) {
+    expect_refused(tables, r);
   }
 }
 

@@ -421,6 +421,29 @@ ParseFailure place_failure(std::string_view caller, std::string_view parsed, boo
   return whole_text_failure(failure.code, caller);
 }
 
+// The range in `body` of `name` as `node` spells it: past the `(` of the node's parentheses, past the last `!` of a
+// qualifier when `qualified`, and past the spaces after them, with the line and column of its start.
+parser::TextRange own_name_range(std::string_view body, const AstNode& node, std::string_view name, bool qualified) {
+  const std::size_t from = utf16_to_byte_offset(body, node.range().start);
+  const std::string_view span = body.substr(from, utf16_to_byte_offset(body, node.range().end) - from);
+  std::size_t at = 0;
+  for (std::uint32_t open = 0; open < node.paren_depth() && at < span.size(); ++at) {
+    if (span[at] == '(') {
+      ++open;
+    }
+  }
+  if (qualified) {
+    const std::size_t bang = span.rfind('!');
+    at = bang == std::string_view::npos ? at : bang + 1U;
+  }
+  while (at < span.size() && strings::is_ascii_space(span[at])) {
+    ++at;
+  }
+  parser::TextRange range = formula_text_range(body, from + at, from + at);
+  range.end = range.start + utf16_units_in(name);
+  return range;
+}
+
 // The entry parse of typed `formula`'s body, or nullptr when it does not parse.
 const AstNode* parse_typed(std::string_view formula, Arena& arena) {
   ParseFailure ignored;
@@ -458,9 +481,9 @@ std::optional<ParseFailure> refused_typed_table_reference(std::string_view formu
   if (ref == nullptr) {
     return std::nullopt;
   }
-  parser::TextRange table = ref->range();
-  table.end = table.start + utf16_units_in(ref->as_structured_ref_table());
-  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, table), prefix_units(formula, body));
+  return shift_parse_failure(
+      failure_at(ParseErrorCode::InvalidReference, own_name_range(body, *ref, ref->as_structured_ref_table(), false)),
+      prefix_units(formula, body));
 }
 
 // The refusal of typed cell `formula` text holding a name that opens with an
@@ -477,26 +500,9 @@ std::optional<ParseFailure> refused_typed_r1c1_name(std::string_view formula, co
                                 : node->kind() == parser::NodeKind::NameRef ? node->as_name()
                                                                             : node->as_external_ref_name();
   const std::string_view body = strip_formula_prefix(formula);
-  const std::size_t from = utf16_to_byte_offset(body, node->range().start);
-  const std::string_view span = body.substr(from, utf16_to_byte_offset(body, node->range().end) - from);
-  // A parenthesised node's range opens at its `(`; a qualified name follows its last `!`.
-  std::size_t at = 0;
-  for (std::uint32_t open = 0; open < node->paren_depth() && at < span.size(); ++at) {
-    if (span[at] == '(') {
-      ++open;
-    }
-  }
-  if (node->kind() != parser::NodeKind::Call) {
-    const std::size_t bang = span.rfind('!');
-    at = bang == std::string_view::npos ? at : bang + 1U;
-  }
-  while (at < span.size() && strings::is_ascii_space(span[at])) {
-    ++at;
-  }
-  parser::TextRange range;
-  range.start = utf16_units_in(body.substr(0, from + at));
-  range.end = range.start + utf16_units_in(name);
-  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, range), prefix_units(formula, body));
+  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference,
+                                        own_name_range(body, *node, name, node->kind() != parser::NodeKind::Call)),
+                             prefix_units(formula, body));
 }
 
 // The refusal of typed `formula` text naming a chartsheet of `book` as the
