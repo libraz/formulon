@@ -402,6 +402,20 @@ TEST(BuiltinsSortbyCollation, TiedFirstKeyFallsThroughToSecond) {
   EXPECT_EQ(v.as_array_cells()[1].as_number(), 1.0);
 }
 
+TEST(BuiltinsSortby, SeventhKeyBreaksTheTie) {
+  Workbook wb = Workbook::create();
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state);
+  Arena parse_arena;
+  Arena eval_arena;
+  const Value v = EvalUnder("=SORTBY({1;2;3},{0;0;0},1,{0;0;0},1,{0;0;0},1,{0;0;0},1,{0;0;0},1,{0;0;0},1,{1;2;3},-1)",
+                            &parse_arena, &eval_arena, ctx);
+  ASSERT_TRUE(v.is_array()) << v.debug_to_string();
+  ASSERT_EQ(v.as_array_rows(), 3U);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  EXPECT_EQ(v.as_array_cells()[2].as_number(), 1.0);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

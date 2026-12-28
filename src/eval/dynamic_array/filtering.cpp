@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "eval/array_context.h"
+#include "eval/builtin_names.h"
 #include "eval/coerce.h"
 #include "eval/dynamic_array/common.h"
 #include "eval/error_origin.h"
@@ -366,12 +367,10 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
 Value eval_sortby_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
-  // Need at least `(array, by_array1)`. Cap at 13 (six keys) -- a safety
-  // ceiling that comfortably exceeds any realistic SORTBY usage and keeps
-  // the small-vectors local.
   Value err = Value::error(ErrorCode::Value);
   ArrayArgForm form = ArrayArgForm::kScalar;
-  const ArrayValue* array = dynamic_array::resolve_array_prelude(call, 2U, 13U, true, arena, registry, ctx, err, &form);
+  const ArrayValue* array =
+      dynamic_array::resolve_array_prelude(call, 2U, kMaxCallArguments, true, arena, registry, ctx, err, &form);
   if (array == nullptr) {
     return err;
   }
