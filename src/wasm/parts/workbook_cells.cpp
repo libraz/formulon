@@ -479,7 +479,7 @@ uint32_t JsWorkbook::createTable(uint32_t sheet, emscripten::val spec) {
     return 0U;
   }
   if (!reader.is_array(columns, "columns")) {
-    record_type_error("Sheet.addTable input.columns must be an array of column names");
+    record_type_error("Sheet.addTable input.columns must be an array");
     return 0U;
   }
   const uint32_t count = reader.length(columns, "columns.length");

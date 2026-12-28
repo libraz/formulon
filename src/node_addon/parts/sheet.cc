@@ -319,7 +319,7 @@ Napi::Value Workbook::CreateTable(const Napi::CallbackInfo& info) {
   Napi::Array columns;
   const Napi::Value columns_value = reader.Get(spec, "columns");
   if (reader.ok() && !IsNullish(columns_value) && !columns_value.IsArray()) {
-    ThrowArgumentTypeError(env, "input.columns", "must be an array of column names");
+    ThrowArgumentTypeError(env, "input.columns", "must be an array");
     return env.Undefined();
   }
   const bool has_columns = !IsNullish(columns_value) && reader.Array(columns_value, "columns", &columns);

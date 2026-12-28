@@ -3132,7 +3132,8 @@ class Workbook(_NoCopy):
         h = self._require()
         sheet = _uint(sheet_index, "sheet_index", role="sheet")
         with _ArgScope() as scope:
-            columns = table.columns or ()
+            columns = () if table.columns is None else table.columns
+            _require_sequence(columns, "input.columns")
             name_ptrs = [scope.cstr(column, path=f"input.columns[{i}]") for i, column in enumerate(columns)]
             array_ptr = scope.alloc(4 * len(name_ptrs)) if name_ptrs else 0
             if array_ptr:

@@ -563,5 +563,21 @@ class ChartRecordPatchTests(unittest.TestCase):
             self.assertEqual(part(loaded), before)
 
 
+class TableColumnSequenceTests(unittest.TestCase):
+    def test_columns_are_a_sequence(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            for make in (lambda: "abc", lambda: {"a"}, lambda: (c for c in ["a"])):
+                columns: Any = make()
+                with self.subTest(columns=columns):
+                    spec = TableInput(range="A1:A3", name="T", columns=columns)
+                    self.assertEqual(
+                        _raised(TypeError, lambda s=spec: ws.add_table(s)),
+                        "Sheet.add_table input.columns must be a sequence",
+                    )
+            table = ws.add_table(TableInput(range="A1:B3", name="T", columns=["a", "b"]))
+            self.assertEqual([c.name for c in table.get_properties().columns], ["a", "b"])
+
+
 if __name__ == "__main__":
     unittest.main()

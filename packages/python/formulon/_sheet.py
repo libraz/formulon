@@ -8107,6 +8107,7 @@ class Sheet(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``input.columns`` is not a sequence.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
 

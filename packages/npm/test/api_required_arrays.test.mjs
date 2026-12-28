@@ -231,7 +231,7 @@ test('Sheet.addTable: null columns is the same as omitted columns', async () => 
     assert.deepEqual(names(nulled), names(omitted));
     refuses(
       () => ws.addTable({ range: 'G1:H2', name: 'Bad', columns: 7 }),
-      'Sheet.addTable input.columns must be an array of column names',
+      'Sheet.addTable input.columns must be an array',
     );
   });
 });

@@ -907,3 +907,13 @@ test('read marker and labels records carry over to an added series', async () =>
     assert.deepEqual(copy.labels, source.labels);
   });
 });
+
+test('addTable with columns that are not an array is refused', async () => {
+  await withWorkbook((wb) => {
+    const ws = wb.sheet(0);
+    assert.throws(
+      () => ws.addTable({ range: 'A1:B2', name: 'T', columns: 'abc' }),
+      (e) => e instanceof TypeError && e.message === 'Sheet.addTable input.columns must be an array',
+    );
+  });
+});
