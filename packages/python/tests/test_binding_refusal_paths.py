@@ -15,6 +15,10 @@ from formulon import (
     IndexOutOfRangeError,
     InvalidArgumentError,
     NotFoundError,
+    PivotAggregation,
+    PivotAxis,
+    PivotInput,
+    PivotWorksheetSourceInput,
     ShapeInput,
     SlicerInput,
     TableInput,
@@ -143,6 +147,42 @@ class SlicerColumnTests(unittest.TestCase):
                         _raised(IndexOutOfRangeError, call),
                         f"Sheet.add_slicer column {column} is out of range",
                     )
+
+
+class PivotSubtotalFunctionTests(unittest.TestCase):
+    @staticmethod
+    def _pivot(wb: Workbook) -> Any:
+        ws = wb.sheet(0)
+        ws.set_values("A1", [["Region", "Amount"], ["East", 10], ["West", 30]])
+        cache = wb.add_pivot_cache()
+        cache.set_worksheet_source(PivotWorksheetSourceInput(range="A1:B3", sheet="Sheet1"))
+        cache.add_field("Region")
+        cache.add_field("Amount")
+        for region, amount in (("East", 10.0), ("West", 30.0)):
+            record = cache.add_record()
+            cache.set_record_value(record, 0, region)
+            cache.set_record_value(record, 1, amount)
+        pivot = ws.add_pivot(PivotInput(name="P", cache_id=cache, anchor="E1"))
+        pivot.set_field_axis("Region", PivotAxis.ROW)
+        pivot.set_field_axis("Amount", PivotAxis.VALUE)
+        return pivot
+
+    def test_an_element_is_named_by_its_index_and_a_set_or_dict_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            pivot = self._pivot(wb)
+            label = "Pivot.set_field_subtotal_functions aggregations"
+            rows = (
+                (f"{label}[1] must be an integer", [PivotAggregation.SUM, "x"]),
+                (f"{label} must be a sequence", {PivotAggregation.SUM}),
+                (f"{label} must be a sequence", {PivotAggregation.SUM: 1}),
+                (f"{label} must be a sequence", 5),
+            )
+            for expected, aggregations in rows:
+                with self.subTest(aggregations=aggregations):
+                    self.assertEqual(
+                        _raised(TypeError, lambda a=aggregations: pivot.set_field_subtotal_functions(0, a)), expected
+                    )
+            self.assertEqual(pivot.get_field(0).subtotal_functions, [])
 
 
 class CfFormulaAnchorTests(unittest.TestCase):

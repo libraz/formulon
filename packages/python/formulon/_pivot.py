@@ -21,6 +21,7 @@ from ._c import (
     _refuse_none_keys,
     _require_bool,
     _require_record,
+    _require_sequence,
     _sint,
     _uint,
 )
@@ -1323,14 +1324,15 @@ class Pivot(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``aggregations`` is not a sequence (a set or dict included) or an element is not an
+            integer.
           InvalidArgumentError: when ``aggregations`` holds a function twice or a value that is not a member.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         field_index = self._field_index(field_index)
-        if isinstance(aggregations, (str, bytes)) or not hasattr(aggregations, "__iter__"):
-            raise TypeError(_argument_message("aggregations", "must be an array"))
-        values = [_sint(aggregation, "aggregation") for aggregation in aggregations]
+        _require_sequence(aggregations, "aggregations")
+        values = [_sint(aggregation, f"aggregations[{i}]") for i, aggregation in enumerate(aggregations)]
         h, sheet, pivot_index = self._locate()
         with _ArgScope() as scope:
             array = scope.alloc(4 * len(values)) if values else 0

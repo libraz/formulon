@@ -540,7 +540,11 @@ Napi::Value Workbook::PivotFieldSetSubtotalFunctions(const Napi::CallbackInfo& i
   Napi::Env env = info.Env();
   const PivotFieldArgs field = ReadPivotField(info);
   CheckedSpecReader reader(env);
-  const Napi::Array list = info[3].As<Napi::Array>();
+  // Registered under its parameter name so that an element refusal reads `aggregations[i]`.
+  Napi::Array list;
+  if (!reader.RequiredArray(info[3], "aggregations", &list)) {
+    return env.Undefined();
+  }
   std::vector<int32_t> aggregations;
   aggregations.reserve(list.Length());
   for (uint32_t i = 0; i < list.Length() && reader.ok(); ++i) {

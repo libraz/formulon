@@ -285,6 +285,17 @@ test('each remapRangeXfs entry is checked as the setRangeXfIndex XF index is', a
   });
 });
 
+test('a setFieldSubtotalFunctions element refusal names aggregations', async () => {
+  await withWorkbook((wb, f) => {
+    const { pivot } = makeHandles(f, wb);
+    refusesWith(
+      () => pivot.setFieldSubtotalFunctions(0, [f.PivotAggregation.Sum, 1.5]),
+      RangeError,
+      'Pivot.setFieldSubtotalFunctions aggregations[1] must be an integer',
+    );
+  });
+});
+
 test('a table style whose elements is no array names the record path', async () => {
   await withWorkbook((wb) => {
     refusesWith(
