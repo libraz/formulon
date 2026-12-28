@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -96,9 +97,9 @@ class WholeAxisNames : public ::testing::Test {
   Value At(std::uint32_t row, std::uint32_t col) { return wb_.sheet(kH).resolve_cell_value(row, col); }
 
   // Read-only evaluation of `formula` anchored at H1, reporting the arena
-  // bytes it used.
+  // bytes it used. The result reads from that arena, which lasts until the next call.
   Value Adhoc(const std::string& formula, std::size_t* out_bytes = nullptr) {
-    Arena arena;
+    Arena& arena = adhoc_arena_.emplace();
     const Value v = evaluate_formula_text_array(wb_, wb_.sheet(kH), 0U, kHCol, formula, arena, default_registry());
     if (out_bytes != nullptr) {
       *out_bytes = arena.bytes_used();
@@ -132,6 +133,7 @@ class WholeAxisNames : public ::testing::Test {
   }
 
   Workbook wb_;
+  std::optional<Arena> adhoc_arena_;
 };
 
 TEST_F(WholeAxisNames, AggregateOverAWholeColumnNameReadsItsCells) {
