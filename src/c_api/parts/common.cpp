@@ -597,7 +597,8 @@ fm_status_t check_finite(double value, const char* field) {
                           std::string(field) + "=" + formulon::fixed_string(value, 6));
 }
 
-fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out) {
+fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out, const char* param,
+                          std::optional<std::size_t> index) {
   switch (in.kind) {
     case FM_VALUE_KIND_BLANK:
       *out = formulon::Value::blank();
@@ -613,7 +614,11 @@ fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out) {
       return 0;
     case FM_VALUE_KIND_TEXT:
       if (in.u.text == nullptr) {
-        return null_field("text");
+        std::string path(param);
+        if (index) {
+          path += "[" + std::to_string(*index) + "]";
+        }
+        return null_field(path + ".u.text");
       }
       if (auto rc = check_utf8(in.u.text, "field=value"); rc != 0) {
         return rc;

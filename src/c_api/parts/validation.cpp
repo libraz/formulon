@@ -63,7 +63,7 @@ extern "C" fm_status_t fm_sheet_validate_value(const fm_workbook_t* wb, size_t s
     return rc;
   }
   formulon::Value value = formulon::Value::blank();
-  if (auto rc = value_from_fm(*proposed, &value); rc != 0) {
+  if (auto rc = value_from_fm(*proposed, &value, "proposed", std::nullopt); rc != 0) {
     return rc;
   }
   if (auto rc = ensure_calculated(wb); rc != 0) {

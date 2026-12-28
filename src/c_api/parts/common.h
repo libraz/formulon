@@ -507,8 +507,10 @@ fm_status_t check_finite(double value, const char* field);
 // Converts a caller-supplied scalar into a `Value`, rejecting a non-finite
 // number, a NULL or malformed-UTF-8 text, an out-of-range error code, and the array / reference
 // / lambda kinds. A Text value aliases the caller's string, so the result is
-// valid only for the duration of the call.
-fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out);
+// valid only for the duration of the call. `param` (with `index` for an array element) names the value in a
+// NULL-text message.
+fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out, const char* param,
+                          std::optional<std::size_t> index);
 
 // Rejects an ordinal outside `[min, max]`. `min` is `0`, or `-1` for an enum
 // whose `-1` member means "absent". `max` is the last declared enumerator

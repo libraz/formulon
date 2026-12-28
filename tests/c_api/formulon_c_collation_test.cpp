@@ -71,6 +71,16 @@ TEST(FormulonCApiCollation, StrengthAndArgumentOrder) {
   EXPECT_EQ(compare("a", "a", "win-365-en_US", FM_COLLATION_STRENGTH_COMPARE), 0);
 }
 
+TEST(FormulonCApiCollation, ClassesNameANullTextElement) {
+  fm_value_t values[] = {text("a"), text("b")};
+  values[1].u.text = nullptr;
+  uint32_t ids[2] = {};
+  uint32_t classes = 0;
+  EXPECT_EQ(fm_get_collation_classes(values, 2, FM_COLLATION_STRENGTH_COMPARE, "mac-365-en_US", ids, &classes),
+            FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "values[1].u.text must not be NULL");
+}
+
 TEST(FormulonCApiCollation, ClassesRoundTrip) {
   const fm_value_t values[] = {
       text("b"),   number(1.0), text("a"),       blank(),    boolean(1),       error(kErrNA), number(-0.0), text("1"),

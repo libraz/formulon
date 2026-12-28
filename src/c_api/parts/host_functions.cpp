@@ -210,16 +210,18 @@ fm_status_t check_nonempty_text(const char* text, const char* field) {
   return 0;
 }
 
-fm_status_t convert_value(const fm_value_t& in, formulon::Value* out) {
+fm_status_t convert_value(const fm_value_t& in, formulon::Value* out, const char* param,
+                          std::optional<std::size_t> index) {
   if (in.kind == FM_VALUE_KIND_PICTURE) {
     *out = formulon::Value::picture(formulon::PicturePayload{in.u.picture_id, 0U}, 0U);
     return 0;
   }
-  return value_from_fm(in, out);
+  return value_from_fm(in, out, param, index);
 }
 
-fm_status_t convert_result_element(const fm_value_t& in, formulon::Value* out) {
-  if (auto rc = convert_value(in, out); rc != 0) {
+fm_status_t convert_result_element(const fm_value_t& in, formulon::Value* out, const char* param,
+                                   std::optional<std::size_t> index) {
+  if (auto rc = convert_value(in, out, param, index); rc != 0) {
     return rc;
   }
   return finish_status(formulon::eval::check_host_result_element(*out));
@@ -241,7 +243,7 @@ fm_status_t convert_result_elements(const fm_value_t* values, std::uint64_t coun
   }
   for (std::size_t i = 0; i < size; ++i) {
     formulon::Value converted = formulon::Value::blank();
-    if (auto rc = convert_result_element(values[i], &converted); rc != 0) {
+    if (auto rc = convert_result_element(values[i], &converted, "values", i); rc != 0) {
       return rc;
     }
     ::new (static_cast<void*>(out->get() + i)) formulon::Value(converted);
@@ -682,7 +684,7 @@ extern "C" fm_status_t fm_host_call_set_result_value(fm_host_call_t* call, const
   }
   RETURN_IF_ERROR_WITH(active->check_result_shape(1U, 1U), set_last_error);
   formulon::Value converted = formulon::Value::blank();
-  if (auto rc = convert_value(*value, &converted); rc != 0) {
+  if (auto rc = convert_value(*value, &converted, "value", std::nullopt); rc != 0) {
     return rc;
   }
   return finish_status(active->set_result_value(converted));
@@ -752,7 +754,7 @@ extern "C" fm_status_t fm_workbook_post_host_result_value(fm_workbook_t* wb, uin
   }
   formulon::Value converted = formulon::Value::blank();
   if (value != nullptr) {
-    if (auto rc = convert_result_element(*value, &converted); rc != 0) {
+    if (auto rc = convert_result_element(*value, &converted, "value", std::nullopt); rc != 0) {
       return rc;
     }
   }

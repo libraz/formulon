@@ -86,7 +86,7 @@ extern "C" fm_status_t fm_get_collation_classes(const fm_value_t* values, size_t
   converted.reserve(count);
   for (size_t i = 0; i < count; ++i) {
     formulon::Value v = formulon::Value::blank();
-    if (auto rc = value_from_fm(values[i], &v); rc != 0) {
+    if (auto rc = value_from_fm(values[i], &v, "values", i); rc != 0) {
       return rc;
     }
     converted.push_back(std::move(v));

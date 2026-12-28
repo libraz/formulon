@@ -74,7 +74,7 @@ extern "C" fm_status_t fm_workbook_format_value(const fm_workbook_t* wb, const f
     return rc;
   }
   formulon::Value v = formulon::Value::blank();
-  if (auto rc = value_from_fm(*value, &v); rc != 0) {
+  if (auto rc = value_from_fm(*value, &v, "value", std::nullopt); rc != 0) {
     return rc;
   }
   // A code that selects a built-in id on entry renders as a cell on that id shows.
