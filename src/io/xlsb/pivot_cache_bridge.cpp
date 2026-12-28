@@ -487,15 +487,15 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
   }
   XlsbPivotCacheParts parts;
   parts.definition = encode_pivot_cache_definition(doc);
+  const ByteSpan definition{parts.definition.data(), parts.definition.size()};
   // The codec encodes any flag or record kind; only a layout it decodes has an Excel-saved sample.
-  if (!decode_pivot_cache_definition(ByteSpan{parts.definition.data(), parts.definition.size()})) {
+  if (!decode_pivot_cache_definition(definition)) {
     return NotWritable();
   }
   if (unread_records && holds_records) {
     parts.records = cache.unread_records_xlsb();
   } else if (holds_records) {
-    ASSIGN_OR_RETURN(parts.records,
-                     WriteRecords(cache, ByteSpan{parts.definition.data(), parts.definition.size()}, date1904, plan));
+    ASSIGN_OR_RETURN(parts.records, WriteRecords(cache, definition, date1904, plan));
   }
   return parts;
 }

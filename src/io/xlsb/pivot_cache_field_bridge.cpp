@@ -469,7 +469,7 @@ bool WriteItems(const pivot::PivotCacheField& field, bool date1904, pcd::ItemTab
           break;
         default:
           entry.item.type = pcd::ItemType::kError;
-          entry.item.error = static_cast<std::uint8_t>(ooxml_code(v.as_error()));
+          CodeOfError(v.as_error(), &entry.item.error);
           break;
       }
       table->entries.push_back(std::move(entry));
