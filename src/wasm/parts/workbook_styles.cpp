@@ -248,7 +248,7 @@ fm_fill_t js_pull_fill_record(const emscripten::val& record, std::vector<fm_grad
     if (js_value_present(list) && reader.require_array(list, at("gradient.stops").c_str())) {
       const uint32_t n = reader.length(list, at("gradient.stops").c_str());
       stops->reserve(n);
-      for (uint32_t i = 0; i < n; ++i) {
+      for (uint32_t i = 0; i < n && reader.ok(); ++i) {
         const std::string element = binding::element_path(at("gradient.stops"), i);
         const emscripten::val item = reader.present_element(list, i, element.c_str());
         fm_gradient_stop_t stop{};

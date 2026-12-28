@@ -5637,7 +5637,7 @@ class Sheet(_NoCopy):
             for key in _SPARKLINE_COLORS:
                 if key in given:
                     _pack_optional_color(ptr + S.SPARKLINE_GROUP_PATCH.offsets[key][1], given[key], key)
-                    values[key + "_op"] = _PATCH_SET
+                    values[key + "_op"] = _PATCH_CLEAR if given[key] is None else _PATCH_SET
             for key in ("manual_min", "manual_max"):
                 if key in given:
                     values[key + "_op"] = _PATCH_CLEAR if given[key] is None else _PATCH_SET

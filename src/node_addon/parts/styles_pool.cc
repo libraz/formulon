@@ -172,7 +172,7 @@ void PullGradient(CheckedSpecReader& reader, const Napi::Object& gradient, std::
   if (reader.Array(gradient, "stops", &list)) {
     const uint32_t n = list.Length();
     stops->reserve(n);
-    for (uint32_t i = 0; i < n; ++i) {
+    for (uint32_t i = 0; i < n && reader.ok(); ++i) {
       Napi::Value element;
       if (!reader.ArrayElement(list, i, &element)) {
         continue;
