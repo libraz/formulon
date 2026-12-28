@@ -766,8 +766,7 @@ CFRule MakeTop10Rule(std::int32_t priority, std::string id, std::int32_t rank) {
 TEST(CFEvaluator, EvaluateCfForRangeCachedAboveAverageMatchesSingleCellEvaluation) {
   CFEvalHarness harness;
   harness.sheet.set_cell_value(0U, 0U, Value::number(1.0));
-  harness.sheet.set_cell_value(1U, 0U, Value::number(3.0));
-  harness.sheet.set_cell_value(2U, 0U, Value::number(5.0));
+  harness.sheet.set_cell_value(1U, 0U, Value::number(5.0));
 
   const auto make_above_average = [](std::int32_t priority, std::string id, bool above_average, bool equal_average) {
     CFRule rule = MakeRule(RuleType::AboveAverage);
@@ -779,22 +778,22 @@ TEST(CFEvaluator, EvaluateCfForRangeCachedAboveAverageMatchesSingleCellEvaluatio
     return rule;
   };
   harness.sheet.mutable_conditional_formats().push_back(MakeBlock(
-      {MakeRange(0U, 0U, 2U, 0U)},
+      {MakeRange(0U, 0U, 1U, 0U)},
       {make_above_average(1, "above-strict", true, false), make_above_average(2, "above-inclusive", true, true),
        make_above_average(3, "below-strict", false, false), make_above_average(4, "below-inclusive", false, true)}));
 
   const auto host = MakeHost(harness);
-  const auto ranged = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 0U, 2U, 0U), host);
+  const auto ranged = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 0U, 1U, 0U), host);
   ASSERT_TRUE(static_cast<bool>(ranged));
   ASSERT_EQ(ranged.value().size(), 2U);
   EXPECT_EQ(ranged.value()[0].cell, At(0U, 0U));
   ASSERT_EQ(ranged.value()[0].matches.size(), 1U);
   EXPECT_EQ(ranged.value()[0].matches[0].rule_id, "below-inclusive");
-  EXPECT_EQ(ranged.value()[1].cell, At(2U, 0U));
+  EXPECT_EQ(ranged.value()[1].cell, At(1U, 0U));
   ASSERT_EQ(ranged.value()[1].matches.size(), 1U);
   EXPECT_EQ(ranged.value()[1].matches[0].rule_id, "above-inclusive");
 
-  for (std::uint32_t row = 0U; row < 3U; ++row) {
+  for (std::uint32_t row = 0U; row < 2U; ++row) {
     const std::vector<CFMatch> single = evaluate_cf_at(harness.sheet, At(row, 0U), host);
     const auto ranged_cell = std::find_if(ranged.value().begin(), ranged.value().end(),
                                           [row](const CFRangeCellMatches& cell) { return cell.cell.row == row; });

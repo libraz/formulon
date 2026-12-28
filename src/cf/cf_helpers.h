@@ -45,8 +45,8 @@ struct ColorScalePopulation {
   std::vector<double> sorted;  // ascending
   double min = 0.0;
   double max = 0.0;
-  double mean = 0.0;           // computed from `sorted` in ascending order
-  double sample_stddev = 0.0;  // Bessel-corrected; 0 for fewer than two samples
+  double mean = 0.0;    // computed from `sorted` in ascending order
+  double stddev = 0.0;  // population (n) deviation, as aboveAverage reads it; 0 when empty
 };
 
 /// Per-block counts for DuplicateValues / UniqueValues. Keys use the shared
@@ -167,10 +167,9 @@ std::vector<double> collect_numeric_values(const std::vector<CFCellRange>& sqref
 
 double mean_of(const std::vector<double>& values);
 
-/// Sample standard deviation (Bessel-corrected, n-1). Returns 0 when
-/// fewer than 2 numeric values are present so the threshold collapses to
-/// the mean and the rule still produces a well-defined match.
-double sample_stddev(const std::vector<double>& values, double mean);
+/// Population standard deviation (divided by n), the deviation an aboveAverage stdDev rule
+/// measures from the mean. Returns 0 for an empty population.
+double population_stddev(const std::vector<double>& values, double mean);
 
 /// Gathers the numeric population for `sqref` and sorts it ascending.
 ColorScalePopulation gather_population(const std::vector<CFCellRange>& sqref, const Sheet& sheet);

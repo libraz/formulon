@@ -327,8 +327,8 @@ double mean_of(const std::vector<double>& values) {
   return sum / static_cast<double>(values.size());
 }
 
-double sample_stddev(const std::vector<double>& values, double mean) {
-  if (values.size() < 2) {
+double population_stddev(const std::vector<double>& values, double mean) {
+  if (values.empty()) {
     return 0.0;
   }
   double sumsq = 0.0;
@@ -336,7 +336,7 @@ double sample_stddev(const std::vector<double>& values, double mean) {
     const double delta = sample - mean;
     sumsq += delta * delta;
   }
-  return std::sqrt(sumsq / static_cast<double>(values.size() - 1));
+  return std::sqrt(sumsq / static_cast<double>(values.size()));
 }
 
 ColorScalePopulation gather_population(const std::vector<CFCellRange>& sqref, const Sheet& sheet) {
@@ -350,7 +350,7 @@ ColorScalePopulation gather_population(const std::vector<CFCellRange>& sqref, co
     pop.max = values.back();
     // Reduced once in ascending order; AboveAverage reads these per cell.
     pop.mean = mean_of(values);
-    pop.sample_stddev = sample_stddev(values, pop.mean);
+    pop.stddev = population_stddev(values, pop.mean);
   }
   pop.sorted = std::move(values);
   return pop;

@@ -344,7 +344,7 @@ bool match_above_average(const CFRule& rule, const Value& cell_value, const CFEv
   }
   double threshold = pop->mean;
   if (rule.std_dev.has_value() && *rule.std_dev > 0.0) {
-    const double offset = *rule.std_dev * pop->sample_stddev;
+    const double offset = *rule.std_dev * pop->stddev;
     threshold = rule.above_average ? pop->mean + offset : pop->mean - offset;
   }
 

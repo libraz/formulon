@@ -238,8 +238,8 @@ TEST(CFEvaluator, AboveAverageBelowSideMatchesValuesStrictlyBelowMean) {
 }
 
 TEST(CFEvaluator, AboveAverageStdDevShiftsThresholdAboveMean) {
-  // mean = 30, sample stddev ≈ 15.811. With std_dev = 1, threshold ≈
-  // 45.811 → only 50 (above) matches; 40 falls below.
+  // mean = 30, population stddev ≈ 14.142. With std_dev = 1, threshold ≈
+  // 44.142 → only 50 (above) matches; 40 falls below.
   CFEvalHarness harness;
   PopulateLinearPopulation(harness);
   const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
@@ -254,8 +254,8 @@ TEST(CFEvaluator, AboveAverageStdDevShiftsThresholdAboveMean) {
 }
 
 TEST(CFEvaluator, AboveAverageStdDevShiftsThresholdBelowMeanForBelowSide) {
-  // mean = 30, sample stddev ≈ 15.811. With std_dev = 1 on the below
-  // side, threshold ≈ 14.189 → only 10 matches.
+  // mean = 30, population stddev ≈ 14.142. With std_dev = 1 on the below
+  // side, threshold ≈ 15.858 → only 10 matches.
   CFEvalHarness harness;
   PopulateLinearPopulation(harness);
   const std::vector<CFCellRange> sqref{MakeRange(0, 0, 4, 0)};
@@ -308,14 +308,13 @@ TEST(CFEvaluator, AboveAverageBooleansAndTextExcludedFromPopulation) {
 TEST(CFEvaluator, AboveAveragePreparedPopulationMatchesSingleCellPathAtStdDevThresholds) {
   CFEvalHarness harness;
   harness.sheet.set_cell_value(0, 0, Value::number(1.0));
-  harness.sheet.set_cell_value(1, 0, Value::number(3.0));
-  harness.sheet.set_cell_value(2, 0, Value::number(5.0));
-  const std::vector<CFCellRange> sqref{MakeRange(0, 0, 2, 0)};
+  harness.sheet.set_cell_value(1, 0, Value::number(5.0));
+  const std::vector<CFCellRange> sqref{MakeRange(0, 0, 1, 0)};
 
   const ColorScalePopulation population = helpers::gather_population(sqref, harness.sheet);
-  ASSERT_EQ(population.sorted.size(), 3U);
+  ASSERT_EQ(population.sorted.size(), 2U);
   EXPECT_EQ(population.mean, 3.0);
-  EXPECT_EQ(population.sample_stddev, 2.0);
+  EXPECT_EQ(population.stddev, 2.0);
 
   const CFEvalContext single_cell_ctx = SqrefContext(harness, sqref);
   CFEvalContext prepared_ctx = single_cell_ctx;
@@ -350,13 +349,35 @@ TEST(CFEvaluator, AboveAveragePreparedPopulationMatchesSingleCellPathAtStdDevThr
   }
 }
 
+TEST(CFEvaluator, AboveAverageStdDevMeasuresThePopulationDeviation) {
+  // Excel fills 8.5 one deviation above and 2.45 one deviation below: past the population
+  // deviation (n) from the mean, short of the sample deviation (n-1).
+  const auto matches = [](const std::vector<double>& values, bool above, double cell) {
+    CFEvalHarness harness;
+    for (std::uint32_t row = 0; row < values.size(); ++row) {
+      harness.sheet.set_cell_value(row, 0, Value::number(values[row]));
+    }
+    const std::vector<CFCellRange> sqref{MakeRange(0, 0, static_cast<std::uint32_t>(values.size()) - 1U, 0)};
+    CFRule rule = MakeRule(RuleType::AboveAverage);
+    rule.above_average = above;
+    rule.std_dev = 1.0;
+    return match_rule(rule, Value::number(cell), SqrefContext(harness, sqref));
+  };
+  const std::vector<double> high{1, 2, 3, 4, 5, 6, 7, 8.5, 9, 10};
+  EXPECT_TRUE(matches(high, true, 8.5));
+  EXPECT_FALSE(matches(high, true, 7.0));
+  const std::vector<double> low{1, 2, 2.45, 4, 5, 6, 7, 8, 9, 10};
+  EXPECT_TRUE(matches(low, false, 2.45));
+  EXPECT_FALSE(matches(low, false, 4.0));
+}
+
 TEST(CFEvaluator, PopulationStatisticsUseSortedOrderAndHandleEmptyAndSingleton) {
   CFEvalHarness harness;
   const std::vector<CFCellRange> sqref{MakeRange(0, 0, 2, 0)};
   ColorScalePopulation population = helpers::gather_population(sqref, harness.sheet);
   EXPECT_TRUE(population.sorted.empty());
   EXPECT_EQ(population.mean, 0.0);
-  EXPECT_EQ(population.sample_stddev, 0.0);
+  EXPECT_EQ(population.stddev, 0.0);
 
   harness.sheet.set_cell_value(0, 0, Value::number(1.0e16));
   harness.sheet.set_cell_value(1, 0, Value::number(-1.0e16));
@@ -369,7 +390,7 @@ TEST(CFEvaluator, PopulationStatisticsUseSortedOrderAndHandleEmptyAndSingleton) 
   // Cancellation-sensitive: the mean differs unless reduced over the sorted values.
   EXPECT_EQ(population.mean, 0.0);
   EXPECT_EQ(population.mean, helpers::mean_of(population.sorted));
-  EXPECT_EQ(population.sample_stddev, helpers::sample_stddev(population.sorted, population.mean));
+  EXPECT_EQ(population.stddev, helpers::population_stddev(population.sorted, population.mean));
 
   harness.sheet.set_cell_value(0, 0, Value::number(7.0));
   harness.sheet.set_cell_value(1, 0, Value::blank());
@@ -377,7 +398,7 @@ TEST(CFEvaluator, PopulationStatisticsUseSortedOrderAndHandleEmptyAndSingleton) 
   population = helpers::gather_population(sqref, harness.sheet);
   ASSERT_EQ(population.sorted.size(), 1U);
   EXPECT_EQ(population.mean, 7.0);
-  EXPECT_EQ(population.sample_stddev, 0.0);
+  EXPECT_EQ(population.stddev, 0.0);
 }
 
 TEST(CFEvaluator, OversizedSparsePopulationPreservesSpillsFormulaValuesAndOverlapMultiplicity) {
