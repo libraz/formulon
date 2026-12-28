@@ -14,7 +14,6 @@
 #include "io/ooxml_defs.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
-#include "utils/strings.h"
 
 namespace formulon {
 namespace io {
@@ -42,7 +41,7 @@ std::optional<std::string> bound_prefix(pugi::xml_node node, std::string_view ur
     const std::size_t outer = shadowed.size();
     for (pugi::xml_attribute attr = n.first_attribute(); attr; attr = attr.next_attribute()) {
       const std::string_view name = attr.name();
-      if (name != "xmlns" && !strings::starts_with(name, "xmlns:")) {
+      if (!is_namespace_declaration(name)) {
         continue;
       }
       if (std::find(shadowed.begin(), shadowed.begin() + static_cast<std::ptrdiff_t>(outer), name) !=

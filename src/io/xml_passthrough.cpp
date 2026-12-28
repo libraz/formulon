@@ -13,7 +13,6 @@
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
-#include "utils/strings.h"
 
 namespace formulon {
 namespace io {
@@ -27,17 +26,10 @@ void capture_unknown_attrs(const pugi::xml_node& node, std::initializer_list<std
     const std::string_view name = attr.name();
     // The writer emits the declarations for the elements it generates;
     // re-emitting the source's copies would duplicate them.
-    if (name == "xmlns" || strings::starts_with(name, "xmlns:")) {
+    if (is_namespace_declaration(name)) {
       continue;
     }
-    bool is_known = false;
-    for (const std::string_view k : known) {
-      if (k == name) {
-        is_known = true;
-        break;
-      }
-    }
-    if (is_known) {
+    if (std::find(known.begin(), known.end(), name) != known.end()) {
       continue;
     }
     captured.emplace_back(std::string(name), std::string(attr.value()));
@@ -260,12 +252,7 @@ bool IsUnknownElementChild(const pugi::xml_node& node, std::initializer_list<std
     return false;
   }
   const std::string_view name = node.name();
-  for (const std::string_view k : known) {
-    if (k == name) {
-      return false;
-    }
-  }
-  return true;
+  return std::find(known.begin(), known.end(), name) == known.end();
 }
 
 }  // namespace
@@ -290,11 +277,7 @@ void capture_unknown_children(const pugi::xml_node& parent, std::initializer_lis
 
 void append_raw_attrs(std::string& out, const std::vector<std::pair<std::string, std::string>>& attrs) {
   for (const auto& [name, value] : attrs) {
-    out.push_back(' ');
-    out.append(name);
-    out.append("=\"");
-    AppendXmlAttrEscaped(out, value);
-    out.push_back('"');
+    append_xml_attr(out, name, value);
   }
 }
 

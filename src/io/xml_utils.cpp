@@ -38,11 +38,6 @@ void AppendAttrOpen(std::string& out, std::string_view name) {
   out.append("=\"");
 }
 
-std::uint32_t ParsePhoneticIndex(const pugi::xml_attribute& attribute) noexcept {
-  std::uint32_t value = 0U;
-  return parse_xsd_nonneg_int(attribute.value(), &value) ? value : 0U;
-}
-
 }  // namespace
 
 void append_xml_attr(std::string& out, std::string_view name, std::string_view value) {
@@ -391,8 +386,8 @@ std::size_t append_rich_text(const pugi::xml_node& node, std::string& out) {
 void append_phonetic_runs(const pugi::xml_node& node, std::vector<PhoneticRun>& out) {
   for (pugi::xml_node rph = node.child("rPh"); rph; rph = rph.next_sibling("rPh")) {
     PhoneticRun run;
-    run.sb = ParsePhoneticIndex(rph.attribute("sb"));
-    run.eb = ParsePhoneticIndex(rph.attribute("eb"));
+    run.sb = parse_xml_u32_attr(rph.attribute("sb"), 0U);
+    run.eb = parse_xml_u32_attr(rph.attribute("eb"), 0U);
     for (pugi::xml_node t = rph.child("t"); t; t = t.next_sibling("t")) {
       AppendOoxmlTextUnescaped(run.text, t.text().get());
     }
@@ -403,7 +398,7 @@ void append_phonetic_runs(const pugi::xml_node& node, std::vector<PhoneticRun>& 
 PhoneticProperties read_phonetic_properties(const pugi::xml_node& node) {
   PhoneticProperties props;
   if (pugi::xml_node pr = node.child("phoneticPr")) {
-    props.font_id = parse_phonetic_font_id(ParsePhoneticIndex(pr.attribute("fontId")));
+    props.font_id = parse_phonetic_font_id(parse_xml_u32_attr(pr.attribute("fontId"), 0U));
     props.type = parse_phonetic_type(pr.attribute("type").value());
     props.set_alignment(parse_phonetic_alignment(pr.attribute("alignment").value()));
     props.font_id_present = pr.attribute("fontId") ? 1U : 0U;
