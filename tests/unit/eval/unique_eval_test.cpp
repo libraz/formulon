@@ -26,6 +26,7 @@
 #include "parser/parser.h"
 #include "sheet.h"
 #include "test_eval_helpers.h"
+#include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
@@ -458,6 +459,20 @@ TEST(BuiltinsUniqueCollation, KeepsFirstOfEqualPair) {
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), 1U);
   EXPECT_EQ(v.as_array_cells()[0].as_text(), "あ");
+}
+
+// Array flags give an array of their shape: the first cell of the call under the first flags, then blanks.
+TEST(UniqueEval, ArrayFlagsAnswerTheirFirstPositionOnly) {
+  const std::string once = "=UNIQUE({1,1;1,1},{TRUE;FALSE},{TRUE,FALSE})";
+  const Value v = formulon::test::EvalSource(once);
+  ASSERT_TRUE(v.is_array());
+  ASSERT_EQ(v.as_array_rows(), 2U);
+  ASSERT_EQ(v.as_array_cols(), 2U);
+  ASSERT_TRUE(v.as_array_cells()[0].is_error());
+  EXPECT_EQ(v.as_array_cells()[0].as_error(), ErrorCode::Calc);
+  for (std::size_t i = 1; i < 4U; ++i) {
+    EXPECT_TRUE(v.as_array_cells()[i].is_blank()) << i;
+  }
 }
 
 }  // namespace

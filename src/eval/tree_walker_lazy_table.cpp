@@ -598,7 +598,8 @@ bool joins_lift(const LazyEntry& entry, std::uint32_t index) noexcept {
 }
 
 LiftAnswer lift_answer(const LazyEntry& entry) noexcept {
-  return entry.impl == &eval_sortby_lazy ? LiftAnswer::kFirstOnly : LiftAnswer::kEach;
+  const bool first_only = entry.impl == &eval_sortby_lazy || entry.impl == &eval_unique_lazy;
+  return first_only ? LiftAnswer::kFirstOnly : LiftAnswer::kEach;
 }
 
 bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept {
