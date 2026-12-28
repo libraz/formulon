@@ -97,11 +97,7 @@ Value eval_choose_array_index_lazy(const parser::AstNode& call, const Value& ind
         if (branch_missing) {
           output_cells[output_index] = Value::error(ErrorCode::NA);
         } else {
-          // The compositor, rather than scalar CHOOSE, owns this value-array
-          // boundary. Promote reference blanks only after the selected cell
-          // has been chosen so an unselected branch's cells cannot leak into
-          // the output.
-          output_cells[output_index] = promote_array_result_cell(selected);
+          output_cells[output_index] = selected.to_picked_element();
         }
       }
     }

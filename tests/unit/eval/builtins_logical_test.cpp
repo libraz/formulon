@@ -945,8 +945,16 @@ TEST(BuiltinsLogicalArrayResult, BlankCellsAreElementsOfTheResult) {
       {"=COUNTA(MAP(A1:A3,LAMBDA(x,x)))", 3.0},
       {"=COUNTA(BYROW(A1:A3,LAMBDA(r,INDEX(r,1))))", 3.0},
       {"=COUNTA(MAKEARRAY(2,2,LAMBDA(r,c,A1)))", 4.0},
-      // The elements stay blank, and a scalar condition still hands over the reference.
-      {"=SUM(--ISBLANK(IFERROR(A1:B1,0)))", 1.0},
+      // A picked blank is the number 0, one a LAMBDA helper hands on stays blank, and a scalar condition still hands
+      // over the reference.
+      {"=SUM(--ISBLANK(IF({TRUE,FALSE},A1,1)))", 0.0},
+      {"=SUM(--ISNUMBER(IF({TRUE,FALSE},A1,1)))", 2.0},
+      {"=SUM(LEN(IF({TRUE,FALSE},A1,1)))", 2.0},
+      {"=SUM(--ISBLANK(CHOOSE({1,2},A1,1)))", 0.0},
+      {"=SUM(--ISBLANK(IFERROR(A1:B1,0)))", 0.0},
+      {"=SUM(--ISBLANK(MAP(A1:B1,LAMBDA(x,x))))", 1.0},
+      {"=SUM(--ISBLANK(HSTACK(A1,B1)))", 1.0},
+      {"=SUM(--ISBLANK(IF(TRUE,A1,1)))", 1.0},
       {"=COUNTA(IF(TRUE,A1:B1,0))", 1.0},
   };
   for (const auto& c : cases) {

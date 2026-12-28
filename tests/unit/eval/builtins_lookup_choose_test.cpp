@@ -216,18 +216,18 @@ TEST(BuiltinsChoose, ArraySelectorReferenceBlankCountsInCountA) {
   EXPECT_EQ(scalar.as_number(), 2.0);
 }
 
-TEST(BuiltinsChoose, ArraySelectorReferenceBlankCountsAndNestedIsBlank) {
+TEST(BuiltinsChoose, ArraySelectorReferenceBlankIsTheNumberZero) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::number(2.0));
   wb.sheet(0).set_cell_value(2, 0, Value::number(1.0));
 
   const Value count = EvalSourceIn("=COUNT(CHOOSE(SEQUENCE(1),A1:A3))", wb, wb.sheet(0));
   ASSERT_TRUE(count.is_number());
-  EXPECT_EQ(count.as_number(), 2.0);
+  EXPECT_EQ(count.as_number(), 3.0);
 
   const Value blank = EvalSourceIn("=ISBLANK(INDEX(CHOOSE(SEQUENCE(1),A1:A3),2,1))", wb, wb.sheet(0));
   ASSERT_TRUE(blank.is_boolean());
-  EXPECT_TRUE(blank.as_boolean());
+  EXPECT_FALSE(blank.as_boolean());
 }
 
 TEST(BuiltinsChoose, ArraySelectorRangeExpanderEvaluatesIndexOnce) {

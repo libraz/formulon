@@ -47,6 +47,11 @@ Value element_or_na(const Value* cell) {
   return cell == nullptr ? Value::error(ErrorCode::NA) : cell->to_value_array_element();
 }
 
+// As `element_or_na`, with a blank cell as the number 0.
+Value picked_or_na(const Value* cell) {
+  return cell == nullptr ? Value::error(ErrorCode::NA) : cell->to_picked_element();
+}
+
 LogicalCoerce logical_coerce_for_host(const Value& v, const EvalContext& ctx, bool* out_bool,
                                       ErrorCode* out_err) noexcept {
   if (ctx.excel_profile().host != ExcelHost::kWin365 || !v.is_text()) {
@@ -282,7 +287,7 @@ Value eval_if_array_cond_lazy(const parser::AstNode& call, const Value& cond, Ar
           continue;
         }
         const Value* pick = b.value() ? broadcast_cell(tv, r, c) : broadcast_cell(ev, r, c);
-        buf[i] = element_or_na(pick);
+        buf[i] = picked_or_na(pick);
       }
     }
   });
@@ -382,7 +387,7 @@ Value replace_array_errors(const parser::AstNode& call, const Value& primary, bo
   }
   if (!any_caught) {
     const Value kept =
-        map_array_with(*primary.as_array(), [](const Value& cell) { return cell.to_value_array_element(); }, arena);
+        map_array_with(*primary.as_array(), [](const Value& cell) { return cell.to_picked_element(); }, arena);
     return primary.array_selected() ? kept.with_array_selected() : kept;
   }
   forget_error_origin();
@@ -400,10 +405,10 @@ Value replace_array_errors(const parser::AstNode& call, const Value& primary, bo
         if (cell == nullptr) {
           buf[i] = Value::error(ErrorCode::NA);
         } else if (!is_caught_error(*cell, na_only)) {
-          buf[i] = cell->to_value_array_element();
+          buf[i] = cell->to_picked_element();
         } else {
           const Value* pick = broadcast_cell(fv, r, c);
-          buf[i] = element_or_na(pick);
+          buf[i] = picked_or_na(pick);
         }
       }
     }

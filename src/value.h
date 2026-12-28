@@ -561,6 +561,13 @@ class Value {
     return promote_reference_blank_to_value_array();
   }
 
+  /// This value as an element a branching function picks into its array: a
+  /// blank is the number 0; evaluator-internal blanks are unchanged.
+  Value to_picked_element() const noexcept {
+    const Value element = to_value_array_element();
+    return element.blank_counts_for_counta() ? number(0.0) : element;
+  }
+
   /// Returns the numeric payload. Aborts if `kind() != Number`.
   double as_number() const;
 
