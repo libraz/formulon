@@ -465,8 +465,8 @@ Value run_lifted_call(const Value* elements, std::uint32_t arity, const void* st
   for (std::uint32_t i = 0; i < arity; ++i) {
     given_error = given_error || (lift.lifted[i] != 0U && elements[i].is_error());
   }
-  if (*lift.answered && lift.answer == LiftAnswer::kFirstOnly && !given_error) {
-    return Value::blank();
+  if (*lift.answered && lift.answer != LiftAnswer::kEach && !given_error) {
+    return lift.answer == LiftAnswer::kFirstOnly ? Value::blank() : Value::error(ErrorCode::Value);
   }
   *lift.answered = true;
   std::vector<const parser::AstNode*> args(lift.nodes, lift.nodes + arity);

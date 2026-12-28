@@ -25,6 +25,7 @@
 #include "parser/parser.h"
 #include "sheet.h"
 #include "test_eval_helpers.h"
+#include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
@@ -753,6 +754,23 @@ TEST(BuiltinsSort, ArrayIndexSortsByEveryKeyInTurn) {
     ASSERT_TRUE(v.is_error()) << formula;
     EXPECT_EQ(v.as_error(), ErrorCode::Value) << formula;
   }
+}
+
+// A by_col of several elements answers its first position; the rest are #VALUE!, so the array joins to #VALUE!.
+TEST(SortEval, ArrayByColAnswersItsFirstPositionOnly) {
+  const std::string pair = "=SORT({1,2,3;4,5,6;7,8,9},1,-1,{TRUE,FALSE})";
+  const Value v = formulon::test::EvalSource(pair);
+  ASSERT_TRUE(v.is_array());
+  ASSERT_EQ(v.as_array_rows(), 1U);
+  ASSERT_EQ(v.as_array_cols(), 2U);
+  ASSERT_TRUE(v.as_array_cells()[0].is_number());
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
+  ASSERT_TRUE(v.as_array_cells()[1].is_error());
+  EXPECT_EQ(v.as_array_cells()[1].as_error(), ErrorCode::Value);
+  const std::string joined = "=TEXTJOIN(\"|\",FALSE,SORT({1,2,3;4,5,6;7,8,9},1,-1,{TRUE,FALSE}))";
+  const Value j = formulon::test::EvalSource(joined);
+  ASSERT_TRUE(j.is_error());
+  EXPECT_EQ(j.as_error(), ErrorCode::Value);
 }
 
 }  // namespace

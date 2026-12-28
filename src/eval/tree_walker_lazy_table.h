@@ -128,8 +128,9 @@ bool joins_lift(const LazyEntry& entry, std::uint32_t index) noexcept;
 
 /// How the dispatcher answers the positions of a lifted call.
 enum class LiftAnswer : std::uint8_t {
-  kEach,       ///< Each position runs its own call.
-  kFirstOnly,  ///< The first position and those given an error element run their call; the rest are blank.
+  kEach,            ///< Each position runs its own call.
+  kFirstOnly,       ///< The first position and those given an error element run their call; the rest are blank.
+  kFirstElseValue,  ///< As `kFirstOnly`, the rest #VALUE!.
 };
 
 /// The `LiftAnswer` of `entry`.
