@@ -67,7 +67,8 @@ struct ItemNumFmt {
 /// id holds only when its code (resolved through `styles` when given, else as
 /// a built-in in `profile`'s locale) shows a date or a time, and then an item
 /// is shown by its parts (`time_item_num_fmt_id` for a time of day only); a
-/// number shows General.
+/// number shows General. A field holding a date item shows that item by its
+/// parts whatever the cache field's id.
 ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::size_t field_index,
                         const StylesTable* styles, ExcelProfile profile);
 

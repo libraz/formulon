@@ -58,17 +58,18 @@ PivotField Field(const char* name, PivotAxis axis) {
   return field;
 }
 
-// Source F (values in `values`, number format `num_fmt_id`) / V on the first sheet, a pivot with F on rows and the
-// sum of V on `Pivot`, refreshed; the item cells of the report in order, as shown and as stored.
-Report RefreshedItems(const std::string& locale, std::uint16_t num_fmt_id, const std::vector<double>& values) {
+// Source F (values in `values`, value r in number format `num_fmt_ids[r]`) / V on the first sheet, a pivot with F
+// on rows and the sum of V on `Pivot`, refreshed; the item cells of the report in order, as shown and as stored.
+Report RefreshedItems(const std::string& locale, const std::vector<std::uint16_t>& num_fmt_ids,
+                      const std::vector<double>& values) {
   Workbook wb = Workbook::create_for_profile(MacProfile(locale));
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(kDataSheet, 0U, 0U, "F")));
   EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(kDataSheet, 0U, 1U, "V")));
-  CellXf xf = wb.styles().cell_xfs.empty() ? CellXf{} : wb.styles().cell_xfs.front();
-  xf.num_fmt_id = num_fmt_id;
-  xf.apply_number_format = num_fmt_id != 0U;
-  const std::uint32_t formatted = intern_cell_xf(wb.mutable_styles(), xf);
   for (std::uint32_t r = 0; r < values.size(); ++r) {
+    CellXf xf = wb.styles().cell_xfs.empty() ? CellXf{} : wb.styles().cell_xfs.front();
+    xf.num_fmt_id = num_fmt_ids[r];
+    xf.apply_number_format = num_fmt_ids[r] != 0U;
+    const std::uint32_t formatted = intern_cell_xf(wb.mutable_styles(), xf);
     EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(kDataSheet, r + 1U, 0U, Value::number(values[r]))));
     EXPECT_TRUE(static_cast<bool>(wb.set_cell_xf_index(kDataSheet, r + 1U, 0U, formatted)));
     EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(kDataSheet, r + 1U, 1U, Value::number(r + 1.0))));
@@ -116,6 +117,11 @@ Report RefreshedItems(const std::string& locale, std::uint16_t num_fmt_id, const
     report.num_fmt_ids.push_back(wb.styles().cell_xfs[cell->xf_index].num_fmt_id);
   }
   return report;
+}
+
+// The same, every value in number format `num_fmt_id`.
+Report RefreshedItems(const std::string& locale, std::uint16_t num_fmt_id, const std::vector<double>& values) {
+  return RefreshedItems(locale, std::vector<std::uint16_t>(values.size(), num_fmt_id), values);
 }
 
 // What Excel shows after a refresh, and what the engine keeps where that is not yet measured.
@@ -313,6 +319,13 @@ TEST(PivotItemNumberFormat, GeneralItemsStayGeneralAfterARefresh) {
     EXPECT_EQ(report.texts, rows.general) << rows.locale;
     EXPECT_EQ(report.num_fmt_ids, (std::vector<std::uint32_t>{0U, 0U, 0U, 0U})) << rows.locale;
   }
+}
+
+TEST(PivotItemNumberFormat, DateItemsOfAFieldStartingOnGeneralShowTheirPartsAfterARefresh) {
+  // A General 5 above a date-time cell.
+  const Report report = RefreshedItems("ja_JP", {0U, 14U}, {5.0, 45306.375});
+  EXPECT_EQ(report.texts, (std::vector<std::string>{"5", "2024/1/15 9:00"}));
+  EXPECT_EQ(report.num_fmt_ids, (std::vector<std::uint32_t>{0U, 22U}));
 }
 
 // Outer / Inner / Amt on the first sheet with Outer typed as dates, under a pivot whose cache still holds the same

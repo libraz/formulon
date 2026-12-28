@@ -959,9 +959,12 @@ ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::s
   if (field_index >= cache.fields().size()) {
     return {};
   }
+  // A field holding a date item shows it by its parts whatever the field's format.
+  const ItemNumFmt by_parts{std::nullopt, time_item_num_fmt_id(profile)};
+  const ItemNumFmt unformatted = field_holds_dates(cache, field_index) ? by_parts : ItemNumFmt{};
   const std::optional<std::uint32_t>& cached = cache.fields()[field_index].num_fmt_id;
   if (!cached.has_value() || *cached == 0U || *cached > kMaxNumFmtId) {
-    return {};
+    return unformatted;
   }
   const auto id = static_cast<std::uint16_t>(*cached);
   const std::optional<std::string_view> code =
@@ -969,7 +972,7 @@ ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::s
                         : std::optional<std::string_view>(localized_builtin_num_fmt(id, profile));
   // The source cells' format labels date and time items only; a number item shows General.
   if (!code.has_value() || !text_format::shows_date_or_time(*code, text_format::FormatDialect::kStored)) {
-    return {};
+    return unformatted;
   }
   // A date or time item is shown by its parts, whatever the code.
   return ItemNumFmt{id, time_item_num_fmt_id(profile)};
