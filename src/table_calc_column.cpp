@@ -166,7 +166,78 @@ bool other_data_cells_all(const Sheet& sheet, const DataRows& rows, std::uint32_
   return true;
 }
 
+// The parsed calculated-column formula of `column` in `arena`, or nullptr when it does not parse.
+const parser::AstNode* parse_calculated_column(const TableColumn& column, Workbook::PrefixFilter strips_prefix,
+                                               Arena& arena) {
+  const std::string text = Workbook::normalize_formula_text("=" + column.calculated_column_formula,
+                                                            Workbook::FormulaSource::kRendered, strips_prefix);
+  return parse_stored_formula(text, arena);
+}
+
 }  // namespace
+
+namespace detail {
+
+void fill_calculated_columns_locked(const Workbook& wb, Sheet& sheet, const eval::RecalcEngine::LockedMutator& mutator,
+                                    const TableMetadata& table, std::uint32_t first_row, std::uint32_t last_row,
+                                    std::size_t first_column, std::size_t last_column) {
+  const std::optional<MergeRange> rect = parse_a1_rectangle(table.ref);
+  if (!rect.has_value() || first_row > last_row) {
+    return;
+  }
+  // The stored formula reads as entered in the first data row.
+  const std::uint32_t anchor_row = rect->first_row + (table.header_row ? 1U : 0U);
+  Arena formula_arena;
+  Arena shift_arena;
+  for (std::size_t i = first_column; i <= last_column && i < table.columns.size(); ++i) {
+    const TableColumn& column = table.columns[i];
+    if (column.calculated_column_formula.empty()) {
+      continue;
+    }
+    const parser::AstNode* root = parse_calculated_column(column, wb.held_prefix_filter(), formula_arena);
+    if (root == nullptr) {
+      continue;
+    }
+    const std::uint32_t col = rect->first_col + static_cast<std::uint32_t>(i);
+    const std::uint32_t block = column.calculated_column_formula_array ? 1U : 0U;
+    for (std::uint32_t row = first_row; row <= last_row; ++row) {
+      shift_arena.reset();
+      const parser::AstNode* shifted = parser::shift_relative_refs(
+          *root, shift_arena, static_cast<std::int32_t>(row) - static_cast<std::int32_t>(anchor_row), 0);
+      if (shifted == nullptr) {
+        continue;
+      }
+      sheet.set_cell_formula(row, col, "=" + parser::format_formula(*shifted));
+      sheet.set_cell_array_block(row, col, block, block);
+      const eval::CellNodeId node = make_node(table.sheet_index, row, col);
+      mutator.register_formula(node, *shifted, wb);
+      mutator.mark_dirty(node);
+      mark_dependents_dirty(mutator, node);
+    }
+  }
+}
+
+void shift_calculated_column_anchor(TableMetadata& table, std::int32_t row_delta,
+                                    Workbook::PrefixFilter strips_prefix) {
+  Arena formula_arena;
+  Arena shift_arena;
+  for (TableColumn& column : table.columns) {
+    if (column.calculated_column_formula.empty()) {
+      continue;
+    }
+    const parser::AstNode* root = parse_calculated_column(column, strips_prefix, formula_arena);
+    if (root == nullptr) {
+      continue;
+    }
+    shift_arena.reset();
+    const parser::AstNode* shifted = parser::shift_relative_refs(*root, shift_arena, row_delta, 0);
+    if (shifted != nullptr) {
+      column.calculated_column_formula = parser::format_formula(*shifted);
+    }
+  }
+}
+
+}  // namespace detail
 
 std::optional<std::string> infer_calculated_column(const Sheet& sheet, const TableMetadata& table, std::size_t column) {
   const std::optional<MergeRange> rect = parse_a1_rectangle(table.ref);

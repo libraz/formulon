@@ -171,6 +171,7 @@ set(FORMULON_CORE_SOURCES
   src/workbook_pivot_projection.cpp
   src/workbook_pivot_refresh.cpp
   src/workbook_tables.cpp
+  src/workbook_table_column_names.cpp
   src/workbook_table_totals.cpp
   src/workbook_table_styles.cpp
   src/workbook_theme_package.cpp
