@@ -459,6 +459,25 @@ TEST(XlsbAutoFilterForms, ColumnPastTheRangeReadsBack) {
   EXPECT_EQ(back.columns[0].col_id, 5U);
 }
 
+// An attribute of the filter, a column or the sort state the records have no field for counts once per element; the
+// revision uid and namespace declarations do not.
+TEST(XlsbAutoFilterForms, UnmodelledAttributesAreCountedOncePerElement) {
+  const AutoFilter plain = auto_filter_from_xml(
+      "<autoFilter ref=\"A1:B5\" xr:uid=\"{00000000-0000-0000-0000-000000000001}\"><filterColumn colId=\"0\">"
+      "<filters><filter val=\"x\"/></filters></filterColumn>"
+      "<sortState xmlns:xlrd2=\"urn:x\" ref=\"A2:B5\"><sortCondition ref=\"A2:A5\"/></sortState></autoFilter>");
+  ASSERT_EQ(plain.columns.size(), 1U);
+  ASSERT_TRUE(plain.sort.has_value());
+  Bytes out;
+  EXPECT_EQ(emit_auto_filter_block(out, plain), 0U);
+  const AutoFilter extended = auto_filter_from_xml(
+      "<autoFilter ref=\"A1:B5\" future=\"1\"><filterColumn colId=\"0\" future=\"1\">"
+      "<filters><filter val=\"x\"/></filters></filterColumn>"
+      "<sortState ref=\"A2:B5\" future=\"1\"><sortCondition ref=\"A2:A5\"/></sortState></autoFilter>");
+  out.clear();
+  EXPECT_EQ(emit_auto_filter_block(out, extended), 3U);
+}
+
 // An icon filter with no icon keeps no set: Excel saves `<iconFilter iconSet="3Arrows"/>` (for any authored set) and
 // xlsb nil set and icon; an icon of a set is kept as authored.
 TEST(XlsbAutoFilterForms, IconFilterWithNoIconHasNoSet) {

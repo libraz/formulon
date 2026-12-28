@@ -1,5 +1,6 @@
 #include "io/xlsb/auto_filter_records.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -518,6 +519,16 @@ bool DynamicNeedsBounds(std::uint32_t cft) {
 
 enum class ColumnFate : std::uint8_t { kWritten, kDropped, kDeferred };
 
+/// 1 when `attrs` holds an attribute the records have no field for. Namespace declarations carry nothing, and the
+/// revision uid is written as its own wrapper in a table and is cosmetic on a sheet.
+std::uint32_t UnwrittenAttrs(const RawAttributes& attrs) {
+  return std::any_of(
+             attrs.begin(), attrs.end(),
+             [](const auto& attr) { return attr.first != "xr:uid" && !strings::starts_with(attr.first, "xmlns"); })
+             ? 1U
+             : 0U;
+}
+
 /// Whether a column is written, left out as Excel leaves it out, or left out and reported.
 ColumnFate FateOf(const FilterColumn& col) {
   switch (col.kind) {
@@ -703,7 +714,7 @@ std::uint32_t emit_sort_state_block(std::vector<std::uint8_t>& out, const SortSt
     emit_empty_record(out, kBrtEndSortCond);
   }
   emit_empty_record(out, kBrtEndSortState);
-  return sort.ext_lst_xml.empty() ? 0U : 1U;
+  return (sort.ext_lst_xml.empty() ? 0U : 1U) + UnwrittenAttrs(sort.extra_attrs);
 }
 
 Expected<AutoFilter, Error> read_auto_filter_block(ByteSpan& cursor, ByteSpan begin) {
@@ -748,7 +759,7 @@ std::uint32_t emit_auto_filter_block(std::vector<std::uint8_t>& out, const AutoF
   if (filter.is_opaque()) {
     return 1U;
   }
-  std::uint32_t lost = 0;
+  std::uint32_t lost = UnwrittenAttrs(filter.extra_attrs);
   std::vector<std::uint8_t> payload;
   emit_rfx(payload, filter.range);
   emit_record(out, kBeginAFilter, payload);
@@ -766,7 +777,7 @@ std::uint32_t emit_auto_filter_block(std::vector<std::uint8_t>& out, const AutoF
     emit_u16(payload, flags);
     emit_record(out, kBrtBeginFilterColumn, payload);
     lost += EmitCriterion(out, col);
-    lost += (col.extra_xml.empty() ? 0U : 1U) + (col.ext_xml.empty() ? 0U : 1U);
+    lost += (col.extra_xml.empty() ? 0U : 1U) + (col.ext_xml.empty() ? 0U : 1U) + UnwrittenAttrs(col.extra_attrs);
     emit_empty_record(out, kBrtEndFilterColumn);
   }
   if (filter.sort) {
