@@ -220,6 +220,7 @@ else()
     "^src/io/xsd_double\\.cpp$"
     "^src/value\\.cpp$"
     "^src/sheet\\.cpp$"
+    "^src/sheet_clone\\.cpp$"
     "^src/row_cells\\.cpp$"
     "^src/sheet_range_scan\\.cpp$"
     "^src/sheet_spill\\.cpp$"

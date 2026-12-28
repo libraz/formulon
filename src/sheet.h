@@ -122,7 +122,7 @@ struct FormulaMentionIndex {
 /// a member is added.
 namespace sheet_copy {
 
-/// Row store; a copy re-clones every cell (see `clone_cell` in sheet.cpp) and
+/// Row store; a copy re-clones every cell (see `clone_cell` in sheet_clone.cpp) and
 /// copies every style run.
 struct RowStore : std::unordered_map<std::uint32_t, RowCells> {
   RowStore() = default;
