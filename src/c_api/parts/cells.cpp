@@ -60,6 +60,7 @@ using formulon::c_api::parts::is_valid_error_code;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::note_cell_in_error;
 using formulon::c_api::parts::null_argument;
+using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -186,9 +187,6 @@ fm_status_t validate_set_error(uint32_t row, uint32_t col, int32_t error) {
 }
 
 fm_status_t validate_set_text(uint32_t row, uint32_t col, const char* utf8) {
-  if (utf8 == nullptr) {
-    return null_argument("utf8");
-  }
   if (auto rc = check_cell_coord(row, col); rc != 0) {
     return rc;
   }
@@ -559,7 +557,7 @@ extern "C" fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, 
     return null_argument("wb");
   }
   if (utf8 == nullptr) {
-    return null_argument("utf8");
+    return null_argument("text");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -598,6 +596,9 @@ extern "C" fm_status_t fm_sheet_set_value(fm_workbook_t* wb, size_t sheet_index,
   }
   if (value == nullptr) {
     return null_argument("value");
+  }
+  if (value->kind == FM_VALUE_KIND_TEXT && value->u.text == nullptr) {
+    return null_field("value.u.text");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -671,8 +672,8 @@ struct BlockFormula {
   std::string text;
 };
 
-// Check part of one block cell; a formula cell appends its entry to `*formulas`.
-fm_status_t check_block_cell(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
+// Check part of block cell `cells[index]`; a formula cell appends its entry to `*formulas`.
+fm_status_t check_block_cell(fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col, std::size_t index,
                              const fm_cell_entry_t& entry, std::vector<BlockFormula>* formulas) {
   if (entry.formula != nullptr) {
     if (entry.date_format != FM_CELL_DATE_FORMAT_NONE) {
@@ -692,6 +693,9 @@ fm_status_t check_block_cell(fm_workbook_t* wb, size_t sheet_index, uint32_t row
     }
     formulas->push_back(BlockFormula{false, std::move(bound)});
     return 0;
+  }
+  if (entry.value.kind == FM_VALUE_KIND_TEXT && entry.value.u.text == nullptr) {
+    return null_field("cells[" + std::to_string(index) + "].value.u.text");
   }
   if (auto rc = check_set_value(row, col, &entry.value); rc != 0) {
     return rc;
@@ -832,8 +836,8 @@ extern "C" fm_status_t fm_sheet_set_cell_block(fm_workbook_t* wb, size_t sheet_i
   std::size_t index = 0;
   for (std::uint32_t row = rect->first_row; row <= rect->last_row; ++row) {
     for (std::uint32_t col = rect->first_col; col <= rect->last_col; ++col) {
-      const fm_cell_entry_t& entry = cells[index++];
-      if (auto rc = check_block_cell(wb, sheet_index, row, col, entry, &formulas); rc != 0) {
+      const fm_cell_entry_t& entry = cells[index];
+      if (auto rc = check_block_cell(wb, sheet_index, row, col, index++, entry, &formulas); rc != 0) {
         note_cell_in_error(row, col);
         return rc;
       }

@@ -774,7 +774,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_text(fm_workbook_t* wb
     return rc;
   }
   if (utf8 == nullptr) {
-    return null_argument("utf8");
+    return null_argument("text");
   }
   if (auto rc = check_utf8({utf8}); rc != 0) {
     return rc;

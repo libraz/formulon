@@ -372,7 +372,7 @@ extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index,
     return rc;
   }
   if (spec->name == nullptr) {
-    return null_argument("name");
+    return null_field("spec.name");
   }
   if (spec->name[0] == '\0') {
     return empty_field("name");

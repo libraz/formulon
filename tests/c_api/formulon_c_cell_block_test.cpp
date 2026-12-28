@@ -339,7 +339,7 @@ TEST(FormulonCApiCellBlock, EachCellRefusalReturnsItsSetterCodeAndNamesTheCell) 
       {N(std::nan("")), kInvalidArgument},
       {bad_error, kInvalidArgument},
       {Kind(FM_VALUE_KIND_ARRAY), kInvalidArgument},
-      {S(nullptr), kBindingNullPointer},
+      {S(nullptr), kInvalidArgument},
       {S(too_long.c_str()), kInvalidArgument},
       {S("\xff"), kUtf8Error},
       {N(1.0, 4), kInvalidArgument},

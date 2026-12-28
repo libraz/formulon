@@ -56,6 +56,7 @@ using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
+using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::precondition_failed;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::saturate_index;
@@ -664,8 +665,11 @@ fm_status_t check_defined_name_input(const fm_workbook_t* wb, const fm_defined_n
   if (auto rc = check_record_size(*input); rc != 0) {
     return rc;
   }
-  if (input->name == nullptr || input->formula == nullptr) {
-    return null_argument();
+  if (input->name == nullptr) {
+    return null_field("name.name");
+  }
+  if (input->formula == nullptr) {
+    return null_field("name.formula");
   }
   if (auto rc = check_utf8({input->name, input->comment}); rc != 0) {
     return rc;

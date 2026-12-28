@@ -1244,8 +1244,8 @@ typedef struct {
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `name`, `name->name` or
- *         `name->formula` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `name` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `name->name` or `name->formula` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a string is malformed UTF-8;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `local_sheet_id` is neither
  *         `FM_DEFINED_NAME_SCOPE_WORKBOOK` nor a sheet of the workbook;
@@ -1278,8 +1278,8 @@ FM_API fm_status_t fm_workbook_set_defined_name(fm_workbook_t* wb, const fm_defi
  * Lifetime: transient.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `name`, `name->name`, `name->formula`,
- *           `out_name` or `out_local_sheet_id` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `name`, `out_name` or `out_local_sheet_id` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `name->name` or `name->formula` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a string is malformed UTF-8;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `local_sheet_id` is neither
  *           `FM_DEFINED_NAME_SCOPE_WORKBOOK` nor a sheet of the workbook;
@@ -1610,8 +1610,8 @@ FM_API fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, uint
  *
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure, or what the
  *         dispatched setter returns;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `value` is `NULL`, or `value->u.text` is
- *         `NULL` for a text value;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `value` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value->u.text` is `NULL` for a text value;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value->kind` is `FM_VALUE_KIND_ARRAY`, `_REF`, `_LAMBDA` or
  *         not a `fm_value_kind_t` member;
  *         `FM_STATUS_NOT_FOUND` when a picture value's id names no picture of this workbook.
@@ -1985,8 +1985,8 @@ typedef struct {
  * @param cells       The entries, row-major.
  * @param cell_count  The number of entries.
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure, checked in this order:
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `rect` or `cells` is `NULL`, or a text value's
- *         `u.text` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `rect` or `cells` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when a text value's `u.text` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) or `FM_STATUS_INVALID_ARGUMENT` (2) for a sheet that
  *         is not a worksheet;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `rect` is inverted or outside the grid or `cell_count`
@@ -2935,7 +2935,8 @@ typedef struct {
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec`, `spec->name` or `out_table_index` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec` or `out_table_index` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->name` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `range` is inverted or outside the grid, a
  *         name breaks the rules above or is empty, a column name is empty, `style_name` is empty, given with `styled`
@@ -10619,8 +10620,8 @@ typedef struct {
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec`, `spec->name`, or `out_pivot_index`
- *         is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec` or `out_pivot_index` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->name` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_NOT_FOUND` (6) when `spec->cache_id` does not match any existing cache;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when `spec->name` equals another pivot's name on
@@ -16525,7 +16526,8 @@ FM_API fm_status_t fm_workbook_get_cell_picture(const fm_workbook_t* wb, uint32_
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`, or `picture->bytes` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `picture->bytes` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `struct_size` is below the v1 size or `(row, col)` is outside the
  *         grid;

@@ -616,7 +616,7 @@ extern "C" fm_status_t fm_sheet_add_pivot_field_item(fm_workbook_t* wb, std::siz
     return rc;
   }
   if (utf8_name == nullptr || out_index == nullptr) {
-    return null_argument(utf8_name == nullptr ? "utf8_name" : "out_index");
+    return null_argument(utf8_name == nullptr ? "name" : "out_item_index");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
@@ -672,7 +672,7 @@ extern "C" fm_status_t fm_sheet_add_pivot_field_item_by_cache_index(fm_workbook_
     return rc;
   }
   if (out_index == nullptr) {
-    return null_argument("out_index");
+    return null_argument("out_item_index");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

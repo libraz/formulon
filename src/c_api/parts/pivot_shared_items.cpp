@@ -282,7 +282,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_text(fm_wor
     return null_argument("out_shared_item_index");
   }
   if (utf8 == nullptr) {
-    return null_argument("utf8");
+    return null_argument("text");
   }
   if (auto rc = check_utf8({utf8}); rc != 0) {
     return rc;

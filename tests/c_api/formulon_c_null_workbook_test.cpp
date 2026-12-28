@@ -779,7 +779,7 @@ TEST(FormulonCApiNullWorkbook, EntriesKeepTheirTextForOtherPointers) {
   fonts.struct_size = sizeof(fonts);
   expect_text(fm_workbook_set_theme_fonts(wb.handle, &fonts), kGeneral, "set_theme_fonts with a NULL face");
   int32_t present = 0;
-  expect_text(fm_workbook_get_cell_picture(wb.handle, 1U, &present, nullptr), "out_present and out must not be NULL",
+  expect_text(fm_workbook_get_cell_picture(wb.handle, 1U, &present, nullptr), "out must not be NULL",
               "workbook_get_cell_picture");
   expect_text(fm_sheet_remove_validation(wb.handle, 0U, nullptr), "id must not be NULL", "remove_validation");
   expect_text(fm_sheet_update_validation(wb.handle, 0U, "v", nullptr), "patch must not be NULL", "update_validation");

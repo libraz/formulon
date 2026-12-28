@@ -42,6 +42,7 @@ using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::new_pivot_style;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
+using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::pivot_spill_info;
 using formulon::c_api::parts::PivotEdit;
 using formulon::c_api::parts::project_pivot;
@@ -145,7 +146,7 @@ extern "C" fm_status_t fm_sheet_add_pivot(fm_workbook_t* wb, std::size_t sheet_i
     return rc;
   }
   if (spec->name == nullptr) {
-    return null_argument("name");
+    return null_field("spec.name");
   }
   if (auto rc = check_utf8({spec->name}); rc != 0) {
     return rc;
@@ -401,11 +402,14 @@ fm_status_t apply_field_order(fm_workbook_t* wb, std::size_t sheet_index, std::s
 fm_status_t set_field_order(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                             const std::uint32_t* indices, std::size_t count, bool row) {
   clear_last_error();
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
+  if (wb == nullptr) {
+    return null_argument("wb");
   }
   if (count > 0 && indices == nullptr) {
     return null_argument("indices");
+  }
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
   }
   formulon::pivot::PivotTable* table = nullptr;
   if (auto rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
@@ -445,6 +449,9 @@ namespace {
 
 fm_status_t get_field_order(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
                             std::uint32_t* out, std::size_t capacity, std::size_t* out_count, bool row) {
+  if (auto rc = check_wb_pointers(wb, {out_count}); rc != 0) {
+    return rc;
+  }
   if (out == nullptr && capacity > 0U) {
     return null_argument("out");
   }

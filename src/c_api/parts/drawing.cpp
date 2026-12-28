@@ -399,7 +399,7 @@ extern "C" fm_status_t fm_sheet_get_drawing_object(const fm_workbook_t* wb, size
     return rc;
   }
   if (out_present == nullptr || out == nullptr) {
-    return null_argument("out_present and out");
+    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -427,7 +427,10 @@ extern "C" fm_status_t fm_sheet_get_picture(const fm_workbook_t* wb, size_t shee
     return rc;
   }
   if (out_present == nullptr || out_bytes == nullptr || out_len == nullptr || out_info == nullptr) {
-    return null_argument("out_present, out_bytes, out_len and out_info");
+    return null_argument(out_present == nullptr ? "out_present"
+                         : out_bytes == nullptr ? "out_bytes"
+                         : out_len == nullptr   ? "out_len"
+                                                : "out_info");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
@@ -559,7 +562,7 @@ extern "C" fm_status_t fm_sheet_get_cell_picture(const fm_workbook_t* wb, size_t
     return rc;
   }
   if (out_present == nullptr || out == nullptr) {
-    return null_argument("out_present and out");
+    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   *out_present = 0;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
@@ -588,7 +591,7 @@ extern "C" fm_status_t fm_workbook_get_cell_picture(const fm_workbook_t* wb, uin
     return rc;
   }
   if (out_present == nullptr || out == nullptr) {
-    return null_argument("out_present and out");
+    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   *out_present = 0;
   if (auto rc = begin_record(out); rc != 0) {
@@ -630,7 +633,7 @@ extern "C" fm_status_t fm_sheet_set_cell_picture(fm_workbook_t* wb, size_t sheet
   }
   if (picture != nullptr) {
     if (picture->bytes == nullptr) {
-      return null_argument("picture->bytes");
+      return null_field("picture.bytes");
     }
     // A length past the address space is over the engine's ceiling whatever the platform's `size_t` holds.
     if (picture->len > std::numeric_limits<std::size_t>::max()) {

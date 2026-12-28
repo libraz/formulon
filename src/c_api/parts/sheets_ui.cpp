@@ -262,7 +262,7 @@ extern "C" fm_status_t fm_sheet_get_hyperlink(const fm_workbook_t* wb, std::size
     return rc;
   }
   if (out_present == nullptr || out == nullptr) {
-    return null_argument("out");
+    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;

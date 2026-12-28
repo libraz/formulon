@@ -629,8 +629,8 @@ extern "C" fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t 
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (out == nullptr || out_present == nullptr) {
-    return null_argument("out");
+  if (out_present == nullptr || out == nullptr) {
+    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   Target target;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
@@ -733,8 +733,8 @@ extern "C" fm_status_t fm_sheet_get_table_auto_filter(const fm_workbook_t* wb, s
   if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
     return rc;
   }
-  if (out == nullptr || out_present == nullptr) {
-    return null_argument("out");
+  if (out_present == nullptr || out == nullptr) {
+    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   Target target;
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {

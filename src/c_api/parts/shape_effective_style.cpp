@@ -57,7 +57,7 @@ extern "C" fm_status_t fm_sheet_get_shape_effective_style(const fm_workbook_t* w
     return rc;
   }
   if (out_present == nullptr || out == nullptr) {
-    return null_argument("out");
+    return null_argument(out_present == nullptr ? "out_present" : "out");
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
