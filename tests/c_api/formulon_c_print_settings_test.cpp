@@ -2277,6 +2277,26 @@ TEST(FormulonCApiPrintPatch, ClearingAnUnstatedOrientationWritesNoPageSetup) {
   EXPECT_EQ(Fragment(fm_sheet_get_page_setup_xml, wb.handle), kNoOrientation);
 }
 
+TEST(FormulonCApiPrintPatch, UnstatedPaperReadsThePaperTheWorksheetPrintsOn) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  fm_page_setup_t read = FM_STRUCT_INIT(fm_page_setup_t);
+  // No `<pageSetup>`: the locale's paper.
+  ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &read), 0);
+  EXPECT_EQ(read.has_paper_size, 0);
+  EXPECT_EQ(read.paper_size, 9U);
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-en_US"), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &read), 0);
+  EXPECT_EQ(read.paper_size, 1U);
+
+  // A `<pageSetup>` stating no paper prints on Letter whatever the locale.
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_page_setup_xml(wb.handle, 0, "<pageSetup scale=\"80\"/>"), 0);
+  ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &read), 0);
+  EXPECT_EQ(read.has_paper_size, 0);
+  EXPECT_EQ(read.paper_size, 1U);
+}
+
 TEST(FormulonCApiPrintPatch, PageSetupRejectsBadOpsAndWritesNothing) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

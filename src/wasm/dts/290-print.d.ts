@@ -116,9 +116,9 @@ export interface PageSetup {
   /** The stated page orientation; `null` when the file states none. Such a sheet prints portrait, except a
    *  chartsheet with no `<pageSetup>`, which prints landscape. */
   readonly orientation: PageOrientation | null;
-  /** The OOXML paperSize code, 1 (Letter) when the attribute is absent; an open set, so unknown codes round-trip. A
-   *  worksheet with no `<pageSetup>` reads 1 but prints on its locale's paper, which `Pagination.paper` reports; a
-   *  chartsheet stating no paper reads its locale's paper. */
+  /** The OOXML paperSize code the sheet prints on; an open set, so unknown codes round-trip. When `paperSizeStated` is
+   *  `false` it is the default: the locale's paper for a worksheet with no `<pageSetup>` and for a chartsheet, 1
+   *  (Letter) otherwise. A code the engine does not know lays out as A4. */
   readonly paperSize: number;
   /** The print scale as a percentage, 10 to 400; 100 when the attribute is absent. */
   readonly scalePct: number;

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import unittest
 
@@ -251,6 +252,15 @@ class PrintAbsenceTests(unittest.TestCase):
             self.assertEqual(sheet.get_page_setup().orientation, PageOrientation.LANDSCAPE)
             sheet.update_page_setup(orientation=None)
             self.assertIsNone(sheet.get_page_setup().orientation)
+
+    def test_unstated_paper_reads_the_locale_paper_and_round_trips_unstated(self) -> None:
+        with Workbook.create_for_profile("mac-365-ja_JP") as wb:
+            sheet = wb.sheet(0)
+            before = sheet.get_page_setup()
+            self.assertEqual((before.paper_size, before.paper_size_stated), (9, False))
+            sheet.update_page_setup(**dataclasses.asdict(before))
+            self.assertIsNone(sheet.ooxml.get_page_setup_xml())
+            self.assertEqual(sheet.get_page_setup(), before)
 
     def test_pagination_print_titles_is_none_without_titles(self) -> None:
         with Workbook.create_default() as wb:
