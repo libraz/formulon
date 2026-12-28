@@ -159,7 +159,7 @@ TEST(FormulonCli, ProfileFlagRejectsInvalidAndMissingValue) {
   for (const char* command : {"eval", "recalc", "dump", "paginate"}) {
     const CliRun missing = run_cli({command, "--profile"});
     EXPECT_EQ(missing.exit_code, 64) << command << " stderr=" << missing.stderr_text;
-    EXPECT_NE(missing.stderr_text.find("--profile requires a value"), std::string::npos) << command;
+    EXPECT_NE(missing.stderr_text.find("--profile requires a profile id"), std::string::npos) << command;
 
     const CliRun invalid = run_cli({command, "--profile", "unknown-profile"});
     EXPECT_EQ(invalid.exit_code, 64) << command << " stderr=" << invalid.stderr_text;

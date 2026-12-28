@@ -284,7 +284,7 @@ inline CommonOption handle_common_option(const ArgList& args, std::size_t& index
   }
   if (arg == "--profile") {
     const std::optional<std::string_view> taken =
-        take_option_value(args, index, subcommand, "--profile", "a value", err);
+        take_option_value(args, index, subcommand, "--profile", "a profile id", err);
     if (!taken.has_value()) {
       exit_code = kExitUsage;
       return CommonOption::kExit;

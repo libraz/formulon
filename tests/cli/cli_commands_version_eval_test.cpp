@@ -420,6 +420,26 @@ TEST(FormulonCli, EvalRepeatMissingValueExits64) {
   EXPECT_NE(r.stderr_text.find("--repeat requires a positive integer"), std::string::npos);
 }
 
+TEST(FormulonCli, MissingOptionValueNamesWhatTheOptionTakes) {
+  struct Case {
+    std::vector<std::string> args;
+    const char* message;
+  };
+  const Case cases[] = {
+      {{"dump", "--sheet"}, "formulon: dump: --sheet requires a sheet name or index"},
+      {{"dump", "--range"}, "formulon: dump: --range requires an A1 range"},
+      {{"eval", "--sheet"}, "formulon: eval: --sheet requires a sheet name or index"},
+      {{"eval", "--in"}, "formulon: eval: --in requires a path argument"},
+      {{"paginate", "--sheet"}, "formulon: paginate: --sheet requires a sheet name or index"},
+      {{"recalc", "--output"}, "formulon: recalc: --output requires a path argument"},
+  };
+  for (const Case& c : cases) {
+    const CliRun r = run_cli(c.args);
+    EXPECT_EQ(r.exit_code, 64) << c.message;
+    EXPECT_NE(r.stderr_text.find(c.message), std::string::npos) << r.stderr_text;
+  }
+}
+
 TEST(FormulonCli, EvalRepeatHighCountStillCorrect) {
   CliRun r = run_cli({"eval", "--repeat", "100", "=SUM(1,2,3)"});
   EXPECT_EQ(r.exit_code, 0);

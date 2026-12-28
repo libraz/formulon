@@ -169,7 +169,8 @@ int run_eval(const ArgList& args, std::ostream& out, std::ostream& err) {
           return true;
         }
         if (!options_ended && (a == "--in" || a == "--sheet")) {
-          const auto value = take_option_value(args, i, "eval", a, "a value", err);
+          const auto value =
+              take_option_value(args, i, "eval", a, a == "--sheet" ? "a sheet name or index" : "a path argument", err);
           if (!value.has_value()) {
             return false;
           }

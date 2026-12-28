@@ -393,7 +393,8 @@ int run_dump(const ArgList& args, std::ostream& out, std::ostream& err) {
           return true;
         }
         if (!options_ended && (a == "--sheet" || a == "--range")) {
-          const auto value = take_option_value(args, i, "dump", a, "a value", err);
+          const auto value =
+              take_option_value(args, i, "dump", a, a == "--sheet" ? "a sheet name or index" : "an A1 range", err);
           if (!value.has_value()) {
             return false;
           }
