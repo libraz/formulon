@@ -1,6 +1,6 @@
 //
-// Number-literal respelling and whitespace dropping of formula text. See `literal_spelling.h` for
-// the contract.
+// Token-level respelling passes over entered formulas: number literals, whitespace, qualifiers, names, sheet spans,
+// area corners and split spans. See `literal_spelling.h` for the contract.
 
 #include "parser/literal_spelling.h"
 
@@ -45,6 +45,9 @@ struct TokenWalk {
 
   // Appends the source up to byte `from`, then `text`, and resumes copying at byte `to`.
   void splice(std::size_t from, std::size_t to, std::string_view text);
+
+  // `splice` over the bytes of `token`.
+  void replace(const Token& token, std::string_view text) { splice(begin_of(token), end_of(token), text); }
 
   // `out` with the rest of the source appended.
   std::string finish();
@@ -496,9 +499,6 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
   walk.out.reserve(formula.size() + 8U);
-  const auto replace = [&](const Token& token, std::string_view text) {
-    walk.splice(walk.begin_of(token), walk.end_of(token), text);
-  };
   // Books of the links this formula creates, so a later qualifier folding to one binds it too.
   std::vector<std::string> created;
   const auto bind_link = [&](std::string_view typed) {
@@ -536,7 +536,7 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
     if (tokens[i + 1].kind == TokenKind::Bang) {
       const std::string_view typed = qualifier_text(token);
       if (binds_path_link(tokens, i)) {
-        replace(token, path_link_qualifier(typed));
+        walk.replace(token, path_link_qualifier(typed));
         continue;
       }
       if (kind == TokenKind::Bool || !may_name_link(typed) || is_local(typed)) {
@@ -554,14 +554,14 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
           continue;
         }
         if (right && tail == QualifiedTail::kReference) {
-          replace(token, quoted_link(typed));
+          walk.replace(token, quoted_link(typed));
           continue;
         }
       }
       const LinkSpelling link = bind_link(typed);
       std::string spelled;
       append_link_qualifier(link.book, tail == QualifiedTail::kName ? std::string_view() : link.sheet, spelled);
-      replace(token, spelled);
+      walk.replace(token, spelled);
       continue;
     }
     // `X:Y!ref`: a 3-D span when both ends are local sheets, else `X` is an operand and `Y!ref` a qualified
@@ -585,9 +585,9 @@ std::string bind_unknown_qualifiers(std::string_view formula, const UnknownQuali
     if (y_local) {
       std::string spelled;
       append_sheet_name_quoted_if(y.lexeme, /*quote=*/true, spelled);
-      replace(y, spelled);
+      walk.replace(y, spelled);
     } else {
-      replace(y, quoted_link(y.lexeme));
+      walk.replace(y, quoted_link(y.lexeme));
     }
   }
   return walk.finish();
@@ -600,7 +600,7 @@ std::string bind_quoted_span_names(std::string_view formula) {
     const std::size_t i = walk.i;
     const Token& token = tokens[i];
     if (walk.brackets == 0 && binds_path_link(tokens, i)) {
-      walk.splice(walk.begin_of(token), walk.end_of(token), path_link_qualifier(token.text));
+      walk.replace(token, path_link_qualifier(token.text));
       continue;
     }
     if (walk.brackets > 0 || token.kind != TokenKind::SheetName || token.text.find(':') == std::string_view::npos ||
@@ -612,7 +612,7 @@ std::string bind_quoted_span_names(std::string_view formula) {
     }
     std::string spelled;
     append_link_qualifier(token.text, {}, spelled);
-    walk.splice(walk.begin_of(token), walk.end_of(token), spelled);
+    walk.replace(token, spelled);
   }
   return walk.finish();
 }
@@ -640,9 +640,6 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
   TokenWalk walk(formula);
   const std::vector<Token>& tokens = walk.tokens;
   walk.out.reserve(formula.size());
-  const auto replace = [&](const Token& token, std::string_view text) {
-    walk.splice(walk.begin_of(token), walk.end_of(token), text);
-  };
 
   std::vector<OpenParen> parens;
   std::vector<Spelling> scope;
@@ -680,7 +677,7 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
       continue;
     }
     if (kind == TokenKind::ErrorLiteral) {
-      replace(token, strings::to_ascii_upper(token.lexeme));
+      walk.replace(token, strings::to_ascii_upper(token.lexeme));
       continue;
     }
 
@@ -698,8 +695,8 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
                                   ? OwnName()
                                   : names.own(names.ctx, EnteredNameKind::kDefinedName, tokens[name].lexeme, sheet);
           if (own.workbook_scope) {
-            replace(token, detail::kSelfBookBracket);
-            replace(tokens[name], own.spelling);
+            walk.replace(token, detail::kSelfBookBracket);
+            walk.replace(tokens[name], own.spelling);
             skip_to = name + 1;
             continue;
           }
@@ -712,7 +709,7 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
                                    touches(tokens, i - 1, i) && qualified_tail(tokens, i + 1) != QualifiedTail::kName;
           std::string spelled;
           append_sheet_name(own, after_colon, spelled);
-          replace(token, spelled);
+          walk.replace(token, spelled);
         }
         continue;
       }
@@ -725,19 +722,19 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
         const std::string_view own = local_sheet(token.text);
         std::string spelled;
         append_sheet_name(own.empty() ? token.text : own, false, spelled);
-        replace(token, spelled);
+        walk.replace(token, spelled);
         continue;
       }
       if (span_shape && kind != TokenKind::SheetName && qualified_tail(tokens, i + 3) != QualifiedTail::kName) {
-        const std::string_view first = names.own(names.ctx, EnteredNameKind::kSheet, token.lexeme, {}).spelling;
-        const std::string_view last = names.own(names.ctx, EnteredNameKind::kSheet, tokens[i + 2].lexeme, {}).spelling;
+        const std::string_view first = local_sheet(token.lexeme);
+        const std::string_view last = local_sheet(tokens[i + 2].lexeme);
         std::string first_spelled;
         std::string last_spelled;
         append_sheet_name(first, false, first_spelled);
         append_sheet_name(last, false, last_spelled);
         if (!first.empty() && !last.empty() && first_spelled == first && last_spelled == last) {
-          replace(token, first);
-          replace(tokens[i + 2], last);
+          walk.replace(token, first);
+          walk.replace(tokens[i + 2], last);
         }
         // Any other 3-D qualifier stays as typed.
         skip_to = i + 3;
@@ -761,21 +758,21 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
       // A call spelled as a built-in calls the built-in, even where a LET or
       // LAMBDA name of the same spelling is in scope.
       if (kind == TokenKind::Bool) {
-        replace(token, strings::to_ascii_upper(token.lexeme));
+        walk.replace(token, strings::to_ascii_upper(token.lexeme));
       } else if (const char* builtin = names.builtin(without_storage_prefix(token.lexeme))) {
         const std::string_view canonical(builtin);
         pending.let = canonical == kLetFn;
         pending.lambda = canonical == kLambdaFn;
-        replace(token, canonical);
+        walk.replace(token, canonical);
       } else if (const Spelling* param = find_spelling(scope, token.lexeme)) {
-        replace(token, param->text);
+        walk.replace(token, param->text);
       } else {
-        replace(token, names.unknown_name(names.ctx, token.lexeme));
+        walk.replace(token, names.unknown_name(names.ctx, token.lexeme));
       }
       continue;
     }
     if (kind == TokenKind::Bool) {
-      replace(token, strings::to_ascii_upper(token.lexeme));
+      walk.replace(token, strings::to_ascii_upper(token.lexeme));
       continue;
     }
     if (kind != TokenKind::Ident && kind != TokenKind::CellRef) {
@@ -796,11 +793,11 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
       }
     }
     if (const Spelling* param = qualified ? nullptr : find_spelling(scope, token.lexeme)) {
-      replace(token, param->text);
+      walk.replace(token, param->text);
     } else if (kind == TokenKind::CellRef) {
-      replace(token, spell_cell_ref(token.lexeme));
+      walk.replace(token, spell_cell_ref(token.lexeme));
     } else if (is_column_endpoint(tokens, i)) {
-      replace(token, strings::to_ascii_upper(token.lexeme));
+      walk.replace(token, strings::to_ascii_upper(token.lexeme));
     } else {
       // A table before its `[...]`, else a defined name.
       const bool table = touches(tokens, i, i + 1) && tokens[i + 1].kind == TokenKind::LBracket;
@@ -810,10 +807,10 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
                                                     qualified ? name_qualifier(tokens, i) : std::string_view())
                                                .spelling;
       if (!own.empty()) {
-        replace(token, own);
+        walk.replace(token, own);
       } else if (!table && (!qualified || local_qualifier(tokens, i, names))) {
         // An unknown name shares the workbook's first-spelling table with unknown calls.
-        replace(token, names.unknown_name(names.ctx, token.lexeme));
+        walk.replace(token, names.unknown_name(names.ctx, token.lexeme));
       }
     }
   }
@@ -942,9 +939,6 @@ std::string order_sheet_spans(std::string_view formula, const SheetOrder& order)
       replace(token, token, spelled);
     }
   }
-  if (walk.copied == 0) {
-    return std::string(formula);
-  }
   return walk.finish();
 }
 
@@ -1032,17 +1026,15 @@ BindingFrame::Kind binder_kind(const Token& callee) noexcept {
 bool bound_by_enclosing(const std::vector<BindingFrame>& frames, std::string_view lexeme) noexcept {
   const std::string_view name = param_name_unprefixed(lexeme);
   for (const BindingFrame& frame : frames) {
-    for (const std::string_view bound : frame.names) {
-      if (same_param_name(param_name_unprefixed(bound), name)) {
-        return true;
-      }
+    if (detail::ContainsParamName(frame.names, name)) {
+      return true;
     }
   }
   return false;
 }
 
 bool ascii_alnum_or_dollar(char c) noexcept {
-  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '$';
+  return strings::is_ascii_alpha(c) || strings::is_ascii_digit(c) || c == '$';
 }
 
 // True when `c` may continue a longer token than the bare run beside a `:`.
@@ -1054,13 +1046,13 @@ bool joins_a_longer_token(char c) noexcept {
 bool split_bare_half(std::string_view half, std::string_view* letters, std::string_view* digits) noexcept {
   std::size_t at = half.empty() || half[0] != '$' ? 0U : 1U;
   const std::size_t letters_at = at;
-  while (at < half.size() && ((half[at] >= 'A' && half[at] <= 'Z') || (half[at] >= 'a' && half[at] <= 'z'))) {
+  while (at < half.size() && strings::is_ascii_alpha(half[at])) {
     ++at;
   }
   *letters = half.substr(letters_at, at - letters_at);
   at += at < half.size() && half[at] == '$' ? 1U : 0U;
   const std::size_t digits_at = at;
-  while (at < half.size() && half[at] >= '0' && half[at] <= '9') {
+  while (at < half.size() && strings::is_ascii_digit(half[at])) {
     ++at;
   }
   *digits = half.substr(digits_at, at - digits_at);
@@ -1172,7 +1164,7 @@ std::optional<std::string> reordered_area_corners(std::string_view formula) {
           (tokens[opener].kind == TokenKind::LParen || tokens[opener].kind == TokenKind::Comma) &&
           closer < tokens.size() && tokens[closer].kind == TokenKind::Comma &&
           (frame.kind == BindingFrame::Kind::kLambda || frame.arg % 2U == 0U)) {
-        frame.names.push_back(token.lexeme);
+        frame.names.push_back(param_name_unprefixed(token.lexeme));
       }
     }
     if (walk.brackets > 0 || walk.braces > 0 || i + 2U >= tokens.size() || !touches(tokens, i, i + 1U) ||
@@ -1256,7 +1248,7 @@ std::string respell_split_spans(std::string_view formula, const SheetOrder& orde
       const bool right_operand = i > 0 && tokens[i - 1].kind == TokenKind::Colon && touches(tokens, i - 1, i);
       if (!right_operand && qualified_tail(tokens, i + 1) != QualifiedTail::kName &&
           is_local_sheet(token.text, order) && !local_sheet_needs_quoting_a1(token.text)) {
-        walk.splice(walk.begin_of(token), walk.end_of(token), std::string(token.text));
+        walk.replace(token, std::string(token.text));
       }
       continue;
     }
@@ -1274,7 +1266,7 @@ std::string respell_split_spans(std::string_view formula, const SheetOrder& orde
     // A last end in another book (a missing sheet loads as one) keeps its spelling; the first drops needless quotes.
     if (!is_local_sheet(last, order)) {
       if (quoted_first && last.find(':') == std::string_view::npos && !local_sheet_needs_quoting_a1(first)) {
-        walk.splice(walk.begin_of(token), walk.end_of(token), std::string(first));
+        walk.replace(token, std::string(first));
       }
       continue;
     }
@@ -1289,9 +1281,6 @@ std::string respell_split_spans(std::string_view formula, const SheetOrder& orde
     if (spelled != formula.substr(walk.begin_of(token), walk.end_of(tokens[i + 2]) - walk.begin_of(token))) {
       walk.splice(walk.begin_of(token), walk.end_of(tokens[i + 2]), spelled);
     }
-  }
-  if (walk.copied == 0) {
-    return std::string(formula);
   }
   return walk.finish();
 }
