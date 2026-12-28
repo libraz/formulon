@@ -4295,13 +4295,15 @@ class Workbook(_NoCopy):
         differential format (:meth:`WorkbookOoxml.add_dxf`) fails with ``StatusCode.INDEX_OUT_OF_RANGE``.
 
         Raises:
-          TypeError: when ``style`` is not a :class:`TableStyle`, or an element is not a :class:`TableStyleElement`.
+          TypeError: when ``style`` is not a :class:`TableStyle`, ``elements`` is not a sequence, or an element
+            is not a :class:`TableStyleElement`.
           FormulonError: with ``code == StatusCode.PRECONDITION_FAILED`` when replacing a style whose new
             ``table`` or ``pivot`` flag excludes a kind that a table, a PivotTable or the default style of that
             kind still uses; nothing changes.
         """
         _require_record(style, TableStyle, "style", "TableStyle")
         elements = () if style.elements is None else style.elements
+        _require_sequence(elements, "style.elements")
         h = self._require()
         with _ArgScope() as scope:
             ptr = scope.struct(S.TABLE_STYLE)

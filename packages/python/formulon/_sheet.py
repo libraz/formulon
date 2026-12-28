@@ -1903,7 +1903,8 @@ class Sheet(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
-          TypeError: when a run is not a :class:`PhoneticRun`, or its ``text`` is ``None``.
+          TypeError: when ``runs`` is not a sequence, a run is not a :class:`PhoneticRun`, or its ``text`` is
+            ``None``.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
@@ -1911,6 +1912,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         runs = [] if runs is None else runs
+        _require_sequence(runs, "runs")
         with _ArgScope() as scope:
             ptr = _pack_phonetic_run_array(runs, scope)
             status = LIB.fm_sheet_set_cell_phonetic_runs(
@@ -6216,11 +6218,13 @@ class Sheet(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          TypeError: when ``ranges`` is neither ``None``, a sequence nor one A1 string.
           SecurityError: when more than 16384 ranges are given.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         items = [] if ranges is None else [ranges] if isinstance(ranges, str) else ranges
+        _require_sequence(items, "ranges", "must be an array or one A1 string")
         rects = [self._rect(r, f"ranges[{i}]") for i, r in enumerate(items)]
         sheet = self._index()
         h = self._workbook._require()

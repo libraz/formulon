@@ -38,6 +38,7 @@ from formulon import (
     SheetSelectionInput,
     SlicerInput,
     TableInput,
+    TableStyle,
     ValidationType,
     Value,
     ValueKind,
@@ -577,6 +578,30 @@ class TableColumnSequenceTests(unittest.TestCase):
                     )
             table = ws.add_table(TableInput(range="A1:B3", name="T", columns=["a", "b"]))
             self.assertEqual([c.name for c in table.get_properties().columns], ["a", "b"])
+
+
+class ListArgumentSequenceTests(unittest.TestCase):
+    def test_table_style_elements_phonetic_runs_and_print_area_are_sequences(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.set_value("A1", "a")
+            array = "must be an array or one A1 string"
+            rows: Any = (
+                (
+                    "Workbook.set_table_style style.elements must be a sequence",
+                    lambda v: wb.set_table_style(TableStyle(name="S", elements=v)),
+                ),
+                ("Sheet.set_cell_phonetic_runs runs must be a sequence", lambda v: ws.set_cell_phonetic_runs("A1", v)),
+                (f"Sheet.set_print_area ranges {array}", ws.set_print_area),
+            )
+            makers = (lambda: {"A1"}, lambda: (v for v in ["A1"]))
+            for expected, call in rows:
+                for make in makers:
+                    with self.subTest(expected=expected, value=make()):
+                        self.assertEqual(_raised(TypeError, lambda c=call, m=make: c(m())), expected)
+            self.assertEqual(
+                _raised(TypeError, lambda: ws.set_print_area({"A1": 1})), f"Sheet.set_print_area ranges {array}"
+            )
 
 
 if __name__ == "__main__":
