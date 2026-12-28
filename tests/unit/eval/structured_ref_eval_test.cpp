@@ -794,6 +794,42 @@ TEST(StructuredRefEval, OneRowTableWithoutHeaderOrTotalsReadsItsRow) {
   }
 }
 
+// An aggregator skips the text, the logical and the blank of a one-cell table reference as it does in a range.
+TEST(StructuredRefEval, AggregatorsReadAOneCellReferenceAsARange) {
+  Workbook wb = Workbook::create();
+  Sheet& s = wb.sheet(0);
+  s.set_cell_value(4, 0, Value::text("a"));
+  s.set_cell_value(4, 1, Value::boolean(true));
+  TableMetadata table;
+  table.id = 1;
+  table.name = "One";
+  table.display_name = "One";
+  table.ref = "A5:C5";
+  table.sheet_index = 0;
+  table.header_row = false;
+  table.totals_row = false;
+  for (std::uint32_t i = 1; i <= 3; ++i) {
+    TableColumn c;
+    c.id = i;
+    c.name = "Col" + std::to_string(i);
+    table.columns.push_back(c);
+  }
+  std::vector<TableMetadata> tables = {table};
+  wb.set_tables(std::move(tables));
+
+  for (const char* formula : {"=SUM(One[Col1])", "=SUM(One[@Col1])", "=SUM(One[Col2])", "=COUNTA(One[Col3])"}) {
+    SCOPED_TRACE(formula);
+    Arena arena;
+    const Value v = EvalAt(wb, formula, /*formula_row=*/4, arena);
+    ASSERT_TRUE(v.is_number()) << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 0.0);
+  }
+  Arena arena;
+  const Value average = EvalAt(wb, "=AVERAGE(One[Col3])", /*formula_row=*/4, arena);
+  ASSERT_TRUE(average.is_error()) << average.debug_to_string();
+  EXPECT_EQ(average.as_error(), ErrorCode::Div0);
+}
+
 // A one-row table that is its totals row has no data and no header: every specifier is #REF!.
 TEST(StructuredRefEval, OneRowTableThatIsItsTotalsRowIsRef) {
   Workbook wb = Workbook::create();

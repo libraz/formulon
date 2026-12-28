@@ -447,13 +447,8 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
     // resulting Array row-major into the values vector. Mirrors the
     // SpillRef / RangeOp branches so SUM / AVERAGE / COUNTIF / ... see
     // the rectangle's cells exactly as if `Table[Col]` had been written
-    // as a literal `A2:A10`. Errors short-circuit per `propagate_errors`.
-    // Scalar (single-cell) results fall through to the generic argument
-    // path; the only effect is that the per-cell `range_filter_*` rules
-    // are not applied, which matches Mac for a single-cell `Sales[@Col]`
-    // (Excel never broadcasts a single-cell structured ref through the
-    // range-filter pipeline). The array-shaped path applies the filters
-    // exactly like the RangeOp / SpillRef branches.
+    // as a literal `A2:A10`; one cell (`Sales[@Col]`, a one-row table) is a
+    // range of that cell. Errors short-circuit per `propagate_errors`.
     Value sr_val = eval_node(arg_node, arena, registry, ctx);
     if (sr_val.is_error() && !reads_range_errors_in_order(def)) {
       if (def.propagate_errors) {
@@ -468,11 +463,12 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       const std::size_t sr_total = static_cast<std::size_t>(a->rows) * static_cast<std::size_t>(a->cols);
       return append_sourced_outcome(def, a->cells, sr_total, values, result, read_cells);
     }
-    // Scalar single-cell result: push without range-filtering. Falling
-    // through to the bottom-of-loop scalar handling would re-eval the
-    // node; the value we already have is correct.
-    values.push_back(sr_val);
-    return RangeArgOutcome::kCollected;
+    if (sr_val.is_error()) {
+      values.push_back(sr_val);
+      return RangeArgOutcome::kCollected;
+    }
+    had_range_shaped_arg = true;
+    return append_sourced_outcome(def, &sr_val, 1U, values, result, read_cells);
   }
   // Whole-column (`A:A`) / whole-row (`1:1`) single reference: expand
   // against the sheet's used range so range-aware aggregators see the
