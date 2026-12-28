@@ -353,7 +353,7 @@ export interface Pivot {
   addFieldItem(
     fieldIndex: PivotFieldRef,
     item: string | { cacheIndex: number },
-    options?: { visible?: boolean },
+    options?: { visible?: boolean | null },
   ): number;
   /** Drops every manual-filter item from pivot field `fieldIndex`.
    *

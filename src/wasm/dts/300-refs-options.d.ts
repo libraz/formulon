@@ -128,7 +128,7 @@ export interface HostParamInput {
    *  fails with `StatusCode.InvalidArgument`. */
   description?: string | null;
   /** How the function receives the argument. Omit for `HostParamKind.Value`. */
-  kind?: HostParamKind;
+  kind?: HostParamKind | null;
   /** Whether the argument may be omitted. Omission or `null` makes it required. */
   optional?: boolean | null;
 }
@@ -145,14 +145,14 @@ export interface HostFunctionInput {
   /** Parameters in formula order, with required parameters before optional ones. Omission means no parameters. */
   params?: readonly HostParamInput[];
   /** Number of trailing parameters that repeat as a group. Omit for a fixed parameter list. */
-  repeatingCount?: number;
+  repeatingCount?: number | null;
   /** Whether formulas that use the function recalculate on every pass. Omission or `null` uses `false`. */
   recalcAlways?: boolean | null;
   /** Callback mode. Omission means `HostFunctionMode.Sync`. `Async` accepts a `PromiseLike` result and `Stream`
    *  uses the callback's {@link HostCall.emit} and {@link HostCall.end} methods. A string throws `TypeError`, an
    *  ordinal outside this enum fails with `StatusCode.InvalidArgument`, and `recalcAlways: true` with `Async` or
    *  `Stream` also fails with `StatusCode.InvalidArgument`. */
-  mode?: HostFunctionMode;
+  mode?: HostFunctionMode | null;
 }
 
 /** Metadata returned for a registered host function. */

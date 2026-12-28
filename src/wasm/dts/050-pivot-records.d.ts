@@ -649,17 +649,17 @@ export interface PivotDateGroupInput {
   /** The date periods to group by, an OR of `PivotDatePeriod` bits. */
   periods: PivotDatePeriodMask;
   /** The calendar the periods follow; Gregorian when omitted. */
-  calendar?: PivotCalendar;
+  calendar?: PivotCalendar | null;
   /** The length in days of each group when grouping by days alone, 1 to 32767; 1 when omitted. */
-  intervalDays?: number;
+  intervalDays?: number | null;
   /** The first bound of the grouping, a {@link DateInput}; the field's first value when not given. */
-  start?: DateInput;
+  start?: DateInput | null;
   /** The last bound of the grouping, a {@link DateInput}; the field's last value when not given. */
-  end?: DateInput;
+  end?: DateInput | null;
   /** `true` makes the first bound follow the field's data whatever `start` holds; `false` requires `start`. */
-  autoStart?: boolean;
+  autoStart?: boolean | null;
   /** `true` makes the last bound follow the field's data whatever `end` holds; `false` requires `end`. */
-  autoEnd?: boolean;
+  autoEnd?: boolean | null;
 }
 
 /** A date grouping as `Pivot.getFieldDateGroup` returns it: the members of {@link PivotDateGroupInput} with the
@@ -688,13 +688,13 @@ export interface PivotNumericGroupInput {
   /** The width of each group. */
   interval: number;
   /** The first bound; the field's smallest value when not given. */
-  start?: number;
+  start?: number | null;
   /** The last bound; the field's largest value when not given. */
-  end?: number;
+  end?: number | null;
   /** `true` makes the first bound follow the field's data whatever `start` holds; `false` requires `start`. */
-  autoStart?: boolean;
+  autoStart?: boolean | null;
   /** `true` makes the last bound follow the field's data whatever `end` holds; `false` requires `end`. */
-  autoEnd?: boolean;
+  autoEnd?: boolean | null;
 }
 
 /** A numeric grouping as `Pivot.getFieldNumericGroup` returns it. A bound holds its stored value even when

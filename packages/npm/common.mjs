@@ -1079,7 +1079,7 @@ function dateSystem(options, where) {
   if (options === undefined || options === null) return false;
   const label = argLabel(where, 1);
   requireObject(options, label);
-  return options.date1904 === undefined ? false : requireBoolean(options.date1904, `${label}.date1904`);
+  return options.date1904 == null ? false : requireBoolean(options.date1904, `${label}.date1904`);
 }
 
 const CIVIL_FIELDS = Object.freeze(['year', 'month', 'day', 'hour', 'minute', 'second']);
@@ -5221,8 +5221,8 @@ function chartAxisId(raw, sheet, id, axis, label) {
       throw new TypeError(`${label} has no field ${key}`);
     }
   }
-  const kind = requireInteger(axis.kind, `${label}.kind`);
-  const plot = axis.plot === undefined ? 0 : requireIndex(axis.plot, `${label}.plot`, 'position');
+  const kind = requireInteger(requirePresent(axis.kind, `${label}.kind`), `${label}.kind`);
+  const plot = axis.plot == null ? 0 : requireIndex(axis.plot, `${label}.plot`, 'position');
   const properties = raw.getChartProperties(sheet, id);
   if (properties === null) {
     throw new FormulonError(StatusCode.NotFound, 'the drawing object has no such part', `object_id=${id}`);
@@ -5705,7 +5705,10 @@ function requireNumber(value, label) {
 function blockReadRect(range, where) {
   requireObject(range, argLabel(where, 0));
   const rect = {};
-  for (const key of RECT_FIELDS) rect[key] = requireIndex(range[key], argLabel(where, 0, key), 'coordinate');
+  for (const key of RECT_FIELDS) {
+    const label = argLabel(where, 0, key);
+    rect[key] = requireIndex(requirePresent(range[key], label), label, 'coordinate');
+  }
   if (rect.firstRow > rect.lastRow || rect.firstCol > rect.lastCol) {
     throw new FormulonError(
       StatusCode.InvalidArgument,
@@ -6651,17 +6654,17 @@ function hostFunctionInput(input) {
     const paramDescription =
       param.description == null ? null : requireString(param.description, `${paramLabel}.description`);
     const kind =
-      param.kind === undefined
+      param.kind == null
         ? HostParamKind.Value
         : requireOrdinal(param.kind, `${paramLabel}.kind`, HostParamKind, 'HostParamKind');
     const optional = param.optional == null ? false : requireBoolean(param.optional, `${paramLabel}.optional`);
     return { name: paramName, description: paramDescription, kind, optional };
   });
   const repeatingCount =
-    input.repeatingCount === undefined ? 0 : requireIndex(input.repeatingCount, `${label}.repeatingCount`, 'quantity');
+    input.repeatingCount == null ? 0 : requireIndex(input.repeatingCount, `${label}.repeatingCount`, 'quantity');
   const recalcAlways = input.recalcAlways == null ? false : requireBoolean(input.recalcAlways, `${label}.recalcAlways`);
   const mode =
-    input.mode === undefined
+    input.mode == null
       ? HostFunctionMode.Sync
       : requireOrdinal(input.mode, `${label}.mode`, HostFunctionMode, 'HostFunctionMode');
   return { name, description, params, repeatingCount, recalcAlways, mode };
@@ -7702,13 +7705,13 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         const label = argLabel(where, 2);
         requireObject(options, label);
         refuseOtherKeys(label, options, ['visible']);
-        if (options.visible !== undefined) visible = requireBoolean(options.visible, `${label}.visible`);
+        if (present(options.visible)) visible = requireBoolean(options.visible, `${label}.visible`);
       }
       if (typeof item !== 'string') {
         const label = argLabel(where, 1);
         requireObject(item, label);
         refuseOtherKeys(label, item, ['cacheIndex']);
-        requireIndex(item.cacheIndex, `${label}.cacheIndex`, 'position');
+        requireIndex(requirePresent(item.cacheIndex, `${label}.cacheIndex`), `${label}.cacheIndex`, 'position');
         item = { cacheIndex: item.cacheIndex };
       }
       const [raw, sheet, pivot] = this.#locate();
@@ -7737,15 +7740,15 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       requireObject(group, label);
       const periods = requireInteger(requirePresent(group.periods, `${label}.periods`), `${label}.periods`);
       const calendar =
-        group.calendar === undefined ? PivotCalendar.Gregorian : requireInteger(group.calendar, `${label}.calendar`);
+        group.calendar == null ? PivotCalendar.Gregorian : requireInteger(group.calendar, `${label}.calendar`);
       const intervalDays =
-        group.intervalDays === undefined ? 1 : requireIndex(group.intervalDays, `${label}.intervalDays`, 'quantity');
+        group.intervalDays == null ? 1 : requireIndex(group.intervalDays, `${label}.intervalDays`, 'quantity');
       const date1904 = raw.getDate1904();
       // A bound follows the data when its `auto` flag is true or it is omitted; such a bound is not read.
       const bound = (key, autoKey) => {
-        if (group[autoKey] !== undefined) requireBoolean(group[autoKey], `${label}.${autoKey}`);
+        if (present(group[autoKey])) requireBoolean(group[autoKey], `${label}.${autoKey}`);
         if (group[autoKey] === true) return undefined;
-        if (group[key] === undefined) {
+        if (!present(group[key])) {
           if (group[autoKey] === false)
             throw new TypeError(argumentMessage(where, argumentPath(where, 1, key), 'is required'));
           return undefined;
@@ -7805,9 +7808,9 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const interval = finite('interval');
       // A bound follows the data when its `auto` flag is true or it is omitted; such a bound is not read.
       const bound = (key, autoKey) => {
-        if (group[autoKey] !== undefined) requireBoolean(group[autoKey], `${label}.${autoKey}`);
+        if (present(group[autoKey])) requireBoolean(group[autoKey], `${label}.${autoKey}`);
         if (group[autoKey] === true) return undefined;
-        if (group[key] === undefined) {
+        if (!present(group[key])) {
           if (group[autoKey] === false)
             throw new TypeError(argumentMessage(where, argumentPath(where, 1, key), 'is required'));
           return undefined;
@@ -8073,9 +8076,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           : requireBoolean(source[field], `${label}.${field}`);
       const args = [
         sheetRectText(raw, source.range, sheet, `${label}.range`),
-        source.direction === undefined
-          ? ChartSeriesDirection.Auto
-          : requireInteger(source.direction, `${label}.direction`),
+        source.direction == null ? ChartSeriesDirection.Auto : requireInteger(source.direction, `${label}.direction`),
       ];
       const headerRow = flag('headerRow');
       const headerColumn = flag('headerColumn');
@@ -9397,10 +9398,10 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         const label = argLabel(where, 1);
         requireObject(options, label);
         refuseOtherKeys(label, options, ['today', 'timePeriodRules']);
-        if (options.timePeriodRules !== undefined) {
+        if (present(options.timePeriodRules)) {
           timePeriodRules = requireBoolean(options.timePeriodRules, `${label}.timePeriodRules`);
         }
-        if (options.today !== undefined) {
+        if (present(options.today)) {
           // Validated either way; `today` is ignored when time-period rules are off.
           const today = toCivil(options.today, where, argumentPath(where, 1, 'today'));
           if (timePeriodRules) {
@@ -9951,7 +9952,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         const optionsLabel = argLabel(where, 1);
         requireObject(options, optionsLabel);
         refuseOtherKeys(optionsLabel, options, ['sheetName', 'absolute']);
-        if (options.absolute !== undefined) absolute = requireBoolean(options.absolute, `${optionsLabel}.absolute`);
+        if (present(options.absolute)) absolute = requireBoolean(options.absolute, `${optionsLabel}.absolute`);
         if (options.sheetName !== undefined) {
           sheetName = options.sheetName === null ? null : requireString(options.sheetName, `${optionsLabel}.sheetName`);
         }
@@ -9996,7 +9997,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       requireObject(font, label);
       refuseOtherKeys(label, font, ['scheme', 'script', 'typeface']);
       this.#raw.setThemeScriptFont(
-        requireInteger(font.scheme, `${label}.scheme`),
+        requireInteger(requirePresent(font.scheme, `${label}.scheme`), `${label}.scheme`),
         requireString(font.script, `${label}.script`),
         requireString(font.typeface, `${label}.typeface`),
       );
@@ -10008,7 +10009,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       requireObject(key, label);
       refuseOtherKeys(label, key, ['scheme', 'script']);
       return this.#raw.getThemeScriptFont(
-        requireInteger(key.scheme, `${label}.scheme`),
+        requireInteger(requirePresent(key.scheme, `${label}.scheme`), `${label}.scheme`),
         requireString(key.script, `${label}.script`),
       );
     }

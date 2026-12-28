@@ -1,9 +1,9 @@
 /** Options of `Sheet.evaluateCfRange`. */
 export interface CfRangeEvaluationOptions {
   /** The date basis for time-period rules; the pinned clock when one is set, else today. */
-  today?: DateInput;
+  today?: DateInput | null;
   /** Whether time-period rules are evaluated; `false` makes none of them match. Defaults to `true`. */
-  timePeriodRules?: boolean;
+  timePeriodRules?: boolean | null;
 }
 
 /** One CF rule, an element of `Sheet.listCfRules()`.

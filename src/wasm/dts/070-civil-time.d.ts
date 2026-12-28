@@ -62,7 +62,7 @@ export interface CivilTimeInput {
 /** Options of `Formulon.convertCivilToSerial` / `convertSerialToCivil`. */
 export interface DateSystemOptions {
   /** `true` selects the 1904 date system; omitted is the 1900 system. A non-boolean value throws `TypeError`. */
-  date1904?: boolean;
+  date1904?: boolean | null;
 }
 
 /** A date-time input: a {@link CivilTimeInput} (`hour`, `minute` and `second` are 0 when omitted) or a `Date`. A

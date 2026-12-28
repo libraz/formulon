@@ -83,5 +83,5 @@ export interface FormatReferenceOptions {
    *  qualifier; an empty string is refused with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
   sheetName?: string | null;
   /** `true` prefixes every component with `$`; default `false`. */
-  absolute?: boolean;
+  absolute?: boolean | null;
 }

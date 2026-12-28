@@ -362,7 +362,7 @@ export interface ChartAxisKey {
   /** The kind of axis to address. */
   kind: ChartAxisKind;
   /** The 0-based position of the plot group; 0 when omitted. */
-  plot?: number;
+  plot?: number | null;
 }
 
 /** An axis of a chart: its id (`ChartAxis.id`) or a {@link ChartAxisKey}. */
@@ -569,7 +569,7 @@ export interface ChartSourceInput {
   /** The source range, a rectangle or an A1 range (an unqualified one resolves on the chart's sheet). */
   range: SheetRect | string;
   /** Whether the series run along rows or columns of the range; automatic when omitted. */
-  direction?: ChartSeriesDirection;
+  direction?: ChartSeriesDirection | null;
   /** `true` when the first row holds names; `null` or omitted follows Excel's detection. */
   headerRow?: boolean | null;
   /** `true` when the first column holds names; `null` or omitted follows Excel's detection. */

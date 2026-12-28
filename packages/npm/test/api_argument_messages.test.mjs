@@ -172,6 +172,68 @@ test('argument errors read Class.method param constraint', async () => {
   });
 });
 
+test('a required key that is missing or null is required', async () => {
+  await withWorkbook((wb, f) => {
+    const { ws, pivot, chart } = makeHandles(f, wb);
+    const rect = { firstRow: 0, firstCol: 0, lastRow: 1, lastCol: 1 };
+    const font = { scheme: f.FontScheme.Major, script: 'Zzzz', typeface: 'Face' };
+    for (const absent of [undefined, null]) {
+      const required = (fn, path) => refusesWith(fn, TypeError, `${path} is required`);
+      for (const key of Object.keys(rect)) {
+        const range = { ...rect, [key]: absent };
+        required(() => ws.getValues(range), `Sheet.getValues range.${key}`);
+        required(() => ws.getTypedValues(range), `Sheet.getTypedValues range.${key}`);
+        required(() => ws.iterRows(range), `Sheet.iterRows range.${key}`);
+      }
+      required(() => wb.setThemeScriptFont({ ...font, scheme: absent }), 'Workbook.setThemeScriptFont font.scheme');
+      required(
+        () => wb.getThemeScriptFont({ scheme: absent, script: 'Zzzz' }),
+        'Workbook.getThemeScriptFont key.scheme',
+      );
+      required(() => chart.updateAxis({ kind: absent }, { min: 0 }), 'Chart.updateAxis axis.kind');
+      required(() => pivot.addFieldItem(0, { cacheIndex: absent }), 'Pivot.addFieldItem item.cacheIndex');
+    }
+    // A null or omitted bound follows the data, so it is required only under an explicit false auto flag.
+    for (const key of ['start', 'end']) {
+      const auto = key === 'start' ? 'autoStart' : 'autoEnd';
+      for (const absent of [undefined, null]) {
+        const group = { [key]: absent, [auto]: false };
+        refusesWith(
+          () => pivot.setFieldDateGroup(0, { periods: f.PivotDatePeriod.Months, ...group }),
+          TypeError,
+          `Pivot.setFieldDateGroup group.${key} is required`,
+        );
+        refusesWith(
+          () => pivot.setFieldNumericGroup(0, { interval: 1, ...group }),
+          TypeError,
+          `Pivot.setFieldNumericGroup group.${key} is required`,
+        );
+      }
+    }
+  });
+});
+
+test('a null string or byte member is refused before it reaches the engine', async () => {
+  await withWorkbook((wb, f) => {
+    const { ws, cache } = makeHandles(f, wb);
+    const nullText = { kind: f.ValueKind.Text, text: null };
+    const refused = (fn, message) => refusesWith(fn, TypeError, message);
+    refused(() => ws.addTable({ range: 'D1:E3', name: null }), 'Sheet.addTable input.name is required');
+    refused(
+      () => ws.addPivot({ name: null, cacheId: cache.cacheId, anchor: 'H1' }),
+      'Sheet.addPivot input.name is required',
+    );
+    for (const method of ['setDefinedName', 'resolveDefinedNameKey']) {
+      refused(() => wb[method]({ name: null, formula: '1' }), `Workbook.${method} definedName.name is required`);
+      refused(() => wb[method]({ name: 'Rate', formula: null }), `Workbook.${method} definedName.formula is required`);
+    }
+    refused(() => ws.setCellPicture(0, 0, { bytes: null }), 'Sheet.setCellPicture picture.bytes is required');
+    refused(() => ws.setValue(0, 0, nullText), 'Sheet.setValue value.text must be a string');
+    refused(() => ws.setValues(0, 0, [[nullText]]), 'Sheet.setValues values[0][0] must be a cell value');
+    refused(() => wb.formatValue(nullText, 'General'), 'Workbook.formatValue value must be a cell value');
+  });
+});
+
 test('ooxml and drawing calls name their own class', async () => {
   await withWorkbook((wb, f) => {
     const { ws, table, chart, shape, picture } = makeHandles(f, wb);
