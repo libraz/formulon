@@ -334,6 +334,24 @@ TEST(LazyTableColumns, ElementMappedArrayPositionsAreTheListedOnes) {
   EXPECT_EQ(actual, expected);
 }
 
+// Only these first arguments pair with an array in a lift position; FORECAST.ETS maps its target date by itself.
+TEST(LazyTableColumns, JoiningPositionsAreTheListedOnes) {
+  const std::set<std::pair<std::string, std::uint32_t>> expected = {
+      {"REGEXEXTRACT", 0U}, {"REGEXREPLACE", 0U}, {"REGEXTEST", 0U}, {"XLOOKUP", 0U}, {"XMATCH", 0U},
+  };
+  std::set<std::pair<std::string, std::uint32_t>> actual;
+  for (const char* const* p = lazy_form_names(); *p != nullptr; ++p) {
+    const LazyEntry* entry = find_lazy_entry(*p);
+    for (std::uint32_t i = 0; i < kMaxProbedIndex; ++i) {
+      if (joins_lift(*entry, i)) {
+        actual.emplace(*p, i);
+        EXPECT_NE(entry->lift_params, ParamSet::kNone) << *p;
+      }
+    }
+  }
+  EXPECT_EQ(actual, expected);
+}
+
 TEST(LazyTableColumns, VariadicArityIsReportedAsVariadic) {
   std::uint32_t min_arity = 0U;
   std::uint32_t max_arity = 0U;

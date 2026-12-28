@@ -1212,6 +1212,30 @@ TEST(RegexReplace, MatchEndingInsideACharacterIsAnError) {
   EXPECT_TRUE(formulon::test::EvalSource("=REGEXREPLACE(\"\xE3\x81\x82\",\"\\C\",\"x\")").is_error());
 }
 
+// An array text broadcasts with an array in a later argument; each pair is its own call, a row answer its first cell.
+TEST(BuiltinsRegex, ArrayTextBroadcastsWithLaterArrays) {
+  const std::string extract = "=REGEXEXTRACT({\"a1b2\";\"c3\"},\"[0-9]\",{0,1})";
+  const Value e = EvalSource(extract);
+  ASSERT_TRUE(e.is_array());
+  ASSERT_EQ(e.as_array_rows(), 2U);
+  ASSERT_EQ(e.as_array_cols(), 2U);
+  const char* const digits[] = {"1", "1", "3", "3"};
+  for (std::size_t i = 0; i < 4U; ++i) {
+    ASSERT_TRUE(e.as_array_cells()[i].is_text()) << i;
+    EXPECT_EQ(e.as_array_cells()[i].as_text(), digits[i]) << i;
+  }
+  const std::string test = "=REGEXTEST({\"A\";\"a\"},\"a\",{0,1})";
+  const Value t = EvalSource(test);
+  ASSERT_TRUE(t.is_array());
+  ASSERT_EQ(t.as_array_rows(), 2U);
+  ASSERT_EQ(t.as_array_cols(), 2U);
+  const bool matched[] = {false, true, true, true};
+  for (std::size_t i = 0; i < 4U; ++i) {
+    ASSERT_TRUE(t.as_array_cells()[i].is_boolean()) << i;
+    EXPECT_EQ(t.as_array_cells()[i].as_boolean(), matched[i]) << i;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

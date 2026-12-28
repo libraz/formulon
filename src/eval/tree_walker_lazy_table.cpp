@@ -592,7 +592,9 @@ bool lifts_array_at(const LazyEntry& entry, std::uint32_t index) noexcept {
 
 bool joins_lift(const LazyEntry& entry, std::uint32_t index) noexcept {
   // Named one by one: the entry has no room for a field, and other impls map an array without pairing it.
-  return index == 0U && (entry.impl == &eval_xlookup_lazy || entry.impl == &eval_xmatch_lazy);
+  return index == 0U &&
+         (entry.impl == &eval_xlookup_lazy || entry.impl == &eval_xmatch_lazy || entry.impl == &eval_regextest_lazy ||
+          entry.impl == &eval_regexextract_lazy || entry.impl == &eval_regexreplace_lazy);
 }
 
 bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept {
