@@ -130,7 +130,7 @@ def _encode_table_column_patch(
     if isinstance(entry, TableColumn):
         entry = {key: getattr(entry, key) for key, _, _ in _TABLE_COLUMN_PATCH_SPEC}
     elif not isinstance(entry, Mapping):
-        raise TypeError(_argument_message("columns", "must be a sequence of TableColumnPatch"))
+        raise TypeError(_argument_message(f"columns[{index}]", "must be a TableColumnPatch"))
     return _encode_patch(_TABLE_COLUMN_PATCH_SPEC, entry, ("name",), scope, f"columns[{index}]")
 
 

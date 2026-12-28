@@ -381,7 +381,8 @@ class ColumnPatchValidationTests(unittest.TestCase):
         refusals = [
             ([{}, {"totals_row_function": "x"}], "Table.update columns[1].totals_row_function must be an integer"),
             ([{}, {"foo": 1}], "Table.update columns[1] has no field foo"),
-            ([{}, 5], "Table.update columns must be a sequence of TableColumnPatch"),
+            ([{}, 5], "Table.update columns[1] must be a TableColumnPatch"),
+            (5, "Table.update columns must be a sequence of TableColumnPatch"),
         ]
         for columns, message in refusals:
             with self.subTest(message), self.assertRaises(TypeError) as ctx:

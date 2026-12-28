@@ -289,9 +289,9 @@ class Table(_NoCopy):
         if columns is not UNCHANGED:
             if isinstance(columns, (str, bytes)) or not isinstance(columns, Sequence):
                 raise TypeError(_argument_message("columns", "must be a sequence of TableColumnPatch"))
-            for entry in columns:
+            for i, entry in enumerate(columns):
                 if not isinstance(entry, (Mapping, TableColumn)):
-                    raise TypeError(_argument_message("columns", "must be a sequence of TableColumnPatch"))
+                    raise TypeError(_argument_message(f"columns[{i}]", "must be a TableColumnPatch"))
         h, sheet, index = self._locate()
         values = {}
         if range is not UNCHANGED:
