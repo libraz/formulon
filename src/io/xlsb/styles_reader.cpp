@@ -400,9 +400,7 @@ Expected<void, Error> DecodeXf(ByteSpan payload, XfTarget target, StylesTable& t
   // `io/xlsb/xf_flags.h`, shared with the writer.
   if (payload.size < kXfRecordSize) {
     // The error a field-by-field read gives: the first field the record cuts is a u8 only at bytes 10 and 11.
-    const bool cuts_u8 = payload.size == 10U || payload.size == 11U;
-    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated,
-                      cuts_u8 ? "xlsb u8 read out of range" : "xlsb u16 read out of range", "context=xlsb.record");
+    return read_out_of_range(payload.size == 10U || payload.size == 11U ? 1U : 2U);
   }
   const std::uint8_t* p = payload.data;
   const std::uint16_t parent = load_u16(p);

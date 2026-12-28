@@ -53,9 +53,17 @@ Expected<std::uint32_t, Error> ReadVarInt(ByteSpan& cursor, std::size_t max_byte
 
 }  // namespace
 
+Error read_out_of_range(std::size_t width) {
+  const char* message = width == 1U   ? "xlsb u8 read out of range"
+                        : width == 2U ? "xlsb u16 read out of range"
+                        : width == 4U ? "xlsb u32 read out of range"
+                                      : "xlsb double read out of range";
+  return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, message, "context=xlsb.record");
+}
+
 Expected<std::uint8_t, Error> read_u8(ByteSpan& cursor) {
   if (cursor.size < 1) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb u8 read out of range", "context=xlsb.record");
+    return read_out_of_range(1U);
   }
   const std::uint8_t v = cursor.data[0];
   cursor.data += 1;
@@ -65,7 +73,7 @@ Expected<std::uint8_t, Error> read_u8(ByteSpan& cursor) {
 
 Expected<std::uint16_t, Error> read_u16(ByteSpan& cursor) {
   if (cursor.size < 2) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb u16 read out of range", "context=xlsb.record");
+    return read_out_of_range(2U);
   }
   const std::uint16_t v = load_u16(cursor.data);
   cursor.data += 2;
@@ -75,7 +83,7 @@ Expected<std::uint16_t, Error> read_u16(ByteSpan& cursor) {
 
 Expected<std::uint32_t, Error> read_u32(ByteSpan& cursor) {
   if (cursor.size < 4) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb u32 read out of range", "context=xlsb.record");
+    return read_out_of_range(4U);
   }
   const std::uint32_t v = load_u32(cursor.data);
   cursor.data += 4;
@@ -94,8 +102,7 @@ Expected<MergeRange, Error> read_rfx(ByteSpan& cursor) {
 
 Expected<double, Error> read_double(ByteSpan& cursor) {
   if (cursor.size < sizeof(double)) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb double read out of range",
-                      "context=xlsb.record");
+    return read_out_of_range(sizeof(double));
   }
   double value = 0.0;
   std::memcpy(&value, cursor.data, sizeof(value));

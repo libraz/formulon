@@ -239,6 +239,10 @@ inline void store_u16(std::uint8_t* p, std::uint16_t v) {
   p[1] = static_cast<std::uint8_t>(v >> 8);
 }
 
+/// The `kIoXlsbRecordTruncated` error a fixed-width read of `width` bytes (1, 2, 4 or 8) gives when the bytes are
+/// not there; a decoder that bounds a whole record at once reports a short one with it.
+Error read_out_of_range(std::size_t width);
+
 /// Reads a raw 8-bit unsigned integer; advances `cursor`. Returns
 /// `kIoXlsbRecordTruncated` when the buffer is empty.
 Expected<std::uint8_t, Error> read_u8(ByteSpan& cursor);
