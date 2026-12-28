@@ -265,8 +265,9 @@ class Table(_NoCopy):
         Raises:
           TypeError: when a flag is not a ``bool``, ``range`` has the wrong
             type (``None`` included), or ``columns`` is not a sequence of :class:`TableColumnPatch`.
+          FormulaSyntaxError: when ``range`` is text that is not an A1 reference.
           FormulonError: with ``StatusCode.INVALID_ARGUMENT`` when ``range``
-            names another sheet or is not an A1 range, does not overlap the table,
+            names another sheet, does not overlap the table,
             does not start where the table starts once the toggles apply, or adds
             columns on its left; or when an element of ``columns`` sets
             ``calculated_formula`` on a column ``range`` adds.

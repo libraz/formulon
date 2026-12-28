@@ -303,9 +303,9 @@ class WorkbookOoxml(_NoCopy):
     def add_cell_xf(self, record: Union[CellXfInput, CellXf]) -> int:
         """Add (dedup) an ``<xf>`` record; return its index.
 
-        Out-of-range font, fill or border indices and an unregistered
-        ``num_fmt_id`` raise :class:`InvalidArgumentError` rather than growing
-        the style tables.
+        Out-of-range font, fill or border indices raise :class:`IndexOutOfRangeError`
+        and an unregistered ``num_fmt_id`` :class:`InvalidArgumentError` rather than
+        growing the style tables.
         """
         return self._add_xf(record, LIB.fm_workbook_add_cell_xf)
 

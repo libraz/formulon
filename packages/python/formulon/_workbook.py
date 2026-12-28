@@ -2861,6 +2861,7 @@ class Workbook(_NoCopy):
         Raises:
           TypeError: when ``enabled`` is not a ``bool`` or ``max_iterations``
             is not an integer.
+          ValueError: when ``max_iterations`` does not fit a signed 32-bit integer.
           InvalidArgumentError: when ``max_iterations`` is outside 1 to 32767 and is not the value
             ``get_iterative`` reports, or ``max_change`` is negative, NaN or infinite.
           FormulonError: if calculation fails, or with
@@ -2994,11 +2995,11 @@ class Workbook(_NoCopy):
         holds the archive whether or not it was also written to ``dest``.
 
         Raises:
-          ValueError: when ``format`` is not a :class:`WorkbookFormat` value,
-            or is omitted for a path that ends in neither ``.xlsx`` nor ``.xlsb``.
-          InvalidArgumentError: for a ``format`` that contradicts a ``.xlsx`` / ``.xlsb`` extension of ``dest``.
+          ValueError: when ``format`` is omitted for a path that ends in neither ``.xlsx`` nor ``.xlsb``.
+          InvalidArgumentError: when an integer ``format`` is not a :class:`WorkbookFormat` member, or ``format``
+            contradicts a ``.xlsx`` / ``.xlsb`` extension of ``dest``.
           IoError: in the cases :meth:`save` raises it.
-          TypeError: when ``dest`` is none of the accepted kinds.
+          TypeError: when ``dest`` is none of the accepted kinds, or ``format`` is a ``bool`` or not an integer.
           OSError: when writing ``dest`` fails.
         """
         fmt = _save_format(dest, format)

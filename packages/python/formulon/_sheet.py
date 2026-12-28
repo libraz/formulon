@@ -3056,8 +3056,9 @@ class Sheet(_NoCopy):
         Raises:
           TypeError: when ``link`` is neither a :class:`HyperlinkInput` nor a :class:`Hyperlink`,
             its ``range`` is ``None``, or its ``target`` and ``location`` are both ``None``.
-          InvalidArgumentError: when ``link.range`` lies outside the grid or is not a valid A1 range,
-            or the text for the top-left cell exceeds 32,767 characters; nothing changes.
+          InvalidArgumentError: when ``link.range`` lies outside the grid or names a sheet, or the
+            text for the top-left cell exceeds 32,767 characters; nothing changes.
+          FormulaSyntaxError: when ``link.range`` is text that is not an A1 reference; nothing changes.
           SecurityError: when the range covers more than 134,217,728 cells and is not a whole column
             or row (the engine's own ceiling, not an Excel limit); nothing changes.
           FormulonError: if calculation fails, or with
@@ -3104,7 +3105,8 @@ class Sheet(_NoCopy):
         Raises:
           TypeError: when ``link`` is neither a :class:`HyperlinkInput` nor a :class:`Hyperlink`,
             its ``range`` is ``None``, or its ``target`` and ``location`` are both ``None``.
-          InvalidArgumentError: when ``link.range`` lies outside the grid or is not a valid A1 range.
+          InvalidArgumentError: when ``link.range`` lies outside the grid or names a sheet.
+          FormulaSyntaxError: when ``link.range`` is text that is not an A1 reference.
           IndexOutOfRangeError: when ``hyperlink_index`` is above the number of hyperlinks; nothing changes.
         """
         self._check_hyperlink(link)
@@ -3131,7 +3133,8 @@ class Sheet(_NoCopy):
 
         Raises:
           NotFoundError: when no hyperlink intersects ``range``.
-          InvalidArgumentError: when ``range`` lies outside the grid or is not a valid A1 range.
+          InvalidArgumentError: when ``range`` lies outside the grid or names a sheet.
+          FormulaSyntaxError: when ``range`` is text that is not an A1 reference.
           SecurityError: when a removed link covers more than 134,217,728 cells and is not a whole
             column or row; nothing is removed. :meth:`remove_hyperlink_at` removes such a link without
             touching cell formats.

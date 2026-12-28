@@ -340,7 +340,8 @@ class Pivot(_NoCopy):
 
         Raises:
           TypeError: when ``cell`` is neither a :class:`CellAddress` nor a ``str``.
-          InvalidArgumentError: when the text is not one unqualified A1 cell.
+          FormulaSyntaxError: when the text is not an A1 reference.
+          InvalidArgumentError: when the text names a sheet or more than one cell.
           FormulonError: with ``code == StatusCode.PRECONDITION_FAILED``, changing nothing, when the destination runs
             past the sheet edge, covers another pivot, or meets a legacy array block or a data table's result range
             that crosses its edge.
@@ -1251,9 +1252,9 @@ class Pivot(_NoCopy):
         - ``cache_index`` addresses it by position in the bound cache field's
           shared items, the index space of OOXML ``<item x="N">``. The label is
           resolved from that shared item, so this is the form that can express
-          the blank item. ``cache_index`` is not validated: an index that
-          resolves to nothing yields an item with an empty label that filters
-          nothing and is left out of a save.
+          the blank item. A ``cache_index`` past the shared items still adds
+          an item: it has an empty label, filters nothing and is left out of a
+          save.
 
         A field placed on the row, column or page axis already lists one item
         per shared item, in display order. To set a custom item order, call
