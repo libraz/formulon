@@ -92,11 +92,12 @@ constexpr std::string_view kCalcExp =
     ".MULT|MUNIT|PIVOTBY|RANDARRAY|REDUCE|REGEXEXTRACT|ROW|SCAN|SEQUENCE|SORT|SORTBY|STOCKHISTORY|SWITCH|TAKE|TEXTSPL"
     "IT|TOCOL|TOROW|TRANSPOSE|TREND|UNIQUE|VLOOKUP|VSTACK|WEBSERVICE|WRAPCOLS|WRAPROWS|XLOOKUP|";
 
-/// `|NAME` with `name` upper-cased: the start of its entry in the tables above.
-std::string EntryPrefix(std::string_view name) {
+/// True when `table`, a `|`-separated name list as above, lists `name` (ASCII case-insensitive).
+bool ListsName(std::string_view table, std::string_view name) {
   std::string key = "|";
   key.append(strings::to_ascii_upper(name));
-  return key;
+  key.push_back('|');
+  return table.find(key) != std::string_view::npos;
 }
 
 }  // namespace
@@ -168,11 +169,11 @@ bool xlsb_iterates_references(std::string_view name, std::uint32_t index) {
 }
 
 bool xlsb_returns_array(std::string_view name) {
-  return kArrayResults.find(EntryPrefix(name) + "|") != std::string_view::npos;
+  return ListsName(kArrayResults, name);
 }
 
 bool xlsb_sets_calc_exp(std::string_view name) {
-  return kCalcExp.find(EntryPrefix(name) + "|") != std::string_view::npos;
+  return ListsName(kCalcExp, name);
 }
 
 }  // namespace parser

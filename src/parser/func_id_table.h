@@ -84,8 +84,8 @@ extern const XlsbFuncEntry* const kXlsbFuncEntries;
 const XlsbFuncEntry* lookup_func_by_id(FuncTab kind, std::uint16_t id);
 
 /// Returns the `kFtab` row whose `name` matches case-insensitively, or
-/// `nullptr` when no row matches or the row is `macro_only`. Linear scan — the lookup is rare
-/// (Writer side) and the table is small.
+/// `nullptr` when no row matches or the row is `macro_only`. Binary search over a name index
+/// built on first use.
 ///
 /// Rows carry the name Excel stores, one-to-one with ids in both directions.
 const XlsbFuncEntry* lookup_func_by_name(std::string_view name);
