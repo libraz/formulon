@@ -54,7 +54,8 @@ ExcelHost load_host(const Workbook& wb, const ReadOptions& options);
 std::uint32_t loaded_cell_xf(const Workbook& wb, std::uint32_t xf_index);
 
 /// Completes the styles just read from a package under the profile the load assigns (`load_locale`), before anything
-/// fingerprints them: the cell fonts, and the characters Excel narrows in each number-format code read from the file.
+/// fingerprints them: the cell fonts, the characters Excel narrows in each number-format code read from the file, and
+/// the custom table styles named like a built-in one, which Excel discards.
 void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadOptions& options);
 
 /// Final steps of a package read, once every part is in the workbook: legacy implicit intersections,

@@ -1,5 +1,6 @@
 #include "io/package_reader_common.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <optional>
@@ -19,6 +20,7 @@
 #include "io/threaded_comments_io.h"
 #include "row_cells.h"
 #include "sheet_layout_edit.h"
+#include "styles.h"
 #include "utils/status_macros.h"
 
 namespace formulon {
@@ -115,6 +117,13 @@ void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadO
       num_fmt_spell_read_back(styles, i);
     }
   }
+  // Excel discards a custom table style named like a built-in one; tables and pivots keep the name, its dxfs stay.
+  std::vector<CustomTableStyle>& table_styles = styles.table_styles.styles;
+  table_styles.erase(std::remove_if(table_styles.begin(), table_styles.end(),
+                                    [](const CustomTableStyle& style) {
+                                      return builtin_style_family(style.name) != BuiltinStyleFamily::kNone;
+                                    }),
+                     table_styles.end());
 }
 
 namespace {

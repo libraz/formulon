@@ -1158,6 +1158,50 @@ TEST(XlsbStylesFidelity, ExcelStyleXfFlagsSurviveLoadAndResave) {
   }
 }
 
+// A package load in either format discards a custom table style named like a built-in one, as Excel does for xlsx;
+// the reader of the styles part alone keeps it.
+TEST(XlsbStylesFidelity, CustomTableStyleNamedLikeABuiltInIsDiscardedOnLoad) {
+  Workbook wb = Workbook::create();
+  StylesTable& styles = wb.mutable_styles();
+  styles.dxfs.emplace_back();
+  styles.table_styles.present = true;
+  for (const char* name : {"TableStyleMedium2", "Corporate"}) {
+    CustomTableStyle style;
+    style.name = name;
+    style.pivot = false;
+    TableStyleElement element;
+    element.type = "wholeTable";
+    element.dxf_id = 0U;
+    style.elements.push_back(element);
+    styles.table_styles.styles.push_back(style);
+  }
+  const auto names = [](const StylesTable& loaded) {
+    std::vector<std::string> out;
+    for (const CustomTableStyle& style : loaded.table_styles.styles) {
+      out.push_back(style.name);
+    }
+    return out;
+  };
+  const std::vector<std::string> kept = {"Corporate"};
+
+  auto as_xlsb = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+  auto from_xlsb = read_xlsb(SpanOf(as_xlsb.value()));
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  EXPECT_EQ(names(from_xlsb.value().workbook.styles()), kept);
+
+  auto as_xlsx = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+  auto from_xlsx = read_ooxml(SpanOf(as_xlsx.value()));
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  EXPECT_EQ(names(from_xlsx.value().workbook.styles()), kept);
+
+  const std::vector<std::uint8_t> bin = write_styles_bin(styles).value();
+  auto part = read_styles_bin(SpanOf(bin));
+  ASSERT_TRUE(static_cast<bool>(part)) << part.error().message;
+  EXPECT_EQ(names(part.value()), (std::vector<std::string>{"TableStyleMedium2", "Corporate"}));
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io
