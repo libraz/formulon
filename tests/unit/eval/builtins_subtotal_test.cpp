@@ -748,6 +748,27 @@ TEST(AggregateArgumentOrder, AFailingDataReferenceOutranksTheFunctionNumber) {
   EXPECT_EQ(plain.as_error(), ErrorCode::Value);
 }
 
+// An out-of-range option waits for the data reference too; an option that is no number answers first.
+TEST(AggregateArgumentOrder, OptionsAreReadBeforeTheFunctionNumberIsChecked) {
+  struct Case {
+    const char* formula;
+    ErrorCode want;
+  };
+  Workbook wb = MakeNumericRange();
+  const Case cases[] = {
+      {"=AGGREGATE(9,9,A1:INDIRECT(\"x\"))", ErrorCode::Ref},
+      {"=AGGREGATE(20,9,A1:INDIRECT(\"x\"))", ErrorCode::Ref},
+      {"=AGGREGATE(20,\"x\",A1:INDIRECT(\"x\"))", ErrorCode::Value},
+      {"=AGGREGATE(9,\"x\",A1:A3)", ErrorCode::Value},
+      {"=AGGREGATE(9,9,A1:A3)", ErrorCode::Value},
+  };
+  for (const Case& c : cases) {
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << c.formula;
+    EXPECT_EQ(v.as_error(), c.want) << c.formula;
+  }
+}
+
 struct ReceivedErrorCell {
   const char* formula;
   std::uint32_t row;    // rows below the formula's cell

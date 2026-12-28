@@ -704,8 +704,14 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
   }
   const double fn_raw_or = fn_read.value();
   const double code_d = std::trunc(fn_raw_or);
-  if (code_d < static_cast<double>(kFnMin) || code_d > static_cast<double>(kFnMax)) {
-    // A data reference that fails to resolve answers ahead of the function number, as it does for SUBTOTAL.
+  const Expected<double, Value> opts_read = read_scalar(call.as_call_arg(1), arena, registry, ctx);
+  if (!opts_read) {
+    return opts_read.error();
+  }
+  const double options_d = std::trunc(opts_read.value());
+  const bool known_function = code_d >= static_cast<double>(kFnMin) && code_d <= static_cast<double>(kFnMax);
+  if (!known_function || options_d < 0.0 || options_d > 7.0) {
+    // A data reference that fails to resolve answers ahead of an out-of-range function number or option.
     std::vector<Value> cells;
     std::vector<bool> hidden;
     for (std::uint32_t i = 2; i < arity; ++i) {
@@ -716,16 +722,6 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
     return Value::error(ErrorCode::Value);
   }
   const int code = static_cast<int>(code_d);
-
-  const Expected<double, Value> opts_read = read_scalar(call.as_call_arg(1), arena, registry, ctx);
-  if (!opts_read) {
-    return opts_read.error();
-  }
-  const double opts_raw_or = opts_read.value();
-  const double options_d = std::trunc(opts_raw_or);
-  if (options_d < 0.0 || options_d > 7.0) {
-    return Value::error(ErrorCode::Value);
-  }
   const int options = static_cast<int>(options_d);
   // Bit 0 (mask 1) is the hidden-row bit and bit 1 (mask 2) the error-ignore
   // bit. Bit 2 set (options 4..7) keeps nested SUBTOTAL / AGGREGATE cells.
