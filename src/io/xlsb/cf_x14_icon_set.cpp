@@ -148,23 +148,11 @@ void EmitRule14Head(std::vector<std::uint8_t>& dst, std::uint32_t itype, std::ui
   emit_record(dst, kBeginCfRule14, head);
 }
 
-/// True when the rule's captured `<extLst>` holds more than the single x14 link to its payload; the standalone record
-/// carries that link as its own GUID.
-bool CarriesExtensionBeyondLink(const cf::CFRule& rule) {
-  if (!rule.ext_lst_raw.has_value()) {
-    return false;
-  }
-  const std::string& raw = rule.ext_lst_raw.value();
-  const std::size_t first = raw.find("<ext ");
-  const bool one_ext = first != std::string::npos && raw.find("<ext ", first + 1U) == std::string::npos;
-  return !(one_ext && raw.find("<x14:id>") != std::string::npos);
-}
-
 Expected<std::array<std::uint8_t, 16>, Error> VisualRule14Guid(const cf::CFRule& rule, const std::string& id) {
   if (rule.stop_if_true && cf::x14_only_rule_carries_stop_if_true(rule)) {
     return refuse_write("XLSB standalone visual conditional format rule cannot carry stopIfTrue");
   }
-  if (CarriesExtensionBeyondLink(rule)) {
+  if (rule_extension_beyond_link(rule)) {
     return refuse_write("XLSB standalone visual conditional format rule cannot carry extension XML");
   }
   if (rule.priority <= 0) {

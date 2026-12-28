@@ -46,6 +46,7 @@
 #include "io/writer_common.h"
 #include "io/xlsb/auto_filter_records.h"
 #include "io/xlsb/cell_watch_records.h"
+#include "io/xlsb/cf_records.h"
 #include "io/xlsb/chartsheet_records.h"
 #include "io/xlsb/comments_records.h"
 #include "io/xlsb/drawing_record.h"
@@ -137,6 +138,7 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     ReportDeferred(&count, "ignored_errors", unwritten_ignored_errors(sheet.raw_extensions()), i);
     ReportDeferred(&count, "scenarios", unwritten_scenarios(sheet.raw_extensions()), i);
     ReportDeferred(&count, "worksheet_extensions", unwritten_worksheet_extensions(sheet.ext_lst_xml()), i);
+    ReportDeferred(&count, "conditional_format_extensions", unwritten_cf_extensions(sheet.conditional_formats()), i);
     ReportDeferred(&count, "worksheet_children",
                    unwritten_worksheet_children(sheet.raw_extensions(), sheet.unknown_relationships()), i);
   }

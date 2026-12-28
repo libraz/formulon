@@ -29,6 +29,7 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/worksheet_child_refs.h"
+#include "io/xlsb/cf_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/sheet_writer.h"
@@ -579,6 +580,33 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsWorksheetExtensionsItCannotWrite
   Workbook wb = Workbook::create();
   const std::uint32_t plain = DeferredOnXlsbSave(wb);
   wb.sheet(0).set_ext_lst_xml(std::string(kExtLst));
+  EXPECT_EQ(DeferredOnXlsbSave(wb), plain + 2U);
+}
+
+// A conditional format's own extension list, and a rule's beyond its x14 link, have no record and count once each.
+TEST(RetainedChildrenEditFixture, XlsbSaveCountsConditionalFormatExtensionsItCannotWrite) {
+  constexpr std::string_view kLink =
+      "<ext uri=\"{B025F937-C7B1-47D3-B67F-A62EFF666E3E}\" "
+      "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">"
+      "<x14:id>{00000000-0000-0000-0000-000000000001}</x14:id></ext>";
+  constexpr std::string_view kOther = "<ext uri=\"{00000000-AAAA-BBBB-CCCC-000000000000}\"><unknown/></ext>";
+  cf::ConditionalFormat block;
+  block.sqref = {cf::CFCellRange{{0, 0}, {4, 0}}};
+  cf::CFRule linked;
+  linked.type = cf::RuleType::Expression;
+  linked.priority = 1;
+  linked.formula1 = "A1>1";
+  linked.ext_lst_raw = "<extLst>" + std::string(kLink) + "</extLst>";
+  cf::CFRule extended = linked;
+  extended.priority = 2;
+  extended.ext_lst_raw = "<extLst>" + std::string(kLink) + std::string(kOther) + "</extLst>";
+  block.rules = {linked, extended};
+  block.ext_lst_raw = "<extLst>" + std::string(kOther) + "</extLst>";
+  const std::vector<cf::ConditionalFormat> formats{block};
+  EXPECT_EQ(xlsb::unwritten_cf_extensions(formats), 2U);
+  Workbook wb = Workbook::create();
+  const std::uint32_t plain = DeferredOnXlsbSave(wb);
+  wb.sheet(0).mutable_conditional_formats() = formats;
   EXPECT_EQ(DeferredOnXlsbSave(wb), plain + 2U);
 }
 

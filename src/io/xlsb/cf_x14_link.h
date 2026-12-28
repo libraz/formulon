@@ -78,6 +78,18 @@ inline std::array<std::uint8_t, 8> EncodeColor(const cf::Color& c) {
   return encode_brt_color(pack_argb(c.a, c.r, c.g, c.b), c.spec);
 }
 
+/// True when the rule's captured `<extLst>` holds more than the single x14 link to its payload; the records carry
+/// that link as the rule's GUID and nothing else of the list.
+inline bool rule_extension_beyond_link(const cf::CFRule& rule) {
+  if (!rule.ext_lst_raw.has_value()) {
+    return false;
+  }
+  const std::string& raw = rule.ext_lst_raw.value();
+  const std::size_t first = raw.find("<ext ");
+  const bool one_ext = first != std::string::npos && raw.find("<ext ", first + 1U) == std::string::npos;
+  return !(one_ext && raw.find("<x14:id>") != std::string::npos);
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

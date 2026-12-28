@@ -192,6 +192,10 @@ Expected<void, Error> emit_cf_block(std::vector<std::uint8_t>& dst, const CfBloc
                                     const std::unordered_set<std::string>& linked,
                                     const std::unordered_set<std::string>& payload_ids, std::string_view own_sheet);
 
+/// The `<extLst>` content of `formats` the records have no place for, which the save reports as deferred
+/// `conditional_format_extensions`: each block's own list, and each rule's list beyond the single x14 link.
+std::size_t unwritten_cf_extensions(const std::vector<cf::ConditionalFormat>& formats);
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

@@ -841,6 +841,17 @@ Expected<void, Error> emit_cf_block(std::vector<std::uint8_t>& dst, const CfBloc
   return Expected<void, Error>::Ok();
 }
 
+std::size_t unwritten_cf_extensions(const std::vector<cf::ConditionalFormat>& formats) {
+  std::size_t count = 0;
+  for (const cf::ConditionalFormat& block : formats) {
+    count += block.ext_lst_raw.has_value() ? 1U : 0U;
+    for (const cf::CFRule& rule : block.rules) {
+      count += rule_extension_beyond_link(rule) ? 1U : 0U;
+    }
+  }
+  return count;
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon
