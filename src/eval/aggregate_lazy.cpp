@@ -411,18 +411,27 @@ bool collect_arg(const parser::AstNode& node, Arena& arena, const FunctionRegist
     return true;
   }
 
-  // A spilled range, a reference a call returns, a `:` over one (`A1:OFFSET(...)`), a name standing for one, or
-  // one already evaluated in place is read as that reference, so `SUBTOTAL(109, F11#)` skips hidden rows.
-  if (k == parser::NodeKind::SpillRef || is_returned_reference(node, ctx)) {
+  // A spilled range, an intersection, a reference a call returns, a `:` over one (`A1:OFFSET(...)`), a name standing
+  // for one, or one already evaluated in place is read as that reference, so `SUBTOTAL(109, F11#)` skips hidden rows.
+  if (k == parser::NodeKind::SpillRef || k == parser::NodeKind::IntersectOp || is_returned_reference(node, ctx)) {
     const Value ref = eval_node_ref(node, arena, registry, ctx);
     // A grid of references read as a whole is no range.
     if (ref.is_ref() && ref.ref_form() == RefForm::kGrid) {
       *out_err = Value::error(ErrorCode::Value);
       return false;
     }
-    if (ref.is_ref()) {
+    if (ref.is_ref() && ref.ref_form() == RefForm::kUnion) {
+      const RefView view = ref.as_ref();
+      for (std::uint32_t i = 0; i < view.area_count; ++i) {
+        const Value area = make_ref(arena, RefForm::kArea, view.book, &view.areas[i], 1U);
+        append_ref_cells(ref.ref_is_dynamic() ? area.with_ref_dynamic() : area, arena, registry, ctx, scope, out_cells,
+                         out_hidden, out_nested);
+      }
+    } else if (ref.is_ref()) {
       append_ref_cells(ref, arena, registry, ctx, scope, out_cells, out_hidden, out_nested);
-    } else if ((k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef) && ref.is_error()) {
+    } else if ((k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
+                k == parser::NodeKind::IntersectOp) &&
+               ref.is_error()) {
       // A range that fails to resolve fails the aggregate, as a typed one does.
       *out_err = ref;
       return false;

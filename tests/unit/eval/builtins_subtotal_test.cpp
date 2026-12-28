@@ -226,11 +226,14 @@ TEST(BuiltinsSubtotal, ReturnedReferenceExcludesHiddenRows) {
     const char* formula;
     double expected;
   } cases[] = {
-      {"=SUBTOTAL(9,OFFSET(A1,0,0,5))", 150.0},    {"=SUBTOTAL(109,OFFSET(A1,0,0,5))", 90.0},
-      {"=SUBTOTAL(109,OFFSET(A1,0,0,5,2))", 90.0}, {"=SUBTOTAL(109,INDIRECT(\"A1:A5\"))", 90.0},
-      {"=SUBTOTAL(109,INDEX(A1:A5,0))", 90.0},     {"=SUBTOTAL(109,A1:OFFSET(A1,4,0))", 90.0},
-      {"=SUBTOTAL(109,OFFSET(A1,1,0,3))", 30.0},   {"=SUBTOTAL(109,INDEX(A1:A5,2))", 0.0},
-      {"=AGGREGATE(9,5,OFFSET(A1,0,0,5))", 90.0},  {"=AGGREGATE(9,4,OFFSET(A1,0,0,5))", 150.0},
+      {"=SUBTOTAL(9,OFFSET(A1,0,0,5))", 150.0},     {"=SUBTOTAL(109,OFFSET(A1,0,0,5))", 90.0},
+      {"=SUBTOTAL(109,OFFSET(A1,0,0,5,2))", 90.0},  {"=SUBTOTAL(109,INDIRECT(\"A1:A5\"))", 90.0},
+      {"=SUBTOTAL(109,INDEX(A1:A5,0))", 90.0},      {"=SUBTOTAL(109,A1:OFFSET(A1,4,0))", 90.0},
+      {"=SUBTOTAL(109,OFFSET(A1,1,0,3))", 30.0},    {"=SUBTOTAL(109,INDEX(A1:A5,2))", 0.0},
+      {"=SUBTOTAL(109,A1:A5 A1:B5)", 90.0},         {"=SUBTOTAL(9,A1:A5 A1:B5)", 150.0},
+      {"=LET(u,(A1:A3,A5),SUBTOTAL(109,u))", 90.0}, {"=LET(u,(A1:A3,A5),SUBTOTAL(9,u))", 110.0},
+      {"=LET(u,(A1:A3,A5),SUBTOTAL(2,u))", 4.0},    {"=AGGREGATE(9,5,OFFSET(A1,0,0,5))", 90.0},
+      {"=AGGREGATE(9,4,OFFSET(A1,0,0,5))", 150.0},
   };
   for (const auto& c : cases) {
     const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
