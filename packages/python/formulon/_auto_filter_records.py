@@ -79,15 +79,19 @@ class AutoFilterColumn:
     top: bool = True
     #: ``True`` when ``top_value`` is a percentage rather than an item count.
     percent: bool = False
-    #: The top-10 filter's rank: how many items, or what percentage.
+    #: The top-10 filter's rank: how many items, or what percentage. Must be finite; writing NaN or infinity raises
+    #: ``InvalidArgumentError``.
     top_value: float = 0.0
-    #: The cell value Excel last stored as the top-10 threshold; ``None`` when absent.
+    #: The cell value Excel last stored as the top-10 threshold; ``None`` when absent. Must be finite; writing NaN or
+    #: infinity raises ``InvalidArgumentError``.
     filter_value: Optional[float] = None
     #: Which dynamic criterion the column filters on, such as above average or this month.
     dynamic_type: DynamicFilterType = DynamicFilterType.NULL
-    #: The lower bound Excel last stored for the dynamic filter; ``None`` when absent.
+    #: The lower bound Excel last stored for the dynamic filter; ``None`` when absent. Must be finite; writing NaN or
+    #: infinity raises ``InvalidArgumentError``.
     dynamic_value: Optional[float] = None
-    #: The upper bound Excel last stored for the dynamic filter; ``None`` when absent.
+    #: The upper bound Excel last stored for the dynamic filter; ``None`` when absent. Must be finite; writing NaN or
+    #: infinity raises ``InvalidArgumentError``.
     dynamic_max_value: Optional[float] = None
     #: The ISO date text of the dynamic filter's lower bound, kept as written; ``None`` when absent.
     value_iso: Optional[str] = None

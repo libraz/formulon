@@ -4860,6 +4860,9 @@ const C_FIELD_NAMES = Object.freeze({
   data_bar_negative_fill: { js: 'dataBar.negativeFill', py: 'data_bar.negative_fill' },
   data_bar_show_value: { js: 'dataBar.showValue', py: 'data_bar.show_value' },
   date_axis_ref: { js: 'dateAxisRange', py: 'date_axis_range' },
+  dyn_max_val: { js: 'dynamicMaxValue', py: 'dynamic_max_value' },
+  dyn_val: { js: 'dynamicValue', py: 'dynamic_value' },
+  filter_val: { js: 'filterValue', py: 'filter_value' },
   gradient_angle_deg: { js: 'gradient.angleDeg', py: 'gradient.angle_deg' },
   gradient_bottom: { js: 'gradient.bottom', py: 'gradient.bottom' },
   gradient_left: { js: 'gradient.left', py: 'gradient.left' },
@@ -4881,6 +4884,7 @@ const C_FIELD_NAMES = Object.freeze({
   icon_set_show_value: { js: 'iconSet.showValue', py: 'icon_set.show_value' },
   icon_set_thresholds: { js: 'iconSet.thresholds', py: 'icon_set.thresholds' },
   items: { js: 'sparklines', py: 'sparklines' },
+  top_val: { js: 'topValue', py: 'top_value' },
 });
 // </c-field-names>
 // Arguments the declarations type `T | null` (or optional) where the raw method

@@ -184,15 +184,19 @@ export interface AutoFilterColumnInput {
   top?: boolean;
   /** `true` when the top / bottom rank is a percentage rather than a count. */
   percent?: boolean;
-  /** The rank N of the top / bottom filter (items or percent). */
+  /** The rank N of the top / bottom filter (items or percent). Must be finite; NaN or infinity fails with
+   *  `StatusCode.InvalidArgument`. */
   topValue?: number;
-  /** The threshold Excel last stored for the top / bottom filter; omitted or `null` means none. */
+  /** The threshold Excel last stored for the top / bottom filter; omitted or `null` means none. Must be finite; NaN or
+   *  infinity fails with `StatusCode.InvalidArgument`. */
   filterValue?: number | null;
   /** The kind of dynamic filter (above average, a date period and so on). */
   dynamicType?: DynamicFilterType;
-  /** The dynamic filter's stored lower bound; omitted or `null` means none. */
+  /** The dynamic filter's stored lower bound; omitted or `null` means none. Must be finite; NaN or infinity fails with
+   *  `StatusCode.InvalidArgument`. */
   dynamicValue?: number | null;
-  /** The dynamic filter's stored upper bound; omitted or `null` means none. */
+  /** The dynamic filter's stored upper bound; omitted or `null` means none. Must be finite; NaN or infinity fails with
+   *  `StatusCode.InvalidArgument`. */
   dynamicMaxValue?: number | null;
   /** The ISO spelling of the dynamic filter's lower bound; omitted or `null` means none. */
   valueIso?: string | null;

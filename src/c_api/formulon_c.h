@@ -8367,7 +8367,8 @@ typedef struct {
   int32_t equal_average;
   /** 1 when `std_dev` is set; 0 means a plain comparison with the average. */
   int32_t has_std_dev;
-  /** The number of standard deviations from the average a value must differ by; read only when `has_std_dev` is 1. */
+  /** The number of standard deviations from the average a value must differ by; read only when `has_std_dev` is 1,
+   *  and then it must be finite: a NaN or infinite value is refused with `FM_STATUS_INVALID_ARGUMENT` (2). */
   double std_dev;
 
   /* ContainsText / BeginsWith / EndsWith / NotContainsText literal */
@@ -8601,7 +8602,8 @@ FM_API fm_status_t fm_sheet_get_cf_rule(const fm_workbook_t* wb, size_t sheet_in
  *           `type` names no declared enumerator, when `rule.dxf_index` is
  *           present but past the end of the workbook's `<dxfs>` table, when `rule.format` is
  *           non-`NULL` with `rule.has_dxf_index` 1 or fails as `fm_workbook_add_dxf` states,
- *           when a visual payload is missing / malformed, or when
+ *           when a visual payload is missing / malformed, when `rule.has_std_dev` is 1 and `rule.std_dev` is
+ *           NaN or infinite, or when
  *           `rule.priority <= 0` and an existing rule already holds
  *           `INT32_MAX`, so the auto-assigned priority would overflow, or when the rule lacks a part its
  *           type requires (`formula1` of an expression; `op` and `formula1` of a cell-is rule, and `formula2`
@@ -8821,7 +8823,8 @@ typedef struct {
   int32_t equal_average;
   /** How an update treats `std_dev`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused. */
   fm_patch_op_t std_dev_op;
-  /** The number of standard deviations from the average a value must differ by. */
+  /** The number of standard deviations from the average a value must differ by; must be finite, a NaN or infinite
+   *  value is refused with `FM_STATUS_INVALID_ARGUMENT` (2). */
   double std_dev;
   /** How an update treats `text`: `KEEP` leaves it, `SET` writes the value beside it; `CLEAR` is refused. */
   fm_patch_op_t text_op;
@@ -13069,9 +13072,11 @@ typedef struct {
   int32_t percent;
   /** 1 when `filter_val` is set; 0 means Excel stored no top-10 threshold. */
   int32_t has_filter_val;
-  /** The top-10 filter's rank: how many items, or what percentage. */
+  /** The top-10 filter's rank: how many items, or what percentage. The setters refuse a NaN or infinite value on
+   *  a top-10 column with `FM_STATUS_INVALID_ARGUMENT` (2). */
   double top_val;
-  /** The cell value Excel last stored as the top-10 threshold. */
+  /** The cell value Excel last stored as the top-10 threshold. The setters refuse a NaN or infinite value on
+   *  a top-10 column when `has_filter_val` is 1 with `FM_STATUS_INVALID_ARGUMENT` (2). */
   double filter_val;
   /** Which dynamic criterion the column filters on, such as above average or this month, an
    *  `fm_dynamic_filter_type_t`. */
@@ -13080,9 +13085,11 @@ typedef struct {
   int32_t has_dyn_val;
   /** 1 when `dyn_max_val` is set; 0 means Excel stored no upper bound. */
   int32_t has_dyn_max_val;
-  /** The lower bound Excel last stored for the dynamic filter. */
+  /** The lower bound Excel last stored for the dynamic filter. The setters refuse a NaN or infinite value on
+   *  a dynamic column when `has_dyn_val` is 1 with `FM_STATUS_INVALID_ARGUMENT` (2). */
   double dyn_val;
-  /** The upper bound Excel last stored for the dynamic filter. */
+  /** The upper bound Excel last stored for the dynamic filter. The setters refuse a NaN or infinite value on
+   *  a dynamic column when `has_dyn_max_val` is 1 with `FM_STATUS_INVALID_ARGUMENT` (2). */
   double dyn_max_val;
   /** The ISO date text of the dynamic filter's lower bound, kept as written; `NULL` when none. */
   const char* val_iso;
@@ -13203,8 +13210,9 @@ FM_API fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t shee
  *         enumeration field is outside the domain listed on the record (a custom
  *         condition's `FM_COMPARISON_OPERATOR_BETWEEN` / `NOT_BETWEEN` included),
  *         the range is outside the grid, column offsets are outside the range or
- *         not ascending, a custom filter has other than one or two conditions, or
- *         a date group item has a field outside its range (`fm_date_group_item_t`);
+ *         not ascending, a custom filter has other than one or two conditions,
+ *         a date group item has a field outside its range (`fm_date_group_item_t`), or a top-10 or dynamic
+ *         column's number is NaN or infinite (`top_val`, a stated `filter_val`, `dyn_val`, `dyn_max_val`);
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when a present color filter or sort condition `dxf_index` is not below
  *         the workbook's dxf count (`fm_workbook_get_dxf_count`); nothing changes.
  */

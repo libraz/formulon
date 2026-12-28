@@ -1,0 +1,88 @@
+// A conditional format's stdDev and an AutoFilter column's numbers must be finite; the refusal names the field.
+
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// The staged entry named by the package's own "main" field.
+async function loadPackage() {
+  const pkg = JSON.parse(await readFile(path.join(pkgRoot, 'package.json'), 'utf8'));
+  if (!pkg.main) throw new Error('package.json is missing "main"');
+  return import(pathToFileURL(path.resolve(pkgRoot, pkg.main)).href);
+}
+
+let formulonPromise;
+function getFormulon() {
+  formulonPromise ??= loadPackage().then((mod) => mod.createFormulon());
+  return formulonPromise;
+}
+
+async function withWorkbook(fn) {
+  const f = await getFormulon();
+  const wb = f.Workbook.createDefault();
+  try {
+    return await fn(wb, f);
+  } finally {
+    if (!wb.disposed) wb.dispose();
+  }
+}
+
+/** Every `[call, message]` throws an InvalidArgument FormulonError with exactly `message`. */
+function refused(f, cases) {
+  for (const [call, message] of cases) {
+    assert.throws(
+      call,
+      (e) => {
+        assert.equal(e.name, 'FormulonError', `expected a FormulonError, got ${e?.name}: ${e?.message}`);
+        assert.equal(e.code, f.StatusCode.InvalidArgument, `code ${e.code} (${e.message})`);
+        assert.equal(e.message, message);
+        return true;
+      },
+      message,
+    );
+  }
+}
+
+test('an above-average rule refuses a non-finite stdDev', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    const rule = (stdDev) => ({ type: f.CfRuleType.AboveAverage, ranges: 'A1:A4', stdDev });
+    refused(f, [
+      [() => ws.addCfRule(rule(Number.NaN)), 'Sheet.addCfRule rule.stdDev must be finite'],
+      [() => ws.addCfRule(rule(Number.POSITIVE_INFINITY)), 'Sheet.addCfRule rule.stdDev must be finite'],
+    ]);
+    const id = ws.addCfRule(rule(1));
+    refused(f, [
+      [
+        () => ws.updateCfRule(id, { stdDev: Number.NEGATIVE_INFINITY }),
+        'Sheet.updateCfRule patch.stdDev must be finite',
+      ],
+    ]);
+  });
+});
+
+test('an AutoFilter column refuses a non-finite number', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    const top10 = { columnOffset: 0, kind: f.FilterKind.Top10 };
+    const dynamic = { columnOffset: 0, kind: f.FilterKind.Dynamic, dynamicType: f.DynamicFilterType.AboveAverage };
+    const cases = [
+      [{ ...top10, topValue: Number.NaN }, 'topValue'],
+      [{ ...top10, topValue: 10, filterValue: Number.POSITIVE_INFINITY }, 'filterValue'],
+      [{ ...dynamic, dynamicValue: Number.NaN }, 'dynamicValue'],
+      [{ ...dynamic, dynamicMaxValue: Number.NEGATIVE_INFINITY }, 'dynamicMaxValue'],
+    ];
+    refused(
+      f,
+      cases.map(([column, name]) => [
+        () => ws.setAutoFilter({ range: 'A1:B3', columns: [column] }),
+        `Sheet.setAutoFilter filter.columns[0].${name} must be finite`,
+      ]),
+    );
+    assert.equal(ws.getAutoFilter(), null);
+  });
+});

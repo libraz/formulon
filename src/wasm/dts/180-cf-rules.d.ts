@@ -332,7 +332,7 @@ export interface CfAboveAverageRuleInput extends CfFormatRuleInputBase {
   /** `true` also matches values equal to the average; defaults to `false`. */
   equalAverage?: boolean;
   /** The number of standard deviations from the average a value must differ by; omitted compares with the average
-   *  itself. */
+   *  itself. Must be finite; NaN or infinity fails with `StatusCode.InvalidArgument`. */
   stdDev?: number;
 }
 
@@ -426,7 +426,8 @@ export interface ConditionalFormatPatchFields {
   aboveAverage: boolean;
   /** `true` also matches values equal to the average. */
   equalAverage: boolean;
-  /** The number of standard deviations from the average a value must differ by. */
+  /** The number of standard deviations from the average a value must differ by. Must be finite; NaN or infinity fails
+   *  with `StatusCode.InvalidArgument`. */
   stdDev: number;
   /** The text a text rule tests for. */
   text: string;

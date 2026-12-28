@@ -234,6 +234,9 @@ C_FIELD_NAMES = {
     "data_bar_negative_fill": "data_bar.negative_fill",
     "data_bar_show_value": "data_bar.show_value",
     "date_axis_ref": "date_axis_range",
+    "dyn_max_val": "dynamic_max_value",
+    "dyn_val": "dynamic_value",
+    "filter_val": "filter_value",
     "gradient_angle_deg": "gradient.angle_deg",
     "gradient_bottom": "gradient.bottom",
     "gradient_left": "gradient.left",
@@ -255,4 +258,5 @@ C_FIELD_NAMES = {
     "icon_set_show_value": "icon_set.show_value",
     "icon_set_thresholds": "icon_set.thresholds",
     "items": "sparklines",
+    "top_val": "top_value",
 }

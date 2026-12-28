@@ -521,7 +521,7 @@ class CfAboveAverageRuleInput(_CfFormatRuleInput):
     #: ``True`` also matches values equal to the average; defaults to ``False``.
     equal_average: bool = False
     #: The number of standard deviations from the average a value must differ by; omitted compares with the average
-    #: itself.
+    #: itself. Must be finite; writing NaN or infinity raises ``InvalidArgumentError``.
     std_dev: Optional[float] = None
     #: Discriminant: always the above-average rule kind.
     type: CfRuleType = field(default=CfRuleType.ABOVE_AVERAGE, init=False)

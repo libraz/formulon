@@ -18761,6 +18761,30 @@ entries:
     surfaces: [c]
     closes: R8.c
     was: { c: col_id }
+  field.filter_column_top_val:
+    kind: field
+    record: record.filter_column
+    c: top_val
+    path: { js: topValue, py: top_value }
+    surfaces: [c]
+  field.filter_column_filter_val:
+    kind: field
+    record: record.filter_column
+    c: filter_val
+    path: { js: filterValue, py: filter_value }
+    surfaces: [c]
+  field.filter_column_dyn_val:
+    kind: field
+    record: record.filter_column
+    c: dyn_val
+    path: { js: dynamicValue, py: dynamic_value }
+    surfaces: [c]
+  field.filter_column_dyn_max_val:
+    kind: field
+    record: record.filter_column
+    c: dyn_max_val
+    path: { js: dynamicMaxValue, py: dynamic_max_value }
+    surfaces: [c]
   field.filter_column_custom_count:
     kind: field
     record: record.filter_column
