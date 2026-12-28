@@ -588,8 +588,9 @@ TEST(SheetLayoutRoundTrip, ExcelDefaultWidthColumnsResaveByteEqual) {
   }
 }
 
-TEST(SheetLayoutRoundTrip, ForeignDefaultWidthIsKeptAndResavedUnchanged) {
-  // Each book read under a profile whose default width is not the one the book was written with.
+TEST(SheetLayoutRoundTrip, ForeignDefaultWidthIsKeptAsAStatedWidth) {
+  // Each book read under a profile whose default width is not the one the book was written with. A Mac profile snaps
+  // the width to the whole pixels of its own font, as Mac Excel lays a stated width out on open; Windows keeps it.
   struct Case {
     const char* file;
     ExcelProfile profile;
@@ -597,7 +598,7 @@ TEST(SheetLayoutRoundTrip, ForeignDefaultWidthIsKeptAndResavedUnchanged) {
     const char* stored_text;
   };
   for (const Case& c : {Case{"mac_ja_JP.xlsx", win_365_ja_jp_profile(), 10.7109375, "10.7109375"},
-                        Case{"mac_en_US.xlsx", mac_365_ja_jp_profile(), 10.83203125, "10.83203125"}}) {
+                        Case{"mac_en_US.xlsx", mac_365_ja_jp_profile(), 10.85546875, "10.85546875"}}) {
     SCOPED_TRACE(c.file);
     Workbook wb = ReadDefaultWidthFixture(c.file, c.profile);
     const ColumnWidthModel model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);

@@ -98,6 +98,12 @@ double column_chars_to_points(double chars, const ColumnWidthModel& model);
 /// negative maps to zero.
 double column_points_to_chars(double points, const ColumnWidthModel& model);
 
+/// The stored width Excel keeps for `chars`, on load and on entry: the width of
+/// the whole screen pixels it snaps to (the Mac ja-JP Normal font keeps 10.75
+/// as 10.7109375). Mac host only; elsewhere, or when the model's font is not
+/// calibrated, the width is returned unchanged.
+double snap_column_width_chars(double chars, const ColumnWidthModel& model);
+
 /// The width Excel displays for a stored width (`Range.ColumnWidth`, the
 /// Column Width box): the whole screen pixels it snaps to, less the padding,
 /// in MDW units to two decimals. Columns narrower than one character scale by

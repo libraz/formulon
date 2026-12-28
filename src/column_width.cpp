@@ -183,6 +183,13 @@ double column_points_to_chars(double points, const ColumnWidthModel& model) {
   return std::floor(pixels / mdw * kStoredWidthSteps) / kStoredWidthSteps;
 }
 
+double snap_column_width_chars(double chars, const ColumnWidthModel& model) {
+  if (model.host != ExcelHost::kMac365 || !model.calibrated || chars <= 0.0) {
+    return chars;
+  }
+  return column_points_to_chars(column_chars_to_points(chars, model), model);
+}
+
 double column_display_chars(double chars, const ColumnWidthModel& model) {
   const double pixels = StoredWidthPixels(chars, model);
   if (pixels <= 0.0) {

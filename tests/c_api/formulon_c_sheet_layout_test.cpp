@@ -705,6 +705,20 @@ TEST(FormulonCApiSheetLayout, SetViewModeRejectsUnknownModeAndKeepsTheView) {
   EXPECT_EQ(v.view_mode, FM_SHEET_VIEW_MODE_NORMAL);
 }
 
+TEST(FormulonCApiSheetLayout, MacColumnWidthReadsBackAsAReopenGivesIt) {
+  // Mac Excel 365 ja-JP keeps 10.75 as 10.7109375 and 10.8203125 as 10.85546875, the widths of the whole pixels.
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_column_width(wb.handle, 0, 1U, 1U, 10.75), 0);
+  ASSERT_EQ(fm_sheet_set_column_width(wb.handle, 0, 3U, 3U, 10.8203125), 0);
+  fm_column_layout_info_t b = FM_STRUCT_INIT(fm_column_layout_info_t);
+  fm_column_layout_info_t d = FM_STRUCT_INIT(fm_column_layout_info_t);
+  ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 0, &b), 0);
+  ASSERT_EQ(fm_sheet_get_column_layout_at(wb.handle, 0, 1, &d), 0);
+  EXPECT_EQ(b.width_chars, 10.7109375);
+  EXPECT_EQ(d.width_chars, 10.85546875);
+}
+
 TEST(FormulonCApiSheetLayout, ColumnWidthAndOutline) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

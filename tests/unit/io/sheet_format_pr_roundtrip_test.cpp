@@ -1,12 +1,15 @@
 // `<sheetFormatPr>` attributes survive an xlsx save -> load round trip, and
 // rows on a sheet whose rows are hidden by default keep their cells.
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
@@ -186,6 +189,88 @@ TEST(SheetFormatPrRoundTrip, ZeroHeightRowOfDefaultCellsKeepsItsCells) {
     EXPECT_FALSE(entry.row == 3U && entry.has_style);
   }
   ExpectRow4KeepsItsCells(SavedRow4(back.value().workbook));
+}
+
+// Mac Excel 365 ja-JP (游ゴシック 12) opens stated widths snapped to whole pixels, customWidth or not, and saves
+// them so in .xlsx and .xlsb: 10.75 and 10.78515625 keep 10.7109375, 10.8203125 keeps 10.85546875.
+TEST(SheetFormatPrRoundTrip, MacLoadSnapsStatedColumnWidthsToWholePixels) {
+  const ExcelProfile mac{ExcelHost::kMac365, ExcelLocale::kJaJP};
+  Workbook src = Workbook::create_for_profile(mac);
+  const std::vector<std::pair<double, double>> widths = {
+      {10.75, 10.7109375}, {10.78515625, 10.7109375}, {10.8203125, 10.85546875}, {10.85546875, 10.85546875}};
+  for (std::size_t i = 0; i < widths.size(); ++i) {
+    ColumnLayout col;
+    col.first = col.last = static_cast<std::uint32_t>(i + 1U);
+    col.width = widths[i].first;
+    col.has_width = true;
+    // A non-custom width equal to the sheet default is cleared on load, so only the wider one goes without customWidth.
+    col.custom_width = i != 2U;
+    src.sheet(0).mutable_layout().columns.push_back(col);
+  }
+  io::ReadOptions options;
+  options.profile = mac;
+  auto xlsx = io::write_ooxml(src);
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  auto bin = io::xlsb::write_xlsb(src);
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  auto from_xlsx = io::read_ooxml(test::span_of(xlsx.value()), options);
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  auto from_xlsb = io::xlsb::read_xlsb(test::span_of(bin.value()), options);
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  for (const Workbook* back : {&from_xlsx.value().workbook, &from_xlsb.value().workbook}) {
+    const std::vector<ColumnLayout>& cols = back->sheet(0).layout().columns;
+    for (std::size_t i = 0; i < widths.size(); ++i) {
+      const auto at = std::find_if(cols.begin(), cols.end(), [&](const ColumnLayout& c) { return c.first == i + 1U; });
+      ASSERT_NE(at, cols.end()) << i;
+      EXPECT_EQ(at->width, widths[i].second) << widths[i].first;
+    }
+  }
+}
+
+// A book from Mac en-US (Aptos Narrow 12) opened under ja-JP lays its widths out on the ja-JP Normal font, as Mac
+// Excel ja-JP saves 10.83203125 as 10.85546875.
+TEST(SheetFormatPrRoundTrip, MacLoadSnapsOnTheOpeningProfilesFont) {
+  Workbook src = Workbook::create_for_profile(ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEnUS});
+  ColumnLayout col;
+  col.first = col.last = 1U;
+  col.width = 10.83203125;
+  col.has_width = true;
+  col.custom_width = true;
+  src.sheet(0).mutable_layout().columns.push_back(col);
+  io::ReadOptions options;
+  options.profile = ExcelProfile{ExcelHost::kMac365, ExcelLocale::kJaJP};
+  auto xlsx = io::write_ooxml(src);
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  auto back = io::read_ooxml(test::span_of(xlsx.value()), options);
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const std::vector<ColumnLayout>& cols = back.value().workbook.sheet(0).layout().columns;
+  const auto at = std::find_if(cols.begin(), cols.end(), [](const ColumnLayout& c) { return c.first == 1U; });
+  ASSERT_NE(at, cols.end());
+  EXPECT_EQ(at->width, 10.85546875);
+}
+
+// A non-custom width equal to an off-grid defaultColWidth is still the default once both are snapped.
+TEST(SheetFormatPrRoundTrip, MacLoadClearsANonCustomWidthEqualToAnOffGridDefault) {
+  const ExcelProfile mac{ExcelHost::kMac365, ExcelLocale::kJaJP};
+  Workbook src = Workbook::create_for_profile(mac);
+  SheetFormatDefaults& defaults = src.sheet(0).mutable_format_defaults();
+  defaults.has_default_col_width = true;
+  defaults.default_col_width = 10.75;
+  ColumnLayout col;
+  col.first = col.last = 2U;
+  col.width = 10.75;
+  col.has_width = true;
+  col.outline_level = 1U;
+  src.sheet(0).mutable_layout().columns.push_back(col);
+  io::ReadOptions options;
+  options.profile = mac;
+  auto xlsx = io::write_ooxml(src);
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  auto back = io::read_ooxml(test::span_of(xlsx.value()), options);
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  for (const ColumnLayout& c : back.value().workbook.sheet(0).layout().columns) {
+    EXPECT_FALSE(c.first <= 2U && 2U <= c.last && c.has_width) << c.width;
+  }
 }
 
 }  // namespace

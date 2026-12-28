@@ -166,6 +166,10 @@ extern "C" fm_status_t fm_sheet_set_column_width(fm_workbook_t* wb, size_t sheet
   if (auto rc = check_bounded(width, kMaxColumnWidthChars, "width_chars"); rc != 0) {
     return rc;
   }
+  // The width reads back as a save and reopen would give it.
+  const double snapped = formulon::snap_column_width_chars(
+      width, formulon::resolve_column_width_model(wb->workbook(), wb->workbook().excel_profile(),
+                                                  formulon::GeometryMode::kDisplay));
   overlay_column_span(
       wb->workbook().sheet(sheet_index).mutable_layout(), first, last,
       [](formulon::ColumnLayout& entry, const void* ctx) {
@@ -173,7 +177,7 @@ extern "C" fm_status_t fm_sheet_set_column_width(fm_workbook_t* wb, size_t sheet
         entry.has_width = true;
         entry.custom_width = true;
       },
-      &width);
+      &snapped);
   return 0;
 }
 

@@ -93,6 +93,22 @@ void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadO
 
 namespace {
 
+/// Snaps every stated column width to the whole screen pixels it lays out at, as Excel keeps it on open.
+void snap_column_widths(Workbook& wb) {
+  std::optional<ColumnWidthModel> model;
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    for (ColumnLayout& column : wb.sheet(i).mutable_layout().columns) {
+      if (!column.has_width) {
+        continue;
+      }
+      if (!model) {
+        model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
+      }
+      column.width = snap_column_width_chars(column.width, *model);
+    }
+  }
+}
+
 /// Clears the width of every column whose non-custom width is the sheet default, the width Excel writes on a
 /// column that has none of its own. Compared in the 1/256 steps `.xlsb` stores.
 void clear_default_column_widths(Workbook& wb) {
@@ -108,7 +124,8 @@ void clear_default_column_widths(Workbook& wb) {
       if (!model) {
         model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
       }
-      if (std::floor(column.width * 256.0) == std::floor(default_column_width_chars(sheet, *model) * 256.0)) {
+      const double default_width = snap_column_width_chars(default_column_width_chars(sheet, *model), *model);
+      if (std::floor(column.width * 256.0) == std::floor(default_width * 256.0)) {
         column.has_width = false;
         column.width = 0.0;
         cleared = true;
@@ -132,6 +149,7 @@ void finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
     wb.assign_loaded_profile(*options.profile);
   }
   resolve_scheme_font_names(wb);
+  snap_column_widths(wb);
   clear_default_column_widths(wb);
   wb.apply_loaded_recalc_marks(recalc_marked);
   for (std::size_t sheet_idx = 0; sheet_idx < recalc_marked.size(); ++sheet_idx) {
