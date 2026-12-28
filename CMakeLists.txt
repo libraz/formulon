@@ -296,6 +296,7 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/external_link_writer.cpp
   src/io/xlsb/feature_formula.cpp
   src/io/xlsb/frt_formula.cpp
+  src/io/xlsb/frt_container.cpp
   src/io/xlsb/hyperlink_records.cpp
   src/io/xlsb/ignored_error_records.cpp
   src/io/xlsb/view_records.cpp
