@@ -16,6 +16,7 @@
 #include <initializer_list>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "cell.h"
 #include "eval/cell_evaluator.h"
@@ -902,6 +903,23 @@ TEST(BuiltinsSequence, AnElementPastTheDoubleRangeIsNum) {
   EXPECT_EQ(v.as_array_cells()[1].as_number(), 9.5e307);
   ASSERT_TRUE(v.as_array_cells()[2].is_error()) << v.debug_to_string();
   EXPECT_EQ(v.as_array_cells()[2].as_error(), ErrorCode::Num);
+}
+
+// CELL reads whole columns and rows at their top-left cell.
+TEST(BuiltinsCell, WholeAxisReferenceReadsItsTopLeftCell) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(0U, 0U, Value::number(4.0));
+  const Value address = EvalSourceIn("=CELL(\"address\",A:A)", wb, sheet);
+  ASSERT_TRUE(address.is_text()) << address.debug_to_string();
+  EXPECT_EQ(address.as_text(), "$A$1");
+  const std::pair<const char*, double> cases[] = {
+      {"=CELL(\"col\",B:D)", 2.0}, {"=CELL(\"row\",3:3)", 3.0}, {"=CELL(\"contents\",A:A)", 4.0}};
+  for (const auto& [formula, expected] : cases) {
+    const Value v = EvalSourceIn(formula, wb, sheet);
+    ASSERT_TRUE(v.is_number()) << formula;
+    EXPECT_EQ(v.as_number(), expected) << formula;
+  }
 }
 
 }  // namespace

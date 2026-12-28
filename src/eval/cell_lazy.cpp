@@ -91,6 +91,19 @@ bool extract_topleft_ref(const parser::AstNode& ref_node, Arena& arena, const Fu
                          std::string_view* out_sheet, Value* out_err) {
   const parser::NodeKind k = ref_node.kind();
 
+  // Whole columns or rows (`A:A`, `3:5`) have no endpoint cell; their declared rectangle has a top-left one.
+  parser::Reference first{};
+  parser::Reference last{};
+  if (declared_rect_endpoint_pair(ref_node, &first, &last, ctx.workbook())) {
+    const auto rect = declared_rect(first, last);
+    if (rect && rect.value().whole_axis) {
+      *out_row = rect.value().row_first;
+      *out_col = rect.value().col_first;
+      *out_sheet = first.sheet;
+      return true;
+    }
+  }
+
   // Plain Ref or RangeOp: route through `resolve_range_endpoint` for the
   // lhs to get a normalised rectangle. For a RangeOp we also resolve the
   // rhs and union the rectangles so the top-left is the min(row,col)
