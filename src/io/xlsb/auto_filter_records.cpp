@@ -132,7 +132,7 @@ Expected<void, Error> ReadCustomFilter(ByteSpan payload, CustomFilter* out) {
   out->op = *op;
   switch (vts) {
     case kVtsNumber: {
-      ASSIGN_OR_RETURN(const double number, read_double(value));
+      ASSIGN_OR_RETURN(const double number, read_finite_double(value));
       out->val.clear();
       format_formula_number(out->val, number);
       return Expected<void, Error>::Ok();
@@ -254,12 +254,15 @@ Expected<void, Error> ReadRichFilters(ByteSpan& cursor, ByteSpan frt, ValueFilte
 
 Expected<void, Error> ReadTop10(ByteSpan payload, Top10Filter* out) {
   ASSIGN_OR_RETURN(const std::uint8_t flags, read_u8(payload));
-  ASSIGN_OR_RETURN(const double value, read_double(payload));
+  ASSIGN_OR_RETURN(const double value, read_finite_double(payload));
   ASSIGN_OR_RETURN(const double filter, read_double(payload));
   out->top = (flags & 0x01U) != 0U;
   out->percent = (flags & 0x02U) != 0U;
   out->val = value;
-  out->filter_val = (flags & 0x04U) != 0U ? std::optional<double>(filter) : std::nullopt;
+  out->filter_val = std::nullopt;
+  if ((flags & 0x04U) != 0U) {
+    ASSIGN_OR_RETURN(out->filter_val, require_finite(filter));
+  }
   return Expected<void, Error>::Ok();
 }
 
@@ -278,9 +281,9 @@ Expected<void, Error> ReadDynamic(ByteSpan payload, DynamicFilter* out) {
   }
   out->type = static_cast<DynamicFilterType>(index);
   if ((flags & 0x01U) != 0U && cft != 0U && cft < kCftFirstPeriod) {
-    out->val = value;
+    ASSIGN_OR_RETURN(out->val, require_finite(value));
     if (cft >= kCftDateBase) {
-      out->max_val = value_max;
+      ASSIGN_OR_RETURN(out->max_val, require_finite(value_max));
     }
   }
   return Expected<void, Error>::Ok();

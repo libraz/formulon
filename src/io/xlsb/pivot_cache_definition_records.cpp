@@ -232,7 +232,7 @@ Expected<void, Error> DecodeHeader(ByteSpan p, pcd::Document* doc) {
   const bool save_data = (doc->flags & pcd::kCacheSaveData) != 0U;
   const bool invalid = (doc->flags & pcd::kCacheInvalid) != 0U;
   ASSIGN_OR_RETURN(doc->missing_items_limit, read_u32(p));
-  ASSIGN_OR_RETURN(doc->refreshed_date, read_double(p));
+  ASSIGN_OR_RETURN(doc->refreshed_date, read_finite_double(p));
   ASSIGN_OR_RETURN(const std::uint8_t presence, read_u8(p));
   // A cache saved without its data names no records relationship; Excel's saves of one all carry a refreshedBy. An
   // invalid cache names its records here (a save that stopped at an unreadable record), in richInfo, or nowhere.
@@ -313,7 +313,7 @@ Expected<pcd::ItemRun, Error> DecodeRun(ByteSpan p) {
       run.type = pcd::RunType::kNumbers;
       run.numbers.reserve(count);
       for (std::uint32_t i = 0; i < count; ++i) {
-        ASSIGN_OR_RETURN(const double value, read_double(p));
+        ASSIGN_OR_RETURN(const double value, read_finite_double(p));
         run.numbers.push_back(value);
       }
       break;
@@ -352,7 +352,7 @@ Expected<pcd::Item, Error> DecodeItem(const XlsbRecord& rec) {
     }
     case kPCDINumber: {
       item.type = pcd::ItemType::kNumber;
-      ASSIGN_OR_RETURN(item.number, read_double(p));
+      ASSIGN_OR_RETURN(item.number, read_finite_double(p));
       RETURN_IF_ERROR(ExpectConsumed(p, rec.type));
       break;
     }
@@ -369,7 +369,7 @@ Expected<pcd::Item, Error> DecodeItem(const XlsbRecord& rec) {
     }
     case kPCDIANumber: {
       item.type = pcd::ItemType::kAttributedNumber;
-      ASSIGN_OR_RETURN(item.number, read_double(p));
+      ASSIGN_OR_RETURN(item.number, read_finite_double(p));
       ASSIGN_OR_RETURN(item.attributes, ReadItemAttributes(p, rec.type));
       break;
     }
@@ -415,8 +415,8 @@ Expected<pcd::ItemTable, Error> DecodeItemTable(Records& recs) {
   }
   ASSIGN_OR_RETURN(const std::uint32_t count, read_u32(p));
   if ((table.flags & pcd::kAtblMinMax) != 0) {
-    ASSIGN_OR_RETURN(table.min, read_double(p));
-    ASSIGN_OR_RETURN(table.max, read_double(p));
+    ASSIGN_OR_RETURN(table.min, read_finite_double(p));
+    ASSIGN_OR_RETURN(table.max, read_finite_double(p));
   }
   RETURN_IF_ERROR(ExpectConsumed(p, kBeginPCDFAtbl));
 

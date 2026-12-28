@@ -207,7 +207,7 @@ Expected<RecordCell, Error> DecodeCell(ByteSpan& cursor, CellKind field) {
       break;
     }
     case CellKind::kNumber: {
-      ASSIGN_OR_RETURN(cell.number, read_double(cursor));
+      ASSIGN_OR_RETURN(cell.number, read_finite_double(cursor));
       break;
     }
     case CellKind::kNumberMixedFraction:

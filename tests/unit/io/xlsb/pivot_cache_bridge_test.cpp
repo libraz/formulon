@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,16 +17,23 @@
 #include "io/xlsb/pivot_cache_definition_records.h"
 #include "io/xlsb/pivot_calc_item_records.h"
 #include "io/xlsb/pivot_part_plan.h"
+#include "io/xlsb/pivot_records_common.h"
+#include "io/xlsb/reader.h"
+#include "io/xlsb/record.h"
+#include "io/xlsb/record_writer.h"
+#include "io/xlsb/writer.h"
 #include "io/xsd_double.h"
 #include "io/zip_reader.h"
 #include "pivot/field_grouping.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_formula_host.h"
 #include "pivot_twin_corpus.h"
+#include "utils/error.h"
 #include "utils/resource_budget.h"
 #include "value.h"
 #include "workbook.h"
 #include "xlsb_twin_compare.h"
+#include "zip_repack_helpers.h"
 
 namespace formulon {
 namespace io {
@@ -1000,6 +1009,84 @@ TEST(XlsbPivotCacheBridge, WritesACacheReadWithoutARefreshedDateAsZero) {
   ASSERT_TRUE(doc.has_value()) << doc.error().message;
   EXPECT_EQ(doc.value().refreshed_date, 0.0);
   EXPECT_FALSE(doc.value().refreshed_by.has_value());
+}
+
+/// `part` with the double at `at` of every `type` record (each `size` bytes long, when `size` is non-zero) set to
+/// `value`; `*patched` counts the records changed.
+std::vector<std::uint8_t> WithDouble(const std::vector<std::uint8_t>& part, std::uint16_t type, std::size_t at,
+                                     double value, std::size_t size, std::size_t* patched) {
+  std::vector<std::uint8_t> out;
+  for (const FramedRecord& rec : split_records(part)) {
+    std::vector<std::uint8_t> payload(rec.payload.data, rec.payload.data + rec.payload.size);
+    if (rec.type == type && payload.size() >= at + sizeof(double) && (size == 0U || payload.size() == size)) {
+      std::memcpy(payload.data() + at, &value, sizeof(double));
+      ++*patched;
+    }
+    emit_record(out, rec.type, ByteSpan{payload.data(), payload.size()});
+  }
+  return out;
+}
+
+// A cache number Excel never saves (NaN or an infinity) takes the path of any other unsampled cache state.
+TEST(XlsbPivotCacheBridge, NonFiniteCacheNumbersAreOutsideTheModel) {
+  const double kNaN = std::numeric_limits<double>::quiet_NaN();
+  const double kInf = std::numeric_limits<double>::infinity();
+  const auto expect_refused = [](const CacheCase& c, const std::vector<std::uint8_t>& definition,
+                                 const std::vector<std::uint8_t>& records) {
+    auto read = pivot_cache_from_xlsb(SpanOf(definition), SpanOf(records), c.date1904);
+    ASSERT_FALSE(read.has_value());
+    EXPECT_EQ(read.error().code, FormulonErrorCode::kIoXlsbUnknownRecord) << read.error().message;
+  };
+  const CacheCase sum = Cases(Fixture("A5_C9__sum")).front();
+  FromXlsb(sum);
+  for (const double bad : {kNaN, kInf}) {
+    std::size_t patched = 0;
+    expect_refused(sum, WithDouble(sum.definition, pivot_records::kPCDINumber, 0U, bad, 0U, &patched), sum.records);
+    EXPECT_GE(patched, 1U);
+    patched = 0;
+    // BrtBeginPCDFAtbl: flags, count, then min and max.
+    expect_refused(sum, WithDouble(sum.definition, pivot_records::kBeginPCDFAtbl, 6U, bad, 22U, &patched), sum.records);
+    EXPECT_GE(patched, 1U);
+    patched = 0;
+    // A fixed row of four shared indexes, then the inline number.
+    const std::vector<std::uint8_t> records =
+        WithDouble(sum.records, pivot_records::kPCRRecord, 16U, bad, 24U, &patched);
+    EXPECT_GE(patched, 1U);
+    expect_refused(sum, sum.definition, records);
+    auto kept = pivot_cache_keeping_unread_records(SpanOf(sum.definition), SpanOf(records), sum.date1904);
+    ASSERT_TRUE(kept.has_value()) << kept.error().message;
+    EXPECT_TRUE(kept.value().records_invalid());
+  }
+  const CacheCase days = Cases(Fixture("pivot_days_end")).front();
+  FromXlsb(days);
+  for (const std::size_t at : {2U, 10U, 18U}) {
+    std::size_t patched = 0;
+    expect_refused(days, WithDouble(days.definition, pivot_records::kBeginPCDFGRange, at, kNaN, 26U, &patched),
+                   days.records);
+    EXPECT_EQ(patched, 1U) << at;
+  }
+}
+
+// The workbook holding such a cache loads with the cache unmodelled and saves a package it loads again.
+TEST(XlsbPivotCacheBridge, ACacheWithANaNNumberLoadsUnmodelledAndResaves) {
+  const std::string path = Fixture("A5_C9__sum");
+  const std::vector<std::uint8_t> package = ReadFixtureFile(path);
+  auto baseline = read_xlsb(SpanOf(package));
+  ASSERT_TRUE(baseline.has_value()) << baseline.error().message;
+  ASSERT_FALSE(baseline.value().workbook.pivot_caches().empty());
+  const std::string name = "xl/pivotCache/pivotCacheDefinition1.bin";
+  std::size_t patched = 0;
+  const std::vector<std::uint8_t> definition = WithDouble(ZipEntry(package, name), pivot_records::kPCDINumber, 0U,
+                                                          std::numeric_limits<double>::quiet_NaN(), 0U, &patched);
+  ASSERT_GE(patched, 1U);
+  auto loaded = read_xlsb(SpanOf(RepackWithEntries(package, {{name, definition}})));
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  EXPECT_EQ(loaded.value().workbook.pivot_caches().size(), baseline.value().workbook.pivot_caches().size() - 1U);
+  EXPECT_GT(loaded.value().skipped_feature_count, baseline.value().skipped_feature_count);
+  auto saved = write_xlsb(loaded.value().workbook);
+  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  auto reloaded = read_xlsb(SpanOf(saved.value()));
+  ASSERT_TRUE(reloaded.has_value()) << reloaded.error().message;
 }
 
 }  // namespace

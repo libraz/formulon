@@ -2,9 +2,12 @@
 // filter with no icon
 // (tests/fixtures/excel/afilter), read into the model and written back.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,10 +22,13 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "sheet.h"
+#include "utils/error.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
+#include "zip_repack_helpers.h"
 
 #ifndef FORMULON_FIXTURES_DIR
 #error "FORMULON_FIXTURES_DIR must be defined by the build"
@@ -506,6 +512,97 @@ TEST(XlsbAutoFilterForms, IconFilterSetWithANilIconReadsAsNoIcon) {
   auto begin = read_record(cursor);
   ASSERT_TRUE(static_cast<bool>(begin));
   EXPECT_FALSE(static_cast<bool>(read_auto_filter_block(cursor, begin.value().payload)));
+}
+
+void PutDouble(Bytes& payload, std::size_t at, double value) {
+  ASSERT_LE(at + sizeof(double), payload.size());
+  std::memcpy(payload.data() + at, &value, sizeof(double));
+}
+
+// A criterion number Excel never saves (NaN or an infinity) takes the path of any record outside the model.
+TEST(XlsbAutoFilterForms, NonFiniteCriterionNumbersAreOutsideTheModel) {
+  AutoFilter filter = ExcelFilter("cal_none");
+  filter.columns[0].kind = FilterKind::kTop10;
+  filter.columns[0].top10.val = 10.0;
+  filter.columns[0].top10.filter_val = 3.0;
+  const Records top10 = Written(filter);
+  filter.columns[0].kind = FilterKind::kDynamic;
+  filter.columns[0].dynamic.type = DynamicFilterType::kAboveAverage;
+  filter.columns[0].dynamic.val = 2.0;
+  const Records dynamic = Written(filter);
+  filter.columns[0].dynamic.type = DynamicFilterType::kTomorrow;
+  filter.columns[0].dynamic.val = 45000.0;
+  filter.columns[0].dynamic.max_val = 45001.0;
+  const Records dated = Written(filter);
+  const struct {
+    const Records* block;
+    std::uint16_t type;
+    std::size_t at;
+  } kCases[] = {{&top10, kBrtTop10Filter, 1U},
+                {&top10, kBrtTop10Filter, 9U},
+                {&dynamic, kBrtDynamicFilter, 5U},
+                {&dated, kBrtDynamicFilter, 5U},
+                {&dated, kBrtDynamicFilter, 13U}};
+  for (const auto& c : kCases) {
+    SCOPED_TRACE(std::to_string(c.type) + " at " + std::to_string(c.at));
+    ReadBlock(Stream(*c.block));
+    for (const double bad : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+      Records block = *c.block;
+      for (auto& rec : block) {
+        if (rec.first == c.type) {
+          PutDouble(rec.second, c.at, bad);
+        }
+      }
+      const Bytes stream = Stream(block);
+      ByteSpan cursor{stream.data(), stream.size()};
+      auto begin = read_record(cursor);
+      ASSERT_TRUE(static_cast<bool>(begin));
+      auto read = read_auto_filter_block(cursor, begin.value().payload);
+      ASSERT_FALSE(static_cast<bool>(read));
+      EXPECT_EQ(read.error().code, FormulonErrorCode::kIoXlsbUnknownRecord);
+    }
+  }
+}
+
+// A sheet AutoFilter holding one is kept as stored and saved back with its bits.
+TEST(XlsbAutoFilterForms, SheetFilterWithANaNCriterionIsKeptAsStored) {
+  const Bytes package = ReadFile("and_number_blank.xlsb");
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
+  auto part = zip.read_entry("xl/worksheets/sheet1.bin");
+  ASSERT_TRUE(static_cast<bool>(part));
+  Bytes stream;
+  std::size_t patched = 0;
+  for (const FramedRecord& rec : split_records(part.value())) {
+    Bytes payload(rec.payload.data, rec.payload.data + rec.payload.size);
+    if (rec.type == kBrtCustomFilter && !payload.empty() && payload[0] == 0x04U) {
+      PutDouble(payload, 2U, std::numeric_limits<double>::quiet_NaN());
+      ++patched;
+    }
+    emit_record(stream, rec.type, ByteSpan{payload.data(), payload.size()});
+  }
+  ASSERT_EQ(patched, 1U);
+  const Bytes source = RepackWithEntries(package, {{"xl/worksheets/sheet1.bin", stream}});
+  auto loaded = read_xlsb(SpanOf(source));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_EQ(loaded.value().workbook.sheet(0).auto_filter(), nullptr);
+  auto saved = write_xlsb(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto reloaded = read_xlsb(SpanOf(saved.value()));
+  ASSERT_TRUE(static_cast<bool>(reloaded)) << reloaded.error().message;
+  ZipReader resaved;
+  ASSERT_TRUE(static_cast<bool>(resaved.open(SpanOf(saved.value()))));
+  auto sheet = resaved.read_entry("xl/worksheets/sheet1.bin");
+  ASSERT_TRUE(static_cast<bool>(sheet));
+  std::size_t kept = 0;
+  for (const FramedRecord& rec : split_records(sheet.value())) {
+    double number = 0.0;
+    if (rec.type == kBrtCustomFilter && rec.payload.size >= 10U && rec.payload.data[0] == 0x04U) {
+      std::memcpy(&number, rec.payload.data + 2, sizeof(double));
+      kept += std::isnan(number) ? 1U : 0U;
+    }
+  }
+  EXPECT_EQ(kept, 1U);
 }
 
 }  // namespace

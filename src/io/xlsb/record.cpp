@@ -5,6 +5,7 @@
 #include "io/xlsb/record.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -101,6 +102,18 @@ Expected<double, Error> read_double(ByteSpan& cursor) {
   cursor.data += sizeof(double);
   cursor.size -= sizeof(double);
   return value;
+}
+
+Expected<double, Error> require_finite(double value) {
+  if (!std::isfinite(value)) {
+    return make_error(FormulonErrorCode::kIoXlsbUnknownRecord, "xlsb number is not finite", "context=xlsb.record");
+  }
+  return value;
+}
+
+Expected<double, Error> read_finite_double(ByteSpan& cursor) {
+  ASSIGN_OR_RETURN(const double value, read_double(cursor));
+  return require_finite(value);
 }
 
 void append_utf16le_as_utf8(const std::uint8_t* data, std::uint32_t units, std::string* out) {

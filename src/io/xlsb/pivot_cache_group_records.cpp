@@ -121,9 +121,10 @@ Expected<FieldGroup, Error> decode_field_group(const std::vector<RawRecord>& rec
     RangeGroup range;
     range.group_by = rec.payload[0];
     range.flags = rec.payload[1];
-    range.start = load_f64(rec.payload.data() + 2);
-    range.end = load_f64(rec.payload.data() + 10);
-    range.interval = load_f64(rec.payload.data() + 18);
+    ByteSpan bounds{rec.payload.data() + 2, kRangeSize - 2U};
+    ASSIGN_OR_RETURN(range.start, read_finite_double(bounds));
+    ASSIGN_OR_RETURN(range.end, read_finite_double(bounds));
+    ASSIGN_OR_RETURN(range.interval, read_finite_double(bounds));
     RETURN_IF_ERROR(pivot_records::take_end(kBlock, records, pos, pivot_records::kEndPCDFGRange));
     group.range = range;
   } else if (pivot_records::at(records, *pos, pivot_records::kBeginPCDFGDiscrete)) {

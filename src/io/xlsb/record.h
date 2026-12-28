@@ -286,6 +286,14 @@ inline bool in_grid(const MergeRange& r) {
 /// Reads a little-endian IEEE 754 64-bit double; advances `cursor`.
 Expected<double, Error> read_double(ByteSpan& cursor);
 
+/// A stored number that feeds computation or layout. NaN and the infinities are a state Excel does not save: they
+/// fail with kIoXlsbUnknownRecord, so the part takes the reader's path for any other unsampled record and its bytes
+/// are kept. A stored number nothing computes with keeps its bits and does not come here.
+Expected<double, Error> require_finite(double value);
+
+/// `read_double` checked by `require_finite`, for a field that is always used.
+Expected<double, Error> read_finite_double(ByteSpan& cursor);
+
 /// Appends `units` UTF-16LE code units at `data` (which must hold `units * 2`
 /// bytes) to `*out` as UTF-8. Surrogate pairs are joined; a lone surrogate
 /// passes through as its own code point.
