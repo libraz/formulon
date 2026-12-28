@@ -1540,7 +1540,8 @@ TEST(PivotLayoutCellItemPath, GrandTotalStripCellsNameTheirDataFieldWithValuesOn
 // ---------------------------------------------------------------------------
 
 // Outer items that draw the same text: the number 1 and the text "1", or two
-// times of one day under a short-date format. Each has inner items A and B.
+// times of one day half a minute apart, both shown to the minute under a
+// short-date field. Each has inner items A and B.
 PivotCache build_same_text_cache(bool dates) {
   PivotCache cache;
   cache.set_cache_id(kCacheId);
@@ -1550,7 +1551,7 @@ PivotCache build_same_text_cache(bool dates) {
   std::vector<Value> outer;
   if (dates) {
     cache.mutable_fields()[0].num_fmt_id = 14;
-    outer = {Value::number(45306.375), Value::number(45306.625)};
+    outer = {Value::number(45306.375), Value::number(45306.375 + 30.0 / 86400.0)};
   } else {
     outer = {Value::number(1.0), owned_text(cache, "1")};
   }

@@ -611,26 +611,75 @@ TEST(PivotEvaluator, UngroupedDateItemsAreLabelledInTheFieldNumberFormat) {
 
 TEST(PivotEvaluator, CustomItemNumberFormatResolvesThroughTheWorkbookStyles) {
   PivotCache cache = build_two_field_cache();
-  // An item with a time of day: a whole day of a date field shows short date instead.
-  push_record(cache, date_time::serial_from_ymd(2024, 1U, 15U) + 0.5, 100.0);
+  const double day = date_time::serial_from_ymd(2024, 1U, 15U);
+  push_record(cache, day, 100.0);
+  push_record(cache, day + 0.625, 200.0);
   cache.mutable_fields()[0].num_fmt_id = 164U;
   PivotTable table = build_date_table();
   StylesTable styles;
   styles.num_fmt_strings.push_back("yyyy-mm-dd");
   styles.num_fmts.push_back(NumFmtRecord{164U, 0U});
+  PivotLayoutOptions options;
+  options.profile = mac_365_ja_jp_profile();
 
+  // The custom code reads as date-only: a whole day shows short date, an item with a time date-time.
   PivotFilterEnv env;
   env.styles = &styles;
-  auto r_or = evaluate(table, cache, PivotLayoutOptions{}, env);
+  auto r_or = evaluate(table, cache, options, env);
   ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
-  ASSERT_EQ(r_or.value().rows.size(), 1U);
-  EXPECT_EQ(r_or.value().rows[0].label, "2024-01-15");
-  EXPECT_EQ(r_or.value().rows[0].number_format, "yyyy-mm-dd");
+  ASSERT_EQ(r_or.value().rows.size(), 2U);
+  EXPECT_EQ(r_or.value().rows[0].label, "2024/1/15");
+  EXPECT_EQ(r_or.value().rows[0].number_format, "yyyy/m/d");
+  EXPECT_EQ(r_or.value().rows[1].label, "2024/1/15 15:00");
 
-  // Without the styles the custom id has no code and the item stays General.
-  auto bare_or = evaluate(table, cache);
+  // Without the styles the custom id has no code and the items stay General.
+  auto bare_or = evaluate(table, cache, options);
   ASSERT_TRUE(static_cast<bool>(bare_or)) << bare_or.error().message;
-  EXPECT_EQ(bare_or.value().rows[0].label, "45306.5");
+  ASSERT_EQ(bare_or.value().rows.size(), 2U);
+  EXPECT_EQ(bare_or.value().rows[0].label, "45306");
+  EXPECT_EQ(bare_or.value().rows[1].label, "45306.625");
+}
+
+// Under any date-only code, built-in or custom, a whole day shows short date and an item with a time date-time.
+TEST(PivotEvaluator, DateOnlyCodeShowsAWholeDayAsShortDateAndATimedItemAsDateTime) {
+  struct Case {
+    std::uint32_t num_fmt_id;
+    const char* custom_code;
+    double first;
+    double second;
+    const char* first_label;
+    const char* second_label;
+  };
+  const Case cases[] = {
+      {15U, nullptr, 45306.0, 45306.625, "2024/1/15", "2024/1/15 15:00"},
+      {16U, nullptr, 45306.0, 45306.625, "2024/1/15", "2024/1/15 15:00"},
+      {17U, nullptr, 45306.0, 45306.625, "2024/1/15", "2024/1/15 15:00"},
+      {176U, "yyyy-mm-dd", 45306.0, 45306.625, "2024/1/15", "2024/1/15 15:00"},
+      {176U, "yyyy\"\xE5\xB9\xB4\"m\"\xE6\x9C\x88\"d\"\xE6\x97\xA5\"", 45306.0, 45306.625, "2024/1/15",
+       "2024/1/15 15:00"},
+      {15U, nullptr, 45306.375, 45306.625, "2024/1/15 9:00", "2024/1/15 15:00"},
+      {16U, nullptr, 45306.375, 45306.625, "2024/1/15 9:00", "2024/1/15 15:00"},
+  };
+  PivotLayoutOptions options;
+  options.profile = mac_365_ja_jp_profile();
+  for (const Case& c : cases) {
+    PivotCache cache = build_two_field_cache();
+    push_record(cache, c.first, 1.0);
+    push_record(cache, c.second, 2.0);
+    cache.mutable_fields()[0].num_fmt_id = c.num_fmt_id;
+    StylesTable styles;
+    if (c.custom_code != nullptr) {
+      styles.num_fmt_strings.push_back(c.custom_code);
+      styles.num_fmts.push_back(NumFmtRecord{static_cast<std::uint16_t>(c.num_fmt_id), 0U});
+    }
+    PivotFilterEnv env;
+    env.styles = &styles;
+    auto r_or = evaluate(build_date_table(), cache, options, env);
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    ASSERT_EQ(r_or.value().rows.size(), 2U) << c.num_fmt_id;
+    EXPECT_EQ(r_or.value().rows[0].label, c.first_label) << c.num_fmt_id << ' ' << c.first;
+    EXPECT_EQ(r_or.value().rows[1].label, c.second_label) << c.num_fmt_id << ' ' << c.second;
+  }
 }
 
 TEST(PivotEvaluator, CacheFieldFormatLabelsDateAndTimeItemsOnly) {
