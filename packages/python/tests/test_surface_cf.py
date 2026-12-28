@@ -453,13 +453,13 @@ class ConditionalFormatTests(unittest.TestCase):
             with self.assertRaises(InvalidArgumentError) as add:
                 ws.add_cf_rule(CfColorScaleRuleInput(ranges="A1:A3", color_scale=CfColorScaleInput(cfvos, colors[:1])))
             self.assertIn("rule.color_scale must hold as many thresholds as colors", add.exception.message)
-            self.assertEqual(add.exception.context, "thresholds=2 colors=1")
+            self.assertEqual(add.exception.context, "rule.color_scale.thresholds=[] count=2 colors=1")
             self.assertEqual(ws.list_cf_rules(), [])
             ws.add_cf_rule(CfColorScaleRuleInput(ranges="A1:A3", color_scale=CfColorScaleInput(cfvos, colors)))
             before = ws.list_cf_rules()
             with self.assertRaises(InvalidArgumentError) as update:
                 ws.update_cf_rule(0, color_scale={"colors": colors + [_rgb(0, 0, 255)]})
-            self.assertEqual(update.exception.context, "thresholds=2 colors=3")
+            self.assertEqual(update.exception.context, "color_scale.thresholds=[] count=2 colors=3")
             self.assertEqual(ws.list_cf_rules(), before)
 
     def test_update_color_scale_patch_keeps_the_omitted_key(self) -> None:

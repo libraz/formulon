@@ -3,7 +3,6 @@
 // number-format patch into every XF a selection resolves to and remaps the selection onto the results.
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -26,6 +25,7 @@ using formulon::c_api::parts::add_num_fmt_code;
 using formulon::c_api::parts::border_key;
 using formulon::c_api::parts::check_color;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_font_size_pt;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_patch_ops;
@@ -150,8 +150,8 @@ fm_status_t validate_font(const fm_font_patch_t& p) {
     }
   }
   if (patch_op_is_set(p.size_pt_op)) {
-    if (!std::isfinite(p.size_pt)) {
-      return invalid_argument("font.size_pt must be finite");
+    if (auto rc = check_finite(p.size_pt, "font.size_pt"); rc != 0) {
+      return rc;
     }
     if (auto rc = check_font_size_pt(p.size_pt, "font"); rc != 0) {
       return rc;

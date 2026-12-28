@@ -41,6 +41,7 @@ using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
+using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -230,7 +231,7 @@ extern "C" fm_status_t fm_sheet_add_threaded_comment(fm_workbook_t* wb, size_t s
   if (comment->parent_id != nullptr) {
     const auto& list = wb->workbook().sheet(sheet_index).threaded_comments();
     if (formulon::find_threaded_comment(list, comment->parent_id) == list.size()) {
-      return not_found("no threaded comment has that id", "parent_id=" + std::string(comment->parent_id));
+      return not_found("no threaded comment has that id", quoted_context("parent_id", comment->parent_id));
     }
   }
   model.id = text_or_empty(comment->id);
@@ -304,10 +305,10 @@ extern "C" fm_status_t fm_sheet_update_threaded_comment(fm_workbook_t* wb, size_
   const auto& comments = book.sheet(sheet_index).threaded_comments();
   const std::size_t index = formulon::find_threaded_comment(comments, id);
   if (index == comments.size()) {
-    return not_found("no threaded comment has that id", std::string("id=") + id);
+    return not_found("no threaded comment has that id", quoted_context("id", id));
   }
   if (set_done && !comments[index].parent_id.empty()) {
-    return invalid_argument("done must not be set on a reply", std::string("id=") + id);
+    return invalid_argument("done must not be set on a reply", quoted_context("id", id));
   }
   if (set_text || set_mentions) {
     std::string text = set_text ? std::string(patch->text) : comments[index].text;
@@ -343,7 +344,7 @@ extern "C" fm_status_t fm_sheet_remove_threaded_comment(fm_workbook_t* wb, size_
   }
   const auto& comments = wb->workbook().sheet(sheet_index).threaded_comments();
   if (formulon::find_threaded_comment(comments, id) == comments.size()) {
-    return not_found("no threaded comment has that id", std::string("id=") + id);
+    return not_found("no threaded comment has that id", quoted_context("id", id));
   }
   return finish_status(wb->workbook().remove_threaded_comment(sheet_index, id));
 }
@@ -442,7 +443,7 @@ extern "C" fm_status_t fm_workbook_remove_person(fm_workbook_t* wb, const char* 
   const auto& people = wb->workbook().persons();
   if (std::none_of(people.begin(), people.end(),
                    [&](const formulon::Person& p) { return formulon::strings::case_insensitive_eq(p.id, id); })) {
-    return not_found("no person has that id", std::string("id=") + id);
+    return not_found("no person has that id", quoted_context("id", id));
   }
   return finish_status(wb->workbook().remove_person(id));
 }

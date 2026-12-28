@@ -199,6 +199,8 @@ test('an error context quotes what was passed at the member it names', () => {
     const pivot = ws.addPivot({ name: 'P', cacheId: cache.cacheId, anchor: 'E1' });
     const chart = ws.addChart({ type: formulon.ChartPlotType.Bar, range: 'Sheet1!$A$1:$B$2' });
     ws.addCfRule({ type: formulon.CfRuleType.Expression, ranges: 'A1:B2', formula1: 'TRUE' });
+    const other = wb.sheet('Other');
+    const sparklineGroup = other.addSparklineGroup({ sparklines: [{ source: 'Sheet1!A1:B1', location: 'D1' }] });
     const custom = formulon.ValidationType.Custom;
     const { Category, Series } = formulon.ChartAxisKind;
     const cases = [
@@ -220,6 +222,20 @@ test('an error context quotes what was passed at the member it names', () => {
       [() => ws.updateCfRule('nope', { priority: 1 }), 'cfRule="nope"'],
       [() => ws.addChart({ type: formulon.ChartPlotType.Bar, range: 'Nope!A1:B3' }), 'input.range="Nope!A1:B3"'],
       [() => table.update({ range: 'Nope!A1' }), 'patch.range="Nope!A1"'],
+      [() => ws.removeCfRule('nope'), 'cfRule="nope"'],
+      [() => ws.setCfRulePriority('nope', 1), 'cfRule="nope"'],
+      [() => ws.removeValidation('nope'), 'validation="nope"'],
+      [() => ws.updateValidation('nope', { allowBlank: true }), 'validation="nope"'],
+      [() => ws.removeSparklineGroup('nope'), 'sparklineGroup="nope"'],
+      [
+        () => ws.addThreadedComment({ cell: 'A1', parentId: 'nope', personId: 'nope', text: 'x' }),
+        'comment.parentId="nope"',
+      ],
+      // non-finite numbers, empty lists and unknown picture ids
+      [() => ws.setNumber('A1', Number.NaN), 'value=NaN'],
+      [() => ws.addSparklineGroup({ sparklines: [] }), 'spec.sparklines=[] count=0'],
+      [() => other.updateSparklineGroup(sparklineGroup, { sparklines: [] }), 'patch.sparklines=[] count=0'],
+      [() => ws.setValue('G20', new formulon.ExcelPicture(999)), 'value.pictureId=999'],
       // positions past the count
       [() => ws.removeValidation(3), 'validation=3 count=0'],
       [() => ws.removeProtectedRange(3), 'protectedRange=3 count=0'],
@@ -251,13 +267,20 @@ test('an error context quotes what was passed at the member it names', () => {
       [() => ws.updateCfRule(0, { type: formulon.CfRuleType.CellIs }), `patch.type=${formulon.CfRuleType.CellIs}`],
       [() => ws.addChart({ type: formulon.ChartPlotType.Bar, range: 'A1:B3', title: '' }), 'input.title='],
       [() => wb.addPivotCache(0), 'requestedId=0'],
+      // a cache a pivot still references
+      [() => wb.removePivotCache(cache), `cacheId=${cache.cacheId} sheet_index=0`],
+      // value union members
+      [
+        () => formulon.getCollationClasses([{ kind: ValueKind.Number, number: Number.NaN }], 1, 'mac-365-en_US'),
+        'values[0].number=NaN',
+      ],
       // values and rectangles
       [
         () => ws.getValues({ firstRow: 1, firstCol: 0, lastRow: 0, lastCol: 0 }),
         'range.firstRow=1 last_row=0 first_col=0 last_col=0',
       ],
-      [() => ws.setValues(0, 0, [[1, 2], [3]]), 'values[1]= count=1'],
-      [() => ws.setValues(1048575, 0, [[1], [2]]), 'values= row=1048575 col=0 rows=2 cols=1'],
+      [() => ws.setValues(0, 0, [[1, 2], [3]]), 'values[1]=[] count=1'],
+      [() => ws.setValues(1048575, 0, [[1], [2]]), 'values=[] row=1048575 col=0 rows=2 cols=1'],
       [() => ws.setValues('A1', [[1, -Infinity]]), 'values[0][1]=-Infinity'],
       // receiver keys
       [() => table.update({ range: 'Other!A1:B2' }), 'sheet_index=0'],

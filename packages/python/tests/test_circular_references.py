@@ -192,7 +192,7 @@ class CountedEditBatchTests(unittest.TestCase):
             self._expect_error(
                 lambda: self.ws.set_values("D1", [[1], [2, 3]]),
                 StatusCode.INVALID_ARGUMENT,
-                ("values[1]=",),
+                ("values[1]=[]", "count=2"),
             )
             self._expect_error(lambda: self.ws.set_values(-1, 0, [[1]]), StatusCode.INVALID_ARGUMENT)
             self._expect_error(lambda: self.ws.set_values(0, -1, [[1]]), StatusCode.INVALID_ARGUMENT)

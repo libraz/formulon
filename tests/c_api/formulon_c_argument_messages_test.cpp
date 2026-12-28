@@ -2,6 +2,7 @@
 // `<field> <constraint>` shape, and carries no C-only vocabulary.
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -87,7 +88,11 @@ TEST(FormulonCApiArgumentMessages, BindingReachableBodiesLeadWithTheField) {
   sparklines.items_count = 0;
   EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &sparklines), kInvalidArgument);
   EXPECT_EQ(LastError(), "items needs at least one sparkline");
+  EXPECT_STREQ(fm_get_last_error_context(), "items=[] count=0");
   ExpectNoCOnlyVocabulary(LastError());
+  EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &group, items, 0, &group_id), kInvalidArgument);
+  EXPECT_EQ(LastError(), "items needs at least one sparkline");
+  EXPECT_STREQ(fm_get_last_error_context(), "items=[] count=0");
 
   // Bad theme scheme.
   std::size_t script_fonts = 0;
@@ -114,6 +119,15 @@ TEST(FormulonCApiArgumentMessages, BindingReachableBodiesLeadWithTheField) {
   EXPECT_EQ(fm_workbook_update_iterative(wb.handle, &iterative), kInvalidArgument);
   EXPECT_EQ(LastError(), "max_iterations must be in 1..32767");
   ExpectNoCOnlyVocabulary(LastError());
+}
+
+TEST(FormulonCApiArgumentMessages, NonFiniteNumberIsSpelledInTheContext) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  EXPECT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, std::numeric_limits<double>::quiet_NaN()), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_context(), "value=NaN");
+  EXPECT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, -std::numeric_limits<double>::infinity()), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_context(), "value=-Infinity");
 }
 
 TEST(FormulonCApiArgumentMessages, SheetIndexNamesTheFieldAndTheSheetCount) {

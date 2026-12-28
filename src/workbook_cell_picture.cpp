@@ -192,8 +192,8 @@ Expected<void, Error> Workbook::place_picture_value(std::size_t sheet, std::uint
                                                     std::uint32_t picture_id) {
   const PictureEntry* entry = picture_entry(picture_id);
   if (entry == nullptr) {
-    return make_error(FormulonErrorCode::kNotFound, "picture id names no picture of this workbook",
-                      "picture_id=" + std::to_string(picture_id));
+    return make_error(FormulonErrorCode::kNotFound, "value.picture_id names no picture of this workbook",
+                      "value.picture_id=" + std::to_string(picture_id));
   }
   RETURN_IF_ERROR(detail::check_cell_writable(sheets_, sheet, row, col));
   put_cell_value(sheet, row, col, Value::picture(PicturePayload{picture_id, entry->media_id}, kPlacedPictureOrigin));

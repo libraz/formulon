@@ -54,6 +54,20 @@ TEST(FormulonCApiCfMutate, AddCellIsRuleRoundTrips) {
   EXPECT_FALSE(std::string(out.id).empty());
 }
 
+TEST(FormulonCApiCfMutate, AddRuleWithoutRangesNamesTheEmptyList) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t range = {0, 0, 9, 0};
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  rule.type = 1;  // CellIs
+  rule.ranges = &range;
+  rule.range_count = 0;
+  const char* rule_id = nullptr;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_STREQ(fm_get_last_error_message(), "rule.ranges needs at least one range");
+  EXPECT_STREQ(fm_get_last_error_context(), "rule.ranges=[] count=0");
+}
+
 // A `cellIs` rule takes the shared comparison table; each member reaches the
 // model as the operator it names, and reads back as the same member.
 TEST(FormulonCApiCfMutate, CellIsRuleTakesEachComparisonOperatorAsNamed) {
@@ -1091,7 +1105,7 @@ TEST(FormulonCApiCfMutate, UpdateColorScaleNeedsMatchingThresholdAndColorCounts)
   EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, CfRuleIdAt(wb.handle, 0, 0).c_str(), &three_colors),
             FM_STATUS_INVALID_ARGUMENT);
   EXPECT_STREQ(fm_get_last_error_message(), "color_scale must hold as many thresholds as colors");
-  EXPECT_STREQ(fm_get_last_error_context(), "thresholds=2 colors=3");
+  EXPECT_STREQ(fm_get_last_error_context(), "color_scale.thresholds=[] count=2 colors=3");
   EXPECT_EQ(ReadRule(wb, 0).color_scale_count, 2U);
 }
 

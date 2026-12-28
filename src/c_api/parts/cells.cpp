@@ -707,8 +707,9 @@ fm_status_t check_block_cell(fm_workbook_t* wb, size_t sheet_index, uint32_t row
     return rc;
   }
   if (entry.value.kind == FM_VALUE_KIND_PICTURE && wb->workbook().picture_entry(entry.value.u.picture_id) == nullptr) {
-    return not_found("picture id names no picture of this workbook",
-                     "picture_id=" + std::to_string(entry.value.u.picture_id));
+    const std::string picture = at("value.picture_id");
+    return not_found((picture + " names no picture of this workbook").c_str(),
+                     picture + "=" + std::to_string(entry.value.u.picture_id));
   }
   if (entry.date_format < FM_CELL_DATE_FORMAT_NONE || entry.date_format > FM_CELL_DATE_FORMAT_TIME) {
     return invalid_argument((at("date_format") + " is not a cell date format").c_str(),

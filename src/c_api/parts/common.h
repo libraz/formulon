@@ -157,6 +157,12 @@ bool is_valid_error_code(int32_t error);
 // kInvalidArgument binding error "<path> <error> is not an error code" for `error`.
 fm_status_t invalid_error_code(int32_t error, const std::string& path);
 
+// The context naming caller text: `key="value"`, verbatim; an empty `value` is `key=`.
+std::string quoted_context(std::string_view key, std::string_view value);
+
+// A double as a context value: `NaN`, `Infinity`, `-Infinity`, else `fixed_string(value, 6)`.
+std::string context_number(double value);
+
 // kNotFound binding error with the sentence `what`, carrying `context`: a
 // natural key (name, id, cell) that names nothing.
 fm_status_t not_found(const char* what, std::string context = std::string());

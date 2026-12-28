@@ -4090,12 +4090,13 @@ class Workbook(_NoCopy):
         Raises:
           TypeError: when ``value`` is not a cell value (a ``list`` included).
         """
-        from ._sheet import _value_of_input
+        from ._sheet import _require_finite_value, _value_of_input
 
         h = self._require()
         # The date system is read only for a date, so a value of the wrong type is refused before any call.
         date1904 = self.get_date1904() if isinstance(value, (datetime.date, datetime.time)) else False
         value = _value_of_input(value, date1904=date1904)
+        _require_finite_value(value)
         with _ArgScope() as scope:
             value_ptr = scope.alloc(fm_value_t_size)
             text_ptr = scope.out_ptr()

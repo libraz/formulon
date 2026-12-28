@@ -5572,7 +5572,8 @@ const C_RECORD_ROOTS = new Set([
  * `placement` nesting is flattened in every input.
  */
 function recordRooted(where, cPath) {
-  const flat = cPath.replace('.placement.', '.');
+  // The C `placement` nesting and value union `u` are not public members.
+  const flat = cPath.replace('.placement.', '.').replace('.u.', '.');
   const dot = flat.indexOf('.');
   const root = flat.slice(0, Math.max(dot, 0));
   const input = tableEntry(INPUT_KEYS, where);
@@ -5646,10 +5647,14 @@ function publicArgumentPath(where, head) {
 // The two places an error context holds a C path: a `field=<path>` value and a leading `<path>=<value>` key.
 const CONTEXT_FIELD = /^((?:[a-z_]+=[^\s"]+ )*field=)([^\s="]+)/;
 const CONTEXT_KEY = /^(?!field=)[^\s="]+(?==)/;
+// The C keys of an object id, published under the argument's name by a call that takes the object as its ref.
+const CONTEXT_ID_KEY = /^(?:id|group_id)(?==)/;
 
 /** `context` with its C paths spelled as the public paths of `where`; everything else is kept as it is. */
 function relabelContext(context, where) {
   if (typeof context !== 'string') return context;
+  const ref = tableEntry(REF_ARGS, where);
+  if (ref !== undefined && CONTEXT_ID_KEY.test(context)) return context.replace(CONTEXT_ID_KEY, ref[1]);
   const relabel = (path) => publicArgumentPath(where, path) ?? path;
   return context.replace(CONTEXT_FIELD, (_, lead, path) => lead + relabel(path)).replace(CONTEXT_KEY, relabel);
 }
@@ -8634,7 +8639,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           throw new FormulonError(
             StatusCode.InvalidArgument,
             `${label}[${i}] must have ${width} elements`,
-            `${argumentPath(where, 2)}[${i}]= count=${line.length}`,
+            `${argumentPath(where, 2)}[${i}]=[] count=${line.length}`,
           );
         }
         const cells = [];
@@ -8651,7 +8656,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
           `${label} reaches past the last row or column`,
-          `${argumentPath(where, 2)}= row=${row} col=${col} rows=${grid.length} cols=${width}`,
+          `${argumentPath(where, 2)}=[] row=${row} col=${col} rows=${grid.length} cols=${width}`,
         );
       }
       const raw = rawOf(this.#workbook);

@@ -1291,9 +1291,9 @@ TEST(FormulonCApiSparklines, ErrorContextNamesTheParameter) {
   EXPECT_TRUE(context_has("sparkline_index=4"));
   const fm_sparkline_group_patch_t keep = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
   EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, "5", &keep), FM_STATUS_NOT_FOUND);
-  EXPECT_TRUE(context_has("group_id=5"));
+  EXPECT_TRUE(context_has("group_id=\"5\""));
   EXPECT_EQ(fm_sheet_remove_sparkline_group(wb.handle, 0, "6"), FM_STATUS_NOT_FOUND);
-  EXPECT_TRUE(context_has("group_id=6"));
+  EXPECT_TRUE(context_has("group_id=\"6\""));
 }
 
 std::string SavedSheetXml(fm_workbook_t* wb) {

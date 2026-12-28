@@ -40,6 +40,7 @@ using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::ordinal_of;
+using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::token_of;
@@ -77,7 +78,7 @@ fm_status_t check_replacement_keeps_users(const formulon::Workbook& book, std::s
     const char* const needs =
         table ? "; the new style must apply to tables" : "; the new style must apply to PivotTables";
     const std::string context =
-        "name=\"" + next.name + "\"" + (table ? " kind=table" : " kind=pivot") + " users=" + std::to_string(users);
+        quoted_context("name", next.name) + (table ? " kind=table" : " kind=pivot") + " users=" + std::to_string(users);
     const bool listed_user = users > (default_uses ? 1U : 0U);
     const std::string message =
         listed_user
@@ -201,7 +202,7 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
     return invalid_argument("style.name must not be empty", "style.name=");
   }
   if (is_builtin_style_name(name)) {
-    return invalid_argument("style.name must not be a built-in style name", "name=\"" + std::string(name) + "\"");
+    return invalid_argument("style.name must not be a built-in style name", quoted_context("name", name));
   }
   if (auto rc = check_tristate(style->pivot, "style.pivot"); rc != 0) {
     return rc;
@@ -266,7 +267,7 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
                return formulon::sheet_names::write_collides(other.name, next.name);
              })) {
     return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use",
-                             "name=\"" + next.name + "\"");
+                             quoted_context("name", next.name));
   } else {
     section.styles.push_back(std::move(next));
   }

@@ -30,6 +30,8 @@ from ._status import StatusCode
 
 # C field names a record publishes under another name; the generated table lists the others.
 _C_FIELD_RENAMES = _handle_tables.C_FIELD_NAMES
+# The C keys of an object id, published under the argument's name by a call that takes the object as its ref.
+_C_ID_KEYS = frozenset(("id", "group_id"))
 _PATH_TOKEN = re.compile(r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])*")
 _IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*")
 # The two places an error context holds a C path: a ``field=<path>`` value and a leading ``<path>=<value>`` key.
@@ -77,7 +79,7 @@ def _relabel_engine_error(error: FormulonError) -> FormulonError:
     public = _public_argument_path(path, names, frame.f_locals) if rest else None
     error.message = f"{label} {public} {rest}" if public is not None else f"{label} {error.message}"
     error.args = (error.message,)
-    error.context = _relabel_context(error.context, names, frame.f_locals)
+    error.context = _relabel_context(error.context, label, names, frame.f_locals)
     return error
 
 
@@ -86,8 +88,16 @@ def _public_argument_path(path: str, names: Sequence[str], frame_locals: Dict[st
     return _public_path(path, names, frame_locals) if _PATH_TOKEN.fullmatch(path) else None
 
 
-def _relabel_context(context: str, names: Sequence[str], frame_locals: Dict[str, Any]) -> str:
-    """``context`` with its C paths spelled as public paths; everything else is kept as it is."""
+def _relabel_context(context: str, label: str, names: Sequence[str], frame_locals: Dict[str, Any]) -> str:
+    """``context`` with its C paths spelled as public paths; everything else is kept as it is.
+
+    A leading object-id key of a call with a ref argument (``REF_ARGS``) takes that argument's name.
+    """
+    ref = _handle_tables.REF_ARGS.get(label)
+    if ref is not None:
+        key, separator, rest = context.partition("=")
+        if separator and key in _C_ID_KEYS:
+            return f"{ref[1]}={rest}"
 
     def relabel(path: str) -> str:
         public = _public_argument_path(path, names, frame_locals)
@@ -99,8 +109,8 @@ def _relabel_context(context: str, names: Sequence[str], frame_locals: Dict[str,
 
 def _public_path(path: str, names: Sequence[str], frame_locals: Dict[str, Any]) -> Optional[str]:
     """The public spelling of C path ``path`` rooted at the argument it names, or ``None`` when it names none."""
-    # The C `placement` nesting is flattened in every input.
-    path = path.replace(".placement.", ".", 1)
+    # The C `placement` nesting and value union `u` are not public members.
+    path = path.replace(".placement.", ".", 1).replace(".u.", ".", 1)
     renamed = _IDENTIFIER.sub(lambda m: _C_FIELD_RENAMES.get(m.group(0), m.group(0)), path)
     c_root = _IDENTIFIER.match(path).group(0)  # type: ignore[union-attr]
     root = _IDENTIFIER.match(renamed).group(0)  # type: ignore[union-attr]

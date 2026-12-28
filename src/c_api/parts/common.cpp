@@ -455,7 +455,7 @@ fm_status_t check_profile_id(const char* profile_id, const std::string& path, fo
   if (formulon::parse_excel_profile_id(profile_id, out)) {
     return 0;
   }
-  return invalid_argument((path + " is not a profile id").c_str(), path + "=" + profile_id);
+  return invalid_argument((path + " is not a profile id").c_str(), quoted_context(path, profile_id));
 }
 
 namespace {
@@ -486,7 +486,8 @@ fm_status_t check_sheet_rect(const fm_cell_rect_t& rect, const std::string& path
 
 fm_status_t check_rect_list(const fm_cell_rect_t* ranges, std::size_t range_count, const std::string& path) {
   if (range_count == 0U) {
-    return invalid_argument((member_path(path, "range_count") + " must be at least 1").c_str(), "range_count=0");
+    const std::string list = member_path(path, "ranges");
+    return invalid_argument((list + " needs at least one range").c_str(), list + "=[] count=0");
   }
   if (ranges == nullptr) {
     return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer,
@@ -596,12 +597,33 @@ fm_status_t check_column_index(std::uint32_t col) {
                           "col=" + std::to_string(col) + " last_col=" + std::to_string(formulon::Sheet::kMaxCols - 1U));
 }
 
+std::string quoted_context(std::string_view key, std::string_view value) {
+  std::string out(key);
+  out += '=';
+  if (!value.empty()) {
+    out += '"';
+    out.append(value);
+    out += '"';
+  }
+  return out;
+}
+
+std::string context_number(double value) {
+  if (std::isnan(value)) {
+    return "NaN";
+  }
+  if (std::isinf(value)) {
+    return value > 0.0 ? "Infinity" : "-Infinity";
+  }
+  return formulon::fixed_string(value, 6);
+}
+
 fm_status_t check_finite_non_negative(double value, const char* field) {
   if (std::isfinite(value) && value >= 0.0) {
     return 0;
   }
   return invalid_argument((std::string(field) + " must be finite and not negative").c_str(),
-                          std::string(field) + "=" + formulon::fixed_string(value, 6));
+                          std::string(field) + "=" + context_number(value));
 }
 
 fm_status_t check_finite(double value, const char* field) {
@@ -609,7 +631,7 @@ fm_status_t check_finite(double value, const char* field) {
     return 0;
   }
   return invalid_argument((std::string(field) + " must be finite").c_str(),
-                          std::string(field) + "=" + formulon::fixed_string(value, 6));
+                          std::string(field) + "=" + context_number(value));
 }
 
 fm_status_t check_top_amount(double* amount, const TopAmountBounds& bounds, std::optional<double> held,

@@ -9,6 +9,7 @@
 #include "utils/date_time.h"
 
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::context_number;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
 
@@ -60,7 +61,7 @@ extern "C" fm_status_t fm_convert_serial_to_civil(double serial, int32_t date190
   const bool is_1904 = date1904 != 0;
   const double max_serial = formulon::date_time::max_date_serial(is_1904);
   if (!std::isfinite(serial) || serial < (is_1904 ? 0.0 : 1.0) || serial >= max_serial + 1.0) {
-    return invalid_argument("serial out of range");
+    return invalid_argument("serial out of range", "serial=" + context_number(serial));
   }
   // Round the whole serial to a second as SECOND() does, then split off the day.
   const double total_seconds = std::round(serial * kSecondsPerDay);

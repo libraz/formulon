@@ -169,6 +169,35 @@ test('byte inputs accept Uint8Array, ArrayBuffer and views, and refuse anything 
   });
 });
 
+test('a non-finite page margin names the member of the patch', async () => {
+  await withWorkbook((wb, { StatusCode }) => {
+    assert.throws(
+      () => wb.sheet(0).updatePageMargins({ leftIn: Number.NaN }),
+      (e) => {
+        assert.equal(e.name, 'FormulonError');
+        assert.equal(e.code, StatusCode.InvalidArgument);
+        assert.equal(e.message, 'Sheet.updatePageMargins patch.leftIn must be finite and not negative');
+        assert.equal(e.context, 'patch.leftIn=NaN');
+        return true;
+      },
+    );
+  });
+});
+
+test('formatValue and validateValue refuse a NaN number value as InvalidArgument', async () => {
+  await withWorkbook((wb, { StatusCode, ValueKind }) => {
+    const value = { kind: ValueKind.Number, number: Number.NaN };
+    for (const run of [() => wb.formatValue(value, '0'), () => wb.sheet(0).validateValue(0, 0, value)]) {
+      assert.throws(run, (e) => {
+        assert.equal(e.name, 'FormulonError');
+        assert.equal(e.code, StatusCode.InvalidArgument);
+        assert.equal(e.context, 'value=NaN');
+        return true;
+      });
+    }
+  });
+});
+
 test('recalcParallel and recalcFullParallel: threadCount is optional, a non-number is TypeError, a fraction or non-finite RangeError, a negative InvalidArgument, above 8 SecurityResourceLimit', async () => {
   await withWorkbook((wb, { StatusCode }) => {
     for (const method of ['recalcParallel', 'recalcFullParallel']) {

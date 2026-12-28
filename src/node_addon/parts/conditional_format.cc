@@ -288,7 +288,8 @@ bool FindCfRulePosition(Napi::Env env, const fm_workbook_t* handle, uint32_t she
       return true;
     }
   }
-  ThrowBindingStatus(env, FM_STATUS_NOT_FOUND, "no conditional-format rule has that id");
+  ThrowBindingStatus(env, FM_STATUS_NOT_FOUND, "no conditional-format rule has that id",
+                     id.empty() ? std::string("id=") : "id=\"" + id + "\"");
   return false;
 }
 
@@ -440,7 +441,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
     }
     if (reader.ok() && color_scale_thresholds.size() != color_scale_colors.size()) {
       reader.FailInvalid(v, "colorScale", "must hold as many thresholds as colors",
-                         "thresholds=" + std::to_string(color_scale_thresholds.size()) +
+                         "rule.colorScale.thresholds=[] count=" + std::to_string(color_scale_thresholds.size()) +
                              " colors=" + std::to_string(color_scale_colors.size()));
     }
     rule.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();

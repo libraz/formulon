@@ -26,7 +26,6 @@
 // @size-budget: 12 KB
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -58,6 +57,7 @@
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
@@ -840,9 +840,10 @@ extern "C" fm_status_t fm_sheet_update_page_margins(fm_workbook_t* wb, size_t sh
   for (const MarginField& field : fields) {
     // The paginator subtracts these from the paper; a negative, infinite or
     // NaN one produces a printable body that is not a rectangle.
-    if (field.op == FM_PATCH_OP_SET && (!std::isfinite(field.value) || field.value < 0.0)) {
-      return invalid_argument((std::string(field.attr) + " margin must be finite and not negative").c_str(),
-                              std::string(field.attr) + "=invalid");
+    if (field.op == FM_PATCH_OP_SET) {
+      if (auto rc = check_finite_non_negative(field.value, (std::string(field.attr) + "_in").c_str()); rc != 0) {
+        return rc;
+      }
     }
   }
 

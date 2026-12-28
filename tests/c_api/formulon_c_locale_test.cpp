@@ -163,9 +163,9 @@ TEST(FormulonCApiLocale, FormulaConversionRejectsBadArguments) {
   EXPECT_EQ(fm_localize_formula("=1", "mac-365-de_DE", nullptr, nullptr), kNullPtr);
   EXPECT_EQ(fm_canonicalize_formula("=1", nullptr, nullptr, &out), kNullPtr);
   EXPECT_EQ(fm_localize_formula("=1", "de_DE", nullptr, &out), kInvalid);
-  EXPECT_STREQ(fm_get_last_error_context(), "profile_id=de_DE");
+  EXPECT_STREQ(fm_get_last_error_context(), "profile_id=\"de_DE\"");
   EXPECT_EQ(fm_canonicalize_formula("=1", "mac-365-xx_XX", nullptr, &out), kInvalid);
-  EXPECT_STREQ(fm_get_last_error_context(), "profile_id=mac-365-xx_XX");
+  EXPECT_STREQ(fm_get_last_error_context(), "profile_id=\"mac-365-xx_XX\"");
 }
 
 constexpr uint32_t kLastRow = 1048575U;
@@ -253,7 +253,7 @@ TEST(FormulonCApiLocale, NotationSpecIsValidatedLikeParseReference) {
   fm_reference_notation_spec_t small = Notation(FM_TRISTATE_DEFAULT);
   small.struct_size = 0U;
   EXPECT_EQ(fm_localize_formula("=1", "nope", &small, &out), kInvalid);
-  EXPECT_STREQ(fm_get_last_error_context(), "profile_id=nope");
+  EXPECT_STREQ(fm_get_last_error_context(), "profile_id=\"nope\"");
 }
 
 TEST(FormulonCApiLocale, DefaultAndFalseNotationKeepA1) {
@@ -367,7 +367,7 @@ TEST(FormulonCApiLocale, FactsRejectBadArguments) {
   EXPECT_EQ(fm_get_locale_facts(nullptr, &facts), kNullPtr);
   EXPECT_EQ(fm_get_locale_facts("mac-365-de_DE", nullptr), kNullPtr);
   EXPECT_EQ(fm_get_locale_facts("nope", &facts), kInvalid);
-  EXPECT_STREQ(fm_get_last_error_context(), "profile_id=nope");
+  EXPECT_STREQ(fm_get_last_error_context(), "profile_id=\"nope\"");
 }
 
 TEST(FormulonCApiLocale, ErrorNames) {

@@ -319,7 +319,8 @@ bool find_cf_rule_position(fm_workbook_t* handle, uint32_t sheet, const std::str
       return true;
     }
   }
-  record_binding_failure(FM_STATUS_NOT_FOUND, "no conditional-format rule has that id", ("id=" + id).c_str());
+  const std::string context = id.empty() ? std::string("id=") : "id=\"" + id + "\"";
+  record_binding_failure(FM_STATUS_NOT_FOUND, "no conditional-format rule has that id", context.c_str());
   return false;
 }
 
@@ -456,7 +457,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
     }
     if (reader.ok() && color_scale_thresholds.size() != color_scale_colors.size()) {
       reader.fail_invalid("colorScale", "must hold as many thresholds as colors",
-                          "thresholds=" + std::to_string(color_scale_thresholds.size()) +
+                          "rule.colorScale.thresholds=[] count=" + std::to_string(color_scale_thresholds.size()) +
                               " colors=" + std::to_string(color_scale_colors.size()));
     }
     rule.color_scale_thresholds = color_scale_thresholds.empty() ? nullptr : color_scale_thresholds.data();

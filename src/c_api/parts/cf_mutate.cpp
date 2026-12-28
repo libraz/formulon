@@ -72,6 +72,7 @@ using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::ordinal_of;
 using formulon::c_api::parts::prepare_dxf;
 using formulon::c_api::parts::PreparedNumFmt;
+using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::register_dxf_num_fmt;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::SheetUse;
@@ -163,7 +164,7 @@ fm_status_t resolve_rule_id(const formulon::Workbook& workbook, std::size_t shee
       }
     }
   }
-  return formulon::c_api::parts::not_found("no conditional-format rule has that id", "id=" + std::string(id));
+  return formulon::c_api::parts::not_found("no conditional-format rule has that id", quoted_context("id", id));
 }
 
 // Resolves the rule at flat position `index` (the order `fm_sheet_get_cf_rule_at`
@@ -719,7 +720,7 @@ fm_status_t assign_id(const fm_cf_rule_t& rule, const formulon::Workbook& workbo
       if (formulon::strings::case_insensitive_eq(used, rule.id)) {
         return formulon::c_api::parts::set_binding_error(formulon::FormulonErrorCode::kAlreadyExists,
                                                          "rule id already in use on the sheet",
-                                                         "id=" + std::string(rule.id));
+                                                         quoted_context("id", rule.id));
       }
     }
     out->id = formulon::strings::to_ascii_upper(rule.id);
@@ -1030,16 +1031,19 @@ fm_status_t check_update_patch(const fm_cf_rule_patch_t& patch, const formulon::
     const std::size_t thresholds = cs.thresholds_op == FM_PATCH_OP_SET ? cs.thresholds_count : stored_thresholds;
     const std::size_t colors = cs.colors_op == FM_PATCH_OP_SET ? cs.colors_count : stored_colors;
     if (thresholds != colors) {
-      return invalid_argument("color_scale must hold as many thresholds as colors",
-                              "thresholds=" + std::to_string(thresholds) + " colors=" + std::to_string(colors));
+      return invalid_argument(
+          "color_scale must hold as many thresholds as colors",
+          "color_scale.thresholds=[] count=" + std::to_string(thresholds) + " colors=" + std::to_string(colors));
     }
   }
   if (data_bar) {
     if (db.min_length_pct_op == FM_PATCH_OP_SET && db.min_length_pct > 100U) {
-      return invalid_argument("data_bar.min_length_pct must be in 0..100", "data_bar.min_length_pct=invalid");
+      return invalid_argument("data_bar.min_length_pct must be in 0..100",
+                              "data_bar.min_length_pct=" + std::to_string(db.min_length_pct) + " max=100");
     }
     if (db.max_length_pct_op == FM_PATCH_OP_SET && db.max_length_pct > 100U) {
-      return invalid_argument("data_bar.max_length_pct must be in 0..100", "data_bar.max_length_pct=invalid");
+      return invalid_argument("data_bar.max_length_pct must be in 0..100",
+                              "data_bar.max_length_pct=" + std::to_string(db.max_length_pct) + " max=100");
     }
   }
   return 0;

@@ -17,7 +17,6 @@
 #include "drawing/drawing_geometry.h"
 #include "drawing/slicer_edit.h"
 #include "utils/error.h"
-#include "utils/number_text.h"
 #include "utils/status_macros.h"
 #include "workbook.h"
 
@@ -33,6 +32,7 @@ using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::context_number;
 using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
@@ -99,7 +99,7 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, const std::string& path, bool ad
   if (patch_op_is_set(p.row_height_pt_op)) {
     if (!std::isfinite(p.row_height_pt) || p.row_height_pt < 0.0) {
       return invalid_argument((at("row_height_pt") + " must be finite and not negative").c_str(),
-                              "row_height_pt=" + formulon::fixed_string(p.row_height_pt, 6));
+                              at("row_height_pt") + "=" + context_number(p.row_height_pt));
     }
     spec.fields |= field::kRowHeight;
     spec.row_height = std::llround(p.row_height_pt * static_cast<double>(formulon::kEmuPerPoint));

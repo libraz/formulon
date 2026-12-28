@@ -21,7 +21,6 @@
 #include "sheet_layout_edit.h"
 #include "style_region.h"
 #include "utils/error.h"
-#include "utils/number_text.h"
 #include "utils/status_macros.h"
 #include "workbook.h"
 
@@ -43,6 +42,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::context_number;
 using formulon::c_api::parts::copy_owned_bytes;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
@@ -65,7 +65,7 @@ fm_status_t check_bounded(double value, double max, const char* path) {
   }
   if (value > max) {
     return invalid_argument((std::string(path) + " is above the limit").c_str(),
-                            std::string(path) + "=" + formulon::fixed_string(value, 6));
+                            std::string(path) + "=" + context_number(value));
   }
   return 0;
 }
@@ -813,7 +813,7 @@ extern "C" fm_status_t fm_sheet_update_format_defaults(fm_workbook_t* wb, size_t
   if (patch->base_column_width_chars_op == FM_PATCH_OP_SET &&
       !formulon::IsValidBaseColWidth(patch->base_column_width_chars)) {
     return invalid_argument("base_column_width_chars must be a whole number of characters",
-                            "base_column_width_chars=" + formulon::fixed_string(patch->base_column_width_chars, 6));
+                            "base_column_width_chars=" + context_number(patch->base_column_width_chars));
   }
   const bool keep = patch->default_column_width_chars_op == FM_PATCH_OP_KEEP &&
                     patch->default_row_height_pt_op == FM_PATCH_OP_KEEP &&

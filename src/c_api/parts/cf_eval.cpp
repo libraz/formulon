@@ -40,6 +40,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_spec_to_c;
+using formulon::c_api::parts::context_number;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::null_argument;
@@ -154,7 +155,8 @@ extern "C" fm_status_t fm_sheet_evaluate_cf_range(const fm_workbook_t* wb, size_
         "time_period_rules=" + std::to_string(spec.time_period_rules));
   }
   if (spec.has_today_serial != 0 && !std::isfinite(spec.today_serial)) {
-    return invalid_argument("options.today_serial must be finite", "today_serial=invalid");
+    return invalid_argument("options.today_serial must be finite",
+                            "options.today_serial=" + context_number(spec.today_serial));
   }
   if (auto rc = ensure_calculated(wb); rc != 0) {
     return rc;

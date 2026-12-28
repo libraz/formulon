@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "c_api/parts/common.h"
 #include "io/ooxml_defs.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
@@ -57,8 +58,8 @@ FragmentValidation validate_single_element_fragment(std::string_view fragment, s
     io::canonicalize_namespace_prefixes(doc, io::kNsSpreadsheetMl);
   }
   if (std::string_view(root.name()) != expected_name) {
-    return Refuse("pugixml=wrong_root name=\"" + std::string(root.name()) +
-                  "\" expected=" + std::string(expected_name));
+    return Refuse("pugixml=wrong_root " + quoted_context("name", root.name()) +
+                  " expected=" + std::string(expected_name));
   }
   FragmentValidation ok{true, "pugixml=ok top_level_elements=1", {}};
   if (respell) {

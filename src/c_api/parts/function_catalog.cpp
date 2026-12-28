@@ -59,6 +59,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
+using formulon::c_api::parts::quoted_context;
 
 namespace {
 
@@ -235,7 +236,7 @@ fm_status_t resolve_function_name(const char* name_field, const char* name, cons
   }
   const char* canonical = formulon::eval::resolve_builtin_function_name(lookup, profile.host);
   if (canonical == nullptr) {
-    return not_found("unknown function", std::string(name_field) + "=\"" + name + "\"");
+    return not_found("unknown function", quoted_context(name_field, name));
   }
   const char* localized = localize ? formulon::eval::localized_function_name(locale, canonical) : nullptr;
   *out = localized != nullptr ? localized : canonical;

@@ -60,6 +60,7 @@ using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::precondition_failed;
 using formulon::c_api::parts::publish_scratch;
+using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::saturate_index;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -685,7 +686,7 @@ fm_status_t check_defined_name_input(const fm_workbook_t* wb, const fm_defined_n
   // The model reads an empty formula as a removal; a name always has one.
   if (stored->empty()) {
     return invalid_argument((member_path(path, "formula") + " must not be empty").c_str(),
-                            "name=\"" + std::string(input->name) + "\"");
+                            quoted_context("name", input->name));
   }
   return 0;
 }
@@ -866,8 +867,7 @@ extern "C" fm_status_t fm_workbook_remove_defined_name(fm_workbook_t* wb, const 
     return rc;
   }
   if (find_defined_name_index(wb, name, local_sheet_id) == wb->workbook().defined_names().size()) {
-    return not_found("no such name in that scope",
-                     "name=\"" + std::string(name) + "\" " + scope_context(local_sheet_id));
+    return not_found("no such name in that scope", quoted_context("name", name) + " " + scope_context(local_sheet_id));
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
       gate != 0) {

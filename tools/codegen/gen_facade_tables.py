@@ -84,7 +84,8 @@ Every table is keyed ``Class.method`` (``Sheet.setColumnWidth``,
   ``array``, else ``object``). An op without a clearable field has no entry.
   Same rule for an absent or empty region.
 * ``packages/python/formulon/_handle_tables.py``: the same tables for the handle
-  classes, ``READ_ONLY_KEYS`` of every class (snake_case) and ``C_FIELD_NAMES``
+  classes, ``READ_ONLY_KEYS`` of every class (snake_case), ``REF_ARGS`` of
+  every class (kind in snake_case) and ``C_FIELD_NAMES``
   (``{c_field: py_name}`` where the two differ), the whole file generated.
 * ``src/c_api/generated/binding_record_params.inc``: ``kRecordParams``, the
   name of the record parameter of each call taking an input record or a patch
@@ -515,6 +516,8 @@ def py_handle_tables() -> str:
     out.append(_py_dict("READ_ONLY_KEYS", body))
     renames = {c: n["py"] for c, n in c_field_names(ledger).items() if n["py"] is not None and n["py"] != c}
     out.append(_py_dict("C_FIELD_NAMES", "".join(f'    "{c}": "{py}",\n' for c, py in renames.items())))
+    refs = {name: [at, _snake(kind)] for name, (at, kind) in facade_scope.ref_args(ledger, "py").items()}
+    out.append(_py_dict("REF_ARGS", "".join(f'    "{name}": {_py_value(ref)},\n' for name, ref in refs.items())))
     return "".join(out)
 
 

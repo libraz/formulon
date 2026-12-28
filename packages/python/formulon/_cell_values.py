@@ -27,6 +27,16 @@ def _is_array(value: Any) -> bool:
     return isinstance(value, Sequence) and not isinstance(value, (str, bytes))
 
 
+def _require_finite_value(value: Value) -> None:
+    """Refuse a NaN or infinite number payload of a :class:`Value` passed as the ``value`` argument."""
+    if value.kind == ValueKind.NUMBER and not math.isfinite(value.number):
+        raise FormulonError(
+            StatusCode.INVALID_ARGUMENT,
+            _argument_message("value", "must be finite"),
+            f"value={_non_finite_text(value.number)}",
+        )
+
+
 def _cell_input(value: Any, path: str = "value") -> Tuple[str, Tuple[Any, ...]]:
     """The setter :meth:`Sheet.set_value` calls for ``value`` and the arguments after the cell.
 
@@ -139,7 +149,7 @@ def _pack_cell_entry(setter: str, payload: Tuple[Any, ...], scope: _ArgScope, *,
     elif setter == "set_error":
         kind, data = ValueKind.ERROR, struct.pack("<i4x", _sint(payload[0], "error"))
     elif setter == "_set_picture":
-        kind, data = ValueKind.PICTURE, struct.pack("<I4x", _uint(payload[0], "picture_id", role="quantity"))
+        kind, data = ValueKind.PICTURE, struct.pack("<I4x", _uint(payload[0], "value.picture_id", role="quantity"))
     raw = S.CELL_ENTRY.blank()
     S.CELL_ENTRY.pack_into(raw, 0, {"formula": formula, "date_format": date_format})
     value_at = S.CELL_ENTRY.offsets["value"][1]

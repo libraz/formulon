@@ -134,6 +134,23 @@ class ErrorContextTests(unittest.TestCase):
                     lookup(3)
                 self.assertEqual(caught.exception.context, expected)
 
+    def test_a_non_finite_page_margin_names_the_argument(self) -> None:
+        with Workbook.create_default() as wb, self.assertRaises(InvalidArgumentError) as caught:
+            wb.sheet(0).update_page_margins(left_in=float("nan"))
+        self.assertEqual(caught.exception.code, StatusCode.INVALID_ARGUMENT)
+        self.assertEqual(caught.exception.message, "Sheet.update_page_margins left_in must be finite and not negative")
+        self.assertEqual(caught.exception.context, "left_in=NaN")
+
+    def test_a_nan_value_is_an_invalid_argument(self) -> None:
+        value = formulon.Value(kind=formulon.ValueKind.NUMBER, number=float("nan"))
+        with Workbook.create_default() as wb:
+            calls = (lambda: wb.format_value(value, "0"), lambda: wb.sheet(0).validate_value(0, 0, value))
+            for call in calls:
+                with self.assertRaises(InvalidArgumentError) as caught:
+                    call()
+                self.assertEqual(caught.exception.code, StatusCode.INVALID_ARGUMENT)
+                self.assertEqual(caught.exception.context, "value=NaN")
+
     def test_an_empty_number_format_is_keyed_by_the_argument(self) -> None:
         with Workbook.create_default() as wb, self.assertRaises(InvalidArgumentError) as caught:
             wb.sheet(0).update_cell_format("A1", number_format="")
@@ -183,9 +200,13 @@ class ErrorContextTests(unittest.TestCase):
             tables.set_text(0, 1, "Qty")
             table = tables.add_table(TableInput(range=CellRect(0, 0, 1, 1), name="Sales", columns=["Item", "Qty"]))
             chart = _chart_input.add_chart(ws, _chart_input.COLUMN, "Sheet1!$A$1:$B$3")
+            sparkline_group = tables.add_sparkline_group(
+                formulon.SparklineGroupInput(sparklines=[formulon.SparklineInput("Sheet1!A1:B1", "D1")])
+            )
             custom = formulon.ValidationType.CUSTOM
             title = formulon.ChartTitle(kind=formulon.ChartTitleKind.TEXT)
             category = formulon.ChartAxisKind.CATEGORY
+            nan_value = formulon.Value(kind=formulon.ValueKind.NUMBER, number=float("nan"))
             groups = (
                 (
                     "lookups by name",
@@ -206,6 +227,16 @@ class ErrorContextTests(unittest.TestCase):
                         (lambda: pivot.set_row_field_order(["Nope"]), 'fields[0]="Nope"'),
                         (lambda: ws.update_cf_rule("nope", priority=1), 'cf_rule="nope"'),
                         (lambda: ws.set_cf_rule_priority("nope", 1), 'cf_rule="nope"'),
+                        (lambda: ws.remove_cf_rule("nope"), 'cf_rule="nope"'),
+                        (lambda: ws.remove_validation("nope"), 'validation="nope"'),
+                        (lambda: ws.update_validation("nope", allow_blank=True), 'validation="nope"'),
+                        (lambda: ws.remove_sparkline_group("nope"), 'sparkline_group="nope"'),
+                        (
+                            lambda: ws.add_threaded_comment(
+                                formulon.ThreadedCommentInput(cell="A1", parent_id="nope", person_id="nope", text="x")
+                            ),
+                            'comment.parent_id="nope"',
+                        ),
                         (
                             lambda: _chart_input.add_chart(ws, _chart_input.COLUMN, "Nope!A1:B3"),
                             'input.range="Nope!A1:B3"',
@@ -276,11 +307,34 @@ class ErrorContextTests(unittest.TestCase):
                             lambda: ws.get_values(CellRect(1, 0, 0, 0)),
                             "range.first_row=1 last_row=0 first_col=0 last_col=0",
                         ),
-                        (lambda: ws.set_values(0, 0, [[1, 2], [3]]), "values[1]= count=1"),
-                        (lambda: ws.set_values(1048575, 0, [[1], [2]]), "values= row=1048575 col=0 rows=2 cols=1"),
-                        (lambda: ws.__setitem__("A1:B2", [[1]]), "value= rows=2 cols=2"),
+                        (lambda: ws.set_values(0, 0, [[1, 2], [3]]), "values[1]=[] count=1"),
+                        (lambda: ws.set_values(1048575, 0, [[1], [2]]), "values=[] row=1048575 col=0 rows=2 cols=1"),
+                        (lambda: ws.__setitem__("A1:B2", [[1]]), "value=[] rows=2 cols=2"),
                         (lambda: ws.set_value("A1", float("nan")), "value=NaN"),
                         (lambda: ws.set_values("A1", [[1, float("-inf")]]), "values[0][1]=-Infinity"),
+                        (lambda: wb.format_value(nan_value, "0"), "value=NaN"),
+                        (lambda: ws.validate_value(0, 0, nan_value), "value=NaN"),
+                        (
+                            lambda: formulon.get_collation_classes(
+                                [nan_value], formulon.CollationStrength.COMPARE, "mac-365-en_US"
+                            ),
+                            "values[0].number=NaN",
+                        ),
+                        (lambda: wb.remove_pivot_cache(cache), f"cache_id={cache.cache_id} sheet_index=0"),
+                    ),
+                ),
+                (
+                    "empty lists and unknown picture ids",
+                    (
+                        (
+                            lambda: ws.add_sparkline_group(formulon.SparklineGroupInput(sparklines=[])),
+                            "spec.sparklines=[] count=0",
+                        ),
+                        (
+                            lambda: tables.update_sparkline_group(sparkline_group, sparklines=[]),
+                            "sparklines=[] count=0",
+                        ),
+                        (lambda: ws.set_value("G20", formulon.ExcelPicture(999)), "value.picture_id=999"),
                     ),
                 ),
                 (

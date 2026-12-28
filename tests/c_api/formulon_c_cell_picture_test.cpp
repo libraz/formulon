@@ -523,6 +523,7 @@ TEST_F(FormulonCCellPicture, SetValueWithAnUnknownPictureIdIsNotFoundAndChangesN
   ASSERT_EQ(fm_sheet_set_number(wb(), 0, 1, 1, 7.0), 0);
   const fm_value_t value = PictureValue(PictureId(0, 0) + 100U);
   EXPECT_EQ(fm_sheet_set_value(wb(), 0, 1, 1, &value), FM_STATUS_NOT_FOUND);
+  EXPECT_EQ(std::string(fm_get_last_error_context()), "value.picture_id=" + std::to_string(value.u.picture_id));
   fm_value_t read{};
   ASSERT_EQ(fm_sheet_get_value(wb(), 0, 1, 1, &read), 0);
   ASSERT_EQ(read.kind, FM_VALUE_KIND_NUMBER);

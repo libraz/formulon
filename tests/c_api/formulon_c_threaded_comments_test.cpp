@@ -554,10 +554,12 @@ TEST(FormulonCApiThreadedComments, UnknownParentAndUnknownPersonAreNotFound) {
       Comment(nullptr, 0, 0, kAlice, "reply", "{6F1E0D2C-1111-4111-8111-0000000000EE}");
   EXPECT_EQ(fm_sheet_add_threaded_comment(wb.handle, 0, FM_TEXT_OFFSET_UNIT_UTF16, &orphan, ignored_id()),
             FM_STATUS_NOT_FOUND);
+  EXPECT_STREQ(fm_get_last_error_context(), "parent_id=\"{6F1E0D2C-1111-4111-8111-0000000000EE}\"");
   const fm_threaded_comment_t stranger =
       Comment(nullptr, 5, 5, "{0A1B2C3D-0000-4000-8000-0000000000FF}", "hi", nullptr);
   EXPECT_EQ(fm_sheet_add_threaded_comment(wb.handle, 0, FM_TEXT_OFFSET_UNIT_UTF16, &stranger, ignored_id()),
             FM_STATUS_NOT_FOUND);
+  EXPECT_STREQ(fm_get_last_error_context(), "person_id=\"{0A1B2C3D-0000-4000-8000-0000000000FF}\"");
   EXPECT_EQ(ReadComments(wb.handle).size(), 2U);
 }
 

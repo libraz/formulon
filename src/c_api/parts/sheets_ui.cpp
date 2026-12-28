@@ -47,6 +47,7 @@ using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::publish_scratch;
+using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -707,7 +708,7 @@ std::optional<std::size_t> locate_validation(const fm_workbook_t* wb, std::size_
 }
 
 fm_status_t validation_not_found(const char* id) {
-  return not_found("no data validation has that id", "id=" + std::string(id));
+  return not_found("no data validation has that id", quoted_context("id", id));
 }
 
 }  // namespace

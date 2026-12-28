@@ -43,6 +43,7 @@ using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::parse_runtime_id;
 using formulon::c_api::parts::patch_op_is_set;
 using formulon::c_api::parts::publish_scratch;
+using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -291,7 +292,7 @@ fm_status_t require_group(const fm_workbook_t* wb, size_t sheet_index, const cha
     return rc;
   }
   if (!found) {
-    return not_found("no sparkline group has that id", std::string("group_id=") + group_id);
+    return not_found("no sparkline group has that id", quoted_context("group_id", group_id));
   }
   return 0;
 }
@@ -452,6 +453,9 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
   if (auto rc = check_group_enums(*group, "group"); rc != 0) {
     return rc;
   }
+  if (count == 0U) {
+    return invalid_argument("items needs at least one sparkline", "items=[] count=0");
+  }
   if (auto rc = check_items_utf8(items, count, "items"); rc != 0) {
     return rc;
   }
@@ -489,7 +493,7 @@ extern "C" fm_status_t fm_sheet_update_sparkline_group(fm_workbook_t* wb, size_t
       return null_field("items");
     }
     if (patch->items_count == 0U) {
-      return invalid_argument("items needs at least one sparkline", "items_count=0");
+      return invalid_argument("items needs at least one sparkline", "items=[] count=0");
     }
     if (auto rc = check_items_utf8(patch->items, patch->items_count, "items"); rc != 0) {
       return rc;

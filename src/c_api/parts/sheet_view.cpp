@@ -2,7 +2,6 @@
 // C ABI - sheet view state (zoom, freeze, split, selection, visibility, and
 // the per-sheet display flags). Bridges `Sheet::view()` over the stable C ABI.
 
-#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -28,6 +27,7 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_keeps_visible_sheet;
 using formulon::c_api::parts::check_no_empty_text;
@@ -283,8 +283,11 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
         patched(patch->split_x_twips_op, patch->split_x_twips, current.is_frozen() ? 0.0 : current.split_x);
     const double split_y =
         patched(patch->split_y_twips_op, patch->split_y_twips, current.is_frozen() ? 0.0 : current.split_y);
-    if (!std::isfinite(split_x) || !std::isfinite(split_y) || split_x < 0.0 || split_y < 0.0) {
-      return invalid_argument("split_x_twips and split_y_twips must be finite and not negative");
+    if (auto rc = check_finite_non_negative(split_x, "split_x_twips"); rc != 0) {
+      return rc;
+    }
+    if (auto rc = check_finite_non_negative(split_y, "split_y_twips"); rc != 0) {
+      return rc;
     }
     // Clearing the split leaves a freeze in place; any other split replaces it.
     if (!(next.is_frozen() && split_x == 0.0 && split_y == 0.0)) {

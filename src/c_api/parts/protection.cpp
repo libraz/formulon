@@ -47,6 +47,7 @@ using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::publish_rects;
 using formulon::c_api::parts::publish_scratch;
+using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_binding_error;
 using formulon::c_api::parts::SheetUse;
@@ -108,7 +109,7 @@ fm_status_t CheckRange(const std::vector<formulon::ProtectedRange>& ranges, cons
   for (std::size_t i = 0; i < ranges.size(); ++i) {
     if (formulon::sheet_names::write_collides(ranges[i].name, range.name)) {
       return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use",
-                               "name=\"" + range.name + "\"");
+                               quoted_context("name", range.name));
     }
   }
   return 0;
@@ -121,7 +122,7 @@ std::size_t FindRange(const std::vector<formulon::ProtectedRange>& ranges, const
 }
 
 fm_status_t RangeNotFound(const char* name) {
-  return formulon::c_api::parts::not_found("no protected range has that name", "name=\"" + std::string(name) + "\"");
+  return formulon::c_api::parts::not_found("no protected range has that name", quoted_context("name", name));
 }
 
 // Fills `out` from `r`; every text view lives in the read scratch.
@@ -442,7 +443,7 @@ extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t
     for (std::size_t i = 0; i < ranges.size(); ++i) {
       if (i != protected_range_index && formulon::sheet_names::write_collides(ranges[i].name, updated.name)) {
         return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use",
-                                 "name=\"" + updated.name + "\"");
+                                 quoted_context("name", updated.name));
       }
     }
   }

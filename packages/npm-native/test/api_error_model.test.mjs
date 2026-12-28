@@ -169,6 +169,35 @@ test('byte inputs accept Uint8Array, ArrayBuffer and views, and refuse anything 
   });
 });
 
+test('a non-finite page margin names the member of the patch', async () => {
+  await withWorkbook((wb, { StatusCode }) => {
+    assert.throws(
+      () => wb.sheet(0).updatePageMargins({ leftIn: Number.NaN }),
+      (e) => {
+        assert.equal(e.name, 'FormulonError');
+        assert.equal(e.code, StatusCode.InvalidArgument);
+        assert.equal(e.message, 'Sheet.updatePageMargins patch.leftIn must be finite and not negative');
+        assert.equal(e.context, 'patch.leftIn=NaN');
+        return true;
+      },
+    );
+  });
+});
+
+test('formatValue and validateValue refuse a NaN number value as InvalidArgument', async () => {
+  await withWorkbook((wb, { StatusCode, ValueKind }) => {
+    const value = { kind: ValueKind.Number, number: Number.NaN };
+    for (const run of [() => wb.formatValue(value, '0'), () => wb.sheet(0).validateValue(0, 0, value)]) {
+      assert.throws(run, (e) => {
+        assert.equal(e.name, 'FormulonError');
+        assert.equal(e.code, StatusCode.InvalidArgument);
+        assert.equal(e.context, 'value=NaN');
+        return true;
+      });
+    }
+  });
+});
+
 test('recalcParallel and recalcFullParallel: threadCount is optional, a non-number is TypeError, a fraction or non-finite RangeError, a negative InvalidArgument, above 8 SecurityResourceLimit', async () => {
   await withWorkbook((wb, { StatusCode }) => {
     for (const method of ['recalcParallel', 'recalcFullParallel']) {
@@ -278,6 +307,8 @@ test('an error context quotes what was passed at the member it names', async () 
     const pivot = ws.addPivot({ name: 'P', cacheId: cache.cacheId, anchor: 'E1' });
     const chart = ws.addChart({ type: formulon.ChartPlotType.Bar, range: 'Sheet1!$A$1:$B$2' });
     ws.addCfRule({ type: formulon.CfRuleType.Expression, ranges: 'A1:B2', formula1: 'TRUE' });
+    const other = wb.sheet('Other');
+    const sparklineGroup = other.addSparklineGroup({ sparklines: [{ source: 'Sheet1!A1:B1', location: 'D1' }] });
     const custom = formulon.ValidationType.Custom;
     const { Category, Series } = formulon.ChartAxisKind;
     const cases = [
@@ -299,6 +330,20 @@ test('an error context quotes what was passed at the member it names', async () 
       [() => ws.updateCfRule('nope', { priority: 1 }), 'cfRule="nope"'],
       [() => ws.addChart({ type: formulon.ChartPlotType.Bar, range: 'Nope!A1:B3' }), 'input.range="Nope!A1:B3"'],
       [() => table.update({ range: 'Nope!A1' }), 'patch.range="Nope!A1"'],
+      [() => ws.removeCfRule('nope'), 'cfRule="nope"'],
+      [() => ws.setCfRulePriority('nope', 1), 'cfRule="nope"'],
+      [() => ws.removeValidation('nope'), 'validation="nope"'],
+      [() => ws.updateValidation('nope', { allowBlank: true }), 'validation="nope"'],
+      [() => ws.removeSparklineGroup('nope'), 'sparklineGroup="nope"'],
+      [
+        () => ws.addThreadedComment({ cell: 'A1', parentId: 'nope', personId: 'nope', text: 'x' }),
+        'comment.parentId="nope"',
+      ],
+      // non-finite numbers, empty lists and unknown picture ids
+      [() => ws.setNumber('A1', Number.NaN), 'value=NaN'],
+      [() => ws.addSparklineGroup({ sparklines: [] }), 'spec.sparklines=[] count=0'],
+      [() => other.updateSparklineGroup(sparklineGroup, { sparklines: [] }), 'patch.sparklines=[] count=0'],
+      [() => ws.setValue('G20', new formulon.ExcelPicture(999)), 'value.pictureId=999'],
       // positions past the count
       [() => ws.removeValidation(3), 'validation=3 count=0'],
       [() => ws.removeProtectedRange(3), 'protectedRange=3 count=0'],
@@ -330,13 +375,21 @@ test('an error context quotes what was passed at the member it names', async () 
       [() => ws.updateCfRule(0, { type: formulon.CfRuleType.CellIs }), `patch.type=${formulon.CfRuleType.CellIs}`],
       [() => ws.addChart({ type: formulon.ChartPlotType.Bar, range: 'A1:B3', title: '' }), 'input.title='],
       [() => wb.addPivotCache(0), 'requestedId=0'],
+      // a cache a pivot still references
+      [() => wb.removePivotCache(cache), `cacheId=${cache.cacheId} sheet_index=0`],
+      // value union members
+      [
+        () =>
+          formulon.getCollationClasses([{ kind: formulon.ValueKind.Number, number: Number.NaN }], 1, 'mac-365-en_US'),
+        'values[0].number=NaN',
+      ],
       // values and rectangles
       [
         () => ws.getValues({ firstRow: 1, firstCol: 0, lastRow: 0, lastCol: 0 }),
         'range.firstRow=1 last_row=0 first_col=0 last_col=0',
       ],
-      [() => ws.setValues(0, 0, [[1, 2], [3]]), 'values[1]= count=1'],
-      [() => ws.setValues(1048575, 0, [[1], [2]]), 'values= row=1048575 col=0 rows=2 cols=1'],
+      [() => ws.setValues(0, 0, [[1, 2], [3]]), 'values[1]=[] count=1'],
+      [() => ws.setValues(1048575, 0, [[1], [2]]), 'values=[] row=1048575 col=0 rows=2 cols=1'],
       [() => ws.setValues('A1', [[1, -Infinity]]), 'values[0][1]=-Infinity'],
       // receiver keys
       [() => table.update({ range: 'Other!A1:B2' }), 'sheet_index=0'],

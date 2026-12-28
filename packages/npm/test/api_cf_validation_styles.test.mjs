@@ -748,7 +748,7 @@ describe('updateCfRule null restores the default of a clearable payload key', ()
           assert.equal(e.name, 'FormulonError', `expected a FormulonError, got ${e}`);
           assert.equal(e.code, StatusCode.InvalidArgument);
           assert.equal(e.message, 'Sheet.addCfRule rule.colorScale must hold as many thresholds as colors');
-          assert.equal(e.context, 'thresholds=2 colors=1');
+          assert.equal(e.context, 'rule.colorScale.thresholds=[] count=2 colors=1');
           return true;
         },
       );

@@ -95,14 +95,21 @@ std::string CanonicalGuid(std::string_view id) {
 }
 
 // Out of line so the string building is emitted once rather than at every validation site.
-[[gnu::noinline]] Error Refuse(FormulonErrorCode code, std::string_view message, std::string_view value) {
-  std::string detail = "value=";
-  detail.append(value);
+// The context is `key="value"`, caller text verbatim; an empty `value` is `key=`.
+[[gnu::noinline]] Error Refuse(FormulonErrorCode code, std::string_view message, std::string_view key,
+                               std::string_view value) {
+  std::string detail(key);
+  detail += '=';
+  if (!value.empty()) {
+    detail += '"';
+    detail.append(value);
+    detail += '"';
+  }
   return make_error(code, std::string(message), std::move(detail));
 }
 
-Error Invalid(std::string_view message, std::string_view value) {
-  return Refuse(FormulonErrorCode::kInvalidArgument, message, value);
+Error Invalid(std::string_view message, std::string_view key, std::string_view value) {
+  return Refuse(FormulonErrorCode::kInvalidArgument, message, key, value);
 }
 
 // The listed person whose id is `id` (ASCII case-insensitive), or null.
@@ -116,10 +123,11 @@ const Person* FindPerson(const std::vector<Person>& persons, std::string_view id
 }
 
 // Rewrites `id` to the listed spelling of its person; `kNotFound` when nobody is listed under it.
-Expected<void, Error> BindPerson(const std::vector<Person>& persons, std::string& id, std::string_view what) {
+Expected<void, Error> BindPerson(const std::vector<Person>& persons, std::string& id, std::string_view key,
+                                 std::string_view what) {
   const Person* person = FindPerson(persons, id);
   if (person == nullptr) {
-    return Refuse(FormulonErrorCode::kNotFound, what, id);
+    return Refuse(FormulonErrorCode::kNotFound, what, key, id);
   }
   id = person->id;
   return Expected<void, Error>::Ok();
@@ -186,12 +194,15 @@ Expected<void, Error> ValidateText(std::string_view text, std::vector<Mention>& 
   const std::uint64_t units = utf16_units_in(text);
   for (Mention& m : mentions) {
     if (!is_threaded_comment_guid(m.mention_id)) {
-      return Invalid("mentions.mention_id is not a GUID", m.mention_id);
+      return Invalid("mentions.mention_id is not a GUID", "mentions.mention_id", m.mention_id);
     }
     m.mention_id = CanonicalGuid(m.mention_id);
-    RETURN_IF_ERROR(BindPerson(persons, m.person_id, "mentions.person_id names an unknown person"));
-    if (static_cast<std::uint64_t>(m.start) + m.length > units) {
-      return Invalid("mentions.end lies outside the text", m.mention_id);
+    RETURN_IF_ERROR(
+        BindPerson(persons, m.person_id, "mentions.person_id", "mentions.person_id names an unknown person"));
+    const std::uint64_t end = static_cast<std::uint64_t>(m.start) + m.length;
+    if (end > units) {
+      return make_error(FormulonErrorCode::kInvalidArgument, "mentions.end lies outside the text",
+                        "mentions.end=" + std::to_string(end) + " count=" + std::to_string(units));
     }
   }
   return Expected<void, Error>::Ok();
@@ -289,14 +300,14 @@ Expected<void, Error> Workbook::add_person(Person person) {
     } while (FindPerson(persons_, person.id) != nullptr);
   }
   if (!is_threaded_comment_guid(person.id)) {
-    return Invalid("id is not a GUID", person.id);
+    return Invalid("id is not a GUID", "id", person.id);
   }
   person.id = CanonicalGuid(person.id);
   if (FindPerson(persons_, person.id) != nullptr) {
-    return Refuse(FormulonErrorCode::kAlreadyExists, "id already listed", person.id);
+    return Refuse(FormulonErrorCode::kAlreadyExists, "id already listed", "id", person.id);
   }
   if (person.display_name.empty()) {
-    return Invalid("display_name is empty", person.id);
+    return make_error(FormulonErrorCode::kInvalidArgument, "display_name is empty", "display_name=");
   }
   persons_.push_back(std::move(person));
   return Expected<void, Error>::Ok();
@@ -305,7 +316,7 @@ Expected<void, Error> Workbook::add_person(Person person) {
 Expected<void, Error> Workbook::remove_person(std::string_view id) {
   const Person* person = FindPerson(persons_, id);
   if (person == nullptr) {
-    return Refuse(FormulonErrorCode::kNotFound, "no such person", id);
+    return Refuse(FormulonErrorCode::kNotFound, "no such person", "id", id);
   }
   const std::size_t index = static_cast<std::size_t>(person - persons_.data());
   for (std::size_t s = 0; s < sheet_count(); ++s) {
@@ -315,7 +326,7 @@ Expected<void, Error> Workbook::remove_person(std::string_view id) {
         referenced = referenced || strings::case_insensitive_eq(m.person_id, id);
       }
       if (referenced) {
-        return Refuse(FormulonErrorCode::kPreconditionFailed, "a threaded comment still names this person", id);
+        return Refuse(FormulonErrorCode::kPreconditionFailed, "a threaded comment still names this person", "id", id);
       }
     }
   }
@@ -353,20 +364,20 @@ Expected<std::string, Error> Workbook::add_threaded_comment(std::size_t sheet_in
     } while (find_threaded_comment(list, comment.id) != list.size());
   }
   if (!is_threaded_comment_guid(comment.id)) {
-    return Invalid("id is not a GUID", comment.id);
+    return Invalid("id is not a GUID", "id", comment.id);
   }
   comment.id = CanonicalGuid(comment.id);
   if (find_threaded_comment(list, comment.id) != list.size()) {
-    return Refuse(FormulonErrorCode::kAlreadyExists, "id already used on this sheet", comment.id);
+    return Refuse(FormulonErrorCode::kAlreadyExists, "id already used on this sheet", "id", comment.id);
   }
-  RETURN_IF_ERROR(BindPerson(persons_, comment.person_id, "person_id is not in the person list"));
+  RETURN_IF_ERROR(BindPerson(persons_, comment.person_id, "person_id", "person_id is not in the person list"));
   if (comment.created.empty()) {
     comment.created = FormatStamp(pinned_now_.has_value() ? *pinned_now_ : date_time::host_utc_civil_time());
   } else if (comment.created.back() == 'Z') {
     comment.created.pop_back();
   }
   if (!is_threaded_comment_timestamp(comment.created)) {
-    return Invalid("created is not YYYY-MM-DDTHH:MM:SS.ss", comment.created);
+    return Invalid("created is not YYYY-MM-DDTHH:MM:SS.ss", "created", comment.created);
   }
   fill_mention_ids(comment.mentions);
   RETURN_IF_ERROR(ValidateText(comment.text, comment.mentions, persons_));
@@ -378,17 +389,19 @@ Expected<std::string, Error> Workbook::add_threaded_comment(std::size_t sheet_in
                         "row=" + std::to_string(comment.row) + " col=" + std::to_string(comment.col));
     }
     if (find_thread_at(list, comment.row, comment.col) != list.size()) {
-      return Refuse(FormulonErrorCode::kAlreadyExists, "cell already has a thread", comment.id);
+      return make_error(FormulonErrorCode::kAlreadyExists, "cell already has a thread",
+                        "row=" + std::to_string(comment.row) + " col=" + std::to_string(comment.col));
     }
     for (const CellComment& note : target->comments()) {
       if (note.row == comment.row && note.col == comment.col) {
-        return Refuse(FormulonErrorCode::kAlreadyExists, "cell already has a note", comment.id);
+        return make_error(FormulonErrorCode::kAlreadyExists, "cell already has a note",
+                          "row=" + std::to_string(comment.row) + " col=" + std::to_string(comment.col));
       }
     }
   } else {
     const std::size_t root = find_threaded_comment(list, comment.parent_id);
     if (root == list.size() || !list[root].parent_id.empty()) {
-      return Invalid("parent_id is not a thread on this sheet", comment.parent_id);
+      return Invalid("parent_id is not a thread on this sheet", "parent_id", comment.parent_id);
     }
     comment.parent_id = list[root].id;
     comment.row = list[root].row;
@@ -412,7 +425,7 @@ Expected<void, Error> Workbook::edit_threaded_comment(std::size_t sheet_index, s
   std::vector<ThreadedComment>& list = target->mutable_threaded_comments();
   const std::size_t index = find_threaded_comment(list, id);
   if (index == list.size()) {
-    return Refuse(FormulonErrorCode::kNotFound, "no such comment", id);
+    return Refuse(FormulonErrorCode::kNotFound, "no such comment", "id", id);
   }
   fill_mention_ids(mentions);
   RETURN_IF_ERROR(ValidateText(text, mentions, persons_));
@@ -426,10 +439,10 @@ Expected<void, Error> Workbook::set_thread_resolved(std::size_t sheet_index, std
   std::vector<ThreadedComment>& list = target->mutable_threaded_comments();
   const std::size_t index = find_threaded_comment(list, thread_id);
   if (index == list.size()) {
-    return Refuse(FormulonErrorCode::kNotFound, "no comment with this id", thread_id);
+    return Refuse(FormulonErrorCode::kNotFound, "no comment with this id", "id", thread_id);
   }
   if (!list[index].parent_id.empty()) {
-    return Invalid("id names a reply, not a thread", thread_id);
+    return Invalid("id names a reply, not a thread", "id", thread_id);
   }
   list[index].done = done;
   return Expected<void, Error>::Ok();
@@ -440,7 +453,7 @@ Expected<void, Error> Workbook::remove_threaded_comment(std::size_t sheet_index,
   std::vector<ThreadedComment>& list = target->mutable_threaded_comments();
   const std::size_t index = find_threaded_comment(list, id);
   if (index == list.size()) {
-    return Refuse(FormulonErrorCode::kNotFound, "no such comment", id);
+    return Refuse(FormulonErrorCode::kNotFound, "no such comment", "id", id);
   }
   if (!list[index].parent_id.empty()) {
     list.erase(list.begin() + static_cast<std::ptrdiff_t>(index));

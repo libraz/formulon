@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -1683,6 +1684,10 @@ TEST(FormulonCApiPrintSettings, PageMarginsPatchRejectsNonFiniteAndNegative) {
   EXPECT_EQ(fm_sheet_update_page_margins(wb.handle, 0, &patch), kInvalidArgument);
   patch.bottom_in = 1.0 / 0.0;
   EXPECT_EQ(fm_sheet_update_page_margins(wb.handle, 0, &patch), kInvalidArgument);
+  patch.bottom_in = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_EQ(fm_sheet_update_page_margins(wb.handle, 0, &patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "bottom_in must be finite and not negative");
+  EXPECT_STREQ(fm_get_last_error_context(), "bottom_in=NaN");
 }
 
 TEST(FormulonCApiPrintSettings, PrintOptionsAndHeaderFooterPatch) {

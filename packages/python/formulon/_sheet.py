@@ -87,6 +87,7 @@ from ._cell_values import (  # noqa: F401 -- re-exported: the package and the ha
     _is_array,
     _pack_cell_entry,
     _range_cell,
+    _require_finite_value,
     _value_of_input,
     _with_cell_context,
 )
@@ -1459,7 +1460,7 @@ class Sheet(_NoCopy):
                 raise FormulonError(
                     StatusCode.INVALID_ARGUMENT,
                     _argument_message("value", f"must be a {rows}x{cols} grid"),
-                    f"value= rows={rows} cols={cols}",
+                    f"value=[] rows={rows} cols={cols}",
                 )
             self.set_values(rect.first_row, rect.first_col, value)
             return
@@ -1807,7 +1808,7 @@ class Sheet(_NoCopy):
         with _ArgScope() as scope:
             value_ptr = scope.alloc(fm_value_t_size)
             picture = Value(kind=ValueKind.PICTURE, picture_id=picture_id)
-            _write_value_input(picture, value_ptr, scope, path="picture_id")
+            _write_value_input(picture, value_ptr, scope, path="value")
             _check(
                 LIB.fm_sheet_set_value(
                     h,
@@ -2459,7 +2460,7 @@ class Sheet(_NoCopy):
                 raise FormulonError(
                     StatusCode.INVALID_ARGUMENT,
                     _argument_message(f"values[{i}]", f"must have {width} elements"),
-                    f"values[{i}]= count={len(line)}",
+                    f"values[{i}]=[] count={len(line)}",
                 )
             grid.append([_cell_input(value, f"values[{i}][{j}]") for j, value in enumerate(line)])
         width = width or 0
@@ -2471,7 +2472,7 @@ class Sheet(_NoCopy):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 _argument_message("values", "reaches past the last row or column"),
-                f"values= row={row} col={col} rows={len(grid)} cols={width}",
+                f"values=[] row={row} col={col} rows={len(grid)} cols={width}",
             )
         self._require_worksheet()
         h = self._workbook._require()
@@ -4696,6 +4697,7 @@ class Sheet(_NoCopy):
         sheet = self._index()
         h = self._workbook._require()
         value = _value_of_input(value, date1904=self._workbook.get_date1904())
+        _require_finite_value(value)
         with _ArgScope() as scope:
             value_ptr = scope.alloc(fm_value_t_size)
             ptr = scope.struct(S.VALIDATION_OUTCOME)
@@ -5520,7 +5522,7 @@ class Sheet(_NoCopy):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 _argument_message("spec.sparklines", "needs at least one sparkline"),
-                "sparklines_count=0",
+                "spec.sparklines=[] count=0",
             )
         sheet = self._index()
         h = self._workbook._require()
@@ -7364,7 +7366,7 @@ class Sheet(_NoCopy):
                     raise FormulonError(
                         StatusCode.INVALID_ARGUMENT,
                         _argument_message("rule.color_scale", "must hold as many thresholds as colors"),
-                        f"thresholds={count} colors={len(color_scale.colors)}",
+                        f"rule.color_scale.thresholds=[] count={count} colors={len(color_scale.colors)}",
                     )
                 thresholds = scope.alloc(count * S.CFVO.size)
                 colors = scope.alloc(count * S.COLOR_SPEC.size)

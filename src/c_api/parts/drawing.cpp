@@ -27,7 +27,6 @@
 #include "io/ooxml/part_dom.h"
 #include "passthrough_part.h"
 #include "utils/error.h"
-#include "utils/number_text.h"
 #include "utils/status_macros.h"
 #include "workbook.h"
 
@@ -271,12 +270,12 @@ fm_status_t rotation_units_from_deg(double degrees, const std::string& path, std
   const double units = degrees * kRotationUnitsPerDegree;
   if (!std::isfinite(units) || std::fabs(units) >= 2147483648.0) {
     return invalid_argument((path + " must be finite and fit 60000ths of a degree in an int32").c_str(),
-                            "rotation_deg=" + formulon::fixed_string(degrees, 6));
+                            path + "=" + context_number(degrees));
   }
   const std::int64_t rounded = std::llround(units);
   if (rounded < std::numeric_limits<std::int32_t>::min() || rounded > std::numeric_limits<std::int32_t>::max()) {
     return invalid_argument((path + " must be finite and fit 60000ths of a degree in an int32").c_str(),
-                            "rotation_deg=" + formulon::fixed_string(degrees, 6));
+                            path + "=" + context_number(degrees));
   }
   *out = static_cast<std::int32_t>(rounded);
   return 0;

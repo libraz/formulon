@@ -92,7 +92,7 @@ fm_status_t check_guid(const char* text, const std::string& field) {
   if (shaped) {
     return 0;
   }
-  return invalid_argument((field + " is not a GUID").c_str(), field + "=" + std::string(value));
+  return invalid_argument((field + " is not a GUID").c_str(), quoted_context(field, value));
 }
 
 }  // namespace

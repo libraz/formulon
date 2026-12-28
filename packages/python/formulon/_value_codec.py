@@ -62,5 +62,6 @@ def _write_value_input(value: Value, value_ptr: int, scope: _ArgScope, *, path: 
     elif value.kind == ValueKind.TEXT:
         payload = struct.pack("<I", scope.cstr(value.text, path=f"{path}.text")) + b"\x00" * 4
     elif value.kind == ValueKind.PICTURE:
-        payload = struct.pack("<I", _uint(cast(int, value.picture_id), "picture_id", role="quantity")) + b"\x00" * 4
+        picture_id = _uint(cast(int, value.picture_id), f"{path}.picture_id", role="quantity")
+        payload = struct.pack("<I", picture_id) + b"\x00" * 4
     LIB.write_bytes(value_ptr, struct.pack("<i", value.kind) + b"\x00" * 4 + payload)

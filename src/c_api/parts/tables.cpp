@@ -60,6 +60,7 @@ using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::ordinal_of;
 using formulon::c_api::parts::publish_scratch;
+using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::resolve_sheet_table;
 using formulon::c_api::parts::set_last_error;
@@ -135,7 +136,7 @@ fm_status_t table_column_names(const formulon::Workbook& book, std::size_t sheet
       } else if ((*names)[i] != header) {
         const std::string at = element_path(path, i);
         return invalid_argument((at + " must match its header cell").c_str(),
-                                at + "=\"" + (*names)[i] + "\" header=\"" + header + "\"");
+                                quoted_context(at, (*names)[i]) + " " + quoted_context("header", header));
       }
     }
   }

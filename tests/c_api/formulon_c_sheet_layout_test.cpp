@@ -2060,6 +2060,24 @@ TEST(FormulonCApiSheetLayout, ViewPatchOpRefusalsNameTheField) {
   EXPECT_EQ(ReadView(wb).zoom_pct, 100);
 }
 
+// With both split positions refused, the x position is the one reported.
+TEST(FormulonCApiSheetLayout, ViewPatchNonFiniteSplitNamesTheFirstBadField) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_sheet_view_patch_t patch = FM_STRUCT_INIT(fm_sheet_view_patch_t);
+  patch.split_x_twips_op = FM_PATCH_OP_SET;
+  patch.split_x_twips = std::numeric_limits<double>::quiet_NaN();
+  patch.split_y_twips_op = FM_PATCH_OP_SET;
+  patch.split_y_twips = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "split_x_twips must be finite and not negative");
+  EXPECT_STREQ(fm_get_last_error_context(), "split_x_twips=NaN");
+  patch.split_x_twips = 0.0;
+  EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "split_y_twips must be finite and not negative");
+  EXPECT_STREQ(fm_get_last_error_context(), "split_y_twips=NaN");
+}
+
 TEST(FormulonCApiSheetLayout, ViewPatchRejectsAFreezePastTheGrid) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

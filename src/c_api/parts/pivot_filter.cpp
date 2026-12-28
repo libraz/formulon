@@ -33,6 +33,7 @@ using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::pivot_count;
 using formulon::c_api::parts::pivot_filter_type_from_fm;
 using formulon::c_api::parts::PivotEdit;
+using formulon::c_api::parts::quoted_context;
 using formulon::c_api::parts::resolve_pivot_checked;
 using formulon::c_api::parts::resolve_pivot_mut;
 using formulon::c_api::parts::SheetUse;
@@ -282,7 +283,8 @@ extern "C" fm_status_t fm_sheet_get_pivot_filter_at(const fm_workbook_t* wb, std
   const auto& filter = filters[filter_index];
   const auto field = formulon::pivot::resolve_field_by_any_name(*table, filter.field_name);
   if (!field.has_value()) {
-    return invalid_argument("The filter's field_name names no pivot field", "field_name=\"" + filter.field_name + "\"");
+    return invalid_argument("The filter's field_name names no pivot field",
+                            quoted_context("field_name", filter.field_name));
   }
   if (filter.type > formulon::pivot::FilterType::DateM12) {
     return invalid_argument("The stored kind is not a representable filter kind");
