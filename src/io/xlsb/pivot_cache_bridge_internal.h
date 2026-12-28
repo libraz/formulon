@@ -1,5 +1,6 @@
 // Record helpers shared by the translation units of the XLSB pivot cache bridge
-// (pivot_cache_bridge.cpp, pivot_cache_formula_bridge.cpp, pivot_cache_records_bridge.cpp). Internal to them.
+// (pivot_cache_bridge.cpp, pivot_cache_field_bridge.cpp, pivot_cache_formula_bridge.cpp,
+// pivot_cache_records_bridge.cpp). Internal to them.
 
 #ifndef FORMULON_IO_XLSB_PIVOT_CACHE_BRIDGE_INTERNAL_H_
 #define FORMULON_IO_XLSB_PIVOT_CACHE_BRIDGE_INTERNAL_H_
@@ -107,6 +108,14 @@ bool WriteFieldFormula(const std::string& text, std::optional<pivot::ParsedFormu
 /// Encodes a calculated item into `out`; false when the records cannot hold it.
 bool WriteCalcItem(const pivot::PivotCalculatedItem& in, std::optional<pivot::ParsedFormula>* parsed,
                    const pivot::PivotCache& cache, ExcelHost host, pivot_calc::CalcItem* out);
+
+/// The cache field `in` holds, without a calculated field's formula.
+Expected<pivot::PivotCacheField, Error> ReadField(const pcd::Field& in, pivot::PivotCache& cache, bool date1904);
+
+/// Encodes a cache field into `out`; an error when the records cannot hold it.
+Expected<void, Error> WriteField(const pivot::PivotCacheField& in, const PivotCacheFieldWritePlan* plan,
+                                 std::optional<pivot::ParsedFormula>* parsed, const pivot::PivotCache& cache,
+                                 bool date1904, ExcelHost host, pcd::Field* out);
 
 /// Fills `cache`'s records from the decoded stream; its fields are all read.
 Expected<void, Error> ReadRecords(const cache_records::PivotCacheRecordsDoc& doc, pivot::PivotCache& cache,
