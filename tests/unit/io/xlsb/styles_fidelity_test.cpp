@@ -1192,6 +1192,25 @@ TEST(XlsbStylesFidelity, CustomTableStyleNamedLikeABuiltInIsDiscardedOnLoad) {
   ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
   EXPECT_EQ(names(from_xlsb.value().workbook.styles()), kept);
 
+  // The stored styles part an xlsb resave passes through holds only the kept style, and counts it.
+  auto resaved = write_xlsb(from_xlsb.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  std::string resaved_styles;
+  ASSERT_TRUE(test::extract_part(test::span_of(resaved.value()), "xl/styles.bin", &resaved_styles));
+  const std::vector<std::uint8_t> resaved_bin(resaved_styles.begin(), resaved_styles.end());
+  auto resaved_part = read_styles_bin(SpanOf(resaved_bin));
+  ASSERT_TRUE(static_cast<bool>(resaved_part)) << resaved_part.error().message;
+  EXPECT_EQ(names(resaved_part.value()), kept);
+  std::size_t begin_styles = 0;
+  for (const FramedRecord& rec : split_records(resaved_bin)) {
+    if (rec.type == kBrtBeginTableStyles) {
+      ++begin_styles;
+      ByteSpan payload = rec.payload;
+      EXPECT_EQ(read_u32(payload).value(), 1U);
+    }
+  }
+  EXPECT_EQ(begin_styles, 1U);
+
   auto as_xlsx = write_ooxml(wb);
   ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
   auto from_xlsx = read_ooxml(SpanOf(as_xlsx.value()));

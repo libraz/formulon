@@ -88,6 +88,11 @@ Expected<std::vector<std::uint8_t>, Error> compact_styles_bin(const std::vector<
 /// not frame whole.
 std::vector<std::uint8_t> escape_styles_bin_num_fmts(const std::vector<std::uint8_t>& raw, ExcelLocale locale);
 
+/// The source styles part `raw` without the custom table styles a load discards (`builtin_style_family` names a
+/// built-in), each with its revision-uid wrapper, and BrtBeginTableStyles counting the rest; every other record is
+/// byte-equal. `raw` itself when none is named so or the part does not frame whole.
+std::vector<std::uint8_t> drop_builtin_named_table_styles(const std::vector<std::uint8_t>& raw);
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

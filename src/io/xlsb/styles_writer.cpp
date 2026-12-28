@@ -939,6 +939,64 @@ std::vector<std::uint8_t> escape_styles_bin_num_fmts(const std::vector<std::uint
   return changed ? out : raw;
 }
 
+std::vector<std::uint8_t> drop_builtin_named_table_styles(const std::vector<std::uint8_t>& raw) {
+  const std::vector<FramedRecord> recs = split_records(raw);
+  std::vector<bool> dropped(recs.size(), false);
+  std::uint32_t dropped_styles = 0;
+  for (std::size_t i = 0; i < recs.size(); ++i) {
+    if (recs[i].type != kBrtBeginTableStyle) {
+      continue;
+    }
+    ByteSpan p = recs[i].payload;
+    if (!read_u16(p).has_value() || !read_u32(p).has_value()) {
+      continue;
+    }
+    const Expected<std::string, Error> name = read_xlwidestring(p);
+    if (!name.has_value() || builtin_style_family(name.value()) == BuiltinStyleFamily::kNone) {
+      continue;
+    }
+    std::size_t last = i;
+    while (last < recs.size() && recs[last].type != kBrtEndTableStyle) {
+      ++last;
+    }
+    if (last == recs.size()) {
+      return raw;
+    }
+    std::size_t first = i;
+    // The uid wrapper Excel writes before each style goes with it.
+    if (i >= 3 && recs[i - 3].type == kAcBegin && recs[i - 2].type == kUid && recs[i - 1].type == kAcEnd) {
+      first = i - 3;
+    }
+    std::fill(dropped.begin() + static_cast<std::ptrdiff_t>(first),
+              dropped.begin() + static_cast<std::ptrdiff_t>(last) + 1, true);
+    ++dropped_styles;
+    i = last;
+  }
+  if (dropped_styles == 0U) {
+    return raw;
+  }
+  std::vector<std::uint8_t> out;
+  out.reserve(raw.size());
+  for (std::size_t i = 0; i < recs.size(); ++i) {
+    if (dropped[i]) {
+      continue;
+    }
+    if (recs[i].type == kBrtBeginTableStyles) {
+      ByteSpan p = recs[i].payload;
+      const Expected<std::uint32_t, Error> count = read_u32(p);
+      if (count.has_value()) {
+        std::vector<std::uint8_t> payload;
+        emit_u32(payload, count.value() >= dropped_styles ? count.value() - dropped_styles : 0U);
+        payload.insert(payload.end(), p.data, p.data + p.size);
+        emit_record(out, kBrtBeginTableStyles, payload);
+        continue;
+      }
+    }
+    append_record(out, raw, recs[i]);
+  }
+  return out;
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon
