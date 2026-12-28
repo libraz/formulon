@@ -29,6 +29,7 @@ from formulon import (
     IconSetName,
     InvalidArgumentError,
     PageOrientation,
+    PhoneticRun,
     Pivot,
     PivotAxis,
     PivotCalendar,
@@ -48,6 +49,16 @@ from formulon import (
     WorkbookLocationInput,
     get_function_metadata,
 )
+
+
+class CellPhoneticTests(unittest.TestCase):
+    def test_a_guide_whose_run_reads_empty_is_present_with_empty_text(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.set_text("A1", "漢字")
+            ws.set_cell_phonetic_runs("A1", [PhoneticRun(0, 2, "")])
+            self.assertEqual(len(ws.get_cell_phonetic_runs("A1")), 1)
+            self.assertEqual(ws.get_cell_phonetic("A1"), "")
 
 
 class CellStyleIndexTests(unittest.TestCase):

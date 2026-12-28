@@ -182,7 +182,7 @@ emscripten::val JsWorkbook::getCellPhonetic(uint32_t sheet, uint32_t row, uint32
   int32_t present = 0;
   const fm_status_t rc = handle_ != nullptr ? fm_sheet_get_cell_phonetic(handle_, sheet, row, col, &present, &text)
                                             : kBindingInvalidHandle;
-  return optional_or_null(rc, present, [&] { return cstr_or_null(text); });
+  return optional_or_null(rc, present, [&] { return js_cstr_nullable(text); });
 }
 
 double JsWorkbook::getCellPhoneticRunCount(uint32_t sheet, uint32_t row, uint32_t col) const {

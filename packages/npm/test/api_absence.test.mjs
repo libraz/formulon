@@ -301,6 +301,16 @@ test('an unstated paper reads the locale paper and a read page setup written bac
   }
 });
 
+test('a phonetic guide whose run reads empty is present with empty text', async () => {
+  await withWorkbook((wb) => {
+    const ws = wb.sheet(0);
+    ws.setText('A1', '漢字');
+    ws.setCellPhoneticRuns('A1', [{ start: 0, end: 2, text: '' }]);
+    assert.equal(ws.getCellPhoneticRuns('A1').length, 1);
+    assert.equal(ws.getCellPhonetic('A1'), '');
+  });
+});
+
 test('phonetic properties report stated and carry no present key', async () => {
   await withWorkbook((wb) => {
     const ws = wb.sheet(0);
