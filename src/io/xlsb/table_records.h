@@ -31,12 +31,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "io/ooxml/part_number_allocator.h"
 #include "io/package_diagnostics.h"
+#include "io/sheet_formula_sites.h"
 #include "io/xlsb/feature_formula.h"
 #include "io/zip_reader.h"
 #include "table.h"
@@ -84,18 +86,13 @@ bool writes_totals_row_formula(const TableColumn& col);
 
 /// Calls `visit` with the text and sheet of every formula a table part
 /// writes: each calculated-column formula and each written totals-row formula.
+void ForEachWrittenTableFormula(const Workbook& wb, TableFormulaVisit visit, void* ctx);
+
+/// The walk above for a callable `visit(text, sheet_index)`.
 template <typename Visit>
 void ForEachWrittenTableFormula(const Workbook& wb, Visit&& visit) {
-  for (const TableMetadata& table : wb.tables()) {
-    for (const TableColumn& column : table.columns) {
-      if (!column.calculated_column_formula.empty()) {
-        visit(std::string_view(column.calculated_column_formula), table.sheet_index);
-      }
-      if (writes_totals_row_formula(column)) {
-        visit(std::string_view(column.totals_row_formula), table.sheet_index);
-      }
-    }
-  }
+  ForEachWrittenTableFormula(wb, &CallTableFormulaVisit<std::remove_reference_t<Visit>>,
+                             const_cast<void*>(static_cast<const void*>(&visit)));
 }
 
 /// Serialises `table` as a table part with BrtBeginList `idList` = `id`.

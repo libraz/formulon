@@ -66,5 +66,17 @@ void ForEachSheetFormula(const Sheet& sheet, SheetFormulaVisit visit, void* ctx)
   }
 }
 
+void ForEachTableFormula(const Workbook& wb, TableFormulaVisit visit, void* ctx) {
+  for (const TableMetadata& table : wb.tables()) {
+    for (const TableColumn& column : table.columns) {
+      for (const std::string* text : {&column.calculated_column_formula, &column.totals_row_formula}) {
+        if (!text->empty()) {
+          visit(ctx, std::string_view(*text), table.sheet_index);
+        }
+      }
+    }
+  }
+}
+
 }  // namespace io
 }  // namespace formulon

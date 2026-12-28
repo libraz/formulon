@@ -5,6 +5,7 @@
 #define FORMULON_IO_SHEET_FORMULA_SITES_H_
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -85,19 +86,24 @@ void ForEachSheetFormula(const Sheet& sheet, Visit&& visit) {
       static_cast<void*>(&visit));
 }
 
+/// The callback of the table formula walks; `ctx` is the pointer passed to the walk.
+using TableFormulaVisit = void (*)(void* ctx, std::string_view text, std::size_t sheet_index);
+
 /// Calls `visit` with the text and sheet of every calculated-column and
 /// totals-row formula of `wb`'s tables.
+void ForEachTableFormula(const Workbook& wb, TableFormulaVisit visit, void* ctx);
+
+/// The `TableFormulaVisit` that calls the callable of type `Visit` at `ctx`.
+template <typename Visit>
+void CallTableFormulaVisit(void* ctx, std::string_view text, std::size_t sheet_index) {
+  (*static_cast<Visit*>(ctx))(text, sheet_index);
+}
+
+/// The walk above for a callable `visit(text, sheet_index)`.
 template <typename Visit>
 void ForEachTableFormula(const Workbook& wb, Visit&& visit) {
-  for (const TableMetadata& table : wb.tables()) {
-    for (const TableColumn& column : table.columns) {
-      for (const std::string* text : {&column.calculated_column_formula, &column.totals_row_formula}) {
-        if (!text->empty()) {
-          visit(std::string_view(*text), table.sheet_index);
-        }
-      }
-    }
-  }
+  ForEachTableFormula(wb, &CallTableFormulaVisit<std::remove_reference_t<Visit>>,
+                      const_cast<void*>(static_cast<const void*>(&visit)));
 }
 
 }  // namespace io

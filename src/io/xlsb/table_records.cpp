@@ -628,6 +628,19 @@ bool writes_totals_row_formula(const TableColumn& col) {
   return IltaFor(col.totals_function) == kIltaCustom && !col.totals_row_formula.empty();
 }
 
+void ForEachWrittenTableFormula(const Workbook& wb, TableFormulaVisit visit, void* ctx) {
+  for (const TableMetadata& table : wb.tables()) {
+    for (const TableColumn& column : table.columns) {
+      if (!column.calculated_column_formula.empty()) {
+        visit(ctx, std::string_view(column.calculated_column_formula), table.sheet_index);
+      }
+      if (writes_totals_row_formula(column)) {
+        visit(ctx, std::string_view(column.totals_row_formula), table.sheet_index);
+      }
+    }
+  }
+}
+
 Expected<TableMetadata, Error> read_table_bin(ByteSpan part, std::size_t sheet_index, TableFormulaBytes* formulas,
                                               ReadDiagnostics* diagnostics) {
   TableMetadata table;
