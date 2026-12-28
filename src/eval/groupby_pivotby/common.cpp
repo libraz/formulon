@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -62,56 +62,25 @@ std::string numbered_label(std::string_view prefix, std::uint32_t n) {
   return std::string(prefix) + std::to_string(n);
 }
 
-// Appends the canonical key of one key cell. Cells of one kind get equal keys
-// when they are equal (text at dynamic collation strength, `+0.0` and `-0.0`
-// alike); cross-kind cells never match. `row` makes the key unique for cells
-// that never compare equal (NaN, Array / Ref / Lambda).
+// Appends the canonical key of one key cell: its value identity (text at
+// dynamic collation strength, `+0.0` and `-0.0` alike). `row` makes the key
+// unique for cells that never compare equal (NaN, Array / Ref / Lambda).
 void append_cell_group_key(std::string* out, const Value& v, std::uint32_t row) {
-  out->push_back(static_cast<char>(v.kind()));
-  switch (v.kind()) {
-    case ValueKind::Blank:
-      break;
-    case ValueKind::Number: {
-      double number = v.as_number();
-      if (std::isnan(number)) {
-        // NaN never compares equal, including to itself.
-        out->append("row");
-        out->append(std::to_string(row));
-        break;
-      }
-      number = number == 0.0 ? 0.0 : number;
-      std::uint64_t bits = 0;
-      static_assert(sizeof(bits) == sizeof(number));
-      std::memcpy(&bits, &number, sizeof(bits));
-      out->append(reinterpret_cast<const char*>(&bits), sizeof(bits));
-      break;
-    }
-    case ValueKind::Bool:
-      out->push_back(v.as_boolean() ? '\x01' : '\x00');
-      break;
-    case ValueKind::Error:
-      out->append(std::to_string(static_cast<std::uint16_t>(v.as_error())));
-      out->push_back('\0');
-      break;
-    case ValueKind::Text: {
-      assert(eval_profile_scope_active());
-      const std::string key = collation_key(v.as_text(), current_eval_profile(), CollationStrength::kDynamic);
-      out->append(std::to_string(key.size()));
-      out->push_back(':');
-      out->append(key);
-      break;
-    }
-    case ValueKind::Picture:
-      assert(eval_profile_scope_active());
-      append_picture_identity_key(v.as_picture(), current_eval_profile(), out);
-      break;
-    default:
-      // Array / Ref / Lambda never merge, so each row forms its own group.
-      out->append("row");
-      out->append(std::to_string(row));
-      break;
+  const auto append_row = [out, row] { out->append(reinterpret_cast<const char*>(&row), sizeof(row)); };
+  if (v.is_number() && std::isnan(v.as_number())) {
+    // NaN never compares equal, including to itself; no finite number keys as
+    // the quiet NaN, so the row bytes after it cannot collide.
+    const double quiet_nan = std::numeric_limits<double>::quiet_NaN();
+    out->push_back(static_cast<char>(ValueKind::Number));
+    out->append(reinterpret_cast<const char*>(&quiet_nan), sizeof(quiet_nan));
+    append_row();
+    return;
   }
-  out->push_back('\xff');
+  assert((!v.is_text() && v.kind() != ValueKind::Picture) || eval_profile_scope_active());
+  if (!append_value_identity_key(v, current_eval_profile(), CollationStrength::kDynamic, out)) {
+    // Array / Ref / Lambda never merge, so each row forms its own group.
+    append_row();
+  }
 }
 
 }  // namespace
@@ -442,14 +411,19 @@ const ArrayValue* array_of(const Value& v, Value* out_err) {
   return v.as_array();
 }
 
+// Reads a filter cell as Boolean; text and error cells do not read.
+bool filter_cell_as_bool(const Value& cell, bool* keep) {
+  Value ignored = Value::blank();
+  return !cell.is_error() && bool_from_value(cell, *keep, ignored);
+}
+
 // A lone filter value that keeps every row.
 bool lone_filter_keeps_all(const FilterArg& filter) {
   if (filter.mask == nullptr || filter.is_array() || filter.mask->rows == 0U || filter.mask->cols == 0U) {
     return false;
   }
   bool keep = false;
-  Value ignored = Value::blank();
-  return !filter.mask->cells[0].is_error() && bool_from_value(filter.mask->cells[0], keep, ignored) && keep;
+  return filter_cell_as_bool(filter.mask->cells[0], &keep) && keep;
 }
 
 }  // namespace
@@ -823,9 +797,8 @@ bool apply_filter_mask(const FilterArg& filter, const EvalContext& ctx, std::uin
   for (std::uint32_t i = 0; i < data_row_count; ++i) {
     const Value& cell = mask.cells[lone ? 0U : first + i];
     bool keep = false;
-    Value ignored = Value::blank();
     // Text and error entries are #VALUE!, whatever they hold.
-    if (cell.is_error() || !bool_from_value(cell, keep, ignored)) {
+    if (!filter_cell_as_bool(cell, &keep)) {
       *out_err = Value::error(ErrorCode::Value);
       return false;
     }
