@@ -22,6 +22,7 @@
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
+#include "utils/resource_budget.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
 
@@ -353,7 +354,7 @@ TEST(XlsbPrintFamilies, HeaderFooterTheModelStatesIsWrittenAndOneItLacksIsCounte
   EXPECT_EQ(unwritten_print_families(stream, print), 1U);
 }
 
-TEST(XlsbPrintFamilies, ManualRowBreakIsReadAndAutomaticOneStaysRetainedAndCounted) {
+TEST(XlsbPrintFamilies, ManualAndAutomaticRowBreaksAreReadAndAutomaticOneIsCounted) {
   const Bytes manual = BreakFamily(true, true);
   const SheetPrintSettings read = Decoded(manual);
   ASSERT_EQ(read.manual_row_breaks.size(), 1U);
@@ -363,8 +364,158 @@ TEST(XlsbPrintFamilies, ManualRowBreakIsReadAndAutomaticOneStaysRetainedAndCount
 
   const Bytes automatic = BreakFamily(true, false);
   const SheetPrintSettings kept = Decoded(automatic);
-  EXPECT_TRUE(kept.manual_row_breaks.empty());
+  ASSERT_EQ(kept.manual_row_breaks.size(), 1U);
+  EXPECT_EQ(kept.manual_row_breaks[0].id, 10U);
+  EXPECT_FALSE(kept.manual_row_breaks[0].manual);
   EXPECT_EQ(unwritten_print_families(automatic, kept), 1U);
+}
+
+/// A row-break family holding one break per (index, manual) pair.
+Bytes RowBreaks(const std::vector<std::pair<std::uint32_t, bool>>& breaks) {
+  Bytes out;
+  Bytes head;
+  emit_u32(head, static_cast<std::uint32_t>(breaks.size()));
+  emit_u32(head, static_cast<std::uint32_t>(breaks.size()));
+  emit_record(out, kBrtBeginRwBrk, head);
+  for (const auto& [id, manual] : breaks) {
+    Bytes brk;
+    emit_u32(brk, id);
+    emit_u32(brk, 0U);
+    emit_u32(brk, 16383U);
+    emit_u32(brk, manual ? 1U : 0U);
+    emit_u32(brk, 0U);
+    emit_record(out, kBrtBrk, brk);
+  }
+  emit_record(out, kBrtEndRwBrk, Bytes());
+  return out;
+}
+
+/// A BrtPageSetup for paper 9 at 80%, landscape, with `extra_flags` and an optional printer-settings id.
+Bytes PageSetupRecord(std::uint16_t extra_flags, std::optional<std::string_view> rid) {
+  Bytes out;
+  Bytes payload;
+  for (const std::uint32_t value : {9U, 80U, 600U, 600U, 1U, 1U, 2U, 3U}) {
+    emit_u32(payload, value);
+  }
+  emit_u16(payload, static_cast<std::uint16_t>(0x02U | extra_flags));
+  emit_xlnullablewidestring(payload, rid);
+  emit_record(out, kBrtPageSetup, payload);
+  return out;
+}
+
+/// A BrtMargins with a negative left side.
+Bytes MarginsWithBadLeft() {
+  Bytes out;
+  Bytes payload;
+  for (const double side : {-1.0, 0.5, 0.25, 0.75, 0.125, 0.0}) {
+    emit_double(payload, side);
+  }
+  emit_record(out, kBrtMargins, payload);
+  return out;
+}
+
+/// The print records of an `.xlsb` save of a sheet loaded with `stream`, BrtPrintOptions left out, after `edit`.
+template <typename Edit>
+std::vector<std::pair<std::uint16_t, Bytes>> Resaved(const Bytes& stream, Edit edit) {
+  Workbook wb = Workbook::create();
+  XlsbSheetTail tail = wb.sheet(0).xlsb_tail();
+  tail.after_hyperlinks = stream;
+  SheetPrintSettings& print = wb.sheet(0).mutable_print_settings();
+  print = Decoded(stream);
+  drop_modelled_print_records(tail.after_hyperlinks, print);
+  wb.sheet(0).set_xlsb_tail(std::move(tail));
+  edit(print);
+  auto saved = write_xlsb_with_result(wb);
+  EXPECT_TRUE(static_cast<bool>(saved));
+  std::vector<std::pair<std::uint16_t, Bytes>> out;
+  if (saved) {
+    for (auto& record : PrintRecords(saved.value().bytes)) {
+      if (record.first != kBrtPrintOptions) {
+        out.push_back(std::move(record));
+      }
+    }
+  }
+  return out;
+}
+
+std::vector<std::pair<std::uint16_t, Bytes>> Payloads(const Bytes& stream) {
+  std::vector<std::pair<std::uint16_t, Bytes>> out;
+  for (const FramedRecord& rec : split_records(stream)) {
+    out.emplace_back(rec.type, Bytes(rec.payload.data, rec.payload.data + rec.payload.size));
+  }
+  return out;
+}
+
+void Unchanged(SheetPrintSettings& /*print*/) {}
+
+TEST(XlsbPrintFamilies, PageSetupWithAPrinterLinkOrUnmappedBitKeepsItsFieldsAndItsRecord) {
+  for (const Bytes& stream : {PageSetupRecord(0U, std::string_view("rId1")), PageSetupRecord(0x8000U, std::nullopt)}) {
+    const SheetPrintSettings print = Decoded(stream);
+    EXPECT_EQ(print.page_setup.paper_size, 9U);
+    EXPECT_EQ(print.page_setup.scale, 80U);
+    EXPECT_EQ(print.page_setup.orientation, Orientation::kLandscape);
+    EXPECT_EQ(print.page_setup.fit_to_width, 2U);
+    EXPECT_EQ(print.page_setup.fit_to_height, 3U);
+    EXPECT_EQ(unwritten_print_families(stream, print), 1U);
+    EXPECT_EQ(Resaved(stream, Unchanged), Payloads(stream));
+  }
+}
+
+TEST(XlsbPrintFamilies, AnEditReplacingRecordsThatHoldMoreIsCounted) {
+  const Bytes setup = PageSetupRecord(0U, std::string_view("rId1"));
+  SheetPrintSettings print = Decoded(setup);
+  EXPECT_EQ(replaced_print_families(setup, print), 0U);
+  const std::size_t at = print.page_setup_xml.find("scale=\"80\"");
+  ASSERT_NE(at, std::string::npos);
+  print.page_setup_xml.replace(at, 10U, "scale=\"90\"");
+  EXPECT_EQ(replaced_print_families(setup, print), 1U);
+
+  const Bytes breaks = RowBreaks({{10U, true}, {20U, false}});
+  SheetPrintSettings with_breaks = Decoded(breaks);
+  EXPECT_EQ(replaced_print_families(breaks, with_breaks), 0U);
+  with_breaks.manual_row_breaks.pop_back();
+  EXPECT_EQ(replaced_print_families(breaks, with_breaks), 1U);
+  with_breaks.manual_row_breaks.clear();
+  EXPECT_EQ(replaced_print_families(breaks, with_breaks), 0U);
+}
+
+TEST(XlsbPrintFamilies, RepeatedAndOverLimitBreaksAreCountedOnRead) {
+  SheetPrintSettings print;
+  EXPECT_EQ(decode_print_records(RowBreaks({{5U, true}, {5U, true}, {7U, true}}), print), 1U);
+  EXPECT_EQ(print.manual_row_breaks.size(), 2U);
+}
+
+TEST(XlsbPrintFamilies, BadMarginSideTakesItsDefaultAndTheOthersAreKept) {
+  const Bytes stream = MarginsWithBadLeft();
+  const SheetPrintSettings print = Decoded(stream);
+  EXPECT_EQ(print.page_margins.left, PageMargins{}.left);
+  EXPECT_EQ(print.page_margins.right, 0.5);
+  EXPECT_EQ(print.page_margins.top, 0.25);
+  EXPECT_EQ(print.page_margins.bottom, 0.75);
+  EXPECT_EQ(print.page_margins.header, 0.125);
+  EXPECT_EQ(print.page_margins.footer, 0.0);
+  EXPECT_EQ(unwritten_print_families(stream, print), 1U);
+  EXPECT_EQ(Resaved(stream, Unchanged), Payloads(stream));
+}
+
+TEST(XlsbPrintFamilies, AutomaticBreakKeepsTheManualOnesAndTheRecords) {
+  const Bytes stream = RowBreaks({{10U, true}, {20U, false}});
+  const SheetPrintSettings print = Decoded(stream);
+  ASSERT_EQ(print.manual_row_breaks.size(), 2U);
+  EXPECT_TRUE(print.manual_row_breaks[0].manual);
+  EXPECT_FALSE(print.manual_row_breaks[1].manual);
+  EXPECT_EQ(Resaved(stream, Unchanged), Payloads(stream));
+  EXPECT_TRUE(Resaved(stream, [](SheetPrintSettings& model) { model.manual_row_breaks.clear(); }).empty());
+}
+
+TEST(XlsbPrintFamilies, BreaksPastTheLimitAreTruncated) {
+  std::vector<std::pair<std::uint32_t, bool>> breaks;
+  for (std::size_t i = 0; i <= kMaxManualBreaksPerAxis; ++i) {
+    breaks.emplace_back(static_cast<std::uint32_t>(i + 1U), true);
+  }
+  const Bytes stream = RowBreaks(breaks);
+  EXPECT_EQ(Decoded(stream).manual_row_breaks.size(), kMaxManualBreaksPerAxis);
+  EXPECT_EQ(Resaved(stream, Unchanged), Payloads(stream));
 }
 
 TEST(XlsbPrintFamilies, RowAndColumnBreaksCountAsSeparateFamilies) {

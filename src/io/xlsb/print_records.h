@@ -30,12 +30,14 @@ bool model_owns_print_records(const SheetPrintSettings& print);
 /// into `print_options_xml`, `page_setup_xml` / `page_margins_xml` (and their
 /// structured views), `header_footer_xml` and the manual row / column breaks,
 /// as the `.xlsx` twin states them; a cleared gridLinesSet bit reads as the
-/// `gridLinesSet="0"` the writer encodes it from. The print options, header
-/// and footer and break families are read only when the writer would re-emit
-/// exactly their retained bytes (no automatic break, unknown flag bit or
-/// non-canonical string); a record the reader cannot state exactly stays
-/// retained only.
-void decode_print_records(const std::vector<std::uint8_t>& after_hyperlinks, SheetPrintSettings& print);
+/// `gridLinesSet="0"` the writer encodes it from. Page setup, margins and
+/// breaks read every field they can state; a family whose records hold more
+/// (a printer-settings link, an unmapped flag bit, a bad margin, an automatic
+/// break) is written back from its records while the model still holds what
+/// was read. Print options and header and footer are read only when the
+/// writer would re-emit exactly their retained bytes. Returns the repeated and
+/// over-limit breaks the read left out, as the `.xlsx` reader counts them.
+std::uint32_t decode_print_records(const std::vector<std::uint8_t>& after_hyperlinks, SheetPrintSettings& print);
 
 /// Drops from a loaded sheet's `after_hyperlinks` the records of every print family `print` holds, which the writer
 /// emits from the model from then on, so a family later cleared from the model is not written back from the file.
@@ -48,10 +50,16 @@ void drop_modelled_print_records(std::vector<std::uint8_t>& after_hyperlinks, co
 std::optional<std::string> decode_print_options(ByteSpan payload);
 
 /// The print record families retained in `after_hyperlinks` that `print`
-/// does not hold, which an `.xlsx` save cannot write. Print options at their
+/// does not hold or holds only in part, which an `.xlsx` save cannot write. Print options at their
 /// defaults are not counted: they state nothing.
 std::uint32_t unwritten_print_families(const std::vector<std::uint8_t>& after_hyperlinks,
                                        const SheetPrintSettings& print);
+
+/// The print families retained in `after_hyperlinks` whose records hold more
+/// than the model and that an edit of the model replaces, so what only the
+/// records stated is lost on save.
+std::uint32_t replaced_print_families(const std::vector<std::uint8_t>& after_hyperlinks,
+                                      const SheetPrintSettings& print);
 
 /// Emits the print records of a custom view in the order Excel writes them
 /// inside BrtBeginUserShView: row breaks, column breaks, margins, print
@@ -67,9 +75,11 @@ void emit_chartsheet_print_records(std::vector<std::uint8_t>& dst, const SheetPr
 /// model yet, which the save reports as a deferred `print_settings` feature.
 bool has_deferred_print_settings(const SheetPrintSettings& print);
 
-/// When `model_owns_print_records(print)`, rewrites the print records at the
+/// When `model_owns_print_records(print)` or a family's records hold more than
+/// the model, rewrites the print records at the
 /// head of `after_hyperlinks`: each family the model holds is written from
-/// `print`, the others keep their retained records, and BrtPrintOptions is
+/// `print` unless its records hold more and the model is unchanged, the
+/// others keep their retained records, and BrtPrintOptions is
 /// written with its defaults when neither holds one. A `<pageSetup>` stating
 /// only `usePrinterDefaults="0"` and a break list without manual breaks write
 /// nothing. A non-empty buffer that does not split into records is left

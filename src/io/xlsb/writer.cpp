@@ -127,7 +127,10 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     const Sheet& sheet = workbook.sheet(i);
     ReportDeferred(&count, "auto_filter", unwritten_auto_filter_settings(sheet), i);
     // A chartsheet's print settings travel in its own part.
-    const bool print_deferred = !sheet.is_opaque_ooxml_sheet() && has_deferred_print_settings(sheet.print_settings());
+    const bool print_deferred =
+        !sheet.is_opaque_ooxml_sheet() &&
+        (has_deferred_print_settings(sheet.print_settings()) ||
+         replaced_print_families(sheet.xlsb_tail().after_hyperlinks, sheet.print_settings()) != 0U);
     ReportDeferred(&count, "print_settings", print_deferred ? 1U : 0U, i);
     ReportDeferred(&count, "custom_sheet_views", custom_views.orphan_sheet_views[i], i);
     ReportDeferred(&count, "format_defaults", unwritable_format_default_count(sheet.format_defaults()), i);

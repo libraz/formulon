@@ -191,7 +191,7 @@ bool PageSetupWritesAll(const std::string& xml) {
   return true;
 }
 
-/// The BrtPageSetup bits the reader states in `<pageSetup>`; a record carrying another bit is left retained.
+/// The BrtPageSetup bits the reader states in `<pageSetup>`; a record carrying another bit stays retained.
 constexpr std::uint32_t kDecodedPageSetupFlags = kOverThenDown | kLandscape | kBlackAndWhite | kDraft | kCellComments |
                                                  kUseFirstPageNumber | kCommentsAtEnd | (3U << kErrorsShift);
 /// Eight u32 fields and the u16 flags, then a null `szRelID` (no printer settings part).
@@ -200,17 +200,22 @@ constexpr std::size_t kPageSetupSize = kPageSetupFieldsSize + 4U;
 constexpr std::uint32_t kNullStringLength = 0xFFFFFFFFU;
 
 /// The `<pageSetup>` Excel writes in `.xlsx` for a BrtPageSetup, attributes in schema order: values equal to the
-/// record's defaults are left out and `orientation` is always stated. Empty for a record with a printer-settings
-/// relationship, an unmeasured flag bit, or comments at the end without the comments bit.
-std::string DecodePageSetup(ByteSpan payload) {
-  if (payload.size != kPageSetupSize || load_u32(payload.data + kPageSetupFieldsSize) != kNullStringLength) {
+/// record's defaults are left out and `orientation` is always stated. `partial` is set
+/// for a record holding more than that: a printer-settings relationship, an unmapped flag bit, or comments at the end
+/// without the comments bit. Empty for a record that does not parse.
+std::string DecodePageSetup(ByteSpan payload, bool& partial) {
+  if (payload.size < kPageSetupSize) {
+    return std::string();
+  }
+  const bool linked = load_u32(payload.data + kPageSetupFieldsSize) != kNullStringLength;
+  ByteSpan link{payload.data + kPageSetupFieldsSize, payload.size - kPageSetupFieldsSize};
+  if (linked ? !read_xlnullablewidestring(link) || link.size != 0U : payload.size != kPageSetupSize) {
     return std::string();
   }
   const std::uint8_t* p = payload.data;
   const std::uint32_t flags = load_u16(p + 32);
-  if ((flags & ~kDecodedPageSetupFlags) != 0U || ((flags & kCommentsAtEnd) != 0U && (flags & kCellComments) == 0U)) {
-    return std::string();
-  }
+  partial = linked || (flags & ~kDecodedPageSetupFlags) != 0U ||
+            ((flags & kCommentsAtEnd) != 0U && (flags & kCellComments) == 0U);
   std::string xml = "<pageSetup";
   append_xml_attr_uint_if(xml, "paperSize", load_u32(p), ooxml_defaults::kPaperSize);
   append_xml_attr_uint_if(xml, "scale", load_u32(p + 4U), kDefaultScale);
@@ -247,19 +252,25 @@ std::string DecodePageSetup(ByteSpan payload) {
 /// BrtMargins: six doubles, left, right, top, bottom, header, footer.
 constexpr std::size_t kMarginsSize = 48U;
 
-/// The `<pageMargins>` for a BrtMargins, every side stated as Excel does; empty for a non-finite or negative side.
-std::string DecodeMargins(ByteSpan payload) {
+/// The `<pageMargins>` for a BrtMargins, every side stated as Excel does. A non-finite or negative side takes its
+/// default and sets `partial`. Empty for a record of another size.
+std::string DecodeMargins(ByteSpan payload, bool& partial) {
   if (payload.size != kMarginsSize) {
     return std::string();
   }
+  const PageMargins defaults;
   std::string xml = "<pageMargins";
-  for (const char* side : {"left", "right", "top", "bottom", "header", "footer"}) {
+  for (const auto& [side, fallback] : {std::pair<const char*, double>{"left", defaults.left},
+                                       {"right", defaults.right},
+                                       {"top", defaults.top},
+                                       {"bottom", defaults.bottom},
+                                       {"header", defaults.header},
+                                       {"footer", defaults.footer}}) {
     const double value = load_f64(payload.data);
     payload.data += sizeof(value);
-    if (!std::isfinite(value) || value < 0.0) {
-      return std::string();
-    }
-    append_xml_attr_number(xml, side, value);
+    const bool valid = std::isfinite(value) && value >= 0.0;
+    partial = partial || !valid;
+    append_xml_attr_number(xml, side, valid ? value : fallback);
   }
   xml.append("/>");
   return xml;
@@ -463,56 +474,99 @@ void DecodeHeaderFooterFamily(const std::vector<std::uint8_t>& stream, const std
   }
 }
 
-/// BrtBeginRwBrk / BrtBeginColBrk: the break count and the manual break count.
-constexpr std::size_t kBreakHeadSize = 8U;
 /// BrtBrk: id, min, max, then the manual and page-break flags.
 constexpr std::size_t kBreakSize = 20U;
 
-/// Sets the break vectors the retained records state exactly: every break manual and the record set equal to what the
-/// writer emits for them. Adopted breaks are sorted by id as the xlsx reader leaves them.
+using PartialFamilies = std::array<bool, kFamilyCount>;
+
+/// Sets the break vectors to every break the retained records state, normalized as the xlsx reader leaves them. An
+/// axis is partial when the writer would not emit its records from them: an automatic break, more breaks than the
+/// model holds, or a record it would write differently.
 void DecodeBreakFamilies(const std::vector<std::uint8_t>& stream, const std::vector<FramedRecord>& recs,
-                         SheetPrintSettings& print) {
-  std::vector<ManualBreak> rows;
-  std::vector<ManualBreak> cols;
-  bool rows_ok = true;
-  bool cols_ok = true;
+                         SheetPrintSettings& print, PartialFamilies& partial,
+                         std::array<std::uint32_t, kFamilyCount>& dropped) {
   std::vector<ManualBreak>* axis = nullptr;
-  bool* axis_ok = nullptr;
   for (const FramedRecord& rec : recs) {
     if (rec.type == kBrtBeginRwBrk || rec.type == kBrtBeginColBrk) {
-      const bool is_row = rec.type == kBrtBeginRwBrk;
-      axis = is_row ? &rows : &cols;
-      axis_ok = is_row ? &rows_ok : &cols_ok;
-      *axis_ok = *axis_ok && rec.payload.size == kBreakHeadSize;
+      axis = rec.type == kBrtBeginRwBrk ? &print.manual_row_breaks : &print.manual_col_breaks;
     } else if (rec.type == kBrtEndRwBrk || rec.type == kBrtEndColBrk) {
       axis = nullptr;
-      axis_ok = nullptr;
-    } else if (rec.type == kBrtBrk && axis != nullptr && *axis_ok) {
+    } else if (rec.type == kBrtBrk && axis != nullptr && rec.payload.size == kBreakSize) {
       const std::uint8_t* p = rec.payload.data;
-      // Checked in stored order against the retained bytes; sorted once adopted.
-      const bool exact = rec.payload.size == kBreakSize && load_u32(p + 12U) == 1U && load_u32(p + 16U) <= 1U &&
-                         axis->size() < kMaxManualBreaksPerAxis;
-      if (!exact) {
-        *axis_ok = false;
-        continue;
-      }
-      axis->push_back(ManualBreak{load_u32(p), load_u32(p + 4U), load_u32(p + 8U), true, load_u32(p + 16U) == 1U});
+      axis->push_back(ManualBreak{load_u32(p), load_u32(p + 4U), load_u32(p + 8U), load_u32(p + 12U) == 1U,
+                                  load_u32(p + 16U) == 1U});
     }
   }
-  const auto adopt = [&](bool ok, std::vector<ManualBreak>& found, std::vector<ManualBreak>& model, Family family,
-                         std::uint16_t begin, std::uint16_t end) {
-    if (!ok || found.empty() || !model.empty()) {
+  const auto finish = [&](std::vector<ManualBreak>& found, Family family, std::uint16_t begin, std::uint16_t end) {
+    if (found.empty()) {
       return;
     }
+    // Checked in stored order against the retained bytes, then sorted.
     std::vector<std::uint8_t> again;
     EmitBreaks(again, found, begin, end);
-    if (again == RetainedFamilyBytes(stream, recs, family)) {
-      model = std::move(found);
-      ooxml::normalize_manual_breaks(model);
-    }
+    partial[static_cast<std::size_t>(family)] =
+        found.size() > kMaxManualBreaksPerAxis || again != RetainedFamilyBytes(stream, recs, family);
+    const std::size_t stated = found.size();
+    ooxml::normalize_manual_breaks(found);
+    dropped[static_cast<std::size_t>(family)] = static_cast<std::uint32_t>(stated - found.size());
   };
-  adopt(rows_ok, rows, print.manual_row_breaks, Family::kRowBreaks, kBrtBeginRwBrk, kBrtEndRwBrk);
-  adopt(cols_ok, cols, print.manual_col_breaks, Family::kColBreaks, kBrtBeginColBrk, kBrtEndColBrk);
+  finish(print.manual_row_breaks, Family::kRowBreaks, kBrtBeginRwBrk, kBrtEndRwBrk);
+  finish(print.manual_col_breaks, Family::kColBreaks, kBrtBeginColBrk, kBrtEndColBrk);
+}
+
+/// What the retained records state, and the families whose records hold more than that.
+struct RetainedPrint {
+  SheetPrintSettings print;
+  PartialFamilies partial{};
+  /// Per break family, the repeated and over-limit breaks the read left out.
+  std::array<std::uint32_t, kFamilyCount> dropped{};
+};
+
+RetainedPrint DecodeRetained(const std::vector<std::uint8_t>& stream, const std::vector<FramedRecord>& recs) {
+  RetainedPrint out;
+  SheetPrintSettings& print = out.print;
+  for (const FramedRecord& rec : recs) {
+    if (rec.type == kBrtPageSetup && print.page_setup_xml.empty()) {
+      print.page_setup_xml = DecodePageSetup(rec.payload, out.partial[static_cast<std::size_t>(Family::kPageSetup)]);
+    } else if (rec.type == kBrtMargins && print.page_margins_xml.empty()) {
+      print.page_margins_xml = DecodeMargins(rec.payload, out.partial[static_cast<std::size_t>(Family::kMargins)]);
+    } else if (rec.type == kBrtPrintOptions && print.print_options_xml.empty()) {
+      // Adopted only when the writer re-emits exactly the retained payload.
+      std::optional<std::string> xml =
+          rec.payload.size == 2U ? PrintOptionsXml(load_u16(rec.payload.data)) : std::nullopt;
+      if (xml && !xml->empty() && load_u16(rec.payload.data) == PrintOptionsFlags(*xml)) {
+        print.print_options_xml = std::move(*xml);
+      }
+    }
+  }
+  DecodeHeaderFooterFamily(stream, recs, print);
+  DecodeBreakFamilies(stream, recs, print, out.partial, out.dropped);
+  return out;
+}
+
+bool SameBreaks(const std::vector<ManualBreak>& lhs, const std::vector<ManualBreak>& rhs) {
+  return std::equal(lhs.begin(), lhs.end(), rhs.begin(), rhs.end(), [](const ManualBreak& a, const ManualBreak& b) {
+    return a.id == b.id && a.min == b.min && a.max == b.max && a.manual == b.manual && a.pivot == b.pivot;
+  });
+}
+
+/// True when `family` of the model is still what was read from records holding more, which are then written back.
+bool KeepsRetained(Family family, const RetainedPrint& retained, const SheetPrintSettings& print) {
+  if (!retained.partial[static_cast<std::size_t>(family)]) {
+    return false;
+  }
+  switch (family) {
+    case Family::kMargins:
+      return print.page_margins_xml == retained.print.page_margins_xml;
+    case Family::kPageSetup:
+      return print.page_setup_xml == retained.print.page_setup_xml;
+    case Family::kRowBreaks:
+      return SameBreaks(print.manual_row_breaks, retained.print.manual_row_breaks);
+    case Family::kColBreaks:
+      return SameBreaks(print.manual_col_breaks, retained.print.manual_col_breaks);
+    default:
+      return false;
+  }
 }
 
 }  // namespace
@@ -526,32 +580,44 @@ bool model_owns_print_records(const SheetPrintSettings& print) {
   return false;
 }
 
-void decode_print_records(const std::vector<std::uint8_t>& after_hyperlinks, SheetPrintSettings& print) {
-  const std::vector<FramedRecord> recs = split_records(after_hyperlinks);
-  for (const FramedRecord& rec : recs) {
-    if (rec.type == kBrtPageSetup && print.page_setup_xml.empty()) {
-      if (std::string xml = DecodePageSetup(rec.payload); !xml.empty()) {
-        print.page_setup_xml = std::move(xml);
-        ooxml::refresh_structured_views("pageSetup", print.page_setup_xml, print);
-      }
-    } else if (rec.type == kBrtMargins && print.page_margins_xml.empty()) {
-      if (std::string xml = DecodeMargins(rec.payload); !xml.empty()) {
-        print.page_margins_xml = std::move(xml);
-        ooxml::refresh_structured_views("pageMargins", print.page_margins_xml, print);
-      }
-    } else if (rec.type == kBrtPrintOptions && print.print_options_xml.empty()) {
-      // Adopted only when the writer re-emits exactly the retained payload.
-      std::optional<std::string> xml =
-          rec.payload.size == 2U ? PrintOptionsXml(load_u16(rec.payload.data)) : std::nullopt;
-      if (xml && !xml->empty() && load_u16(rec.payload.data) == PrintOptionsFlags(*xml)) {
-        print.print_options_xml = std::move(*xml);
-      }
+std::uint32_t decode_print_records(const std::vector<std::uint8_t>& after_hyperlinks, SheetPrintSettings& print) {
+  RetainedPrint file = DecodeRetained(after_hyperlinks, split_records(after_hyperlinks));
+  SheetPrintSettings& read = file.print;
+  const auto adopt = [](auto& model, auto& found) {
+    if (!model.empty() || found.empty()) {
+      return false;
     }
+    model = std::move(found);
+    return true;
+  };
+  if (adopt(print.page_setup_xml, read.page_setup_xml)) {
+    ooxml::refresh_structured_views("pageSetup", print.page_setup_xml, print);
   }
-  if (print.header_footer_xml.empty()) {
-    DecodeHeaderFooterFamily(after_hyperlinks, recs, print);
+  if (adopt(print.page_margins_xml, read.page_margins_xml)) {
+    ooxml::refresh_structured_views("pageMargins", print.page_margins_xml, print);
   }
-  DecodeBreakFamilies(after_hyperlinks, recs, print);
+  adopt(print.print_options_xml, read.print_options_xml);
+  adopt(print.header_footer_xml, read.header_footer_xml);
+  std::uint32_t dropped = 0;
+  if (adopt(print.manual_row_breaks, read.manual_row_breaks)) {
+    dropped += file.dropped[static_cast<std::size_t>(Family::kRowBreaks)];
+  }
+  if (adopt(print.manual_col_breaks, read.manual_col_breaks)) {
+    dropped += file.dropped[static_cast<std::size_t>(Family::kColBreaks)];
+  }
+  return dropped;
+}
+
+std::uint32_t replaced_print_families(const std::vector<std::uint8_t>& after_hyperlinks,
+                                      const SheetPrintSettings& print) {
+  const std::vector<FramedRecord> recs = split_records(after_hyperlinks);
+  const RetainedPrint file = DecodeRetained(after_hyperlinks, recs);
+  std::uint32_t count = 0;
+  for (std::size_t i = 0; i < kFamilyCount; ++i) {
+    const auto family = static_cast<Family>(i);
+    count += file.partial[i] && ModelHolds(family, print) && !KeepsRetained(family, file, print) ? 1U : 0U;
+  }
+  return count;
 }
 
 std::optional<std::string> decode_print_options(ByteSpan payload) {
@@ -569,7 +635,9 @@ std::uint32_t unwritten_print_families(const std::vector<std::uint8_t>& after_hy
                                        const SheetPrintSettings& print) {
   std::array<bool, kFamilyCount> retained{};
   bool in_row_breaks = true;
-  for (const FramedRecord& rec : split_records(after_hyperlinks)) {
+  const std::vector<FramedRecord> recs = split_records(after_hyperlinks);
+  const PartialFamilies partial = DecodeRetained(after_hyperlinks, recs).partial;
+  for (const FramedRecord& rec : recs) {
     const Family family = FamilyOf(rec.type, in_row_breaks);
     if (family == Family::kNone) {
       continue;
@@ -585,7 +653,7 @@ std::uint32_t unwritten_print_families(const std::vector<std::uint8_t>& after_hy
   }
   std::uint32_t count = 0;
   for (std::size_t i = 0; i < kFamilyCount; ++i) {
-    count += retained[i] && !ModelHolds(static_cast<Family>(i), print) ? 1U : 0U;
+    count += retained[i] && (partial[i] || !ModelHolds(static_cast<Family>(i), print)) ? 1U : 0U;
   }
   return count;
 }
@@ -612,11 +680,12 @@ void drop_modelled_print_records(std::vector<std::uint8_t>& after_hyperlinks, co
   if (recs.empty()) {
     return;
   }
+  const PartialFamilies partial = DecodeRetained(after_hyperlinks, recs).partial;
   std::vector<std::uint8_t> kept;
   bool in_row_breaks = true;
   for (const FramedRecord& rec : recs) {
     const Family family = FamilyOf(rec.type, in_row_breaks);
-    if (family == Family::kNone || !ModelHolds(family, print)) {
+    if (family == Family::kNone || !ModelHolds(family, print) || partial[static_cast<std::size_t>(family)]) {
       kept.insert(kept.end(), after_hyperlinks.begin() + static_cast<std::ptrdiff_t>(rec.begin),
                   after_hyperlinks.begin() + static_cast<std::ptrdiff_t>(rec.end));
     }
@@ -631,11 +700,13 @@ bool has_deferred_print_settings(const SheetPrintSettings& print) {
 }
 
 void splice_print_records(std::vector<std::uint8_t>& after_hyperlinks, const SheetPrintSettings& print) {
-  if (!model_owns_print_records(print)) {
-    return;
-  }
   const std::vector<FramedRecord> recs = split_records(after_hyperlinks);
   if (!after_hyperlinks.empty() && recs.empty()) {
+    return;
+  }
+  const RetainedPrint file = DecodeRetained(after_hyperlinks, recs);
+  if (!model_owns_print_records(print) &&
+      std::none_of(file.partial.begin(), file.partial.end(), [](bool partial) { return partial; })) {
     return;
   }
   std::array<std::vector<std::uint8_t>, kFamilyCount> retained;
@@ -651,9 +722,11 @@ void splice_print_records(std::vector<std::uint8_t>& after_hyperlinks, const She
   for (std::size_t i = 0; i < kFamilyCount; ++i) {
     const auto family = static_cast<Family>(i);
     // Every sheet carries BrtPrintOptions, so one neither stated nor retained is written with the defaults.
-    if (ModelHolds(family, print) || (family == Family::kOptions && retained[i].empty())) {
+    const bool keep = KeepsRetained(family, file, print);
+    if (!keep && (ModelHolds(family, print) || (family == Family::kOptions && retained[i].empty()))) {
       EmitFamily(out, family, print);
-    } else {
+    } else if (keep || !file.partial[i]) {
+      // A partial family the model no longer holds was cleared from it.
       out.insert(out.end(), retained[i].begin(), retained[i].end());
     }
   }

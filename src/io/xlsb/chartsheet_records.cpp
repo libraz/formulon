@@ -901,9 +901,9 @@ Expected<ChartsheetXml, Error> chartsheet_xml_from_records(ByteSpan part) {
   }
   SheetPrintSettings print;
   decode_print_records(print_records, print);
+  // A worksheet page setup or print options record has no place in a chartsheet; each counts once.
+  print.page_setup_xml.clear();
   out.unconverted += unwritten_print_families(print_records, print);
-  // A worksheet page setup or print options record has no place in a chartsheet.
-  out.unconverted += print.page_setup_xml.empty() ? 0U : 1U;
   out.unconverted += print.print_options_xml.empty() ? 0U : 1U;
 
   // CT_Chartsheet order: sheetPr, sheetViews, (sheetProtection), pageMargins, (pageSetup), headerFooter, drawing.

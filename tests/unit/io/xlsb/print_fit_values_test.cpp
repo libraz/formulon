@@ -258,12 +258,12 @@ Bytes WithPageSetup(const Bytes& package, Edit edit) {
   return RepackWithEntries(package, {{"xl/worksheets/sheet1.bin", sheet}});
 }
 
-TEST(XlsbPrintFitValues, UnstatedPageSetupStaysPassThroughAndReportsDefaults) {
+TEST(XlsbPrintFitValues, PageSetupHoldingMoreIsAdoptedAndStaysPassThrough) {
   constexpr std::size_t kFlagsOffset = 32U;
-  constexpr std::uint8_t kUnmappedFlagBit = 0x40U;
+  constexpr std::uint8_t kNoOrientationBit = 0x40U;
   const Bytes excel = Fixture("p8", ".xlsb");
   const Bytes with_flag = WithPageSetup(excel, [](Bytes payload) {
-    payload[kFlagsOffset] |= kUnmappedFlagBit;
+    payload[kFlagsOffset] |= kNoOrientationBit;
     return payload;
   });
   const Bytes with_rel_id = WithPageSetup(excel, [](Bytes payload) {
@@ -271,18 +271,18 @@ TEST(XlsbPrintFitValues, UnstatedPageSetupStaysPassThroughAndReportsDefaults) {
     emit_xlnullablewidestring(payload, std::optional<std::string_view>("rId1"));
     return payload;
   });
+  auto plain = read_xlsb(SpanOf(excel));
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  const PageSetup& stated = plain.value().workbook.sheet(0).print_settings().page_setup;
   for (const Bytes* source : {&with_flag, &with_rel_id}) {
     auto loaded = read_xlsb(SpanOf(*source));
     ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
     const SheetPrintSettings& print = loaded.value().workbook.sheet(0).print_settings();
-    EXPECT_TRUE(print.page_setup_xml.empty());
-    const PageSetup defaults;
-    EXPECT_EQ(print.page_setup.fit_to_width, defaults.fit_to_width);
-    EXPECT_EQ(print.page_setup.fit_to_height, defaults.fit_to_height);
-    EXPECT_EQ(print.page_setup.fit_to_page, defaults.fit_to_page);
-    EXPECT_EQ(print.page_setup.scale, defaults.scale);
-    EXPECT_EQ(print.page_setup.orientation, defaults.orientation);
-    EXPECT_EQ(print.page_setup.paper_size, defaults.paper_size);
+    EXPECT_FALSE(print.page_setup_xml.empty());
+    EXPECT_EQ(print.page_setup.fit_to_width, stated.fit_to_width);
+    EXPECT_EQ(print.page_setup.fit_to_height, stated.fit_to_height);
+    EXPECT_EQ(print.page_setup.scale, stated.scale);
+    EXPECT_EQ(print.page_setup.paper_size, stated.paper_size);
     auto saved = write_xlsb_with_result(loaded.value().workbook);
     ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
     EXPECT_EQ(FirstRecord(saved.value().bytes, kBrtPageSetup), FirstRecord(*source, kBrtPageSetup));

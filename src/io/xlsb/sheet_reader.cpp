@@ -1093,7 +1093,16 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
   // A stream without BrtEndColInfos still ends with canonical column spans.
   normalize_column_spans(wb.sheet(sheet_index).mutable_layout());
   ApplyDecodedRowHeaders(wb.sheet(sheet_index), state.row_headers);
-  decode_print_records(state.tail.after_hyperlinks, wb.sheet(sheet_index).mutable_print_settings());
+  if (const std::uint32_t dropped_breaks =
+          decode_print_records(state.tail.after_hyperlinks, wb.sheet(sheet_index).mutable_print_settings());
+      dropped_breaks != 0U) {
+    state.skipped_features += dropped_breaks;
+    StructuredLog("xlsb.reader.skipped")
+        .field("kind", std::string_view("page_break"))
+        .field("sheet", static_cast<std::int64_t>(sheet_index))
+        .field("count", static_cast<std::int64_t>(dropped_breaks))
+        .warn();
+  }
   drop_modelled_print_records(state.tail.after_hyperlinks, wb.sheet(sheet_index).print_settings());
   wb.sheet(sheet_index).apply_blank_slot_rule();
   take_range_protections14(state.tail.after_hyperlinks, state.protected_ranges);
