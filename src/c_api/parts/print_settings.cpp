@@ -314,7 +314,7 @@ bool is_chartsheet_page_attr(std::string_view name) {
                      [name](const ChartsheetPageAttr& attr) { return attr.name == name; });
 }
 
-/// Applies a `<pageSetup>` fragment to a chartsheet: its paper size and orientation take effect, every other
+/// Applies a `<pageSetup>` fragment to a chartsheet: its paper size and orientation are stored, every other
 /// attribute must state what the page setup holds.
 fm_status_t set_chartsheet_page_setup(SheetPrintSettings& print, std::string_view fragment, std::size_t sheet_index) {
   pugi::xml_document wanted_doc;
@@ -381,7 +381,7 @@ fm_status_t set_chartsheet_sheet_pr(SheetPrintSettings& print, std::string_view 
   return 0;
 }
 
-/// Applies a page-setup patch to a chartsheet: paper size and orientation take effect; a scale or fit value must
+/// Applies a page-setup patch to a chartsheet: paper size and orientation are stored; a scale or fit value must
 /// equal the one the page setup reports.
 fm_status_t update_chartsheet_page_setup(SheetPrintSettings& print, const fm_page_setup_patch_t& patch,
                                          std::size_t sheet_index) {

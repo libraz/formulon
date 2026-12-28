@@ -651,6 +651,31 @@ TEST(FormulonCApiChartsheetOwnSettings, PageSetupReadsWhatAChartsheetPrintsOn) {
   }
 }
 
+TEST(FormulonCApiChartsheetOwnSettings, AStatedPaperReadsAsStatedUnderAnyLocale) {
+  // A chartsheet prints on its locale's paper, but the page setup reads back the code it states.
+  const struct {
+    const char* profile;
+    std::uint32_t paper;
+  } cases[] = {{"mac-365-ja_JP", 8U}, {"mac-365-en_US", 5U}, {"mac-365-en_US", 9U}};
+  for (const char* ext : kExts) {
+    for (const auto& c : cases) {
+      SCOPED_TRACE(std::string(c.profile) + " " + std::to_string(c.paper) + "." + ext);
+      WorkbookGuard wb;
+      Load("cs_control", ext, &wb);
+      ASSERT_NE(wb.handle, nullptr);
+      ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, c.profile), 0) << fm_get_last_error_message();
+      fm_page_setup_patch_t patch = FM_STRUCT_INIT(fm_page_setup_patch_t);
+      patch.paper_size_op = FM_PATCH_OP_SET;
+      patch.paper_size = c.paper;
+      ASSERT_EQ(fm_sheet_update_page_setup(wb.handle, kChartsheet, &patch), 0) << fm_get_last_error_message();
+      fm_page_setup_t read = FM_STRUCT_INIT(fm_page_setup_t);
+      ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, kChartsheet, &read), 0);
+      EXPECT_EQ(read.paper_size, c.paper);
+      EXPECT_EQ(read.has_paper_size, 1);
+    }
+  }
+}
+
 TEST(FormulonCApiChartsheetOwnSettings, SheetPrRefusesWhatAChartsheetDoesNotStore) {
   WorkbookGuard wb;
   Load("cs_code_name", "xlsx", &wb);

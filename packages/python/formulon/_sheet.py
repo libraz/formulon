@@ -6328,7 +6328,8 @@ class Sheet(_NoCopy):
     ) -> None:
         """Update ``<pageSetup>``; an omitted argument keeps its attribute.
 
-        ``paper_size`` is the OOXML code (9 = A4). ``scale_pct`` (a percentage) outside
+        ``paper_size`` is the OOXML code (9 = A4); a chartsheet stores it but prints
+        on its locale's paper. ``scale_pct`` (a percentage) outside
         ``[10, 400]``, other than the value ``get_page_setup`` reports, is
         rejected rather than clamped -- a mis-stated print
         scale lands on paper, so rounding it silently would hide the error.

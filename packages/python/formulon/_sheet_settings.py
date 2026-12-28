@@ -594,9 +594,10 @@ class PageSetup:
     #: The stated page orientation; ``None`` when the file states none. Such a sheet prints portrait, except a
     #: chartsheet with no ``<pageSetup>``, which prints landscape.
     orientation: Optional[PageOrientation]
-    #: The OOXML paperSize code the sheet prints on; an open set, so unknown codes round-trip. When
-    #: ``paper_size_stated`` is ``False`` it is the default: the locale's paper for a worksheet with no ``<pageSetup>``
-    #: and for a chartsheet, 1 (Letter) otherwise. A code the engine does not know lays out as A4.
+    #: The OOXML paperSize code; an open set, so unknown codes round-trip. When ``paper_size_stated`` is ``True`` it is
+    #: the stated code; when ``False`` it is the default: the locale's paper for a worksheet with no ``<pageSetup>`` and
+    #: for a chartsheet, 1 (Letter) otherwise. A chartsheet prints on its locale's paper whatever it states. A code the
+    #: engine does not know lays out as A4.
     paper_size: int
     #: The print scale as a percentage, 10 to 400; 100 when the attribute is absent.
     scale_pct: int
