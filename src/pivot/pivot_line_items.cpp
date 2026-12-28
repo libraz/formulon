@@ -120,9 +120,6 @@ std::optional<Error> axis_refusal(const LayoutPlan& plan, const AxisView& axis, 
     if (rows && has_form_override(*field, axis.group_rows)) {
       return refuse(axis, "a row field whose outline form differs from the table's");
     }
-    if (field->show_all && depth + 1 < shape.depth) {
-      return refuse(axis, "an outer field listing items without data");
-    }
   }
   // A collapsed item's skipped levels have a line encoding only on group rows with the Values level innermost.
   const bool collapsed_values_encodable = axis.group_rows && shape.values_at == shape.depth;

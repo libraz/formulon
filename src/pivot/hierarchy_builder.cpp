@@ -141,7 +141,8 @@ void add_recordless_at(HierNode& node, const std::vector<HierLevel>& levels,
       }
       it->second.label_override = label_override_for(levels[depth], item.key, blank_item_label, date1904, profile);
       it->second.calculated = item.calculated;
-      if (item.calculated && depth + 1U < levels.size()) {
+      // An item without records, calculated or listed by `showAll`, takes the inner items of its siblings with data.
+      if (depth + 1U < levels.size()) {
         for (const HierNode* sibling : real_children) {
           merge_shape(it->second, *sibling);
         }

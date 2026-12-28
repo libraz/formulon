@@ -151,4 +151,54 @@ inline const PivotCell* find_cell(const PivotCells& cells, std::uint32_t row, st
   return nullptr;
 }
 
+// Outer and Inner on the rows in tabular form, Sum of Amt, no grand totals. A refresh left Outer item b without
+// records: the cache keeps it as a missing item after a and c, the field lists it between them.
+inline std::pair<PivotTable, PivotCache> build_missing_outer_item_report() {
+  PivotCache cache;
+  cache.set_cache_id(1);
+  for (const char* name : {"Outer", "Inner", "Amt"}) {
+    cache.mutable_fields().push_back(PivotCacheField{name, {}});
+  }
+  for (const char* item : {"a", "c", "b"}) {
+    cache.mutable_fields()[0].shared_items.push_back(owned_text(cache, item));
+  }
+  cache.mutable_fields()[0].shared_item_is_missing = {false, false, true};
+  for (const char* outer : {"a", "c"}) {
+    for (const auto& [inner, amt] : {std::pair<const char*, double>{"A", 10.0}, {"B", 20.0}}) {
+      PivotCacheRecord rec;
+      rec.cells.push_back(owned_text(cache, outer));
+      rec.cells.push_back(owned_text(cache, inner));
+      rec.cells.push_back(Value::number(amt));
+      cache.mutable_records().push_back(std::move(rec));
+    }
+  }
+  PivotTable table;
+  table.set_name("PivotTable1");
+  table.set_pivot_cache_id(1);
+  table.set_anchor(2, 0, 1, 1);
+  for (const char* name : {"Outer", "Inner", "Amt"}) {
+    PivotField field;
+    field.source_name = name;
+    field.axis = PivotAxis::Row;
+    table.mutable_fields().push_back(std::move(field));
+  }
+  table.mutable_fields()[2].axis = PivotAxis::Value;
+  table.mutable_fields()[0].show_all = true;
+  for (const std::uint32_t x : {0U, 2U, 1U}) {
+    PivotItem item;
+    item.has_cache_index = true;
+    item.cache_index = x;
+    table.mutable_fields()[0].items.push_back(std::move(item));
+  }
+  table.mutable_row_field_order() = {0, 1};
+  PivotDataField sum;
+  sum.name = "Sum of Amt";
+  sum.field_index = 2;
+  sum.aggregation = Aggregation::Sum;
+  table.mutable_data_fields().push_back(std::move(sum));
+  table.set_grand_totals(/*rows=*/false, /*cols=*/false);
+  table.set_layout(PivotLayout::Tabular);
+  return {std::move(table), std::move(cache)};
+}
+
 }  // namespace formulon::pivot::layout_test

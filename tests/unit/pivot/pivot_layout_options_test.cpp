@@ -32,6 +32,7 @@ namespace formulon::pivot {
 namespace {
 
 using layout_test::build_basic_cache;
+using layout_test::build_missing_outer_item_report;
 using layout_test::build_table;
 using layout_test::ja_jp_layout_options;
 using layout_test::owned_text;
@@ -1656,6 +1657,24 @@ TEST(PivotLayoutOptions, ColumnHeaderStillBlanksARepeatedDistinctItem) {
   PivotLineItems lines;
   const PivotCells cells = ProjectWithLines(table, cache, lines);
   EXPECT_EQ(OuterLabels(cells, PivotCellRole::ColItem), (std::vector<std::string>{"East", "North", "South"}));
+}
+
+// An outer field listing items without data draws an item a refresh left without records in its place, with its
+// siblings' inner items and its subtotal, all without values.
+TEST(PivotLayoutOptions, OuterItemWithoutDataDrawsItsSiblingsInnerItems) {
+  const auto [table, cache] = build_missing_outer_item_report();
+  EXPECT_EQ(RenderGrid(table, cache), (std::vector<std::string>{
+                                          "Outer|Inner|Sum of Amt",
+                                          "a|A|10",
+                                          "|B|20",
+                                          "a" SUBTOTAL "||30",
+                                          "b|A|",
+                                          "|B|",
+                                          "b" SUBTOTAL "||",
+                                          "c|A|10",
+                                          "|B|20",
+                                          "c" SUBTOTAL "||30",
+                                      }));
 }
 
 // Each written row line repeats as many leading levels as the drawn row leaves blank.

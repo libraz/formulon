@@ -26,6 +26,7 @@
 namespace formulon::pivot {
 namespace {
 
+using layout_test::build_missing_outer_item_report;
 using layout_test::ja_jp_layout_options;
 using layout_test::owned_text;
 
@@ -959,15 +960,27 @@ TEST(PivotLineItems, RefusesAnInnerBlankRowInCompactAndOutline) {
   }
 }
 
-TEST(PivotLineItems, RefusesAnOuterFieldListingItemsWithoutData) {
+TEST(PivotLineItems, OuterFieldListingItemsWhoseItemsAllHaveDataWritesTheUsualLines) {
   const PivotCache cache = build_region_product_cache();
   PivotTable table = build_region_product_table(PivotLayout::Outline);
   table.mutable_fields()[0].show_all = true;
   auto p = project(table, cache);
   ASSERT_NE(p, nullptr);
-  expect_refused(p->items.row_refusal);
-  EXPECT_FALSE(p->items.col_refusal.has_value());
+  EXPECT_FALSE(p->items.row_refusal.has_value());
+  EXPECT_EQ(encode(p->items.rows, kRegionProductItems), kOutlineTwoRows);
   EXPECT_EQ(encode(p->items.cols, kRegionProductItems), kTwoDataFieldCols);
+}
+
+// An outer item without data takes its siblings' inner items, a line each, and its subtotal line.
+TEST(PivotLineItems, OuterFieldListingAnItemWithoutDataWritesItsInnerLines) {
+  const auto [table, cache] = build_missing_outer_item_report();
+  auto p = project(table, cache);
+  ASSERT_NE(p, nullptr);
+  EXPECT_FALSE(p->items.row_refusal.has_value());
+  EXPECT_EQ(encode(p->items.rows, {{"a", "b", "c"}, {"A", "B"}, {}}),
+            "<i><x/><x/></i><i r=\"1\"><x v=\"1\"/></i><i t=\"default\"><x/></i><i><x v=\"1\"/><x/></i>"
+            "<i r=\"1\"><x v=\"1\"/></i><i t=\"default\"><x v=\"1\"/></i><i><x v=\"2\"/><x/></i>"
+            "<i r=\"1\"><x v=\"1\"/></i><i t=\"default\"><x v=\"2\"/></i>");
 }
 
 // ---------------------------------------------------------------------------
