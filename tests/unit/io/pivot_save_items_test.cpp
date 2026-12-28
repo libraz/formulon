@@ -196,8 +196,8 @@ TEST(PivotSaveItems, RefusedShapeSavesNoItemsAndRefreshesOnLoad) {
   pivot::PivotTable* table = FirstPivot(wb);
   ASSERT_NE(table, nullptr);
   ASSERT_FALSE(table->fields().empty());
-  // A field listing its items without data has no measured line encoding.
-  table->mutable_fields()[0].show_all = true;
+  // A row field whose outline form differs from the table's has no measured line encoding.
+  table->mutable_fields()[0].passthrough_attrs.emplace_back("outline", "0");
   table->mark_layout_dirty();
   const SavedPivot saved = SaveXlsx(wb);
   EXPECT_FALSE(Contains(saved.table, "<rowItems")) << saved.table;
