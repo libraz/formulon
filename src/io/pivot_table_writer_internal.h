@@ -23,27 +23,13 @@ namespace formulon::io::detail {
 
 using AttrList = std::vector<std::pair<std::string, std::string>>;
 
-/// Appends `attrs` in the order of `order`; names outside it follow in their
-/// given order.
+/// Appends `attrs` in the order of the `count` names at `order`; names outside
+/// it follow in their given order.
+void AppendAttrsInOrder(std::string& out, const AttrList& attrs, const std::string_view* order, std::size_t count);
+
 template <std::size_t N>
 inline void AppendAttrsInOrder(std::string& out, const AttrList& attrs, const std::string_view (&order)[N]) {
-  AttrList sorted;
-  sorted.reserve(attrs.size());
-  std::vector<bool> taken(attrs.size(), false);
-  for (const std::string_view name : order) {
-    for (std::size_t i = 0; i < attrs.size(); ++i) {
-      if (!taken[i] && attrs[i].first == name) {
-        taken[i] = true;
-        sorted.push_back(attrs[i]);
-      }
-    }
-  }
-  for (std::size_t i = 0; i < attrs.size(); ++i) {
-    if (!taken[i]) {
-      sorted.push_back(attrs[i]);
-    }
-  }
-  append_raw_attrs(out, sorted);
+  AppendAttrsInOrder(out, attrs, order, N);
 }
 
 /// True when `attrs` already carries `name` (an attribute captured on read).

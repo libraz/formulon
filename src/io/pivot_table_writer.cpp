@@ -397,6 +397,26 @@ void AppendChartFormats(std::string& out, const std::vector<pivot::PivotChartFor
 
 namespace detail {
 
+void AppendAttrsInOrder(std::string& out, const AttrList& attrs, const std::string_view* order, std::size_t count) {
+  AttrList sorted;
+  sorted.reserve(attrs.size());
+  std::vector<bool> taken(attrs.size(), false);
+  for (std::size_t k = 0; k < count; ++k) {
+    for (std::size_t i = 0; i < attrs.size(); ++i) {
+      if (!taken[i] && attrs[i].first == order[k]) {
+        taken[i] = true;
+        sorted.push_back(attrs[i]);
+      }
+    }
+  }
+  for (std::size_t i = 0; i < attrs.size(); ++i) {
+    if (!taken[i]) {
+      sorted.push_back(attrs[i]);
+    }
+  }
+  append_raw_attrs(out, sorted);
+}
+
 bool IsFieldless(const pivot::PivotTable& table) {
   return table.row_field_order().empty() && table.col_field_order().empty() && table.page_field_order().empty() &&
          table.data_fields().empty();
