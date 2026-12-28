@@ -225,7 +225,8 @@ bool decode_calc_prop(ByteSpan payload, XlsbCalcProps& out) {
     props.iterative.max_change = delta.value();
   }
   CalcOptions& o = props.options;
-  o.has_calc_id = recalc_id.value() != 0U;
+  // The record holds a recalcID even when it is 0, as a `<calcPr>` holds a calcId.
+  o.has_calc_id = true;
   o.calc_id = recalc_id.value();
   o.full_calc_on_load = (f & kCalcFullCalcOnLoad) != 0U;
   o.ref_mode = (f & kCalcRefA1) != 0U ? RefMode::kA1 : RefMode::kR1C1;

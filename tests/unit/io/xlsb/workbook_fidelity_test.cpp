@@ -209,6 +209,21 @@ TEST(XlsbWorkbookFidelity, FullCalcOnLoadAndAnOlderCalcIdSurviveTheXlsbSave) {
   EXPECT_FALSE(reloaded.keeps_cached_values_on_open());
 }
 
+// A bare `<calcPr/>` (calcId 0) is kept by an xlsb save and reload, as by an xlsx one.
+TEST(XlsbWorkbookFidelity, ABareCalcPrSurvivesTheXlsbSave) {
+  Workbook wb = Workbook::create();
+  wb.mutable_calc_options() = CalcOptions{};
+  wb.mutable_calc_options().has_calc_id = true;
+  const Workbook source = ThroughXlsx(wb);
+  ASSERT_TRUE(source.calc_options().has_calc_id);
+  ASSERT_EQ(source.calc_options().calc_id, 0U);
+  const std::vector<std::uint8_t> saved = ToXlsb(source);
+  EXPECT_EQ(WorkbookRecords(saved, kBrtCalcProp).size(), 1U);
+  const Workbook reloaded = FromXlsb(saved);
+  ExpectSameCalc(reloaded, source, "xlsx -> xlsb");
+  EXPECT_EQ(WorkbookRecords(ToXlsb(reloaded), kBrtCalcProp).size(), 1U);
+}
+
 TEST(XlsbWorkbookFidelity, DefaultCalcSettingsWriteNoCalcProp) {
   Workbook wb = Workbook::create();
   wb.mutable_calc_options() = CalcOptions{};
