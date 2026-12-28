@@ -681,6 +681,7 @@ src/eval/aggregate_lazy.cpp
   src/c_api/parts/cf_eval.cpp
   src/c_api/parts/eval_adhoc.cpp
   src/c_api/parts/cf_mutate.cpp
+  src/c_api/parts/cf_rule_patch.cpp
   src/c_api/parts/chart.cpp
   src/c_api/parts/chart_mutate.cpp
   src/c_api/parts/common.cpp
