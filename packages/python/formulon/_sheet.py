@@ -4787,6 +4787,7 @@ class Sheet(_NoCopy):
 
         Raises:
           TypeError: when the cell is neither ``row, col`` nor one A1 string.
+          InvalidArgumentError: when ``row`` or ``col`` is outside the grid.
         """
         sheet = self._index()
         anchor: Optional[Tuple[int, int]] = None
@@ -4795,7 +4796,7 @@ class Sheet(_NoCopy):
         elif len(args) == 2 and not any(
             isinstance(a, (bool, str)) or not isinstance(a, numbers.Integral) for a in args
         ):
-            anchor = (args[0], args[1])
+            anchor = (_grid_coordinate(args[0], "row", _LAST_ROW), _grid_coordinate(args[1], "col", _LAST_COL))
         elif args:
             raise TypeError(_argument_message("cell", "must be (row, col) or one A1 string"))
         h = self._workbook._require()

@@ -295,6 +295,27 @@ test('the setValues origin is a grid coordinate as the setValue one is, also wit
   });
 });
 
+test('a listThreadedComments cell past the grid is refused as other cell reads refuse it', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    const outside = f.StatusCode.InvalidArgument;
+    failsWith(
+      () => ws.ooxml.getRowXfIndex(1048576),
+      outside,
+      'SheetOoxml.getRowXfIndex row 1048576 is outside the grid',
+    );
+    const pastRow = () => ws.listThreadedComments(1048576, 0);
+    failsWith(pastRow, outside, 'Sheet.listThreadedComments row 1048576 is outside the grid');
+    assert.equal(thrownBy(pastRow).context, 'row=1048576');
+    failsWith(
+      () => ws.listThreadedComments(0, 16384),
+      outside,
+      'Sheet.listThreadedComments col 16384 is outside the grid',
+    );
+    assert.deepEqual(ws.listThreadedComments(1048575, 16383), []);
+  });
+});
+
 test('a setFieldSubtotalFunctions element refusal names aggregations', async () => {
   await withWorkbook((wb, f) => {
     const { pivot } = makeHandles(f, wb);

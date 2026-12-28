@@ -264,6 +264,24 @@ class SetValuesOriginTests(unittest.TestCase):
             )
 
 
+class ThreadedCommentCellTests(unittest.TestCase):
+    def test_a_cell_outside_the_grid_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            rows = (
+                ("row 1048576", (1048576, 0)),
+                ("col 16384", (0, 16384)),
+                ("row -1", (-1, 0)),
+            )
+            for name, cell in rows:
+                with self.subTest(cell=cell):
+                    self.assertEqual(
+                        _raised(InvalidArgumentError, lambda cell=cell: ws.list_threaded_comments(*cell)),
+                        f"Sheet.list_threaded_comments {name} is outside the grid",
+                    )
+            self.assertEqual(ws.list_threaded_comments(1048575, 16383), [])
+
+
 class CfFormulaAnchorTests(unittest.TestCase):
     def test_the_a1_anchor_is_named_anchor(self) -> None:
         with Workbook.create_default() as wb:

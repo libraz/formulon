@@ -9530,8 +9530,8 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         typeof cell[0] === 'string'
           ? cellAddress(raw, cell[0], `${where} a1`)
           : {
-              firstRow: requireIndex(cell[0], `${where} row`, 'coordinate'),
-              firstCol: requireIndex(cell[1], `${where} col`, 'coordinate'),
+              firstRow: requireGridIndex(cell[0], GRID_ROWS, `${where} row`),
+              firstCol: requireGridIndex(cell[1], GRID_COLS, `${where} col`),
             };
       const ids = new Set();
       return comments.filter((comment) => {

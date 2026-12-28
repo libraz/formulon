@@ -618,7 +618,7 @@ export interface Sheet {
   /** Lists the sheet's threaded comments in file order: each thread's opening comment followed by its replies. */
   listThreadedComments(): readonly ThreadedComment[];
   /** `listThreadedComments` of the cell `(row, col)`: its thread's opening comment and replies in list order;
-   *  `[]` when the cell has none. */
+   *  `[]` when the cell has none. A cell past the grid fails with `StatusCode.InvalidArgument`. */
   listThreadedComments(row: number, col: number): readonly ThreadedComment[];
   /** `listThreadedComments` of the cell at the A1 address `a1`. */
   listThreadedComments(a1: string): readonly ThreadedComment[];
