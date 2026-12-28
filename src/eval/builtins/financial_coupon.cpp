@@ -31,6 +31,29 @@ namespace eval {
 namespace financial_detail {
 namespace {
 
+// COUPDAYS under basis 1: the length of the coupon period holding `settlement` on the schedule anchored at the next
+// coupon date. That date is reached from `maturity` one period at a time, each step keeping the day of the date before
+// it, so a day lost to a short month stays lost.
+double actual_coupon_period_days(double settlement, double maturity, int frequency) noexcept {
+  const std::int64_t step = 12 / frequency;
+  double next = maturity;
+  for (double cur = maturity; cur > settlement;) {
+    next = cur;
+    const date_time::YMD d = date_time::ymd_from_serial(cur);
+    cur = date_time::serial_from_shifted_ymd(d, -step, d.d);
+  }
+  const date_time::YMD anchor = date_time::ymd_from_serial(next);
+  const unsigned day = anchor.d == date_time::days_in_month(anchor.y, anchor.m) ? 31u : anchor.d;
+  double after = next;
+  double before = next;
+  for (std::int64_t k = 1; before > settlement; ++k) {
+    after = before;
+    before = date_time::serial_from_shifted_ymd(anchor, -k * step, day);
+  }
+  // Excel counts a date before 1900 from 1899-12-30, past the 1900 ghost day.
+  return after - (before < date_time::first_calendar_serial(/*date1904=*/false) ? before + 1.0 : before);
+}
+
 // Shared argument-validation helper for the COUP* family. Truncates
 // settlement / maturity to integer serials, validates the frequency
 // / basis domains, enforces `settlement < maturity`, and runs the
@@ -55,6 +78,9 @@ Expected<CouponDates, ErrorCode> resolve_coupon(const Value* args, std::uint32_t
   CouponDates out{};
   if (!compute_coupon_dates(s, m, frequency, basis, &out)) {
     return ErrorCode::Num;
+  }
+  if (basis == 1) {
+    out.period_days = actual_coupon_period_days(s, m, frequency);
   }
   if (date1904) {
     // A 1904 book has no count once the coupon date it reports is negative.
@@ -134,7 +160,7 @@ Value CoupDaysNc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool 
 // Basis-adjusted total days in the coupon period containing
 // settlement. For the 30/360 bases and basis 2/3 this is a fixed
 // `360 / freq` or `365 / freq`; for basis 1 (actual/actual) it is the
-// raw NCD - PCD gap in days (an integer).
+// length of the period in days (`actual_coupon_period_days`).
 Value CoupDays(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
   ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
   return to_finite_value(ctx.period_days);

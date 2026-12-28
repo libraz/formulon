@@ -481,6 +481,44 @@ TEST(FinancialCoupon1904, DatePastTheLastSerialOfTheSystemIsNum) {
   EXPECT_TRUE(EvalSource("=COUPPCD(2958000,2958465,1)").is_number());
 }
 
+// Basis 0 counts the days to the next coupon as the whole period less the days accrued, a month-end coupon being
+// day 30.
+TEST(BuiltinsCoupdaysnc, MonthEndCouponsUnderBasisZero) {
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=COUPDAYSNC(38046,39325,2,0)", 180.0}, {"=COUPDAYSNC(38046,39447,2,0)", 121.0},
+      {"=COUPDAYSNC(38410,39322,2,0)", 3.0},   {"=COUPDAYSNC(38411,39325,2,0)", 180.0},
+      {"=COUPDAYSNC(38411,39232,2,0)", 92.0},  {"=COUPDAYSNC(38442,39322,4,0)", 57.0},
+      {"=COUPDAYSNC(38503,39322,2,0)", 87.0},  {"=COUPDAYSNC(38595,39322,4,0)", 87.0},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_number()) << c.formula;
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+}
+
+// Basis 1 measures the period on the schedule anchored at the next coupon date, reached one period at a time.
+TEST(BuiltinsCoupdays, MonthEndCouponsUnderBasisOne) {
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=COUPDAYS(38046,39325,2,1)", 182.0}, {"=COUPDAYS(38046,39507,2,1)", 182.0},
+      {"=COUPDAYS(38410,39322,2,1)", 181.0}, {"=COUPDAYS(38411,39324,2,1)", 181.0},
+      {"=COUPDAYS(38411,39232,4,1)", 89.0},  {"=COUPDAYS(38442,39324,4,1)", 89.0},
+      {"=COUPDAYS(38502,39325,2,1)", 181.0}, {"=COUPDAYS(38503,39325,2,1)", 181.0},
+      {"=COUPDAYS(38595,39325,4,1)", 92.0},  {"=COUPDAYS(38595,39447,2,1)", 183.0},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_number()) << c.formula;
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

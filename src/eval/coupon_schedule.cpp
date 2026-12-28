@@ -74,7 +74,10 @@ bool compute_coupon_dates(double settlement, double maturity, int frequency, int
   // `days_nc` = NCD - settlement. Rounded to match Excel's
   // integer day-count output.
   const double days_bs_raw = basis_days_between(accrual_start, s, basis);
-  const double days_nc_raw = basis_days_between(s, ncd, basis);
+  // Basis 0 takes the days accrued from the whole period, whose end day counts as the 30th at a month end.
+  const double days_nc_raw =
+      basis == 0 ? date_time::days_30_360(accrual_start, ncd, /*mode=*/3, /*us=*/true, /*date1904=*/false) - days_bs_raw
+                 : basis_days_between(s, ncd, basis);
 
   // Period length. Bases 0/4 always use 360/freq; basis 2 uses
   // 360/freq; basis 3 uses 365/freq; basis 1 uses the actual NCD-PCD
@@ -104,15 +107,6 @@ bool compute_coupon_dates(double settlement, double maturity, int frequency, int
   out->period_days = period_days;
   out->coupons_remaining = coupons;
   out->pcd_in_calendar = pcd_in_calendar;
-  // `bond_dsc` is the effective DSC for bond pricing. For bases 0/1/4
-  // the raw `days_nc` already satisfies `days_bs + days_nc ==
-  // period_days`, so `bond_dsc == days_nc`. For bases 2 / 3 the raw
-  // counts use actual days but `period_days` uses the nominal
-  // `360/freq` or `365/freq`, so the identity breaks; we re-derive
-  // `bond_dsc = period_days - days_bs` to restore `A/E + DSC/E == 1`,
-  // matching Mac Excel 365's PRICE / YIELD / DURATION / MDURATION
-  // output for those bases.
-  out->bond_dsc = (basis == 2 || basis == 3) ? (period_days - out->days_bs) : out->days_nc;
   return true;
 }
 

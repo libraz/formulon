@@ -31,22 +31,14 @@ namespace eval {
 /// frequency, basis) tuple. All day counts are Excel-compatible
 /// doubles; `pcd` / `ncd` are Excel serial numbers (integer-valued).
 ///
-/// `days_nc` is the *raw* basis-adjusted gap from settlement to NCD —
-/// this is what COUPDAYSNC must report, and for bases 0 / 1 / 4 it
-/// satisfies `days_bs + days_nc == period_days`. Bases 2 / 3
-/// (actual/360, actual/365) deliberately *break* that identity in
-/// Excel: COUPDAYBS / COUPDAYSNC return raw actual day counts, while
-/// COUPDAYS returns the nominal `360/freq` or `365/freq`. The bond
-/// pricing formulas (PRICE / YIELD / DURATION / MDURATION), however,
-/// require `A/E + DSC/E == 1` to keep the period-unit time grid
-/// well-formed, so they must use a re-derived effective DSC. That
-/// quantity is exposed as `bond_dsc` below.
+/// `days_nc` is what COUPDAYSNC reports. It need not complete `days_bs`
+/// to `period_days`, so the bond functions take `period_days - days_bs`
+/// as the days left in the period instead.
 struct CouponDates {
   double pcd;                      ///< Previous coupon date on or before settlement; 0 outside the calendar.
   double ncd;                      ///< Next coupon date strictly after settlement.
   double days_bs;                  ///< Basis-adjusted days from PCD to settlement.
-  double days_nc;                  ///< Basis-adjusted days from settlement to NCD (raw — for COUPDAYSNC).
-  double bond_dsc;                 ///< Effective DSC for bond pricing (= period_days - days_bs).
+  double days_nc;                  ///< Basis-adjusted days from settlement to NCD, as COUPDAYSNC reports them.
   double period_days;              ///< Basis-adjusted total days in the coupon period.
   std::int32_t coupons_remaining;  ///< Coupons strictly after settlement and <= maturity.
   bool pcd_in_calendar;            ///< Whether the PCD is a date of the 1900 calendar; else no coupon count.
