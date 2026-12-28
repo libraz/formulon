@@ -230,8 +230,9 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
   if (def.accepts_ranges && arg_node.kind() == parser::NodeKind::ExternalRef &&
       !arg_node.as_external_ref_sheet_end().empty()) {
     std::vector<Value> ref3d_cells;
-    if (!collect_external_ref3d_cells(arg_node, arena, ctx, &ref3d_cells)) {
-      return absorb_error_outcome(def, Value::error(ErrorCode::Ref), values, result);
+    ErrorCode ref3d_err = ErrorCode::Ref;
+    if (!collect_external_ref3d_cells(arg_node, arena, ctx, &ref3d_err, &ref3d_cells)) {
+      return absorb_error_outcome(def, Value::error(ref3d_err), values, result);
     }
     had_range_shaped_arg = true;
     return append_sourced_outcome(def, ref3d_cells.data(), ref3d_cells.size(), values, result, read_cells);

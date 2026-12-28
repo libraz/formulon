@@ -880,6 +880,18 @@ TEST(StructuredRefEval, SumproductReadsTheArrayAnyArgumentGives) {
   }
 }
 
+// A 3-D span holds the cells of every sheet in it, so its cap counts them all.
+TEST(ThreeDReferenceCap, AnOversizedSpanIsCalcAsARangeIs) {
+  Workbook wb = Workbook::create();
+  ASSERT_EQ(wb.add_sheet("Sheet2"), 1U);
+  Arena arena;
+  for (const char* source : {"=SUM(A1:XFD1048576)", "=SUM(Sheet1:Sheet2!A1:XFD1048576)"}) {
+    const Value v = EvalAt(wb, source, /*formula_row=*/9, arena);
+    ASSERT_TRUE(v.is_error()) << source;
+    EXPECT_EQ(v.as_error(), ErrorCode::Calc) << source;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

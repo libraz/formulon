@@ -335,6 +335,7 @@ TEST_F(ExternalRefEval, ThreeDSpansTheLinksSheetOrder) {
 
 TEST_F(ExternalRefEval, ThreeDOverASheetWithoutDataReadsRef) {
   ExpectError("=SUM([Src.xlsx]Data:Empty!A1)", ErrorCode::Ref);
+  ExpectError("=SUM([Src.xlsx]Data:Last!A1:XFD1048576)", ErrorCode::Calc);
   ExpectError("=SUM([Src.xlsx]Data:Nowhere!A1)", ErrorCode::Ref);
 }
 

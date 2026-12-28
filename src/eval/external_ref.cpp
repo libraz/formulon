@@ -17,6 +17,7 @@
 #include "sheet.h"
 #include "utils/arena.h"
 #include "utils/expected.h"
+#include "utils/resource_budget.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -326,8 +327,9 @@ Value eval_value_arm_ref(const parser::AstNode& arm, Arena& arena, const Functio
   return eval_node_ref(arm, arena, registry, ctx);
 }
 
-bool collect_external_ref3d_cells(const parser::AstNode& node, Arena& arena, const EvalContext& ctx,
+bool collect_external_ref3d_cells(const parser::AstNode& node, Arena& arena, const EvalContext& ctx, ErrorCode* out_err,
                                   std::vector<Value>* out) {
+  *out_err = ErrorCode::Ref;
   const ExternalBook* found = BookFor(node, ctx);
   if (found == nullptr) {
     return false;
@@ -348,6 +350,12 @@ bool collect_external_ref3d_cells(const parser::AstNode& node, Arena& arena, con
     if (!TailRect(book, sheet, first, node.as_external_ref_is_range() ? last : first, &row_first, &row_last, &col_first,
                   &col_last)) {
       continue;
+    }
+    const std::uint64_t cells = static_cast<std::uint64_t>(row_last - row_first + 1U) * (col_last - col_first + 1U);
+    if (out->size() + cells > kMaxRangeExpansionCells) {
+      note_unknown_error_origin();
+      *out_err = ErrorCode::Calc;
+      return false;
     }
     for (std::uint32_t r = row_first; r <= row_last; ++r) {
       for (std::uint32_t c = col_first; c <= col_last; ++c) {

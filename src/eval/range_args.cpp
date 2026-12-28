@@ -33,6 +33,7 @@
 #include "sheet.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/resource_budget.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -527,7 +528,14 @@ bool expand_ref3d_cells(const parser::AstNode& node, Arena& arena, const Functio
       continue;
     }
     const DeclaredRect& rect = *walked.value();
-    const std::size_t needed = out->size() + static_cast<std::size_t>(rect.rows()) * rect.cols();
+    const std::uint64_t total = out->size() + static_cast<std::uint64_t>(rect.rows()) * rect.cols();
+    // The cap a 2-D range has, on the cells of the whole span.
+    if (total > kMaxRangeExpansionCells) {
+      note_unknown_error_origin();
+      *out_err = ErrorCode::Calc;
+      return false;
+    }
+    const std::size_t needed = static_cast<std::size_t>(total);
     if (needed > out->capacity()) {
       out->reserve(std::max(needed, out->capacity() * 2U));
     }

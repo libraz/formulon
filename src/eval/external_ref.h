@@ -135,8 +135,9 @@ Value eval_value_arm_ref(const parser::AstNode& arm, Arena& arena, const Functio
 /// For a 3-D `node` (`[Book]S1:S2!tail`), appends the tail's cells on every
 /// sheet of the span in the link's sheet order, the way a range-taking
 /// function reads a local 3-D reference. False (`#REF!`) when the book or an
-/// endpoint sheet is unknown, or a sheet in the span has no cached data.
-bool collect_external_ref3d_cells(const parser::AstNode& node, Arena& arena, const EvalContext& ctx,
+/// endpoint sheet is unknown, or a sheet in the span has no cached data; `#CALC!`
+/// past the cell cap of a range. `*out_err` holds the error.
+bool collect_external_ref3d_cells(const parser::AstNode& node, Arena& arena, const EvalContext& ctx, ErrorCode* out_err,
                                   std::vector<Value>* out);
 
 }  // namespace eval
