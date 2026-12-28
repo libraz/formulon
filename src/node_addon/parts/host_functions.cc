@@ -541,7 +541,7 @@ fm_status_t HostArgToJs(Napi::Env env, fm_host_call_t* call, std::size_t arg_ind
       return FM_STATUS_OK;
     }
     default:
-      return FM_STATUS_INVALID_ARGUMENT;
+      return FM_STATUS_INTERNAL_ERROR;
   }
 }
 
