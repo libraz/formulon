@@ -14,6 +14,7 @@
 #include "defined_name_table.h"
 #include "eval/builtin_names.h"
 #include "eval/coerce.h"
+#include "eval/defined_name_resolve.h"
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
@@ -91,16 +92,19 @@ bool is_empty_single_cell(const Workbook& wb, const Sheet& sheet, const parser::
   return owner->resolve_cell_value(r.row, r.col).is_blank();
 }
 
-/// True when the defined name `node`, read from `sheet`, refers to a single cell other than `target` that holds
-/// nothing.
-bool name_is_empty_cell(const Workbook& wb, const Sheet& sheet, const parser::AstNode& node, CellAddress target) {
+/// True when the defined name `node`, read from `sheet` at `target`, refers to a single cell other than `target` that
+/// holds nothing.
+bool name_is_empty_cell(const Workbook& wb, const Sheet& sheet, const parser::AstNode& node, CellAddress target,
+                        Arena& arena) {
   const DefinedNameTable& names = wb.defined_name_table();
   const std::size_t index = names.index().resolve_local_then_book(
       node.as_name(), static_cast<std::int32_t>(wb.sheet_index_by_name(sheet.name())));
   if (index == DefinedNameIndex::kNotFound) {
     return false;
   }
-  const parser::AstNode* body = names.parsed_body(names.entries()[index], &eval::parse_name_body);
+  const parser::AstNode* stored = names.parsed_body(names.entries()[index], &eval::parse_name_body);
+  const parser::AstNode* body =
+      stored == nullptr ? nullptr : eval::name_body_at(*stored, target.row, target.col, arena);
   return body != nullptr && body->kind() == parser::NodeKind::Ref &&
          is_empty_single_cell(wb, sheet, body->as_ref(), target);
 }
@@ -108,20 +112,20 @@ bool name_is_empty_cell(const Workbook& wb, const Sheet& sheet, const parser::As
 /// True when `node` reads an empty cell other than `target` as a value: a single-cell reference or a name to one
 /// that is the formula or an operator's operand (`operand`). A cell in a range or passed to a function does not count.
 bool names_empty_cell(const Workbook& wb, const Sheet& sheet, const parser::AstNode& node, CellAddress target,
-                      bool operand) {
+                      bool operand, Arena& arena) {
   switch (node.kind()) {
     case parser::NodeKind::RangeOp:
       return false;
     case parser::NodeKind::Ref:
       return operand && is_empty_single_cell(wb, sheet, node.as_ref(), target);
     case parser::NodeKind::NameRef:
-      return operand && name_is_empty_cell(wb, sheet, node, target);
+      return operand && name_is_empty_cell(wb, sheet, node, target, arena);
     default:
       break;
   }
   const bool operands = node.kind() == parser::NodeKind::UnaryOp || node.kind() == parser::NodeKind::BinaryOp;
   return parser::any_child_node(
-      node, [&](const parser::AstNode& child) { return names_empty_cell(wb, sheet, child, target, operands); });
+      node, [&](const parser::AstNode& child) { return names_empty_cell(wb, sheet, child, target, operands, arena); });
 }
 
 /// Evaluation environment shared by every formula of one call.
@@ -166,7 +170,7 @@ struct Evaluator {
     const parser::AstNode* shifted = parser::shift_relative_refs(
         *root, arena, static_cast<std::int32_t>(target.row) - static_cast<std::int32_t>(anchor.row),
         static_cast<std::int32_t>(target.col) - static_cast<std::int32_t>(anchor.col));
-    return shifted != nullptr && names_empty_cell(wb, sheet, *shifted, target, /*operand=*/true);
+    return shifted != nullptr && names_empty_cell(wb, sheet, *shifted, target, /*operand=*/true, arena);
   }
 };
 
@@ -390,8 +394,11 @@ Expected<ValidationOutcome, Error> validate_value(const Workbook& wb, const Shee
     }
     const eval::FunctionRegistry* registry = deps.registry != nullptr ? deps.registry : &eval::default_registry();
     Evaluator ev(wb, sheet, anchor_of(dv), CellAddress{row, col}, registry);
+    // A custom formula or list source reads the entry at the target cell; a bound reads the stored value there.
     const eval::CellValueOverlay overlay(sheet, row, col, &proposed);
-    ev.eval_ctx = ev.eval_ctx.with_cell_value_overlay(&overlay);
+    if (dv.type == kTypeCustom || dv.type == kTypeList) {
+      ev.eval_ctx = ev.eval_ctx.with_cell_value_overlay(&overlay);
+    }
     // With ignore blank on, a rule other than a list that reads an empty cell skips its comparison; the entry must
     // still be of the rule's type.
     const bool two_bounds = dv.type != kTypeCustom && (dv.op == kOpBetween || dv.op == kOpNotBetween);

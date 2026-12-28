@@ -84,6 +84,39 @@ TEST(CFEvaluator, StoredExpressionQualifiedBuiltinDoesNotMatch) {
   EXPECT_TRUE(evaluate_cf_at(sheet, At(0U, 0U), host).empty());
 }
 
+// A relative name body is read from each target cell: RAll = Sheet1!A1 names C3 at C3 and E7 at E7.
+TEST(CFEvaluator, ExpressionRelativeNameReadsFromEachTargetCell) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  for (std::uint32_t row = 0; row < 12; ++row) {
+    for (std::uint32_t col = 0; col < 8; ++col) {
+      wb.set_cell_value(0, row, col, Value::number((row + 1) * 100.0 + (col + 1)));
+    }
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("RAll", "Sheet1!A1")));
+
+  ConditionalFormat block;
+  block.sqref.push_back(MakeRange(2U, 2U, 6U, 4U));  // C3:E7
+  CFRule rule = MakeRule(RuleType::Expression);
+  rule.formula1 = "RAll>500";
+  block.rules.push_back(std::move(rule));
+  sheet.mutable_conditional_formats().push_back(std::move(block));
+
+  Arena arena;
+  eval::EvalState state;
+  eval::EvalContext eval_ctx(wb, sheet, state);
+  CFHost host;
+  host.arena = &arena;
+  host.registry = &eval::default_registry();
+  host.eval_ctx = &eval_ctx;
+  for (std::uint32_t row = 2; row <= 6; ++row) {
+    for (std::uint32_t col = 2; col <= 4; ++col) {
+      SCOPED_TRACE(testing::Message() << "row " << row << " col " << col);
+      EXPECT_EQ(evaluate_cf_at(sheet, At(row, col), host).empty(), row < 4);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Context-aware overload: Expression rules and CellIs with non-literal
 // formula1 / formula2.
