@@ -76,7 +76,7 @@ bool decode_calc_feature(ByteSpan payload, std::vector<std::string>& names);
 /// Emits the workbook calc-features FRT block for `names`.
 void emit_calc_features(std::vector<std::uint8_t>& dst, const std::vector<std::string>& names);
 
-/// Decodes a BrtWbProp payload into a `<workbookPr>` element (empty when
+/// Decodes a BrtWbProp payload into a `<workbookPr>` element (bare when
 /// every field holds its schema default) and the 1904 flag. Returns false when
 /// even the flag word is truncated.
 bool decode_wb_prop(ByteSpan payload, std::string& workbook_pr_xml, bool& date1904);

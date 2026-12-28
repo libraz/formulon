@@ -187,9 +187,9 @@ TEST(OoxmlWorkbookPrRoundTrip, Date1904FlagAndRawElementsSurvive) {
   EXPECT_LT(order_bv, order_sheets);
 }
 
-TEST(OoxmlWorkbookPrRoundTrip, DefaultWorkbookOmitsWorkbookPr) {
-  // A workbook without <workbookPr> must not gain a synthetic one on save
-  // (the 1904 flag is false, so nothing to emit).
+TEST(OoxmlWorkbookPrRoundTrip, LoadedWorkbookWithoutWorkbookPrSavesABareOne) {
+  // A loaded workbook without <workbookPr> saves a bare one, as Excel does: no
+  // attribute, so no default theme version the package did not state.
   constexpr std::string_view kPlain =
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
       "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
@@ -209,7 +209,9 @@ TEST(OoxmlWorkbookPrRoundTrip, DefaultWorkbookOmitsWorkbookPr) {
   const std::vector<std::uint8_t> out = ReadPart(zip, "xl/workbook.xml");
   pugi::xml_document doc;
   ASSERT_TRUE(doc.load_buffer(out.data(), out.size()));
-  EXPECT_FALSE(doc.child("workbook").child("workbookPr")) << "plain workbook must not gain a synthetic <workbookPr>";
+  const pugi::xml_node workbook_pr = doc.child("workbook").child("workbookPr");
+  ASSERT_TRUE(workbook_pr);
+  EXPECT_FALSE(workbook_pr.first_attribute()) << "a loaded workbook must not gain a <workbookPr> setting";
 }
 
 TEST(OoxmlWorkbookPrRoundTrip, ProgrammaticDate1904SynthesisesWorkbookPr) {

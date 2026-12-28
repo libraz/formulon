@@ -197,6 +197,10 @@ void apply_workbook_part_settings(const pugi::xml_node& wb_root, Workbook& wb) {
     const bool from_date1904 = read_xsd_bool(workbook_pr, "date1904", false);
     const bool from_legacy = read_xsd_bool(workbook_pr, "1904", false);
     wb.set_date1904(from_date1904 || from_legacy);
+  } else {
+    // A bare element, as Excel saves it: an empty fragment is a new book, whose .xlsb save states a default theme
+    // version that would make Excel replace this package's theme.
+    wb.set_workbook_pr_xml("<workbookPr/>");
   }
   if (pugi::xml_node workbook_protection = wb_root.child("workbookProtection"); workbook_protection) {
     wb.set_workbook_protection_xml(raw_xml(workbook_protection));

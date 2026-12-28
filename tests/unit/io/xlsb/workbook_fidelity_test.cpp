@@ -243,6 +243,24 @@ TEST(XlsbWorkbookFidelity, WbPropAndCalcPropMatchExcelsTwin) {
   EXPECT_EQ(our_calc[0], excel_calc[0]);
 }
 
+// A loaded book without a theme version keeps none: Excel replaces the package's theme when it reads one.
+TEST(XlsbWorkbookFidelity, LoadedBookWithoutAThemeVersionWritesNone) {
+  Workbook fresh = Workbook::create();
+  fresh.set_workbook_pr_xml("");
+  Workbook current = ThroughXlsx(fresh);
+  EXPECT_EQ(current.workbook_pr_xml(), "<workbookPr/>");
+  for (int pass = 0; pass < 2; ++pass) {
+    SCOPED_TRACE(pass);
+    const std::vector<std::uint8_t> saved = ToXlsb(current);
+    const auto props = WorkbookRecords(saved, static_cast<std::uint16_t>(XlsbRecordType::BrtWbProp));
+    ASSERT_EQ(props.size(), 1U);
+    ASSERT_GE(props[0].size(), 8U);
+    EXPECT_EQ(props[0][4] | props[0][5] | props[0][6] | props[0][7], 0U);
+    current = FromXlsb(saved);
+    EXPECT_EQ(current.workbook_pr_xml(), "<workbookPr/>");
+  }
+}
+
 TEST(XlsbWorkbookFidelity, WorkbookPrSurvivesXlsxToXlsbAndXlsbResave) {
   // Every BrtWbProp field off its default, attributes in schema order.
   const std::string xml =

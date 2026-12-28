@@ -424,7 +424,6 @@ bool decode_wb_prop(ByteSpan payload, std::string& workbook_pr_xml, bool& date19
   date1904 = (flags & kWb1904) != 0U;
   // Attributes in CT_WorkbookPr schema order.
   std::string xml = "<workbookPr";
-  const std::size_t empty_size = xml.size();
   if (date1904) {
     emit_xsd_bool_attr(xml, "date1904", true);
   }
@@ -450,10 +449,7 @@ bool decode_wb_prop(ByteSpan payload, std::string& workbook_pr_xml, bool& date19
   if (theme_version != 0U) {
     append_xml_attr_uint(xml, "defaultThemeVersion", theme_version);
   }
-  if (xml.size() == empty_size) {
-    workbook_pr_xml.clear();
-    return true;
-  }
+  // A loaded book with no setting keeps a bare element, so a save writes no default theme version it did not have.
   xml.append("/>");
   workbook_pr_xml = std::move(xml);
   return true;
