@@ -13220,7 +13220,10 @@ FM_API fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t shee
  *         column's number is NaN or infinite (`top_val`, a stated `filter_val`, `dyn_val`, `dyn_max_val`), or a
  *         top-10 `top_val` is outside the amounts it takes (see `fm_filter_column_t`);
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when a present color filter or sort condition `dxf_index` is not below
- *         the workbook's dxf count (`fm_workbook_get_dxf_count`); nothing changes.
+ *         the workbook's dxf count (`fm_workbook_get_dxf_count`);
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a filter value, a condition's `value`, `val_iso`,
+ *         `max_val_iso` or a sort condition's `custom_list` is not valid UTF-8 (context `field=<path>`);
+ *         nothing changes.
  */
 FM_API fm_status_t fm_sheet_set_auto_filter(fm_workbook_t* wb, size_t sheet_index, const fm_auto_filter_t* filter);
 
@@ -13306,8 +13309,8 @@ FM_API fm_status_t fm_sheet_get_table_auto_filter(const fm_workbook_t* wb, size_
  *
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) and `FM_STATUS_INDEX_OUT_OF_RANGE` (13) as for
- *         `fm_sheet_set_auto_filter`.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2), `FM_STATUS_INDEX_OUT_OF_RANGE` (13) and
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) as for `fm_sheet_set_auto_filter`.
  */
 FM_API fm_status_t fm_sheet_set_table_auto_filter(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                   const fm_auto_filter_t* filter);

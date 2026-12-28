@@ -663,6 +663,71 @@ TEST(FormulonCApiAutoFilter, NonFiniteNumbersAreRefused) {
   EXPECT_EQ(present, 0);
 }
 
+// A string the typed setter stores is checked as UTF-8 before anything changes, as the XML setter checks its
+// fragment; the context names the field.
+TEST(FormulonCApiAutoFilter, MalformedUtf8InAStoredStringIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const char* const kBad = "\xC0\xAF";
+  fm_filter_column_t column{};
+  fm_filter_condition_t condition{};
+  fm_sort_condition_t sort{};
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  const auto reset = [&] {
+    column = fm_filter_column_t{};
+    column.show_button = 1;
+    condition = fm_filter_condition_t{};
+    sort = fm_sort_condition_t{};
+    sort.ref = fm_cell_rect_t{1, 0, 5, 0};
+    filter = FM_STRUCT_INIT(fm_auto_filter_t);
+    filter.range = fm_cell_rect_t{0, 0, 5, 1};
+    filter.columns = &column;
+    filter.column_count = 1;
+  };
+  const auto refused = [&](const char* field) {
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), FM_STATUS_BINDING_UTF8ENCODING_ERROR) << field;
+    EXPECT_EQ(std::string(fm_get_last_error_context()), std::string("field=") + field);
+    EXPECT_EQ(wb.handle->workbook().sheet(0).auto_filter(), nullptr) << field;
+  };
+
+  reset();
+  const char* values[] = {"ok", kBad};
+  column.kind = 1;
+  column.values = values;
+  column.value_count = 2;
+  refused("filter.columns[0].values[1]");
+
+  reset();
+  condition.op = FM_COMPARISON_OPERATOR_EQUAL;
+  condition.value = kBad;
+  column.kind = 2;
+  column.conditions = &condition;
+  column.condition_count = 1;
+  refused("filter.columns[0].conditions[0].value");
+
+  reset();
+  column.kind = 4;
+  column.dynamic_type = 1;
+  column.val_iso = kBad;
+  refused("filter.columns[0].val_iso");
+
+  reset();
+  column.kind = 4;
+  column.dynamic_type = 1;
+  column.max_val_iso = kBad;
+  refused("filter.columns[0].max_val_iso");
+
+  reset();
+  sort.custom_list = kBad;
+  filter.column_count = 0;
+  filter.columns = nullptr;
+  filter.has_sort = 1;
+  filter.sort_ref = fm_cell_rect_t{1, 0, 5, 0};
+  filter.conditions = &sort;
+  filter.condition_count = 1;
+  refused("filter.conditions[0].custom_list");
+}
+
 // The core iconFilter and sortCondition name only the ECMA-376 sets: the same
 // record that takes Five_Quarters refuses an x14-only set and leaves the filter as it was.
 TEST(FormulonCApiAutoFilter, IconCriteriaRefuseAnX14OnlySet) {

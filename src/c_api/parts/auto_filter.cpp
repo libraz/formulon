@@ -240,6 +240,11 @@ fm_status_t check_array(const void* data, uint32_t count, const std::string& pat
   return 0;
 }
 
+// `check_utf8` of a caller string the setter stores; NULL is left to the field's own rule.
+fm_status_t check_text(const char* text, const std::string& field) {
+  return text == nullptr ? 0 : check_utf8(text, "field", field);
+}
+
 // `was` is the stored column of the same `column_offset`, if any.
 fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path, std::size_t dxf_count,
                            const formulon::FilterColumn* was, formulon::FilterColumn* out) {
@@ -262,6 +267,9 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       }
       out->values.blank = in.filter_blank != 0;
       for (uint32_t i = 0; i < in.value_count; ++i) {
+        if (auto rc = check_text(in.values[i], element_path(at("values"), i)); rc != 0) {
+          return rc;
+        }
         out->values.values.push_back(text_or_empty(in.values[i]));
       }
       for (uint32_t i = 0; i < in.date_group_count; ++i) {
@@ -292,6 +300,10 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       for (uint32_t i = 0; i < in.condition_count; ++i) {
         const std::string op = member_path(element_path(at("conditions"), i), "op");
         if (auto rc = check_enum_domain(in.conditions[i].op, kFirstOp, kLastOp, op.c_str()); rc != 0) {
+          return rc;
+        }
+        if (auto rc = check_text(in.conditions[i].value, member_path(element_path(at("conditions"), i), "value"));
+            rc != 0) {
           return rc;
         }
         formulon::CustomFilter& filter = out->custom.filters.emplace_back();
@@ -345,6 +357,12 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
         if (auto rc = check_finite(in.dyn_max_val, at("dyn_max_val").c_str()); rc != 0) {
           return rc;
         }
+      }
+      if (auto rc = check_text(in.val_iso, at("val_iso")); rc != 0) {
+        return rc;
+      }
+      if (auto rc = check_text(in.max_val_iso, at("max_val_iso")); rc != 0) {
+        return rc;
       }
       out->dynamic.type = static_cast<formulon::DynamicFilterType>(in.dynamic_type);
       if (in.has_dyn_val != 0) {
@@ -403,6 +421,9 @@ fm_status_t sort_condition_from_fm(const fm_sort_condition_t& in, const std::str
     if (auto rc = check_index(in.dxf_index, dxf_count, at("dxf_index").c_str()); rc != 0) {
       return rc;
     }
+  }
+  if (auto rc = check_text(in.custom_list, at("custom_list")); rc != 0) {
+    return rc;
   }
   out->ref = to_merge_range(in.ref);
   out->descending = in.descending != 0;
