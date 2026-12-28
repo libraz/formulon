@@ -209,6 +209,58 @@ TEST(OoxmlColumns, AdjacentEqualColumnsAreWrittenAsOneSpan) {
   EXPECT_EQ(cols[0].last, 2U);
 }
 
+// Adjacent columns of one width that differ in any other written attribute stay two spans in both containers.
+TEST(OoxmlColumns, AdjacentColumnsDifferingInOneAttributeStayTwoSpans) {
+  const struct {
+    const char* name;
+    void (*apply)(ColumnLayout&);
+  } kCases[] = {
+      {"hidden", [](ColumnLayout& c) { c.hidden = true; }},
+      {"outline", [](ColumnLayout& c) { c.outline_level = 1U; }},
+      {"collapsed", [](ColumnLayout& c) { c.collapsed = true; }},
+      {"phonetic", [](ColumnLayout& c) { c.show_phonetic = true; }},
+      {"customWidth", [](ColumnLayout& c) { c.custom_width = false; }},
+      {"style",
+       [](ColumnLayout& c) {
+         c.has_style = true;
+         c.style_xf = 1U;
+       }},
+  };
+  for (const auto& c : kCases) {
+    SCOPED_TRACE(c.name);
+    Workbook wb = Workbook::create();
+    StylesTable& styles = wb.mutable_styles();
+    CellXf xf = styles.cell_xfs.front();
+    xf.num_fmt_id = 4U;
+    xf.apply_number_format = true;
+    styles.cell_xfs.resize(1U);
+    styles.cell_xfs.push_back(xf);
+    wb.sheet(0).set_cell_value(0, 0, Value::number(1.0));
+    for (const std::uint32_t col : {1U, 2U}) {
+      ColumnLayout column;
+      column.first = column.last = col;
+      column.width = 10.7109375;
+      column.has_width = true;
+      column.custom_width = true;
+      if (col == 2U) {
+        c.apply(column);
+      }
+      wb.sheet(0).mutable_layout().columns.push_back(column);
+    }
+    const std::string xml = SavedPart(wb, "xl/worksheets/sheet1.xml");
+    EXPECT_NE(xml.find("<col min=\"2\" max=\"2\""), std::string::npos) << xml;
+    EXPECT_NE(xml.find("<col min=\"3\" max=\"3\""), std::string::npos) << xml;
+    auto bin = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    auto back = io::xlsb::read_xlsb(test::span_of(bin.value()));
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    const std::vector<ColumnLayout>& cols = back.value().workbook.sheet(0).layout().columns;
+    ASSERT_EQ(cols.size(), 2U);
+    EXPECT_EQ(cols[0].last, 1U);
+    EXPECT_EQ(cols[1].first, 2U);
+  }
+}
+
 TEST(OoxmlDimension, AFormatOnlyCellIsCovered) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
