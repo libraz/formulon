@@ -1955,7 +1955,7 @@ def _pack_mentions(mentions: Sequence[Union[MentionInput, Mention]], scope: _Arg
     A ``None`` ``mention_id`` is left ``NULL`` and takes an engine-generated id; an empty ``person_id`` or
     ``mention_id`` reaches the engine, which refuses it.
     """
-    _require_sequence(mentions, "mentions")
+    _require_sequence(mentions, path)
     if not mentions:
         return 0
     base = scope.struct_array(S.MENTION, len(mentions))
@@ -4436,11 +4436,15 @@ class Workbook(_NoCopy):
         back is accepted; its ``source`` is ignored.
 
         Raises:
-          TypeError: when ``colors`` is not one of the two record types, or an element of ``colors.colors`` is not a
-            colour string or a :class:`Color`, or is a colour of another kind than RGB.
+          TypeError: when ``colors`` is not one of the two record types, ``colors.colors`` is not a sequence of 12
+            colours, or an element of it is not a colour string or a :class:`Color`, or is a colour of another kind
+            than RGB.
         """
         _require_record(colors, (ThemeColorsInput, ThemeColors), "colors", "ThemeColorsInput")
         h = self._require()
+        _require_sequence(colors.colors, "colors.colors")
+        if len(colors.colors) != 12:
+            raise TypeError(_argument_message("colors.colors", "must be a sequence of 12 RGB colours"))
         values = []
         for i, c in enumerate(colors.colors):
             path = f"colors.colors[{i}]"
@@ -4448,8 +4452,6 @@ class Workbook(_NoCopy):
             if color.kind != ColorKind.RGB:
                 raise TypeError(_argument_message(path, "must be an RGB colour"))
             values.append(_uint(0 if color.argb is None else color.argb, f"{path}.argb"))
-        if len(values) != 12:
-            raise ValueError(_argument_message("colors.colors", "must hold 12 entries"))
         with _ArgScope() as scope:
             ptr = scope.struct(S.THEME_COLORS)
             LIB.write_bytes(ptr + S.THEME_COLORS.offsets["argb"][1], struct.pack("<12I", *values))

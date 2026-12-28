@@ -396,7 +396,7 @@ class WorkbookEntryTests(unittest.TestCase):
                 "created": datetime.datetime(2026, 1, 2, 3, 4, 5),
                 "text": "Check @Alice",
             }
-            with self.assertRaises(TypeError):
+            with self.assertRaisesRegex(TypeError, r"comment\.mentions must be a sequence"):
                 ws.add_threaded_comment(ThreadedCommentInput(**comment, mentions="x"))  # type: ignore[arg-type]
             self.assertEqual(ws.list_threaded_comments(), [])
 

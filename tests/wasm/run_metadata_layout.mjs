@@ -82,6 +82,25 @@ export function registerMetadataLayout(Module, test) {
     }
   });
 
+  test('a raw setChartSource names the header flag it refuses', () => {
+    const wb = Module.Workbook.createDefault();
+    try {
+      wb.setNumber(0, 0, 0, 1);
+      wb.setNumber(0, 1, 0, 2);
+      const chart = wb.addChart(0, { type: ChartPlotType.Bar, source: 'A1:A2' });
+      assert.throws(() => wb.setChartSource(0, chart, 'A1:A2', 0, 'yes', null), {
+        name: 'TypeError',
+        message: 'Chart.setSource headerRow must be a boolean',
+      });
+      assert.throws(() => wb.setChartSource(0, chart, 'A1:A2', 0, null, 1), {
+        name: 'TypeError',
+        message: 'Chart.setSource headerColumn must be a boolean',
+      });
+    } finally {
+      wb.delete();
+    }
+  });
+
   test('addMerge refuses a rectangle that overlaps an existing merge', () => {
     const wb = Module.Workbook.createDefault();
     try {

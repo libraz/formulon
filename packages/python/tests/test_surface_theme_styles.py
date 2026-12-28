@@ -54,8 +54,9 @@ class ThemeTests(unittest.TestCase):
         with Workbook.create_default() as wb:
             wb.set_theme_colors(ThemeColorsInput(colors=colors))
             theme = wb.get_theme_colors()
-            with self.assertRaises(ValueError):
-                wb.set_theme_colors(ThemeColorsInput(colors=colors[:11]))
+            for wrong in (colors[:11], colors + colors[:1], "#000000"):
+                with self.assertRaisesRegex(TypeError, r"colors\.colors must be a sequence"):
+                    wb.set_theme_colors(ThemeColorsInput(colors=wrong))
         self.assertEqual(theme.source, ThemeSource.PART)
         self.assertEqual(theme.colors, colors)
 
