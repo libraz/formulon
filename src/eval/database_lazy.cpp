@@ -67,10 +67,11 @@ using builtins_detail::to_finite_value;
 // criteria table has defined semantics.
 //
 // Returns `true` on success. On failure writes the propagating error
-// Value to `*out_err` and returns `false`.
+// Value to `*out_err` and returns `false`. `*out_declared_rows` receives the
+// rows the reference spans, which a whole column has more of than are read.
 bool resolve_table_arg(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx, std::vector<Value>* out_cells, std::uint32_t* out_rows,
-                       std::uint32_t* out_cols, Value* out_err) {
+                       std::uint32_t* out_cols, std::uint32_t* out_declared_rows, Value* out_err) {
   auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
   if (!resolved) {
     *out_err = Value::error(resolved.error());
@@ -80,6 +81,15 @@ bool resolve_table_arg(const parser::AstNode& arg_node, Arena& arena, const Func
   *out_rows = rr.rows;
   *out_cols = rr.cols;
   *out_cells = std::move(rr.cells);
+  std::uint32_t declared_cols = rr.declared_cols;
+  *out_declared_rows = rr.declared_rows;
+  (void)static_reference_shape(arg_node, ctx, out_declared_rows, &declared_cols);
+  if ((*out_rows == 0U || *out_cols == 0U) && *out_declared_rows != 0U && declared_cols != 0U) {
+    // A whole axis with nothing on it: one blank row.
+    *out_rows = 1U;
+    *out_cols = declared_cols;
+    out_cells->assign(declared_cols, Value::blank());
+  }
   if (*out_rows == 0U || *out_cols == 0U) {
     *out_err = Value::error(ErrorCode::Value);
     return false;
@@ -434,7 +444,9 @@ bool resolve_database(const parser::AstNode& call, Arena& arena, const FunctionR
     *out_err = Value::error(ErrorCode::Value);
     return false;
   }
-  if (!resolve_table_arg(call.as_call_arg(0), arena, registry, ctx, &out->db, &out->db_rows, &out->db_cols, out_err)) {
+  std::uint32_t declared_rows = 0;
+  if (!resolve_table_arg(call.as_call_arg(0), arena, registry, ctx, &out->db, &out->db_rows, &out->db_cols,
+                         &declared_rows, out_err)) {
     return false;
   }
   if (out->db_rows < 2U) {
@@ -448,9 +460,15 @@ bool resolve_database(const parser::AstNode& call, Arena& arena, const FunctionR
 // `*out`. Returns `false` with the error in `*out_err`.
 bool resolve_criteria(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                       const EvalContext& ctx, DTables* out, Value* out_err) {
+  std::uint32_t declared_rows = 0;
   if (!resolve_table_arg(call.as_call_arg(2), arena, registry, ctx, &out->crit, &out->crit_rows, &out->crit_cols,
-                         out_err)) {
+                         &declared_rows, out_err)) {
     return false;
+  }
+  // The rows of a whole column past the last one read are blank criterion rows; one stands for all of them.
+  if (declared_rows > out->crit_rows) {
+    ++out->crit_rows;
+    out->crit.resize(static_cast<std::size_t>(out->crit_rows) * out->crit_cols, Value::blank());
   }
   if (out->crit_rows < 2U) {
     *out_err = Value::error(ErrorCode::Value);

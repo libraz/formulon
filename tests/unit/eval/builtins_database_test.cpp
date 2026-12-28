@@ -1165,6 +1165,18 @@ TEST(BuiltinsDatabase, ACriterionMovingBesideTheDatabaseMatchesNothing) {
   EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 650.0);
 }
 
+// The blank rows below a whole-column criteria range match every record, as those of the bounded spelling do.
+TEST(BuiltinsDatabase, AWholeColumnOfCriteriaMatchesEveryRecord) {
+  Workbook wb = MakeFruitWorkbook();
+  wb.sheet(0).set_cell_value(0, 4, Value::text("Region"));
+  wb.sheet(0).set_cell_value(1, 4, Value::text("West"));
+  wb.sheet(0).set_cell_value(0, 5, Value::text("Region"));
+  for (const char* formula : {"=DSUM(A1:C5,3,E:E)", "=DSUM(A1:C5,3,F:F)", "=DSUM(A1:C5,3,INDIRECT(\"E:E\"))",
+                              "=DSUM(A1:C5,3,E1:E1048576)", "=DSUM(A1:C5,3,F1:F1048576)"}) {
+    EXPECT_EQ(DsumWith(wb, formula), 650.0) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
