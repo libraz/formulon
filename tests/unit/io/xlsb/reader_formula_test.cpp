@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -269,6 +270,69 @@ TEST(XlsbReader, ReversedAreaCornersInACellKeepTheirStoredOrder) {
     const std::string text(sheet_xml.value().begin(), sheet_xml.value().end());
     EXPECT_NE(text.find(std::string("<f>") + (r.formula + 1) + "</f>"), std::string::npos) << text;
   }
+}
+
+// A stored cell number past the double range opens as #NULL!, as the .xlsx reader opens an overflowing `<v>`; each
+// one is counted, and the resave reads back the same error.
+TEST(XlsbReader, NonFiniteStoredCellNumbersOpenAsNull) {
+  const std::vector<std::uint8_t> rgce = {0x1E, 0x05, 0x00};  // PtgInt 5
+  const double kBad[] = {std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
+                         std::numeric_limits<double>::quiet_NaN()};
+  for (const double bad : kBad) {
+    std::vector<PartFile> parts;
+    parts.push_back({"[Content_Types].xml", StringToBytes(ContentTypesXml())});
+    parts.push_back({"_rels/.rels", StringToBytes(PackageRelsXml())});
+    parts.push_back({"xl/_rels/workbook.bin.rels", StringToBytes(WorkbookRelsXml())});
+    parts.push_back({"xl/workbook.bin", WorkbookBin()});
+    parts.push_back({"xl/worksheets/sheet1.bin", SheetBinFmlaNum(bad, rgce)});
+    parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(bad)});
+    const std::vector<std::uint8_t> archive = BuildZip(parts);
+    auto result = read_xlsb(SpanOf(archive));
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+    const Workbook& wb = result.value().workbook;
+    const Cell* formula = wb.sheet(0).cell_at(0, 0);
+    const Cell* literal = wb.sheet(1).cell_at(0, 0);
+    ASSERT_NE(formula, nullptr);
+    ASSERT_NE(literal, nullptr);
+    EXPECT_EQ(formula->formula_text, "=5");
+    EXPECT_EQ(formula->cached_value, Value::error(ErrorCode::Null));
+    EXPECT_EQ(literal->cached_value, Value::error(ErrorCode::Null));
+    EXPECT_EQ(result.value().skipped_feature_count, 2U);
+    EXPECT_EQ(result.value().undecoded_formula_count, 0U);
+
+    auto saved = write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    auto again = read_xlsb(SpanOf(saved.value()));
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    EXPECT_EQ(again.value().workbook.sheet(0).cell_at(0, 0)->cached_value, Value::error(ErrorCode::Null));
+    EXPECT_EQ(again.value().workbook.sheet(1).cell_at(0, 0)->cached_value, Value::error(ErrorCode::Null));
+    EXPECT_EQ(again.value().skipped_feature_count, 0U);
+  }
+}
+
+// A number literal past the double range has no formula spelling, so the formula stays undecoded and the cell keeps
+// its cached value.
+TEST(XlsbReader, NonFiniteNumberLiteralLeavesTheFormulaUndecoded) {
+  std::vector<std::uint8_t> rgce = {0x1F};  // PtgNum
+  const double inf = std::numeric_limits<double>::infinity();
+  std::uint8_t bytes[sizeof(double)];
+  std::memcpy(bytes, &inf, sizeof(double));
+  rgce.insert(rgce.end(), bytes, bytes + sizeof(double));
+  std::vector<PartFile> parts;
+  parts.push_back({"[Content_Types].xml", StringToBytes(ContentTypesXml())});
+  parts.push_back({"_rels/.rels", StringToBytes(PackageRelsXml())});
+  parts.push_back({"xl/_rels/workbook.bin.rels", StringToBytes(WorkbookRelsXml())});
+  parts.push_back({"xl/workbook.bin", WorkbookBin()});
+  parts.push_back({"xl/worksheets/sheet1.bin", SheetBinFmlaNum(3.0, rgce)});
+  parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
+  const std::vector<std::uint8_t> archive = BuildZip(parts);
+  auto result = read_xlsb(SpanOf(archive));
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  const Cell* c = result.value().workbook.sheet(0).cell_at(0, 0);
+  ASSERT_NE(c, nullptr);
+  EXPECT_TRUE(c->formula_text.empty());
+  EXPECT_EQ(c->cached_value, Value::number(3.0));
+  EXPECT_EQ(result.value().undecoded_formula_count, 1U);
 }
 
 }  // namespace

@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -121,6 +122,14 @@ TEST(CellParser, NumberLiteral) {
   ASSERT_TRUE(parsed.value.is_number());
   EXPECT_EQ(parsed.value.as_number(), 42.0);
   EXPECT_FALSE(parsed.is_sst_index);
+}
+
+// A stored number past the double range opens as #NULL!, whichever reader met it.
+TEST(CellParser, StoredNonFiniteNumberIsNull) {
+  EXPECT_EQ(stored_cell_number(2.5), Value::number(2.5));
+  EXPECT_EQ(stored_cell_number(std::numeric_limits<double>::infinity()), Value::error(ErrorCode::Null));
+  EXPECT_EQ(stored_cell_number(-std::numeric_limits<double>::infinity()), Value::error(ErrorCode::Null));
+  EXPECT_EQ(stored_cell_number(std::numeric_limits<double>::quiet_NaN()), Value::error(ErrorCode::Null));
 }
 
 TEST(CellParser, NumberLiteralExplicitTypeN) {

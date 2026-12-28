@@ -85,6 +85,10 @@ struct CellHeaderInfo {
 /// Reads the common cell header and advances `cursor` past it.
 Expected<CellHeaderInfo, Error> ReadCellHeader(ByteSpan& cursor);
 
+/// A BrtCellReal value or a BrtFmlaNum cached value (the eight bytes at `p`) by `stored_cell_number`; a non-finite
+/// one is counted in `state.skipped_features`.
+Value DecodeStoredNumber(const std::uint8_t* p, SheetDecodeState& state);
+
 /// Charges `bytes` to the sheet's load budget; the error context is
 /// `context=xlsb_reader sheet_index=N row=R col=C` (R the current row).
 Expected<void, Error> ChargeLoad(SheetDecodeState& state, std::size_t sheet_index, std::uint64_t bytes,

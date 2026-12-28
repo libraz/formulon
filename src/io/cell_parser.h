@@ -158,6 +158,11 @@ std::optional<bool> parse_cell_bool(std::string_view v_text);
 /// nullopt for a value Excel refuses (empty, a leading `+`, INF / NaN, hex).
 std::optional<Value> parse_cell_number(std::string_view v_text);
 
+/// A stored cell number, from either format: one past the double range (an
+/// infinity, or NaN, which has no .xlsx spelling) is #NULL!, as Excel opens an
+/// overflowing `<v>`; any other is the number.
+Value stored_cell_number(double value);
+
 /// A `t="e"` `<v>` as Excel reads it: an error display name in any ASCII
 /// case; nullopt for a value Excel refuses.
 std::optional<ErrorCode> parse_cell_error(std::string_view v_text);

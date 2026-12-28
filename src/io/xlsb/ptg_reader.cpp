@@ -13,6 +13,7 @@
 
 #include "io/xlsb/ptg_reader.h"
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -968,6 +969,9 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         const double v = load_f64(cursor.data);
         cursor.data += 8;
         cursor.size -= 8;
+        if (!std::isfinite(v)) {
+          return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "PtgNum is not finite", kCtx);
+        }
         // Excel stores a typed `-1` as the negative number; read it back as
         // the formula spells it, a minus over the number.
         parser::AstNode* n = parser::make_literal(arena, Value::number(v < 0.0 ? -v : v));
@@ -1044,6 +1048,9 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
               const double v = load_f64(extra.data);
               extra.data += 8;
               extra.size -= 8;
+              if (!std::isfinite(v)) {
+                return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "PtgArray number is not finite", kCtx);
+              }
               elem = parser::make_literal(arena, Value::number(v));
               break;
             }

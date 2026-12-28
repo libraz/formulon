@@ -186,11 +186,15 @@ std::optional<Value> parse_cell_number(std::string_view v_text) {
   if (parsed.consumed != text.size()) {
     return std::nullopt;
   }
-  if (parsed.out_of_range) {
-    // Overflow of either sign reads as #NULL!; underflow and subnormals as 0.
-    return std::isfinite(parsed.value) ? Value::number(0.0) : Value::error(ErrorCode::Null);
+  if (parsed.out_of_range && std::isfinite(parsed.value)) {
+    // Underflow and subnormals read as 0.
+    return Value::number(0.0);
   }
-  return Value::number(parsed.value);
+  return stored_cell_number(parsed.value);
+}
+
+Value stored_cell_number(double value) {
+  return std::isfinite(value) ? Value::number(value) : Value::error(ErrorCode::Null);
 }
 
 std::optional<ErrorCode> parse_cell_error(std::string_view v_text) {

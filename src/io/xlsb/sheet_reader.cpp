@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <deque>
 #include <iterator>
 #include <optional>
@@ -68,6 +67,7 @@ using detail::ChargeLoad;
 using detail::CommitCell;
 using detail::DecodeFormulaText;
 using detail::DecodeLiteralCell;
+using detail::DecodeStoredNumber;
 using detail::ReadCellHeader;
 using detail::ReadCellParsedFormula;
 using detail::RecordDisposition;
@@ -733,9 +733,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
             return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtFmlaNum value truncated",
                               kReadXlsbContext);
           }
-          double v;
-          std::memcpy(&v, p.data, sizeof(v));
-          cached = Value::number(v);
+          cached = DecodeStoredNumber(p.data, state);
           p.data += 8;
           p.size -= 8;
           break;
@@ -1153,7 +1151,7 @@ Expected<void, Error> DecodeMacroSheetValueRecord(const XlsbRecord& rec, XlsbRec
     if (p.size < 8U) {
       return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtFmlaNum value truncated", kReadXlsbContext);
     }
-    cached = Value::number(load_f64(p.data));
+    cached = DecodeStoredNumber(p.data, state);
   } else if (type == XlsbRecordType::BrtFmlaString) {
     ASSIGN_OR_RETURN(auto text, read_xlwidestring(p));
     text_storage.push_back(std::move(text));

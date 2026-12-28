@@ -1,6 +1,7 @@
 // MS-XLSB worksheet cell-record decoding: the common cell header, literal
 // value records, and Ptg-stream-to-formula-text conversion for formula cells.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/cell_parser.h"
 #include "io/sheet_reader.h"
 #include "io/sst_reader.h"
 #include "io/xlsb/ptg_reader.h"
@@ -200,6 +202,15 @@ Expected<void, Error> ReadCellParsedFormula(ByteSpan& p, const char* what, ByteS
   return Expected<void, Error>::Ok();
 }
 
+Value DecodeStoredNumber(const std::uint8_t* p, SheetDecodeState& state) {
+  const double number = load_f64(p);
+  if (!std::isfinite(number)) {
+    ++state.skipped_features;
+    StructuredLog("xlsb.cell.non_finite").field("row", static_cast<std::int64_t>(state.current_row)).warn();
+  }
+  return stored_cell_number(number);
+}
+
 /// Decodes one literal cell record (blank, RK, real, bool, error, inline or
 /// shared string): the cell header, the value, then the style commit. A
 /// blank stores its xf explicitly; the value records skip the default one.
@@ -231,7 +242,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
         return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtCellReal payload truncated",
                           kReadXlsbContext);
       }
-      value = Value::number(load_f64(p.data));
+      value = DecodeStoredNumber(p.data, state);
       break;
     }
     case XlsbRecordType::BrtCellBool: {
