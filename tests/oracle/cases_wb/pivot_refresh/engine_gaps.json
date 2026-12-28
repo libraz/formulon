@@ -23,7 +23,6 @@
   "type_basic_rows": "sharedItems type flags for a mixed column (containsMixedTypes vs containsSemiMixedTypes/containsString) and refreshOnLoad written on the cache",
   "type_date_number_bytes": "pivot whose cache had inline records: Excel renders A3:A4, the engine renders the full body A3:C20",
   "type_dates_inline": "pivot whose cache had inline records: Excel renders A3:A4, the engine renders the full body A3:C20",
-  "type_dates_rows": "sharedItems type flags for a mixed column (containsMixedTypes vs containsSemiMixedTypes/containsString) and refreshOnLoad written on the cache",
   "x2_source_header_only": "source reduced to its header row: Excel keeps the previous records (recordCount 5), the engine empties the cache"
  }
 }
