@@ -24,6 +24,7 @@
 #include "io/xlsb/ptg_list.h"
 #include "io/xlsb/ptg_operand_class.h"
 #include "io/xlsb/ptg_space.h"
+#include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/ptg_whitespace.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
@@ -211,9 +212,13 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
       if (site != nullptr && site->form == parser::RefErrorSite::Form::kDeadSheet && site->has_address) {
         return emit_dead_sheet_ref(*site, cls(site->is_range || site->first.is_full_col || site->first.is_full_row));
       }
-      // A cell-relative formula (a rule or validation) stores another workbook's #REF! as a reference error too.
-      const bool external_site = site != nullptr && site->form == parser::RefErrorSite::Form::kExternal && base_;
-      if ((measured_calls_ || external_site) && node.as_error_literal() == ErrorCode::Ref) {
+      // A cell-relative formula (a rule or validation) stores a #REF! qualified by a sheet of this book or by
+      // another workbook as a reference error too.
+      const bool qualified_site =
+          base_ && site != nullptr &&
+          (site->form == parser::RefErrorSite::Form::kExternal ||
+           (site->form == parser::RefErrorSite::Form::kQualified && resolve_ixti(sheet_names_, site->sheet) >= 0));
+      if ((measured_calls_ || qualified_site) && node.as_error_literal() == ErrorCode::Ref) {
         // Excel stores a written #REF! as a reference error with its slot's class.
         return emit_ref_error(site, cls(false));
       }
