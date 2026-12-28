@@ -717,6 +717,20 @@ TEST(XlsbStylesFidelity, StyleRecordFieldsTheBinaryPartLeavesOutAreCountedAsDefe
   EXPECT_EQ(unwritten_styles(table), base + 5U);
   table.table_styles.styles.back().elements.back().extra_attrs = " future=\"1\"";
   EXPECT_EQ(unwritten_styles(table), base + 6U);
+
+  table.borders[0].extra_attrs = " outline=\"0\"";
+  EXPECT_EQ(unwritten_styles(table), base + 6U);
+  table.borders[0].trailing_children_xml.clear();
+  EXPECT_EQ(unwritten_styles(table), base + 6U);
+  table.borders[0].extra_attrs.clear();
+  EXPECT_EQ(unwritten_styles(table), base + 5U);
+
+  DifferentialFormat aligned;
+  aligned.alignment_xml = "<alignment horizontal=\"center\"/>";
+  table.dxfs.push_back(aligned);
+  EXPECT_EQ(unwritten_styles(table), base + 6U);
+  table.dxfs.back().protection_xml = "<protection locked=\"0\"/>";
+  EXPECT_EQ(unwritten_styles(table), base + 6U);
 }
 
 StylesTable TableWithGradientStops(std::size_t stops, bool in_dxf) {

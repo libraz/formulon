@@ -573,21 +573,23 @@ bool DeclaresBuiltinDefaultStyle(const pugi::xml_node& ext) {
          (strings::ends_with(name, ":timelineStyles") && is_default("defaultTimelineStyle", "TimeSlicerStyleLight1"));
 }
 
-/// True when a border states children BrtBorder and the dxf border properties have no field for.
-bool BorderHasUnwrittenChildren(const BorderRecord& border) {
-  return !border.leading_children_xml.empty() || !border.trailing_children_xml.empty();
+/// True when a border states children or attributes BrtBorder and the dxf border properties have no field for.
+bool BorderHasUnwrittenFields(const BorderRecord& border) {
+  return !border.leading_children_xml.empty() || !border.trailing_children_xml.empty() || !border.extra_attrs.empty();
 }
 
 /// The fields of the style records `write_styles_bin` has no place for: a border's `<start>` / `<end>` /
-/// `<vertical>` / `<horizontal>`, a dxf font's family, charset and scheme, an xf's relative indent and trailing
+/// `<vertical>` / `<horizontal>` and unmodelled attributes, a dxf font's family, charset and scheme, a dxf's alignment
+/// and protection, an xf's relative indent and trailing
 /// children, a built-in style id or level past its byte, and the unmodelled attributes of the table styles.
 std::size_t UnwrittenStyleFields(const StylesTable& table) {
   std::size_t count = 0;
   for (const BorderRecord& border : table.borders) {
-    count += BorderHasUnwrittenChildren(border) ? 1U : 0U;
+    count += BorderHasUnwrittenFields(border) ? 1U : 0U;
   }
   for (const DifferentialFormat& dxf : table.dxfs) {
-    count += dxf.has_border && BorderHasUnwrittenChildren(dxf.border) ? 1U : 0U;
+    count += dxf.has_border && BorderHasUnwrittenFields(dxf.border) ? 1U : 0U;
+    count += !dxf.alignment_xml.empty() || !dxf.protection_xml.empty() ? 1U : 0U;
     count += dxf.has_font && (dxf.font.has_family || dxf.font.has_charset || dxf.font.scheme != 0U) ? 1U : 0U;
   }
   for (const std::vector<CellXf>* xfs : {&table.cell_xfs, &table.cell_style_xfs}) {
