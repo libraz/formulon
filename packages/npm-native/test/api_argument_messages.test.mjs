@@ -244,6 +244,25 @@ test('a null string or byte member is refused before it reaches the engine', asy
   });
 });
 
+test('the A1 form of evaluateCfFormula names its anchor cell anchor', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    refusesWith(
+      () => ws.evaluateCfFormula('B2', 0, '=TRUE'),
+      TypeError,
+      'Sheet.evaluateCfFormula anchor must be a string',
+    );
+    const call = () => ws.evaluateCfFormula('B2', 'A1:B2', '=TRUE');
+    failsWith(call, f.StatusCode.InvalidArgument, 'Sheet.evaluateCfFormula anchor must name one cell');
+    assert.equal(thrownBy(call).context, 'anchor="A1:B2"');
+    failsWith(
+      () => ws.evaluateCfFormula('A1:B2', 'A1', '=TRUE'),
+      f.StatusCode.InvalidArgument,
+      'Sheet.evaluateCfFormula a1 must name one cell',
+    );
+  });
+});
+
 test('a table style whose elements is no array names the record path', async () => {
   await withWorkbook((wb) => {
     refusesWith(

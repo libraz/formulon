@@ -1,0 +1,56 @@
+"""Refusals the bindings share: the exception class, the parameter name and the ``[i]`` path of an element."""
+
+from __future__ import annotations
+
+import unittest
+from typing import Any, Callable
+
+from formulon import (
+    ChartInput,
+    ChartPlotType,
+    InvalidArgumentError,
+    Workbook,
+)
+
+
+def _text(error: BaseException) -> str:
+    """The message of a failure without the ``[CODE_NAME]`` decoration ``str()`` adds."""
+    message = getattr(error, "message", None)
+    return message if isinstance(message, str) else str(error)
+
+
+def _raised(expected: type, call: Callable[[], Any]) -> str:
+    """The message of the ``expected`` failure ``call`` raises; any other outcome fails."""
+    try:
+        call()
+    except expected as error:
+        if type(error) is not expected:
+            raise AssertionError(f"{type(error).__name__} raised instead of {expected.__name__}") from error
+        return _text(error)
+    raise AssertionError(f"{expected.__name__} was not raised")
+
+
+def _chart(wb: Workbook) -> Any:
+    """A bar chart over a small A1:C4 block on the first sheet."""
+    ws = wb.sheet(0)
+    ws.set_values("A1", [["Name", "North", "South"], ["a", 1, 2], ["b", 3, 4], ["c", 5, 6]])
+    return ws.add_chart(ChartInput(type=ChartPlotType.BAR, range="Sheet1!A1:C4"))
+
+
+class CfFormulaAnchorTests(unittest.TestCase):
+    def test_the_a1_anchor_is_named_anchor(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            self.assertEqual(
+                _raised(TypeError, lambda: ws.evaluate_cf_formula("A1", 5, "=TRUE")),  # type: ignore[call-overload]
+                "Sheet.evaluate_cf_formula anchor must be a string",
+            )
+            with self.assertRaises(InvalidArgumentError) as caught:
+                ws.evaluate_cf_formula("A1", "A1:B2", "=TRUE")
+            self.assertEqual(caught.exception.message, "Sheet.evaluate_cf_formula anchor must name one cell")
+            self.assertEqual(caught.exception.context, 'anchor="A1:B2"')
+            self.assertEqual(
+                _raised(InvalidArgumentError, lambda: ws.evaluate_cf_formula("A1:B2", "A1", "=TRUE")),
+                "Sheet.evaluate_cf_formula a1 must name one cell",
+            )
+            self.assertIs(ws.evaluate_cf_formula("A1", "A1", "=TRUE"), True)

@@ -6026,8 +6026,10 @@ function expandCells(raw, where, pairs, args) {
   pairs.forEach(([i], k) => {
     const at = i - k;
     out.push(...args.slice(from, at));
-    requireString(args[at], argLabel(where, i));
-    const cell = cellAddress(raw, args[at], `${where} a1`);
+    // The A1 form names the first cell `a1` and a later one by its row parameter less `Row` (`anchor`).
+    const label = `${where} ${k === 0 ? 'a1' : argumentPath(where, i).replace(/Row$/, '')}`;
+    requireString(args[at], label);
+    const cell = cellAddress(raw, args[at], label);
     out.push(cell.firstRow, cell.firstCol);
     from = at + 1;
   });

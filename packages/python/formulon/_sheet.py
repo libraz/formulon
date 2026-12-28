@@ -952,8 +952,9 @@ def _split_cell_args(
     ``CELL_ARGS`` lists them. ``rest_names`` names the other parameters in
     order; ``(name, default)`` marks an optional one. Cells are positional:
     either every pair is two indexes or every pair is one A1 string, chosen
-    by the type at the first pair's position. The other parameters are
-    positional or keyword.
+    by the type at the first pair's position. A later cell of the A1 form
+    is returned whatever its type, for the caller to refuse under its name.
+    The other parameters are positional or keyword.
 
     Returns:
       Each cell, as a ``(row, col)`` tuple or an unresolved A1 string, and
@@ -990,7 +991,7 @@ def _split_cell_args(
         target[index] = arg
     if any(v is _MISSING for v in rows) or (not a1 and any(v is _MISSING for v in cols)):
         raise TypeError(_argument_message("cell", "must be (row, col) or one A1 string"))
-    if any(isinstance(v, str) != a1 for v in rows) or any(isinstance(v, str) for v in cols):
+    if (not a1 and any(isinstance(v, str) for v in rows)) or any(isinstance(v, str) for v in cols):
         raise TypeError(_argument_message("cell", "must be (row, col) or one A1 string"))
     for key, value in kwargs.items():
         if key not in names:
@@ -1340,7 +1341,15 @@ class Sheet(_NoCopy):
         its row and column."""
         pairs = CELL_ARGS[f"{owner}.{name}"]
         cells, rest = _split_cell_args(args, kwargs, pairs, rest_names)
-        resolved = [self._cell(cell) if isinstance(cell, str) else cell for cell in cells]
+        resolved = cells
+        if isinstance(cells[0], str):
+            # The A1 form names the first cell `a1` and a later one by its row parameter less `_row`.
+            resolved = []
+            for k, cell in enumerate(cells):
+                label = "a1" if k == 0 else self._later_cell_label(owner, name, pairs[k][0])
+                if not isinstance(cell, str):
+                    raise TypeError(_argument_message(label, "must be a string"))
+                resolved.append(self._cell(cell, label))
         row_at = {i: n for n, (i, _) in enumerate(pairs)}
         col_at = {j: n for n, (_, j) in enumerate(pairs)}
         others = iter(rest)
@@ -1348,6 +1357,13 @@ class Sheet(_NoCopy):
             resolved[row_at[p]][0] if p in row_at else resolved[col_at[p]][1] if p in col_at else next(others)
             for p in range(2 * len(pairs) + len(rest))
         ]
+
+    @staticmethod
+    def _later_cell_label(owner: str, name: str, row_position: int) -> str:
+        """The A1-form name of a cell after the first: the coordinate-form row parameter at ``row_position`` less
+        ``_row``."""
+        params = list(_COORDINATE_FORMS[f"{owner}.{name}"].parameters)
+        return params[row_position + 1].removesuffix("_row")
 
     def _rect(self, rect: Union[CellRect, str], label: str) -> CellRect:
         """``rect`` itself, or the rectangle an unqualified A1 range or cell names; ``label`` names it in a refusal."""
