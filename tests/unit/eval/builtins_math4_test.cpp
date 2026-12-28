@@ -56,6 +56,14 @@ TEST(BuiltinsBaseDecimalRadix, DecimalTrailingBlankIsNumAndLeadingBlankIsKept) {
   EXPECT_EQ(leading.as_number(), 255.0);
 }
 
+TEST(BuiltinsBaseDecimalRadix, DecimalIgnoresLeadingZerosAtEveryLength) {
+  for (const char* src : {"=DECIMAL(REPT(\"0\",254)&\"1\",36)", "=DECIMAL(REPT(\"0\",254)&\"1\",16)"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 1.0) << src;
+  }
+}
+
 TEST(BuiltinsBaseDecimalRadix, DecimalTextLengthLimit) {
   const Value ok = EvalSource("=DECIMAL(REPT(\"F\", 255), 16)");
   ASSERT_TRUE(ok.is_number());

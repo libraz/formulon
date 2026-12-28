@@ -638,7 +638,10 @@ Value Decimal(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
     if (d < 0 || d >= radix) {
       return Value::error(ErrorCode::Num);
     }
-    sum += static_cast<double>(d) * power;
+    // The power overflows before the longest text ends; a zero digit adds nothing even then.
+    if (d != 0) {
+      sum += static_cast<double>(d) * power;
+    }
     power *= base;
   }
   return to_finite_value(sum);
