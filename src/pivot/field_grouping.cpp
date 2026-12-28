@@ -467,16 +467,32 @@ std::string label_number(double v, char separator) {
   return text;
 }
 
+// Refuses a base index past the cache's fields.
+Expected<void, Error> check_cache_field(const PivotCache& cache, std::size_t base) {
+  if (base >= cache.fields().size()) {
+    return group_error(FormulonErrorCode::kIndexOutOfRange, "no such cache field",
+                       "field=" + std::to_string(base) + " count=" + std::to_string(cache.fields().size()));
+  }
+  return Expected<void, Error>::Ok();
+}
+
+// Refuses a base field that is grouped already.
+Expected<void, Error> check_not_grouped(const PivotCache& cache, std::size_t base) {
+  const std::optional<FieldGroup>& existing = cache.fields()[base].field_group;
+  if (existing.has_value() && existing->par.has_value()) {
+    return group_error(FormulonErrorCode::kPreconditionFailed, "the field is grouped already",
+                       "field=\"" + cache.fields()[base].name + "\"");
+  }
+  return Expected<void, Error>::Ok();
+}
+
 }  // namespace
 
 namespace detail {
 
 Expected<GroupBounds, Error> resolve_date_group_bounds(const PivotCache& cache, std::size_t base,
                                                        const DateGroupSpec& spec, bool date1904) {
-  if (base >= cache.fields().size()) {
-    return group_error(FormulonErrorCode::kIndexOutOfRange, "no such cache field",
-                       "field=" + std::to_string(base) + " count=" + std::to_string(cache.fields().size()));
-  }
+  RETURN_IF_ERROR(check_cache_field(cache, base));
   if (spec.periods == 0U || (spec.periods & ~kAllDatePeriods) != 0U) {
     return group_error(FormulonErrorCode::kInvalidArgument, "periods must be a non-empty mask of date periods",
                        "periods=" + std::to_string(spec.periods));
@@ -552,10 +568,7 @@ double day_run_item_count(std::uint32_t interval, double start, double end) noex
 Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache, std::size_t base,
                                                          std::optional<double> start, std::optional<double> end,
                                                          double interval) {
-  if (base >= cache.fields().size()) {
-    return group_error(FormulonErrorCode::kIndexOutOfRange, "no such cache field",
-                       "field=" + std::to_string(base) + " count=" + std::to_string(cache.fields().size()));
-  }
+  RETURN_IF_ERROR(check_cache_field(cache, base));
   const PivotCacheField& field = cache.fields()[base];
   if (!std::isfinite(interval) || !(interval > 0.0)) {
     return group_error(FormulonErrorCode::kInvalidArgument, "a numeric group's interval must be finite and positive");
@@ -881,11 +894,7 @@ std::string group_date_iso(double serial, bool date1904) {
 Expected<std::size_t, Error> group_cache_by_date(PivotCache& cache, std::size_t base, const DateGroupSpec& spec,
                                                  bool date1904, ExcelProfile profile) {
   ASSIGN_OR_RETURN(GroupBounds bounds, resolve_date_group_bounds(cache, base, spec, date1904));
-  const std::optional<FieldGroup>& existing = cache.fields()[base].field_group;
-  if (existing.has_value() && existing->par.has_value()) {
-    return group_error(FormulonErrorCode::kPreconditionFailed, "the field is grouped already",
-                       "field=\"" + cache.fields()[base].name + "\"");
-  }
+  RETURN_IF_ERROR(check_not_grouped(cache, base));
   const std::size_t first = cache.fields().size();
   for (const GroupBy period : kDatePeriods) {
     if ((spec.periods & date_period_bit(period)) == 0U) {
@@ -971,11 +980,7 @@ Expected<void, Error> set_numeric_range(PivotCache& cache, FieldGroup& group, co
 
 Expected<std::size_t, Error> group_cache_by_number(PivotCache& cache, std::size_t base, const NumericGroupState& state,
                                                    ExcelProfile profile) {
-  const std::optional<FieldGroup>& existing = cache.fields()[base].field_group;
-  if (existing.has_value() && existing->par.has_value()) {
-    return group_error(FormulonErrorCode::kPreconditionFailed, "the field is grouped already",
-                       "field=\"" + cache.fields()[base].name + "\"");
-  }
+  RETURN_IF_ERROR(check_not_grouped(cache, base));
   FieldGroup group;
   group.base = static_cast<std::uint32_t>(base);
   RETURN_IF_ERROR(set_numeric_range(cache, group, state, profile));
