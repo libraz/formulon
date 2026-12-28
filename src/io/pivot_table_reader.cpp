@@ -107,6 +107,39 @@ Expected<void, Error> ParseItems(const pugi::xml_node& items_node, pivot::PivotF
   return Expected<void, Error>::Ok();
 }
 
+/// Reads one `<ext>` of a pivot field or data field. An extension of `uri` (matched case-insensitively) whose only
+/// element is `<local>`, found under any prefix, is split into `x14_attrs` (without `known_attr`) and
+/// `x14_children_xml`; any other extension is kept whole in `raw_ext_xml`. Returns nullopt for another URI, else the
+/// `<local>` element (null when absent) so the caller can read `known_attr` from it.
+std::optional<pugi::xml_node> CaptureX14Ext(const pugi::xml_node& ext, std::string_view uri, std::string_view local,
+                                            std::string_view known_attr, std::string& raw_ext_xml,
+                                            std::vector<std::pair<std::string, std::string>>& x14_attrs,
+                                            std::string& x14_children_xml) {
+  if (!strings::case_insensitive_eq(ext.attribute("uri").as_string(), uri)) {
+    append_raw_xml(raw_ext_xml, ext);
+    return std::nullopt;
+  }
+  const pugi::xml_node x14 = child_local(ext, local);
+  std::size_t elements = 0;
+  for (pugi::xml_node child = ext.first_child(); child; child = child.next_sibling()) {
+    elements += child.type() == pugi::node_element ? 1U : 0U;
+  }
+  // The writer spells the element `x14:`; children under another prefix
+  // would lose their binding.
+  const bool foreign_children = x14.name() != std::string("x14:").append(local) && has_element_child(x14);
+  if (!x14 || elements != 1U || foreign_children) {
+    append_raw_xml(raw_ext_xml, ext);
+    return x14;
+  }
+  capture_unknown_attrs(x14, {known_attr}, x14_attrs);
+  for (pugi::xml_node child = x14.first_child(); child; child = child.next_sibling()) {
+    if (child.type() == pugi::node_element) {
+      append_raw_xml(x14_children_xml, child);
+    }
+  }
+  return x14;
+}
+
 /// Walks `<pivotFields>` in document order, materialising each
 /// `<pivotField>` into the table.
 Expected<void, Error> ParsePivotFields(const pugi::xml_node& fields_node, pivot::PivotTable* out) {
@@ -186,28 +219,11 @@ Expected<void, Error> ParsePivotFields(const pugi::xml_node& fields_node, pivot:
     // `<pivotField>` (found under any prefix) is kept whole; `fillDownLabels`
     // is still read from it.
     for (pugi::xml_node ext : f.child("extLst").children("ext")) {
-      if (!strings::case_insensitive_eq(ext.attribute("uri").as_string(), kPivotFieldExtUri)) {
-        append_raw_xml(field.raw_ext_xml, ext);
-        continue;
-      }
-      const pugi::xml_node x14 = child_local(ext, "pivotField");
-      std::size_t elements = 0;
-      for (pugi::xml_node child = ext.first_child(); child; child = child.next_sibling()) {
-        elements += child.type() == pugi::node_element ? 1U : 0U;
-      }
-      field.fill_down_labels = read_xsd_bool(x14, "fillDownLabels", false);
-      // The writer spells the element `x14:`; children under another prefix
-      // would lose their binding.
-      const bool foreign_children = std::string_view(x14.name()) != "x14:pivotField" && has_element_child(x14);
-      if (!x14 || elements != 1U || foreign_children) {
-        append_raw_xml(field.raw_ext_xml, ext);
-        continue;
-      }
-      capture_unknown_attrs(x14, {"fillDownLabels"}, field.x14_attrs);
-      for (pugi::xml_node child = x14.first_child(); child; child = child.next_sibling()) {
-        if (child.type() == pugi::node_element) {
-          append_raw_xml(field.x14_children_xml, child);
-        }
+      const std::optional<pugi::xml_node> x14 =
+          CaptureX14Ext(ext, kPivotFieldExtUri, "pivotField", "fillDownLabels", field.raw_ext_xml, field.x14_attrs,
+                        field.x14_children_xml);
+      if (x14) {
+        field.fill_down_labels = read_xsd_bool(*x14, "fillDownLabels", false);
       }
     }
     out->mutable_fields().push_back(std::move(field));
@@ -294,28 +310,14 @@ Expected<void, Error> ParseDataFields(const pugi::xml_node& parent, pivot::Pivot
     // As on `<pivotField>`: the one `<dataField>` is found under any prefix, and an extension holding anything
     // else is kept whole, `pivotShowAs` still read from it.
     for (pugi::xml_node ext : df.child("extLst").children("ext")) {
-      if (!strings::case_insensitive_eq(ext.attribute("uri").as_string(), kPivotDataFieldExtUri)) {
-        append_raw_xml(entry.raw_ext_xml, ext);
+      const std::optional<pugi::xml_node> x14 =
+          CaptureX14Ext(ext, kPivotDataFieldExtUri, "dataField", "pivotShowAs", entry.raw_ext_xml, entry.x14_attrs,
+                        entry.x14_children_xml);
+      if (!x14) {
         continue;
       }
-      const pugi::xml_node x14 = child_local(ext, "dataField");
-      std::size_t elements = 0;
-      for (pugi::xml_node child = ext.first_child(); child; child = child.next_sibling()) {
-        elements += child.type() == pugi::node_element ? 1U : 0U;
-      }
-      if (pugi::xml_attribute sa = x14.attribute("pivotShowAs"); sa) {
+      if (pugi::xml_attribute sa = x14->attribute("pivotShowAs"); sa) {
         entry.show_as = enum_from_name(kPivotShowAsX14Names, sa.as_string(), entry.show_as);
-      }
-      const bool foreign_children = std::string_view(x14.name()) != "x14:dataField" && has_element_child(x14);
-      if (!x14 || elements != 1U || foreign_children) {
-        append_raw_xml(entry.raw_ext_xml, ext);
-        continue;
-      }
-      capture_unknown_attrs(x14, {"pivotShowAs"}, entry.x14_attrs);
-      for (pugi::xml_node child = x14.first_child(); child; child = child.next_sibling()) {
-        if (child.type() == pugi::node_element) {
-          append_raw_xml(entry.x14_children_xml, child);
-        }
       }
     }
     out->mutable_data_fields().push_back(std::move(entry));
@@ -415,6 +417,16 @@ bool CountIs(const pugi::xml_node& node, std::size_t n) {
   return count && *count == n;
 }
 
+/// The `name` children of a counted list whose only attribute is its matching `count`; nullopt when it is empty or
+/// holds anything else.
+std::optional<std::vector<pugi::xml_node>> CountedChildren(const pugi::xml_node& node, std::string_view name) {
+  auto list = OnlyChildren(node, name);
+  if (!list || list->empty() || !CountIs(node, list->size()) || node.first_attribute().next_attribute()) {
+    return std::nullopt;
+  }
+  return list;
+}
+
 std::optional<pivot::PivotTableAreaReference> ReadAreaReference(const pugi::xml_node& node) {
   const auto xs = OnlyChildren(node, "x");
   if (!xs || !CountIs(node, xs->size())) {
@@ -511,8 +523,8 @@ std::optional<pivot::PivotTableArea> ReadTableArea(const pugi::xml_node& node) {
   }
   if (!children->empty()) {
     const pugi::xml_node refs = children->front();
-    const auto list = OnlyChildren(refs, "reference");
-    if (!list || list->empty() || !CountIs(refs, list->size()) || refs.first_attribute().next_attribute()) {
+    const auto list = CountedChildren(refs, "reference");
+    if (!list) {
       return std::nullopt;
     }
     for (const pugi::xml_node& ref_node : *list) {
@@ -537,8 +549,8 @@ std::optional<pivot::PivotTableArea> ReadOnlyArea(const pugi::xml_node& node) {
 
 /// `<formats>` in the typed form; empty when any part of it is not held.
 std::vector<pivot::PivotFormat> ReadFormats(const pugi::xml_node& node) {
-  const auto list = OnlyChildren(node, "format");
-  if (!list || list->empty() || !CountIs(node, list->size()) || node.first_attribute().next_attribute()) {
+  const auto list = CountedChildren(node, "format");
+  if (!list) {
     return {};
   }
   std::vector<pivot::PivotFormat> out;
@@ -573,8 +585,8 @@ std::vector<pivot::PivotFormat> ReadFormats(const pugi::xml_node& node) {
 
 /// `<chartFormats>` in the typed form; empty when any part of it is not held.
 std::vector<pivot::PivotChartFormat> ReadChartFormats(const pugi::xml_node& node) {
-  const auto list = OnlyChildren(node, "chartFormat");
-  if (!list || list->empty() || !CountIs(node, list->size()) || node.first_attribute().next_attribute()) {
+  const auto list = CountedChildren(node, "chartFormat");
+  if (!list) {
     return {};
   }
   std::vector<pivot::PivotChartFormat> out;
@@ -624,6 +636,11 @@ bool BeforeStyleElementFollows(pugi::xml_node node) {
   return false;
 }
 
+/// The report layout a `compact` / `outline` pair states; `compact` wins.
+pivot::PivotLayout LayoutOf(bool compact, bool outline) {
+  return compact ? pivot::PivotLayout::Compact : (outline ? pivot::PivotLayout::Outline : pivot::PivotLayout::Tabular);
+}
+
 /// Table-level attributes of `<pivotTableDefinition>`, including the unmodelled ones kept for re-emission.
 void ReadRootAttributes(const pugi::xml_node& root, pivot::PivotTable& table) {
   if (pugi::xml_attribute name_attr = root.attribute("name"); name_attr) {
@@ -657,8 +674,7 @@ void ReadRootAttributes(const pugi::xml_node& root, pivot::PivotTable& table) {
   {
     const bool compact = read_xsd_bool(root, "compact", true);
     const bool outline = read_xsd_bool(root, "outline", false);
-    table.set_layout(compact ? pivot::PivotLayout::Compact
-                             : (outline ? pivot::PivotLayout::Outline : pivot::PivotLayout::Tabular));
+    table.set_layout(LayoutOf(compact, outline));
   }
 
   // Capture every root attribute the model does not represent structurally
@@ -746,9 +762,7 @@ Expected<void, Error> ReadLocation(const pugi::xml_node& root, pivot::PivotTable
     return make_error(FormulonErrorCode::kIoSheetCorrupt, "pivotTable*.xml: <location> missing required ref attribute",
                       "context=pivot_table_reader");
   }
-  if (auto status = DecodeLocationRef(ref_attr.value(), &table); !status) {
-    return std::move(status.error());
-  }
+  RETURN_IF_ERROR(DecodeLocationRef(ref_attr.value(), &table));
   // The span now describes a range Excel itself wrote. Recording that keeps
   // the writer from replacing it with our own layout projection, which would
   // make a read -> write cycle rewrite an authored `ref`.
@@ -793,8 +807,7 @@ Expected<void, Error> ReadAxes(const pugi::xml_node& root, pivot::PivotTable& ta
       if (index == table.row_field_order().front()) {
         const bool compact = read_xsd_bool(f, "compact", true);
         const bool outline = read_xsd_bool(f, "outline", true);
-        table.set_layout(compact ? pivot::PivotLayout::Compact
-                                 : (outline ? pivot::PivotLayout::Outline : pivot::PivotLayout::Tabular));
+        table.set_layout(LayoutOf(compact, outline));
         break;
       }
     }
@@ -818,9 +831,7 @@ Expected<void, Error> ReadAxes(const pugi::xml_node& root, pivot::PivotTable& ta
     ParsePageFields(pages, &table);
   }
   if (pugi::xml_node data = root.child("dataFields"); data) {
-    if (auto status = ParseDataFields(data, &table); !status) {
-      return std::move(status.error());
-    }
+    RETURN_IF_ERROR(ParseDataFields(data, &table));
   }
   return Expected<void, Error>::Ok();
 }
