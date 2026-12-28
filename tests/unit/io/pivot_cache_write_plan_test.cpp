@@ -184,6 +184,41 @@ TEST(PivotCacheWritePlan, NumericFieldOnAnAxisBecomesDiscrete) {
       << def;
 }
 
+TEST(PivotCacheWritePlan, ADateAndTheNumberOfItsSerialAreTwoItems) {
+  const eval::ScopedEvalProfile scope(default_excel_profile());
+  pivot::PivotCache cache;
+  AddField(cache, "When");
+  AddRecord(cache, {Value::number(45000)});
+  cache.mutable_records().back().cell_is_date = {true};
+  AddRecord(cache, {Value::number(45000)});
+  AddRecord(cache, {Value::number(45000)});
+  cache.mutable_records().back().cell_is_date = {true};
+  const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
+  ASSERT_TRUE(plan.fields[0].derived);
+  ASSERT_EQ(plan.fields[0].items.size(), 2U);
+  EXPECT_EQ(plan.fields[0].item_is_date, (std::vector<bool>{true, false}));
+  EXPECT_EQ(plan.fields[0].record_index, (std::vector<std::uint32_t>{0, 1, 0}));
+  // The number orders before the date of its serial.
+  EXPECT_EQ(plan.fields[0].asc_order, (std::vector<std::uint32_t>{1, 0}));
+}
+
+TEST(PivotCacheWritePlan, EveryNumberOrdersBeforeEveryDate) {
+  const eval::ScopedEvalProfile scope(default_excel_profile());
+  pivot::PivotCache cache;
+  AddField(cache, "When");
+  AddRecord(cache, {Value::number(45000)});
+  cache.mutable_records().back().cell_is_date = {true};
+  AddRecord(cache, {Value::number(45001)});
+  AddRecord(cache, {Value::number(44999)});
+  cache.mutable_records().back().cell_is_date = {true};
+  const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
+  const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
+  ASSERT_EQ(plan.fields[0].item_is_date, (std::vector<bool>{true, false, true}));
+  // The number of a later serial still orders before both dates.
+  EXPECT_EQ(plan.fields[0].asc_order, (std::vector<std::uint32_t>{1, 2, 0}));
+}
+
 TEST(PivotCacheWritePlan, NumbersWithBlankAndFractionsHint) {
   const eval::ScopedEvalProfile scope(default_excel_profile());
   pivot::PivotCache cache;
@@ -471,7 +506,7 @@ void AddMarkedRecord(pivot::PivotCache& cache, Value cell, bool is_date) {
   cache.mutable_records().push_back(std::move(record));
 }
 
-TEST(PivotCacheWritePlan, DerivedItemTakesTheDateMarkOfItsFirstCell) {
+TEST(PivotCacheWritePlan, DerivedItemsKeepTheDateMarkOfEachCell) {
   const eval::ScopedEvalProfile scope(default_excel_profile());
   pivot::PivotCache cache;
   AddField(cache, "When");
@@ -481,13 +516,13 @@ TEST(PivotCacheWritePlan, DerivedItemTakesTheDateMarkOfItsFirstCell) {
   const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
   const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
   ASSERT_TRUE(plan.fields[0].derived);
-  EXPECT_EQ(plan.fields[0].record_index, (std::vector<std::uint32_t>{0, 0, 1}));
-  EXPECT_EQ(plan.fields[0].item_is_date, (std::vector<bool>{true, true}));
+  EXPECT_EQ(plan.fields[0].record_index, (std::vector<std::uint32_t>{0, 1, 2}));
+  EXPECT_EQ(plan.fields[0].item_is_date, (std::vector<bool>{true, false, true}));
   const std::string def = write_pivot_cache_definition(cache, &plan);
   EXPECT_TRUE(Contains(def,
-                       "<sharedItems containsSemiMixedTypes=\"0\" containsNonDate=\"0\" containsDate=\"1\" "
-                       "containsString=\"0\" minDate=\"2024-01-01T00:00:00\" maxDate=\"2024-01-10T00:00:00\" "
-                       "count=\"2\"><d v=\"2024-01-01T00:00:00\"/><d v=\"2024-01-09T00:00:00\"/>"))
+                       "<sharedItems containsSemiMixedTypes=\"0\" containsDate=\"1\" containsString=\"0\" "
+                       "containsMixedTypes=\"1\" count=\"3\"><d v=\"2024-01-01T00:00:00\"/><n v=\"45292\"/>"
+                       "<d v=\"2024-01-09T00:00:00\"/>"))
       << def;
 }
 
@@ -500,11 +535,12 @@ TEST(PivotCacheWritePlan, DerivedItemFirstSeenAsANumberStaysANumber) {
   AddMarkedRecord(cache, Value::number(45300), true);
   const pivot::PivotTable table = TableWithAxes({pivot::PivotAxis::Row});
   const PivotCacheWritePlan plan = build_pivot_cache_write_plan(cache, {&table});
-  EXPECT_EQ(plan.fields[0].item_is_date, (std::vector<bool>{false, true}));
+  EXPECT_EQ(plan.fields[0].item_is_date, (std::vector<bool>{false, true, true}));
   const std::string def = write_pivot_cache_definition(cache, &plan);
   EXPECT_TRUE(Contains(def,
                        "<sharedItems containsSemiMixedTypes=\"0\" containsDate=\"1\" containsString=\"0\" "
-                       "containsMixedTypes=\"1\" count=\"2\"><n v=\"45292\"/><d v=\"2024-01-09T00:00:00\"/>"))
+                       "containsMixedTypes=\"1\" count=\"3\"><n v=\"45292\"/><d v=\"2024-01-01T00:00:00\"/>"
+                       "<d v=\"2024-01-09T00:00:00\"/>"))
       << def;
 }
 

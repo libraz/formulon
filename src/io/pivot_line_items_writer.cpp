@@ -31,7 +31,7 @@
 namespace formulon::io {
 namespace {
 
-using PositionMap = std::map<Value, std::uint32_t, pivot::ValueLess>;
+using PositionMap = std::map<pivot::ItemIdentity, std::uint32_t, pivot::ItemIdentityLess>;
 
 static_assert(static_cast<std::size_t>(pivot::PivotLineType::kVarP) -
                       static_cast<std::size_t>(pivot::PivotLineType::kSum) + 1U ==
@@ -74,11 +74,11 @@ bool IsMissingItem(const pivot::PivotCache& cache, std::uint32_t field_index, co
 }
 
 /// Position of each identified item in the field's written `<items>`. Two
-/// items one identity cannot tell apart (a date and the number with its
-/// serial) get no position, so a line naming either cannot be encoded. A
-/// missing item whose identity a live item holds yields to it, unless a showAll
-/// field draws both, which leaves the identity without a position; any other
-/// missing item keeps its position, since a showAll field draws it.
+/// items one identity cannot tell apart get no position, so a line naming
+/// either cannot be encoded. A missing item whose identity a live item holds
+/// yields to it, unless a showAll field draws both, which leaves the identity
+/// without a position; any other missing item keeps its position, since a
+/// showAll field draws it.
 PositionMap BuildPositions(const pivot::PivotTable& table, const pivot::PivotCache& cache,
                            const PivotCacheWritePlan* plan, std::uint32_t field_index) {
   const pivot::PivotField& field = table.fields()[field_index];
@@ -87,8 +87,8 @@ PositionMap BuildPositions(const pivot::PivotTable& table, const pivot::PivotCac
   std::vector<bool> by_position;
   const std::vector<pivot::PivotItem> items = detail::BoundItems(field, fp, &by_position);
   PositionMap positions;
-  std::vector<Value> ambiguous;
-  std::vector<std::pair<Value, std::uint32_t>> missing;
+  std::vector<pivot::ItemIdentity> ambiguous;
+  std::vector<std::pair<pivot::ItemIdentity, std::uint32_t>> missing;
   for (std::size_t i = 0; i < items.size(); ++i) {
     // `blank` markers anchored at or before the item are written ahead of it.
     std::size_t markers = 0;
@@ -96,15 +96,16 @@ PositionMap BuildPositions(const pivot::PivotTable& table, const pivot::PivotCac
       markers += !ClosesItemList(marker.type) && std::min(marker.after_items, items.size()) <= i ? 1U : 0U;
     }
     const pivot::PivotItem& item = items[i];
-    std::optional<Value> identity;
+    std::optional<pivot::ItemIdentity> identity;
     if (!derived) {
-      identity = pivot::pivot_item_record_value(cache, field_index, item);
+      identity = pivot::pivot_item_identity(cache, field_index, item);
       if (identity.has_value() && IsMissingItem(cache, field_index, item)) {
         missing.emplace_back(*identity, static_cast<std::uint32_t>(i + markers));
         continue;
       }
     } else if (!by_position[i] && item.cache_index < fp->items.size()) {
-      identity = fp->items[item.cache_index];
+      const Value& value = fp->items[item.cache_index];
+      identity = pivot::ItemIdentity{value, value.is_number() && pivot::flag_at(fp->item_is_date, item.cache_index)};
     }
     if (identity.has_value() && !positions.emplace(*identity, static_cast<std::uint32_t>(i + markers)).second) {
       ambiguous.push_back(*identity);
@@ -121,7 +122,7 @@ PositionMap BuildPositions(const pivot::PivotTable& table, const pivot::PivotCac
       ambiguous.push_back(identity);
     }
   }
-  for (const Value& identity : ambiguous) {
+  for (const pivot::ItemIdentity& identity : ambiguous) {
     positions.erase(identity);
     kept_missing.erase(identity);
   }
@@ -159,7 +160,7 @@ bool AppendLines(std::string& out, std::string_view tag, const std::vector<pivot
         if (!field_positions.has_value()) {
           field_positions = BuildPositions(table, cache, plan, x.field_index);
         }
-        const auto it = field_positions->find(*x.node->identity);
+        const auto it = field_positions->find(pivot::ItemIdentity{*x.node->identity, x.node->identity_is_date});
         if (it == field_positions->end()) {
           return false;
         }

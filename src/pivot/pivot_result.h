@@ -34,6 +34,9 @@ struct AxisHierarchyNode {
   /// True when `identity` is a group item number: an internal key that
   /// matches records and items but that a lookup by value must not address.
   bool identity_is_group_item = false;
+  /// True when `identity` is a number the cache holds as a date, which is a
+  /// different item from the same number held as a number.
+  bool identity_is_date = false;
   /// The `show_detail` of the field item this node renders, when the
   /// field's collapse state is in play and lists that item.
   std::optional<bool> show_detail = std::nullopt;

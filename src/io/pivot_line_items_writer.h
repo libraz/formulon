@@ -28,7 +28,7 @@ namespace formulon::io {
 ///
 /// `lines` point into the `PivotResult` they were projected from, which must
 /// still be alive. The caller must hold an `eval::ScopedEvalProfile`: items
-/// are matched with `pivot::value_less`.
+/// are matched with `pivot::identity_less`.
 std::optional<PivotItemsXml> write_pivot_line_items(const pivot::PivotTable& table, const pivot::PivotCache& cache,
                                                     const PivotCacheWritePlan* plan,
                                                     const pivot::PivotLineItems& lines);

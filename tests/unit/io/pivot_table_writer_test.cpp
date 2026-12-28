@@ -3127,12 +3127,12 @@ TEST(PivotTableWriter, ItemsKeptMissingBesideDatesOfTheirSerialsLeaveTheLinesWri
   EXPECT_NE(xml.find("<colItems"), std::string::npos) << xml;
 }
 
-TEST(PivotTableWriter, ALiveDateAndTheNumberOfItsSerialStillWriteNoLines) {
+TEST(PivotTableWriter, ALiveDateAndTheNumberOfItsSerialWriteALineEach) {
   const std::string xml =
       SerialsPivotPart({{kMorning, kShortDate}, {kMorning, 0U}}, {{kMorning, kShortDate}, {kMorning, 0U}});
   EXPECT_EQ(xml.find("m=\"1\""), std::string::npos) << xml;
-  EXPECT_NE(xml.find("<rowFields"), std::string::npos) << xml;
-  EXPECT_EQ(xml.find("<rowItems"), std::string::npos) << xml;
+  // Two item lines and the grand total.
+  EXPECT_NE(xml.find("<rowItems count=\"3\">"), std::string::npos) << xml;
 }
 
 TEST(PivotTableWriter, AMissingItemOfAShowAllFieldKeepsTheLinesWritten) {
@@ -3144,16 +3144,16 @@ TEST(PivotTableWriter, AMissingItemOfAShowAllFieldKeepsTheLinesWritten) {
   EXPECT_NE(xml.find("<colItems"), std::string::npos) << xml;
 }
 
-TEST(PivotTableWriter, AShowAllFieldDrawingAMissingNumberBesideTheDateOfItsSerialWritesNoLines) {
-  // Both items are drawn and one identity cannot tell them apart, so no line can name either.
+TEST(PivotTableWriter, AShowAllFieldDrawingAMissingNumberBesideTheDateOfItsSerialWritesBothLines) {
+  // The missing numbers and the live dates of their serials are drawn, each on its own line.
   const auto cells = [](std::uint16_t format) {
     return std::vector<std::pair<Value, std::uint16_t>>{{Value::number(kMorning), format},
                                                         {Value::number(kAfternoon), format}};
   };
   const std::string xml = RefreshedTwicePivotPart(cells(0U), cells(kShortDate), /*show_all=*/true);
   EXPECT_NE(xml.find("m=\"1\""), std::string::npos) << xml;
-  EXPECT_NE(xml.find("<rowFields"), std::string::npos) << xml;
-  EXPECT_EQ(xml.find("<rowItems"), std::string::npos) << xml;
+  // Four item lines and the grand total.
+  EXPECT_NE(xml.find("<rowItems count=\"5\">"), std::string::npos) << xml;
 }
 
 }  // namespace formulon::io

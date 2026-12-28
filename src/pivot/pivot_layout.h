@@ -157,6 +157,8 @@ struct PivotItemRef {
   /// item number when `is_group_item`.
   Value identity = Value::blank();
   bool is_group_item = false;
+  /// True when `identity` is a number the cache holds as a date (`AxisHierarchyNode::identity_is_date`).
+  bool is_date = false;
 };
 
 /// The axis items a value cell of the projected grid aggregates over.

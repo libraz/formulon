@@ -52,18 +52,15 @@
 namespace formulon {
 namespace {
 
-using ValueRank = std::map<Value, std::size_t, pivot::ValueLess>;
+using ItemRank = std::map<pivot::ItemIdentity, std::size_t, pivot::ItemIdentityLess>;
 
 constexpr std::string_view kDetailTableStyle = "TableStyleMedium9";
-
-bool same_item(const Value& lhs, const Value& rhs) {
-  return !pivot::value_less(lhs, rhs) && !pivot::value_less(rhs, lhs);
-}
 
 bool record_on_path(const pivot::PivotCache& cache, const pivot::PivotCacheRecord& record,
                     const std::vector<pivot::PivotItemRef>& items) {
   for (const pivot::PivotItemRef& item : items) {
-    if (!same_item(pivot::axis_cell_value(cache, record, item.field_index), item.identity)) {
+    if (!pivot::same_identity(pivot::axis_cell_identity(cache, record, item.field_index),
+                              pivot::ItemIdentity{item.identity, item.is_date})) {
       return false;
     }
   }
@@ -71,12 +68,13 @@ bool record_on_path(const pivot::PivotCache& cache, const pivot::PivotCacheRecor
 }
 
 /// Identities of the axis nodes `depth` levels down, in display order.
-void collect_level(const std::vector<pivot::AxisHierarchyNode>& nodes, std::size_t depth, std::vector<Value>& out) {
+void collect_level(const std::vector<pivot::AxisHierarchyNode>& nodes, std::size_t depth,
+                   std::vector<pivot::ItemIdentity>& out) {
   for (const pivot::AxisHierarchyNode& node : nodes) {
     if (depth > 0U) {
       collect_level(node.children, depth - 1U, out);
     } else if (node.identity.has_value()) {
-      out.push_back(*node.identity);
+      out.push_back(pivot::ItemIdentity{*node.identity, node.identity_is_date});
     }
   }
 }
@@ -87,24 +85,24 @@ std::vector<std::size_t> display_ranks(const pivot::PivotTable& table, const piv
                                        std::uint32_t field, const std::vector<pivot::AxisHierarchyNode>& axis,
                                        std::size_t depth, const std::vector<std::size_t>& records) {
   const pivot::PivotField* spec = field < table.fields().size() ? &table.fields()[field] : nullptr;
-  ValueRank rank;
+  ItemRank rank;
   if (spec != nullptr && spec->sort.manual) {
     for (std::size_t i = 0; i < spec->items.size(); ++i) {
-      if (const std::optional<Value> key = pivot::pivot_item_record_value(cache, field, spec->items[i])) {
-        rank.emplace(*key, i);
+      if (std::optional<pivot::ItemIdentity> key = pivot::pivot_item_identity(cache, field, spec->items[i])) {
+        rank.emplace(std::move(*key), i);
       }
     }
     // Values `items` never lists follow in source first-appearance order.
     std::size_t next = spec->items.size();
     for (const std::size_t r : records) {
-      if (rank.emplace(pivot::axis_cell_value(cache, cache.records()[r], field), next).second) {
+      if (rank.emplace(pivot::axis_cell_identity(cache, cache.records()[r], field), next).second) {
         ++next;
       }
     }
   } else {
-    ValueRank labels;
+    ItemRank labels;
     for (const std::size_t r : records) {
-      labels.emplace(pivot::axis_cell_value(cache, cache.records()[r], field), 0U);
+      labels.emplace(pivot::axis_cell_identity(cache, cache.records()[r], field), 0U);
     }
     std::size_t position = 0;
     for (auto& entry : labels) {
@@ -112,10 +110,10 @@ std::vector<std::size_t> display_ranks(const pivot::PivotTable& table, const piv
     }
     if (spec != nullptr && !spec->sort.by_field.empty()) {
       // A value-sorted field ranks as the evaluated axis shows it; items it no longer shows follow by label.
-      std::vector<Value> shown;
+      std::vector<pivot::ItemIdentity> shown;
       collect_level(axis, depth, shown);
-      for (const Value& value : shown) {
-        rank.emplace(value, rank.size());
+      for (const pivot::ItemIdentity& identity : shown) {
+        rank.emplace(identity, rank.size());
       }
       const std::size_t base = rank.size();
       for (const auto& entry : labels) {
@@ -131,7 +129,7 @@ std::vector<std::size_t> display_ranks(const pivot::PivotTable& table, const piv
   std::vector<std::size_t> out;
   out.reserve(records.size());
   for (const std::size_t r : records) {
-    out.push_back(rank.find(pivot::axis_cell_value(cache, cache.records()[r], field))->second);
+    out.push_back(rank.find(pivot::axis_cell_identity(cache, cache.records()[r], field))->second);
   }
   return out;
 }

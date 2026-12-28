@@ -49,6 +49,7 @@
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot/record_access.h"
 #include "pivot/show_values_as.h"
 #include "pivot/value_filter_pass.h"
 #include "pivot/value_order.h"
@@ -189,20 +190,35 @@ std::vector<std::optional<Aggregation>> subtotal_specs(const PivotTable& table,
   return specs;
 }
 
-// The record value `item` renders: its cache binding, else the shared item its name spells.
-std::optional<Value> item_value_for_detail(const PivotCache& cache, std::size_t field_index, const PivotItem& item) {
-  if (std::optional<Value> bound = pivot_item_record_value(cache, field_index, item)) {
+// The item `item` renders: its cache binding, else the shared item its name spells.
+std::optional<ItemIdentity> item_identity_for_detail(const PivotCache& cache, std::size_t field_index,
+                                                     const PivotItem& item) {
+  if (std::optional<ItemIdentity> bound = pivot_item_identity(cache, field_index, item)) {
     return bound;
   }
   if (item.has_cache_index || item.name.empty() || field_index >= cache.fields().size()) {
     return std::nullopt;
   }
-  for (const Value& shared : cache.fields()[field_index].shared_items) {
-    if (display_string(shared) == item.name) {
-      return shared;
+  const std::vector<Value>& shared = cache.fields()[field_index].shared_items;
+  for (std::size_t k = 0; k < shared.size(); ++k) {
+    if (display_string(shared[k]) == item.name) {
+      return shared_item_identity(cache, field_index, k);
     }
   }
   return std::nullopt;
+}
+
+// Whether field `field_index` holds a date item: a shared item, or an inline record value, the cache holds as a date.
+bool field_holds_dates(const PivotCache& cache, std::size_t field_index) {
+  if (field_index >= cache.fields().size()) {
+    return false;
+  }
+  const PivotCacheField& field = cache.fields()[field_index];
+  if (std::any_of(field.shared_item_is_date.begin(), field.shared_item_is_date.end(), [](bool d) { return d; })) {
+    return true;
+  }
+  return std::any_of(cache.records().begin(), cache.records().end(),
+                     [&](const PivotCacheRecord& record) { return cell_is_date_value(cache, record, field_index); });
 }
 
 /// Copy of `env` with the clock pinned, so one evaluation reads the time once.
@@ -256,6 +272,7 @@ class LevelBuilder {
       level.group_items = &cache_.fields()[fi].field_group->group_items;
     } else {
       set_item_number_format(level, table_, cache_, fi, options_.profile, env_.styles);
+      level.numbers_draw_general = field_holds_dates(cache_, fi);
     }
     return level;
   }
@@ -269,7 +286,7 @@ class LevelBuilder {
     if (fi < table_.fields().size()) {
       const std::vector<PivotItem>& items = table_.fields()[fi].items;
       for (std::size_t i = 0; i < items.size(); ++i) {
-        if (const std::optional<Value> key = pivot_item_record_value(cache_, fi, items[i])) {
+        if (const std::optional<ItemIdentity> key = pivot_item_identity(cache_, fi, items[i])) {
           positions.add(*key, i);
         }
       }
@@ -278,19 +295,19 @@ class LevelBuilder {
     return &manual_order_cache_.emplace(fi, std::move(positions)).first->second;
   }
 
-  // Item captions, keyed like `manual_order_cache_` by the record value each
+  // Item captions, keyed like `manual_order_cache_` by the item each
   // renames. Hidden-item matching and ordering keep the original value.
-  const std::map<Value, std::string, ValueLess>* captions_for(std::uint32_t fi) {
+  const std::map<ItemIdentity, std::string, ItemIdentityLess>* captions_for(std::uint32_t fi) {
     if (auto it = caption_cache_.find(fi); it != caption_cache_.end()) {
       return it->second.empty() ? nullptr : &it->second;
     }
-    std::map<Value, std::string, ValueLess> captions;
+    std::map<ItemIdentity, std::string, ItemIdentityLess> captions;
     if (fi < table_.fields().size()) {
       for (const PivotItem& item : table_.fields()[fi].items) {
         if (!item_has_caption(item)) {
           continue;
         }
-        if (const std::optional<Value> key = pivot_item_record_value(cache_, fi, item)) {
+        if (const std::optional<ItemIdentity> key = pivot_item_identity(cache_, fi, item)) {
           captions.emplace(*key, item.caption);
         }
       }
@@ -301,11 +318,11 @@ class LevelBuilder {
 
   // Each item's `show_detail`, keyed the same way, for a field with a
   // collapsed item or default marker; the layout reads it off the nodes.
-  const std::map<Value, bool, ValueLess>* details_for(std::uint32_t fi) {
+  const std::map<ItemIdentity, bool, ItemIdentityLess>* details_for(std::uint32_t fi) {
     if (auto it = detail_cache_.find(fi); it != detail_cache_.end()) {
       return it->second.empty() ? nullptr : &it->second;
     }
-    std::map<Value, bool, ValueLess> details;
+    std::map<ItemIdentity, bool, ItemIdentityLess> details;
     if (fi < table_.fields().size()) {
       const PivotField& field = table_.fields()[fi];
       const auto collapsed_item = [](const PivotItem& item) { return !item.show_detail; };
@@ -315,7 +332,7 @@ class LevelBuilder {
       if (std::any_of(field.items.begin(), field.items.end(), collapsed_item) ||
           std::any_of(field.marker_items.begin(), field.marker_items.end(), collapsed_marker)) {
         for (const PivotItem& item : field.items) {
-          if (const std::optional<Value> key = item_value_for_detail(cache_, fi, item)) {
+          if (const std::optional<ItemIdentity> key = item_identity_for_detail(cache_, fi, item)) {
             details.emplace(*key, item.show_detail);
           }
         }
@@ -331,8 +348,8 @@ class LevelBuilder {
   const PivotLayoutOptions& options_;
   const PivotFilterEnv& env_;
   std::unordered_map<std::uint32_t, ManualOrder> manual_order_cache_;
-  std::unordered_map<std::uint32_t, std::map<Value, std::string, ValueLess>> caption_cache_;
-  std::unordered_map<std::uint32_t, std::map<Value, bool, ValueLess>> detail_cache_;
+  std::unordered_map<std::uint32_t, std::map<ItemIdentity, std::string, ItemIdentityLess>> caption_cache_;
+  std::unordered_map<std::uint32_t, std::map<ItemIdentity, bool, ItemIdentityLess>> detail_cache_;
 };
 
 /// One `HierLevel` per field of `field_order`.
@@ -405,10 +422,10 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
       }
       const PivotCacheField& cache_field = cache.fields()[fi];
       const PivotField& field = table.fields()[fi];
-      std::set<Value, ValueLess> hidden;
+      std::set<ItemIdentity, ItemIdentityLess> hidden;
       for (const PivotItem& item : field.items) {
         if (!item.visible) {
-          if (const std::optional<Value> key = pivot_item_record_value(cache, fi, item)) {
+          if (const std::optional<ItemIdentity> key = pivot_item_identity(cache, fi, item)) {
             hidden.insert(*key);
           }
         }
@@ -417,7 +434,7 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
       for (std::size_t k = 0; k < cache_field.shared_items.size(); ++k) {
         const bool calculated =
             k < cache_field.shared_item_is_calculated.size() && cache_field.shared_item_is_calculated[k];
-        const Value& key = cache_field.shared_items[k];
+        const ItemIdentity key = shared_item_identity(cache, fi, k);
         if ((!calculated && !field.show_all) || hidden.count(key) != 0 ||
             (!calculated && !passes_own_filters(fi, k, probe))) {
           continue;
@@ -449,7 +466,7 @@ void assign_hierarchy_value_sort_keys(const PivotTable& table, const PivotCache&
     const HierLevel& level = levels[depth];
     const std::optional<std::size_t> slot = level.value_sort_slot;
     const bool by_value = slot.has_value();
-    std::map<Value, Value, ValueLess> real_keys;
+    std::map<ItemIdentity, Value, ItemIdentityLess> real_keys;
     for (auto& [key, child] : node.children) {
       if (by_value && !child.calculated) {
         // An item sorts by the value its row or column shows, a calculated field's included.
@@ -458,14 +475,14 @@ void assign_hierarchy_value_sort_keys(const PivotTable& table, const PivotCache&
           const PivotDataField& df = table.data_fields()[j];
           return apply_record_aggregation(df.aggregation, cache, records, df.field_index);
         });
-        real_keys.emplace(key.value, *child.value_sort_key);
+        real_keys.emplace(key, *child.value_sort_key);
       }
       self(self, child, levels, depth + 1U);
     }
     // A calculated item sorts by its formula over the keys of the items it names.
     for (auto& [key, child] : node.children) {
       if (by_value && child.calculated) {
-        child.value_sort_key = plan.item_sort_key(level.field_index, key.value, real_keys);
+        child.value_sort_key = plan.item_sort_key(level.field_index, key, real_keys);
       }
     }
   };

@@ -40,13 +40,17 @@ void set_flag_attr(std::vector<std::pair<std::string, std::string>>& attrs, std:
   }
 }
 
-// The value item `cache_index` of `cache_field` stands for, for sorting.
-Value item_value(const PivotCacheField& cache_field, std::uint32_t cache_index) {
+// The item `cache_index` of `cache_field` stands for, for sorting.
+ItemIdentity item_identity(const PivotCacheField& cache_field, std::uint32_t cache_index) {
   if (has_group_items(cache_field)) {
     const std::vector<Value>& items = cache_field.field_group->group_items;
-    return cache_index < items.size() ? items[cache_index] : Value::blank();
+    return ItemIdentity{cache_index < items.size() ? items[cache_index] : Value::blank()};
   }
-  return cache_index < cache_field.shared_items.size() ? cache_field.shared_items[cache_index] : Value::blank();
+  if (cache_index >= cache_field.shared_items.size()) {
+    return ItemIdentity{Value::blank()};
+  }
+  const Value& value = cache_field.shared_items[cache_index];
+  return ItemIdentity{value, value.is_number() && flag_at(cache_field.shared_item_is_date, cache_index)};
 }
 
 // Rewrites `field`'s items through `map` onto `cache_field`, filling `positions`.
@@ -103,9 +107,9 @@ void remap_items(PivotField& field, const IndexMap& map, const PivotCacheField& 
         const std::uint32_t rb = in_place_group_item_rank(kept[b].cache_index, item_count);
         return ascending ? ra < rb : rb < ra;
       }
-      const Value va = item_value(cache_field, kept[a].cache_index);
-      const Value vb = item_value(cache_field, kept[b].cache_index);
-      return ascending ? value_less(va, vb) : value_less(vb, va);
+      const ItemIdentity va = item_identity(cache_field, kept[a].cache_index);
+      const ItemIdentity vb = item_identity(cache_field, kept[b].cache_index);
+      return ascending ? identity_less(va, vb) : identity_less(vb, va);
     };
     std::vector<std::uint32_t> order;
     sorted_index_order(order, static_cast<std::uint32_t>(kept.size()), make_index_less(less));

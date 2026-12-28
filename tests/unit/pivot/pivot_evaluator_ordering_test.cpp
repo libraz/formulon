@@ -678,7 +678,7 @@ TEST(PivotManualOrder, FindsWhatTheCollatedMapFindsInEveryProfile) {
     ManualOrder order;
     for (std::size_t i = 0; i < enumerated.size(); ++i) {
       collated.emplace(enumerated[i], i);
-      order.add(enumerated[i], i);
+      order.add(ItemIdentity{enumerated[i]}, i);
     }
     order.finish();
     for (std::size_t p = 0; p < probes.size(); ++p) {
@@ -686,7 +686,7 @@ TEST(PivotManualOrder, FindsWhatTheCollatedMapFindsInEveryProfile) {
       const auto it = collated.find(probes[p]);
       const std::optional<std::size_t> expected =
           it == collated.end() ? std::nullopt : std::optional<std::size_t>(it->second);
-      EXPECT_EQ(order.find(probes[p]), expected);
+      EXPECT_EQ(order.find(ItemIdentity{probes[p]}), expected);
     }
     return collated.size();
   };
@@ -701,6 +701,19 @@ TEST(PivotManualOrder, FindsWhatTheCollatedMapFindsInEveryProfile) {
   }
   // Beyond the repeated "abc", 45000 and the signed zero, the collation merges items in every profile.
   EXPECT_EQ(profiles_with_merges, detail::kExcelProfileIds.size());
+}
+
+// A date and the number of its serial are two entries, the number ordering first.
+TEST(PivotManualOrder, KeepsADateApartFromTheNumberOfItsSerial) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  ManualOrder order;
+  order.add(ItemIdentity{Value::number(45306.375), /*is_date=*/true}, 0U);
+  order.add(ItemIdentity{Value::number(45306.375)}, 1U);
+  order.finish();
+  EXPECT_EQ(order.find(ItemIdentity{Value::number(45306.375), /*is_date=*/true}), std::optional<std::size_t>(0U));
+  EXPECT_EQ(order.find(ItemIdentity{Value::number(45306.375)}), std::optional<std::size_t>(1U));
+  EXPECT_TRUE(identity_less(ItemIdentity{Value::number(45306.375)}, ItemIdentity{Value::number(45306.375), true}));
+  EXPECT_FALSE(identity_less(ItemIdentity{Value::number(45306.375), true}, ItemIdentity{Value::number(45306.375)}));
 }
 
 }  // namespace

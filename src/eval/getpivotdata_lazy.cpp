@@ -429,10 +429,10 @@ const Value* resolve_request(const pivot::PivotTable& table, const pivot::PivotR
   return read(pivot_result.values[row_leaf], col_leaf);
 }
 
-// True when `node` is the item `ref`: typed identity and group-item flag.
+// True when `node` is the item `ref`: typed identity, group-item flag and date flag.
 bool is_item(const pivot::AxisHierarchyNode& node, const pivot::PivotItemRef& ref) {
   return node.identity.has_value() && node.identity_is_group_item == ref.is_group_item &&
-         *node.identity == ref.identity;
+         node.identity_is_date == ref.is_date && *node.identity == ref.identity;
 }
 
 // True when the items `path` names on one axis reach `first`, the first data cell's items on it: `first`'s

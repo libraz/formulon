@@ -194,8 +194,9 @@ class PreparedRecordFilter {
   /// hidden items or not).
   ///
   /// A hidden item bound to the cache (by index, or the unlabelled blank item)
-  /// matches records by the value it binds to, compared as axis items are
-  /// (`value_less`), so the number 1 and the text "1" stay apart; a group
+  /// matches records by the item it binds to, compared as axis items are
+  /// (`identity_less`), so the number 1 and the text "1" stay apart, as do a
+  /// date and the number of its serial; a group
   /// field's item matches by its group-item number. Only an item named
   /// without a binding falls back to its label. An item that is unlabelled
   /// *and* binds to nothing resolvable is malformed and filters nothing.
@@ -213,7 +214,7 @@ class PreparedRecordFilter {
   struct HiddenItems {
     std::size_t field_index = 0;
     bool group_field = false;
-    std::set<Value, ValueLess> values;
+    std::set<ItemIdentity, ItemIdentityLess> values;
     std::vector<bool> shared_hidden;
     std::unordered_set<std::string_view> labels;
   };

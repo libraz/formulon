@@ -11,7 +11,8 @@
 // A node's label can differ from its cache value: `insert_path` stashes an
 // item caption, a group field's group item text, or a numeric item rendered
 // in its field's number format on the inserted child. The node's key, and so
-// its order and identity, stays the cache value.
+// its order and identity, stays the cache value, with a date told apart from
+// a number of the same serial (`ItemIdentity`).
 
 #ifndef FORMULON_PIVOT_HIERARCHY_BUILDER_H_
 #define FORMULON_PIVOT_HIERARCHY_BUILDER_H_
@@ -38,36 +39,29 @@
 
 namespace formulon::pivot {
 
-struct HierarchyKey {
-  Value value;
-};
+using HierarchyKey = ItemIdentity;
+using HierarchyKeyLess = ItemIdentityLess;
 
-struct HierarchyKeyLess {
-  bool operator()(const HierarchyKey& lhs, const HierarchyKey& rhs) const noexcept {
-    return value_less(lhs.value, rhs.value);
-  }
-};
-
-/// The document position of each cache value a manually sorted field's `<items>` enumerates, matched and ordered as
-/// `ValueLess` matches and orders: text by `text_order_key`, so each text is collated once rather than once per
-/// comparison; every other kind by `value_less`. Of the items one value matches, the first enumerated keeps its
+/// The document position of each item a manually sorted field's `<items>` enumerates, matched and ordered as
+/// `ItemIdentityLess` matches and orders: text by `text_order_key`, so each text is collated once rather than once per
+/// comparison; every other kind by `identity_less`. Of the items one identity matches, the first enumerated keeps its
 /// position. Built and read inside `pivot::evaluate`'s profile scope.
 class ManualOrder {
  public:
-  /// Adds `value` at `position`; positions arrive ascending.
-  void add(const Value& value, std::size_t position);
-  /// Orders the added values; call once, after the last `add` and before any `find`.
+  /// Adds `identity` at `position`; positions arrive ascending.
+  void add(const ItemIdentity& identity, std::size_t position);
+  /// Orders the added identities; call once, after the last `add` and before any `find`.
   void finish();
-  /// The position of the value `value` matches, if any.
-  std::optional<std::size_t> find(const Value& value) const;
+  /// The position of the item `identity` matches, if any.
+  std::optional<std::size_t> find(const ItemIdentity& identity) const;
 
  private:
   struct Entry {
-    Value value;
+    ItemIdentity identity;
     std::string text_key;
     std::size_t position;
   };
-  static Entry entry_for(const Value& value, std::size_t position);
+  static Entry entry_for(const ItemIdentity& identity, std::size_t position);
   static bool less(const Entry& lhs, const Entry& rhs);
 
   std::vector<Entry> entries_;
@@ -121,11 +115,11 @@ struct HierLevel {
   /// group-item numbers `axis_cell_value` reads from the records.
   const std::vector<Value>* group_items = nullptr;
   /// Non-null when items of this field carry captions: the caption that
-  /// replaces the label of each cache value.
-  const std::map<Value, std::string, ValueLess>* captions = nullptr;
+  /// replaces the label of each item.
+  const std::map<ItemIdentity, std::string, ItemIdentityLess>* captions = nullptr;
   /// Non-null when an item or the default marker of this field is
-  /// collapsed: each listed item's `show_detail`, by its cache value.
-  const std::map<Value, bool, ValueLess>* show_detail = nullptr;
+  /// collapsed: each listed item's `show_detail`, by its identity.
+  const std::map<ItemIdentity, bool, ItemIdentityLess>* show_detail = nullptr;
   /// Number-format code a numeric item's label is rendered with; empty
   /// renders General.
   std::string number_format{};
@@ -134,6 +128,8 @@ struct HierLevel {
   /// Short date's code in the profile's locale when a whole-day item is shown
   /// in it instead of `number_format`; empty otherwise.
   std::string whole_day_number_format{};
+  /// True when the field holds date items: its number items that are not dates draw General.
+  bool numbers_draw_general = false;
 };
 
 struct OrderedHierarchyChild {
@@ -168,7 +164,7 @@ inline std::vector<OrderedHierarchyChild> ordered_children(HierNode& tree, const
 
   if (manual_order != nullptr) {
     for (OrderedHierarchyChild& entry : entries) {
-      entry.manual_position = manual_order->find(entry.key->value);
+      entry.manual_position = manual_order->find(*entry.key);
     }
   }
   sort_by_index(entries, [&](const OrderedHierarchyChild& lhs, const OrderedHierarchyChild& rhs) {
@@ -216,7 +212,7 @@ HierNode* insert_path(const PivotCache& cache, const std::vector<HierLevel>& lev
 /// An item drawn on the axis whether or not a record carries it: a calculated
 /// item, or an item of a `showAll` field.
 struct RecordlessItem {
-  Value key;
+  ItemIdentity key;
   bool calculated = false;
 };
 
@@ -231,14 +227,14 @@ void add_recordless_nodes(HierNode& tree, const std::vector<HierLevel>& levels,
 /// One level of a leaf's path.
 struct LeafPathStep {
   std::uint32_t field_index = 0;
-  Value key;
+  ItemIdentity key;
   /// Index into `AxisLeafPaths::sibling_keys`: the node's siblings in display order.
   std::size_t siblings = 0;
 };
 
 /// The root-to-leaf path of every leaf of one axis, by leaf index.
 struct AxisLeafPaths {
-  std::vector<std::vector<Value>> sibling_keys;
+  std::vector<std::vector<ItemIdentity>> sibling_keys;
   std::vector<std::vector<LeafPathStep>> paths;
 };
 

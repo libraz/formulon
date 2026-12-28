@@ -126,9 +126,10 @@ const std::set<std::string>& PinnedUnmapped() {
   static const std::set<std::string> kUnmapped = {
       // A record indexes a shared item its field does not have, or an index that does not read, so no item stands
       // for it.
-      "pivot_cache_index/dangling_index.xlsx#s0p0",    "pivot_cache_index/unreadable_index.xlsx#s0p0",
-      "pivot_refresh/type_basic_rows/after.xlsx#s0p0", "pivot_refresh/type_dates_rows/after.xlsx#s0p0",
-      "xlsb_pivot_twins/type_basic_rows.xlsx#s0p0",    "xlsb_pivot_twins/type_dates_rows.xlsx#s0p0",
+      "pivot_cache_index/dangling_index.xlsx#s0p0",
+      "pivot_cache_index/unreadable_index.xlsx#s0p0",
+      "pivot_refresh/type_basic_rows/after.xlsx#s0p0",
+      "xlsb_pivot_twins/type_basic_rows.xlsx#s0p0",
   };
   return kUnmapped;
 }

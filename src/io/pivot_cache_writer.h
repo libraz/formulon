@@ -56,7 +56,7 @@ struct PivotCacheFieldWritePlan {
   bool dates = false;
   /// Per record, the index into `items` of its value.
   std::vector<std::uint32_t> record_index;
-  /// Indices into `items` in ascending `value_less` order, blank last.
+  /// Indices into `items` in ascending `identity_less` order (every number before every date), blank last.
   std::vector<std::uint32_t> asc_order;
 };
 

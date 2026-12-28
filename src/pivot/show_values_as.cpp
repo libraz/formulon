@@ -240,10 +240,10 @@ Value* slot(PivotResult& res, std::size_t df, const Line& r, const Line& c) {
 // Label of the first node at `depth` whose identity is `key`: the base item as
 // drawn, whatever caption or number format renders it.
 std::optional<std::string> label_with_identity(const std::vector<AxisHierarchyNode>& nodes, std::size_t depth,
-                                               const Value& key) {
+                                               const ItemIdentity& key) {
   for (const AxisHierarchyNode& node : nodes) {
     if (depth == 0) {
-      if (node.identity.has_value() && same_value(*node.identity, key)) {
+      if (node.identity.has_value() && same_identity(ItemIdentity{*node.identity, node.identity_is_date}, key)) {
         return node.label;
       }
       continue;
@@ -642,7 +642,7 @@ void apply_transforms(const PivotTable& table, const PivotCache& cache, PivotRes
           // synthetic) is matched by its label.
           const PivotItem& item = items[*spec.item];
           const std::vector<AxisHierarchyNode>& nodes = ref->on_row ? result.rows : result.cols;
-          if (const std::optional<Value> key = pivot_item_record_value(cache, *df.show_as_base_field, item)) {
+          if (const std::optional<ItemIdentity> key = pivot_item_identity(cache, *df.show_as_base_field, item)) {
             spec.item_label = label_with_identity(nodes, ref->depth, *key);
             spec.item_undrawn = !spec.item_label.has_value() && level_has_identity(nodes, ref->depth);
           }

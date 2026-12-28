@@ -276,12 +276,13 @@ PreparedRecordFilter::PreparedRecordFilter(const PivotTable& table, const PivotC
       const Value* bound = pivot_item_cache_value(cache, fi, item);
       if (hidden.group_field) {
         if (item.has_cache_index && bound != nullptr) {
-          hidden.values.insert(Value::number(static_cast<double>(item.cache_index)));
+          hidden.values.insert(ItemIdentity{Value::number(static_cast<double>(item.cache_index))});
         }
         continue;
       }
       if (bound != nullptr && (item.has_cache_index || item.name.empty())) {
-        hidden.values.insert(*bound);
+        const bool is_date = bound->is_number() && flag_at(cache.fields()[fi].shared_item_is_date, item.cache_index);
+        hidden.values.insert(ItemIdentity{*bound, is_date});
         continue;
       }
       // An item named without a binding hides by its name; one with neither is malformed and filters nothing.
@@ -298,7 +299,7 @@ PreparedRecordFilter::PreparedRecordFilter(const PivotTable& table, const PivotC
       const std::vector<Value>& shared = cache.fields()[fi].shared_items;
       hidden.shared_hidden.resize(shared.size());
       for (std::size_t k = 0; k < shared.size(); ++k) {
-        hidden.shared_hidden[k] = hidden.values.count(shared[k]) != 0U;
+        hidden.shared_hidden[k] = hidden.values.count(shared_item_identity(cache, fi, k)) != 0U;
       }
     }
     hidden_items_.push_back(std::move(hidden));
@@ -489,8 +490,9 @@ bool PreparedRecordFilter::passes(const PivotCacheRecord& record) const {
         }
       }
     }
-    const Value v = axis_cell_value(cache, record, hidden.field_index);
-    if (!hidden.values.empty() && hidden.values.count(v) != 0U) {
+    const ItemIdentity identity = axis_cell_identity(cache, record, hidden.field_index);
+    const Value& v = identity.value;
+    if (!hidden.values.empty() && hidden.values.count(identity) != 0U) {
       return false;
     }
     // A blank renders to the empty label, which no named item can spell.

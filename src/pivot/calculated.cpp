@@ -21,6 +21,7 @@
 #include "pivot/hierarchy_builder.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_formula_host.h"
+#include "pivot/pivot_index.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -39,9 +40,9 @@ namespace {
 // @limit: internal
 constexpr std::size_t kMaxCalculatedDepth = 64;
 
-struct ValueSequenceLess {
-  bool operator()(const std::vector<Value>& a, const std::vector<Value>& b) const noexcept {
-    return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), ValueLess{});
+struct IdentitySequenceLess {
+  bool operator()(const std::vector<ItemIdentity>& a, const std::vector<ItemIdentity>& b) const noexcept {
+    return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), ItemIdentityLess{});
   }
 };
 
@@ -88,10 +89,10 @@ Value keep(const Value& value, PivotResult& result) {
   return intern_text(result.text_storage, value.as_text());
 }
 
-using PathIndex = std::map<std::vector<Value>, std::size_t, ValueSequenceLess>;
+using PathIndex = std::map<std::vector<ItemIdentity>, std::size_t, IdentitySequenceLess>;
 
-std::vector<Value> path_keys(const std::vector<LeafPathStep>& path) {
-  std::vector<Value> keys;
+std::vector<ItemIdentity> path_keys(const std::vector<LeafPathStep>& path) {
+  std::vector<ItemIdentity> keys;
   keys.reserve(path.size());
   for (const LeafPathStep& step : path) {
     keys.push_back(step.key);
@@ -124,14 +125,14 @@ const LeafPathStep* find_step(std::size_t field, const std::vector<LeafPathStep>
   return nullptr;
 }
 
-bool is_calculated_key(const PivotCache& cache, std::size_t field, const Value& key) {
+bool is_calculated_key(const PivotCache& cache, std::size_t field, const ItemIdentity& key) {
   if (field >= cache.fields().size()) {
     return false;
   }
   const PivotCacheField& cache_field = cache.fields()[field];
   for (std::size_t k = 0; k < cache_field.shared_item_is_calculated.size() && k < cache_field.shared_items.size();
        ++k) {
-    if (cache_field.shared_item_is_calculated[k] && same_value(cache_field.shared_items[k], key)) {
+    if (cache_field.shared_item_is_calculated[k] && same_identity(shared_item_identity(cache, field, k), key)) {
       return true;
     }
   }
@@ -154,7 +155,7 @@ struct CalculatedPlan::ItemContext {
   PivotResult& result;
   /// Calculated-item cells by their row keys, column keys and slot; an empty
   /// entry is a cell still being evaluated, so reaching it again is a cycle.
-  std::map<std::vector<Value>, std::optional<Value>, ValueSequenceLess> cells = {};
+  std::map<std::vector<ItemIdentity>, std::optional<Value>, IdentitySequenceLess> cells = {};
 };
 
 struct CalculatedPlan::Inputs {
@@ -281,8 +282,8 @@ void CalculatedPlan::fill_field_slots(PivotResult& result) const {
   }
 }
 
-Value CalculatedPlan::item_sort_key(std::size_t field_index, const Value& key,
-                                    const std::map<Value, Value, ValueLess>& sibling_keys) const {
+Value CalculatedPlan::item_sort_key(std::size_t field_index, const ItemIdentity& key,
+                                    const std::map<ItemIdentity, Value, ItemIdentityLess>& sibling_keys) const {
   if (host_ == nullptr || field_index >= cache_->fields().size()) {
     return Value::blank();
   }
@@ -292,7 +293,7 @@ Value CalculatedPlan::item_sort_key(std::size_t field_index, const Value& key,
     const PivotCalculatedItem& entry = cache_->calculated_items()[e];
     const std::optional<std::uint32_t> item = entry_item(entry);
     if (entry.cache_field_index == field_index && item.has_value() && *item < shared.size() &&
-        same_value(shared[*item], key)) {
+        same_identity(shared_item_identity(*cache_, field_index, *item), key)) {
       winner = e;
     }
   }
@@ -307,7 +308,7 @@ Value CalculatedPlan::item_sort_key(std::size_t field_index, const Value& key,
       args.push_back(Value::error(ErrorCode::Ref));
       continue;
     }
-    const auto it = sibling_keys.find(shared[ref.item]);
+    const auto it = sibling_keys.find(shared_item_identity(*cache_, field_index, ref.item));
     args.push_back(it == sibling_keys.end() ? Value::blank() : it->second);
   }
   const Value value = host_->evaluate(compiled.id, args.data(), args.size());
@@ -346,7 +347,7 @@ bool CalculatedPlan::entry_applies(std::size_t entry, const std::vector<LeafPath
     }
     const std::vector<Value>& shared = cache_->fields()[*reference.field].shared_items;
     const bool selected = std::any_of(reference.items.begin(), reference.items.end(), [&](std::uint32_t x) {
-      return x < shared.size() && same_value(shared[x], step->key);
+      return x < shared.size() && same_identity(shared_item_identity(*cache_, *reference.field, x), step->key);
     });
     if (!selected) {
       return false;
@@ -360,15 +361,15 @@ Value CalculatedPlan::item_cell(ItemContext& context, const std::vector<LeafPath
   if (depth > kMaxCalculatedDepth) {
     return Value::error(ErrorCode::Ref);
   }
-  std::vector<Value> key;
+  std::vector<ItemIdentity> key;
   key.reserve(row.size() + col.size() + 2U);
-  key.push_back(Value::number(static_cast<double>(row.size())));
+  key.push_back(ItemIdentity{Value::number(static_cast<double>(row.size()))});
   for (const std::vector<LeafPathStep>* path : {&row, &col}) {
     for (const LeafPathStep& step : *path) {
       key.push_back(step.key);
     }
   }
-  key.push_back(Value::number(static_cast<double>(slot)));
+  key.push_back(ItemIdentity{Value::number(static_cast<double>(slot))});
   const auto [entry, inserted] = context.cells.try_emplace(std::move(key));
   if (!inserted) {
     return entry->second.has_value() ? *entry->second : Value::error(ErrorCode::Ref);
@@ -416,10 +417,10 @@ Value CalculatedPlan::item_cell_uncached(ItemContext& context, const std::vector
   const std::size_t step_index = on_row ? step_of(row) : step_of(col);
   const std::vector<LeafPathStep>& path = on_row ? row : col;
   const LeafPathStep& step = path[step_index];
-  const std::vector<Value>& siblings = (on_row ? context.rows : context.cols).sibling_keys[step.siblings];
+  const std::vector<ItemIdentity>& siblings = (on_row ? context.rows : context.cols).sibling_keys[step.siblings];
   std::optional<std::size_t> position;
   for (std::size_t p = 0; p < siblings.size(); ++p) {
-    if (same_value(siblings[p], step.key)) {
+    if (same_identity(siblings[p], step.key)) {
       position = p;
       break;
     }
@@ -429,11 +430,11 @@ Value CalculatedPlan::item_cell_uncached(ItemContext& context, const std::vector
   std::vector<Value> args;
   args.reserve(compiled.refs.size());
   for (const FormulaRef& ref : compiled.refs) {
-    std::optional<Value> key;
+    std::optional<ItemIdentity> key;
     switch (ref.kind) {
       case FormulaRef::Kind::Item:
         if (ref.field == field && ref.item < shared.size()) {
-          key = shared[ref.item];
+          key = shared_item_identity(*cache_, field, ref.item);
         }
         break;
       case FormulaRef::Kind::ItemAt:

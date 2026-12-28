@@ -87,6 +87,30 @@ inline bool same_value(const Value& a, const Value& b) noexcept {
   return !value_less(a, b) && !value_less(b, a);
 }
 
+/// A pivot item as the axis tells items apart: its cache value and, for a number, whether the cache holds it as a
+/// date. A number and a date of one serial are two items; every other value is its own identity.
+struct ItemIdentity {
+  Value value;
+  bool is_date = false;
+};
+
+/// `value_less`, except that every plain number orders before every date, whatever their serials.
+inline bool identity_less(const ItemIdentity& a, const ItemIdentity& b) noexcept {
+  if (a.value.is_number() && b.value.is_number() && a.is_date != b.is_date) {
+    return b.is_date;
+  }
+  return value_less(a.value, b.value);
+}
+
+struct ItemIdentityLess {
+  bool operator()(const ItemIdentity& a, const ItemIdentity& b) const noexcept { return identity_less(a, b); }
+};
+
+/// True when neither identity orders before the other, i.e. they are one item.
+inline bool same_identity(const ItemIdentity& a, const ItemIdentity& b) noexcept {
+  return !identity_less(a, b) && !identity_less(b, a);
+}
+
 /// `value_less`'s text order as a key, built under the same profile: bytewise (`text_order_key_less`) it orders as
 /// the `collate` call above does (`eval::collation_key`), so a text compared many times is collated once.
 inline std::string text_order_key(std::string_view text) {

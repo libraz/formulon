@@ -293,6 +293,7 @@ Expected<void, Error> append_item_refs(const AxisEntry& entry, const std::vector
       ref.identity = intern_text(text_storage, ref.identity.as_text());
     }
     ref.is_group_item = node->identity_is_group_item;
+    ref.is_date = node->identity_is_date;
     out.push_back(std::move(ref));
   }
   return Expected<void, Error>::Ok();

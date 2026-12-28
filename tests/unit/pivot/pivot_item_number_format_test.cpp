@@ -1,5 +1,6 @@
 // Number formats of numeric pivot items after a refresh, per locale: the cache field's format labels date and time
-// items only, a number item shows General, and a whole-day item of a calendar-date field shows short date.
+// items only, a number item shows General, and a whole-day item of a calendar-date field shows short date. A number
+// item kept beside a date item of the same serial is its own item and shows General.
 
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +13,8 @@
 #include "eval/text_format/display_text.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
+#include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -25,6 +28,7 @@ namespace {
 using pivot::PivotAxis;
 using pivot::PivotCache;
 using pivot::PivotCacheField;
+using pivot::PivotCacheRecord;
 using pivot::PivotDataField;
 using pivot::PivotField;
 using pivot::PivotTable;
@@ -267,6 +271,158 @@ TEST(PivotItemNumberFormat, GeneralItemsStayGeneralAfterARefresh) {
     EXPECT_EQ(report.texts, rows.general) << rows.locale;
     EXPECT_EQ(report.num_fmt_ids, (std::vector<std::uint32_t>{0U, 0U, 0U, 0U})) << rows.locale;
   }
+}
+
+// Outer / Inner / Amt on the first sheet with Outer typed as dates, under a pivot whose cache still holds the same
+// serials as plain numbers; refreshed, so the old number items stay beside the new date items. Outer and Inner go on
+// the rows of a tabular report, or on the columns of a compact one.
+Workbook NumbersBesideDatesOfTheirSerials(bool outer_shows_all, bool on_columns = false) {
+  constexpr double kJan15At9 = 45306.375;
+  constexpr double kJan15At15 = 45306.625;
+  Workbook wb = Workbook::create_for_profile(MacProfile("ja_JP"));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(kDataSheet, 0U, 0U, "Outer")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(kDataSheet, 0U, 1U, "Inner")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(kDataSheet, 0U, 2U, "Amt")));
+  CellXf xf = wb.styles().cell_xfs.empty() ? CellXf{} : wb.styles().cell_xfs.front();
+  xf.num_fmt_id = 14U;
+  xf.apply_number_format = true;
+  const std::uint32_t date_xf = intern_cell_xf(wb.mutable_styles(), xf);
+  const double outer[] = {kJan15At9, kJan15At9, kJan15At15, kJan15At15};
+  const char* inner[] = {"A", "B", "A", "B"};
+  for (std::uint32_t r = 0; r < 4U; ++r) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_value(kDataSheet, r + 1U, 0U, Value::number(outer[r]))));
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_xf_index(kDataSheet, r + 1U, 0U, date_xf)));
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_text(kDataSheet, r + 1U, 1U, inner[r])));
+    EXPECT_TRUE(
+        static_cast<bool>(wb.set_cell_value(kDataSheet, r + 1U, 2U, Value::number(r % 2U == 0U ? 10.0 : 20.0))));
+  }
+  auto cache = std::make_unique<PivotCache>();
+  cache->set_cache_id(kCacheId);
+  cache->mutable_fields().push_back(PivotCacheField{"Outer", {Value::number(kJan15At9), Value::number(kJan15At15)}});
+  cache->mutable_fields()[0].num_fmt_id = 14U;
+  cache->mutable_fields().push_back(PivotCacheField{"Inner", {Value::text("A"), Value::text("B")}});
+  cache->mutable_fields().push_back(PivotCacheField{"Amt", {}});
+  for (std::uint32_t r = 0; r < 4U; ++r) {
+    PivotCacheRecord record;
+    record.cells = {Value::number(r / 2U), Value::number(r % 2U), Value::number(r % 2U == 0U ? 10.0 : 20.0)};
+    record.cell_is_index = {true, true, false};
+    cache->mutable_records().push_back(std::move(record));
+  }
+  cache->mutable_worksheet_source().present = true;
+  cache->mutable_worksheet_source().ref = "A1:C5";
+  cache->mutable_worksheet_source().sheet = wb.sheet(kDataSheet).name();
+  wb.add_pivot_cache(std::move(cache));
+  EXPECT_TRUE(static_cast<bool>(wb.add_sheet_entered("Pivot")));
+  auto table = std::make_unique<PivotTable>();
+  table->set_name("PT");
+  table->set_pivot_cache_id(kCacheId);
+  const PivotAxis axis = on_columns ? PivotAxis::Col : PivotAxis::Row;
+  table->mutable_fields().push_back(Field("Outer", axis));
+  table->mutable_fields().push_back(Field("Inner", axis));
+  table->mutable_fields().push_back(Field("Amt", PivotAxis::Value));
+  table->mutable_fields()[0].show_all = outer_shows_all;
+  table->mutable_fields()[1].default_subtotal = false;
+  for (std::uint32_t f = 0; f < 2U; ++f) {
+    for (std::uint32_t x = 0; x < 2U; ++x) {
+      pivot::PivotItem item;
+      item.has_cache_index = true;
+      item.cache_index = x;
+      table->mutable_fields()[f].items.push_back(std::move(item));
+    }
+  }
+  if (on_columns) {
+    table->mutable_col_field_order() = {0U, 1U};
+  } else {
+    table->mutable_row_field_order() = {0U, 1U};
+    table->set_layout(pivot::PivotLayout::Tabular);
+  }
+  PivotDataField sum;
+  sum.name = "Sum of Amt";
+  sum.field_index = 2U;
+  table->mutable_data_fields().push_back(std::move(sum));
+  table->set_grand_totals(/*rows=*/false, /*cols=*/false);
+  table->set_anchor(2U, 0U, 1U, 1U);
+  EXPECT_TRUE(static_cast<bool>(wb.add_pivot(kPivotSheet, std::move(table))));
+  const Expected<void, Error> refreshed = wb.refresh_pivot_cache(kCacheId, eval::default_registry());
+  EXPECT_TRUE(static_cast<bool>(refreshed)) << (refreshed ? std::string() : refreshed.error().message);
+  const PivotTable& pivot = *wb.sheet(kPivotSheet).pivot_tables().front();
+  if (pivot.projection_pending() || !pivot.projected_extent().has_value()) {
+    EXPECT_TRUE(static_cast<bool>(wb.project_pivot(kPivotSheet, 0U, ReportPlacement::kBlock)));
+  }
+  return wb;
+}
+
+TEST(PivotItemNumberFormat, NumberItemsBesideDatesOfTheirSerialsShowGeneralFirst) {
+  const Workbook wb = NumbersBesideDatesOfTheirSerials(/*outer_shows_all=*/true);
+  const PivotTable& pivot = *wb.sheet(kPivotSheet).pivot_tables().front();
+  ASSERT_TRUE(pivot.projected_extent().has_value());
+  const pivot::PivotRect& extent = *pivot.projected_extent();
+  const Sheet& sheet = wb.sheet(kPivotSheet);
+  std::vector<std::string> texts;
+  std::vector<std::uint32_t> item_rows;
+  for (std::uint32_t row = extent.row0; row <= extent.row1; ++row) {
+    if (sheet.resolve_cell_value(row, extent.col0).is_number()) {
+      texts.push_back(text_format::format_cell_for_display(wb, sheet, row, extent.col0).text);
+      item_rows.push_back(row);
+    }
+  }
+  EXPECT_EQ(texts, (std::vector<std::string>{"45306.375", "45306.625", "2024/1/15 9:00", "2024/1/15 15:00"}));
+  ASSERT_EQ(item_rows.size(), 4U);
+  // The number items no longer match a record.
+  EXPECT_TRUE(sheet.resolve_cell_value(item_rows[0], extent.col0 + 2U).is_blank());
+  const Value dated = sheet.resolve_cell_value(item_rows[2], extent.col0 + 2U);
+  ASSERT_TRUE(dated.is_number());
+  EXPECT_EQ(dated.as_number(), 10.0);
+}
+
+// The `<rowItems>` and `<colItems>` the report of `wb` saves with.
+std::pair<std::string, std::string> SavedLines(const Workbook& wb) {
+  auto bytes = io::write_ooxml(wb);
+  EXPECT_TRUE(static_cast<bool>(bytes));
+  if (!bytes) {
+    return {};
+  }
+  auto read = io::read_ooxml(io::ByteSpan{bytes.value().data(), bytes.value().size()});
+  EXPECT_TRUE(static_cast<bool>(read));
+  if (!read) {
+    return {};
+  }
+  const PivotTable& pivot = *read.value().workbook.sheet(kPivotSheet).pivot_tables().front();
+  const std::string& rows = pivot.raw_passthrough_after_row_fields();
+  const std::size_t begin = rows.find("<rowItems");
+  const std::size_t end = rows.find("</rowItems>");
+  std::string row_items;
+  if (begin != std::string::npos) {
+    row_items = end != std::string::npos ? rows.substr(begin, end + 11U - begin)
+                                         : rows.substr(begin, rows.find('>', begin) + 1U - begin);
+  }
+  return {row_items, pivot.raw_col_items()};
+}
+
+constexpr const char* kKeptNumberLines =
+    "<i><x/><x/></i><i r=\"1\"><x v=\"1\"/></i><i t=\"default\"><x/></i>"
+    "<i><x v=\"1\"/><x/></i><i r=\"1\"><x v=\"1\"/></i><i t=\"default\"><x v=\"1\"/></i>";
+constexpr const char* kDateLines =
+    "<i><x v=\"2\"/><x/></i><i r=\"1\"><x v=\"1\"/></i><i t=\"default\"><x v=\"2\"/></i>"
+    "<i><x v=\"3\"/><x/></i><i r=\"1\"><x v=\"1\"/></i><i t=\"default\"><x v=\"3\"/></i>";
+
+TEST(PivotItemNumberFormat, NumberItemsBesideDatesOfTheirSerialsSaveTheirOwnLines) {
+  const auto [rows, cols] = SavedLines(NumbersBesideDatesOfTheirSerials(/*outer_shows_all=*/true));
+  EXPECT_EQ(rows, std::string("<rowItems count=\"12\">") + kKeptNumberLines + kDateLines + "</rowItems>");
+  EXPECT_EQ(cols, "<colItems count=\"1\"><i/></colItems>");
+}
+
+TEST(PivotItemNumberFormat, HiddenNumberItemsBesideDatesOfTheirSerialsLeaveTheDateLines) {
+  const auto [rows, cols] = SavedLines(NumbersBesideDatesOfTheirSerials(/*outer_shows_all=*/false));
+  EXPECT_EQ(rows, std::string("<rowItems count=\"6\">") + kDateLines + "</rowItems>");
+  EXPECT_EQ(cols, "<colItems count=\"1\"><i/></colItems>");
+}
+
+TEST(PivotItemNumberFormat, HiddenNumberItemsBesideDatesOfTheirSerialsLeaveTheDateColumnLines) {
+  const auto [rows, cols] =
+      SavedLines(NumbersBesideDatesOfTheirSerials(/*outer_shows_all=*/false, /*on_columns=*/true));
+  EXPECT_EQ(rows, "<rowItems count=\"1\"><i/></rowItems>");
+  EXPECT_EQ(cols, std::string("<colItems count=\"6\">") + kDateLines + "</colItems>");
 }
 
 }  // namespace

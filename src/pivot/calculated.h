@@ -165,8 +165,8 @@ class CalculatedPlan {
   /// The value-sort key of calculated item `key` of field `field_index`: its
   /// formula over the keys `sibling_keys` holds for the items it names. Blank
   /// when it cannot be resolved, or for a text result.
-  Value item_sort_key(std::size_t field_index, const Value& key,
-                      const std::map<Value, Value, ValueLess>& sibling_keys) const;
+  Value item_sort_key(std::size_t field_index, const ItemIdentity& key,
+                      const std::map<ItemIdentity, Value, ItemIdentityLess>& sibling_keys) const;
 
   /// Drops the hidden Sum slots from every cell and total.
   void drop_sum_slots(PivotResult& result) const;

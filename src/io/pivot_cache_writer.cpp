@@ -276,10 +276,11 @@ bool FlagAt(const std::vector<bool>& flags, std::size_t i) {
   return i < flags.size() && flags[i];
 }
 
-/// Fills `fp.asc_order` with the indices of `fp.items` in ascending `value_less` order.
+/// Fills `fp.asc_order` with the indices of `fp.items` in ascending `identity_less` order.
 void SortItems(PivotCacheFieldWritePlan& fp) {
   const auto item_less = [&fp](std::uint32_t a, std::uint32_t b) {
-    return pivot::value_less(fp.items[a], fp.items[b]);
+    return pivot::identity_less(pivot::ItemIdentity{fp.items[a], FlagAt(fp.item_is_date, a)},
+                                pivot::ItemIdentity{fp.items[b], FlagAt(fp.item_is_date, b)});
   };
   sorted_index_order(fp.asc_order, static_cast<std::uint32_t>(fp.items.size()), make_index_less(item_less));
 }
@@ -526,14 +527,16 @@ PivotCacheWritePlan build_pivot_cache_write_plan(const pivot::PivotCache& cache,
       fp.hints = pivot::derive_shared_items_hints(values, marks, date1904);
       continue;
     }
-    std::map<Value, std::uint32_t, pivot::ValueLess> seen;
+    // A date and the number of its serial are two items, as a refresh keeps them.
+    std::map<pivot::ItemIdentity, std::uint32_t, pivot::ItemIdentityLess> seen;
     fp.record_index.reserve(cache.records().size());
     for (const pivot::PivotCacheRecord& record : cache.records()) {
       const Value v = pivot::cell_value(cache, record, fi);
-      const auto inserted = seen.emplace(v, static_cast<std::uint32_t>(fp.items.size()));
+      const bool is_date = v.is_number() && FlagAt(record.cell_is_date, fi);
+      const auto inserted = seen.emplace(pivot::ItemIdentity{v, is_date}, static_cast<std::uint32_t>(fp.items.size()));
       if (inserted.second) {
         fp.items.push_back(v);
-        fp.item_is_date.push_back(FlagAt(record.cell_is_date, fi));
+        fp.item_is_date.push_back(is_date);
       }
       fp.record_index.push_back(inserted.first->second);
     }

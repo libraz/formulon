@@ -131,8 +131,10 @@ Expected<std::size_t, Error> place_leaf(const PivotTable& table, const PivotCach
     if (node == nullptr) {
       AxisHierarchyNode added;
       added.label = std::move(label);
-      if (const std::optional<Value> identity = pivot_item_record_value(cache, field_index, item)) {
-        added.identity = identity->is_text() ? intern_text(text_storage, identity->as_text()) : *identity;
+      if (const std::optional<ItemIdentity> identity = pivot_item_identity(cache, field_index, item)) {
+        const Value& value = identity->value;
+        added.identity = value.is_text() ? intern_text(text_storage, value.as_text()) : value;
+        added.identity_is_date = identity->is_date;
       }
       added.identity_is_group_item = has_group_items(cache.fields()[field_index]);
       level->push_back(std::move(added));

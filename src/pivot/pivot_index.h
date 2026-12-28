@@ -27,7 +27,9 @@ namespace pivot {
 
 class PivotTable;
 class PivotCache;
+struct PivotCacheRecord;
 struct PivotItem;
+struct ItemIdentity;
 
 /// Returns the pivot table whose layout bounds contain `(row, col)` on
 /// the sheet identified by `sheet_name`. Sheet name comparison uses
@@ -54,6 +56,19 @@ const Value* pivot_item_cache_value(const PivotCache& cache, std::size_t field_i
 /// axis node carries as its identity: the shared item it binds to, or a grouped
 /// field's group-item number. Empty for an item without a resolvable binding.
 std::optional<Value> pivot_item_record_value(const PivotCache& cache, std::size_t field_index, const PivotItem& item);
+
+/// The identity of the node item `item` of field `field_index` binds to: `pivot_item_record_value`, marked as a date
+/// when the shared item it binds to is one. Empty for an item without a resolvable binding.
+std::optional<ItemIdentity> pivot_item_identity(const PivotCache& cache, std::size_t field_index,
+                                                const PivotItem& item);
+
+/// The identity of shared item `k` of field `field_index`: the item, marked as a date when the cache holds it as one.
+/// `k` must index the field's shared items.
+ItemIdentity shared_item_identity(const PivotCache& cache, std::size_t field_index, std::size_t k);
+
+/// The identity of the node `record` lands on in field `field_index`: `axis_cell_value`, marked as a date when the
+/// record holds a date there and the field is not grouped.
+ItemIdentity axis_cell_identity(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index);
 
 /// The label item `item` of field `field_index` is drawn and matched with:
 /// its own `name` when set, else the display string of the cache value it

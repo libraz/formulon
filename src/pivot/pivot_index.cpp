@@ -10,12 +10,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "pivot/field_grouping.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot/record_access.h"
 #include "pivot/value_order.h"
 #include "sheet.h"
 #include "sheet_name.h"
@@ -79,6 +81,31 @@ std::optional<Value> pivot_item_record_value(const PivotCache& cache, std::size_
     return Value::number(static_cast<double>(item.cache_index));
   }
   return *bound;
+}
+
+std::optional<ItemIdentity> pivot_item_identity(const PivotCache& cache, std::size_t field_index,
+                                                const PivotItem& item) {
+  std::optional<Value> value = pivot_item_record_value(cache, field_index, item);
+  if (!value.has_value()) {
+    return std::nullopt;
+  }
+  const PivotCacheField& field = cache.fields()[field_index];
+  const bool is_date =
+      value->is_number() && !has_group_items(field) && flag_at(field.shared_item_is_date, item.cache_index);
+  return ItemIdentity{std::move(*value), is_date};
+}
+
+ItemIdentity shared_item_identity(const PivotCache& cache, std::size_t field_index, std::size_t k) {
+  const PivotCacheField& field = cache.fields()[field_index];
+  const Value& value = field.shared_items[k];
+  return ItemIdentity{value, value.is_number() && flag_at(field.shared_item_is_date, k)};
+}
+
+ItemIdentity axis_cell_identity(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index) {
+  Value value = axis_cell_value(cache, record, field_index);
+  const bool is_date = value.is_number() && field_index < cache.fields().size() &&
+                       !has_group_items(cache.fields()[field_index]) && cell_is_date_value(cache, record, field_index);
+  return ItemIdentity{std::move(value), is_date};
 }
 
 std::string pivot_item_label(const PivotCache& cache, std::size_t field_index, const PivotItem& item) {

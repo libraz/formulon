@@ -14,6 +14,7 @@
 #include "eval/text_format/display_text.h"
 #include "pivot/field_grouping.h"
 #include "pivot/pivot_cache.h"
+#include "pivot/pivot_index.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_types.h"
 #include "pivot/record_access.h"
@@ -60,15 +61,23 @@ void collect_axis_leaf_groups(const AxisHierarchyNode& node, std::size_t depth, 
   }
 }
 
-/// Whether `raw` is a whole-day item `level` shows in short date.
-bool is_whole_day_item(const HierLevel& level, const Value& raw) {
-  return !level.whole_day_number_format.empty() && raw.is_number() && raw.as_number() == std::floor(raw.as_number());
+/// Whether the number item `key` draws General: a number that is not a date in a field holding dates.
+bool draws_general(const HierLevel& level, const ItemIdentity& key) {
+  return level.numbers_draw_general && key.value.is_number() && !key.is_date;
 }
 
-/// The label a node keyed `raw` on `level` draws for a group item, a blank
+/// Whether `key` is a whole-day item `level` shows in short date.
+bool is_whole_day_item(const HierLevel& level, const ItemIdentity& key) {
+  const Value& raw = key.value;
+  return !level.whole_day_number_format.empty() && raw.is_number() && !draws_general(level, key) &&
+         raw.as_number() == std::floor(raw.as_number());
+}
+
+/// The label a node keyed `key` on `level` draws for a group item, a blank
 /// source cell or a number format; empty when it draws the value's own text.
-std::string derived_label_for(const HierLevel& level, const Value& raw, std::string_view blank_item_label,
+std::string derived_label_for(const HierLevel& level, const ItemIdentity& key, std::string_view blank_item_label,
                               bool date1904, ExcelProfile profile) {
+  const Value& raw = key.value;
   if (level.group_items != nullptr && raw.is_number()) {
     const std::optional<std::size_t> item = index_from_double(raw.as_number(), level.group_items->size());
     return item.has_value() ? display_string((*level.group_items)[*item]) : std::string();
@@ -81,7 +90,10 @@ std::string derived_label_for(const HierLevel& level, const Value& raw, std::str
     // to the locale and arrives from the caller.
     return std::string(blank_item_label);
   }
-  if (is_whole_day_item(level, raw)) {
+  if (draws_general(level, key)) {
+    return {};
+  }
+  if (is_whole_day_item(level, key)) {
     return text_format::format_value_for_builtin_id(raw, kShortDateNumFmtId, date1904, profile).text;
   }
   if (!level.number_format.empty() && raw.is_number()) {
@@ -93,16 +105,16 @@ std::string derived_label_for(const HierLevel& level, const Value& raw, std::str
   return {};
 }
 
-/// The label a node keyed `raw` on `level` draws instead of its cache value's
+/// The label a node keyed `key` on `level` draws instead of its cache value's
 /// text; nullopt when it draws that text. A caption overrides even when empty.
-std::optional<std::string> label_override_for(const HierLevel& level, const Value& raw,
+std::optional<std::string> label_override_for(const HierLevel& level, const ItemIdentity& key,
                                               std::string_view blank_item_label, bool date1904, ExcelProfile profile) {
   if (level.captions != nullptr) {
-    if (const auto it_caption = level.captions->find(raw); it_caption != level.captions->end()) {
+    if (const auto it_caption = level.captions->find(key); it_caption != level.captions->end()) {
       return it_caption->second;
     }
   }
-  std::string derived = derived_label_for(level, raw, blank_item_label, date1904, profile);
+  std::string derived = derived_label_for(level, key, blank_item_label, date1904, profile);
   if (derived.empty()) {
     return std::nullopt;
   }
@@ -135,7 +147,7 @@ void add_recordless_at(HierNode& node, const std::vector<HierLevel>& levels,
       }
     }
     for (const RecordlessItem& item : items[depth]) {
-      auto [it, inserted] = node.children.try_emplace(HierarchyKey{item.key});
+      auto [it, inserted] = node.children.try_emplace(item.key);
       if (!inserted) {
         continue;
       }
@@ -160,10 +172,10 @@ void collect_paths_at(HierNode& node, const std::vector<HierLevel>& levels, std:
   const std::size_t siblings = out.sibling_keys.size();
   out.sibling_keys.emplace_back();
   for (const OrderedHierarchyChild& entry : entries) {
-    out.sibling_keys[siblings].push_back(entry.key->value);
+    out.sibling_keys[siblings].push_back(*entry.key);
   }
   for (const OrderedHierarchyChild& entry : entries) {
-    path.push_back(LeafPathStep{depth < levels.size() ? levels[depth].field_index : 0U, entry.key->value, siblings});
+    path.push_back(LeafPathStep{depth < levels.size() ? levels[depth].field_index : 0U, *entry.key, siblings});
     if (entry.node->children.empty()) {
       if (entry.node->leaf_index >= out.paths.size()) {
         out.paths.resize(entry.node->leaf_index + 1U);
@@ -207,10 +219,10 @@ HierNode* insert_path(const PivotCache& cache, const std::vector<HierLevel>& lev
       child = slot->second;
     } else {
       // Inline values and shared items that collate equal meet here, in one node.
-      const Value raw = axis_cell_value(cache, record, level.field_index);
-      auto [it, inserted] = cursor->children.try_emplace(HierarchyKey{raw});
+      const ItemIdentity key = axis_cell_identity(cache, record, level.field_index);
+      auto [it, inserted] = cursor->children.try_emplace(key);
       if (inserted) {
-        it->second.label_override = label_override_for(level, raw, blank_item_label, date1904, profile);
+        it->second.label_override = label_override_for(level, key, blank_item_label, date1904, profile);
         it->second.picture = cell_picture(cache, record, level.field_index);
       }
       child = &it->second;
@@ -271,17 +283,18 @@ void finalize_hierarchy(HierNode& tree, const std::vector<HierLevel>& levels, st
     } else {
       node.identity = key.value;
     }
+    node.identity_is_date = key.is_date;
     if (depth < levels.size()) {
       const HierLevel& level = levels[depth];
       node.identity_is_group_item = level.group_items != nullptr;
       if (level.show_detail != nullptr) {
-        if (const auto it = level.show_detail->find(key.value); it != level.show_detail->end()) {
+        if (const auto it = level.show_detail->find(key); it != level.show_detail->end()) {
           node.show_detail = it->second;
         }
       }
-      const bool captioned = level.captions != nullptr && level.captions->count(key.value) != 0U;
-      if (key.value.is_number() && !captioned) {
-        node.number_format = is_whole_day_item(level, key.value) ? level.whole_day_number_format : level.number_format;
+      const bool captioned = level.captions != nullptr && level.captions->count(key) != 0U;
+      if (key.value.is_number() && !captioned && !draws_general(level, key)) {
+        node.number_format = is_whole_day_item(level, key) ? level.whole_day_number_format : level.number_format;
       }
     }
     if (child.children.empty()) {
@@ -320,8 +333,8 @@ std::vector<AxisLeafGroup> axis_leaf_groups_at_depth(const std::vector<AxisHiera
   return groups;
 }
 
-void ManualOrder::add(const Value& value, std::size_t position) {
-  entries_.push_back(entry_for(value, position));
+void ManualOrder::add(const ItemIdentity& identity, std::size_t position) {
+  entries_.push_back(entry_for(identity, position));
 }
 
 void ManualOrder::finish() {
@@ -340,8 +353,8 @@ void ManualOrder::finish() {
   entries_.erase(entries_.begin() + static_cast<std::ptrdiff_t>(kept), entries_.end());
 }
 
-std::optional<std::size_t> ManualOrder::find(const Value& value) const {
-  const Entry probe = entry_for(value, 0);
+std::optional<std::size_t> ManualOrder::find(const ItemIdentity& identity) const {
+  const Entry probe = entry_for(identity, 0);
   const auto it = std::lower_bound(entries_.begin(), entries_.end(), probe, less);
   if (it == entries_.end() || less(probe, *it)) {
     return std::nullopt;
@@ -349,16 +362,17 @@ std::optional<std::size_t> ManualOrder::find(const Value& value) const {
   return it->position;
 }
 
-ManualOrder::Entry ManualOrder::entry_for(const Value& value, std::size_t position) {
+ManualOrder::Entry ManualOrder::entry_for(const ItemIdentity& identity, std::size_t position) {
+  const Value& value = identity.value;
   std::string key = value.is_text() ? text_order_key(value.as_text()) : std::string();
-  return Entry{value, std::move(key), position};
+  return Entry{identity, std::move(key), position};
 }
 
 bool ManualOrder::less(const Entry& lhs, const Entry& rhs) {
-  if (lhs.value.is_text() && rhs.value.is_text()) {
+  if (lhs.identity.value.is_text() && rhs.identity.value.is_text()) {
     return text_order_key_less(lhs.text_key, rhs.text_key);
   }
-  return value_less(lhs.value, rhs.value);
+  return identity_less(lhs.identity, rhs.identity);
 }
 
 }  // namespace formulon::pivot
