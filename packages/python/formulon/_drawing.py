@@ -696,8 +696,8 @@ class Chart(_Snapshotable):
           TypeError: for a ``bar_direction`` on a type other than ``BAR``.
           InvalidArgumentError: for a ``type`` that cannot be written.
         """
-        if bar_direction is not None and _enum(ChartPlotType, type) != ChartPlotType.BAR:
-            raise TypeError(_argument_message("bar_direction", "applies to a BAR chart only"))
+        if bar_direction is not None and _enum(ChartPlotType, _sint(type, "type")) != ChartPlotType.BAR:
+            raise TypeError(_argument_message("bar_direction", "applies to the BAR type only"))
         h, sheet, object_id = self._at()
         _check(
             LIB.fm_sheet_set_chart_type(

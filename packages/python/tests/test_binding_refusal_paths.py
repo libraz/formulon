@@ -6,6 +6,7 @@ import unittest
 from typing import Any, Callable
 
 from formulon import (
+    ChartBarDirection,
     ChartInput,
     ChartPlotType,
     IndexOutOfRangeError,
@@ -47,6 +48,35 @@ class FiniteNumberTests(unittest.TestCase):
                 _raised(ValueError, lambda: wb.sheet(0).add_shape(spec)),
                 "Sheet.add_shape spec.rotation_deg is too large",
             )
+
+
+class ChartTypeTests(unittest.TestCase):
+    def test_the_type_is_checked_before_the_bar_direction(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            self.assertEqual(
+                _raised(TypeError, lambda: chart.set_type(0, "x", bar_direction=ChartBarDirection.BAR)),
+                "Chart.set_type type must be an integer",
+            )
+
+    def test_a_bar_direction_on_another_type_names_the_bar_type(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            rows = (
+                (
+                    "Chart.set_type bar_direction applies to the BAR type only",
+                    lambda: chart.set_type(0, ChartPlotType.LINE, bar_direction=ChartBarDirection.BAR),
+                ),
+                (
+                    "Sheet.add_chart input.bar_direction applies to the BAR type only",
+                    lambda: wb.sheet(0).add_chart(
+                        ChartInput(type=ChartPlotType.LINE, range="Sheet1!A1:C4", bar_direction=ChartBarDirection.BAR)
+                    ),
+                ),
+            )
+            for expected, call in rows:
+                with self.subTest(expected=expected):
+                    self.assertEqual(_raised(TypeError, call), expected)
 
 
 class CfFormulaAnchorTests(unittest.TestCase):

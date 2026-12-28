@@ -1908,7 +1908,7 @@ def _encode_chart_insert(scope: _ArgScope, workbook: Workbook, sheet: int, inser
     _require_record(insert, ChartInput, "input", "ChartInput")
     plot_type = _enum(ChartPlotType, _sint(insert.type, "input.type"))
     if insert.bar_direction is not None and plot_type != ChartPlotType.BAR:
-        raise TypeError(_argument_message("input.bar_direction", "applies to a BAR chart only"))
+        raise TypeError(_argument_message("input.bar_direction", "applies to the BAR type only"))
     title = insert.title
     auto_title = isinstance(title, ChartTitle) and title.kind == ChartTitleKind.AUTO
     if title is None:
