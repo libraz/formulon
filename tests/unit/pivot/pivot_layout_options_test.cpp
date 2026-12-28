@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -1660,7 +1661,7 @@ TEST(PivotLayoutOptions, ColumnHeaderStillBlanksARepeatedDistinctItem) {
 }
 
 // An outer field listing items without data draws an item a refresh left without records in its place, with its
-// siblings' inner items and its subtotal, all without values.
+// subtotal, all without values; over an inner field whose cache lists no items it takes its siblings' inner items.
 TEST(PivotLayoutOptions, OuterItemWithoutDataDrawsItsSiblingsInnerItems) {
   const auto [table, cache] = build_missing_outer_item_report();
   EXPECT_EQ(RenderGrid(table, cache), (std::vector<std::string>{
@@ -1673,6 +1674,76 @@ TEST(PivotLayoutOptions, OuterItemWithoutDataDrawsItsSiblingsInnerItems) {
                                           "b" SUBTOTAL "||",
                                           "c|A|10",
                                           "|B|20",
+                                          "c" SUBTOTAL "||30",
+                                      }));
+}
+
+// The same report over listed inner items A, B, C and a missing M, with records a/A and c/C only.
+std::pair<PivotTable, PivotCache> build_missing_outer_item_over_listed_inner_items() {
+  auto [table, cache] = build_missing_outer_item_report();
+  for (const char* item : {"A", "B", "C", "M"}) {
+    cache.mutable_fields()[1].shared_items.push_back(owned_text(cache, item));
+  }
+  cache.mutable_fields()[1].shared_item_is_missing = {false, false, false, true};
+  std::vector<PivotCacheRecord> records(2U);
+  records[0].cells = {owned_text(cache, "a"), owned_text(cache, "A"), Value::number(10.0)};
+  records[1].cells = {owned_text(cache, "c"), owned_text(cache, "C"), Value::number(30.0)};
+  cache.mutable_records() = std::move(records);
+  return {std::move(table), std::move(cache)};
+}
+
+// An outer item without data draws every inner item that is neither hidden nor missing, whatever its siblings hold.
+TEST(PivotLayoutOptions, OuterItemWithoutDataDrawsEveryInnerItemThatIsNotMissing) {
+  const auto [table, cache] = build_missing_outer_item_over_listed_inner_items();
+  EXPECT_EQ(RenderGrid(table, cache), (std::vector<std::string>{
+                                          "Outer|Inner|Sum of Amt",
+                                          "a|A|10",
+                                          "a" SUBTOTAL "||10",
+                                          "b|A|",
+                                          "|B|",
+                                          "|C|",
+                                          "b" SUBTOTAL "||",
+                                          "c|C|30",
+                                          "c" SUBTOTAL "||30",
+                                      }));
+  const std::unique_ptr<PivotTable> hidden = table.clone();
+  PivotItem b;
+  b.has_cache_index = true;
+  b.cache_index = 1U;
+  b.visible = false;
+  hidden->mutable_fields()[1].items = {b};
+  EXPECT_EQ(RenderGrid(*hidden, cache), (std::vector<std::string>{
+                                            "Outer|Inner|Sum of Amt",
+                                            "a|A|10",
+                                            "a" SUBTOTAL "||10",
+                                            "b|A|",
+                                            "|C|",
+                                            "b" SUBTOTAL "||",
+                                            "c|C|30",
+                                            "c" SUBTOTAL "||30",
+                                        }));
+}
+
+// With the inner field listing items without data too, every outer item draws every inner item, the missing M too.
+TEST(PivotLayoutOptions, InnerFieldListingItemsWithoutDataAddsItsMissingItems) {
+  auto [table, cache] = build_missing_outer_item_over_listed_inner_items();
+  table.mutable_fields()[1].show_all = true;
+  EXPECT_EQ(RenderGrid(table, cache), (std::vector<std::string>{
+                                          "Outer|Inner|Sum of Amt",
+                                          "a|A|10",
+                                          "|B|",
+                                          "|C|",
+                                          "|M|",
+                                          "a" SUBTOTAL "||10",
+                                          "b|A|",
+                                          "|B|",
+                                          "|C|",
+                                          "|M|",
+                                          "b" SUBTOTAL "||",
+                                          "c|A|",
+                                          "|B|",
+                                          "|C|30",
+                                          "|M|",
                                           "c" SUBTOTAL "||30",
                                       }));
 }

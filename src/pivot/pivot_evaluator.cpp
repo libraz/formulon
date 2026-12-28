@@ -417,23 +417,32 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
     }
     return record_filter.passes(*probe);
   };
+  // Whether level `depth` of `levels` is a field of the cache and the table whose items are not grouped.
+  const auto lists_items = [&](const std::vector<HierLevel>& levels, std::size_t depth) {
+    const std::uint32_t fi = levels[depth].field_index;
+    return fi < cache.fields().size() && fi < table.fields().size() && !has_group_items(cache.fields()[fi]);
+  };
+  const auto hidden_items = [&](std::uint32_t fi) {
+    std::set<ItemIdentity, ItemIdentityLess> hidden;
+    for (const PivotItem& item : table.fields()[fi].items) {
+      if (!item.visible) {
+        if (const std::optional<ItemIdentity> key = pivot_item_identity(cache, fi, item)) {
+          hidden.insert(*key);
+        }
+      }
+    }
+    return hidden;
+  };
   const auto recordless_items = [&](const std::vector<HierLevel>& levels) {
     std::vector<std::vector<RecordlessItem>> items(levels.size());
     for (std::size_t depth = 0; depth < levels.size(); ++depth) {
-      const std::uint32_t fi = levels[depth].field_index;
-      if (fi >= cache.fields().size() || fi >= table.fields().size() || has_group_items(cache.fields()[fi])) {
+      if (!lists_items(levels, depth)) {
         continue;
       }
+      const std::uint32_t fi = levels[depth].field_index;
       const PivotCacheField& cache_field = cache.fields()[fi];
       const PivotField& field = table.fields()[fi];
-      std::set<ItemIdentity, ItemIdentityLess> hidden;
-      for (const PivotItem& item : field.items) {
-        if (!item.visible) {
-          if (const std::optional<ItemIdentity> key = pivot_item_identity(cache, fi, item)) {
-            hidden.insert(*key);
-          }
-        }
-      }
+      const std::set<ItemIdentity, ItemIdentityLess> hidden = hidden_items(fi);
       std::optional<PivotCacheRecord> probe;
       for (std::size_t k = 0; k < cache_field.shared_items.size(); ++k) {
         const bool calculated =
@@ -448,10 +457,34 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
     }
     return items;
   };
-  add_recordless_nodes(row_tree, row_levels, recordless_items(row_levels), options.blank_item_label,
-                       resolved_env.date1904, options.profile);
-  add_recordless_nodes(col_tree, col_levels, recordless_items(col_levels), options.blank_item_label,
-                       resolved_env.date1904, options.profile);
+  // Below a `showAll` item without records: every item neither hidden nor missing, missing ones too under `showAll`.
+  const auto show_all_fill = [&](const std::vector<HierLevel>& levels) {
+    ShowAllFill fill(levels.size());
+    for (std::size_t depth = 0; depth < levels.size(); ++depth) {
+      if (!lists_items(levels, depth) || cache.fields()[levels[depth].field_index].shared_items.empty()) {
+        continue;
+      }
+      const std::uint32_t fi = levels[depth].field_index;
+      const PivotCacheField& cache_field = cache.fields()[fi];
+      const std::set<ItemIdentity, ItemIdentityLess> hidden = hidden_items(fi);
+      std::vector<RecordlessItem>& listed = fill[depth].emplace();
+      for (std::size_t k = 0; k < cache_field.shared_items.size(); ++k) {
+        const bool missing = k < cache_field.shared_item_is_missing.size() && cache_field.shared_item_is_missing[k];
+        const bool calculated =
+            k < cache_field.shared_item_is_calculated.size() && cache_field.shared_item_is_calculated[k];
+        const ItemIdentity key = shared_item_identity(cache, fi, k);
+        if ((missing && !table.fields()[fi].show_all) || hidden.count(key) != 0) {
+          continue;
+        }
+        listed.push_back(RecordlessItem{key, calculated});
+      }
+    }
+    return fill;
+  };
+  add_recordless_nodes(row_tree, row_levels, recordless_items(row_levels), show_all_fill(row_levels),
+                       options.blank_item_label, resolved_env.date1904, options.profile);
+  add_recordless_nodes(col_tree, col_levels, recordless_items(col_levels), show_all_fill(col_levels),
+                       options.blank_item_label, resolved_env.date1904, options.profile);
 }
 
 /// Populates the value-sort keys of both hierarchies.

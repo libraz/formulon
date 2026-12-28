@@ -135,9 +135,34 @@ void merge_shape(HierNode& dst, const HierNode& src) {
   }
 }
 
+/// Whether `fill` lists the items of every level from `depth` down.
+bool fill_lists_levels(const ShowAllFill& fill, std::size_t depth, std::size_t level_count) {
+  for (std::size_t d = depth; d < level_count; ++d) {
+    if (d >= fill.size() || !fill[d].has_value()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Adds every `fill` item of level `depth` under `node`, and below each of them every item of the deeper levels.
+void add_fill_at(HierNode& node, const std::vector<HierLevel>& levels, const ShowAllFill& fill, std::size_t depth,
+                 std::string_view blank_item_label, bool date1904, ExcelProfile profile) {
+  for (const RecordlessItem& item : *fill[depth]) {
+    auto [it, inserted] = node.children.try_emplace(item.key);
+    if (inserted) {
+      it->second.label_override = label_override_for(levels[depth], item.key, blank_item_label, date1904, profile);
+      it->second.calculated = item.calculated;
+    }
+    if (depth + 1U < levels.size()) {
+      add_fill_at(it->second, levels, fill, depth + 1U, blank_item_label, date1904, profile);
+    }
+  }
+}
+
 void add_recordless_at(HierNode& node, const std::vector<HierLevel>& levels,
-                       const std::vector<std::vector<RecordlessItem>>& items, std::size_t depth,
-                       std::string_view blank_item_label, bool date1904, ExcelProfile profile) {
+                       const std::vector<std::vector<RecordlessItem>>& items, const ShowAllFill& fill,
+                       std::size_t depth, std::string_view blank_item_label, bool date1904, ExcelProfile profile) {
   if (depth >= levels.size()) {
     return;
   }
@@ -155,16 +180,21 @@ void add_recordless_at(HierNode& node, const std::vector<HierLevel>& levels,
       }
       it->second.label_override = label_override_for(levels[depth], item.key, blank_item_label, date1904, profile);
       it->second.calculated = item.calculated;
-      // An item without records, calculated or listed by `showAll`, takes the inner items of its siblings with data.
-      if (depth + 1U < levels.size()) {
-        for (const HierNode* sibling : real_children) {
-          merge_shape(it->second, *sibling);
-        }
+      if (depth + 1U >= levels.size()) {
+        continue;
+      }
+      // A `showAll` item without records lists every inner item; a calculated one takes its siblings' inner items.
+      if (!item.calculated && fill_lists_levels(fill, depth + 1U, levels.size())) {
+        add_fill_at(it->second, levels, fill, depth + 1U, blank_item_label, date1904, profile);
+        continue;
+      }
+      for (const HierNode* sibling : real_children) {
+        merge_shape(it->second, *sibling);
       }
     }
   }
   for (auto& entry : node.children) {
-    add_recordless_at(entry.second, levels, items, depth + 1U, blank_item_label, date1904, profile);
+    add_recordless_at(entry.second, levels, items, fill, depth + 1U, blank_item_label, date1904, profile);
   }
 }
 
@@ -263,9 +293,9 @@ HierNode* insert_path(const PivotCache& cache, const std::vector<HierLevel>& lev
 }
 
 void add_recordless_nodes(HierNode& tree, const std::vector<HierLevel>& levels,
-                          const std::vector<std::vector<RecordlessItem>>& items, std::string_view blank_item_label,
-                          bool date1904, ExcelProfile profile) {
-  add_recordless_at(tree, levels, items, 0U, blank_item_label, date1904, profile);
+                          const std::vector<std::vector<RecordlessItem>>& items, const ShowAllFill& fill,
+                          std::string_view blank_item_label, bool date1904, ExcelProfile profile) {
+  add_recordless_at(tree, levels, items, fill, 0U, blank_item_label, date1904, profile);
 }
 
 AxisLeafPaths collect_leaf_paths(HierNode& tree, const std::vector<HierLevel>& levels) {

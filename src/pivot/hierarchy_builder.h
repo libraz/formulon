@@ -226,13 +226,23 @@ struct RecordlessItem {
   bool calculated = false;
 };
 
+/// The items a `showAll` item without records draws below it, per level: every
+/// item of that level's field that is neither hidden nor missing (missing ones
+/// too when the field lists items without data); nullopt where the level's
+/// items cannot be listed so (a grouped field, or one whose cache holds no
+/// shared items).
+using ShowAllFill = std::vector<std::optional<std::vector<RecordlessItem>>>;
+
 /// Adds, under every node whose children sit on level d, a childless node for
-/// each `items[d]` entry the node lacks. A calculated item above the innermost
-/// level first takes the union of its real siblings' subtrees, so its cells
-/// line up with theirs. Labels follow `insert_path`.
+/// each `items[d]` entry the node lacks. A `showAll` item above the innermost
+/// level takes every `fill` item on each level below it; a calculated item, or
+/// a `showAll` item over a level `fill` cannot list, takes the union of its
+/// real siblings' subtrees, so its cells line up with theirs. Labels follow
+/// `insert_path`.
 void add_recordless_nodes(HierNode& tree, const std::vector<HierLevel>& levels,
-                          const std::vector<std::vector<RecordlessItem>>& items, std::string_view blank_item_label,
-                          bool date1904 = false, ExcelProfile profile = default_excel_profile());
+                          const std::vector<std::vector<RecordlessItem>>& items, const ShowAllFill& fill,
+                          std::string_view blank_item_label, bool date1904 = false,
+                          ExcelProfile profile = default_excel_profile());
 
 /// One level of a leaf's path.
 struct LeafPathStep {
