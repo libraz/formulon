@@ -555,7 +555,8 @@ TEST(PivotEvaluator, ADateFilterOnAFieldOffEveryAxisFiltersNothing) {
 
 // Sum of Amount over the Date rows that survive `filter`, over a cache of
 // (serial, amount) records.
-double SurvivingDateTotal(const std::vector<std::pair<double, double>>& records, PivotFilter filter) {
+double SurvivingDateTotal(const std::vector<std::pair<double, double>>& records, PivotFilter filter,
+                          const PivotFilterEnv& env = {}) {
   PivotCache cache;
   cache.set_cache_id(1);
   cache.mutable_fields().push_back(PivotCacheField{"Date", {}});
@@ -568,7 +569,7 @@ double SurvivingDateTotal(const std::vector<std::pair<double, double>>& records,
   }
   PivotTable table = build_label_date_filter_table();
   table.mutable_active_filters().push_back(std::move(filter));
-  auto r_or = evaluate(table, cache);
+  auto r_or = evaluate(table, cache, PivotLayoutOptions{}, env);
   EXPECT_TRUE(static_cast<bool>(r_or));
   double total = 0.0;
   if (r_or) {
@@ -614,6 +615,21 @@ TEST(PivotEvaluator, DateComparisonFiltersCompareTheTimeOfDay) {
   EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThanOrEqual, 45306.0)), 925.0);
   EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45306.5)), 825.0);
   EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotBetween, 45306.0, 45342.0)), 595.0);
+}
+
+// A relative period keeps every time on its days: today keeps noon today, and this month keeps noon on its last day,
+// while the evening before and midnight after stay out.
+TEST(PivotEvaluator, RelativePeriodsKeepTheTimesOnTheirLastDay) {
+  PivotFilterEnv env;
+  env.pinned_now = date_time::CivilTime{{2026, 12U, 28U}, {9U, 0U, 0U}};
+  const double today = Serial(2026, 12U, 28U);
+  EXPECT_EQ(SurvivingDateTotal({{today - 0.25, 1.0}, {today, 2.0}, {today + 0.5, 4.0}, {today + 1.0, 8.0}},
+                               decoded_filter(0, FilterType::DateToday), env),
+            6.0);
+  const double last = Serial(2026, 12U, 31U);
+  EXPECT_EQ(SurvivingDateTotal({{last, 1.0}, {last + 0.5, 2.0}, {last + 1.0, 4.0}},
+                               decoded_filter(0, FilterType::DateThisMonth), env),
+            3.0);
 }
 
 }  // namespace

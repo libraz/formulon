@@ -473,7 +473,11 @@ bool PreparedRecordFilter::date_passes(const ResolvedFilter& f, const Value& v, 
     const double month = static_cast<double>(date_time::ymd_from_serial(std::floor(serial), date1904_).m);
     return month >= f.date_low && month <= f.date_high;
   }
-  // `LabelDate` and the relative periods: an inclusive window.
+  // A relative period covers its last day whole, so a time on that day passes.
+  if (is_operandless_filter_type(f.type)) {
+    return serial >= f.date_low && serial < f.date_high + 1.0;
+  }
+  // `LabelDate`: an inclusive window.
   return serial >= f.date_low && serial <= f.date_high;
 }
 
