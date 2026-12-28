@@ -27,6 +27,7 @@
 #include "eval/eval_profile_scope.h"
 #include "eval/lazy_impls.h"
 #include "eval/range_resolvers.h"
+#include "eval/reference/ref_value.h"
 #include "eval/text_format/display_text.h"
 #include "eval/text_format/number_format.h"
 #include "excel_locale.h"
@@ -130,13 +131,15 @@ bool extract_topleft_ref(const parser::AstNode& ref_node, Arena& arena, const Fu
   // intersection (`A1:C3 B2:D4`), read as the `Ref` it evaluates to.
   if (is_reference_producer(ref_node) || k == parser::NodeKind::IntersectOp) {
     RefArea area{};
-    Value err = Value::blank();
-    if (eval_reference_area(ref_node, arena, registry, ctx, out_sheet, &area, &err)) {
+    const Value given = eval_node_ref(ref_node, arena, registry, ctx);
+    if (given.is_ref() && one_area_of(given, ctx, out_sheet, &area)) {
       *out_row = area.row_first;
       *out_col = area.col_first;
       return true;
     }
-    // A selected value (CHOOSE(1, 42)) is evaluated below so a subtree error propagates.
+    // Evaluated once: an error it gives is its own, any value #VALUE!.
+    *out_err = given.is_error() ? given : Value::error(ErrorCode::Value);
+    return false;
   }
 
   // Anything else: evaluate the subtree and propagate a subtree error.
@@ -505,7 +508,8 @@ Value eval_cell_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     std::uint32_t col = 0;
     std::string_view sheet;
     Value early_result = Value::blank();
-    if (!resolve_topleft_or_formula_cell(call, arena, registry, ctx, &row, &col, &sheet, &early_result)) {
+    if (!resolve_topleft_or_formula_cell(call, arena, registry, ctx.without_area_reads(), &row, &col, &sheet,
+                                         &early_result)) {
       // The one-argument form with no bound formula cell (ad-hoc CLI eval)
       // has no cell to inspect; default to locked (the schema default).
       // The two-argument form propagates a reference-side error.

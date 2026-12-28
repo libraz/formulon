@@ -194,18 +194,50 @@ TEST(DynamicReferenceRecalc, SpillBaseFollowsARespill) {
   ExpectNumberAt(wb, {1U, kE}, 20.0, "SUM after");
 }
 
+// The same through INDIRECT, and the filled cells TRIMRANGE finds, where the result only places another reference.
+TEST(DynamicReferenceRecalc, ComputedSpillAndTrimBasesFollowARespill) {
+  for (const char* formula : {"=SUM(OFFSET(INDIRECT(\"B1\")#,0,1))", "=SUM(OFFSET(TRIMRANGE(INDIRECT(\"B1:B9\")),0,1))",
+                              "=ROWS(TRIMRANGE(INDIRECT(\"B1:B9\")))"}) {
+    Workbook wb = Workbook::create();
+    Formula(wb, {0U, kA}, formula);
+    Formula(wb, {0U, kB}, "=SEQUENCE(D1)");
+    for (std::uint32_t r = 0; r < 9U; ++r) {
+      Number(wb, {r, kC}, 1.0);
+    }
+    Number(wb, {0U, kD}, 3.0);
+    Recalc(wb);
+    ExpectNumberAt(wb, {0U, kA}, 3.0, formula);
+    Number(wb, {0U, kD}, 5.0);
+    Recalc(wb);
+    ExpectNumberAt(wb, {0U, kA}, 5.0, formula);
+  }
+}
+
 // CELL reads its reference's value only for "contents" and "type", and a
 // reference-returning call in a position-only slot only positions the
 // arguments it can return; its other arguments are value reads. On
 // Mac Excel 365 with each formula in A1 and B1 = 1.
 TEST(DynamicReferenceRecalc, PositionOnlyCellInfoAndReferenceCallsOnOwnCell) {
   const char* not_circular[] = {
-      "=CELL(\"address\",A1)",     "=CELL(\"col\",A1)",          "=CELL(\"Row\",A1)",
-      "=CELL(\"filename\",A1)",    "=CELL(\"format\",A1)",       "=CELL(\"color\",A1)",
-      "=CELL(\"prefix\",A1)",      "=CELL(\"protect\",A1)",      "=CELL(\"width\",A1)",
-      "=CELL(\"parentheses\",A1)", "=LET(r,A1,CELL(\"row\",r))", "=ROW(INDEX(A1,1,1))",
-      "=ROW(IF(TRUE,A1,B1))",      "=ROW(CHOOSE(1,A1,B1))",      "=CELL(\"row\",INDEX(A1:A2,1))",
-      "=ISREF(INDEX(A1:A2,1))",    "=ROW(INDEX((A1,B1),1,1,2))", "=LET(r,A1,ROW(INDEX(r,1,1)))",
+      "=CELL(\"address\",A1)",
+      "=CELL(\"col\",A1)",
+      "=CELL(\"Row\",A1)",
+      "=CELL(\"filename\",A1)",
+      "=CELL(\"format\",A1)",
+      "=CELL(\"color\",A1)",
+      "=CELL(\"prefix\",A1)",
+      "=CELL(\"protect\",A1)",
+      "=CELL(\"width\",A1)",
+      "=CELL(\"protect\",OFFSET(A1,0,0))",
+      "=CELL(\"parentheses\",A1)",
+      "=LET(r,A1,CELL(\"row\",r))",
+      "=ROW(INDEX(A1,1,1))",
+      "=ROW(IF(TRUE,A1,B1))",
+      "=ROW(CHOOSE(1,A1,B1))",
+      "=CELL(\"row\",INDEX(A1:A2,1))",
+      "=ISREF(INDEX(A1:A2,1))",
+      "=ROW(INDEX((A1,B1),1,1,2))",
+      "=LET(r,A1,ROW(INDEX(r,1,1)))",
   };
   for (const char* f : not_circular) {
     Workbook wb = Workbook::create();

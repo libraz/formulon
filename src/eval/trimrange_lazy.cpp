@@ -230,6 +230,17 @@ bool trim_resolved_rect(const parser::AstNode& call, Arena& arena, const Functio
   return true;
 }
 
+// Reports the area of a dynamic `ref` as read, unless it holds the formula cell: finding the filled cells evaluates
+// none, so a formula inside its own range stays outside a cycle.
+void note_filled_cells_read(const Value& ref, std::string_view sheet, const RefArea& area, const EvalContext& ctx) {
+  const bool holds_formula = ctx.has_formula_cell() && ctx.sheet_for_qualifier(sheet) == ctx.current_sheet() &&
+                             ctx.formula_row() >= area.row_first && ctx.formula_row() <= area.row_last &&
+                             ctx.formula_col() >= area.col_first && ctx.formula_col() <= area.col_last;
+  if (ref.ref_is_dynamic() && !holds_formula) {
+    ctx.note_dynamic_read(sheet, ref_area_rect(area));
+  }
+}
+
 // TRIMRANGE and the trim operators: a reference source gives its trimmed
 // rectangle as a reference, anything else is trimmed by value.
 Value eval_trim(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
@@ -238,10 +249,18 @@ Value eval_trim(const parser::AstNode& call, Arena& arena, const FunctionRegistr
   }
   std::string_view sheet;
   RefArea area{};
-  Value unresolved = Value::blank();
-  if (!eval_reference_area(call.as_call_arg(0), arena, registry, ctx, &sheet, &area, &unresolved)) {
-    return trim_array_value(call.as_call_arg(0), call, arena, registry, ctx);
+  const parser::AstNode& source = call.as_call_arg(0);
+  if (!evaluates_to_reference(source)) {
+    return trim_array_value(source, call, arena, registry, ctx);
   }
+  // Evaluated once: a value it gives is trimmed as that value.
+  const Value given = eval_node_ref(source, arena, registry, ctx);
+  if (!given.is_ref() || !one_area_of(given, ctx, &sheet, &area)) {
+    const parser::AstNode* literal = given.is_ref() ? &source : parser::make_literal(arena, given);
+    return literal != nullptr ? trim_array_value(*literal, call, arena, registry, ctx) : Value::error(ErrorCode::Num);
+  }
+  // Which cells are filled decides the result even where only the position of the result is used.
+  note_filled_cells_read(given, sheet, area, ctx);
   ErrorCode err = ErrorCode::Value;
   std::uint32_t top = area.row_first;
   std::uint32_t left = area.col_first;

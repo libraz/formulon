@@ -6,8 +6,10 @@
 #include <string_view>
 
 #include "eval/eval_context.h"
+#include "eval/lazy_impls.h"
 #include "eval/name_env_resolve.h"
 #include "eval/range_resolvers.h"
+#include "eval/reference/ref_value.h"
 #include "eval/spill_anchor.h"
 #include "parser/ast.h"
 #include "parser/reference.h"
@@ -28,12 +30,22 @@ bool evaluated_anchor_cell(const parser::AstNode& node, Arena& arena, const Func
                            const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_row,
                            std::uint32_t* out_col, Value* out_err) {
   RefArea area{};
-  if (!eval_reference_area(node, arena, registry, ctx, out_sheet, &area, out_err)) {
+  const Value ref = eval_node_ref(node, arena, registry, ctx);
+  if (!ref.is_ref()) {
+    *out_err = ref.is_error() ? ref : Value::error(ErrorCode::Value);
+    return false;
+  }
+  if (!one_area_of(ref, ctx, out_sheet, &area)) {
+    *out_err = Value::error(ErrorCode::Ref);
     return false;
   }
   if (area.row_first != area.row_last || area.col_first != area.col_last) {
     *out_err = Value::error(ErrorCode::Ref);
     return false;
+  }
+  // The size of the region is the anchor's result, a read even where only the region's position is used.
+  if (ref.ref_is_dynamic()) {
+    ctx.note_dynamic_read(*out_sheet, ref_area_rect(area));
   }
   *out_row = area.row_first;
   *out_col = area.col_first;
