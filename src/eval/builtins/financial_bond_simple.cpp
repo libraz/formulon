@@ -59,28 +59,18 @@ Expected<MaturityInterestArgs, ErrorCode> read_maturity_interest_args(const Valu
   return MaturityInterestArgs{v[0], v[1], v[2], v[3], v[4], basis};
 }
 
-// The A / DSM / DIM year fractions of the PRICEMAT / YIELDMAT closed forms.
-struct MaturityYearFracs {
-  double a;
-  double dsm;
-  double dim;
+// The day counts of the PRICEMAT / YIELDMAT closed forms and the one year length they are divided by.
+struct MaturityDays {
+  double accrued;    ///< Issue to settlement.
+  double remaining;  ///< Settlement to maturity: the whole term less the accrued days.
+  double term;       ///< Issue to maturity.
+  double year;       ///< Under basis 1, the year length of the issue-to-settlement span.
 };
 
-Expected<MaturityYearFracs, ErrorCode> maturity_year_fracs(const MaturityInterestArgs& in) {
-  if (in.basis == 1) {
-    // One year length, that of the issue-to-settlement span, divides all three
-    // serial differences.
-    ASSIGN_OR_RETURN(auto year_span, day_count_span(in.issue, in.settlement, in.basis));
-    const double year = year_span.year;
-    const double issue = std::trunc(in.issue);
-    const double settlement = std::trunc(in.settlement);
-    const double maturity = std::trunc(in.maturity);
-    return MaturityYearFracs{(settlement - issue) / year, (maturity - settlement) / year, (maturity - issue) / year};
-  }
-  ASSIGN_OR_RETURN(auto a_yf, yearfrac_for_basis(in.issue, in.settlement, in.basis));
-  ASSIGN_OR_RETURN(auto dsm_yf, yearfrac_for_basis(in.settlement, in.maturity, in.basis));
-  ASSIGN_OR_RETURN(auto dim_yf, yearfrac_for_basis(in.issue, in.maturity, in.basis));
-  return MaturityYearFracs{a_yf, dsm_yf, dim_yf};
+Expected<MaturityDays, ErrorCode> maturity_days(const MaturityInterestArgs& in) {
+  ASSIGN_OR_RETURN(auto accrued, day_count_span(in.issue, in.settlement, in.basis));
+  ASSIGN_OR_RETURN(auto term, day_count_span(in.issue, in.maturity, in.basis));
+  return MaturityDays{accrued.days, term.days - accrued.days, term.days, accrued.year};
 }
 
 }  // namespace
@@ -108,13 +98,12 @@ Value PriceDisc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
 // Price per $100 face value of a security that pays interest at maturity.
 // The `100` in the formula is the implicit par value.
 //
-//   A   = YEARFRAC(issue, settlement, basis)
-//   DSM = YEARFRAC(settlement, maturity, basis)
-//   DIM = YEARFRAC(issue, maturity, basis)
+//   A   = days from issue to settlement / B
+//   DIM = days from issue to maturity / B
+//   DSM = DIM - A, taken in days
 //   PRICEMAT = (100 + DIM * rate * 100) / (1 + DSM * yld) - A * rate * 100
 //
-// Under basis 1 the three terms are serial differences divided by one year
-// length B, that of the issue-to-settlement span (`maturity_year_fracs`).
+// with B the year length of the basis (`maturity_days`).
 //
 // Domain per Microsoft docs:
 //   - issue >= settlement                 ->  #NUM!
@@ -130,8 +119,10 @@ Value PriceMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   if (yld < 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  ASSIGN_OR_RETURN_WITH(auto yf, maturity_year_fracs(parsed), Value::error);
-  const auto [a, dsm, dim] = yf;
+  ASSIGN_OR_RETURN_WITH(auto days, maturity_days(parsed), Value::error);
+  const double a = days.accrued / days.year;
+  const double dsm = days.remaining / days.year;
+  const double dim = days.term / days.year;
   const double denom = 1.0 + dsm * yld;
   if (denom == 0.0) {
     return Value::error(ErrorCode::Num);
@@ -144,13 +135,9 @@ Value PriceMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
 //
 // Annual yield of a security that pays interest at maturity:
 //
-//   A   = YEARFRAC(issue, settlement, basis)
-//   DSM = YEARFRAC(settlement, maturity, basis)
-//   DIM = YEARFRAC(issue, maturity, basis)
 //   YIELDMAT = ((1 + DIM/B*rate) - (pr/100 + A/B*rate)) / (pr/100 + A/B*rate) * (B/DSM)
 //
-// with A / DSM / DIM as day counts and B the year length of the basis (under
-// basis 1, the issue-to-settlement year length for all three terms).
+// with A / DSM / DIM the day counts and B the year length of `maturity_days`.
 //
 // Domain per Microsoft docs:
 //   - issue >= settlement              ->  #NUM!
@@ -167,27 +154,15 @@ Value YieldMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   if (pr <= 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  const MaturityInterestArgs& in = parsed;
-  auto a_span = day_count_span(in.issue, in.settlement, in.basis);
-  auto dsm_span = day_count_span(in.settlement, in.maturity, in.basis);
-  auto dim_span = day_count_span(in.issue, in.maturity, in.basis);
-  if (!a_span || !dsm_span || !dim_span) {
+  ASSIGN_OR_RETURN_WITH(auto days, maturity_days(parsed), Value::error);
+  if (days.remaining == 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  const double a_days = a_span.value().days;
-  const double a_year = a_span.value().year;
-  const double dsm_days = dsm_span.value().days;
-  // Under basis 1 one year length, that of the issue-to-settlement span, serves all three terms.
-  const double dim_year = in.basis == 1 ? a_year : dim_span.value().year;
-  const double dsm_year = in.basis == 1 ? a_year : dsm_span.value().year;
-  if (dsm_days == 0.0) {
-    return Value::error(ErrorCode::Num);
-  }
-  const double accrued = pr / 100.0 + a_days / a_year * rate;
+  const double accrued = pr / 100.0 + days.accrued / days.year * rate;
   if (accrued == 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  const double result = ((1.0 + dim_span.value().days / dim_year * rate) - accrued) / accrued * (dsm_year / dsm_days);
+  const double result = ((1.0 + days.term / days.year * rate) - accrued) / accrued * (days.year / days.remaining);
   return to_finite_value(result);
 }
 

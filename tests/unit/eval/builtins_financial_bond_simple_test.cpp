@@ -244,6 +244,32 @@ TEST(FinancialStockHistory, DivZeroArgPropagates) {
   EXPECT_EQ(v.as_error(), ErrorCode::Div0);
 }
 
+// 30/360 US counts do not add up at month ends: the days left are the whole term less the accrued days.
+TEST(FinancialMaturityInterest, SettlementToMaturityIsTheTermLessTheAccruedDays) {
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=PRICEMAT(38776,39324,38382,0.05,0.04,0)", 101.11394070658378},
+      {"=PRICEMAT(38776,39324,38383,0.05,0.04,0)", 101.11394070658378},
+      {"=PRICEMAT(38502,39325,38411,0.05,0.04,0)", 101.96323004790541},
+      {"=PRICEMAT(38503,39507,38411,0.05,0.04,0)", 102.35008648402132},
+      {"=PRICEMAT(38548,39507,38411,0.05,0.04,0)", 102.19739819004525},
+      {"=PRICEMAT(38503,39141,38367,0.05,0.04,0)", 101.50521103839894},
+      {"=YIELDMAT(38776,39324,38382,0.05,95,0)", 0.08288798992029768},
+      {"=YIELDMAT(38548,39325,38382,0.05,95,0)", 0.07557626905151782},
+      {"=YIELDMAT(38776,39340,38383,0.05,95,0)", 0.08199710084163034},
+      {"=YIELDMAT(38502,39141,38411,0.05,95,0)", 0.0816326530612246},
+      {"=YIELDMAT(38548,39507,38411,0.05,95,0)", 0.0712749615975422},
+      {"=YIELDMAT(38503,39507,38367,0.05,95,0)", 0.07040912974037071},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_number()) << c.formula;
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
