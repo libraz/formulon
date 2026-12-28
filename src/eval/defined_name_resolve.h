@@ -95,6 +95,11 @@ const DefinedName* find_sheet_defined_name(const Workbook& workbook, std::string
 const parser::AstNode* prepare_defined_name_body(const DefinedName* def, Arena& arena, const EvalContext& ctx,
                                                  DefinedNameFrame* frame, EvalContext* out_ctx, ErrorCode* out_err);
 
+/// The reference `node` stands for: what a LET name binds, or, for a defined name (through any chain of names) whose
+/// body is a static reference spanning a whole column or row, that body, so that both read at their declared size.
+/// `node` itself for anything else.
+const parser::AstNode& whole_axis_reference_node(const parser::AstNode& node, const EvalContext& ctx);
+
 /// Resolves the defined name `name` by parsing and evaluating its definition
 /// in `ctx`. The definition may be a constant (`=0.1`), a reference
 /// (`=Sheet1!$A$1`), or an arbitrary formula (`=A1*2`).

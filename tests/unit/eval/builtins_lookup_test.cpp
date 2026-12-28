@@ -563,6 +563,23 @@ TEST(BuiltinsLookup, ApproximateSearchBisectsAWholeAxisOverItsDeclaredLength) {
   EXPECT_EQ(number("=LOOKUP(35797,C:C,M:M)"), 147.0);
   EXPECT_EQ(number("=MATCH(35797,C1:C147,1)"), 15.0);
   EXPECT_EQ(number("=VLOOKUP(35797,C1:M147,11,TRUE)"), 15.0);
+
+  // A name standing for the reference, directly or through another name, reads as the reference.
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Keys", "Sheet1!$C:$C")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Alias", "Keys")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Grid", "Sheet1!$C:$M")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Out", "Sheet1!$M:$M")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Few", "Sheet1!$C$1:$C$147")));
+  EXPECT_EQ(number("=MATCH(35797,Keys,1)"), 147.0);
+  EXPECT_EQ(number("=MATCH(35797,Alias,1)"), 147.0);
+  EXPECT_EQ(number("=MATCH(35797,[0]!Keys,1)"), 147.0);
+  EXPECT_EQ(number("=MATCH(35797,Sheet1!Keys,1)"), 147.0);
+  EXPECT_EQ(number("=LET(k,Keys,MATCH(35797,k,1))"), 147.0);
+  EXPECT_EQ(number("=VLOOKUP(35797,Grid,11,TRUE)"), 147.0);
+  EXPECT_EQ(number("=LOOKUP(35797,Keys,Out)"), 147.0);
+  EXPECT_EQ(number("=MATCH(35797,Few,1)"), 15.0);
+  // A LET name hides the defined name it spells.
+  EXPECT_EQ(number("=LET(Keys,{1;2;3},MATCH(2,Keys,1))"), 2.0);
 }
 
 // ---- text collation ----

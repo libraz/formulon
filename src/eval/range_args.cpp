@@ -15,6 +15,7 @@
 #include "eval/array_context.h"
 #include "eval/coerce.h"
 #include "eval/declared_rect.h"
+#include "eval/defined_name_resolve.h"
 #include "eval/dynamic_array/anchor.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
@@ -675,20 +676,6 @@ bool resolve_array_value(const parser::AstNode& arg, Arena& arena, const Functio
   return true;
 }
 
-namespace {
-
-// A static reference among a call's arguments whose declared rectangle spans
-// a whole grid axis.
-struct AxisSpan {
-  parser::Reference lhs;
-  parser::Reference rhs;
-  bool column = false;
-  bool whole_axis = false;
-};
-
-// The endpoints of a literal holding a one-area own-workbook `Ref` (a
-// reference binding seen through `resolve_name_ast`), spelled as the token
-// pair `reference_endpoint_pair` gives for the same rectangle.
 bool literal_ref_endpoints(const parser::AstNode& node, const EvalContext& ctx, parser::Reference* out_lhs,
                            parser::Reference* out_rhs) {
   if (node.kind() != parser::NodeKind::Literal || !node.as_literal().is_ref()) {
@@ -712,6 +699,17 @@ bool literal_ref_endpoints(const parser::AstNode& node, const EvalContext& ctx, 
   return true;
 }
 
+namespace {
+
+// A static reference among a call's arguments whose declared rectangle spans
+// a whole grid axis.
+struct AxisSpan {
+  parser::Reference lhs;
+  parser::Reference rhs;
+  bool column = false;
+  bool whole_axis = false;
+};
+
 // Collects the axis-spanning static references `node` reads without a call
 // dispatch of its own: operands of operators, LET-bound names, and the
 // reference-shaped calls `resolve_range_arg` expands in place. Any other call
@@ -722,8 +720,8 @@ void collect_axis_spans(const parser::AstNode& node, const EvalContext& ctx, std
   if (depth > kMaxDepth) {
     return;
   }
-  if (node.kind() == parser::NodeKind::NameRef) {
-    const parser::AstNode& bound = resolve_name_ast(node, ctx.name_env());
+  if (node.kind() == parser::NodeKind::NameRef || parser::is_self_book_name_ref(node)) {
+    const parser::AstNode& bound = whole_axis_reference_node(node, ctx);
     if (&bound != &node) {
       collect_axis_spans(bound, ctx, depth + 1U, out);
     }
@@ -827,7 +825,7 @@ bool static_reference_shape(const parser::AstNode& arg_node, const EvalContext& 
                             std::uint32_t* out_cols) {
   parser::Reference lhs{};
   parser::Reference rhs{};
-  const parser::AstNode& node = resolve_name_ast(arg_node, ctx.name_env());
+  const parser::AstNode& node = whole_axis_reference_node(arg_node, ctx);
   if (!reference_endpoint_pair(node, &lhs, &rhs, ctx) && !literal_ref_endpoints(node, ctx, &lhs, &rhs)) {
     return false;
   }

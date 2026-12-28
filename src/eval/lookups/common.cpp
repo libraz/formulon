@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "eval/declared_rect.h"
+#include "eval/defined_name_resolve.h"
 #include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
@@ -14,6 +15,7 @@
 #include "eval/lazy_impls.h"
 #include "eval/lift_form.h"
 #include "eval/name_env_resolve.h"
+#include "eval/range_args.h"
 #include "eval/structured_ref_project.h"
 #include "eval/wildcard.h"
 #include "excel_locale.h"
@@ -59,9 +61,23 @@ bool is_one_area_ref(const Value& value) {
   return value.is_ref() && value.ref_form() == RefForm::kArea && value.as_ref().book == 0U;
 }
 
+namespace {
+
+// The endpoints of a whole column or row a name stood for, evaluated in place to a literal. A reference INDIRECT or
+// OFFSET gave, or a bounded one, is read by its cells.
+bool literal_axis_endpoints(const parser::AstNode& node, const EvalContext& ctx, parser::Reference* lhs,
+                            parser::Reference* rhs) {
+  if (!literal_ref_endpoints(node, ctx, lhs, rhs) || node.as_literal().ref_is_dynamic()) {
+    return false;
+  }
+  return lhs->is_full_col || lhs->is_full_row;
+}
+
+}  // namespace
+
 Expected<bool, ErrorCode> resolve_reference_table(const parser::AstNode& arg, const EvalContext& ctx,
                                                   ReferenceTable* out, TableWalk walk) {
-  const parser::AstNode& node = resolve_name_ast(arg, ctx.name_env());
+  const parser::AstNode& node = whole_axis_reference_node(arg, ctx);
   const parser::Reference* external_lhs = nullptr;
   const parser::Reference* external_rhs = nullptr;
   if (external_ref_declared_endpoints(node, &external_lhs, &external_rhs)) {
@@ -74,7 +90,8 @@ Expected<bool, ErrorCode> resolve_reference_table(const parser::AstNode& arg, co
     out->external_sheet = external.sheet;
     return true;
   }
-  if (!reference_endpoint_pair(node, &out->lhs, &out->rhs, ctx)) {
+  if (!reference_endpoint_pair(node, &out->lhs, &out->rhs, ctx) &&
+      !literal_axis_endpoints(node, ctx, &out->lhs, &out->rhs)) {
     return false;
   }
   ASSIGN_OR_RETURN(const auto declared, ctx.declared_range_rect(out->lhs, out->rhs));

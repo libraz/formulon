@@ -586,6 +586,21 @@ TEST(WholeAxisArgumentShape, XlookupOverUnevenColumns) {
   ExpectNumber(UnevenValue("=XLOOKUP(20,B:B,A:A)"), 2.0, "XLOOKUP(20,B:B,A:A)");
 }
 
+TEST(WholeAxisArgumentShape, NamesOfUnevenColumnsReadAsTheColumns) {
+  Workbook wb = UnevenColumns();
+  const std::string sheet = wb.sheet(0).name();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("colA", sheet + "!$A:$A")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("colB", sheet + "!$B:$B")));
+  for (const auto& [formula, expected] :
+       {std::pair("=XLOOKUP(2,colA,colB)", 20.0), std::pair("=XLOOKUP(20,colB,colA)", 2.0),
+        std::pair("=XLOOKUP(2,colA,B:B)", 20.0), std::pair("=SUMIFS(colB,colA,\">1\")", 50.0),
+        std::pair("=SUMPRODUCT((colA>1)*colB)", 50.0)}) {
+    Arena arena;
+    const Value v = evaluate_formula_text_array(wb, wb.sheet(0), 0U, 25U, formula, arena, default_registry());
+    ExpectNumber(v, expected, formula);
+  }
+}
+
 TEST(WholeAxisArgumentShape, ConditionalAggregatesOverUnevenColumns) {
   ExpectNumber(UnevenValue("=SUMIFS(B:B,A:A,\">1\")"), 50.0, "SUMIFS(B:B,A:A,\">1\")");
   ExpectNumber(UnevenValue("=SUMIFS(A:A,B:B,\">10\")"), 5.0, "SUMIFS(A:A,B:B,\">10\")");

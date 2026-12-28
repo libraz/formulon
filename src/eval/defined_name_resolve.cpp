@@ -16,7 +16,8 @@
 #include "eval/element_lift_scope.h"
 #include "eval/eval_context.h"
 #include "eval/lambda_value.h"
-#include "eval/lazy_impls.h"        // eval_node, eval_node_shaped
+#include "eval/lazy_impls.h"  // eval_node, eval_node_shaped
+#include "eval/name_env.h"
 #include "eval/name_env_resolve.h"  // is_range_shaped_ast
 #include "eval/structured_ref_project.h"
 #include "parser/ast.h"
@@ -110,6 +111,46 @@ const parser::AstNode* prepare_defined_name_body(const DefinedName* def, Arena& 
     *out_ctx = out_ctx->with_name_scope_sheet(def->local_sheet_id);
   }
   return root;
+}
+
+const parser::AstNode& whole_axis_reference_node(const parser::AstNode& node, const EvalContext& ctx) {
+  constexpr std::uint32_t kNameChainDepth = 32U;
+  const parser::AstNode& bound = resolve_name_ast(node, ctx.name_env());
+  const Workbook* wb = ctx.workbook();
+  const bool local_name = node.kind() == parser::NodeKind::NameRef && node.as_name_sheet().empty() &&
+                          ctx.name_env() != nullptr && ctx.name_env()->lookup(node.as_name()) != nullptr;
+  if (wb == nullptr || local_name) {
+    return bound;
+  }
+  const DefinedNameTable::BodyReadScope reading(wb->defined_name_table());
+  const parser::AstNode* at = &bound;
+  EvalContext scope = ctx;
+  for (std::uint32_t depth = 0; depth < kNameChainDepth; ++depth) {
+    const DefinedName* def = nullptr;
+    if (parser::is_self_book_name_ref(*at)) {
+      def = find_self_book_defined_name(*wb, at->as_external_ref_name());
+    } else if (at->kind() == parser::NodeKind::NameRef) {
+      def = at->as_name_sheet().empty() ? find_defined_name(scope, at->as_name())
+                                        : find_sheet_defined_name(*wb, at->as_name_sheet(), at->as_name());
+    } else {
+      parser::Reference lhs{};
+      parser::Reference rhs{};
+      if (at == &bound || !reference_endpoint_pair(*at, &lhs, &rhs, ctx)) {
+        return bound;
+      }
+      const Expected<DeclaredRect, ErrorCode> rect = declared_rect(lhs, rhs);
+      const bool spans = rect && (rect.value().rows() == Sheet::kMaxRows || rect.value().cols() == Sheet::kMaxCols);
+      return spans ? *at : bound;
+    }
+    at = def != nullptr ? wb->defined_name_table().parsed_body(*def, &parse_name_body) : nullptr;
+    if (at == nullptr) {
+      return bound;
+    }
+    if (def->local_sheet_id >= 0 && static_cast<std::size_t>(def->local_sheet_id) < wb->sheet_count()) {
+      scope = scope.with_name_scope_sheet(def->local_sheet_id);
+    }
+  }
+  return bound;
 }
 
 namespace {

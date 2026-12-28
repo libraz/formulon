@@ -31,6 +31,7 @@ class Arena;
 
 namespace parser {
 class AstNode;
+struct Reference;
 }  // namespace parser
 
 namespace eval {
@@ -162,6 +163,12 @@ const Value* first_error(const std::vector<Value>& cells);
 /// class (`kElementError` without `def`).
 bool read_reference_call(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, RangeResult* out, Value* out_value, const FunctionDef* def = nullptr);
+
+/// The endpoints of a literal holding a one-area own-workbook `Ref` (a reference binding seen through
+/// `resolve_name_ast`), spelled as the token pair `reference_endpoint_pair` gives for the same rectangle; false for
+/// any other node.
+bool literal_ref_endpoints(const parser::AstNode& node, const EvalContext& ctx, parser::Reference* out_lhs,
+                           parser::Reference* out_rhs);
 
 /// Writes the declared shape of `arg_node` when it is a static reference
 /// (after LET passthrough) and returns true; returns false, leaving the
