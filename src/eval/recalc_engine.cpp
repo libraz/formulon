@@ -194,14 +194,15 @@ bool RecalcEngine::LockedMutator::has_ever_registered_formula() const noexcept {
 }
 
 std::vector<CellNodeId> RecalcEngine::LockedMutator::external_name_callers() const {
-  std::vector<CellNodeId> cells(engine_.external_name_callers_.begin(), engine_.external_name_callers_.end());
+  std::vector<CellNodeId> cells(engine_.formula_tags_.external_name_callers.begin(),
+                                engine_.formula_tags_.external_name_callers.end());
   sort_cell_ids(cells);
   return cells;
 }
 
 void RecalcEngine::LockedMutator::mark_pivot_data_readers_dirty() const {
   engine_.count_dirty_mark_locked();
-  for (const CellNodeId cell : engine_.pivot_data_readers_) {
+  for (const CellNodeId cell : engine_.formula_tags_.pivot_data_readers) {
     engine_.mark_dirty_locked(cell);
   }
 }

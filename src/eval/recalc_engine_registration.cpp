@@ -46,7 +46,7 @@ ExtractedDeps RecalcEngine::registered_static_dependencies_locked(CellNodeId cel
   }
   range_dependencies_.for_each_range_of_owner(
       cell, [&deps](const CellRangeDependency& range) { deps.range_deps.push_back(range); });
-  for (const RegisteredThreeDSpan& entry : three_d_span_dependencies_) {
+  for (const RegisteredThreeDSpan& entry : formula_tags_.three_d_span_dependencies) {
     if (entry.owner == cell) {
       deps.three_d_spans.push_back(entry.span);
     }
@@ -57,10 +57,10 @@ ExtractedDeps RecalcEngine::registered_static_dependencies_locked(CellNodeId cel
 std::vector<CellNodeId> RecalcEngine::LockedMutator::three_d_span_owners_covering_sheet(
     std::uint16_t edited_sheet) const {
   std::vector<CellNodeId> owners;
-  owners.reserve(engine_.three_d_span_dependencies_.size());
+  owners.reserve(engine_.formula_tags_.three_d_span_dependencies.size());
   std::unordered_set<CellNodeId, CellNodeIdHash> seen;
-  seen.reserve(engine_.three_d_span_dependencies_.size());
-  for (const RegisteredThreeDSpan& entry : engine_.three_d_span_dependencies_) {
+  seen.reserve(engine_.formula_tags_.three_d_span_dependencies.size());
+  for (const RegisteredThreeDSpan& entry : engine_.formula_tags_.three_d_span_dependencies) {
     if (edited_sheet < entry.span.sheet_first || edited_sheet > entry.span.sheet_last) {
       continue;
     }
@@ -70,6 +70,57 @@ std::vector<CellNodeId> RecalcEngine::LockedMutator::three_d_span_owners_coverin
   }
   sort_cell_ids(owners);
   return owners;
+}
+
+void RecalcEngine::FormulaTags::add(CellNodeId cell, const ExtractedDeps& deps) {
+  for (const ThreeDSheetSpanDependency span : deps.three_d_spans) {
+    three_d_span_dependencies.push_back(RegisteredThreeDSpan{cell, span});
+    three_d_span_owners.insert(cell);
+  }
+  if (deps.calls_external_name) {
+    external_name_callers.insert(cell);
+  }
+  if (deps.calls_getpivotdata) {
+    pivot_data_readers.insert(cell);
+  }
+  if (deps.host_thread_affine) {
+    host_thread_affine_cells.insert(cell);
+  }
+  for (const NameRefKey& name : deps.names) {
+    name_readers.add(cell, name.scope, name.name);
+  }
+  for (const std::string& table : deps.tables) {
+    table_readers.add(cell, 0, table);
+  }
+  if (deps.reads_this_row) {
+    this_row_readers.insert(cell);
+  }
+}
+
+void RecalcEngine::FormulaTags::erase(CellNodeId cell) {
+  if (three_d_span_owners.erase(cell) != 0U) {
+    three_d_span_dependencies.erase(
+        std::remove_if(three_d_span_dependencies.begin(), three_d_span_dependencies.end(),
+                       [cell](const RegisteredThreeDSpan& entry) { return entry.owner == cell; }),
+        three_d_span_dependencies.end());
+  }
+  external_name_callers.erase(cell);
+  pivot_data_readers.erase(cell);
+  host_thread_affine_cells.erase(cell);
+  name_readers.erase_reader(cell);
+  table_readers.erase_reader(cell);
+  this_row_readers.erase(cell);
+}
+
+void RecalcEngine::FormulaTags::clear() {
+  three_d_span_dependencies.clear();
+  three_d_span_owners.clear();
+  external_name_callers.clear();
+  pivot_data_readers.clear();
+  host_thread_affine_cells.clear();
+  name_readers.clear();
+  table_readers.clear();
+  this_row_readers.clear();
 }
 
 void RecalcEngine::ReferencedCellIndex::add(CellNodeId cell) {
@@ -167,10 +218,6 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   for (CellNodeId dep : deps.cell_deps) {
     referenced_cells_.add(dep);
   }
-  for (const ThreeDSheetSpanDependency span : deps.three_d_spans) {
-    three_d_span_dependencies_.push_back(RegisteredThreeDSpan{cell, span});
-    three_d_span_owners_.insert(cell);
-  }
   for (const CellRangeDependency& range : deps.range_deps) {
     // The watcher reads the rectangle's virtual node, which every watcher of
     // the same rectangle shares.
@@ -196,24 +243,7 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   if (deps.is_volatile) {
     volatile_reads_.insert(cell);
   }
-  if (deps.calls_external_name) {
-    external_name_callers_.insert(cell);
-  }
-  if (deps.calls_getpivotdata) {
-    pivot_data_readers_.insert(cell);
-  }
-  if (deps.host_thread_affine) {
-    host_thread_affine_cells_.insert(cell);
-  }
-  for (const NameRefKey& name : deps.names) {
-    name_readers_.add(cell, name.scope, name.name);
-  }
-  for (const std::string& table : deps.tables) {
-    table_readers_.add(cell, 0, table);
-  }
-  if (deps.reads_this_row) {
-    this_row_readers_.insert(cell);
-  }
+  formula_tags_.add(cell, deps);
   // A legacy array block fills its cells whatever the shape of its formula.
   const Cell* const stored = workbook.sheet(cell.sheet_id).cell_at(cell.row, cell.col);
   const bool fills_block = stored != nullptr && stored->array_block_rows != 0U;
@@ -298,19 +328,8 @@ void RecalcEngine::drop_cell_registrations_locked(CellNodeId cell) {
   if (!learned_ranges_.empty()) {
     (void)learned_ranges_.erase_owner(cell);
   }
-  if (three_d_span_owners_.erase(cell) != 0U) {
-    three_d_span_dependencies_.erase(
-        std::remove_if(three_d_span_dependencies_.begin(), three_d_span_dependencies_.end(),
-                       [cell](const RegisteredThreeDSpan& entry) { return entry.owner == cell; }),
-        three_d_span_dependencies_.end());
-  }
+  formula_tags_.erase(cell);
   volatiles_.unregister_cell(cell);
-  external_name_callers_.erase(cell);
-  pivot_data_readers_.erase(cell);
-  host_thread_affine_cells_.erase(cell);
-  name_readers_.erase_reader(cell);
-  table_readers_.erase_reader(cell);
-  this_row_readers_.erase(cell);
   potential_spill_producers_.update(cell, SpillPotential::kNever);
 }
 
@@ -354,17 +373,10 @@ void RecalcEngine::reset_graph_locked() {
   observers_.clear();
   learned_ranges_.clear();
   referenced_cells_.clear();
-  three_d_span_dependencies_.clear();
-  three_d_span_owners_.clear();
+  formula_tags_.clear();
   potential_spill_producers_.clear();
   volatiles_.clear();
   volatile_reads_.clear();
-  external_name_callers_.clear();
-  pivot_data_readers_.clear();
-  host_thread_affine_cells_.clear();
-  name_readers_.clear();
-  table_readers_.clear();
-  this_row_readers_.clear();
   dirty_.clear();
   unresolved_cycle_cells_.clear();
   cycle_readers_.clear();

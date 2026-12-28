@@ -133,29 +133,7 @@ std::string RecalcEngine::structural_digest_for_testing() const {
       lines.push_back("spill " + cell_text(cell) + ' ' + std::to_string(static_cast<int>(potential)));
     }
   }
-  for (const CellNodeId cell : external_name_callers_) {
-    lines.push_back("external " + cell_text(cell));
-  }
-  for (const CellNodeId cell : pivot_data_readers_) {
-    lines.push_back("pivotdata " + cell_text(cell));
-  }
-  for (const CellNodeId cell : host_thread_affine_cells_) {
-    lines.push_back("affine " + cell_text(cell));
-  }
-  name_readers_.for_each([&lines](CellNodeId reader, std::int32_t scope, const std::string& key) {
-    lines.push_back("name " + cell_text(reader) + ' ' + std::to_string(scope) + ' ' + key);
-  });
-  table_readers_.for_each([&lines](CellNodeId reader, std::int32_t scope, const std::string& key) {
-    (void)scope;
-    lines.push_back("table " + cell_text(reader) + ' ' + key);
-  });
-  for (const CellNodeId cell : this_row_readers_) {
-    lines.push_back("this-row " + cell_text(cell));
-  }
-  for (const RegisteredThreeDSpan& entry : three_d_span_dependencies_) {
-    lines.push_back("span " + cell_text(entry.owner) + ' ' + std::to_string(entry.span.sheet_first) + ':' +
-                    std::to_string(entry.span.sheet_last));
-  }
+  formula_tags_.append_digest(lines);
   sort_by_index(lines, [](const std::string& lhs, const std::string& rhs) { return lhs < rhs; });
   std::string digest;
   for (const std::string& line : lines) {
@@ -163,6 +141,54 @@ std::string RecalcEngine::structural_digest_for_testing() const {
     digest += '\n';
   }
   return digest;
+}
+
+void RecalcEngine::FormulaTags::append_digest(std::vector<std::string>& lines) const {
+  for (const CellNodeId cell : external_name_callers) {
+    lines.push_back("external " + cell_text(cell));
+  }
+  for (const CellNodeId cell : pivot_data_readers) {
+    lines.push_back("pivotdata " + cell_text(cell));
+  }
+  for (const CellNodeId cell : host_thread_affine_cells) {
+    lines.push_back("affine " + cell_text(cell));
+  }
+  name_readers.for_each([&lines](CellNodeId reader, std::int32_t scope, const std::string& key) {
+    lines.push_back("name " + cell_text(reader) + ' ' + std::to_string(scope) + ' ' + key);
+  });
+  table_readers.for_each([&lines](CellNodeId reader, std::int32_t scope, const std::string& key) {
+    (void)scope;
+    lines.push_back("table " + cell_text(reader) + ' ' + key);
+  });
+  for (const CellNodeId cell : this_row_readers) {
+    lines.push_back("this-row " + cell_text(cell));
+  }
+  for (const RegisteredThreeDSpan& entry : three_d_span_dependencies) {
+    lines.push_back("span " + cell_text(entry.owner) + ' ' + std::to_string(entry.span.sheet_first) + ':' +
+                    std::to_string(entry.span.sheet_last));
+  }
+}
+
+std::vector<CellNodeId> RecalcEngine::FormulaTags::rekey(const CellRelocation& relocation) {
+  move_and_compact(three_d_span_dependencies,
+                   [&relocation](RegisteredThreeDSpan& entry) { return relocation.relocate(entry.owner); });
+  (void)relocate_keys(three_d_span_owners, relocation);
+  (void)relocate_keys(external_name_callers, relocation);
+  (void)relocate_keys(pivot_data_readers, relocation);
+  (void)relocate_keys(host_thread_affine_cells, relocation);
+  name_readers.rekey(relocation);
+  table_readers.rekey(relocation);
+  // A this-row reference resolves against the reader's own row, which the cell rule does not follow when the
+  // reader moves and its table does not.
+  std::vector<CellNodeId> moved_readers;
+  for (const CellNodeId cell : this_row_readers) {
+    CellNodeId moved = cell;
+    if (relocation.relocate(moved) && moved != cell) {
+      moved_readers.push_back(moved);
+    }
+  }
+  (void)relocate_keys(this_row_readers, relocation);
+  return moved_readers;
 }
 
 std::vector<CellNodeId> RecalcEngine::LockedMutator::rekey_for_structural_edit(
@@ -197,7 +223,7 @@ std::vector<CellNodeId> RecalcEngine::dependents_of_tables(const std::vector<std
 std::vector<CellNodeId> RecalcEngine::dependents_of_names_locked(const std::vector<NameRefKey>& names) const {
   std::vector<CellNodeId> readers;
   for (const NameRefKey& name : names) {
-    name_readers_.append_readers(name.scope, name.name, readers);
+    formula_tags_.name_readers.append_readers(name.scope, name.name, readers);
   }
   sort_unique_cell_ids(readers);
   return readers;
@@ -206,7 +232,7 @@ std::vector<CellNodeId> RecalcEngine::dependents_of_names_locked(const std::vect
 std::vector<CellNodeId> RecalcEngine::dependents_of_tables_locked(const std::vector<std::string>& tables) const {
   std::vector<CellNodeId> readers;
   for (const std::string& table : tables) {
-    table_readers_.append_readers(0, table, readers);
+    formula_tags_.table_readers.append_readers(0, table, readers);
   }
   sort_unique_cell_ids(readers);
   return readers;
@@ -317,22 +343,15 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
   graph_.rekey_cells(relocation, scan.moved);
 
   referenced_cells_.rekey(relocation);
-  move_and_compact(three_d_span_dependencies_,
-                   [&relocation](RegisteredThreeDSpan& entry) { return relocation.relocate(entry.owner); });
-  (void)relocate_keys(three_d_span_owners_, relocation);
+  const std::vector<CellNodeId> moved_this_row_readers = formula_tags_.rekey(relocation);
   potential_spill_producers_.rekey(relocation);
   volatiles_.rekey(relocation);
   volatile_reads_.rekey(relocation);
-  (void)relocate_keys(external_name_callers_, relocation);
-  (void)relocate_keys(pivot_data_readers_, relocation);
-  (void)relocate_keys(host_thread_affine_cells_, relocation);
   (void)relocate_keys(closure_candidates_, relocation);
   (void)relocate_keys(unresolved_cycle_cells_, relocation);
   (void)relocate_keys(cycle_readers_, relocation);
   (void)relocate_keys(kept_cycle_cells_, relocation);
   dirty_.rekey(relocation);
-  name_readers_.rekey(relocation);
-  table_readers_.rekey(relocation);
   graph_.end_revision_batch();
 
   std::vector<CellNodeId> registered_again;
@@ -342,15 +361,7 @@ std::vector<CellNodeId> RecalcEngine::rekey_for_structural_edit_locked(std::uint
       registered_again.push_back(cell);
     }
   }
-  // A this-row reference resolves against the reader's own row, which the cell rule does not follow when the
-  // reader moves and its table does not.
-  for (const CellNodeId cell : this_row_readers_) {
-    CellNodeId moved = cell;
-    if (relocation.relocate(moved) && moved != cell) {
-      registered_again.push_back(moved);
-    }
-  }
-  (void)relocate_keys(this_row_readers_, relocation);
+  registered_again.insert(registered_again.end(), moved_this_row_readers.begin(), moved_this_row_readers.end());
   sort_unique_cell_ids(registered_again);
   return registered_again;
 }

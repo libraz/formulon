@@ -1066,27 +1066,41 @@ class RecalcEngine {
     CellNodeId owner;
     ThreeDSheetSpanDependency span;
   };
-  // Ref3D metadata is kept separately from cell/range edges so structural
-  // edits can wake every owner whose shared coordinates read the edited
-  // sheet, including spans reached through defined-name expansion.
-  std::vector<RegisteredThreeDSpan> three_d_span_dependencies_;
-  // Owners present in `three_d_span_dependencies_`, so a rewrite skips the scan.
-  std::unordered_set<CellNodeId, CellNodeIdHash> three_d_span_owners_;
+  /// The per-formula tags a registration records from `ExtractedDeps`, keyed by the formula cell.
+  struct FormulaTags {
+    // Ref3D metadata is kept separately from cell/range edges so structural
+    // edits can wake every owner whose shared coordinates read the edited
+    // sheet, including spans reached through defined-name expansion.
+    std::vector<RegisteredThreeDSpan> three_d_span_dependencies;
+    // Owners present in `three_d_span_dependencies`, so a rewrite skips the scan.
+    std::unordered_set<CellNodeId, CellNodeIdHash> three_d_span_owners;
+    // Formula cells with `ExtractedDeps::calls_external_name`.
+    std::unordered_set<CellNodeId, CellNodeIdHash> external_name_callers;
+    // Formula cells with `ExtractedDeps::calls_getpivotdata`.
+    std::unordered_set<CellNodeId, CellNodeIdHash> pivot_data_readers;
+    // Formula cells with `ExtractedDeps::host_thread_affine`; the parallel
+    // scheduler runs their components on the calling thread.
+    std::unordered_set<CellNodeId, CellNodeIdHash> host_thread_affine_cells;
+    // `ExtractedDeps::names`, `tables` and `reads_this_row`, which a structural edit consults.
+    ReaderKeyIndex name_readers;
+    ReaderKeyIndex table_readers;
+    std::unordered_set<CellNodeId, CellNodeIdHash> this_row_readers;
+
+    /// Records the tags `deps` gives the formula at `cell`.
+    void add(CellNodeId cell, const ExtractedDeps& deps);
+    /// Drops every tag of `cell`.
+    void erase(CellNodeId cell);
+    void clear();
+    /// Moves every tag as `relocation` moves its cell. Returns the new keys of the this-row readers that moved.
+    std::vector<CellNodeId> rekey(const CellRelocation& relocation);
+    /// Appends the `structural_digest_for_testing` lines of every tag.
+    void append_digest(std::vector<std::string>& lines) const;
+  };
+  FormulaTags formula_tags_;
   SpillProducerIndex potential_spill_producers_;
   VolatileTracker volatiles_;
   // Volatile cells and the formulas whose last committed evaluation read the chain; parallel workers only read it.
   VolatileReadIndex volatile_reads_;
-  // Formula cells with `ExtractedDeps::calls_external_name`.
-  std::unordered_set<CellNodeId, CellNodeIdHash> external_name_callers_;
-  // Formula cells with `ExtractedDeps::calls_getpivotdata`.
-  std::unordered_set<CellNodeId, CellNodeIdHash> pivot_data_readers_;
-  // Formula cells with `ExtractedDeps::host_thread_affine`; the parallel
-  // scheduler runs their components on the calling thread.
-  std::unordered_set<CellNodeId, CellNodeIdHash> host_thread_affine_cells_;
-  // `ExtractedDeps::names`, `tables` and `reads_this_row`, which a structural edit consults.
-  ReaderKeyIndex name_readers_;
-  ReaderKeyIndex table_readers_;
-  std::unordered_set<CellNodeId, CellNodeIdHash> this_row_readers_;
   // See `host_failure_log`; written from evaluation threads under its own lock.
   mutable HostFailureLog host_failures_;
   DirtySet dirty_;

@@ -491,7 +491,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         const bool run_on_caller = is_cyclic_component(component, engine.graph_) ||
                                    std::any_of(component.begin(), component.end(), [&](const CellNodeId member) {
                                      return dynamic.log().observes(member) ||
-                                            engine.host_thread_affine_cells_.count(member) != 0U ||
+                                            engine.formula_tags_.host_thread_affine_cells.count(member) != 0U ||
                                             observed.count(member) != 0U;
                                    });
         (run_on_caller ? isolated : pooled).push_back(scc_id);
