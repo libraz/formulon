@@ -498,9 +498,9 @@ constexpr LazyEntry kLazyDispatch[] = {
                          ParamSet::kFirstThree),
            ParamSet::kFirstAndSecond),
     lifting(passing({"WRAPCOLS", &eval_wrapcols_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kFirst),
-            ParamSet::kSecond),
+            ParamSet::kSecondAndThird),
     lifting(passing({"WRAPROWS", &eval_wraprows_lazy, LazyResultShape::kArray, 2U, 3U}, ParamSet::kFirst),
-            ParamSet::kSecond),
+            ParamSet::kSecondAndThird),
     // XIRR / XNPV read a lone number as a one-flow series (`XNPV(0.1,5,45000)` is 5).
     analysis_toolpak(value_lifting(lone_value({"XIRR", &eval_xirr_lazy, LazyResultShape::kScalar, 2U, 3U},
                                               ParamSet::kFirstAndSecond, ScalarArg::kRejectTextValue),

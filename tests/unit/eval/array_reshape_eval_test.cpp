@@ -24,6 +24,7 @@
 #include "parser/parser.h"
 #include "sheet.h"
 #include "test_eval_helpers.h"
+#include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
@@ -1356,6 +1357,36 @@ TEST(LookupTableEvaluation, ACriteriaArgumentIsEvaluatedOnce) {
   ASSERT_TRUE(v.is_number()) << v.debug_to_string();
   EXPECT_EQ(v.as_number(), 7.0);
   EXPECT_EQ(counted.calls, 1);
+}
+
+// An array or a reference of several cells in pad_with calls WRAPROWS / WRAPCOLS once per element, each call giving its
+// top-left value.
+TEST(BuiltinsWrap, AnArrayPadLiftsTheCall) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 4, Value::number(7.0));
+  wb.sheet(0).set_cell_value(0, 5, Value::number(8.0));
+  wb.sheet(0).set_cell_value(1, 4, Value::number(9.0));
+  for (const std::string name : {"WRAPROWS", "WRAPCOLS"}) {
+    struct Row {
+      const char* args;
+      std::uint32_t rows;
+      std::uint32_t cols;
+    };
+    for (const Row& row :
+         {Row{"({1,2,3},2,{7,8})", 1U, 2U}, Row{"({1,2,3},2,{7;8})", 2U, 1U}, Row{"({1,2,3},2,SEQUENCE(1,2))", 1U, 2U},
+          Row{"({1,2,3,4},2,{7,8})", 1U, 2U}, Row{"({1,2,3},{2,3},{7,8})", 1U, 2U}, Row{"({1,2,3},2,E1:F1)", 1U, 2U},
+          Row{"({1,2,3},2,E1:E2)", 2U, 1U}, Row{"({1,2,3},2,7)", 2U, 2U}}) {
+      const std::string formula = "=" + name + row.args;
+      const Value v = formulon::test::EvalSourceIn(formula, wb, wb.sheet(0));
+      ASSERT_TRUE(v.is_array()) << formula;
+      ASSERT_EQ(v.as_array_rows(), row.rows) << formula;
+      ASSERT_EQ(v.as_array_cols(), row.cols) << formula;
+      if (row.rows * row.cols == 2U) {
+        EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0) << formula;
+        EXPECT_EQ(v.as_array_cells()[1].as_number(), 1.0) << formula;
+      }
+    }
+  }
 }
 
 }  // namespace
