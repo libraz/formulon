@@ -41,6 +41,9 @@ namespace formulon {
 /// Size of an arena's first chunk unless the caller asks for another.
 inline constexpr std::size_t kDefaultArenaChunkBytes = 4096;
 
+/// Byte written over released storage in builds with assertions.
+inline constexpr unsigned char kReleasedByte = 0xDD;
+
 class Arena {
  public:
   /// Builds an empty arena. The first chunk is allocated lazily on the first
@@ -223,6 +226,7 @@ class Arena {
       older = next;
     }
     keep->next = nullptr;
+    mark_released(keep);
     keep->used = 0;
     head_ = keep;
     next_chunk_bytes_ = initial_chunk_bytes_;
@@ -280,7 +284,17 @@ class Arena {
     return c;
   }
 
-  static void free_chunk(Chunk* c) noexcept { std::free(c); }
+  /// With assertions, overwrites the bytes handed out so that a stale view does not read its old value.
+  static void mark_released([[maybe_unused]] Chunk* c) noexcept {
+#ifndef NDEBUG
+    std::memset(c->data, kReleasedByte, c->used);
+#endif
+  }
+
+  static void free_chunk(Chunk* c) noexcept {
+    mark_released(c);
+    std::free(c);
+  }
 
   /// Steals `other`'s state and leaves it empty. This arena must own nothing.
   void take(Arena& other) noexcept {

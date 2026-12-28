@@ -237,6 +237,27 @@ TEST(ArenaTest, ResetKeepsFirstChunkReusable) {
   EXPECT_GT(arena.bytes_used(), 0u);
 }
 
+#ifndef NDEBUG
+// The kept chunk is still owned after `reset`, so reading it through the old pointer is defined.
+TEST(ArenaTest, ResetOverwritesTheReleasedBytes) {
+  Arena arena(64);
+  const std::string_view text = arena.intern("released");
+  ASSERT_EQ("released", text);
+  arena.reset();
+  EXPECT_EQ(std::string(text.size(), static_cast<char>(kReleasedByte)), std::string(text));
+}
+
+TEST(ArenaTest, ResetOverwritesTheKeptChunkOfAGrownArena) {
+  Arena arena(64);
+  ASSERT_NE(nullptr, arena.allocate(64, 1));
+  const std::string long_text(200, 'x');
+  const std::string_view text = arena.intern(long_text);
+  ASSERT_EQ(2u, arena.chunk_count());
+  arena.reset();
+  EXPECT_EQ(std::string(text.size(), static_cast<char>(kReleasedByte)), std::string(text));
+}
+#endif
+
 TEST(ArenaTest, ResetOnEmptyArenaIsNoOp) {
   Arena arena(64);
   arena.reset();

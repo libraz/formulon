@@ -26,11 +26,10 @@
 #include <utility>
 #include <vector>
 
+#include "utils/arena.h"
+
 namespace formulon {
 namespace c_api {
-
-/// Byte written over released transient storage in builds with assertions.
-inline constexpr unsigned char kReleasedByte = 0xDD;
 
 /// Empties `live`, the storage behind borrowed views a caller may still hold. With assertions (no `NDEBUG`) the
 /// released bytes are overwritten with `kReleasedByte` and kept, unreused, until the next release: a view read past
