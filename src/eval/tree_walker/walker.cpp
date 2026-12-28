@@ -903,15 +903,9 @@ Value eval_node_ref(const parser::AstNode& node, Arena& arena, const FunctionReg
       }
       break;
     case parser::NodeKind::Call:
-    case parser::NodeKind::LambdaCall: {
-      // `SINGLE(x)` is `@x`.
-      if (const parser::AstNode* operand = intersection_operand(node);
-          operand != nullptr && evaluates_to_reference(*operand)) {
-        return intersected_reference(*operand, arena, registry, ctx);
-      }
-      const Shaped out = eval_node_shaped_body(node, arena, registry, ctx);
-      return out.value.is_ref() ? out.value : contain_escape(densify(out, arena));
-    }
+    case parser::NodeKind::LambdaCall:
+    case parser::NodeKind::LetBinding:
+      return densify(eval_node_ref_shaped(node, arena, registry, ctx), arena);
     case parser::NodeKind::NameRef:
       return eval_name_ref(node, arena, registry, ctx);
     case parser::NodeKind::SpillRef:
@@ -930,10 +924,6 @@ Value eval_node_ref(const parser::AstNode& node, Arena& arena, const FunctionReg
         return resolve_self_book_defined_name_ref(node.as_external_ref_name(), arena, registry, ctx);
       }
       break;
-    case parser::NodeKind::LetBinding: {
-      const NameEnv env = bind_let_names(node, arena, registry, ctx);
-      return eval_node_ref(node.as_let_body(), arena, registry, ctx.with_name_env(&env));
-    }
     case parser::NodeKind::ImplicitIntersection:
       if (evaluates_to_reference(node)) {
         // An array the operand computed instead of a reference gives its first element.
@@ -958,6 +948,35 @@ Value eval_node_ref(const parser::AstNode& node, Arena& arena, const FunctionReg
       break;
   }
   return eval_node(node, arena, registry, ctx);
+}
+
+Shaped eval_node_ref_shaped(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                            const EvalContext& ctx) {
+  switch (node.kind()) {
+    case parser::NodeKind::Call:
+    case parser::NodeKind::LambdaCall: {
+      // `SINGLE(x)` is `@x`.
+      if (const parser::AstNode* operand = intersection_operand(node);
+          operand != nullptr && evaluates_to_reference(*operand)) {
+        return Shaped{intersected_reference(*operand, arena, registry, ctx), nullptr};
+      }
+      Shaped out = eval_node_shaped_body(node, arena, registry, ctx);
+      if (!out.value.is_ref()) {
+        out.value = contain_escape(out.value);
+      }
+      return out;
+    }
+    case parser::NodeKind::LetBinding: {
+      const NameEnv env = bind_let_names(node, arena, registry, ctx);
+      const EvalContext body_ctx = ctx.with_name_env(&env);
+      const parser::AstNode& body = node.as_let_body();
+      return evaluates_to_reference(body) ? eval_node_ref_shaped(body, arena, registry, body_ctx)
+                                          : eval_node_shaped(body, arena, registry, body_ctx);
+    }
+    default:
+      break;
+  }
+  return Shaped{eval_node_ref(node, arena, registry, ctx), nullptr};
 }
 
 }  // namespace eval

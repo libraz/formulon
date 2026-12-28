@@ -57,6 +57,11 @@ Shaped eval_node_shaped(const parser::AstNode& node, Arena& arena, const Functio
 Value eval_node_ref(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                     const EvalContext& ctx);
 
+/// `eval_node_ref` without the final densification of a value: a derived whole column a call or a LET gives instead of
+/// a reference keeps its declared size.
+Shaped eval_node_ref_shaped(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                            const EvalContext& ctx);
+
 /// Whether `node` evaluates to a `Ref` when it names a reference, so `eval_node_ref` reads it once: a cell,
 /// range or whole-axis token, a 3-D span, a `:` / ` ` / `,` over such operands, a call that returns its
 /// reference (a lazy entry whose `ref_result` is neither `kNone` nor `kProjected`), a call that keeps the grid of

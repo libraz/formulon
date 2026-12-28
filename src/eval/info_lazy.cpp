@@ -36,6 +36,7 @@
 #include "eval/lazy_impls.h"
 #include "eval/name_env.h"
 #include "eval/range_resolvers.h"
+#include "eval/reference/ref_value.h"
 #include "eval/scalar_args.h"
 #include "eval/tree_walker/dispatch.h"
 #include "excel_locale.h"
@@ -665,6 +666,18 @@ Value eval_sheets_lazy(const parser::AstNode& call, Arena& arena, const Function
     return eval_reference_sheet(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &err)
                ? Value::number(1.0)
                : err;
+  }
+  // A call is evaluated once: a reference it gives is measured as below, a value is the argument.
+  if (arg.kind() == parser::NodeKind::Call && is_reference_producer(arg)) {
+    const Value given = eval_node_ref(arg, arena, registry, ctx);
+    if (!given.is_ref()) {
+      return given.is_error() ? given : Value::error(ErrorCode::NA);
+    }
+    std::string_view sheet;
+    RefArea area{};
+    if (one_area_of(given, ctx.without_dynamic_read_callback(), &sheet, &area)) {
+      return Value::number(1.0);
+    }
   }
   // A name, LET binding, spill reference, reference-returning call, intersection or union that evaluates to a
   // reference on one sheet, one area or several, counts that sheet; anything else is read below.

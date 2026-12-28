@@ -14,7 +14,9 @@
 #include "eval/range_resolvers.h"
 #include "eval/reference/deref.h"
 #include "eval/reference/ref_value.h"
+#include "eval/tail_array.h"
 #include "eval/tree_walker/dispatch.h"
+#include "eval/tree_walker/walker_internal.h"
 #include "parser/formula_prefix.h"
 #include "utils/strings.h"
 
@@ -148,13 +150,16 @@ bool project_reference_result(const parser::AstNode& operand, Arena& arena, cons
   if (!keeps_grid && !may_reference) {
     return false;
   }
-  Value ref = eval_node_ref(operand, arena, registry, ctx);
-  if (!ref.is_ref()) {
-    if (keeps_grid) {
-      *out = implicit_intersect_value(ref);
-      return true;
+  const Shaped evaluated = eval_node_ref_shaped(operand, arena, registry, ctx);
+  Value ref = evaluated.value;
+  if (evaluated.tail_array != nullptr || !ref.is_ref()) {
+    // An error of a defined name may be that of a derived whole column too large to lay out, whose first element is
+    // read below.
+    if (ref.is_error() && (operand.kind() == parser::NodeKind::NameRef || parser::is_self_book_name_ref(operand))) {
+      return false;
     }
-    return false;
+    *out = first_element(evaluated);
+    return true;
   }
   // A grid gives its first element. A dynamic-array cell reads that reference whole (`@OFFSET(A1:A3,,{1,2,3})` is
   // B1:B3); a legacy cell intersects it with the formula cell like any area.
