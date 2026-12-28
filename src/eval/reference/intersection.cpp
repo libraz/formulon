@@ -230,7 +230,7 @@ bool eval_reference_sheet(const parser::AstNode& node, Arena& arena, const Funct
   }
   if (ref.ref_is_dynamic()) {
     for (std::uint32_t i = 0; i < view.area_count; ++i) {
-      ctx.note_dynamic_read(*out_sheet, ref_area_rect(view.areas[i]));
+      ctx.note_dynamic_area(*out_sheet, ref_area_rect(view.areas[i]));
     }
   }
   return true;
@@ -452,7 +452,7 @@ bool resolve_endpoint(const parser::AstNode& endpoint, Arena& arena, const Funct
     }
     // The spill region grows and shrinks with its anchor's formula.
     if (node.kind() == parser::NodeKind::SpillRef) {
-      ctx.note_dynamic_read(*out_sheet, DeclaredRect{*out_top_row, *out_bottom_row, *out_left_col, *out_right_col});
+      ctx.note_dynamic_area(*out_sheet, DeclaredRect{*out_top_row, *out_bottom_row, *out_left_col, *out_right_col});
     }
     return true;
   }
@@ -569,7 +569,7 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
     return false;
   }
   if (tap.hit) {
-    ctx.note_dynamic_read(sheet, DeclaredRect{top, bottom, left, right});
+    ctx.note_dynamic_area(sheet, DeclaredRect{top, bottom, left, right});
   }
   *out_sheet = sheet;
   *out_top_row = top;

@@ -845,10 +845,9 @@ TEST_F(BuiltRefTest, TheAreaReaderRecordsOnTheCallersContext) {
   ASSERT_EQ(notes.size(), 1U);
   EXPECT_EQ(notes[0].sheet, "Sheet2");
 
-  // A caller reading only the position strips the callback and records nothing.
+  // A caller reading only the position records nothing.
   notes.clear();
-  ASSERT_TRUE(eval_reference_area(indirect, arena_, default_registry(), ctx.without_dynamic_read_callback(), &sheet,
-                                  &area, &err));
+  ASSERT_TRUE(eval_reference_area(indirect, arena_, default_registry(), ctx.without_area_reads(), &sheet, &area, &err));
   EXPECT_TRUE(notes.empty());
 
   ASSERT_FALSE(

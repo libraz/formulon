@@ -325,7 +325,7 @@ Value eval_isformula_lazy(const parser::AstNode& call, Arena& arena, const Funct
       arg.kind() == parser::NodeKind::IntersectOp || is_reference_producer(arg)) {
     // The cells are read for their formulas, which order nothing and close no cycle: a formula
     // edit there wakes this reader through the recalc engine's observers instead.
-    auto target = resolve_reference_rect(arg, arena, registry, ctx.without_dynamic_read_callback());
+    auto target = resolve_reference_rect(arg, arena, registry, ctx.without_area_reads());
     if (target) {
       const Sheet& sheet = *target.value().sheet;
       return map_reference_rect(target.value(), arena, [&](std::uint32_t row, std::uint32_t col) {
@@ -358,8 +358,7 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
     return Value::error(ErrorCode::Value);
   }
   // Read for formulas only, as ISFORMULA's argument.
-  ASSIGN_OR_RETURN(auto target,
-                   resolve_reference_rect(call.as_call_arg(0), arena, registry, ctx.without_dynamic_read_callback()));
+  ASSIGN_OR_RETURN(auto target, resolve_reference_rect(call.as_call_arg(0), arena, registry, ctx.without_area_reads()));
   const Sheet& sheet = *target.sheet;
   return map_reference_rect(target, arena, [&](std::uint32_t row, std::uint32_t col) {
     return formula_text_at(sheet, row, col, arena, ctx);
@@ -455,15 +454,15 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     std::uint32_t bottom = 0;
     std::uint32_t right = 0;
     ErrorCode err = ErrorCode::Value;
-    return Value::boolean(resolve_range_endpoints(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet,
-                                                  &top, &left, &bottom, &right, &err, EndpointRead::kKindOnly));
+    return Value::boolean(resolve_range_endpoints(arg, arena, registry, ctx.without_area_reads(), &sheet, &top, &left,
+                                                  &bottom, &right, &err, EndpointRead::kKindOnly));
   }
   if (is_evaluated_reference(arg) || arg.kind() == parser::NodeKind::Literal ||
       arg.kind() == parser::NodeKind::UnionOp || arg.kind() == parser::NodeKind::IntersectOp ||
       arg.kind() == parser::NodeKind::SpillRef) {
     const Value v = arg.kind() == parser::NodeKind::Literal
                         ? arg.as_literal()
-                        : eval_node_ref(arg, arena, registry, ctx.without_dynamic_read_callback());
+                        : eval_node_ref(arg, arena, registry, ctx.without_area_reads());
     return Value::boolean(v.is_ref() && (v.ref_form() == RefForm::kArea || v.ref_form() == RefForm::kUnion));
   }
   if (arg.kind() == parser::NodeKind::Call && is_reference_call_name(arg.as_call_name())) {
@@ -473,8 +472,7 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     std::string_view sheet;
     Value err = Value::blank();
     RefArea area{};
-    return Value::boolean(
-        eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err));
+    return Value::boolean(eval_reference_area(arg, arena, registry, ctx.without_area_reads(), &sheet, &area, &err));
   }
   return Value::boolean(false);
 }
@@ -663,9 +661,8 @@ Value eval_sheets_lazy(const parser::AstNode& call, Arena& arena, const Function
     std::string_view sheet;
     Value err = Value::blank();
     // Only the shape is read.
-    return eval_reference_sheet(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &err)
-               ? Value::number(1.0)
-               : err;
+    return eval_reference_sheet(arg, arena, registry, ctx.without_area_reads(), &sheet, &err) ? Value::number(1.0)
+                                                                                              : err;
   }
   // A call is evaluated once: a reference it gives is measured as below, a value is the argument.
   if (arg.kind() == parser::NodeKind::Call && is_reference_producer(arg)) {
@@ -675,7 +672,7 @@ Value eval_sheets_lazy(const parser::AstNode& call, Arena& arena, const Function
     }
     std::string_view sheet;
     RefArea area{};
-    if (one_area_of(given, ctx.without_dynamic_read_callback(), &sheet, &area)) {
+    if (one_area_of(given, ctx.without_area_reads(), &sheet, &area)) {
       return Value::number(1.0);
     }
   }
@@ -685,7 +682,7 @@ Value eval_sheets_lazy(const parser::AstNode& call, Arena& arena, const Function
       arg.kind() == parser::NodeKind::UnionOp) {
     std::string_view sheet;
     Value err = Value::blank();
-    if (eval_reference_sheet(arg, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &err)) {
+    if (eval_reference_sheet(arg, arena, registry, ctx.without_area_reads(), &sheet, &err)) {
       return Value::number(1.0);
     }
   }

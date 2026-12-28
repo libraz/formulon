@@ -68,7 +68,7 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
     std::string_view sheet;
     RefArea area{};
     Value err = Value::blank();
-    if (!eval_reference_area(n, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)) {
+    if (!eval_reference_area(n, arena, registry, ctx.without_area_reads(), &sheet, &area, &err)) {
       *propagated = err;
       return kAreasPropagate;
     }
@@ -80,7 +80,7 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
   // error on; one standing for anything else is #VALUE!. A spill reference is
   // read the same way: one area while its cell anchors a spill, blocked or not, #REF! otherwise.
   if (is_evaluated_reference(n) || k == parser::NodeKind::SpillRef) {
-    const Value v = eval_node_ref(n, arena, registry, ctx.without_dynamic_read_callback());
+    const Value v = eval_node_ref(n, arena, registry, ctx.without_area_reads());
     if (v.is_error()) {
       *propagated = v;
       return kAreasPropagate;
@@ -173,7 +173,7 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
       std::string_view sheet;
       Value err = Value::blank();
       RefArea area{};
-      if (!eval_reference_area(n, arena, registry, ctx.without_dynamic_read_callback(), &sheet, &area, &err)) {
+      if (!eval_reference_area(n, arena, registry, ctx.without_area_reads(), &sheet, &area, &err)) {
         *propagated = err;
         return kAreasPropagate;
       }

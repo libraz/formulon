@@ -198,7 +198,7 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
     // or a reference-returning call: its one area is the base. Only its position is used, so it is no read of its
     // cells.
     RefArea area{};
-    if (!eval_reference_area(arg, arena, registry, ctx.without_dynamic_read_callback(), &out->sheet, &area, out_err)) {
+    if (!eval_reference_area(arg, arena, registry, ctx.without_area_reads(), &out->sheet, &area, out_err)) {
       return false;
     }
     out->row = area.row_first;

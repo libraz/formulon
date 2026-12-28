@@ -95,7 +95,7 @@ bool one_area_of(const Value& ref, const EvalContext& ctx, std::string_view* out
   }
   *out_area = area;
   if (ref.ref_is_dynamic()) {
-    ctx.note_dynamic_read(*out_sheet, ref_area_rect(area));
+    ctx.note_dynamic_area(*out_sheet, ref_area_rect(area));
   }
   return true;
 }

@@ -527,8 +527,8 @@ Value eval_cell_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     std::string_view sheet;
     Value early_result = Value::blank();
     const bool reads_value = key_info->reads_value;
-    if (!resolve_topleft_or_formula_cell(call, arena, registry, reads_value ? ctx : ctx.without_dynamic_read_callback(),
-                                         &row, &col, &sheet, &early_result)) {
+    if (!resolve_topleft_or_formula_cell(call, arena, registry, reads_value ? ctx : ctx.without_area_reads(), &row,
+                                         &col, &sheet, &early_result)) {
       return early_result;
     }
     // The extractor cannot tell a computed info_type's read from the formula
@@ -606,7 +606,7 @@ Value eval_cell_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     std::uint32_t col = 0;
     std::string_view sheet;
     Value early_result = Value::blank();
-    if (!resolve_topleft_or_formula_cell(call, arena, registry, ctx.without_dynamic_read_callback(), &row, &col, &sheet,
+    if (!resolve_topleft_or_formula_cell(call, arena, registry, ctx.without_area_reads(), &row, &col, &sheet,
                                          &early_result)) {
       return early_result;
     }

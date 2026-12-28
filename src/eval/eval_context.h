@@ -619,9 +619,15 @@ class EvalContext {
     return copy;
   }
 
-  /// Drops the OFFSET / INDIRECT read observer, for a caller that consumes
-  /// only the shape or position of the resolved reference.
-  EvalContext without_dynamic_read_callback() const noexcept { return with_dynamic_read_callback(nullptr, nullptr); }
+  /// A copy for a caller that consumes only the shape or position of the
+  /// reference it resolves: `note_dynamic_area` reports nothing, while a cell
+  /// value read on the way (`ROWS(OFFSET(A1,0,0,INDIRECT("B1")))` reads B1)
+  /// still is.
+  EvalContext without_area_reads() const noexcept {
+    EvalContext copy = *this;
+    copy.reads_areas_ = false;
+    return copy;
+  }
 
   /// The installed read observer and its user data, for a caller that forwards to it.
   DynamicReadCallback dynamic_read_callback() const noexcept { return dynamic_read_callback_; }
@@ -667,8 +673,16 @@ class EvalContext {
     return copy;
   }
 
-  /// Reports a rectangle an OFFSET / INDIRECT resolved to; no-op without an
-  /// observer.
+  /// `note_dynamic_read` of an area a reference argument resolved to, whose
+  /// cells the caller may not read: no-op under `without_area_reads`.
+  void note_dynamic_area(std::string_view sheet, const DeclaredRect& rect) const {
+    if (reads_areas_) {
+      note_dynamic_read(sheet, rect);
+    }
+  }
+
+  /// Reports a rectangle of an OFFSET / INDIRECT whose cells are read; no-op
+  /// without an observer.
   void note_dynamic_read(std::string_view sheet, const DeclaredRect& rect) const {
     if (dynamic_read_callback_ != nullptr) {
       dynamic_read_callback_(dynamic_read_user_data_, sheet, rect);
@@ -783,6 +797,7 @@ class EvalContext {
   void* spill_release_user_data_ = nullptr;
   DynamicReadCallback dynamic_read_callback_ = nullptr;
   void* dynamic_read_user_data_ = nullptr;
+  bool reads_areas_ = true;
   // Temporary, caller-owned read substitution used by pre-commit validation.
   const CellValueOverlay* cell_value_overlay_ = nullptr;
   std::uint32_t formula_row_ = kNoFormulaCell;

@@ -384,6 +384,27 @@ TEST(DynamicReferenceRecalc, ReadersSeeTheNewValueAfterOneRecalc) {
   ExpectNumberAt(wb, {2U, kC}, 15.0, "OFFSET(A1,F1,0) -> A7");
 }
 
+// A cell whose value places or sizes a reference is a read even where only that reference's shape is used.
+TEST(DynamicReferenceRecalc, ValuesReadInsideAPositionOnlyArgumentRecalc) {
+  for (const char* formula : {
+           "=ROWS(OFFSET(C1,0,0,INDIRECT(\"B1\")))",
+           "=COLUMNS(OFFSET(C1,0,0,1,INDIRECT(\"B1\")))",
+           "=ROWS(INDIRECT(\"C1:C\"&INDIRECT(\"B1\")))",
+           "=ROW(OFFSET(C1,INDIRECT(\"B1\")-1,0))",
+           "=ROW(OFFSET(OFFSET(C1,INDIRECT(\"B1\")-1,0),0,0))",
+       }) {
+    Workbook wb = Workbook::create();
+    Number(wb, {0U, kF}, 2.0);
+    Formula(wb, {0U, kA}, formula);
+    Formula(wb, {0U, kB}, "=F1+0");
+    Recalc(wb);
+    ExpectNumberAt(wb, {0U, kA}, 2.0, formula);
+    Number(wb, {0U, kF}, 4.0);
+    EXPECT_EQ(Recalc(wb).cycle_cells, 0U) << formula;
+    ExpectNumberAt(wb, {0U, kA}, 4.0, formula);
+  }
+}
+
 TEST(DynamicReferenceRecalc, ParallelRecalcMatchesSerial) {
   for (int run = 0; run < 8; ++run) {
     Workbook wb = FreshReadBook();
