@@ -700,7 +700,7 @@ TEST(ValidationEval, RelativeNameReadsFromTheCellUnderTest) {
 
 // Every rule reads the entry at the cell under test, never the value stored there (Excel for Mac 16.118, ja-JP,
 // typed entries): a bound, a custom formula, a list source holding the cell, a formula cell reading it and a
-// relative name naming it.
+// relative name naming it in a custom formula or a bound.
 TEST(ValidationEval, EveryRuleReadsTheEntryAtTheCellUnderTest) {
   Fixture f;
   f.wb.set_cell_value(f.sheet_index, 2, 2, Value::number(303.0));  // C3: whole > C3
@@ -725,6 +725,15 @@ TEST(ValidationEval, EveryRuleReadsTheEntryAtTheCellUnderTest) {
   ASSERT_TRUE(static_cast<bool>(f.wb.set_defined_name("RSelf", "S!A1")));
   f.AddRule(Ty::kCustom, Op::kNone, true, "RSelf>303", "", 13, 2);
   EXPECT_TRUE(f.Check(Value::number(304.0), 13, 2).valid);
+  f.wb.set_cell_value(f.sheet_index, 15, 2, Value::number(303.0));  // C16: whole > RSelf
+  f.AddRule(Ty::kWhole, Op::kGreaterThan, true, "RSelf", "", 15, 2);
+  EXPECT_FALSE(f.Check(Value::number(304.0), 15, 2).valid);
+  EXPECT_FALSE(f.Check(Value::number(310.0), 15, 2).valid);
+  f.wb.set_cell_value(f.sheet_index, 17, 2, Value::number(303.0));  // C18: whole > RNext, RNext = S!B1 = D18
+  f.wb.set_cell_value(f.sheet_index, 17, 3, Value::number(303.0));
+  ASSERT_TRUE(static_cast<bool>(f.wb.set_defined_name("RNext", "S!B1")));
+  f.AddRule(Ty::kWhole, Op::kGreaterThan, true, "RNext", "", 17, 2);
+  EXPECT_TRUE(f.Check(Value::number(304.0), 17, 2).valid);
 }
 
 // Ignore blank tests the cell a relative name names from the cell under test, not the stored address.
