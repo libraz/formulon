@@ -73,9 +73,9 @@ std::vector<cf::ConditionalFormat> ModelWithIds(std::initializer_list<const char
     rule.type = cf::RuleType::DataBar;
     rule.id = id;
     rule.data_bar = cf::DataBarSpec{};
-    // As loaded from the legacy element Excel writes beside an automatic x14 bound.
-    rule.data_bar->min.type = cf::CfvoType::Min;
-    rule.data_bar->max.type = cf::CfvoType::Max;
+    // As loaded from the overlay's automatic bounds.
+    rule.data_bar->min.type = cf::CfvoType::AutoMin;
+    rule.data_bar->max.type = cf::CfvoType::AutoMax;
     block.rules.push_back(std::move(rule));
   }
   out.push_back(std::move(block));
@@ -148,9 +148,13 @@ TEST(CfOverlay, AChangedDataBarThresholdIsRewrittenInTheCapturedBar) {
   EXPECT_FALSE(Contains(out, "autoMin")) << out;
   EXPECT_TRUE(Contains(out, "x14:negativeFillColor")) << out;
   // A bound still automatic is kept as captured.
-  bar.min = cf::CfValueObject{cf::CfvoType::Min, "", true};
+  bar.min = cf::CfValueObject{cf::CfvoType::AutoMin, "", true};
   const std::string kept = merge_x14_cf_entries(overlay, model, default_excel_profile().host);
   EXPECT_TRUE(Contains(kept, "<x14:cfvo type=\"autoMin\"/><x14:cfvo type=\"autoMax\"/>")) << kept;
+  // A bound changed from automatic to the lowest value is rewritten.
+  bar.min = cf::CfValueObject{cf::CfvoType::Min, "", true};
+  const std::string lowest = merge_x14_cf_entries(overlay, model, default_excel_profile().host);
+  EXPECT_TRUE(Contains(lowest, "<x14:cfvo type=\"min\"/><x14:cfvo type=\"autoMax\"/>")) << lowest;
 }
 
 /// One linked custom icon set over 3Arrows (id A): percent 0 / 33 / 67, flag icons.

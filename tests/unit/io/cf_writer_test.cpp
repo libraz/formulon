@@ -654,8 +654,9 @@ cf::ConditionalFormat DataBarWithExtensionSettings(std::string id) {
   r.type = cf::RuleType::DataBar;
   r.id = std::move(id);
   cf::DataBarSpec d;
-  d.min = {cf::CfvoType::Min, "", true};
-  d.max = {cf::CfvoType::Max, "", true};
+  // The automatic bounds an extended bar carries as Excel creates it.
+  d.min = {cf::CfvoType::AutoMin, "", true};
+  d.max = {cf::CfvoType::AutoMax, "", true};
   d.fill = {0x63, 0x8E, 0xC6, 255};
   d.border = cf::Color{0x00, 0x33, 0x66, 255};
   d.negative_fill = cf::Color{0xFF, 0x00, 0x00, 255};
@@ -786,6 +787,44 @@ TEST(CFWriter, AutomaticAxisDataBarNeedsTheExtension) {
   EXPECT_EQ(entries.find("axisPosition"), std::string::npos) << entries;
   EXPECT_NE(write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host).find("x14:id"),
             std::string::npos);
+}
+
+// The legacy element has no automatic bound, so it carries min / max and the x14 counterpart the bound itself.
+TEST(CFWriter, AutomaticBoundsAreWrittenAsLegacyMinMaxWithTheirExtension) {
+  cf::ConditionalFormat format = LegacyShapedDataBar();
+  format.rules[0].priority = 1;
+  format.rules[0].data_bar->min = {cf::CfvoType::AutoMin, "", true};
+  format.rules[0].data_bar->max = {cf::CfvoType::AutoMax, "", true};
+  const std::string xml = write_conditional_formattings({format}, kDxfCount, default_excel_profile().host);
+  EXPECT_NE(xml.find("<cfvo type=\"min\"/><cfvo type=\"max\"/>"), std::string::npos) << xml;
+  EXPECT_EQ(xml.find("autoM"), std::string::npos) << xml;
+  const std::string entries = build_x14_cf_overlay_entries({format}, default_excel_profile().host);
+  EXPECT_NE(entries.find("<x14:cfvo type=\"autoMin\"/><x14:cfvo type=\"autoMax\"/>"), std::string::npos) << entries;
+  for (const bool xlsb : {false, true}) {
+    SCOPED_TRACE(xlsb ? "xlsb" : "xlsx");
+    Workbook wb = Workbook::create();
+    wb.sheet(0).mutable_conditional_formats().push_back(format);
+    Workbook back = Workbook::create();
+    if (xlsb) {
+      const auto bytes = xlsb::write_xlsb(wb);
+      ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+      auto read = xlsb::read_xlsb(ByteSpan{bytes.value().data(), bytes.value().size()});
+      ASSERT_TRUE(read.has_value()) << read.error().message;
+      back = std::move(read.value().workbook);
+    } else {
+      const auto bytes = write_ooxml(wb);
+      ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+      auto read = read_ooxml(ByteSpan{bytes.value().data(), bytes.value().size()});
+      ASSERT_TRUE(read.has_value()) << read.error().message;
+      back = std::move(read.value().workbook);
+    }
+    const std::vector<cf::ConditionalFormat>& formats = back.sheet(0).conditional_formats();
+    ASSERT_EQ(formats.size(), 1U);
+    ASSERT_EQ(formats[0].rules.size(), 1U);
+    ASSERT_TRUE(formats[0].rules[0].data_bar.has_value());
+    EXPECT_EQ(formats[0].rules[0].data_bar->min.type, cf::CfvoType::AutoMin);
+    EXPECT_EQ(formats[0].rules[0].data_bar->max.type, cf::CfvoType::AutoMax);
+  }
 }
 
 TEST(CFWriter, ExtensionSqrefSpellsWholeColumnsAndRowsByTheirCorners) {

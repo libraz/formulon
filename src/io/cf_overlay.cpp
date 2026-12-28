@@ -187,13 +187,6 @@ bool SameCfvo(const cf::CfValueObject& a, const cf::CfValueObject& b) {
   return a.type == b.type && a.value == b.value && a.gte == b.gte;
 }
 
-/// True when a captured data bar threshold states `model`'s: the same threshold, or the
-/// automatic bound Excel writes beside a legacy `min` / `max`.
-bool SameX14BarThreshold(const cf::CfValueObject& captured, const cf::CfValueObject& model) {
-  return (captured.type == cf::CfvoType::AutoMin && model.type == cf::CfvoType::Min) ||
-         (captured.type == cf::CfvoType::AutoMax && model.type == cf::CfvoType::Max) || SameCfvo(captured, model);
-}
-
 /// Replaces each threshold of a captured `<x14:dataBar>` that no longer states the model's.
 /// Returns whether anything changed.
 bool PatchX14BarThresholds(pugi::xml_node captured, const cf::DataBarSpec& bar, ExcelHost host) {
@@ -209,7 +202,7 @@ bool PatchX14BarThresholds(pugi::xml_node captured, const cf::DataBarSpec& bar, 
   for (pugi::xml_node kept = captured.child("x14:cfvo"); kept && built && slot < 2U;
        built = built.next_sibling("x14:cfvo"), ++slot) {
     const pugi::xml_node next = kept.next_sibling("x14:cfvo");
-    if (!SameX14BarThreshold(read_x14_cfvo(kept), *model[slot])) {
+    if (!SameCfvo(read_x14_cfvo(kept), *model[slot])) {
       captured.insert_copy_before(built, kept);
       captured.remove_child(kept);
       changed = true;

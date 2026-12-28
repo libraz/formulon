@@ -678,6 +678,11 @@ Expected<std::vector<cf::ConditionalFormat>, Error> read_conditional_formats(con
               const std::uint8_t legacy_max = parsed.data_bar->max_length_pct;
               ApplyX14DataBarOverlay(bar, &*parsed.data_bar);
               cf::settle_data_bar_lengths(*parsed.data_bar, legacy_min, legacy_max);
+              const pugi::xml_node x14_min = bar.child("x14:cfvo");
+              const pugi::xml_node x14_max = x14_min ? x14_min.next_sibling("x14:cfvo") : pugi::xml_node();
+              if (x14_max) {
+                cf::settle_data_bar_bounds(*parsed.data_bar, ReadX14Cfvo(x14_min).type, ReadX14Cfvo(x14_max).type);
+              }
             }
           } else if (parsed.type == cf::RuleType::IconSet && parsed.icon_set.has_value()) {
             parsed.icon_set->custom_icons = ReadX14CfIcons(it->second.child("x14:iconSet"));

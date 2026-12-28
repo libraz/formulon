@@ -219,10 +219,16 @@ std::optional<cf::CfValueObject> DecodeCfvo14(ByteSpan p, bool icon, const Merge
     case 7:
       out.type = cf::CfvoType::Formula;
       break;
+    case 8:
+      out.type = cf::CfvoType::AutoMin;
+      break;
+    case 9:
+      out.type = cf::CfvoType::AutoMax;
+      break;
     default:
       return std::nullopt;
   }
-  if (icon && (out.type == cf::CfvoType::Min || out.type == cf::CfvoType::Max)) {
+  if (icon && (out.type == cf::CfvoType::Min || out.type == cf::CfvoType::Max || cf::is_automatic_bound(out.type))) {
     return std::nullopt;
   }
   // A number, percent or percentile threshold may hold a formula too, stored as a formula threshold's is.
@@ -266,12 +272,12 @@ Expected<void, Error> EmitCfvo14(std::vector<std::uint8_t>& dst, const cf::CfVal
   } else if (v.type == cf::CfvoType::Number || v.type == cf::CfvoType::Percent || v.type == cf::CfvoType::Percentile) {
     ASSIGN_OR_RETURN(num, parse_threshold_number(v.value));
     emit_u32(p, 0U);
-  } else if (!icon && (v.type == cf::CfvoType::Min || v.type == cf::CfvoType::Max)) {
+  } else if (!icon && (v.type == cf::CfvoType::Min || v.type == cf::CfvoType::Max || cf::is_automatic_bound(v.type))) {
     emit_u32(p, 0U);
   } else {
     return refuse_write(icon ? "XLSB icon set threshold must be a number, percent, percentile or formula"
                              : "XLSB data bar and colour scale threshold must be a number, percent, percentile, "
-                               "minimum, maximum or formula");
+                               "minimum, maximum, automatic bound or formula");
   }
   emit_u32(p, kCfvo14Types[static_cast<std::size_t>(v.type)]);
   emit_double(p, num);

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "cf/cf_rule_traits.h"
 #include "io/cf_writer.h"
 #include "io/xlsb/cf_records.h"
 #include "io/xlsb/cf_x14_link.h"
@@ -120,6 +121,9 @@ Expected<void, Error> EmitColorScaleRule14(std::vector<std::uint8_t>& dst, const
   detail::EmitRule14Head(dst, detail::kRule14TypeColorScale, detail::kRule14TemplateColorScale, rule.priority, guid);
   emit_empty_record(dst, detail::kBeginColorScale14);
   for (const cf::CfValueObject& v : rule.color_scale->thresholds) {
+    if (cf::is_automatic_bound(v.type)) {
+      return refuse_write("XLSB colour scale threshold cannot be an automatic bound");
+    }
     if (auto s = detail::EmitCfvo14(dst, v, /*icon=*/false, base, ctx); !s) {
       return s;
     }
@@ -233,7 +237,7 @@ std::optional<cf::CFRule> DecodeColorScaleRule14(const std::vector<FramedRecord>
         rec.type == kCfvo14 ? detail::DecodeCfvo14(rec.payload, /*icon=*/false, base, ctx) : std::nullopt;
     const FramedRecord& color = recs[first + 2U + stops + i];
     std::optional<cf::Color> c = DecodeColor14(color.type, color.payload);
-    if (!v || !c) {
+    if (!v || !c || cf::is_automatic_bound(v->type)) {
       return std::nullopt;
     }
     scale.thresholds.push_back(std::move(*v));

@@ -572,7 +572,7 @@ Expected<void, Error> EmitRule(std::vector<std::uint8_t>& dst, const cf::CFRule&
                                             static_cast<std::uint8_t>(bar.show_value ? 1U : 0U)};
     emit_record(dst, kBrtBeginDataBar, head);
     for (const cf::CfValueObject* v : {&bar.min, &bar.max}) {
-      if (auto s = EmitCfvo(dst, *v, false, base, ctx); !s) {
+      if (auto s = EmitCfvo(dst, cf::legacy_data_bar_bound(*v), false, base, ctx); !s) {
         return s;
       }
     }

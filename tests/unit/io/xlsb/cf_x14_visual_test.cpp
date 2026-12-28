@@ -430,10 +430,16 @@ TEST(XlsbX14Visual, GteFalseOnDataBarAndColorScaleThresholdsIsDropped) {
   EXPECT_EQ(X14CfRun(SaveXlsb(BookWith(scale))), scale_plain);
 }
 
-TEST(XlsbX14Visual, DataBarAutoThresholdIsRefused) {
+TEST(XlsbX14Visual, DataBarAutomaticBoundsRoundTrip) {
   cf::CFRule rule = CrossDataBar();
+  rule.data_bar->min = {cf::CfvoType::AutoMin, "", true};
   rule.data_bar->max = {cf::CfvoType::AutoMax, "", true};
-  ExpectRefused(BookWith(rule));
+  const Workbook back = LoadXlsb(SaveXlsb(BookWith(rule)));
+  const cf::CFRule* bar = FindRule(back, cf::RuleType::DataBar);
+  ASSERT_NE(bar, nullptr);
+  ASSERT_TRUE(bar->data_bar.has_value());
+  EXPECT_EQ(bar->data_bar->min.type, cf::CfvoType::AutoMin);
+  EXPECT_EQ(bar->data_bar->max.type, cf::CfvoType::AutoMax);
 }
 
 TEST(XlsbX14Visual, ColorScaleAutoThresholdIsRefused) {

@@ -166,8 +166,8 @@ void AppendDataBar(std::string& out, const cf::DataBarSpec& d, ExcelHost host,
     out.append(" showValue=\"0\"");
   }
   out.push_back('>');
-  AppendCfvo(out, d.min, host, indexer);
-  AppendCfvo(out, d.max, host, indexer);
+  AppendCfvo(out, cf::legacy_data_bar_bound(d.min), host, indexer);
+  AppendCfvo(out, cf::legacy_data_bar_bound(d.max), host, indexer);
   AppendColor(out, d.fill);
   out.append("</dataBar>");
 }
@@ -231,7 +231,8 @@ constexpr cf::Color kDefaultAxisColor{0, 0, 0, 255};
 bool NeedsX14DataBarPayload(const cf::DataBarSpec& d) {
   return d.border.has_value() || d.negative_border.has_value() || d.negative_fill != d.fill ||
          d.axis_position != cf::DataBarAxisPosition::None || !d.gradient || d.axis_color != kDefaultAxisColor ||
-         d.direction != cf::DataBarDirection::Context || cf::data_bar_lengths_need_x14(d);
+         d.direction != cf::DataBarDirection::Context || cf::data_bar_lengths_need_x14(d) ||
+         cf::data_bar_bounds_need_x14(d);
 }
 
 /// True when the rule both needs an x14 counterpart and has an id to
@@ -673,7 +674,7 @@ Expected<void, Error> check_color_scale_thresholds_writable(const std::vector<cf
         continue;
       }
       for (const cf::CfValueObject& th : rule.color_scale->thresholds) {
-        if (th.type == cf::CfvoType::AutoMin || th.type == cf::CfvoType::AutoMax) {
+        if (cf::is_automatic_bound(th.type)) {
           return make_error(FormulonErrorCode::kInvalidArgument,
                             "XLSX colour scale threshold must be a number, percent, percentile, minimum, maximum or "
                             "formula",

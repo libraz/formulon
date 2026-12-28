@@ -363,6 +363,50 @@ TEST(CFReader, DataBarX14OverlayAppliesNegativeAxisAndGradient) {
   // extension restates 0/100 and Excel draws 0/100, so the overlay wins.
   EXPECT_EQ(r.data_bar->min_length_pct, 0);
   EXPECT_EQ(r.data_bar->max_length_pct, 100);
+  // The legacy min / max stand in for the automatic bounds only the extension states.
+  EXPECT_EQ(r.data_bar->min.type, cf::CfvoType::AutoMin);
+  EXPECT_EQ(r.data_bar->max.type, cf::CfvoType::AutoMax);
+}
+
+TEST(CFReader, DataBarX14OverlayKeepsLegacyBoundsItStatesTheSame) {
+  pugi::xml_document doc = Load(R"(
+    <worksheet>
+      <conditionalFormatting sqref="C1:C10">
+        <cfRule type="dataBar" priority="1">
+          <dataBar>
+            <cfvo type="num" val="5"/>
+            <cfvo type="max"/>
+            <color rgb="FF638EC6"/>
+          </dataBar>
+          <extLst>
+            <ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}">
+              <x14:id>{DA7ABA51-AAAA-BBBB-0001-000000000002}</x14:id>
+            </ext>
+          </extLst>
+        </cfRule>
+      </conditionalFormatting>
+      <extLst>
+        <ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}">
+          <x14:conditionalFormattings>
+            <x14:conditionalFormatting>
+              <x14:cfRule type="dataBar" id="{DA7ABA51-AAAA-BBBB-0001-000000000002}">
+                <x14:dataBar>
+                  <x14:cfvo type="num"><xm:f>5</xm:f></x14:cfvo>
+                  <x14:cfvo type="max"/>
+                </x14:dataBar>
+              </x14:cfRule>
+            </x14:conditionalFormatting>
+          </x14:conditionalFormattings>
+        </ext>
+      </extLst>
+    </worksheet>)");
+  auto cfs = read_conditional_formats(doc.child("worksheet"));
+  ASSERT_TRUE(cfs);
+  const auto& r = cfs.value()[0].rules[0];
+  ASSERT_TRUE(r.data_bar.has_value());
+  EXPECT_EQ(r.data_bar->min.type, cf::CfvoType::Number);
+  EXPECT_EQ(r.data_bar->min.value, "5");
+  EXPECT_EQ(r.data_bar->max.type, cf::CfvoType::Max);
 }
 
 TEST(CFReader, X14RuleIdDecodesOoxmlTextEscapesBeforeOverlayLookup) {

@@ -84,6 +84,19 @@ bool data_bar_lengths_need_x14(const DataBarSpec& bar);
 /// The lengths `bar`'s legacy element carries: 10/90 for 0/100, which only the x14 element states, else its own.
 std::pair<std::uint8_t, std::uint8_t> legacy_data_bar_lengths(const DataBarSpec& bar);
 
+/// True for an automatic bound, autoMin or autoMax: a data bar threshold only the x14 element states.
+bool is_automatic_bound(CfvoType type);
+
+/// Settles the bounds of a data bar read with both elements: `bar` holds the legacy element's, `x14_min` / `x14_max`
+/// the x14 element's types. A legacy min (max) the x14 element states as autoMin (autoMax) becomes that bound.
+void settle_data_bar_bounds(DataBarSpec& bar, CfvoType x14_min, CfvoType x14_max);
+
+/// True when `bar`'s bounds need the x14 element: either is automatic.
+bool data_bar_bounds_need_x14(const DataBarSpec& bar);
+
+/// The threshold `v` the legacy element carries: min for autoMin, max for autoMax, else `v` itself.
+CfValueObject legacy_data_bar_bound(const CfValueObject& v);
+
 }  // namespace formulon::cf
 
 #endif  // FORMULON_CF_CF_RULE_TRAITS_H_

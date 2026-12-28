@@ -95,6 +95,7 @@ void apply_x14_data_bar_overlays(ByteSpan records, std::vector<cf::ConditionalFo
     std::uint16_t flags = 0;
     cf::DataBarSpec bar;
     std::vector<cf::Color> colors;
+    std::vector<cf::CfvoType> bounds;
   } rule14;
   ByteSpan cursor = records;
   while (cursor.size != 0U) {
@@ -123,6 +124,10 @@ void apply_x14_data_bar_overlays(ByteSpan records, std::vector<cf::ConditionalFo
         rule14.bar.axis_position = static_cast<cf::DataBarAxisPosition>(d[8]);
         rule14.flags = d[9];
         rule14.bar.gradient = (rule14.flags & kBar14Gradient) != 0U;
+      }
+    } else if (rec.type == kCfvo14 && rule14.measured && rule14.has_bar) {
+      if (const std::optional<cf::CfvoType> type = detail::Cfvo14Type(rec.payload)) {
+        rule14.bounds.push_back(*type);
       }
     } else if (rec.type == kColor14 && rule14.measured) {
       const std::optional<cf::Color> color = DecodeColor14(rec.type, rec.payload);
@@ -164,6 +169,9 @@ void apply_x14_data_bar_overlays(ByteSpan records, std::vector<cf::ConditionalFo
           out.min_length_pct = rule14.bar.min_length_pct;
           out.max_length_pct = rule14.bar.max_length_pct;
           cf::settle_data_bar_lengths(out, legacy_min, legacy_max);
+          if (rule14.bounds.size() == 2U) {
+            cf::settle_data_bar_bounds(out, rule14.bounds[0], rule14.bounds[1]);
+          }
         }
       }
       rule14.measured = false;

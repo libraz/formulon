@@ -191,4 +191,31 @@ std::pair<std::uint8_t, std::uint8_t> legacy_data_bar_lengths(const DataBarSpec&
   return {bar.min_length_pct, bar.max_length_pct};
 }
 
+bool is_automatic_bound(CfvoType type) {
+  return type == CfvoType::AutoMin || type == CfvoType::AutoMax;
+}
+
+void settle_data_bar_bounds(DataBarSpec& bar, CfvoType x14_min, CfvoType x14_max) {
+  if (bar.min.type == CfvoType::Min && x14_min == CfvoType::AutoMin) {
+    bar.min.type = CfvoType::AutoMin;
+  }
+  if (bar.max.type == CfvoType::Max && x14_max == CfvoType::AutoMax) {
+    bar.max.type = CfvoType::AutoMax;
+  }
+}
+
+bool data_bar_bounds_need_x14(const DataBarSpec& bar) {
+  return is_automatic_bound(bar.min.type) || is_automatic_bound(bar.max.type);
+}
+
+CfValueObject legacy_data_bar_bound(const CfValueObject& v) {
+  CfValueObject out = v;
+  if (v.type == CfvoType::AutoMin) {
+    out.type = CfvoType::Min;
+  } else if (v.type == CfvoType::AutoMax) {
+    out.type = CfvoType::Max;
+  }
+  return out;
+}
+
 }  // namespace formulon::cf
