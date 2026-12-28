@@ -48,7 +48,7 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
 
 /// `INFO(type_text)` — a description of the environment. Formulon answers
 /// host-agnostic fixed strings ("pcdos" for "system" where Mac Excel says
-/// "mac"; "osversion" and "release" are fixed too), except "directory":
+/// "mac"; "osversion" is fixed and "release" names the engine version), except "directory":
 /// Excel's current directory with a trailing `/` (`app_current_directory`)
 /// when the book's location gives it, else "/"; and "recalc": "Manual" for a
 /// book in manual calculation, else "Automatic". "numfile" is 1. Any other

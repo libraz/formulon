@@ -53,6 +53,7 @@
 #include "utils/strings.h"
 #include "utils/text_ops.h"
 #include "value.h"
+#include "version.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -376,7 +377,7 @@ Value info_of(const Value& type_text, const std::optional<std::string>& director
     return Value::text(manual ? "Manual" : "Automatic");
   }
   if (strings::case_insensitive_eq(key, "release")) {
-    return Value::text("Formulon 0.1");
+    return Value::text("Formulon " FORMULON_VERSION_STRING);
   }
   if (strings::case_insensitive_eq(key, "system")) {
     return Value::text("pcdos");

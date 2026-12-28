@@ -17,6 +17,7 @@
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "value.h"
+#include "version.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -72,7 +73,7 @@ TEST(BuiltinsInfoExtra, RecalcFollowsTheCalcModeOfTheBook) {
 TEST(BuiltinsInfoExtra, Release) {
   const Value v = EvalSource("=INFO(\"release\")");
   ASSERT_TRUE(v.is_text());
-  EXPECT_EQ(v.as_text(), "Formulon 0.1");
+  EXPECT_EQ(v.as_text(), "Formulon " FORMULON_VERSION_STRING);
 }
 
 TEST(BuiltinsInfoExtra, SystemIsPcdos) {
