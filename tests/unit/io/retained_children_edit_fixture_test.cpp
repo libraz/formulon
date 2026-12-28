@@ -539,9 +539,26 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsEachRetainedChildItCannotWrite) 
                    children.end());
     ASSERT_EQ(before - children.size(), c.unwritten.size());
     ASSERT_FALSE(children.empty());
-    EXPECT_EQ(xlsb::unwritten_worksheet_children(children), 0U);
+    EXPECT_EQ(xlsb::unwritten_worksheet_children(children, wb.sheet(0).unknown_relationships()), 0U);
     EXPECT_EQ(with - DeferredOnXlsbSave(wb), c.unwritten.size());
   }
+}
+
+// A member of <controls> whose relationship is an ActiveX control has no .xlsb record, so the <controls> child counts
+// once as deferred; the same member through a form control's ctrlProp relationship does not.
+TEST(RetainedChildrenEditFixture, XlsbSaveCountsControlsHoldingAnActiveXControl) {
+  Workbook wb = Load(ReadFixture("controls_0_base.xlsx"), false);
+  const std::uint32_t form = DeferredOnXlsbSave(wb);
+  std::vector<UnknownRelationship> relationships = wb.sheet(0).unknown_relationships();
+  const auto ctrl_prop = std::find_if(relationships.begin(), relationships.end(), [](const UnknownRelationship& rel) {
+    return rel.type.size() >= 9U && rel.type.compare(rel.type.size() - 9U, 9U, "/ctrlProp") == 0;
+  });
+  ASSERT_NE(ctrl_prop, relationships.end());
+  EXPECT_EQ(xlsb::unwritten_worksheet_children(wb.sheet(0).raw_extensions(), relationships), 0U);
+  ctrl_prop->type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/control";
+  EXPECT_EQ(xlsb::unwritten_worksheet_children(wb.sheet(0).raw_extensions(), relationships), 1U);
+  wb.sheet(0).set_unknown_relationships(relationships);
+  EXPECT_EQ(DeferredOnXlsbSave(wb), form + 1U);
 }
 
 // The other direction: an .xlsx save of Excel's .xlsb books counts each record block the sheet keeps in its tail with

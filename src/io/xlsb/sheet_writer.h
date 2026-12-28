@@ -45,6 +45,7 @@
 #include "sheet_passthrough.h"
 #include "styles.h"
 #include "theme.h"
+#include "unknown_relationship.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "workbook.h"
@@ -63,8 +64,10 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet);
 /// the save reports as deferred `worksheet_children` (`dataConsolidate`,
 /// `webPublishItems`, `oleObjects`, ...). Children it converts are not
 /// counted, nor are `sheetCalcPr` and form `controls`, bare or wrapped, which
-/// Excel does not save in .xlsb either.
-std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children);
+/// Excel does not save in .xlsb either. A `controls` child with a member whose
+/// `r:id` is one of `relationships` of the ActiveX `control` type counts once.
+std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children,
+                                         const std::vector<UnknownRelationship>& relationships);
 
 /// Serialises `sheet` as the body of an `xl/worksheets/sheet<N>.bin`
 /// part. `sst` is updated as text cells are interned (the same builder
