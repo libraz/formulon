@@ -245,10 +245,10 @@ Expected<void, Error> emit_sheet_protection(std::vector<std::uint8_t>& dst, cons
   if (!protection.enabled) {
     return Expected<void, Error>::Ok();
   }
+  // A password that is not a 16-bit hex hash saves as none, the sheet still protected, as Excel saves it.
   std::uint16_t pwd = 0;
   if (!protection.legacy_password.empty() && !ParseLegacyHex(protection.legacy_password, pwd)) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "sheet protection legacy password is not a 16-bit hex hash",
-                      kWriteXlsbContext);
+    pwd = 0U;
   }
   std::vector<std::uint8_t> payload;
   if (!protection.algorithm_name.empty()) {

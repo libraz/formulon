@@ -1354,6 +1354,23 @@ TEST(XlsbFeatureRecords, UnlockedSheetProtectionSurvivesAnXlsbRoundTrip) {
   EXPECT_EQ(XlsxSheetProtection(back), expected);
 }
 
+// Mac Excel 16.118 opens `<sheetProtection sheet="1" password="ZZZZ"/>` and saves it to .xlsb protected with no
+// password; the save does the same rather than failing.
+TEST(XlsbFeatureRecords, NonHexSheetPasswordSavesAsNone) {
+  Workbook wb = Workbook::create();
+  SheetProtection& p = wb.sheet(0).mutable_protection();
+  p.enabled = true;
+  p.sheet = true;
+  p.legacy_password = "ZZZZ";
+  auto written = io::xlsb::write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const Workbook back = ReadXlsbBytes(written.value().bytes);
+  const SheetProtection& q = back.sheet(0).protection();
+  EXPECT_TRUE(q.enabled);
+  EXPECT_TRUE(q.sheet);
+  EXPECT_TRUE(q.legacy_password.empty());
+}
+
 // A bare `<sheetProtection/>` writes Excel's unprotected record, so the save reports it rather than dropping it.
 TEST(XlsbFeatureRecords, BareSheetProtectionIsCountedAsDeferred) {
   Workbook wb = Workbook::create();
