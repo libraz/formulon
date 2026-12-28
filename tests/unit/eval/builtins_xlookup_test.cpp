@@ -1323,6 +1323,30 @@ TEST(XlookupRecalc, NonHitReturnCellChangeRecalcsTheLookup) {
   EXPECT_EQ(d1().as_number(), 30.0);
 }
 
+// A missed lane of an array lookup takes the top-left element of an array if_not_found; a scalar lookup returns the
+// array whole.
+TEST(BuiltinsXLookup, ArrayLaneTakesTheTopLeftOfAnArrayFallback) {
+  struct Row {
+    const char* lookup;
+    std::uint32_t rows;
+    std::uint32_t cols;
+    double first;
+    double second;
+  };
+  for (const Row& row :
+       {Row{"{3;7}", 2U, 1U, 20.0, 70.0}, Row{"{3,7}", 1U, 2U, 20.0, 70.0}, Row{"{7,3}", 1U, 2U, 70.0, 20.0},
+        Row{"{7,9}", 1U, 2U, 70.0, 70.0}, Row{"7", 1U, 2U, 70.0, 80.0}}) {
+    const std::string formula = std::string("=XLOOKUP(") + row.lookup + ",{1;3;5},{10;20;30},{70,80})";
+    const Value v = formulon::test::EvalSource(formula);
+    ASSERT_TRUE(v.is_array()) << formula;
+    ASSERT_EQ(v.as_array_rows(), row.rows) << formula;
+    ASSERT_EQ(v.as_array_cols(), row.cols) << formula;
+    ASSERT_TRUE(v.as_array_cells()[0].is_number() && v.as_array_cells()[1].is_number()) << formula;
+    EXPECT_EQ(v.as_array_cells()[0].as_number(), row.first) << formula;
+    EXPECT_EQ(v.as_array_cells()[1].as_number(), row.second) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

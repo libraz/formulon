@@ -585,9 +585,8 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
   };
 
   // Evaluate if_not_found at most once, and only after the first true miss.
-  // For array-valued lookup_value, an array fallback is not a scalar lane:
-  // Excel returns #VALUE! for every miss rather than nesting or aligning that
-  // array in the result. Scalar lookup_value retains its existing behavior.
+  // A missed lane of an array lookup_value takes the top-left element of an
+  // array fallback; a scalar lookup_value returns the array whole.
   std::optional<Value> fallback;
   const auto value_for_miss = [&](bool array_lane) -> Value {
     if (!fallback.has_value()) {
@@ -598,11 +597,11 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
         fallback = Value::error(ErrorCode::NA);
       }
     }
-    // A lane takes a fallback value only: a reference (of a blank, a number, text) or an array is #VALUE!.
-    if (array_lane && (fallback->is_ref() || fallback->is_array())) {
+    // A lane takes a fallback value only: a reference (of a blank, a number, text) is #VALUE!.
+    if (array_lane && fallback->is_ref()) {
       return Value::error(ErrorCode::Value);
     }
-    return *fallback;
+    return array_lane && fallback->is_array() ? fallback->as_array()->cells[0] : *fallback;
   };
 
   const auto first_cell_of_slice = [&](std::size_t offset) -> Value {
