@@ -14,9 +14,11 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/protection_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xlsb/workbook_props_records.h"
 #include "io/xlsb/writer.h"
 #include "io/xml_escape.h"
 #include "io/zip_reader.h"
@@ -839,6 +841,60 @@ TEST(FileVersionIo, XlsbNonZeroGuidIsSkippedAndCounted) {
 
 TEST(FileVersionIo, XlsbLoneSurrogateStringIsSkippedAndCounted) {
   ExpectPatchedFileVersionIsSkippedAndCounted(/*lone_surrogate=*/true);
+}
+
+// An undecodable record is dropped from the load and counted once per record kind.
+void ExpectPatchedRecordIsSkippedAndCounted(const Bytes& source, std::uint16_t type, bool append) {
+  const auto baseline = xlsb::read_xlsb(SpanOf(source));
+  ASSERT_TRUE(static_cast<bool>(baseline)) << (baseline ? "" : baseline.error().message);
+  std::vector<RecordData> records = WorkbookRecords(source);
+  std::size_t patched = 0;
+  for (RecordData& record : records) {
+    if (record.type != type) {
+      continue;
+    }
+    if (append) {
+      record.payload.push_back(0U);
+    } else {
+      record.payload.resize(4U);
+    }
+    ++patched;
+  }
+  ASSERT_GE(patched, 1U);
+  if (patched == 1U) {
+    // A second copy of the same undecodable record must not count again.
+    const auto at =
+        std::find_if(records.begin(), records.end(), [type](const RecordData& record) { return record.type == type; });
+    const RecordData copy = *at;
+    records.insert(at, copy);
+  }
+  auto read = xlsb::read_xlsb(SpanOf(RepackWorkbookRecords(source, records)));
+  ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_EQ(read.value().skipped_feature_count, baseline.value().skipped_feature_count + 1U);
+}
+
+TEST(CalcPropIo, XlsbUndecodableCalcPropIsSkippedAndCounted) {
+  ExpectPatchedRecordIsSkippedAndCounted(ReadFixture(kUdfCallsXlsb), kBrtCalcProp, /*append=*/false);
+}
+
+TEST(CalcPropIo, XlsbUndecodableBookViewIsSkippedAndCounted) {
+  ExpectPatchedRecordIsSkippedAndCounted(ReadFixture(kUdfCallsXlsb), xlsb::kBrtBookView, /*append=*/false);
+}
+
+TEST(CalcPropIo, XlsbUndecodableBookProtectionIsSkippedAndCounted) {
+  Workbook workbook = Workbook::create();
+  workbook.set_workbook_protection_xml("<workbookProtection lockStructure=\"1\"/>");
+  const Bytes source = SaveXlsb(workbook);
+  ExpectPatchedRecordIsSkippedAndCounted(source, xlsb::kBrtBookProtection, /*append=*/true);
+  std::vector<RecordData> records = WorkbookRecords(source);
+  for (RecordData& record : records) {
+    if (record.type == xlsb::kBrtBookProtection) {
+      record.payload.push_back(0U);
+    }
+  }
+  auto read = xlsb::read_xlsb(SpanOf(RepackWorkbookRecords(source, records)));
+  ASSERT_TRUE(static_cast<bool>(read)) << (read ? "" : read.error().message);
+  EXPECT_TRUE(read.value().workbook.workbook_protection_xml().empty());
 }
 
 // BrtCalcProp's iteration count is a u32 that Excel runs verbatim; none of these is folded into 1..32767.

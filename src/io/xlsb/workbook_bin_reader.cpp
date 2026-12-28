@@ -71,6 +71,17 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
   ByteSpan protection_iso{};
   bool file_version_seen = false;
   bool file_version_not_decoded = false;
+  // Each undecodable kind is dropped from the load and reported once.
+  bool book_view_not_decoded = false;
+  bool calc_prop_not_decoded = false;
+  bool book_protection_not_decoded = false;
+  const auto report_once = [&info](bool& reported, const char* event) {
+    if (!reported) {
+      ++info.skipped_feature_count;
+      StructuredLog(event).warn();
+    }
+    reported = true;
+  };
   CalcFeaturesState calc_features = CalcFeaturesState::kNone;
   std::vector<std::string> calc_feature_names;
   ByteSpan cursor{body.data(), body.size()};
@@ -126,14 +137,14 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
     if (rec.type == kBrtBookView) {
       // BrtBookView ([MS-XLSB] 2.4.313): one `<workbookView>` each.
       if (!decode_book_view(rec.payload, book_views)) {
-        StructuredLog("xlsb.book_view.not_decoded").warn();
+        report_once(book_view_not_decoded, "xlsb.book_view.not_decoded");
       }
       continue;
     }
     if (rec.type == kBrtCalcProp) {
       info.has_calc_props = decode_calc_prop(rec.payload, info.calc_props);
       if (!info.has_calc_props) {
-        StructuredLog("xlsb.calc_prop.not_decoded").warn();
+        report_once(calc_prop_not_decoded, "xlsb.calc_prop.not_decoded");
       }
       continue;
     }
@@ -151,7 +162,7 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
     if (rec.type == kBrtBookProtection) {
       if (!decode_book_protection(rec.payload, protection_iso, info.protection_xml)) {
         info.protection_xml.clear();
-        StructuredLog("xlsb.book_protection.not_decoded").warn();
+        report_once(book_protection_not_decoded, "xlsb.book_protection.not_decoded");
       }
       continue;
     }
