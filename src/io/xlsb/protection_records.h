@@ -79,8 +79,9 @@ bool decode_book_protection(ByteSpan payload, ByteSpan iso, std::string& xml);
 
 /// Emits BrtBookProtectionIso (when a modern hash is set) and
 /// BrtBookProtection for a `<workbookProtection>` element; nothing for an
-/// element with no protection. Returns false when a legacy verifier sits
-/// beside a modern hash: the 534 record after an Iso record must carry zero
+/// element with no protection. Returns false when an attribute has no record
+/// field (a password character set), or when a legacy verifier sits beside a
+/// modern hash: the 534 record after an Iso record must carry zero
 /// verifiers, so the legacy one is left out. Fails on a hash, salt or
 /// password the records cannot carry.
 Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const std::string& xml);

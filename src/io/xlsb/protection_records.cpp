@@ -354,6 +354,29 @@ bool decode_book_protection(ByteSpan payload, ByteSpan iso, std::string& xml) {
   return true;
 }
 
+namespace {
+
+// The `<workbookProtection>` attributes the two records carry; the password character sets have no field.
+constexpr std::array<std::string_view, 13> kBookProtectionAttrs = {
+    "workbookPassword",       "revisionsPassword",  "lockStructure",      "lockWindows",        "lockRevision",
+    "revisionsAlgorithmName", "revisionsHashValue", "revisionsSaltValue", "revisionsSpinCount", "workbookAlgorithmName",
+    "workbookHashValue",      "workbookSaltValue",  "workbookSpinCount",
+};
+
+bool CarriesEveryAttribute(const pugi::xml_node& element) {
+  for (const pugi::xml_attribute& attr : element.attributes()) {
+    const std::string_view name = attr.name();
+    const bool declaration = name == "xmlns" || name.substr(0, 6) == "xmlns:";
+    if (!declaration &&
+        std::find(kBookProtectionAttrs.begin(), kBookProtectionAttrs.end(), name) == kBookProtectionAttrs.end()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
 Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const std::string& xml) {
   if (xml.empty()) {
     return true;
@@ -376,7 +399,7 @@ Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const
   flags |= prot.lock_windows ? kLockWindows : 0U;
   flags |= prot.lock_revision ? kLockRevision : 0U;
   const bool has_iso = !prot.workbook_algorithm_name.empty() || !prot.revisions_algorithm_name.empty();
-  bool carried = true;
+  bool carried = CarriesEveryAttribute(doc.child("workbookProtection"));
   if (has_iso) {
     std::vector<std::uint8_t> iso;
     emit_u32(iso, prot.workbook_spin_count);
@@ -389,7 +412,7 @@ Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const
     }
     emit_record(dst, kBrtBookProtectionIso, iso);
     // BrtBookProtection after the Iso record must carry zero verifiers.
-    carried = book_pwd == 0U && rev_pwd == 0U;
+    carried = carried && book_pwd == 0U && rev_pwd == 0U;
     book_pwd = 0U;
     rev_pwd = 0U;
   }

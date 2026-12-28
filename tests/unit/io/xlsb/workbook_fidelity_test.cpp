@@ -394,6 +394,23 @@ TEST(XlsbWorkbookFidelity, LegacyVerifierBesideModernHashIsReported) {
   EXPECT_EQ(book[0], (std::vector<std::uint8_t>{0x00, 0x00, 0x00, 0x00, 0x01, 0x00}));
 }
 
+// A password character set has no record field: the lock and verifier are written and the drop is reported.
+TEST(XlsbWorkbookFidelity, WorkbookProtectionCharacterSetIsReported) {
+  Workbook wb = Workbook::create();
+  std::uint32_t baseline = 99U;
+  ToXlsb(wb, &baseline);
+  for (const char* xml :
+       {"<workbookProtection workbookPassword=\"CC1A\" workbookPasswordCharacterSet=\"1\" lockStructure=\"1\"/>",
+        "<workbookProtection revisionsPassword=\"CC4B\" revisionsPasswordCharacterSet=\"1\" lockRevision=\"1\"/>"}) {
+    SCOPED_TRACE(xml);
+    wb.set_workbook_protection_xml(xml);
+    std::uint32_t deferred = 0U;
+    const std::vector<std::uint8_t> saved = ToXlsb(wb, &deferred);
+    EXPECT_EQ(deferred, baseline + 1U);
+    EXPECT_EQ(WorkbookRecords(saved, 534U).size(), 1U);
+  }
+}
+
 TEST(XlsbWorkbookFidelity, DefinedNameHiddenFlagAndCommentSurviveBothPaths) {
   Workbook wb = Workbook::create();
   // Declared in the order xlsb records them, so both paths compare by index.
