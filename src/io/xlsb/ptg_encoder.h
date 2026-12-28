@@ -363,6 +363,8 @@ class Encoder {
   PtgEvaluation evaluation_;
   /// A rule or validation formula: LET's bindings and body evaluate as an array (`emit_let`).
   const bool lets_as_array_;
+  /// A data-validation formula: a reference's class follows its slot, a list's source included.
+  const bool validation_;
   /// A conditional-format or custom-validation formula: a token outside a
   /// reference-class slot is array class where its slot evaluates as an
   /// array (`Slot::array`) and value class elsewhere.

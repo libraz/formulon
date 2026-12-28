@@ -78,6 +78,7 @@ Encoder::Encoder(const parser::AstNode& root, const std::vector<std::string>& sh
       base_(base),
       evaluation_(evaluation == PtgEvaluation::kValidation ? PtgEvaluation::kLegacy : evaluation),
       lets_as_array_(evaluation == PtgEvaluation::kConditionalFormat || evaluation == PtgEvaluation::kValidation),
+      validation_(evaluation == PtgEvaluation::kValidation),
       rule_(lets_as_array_ && root_class == PtgRootClass::kValue),
       offset_whole_axes_(evaluation == PtgEvaluation::kLegacy || evaluation == PtgEvaluation::kValidation ||
                          evaluation == PtgEvaluation::kConditionalFormat),
@@ -159,14 +160,16 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
   const FlagScope scope(
       in_array_operand_,
       rule_ ? slot.array : in_array_operand_ || (non_value_parameter && evaluation_ == PtgEvaluation::kLegacyArray));
-  // A reference's class follows its slot in a cell formula and a defined
-  // name's body; other formulas without a value root keep reference class.
+  // A reference's class follows its slot in a cell formula, a defined name's
+  // body and a validation formula, a list's source included; a sparkline's
+  // references keep reference class.
   auto cls = [&](bool area) -> std::uint8_t {
     if (promote) {
       return kPtgValueClass;
     }
-    const std::uint8_t c =
-        promote_root_ || name_body_ ? SlotClass(slot, area || MarkedAsArea(slot), evaluation_) : kPtgReferenceClass;
+    const std::uint8_t c = promote_root_ || name_body_ || validation_
+                               ? SlotClass(slot, area || MarkedAsArea(slot), evaluation_)
+                               : kPtgReferenceClass;
     if (rule_ && c != kPtgReferenceClass) {
       return slot.array ? kPtgArrayClass : kPtgValueClass;
     }

@@ -1154,7 +1154,8 @@ TEST(XlsbFeatureRecords, ValidationLetTokensMatchExcel) {
   }
 }
 
-// A list validation's source is a reference: a call at its root, LET included, takes reference class.
+// A list validation's source is a reference: a call at its root, LET included, takes reference class. Below the
+// root a reference takes its slot's class (`ABS(A2)` value class, as Mac Excel 365 writes it).
 TEST(XlsbFeatureRecords, ListValidationRootTakesReferenceClass) {
   const std::pair<const char*, const char*> kRows[] = {
       {"A2:B2", "2d0000000000000000fcfffdff"},
@@ -1166,6 +1167,7 @@ TEST(XlsbFeatureRecords, ListValidationRootTakesReferenceClass) {
       {"$A$2:$B$2", "25010000000100000000000100"},
       // OFFSET's volatile mark is compared by kind alone: its data bytes are not a fixed value.
       {"OFFSET(A2,0,0,1,2)", "2c00000000fcff1e00001e00001e01001e020022054e00"},
+      {"INDEX(A2:B2,ABS(A2))", "2d0000000000000000fcfffdff4c00000000fcff41180022021d00"},
   };
   for (const auto& [formula, tokens] : kRows) {
     SCOPED_TRACE(formula);
