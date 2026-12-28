@@ -957,3 +957,31 @@ TEST(FormulonCApiStyles, AddFontWithoutFamilyOrCharsetIsCompletedAtCreation) {
     EXPECT_EQ(read.charset, 5);
   }
 }
+
+TEST(FormulonCApiStyles, FontFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t before = 0;
+  ASSERT_EQ(fm_workbook_get_font_count(wb.handle, &before), 0);
+  std::uint32_t index = 0;
+
+  fm_font_t bold = MakeArial();
+  bold.bold = 2;  // applies without `has_bold`, so it is checked without it
+  EXPECT_EQ(fm_workbook_add_font(wb.handle, &bold, &index), FM_STATUS_INVALID_ARGUMENT);
+  fm_font_t presence = MakeArial();
+  presence.has_extend = 2;
+  EXPECT_EQ(fm_workbook_add_font(wb.handle, &presence, &index), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_set_font(wb.handle, 0, &presence), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_set_default_font(wb.handle, &bold), FM_STATUS_INVALID_ARGUMENT);
+
+  std::size_t after = 0;
+  ASSERT_EQ(fm_workbook_get_font_count(wb.handle, &after), 0);
+  EXPECT_EQ(after, before);
+  fm_font_t normal{};
+  ASSERT_EQ(fm_workbook_get_font_at(wb.handle, 0, &normal), 0);
+  EXPECT_EQ(normal.bold, 0);
+
+  bold.bold = 1;
+  bold.has_bold = 1;
+  EXPECT_EQ(fm_workbook_add_font(wb.handle, &bold, &index), 0) << fm_get_last_error_message();
+}

@@ -23,6 +23,7 @@
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
@@ -233,6 +234,9 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
     }
     if (in.size == 0U) {
       return invalid_argument((member_path(at, "size") + " must be at least 1").c_str(), context);
+    }
+    if (auto rc = check_flag(in.has_dxf_index, member_path(at, "has_dxf_index").c_str()); rc != 0) {
+      return rc;
     }
     if (in.has_dxf_index != 0) {
       const std::string field = member_path(at, "dxf_index");

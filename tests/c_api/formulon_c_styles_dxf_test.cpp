@@ -468,3 +468,34 @@ TEST(FormulonCApiStyles, SetDxfOverwritesTheSlotInPlace) {
 
   EXPECT_EQ(fm_workbook_set_dxf(wb.handle, 1U, &replacement), FM_STATUS_INDEX_OUT_OF_RANGE);
 }
+
+TEST(FormulonCApiStyles, DxfFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t index = 0;
+
+  constexpr std::int32_t fm_dxf_t::*kPresence[] = {&fm_dxf_t::has_font, &fm_dxf_t::has_fill, &fm_dxf_t::has_border,
+                                                   &fm_dxf_t::has_alignment, &fm_dxf_t::has_protection};
+  for (const auto presence : kPresence) {
+    fm_dxf_t bad{};
+    bad.*presence = 2;
+    EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &bad, &index), FM_STATUS_INVALID_ARGUMENT);
+  }
+  fm_dxf_t dxf{};
+  dxf.has_font = 1;
+  dxf.font.bold = 2;
+  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &index), FM_STATUS_INVALID_ARGUMENT);
+  dxf.font.bold = 1;
+  dxf.has_protection = 1;
+  dxf.protection.has_hidden = 1;
+  dxf.protection.hidden = 2;
+  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &index), FM_STATUS_INVALID_ARGUMENT);
+  std::size_t count = 1;
+  ASSERT_EQ(fm_workbook_get_dxf_count(wb.handle, &count), 0);
+  EXPECT_EQ(count, 0U);
+
+  dxf.protection.hidden = 1;
+  dxf.alignment.wrap_text = 7;  // under `has_alignment` 0
+  dxf.fill.has_gradient = 7;    // under `has_fill` 0
+  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &index), 0) << fm_get_last_error_message();
+}

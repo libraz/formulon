@@ -7780,40 +7780,40 @@ typedef enum {
  * equals the default. The fields follow `fm_alignment_patch_t`.
  */
 typedef struct {
-  /** 1 when the horizontal alignment is stated; 0 means the attribute is omitted. */
+  /** `1` when `horizontal` is set, else `0` (the attribute is omitted). */
   int32_t has_horizontal;
   /** The horizontal alignment, an `fm_horizontal_align_t`. */
   int32_t horizontal;
-  /** 1 when the vertical alignment is stated; 0 means the attribute is omitted (bottom). */
+  /** `1` when `vertical` is set, else `0` (the attribute is omitted, which is bottom). */
   int32_t has_vertical;
   /** The vertical alignment, an `fm_vertical_align_t`. */
   int32_t vertical;
-  /** 1 when the wrap-text flag is stated; 0 means the attribute is omitted. */
+  /** `1` when `wrap_text` is set, else `0` (the attribute is omitted). */
   int32_t has_wrap_text;
-  /** Whether text wraps within the cell. */
+  /** Whether text wraps within the cell, `0` or `1`. */
   int32_t wrap_text;
-  /** 1 when the shrink-to-fit flag is stated; 0 means the attribute is omitted. */
+  /** `1` when `shrink_to_fit` is set, else `0` (the attribute is omitted). */
   int32_t has_shrink_to_fit;
-  /** Whether text shrinks to fit the cell width. */
+  /** Whether text shrinks to fit the cell width, `0` or `1`. */
   int32_t shrink_to_fit;
-  /** 1 when the indent is stated; 0 means the attribute is omitted. */
+  /** `1` when `indent` is set, else `0` (the attribute is omitted). */
   int32_t has_indent;
   /** The indent level, 0 to 255. */
   int32_t indent;
-  /** 1 when the text rotation is stated; 0 means the attribute is omitted. */
+  /** `1` when `text_rotation` is set, else `0` (the attribute is omitted). */
   int32_t has_text_rotation;
   /** The text rotation in degrees, 0 to 180, or 255 for vertical text. A file can store 181 to 254, which
    *  `fm_workbook_set_cell_xf` and `fm_workbook_set_cell_style_xf` take back when it equals the replaced record's. */
   int32_t text_rotation;
-  /** 1 when the reading order is stated; 0 means the attribute is omitted. */
+  /** `1` when `reading_order` is set, else `0` (the attribute is omitted). */
   int32_t has_reading_order;
   /** The text reading order, an `fm_reading_order_t`. */
   int32_t reading_order;
-  /** 1 when the justify-last-line flag is stated; 0 means the attribute is omitted. */
+  /** `1` when `justify_last_line` is set, else `0` (the attribute is omitted). */
   int32_t has_justify_last_line;
-  /** Whether the last line is justified; effective with distributed horizontal alignment. */
+  /** Whether the last line is justified, `0` or `1`; effective with distributed horizontal alignment. */
   int32_t justify_last_line;
-  /** 1 when the relative indent is stated; 0 means the attribute is omitted. */
+  /** `1` when `relative_indent` is set, else `0` (the attribute is omitted). */
   int32_t has_relative_indent;
   /** The signed indent relative to the parent style. */
   int32_t relative_indent;
@@ -7829,13 +7829,13 @@ typedef struct {
  * `fm_cell_protection_patch_t`.
  */
 typedef struct {
-  /** 1 when `locked` is stated; 0 means the attribute is omitted. */
+  /** `1` when `locked` is set, else `0` (the attribute is omitted). */
   int32_t has_locked;
-  /** Whether cells are locked once the sheet is protected. */
+  /** Whether cells are locked once the sheet is protected, `0` or `1`. */
   int32_t locked;
-  /** 1 when `hidden` is stated; 0 means the attribute is omitted. */
+  /** `1` when `hidden` is set, else `0` (the attribute is omitted). */
   int32_t has_hidden;
-  /** Whether the formula is hidden once the sheet is protected. */
+  /** Whether the formula is hidden once the sheet is protected, `0` or `1`. */
   int32_t hidden;
 } fm_cell_protection_t;
 
@@ -7881,7 +7881,7 @@ typedef struct {
   uint32_t num_fmt_id;
   /** Index into `<cellStyleXfs>` of the named style this format inherits from. */
   uint32_t style_xf_index;
-  /** 1 when the record has an `<alignment>` child, even an empty one; 0 means the child is omitted. */
+  /** `1` when `alignment` is set, even an empty one, else `0` (no `<alignment>` child). */
   int32_t has_alignment;
   /** The `<alignment>` child; read only when `has_alignment` is 1. */
   fm_alignment_t alignment;
@@ -7897,9 +7897,9 @@ typedef struct {
   int32_t apply_alignment; /* fm_tristate_t */
   /** Whether the record applies its protection, as the record doc describes. */
   int32_t apply_protection; /* fm_tristate_t */
-  /** Whether the cell text carries a leading apostrophe that marks it as text. */
+  /** Whether the cell text carries a leading apostrophe that marks it as text, `0` or `1`. */
   int32_t quote_prefix;
-  /** 1 when the record has a `<protection>` child, even an empty one; 0 means the child is omitted. */
+  /** `1` when `protection` is set, even an empty one, else `0` (no `<protection>` child). */
   int32_t has_protection;
   /** The `<protection>` child; read only when `has_protection` is 1. */
   fm_cell_protection_t protection;
@@ -7976,41 +7976,47 @@ typedef struct {
   /** The font size in points, 1 to 409. Read only when `has_size_pt` is 1; a cell font without one takes the Normal
    *  style's size. */
   double size_pt;
-  /** Whether the font is bold. Read only when `has_bold` is 1. */
+  /** Whether the font is bold, `0` or `1`. A `1` applies whether or not `has_bold` is `1`; an explicit off needs it. */
   int32_t bold;
-  /** Whether the font is italic. Read only when `has_italic` is 1. */
+  /** Whether the font is italic, `0` or `1`. A `1` applies whether or not `has_italic` is `1`; an explicit off needs
+   *  it. */
   int32_t italic;
-  /** Whether the text is struck through. Read only when `has_strike` is 1. */
+  /** Whether the text is struck through, `0` or `1`. A `1` applies whether or not `has_strike` is `1`; an explicit
+   *  off needs it. */
   int32_t strike;
-  /** 1 when the font has a `<b>` element, so `bold` is read; 0 means the element is absent. */
+  /** `1` when `bold` is set (the font has a `<b>` element), else `0`. */
   int32_t has_bold;
-  /** 1 when the font has a `<i>` element, so `italic` is read; 0 means the element is absent. */
+  /** `1` when `italic` is set (the font has a `<i>` element), else `0`. */
   int32_t has_italic;
-  /** 1 when the font has a `<strike>` element, so `strike` is read; 0 means the element is absent. */
+  /** `1` when `strike` is set (the font has a `<strike>` element), else `0`. */
   int32_t has_strike;
-  /** 1 when the font has a `<family>` element, so `family` is read; 0 means the element is absent. A stated
-   *  family of 0 is absent too and reads back as 0 here. */
+  /** `1` when `family` is set, else `0` (no `<family>` element). A stated family of 0 is absent too and reads back
+   *  as `0` here. */
   int32_t has_family;
-  /** 1 when the font has a `<charset>` element, so `charset` is read; 0 means the element is absent. A stated
-   *  charset of 0 is absent too and reads back as 0 here. */
+  /** `1` when `charset` is set, else `0` (no `<charset>` element). A stated charset of 0 is absent too and reads
+   *  back as `0` here. */
   int32_t has_charset;
-  /** 1 when the font has a `<sz>` element, so `size_pt` is read; 0 means the element is absent. */
+  /** `1` when `size_pt` is set, else `0` (no `<sz>` element). */
   int32_t has_size_pt;
-  /** Whether the glyphs are drawn as outlines. Read only when `has_outline` is 1. */
+  /** Whether the glyphs are drawn as outlines, `0` or `1`. A `1` applies whether or not `has_outline` is `1`; an
+   *  explicit off needs it. */
   int32_t outline;
-  /** Whether the glyphs carry a shadow. Read only when `has_shadow` is 1. */
+  /** Whether the glyphs carry a shadow, `0` or `1`. A `1` applies whether or not `has_shadow` is `1`; an explicit
+   *  off needs it. */
   int32_t shadow;
-  /** Whether the glyphs are condensed. Read only when `has_condense` is 1. */
+  /** Whether the glyphs are condensed, `0` or `1`. A `1` applies whether or not `has_condense` is `1`; an explicit
+   *  off needs it. */
   int32_t condense;
-  /** Whether the glyphs are extended. Read only when `has_extend` is 1. */
+  /** Whether the glyphs are extended, `0` or `1`. A `1` applies whether or not `has_extend` is `1`; an explicit off
+   *  needs it. */
   int32_t extend;
-  /** 1 when the font has a `<outline>` element, so `outline` is read; 0 means the element is absent. */
+  /** `1` when `outline` is set (the font has a `<outline>` element), else `0`. */
   int32_t has_outline;
-  /** 1 when the font has a `<shadow>` element, so `shadow` is read; 0 means the element is absent. */
+  /** `1` when `shadow` is set (the font has a `<shadow>` element), else `0`. */
   int32_t has_shadow;
-  /** 1 when the font has a `<condense>` element, so `condense` is read; 0 means the element is absent. */
+  /** `1` when `condense` is set (the font has a `<condense>` element), else `0`. */
   int32_t has_condense;
-  /** 1 when the font has a `<extend>` element, so `extend` is read; 0 means the element is absent. */
+  /** `1` when `extend` is set (the font has a `<extend>` element), else `0`. */
   int32_t has_extend;
   /** The underline style. */
   int32_t underline;
@@ -8076,7 +8082,8 @@ typedef struct {
   fm_color_t foreground;
   /** The pattern's `<bgColor>`; the none kind when the element is absent. */
   fm_color_t background;
-  /** 1 when the record is a `<gradientFill>`, in which case the pattern fields are ignored; 0 means a pattern fill. */
+  /** `1` when the record is a `<gradientFill>`, in which case the pattern fields are ignored, else `0` (a pattern
+   *  fill). */
   int32_t has_gradient;
   /** Whether the gradient is linear or path; read only when `has_gradient` is 1. */
   int32_t gradient_type;
@@ -8153,9 +8160,9 @@ typedef struct {
   fm_border_side_t bottom;
   /** The line drawn diagonally; `diagonal_up` and `diagonal_down` choose its directions. */
   fm_border_side_t diagonal;
-  /** Whether the diagonal runs from bottom left to top right. */
+  /** Whether the diagonal runs from bottom left to top right, `0` or `1`. */
   int32_t diagonal_up;
-  /** Whether the diagonal runs from top left to bottom right. */
+  /** Whether the diagonal runs from top left to bottom right, `0` or `1`. */
   int32_t diagonal_down;
 } fm_border_t;
 
@@ -8171,15 +8178,15 @@ typedef struct {
  * `<protection>` attribute that is not a boolean reads as omitted.
  */
 typedef struct {
-  /** 1 when the format sets a font; 0 means it does not. */
+  /** `1` when `font` is set, else `0`. */
   int32_t has_font;
   /** The font part; read only when `has_font` is 1. */
   fm_font_t font;
-  /** 1 when the format sets a fill; 0 means it does not. */
+  /** `1` when `fill` is set, else `0`. */
   int32_t has_fill;
   /** The fill part; read only when `has_fill` is 1. */
   fm_fill_t fill;
-  /** 1 when the format sets a border; 0 means it does not. */
+  /** `1` when `border` is set, else `0`. */
   int32_t has_border;
   /** The border part; read only when `has_border` is 1. */
   fm_border_t border;
@@ -8188,11 +8195,11 @@ typedef struct {
    *  none, and an empty string on input is the same state. The format's id is
    *  assigned on save. */
   const char* number_format;
-  /** 1 when the format sets an `<alignment>` child, even an empty one; 0 means it does not. */
+  /** `1` when `alignment` is set, even an empty one, else `0`. */
   int32_t has_alignment;
   /** The alignment part; read only when `has_alignment` is 1. */
   fm_alignment_t alignment;
-  /** 1 when the format sets a `<protection>` child, even an empty one; 0 means it does not. */
+  /** `1` when `protection` is set, even an empty one, else `0`. */
   int32_t has_protection;
   /** The protection part; read only when `has_protection` is 1. */
   fm_cell_protection_t protection;
@@ -14307,31 +14314,31 @@ typedef struct {
   double size_pt;
   /** Operation on `bold`. */
   fm_patch_op_t bold_op;
-  /** Non-zero sets bold on; zero sets it explicitly off. */
+  /** Whether bold is on, `0` or `1`; `0` sets it explicitly off. */
   int32_t bold;
   /** Operation on `italic`. */
   fm_patch_op_t italic_op;
-  /** Non-zero sets italic on; zero sets it explicitly off. */
+  /** Whether italic is on, `0` or `1`; `0` sets it explicitly off. */
   int32_t italic;
   /** Operation on `strike`. */
   fm_patch_op_t strike_op;
-  /** Non-zero sets strike-through on; zero sets it explicitly off. */
+  /** Whether strike-through is on, `0` or `1`; `0` sets it explicitly off. */
   int32_t strike;
   /** Operation on `outline`. */
   fm_patch_op_t outline_op;
-  /** Non-zero draws the glyphs as outlines; zero sets it explicitly off. */
+  /** Whether the glyphs are drawn as outlines, `0` or `1`; `0` sets it explicitly off. */
   int32_t outline;
   /** Operation on `shadow`. */
   fm_patch_op_t shadow_op;
-  /** Non-zero gives the glyphs a shadow; zero sets it explicitly off. */
+  /** Whether the glyphs carry a shadow, `0` or `1`; `0` sets it explicitly off. */
   int32_t shadow;
   /** Operation on `condense`. */
   fm_patch_op_t condense_op;
-  /** Non-zero condenses the glyphs; zero sets it explicitly off. */
+  /** Whether the glyphs are condensed, `0` or `1`; `0` sets it explicitly off. */
   int32_t condense;
   /** Operation on `extend`. */
   fm_patch_op_t extend_op;
-  /** Non-zero extends the glyphs; zero sets it explicitly off. */
+  /** Whether the glyphs are extended, `0` or `1`; `0` sets it explicitly off. */
   int32_t extend;
   /** Operation on `underline`; it cannot be cleared. */
   fm_patch_op_t underline_op;
@@ -14426,11 +14433,11 @@ typedef struct {
   fm_border_side_patch_t diagonal;
   /** Operation on `diagonal_up`. */
   fm_patch_op_t diagonal_up_op;
-  /** Non-zero draws the diagonal from bottom left to top right. */
+  /** Whether the diagonal runs from bottom left to top right, `0` or `1`. */
   int32_t diagonal_up;
   /** Operation on `diagonal_down`. */
   fm_patch_op_t diagonal_down_op;
-  /** Non-zero draws the diagonal from top left to bottom right. */
+  /** Whether the diagonal runs from top left to bottom right, `0` or `1`. */
   int32_t diagonal_down;
 } fm_border_patch_t;
 
@@ -14455,11 +14462,11 @@ typedef struct {
   int32_t vertical;
   /** Operation on `wrap_text`. */
   fm_patch_op_t wrap_text_op;
-  /** Non-zero wraps text within the cell. */
+  /** Whether text wraps within the cell, `0` or `1`. */
   int32_t wrap_text;
   /** Operation on `shrink_to_fit`. */
   fm_patch_op_t shrink_to_fit_op;
-  /** Non-zero shrinks text to fit the cell width. */
+  /** Whether text shrinks to fit the cell width, `0` or `1`. */
   int32_t shrink_to_fit;
   /** Operation on `indent`. */
   fm_patch_op_t indent_op;
@@ -14477,7 +14484,7 @@ typedef struct {
   int32_t reading_order;
   /** Operation on `justify_last_line`. */
   fm_patch_op_t justify_last_line_op;
-  /** Non-zero justifies the last line. */
+  /** Whether the last line is justified, `0` or `1`. */
   int32_t justify_last_line;
   /** Operation on `relative_indent`. */
   fm_patch_op_t relative_indent_op;
@@ -14499,11 +14506,11 @@ typedef struct {
 typedef struct {
   /** Operation on `locked`. */
   fm_patch_op_t locked_op;
-  /** Non-zero locks the cell once the sheet is protected. */
+  /** Whether the cell is locked once the sheet is protected, `0` or `1`. */
   int32_t locked;
   /** Operation on `hidden`. */
   fm_patch_op_t hidden_op;
-  /** Non-zero hides the formula once the sheet is protected. */
+  /** Whether the formula is hidden once the sheet is protected, `0` or `1`. */
   int32_t hidden;
 } fm_cell_protection_patch_t;
 
@@ -14570,8 +14577,8 @@ typedef struct {
  * Validation runs before any write and a failure changes nothing. A value
  * outside its table (an enum, `size_pt` outside 1..409 or not finite, `charset`
  * outside 0..255, `indent` outside 0..255, `text_rotation` outside 0..180 and not 255)
- * and `number_format` `""` are `FM_STATUS_INVALID_ARGUMENT`; so are a non-finite gradient angle, edge or stop
- * position, reported under `fill` (for example
+ * and `number_format` `""` are `FM_STATUS_INVALID_ARGUMENT`; so are a flag set to other than `0` or `1`, and a
+ * non-finite gradient angle, edge or stop position, reported under `fill` (for example
  * `fill.gradient_angle_deg`; a non-finite number is accepted when it restates the value every cell of the range
  * holds, as a loaded file's can); so is `CLEAR` on a field
  * that cannot be cleared. A `NULL` `gradient_stops` with a non-zero count (reported under `fill`) and `SET` of a
@@ -14665,16 +14672,16 @@ typedef struct {
   /** Index into the `<cellStyleXfs>` table of the format the style applies, queryable via
    *  `fm_workbook_get_cell_style_xf_count` / `fm_workbook_get_cell_style_xf_at`. */
   uint32_t style_xf_index;
-  /** 1 when the style is a built-in one, so `builtin_id` is read; 0 means a custom style. */
+  /** `1` when `builtin_id` is set (a built-in style), else `0` (a custom style). */
   int32_t has_builtin_id;
   /** The built-in style ordinal (0..53, or a higher one a file stores). Read only when `has_builtin_id` is 1. */
   int32_t builtin_id;
   /** The outline level (0..6) of the RowLevel_n / ColLevel_n styles; 0 for other styles, unless a file stores
    *  another. */
   int32_t outline_level;
-  /** Whether the style is hidden from the style gallery. */
+  /** Whether the style is hidden from the style gallery, `0` or `1`. */
   int32_t hidden;
-  /** Whether this is a built-in style the workbook has changed; `fm_workbook_set_cell_style_xf`
+  /** Whether this is a built-in style the workbook has changed, `0` or `1`; `fm_workbook_set_cell_style_xf`
    *  sets it on every built-in style naming the edited slot. */
   int32_t custom_builtin;
 } fm_cell_style_t;
@@ -14908,7 +14915,7 @@ FM_API fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_
  *        styles table, deduplicating against existing entries.
  *
  * Unlike `<xf>`, a dxf carries inline optional style fragments. Only
- * fields whose `has_*` flag is non-zero are copied. A non-`NULL`
+ * fields whose `has_*` flag is `1` are copied. A non-`NULL`
  * `number_format` is registered as `fm_workbook_add_number_format` does and
  * becomes the dxf's `<numFmt>`; `NULL` stores none. A code a file holds with a
  * character Excel narrows on entry but keeps on open reads back as stored, and
@@ -14924,7 +14931,8 @@ FM_API fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
  *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
  *           present alignment states a value outside its range, or `number_format` is a new code Excel
- *           refuses (`fm_workbook_add_number_format` step 3);
+ *           refuses (`fm_workbook_add_number_format` step 3), or a `has_*`
+ *           part flag or a flag of a present part is not `0` or `1`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) also when the present fill's gradient angle, edge or stop position is
  *           not finite (unless it restates the value the record holds, a loaded file's), or its `gradient_stops` is
  *           `NULL` with a non-zero count;
@@ -14947,7 +14955,8 @@ FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the present font states a `size_pt` outside
  *           `1..409` or not finite, an enum field outside its table, or a `charset` outside `0..255`, or the
  *           present alignment states a value outside its range, or `number_format` is a new code Excel
- *           refuses (`fm_workbook_add_number_format` step 3);
+ *           refuses (`fm_workbook_add_number_format` step 3), or a `has_*`
+ *           part flag or a flag of a present part is not `0` or `1`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) also when the present fill's gradient angle, edge or stop position is
  *           not finite (unless it restates the value the record holds, a loaded file's), or its `gradient_stops` is
  *           `NULL` with a non-zero count;
@@ -15003,7 +15012,7 @@ typedef struct {
   int32_t type;
   /** The stripe band size in rows or columns, at least 1; 1 for a region that is not a stripe. */
   uint32_t size;
-  /** 1 when `dxf_index` is set; 0 means the region is listed without formatting. */
+  /** `1` when `dxf_index` is set, else `0` (the region is listed without formatting). */
   int32_t has_dxf_index;
   /** Index of the differential format applied to the region; read only when `has_dxf_index` is 1. A stored index past
    *  the workbook's dxf count reads as absent. */
@@ -15085,7 +15094,7 @@ FM_API fm_status_t fm_workbook_get_table_style(const fm_workbook_t* wb, const ch
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `style` or `style->name` is `NULL`,
  *         or `elements` is `NULL` with a non-zero count;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for an invalid name, an element type outside its
- *         enumeration or repeated, or a zero `size`;
+ *         enumeration or repeated, a zero `size`, or a `has_dxf_index` that is not `0` or `1`;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when an element's `dxf_index` is not below the dxf count;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when the name resolves to no single existing style yet
  *           collides with one as a saved name;
@@ -15283,7 +15292,7 @@ FM_API fm_status_t fm_workbook_get_cell_style_xf_at(const fm_workbook_t* wb, uin
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite, an
  *           enum field is outside its table, or a stated `charset` is outside `0..255`, or
- *           `record->name` is empty.
+ *           `record->name` is empty, or a boolean or `has_*` member is not `0` or `1`.
  */
 FM_API fm_status_t fm_workbook_add_font(fm_workbook_t* wb, const fm_font_t* record, uint32_t* out_font_index);
 
@@ -15309,7 +15318,7 @@ FM_API fm_status_t fm_workbook_add_font(fm_workbook_t* wb, const fm_font_t* reco
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite, an
  *           enum field is outside its table, or a stated `charset` is outside `0..255`, or
- *           `record->name` is empty;
+ *           `record->name` is empty, or a boolean or `has_*` member is not `0` or `1`;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `font_index >= fonts.size()`.
  */
 FM_API fm_status_t fm_workbook_set_font(fm_workbook_t* wb, uint32_t font_index, const fm_font_t* record);
@@ -15354,7 +15363,7 @@ FM_API fm_status_t fm_workbook_set_font(fm_workbook_t* wb, uint32_t font_index, 
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when a stated `size_pt` is outside `1..409` or not finite, an
  *           enum field is outside its table, or a stated `charset` is outside `0..255`, or
- *           `record->name` is empty.
+ *           `record->name` is empty, or a boolean or `has_*` member is not `0` or `1`.
  */
 FM_API fm_status_t fm_workbook_set_default_font(fm_workbook_t* wb, const fm_font_t* record);
 
@@ -15373,7 +15382,7 @@ FM_API fm_status_t fm_workbook_set_default_font(fm_workbook_t* wb, const fm_font
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_fill_index` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an enum or colour kind is outside its table, a gradient angle, edge
  *           or stop position is not finite (unless it restates the value the record holds, a loaded file's), or
- *           `gradient_stops` is `NULL` with a non-zero count;
+ *           `gradient_stops` is `NULL` with a non-zero count, or `has_gradient` is not `0` or `1`;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when `record->gradient_stop_count` is above 1024.
  */
 FM_API fm_status_t fm_workbook_add_fill(fm_workbook_t* wb, const fm_fill_t* record, uint32_t* out_fill_index);
@@ -15403,7 +15412,9 @@ FM_API fm_status_t fm_workbook_set_fill(fm_workbook_t* wb, uint32_t fill_index, 
  * possible.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_border_index` is `NULL`.
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_border_index` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when a side's style or colour is refused, or `diagonal_up` or
+ *           `diagonal_down` is not `0` or `1`.
  */
 FM_API fm_status_t fm_workbook_add_border(fm_workbook_t* wb, const fm_border_t* record, uint32_t* out_border_index);
 
@@ -15512,8 +15523,8 @@ FM_API fm_status_t fm_workbook_add_number_format(fm_workbook_t* wb, const char* 
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_xf_index` is `NULL`;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `font_index`, `fill_index`, `border_index` or
  *         `style_xf_index` is past its table;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unregistered `num_fmt_id` or an alignment value
- *         outside its range.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unregistered `num_fmt_id`, an alignment value
+ *         outside its range, or a flag of the record or of a stated child that is not `0` or `1`.
  */
 FM_API fm_status_t fm_workbook_add_cell_xf(fm_workbook_t* wb, const fm_cell_xf_t* record, uint32_t* out_xf_index);
 
@@ -15529,8 +15540,8 @@ FM_API fm_status_t fm_workbook_add_cell_xf(fm_workbook_t* wb, const fm_cell_xf_t
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `record` is `NULL`;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `xf_index` is not below the cell-xf count, or
  *         `font_index`, `fill_index`, `border_index` or `style_xf_index` is past its table;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unregistered `num_fmt_id` or an alignment value
- *         outside its range.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unregistered `num_fmt_id`, an alignment value
+ *         outside its range, or a flag of the record or of a stated child that is not `0` or `1`.
  */
 FM_API fm_status_t fm_workbook_set_cell_xf(fm_workbook_t* wb, uint32_t xf_index, const fm_cell_xf_t* record);
 
@@ -15547,8 +15558,8 @@ FM_API fm_status_t fm_workbook_set_cell_xf(fm_workbook_t* wb, uint32_t xf_index,
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_xf_index` is `NULL`;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `font_index`, `fill_index` or
  *           `border_index` is past its table;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unregistered `num_fmt_id` or an alignment value
- *           outside its range.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unregistered `num_fmt_id`, an alignment value
+ *           outside its range, or a flag of the record or of a stated child that is not `0` or `1`.
  */
 FM_API fm_status_t fm_workbook_add_cell_style_xf(fm_workbook_t* wb, const fm_cell_xf_t* record, uint32_t* out_xf_index);
 
@@ -15568,8 +15579,8 @@ FM_API fm_status_t fm_workbook_add_cell_style_xf(fm_workbook_t* wb, const fm_cel
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `cell_style_xf_index` is not below the
  *           named-style xf count, or `font_index`, `fill_index` or `border_index` is past its
  *           table;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unregistered `num_fmt_id` or an alignment value
- *           outside its range.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for an unregistered `num_fmt_id`, an alignment value
+ *           outside its range, or a flag of the record or of a stated child that is not `0` or `1`.
  */
 FM_API fm_status_t fm_workbook_set_cell_style_xf(fm_workbook_t* wb, uint32_t cell_style_xf_index,
                                                  const fm_cell_xf_t* record);
@@ -15592,7 +15603,8 @@ FM_API fm_status_t fm_workbook_set_cell_style_xf(fm_workbook_t* wb, uint32_t cel
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `record->name` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for an empty name or an out-of-range field;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for an empty name, an out-of-range field, or a `has_builtin_id`,
+ *           `hidden` or `custom_builtin` that is not `0` or `1`;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when the name resolves to a built-in
  *           style and `record` carries a different `builtin_id`, or when it collides with another
  *           style under the wide fold.
@@ -15634,7 +15646,8 @@ FM_API fm_status_t fm_workbook_remove_cell_style(fm_workbook_t* wb, const char* 
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a font name or format code is
  *           malformed UTF-8;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `batch->struct_size` is wrong, a font size is
- *           outside `1..409`, a font charset outside `0..255`, a font name empty, an xf is invalid, or a
+ *           outside `1..409`, a font charset outside `0..255`, a font name empty, a record flag is not `0` or
+ *           `1`, an xf is invalid, or a
  *           format code is a new code Excel refuses (`fm_workbook_add_number_format` step 3), or a fill has a
  *           non-finite gradient angle, edge or stop position (unless it restates the value the record holds, a
  *           loaded file's) or a `NULL` `gradient_stops` with a non-zero count;

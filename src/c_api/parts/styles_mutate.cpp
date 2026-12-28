@@ -113,8 +113,8 @@ fm_status_t validate_xf_references(const formulon::StylesTable& styles, const fm
   return 0;
 }
 
-// The six `apply_*` tristates, then the alignment. `has_alignment` is authoritative: an alignment it leaves out is
-// not checked. `held` is the xf the record replaces.
+// The six `apply_*` tristates and the record's flags, then the stated children. `has_alignment` and
+// `has_protection` are authoritative: a child they leave out is not checked. `held` is the xf the record replaces.
 fm_status_t validate_xf(const fm_cell_xf_t& record, const std::string& path, const formulon::CellXf* held) {
   const std::pair<std::int32_t, const char*> apply_flags[] = {{record.apply_number_format, "apply_number_format"},
                                                               {record.apply_font, "apply_font"},
@@ -124,6 +124,19 @@ fm_status_t validate_xf(const fm_cell_xf_t& record, const std::string& path, con
                                                               {record.apply_protection, "apply_protection"}};
   for (const auto& [value, name] : apply_flags) {
     if (fm_status_t rc = check_tristate(value, member_path(path, name).c_str()); rc != 0) {
+      return rc;
+    }
+  }
+  const std::pair<std::int32_t, const char*> flags[] = {{record.quote_prefix, "quote_prefix"},
+                                                        {record.has_alignment, "has_alignment"},
+                                                        {record.has_protection, "has_protection"}};
+  for (const auto& [value, name] : flags) {
+    if (fm_status_t rc = check_flag(value, member_path(path, name).c_str()); rc != 0) {
+      return rc;
+    }
+  }
+  if (record.has_protection != 0) {
+    if (fm_status_t rc = validate(record.protection, member_path(path, "protection")); rc != 0) {
       return rc;
     }
   }
@@ -518,6 +531,9 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   if (auto rc = check_flag(record->custom_builtin, "record.custom_builtin"); rc != 0) {
     return rc;
   }
+  if (auto rc = check_flag(record->has_builtin_id, "record.has_builtin_id"); rc != 0) {
+    return rc;
+  }
   if (auto rc = check_index(record->style_xf_index, styles.cell_style_xfs.size(), "record.style_xf_index"); rc != 0) {
     return rc;
   }
@@ -774,6 +790,16 @@ namespace parts {
 fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* record, const std::string& path,
                         formulon::DifferentialFormat* out, std::optional<PreparedNumFmt>* num_fmt,
                         std::optional<std::uint32_t> held_dxf_index) {
+  const std::pair<std::int32_t, const char*> stated[] = {{record->has_font, "has_font"},
+                                                         {record->has_fill, "has_fill"},
+                                                         {record->has_border, "has_border"},
+                                                         {record->has_alignment, "has_alignment"},
+                                                         {record->has_protection, "has_protection"}};
+  for (const auto& [value, name] : stated) {
+    if (fm_status_t rc = check_flag(value, member_path(path, name).c_str()); rc != 0) {
+      return rc;
+    }
+  }
   if (record->has_font != 0 && record->font.has_size_pt != 0) {
     if (fm_status_t rc = check_finite_non_negative(record->font.size_pt, member_path(path, "font.size_pt").c_str());
         rc != 0) {
@@ -807,6 +833,11 @@ fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* reco
   }
   if (record->has_alignment != 0) {
     if (fm_status_t rc = validate(record->alignment, member_path(path, "alignment"), std::nullopt); rc != 0) {
+      return rc;
+    }
+  }
+  if (record->has_protection != 0) {
+    if (fm_status_t rc = validate(record->protection, member_path(path, "protection")); rc != 0) {
       return rc;
     }
   }

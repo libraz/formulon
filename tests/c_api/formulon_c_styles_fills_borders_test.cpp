@@ -443,3 +443,36 @@ TEST(FormulonCApiStyles, GradientAngleDeg) {
   EXPECT_EQ(read.has_gradient, 1);
   EXPECT_EQ(read.gradient_angle_deg, 45.0);
 }
+
+TEST(FormulonCApiStyles, FillAndBorderFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t fills = 0;
+  std::size_t borders = 0;
+  ASSERT_EQ(fm_workbook_get_fill_count(wb.handle, &fills), 0);
+  ASSERT_EQ(fm_workbook_get_border_count(wb.handle, &borders), 0);
+  std::uint32_t index = 0;
+
+  fm_fill_t fill = MakeRedFill();
+  fill.has_gradient = 2;
+  EXPECT_EQ(fm_workbook_add_fill(wb.handle, &fill, &index), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_set_fill(wb.handle, 0, &fill), FM_STATUS_INVALID_ARGUMENT);
+  fm_border_t border = MakeThinBoxBorder();
+  border.diagonal_up = 2;
+  EXPECT_EQ(fm_workbook_add_border(wb.handle, &border, &index), FM_STATUS_INVALID_ARGUMENT);
+  border.diagonal_up = 0;
+  border.diagonal_down = -1;
+  EXPECT_EQ(fm_workbook_set_border(wb.handle, 0, &border), FM_STATUS_INVALID_ARGUMENT);
+
+  std::size_t count = 0;
+  ASSERT_EQ(fm_workbook_get_fill_count(wb.handle, &count), 0);
+  EXPECT_EQ(count, fills);
+  ASSERT_EQ(fm_workbook_get_border_count(wb.handle, &count), 0);
+  EXPECT_EQ(count, borders);
+  fm_border_t first{};
+  ASSERT_EQ(fm_workbook_get_border_at(wb.handle, 0, &first), 0);
+  EXPECT_EQ(first.left.style, 0);
+
+  border.diagonal_down = 1;
+  EXPECT_EQ(fm_workbook_add_border(wb.handle, &border, &index), 0) << fm_get_last_error_message();
+}

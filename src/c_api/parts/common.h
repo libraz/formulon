@@ -700,7 +700,7 @@ fm_status_t validate(const fm_data_validation_t& v, const std::string& path);
 // and `check_font_enums`.
 fm_status_t validate(const fm_font_t& font, const std::string& path);
 
-// The underline / vertical-align / family / scheme / colour-kind domains of a font record alone.
+// The flag / underline / vertical-align / family / scheme / colour-kind domains of a font record alone.
 fm_status_t check_font_enums(const fm_font_t& font, const std::string& path);
 
 // The fill records whose non-finite gradient numbers (a loaded file's) a write may restate, bit for bit. With
@@ -715,13 +715,16 @@ struct HeldFills {
 // numbers, finite unless `held` holds them. `path` is the record's C path, which every message leads with.
 fm_status_t validate(const fm_fill_t& fill, const std::string& path, const HeldFills& held = {});
 
-// A border record: every side's style domain and colour kind.
+// A border record: every side's style domain and colour kind, and the diagonal flags.
 fm_status_t validate(const fm_border_t& border, const std::string& path);
 
-// An alignment: the domain of each stated value; a value whose `has_*` flag is 0 is not checked. A text rotation
-// outside the settable range passes when it is `held_text_rotation` (`is_held_setting`).
+// An alignment: the `has_*` flags and the domain of each stated value; a value whose `has_*` flag is 0 is not
+// checked. A text rotation outside the settable range passes when it is `held_text_rotation` (`is_held_setting`).
 fm_status_t validate(const fm_alignment_t& alignment, const std::string& path,
                      std::optional<std::uint32_t> held_text_rotation);
+
+// A protection: the `has_*` flags, and each flag they state.
+fm_status_t validate(const fm_cell_protection_t& protection, const std::string& path);
 
 // Validates a pivot data-field spec: UTF-8 strings and the
 // `aggregation` / `show_as` domains.

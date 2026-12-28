@@ -2690,4 +2690,17 @@ TEST(FormulonCApiTableExtent, ReadersThroughANameFollowASheetRowInsert) {
   EXPECT_EQ(NamedReaders(wb.handle, other), (std::vector<double>{60.0, 60.0, 60.0}));
 }
 
+TEST(FormulonCApiTableStyles, HasDxfIndexOutsideZeroOrOneIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_table_style_element_t element{FM_TABLE_STYLE_ELEMENT_TYPE_WHOLE_TABLE, 1U, 2, 0U};
+  const fm_table_style_t style = MakeTableStyle("Mine", 1, 1, &element, 1U);
+  EXPECT_EQ(fm_workbook_set_table_style(wb.handle, &style), FM_STATUS_INVALID_ARGUMENT);
+  std::size_t count = 1;
+  ASSERT_EQ(fm_workbook_get_table_style_count(wb.handle, &count), 0);
+  EXPECT_EQ(count, 0U);
+  element.has_dxf_index = 0;
+  EXPECT_EQ(fm_workbook_set_table_style(wb.handle, &style), 0) << fm_get_last_error_message();
+}
+
 }  // namespace

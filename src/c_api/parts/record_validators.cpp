@@ -304,6 +304,29 @@ fm_status_t validate(const fm_font_t& font, const std::string& path) {
 
 fm_status_t check_font_enums(const fm_font_t& font, const std::string& path) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
+  // `bold` to `extend` are checked whatever their `has_*` says: a 1 applies without it.
+  const std::pair<std::int32_t, const char*> flags[] = {{font.bold, "bold"},
+                                                        {font.italic, "italic"},
+                                                        {font.strike, "strike"},
+                                                        {font.outline, "outline"},
+                                                        {font.shadow, "shadow"},
+                                                        {font.condense, "condense"},
+                                                        {font.extend, "extend"},
+                                                        {font.has_bold, "has_bold"},
+                                                        {font.has_italic, "has_italic"},
+                                                        {font.has_strike, "has_strike"},
+                                                        {font.has_family, "has_family"},
+                                                        {font.has_charset, "has_charset"},
+                                                        {font.has_size_pt, "has_size_pt"},
+                                                        {font.has_outline, "has_outline"},
+                                                        {font.has_shadow, "has_shadow"},
+                                                        {font.has_condense, "has_condense"},
+                                                        {font.has_extend, "has_extend"}};
+  for (const auto& [value, name] : flags) {
+    if (fm_status_t rc = check_flag(value, at(name).c_str()); rc != 0) {
+      return rc;
+    }
+  }
   if (fm_status_t rc =
           check_enum_domain(font.underline, 0, FM_UNDERLINE_STYLE_DOUBLE_ACCOUNTING, at("underline").c_str());
       rc != 0) {
@@ -335,6 +358,9 @@ fm_status_t validate(const fm_fill_t& fill, const std::string& path, const HeldF
   }
   if (fm_status_t rc = check_enum_domain(fill.gradient_type, 0, FM_GRADIENT_TYPE_PATH, at("gradient_type").c_str());
       rc != 0) {
+    return rc;
+  }
+  if (fm_status_t rc = check_flag(fill.has_gradient, at("has_gradient").c_str()); rc != 0) {
     return rc;
   }
   // A gradient fill carries its colours in the stops; the pattern colours do not exist on it.
@@ -403,13 +429,44 @@ fm_status_t validate(const fm_border_t& border, const std::string& path) {
       return rc;
     }
   }
-  return 0;
+  if (fm_status_t rc = check_flag(border.diagonal_up, member_path(path, "diagonal_up").c_str()); rc != 0) {
+    return rc;
+  }
+  return check_flag(border.diagonal_down, member_path(path, "diagonal_down").c_str());
 }
 
 fm_status_t validate(const fm_alignment_t& alignment, const std::string& path,
                      std::optional<std::uint32_t> held_text_rotation) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
+  const std::pair<std::int32_t, const char*> presence[] = {{alignment.has_horizontal, "has_horizontal"},
+                                                           {alignment.has_vertical, "has_vertical"},
+                                                           {alignment.has_wrap_text, "has_wrap_text"},
+                                                           {alignment.has_shrink_to_fit, "has_shrink_to_fit"},
+                                                           {alignment.has_indent, "has_indent"},
+                                                           {alignment.has_text_rotation, "has_text_rotation"},
+                                                           {alignment.has_reading_order, "has_reading_order"},
+                                                           {alignment.has_justify_last_line, "has_justify_last_line"},
+                                                           {alignment.has_relative_indent, "has_relative_indent"}};
+  for (const auto& [value, name] : presence) {
+    if (fm_status_t rc = check_flag(value, at(name).c_str()); rc != 0) {
+      return rc;
+    }
+  }
   // A value whose presence flag is 0 is ignored, malformed or not.
+  const struct {
+    std::int32_t has;
+    std::int32_t value;
+    const char* name;
+  } stated[] = {{alignment.has_wrap_text, alignment.wrap_text, "wrap_text"},
+                {alignment.has_shrink_to_fit, alignment.shrink_to_fit, "shrink_to_fit"},
+                {alignment.has_justify_last_line, alignment.justify_last_line, "justify_last_line"}};
+  for (const auto& flag : stated) {
+    if (flag.has != 0) {
+      if (fm_status_t rc = check_flag(flag.value, at(flag.name).c_str()); rc != 0) {
+        return rc;
+      }
+    }
+  }
   if (alignment.has_horizontal != 0 &&
       (alignment.horizontal < 0 || alignment.horizontal > FM_HORIZONTAL_ALIGN_DISTRIBUTED)) {
     return invalid_argument((at("horizontal") + " must be in 0..7").c_str(),
@@ -436,6 +493,21 @@ fm_status_t validate(const fm_alignment_t& alignment, const std::string& path,
                             "reading_order=" + std::to_string(alignment.reading_order));
   }
   return 0;
+}
+
+fm_status_t validate(const fm_cell_protection_t& protection, const std::string& path) {
+  if (fm_status_t rc = check_flag(protection.has_locked, member_path(path, "has_locked").c_str()); rc != 0) {
+    return rc;
+  }
+  if (fm_status_t rc = check_flag(protection.has_hidden, member_path(path, "has_hidden").c_str()); rc != 0) {
+    return rc;
+  }
+  if (protection.has_locked != 0) {
+    if (fm_status_t rc = check_flag(protection.locked, member_path(path, "locked").c_str()); rc != 0) {
+      return rc;
+    }
+  }
+  return protection.has_hidden != 0 ? check_flag(protection.hidden, member_path(path, "hidden").c_str()) : 0;
 }
 
 fm_status_t validate(const fm_pivot_data_field_t& spec, const std::string& path) {

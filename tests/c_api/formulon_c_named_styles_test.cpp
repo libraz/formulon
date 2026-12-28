@@ -529,3 +529,17 @@ TEST(FormulonCApiNamedStyles, AStyleAFileStoresPastTheSettableRangeSurvivesItsOw
     }
   }
 }
+
+TEST(FormulonCApiNamedStyles, HasBuiltinIdOutsideZeroOrOneIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t before = 0;
+  ASSERT_EQ(fm_workbook_get_cell_style_count(wb.handle, &before), 0);
+  fm_cell_style_t record{};
+  record.name = "Mine";
+  record.has_builtin_id = 2;
+  EXPECT_EQ(fm_workbook_set_cell_style(wb.handle, &record), FM_STATUS_INVALID_ARGUMENT);
+  std::size_t after = 0;
+  ASSERT_EQ(fm_workbook_get_cell_style_count(wb.handle, &after), 0);
+  EXPECT_EQ(after, before);
+}

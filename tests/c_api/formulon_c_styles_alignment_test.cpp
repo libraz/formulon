@@ -572,3 +572,31 @@ TEST(FormulonCApiStyles, CellXfRotationAnXlsxStoresPastTheSettableRangeLoadsAndS
     ExpectA1XfSurvivesItsOwnRoundTrip(wb.handle, stored);
   }
 }
+
+TEST(FormulonCApiStyles, AlignmentFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t before = 0;
+  ASSERT_EQ(fm_workbook_get_cell_xf_count(wb.handle, &before), 0);
+  std::uint32_t index = 0;
+
+  fm_cell_xf_t xf{};
+  xf.has_alignment = 2;
+  EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), FM_STATUS_INVALID_ARGUMENT);
+  xf.has_alignment = 1;
+  xf.alignment.has_shrink_to_fit = 2;
+  EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), FM_STATUS_INVALID_ARGUMENT);
+  xf.alignment.has_shrink_to_fit = 0;
+  xf.alignment.has_wrap_text = 1;
+  xf.alignment.wrap_text = 2;
+  EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_add_cell_style_xf(wb.handle, &xf, &index), FM_STATUS_INVALID_ARGUMENT);
+
+  std::size_t after = 0;
+  ASSERT_EQ(fm_workbook_get_cell_xf_count(wb.handle, &after), 0);
+  EXPECT_EQ(after, before);
+
+  xf.alignment.wrap_text = 1;
+  xf.alignment.justify_last_line = 7;  // unstated
+  EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), 0) << fm_get_last_error_message();
+}

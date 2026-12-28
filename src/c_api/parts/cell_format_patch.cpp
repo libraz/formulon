@@ -26,6 +26,7 @@ using formulon::c_api::parts::border_key;
 using formulon::c_api::parts::check_color;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_font_size_pt;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_patch_ops;
@@ -116,6 +117,24 @@ fm_status_t check_set_color(fm_patch_op_t op, const fm_color_t& color, const std
   return patch_op_is_set(op) ? check_color(color, path) : 0;
 }
 
+struct PatchFlag {
+  fm_patch_op_t op;
+  std::int32_t value;
+  const char* field;
+};
+
+// Each flag its op sets is `0` or `1`.
+fm_status_t check_set_flags(std::initializer_list<PatchFlag> flags) {
+  for (const PatchFlag& flag : flags) {
+    if (patch_op_is_set(flag.op)) {
+      if (auto rc = check_flag(flag.value, flag.field); rc != 0) {
+        return rc;
+      }
+    }
+  }
+  return 0;
+}
+
 fm_status_t validate_font(const fm_font_patch_t& p) {
   if (auto rc = check_patch_ops({{p.name_op, "font.name", true},
                                  {p.size_pt_op, "font.size_pt", true},
@@ -135,6 +154,16 @@ fm_status_t validate_font(const fm_font_patch_t& p) {
   if (auto rc = check_patch_ops({{p.underline_op, "font.underline", false},
                                  {p.vert_align_op, "font.vert_align", false},
                                  {p.scheme_op, "font.scheme", false}});
+      rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_set_flags({{p.bold_op, p.bold, "font.bold"},
+                                 {p.italic_op, p.italic, "font.italic"},
+                                 {p.strike_op, p.strike, "font.strike"},
+                                 {p.outline_op, p.outline, "font.outline"},
+                                 {p.shadow_op, p.shadow, "font.shadow"},
+                                 {p.condense_op, p.condense, "font.condense"},
+                                 {p.extend_op, p.extend, "font.extend"}});
       rc != 0) {
     return rc;
   }
@@ -230,6 +259,11 @@ fm_status_t validate_border(const fm_border_patch_t& p) {
       rc != 0) {
     return rc;
   }
+  if (auto rc = check_set_flags({{p.diagonal_up_op, p.diagonal_up, "border.diagonal_up"},
+                                 {p.diagonal_down_op, p.diagonal_down, "border.diagonal_down"}});
+      rc != 0) {
+    return rc;
+  }
   if (auto rc = validate_side(p.left, "border.left"); rc != 0) {
     return rc;
   }
@@ -258,6 +292,12 @@ fm_status_t validate_alignment(const fm_alignment_patch_t& p) {
       rc != 0) {
     return rc;
   }
+  if (auto rc = check_set_flags({{p.wrap_text_op, p.wrap_text, "alignment.wrap_text"},
+                                 {p.shrink_to_fit_op, p.shrink_to_fit, "alignment.shrink_to_fit"},
+                                 {p.justify_last_line_op, p.justify_last_line, "alignment.justify_last_line"}});
+      rc != 0) {
+    return rc;
+  }
   if (auto rc = check_set_enum(p.horizontal_op, p.horizontal, FM_HORIZONTAL_ALIGN_DISTRIBUTED, "alignment.horizontal");
       rc != 0) {
     return rc;
@@ -274,7 +314,11 @@ fm_status_t validate_alignment(const fm_alignment_patch_t& p) {
 }
 
 fm_status_t validate_protection(const fm_cell_protection_patch_t& p) {
-  return check_patch_ops({{p.locked_op, "protection.locked", true}, {p.hidden_op, "protection.hidden", true}});
+  if (auto rc = check_patch_ops({{p.locked_op, "protection.locked", true}, {p.hidden_op, "protection.hidden", true}});
+      rc != 0) {
+    return rc;
+  }
+  return check_set_flags({{p.locked_op, p.locked, "protection.locked"}, {p.hidden_op, p.hidden, "protection.hidden"}});
 }
 
 // ---- merging ----------------------------------------------------------------------------------------------------

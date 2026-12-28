@@ -1446,3 +1446,42 @@ TEST(FormulonCApiTextFormatEntry, TheStoredTextKeepsTheCellTextLimit) {
   const fm_cell_rect_t range{1, 2, 1, 2};
   EXPECT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &range, over.c_str()), kInvalidArgument);
 }
+
+TEST(FormulonCApiCellFormatPatch, ASetFlagOutsideZeroOrOneIsRefusedAndChangesNothing) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const uint32_t before = ResolvedXf(wb.handle, 0, 0);
+
+  const auto refuse = [&](fm_cell_format_patch_t patch, const char* field) {
+    SCOPED_TRACE(field);
+    EXPECT_EQ(Update(wb.handle, Cell(0, 0), patch), kInvalidArgument);
+    EXPECT_EQ(ResolvedXf(wb.handle, 0, 0), before);
+  };
+  fm_cell_format_patch_t patch = NewPatch();
+  patch.font.extend_op = FM_PATCH_OP_SET;
+  patch.font.extend = 2;
+  refuse(patch, "font.extend");
+  patch = NewPatch();
+  patch.border.diagonal_down_op = FM_PATCH_OP_SET;
+  patch.border.diagonal_down = 2;
+  refuse(patch, "border.diagonal_down");
+  patch = NewPatch();
+  patch.alignment.justify_last_line_op = FM_PATCH_OP_SET;
+  patch.alignment.justify_last_line = -1;
+  refuse(patch, "alignment.justify_last_line");
+  patch = NewPatch();
+  patch.protection.hidden_op = FM_PATCH_OP_SET;
+  patch.protection.hidden = 2;
+  refuse(patch, "protection.hidden");
+
+  // A value its op does not set is ignored.
+  patch = NewPatch();
+  patch.font.bold = 7;
+  patch.border.diagonal_up = 7;
+  patch.alignment.wrap_text = 7;
+  patch.protection.locked = 7;
+  patch.font.italic_op = FM_PATCH_OP_SET;
+  patch.font.italic = 1;
+  ASSERT_EQ(Update(wb.handle, Cell(0, 0), patch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(FontOf(wb.handle, 0, 0).raw.italic, 1);
+}

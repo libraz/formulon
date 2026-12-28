@@ -258,3 +258,34 @@ TEST(FormulonCApiStyles, DxfStoredProtectionReadsTypedAndDedupsByWhatItStates) {
   ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &partial, &index), 0);
   EXPECT_NE(index, base + 1U);
 }
+
+TEST(FormulonCApiStyles, CellXfAndProtectionFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t before = 0;
+  ASSERT_EQ(fm_workbook_get_cell_xf_count(wb.handle, &before), 0);
+  std::uint32_t index = 0;
+
+  fm_cell_xf_t xf{};
+  xf.quote_prefix = 2;
+  EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), FM_STATUS_INVALID_ARGUMENT);
+  xf.quote_prefix = 0;
+  xf.has_protection = 2;
+  EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), FM_STATUS_INVALID_ARGUMENT);
+  xf.has_protection = 1;
+  xf.protection.has_locked = 1;
+  xf.protection.locked = 2;
+  EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_set_cell_xf(wb.handle, 0, &xf), FM_STATUS_INVALID_ARGUMENT);
+
+  std::size_t after = 0;
+  ASSERT_EQ(fm_workbook_get_cell_xf_count(wb.handle, &after), 0);
+  EXPECT_EQ(after, before);
+  fm_cell_xf_t first{};
+  ASSERT_EQ(fm_workbook_get_cell_xf_at(wb.handle, 0, &first), 0);
+  EXPECT_EQ(first.has_protection, 0);
+
+  xf.protection.locked = 1;
+  xf.protection.hidden = 7;  // unstated
+  EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &index), 0) << fm_get_last_error_message();
+}
