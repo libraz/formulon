@@ -9,6 +9,7 @@
 // assert the tail comes back — in the same order, exactly once, and with its
 // relationship targets still reachable.
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -628,6 +629,76 @@ TEST(XlsbSheetTail, KeepsHyperlinkLocationAndTooltipPastTheSavedLength) {
   auto write_or = write_xlsb(read_or.value().workbook);
   ASSERT_FALSE(static_cast<bool>(write_or));
   EXPECT_EQ(write_or.error().code, FormulonErrorCode::kInvalidArgument);
+}
+
+// A hyperlink whose id no hyperlink relationship resolves loads without a target, as from .xlsx; a relationship of
+// another type that shares the id stays on the sheet, whether or not a hyperlink relationship resolves the id.
+TEST(XlsbSheetTail, HyperlinkWithoutAResolvingRelationshipLoadsWithoutATarget) {
+  const std::string drawing_typed =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+      "<Relationship Id=\"rIdHyperlink\" "
+      "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" "
+      "Target=\"../drawings/drawing1.xml\"/>"
+      "</Relationships>";
+  const std::string both =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+      "<Relationship Id=\"rIdHyperlink\" "
+      "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" "
+      "Target=\"../drawings/drawing1.xml\"/>"
+      "<Relationship Id=\"rIdHyperlink\" "
+      "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" "
+      "Target=\"https://example.invalid/a\" TargetMode=\"External\"/>"
+      "</Relationships>";
+  {
+    std::vector<PartFile> parts = SourceParts(/*with_merges=*/true, /*with_sheet_rels=*/true,
+                                              /*with_drawing_part=*/false);
+    for (PartFile& part : parts) {
+      if (part.path == "xl/worksheets/_rels/sheet1.bin.rels") {
+        part.body = BytesOf(both);
+      }
+    }
+    auto read_or = read_xlsb(SpanOf(BuildZip(parts)));
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+    const Sheet& sheet = read_or.value().workbook.sheet(0);
+    ASSERT_EQ(sheet.hyperlinks().size(), 1U);
+    EXPECT_EQ(sheet.hyperlinks()[0].target, "https://example.invalid/a");
+    ASSERT_EQ(sheet.unknown_relationships().size(), 1U);
+    EXPECT_EQ(sheet.unknown_relationships()[0].type,
+              "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing");
+  }
+  const std::string none =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+      "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>";
+  for (const std::string* rels : {&drawing_typed, &none}) {
+    std::vector<PartFile> parts = SourceParts(/*with_merges=*/true, /*with_sheet_rels=*/true,
+                                              /*with_drawing_part=*/false);
+    for (PartFile& part : parts) {
+      if (part.path == "xl/worksheets/_rels/sheet1.bin.rels") {
+        part.body = BytesOf(*rels);
+      }
+    }
+    auto read_or = read_xlsb(SpanOf(BuildZip(parts)));
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+    const Sheet& sheet = read_or.value().workbook.sheet(0);
+    ASSERT_EQ(sheet.hyperlinks().size(), 1U);
+    EXPECT_EQ(sheet.hyperlinks()[0].rid, "rIdHyperlink");
+    EXPECT_TRUE(sheet.hyperlinks()[0].target.empty());
+    EXPECT_EQ(sheet.hyperlinks()[0].tooltip, "open site");
+    EXPECT_EQ(sheet.hyperlinks()[0].display, "Click");
+    EXPECT_EQ(sheet.unknown_relationships().size(), rels == &none ? 0U : 1U);
+  }
+
+  std::vector<PartFile> no_rels = SourceParts(/*with_merges=*/true, /*with_sheet_rels=*/true,
+                                              /*with_drawing_part=*/false);
+  no_rels.erase(std::remove_if(no_rels.begin(), no_rels.end(),
+                               [](const PartFile& part) { return part.path == "xl/worksheets/_rels/sheet1.bin.rels"; }),
+                no_rels.end());
+  auto read_or = read_xlsb(SpanOf(BuildZip(no_rels)));
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message << " | " << read_or.error().context;
+  ASSERT_EQ(read_or.value().workbook.sheet(0).hyperlinks().size(), 1U);
+  EXPECT_TRUE(read_or.value().workbook.sheet(0).hyperlinks()[0].target.empty());
 }
 
 TEST(XlsbSheetTail, RejectsHyperlinkFieldPastTheWideStringLimit) {

@@ -151,7 +151,9 @@ RichValueConsumption ConsumeRichValueParts(const ZipReader& zip, RichValueSet* s
 /// Only relationships actually consumed by a hyperlink are removed from the
 /// sheet's unknown relationship list; unrelated drawing/table/custom rels,
 /// including unused hyperlink rels, remain available to the writer.
-Expected<void, Error> ResolveSheetHyperlinks(Sheet& sheet, std::vector<UnknownRelationship>& relationships) {
+/// As in the xlsx reader, the first hyperlink relationship with a target
+/// resolves an id, and an id none resolves leaves the link without a target.
+void ResolveSheetHyperlinks(Sheet& sheet, std::vector<UnknownRelationship>& relationships) {
   std::unordered_set<std::string> consumed;
   for (Hyperlink& hyperlink : sheet.mutable_hyperlinks()) {
     if (hyperlink.rid.empty()) {
@@ -159,22 +161,12 @@ Expected<void, Error> ResolveSheetHyperlinks(Sheet& sheet, std::vector<UnknownRe
       // string carries the destination and no relationship is consumed.
       continue;
     }
-    const UnknownRelationship* matched = nullptr;
-    for (const UnknownRelationship& relationship : relationships) {
-      if (relationship.id != hyperlink.rid) {
-        continue;
-      }
-      if (matched != nullptr) {
-        return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtHLink relationship id is duplicated",
-                          "context=xlsb_reader rid=" + hyperlink.rid);
-      }
-      matched = &relationship;
-    }
-    if (matched == nullptr || matched->type != kRelHyperlink || !matched->target_external || matched->target.empty()) {
-      return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt,
-                        matched == nullptr ? "xlsb BrtHLink relationship id is dangling"
-                                           : "xlsb BrtHLink relationship has wrong type or target mode",
-                        "context=xlsb_reader rid=" + hyperlink.rid);
+    const auto matched =
+        std::find_if(relationships.begin(), relationships.end(), [&hyperlink](const UnknownRelationship& relationship) {
+          return relationship.id == hyperlink.rid && relationship.type == kRelHyperlink && !relationship.target.empty();
+        });
+    if (matched == relationships.end()) {
+      continue;
     }
     hyperlink.target = loaded_hyperlink_target(matched->target);
     consumed.insert(hyperlink.rid);
@@ -182,11 +174,11 @@ Expected<void, Error> ResolveSheetHyperlinks(Sheet& sheet, std::vector<UnknownRe
   if (!consumed.empty()) {
     relationships.erase(std::remove_if(relationships.begin(), relationships.end(),
                                        [&consumed](const UnknownRelationship& relationship) {
-                                         return consumed.count(relationship.id) != 0U;
+                                         return relationship.type == kRelHyperlink &&
+                                                consumed.count(relationship.id) != 0U;
                                        }),
                         relationships.end());
   }
-  return Expected<void, Error>::Ok();
 }
 
 /// Why `LiftSheetDrawing` left a sheet's drawing retained, or empty when it
@@ -481,18 +473,9 @@ Expected<void, Error> LoadSheetRels(const ZipReader& zip, const std::string& she
   if (zip.has_entry(sheet_rels_path)) {
     ASSIGN_OR_RETURN(auto rels_or, LoadSheetRelationships(zip, sheet_rels_path, ooxml::dir_of(sheet_path)));
     auto relationships = std::move(rels_or);
-    auto hyperlinks = ResolveSheetHyperlinks(sheet, relationships);
-    if (!hyperlinks) {
-      return std::move(hyperlinks.error());
-    }
+    ResolveSheetHyperlinks(sheet, relationships);
     sheet.set_unknown_relationships(std::move(relationships));
     consumed_parts.insert(sheet_rels_path);
-  } else {
-    std::vector<UnknownRelationship> no_relationships;
-    auto hyperlinks = ResolveSheetHyperlinks(sheet, no_relationships);
-    if (!hyperlinks) {
-      return std::move(hyperlinks.error());
-    }
   }
   return {};
 }
