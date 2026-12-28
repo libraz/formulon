@@ -2,8 +2,8 @@
 // 0xFFFF as the parent of a style xf; a BrtDXF property stores its size as a
 // u16. A value those fields cannot hold refuses the save rather than being
 // written as a different index or a truncated record.
-// On load, a BrtXF shorter than its sixteen bytes refuses with the error of
-// the first field it cuts.
+// On load, a BrtXF, BrtFont, BrtBorder or gradient BrtFill cut short refuses
+// with the error of the first field it cuts.
 
 #include <cstddef>
 #include <cstdint>
@@ -44,26 +44,64 @@ StylesTable TableWithDxfFontName(std::size_t length) {
   return table;
 }
 
-// A written part whose last BrtXF keeps only its first `size` payload bytes.
-std::vector<std::uint8_t> PartWithShortXf(std::size_t size) {
-  const std::vector<std::uint8_t> bytes = write_styles_bin(TableWithCellXf(CellXf{})).value();
+// `table` written, with its last record of `type` cut to its first `size` payload bytes.
+std::vector<std::uint8_t> PartWithShortRecord(const StylesTable& table, XlsbRecordType type, std::size_t size) {
+  const std::vector<std::uint8_t> bytes = write_styles_bin(table).value();
   const std::vector<FramedRecord> records = split_records(bytes);
-  std::size_t last_xf = records.size();
+  std::size_t last = records.size();
   for (std::size_t i = 0; i < records.size(); ++i) {
-    if (records[i].type == static_cast<std::uint16_t>(XlsbRecordType::BrtXF)) {
-      last_xf = i;
+    if (records[i].type == static_cast<std::uint16_t>(type)) {
+      last = i;
     }
   }
-  EXPECT_LT(last_xf, records.size());
+  EXPECT_LT(last, records.size());
+  EXPECT_LE(size, last < records.size() ? records[last].payload.size : 0U);
   std::vector<std::uint8_t> out;
   for (std::size_t i = 0; i < records.size(); ++i) {
-    if (i == last_xf) {
+    if (i == last) {
       emit_record(out, records[i].type, ByteSpan{records[i].payload.data, size});
     } else {
       append_record(out, bytes, records[i]);
     }
   }
   return out;
+}
+
+std::vector<std::uint8_t> PartWithShortXf(std::size_t size) {
+  return PartWithShortRecord(TableWithCellXf(CellXf{}), XlsbRecordType::BrtXF, size);
+}
+
+StylesTable TableWithFont() {
+  StylesTable table;
+  FontRecord font;
+  font.name = "Calibri";
+  table.fonts.push_back(font);
+  return table;
+}
+
+StylesTable TableWithBorder() {
+  StylesTable table;
+  table.borders.push_back(BorderRecord{});
+  return table;
+}
+
+StylesTable TableWithGradientFill() {
+  StylesTable table;
+  FillRecord fill;
+  fill.has_gradient = true;
+  fill.gradient.degree = 90.0;
+  table.fills.push_back(fill);
+  return table;
+}
+
+// The error a load of `part` refuses with; empty when it loads.
+std::string LoadError(const std::vector<std::uint8_t>& part) {
+  auto loaded = read_styles_bin(ByteSpan{part.data(), part.size()});
+  if (loaded.has_value()) {
+    return "";
+  }
+  EXPECT_EQ(loaded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+  return loaded.error().message;
 }
 
 TEST(XlsbStylesFieldLimit, ParentBelowTheSentinelIsWritten) {
@@ -146,6 +184,37 @@ TEST(XlsbStylesFieldLimit, FullLengthXfReads) {
   auto loaded = read_styles_bin(ByteSpan{part.data(), part.size()});
   ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
   EXPECT_EQ(loaded.value().cell_xfs.size(), 2U);
+}
+
+TEST(XlsbStylesFieldLimit, ShortFontFailsAtThePartItCuts) {
+  // Twelve head bytes, the eight-byte colour, the scheme byte, then the name.
+  for (std::size_t size = 0; size < 21U; ++size) {
+    const char* expected = size < 12U   ? "xlsb BrtFont fields truncated"
+                           : size < 20U ? "xlsb BrtColor truncated"
+                                        : "xlsb BrtFont scheme truncated";
+    EXPECT_EQ(LoadError(PartWithShortRecord(TableWithFont(), XlsbRecordType::BrtFont, size)), expected) << size;
+  }
+}
+
+TEST(XlsbStylesFieldLimit, ShortBorderFailsAtThePartItCuts) {
+  // The flags byte, then five sides of a style byte, a reserved byte and an eight-byte colour.
+  for (std::size_t size = 1; size < 51U; ++size) {
+    const char* expected = (size - 1U) % 10U < 2U ? "xlsb BrtBorder side truncated" : "xlsb BrtColor truncated";
+    EXPECT_EQ(LoadError(PartWithShortRecord(TableWithBorder(), XlsbRecordType::BrtBorder, size)), expected) << size;
+  }
+  EXPECT_EQ(LoadError(PartWithShortRecord(TableWithBorder(), XlsbRecordType::BrtBorder, 51U)), "");
+}
+
+TEST(XlsbStylesFieldLimit, ShortGradientFillFailsAtTheFirstFieldItCuts) {
+  // The pattern, two ignored colours, the u32 type and five doubles of the geometry, then the u32 stop count.
+  for (std::size_t size = 4; size < 68U; ++size) {
+    const std::size_t geometry = size - 20U;
+    const char* expected = size < 20U       ? "xlsb BrtColor truncated"
+                           : geometry < 4U  ? "xlsb u32 read out of range"
+                           : geometry < 44U ? "xlsb double read out of range"
+                                            : "xlsb u32 read out of range";
+    EXPECT_EQ(LoadError(PartWithShortRecord(TableWithGradientFill(), XlsbRecordType::BrtFill, size)), expected) << size;
+  }
 }
 
 }  // namespace

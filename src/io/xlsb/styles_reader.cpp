@@ -70,6 +70,12 @@ namespace {
 // dropped rather than misattributed.
 enum class XfTarget { kNone, kCellStyleXfs, kCellXfs };
 
+/// Bytes in a `BrtColor`: flags, index, the i16 tint, then red, green, blue and alpha.
+constexpr std::size_t kBrtColorSize = 8U;
+
+/// Bytes in a `BrtFont` before its colour: four u16 fields, then underline, family, charset and a reserved byte.
+constexpr std::size_t kBrtFontHeadSize = 12U;
+
 /// Decodes an 8-byte `BrtColor` into the shared `(argb, ColorSpec)` pair.
 ///
 /// `XColorType` (bits 1..7 of the flags byte) selects how the entry is to
@@ -91,21 +97,19 @@ enum class XfTarget { kNone, kCellStyleXfs, kCellXfs };
 /// idiom. Reading Excel's spelling is therefore a widening, not a
 /// round-trip pair.
 Expected<void, Error> DecodeColor(ByteSpan& p, std::uint32_t unset_argb, std::uint32_t& argb, ColorSpec& spec) {
-  auto flags_or = read_u8(p);
-  auto index_or = read_u8(p);
-  auto tint_or = read_u16(p);
-  auto red_or = read_u8(p);
-  auto green_or = read_u8(p);
-  auto blue_or = read_u8(p);
-  auto alpha_or = read_u8(p);
-  if (!flags_or || !index_or || !tint_or || !red_or || !green_or || !blue_or || !alpha_or) {
+  if (p.size < kBrtColorSize) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtColor truncated",
                       "context=xlsb_styles_reader");
   }
-  argb = pack_argb(alpha_or.value(), red_or.value(), green_or.value(), blue_or.value());
-  switch (static_cast<std::uint32_t>(flags_or.value() >> 1U)) {
+  const std::uint8_t flags = p.data[0];
+  const std::uint8_t index = p.data[1];
+  const std::uint16_t tint = load_u16(p.data + 2);
+  argb = pack_argb(p.data[7], p.data[4], p.data[5], p.data[6]);
+  p.data += kBrtColorSize;
+  p.size -= kBrtColorSize;
+  switch (static_cast<std::uint32_t>(flags >> 1U)) {
     case 0U:
-      if (index_or.value() == kBrtColorAutoIndex) {
+      if (index == kBrtColorAutoIndex) {
         spec.kind = ColorSpec::Kind::kNone;
         argb = unset_argb;
       } else {
@@ -116,8 +120,7 @@ Expected<void, Error> DecodeColor(ByteSpan& p, std::uint32_t unset_argb, std::ui
       // A selector outside the four defined values names no colour this
       // model can reproduce; leave the spec unset so the writer emits no
       // `<color>` element rather than an invented one.
-      if (!decode_brt_color_selector(static_cast<std::uint8_t>(flags_or.value() >> 1U), index_or.value(),
-                                     tint_or.value(), argb, spec)) {
+      if (!decode_brt_color_selector(static_cast<std::uint8_t>(flags >> 1U), index, tint, argb, spec)) {
         spec.kind = ColorSpec::Kind::kNone;
       }
       break;
@@ -126,22 +129,21 @@ Expected<void, Error> DecodeColor(ByteSpan& p, std::uint32_t unset_argb, std::ui
 }
 
 Expected<void, Error> DecodeFont(ByteSpan payload, StylesTable& table) {
-  ByteSpan p = payload;
-  auto height_or = read_u16(p);
-  auto grbit_or = read_u16(p);
-  auto weight_or = read_u16(p);
-  auto vert_align_or = read_u16(p);
-  auto underline_or = read_u8(p);
-  auto family_or = read_u8(p);
-  auto charset_or = read_u8(p);
-  auto unused_or = read_u8(p);
-  if (!height_or || !grbit_or || !weight_or || !vert_align_or || !underline_or || !family_or || !charset_or ||
-      !unused_or) {
+  if (payload.size < kBrtFontHeadSize) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtFont fields truncated",
                       "context=xlsb_styles_reader");
   }
+  const std::uint8_t* head = payload.data;
+  const std::uint16_t height = load_u16(head);
+  const std::uint16_t grbit = load_u16(head + 2);
+  const std::uint16_t weight = load_u16(head + 4);
+  const std::uint16_t vert_align = load_u16(head + 6);
+  const std::uint8_t underline = head[8];
+  const std::uint8_t family = head[9];
+  const std::uint8_t charset = head[10];
+  ByteSpan p{payload.data + kBrtFontHeadSize, payload.size - kBrtFontHeadSize};
   FontRecord rec;
-  rec.size = static_cast<double>(height_or.value()) / kTwipsPerPoint;
+  rec.size = static_cast<double>(height) / kTwipsPerPoint;
   // `grbit` carries italic in bit 1, strikethrough in bit 3 and outline,
   // shadow, condense and extend in bits 4 to 7. Weight is
   // its own field (400 normal, 700 bold), and Excel sets grbit bit 0
@@ -149,21 +151,21 @@ Expected<void, Error> DecodeFont(ByteSpan payload, StylesTable& table) {
   // flag bit ignored. The presence bits follow the OOXML reader's rule --
   // Excel writes `<b/>` only when the toggle is on -- so a font read from
   // an `.xlsb` converts to the same `<font>` element as its `.xlsx` twin.
-  rec.bold = weight_or.value() >= 550U;
+  rec.bold = weight >= 550U;
   rec.has_bold = rec.bold;
-  rec.italic = (grbit_or.value() & 0x0002U) != 0U;
+  rec.italic = (grbit & 0x0002U) != 0U;
   rec.has_italic = rec.italic;
-  rec.strike = (grbit_or.value() & 0x0008U) != 0U;
+  rec.strike = (grbit & 0x0008U) != 0U;
   rec.has_strike = rec.strike;
-  rec.outline = (grbit_or.value() & 0x0010U) != 0U;
+  rec.outline = (grbit & 0x0010U) != 0U;
   rec.has_outline = rec.outline;
-  rec.shadow = (grbit_or.value() & 0x0020U) != 0U;
+  rec.shadow = (grbit & 0x0020U) != 0U;
   rec.has_shadow = rec.shadow;
-  rec.condense = (grbit_or.value() & 0x0040U) != 0U;
+  rec.condense = (grbit & 0x0040U) != 0U;
   rec.has_condense = rec.condense;
-  rec.extend = (grbit_or.value() & 0x0080U) != 0U;
+  rec.extend = (grbit & 0x0080U) != 0U;
   rec.has_extend = rec.extend;
-  switch (underline_or.value()) {
+  switch (underline) {
     case 0x01U:
       rec.underline = 1U;  // single
       break;
@@ -180,7 +182,7 @@ Expected<void, Error> DecodeFont(ByteSpan payload, StylesTable& table) {
       rec.underline = 0U;
       break;
   }
-  switch (vert_align_or.value()) {
+  switch (vert_align) {
     case 1U:
       rec.vert_align = 1U;  // superscript
       break;
@@ -195,10 +197,10 @@ Expected<void, Error> DecodeFont(ByteSpan payload, StylesTable& table) {
   // their own. `0` is both "not specified" and a legal value; the OOXML
   // side distinguishes the two by element presence, and Excel omits the
   // element for `0`, so treat `0` as absent to keep the two paths equal.
-  rec.has_family = family_or.value() != 0U;
-  rec.family = family_or.value();
-  rec.has_charset = charset_or.value() != 0U;
-  rec.charset = charset_or.value();
+  rec.has_family = family != 0U;
+  rec.family = family;
+  rec.has_charset = charset != 0U;
+  rec.charset = charset;
   RETURN_IF_ERROR(DecodeColor(p, /*unset_argb=*/rec.color_argb, rec.color_argb, rec.color));
   auto scheme_or = read_u8(p);
   if (!scheme_or) {
@@ -231,12 +233,20 @@ Expected<void, Error> DecodeStatedColor(ByteSpan& p, std::uint32_t unset_argb, s
 /// the layout BrtFill and XFPropGradient share. Only the fields the type
 /// uses are kept, matching what an OOXML `<gradientFill>` can state.
 Expected<void, Error> DecodeGradientGeometry(ByteSpan& p, GradientFill& gradient) {
-  ASSIGN_OR_RETURN(const std::uint32_t type, read_u32(p));
-  ASSIGN_OR_RETURN(const double degree, read_double(p));
-  ASSIGN_OR_RETURN(const double left, read_double(p));
-  ASSIGN_OR_RETURN(const double right, read_double(p));
-  ASSIGN_OR_RETURN(const double top, read_double(p));
-  ASSIGN_OR_RETURN(const double bottom, read_double(p));
+  // A u32 type, then five Xnum doubles.
+  constexpr std::size_t kGeometrySize = 4U + 5U * sizeof(double);
+  if (p.size < kGeometrySize) {
+    // The error a field-by-field read gives: the type, then the first double the bytes cut.
+    return read_out_of_range(p.size < 4U ? 4U : sizeof(double));
+  }
+  const std::uint32_t type = load_u32(p.data);
+  const double degree = load_f64(p.data + 4);
+  const double left = load_f64(p.data + 12);
+  const double right = load_f64(p.data + 20);
+  const double top = load_f64(p.data + 28);
+  const double bottom = load_f64(p.data + 36);
+  p.data += kGeometrySize;
+  p.size -= kGeometrySize;
   gradient.path = type == 1U;
   if (gradient.path) {
     gradient.left = left;
@@ -317,15 +327,17 @@ Expected<void, Error> DecodeFill(ByteSpan payload, StylesTable& table) {
 }
 
 Expected<void, Error> DecodeBorderSide(ByteSpan& p, BorderSide& side) {
-  auto style_or = read_u8(p);
-  auto unused_or = read_u8(p);
-  if (!style_or || !unused_or) {
+  // A side is a style byte and a reserved byte ahead of its colour.
+  if (p.size < 2U) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtBorder side truncated",
                       "context=xlsb_styles_reader");
   }
+  const std::uint8_t style = p.data[0];
+  p.data += 2;
+  p.size -= 2;
   // Styles above the 14 OOXML ordinals have no name to serialise to, so
   // they read as `none`, matching `ParseBorderStyle`'s unknown-string case.
-  side.style = style_or.value() <= 13U ? style_or.value() : std::uint8_t{0};
+  side.style = style <= 13U ? style : std::uint8_t{0};
   std::uint32_t argb = 0;
   ColorSpec spec;
   RETURN_IF_ERROR(DecodeColor(p, /*unset_argb=*/0U, argb, spec));
