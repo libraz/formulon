@@ -516,7 +516,8 @@ void fill_inline_column(PivotCache& cache, std::uint32_t c, const ColumnInput& c
 }
 
 // A column keeping shared items indexes them from its records, then appends the old items the values no longer
-// hold, unless the cache purges missing items; `items` maps the old items into the new list.
+// hold, unless the cache purges missing items; a column of numbers without dates drops its old date items too.
+// `items` maps the old items into the new list.
 void fill_shared_column(PivotCache& cache, std::uint32_t c, const ColumnInput& column, const PivotCacheField& previous,
                         bool keeps_missing, const RefreshContext& context, IndexMap& items) {
   PivotCacheField& field = cache.mutable_fields()[c];
@@ -540,7 +541,10 @@ void fill_shared_column(PivotCache& cache, std::uint32_t c, const ColumnInput& c
   }
   field.items_follow_values = true;
   items.assign(previous.shared_items.size(), std::nullopt);
-  bool keeps_blank = false;
+  const SharedItemsHints& live = field.shared_items_hints;
+  const bool drops_dates = live.has_contains_number && live.contains_number;
+  std::vector<Value> kept;
+  std::vector<bool> kept_dates;
   for (const bool calculated : {false, true}) {
     for (std::size_t k = 0; k < previous.shared_items.size(); ++k) {
       if (flag_at(previous.shared_item_is_calculated, k) != calculated) {
@@ -551,26 +555,21 @@ void fill_shared_column(PivotCache& cache, std::uint32_t c, const ColumnInput& c
       const auto present = calculated ? index_of.end() : index_of.find(shared_item_key(previous, k));
       if (present != index_of.end()) {
         items[k] = present->second;
-      } else if (calculated || keeps_missing) {
+      } else if (calculated || (keeps_missing && !(is_date && drops_dates))) {
         items[k] = static_cast<std::uint32_t>(field.shared_items.size());
         append_item(field, owned(cache, value), is_date, !calculated, calculated);
         if (k < previous.shared_item_picture.size() && previous.shared_item_picture[k].is_picture()) {
           set_item_picture(field, items[k].value(), previous.shared_item_picture[k]);
         }
-        keeps_blank = keeps_blank || (!calculated && value.is_blank());
+        if (!calculated) {
+          kept.push_back(value);
+          kept_dates.push_back(is_date);
+        }
       }
     }
   }
   caption_picture_items(cache, field, source_pictures, context.picture_word);
-  // A kept unused blank item counts in the hints as a blank value does: Excel writes containsBlank for it.
-  if (keeps_blank && !field.shared_items_hints.contains_blank) {
-    std::vector<Value> with_blank = column.hint_values;
-    std::vector<bool> with_blank_dates = dates;
-    with_blank.push_back(Value::blank());
-    with_blank_dates.push_back(false);
-    field.shared_items_hints = derive_shared_items_hints(with_blank, with_blank_dates, context.date1904);
-    apply_mixed_date_slots(with_blank, with_blank_dates, context.date1904, field.shared_items_hints);
-  }
+  apply_kept_items(column.hint_values, dates, kept, kept_dates, context.date1904, field.shared_items_hints);
 }
 
 // A kept calculated or group field carries its definition and items over unchanged.

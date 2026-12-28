@@ -37,6 +37,28 @@ bool is_date_value(const std::vector<Value>& values, const std::vector<bool>& is
   return values[i].is_number() && flag_at(is_date, i) && is_valid_date_serial(values[i].as_number(), date1904);
 }
 
+constexpr unsigned kKindDate = 1U;
+constexpr unsigned kKindNumber = 2U;
+constexpr unsigned kKindString = 4U;
+constexpr unsigned kKindBlank = 8U;
+
+// The kinds `values` hold, as the hints count them: bools and errors are strings.
+unsigned kinds_of(const std::vector<Value>& values, const std::vector<bool>& is_date, bool date1904) {
+  unsigned kinds = 0U;
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    if (is_date_value(values, is_date, i, date1904)) {
+      kinds |= kKindDate;
+    } else if (values[i].is_number()) {
+      kinds |= kKindNumber;
+    } else if (values[i].is_blank()) {
+      kinds |= kKindBlank;
+    } else {
+      kinds |= kKindString;
+    }
+  }
+  return kinds;
+}
+
 std::string number_text(double v) {
   std::string text;
   append_xml_number(text, v);
@@ -284,6 +306,45 @@ void apply_mixed_date_slots(const std::vector<Value>& values, const std::vector<
   hints.has_max_date = true;
   hints.max_date = hi.holds_date ? group_date_iso(auto_date_group_bounds(hi.value, hi.value, date1904).end, date1904)
                                  : excel_mixed_date_slot_text(hi.value);
+}
+
+void apply_kept_items(const std::vector<Value>& values, const std::vector<bool>& is_date,
+                      const std::vector<Value>& kept, const std::vector<bool>& kept_is_date, bool date1904,
+                      SharedItemsHints& hints) {
+  if (kept.empty()) {
+    return;
+  }
+  std::vector<Value> all = values;
+  std::vector<bool> all_dates = is_date;
+  all_dates.resize(values.size(), false);
+  all.insert(all.end(), kept.begin(), kept.end());
+  for (std::size_t i = 0; i < kept.size(); ++i) {
+    all_dates.push_back(flag_at(kept_is_date, i));
+  }
+  if (!hints.present) {
+    hints = derive_shared_items_hints(all, all_dates, date1904);
+    apply_mixed_date_slots(all, all_dates, date1904, hints);
+    return;
+  }
+  const unsigned added = kinds_of(kept, kept_is_date, date1904);
+  const unsigned kinds = added | kinds_of(values, is_date, date1904);
+  if ((added & kKindString) != 0U) {
+    hints.contains_string = false;
+    hints.has_contains_string = false;
+  }
+  if ((added & (kKindString | kKindBlank)) != 0U) {
+    hints.contains_semi_mixed = false;
+    hints.has_contains_semi_mixed = false;
+  }
+  if ((added & kKindBlank) != 0U) {
+    set_hint(hints.contains_blank, hints.has_contains_blank, true);
+  }
+  const int typed = ((kinds & kKindDate) != 0U ? 1 : 0) + ((kinds & kKindNumber) != 0U ? 1 : 0) +
+                    ((kinds & kKindString) != 0U ? 1 : 0);
+  if (typed >= 2) {
+    set_hint(hints.contains_mixed_types, hints.has_contains_mixed_types, true);
+  }
+  apply_mixed_date_slots(all, all_dates, date1904, hints);
 }
 
 }  // namespace formulon::pivot

@@ -488,6 +488,80 @@ TEST(PivotRefresh, RulesMissingItemsLimitZeroPurgesThem) {
   EXPECT_EQ(plan.cache.missing_items_limit(), std::optional<std::uint32_t>(0U));
 }
 
+// 2024-01-15 09:00, 12:00 and 15:00 as 1900-system serials.
+constexpr double kJan15At9 = 45306.375;
+constexpr double kJan15At12 = 45306.5;
+constexpr double kJan15At15 = 45306.625;
+
+TEST(PivotRefresh, RulesKeptStringItemsBesideDatesMarkTheFieldMixed) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  const PivotCache old = RegionCache({Value::text("N"), Value::text("S")});
+  const RefreshSource source =
+      Source({"Region"}, {{Value::number(kJan15At9)}, {Value::number(kJan15At15)}}, {{true}, {true}});
+  const RefreshPlan plan = Build(old, source, Context({true}));
+  const PivotCacheField& field = plan.cache.fields()[0];
+  ASSERT_EQ(field.shared_items.size(), 4U);
+  EXPECT_EQ(field.shared_item_is_missing, (std::vector<bool>{false, false, true, true}));
+  const SharedItemsHints& h = field.shared_items_hints;
+  EXPECT_TRUE(h.has_contains_mixed_types && h.contains_mixed_types);
+  EXPECT_FALSE(h.has_contains_string);
+  EXPECT_FALSE(h.has_contains_semi_mixed);
+  EXPECT_TRUE(h.has_contains_non_date && !h.contains_non_date);
+  EXPECT_TRUE(h.has_contains_date && h.contains_date);
+  EXPECT_EQ(h.min_date, "2024-01-15T09:00:00");
+  EXPECT_EQ(h.max_date, "2024-01-15T15:00:00");
+}
+
+TEST(PivotRefresh, RulesKeptNumberItemsBesideDatesJoinTheDateSlots) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  const PivotCache old = RegionCache({Value::number(kJan15At9), Value::number(kJan15At12), Value::number(kJan15At15)});
+  const RefreshSource source =
+      Source({"Region"}, {{Value::number(kJan15At9)}, {Value::number(kJan15At12)}, {Value::number(kJan15At15)}},
+             {{true}, {true}, {true}});
+  const RefreshPlan plan = Build(old, source, Context({true}));
+  const PivotCacheField& field = plan.cache.fields()[0];
+  EXPECT_EQ(field.shared_item_is_date, (std::vector<bool>{true, true, true, false, false, false}));
+  EXPECT_EQ(field.shared_item_is_missing, (std::vector<bool>{false, false, false, true, true, true}));
+  const SharedItemsHints& h = field.shared_items_hints;
+  EXPECT_TRUE(h.has_contains_mixed_types && h.contains_mixed_types);
+  EXPECT_TRUE(h.has_contains_string && !h.contains_string);
+  EXPECT_TRUE(h.has_contains_semi_mixed && !h.contains_semi_mixed);
+  EXPECT_TRUE(h.has_contains_non_date && !h.contains_non_date);
+  EXPECT_FALSE(h.has_contains_number);
+  EXPECT_EQ(h.min_date, "2024-01-15T09:00:00");
+  // The latest slot ends on a kept number, read through its bytes.
+  EXPECT_EQ(h.max_date, "1900-01-01T10:51:04");
+}
+
+TEST(PivotRefresh, RulesNumbersWithoutDatesDropOnlyTheOldDateItems) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotCache old = RegionCache({Value::number(kJan15At9), Value::number(kJan15At15), Value::text("x")});
+  old.mutable_fields()[0].shared_item_is_date = {true, true, false};
+  const RefreshPlan plan = Build(old, Source({"Region"}, {{Value::number(1)}, {Value::number(2)}}), Context({true}));
+  const PivotCacheField& field = plan.cache.fields()[0];
+  ASSERT_EQ(field.shared_items.size(), 3U);
+  EXPECT_EQ(field.shared_items[0].as_number(), 1.0);
+  EXPECT_EQ(field.shared_items[1].as_number(), 2.0);
+  EXPECT_EQ(field.shared_items[2].as_text(), "x");
+  EXPECT_EQ(plan.remap.items[0], (std::vector<std::optional<std::uint32_t>>{std::nullopt, std::nullopt, At(2U)}));
+  const SharedItemsHints& h = field.shared_items_hints;
+  EXPECT_TRUE(h.has_contains_number && h.contains_number);
+  EXPECT_EQ(h.min_value, "1");
+  EXPECT_EQ(h.max_value, "2");
+  EXPECT_FALSE(h.has_contains_date);
+}
+
+TEST(PivotRefresh, RulesNumbersWithoutDatesDropTheOldDateItems) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotCache old = RegionCache({Value::number(kJan15At9), Value::number(kJan15At15)});
+  old.mutable_fields()[0].shared_item_is_date = {true, true};
+  const RefreshPlan plan = Build(old, Source({"Region"}, {{Value::number(1)}, {Value::number(2)}}), Context({true}));
+  const PivotCacheField& field = plan.cache.fields()[0];
+  ASSERT_EQ(field.shared_items.size(), 2U);
+  EXPECT_EQ(field.shared_item_is_missing, (std::vector<bool>{false, false}));
+  EXPECT_FALSE(field.shared_items_hints.has_contains_mixed_types);
+}
+
 TEST(PivotRefresh, RulesCalculatedItemsComeLastAndKeepWhatTheyName) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   PivotCache old = RegionCache({Value::text("North"), Value::text("South"), Value::text("NS")});

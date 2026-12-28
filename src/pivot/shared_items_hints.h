@@ -49,6 +49,16 @@ std::string excel_mixed_date_slot_text(double number);
 void apply_mixed_date_slots(const std::vector<Value>& values, const std::vector<bool>& is_date, bool date1904,
                             SharedItemsHints& hints);
 
+/// Folds the unused items a refresh keeps into `hints`, derived from the live
+/// `values`. A kept string or blank lifts containsString,
+/// containsSemiMixedTypes and containsBlank as a value would, a kept item of
+/// a second kind marks the field mixed, and when dates and numbers then meet,
+/// the kept items follow the values through the `minDate` / `maxDate` slots.
+/// containsNonDate, the number flags and the numeric bounds stay the values'.
+void apply_kept_items(const std::vector<Value>& values, const std::vector<bool>& is_date,
+                      const std::vector<Value>& kept, const std::vector<bool>& kept_is_date, bool date1904,
+                      SharedItemsHints& hints);
+
 }  // namespace formulon::pivot
 
 #endif  // FORMULON_PIVOT_SHARED_ITEMS_HINTS_H_
