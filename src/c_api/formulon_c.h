@@ -1199,7 +1199,7 @@ typedef struct {
    *  `fm_workbook_set_defined_name` moves a new built-in `Print_Area` or `Print_Titles` asked for in workbook scope
    *  to the active worksheet. A built-in can be workbook-scoped: a chartsheet's, or one read from a file. */
   int32_t local_sheet_id;
-  /** The Name Manager note; `NULL` or empty on input means none (api-conventions.md §5 rule 30), and a read returns
+  /** The Name Manager note; `NULL` or empty on input means none, and a read returns
    *  `NULL` when there is none. */
   const char* comment;
   /** 1 hides the name from the Name Manager; 0 leaves it visible. */
@@ -1663,8 +1663,8 @@ typedef struct {
  * @brief Stores a whole-cell phonetic guide (OOXML `<rPh>`).
  *
  * The guide is independent of the cell's visible text. `NULL` and an empty
- * string both clear an existing guide: Excel stores no empty reading
- * (api-conventions §5 rule 30). The destination cell copies `text`, so the
+ * string both clear an existing guide: Excel stores no empty reading.
+ * The destination cell copies `text`, so the
  * input does not need to outlive the call.
  *
  * This entry point has no span vocabulary, so the reading it stores covers
@@ -2381,8 +2381,8 @@ FM_API fm_status_t fm_workbook_parse_reference(const fm_workbook_t* wb, const ch
  * @brief Formats the rectangle `range` as A1 reference text, the inverse of
  *        `fm_workbook_parse_reference`.
  *
- * `sheet_name` `NULL` writes no qualifier and an empty name is refused
- * (api-conventions.md §5 rule 30); otherwise the name is quoted as a stored
+ * `sheet_name` `NULL` writes no qualifier and an empty name is refused;
+ * otherwise the name is quoted as a stored
  * formula quotes it (and is not validated as a sheet name). A single cell writes one endpoint (`A1`), a rectangle
  * spanning every row writes columns (`B:D`), one spanning every column writes rows
  * (`2:11`). `absolute` 1 prefixes each component with `$`. `*out_text` is
@@ -2873,7 +2873,7 @@ typedef struct {
   /** The new table's name; it must not be one another table already uses, and an empty string is invalid. */
   const char* name;
   /** One name per column of the range, as for `columns`; `NULL` takes the names from the header cells of the sheet,
-   *  and so does a `NULL` entry. An empty entry is invalid (api-conventions.md §5 rule 30). */
+   *  and so does a `NULL` entry. An empty entry is invalid. */
   const char* const* column_names;
   /** The number of entries in `column_names`. */
   uint32_t column_count;
@@ -3461,7 +3461,7 @@ FM_API fm_status_t fm_workbook_has_passthrough(const fm_workbook_t* wb, const ch
  *        list or until the handle is destroyed. Reads do not invalidate
  *        them. `target`, `location`, `display` and `tooltip` are each
  *        optional. On input `NULL` is absent for all four; an empty `target` or `location` is refused
- *        (`FM_STATUS_INVALID_ARGUMENT` (2); api-conventions.md §5 rule 30), and an empty `display` or `tooltip`
+ *        (`FM_STATUS_INVALID_ARGUMENT` (2)), and an empty `display` or `tooltip`
  *        is the same state as absent.
  *
  * A sheet may hold several hyperlinks over the same cells; they are kept in
@@ -3490,7 +3490,7 @@ typedef struct {
  *
  * `author` and `text` are model-backed UTF-8 views with the same lifetime
  * contract as `fm_hyperlink_t`; on input a `NULL` or empty `author` is the same state, and a `NULL` or empty
- * `text` writes a note with no text (api-conventions.md §5 rule 30).
+ * `text` writes a note with no text.
  */
 typedef struct {
   uint32_t struct_size;
@@ -3874,7 +3874,7 @@ FM_API fm_status_t fm_sheet_set_comment_visible(fm_workbook_t* wb, size_t sheet_
  * @brief `<workbookProtection>`. The host computes every hash; the engine
  *        stores the strings as given. On input a `NULL` string means absent
  *        and an empty string is refused (`FM_STATUS_INVALID_ARGUMENT` (2),
- *        context `field=<name>`; api-conventions.md §5 rule 30), and a zero
+ *        context `field=<name>`), and a zero
  *        spin count means absent. On output the strings are views valid until
  *        the next successful scratch-backed read on the handle.
  */
@@ -4175,9 +4175,8 @@ typedef enum {
  * `error_title`, `error_message`, `prompt_title` and `prompt_message` are views
  * (see `fm_sheet_get_validation_at` for their lifetime); on the add path
  * (`fm_sheet_add_validation`) they are caller-owned input strings. `NULL` means absent for all six; an empty
- * `formula1` or `formula2` is refused (`FM_STATUS_INVALID_ARGUMENT` (2), context `field=<name>`;
- * api-conventions.md §5 rule 30), and an empty title or message is the same state as absent. A formula reads back with
- * a leading
+ * `formula1` or `formula2` is refused (`FM_STATUS_INVALID_ARGUMENT` (2), context `field=<name>`), and an empty title or
+ * message is the same state as absent. A formula reads back with a leading
  * `=`; input takes it with or without one. The tristate fields read back as
  * `FM_TRISTATE_FALSE` or `FM_TRISTATE_TRUE`.
  */
@@ -4525,7 +4524,7 @@ typedef struct {
  * Ids are brace-wrapped GUIDs, taken in either letter case, matched across
  * it, and stored uppercase as Excel writes them. On input every other
  * `const char*` may be `NULL`, meaning empty. An empty `id` or `created` is refused
- * (`FM_STATUS_INVALID_ARGUMENT` (2), context `field=<name>`; api-conventions.md §5 rule 30).
+ * (`FM_STATUS_INVALID_ARGUMENT` (2), context `field=<name>`).
  */
 typedef struct {
   uint32_t struct_size;
@@ -4557,8 +4556,8 @@ typedef struct {
 } fm_threaded_comment_t;
 
 /**
- * @brief One entry of the workbook's person list. On input `user_id` takes `NULL` and `""` alike as absent
- *        (api-conventions.md §5 rule 30); an empty `id` or `provider_id` is `FM_STATUS_INVALID_ARGUMENT` (2).
+ * @brief One entry of the workbook's person list. On input `user_id` takes `NULL` and `""` alike as absent;
+ *        an empty `id` or `provider_id` is `FM_STATUS_INVALID_ARGUMENT` (2).
  */
 typedef struct {
   uint32_t struct_size;
@@ -6182,7 +6181,7 @@ FM_API fm_status_t fm_workbook_set_location(fm_workbook_t* wb, const fm_workbook
  * destruction. Reads do not invalidate them. On the write path the strings are
  * copied into the workbook; the caller's buffers may be released after the
  * call. Pass `NULL` for any string field to leave it absent; an empty string is refused
- * (`FM_STATUS_INVALID_ARGUMENT` (2), context `field=<name>`; api-conventions.md §5 rule 30).
+ * (`FM_STATUS_INVALID_ARGUMENT` (2), context `field=<name>`).
  *
  * Each `allow_*` flag is the inverse of the OOXML attribute of the same action
  * (`allow_format_cells` is `formatCells="0"`). A getter returns
@@ -6919,7 +6918,7 @@ FM_API fm_status_t fm_sheet_get_page_setup_xml(const fm_workbook_t* wb, size_t s
  * `NULL` removes the element and resets the structured views it
  * feeds (orientation / paper size / scale / fit-to-width / fit-to-height)
  * to their ECMA-376 defaults. An empty string is not one element and is
- * refused (api-conventions §5 rule 30). Otherwise the structured views are re-derived
+ * refused. Otherwise the structured views are re-derived
  * from the new fragment immediately, so a `fm_sheet_paginate` that
  * follows observes the new settings.
  *
@@ -6950,7 +6949,7 @@ FM_API fm_status_t fm_sheet_set_page_setup_xml(fm_workbook_t* wb, size_t sheet_i
 FM_API fm_status_t fm_sheet_get_page_margins_xml(const fm_workbook_t* wb, size_t sheet_index, const char** out_xml);
 
 /** @brief Replaces `<pageMargins>`. Re-derives the structured margins; `NULL`
- *         removes the element and restores the defaults; an empty string is refused (api-conventions §5 rule 30).
+ *         removes the element and restores the defaults; an empty string is refused.
  *         Fragment ceiling 4 KiB.
  *
  * @return `FM_STATUS_OK` (0) on success;
@@ -6973,7 +6972,7 @@ FM_API fm_status_t fm_sheet_get_print_options_xml(const fm_workbook_t* wb, size_
 
 /** @brief Replaces `<printOptions>`. This element has no structured view;
  *         the raw fragment is the whole model. `NULL` removes the element;
- *         an empty string is refused (api-conventions §5 rule 30). Fragment ceiling 4 KiB.
+ *         an empty string is refused. Fragment ceiling 4 KiB.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
@@ -6994,7 +6993,7 @@ FM_API fm_status_t fm_sheet_set_print_options_xml(fm_workbook_t* wb, size_t shee
 FM_API fm_status_t fm_sheet_get_header_footer_xml(const fm_workbook_t* wb, size_t sheet_index, const char** out_xml);
 
 /** @brief Replaces `<headerFooter>`. No structured view. `NULL` removes the element; an empty
- *         string is refused (api-conventions §5 rule 30). Fragment ceiling
+ *         string is refused. Fragment ceiling
  *         64 KiB, which is wider than the other elements because six
  *         sections of formatting codes (and header images) live here.
  *
@@ -7034,7 +7033,7 @@ FM_API fm_status_t fm_sheet_get_sheet_pr_xml(const fm_workbook_t* wb, size_t she
 
 /** @brief Replaces `<sheetPr>`. Re-derives `fitToPage` from
  *         `<pageSetUpPr>`; absent means false.
- *         `NULL` removes the element; an empty string is refused (api-conventions §5 rule 30). Fragment ceiling 8 KiB.
+ *         `NULL` removes the element; an empty string is refused. Fragment ceiling 8 KiB.
  *
  * On a chartsheet the `published` and `codeName` attributes and the `tabColor` child take effect, the colour as
  * `fm_sheet_set_tab_color` sets it; any other attribute or child (`outlinePr`, `pageSetUpPr`, `filterMode`, ...) is
@@ -8172,7 +8171,7 @@ typedef struct {
   fm_border_t border;
   /** The number format code as UTF-8, read as `fm_workbook_add_number_format` reads it; read back, as
    *  `fm_workbook_get_number_format` reads it. NULL when the format sets
-   *  none, and an empty string on input is the same state (api-conventions.md §5 rule 30). The format's id is
+   *  none, and an empty string on input is the same state. The format's id is
    *  assigned on save. */
   const char* number_format;
   /** 1 when the format sets an `<alignment>` child, even an empty one; 0 means it does not. */
@@ -8360,7 +8359,7 @@ typedef struct {
    * output each non-empty one carries a leading `=`; input takes it with or
    * without one. */
   /** The first formula of the rule; leading `=` included on read, optional on input. `NULL` when the rule has none;
-   *  `""` is refused on input (api-conventions §5 rule 30). */
+   *  `""` is refused on input. */
   const char* formula1;
   /** The second formula, for the between and not-between operators; `NULL` otherwise; `""` is refused on input. */
   const char* formula2;
@@ -8390,8 +8389,7 @@ typedef struct {
 
   /* ContainsText / BeginsWith / EndsWith / NotContainsText literal */
   /** The text a text rule tests for; `NULL` when the rule has none. `""` is a value (an empty operand, as Excel stores
-   *  it): it is kept, read back as `""`, and the rule matches every cell that is not an error (api-conventions §5
-   *  rule 30). */
+   *  it): it is kept, read back as `""`, and the rule matches every cell that is not an error. */
   const char* text;
 
   /* ColorScale payload. Counts must match and be 2 or 3 on input. */
@@ -9428,7 +9426,7 @@ typedef enum {
 typedef struct {
   uint32_t struct_size;
   /** The display name of the data field, the key GETPIVOTDATA looks it up by. An empty string is an empty caption, as
-   *  Excel stores it (api-conventions §5 rule 30). A given name that is another data field's, an empty or blank one
+   *  Excel stores it. A given name that is another data field's, an empty or blank one
    *  included, or a field's name fails with `FM_STATUS_ALREADY_EXISTS`; a data field may keep its own caption. When
    *  `NULL` the engine names it from the workbook profile's pivot wording, such as `Sum of Sales` (en-US) or
    *  `合計 / Sales` (ja-JP), numbered 2, 3, ... while the name repeats another data field's or a field's display name;
@@ -9440,7 +9438,7 @@ typedef struct {
   int32_t aggregation;
   /** The number format code of the data field's values, under the rules of `fm_pivot_field_patch_t.number_format`
    *  and read back as `fm_workbook_get_number_format` reads it; `NULL` and an empty string both mean none, since
-   *  Excel stores no empty format code (api-conventions §5 rule 30). */
+   *  Excel stores no empty format code. */
   const char* number_format;
   /** How the value is derived from the data: as is, or as a difference, percentage, running total or rank against a
    *  base. */
@@ -9665,7 +9663,7 @@ typedef struct {
    *  when `show_error_op` is `FM_PATCH_OP_SET`. */
   int32_t show_error;
   /** How `error_caption` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it (an empty string
-   *  unsets it, as `FM_PATCH_OP_CLEAR` does, since Excel drops an empty caption (api-conventions §5 rule 30)). */
+   *  unsets it, as `FM_PATCH_OP_CLEAR` does, since Excel drops an empty caption). */
   fm_patch_op_t error_caption_op;
   /** The text to write to the option. A set value is at most 255 UTF-16 code units. Read when `error_caption_op` is
    *  `FM_PATCH_OP_SET`. */
@@ -9677,7 +9675,7 @@ typedef struct {
    *  `FM_PATCH_OP_SET`. */
   int32_t show_missing;
   /** How `missing_caption` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it (an empty string
-   *  unsets it, as `FM_PATCH_OP_CLEAR` does, since Excel drops an empty caption (api-conventions §5 rule 30)). */
+   *  unsets it, as `FM_PATCH_OP_CLEAR` does, since Excel drops an empty caption). */
   fm_patch_op_t missing_caption_op;
   /** The text to write to the option. A set value is at most 255 UTF-16 code units. Read when `missing_caption_op` is
    *  `FM_PATCH_OP_SET`. */
@@ -9785,20 +9783,19 @@ typedef struct {
    *  `FM_PATCH_OP_SET`. */
   int32_t custom_list_sort;
   /** How `alt_text` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it (an empty string unsets it,
-   *  as `FM_PATCH_OP_CLEAR` does, since the file holds no empty alternative text (api-conventions §5 rule 30)). */
+   *  as `FM_PATCH_OP_CLEAR` does, since the file holds no empty alternative text). */
   fm_patch_op_t alt_text_op;
   /** The text to write to the option. A set value is at most 255 UTF-16 code units. Read when `alt_text_op` is
    *  `FM_PATCH_OP_SET`. */
   const char* alt_text;
   /** How `alt_text_summary` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it (an empty string
-   *  unsets it, as `FM_PATCH_OP_CLEAR` does, since the file holds no empty alternative text (api-conventions §5 rule
-   * 30)). */
+   *  unsets it, as `FM_PATCH_OP_CLEAR` does, since the file holds no empty alternative text). */
   fm_patch_op_t alt_text_summary_op;
   /** The text to write to the option. Read when `alt_text_summary_op` is `FM_PATCH_OP_SET`. */
   const char* alt_text_summary;
   /** How `grand_total_caption` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it (an empty string
-   *  unsets it, as `FM_PATCH_OP_CLEAR` does, and the locale's word shows again: Excel writes no empty caption
-   * (api-conventions §5 rule 30)). */
+   *  unsets it, as `FM_PATCH_OP_CLEAR` does, and the locale's word shows again: Excel writes no empty caption).
+   */
   fm_patch_op_t grand_total_caption_op;
   /** The text to write to the option. A set value is at most 255 UTF-16 code units. Read when `grand_total_caption_op`
    *  is `FM_PATCH_OP_SET`. */
@@ -9939,7 +9936,7 @@ FM_API fm_status_t fm_workbook_remove_pivot_cache(fm_workbook_t* wb, uint32_t ca
  *        reads it and `fm_workbook_set_pivot_cache_worksheet_source` writes it.
  *
  * `ref`, `sheet` and `name` are the element's attributes as text; each may
- * be `NULL` (absent) on input; an empty string is refused (api-conventions §5 rule 30). On read the strings are
+ * be `NULL` (absent) on input; an empty string is refused. On read the strings are
  * model-backed views owned by the workbook handle.
  */
 typedef struct {
@@ -10888,14 +10885,14 @@ typedef struct {
   /** The report name to write; it is non-`NULL`, at most 255 UTF-16 code units, and must not equal another field's
    *  source or custom name or a data field's name under the profile's collation (the field's own source name is
    *  allowed). `FM_PATCH_OP_CLEAR` restores the source name, and so does an empty string, since Excel reverts to the
-   *  source name (api-conventions §5 rule 30). Read when `custom_name_op` is `FM_PATCH_OP_SET`. */
+   *  source name. Read when `custom_name_op` is `FM_PATCH_OP_SET`. */
   const char* custom_name;
   /** How `number_format` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it, `FM_PATCH_OP_CLEAR`
    *  clears it. */
   fm_patch_op_t number_format_op;
   /** The number format code to write, read as `fm_workbook_add_number_format` reads it; a string of digits is a format
    *  code, not an id. `FM_PATCH_OP_CLEAR` removes the format, and so does an empty string, since Excel drops an empty
-   *  format code (api-conventions §5 rule 30). Read when `number_format_op` is `FM_PATCH_OP_SET`. */
+   *  format code. Read when `number_format_op` is `FM_PATCH_OP_SET`. */
   const char* number_format;
   /** How `default_subtotal` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
@@ -10996,7 +10993,7 @@ typedef struct {
   fm_patch_op_t caption_op;
   /** The caption to show instead of the item's value, at most 255 UTF-16 code units and distinct from the label another
    *  item of the field shows under the profile's text collation; a caption equal to the item's own value removes it.
-   *  An empty string is an empty label, as Excel stores it (api-conventions §5 rule 30). Read when `caption_op` is
+   *  An empty string is an empty label, as Excel stores it. Read when `caption_op` is
    * `FM_PATCH_OP_SET`. */
   const char* caption;
 } fm_pivot_item_patch_t;
@@ -12924,8 +12921,8 @@ FM_API fm_status_t fm_sheet_get_auto_filter_xml(const fm_workbook_t* wb, size_t 
  * @brief Replaces the worksheet-level `<autoFilter>` XML fragment.
  *
  * Pass `NULL` to remove the AutoFilter. Any other input must be a
- * complete `<autoFilter ...>` fragment, so an empty string is refused
- * (api-conventions §5 rule 30); detailed schema validation remains
+ * complete `<autoFilter ...>` fragment, so an empty string is refused;
+ * detailed schema validation remains
  * with Excel/OOXML consumers because filter extensions are intentionally
  * preserved verbatim by the engine. Prefixes bound to SpreadsheetML are
  * respelled to Excel's unprefixed form, and a root in another namespace is
@@ -16252,9 +16249,9 @@ typedef struct {
 typedef struct {
   uint32_t struct_size;
   /** The object's name; `NULL` takes the kind's default (`Picture <n>`, n being the object id minus one, for a
-   *  picture), and an empty string is `FM_STATUS_INVALID_ARGUMENT` (2) (api-conventions §5 rule 30). */
+   *  picture), and an empty string is `FM_STATUS_INVALID_ARGUMENT` (2). */
   const char* name;
-  /** The object's alternative text; `NULL` and an empty string both mean none (api-conventions §5 rule 30). */
+  /** The object's alternative text; `NULL` and an empty string both mean none. */
   const char* description;
   /** Whether the object is hidden; unset means shown. */
   int32_t hidden; /* fm_tristate_t */
@@ -16541,7 +16538,7 @@ typedef struct {
   /** The length of `bytes` in bytes. */
   uint64_t len;
   /** The picture's alt text as NUL-terminated UTF-8; `NULL` when it has none. On input it is stored as given,
-   *  spaces included; `NULL` and `""` both mean none (api-conventions §5 rule 30). */
+   *  spaces included; `NULL` and `""` both mean none. */
   const char* alt_text;
   /** The image's file format, an `fm_image_format_t`; read-only. */
   int32_t format;
@@ -17172,10 +17169,9 @@ typedef struct {
   /** 1 to make the shape a text box; 0 for a plain shape. */
   int32_t text_box;
   /** Name of the preset geometry; `NULL` means rect. An empty string, or a name that is not an ECMA-376
-   *  `ST_ShapeType` name, is `FM_STATUS_INVALID_ARGUMENT` (2) (api-conventions §5 rule 30). */
+   *  `ST_ShapeType` name, is `FM_STATUS_INVALID_ARGUMENT` (2). */
   const char* preset_geometry;
-  /** The shape's text, paragraphs joined with a newline; `NULL` and an empty string both mean none (api-conventions §5
-   *  rule 30). */
+  /** The shape's text, paragraphs joined with a newline; `NULL` and an empty string both mean none. */
   const char* text;
   /** Horizontal flip, an `fm_tristate_t`: only `FM_TRISTATE_TRUE` writes `flipH`; a value outside the enumeration is
    *  `FM_STATUS_INVALID_ARGUMENT` (2). Excel's Flip command toggles this flag and sets the rotation to
@@ -17549,8 +17545,7 @@ typedef struct {
   /** The height of each item row in points; 0 takes Excel's default, and a negative or non-finite height is rejected.
    */
   double row_height_pt;
-  /** The caption shown in the slicer header; `NULL` and an empty string both take the column name (api-conventions §5
-   *  rule 30). */
+  /** The caption shown in the slicer header; `NULL` and an empty string both take the column name. */
   const char* caption;
   /** The name of the slicer style; `NULL` for no style and an empty string is rejected. */
   const char* style_name;
@@ -17715,7 +17710,7 @@ typedef enum {
 typedef struct {
   /** The data range as sheet-qualified text, read with a leading `=`; input takes it with or without one, and a cell
    *  or rectangle without its sheet is `FM_STATUS_INVALID_ARGUMENT` (2). `NULL` stores a deleted (`#REF!`) source and
-   *  an empty string is `FM_STATUS_INVALID_ARGUMENT` (2) (api-conventions §5 rule 30).
+   *  an empty string is `FM_STATUS_INVALID_ARGUMENT` (2).
    */
   const char* formula;
   /** The single cell that shows the sparkline. */
@@ -17788,7 +17783,7 @@ typedef struct {
   int32_t empty_cells_as;
   /** The group's date range as sheet-qualified text, read with a leading `=`; `NULL` when absent. Input takes it with
    *  or without one, and a cell or rectangle without its sheet is `FM_STATUS_INVALID_ARGUMENT` (2); `NULL` writes none
-   *  and an empty string is `FM_STATUS_INVALID_ARGUMENT` (2) (api-conventions §5 rule 30). */
+   *  and an empty string is `FM_STATUS_INVALID_ARGUMENT` (2). */
   const char* date_axis_ref;
   /** The number of sparklines in the group; filled on read and ignored on input. */
   uint32_t sparkline_count;
@@ -18008,8 +18003,8 @@ FM_API fm_status_t fm_sheet_get_sparkline_at(const fm_workbook_t* wb, size_t she
  *         a structured reference, an expression, a sheet-qualified `#REF!`;
  *         context `formula=<text>` or `date_axis_ref=<text>`), a formula or
  *         `date_axis_ref` whose cell or rectangle names no sheet, a non-finite
- *         number, a negative line weight, an enumeration out of range, or an empty formula or `date_axis_ref`
- *         (api-conventions §5 rule 30). A `NULL` formula is not refused: it is stored as a deleted (`#REF!`) source;
+ *         number, a negative line weight, an enumeration out of range, or an empty formula or `date_axis_ref`.
+ *         A `NULL` formula is not refused: it is stored as a deleted (`#REF!`) source;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when `count` is above 65536
  *         (context `part=sparkline_items requested=<n> limit=65536`).
  */
@@ -18269,7 +18264,7 @@ typedef enum {
 typedef struct fm_chart fm_chart_t;
 
 /** @brief A chart or axis title. For `FM_CHART_TITLE_KIND_TEXT`, `text` `NULL` and `""` are one state, and input
- *         refuses it (api-conventions §5 rule 30). */
+ *         refuses it. */
 typedef struct {
   /** Whether the title is absent, automatic, literal text or a cell reference, an `fm_chart_title_kind_t`. */
   int32_t kind;
@@ -19153,11 +19148,10 @@ typedef struct {
  * Each input (`name`, `categories`, `values`, `x`, `y`, `size`) has an
  * `fm_patch_op_t` companion and an `fm_chart_data_source_spec_t`. `KEEP`
  * leaves it. `SET` with `REF` writes `formula` (`NULL` is
- * `FM_STATUS_BINDING_NULL_POINTER` (7001) and empty `FM_STATUS_INVALID_ARGUMENT` (2),
- * api-conventions §5 rule 30); with `LITERAL` writes the points (`literal_count` 0 is
- * `FM_STATUS_INVALID_ARGUMENT` (2)); with `NONE`, like `CLEAR`, removes the input of `name`, `categories` or `x` and is
- * `FM_STATUS_INVALID_ARGUMENT` (2) on `values`, `y` and `size`. `smooth` is
- * 0/1 (`CLEAR` rejected).
+ * `FM_STATUS_BINDING_NULL_POINTER` (7001) and empty `FM_STATUS_INVALID_ARGUMENT` (2)); with `LITERAL` writes the points
+ * (`literal_count` 0 is `FM_STATUS_INVALID_ARGUMENT` (2)); with `NONE`, like `CLEAR`, removes the input of `name`,
+ * `categories` or `x` and is `FM_STATUS_INVALID_ARGUMENT` (2) on `values`, `y` and `size`. `smooth` is 0/1 (`CLEAR`
+ * rejected).
  */
 typedef struct {
   uint32_t struct_size;

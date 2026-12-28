@@ -169,9 +169,9 @@ export interface DrawingAnchorPatch {
  *  {@link ShapeInput} and {@link SlicerInput}. */
 export interface DrawingPlacementInput {
   /** The object's name; omitted takes the kind's default (`Picture <id>` for a picture; a chart or shape has its own)
-   *  and `''` is `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  and `''` is `StatusCode.InvalidArgument`. */
   name?: string;
-  /** The object's alternative text; omitted and `''` both mean none (api-conventions §5 rule 30). */
+  /** The object's alternative text; omitted and `''` both mean none. */
   description?: string;
   /** Whether the object is hidden; unset means shown. */
   hidden?: boolean;
@@ -186,7 +186,7 @@ export interface DrawingPatch {
   /** The new name; it cannot be empty and duplicates are allowed. A slicer's name cannot be set (it ties the frame to
    *  the slicer part) and fails with `StatusCode.PreconditionFailed`. */
   name?: string;
-  /** The new alternative text; `null` and `''` both remove the description (api-conventions §5 rule 30). */
+  /** The new alternative text; `null` and `''` both remove the description. */
   description?: string | null;
   /** Whether the object is hidden. */
   hidden?: boolean;
@@ -295,10 +295,10 @@ export interface ShapeConnection {
  *  `fill: { none: true }` / `line: { none: true }` to draw nothing. {@link Shape.getEffectiveStyle} reads what is
  *  drawn. */
 export interface ShapeInput extends DrawingPlacementInput {
-  /** Name of the preset geometry; omitted is rect, `''` is `StatusCode.InvalidArgument` (api-conventions §5 rule 30), and a line or
+  /** Name of the preset geometry; omitted is rect, `''` is `StatusCode.InvalidArgument`, and a line or
    *  connector geometry makes a connector. */
   presetGeometry?: string;
-  /** The shape's text, paragraphs joined with a newline; omitted and `''` both mean none (api-conventions §5 rule 30), and a connector
+  /** The shape's text, paragraphs joined with a newline; omitted and `''` both mean none, and a connector
    *  holds none. */
   text?: string;
   /** Whether the shape is a text box. */
@@ -447,7 +447,7 @@ export interface SlicerProperties {
  *  not applied. The anchor is two-cell (`kind` omitted or `TwoCell`) and needs its `to*` box or a non-zero size.
  *  `name` defaults to the column name (made unique) and cannot be updated. */
 export interface SlicerInput extends DrawingPlacementInput {
-  /** The caption shown in the slicer header; the column name when omitted or `''` (api-conventions §5 rule 30). */
+  /** The caption shown in the slicer header; the column name when omitted or `''`. */
   caption?: string;
   /** The name of the slicer style; `null` creates the slicer without a style and an empty string is rejected. Omitted
    *  leaves the default. */

@@ -1,4 +1,4 @@
-// Empty-value rules of the conditional-format rule input (api-conventions §5 rule 30): `""` is refused for the id, the
+// Empty-value rules of the conditional-format rule input: `""` is refused for the id, the
 // two formulas and a threshold value, and is a value for the text of a text rule, as Excel stores it.
 
 import assert from 'node:assert/strict';

@@ -144,10 +144,9 @@ class DrawingPlacementInput:
     placement of a :class:`ChartInput`; :class:`ShapeInput` and :class:`SlicerInput` extend it).
     """
 
-    #: The object's name; omitted takes the kind's default and ``""`` is an ``InvalidArgumentError`` (api-conventions
-    #: §5 rule 30).
+    #: The object's name; omitted takes the kind's default and ``""`` is an ``InvalidArgumentError``.
     name: Optional[str] = None
-    #: The object's alternative text; ``""`` and omitted both mean none (api-conventions §5 rule 30).
+    #: The object's alternative text; ``""`` and omitted both mean none.
     description: str = ""
     #: Whether the object is hidden; unset means shown.
     hidden: Optional[bool] = None
@@ -194,7 +193,7 @@ class SlicerInput(DrawingPlacementInput):
     name and caption default to the column name (the name is made unique).
     """
 
-    #: The caption shown in the slicer header; the column name when omitted or ``""`` (api-conventions §5 rule 30).
+    #: The caption shown in the slicer header; the column name when omitted or ``""``.
     caption: Optional[str] = None
     #: The name of the slicer style; ``None`` creates the slicer without a style and an empty string is rejected.
     #: Omitted leaves the default.
@@ -300,11 +299,9 @@ class ShapeInput(DrawingPlacementInput):
     an absolute anchor is not added.
     """
 
-    #: Name of the preset geometry; ``None`` is rect, ``""`` is an ``InvalidArgumentError`` (api-conventions §5 rule
-    #: 30), and a line or connector geometry makes a connector.
+    #: Name of the preset geometry; ``None`` is rect, ``""`` is an ``InvalidArgumentError``, and a line or connector geometry makes a connector.
     preset_geometry: Optional[str] = None
-    #: The shape's text, paragraphs joined with a newline; ``None`` and ``""`` both mean none (api-conventions §5 rule
-    #: 30), and a connector holds none.
+    #: The shape's text, paragraphs joined with a newline; ``None`` and ``""`` both mean none, and a connector holds none.
     text: Optional[str] = None
     #: Whether the shape is a text box.
     text_box: Optional[bool] = None

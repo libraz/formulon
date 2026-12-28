@@ -1,5 +1,5 @@
 // Empty strings in the comment, person, hyperlink, validation, defined-name, protection, table and format-reference
-// setters (api-conventions §5 rule 30): where "" is not a legal value it is refused and the absent value (NULL)
+// setters: where "" is not a legal value it is refused and the absent value (NULL)
 // clears or derives; where the file holds one state for both they mean the same; where the file keeps "" it is a value.
 
 #include <cstddef>

@@ -152,7 +152,7 @@ interface CfRuleInputBase {
   stopIfTrue?: boolean;
   /** A GUID in braces, hex digits in either case, unique on the sheet; stored upper case. Omitted, the engine
    *  generates one. An id already used on the sheet fails with `StatusCode.AlreadyExists`; an empty string, or
-   *  anything that is not a GUID, fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). A rule read
+   *  anything that is not a GUID, fails with `StatusCode.InvalidArgument`. A rule read
    *  back re-adds to another sheet as it is, or to the same sheet with `id` cleared (the sheet refuses its held id
    *  with `StatusCode.AlreadyExists`). */
   id?: string;
@@ -173,7 +173,7 @@ export interface CfExpressionRuleInput extends CfFormatRuleInputBase {
   /** Discriminant: always the expression rule kind. */
   type: typeof CfRuleType.Expression;
   /** The formula that decides whether the cell is formatted; a leading `=` is optional. An empty string fails with
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  `StatusCode.InvalidArgument`. */
   formula1: string;
 }
 
@@ -184,10 +184,10 @@ export interface CfCellIsRuleInput extends CfFormatRuleInputBase {
   /** How the cell is compared with `formula1` (and `formula2` for between and not-between). */
   operator: ComparisonOperator;
   /** The value or formula the cell is compared with; a leading `=` is optional. An empty string fails with
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  `StatusCode.InvalidArgument`. */
   formula1: string;
   /** The upper bound for the between and not-between operators; a leading `=` is optional. Omitted for other operators;
-   *  an empty string fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  an empty string fails with `StatusCode.InvalidArgument`. */
   formula2?: string;
 }
 
@@ -346,10 +346,10 @@ export interface CfTextRuleInput extends CfFormatRuleInputBase {
     | typeof CfRuleType.BeginsWith
     | typeof CfRuleType.EndsWith;
   /** The text the cell is tested against. An empty string is a value, as Excel stores it: it is kept and read back as
-   *  `""`, and the rule matches every cell that is not an error (api-conventions §5 rule 30). */
+   *  `""`, and the rule matches every cell that is not an error. */
   text: string;
   /** The stored test formula Excel writes beside the rule; omitted or `null` derives it, an empty string fails with
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  `StatusCode.InvalidArgument`. */
   formula1?: string;
 }
 

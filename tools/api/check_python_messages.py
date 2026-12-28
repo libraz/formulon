@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the Python binding builds every argument message through ``_argument_message``.
 
-api-conventions §2 rule 14 gives an argument error the shape ``<Class>.<method> <path> <constraint>``, which the
+An argument error has the shape ``<Class>.<method> <path> <constraint>``, which the
 package builds only with ``_argument_message`` (``packages/python/formulon/_c.py``). Over every module of
 ``packages/python/formulon`` this refuses:
 

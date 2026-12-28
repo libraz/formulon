@@ -909,7 +909,7 @@ class Chart(_Snapshotable):
         """Update the series with ``c:idx`` ``series_id`` of plot group ``plot``; an omitted argument keeps its value.
 
         A reference is its new text, or a :class:`ChartDataSourceFieldsInput` or :class:`ChartDataSource` with a
-        reference; an empty one is rejected (api-conventions §5 rule 30). ``None`` on ``name``,
+        reference; an empty one is rejected. ``None`` on ``name``,
         ``categories``, ``x``, ``fill``, ``line``, ``marker`` or ``labels`` removes it; every other argument
         rejects ``None`` with a ``TypeError``. A changed reference refreshes its cache.
         """

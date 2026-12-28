@@ -1,4 +1,4 @@
-// Empty strings in the DRAWING / SHAPE / SLICER / CHART / SPARKLINE setters (api-conventions §5 rule 30): where the
+// Empty strings in the DRAWING / SHAPE / SLICER / CHART / SPARKLINE setters: where the
 // file holds one state for '' and the absent value they mean the same; where '' is not a legal value it is refused
 // and the absent value clears or derives.
 

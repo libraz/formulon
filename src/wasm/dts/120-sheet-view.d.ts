@@ -202,7 +202,7 @@ export interface ChartsheetProtectionInput {
 /** Argument of `Sheet.setSheetProtection`: the whole protection of a protected sheet. Every key is optional and an
  *  omitted `allow*` flag takes Excel's dialog default. The record `Sheet.getSheetProtection()` returns is accepted as
  *  is. A hash, salt or algorithm string that is omitted or `null` is absent; an empty one fails with
- *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+ *  `StatusCode.InvalidArgument`. */
 export interface SheetProtectionInput {
   /** The name of the hash algorithm that produced `hashValue`; omitted or `null` is absent. */
   algorithmName?: string | null;

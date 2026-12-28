@@ -71,7 +71,7 @@ export interface DataValidationInput {
   /** Show the in-cell dropdown arrow (`list` rules only); default `true`. */
   showInCellDropdown?: boolean;
   /** The first formula or value of the rule; the leading `=` is optional; omitted or `null` is none, and an empty
-   *  string fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  string fails with `StatusCode.InvalidArgument`. */
   formula1?: string | null;
   /** The second formula or value of the rule (the upper bound of a between rule); the leading `=` is optional; omitted
    *  or `null` is none, and an empty string fails with `StatusCode.InvalidArgument`. */

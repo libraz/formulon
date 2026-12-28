@@ -47,7 +47,7 @@ export interface Hyperlink {
 
 /** Argument of `Sheet.setHyperlink` and `Sheet.insertHyperlinkAt`. A `null` `display` or `tooltip` is the same as
  *  omitting it, so a read `Hyperlink` can be passed back. An empty `target` or `location` fails with
- *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30); an empty `display` or `tooltip` is none. */
+ *  `StatusCode.InvalidArgument`; an empty `display` or `tooltip` is none. */
 export interface HyperlinkInput {
   /** The absolute or relative target (URL, email address, file); `null` makes an in-workbook link, which needs
    *  `location`. Required: omitted is a `TypeError`. */
@@ -74,7 +74,7 @@ export interface Comment {
 /** Argument of `Sheet.setComment`. An omitted, `null` or empty `author` means none. The {@link Comment} a read
  *  returns passes as is. */
 export interface CommentInput {
-  /** The comment's text; an empty string writes a note with no text (api-conventions §5 rule 30). */
+  /** The comment's text; an empty string writes a note with no text. */
   text: string;
   /** The comment's author; omitted, `null` or an empty string means none. */
   author?: string | null;
@@ -92,6 +92,6 @@ export interface CellPicture extends ImageProperties {
 export interface CellPictureInput {
   /** The image file, PNG or JPEG; it is stored as given. */
   bytes: BytesInput;
-  /** The picture's alt text, stored as given (spaces included); omitted, `null` and `''` all mean none (api-conventions §5 rule 30). */
+  /** The picture's alt text, stored as given (spaces included); omitted, `null` and `''` all mean none. */
   altText?: string | null;
 }

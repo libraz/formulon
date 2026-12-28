@@ -33,7 +33,7 @@ export interface DefinedNameInput {
   /** The sheet the name is local to; omitted or `null` makes it workbook scope, except that a new built-in
    *  `Print_Area` / `Print_Titles` goes to the active worksheet (see `setDefinedName`). */
   scope?: SheetRef | null;
-  /** The Name Manager note; omitted, `null` or an empty string means no comment (api-conventions §5 rule 30). */
+  /** The Name Manager note; omitted, `null` or an empty string means no comment. */
   comment?: string | null;
   /** `true` hides the name from the Name Manager; omitted means visible. */
   hidden?: boolean;

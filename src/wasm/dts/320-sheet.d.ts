@@ -113,7 +113,7 @@ export interface Sheet {
   setText(row: number, col: number, text: string): void;
   /** `setText` at the A1 address `a1`. */
   setText(a1: string, text: string): void;
-  /** Stores the cell's OOXML phonetic guide (`<rPh>`); `null` and `""` both clear it, since Excel stores no empty reading (api-conventions §5 rule 30). Text above 32,767 UTF-16 units fails
+  /** Stores the cell's OOXML phonetic guide (`<rPh>`); `null` and `""` both clear it, since Excel stores no empty reading. Text above 32,767 UTF-16 units fails
    *  with `StatusCode.InvalidArgument`.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
@@ -1111,7 +1111,7 @@ export interface Sheet {
    *  cells that carry no value. */
   listComments(): readonly SheetComment[];
   /** Sets / replaces the cell comment (an Excel note), or with `null` removes it (doing nothing when there is
-   *  none); an empty `text` writes a note with no text (api-conventions §5 rule 30). Fails with `StatusCode.AlreadyExists` when the cell holds a
+   *  none); an empty `text` writes a note with no text. Fails with `StatusCode.AlreadyExists` when the cell holds a
    *  threaded comment: a cell carries a note or a thread, never both. */
   setComment(row: number, col: number, comment: CommentInput | null): void;
   /** `setComment` at the A1 address `a1`. */
@@ -1255,7 +1255,7 @@ export interface Sheet {
    *  `FormulonError.parseError`. `id` is a brace-wrapped GUID
    *  (`{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}`, hex digits in either case), stored upper case; omitted, the engine
    *  generates one; an id already used on the sheet fails with `StatusCode.AlreadyExists`; an empty string or
-   *  anything else fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). More than 16384 ranges fail
+   *  anything else fails with `StatusCode.InvalidArgument`. More than 16384 ranges fail
    *  with `StatusCode.SecurityResourceLimit`. */
   addCfRule(rule: ConditionalFormatInput): CfRuleId;
   /** Adds back a rule `listCfRules` returned: as it is to another sheet, or to the same sheet with `id` cleared (the

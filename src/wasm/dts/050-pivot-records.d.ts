@@ -309,7 +309,7 @@ export interface PivotWorksheetSourceInput {
    *  Omitted leaves the attribute off. */
   sheet?: SheetRef;
   /** The defined name or table the source reads; omitted leaves the attribute off. An empty string fails with
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  `StatusCode.InvalidArgument`. */
   name?: string | null;
 }
 
@@ -327,7 +327,7 @@ export interface PivotWorksheetSource {
 /** Plain-data spec for `Pivot.addDataField` / `Pivot.setDataField`. */
 export interface PivotDataFieldInput {
   /** The display name of the data field, the key GETPIVOTDATA looks it up by. `""` is an empty caption, as Excel stores
-   *  it (api-conventions §5 rule 30). A given name that is another data field's, an empty or blank one included, or a
+   *  it. A given name that is another data field's, an empty or blank one included, or a
    *  field's name fails with `StatusCode.AlreadyExists`; a data field may keep its own caption. When omitted the engine
    *  names it from the workbook profile's pivot wording, such as `Sum of Sales` (en-US) or `合計 / Sales` (ja-JP),
    *  numbered 2, 3, ... while the name repeats another data field's or a field's display name; that needs `fieldIndex`
@@ -338,7 +338,7 @@ export interface PivotDataFieldInput {
   /** The aggregation function applied to the source field; omitted is `PivotAggregation.Sum`. */
   aggregation?: PivotAggregation;
   /** The number format code of the data field's values; `null` and `""` both mean none, since Excel stores no empty
-   *  format code (api-conventions §5 rule 30). */
+   *  format code. */
   numberFormat?: string | null;
   /** How the value is derived from the data: as is, or as a difference, percentage, running total or rank against a
    *  base. */
@@ -389,7 +389,7 @@ export type PivotGrandTotalsPatch = Patch<PivotGrandTotals>;
  *  the option is unset. `updateOptions` takes any subset of the members:
  *  an omitted member keeps its current value, and `null` unsets a string. `""` unsets `errorCaption`,
  *  `missingCaption`, `altText`, `altTextSummary` and `grandTotalCaption` as well, since Excel and the file hold no
- *  empty form of them (api-conventions §5 rule 30); the locale's grand total word shows again after `grandTotalCaption`
+ *  empty form of them; the locale's grand total word shows again after `grandTotalCaption`
  *  is unset. */
 export interface PivotOptions {
   /** Whether error cells show `errorCaption`; the caption is kept while this is off. */
@@ -521,8 +521,8 @@ export interface PivotField {
 /** Argument of `Pivot.updateField`. `numberFormat` is a number format code, read as `addNumberFormat`
  *  reads it; a code a file holds with a character Excel narrows on entry but keeps on open reads back as stored,
  *  and is narrowed when passed back. `customName` and `numberFormat` clear with `null`
- *  or `""`, since Excel reverts an empty name to the source name and drops an empty format code
- *  (api-conventions §5 rule 30); `sortByField: null` sorts by label; the flags and `sortOrder` have no cleared form.
+ *  or `""`, since Excel reverts an empty name to the source name and drops an empty format code;
+ *  `sortByField: null` sorts by label; the flags and `sortOrder` have no cleared form.
  *  `PivotSortOrder.Manual` with a `sortByField` fails with `StatusCode.InvalidArgument`. An empty patch
  *  changes nothing. */
 export type PivotFieldPatch = Patch<
@@ -559,7 +559,7 @@ export interface PivotItem {
 }
 
 /** Argument of `Pivot.updateFieldItem`. `caption: null` clears the caption, and `caption: ""` renames the item to an
- *  empty label, as Excel stores it (api-conventions §5 rule 30); `visible` and `showDetail` have no cleared form. */
+ *  empty label, as Excel stores it; `visible` and `showDetail` have no cleared form. */
 export type PivotItemPatch = Patch<Pick<PivotItem, 'visible' | 'showDetail' | 'caption'>, 'caption'>;
 
 /** Argument of `Sheet.addPivot`: a new pivot named `name`, drawing from cache `cacheId` (a {@link PivotCacheRef}), with

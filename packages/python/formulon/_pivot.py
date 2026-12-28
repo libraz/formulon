@@ -605,7 +605,7 @@ class Pivot(_NoCopy):
         """Update the PivotTable Options; an omitted argument keeps its value.
 
         Arguments are the :class:`PivotOptions` fields. A caption or alt text
-        given as ``None`` or ``""`` is cleared (api-conventions §5 rule 30); a flag or a number cannot be.
+        given as ``None`` or ``""`` is cleared; a flag or a number cannot be.
         A wrong-typed argument fails without changing the pivot.
 
         In automatic calculation mode, this edit can calculate before returning.
@@ -833,7 +833,7 @@ class Pivot(_NoCopy):
         """Update pivot field ``field_index``; an omitted argument keeps its value.
 
         ``custom_name`` renames the field in the report; ``None`` or ``""``
-        restores its source name (api-conventions §5 rule 30). It may be the field's own source name, not another
+        restores its source name. It may be the field's own source name, not another
         field's source or custom name or a data field's name.
         ``number_format`` is the number format code of the field's items, read
         as :meth:`WorkbookOoxml.add_number_format` reads it (a code a file
@@ -1190,8 +1190,7 @@ class Pivot(_NoCopy):
 
         ``show_detail`` expands (``True``) or collapses (``False``) the item.
         ``caption`` is shown instead of the item's value; ``None`` clears it,
-        and ``""`` renames the item to an empty label (api-conventions §5
-        rule 30).
+        and ``""`` renames the item to an empty label.
         A caption longer than 255 UTF-16 code units, or one matching the label
         another item of the field shows, is rejected. The whole update is
         checked first and applied at once: a rejected argument leaves the

@@ -14,8 +14,7 @@ export interface Mention {
 /** A mention of a {@link ThreadedCommentInput} or {@link ThreadedCommentPatch}. The {@link Mention} a read
  *  returns passes as is. */
 export interface MentionInput {
-  /** The id of the mentioned person; an empty string fails with `StatusCode.InvalidArgument` (api-conventions §5
-   *  rule 30). */
+  /** The id of the mentioned person; an empty string fails with `StatusCode.InvalidArgument`. */
   personId: string;
   /** The mention's own id, a brace-wrapped GUID; omitted, one is generated (deterministic under a pinned clock), and
    *  an empty string fails with `StatusCode.InvalidArgument`. */
@@ -52,7 +51,7 @@ export interface ThreadedComment {
  *  returns passes as is. */
 export interface ThreadedCommentInput {
   /** The comment's id, a brace-wrapped GUID; omitted, one is generated, and an empty string fails with
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  `StatusCode.InvalidArgument`. */
   id?: string;
   /** The comment's text. */
   text: string;
@@ -100,7 +99,7 @@ export interface Person {
 /** Argument of `Workbook.addPerson`. The {@link Person} a read returns passes as is. */
 export interface PersonInput {
   /** The id; omitted generates a brace-wrapped GUID (deterministic under a pinned clock), and an empty string fails
-   *  with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  with `StatusCode.InvalidArgument`. */
   id?: string;
   /** The person's display name. */
   displayName: string;

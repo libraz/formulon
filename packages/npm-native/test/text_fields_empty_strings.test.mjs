@@ -1,5 +1,5 @@
 // Empty-value rules of the comment, person, hyperlink, validation, defined-name, protection, table and
-// formatReference text fields (api-conventions §5 rule 30): `""` is refused where it is not a legal value, means the
+// formatReference text fields: `""` is refused where it is not a legal value, means the
 // same as the absent value where the file holds one state, and is a value where the file keeps it.
 
 import assert from 'node:assert/strict';

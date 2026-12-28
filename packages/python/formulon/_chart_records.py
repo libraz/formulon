@@ -579,8 +579,8 @@ class ChartSeriesPatch(TypedDict, total=False):
     stored as given.
     """
 
-    #: The series name input, a reference or a data source; ``None`` removes it and an empty reference is rejected
-    #: (api-conventions §5 rule 30). Omitted keeps it.
+    #: The series name input, a reference or a data source; ``None`` removes it and an empty reference is rejected.
+    #: Omitted keeps it.
     name: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None]
     #: The category labels input, a reference or a data source; ``None`` removes it and an empty reference is rejected.
     #: Omitted keeps it.

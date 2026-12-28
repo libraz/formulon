@@ -111,8 +111,8 @@ class SheetOoxml(_NoCopy):
         """OOXML fragment for round trips; normally use :meth:`Sheet.set_auto_filter`.
 
         Replace the sheet's ``<autoFilter>`` element; ``None`` removes the AutoFilter. The input must be a
-        complete ``<autoFilter ...>`` fragment, so ``""`` is refused with ``InvalidArgumentError``
-        (api-conventions §5 rule 30); the engine preserves filter
+        complete ``<autoFilter ...>`` fragment, so ``""`` is refused with ``InvalidArgumentError``;
+        the engine preserves filter
         extensions verbatim rather than validating them in detail.
 
         Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
@@ -143,7 +143,7 @@ class SheetOoxml(_NoCopy):
         """OOXML fragment for round trips; normally use :meth:`Sheet.update_page_setup`.
 
         Replace the sheet's ``<pageSetup>`` element; ``None`` removes it and ``""`` is
-        refused with ``InvalidArgumentError`` (api-conventions §5 rule 30). ``fitToPage`` is not a ``<pageSetup>`` attribute but lives
+        refused with ``InvalidArgumentError``. ``fitToPage`` is not a ``<pageSetup>`` attribute but lives
         in ``<sheetPr>``. A fragment carrying ``r:id`` is rejected
         unless the sheet already has a printerSettings part, because the
         reference would otherwise dangle and Excel would repair the file.
@@ -167,7 +167,7 @@ class SheetOoxml(_NoCopy):
         """OOXML fragment for round trips; normally use :meth:`Sheet.update_page_margins`.
 
         Replace the sheet's ``<pageMargins>`` element; ``None`` removes it and ``""`` is refused
-        with ``InvalidArgumentError`` (api-conventions §5 rule 30).
+        with ``InvalidArgumentError``.
 
         Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
         Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
@@ -188,7 +188,7 @@ class SheetOoxml(_NoCopy):
         """OOXML fragment for round trips; normally use :meth:`Sheet.update_print_options`.
 
         Replace the sheet's ``<printOptions>`` element; ``None`` removes it and ``""`` is refused
-        with ``InvalidArgumentError`` (api-conventions §5 rule 30).
+        with ``InvalidArgumentError``.
 
         Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in
         Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
@@ -209,7 +209,7 @@ class SheetOoxml(_NoCopy):
         """OOXML fragment for round trips; normally use :meth:`Sheet.update_header_footer`.
 
         Replace the sheet's ``<headerFooter>`` element; ``None`` removes it and ``""`` is
-        refused with ``InvalidArgumentError`` (api-conventions §5 rule 30). Header and footer codes are introduced by ``&``, which lives in XML
+        refused with ``InvalidArgumentError``. Header and footer codes are introduced by ``&``, which lives in XML
         element text and so must arrive escaped: Excel writes
         ``<oddHeader>&amp;C...</oddHeader>``. Pass decoded text to
         :meth:`Sheet.update_header_footer` instead to let the engine escape it.
@@ -236,7 +236,7 @@ class SheetOoxml(_NoCopy):
         """OOXML fragment for round trips; normally use :meth:`Sheet.update_page_setup`, which writes its ``fitToPage``.
 
         Replace the sheet's ``<sheetPr>`` element; ``None`` removes it and ``""`` is refused
-        with ``InvalidArgumentError`` (api-conventions §5 rule 30). On a chartsheet the ``published`` and
+        with ``InvalidArgumentError``. On a chartsheet the ``published`` and
         ``codeName`` attributes and the ``tabColor`` child take effect; any other attribute or child is refused
         with ``InvalidArgumentError``, naming it.
 

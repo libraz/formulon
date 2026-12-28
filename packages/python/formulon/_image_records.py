@@ -65,6 +65,5 @@ class CellPictureInput:
 
     #: The image file, PNG or JPEG; it is stored as given.
     bytes: Union[bytes, bytearray, memoryview]
-    #: The picture's alt text, stored as given (spaces included); omitted, ``None`` and ``""`` all mean none
-    #: (api-conventions §5 rule 30).
+    #: The picture's alt text, stored as given (spaces included); omitted, ``None`` and ``""`` all mean none.
     alt_text: Optional[str] = None

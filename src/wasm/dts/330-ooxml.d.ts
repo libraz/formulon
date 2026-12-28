@@ -152,7 +152,7 @@ export interface SheetOoxml {
    *  `<autoFilter>` element; `null` when the sheet has no AutoFilter definition. */
   getAutoFilterXml(): string | null;
   /** OOXML fragment for round trips; normally use `setAutoFilter`. Replaces the worksheet-level `<autoFilter>`
-   *  element; `null` clears it, and `""` fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30).
+   *  element; `null` clears it, and `""` fails with `StatusCode.InvalidArgument`.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -165,7 +165,7 @@ export interface SheetOoxml {
    *  `null` when absent. */
   getPageSetupXml(): string | null;
   /** OOXML fragment for round trips; normally use `updatePageSetup`. Replaces `<pageSetup>`; `null` removes it and
-   *  restores the defaults, and `""` fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). A fragment carrying `r:id` is rejected unless the sheet already has a
+   *  restores the defaults, and `""` fails with `StatusCode.InvalidArgument`. A fragment carrying `r:id` is rejected unless the sheet already has a
    *  printerSettings part, since the reference would otherwise dangle. A fragment over 4 KiB fails with `StatusCode.SecurityResourceLimit`. Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in Excel's unprefixed
    *  spelling; a root in another namespace fails with `StatusCode.InvalidArgument`. */
   setPageSetupXml(xml: string | null): void;
@@ -173,21 +173,21 @@ export interface SheetOoxml {
    *  element; `null` when absent. */
   getPageMarginsXml(): string | null;
   /** OOXML fragment for round trips; normally use `updatePageMargins`. Replaces `<pageMargins>`; `null` removes it, and `""` fails with
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). A fragment over 4 KiB fails with `StatusCode.SecurityResourceLimit`. Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in Excel's unprefixed
+   *  `StatusCode.InvalidArgument`. A fragment over 4 KiB fails with `StatusCode.SecurityResourceLimit`. Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in Excel's unprefixed
    *  spelling; a root in another namespace fails with `StatusCode.InvalidArgument`. */
   setPageMarginsXml(xml: string | null): void;
   /** OOXML fragment for round trips; normally use `getPrintOptions`. Reads the worksheet's `<printOptions>`
    *  element; `null` when absent. */
   getPrintOptionsXml(): string | null;
   /** OOXML fragment for round trips; normally use `updatePrintOptions`. Replaces `<printOptions>`; `null` removes it, and `""` fails with
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). A fragment over 4 KiB fails with `StatusCode.SecurityResourceLimit`. Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in Excel's unprefixed
+   *  `StatusCode.InvalidArgument`. A fragment over 4 KiB fails with `StatusCode.SecurityResourceLimit`. Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in Excel's unprefixed
    *  spelling; a root in another namespace fails with `StatusCode.InvalidArgument`. */
   setPrintOptionsXml(xml: string | null): void;
   /** OOXML fragment for round trips; normally use `getHeaderFooter`. Reads the worksheet's `<headerFooter>`
    *  element; `null` when absent. */
   getHeaderFooterXml(): string | null;
   /** OOXML fragment for round trips; normally use `updateHeaderFooter`. Replaces `<headerFooter>`; `null` removes it, and `""` fails with
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). Header codes live in XML element text, so a hand-built fragment writes them escaped
+   *  `StatusCode.InvalidArgument`. Header codes live in XML element text, so a hand-built fragment writes them escaped
    *  (`<oddHeader>&amp;C...</oddHeader>`); `updateHeaderFooter` takes the decoded text instead. A fragment over 64 KiB fails with `StatusCode.SecurityResourceLimit`. Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in Excel's unprefixed
    *  spelling; a root in another namespace fails with `StatusCode.InvalidArgument`. A section whose decoded text is over 255 UTF-16 code units and
    *  differs from the held text fails with `StatusCode.InvalidArgument`. */
@@ -196,7 +196,7 @@ export interface SheetOoxml {
    *  worksheet's `<sheetPr>` element; `null` when absent. It also carries the tab colour and VBA code name. */
   getSheetPrXml(): string | null;
   /** OOXML fragment for round trips; normally use `updatePageSetup`, which writes its `fitToPage`. Replaces
-   *  `<sheetPr>`; `null` removes it, and `""` fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). A fragment over 8 KiB fails with `StatusCode.SecurityResourceLimit`.
+   *  `<sheetPr>`; `null` removes it, and `""` fails with `StatusCode.InvalidArgument`. A fragment over 8 KiB fails with `StatusCode.SecurityResourceLimit`.
    *  On a chartsheet the `<sheetPr published codeName>` attributes and the `<tabColor>` child take effect, and any other
    *  attribute or child fails with `StatusCode.InvalidArgument`, naming it. Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in Excel's unprefixed
    *  spelling; a root in another namespace fails with `StatusCode.InvalidArgument`. */

@@ -80,8 +80,8 @@ export interface LoadOptions {
 /** Options for `formatReference`. */
 export interface FormatReferenceOptions {
   /** The qualifier to write; it overrides the sheet name of a parsed reference. Omitted keeps a parsed
-   *  reference's qualifier and `null` writes none; an empty string is refused with `StatusCode.InvalidArgument`
-   *  (api-conventions §5 rule 30). */
+   *  reference's qualifier and `null` writes none; an empty string is refused with `StatusCode.InvalidArgument`.
+   */
   sheetName?: string | null;
   /** `true` prefixes every component with `$`; default `false`. */
   absolute?: boolean | null;

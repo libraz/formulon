@@ -105,7 +105,7 @@ class TableInput:
     #: profile locale's R1C1 letters (de ``Z1S1``), and an empty string is rejected.
     name: str
     #: One name per column of the range; each non-empty header cell must already hold its name and an empty one receives
-    #: it. An empty string as a name is rejected (api-conventions §5 rule 30). When omitted the names come from the
+    #: it. An empty string as a name is rejected. When omitted the names come from the
     #: header cells, an empty one named as Excel does (``Column1``, ...). Blank and repeated names are numbered as
     #: :meth:`Sheet.add_table` describes.
     columns: Optional[Sequence[str]] = None

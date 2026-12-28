@@ -199,7 +199,7 @@ def _checked_stated(given: Dict[str, object]) -> Dict[str, object]:
 
 def _without_unstated(given: Dict[str, object], read: Callable[[], object]) -> Dict[str, object]:
     """``given`` without each field ``x`` passed back beside ``x_stated=False`` while the record ``read()``
-    returns leaves ``x`` unstated at the same value (api-conventions rule 26).
+    returns leaves ``x`` unstated at the same value.
 
     ``read`` is called once, and only when some ``*_stated`` key in ``given`` is ``False``.
     """

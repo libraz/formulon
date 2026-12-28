@@ -30,8 +30,7 @@ class SparklineInput:
     """One sparkline of an input. A :class:`Sparkline` read back is accepted in its place."""
 
     #: The data range, as a range record or sheet-qualified A1 text; unqualified text resolves on the receiving sheet.
-    #: ``None`` stores a sparkline whose source was deleted and ``""`` is an ``InvalidArgumentError`` (api-conventions
-    #: §5 rule 30).
+    #: ``None`` stores a sparkline whose source was deleted and ``""`` is an ``InvalidArgumentError``.
     source: Union[SheetRect, str, None]
     #: The cell that shows the sparkline, as an address record or A1 text.
     location: Union[CellAddress, str]
@@ -91,7 +90,7 @@ class SparklineGroup:
     #: ``True`` to space points by a date axis.
     date_axis: bool = False
     #: The group's date range; ``None`` when absent or when its stored text does not parse. ``""`` is an
-    #: ``InvalidArgumentError`` (api-conventions §5 rule 30).
+    #: ``InvalidArgumentError``.
     date_axis_range: Optional[SheetRect] = None
     #: Line width in points; 0.75 for a new group.
     line_width_pt: float = 0.75

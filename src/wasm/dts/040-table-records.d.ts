@@ -52,7 +52,7 @@ export interface TableInput {
   name: string;
   /** One name per column of the range; each non-empty header cell must already hold its name (otherwise
    *  `StatusCode.InvalidArgument`) and an empty one receives it. An empty string as a name fails with
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). When omitted the names come from the header cells, and
+   *  `StatusCode.InvalidArgument`. When omitted the names come from the header cells, and
    *  an empty header cell takes the profile's column word and a number (`Column2`). */
   columns?: readonly string[];
   /** The built-in or custom table style to apply; omitted or `null` is the workbook's table-style default, else

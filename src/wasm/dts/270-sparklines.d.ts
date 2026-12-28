@@ -11,7 +11,7 @@ export interface SparklineInput {
   /** The data range, as a range record or sheet-qualified A1 text; unqualified text resolves on the receiving sheet.
    *  Text may also be a 3-D span, another workbook's range, a defined name or `#REF!`; a union, structured
    *  reference or expression fails with `StatusCode.InvalidArgument`. `null` stores a sparkline whose source was
-   *  deleted, as `#REF!` does, and `''` is `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  deleted, as `#REF!` does, and `''` is `StatusCode.InvalidArgument`. */
   source: SheetRect | string | null;
   /** The cell that shows the sparkline, as an address record or A1 text. */
   location: CellAddress | string;
@@ -129,7 +129,7 @@ export interface SparklineGroupInput {
   /** `true` to space points by a date axis. */
   dateAxis?: boolean;
   /** The group's date range, as a range record or sheet-qualified A1 text; `null` for none, `''` is
-   *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+   *  `StatusCode.InvalidArgument`. */
   dateAxisRange?: SheetRect | string | null;
   /** Line width in points; 0.75 for a new group. */
   lineWidthPt?: number;

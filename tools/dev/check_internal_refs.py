@@ -12,6 +12,8 @@ anything else:
                         and is not matched)
   result9.json,         a probe's output or script; a tracked fixture
   probe10.py            `results.json` is not matched
+  api-conventions §5 rule 30
+                        a section or rule of the local API rulebook
 
 Bare run labels such as R20, X6 or D3 are not checked: they are also valid A1
 references, and the test suites use those everywhere.
@@ -35,6 +37,11 @@ PATTERNS: list[tuple[str, tuple[str, ...], re.Pattern[str]]] = [
         "probe output or script",
         ("result", "probe"),
         re.compile(r"\bresult(?:[0-9]+[a-z]?)?\.json\b|\bprobe[0-9]+\.py\b"),
+    ),
+    (
+        "local API rulebook citation",
+        ("api-conventions",),
+        re.compile(r"\bapi-conventions(?:\.md)?(?: *(?:§|rule [0-9])|$)", re.M),
     ),
 ]
 

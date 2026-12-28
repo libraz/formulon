@@ -105,8 +105,8 @@ export interface CfValueObjectInput {
    *  minimum or maximum of the data). */
   type: CfValueObjectType;
   /** The number, percentage or formula the `type` reads, with or without a leading `=` for a formula; `null` or omitted
-   *  for a type that reads none (minimum, maximum). An empty string fails with `StatusCode.InvalidArgument`
-   *  (api-conventions §5 rule 30). */
+   *  for a type that reads none (minimum, maximum). An empty string fails with `StatusCode.InvalidArgument`.
+   */
   value?: string | null;
   /** Whether the threshold is inclusive: `true` (the default) compares with `>=`, `false` with `>`. */
   gte?: boolean;

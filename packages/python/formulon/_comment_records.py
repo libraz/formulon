@@ -22,7 +22,7 @@ class CommentInput:
     #: The comment's text.
     text: str
     #: The comment's author; omitted, ``None`` or an empty string means none. An empty ``text`` writes a note with no
-    #: text (api-conventions §5 rule 30); ``Sheet.set_comment(..., None)`` removes the note.
+    #: text; ``Sheet.set_comment(..., None)`` removes the note.
     author: Optional[str] = None
 
 

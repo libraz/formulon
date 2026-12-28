@@ -1843,7 +1843,7 @@ class Sheet(_NoCopy):
         """Set the cell's phonetic guide (OOXML ``<rPh>``, furigana).
 
         ``row`` and ``col`` are 0-based. ``None`` and ``""`` both remove the
-        guide: Excel stores no empty reading (api-conventions §5 rule 30). The guide is display metadata attached to the
+        guide: Excel stores no empty reading. The guide is display metadata attached to the
         cell's string; it does not affect evaluation. Text longer than 32,767
         UTF-16 code units is rejected with ``InvalidArgumentError``.
 
@@ -3657,7 +3657,7 @@ class Sheet(_NoCopy):
         """Update ``protected_range``, an index or a protected range's name; an omitted argument keeps its value.
 
         The arguments are the :class:`ProtectedRangeInput` fields (``ranges`` also
-        takes A1 text); a security descriptor is stored as documented there; ``None`` clears a text field and an empty string is refused (api-conventions §5 rule 30).
+        takes A1 text); a security descriptor is stored as documented there; ``None`` clears a text field and an empty string is refused.
         Omitting ``ranges`` keeps the stored rectangles, including any the reader could not parse.
 
         Raises:
@@ -4193,7 +4193,7 @@ class Sheet(_NoCopy):
         """Update the sheet's protection with the arguments given; an omitted argument keeps its value.
 
         ``None`` clears a text field or ``spin_count`` and an empty text is refused with
-        ``InvalidArgumentError`` (api-conventions §5 rule 30); an ``allow_*`` flag has
+        ``InvalidArgumentError``; an ``allow_*`` flag has
         no cleared form. On an unprotected sheet the patch applies to the
         :class:`SheetProtectionInput` defaults and protects the sheet, unless
         every argument is omitted. The update is all-or-nothing.
@@ -4815,7 +4815,7 @@ class Sheet(_NoCopy):
           NotFoundError: when ``person_id`` names no person of the workbook or ``parent_id`` no comment
             of the sheet.
           InvalidArgumentError: when ``id``, ``created`` or ``parent_id`` is an empty string, or a mention's
-            ``person_id`` or ``mention_id`` is (api-conventions §5 rule 30).
+            ``person_id`` or ``mention_id`` is.
         """
         _require_record(comment, (ThreadedCommentInput, ThreadedComment), "comment", "ThreadedCommentInput")
         row, col = (0, 0) if comment.cell is None else self._cell_address(comment.cell, "comment.cell")
@@ -7240,8 +7240,7 @@ class Sheet(_NoCopy):
 
         ``rule.id`` is a brace-wrapped GUID (``{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}``, hex digits in either
         case), stored upper case; omitted, the engine generates one; an id already used on the sheet is
-        ``AlreadyExistsError``; an empty string or anything else is ``InvalidArgumentError`` (api-conventions §5
-        rule 30). A rule read back re-adds to another sheet as it is, or to the same sheet with ``id`` cleared
+        ``AlreadyExistsError``; an empty string or anything else is ``InvalidArgumentError``. A rule read back re-adds to another sheet as it is, or to the same sheet with ``id`` cleared
         (the sheet refuses its held id with ``AlreadyExistsError``).
 
         ``rule`` is the input dataclass of its type (:class:`CfCellIsRuleInput`, :class:`CfColorScaleRuleInput`

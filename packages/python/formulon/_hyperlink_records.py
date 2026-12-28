@@ -32,7 +32,7 @@ class HyperlinkInput:
     """A hyperlink :meth:`Sheet.set_hyperlink` and :meth:`Sheet.insert_hyperlink_at` take.
 
     A :class:`Hyperlink` read back is accepted in its place. An empty ``target`` or ``location`` is refused with
-    ``StatusCode.INVALID_ARGUMENT`` (api-conventions §5 rule 30); an empty ``display`` or ``tooltip`` is none.
+    ``StatusCode.INVALID_ARGUMENT``; an empty ``display`` or ``tooltip`` is none.
     """
 
     #: The cells the link covers, a ``CellRect`` or an A1 range (``"B2"`` for one cell). Required: it is the key

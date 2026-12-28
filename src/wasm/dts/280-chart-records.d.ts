@@ -50,7 +50,7 @@ export interface ChartDataSourceFieldsInput {
  *  `=` or none. A reference made only of A1 areas is stored sheet-qualified and `$`-absolute
  *  (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B` for a whole column), an unqualified area taking the chart's sheet and
  *  refused on a chartsheet; a chart reference is not anchored to a cell, so unlike a rule range it keeps no relative
- *  form. Other text is stored as given. An empty string is `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+ *  form. Other text is stored as given. An empty string is `StatusCode.InvalidArgument`. */
 export type ChartDataSourceInput = ChartDataSourceFieldsInput | string;
 
 /** One transform child of a DrawingML colour (`a:lumMod`, `a:shade`, `a:alpha`, ...). */
@@ -241,7 +241,7 @@ export interface ChartPlot {
 }
 
 /** A chart or axis title: `text` for `Text`, `formula` for `Ref`, each `null` for another kind. For `Text`, a missing
- *  and an empty `text` are one state (api-conventions §5 rule 30). */
+ *  and an empty `text` are one state. */
 export interface ChartTitle {
   /** Whether the title is absent, automatic, literal text or a cell reference. */
   readonly kind: ChartTitleKind;
@@ -734,7 +734,7 @@ export type ChartLabelsPatch = Patch<
   'separator' | 'position' | 'numberFormat' | 'fontColor' | 'fontSizePt'
 >;
 
-/** An empty string is rejected for every input (api-conventions §5 rule 30); `null` removes the reference of `name`, `categories` or `x`.
+/** An empty string is rejected for every input; `null` removes the reference of `name`, `categories` or `x`.
  *  `null` removes `name`, `categories`, `x`, `fill`, `line`, `marker` or `labels`. */
 export type ChartSeriesPatch = Patch<
   {

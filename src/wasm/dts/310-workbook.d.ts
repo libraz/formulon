@@ -671,7 +671,7 @@ export interface Workbook {
   removeTableStyle(name: string): void;
   /** Reads the default table and PivotTable style names. */
   getTableStyleDefaults(): TableStyleDefaults;
-  /** Sets the default style names; `""` fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30), an
+  /** Sets the default style names; `""` fails with `StatusCode.InvalidArgument`, an
    *  omitted field keeps its default and `null` removes it. */
   updateTableStyleDefaults(patch: TableStyleDefaultsPatch): void;
 

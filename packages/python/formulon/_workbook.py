@@ -1469,7 +1469,7 @@ class PivotWorksheetSourceInput:
     #: leaves the attribute off.
     sheet: Optional[SheetRef] = None
     #: The defined name or table the source reads; omitted leaves the attribute off. ``""`` is an
-    #: ``InvalidArgumentError`` (api-conventions §5 rule 30).
+    #: ``InvalidArgumentError``.
     name: Optional[str] = None
 
 
@@ -1495,14 +1495,14 @@ class PivotDataFieldInput:
     #: The index of the source pivot field the data field aggregates; it must be in range.
     field_index: PivotFieldRef
     #: The display name of the data field, the key GETPIVOTDATA looks it up by. ``""`` is an empty caption, as Excel
-    #: stores it (api-conventions §5 rule 30). When ``None`` the engine names it from the workbook profile's pivot
+    #: stores it. When ``None`` the engine names it from the workbook profile's pivot
     #: wording, such as ``Sum of Sales`` (en-US) or ``合計 / Sales`` (ja-JP), numbered 2, 3, ... while the name repeats
     #: another data field's or a field's display name; that needs ``field_index`` to be in range.
     name: Optional[str] = None
     #: The aggregation function applied to the source field; ``PivotAggregation.SUM`` by default.
     aggregation: PivotAggregation = PivotAggregation.SUM
     #: The number format code of the data field's values; ``None`` and ``""`` both mean none, since Excel stores no
-    #: empty format code (api-conventions §5 rule 30).
+    #: empty format code.
     number_format: Optional[str] = None
     #: How the value is derived from the data: as is, or as a difference, percentage, running total or rank against a
     #: base.
@@ -3242,7 +3242,7 @@ class Workbook(_NoCopy):
 
         An existing name in the same scope is replaced as a whole: an
         omitted ``comment`` or ``hidden`` goes back to its default, and an
-        empty ``comment`` is the same state as none (api-conventions §5 rule 30). A macro
+        empty ``comment`` is the same state as none. A macro
         name read from an ``.xlsb`` stays one (an ``.xlsx`` save leaves it
         out); remove it first to set a plain name.
 
@@ -3916,8 +3916,7 @@ class Workbook(_NoCopy):
         Raises:
           TypeError: when ``person`` is not one of the two record types, or its ``display_name`` is ``None``.
           AlreadyExistsError: when the id is already listed.
-          InvalidArgumentError: for an id that is not a GUID or is empty, an empty ``provider_id`` (api-conventions
-            §5 rule 30), or an empty ``display_name``.
+          InvalidArgumentError: for an id that is not a GUID or is empty, an empty ``provider_id``, or an empty ``display_name``.
         """
         _require_record(person, (PersonInput, Person), "person", "PersonInput")
         h = self._require()
@@ -4775,7 +4774,7 @@ class Workbook(_NoCopy):
         Raises:
           TypeError: when ``sheet_name`` is given with a :class:`ParsedReference`.
           FormulonError: with ``StatusCode.INVALID_ARGUMENT`` for a coordinate outside the grid, a reversed rectangle,
-            a sheet-qualified string or an empty ``sheet_name`` (api-conventions §5 rule 30; ``None`` writes no
+            a sheet-qualified string or an empty ``sheet_name`` (``None`` writes no
             qualifier).
         """
         if isinstance(range, ParsedReference):

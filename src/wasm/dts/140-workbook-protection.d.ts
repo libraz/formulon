@@ -30,7 +30,7 @@ export interface WorkbookProtection {
 
 /** Argument of `Workbook.setWorkbookProtection`. Every key is optional. The {@link WorkbookProtection} a read
  *  returns passes as is. A hash, salt or algorithm string that is omitted or `null` is absent; an empty one fails with
- *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+ *  `StatusCode.InvalidArgument`. */
 export interface WorkbookProtectionInput {
   /** `true` locks the workbook structure; omitted is `false`. */
   lockStructure?: boolean;
@@ -86,7 +86,7 @@ export interface ProtectedRange {
 
 /** Argument of `Sheet.addProtectedRange`: `name` and `ranges` are required, every other key is optional. The
  *  {@link ProtectedRange} a read returns passes as is. A hash, salt, algorithm or descriptor string that is omitted or
- *  `null` is absent; an empty one fails with `StatusCode.InvalidArgument` (api-conventions §5 rule 30). */
+ *  `null` is absent; an empty one fails with `StatusCode.InvalidArgument`. */
 export interface ProtectedRangeInput {
   /** The range's name, 1..255 UTF-16 units (an astral character counts 2), unused by the sheet's other protected ranges. */
   name: string;

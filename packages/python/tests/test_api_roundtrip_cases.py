@@ -1,4 +1,4 @@
-"""Getter -> setter round trips driven by ``tools/api/roundtrip_cases.json`` (api-conventions rule 26).
+"""Getter -> setter round trips driven by ``tools/api/roundtrip_cases.json``.
 
 Every row that lists the ``py`` surface and is not listed for ``py`` in ``tools/api/roundtrip_pending.json`` is run:
 the object is built by the row's ``create`` ops, the getter's record is passed back through the setter, and
