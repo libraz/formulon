@@ -751,7 +751,9 @@ Expected<CfRuleFields, Error> encode_cf_rule_fields(const cf::CFRule& rule) {
       }
       if (rule.std_dev.has_value()) {
         const double sd = *rule.std_dev;
-        if (rule.equal_average || !(sd >= 1.0 && sd <= 3.0) || sd != std::floor(sd)) {
+        // The record holds a whole count of deviations, as the reader takes it.
+        if (rule.equal_average || !(sd >= 1.0 && sd <= std::numeric_limits<std::uint32_t>::max()) ||
+            sd != std::floor(sd)) {
           return refuse_write("XLSB aboveAverage standard deviation is not representable");
         }
         out.param = static_cast<std::uint32_t>(sd);

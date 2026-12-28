@@ -1559,5 +1559,36 @@ TEST(XlsbFeatureRecords, EmptyRuleFormulaIsWrittenAndReadAsAbsent) {
   }
 }
 
+// A rule above or below the average by any whole number of deviations the record can hold is written and read back
+// as it was, so a book read from .xlsb saves again.
+TEST(XlsbFeatureRecords, AboveAverageDeviationsRoundTrip) {
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back({{0, 0}, {4, 0}});
+  int priority = 1;
+  for (const double deviations : {1.0, 3.0, 4.0, 100.0}) {
+    cf::CFRule rule;
+    rule.type = cf::RuleType::AboveAverage;
+    rule.priority = priority++;
+    rule.above_average = deviations != 4.0;
+    rule.std_dev = deviations;
+    format.rules.push_back(rule);
+  }
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const Workbook back = ReadXlsbBytes(written.value());
+  const auto& rules = back.sheet(0).conditional_formats().at(0).rules;
+  ASSERT_EQ(rules.size(), 4U);
+  const double expected[] = {1.0, 3.0, 4.0, 100.0};
+  for (std::size_t i = 0; i < rules.size(); ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_EQ(rules[i].std_dev, std::optional<double>(expected[i]));
+    EXPECT_EQ(rules[i].above_average, expected[i] != 4.0);
+  }
+  auto again = io::xlsb::write_xlsb(back);
+  EXPECT_TRUE(static_cast<bool>(again)) << again.error().message;
+}
+
 }  // namespace
 }  // namespace formulon
