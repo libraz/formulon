@@ -155,12 +155,12 @@ Expected<OddFirstBond, ErrorCode> read_odd_first_bond(const Value* args, std::ui
   } else {
     b.dsc = b.e - days_mode(holding.before, s, basis, 2);
   }
-  // Whole quasi periods from settlement's quasi date to first_coupon; the settlement day is
-  // forced by first_coupon's end-of-month code.
-  const unsigned code = eom_code(f);
+  // Whole quasi periods from settlement to first_coupon, each counted from settlement itself; a month-end first_coupon
+  // moves settlement to its month end.
+  const unsigned code = eom_code(f) == 1u ? 1u : 0u;
   const double norm = step_months(s, 0, code);
   b.nq = s < norm ? 1.0 : 0.0;
-  for (double d = step_months(norm, months, code); d < f; d = step_months(d, months, code)) {
+  for (int k = 1; step_months(norm, k * months, code) < f; ++k) {
     b.nq += 1.0;
   }
   b.n2 = coupon_count(f, b.maturity, months);

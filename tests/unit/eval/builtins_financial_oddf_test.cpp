@@ -611,6 +611,37 @@ TEST(FinancialOddf, OddfYieldMatchesExcelValueWithinOneUlp) {
   EXPECT_NEAR(v.as_number(), 0.07724554159729888, 2e-17);
 }
 
+// Quasi periods before a long first coupon step from settlement itself, and only a month-end first coupon moves
+// settlement to its month end.
+TEST(FinancialOddf, QuasiPeriodsStepFromSettlement) {
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=ODDFPRICE(38561,39811,38457,39080,0.05,0.04,100,2,0)", 102.96417991454895},
+      {"=ODDFYIELD(38561,39811,38457,39080,0.05,95,100,2,0)", 0.06549198040483657},
+      {"=ODDFPRICE(38640,39811,38457,39080,0.05,0.04,100,2,0)", 102.78283248779306},
+      {"=ODDFYIELD(38640,39811,38457,39080,0.05,95,100,2,0)", 0.0664477806308238},
+      {"=ODDFPRICE(38561,39812,38457,39081,0.05,0.04,100,2,0)", 102.96582378978962},
+      {"=ODDFYIELD(38561,39812,38457,39081,0.05,95,100,2,0)", 0.06547659392201337},
+      {"=ODDFPRICE(38593,39812,38457,39081,0.05,0.04,100,2,0)", 102.89191494258873},
+      {"=ODDFYIELD(38593,39812,38457,39081,0.05,95,100,2,0)", 0.0658398955683033},
+      {"=ODDFPRICE(38640,39812,38457,39081,0.05,0.04,100,2,0)", 102.78449034765367},
+      {"=ODDFYIELD(38640,39812,38457,39081,0.05,95,100,2,0)", 0.06643046349404724},
+      {"=ODDFPRICE(38439,39690,38336,38959,0.05,0.04,100,2,0)", 102.96734519123798},
+      {"=ODDFYIELD(38439,39690,38336,38959,0.05,95,100,2,0)", 0.0654847519441447},
+      {"=ODDFPRICE(38471,39690,38336,38959,0.05,0.04,100,2,0)", 102.89334664504321},
+      {"=ODDFYIELD(38471,39690,38336,38959,0.05,95,100,2,0)", 0.06584780125787781},
+      {"=ODDFPRICE(38518,39690,38336,38959,0.05,0.04,100,2,0)", 102.78578838334121},
+      {"=ODDFYIELD(38518,39690,38336,38959,0.05,95,100,2,0)", 0.06643796687900984},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_number()) << c.formula;
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
