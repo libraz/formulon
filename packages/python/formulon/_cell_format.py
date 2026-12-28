@@ -8,12 +8,10 @@ is not a leaf module. tools/api/cell_format_cases.json pins the behaviour for th
 from __future__ import annotations
 
 import dataclasses
-import math
-import numbers
 from typing import Any, Dict, Mapping, Tuple
 
 from . import _structs as S
-from ._c import FormulonError, _argument_message, _require_bool, _require_number
+from ._c import FormulonError, _argument_message, _coerce_integral, _require_bool, _require_number, _sint
 from ._enums import (
     BorderStyle,
     ColorKind,
@@ -92,24 +90,18 @@ _FORMAT_FIELDS: Dict[str, Dict[str, Tuple[str, bool, Any]]] = {
 }
 
 
-_INT32_MAX = 0x7FFFFFFF
-
-
 def _out_of_range(label: str, value: Any) -> FormulonError:
     return FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(label, "is out of range"), f"{label}={value}")
 
 
 def _format_count(value: Any, label: str) -> int:
-    """``value`` as a non-negative integer: ``TypeError`` for a non-number, ``ValueError`` for a fraction or negative."""
-    if isinstance(value, bool) or not isinstance(value, numbers.Real):
-        raise TypeError(_argument_message(label, "must be an integer"))
-    if not isinstance(value, numbers.Integral) and not (math.isfinite(value) and float(value).is_integer()):
-        raise TypeError(_argument_message(label, "must be an integer"))
-    if value < 0:
+    """``value`` as a non-negative integer: ``TypeError`` for a non-integer, ``INVALID_ARGUMENT`` for a negative."""
+    number = _coerce_integral(value, label)
+    if number < 0:
         raise FormulonError(
-            StatusCode.INVALID_ARGUMENT, _argument_message(label, "must not be negative"), f"{label}={value}"
+            StatusCode.INVALID_ARGUMENT, _argument_message(label, "must not be negative"), f"{label}={number}"
         )
-    return int(value)
+    return number
 
 
 def _format_color(value: Any, label: str) -> Color:
@@ -154,13 +146,7 @@ def _format_value(spec: Tuple[str, bool, Any], value: Any, label: str) -> Any:
             raise _out_of_range(label, value)
         return number
     # signed
-    if isinstance(value, bool) or not isinstance(value, numbers.Real):
-        raise TypeError(_argument_message(label, "must be an integer"))
-    if not isinstance(value, numbers.Integral) and not (math.isfinite(value) and float(value).is_integer()):
-        raise TypeError(_argument_message(label, "must be an integer"))
-    if value > _INT32_MAX or value < -_INT32_MAX - 1:
-        raise _out_of_range(label, value)
-    return int(value)
+    return _sint(value, label)
 
 
 def _format_group(group: str, value: Any, label: str) -> Dict[str, Any]:

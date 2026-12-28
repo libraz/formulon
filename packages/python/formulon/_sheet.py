@@ -65,7 +65,6 @@ from ._cell_format import (  # noqa: F401 -- re-exported: the package and the ha
     _FORMAT_FIELDS,
     _FORMAT_FLAG,
     _FORMAT_SIDE,
-    _INT32_MAX,
     _border_patch_values,
     _cell_format_of,
     _cell_format_patch_values,
@@ -7833,12 +7832,13 @@ class Sheet(_NoCopy):
         takes the family and charset Excel gives it unless they are stated.
 
         Raises:
-          TypeError: for an unknown key, a value of the wrong type, or
-            ``None`` on a key that is not nullable.
-          ValueError: for a negative or fractional count or enum value, or a
+          TypeError: for an unknown key, a value of the wrong type (a
+            ``float`` in an integer field included), or ``None`` on a key
+            that is not nullable.
+          ValueError: for a ``relative_indent`` outside int32, or a
             non-finite size.
-          InvalidArgumentError: for an empty ``number_format``, an enum value
-            outside its table, a font size outside 1..409, ``indent`` above
+          InvalidArgumentError: for an empty ``number_format``, a negative
+            count or enum value, an enum value outside its table, a font size outside 1..409, ``indent`` above
             255, ``text_rotation`` outside 0..180 and 255 unless every
             cell of the range holds it, or a new ``number_format`` Excel does not
             accept (see :meth:`WorkbookOoxml.add_number_format`).
