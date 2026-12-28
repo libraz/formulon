@@ -468,8 +468,8 @@ constexpr std::size_t kBreakHeadSize = 8U;
 /// BrtBrk: id, min, max, then the manual and page-break flags.
 constexpr std::size_t kBreakSize = 20U;
 
-/// Sets the break vectors the retained records state exactly: every break manual, ids strictly increasing, and the
-/// record set equal to what the writer emits for them.
+/// Sets the break vectors the retained records state exactly: every break manual and the record set equal to what the
+/// writer emits for them. Adopted breaks are sorted by id as the xlsx reader leaves them.
 void DecodeBreakFamilies(const std::vector<std::uint8_t>& stream, const std::vector<FramedRecord>& recs,
                          SheetPrintSettings& print) {
   std::vector<ManualBreak> rows;
@@ -489,7 +489,7 @@ void DecodeBreakFamilies(const std::vector<std::uint8_t>& stream, const std::vec
       axis_ok = nullptr;
     } else if (rec.type == kBrtBrk && axis != nullptr && *axis_ok) {
       const std::uint8_t* p = rec.payload.data;
-      // Breaks load in stored order, as from xlsx; pagination sorts them.
+      // Checked in stored order against the retained bytes; sorted once adopted.
       const bool exact = rec.payload.size == kBreakSize && load_u32(p + 12U) == 1U && load_u32(p + 16U) <= 1U &&
                          axis->size() < kMaxManualBreaksPerAxis;
       if (!exact) {
@@ -508,6 +508,7 @@ void DecodeBreakFamilies(const std::vector<std::uint8_t>& stream, const std::vec
     EmitBreaks(again, found, begin, end);
     if (again == RetainedFamilyBytes(stream, recs, family)) {
       model = std::move(found);
+      ooxml::normalize_manual_breaks(model);
     }
   };
   adopt(rows_ok, rows, print.manual_row_breaks, Family::kRowBreaks, kBrtBeginRwBrk, kBrtEndRwBrk);

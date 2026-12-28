@@ -419,20 +419,21 @@ TEST(XlsbPrintFamilies, GridLinesSetFalseSurvivesAnXlsbRoundTripAndResavesTheSam
   EXPECT_EQ(PrintRecords(second.value().bytes), PrintRecords(first.value().bytes));
 }
 
-// Breaks out of order or repeated, which the xlsx reader keeps in document order, read back as written.
-TEST(XlsbPrintFamilies, ManualBreaksOutOfOrderReadBackAsWritten) {
+// Breaks out of order or repeated read back as the xlsx reader leaves them: sorted by index, the first of a repeated
+// index kept.
+TEST(XlsbPrintFamilies, ManualBreaksOutOfOrderReadBackSortedWithTheFirstOfARepeatedIndex) {
   Workbook wb = Workbook::create();
   wb.sheet(0).mutable_print_settings().manual_row_breaks = {
-      ManualBreak{20U, 0U, 16383U, true}, ManualBreak{10U, 0U, 16383U, true}, ManualBreak{10U, 0U, 16383U, true}};
+      ManualBreak{20U, 0U, 16383U, true}, ManualBreak{10U, 0U, 100U, true}, ManualBreak{10U, 0U, 16383U, true}};
   auto first = write_xlsb_with_result(wb);
   ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
   auto back = read_xlsb(SpanOf(first.value().bytes));
   ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
   const std::vector<ManualBreak>& breaks = back.value().workbook.sheet(0).print_settings().manual_row_breaks;
-  ASSERT_EQ(breaks.size(), 3U);
-  EXPECT_EQ(breaks[0].id, 20U);
-  EXPECT_EQ(breaks[1].id, 10U);
-  EXPECT_EQ(breaks[2].id, 10U);
+  ASSERT_EQ(breaks.size(), 2U);
+  EXPECT_EQ(breaks[0].id, 10U);
+  EXPECT_EQ(breaks[0].max, 100U);
+  EXPECT_EQ(breaks[1].id, 20U);
 }
 
 // A PivotTable's break keeps its flag through each format's save and through a save into the other format.

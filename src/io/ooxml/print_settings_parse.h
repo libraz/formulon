@@ -59,6 +59,12 @@ void apply_structured_page_margins(const pugi::xml_node& page_margins, PageMargi
 /// `id` that is not an unsigned integer, a repeated `id`, or one past the cap.
 [[nodiscard]] std::size_t read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBreak>& out);
 
+/// Leaves `breaks` strictly increasing by `id` and no longer than
+/// `kMaxManualBreaksPerAxis`, keeping the first entry stated for a repeated
+/// `id`. Both readers apply it, so a file's break order never reaches the
+/// mutators.
+void normalize_manual_breaks(std::vector<ManualBreak>& breaks);
+
 /// Emits a `<rowBreaks>` or `<colBreaks>` block for the given manual
 /// breaks. Returns an empty string when `breaks` is empty so the caller
 /// adds no bytes. The stored index is emitted as-is: OOXML's `id` is the

@@ -112,17 +112,21 @@ std::size_t read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<Ma
   // whose order carries no meaning.
   // Stable, so a repeated `id` keeps the span the document stated first
   // rather than an arbitrary one of the duplicates.
-  sort_by_index(out, [](const ManualBreak& lhs, const ManualBreak& rhs) { return lhs.id < rhs.id; });
-  out.erase(
-      std::unique(out.begin(), out.end(), [](const ManualBreak& a, const ManualBreak& b) { return a.id == b.id; }),
-      out.end());
+  normalize_manual_breaks(out);
+  return before + stated - out.size();
+}
+
+void normalize_manual_breaks(std::vector<ManualBreak>& breaks) {
+  sort_by_index(breaks, [](const ManualBreak& lhs, const ManualBreak& rhs) { return lhs.id < rhs.id; });
+  breaks.erase(std::unique(breaks.begin(), breaks.end(),
+                           [](const ManualBreak& a, const ManualBreak& b) { return a.id == b.id; }),
+               breaks.end());
   // The loader must not accept more breaks than the authoring API does,
   // or reading a file and adding one break to it would fail where the
   // same edit on a freshly built sheet succeeds.
-  if (out.size() > kMaxManualBreaksPerAxis) {
-    out.resize(kMaxManualBreaksPerAxis);
+  if (breaks.size() > kMaxManualBreaksPerAxis) {
+    breaks.resize(kMaxManualBreaksPerAxis);
   }
-  return before + stated - out.size();
 }
 
 bool read_fit_to_page(const pugi::xml_node& sheet_pr) {
