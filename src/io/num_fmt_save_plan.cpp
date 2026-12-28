@@ -300,11 +300,12 @@ std::unordered_map<std::uint32_t, std::uint32_t> FirstRecords(const StylesTable&
   return first;
 }
 
-// Whether record `i` is rewritten: read from a file, the first of its id, in a book no unrewritten part may name a
-// format id of.
+// Whether record `i` is rewritten: read from a file or a custom the API added, the first of its id, in a book no
+// unrewritten part may name a format id of.
 bool Rewritten(const StylesTable& table, const std::unordered_map<std::uint32_t, std::uint32_t>& first, bool keep_all,
                std::size_t i) {
-  return !keep_all && table.num_fmts[i].loaded && first.at(table.num_fmts[i].id) == i;
+  const NumFmtRecord& record = table.num_fmts[i];
+  return !keep_all && (record.loaded || record.id >= kFirstCustomNumFmtId) && first.at(record.id) == i;
 }
 
 // Whether a built-in id's record carries the code the locale renders it with.
@@ -581,7 +582,7 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook)
   const std::unordered_map<std::uint32_t, std::uint32_t> first = FirstRecords(table);
   const auto rewritten = [&](std::size_t i) { return Rewritten(table, first, keep_all_, i); };
 
-  // Fold; the records that stay customs keep their load order.
+  // Fold a loaded record (an added one took its built-in id at entry); the records that stay customs keep their order.
   std::vector<std::size_t> custom_order;
   for (std::size_t i = 0; i < table.num_fmts.size(); ++i) {
     const NumFmtRecord& record = table.num_fmts[i];
@@ -589,7 +590,8 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook)
       continue;
     }
     const std::uint32_t target =
-        FoldTarget(escape_num_fmt_literals(LoadedCode(table, record), profile.locale), profile);
+        record.loaded ? FoldTarget(escape_num_fmt_literals(LoadedCode(table, record), profile.locale), profile)
+                      : kNoFold;
     if (target == kNoFold) {
       custom_order.push_back(i);
     } else if (target != record.id) {
@@ -622,6 +624,9 @@ NumFmtSavePlan::NumFmtSavePlan(const Workbook& workbook)
       id = next_free();
       by_code.emplace(code, id);
       renumbered_.emplace(id, std::move(code));
+    }
+    if (!table.num_fmts[i].loaded) {
+      added_.insert(id);
     }
     if (id != table.num_fmts[i].id) {
       moved_.emplace(table.num_fmts[i].id, id);
@@ -696,7 +701,7 @@ void NumFmtSavePlan::declare_records(const Workbook& workbook, const CellStyleSa
 
   std::map<std::uint32_t, std::string> customs;
   for (const auto& [id, code] : renumbered_) {
-    if (used.count(id) != 0U) {
+    if (used.count(id) != 0U || added_.count(id) != 0U) {
       customs.emplace(id, code);
     }
   }

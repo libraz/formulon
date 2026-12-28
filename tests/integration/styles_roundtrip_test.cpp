@@ -144,7 +144,7 @@ TEST(StylesRoundTrip, PreservesFontFillBorderAndCellXfs) {
   EXPECT_EQ(rt.fills[1].fg_argb, 0xFF00FF00U);
 
   ASSERT_GE(rt.cell_xfs.size(), 3U);
-  EXPECT_EQ(rt.cell_xfs[1].num_fmt_id, 200U);
+  EXPECT_EQ(rt.cell_xfs[1].num_fmt_id, 164U);  // the added custom saves on the locale's base
   EXPECT_EQ(rt.cell_xfs[1].font_index, 1U);
   EXPECT_EQ(rt.cell_xfs[1].fill_index, 1U);
   EXPECT_EQ(rt.cell_xfs[1].horizontal_align, 3U);  // right
@@ -152,9 +152,9 @@ TEST(StylesRoundTrip, PreservesFontFillBorderAndCellXfs) {
   EXPECT_TRUE(rt.cell_xfs[2].wrap_text);
 
   // Custom num-fmt string preserved (built-ins never round-trip into
-  // the table; only id 200 should be present here).
+  // the table; only the renumbered custom should be present here).
   ASSERT_EQ(rt.num_fmts.size(), 1U);
-  EXPECT_EQ(rt.num_fmts[0].id, 200U);
+  EXPECT_EQ(rt.num_fmts[0].id, 164U);
   EXPECT_EQ(rt.num_fmt_strings[rt.num_fmts[0].format_string_index], "0.0000");
 
   // Cell-level xf indices propagated.

@@ -17,9 +17,10 @@
 // and one no xf uses takes its id but is not saved. Cell and named-style xfs follow the moved ids alike, and cell xfs
 // that then write alike merge (`moved_ids` feeds the cell-style plan). A dxf's number format read from a file joins the
 // same table: a code equal to an entry of the locale's format list (ja-JP, en-US) is written on that entry's position
-// with its own code, a custom's code takes its id, any other code the next id after the customs. A record the API added
-// keeps its id, and a book whose pivots or retained parts may name a format id keeps every record's id; a custom code
-// kept on its id, a dxf's included, is written with its literals escaped.
+// with its own code, a custom's code takes its id, any other code the next id after the customs. A custom the API added
+// is renumbered with them, after the loaded ones, without folding, and saved even when no xf uses it; a built-in id the
+// API added keeps its id, and a book whose pivots or retained parts may name a format id keeps every record's id; a
+// custom code kept on its id, a dxf's included, is written with its literals escaped.
 //
 // The ids are planned on construction; `declare_records` then lists the
 // records the written xfs use.
@@ -31,6 +32,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -109,6 +111,8 @@ class NumFmtSavePlan {
   std::vector<std::optional<Record>> dxf_num_fmts_;
   // Renumbered customs by saved id, used or not.
   std::map<std::uint32_t, std::string> renumbered_;
+  // Saved ids of customs the API added, declared whether or not an xf uses them.
+  std::set<std::uint32_t> added_;
   bool keep_all_ = false;
   std::optional<ExcelProfile> profile_;
 };

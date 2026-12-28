@@ -235,10 +235,47 @@ TEST(BuiltinNumFmtSave, UnusedBuiltinsGetNoRecord) {
                     {{42U, "_ \"¥\"* #,##0_ ;_ \"¥\"* \\-#,##0_ ;_ \"¥\"* \"-\"_ ;_ @_ "}, {176U, "0.000"}});
 }
 
-// Under en-US Excel's save declares 5 with the en-US code and never 23-26.
+// Under en-US Excel's save declares 5 with the en-US code and never 23-26; the added custom takes the base, 164.
 TEST(BuiltinNumFmtSave, EnUsBookDeclaresNoEastAsianIds) {
   ExpectBothFormats(BookWithIds(mac_365_en_us_profile(), {23, 5}),
-                    {{5U, "\"$\"#,##0_);\\(\"$\"#,##0\\)"}, {176U, "0.000"}});
+                    {{5U, "\"$\"#,##0_);\\(\"$\"#,##0\\)"}, {164U, "0.000"}});
+}
+
+/// A workbook under `profile` with `loaded` codes as a file holds them on 164 up, then `added` as the API adds it on
+/// the next id, each on one cell of column A.
+Workbook BookWithCustoms(const ExcelProfile& profile, const std::vector<std::string>& loaded,
+                         const std::string& added) {
+  Workbook wb = Workbook::create_for_profile(profile);
+  StylesTable& styles = wb.mutable_styles();
+  std::uint16_t id = kFirstCustomNumFmtId;
+  std::uint32_t row = 0;
+  const auto add = [&](const std::string& code, bool from_file) {
+    styles.num_fmt_strings.push_back(code);
+    styles.num_fmts.push_back(
+        NumFmtRecord{id, static_cast<std::uint32_t>(styles.num_fmt_strings.size() - 1U), from_file});
+    CellXf xf;
+    xf.num_fmt_id = id++;
+    xf.apply_number_format = true;
+    const std::uint32_t index = intern_cell_xf(styles, xf);
+    EXPECT_TRUE(wb.set_cell_value(0, row, 0, Value::number(1.0)).has_value());
+    EXPECT_TRUE(wb.set_cell_xf_index(0, row++, 0, index).has_value());
+  };
+  for (const std::string& code : loaded) {
+    add(code, true);
+  }
+  add(added, false);
+  return wb;
+}
+
+// A custom added in a new book saves on the locale's base, and one added to a book holding loaded customs follows
+// them, as Mac Excel's ja-JP and en-US saves do in both formats.
+TEST(BuiltinNumFmtSave, AnAddedCustomIsNumberedAfterTheLoadedOnes) {
+  ExpectBothFormats(BookWithCustoms(mac_365_ja_jp_profile(), {}, "0\\.0"), {{176U, "0\\.0"}});
+  ExpectBothFormats(BookWithCustoms(mac_365_en_us_profile(), {}, "0\\.0"), {{164U, "0\\.0"}});
+  ExpectBothFormats(BookWithCustoms(mac_365_ja_jp_profile(), {"0.000", "0.0000"}, "0\\.0"),
+                    {{176U, "0.000"}, {177U, "0.0000"}, {178U, "0\\.0"}});
+  ExpectBothFormats(BookWithCustoms(mac_365_en_us_profile(), {"0.000", "0.0000"}, "0\\.0"),
+                    {{164U, "0.000"}, {165U, "0.0000"}, {166U, "0\\.0"}});
 }
 
 // A loaded record on a built-in id outside the declared set shows its own code, and the save keeps it at that id, so
@@ -578,8 +615,9 @@ TEST(BuiltinNumFmtSave, DistinctOrdersSaveAsExcelSavesThem) {
   EXPECT_EQ(NamedStyleFormatId(ReadJa(xlsb.value(), true), "S1"), excel_id);
 }
 
-// A record the API added keeps its id, its literals escaped: only a record read from a file is folded or renumbered.
-TEST(BuiltinNumFmtSave, ApiAddedCustomKeepsItsIdWithItsLiteralsEscaped) {
+// A custom the API added is renumbered from the locale's base with its literals escaped, and not folded onto the
+// built-in whose code it equals once escaped: only a record read from a file is folded.
+TEST(BuiltinNumFmtSave, ApiAddedCustomIsRenumberedWithItsLiteralsEscaped) {
   Workbook wb = Workbook::create_for_profile(mac_365_ja_jp_profile());
   StylesTable& styles = wb.mutable_styles();
   styles.num_fmt_strings.emplace_back("yyyy/m/d h:mm");
@@ -589,7 +627,7 @@ TEST(BuiltinNumFmtSave, ApiAddedCustomKeepsItsIdWithItsLiteralsEscaped) {
   xf.apply_number_format = true;
   ASSERT_TRUE(wb.set_cell_value(0, 0, 0, Value::number(1.0)).has_value());
   ASSERT_TRUE(wb.set_cell_xf_index(0, 0, 0, intern_cell_xf(styles, xf)).has_value());
-  ExpectBothFormats(wb, {{200U, "yyyy/m/d\\ h:mm"}});
+  ExpectBothFormats(wb, {{176U, "yyyy/m/d\\ h:mm"}});
 }
 
 // A book whose pivots may name a format id keeps every record's id, a loaded custom's code escaped on it, and a dxf's.

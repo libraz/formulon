@@ -221,7 +221,8 @@ struct NumFmtRecord {
   /// The code that renders and saves (`"¥"0`).
   std::uint32_t format_string_index = 0;
   /// Read from a file. Excel renumbers and folds such a record when it loads
-  /// the file, so a save rewrites it; a record the API adds keeps its id.
+  /// the file, so a save rewrites it; a custom the API adds is renumbered
+  /// after them, and a built-in id the API adds keeps its id.
   bool loaded = false;
   /// The code as entered through the API where entry read a currency sign as
   /// the locale currency (`$0` beside `"¥"0`); `kNoEnteredCode` otherwise.

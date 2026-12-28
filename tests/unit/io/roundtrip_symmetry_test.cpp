@@ -121,9 +121,9 @@ TEST(RoundtripSymmetry, ConstructedCustomNumFmtKeepsItsCodeAcrossReload) {
   const auto saved = wb.save();
   ASSERT_TRUE(static_cast<bool>(saved)) << "save failed: " << saved.error().message;
 
-  // A record the API adds keeps its id; once the file is loaded again, its save renumbers the format from the
-  // locale's base and keeps the code, as Excel's load does.
-  EXPECT_EQ(NumFmtPairs(saved.value()), (NumFmtList{{"200", "0.000%"}}));
+  // A record the API adds is saved on the locale's base, and a load and save of that file keeps it there, with its
+  // code.
+  EXPECT_EQ(NumFmtPairs(saved.value()), (NumFmtList{{"164", "0.000%"}}));
   std::vector<std::uint8_t> cycled;
   ASSERT_TRUE(test::load_save_cycle(test::span_of(saved.value()), &cycled));
   EXPECT_EQ(NumFmtPairs(cycled), (NumFmtList{{"164", "0.000%"}}));
