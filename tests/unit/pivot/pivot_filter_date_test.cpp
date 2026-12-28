@@ -651,7 +651,9 @@ TEST(PivotEvaluator, ReadDateCriteriaDecideOverTheType) {
       {44999.75, 1.0}, {45000.0, 2.0}, {45000.5, 4.0}, {45001.0, 8.0}};
   const PivotFilter equal = decoded_filter(0, FilterType::DateEqual, 45000.0);
   EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, false, {{Op::kEqual, 45000.0}})), 2.0);
-  EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, true, {{Op::kGreaterThan, 45000.0}})), 12.0);
+  EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, false, {{Op::kGreaterThan, 45000.0}})), 12.0);
+  // Joined by and, a lone criterion keeps no date.
+  EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, true, {{Op::kGreaterThan, 45000.0}})), 0.0);
   EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, true, {{Op::kGreaterThan, 44999.0}, {Op::kLessThan, 45000.5}})),
             3.0);
   EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, false, {{Op::kLessThan, 45000.0}, {Op::kGreaterThan, 45000.5}})),

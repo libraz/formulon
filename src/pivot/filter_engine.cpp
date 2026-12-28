@@ -456,6 +456,10 @@ bool PreparedRecordFilter::date_passes(const ResolvedFilter& f, const Value& v, 
   const double serial = v.as_number();
   if (is_date_comparison_filter_type(f.type)) {
     const std::vector<DateCriterion>& criteria = f.date_criteria.criteria;
+    // Joined by and, the second criterion left empty matches no date.
+    if (f.date_criteria.and_join && criteria.size() < 2U) {
+      return false;
+    }
     return join_filter_criteria(f.date_criteria.and_join, criteria.size(), [&](std::size_t i) {
       const double operand = criteria[i].operand;
       return filter_operator_holds(criteria[i].op, serial < operand ? -1 : (serial > operand ? 1 : 0));
