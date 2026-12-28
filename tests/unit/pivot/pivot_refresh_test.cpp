@@ -562,6 +562,30 @@ TEST(PivotRefresh, RulesNumbersWithoutDatesDropTheOldDateItems) {
   EXPECT_FALSE(field.shared_items_hints.has_contains_mixed_types);
 }
 
+TEST(PivotRefresh, RulesTextOrNumbersBesideDatesDropTheOldDateItems) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotCache old = RegionCache({Value::number(kJan15At9)});
+  old.mutable_fields()[0].shared_item_is_date = {true};
+  const RefreshPlan text = Build(old, Source({"Region"}, {{Value::text("a")}, {Value::text("b")}}), Context({true}));
+  EXPECT_EQ(ItemTexts(text.cache.fields()[0]), (std::vector<std::string>{"a", "b"}));
+  EXPECT_EQ(text.remap.items[0], (std::vector<std::optional<std::uint32_t>>{std::nullopt}));
+  EXPECT_FALSE(text.cache.fields()[0].shared_items_hints.has_contains_mixed_types);
+
+  // 2023-03-15 left behind by a General 5 and a date.
+  constexpr double kMar15 = 45000.0;
+  PivotCache dated = RegionCache({Value::number(kMar15)});
+  dated.mutable_fields()[0].shared_item_is_date = {true};
+  const RefreshSource mixed = Source({"Region"}, {{Value::number(5)}, {Value::number(kJan15At9)}}, {{false}, {true}});
+  const RefreshPlan plan = Build(dated, mixed, Context({true}));
+  const PivotCacheField& field = plan.cache.fields()[0];
+  EXPECT_EQ(field.shared_item_is_date, (std::vector<bool>{false, true}));
+  EXPECT_EQ(field.shared_item_is_missing, (std::vector<bool>{false, false}));
+  const SharedItemsHints& h = field.shared_items_hints;
+  EXPECT_TRUE(h.has_contains_mixed_types && h.contains_mixed_types);
+  EXPECT_EQ(h.min_date, "1899-12-31T00:21:04");
+  EXPECT_EQ(h.max_date, "2024-01-15T09:00:00");
+}
+
 TEST(PivotRefresh, RulesCalculatedItemsComeLastAndKeepWhatTheyName) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   PivotCache old = RegionCache({Value::text("North"), Value::text("South"), Value::text("NS")});
