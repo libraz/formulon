@@ -69,6 +69,12 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet);
 std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children,
                                          const std::vector<UnknownRelationship>& relationships);
 
+/// The entries of a sheet's retained `<extLst>` (`Sheet::ext_lst_xml`) `emit_sheet` has no record for, which the
+/// save reports as deferred `worksheet_extensions`: each `<x14:cfRule>` carrying its own priority (a rule the model
+/// does not hold), and each extension other than sparkline groups, slicer lists and the conditional formats. A
+/// legacy rule's payload is written from the model and does not count.
+std::size_t unwritten_worksheet_extensions(std::string_view ext_lst_xml);
+
 /// Serialises `sheet` as the body of an `xl/worksheets/sheet<N>.bin`
 /// part. `sst` is updated as text cells are interned (the same builder
 /// is shared across every sheet of the workbook so all text cells

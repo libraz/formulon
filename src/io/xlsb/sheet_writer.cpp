@@ -52,8 +52,10 @@
 #include "io/xlsb/sst_writer.h"
 #include "io/xlsb/table_records.h"
 #include "io/xlsb/view_records.h"
+#include "io/xml_utils.h"
 #include "parser/ast.h"
 #include "parser/reference.h"
+#include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
 #include "style_resolve.h"
@@ -406,6 +408,43 @@ std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children,
       continue;
     }
     lost += std::find(kWritten.begin(), kWritten.end(), name) != kWritten.end() ? 0U : 1U;
+  }
+  return lost;
+}
+
+std::size_t unwritten_worksheet_extensions(std::string_view ext_lst_xml) {
+  // Sparkline groups are emitted from this list; slicer lists go with their slicer parts, counted as `slicers`.
+  static constexpr std::array<std::string_view, 3> kWritten = {
+      "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}",
+      "{A8765BA9-456A-4dab-B4F3-ACF838C121DE}",
+      "{3A4CF648-6AED-40f4-86FF-DC5316D8AED3}",
+  };
+  constexpr std::string_view kConditionalFormats = "{78C0D931-6437-407d-A8EE-F0AAD7539E65}";
+  if (ext_lst_xml.empty()) {
+    return 0U;
+  }
+  pugi::xml_document doc;
+  if (!doc.load_buffer(ext_lst_xml.data(), ext_lst_xml.size())) {
+    return 1U;
+  }
+  std::size_t lost = 0U;
+  for (const pugi::xml_node ext : doc.first_child().children()) {
+    if (ext.type() != pugi::node_element || local_name(ext) != "ext") {
+      continue;
+    }
+    const std::string_view uri = ext.attribute("uri").value();
+    if (uri == kConditionalFormats) {
+      // <x14:conditionalFormattings> / <x14:conditionalFormatting> / <x14:cfRule>.
+      for (const pugi::xml_node formats : ext.children()) {
+        for (const pugi::xml_node format : formats.children()) {
+          for (const pugi::xml_node rule : format.children()) {
+            lost += local_name(rule) == "cfRule" && rule.attribute("priority") ? 1U : 0U;
+          }
+        }
+      }
+      continue;
+    }
+    lost += std::find(kWritten.begin(), kWritten.end(), uri) != kWritten.end() ? 0U : 1U;
   }
   return lost;
 }

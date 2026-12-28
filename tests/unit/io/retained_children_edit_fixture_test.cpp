@@ -561,6 +561,27 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsControlsHoldingAnActiveXControl)
   EXPECT_EQ(DeferredOnXlsbSave(wb), form + 1U);
 }
 
+// A retained worksheet extension with no .xlsb record counts as deferred: an unknown extension, and an x14 rule the
+// model does not hold (it carries its own priority). A legacy rule's payload and sparkline groups are written.
+TEST(RetainedChildrenEditFixture, XlsbSaveCountsWorksheetExtensionsItCannotWrite) {
+  constexpr std::string_view kExtLst =
+      "<extLst xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">"
+      "<ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\"><x14:conditionalFormattings>"
+      "<x14:conditionalFormatting><x14:cfRule type=\"iconSet\" priority=\"3\" "
+      "id=\"{00000000-0000-0000-0000-000000000001}\"/>"
+      "<x14:cfRule type=\"dataBar\" id=\"{00000000-0000-0000-0000-000000000002}\"/></x14:conditionalFormatting>"
+      "</x14:conditionalFormattings></ext>"
+      "<ext uri=\"{05C60535-1F16-4fd2-B633-F4F36F0B64E0}\"><x14:sparklineGroups/></ext>"
+      "<ext uri=\"{00000000-AAAA-BBBB-CCCC-000000000000}\"><x14:unknown/></ext>"
+      "</extLst>";
+  EXPECT_EQ(xlsb::unwritten_worksheet_extensions(kExtLst), 2U);
+  EXPECT_EQ(xlsb::unwritten_worksheet_extensions(""), 0U);
+  Workbook wb = Workbook::create();
+  const std::uint32_t plain = DeferredOnXlsbSave(wb);
+  wb.sheet(0).set_ext_lst_xml(std::string(kExtLst));
+  EXPECT_EQ(DeferredOnXlsbSave(wb), plain + 2U);
+}
+
 // The other direction: an .xlsx save of Excel's .xlsb books counts each record block the sheet keeps in its tail with
 // no .xlsx converter (the consolidation source, the web-publish items, the OLE objects), all of which Excel's .xlsx of
 // the same book states. The form-control book has no such block.

@@ -136,6 +136,7 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     ReportDeferred(&count, "cell_watches", unwritten_cell_watches(sheet.raw_extensions()), i);
     ReportDeferred(&count, "ignored_errors", unwritten_ignored_errors(sheet.raw_extensions()), i);
     ReportDeferred(&count, "scenarios", unwritten_scenarios(sheet.raw_extensions()), i);
+    ReportDeferred(&count, "worksheet_extensions", unwritten_worksheet_extensions(sheet.ext_lst_xml()), i);
     ReportDeferred(&count, "worksheet_children",
                    unwritten_worksheet_children(sheet.raw_extensions(), sheet.unknown_relationships()), i);
   }
