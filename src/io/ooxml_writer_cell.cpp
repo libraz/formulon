@@ -1081,26 +1081,32 @@ std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyl
       widen(rows, entry.row, entry.row);
     }
   }
-  // Column formats covering every column together leave the used range where the cells put it, as Excel saves it.
-  std::vector<std::pair<std::uint32_t, std::uint32_t>> styled_columns;
+  // A column whose format differs from column XFD's widens the used range, an unformatted one included, as Excel
+  // saves it: a format running on to XFD reads as the sheet's own.
+  struct FormatRun {
+    std::uint32_t first;
+    std::uint32_t last;
+    std::optional<std::uint32_t> xf;
+  };
+  std::vector<FormatRun> runs;
   for (const SavedColumn& column : saved_columns(sheet, style_plan)) {
     const ColumnLayout& span = column.layout;
-    if (column.merged_style || (span.has_style && span.style_xf != 0U && !collapsed(span.style_xf))) {
-      styled_columns.emplace_back(span.first, span.last);
-    }
+    const bool styled = column.merged_style || (span.has_style && span.style_xf != 0U && !collapsed(span.style_xf));
+    runs.push_back(
+        FormatRun{span.first, span.last, styled ? std::optional<std::uint32_t>(span.style_xf) : std::nullopt});
   }
-  sort_by_index(styled_columns, [](const auto& a, const auto& b) { return a < b; });
-  std::uint64_t covered_to = 0;
-  for (const auto& [first, last] : styled_columns) {
-    if (first > covered_to) {
-      break;
+  sort_by_index(runs, [](const FormatRun& a, const FormatRun& b) { return a.first < b.first; });
+  const std::optional<std::uint32_t> edge =
+      !runs.empty() && runs.back().last == Sheet::kMaxCols - 1U ? runs.back().xf : std::nullopt;
+  std::uint32_t next = 0;
+  for (const FormatRun& run : runs) {
+    if (edge.has_value() && run.first > next) {
+      widen(cols, next, run.first - 1U);
     }
-    covered_to = std::max<std::uint64_t>(covered_to, static_cast<std::uint64_t>(last) + 1U);
-  }
-  if (covered_to < Sheet::kMaxCols) {
-    for (const auto& [first, last] : styled_columns) {
-      widen(cols, first, last);
+    if (run.xf != edge) {
+      widen(cols, run.first, run.last);
     }
+    next = run.last + 1U;
   }
   // Every row of a whole-row merge is written as a row format, its own or the axis format.
   for (const auto& [first, last] : merge_format_rows(sheet, style_plan)) {

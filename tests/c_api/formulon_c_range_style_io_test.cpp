@@ -819,7 +819,8 @@ INSTANTIATE_TEST_SUITE_P(
                                    {},
                                    kConvertedRow,
                                    "D3:F4"},
-                      // A styled span to the last column is only partly covered.
+                      // A styled span to the last column is only partly covered; the unformatted columns before
+                      // it differ from column XFD's format and widen the used range.
                       EmitPlanCase{"StyledSpanToLastColumnPartlyCovered",
                                    [](WorkbookGuard& wb) {
                                      StyleColumns(wb, 3, 16383);
@@ -829,7 +830,7 @@ INSTANTIATE_TEST_SUITE_P(
                                    kPlainTag,
                                    {"D3", "E3", "F3"},
                                    kPlainRow,
-                                   "D3:XFD3"},
+                                   "A3:F3"},
                       EmitPlanCase{"ThreeStyledColumnsCovered",
                                    [](WorkbookGuard& wb) {
                                      StyleColumns(wb, 3, 5);

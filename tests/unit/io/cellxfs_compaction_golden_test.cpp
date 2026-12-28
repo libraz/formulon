@@ -873,7 +873,45 @@ TEST(CellXfsCompactionGoldenColumnFormats, ColumnFormatsCoveringEveryColumnToget
       }
       columns.push_back(column);
     }
-    const Lines used = gap ? Lines{"dim A20:XFD20", "D20"} : Lines{"dim D20", "D20"};
+    // Without C, the unformatted column differs from XFD's format.
+    const Lines used = gap ? Lines{"dim C20:D20", "D20"} : Lines{"dim D20", "D20"};
+    Bytes ours;
+    ASSERT_TRUE(SaveXlsx(*wb, &ours)) << gap;
+    EXPECT_EQ(used, XlsxUsedCells(ours)) << gap;
+    Bytes xlsb;
+    ASSERT_TRUE(SaveXlsb(*wb, &xlsb)) << gap;
+    EXPECT_EQ(used, XlsbUsedCells(xlsb)) << gap;
+  }
+}
+
+// A column widens the used range when its format differs from column XFD's, an unformatted one included, as Mac Excel
+// saves A:M and N:XFD in two formats (A20:M20) and A:M and O:XFD with N unformatted (A20:N20).
+TEST(CellXfsCompactionGoldenColumnFormats, ColumnsFormattedUnlikeColumnXfdWidenTheUsedRange) {
+  for (const bool gap : {false, true}) {
+    auto wb = std::make_unique<Workbook>(Workbook::create_for_profile(mac_365_ja_jp_profile()));
+    StylesTable& styles = wb->mutable_styles();
+    CellXf xf = styles.cell_xfs.front();
+    styles.cell_xfs.resize(1U);
+    for (const std::uint16_t num_fmt : {std::uint16_t{4}, std::uint16_t{5}}) {
+      xf.num_fmt_id = num_fmt;
+      xf.apply_number_format = true;
+      styles.cell_xfs.push_back(xf);
+    }
+    Sheet& sheet = wb->sheet(0);
+    sheet.set_cell_value(19, 3, Value::number(1.0));
+    std::vector<ColumnLayout>& columns = sheet.mutable_layout().columns;
+    ColumnLayout left;
+    left.first = 0U;
+    left.last = 12U;
+    left.has_style = true;
+    left.style_xf = 1U;
+    columns.push_back(left);
+    ColumnLayout right = left;
+    right.first = gap ? 14U : 13U;
+    right.last = Sheet::kMaxCols - 1U;
+    right.style_xf = 2U;
+    columns.push_back(right);
+    const Lines used = gap ? Lines{"dim A20:N20", "D20"} : Lines{"dim A20:M20", "D20"};
     Bytes ours;
     ASSERT_TRUE(SaveXlsx(*wb, &ours)) << gap;
     EXPECT_EQ(used, XlsxUsedCells(ours)) << gap;
