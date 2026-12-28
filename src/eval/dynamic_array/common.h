@@ -71,8 +71,8 @@ using formulon::eval::eval_truncated_number_arg;
 
 /// Resolves an optional `pad_with` argument into the cell `pad` that fills
 /// generated positions. A null `node` (argument absent) pads with #N/A; an
-/// array pad contributes its first cell; an empty array is #VALUE!; a blank
-/// pad takes the direct-grid zero projection. Returns `false` with the argument's error in `error_out`.
+/// array, one element included, or a reference of several cells is #VALUE!; a
+/// blank pad takes the direct-grid zero projection. Returns `false` with the argument's error in `error_out`.
 bool resolve_pad_arg(const parser::AstNode* node, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx, Value& pad, Value& error_out);
 

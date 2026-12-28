@@ -411,6 +411,19 @@ TEST(BuiltinsTextSplit, LongestDelimiterWinsAtOnePosition) {
   EXPECT_EQ(std::string(v.as_array_cells()[1].as_text()), "b");
 }
 
+TEST(BuiltinsTextSplit, AnArrayPadIsAValueError) {
+  for (const char* src :
+       {"=TEXTSPLIT(\"a-b;c\",\"-\",\";\",,,{\"x\",\"y\"})", "=TEXTSPLIT(\"a-b;c\",\"-\",\";\",,,{\"x\";\"y\"})",
+        "=TEXTSPLIT(\"a-b;c\",\"-\",\";\",,,{7})", "=TEXTSPLIT(\"a-b;c\",\"-\",\";\",,,SEQUENCE(1))"}) {
+    const Value v = EvalSrc(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+  const Value scalar = EvalSrc("=TEXTSPLIT(\"a-b;c\",\"-\",\";\",,,\"x\")");
+  ASSERT_TRUE(scalar.is_array());
+  EXPECT_EQ(std::string(scalar.as_array_cells()[3].as_text()), "x");
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

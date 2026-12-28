@@ -184,11 +184,9 @@ Value eval_expand_lazy(const parser::AstNode& call, Arena& arena, const Function
   const auto out_cols = static_cast<std::uint32_t>(cols_d);
 
   // Resolve the pad value. An absent `pad_with` defaults to #N/A. A present
-  // empty slot evaluates to Blank, which remains Blank for nested consumers;
-  // the same applies to a blank first cell selected from an array pad.
-  // Explicit empty text remains text. If `pad_with` is supplied as an array
-  // (range / range literal), Excel takes the scalar at cell 0 and pads with
-  // that. Errors at the argument level propagate.
+  // empty slot evaluates to Blank, which remains Blank for nested consumers.
+  // Explicit empty text remains text. An array or a reference of several
+  // cells is #VALUE! for the whole call, whether or not any cell needs padding.
   Value pad_cell = Value::blank();
   Value pad_err = Value::blank();
   if (!dynamic_array::resolve_pad_arg(arity == 4U ? &call.as_call_arg(3) : nullptr, arena, registry, ctx, pad_cell,

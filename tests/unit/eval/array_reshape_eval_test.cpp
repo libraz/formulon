@@ -190,13 +190,8 @@ TEST(BuiltinsExpand, OmittedDimensionsAndBlankPadsProjectAtGridBoundary) {
   parse_arena.reset();
   eval_arena.reset();
   const Value blank_range_pad = EvalUnder("=EXPAND(A1:C2,4,5,D1:D2)", &parse_arena, &eval_arena, ctx);
-  ASSERT_TRUE(blank_range_pad.is_array());
-  ASSERT_EQ(blank_range_pad.as_array_rows(), 4U);
-  ASSERT_EQ(blank_range_pad.as_array_cols(), 5U);
-  ASSERT_TRUE(blank_range_pad.as_array_cells()[3].is_number());
-  EXPECT_EQ(blank_range_pad.as_array_cells()[3].as_number(), 0.0);
-  ASSERT_TRUE(blank_range_pad.as_array_cells()[10].is_number());
-  EXPECT_EQ(blank_range_pad.as_array_cells()[10].as_number(), 0.0);
+  ASSERT_TRUE(blank_range_pad.is_error());
+  EXPECT_EQ(blank_range_pad.as_error(), ErrorCode::Value);
 
   parse_arena.reset();
   eval_arena.reset();
@@ -223,9 +218,9 @@ TEST(BuiltinsExpand, OmittedDimensionsAndBlankPadsProjectAtGridBoundary) {
 
   parse_arena.reset();
   eval_arena.reset();
-  const Value nested_range_count = EvalUnder("=COUNT(EXPAND({1,2;3,4},3,4,D1:D2))", &parse_arena, &eval_arena, ctx);
-  ASSERT_TRUE(nested_range_count.is_number());
-  EXPECT_EQ(nested_range_count.as_number(), 4.0);
+  const Value nested_cell_count = EvalUnder("=COUNT(EXPAND({1,2;3,4},3,4,D1))", &parse_arena, &eval_arena, ctx);
+  ASSERT_TRUE(nested_cell_count.is_number());
+  EXPECT_EQ(nested_cell_count.as_number(), 4.0);
 
   parse_arena.reset();
   eval_arena.reset();
@@ -1386,6 +1381,34 @@ TEST(BuiltinsWrap, AnArrayPadLiftsTheCall) {
         EXPECT_EQ(v.as_array_cells()[1].as_number(), 1.0) << formula;
       }
     }
+  }
+}
+
+// A pad_with that is an array (one element included) or a reference of several cells is #VALUE! for the whole EXPAND
+// call, needed or not; one cell pads. An array count beside it keeps its shape.
+TEST(BuiltinsExpand, PadsWithOneCellOrAValueOnly) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 4, Value::number(7.0));
+  wb.sheet(0).set_cell_value(0, 5, Value::number(8.0));
+  wb.sheet(0).set_cell_value(1, 4, Value::number(9.0));
+  for (const char* formula :
+       {"=EXPAND({1},1,2,{7,8})", "=EXPAND({1},2,1,{7;8})", "=EXPAND({1,2},1,2,{7,8})", "=EXPAND({1},1,2,{7})",
+        "=EXPAND({1},1,2,SEQUENCE(1))", "=EXPAND({1},1,2,E1:F1)", "=EXPAND({1},2,1,E1:E2)", "=EXPAND({1,2},1,2,E1:F1)",
+        "=EXPAND({1},1,2,INDEX(E1:F1,1,0))"}) {
+    const Value v = formulon::test::EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << formula;
+  }
+  const Value lifted = formulon::test::EvalSource("=EXPAND({1},1,{2,3},{7,8})");
+  ASSERT_TRUE(lifted.is_array());
+  ASSERT_EQ(lifted.as_array_rows(), 1U);
+  ASSERT_EQ(lifted.as_array_cols(), 2U);
+  EXPECT_TRUE(lifted.as_array_cells()[0].is_error());
+  EXPECT_TRUE(lifted.as_array_cells()[1].is_error());
+  for (const char* formula : {"=EXPAND({1},1,2,7)", "=EXPAND({1},1,2,E1)"}) {
+    const Value scalar = formulon::test::EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(scalar.is_array()) << formula;
+    EXPECT_EQ(scalar.as_array_cells()[1].as_number(), 7.0) << formula;
   }
 }
 

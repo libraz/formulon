@@ -19,6 +19,7 @@
 #include "eval/omitted_arg.h"
 #include "eval/picture_compare.h"
 #include "eval/range_args.h"
+#include "eval/tail_array.h"
 #include "eval/value_identity.h"
 #include "parser/ast.h"
 #include "sheet.h"
@@ -60,18 +61,13 @@ bool resolve_pad_arg(const parser::AstNode* node, Arena& arena, const FunctionRe
                      const EvalContext& ctx, Value& pad, Value& error_out) {
   Value value = Value::error(ErrorCode::NA);
   if (node != nullptr) {
-    const Value pad_v = eval_node(*node, arena, registry, ctx);
-    // An error pad fills the generated cells like any other value.
-    if (pad_v.is_array()) {
-      const ArrayValue* pa = pad_v.as_array();
-      if (pa->rows == 0U || pa->cols == 0U) {
-        error_out = Value::error(ErrorCode::Value);
-        return false;
-      }
-      value = pa->cells[0];
-    } else {
-      value = pad_v;
+    const Shaped read = eval_node_shaped(*node, arena, registry, ctx);
+    if (read.tail_array != nullptr || read.value.is_array()) {
+      error_out = Value::error(ErrorCode::Value);
+      return false;
     }
+    // An error pad fills the generated cells like any other value.
+    value = read.value;
   }
   // Generated pad cells get the direct-grid zero projection, while a pad that
   // came from a worksheet reference is promoted so its blank counts as an
