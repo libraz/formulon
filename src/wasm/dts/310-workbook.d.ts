@@ -11,14 +11,14 @@
  *  "fails with" note below names that code by its `StatusCode` key. An argument of the wrong type throws
  *  `TypeError`, and a fractional, non-finite or beyond-32-bit number where an integer is required throws
  *  `RangeError`, both before any engine work. A negative or past-the-end position is
- *  `StatusCode.IndexOutOfRange`, and a negative coordinate (row, column) or quantity (count, depth, thread
- *  count) fails with `StatusCode.InvalidArgument`. An argument that is well formed
- *  but that the engine rejects fails with `StatusCode.InvalidArgument`; a setter given a value outside an Excel
- *  limit (row height, column width, font size, zoom, text length) fails the same way. A name or id that is already
- *  taken fails with `StatusCode.AlreadyExists`, and a refusal caused by the workbook's state (the last sheet, the
- *  last visible sheet, a table overlapping an object, a pivot cache still in use) with `StatusCode.PreconditionFailed`.
- *  A sheet position past the end is `StatusCode.SheetIndexOutOfRange`; every other position is
- *  `StatusCode.IndexOutOfRange`. A handle that belongs to another workbook fails with `StatusCode.InvalidArgument`.
+ *  `StatusCode.IndexOutOfRange` (`StatusCode.SheetIndexOutOfRange` for a sheet), and a negative coordinate (row,
+ *  column) or quantity (count, depth, thread count) fails with `StatusCode.InvalidArgument`. An argument that is
+ *  well formed but that the engine rejects fails with `StatusCode.InvalidArgument`; a setter given a value outside
+ *  an Excel limit (row height, column width, font size, zoom, text length) fails the same way. A name or id that is
+ *  already taken fails with `StatusCode.AlreadyExists`, and a refusal caused by the workbook's state (the last sheet,
+ *  the last visible sheet, a table overlapping an object, a pivot cache still in use) with
+ *  `StatusCode.PreconditionFailed`.
+ *  A handle that belongs to another workbook fails with `StatusCode.InvalidArgument`.
  *
  *  Name identity. Wherever a name must be unique (sheets, tables, table columns, defined names, cell styles,
  *  custom table styles, protected ranges and pivot tables), a name being added, renamed or copied collides with an

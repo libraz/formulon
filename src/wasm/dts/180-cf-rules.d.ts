@@ -440,6 +440,6 @@ export interface ConditionalFormatPatchFields {
  *  `TypeError`). Inside `colorScale`, `dataBar` and `iconSet` the same per-key rule applies: an omitted key keeps
  *  and `null` on a defaulted key restores its default; see {@link CfColorScalePatch}, {@link CfDataBarPatch} and
  *  {@link CfIconSetPatch}. The rule's `type` and `id` cannot change. A key the rule's kind does not use passes the type
- *  check and fails at run time with `StatusCode.InvalidArgument`; the whole patch is validated before anything
- *  changes. */
+ *  check and throws `TypeError` at run time, unless it is `null` or equals the rule's current value, which changes
+ *  nothing; the whole patch is validated before anything changes. */
 export type ConditionalFormatPatch = Patch<ConditionalFormatPatchFields, 'dxfIndex' | 'formula1' | 'formula2'>;

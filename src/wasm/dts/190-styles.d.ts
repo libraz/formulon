@@ -677,9 +677,10 @@ export interface CellProtectionPatch {
 }
 
 /** Argument of `Sheet.updateCellFormat`: the format keys to change, each group merged into the current format.
- *  An omitted key keeps its value. `null` clears a key whose field in the read record is nullable
- *  (`Font.sizePt`, `Font.bold`, `Font.family`, `Alignment.horizontal`, `CellProtection.locked`, ...), which then reads back `null`; on any other key it throws
- *  `TypeError`. A group also takes the matching record `getCellFormat` returns, so
+ *  An omitted key keeps its value. `null` is taken where the key's own doc gives it a meaning: it clears the
+ *  attribute (`Font.bold`, `Font.family`, `Alignment.horizontal`, `CellProtection.locked`, ...), resets `Font.name`
+ *  and `Font.sizePt` to the Normal style's, and removes the font `<color>`; on any other key it throws `TypeError`.
+ *  A group also takes the matching record `getCellFormat` returns, so
  *  `updateCellFormat(range, ws.getCellFormat(cell))` copies a format (`source` is ignored); any
  *  other key throws `TypeError`. A group whose keys are all omitted (`font: {}`) changes nothing. A code a file
  *  holds with a character Excel narrows on entry but keeps on open reads back as stored, and is narrowed when

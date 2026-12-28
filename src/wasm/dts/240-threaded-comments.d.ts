@@ -62,7 +62,7 @@ export interface ThreadedCommentInput {
   personId: string;
   /** The creation time, in UTC: a `Date` is read through its UTC getters and a `CivilTimeInput` is taken as UTC;
    *  milliseconds are dropped. Omitted is the current UTC time; a pinned clock (`Workbook.setPinnedNow`) is written as
-   *  it is. A trailing `Z` is accepted and a numeric UTC offset is refused with `StatusCode.InvalidArgument`. */
+   *  it is. */
   created?: DateInput | null;
   /** The id of the thread's opening comment to reply to; omitted or `null` opens a new thread, and `''` is
    *  `StatusCode.InvalidArgument`. */
