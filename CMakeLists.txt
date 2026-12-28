@@ -385,6 +385,7 @@ set(FORMULON_CORE_SOURCES
   src/parser/ast_factory.cpp
   src/parser/ast_query.cpp
   src/parser/func_id_table.cpp
+  src/parser/func_parameter_classes.cpp
   src/parser/reference.cpp
   src/parser/ast_dump.cpp
   src/parser/ast_format.cpp

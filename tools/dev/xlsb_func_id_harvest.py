@@ -969,7 +969,7 @@ _SLOT_LETTER = {
 
 
 def classes_emit(area: str, cell: str, area_op: str, cell_op: str) -> Tuple[List[str], List[str]]:
-    """Formats the four class probes as `func_id_table.cpp`'s class blob, plus the names left out of it.
+    """Formats the four class probes as `func_parameter_classes.cpp`'s class blob and the names left out of it.
 
     Each entry is the shortest prefix of the per-slot letters that, repeating
     its last letter (or last two, marked by a trailing `2`), regenerates what
@@ -1032,7 +1032,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_classes = sub.add_parser("classes", help="print each function's parameter classes from a class probe .xlsb")
     p_classes.add_argument("xlsb")
 
-    p_cemit = sub.add_parser("classes-emit", help="print the parameter-class blob from the four class probes")
+    p_cemit = sub.add_parser(
+        "classes-emit", help="print the func_parameter_classes.cpp blob from the four class probes"
+    )
     p_cemit.add_argument("area", help='probe built with the default slot "A1:A2"')
     p_cemit.add_argument("cell", help='probe built with --slot "A1"')
     p_cemit.add_argument("area_op", help='probe built with --slot "A1:A2+0"')
