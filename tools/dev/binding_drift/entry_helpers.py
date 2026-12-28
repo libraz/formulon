@@ -4,14 +4,15 @@ An entry whose body calls a helper in `ENTRY_HELPERS` by name owns that helper's
 R34 checks, as if it were written in the entry. Only this list is followed and only one level deep, so an arbitrary
 callee never satisfies a check and a helper calling another helper adds nothing. A helper's definition is looked
 up in the entry's own file first, then anywhere under src/c_api when exactly one file defines it (`static`, a
-`template <...>` line and namespaces are allowed); a name defined in several other files gives the entry nothing.
+`template <...>` line and namespaces are allowed); a name defined in several other files, or overloaded within
+one file, gives the entry nothing.
 """
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
 ENTRY_HELPERS = (
     "cell_shift_edit",
@@ -52,9 +53,10 @@ def c_scan(clean: str, start: int, stop: str) -> int:
     return len(clean)
 
 
-def helper_definitions(c_api_dir: Path) -> Dict[str, Dict[str, str]]:
-    """`{helper: {defining file: blanked body}}` for the listed helpers defined in the .cpp files under `c_api_dir`."""
-    found: Dict[str, Dict[str, str]] = {}
+def helper_definitions(c_api_dir: Path) -> Dict[str, Dict[str, Optional[str]]]:
+    """`{helper: {defining file: blanked body}}` for the listed helpers defined in the .cpp files under `c_api_dir`;
+    the body is None where the file defines the name more than once."""
+    found: Dict[str, Dict[str, Optional[str]]] = {}
     for path in sorted(c_api_dir.rglob("*.cpp")) if c_api_dir.is_dir() else ():
         clean = blank(path.read_text(encoding="utf-8", errors="replace"))
         for match in _DEFINITION_RE.finditer(clean):
@@ -64,19 +66,22 @@ def helper_definitions(c_api_dir: Path) -> Dict[str, Dict[str, str]]:
             if brace >= len(clean) or clean[brace] != "{":
                 continue
             end = c_scan(clean, brace + 1, "}")
-            found.setdefault(match.group(1), {}).setdefault(str(path), clean[brace : end + 1])
+            sites = found.setdefault(match.group(1), {})
+            sites[str(path)] = None if str(path) in sites else clean[brace : end + 1]
     return found
 
 
-def expand(body: str, path: Path, helpers: Dict[str, Dict[str, str]]) -> str:
+def expand(body: str, path: Path, helpers: Dict[str, Dict[str, Optional[str]]]) -> str:
     """`body` (of an entry defined in `path`) followed by the body of each listed helper it calls outside comments
     and literals, once each."""
     out = [body]
+    # One level only: a helper body is appended as text and never expanded itself.
     for name in dict.fromkeys(match.group(1) for match in _CALL_RE.finditer(blank(body))):
         sites = helpers.get(name, {})
-        own = sites.get(str(path))
-        if own is None and len(sites) == 1:
-            own = next(iter(sites.values()))
+        if str(path) in sites:
+            own = sites[str(path)]
+        else:
+            own = next(iter(sites.values())) if len(sites) == 1 else None
         if own is not None:
             out.append(own)
     return "\n".join(out)

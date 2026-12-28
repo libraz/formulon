@@ -181,6 +181,13 @@ class SheetKindGuardTest(unittest.TestCase):
         problems = self._helper_case("  return cell_shift_edit(wb, sheet_index);\n", {"a.cpp": self._ROW_COL + outer})
         self.assertEqual(len(problems), 1)
 
+    def test_an_overloaded_helper_is_not_the_guard(self) -> None:
+        overload = self._ROW_COL.replace("int first)", "long first)")
+        problems = self._helper_case(
+            "  return row_col_edit(wb, sheet_index, 1);\n", {"a.cpp": self._ROW_COL + overload}
+        )
+        self.assertEqual(len(problems), 1)
+
     def test_an_entry_guarding_beside_its_helper_guards_twice(self) -> None:
         call = GUARD % "kWorksheet" + "  return row_col_edit(wb, sheet_index, 1);\n"
         problems = self._helper_case(call, {"a.cpp": self._ROW_COL})
