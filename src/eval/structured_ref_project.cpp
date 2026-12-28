@@ -87,11 +87,15 @@ bool external_reference_rect(const parser::AstNode& node, std::uint32_t* top, st
     return false;
   }
   const parser::Reference& a = node.as_external_ref_cell();
-  const parser::Reference& b = node.as_external_ref_cell_end();
-  *top = std::min(a.row, b.row);
-  *left = std::min(a.col, b.col);
-  *bottom = std::max(a.row, b.row);
-  *right = std::max(a.col, b.col);
+  const parser::Reference& b = node.as_external_ref_is_range() ? node.as_external_ref_cell_end() : a;
+  const Expected<DeclaredRect, ErrorCode> rect = declared_rect(a, b);
+  if (!rect) {
+    return false;
+  }
+  *top = rect.value().row_first;
+  *left = rect.value().col_first;
+  *bottom = rect.value().row_last;
+  *right = rect.value().col_last;
   return true;
 }
 

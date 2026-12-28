@@ -659,6 +659,11 @@ TEST_F(ExternalRefEval, RowAndColumnReadTheExternalReferenceCoordinates) {
   ExpectNumber("=SUM(ROW([Src.xlsx]Data!A1:A3))", 6.0);
   ExpectNumber("=SUM(COLUMN([Src.xlsx]Data!A1:C1))", 6.0);
   ExpectNumber("=ROWS([Src.xlsx]Data!A1:A3)", 3.0);
+  // A whole column or row has every index of its axis.
+  ExpectNumber("=MAX(ROW([Src.xlsx]Data!B:B))", 1048576.0);
+  ExpectNumber("=ROWS(ROW([Src.xlsx]Data!B:C))", 1048576.0);
+  ExpectNumber("=MAX(COLUMN([Src.xlsx]Data!3:3))", 16384.0);
+  ExpectNumber("=MIN(COLUMN([Src.xlsx]Data!B:C))", 2.0);
 }
 
 // A link caches cells and defined names, never table definitions, so a table of the other book is #REF! wherever
