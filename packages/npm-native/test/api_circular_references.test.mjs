@@ -793,7 +793,7 @@ test('edit calc tracks a table added after an applied error and rejects a marker
       f.StatusCode.InvalidArgument,
     );
     assert.equal(invalid.message, 'Sheet.addTable input.name is not a valid table name');
-    assert.equal(invalid.context, 'name="x edit=applied" display_name="x edit=applied"');
+    assert.equal(invalid.context, 'input.name="x edit=applied" display_name="x edit=applied"');
     assert.deepEqual(ws.listTables(), before);
 
     const injected = new f.FormulonError(

@@ -174,7 +174,7 @@ test('sparkline inputs Excel cannot store are InvalidArgument', async () => {
           dateAxisRange: 'Sheet1!A1:A3,Sheet1!C1:C3',
           sparklines: [{ source: 'Sheet1!E1:E6', location: 'G1' }],
         }),
-      invalidArgument(f, 'date_axis_ref='),
+      invalidArgument(f, 'spec.dateAxisRange='),
     );
     assert.throws(
       () => ws.addSparklineGroup({ sparklines: [{ source: 'Sheet1!#REF!', location: 'G1' }] }),

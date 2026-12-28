@@ -31,6 +31,9 @@ from ._status import StatusCode
 _C_FIELD_RENAMES = _handle_tables.C_FIELD_NAMES
 _PATH_TOKEN = re.compile(r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])*")
 _IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*")
+# The two places an error context holds a C path: a ``field=<path>`` value and a leading ``<path>=<value>`` key.
+_CONTEXT_FIELD = re.compile(r'^((?:[a-z_]+=[^\s"]+ )*field=)([^\s="]+)')
+_CONTEXT_KEY = re.compile(r'^(?!field=)[^\s="]+(?==)')
 # C record parameters a call may publish under another name.
 _C_RECORD_ROOTS = frozenset(
     (
@@ -60,7 +63,8 @@ def _relabel_engine_error(error: FormulonError) -> FormulonError:
 
     When the message's first token is a C path naming one of the call's arguments (a parameter, ``sheet_index``
     naming ``sheet``, a field of the call's one record argument, or a renamed C field), that token becomes the
-    public path; a message that leads with any other word keeps its wording.
+    public path; a message that leads with any other word keeps its wording. The C paths in the context are
+    spelled the same way.
     """
     label, frame = _public_call()
     if frame is None:
@@ -69,10 +73,27 @@ def _relabel_engine_error(error: FormulonError) -> FormulonError:
     first = 1 if code.co_varnames[:1] in (("self",), ("cls",)) else 0
     names = code.co_varnames[first : code.co_argcount + code.co_kwonlyargcount]
     path, _, rest = error.message.partition(" ")
-    public = _public_path(path, names, frame.f_locals) if rest and _PATH_TOKEN.fullmatch(path) else None
+    public = _public_argument_path(path, names, frame.f_locals) if rest else None
     error.message = f"{label} {public} {rest}" if public is not None else f"{label} {error.message}"
     error.args = (error.message,)
+    error.context = _relabel_context(error.context, names, frame.f_locals)
     return error
+
+
+def _public_argument_path(path: str, names: Sequence[str], frame_locals: Dict[str, Any]) -> Optional[str]:
+    """The public path of ``path``, or ``None`` when it is not a C path naming one of the call's arguments."""
+    return _public_path(path, names, frame_locals) if _PATH_TOKEN.fullmatch(path) else None
+
+
+def _relabel_context(context: str, names: Sequence[str], frame_locals: Dict[str, Any]) -> str:
+    """``context`` with its C paths spelled as public paths; everything else is kept as it is."""
+
+    def relabel(path: str) -> str:
+        public = _public_argument_path(path, names, frame_locals)
+        return path if public is None else public
+
+    context = _CONTEXT_FIELD.sub(lambda m: m.group(1) + relabel(m.group(2)), context)
+    return _CONTEXT_KEY.sub(lambda m: relabel(m.group(0)), context)
 
 
 def _public_path(path: str, names: Sequence[str], frame_locals: Dict[str, Any]) -> Optional[str]:

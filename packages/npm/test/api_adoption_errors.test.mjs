@@ -165,6 +165,19 @@ test('a record formula that does not parse names its field', () => {
   });
 });
 
+test('an error context names a member as the message does', () => {
+  withSheet((ws, wb) => {
+    const rule = { type: formulon.ValidationType.Custom, ranges: 'A1', formula1: '=(' };
+    assert.match(thrown(() => ws.addValidation(rule)).context, /^field=validation\.formula1(?: |$)/);
+    const font = thrown(() => wb.ooxml.addFont({ name: 'Arial', sizePt: 500 }));
+    assert.equal(font.message, 'WorkbookOoxml.addFont record.sizePt must be in 1..409');
+    assert.match(font.context, /^record\.sizePt=500(\.0+)?$/);
+    assert.equal(thrown(() => ws.table(3)).context, 'table=3 count=0');
+    assert.equal(thrown(() => ws.pivot(3)).context, 'pivot=3 count=0');
+    assert.equal(thrown(() => ws.updateCellFormat('A1', { numberFormat: '' })).context, 'patch.numberFormat=');
+  });
+});
+
 test('a failure that is not a syntax error carries no parseError', () => {
   withSheet((ws, wb) => {
     const error = thrown(() => wb.sheet(9));

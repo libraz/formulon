@@ -260,7 +260,7 @@ export interface ParseError {
  *  A formula that does not parse fails with a parser status (1000-1014) and carries its position in
  *  `parseError`, wherever the formula entered: a cell, an ad-hoc evaluation, a defined name, a
  *  conditional-format or validation formula, a table column formula, a pivot calculated field or item, or
- *  `parseReference`. For a record argument `context` names the field (`field=formula2`).
+ *  `parseReference`. For a record argument `context` names the field by its public path (`field=validation.formula2`).
  *
  *  `instanceof FormulonError` holds for the class imported from the same package that threw it. Code that
  *  may see errors from both `@libraz/formulon` and `@libraz/formulon-native` should test

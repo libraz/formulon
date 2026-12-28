@@ -110,6 +110,35 @@ class EnumOrdinalTests(unittest.TestCase):
                 self.assertEqual(ws.list_cf_rules(), [])
 
 
+class ErrorContextTests(unittest.TestCase):
+    """An error context names a member as the message does."""
+
+    def test_a_field_value_holds_the_public_path(self) -> None:
+        rule = formulon.DataValidationInput(type=formulon.ValidationType.CUSTOM, ranges="A1", formula1="=(")
+        with Workbook.create_default() as wb, self.assertRaises(FormulaSyntaxError) as caught:
+            wb.sheet(0).add_validation(rule)
+        self.assertRegex(caught.exception.context, r"^field=validation\.formula1(?: |$)")
+
+    def test_a_leading_key_holds_the_public_path(self) -> None:
+        with Workbook.create_default() as wb, self.assertRaises(InvalidArgumentError) as caught:
+            wb.ooxml.add_font(formulon.Font(name="Arial", size_pt=500.0))
+        self.assertEqual(caught.exception.message, "WorkbookOoxml.add_font record.size_pt must be in 1..409")
+        self.assertRegex(caught.exception.context, r"^record\.size_pt=500(\.0+)?$")
+
+    def test_a_position_past_the_count_is_keyed_by_the_argument(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            for lookup, expected in ((ws.table, "table=3 count=0"), (ws.pivot, "pivot=3 count=0")):
+                with self.subTest(expected=expected), self.assertRaises(IndexOutOfRangeError) as caught:
+                    lookup(3)
+                self.assertEqual(caught.exception.context, expected)
+
+    def test_an_empty_number_format_is_keyed_by_the_argument(self) -> None:
+        with Workbook.create_default() as wb, self.assertRaises(InvalidArgumentError) as caught:
+            wb.sheet(0).update_cell_format("A1", number_format="")
+        self.assertEqual(caught.exception.context, "number_format=")
+
+
 class SheetReferenceTests(unittest.TestCase):
     def test_negative_sheet_index_is_a_sheet_index_failure(self) -> None:
         with Workbook.create_default() as wb:

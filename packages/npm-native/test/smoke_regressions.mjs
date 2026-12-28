@@ -435,7 +435,7 @@ test('sheet-layout setters refuse coordinates and metrics Excel cannot open', as
     );
     assert.throws(
       () => wb.sheet(0).setRowHeight(1, 1, Number.NaN),
-      (e) => /height_pt=/.test(e.context),
+      (e) => /^heightPt=/.test(e.context),
     );
 
     // Zero is a real width and a real height, not a rejected one.

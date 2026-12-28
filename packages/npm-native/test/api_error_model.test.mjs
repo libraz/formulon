@@ -207,6 +207,37 @@ test('an engine ceiling fails with SecurityResourceLimit and a part, requested a
   });
 });
 
+test('an error context names a member as the message does', async () => {
+  await withWorkbook((wb, { ValidationType }) => {
+    const rule = { type: ValidationType.Custom, ranges: 'A1', formula1: '=(' };
+    assert.throws(
+      () => wb.sheet(0).addValidation(rule),
+      (e) => /^field=validation\.formula1(?: |$)/.test(e.context),
+    );
+    assert.throws(
+      () => wb.ooxml.addFont({ name: 'Arial', sizePt: 500 }),
+      (e) => {
+        assert.equal(e.message, 'WorkbookOoxml.addFont record.sizePt must be in 1..409');
+        assert.match(e.context, /^record\.sizePt=500(\.0+)?$/);
+        return true;
+      },
+    );
+    const ws = wb.sheet(0);
+    assert.throws(
+      () => ws.table(3),
+      (e) => e.context === 'table=3 count=0',
+    );
+    assert.throws(
+      () => ws.pivot(3),
+      (e) => e.context === 'pivot=3 count=0',
+    );
+    assert.throws(
+      () => ws.updateCellFormat('A1', { numberFormat: '' }),
+      (e) => e.context === 'patch.numberFormat=',
+    );
+  });
+});
+
 test('ragged rows of setValues are InvalidArgument, a non-sequence grid or row is TypeError', async () => {
   await withWorkbook((wb, { StatusCode }) => {
     const ws = wb.sheet(0);

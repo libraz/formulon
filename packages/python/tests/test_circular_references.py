@@ -463,7 +463,7 @@ class CountedEditBatchTests(unittest.TestCase):
             invalid.exception.message,
             "Sheet.add_table input.name is not a valid table name",
         )
-        self.assertEqual(invalid.exception.context, 'name="x edit=applied" display_name="x edit=applied"')
+        self.assertEqual(invalid.exception.context, 'input.name="x edit=applied" display_name="x edit=applied"')
         self.assertEqual(self.ws.list_tables(), before)
 
         injected = self._inject_failure_after_raw_success("fm_sheet_add_table", lambda args: args[1] == 0)

@@ -190,7 +190,7 @@ class WorkbookLifecycleTests(unittest.TestCase):
             self.assertEqual(unexpected, [])
             for index in indices:
                 self.assertEqual(len(contexts[index]), 200)
-                expected = f"table_index={index} count=0"
+                expected = f"table={index} count=0"
                 self.assertEqual(contexts[index], [expected] * 200)
             self.assertEqual(sum(len(values) for values in contexts.values()), 800)
         finally:

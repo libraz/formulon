@@ -5613,9 +5613,9 @@ function recordThrown(fn) {
   };
 }
 
-/** `error` as the same class, code and context with `message`. */
-function withMessage(error, message) {
-  if (error.name === 'FormulonError') return new FormulonError(error.code, message, error.context, error.parseError);
+/** `error` as the same class and code with `message`; a `FormulonError` takes `context` when one is given. */
+function withMessage(error, message, context = error.context) {
+  if (error.name === 'FormulonError') return new FormulonError(error.code, message, context, error.parseError);
   return new error.constructor(message);
 }
 
@@ -5636,11 +5636,28 @@ function trackCountedEdit(raw, edit, track, appliedResult) {
 // The base classes the raw layer labels shared handle methods with; the concrete class is known only here.
 const BASE_CLASSES = new Set(Object.values(KEY_FALLBACKS).flat());
 
+/** The public path of the C path `head`, or `null` when `head` names none of the arguments of `where`. */
+function publicArgumentPath(where, head) {
+  const cPath = recordRooted(where, head);
+  return C_PATH.test(head) && namesArgument(where, cPath) ? publicPath(where, cPath) : null;
+}
+
+// The two places an error context holds a C path: a `field=<path>` value and a leading `<path>=<value>` key.
+const CONTEXT_FIELD = /^((?:[a-z_]+=[^\s"]+ )*field=)([^\s="]+)/;
+const CONTEXT_KEY = /^(?!field=)[^\s="]+(?==)/;
+
+/** `context` with its C paths spelled as the public paths of `where`; everything else is kept as it is. */
+function relabelContext(context, where) {
+  if (typeof context !== 'string') return context;
+  const relabel = (path) => publicArgumentPath(where, path) ?? path;
+  return context.replace(CONTEXT_FIELD, (_, lead, path) => lead + relabel(path)).replace(CONTEXT_KEY, relabel);
+}
+
 /**
  * `error` as the call `where` (`Class.method`) words it: a binding-layer message that leads with a base class's
  * call, or a call of the same class, is rewritten to lead with `where`, and an engine `FormulonError` that leads
  * with no call is labelled with `where`; when its first token is a C path naming one of the call's arguments (`<c_path> <rest>`), that token becomes
- * the public path. Calculation errors are labelled like other engine errors.
+ * the public path, as do the C paths in its context. Calculation errors are labelled like other engine errors.
  */
 function relabelArgumentError(error, where) {
   if (calledBackErrors.has(error)) return error;
@@ -5659,10 +5676,9 @@ function relabelArgumentError(error, where) {
   }
   if (!isFormulon) return error;
   const space = message.indexOf(' ');
-  const head = space < 0 ? '' : message.slice(0, space);
-  const cPath = recordRooted(where, head);
-  if (!C_PATH.test(head) || !namesArgument(where, cPath)) return withMessage(error, `${where} ${message}`);
-  return withMessage(error, `${where} ${publicPath(where, cPath)}${message.slice(space)}`);
+  const path = space < 0 ? null : publicArgumentPath(where, message.slice(0, space));
+  const worded = path === null ? message : `${path}${message.slice(space)}`;
+  return withMessage(error, `${where} ${worded}`, relabelContext(error.context, where));
 }
 
 /**
@@ -7431,7 +7447,11 @@ function checkCellFormatPatch(patch) {
       const label = recordLabel(where, [key]);
       requireString(value, label);
       if (value === '') {
-        throw new FormulonError(StatusCode.InvalidArgument, `${label} must not be empty`, 'number_format=');
+        throw new FormulonError(
+          StatusCode.InvalidArgument,
+          `${label} must not be empty`,
+          `${label.slice(label.indexOf(' ') + 1)}=`,
+        );
       }
       out.numberFormat = value;
       continue;
@@ -8650,11 +8670,12 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const named = (kind, value, label) => handleIndex(this, kind, value, label);
       const [index] = resolveRef(raw, sheet, 'Sheet.table', [0, 'table'], [ref], named);
       requireIndex(index, argLabel('Sheet.table', 0), 'position');
-      if (index >= raw.getTableCount(sheet)) {
+      const count = raw.getTableCount(sheet);
+      if (index >= count) {
         throw new FormulonError(
           StatusCode.IndexOutOfRange,
-          `${argLabel('Sheet.table', 0)} ${index} ${pastCount(raw.getTableCount(sheet), 'item')}`,
-          `table_index=${index}`,
+          `${argLabel('Sheet.table', 0)} ${index} ${pastCount(count, 'item')}`,
+          `table=${index} count=${count}`,
         );
       }
       return this.#tableAt(raw, sheet, index);
@@ -8672,7 +8693,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
           `${nameLabel} must not be a cell address`,
-          `name="${input.name}"`,
+          `input.name="${input.name}"`,
         );
       }
       const spec = input.columns == null ? { ...input, columns: [] } : input;
@@ -8841,11 +8862,12 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       requireIndex(index, argLabel('Sheet.pivot', 0), 'position');
       const raw = rawOf(this.#workbook);
       const sheet = this.#current();
-      if (index >= raw.getPivotCount(sheet)) {
+      const count = raw.getPivotCount(sheet);
+      if (index >= count) {
         throw new FormulonError(
           StatusCode.IndexOutOfRange,
-          `${argLabel('Sheet.pivot', 0)} ${index} ${pastCount(raw.getPivotCount(sheet), 'item')}`,
-          `pivot_index=${index}`,
+          `${argLabel('Sheet.pivot', 0)} ${index} ${pastCount(count, 'item')}`,
+          `pivot=${index} count=${count}`,
         );
       }
       return this.#pivotAt(raw, sheet, index);

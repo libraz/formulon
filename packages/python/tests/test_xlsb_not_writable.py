@@ -119,7 +119,7 @@ class XlsbNotWritableTests(unittest.TestCase):
                     date_axis_range="Sheet1!A1:A3,Sheet1!C1:C3", sparklines=[SparklineInput("Sheet1!E1:E6", "G1")]
                 )
             )
-        self.assertIn("date_axis_ref=", cm.exception.context)
+        self.assertIn("spec.date_axis_range=", cm.exception.context)
         with self.assertRaises(InvalidArgumentError) as cm:
             self.ws.add_sparkline_group(SparklineGroupInput(sparklines=[SparklineInput("Sheet1!#REF!", "G1")]))
         self.assertIn("formula=", cm.exception.context)

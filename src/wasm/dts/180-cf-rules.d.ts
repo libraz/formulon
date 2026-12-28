@@ -380,7 +380,7 @@ export interface CfPlainRuleInput extends CfFormatRuleInputBase {
 
 /** Argument of `Sheet.addCfRule(rule)`, discriminated by `type`: each member carries the fields its kind uses.
  *  A colour takes a {@link ColorInput}. A formula that does not parse fails with its parser status, with
- *  `FormulonError.parseError` set and the field named in `context` (`field=formula1`). */
+ *  `FormulonError.parseError` set and the field named in `context` (`field=rule.formula1`). */
 export type ConditionalFormatInput =
   | CfExpressionRuleInput
   | CfCellIsRuleInput

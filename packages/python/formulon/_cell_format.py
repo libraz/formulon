@@ -191,7 +191,9 @@ def _check_cell_format_patch(given: Dict[str, Any]) -> Dict[str, Any]:
                 raise TypeError(_argument_message("number_format", "must be a string"))
             if value == "":
                 raise FormulonError(
-                    StatusCode.INVALID_ARGUMENT, _argument_message("number_format", "must not be empty"), ""
+                    StatusCode.INVALID_ARGUMENT,
+                    _argument_message("number_format", "must not be empty"),
+                    "number_format=",
                 )
             out[key] = value
         else:

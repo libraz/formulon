@@ -3113,7 +3113,7 @@ class Workbook(_NoCopy):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 _argument_message("input.name", "must not be a cell address"),
-                f'name="{table.name}"',
+                f'input.name="{table.name}"',
             )
         h = self._require()
         sheet = _uint(sheet_index, "sheet_index", role="sheet")

@@ -7895,11 +7895,12 @@ class Sheet(_NoCopy):
           InvalidArgumentError: when ``pivot`` is a :class:`Pivot` of another sheet.
         """
         pivot_index = _uint(self._pivot_index(pivot), "pivot_index", role="position")
-        if pivot_index >= self._pivot_count():
+        count = self._pivot_count()
+        if pivot_index >= count:
             raise FormulonError(
                 StatusCode.INDEX_OUT_OF_RANGE,
-                _argument_message(f"pivot {pivot_index}", _past_count(self._pivot_count(), "item")),
-                "",
+                _argument_message(f"pivot {pivot_index}", _past_count(count, "item")),
+                f"pivot={pivot_index} count={count}",
             )
         return self._pivot_at(pivot_index)
 
