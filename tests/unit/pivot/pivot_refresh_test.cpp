@@ -1244,6 +1244,32 @@ PivotCache MonthGroupedDateCache(const char* start, const char* end, bool auto_s
   return old;
 }
 
+// Fixed bounds stay, but the runs between them are listed again as grouping lists them.
+TEST(PivotRefresh, RefreshRelistsTheRunsOfADaysGroupWithFixedBounds) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotCache old = MonthGroupedDateCache("2023-03-20T00:00:00", "2023-04-10T00:00:00", false, false);
+  pivot::FieldGroup& group = *old.mutable_fields()[1].field_group;
+  group.range.by = pivot::GroupBy::Days;
+  group.range.interval = 7.0;
+  group.group_items.clear();
+  for (const char* label : {"<2023/3/20", "2023/3/20 - 2023/3/26", "2023/3/27 - 2023/4/2", "2023/4/3 - 2023/4/9",
+                            "2023/4/10 - 2023/4/10", ">2023/4/10"}) {
+    group.group_items.push_back(Value::text(label));
+  }
+  const RefreshPlan plan =
+      Build(old, Source({"Date"}, {{Value::number(kJan1)}, {Value::number(kMar1)}}, {{true}, {true}}),
+            Context({false, true}));
+  const pivot::FieldGroup& refreshed = *plan.cache.fields()[1].field_group;
+  EXPECT_EQ(refreshed.range.start_date, "2023-03-20T00:00:00");
+  EXPECT_EQ(refreshed.range.end_date, "2023-04-10T00:00:00");
+  std::vector<std::string> labels;
+  for (const Value& item : refreshed.group_items) {
+    labels.emplace_back(item.as_text());
+  }
+  EXPECT_EQ(labels, (std::vector<std::string>{"<2023/3/20", "2023/3/20 - 2023/3/26", "2023/3/27 - 2023/4/2",
+                                              "2023/4/3 - 2023/4/9", ">2023/4/10"}));
+}
+
 TEST(PivotRefresh, RefreshDeletesADateGroupWhoseBaseIsNoLongerAllDates) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   const PivotCache old = MonthGroupedDateCache("2025-01-01T00:00:00", "2025-01-02T00:00:00", true, true);

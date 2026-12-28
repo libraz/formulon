@@ -565,7 +565,7 @@ Expected<void, Error> check_group_item_count(double items, FormulonErrorCode cod
 }
 
 double day_run_item_count(std::uint32_t interval, double start, double end) noexcept {
-  return std::floor((std::floor(end) - std::floor(start)) / static_cast<double>(interval)) + 3.0;
+  return std::max(1.0, std::ceil((std::floor(end) - std::floor(start)) / static_cast<double>(interval))) + 2.0;
 }
 
 Expected<NumericGroupState, Error> resolve_numeric_group(const PivotCache& cache, std::size_t base,
@@ -622,7 +622,8 @@ std::vector<std::string> date_range_group_labels(GroupBy period, std::uint32_t i
   const double start_day = std::floor(start);
   const double end_day = std::floor(end);
   if (period == GroupBy::Days && interval > 1U) {
-    for (double first = start_day; first <= end_day; first += static_cast<double>(interval)) {
+    // No run starts on the end day unless the group spans that one day.
+    for (double first = start_day; first == start_day || first < end_day; first += static_cast<double>(interval)) {
       const double last = std::min(first + static_cast<double>(interval) - 1.0, end_day);
       labels.push_back(date_group_interval_label(date_text(first), date_text(last)));
     }

@@ -202,17 +202,17 @@ bool is_date_range(const FieldGroup& group) {
 }
 
 // Moves a date range group's bounds and boundary labels to the base's current dates. A years or
-// multi-day group whose bounds move rebuilds its items as creation does; `items` then maps each old
-// item to the new one of the same label.
+// multi-day group whose items differ from what creation lists for its bounds rebuilds them; `items`
+// then maps each old item to the new one of the same label.
 Expected<void, Error> refresh_date_bounds(PivotCache& cache, FieldGroup& group, const std::vector<Value>& base,
                                           const std::vector<bool>& base_is_date, const RefreshContext& context,
                                           IndexMap& items) {
   RangeGroup& range = group.range;
   // Fixed bounds stay unless one is missing or unreadable, which refresh recomputes.
-  if (!range.auto_start && !range.auto_end && group_date_serial(range.start_date, context.date1904).has_value() &&
-      group_date_serial(range.end_date, context.date1904).has_value()) {
-    return Expected<void, Error>::Ok();
-  }
+  const std::optional<double> stated_start =
+      range.auto_start ? std::nullopt : group_date_serial(range.start_date, context.date1904);
+  const std::optional<double> stated_end =
+      range.auto_end ? std::nullopt : group_date_serial(range.end_date, context.date1904);
   std::optional<double> lo;
   std::optional<double> hi;
   for (std::size_t r = 0; r < base.size(); ++r) {
@@ -224,28 +224,34 @@ Expected<void, Error> refresh_date_bounds(PivotCache& cache, FieldGroup& group, 
     lo = lo.has_value() ? std::min(*lo, v) : v;
     hi = hi.has_value() ? std::max(*hi, v) : v;
   }
-  if (!lo.has_value()) {
+  if (!lo.has_value() && !(stated_start.has_value() && stated_end.has_value())) {
     return Expected<void, Error>::Ok();
   }
-  const GroupBounds data = auto_date_group_bounds(*lo, *hi, context.date1904);
-  const double start =
-      range.auto_start ? data.start : group_date_serial(range.start_date, context.date1904).value_or(data.start);
-  const double end = range.auto_end ? data.end : group_date_serial(range.end_date, context.date1904).value_or(data.end);
+  const GroupBounds data =
+      lo.has_value() ? auto_date_group_bounds(*lo, *hi, context.date1904) : GroupBounds{*stated_start, *stated_end};
+  const double start = stated_start.value_or(data.start);
+  const double end = stated_end.value_or(data.end);
   if (range.by == GroupBy::Days && range.interval > 1.0) {
     RETURN_IF_ERROR(
         detail::check_group_item_count(detail::day_run_item_count(day_interval_count(range.interval), start, end),
                                        FormulonErrorCode::kPreconditionFailed));
   }
-  const std::string start_iso = group_date_iso(start, context.date1904);
-  const std::string end_iso = group_date_iso(end, context.date1904);
-  if (start_iso == range.start_date && end_iso == range.end_date) {
-    return Expected<void, Error>::Ok();
-  }
+  // A stated bound keeps its saved spelling.
+  const std::string start_iso = stated_start.has_value() ? range.start_date : group_date_iso(start, context.date1904);
+  const std::string end_iso = stated_end.has_value() ? range.end_date : group_date_iso(end, context.date1904);
+  const bool moved = start_iso != range.start_date || end_iso != range.end_date;
   range.start_date = start_iso;
   range.end_date = end_iso;
   if (range.by == GroupBy::Years || (range.by == GroupBy::Days && range.interval > 1.0)) {
     const std::vector<std::string> labels = detail::date_range_group_labels(
         range.by, day_interval_count(range.interval), start, end, context.date1904, context.profile);
+    bool same = group.group_items.size() == labels.size();
+    for (std::size_t n = 0; same && n < labels.size(); ++n) {
+      same = group.group_items[n].is_text() && group.group_items[n].as_text() == labels[n];
+    }
+    if (same) {
+      return Expected<void, Error>::Ok();
+    }
     std::unordered_map<std::string_view, std::uint32_t> by_label;
     for (std::size_t n = 0; n < labels.size(); ++n) {
       by_label.emplace(labels[n], static_cast<std::uint32_t>(n));
@@ -261,7 +267,7 @@ Expected<void, Error> refresh_date_bounds(PivotCache& cache, FieldGroup& group, 
     }
     return Expected<void, Error>::Ok();
   }
-  if (group.group_items.size() >= 2U) {
+  if (moved && group.group_items.size() >= 2U) {
     group.group_items.front() =
         intern_text(cache.mutable_text_storage(),
                     date_group_before_label(detail::group_short_date_text(start, context.date1904, context.profile)));

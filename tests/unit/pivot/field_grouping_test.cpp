@@ -554,6 +554,24 @@ TEST(FieldGrouping, DaysIntervalListsRunsClippedToTheEnd) {
   EXPECT_EQ(cell_value(cache, cache.records()[6], 4U).as_number(), 4.0);
 }
 
+// A run never starts on the end day: 2023-03-20 to 2023-04-10 by sevens is three weeks, the end day in the last.
+TEST(FieldGrouping, DaysIntervalRunsStopBeforeTheEndDay) {
+  const std::vector<std::string> labels = detail::date_range_group_labels(
+      GroupBy::Days, 7U, Day(2023, 3U, 20U), Day(2023, 4U, 10U), /*date1904=*/false, mac_365_ja_jp_profile());
+  EXPECT_EQ(labels, (std::vector<std::string>{"<2023/3/20", "2023/3/20 - 2023/3/26", "2023/3/27 - 2023/4/2",
+                                              "2023/4/3 - 2023/4/9", ">2023/4/10"}));
+  EXPECT_EQ(detail::day_run_item_count(7U, Day(2023, 3U, 20U), Day(2023, 4U, 10U)), 5.0);
+  const RangeGroup weeks = DateRange(GroupBy::Days, "2023-03-20T00:00:00", "2023-04-10T00:00:00", 7.0);
+  EXPECT_EQ(Number(weeks, 5U, DateValue(2023, 4U, 9U)), 3U);
+  EXPECT_EQ(Number(weeks, 5U, DateValue(2023, 4U, 10U)), 3U);
+  EXPECT_EQ(Number(weeks, 5U, DateValue(2023, 4U, 11U)), 4U);
+  // A group of one day still lists that day.
+  EXPECT_EQ(detail::date_range_group_labels(GroupBy::Days, 7U, Day(2023, 3U, 20U), Day(2023, 3U, 20U), false,
+                                            mac_365_ja_jp_profile()),
+            (std::vector<std::string>{"<2023/3/20", "2023/3/20 - 2023/3/20", ">2023/3/20"}));
+  EXPECT_EQ(detail::day_run_item_count(7U, Day(2023, 3U, 20U), Day(2023, 3U, 20U)), 3.0);
+}
+
 // Excel's Group dialog and object model take a days interval of 1..32767 (Mac Excel 16.115).
 TEST(FieldGrouping, DaysIntervalAcceptsOneThrough32767) {
   for (const std::uint32_t interval : {1U, 2U, 32767U}) {
@@ -577,7 +595,7 @@ TEST(FieldGrouping, DaysIntervalRunsBeyondAFieldsItemsAreRefused) {
     const PivotCache cache = DateCache(MeasuredDates(), /*as_saved=*/true);
     EXPECT_TRUE(static_cast<bool>(detail::resolve_date_group_bounds(cache, kDateField, spec, /*date1904=*/false)));
   }
-  spec.end = 2097149.0;
+  spec.end = 2097150.0;
   PivotCache cache = DateCache(MeasuredDates(), /*as_saved=*/true);
   const Expected<std::size_t, Error> grouped =
       group_cache_by_date(cache, kDateField, spec, /*date1904=*/false, mac_365_ja_jp_profile());
