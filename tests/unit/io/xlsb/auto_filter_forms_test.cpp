@@ -440,8 +440,6 @@ TEST(XlsbAutoFilterForms, EqualityCriteriaWriteBackExcelsBlock) {
   }
 }
 
-// An icon filter with no icon keeps no set: Excel saves `<iconFilter iconSet="3Arrows"/>` (for any authored set) and
-// xlsb nil set and icon; an icon of a set is kept as authored.
 // A colId past the ref, which the xlsx reader keeps, is written and read back as the same column.
 TEST(XlsbAutoFilterForms, ColumnPastTheRangeReadsBack) {
   const AutoFilter filter = auto_filter_from_xml(
@@ -455,6 +453,8 @@ TEST(XlsbAutoFilterForms, ColumnPastTheRangeReadsBack) {
   EXPECT_EQ(back.columns[0].col_id, 5U);
 }
 
+// An icon filter with no icon keeps no set: Excel saves `<iconFilter iconSet="3Arrows"/>` (for any authored set) and
+// xlsb nil set and icon; an icon of a set is kept as authored.
 TEST(XlsbAutoFilterForms, IconFilterWithNoIconHasNoSet) {
   const struct {
     const char* name;
