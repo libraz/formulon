@@ -273,9 +273,10 @@ void classify(Section& section, std::string_view fmt) noexcept;
 //     `number_format_render.cpp` and is declared just below.
 
 // Render the text section by walking the raw format bytes. `original` is
-// substituted for every unquoted `@` token. Body lives in
+// substituted for every unquoted `@` token. A separator draws the locale's
+// own unless `stored_separators`. Body lives in
 // `number_format_render.cpp`.
-void render_text_section(std::string_view fmt, std::string_view original, std::string& out);
+void render_text_section(std::string_view fmt, std::string_view original, bool stored_separators, std::string& out);
 
 }  // namespace number_format_detail
 }  // namespace text_format

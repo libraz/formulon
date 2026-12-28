@@ -425,7 +425,7 @@ FormatStatus apply_text_format(std::string_view text, std::string_view format, s
     out.append(text);
     return FormatStatus::kOk;
   }
-  number_format_detail::render_text_section(parsed.raw[chosen], text, out);
+  number_format_detail::render_text_section(parsed.raw[chosen], text, dialect == FormatDialect::kStored, out);
   return FormatStatus::kOk;
 }
 

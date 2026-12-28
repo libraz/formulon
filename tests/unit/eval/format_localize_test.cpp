@@ -178,6 +178,22 @@ TEST(FormatLocalizeRender, DbNumDigitsFollowTheLocale) {
   EXPECT_EQ(Render(1234, "[DBNum2]0", kZh).text, "壹贰叁肆");  // text_format.text_dbnum2
 }
 
+TEST(FormatLocalizeRender, TextSectionKeepsTheSeparatorsAsTyped) {
+  const auto render = [](std::string_view fmt, ExcelProfile profile, FormatDialect dialect) {
+    const eval::ScopedEvalProfile scope(profile);
+    std::string out;
+    EXPECT_EQ(apply_text_format("abc", fmt, out, dialect), FormatStatus::kOk) << fmt;
+    return out;
+  };
+  for (const char* fmt : {"@, -", "@. -", "0;0;0;@,"}) {
+    const std::string expected = fmt[0] == '0' ? "abc," : "abc" + std::string(fmt + 1);
+    for (const ExcelProfile profile : {kDe, kFr, mac_365_en_us_profile()}) {
+      EXPECT_EQ(render(fmt, profile, FormatDialect::kLocalized), expected) << fmt;
+    }
+    EXPECT_EQ(render(fmt, kDe, FormatDialect::kStored), expected) << fmt;
+  }
+}
+
 }  // namespace
 }  // namespace text_format
 }  // namespace formulon

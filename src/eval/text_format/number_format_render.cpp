@@ -221,8 +221,9 @@ void cap_integer_significant_digits(std::string* digits) {
 // the raw format bytes avoids that pitfall while still honouring `"..."`
 // quoted literals, `\x` (and the ja-JP `!x`) escapes, and `[...]` bracketed discards
 // (e.g. colour markers).
-void render_text_section(std::string_view fmt, std::string_view original, std::string& out) {
-  const bool bang_escape = locale_facts(eval::current_eval_profile()).bang_escape;
+void render_text_section(std::string_view fmt, std::string_view original, bool stored_separators, std::string& out) {
+  const LocaleFacts& facts = locale_facts(eval::current_eval_profile());
+  const bool bang_escape = facts.bang_escape;
   std::size_t i = 0;
   while (i < fmt.size()) {
     const char c = fmt[i];
@@ -269,7 +270,11 @@ void render_text_section(std::string_view fmt, std::string_view original, std::s
       i += 1 + utf8_scalar_width(fmt, i + 1);
       continue;
     }
-    out.push_back(c);
+    if (!stored_separators && (c == '.' || c == ',')) {
+      out.push_back(c == '.' ? facts.decimal_separator : facts.group_separator);
+    } else {
+      out.push_back(c);
+    }
     ++i;
   }
 }
