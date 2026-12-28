@@ -359,7 +359,7 @@ TEST(BuiltinsAreas, ASelectorErrorIsTheResult) {
 
 TEST(BuiltinsChoose, ArraySelectorRefusesAComputedTextPast255Characters) {
   Workbook wb = Workbook::create();
-  wb.sheet(0).set_cell_value(0, 0, Value::text(std::string(256U, 'a')));
+  wb.sheet(0).set_cell_text(0, 0, std::string(256U, 'a'));
   const struct {
     const char* formula;
     double expected;

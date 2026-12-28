@@ -2046,22 +2046,23 @@ TEST(GroupBy, ErrorInTheSecondKeySortsWithinTheFirstKey) {
 // A sort by the aggregate ranks a group with an error key by its value, within its outer key.
 TEST(GroupBy, ValueSortRanksAnErrorKeyByItsValue) {
   constexpr const char* kKeys = "{\"x\",\"a\";\"x\",#N/A;\"y\",\"b\";\"y\",\"c\"}";
-  const Value down = EvalSrc(std::string("=GROUPBY(") + kKeys + ",{1;5;2;3},SUM,0,0,-3)");
-  const Value up = EvalSrc(std::string("=GROUPBY(") + kKeys + ",{5;1;2;3},SUM,0,0,3)");
   const struct {
-    const Value& v;
+    const char* args;
     std::uint32_t first_row;
     double values[4];
-  } cases[] = {{down, 0U, {5.0, 1.0, 3.0, 2.0}}, {up, 2U, {2.0, 3.0, 1.0, 5.0}}};
+  } cases[] = {{",{1;5;2;3},SUM,0,0,-3)", 0U, {5.0, 1.0, 3.0, 2.0}},
+               {",{5;1;2;3},SUM,0,0,3)", 2U, {2.0, 3.0, 1.0, 5.0}}};
   for (const auto& c : cases) {
-    ASSERT_TRUE(c.v.is_array());
-    ASSERT_EQ(c.v.as_array_rows(), 4U);
+    // Each evaluation reuses the arena, so a result is read before the next one.
+    const Value v = EvalSrc(std::string("=GROUPBY(") + kKeys + c.args);
+    ASSERT_TRUE(v.is_array());
+    ASSERT_EQ(v.as_array_rows(), 4U);
     for (std::uint32_t r = 0; r < 4U; ++r) {
-      EXPECT_EQ(Cell(c.v, r, 2).as_number(), c.values[r]) << r;
+      EXPECT_EQ(Cell(v, r, 2).as_number(), c.values[r]) << r;
     }
-    ASSERT_TRUE(Cell(c.v, c.first_row, 1).is_error());
-    EXPECT_EQ(Cell(c.v, c.first_row, 1).as_error(), ErrorCode::NA);
-    EXPECT_EQ(Cell(c.v, c.first_row + 1U, 1).as_text(), "a");
+    ASSERT_TRUE(Cell(v, c.first_row, 1).is_error());
+    EXPECT_EQ(Cell(v, c.first_row, 1).as_error(), ErrorCode::NA);
+    EXPECT_EQ(Cell(v, c.first_row + 1U, 1).as_text(), "a");
   }
 }
 
