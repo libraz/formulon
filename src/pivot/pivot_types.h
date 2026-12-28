@@ -85,6 +85,11 @@ enum class PivotLayout : std::uint8_t {
   Outline = 2,
 };
 
+/// The layout a `compact` / `outline` flag pair states, as a PivotTable part spells it; `compact` wins.
+inline PivotLayout layout_from_flags(bool compact, bool outline) {
+  return compact ? PivotLayout::Compact : (outline ? PivotLayout::Outline : PivotLayout::Tabular);
+}
+
 /// Filter type applied to a pivot field: every `ST_PivotFilterType` member
 /// except `unknown`.
 ///

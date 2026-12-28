@@ -636,11 +636,6 @@ bool BeforeStyleElementFollows(pugi::xml_node node) {
   return false;
 }
 
-/// The report layout a `compact` / `outline` pair states; `compact` wins.
-pivot::PivotLayout LayoutOf(bool compact, bool outline) {
-  return compact ? pivot::PivotLayout::Compact : (outline ? pivot::PivotLayout::Outline : pivot::PivotLayout::Tabular);
-}
-
 /// Table-level attributes of `<pivotTableDefinition>`, including the unmodelled ones kept for re-emission.
 void ReadRootAttributes(const pugi::xml_node& root, pivot::PivotTable& table) {
   if (pugi::xml_attribute name_attr = root.attribute("name"); name_attr) {
@@ -674,7 +669,7 @@ void ReadRootAttributes(const pugi::xml_node& root, pivot::PivotTable& table) {
   {
     const bool compact = read_xsd_bool(root, "compact", true);
     const bool outline = read_xsd_bool(root, "outline", false);
-    table.set_layout(LayoutOf(compact, outline));
+    table.set_layout(pivot::layout_from_flags(compact, outline));
   }
 
   // Capture every root attribute the model does not represent structurally
@@ -807,7 +802,7 @@ Expected<void, Error> ReadAxes(const pugi::xml_node& root, pivot::PivotTable& ta
       if (index == table.row_field_order().front()) {
         const bool compact = read_xsd_bool(f, "compact", true);
         const bool outline = read_xsd_bool(f, "outline", true);
-        table.set_layout(LayoutOf(compact, outline));
+        table.set_layout(pivot::layout_from_flags(compact, outline));
         break;
       }
     }

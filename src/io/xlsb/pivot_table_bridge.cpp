@@ -647,7 +647,7 @@ Expected<pivot::PivotTable, Error> pivot_table_from_xlsb(ByteSpan part) {
                          /*cols=*/(view.flags5 & kSxViewRowGrand) != 0U);
   const bool root_compact = (view.flags8 & kViewCompactPair) != 0U;
   const bool root_outline = (view.flags8 & kViewOutlinePair) != 0U;
-  table.set_layout(FormOf(root_compact, root_outline));
+  table.set_layout(pivot::layout_from_flags(root_compact, root_outline));
   table.set_grand_total_caption(view.grand_total_caption);
   table.set_auto_formatting((view.flags5 & kSxViewAutoFormat) != 0U);
   table.set_show_error((view.flags5 & kSxViewShowError) != 0U);
@@ -680,7 +680,8 @@ Expected<pivot::PivotTable, Error> pivot_table_from_xlsb(ByteSpan part) {
   bool row_outline = false;
   if (!table.row_field_order().empty()) {
     const SxField& first = doc.fields[table.row_field_order().front()];
-    table.set_layout(FormOf((first.name_flags & kSxFieldCompact) != 0U, (first.flags & kSxFieldOutline) != 0U));
+    table.set_layout(
+        pivot::layout_from_flags((first.name_flags & kSxFieldCompact) != 0U, (first.flags & kSxFieldOutline) != 0U));
     for (const std::uint32_t index : table.row_field_order()) {
       row_outline = row_outline || (doc.fields[index].flags & kSxFieldOutline) != 0U;
     }

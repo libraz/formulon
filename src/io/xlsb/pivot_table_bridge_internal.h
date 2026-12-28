@@ -312,11 +312,6 @@ inline std::uint8_t SubtotalItemKind(std::string_view type) {
   }
   return kItemData;
 }
-
-/// The report form a compact / outline pair spells, as the xlsx reader resolves it.
-inline pivot::PivotLayout FormOf(bool compact, bool outline) {
-  return compact ? pivot::PivotLayout::Compact : (outline ? pivot::PivotLayout::Outline : pivot::PivotLayout::Tabular);
-}
 }  // namespace pivot_table_bridge_detail
 }  // namespace xlsb
 }  // namespace io
