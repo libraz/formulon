@@ -1210,6 +1210,19 @@ TEST(ForecastEtsOptions, ABlankCellIsZeroAndAnEmptySlotTheDefault) {
   EXPECT_EQ(eval("=FORECAST.ETS(11, A1:A10, B1:B10, 0, , 1)"), interpolated);
 }
 
+TEST(ForecastEtsArrayTarget, TargetsBroadcastWithArraySeasonality) {
+  const std::string series = "{3;5;4;6;8;7;9;11;10},{1;2;3;4;5;6;7;8;9}";
+  const std::string calls[] = {"FORECAST.ETS({10;11}," + series + ",{1,2})",
+                               "FORECAST.ETS.CONFINT({10;11}," + series + ",0.95,{1,2})"};
+  const std::string sums[] = {"50.459374323023653", "3.2422325297265502"};
+  for (std::size_t i = 0; i < 2U; ++i) {
+    const std::string shape = "=ROWS(" + calls[i] + ")*10+COLUMNS(" + calls[i] + ")";
+    EXPECT_EQ(EvalExact(shape), 22.0) << calls[i];
+    const std::string sum = "=SUM(IFERROR(" + calls[i] + ",1000))";
+    EXPECT_EQ(EvalExact(sum), std::stod(sums[i])) << calls[i];
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

@@ -334,10 +334,13 @@ TEST(LazyTableColumns, ElementMappedArrayPositionsAreTheListedOnes) {
   EXPECT_EQ(actual, expected);
 }
 
-// Only these first arguments pair with an array in a lift position; FORECAST.ETS maps its target date by itself.
+// Only these first arguments pair with an array in a lift position.
 TEST(LazyTableColumns, JoiningPositionsAreTheListedOnes) {
   const std::set<std::pair<std::string, std::uint32_t>> expected = {
-      {"REGEXEXTRACT", 0U}, {"REGEXREPLACE", 0U}, {"REGEXTEST", 0U}, {"XLOOKUP", 0U}, {"XMATCH", 0U},
+      {"FORECAST.ETS", 0U}, {"FORECAST.ETS.CONFINT", 0U},
+      {"REGEXEXTRACT", 0U}, {"REGEXREPLACE", 0U},
+      {"REGEXTEST", 0U},    {"XLOOKUP", 0U},
+      {"XMATCH", 0U},
   };
   std::set<std::pair<std::string, std::uint32_t>> actual;
   for (const char* const* p = lazy_form_names(); *p != nullptr; ++p) {
