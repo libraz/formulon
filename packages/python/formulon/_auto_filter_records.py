@@ -10,7 +10,16 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Union
 
 from ._coordinates import CellRect
-from ._enums import ComparisonOperator, DateTimeGrouping, DynamicFilterType, FilterKind, SortBy, SortMethod, _enum
+from ._enums import (
+    ComparisonOperator,
+    DateTimeGrouping,
+    DynamicFilterType,
+    FilterKind,
+    IconSetName,
+    SortBy,
+    SortMethod,
+    _enum,
+)
 
 
 @dataclass
@@ -38,6 +47,9 @@ class AutoFilterDateGroup:
     second: int = 0
     #: The granularity the item matches at.
     grouping: DateTimeGrouping = DateTimeGrouping.YEAR
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "grouping", _enum(DateTimeGrouping, self.grouping))
 
 
 @dataclass(frozen=True)
@@ -105,10 +117,15 @@ class AutoFilterColumn:
     cell_color: bool = False
     #: The icon set the icon filter's icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``);
     #: a later set raises :class:`InvalidArgumentError`, because the core ``iconFilter`` cannot name one.
-    icon_set: int = 0
+    icon_set: IconSetName = IconSetName.THREE_ARROWS
     #: The index of the icon the icon filter keeps; ``None`` when the filter names no icon. A file can store an index
     #: past 2147483647; it reads as 2147483647, and setting that value back keeps the stored index.
     icon_index: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "kind", _enum(FilterKind, self.kind))
+        object.__setattr__(self, "dynamic_type", _enum(DynamicFilterType, self.dynamic_type))
+        object.__setattr__(self, "icon_set", _enum(IconSetName, self.icon_set))
 
 
 @dataclass
@@ -127,10 +144,14 @@ class AutoFilterSortCondition:
     dxf_index: Optional[int] = None
     #: The icon set the condition's icon comes from, one of the built-in sets (``THREE_ARROWS`` .. ``FIVE_QUARTERS``);
     #: a later set raises :class:`InvalidArgumentError`, because the core ``sortCondition`` cannot name one.
-    icon_set: int = 0
+    icon_set: IconSetName = IconSetName.THREE_ARROWS
     #: The index of the icon the condition sorts by; ``None`` when it names no icon. A file can store an index past
     #: 2147483647; it reads as 2147483647, and setting that value back keeps the stored index.
     icon_index: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "sort_by", _enum(SortBy, self.sort_by))
+        object.__setattr__(self, "icon_set", _enum(IconSetName, self.icon_set))
 
 
 @dataclass
@@ -147,6 +168,9 @@ class AutoFilterSortState:
     sort_method: SortMethod = SortMethod.NONE
     #: The sort conditions, in priority order.
     conditions: List[AutoFilterSortCondition] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "sort_method", _enum(SortMethod, self.sort_method))
 
 
 @dataclass(frozen=True)

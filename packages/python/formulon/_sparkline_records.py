@@ -102,6 +102,9 @@ class SparklineGroup:
     _stored_date_axis: Optional[str] = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "type", _enum(SparklineType, self.type))
+        object.__setattr__(self, "min_axis_type", _enum(SparklineAxisType, self.min_axis_type))
+        object.__setattr__(self, "max_axis_type", _enum(SparklineAxisType, self.max_axis_type))
         object.__setattr__(self, "empty_cells_as", _enum(BlanksAs, self.empty_cells_as))
 
 

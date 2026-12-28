@@ -52,6 +52,7 @@ class DataValidation:
     def __post_init__(self) -> None:
         object.__setattr__(self, "type", _enum(ValidationType, self.type))
         object.__setattr__(self, "operator", _enum(ComparisonOperator, self.operator))
+        object.__setattr__(self, "error_style", _enum(ValidationErrorStyle, self.error_style))
 
 
 @dataclass
