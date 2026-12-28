@@ -9,6 +9,8 @@ from formulon import (
     ChartBarDirection,
     ChartFilter,
     ChartInput,
+    ChartLegend,
+    ChartLegendPosition,
     ChartPlotType,
     IndexOutOfRangeError,
     InvalidArgumentError,
@@ -89,6 +91,28 @@ class ChartFilterTests(unittest.TestCase):
             self.assertEqual(chart.get_properties().filter, ChartFilter(hidden_series=[], hidden_categories=[0]))
             chart.set_filter(ChartFilter(hidden_series=[1], hidden_categories=None))  # type: ignore[arg-type]
             self.assertEqual(chart.get_properties().filter, ChartFilter(hidden_series=[1], hidden_categories=[]))
+
+
+class IdArrayTests(unittest.TestCase):
+    def test_an_element_is_named_by_its_index_and_a_non_sequence_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            entries: Any = [0, "x"]
+            legend = ChartLegend(position=ChartLegendPosition.RIGHT, overlay=False, hidden_entries=entries)
+            rows = (
+                ("Chart.set_legend legend.hidden_entries[1] must be an integer", lambda: chart.set_legend(legend)),
+                (
+                    "Chart.update_legend hidden_entries must be a sequence",
+                    lambda: chart.update_legend(hidden_entries=5),  # type: ignore[arg-type]
+                ),
+                (
+                    "Chart.set_filter filter.hidden_categories must be a sequence",
+                    lambda: chart.set_filter(ChartFilter(hidden_categories={1})),  # type: ignore[arg-type]
+                ),
+            )
+            for expected, call in rows:
+                with self.subTest(expected=expected):
+                    self.assertEqual(_raised(TypeError, call), expected)
 
 
 class CfFormulaAnchorTests(unittest.TestCase):

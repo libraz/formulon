@@ -740,7 +740,8 @@ class Chart(_Snapshotable):
 
         Raises:
           TypeError: when ``legend`` is neither a :class:`ChartLegend` nor ``None``, or its ``position`` or
-            ``overlay`` is ``None``.
+            ``overlay`` is ``None``, or ``legend.hidden_entries`` is not a sequence or holds an element that is not
+            an integer.
           InvalidArgumentError: when ``legend.position`` is not a :class:`ChartLegendPosition`.
         """
         if legend is not None:
@@ -779,7 +780,8 @@ class Chart(_Snapshotable):
         values) and ``[]`` shows them all.
 
         Raises:
-          TypeError: when an argument is ``None`` or ``overlay`` is not a ``bool``.
+          TypeError: when an argument is ``None``, ``overlay`` is not a ``bool``, or ``hidden_entries`` is not a
+            sequence or holds an element that is not an integer.
         """
         given = {
             key: value
@@ -1022,7 +1024,8 @@ class Chart(_Snapshotable):
         The :class:`ChartFilter` :meth:`get_properties` returns passes back as is; a ``None`` list hides nothing.
 
         Raises:
-          TypeError: when ``filter`` is not a :class:`ChartFilter`.
+          TypeError: when ``filter`` is not a :class:`ChartFilter`, or a list of it is neither ``None`` nor a
+            sequence, or holds an element that is not an integer.
         """
         if not isinstance(filter, ChartFilter):
             raise TypeError(_argument_message("filter", "must be a ChartFilter"))

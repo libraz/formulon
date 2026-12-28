@@ -21,6 +21,7 @@ from ._c import (
     _non_finite_text,
     _public_call,
     _require_optional_bool,
+    _require_sequence,
     _sint,
     _uint,
     fm_value_t_size,
@@ -318,11 +319,12 @@ def _read_struct(fn, layout: S.Struct, *args) -> Dict[str, object]:
 
 
 def _id_array(values: Sequence[int], name: str, scope: _ArgScope) -> int:
-    """Allocate ``values`` as a ``uint32_t`` array (0 when empty)."""
+    """Allocate ``values`` as a ``uint32_t`` array (0 when empty); a refusal names ``name`` or ``name[i]``."""
+    _require_sequence(values, name)
     if not values:
         return 0
     ptr = scope.alloc(4 * len(values))
-    LIB.write_bytes(ptr, struct.pack(f"<{len(values)}I", *(_uint(v, name) for v in values)))
+    LIB.write_bytes(ptr, struct.pack(f"<{len(values)}I", *(_uint(v, f"{name}[{i}]") for i, v in enumerate(values))))
     return ptr
 
 
