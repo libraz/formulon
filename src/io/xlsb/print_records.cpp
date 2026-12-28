@@ -3,6 +3,7 @@
 
 #include "io/xlsb/print_records.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -167,6 +168,27 @@ void EmitPageSetup(std::vector<std::uint8_t>& dst, const std::string& xml) {
   emit_u16(payload, static_cast<std::uint16_t>(flags));
   emit_xlnullablewidestring(payload, std::nullopt);
   emit_record(dst, kBrtPageSetup, payload);
+}
+
+// Whether BrtPageSetup carries every attribute of `xml`; the printer-settings link is counted on its own.
+bool PageSetupWritesAll(const std::string& xml) {
+  static constexpr std::array<std::string_view, 16> kCarried = {
+      "paperSize",          "scale",         "horizontalDpi", "verticalDpi",        "copies",
+      "firstPageNumber",    "fitToWidth",    "fitToHeight",   "useFirstPageNumber", "pageOrder",
+      "orientation",        "blackAndWhite", "draft",         "cellComments",       "errors",
+      "usePrinterDefaults",
+  };
+  pugi::xml_document doc;
+  const pugi::xml_node node = ParseRoot(doc, xml, "pageSetup");
+  for (const pugi::xml_attribute& attr : node.attributes()) {
+    const std::string_view name = attr.name();
+    const bool link_or_declaration = name == "xmlns" || name.substr(0, 6) == "xmlns:" ||
+                                     (name.size() > 3U && name.substr(name.size() - 3U) == ":id");
+    if (!link_or_declaration && std::find(kCarried.begin(), kCarried.end(), name) == kCarried.end()) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /// The BrtPageSetup bits the reader states in `<pageSetup>`; a record carrying another bit is left retained.
@@ -602,8 +624,9 @@ void drop_modelled_print_records(std::vector<std::uint8_t>& after_hyperlinks, co
 }
 
 bool has_deferred_print_settings(const SheetPrintSettings& print) {
-  // The xlsb save writes no printer-settings part, so a sheet linking one loses it.
-  return !sheet_pr_writes_all(print.sheet_pr_xml) || !print.printer_settings_rid.empty();
+  // The xlsb save writes no printer-settings part, so a sheet linking one loses it, nor a paper stated by its size.
+  return !sheet_pr_writes_all(print.sheet_pr_xml) || !PageSetupWritesAll(print.page_setup_xml) ||
+         !print.printer_settings_rid.empty();
 }
 
 void splice_print_records(std::vector<std::uint8_t>& after_hyperlinks, const SheetPrintSettings& print) {

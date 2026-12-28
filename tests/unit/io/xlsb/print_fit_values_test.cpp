@@ -9,6 +9,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -218,6 +219,21 @@ TEST(XlsbPrintFitValues, ModelBuiltFitSurvivesAnXlsbRoundTrip) {
   auto loaded = read_xlsb(SpanOf(saved.value().bytes));
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
   ExpectSamePageSetup(loaded.value().workbook.sheet(0).print_settings(), wb.sheet(0).print_settings());
+}
+
+// A paper stated by its height and width has no BrtPageSetup field, so the save reports the setting it leaves out.
+TEST(XlsbPrintFitValues, PaperStatedBySizeIsReportedAsDeferred) {
+  for (const auto& [xml, deferred] :
+       {std::pair<const char*, std::uint32_t>{"<pageSetup orientation=\"landscape\"/>", 0U},
+        {"<pageSetup paperHeight=\"297mm\" paperWidth=\"210mm\" orientation=\"landscape\"/>", 1U}}) {
+    SCOPED_TRACE(xml);
+    Workbook wb = Workbook::create();
+    wb.sheet(0).mutable_print_settings().page_setup_xml = xml;
+    wb.sheet(0).mutable_print_settings().page_setup.orientation = Orientation::kLandscape;
+    auto saved = write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, deferred);
+  }
 }
 
 /// `package` with sheet1's BrtPageSetup payload replaced by `edit(payload)`.
