@@ -31,7 +31,6 @@
 #include "pugixml.hpp"
 #include "utils/date_time.h"
 #include "utils/number_text.h"
-#include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 #include "utils/xsd_bool.h"
 #include "value.h"
@@ -43,10 +42,6 @@ namespace {
 
 using namespace pivot_cache_bridge_detail;
 using cache_records::CellKind;
-using cache_records::RecordCell;
-
-/// The cache is workbook-scoped; refusals name sheet index 0.
-constexpr const char* kNotWritableKind = "pivot_cache";
 
 /// BrtBeginPCDFAtbl bits the definition codec names only in combination:
 /// `containsSemiMixedTypes` and `containsString`.
@@ -85,19 +80,11 @@ std::optional<std::string> XmlElementText(std::string_view text) {
   return std::string(doc.first_child().text().get());
 }
 
-Error NotWritable() {
-  return not_writable(kNotWritableKind, 0);
-}
-
 /// NotWritable() naming the cache shape the writer refuses.
 Error NotWritableBecause(const std::string& what) {
   Error error = NotWritable();
   error.message = "xlsb pivot cache: this writer cannot write " + what;
   return error;
-}
-
-bool FlagAt(const std::vector<bool>& flags, std::size_t i) {
-  return i < flags.size() && flags[i];
 }
 
 std::string NumberText(double value) {
@@ -111,11 +98,6 @@ std::string RefreshedDateText(double value) {
   char text[32];
   const int length = format_general(text, sizeof(text), value, 17);
   return std::string(text, static_cast<std::size_t>(length));
-}
-
-std::string_view StoreText(pivot::PivotCache& cache, std::string text) {
-  cache.mutable_text_storage().push_back(std::move(text));
-  return cache.text_storage().back();
 }
 
 // ---------------------------------------------------------------------------
@@ -227,25 +209,6 @@ Expected<pivot::SharedItemsHints, Error> ReadHints(const pcd::ItemTable& table, 
               h.has_contains_blank || h.has_contains_semi_mixed || h.has_contains_non_date ||
               h.has_contains_mixed_types || h.has_long_text || h.has_min_value || h.has_min_date;
   return h;
-}
-
-/// The error a BErr byte names, shared by error items and inline error record cells.
-Expected<ErrorCode, Error> ErrorOfCode(std::uint8_t code, const char* what) {
-  const ErrorCode error = error_from_ooxml_code(code);
-  if (ooxml_code(error) != code) {
-    return Unmeasured(what);
-  }
-  return error;
-}
-
-/// The BErr byte of `error`; false when its code does not fit one.
-bool CodeOfError(ErrorCode error, std::uint8_t* out) {
-  const std::int32_t code = ooxml_code(error);
-  if (code < 0 || code > 0xFF) {
-    return false;
-  }
-  *out = static_cast<std::uint8_t>(code);
-  return true;
 }
 
 void PushItem(pivot::PivotCacheField& field, Value value, bool is_date, std::uint8_t attributes) {
@@ -515,76 +478,6 @@ Expected<void, Error> ReadExtLst(const pcd::Document& doc, pivot::PivotCache& ca
     xml.append(kExtLstClose);
   } else if (!doc.last_refresh_features.empty() || doc.rich) {
     return Unmeasured("cache version info or richInfo without the x14 cache definition");
-  }
-  return Expected<void, Error>::Ok();
-}
-
-Expected<void, Error> ReadRecords(const cache_records::PivotCacheRecordsDoc& doc, pivot::PivotCache& cache,
-                                  bool date1904) {
-  const std::size_t field_count = cache.fields().size();
-  std::vector<std::size_t> db_positions;
-  for (std::size_t i = 0; i < field_count; ++i) {
-    if (cache.fields()[i].is_database_field) {
-      db_positions.push_back(i);
-    }
-  }
-  ResourceBudget slots(kMaxPivotCacheRecordCells, "pivot_cache_record_cells");
-  std::vector<pivot::PivotCacheRecord>& records = cache.mutable_records();
-  for (const std::vector<RecordCell>& row : doc.rows) {
-    RETURN_IF_ERROR(slots.consume(1U + field_count));
-    if (row.size() != db_positions.size()) {
-      return Corrupt("record width does not match the database fields");
-    }
-    pivot::PivotCacheRecord record;
-    record.cells.assign(field_count, Value::blank());
-    record.cell_is_index.assign(field_count, false);
-    for (std::size_t j = 0; j < row.size(); ++j) {
-      const RecordCell& cell = row[j];
-      const std::size_t pos = db_positions[j];
-      switch (cell.kind) {
-        case CellKind::kSharedIndex:
-          // An index past the shared items is kept: Excel opens the book and refuses only a re-layout.
-          record.cells[pos] = Value::number(static_cast<double>(cell.index));
-          record.cell_is_index[pos] = true;
-          break;
-        case CellKind::kNumber:
-          record.cells[pos] = Value::number(cell.number);
-          break;
-        case CellKind::kError: {
-          ASSIGN_OR_RETURN(const ErrorCode code, ErrorOfCode(cell.error, "record error cell code"));
-          record.cells[pos] = Value::error(code);
-          break;
-        }
-        case CellKind::kBoolean:
-          record.cells[pos] = Value::boolean(cell.boolean);
-          break;
-        case CellKind::kMissing:
-          break;
-        case CellKind::kNumberMixedFraction:
-        case CellKind::kNumberMixedFractionBlank:
-        case CellKind::kNumberOrBlank:
-        case CellKind::kNumberMixed:
-        case CellKind::kNumberMixedBlank:
-        case CellKind::kTextOrBlank:
-        case CellKind::kTextMixed:
-        case CellKind::kTextMixedBlank:
-        case CellKind::kDateOrBlank:
-        case CellKind::kDateMixed:
-        case CellKind::kBlankOnly:
-          return Corrupt("record cell carries a field-only kind");
-        case CellKind::kText:
-          record.cells[pos] = Value::text(StoreText(cache, cell.text));
-          break;
-        case CellKind::kDate: {
-          ASSIGN_OR_RETURN(const double serial, record_date_serial(cell.date, date1904));
-          record.cells[pos] = Value::number(serial);
-          record.cell_is_date.resize(field_count, false);
-          record.cell_is_date[pos] = true;
-          break;
-        }
-      }
-    }
-    records.push_back(std::move(record));
   }
   return Expected<void, Error>::Ok();
 }
@@ -1087,185 +980,6 @@ bool WriteExtLst(const pivot::PivotCache& cache, pcd::Document* doc) {
     doc->rich = std::move(rich);
   }
   return consume(kExtLstClose) && xml.empty() && doc->has_pcd14;
-}
-
-bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheRecord& record, std::size_t pos,
-                     CellKind kind, bool as_date, bool date1904, RecordCell* out) {
-  const Value& v = record.cells[pos];
-  const pivot::PivotCacheField& field = cache.fields()[pos];
-  const bool is_index = pivot::cell_is_shared_index(record, field, pos);
-  const bool is_date = as_date || FlagAt(record.cell_is_date, pos);
-  out->kind = kind;
-  switch (kind) {
-    case CellKind::kNumberOrBlank:
-    case CellKind::kTextOrBlank:
-    case CellKind::kDateOrBlank:
-      if (!is_index && v.is_blank()) {
-        out->kind = CellKind::kMissing;
-        return true;
-      }
-      return WriteRecordCell(cache, record, pos,
-                             kind == CellKind::kNumberOrBlank ? CellKind::kNumber
-                             : kind == CellKind::kTextOrBlank ? CellKind::kText
-                                                              : CellKind::kDate,
-                             as_date, date1904, out);
-    case CellKind::kNumberMixed:
-    case CellKind::kNumberMixedBlank:
-    case CellKind::kNumberMixedFraction:
-    case CellKind::kNumberMixedFractionBlank:
-      if (is_index || is_date) {
-        return false;
-      }
-      if ((kind == CellKind::kNumberMixedBlank || kind == CellKind::kNumberMixedFractionBlank) && v.is_blank()) {
-        out->kind = CellKind::kMissing;
-        return true;
-      }
-      if (v.is_number()) {
-        out->kind = CellKind::kNumber;
-        out->number = v.as_number();
-        return true;
-      }
-      if (v.is_text()) {
-        out->kind = CellKind::kText;
-        out->text = std::string(v.as_text());
-        return true;
-      }
-      if (v.is_boolean()) {
-        out->kind = CellKind::kBoolean;
-        out->boolean = v.as_boolean();
-        return true;
-      }
-      out->kind = CellKind::kError;
-      return v.is_error() && CodeOfError(v.as_error(), &out->error);
-    case CellKind::kTextMixed:
-    case CellKind::kTextMixedBlank:
-      if (is_index) {
-        return false;
-      }
-      if (kind == CellKind::kTextMixedBlank && v.is_blank()) {
-        out->kind = CellKind::kMissing;
-        return true;
-      }
-      return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kText, as_date, date1904, out);
-    case CellKind::kDateMixed:
-      return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kNumber, as_date, date1904, out);
-    case CellKind::kBlankOnly:
-      if (is_index || !v.is_blank()) {
-        return false;
-      }
-      out->kind = CellKind::kMissing;
-      return true;
-    case CellKind::kMissing:
-      return false;
-    case CellKind::kSharedIndex: {
-      if (!is_index || !v.is_number()) {
-        return false;
-      }
-      const double index = v.as_number();
-      if (!(index >= 0.0) || index != std::floor(index) || index > static_cast<double>(UINT32_MAX)) {
-        return false;
-      }
-      out->index = static_cast<std::uint32_t>(index);
-      return true;
-    }
-    case CellKind::kNumber:
-      if (is_index || is_date || !v.is_number()) {
-        return false;
-      }
-      out->number = v.as_number();
-      return true;
-    case CellKind::kError:
-    case CellKind::kBoolean:
-      return false;
-    case CellKind::kText:
-      if (is_index) {
-        return false;
-      }
-      if (v.is_error()) {
-        out->kind = CellKind::kError;
-        return CodeOfError(v.as_error(), &out->error);
-      }
-      if (v.is_boolean()) {
-        out->kind = CellKind::kBoolean;
-        out->boolean = v.as_boolean();
-        return true;
-      }
-      if (!v.is_text()) {
-        return false;
-      }
-      out->text = std::string(v.as_text());
-      return true;
-    case CellKind::kDate: {
-      if (is_index || !is_date || !v.is_number()) {
-        return false;
-      }
-      auto date = record_date_from_serial(v.as_number(), date1904);
-      if (!date) {
-        return false;
-      }
-      out->date = date.value();
-      return true;
-    }
-  }
-  return false;
-}
-
-Expected<std::vector<std::uint8_t>, Error> WriteRecords(const pivot::PivotCache& cache, ByteSpan definition,
-                                                        bool date1904, const PivotCacheWritePlan* plan) {
-  auto kinds = cell_kinds_of_cache_definition(definition);
-  if (!kinds) {
-    return Unmeasured("record cells of a field without shared items holding blanks or more than one value type");
-  }
-  std::vector<std::size_t> db_positions;
-  for (std::size_t i = 0; i < cache.fields().size(); ++i) {
-    if (cache.fields()[i].is_database_field) {
-      db_positions.push_back(i);
-    }
-  }
-  if (db_positions.size() != kinds.value().size()) {
-    return NotWritable();
-  }
-  cache_records::PivotCacheRecordsDoc doc;
-  doc.rows.reserve(cache.records().size());
-  for (std::size_t r = 0; r < cache.records().size(); ++r) {
-    const pivot::PivotCacheRecord& record = cache.records()[r];
-    // Excel's save stops the stream at a record whose index does not read, keeping the whole count.
-    if (pivot::record_has_unreadable_index(record)) {
-      doc.stopped_count = static_cast<std::uint32_t>(cache.records().size());
-      break;
-    }
-    // A calculated field added after the records leaves them without its trailing cell.
-    if (record.cells.size() > cache.fields().size() ||
-        (!db_positions.empty() && record.cells.size() <= db_positions.back())) {
-      return NotWritable();
-    }
-    std::vector<RecordCell> row(db_positions.size());
-    for (std::size_t j = 0; j < db_positions.size(); ++j) {
-      const std::size_t pos = db_positions[j];
-      const PivotCacheFieldWritePlan* field_plan =
-          plan != nullptr && pos < plan->fields.size() ? &plan->fields[pos] : nullptr;
-      // A derived field's cell indexes the shared item of its value.
-      if (field_plan != nullptr && field_plan->derived) {
-        if (kinds.value()[j] != CellKind::kSharedIndex || r >= field_plan->record_index.size()) {
-          return NotWritable();
-        }
-        row[j].kind = CellKind::kSharedIndex;
-        row[j].index = field_plan->record_index[r];
-        continue;
-      }
-      const bool as_date = field_plan != nullptr && field_plan->dates;
-      if (!WriteRecordCell(cache, record, pos, kinds.value()[j], as_date, date1904, &row[j])) {
-        return NotWritable();
-      }
-    }
-    // A group or calculated field's cell (the group number a load materialises) has no record cell.
-    doc.rows.push_back(std::move(row));
-  }
-  auto bytes = encode_pivot_cache_records(doc, kinds.value());
-  if (!bytes) {
-    return NotWritable();
-  }
-  return std::move(bytes.value());
 }
 
 /// `pivot_cache_from_xlsb`, or with `keep_records_unread` the cache without reading `records_part`: it is kept as

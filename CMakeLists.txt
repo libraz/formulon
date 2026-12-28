@@ -316,6 +316,7 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/pivot_cache_records.cpp
   src/io/xlsb/pivot_cache_bridge.cpp
   src/io/xlsb/pivot_cache_formula_bridge.cpp
+  src/io/xlsb/pivot_cache_records_bridge.cpp
   src/io/xlsb/pivot_calc_item_records.cpp
   src/io/xlsb/pivot_line_item_records.cpp
   src/io/xlsb/pivot_part_plan.cpp
