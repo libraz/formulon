@@ -3,6 +3,7 @@
 // xlsx-model -> xl/styles.bin -> model and xlsb -> xlsb paths.
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -320,7 +321,8 @@ TEST(XlsbStylesFidelity, AutomaticFontColourIsWrittenAsTheUnstatedColour) {
   const std::vector<std::uint8_t> excel = {0x01, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
   for (const std::vector<std::uint8_t>& font : fonts) {
     ASSERT_GE(font.size(), kColorAt + excel.size());
-    EXPECT_EQ(std::vector<std::uint8_t>(font.begin() + kColorAt, font.begin() + kColorAt + excel.size()), excel);
+    const auto color = font.begin() + static_cast<std::ptrdiff_t>(kColorAt);
+    EXPECT_EQ(std::vector<std::uint8_t>(color, color + static_cast<std::ptrdiff_t>(excel.size())), excel);
   }
 }
 
