@@ -240,9 +240,10 @@ std::string_view number_format_for_xf(const CellXf* xf, const EvalContext& ctx) 
   return text_format::number_format_code_for_xf(ctx.workbook()->styles(), xf, ctx.workbook()->excel_profile());
 }
 
-std::string_view cell_format_code(const CellXf* xf) {
+// `code_text` is the format code of `xf`, read when its id is not one of the fixed codes.
+std::string cell_format_code(const CellXf* xf, std::string_view code_text) {
   const LocaleFacts& facts = locale_facts(current_eval_profile());
-  const std::string_view general(&facts.cell_format_general, 1);
+  const std::string general(1U, facts.cell_format_general);
   if (xf == nullptr) {
     return general;
   }
@@ -256,9 +257,13 @@ std::string_view cell_format_code(const CellXf* xf) {
     case 3:
     case 37:
       return ",0";
+    case 38:
+      return ",0-";
     case 4:
     case 39:
       return ",2";
+    case 40:
+      return ",2-";
     case 5:
       return "C0";
     case 6:
@@ -275,13 +280,13 @@ std::string_view cell_format_code(const CellXf* xf) {
       return "S2";
     case 14:
     case 22:
-      return "D4";
+      return facts.cell_date_code_by_parts ? "D1" : "D4";
     case 15:
       return "D1";
     case 16:
-      return "D2";
+      return facts.cell_date_code_by_parts ? "D3" : "D2";
     case 17:
-      return "D3";
+      return facts.cell_date_code_by_parts ? "D2" : "D3";
     case 18:
       return "D7";
     case 19:
@@ -290,8 +295,10 @@ std::string_view cell_format_code(const CellXf* xf) {
       return "D9";
     case 21:
       return "D8";
-    default:
-      return general;
+    default: {
+      std::string code = text_format::cell_format_code(code_text, text_format::FormatDialect::kStored);
+      return code.empty() ? general : code;
+    }
   }
 }
 
@@ -521,11 +528,10 @@ Value eval_cell_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     return resolve_cell_locked(sheet, row, col, ctx);
   }
 
-  // Reference-dependent keys: address / col / row / contents / type / width / color / prefix / format.
+  // Reference-dependent keys: address / col / row / contents / type / width / color / prefix / format / parentheses.
   // Resolve the top-left first so any reference-side error propagates
   // before we branch on the key.
-  if (key != CellKey::kUnknown && key != CellKey::kProtect && key != CellKey::kFilename &&
-      key != CellKey::kParentheses) {
+  if (key != CellKey::kUnknown && key != CellKey::kProtect && key != CellKey::kFilename) {
     std::uint32_t row = 0;
     std::uint32_t col = 0;
     std::string_view sheet;
@@ -563,7 +569,13 @@ Value eval_cell_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
               : 0.0);
     }
     if (key == CellKey::kFormat) {
-      return arena_text(arena, cell_format_code(resolve_cell_xf(sheet, row, col, ctx)));
+      const CellXf* const xf = resolve_cell_xf(sheet, row, col, ctx);
+      return arena_text(arena, cell_format_code(xf, number_format_for_xf(xf, ctx)));
+    }
+    if (key == CellKey::kParentheses) {
+      const std::string_view code = number_format_for_xf(resolve_cell_xf(sheet, row, col, ctx), ctx);
+      return Value::number(
+          text_format::positive_section_has_parenthesis(code, text_format::FormatDialect::kStored) ? 1.0 : 0.0);
     }
     // "contents" / "type" both need the resolved cell's value.
     const Value resolved = resolve_topleft_value(sheet, row, col, arena, registry, ctx);
@@ -620,13 +632,6 @@ Value eval_cell_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     }
     return build_filename(arena, *workbook, target->name());
   }
-  // "parentheses" ignores the supplied reference entirely (Excel observed:
-  // passes through without dereferencing, even when it would error).
-  if (key == CellKey::kParentheses) {
-    // No parenthesis-format flag yet.
-    return Value::number(0.0);
-  }
-
   // Unknown info_type after lowercase fold.
   return Value::error(ErrorCode::Value);
 }

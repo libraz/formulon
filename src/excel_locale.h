@@ -175,6 +175,9 @@ struct LocaleFacts {
   char cell_type_label;
   char cell_type_value;
   char cell_format_general;
+  /// CELL("format") numbers a date by the parts it shows: D1 year, month and day (D4 with an era year), D2 year and
+  /// month, D3 month and day. Unset, by their order: D1 d-m-y, D2 d-m, D3 m-y, D4 m-d-y, D5 m-d.
+  bool cell_date_code_by_parts;
   std::array<std::string_view, 12> month_long;
   std::array<std::string_view, 12> month_short;
   /// ddd / dddd names, Sunday first.

@@ -579,6 +579,7 @@ constexpr LocaleFacts kJapaneseFacts{
     'l',                      // cell_type_text
     'v',                      // cell_type_number
     'G',                      // cell.cell_format_general
+    true,                     // cell.cell_date_code_by_parts
     kEnglishMonthsLong,       // months_mmmm
     kEnglishMonthsShort,      // months_mmm
     kEnglishDaysLong,         // weekdays_dddd
@@ -653,6 +654,7 @@ constexpr LocaleFacts kEnglishFacts{
     'l',                      // cell_type_text
     'v',                      // cell_type_number
     'G',                      // cell.cell_format_general
+    false,                    // cell.cell_date_code_by_parts
     kEnglishMonthsLong,       // months_mmmm
     kEnglishMonthsShort,      // months_mmm
     kEnglishDaysLong,         // weekdays_dddd
@@ -727,6 +729,7 @@ constexpr LocaleFacts kGermanFacts{
     'l',                 // cell_type_text
     'w',                 // cell_type_number
     'S',                 // cell.cell_format_general
+    false,               // cell.cell_date_code_by_parts
     kGermanMonthsLong,   // months_umumumum
     kGermanMonthsShort,  // months_umumum
     kGermanDaysLong,     // weekdays_utututut
@@ -803,6 +806,7 @@ constexpr LocaleFacts kFrenchFacts{
     'l',                // cell_type_text
     'v',                // cell_type_number
     'S',                // cell.cell_format_general
+    false,              // cell.cell_date_code_by_parts
     kFrenchMonthsLong,  // months_mmmm
     {"janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"},  // months_mmm
     kFrenchDaysLong,                                                                              // weekdays_jjjj
@@ -879,6 +883,7 @@ constexpr LocaleFacts kChineseFacts{
     'l',                      // cell_type_text
     'v',                      // cell_type_number
     'G',                      // cell.cell_format_general
+    false,                    // cell.cell_date_code_by_parts
     kEnglishMonthsLong,       // months_mmmm
     kEnglishMonthsShort,      // months_mmm
     kEnglishDaysLong,         // weekdays_dddd
@@ -953,6 +958,7 @@ constexpr LocaleFacts kKoreanFacts{
     'l',                      // cell_type_text
     'v',                      // cell_type_number
     'G',                      // cell.cell_format_general
+    false,                    // cell.cell_date_code_by_parts
     kEnglishMonthsLong,       // months_mmmm
     kEnglishMonthsShort,      // months_mmm
     kEnglishDaysLong,         // weekdays_dddd
@@ -1027,6 +1033,7 @@ constexpr LocaleFacts kThaiFacts{
     'l',                      // cell_type_text
     'v',                      // cell_type_number
     'G',                      // cell.cell_format_general
+    false,                    // cell.cell_date_code_by_parts
     kThaiMonthsLong,          // months_mmmm
     kThaiMonthsShort,         // months_mmm
     kThaiDaysLong,            // weekdays_dddd
@@ -1101,6 +1108,7 @@ constexpr LocaleFacts kRussianFacts{
     'l',                 // cell_type_text
     'v',                 // cell_type_number
     'G',                 // cell.cell_format_general
+    false,               // cell.cell_date_code_by_parts
     kRussianMonthsLong,  // months_cyr_mmmm
     {"янв", "февр", "март", "апр", "май", "июнь", "июль", "авг", "сент", "окт", "нояб", "дек"},  // months_cyr_mmm
     kRussianDaysLong,                                                                            // weekdays_cyr_dddd
@@ -1179,6 +1187,7 @@ constexpr LocaleFacts kTraditionalChineseFacts{
     'l',                      // cell_type_text
     'v',                      // cell_type_number
     'G',                      // cell.cell_format_general
+    false,                    // cell.cell_date_code_by_parts
     kEnglishMonthsLong,       // months_mmmm
     kEnglishMonthsShort,      // months_mmm
     kEnglishDaysLong,         // weekdays_dddd
@@ -1254,6 +1263,7 @@ constexpr LocaleFacts kItalianFacts{
     'l',                  // cell_type_text
     'v',                  // cell_type_number
     'G',                  // cell.cell_format_general
+    false,                // cell.cell_date_code_by_parts
     kItalianMonthsLong,   // months_mmmm
     kItalianMonthsShort,  // months_mmm
     kItalianDaysLong,     // weekdays_gggg
@@ -1331,6 +1341,7 @@ constexpr LocaleFacts kDutchFacts{
     'l',                // cell_type_text
     'w',                // cell_type_number
     'S',                // cell.cell_format_general
+    false,              // cell.cell_date_code_by_parts
     kDutchMonthsLong,   // months_mmmm
     kDutchMonthsShort,  // months_mmm
     kDutchDaysLong,     // weekdays_dddd
@@ -1411,6 +1422,7 @@ constexpr LocaleFacts kSpanishFacts{
     'r',                 // cell_type_text
     'v',                 // cell_type_number
     'G',                 // cell.cell_format_general
+    false,               // cell.cell_date_code_by_parts
     kSpanishMonthsLong,  // months_mmmm
     {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"},  // months_mmm
     kSpanishDaysLong,                                                                       // weekdays_dddd
@@ -1489,6 +1501,7 @@ constexpr LocaleFacts kMexicanSpanishFacts{
     'r',                 // cell_type_text
     'v',                 // cell_type_number
     'G',                 // cell.cell_format_general
+    false,               // cell.cell_date_code_by_parts
     kSpanishMonthsLong,  // months_mmmm
     {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"},  // months_mmm
     kSpanishDaysLong,                                                                      // weekdays_dddd
@@ -1565,6 +1578,7 @@ constexpr LocaleFacts kPortugueseFacts{
     'l',                     // cell_type_text
     'v',                     // cell_type_number
     'G',                     // cell.cell_format_general
+    false,                   // cell.cell_date_code_by_parts
     kPortugueseMonthsLong,   // months_mmmm
     kPortugueseMonthsShort,  // months_mmm
     kPortugueseDaysLong,     // weekdays_dddd

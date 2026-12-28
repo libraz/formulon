@@ -18,12 +18,14 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "eval/eval_context.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/eval_state.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "eval/text_format/number_format.h"
 #include "eval/tree_walker.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
@@ -374,7 +376,7 @@ TEST(BuiltinsCellColor, PositiveOnlyColorDirectiveReturnsZero) {
   EXPECT_EQ(EvalSourceIn("=CELL(\"color\", A1)", wb, wb.sheet(0)).as_number(), 0.0);
 }
 
-TEST(BuiltinsCellParentheses, AlwaysZero) {
+TEST(BuiltinsCellParentheses, AGeneralCellIsZero) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"parentheses\", A1)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_number());
@@ -659,6 +661,123 @@ TEST(BuiltinsCellError, OmittedRefWithoutAnchorIsRef) {
   const Value v = EvalSourceNoCtx("=CELL(\"row\")");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Ref);
+}
+
+TEST(BuiltinsCellFormat, CustomCodesFollowTheirFirstSection) {
+  struct Case {
+    const char* code;
+    const char* format;
+    double parentheses;
+  };
+  const Case cases[] = {
+      {"0.000", "F3", 0.0},
+      {"#,##0.0", ",1", 0.0},
+      {"0.0%", "P1", 0.0},
+      {"0.0E+00", "S1", 0.0},
+      {"[$\xE2\x82\xAC-407]#,##0.00", ",2", 0.0},
+      {"\"\xC2\xA5\"#,##0.00", "C2", 0.0},
+      {"\"\xC2\xA5\"#,##0", ",0", 0.0},
+      {"\"\xC2\xA5\"#,##0.0", ",1", 0.0},
+      {"0.00_);\\(0.00\\)", "F2", 0.0},
+      {"0.00;[Red]\\-0.00", "F2-", 0.0},
+      {"\\(#,##0\\)", ",0()", 1.0},
+      {"#,##0;[Red]-#,##0", ",0-", 0.0},
+      {"(0.0)", "F1()", 1.0},
+      {"0;(0)", "F0", 0.0},
+      {"d-mmm-yyyy", "D1", 0.0},
+      {"d mmm", "D3", 0.0},
+      {"mmm yyyy", "D2", 0.0},
+      {"yyyy/mm/dd", "D1", 0.0},
+      {"ggge\\.m\\.d", "D4", 0.0},
+      {"ggge\"\xE5\xB9\xB4\"m\"\xE6\x9C\x88\"d\"\xE6\x97\xA5\"", "D4", 0.0},
+      {"[$-411]yyyy/m/d", "D1", 0.0},
+      {"[$-411]h:mm", "G", 0.0},
+      {"AM/PM\\ h:mm", "D7", 0.0},
+      {"m/d/yyyy\\ h:mm", "D1", 0.0},
+      {"mm/dd", "D3", 0.0},
+      {"hh:mm:ss AM/PM", "D6", 0.0},
+      {"hh:mm AM/PM", "D7", 0.0},
+      {"h:mm\\ A/P", "D7", 0.0},
+      {"h:mm:ss\\ A/P", "D6", 0.0},
+      {"\xE4\xB8\x8A\xE5\x8D\x88/\xE4\xB8\x8B\xE5\x8D\x88h:mm", "D9", 0.0},
+      {"[$-411]AM/PM\\ h:mm", "G", 0.0},
+      {"[h]:mm", "G", 0.0},
+      {"mm:ss", "G", 0.0},
+      {"hh:mm:ss", "D8", 0.0},
+      {"hh:mm", "D9", 0.0},
+      {"# ?/8", "G", 0.0},
+      {"@", "G", 0.0},
+      {"\"x\"", "G", 0.0},
+  };
+  for (const Case& c : cases) {
+    Workbook wb = Workbook::create();
+    wb.set_excel_profile({ExcelHost::kMac365, ExcelLocale::kJaJP});
+    StylesTable styles;
+    styles.cell_xfs.push_back(CellXf{});
+    styles.num_fmt_strings.push_back(c.code);
+    styles.num_fmts.push_back(NumFmtRecord{164U, 0U});
+    CellXf custom{};
+    custom.num_fmt_id = 164U;
+    styles.cell_xfs.push_back(custom);
+    wb.set_styles(std::move(styles));
+    wb.sheet(0).set_cell_xf_index(0U, 0U, 1U);
+    EXPECT_EQ(EvalSourceIn("=CELL(\"format\", A1)", wb, wb.sheet(0)).as_text(), c.format) << c.code;
+    EXPECT_EQ(EvalSourceIn("=CELL(\"parentheses\", A1)", wb, wb.sheet(0)).as_number(), c.parentheses) << c.code;
+  }
+}
+
+TEST(BuiltinsCellFormat, DatesOutsideJapaneseAreNumberedByTheOrderOfTheirParts) {
+  constexpr std::pair<const char*, const char*> kCases[] = {
+      {"d\\-mmm\\-yy", "D1"}, {"d\\-mmm", "D2"},         {"mmm\\-yy", "D3"},
+      {"m/d/yyyy", "D4"},     {"m/d/yyyy\\ h:mm", "D4"}, {"mmmm\\ d\\,\\ yyyy", "D4"},
+      {"m/d", "D5"},          {"yyyy/m/d", ""},          {"mmmm", ""}};
+  for (const ExcelLocale locale : {ExcelLocale::kEnUS, ExcelLocale::kDeDE}) {
+    const ScopedEvalProfile scope({ExcelHost::kMac365, locale});
+    for (const auto& [format, code] : kCases) {
+      EXPECT_EQ(text_format::cell_format_code(format, text_format::FormatDialect::kStored), code) << format;
+    }
+  }
+}
+
+TEST(BuiltinsCellFormat, DateBuiltinsAreNumberedByThePartsTheyShowInJapanese) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile({ExcelHost::kMac365, ExcelLocale::kJaJP});
+  StylesTable styles;
+  styles.cell_xfs.push_back(CellXf{});
+  for (const std::uint16_t id : {std::uint16_t{15}, std::uint16_t{16}, std::uint16_t{17}}) {
+    CellXf xf{};
+    xf.num_fmt_id = id;
+    styles.cell_xfs.push_back(xf);
+  }
+  wb.set_styles(std::move(styles));
+  for (std::uint32_t r = 0; r < 3; ++r) {
+    wb.sheet(0).set_cell_xf_index(r, 0U, r + 1U);
+  }
+  EXPECT_EQ(EvalSourceIn("=CELL(\"format\", A1)", wb, wb.sheet(0)).as_text(), "D1");
+  EXPECT_EQ(EvalSourceIn("=CELL(\"format\", A2)", wb, wb.sheet(0)).as_text(), "D3");
+  EXPECT_EQ(EvalSourceIn("=CELL(\"format\", A3)", wb, wb.sheet(0)).as_text(), "D2");
+}
+
+TEST(BuiltinsCellFormat, ParenthesesOfAFailingReferenceIsItsError) {
+  Workbook wb = Workbook::create();
+  const Value v = EvalSourceIn("=CELL(\"parentheses\", OFFSET(A1,-1,0))", wb, wb.sheet(0));
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Ref);
+}
+
+TEST(BuiltinsCellFormat, ColouredNegativeBuiltinsEndInAMinus) {
+  Workbook wb = Workbook::create();
+  StylesTable styles;
+  for (const std::uint16_t id : {std::uint16_t{0}, std::uint16_t{38}, std::uint16_t{40}}) {
+    CellXf xf{};
+    xf.num_fmt_id = id;
+    styles.cell_xfs.push_back(xf);
+  }
+  wb.set_styles(std::move(styles));
+  wb.sheet(0).set_cell_xf_index(0U, 0U, 1U);
+  wb.sheet(0).set_cell_xf_index(1U, 0U, 2U);
+  EXPECT_EQ(EvalSourceIn("=CELL(\"format\", A1)", wb, wb.sheet(0)).as_text(), ",0-");
+  EXPECT_EQ(EvalSourceIn("=CELL(\"format\", A2)", wb, wb.sheet(0)).as_text(), ",2-");
 }
 
 }  // namespace

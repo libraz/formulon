@@ -129,6 +129,13 @@ bool shows_date_or_time(std::string_view format, FormatDialect dialect);
 /// minute, second, fraction of a second, elapsed-time or AM/PM token.
 bool shows_time_of_day(std::string_view format, FormatDialect dialect);
 
+/// The CELL("format") code of `format`: `F2`, `,0-`, `C2`, `P1`, `S2` or `D1`-`D9`. A trailing `-` marks a coloured
+/// negative section and `()` a positive one in parentheses. Empty for General and every format the codes do not name.
+std::string cell_format_code(std::string_view format, FormatDialect dialect);
+
+/// True when the section of `format` that renders positive numbers holds an opening parenthesis before its digits.
+bool positive_section_has_parenthesis(std::string_view format, FormatDialect dialect);
+
 /// True when Excel takes the stored-dialect `format` as a code typed in the
 /// evaluation profile's locale. Excel refuses a section that mixes a date or
 /// time token with a number token, an exponent missing a digit placeholder on

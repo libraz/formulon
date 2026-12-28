@@ -521,6 +521,152 @@ bool shows_time_of_day(std::string_view format, FormatDialect dialect) {
 
 namespace {
 
+// Whether a literal of `section` shows the locale's currency symbol. A `[$...]` symbol is another currency.
+bool section_shows_local_currency(const Section& section, std::string_view raw) {
+  const std::string_view local = locale_facts(eval::current_eval_profile()).currency.symbol;
+  return !local.empty() && std::any_of(section.tokens.begin(), section.tokens.end(), [&](const Token& tk) {
+    return tk.kind == Tok::Literal && tk.lit_end > tk.lit_begin &&
+           !(tk.lit_begin >= 2U && raw.substr(tk.lit_begin - 2U, 2U) == "[$") &&
+           raw.substr(tk.lit_begin, tk.lit_end - tk.lit_begin).find(local) != std::string_view::npos;
+  });
+}
+
+bool opens_with_parenthesis(const Section& section, std::string_view raw) {
+  for (const Token& tk : section.tokens) {
+    if (number_format_detail::is_digit_placeholder(tk.kind)) {
+      return false;
+    }
+    if (tk.kind == Tok::Literal && tk.lit_end > tk.lit_begin &&
+        raw.substr(tk.lit_begin, tk.lit_end - tk.lit_begin).find('(') != std::string_view::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The `D1`-`D9` code of a date section, empty for a combination without one.
+std::string_view date_section_code(const Section& section) noexcept {
+  // The year, month and day in the order they are written.
+  std::string parts;
+  bool era = false;
+  bool hour = false;
+  bool second = false;
+  bool half_day = false;
+  const auto add_part = [&parts](char part) {
+    if (parts.find(part) == std::string::npos) {
+      parts.push_back(part);
+    }
+  };
+  for (const Token& tk : section.tokens) {
+    switch (tk.kind) {
+      case Tok::EraE:
+      case Tok::EraEE:
+        era = true;
+        add_part('y');
+        break;
+      case Tok::DateY2:
+      case Tok::DateY4:
+      case Tok::DateB2:
+      case Tok::DateB4:
+        add_part('y');
+        break;
+      case Tok::DateM:
+      case Tok::DateMM:
+      case Tok::DateMMM:
+      case Tok::DateMMMM:
+        add_part('m');
+        break;
+      case Tok::DateD:
+      case Tok::DateDD:
+        add_part('d');
+        break;
+      case Tok::DateH:
+      case Tok::DateHH:
+        hour = true;
+        break;
+      case Tok::DateS:
+      case Tok::DateSS:
+        second = true;
+        break;
+      case Tok::AmPm:
+      case Tok::AP:
+        half_day = true;
+        break;
+      default:
+        break;
+    }
+  }
+  if (!parts.empty()) {
+    if (locale_facts(eval::current_eval_profile()).cell_date_code_by_parts) {
+      const bool month = parts.find('m') != std::string::npos;
+      if (!month || parts.size() == 1U) {
+        return {};
+      }
+      if (parts.size() == 3U) {
+        return era ? "D4" : "D1";
+      }
+      return parts.find('y') != std::string::npos ? "D2" : "D3";
+    }
+    constexpr std::pair<std::string_view, std::string_view> kCodeOfOrder[] = {
+        {"dmy", "D1"}, {"dm", "D2"}, {"my", "D3"}, {"mdy", "D4"}, {"md", "D5"}};
+    for (const auto& [order, code] : kCodeOfOrder) {
+      if (parts == order) {
+        return code;
+      }
+    }
+    return {};
+  }
+  // A locale tag leaves a date its code and takes it from a time.
+  if (!hour || section.tag.present) {
+    return {};
+  }
+  return half_day ? (second ? "D6" : "D7") : (second ? "D8" : "D9");
+}
+
+}  // namespace
+
+bool positive_section_has_parenthesis(std::string_view format, FormatDialect dialect) {
+  const std::shared_ptr<const ParsedFormat> held = parse_format_cached(format, dialect);
+  return held->valid && !held->sections.empty() && opens_with_parenthesis(held->sections[0], held->raw[0]);
+}
+
+std::string cell_format_code(std::string_view format, FormatDialect dialect) {
+  const std::shared_ptr<const ParsedFormat> held = parse_format_cached(format, dialect);
+  if (!held->valid || held->sections.empty()) {
+    return {};
+  }
+  const Section& section = held->sections[0];
+  if (section.is_date) {
+    return std::string(date_section_code(section));
+  }
+  const bool digits = std::any_of(section.tokens.begin(), section.tokens.end(),
+                                  [](const Token& t) { return number_format_detail::is_digit_placeholder(t.kind); });
+  if (!digits || section.is_text || section.has_general || section.is_fraction) {
+    return {};
+  }
+  const auto decimals = section.fraction_zero_digits + section.fraction_opt_digits + section.fraction_pad_digits;
+  std::string code;
+  if (section.has_scientific) {
+    code = "S";
+  } else if (section.has_percent) {
+    code = "P";
+  } else if (decimals == 2 && section_shows_local_currency(section, held->raw[0])) {
+    code = "C";
+  } else {
+    code = section.thousands_separator ? "," : "F";
+  }
+  code += std::to_string(decimals);
+  if (negative_section_has_color(format, dialect)) {
+    code.push_back('-');
+  }
+  if (opens_with_parenthesis(section, held->raw[0])) {
+    code += "()";
+  }
+  return code;
+}
+
+namespace {
+
 // The bare byte an unprotected one-byte literal holds, else '\0'.
 char bare_byte(const Token& tk, std::string_view raw) noexcept {
   if (tk.kind != Tok::Literal || tk.protected_literal || tk.lit_end != tk.lit_begin + 1U ||
