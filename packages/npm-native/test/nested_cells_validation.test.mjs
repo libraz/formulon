@@ -99,7 +99,7 @@ test('cell nested value fields of the wrong shape are rejected before formatValu
       );
       assert.throws(
         () => wb.formatValue({ kind: 4, errorCode: value }, 'General'),
-        TypeError,
+        RangeError,
         `formatValue errorCode=${String(value)}`,
       );
     });

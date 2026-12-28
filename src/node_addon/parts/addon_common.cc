@@ -765,6 +765,15 @@ bool RejectValue(Napi::Env env, bool throw_refusal, const char* path, const char
   return false;
 }
 
+// Rejects a `Value` number field that is no integer in its range, worded as `ThrowIntegerRefusal` words it.
+bool RejectValueInteger(Napi::Env env, bool throw_refusal, const char* path, const Napi::Value& number,
+                        double min_value) {
+  if (throw_refusal) {
+    ThrowIntegerRefusal(env, CurrentCallLabel(), path, number.As<Napi::Number>().DoubleValue(), min_value);
+  }
+  return false;
+}
+
 // Reads `object[key]`; false when the getter threw.
 bool ValueField(Napi::Env env, const Napi::Object& object, const char* key, Napi::Value* out) {
   *out = object.Get(key);
@@ -997,8 +1006,11 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
       if (!ValueField(env, object, "errorCode", &field)) {
         return false;
       }
-      if (!IsIntegerIn(field, kInt32MinNumber, kInt32MaxNumber)) {
+      if (!field.IsNumber()) {
         return RejectValue(env, throw_refusal, "value.errorCode", "must be an ErrorCode");
+      }
+      if (!IsIntegerIn(field, kInt32MinNumber, kInt32MaxNumber)) {
+        return RejectValueInteger(env, throw_refusal, "value.errorCode", field, kInt32MinNumber);
       }
       out->u.error_code = static_cast<int32_t>(field.As<Napi::Number>().DoubleValue());
       break;
@@ -1006,8 +1018,11 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
       if (!ValueField(env, object, "pictureId", &field)) {
         return false;
       }
-      if (!IsIntegerIn(field, 0.0, kUint32MaxNumber)) {
+      if (!field.IsNumber()) {
         return RejectValue(env, throw_refusal, "value.pictureId", "must be a picture id");
+      }
+      if (!IsIntegerIn(field, 0.0, kUint32MaxNumber)) {
+        return RejectValueInteger(env, throw_refusal, "value.pictureId", field, 0.0);
       }
       out->u.picture_id = static_cast<uint32_t>(field.As<Napi::Number>().DoubleValue());
       break;

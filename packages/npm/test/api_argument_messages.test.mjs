@@ -234,6 +234,26 @@ test('a null string or byte member is refused before it reaches the engine', asy
   });
 });
 
+test('an error code that is not an int32 integer is refused as the integer readers refuse it', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    const cases = [
+      [1.5, 'must be an integer'],
+      [Number.NaN, 'must be an integer'],
+      [2 ** 31, 'is too large'],
+      [-(2 ** 31) - 1, 'is too large'],
+    ];
+    for (const [errorCode, constraint] of cases) {
+      const value = { kind: f.ValueKind.Error, errorCode };
+      for (const fn of [() => ws.validateValue(0, 0, value), () => wb.formatValue(value, 'General')]) {
+        const e = thrownBy(fn);
+        assert.ok(e instanceof RangeError, `${errorCode}: ${e?.name}: ${e?.message}`);
+        assert.ok(e.message.endsWith(` value.errorCode ${constraint}`), `${errorCode}: ${e.message}`);
+      }
+    }
+  });
+});
+
 test('ooxml and drawing calls name their own class', async () => {
   await withWorkbook((wb, f) => {
     const { ws, table, chart, shape, picture } = makeHandles(f, wb);
