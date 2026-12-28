@@ -470,14 +470,14 @@ TEST(BuiltinsEngineering, BitRShiftMagnitudeCapNegative) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
-TEST(BuiltinsEngineering, BitShiftCoercesValueBeforeShift) {
-  const Value lshift = EvalSource("=BITLSHIFT(-1,\"bad\")");
-  ASSERT_TRUE(lshift.is_error());
-  EXPECT_EQ(lshift.as_error(), ErrorCode::Num);
-
-  const Value rshift = EvalSource("=BITRSHIFT(\"bad\",54)");
-  ASSERT_TRUE(rshift.is_error());
-  EXPECT_EQ(rshift.as_error(), ErrorCode::Value);
+// Both arguments are coerced before the range of either is judged.
+TEST(BuiltinsEngineering, BitFunctionsCoerceBothArgumentsBeforeTheirRange) {
+  for (const char* src : {"=BITAND(-1,\"x\")", "=BITOR(-1,\"x\")", "=BITXOR(-1,\"x\")", "=BITLSHIFT(-1,\"x\")",
+                          "=BITRSHIFT(-1,\"x\")", "=BITAND(\"x\",-1)", "=BITRSHIFT(\"x\",54)"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
 }
 
 TEST(BuiltinsEngineering, BitAndMaxInput) {

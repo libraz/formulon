@@ -771,6 +771,23 @@ TEST(DateTimeWorkdayLift, HolidaysAreReadWholeNotLifted) {
   EXPECT_EQ(v.as_number(), 45295.0);
 }
 
+// Which of two bad arguments answers: a serial outside the date range is #NUM!, text that is no number #VALUE!.
+TEST(DateTimeErrorOrder, CoercionAgainstTheDateRange) {
+  const std::pair<const char*, ErrorCode> cases[] = {
+      {"=YEARFRAC(-1,1,\"x\")", ErrorCode::Value}, {"=YEARFRAC(-1,\"x\")", ErrorCode::Num},
+      {"=DATEDIF(-1,1,1/0)", ErrorCode::Div0},     {"=DATEDIF(-1,\"x\",\"d\")", ErrorCode::Value},
+      {"=DAYS360(-1,\"x\")", ErrorCode::Value},    {"=DAYS360(-1,1,\"x\")", ErrorCode::Value},
+      {"=WEEKNUM(-1,\"x\")", ErrorCode::Num},      {"=WEEKDAY(-1,\"x\")", ErrorCode::Value},
+      {"=DAYS(-1,\"x\")", ErrorCode::Num},         {"=EDATE(-1,\"x\")", ErrorCode::Num},
+      {"=EOMONTH(-1,\"x\")", ErrorCode::Num},
+  };
+  for (const auto& [src, want] : cases) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), want) << src;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

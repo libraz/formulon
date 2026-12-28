@@ -1219,6 +1219,15 @@ TEST(BuiltinsPreciseRounding, OmittedSignificanceIsOne) {
   EXPECT_EQ(formulon::test::EvalSource("=FLOOR.PRECISE(4.3,)").as_number(), 4.0);
 }
 
+TEST(BuiltinsDecimal, TextLengthIsJudgedBeforeTheRadix) {
+  const Value too_long = EvalSource("=DECIMAL(REPT(\"1\",256),99)");
+  ASSERT_TRUE(too_long.is_error());
+  EXPECT_EQ(too_long.as_error(), ErrorCode::Value);
+  const Value radix = EvalSource("=DECIMAL(\"9\",99)");
+  ASSERT_TRUE(radix.is_error());
+  EXPECT_EQ(radix.as_error(), ErrorCode::Num);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

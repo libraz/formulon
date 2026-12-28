@@ -595,16 +595,16 @@ Value Decimal(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
     return Value::error(text.error());
   }
   ASSIGN_OR_RETURN_WITH(auto radix_v, coerce_to_number(args[1]), Value::error);
+  // The text may hold at most 255 characters (UTF-16 code units), judged before the radix's range.
+  std::string_view s = text.value();
+  if (utf16_units_in(s) > kMaxDecimalTextUnits) {
+    return Value::error(ErrorCode::Value);
+  }
   const double rf = std::trunc(radix_v);
   if (rf < kMinRadix || rf > kMaxRadix) {
     return Value::error(ErrorCode::Num);
   }
   const int radix = static_cast<int>(rf);
-  // The text may hold at most 255 characters (UTF-16 code units).
-  std::string_view s = text.value();
-  if (utf16_units_in(s) > kMaxDecimalTextUnits) {
-    return Value::error(ErrorCode::Value);
-  }
   // Leading blanks are skipped; a trailing blank is not a digit.
   while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) {
     s.remove_prefix(1);

@@ -109,25 +109,32 @@ double workbook_date_serial(const CoercedDateArg& arg, bool date1904) noexcept {
   return date1904 && arg.direct_date_text ? arg.serial - kDate1904EpochGap : arg.serial;
 }
 
+bool date_arg_in_range(const CoercedDateArg& arg, bool date1904) noexcept {
+  return date_time::is_valid_date_serial(workbook_date_serial(arg, date1904), date1904);
+}
+
 Expected<CoercedDateArg, ErrorCode> coerce_bounded_date_arg(const Value& v, bool date1904) {
   ASSIGN_OR_RETURN(auto out, coerce_date_arg(v, date1904));
-  const double workbook_serial = workbook_date_serial(out, date1904);
-  if (!date_time::is_valid_date_serial(workbook_serial, date1904)) {
+  if (!date_arg_in_range(out, date1904)) {
     return ErrorCode::Num;
   }
   return out;
 }
 
-struct BoundedDatePair {
+struct DatePair {
   CoercedDateArg first;
   CoercedDateArg second;
 };
 
-// Coerces args[0] then args[1]; the first error wins.
-Expected<BoundedDatePair, ErrorCode> coerce_bounded_date_pair(const Value* args, bool date1904) {
-  ASSIGN_OR_RETURN(auto first, coerce_bounded_date_arg(args[0], date1904));
-  ASSIGN_OR_RETURN(auto second, coerce_bounded_date_arg(args[1], date1904));
-  return BoundedDatePair{first, second};
+// Coerces args[0] then args[1] without judging their range (`date_pair_in_range`); the first error wins.
+Expected<DatePair, ErrorCode> coerce_date_pair(const Value* args, bool date1904) {
+  ASSIGN_OR_RETURN(auto first, coerce_date_arg(args[0], date1904));
+  ASSIGN_OR_RETURN(auto second, coerce_date_arg(args[1], date1904));
+  return DatePair{first, second};
+}
+
+bool date_pair_in_range(const DatePair& dates, bool date1904) noexcept {
+  return date_arg_in_range(dates.first, date1904) && date_arg_in_range(dates.second, date1904);
 }
 
 // Rounds a serial to the nearest whole second; DAY / MONTH / YEAR / WEEKDAY extract the date from the rounded value.
@@ -163,7 +170,7 @@ Expected<int, ErrorCode> read_optional_truncated_int_arg(const Value* args, std:
 // representable day is `#NUM!`.
 Expected<CoercedDateArg, ErrorCode> round_date_arg_to_second(CoercedDateArg arg, bool date1904) {
   arg.serial = round_to_second(arg.serial);
-  if (!date_time::is_valid_date_serial(workbook_date_serial(arg, date1904), date1904)) {
+  if (!date_arg_in_range(arg, date1904)) {
     return ErrorCode::Num;
   }
   return arg;
@@ -362,22 +369,9 @@ Value Second_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool
   return serial_field(coerce_serial_hms(args[0], date1904), &date_time::HMS::s);
 }
 
-// The `(serial, [return_type])` arguments of WEEKDAY / WEEKNUM; `return_type`
-// defaults to 1.
-struct DateAndReturnType {
-  CoercedDateArg serial;
-  int return_type;
-};
-
-Expected<DateAndReturnType, ErrorCode> read_date_and_return_type(const Value* args, std::uint32_t arity,
-                                                                 bool date1904) {
-  // The return_type is coerced before the serial's range is judged: `WEEKDAY(-1,"abc")` is `#VALUE!`.
-  ASSIGN_OR_RETURN(auto serial, coerce_date_arg(args[0], date1904));
-  ASSIGN_OR_RETURN(auto return_type, read_optional_truncated_int_arg(args, arity, 1, 1, /*snap=*/true));
-  if (!date_time::is_valid_date_serial(workbook_date_serial(serial, date1904), date1904)) {
-    return ErrorCode::Num;
-  }
-  return DateAndReturnType{serial, return_type};
+// The optional `return_type` of WEEKDAY / WEEKNUM, 1 by default.
+Expected<int, ErrorCode> read_return_type(const Value* args, std::uint32_t arity) {
+  return read_optional_truncated_int_arg(args, arity, 1, 1, /*snap=*/true);
 }
 
 // Weekday index with Monday = 0 from one with Sunday = 0.
@@ -401,9 +395,13 @@ int week_start_sun0(int return_type) noexcept {
 /// three original encodings (1, 2, 3) and the 2010+ additions (11..17),
 /// which simply rotate the week start. Anything else is `#NUM!`.
 Value Weekday_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto in, read_date_and_return_type(args, arity, date1904), Value::error);
-  ASSIGN_OR_RETURN_WITH(auto serial, round_date_arg_to_second(in.serial, date1904), Value::error);
-  const int return_type = in.return_type;
+  // The return_type is coerced before the serial's range is judged: `WEEKDAY(-1,"abc")` is `#VALUE!`.
+  ASSIGN_OR_RETURN_WITH(auto coerced, coerce_date_arg(args[0], date1904), Value::error);
+  ASSIGN_OR_RETURN_WITH(const int return_type, read_return_type(args, arity), Value::error);
+  if (!date_arg_in_range(coerced, date1904)) {
+    return Value::error(ErrorCode::Num);
+  }
+  ASSIGN_OR_RETURN_WITH(auto serial, round_date_arg_to_second(coerced, date1904), Value::error);
   const int sun0 = date_time::weekday_sun0(normal_date_serial(serial, date1904));  // 0..6, Sun=0
   if (return_type == 3) {
     return Value::number(static_cast<double>(monday_zero_from_sun0(sun0)));  // Mon=0..Sun=6
@@ -569,9 +567,9 @@ long long completed_months(int y1, unsigned m1, unsigned d1, int y2, unsigned m2
 /// its week start, divide by 7" formulation but avoids two extra
 /// conversions through serial space.
 Value Weeknum_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto in, read_date_and_return_type(args, arity, date1904), Value::error);
-  const CoercedDateArg& serial = in.serial;
-  const int return_type = in.return_type;
+  // Unlike WEEKDAY, the serial's range is judged first: `WEEKNUM(-1,"x")` is `#NUM!`.
+  ASSIGN_OR_RETURN_WITH(auto serial, coerce_bounded_date_arg(args[0], date1904), Value::error);
+  ASSIGN_OR_RETURN_WITH(const int return_type, read_return_type(args, arity), Value::error);
   const double day_serial = std::floor(normal_date_serial(serial, date1904));
   if (return_type == 21) {
     // ISO 8601.
@@ -632,14 +630,18 @@ bool past_yearfrac_end_1904(const CoercedDateArg& arg, bool date1904) noexcept {
 /// fraction of a year between two dates under one of five day-count
 /// conventions. Invalid basis codes yield `#NUM!`.
 Value Yearfrac_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
-  const CoercedDateArg& start = dates.first;
-  const CoercedDateArg& end = dates.second;
+  // The basis is coerced before a date's range is judged, the end date after the start's:
+  // `YEARFRAC(-1,1,"x")` is `#VALUE!` and `YEARFRAC(-1,"x")` is `#NUM!`.
+  ASSIGN_OR_RETURN_WITH(auto start, coerce_date_arg(args[0], date1904), Value::error);
+  ASSIGN_OR_RETURN_WITH(const int basis, read_optional_truncated_int_arg(args, arity, 2, 0, /*snap=*/false),
+                        Value::error);
+  if (!date_arg_in_range(start, date1904)) {
+    return Value::error(ErrorCode::Num);
+  }
+  ASSIGN_OR_RETURN_WITH(auto end, coerce_bounded_date_arg(args[1], date1904), Value::error);
   if (past_yearfrac_end_1904(start, date1904) || past_yearfrac_end_1904(end, date1904)) {
     return Value::error(ErrorCode::Num);
   }
-  ASSIGN_OR_RETURN_WITH(const int basis, read_optional_truncated_int_arg(args, arity, 2, 0, /*snap=*/false),
-                        Value::error);
   if (basis < 0 || basis > 4) {
     return Value::error(ErrorCode::Num);
   }
@@ -683,12 +685,16 @@ long long datedif_md_days(const date_time::YMD& a, const date_time::YMD& b) noex
 ///   "YD" - the "MD" days plus the lengths of the "YM" months from start's month
 ///   "MD" - days between, ignoring months and years (known buggy in Excel)
 ///
-/// `end < start` yields `#NUM!`; an unknown unit also yields `#NUM!`.
+/// `end < start` yields `#NUM!`; an unknown unit also yields `#NUM!`. All
+/// three arguments are coerced before a date's range is judged.
 Value Datedif_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto dates, coerce_date_pair(args, date1904), Value::error);
   const CoercedDateArg& start = dates.first;
   const CoercedDateArg& end = dates.second;
   ASSIGN_OR_RETURN_WITH(auto unit, coerce_to_text(args[2]), Value::error);
+  if (!date_pair_in_range(dates, date1904)) {
+    return Value::error(ErrorCode::Num);
+  }
   const double s = std::floor(normal_date_serial(start, date1904));
   const double e = std::floor(normal_date_serial(end, date1904));
   if (e < s) {
@@ -740,9 +746,8 @@ Value Days_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool d
       return args[i];
     }
   }
-  ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
-  const CoercedDateArg& end = dates.first;
-  const CoercedDateArg& start = dates.second;
+  ASSIGN_OR_RETURN_WITH(auto end, coerce_bounded_date_arg(args[0], date1904), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto start, coerce_bounded_date_arg(args[1], date1904), Value::error);
   const double diff = std::floor(normal_date_serial(end, date1904)) - std::floor(normal_date_serial(start, date1904));
   return Value::number(diff);
 }
@@ -761,11 +766,16 @@ Value Days_(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/, bool d
 ///   3. start day 31                                  -> start day becomes 30
 ///
 /// European adjustments: any day of 31 is capped at 30 on both sides.
+///
+/// Every argument is coerced before a date's range is judged.
 Value Days360_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto dates, coerce_date_pair(args, date1904), Value::error);
   const CoercedDateArg& start_n = dates.first;
   const CoercedDateArg& end_n = dates.second;
   ASSIGN_OR_RETURN_WITH(const bool european, builtins_detail::read_optional_bool(args, arity, 2, false), Value::error);
+  if (!date_pair_in_range(dates, date1904)) {
+    return Value::error(ErrorCode::Num);
+  }
   // The date component is taken after rounding to the nearest second, and serial 0 reads as 1900-01-00.
   const double start_f = std::floor(round_to_second(normal_date_serial(start_n, date1904)));
   const double end_f = std::floor(round_to_second(normal_date_serial(end_n, date1904)));

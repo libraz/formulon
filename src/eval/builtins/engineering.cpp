@@ -294,13 +294,9 @@ constexpr unsigned kBitWidth = 48;
 constexpr std::uint64_t kBit48Max = (static_cast<std::uint64_t>(1) << kBitWidth) - 1u;
 constexpr int kBitShiftMagnitudeMax = 53;
 
-// Coerces a BIT* integer argument: must be a finite integer-valued number
-// in [0, 2^48 - 1]. Non-integer (e.g. 12.5) -> #NUM!; non-numeric -> #VALUE!;
-// out-of-range -> #NUM!. Excel rejects fractional inputs here rather than
-// silently truncating.
-Expected<std::uint64_t, ErrorCode> coerce_48_bit_unsigned(const Value& v) {
-  ASSIGN_OR_RETURN(auto n, coerce_to_number(v));
-  const double d = n;
+// A coerced BIT* integer argument: an integer-valued number in [0, 2^48 - 1], #NUM! otherwise (12.5 is not
+// truncated). Both arguments of a call are coerced before either is judged here.
+Expected<std::uint64_t, ErrorCode> to_48_bit_unsigned(double d) {
   if (d != std::trunc(d)) {
     return ErrorCode::Num;
   }
@@ -323,8 +319,10 @@ Expected<int, ErrorCode> coerce_shift(const Value& v) {
 using BitwiseOp = std::uint64_t (*)(std::uint64_t, std::uint64_t);
 
 Value apply_bitwise_op(const Value* args, BitwiseOp op) {
-  ASSIGN_OR_RETURN_WITH(auto a, coerce_48_bit_unsigned(args[0]), Value::error);
-  ASSIGN_OR_RETURN_WITH(auto b, coerce_48_bit_unsigned(args[1]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto lhs, coerce_to_number(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto rhs, coerce_to_number(args[1]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto a, to_48_bit_unsigned(lhs), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto b, to_48_bit_unsigned(rhs), Value::error);
   return Value::number(static_cast<double>(op(a, b)));
 }
 
@@ -367,8 +365,9 @@ Expected<std::uint64_t, ErrorCode> apply_bit_shift(std::uint64_t n, int shift_le
 }
 
 Value apply_bit_shift_args(const Value* args, bool left) {
-  ASSIGN_OR_RETURN_WITH(auto n, coerce_48_bit_unsigned(args[0]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto number, coerce_to_number(args[0]), Value::error);
   ASSIGN_OR_RETURN_WITH(auto shift, coerce_shift(args[1]), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto n, to_48_bit_unsigned(number), Value::error);
 
   ASSIGN_OR_RETURN_WITH(auto result, apply_bit_shift(n, left ? shift : -shift), Value::error);
   return Value::number(static_cast<double>(result));
