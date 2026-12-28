@@ -394,5 +394,27 @@ TEST(LambdaResolverRecalc, DoublingBindingsUnderACallResolveInLinearWork) {
   EXPECT_LT(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count(), 2000);
 }
 
+// A `:` endpoint, or a resized value range, given by a built-in with a branch that names no reference reads its box
+// whenever another branch is taken.
+TEST(LambdaResolverRecalc, EndpointWithANonReferenceBranchRecalcs) {
+  for (const char* formula : {"=SUM(IF(A1>0,B1,NA()):B3)", "=SUM(IFS(A1>0,B1,TRUE,NA()):B3)",
+                              "=SUM(SWITCH(A1,1,B1,NA()):B3)", "=SUM(CHOOSE(A1,B1,Sheet2!B1*2):B3)",
+                              "=LET(r,IF(A1>0,B1,NA()),SUM(r:B3))", "=SUMIF(C1:C3,\">0\",IF(A1>0,B1,NA()))"}) {
+    Workbook wb = Workbook::create();
+    wb.add_sheet("Sheet2");
+    Number(wb, 0U, kA, 1.0);
+    for (std::uint32_t row = 0U; row < 3U; ++row) {
+      Number(wb, row, kB, 1.0 + row);
+      Number(wb, row, kC, 1.0);
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kD, formula))) << formula;
+    Recalc(wb);
+    ExpectNumber(wb, 0U, kD, 6.0, formula);
+    Number(wb, 1U, kB, 20.0);
+    Recalc(wb);
+    ExpectNumber(wb, 0U, kD, 24.0, formula);
+  }
+}
+
 }  // namespace
 }  // namespace formulon

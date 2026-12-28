@@ -1035,10 +1035,8 @@ std::optional<Footprint> call_footprint(const parser::AstNode& node, WalkState& 
     if (!part && reentered) {
       continue;
     }
-    if (!part) {
-      return std::nullopt;
-    }
-    if (!fold_footprint(acc, *part)) {
+    // A branch without a static box names no reference, or one whose read is recorded when it is taken.
+    if (part && !fold_footprint(acc, *part)) {
       return std::nullopt;
     }
   }
