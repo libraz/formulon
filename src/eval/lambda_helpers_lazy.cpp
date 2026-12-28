@@ -158,6 +158,23 @@ void bind_element(const SourceOrigin& origin, const ArrayValue* arr, std::size_t
   *ast = origin_rect_ast(origin, r, c, r, c, arena);
 }
 
+// `node`, with an area it computes (`INDEX(...):A10`, a LET or LAMBDA call giving a reference) evaluated once to a
+// literal, so that the values and the coordinates bound for each element come from the same area.
+const parser::AstNode& evaluated_source(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                                        const EvalContext& ctx) {
+  const parser::NodeKind k = node.kind();
+  if ((k != parser::NodeKind::RangeOp && k != parser::NodeKind::LetBinding && k != parser::NodeKind::LambdaCall) ||
+      !is_returned_reference(node, ctx)) {
+    return node;
+  }
+  const Value v = eval_node_ref(node, arena, registry, ctx);
+  if (v.is_ref() && v.ref_form() != RefForm::kArea) {
+    return node;
+  }
+  const parser::AstNode* literal = parser::make_literal(arena, v);
+  return literal != nullptr ? *literal : node;
+}
+
 // Evaluates an argument in array context, returning the `ArrayValue*` on
 // success. On failure paths (argument error, non-array result) writes the
 // appropriate scalar error to `*out_err` and returns nullptr.
@@ -232,7 +249,8 @@ Value byrow_or_bycol(const parser::AstNode& call, bool by_row, Arena& arena, con
     return Value::error(ErrorCode::Value);
   }
   Value err = Value::blank();
-  const ArrayValue* in = eval_array_arg(call.as_call_arg(0), arena, registry, ctx, &err);
+  const parser::AstNode& source = evaluated_source(call.as_call_arg(0), arena, registry, ctx);
+  const ArrayValue* in = eval_array_arg(source, arena, registry, ctx, &err);
   if (in == nullptr) {
     return err;
   }
@@ -240,7 +258,7 @@ Value byrow_or_bycol(const parser::AstNode& call, bool by_row, Arena& arena, con
   if (lv == nullptr) {
     return err;
   }
-  const SourceOrigin origin = source_origin(call.as_call_arg(0), in, arena, registry, ctx);
+  const SourceOrigin origin = source_origin(source, in, arena, registry, ctx);
   if (in->rows == 0U || in->cols == 0U) {
     // Mac Excel: an empty input has no row / column to apply the lambda to.
     note_unknown_error_origin();
@@ -329,7 +347,8 @@ bool read_fold_inputs(const parser::AstNode& call, Arena& arena, const FunctionR
     *out_err = fi->acc;
     return false;
   }
-  fi->in = eval_array_arg(call.as_call_arg(1), arena, registry, ctx, out_err);
+  const parser::AstNode& source = evaluated_source(call.as_call_arg(1), arena, registry, ctx);
+  fi->in = eval_array_arg(source, arena, registry, ctx, out_err);
   if (fi->in == nullptr) {
     return false;
   }
@@ -337,7 +356,7 @@ bool read_fold_inputs(const parser::AstNode& call, Arena& arena, const FunctionR
   if (fi->lv == nullptr) {
     return false;
   }
-  fi->origin = source_origin(call.as_call_arg(1), fi->in, arena, registry, ctx);
+  fi->origin = source_origin(source, fi->in, arena, registry, ctx);
   return true;
 }
 
@@ -369,11 +388,13 @@ Value eval_map_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
   // Stack-arena-friendly: use a small arena-backed buffer rather than
   // std::vector to keep this in the hot path's memory profile.
   const ArrayValue** arrays = arena.create_array<const ArrayValue*>(array_count);
-  if (arrays == nullptr) {
+  const parser::AstNode** sources = arena.create_array<const parser::AstNode*>(array_count);
+  if (arrays == nullptr || sources == nullptr) {
     return Value::error(ErrorCode::Num);
   }
   for (std::uint32_t i = 0; i < array_count; ++i) {
-    const ArrayValue* a = eval_array_arg(call.as_call_arg(i), arena, registry, ctx, &err);
+    sources[i] = &evaluated_source(call.as_call_arg(i), arena, registry, ctx);
+    const ArrayValue* a = eval_array_arg(*sources[i], arena, registry, ctx, &err);
     if (a == nullptr) {
       return err;
     }
@@ -401,7 +422,7 @@ Value eval_map_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
     return Value::error(ErrorCode::Num);
   }
   for (std::uint32_t i = 0; i < array_count; ++i) {
-    origins[i] = source_origin(call.as_call_arg(i), arrays[i], arena, registry, ctx);
+    origins[i] = source_origin(*sources[i], arrays[i], arena, registry, ctx);
   }
 
   if (rows == 0U || cols == 0U) {
