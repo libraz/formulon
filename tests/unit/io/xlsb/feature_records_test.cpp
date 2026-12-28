@@ -1416,6 +1416,38 @@ TEST(XlsbFeatureRecords, LegacyPasswordSavesAsItsLeadingHexValue) {
   }
 }
 
+// Mac Excel saves a file-sharing user name only beside a reservation password, in both formats; the reservation
+// password saves by the legacy password rule.
+TEST(XlsbFeatureRecords, FileSharingUserNameIsSavedOnlyWithAReservation) {
+  struct Row {
+    const char* set;
+    const char* saved;
+  };
+  const Row rows[] = {
+      {"<fileSharing readOnlyRecommended=\"1\" userName=\"user\"/>", "<fileSharing readOnlyRecommended=\"1\"/>"},
+      {"<fileSharing readOnlyRecommended=\"1\" userName=\"user\" reservationPassword=\"C99D\"/>",
+       "<fileSharing readOnlyRecommended=\"1\" userName=\"user\" reservationPassword=\"C99D\"/>"},
+      {"<fileSharing readOnlyRecommended=\"1\" userName=\"user\" reservationPassword=\"12G4\"/>",
+       "<fileSharing readOnlyRecommended=\"1\" userName=\"user\" reservationPassword=\"0012\"/>"},
+      {"<fileSharing readOnlyRecommended=\"1\" userName=\"user\" reservationPassword=\"ZZZZ\"/>",
+       "<fileSharing readOnlyRecommended=\"1\"/>"},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.set);
+    Workbook wb = Workbook::create();
+    wb.set_file_sharing_xml(row.set);
+    auto as_xlsb = io::xlsb::write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+    EXPECT_EQ(ReadXlsbBytes(as_xlsb.value().bytes).file_sharing_xml(), row.saved);
+    auto as_xlsx = io::write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+    auto from_xlsx = io::read_ooxml(SpanOf(as_xlsx.value()));
+    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+    EXPECT_EQ(from_xlsx.value().workbook.file_sharing_xml(), row.saved);
+    EXPECT_EQ(wb.file_sharing_xml(), row.set);
+  }
+}
+
 // A bare `<sheetProtection/>` writes Excel's unprotected record, so the save reports it rather than dropping it.
 TEST(XlsbFeatureRecords, BareSheetProtectionIsCountedAsDeferred) {
   Workbook wb = Workbook::create();

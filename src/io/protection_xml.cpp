@@ -96,9 +96,14 @@ std::string saved_legacy_password(std::string_view text) {
   return verifier != 0U ? xlsb::legacy_hex(verifier) : std::string();
 }
 
+bool file_sharing_reserved(std::string_view algorithm_name, std::string_view reservation_password) {
+  return !algorithm_name.empty() || legacy_password_verifier(reservation_password) != 0U;
+}
+
 std::string saved_protection_xml(const std::string& xml) {
   const bool book = xml.rfind("<workbookProtection", 0) == 0;
-  if (!book && xml.rfind("<protectedRanges", 0) != 0) {
+  const bool sharing = xml.rfind("<fileSharing", 0) == 0;
+  if (!book && !sharing && xml.rfind("<protectedRanges", 0) != 0) {
     return xml;
   }
   pugi::xml_document doc;
@@ -126,6 +131,13 @@ std::string saved_protection_xml(const std::string& xml) {
   if (book) {
     save(root, "workbookPassword");
     save(root, "revisionsPassword");
+  } else if (sharing) {
+    save(root, "reservationPassword");
+    if (root.attribute("userName") && !file_sharing_reserved(root.attribute("algorithmName").value(),
+                                                             root.attribute("reservationPassword").value())) {
+      root.remove_attribute("userName");
+      changed = true;
+    }
   } else {
     for (pugi::xml_node range : root.children("protectedRange")) {
       save(range, "password");

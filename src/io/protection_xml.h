@@ -58,8 +58,13 @@ std::uint16_t legacy_password_verifier(std::string_view text);
 /// digits, else its verifier as four upper-case hex digits, empty when that is 0.
 std::string saved_legacy_password(std::string_view text);
 
-/// `xml`, a `<workbookProtection>` element or a `<protectedRanges>` child, with
-/// each legacy password as a save writes it; any other element is returned as is.
+/// Whether a `<fileSharing>` element reserves the file: a modern hash, or a
+/// legacy password whose verifier is not 0. Excel saves the user name only then.
+bool file_sharing_reserved(std::string_view algorithm_name, std::string_view reservation_password);
+
+/// `xml`, a `<workbookProtection>`, `<fileSharing>` or `<protectedRanges>`
+/// element, with each legacy password as a save writes it and a file-sharing
+/// user name left out when nothing is reserved; any other element is returned as is.
 std::string saved_protection_xml(const std::string& xml);
 
 /// Decodes a `<workbookProtection>` element; empty or unparseable XML yields

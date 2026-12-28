@@ -459,9 +459,12 @@ Expected<bool, Error> emit_file_sharing(std::vector<std::uint8_t>& dst, const st
                       kWriteXlsbContext);
   }
   const std::uint16_t read_only = read_xsd_bool(node, "readOnlyRecommended", false) ? 1U : 0U;
-  const std::string_view user = attr_str(node, "userName");
   std::uint16_t reservation = legacy_password_verifier(attr_str(node, "reservationPassword"));
   const std::string algorithm(attr_str(node, "algorithmName"));
+  // Excel saves the user name only beside a reservation.
+  const std::string_view user = file_sharing_reserved(algorithm, attr_str(node, "reservationPassword"))
+                                    ? attr_str(node, "userName")
+                                    : std::string_view{};
   const std::string hash(attr_str(node, "hashValue"));
   const std::string salt(attr_str(node, "saltValue"));
   const std::uint32_t spin_count = attr_u32(node, "spinCount", 0U);
