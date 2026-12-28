@@ -7,16 +7,10 @@
 // and anything else is `#VALUE!`. See `eval/areas_lazy.h` for the dispatch
 // contract.
 //
-// Reference-returning function calls are handled in three ways. CHOOSE and
-// IF return one of their reference branches, so AREAS recurses into the
-// branch that the index / condition selects and counts areas there (this
-// makes `=AREAS(CHOOSE(2, A1:B2, (C1,D1)))` return 2). INDIRECT is actually
-// evaluated: it builds at most one rectangle, so a successful resolution is
-// 1 area and a failure — including a comma union such as `"A1,B2"`, which
-// is not a reference INDIRECT can build — surfaces through AREAS as that
-// same error. Every other reference-returning call (`is_reference_call_name`)
-// is read as the `Ref` it returns (`eval_reference_area`): 1 area on success,
-// its error otherwise.
+// A reference-returning call counts the areas of what it gives: a reference
+// its areas, an error the result, any other value `#VALUE!`. The dispatcher
+// has evaluated a lone one, which arrives as a literal; one inside a written
+// union is evaluated here.
 
 #include "eval/areas_lazy.h"
 
@@ -28,11 +22,9 @@
 #include "eval/external_ref.h"
 #include "eval/lazy_impls.h"
 #include "eval/range_resolvers.h"
-#include "eval/special_forms_lazy.h"
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
-#include "utils/strings.h"
 #include "value.h"
 
 namespace formulon {
@@ -74,12 +66,10 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
     }
     return 1;
   }
-  // A name counts the areas of the reference it stands for, so
-  // `=LET(s, A1#, AREAS(s))` is 1 and `=LET(r, CHOOSE(2, A1:B2, (C1,D1)),
-  // AREAS(r))` is 2. A name that fails (an undefined one is #NAME?) passes its
-  // error on; one standing for anything else is #VALUE!. A spill reference is
-  // read the same way: one area while its cell anchors a spill, blocked or not, #REF! otherwise.
-  if (is_evaluated_reference(n) || k == parser::NodeKind::SpillRef) {
+  // A name, a reference-returning call or a literal of what one gave counts the areas of its reference; an error
+  // passes on (an undefined name is #NAME?) and anything else is #VALUE!. A spill reference is one area while its
+  // cell anchors a spill, blocked or not, #REF! otherwise.
+  if (is_reference_producer(n) || k == parser::NodeKind::Literal) {
     const Value v = eval_node_ref(n, arena, registry, ctx.without_area_reads());
     if (v.is_error()) {
       *propagated = v;
@@ -117,68 +107,6 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
       total += c;
     }
     return total;
-  }
-  if (k == parser::NodeKind::Call) {
-    const std::string_view fname = n.as_call_name();
-    // IF(cond, then, [else]) returns one of its reference branches; recurse
-    // into the branch the condition selects. An omitted else branch with a
-    // false condition yields a Bool in Excel (1 "area" by AREAS' contract is
-    // not meaningful), so a missing branch falls back to the 1-area count.
-    if (strings::case_insensitive_eq(fname, "IF")) {
-      const std::uint32_t if_arity = n.as_call_arity();
-      if (if_arity != 2U && if_arity != 3U) {
-        return 1;
-      }
-      const SelectedBranch picked = select_if_branch(n, arena, registry, ctx);
-      if (picked.kind == SelectedBranch::Kind::kArgument) {
-        return count_areas(n.as_call_arg(picked.arg), arena, registry, ctx, propagated);
-      }
-      if (picked.kind == SelectedBranch::Kind::kArraySubject) {
-        return kAreasInvalid;
-      }
-      if (picked.value.is_error()) {
-        *propagated = picked.value;
-        return kAreasPropagate;
-      }
-      return 1;
-    }
-    // CHOOSE(index, v1, v2, ...) returns the selected value branch; recurse
-    // into it. A 1-based index outside [1, arity-1] is #VALUE! in Excel.
-    if (strings::case_insensitive_eq(fname, "CHOOSE")) {
-      const SelectedBranch picked = select_choose_branch(n, arena, registry, ctx);
-      if (picked.kind == SelectedBranch::Kind::kArgument) {
-        return count_areas(n.as_call_arg(picked.arg), arena, registry, ctx, propagated);
-      }
-      if (picked.kind == SelectedBranch::Kind::kResult) {
-        *propagated = picked.value;
-        return kAreasPropagate;
-      }
-      return kAreasInvalid;
-    }
-    // INDIRECT resolves its text to at most one rectangle. A union string
-    // such as "A1,B2" is not a reference it can build, so it fails with
-    // #REF! instead of naming two areas; AREAS reports that error rather
-    // than a count.
-    if (strings::case_insensitive_eq(fname, "INDIRECT")) {
-      const Value resolved = eval_node(n, arena, registry, ctx);
-      if (resolved.is_error()) {
-        *propagated = resolved;
-        return kAreasPropagate;
-      }
-      return 1;
-    }
-    // Every other reference-returning call names one rectangle when it
-    // resolves; the resolution error is what AREAS reports otherwise.
-    if (is_reference_call_name(fname)) {
-      std::string_view sheet;
-      Value err = Value::blank();
-      RefArea area{};
-      if (!eval_reference_area(n, arena, registry, ctx.without_area_reads(), &sheet, &area, &err)) {
-        *propagated = err;
-        return kAreasPropagate;
-      }
-      return 1;
-    }
   }
   if (k == parser::NodeKind::IntersectOp) {
     std::string_view sheet;

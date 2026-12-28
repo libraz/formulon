@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "defined_name.h"
@@ -716,6 +717,39 @@ TEST(BuiltinsInfo, WrongArgumentCountIsValue) {
   EvalState state;
   const EvalContext ctx(wb, wb.sheet(0), state);
   for (const char* src : {"=INFO()", "=INFO(\"recalc\",1)"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+}
+
+// A reference argument giving a value answers as that value written or bound to a name does.
+TEST(BuiltinsIsFormula, ValueFromReferenceShapedCallIsValue) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  for (const char* src : {"=ISFORMULA(CHOOSE(1,42))", "=ISFORMULA(IF(TRUE,42))"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+}
+
+TEST(BuiltinsAreas, CallsCountTheReferenceTheyGive) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  const std::pair<const char*, double> counts[] = {
+      {"=AREAS(CHOOSE(2,A1,(C1,D1)))", 2.0},
+      {"=AREAS((A1,INDIRECT(\"B1:B2\")))", 2.0},
+      {"=AREAS((A1,CHOOSE(2,A1,(C1,D1))))", 3.0},
+  };
+  for (const auto& [src, want] : counts) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_number()) << src << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), want) << src;
+  }
+  for (const char* src : {"=AREAS(IF(FALSE,A1))", "=AREAS(IF(FALSE,A1,FALSE))"}) {
     const Value v = EvalWith(src, ctx);
     ASSERT_TRUE(v.is_error()) << src;
     EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;

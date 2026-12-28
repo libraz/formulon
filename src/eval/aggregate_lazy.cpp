@@ -955,6 +955,10 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
     if (v.is_array() && k != parser::NodeKind::ArrayLiteral) {
       return refused(v.as_array_rows(), v.as_array_cols());
     }
+    // A reference argument that failed is given as a literal of its error.
+    if (v.is_error() && k == parser::NodeKind::Literal) {
+      return v;
+    }
     count_value_blanks(v);
   }
   return Value::number(total);

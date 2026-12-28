@@ -1289,7 +1289,7 @@ TEST(BuiltinsWrapcols, ExplicitPadValueIsUsed) {
   EXPECT_EQ(cells[5].as_number(), 0.0);
 }
 
-// A lookup table and a trimmed source that give an error are evaluated once.
+// An argument read as a reference is evaluated once when it gives an error, a value or an array instead.
 TEST(LookupTableEvaluation, AFailingArgumentIsEvaluatedOnce) {
   Workbook wb = Workbook::create();
   CountedResult counted;
@@ -1304,6 +1304,20 @@ TEST(LookupTableEvaluation, AFailingArgumentIsEvaluatedOnce) {
            "=VLOOKUP(1,IF(COUNTED(),\"a\"+1),1,FALSE)",
            "=HLOOKUP(1,IF(COUNTED(),\"a\"+1),1,FALSE)",
            "=TRIMRANGE(IF(COUNTED(),\"a\"+1))",
+           "=CELL(\"address\",IF(COUNTED(),\"a\"+1))",
+           "=CELL(\"address\",IF(COUNTED(),1))",
+           "=SUBTOTAL(9,IF(COUNTED(),\"a\"+1))",
+           "=COUNTIF(IF(COUNTED(),\"a\"+1),1)",
+           "=COUNTBLANK(IF(COUNTED(),\"a\"+1))",
+           "=ROW(IF(COUNTED(),\"a\"+1))",
+           "=AREAS(IF(COUNTED(),\"a\"+1))",
+           "=AREAS(IF(COUNTED(),1))",
+           "=ISFORMULA(IF(COUNTED(),\"a\"+1))",
+           "=ISFORMULA(IF(COUNTED(),1))",
+           "=FORMULATEXT(IF(COUNTED(),\"a\"+1))",
+           "=OFFSET(IF(COUNTED(),\"a\"+1),0,0)",
+           "=N(IF(COUNTED(),\"a\"+1))",
+           "=DSUM(IF(COUNTED(),\"a\"+1),1,A1:A2)",
        }) {
     counted = CountedResult{};
     Arena parse_arena;

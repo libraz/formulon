@@ -726,8 +726,11 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
       }
       continue;
     }
-    // A per-ref position holding a value or an error, not a reference, is read by the impl as written.
+    // A per-ref position holding a value or an error, not a reference, gives the impl a literal of it.
     if (cls == GridArg::kPerRef && !scalar && !v.is_ref()) {
+      if (!constant && !replace(i, v)) {
+        break;
+      }
       continue;
     }
     const std::optional<ErrorCode> rejected = scalar ? lone_value_error(entry.scalar_error, v) : std::nullopt;
@@ -768,16 +771,20 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
     // Every other argument is read once, not once per element.
     for (std::uint32_t i = 0; i < arity; ++i) {
       const parser::AstNode& arg = *args[i];
-      if (lifted[i] != 0U || is_constant_node(arg) || is_omitted_arg(arg)) {
+      if (lifted[i] != 0U || is_omitted_arg(arg)) {
         continue;
       }
-      const Value read = eval_node_ref(arg, arena, registry, ctx);
+      const bool given = arg.kind() == parser::NodeKind::Literal;
+      if (!given && is_constant_node(arg)) {
+        continue;
+      }
+      const Value read = given ? arg.as_literal() : eval_node_ref(arg, arena, registry, ctx);
       // A refused range parameter read as a value array refuses the call before any element is lifted.
       if (param_in_set(entry.value_array_refused, i) && read.is_array()) {
         *result = value_array_refusal(read.as_array_rows(), read.as_array_cols(), rows, cols, arena);
         return nullptr;
       }
-      if (!replace(i, read)) {
+      if (!given && !replace(i, read)) {
         *result = Value::error(ErrorCode::Num);
         return nullptr;
       }

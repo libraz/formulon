@@ -211,9 +211,10 @@ bool resolve_offset_base(const parser::AstNode& raw_arg, Arena& arena, const Fun
   }
   // Anything else (literal, scalar expr, array literal, or a NameRef
   // whose LET binding -- already looked through above -- has no AST or is
-  // scalar-valued) is not a valid reference shape for OFFSET. Excel
-  // returns `#VALUE!`.
-  *out_err = Value::error(ErrorCode::Value);
+  // scalar-valued) is not a valid reference shape for OFFSET: `#VALUE!`,
+  // or the error a failed reference argument was given as.
+  const bool failed = k == parser::NodeKind::Literal && arg.as_literal().is_error();
+  *out_err = failed ? arg.as_literal() : Value::error(ErrorCode::Value);
   return false;
 }
 

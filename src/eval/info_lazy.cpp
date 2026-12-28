@@ -216,7 +216,9 @@ Expected<ReferenceRect, Value> resolve_reference_rect(const parser::AstNode& nod
     rect.left = area.col_first;
     rect.right = area.col_last;
   } else {
-    return Value::error(ErrorCode::Value);
+    // A reference argument that failed is given as a literal of its error.
+    const bool failed = node.kind() == parser::NodeKind::Literal && node.as_literal().is_error();
+    return failed ? node.as_literal() : Value::error(ErrorCode::Value);
   }
   rect.sheet = ctx.sheet_for_qualifier(sheet_name);
   if (rect.sheet == nullptr) {
@@ -316,40 +318,16 @@ Value eval_isformula_lazy(const parser::AstNode& call, Arena& arena, const Funct
   }
   // A name stands for the reference it is bound to (`=LET(c, A1, ISFORMULA(c))`); one standing for a value
   // (`=LET(x, 5, ISFORMULA(x))`) is #VALUE!, as a value argument is.
-  const parser::AstNode& arg = call.as_call_arg(0);
-
-  // Static references and calls that preserve a reference shape share the
-  // range resolver used by ROWS/COLUMNS and CELL. This retains OFFSET and
-  // CHOOSE coordinates instead of flattening their target to a Value.
-  if (arg.kind() == parser::NodeKind::Ref || arg.kind() == parser::NodeKind::RangeOp ||
-      arg.kind() == parser::NodeKind::IntersectOp || is_reference_producer(arg)) {
-    // The cells are read for their formulas, which order nothing and close no cycle: a formula
-    // edit there wakes this reader through the recalc engine's observers instead.
-    auto target = resolve_reference_rect(arg, arena, registry, ctx.without_area_reads());
-    if (target) {
-      const Sheet& sheet = *target.value().sheet;
-      return map_reference_rect(target.value(), arena, [&](std::uint32_t row, std::uint32_t col) {
-        const Cell* cell = formula_cell_at(sheet, row, col);
-        return Value::boolean(((cell != nullptr) && !cell->formula_text.empty()) ||
-                              sheet.data_table_covering(row, col) != nullptr);
-      });
-    }
-    // A reference-shaped call may instead choose a scalar (for example
-    // CHOOSE(1, 42)), which is FALSE, or return an array no reference
-    // produced (TAKE({1,2},1,-1)), which is #VALUE!. Real evaluation errors
-    // still propagate through the existing value path below.
-    if (arg.kind() == parser::NodeKind::Call) {
-      const Value v = eval_node(arg, arena, registry, ctx);
-      if (v.is_error()) {
-        return v;
-      }
-      return v.is_array() ? Value::error(ErrorCode::Value) : Value::boolean(false);
-    }
-    return target.error();
-  }
-
-  // Excel: `ISFORMULA(1)` and `ISFORMULA("A1")` both surface `#VALUE!`.
-  return Value::error(ErrorCode::Value);
+  // A reference argument giving a value or an array is #VALUE! too; one that fails is its error.
+  // The cells are read for their formulas, which order nothing and close no cycle: a formula
+  // edit there wakes this reader through the recalc engine's observers instead.
+  ASSIGN_OR_RETURN(auto target, resolve_reference_rect(call.as_call_arg(0), arena, registry, ctx.without_area_reads()));
+  const Sheet& sheet = *target.sheet;
+  return map_reference_rect(target, arena, [&](std::uint32_t row, std::uint32_t col) {
+    const Cell* cell = formula_cell_at(sheet, row, col);
+    return Value::boolean(((cell != nullptr) && !cell->formula_text.empty()) ||
+                          sheet.data_table_covering(row, col) != nullptr);
+  });
 }
 
 Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
