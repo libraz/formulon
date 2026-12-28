@@ -51,6 +51,7 @@ TEST(FormulonCApiLastError, EachFamilyCallClearsThePreviousError) {
          fm_value_array_destroy(array);
          return rc;
        }},
+      {"notes", [&] { return fm_sheet_get_comment_count(h, 0, &count); }},
       {"pivot_data_field", [&] { return fm_sheet_get_pivot_data_field_count(h, 0, pivot, &count); }},
       {"pivot_filter", [&] { return fm_sheet_get_pivot_filter_count(h, 0, pivot, &count); }},
       {"pivot_table", [&] { return fm_sheet_get_pivot_name(h, 0, pivot, &text); }},
@@ -59,7 +60,6 @@ TEST(FormulonCApiLastError, EachFamilyCallClearsThePreviousError) {
       {"recalc", [&] { return fm_sheet_get_circular_reference_count(h, 0, &count); }},
       {"sheet_geometry", [&] { return fm_sheet_get_row_height_pt(h, 0, 0U, &pt); }},
       {"sheet_layout", [&] { return fm_sheet_get_cell_xf_indices(h, 0, &a1, xfs, 1U, &count); }},
-      {"sheets_ui", [&] { return fm_sheet_get_comment_count(h, 0, &count); }},
       {"sparklines", [&] { return fm_sheet_get_sparkline_group_count(h, 0, &count); }},
   };
   for (const ResetCase& c : cases) {
