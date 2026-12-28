@@ -22,6 +22,17 @@ using namespace pivot_cache_bridge_detail;
 using cache_records::CellKind;
 using cache_records::RecordCell;
 
+/// The indices of `cache`'s database fields, the ones a record holds a cell for.
+std::vector<std::size_t> DatabaseFieldPositions(const pivot::PivotCache& cache) {
+  std::vector<std::size_t> positions;
+  for (std::size_t i = 0; i < cache.fields().size(); ++i) {
+    if (cache.fields()[i].is_database_field) {
+      positions.push_back(i);
+    }
+  }
+  return positions;
+}
+
 bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheRecord& record, std::size_t pos,
                      CellKind kind, bool as_date, bool date1904, RecordCell* out) {
   const Value& v = record.cells[pos];
@@ -150,12 +161,7 @@ namespace pivot_cache_bridge_detail {
 Expected<void, Error> ReadRecords(const cache_records::PivotCacheRecordsDoc& doc, pivot::PivotCache& cache,
                                   bool date1904) {
   const std::size_t field_count = cache.fields().size();
-  std::vector<std::size_t> db_positions;
-  for (std::size_t i = 0; i < field_count; ++i) {
-    if (cache.fields()[i].is_database_field) {
-      db_positions.push_back(i);
-    }
-  }
+  const std::vector<std::size_t> db_positions = DatabaseFieldPositions(cache);
   ResourceBudget slots(kMaxPivotCacheRecordCells, "pivot_cache_record_cells");
   std::vector<pivot::PivotCacheRecord>& records = cache.mutable_records();
   for (const std::vector<RecordCell>& row : doc.rows) {
@@ -223,12 +229,7 @@ Expected<std::vector<std::uint8_t>, Error> WriteRecords(const pivot::PivotCache&
   if (!kinds) {
     return Unmeasured("record cells of a field without shared items holding blanks or more than one value type");
   }
-  std::vector<std::size_t> db_positions;
-  for (std::size_t i = 0; i < cache.fields().size(); ++i) {
-    if (cache.fields()[i].is_database_field) {
-      db_positions.push_back(i);
-    }
-  }
+  const std::vector<std::size_t> db_positions = DatabaseFieldPositions(cache);
   if (db_positions.size() != kinds.value().size()) {
     return NotWritable();
   }
@@ -249,8 +250,7 @@ Expected<std::vector<std::uint8_t>, Error> WriteRecords(const pivot::PivotCache&
     std::vector<RecordCell> row(db_positions.size());
     for (std::size_t j = 0; j < db_positions.size(); ++j) {
       const std::size_t pos = db_positions[j];
-      const PivotCacheFieldWritePlan* field_plan =
-          plan != nullptr && pos < plan->fields.size() ? &plan->fields[pos] : nullptr;
+      const PivotCacheFieldWritePlan* field_plan = field_write_plan(plan, pos);
       // A derived field's cell indexes the shared item of its value.
       if (field_plan != nullptr && field_plan->derived) {
         if (kinds.value()[j] != CellKind::kSharedIndex || r >= field_plan->record_index.size()) {

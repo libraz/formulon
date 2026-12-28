@@ -18,6 +18,7 @@
 #ifndef FORMULON_IO_PIVOT_CACHE_WRITER_H_
 #define FORMULON_IO_PIVOT_CACHE_WRITER_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -72,6 +73,11 @@ struct PivotCacheWritePlan {
   /// The workbook's date system, for every `<d>` and `minDate` / `maxDate`.
   bool date1904 = false;
 };
+
+/// The plan of cache field `i`; null without a plan or past its fields.
+inline const PivotCacheFieldWritePlan* field_write_plan(const PivotCacheWritePlan* plan, std::size_t i) {
+  return plan != nullptr && i < plan->fields.size() ? &plan->fields[i] : nullptr;
+}
 
 /// Builds the plan for `cache`; `tables` are the pivot tables drawing on it.
 ///

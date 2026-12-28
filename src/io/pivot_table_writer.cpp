@@ -632,8 +632,7 @@ std::string write_pivot_table_definition(const pivot::PivotTable& table, std::op
     for (const pivot::PivotDataField& df : table.data_fields()) {
       used_as_data = used_as_data || df.field_index == i;
     }
-    const PivotCacheFieldWritePlan* field_plan =
-        plan != nullptr && i < plan->fields.size() ? &plan->fields[i] : nullptr;
+    const PivotCacheFieldWritePlan* field_plan = field_write_plan(plan, i);
     // A re-emitted filter leaves the field's `measureFilter` as it was read.
     const bool measure_filter =
         std::any_of(table.active_filters().begin(), table.active_filters().end(), [&](const pivot::PivotFilter& f) {

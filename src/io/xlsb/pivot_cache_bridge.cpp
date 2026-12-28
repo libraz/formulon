@@ -1115,8 +1115,7 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
   doc.record_count = static_cast<std::uint32_t>(cache.record_count_to_save());
   for (std::size_t i = 0; i < cache.fields().size(); ++i) {
     pcd::Field field;
-    const PivotCacheFieldWritePlan* field_plan =
-        plan != nullptr && i < plan->fields.size() ? &plan->fields[i] : nullptr;
+    const PivotCacheFieldWritePlan* field_plan = field_write_plan(plan, i);
     RETURN_IF_ERROR(WriteField(cache.fields()[i], field_plan, slot(formulas.fields, i), cache, date1904, host, &field));
     doc.fields.push_back(std::move(field));
   }

@@ -665,8 +665,7 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
 
   std::size_t field_index = 0;
   for (const pivot::PivotCacheField& field : cache.fields()) {
-    const PivotCacheFieldWritePlan* field_plan =
-        plan != nullptr && field_index < plan->fields.size() ? &plan->fields[field_index] : nullptr;
+    const PivotCacheFieldWritePlan* field_plan = field_write_plan(plan, field_index);
     const PivotCacheFieldWritePlan* derived = field_plan != nullptr && field_plan->derived ? field_plan : nullptr;
     ++field_index;
     out.append("<cacheField");

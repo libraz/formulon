@@ -984,8 +984,7 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
   }
   doc.fields.resize(table.fields().size());
   for (std::size_t i = 0; i < table.fields().size(); ++i) {
-    const PivotCacheFieldWritePlan* field_plan =
-        plan != nullptr && i < plan->fields.size() ? &plan->fields[i] : nullptr;
+    const PivotCacheFieldWritePlan* field_plan = field_write_plan(plan, i);
     if (!WriteField(table, i, host, field_plan, doc.fields[i])) {
       return false;
     }

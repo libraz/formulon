@@ -82,8 +82,7 @@ bool IsMissingItem(const pivot::PivotCache& cache, std::uint32_t field_index, co
 PositionMap BuildPositions(const pivot::PivotTable& table, const pivot::PivotCache& cache,
                            const PivotCacheWritePlan* plan, std::uint32_t field_index) {
   const pivot::PivotField& field = table.fields()[field_index];
-  const PivotCacheFieldWritePlan* fp =
-      plan != nullptr && field_index < plan->fields.size() ? &plan->fields[field_index] : nullptr;
+  const PivotCacheFieldWritePlan* fp = field_write_plan(plan, field_index);
   const bool derived = fp != nullptr && fp->derived;
   std::vector<bool> by_position;
   const std::vector<pivot::PivotItem> items = detail::BoundItems(field, fp, &by_position);
