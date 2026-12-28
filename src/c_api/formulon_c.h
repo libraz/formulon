@@ -7241,12 +7241,13 @@ typedef struct {
   /** 1 when the XML states `orientation`; 0 means no orientation is stated. */
   int32_t has_orientation;
   /** The page orientation, an `fm_page_orientation_t`; meaningful only when `has_orientation` is 1, otherwise the sheet
-   *  prints portrait, as does the file value `default`. */
+   *  prints portrait, as does the file value `default`. A chartsheet with no `<pageSetup>` reads landscape. */
   int32_t orientation;
   /** 1 when the XML states `paper_size`; 0 means it reads a default. */
   int32_t has_paper_size;
   /** The OOXML paperSize code, 1 (Letter) when the attribute is absent; an open set, so unknown codes round-trip. A
-   *  sheet with no `<pageSetup>` reads 1 but prints on its locale's paper, which `fm_pagination_get_paper` reports. The
+   *  worksheet with no `<pageSetup>` reads 1 but prints on its locale's paper, which `fm_pagination_get_paper` reports;
+   *  a chartsheet stating no paper reads its locale's paper. The
    *  engine lays out the eight it knows: 1 Letter, 5 Legal, 8 A3, 9 A4, 11 A5, 12 B4 (JIS), 13 B5 (JIS), 70 A6. */
   uint32_t paper_size;
   /** `1` when the XML states `scale_pct`; `0` means it reads a default. */

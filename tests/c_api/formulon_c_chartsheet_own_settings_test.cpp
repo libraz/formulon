@@ -610,6 +610,47 @@ TEST(FormulonCApiChartsheetOwnSettings, PrefixedFragmentsApplyAsExcelsSpellingDo
   EXPECT_EQ(setup.orientation, FM_PAGE_ORIENTATION_LANDSCAPE);
 }
 
+// A chartsheet without `<pageSetup>` prints landscape on its locale's paper, and one stating only its orientation
+// prints on its locale's paper too; a stated paper reads as stated. The orientation-only twin is xlsx alone: its
+// BrtCsPageSetup stores paper 1, which reads as stated.
+TEST(FormulonCApiChartsheetOwnSettings, PageSetupReadsWhatAChartsheetPrintsOn) {
+  struct Case {
+    const char* twin;
+    bool xlsb;
+    int32_t orientation;
+    uint32_t ja_paper;
+    uint32_t en_paper;
+  };
+  const Case cases[] = {
+      {"cs_control", true, FM_PAGE_ORIENTATION_LANDSCAPE, 9U, 1U},
+      {"cs_page_setup_orientation_only", false, FM_PAGE_ORIENTATION_LANDSCAPE, 9U, 1U},
+      {"cs_page_setup_landscape_a4", true, FM_PAGE_ORIENTATION_LANDSCAPE, 9U, 9U},
+      {"cs_page_setup_legal", true, FM_PAGE_ORIENTATION_PORTRAIT, 5U, 5U},
+  };
+  for (const char* ext : kExts) {
+    for (const Case& c : cases) {
+      if (!c.xlsb && std::strcmp(ext, "xlsb") == 0) {
+        continue;
+      }
+      SCOPED_TRACE(std::string(c.twin) + "." + ext);
+      WorkbookGuard wb;
+      Load(c.twin, ext, &wb);
+      ASSERT_NE(wb.handle, nullptr);
+      ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ja_JP"), 0) << fm_get_last_error_message();
+      fm_page_setup_t setup = FM_STRUCT_INIT(fm_page_setup_t);
+      ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, kChartsheet, &setup), 0);
+      EXPECT_EQ(setup.orientation, c.orientation);
+      EXPECT_EQ(setup.paper_size, c.ja_paper);
+      ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-en_US"), 0) << fm_get_last_error_message();
+      ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, kChartsheet, &setup), 0);
+      EXPECT_EQ(setup.paper_size, c.en_paper);
+      // The worksheet beside it keeps reading Letter when it states no paper.
+      ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &setup), 0);
+      EXPECT_EQ(setup.paper_size, 1U);
+    }
+  }
+}
+
 TEST(FormulonCApiChartsheetOwnSettings, SheetPrRefusesWhatAChartsheetDoesNotStore) {
   WorkbookGuard wb;
   Load("cs_code_name", "xlsx", &wb);

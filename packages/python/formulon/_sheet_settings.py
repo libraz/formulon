@@ -591,10 +591,12 @@ class PageSetup:
     part of one page-setup decision.
     """
 
-    #: The page orientation; ``None`` when the sheet states none (Excel prints portrait).
+    #: The page orientation; ``None`` when the sheet states none (Excel prints portrait, or landscape for a chartsheet
+    #: with no ``<pageSetup>``).
     orientation: Optional[PageOrientation]
     #: The OOXML paperSize code, 1 (Letter) when the attribute is absent; an open set, so unknown codes round-trip. A
-    #: sheet with no ``<pageSetup>`` reads 1 but prints on its locale's paper, which ``Pagination.paper`` reports.
+    #: worksheet with no ``<pageSetup>`` reads 1 but prints on its locale's paper, which ``Pagination.paper`` reports;
+    #: a chartsheet stating no paper reads its locale's paper.
     paper_size: int
     #: The print scale as a percentage, 10 to 400; 100 when the attribute is absent.
     scale_pct: int

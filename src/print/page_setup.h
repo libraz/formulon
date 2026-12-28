@@ -61,6 +61,9 @@ PaperDimensions resolve_paper_dimensions(std::uint32_t paper_size) noexcept;
 /// or the profile locale's paper when the sheet has no `<pageSetup>`.
 std::uint32_t sheet_paper_size(const SheetPrintSettings& settings, const ExcelProfile& profile) noexcept;
 
+/// The `paperSize` code of the profile locale's paper, which a chartsheet whose page setup states no paper prints on.
+std::uint32_t locale_paper_size(const ExcelProfile& profile) noexcept;
+
 /// Computes the printable body area for a page.
 ///
 /// Takes the paper dimensions for `setup.paper_size`, swaps width and

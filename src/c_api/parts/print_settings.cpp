@@ -1021,6 +1021,15 @@ extern "C" fm_status_t fm_sheet_get_page_setup(const fm_workbook_t* wb, size_t s
     };
     read_engaged(root, attrs, std::size(attrs));
   }
+  // A chartsheet without `<pageSetup>` prints landscape, and one stating no paper prints on its locale's paper.
+  if (wb->workbook().sheet(sheet_index).kind() == formulon::SheetKind::kChartsheet) {
+    if (print.page_setup_xml.empty()) {
+      out->orientation = FM_PAGE_ORIENTATION_LANDSCAPE;
+    }
+    if (out->has_paper_size == 0) {
+      out->paper_size = formulon::print::locale_paper_size(wb->workbook().excel_profile());
+    }
+  }
   pugi::xml_document sheet_pr_doc;
   if (load_fragment(sheet_pr_doc, print.sheet_pr_xml)) {
     const pugi::xml_node page_setup_pr = sheet_pr_doc.first_child().child("pageSetUpPr");

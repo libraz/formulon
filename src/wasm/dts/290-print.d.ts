@@ -113,10 +113,12 @@ export type PageSetupPatch = Patch<PageSetupInput, 'orientation'>;
  * in force; the `*Stated` flags say whether the XML declares it, which is
  * the only way to tell `scale="100"` from an absent attribute. */
 export interface PageSetup {
-  /** The page orientation (portrait or landscape); `null` when the sheet states none (Excel prints portrait). */
+  /** The page orientation (portrait or landscape); `null` when the sheet states none (Excel prints portrait, or
+   *  landscape for a chartsheet with no `<pageSetup>`). */
   readonly orientation: PageOrientation | null;
   /** The OOXML paperSize code, 1 (Letter) when the attribute is absent; an open set, so unknown codes round-trip. A
-   *  sheet with no `<pageSetup>` reads 1 but prints on its locale's paper, which `Pagination.paper` reports. */
+   *  worksheet with no `<pageSetup>` reads 1 but prints on its locale's paper, which `Pagination.paper` reports; a
+   *  chartsheet stating no paper reads its locale's paper. */
   readonly paperSize: number;
   /** The print scale as a percentage, 10 to 400; 100 when the attribute is absent. */
   readonly scalePct: number;

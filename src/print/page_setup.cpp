@@ -114,7 +114,11 @@ bool is_known_paper_size(std::uint32_t paper_size) noexcept {
 }
 
 std::uint32_t sheet_paper_size(const SheetPrintSettings& settings, const ExcelProfile& profile) noexcept {
-  return settings.page_setup_xml.empty() ? locale_facts(profile).default_paper_size : settings.page_setup.paper_size;
+  return settings.page_setup_xml.empty() ? locale_paper_size(profile) : settings.page_setup.paper_size;
+}
+
+std::uint32_t locale_paper_size(const ExcelProfile& profile) noexcept {
+  return locale_facts(profile).default_paper_size;
 }
 
 PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& margins, ExcelHost host) noexcept {
