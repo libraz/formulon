@@ -212,6 +212,7 @@ bool CalleePrintsBare(const AstNode& callee) {
   switch (callee.kind()) {
     case NodeKind::Lambda:
     case NodeKind::LambdaCall:
+    case NodeKind::LetBinding:
     case NodeKind::UnionOp:  // prints its own parentheses
       return true;
     case NodeKind::Call:

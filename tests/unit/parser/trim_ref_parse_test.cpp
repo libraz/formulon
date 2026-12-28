@@ -649,6 +649,17 @@ TEST(FunctionValueParse, CallOfAComputedFunctionValueParsesAndPrintsBack) {
   }
 }
 
+TEST(FunctionValueParse, CallOfALetPrintsTheLetBare) {
+  const char* text = "=LET(f,LAMBDA(x,x+1),f)(1)";
+  Arena arena;
+  const AstNode* root = ParseOk(arena, text);
+  ASSERT_NE(root, nullptr);
+  ASSERT_EQ(root->kind(), NodeKind::LambdaCall);
+  EXPECT_EQ(root->as_lambda_call_callee().kind(), NodeKind::LetBinding);
+  EXPECT_EQ(root->as_lambda_call_callee().paren_depth(), 0U);
+  EXPECT_EQ("=" + format_formula(*root), text);
+}
+
 TEST(FunctionValueParse, StorageFormSpellsListedNamesWithTheValuePrefix) {
   Arena arena;
   const AstNode* root = ParseOk(arena, "=LET(f,abs,f(-2))+TYPE(Rate)");
