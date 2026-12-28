@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -21,36 +22,29 @@ namespace formulon::cf {
 /// is not a decimal literal (Excel stores a reference, a name or an expression there and evaluates it).
 bool cfvo_holds_formula(const CfValueObject& v);
 
+/// The callback of `for_each_rule_formula`; `ctx` is the pointer passed to the walk.
+using RuleFormulaVisit = void (*)(void* ctx, std::string& text);
+
 /// Calls `visit` with each non-empty formula text `rule` holds: `formula1`, `formula2`, then every threshold that
-/// holds a formula (colour scale, data bar min and max, icon set floor and thresholds). `Rule` is `CFRule` or
-/// `const CFRule`, so `visit` may rewrite the text in place.
+/// holds a formula (colour scale, data bar min and max, icon set floor and thresholds). `visit` may rewrite the text
+/// in place.
+void for_each_rule_formula(CFRule& rule, RuleFormulaVisit visit, void* ctx);
+
+/// The walk above for a callable `visit(text)`. `Rule` is `CFRule` or `const CFRule`; a const rule's texts reach
+/// `visit` as `const std::string&` and are never written.
 template <typename Rule, typename Visit>
 void for_each_rule_formula(Rule& rule, Visit&& visit) {
-  for (auto* text : {&rule.formula1, &rule.formula2}) {
-    if (text->has_value() && !(*text)->empty()) {
-      visit(**text);
-    }
-  }
-  const auto threshold = [&visit](auto& value) {
-    if (cfvo_holds_formula(value) && !value.value.empty()) {
-      visit(value.value);
-    }
-  };
-  if (rule.color_scale.has_value()) {
-    for (auto& value : rule.color_scale->thresholds) {
-      threshold(value);
-    }
-  }
-  if (rule.data_bar.has_value()) {
-    threshold(rule.data_bar->min);
-    threshold(rule.data_bar->max);
-  }
-  if (rule.icon_set.has_value()) {
-    threshold(rule.icon_set->floor);
-    for (auto& value : rule.icon_set->thresholds) {
-      threshold(value);
-    }
-  }
+  for_each_rule_formula(
+      const_cast<CFRule&>(rule),
+      [](void* self, std::string& text) {
+        if constexpr (std::is_const_v<Rule>) {
+          (*static_cast<std::remove_reference_t<Visit>*>(self))(static_cast<const std::string&>(text));
+        } else {
+          (*static_cast<std::remove_reference_t<Visit>*>(self))(text);
+        }
+      },
+      // A const callable is only ever called, never written through.
+      const_cast<void*>(static_cast<const void*>(&visit)));
 }
 
 /// True when `rule` is stored only in the x14 extension: it draws an x14-only

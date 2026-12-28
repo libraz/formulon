@@ -62,6 +62,34 @@ bool cfvo_holds_formula(const CfValueObject& v) {
          !v.value.empty() && !parse_double_exact(v.value, &literal);
 }
 
+void for_each_rule_formula(CFRule& rule, RuleFormulaVisit visit, void* ctx) {
+  for (std::optional<std::string>* text : {&rule.formula1, &rule.formula2}) {
+    if (text->has_value() && !(*text)->empty()) {
+      visit(ctx, **text);
+    }
+  }
+  const auto threshold = [visit, ctx](CfValueObject& value) {
+    if (cfvo_holds_formula(value) && !value.value.empty()) {
+      visit(ctx, value.value);
+    }
+  };
+  if (rule.color_scale.has_value()) {
+    for (CfValueObject& value : rule.color_scale->thresholds) {
+      threshold(value);
+    }
+  }
+  if (rule.data_bar.has_value()) {
+    threshold(rule.data_bar->min);
+    threshold(rule.data_bar->max);
+  }
+  if (rule.icon_set.has_value()) {
+    threshold(rule.icon_set->floor);
+    for (CfValueObject& value : rule.icon_set->thresholds) {
+      threshold(value);
+    }
+  }
+}
+
 bool rule_is_x14_only(const CFRule& rule, std::string_view own_sheet, const std::vector<std::string>* sheet_list) {
   if (rule.icon_set.has_value() && is_x14_icon_set(rule.icon_set->name)) {
     return true;
