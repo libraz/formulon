@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -62,34 +63,39 @@ inline Expected<void, Error> load_relationship_document(const ZipReader& zip, st
   return Expected<void, Error>::Ok();
 }
 
+/// The callback of `visit_relationship_nodes`; `ctx` is the pointer passed to the walk.
+using RelationshipVisit = Expected<void, Error> (*)(void* ctx, const pugi::xml_node& rel);
+
 /// Visits validated `<Relationship>` children in document order. The
 /// document is validated by `load_relationship_document` before it reaches
 /// this overload; a callback error short-circuits the walk.
+Expected<void, Error> visit_relationship_nodes(const pugi::xml_document& doc, RelationshipVisit visit, void* ctx);
+
+/// Loads and validates `rels_path`, then visits its relationship children;
+/// a failed status short-circuits the walk.
+Expected<void, Error> visit_relationship_nodes(const ZipReader& zip, std::string_view rels_path, std::string_view label,
+                                               std::string_view context, RelationshipVisit visit, void* ctx);
+
+/// The `RelationshipVisit` that calls the callable of type `Fn` at `ctx`.
 template <typename Fn>
-Expected<void, Error> visit_relationship_nodes(const pugi::xml_document& doc, Fn&& fn) {
-  const pugi::xml_node root = relationship_root(doc);
-  const bool legacy_root = is_legacy_relationships_root(root);
-  for (const pugi::xml_node rel : root.children()) {
-    if (!is_relationship_element(rel, legacy_root)) {
-      continue;
-    }
-    auto status = fn(rel);
-    if (!status) {
-      return std::move(status.error());
-    }
-  }
-  return Expected<void, Error>::Ok();
+Expected<void, Error> CallRelationshipVisit(void* ctx, const pugi::xml_node& rel) {
+  return (*static_cast<Fn*>(ctx))(rel);
 }
 
-/// Loads and validates `rels_path`, then visits its relationship children.
-/// The callback's return type must be `Expected<void, Error>` (or implicitly
-/// convertible); a failed status short-circuits the walk.
+/// The document walk above for a callable `fn(rel)`.
+template <typename Fn>
+Expected<void, Error> visit_relationship_nodes(const pugi::xml_document& doc, Fn&& fn) {
+  return visit_relationship_nodes(doc, &CallRelationshipVisit<std::remove_reference_t<Fn>>,
+                                  const_cast<void*>(static_cast<const void*>(&fn)));
+}
+
+/// The package walk above for a callable `fn(rel)`. The callback's return type
+/// must be `Expected<void, Error>` (or implicitly convertible).
 template <typename Fn>
 Expected<void, Error> visit_relationship_nodes(const ZipReader& zip, std::string_view rels_path, std::string_view label,
                                                std::string_view context, Fn&& fn) {
-  pugi::xml_document doc;
-  RETURN_IF_ERROR(load_relationship_document(zip, rels_path, label, context, &doc));
-  return visit_relationship_nodes(doc, std::forward<Fn>(fn));
+  return visit_relationship_nodes(zip, rels_path, label, context, &CallRelationshipVisit<std::remove_reference_t<Fn>>,
+                                  const_cast<void*>(static_cast<const void*>(&fn)));
 }
 
 /// `visit_relationship_nodes` for the OOXML reader, which is the common
