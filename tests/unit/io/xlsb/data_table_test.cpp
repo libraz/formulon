@@ -313,6 +313,38 @@ TEST(XlsbDataTable, AnXlsxTableSurvivesAnXlsbSave) {
   EXPECT_EQ(back.sheet(0).cell_at(4, 1)->cached_value.as_number(), 30.0);
 }
 
+TEST(XlsbDataTable, ATableRecordThatDoesNotDecodeIsCountedAsSkipped) {
+  namespace rts = reader_test_support;
+  std::vector<std::uint8_t> body;
+  rts::AppendRecord(body, 129, {});  // BrtBeginSheet
+  rts::AppendRecord(body, 145, {});  // BrtBeginSheetData
+  std::vector<std::uint8_t> row;
+  rts::AppendU32(row, 0);
+  rts::AppendRecord(body, 0, row);  // BrtRowHdr
+  std::vector<std::uint8_t> table;
+  // A1:A2 starts on row 1, which leaves no room for the input values.
+  for (const std::uint32_t v : {0U, 1U, 0U, 0U, 0U, 1U, 0xFFFFFFFFU, 0xFFFFFFFFU}) {
+    rts::AppendU32(table, v);
+  }
+  rts::AppendU8(table, 0);
+  rts::AppendRecord(body, 428, table);  // BrtTable
+  rts::AppendRecord(body, 146, {});     // BrtEndSheetData
+  rts::AppendRecord(body, 130, {});     // BrtEndSheet
+
+  std::vector<rts::PartFile> parts;
+  parts.push_back({"[Content_Types].xml", rts::StringToBytes(rts::ContentTypesXml())});
+  parts.push_back({"_rels/.rels", rts::StringToBytes(rts::PackageRelsXml())});
+  parts.push_back({"xl/_rels/workbook.bin.rels", rts::StringToBytes(rts::WorkbookRelsXml())});
+  parts.push_back({"xl/workbook.bin", rts::WorkbookBin()});
+  parts.push_back({"xl/worksheets/sheet1.bin", body});
+  parts.push_back({"xl/worksheets/sheet2.bin", rts::SheetBinReal(0.0)});
+  const std::vector<std::uint8_t> archive = rts::BuildZip(parts);
+  auto read = read_xlsb(SpanOf(archive));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message << " | " << read.error().context;
+  EXPECT_TRUE(read.value().workbook.sheet(0).data_tables().empty());
+  EXPECT_EQ(read.value().skipped_feature_count, 1U);
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

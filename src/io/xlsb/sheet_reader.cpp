@@ -933,7 +933,13 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
     case XlsbRecordType::BrtTable: {
       DataTable table;
       if (!DecodeDataTableRecord(rec.payload, &table)) {
-        return ResolveUnmodelledRecord(state, type, framed, framed_size);
+        // Counted as the .xlsx reader counts a data table it cannot adopt.
+        ++state.skipped_features;
+        StructuredLog("xlsb.reader.skipped")
+            .field("kind", std::string_view("data_table"))
+            .field("row", static_cast<std::int64_t>(state.current_row))
+            .warn();
+        return RecordDisposition::kAccounted;
       }
       // TABLECELL: the anchor's plain value record follows and carries its cached result.
       wb.sheet(sheet_index).mutable_data_tables().push_back(table);

@@ -104,8 +104,8 @@ struct XlsbReadResult {
   std::uint32_t dropped_record_count = 0;
   /// Content dropped on load in the sense of `ReadDiagnostics::skipped_feature_count`:
   /// one per table column whose header dxf or header cell style was dropped,
-  /// one per sparkline group, protected range, sheet view and default-format
-  /// record that did not decode.
+  /// one per sparkline group, protected range, sheet view, default-format and
+  /// data-table record that did not decode.
   std::uint32_t skipped_feature_count = 0;
 };
 
