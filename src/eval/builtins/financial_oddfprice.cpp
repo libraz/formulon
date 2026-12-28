@@ -31,7 +31,7 @@ namespace {
 // the 29th and 30th, otherwise 0 (plain day, clamped to short months).
 unsigned eom_code(double serial, bool date1904) noexcept {
   const date_time::YMD d = date_time::ymd_from_serial(serial, date1904);
-  if (d.d == date_time::workbook_days_in_month(d.y, d.m)) {
+  if (d.d == date_time::days_in_month(d.y, d.m)) {
     return 1u;
   }
   return d.d >= 29u ? d.d : 0u;

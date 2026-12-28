@@ -103,9 +103,9 @@ TEST(CivilTimeValid, RejectsTimeFieldsOutsideTheirRange) {
   EXPECT_FALSE(civil_time_valid(2024, 1, 1, 0, 0, -1));
 }
 
-// The financial 30/360 count written out, with February 1900 as the 29-day month of the 1900 date system.
+// The financial 30/360 count written out, with February 1900 ending on the 28th.
 inline bool old_is_feb_end(const YMD& d) noexcept {
-  return d.m == 2u && d.d == (d.y == 1900 ? 29u : days_in_month(d.y, 2u));
+  return d.m == 2u && d.d == days_in_month(d.y, 2u);
 }
 
 inline double old_days_30_360(double start, double end, int mode, bool us, bool date1904) noexcept {

@@ -87,7 +87,7 @@ double accrint_periods(double issue, double first_interest, double settlement, i
                        bool calc_method, bool date1904) noexcept {
   const int months = 12 / frequency;
   const date_time::YMD anchor = date_time::ymd_from_serial(first_interest, date1904);
-  const bool month_end = anchor.d == date_time::workbook_days_in_month(anchor.y, anchor.m);
+  const bool month_end = anchor.d == date_time::days_in_month(anchor.y, anchor.m);
   double pcd = 0.0;
   if (settlement > first_interest && calc_method) {
     double current = first_interest;

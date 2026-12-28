@@ -553,15 +553,18 @@ TEST(DateTimeNetworkdays, ATimeOnTheLastCalendarDayIsThatDay) {
   ExpectError("=NETWORKDAYS(1,2958466)", ErrorCode::Num);
 }
 
-TEST(DateTimeFebruary1900, HasTwentyNineDays) {
-  ExpectNumber("=EOMONTH(32,0)", 60.0);
-  ExpectNumber("=EOMONTH(61,-1)", 60.0);
-  ExpectNumber("=EDATE(31,1)", 60.0);
+TEST(DateTimeFebruary1900, EndsOnThe28thExceptInDays360AndDatedif) {
+  ExpectNumber("=EOMONTH(32,0)", 59.0);
+  ExpectNumber("=EOMONTH(1,1)", 59.0);
+  ExpectNumber("=EOMONTH(61,-1)", 59.0);
+  ExpectNumber("=EDATE(31,1)", 59.0);
   ExpectNumber("=EDATE(60,12)", 425.0);
-  // Both 30/360 counts agree with DAYS360 across the month's end.
+  ExpectNumber("=COUPPCD(DATE(1900,3,10),DATE(1901,8,31),2)", 59.0);
+  ExpectNumber("=COUPNCD(DATE(1900,2,1),DATE(1901,8,31),2)", 59.0);
+  // The 28th counts as day 30 and serial 60 as day 29.
+  ExpectNumber("=YEARFRAC(59,60)*360", -1.0);
+  ExpectNumber("=YEARFRAC(60,61)*360", 2.0);
   ExpectNumber("=DAYS360(59,60)", 1.0);
-  ExpectNumber("=YEARFRAC(59,60,0)*360", 1.0);
-  ExpectNumber("=YEARFRAC(60,61,0)*360", 1.0);
 }
 
 TEST(DateTimeSerialZero, EomonthAndEdate) {

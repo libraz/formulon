@@ -33,7 +33,7 @@ bool compute_coupon_dates(double settlement, double maturity, int frequency, int
   // month's last day as needed. A month-end maturity anchors every coupon
   // date at its own month end.
   const date_time::YMD mat = date_time::ymd_from_serial(m, date1904);
-  const unsigned anchor_day = mat.d == date_time::workbook_days_in_month(mat.y, mat.m) ? 31u : mat.d;
+  const unsigned anchor_day = mat.d == date_time::days_in_month(mat.y, mat.m) ? 31u : mat.d;
   const int step_months = 12 / frequency;
 
   // Walk backwards from maturity in `step_months` increments until

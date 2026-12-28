@@ -47,9 +47,9 @@ namespace {
 
 // The calendar builtins below read their date arguments through
 // `coerce_bounded_date_arg`, which rejects serials outside the workbook's
-// date range as `#NUM!`. `workbook_days_in_month` (from `utils/date_time.h`) returns
-// the last valid day-of-month for a (year, month) pair in the workbook's
-// calendar; EDATE / EOMONTH use it to clamp the day after a month shift.
+// date range as `#NUM!`. DAYS360 and DATEDIF count months with
+// `workbook_days_in_month`; EDATE / EOMONTH clamp the day after a month shift
+// to `days_in_month`.
 using date_time::kSecondsPerDay;
 using date_time::workbook_days_in_month;
 
@@ -429,7 +429,7 @@ struct MonthFields {
 MonthFields shift_month_fields(const date_time::YMD& base, long long months) noexcept {
   MonthFields out{base.y, base.m, base.d, 0u};
   date_time::shift_year_month(out.y, out.m, static_cast<std::int64_t>(months));
-  out.eom_d = workbook_days_in_month(out.y, out.m);
+  out.eom_d = date_time::days_in_month(out.y, out.m);
   out.d = base.d > out.eom_d ? out.eom_d : base.d;
   return out;
 }
