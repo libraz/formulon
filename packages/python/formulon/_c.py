@@ -140,6 +140,21 @@ def _argument_message(path: str, constraint: str) -> str:
     return " ".join(part for part in (_call_label(), path, constraint) if part)
 
 
+def _member_context(path: str, value: object) -> str:
+    """The context naming the member at ``path``: caller text is quoted verbatim, a number is bare, ``""`` is
+    ``<path>=``."""
+    if isinstance(value, str):
+        return f'{path}="{value}"' if value else f"{path}="
+    return f"{path}={int(value)}"
+
+
+def _non_finite_text(value: float) -> str:
+    """A NaN or infinite ``value`` as every binding spells it: ``NaN``, ``Infinity`` or ``-Infinity``."""
+    if math.isnan(value):
+        return "NaN"
+    return "Infinity" if value > 0 else "-Infinity"
+
+
 def _refuse_none_keys(
     patch: Mapping[str, Any],
     clearable: Sequence[str] = (),

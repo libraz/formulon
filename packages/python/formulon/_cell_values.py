@@ -13,7 +13,7 @@ import struct
 from typing import Any, Optional, Sequence, Tuple
 
 from . import _structs as S
-from ._c import FormulonError, ValueKind, _argument_message, _sint, _uint, fm_value_t_size
+from ._c import FormulonError, ValueKind, _argument_message, _non_finite_text, _sint, _uint, fm_value_t_size
 from ._cell_records import RangeCell
 from ._marshal import _ArgScope
 from ._scalar_inputs import date_serial
@@ -67,7 +67,11 @@ def _cell_input(value: Any, path: str = "value") -> Tuple[str, Tuple[Any, ...]]:
         except OverflowError as exc:
             raise ValueError(_argument_message(path, "is too large")) from exc
         if not math.isfinite(number):
-            raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(path, "must be finite"), "")
+            raise FormulonError(
+                StatusCode.INVALID_ARGUMENT,
+                _argument_message(path, "must be finite"),
+                f"{path}={_non_finite_text(number)}",
+            )
         return "set_number", (number,)
     if isinstance(value, str):
         return ("set_formula" if value.startswith("=") else "set_text"), (value,)

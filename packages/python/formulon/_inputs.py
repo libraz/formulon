@@ -12,7 +12,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Any, Dict, Optional, Tuple
 
-from ._c import _argument_message, _require_record
+from ._c import FormulonError, _argument_message, _member_context, _require_record
 from ._scalar_inputs import (  # noqa: F401 -- re-exported: the facade and the handle modules import them from here
     _invalid,
     civil_datetime,
@@ -22,6 +22,7 @@ from ._scalar_inputs import (  # noqa: F401 -- re-exported: the facade and the h
     serial_datetime,
     value_input,
 )
+from ._status import StatusCode
 from ._workbook import CellAddress, CellRect, SheetRect, Workbook
 
 __all__ = [
@@ -100,7 +101,7 @@ def cell_rect(workbook: Workbook, value: Any, label: str) -> CellRect:
         raise TypeError(_argument_message(label, "must be a CellRect or an A1 string"))
     qualifier, rect = _parse(workbook, value)
     if qualifier is not None:
-        raise _invalid(_argument_message(label, "must not name a sheet"))
+        raise _invalid(_argument_message(label, "must not name a sheet"), _member_context(label, value))
     return rect
 
 
@@ -116,9 +117,14 @@ def sheet_rect(workbook: Workbook, value: Any, sheet: Optional[int], label: str)
         raise TypeError(_argument_message(label, "must be a SheetRect or an A1 string"))
     qualifier, rect = _parse(workbook, value)
     if qualifier is not None:
-        return SheetRect(sheet=workbook.sheet(qualifier).index, rect=rect)
+        found = workbook._find_sheet(qualifier, path=label)
+        if found is None:
+            raise FormulonError(
+                StatusCode.NOT_FOUND, _argument_message(label, "names no sheet"), _member_context(label, value)
+            )
+        return SheetRect(sheet=found, rect=rect)
     if sheet is None:
-        raise _invalid(_argument_message(label, "must name a sheet"))
+        raise _invalid(_argument_message(label, "must name a sheet"), _member_context(label, value))
     return SheetRect(sheet=sheet, rect=rect)
 
 
@@ -131,7 +137,7 @@ def _cell_address(workbook: Workbook, value: Any, label: str) -> CellAddress:
         raise TypeError(_argument_message(label, "must be a CellAddress or an A1 string"))
     rect = cell_rect(workbook, value, label)
     if rect.first_row != rect.last_row or rect.first_col != rect.last_col:
-        raise _invalid(_argument_message(label, "must name one cell"))
+        raise _invalid(_argument_message(label, "must name one cell"), _member_context(label, value))
     return CellAddress(row=rect.first_row, col=rect.first_col)
 
 

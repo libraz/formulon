@@ -13,6 +13,7 @@ from ._c import (
     LIB,
     FormulonError,
     _argument_message,
+    _member_context,
     _NoCopy,
     _refuse_none_keys,
     _require_bool,
@@ -236,7 +237,7 @@ class PivotCache(_NoCopy):
             _check(LIB.fm_workbook_update_pivot_cache_options(h, cache_id, ptr))
 
     # -- Fields ------------------------------------------------------------
-    def _field_ref(self, field: PivotFieldRef) -> int:
+    def _field_ref(self, field: PivotFieldRef, path: str = "field") -> int:
         """The cache field index ``field`` names: an index as it is, a name the engine resolves as it resolves sheet names.
 
         Raises:
@@ -247,11 +248,13 @@ class PivotCache(_NoCopy):
             with _ArgScope() as scope:
                 out = scope.out_ptr()
                 present = scope.out_ptr()
-                name_ptr = scope.cstr(field, path="field")
+                name_ptr = scope.cstr(field, path=path)
                 _check(LIB.fm_workbook_get_pivot_cache_field_index(h, cache_id, name_ptr, present, out))
                 if LIB.read_i32(present):
                     return LIB.read_u32(out)
-            raise FormulonError(StatusCode.NOT_FOUND, _argument_message("field", "names no field"), "")
+            raise FormulonError(
+                StatusCode.NOT_FOUND, _argument_message(path, "names no field"), _member_context(path, field)
+            )
         if isinstance(field, bool):
             raise TypeError(_argument_message("field", "must be an integer or a string"))
         return _uint(field, "field", role="position")

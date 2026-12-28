@@ -43,6 +43,7 @@ from ._c import (
     _call_label,
     _call_message,
     _checked_stated,
+    _member_context,
     _NoCopy,
     _past_count,
     _refuse_none_keys,
@@ -1020,7 +1021,7 @@ def _geometry_mode(mode: Any) -> int:
         return int(GeometryMode(mode))
     except ValueError:
         raise FormulonError(
-            StatusCode.INVALID_ARGUMENT, _argument_message("mode", "is not a GeometryMode"), f"mode={mode!r}"
+            StatusCode.INVALID_ARGUMENT, _argument_message("mode", "is not a GeometryMode"), f"mode={int(mode)}"
         ) from None
 
 
@@ -1250,7 +1251,11 @@ class Sheet(_NoCopy):
     def _index(self) -> int:
         self._workbook._require()
         if self._position is None:
-            raise FormulonError(StatusCode.NOT_FOUND, _call_message("the sheet was removed"), "")
+            raise FormulonError(
+                StatusCode.NOT_FOUND,
+                _call_message("the sheet was removed"),
+                _member_context("sheet_name", self._name),
+            )
         return self._position
 
     def __repr__(self) -> str:
@@ -1337,7 +1342,7 @@ class Sheet(_NoCopy):
         """``rect`` itself, or the rectangle an unqualified A1 range or cell names; ``label`` names it in a refusal."""
         return cell_rect(self._workbook, rect, label)
 
-    def _span(self, text: str, axis: str) -> Tuple[int, int]:
+    def _span(self, text: str, axis: str, path: str = "span") -> Tuple[int, int]:
         """The first and last column (``axis`` ``"col"``) or row (``"row"``) the A1 span ``text`` covers.
 
         A column span is ``"B"`` or ``"B:D"``, a row span ``"3"`` or
@@ -1345,14 +1350,22 @@ class Sheet(_NoCopy):
         """
         ref = self._workbook.parse_reference(text if ":" in text else f"{text}:{text}")
         if ref.sheet_name is not None:
-            raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message("span", "must not name a sheet"), "")
+            raise FormulonError(
+                StatusCode.INVALID_ARGUMENT,
+                _argument_message(path, "must not name a sheet"),
+                _member_context(path, text),
+            )
         rect = ref.range
         if axis == "col" and rect.first_row == 0 and rect.last_row == _LAST_ROW:
             return rect.first_col, rect.last_col
         if axis == "row" and rect.first_col == 0 and rect.last_col == _LAST_COL:
             return rect.first_row, rect.last_row
         noun = "column" if axis == "col" else "row"
-        raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message("span", f"must name whole {noun}s"), "")
+        raise FormulonError(
+            StatusCode.INVALID_ARGUMENT,
+            _argument_message(path, f"must name whole {noun}s"),
+            _member_context(path, text),
+        )
 
     def _span_args(
         self, name: str, args: Tuple[Any, ...], kwargs: Dict[str, Any], names: Sequence[str], owner: str = "Sheet"
@@ -1383,12 +1396,16 @@ class Sheet(_NoCopy):
         if ref.sheet_name is not None:
             hint = "" if field else "; call the method on that sheet instead"
             raise FormulonError(
-                StatusCode.INVALID_ARGUMENT, _argument_message(path, "must not name a sheet" + hint), ""
+                StatusCode.INVALID_ARGUMENT,
+                _argument_message(path, "must not name a sheet" + hint),
+                _member_context(path, a1),
             )
         rect = ref.range
         if rect.first_row == rect.last_row and rect.first_col == rect.last_col:
             return rect.first_row, rect.first_col
-        raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(path, "must name one cell"), "")
+        raise FormulonError(
+            StatusCode.INVALID_ARGUMENT, _argument_message(path, "must name one cell"), _member_context(path, a1)
+        )
 
     def _key(self, key: Union[str, Tuple[int, int]]) -> Tuple[int, int]:
         """``(row, col)`` from a ``sheet[...]`` key: one A1 cell or a ``(row, col)`` pair."""
@@ -1431,7 +1448,7 @@ class Sheet(_NoCopy):
                 raise FormulonError(
                     StatusCode.INVALID_ARGUMENT,
                     _argument_message("value", f"must be a {rows}x{cols} grid"),
-                    "",
+                    f"value= rows={rows} cols={cols}",
                 )
             self.set_values(rect.first_row, rect.first_col, value)
             return
@@ -2248,7 +2265,7 @@ class Sheet(_NoCopy):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 _argument_message("range", "must not be inverted"),
-                f"first_row={first_row} last_row={last_row} first_col={first_col} last_col={last_col}",
+                f"range.first_row={first_row} last_row={last_row} first_col={first_col} last_col={last_col}",
             )
         return rect
 
@@ -2431,7 +2448,7 @@ class Sheet(_NoCopy):
                 raise FormulonError(
                     StatusCode.INVALID_ARGUMENT,
                     _argument_message(f"values[{i}]", f"must have {width} elements"),
-                    f"row={i}",
+                    f"values[{i}]= count={len(line)}",
                 )
             grid.append([_cell_input(value, f"values[{i}][{j}]") for j, value in enumerate(line)])
         width = width or 0
@@ -2443,7 +2460,7 @@ class Sheet(_NoCopy):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 _argument_message("values", "reaches past the last row or column"),
-                "",
+                f"values= row={row} col={col} rows={len(grid)} cols={width}",
             )
         self._require_worksheet()
         h = self._workbook._require()
@@ -4355,12 +4372,12 @@ class Sheet(_NoCopy):
         """The column (``axis`` ``"col"``) or row (``"row"``) an index or a one-column / one-row A1 span names."""
         if not isinstance(value, str):
             return value
-        first, last = self._span(value, axis)
+        first, last = self._span(value, axis, axis)
         if first != last:
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 _argument_message(axis, f"must name one {'column' if axis == 'col' else 'row'}"),
-                f"{axis}={value}",
+                _member_context(axis, value),
             )
         return first
 
@@ -5131,7 +5148,14 @@ class Sheet(_NoCopy):
         if isinstance(table, Table):
             found = table
         elif isinstance(table, str):
-            found = self._workbook.table(table)
+            position = self._workbook._find_table(table, path="table")
+            if position is None:
+                raise FormulonError(
+                    StatusCode.NOT_FOUND,
+                    _argument_message("table", "names no table"),
+                    _member_context("table", table),
+                )
+            found = self._workbook._table_handle(*position)
         else:
             raise TypeError(_argument_message("table", "must be a Table or a string"))
         table_sheet, table_index = found.sheet.index, found.index
@@ -5139,7 +5163,9 @@ class Sheet(_NoCopy):
             at = self._find_table_column(table_sheet, table_index, column)
             if at is None:
                 raise FormulonError(
-                    StatusCode.NOT_FOUND, _argument_message("column", "names no column"), f"column={column}"
+                    StatusCode.NOT_FOUND,
+                    _argument_message("column", "names no column"),
+                    _member_context("column", column),
                 )
             column = at
         elif isinstance(column, bool) or not isinstance(column, int):
@@ -6211,7 +6237,7 @@ class Sheet(_NoCopy):
             (titles.columns, "col", "titles.columns", ("has_columns", "first_col", "last_col")),
         ):
             if isinstance(axis, str):
-                axis = Span(*self._span(axis, kind))
+                axis = Span(*self._span(axis, kind, name))
             if axis is not None:
                 values[flag] = 1
                 values[first] = _uint(axis.first, f"{name}.first", role="coordinate")
@@ -7454,7 +7480,9 @@ class Sheet(_NoCopy):
                     break
             else:
                 raise FormulonError(
-                    StatusCode.NOT_FOUND, _argument_message("cf_rule", "names no conditional-format rule"), f"id={ref}"
+                    StatusCode.NOT_FOUND,
+                    _argument_message("cf_rule", "names no conditional-format rule"),
+                    _member_context("cf_rule", ref),
                 )
         _check(
             LIB.fm_sheet_set_cf_rule_priority_at(
@@ -7535,7 +7563,7 @@ class Sheet(_NoCopy):
                 raise FormulonError(
                     StatusCode.NOT_FOUND,
                     _argument_message("cf_rule", "names no conditional-format rule"),
-                    f"id={cf_rule}",
+                    _member_context("cf_rule", cf_rule),
                 )
             given = {
                 key: value

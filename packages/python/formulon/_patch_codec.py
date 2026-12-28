@@ -51,7 +51,7 @@ def _title_fields(title: Union[str, ChartTitle], scope: _ArgScope, path: str) ->
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 _argument_message(f"{path}.text", "is required when kind is TEXT"),
-                "field=text",
+                f"field={path}.text",
             )
         return {
             "kind": _sint(title.kind, f"{path}.kind"),

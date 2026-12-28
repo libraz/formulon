@@ -304,7 +304,7 @@ test('edit calc rejects an invalid grid before the edit', async () => {
     const before = setupIterativeCycle(wb, ws, f);
     const batch = recordEditBatch(rawWorkbook, f);
     try {
-      expectFormulonError(() => ws.setValues('D1', [[1], [2, 3]]), f.StatusCode.InvalidArgument, ['row=1']);
+      expectFormulonError(() => ws.setValues('D1', [[1], [2, 3]]), f.StatusCode.InvalidArgument, ['values[1]=']);
       expectFormulonError(() => ws.setValues(-1, 0, [[1]]), f.StatusCode.InvalidArgument);
       expectFormulonError(() => ws.setValues(0, -1, [[1]]), f.StatusCode.InvalidArgument);
     } finally {

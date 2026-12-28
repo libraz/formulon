@@ -68,6 +68,7 @@ from ._c import (
     InvalidFileError,
     _argument_message,
     _call_message,
+    _member_context,
     _NoCopy,
     _past_count,
     _refuse_none_keys,
@@ -1277,19 +1278,21 @@ def _resolve_chart_axis(axis: ChartAxisRef, properties: ChartProperties) -> int:
     if isinstance(axis, int) and not isinstance(axis, ChartAxisKind):
         return axis
     key = axis if isinstance(axis, ChartAxisKey) else ChartAxisKey(axis)
-    plot = _uint(key.plot, "plot", role="position")
+    plot = _uint(key.plot, "axis.plot", role="position")
     if plot >= len(properties.plots):
         raise FormulonError(
             StatusCode.INDEX_OUT_OF_RANGE,
             _argument_message(f"axis.plot {plot}", _past_count(len(properties.plots), "item")),
-            f"plot={plot}",
+            f"axis.plot={plot} count={len(properties.plots)}",
         )
     kinds = {a.id: a.kind for a in properties.axes}
     for axis_id in properties.plots[plot].axis_ids:
         if kinds.get(axis_id) == key.kind:
             return axis_id
     raise FormulonError(
-        StatusCode.NOT_FOUND, _argument_message("axis", "names a plot with no axis of that kind"), f"plot={plot}"
+        StatusCode.NOT_FOUND,
+        _argument_message("axis", "names a plot with no axis of that kind"),
+        f"axis.plot={plot} kind={int(key.kind)}",
     )
 
 
@@ -1621,7 +1624,7 @@ def _pack_pivot_worksheet_source(
         raise FormulonError(
             StatusCode.INVALID_ARGUMENT,
             _argument_message("source.sheet", "must match the sheet of range"),
-            f"sheet={given_name}",
+            _member_context("source.sheet", given_name if hasattr(given, "_workbook") else given),
         )
     ptr = scope.struct(S.PIVOT_WORKSHEET_SOURCE)
     S.PIVOT_WORKSHEET_SOURCE.pack(
@@ -2579,7 +2582,7 @@ class Workbook(_NoCopy):
                 raise FormulonError(
                     StatusCode.NOT_FOUND,
                     _argument_message(label, "names no sheet"),
-                    "",
+                    _member_context(label, ref),
                 )
             return self._sheet_handles()[index]
         if isinstance(ref, bool):
@@ -3073,7 +3076,9 @@ class Workbook(_NoCopy):
             raise TypeError(_argument_message("name", "must be a string"))
         found = self._find_table(name, path="name")
         if found is None:
-            raise FormulonError(StatusCode.NOT_FOUND, _argument_message("name", "names no table"), f'name="{name}"')
+            raise FormulonError(
+                StatusCode.NOT_FOUND, _argument_message("name", "names no table"), _member_context("name", name)
+            )
         return self._table_handle(*found)
 
     def _find_table(self, name: str, *, path: str) -> Optional[Tuple[int, int]]:

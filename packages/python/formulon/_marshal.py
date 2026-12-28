@@ -18,6 +18,7 @@ from ._c import (
     LIB,
     FormulonError,
     _argument_message,
+    _non_finite_text,
     _public_call,
     _require_optional_bool,
     _sint,
@@ -279,7 +280,9 @@ def _finite(value: Any, name: str) -> float:
         raise TypeError(_argument_message(name, "must be a number"))
     x = float(value)
     if not math.isfinite(x):
-        raise FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(name, "must be finite"), f"{name}={x!r}")
+        raise FormulonError(
+            StatusCode.INVALID_ARGUMENT, _argument_message(name, "must be finite"), f"{name}={_non_finite_text(x)}"
+        )
     return x
 
 

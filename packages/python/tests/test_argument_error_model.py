@@ -28,6 +28,7 @@ from formulon import (
     PivotDataFieldInput,
     PivotInput,
     ShapeInput,
+    SheetRect,
     StatusCode,
     TableInput,
     Workbook,
@@ -153,6 +154,132 @@ class ErrorContextTests(unittest.TestCase):
                 with self.subTest(expected=expected), self.assertRaises(FormulonError) as caught:
                     call()
                 self.assertEqual(caught.exception.context, expected)
+
+    def test_a_member_is_quoted_as_it_was_passed(self) -> None:
+        with Workbook.create_default() as wb:
+            cache, pivot = _add_pivot(wb)
+            ws = wb.sheet(0)
+            wb.add_sheet("Other")
+            gone = wb.add_sheet("x")
+            wb.remove_sheet(gone)
+            tables = wb.add_sheet("T")
+            tables.set_text(0, 0, "Item")
+            tables.set_text(0, 1, "Qty")
+            table = tables.add_table(TableInput(range=CellRect(0, 0, 1, 1), name="Sales", columns=["Item", "Qty"]))
+            chart = _chart_input.add_chart(ws, _chart_input.COLUMN, "Sheet1!$A$1:$B$3")
+            custom = formulon.ValidationType.CUSTOM
+            title = formulon.ChartTitle(kind=formulon.ChartTitleKind.TEXT)
+            category = formulon.ChartAxisKind.CATEGORY
+            groups = (
+                (
+                    "lookups by name",
+                    (
+                        (lambda: wb.sheet("Nope"), 'key="Nope"'),
+                        (lambda: wb.sheet(""), "key="),
+                        (lambda: wb.remove_sheet("Nope"), 'sheet="Nope"'),
+                        (lambda: wb.copy_sheet("Nope"), 'source="Nope"'),
+                        (lambda: wb.add_sheet("y", insert_before="Nope"), 'insert_before="Nope"'),
+                        (lambda: wb.remove_defined_name("N", "Nope"), 'scope="Nope"'),
+                        (lambda: wb.table("Nope"), 'name="Nope"'),
+                        (lambda: ws.table("Nope"), 'table="Nope"'),
+                        (lambda: ws.pivot("Nope"), 'pivot="Nope"'),
+                        (lambda: ws.add_slicer("Nope", 0, None), 'table="Nope"'),
+                        (lambda: ws.add_slicer("Sales", "Nope", None), 'column="Nope"'),
+                        (lambda: cache.list_field_shared_items("Nope"), 'field="Nope"'),
+                        (lambda: pivot.get_field("Nope"), 'field_index="Nope"'),
+                        (lambda: pivot.set_row_field_order(["Nope"]), 'fields[0]="Nope"'),
+                        (lambda: ws.update_cf_rule("nope", priority=1), 'cf_rule="nope"'),
+                        (lambda: ws.set_cf_rule_priority("nope", 1), 'cf_rule="nope"'),
+                        (
+                            lambda: _chart_input.add_chart(ws, _chart_input.COLUMN, "Nope!A1:B3"),
+                            'input.range="Nope!A1:B3"',
+                        ),
+                        (lambda: table.update(range="Nope!A1"), 'range="Nope!A1"'),
+                    ),
+                ),
+                (
+                    "address and span text",
+                    (
+                        (lambda: ws.get_value("A1:B2"), 'a1="A1:B2"'),
+                        (lambda: ws.get_value("S!A1"), 'a1="S!A1"'),
+                        (lambda: ws["S!A1"], 'key="S!A1"'),
+                        (lambda: ws.get_values("Sheet1!A1:B2"), 'range="Sheet1!A1:B2"'),
+                        (
+                            lambda: ws.add_validation(
+                                formulon.DataValidationInput(type=custom, ranges="Sheet1!A1", formula1="=1")
+                            ),
+                            'validation.ranges[0]="Sheet1!A1"',
+                        ),
+                        (
+                            lambda: ws.add_pivot(PivotInput(name="Q", cache_id=cache.cache_id, anchor="A1:B2")),
+                            'input.anchor="A1:B2"',
+                        ),
+                        (lambda: ws.insert_rows("B"), 'span="B"'),
+                        (lambda: ws.insert_rows("Sheet1!3:3"), 'span="Sheet1!3:3"'),
+                        (lambda: ws.get_column_width_pt("B:D"), 'col="B:D"'),
+                        (lambda: ws.get_column_width_pt("3"), 'col="3"'),
+                        (
+                            lambda: ws.set_print_titles(formulon.PrintTitlesInput(rows="B", columns=None)),
+                            'titles.rows="B"',
+                        ),
+                        (
+                            lambda: ws.set_print_titles(formulon.PrintTitlesInput(rows=None, columns="3")),
+                            'titles.columns="3"',
+                        ),
+                    ),
+                ),
+                (
+                    "nested members",
+                    (
+                        (lambda: chart.update_axis(99), "axis=99"),
+                        (lambda: chart.update_axis(formulon.ChartAxisKey(category, plot=5)), "axis.plot=5 count=1"),
+                        (lambda: chart.update_axis(formulon.ChartAxisKey(category, plot=-1)), "axis.plot=-1"),
+                        (lambda: chart.update_axis(formulon.ChartAxisKind.SERIES), "axis.plot=0 kind=3"),
+                        (
+                            lambda: pivot.set_field_numeric_group(
+                                0, formulon.PivotNumericGroupInput(interval=float("inf"))
+                            ),
+                            "group.interval=Infinity",
+                        ),
+                        (
+                            lambda: cache.set_worksheet_source(
+                                formulon.PivotWorksheetSourceInput(range="Sheet1!A1:B3", sheet="Other")
+                            ),
+                            'source.sheet="Other"',
+                        ),
+                        (
+                            lambda: _chart_input.add_chart(ws, _chart_input.COLUMN, "A1:B3", title=title),
+                            "field=input.title.text",
+                        ),
+                    ),
+                ),
+                (
+                    "values and rectangles",
+                    (
+                        (
+                            lambda: ws.get_values(CellRect(1, 0, 0, 0)),
+                            "range.first_row=1 last_row=0 first_col=0 last_col=0",
+                        ),
+                        (lambda: ws.set_values(0, 0, [[1, 2], [3]]), "values[1]= count=1"),
+                        (lambda: ws.set_values(1048575, 0, [[1], [2]]), "values= row=1048575 col=0 rows=2 cols=1"),
+                        (lambda: ws.__setitem__("A1:B2", [[1]]), "value= rows=2 cols=2"),
+                        (lambda: ws.set_value("A1", float("nan")), "value=NaN"),
+                        (lambda: ws.set_values("A1", [[1, float("-inf")]]), "values[0][1]=-Infinity"),
+                    ),
+                ),
+                (
+                    "receiver keys",
+                    (
+                        (lambda: table.update(range=SheetRect(sheet=0, rect=CellRect(0, 0, 1, 1))), "sheet_index=2"),
+                        (lambda: gone.get_value("A1"), 'sheet_name="x"'),
+                    ),
+                ),
+            )
+            for group, cases in groups:
+                for call, expected in cases:
+                    with self.subTest(group=group, expected=expected), self.assertRaises(FormulonError) as caught:
+                        call()
+                    self.assertEqual(caught.exception.context, expected)
 
 
 class SheetReferenceTests(unittest.TestCase):

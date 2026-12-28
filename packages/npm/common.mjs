@@ -5243,7 +5243,7 @@ function chartAxisId(raw, sheet, id, axis, label) {
       throw new FormulonError(
         StatusCode.NotFound,
         `${label} names no axis; address an axis by its kind`,
-        `axis_id=${axis}`,
+        memberContext(labelPath(label), axis),
       );
     }
     return axis;
@@ -5265,7 +5265,7 @@ function chartAxisId(raw, sheet, id, axis, label) {
     throw new FormulonError(
       StatusCode.IndexOutOfRange,
       `${label}.plot ${plot} ${pastCount(properties.plots.length, 'item')}`,
-      `plot=${plot}`,
+      `${labelPath(label)}.plot=${plot} count=${properties.plots.length}`,
     );
   }
   const found = group.axisIds.find((axisId) => properties.axes.find((a) => a.id === axisId)?.kind === kind);
@@ -5273,7 +5273,7 @@ function chartAxisId(raw, sheet, id, axis, label) {
     throw new FormulonError(
       StatusCode.NotFound,
       `${label} names a plot with no axis of that kind`,
-      `plot=${plot};kind=${kind}`,
+      `${labelPath(label)}.plot=${plot} kind=${kind}`,
     );
   }
   return found;
@@ -5333,7 +5333,7 @@ function tableRange(raw, sheet, range, where) {
       throw new FormulonError(
         StatusCode.NotFound,
         `${label} names no sheet of this workbook`,
-        `sheet_name="${ref.sheetName}"`,
+        memberContext(labelPath(label), range),
       );
     }
     rect = ref.rect;
@@ -5367,7 +5367,6 @@ const REF_KINDS = Object.freeze({
   table: {
     noun: 'table name',
     handle: 'Table',
-    context: 'table_name',
     find: (raw, sheet, name) => {
       const found = raw.getTableIndex(name);
       return found !== null && found.sheet === sheet ? found.index : null;
@@ -5376,32 +5375,27 @@ const REF_KINDS = Object.freeze({
   pivot: {
     noun: 'pivot name',
     handle: 'Pivot',
-    context: 'pivot_name',
     find: (raw, sheet, name) => raw.getPivotIndex(sheet, name),
   },
   cfRule: {
     keyed: true,
     noun: 'conditional-format rule id',
-    context: 'cf_rule_id',
   },
   protectedRange: {
     keyed: true,
     noun: 'protected range name',
-    context: 'protected_range_name',
     count: (raw, sheet) => raw.getProtectedRangeCount(sheet),
     key: (raw, sheet, i) => raw.getProtectedRange(sheet, i).name,
   },
   validation: {
     keyed: true,
     noun: 'validation id',
-    context: 'validation_id',
     count: (raw, sheet) => raw.getValidationCount(sheet),
     key: (raw, sheet, i) => raw.getValidation(sheet, i).id,
   },
   sparklineGroup: {
     keyed: true,
     noun: 'sparkline group id',
-    context: 'sparkline_group_id',
     count: (raw, sheet) => raw.getSparklineGroupCount(sheet),
     key: (raw, sheet, i) => raw.getSparklineGroup(sheet, i).id,
   },
@@ -5517,7 +5511,10 @@ function argLabel(where, position, ...fields) {
 }
 
 /** The argument path of `label` (`<Class.method> <path>`, `<Class> <path>`), the key a context names it by. */
-const labelPath = (label) => label.replace(/^[A-Z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)? /, '');
+const labelPath = (label) => label.replace(/^(?:[A-Z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)? |host function callback )/, '');
+
+/** The context naming the member at `path`: caller text is quoted verbatim, a number is bare, `''` is `<path>=`. */
+const memberContext = (path, value) => `${path}=${typeof value === 'string' && value !== '' ? `"${value}"` : value}`;
 
 /** `is out of range (<count> <noun>)`, the noun plural unless `count` is 1: the wording every binding uses. */
 function pastCount(count, noun) {
@@ -5803,7 +5800,7 @@ function blockReadRect(range, where) {
     throw new FormulonError(
       StatusCode.InvalidArgument,
       `${argLabel(where, 0)} must not be inverted`,
-      `first_row=${rect.firstRow} last_row=${rect.lastRow} first_col=${rect.firstCol} last_col=${rect.lastCol}`,
+      `${argumentPath(where, 0)}.firstRow=${rect.firstRow} last_row=${rect.lastRow} first_col=${rect.firstCol} last_col=${rect.lastCol}`,
     );
   }
   return rect;
@@ -5904,7 +5901,11 @@ function patchField(patch, field, current, check, where) {
 }
 
 function invalidAddress(a1, label) {
-  return new FormulonError(StatusCode.InvalidArgument, `${label} must name one cell`, `address=${a1}`);
+  return new FormulonError(
+    StatusCode.InvalidArgument,
+    `${label} must name one cell`,
+    memberContext(labelPath(label), a1),
+  );
 }
 
 // The only A1 reader: whatever `parseReference` accepts as one unqualified
@@ -5915,7 +5916,7 @@ function cellAddress(raw, a1, label) {
     throw new FormulonError(
       StatusCode.InvalidArgument,
       `${label} must not name a sheet; call the method on that sheet instead`,
-      `address=${a1}`,
+      memberContext(labelPath(label), a1),
     );
   }
   if (ref.sheetName !== null) throw invalidAddress(a1, label);
@@ -5928,7 +5929,11 @@ function cellAddress(raw, a1, label) {
 function rangeAddress(raw, a1, label) {
   const ref = raw.parseReference(a1);
   if (ref.sheetName !== null) {
-    throw new FormulonError(StatusCode.InvalidArgument, `${label} must not name a sheet`, `address=${a1}`);
+    throw new FormulonError(
+      StatusCode.InvalidArgument,
+      `${label} must not name a sheet`,
+      memberContext(labelPath(label), a1),
+    );
   }
   return ref.rect;
 }
@@ -5956,10 +5961,14 @@ function spanAddress(raw, text, axis, label, refusal = `must name whole ${SPAN_A
   const spec = SPAN_AXES[axis];
   const ref = raw.parseReference(text.includes(':') ? text : `${text}:${text}`);
   if (ref.sheetName !== null) {
-    throw new FormulonError(StatusCode.InvalidArgument, `${label} must not name a sheet`, `address=${text}`);
+    throw new FormulonError(
+      StatusCode.InvalidArgument,
+      `${label} must not name a sheet`,
+      memberContext(labelPath(label), text),
+    );
   }
   if (!spec.whole(ref.rect)) {
-    throw new FormulonError(StatusCode.InvalidArgument, `${label} ${refusal}`, `address=${text}`);
+    throw new FormulonError(StatusCode.InvalidArgument, `${label} ${refusal}`, memberContext(labelPath(label), text));
   }
   return [ref.rect[spec.first], ref.rect[spec.last]];
 }
@@ -5969,7 +5978,9 @@ function singleAxis(raw, where, text, axis) {
   const label = `${where} a1`;
   const refusal = `must name one ${SPAN_AXES[axis].noun}`;
   const [first, last] = spanAddress(raw, text, axis, label, refusal);
-  if (first !== last) throw new FormulonError(StatusCode.InvalidArgument, `${label} ${refusal}`, `address=${text}`);
+  if (first !== last) {
+    throw new FormulonError(StatusCode.InvalidArgument, `${label} ${refusal}`, memberContext(labelPath(label), text));
+  }
   return first;
 }
 
@@ -5985,7 +5996,7 @@ function expandSpans(raw, where, spans, args) {
       out = [...out.slice(0, at), singleAxis(raw, where, out[at], axis), ...out.slice(at + 1)];
       continue;
     }
-    const [first, last] = spanAddress(raw, out[at], axis, `${where} a1`);
+    const [first, last] = spanAddress(raw, out[at], axis, `${where} span`);
     out = [...out.slice(0, at), first, last, ...out.slice(at + 1)];
   }
   return out;
@@ -6056,7 +6067,11 @@ function parsedRange(raw, value, label, type) {
 function unqualifiedRect(raw, value, label) {
   const [sheetName, rect] = parsedRange(raw, value, label, 'CellRect');
   if (sheetName !== null) {
-    throw new FormulonError(StatusCode.InvalidArgument, `${label} must not name a sheet`, `address=${value}`);
+    throw new FormulonError(
+      StatusCode.InvalidArgument,
+      `${label} must not name a sheet`,
+      memberContext(labelPath(label), value),
+    );
   }
   return rect;
 }
@@ -6084,18 +6099,26 @@ function normalizeAddress(raw, kind, value, sheet, label) {
     if (sheetName !== null) {
       const index = raw.getSheetIndex(sheetName);
       if (index === null || index === undefined) {
-        throw new FormulonError(StatusCode.NotFound, `${label} names no sheet`, `sheet_name=${sheetName}`);
+        throw new FormulonError(StatusCode.NotFound, `${label} names no sheet`, memberContext(labelPath(label), value));
       }
       return { sheet: index, rect };
     }
     if (sheet === undefined) {
-      throw new FormulonError(StatusCode.InvalidArgument, `${label} must name a sheet`, `address=${value}`);
+      throw new FormulonError(
+        StatusCode.InvalidArgument,
+        `${label} must name a sheet`,
+        memberContext(labelPath(label), value),
+      );
     }
     return { sheet, rect };
   }
   const rect = unqualifiedRect(raw, value, label);
   if (rect.firstRow !== rect.lastRow || rect.firstCol !== rect.lastCol) {
-    throw new FormulonError(StatusCode.InvalidArgument, `${label} must name one cell`, '');
+    throw new FormulonError(
+      StatusCode.InvalidArgument,
+      `${label} must name one cell`,
+      memberContext(labelPath(label), value),
+    );
   }
   return { row: rect.firstRow, col: rect.firstCol };
 }
@@ -6305,7 +6328,7 @@ function cacheFieldIndex(raw, cacheId, ref, label) {
   if (typeof ref !== 'string') throw new TypeError(`${label} must be a field index or a field source name`);
   const index = raw.getPivotCacheFieldIndex(cacheId, ref);
   if (index !== null) return index;
-  throw new FormulonError(StatusCode.NotFound, `${label} names no field`, `field_name=${ref}`);
+  throw new FormulonError(StatusCode.NotFound, `${label} names no field`, memberContext(labelPath(label), ref));
 }
 
 /** `patch` with its `ranges` (A1 text or rectangles) as `CellRect`s. */
@@ -6336,7 +6359,7 @@ function resolveRef(raw, sheet, where, [at, kind], args, handleIndex) {
       throw new FormulonError(
         StatusCode.IndexOutOfRange,
         `${label} ${value} ${pastCount(count, 'item')}`,
-        `position=${value}`,
+        `${labelPath(label)}=${value} count=${count}`,
       );
     }
     const out = [...args];
@@ -6358,7 +6381,7 @@ function resolveRef(raw, sheet, where, [at, kind], args, handleIndex) {
     out[at] = found;
     return out;
   }
-  throw new FormulonError(StatusCode.NotFound, `${label} names no ${kind}`, `${spec.context}=${value}`);
+  throw new FormulonError(StatusCode.NotFound, `${label} names no ${kind}`, memberContext(labelPath(label), value));
 }
 
 /**
@@ -6498,7 +6521,11 @@ function pageArguments(where, position, options) {
     requireNumber(cursor, `${label}.cursor`);
     if (!Number.isInteger(cursor)) throw new RangeError(`${label}.cursor must be an integer`);
     if (cursor < 0) {
-      throw new FormulonError(StatusCode.InvalidArgument, `${label}.cursor must not be negative`, `cursor=${cursor}`);
+      throw new FormulonError(
+        StatusCode.InvalidArgument,
+        `${label}.cursor must not be negative`,
+        `${labelPath(label)}.cursor=${cursor}`,
+      );
     }
     if (cursor > Number.MAX_SAFE_INTEGER) throw new RangeError(`${label}.cursor is too large`);
   }
@@ -7914,7 +7941,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           throw new FormulonError(
             StatusCode.InvalidArgument,
             argumentMessage(where, argumentPath(where, 1, key), 'must be finite'),
-            `${key}=${value}`,
+            `${argumentPath(where, 1, key)}=${value}`,
           );
         }
         return value;
@@ -8068,12 +8095,16 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           throw new FormulonError(
             StatusCode.InvalidArgument,
             `${label}.sheet must match the sheet of range`,
-            `sheet=${sheet.name}`,
+            memberContext(`${labelPath(label)}.sheet`, source.sheet instanceof Sheet ? sheet.name : source.sheet),
           );
         }
         sheet ??= qualified;
         if (sheet === undefined) {
-          throw new FormulonError(StatusCode.InvalidArgument, `${label}.range must name a sheet`, '');
+          throw new FormulonError(
+            StatusCode.InvalidArgument,
+            `${label}.range must name a sheet`,
+            memberContext(`${labelPath(label)}.range`, source.range),
+          );
         }
         input.ref = raw.formatReference({ rect });
       }
@@ -8294,20 +8325,13 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     return raw.getSlicer(sheet, record.objectId) === null ? Drawing : Slicer;
   }
 
-  // The index a `SheetRef` of `workbook` names; `label` words the errors.
+  // The index a non-string `SheetRef` of `workbook` names (`sourceSheet` takes names); `label` words the errors.
   function sheetRefIndex(workbook, ref, label) {
     if (ref instanceof Sheet) {
       if (ref.workbook !== workbook) {
         throw new FormulonError(StatusCode.InvalidArgument, `${label} must be a Sheet of this workbook`, '');
       }
       return sheetIndex(ref);
-    }
-    if (typeof ref === 'string') {
-      const index = rawOf(workbook).getSheetIndex(ref);
-      if (index === null || index === undefined) {
-        throw new FormulonError(StatusCode.NotFound, `${label} names no sheet`, `sheet_name=${ref}`);
-      }
-      return index;
     }
     if (typeof ref === 'number') return requireIndex(ref, label, 'sheet');
     throw new TypeError(`${label} must be a sheet name, a sheet index or a Sheet`);
@@ -8370,7 +8394,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         throw new FormulonError(StatusCode.BindingInvalidHandle, 'the workbook is disposed', '');
       }
       if (this.#position < 0) {
-        throw new FormulonError(StatusCode.NotFound, 'the sheet was removed', `sheet_name=${this.#name}`);
+        throw new FormulonError(StatusCode.NotFound, 'the sheet was removed', memberContext('sheet_name', this.#name));
       }
       return this.#position;
     }
@@ -8607,7 +8631,11 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         requireElementArray(line, `${label}[${i}]`);
         width ??= line.length;
         if (line.length !== width) {
-          throw new FormulonError(StatusCode.InvalidArgument, `${label}[${i}] must have ${width} elements`, `row=${i}`);
+          throw new FormulonError(
+            StatusCode.InvalidArgument,
+            `${label}[${i}] must have ${width} elements`,
+            `${argumentPath(where, 2)}[${i}]= count=${line.length}`,
+          );
         }
         const cells = [];
         for (let j = 0; j < width; j++) {
@@ -8623,7 +8651,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
           `${label} reaches past the last row or column`,
-          `row=${row} col=${col} rows=${grid.length} cols=${width}`,
+          `${argumentPath(where, 2)}= row=${row} col=${col} rows=${grid.length} cols=${width}`,
         );
       }
       const raw = rawOf(this.#workbook);
@@ -8773,7 +8801,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           throw new FormulonError(
             StatusCode.InvalidArgument,
             `${argLabel(where, 1, 'type')} must equal the type of the rule; remove the rule and add one`,
-            `type=${patch.type}`,
+            `${argumentPath(where, 1, 'type')}=${patch.type}`,
           );
         }
         if (present(patch.ranges)) {
@@ -8790,7 +8818,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       throw new FormulonError(
         StatusCode.NotFound,
         `${argLabel(where, 0)} names no conditional-format rule`,
-        `${REF_KINDS.cfRule.context}=${ref}`,
+        memberContext(argumentPath(where, 0), ref),
       );
     }
 
@@ -8808,7 +8836,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         throw new FormulonError(
           StatusCode.IndexOutOfRange,
           `${argLabel(where, 0)} ${ref} ${pastCount(count, 'item')}`,
-          `position=${ref}`,
+          `${argumentPath(where, 0)}=${ref} count=${count}`,
         );
       }
       return REF_KINDS[kind].key(raw, sheet, ref);
@@ -9048,7 +9076,11 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const raw = rawOf(this.#workbook);
       const sheet = this.#current();
       if (options.title === '') {
-        throw new FormulonError(StatusCode.InvalidArgument, `${label}.title must not be empty`, 'argument=title');
+        throw new FormulonError(
+          StatusCode.InvalidArgument,
+          `${label}.title must not be empty`,
+          `${labelPath(label)}.title=`,
+        );
       }
       const { range, ...rest } = colorInputs(options, label);
       if (present(rest.barDirection)) {
@@ -9076,7 +9108,11 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (typeof table === 'string') {
         const found = raw.getTableIndex(table);
         if (found === null) {
-          throw new FormulonError(StatusCode.NotFound, `${argLabel(where, 0)} names no table`, `table_name=${table}`);
+          throw new FormulonError(
+            StatusCode.NotFound,
+            `${argLabel(where, 0)} names no table`,
+            memberContext(argumentPath(where, 0), table),
+          );
         }
         ({ sheet: tableSheet, index: tableIndex } = found);
       } else if (table instanceof Table) {
@@ -9097,7 +9133,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           throw new FormulonError(
             StatusCode.NotFound,
             `${argLabel(where, 1)} names no column`,
-            `column_name=${column}`,
+            memberContext(argumentPath(where, 1), column),
           );
         }
         column = at;
@@ -9812,7 +9848,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         this.#alive();
         const index = this.#raw.getSheetIndex(ref);
         if (index === null) {
-          throw new FormulonError(StatusCode.NotFound, `${where} names no sheet`, `sheet_name=${ref}`);
+          throw new FormulonError(StatusCode.NotFound, `${where} names no sheet`, memberContext(path, ref));
         }
         return index;
       }
@@ -9968,7 +10004,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         throw new FormulonError(
           StatusCode.NotFound,
           `${argLabel('Workbook.table', 0)} names no table`,
-          `table_name=${name}`,
+          memberContext(argumentPath('Workbook.table', 0), name),
         );
       }
       return sheetState.tableHandleAt(this.#sheets[found.sheet], found.index);
@@ -10022,7 +10058,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           throw new FormulonError(
             StatusCode.InvalidArgument,
             `${argLabel('Workbook.addPivotCache', 0)} must not be 0; omit it to assign an id`,
-            'requested_id=0',
+            `${argumentPath('Workbook.addPivotCache', 0)}=0`,
           );
         }
         requested = requestedId;

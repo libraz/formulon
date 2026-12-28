@@ -239,7 +239,7 @@ class Pivot(_NoCopy):
           NotFoundError: when no cache field has the name.
         """
         if isinstance(field, str):
-            return self.cache()._field_ref(field)
+            return self.cache()._field_ref(field, path)
         if isinstance(field, bool):
             raise TypeError(_argument_message(path, "must be an integer or a string"))
         return _uint(field, path, role="position")
@@ -1363,7 +1363,9 @@ class Pivot(_NoCopy):
             return [PIVOT_VALUES_FIELD if v == _PIVOT_VALUES_FIELD_C else v for v in struct.unpack("<%dI" % count, raw)]
 
     def _set_field_order(self, fn, fields: Sequence[PivotFieldRef]) -> None:
-        indices = [i if i == PIVOT_VALUES_FIELD else self._field_index(i) for i in fields]
+        indices = [
+            i if i == PIVOT_VALUES_FIELD else self._field_index(i, f"fields[{at}]") for at, i in enumerate(fields)
+        ]
         h, sheet, pivot_index = self._locate()
         arr_ptr = 0
         with _ArgScope() as scope:

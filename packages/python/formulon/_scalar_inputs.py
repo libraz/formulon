@@ -20,8 +20,8 @@ from ._value_records import Value
 _COLOR_TEXT = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 
 
-def _invalid(message: str) -> FormulonError:
-    return FormulonError(StatusCode.INVALID_ARGUMENT, message, "")
+def _invalid(message: str, context: str = "") -> FormulonError:
+    return FormulonError(StatusCode.INVALID_ARGUMENT, message, context)
 
 
 # ---------------------------------------------------------------------------

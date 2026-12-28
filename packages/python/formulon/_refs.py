@@ -11,7 +11,7 @@ from __future__ import annotations
 import operator
 from typing import Any, Callable, Optional, Union
 
-from ._c import FormulonError, _argument_message
+from ._c import FormulonError, _argument_message, _member_context
 from ._status import StatusCode
 
 
@@ -68,7 +68,9 @@ def resolve_ref(ref: Union[int, str, Any], lookup: Callable[[str], Optional[int]
         found = lookup(ref)
         if found is not None:
             return found
-        raise FormulonError(StatusCode.NOT_FOUND, _argument_message(what, f"names no {what}"), "")
+        raise FormulonError(
+            StatusCode.NOT_FOUND, _argument_message(what, f"names no {what}"), _member_context(what, ref)
+        )
     if isinstance(ref, bool):
         raise TypeError(_argument_message(what, "must be an int, a str or a handle"))
     index = None if owner is None else _handle_index(ref, owner, what)

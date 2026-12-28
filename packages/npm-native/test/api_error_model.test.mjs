@@ -262,6 +262,95 @@ test('an error context names a member as the message does', async () => {
   });
 });
 
+test('an error context quotes what was passed at the member it names', async () => {
+  await withWorkbook((wb, formulon) => {
+    const ws = wb.sheet(0);
+    ws.setValues('A1', [
+      ['Item', 'Qty'],
+      ['a', 1],
+    ]);
+    const table = ws.addTable({ name: 'Sales', range: 'A1:B2' });
+    wb.addSheet('Other');
+    const gone = wb.addSheet('x');
+    wb.removeSheet(gone);
+    const cache = wb.addPivotCache();
+    cache.addField('Region');
+    const pivot = ws.addPivot({ name: 'P', cacheId: cache.cacheId, anchor: 'E1' });
+    const chart = ws.addChart({ type: formulon.ChartPlotType.Bar, range: 'Sheet1!$A$1:$B$2' });
+    ws.addCfRule({ type: formulon.CfRuleType.Expression, ranges: 'A1:B2', formula1: 'TRUE' });
+    const custom = formulon.ValidationType.Custom;
+    const { Category, Series } = formulon.ChartAxisKind;
+    const cases = [
+      // lookups by name
+      [() => wb.sheet('Nope'), 'key="Nope"'],
+      [() => wb.sheet(''), 'key='],
+      [() => wb.removeSheet('Nope'), 'sheet="Nope"'],
+      [() => wb.copySheet('Nope'), 'source="Nope"'],
+      [() => wb.addSheet('y', { insertBefore: 'Nope' }), 'options.insertBefore="Nope"'],
+      [() => wb.removeDefinedName('N', 'Nope'), 'scope="Nope"'],
+      [() => wb.table('Nope'), 'name="Nope"'],
+      [() => ws.table('Nope'), 'table="Nope"'],
+      [() => ws.pivot('Nope'), 'pivot="Nope"'],
+      [() => ws.addSlicer('Nope', 0, {}), 'table="Nope"'],
+      [() => ws.addSlicer('Sales', 'Nope', {}), 'column="Nope"'],
+      [() => cache.listFieldSharedItems('Nope'), 'field="Nope"'],
+      [() => pivot.getField('Nope'), 'fieldIndex="Nope"'],
+      [() => pivot.setRowFieldOrder(['Nope']), 'fields[0]="Nope"'],
+      [() => ws.updateCfRule('nope', { priority: 1 }), 'cfRule="nope"'],
+      [() => ws.addChart({ type: formulon.ChartPlotType.Bar, range: 'Nope!A1:B3' }), 'input.range="Nope!A1:B3"'],
+      [() => table.update({ range: 'Nope!A1' }), 'patch.range="Nope!A1"'],
+      // positions past the count
+      [() => ws.removeValidation(3), 'validation=3 count=0'],
+      [() => ws.removeProtectedRange(3), 'protectedRange=3 count=0'],
+      [() => ws.removeSparklineGroup(3), 'sparklineGroup=3 count=0'],
+      // address and span text
+      [() => ws.getValue('A1:B2'), 'a1="A1:B2"'],
+      [() => ws.getValue('S!A1'), 'a1="S!A1"'],
+      [() => ws.getValues('Sheet1!A1:B2'), 'range="Sheet1!A1:B2"'],
+      [
+        () => ws.addValidation({ type: custom, ranges: 'Sheet1!A1', formula1: '=1' }),
+        'validation.ranges[0]="Sheet1!A1"',
+      ],
+      [() => ws.addPivot({ name: 'Q', cacheId: cache.cacheId, anchor: 'A1:B2' }), 'input.anchor="A1:B2"'],
+      [() => ws.insertRows('B'), 'span="B"'],
+      [() => ws.insertRows('Sheet1!3:3'), 'span="Sheet1!3:3"'],
+      [() => ws.getColumnWidthPt('B:D'), 'a1="B:D"'],
+      [() => ws.getColumnWidthPt('3'), 'a1="3"'],
+      [() => ws.setPrintTitles({ rows: 'B' }), 'titles.rows="B"'],
+      [() => ws.setPrintTitles({ columns: '3' }), 'titles.columns="3"'],
+      [() => cache.setWorksheetSource({ range: 'A1:B3' }), 'source.range="A1:B3"'],
+      // nested members
+      [() => chart.updateAxis(99, {}), 'axis=99'],
+      [() => chart.updateAxis({ kind: Category, plot: 5 }, {}), 'axis.plot=5 count=1'],
+      [() => chart.updateAxis({ kind: Category, plot: -1 }, {}), 'axis.plot=-1'],
+      [() => chart.updateAxis({ kind: Series }, {}), 'axis.plot=0 kind=3'],
+      [() => ws.getCellsInRange('A1', { cursor: -1 }), 'options.cursor=-1'],
+      [() => pivot.setFieldNumericGroup(0, { interval: Infinity }), 'group.interval=Infinity'],
+      [() => cache.setWorksheetSource({ range: 'Sheet1!A1:B3', sheet: 'Other' }), 'source.sheet="Other"'],
+      [() => ws.updateCfRule(0, { type: formulon.CfRuleType.CellIs }), `patch.type=${formulon.CfRuleType.CellIs}`],
+      [() => ws.addChart({ type: formulon.ChartPlotType.Bar, range: 'A1:B3', title: '' }), 'input.title='],
+      [() => wb.addPivotCache(0), 'requestedId=0'],
+      // values and rectangles
+      [
+        () => ws.getValues({ firstRow: 1, firstCol: 0, lastRow: 0, lastCol: 0 }),
+        'range.firstRow=1 last_row=0 first_col=0 last_col=0',
+      ],
+      [() => ws.setValues(0, 0, [[1, 2], [3]]), 'values[1]= count=1'],
+      [() => ws.setValues(1048575, 0, [[1], [2]]), 'values= row=1048575 col=0 rows=2 cols=1'],
+      [() => ws.setValues('A1', [[1, -Infinity]]), 'values[0][1]=-Infinity'],
+      // receiver keys
+      [() => table.update({ range: 'Other!A1:B2' }), 'sheet_index=0'],
+      [() => gone.getValue('A1'), 'sheet_name="x"'],
+    ];
+    for (const [call, context] of cases) {
+      assert.throws(call, (e) => {
+        assert.equal(e.context, context, String(call));
+        return true;
+      });
+    }
+  });
+});
+
 test('ragged rows of setValues are InvalidArgument, a non-sequence grid or row is TypeError', async () => {
   await withWorkbook((wb, { StatusCode }) => {
     const ws = wb.sheet(0);

@@ -862,7 +862,7 @@ class Chart(_Snapshotable):
                 raise FormulonError(
                     StatusCode.NOT_FOUND,
                     _argument_message("axis", "names no axis; address an axis by its kind"),
-                    "",
+                    f"axis={int(axis_id)}",
                 ) from None
 
     def update_display(

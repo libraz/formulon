@@ -15,6 +15,7 @@ from ._c import (
     FormulonError,
     _argument_message,
     _call_message,
+    _member_context,
     _NoCopy,
     _refuse_none_keys,
     _require_bool,
@@ -337,10 +338,20 @@ class Table(_NoCopy):
         else:
             ref = self._workbook.parse_reference(range)
             rect = ref.range
-            target = sheet if ref.sheet_name is None else self._workbook.sheet(ref.sheet_name).index
+            target = sheet
+            if ref.sheet_name is not None:
+                target = self._workbook._find_sheet(ref.sheet_name, path="range")
+                if target is None:
+                    raise FormulonError(
+                        StatusCode.NOT_FOUND,
+                        _argument_message("range", "names no sheet of this workbook"),
+                        _member_context("range", range),
+                    )
         if target != sheet:
             raise FormulonError(
-                StatusCode.INVALID_ARGUMENT, _argument_message("range", "must be on the table's sheet"), ""
+                StatusCode.INVALID_ARGUMENT,
+                _argument_message("range", "must be on the table's sheet"),
+                f"sheet_index={sheet}",
             )
         return rect
 
