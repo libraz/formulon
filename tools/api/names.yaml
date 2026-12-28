@@ -20671,6 +20671,12 @@ entries:
     c: gradient_stops
     path: { js: gradient.stops, py: gradient.stops }
     surfaces: [c, wasm, native, py]
+  field.fill_record_gradient_type:
+    kind: field
+    record: record.fill_record
+    c: gradient_type
+    path: { js: gradient.type, py: gradient.type }
+    surfaces: [c, wasm, native, py]
   field.gradient_fill_angle_deg:
     kind: field
     record: record.gradient_fill
@@ -20731,6 +20737,7 @@ entries:
     surfaces: [c, wasm, native, py]
     was: { js: pivotStyle }
     closes: R8.js
+  # No `path`: C_FIELD_NAMES is keyed per segment, so a row for icon_set would rewrite `icon_set.floor`.
   field.cf_rule_icon_set:
     kind: field
     record: record.cf_rule
@@ -20738,6 +20745,132 @@ entries:
     surfaces: [c]
     was: { c: icon_set_name }
     closes: R8.c
+  field.cf_rule_color_scale_thresholds:
+    kind: field
+    record: record.cf_rule
+    c: color_scale_thresholds
+    path: { js: colorScale.thresholds, py: color_scale.thresholds }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_color_scale_colors:
+    kind: field
+    record: record.cf_rule
+    c: color_scale_colors
+    path: { js: colorScale.colors, py: color_scale.colors }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_min:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_min
+    path: { js: dataBar.min, py: data_bar.min }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_max:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_max
+    path: { js: dataBar.max, py: data_bar.max }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_fill:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_fill
+    path: { js: dataBar.fill, py: data_bar.fill }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_show_value:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_show_value
+    path: { js: dataBar.showValue, py: data_bar.show_value }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_min_length_pct:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_min_length_pct
+    path: { js: dataBar.minLengthPct, py: data_bar.min_length_pct }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_max_length_pct:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_max_length_pct
+    path: { js: dataBar.maxLengthPct, py: data_bar.max_length_pct }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_gradient:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_gradient
+    path: { js: dataBar.gradient, py: data_bar.gradient }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_axis_position:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_axis_position
+    path: { js: dataBar.axisPosition, py: data_bar.axis_position }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_negative_fill:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_negative_fill
+    path: { js: dataBar.negativeFill, py: data_bar.negative_fill }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_border:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_border
+    path: { js: dataBar.border, py: data_bar.border }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_negative_border:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_negative_border
+    path: { js: dataBar.negativeBorder, py: data_bar.negative_border }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_axis_color:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_axis_color
+    path: { js: dataBar.axisColor, py: data_bar.axis_color }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_data_bar_direction:
+    kind: field
+    record: record.cf_rule
+    c: data_bar_direction
+    path: { js: dataBar.direction, py: data_bar.direction }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_icon_set_thresholds:
+    kind: field
+    record: record.cf_rule
+    c: icon_set_thresholds
+    path: { js: iconSet.thresholds, py: icon_set.thresholds }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_icon_set_reverse:
+    kind: field
+    record: record.cf_rule
+    c: icon_set_reverse
+    path: { js: iconSet.reverse, py: icon_set.reverse }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_icon_set_show_value:
+    kind: field
+    record: record.cf_rule
+    c: icon_set_show_value
+    path: { js: iconSet.showValue, py: icon_set.show_value }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_icon_set_percent:
+    kind: field
+    record: record.cf_rule
+    c: icon_set_percent
+    path: { js: iconSet.percent, py: icon_set.percent }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_icon_set_floor:
+    kind: field
+    record: record.cf_rule
+    c: icon_set_floor
+    path: { js: iconSet.floor, py: icon_set.floor }
+    surfaces: [c, wasm, native, py]
+  field.cf_rule_icon_set_icons:
+    kind: field
+    record: record.cf_rule
+    c: icon_set_icons
+    path: { js: iconSet.icons, py: icon_set.icons }
+    surfaces: [c, wasm, native, py]
   field.cf_data_bar_min:
     kind: field
     record: record.cf_data_bar

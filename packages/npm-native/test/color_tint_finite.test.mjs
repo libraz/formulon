@@ -115,6 +115,15 @@ test('conditional format writes name the colour', async () => {
         'Sheet.addCfRule rule.format.font.color',
       ],
       [
+        () =>
+          ws.addCfRule({
+            type: f.CfRuleType.ColorScale,
+            ranges: 'D1:D4',
+            colorScale: { thresholds, colors: [color, '#00FF00'] },
+          }),
+        'Sheet.addCfRule rule.colorScale.colors[0]',
+      ],
+      [
         () => ws.updateCfRule(scale, { colorScale: { colors: [color, '#00FF00'] } }),
         'Sheet.updateCfRule patch.colorScale.colors[0]',
       ],

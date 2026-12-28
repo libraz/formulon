@@ -156,6 +156,16 @@ A1_EXEMPT_ROLES = frozenset({"input", "patch", "both"})
 INPUT_ROLES = A1_EXEMPT_ROLES
 _SNAKE_PATH_RE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*)*")
 _PUBLIC_PATH_RE = re.compile(r"[a-z][A-Za-z0-9_]*(\.[a-z][A-Za-z0-9_]*)*")
+# (record entry, C struct, member prefixes, {exempt member: reason}) of the members the bindings nest.
+_NESTED_MEMBERS = (
+    ("record.fill_record", "fm_fill_t", ("gradient_",), {}),
+    (
+        "record.cf_rule",
+        "fm_cf_rule_t",
+        ("color_scale_", "data_bar_", "icon_set_"),
+        {"icon_set": "C_FIELD_NAMES is keyed per segment, so a row would rewrite the patch path `icon_set.floor`"},
+    ),
+)
 ADD_RETURNS = frozenset({"handle", "key", "index"})
 WASM_DTS = REPO_ROOT / "src" / "wasm" / "formulon.d.ts"
 PATCH_RECORD_NONE = "none"
@@ -857,22 +867,27 @@ def check_split_types(entries: Dict[str, dict]) -> List[str]:
     return problems
 
 
-def check_gradient_paths(entries: Dict[str, dict], surfaces: extract_names.Surfaces) -> List[str]:
-    """Each gradient geometry member of `fm_fill_t`, and its stops, has a field row with the public `path` the
-    bindings publish it under, so an engine message never leaks the flat C name."""
-    mapped = {
-        e.get("c")
-        for e in entries.values()
-        if e.get("kind") == "field" and e.get("record") == "record.fill_record" and "path" in e
-    }
-    fill = surfaces.typedefs.get("fm_fill_t")
-    return [
-        f"fm_fill_t.{m.name}: no `field` row of record.fill_record maps it with `path`"
-        for m in (fill.fields if fill else ())
-        if m.name.startswith("gradient_")
-        and (m.base_type == "double" or m.name == "gradient_stops")
-        and m.name not in mapped
-    ]
+def check_nested_paths(entries: Dict[str, dict], surfaces: extract_names.Surfaces) -> List[str]:
+    """Each value member the bindings nest under a public object has a field row with its public `path`, so an
+    engine message never leaks the flat C name. `has_*` flags fall outside the prefixes; `*_count` lengths are
+    skipped."""
+    problems = []
+    for record, struct, prefixes, exempt in _NESTED_MEMBERS:
+        mapped = {
+            e.get("c")
+            for e in entries.values()
+            if e.get("kind") == "field" and e.get("record") == record and "path" in e
+        }
+        typedef = surfaces.typedefs.get(struct)
+        problems += [
+            f"{struct}.{m.name}: no `field` row of {record} maps it with `path`"
+            for m in (typedef.fields if typedef else ())
+            if m.name.startswith(prefixes)
+            and not m.name.endswith("_count")
+            and m.name not in exempt
+            and m.name not in mapped
+        ]
+    return problems
 
 
 def check_split_c_records(entries: Dict[str, dict]) -> List[str]:
@@ -1247,7 +1262,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         problems += check_rules(entries, data["collections"])
         if surfaces is not None:
             problems += check_split_c_records(entries)
-            problems += check_gradient_paths(entries, surfaces)
+            problems += check_nested_paths(entries, surfaces)
             problems += check_typed_slots(entries, surfaces)
             dts_text = WASM_DTS.read_text(encoding="utf-8")
             problems += check_address_args(entries, dts_text, data["collections"])

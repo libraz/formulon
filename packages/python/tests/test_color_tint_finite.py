@@ -111,6 +111,15 @@ class ColorTintFiniteTests(unittest.TestCase):
                 "Sheet.add_cf_rule rule.format.font.color",
             )
             self.assert_refused(
+                lambda: ws.add_cf_rule(
+                    CfColorScaleRuleInput(
+                        ranges="D1:D4",
+                        color_scale=CfColorScaleInput(thresholds=[low, high], colors=[NAN_COLOR, "#00FF00"]),
+                    )
+                ),
+                "Sheet.add_cf_rule rule.color_scale.colors[0]",
+            )
+            self.assert_refused(
                 lambda: ws.update_cf_rule(scale, color_scale={"colors": [NAN_COLOR, "#00FF00"]}),
                 "Sheet.update_cf_rule color_scale.colors[0]",
             )

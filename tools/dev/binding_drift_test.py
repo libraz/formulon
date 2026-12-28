@@ -510,6 +510,27 @@ class LedgerRenameChainTest(unittest.TestCase):
         }
         self.assertEqual(validate.check_split_types(entries), [])
 
+    def test_a_member_the_bindings_nest_needs_a_path_row(self) -> None:
+        validate = self._validate_names()
+
+        def struct(*names):
+            return SimpleNamespace(fields=[SimpleNamespace(name=n) for n in names])
+
+        surfaces = SimpleNamespace(
+            typedefs={
+                "fm_fill_t": struct("has_gradient", "gradient_left", "gradient_stop_count"),
+                "fm_cf_rule_t": struct(
+                    "has_data_bar", "data_bar_min", "data_bar_max", "color_scale_count", "icon_set", "icon_set_floor"
+                ),
+            }
+        )
+        path = {"js": "dataBar.min", "py": "data_bar.min"}
+        entries = {"field.x": {"kind": "field", "record": "record.cf_rule", "c": "data_bar_min", "path": path}}
+        self.assertEqual(
+            [p.split(":")[0] for p in validate.check_nested_paths(entries, surfaces)],
+            ["fm_fill_t.gradient_left", "fm_cf_rule_t.data_bar_max", "fm_cf_rule_t.icon_set_floor"],
+        )
+
     def test_a_c_struct_filed_apart_from_its_record_is_split_only_when_one_to_one(self) -> None:
         validate = self._validate_names()
         from unittest import mock
