@@ -135,8 +135,8 @@ struct XlsbTableParts {
 };
 
 /// Appends the table parts sheet `sheet_index`'s relationships (`rels`) name to `out`: the readable ones to `parts`
-/// (an unreadable one too, by identity and captions only, so structured references still resolve) and the unreadable
-/// ones to `unreadable`.
+/// (an unreadable one that is kept too, by identity and captions only, so structured references still resolve) and
+/// the unreadable ones to `unreadable`.
 void read_xlsb_table_parts(const ZipReader& zip, std::size_t sheet_index, const std::vector<UnknownRelationship>& rels,
                            XlsbTableParts& out);
 

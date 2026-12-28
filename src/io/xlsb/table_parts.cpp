@@ -59,10 +59,12 @@ void read_xlsb_table_parts(const ZipReader& zip, std::size_t sheet_index, const 
       unreadable.rel_id = rel.id;
       unreadable.path = rel.target;
       unreadable.cleared_bytes = ClearColumnHeaders(bytes.value(), &unreadable.header_drops);
+      const bool kept = unreadable.cleared_bytes.has_value();
       out.unreadable.push_back(std::move(unreadable));
-      // Structured references into the kept part still resolve by identity and
-      // captions; an empty rel_id keeps the entry out of every sheet's LISTPARTS match.
-      if (auto head = ReadRetainedIdentity(bytes.value())) {
+      // Structured references into a kept part still resolve by identity and captions; an empty rel_id keeps the
+      // entry out of every sheet's LISTPARTS match. A part the load drops is left out, so a reference into it does
+      // not decode.
+      if (auto head = kept ? ReadRetainedIdentity(bytes.value()) : std::nullopt) {
         part.sheet_index = sheet_index;
         part.table = std::move(*head);
         part.table.sheet_index = sheet_index;
