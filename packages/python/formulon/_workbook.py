@@ -4316,7 +4316,7 @@ class Workbook(_NoCopy):
                         LIB,
                         elements_ptr + i * S.TABLE_STYLE_ELEMENT.size,
                         {
-                            "type": _uint(element.type, f"{path}.type"),
+                            "type": _sint(element.type, f"{path}.type"),
                             "size": _uint(1 if element.size is None else element.size, f"{path}.size"),
                             "has_dxf_index": 0 if element.dxf_index is None else 1,
                             "dxf_index": _uint(

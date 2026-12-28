@@ -162,7 +162,7 @@ Napi::Object FillRecordToJs(Napi::Env env, const fm_fill_t& f) {
 void PullGradient(CheckedSpecReader& reader, const Napi::Object& gradient, std::vector<fm_gradient_stop_t>* stops,
                   fm_fill_t* out) {
   out->has_gradient = 1;
-  out->gradient_type = static_cast<int32_t>(reader.U32(gradient, "type", 0U));
+  out->gradient_type = reader.I32(gradient, "type", 0);
   out->gradient_angle_deg = reader.Double(gradient, "angleDeg", 0.0);
   out->gradient_left = reader.Double(gradient, "left", 0.0);
   out->gradient_right = reader.Double(gradient, "right", 0.0);

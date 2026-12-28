@@ -238,7 +238,7 @@ fm_fill_t js_pull_fill_record(const emscripten::val& record, std::vector<fm_grad
   const emscripten::val gradient = reader.object_value(record, "gradient", at("gradient").c_str());
   if (js_value_present(gradient)) {
     fr.has_gradient = 1;
-    fr.gradient_type = static_cast<std::int32_t>(reader.u32(gradient, "type", 0U, at("gradient.type").c_str()));
+    fr.gradient_type = reader.i32(gradient, "type", 0, at("gradient.type").c_str());
     fr.gradient_angle_deg = reader.number(gradient, "angleDeg", 0.0, at("gradient.angleDeg").c_str());
     fr.gradient_left = reader.number(gradient, "left", 0.0, at("gradient.left").c_str());
     fr.gradient_right = reader.number(gradient, "right", 0.0, at("gradient.right").c_str());

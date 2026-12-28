@@ -1998,8 +1998,8 @@ class Sheet(_NoCopy):
                     ptr,
                     {
                         "font_index": _uint(properties.font_index, "properties.font_index", role="position"),
-                        "type": _uint(properties.type, "properties.type"),
-                        "alignment": _uint(properties.alignment, "properties.alignment"),
+                        "type": _sint(properties.type, "properties.type"),
+                        "alignment": _sint(properties.alignment, "properties.alignment"),
                     },
                 )
             _check(

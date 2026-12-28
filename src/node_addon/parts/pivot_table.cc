@@ -843,7 +843,7 @@ Napi::Value Workbook::PivotFilterAdd(const Napi::CallbackInfo& info) {
   CheckedSpecReader reader(env);
   fm_pivot_filter_t c_spec = FM_STRUCT_INIT(fm_pivot_filter_t);
   c_spec.field_index = reader.RequiredU32(spec, "fieldIndex");
-  c_spec.kind = static_cast<int32_t>(reader.RequiredU32(spec, "kind"));
+  c_spec.kind = reader.RequiredI32(spec, "kind");
   // A count filter takes a whole number; every other numeric operand is a double.
   const bool count_kind =
       c_spec.kind == FM_PIVOT_FILTER_KIND_VALUE_TOP_COUNT || c_spec.kind == FM_PIVOT_FILTER_KIND_VALUE_BOTTOM_COUNT;

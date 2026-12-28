@@ -42,8 +42,8 @@ bool build_data_field_spec_checked(JsNarrowNumericReader& reader, const emscript
   }
   out.field_index = reader.required_u32(spec, "fieldIndex", "fieldIndex");
   out.aggregation =
-      static_cast<fm_pivot_aggregation_t>(reader.u32(spec, "aggregation", FM_PIVOT_AGGREGATION_SUM, "aggregation"));
-  out.show_as = static_cast<fm_pivot_show_values_as_t>(reader.u32(spec, "showAs", 0U, "showAs"));
+      static_cast<fm_pivot_aggregation_t>(reader.i32(spec, "aggregation", FM_PIVOT_AGGREGATION_SUM, "aggregation"));
+  out.show_as = static_cast<fm_pivot_show_values_as_t>(reader.i32(spec, "showAs", 0, "showAs"));
   const emscripten::val base_field = reader.value(spec, "showAsBaseField", "showAsBaseField");
   out.has_show_as_base_field = js_value_present(base_field) ? 1 : 0;
   out.show_as_base_field = reader.u32_value(base_field, 0U, "showAsBaseField");
@@ -877,7 +877,7 @@ uint32_t JsWorkbook::pivotFilterAdd(uint32_t sheet, uint32_t pivotIndex, emscrip
   JsNarrowNumericReader reader("Pivot.addFilter");
   fm_pivot_filter_t c_spec = FM_STRUCT_INIT(fm_pivot_filter_t);
   c_spec.field_index = reader.required_u32(spec, "fieldIndex", "spec.fieldIndex");
-  c_spec.kind = static_cast<fm_pivot_filter_kind_t>(reader.required_u32(spec, "kind", "spec.kind"));
+  c_spec.kind = static_cast<fm_pivot_filter_kind_t>(reader.required_i32(spec, "kind", "spec.kind"));
   // A count filter takes a whole number; every other numeric operand is a double.
   const bool count_type =
       c_spec.kind == FM_PIVOT_FILTER_KIND_VALUE_TOP_COUNT || c_spec.kind == FM_PIVOT_FILTER_KIND_VALUE_BOTTOM_COUNT;

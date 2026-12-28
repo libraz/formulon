@@ -1275,8 +1275,8 @@ void BuildDataFieldSpec(CheckedSpecReader& reader, const Napi::Object& spec, fm_
   out.name = reader.OptionalCString(spec, "name");
   out.number_format = reader.OptionalCString(spec, "numberFormat");
   out.field_index = reader.RequiredU32(spec, "fieldIndex");
-  out.aggregation = static_cast<fm_pivot_aggregation_t>(reader.U32(spec, "aggregation", FM_PIVOT_AGGREGATION_SUM));
-  out.show_as = static_cast<fm_pivot_show_values_as_t>(reader.U32(spec, "showAs", 0U));
+  out.aggregation = static_cast<fm_pivot_aggregation_t>(reader.I32(spec, "aggregation", FM_PIVOT_AGGREGATION_SUM));
+  out.show_as = static_cast<fm_pivot_show_values_as_t>(reader.I32(spec, "showAs", 0));
   bool base_field_present = false;
   out.show_as_base_field = reader.U32(spec, "showAsBaseField", 0U, &base_field_present);
   out.has_show_as_base_field = base_field_present ? 1 : 0;
