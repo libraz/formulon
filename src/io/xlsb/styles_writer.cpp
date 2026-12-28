@@ -573,12 +573,57 @@ bool DeclaresBuiltinDefaultStyle(const pugi::xml_node& ext) {
          (strings::ends_with(name, ":timelineStyles") && is_default("defaultTimelineStyle", "TimeSlicerStyleLight1"));
 }
 
+/// True when a border states children BrtBorder and the dxf border properties have no field for.
+bool BorderHasUnwrittenChildren(const BorderRecord& border) {
+  return !border.leading_children_xml.empty() || !border.trailing_children_xml.empty();
+}
+
+/// The fields of the style records `write_styles_bin` has no place for: a border's `<start>` / `<end>` /
+/// `<vertical>` / `<horizontal>`, a dxf font's family, charset and scheme, an xf's relative indent and trailing
+/// children, a built-in style id or level past its byte, and the unmodelled attributes of the table styles.
+std::size_t UnwrittenStyleFields(const StylesTable& table) {
+  std::size_t count = 0;
+  for (const BorderRecord& border : table.borders) {
+    count += BorderHasUnwrittenChildren(border) ? 1U : 0U;
+  }
+  for (const DifferentialFormat& dxf : table.dxfs) {
+    count += dxf.has_border && BorderHasUnwrittenChildren(dxf.border) ? 1U : 0U;
+    count += dxf.has_font && (dxf.font.has_family || dxf.font.has_charset || dxf.font.scheme != 0U) ? 1U : 0U;
+  }
+  for (const std::vector<CellXf>* xfs : {&table.cell_xfs, &table.cell_style_xfs}) {
+    for (const CellXf& xf : *xfs) {
+      count += (xf.has_relative_indent && xf.relative_indent != 0) || !xf.trailing_children_xml.empty() ? 1U : 0U;
+    }
+  }
+  constexpr std::uint32_t kByteMax = std::numeric_limits<std::uint8_t>::max();
+  for (const CellStyleRecord& style : table.cell_styles) {
+    count +=
+        style.builtin_id != CellStyleRecord::kBuiltinIdNone && (style.builtin_id > kByteMax || style.i_level > kByteMax)
+            ? 1U
+            : 0U;
+  }
+  const TableStylesSection& section = table.table_styles;
+  count += section.extra_attrs.empty() ? 0U : 1U;
+  constexpr std::string_view kUid = " xr9:uid=\"";
+  for (const CustomTableStyle& style : section.styles) {
+    const std::size_t at = style.extra_attrs.find(kUid);
+    const std::size_t uid_end = at == std::string::npos ? at : style.extra_attrs.find('"', at + kUid.size());
+    const bool only_uid = style.extra_attrs.empty() ||
+                          (at == 0U && uid_end != std::string::npos && uid_end + 1U == style.extra_attrs.size());
+    count += only_uid ? 0U : 1U;
+    for (const TableStyleElement& element : style.elements) {
+      count += element.extra_attrs.empty() ? 0U : 1U;
+    }
+  }
+  return count;
+}
+
 }  // namespace
 
 std::size_t unwritten_styles(const StylesTable& table) {
   const auto none = [](const pugi::xml_node&) { return false; };
   return table.unknown_top_level_xml.size() + ElementChildren(table.colors_xml, "colors", none) +
-         ElementChildren(table.ext_lst_xml, "extLst", DeclaresBuiltinDefaultStyle);
+         ElementChildren(table.ext_lst_xml, "extLst", DeclaresBuiltinDefaultStyle) + UnwrittenStyleFields(table);
 }
 
 Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& table, const DxfSavePlan* plan,

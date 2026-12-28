@@ -677,6 +677,48 @@ TEST(XlsbStylesFidelity, StyleSheetContentTheBinaryPartLeavesOutIsCountedAsDefer
   EXPECT_EQ(DeferredOnXlsbSave(wb), base + 2U);
 }
 
+// A style record field the binary records have no place for counts once per record that carries it.
+TEST(XlsbStylesFidelity, StyleRecordFieldsTheBinaryPartLeavesOutAreCountedAsDeferred) {
+  StylesTable table = ParseXlsxStyles();
+  const std::size_t base = unwritten_styles(table);
+  ASSERT_FALSE(table.borders.empty());
+  table.borders[0].trailing_children_xml = "<vertical style=\"thin\"/>";
+  EXPECT_EQ(unwritten_styles(table), base + 1U);
+
+  DifferentialFormat dxf;
+  dxf.has_font = true;
+  dxf.font.scheme = 2U;
+  dxf.has_border = true;
+  dxf.border.leading_children_xml = "<start style=\"thin\"/>";
+  table.dxfs.push_back(dxf);
+  EXPECT_EQ(unwritten_styles(table), base + 3U);
+
+  ASSERT_FALSE(table.cell_xfs.empty());
+  table.cell_xfs[0].has_relative_indent = true;
+  table.cell_xfs[0].relative_indent = 0;
+  EXPECT_EQ(unwritten_styles(table), base + 3U);
+  table.cell_xfs[0].relative_indent = 1;
+  EXPECT_EQ(unwritten_styles(table), base + 4U);
+
+  CellStyleRecord level;
+  level.name = "RowLevel_9";
+  level.builtin_id = 1U;
+  level.i_level = 300U;
+  table.cell_styles.push_back(level);
+  EXPECT_EQ(unwritten_styles(table), base + 5U);
+
+  CustomTableStyle style;
+  style.name = "Custom";
+  style.extra_attrs = " xr9:uid=\"{00000000-0000-0000-0000-000000000001}\"";
+  TableStyleElement element;
+  element.type = "wholeTable";
+  style.elements.push_back(element);
+  table.table_styles.styles.push_back(style);
+  EXPECT_EQ(unwritten_styles(table), base + 5U);
+  table.table_styles.styles.back().elements.back().extra_attrs = " future=\"1\"";
+  EXPECT_EQ(unwritten_styles(table), base + 6U);
+}
+
 StylesTable TableWithGradientStops(std::size_t stops, bool in_dxf) {
   StylesTable table = ParseXlsxStyles();
   GradientFill gradient;

@@ -52,8 +52,12 @@ Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& t
 /// The `<styleSheet>` content of `table` that `write_styles_bin` leaves out,
 /// which the save reports as deferred `styles`: each `<colors>` child besides
 /// the indexed palette (`mruColors`), each `<extLst>` entry other than a bare
-/// built-in default slicer or timeline style, and each unrecognised top-level
-/// element.
+/// built-in default slicer or timeline style, each unrecognised top-level
+/// element, and each style record carrying a field the binary records have no
+/// place for (a border's `<start>` / `<end>` / `<vertical>` / `<horizontal>`, a
+/// dxf font's family, charset or scheme, an xf's relative indent or trailing
+/// children, a built-in style id or level past a byte, unmodelled table-style
+/// attributes).
 std::size_t unwritten_styles(const StylesTable& table);
 
 /// Appends `font` as one BrtFont record.
