@@ -344,6 +344,15 @@ void remove_group(Workbook& wb, PivotCache& cache, std::size_t base, const Group
   (void)ungroup_cache_field(cache, base);
 }
 
+// Takes a date group kept in place on `base` off the field; true when there was one.
+bool drop_in_place_date_group(PivotCache& cache, std::size_t base) {
+  if (!is_in_place_date_group(cache.fields()[base])) {
+    return false;
+  }
+  cache.mutable_fields()[base].field_group.reset();
+  return true;
+}
+
 // Gives every table of `cache` the group fields from `first` (replacing the base on `target_table`) and
 // re-shares the cache's axis items.
 void attach_group_fields(Workbook& wb, PivotCache& cache, std::size_t base, std::size_t first,
@@ -367,8 +376,12 @@ Expected<void, Error> set_date_group(Workbook& wb, std::size_t sheet, std::size_
   const std::size_t base = target.base;
   const GroupRun run = checked.run;
   remove_group(wb, cache, base, run);
+  const bool was_in_place = drop_in_place_date_group(cache, base);
   ASSIGN_OR_RETURN(std::size_t first, group_cache_by_date(cache, base, spec, wb.date1904(), wb.excel_profile()));
   attach_group_fields(wb, cache, base, first, wb.sheet(sheet).pivot_tables()[pivot].get());
+  if (was_in_place) {
+    relist_base_items(wb, cache, base, /*grouped=*/false);
+  }
   mark_base_dates(cache, base);
   invalidate_tables(wb, cache.cache_id());
   return Expected<void, Error>::Ok();
@@ -379,11 +392,21 @@ Expected<void, Error> clear_date_group(Workbook& wb, std::size_t sheet, std::siz
   const GroupTarget target = checked.target;
   PivotCache& cache = *wb.mutable_pivot_caches()[target.cache];
   const GroupRun run = checked.run;
-  if (run.count == 0U) {
+  const bool in_place = is_in_place_date_group(cache.fields()[target.base]);
+  if (run.count == 0U && !in_place) {
     return Expected<void, Error>::Ok();
   }
-  remove_group(wb, cache, target.base, run);
+  if (run.count != 0U) {
+    remove_group(wb, cache, target.base, run);
+  } else {
+    for_each_cache_table(wb, cache.cache_id(),
+                         [&](PivotTable& table) { reset_base_item_show_as(table, target.base, run.first); });
+  }
+  const bool dropped = drop_in_place_date_group(cache, target.base);
   share_cache_axis_fields(wb, cache);
+  if (dropped) {
+    relist_base_items(wb, cache, target.base, /*grouped=*/false);
+  }
   invalidate_tables(wb, cache.cache_id());
   return Expected<void, Error>::Ok();
 }

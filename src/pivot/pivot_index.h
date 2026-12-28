@@ -67,8 +67,9 @@ std::optional<ItemIdentity> pivot_item_identity(const PivotCache& cache, std::si
 ItemIdentity shared_item_identity(const PivotCache& cache, std::size_t field_index, std::size_t k);
 
 /// The identity of the node `record` lands on in field `field_index`: `axis_cell_value`, marked as a date when the
-/// record holds a date there and the field is not grouped.
-ItemIdentity axis_cell_identity(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index);
+/// record holds a date there and the field is not grouped. `date1904` is the workbook epoch.
+ItemIdentity axis_cell_identity(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index,
+                                bool date1904);
 
 /// The label item `item` of field `field_index` is drawn and matched with:
 /// its own `name` when set, else the display string of the cache value it

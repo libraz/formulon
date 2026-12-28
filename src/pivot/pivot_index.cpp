@@ -101,8 +101,9 @@ ItemIdentity shared_item_identity(const PivotCache& cache, std::size_t field_ind
   return ItemIdentity{value, value.is_number() && flag_at(field.shared_item_is_date, k)};
 }
 
-ItemIdentity axis_cell_identity(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index) {
-  Value value = axis_cell_value(cache, record, field_index);
+ItemIdentity axis_cell_identity(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index,
+                                bool date1904) {
+  Value value = axis_cell_value(cache, record, field_index, date1904);
   const bool is_date = value.is_number() && field_index < cache.fields().size() &&
                        !has_group_items(cache.fields()[field_index]) && cell_is_date_value(cache, record, field_index);
   return ItemIdentity{std::move(value), is_date};

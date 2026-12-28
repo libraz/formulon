@@ -9,7 +9,8 @@
 // stored in place on its database field (`base` its own index) and keeps the
 // source values in its cells, which a save writes; it is numbered on read
 // instead, and axis consumers read both kinds through `axis_cell_value`. A
-// loaded book may still hold a numeric group as a separate group field.
+// loaded book may still hold a numeric group as a separate group field, or a
+// date group by one period in place on its date field.
 //
 // Grouping a date field appends one group field per calendar period, finest
 // first, each labelled in the workbook's locale when it is created; the base
@@ -48,19 +49,23 @@ struct GroupBounds {
 /// True when `field` is a group field whose cells are derived from a base.
 bool is_group_field(const PivotCacheField& field) noexcept;
 
-/// True when database field `field` carries a numeric range group over its
-/// own values (`base` its own index): its axis items are its group items while
-/// its records keep the source values.
+/// True when database field `field` carries a numeric range group, or a date
+/// group by one period, over its own values (`base` its own index): its axis
+/// items are its group items while its records keep the source values.
 bool is_in_place_group(const PivotCacheField& field) noexcept;
+
+/// True when `field` is an in-place group by a date period.
+bool is_in_place_date_group(const PivotCacheField& field) noexcept;
 
 /// True when the axis items of `field` are its `<groupItems>`: a group field
 /// or an in-place group.
 bool has_group_items(const PivotCacheField& field) noexcept;
 
 /// The value `record` carries for field `field_index` on an axis: the
-/// group-item number of the record's value for an in-place group, else
-/// `cell_value` (a group field's cell holds its materialised number).
-Value axis_cell_value(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index);
+/// group-item number of the record's value for an in-place group, under the
+/// workbook epoch `date1904`, else `cell_value` (a group field's cell holds
+/// its materialised number).
+Value axis_cell_value(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index, bool date1904);
 
 /// Rank of group item `item` among `item_count` in-place group items in
 /// Excel's ascending item order: the item below the start, the item above the

@@ -271,7 +271,7 @@ HierNode* insert_path(const PivotCache& cache, const std::vector<HierLevel>& lev
       child = slot->second;
     } else {
       // Inline values and shared items that collate equal meet here, in one node.
-      const ItemIdentity key = axis_cell_identity(cache, record, level.field_index);
+      const ItemIdentity key = axis_cell_identity(cache, record, level.field_index, date1904);
       auto [it, inserted] = cursor->children.try_emplace(key);
       if (inserted) {
         it->second.label_override = label_override_for(level, key, blank_item_label, date1904, profile);

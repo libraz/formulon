@@ -143,23 +143,26 @@ bool is_in_place_group(const PivotCacheField& field) noexcept {
     return false;
   }
   const FieldGroup& group = *field.field_group;
-  return group.kind == GroupKind::Range && group.range.by == GroupBy::Range && !group.range.is_date;
+  return group.kind == GroupKind::Range && group.range.is_date == (group.range.by != GroupBy::Range);
+}
+
+bool is_in_place_date_group(const PivotCacheField& field) noexcept {
+  return is_in_place_group(field) && field.field_group->range.is_date;
 }
 
 bool has_group_items(const PivotCacheField& field) noexcept {
   return is_group_field(field) || is_in_place_group(field);
 }
 
-Value axis_cell_value(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index) {
+Value axis_cell_value(const PivotCache& cache, const PivotCacheRecord& record, std::size_t field_index, bool date1904) {
   const Value value = cell_value(cache, record, field_index);
   if (field_index >= cache.fields().size() || !is_in_place_group(cache.fields()[field_index])) {
     return value;
   }
   const FieldGroup& group = *cache.fields()[field_index].field_group;
-  // A numeric range states its bounds, and its numbering never consults the date epoch.
-  const GroupBounds bounds = stated_group_bounds(group.range, /*date1904=*/false).value_or(GroupBounds{});
-  return Value::number(
-      range_group_item_number(group.range, bounds, group.group_items.size(), value, /*date1904=*/false));
+  const std::optional<GroupBounds> stated = stated_group_bounds(group.range, date1904);
+  const GroupBounds bounds = stated.has_value() ? *stated : resolve_bounds(cache, field_index, group.range, date1904);
+  return Value::number(range_group_item_number(group.range, bounds, group.group_items.size(), value, date1904));
 }
 
 std::uint32_t in_place_group_item_rank(std::uint32_t item, std::size_t item_count) noexcept {
@@ -842,6 +845,9 @@ std::size_t group_base_index(const PivotCache& cache, std::size_t field) noexcep
 
 std::uint32_t date_group_periods(const PivotCache& cache, std::size_t base, bool date1904) {
   std::uint32_t mask = 0;
+  if (base < cache.fields().size() && is_in_place_date_group(cache.fields()[base])) {
+    mask |= date_period_bit(cache.fields()[base].field_group->range.by);
+  }
   for (const PivotCacheField& field : cache.fields()) {
     if (!is_group_field(field) || *field.field_group->base != base) {
       continue;
@@ -1008,9 +1014,12 @@ std::optional<DateGroupState> date_group_state(const PivotCache& cache, std::siz
   state.calendar = date_group_calendar(cache, base, date1904);
   RangeGroup range;
   range.is_date = true;
-  for (const PivotCacheField& candidate : cache.fields()) {
-    if (!is_group_field(candidate) || *candidate.field_group->base != base ||
-        candidate.field_group->kind != GroupKind::Range || candidate.field_group->range.by == GroupBy::Range) {
+  for (std::size_t fi = 0; fi < cache.fields().size(); ++fi) {
+    const PivotCacheField& candidate = cache.fields()[fi];
+    const bool own = fi == base && is_in_place_date_group(candidate);
+    if (!own &&
+        (!is_group_field(candidate) || *candidate.field_group->base != base ||
+         candidate.field_group->kind != GroupKind::Range || candidate.field_group->range.by == GroupBy::Range)) {
       continue;
     }
     range = candidate.field_group->range;

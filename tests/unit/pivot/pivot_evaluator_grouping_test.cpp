@@ -543,6 +543,66 @@ TEST(PivotEvaluator, GroupFieldLabelsItsNodesWithGroupItems) {
   EXPECT_EQ(r.values[1][0][0].as_number(), 200.0);
 }
 
+// A date group kept in place on its own date field (a shape a file can hold).
+FieldGroup InPlaceDateGroup(PivotCache& cache, GroupBy by, double interval, const std::vector<std::string>& items) {
+  FieldGroup group;
+  group.base = 0U;
+  group.kind = GroupKind::Range;
+  group.range.by = by;
+  group.range.is_date = true;
+  group.range.interval = interval;
+  group.range.start_date = "2024-01-15T00:00:00";
+  group.range.end_date = "2024-03-11T00:00:00";
+  for (const std::string& item : items) {
+    group.group_items.push_back(owned_text(cache, item));
+  }
+  return group;
+}
+
+TEST(PivotEvaluator, AnInPlaceDateGroupLabelsItsFieldWithGroupItems) {
+  PivotCache cache = build_two_field_cache();
+  push_record(cache, date_time::serial_from_ymd(2024, 1U, 15U), 100.0);
+  push_record(cache, date_time::serial_from_ymd(2024, 3U, 10U), 200.0);
+  push_record(cache, date_time::serial_from_ymd(2024, 1U, 25U), 80.0);
+  std::vector<std::string> months = {"<2024/1/15"};
+  for (int m = 1; m <= 12; ++m) {
+    months.push_back(std::to_string(m) + "\xE6\x9C\x88");
+  }
+  months.emplace_back(">2024/3/11");
+  cache.mutable_fields()[0].field_group = InPlaceDateGroup(cache, GroupBy::Months, 1.0, months);
+  ASSERT_TRUE(is_in_place_group(cache.fields()[0]));
+
+  auto r_or = evaluate(build_date_table(), cache);
+  ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+  const PivotResult& r = r_or.value();
+  ASSERT_EQ(r.rows.size(), 2U);
+  EXPECT_EQ(r.rows[0].label, "1\xE6\x9C\x88");
+  EXPECT_EQ(r.rows[1].label, "3\xE6\x9C\x88");
+  EXPECT_EQ(r.values[0][0][0].as_number(), 180.0);
+  EXPECT_EQ(r.values[1][0][0].as_number(), 200.0);
+}
+
+// Days by an interval longer than the data put every record in one range; the bounds read in the workbook epoch.
+TEST(PivotEvaluator, AnInPlaceDayRangeGroupReadsItsBoundsInTheWorkbookEpoch) {
+  for (const bool date1904 : {false, true}) {
+    SCOPED_TRACE(date1904);
+    const double shift = date1904 ? date_time::kDate1904EpochGap : 0.0;
+    PivotCache cache = build_two_field_cache();
+    push_record(cache, date_time::serial_from_ymd(2024, 1U, 15U) - shift, 100.0);
+    push_record(cache, date_time::serial_from_ymd(2024, 3U, 10U) - shift, 200.0);
+    cache.mutable_fields()[0].field_group =
+        InPlaceDateGroup(cache, GroupBy::Days, 40000.0, {"<2024/1/15", "2024/1/15 - 2024/3/11", ">2024/3/11"});
+    PivotFilterEnv env;
+    env.date1904 = date1904;
+    auto r_or = evaluate(build_date_table(), cache, PivotLayoutOptions{}, env);
+    ASSERT_TRUE(static_cast<bool>(r_or)) << r_or.error().message;
+    const PivotResult& r = r_or.value();
+    ASSERT_EQ(r.rows.size(), 1U);
+    EXPECT_EQ(r.rows[0].label, "2024/1/15 - 2024/3/11");
+    EXPECT_EQ(r.values[0][0][0].as_number(), 300.0);
+  }
+}
+
 TEST(PivotEvaluator, GroupFieldManualOrderFollowsItsItems) {
   const PivotCache cache = build_month_grouped_cache();
   PivotTable table = build_month_grouped_table();

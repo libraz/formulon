@@ -2027,7 +2027,8 @@ TEST(PivotRefresh, NumericGroupRefreshFollowsTheSourceOnEveryPivot) {
   EXPECT_EQ(cache.fields()[kAmt].field_group->range.start_num, 200.0);
   EXPECT_EQ(cache.fields()[kAmt].field_group->range.end_num, 1000.0);
   EXPECT_EQ(cache.fields()[kAmt].field_group->group_items.size(), 10U);
-  EXPECT_EQ(pivot::axis_cell_value(cache, cache.records()[0], kAmt).as_number(), 8.0);  // 1000 in 900-1000
+  EXPECT_EQ(pivot::axis_cell_value(cache, cache.records()[0], kAmt, /*date1904=*/false).as_number(),
+            8.0);  // 1000 in 900-1000
   for (std::size_t p = 0; p < 2U; ++p) {
     const std::vector<PivotItem>& items = PivotAt(wb, p).fields()[kAmt].items;
     ASSERT_EQ(items.size(), 10U);
@@ -2501,8 +2502,9 @@ TEST(PivotRefresh, InPlaceNumericGroupEvaluatesToItsRanges) {
     // Records keep the source values; only the axis reads the group-item number.
     const pivot::PivotCacheRecord& first = cache->records().front();
     EXPECT_EQ(pivot::cell_value(*cache, first, kGroupedQty), Value::number(1.0));
-    EXPECT_EQ(pivot::axis_cell_value(*cache, first, kGroupedQty), Value::number(1.0));
-    EXPECT_EQ(pivot::axis_cell_value(*cache, cache->records().back(), kGroupedQty), Value::number(3.0));
+    EXPECT_EQ(pivot::axis_cell_value(*cache, first, kGroupedQty, /*date1904=*/false), Value::number(1.0));
+    EXPECT_EQ(pivot::axis_cell_value(*cache, cache->records().back(), kGroupedQty, /*date1904=*/false),
+              Value::number(3.0));
     const pivot::PivotLayoutOptions options =
         pivot::pivot_layout_options_for(mac_365_ja_jp_profile(), TextIndexUnit::kCodePoints);
     auto result =

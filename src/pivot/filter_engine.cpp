@@ -482,7 +482,7 @@ bool PreparedRecordFilter::passes(const PivotCacheRecord& record) const {
         }
       }
     }
-    const ItemIdentity identity = axis_cell_identity(cache, record, hidden.field_index);
+    const ItemIdentity identity = axis_cell_identity(cache, record, hidden.field_index, date1904_);
     const Value& v = identity.value;
     if (!hidden.values.empty() && hidden.values.count(identity) != 0U) {
       return false;
@@ -507,11 +507,11 @@ bool PreparedRecordFilter::passes(const PivotCacheRecord& record) const {
   }
   for (const ResolvedFilter& f : filters_) {
     // A caption filter reads the label the axis draws; a date filter reads the source value.
-    const bool kept =
-        is_caption_filter_type(f.type)
-            ? caption_passes(f, label_value(cache, f.field_index, axis_cell_value(cache, record, f.field_index)))
-            : date_passes(f, cell_value(cache, record, f.field_index),
-                          cell_is_date_value(cache, record, f.field_index));
+    const bool kept = is_caption_filter_type(f.type)
+                          ? caption_passes(f, label_value(cache, f.field_index,
+                                                          axis_cell_value(cache, record, f.field_index, date1904_)))
+                          : date_passes(f, cell_value(cache, record, f.field_index),
+                                        cell_is_date_value(cache, record, f.field_index));
     if (!kept) {
       return false;
     }

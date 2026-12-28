@@ -99,7 +99,7 @@ std::vector<std::string> GroupTexts(const PivotCacheField& field) {
 std::vector<double> GroupNumbers(const PivotCache& cache) {
   std::vector<double> numbers;
   for (const PivotCacheRecord& record : cache.records()) {
-    const Value number = axis_cell_value(cache, record, kGroup);
+    const Value number = axis_cell_value(cache, record, kGroup, /*date1904=*/false);
     numbers.push_back(number.is_number() ? number.as_number() : -1.0);
   }
   return numbers;
@@ -877,6 +877,68 @@ TEST(NumericGroup, DateStateReadsTheDateGroupingBack) {
   EXPECT_EQ(state->interval_days, 7U);
   EXPECT_EQ(state->end, Day(2024, 3U, 11U));
   EXPECT_TRUE(state->auto_end);
+}
+
+// A days group by 7 kept in place on the Amt field, over dates.
+Workbook InPlaceDateWorkbook() {
+  Workbook wb = AmountWorkbook({Value::number(Day(2024, 1U, 15U)), Value::number(Day(2024, 3U, 10U))});
+  PivotCache& cache = *wb.mutable_pivot_caches().front();
+  for (PivotCacheRecord& record : cache.mutable_records()) {
+    record.cell_is_date = {false, true, false};
+  }
+  FieldGroup& group = cache.mutable_fields()[kAmt].field_group.emplace();
+  group.base = static_cast<std::uint32_t>(kAmt);
+  group.kind = GroupKind::Range;
+  group.range.by = GroupBy::Days;
+  group.range.is_date = true;
+  group.range.interval = 7.0;
+  group.range.start_date = "2024-01-15T00:00:00";
+  group.range.end_date = "2024-03-11T00:00:00";
+  group.range.auto_end = false;
+  for (int i = 0; i < 10; ++i) {
+    group.group_items.push_back(Value::text("g"));
+  }
+  return wb;
+}
+
+TEST(NumericGroup, AnInPlaceDateGroupReadsBackAsADateGrouping) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  const Workbook wb = InPlaceDateWorkbook();
+  const PivotCache& cache = CacheOf(wb);
+  EXPECT_TRUE(is_in_place_date_group(cache.fields()[kAmt]));
+  const std::optional<DateGroupState> state = date_group_state(cache, kAmt, /*date1904=*/false);
+  ASSERT_TRUE(state.has_value());
+  EXPECT_EQ(state->periods, date_period_bit(GroupBy::Days));
+  EXPECT_EQ(state->interval_days, 7U);
+  EXPECT_EQ(state->start, Day(2024, 1U, 15U));
+  EXPECT_EQ(state->end, Day(2024, 3U, 11U));
+  EXPECT_FALSE(state->auto_end);
+  EXPECT_FALSE(numeric_group_state(cache, kAmt).has_value());
+  EXPECT_EQ(GroupNumbers(cache), (std::vector<double>{1.0, 8.0}));
+}
+
+TEST(NumericGroup, ClearingAnInPlaceDateGroupTakesItOffTheField) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  Workbook wb = InPlaceDateWorkbook();
+  ASSERT_TRUE(static_cast<bool>(clear_date_group(wb, 0U, 0U, kAmt)));
+  const PivotCache& cache = CacheOf(wb);
+  ASSERT_EQ(cache.fields().size(), 3U);
+  EXPECT_FALSE(cache.fields()[kAmt].field_group.has_value());
+  EXPECT_FALSE(date_group_state(cache, kAmt, /*date1904=*/false).has_value());
+  EXPECT_EQ(wb.sheet(0).pivot_tables()[0]->fields()[kAmt].axis, PivotAxis::Row);
+}
+
+TEST(NumericGroup, DateGroupingAnInPlaceDateGroupReplacesIt) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  Workbook wb = InPlaceDateWorkbook();
+  ASSERT_TRUE(static_cast<bool>(set_date_group(wb, 0U, 0U, kAmt, date_period_bit(GroupBy::Months),
+                                               CalendarSystem::Gregorian, 1U, std::nullopt, std::nullopt)));
+  const PivotCache& cache = CacheOf(wb);
+  EXPECT_FALSE(is_in_place_group(cache.fields()[kAmt]));
+  ASSERT_EQ(cache.fields().size(), 4U);
+  const std::optional<DateGroupState> state = date_group_state(cache, kAmt, /*date1904=*/false);
+  ASSERT_TRUE(state.has_value());
+  EXPECT_EQ(state->periods, date_period_bit(GroupBy::Months));
 }
 
 }  // namespace

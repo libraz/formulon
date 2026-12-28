@@ -57,9 +57,9 @@ using ItemRank = std::map<pivot::ItemIdentity, std::size_t, pivot::ItemIdentityL
 constexpr std::string_view kDetailTableStyle = "TableStyleMedium9";
 
 bool record_on_path(const pivot::PivotCache& cache, const pivot::PivotCacheRecord& record,
-                    const std::vector<pivot::PivotItemRef>& items) {
+                    const std::vector<pivot::PivotItemRef>& items, bool date1904) {
   for (const pivot::PivotItemRef& item : items) {
-    if (!pivot::same_identity(pivot::axis_cell_identity(cache, record, item.field_index),
+    if (!pivot::same_identity(pivot::axis_cell_identity(cache, record, item.field_index, date1904),
                               pivot::ItemIdentity{item.identity, item.is_date})) {
       return false;
     }
@@ -80,10 +80,10 @@ void collect_level(const std::vector<pivot::AxisHierarchyNode>& nodes, std::size
 }
 
 /// Display position of field `field`'s value in each record of `records`.
-/// `axis` is the evaluated axis the field sits on, at `depth`.
+/// `axis` is the evaluated axis the field sits on, at `depth`; `date1904` is the workbook epoch.
 std::vector<std::size_t> display_ranks(const pivot::PivotTable& table, const pivot::PivotCache& cache,
                                        std::uint32_t field, const std::vector<pivot::AxisHierarchyNode>& axis,
-                                       std::size_t depth, const std::vector<std::size_t>& records) {
+                                       std::size_t depth, const std::vector<std::size_t>& records, bool date1904) {
   const pivot::PivotField* spec = field < table.fields().size() ? &table.fields()[field] : nullptr;
   ItemRank rank;
   if (spec != nullptr && spec->sort.manual) {
@@ -95,14 +95,14 @@ std::vector<std::size_t> display_ranks(const pivot::PivotTable& table, const piv
     // Values `items` never lists follow in source first-appearance order.
     std::size_t next = spec->items.size();
     for (const std::size_t r : records) {
-      if (rank.emplace(pivot::axis_cell_identity(cache, cache.records()[r], field), next).second) {
+      if (rank.emplace(pivot::axis_cell_identity(cache, cache.records()[r], field, date1904), next).second) {
         ++next;
       }
     }
   } else {
     ItemRank labels;
     for (const std::size_t r : records) {
-      labels.emplace(pivot::axis_cell_identity(cache, cache.records()[r], field), 0U);
+      labels.emplace(pivot::axis_cell_identity(cache, cache.records()[r], field, date1904), 0U);
     }
     std::size_t position = 0;
     for (auto& entry : labels) {
@@ -129,7 +129,7 @@ std::vector<std::size_t> display_ranks(const pivot::PivotTable& table, const piv
   std::vector<std::size_t> out;
   out.reserve(records.size());
   for (const std::size_t r : records) {
-    out.push_back(rank.find(pivot::axis_cell_identity(cache, cache.records()[r], field))->second);
+    out.push_back(rank.find(pivot::axis_cell_identity(cache, cache.records()[r], field, date1904))->second);
   }
   return out;
 }
@@ -182,15 +182,15 @@ Expected<std::size_t, Error> Workbook::show_pivot_details(std::size_t sheet, std
     const pivot::PreparedRecordFilter filter(table, *cache, env);
     for (std::size_t r = 0; r < cache->records().size(); ++r) {
       const pivot::PivotCacheRecord& record = cache->records()[r];
-      if (filter.passes(record) && record_on_path(*cache, record, path.row_items) &&
-          record_on_path(*cache, record, path.col_items)) {
+      if (filter.passes(record) && record_on_path(*cache, record, path.row_items, date1904_) &&
+          record_on_path(*cache, record, path.col_items, date1904_)) {
         records.push_back(r);
       }
     }
     const auto add_axis_keys = [&](const std::vector<std::uint32_t>& order,
                                    const std::vector<pivot::AxisHierarchyNode>& axis) {
       for (std::size_t depth = order.size(); depth-- > 0U;) {
-        keys.push_back(display_ranks(table, *cache, order[depth], axis, depth, records));
+        keys.push_back(display_ranks(table, *cache, order[depth], axis, depth, records, date1904_));
       }
     };
     add_axis_keys(table.row_field_order(), result->rows);
