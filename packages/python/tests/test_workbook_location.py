@@ -13,7 +13,7 @@ from formulon import (
     WorkbookLocationInput,
 )
 
-DATA = "/Users/libraz/Library/Containers/com.microsoft.Excel/Data"
+DATA = "/Users/alice/Library/Containers/com.microsoft.Excel/Data"
 
 
 class LocationArgumentTests(unittest.TestCase):
@@ -97,12 +97,12 @@ class LocationHyperlinkSaveTests(unittest.TestCase):
     def test_saved_targets_are_relative_to_the_location(self) -> None:
         with Workbook.create_default() as wb:
             ws = wb.sheet(0)
-            ws.set_hyperlink(HyperlinkInput("A1", "/Users/libraz/Documents/a b/f.xlsx"))
+            ws.set_hyperlink(HyperlinkInput("A1", "/Users/alice/Documents/a b/f.xlsx"))
             ws.set_hyperlink(HyperlinkInput("A2", "/private/tmp/x.xlsx"))
-            self.assertEqual(ws.list_hyperlinks()[0].target, "file:///Users/libraz/Documents/a b/f.xlsx")
+            self.assertEqual(ws.list_hyperlinks()[0].target, "file:///Users/alice/Documents/a b/f.xlsx")
 
             unset = Workbook.load(wb.save()).sheet(0).list_hyperlinks()
-            self.assertEqual(unset[0].target, "file:///Users/libraz/Documents/a%20b/f.xlsx")
+            self.assertEqual(unset[0].target, "file:///Users/alice/Documents/a%20b/f.xlsx")
             self.assertIsNone(unset[0].display)
 
             wb.set_location(WorkbookLocationInput("Book.xlsx", directory=DATA + "/loc_probe3/p q"))

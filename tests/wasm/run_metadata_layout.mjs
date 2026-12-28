@@ -261,9 +261,9 @@ export function registerMetadataLayout(Module, test) {
       const missing = wb.getComment(0, 1, 1);
       assert.equal(missing, null);
       expectFailure(() => wb.getComment(99, 1, 1), StatusCode.SheetIndexOutOfRange);
-      wb.setComment(0, 1, 1, { author: 'libraz', text: 'hello' });
+      wb.setComment(0, 1, 1, { author: 'Alice', text: 'hello' });
       const found = wb.getComment(0, 1, 1);
-      assert.equal(found.author, 'libraz');
+      assert.equal(found.author, 'Alice');
       assert.equal(found.text, 'hello');
     } finally {
       wb.delete();

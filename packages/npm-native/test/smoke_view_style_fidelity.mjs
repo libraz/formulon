@@ -297,13 +297,13 @@ test('CELL and saved hyperlink targets follow the location', async () => {
   const ws = wb.sheet(0);
   ws.setFormula(0, 0, '=CELL("filename",A1)');
   ws.setFormula(1, 0, '=CELL("address",Sheet2!A1)');
-  ws.setHyperlink({ range: 'B1', target: '/Users/libraz/Documents/a b/f.xlsx' });
-  const folder = '/Users/libraz/Library/Containers/com.microsoft.Excel/Data/loc_probe3/p q';
+  ws.setHyperlink({ range: 'B1', target: '/Users/alice/Documents/a b/f.xlsx' });
+  const folder = '/Users/alice/Library/Containers/com.microsoft.Excel/Data/loc_probe3/p q';
   wb.setLocation({ directory: folder, fileName: 'Book 1.xlsx' });
   wb.recalc();
   assert.equal(ws.getValue(0, 0), `${folder}/[Book 1.xlsx]Sheet1`);
   assert.equal(ws.getValue(1, 0), "'[Book 1.xlsx]Sheet2'!$A$1");
-  assert.equal(ws.listHyperlinks()[0].target, 'file:///Users/libraz/Documents/a b/f.xlsx');
+  assert.equal(ws.listHyperlinks()[0].target, 'file:///Users/alice/Documents/a b/f.xlsx');
   const loaded = roundTrip(mod, wb);
   const link = loaded.sheet(0).listHyperlinks()[0];
   assert.equal(link.target, '../../../../../../Documents/a%20b/f.xlsx');

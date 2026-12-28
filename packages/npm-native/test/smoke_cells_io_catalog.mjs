@@ -6,10 +6,10 @@ test('comments round-trip: setComment + getComment', async () => {
   const wb = mod.Workbook.createDefault();
   // Pre-existing cell so the comment attaches to a stored slot.
   wb.sheet(0).setNumber(1, 1, 7);
-  wb.sheet(0).setComment(1, 1, { author: 'libraz', text: 'hello world' });
+  wb.sheet(0).setComment(1, 1, { author: 'Alice', text: 'hello world' });
   const c = wb.sheet(0).getComment(1, 1);
   assert.ok(c !== null, 'expected non-null Comment');
-  assert.equal(c.author, 'libraz');
+  assert.equal(c.author, 'Alice');
   assert.equal(c.text, 'hello world');
   // Removing surfaces null on the next read.
   wb.sheet(0).setComment(1, 1, null);
@@ -25,9 +25,9 @@ test('getComment distinguishes absence from an invalid sheet', async () => {
     () => wb.sheet(99).getComment(1, 1),
     (e) => isFormulonError(e, mod.StatusCode.SheetIndexOutOfRange),
   );
-  wb.sheet(0).setComment(1, 1, { author: 'libraz', text: 'hello' });
+  wb.sheet(0).setComment(1, 1, { author: 'Alice', text: 'hello' });
   const found = wb.sheet(0).getComment(1, 1);
-  assert.equal(found.author, 'libraz');
+  assert.equal(found.author, 'Alice');
   assert.equal(found.text, 'hello');
 });
 
