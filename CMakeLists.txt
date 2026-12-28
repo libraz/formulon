@@ -467,6 +467,7 @@ set(FORMULON_CORE_SOURCES
   src/eval/recalc_engine_closure.cpp
   src/eval/recalc_engine_entry.cpp
   src/eval/recalc_engine_partial.cpp
+  src/eval/recalc_engine_registration.cpp
   src/eval/recalc_engine_rekey.cpp
   src/eval/recalc_engine_spill.cpp
   src/eval/cell_evaluator.cpp
