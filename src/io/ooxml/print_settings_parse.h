@@ -65,18 +65,15 @@ void apply_structured_page_margins(const pugi::xml_node& page_margins, PageMargi
 /// mutators.
 void normalize_manual_breaks(std::vector<ManualBreak>& breaks);
 
-/// Emits a `<rowBreaks>` or `<colBreaks>` block for the given manual
-/// breaks. Returns an empty string when `breaks` is empty so the caller
+/// Emits a `<rowBreaks>` or `<colBreaks>` block for the manual breaks in
+/// `breaks`. Returns an empty string when none is manual so the caller
 /// adds no bytes. The stored index is emitted as-is: OOXML's `id` is the
 /// same 0-based index the break precedes, not a 1-based one (Excel 365
 /// writes `id="20"` for a break before row 21).
 ///
-/// `count` is every `<brk>` child; `manualBreakCount` is only those
-/// carrying `man="1"`. A sheet can hold both kinds at once - Excel records
-/// the automatic breaks it computed alongside the ones the user placed -
-/// and the two attributes coincide only when every break is manual.
-/// Overstating `manualBreakCount` makes Excel's page-break preview draw
-/// solid user-break lines where the file declares computed ones.
+/// An automatic break a file stated is held in the model but not written:
+/// Excel saves only the breaks the user placed, so `count` and
+/// `manualBreakCount` are equal.
 std::string build_page_breaks_xml(std::string_view element, const std::vector<ManualBreak>& breaks);
 
 /// Reads `<sheetPr><pageSetUpPr fitToPage>`. Returns false when either

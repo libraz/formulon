@@ -408,10 +408,8 @@ TEST(OoxmlPrintAuthoring, FitToPageOnATemplateKeepsTabColorAndCodeName) {
   EXPECT_STREQ(sheet_pr.child("pageSetUpPr").attribute("fitToPage").value(), "1");
 }
 
-TEST(OoxmlPrintAuthoring, ManualBreakCountExcludesAutomaticBreaks) {
-  // `count` is every `<brk>`; `manualBreakCount` only those with `man`.
-  // Overstating the second makes Excel's page-break preview draw a solid
-  // user-break line where the file declares a computed one.
+TEST(OoxmlPrintAuthoring, AutomaticBreaksAreNotWrittenBack) {
+  // Excel saves only the breaks the user placed: an automatic one read from a file is left out on save.
   constexpr std::string_view sheet =
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
       "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n"
@@ -472,8 +470,14 @@ TEST(OoxmlPrintAuthoring, ManualBreakCountExcludesAutomaticBreaks) {
   ASSERT_TRUE(doc.load_buffer(sheet_bytes.data(), sheet_bytes.size()));
   const pugi::xml_node row_breaks = doc.child("worksheet").child("rowBreaks");
   ASSERT_TRUE(row_breaks);
-  EXPECT_STREQ(row_breaks.attribute("count").value(), "3");
+  EXPECT_STREQ(row_breaks.attribute("count").value(), "2");
   EXPECT_STREQ(row_breaks.attribute("manualBreakCount").value(), "2");
+  std::vector<std::string> ids;
+  for (const pugi::xml_node brk : row_breaks.children("brk")) {
+    ids.emplace_back(brk.attribute("id").value());
+    EXPECT_STREQ(brk.attribute("man").value(), "1");
+  }
+  EXPECT_EQ(ids, (std::vector<std::string>{"10", "30"}));
 }
 
 }  // namespace formulon

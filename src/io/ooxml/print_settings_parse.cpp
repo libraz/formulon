@@ -241,7 +241,9 @@ void refresh_structured_views(std::string_view element_name, std::string_view fr
 }
 
 std::string build_page_breaks_xml(std::string_view element, const std::vector<ManualBreak>& breaks) {
-  if (breaks.empty()) {
+  const auto manual_count = static_cast<std::size_t>(
+      std::count_if(breaks.begin(), breaks.end(), [](const ManualBreak& brk) { return brk.manual; }));
+  if (manual_count == 0U) {
     return {};
   }
   // Rough size estimate so the buffer rarely reallocates: a fixed
@@ -249,28 +251,23 @@ std::string build_page_breaks_xml(std::string_view element, const std::vector<Ma
   constexpr std::size_t kBreaksWrapperReserveBytes = 48U;
   constexpr std::size_t kPerBreakReserveBytes = 48U;
   std::string out;
-  out.reserve(kBreaksWrapperReserveBytes + breaks.size() * kPerBreakReserveBytes);
-  std::size_t manual_count = 0;
-  for (const ManualBreak& brk : breaks) {
-    if (brk.manual) {
-      ++manual_count;
-    }
-  }
+  out.reserve(kBreaksWrapperReserveBytes + manual_count * kPerBreakReserveBytes);
   out.push_back('<');
   out.append(element);
-  append_xml_attr_uint(out, "count", breaks.size());
+  append_xml_attr_uint(out, "count", manual_count);
   append_xml_attr_uint(out, "manualBreakCount", manual_count);
   out.append(">");
   for (const ManualBreak& brk : breaks) {
+    if (!brk.manual) {
+      continue;
+    }
     out.append("<brk");
     append_xml_attr_uint(out, "id", brk.id);
     if (brk.min != 0U) {
       append_xml_attr_uint(out, "min", brk.min);
     }
     append_xml_attr_uint(out, "max", brk.max);
-    if (brk.manual) {
-      emit_xsd_bool_attr(out, "man", true);
-    }
+    emit_xsd_bool_attr(out, "man", true);
     if (brk.pivot) {
       emit_xsd_bool_attr(out, "pt", true);
     }
