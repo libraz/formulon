@@ -809,7 +809,17 @@ EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings
   if (translated) {
     PreparedFormula r1c1;
     ParseFailure r1c1_failure;
-    if (parse_entered_formula(*translated, *translated, &r1c1, &r1c1_failure) != nullptr) {
+    if (const AstNode* root = parse_entered_formula(*translated, *translated, &r1c1, &r1c1_failure); root != nullptr) {
+      // The A1 reading shows no sheet reference in `Chart1!R1C1`, so what it refuses is checked again here.
+      if (refused_chartsheet_reference(*translated, root, book) ||
+          refused_wildcard_sheet_reference(*translated, root, book)) {
+        *failure = whole_text_failure(ParseErrorCode::InvalidReference, formula);
+        return EntryResult::kRefused;
+      }
+      if (names_absent_table_column(*root, book)) {
+        *failure = whole_text_failure(ParseErrorCode::StructuredRefInvalid, formula);
+        return EntryResult::kRefused;
+      }
       *stored =
           with_formula_prefix(parser::order_area_corners(spell_entered_names_in(book, spellings, sheet, *translated)));
       if (parsed != nullptr) {

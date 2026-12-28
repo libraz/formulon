@@ -1300,7 +1300,7 @@ TEST(FormulonCApiFormulaEntry, WildcardSheetQualifierIsRefusedAtEntry) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, "=1"), 0);
-  for (const char* refused : {"='Sheet?'!A1", "='a*b'!A1"}) {
+  for (const char* refused : {"='Sheet?'!A1", "='a*b'!A1", "='a*b'!R1C1"}) {
     SCOPED_TRACE(refused);
     EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, refused), kInvalidReference);
     EXPECT_EQ(GetFormula(wb.handle, 0, 1), "=1");
@@ -1335,6 +1335,11 @@ TEST(FormulonCApiFormulaEntry, ChartsheetIsNoReferenceTarget) {
     EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, refused), kInvalidReference);
     EXPECT_EQ(GetFormula(wb.handle, 0, 1), "=1");
     EXPECT_EQ(SetDefinedName(wb.handle, "Chart", refused), kInvalidReference);
+  }
+  for (const char* refused : {"=Chart1!R1C1", "=SUM(Chart1!R1C1:R2C2)"}) {
+    SCOPED_TRACE(refused);
+    EXPECT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 1, refused), kInvalidReference);
+    EXPECT_EQ(GetFormula(wb.handle, 0, 1), "=1");
   }
   const fm_cell_rect_t sqref{0, 0, 9, 0};
   EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, record_arg(MakeCfRule(&sqref, "=Chart1!A1>0", nullptr)), ignored_id()),
