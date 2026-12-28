@@ -42,12 +42,7 @@ namespace formulon {
 namespace eval {
 namespace {
 
-// The broadcast cell as an element of the result array, or #N/A where the view has no cell.
-Value element_or_na(const Value* cell) {
-  return cell == nullptr ? Value::error(ErrorCode::NA) : cell->to_value_array_element();
-}
-
-// As `element_or_na`, with a blank cell as the number 0.
+// The broadcast cell as an element of the result array, a blank as the number 0, or #N/A where the view has no cell.
 Value picked_or_na(const Value* cell) {
   return cell == nullptr ? Value::error(ErrorCode::NA) : cell->to_picked_element();
 }
@@ -583,7 +578,7 @@ Value eval_ifs_array_cond(const parser::AstNode& call, std::uint32_t first, cons
           }
           if (lc == LogicalCoerce::HasValue && truth) {
             const Value* value_cell = broadcast_cell(arms[arm + 1U], r, c);
-            picked = element_or_na(value_cell);
+            picked = picked_or_na(value_cell);
             decided = true;
           }
         }
@@ -786,7 +781,7 @@ Value eval_switch_array(const parser::AstNode& call, const Value& subject, std::
           }
           if (switch_equal(*subject_cell, *case_cell)) {
             const Value* value_cell = broadcast_cell(arms[arm + 1U], r, c);
-            picked = element_or_na(value_cell);
+            picked = picked_or_na(value_cell);
             decided = true;
             break;
           }
@@ -796,7 +791,7 @@ Value eval_switch_array(const parser::AstNode& call, const Value& subject, std::
         // leaves nothing, and the `#N/A` initialiser stands.
         if (!decided && arm < arm_count) {
           const Value* default_cell = broadcast_cell(arms[arm], r, c);
-          picked = element_or_na(default_cell);
+          picked = picked_or_na(default_cell);
         }
         buf[i] = picked;
       }
