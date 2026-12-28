@@ -158,26 +158,25 @@ TEST(HLookupArrayIndex, InvalidIndexElementReturnsOneRef) {
   ExpectError(v, ErrorCode::Ref);
 }
 
-TEST(VLookupArrayIndex, AnArrayIndexBroadcastsWithAnArrayLookupValue) {
+TEST(VLookupArrayIndex, OnlyTheFirstIndexIsReadBesideAnArrayLookupValue) {
   Workbook wb = Workbook::create();
-  const Value v = EvalSourceIn("=VLOOKUP({1;9;2},{1,10,100;2,20,200},{2,3},0)", wb, wb.sheet(0));
-  ExpectArrayShape(v, 3U, 2U);
-  ExpectNumber(v.as_array_cells()[0], 10.0);
-  ExpectNumber(v.as_array_cells()[1], 100.0);
-  ExpectError(v.as_array_cells()[2], ErrorCode::NA);
-  ExpectError(v.as_array_cells()[3], ErrorCode::NA);
-  ExpectNumber(v.as_array_cells()[4], 20.0);
-  ExpectNumber(v.as_array_cells()[5], 200.0);
+  for (const char* src :
+       {"=VLOOKUP({1;9;2},{1,10,100;2,20,200},{2,3},0)", "=VLOOKUP({1;9;2},{1,10,100;2,20,200},{2,4},0)",
+        "=HLOOKUP({1;9;2},{1,2;10,20;100,200},{2;3},0)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ExpectArrayShape(v, 3U, 1U);
+    ExpectNumber(v.as_array_cells()[0], 10.0);
+    ExpectError(v.as_array_cells()[1], ErrorCode::NA);
+    ExpectNumber(v.as_array_cells()[2], 20.0);
+  }
 }
 
-TEST(VLookupArrayIndex, AnArrayIndexBroadcastsWithAnArrayRangeLookup) {
+TEST(VLookupArrayIndex, OnlyTheFirstIndexIsReadBesideAnArrayRangeLookup) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=VLOOKUP(1.5,{1,10,100;2,20,200},{2,3},{1;0})", wb, wb.sheet(0));
-  ExpectArrayShape(v, 2U, 2U);
+  ExpectArrayShape(v, 2U, 1U);
   ExpectNumber(v.as_array_cells()[0], 10.0);
-  ExpectNumber(v.as_array_cells()[1], 100.0);
-  ExpectError(v.as_array_cells()[2], ErrorCode::NA);
-  ExpectError(v.as_array_cells()[3], ErrorCode::NA);
+  ExpectError(v.as_array_cells()[1], ErrorCode::NA);
 }
 
 TEST(MatchArrayType, AnArrayMatchTypeBroadcastsWithTheLookupValue) {
@@ -192,6 +191,11 @@ TEST(MatchArrayType, AnArrayMatchTypeBroadcastsWithTheLookupValue) {
   ExpectError(both.as_array_cells()[1], ErrorCode::NA);
   ExpectNumber(both.as_array_cells()[2], 3.0);
   ExpectNumber(both.as_array_cells()[3], 3.0);
+  // An error in the array is its own element's result.
+  const Value error = EvalSourceIn("=MATCH(2,{1;2},{1,#N/A})", wb, wb.sheet(0));
+  ExpectArrayShape(error, 1U, 2U);
+  ExpectNumber(error.as_array_cells()[0], 2.0);
+  ExpectError(error.as_array_cells()[1], ErrorCode::NA);
 }
 
 }  // namespace

@@ -321,7 +321,7 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
   // An error read from a cell does not propagate: it reads as an index the
   // table cannot serve, which is #REF! once the lookup finds a row. An error
   // from any other expression propagates.
-  const Value index_val = eval_node(call.as_call_arg(2), arena, registry, ctx);
+  Value index_val = eval_node(call.as_call_arg(2), arena, registry, ctx);
   const bool index_unusable = index_val.is_error() && call.as_call_arg(2).kind() == parser::NodeKind::Ref;
   const std::uint32_t result_extent = axis == LookupAxis::Column ? cols : rows;
   // The error one index fails with, or nullopt with `*out` set to it.
@@ -340,7 +340,17 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
     *out = static_cast<std::uint32_t>(index_raw);
     return std::nullopt;
   };
-  // An array index picks one column (row) per element.
+  // An array range_lookup broadcasts with the lookup value, each lane taking its own flag over one table read.
+  Value rl_val = Value::blank();
+  bool flag_array = false;
+  if (arity == 4) {
+    rl_val = eval_node(call.as_call_arg(3), arena, registry, ctx);
+    flag_array = rl_val.is_array();
+  }
+  // An array index picks one column (row) per element, but only its first one beside another array argument.
+  if (index_val.is_array() && (array_lookup || flag_array)) {
+    index_val = index_val.as_array_cells()[0];
+  }
   const bool index_array = index_val.is_array();
   std::uint32_t result_index = 0U;
   if (!index_unusable && !index_array) {
@@ -351,13 +361,6 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
   const auto fail_all = [&](const Value& err) -> Value { return fail_lookup(lookup, arena, err); };
 
   bool approximate = true;
-  // An array range_lookup broadcasts with the lookup value, each lane taking its own flag over one table read.
-  Value rl_val = Value::blank();
-  bool flag_array = false;
-  if (arity == 4) {
-    rl_val = eval_node(call.as_call_arg(3), arena, registry, ctx);
-    flag_array = rl_val.is_array();
-  }
   if (arity == 4 && !flag_array) {
     if (rl_val.is_error()) {
       return fail_all(rl_val);
@@ -421,23 +424,6 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
                        declared_line);
   };
   const auto scan = [&](const Value& query) { return scan_as(query, approximate); };
-  // An array index beside an array lookup value or an array range_lookup broadcasts with it, each lane on its own.
-  if (index_array && (array_lookup || flag_array)) {
-    const Value args[3] = {lookup, index_val, flag_array ? rl_val : Value::boolean(approximate)};
-    return lift_over_array_args(args, 3U, arena, [&](const Value* lane_args, std::uint32_t) -> Value {
-      auto as_bool = coerce_to_bool(lane_args[2]);
-      if (!as_bool) {
-        return Value::error(as_bool.error());
-      }
-      const std::size_t off = scan_as(lane_args[0], as_bool.value());
-      if (off == SIZE_MAX) {
-        return Value::error(ErrorCode::NA);
-      }
-      std::uint32_t pick = 0U;
-      const std::optional<Value> bad = index_error(lane_args[1], &pick);
-      return bad ? *bad : fetch(off, pick);
-    });
-  }
   if (index_array) {
     const std::size_t off = scan(lookup);
     if (off == SIZE_MAX) {
@@ -600,7 +586,9 @@ Value eval_match_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
             continue;
           }
           int lane_type = 1;
-          const std::optional<Value> bad = query->is_error() ? *query : read_match_type(*type, &lane_type);
+          const std::optional<Value> bad = query->is_error()  ? *query
+                                           : type->is_error() ? *type
+                                                              : read_match_type(*type, &lane_type);
           slot = bad ? *bad : match_lookup_one(cells, *query, lane_type, ctx.excel_profile(), declared);
         }
       }
