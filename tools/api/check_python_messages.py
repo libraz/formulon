@@ -102,7 +102,6 @@ EXEMPT: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("_scalar_inputs.py", "_invalid"),
     ),
     "a host callback's result, which is not an argument of the call": (
-        ("_host_functions.py", "_callback_scalar_value"),
         ("_host_functions.py", "_write_callback_result"),
         ("_host_functions.py", "_invoke"),
     ),

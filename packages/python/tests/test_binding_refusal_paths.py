@@ -6,12 +6,17 @@ import unittest
 from typing import Any, Callable
 
 from formulon import (
+    CalcMode,
     ChartBarDirection,
     ChartFilter,
     ChartInput,
     ChartLegend,
     ChartLegendPosition,
     ChartPlotType,
+    ErrorCode,
+    ExcelError,
+    HostFunctionInput,
+    HostFunctionMode,
     IndexOutOfRangeError,
     InvalidArgumentError,
     NotFoundError,
@@ -183,6 +188,43 @@ class PivotSubtotalFunctionTests(unittest.TestCase):
                         _raised(TypeError, lambda a=aggregations: pivot.set_field_subtotal_functions(0, a)), expected
                     )
             self.assertEqual(pivot.get_field(0).subtotal_functions, [])
+
+
+class HostFunctionResultTests(unittest.TestCase):
+    def test_an_emitted_grid_element_is_named_by_its_row_and_column(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            wb.set_calc_mode(CalcMode.MANUAL)
+            calls: list = []
+            wb.add_host_function(
+                HostFunctionInput(name="HOSTTEST", mode=HostFunctionMode.STREAM), lambda call: calls.append(call)
+            )
+            ws.set_formula("D5", "=HOSTTEST()")
+            wb.recalc()
+            rows = (
+                ("HostCall.emit value must be a cell value", object()),
+                ("HostCall.emit value[1][0] must be a cell value", [[1], [object()]]),
+            )
+            for expected, value in rows:
+                with self.subTest(expected=expected):
+                    self.assertEqual(_raised(TypeError, lambda value=value: calls[0].emit(value)), expected)
+            calls[0].end()
+
+    def test_a_returned_grid_element_is_named_by_its_row_and_column(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            wb.add_host_function(HostFunctionInput(name="HOSTTEST"), lambda _call: [[1, object()]])
+            with self.assertLogs("formulon", level="ERROR") as captured:
+                ws.set_formula("D5", "=HOSTTEST()")
+                value = ws.get_value("D5")
+            self.assertEqual(value, ExcelError(ErrorCode.VALUE))
+            messages = [
+                str(record.exc_info[1])
+                for record in captured.records
+                if record.exc_info and record.exc_info[0] is TypeError
+            ]
+            self.assertTrue(messages)
+            self.assertEqual(set(messages), {"host function callback result[0][1] must be a cell value"})
 
 
 class CfFormulaAnchorTests(unittest.TestCase):

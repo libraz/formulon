@@ -213,7 +213,7 @@ class HostCall:
         self._require_stream()
         with LIB._host_call_scope():
             # The value is validated before the staleness check; the post itself checks it.
-            _check(self._post_result(value, final=False, label="HostCall.emit value"))
+            _check(self._post_result(value, final=False, label="HostCall.emit value", path="value"))
 
     def end(self) -> None:
         """End a STREAM, retaining its last value (or ``#BUSY!`` before any value).
@@ -284,7 +284,7 @@ class HostCall:
             self._close_cancel()
         return status
 
-    def _post_result(self, value: object, *, final: bool, label: str) -> int:
+    def _post_result(self, value: object, *, final: bool, label: str, path: str) -> int:
         def post_scalar(ptr: int) -> int:
             record = self._pending()
             if record is None:
@@ -301,7 +301,9 @@ class HostCall:
             )
             return self._finish_post(record, status, final=final)
 
-        return _write_callback_result(value, date1904=self._date1904, label=label, scalar=post_scalar, array=post_array)
+        return _write_callback_result(
+            value, date1904=self._date1904, label=label, path=path, scalar=post_scalar, array=post_array
+        )
 
     def _post_failure(self, exc: BaseException) -> None:
         if isinstance(exc, (KeyboardInterrupt, SystemExit)):
@@ -350,7 +352,8 @@ class HostCall:
         with LIB._host_call_scope():
             if self._pending():
                 try:
-                    _check(self._post_result(result, final=True, label=_CALLBACK_RESULT_LABEL))
+                    label = _CALLBACK_RESULT_LABEL
+                    _check(self._post_result(result, final=True, label=label, path=label))
                 except BaseException as exc:
                     failure = exc
         if failure is not None:
@@ -683,9 +686,10 @@ def _read_argument(call: int, arg_index: int, value_ptr: int) -> Union[NativeVal
         )
 
 
-def _callback_scalar_value(value: object, *, date1904: bool) -> Value:
+def _callback_scalar_value(value: object, *, date1904: bool, path: str) -> Value:
+    """The :class:`Value` a callback result element ``value`` (named ``path`` in a refusal) posts."""
     if isinstance(value, bool):
-        return _value_of_input(value, date1904=date1904)
+        return _value_of_input(value, date1904=date1904, path=path)
     if isinstance(value, (numbers.Real, decimal.Decimal)):
         try:
             number = float(value)
@@ -694,9 +698,9 @@ def _callback_scalar_value(value: object, *, date1904: bool) -> Value:
         if not math.isfinite(number):
             return Value(kind=ValueKind.ERROR, error_code=ErrorCode.NUM)
         return Value(kind=ValueKind.NUMBER, number=number)
-    converted = _value_of_input(value, date1904=date1904)
+    converted = _value_of_input(value, date1904=date1904, path=path)
     if converted.kind == ValueKind.ARRAY:
-        raise TypeError("a scalar callback result cannot be an array Value")
+        raise TypeError(_argument_message(path, "must be a cell value"))
     if converted.kind == ValueKind.NUMBER and not math.isfinite(converted.number):
         return Value(kind=ValueKind.ERROR, error_code=ErrorCode.NUM)
     return converted
@@ -707,19 +711,21 @@ def _write_callback_result(
     *,
     date1904: bool,
     label: str,
+    path: str,
     scalar: Callable[[int], int],
     array: Callable[[int, int, int], int],
 ) -> int:
     """Convert and validate ``result`` completely, then hand it to ``scalar`` or ``array``.
 
-    ``label`` opens every refusal: a ragged grid raises ``TypeError``, one past the Excel grid
-    ``InvalidArgumentError``, and one past the engine element limit ``SecurityError``.
+    ``label`` opens every refusal of the grid shape: a ragged grid raises ``TypeError``, one past the Excel grid
+    ``InvalidArgumentError``, and one past the engine element limit ``SecurityError``. An element refusal names
+    ``path`` (``path[r][c]`` in a grid) after the public call, if any.
     """
     if not isinstance(result, list):
         with _ArgScope() as scope:
-            value = _callback_scalar_value(result, date1904=date1904)
+            value = _callback_scalar_value(result, date1904=date1904, path=path)
             out = scope.alloc(fm_value_t_size)
-            _write_value_input(value, out, scope, path="result")
+            _write_value_input(value, out, scope, path=path)
             return scalar(out)
 
     rows = len(result)
@@ -736,10 +742,11 @@ def _write_callback_result(
     with _ArgScope() as scope:
         values_ptr = scope.value_array(count)
         index = 0
-        for row in result:
-            for item in row:
-                value = _callback_scalar_value(item, date1904=date1904)
-                _write_value_input(value, values_ptr + index * fm_value_t_size, scope, path="result")
+        for r, row in enumerate(result):
+            for c, item in enumerate(row):
+                element = f"{path}[{r}][{c}]"
+                value = _callback_scalar_value(item, date1904=date1904, path=element)
+                _write_value_input(value, values_ptr + index * fm_value_t_size, scope, path=element)
                 index += 1
         return array(rows, columns, values_ptr)
 
@@ -750,6 +757,7 @@ def _set_callback_result(call: int, result: object, *, date1904: bool) -> None:
             result,
             date1904=date1904,
             label=_CALLBACK_RESULT_LABEL,
+            path=_CALLBACK_RESULT_LABEL,
             scalar=lambda ptr: LIB.fm_host_call_set_result_value(call, ptr),
             array=lambda rows, cols, ptr: LIB.fm_host_call_set_result_array(
                 call, _uint(rows, "rows"), _uint(cols, "columns"), ptr

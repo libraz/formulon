@@ -96,15 +96,17 @@ def _cell_input(value: Any, path: str = "value") -> Tuple[str, Tuple[Any, ...]]:
     raise TypeError(_argument_message(path, "must be a cell value"))
 
 
-def _value_of_input(value: Any, *, date1904: bool) -> Value:
+def _value_of_input(value: Any, *, date1904: bool, path: str = "value") -> Value:
     """A :class:`Value` of any :data:`CellValueInput`; a ``str`` is text, a date its serial.
+
+    ``path`` names ``value`` in a refusal.
 
     Raises:
       TypeError: for a type no cell holds.
     """
     if isinstance(value, Value):
         return value
-    setter, payload = _cell_input(value)
+    setter, payload = _cell_input(value, path)
     if setter == "set_blank":
         return Value(kind=ValueKind.BLANK)
     if setter == "set_bool":
