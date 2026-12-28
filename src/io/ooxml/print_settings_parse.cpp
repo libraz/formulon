@@ -93,6 +93,7 @@ void read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBre
     // `man` defaults to false (ECMA-376 §18.3.1.1): a break without it is
     // automatic and must not be re-emitted as a user break.
     entry.manual = read_xsd_bool(brk, "man", false);
+    entry.pivot = read_xsd_bool(brk, "pt", false);
     out.push_back(entry);
   }
   // Every other producer of these vectors - the C ABI's upsert / erase
@@ -261,6 +262,9 @@ std::string build_page_breaks_xml(std::string_view element, const std::vector<Ma
     append_xml_attr_uint(out, "max", brk.max);
     if (brk.manual) {
       emit_xsd_bool_attr(out, "man", true);
+    }
+    if (brk.pivot) {
+      emit_xsd_bool_attr(out, "pt", true);
     }
     out.append("/>");
   }

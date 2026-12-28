@@ -435,6 +435,37 @@ TEST(XlsbPrintFamilies, ManualBreaksOutOfOrderReadBackAsWritten) {
   EXPECT_EQ(breaks[2].id, 10U);
 }
 
+// A PivotTable's break keeps its flag through each format's save and through a save into the other format.
+TEST(XlsbPrintFamilies, PivotBreakKeepsItsFlagAcrossBothFormats) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).mutable_print_settings().manual_row_breaks = {ManualBreak{10U, 0U, 16383U, true, true},
+                                                            ManualBreak{20U, 0U, 16383U, true, false}};
+  const auto pivot_flags = [](const Workbook& book) {
+    std::vector<bool> flags;
+    for (const ManualBreak& brk : book.sheet(0).print_settings().manual_row_breaks) {
+      flags.push_back(brk.pivot);
+    }
+    return flags;
+  };
+  const std::vector<bool> expected{true, false};
+  auto xlsb = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  auto from_xlsb = read_xlsb(SpanOf(xlsb.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  EXPECT_EQ(pivot_flags(from_xlsb.value().workbook), expected);
+  EXPECT_EQ(xlsb.value().diagnostics.deferred_feature_count, 0U);
+
+  auto xlsx = write_ooxml_with_result(from_xlsb.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  auto from_xlsx = read_ooxml(SpanOf(xlsx.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  EXPECT_EQ(pivot_flags(from_xlsx.value().workbook), expected);
+
+  auto again = write_xlsb_with_result(from_xlsx.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  EXPECT_EQ(PrintRecords(again.value().bytes), PrintRecords(xlsb.value().bytes));
+}
+
 // A loaded break or header and footer cleared from the model is not written back from the file's records.
 TEST(XlsbPrintFamilies, LoadedBreaksAndHeaderFooterClearedFromTheModelStayCleared) {
   Workbook wb = Workbook::create();

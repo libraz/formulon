@@ -209,6 +209,8 @@ struct ManualBreak {
   /// `man` to false: a `<brk>` without the attribute is an automatic break
   /// that the pagination engine must not treat as a forced boundary.
   bool manual = false;
+  /// True for a break a PivotTable placed (`pt="1"`; BrtBrk fPivot).
+  bool pivot = false;
 };
 
 /// Page orientation as stored in `<pageSetup orientation="...">`.

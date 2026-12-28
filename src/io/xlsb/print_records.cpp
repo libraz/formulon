@@ -287,7 +287,7 @@ void EmitBreaks(std::vector<std::uint8_t>& dst, const std::vector<ManualBreak>& 
     emit_u32(payload, brk.min);
     emit_u32(payload, brk.max);
     emit_u32(payload, 1U);
-    emit_u32(payload, 0U);
+    emit_u32(payload, brk.pivot ? 1U : 0U);
     emit_record(dst, kBrtBrk, payload);
   }
   emit_empty_record(dst, end);
@@ -468,13 +468,13 @@ void DecodeBreakFamilies(const std::vector<std::uint8_t>& stream, const std::vec
     } else if (rec.type == kBrtBrk && axis != nullptr && *axis_ok) {
       const std::uint8_t* p = rec.payload.data;
       // Breaks load in stored order, as from xlsx; pagination sorts them.
-      const bool exact = rec.payload.size == kBreakSize && load_u32(p + 12U) == 1U && load_u32(p + 16U) == 0U &&
+      const bool exact = rec.payload.size == kBreakSize && load_u32(p + 12U) == 1U && load_u32(p + 16U) <= 1U &&
                          axis->size() < kMaxManualBreaksPerAxis;
       if (!exact) {
         *axis_ok = false;
         continue;
       }
-      axis->push_back(ManualBreak{load_u32(p), load_u32(p + 4U), load_u32(p + 8U), true});
+      axis->push_back(ManualBreak{load_u32(p), load_u32(p + 4U), load_u32(p + 8U), true, load_u32(p + 16U) == 1U});
     }
   }
   const auto adopt = [&](bool ok, std::vector<ManualBreak>& found, std::vector<ManualBreak>& model, Family family,

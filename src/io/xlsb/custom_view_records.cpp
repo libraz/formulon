@@ -249,7 +249,7 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
     }
     for (const pugi::xml_node& brk : breaks.children()) {
       if (std::string_view(brk.name()) != "brk" || !OnlyAttributes(brk, {"id", "min", "max", "man", "pt"}) ||
-          !read_xsd_bool(brk, "man", false) || read_xsd_bool(brk, "pt", false)) {
+          !read_xsd_bool(brk, "man", false)) {
         return false;
       }
     }
