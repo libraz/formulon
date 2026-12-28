@@ -1,6 +1,6 @@
 // PtgList flag bits against the Excel-written workbooks under tests/fixtures/excel: the writer may set only bits
 // some Excel-written PtgList carries, the reader accepts a PtgList whose unused bit is set, and an explicit `#Data`
-// keeps the row type Excel stores for it.
+// keeps the row type Excel stores for it. A lone column decodes to a payload that reads back as that column.
 
 #include <algorithm>
 #include <cstddef>
@@ -15,10 +15,15 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/xlsb/ptg_list.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
+#include "parser/ast.h"
+#include "parser/structured_ref_payload.h"
+#include "table.h"
+#include "utils/arena.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
 #include "zip_repack_helpers.h"
@@ -32,8 +37,6 @@ namespace io {
 namespace xlsb {
 namespace {
 
-constexpr std::uint8_t kPtgList = 0x18;
-constexpr std::uint8_t kEptgList = 0x19;
 constexpr std::size_t kFlagsAt = 4;  // ptg, eptg, ixti
 constexpr std::size_t kPtgListSize = 14;
 constexpr std::uint16_t kUnusedBit = 0x0200;
@@ -295,6 +298,46 @@ TEST(XlsbPtgListFlags, DataSpecifierWithColumnKeepsExcelRowType) {
     EXPECT_EQ(ours[i], excel[i]) << "token " << i;
   }
   EXPECT_EQ(ours[6], excel[3]);
+}
+
+// A column whose name starts with `@` or has a space at an edge keeps its brackets, so the payload names that column
+// rather than this row of another one or a trimmed name.
+TEST(XlsbPtgListFlags, LoneColumnPayloadReadsBackAsThatColumn) {
+  std::vector<TableMetadata> tables(1);
+  tables[0].id = 1U;
+  tables[0].display_name = "Tbl";
+  for (const char* name : {"Plain", "@x", " Amt", "Amt ", "a'b"}) {
+    TableColumn column;
+    column.name = name;
+    tables[0].columns.push_back(column);
+  }
+  for (std::uint16_t col = 0; col < tables[0].columns.size(); ++col) {
+    const std::string& name = tables[0].columns[col].name;
+    SCOPED_TRACE(name);
+    // ptg, eptg, ixti, flags (one column, data rows), listIndex, colFirst, colLast.
+    const std::uint8_t token[kPtgListSize] = {kPtgList,
+                                              kEptgList,
+                                              0,
+                                              0,
+                                              0x01,
+                                              0x00,
+                                              0x01,
+                                              0,
+                                              0,
+                                              0,
+                                              static_cast<std::uint8_t>(col),
+                                              0,
+                                              static_cast<std::uint8_t>(col),
+                                              0};
+    ByteSpan cursor{token, sizeof(token)};
+    Arena arena;
+    auto node = decode_ptg_list(cursor, arena, &tables);
+    ASSERT_TRUE(static_cast<bool>(node)) << node.error().message;
+    const auto payload = parser::parse_structured_ref_payload_text(node.value()->as_structured_ref_column());
+    ASSERT_TRUE(payload.has_value());
+    EXPECT_EQ(payload->specifiers, 0U);
+    EXPECT_EQ(payload->columns, std::vector<std::string>{name});
+  }
 }
 
 }  // namespace

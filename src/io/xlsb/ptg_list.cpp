@@ -304,9 +304,10 @@ Expected<parser::AstNode*, Error> decode_ptg_list(ByteSpan& cursor, Arena& arena
   }
   std::string payload;
   if (specs.empty()) {
-    // `Table1[Col]` spells a lone column without its brackets.
-    payload =
-        columns == 1U || (columns == 2U && col_first == col_last) ? EscapeColumn(table->columns[col_first].name) : cols;
+    // `Table1[Col]` spells a lone column without its brackets unless its name would read back as another reference.
+    payload = columns == 1U || (columns == 2U && col_first == col_last)
+                  ? parser::stored_payload(parser::StructuredRefPayload{0U, {table->columns[col_first].name}})
+                  : cols;
   } else if (specs.size() == 1U && cols.empty()) {
     payload = specs.front();
   } else {
