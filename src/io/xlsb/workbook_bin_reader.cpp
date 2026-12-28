@@ -588,6 +588,18 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
     if ((header.flags & kBrtNameFlagProc) != 0U) {
       dn.macro_kind = (header.flags & kBrtNameFlagFunc) != 0U ? NameMacroKind::kFunction : NameMacroKind::kCommand;
       dn.macro_future_function = (header.flags & kBrtNameFlagFutureFunction) != 0U;
+      // A macro name's four further strings (description, help topic and two unused) are null in Excel's saves.
+      bool strings_set = false;
+      for (int i = 0; i < 4; ++i) {
+        auto text = read_xlnullablewidestring(p);
+        strings_set = strings_set || (text && !text.value().empty());
+      }
+      if (strings_set) {
+        StructuredLog("xlsb.defined_name.macro_strings_dropped").field("name", entry.name).warn();
+        if (skipped_feature_count != nullptr) {
+          ++*skipped_feature_count;
+        }
+      }
     } else if ((header.flags & kBrtNameFlagFunc) != 0U) {
       // Excel opens a name flagged fFunc without fProc and its save drops the flag.
       StructuredLog("xlsb.defined_name.function_flag_dropped").field("name", entry.name).warn();

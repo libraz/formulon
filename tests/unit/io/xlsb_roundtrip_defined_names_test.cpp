@@ -781,6 +781,44 @@ TEST(XlsbWriteReadSymmetry, FunctionFlagWithoutAMacroIsDroppedAndCounted) {
   EXPECT_EQ(loaded.value().workbook.defined_names()[0].macro_kind, NameMacroKind::kNone);
 }
 
+// A macro name's description or help topic has no model field: the load keeps the macro name and counts the drop.
+TEST(XlsbWriteReadSymmetry, MacroNameStringsAreDroppedAndCounted) {
+  const std::vector<std::uint8_t> bytes = test::read_file_bytes(FixturePath("macro_name_command.xlsb"));
+  ASSERT_FALSE(bytes.empty());
+  std::string bin;
+  ASSERT_TRUE(test::extract_part(test::span_of(bytes), "xl/workbook.bin", &bin));
+  const std::vector<std::uint8_t> source(bin.begin(), bin.end());
+  io::ByteSpan cursor = test::span_of(source);
+  std::vector<std::uint8_t> rebuilt;
+  bool patched = false;
+  while (cursor.size > 0U) {
+    auto rec_or = io::xlsb::read_record(cursor);
+    ASSERT_TRUE(static_cast<bool>(rec_or));
+    const io::xlsb::XlsbRecord& rec = rec_or.value();
+    std::vector<std::uint8_t> payload(rec.payload.data, rec.payload.data + rec.payload.size);
+    const std::string text(payload.begin(), payload.end());
+    if (rec.type == static_cast<std::uint16_t>(io::xlsb::XlsbRecordType::BrtName) &&
+        text.find(std::string("F\0o\0o\0", 6)) != std::string::npos) {
+      // The help topic, third of the four trailing null strings, becomes "H".
+      ASSERT_GE(payload.size(), 16U);
+      const std::vector<std::uint8_t> help = {0x01, 0x00, 0x00, 0x00, 'H', 0x00};
+      const auto at = payload.end() - 8;
+      payload.erase(at, at + 4);
+      payload.insert(payload.end() - 4, help.begin(), help.end());
+      patched = true;
+    }
+    io::xlsb::emit_record(rebuilt, rec.type, payload);
+  }
+  ASSERT_TRUE(patched);
+  const std::vector<std::uint8_t> package =
+      test::replace_part(test::span_of(bytes), "xl/workbook.bin", std::string(rebuilt.begin(), rebuilt.end()));
+  ASSERT_FALSE(package.empty());
+  auto loaded = io::xlsb::read_xlsb(test::span_of(package));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_EQ(loaded.value().skipped_feature_count, 1U);
+  EXPECT_EQ(NamedDefinedName(loaded.value().workbook, "Foo").macro_kind, NameMacroKind::kCommand);
+}
+
 // The first four bytes of a BrtName payload, the flags word.
 std::uint32_t NameFlags(const std::string& payload) {
   EXPECT_GE(payload.size(), 4U);
