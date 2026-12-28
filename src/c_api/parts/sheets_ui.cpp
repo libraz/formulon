@@ -63,18 +63,6 @@ using formulon::c_api::parts::with_formula_prefix;
 
 namespace {
 
-using SheetItemSize = std::size_t (*)(const formulon::Sheet& sheet);
-
-// Shared body of the `fm_sheet_get_*_count` getters.
-fm_status_t sheet_item_count(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t* out_count,
-                             SheetItemSize size_of) {
-  if (out_count == nullptr) {
-    return null_argument("out_count");
-  }
-  *out_count = size_of(wb->workbook().sheet(sheet_index));
-  return 0;
-}
-
 template <typename GetItems>
 fm_status_t remove_sheet_item_at(fm_workbook_t* wb, std::size_t sheet_index, std::size_t index, GetItems get_items) {
   auto& list = get_items(wb->workbook().sheet(sheet_index));
@@ -294,7 +282,8 @@ extern "C" fm_status_t fm_sheet_get_hyperlink_count(const fm_workbook_t* wb, std
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  return sheet_item_count(wb, sheet_index, out_count, [](const formulon::Sheet& s) { return s.hyperlinks().size(); });
+  *out_count = wb->workbook().sheet(sheet_index).hyperlinks().size();
+  return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -422,7 +411,8 @@ extern "C" fm_status_t fm_sheet_get_merge_count(const fm_workbook_t* wb, std::si
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  return sheet_item_count(wb, sheet_index, out_count, [](const formulon::Sheet& s) { return s.merges().size(); });
+  *out_count = wb->workbook().sheet(sheet_index).merges().size();
+  return 0;
 }
 
 extern "C" fm_status_t fm_sheet_get_merges_in_range(const fm_workbook_t* wb, std::size_t sheet_index,
@@ -499,7 +489,8 @@ extern "C" fm_status_t fm_sheet_get_comment_count(const fm_workbook_t* wb, std::
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  return sheet_item_count(wb, sheet_index, out_count, [](const formulon::Sheet& s) { return s.comments().size(); });
+  *out_count = wb->workbook().sheet(sheet_index).comments().size();
+  return 0;
 }
 
 extern "C" fm_status_t fm_sheet_get_comment_at(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t index,
@@ -658,7 +649,8 @@ extern "C" fm_status_t fm_sheet_get_validation_count(const fm_workbook_t* wb, st
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  return sheet_item_count(wb, sheet_index, out_count, [](const formulon::Sheet& s) { return s.validations().size(); });
+  *out_count = wb->workbook().sheet(sheet_index).validations().size();
+  return 0;
 }
 
 namespace {
