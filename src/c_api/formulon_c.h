@@ -13078,7 +13078,7 @@ typedef struct {
   /** The top-10 filter's rank: how many items, or what percentage. The setters store it truncated toward zero, as
    *  Excel does, and refuse with `FM_STATUS_INVALID_ARGUMENT` (2) a NaN or infinite value, or one that truncates to
    *  below 1, or to above 500 items, on a top-10 column. A value read from a file is reported as stored, and set back
-   *  unchanged on the same column it is taken as stored, untruncated. */
+   *  unchanged on the same column, top or bottom and percent flag, it is taken as stored, untruncated. */
   double top_val;
   /** The cell value Excel last stored as the top-10 threshold. The setters refuse a NaN or infinite value on
    *  a top-10 column when `has_filter_val` is 1 with `FM_STATUS_INVALID_ARGUMENT` (2). */

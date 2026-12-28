@@ -308,10 +308,9 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       }
       // Excel's top 10 entry keeps 1..500 items or at least 1 percent, truncating the amount it stores.
       double amount = in.top_val;
-      const std::optional<double> held =
-          was != nullptr && was->kind == formulon::FilterKind::kTop10 && was->top10.percent == (in.percent != 0)
-              ? std::optional<double>(was->top10.val)
-              : std::nullopt;
+      const bool same_criterion = was != nullptr && was->kind == formulon::FilterKind::kTop10 &&
+                                  was->top10.top == (in.top != 0) && was->top10.percent == (in.percent != 0);
+      const std::optional<double> held = same_criterion ? std::optional<double>(was->top10.val) : std::nullopt;
       if (auto rc = check_top_amount(
               &amount, in.percent != 0 ? TopAmountBounds{1.0, std::nullopt, true} : TopAmountBounds{1.0, 500.0, true},
               held, at("top_val"), in.percent != 0 ? "percent=1" : "percent=0");

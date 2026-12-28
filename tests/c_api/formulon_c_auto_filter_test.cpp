@@ -614,6 +614,11 @@ TEST(FormulonCApiAutoFilter, ReadTopAmountSetBackIsKeptAsStored) {
     if (c.amount < 1.0) {
       EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << top << " percent flipped";
     }
+    column.percent = c.percent;
+    column.top = column.top != 0 ? 0 : 1;
+    if (c.amount < 1.0) {
+      EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << top << " side flipped";
+    }
   }
 }
 
