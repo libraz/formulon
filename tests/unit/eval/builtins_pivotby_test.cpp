@@ -1880,6 +1880,40 @@ TEST(PivotByRelativeTo, ParentRowOfALeafIsTheNextShorterPrefix) {
   EXPECT_EQ(Cell(v, 3, 3).as_number(), 1.0);
 }
 
+// With three column fields a key column ranks by its total only when that total is a shown subtotal.
+TEST(PivotBySort, ColValueSortRanksOnlySubtotalledKeysByTheirTotals) {
+  struct Case {
+    const char* tail;
+    std::vector<std::string> middle;
+    std::vector<double> value;
+  };
+  const Case cases[] = {
+      {"0,4)", {"a", "a", "b", "b", "a", "a", "b"}, {4, 5, 1, 3, 1, 2, 1}},
+      {"2,4)", {"a", "a", "b", "", "a", "a", "b", "b", "", ""}, {1, 2, 1, 4, 4, 5, 1, 3, 13, 17}},
+      {"-2,4)", {"", "", "a", "a", "b", "", "a", "a", "b", "b"}, {17, 4, 1, 2, 1, 13, 4, 5, 1, 3}},
+      {"3,4)",
+       {"b", "b", "a", "a", "a", "", "b", "b", "b", "a", "a", "a", "", ""},
+       {1, 1, 1, 2, 3, 4, 1, 3, 4, 4, 5, 9, 13, 17}},
+  };
+  const std::string head =
+      "PIVOTBY({\"k\";\"k\";\"k\";\"k\";\"k\";\"k\";\"k\"},{\"p\",\"a\",\"x\";\"p\",\"a\",\"y\";\"p\",\"b\",\"x\";"
+      "\"p\",\"b\",\"y\";\"q\",\"a\",\"x\";\"q\",\"a\",\"y\";\"q\",\"b\",\"x\"},{5;4;3;1;2;1;1},SUM,0,0,,";
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.tail);
+    const std::string formula = head + c.tail;
+    const Value v = EvalSrc(formula);
+    ASSERT_TRUE(v.is_array()) << v.debug_to_string();
+    ASSERT_EQ(v.as_array_cols(), c.value.size() + 1U);
+    for (std::uint32_t i = 0; i < c.value.size(); ++i) {
+      SCOPED_TRACE(i);
+      const Value& middle = Cell(v, 1, i + 1U);
+      EXPECT_EQ(middle.is_text() ? std::string(middle.as_text()) : std::string(), c.middle[i]);
+      ASSERT_TRUE(Cell(v, 3, i + 1U).is_number());
+      EXPECT_EQ(Cell(v, 3, i + 1U).as_number(), c.value[i]);
+    }
+  }
+}
+
 // The rows sort by a value column only where the report shows their totals.
 TEST(PivotBy, RowValueSortNeedsTheRowTotals) {
   const struct {

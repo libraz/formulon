@@ -252,10 +252,13 @@ struct GroupSort {
 bool plan_group_sort(const std::vector<int>& spec, std::uint32_t key_cols, std::uint32_t val_cols, bool flat_table,
                      GroupSort* out);
 
-/// How a value sort places the key columns outside the innermost one: not at
-/// all (a flat table), each key prefix by its aggregate (see
-/// `build_outer_sort_levels`), or in ascending key order.
-enum class OuterKeyRank { kNone, kByAggregate, kByKey };
+/// How a value sort places the leading key columns, compared before the value: the first `by_aggregate` of `columns`
+/// rank by the aggregate of their key prefix (see `build_outer_sort_levels`), the rest by the key ascending. A flat
+/// table has none.
+struct OuterKeyRank {
+  std::uint32_t columns = 0U;
+  std::uint32_t by_aggregate = 0U;
+};
 
 /// Orders one axis's groups by `plan`. A value sort reads each group's axis
 /// total for that value column from `totals[g][totals_offset + v]` when

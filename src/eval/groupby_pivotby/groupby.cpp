@@ -184,8 +184,8 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   std::vector<std::size_t> order;
   order_axis_groups(sort_plan, *row_fields, group_repr, group_rows, agg_rows,
                     /*totals_emitted=*/true, /*totals_offset=*/key_cols,
-                    flat_table ? OuterKeyRank::kNone : OuterKeyRank::kByAggregate, *values, agg_of_group, arena,
-                    registry, ctx, &order);
+                    flat_table ? OuterKeyRank{} : OuterKeyRank{key_cols - 1U, key_cols - 1U}, *values, agg_of_group,
+                    arena, registry, ctx, &order);
 
   // -- Compute grand total (if requested) ---------------------------------
   // The grand total aggregates over EVERY filtered data row. It is labelled in

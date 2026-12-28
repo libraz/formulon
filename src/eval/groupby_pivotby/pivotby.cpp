@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iterator>
 #include <map>
 #include <string>
@@ -522,13 +523,14 @@ bool PivotCalc::order_axes(const GroupSort& row_plan, const GroupSort& col_plan)
     }
   }
   order_axis_groups(row_plan, *row_fields, row_repr, row_members, row_totals, emit_row_totals_col,
-                    /*totals_offset=*/0U, OuterKeyRank::kByAggregate, *values, row_axis_agg, arena, registry, ctx,
-                    &row_order);
-  // Unlike the rows, outer column keys rank by their totals only when those are shown as subtotals; without them they
-  // keep ascending key order.
+                    /*totals_offset=*/0U, OuterKeyRank{row_fields->cols - 1U, row_fields->cols - 1U}, *values,
+                    row_axis_agg, arena, registry, ctx, &row_order);
+  // Unlike the rows, an outer column key ranks by its total only when `col_total_depth` shows that total as a subtotal.
+  const std::uint32_t col_subtotal_levels =
+      emit_col_subtotals ? static_cast<std::uint32_t>(std::abs(col_total_depth)) - 1U : 0U;
   order_axis_groups(col_plan, *col_fields, col_repr, col_members, col_totals, emit_col_totals_row,
-                    /*totals_offset=*/0U, emit_col_subtotals ? OuterKeyRank::kByAggregate : OuterKeyRank::kByKey,
-                    *values, col_axis_agg, arena, registry, ctx, &col_order);
+                    /*totals_offset=*/0U, OuterKeyRank{col_fields->cols - 1U, col_subtotal_levels}, *values,
+                    col_axis_agg, arena, registry, ctx, &col_order);
 
   // Output order of both axes: leaf groups plus the subtotal nodes the depths
   // request.
