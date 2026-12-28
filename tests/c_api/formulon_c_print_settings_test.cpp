@@ -2261,6 +2261,22 @@ TEST(FormulonCApiPrintPatch, ClearingOrientationRemovesTheAttribute) {
   EXPECT_EQ(read.scale_pct, 80);
 }
 
+TEST(FormulonCApiPrintPatch, ClearingAnUnstatedOrientationWritesNoPageSetup) {
+  WorkbookGuard wb;
+  // A locale whose paper is not the schema default, so a created setup would state its paper.
+  ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+  fm_page_setup_patch_t clear = FM_STRUCT_INIT(fm_page_setup_patch_t);
+  clear.orientation_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &clear), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Fragment(fm_sheet_get_page_setup_xml, wb.handle), "");
+
+  // A setup that states other attributes but no orientation is left as it was.
+  const char* const kNoOrientation = "<pageSetup scale=\"80\"/>";
+  ASSERT_EQ(fm_sheet_set_page_setup_xml(wb.handle, 0, kNoOrientation), 0);
+  ASSERT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &clear), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Fragment(fm_sheet_get_page_setup_xml, wb.handle), kNoOrientation);
+}
+
 TEST(FormulonCApiPrintPatch, PageSetupRejectsBadOpsAndWritesNothing) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

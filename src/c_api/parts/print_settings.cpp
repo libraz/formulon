@@ -618,6 +618,12 @@ bool load_fragment(pugi::xml_document& doc, const std::string& fragment) {
          doc.load_buffer(fragment.data(), fragment.size(), pugi::parse_default, pugi::encoding_utf8);
 }
 
+/// Whether the stored fragment `fragment` states the root attribute `name`.
+bool states_attribute(const std::string& fragment, const char* name) {
+  pugi::xml_document doc;
+  return load_fragment(doc, fragment) && doc.document_element().attribute(name);
+}
+
 }  // namespace
 
 /* -------------------------------------------------------------------------- */
@@ -762,6 +768,12 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
     }
   }
 
+  fm_page_setup_patch_t effective = *patch;
+  effective.scale_pct_op = scale_op;
+  // Clearing an orientation the setup does not state changes nothing, so it creates no `<pageSetup>`.
+  if (effective.orientation_op == FM_PATCH_OP_CLEAR && !states_attribute(print.page_setup_xml, "orientation")) {
+    effective.orientation_op = FM_PATCH_OP_KEEP;
+  }
   const U32Attr attrs[] = {
       {"paperSize", patch->paper_size_op, patch->paper_size},
       {"scale", scale_op, static_cast<std::uint32_t>(patch->scale_pct)},
@@ -769,15 +781,13 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
       {"fitToHeight", patch->fit_to_height_op, patch->fit_to_height},
   };
   const bool touches_page_setup =
-      patch->orientation_op != FM_PATCH_OP_KEEP ||
+      effective.orientation_op != FM_PATCH_OP_KEEP ||
       std::any_of(std::begin(attrs), std::end(attrs), [](const U32Attr& a) { return a.op != FM_PATCH_OP_KEEP; });
   if (sheet.kind() == formulon::SheetKind::kChartsheet) {
-    fm_page_setup_patch_t held = *patch;
-    held.scale_pct_op = scale_op;
-    return update_chartsheet_page_setup(print, held, sheet_index);
+    return update_chartsheet_page_setup(print, effective, sheet_index);
   }
   if (touches_page_setup) {
-    write_page_setup(print, *patch, attrs, std::size(attrs),
+    write_page_setup(print, effective, attrs, std::size(attrs),
                      formulon::print::sheet_paper_size(print, wb->workbook().excel_profile()));
   }
   // `fitToPage` is not a `<pageSetup>` attribute; it rides along on this
