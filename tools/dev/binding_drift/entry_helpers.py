@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Dict, Optional
 
 ENTRY_HELPERS = (
+    "auto_filter_body_edit",
+    "auto_filter_set_edit",
     "cell_shift_edit",
     "patch_entry",
     "pivot_table_edit",

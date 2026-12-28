@@ -94,6 +94,12 @@ fm_status_t resolve_table(const fm_workbook_t* wb, std::size_t sheet_index, std:
   return 0;
 }
 
+fm_status_t resolve_target(const fm_workbook_t* wb, std::size_t sheet_index, std::optional<std::size_t> table_index,
+                           Target* out) {
+  return table_index.has_value() ? resolve_table(wb, sheet_index, *table_index, out)
+                                 : resolve_sheet(wb, sheet_index, out);
+}
+
 // Rejects an AutoFilter the typed surface cannot operate on: absent, or kept
 // opaque because it did not parse into the model.
 fm_status_t require_typed(const Target& target) {
@@ -698,6 +704,50 @@ bool evaluate_args_missing(const uint8_t* out, size_t capacity, const size_t* ou
   return out_count == nullptr || out_first_row == nullptr || (out == nullptr && capacity > 0U);
 }
 
+// The whole of apply and clear, on the sheet's filter or on its table `table_index`.
+fm_status_t auto_filter_body_edit(fm_workbook_t* wb, std::size_t sheet_index, std::optional<std::size_t> table_index,
+                                  fm_status_t (*body)(fm_workbook_t*, const Target&)) {
+  Target target;
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = resolve_target(wb, sheet_index, table_index, &target); rc != 0) {
+    return rc;
+  }
+  if (auto rc = require_typed(target); rc != 0) {
+    return rc;
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied = body(wb, target);
+  return finish_counted_edit(wb, applied, {1U, false});
+}
+
+// The whole of set, on the sheet's filter or on its table `table_index`; a NULL `filter` removes it.
+fm_status_t auto_filter_set_edit(fm_workbook_t* wb, std::size_t sheet_index, std::optional<std::size_t> table_index,
+                                 const fm_auto_filter_t* filter) {
+  Target target;
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = resolve_target(wb, sheet_index, table_index, &target); rc != 0) {
+    return rc;
+  }
+  formulon::AutoFilter model;
+  if (filter != nullptr) {
+    if (auto rc = prepare_filter(wb, target, filter, &model); rc != 0) {
+      return rc;
+    }
+  }
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  const fm_status_t applied =
+      filter == nullptr ? remove_body(wb, target) : apply_set_filter(wb, target, std::move(model));
+  return finish_counted_edit(wb, applied, {1U, false});
+}
+
 }  // namespace
 
 // --- sheet ------------------------------------------------------------------
@@ -723,63 +773,17 @@ extern "C" fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t 
 
 extern "C" fm_status_t fm_sheet_set_auto_filter(fm_workbook_t* wb, size_t sheet_index, const fm_auto_filter_t* filter) {
   clear_last_error();
-  Target target;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = resolve_sheet(wb, sheet_index, &target); rc != 0) {
-    return rc;
-  }
-  formulon::AutoFilter model;
-  if (filter != nullptr) {
-    if (auto rc = prepare_filter(wb, target, filter, &model); rc != 0) {
-      return rc;
-    }
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied =
-      filter == nullptr ? remove_body(wb, target) : apply_set_filter(wb, target, std::move(model));
-  return finish_counted_edit(wb, applied, {1U, false});
+  return auto_filter_set_edit(wb, sheet_index, std::nullopt, filter);
 }
 
 extern "C" fm_status_t fm_sheet_apply_auto_filter(fm_workbook_t* wb, size_t sheet_index) {
   clear_last_error();
-  Target target;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = resolve_sheet(wb, sheet_index, &target); rc != 0) {
-    return rc;
-  }
-  if (auto rc = require_typed(target); rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_body(wb, target);
-  return finish_counted_edit(wb, applied, {1U, false});
+  return auto_filter_body_edit(wb, sheet_index, std::nullopt, apply_body);
 }
 
 extern "C" fm_status_t fm_sheet_clear_auto_filter_criteria(fm_workbook_t* wb, size_t sheet_index) {
   clear_last_error();
-  Target target;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = resolve_sheet(wb, sheet_index, &target); rc != 0) {
-    return rc;
-  }
-  if (auto rc = require_typed(target); rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = clear_body(wb, target);
-  return finish_counted_edit(wb, applied, {1U, false});
+  return auto_filter_body_edit(wb, sheet_index, std::nullopt, clear_body);
 }
 
 extern "C" fm_status_t fm_sheet_evaluate_auto_filter(const fm_workbook_t* wb, size_t sheet_index, uint8_t* out,
@@ -828,64 +832,18 @@ extern "C" fm_status_t fm_sheet_get_table_auto_filter(const fm_workbook_t* wb, s
 extern "C" fm_status_t fm_sheet_set_table_auto_filter(fm_workbook_t* wb, size_t sheet_index, size_t table_index,
                                                       const fm_auto_filter_t* filter) {
   clear_last_error();
-  Target target;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = resolve_table(wb, sheet_index, table_index, &target); rc != 0) {
-    return rc;
-  }
-  formulon::AutoFilter model;
-  if (filter != nullptr) {
-    if (auto rc = prepare_filter(wb, target, filter, &model); rc != 0) {
-      return rc;
-    }
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied =
-      filter == nullptr ? remove_body(wb, target) : apply_set_filter(wb, target, std::move(model));
-  return finish_counted_edit(wb, applied, {1U, false});
+  return auto_filter_set_edit(wb, sheet_index, table_index, filter);
 }
 
 extern "C" fm_status_t fm_sheet_apply_table_auto_filter(fm_workbook_t* wb, size_t sheet_index, size_t table_index) {
   clear_last_error();
-  Target target;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = resolve_table(wb, sheet_index, table_index, &target); rc != 0) {
-    return rc;
-  }
-  if (auto rc = require_typed(target); rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = apply_body(wb, target);
-  return finish_counted_edit(wb, applied, {1U, false});
+  return auto_filter_body_edit(wb, sheet_index, table_index, apply_body);
 }
 
 extern "C" fm_status_t fm_sheet_clear_table_auto_filter_criteria(fm_workbook_t* wb, size_t sheet_index,
                                                                  size_t table_index) {
   clear_last_error();
-  Target target;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = resolve_table(wb, sheet_index, table_index, &target); rc != 0) {
-    return rc;
-  }
-  if (auto rc = require_typed(target); rc != 0) {
-    return rc;
-  }
-  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
-    return gate;
-  }
-  const fm_status_t applied = clear_body(wb, target);
-  return finish_counted_edit(wb, applied, {1U, false});
+  return auto_filter_body_edit(wb, sheet_index, table_index, clear_body);
 }
 
 extern "C" fm_status_t fm_sheet_evaluate_table_auto_filter(const fm_workbook_t* wb, size_t sheet_index,
