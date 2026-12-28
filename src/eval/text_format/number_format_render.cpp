@@ -259,6 +259,12 @@ void render_text_section(std::string_view fmt, std::string_view original, bool s
       ++i;
       continue;
     }
+    // `General` shows the text as `@` does.
+    if (general_keyword_at(fmt, i)) {
+      out.append(original);
+      i += kGeneralKeywordLength;
+      continue;
+    }
     if (c == '_' && i + 1 < fmt.size()) {
       // `_X` underscore-skip: one space for the whole next scalar.
       out.push_back(' ');

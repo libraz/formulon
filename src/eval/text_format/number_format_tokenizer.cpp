@@ -387,36 +387,14 @@ TokenStep rule_asterisk_fill(TokenizeCursor& cur, char c) {
   return TokenStep::kNext;
 }
 
-TokenStep rule_general_keyword(TokenizeCursor& cur, char c) {
+TokenStep rule_general_keyword(TokenizeCursor& cur, char /*c*/) {
   const std::string_view fmt = cur.fmt;
   std::size_t& i = cur.i;
   std::vector<Token>& toks = cur.out.tokens;
-  // `General` keyword (case-insensitive). Must be a standalone "word":
-  // we only accept it when the following byte (if any) is not an ASCII
-  // letter, so `Generally` and similar words pass through as literals.
-  if (c == 'G' || c == 'g') {
-    auto match_general = [&](std::size_t start) -> bool {
-      static const char kWord[] = "general";
-      if (start + 7 > fmt.size()) {
-        return false;
-      }
-      if (!strings::case_insensitive_starts_with(fmt.substr(start), std::string_view(kWord, 7))) {
-        return false;
-      }
-      // Boundary check: next byte must not be a letter.
-      if (start + 7 < fmt.size()) {
-        const char nx = fmt[start + 7];
-        if (strings::is_ascii_alpha(nx)) {
-          return false;
-        }
-      }
-      return true;
-    };
-    if (match_general(i)) {
-      push_plain_token(toks, Tok::GeneralNumber);
-      i += 7;
-      return TokenStep::kTaken;
-    }
+  if (general_keyword_at(fmt, i)) {
+    push_plain_token(toks, Tok::GeneralNumber);
+    i += kGeneralKeywordLength;
+    return TokenStep::kTaken;
   }
   return TokenStep::kNext;
 }
@@ -853,6 +831,14 @@ void tokenize_section(std::string_view fmt, Section& out, const FormatLetters& l
   }
   flag_invalid_numeric_text(out, cur.bare_digit, cur.after_colon);
   resolve_tag_and_digit_style(out, cur.bracket, format_tag, facts);
+}
+
+bool general_keyword_at(std::string_view fmt, std::size_t i) noexcept {
+  if (!strings::case_insensitive_starts_with(fmt.substr(i), "general")) {
+    return false;
+  }
+  const std::size_t end = i + kGeneralKeywordLength;
+  return end >= fmt.size() || !strings::is_ascii_alpha(fmt[end]);
 }
 
 }  // namespace number_format_detail

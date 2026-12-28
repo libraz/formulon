@@ -175,6 +175,17 @@ TEST(TextFunctionText, NonNumericTextFallsBackToTextFormats) {
   EXPECT_EQ(numeric_format.as_text(), "abc");
 }
 
+TEST(TextFunctionText, GeneralInTheTextSectionShowsTheText) {
+  Workbook wb = Workbook::create();
+  const Value english = EvalSourceIn("=TEXT(\"abc\",\"0;0;0;General\")", wb, wb.sheet(0));
+  ASSERT_TRUE(english.is_text()) << english.debug_to_string();
+  EXPECT_EQ(english.as_text(), "abc");
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  const Value japanese = EvalSourceIn("=TEXT(\"abc\",\"0;0;0;G/標準\")", wb, wb.sheet(0));
+  ASSERT_TRUE(japanese.is_text()) << japanese.debug_to_string();
+  EXPECT_EQ(japanese.as_text(), "abc");
+}
+
 TEST(TextFunctionText, NumericTextOnlyFormatRetainsNumericRendering) {
   const Value at = EvalSource("=TEXT(12, \"@\")");
   ASSERT_TRUE(at.is_text());

@@ -278,6 +278,10 @@ void classify(Section& section, std::string_view fmt) noexcept;
 // `number_format_render.cpp`.
 void render_text_section(std::string_view fmt, std::string_view original, bool stored_separators, std::string& out);
 
+// Whether the `General` keyword, in any case, stands at `fmt[i]`: a longer word such as `Generally` is no keyword.
+inline constexpr std::size_t kGeneralKeywordLength = 7U;
+bool general_keyword_at(std::string_view fmt, std::size_t i) noexcept;
+
 }  // namespace number_format_detail
 }  // namespace text_format
 }  // namespace formulon
