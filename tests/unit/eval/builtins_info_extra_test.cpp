@@ -157,6 +157,23 @@ TEST(BuiltinsInfoExtra, MemoryKeysAreNA) {
   }
 }
 
+TEST(BuiltinsInfoExtra, OriginIsTheScrollOriginOfTheActiveSheet) {
+  EXPECT_EQ(EvalSource("=INFO(\"origin\")").debug_to_string(), Value::text("$A:$A$1").debug_to_string());
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=INFO(\"origin\")")));
+  const auto origin = [&wb]() {
+    EXPECT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    return wb.sheet(0).cell_at(0, 0)->cached_value;
+  };
+  ASSERT_TRUE(origin().is_text());
+  EXPECT_EQ(origin().as_text(), "$A:$A$1");
+  wb.sheet(1).mutable_view().top_left_cell = "C5";
+  wb.set_active_sheet(1U);
+  ASSERT_TRUE(origin().is_text());
+  EXPECT_EQ(origin().as_text(), "$A:$C$5");
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

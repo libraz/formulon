@@ -372,9 +372,25 @@ constexpr std::array<RecalcWords, 14> kRecalcWords{{
 }};
 static_assert(kRecalcWords.size() == static_cast<std::size_t>(ExcelLocale::kNlNL) + 1U);
 
-// INFO of one `type_text`; `directory` is Excel's current directory when the book's location gives it, and
-// `manual` tells whether the book calculates only on request.
-Value info_of(const Value& type_text, const std::optional<std::string>& directory, bool manual, Arena& arena) {
+// INFO("origin"): `$A:` and the absolute address of the scroll origin of the active sheet's view.
+std::string window_origin(const Workbook* workbook) {
+  parser::Reference origin{};
+  if (workbook != nullptr) {
+    const refs_internal::A1Parse stored =
+        refs_internal::parse_a1_ref(workbook->sheet(workbook->active_sheet()).view().top_left_cell);
+    if (stored.valid) {
+      origin.row = stored.row;
+      origin.col = stored.col;
+    }
+  }
+  origin.row_abs = true;
+  origin.col_abs = true;
+  return "$A:" + parser::format_a1(origin);
+}
+
+// INFO of one `type_text`; `directory` is Excel's current directory when the location of `workbook` gives it.
+Value info_of(const Value& type_text, const Workbook* workbook, const std::optional<std::string>& directory,
+              Arena& arena) {
   if (type_text.is_error()) {
     return type_text;
   }
@@ -396,10 +412,14 @@ Value info_of(const Value& type_text, const std::optional<std::string>& director
     // The single bound workbook counts as one open file.
     return Value::number(1.0);
   }
+  if (strings::case_insensitive_eq(key, "origin")) {
+    return Value::text(arena.intern(window_origin(workbook)));
+  }
   if (strings::case_insensitive_eq(key, "osversion")) {
     return Value::text("Formulon");
   }
   if (strings::case_insensitive_eq(key, "recalc")) {
+    const bool manual = workbook != nullptr && workbook->calc_mode() == CalcMode::kManual;
     const RecalcWords& words = kRecalcWords[static_cast<std::size_t>(current_eval_profile().locale)];
     return Value::text(manual ? words.manual : words.automatic);
   }
@@ -426,12 +446,12 @@ Value eval_info_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   const Workbook* workbook = ctx.workbook();
   const std::optional<std::string> directory =
       workbook != nullptr ? app_current_directory(workbook->location()) : std::nullopt;
-  const bool manual = workbook != nullptr && workbook->calc_mode() == CalcMode::kManual;
   const Value arg = eval_node(call.as_call_arg(0), arena, registry, ctx);
   if (arg.is_array()) {
-    return map_array_with(*arg.as_array(), [&](const Value& v) { return info_of(v, directory, manual, arena); }, arena);
+    return map_array_with(
+        *arg.as_array(), [&](const Value& v) { return info_of(v, workbook, directory, arena); }, arena);
   }
-  return info_of(arg, directory, manual, arena);
+  return info_of(arg, workbook, directory, arena);
 }
 
 Value eval_n_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
