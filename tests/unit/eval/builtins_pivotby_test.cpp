@@ -1821,6 +1821,29 @@ TEST(PivotByRelativeTo, ParentRowOfALeafIsTheNextShorterPrefix) {
   EXPECT_EQ(Cell(v, 3, 3).as_number(), 1.0);
 }
 
+// The rows sort by a value column only where the report shows their totals.
+TEST(PivotBy, RowValueSortNeedsTheRowTotals) {
+  const struct {
+    const char* sort;
+    const char* depth;
+    const char* expected;
+  } cases[] = {{"-2", "0", "abcd"}, {"2", "0", "abcd"},   {"-2", "1", "dcab"},
+               {"2", "1", "bacd"},  {"-2", "-1", "dcab"}, {"2", "-1", "bacd"}};
+  for (const auto& c : cases) {
+    const std::string formula =
+        std::string("=PIVOTBY({\"a\";\"b\";\"c\";\"d\"},{\"k\";\"k\";\"k\";\"k\"},{2;1;5;7},SUM,0,0,") + c.sort + "," +
+        c.depth + ")";
+    const Value v = EvalSrc(formula);
+    ASSERT_TRUE(v.is_array()) << formula;
+    ASSERT_EQ(v.as_array_rows(), 5U) << formula;
+    std::string order;
+    for (std::uint32_t r = 1; r < 5U; ++r) {
+      order += Cell(v, r, 0).as_text();
+    }
+    EXPECT_EQ(order, c.expected) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

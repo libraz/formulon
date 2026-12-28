@@ -207,6 +207,10 @@ bool plan_pivotby_sorts(const PivotArgs& a, const PivotGroups& g, GroupSort& row
     err = Value::error(ErrorCode::Value);
     return false;
   }
+  // Without the row totals a sort of the rows by a value column has nothing to rank: the keys order them.
+  if (a.col_total_depth == 0) {
+    row_plan.value_col = 0U;
+  }
   // The output holds every body cell, so a body past the cap is the output's
   // #NUM! before the body is built.
   if (static_cast<std::uint64_t>(n_rows) * n_cols * val_cols > kMaxDerivedArrayCells) {
