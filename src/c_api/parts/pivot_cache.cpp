@@ -481,6 +481,35 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_record_count(const fm_workboo
   return 0;
 }
 
+namespace {
+
+// Read-only record lookup: NULL with `*out_status` set on a refusal, `out_cache` optional.
+const formulon::pivot::PivotCacheRecord* lookup_record(const fm_workbook_t* wb, std::uint32_t cache_id,
+                                                       std::size_t record_index, std::size_t field_index,
+                                                       const formulon::pivot::PivotCache** out_cache,
+                                                       fm_status_t* out_status) {
+  if (wb == nullptr) {
+    *out_status = null_argument("wb");
+    return nullptr;
+  }
+  const formulon::pivot::PivotCache* cache = nullptr;
+  if (*out_status = resolve_cache(wb, cache_id, &cache); *out_status != 0) {
+    return nullptr;
+  }
+  if (*out_status = check_index(record_index, cache->records().size(), "record_index"); *out_status != 0) {
+    return nullptr;
+  }
+  if (*out_status = check_index(field_index, cache->fields().size(), "field_index"); *out_status != 0) {
+    return nullptr;
+  }
+  if (out_cache != nullptr) {
+    *out_cache = cache;
+  }
+  return &cache->records()[record_index];
+}
+
+}  // namespace
+
 extern "C" fm_status_t fm_workbook_get_pivot_cache_record_value(const fm_workbook_t* wb, std::uint32_t cache_id,
                                                                 std::size_t record_index, std::size_t field_index,
                                                                 fm_value_t* out) {
@@ -489,16 +518,12 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_record_value(const fm_workboo
     return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;
-  if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
-    return rc;
+  fm_status_t status = 0;
+  const auto* found = lookup_record(wb, cache_id, record_index, field_index, &cache, &status);
+  if (found == nullptr) {
+    return status;
   }
-  if (auto rc = check_index(record_index, cache->records().size(), "record_index"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_index(field_index, cache->fields().size(), "field_index"); rc != 0) {
-    return rc;
-  }
-  const formulon::pivot::PivotCacheRecord& record = cache->records()[record_index];
+  const formulon::pivot::PivotCacheRecord& record = *found;
   formulon::Value value = formulon::Value::blank();
   if (field_index < record.cells.size()) {
     value = record.cells[field_index];
@@ -522,16 +547,12 @@ extern "C" fm_status_t fm_workbook_is_pivot_cache_record_value_date(const fm_wor
     return rc;
   }
   const formulon::pivot::PivotCache* cache = nullptr;
-  if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
-    return rc;
+  fm_status_t status = 0;
+  const auto* found = lookup_record(wb, cache_id, record_index, field_index, &cache, &status);
+  if (found == nullptr) {
+    return status;
   }
-  if (auto rc = check_index(record_index, cache->records().size(), "record_index"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_index(field_index, cache->fields().size(), "field_index"); rc != 0) {
-    return rc;
-  }
-  const formulon::pivot::PivotCacheRecord& record = cache->records()[record_index];
+  const formulon::pivot::PivotCacheRecord& record = *found;
   bool is_date = false;
   if (field_index < record.cells.size()) {
     const formulon::Value& value = record.cells[field_index];
@@ -595,26 +616,6 @@ extern "C" fm_status_t fm_workbook_clear_pivot_cache_records(fm_workbook_t* wb, 
 }
 
 namespace {
-
-const formulon::pivot::PivotCacheRecord* lookup_record(const fm_workbook_t* wb, std::uint32_t cache_id,
-                                                       std::size_t record_index, std::size_t field_index,
-                                                       fm_status_t* out_status) {
-  if (wb == nullptr) {
-    *out_status = null_argument("wb");
-    return nullptr;
-  }
-  const formulon::pivot::PivotCache* cache = nullptr;
-  if (*out_status = resolve_cache(wb, cache_id, &cache); *out_status != 0) {
-    return nullptr;
-  }
-  if (*out_status = check_index(record_index, cache->records().size(), "record_index"); *out_status != 0) {
-    return nullptr;
-  }
-  if (*out_status = check_index(field_index, cache->fields().size(), "field_index"); *out_status != 0) {
-    return nullptr;
-  }
-  return &cache->records()[record_index];
-}
 
 // Resolves a record cell pointer for the `record_set_*` family. Returns
 // the cell to overwrite on success, or NULL after writing the binding
@@ -735,7 +736,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_number(fm_workbook_t* 
     return st;
   }
   fm_status_t status = 0;
-  if (lookup_record(wb, cache_id, record_index, field_index, &status) == nullptr) {
+  if (lookup_record(wb, cache_id, record_index, field_index, nullptr, &status) == nullptr) {
     return status;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -756,7 +757,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_date(fm_workbook_t* wb
     return st;
   }
   fm_status_t status = 0;
-  if (lookup_record(wb, cache_id, record_index, field_index, &status) == nullptr) {
+  if (lookup_record(wb, cache_id, record_index, field_index, nullptr, &status) == nullptr) {
     return status;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -780,7 +781,8 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_text(fm_workbook_t* wb
     return rc;
   }
   fm_status_t status = 0;
-  const formulon::pivot::PivotCacheRecord* checked = lookup_record(wb, cache_id, record_index, field_index, &status);
+  const formulon::pivot::PivotCacheRecord* checked =
+      lookup_record(wb, cache_id, record_index, field_index, nullptr, &status);
   if (checked == nullptr) {
     return status;
   }
@@ -796,7 +798,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_bool(fm_workbook_t* wb
                                                                std::int32_t value) {
   clear_last_error();
   fm_status_t status = 0;
-  if (lookup_record(wb, cache_id, record_index, field_index, &status) == nullptr) {
+  if (lookup_record(wb, cache_id, record_index, field_index, nullptr, &status) == nullptr) {
     return status;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -811,7 +813,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_blank(fm_workbook_t* w
                                                                 std::size_t record_index, std::size_t field_index) {
   clear_last_error();
   fm_status_t status = 0;
-  if (lookup_record(wb, cache_id, record_index, field_index, &status) == nullptr) {
+  if (lookup_record(wb, cache_id, record_index, field_index, nullptr, &status) == nullptr) {
     return status;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -829,7 +831,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_error(fm_workbook_t* w
     return invalid_error_code(error, "error");
   }
   fm_status_t status = 0;
-  if (lookup_record(wb, cache_id, record_index, field_index, &status) == nullptr) {
+  if (lookup_record(wb, cache_id, record_index, field_index, nullptr, &status) == nullptr) {
     return status;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
