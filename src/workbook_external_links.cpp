@@ -73,6 +73,21 @@ bool IsBookLink(const ExternalLinkRecord& rec) noexcept {
   return rec.kind == ExternalLinkRecord::Kind::kExternalBook || rec.kind == ExternalLinkRecord::Kind::kUnknown;
 }
 
+// The first link numbered `index`, or none.
+const ExternalLinkRecord* LinkAtIndex(const Workbook& wb, std::uint32_t index) {
+  for (const ExternalLinkRecord& rec : wb.external_links()) {
+    if (rec.index == index) {
+      return &rec;
+    }
+  }
+  return nullptr;
+}
+
+// Marks a loaded link part for rewriting; a link with no part is left as it is.
+void MarkBodyStale(ExternalLinkRecord& rec) {
+  rec.body_stale = rec.body_stale || !rec.part_path.empty();
+}
+
 // Path equality under ASCII case folding, with `/` and `\` interchangeable.
 bool SamePath(std::string_view a, std::string_view b) noexcept {
   if (a.size() != b.size()) {
@@ -125,9 +140,7 @@ std::string RootText(const LocalPath& path) {
       return path.root + ":";
     case RootKind::kUnc: {
       std::string out = "\\\\" + path.root;
-      for (char& c : out) {
-        c = c == '/' ? '\\' : c;
-      }
+      std::replace(out.begin(), out.end(), '/', '\\');
       return out;
     }
     case RootKind::kPosix:
@@ -261,12 +274,7 @@ const ExternalLinkRecord* LinkForBook(const Workbook& wb, std::string_view path,
   for (const char c : book) {
     index = index * 10U + static_cast<std::uint32_t>(c - '0');
   }
-  for (const ExternalLinkRecord& rec : wb.external_links()) {
-    if (rec.index == index) {
-      return &rec;
-    }
-  }
-  return nullptr;
+  return LinkAtIndex(wb, index);
 }
 
 // `linked_book_path` of the link `path` / `book` names, or empty when none does.
@@ -305,18 +313,16 @@ std::size_t LocalSheetPosition(const void* ctx, std::string_view /*path*/, std::
 
 bool ResolveLinkIndex(const void* ctx, std::uint32_t index, parser::ExternalBookDisplay* out) {
   const auto& wb = *static_cast<const Workbook*>(ctx);
-  for (const ExternalLinkRecord& rec : wb.external_links()) {
-    if (rec.index != index) {
-      continue;
-    }
-    out->book = LinkBookName(rec);
-    if (out->book.empty()) {
-      return false;
-    }
-    out->path = LinkDisplayPath(rec, MainRoot(wb));
-    return true;
+  const ExternalLinkRecord* rec = LinkAtIndex(wb, index);
+  if (rec == nullptr) {
+    return false;
   }
-  return false;
+  out->book = LinkBookName(*rec);
+  if (out->book.empty()) {
+    return false;
+  }
+  out->path = LinkDisplayPath(*rec, MainRoot(wb));
+  return true;
 }
 
 // `relative` joined onto `folder`; empty when `relative` has a `.` or `..` segment.
@@ -347,9 +353,7 @@ std::string BelowFolder(std::string_view folder, std::string_view full) {
     return {};
   }
   std::string out(full.substr(folder.size() + 1U));
-  for (char& c : out) {
-    c = c == '\\' ? '/' : c;
-  }
+  std::replace(out.begin(), out.end(), '\\', '/');
   return out;
 }
 
@@ -637,7 +641,7 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
       rec->target = TargetForNewLink(path, book);
       rec->target_path_missing = false;
       rec->absolute_target = rec->target;
-      rec->body_stale = rec->body_stale || !rec->part_path.empty();
+      MarkBodyStale(*rec);
     }
     note_xti_use_unlocked(rec->index, sheet, sheet_end.empty() ? sheet : sheet_end);
     // A name in a book Excel could not locate lists the qualifier it was typed with as a sheet, and the name with no
@@ -652,7 +656,7 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
       declared.name = std::string(name);
       declared.exists = false;
       rec->book.names.push_back(std::move(declared));
-      rec->body_stale = rec->body_stale || !rec->part_path.empty();
+      MarkBodyStale(*rec);
     }
     // A path link lists the span's last sheet.
     const std::string_view listed = path_link ? book.substr(book.rfind(':') + 1U) : book;
@@ -665,7 +669,7 @@ void Workbook::bind_external_books_unlocked(const parser::AstNode& root) {
       }
       rec->book.sheet_names.emplace_back(named);
       // A loaded body no longer lists every sheet the model does.
-      rec->body_stale = rec->body_stale || !rec->part_path.empty();
+      MarkBodyStale(*rec);
     }
   }
 }
@@ -952,9 +956,7 @@ bool DisplayBookQualifier(const void* ctx, std::string_view path, std::string_vi
   }
   if (local_path::is_drive_path(path)) {
     out->path = std::string(path);
-    for (char& c : out->path) {
-      c = c == '\\' ? '/' : c;
-    }
+    std::replace(out->path.begin(), out->path.end(), '\\', '/');
     return out->path != path;
   }
   const std::string main_root = MainRoot(wb);
