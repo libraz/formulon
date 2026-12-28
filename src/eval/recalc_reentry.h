@@ -14,6 +14,11 @@
 #ifndef FORMULON_EVAL_RECALC_REENTRY_H_
 #define FORMULON_EVAL_RECALC_REENTRY_H_
 
+#include <string>
+#include <string_view>
+
+#include "utils/error.h"
+
 namespace formulon {
 namespace eval {
 namespace detail {
@@ -54,6 +59,14 @@ struct HostCallbackScope {
 /// refused with `kGraphRecalcReentrant`.
 inline bool in_engine_reentry_scope() noexcept {
   return g_in_recalc || g_in_host_callback;
+}
+
+/// The `kGraphRecalcReentrant` error refusing `caller` on this thread; `refuser` names what declines the nested
+/// recalc (`engine`, `scheduler`).
+inline Error make_recalc_reentry_error(std::string_view caller, std::string_view refuser) {
+  return make_error(FormulonErrorCode::kGraphRecalcReentrant,
+                    std::string(caller) + " called from inside a recalc or a host function callback",
+                    "the " + std::string(refuser) + " does not support nested recalc; the inner call is rejected");
 }
 
 }  // namespace detail

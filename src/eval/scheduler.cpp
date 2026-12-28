@@ -316,9 +316,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   // function callback, surface `kGraphRecalcReentrant` instead of corrupting
   // the dirty / dep-graph bookkeeping or deadlocking on the engine mutex.
   if (in_engine_reentry_scope()) {
-    return make_error(FormulonErrorCode::kGraphRecalcReentrant,
-                      "Parallel recalc called from inside a recalc or a host function callback",
-                      "the scheduler does not support nested recalc; the inner call is rejected");
+    return detail::make_recalc_reentry_error("Parallel recalc", "scheduler");
   }
   RecalcReentryGuard guard;
 
@@ -696,11 +694,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
           return make_error(FormulonErrorCode::kOutOfMemory, kArenaExhaustedParallel);
         }
         if (reader_hit.has_value()) {
-          if (*reader_hit) {
-            engine.cycle_readers_.insert_or_assign(c, ReaderKind::kMarked);
-          } else {
-            engine.cycle_readers_.erase(c);
-          }
+          engine.note_cycle_read_locked(c, *reader_hit, ReaderKind::kMarked);
         }
         if (volatile_hit.has_value()) {
           engine.note_volatile_read_locked(c, *volatile_hit);

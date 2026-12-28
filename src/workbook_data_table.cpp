@@ -440,9 +440,7 @@ Expected<void, Error> Workbook::compute_data_tables(const eval::FunctionRegistry
 Expected<void, Error> Workbook::recalc_data_tables(const eval::FunctionRegistry& registry) {
   // A recalc or host callback on this thread may hold the engine mutex, so a nested pass is refused before locking.
   if (eval::detail::in_engine_reentry_scope()) {
-    return make_error(FormulonErrorCode::kGraphRecalcReentrant,
-                      "Workbook::recalc_data_tables called from inside a recalc or a host function callback",
-                      "the engine does not support nested recalc; the inner call is rejected");
+    return eval::detail::make_recalc_reentry_error("Workbook::recalc_data_tables", "engine");
   }
   if (auto batch = edit_batch_error("recalc_data_tables")) {
     return *batch;

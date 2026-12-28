@@ -45,9 +45,7 @@ std::optional<Error> reentry_error(const char* what) {
   if (!detail::in_engine_reentry_scope()) {
     return std::nullopt;
   }
-  return make_error(FormulonErrorCode::kGraphRecalcReentrant,
-                    std::string("RecalcEngine::") + what + " called from inside a recalc or a host function callback",
-                    "the engine does not support nested recalc; the inner call is rejected");
+  return detail::make_recalc_reentry_error(std::string("RecalcEngine::") + what, "engine");
 }
 
 const char* const kArenaExhaustedRecalc = "evaluation arena exhausted during recalc";
@@ -539,11 +537,8 @@ Expected<void, Error> RecalcEngine::evaluate_formula_cell_locked(const SerialEva
     }
   }
   if (opts.cycle_hits != nullptr) {
-    if (result.cycle_hit) {
-      cycle_readers_.insert_or_assign(cell, iterative_.runs_passes() ? ReaderKind::kMarked : ReaderKind::kBlocked);
-    } else {
-      cycle_readers_.erase(cell);
-    }
+    note_cycle_read_locked(cell, result.cycle_hit,
+                           iterative_.runs_passes() ? ReaderKind::kMarked : ReaderKind::kBlocked);
   }
   if (!component_ordinal.has_value()) {
     pass.dynamic.log().note_commit(cell, ordinal);
@@ -644,13 +639,31 @@ Expected<void, Error> RecalcEngine::evaluate_cyclic_component_locked(const Seria
 void RecalcEngine::note_component_cycle_state_locked(ComponentCells component, const std::vector<CellNodeId>& members,
                                                      const std::vector<CellNodeId>& marked_readers) {
   for (const CellNodeId c : component) {
-    unresolved_cycle_cells_.erase(c);
-    cycle_readers_.erase(c);
-    kept_cycle_cells_.erase(c);
+    erase_cycle_state_locked(c);
   }
   unresolved_cycle_cells_.insert(members.begin(), members.end());
   for (const CellNodeId c : marked_readers) {
     cycle_readers_.emplace(c, ReaderKind::kMarked);
+  }
+}
+
+void RecalcEngine::erase_cycle_state_locked(CellNodeId cell) {
+  unresolved_cycle_cells_.erase(cell);
+  cycle_readers_.erase(cell);
+  kept_cycle_cells_.erase(cell);
+}
+
+void RecalcEngine::clear_cycle_state_locked() {
+  unresolved_cycle_cells_.clear();
+  cycle_readers_.clear();
+  kept_cycle_cells_.clear();
+}
+
+void RecalcEngine::note_cycle_read_locked(CellNodeId cell, bool hit, ReaderKind kind) {
+  if (hit) {
+    cycle_readers_.insert_or_assign(cell, kind);
+  } else {
+    cycle_readers_.erase(cell);
   }
 }
 
@@ -907,9 +920,7 @@ std::vector<CycleCellState> RecalcEngine::take_cycle_state_locked() {
       state.push_back({cell, false, std::nullopt, true});
     }
   }
-  unresolved_cycle_cells_.clear();
-  cycle_readers_.clear();
-  kept_cycle_cells_.clear();
+  clear_cycle_state_locked();
   sort_by_index(state, [](const CycleCellState& lhs, const CycleCellState& rhs) {
     return CellNodeIdOrder{}(lhs.cell, rhs.cell);
   });
@@ -917,9 +928,7 @@ std::vector<CycleCellState> RecalcEngine::take_cycle_state_locked() {
 }
 
 void RecalcEngine::install_cycle_state_locked(std::vector<CycleCellState> state) {
-  unresolved_cycle_cells_.clear();
-  cycle_readers_.clear();
-  kept_cycle_cells_.clear();
+  clear_cycle_state_locked();
   for (const CycleCellState& entry : state) {
     if (entry.member) {
       unresolved_cycle_cells_.insert(entry.cell);

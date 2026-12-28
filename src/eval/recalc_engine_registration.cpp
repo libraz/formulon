@@ -282,9 +282,7 @@ void RecalcEngine::unregister_formula_locked(CellNodeId cell) {
   graph_.remove_formula_member(cell);
   drop_cell_registrations_locked(cell);
   // Only a removed node leaves the cycle sets; an edited cell keeps the last recalc's state until the next one.
-  unresolved_cycle_cells_.erase(cell);
-  cycle_readers_.erase(cell);
-  kept_cycle_cells_.erase(cell);
+  erase_cycle_state_locked(cell);
   volatile_reads_.erase(cell);
   graph_.end_revision_batch();
 }
@@ -378,9 +376,7 @@ void RecalcEngine::reset_graph_locked() {
   volatiles_.clear();
   volatile_reads_.clear();
   dirty_.clear();
-  unresolved_cycle_cells_.clear();
-  cycle_readers_.clear();
-  kept_cycle_cells_.clear();
+  clear_cycle_state_locked();
   clear_closure_candidates_locked();
 }
 

@@ -37,9 +37,7 @@ std::optional<Error> recalc_reentry_error(const char* what) {
   if (!eval::detail::in_engine_reentry_scope()) {
     return std::nullopt;
   }
-  return make_error(FormulonErrorCode::kGraphRecalcReentrant,
-                    std::string("Workbook::") + what + " called from inside a recalc or a host function callback",
-                    "the engine does not support nested recalc; the inner call is rejected");
+  return eval::detail::make_recalc_reentry_error(std::string("Workbook::") + what, "engine");
 }
 
 void accumulate_stats(eval::RecalcStats& total, const eval::RecalcStats& pass) {

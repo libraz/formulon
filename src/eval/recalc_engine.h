@@ -966,6 +966,8 @@ class RecalcEngine {
   const RecalcEngine* volatile_hits_observer_locked() const noexcept {
     return volatiles_.empty() && volatile_reads_.empty() ? nullptr : this;
   }
+  /// Records whether `cell`'s evaluation read a cycle: a hit keeps it as a reader of `kind`, a miss drops it.
+  void note_cycle_read_locked(CellNodeId cell, bool hit, ReaderKind kind);
   /// Records whether `cell`'s committed evaluation read the volatile chain; a volatile cell stays on it.
   void note_volatile_read_locked(CellNodeId cell, bool hit);
   /// Tests the volatile chain while the caller holds the engine lock.
@@ -986,6 +988,10 @@ class RecalcEngine {
 
   /// Includes the members of SCCs that close through a learned dynamic edge.
   void add_dynamic_cycle_members_locked(ComponentCells component, std::vector<CellNodeId>& members) const;
+  /// Drops `cell` from the cycle members, readers and kept cells.
+  void erase_cycle_state_locked(CellNodeId cell);
+  /// Empties the cycle members, readers and kept cells.
+  void clear_cycle_state_locked();
   /// Replaces cycle state for `component` with its confirmed members and marked readers.
   void note_component_cycle_state_locked(ComponentCells component, const std::vector<CellNodeId>& members,
                                          const std::vector<CellNodeId>& marked_readers);
