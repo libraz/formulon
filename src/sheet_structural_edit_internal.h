@@ -15,6 +15,7 @@
 #include "merge_range.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
+#include "utils/a1_ref.h"
 
 namespace formulon {
 namespace detail {
@@ -34,8 +35,7 @@ void ShiftRangeList(std::vector<MergeRange>& ranges, std::uint32_t index, std::u
 template <typename Shift>
 void ShiftKeepingWholeAxis(std::vector<MergeRange>& ranges, const StructuralEdit& edit, const Shift& shift) {
   const auto whole = [&edit](const MergeRange& r) {
-    return edit.row_axis ? r.first_row == 0U && r.last_row == Sheet::kMaxRows - 1U
-                         : r.first_col == 0U && r.last_col == Sheet::kMaxCols - 1U;
+    return edit.row_axis ? a1::spans_all_rows(r.first_row, r.last_row) : a1::spans_all_cols(r.first_col, r.last_col);
   };
   if (edit.band.has_value() || std::none_of(ranges.begin(), ranges.end(), whole)) {
     shift(ranges);

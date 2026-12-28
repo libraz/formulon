@@ -18,6 +18,7 @@
 #include "sheet_layout.h"
 #include "sheet_passthrough.h"
 #include "style_resolve.h"
+#include "utils/a1_ref.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
 #include "workbook.h"
@@ -306,16 +307,15 @@ CellXfLayout plan_cell_xfs(const StylesTable& styles, const UsedCellXfs& used,
 }  // namespace
 
 bool merge_spans_whole_axis(const MergeRange& merge) noexcept {
-  return (merge.first_row == 0U && merge.last_row == Sheet::kMaxRows - 1U) ||
-         (merge.first_col == 0U && merge.last_col == Sheet::kMaxCols - 1U);
+  return a1::spans_all_rows(merge.first_row, merge.last_row) || a1::spans_all_cols(merge.first_col, merge.last_col);
 }
 
 bool merge_formats_columns(const MergeRange& merge) noexcept {
-  return merge.first_row == 0U && merge.last_row == Sheet::kMaxRows - 1U;
+  return a1::spans_all_rows(merge.first_row, merge.last_row);
 }
 
 bool merge_formats_rows(const MergeRange& merge) noexcept {
-  return merge.first_col == 0U && merge.last_col == Sheet::kMaxCols - 1U && !merge_formats_columns(merge);
+  return a1::spans_all_cols(merge.first_col, merge.last_col) && !merge_formats_columns(merge);
 }
 
 bool merges_write_members(const std::vector<MergeRange>& merges) noexcept {
