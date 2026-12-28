@@ -154,6 +154,11 @@ TEST(XlsbWriter, ZeroHeightVisibleRowsSurviveSaveLoadSave) {
 
 TEST(XlsbWriter, RowStyleFlagCarriesExplicitZeroAndNonZeroStyles) {
   Workbook wb = Workbook::create_empty();
+  // A second cell format, so style index 1 names an entry of the table.
+  CellXf numbered;
+  numbered.num_fmt_id = 1U;
+  numbered.apply_number_format = true;
+  wb.mutable_styles().cell_xfs.push_back(numbered);
   Sheet& sheet = wb.sheet(wb.add_sheet("RowStyles"));
   RowLayout style_zero;
   style_zero.row = 2U;

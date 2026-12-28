@@ -39,6 +39,10 @@ ExcelLocale load_locale(const Workbook& wb, const ReadOptions& options);
 /// The host of the profile a package read assigns, as `load_locale`.
 ExcelHost load_host(const Workbook& wb, const ReadOptions& options);
 
+/// A loaded cell, row or column style index: kept when it names an entry of `wb`'s cellXfs, else the default xf, so a
+/// save does not re-emit a dangling index. Without a styles part there is no table and the index is kept.
+std::uint32_t loaded_cell_xf(const Workbook& wb, std::uint32_t xf_index);
+
 /// Completes the styles just read from a package under the profile the load assigns (`load_locale`), before anything
 /// fingerprints them: the cell fonts, and the characters Excel narrows in each number-format code read from the file.
 void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadOptions& options);

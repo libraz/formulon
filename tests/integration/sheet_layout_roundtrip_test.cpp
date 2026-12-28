@@ -379,6 +379,11 @@ TEST(SheetLayoutRoundTrip, OutlineOnlyEmptyRowIsEmittedAndReloaded) {
 
 TEST(SheetLayoutRoundTrip, AttributePresenceSurvivesWithoutCellMaterialization) {
   Workbook src = Workbook::create();
+  // A second cell format, so the nonzero style index below names an entry of the table.
+  CellXf numbered;
+  numbered.num_fmt_id = 1U;
+  numbered.apply_number_format = true;
+  src.mutable_styles().cell_xfs.push_back(numbered);
   Sheet& sheet = src.sheet(0);
   SheetLayout& layout = sheet.mutable_layout();
 
@@ -413,7 +418,7 @@ TEST(SheetLayoutRoundTrip, AttributePresenceSurvivesWithoutCellMaterialization) 
   style_nonzero.first = 4U;
   style_nonzero.last = 4U;
   style_nonzero.has_style = true;
-  style_nonzero.style_xf = 3U;
+  style_nonzero.style_xf = 1U;
   layout.columns.push_back(style_nonzero);
 
   RowLayout row_style_zero;
@@ -425,7 +430,7 @@ TEST(SheetLayoutRoundTrip, AttributePresenceSurvivesWithoutCellMaterialization) 
   RowLayout row_style_nonzero;
   row_style_nonzero.row = 13U;
   row_style_nonzero.has_style = true;
-  row_style_nonzero.style_xf = 3U;
+  row_style_nonzero.style_xf = 1U;
   layout.row_overrides.push_back(row_style_nonzero);
 
   const std::vector<std::uint8_t> bytes = SaveOrDie(src);
@@ -436,10 +441,10 @@ TEST(SheetLayoutRoundTrip, AttributePresenceSurvivesWithoutCellMaterialization) 
   EXPECT_EQ(ColElement(xml, 2U), "<col min=\"2\" max=\"2\" width=\"0\" customWidth=\"1\"/>") << xml;
   EXPECT_EQ(ColElement(xml, 3U), "<col min=\"3\" max=\"3\" width=\"9.140625\" hidden=\"1\"/>") << xml;
   EXPECT_EQ(ColElement(xml, 4U), "<col min=\"4\" max=\"4\" width=\"9.140625\" outlineLevel=\"2\"/>") << xml;
-  EXPECT_EQ(ColElement(xml, 5U), "<col min=\"5\" max=\"5\" width=\"9.140625\" style=\"3\"/>") << xml;
+  EXPECT_EQ(ColElement(xml, 5U), "<col min=\"5\" max=\"5\" width=\"9.140625\" style=\"1\"/>") << xml;
   // customFormat alone is the xf-0 row format; Excel omits `s` for it.
   EXPECT_NE(xml.find("<row r=\"13\" customFormat=\"1\"/>"), std::string::npos) << xml;
-  EXPECT_NE(xml.find("<row r=\"14\" s=\"3\" customFormat=\"1\"/>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<row r=\"14\" s=\"1\" customFormat=\"1\"/>"), std::string::npos) << xml;
 
   auto result_or = io::read_ooxml(SpanOf(bytes));
   ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
@@ -453,7 +458,7 @@ TEST(SheetLayoutRoundTrip, AttributePresenceSurvivesWithoutCellMaterialization) 
   EXPECT_EQ(loaded.layout().columns[2].outline_level, 2U);
   EXPECT_FALSE(loaded.layout().columns[2].has_width);
   EXPECT_TRUE(loaded.layout().columns[3].has_style);
-  EXPECT_EQ(loaded.layout().columns[3].style_xf, 3U);
+  EXPECT_EQ(loaded.layout().columns[3].style_xf, 1U);
   EXPECT_FALSE(loaded.layout().columns[3].has_width);
 
   ASSERT_EQ(loaded.layout().row_overrides.size(), 2U);
@@ -464,7 +469,7 @@ TEST(SheetLayoutRoundTrip, AttributePresenceSurvivesWithoutCellMaterialization) 
   EXPECT_EQ(rows[0].style_xf, 0U);
   EXPECT_EQ(rows[1].row, 13U);
   EXPECT_TRUE(rows[1].has_style);
-  EXPECT_EQ(rows[1].style_xf, 3U);
+  EXPECT_EQ(rows[1].style_xf, 1U);
   EXPECT_EQ(loaded.cell_at(12U, 0U), nullptr);
   EXPECT_EQ(loaded.cell_at(13U, 0U), nullptr);
 }

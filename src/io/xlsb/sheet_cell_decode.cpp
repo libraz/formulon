@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "io/cell_parser.h"
+#include "io/package_reader_common.h"
 #include "io/sheet_reader.h"
 #include "io/sst_reader.h"
 #include "io/xlsb/ptg_reader.h"
@@ -132,14 +133,6 @@ Expected<CellHeaderInfo, Error> ReadCellHeader(ByteSpan& cursor) {
 
 namespace {
 
-/// `xf_index` within the workbook's cellXfs, else the default xf: an index
-/// past the table names no style (the .xlsx reader's rule for `s=`). Without
-/// a styles part there is no table and the index is kept.
-std::uint32_t ClampCellXf(const Workbook& wb, std::uint32_t xf_index) {
-  const std::size_t count = wb.styles().cell_xfs.size();
-  return count != 0U && xf_index >= count ? 0U : xf_index;
-}
-
 /// Stores `xf_index` on `(sheet_index, row, col)` when it differs from
 /// the default xf (`0`); a value record's default style is implicit.
 Expected<void, Error> ApplyXfIndex(Workbook& wb, std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
@@ -173,7 +166,7 @@ Expected<void, Error> CommitCell(Workbook& wb, std::size_t sheet_index, SheetDec
   if (header.show_phonetic) {
     wb.sheet(sheet_index).set_cell_show_phonetic(state.current_row, header.col, true);
   }
-  const std::uint32_t xf_index = ClampCellXf(wb, header.xf_index);
+  const std::uint32_t xf_index = loaded_cell_xf(wb, header.xf_index);
   if (explicit_xf) {
     RETURN_IF_ERROR(wb.set_cell_xf_index(sheet_index, state.current_row, header.col, xf_index));
   } else {
@@ -292,7 +285,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
     // explicit-default rule runs once the layout is applied.
     RETURN_IF_ERROR(
         ChargeLoad(state, sheet_index, sheet_load_write_bytes(sheet, state.current_row, col.col, false), col.col));
-    const std::size_t added = sheet.load_style_run(state.current_row, col.col, ClampCellXf(wb, col.xf_index));
+    const std::size_t added = sheet.load_style_run(state.current_row, col.col, loaded_cell_xf(wb, col.xf_index));
     RETURN_IF_ERROR(ChargeLoad(state, sheet_index, added * kSheetLoadRunBytes, col.col));
     ++state.cells_decoded;
     return RecordDisposition::kModelled;
@@ -303,7 +296,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
       (!sst.phonetic_for_entries[sst_index].empty() || sst.phonetic_pr_present_for_entries[sst_index]);
   if (!blank_record && !value.is_blank() && !col.show_phonetic && !sst_guide) {
     // A plain literal onto an absent coordinate: value and xf in one write, charged once it is known to be new.
-    const std::uint32_t xf_index = ClampCellXf(wb, col.xf_index);
+    const std::uint32_t xf_index = loaded_cell_xf(wb, col.xf_index);
     bool row_created = false;
     if (sheet.load_literal_cell(state.current_row, col.col, value,
                                 xf_index != 0U ? std::optional<std::uint32_t>(xf_index) : std::nullopt,

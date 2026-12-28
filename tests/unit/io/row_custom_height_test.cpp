@@ -378,5 +378,53 @@ TEST(RowWrittenWithoutCells, RowStyleEqualToDefaultIsWrittenOnZeroHeightSheet) {
   EXPECT_EQ(xlsb.dim_last_row, 5U);
 }
 
+// A row or column style index past the cell formats names no style and loads as the default xf, as a cell's does,
+// from either format and either worksheet path, so a save does not write the dangling index back.
+TEST(RowColumnStyleIndex, AnIndexPastTheCellFormatsLoadsAsTheDefault) {
+  const auto expect_default = [](const Workbook& wb, const char* route) {
+    const RowLayout* row = FindRow(wb, 2);
+    ASSERT_NE(row, nullptr) << route;
+    EXPECT_TRUE(row->has_style) << route;
+    EXPECT_EQ(row->style_xf, 0U) << route;
+    const std::vector<ColumnLayout>& columns = wb.sheet(0).layout().columns;
+    ASSERT_EQ(columns.size(), 1U) << route;
+    EXPECT_TRUE(columns[0].has_style) << route;
+    EXPECT_EQ(columns[0].style_xf, 0U) << route;
+    EXPECT_EQ(columns[0].width, 9.0) << route;
+  };
+  const std::vector<std::uint8_t> xlsx =
+      RowBook(std::string(kDefaultRowHeight20) +
+                  "<cols><col min=\"2\" max=\"2\" width=\"9\" customWidth=\"1\" style=\"900\"/></cols>",
+              "<row r=\"3\" s=\"900\" customFormat=\"1\"/>");
+  const Workbook dom = Load(xlsx);
+  expect_default(dom, "xlsx");
+  auto sax = io::internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(xlsx), 0U);
+  ASSERT_TRUE(sax.has_value());
+  expect_default(sax.value().workbook, "xlsx sax");
+  EXPECT_EQ(SavedSheetXml(dom).find("900"), std::string::npos);
+
+  // The writers pass an index outside the table through, so a model holding one reaches the .xlsb reader.
+  Workbook dangling = Workbook::create();
+  RowLayout row;
+  row.row = 2;
+  row.has_style = true;
+  row.style_xf = 900;
+  dangling.sheet(0).mutable_layout().row_overrides.push_back(row);
+  ColumnLayout column;
+  column.first = 1;
+  column.last = 1;
+  column.width = 9.0;
+  column.has_width = true;
+  column.custom_width = true;
+  column.has_style = true;
+  column.style_xf = 900;
+  dangling.sheet(0).mutable_layout().columns.push_back(column);
+  auto xlsb = io::xlsb::write_xlsb(dangling);
+  ASSERT_TRUE(xlsb.has_value());
+  auto loaded = io::xlsb::read_xlsb(test::span_of(xlsb.value()));
+  ASSERT_TRUE(loaded.has_value());
+  expect_default(loaded.value().workbook, "xlsb");
+}
+
 }  // namespace
 }  // namespace formulon

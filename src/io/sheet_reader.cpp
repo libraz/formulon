@@ -34,6 +34,7 @@
 #include "io/cf_reader.h"
 #include "io/data_table_xml.h"
 #include "io/future_functions.h"
+#include "io/package_reader_common.h"
 #include "io/sax_xml_reader.h"
 #include "io/sheet_layout_reader.h"
 #include "io/xml_escape.h"
@@ -371,18 +372,11 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
         serial < date_time::first_calendar_serial(date1904) ? Value::error(ErrorCode::Value) : Value::number(serial);
   }
 
-  // A `<c s="900">` against a five-entry `<cellXfs>` names no style. Fall
-  // back to the default xf so the loaded workbook stays self-consistent:
-  // `fm_cell_get_xf` resolves for every cell that loaded, and a save does
-  // not re-emit the dangling index for Excel to repair. This is the same
-  // "a style index is cosmetic" disposition `cell_parser.cpp` applies to a
-  // lexically malformed `s=`. When the package carried no styles part at
-  // all there is no table to dangle against and the raw index is kept —
-  // the writer's own bound check covers what it synthesises.
-  const std::size_t cell_xf_count = workbook.styles().cell_xfs.size();
-  if (cell_xf_count != 0U && xf_index >= cell_xf_count) {
-    xf_index = 0U;
-  }
+  // A `<c s="900">` against a five-entry `<cellXfs>` names no style: the
+  // default xf, so `fm_cell_get_xf` resolves for every cell that loaded. This
+  // is the same "a style index is cosmetic" disposition `cell_parser.cpp`
+  // applies to a lexically malformed `s=`.
+  xf_index = loaded_cell_xf(workbook, xf_index);
   Sheet& target = workbook.sheet(sheet_index);
   if (formula_text.empty() && !parsed.is_sst_index && !parsed.show_phonetic && !stored_value.is_blank() &&
       (phonetic_runs == nullptr || phonetic_runs->empty()) && !parsed.phonetic_pr_present) {
@@ -804,7 +798,7 @@ Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& 
     if (!rec.style.empty()) {
       (void)parse_xsd_nonneg_int(rec.style, &style_xf);
     }
-    entry.style_xf = style_xf;
+    entry.style_xf = loaded_cell_xf(*st->workbook, style_xf);
   }
   insert_row_override(st->workbook->sheet(st->sheet_index).mutable_layout(), entry);
   return Expected<void, Error>::Ok();

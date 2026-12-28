@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/package_reader_common.h"
 #include "io/sheet_view_xml.h"
 #include "io/xml_utils.h"
 #include "io/xsd_double.h"
@@ -134,7 +135,7 @@ void ApplySheetFormatDefaults(const pugi::xml_node& worksheet, SheetFormatDefaul
 /// zero values remain distinct from an omitted attribute. A valid span that
 /// carries only hidden / outline metadata is retained even when it has no
 /// width; pure `customWidth=1` / `bestFit=1` markers remain a no-op.
-void ApplyColumnLayouts(const pugi::xml_node& worksheet, SheetLayout& layout) {
+void ApplyColumnLayouts(const pugi::xml_node& worksheet, const Workbook& workbook, SheetLayout& layout) {
   pugi::xml_node cols = worksheet.child("cols");
   if (!cols) {
     return;
@@ -158,7 +159,7 @@ void ApplyColumnLayouts(const pugi::xml_node& worksheet, SheetLayout& layout) {
       entry.custom_width = read_xsd_bool(col, "customWidth", false);
     }
     if (pugi::xml_attribute style_attr = col.attribute("style"); style_attr) {
-      entry.style_xf = attr_u32(col, "style", 0U);
+      entry.style_xf = loaded_cell_xf(workbook, attr_u32(col, "style", 0U));
       entry.has_style = true;
     }
     if (pugi::xml_attribute hidden_attr = col.attribute("hidden"); hidden_attr) {
@@ -188,7 +189,8 @@ void ApplyColumnLayouts(const pugi::xml_node& worksheet, SheetLayout& layout) {
 /// Rows that carry only `r` (the row number) are skipped — they are
 /// just position markers and have no override payload — except under
 /// `zeroHeight`, where a present row is visible and its entry says so.
-void ApplyRowOverrides(const pugi::xml_node& worksheet, SheetLayout& layout, bool default_hidden) {
+void ApplyRowOverrides(const pugi::xml_node& worksheet, const Workbook& workbook, SheetLayout& layout,
+                       bool default_hidden) {
   pugi::xml_node sheet_data = worksheet.child("sheetData");
   if (!sheet_data) {
     return;
@@ -242,7 +244,7 @@ void ApplyRowOverrides(const pugi::xml_node& worksheet, SheetLayout& layout, boo
     }
     if (custom_format) {
       entry.has_style = true;
-      entry.style_xf = style_attr ? attr_u32(row, "s", 0U) : 0U;
+      entry.style_xf = style_attr ? loaded_cell_xf(workbook, attr_u32(row, "s", 0U)) : 0U;
     }
     insert_row_override(layout, entry);
   }
@@ -284,8 +286,8 @@ Expected<void, Error> read_sheet_view_and_layout(const pugi::xml_document& sheet
   ApplySheetView(worksheet, view);
   ApplySheetPrTabHidden(worksheet, view);
   ApplySheetFormatDefaults(worksheet, sheet.mutable_format_defaults());
-  ApplyColumnLayouts(worksheet, layout);
-  ApplyRowOverrides(worksheet, layout, sheet.format_defaults().zero_height);
+  ApplyColumnLayouts(worksheet, workbook, layout);
+  ApplyRowOverrides(worksheet, workbook, layout, sheet.format_defaults().zero_height);
   return Expected<void, Error>::Ok();
 }
 

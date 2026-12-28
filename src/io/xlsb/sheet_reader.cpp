@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "io/array_anchor_budget.h"
+#include "io/package_reader_common.h"
 #include "io/protection_xml.h"
 #include "io/rich_value_errors.h"
 #include "io/rich_values.h"
@@ -615,7 +616,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
         layout.collapsed = (flags & kRowCollapsed) != 0U;
         layout.show_phonetic = (phonetic_show_or.value() & kRowPhoneticShow) != 0U;
         layout.has_style = has_style;
-        layout.style_xf = has_style ? row_style_xf_or.value() : 0U;
+        layout.style_xf = has_style ? loaded_cell_xf(wb, row_style_xf_or.value()) : 0U;
         // Buffered until the record loop ends, so every header is charged.
         RETURN_IF_ERROR(ChargeLoad(state, sheet_index, sizeof(SheetDecodeState::DecodedRowHeader), 0U));
         state.row_headers.push_back(
@@ -655,7 +656,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       // width/hidden-only span to explicit style 0 without changing its
       // rendering semantics.
       layout.has_style = true;
-      layout.style_xf = style_xf_or.value();
+      layout.style_xf = loaded_cell_xf(wb, style_xf_or.value());
       layout.hidden = (flags_or.value() & kColHidden) != 0U;
       layout.outline_level = static_cast<std::uint8_t>((flags_or.value() >> kColOutlineShift) & kColOutlineLevelMask);
       layout.collapsed = (flags_or.value() & kColCollapsed) != 0U;

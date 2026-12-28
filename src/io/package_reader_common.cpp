@@ -78,6 +78,11 @@ ExcelHost load_host(const Workbook& wb, const ReadOptions& options) {
   return load_profile(wb, options).host;
 }
 
+std::uint32_t loaded_cell_xf(const Workbook& wb, std::uint32_t xf_index) {
+  const std::size_t count = wb.styles().cell_xfs.size();
+  return count != 0U && xf_index >= count ? 0U : xf_index;
+}
+
 void complete_loaded_styles(StylesTable& styles, const Workbook& wb, const ReadOptions& options) {
   const ExcelLocale locale = load_locale(wb, options);
   for (FontRecord& font : styles.fonts) {

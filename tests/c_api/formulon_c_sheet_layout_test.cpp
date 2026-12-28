@@ -56,6 +56,16 @@ constexpr fm_status_t kInvalidArgument = static_cast<fm_status_t>(formulon::Form
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
+/// Appends `count` distinct cell formats, so style indices 1..count name entries of the table.
+void AddCellFormats(formulon::Workbook& wb, std::uint16_t count) {
+  for (std::uint16_t id = 1U; id <= count; ++id) {
+    formulon::CellXf xf;
+    xf.num_fmt_id = id;
+    xf.apply_number_format = true;
+    wb.mutable_styles().cell_xfs.push_back(xf);
+  }
+}
+
 /// Last addressable column / row of Excel's grid. Spelled from the model
 /// constants so widening the grid widens these with it.
 constexpr std::uint32_t kLastColumn = formulon::Sheet::kMaxCols - 1U;
@@ -764,6 +774,7 @@ TEST(FormulonCApiSheetLayout, WidthOverlayPreservesAdjacentStylesAcrossSaveLoad)
   // the actual mutation through the C ABI. This catches the old upsert path,
   // which inherited the first span's style across the entire target.
   formulon::Workbook source = formulon::Workbook::create();
+  AddCellFormats(source, 2U);
   formulon::ColumnLayout first;
   first.first = 0U;
   first.last = 0U;
@@ -835,6 +846,7 @@ TEST(FormulonCApiSheetLayout, WidthOverlayPreservesAdjacentStylesAcrossSaveLoad)
 
 TEST(FormulonCApiSheetLayout, WidthOverlayDoesNotSmearAttributesIntoTargetGaps) {
   formulon::Workbook source = formulon::Workbook::create();
+  AddCellFormats(source, 2U);
   formulon::ColumnLayout left;
   left.first = 0U;
   left.last = 0U;
@@ -1436,6 +1448,7 @@ TEST(FormulonCApiSheetLayout, ClearColumnWidthSplitsSpanAndKeepsOtherState) {
 
 TEST(FormulonCApiSheetLayout, ClearColumnWidthKeepsColumnStyle) {
   formulon::Workbook source = formulon::Workbook::create();
+  AddCellFormats(source, 1U);
   formulon::ColumnLayout styled;
   styled.first = 0U;
   styled.last = 1U;
