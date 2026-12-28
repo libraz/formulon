@@ -9267,8 +9267,11 @@ typedef enum {
  *   * Label types (3, 4, 12-23) take text as entered; `*` and `?` are
  *     wildcards and `~` escapes them. `LABEL_BETWEEN` / `LABEL_NOT_BETWEEN`
  *     take their upper bound in `value_high_text`.
- *   * Date types (5, 29-35) take Excel date serials; `DATE_BETWEEN` is the
- *     inclusive date range.
+ *   * Date types (5, 29-35) take Excel date serials. Equal, between, not
+ *     between and newer than read their serial (the upper one of a range) as
+ *     the whole day that starts there, as Excel's filter dialog writes them;
+ *     the other date types compare the serial as given. A filter read from a
+ *     file filters by the criteria it was saved with.
  *   * Relative periods (36-51) and calendar positions (52-67) take no
  *     operand.
  */
