@@ -90,11 +90,11 @@ export function registerMetadataLayout(Module, test) {
       const chart = wb.addChart(0, { type: ChartPlotType.Bar, source: 'A1:A2' });
       assert.throws(() => wb.setChartSource(0, chart, 'A1:A2', 0, 'yes', null), {
         name: 'TypeError',
-        message: 'Chart.setSource headerRow must be a boolean',
+        message: 'Chart.setSource source.headerRow must be a boolean',
       });
       assert.throws(() => wb.setChartSource(0, chart, 'A1:A2', 0, null, 1), {
         name: 'TypeError',
-        message: 'Chart.setSource headerColumn must be a boolean',
+        message: 'Chart.setSource source.headerColumn must be a boolean',
       });
     } finally {
       wb.delete();
