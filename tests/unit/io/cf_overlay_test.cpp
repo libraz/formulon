@@ -18,7 +18,9 @@
 #include "../small_stack.h"
 #include "cf/cf_types.h"
 #include "gtest/gtest.h"
+#include "io/cf_reader.h"
 #include "io/cf_writer.h"
+#include "pugixml.hpp"
 
 namespace formulon::io {
 namespace {
@@ -71,6 +73,9 @@ std::vector<cf::ConditionalFormat> ModelWithIds(std::initializer_list<const char
     rule.type = cf::RuleType::DataBar;
     rule.id = id;
     rule.data_bar = cf::DataBarSpec{};
+    // As loaded from the legacy element Excel writes beside an automatic x14 bound.
+    rule.data_bar->min.type = cf::CfvoType::Min;
+    rule.data_bar->max.type = cf::CfvoType::Max;
     block.rules.push_back(std::move(rule));
   }
   out.push_back(std::move(block));
@@ -121,6 +126,31 @@ TEST(CfOverlay, RulesTheModelCannotHoldSurviveAMutationOfOthers) {
 TEST(CfOverlay, UntouchedOverlayRoundTripsByteForByte) {
   const std::string overlay = OverlayWithRules({kIdA, kIdB});
   EXPECT_EQ(reconcile_x14_cf_overlay(overlay, ModelWithIds({kIdA, kIdB})), overlay);
+}
+
+TEST(CfOverlay, AChangedDataBarThresholdIsRewrittenInTheCapturedBar) {
+  const std::string overlay = OverlayWithRules({kIdA});
+  std::vector<cf::ConditionalFormat> model = ModelWithIds({kIdA});
+  cf::DataBarSpec& bar = *model[0].rules[0].data_bar;
+  // The settings the reader decodes from the captured bar.
+  pugi::xml_document captured;
+  ASSERT_TRUE(captured.load_string(overlay.c_str()));
+  apply_x14_data_bar_overlay(captured.child("extLst")
+                                 .child("ext")
+                                 .child("x14:conditionalFormattings")
+                                 .child("x14:conditionalFormatting")
+                                 .child("x14:cfRule")
+                                 .child("x14:dataBar"),
+                             &bar);
+  bar.min = cf::CfValueObject{cf::CfvoType::Number, "5", true};
+  const std::string out = merge_x14_cf_entries(overlay, model, default_excel_profile().host);
+  EXPECT_TRUE(Contains(out, "<x14:cfvo type=\"num\"><xm:f>5</xm:f></x14:cfvo><x14:cfvo type=\"autoMax\"/>")) << out;
+  EXPECT_FALSE(Contains(out, "autoMin")) << out;
+  EXPECT_TRUE(Contains(out, "x14:negativeFillColor")) << out;
+  // A bound still automatic is kept as captured.
+  bar.min = cf::CfValueObject{cf::CfvoType::Min, "", true};
+  const std::string kept = merge_x14_cf_entries(overlay, model, default_excel_profile().host);
+  EXPECT_TRUE(Contains(kept, "<x14:cfvo type=\"autoMin\"/><x14:cfvo type=\"autoMax\"/>")) << kept;
 }
 
 TEST(CfOverlay, DeeplyClaimedRuleDoesNotRecurseOrDuplicate) {

@@ -124,6 +124,9 @@ void ingest_feature_formulas(Workbook& wb, Workbook::FormulaSource source, Excel
 /// element's).
 void apply_x14_data_bar_overlay(const pugi::xml_node& x14_bar, cf::DataBarSpec* out);
 
+/// The threshold an `<x14:cfvo>` element states; its value is an `<xm:f>` child.
+cf::CfValueObject read_x14_cfvo(const pugi::xml_node& x14_cfvo);
+
 /// The per-level `<x14:cfIcon>` children of an `<x14:iconSet>` element, in
 /// document order; empty for a null node or one without them.
 std::vector<cf::CfIcon> read_x14_icon_set_icons(const pugi::xml_node& x14_icon_set);

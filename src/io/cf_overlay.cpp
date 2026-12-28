@@ -180,6 +180,43 @@ void PatchX14DataBar(pugi::xml_node captured, const cf::DataBarSpec& bar, ExcelH
   }
 }
 
+/// True when `a` and `b` state the same threshold.
+bool SameCfvo(const cf::CfValueObject& a, const cf::CfValueObject& b) {
+  return a.type == b.type && a.value == b.value && a.gte == b.gte;
+}
+
+/// True when a captured data bar threshold states `model`'s: the same threshold, or the
+/// automatic bound Excel writes beside a legacy `min` / `max`.
+bool SameX14BarThreshold(const cf::CfValueObject& captured, const cf::CfValueObject& model) {
+  return (captured.type == cf::CfvoType::AutoMin && model.type == cf::CfvoType::Min) ||
+         (captured.type == cf::CfvoType::AutoMax && model.type == cf::CfvoType::Max) || SameCfvo(captured, model);
+}
+
+/// Replaces each threshold of a captured `<x14:dataBar>` that no longer states the model's.
+/// Returns whether anything changed.
+bool PatchX14BarThresholds(pugi::xml_node captured, const cf::DataBarSpec& bar, ExcelHost host) {
+  pugi::xml_document built_doc;
+  const std::string built_xml = build_x14_data_bar_element(bar, host);
+  if (!built_doc.load_string(built_xml.c_str())) {
+    return false;
+  }
+  bool changed = false;
+  const cf::CfValueObject* const model[] = {&bar.min, &bar.max};
+  pugi::xml_node built = built_doc.child("x14:dataBar").child("x14:cfvo");
+  std::size_t slot = 0;
+  for (pugi::xml_node kept = captured.child("x14:cfvo"); kept && built && slot < 2U;
+       built = built.next_sibling("x14:cfvo"), ++slot) {
+    const pugi::xml_node next = kept.next_sibling("x14:cfvo");
+    if (!SameX14BarThreshold(read_x14_cfvo(kept), *model[slot])) {
+      captured.insert_copy_before(built, kept);
+      captured.remove_child(kept);
+      changed = true;
+    }
+    kept = next;
+  }
+  return changed;
+}
+
 /// True when `a` and `b` name the same icon for every level.
 bool SameCustomIcons(const std::vector<cf::CfIcon>& a, const std::vector<cf::CfIcon>& b) {
   if (a.size() != b.size()) {
@@ -313,6 +350,7 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
         PatchX14DataBar(bar, *it->second, host);
         changed = true;
       }
+      changed |= PatchX14BarThresholds(bar, *it->second, host);
     }
   });
 

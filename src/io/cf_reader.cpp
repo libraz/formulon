@@ -817,6 +817,10 @@ bool x14_cf_rule_model_can_hold(const pugi::xml_node& rule) {
   return type == "iconSet" && IsModelledIconSetName(attr_str(rule.child("x14:iconSet"), "iconSet"));
 }
 
+cf::CfValueObject read_x14_cfvo(const pugi::xml_node& x14_cfvo) {
+  return ReadX14Cfvo(x14_cfvo);
+}
+
 std::vector<cf::CfIcon> read_x14_icon_set_icons(const pugi::xml_node& x14_icon_set) {
   return ReadX14CfIcons(x14_icon_set);
 }
