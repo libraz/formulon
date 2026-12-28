@@ -28,6 +28,7 @@
 
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -293,6 +294,14 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, std::size_t dxf_count, 
       return 0;
     }
     case formulon::FilterKind::kTop10:
+      if (auto rc = check_finite(in.top_val, "top_val"); rc != 0) {
+        return rc;
+      }
+      if (in.has_filter_val != 0) {
+        if (auto rc = check_finite(in.filter_val, "filter_val"); rc != 0) {
+          return rc;
+        }
+      }
       out->top10.top = in.top != 0;
       out->top10.percent = in.percent != 0;
       out->top10.val = in.top_val;
@@ -305,6 +314,16 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, std::size_t dxf_count, 
                                       "dynamic_type");
           rc != 0) {
         return rc;
+      }
+      if (in.has_dyn_val != 0) {
+        if (auto rc = check_finite(in.dyn_val, "dyn_val"); rc != 0) {
+          return rc;
+        }
+      }
+      if (in.has_dyn_max_val != 0) {
+        if (auto rc = check_finite(in.dyn_max_val, "dyn_max_val"); rc != 0) {
+          return rc;
+        }
       }
       out->dynamic.type = static_cast<formulon::DynamicFilterType>(in.dynamic_type);
       if (in.has_dyn_val != 0) {

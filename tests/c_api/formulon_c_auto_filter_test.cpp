@@ -535,6 +535,47 @@ TEST(FormulonCApiAutoFilter, RejectsMalformedRecords) {
   EXPECT_EQ(present, 0);
 }
 
+// A top-10 rank or threshold and a dynamic bound have no file spelling when not finite, so the setter refuses one and
+// leaves the sheet as it was.
+TEST(FormulonCApiAutoFilter, NonFiniteNumbersAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_filter_column_t column{};
+  column.show_button = 1;
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  filter.range = fm_cell_rect_t{0, 0, 5, 1};
+  filter.columns = &column;
+  filter.column_count = 1;
+  const double kBad[] = {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+                         -std::numeric_limits<double>::infinity()};
+  for (const double bad : kBad) {
+    column = fm_filter_column_t{};
+    column.show_button = 1;
+    column.kind = 3;
+    column.top_val = bad;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << "top_val";
+    column.top_val = 10.0;
+    column.has_filter_val = 1;
+    column.filter_val = bad;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << "filter_val";
+    column = fm_filter_column_t{};
+    column.show_button = 1;
+    column.kind = 4;
+    column.dynamic_type = 1;
+    column.has_dyn_val = 1;
+    column.dyn_val = bad;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << "dyn_val";
+    column.dyn_val = 1.0;
+    column.has_dyn_max_val = 1;
+    column.dyn_max_val = bad;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << "dyn_max_val";
+  }
+  fm_auto_filter_t out = FM_STRUCT_INIT(fm_auto_filter_t);
+  int32_t present = 1;
+  ASSERT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &out), 0);
+  EXPECT_EQ(present, 0);
+}
+
 // The core iconFilter and sortCondition name only the ECMA-376 sets: the same
 // record that takes Five_Quarters refuses an x14-only set and leaves the filter as it was.
 TEST(FormulonCApiAutoFilter, IconCriteriaRefuseAnX14OnlySet) {
