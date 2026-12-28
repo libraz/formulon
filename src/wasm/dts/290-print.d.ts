@@ -79,7 +79,7 @@ export type PageOrientation = 0 | 1;
 export interface PageSetupInput {
   /** The page orientation (portrait or landscape). */
   orientation: PageOrientation;
-  /** OOXML paperSize code, a number so that unknown codes round-trip; the known ones are named in `PaperSize` (A4 is
+  /** OOXML paperSize code, a number so that unknown codes round-trip; the common ones are named in `PaperSize` (A4 is
    *  9). A chartsheet stores it but prints on its locale's paper. */
   paperSize: number;
   /** Print scale percentage; a value outside [10, 400] is rejected, not clamped. */
@@ -118,8 +118,8 @@ export interface PageSetup {
   readonly orientation: PageOrientation | null;
   /** The OOXML paperSize code; an open set, so unknown codes round-trip. When `paperSizeStated` is `true` it is the
    *  stated code; when `false` it is the default: the locale's paper for a worksheet with no `<pageSetup>` and for a
-   *  chartsheet, 1 (Letter) otherwise. A chartsheet prints on its locale's paper whatever it states. A code the engine
-   *  does not know lays out as A4. */
+   *  chartsheet, 1 (Letter) otherwise. A chartsheet prints on its locale's paper whatever it states. A code the
+   *  profile's host does not lay out on prints on Letter under a Mac profile and on A4 under a Windows one. */
   readonly paperSize: number;
   /** The print scale as a percentage, 10 to 400; 100 when the attribute is absent. */
   readonly scalePct: number;

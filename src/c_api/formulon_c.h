@@ -6751,7 +6751,8 @@ typedef struct {
   double height_pt;
   /** `1` when the paper is laid out landscape. */
   int32_t landscape;
-  /** `0` when the stored paper size was unrecognised and A4 was substituted. */
+  /** `0` when the profile's host does not lay out on the sheet's paper size code and a substitute was used: Letter
+   *  under a Mac profile, A4 under a Windows one. */
   int32_t known;
 } fm_paper_info_t;
 
@@ -7252,8 +7253,8 @@ typedef struct {
   int32_t has_paper_size;
   /** The OOXML paperSize code; an open set, so unknown codes round-trip. When `has_paper_size` is 1 it is the stated
    *  code; when 0 it is the default: the locale's paper for a worksheet with no `<pageSetup>` and for a chartsheet, 1
-   *  (Letter) otherwise. A chartsheet prints on its locale's paper whatever it states. A code the engine does not know
-   *  lays out as A4. */
+   *  (Letter) otherwise. A chartsheet prints on its locale's paper whatever it states. A code the profile's host does
+   *  not lay out on prints on Letter under a Mac profile and on A4 under a Windows one. */
   uint32_t paper_size;
   /** `1` when the XML states `scale_pct`; `0` means it reads a default. */
   int32_t has_scale_pct;

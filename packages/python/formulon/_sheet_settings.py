@@ -342,8 +342,8 @@ class Pagination:
     row_breaks: List["RowBreak"]
     #: The column breaks in effect, ascending by ``col``.
     column_breaks: List["ColumnBreak"]
-    #: The paper the layout ran on, after the orientation swap. Its ``known`` is false when the stored paper size was
-    #: unrecognised and A4 was substituted.
+    #: The paper the layout ran on, after the orientation swap. Its ``known`` is false when the profile's host does not
+    #: lay out on the sheet's paper size code and a substitute was used.
     paper: "PaginationPaper"
     #: The page margins.
     margins: "PaginationMargins"
@@ -386,7 +386,8 @@ class PaginationPaper:
     height_pt: float
     #: ``True`` when the paper is laid out landscape.
     landscape: bool
-    #: ``False`` when the stored paper size was unrecognised and A4 was substituted.
+    #: ``False`` when the profile's host does not lay out on the sheet's paper size code and a substitute was used:
+    #: Letter under a Mac profile, A4 under a Windows one.
     known: bool
 
 
@@ -597,7 +598,7 @@ class PageSetup:
     #: The OOXML paperSize code; an open set, so unknown codes round-trip. When ``paper_size_stated`` is ``True`` it is
     #: the stated code; when ``False`` it is the default: the locale's paper for a worksheet with no ``<pageSetup>`` and
     #: for a chartsheet, 1 (Letter) otherwise. A chartsheet prints on its locale's paper whatever it states. A code the
-    #: engine does not know lays out as A4.
+    #: profile's host does not lay out on prints on Letter under a Mac profile and on A4 under a Windows one.
     paper_size: int
     #: The print scale as a percentage, 10 to 400; 100 when the attribute is absent.
     scale_pct: int

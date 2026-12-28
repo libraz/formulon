@@ -195,13 +195,13 @@ double ComputeScaleFactor(const PageSetup& setup, const PrintableArea& area, dou
 
 /// Fills the page description that depends only on the page setup.
 void DescribePage(const SheetPrintSettings& settings, const PageSetup& page_setup, const PrintableArea& page_body,
-                  PaginationResult* result) {
+                  ExcelHost host, PaginationResult* result) {
   const PageMargins& page_margins = settings.page_margins;
-  const PaperDimensions paper = resolve_paper_dimensions(page_setup.paper_size);
+  const PaperDimensions paper = resolve_paper_dimensions(page_setup.paper_size, host);
   result->paper.landscape = page_setup.orientation == Orientation::kLandscape;
   result->paper.width_pt = result->paper.landscape ? paper.height_pt : paper.width_pt;
   result->paper.height_pt = result->paper.landscape ? paper.width_pt : paper.height_pt;
-  result->paper.known = is_known_paper_size(page_setup.paper_size);
+  result->paper.known = is_known_paper_size(page_setup.paper_size, host);
   result->margins = MarginsPt{inches_to_points(page_margins.left),   inches_to_points(page_margins.right),
                               inches_to_points(page_margins.top),    inches_to_points(page_margins.bottom),
                               inches_to_points(page_margins.header), inches_to_points(page_margins.footer)};
@@ -475,7 +475,7 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   PageSetup page_setup = settings.page_setup;
   page_setup.paper_size = sheet_paper_size(settings, wb.excel_profile());
   const PrintableArea page_body = compute_printable_area(page_setup, settings.page_margins, wb.excel_profile().host);
-  DescribePage(settings, page_setup, page_body, &result);
+  DescribePage(settings, page_setup, page_body, wb.excel_profile().host, &result);
 
   const EffectiveAreas effective = ResolveEffectiveAreas(sheet, result.print_area);
   if (effective.areas.empty()) {

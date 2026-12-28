@@ -10,8 +10,8 @@ export interface Pagination {
   readonly columnBreaks: readonly ColumnBreak[];
   /** The number of physical pages. */
   readonly pageCount: number;
-  /** The paper the layout ran on, after the orientation swap. Its `known` is false when the stored paper size was
-   *  unrecognised and A4 was substituted. */
+  /** The paper the layout ran on, after the orientation swap. Its `known` is false when the profile's host does not
+   *  lay out on the sheet's paper size code and a substitute was used. */
   readonly paper: PaginationPaper;
   /** The page margins. */
   readonly margins: PaginationMargins;
@@ -35,8 +35,8 @@ export const PageOrder: Readonly<{
 /** Union of the {@link PageOrder} ordinals. */
 export type PageOrder = 0 | 1;
 
-/** `Pagination.paper`. `known` is false when the stored `paperSize` was
- *  unrecognised and A4 was substituted. */
+/** `Pagination.paper`. `known` is false when the profile's host does not lay out
+ *  on the sheet's `paperSize` code and a substitute was used. */
 export interface PaginationPaper {
   /** The paper width in points, after the orientation swap. */
   readonly widthPt: number;
@@ -44,7 +44,8 @@ export interface PaginationPaper {
   readonly heightPt: number;
   /** `true` when the paper is laid out landscape. */
   readonly landscape: boolean;
-  /** `false` when the stored paper size was unrecognised and A4 was substituted. */
+  /** `false` when the profile's host does not lay out on the sheet's paper size code and a substitute was used:
+   *  Letter under a Mac profile, A4 under a Windows one. */
   readonly known: boolean;
 }
 

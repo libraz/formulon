@@ -2724,11 +2724,33 @@ TEST(FormulonCApiPrintSettings, APageSetupMadeThroughTheApiDecidesThePaper) {
     ASSERT_EQ(fm_sheet_paginate(wb.handle, 0, &pages.handle), 0);
     fm_paper_info_t info = FM_STRUCT_INIT(fm_paper_info_t);
     ASSERT_EQ(fm_pagination_get_paper(pages.handle, &info), 0);
-    EXPECT_EQ(info.width_pt, paper ? 210.0 * 72.0 / 25.4 : 612.0);
+    EXPECT_EQ(info.width_pt, paper ? 595.0 : 612.0);
     fm_page_setup_t read = FM_STRUCT_INIT(fm_page_setup_t);
     ASSERT_EQ(fm_sheet_get_page_setup(wb.handle, 0, &read), 0);
     EXPECT_EQ(read.has_paper_size, paper ? 1 : 0);
     EXPECT_EQ(read.paper_size, paper ? 9U : 1U);
+  }
+}
+
+// A paper size code is known when the profile's host lays out on it: 15 (Quarto) prints on Letter under a Mac profile
+// and on its own size under a Windows one.
+TEST(FormulonCApiPrintSettings, PaperIsKnownWhenTheHostLaysOutOnItsCode) {
+  const struct {
+    const char* profile;
+    int32_t known;
+    double width_pt;
+  } cases[] = {{"mac-365-en_US", 0, 612.0}, {"win-365-en_US", 1, 215.0 * 72.0 / 25.4}};
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.profile);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_for_profile(c.profile, &wb.handle), 0);
+    ASSERT_EQ(fm_sheet_set_page_setup_xml(wb.handle, 0, "<pageSetup paperSize=\"15\"/>"), 0);
+    PaginationGuard pages;
+    ASSERT_EQ(fm_sheet_paginate(wb.handle, 0, &pages.handle), 0);
+    fm_paper_info_t info = FM_STRUCT_INIT(fm_paper_info_t);
+    ASSERT_EQ(fm_pagination_get_paper(pages.handle, &info), 0);
+    EXPECT_EQ(info.known, c.known);
+    EXPECT_EQ(info.width_pt, c.width_pt);
   }
 }
 
@@ -2746,7 +2768,7 @@ TEST(FormulonCApiPrintSettings, AnOrientationAloneKeepsTheLocalePaper) {
   ASSERT_EQ(fm_sheet_paginate(wb.handle, 0, &pages.handle), 0);
   fm_paper_info_t info = FM_STRUCT_INIT(fm_paper_info_t);
   ASSERT_EQ(fm_pagination_get_paper(pages.handle, &info), 0);
-  EXPECT_EQ(info.width_pt, 210.0 * 72.0 / 25.4);
+  EXPECT_EQ(info.width_pt, 595.0);
 
   ASSERT_EQ(fm_sheet_set_page_setup_xml(wb.handle, 0, "<pageSetup orientation=\"portrait\"/>"), 0);
   patch.orientation = FM_PAGE_ORIENTATION_LANDSCAPE;

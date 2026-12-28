@@ -174,8 +174,8 @@ PaginationResult PaginateOnPaper(std::uint32_t paper) {
 }
 
 // A stored code lays the sheet out on its own paper, with the column and row breaks inside the area where Excel puts
-// them. 66 (A2) stays on the engine's A4 fallback. Excel also lists a break at 30 when a page ends at the last column
-// (3, 7, 34); the engine has none at the area's edge.
+// them; a code Mac Excel has no paper for lays out on Letter. Excel also lists a break at 30 when a page ends at the
+// last column (3, 7, 34, 29); the engine has none at the area's edge.
 TEST(PaginationDetail, StoredPaperCodesLayOutOnTheirOwnSize) {
   const std::vector<std::uint32_t> sevens = {7U, 14U, 21U, 28U};
   const std::vector<std::uint32_t> sixes = {6U, 12U, 18U, 24U};
@@ -191,7 +191,8 @@ TEST(PaginationDetail, StoredPaperCodesLayOutOnTheirOwnSize) {
                 {3U, {10U, 20U}, {79U, 158U}},
                 {4U, {17U}, letter_rows},
                 {7U, sixes, {46U, 92U, 138U, 184U}},
-                {34U, sixes, {42U, 84U, 126U, 168U}}};
+                {34U, sixes, {42U, 84U, 126U, 168U}},
+                {29U, {3U, 6U, 9U, 12U, 15U, 18U, 21U, 24U, 27U}, {39U, 78U, 117U, 156U, 195U}}};
   for (const auto& paper : papers) {
     SCOPED_TRACE(paper.code);
     const PaginationResult r = PaginateOnPaper(paper.code);
@@ -200,31 +201,31 @@ TEST(PaginationDetail, StoredPaperCodesLayOutOnTheirOwnSize) {
     EXPECT_EQ(r.h_breaks, paper.rows);
   }
 
-  const PaginationResult a2 = PaginateOnPaper(66U);
-  EXPECT_FALSE(a2.paper.known);
-  EXPECT_EQ(a2.v_breaks, sevens);
-  EXPECT_EQ(a2.h_breaks, a4_rows);
+  for (const std::uint32_t code : {66U, 15U, 999U}) {
+    SCOPED_TRACE(code);
+    const PaginationResult r = PaginateOnPaper(code);
+    EXPECT_FALSE(r.paper.known);
+    EXPECT_EQ(r.paper.width_pt, 612.0);
+    EXPECT_EQ(r.paper.height_pt, 792.0);
+    EXPECT_EQ(r.v_breaks, sevens);
+    EXPECT_EQ(r.h_breaks, letter_rows);
+  }
 }
 
-// Codes laid out from the enumeration's sizes, portrait.
+// Codes laid out on Mac Excel's own sizes in whole points, portrait.
 TEST(PaginationDetail, EnumeratedPaperCodesTakeTheirDefinedSize) {
   const struct {
     std::uint32_t code;
     double width_pt;
     double height_pt;
-  } papers[] = {{3U, 792.0, 1224.0},
-                {4U, 1224.0, 792.0},
-                {7U, 522.0, 756.0},
-                {10U, 210.0 * kPointsPerMm, 297.0 * kPointsPerMm},
-                {34U, 176.0 * kPointsPerMm, 250.0 * kPointsPerMm},
-                {20U, 297.0, 684.0},
-                {27U, 110.0 * kPointsPerMm, 220.0 * kPointsPerMm}};
+  } papers[] = {{3U, 792.0, 1224.0}, {4U, 1224.0, 792.0}, {7U, 522.0, 756.0},  {10U, 595.0, 842.0},
+                {34U, 499.0, 709.0}, {20U, 297.0, 684.0}, {27U, 312.0, 624.0}, {29U, 340.0, 666.0}};
   for (const auto& paper : papers) {
     SCOPED_TRACE(paper.code);
     const PaginationResult r = PaginateOnPaper(paper.code);
     EXPECT_TRUE(r.paper.known);
-    EXPECT_NEAR(r.paper.width_pt, paper.width_pt, 1e-9);
-    EXPECT_NEAR(r.paper.height_pt, paper.height_pt, 1e-9);
+    EXPECT_EQ(r.paper.width_pt, paper.width_pt);
+    EXPECT_EQ(r.paper.height_pt, paper.height_pt);
   }
 }
 

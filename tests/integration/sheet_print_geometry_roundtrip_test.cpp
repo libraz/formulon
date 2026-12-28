@@ -485,9 +485,9 @@ TEST(SheetPrintGeometry, StructuredPageSetupKeepsDefaultsWhenAttributesAbsent) {
 }
 
 // A sheet with no `<pageSetup>` prints on its locale's paper, A4 under ja-JP and Letter under en-US; a bare
-// `<pageSetup/>` prints on Letter under both (Mac Excel 365).
+// `<pageSetup/>` prints on Letter under both (Mac Excel 365, whose A4 is 595 points wide).
 TEST(SheetPrintGeometry, PaperFollowsThePageSetupElseTheLocale) {
-  constexpr double kA4WidthPt = 210.0 * 72.0 / 25.4;
+  constexpr double kA4WidthPt = 595.0;
   for (const bool stated : {false, true}) {
     SCOPED_TRACE(stated);
     const std::string sheet_xml = std::string(

@@ -19,8 +19,7 @@ struct PaperSize {
   PaperDimensions portrait;
 };
 
-// Sizes as ST_PaperSize defines them, except 12 / 13, which keep the JIS B4 / B5 sizes. 66 (A2) is left
-// out: Mac Excel laid it out on the host's default paper (Letter on the measuring host), so it keeps the A4 fallback.
+// Windows: sizes as ST_PaperSize defines them, except 12 / 13, which keep the JIS B4 / B5 sizes; 66 (A2) is left out.
 constexpr PaperSize kPaperSizes[] = {
     {1U, {inches_to_points(8.5), inches_to_points(11.0)}},      // Letter
     {2U, {inches_to_points(8.5), inches_to_points(11.0)}},      // Letter small
@@ -90,10 +89,22 @@ constexpr PaperSize kPaperSizes[] = {
     {70U, {MmToPoints(105.0), MmToPoints(148.0)}},              // A6
 };
 constexpr std::size_t kA4Index = 8U;
-static_assert(kPaperSizes[kA4Index].code == 9U, "A4 is the fallback paper");
+static_assert(kPaperSizes[kA4Index].code == 9U, "A4 is the Windows fallback paper");
 
-const PaperSize* FindPaperSize(std::uint32_t code) noexcept {
-  for (const PaperSize& paper : kPaperSizes) {
+// Mac: the codes Mac Excel lays out on, in whole points as it stores them; 29 / 30 are the Chou #3 / #4 sizes.
+constexpr PaperSize kMacPaperSizes[] = {
+    {1U, {612.0, 792.0}},  {2U, {612.0, 792.0}},  {3U, {792.0, 1224.0}},  {4U, {1224.0, 792.0}}, {5U, {612.0, 1008.0}},
+    {6U, {396.0, 612.0}},  {7U, {522.0, 756.0}},  {8U, {842.0, 1191.0}},  {9U, {595.0, 842.0}},  {10U, {595.0, 842.0}},
+    {11U, {420.0, 595.0}}, {70U, {298.0, 420.0}}, {12U, {729.0, 1032.0}}, {13U, {516.0, 729.0}}, {14U, {612.0, 936.0}},
+    {20U, {297.0, 684.0}}, {27U, {312.0, 624.0}}, {28U, {459.0, 649.0}},  {34U, {499.0, 709.0}}, {29U, {340.0, 666.0}},
+    {30U, {255.0, 581.0}}, {31U, {323.0, 459.0}}, {37U, {279.0, 540.0}},  {43U, {283.0, 420.0}}, {69U, {419.5, 567.0}},
+};
+constexpr std::size_t kMacLetterIndex = 0U;
+static_assert(kMacPaperSizes[kMacLetterIndex].code == 1U, "Letter is the Mac fallback paper");
+
+template <std::size_t N>
+const PaperSize* FindPaperSize(const PaperSize (&table)[N], std::uint32_t code) noexcept {
+  for (const PaperSize& paper : table) {
     if (paper.code == code) {
       return &paper;
     }
@@ -101,16 +112,21 @@ const PaperSize* FindPaperSize(std::uint32_t code) noexcept {
   return nullptr;
 }
 
-}  // namespace
-
-PaperDimensions resolve_paper_dimensions(std::uint32_t paper_size) noexcept {
-  const PaperSize* paper = FindPaperSize(paper_size);
-  // Unknown printer paper: fall back to A4, the locale default.
-  return (paper != nullptr ? paper : &kPaperSizes[kA4Index])->portrait;
+const PaperSize* FindPaperSize(std::uint32_t code, ExcelHost host) noexcept {
+  return host == ExcelHost::kMac365 ? FindPaperSize(kMacPaperSizes, code) : FindPaperSize(kPaperSizes, code);
 }
 
-bool is_known_paper_size(std::uint32_t paper_size) noexcept {
-  return FindPaperSize(paper_size) != nullptr;
+}  // namespace
+
+PaperDimensions resolve_paper_dimensions(std::uint32_t paper_size, ExcelHost host) noexcept {
+  if (const PaperSize* paper = FindPaperSize(paper_size, host)) {
+    return paper->portrait;
+  }
+  return host == ExcelHost::kMac365 ? kMacPaperSizes[kMacLetterIndex].portrait : kPaperSizes[kA4Index].portrait;
+}
+
+bool is_known_paper_size(std::uint32_t paper_size, ExcelHost host) noexcept {
+  return FindPaperSize(paper_size, host) != nullptr;
 }
 
 std::uint32_t sheet_paper_size(const SheetPrintSettings& settings, const ExcelProfile& profile) noexcept {
@@ -122,7 +138,7 @@ std::uint32_t locale_paper_size(const ExcelProfile& profile) noexcept {
 }
 
 PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& margins, ExcelHost host) noexcept {
-  const PaperDimensions paper = resolve_paper_dimensions(setup.paper_size);
+  const PaperDimensions paper = resolve_paper_dimensions(setup.paper_size, host);
 
   double page_width = paper.width_pt;
   double page_height = paper.height_pt;

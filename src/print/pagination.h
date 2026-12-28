@@ -39,7 +39,8 @@ struct PaperInfo {
   double width_pt = 0.0;   ///< Page width after the orientation swap, in points.
   double height_pt = 0.0;  ///< Page height after the orientation swap, in points.
   bool landscape = false;
-  /// False when `paperSize` is not a recognised code and A4 was substituted.
+  /// False when the profile's host does not lay out on `paperSize` and a substitute was used: Letter under a Mac
+  /// profile, A4 under a Windows one.
   bool known = true;
 };
 

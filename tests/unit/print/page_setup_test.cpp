@@ -3,6 +3,8 @@
 
 #include "print/page_setup.h"
 
+#include <cstdint>
+
 #include "gtest/gtest.h"
 #include "sheet.h"
 
@@ -10,43 +12,70 @@ namespace formulon {
 namespace print {
 namespace {
 
-// Paper sizes in points are mm * 72 / 25.4, written out to every digit.
+// Windows paper sizes in points are mm * 72 / 25.4, written out to every digit.
 
 TEST(PageSetupTest, A4PortraitDimensions) {
-  const PaperDimensions a4 = resolve_paper_dimensions(/*A4=*/9);
+  const PaperDimensions a4 = resolve_paper_dimensions(/*A4=*/9, ExcelHost::kWin365);
   EXPECT_EQ(a4.width_pt, 595.27559055118115);
   EXPECT_EQ(a4.height_pt, 841.88976377952758);
 }
 
 TEST(PageSetupTest, LetterDimensions) {
-  const PaperDimensions letter = resolve_paper_dimensions(/*Letter=*/1);
+  const PaperDimensions letter = resolve_paper_dimensions(/*Letter=*/1, ExcelHost::kWin365);
   EXPECT_EQ(letter.width_pt, 612.0);
   EXPECT_EQ(letter.height_pt, 792.0);
 }
 
 TEST(PageSetupTest, LegalDimensions) {
-  const PaperDimensions legal = resolve_paper_dimensions(/*Legal=*/5);
+  const PaperDimensions legal = resolve_paper_dimensions(/*Legal=*/5, ExcelHost::kWin365);
   EXPECT_EQ(legal.width_pt, 612.0);
   EXPECT_EQ(legal.height_pt, 1008.0);
 }
 
 TEST(PageSetupTest, B4JisDimensions) {
-  const PaperDimensions b4 = resolve_paper_dimensions(/*B4 JIS=*/12);
+  const PaperDimensions b4 = resolve_paper_dimensions(/*B4 JIS=*/12, ExcelHost::kWin365);
   EXPECT_EQ(b4.width_pt, 728.50393700787401);
   EXPECT_EQ(b4.height_pt, 1031.8110236220473);
 }
 
 TEST(PageSetupTest, B5JisDimensions) {
-  const PaperDimensions b5 = resolve_paper_dimensions(/*B5 JIS=*/13);
+  const PaperDimensions b5 = resolve_paper_dimensions(/*B5 JIS=*/13, ExcelHost::kWin365);
   EXPECT_EQ(b5.width_pt, 515.90551181102364);
   EXPECT_EQ(b5.height_pt, 728.50393700787401);
 }
 
 TEST(PageSetupTest, UnknownPaperCodeFallsBackToA4) {
-  const PaperDimensions unknown = resolve_paper_dimensions(/*nonexistent=*/9999);
-  const PaperDimensions a4 = resolve_paper_dimensions(9);
+  const PaperDimensions unknown = resolve_paper_dimensions(/*nonexistent=*/9999, ExcelHost::kWin365);
+  const PaperDimensions a4 = resolve_paper_dimensions(9, ExcelHost::kWin365);
   EXPECT_EQ(unknown.width_pt, a4.width_pt);
   EXPECT_EQ(unknown.height_pt, a4.height_pt);
+  EXPECT_FALSE(is_known_paper_size(9999, ExcelHost::kWin365));
+  EXPECT_TRUE(is_known_paper_size(15, ExcelHost::kWin365));
+}
+
+TEST(PageSetupTest, MacPaperSizesAreWholePoints) {
+  struct Case {
+    std::uint32_t code;
+    double width_pt;
+    double height_pt;
+  };
+  const Case cases[] = {{9U, 595.0, 842.0},  {12U, 729.0, 1032.0}, {13U, 516.0, 729.0},
+                        {29U, 340.0, 666.0}, {69U, 419.5, 567.0},  {70U, 298.0, 420.0}};
+  for (const Case& c : cases) {
+    const PaperDimensions paper = resolve_paper_dimensions(c.code, ExcelHost::kMac365);
+    EXPECT_EQ(paper.width_pt, c.width_pt) << c.code;
+    EXPECT_EQ(paper.height_pt, c.height_pt) << c.code;
+    EXPECT_TRUE(is_known_paper_size(c.code, ExcelHost::kMac365)) << c.code;
+  }
+}
+
+TEST(PageSetupTest, MacLaysOtherCodesOutOnLetter) {
+  for (const std::uint32_t code : {15U, 66U, 999U}) {
+    const PaperDimensions paper = resolve_paper_dimensions(code, ExcelHost::kMac365);
+    EXPECT_EQ(paper.width_pt, 612.0) << code;
+    EXPECT_EQ(paper.height_pt, 792.0) << code;
+    EXPECT_FALSE(is_known_paper_size(code, ExcelHost::kMac365)) << code;
+  }
 }
 
 TEST(PageSetupTest, LandscapeSwapsWidthAndHeight) {

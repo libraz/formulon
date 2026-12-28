@@ -46,16 +46,19 @@ struct PaperDimensions {
   double height_pt = 0.0;  ///< Portrait height (long edge), in points.
 };
 
-/// True when `paper_size` is one of the codes `resolve_paper_dimensions`
-/// recognises, i.e. when its result is not the A4 fallback.
-bool is_known_paper_size(std::uint32_t paper_size) noexcept;
+/// True when `host` lays a sheet out on `paper_size`, i.e. when
+/// `resolve_paper_dimensions` does not substitute its fallback paper.
+bool is_known_paper_size(std::uint32_t paper_size, ExcelHost host) noexcept;
 
-/// Resolves an OOXML `paperSize` code to physical portrait dimensions.
+/// Resolves an OOXML `paperSize` code to the physical portrait dimensions
+/// `host` lays it out on.
 ///
-/// Recognised codes: 1-65, 67, 68 and 70 (A6), each laid out on its own
-/// size; 12 and 13 are the JIS B4 / B5 sizes. Any other code, 66 (A2)
-/// included, falls back to A4.
-PaperDimensions resolve_paper_dimensions(std::uint32_t paper_size) noexcept;
+/// Mac: Mac Excel's own 25 codes in whole points (A4 is 595 x 842; 29 and
+/// 30 are the Japanese Chou #3 / #4 sizes); any other code lays out on
+/// Letter. Windows: 1-65, 67, 68 and 70 (A6), each on its own size (12 and
+/// 13 are the JIS B4 / B5 sizes); any other code, 66 (A2) included, lays
+/// out on A4.
+PaperDimensions resolve_paper_dimensions(std::uint32_t paper_size, ExcelHost host) noexcept;
 
 /// The `paperSize` code a sheet prints on: the one its `<pageSetup>` reads (Letter when the element states none),
 /// or the profile locale's paper when the sheet has no `<pageSetup>`.
