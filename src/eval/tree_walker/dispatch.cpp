@@ -510,15 +510,11 @@ Value collect_lifted(const std::vector<Value>& results, std::uint32_t rows, std:
   if (builds || std::any_of(results.begin(), results.end(), [](const Value& v) { return v.is_ref(); })) {
     return collect_grid(results, rows, cols, arena);
   }
-  Value* cells = nullptr;
-  ArrayValue* out = allocate_derived_array_value(rows, cols, arena, cells);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::size_t i = 0; i < results.size(); ++i) {
-    cells[i] = element_of(results[i]);
-  }
-  return Value::array(out);
+  return build_derived_array_value(rows, cols, arena, [&](Value* cells) {
+    for (std::size_t i = 0; i < results.size(); ++i) {
+      cells[i] = element_of(results[i]);
+    }
+  });
 }
 
 // The elements of the grids a reshaping call was given, in the order their
@@ -850,6 +846,11 @@ ResolvedCall resolve_call(std::string_view written, std::string_view name, const
   return target;
 }
 
+// `resolve_call` for the name the `Call` node `call` spells.
+ResolvedCall resolve_call(const parser::AstNode& call, const FunctionRegistry& registry, const EvalContext& ctx) {
+  return resolve_call(call.as_call_name(), strip_future_prefix(call.as_call_name()), registry, ctx);
+}
+
 // Anchors an unanchored received error at `arg`, an argument whose cells were read in bulk, as are the handles
 // minted since `mark` that entered nowhere yet; `elements` counts the reference cells it read (0: an array value).
 void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_t elements) {
@@ -885,8 +886,7 @@ void stamp_received_call(const parser::AstNode& node, const FunctionRegistry& re
   if (anchor == nullptr) {
     return;
   }
-  const ResolvedCall target =
-      resolve_call(node.as_call_name(), strip_future_prefix(node.as_call_name()), registry, ctx);
+  const ResolvedCall target = resolve_call(node, registry, ctx);
   const std::string_view canonical = target.canonical_name();
   if (canonical.empty()) {
     return;
@@ -915,7 +915,7 @@ Value stamp_call_errors(const parser::AstNode& node, const FunctionRegistry& reg
   };
   const auto decide = [&](std::uint32_t handle, const parser::AstNode* entry) -> Decision {
     if (!target.has_value()) {
-      target = resolve_call(node.as_call_name(), strip_future_prefix(node.as_call_name()), registry, ctx);
+      target = resolve_call(node, registry, ctx);
       canonical = target->canonical_name();
     }
     for (std::uint32_t i = 0; !canonical.empty() && i < node.as_call_arity(); ++i) {
@@ -1493,24 +1493,14 @@ Value with_deferred_error(const Value& result, ErrorCode code, Arena& arena) {
   if (!result.is_array()) {
     return result.is_error() ? result : Value::error(code);
   }
-  const ArrayValue* in = result.as_array();
-  Value* cells = nullptr;
-  ArrayValue* out = allocate_derived_array_value(in->rows, in->cols, arena, cells);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  const std::size_t n = static_cast<std::size_t>(in->rows) * in->cols;
-  for (std::size_t i = 0; i < n; ++i) {
-    cells[i] = in->cells[i].is_error() ? in->cells[i] : Value::error(code);
-  }
-  return Value::array(out);
+  return map_array_with(
+      *result.as_array(), [code](const Value& cell) { return cell.is_error() ? cell : Value::error(code); }, arena);
 }
 
 }  // namespace
 
 CallTarget resolve_call_target(const parser::AstNode& node, const FunctionRegistry& registry, const EvalContext& ctx) {
-  const std::string_view written = node.as_call_name();
-  const ResolvedCall target = resolve_call(written, strip_future_prefix(written), registry, ctx);
+  const ResolvedCall target = resolve_call(node, registry, ctx);
   if (target.binding != nullptr) {
     return CallTarget::kBinding;
   }
