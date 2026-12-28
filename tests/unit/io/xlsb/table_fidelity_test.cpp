@@ -630,6 +630,22 @@ TEST(XlsbTableFidelity, ArrayColumnFormulasAreCountedAsDeferredNotWrittenPlain) 
   EXPECT_TRUE(back.tables()[0].columns[2].totals_row_formula.empty());
 }
 
+TEST(XlsbTableFidelity, TotalsAndConnectionSettingsTheRecordsCannotHoldAreCounted) {
+  Workbook wb = AuthoredBook();
+  TableMetadata& t = wb.mutable_tables()[0];
+  t.root_extra_attrs += " connectionId=\"2\"";
+  t.columns[1].totals_row_formula = "SUM(C3:C6)";
+  t.columns[2].totals_label = "Tax total";
+  WriteDiagnostics diagnostics;
+  const Workbook back = LoadXlsb(SaveXlsb(wb, &diagnostics));
+  EXPECT_EQ(diagnostics.deferred_feature_count, 3U);
+  ASSERT_EQ(back.tables().size(), 1U);
+  EXPECT_EQ(back.tables()[0].root_extra_attrs.find("connectionId"), std::string::npos);
+  EXPECT_TRUE(back.tables()[0].columns[1].totals_row_formula.empty());
+  EXPECT_TRUE(back.tables()[0].columns[2].totals_label.empty());
+  EXPECT_EQ(back.tables()[0].columns[2].totals_row_formula, "SUM(D3:D6)");
+}
+
 TEST(XlsbTableFidelity, TableOnAMissingSheetFailsTheSave) {
   Workbook wb = AuthoredBook();
   wb.mutable_tables()[0].sheet_index = 4;

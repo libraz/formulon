@@ -442,8 +442,9 @@ std::optional<std::string_view> SavedStyleAttr(const Attrs& attrs, std::string_v
   return value;
 }
 
-void EmitBeginList(std::vector<std::uint8_t>& out, const TableMetadata& table, const MergeRange& rfx, std::uint32_t id,
-                   const CellStyleSavePlan& style_plan) {
+/// Returns 1 when a connectionId on a non-XML table is dropped, else 0.
+std::uint32_t EmitBeginList(std::vector<std::uint8_t>& out, const TableMetadata& table, const MergeRange& rfx,
+                            std::uint32_t id, const CellStyleSavePlan& style_plan) {
   const Attrs attrs = ParseAttrs(table.root_extra_attrs);
   const std::string* type = FindAttr(attrs, "tableType");
   std::uint32_t lt = kLtRange;
@@ -469,7 +470,8 @@ void EmitBeginList(std::vector<std::uint8_t>& out, const TableMetadata& table, c
   }
   // dwConnID must be zero except on an XML table.
   const std::uint32_t conn_id = DxfAttr(attrs, "connectionId");
-  emit_u32(payload, lt == kLtXml && conn_id != kNoDxf ? conn_id : 0U);
+  const bool conn_written = lt == kLtXml && conn_id != kNoDxf;
+  emit_u32(payload, conn_written ? conn_id : 0U);
   // Excel writes the programmatic name even when it equals the display name.
   emit_xlnullablewidestring(payload, std::string_view(table.name.empty() ? table.display_name : table.name));
   emit_xlnullablewidestring(payload, std::string_view(table.display_name));
@@ -479,6 +481,7 @@ void EmitBeginList(std::vector<std::uint8_t>& out, const TableMetadata& table, c
     emit_xlnullablewidestring(payload, SavedStyleAttr(attrs, name, style_plan));
   }
   emit_record(out, kBrtBeginList, payload);
+  return conn_id != kNoDxf && !conn_written ? 1U : 0U;
 }
 
 std::uint32_t EmitListCol(std::vector<std::uint8_t>& out, const TableColumn& col, const FeatureFormulaWriteContext& ctx,
@@ -487,6 +490,9 @@ std::uint32_t EmitListCol(std::vector<std::uint8_t>& out, const TableColumn& col
   EmitAcuid(out, FindAttr(attrs, "xr3:uid"));
   const std::uint32_t ilta = IltaFor(col.totals_function);
   std::uint32_t lost = (!col.totals_function.empty() && ilta == 0U && col.totals_function != "none") ? 1U : 0U;
+  // A custom total has no label slot, and only a custom total writes its formula.
+  lost += !col.totals_label.empty() && ilta == kIltaCustom ? 1U : 0U;
+  lost += !col.totals_row_formula.empty() && ilta != kIltaCustom ? 1U : 0U;
   std::vector<std::uint8_t> payload;
   emit_u32(payload, col.id);
   emit_u32(payload, ilta);
@@ -832,7 +838,7 @@ std::vector<std::uint8_t> write_table_bin(const TableMetadata& table, std::uint3
     return out;
   }
   EmitAcuid(out, FindAttr(ParseAttrs(table.root_extra_attrs), "xr:uid"));
-  EmitBeginList(out, table, *rfx, id, style_plan);
+  *lost += EmitBeginList(out, table, *rfx, id, style_plan);
   std::optional<SortState> sort;
   if (!table.sort_state_xml.empty()) {
     sort = SortStateFromXml(table.sort_state_xml);
