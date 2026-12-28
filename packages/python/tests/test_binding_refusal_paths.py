@@ -34,6 +34,8 @@ from formulon import (
     SlicerInput,
     TableInput,
     ValidationType,
+    Value,
+    ValueKind,
     Workbook,
 )
 
@@ -392,6 +394,20 @@ class SequenceArgumentTests(unittest.TestCase):
             self.assertEqual(len(ws.list_protected_ranges()), 1)
             self.assertEqual(len(ws.list_validations()), 1)
             self.assertEqual(len(ws.list_cf_rules()), 1)
+
+
+class ArrayValueTests(unittest.TestCase):
+    def test_a_row_or_cell_refusal_names_its_position(self) -> None:
+        one = Value(kind=ValueKind.NUMBER, number=1.0)
+        rows = (
+            (TypeError, [[one], "ab"], "Value.array[1] must be a sequence of Values"),
+            (TypeError, [[one], 5], "Value.array[1] must be a sequence of Values"),
+            (TypeError, [[one, one], [one, 2]], "Value.array[1][1] must be a scalar Value"),
+            (ValueError, [[one], []], "Value.array must hold at least one non-empty row"),
+        )
+        for expected, array, message in rows:
+            with self.subTest(message=message):
+                self.assertEqual(_raised(expected, lambda a=array: Value(kind=ValueKind.ARRAY, array=a)), message)
 
 
 if __name__ == "__main__":

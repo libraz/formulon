@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import List, Optional, Tuple, Union, cast
 
-from ._c import LIB, ValueKind, _sint, _uint, fm_value_t_size
+from ._c import LIB, ValueKind, _argument_message, _sint, _uint, fm_value_t_size
 
 
 @dataclass(frozen=True)
@@ -231,15 +231,18 @@ def _array_payload(rows: object) -> Tuple[Tuple[Value, ...], ...]:
     """``rows`` as a non-empty rectangle of scalar :class:`Value` cells, rows and cells as tuples."""
     if isinstance(rows, (str, bytes)) or not isinstance(rows, (list, tuple)):
         raise TypeError("Value.array must be a sequence of rows")
-    grid = tuple(tuple(row) if isinstance(row, (list, tuple)) else row for row in rows)
-    if not grid or not all(isinstance(row, tuple) and row for row in grid):
+    for r, row in enumerate(rows):
+        if not isinstance(row, (list, tuple)):
+            raise TypeError(_argument_message(f"Value.array[{r}]", "must be a sequence of Values"))
+    grid = tuple(tuple(row) for row in rows)
+    if not grid or not all(grid):
         raise ValueError("Value.array must hold at least one non-empty row")
     if any(len(row) != len(grid[0]) for row in grid):
         raise ValueError("Value.array rows must all have the same length")
-    for row in grid:
-        for cell in row:
+    for r, row in enumerate(grid):
+        for c, cell in enumerate(row):
             if not isinstance(cell, Value) or cell.kind is ValueKind.ARRAY:
-                raise TypeError("Value.array cells must be scalar Values")
+                raise TypeError(_argument_message(f"Value.array[{r}][{c}]", "must be a scalar Value"))
     return grid
 
 
