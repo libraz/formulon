@@ -12873,7 +12873,10 @@ FM_API fm_status_t fm_sheet_get_selection(const fm_workbook_t* wb, size_t sheet_
  *           a non-zero `range_count`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the active cell or a range is out of range, or a
- *         range has `first > last`.
+ *         range has `first > last`;
+ *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when `range_count` is past the per-call range
+ *           cap of 16,384 (context `part=ranges requested=<n> limit=16384`); a loaded selection with
+ *           more ranges is kept as read.
  */
 FM_API fm_status_t fm_sheet_set_selection(fm_workbook_t* wb, size_t sheet_index, uint32_t active_row,
                                           uint32_t active_col, const fm_cell_rect_t* ranges, size_t range_count);

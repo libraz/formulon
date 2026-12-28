@@ -23,6 +23,24 @@ TEST(FormulonCApiResourceLimit, RangeCountPastTheCallCapNamesTheRangesPart) {
             "part=ranges requested=16385 limit=16384");
 }
 
+TEST(FormulonCApiResourceLimit, SelectionPastTheCallCapIsRefusedAndKeepsTheSelection) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t kept{2, 2, 3, 3};
+  ASSERT_EQ(fm_sheet_set_selection(wb.handle, 0, 2, 2, &kept, 1), 0);
+  const std::vector<fm_cell_rect_t> ranges(16385U, fm_cell_rect_t{0, 0, 0, 0});
+  EXPECT_EQ(ExpectResourceLimit(fm_sheet_set_selection(wb.handle, 0, 0, 0, ranges.data(), ranges.size()), "ranges"),
+            "part=ranges requested=16385 limit=16384");
+  uint32_t row = 0;
+  uint32_t col = 0;
+  fm_cell_rect_t read{};
+  size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_selection(wb.handle, 0, &row, &col, &read, 1, &count), 0);
+  EXPECT_EQ(count, 1U);
+  EXPECT_EQ(read.first_row, 2U);
+  EXPECT_EQ(read.last_col, 3U);
+}
+
 TEST(FormulonCApiResourceLimit, OversizedPrintFragmentNamesItsMember) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

@@ -33,6 +33,7 @@ using formulon::c_api::parts::check_keeps_visible_sheet;
 using formulon::c_api::parts::check_no_empty_text;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
+using formulon::c_api::parts::check_rect_list;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_sheet_index;
@@ -567,15 +568,15 @@ extern "C" fm_status_t fm_sheet_set_selection(fm_workbook_t* wb, size_t sheet_in
   if (auto rc = check_sheet_cell(wb, sheet_index, SheetUse::kWorksheet, active_row, active_col); rc != 0) {
     return rc;
   }
+  // No ranges selects the active cell alone; any ranges go through the shared list check and its cap.
+  if (range_count != 0U) {
+    if (auto rc = check_rect_list(ranges, range_count, ""); rc != 0) {
+      return rc;
+    }
+  }
   std::vector<formulon::MergeRange> selected;
   for (std::size_t i = 0; i < range_count; ++i) {
-    const fm_cell_rect_t& r = ranges[i];
-    if (!formulon::Sheet::coord_in_grid(r.first_row, r.first_col) ||
-        !formulon::Sheet::coord_in_grid(r.last_row, r.last_col) || r.first_row > r.last_row ||
-        r.first_col > r.last_col) {
-      return invalid_argument(("ranges[" + std::to_string(i) + "] is outside the grid or inverted").c_str());
-    }
-    selected.push_back(to_merge_range(r));
+    selected.push_back(to_merge_range(ranges[i]));
   }
   formulon::SheetView& view = wb->workbook().sheet(sheet_index).mutable_view();
   formulon::SheetSelection replacement{std::string(formulon::SheetView::pane_key(view.effective_active_pane())),
