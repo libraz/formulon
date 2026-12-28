@@ -36,9 +36,10 @@ SharedItemsHints derive_shared_items_hints(const std::vector<Value>& values, con
 /// mixes dates and numbers. The number's IEEE-754 bytes, little-endian, read
 /// as `{s16 year, u16 month, u8 day, u8 hour, u8 minute, u8 second}`: a year
 /// in 1901..9999 is normalised as DateSerial does (month and day carry); a
-/// year up to 1900 gives 1899-12-31 plus the time; a later year gives
-/// 1899-12-30T00:00:00. Hours, minutes and seconds carry into the date.
-std::string excel_mixed_date_slot_text(double number);
+/// year up to 1900 gives the date system's day zero (1899-12-31, or 1904-01-01
+/// under the 1904 system) plus the time; a year past 9999 gives the date of
+/// serial 0 (1899-12-30, or 1904-01-01). Hours, minutes and seconds carry into the date.
+std::string excel_mixed_date_slot_text(double number, bool date1904);
 
 /// Sets `minDate` / `maxDate` on `hints` for `values` (record order) when they
 /// hold both dates and numbers. One min and one max slot are updated in order:

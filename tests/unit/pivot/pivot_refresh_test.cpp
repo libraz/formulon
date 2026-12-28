@@ -1730,11 +1730,23 @@ TEST(PivotRefresh, HintsMaxDateIsTheNextMidnightUnlessTimed) {
 }
 
 TEST(PivotRefresh, HintsMixedDateSlotTextReinterpretsTheNumber) {
-  EXPECT_EQ(pivot::excel_mixed_date_slot_text(5.0), "1899-12-31T00:21:04");
-  EXPECT_EQ(pivot::excel_mixed_date_slot_text(0.1), "1900-01-06T12:06:03");
-  EXPECT_EQ(pivot::excel_mixed_date_slot_text(-5.0), "1899-12-31T00:23:12");
-  EXPECT_EQ(pivot::excel_mixed_date_slot_text(1.0 / 3.0), "1899-12-30T00:00:00");
-  EXPECT_EQ(pivot::excel_mixed_date_slot_text(1e300), "1899-12-30T00:00:00");
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(5.0, false), "1899-12-31T00:21:04");
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(0.1, false), "1900-01-06T12:06:03");
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(-5.0, false), "1899-12-31T00:23:12");
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(1.0 / 3.0, false), "1899-12-30T00:00:00");
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(1e300, false), "1899-12-30T00:00:00");
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(45306.625, false), "1900-01-01T10:51:04");
+}
+
+TEST(PivotRefresh, HintsMixedDateSlotTextCountsFromTheBooksDayZero) {
+  // A date1904 book counts the time from 1904-01-01 rather than 1899-12-31.
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(45306.625, true), "1904-01-02T10:51:04");
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(5.0, true), "1904-01-01T00:21:04");
+  // A calendar year in the bytes is the date itself, in either system.
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(0.01, true), "6772-09-17T04:13:03");
+  // A year past 9999 gives the date of serial 0.
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(1e300, true), "1904-01-01T00:00:00");
+  EXPECT_EQ(pivot::excel_mixed_date_slot_text(1e300, false), "1899-12-30T00:00:00");
 }
 
 TEST(PivotRefresh, HintsMixedDateSlotsFollowRecordOrder) {

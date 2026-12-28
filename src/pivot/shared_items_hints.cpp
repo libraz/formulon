@@ -246,16 +246,16 @@ SharedItemsHints derive_shared_items_hints(const std::vector<Value>& values, con
   return h;
 }
 
-std::string excel_mixed_date_slot_text(double number) {
+std::string excel_mixed_date_slot_text(double number, bool date1904) {
   const SlotParts p = parts_of_bits(bits_of(number));
   std::string out;
   if (p.year >= 10000) {
-    out = "1899-12-30T00:00:00";
+    out = date1904 ? "1904-01-01T00:00:00" : "1899-12-30T00:00:00";
     return out;
   }
   std::int64_t days = 0;
   if (p.year <= 1900) {
-    days = date_time::days_from_civil(1899, 12U, 31U);
+    days = date1904 ? date_time::days_from_civil(1904, 1U, 1U) : date_time::days_from_civil(1899, 12U, 31U);
   } else {
     // DateSerial: months past December (or month 0) carry into the year, and
     // the day counts from the first of the month.
@@ -302,10 +302,10 @@ void apply_mixed_date_slots(const std::vector<Value>& values, const std::vector<
     return;
   }
   hints.has_min_date = true;
-  hints.min_date = lo.holds_date ? group_date_iso(lo.value, date1904) : excel_mixed_date_slot_text(lo.value);
+  hints.min_date = lo.holds_date ? group_date_iso(lo.value, date1904) : excel_mixed_date_slot_text(lo.value, date1904);
   hints.has_max_date = true;
   hints.max_date = hi.holds_date ? group_date_iso(auto_date_group_bounds(hi.value, hi.value, date1904).end, date1904)
-                                 : excel_mixed_date_slot_text(hi.value);
+                                 : excel_mixed_date_slot_text(hi.value, date1904);
 }
 
 void apply_kept_items(const std::vector<Value>& values, const std::vector<bool>& is_date,
