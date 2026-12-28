@@ -14,6 +14,7 @@
 #include "formulon_c_test_helpers.h"
 #include "gtest/gtest.h"
 #include "io/zip_reader.h"
+#include "passthrough_part.h"
 #include "workbook.h"
 
 namespace {
@@ -897,6 +898,115 @@ TEST(FormulonCApiChartPatch, PictureSymbolIsWrittenBackOnlyOntoAPictureMarker) {
   EXPECT_EQ(ChartPart(wb), before);
   EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 1, &patch), FM_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(ChartPart(wb), before);
+}
+
+/// A marker patch that restates what `m` reads: present members are set, absent ones cleared.
+fm_chart_marker_patch_t SameMarker(const fm_chart_marker_t& m) {
+  const auto op = [](bool present) { return present ? FM_PATCH_OP_SET : FM_PATCH_OP_CLEAR; };
+  fm_chart_marker_patch_t p{};
+  p.symbol_op = FM_PATCH_OP_SET;
+  p.symbol = m.symbol;
+  p.size_pt_op = op(m.has_size_pt != 0);
+  p.size_pt = m.size_pt;
+  p.fill.color_op = op(m.fill.color.base.kind != FM_COLOR_KIND_NONE);
+  p.fill.color = m.fill.color;
+  p.fill.transparency_pct_op = op(m.fill.has_transparency_pct != 0);
+  p.fill.transparency_pct = m.fill.transparency_pct;
+  p.fill.none_op = FM_PATCH_OP_SET;
+  p.fill.none = m.fill.none;
+  p.line.color_op = op(m.line.color.base.kind != FM_COLOR_KIND_NONE);
+  p.line.color = m.line.color;
+  p.line.transparency_pct_op = op(m.line.has_transparency_pct != 0);
+  p.line.transparency_pct = m.line.transparency_pct;
+  p.line.width_pt_op = op(m.line.has_width_pt != 0);
+  p.line.width_pt = m.line.width_pt;
+  p.line.dash_op = op(m.line.has_dash != 0);
+  p.line.dash = m.line.dash;
+  p.line.head_end_op = op(m.line.has_head_end != 0);
+  p.line.head_end = m.line.head_end;
+  p.line.tail_end_op = op(m.line.has_tail_end != 0);
+  p.line.tail_end = m.line.tail_end;
+  p.line.none_op = FM_PATCH_OP_SET;
+  p.line.none = m.line.none;
+  return p;
+}
+
+TEST(FormulonCApiChartPatch, RestatingWhatAStyledMarkerReadsWritesNothing) {
+  WorkbookGuard source;
+  ASSERT_EQ(fm_workbook_create_default(&source.handle), FM_STATUS_OK);
+  FillGrid(source.handle);
+  const std::uint32_t id = InsertChart(source.handle, FM_CHART_PLOT_TYPE_LINE);
+  // A chart style part is what makes a changed marker take a fill and an outline.
+  const std::string rels =
+      "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+      "<Relationship Id=\"rId1\" Type=\"http://schemas.microsoft.com/office/2011/relationships/chartStyle\" "
+      "Target=\"style1.xml\"/></Relationships>";
+  ASSERT_TRUE(static_cast<bool>(source.handle->workbook().add_passthrough_part(formulon::PassthroughPart(
+      "xl/charts/_rels/chart1.xml.rels", "", std::vector<std::uint8_t>(rels.begin(), rels.end())))));
+
+  const std::vector<std::uint8_t> part = ChartPart(source);
+  std::string xml(part.begin(), part.end());
+  const std::string none = "<c:marker><c:symbol val=\"none\"/></c:marker>";
+  const std::size_t at = xml.find(none);
+  ASSERT_NE(at, std::string::npos);
+  xml.replace(
+      at, none.size(),
+      "<c:marker><c:symbol val=\"circle\"/></c:marker>"
+      "<c:dPt><c:idx val=\"0\"/><c:marker><c:size val=\"6\"/></c:marker><c:bubble3D val=\"0\"/></c:dPt>"
+      "<c:dPt><c:idx val=\"1\"/><c:marker><c:symbol val=\"diamond\"/></c:marker><c:bubble3D val=\"0\"/></c:dPt>");
+  ASSERT_TRUE(static_cast<bool>(source.handle->workbook().replace_passthrough_part(
+      "xl/charts/chart1.xml", std::vector<std::uint8_t>(xml.begin(), xml.end()))));
+  WorkbookGuard wb;
+  SaveAndReload(source, &wb);
+  const std::vector<std::uint8_t> before = ChartPart(wb);
+
+  ChartGuard chart;
+  OpenChart(wb.handle, id, &chart);
+  const fm_chart_series_info_t s = Series(chart, 0, 0);
+  ASSERT_EQ(s.has_marker, 1);
+  EXPECT_EQ(s.marker.has_size_pt, 0);
+  // A marker without a symbol reads as automatic, which restating it keeps.
+  fm_chart_point_info_t unnamed = FM_STRUCT_INIT(fm_chart_point_info_t);
+  ASSERT_EQ(fm_chart_get_series_point_at(chart.handle, 0, 0, 0, &unnamed), FM_STATUS_OK);
+  ASSERT_EQ(unnamed.has_marker, 1);
+  EXPECT_EQ(unnamed.marker.symbol, FM_CHART_MARKER_SYMBOL_AUTO);
+  fm_chart_point_info_t pt = FM_STRUCT_INIT(fm_chart_point_info_t);
+  ASSERT_EQ(fm_chart_get_series_point_at(chart.handle, 0, 0, 1, &pt), FM_STATUS_OK);
+  ASSERT_EQ(pt.has_marker, 1);
+
+  fm_chart_series_patch_t series = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  series.marker_op = FM_PATCH_OP_SET;
+  series.marker = SameMarker(s.marker);
+  fm_chart_point_patch_t point = FM_STRUCT_INIT(fm_chart_point_patch_t);
+  point.marker_op = FM_PATCH_OP_SET;
+  point.marker = SameMarker(pt.marker);
+  ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &series), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_update_chart_point(wb.handle, 0, id, 0, 0, pt.idx, &point), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  point.marker = SameMarker(unnamed.marker);
+  ASSERT_EQ(fm_sheet_update_chart_point(wb.handle, 0, id, 0, 0, unnamed.idx, &point), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(ChartPart(wb), before);
+
+  // Empty patches change nothing either, on a series, a point without an override and the labels.
+  fm_chart_series_patch_t empty = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  empty.marker_op = FM_PATCH_OP_SET;
+  empty.labels_op = FM_PATCH_OP_SET;
+  ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &empty), FM_STATUS_OK) << fm_get_last_error_message();
+  fm_chart_point_patch_t empty_point = FM_STRUCT_INIT(fm_chart_point_patch_t);
+  empty_point.marker_op = FM_PATCH_OP_SET;
+  ASSERT_EQ(fm_sheet_update_chart_point(wb.handle, 0, id, 0, 0, 2, &empty_point), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(ChartPart(wb), before);
+
+  series.marker.size_pt_op = FM_PATCH_OP_SET;
+  series.marker.size_pt = 7.0;
+  ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &series), FM_STATUS_OK) << fm_get_last_error_message();
+  OpenChart(wb.handle, id, &chart);
+  const fm_chart_series_info_t sized = Series(chart, 0, 0);
+  EXPECT_EQ(sized.marker.size_pt, 7U);
+  EXPECT_NE(sized.marker.fill.color.base.kind, FM_COLOR_KIND_NONE);
+  EXPECT_NE(sized.marker.line.color.base.kind, FM_COLOR_KIND_NONE);
 }
 
 }  // namespace

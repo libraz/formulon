@@ -601,6 +601,8 @@ Expected<void, Error> set_chart_point(Workbook& wb, std::size_t sheet, std::uint
   ASSIGN_OR_RETURN(xml_node node, plot_at(c, plot));
   ASSIGN_OR_RETURN(xml_node ser, series_at(node, series_idx));
   xml_node point = find_point(ser, point_idx);
+  const bool existed = static_cast<bool>(point);
+  const std::string before = io::raw_xml(point);
   if (fill_empty(patch.fill) && line_empty(patch.line) && patch.marker.is_keep()) {
     return ok();
   }
@@ -646,14 +648,16 @@ Expected<void, Error> set_chart_point(Workbook& wb, std::size_t sheet, std::uint
     point = insert_point(ser, fragment(frag, data_point_xml(point_idx, std::nullopt)), point_idx);
   }
   RETURN_IF_ERROR(apply_shape(point, kPointOrder, marker_filled(node) ? ChartFillPatch{} : patch.fill, patch.line));
-  RETURN_IF_ERROR(apply_marker(point, kPointOrder, patch.marker));
-  if (patch.marker.is_set()) {
+  const chart_xml_detail::ColorEnv env{wb, child_local(c.root(), "clrMapOvr")};
+  ASSIGN_OR_RETURN(const bool marked, apply_marker(env, point, kPointOrder, patch.marker));
+  // A new point copies the series marker, which is completed even when the patch restates it.
+  if (marked || (!existed && patch.marker.is_set())) {
     Palette palette;
     load_palette(wb, c.path, palette);
     settle_marker(ser, point, palette);
   }
   // An override that a clearing patch empties disappears; a patch that sets a member keeps its point.
-  if (!point_patch_sets(patch) && point_override_empty(point)) {
+  if (!point_patch_sets(patch) && io::raw_xml(point) != before && point_override_empty(point)) {
     ser.remove_child(point);
   }
   return commit(wb, c, false);

@@ -1,5 +1,6 @@
 // Readers shared by the DrawingML and chartex halves of the chart part reader (chart_xml.cpp,
-// chart_xml_cx.cpp, chart_cache.cpp). Internal to those translation units.
+// chart_xml_cx.cpp, chart_cache.cpp) and by the edits that compare a patch with what is stored
+// (chart_edit_style.cpp). Internal to those translation units.
 
 #ifndef FORMULON_CHART_CHART_XML_INTERNAL_H_
 #define FORMULON_CHART_CHART_XML_INTERNAL_H_
@@ -33,6 +34,8 @@ Tri tri_of(const xml_node& node);
 double double_text(std::string_view text);
 ChartFill read_fill(const ColorEnv& env, const xml_node& sp_pr);
 ChartLine read_line(const ColorEnv& env, const xml_node& sp_pr);
+ChartMarker read_marker(const ColorEnv& env, const xml_node& marker);
+ChartLabels read_labels(const ColorEnv& env, const xml_node& dlbls);
 
 /// Reads the fill and the line of one shape-properties element into `owner`.
 template <typename Shaped>

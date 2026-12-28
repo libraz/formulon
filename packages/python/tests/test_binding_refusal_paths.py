@@ -530,6 +530,50 @@ class ChartRecordPatchTests(unittest.TestCase):
             self.assertEqual(copy.marker, source.marker)
             self.assertEqual(copy.labels, source.labels)
 
+    def test_restating_what_a_styled_marker_reads_writes_nothing(self) -> None:
+        def part(wb: Workbook) -> bytes:
+            with zipfile.ZipFile(io.BytesIO(wb.save())) as package:
+                return package.read("xl/charts/chart1.xml")
+
+        rels = (
+            b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            b'<Relationship Id="rId1" Type="http://schemas.microsoft.com/office/2011/relationships/chartStyle" '
+            b'Target="style1.xml"/></Relationships>'
+        )
+        stored = (
+            b'<c:marker><c:symbol val="circle"/></c:marker>'
+            b'<c:dPt><c:idx val="1"/><c:marker><c:symbol val="diamond"/></c:marker><c:bubble3D val="0"/></c:dPt>'
+        )
+        with Workbook.create_default() as wb:
+            chart = _line_chart(wb)
+            object_id = chart.object_id
+            saved = wb.save()
+
+        rewritten = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(saved)) as source, zipfile.ZipFile(rewritten, "w") as target:
+            for name in source.namelist():
+                data = source.read(name)
+                if name == "xl/charts/chart1.xml":
+                    start = data.index(b"<c:marker>")
+                    end = data.index(b"</c:marker>", start) + len(b"</c:marker>")
+                    data = data[:start] + stored + data[end:]
+                target.writestr(name, data)
+            target.writestr("xl/charts/_rels/chart1.xml.rels", rels)
+        with Workbook.load(rewritten.getvalue()) as loaded:
+            chart = loaded.sheet(0).chart(object_id)
+            series = chart.get_properties().plots[0].series[0]
+            self.assertIsNone(series.marker.size_pt)
+            before = part(loaded)
+            chart.update_series(0, series.series_id, marker=series.marker)
+            chart.update_point(0, series.series_id, 1, marker=series.points[0].marker)
+            chart.update_series(0, series.series_id, marker={}, labels={})
+            chart.update_point(0, series.series_id, 2, marker={})
+            self.assertEqual(part(loaded), before)
+            chart.update_series(0, series.series_id, marker={"size_pt": 7})
+            marker = chart.get_properties().plots[0].series[0].marker
+            self.assertIsNotNone(marker.fill.color)
+            self.assertIsNotNone(marker.line.color)
+
     def test_a_picture_marker_record_is_written_back_only_onto_a_picture_marker(self) -> None:
         def part(wb: Workbook) -> bytes:
             with zipfile.ZipFile(io.BytesIO(wb.save())) as package:

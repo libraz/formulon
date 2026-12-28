@@ -15,6 +15,7 @@
 #include "chart/chart_edit.h"
 #include "chart/chart_ns.h"
 #include "chart/chart_template.h"
+#include "chart/chart_xml_internal.h"
 #include "drawing/drawing_xml.h"
 #include "drawing/shape_text_body.h"
 #include "io/xml_utils.h"
@@ -396,15 +397,17 @@ Expected<void, Error> apply_shape(xml_node owner, Order owner_order, const Chart
 /// Sets `c:numFmt/@sourceLinked` of `owner`; linking an owner without a number format writes `General`.
 void link_number_format(xml_node owner, Order order, const std::optional<bool>& linked);
 
-Expected<void, Error> apply_marker(xml_node owner, Order order, const ChartPatchField<ChartMarkerPatch>& patch);
+/// Applies `patch` to the marker of `owner`; false when the patch changes nothing and nothing was written.
+Expected<bool, Error> apply_marker(const chart_xml_detail::ColorEnv& env, xml_node owner, Order order,
+                                   const ChartPatchField<ChartMarkerPatch>& patch);
 
 /// Completes the marker of `owner` (series `ser` or one of its points) to the form Excel re-saves unchanged.
 /// An automatic symbol becomes the series' own (a series' by idx); a hidden marker keeps only its symbol; a
 /// shown one takes size 5 and, in a styled chart, a fill and a 0.75 pt outline in the series colour where unset.
 void settle_marker(xml_node ser, xml_node owner, const Palette& p);
 
-Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& lang,
-                                   const ChartPatchField<ChartLabelsPatch>& patch);
+Expected<void, Error> apply_labels(const chart_xml_detail::ColorEnv& env, xml_node ser, bool pie,
+                                   const std::string& lang, const ChartPatchField<ChartLabelsPatch>& patch);
 
 void drop_empty_group(xml_node plot);
 

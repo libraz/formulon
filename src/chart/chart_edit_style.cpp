@@ -175,6 +175,128 @@ Expected<void, Error> apply_line_end(xml_node ln, const char* qname, const Chart
   return ok();
 }
 
+/// Whether writing `color` and `transparency` over the solid fill of `holder`, read as `stored` and `alpha`,
+/// changes nothing.
+bool paint_stored(const xml_node& holder, const std::optional<DrawingColor>& stored,
+                  const std::optional<std::uint32_t>& alpha, const ChartPatchField<DrawingColor>& color,
+                  const ChartPatchField<double>& transparency) {
+  const xml_node solid = child_local(holder, "solidFill");
+  if (color.is_clear() && solid) {
+    return false;
+  }
+  if (color.is_set()) {
+    const bool own_alpha = color.value.transforms.size() != without_alpha(color.value).transforms.size();
+    if (!stored || !drawing_color::same_drawing_color(own_alpha ? *stored : without_alpha(*stored), color.value)) {
+      return false;
+    }
+  }
+  if (transparency.is_clear()) {
+    return !child_local(io::first_element_child(solid), "alpha");
+  }
+  return !transparency.is_set() || (alpha && std::to_string(*alpha) == alpha_val(transparency.value));
+}
+
+bool fill_stored(const xml_node& sp, const ChartFill& stored, const ChartFillPatch& p) {
+  return (!p.none || *p.none == stored.none) &&
+         paint_stored(sp, stored.color, stored.alpha, p.color, p.transparency_pct);
+}
+
+bool line_stored(const xml_node& sp, const ChartLine& stored, const ChartLinePatch& p) {
+  const xml_node ln = child_local(sp, "ln");
+  if ((p.none && *p.none != stored.none) ||
+      !paint_stored(ln, stored.color, stored.alpha, p.color, p.transparency_pct)) {
+    return false;
+  }
+  if (p.width_pt.is_clear() && ln.attribute("w")) {
+    return false;
+  }
+  if (p.width_pt.is_set() && (!stored.width_emu || std::to_string(*stored.width_emu) !=
+                                                       rounded(p.width_pt.value * static_cast<double>(kEmuPerPoint)))) {
+    return false;
+  }
+  if (p.dash.is_clear() && (child_local(ln, "prstDash") || child_local(ln, "custDash"))) {
+    return false;
+  }
+  if (p.dash.is_set() && stored.dash != p.dash.value) {
+    return false;
+  }
+  const auto end_stored = [&ln](const char* name, const std::optional<ChartLineEnd>& end,
+                                const ChartPatchField<ChartLineEnd>& patch) {
+    if (patch.is_clear()) {
+      return !child_local(ln, name);
+    }
+    return !patch.is_set() || (end && *end == patch.value);
+  };
+  return end_stored("headEnd", stored.head_end, p.head_end) && end_stored("tailEnd", stored.tail_end, p.tail_end);
+}
+
+/// Whether every member `m` sets equals what the marker of `owner` reads and every member it clears is absent.
+/// Without a marker, only a patch that sets nothing qualifies.
+bool marker_stored(const chart_xml_detail::ColorEnv& env, const xml_node& owner, const ChartMarkerPatch& m) {
+  const xml_node node = child_local(owner, "marker");
+  if (!node) {
+    return !marker_patch_sets(m);
+  }
+  const ChartMarker stored = chart_xml_detail::read_marker(env, node);
+  if (m.symbol && stored.symbol != *m.symbol) {
+    return false;
+  }
+  if (m.size.is_clear() && child_local(node, "size")) {
+    return false;
+  }
+  if (m.size.is_set() && (!stored.size || std::to_string(*stored.size) != rounded(m.size.value))) {
+    return false;
+  }
+  const xml_node sp = child_local(node, "spPr");
+  return fill_stored(sp, stored.fill, m.fill) && line_stored(sp, stored.line, m.line);
+}
+
+/// The `marker_stored` rule for the labels `d` of a series.
+bool labels_stored(const chart_xml_detail::ColorEnv& env, const xml_node& d, const ChartLabelsPatch& p) {
+  if (!d) {
+    return !(p.show_val || p.show_cat || p.show_ser || p.show_pct || p.show_legend_key || p.source_linked ||
+             p.deleted || p.separator.is_set() || p.position.is_set() || p.number_format.is_set() ||
+             p.font_color.is_set() || p.font_size_pt.is_set());
+  }
+  const ChartLabels stored = chart_xml_detail::read_labels(env, d);
+  const auto same = [](const std::optional<bool>& set, bool value) { return !set || *set == value; };
+  if (!same(p.show_val, stored.show_val) || !same(p.show_cat, stored.show_cat) || !same(p.show_ser, stored.show_ser) ||
+      !same(p.show_pct, stored.show_pct) || !same(p.show_legend_key, stored.show_legend_key) ||
+      !same(p.deleted, stored.deleted)) {
+    return false;
+  }
+  if (p.separator.is_clear() ? static_cast<bool>(child_local(d, "separator"))
+                             : p.separator.is_set() && stored.separator != p.separator.value) {
+    return false;
+  }
+  if (p.position.is_clear() ? static_cast<bool>(child_local(d, "dLblPos"))
+                            : p.position.is_set() && stored.position != p.position.value) {
+    return false;
+  }
+  const bool linked = stored.num_fmt && stored.num_fmt->source_linked;
+  if (p.number_format.is_set()) {
+    // Writing a number format unlinks it unless the patch links it again.
+    if (!stored.num_fmt || stored.num_fmt->code != p.number_format.value || linked != p.source_linked.value_or(false)) {
+      return false;
+    }
+  } else if ((p.number_format.is_clear() && child_local(d, "numFmt")) || !same(p.source_linked, linked)) {
+    return false;
+  }
+  const xml_node def_rpr = child_local(child_local(child_local(child_local(d, "txPr"), "p"), "pPr"), "defRPr");
+  if (p.font_color.is_clear()
+          ? static_cast<bool>(child_local(def_rpr, "solidFill"))
+          : p.font_color.is_set() &&
+                (!stored.font_color || !drawing_color::same_color(*stored.font_color, p.font_color.value))) {
+    return false;
+  }
+  if (p.font_size_pt.is_clear()) {
+    return !def_rpr.attribute("sz");
+  }
+  return !p.font_size_pt.is_set() ||
+         (stored.font_size_hundredths_pt &&
+          std::to_string(*stored.font_size_hundredths_pt) == rounded(p.font_size_pt.value * 100.0));
+}
+
 }  // namespace
 
 Expected<void, Error> apply_paint_properties(xml_node sp, const ChartFillPatch& fill, const ChartLinePatch& line) {
@@ -235,16 +357,17 @@ void link_number_format(xml_node owner, Order order, const std::optional<bool>& 
   set_xsd_bool_attr(fmt, "sourceLinked", *linked);
 }
 
-Expected<void, Error> apply_marker(xml_node owner, Order order, const ChartPatchField<ChartMarkerPatch>& patch) {
+Expected<bool, Error> apply_marker(const chart_xml_detail::ColorEnv& env, xml_node owner, Order order,
+                                   const ChartPatchField<ChartMarkerPatch>& patch) {
   if (patch.is_clear()) {
     drop(owner, "marker");
   }
   if (!patch.is_set()) {
-    return ok();
+    return false;
   }
   const ChartMarkerPatch& m = patch.value;
-  if (!marker_patch_sets(m) && !child_local(owner, "marker")) {
-    return ok();
+  if (marker_stored(env, owner, m)) {
+    return false;
   }
   xml_node node = ensure(owner, "c:marker", order);
   // A picture marker keeps its symbol: writing one needs a blip the patch cannot carry.
@@ -265,7 +388,8 @@ Expected<void, Error> apply_marker(xml_node owner, Order order, const ChartPatch
     }
     put_val(node, "c:size", kMarkerOrder, rounded(m.size.value));
   }
-  return apply_shape(node, kMarkerOrder, m.fill, m.line);
+  RETURN_IF_ERROR(apply_shape(node, kMarkerOrder, m.fill, m.line));
+  return true;
 }
 
 namespace {
@@ -354,8 +478,8 @@ std::string labels_xml(bool pie, const std::string& lang) {
 
 }  // namespace
 
-Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& lang,
-                                   const ChartPatchField<ChartLabelsPatch>& patch) {
+Expected<void, Error> apply_labels(const chart_xml_detail::ColorEnv& env, xml_node ser, bool pie,
+                                   const std::string& lang, const ChartPatchField<ChartLabelsPatch>& patch) {
   if (patch.is_clear()) {
     drop(ser, "dLbls");
   }
@@ -380,15 +504,10 @@ Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& la
                          !p.font_color.is_keep() || !p.font_size_pt.is_keep() || p.source_linked;
     return touches ? bad_arg("deleted must be false to change labels that are deleted") : ok();
   }
+  if (labels_stored(env, d, p)) {
+    return ok();
+  }
   if (!d) {
-    const bool sets = p.show_val || p.show_cat || p.show_ser || p.show_pct || p.show_legend_key || p.source_linked ||
-                      p.deleted || p.separator.is_set() || p.position.is_set() || p.number_format.is_set() ||
-                      p.font_color.is_set() || p.font_size_pt.is_set();
-    const bool clears = p.separator.is_clear() || p.position.is_clear() || p.number_format.is_clear() ||
-                        p.font_color.is_clear() || p.font_size_pt.is_clear();
-    if (clears && !sets) {
-      return ok();
-    }
     d = copy_at(ser, default_labels(), kSerOrder);
   }
   drop(d, "delete");

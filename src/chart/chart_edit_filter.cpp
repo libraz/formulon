@@ -373,8 +373,9 @@ Expected<void, Error> patch_series(const Workbook& wb, const Chart& c, xml_node 
     return bad_arg("labels need a plot other than surface");
   }
   RETURN_IF_ERROR(apply_shape(ser, kSerOrder, marker_filled(plot) ? ChartFillPatch{} : p.fill, p.line));
-  RETURN_IF_ERROR(apply_marker(ser, kSerOrder, p.marker));
-  if (p.marker.is_set()) {
+  const chart_xml_detail::ColorEnv env{wb, child_local(c.root(), "clrMapOvr")};
+  ASSIGN_OR_RETURN(const bool marked, apply_marker(env, ser, kSerOrder, p.marker));
+  if (marked) {
     Palette palette;
     load_palette(wb, c.path, palette);
     settle_marker(ser, ser, palette);
@@ -382,7 +383,7 @@ Expected<void, Error> patch_series(const Workbook& wb, const Chart& c, xml_node 
   if (p.smooth.has_value()) {
     put_val(ser, "c:smooth", kSerOrder, xsd_bool_text(*p.smooth));
   }
-  return apply_labels(ser, is_pie(plot), c.lang(), p.labels);
+  return apply_labels(env, ser, is_pie(plot), c.lang(), p.labels);
 }
 
 xml_node insert_point(xml_node ser, const xml_node& src, std::uint32_t idx) {
