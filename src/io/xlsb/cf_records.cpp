@@ -854,6 +854,16 @@ std::size_t unwritten_cf_extensions(const std::vector<cf::ConditionalFormat>& fo
   return count;
 }
 
+std::size_t unwritten_cf_attributes(const std::vector<cf::ConditionalFormat>& formats) {
+  std::size_t count = 0;
+  for (const cf::ConditionalFormat& block : formats) {
+    for (const cf::CFRule& rule : block.rules) {
+      count += rule.icon_set.has_value() && !rule.icon_set->percent ? 1U : 0U;
+    }
+  }
+  return count;
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

@@ -196,6 +196,10 @@ Expected<void, Error> emit_cf_block(std::vector<std::uint8_t>& dst, const CfBloc
 /// `conditional_format_extensions`: each block's own list, and each rule's list beyond the single x14 link.
 std::size_t unwritten_cf_extensions(const std::vector<cf::ConditionalFormat>& formats);
 
+/// The rule attributes of `formats` no record has a field for, which the save reports as deferred
+/// `conditional_format_attributes`: an icon set's `percent="0"`.
+std::size_t unwritten_cf_attributes(const std::vector<cf::ConditionalFormat>& formats);
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

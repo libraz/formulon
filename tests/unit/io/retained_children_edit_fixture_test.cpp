@@ -611,6 +611,28 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsConditionalFormatExtensionsItCan
   EXPECT_EQ(DeferredOnXlsbSave(wb), plain + 2U);
 }
 
+// An icon set's percent="0" has no field in either icon-set record and counts once per rule.
+TEST(RetainedChildrenEditFixture, XlsbSaveCountsAnIconSetPercentOffItCannotWrite) {
+  cf::ConditionalFormat block;
+  block.sqref = {cf::CFCellRange{{0, 0}, {4, 0}}};
+  cf::CFRule rule;
+  rule.type = cf::RuleType::IconSet;
+  rule.priority = 1;
+  cf::IconSetSpec spec;
+  spec.name = cf::IconSetName::Three_Arrows;
+  spec.floor = {cf::CfvoType::Percent, "0", true};
+  spec.thresholds = {{cf::CfvoType::Percent, "33", true}, {cf::CfvoType::Percent, "67", true}};
+  rule.icon_set = spec;
+  block.rules = {rule};
+  Workbook wb = Workbook::create();
+  wb.sheet(0).mutable_conditional_formats() = {block};
+  const std::uint32_t percent_on = DeferredOnXlsbSave(wb);
+  EXPECT_EQ(xlsb::unwritten_cf_attributes(wb.sheet(0).conditional_formats()), 0U);
+  wb.sheet(0).mutable_conditional_formats()[0].rules[0].icon_set->percent = false;
+  EXPECT_EQ(xlsb::unwritten_cf_attributes(wb.sheet(0).conditional_formats()), 1U);
+  EXPECT_EQ(DeferredOnXlsbSave(wb), percent_on + 1U);
+}
+
 // A validation attribute BrtDVal has no field for counts once per validation; imeMode and the revision uid do not.
 TEST(RetainedChildrenEditFixture, XlsbSaveCountsValidationAttributesItCannotWrite) {
   DataValidation kept;
