@@ -8,7 +8,11 @@
 #include <utility>
 
 #include "eval/error_origin.h"
+#include "eval/eval_context.h"
+#include "eval/lazy_impls.h"
+#include "eval/name_env_resolve.h"
 #include "eval/range_args.h"
+#include "parser/ast.h"
 #include "utils/error.h"
 
 namespace formulon::eval {
@@ -27,8 +31,19 @@ std::optional<Value> ResolveInTurn(const parser::AstNode& first_arg, const parse
                                    const FunctionRegistry& registry, const EvalContext& ctx, RangeResult (&args)[2]) {
   // Resolved without the scalar rejection: a lone value is a one-element argument.
   const parser::AstNode* nodes[2] = {&first_arg, &second_arg};
+  if (const parser::AstNode* pair = parser::make_call(arena, {}, nodes, 2U); pair != nullptr) {
+    if (const parser::AstNode* evaluated = evaluate_reference_args(*pair, 0U, 1U, arena, registry, ctx);
+        evaluated != nullptr) {
+      WholeAxisScope scope;
+      scope.call = evaluated;
+      return ResolveInTurn(evaluated->as_call_arg(0), evaluated->as_call_arg(1), arena, registry,
+                           ctx.with_whole_axis_scope(&scope), args);
+    }
+  }
   for (std::size_t a = 0; a < 2U; ++a) {
-    if (nodes[a]->kind() == parser::NodeKind::UnionOp) {
+    const parser::AstNode& bound = resolve_name_ast(*nodes[a], ctx.name_env());
+    if (bound.kind() == parser::NodeKind::UnionOp ||
+        (is_literal_reference(bound) && bound.as_literal().ref_form() == RefForm::kUnion)) {
       return Value::error(ErrorCode::Value);
     }
     auto resolved = resolve_range_arg_na(*nodes[a], arena, registry, ctx);

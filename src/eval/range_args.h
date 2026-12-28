@@ -179,6 +179,13 @@ bool literal_ref_endpoints(const parser::AstNode& node, const EvalContext& ctx, 
 bool static_reference_shape(const parser::AstNode& arg_node, const EvalContext& ctx, std::uint32_t* out_rows,
                             std::uint32_t* out_cols);
 
+/// `call` with each computed reference among its arguments `first`..`last` (a call, a LET or lambda call, a `:` over
+/// one) evaluated once and replaced by a literal of the area or value it gave, so that its declared shape and the
+/// shared walk length count as a written reference's do. nullptr when nothing is replaced. The caller reads the
+/// result under a `WholeAxisScope` of its own.
+const parser::AstNode* evaluate_reference_args(const parser::AstNode& call, std::uint32_t first, std::uint32_t last,
+                                               Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx);
+
 /// Computes the walk length the whole-axis references among `call`'s
 /// arguments share (see `WholeAxisExtent`), so that range expansion resolves
 /// them to one shape. Range expansion asks for it through the call's

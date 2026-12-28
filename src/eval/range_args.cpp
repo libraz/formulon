@@ -838,6 +838,30 @@ bool static_reference_shape(const parser::AstNode& arg_node, const EvalContext& 
   return true;
 }
 
+const parser::AstNode* evaluate_reference_args(const parser::AstNode& call, std::uint32_t first, std::uint32_t last,
+                                               Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
+  std::vector<const parser::AstNode*> args(call.as_call_arity());
+  bool replaced = false;
+  for (std::uint32_t i = 0; i < args.size(); ++i) {
+    const parser::AstNode& arg = call.as_call_arg(i);
+    args[i] = &arg;
+    const parser::NodeKind k = arg.kind();
+    if (i < first || i > last || k == parser::NodeKind::Literal || k == parser::NodeKind::NameRef ||
+        k == parser::NodeKind::ExternalRef || !is_returned_reference(arg, ctx)) {
+      continue;
+    }
+    const Value v = eval_node_ref(arg, arena, registry, ctx);
+    if (v.is_ref() && v.ref_form() != RefForm::kArea) {
+      continue;
+    }
+    if (const parser::AstNode* literal = parser::make_literal(arena, v); literal != nullptr) {
+      args[i] = literal;
+      replaced = true;
+    }
+  }
+  return replaced ? parser::make_call(arena, call.as_call_name(), args.data(), call.as_call_arity()) : nullptr;
+}
+
 WholeAxisExtent shared_whole_axis_extent(const parser::AstNode& call, const EvalContext& ctx) {
   std::vector<AxisSpan> spans;
   for (std::uint32_t i = 0; i < call.as_call_arity(); ++i) {

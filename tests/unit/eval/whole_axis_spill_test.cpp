@@ -783,6 +783,20 @@ TEST(WholeAxisArgumentShape, SumproductReadsAWholeColumnIntersection) {
   }
 }
 
+// A whole column a call returns keeps its declared shape and shares the walk length of the other columns.
+TEST(WholeAxisArgumentShape, LookupsAndPairsReadReturnedColumnsAsWritten) {
+  for (const auto& [formula, expected] :
+       {std::pair("=LOOKUP(2,INDIRECT(\"A:B\"))", 20.0), std::pair("=LOOKUP(2,A:A,INDIRECT(\"B:B\"))", 20.0),
+        std::pair("=XLOOKUP(2,A:A,INDIRECT(\"B:B\"))", 20.0), std::pair("=XLOOKUP(20,INDIRECT(\"B:B\"),A:A)", 2.0),
+        std::pair("=SUMXMY2(A:A,INDIRECT(\"B:B\"))", 1134.0), std::pair("=SUMXMY2(A:A,B:B)", 1134.0),
+        std::pair("=SLOPE(INDIRECT(\"B:B\"),A:A)", 10.0)}) {
+    ExpectNumber(UnevenValue(formula), expected, formula);
+  }
+  const Value refused = UnevenValue("=LET(u,(A1:A2,A4:A5),CORREL(u,B1:B4))");
+  ASSERT_TRUE(refused.is_error());
+  EXPECT_EQ(refused.as_error(), ErrorCode::Value);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

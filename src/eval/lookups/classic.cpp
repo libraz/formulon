@@ -681,6 +681,12 @@ Value eval_hlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
 // `lookup_vector` indexes `result_vector`.
 Value eval_lookup_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
+  if (const parser::AstNode* evaluated = evaluate_reference_args(call, 1U, 2U, arena, registry, ctx);
+      evaluated != nullptr) {
+    WholeAxisScope scope;
+    scope.call = evaluated;
+    return eval_lookup_lazy(*evaluated, arena, registry, ctx.with_whole_axis_scope(&scope));
+  }
   const std::uint32_t arity = call.as_call_arity();
   if (arity != 2 && arity != 3) {
     return Value::error(ErrorCode::Value);

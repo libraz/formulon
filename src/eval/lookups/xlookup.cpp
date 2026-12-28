@@ -553,6 +553,12 @@ Value matched_slice(const Value& ref, bool horizontal, std::uint32_t offset, Are
 /// returns the first cell of its matched return slice.
 Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx) {
+  if (const parser::AstNode* evaluated = evaluate_reference_args(call, 1U, 2U, arena, registry, ctx);
+      evaluated != nullptr) {
+    WholeAxisScope scope;
+    scope.call = evaluated;
+    return eval_xlookup_lazy(*evaluated, arena, registry, ctx.with_whole_axis_scope(&scope));
+  }
   auto planned = plan_xlookup(call, arena, registry, ctx);
   if (!planned) {
     return planned.error();
