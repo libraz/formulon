@@ -760,6 +760,23 @@ std::string DimensionRefText(const std::string& sheet_xml) {
   return sheet_xml.substr(first, sheet_xml.find('"', first) - first);
 }
 
+/// Records of `type` in sheet1.bin, and of those that are cells, the ones in column `col`.
+struct XlsbRecordCount {
+  std::size_t records = 0;
+  std::size_t cells_in_col = 0;
+};
+
+XlsbRecordCount XlsbCount(const Bytes& pkg, std::uint16_t type, std::uint32_t col) {
+  XlsbRecordCount out;
+  ForEachRecord(PartText(pkg, "xl/worksheets/sheet1.bin"), [&](std::uint16_t t, ByteSpan payload) {
+    out.records += t == type ? 1U : 0U;
+    if (((t >= 1U && t <= 11U) || t == kCellRString) && payload.size >= 4U && xlsb::load_u32(payload.data) == col) {
+      ++out.cells_in_col;
+    }
+  });
+  return out;
+}
+
 std::size_t CountOf(const std::string& text, const std::string& needle) {
   std::size_t count = 0;
   for (std::size_t at = text.find(needle); at != std::string::npos; at = text.find(needle, at + needle.size())) {
@@ -778,7 +795,13 @@ TEST(CellXfsCompactionGoldenMergeMembers, ColumnMergeOneShortOfTheAxisWritesEver
   EXPECT_NE(std::string::npos, sheet.find("<c r=\"A1048575\" s=\""));
   EXPECT_EQ(1048575U, CountOf(sheet, "<c r=\"A"));
   Bytes xlsb;
-  EXPECT_TRUE(SaveXlsb(*wb, &xlsb));
+  ASSERT_TRUE(SaveXlsb(*wb, &xlsb));
+  const Lines used = XlsbUsedCells(xlsb);
+  ASSERT_FALSE(used.empty());
+  EXPECT_EQ("dim A1:D1048575", used.front());
+  const XlsbRecordCount count = XlsbCount(xlsb, static_cast<std::uint16_t>(xlsb::XlsbRecordType::BrtMergeCell), 0U);
+  EXPECT_EQ(1U, count.records);
+  EXPECT_EQ(1048575U, count.cells_in_col);
 }
 
 // A merge one column short of a whole row widens the used range over it.
@@ -813,6 +836,9 @@ TEST(CellXfsCompactionGoldenMergeMembers, MergesPastTheMemberCapWriteNoMembers) 
     Bytes xlsb;
     ASSERT_TRUE(SaveXlsb(*wb, &xlsb)) << what;
     EXPECT_EQ((Lines{"dim D20", "D20"}), XlsbUsedCells(xlsb)) << what;
+    EXPECT_EQ(merges.size(),
+              XlsbCount(xlsb, static_cast<std::uint16_t>(xlsb::XlsbRecordType::BrtMergeCell), 0U).records)
+        << what;
   }
 }
 
