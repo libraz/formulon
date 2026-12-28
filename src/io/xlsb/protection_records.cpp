@@ -293,6 +293,34 @@ constexpr std::uint16_t kLockStructure = 1U << 0U;
 constexpr std::uint16_t kLockWindows = 1U << 1U;
 constexpr std::uint16_t kLockRevision = 1U << 2U;
 
+// Reads BrtBookProtectionIso's hashes into `out` and its lock flags into `flags`.
+bool ReadBookProtectionIso(ByteSpan iso, std::uint16_t& flags, WorkbookProtection& out) {
+  ByteSpan q = iso;
+  auto book_spin = read_u32(q);
+  auto rev_spin = read_u32(q);
+  auto iso_flags = read_u16(q);
+  if (!book_spin || !rev_spin || !iso_flags ||
+      !ReadIsoPassword(q, out.workbook_algorithm_name, out.workbook_hash_value, out.workbook_salt_value) ||
+      !ReadIsoPassword(q, out.revisions_algorithm_name, out.revisions_hash_value, out.revisions_salt_value) ||
+      q.size != 0U) {
+    return false;
+  }
+  flags = iso_flags.value();
+  if (!out.workbook_algorithm_name.empty()) {
+    out.workbook_spin_count = book_spin.value();
+  }
+  if (!out.revisions_algorithm_name.empty()) {
+    out.revisions_spin_count = rev_spin.value();
+  }
+  return true;
+}
+
+void SetLockFlags(std::uint16_t flags, WorkbookProtection& out) {
+  out.lock_structure = (flags & kLockStructure) != 0U;
+  out.lock_windows = (flags & kLockWindows) != 0U;
+  out.lock_revision = (flags & kLockRevision) != 0U;
+}
+
 }  // namespace
 
 bool decode_book_protection(ByteSpan payload, ByteSpan iso, std::string& xml) {
@@ -305,33 +333,28 @@ bool decode_book_protection(ByteSpan payload, ByteSpan iso, std::string& xml) {
   }
   WorkbookProtection out;
   const std::uint16_t f = flags.value();
-  out.lock_structure = (f & kLockStructure) != 0U;
-  out.lock_windows = (f & kLockWindows) != 0U;
-  out.lock_revision = (f & kLockRevision) != 0U;
+  SetLockFlags(f, out);
   if (book_pwd.value() != 0U) {
     out.workbook_password = legacy_hex(book_pwd.value());
   }
   if (rev_pwd.value() != 0U) {
     out.revisions_password = legacy_hex(rev_pwd.value());
   }
-  if (iso.size != 0U) {
-    ByteSpan q = iso;
-    auto book_spin = read_u32(q);
-    auto rev_spin = read_u32(q);
-    auto iso_flags = read_u16(q);
-    if (!book_spin || !rev_spin || !iso_flags || iso_flags.value() != f ||
-        !ReadIsoPassword(q, out.workbook_algorithm_name, out.workbook_hash_value, out.workbook_salt_value) ||
-        !ReadIsoPassword(q, out.revisions_algorithm_name, out.revisions_hash_value, out.revisions_salt_value) ||
-        q.size != 0U) {
-      return false;
-    }
-    if (!out.workbook_algorithm_name.empty()) {
-      out.workbook_spin_count = book_spin.value();
-    }
-    if (!out.revisions_algorithm_name.empty()) {
-      out.revisions_spin_count = rev_spin.value();
-    }
+  std::uint16_t iso_flags = f;
+  if (iso.size != 0U && (!ReadBookProtectionIso(iso, iso_flags, out) || iso_flags != f)) {
+    return false;
   }
+  xml = apply_workbook_protection({}, out);
+  return true;
+}
+
+bool decode_book_protection_iso(ByteSpan iso, std::string& xml) {
+  WorkbookProtection out;
+  std::uint16_t flags = 0U;
+  if (!ReadBookProtectionIso(iso, flags, out)) {
+    return false;
+  }
+  SetLockFlags(flags, out);
   xml = apply_workbook_protection({}, out);
   return true;
 }
@@ -408,6 +431,53 @@ Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const
   return carried;
 }
 
+namespace {
+
+// The BrtFileSharingIso fields.
+struct FileSharingIso {
+  std::uint16_t read_only = 0U;
+  std::string user;
+  std::string algorithm;
+  std::string hash;
+  std::string salt;
+  std::uint32_t spin_count = 0U;
+};
+
+bool ReadFileSharingIso(ByteSpan iso, FileSharingIso& out) {
+  ByteSpan q = iso;
+  auto spin = read_u32(q);
+  auto read_only = read_u16(q);
+  auto user = read_xlnullablewidestring(q);
+  if (!spin || !read_only || read_only.value() > 1U || !user ||
+      !ReadIsoPassword(q, out.algorithm, out.hash, out.salt) || q.size != 0U) {
+    return false;
+  }
+  out.read_only = read_only.value();
+  out.user = std::move(user.value());
+  if (!out.algorithm.empty()) {
+    out.spin_count = spin.value();
+  }
+  return true;
+}
+
+std::string FileSharingXml(std::uint16_t reservation, const FileSharingIso& fields) {
+  std::string xml = "<fileSharing";
+  if (fields.read_only != 0U) {
+    append_xml_attr(xml, "readOnlyRecommended", "1");
+  }
+  if (!fields.user.empty()) {
+    append_xml_attr(xml, "userName", fields.user);
+  }
+  if (reservation != 0U) {
+    append_xml_attr(xml, "reservationPassword", legacy_hex(reservation));
+  }
+  append_password_hash_attrs(xml, fields.algorithm, fields.hash, fields.salt, fields.spin_count);
+  xml += "/>";
+  return xml;
+}
+
+}  // namespace
+
 bool decode_file_sharing(ByteSpan payload, ByteSpan iso, std::string& xml) {
   ByteSpan p = payload;
   auto read_only = read_u16(p);
@@ -416,35 +486,26 @@ bool decode_file_sharing(ByteSpan payload, ByteSpan iso, std::string& xml) {
   if (!read_only || !reservation || !user || read_only.value() > 1U || p.size != 0U) {
     return false;
   }
-  std::string algorithm;
-  std::string hash;
-  std::string salt;
-  std::uint32_t spin_count = 0U;
+  FileSharingIso fields;
+  fields.read_only = read_only.value();
+  fields.user = user.value();
   if (iso.size != 0U) {
-    ByteSpan q = iso;
-    auto iso_spin = read_u32(q);
-    auto iso_read_only = read_u16(q);
-    auto iso_user = read_xlnullablewidestring(q);
-    if (!iso_spin || !iso_read_only || iso_read_only.value() != read_only.value() || !iso_user ||
-        iso_user.value() != user.value() || !ReadIsoPassword(q, algorithm, hash, salt) || q.size != 0U) {
+    FileSharingIso modern;
+    if (!ReadFileSharingIso(iso, modern) || modern.read_only != fields.read_only || modern.user != fields.user) {
       return false;
     }
-    if (!algorithm.empty()) {
-      spin_count = iso_spin.value();
-    }
+    fields = std::move(modern);
   }
-  xml = "<fileSharing";
-  if (read_only.value() != 0U) {
-    append_xml_attr(xml, "readOnlyRecommended", "1");
+  xml = FileSharingXml(reservation.value(), fields);
+  return true;
+}
+
+bool decode_file_sharing_iso(ByteSpan iso, std::string& xml) {
+  FileSharingIso fields;
+  if (!ReadFileSharingIso(iso, fields)) {
+    return false;
   }
-  if (!user.value().empty()) {
-    append_xml_attr(xml, "userName", user.value());
-  }
-  if (reservation.value() != 0U) {
-    append_xml_attr(xml, "reservationPassword", legacy_hex(reservation.value()));
-  }
-  append_password_hash_attrs(xml, algorithm, hash, salt, spin_count);
-  xml += "/>";
+  xml = FileSharingXml(0U, fields);
   return true;
 }
 

@@ -79,6 +79,11 @@ Expected<void, Error> emit_sheet_protection(std::vector<std::uint8_t>& dst, cons
 /// book, and false for a malformed payload.
 bool decode_book_protection(ByteSpan payload, ByteSpan iso, std::string& xml);
 
+/// A BrtBookProtectionIso no BrtBookProtection follows, decoded on its own:
+/// the lock flags and modern hashes, no legacy passwords. Returns false for a
+/// malformed payload.
+bool decode_book_protection_iso(ByteSpan iso, std::string& xml);
+
 /// Emits BrtBookProtectionIso (when a modern hash is set) and
 /// BrtBookProtection for a `<workbookProtection>` element; nothing for an
 /// element with no protection. Returns false when an attribute has no record
@@ -95,6 +100,11 @@ Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const
 /// u16, user name, IsoPasswordData. `iso` may be empty. Returns false for a
 /// malformed payload or an Iso record that disagrees with the 548 one.
 bool decode_file_sharing(ByteSpan payload, ByteSpan iso, std::string& xml);
+
+/// A BrtFileSharingIso no BrtFileSharing follows, decoded on its own: the
+/// read-only recommendation, user name and modern hash, no reservation
+/// password. Returns false for a malformed payload.
+bool decode_file_sharing_iso(ByteSpan iso, std::string& xml);
 
 /// Emits BrtFileSharingIso (when a modern hash is set) and BrtFileSharing for
 /// a `<fileSharing>` element; nothing for an empty `xml`. Returns false when

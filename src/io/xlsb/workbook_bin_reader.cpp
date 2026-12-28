@@ -221,11 +221,13 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
     }
     info.sheets.push_back(std::move(entry));
   }
-  // An Iso record no legacy record follows is dropped and counted like an undecodable pair.
-  if (protection_iso_unpaired) {
+  // An Iso record no legacy record follows is decoded on its own.
+  if (protection_iso_unpaired && !decode_book_protection_iso(protection_iso, info.protection_xml)) {
+    info.protection_xml.clear();
     report_once(book_protection_not_decoded, "xlsb.book_protection.not_decoded");
   }
-  if (file_sharing_iso_unpaired) {
+  if (file_sharing_iso_unpaired && !decode_file_sharing_iso(file_sharing_iso, info.file_sharing_xml)) {
+    info.file_sharing_xml.clear();
     report_once(file_sharing_not_decoded, "xlsb.file_sharing.not_decoded");
   }
   if (calc_features == CalcFeaturesState::kClosed) {

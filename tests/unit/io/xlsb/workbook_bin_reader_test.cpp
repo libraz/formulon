@@ -246,10 +246,8 @@ TEST(XlsbWorkbookBinSupBooks, AddinNameRecordOutsideAddinIsIgnored) {
   EXPECT_EQ(books.value()[0].addin_names, nullptr);
 }
 
-/// A workbook.bin stream of `record` followed by one sheet bundle.
-std::vector<std::uint8_t> WorkbookBinWith(std::uint16_t record, const std::vector<std::uint8_t>& payload) {
-  std::vector<std::uint8_t> body;
-  emit_record(body, record, payload);
+/// A workbook.bin stream of `records` followed by one sheet bundle.
+std::vector<std::uint8_t> WorkbookBinOf(std::vector<std::uint8_t> body) {
   std::vector<std::uint8_t> bundle;
   emit_u32(bundle, 0U);
   emit_u32(bundle, 1U);
@@ -257,6 +255,13 @@ std::vector<std::uint8_t> WorkbookBinWith(std::uint16_t record, const std::vecto
   emit_xlwidestring(bundle, "Sheet1");
   emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBundleSh), bundle);
   return body;
+}
+
+/// A workbook.bin stream of `record` followed by one sheet bundle.
+std::vector<std::uint8_t> WorkbookBinWith(std::uint16_t record, const std::vector<std::uint8_t>& payload) {
+  std::vector<std::uint8_t> body;
+  emit_record(body, record, payload);
+  return WorkbookBinOf(std::move(body));
 }
 
 /// Appends an IsoPasswordData with a three-byte hash and salt.
@@ -268,23 +273,78 @@ void AppendIsoPassword(std::vector<std::uint8_t>& dst, std::optional<std::string
   emit_xlnullablewidestring(dst, algorithm);
 }
 
-TEST(XlsbWorkbookBinProtection, LoneIsoIsDroppedAndCounted) {
+/// The protection and file-sharing Iso records, each with a modern hash.
+struct IsoRecords {
   std::vector<std::uint8_t> book;
-  emit_u32(book, 100000U);
-  emit_u32(book, 0U);
-  emit_u16(book, 1U);  // lockStructure
-  AppendIsoPassword(book, "SHA-512");
-  AppendIsoPassword(book, std::nullopt);
   std::vector<std::uint8_t> sharing;
-  emit_u32(sharing, 100000U);
-  emit_u16(sharing, 1U);  // readOnlyRecommended
+};
+
+IsoRecords HashedIsoRecords() {
+  IsoRecords out;
+  emit_u32(out.book, 100000U);
+  emit_u32(out.book, 0U);
+  emit_u16(out.book, 1U);  // lockStructure
+  AppendIsoPassword(out.book, "SHA-512");
+  AppendIsoPassword(out.book, std::nullopt);
+  emit_u32(out.sharing, 100000U);
+  emit_u16(out.sharing, 1U);  // readOnlyRecommended
+  emit_xlnullablewidestring(out.sharing, "user");
+  AppendIsoPassword(out.sharing, "SHA-512");
+  return out;
+}
+
+TEST(XlsbWorkbookBinProtection, LoneIsoReadsAsThePairWithoutLegacyPasswords) {
+  const IsoRecords iso = HashedIsoRecords();
+  std::vector<std::uint8_t> lone;
+  emit_record(lone, kBrtBookProtectionIso, iso.book);
+  emit_record(lone, kBrtFileSharingIso, iso.sharing);
+  std::vector<std::uint8_t> paired;
+  emit_record(paired, kBrtBookProtectionIso, iso.book);
+  emit_record(paired, kBrtBookProtection, std::vector<std::uint8_t>{0U, 0U, 0U, 0U, 1U, 0U});
+  emit_record(paired, kBrtFileSharingIso, iso.sharing);
+  std::vector<std::uint8_t> sharing;
+  emit_u16(sharing, 1U);
+  emit_u16(sharing, 0U);
   emit_xlnullablewidestring(sharing, "user");
-  AppendIsoPassword(sharing, "SHA-512");
-  const std::vector<std::pair<std::uint16_t, std::vector<std::uint8_t>>> cases = {
-      {kBrtBookProtectionIso, book}, {kBrtFileSharingIso, sharing}, {kBrtBookProtectionIso, {0U, 0U}}};
-  for (const auto& [type, payload] : cases) {
+  emit_record(paired, kBrtFileSharing, sharing);
+
+  auto from_lone = DecodeWorkbookBin(WorkbookBinOf(lone));
+  auto from_pair = DecodeWorkbookBin(WorkbookBinOf(paired));
+  ASSERT_TRUE(from_lone.has_value());
+  ASSERT_TRUE(from_pair.has_value());
+  EXPECT_EQ(from_lone.value().skipped_feature_count, 0U);
+  EXPECT_NE(from_lone.value().protection_xml.find("workbookHashValue="), std::string::npos);
+  EXPECT_NE(from_lone.value().file_sharing_xml.find("hashValue="), std::string::npos);
+  EXPECT_EQ(from_lone.value().protection_xml, from_pair.value().protection_xml);
+  EXPECT_EQ(from_lone.value().file_sharing_xml, from_pair.value().file_sharing_xml);
+}
+
+TEST(XlsbWorkbookBinProtection, LoneIsoSavesBackAsRead) {
+  const IsoRecords iso = HashedIsoRecords();
+  std::vector<std::uint8_t> lone;
+  emit_record(lone, kBrtBookProtectionIso, iso.book);
+  emit_record(lone, kBrtFileSharingIso, iso.sharing);
+  auto read = DecodeWorkbookBin(WorkbookBinOf(lone));
+  ASSERT_TRUE(read.has_value());
+
+  std::vector<std::uint8_t> saved;
+  auto book = emit_book_protection(saved, read.value().protection_xml);
+  auto shared = emit_file_sharing(saved, read.value().file_sharing_xml);
+  ASSERT_TRUE(book.has_value());
+  ASSERT_TRUE(shared.has_value());
+  EXPECT_TRUE(book.value());
+  EXPECT_TRUE(shared.value());
+  auto reread = DecodeWorkbookBin(WorkbookBinOf(saved));
+  ASSERT_TRUE(reread.has_value());
+  EXPECT_EQ(reread.value().skipped_feature_count, 0U);
+  EXPECT_EQ(reread.value().protection_xml, read.value().protection_xml);
+  EXPECT_EQ(reread.value().file_sharing_xml, read.value().file_sharing_xml);
+}
+
+TEST(XlsbWorkbookBinProtection, MalformedLoneIsoIsDroppedAndCounted) {
+  for (const std::uint16_t type : {kBrtBookProtectionIso, kBrtFileSharingIso}) {
     SCOPED_TRACE(type);
-    auto info = DecodeWorkbookBin(WorkbookBinWith(type, payload));
+    auto info = DecodeWorkbookBin(WorkbookBinWith(type, {0U, 0U}));
     ASSERT_TRUE(info.has_value());
     EXPECT_EQ(info.value().skipped_feature_count, 1U);
     EXPECT_TRUE(info.value().protection_xml.empty());
