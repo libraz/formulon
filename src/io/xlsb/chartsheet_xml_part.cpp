@@ -12,6 +12,7 @@
 
 #include "io/color_spec_xml.h"
 #include "io/ooxml/print_settings_parse.h"
+#include "io/protection_xml.h"
 #include "io/xlsb/chartsheet_records.h"
 #include "io/xlsb/chartsheet_records_internal.h"
 #include "io/xml_utils.h"
@@ -76,18 +77,8 @@ std::string protection_element(const ChartsheetProtection& protection) {
   if (!protection.legacy_password_hash.empty()) {
     append_xml_attr(xml, "password", protection.legacy_password_hash);
   }
-  if (!protection.algorithm_name.empty()) {
-    append_xml_attr(xml, "algorithmName", protection.algorithm_name);
-  }
-  if (!protection.hash_value.empty()) {
-    append_xml_attr(xml, "hashValue", protection.hash_value);
-  }
-  if (!protection.salt_value.empty()) {
-    append_xml_attr(xml, "saltValue", protection.salt_value);
-  }
-  if (protection.spin_count != 0U) {
-    append_xml_attr_uint(xml, "spinCount", protection.spin_count);
-  }
+  append_password_hash_attrs(xml, protection.algorithm_name, protection.hash_value, protection.salt_value,
+                             protection.spin_count);
   if (protection.content_locked) {
     xml.append(" content=\"1\"");
   }
