@@ -3,6 +3,7 @@
 
 #include "font_metrics.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -325,6 +326,25 @@ TEST(FontMetrics, MacStoredWidthsSnapToWholePoints) {
     EXPECT_EQ(column_chars_to_points(10.0, model), c.ten_pt) << c.size;
     EXPECT_EQ(column_points_to_chars(c.ten_pt, model), 10.0) << c.size;
   }
+}
+
+TEST(FontMetrics, OnlyACalibratedMacModelSnapsAStatedWidth) {
+  const ColumnWidthModel mac = MacModel("Calibri", 11);
+  const double snapped = snap_column_width_chars(10.1, mac);
+  EXPECT_NE(snapped, 10.1);
+  EXPECT_EQ(snap_column_width_chars(snapped, mac), snapped);
+  const double points = column_chars_to_points(snapped, mac);
+  EXPECT_EQ(points, std::floor(points));
+  EXPECT_EQ(snap_column_width_chars(10.0, mac), 10.0);
+  EXPECT_EQ(snap_column_width_chars(0.0, mac), 0.0);
+
+  const ColumnWidthModel uncalibrated = MacModel("Comic Sans MS", 11);
+  ASSERT_FALSE(uncalibrated.calibrated);
+  EXPECT_EQ(snap_column_width_chars(10.1, uncalibrated), 10.1);
+
+  const ColumnWidthModel win = resolve_column_width_model(StylesWith("Calibri", 11), default_theme(),
+                                                          win_365_en_us_profile(), GeometryMode::kDisplay);
+  EXPECT_EQ(snap_column_width_chars(10.1, win), 10.1);
 }
 
 TEST(FontMetrics, MacDefaultStoredWidthFollowsBaseAndMdw) {
