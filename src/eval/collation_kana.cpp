@@ -191,8 +191,7 @@ std::uint32_t halfwidth_voiced(std::uint32_t half, std::uint32_t mark) noexcept 
   if (mark == 0xFF9Eu) {
     return voiced_form(half);
   }
-  const std::uint32_t full = half_to_full_katakana_base(half);
-  return full >= 0x30CFu && full <= 0x30DDu && (full - 0x30CFu) % 3u == 0 ? full + 2u : 0;
+  return semi_voiced_full_from_base(half_to_full_katakana_base(half));
 }
 
 namespace {
