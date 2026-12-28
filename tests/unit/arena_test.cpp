@@ -237,7 +237,7 @@ TEST(ArenaTest, ResetKeepsFirstChunkReusable) {
   EXPECT_GT(arena.bytes_used(), 0u);
 }
 
-#ifndef NDEBUG
+#if !defined(NDEBUG) && !defined(FORMULON_ARENA_ASAN)
 // The kept chunk is still owned after `reset`, so reading it through the old pointer is defined.
 TEST(ArenaTest, ResetOverwritesTheReleasedBytes) {
   Arena arena(64);
@@ -255,6 +255,25 @@ TEST(ArenaTest, ResetOverwritesTheKeptChunkOfAGrownArena) {
   ASSERT_EQ(2u, arena.chunk_count());
   arena.reset();
   EXPECT_EQ(std::string(text.size(), static_cast<char>(kReleasedByte)), std::string(text));
+}
+#endif
+
+#ifdef FORMULON_ARENA_ASAN
+TEST(ArenaDeathTest, ReadAfterResetIsReported) {
+  Arena arena(64);
+  const std::string_view text = arena.intern("released");
+  arena.reset();
+  EXPECT_DEATH({ [[maybe_unused]] volatile char c = text[0]; }, "use-after-poison");
+}
+
+TEST(ArenaTest, AllocationAfterResetOpensOnlyItsOwnBytes) {
+  Arena arena(64);
+  ASSERT_NE(nullptr, arena.allocate(64, 1));
+  arena.reset();
+  auto* p = static_cast<unsigned char*>(arena.allocate(8, 8));
+  ASSERT_NE(nullptr, p);
+  EXPECT_EQ(nullptr, __asan_region_is_poisoned(p, 8));
+  EXPECT_EQ(1, __asan_address_is_poisoned(p + 8));
 }
 #endif
 

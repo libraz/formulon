@@ -31,6 +31,17 @@
 #include <type_traits>
 #include <utility>
 
+#if defined(__SANITIZE_ADDRESS__)
+#define FORMULON_ARENA_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define FORMULON_ARENA_ASAN 1
+#endif
+#endif
+#ifdef FORMULON_ARENA_ASAN
+#include <sanitizer/asan_interface.h>
+#endif
+
 namespace formulon {
 
 /// Bump allocator for trivially-destructible payloads.
@@ -227,6 +238,7 @@ class Arena {
     }
     keep->next = nullptr;
     mark_released(keep);
+    forbid_access(keep);
     keep->used = 0;
     head_ = keep;
     next_chunk_bytes_ = initial_chunk_bytes_;
@@ -262,6 +274,7 @@ class Arena {
     }
     const std::size_t offset = c->used + pad;
     c->used = offset + bytes;
+    allow_access(c->data + offset, bytes);
     return reinterpret_cast<void*>(base + static_cast<std::uintptr_t>(offset));
   }
 
@@ -284,9 +297,23 @@ class Arena {
     return c;
   }
 
+#ifdef FORMULON_ARENA_ASAN
+  /// Makes any access to the kept chunk a report until `allocate` hands the bytes out.
+  static void forbid_access(Chunk* c) noexcept { __asan_poison_memory_region(c->data, c->capacity); }
+
+  /// Out of line: inlined into `allocate`, GCC warns that the call reads uninitialised storage.
+  [[gnu::noinline]] static void allow_access(void* p, std::size_t bytes) noexcept {
+    __asan_unpoison_memory_region(p, bytes);
+  }
+#else
+  static void forbid_access(Chunk* /*c*/) noexcept {}
+  static void allow_access(void* /*p*/, std::size_t /*bytes*/) noexcept {}
+#endif
+
   /// With assertions, overwrites the bytes handed out so that a stale view does not read its old value.
   static void mark_released([[maybe_unused]] Chunk* c) noexcept {
 #ifndef NDEBUG
+    allow_access(c->data, c->used);  // Alignment padding stays forbidden until here.
     std::memset(c->data, kReleasedByte, c->used);
 #endif
   }
