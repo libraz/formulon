@@ -507,10 +507,7 @@ extern "C" fm_status_t fm_sheet_update_pivot_field(fm_workbook_t* wb, std::size_
                        next.fill_down_labels || next.show_all || next.subtotal_top || next.sort_order ||
                        next.sort_by_field || next.show_detail;
   if (!changes) {
-    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kNever); gate != 0) {
-      return gate;
-    }
-    return formulon::c_api::parts::finish_counted_edit(wb, 0, formulon::EditPasses{0, false});
+    return formulon::c_api::parts::finish_unchanged_edit(wb);
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
       gate != 0) {
@@ -553,10 +550,7 @@ extern "C" fm_status_t fm_sheet_update_pivot_field_item(fm_workbook_t* wb, std::
     return finish_status(checked);
   }
   if (!next.visible && !next.show_detail && !next.caption && !next.clear_caption) {
-    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kNever); gate != 0) {
-      return gate;
-    }
-    return formulon::c_api::parts::finish_counted_edit(wb, 0, formulon::EditPasses{0, false});
+    return formulon::c_api::parts::finish_unchanged_edit(wb);
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
       gate != 0) {

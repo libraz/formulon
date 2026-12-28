@@ -240,10 +240,7 @@ extern "C" fm_status_t fm_sheet_update_pivot_grand_totals(fm_workbook_t* wb, std
     return rc;
   }
   if (patch->rows_op == FM_PATCH_OP_KEEP && patch->columns_op == FM_PATCH_OP_KEEP) {
-    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kNever); gate != 0) {
-      return gate;
-    }
-    return formulon::c_api::parts::finish_counted_edit(wb, 0, formulon::EditPasses{0, false});
+    return formulon::c_api::parts::finish_unchanged_edit(wb);
   }
   const bool rows = patch->rows_op == FM_PATCH_OP_SET ? patch->rows != 0 : table->grand_totals_rows();
   const bool columns = patch->columns_op == FM_PATCH_OP_SET ? patch->columns != 0 : table->grand_totals_cols();
@@ -535,10 +532,7 @@ extern "C" fm_status_t fm_sheet_update_pivot_options(fm_workbook_t* wb, std::siz
     }
   }
   if (!changes) {
-    if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kNever); gate != 0) {
-      return gate;
-    }
-    return formulon::c_api::parts::finish_counted_edit(wb, 0, formulon::EditPasses{0, false});
+    return formulon::c_api::parts::finish_unchanged_edit(wb);
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
       gate != 0) {

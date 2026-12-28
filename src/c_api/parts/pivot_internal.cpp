@@ -345,6 +345,13 @@ fm_status_t pivot_table_edit(fm_workbook_t* wb, std::size_t sheet_index, std::si
   return finish_counted_edit(wb, apply(wb, sheet_index, pivot_index), formulon::EditPasses{1, false});
 }
 
+fm_status_t finish_unchanged_edit(fm_workbook_t* wb) {
+  if (fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kNever); gate != 0) {
+    return gate;
+  }
+  return finish_counted_edit(wb, 0, formulon::EditPasses{0, false});
+}
+
 void grow_record_cells(formulon::pivot::PivotCacheRecord& rec, std::size_t field_index) {
   if (rec.cells.size() <= field_index) {
     rec.cells.resize(field_index + 1U, formulon::Value::blank());

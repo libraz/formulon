@@ -179,6 +179,9 @@ fm_status_t pivot_count(const fm_workbook_t* wb, std::size_t sheet_index, std::s
 using TableEdit = fm_status_t (*)(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index);
 fm_status_t pivot_table_edit(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index, TableEdit apply);
 
+// The counted edit of a patch that changes nothing: the gate without a settle, then a finish with no pass.
+fm_status_t finish_unchanged_edit(fm_workbook_t* wb);
+
 // Ensures the record's cell vector has at least `field_index + 1` slots.
 // Newly-added slots are initialised to Blank so existing semantics
 // match the cache reader's behaviour for short rows.
