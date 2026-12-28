@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -124,6 +125,18 @@ fm_status_t entered_formula_syntax(std::string_view formula) {
   return formula_parse_failed(formula, failure, "field=formula");
 }
 
+using CalculatedTables = std::vector<formulon::pivot::PivotTable*>;
+
+using EditResult = formulon::Expected<void, formulon::Error>;
+
+/// A calculated edit's check, `check(ctx, book, host)`.
+using CalculatedCheck = EditResult (*)(void* ctx, const formulon::Workbook& book,
+                                       formulon::pivot::PivotFormulaHost& host);
+
+/// A calculated edit, `edit(ctx, cache, tables, host)`.
+using CalculatedEdit = EditResult (*)(void* ctx, formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
+                                      formulon::pivot::PivotFormulaHost& host);
+
 // Runs one calculated-field / -item model edit on cache `cache_id` and every
 // table drawing from it, formulas compiled and names collated under the
 // workbook's profile. The edit changes the cache, so the tables are left
@@ -131,8 +144,8 @@ fm_status_t entered_formula_syntax(std::string_view formula) {
 // for the edits taking a formula) and the text is malformed as a plain
 // formula too, the failure is the parser's. Pivot names the plain parser
 // cannot read are left to the host, which accepts them.
-template <typename Check>
-fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, Check&& check) {
+fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_id, const char* entered,
+                                  CalculatedCheck check, void* ctx) {
   if (wb == nullptr) {
     return null_argument("wb");
   }
@@ -143,7 +156,7 @@ fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_i
   const formulon::eval::ScopedEvalProfile profile_scope(wb->workbook().excel_profile(),
                                                         wb->workbook().text_index_unit());
   EntryHost host;
-  const auto done = std::forward<Check>(check)(wb->workbook(), host);
+  const EditResult done = check(ctx, wb->workbook(), host);
   if (!done) {
     if (entered != nullptr && host.entry_refused()) {
       if (fm_status_t rc = entered_formula_syntax(entered); rc != 0) {
@@ -155,8 +168,8 @@ fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_i
   return 0;
 }
 
-template <typename Edit>
-fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, Edit&& edit) {
+fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, CalculatedEdit edit,
+                                  void* ctx) {
   formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache_mut(wb, cache_id, &cache); rc != 0) {
     return rc;
@@ -164,8 +177,7 @@ fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, con
   const formulon::eval::ScopedEvalProfile profile_scope(wb->workbook().excel_profile(),
                                                         wb->workbook().text_index_unit());
   EntryHost host;
-  const formulon::Expected<void, formulon::Error> done =
-      std::forward<Edit>(edit)(*cache, cache_tables(wb->workbook(), cache_id), host);
+  const EditResult done = edit(ctx, *cache, cache_tables(wb->workbook(), cache_id), host);
   if (!done) {
     if (entered != nullptr && host.entry_refused()) {
       if (fm_status_t rc = entered_formula_syntax(entered); rc != 0) {
@@ -178,7 +190,26 @@ fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, con
   return 0;
 }
 
-using CalculatedTables = std::vector<formulon::pivot::PivotTable*>;
+template <typename Check>
+EditResult CallCalculatedCheck(void* ctx, const formulon::Workbook& book, formulon::pivot::PivotFormulaHost& host) {
+  return (*static_cast<Check*>(ctx))(book, host);
+}
+
+template <typename Edit>
+EditResult CallCalculatedEdit(void* ctx, formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
+                              formulon::pivot::PivotFormulaHost& host) {
+  return (*static_cast<Edit*>(ctx))(cache, tables, host);
+}
+
+template <typename Check>
+fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, Check&& check) {
+  return check_calculated_edit(wb, cache_id, entered, &CallCalculatedCheck<std::remove_reference_t<Check>>, &check);
+}
+
+template <typename Edit>
+fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, const char* entered, Edit&& edit) {
+  return apply_calculated_edit(wb, cache_id, entered, &CallCalculatedEdit<std::remove_reference_t<Edit>>, &edit);
+}
 
 // `edit_calculated` of an add entering `formula`: `add(cache, tables, host)`
 // returns the new index, which lands in `*out_index` on success.
