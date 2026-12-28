@@ -68,6 +68,33 @@ void EmitColor(std::vector<std::uint8_t>& payload, std::uint32_t argb, const Col
   payload.insert(payload.end(), bytes.begin(), bytes.end());
 }
 
+/// An unset colour as the automatic colour, which reads back unset.
+void EmitColorOrAutomatic(std::vector<std::uint8_t>& payload, std::uint32_t argb, const ColorSpec& spec) {
+  if (spec.kind != ColorSpec::Kind::kNone) {
+    EmitColor(payload, argb, spec);
+    return;
+  }
+  ColorSpec automatic;
+  automatic.kind = ColorSpec::Kind::kAuto;
+  EmitColor(payload, 0U, automatic);
+}
+
+/// A pattern fill's two colours. Excel writes the system foreground / background pair for a fill that names
+/// neither.
+void EmitPatternColors(std::vector<std::uint8_t>& payload, const FillRecord& fill) {
+  if (fill.fg.kind != ColorSpec::Kind::kNone || fill.bg.kind != ColorSpec::Kind::kNone) {
+    EmitColorOrAutomatic(payload, fill.fg_argb, fill.fg);
+    EmitColorOrAutomatic(payload, fill.bg_argb, fill.bg);
+    return;
+  }
+  ColorSpec palette;
+  palette.kind = ColorSpec::Kind::kIndexed;
+  palette.indexed = kBrtColorAutoIndex;
+  EmitColor(payload, 0xFF000000U, palette);
+  palette.indexed = kBrtColorBackgroundIndex;
+  EmitColor(payload, 0xFFFFFFFFU, palette);
+}
+
 void EmitFont(std::vector<std::uint8_t>& out, const FontRecord& font) {
   std::vector<std::uint8_t> payload;
   emit_u16(payload, FontHeightTwips(font.size));
@@ -135,8 +162,7 @@ void EmitFill(std::vector<std::uint8_t>& out, const FillRecord& fill) {
     return;
   }
   emit_u32(payload, fill.pattern <= 18U ? fill.pattern : 0U);
-  EmitColor(payload, fill.fg_argb, fill.fg);
-  EmitColor(payload, fill.bg_argb, fill.bg);
+  EmitPatternColors(payload, fill);
   emit_u32(payload, 0U);  // non-gradient fill
   for (int i = 0; i < 5; ++i) {
     emit_double(payload, 0.0);
@@ -148,7 +174,12 @@ void EmitFill(std::vector<std::uint8_t>& out, const FillRecord& fill) {
 void EmitBorderSide(std::vector<std::uint8_t>& payload, const BorderSide& side) {
   emit_u8(payload, std::min<std::uint8_t>(side.style, 13U));
   emit_u8(payload, 0U);
-  EmitColor(payload, side.color_argb, side.color);
+  if (side.style == 0U && side.color.kind == ColorSpec::Kind::kNone) {
+    // Excel's side without a line: an automatic colour with a zero index and RGB.
+    payload.insert(payload.end(), {0x01U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U});
+    return;
+  }
+  EmitColorOrAutomatic(payload, side.color_argb, side.color);
 }
 
 void EmitBorder(std::vector<std::uint8_t>& out, const BorderRecord& border) {

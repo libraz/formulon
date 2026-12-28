@@ -202,6 +202,53 @@ TEST(XlsbStylesFidelity, GradientBrtFillLayout) {
   EXPECT_EQ(second_position, 0.5);
 }
 
+// An unset fill or border colour is written as Excel writes it, and reads back unset.
+TEST(XlsbStylesFidelity, UnsetFillAndBorderColoursStayUnset) {
+  const std::vector<std::uint8_t> excel_package =
+      test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_parity/globals/bookview_extlst.xlsb");
+  std::string excel_styles;
+  ASSERT_TRUE(test::extract_part(test::span_of(excel_package), "xl/styles.bin", &excel_styles));
+  const std::vector<std::uint8_t> excel(excel_styles.begin(), excel_styles.end());
+  const std::vector<std::uint8_t> ours = write_styles_bin(ParseXlsxStyles()).value();
+  const auto fill_type = static_cast<std::uint16_t>(XlsbRecordType::BrtFill);
+  const auto border_type = static_cast<std::uint16_t>(XlsbRecordType::BrtBorder);
+  ASSERT_GE(Payloads(excel, fill_type).size(), 2U);
+  EXPECT_EQ(Payloads(ours, fill_type)[0], Payloads(excel, fill_type)[0]);
+  EXPECT_EQ(Payloads(ours, fill_type)[1], Payloads(excel, fill_type)[1]);
+  ASSERT_GE(Payloads(excel, border_type).size(), 1U);
+  EXPECT_EQ(Payloads(ours, border_type)[0], Payloads(excel, border_type)[0]);
+
+  const std::string xml =
+      R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>)"
+      R"(<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">)"
+      R"(<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>)"
+      R"(<fills count="4"><fill><patternFill patternType="none"/></fill>)"
+      R"(<fill><patternFill patternType="gray125"/></fill>)"
+      R"(<fill><patternFill patternType="solid"><fgColor theme="4"/></patternFill></fill>)"
+      R"(<fill><patternFill patternType="darkGray"><bgColor rgb="FF00FF00"/></patternFill></fill></fills>)"
+      R"(<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>)"
+      R"(<border><left style="thin"/><right/><top/><bottom style="thin"><color theme="1"/></bottom><diagonal/></border>)"
+      R"(</borders>)"
+      R"(<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>)"
+      R"(<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>)"
+      R"(</styleSheet>)";
+  auto source = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
+  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message;
+  auto back = read_styles_bin(SpanOf(write_styles_bin(source.value()).value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_EQ(back.value().fills.size(), 4U);
+  for (std::size_t i = 0; i < 4U; ++i) {
+    ExpectSameColor(source.value().fills[i].fg, back.value().fills[i].fg, "fill fg " + std::to_string(i));
+    ExpectSameColor(source.value().fills[i].bg, back.value().fills[i].bg, "fill bg " + std::to_string(i));
+  }
+  ASSERT_EQ(back.value().borders.size(), 2U);
+  const BorderRecord& border = back.value().borders[1];
+  EXPECT_EQ(border.left.style, 1U);
+  EXPECT_EQ(border.left.color.kind, ColorSpec::Kind::kNone);
+  EXPECT_EQ(border.bottom.color.kind, ColorSpec::Kind::kTheme);
+  EXPECT_EQ(border.bottom.color.theme, 1U);
+}
+
 /// The property types of a BrtDXF payload, in order.
 std::vector<std::uint16_t> PropTypes(const std::vector<std::uint8_t>& dxf) {
   std::vector<std::uint16_t> types;

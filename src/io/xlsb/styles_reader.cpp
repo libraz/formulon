@@ -69,11 +69,6 @@ namespace {
 // dropped rather than misattributed.
 enum class XfTarget { kNone, kCellStyleXfs, kCellXfs };
 
-/// The `<bgColor>` half of the absent-`<color>` idiom (`kBrtColorAutoIndex`
-/// paired with the automatic `XColorType`): a fill that specifies neither
-/// colour carries the system-foreground / system-background pair.
-constexpr std::uint8_t kBackgroundPaletteIndex = 0x41U;
-
 /// Decodes an 8-byte `BrtColor` into the shared `(argb, ColorSpec)` pair.
 ///
 /// `XColorType` (bits 1..7 of the flags byte) selects how the entry is to
@@ -309,7 +304,7 @@ Expected<void, Error> DecodeFill(ByteSpan payload, StylesTable& table) {
     // `<fgColor>` / `<bgColor>` for it. A fill the user did colour keeps
     // its own foreground, so the pair is unambiguous.
     if (rec.fg.kind == ColorSpec::Kind::kIndexed && rec.fg.indexed == kBrtColorAutoIndex &&
-        rec.bg.kind == ColorSpec::Kind::kIndexed && rec.bg.indexed == kBackgroundPaletteIndex) {
+        rec.bg.kind == ColorSpec::Kind::kIndexed && rec.bg.indexed == kBrtColorBackgroundIndex) {
       rec.fg = ColorSpec{};
       rec.bg = ColorSpec{};
       rec.fg_argb = 0U;

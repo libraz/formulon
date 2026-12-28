@@ -24,6 +24,9 @@ inline constexpr std::uint8_t kBrtColorTypeRgb = 2;
 inline constexpr std::uint8_t kBrtColorTypeTheme = 3;
 /// The system palette slot Excel writes beside an automatic colour.
 inline constexpr std::uint8_t kBrtColorAutoIndex = 0x40U;
+/// The system-background slot Excel pairs with `kBrtColorAutoIndex` in a
+/// fill that specifies neither colour.
+inline constexpr std::uint8_t kBrtColorBackgroundIndex = 0x41U;
 /// The index byte Excel writes beside a literal RGB colour.
 inline constexpr std::uint8_t kBrtColorRgbIndex = 0xFFU;
 /// Scales a tint to its stored i16 fraction, truncated toward zero as Excel
