@@ -36,11 +36,15 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/strings.h"
+#include "utils/utf8_length.h"
 #include "value.h"
 
 namespace formulon {
 namespace eval {
 namespace {
+
+// The longest text an element limited by `to_limited_picked_element` may hold.
+constexpr std::uint32_t kPickedTextUnits = 255U;
 
 // The broadcast cell as an element of the result array, a blank as the number 0, or #N/A where the view has no cell.
 Value picked_or_na(const Value* cell) {
@@ -403,7 +407,7 @@ Value replace_array_errors(const parser::AstNode& call, const Value& primary, bo
           buf[i] = cell->to_picked_element();
         } else {
           const Value* pick = broadcast_cell(fv, r, c);
-          buf[i] = picked_or_na(pick);
+          buf[i] = pick == nullptr ? Value::error(ErrorCode::NA) : to_limited_picked_element(*pick);
         }
       }
     }
@@ -426,6 +430,13 @@ Value eval_error_handler_lazy(const parser::AstNode& call, bool na_only, Arena& 
 }
 
 }  // namespace
+
+Value to_limited_picked_element(const Value& cell) {
+  if (cell.is_text() && utf16_units_in(cell.as_text()) > kPickedTextUnits) {
+    return Value::error(ErrorCode::Value);
+  }
+  return cell.to_picked_element();
+}
 
 // IFERROR(value, fallback) - returns `value` unchanged unless it is any
 // error, in which case `fallback` is evaluated and returned. The fallback

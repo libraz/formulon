@@ -39,6 +39,12 @@ Value eval_and_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
                     const EvalContext& ctx);
 Value eval_or_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx);
 
+/// `cell` as `Value::to_picked_element` gives it, but a text longer than 255
+/// UTF-16 units is #VALUE!: the elements an array-index CHOOSE picks and the
+/// fallback elements IFERROR / IFNA put into an array. IF, IFS and SWITCH have
+/// no such limit.
+Value to_limited_picked_element(const Value& cell);
+
 /// The branch a branching special form (IF / CHOOSE / IFS / SWITCH) selects for a scalar
 /// subject, without evaluating it. The value path evaluates the picked
 /// argument and the reference path resolves it as a rectangle, so both

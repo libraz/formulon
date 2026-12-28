@@ -490,6 +490,31 @@ TEST(BuiltinsBlankSymmetry, IfIferrorIfnaAllPreserveBlank) {
   EXPECT_TRUE(ifna_blank.as_boolean());
 }
 
+// Over an array first argument the fallback text is limited to 255 UTF-16
+// units; a scalar first argument and IF take any length.
+TEST(BuiltinsIfna, ArrayFallbackRefusesATextPast255Units) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_text(0, 0, std::string(256U, 'a'));
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=LEN(INDEX(IFERROR(CHOOSE({1,2},\"b\",1/0),REPT(\"a\",255)),2))", 255.0},
+      {"=ERROR.TYPE(INDEX(IFERROR(CHOOSE({1,2},\"b\",1/0),REPT(\"a\",256)),2))", 3.0},
+      {"=ERROR.TYPE(INDEX(IFERROR(CHOOSE({1,2},\"b\",1/0),A1),2))", 3.0},
+      {"=LEN(INDEX(IFNA(CHOOSE({1,2},\"b\",#N/A),REPT(\"a\",255)),2))", 255.0},
+      {"=ERROR.TYPE(INDEX(IFNA(CHOOSE({1,2},\"b\",#N/A),REPT(\"a\",256)),2))", 3.0},
+      {"=ERROR.TYPE(INDEX(IFNA(CHOOSE({1,2},\"b\",#N/A),A1),2))", 3.0},
+      {"=LEN(IFERROR(1/0,REPT(\"a\",256)))", 256.0},
+      {"=LEN(INDEX(IF({TRUE,FALSE},\"b\",A1),2))", 256.0},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << c.formula << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+}
+
 TEST(BuiltinsIfna, ThreeArgsIsArityViolation) {
   const Value v = EvalSource("=IFNA(1,2,3)");
   ASSERT_TRUE(v.is_error());

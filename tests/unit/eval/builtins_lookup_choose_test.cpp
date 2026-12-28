@@ -357,7 +357,7 @@ TEST(BuiltinsAreas, ASelectorErrorIsTheResult) {
   EXPECT_EQ(beyond.as_error(), ErrorCode::Value);
 }
 
-TEST(BuiltinsChoose, ArraySelectorRefusesAComputedTextPast255Characters) {
+TEST(BuiltinsChoose, ArraySelectorRefusesATextPast255Units) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_text(0, 0, std::string(256U, 'a'));
   const struct {
@@ -368,15 +368,50 @@ TEST(BuiltinsChoose, ArraySelectorRefusesAComputedTextPast255Characters) {
       {"=ERROR.TYPE(INDEX(CHOOSE({1,2},\"b\",REPT(\"a\",256)),2))", 3.0},
       {"=LEN(INDEX(CHOOSE({1,2},\"b\",REPT(\"a\",256)),1))", 1.0},
       {"=LEN(ARRAYTOTEXT(CHOOSE({1,2},\"b\",REPT(\"a\",32767))))", 10.0},
-      // A scalar index and a text read from a cell are not limited.
+      // A scalar index does not limit the text.
       {"=LEN(CHOOSE(2,\"b\",REPT(\"a\",256)))", 256.0},
-      {"=LEN(INDEX(CHOOSE({1,2},\"b\",A1),2))", 256.0},
+      {"=ERROR.TYPE(INDEX(CHOOSE({1,2},\"b\",A1),2))", 3.0},
+      {"=ERROR.TYPE(INDEX(CHOOSE({1,2},\"b\",A1:A2),1,2))", 3.0},
+      {"=ERROR.TYPE(INDEX(CHOOSE({2},\"b\",A1),1))", 3.0},
   };
   for (const auto& c : cases) {
     const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
     ASSERT_TRUE(v.is_number()) << c.formula << ": " << v.debug_to_string();
     EXPECT_EQ(v.as_number(), c.expected) << c.formula;
   }
+}
+
+// Each element is limited on its own, in UTF-16 units.
+TEST(BuiltinsChoose, ArraySelectorLimitsEachPickedCell) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  std::string emoji;
+  for (int i = 0; i < 127; ++i) {
+    emoji += "\xF0\x9F\x98\x80";
+  }
+  sheet.set_cell_text(0, 0, std::string(255U, 'a'));
+  sheet.set_cell_text(1, 0, std::string(256U, 'a'));
+  sheet.set_cell_text(2, 0, emoji);
+  sheet.set_cell_text(3, 0, emoji + "\xF0\x9F\x98\x80");
+  sheet.set_cell_value(0, 1, Value::number(1.0));
+  sheet.set_cell_value(0, 2, Value::number(2.0));
+  const Value v = EvalSourceIn("=CHOOSE({1,2},\"b\",A1:A4)", wb, sheet);
+  ASSERT_TRUE(v.is_array()) << v.debug_to_string();
+  ASSERT_EQ(v.as_array_rows(), 4U);
+  ASSERT_EQ(v.as_array_cols(), 2U);
+  for (const std::size_t kept : {1U, 5U}) {
+    EXPECT_TRUE(v.as_array_cells()[kept].is_text()) << kept;
+  }
+  for (const std::size_t refused : {3U, 7U}) {
+    ASSERT_TRUE(v.as_array_cells()[refused].is_error()) << refused;
+    EXPECT_EQ(v.as_array_cells()[refused].as_error(), ErrorCode::Value) << refused;
+  }
+  const Value found = EvalSourceIn("=ERROR.TYPE(VLOOKUP(\"b\",CHOOSE({1,2},\"b\",A2),2,FALSE))", wb, sheet);
+  ASSERT_TRUE(found.is_number()) << found.debug_to_string();
+  EXPECT_EQ(found.as_number(), 3.0);
+  const Value range_index = EvalSourceIn("=ERROR.TYPE(INDEX(CHOOSE(B1:C1,\"b\",A2),2))", wb, sheet);
+  ASSERT_TRUE(range_index.is_number()) << range_index.debug_to_string();
+  EXPECT_EQ(range_index.as_number(), 3.0);
 }
 
 }  // namespace
