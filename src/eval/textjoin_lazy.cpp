@@ -17,6 +17,7 @@
 #include "eval/scalar_args.h"
 #include "eval/tail_array.h"
 #include "parser/ast.h"
+#include "sheet.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/text_ops.h"
@@ -148,6 +149,13 @@ bool flatten_tail_array(const TailArray& ta, TextRuns* out, Value* out_err) {
   return true;
 }
 
+// Whether `node` is a written reference spanning a whole column or row.
+bool spans_whole_axis(const parser::AstNode& node, const EvalContext& ctx) {
+  std::uint32_t rows = 0;
+  std::uint32_t cols = 0;
+  return static_reference_shape(node, ctx, &rows, &cols) && (rows == Sheet::kMaxRows || cols == Sheet::kMaxCols);
+}
+
 // Flattens `node` (scalar, range, or array) into `out`, appending each
 // cell's text projection in row-major order. Mirrors the range-flattening
 // the generic `accepts_ranges` dispatcher performs for an ordinary
@@ -157,8 +165,8 @@ bool flatten_tail_array(const TailArray& ta, TextRuns* out, Value* out_err) {
 // `delimiter` — see the header comment).
 bool flatten_text_arg(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                       const EvalContext& ctx, TextRuns* out, Value* out_err) {
-  // An operator over a whole column / row is joined at its declared size, the
-  // way SUMPRODUCT reads it: `A:A&""` keeps every row past the used range.
+  // A whole column / row, a reference a call returns and an operator over one are joined at their declared size, the
+  // way SUMPRODUCT reads them: `A:A&""` keeps every row past the used range, and an empty `Z:Z` is all empty texts.
   const parser::AstNode& target = node;
   const parser::NodeKind k = target.kind();
   // A multi-area reference is refused, a union of one area with itself included.
@@ -167,7 +175,7 @@ bool flatten_text_arg(const parser::AstNode& node, Arena& arena, const FunctionR
     return false;
   }
   if (k == parser::NodeKind::BinaryOp || k == parser::NodeKind::UnaryOp || k == parser::NodeKind::NameRef ||
-      k == parser::NodeKind::ExternalRef) {
+      k == parser::NodeKind::ExternalRef || is_returned_reference(target, ctx) || spans_whole_axis(target, ctx)) {
     const Shaped shaped = eval_node_shaped(target, arena, registry, ctx);
     if (shaped.tail_array != nullptr) {
       return flatten_tail_array(*shaped.tail_array, out, out_err);
@@ -200,17 +208,6 @@ bool flatten_text_arg(const parser::AstNode& node, Arena& arena, const FunctionR
   for (std::size_t i = 0; i < n; ++i) {
     if (!push_cell(arr->cells[i], out, out_err)) {
       return false;
-    }
-  }
-  // A whole-axis reference walks only its populated head; the blank cells past
-  // it still take a delimiter each.
-  std::uint32_t rows = 0;
-  std::uint32_t cols = 0;
-  if (static_reference_shape(node, ctx, &rows, &cols)) {
-    const std::uint64_t declared = static_cast<std::uint64_t>(rows) * cols;
-    if (declared > n) {
-      out->texts.emplace_back();
-      out->close_single(declared - n);
     }
   }
   return true;

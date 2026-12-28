@@ -203,6 +203,14 @@ TEST_F(WholeAxisNames, TextJoinCountsWholeColumnBlanks) {
     ASSERT_TRUE(v.is_text()) << formula << " -> " << v.debug_to_string();
   }
   EXPECT_EQ(Adhoc("=TEXTJOIN(\",\",TRUE,L!A:A)").as_text(), "k1,k2,k3,k5");
+  // A column a call returns joins as the written one, and an empty column is all empty texts.
+  EXPECT_EQ(Adhoc("=TEXTJOIN(\",\",TRUE,INDIRECT(\"L!A:A\"))").as_text(), "k1,k2,k3,k5");
+  ExpectError("=TEXTJOIN(\",\",FALSE,INDIRECT(\"L!A:A\"))", ErrorCode::Calc);
+  for (const char* formula : {"=TEXTJOIN(\",\",TRUE,L!Z:Z)", "=TEXTJOIN(\",\",TRUE,INDIRECT(\"L!Z:Z\"))"}) {
+    const Value v = Adhoc(formula);
+    ASSERT_TRUE(v.is_text()) << formula << " -> " << v.debug_to_string();
+    EXPECT_EQ(v.as_text(), "") << formula;
+  }
   EXPECT_EQ(Adhoc("=CONCAT(L!A:A)").as_text(), "k1k2k3k5");
 }
 
