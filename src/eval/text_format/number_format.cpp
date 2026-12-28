@@ -144,7 +144,15 @@ bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
   if (!parsed.spelling_valid || parsed.sections.size() > 4U) {
     return false;
   }
+  // A decimal comma beside `@` refuses the format.
+  const bool comma_decimal =
+      dialect == FormatDialect::kLocalized && locale_facts(eval::current_eval_profile()).decimal_separator == ',';
   for (std::size_t i = 0; i < parsed.sections.size(); ++i) {
+    if (comma_decimal && parsed.sections[i].is_text &&
+        std::any_of(parsed.sections[i].tokens.begin(), parsed.sections[i].tokens.end(),
+                    [](const Token& tk) { return tk.kind == Tok::Point; })) {
+      return false;
+    }
     const Section& section = parsed.sections[i];
     if (section.has_invalid_bracket || section.mixes_date_and_digits ||
         (section.has_wide_fill && dialect == FormatDialect::kLocalized) ||

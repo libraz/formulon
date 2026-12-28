@@ -187,10 +187,22 @@ TEST(FormatLocalizeRender, TextSectionKeepsTheSeparatorsAsTyped) {
   };
   for (const char* fmt : {"@, -", "@. -", "0;0;0;@,"}) {
     const std::string expected = fmt[0] == '0' ? "abc," : "abc" + std::string(fmt + 1);
-    for (const ExcelProfile profile : {kDe, kFr, mac_365_en_us_profile()}) {
-      EXPECT_EQ(render(fmt, profile, FormatDialect::kLocalized), expected) << fmt;
-    }
+    EXPECT_EQ(render(fmt, mac_365_en_us_profile(), FormatDialect::kLocalized), expected) << fmt;
     EXPECT_EQ(render(fmt, kDe, FormatDialect::kStored), expected) << fmt;
+  }
+  EXPECT_EQ(render("@. -", kDe, FormatDialect::kLocalized), "abc. -");
+}
+
+TEST(FormatLocalizeRender, ADecimalCommaBesideTheTextPlaceholderRefusesTheFormat) {
+  for (const ExcelProfile profile : {kDe, kFr}) {
+    const eval::ScopedEvalProfile scope(profile);
+    for (const char* fmt : {"@, x", "0;0;0;@,"}) {
+      std::string out;
+      EXPECT_EQ(apply_text_format("abc", fmt, out, FormatDialect::kLocalized), FormatStatus::kValueError) << fmt;
+    }
+    std::string quoted;
+    EXPECT_EQ(apply_text_format("abc", "@\", x\"", quoted, FormatDialect::kLocalized), FormatStatus::kOk);
+    EXPECT_EQ(quoted, "abc, x");
   }
 }
 
