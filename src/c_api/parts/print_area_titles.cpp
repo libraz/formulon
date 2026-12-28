@@ -29,6 +29,7 @@
 
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_column_span;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_row_span;
 using formulon::c_api::parts::check_sheet;
@@ -140,6 +141,14 @@ extern "C" fm_status_t fm_sheet_set_print_titles(fm_workbook_t* wb, size_t sheet
   }
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
+  }
+  if (titles != nullptr) {
+    if (auto rc = check_flag(titles->has_rows, "titles.has_rows"); rc != 0) {
+      return rc;
+    }
+    if (auto rc = check_flag(titles->has_columns, "titles.has_columns"); rc != 0) {
+      return rc;
+    }
   }
   const bool has_rows = titles != nullptr && titles->has_rows != 0;
   const bool has_cols = titles != nullptr && titles->has_columns != 0;

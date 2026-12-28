@@ -2090,3 +2090,90 @@ TEST(FormulonCApiSheetLayout, ViewPatchRejectsAFreezePastTheGrid) {
   EXPECT_EQ(ReadView(wb).freeze_cols, 0U);
   EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, nullptr), FM_STATUS_BINDING_NULL_POINTER);
 }
+
+TEST(FormulonCApiSheetLayout, ViewDisplayFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  using Patch = fm_sheet_view_patch_t;
+  using Info = fm_sheet_view_info_t;
+  struct Flag {
+    fm_patch_op_t Patch::*op;
+    int32_t Patch::*value;
+    int32_t Info::*reported;
+  };
+  const Flag flags[] = {
+      {&Patch::show_grid_lines_op, &Patch::show_grid_lines, &Info::show_grid_lines},
+      {&Patch::show_row_column_headers_op, &Patch::show_row_column_headers, &Info::show_row_column_headers},
+      {&Patch::show_zeros_op, &Patch::show_zeros, &Info::show_zeros},
+      {&Patch::right_to_left_op, &Patch::right_to_left, &Info::right_to_left},
+      {&Patch::tab_selected_op, &Patch::tab_selected, &Info::tab_selected},
+      {&Patch::show_formulas_op, &Patch::show_formulas, &Info::show_formulas},
+      {&Patch::show_outline_symbols_op, &Patch::show_outline_symbols, &Info::show_outline_symbols},
+  };
+  for (const Flag& flag : flags) {
+    const int32_t before = ViewOf(wb.handle, 0).*flag.reported;
+    EXPECT_EQ(SetViewFlag(wb.handle, 0, flag.op, flag.value, 2), kInvalidArgument);
+    EXPECT_EQ(ViewOf(wb.handle, 0).*flag.reported, before);
+    EXPECT_EQ(SetViewFlag(wb.handle, 0, flag.op, flag.value, 1), 0) << fm_get_last_error_message();
+    EXPECT_EQ(ViewOf(wb.handle, 0).*flag.reported, 1);
+  }
+
+  // A kept flag is not read.
+  Patch kept = FM_STRUCT_INIT(Patch);
+  for (const Flag& flag : flags) {
+    kept.*flag.value = 7;
+  }
+  EXPECT_EQ(fm_sheet_update_view(wb.handle, 0, &kept), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiSheetLayout, FormatDefaultsFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_sheet_format_defaults_patch_t patch = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  fm_sheet_format_defaults_t read = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
+  fm_sheet_format_defaults_t before = FM_STRUCT_INIT(fm_sheet_format_defaults_t);
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &before), 0);
+  patch.custom_height_op = FM_PATCH_OP_SET;
+  patch.custom_height = 2;
+  EXPECT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &patch), kInvalidArgument);
+  patch.custom_height_op = FM_PATCH_OP_KEEP;
+  patch.zero_height_op = FM_PATCH_OP_SET;
+  patch.zero_height = 2;
+  EXPECT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &patch), kInvalidArgument);
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &read), 0);
+  EXPECT_EQ(read.custom_height, before.custom_height);
+  EXPECT_EQ(read.zero_height, before.zero_height);
+
+  patch.custom_height_op = FM_PATCH_OP_SET;
+  patch.custom_height = 1;
+  patch.zero_height = 1;
+  ASSERT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &patch), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_get_format_defaults(wb.handle, 0, &read), 0);
+  EXPECT_EQ(read.custom_height, 1);
+  EXPECT_EQ(read.zero_height, 1);
+
+  fm_sheet_format_defaults_patch_t kept = FM_STRUCT_INIT(fm_sheet_format_defaults_patch_t);
+  kept.custom_height = 7;
+  kept.zero_height = 7;
+  EXPECT_EQ(fm_sheet_update_format_defaults(wb.handle, 0, &kept), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiSheetLayout, HiddenAndCollapsedOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  EXPECT_EQ(fm_sheet_set_column_hidden(wb.handle, 0, 1U, 1U, 2), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_set_column_collapsed(wb.handle, 0, 1U, 1U, 2), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_set_row_hidden(wb.handle, 0, 1U, 1U, 2), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_set_row_collapsed(wb.handle, 0, 1U, 1U, 2), kInvalidArgument);
+  size_t columns = 1;
+  size_t rows = 1;
+  ASSERT_EQ(fm_sheet_get_column_layout_count(wb.handle, 0, &columns), 0);
+  ASSERT_EQ(fm_sheet_get_row_layout_count(wb.handle, 0, &rows), 0);
+  EXPECT_EQ(columns, 0U);
+  EXPECT_EQ(rows, 0U);
+
+  EXPECT_EQ(fm_sheet_set_column_hidden(wb.handle, 0, 1U, 1U, 1), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_set_column_collapsed(wb.handle, 0, 1U, 1U, 1), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_set_row_hidden(wb.handle, 0, 1U, 1U, 1), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_set_row_collapsed(wb.handle, 0, 1U, 1U, 1), 0) << fm_get_last_error_message();
+}

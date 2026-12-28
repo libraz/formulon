@@ -6794,13 +6794,13 @@ typedef struct {
  *         and `fm_pagination_get_print_titles` report them. */
 typedef struct {
   uint32_t struct_size;
-  /** 1 when rows repeat; 0 means no rows repeat. */
+  /** `1` when rows repeat, else `0`. */
   int32_t has_rows;
   /** 0-based index of the first repeated row; meaningful only when `has_rows` is 1. */
   uint32_t first_row;
   /** 0-based index of the last repeated row, inclusive; meaningful only when `has_rows` is 1. */
   uint32_t last_row;
-  /** 1 when columns repeat; 0 means no columns repeat. */
+  /** `1` when columns repeat, else `0`. */
   int32_t has_columns;
   /** 0-based index of the first repeated column; meaningful only when `has_columns` is 1. */
   uint32_t first_col;
@@ -7116,9 +7116,9 @@ FM_API fm_status_t fm_sheet_get_print_area(const fm_workbook_t* wb, size_t sheet
 
 /**
  * @brief Writes the sheet-scoped `_xlnm.Print_Titles` defined name from the
- *        axes of `titles` whose `has_*` flag is non-zero.
+ *        axes of `titles` whose `has_*` flag is `1`.
  *
- * `titles == NULL`, or both flags zero, removes the defined name. The stored
+ * `titles == NULL`, or both flags `0`, removes the defined name. The stored
  * formula lists rows before columns and anchors every endpoint, matching
  * Excel (`Sheet1!$1:$2,Sheet1!$A:$A`).
  *
@@ -7127,7 +7127,8 @@ FM_API fm_status_t fm_sheet_get_print_area(const fm_workbook_t* wb, size_t sheet
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when a flagged span is inverted or outside the grid.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when a flag is not 0 or 1, or a flagged span is inverted or outside
+ *           the grid.
  */
 FM_API fm_status_t fm_sheet_set_print_titles(fm_workbook_t* wb, size_t sheet_index, const fm_print_titles_t* titles);
 
@@ -7254,7 +7255,7 @@ typedef enum { FM_PAGE_ORIENTATION_PORTRAIT = 0, FM_PAGE_ORIENTATION_LANDSCAPE =
  * @brief The `<pageSetup>` settings in force (`fm_sheet_get_page_setup`).
  *
  * Every value field carries the effective value, and its `has_`
- * companion is non-zero when the attribute is stated in the XML, so a caller
+ * companion is `1` when the attribute is stated in the XML, so a caller
  * can tell an explicit setting from an inherited default.
  */
 typedef struct {
@@ -7326,7 +7327,7 @@ typedef struct {
   uint32_t fit_to_height;
   /** Operation on `fit_to_page`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t fit_to_page_op;
-  /** Non-zero selects the fit-to-page mode, stored on `<sheetPr><pageSetUpPr>`. */
+  /** Whether the fit-to-page mode, stored on `<sheetPr><pageSetUpPr>`, is selected, `0` or `1`. */
   int32_t fit_to_page;
 } fm_page_setup_patch_t;
 
@@ -7418,24 +7419,24 @@ typedef struct {
 
 /** @brief Partial `<printOptions>` update (`fm_sheet_update_print_options`),
  *         following the header's patch rules (Patches, above). A `SET` flag
- *         is 0 or non-zero; no field can be cleared. */
+ *         is `0` or `1`; no field can be cleared. */
 typedef struct {
   uint32_t struct_size;
   /** Operation on `grid_lines`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t grid_lines_op;
-  /** Non-zero prints the cell gridlines. */
+  /** Whether the cell gridlines print, `0` or `1`. */
   int32_t grid_lines;
   /** Operation on `headings`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t headings_op;
-  /** Non-zero prints the row and column headings. */
+  /** Whether the row and column headings print, `0` or `1`. */
   int32_t headings;
   /** Operation on `horizontal_centered`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t horizontal_centered_op;
-  /** Non-zero centers the print area horizontally on the page. */
+  /** Whether the print area is centered horizontally on the page, `0` or `1`. */
   int32_t horizontal_centered;
   /** Operation on `vertical_centered`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t vertical_centered_op;
-  /** Non-zero centers the print area vertically on the page. */
+  /** Whether the print area is centered vertically on the page, `0` or `1`. */
   int32_t vertical_centered;
 } fm_print_options_patch_t;
 
@@ -7522,19 +7523,19 @@ typedef struct {
   const char* first_footer;
   /** Operation on `different_odd_even`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t different_odd_even_op;
-  /** Non-zero uses different headers and footers for odd and even pages. */
+  /** Whether odd and even pages use different headers and footers, `0` or `1`. */
   int32_t different_odd_even;
   /** Operation on `different_first`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t different_first_op;
-  /** Non-zero gives the first page its own header and footer. */
+  /** Whether the first page has its own header and footer, `0` or `1`. */
   int32_t different_first;
   /** Operation on `scale_with_doc`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t scale_with_doc_op;
-  /** Non-zero scales the header and footer with the document's print scale. */
+  /** Whether the header and footer scale with the document's print scale, `0` or `1`. */
   int32_t scale_with_doc;
   /** Operation on `align_with_margins`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t align_with_margins_op;
-  /** Non-zero aligns the header and footer with the page margins. */
+  /** Whether the header and footer align with the page margins, `0` or `1`. */
   int32_t align_with_margins;
 } fm_header_footer_patch_t;
 
@@ -7551,8 +7552,8 @@ typedef struct {
  * included, is accepted and leaves the part as it is.
  *
  * A `SET` `fit_to_page` sets or clears `<sheetPr><pageSetUpPr fitToPage>`
- * without disturbing any other `<sheetPr>` content: a non-zero value creates
- * `<sheetPr>` and `<pageSetUpPr>` when absent, and zero removes the
+ * without disturbing any other `<sheetPr>` content: `1` creates
+ * `<sheetPr>` and `<pageSetUpPr>` when absent, and `0` removes the
  * `fitToPage` attribute but keeps both elements and everything else they
  * carry (`tabColor`, `codeName`, `<outlinePr>`, ...). `fitToPage` alone does
  * not scale anything: it selects the fit-to-page mode, and
@@ -7563,8 +7564,9 @@ typedef struct {
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field other than
- *           `orientation`, a `SET` `orientation` names no `fm_page_orientation_t`, or a `SET`
- *           `scale_pct` is outside [10, 400] and not the value the page setup reports.
+ *           `orientation`, a `SET` `orientation` names no `fm_page_orientation_t`, a `SET`
+ *           `scale_pct` is outside [10, 400] and not the value the page setup reports, or a
+ *           flag is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t sheet_index,
                                               const fm_page_setup_patch_t* patch);
@@ -7589,7 +7591,7 @@ FM_API fm_status_t fm_sheet_update_page_margins(fm_workbook_t* wb, size_t sheet_
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`, or a flag is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_update_print_options(fm_workbook_t* wb, size_t sheet_index,
                                                  const fm_print_options_patch_t* patch);
@@ -7606,7 +7608,7 @@ FM_API fm_status_t fm_sheet_update_print_options(fm_workbook_t* wb, size_t sheet
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`, or a `SET` section is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits one of the four
- *           flags, or a `SET` section is longer than 255 UTF-16 units
+ *           flags, a flag is not 0 or 1, or a `SET` section is longer than 255 UTF-16 units
  *           and differs from the held text;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a `SET` section is not valid UTF-8.
  */
@@ -12528,24 +12530,24 @@ typedef struct {
   uint32_t freeze_cols;
   /** Operation on `show_grid_lines`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t show_grid_lines_op;
-  /** Non-zero shows the cell gridlines. */
+  /** Whether the cell gridlines show, `0` or `1`. */
   int32_t show_grid_lines;
   /** Operation on `show_row_column_headers`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t show_row_column_headers_op;
-  /** Non-zero shows the row and column headers. */
+  /** Whether the row and column headers show, `0` or `1`. */
   int32_t show_row_column_headers;
   /** Operation on `show_zeros`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t show_zeros_op;
-  /** Non-zero shows zero values. */
+  /** Whether zero values show, `0` or `1`. */
   int32_t show_zeros;
   /** Operation on `right_to_left`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t right_to_left_op;
-  /** Non-zero lays the sheet out right to left. */
+  /** Whether the sheet is laid out right to left, `0` or `1`. */
   int32_t right_to_left;
   /** Operation on `tab_selected`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t tab_selected_op;
-  /** Non-zero selects the sheet's tab; plain metadata that does not by itself make the sheet active; setting it on
-   *  more than one sheet affects only what a host reproduces as the active tab. */
+  /** Whether the sheet's tab is selected, `0` or `1`; plain metadata that does not by itself make the sheet active;
+   *  setting it on more than one sheet affects only what a host reproduces as the active tab. */
   int32_t tab_selected;
   /** Operation on `view_mode`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t view_mode_op;
@@ -12579,11 +12581,11 @@ typedef struct {
   double split_y_twips;
   /** Operation on `show_formulas`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t show_formulas_op;
-  /** Non-zero shows the formula text instead of the value. */
+  /** Whether the formula text shows instead of the value, `0` or `1`. */
   int32_t show_formulas;
   /** Operation on `show_outline_symbols`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t show_outline_symbols_op;
-  /** Non-zero shows the outline gutter's group symbols. */
+  /** Whether the outline gutter's group symbols show, `0` or `1`. */
   int32_t show_outline_symbols;
 } fm_sheet_view_patch_t;
 
@@ -12717,9 +12719,10 @@ FM_API fm_status_t fm_sheet_get_view(const fm_workbook_t* wb, size_t sheet_index
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, any op is `CLEAR`, a `SET`
- *           value is outside the domain its field states, a non-zero freeze and a non-zero
- *           split are set together, the pane origin does not fit the view's panes, the sheet is
- *           neither a worksheet nor a chartsheet, or the sheet is a chartsheet and the patch sets
+ *           value is outside the domain its field states (a flag that is not 0 or 1 included),
+ *           a non-zero freeze and a non-zero split are set together, the pane origin does not fit
+ *           the view's panes, the sheet is neither a worksheet nor a chartsheet, or the sheet is a
+ *           chartsheet and the patch sets
  *           a field other than `zoom_pct` and `tab_selected` to a value other than the one
  *           `fm_sheet_get_view` reports.
  *         Nothing is written on failure.
@@ -13446,7 +13449,8 @@ FM_API fm_status_t fm_sheet_reset_column_width(fm_workbook_t* wb, size_t sheet_i
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, or `last` is past the last column (16383).
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, `last` is past the last column (16383), or
+ *           `hidden` is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_set_column_hidden(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
                                               int32_t hidden);
@@ -13475,7 +13479,8 @@ FM_API fm_status_t fm_sheet_set_column_outline(fm_workbook_t* wb, size_t sheet_i
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, or `last` is past the last column (16383).
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, `last` is past the last column (16383), or
+ *           `collapsed` is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_set_column_collapsed(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
                                                  int32_t collapsed);
@@ -13555,7 +13560,8 @@ FM_API fm_status_t fm_sheet_set_row_auto_height(fm_workbook_t* wb, size_t sheet_
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, or `last` is past the last row (1048575).
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, `last` is past the last row (1048575), or
+ *           `hidden` is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_set_row_hidden(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
                                            int32_t hidden);
@@ -13582,7 +13588,8 @@ FM_API fm_status_t fm_sheet_set_row_outline(fm_workbook_t* wb, size_t sheet_inde
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, or `last` is past the last row (1048575).
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `last < first`, `last` is past the last row (1048575), or
+ *           `collapsed` is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_set_row_collapsed(fm_workbook_t* wb, size_t sheet_index, uint32_t first, uint32_t last,
                                               int32_t collapsed);
@@ -13818,7 +13825,7 @@ FM_API fm_status_t fm_sheet_reset_row_height(fm_workbook_t* wb, size_t sheet_ind
 /**
  * @brief Sheet default column / row metrics (`<sheetFormatPr>`).
  *
- * Each stored default is meaningful only when its `has_*` flag is non-zero,
+ * Each stored default is meaningful only when its `has_*` flag is `1`,
  * since an absent attribute and an explicit `0` are different states. A sheet
  * loaded from a file Excel itself refuses can read a width or base above 255;
  * `fm_sheet_update_format_defaults` refuses such a value, and an `.xlsb` save
@@ -13896,12 +13903,12 @@ typedef struct {
   double base_column_width_chars;
   /** Operation on `custom_height`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t custom_height_op;
-  /** Non-zero marks the default row height as an explicit override; stated alongside a set or clear of
+  /** Whether the default row height is an explicit override, `0` or `1`; stated alongside a set or clear of
    *  `default_row_height_pt`, it wins over the value that operation would give. */
   int32_t custom_height;
   /** Operation on `zero_height`: keep leaves it, set writes it; it cannot be cleared. */
   fm_patch_op_t zero_height_op;
-  /** Non-zero hides rows by default. */
+  /** Whether rows are hidden by default, `0` or `1`. */
   int32_t zero_height;
 } fm_sheet_format_defaults_patch_t;
 
@@ -13915,7 +13922,7 @@ typedef struct {
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field other
  *           than the two defaults, a `SET` number is negative, NaN, infinite or above its maximum,
- *           or the base column width is not a whole number.
+ *           the base column width is not a whole number, or a flag is not 0 or 1.
  *         Nothing is written on failure.
  */
 FM_API fm_status_t fm_sheet_update_format_defaults(fm_workbook_t* wb, size_t sheet_index,

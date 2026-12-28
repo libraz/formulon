@@ -34,6 +34,7 @@ using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_column_span;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite_non_negative;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
@@ -213,6 +214,9 @@ extern "C" fm_status_t fm_sheet_set_column_hidden(fm_workbook_t* wb, size_t shee
   if (auto rc = check_column_span(first, last); rc != 0) {
     return rc;
   }
+  if (auto rc = check_flag(hidden, "hidden"); rc != 0) {
+    return rc;
+  }
   overlay_column_span(
       wb->workbook().sheet(sheet_index).mutable_layout(), first, last,
       [](formulon::ColumnLayout& entry, const void* ctx) { entry.hidden = (*static_cast<const int32_t*>(ctx) != 0); },
@@ -264,6 +268,9 @@ extern "C" fm_status_t fm_sheet_set_column_collapsed(fm_workbook_t* wb, size_t s
     return rc;
   }
   if (auto rc = check_column_span(first, last); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(collapsed, "collapsed"); rc != 0) {
     return rc;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -437,6 +444,9 @@ extern "C" fm_status_t fm_sheet_set_row_hidden(fm_workbook_t* wb, size_t sheet_i
   if (auto rc = check_row_span(first, last); rc != 0) {
     return rc;
   }
+  if (auto rc = check_flag(hidden, "hidden"); rc != 0) {
+    return rc;
+  }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;
   }
@@ -482,6 +492,9 @@ extern "C" fm_status_t fm_sheet_set_row_collapsed(fm_workbook_t* wb, size_t shee
     return rc;
   }
   if (auto rc = check_row_span(first, last); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(collapsed, "collapsed"); rc != 0) {
     return rc;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -788,6 +801,16 @@ extern "C" fm_status_t fm_sheet_update_format_defaults(fm_workbook_t* wb, size_t
                                  {patch->zero_height_op, "zero_height", false}});
       rc != 0) {
     return rc;
+  }
+  if (patch->custom_height_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_flag(patch->custom_height, "custom_height"); rc != 0) {
+      return rc;
+    }
+  }
+  if (patch->zero_height_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_flag(patch->zero_height, "zero_height"); rc != 0) {
+      return rc;
+    }
   }
   struct NumberField {
     fm_patch_op_t op;

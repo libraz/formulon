@@ -135,6 +135,7 @@ struct ViewFlag {
   fm_patch_op_t op;
   std::int32_t value;
   bool formulon::SheetView::*member;
+  const char* name;
 };
 
 // Whether a stated value of `op` / `value` is non-zero.
@@ -192,13 +193,15 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
     return rc;
   }
   const ViewFlag flags[] = {
-      {patch->show_grid_lines_op, patch->show_grid_lines, &formulon::SheetView::show_grid_lines},
-      {patch->show_row_column_headers_op, patch->show_row_column_headers, &formulon::SheetView::show_row_col_headers},
-      {patch->show_zeros_op, patch->show_zeros, &formulon::SheetView::show_zeros},
-      {patch->show_formulas_op, patch->show_formulas, &formulon::SheetView::show_formulas},
-      {patch->show_outline_symbols_op, patch->show_outline_symbols, &formulon::SheetView::show_outline_symbols},
-      {patch->right_to_left_op, patch->right_to_left, &formulon::SheetView::right_to_left},
-      {patch->tab_selected_op, patch->tab_selected, &formulon::SheetView::tab_selected},
+      {patch->show_grid_lines_op, patch->show_grid_lines, &formulon::SheetView::show_grid_lines, "show_grid_lines"},
+      {patch->show_row_column_headers_op, patch->show_row_column_headers, &formulon::SheetView::show_row_col_headers,
+       "show_row_column_headers"},
+      {patch->show_zeros_op, patch->show_zeros, &formulon::SheetView::show_zeros, "show_zeros"},
+      {patch->show_formulas_op, patch->show_formulas, &formulon::SheetView::show_formulas, "show_formulas"},
+      {patch->show_outline_symbols_op, patch->show_outline_symbols, &formulon::SheetView::show_outline_symbols,
+       "show_outline_symbols"},
+      {patch->right_to_left_op, patch->right_to_left, &formulon::SheetView::right_to_left, "right_to_left"},
+      {patch->tab_selected_op, patch->tab_selected, &formulon::SheetView::tab_selected, "tab_selected"},
   };
   if (auto rc = check_patch_ops({{patch->zoom_pct_op, "zoom_pct", false},
                                  {patch->freeze_rows_op, "freeze_rows", false},
@@ -232,6 +235,13 @@ extern "C" fm_status_t fm_sheet_update_view(fm_workbook_t* wb, size_t sheet_inde
   if (patch->view_mode_op == FM_PATCH_OP_SET) {
     if (auto rc = check_enum_domain(patch->view_mode, 0, FM_SHEET_VIEW_MODE_PAGE_LAYOUT, "view_mode"); rc != 0) {
       return rc;
+    }
+  }
+  for (const ViewFlag& flag : flags) {
+    if (flag.op == FM_PATCH_OP_SET) {
+      if (auto rc = check_flag(flag.value, flag.name); rc != 0) {
+        return rc;
+      }
     }
   }
   // A freeze replaces a split and a split a freeze, so one patch states one; the message names the first of each.

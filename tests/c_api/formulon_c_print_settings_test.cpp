@@ -2806,3 +2806,96 @@ TEST(FormulonCApiPrintSettings, PaperSizeReadsLetterUnlessStatedOrTakenFromTheLo
     EXPECT_EQ(read.paper_size, 1U);
   }
 }
+
+TEST(FormulonCApiPrintSettings, PrintOptionsFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  using Patch = fm_print_options_patch_t;
+  const std::pair<fm_patch_op_t Patch::*, int32_t Patch::*> flags[] = {
+      {&Patch::grid_lines_op, &Patch::grid_lines},
+      {&Patch::headings_op, &Patch::headings},
+      {&Patch::horizontal_centered_op, &Patch::horizontal_centered},
+      {&Patch::vertical_centered_op, &Patch::vertical_centered},
+  };
+  const char* xml = nullptr;
+  for (const auto& [op, value] : flags) {
+    Patch patch = FM_STRUCT_INIT(Patch);
+    patch.*op = FM_PATCH_OP_SET;
+    patch.*value = 2;
+    EXPECT_EQ(fm_sheet_update_print_options(wb.handle, 0, &patch), kInvalidArgument);
+  }
+  ASSERT_EQ(fm_sheet_get_print_options_xml(wb.handle, 0, &xml), 0);
+  EXPECT_STREQ(xml, "");
+  for (const auto& [op, value] : flags) {
+    Patch patch = FM_STRUCT_INIT(Patch);
+    patch.*op = FM_PATCH_OP_SET;
+    patch.*value = 1;
+    EXPECT_EQ(fm_sheet_update_print_options(wb.handle, 0, &patch), 0) << fm_get_last_error_message();
+  }
+  Patch kept = FM_STRUCT_INIT(Patch);
+  for (const auto& flag : flags) {
+    kept.*flag.second = 7;
+  }
+  EXPECT_EQ(fm_sheet_update_print_options(wb.handle, 0, &kept), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiPrintSettings, HeaderFooterFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  using Patch = fm_header_footer_patch_t;
+  const std::pair<fm_patch_op_t Patch::*, int32_t Patch::*> flags[] = {
+      {&Patch::different_odd_even_op, &Patch::different_odd_even},
+      {&Patch::different_first_op, &Patch::different_first},
+      {&Patch::scale_with_doc_op, &Patch::scale_with_doc},
+      {&Patch::align_with_margins_op, &Patch::align_with_margins},
+  };
+  const char* xml = nullptr;
+  for (const auto& [op, value] : flags) {
+    Patch patch = FM_STRUCT_INIT(Patch);
+    patch.*op = FM_PATCH_OP_SET;
+    patch.*value = 2;
+    EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &patch), kInvalidArgument);
+  }
+  ASSERT_EQ(fm_sheet_get_header_footer_xml(wb.handle, 0, &xml), 0);
+  EXPECT_STREQ(xml, "");
+  for (const auto& [op, value] : flags) {
+    Patch patch = FM_STRUCT_INIT(Patch);
+    patch.*op = FM_PATCH_OP_SET;
+    patch.*value = 1;
+    EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &patch), 0) << fm_get_last_error_message();
+  }
+  Patch kept = FM_STRUCT_INIT(Patch);
+  for (const auto& flag : flags) {
+    kept.*flag.second = 7;
+  }
+  EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &kept), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiPrintSettings, FitToPageOutsideZeroOrOneIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  EXPECT_EQ(SetFitToPage(wb.handle, 0, 2), kInvalidArgument);
+  EXPECT_EQ(GetSheetPrXml(wb.handle), "");
+  EXPECT_EQ(SetFitToPage(wb.handle, 0, 1), 0) << fm_get_last_error_message();
+  fm_page_setup_patch_t kept = FM_STRUCT_INIT(fm_page_setup_patch_t);
+  kept.fit_to_page = 7;
+  EXPECT_EQ(fm_sheet_update_page_setup(wb.handle, 0, &kept), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiPrintSettings, PrintTitlesFlagsOutsideZeroOrOneAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_print_titles_t titles = FM_STRUCT_INIT(fm_print_titles_t);
+  titles.has_rows = 2;
+  EXPECT_EQ(fm_sheet_set_print_titles(wb.handle, 0, &titles), kInvalidArgument);
+  titles.has_rows = 0;
+  titles.has_columns = 2;
+  EXPECT_EQ(fm_sheet_set_print_titles(wb.handle, 0, &titles), kInvalidArgument);
+  fm_print_titles_t back = FM_STRUCT_INIT(fm_print_titles_t);
+  ASSERT_EQ(fm_sheet_get_print_titles(wb.handle, 0, &back), 0);
+  EXPECT_EQ(back.has_rows, 0);
+  EXPECT_EQ(back.has_columns, 0);
+  titles.has_rows = 1;
+  titles.has_columns = 1;
+  EXPECT_EQ(fm_sheet_set_print_titles(wb.handle, 0, &titles), 0) << fm_get_last_error_message();
+}

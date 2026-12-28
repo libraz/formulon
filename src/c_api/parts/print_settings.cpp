@@ -58,6 +58,7 @@ using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_bounded_setting;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite_non_negative;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
@@ -423,9 +424,10 @@ fm_status_t update_chartsheet_page_setup(SheetPrintSettings& print, const fm_pag
   return 0;
 }
 
-/// One `(attribute, op, value)` triple of a patched boolean attribute.
+/// One patched boolean attribute; `field` names it in the patch record.
 struct BoolAttr {
   const char* attr;
+  const char* field;
   fm_patch_op_t op;
   std::int32_t value;
 };
@@ -459,6 +461,18 @@ void write_page_setup(SheetPrintSettings& print, const fm_page_setup_patch_t& pa
   }
   print.page_setup_xml = raw_xml(root);
   refresh_structured_views("pageSetup", print.page_setup_xml, print);
+}
+
+/// Rejects a SET entry of `attrs` whose value is not 0 or 1.
+fm_status_t check_bool_values(const BoolAttr* attrs, std::size_t count) {
+  for (std::size_t i = 0; i < count; ++i) {
+    if (attrs[i].op == FM_PATCH_OP_SET) {
+      if (auto rc = check_flag(attrs[i].value, attrs[i].field); rc != 0) {
+        return rc;
+      }
+    }
+  }
+  return 0;
 }
 
 /// True when some entry of `attrs` is SET.
@@ -746,6 +760,11 @@ extern "C" fm_status_t fm_sheet_update_page_setup(fm_workbook_t* wb, size_t shee
       return rc;
     }
   }
+  if (patch->fit_to_page_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_flag(patch->fit_to_page, "fit_to_page"); rc != 0) {
+      return rc;
+    }
+  }
   Sheet& sheet = wb->workbook().sheet(sheet_index);
   SheetPrintSettings& print = sheet.mutable_print_settings();
   const std::uint32_t held_scale = print.page_setup.scale;
@@ -875,16 +894,19 @@ extern "C" fm_status_t fm_sheet_update_print_options(fm_workbook_t* wb, size_t s
     return rc;
   }
   const BoolAttr attrs[] = {
-      {"gridLines", patch->grid_lines_op, patch->grid_lines},
-      {"headings", patch->headings_op, patch->headings},
-      {"horizontalCentered", patch->horizontal_centered_op, patch->horizontal_centered},
-      {"verticalCentered", patch->vertical_centered_op, patch->vertical_centered},
+      {"gridLines", "grid_lines", patch->grid_lines_op, patch->grid_lines},
+      {"headings", "headings", patch->headings_op, patch->headings},
+      {"horizontalCentered", "horizontal_centered", patch->horizontal_centered_op, patch->horizontal_centered},
+      {"verticalCentered", "vertical_centered", patch->vertical_centered_op, patch->vertical_centered},
   };
   if (auto rc = check_patch_ops({{patch->grid_lines_op, "grid_lines", false},
                                  {patch->headings_op, "headings", false},
                                  {patch->horizontal_centered_op, "horizontal_centered", false},
                                  {patch->vertical_centered_op, "vertical_centered", false}});
       rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_bool_values(attrs, std::size(attrs)); rc != 0) {
     return rc;
   }
   if (!any_bool_set(attrs, std::size(attrs))) {
@@ -914,10 +936,10 @@ extern "C" fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t s
     return rc;
   }
   const BoolAttr attrs[] = {
-      {"differentOddEven", patch->different_odd_even_op, patch->different_odd_even},
-      {"differentFirst", patch->different_first_op, patch->different_first},
-      {"scaleWithDoc", patch->scale_with_doc_op, patch->scale_with_doc},
-      {"alignWithMargins", patch->align_with_margins_op, patch->align_with_margins},
+      {"differentOddEven", "different_odd_even", patch->different_odd_even_op, patch->different_odd_even},
+      {"differentFirst", "different_first", patch->different_first_op, patch->different_first},
+      {"scaleWithDoc", "scale_with_doc", patch->scale_with_doc_op, patch->scale_with_doc},
+      {"alignWithMargins", "align_with_margins", patch->align_with_margins_op, patch->align_with_margins},
   };
   if (auto rc = check_patch_ops({{patch->different_odd_even_op, "different_odd_even", false},
                                  {patch->different_first_op, "different_first", false},
@@ -947,6 +969,9 @@ extern "C" fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t s
     if (section.op == FM_PATCH_OP_SET && section.text == nullptr) {
       return null_field(section.name);
     }
+  }
+  if (auto rc = check_bool_values(attrs, std::size(attrs)); rc != 0) {
+    return rc;
   }
   for (const Section& section : sections) {
     if (section.op == FM_PATCH_OP_SET) {
