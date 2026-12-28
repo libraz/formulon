@@ -83,11 +83,10 @@ bool decode_mode(double raw, Mode* out) {
   if (folded >= 101.0 && folded < 112.0) {
     folded -= 100.0;
   }
-  const int as_int = static_cast<int>(folded);
-  if (as_int < 1 || as_int > 11) {
+  if (folded < 1.0 || folded >= 12.0) {
     return false;
   }
-  *out = static_cast<Mode>(as_int);
+  *out = static_cast<Mode>(static_cast<int>(folded));
   return true;
 }
 

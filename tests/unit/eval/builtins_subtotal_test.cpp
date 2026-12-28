@@ -799,6 +799,16 @@ TEST(SubtotalReceivedError, KeepsTheReceivedDetail) {
   }
 }
 
+TEST(BuiltinsSubtotal, AFunctionCodeFarOutsideTheListIsValue) {
+  const Workbook wb = MakeNumericRange();
+  for (const char* src : {"=SUBTOTAL(1E300,A1:A3)", "=SUBTOTAL(-1E300,A1:A3)", "=SUBTOTAL(4294967305,A1:A3)",
+                          "=SUBTOTAL(0.9,A1:A3)", "=SUBTOTAL(12,A1:A3)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
