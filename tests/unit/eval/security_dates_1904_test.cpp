@@ -234,5 +234,15 @@ TEST(SecurityDates1904, CouponFunctionsAfterTheLastAcceptedDate) {
   }
 }
 
+// A purchase on February 29 counts from the 28th under the actual-day bases.
+TEST(SecurityDates1904, DepreciationFromFebruary29) {
+  constexpr NumberCase cases[] = {
+      {"=AMORDEGRC(1000,36583,37255,100,0,0.15,1)", 690.0},
+      {"=AMORDEGRC(1000,36583,37255,100,1,0.15,1)", 116.0},
+      {"=AMORLINC(1000,36583,37255,100,0,0.15,1)", 275.8196721311475},
+  };
+  ExpectNumbers(cases);
+}
+
 }  // namespace
 }  // namespace formulon
