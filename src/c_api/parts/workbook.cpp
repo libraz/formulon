@@ -38,6 +38,7 @@
 
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_keeps_visible_sheet;
 using formulon::c_api::parts::check_profile_id;
@@ -724,6 +725,9 @@ extern "C" fm_status_t fm_workbook_set_defined_name(fm_workbook_t* wb, const fm_
   }
   std::string stored;
   if (auto rc = check_defined_name_input(wb, input, "name", &stored); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(input->hidden, "name.hidden"); rc != 0) {
     return rc;
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);

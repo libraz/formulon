@@ -34,6 +34,7 @@ using formulon::c_api::parts::border_key;
 using formulon::c_api::parts::check_cell_xf_index;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_finite_non_negative;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_font_enums;
 using formulon::c_api::parts::check_font_size_pt;
 using formulon::c_api::parts::check_index;
@@ -491,6 +492,12 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   auto& styles = wb->workbook().mutable_styles();
   if (record->name[0] == '\0') {
     return invalid_argument("record.name must not be empty");
+  }
+  if (auto rc = check_flag(record->hidden, "record.hidden"); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(record->custom_builtin, "record.custom_builtin"); rc != 0) {
+    return rc;
   }
   if (auto rc = check_index(record->style_xf_index, styles.cell_style_xfs.size(), "record.style_xf_index"); rc != 0) {
     return rc;

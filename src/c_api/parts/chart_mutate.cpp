@@ -450,9 +450,6 @@ extern "C" fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sh
   r.enum_optional(patch->position_op, patch->position, FM_CHART_LEGEND_POSITION_RIGHT, FM_CHART_LEGEND_POSITION_TOP,
                   chart_legend_position_from_c, position, "position");
   std::optional<bool> overlay;
-  if (patch->overlay_op == FM_PATCH_OP_SET) {
-    r.enum_ok(patch->overlay, 1, "overlay");
-  }
   r.flag(patch->overlay_op, patch->overlay, overlay, "overlay");
   formulon::ChartLegendPatch model;
   std::vector<std::uint32_t> hidden;

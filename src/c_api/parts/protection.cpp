@@ -218,6 +218,14 @@ extern "C" fm_status_t fm_workbook_set_workbook_protection(fm_workbook_t* wb,
       rc != 0) {
     return rc;
   }
+  const std::pair<std::int32_t, const char*> locks[] = {{protection->lock_structure, "protection.lock_structure"},
+                                                        {protection->lock_windows, "protection.lock_windows"},
+                                                        {protection->lock_revision, "protection.lock_revision"}};
+  for (const auto& [lock, lock_path] : locks) {
+    if (auto rc = check_flag(lock, lock_path); rc != 0) {
+      return rc;
+    }
+  }
   formulon::WorkbookProtection p;
   p.lock_structure = protection->lock_structure != 0;
   p.lock_windows = protection->lock_windows != 0;

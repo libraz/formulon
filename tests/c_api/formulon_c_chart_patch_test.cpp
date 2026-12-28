@@ -309,6 +309,32 @@ TEST(FormulonCApiChartPatch, AddedSeriesTakesALiteralValuesInput) {
 // Axis, labels, display, legend
 // ---------------------------------------------------------------------------
 
+TEST(FormulonCApiChartPatch, FlagsOutsideZeroOrOneAreRefusedAndChangeNothing) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  FillGrid(wb.handle);
+  const std::uint32_t id = InsertChart(wb.handle);
+  ChartGuard chart;
+  OpenChart(wb.handle, id, &chart);
+  const std::uint32_t value_axis = AxisId(chart, FM_CHART_AXIS_KIND_VALUE);
+  const std::int32_t gridlines = Axis(chart, value_axis).major_gridlines;
+
+  fm_chart_axis_patch_t axis = FM_STRUCT_INIT(fm_chart_axis_patch_t);
+  axis.major_gridlines_op = FM_PATCH_OP_SET;
+  axis.major_gridlines = 2;
+  EXPECT_EQ(fm_sheet_update_chart_axis(wb.handle, 0, id, value_axis, &axis), FM_STATUS_INVALID_ARGUMENT);
+  fm_chart_plot_patch_t plot = FM_STRUCT_INIT(fm_chart_plot_patch_t);
+  plot.vary_colors_op = FM_PATCH_OP_SET;
+  plot.vary_colors = -1;
+  EXPECT_EQ(fm_sheet_update_chart_plot(wb.handle, 0, id, 0, &plot), FM_STATUS_INVALID_ARGUMENT);
+  OpenChart(wb.handle, id, &chart);
+  EXPECT_EQ(Axis(chart, value_axis).major_gridlines, gridlines);
+
+  axis.major_gridlines = 1;
+  EXPECT_EQ(fm_sheet_update_chart_axis(wb.handle, 0, id, value_axis, &axis), FM_STATUS_OK)
+      << fm_get_last_error_message();
+}
+
 TEST(FormulonCApiChartPatch, AxisPatchSetsMinorUnitGridlinesPositionAndSourceLinking) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);

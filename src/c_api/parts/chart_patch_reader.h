@@ -180,7 +180,11 @@ class PatchReader {
     }
   }
 
+  // A non-removable boolean; a `SET` value other than 0/1 is rejected.
   void flag(std::int32_t op, std::int32_t value, std::optional<bool>& out, const char* name) {
+    if (op == FM_PATCH_OP_SET && !enum_ok(value, 1, name)) {
+      return;
+    }
     optional(op, value != 0, out, name);
   }
 

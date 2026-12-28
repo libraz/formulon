@@ -209,6 +209,9 @@ extern "C" fm_status_t fm_sheet_add_threaded_comment(fm_workbook_t* wb, size_t s
       rc != 0) {
     return rc;
   }
+  if (auto rc = check_flag(comment->done, "comment.done"); rc != 0) {
+    return rc;
+  }
   // NULL opens a thread; an empty parent id names nothing.
   if (comment->parent_id != nullptr && comment->parent_id[0] == '\0') {
     return empty_field("comment.parent_id");

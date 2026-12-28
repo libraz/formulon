@@ -1252,7 +1252,7 @@ typedef struct {
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a string is malformed UTF-8;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `local_sheet_id` is neither
  *         `FM_DEFINED_NAME_SCOPE_WORKBOOK` nor a sheet of the workbook;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `name` or `formula` is empty, a new `name`
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `name` or `formula` is empty, `hidden` is not 0 or 1, a new `name`
  *         breaks the name syntax or opens with an R1C1 reference in the profile locale's letters, or a new
  *         `_xlnm.Print_Area` / `_xlnm.Print_Titles` is scoped to a sheet that is not a worksheet, or is asked for
  *         in workbook scope while the active sheet is neither a worksheet nor a chartsheet;
@@ -3927,7 +3927,8 @@ FM_API fm_status_t fm_workbook_get_workbook_protection(const fm_workbook_t* wb, 
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when a string field is empty (context `field=<name>`).
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when a string field is empty (context `field=<name>`), or a
+ *           lock flag is not 0 or 1.
  */
 FM_API fm_status_t fm_workbook_set_workbook_protection(fm_workbook_t* wb, const fm_workbook_protection_t* protection);
 
@@ -4779,7 +4780,7 @@ FM_API fm_status_t fm_sheet_get_threaded_comment(const fm_workbook_t* wb, size_t
  *         member, a new thread's cell is outside the
  *         grid, the id or a mention id is not a GUID or is empty, a mention's `person_id` is empty,
  *         `created` is empty, `created` is malformed
- *         (including a numeric offset), a
+ *         (including a numeric offset), `done` is not 0 or 1, a
  *         mention ends before it starts or lies outside the text, `parent_id`
  *         is empty, or `parent_id` names a reply;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when the id is already used on the
