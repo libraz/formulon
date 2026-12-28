@@ -443,7 +443,7 @@ def check_array_alloc() -> bool:
 
 
 def check_xml_passthrough() -> bool:
-    seam = SRC_ROOT / "io" / "xml_utils.cpp"
+    seam = SRC_ROOT / "io" / "xml_passthrough.cpp"
     hits = _scan(re.compile(r"\bformat_raw\b"), {seam})
     return _report(
         "xml-passthrough",

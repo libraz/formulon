@@ -217,6 +217,8 @@ else()
     "^src/io/styles_reader\\.cpp$"
     "^src/io/sax_xml_reader\\.cpp$"
     "^src/io/xml_utils\\.cpp$"
+    "^src/io/xml_namespace_prefixes\\.cpp$"
+    "^src/io/xml_passthrough\\.cpp$"
     "^src/io/xsd_double\\.cpp$"
     "^src/value\\.cpp$"
     "^src/sheet\\.cpp$"

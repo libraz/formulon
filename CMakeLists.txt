@@ -280,6 +280,8 @@ set(FORMULON_CORE_SOURCES
   src/io/tables_reader.cpp
   src/io/theme_part.cpp
   src/io/xml_escape.cpp
+  src/io/xml_namespace_prefixes.cpp
+  src/io/xml_passthrough.cpp
   src/io/xml_utils.cpp
   src/io/xsd_double.cpp
   src/io/zip_reader.cpp
