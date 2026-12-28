@@ -28,7 +28,9 @@ export interface DefinedName {
 export interface DefinedNameInput {
   /** The name to define. */
   name: string;
-  /** The formula text; a leading `=` is optional. */
+  /** The formula text; a leading `=` is optional. A relative reference in it is written as seen from `A1` and read
+   *  shifted by the cell using the name (`Sheet1!A1` read from `C3` is `Sheet1!C3`); `INDIRECT` of the name's
+   *  text reads it as seen from `A1`. */
   formula: string;
   /** The sheet the name is local to; omitted or `null` makes it workbook scope, except that a new built-in
    *  `Print_Area` / `Print_Titles` goes to the active worksheet (see `setDefinedName`). */

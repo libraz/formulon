@@ -1209,7 +1209,9 @@ class DefinedNameInput:
 
     #: The name to define.
     name: str
-    #: The formula text; a leading ``=`` is optional.
+    #: The formula text; a leading ``=`` is optional. A relative reference in it is written as seen from
+    #: ``A1`` and read shifted by the cell using the name (``Sheet1!A1`` read from ``C3`` is ``Sheet1!C3``);
+    #: ``INDIRECT`` of the name's text reads it as seen from ``A1``.
     formula: str
     #: The sheet the name is local to; omitted or ``None`` makes it workbook scope, except that a
     #: new built-in ``Print_Area`` or ``Print_Titles`` goes to the active worksheet (see
