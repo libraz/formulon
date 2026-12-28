@@ -71,6 +71,8 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
   std::string book_views;
   ByteSpan protection_iso{};
   ByteSpan file_sharing_iso{};
+  bool protection_iso_unpaired = false;
+  bool file_sharing_iso_unpaired = false;
   bool file_version_seen = false;
   bool file_version_not_decoded = false;
   // Each undecodable kind is dropped from the load and reported once.
@@ -160,9 +162,11 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
     }
     if (rec.type == kBrtBookProtectionIso) {
       protection_iso = rec.payload;
+      protection_iso_unpaired = true;
       continue;
     }
     if (rec.type == kBrtBookProtection) {
+      protection_iso_unpaired = false;
       if (!decode_book_protection(rec.payload, protection_iso, info.protection_xml)) {
         info.protection_xml.clear();
         report_once(book_protection_not_decoded, "xlsb.book_protection.not_decoded");
@@ -171,9 +175,11 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
     }
     if (rec.type == kBrtFileSharingIso) {
       file_sharing_iso = rec.payload;
+      file_sharing_iso_unpaired = true;
       continue;
     }
     if (rec.type == kBrtFileSharing) {
+      file_sharing_iso_unpaired = false;
       if (!decode_file_sharing(rec.payload, file_sharing_iso, info.file_sharing_xml)) {
         info.file_sharing_xml.clear();
         report_once(file_sharing_not_decoded, "xlsb.file_sharing.not_decoded");
@@ -214,6 +220,13 @@ Expected<WorkbookBinInfo, Error> DecodeWorkbookBin(const std::vector<std::uint8_
         break;
     }
     info.sheets.push_back(std::move(entry));
+  }
+  // An Iso record no legacy record follows is dropped and counted like an undecodable pair.
+  if (protection_iso_unpaired) {
+    report_once(book_protection_not_decoded, "xlsb.book_protection.not_decoded");
+  }
+  if (file_sharing_iso_unpaired) {
+    report_once(file_sharing_not_decoded, "xlsb.file_sharing.not_decoded");
   }
   if (calc_features == CalcFeaturesState::kClosed) {
     info.calc_features = std::move(calc_feature_names);

@@ -5,11 +5,14 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "io/xlsb/protection_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
 
@@ -241,6 +244,52 @@ TEST(XlsbWorkbookBinSupBooks, AddinNameRecordOutsideAddinIsIgnored) {
   EXPECT_EQ(books.value()[0].external_book, 1U);
   EXPECT_EQ(books.value()[0].rel_id, "rId1");
   EXPECT_EQ(books.value()[0].addin_names, nullptr);
+}
+
+/// A workbook.bin stream of `record` followed by one sheet bundle.
+std::vector<std::uint8_t> WorkbookBinWith(std::uint16_t record, const std::vector<std::uint8_t>& payload) {
+  std::vector<std::uint8_t> body;
+  emit_record(body, record, payload);
+  std::vector<std::uint8_t> bundle;
+  emit_u32(bundle, 0U);
+  emit_u32(bundle, 1U);
+  emit_xlnullablewidestring(bundle, "rId1");
+  emit_xlwidestring(bundle, "Sheet1");
+  emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtBundleSh), bundle);
+  return body;
+}
+
+/// Appends an IsoPasswordData with a three-byte hash and salt.
+void AppendIsoPassword(std::vector<std::uint8_t>& dst, std::optional<std::string_view> algorithm) {
+  for (int blob = 0; blob < 2; ++blob) {
+    emit_u32(dst, 3U);
+    dst.insert(dst.end(), {1U, 2U, 3U});
+  }
+  emit_xlnullablewidestring(dst, algorithm);
+}
+
+TEST(XlsbWorkbookBinProtection, LoneIsoIsDroppedAndCounted) {
+  std::vector<std::uint8_t> book;
+  emit_u32(book, 100000U);
+  emit_u32(book, 0U);
+  emit_u16(book, 1U);  // lockStructure
+  AppendIsoPassword(book, "SHA-512");
+  AppendIsoPassword(book, std::nullopt);
+  std::vector<std::uint8_t> sharing;
+  emit_u32(sharing, 100000U);
+  emit_u16(sharing, 1U);  // readOnlyRecommended
+  emit_xlnullablewidestring(sharing, "user");
+  AppendIsoPassword(sharing, "SHA-512");
+  const std::vector<std::pair<std::uint16_t, std::vector<std::uint8_t>>> cases = {
+      {kBrtBookProtectionIso, book}, {kBrtFileSharingIso, sharing}, {kBrtBookProtectionIso, {0U, 0U}}};
+  for (const auto& [type, payload] : cases) {
+    SCOPED_TRACE(type);
+    auto info = DecodeWorkbookBin(WorkbookBinWith(type, payload));
+    ASSERT_TRUE(info.has_value());
+    EXPECT_EQ(info.value().skipped_feature_count, 1U);
+    EXPECT_TRUE(info.value().protection_xml.empty());
+    EXPECT_TRUE(info.value().file_sharing_xml.empty());
+  }
 }
 
 }  // namespace
