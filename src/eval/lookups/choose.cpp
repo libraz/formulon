@@ -10,6 +10,7 @@
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
+#include "eval/lazy_impls.h"
 #include "eval/lookups/classic.h"
 #include "eval/lookups/common.h"
 #include "eval/lookups/selector.h"
@@ -17,6 +18,7 @@
 #include "parser/ast.h"
 #include "utils/arena.h"
 #include "utils/error.h"
+#include "utils/utf8_length.h"
 #include "value.h"
 
 namespace formulon {
@@ -30,6 +32,9 @@ using lookup_selector::IndexSnap;
 using lookup_selector::make_selector_view;
 using lookup_selector::selector_at;
 using lookup_selector::SelectorView;
+
+// The longest computed text an array-index CHOOSE picks; a longer one is #VALUE!.
+constexpr std::uint32_t kPickedTextUnits = 255U;
 
 // Array-index CHOOSE compositor. The index has already been evaluated by the
 // caller; every branch is evaluated exactly once, left-to-right, and selected
@@ -59,7 +64,12 @@ Value eval_choose_array_index_lazy(const parser::AstNode& call, const Value& ind
     return Value::error(ErrorCode::Num);
   }
   for (std::uint32_t i = 0; i < branch_count; ++i) {
-    branches[i] = eval_selected_arm(call.as_call_arg(i + 1U), arena, registry, ctx);
+    const parser::AstNode& arm = call.as_call_arg(i + 1U);
+    branches[i] = eval_selected_arm(arm, arena, registry, ctx);
+    if (branches[i].is_text() && !evaluates_to_reference(arm) &&
+        utf16_units_in(branches[i].as_text()) > kPickedTextUnits) {
+      branches[i] = Value::error(ErrorCode::Value);
+    }
   }
 
   std::uint32_t out_rows = index_selector.rows;

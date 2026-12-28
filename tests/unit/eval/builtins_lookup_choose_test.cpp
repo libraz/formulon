@@ -357,6 +357,28 @@ TEST(BuiltinsAreas, ASelectorErrorIsTheResult) {
   EXPECT_EQ(beyond.as_error(), ErrorCode::Value);
 }
 
+TEST(BuiltinsChoose, ArraySelectorRefusesAComputedTextPast255Characters) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::text(std::string(256U, 'a')));
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=LEN(INDEX(CHOOSE({1,2},\"b\",REPT(\"a\",255)),2))", 255.0},
+      {"=ERROR.TYPE(INDEX(CHOOSE({1,2},\"b\",REPT(\"a\",256)),2))", 3.0},
+      {"=LEN(INDEX(CHOOSE({1,2},\"b\",REPT(\"a\",256)),1))", 1.0},
+      {"=LEN(ARRAYTOTEXT(CHOOSE({1,2},\"b\",REPT(\"a\",32767))))", 10.0},
+      // A scalar index and a text read from a cell are not limited.
+      {"=LEN(CHOOSE(2,\"b\",REPT(\"a\",256)))", 256.0},
+      {"=LEN(INDEX(CHOOSE({1,2},\"b\",A1),2))", 256.0},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSourceIn(c.formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << c.formula << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
