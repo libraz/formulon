@@ -34,9 +34,6 @@ namespace eval {
 namespace date_parse {
 namespace {
 
-// Day-of-month clamping shares the calendar helper with the date builtins.
-using date_time::days_in_month;
-
 // UTF-8 byte sequences for the kanji and hangul units the date / time parser recognises.
 constexpr std::string_view kKanjiNen = "\xE5\xB9\xB4";     // 年 year
 constexpr std::string_view kKanjiGatsu = "\xE6\x9C\x88";   // 月 month
@@ -187,9 +184,8 @@ int expand_two_digit_year(int y, std::size_t digits) noexcept {
 // Turns a parsed (year, month, day) triple into a serial, applying the
 // pivot and the calendar bounds every text date form shares. `year` is
 // still in its written form; `year_digits` decides whether the pivot
-// applies. Excel keeps Lotus 1-2-3's fictitious 1900-02-29 (serial 60),
-// which the Gregorian calendar does not have, so that one date is
-// exempted from the day-of-month bound.
+// applies. The day bound is the workbook calendar's, so Excel's
+// fictitious 1900-02-29 (serial 60) is a valid date.
 //
 // Returns `false` for anything outside the range DATEVALUE accepts.
 bool serial_from_parsed_ymd(int year, std::size_t year_digits, int month, int day, double* out_serial) noexcept {
@@ -200,9 +196,8 @@ bool serial_from_parsed_ymd(int year, std::size_t year_digits, int month, int da
   if (month < 1 || month > 12) {
     return false;
   }
-  const unsigned dim = days_in_month(expanded_year, static_cast<unsigned>(month));
-  const bool is_excel_ghost_day = (expanded_year == 1900 && month == 2 && day == 29);
-  if (!is_excel_ghost_day && (day < 1 || static_cast<unsigned>(day) > dim)) {
+  if (day < 1 ||
+      static_cast<unsigned>(day) > date_time::workbook_days_in_month(expanded_year, static_cast<unsigned>(month))) {
     return false;
   }
   *out_serial = date_time::serial_from_ymd(expanded_year, static_cast<unsigned>(month), static_cast<unsigned>(day));
@@ -977,11 +972,7 @@ bool parse_time_text(std::string_view s, double* out_days, std::string_view* res
 bool numeric_tail_ok(std::string_view s) noexcept {
   const auto take_gap = [&s] {
     const std::size_t before = s.size();
-    skip_wide_blanks(&s);
-    if (!s.empty() && is_date_sep(s[0])) {
-      s.remove_prefix(1);
-      skip_wide_blanks(&s);
-    }
+    skip_name_gap(&s, true);
     return s.size() != before;
   };
   take_gap();
