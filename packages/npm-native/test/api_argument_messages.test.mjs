@@ -244,6 +244,16 @@ test('a null string or byte member is refused before it reaches the engine', asy
   });
 });
 
+test('a table style whose elements is no array names the record path', async () => {
+  await withWorkbook((wb) => {
+    refusesWith(
+      () => wb.setTableStyle({ name: 'S', elements: 5 }),
+      TypeError,
+      'Workbook.setTableStyle style.elements must be an array',
+    );
+  });
+});
+
 test('an error code that is not an int32 integer is refused as the integer readers refuse it', async () => {
   await withWorkbook((wb, f) => {
     const ws = wb.sheet(0);

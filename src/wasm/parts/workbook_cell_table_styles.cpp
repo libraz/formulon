@@ -148,8 +148,7 @@ void JsWorkbook::setTableStyle(emscripten::val style) {
   const emscripten::val elements = reader.value(style, "elements", "style.elements");
   std::vector<fm_table_style_element_t> records;
   if (reader.ok() && js_value_present(elements)) {
-    if (!reader.is_array(elements, "style.elements")) {
-      record_type_error("Workbook.setTableStyle elements must be an array");
+    if (!reader.require_array(elements, "style.elements")) {
       return;
     }
     const uint32_t count = reader.length(elements, "style.elements.length");

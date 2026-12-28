@@ -332,7 +332,7 @@ emscripten::val JsWorkbook::getProtectedRange(uint32_t sheet, emscripten::val pr
   }
   JsNarrowNumericReader reader("Sheet.getProtectedRange");
   if (!protectedRange.isNumber()) {
-    reader.fail_type("protectedRange", "a number or string");
+    reader.fail_type("protectedRange", "a number or a string");
   }
   const uint32_t index = reader.u32_value(protectedRange, 0U, "protectedRange");
   if (!reader.ok()) {
@@ -573,7 +573,7 @@ emscripten::val JsWorkbook::getValidation(uint32_t sheet, emscripten::val valida
   }
   JsNarrowNumericReader reader("Sheet.getValidation");
   if (!validation.isNumber()) {
-    reader.fail_type("validation", "a number or string");
+    reader.fail_type("validation", "a number or a string");
   }
   const uint32_t index = reader.u32_value(validation, 0U, "validation");
   if (!reader.ok()) {

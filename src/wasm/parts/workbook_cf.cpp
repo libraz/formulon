@@ -295,7 +295,7 @@ CfRuleRef read_cf_rule_ref(JsNarrowNumericReader& reader, const emscripten::val&
     return out;
   }
   if (!ref.isNumber()) {
-    reader.fail_type("cfRule", "a number or string");
+    reader.fail_type("cfRule", "a number or a string");
     return out;
   }
   out.index = reader.u32_value(ref, 0U, "cfRule");
@@ -343,7 +343,7 @@ emscripten::val JsWorkbook::getCfRule(uint32_t sheet, emscripten::val cfRule) co
   }
   JsNarrowNumericReader reader("Sheet.getCfRule");
   if (!cfRule.isNumber()) {
-    reader.fail_type("cfRule", "a number or string");
+    reader.fail_type("cfRule", "a number or a string");
   }
   const uint32_t index = reader.u32_value(cfRule, 0U, "cfRule");
   if (!reader.ok()) {

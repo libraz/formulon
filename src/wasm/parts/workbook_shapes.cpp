@@ -479,7 +479,7 @@ emscripten::val JsWorkbook::getSparklineGroup(uint32_t sheet, emscripten::val sp
   } else {
     JsNarrowNumericReader reader("Sheet.getSparklineGroup");
     if (!sparklineGroup.isNumber()) {
-      reader.fail_type("sparklineGroup", "a number or string");
+      reader.fail_type("sparklineGroup", "a number or a string");
     }
     const uint32_t position = reader.u32_value(sparklineGroup, 0U, "sparklineGroup");
     if (!reader.ok()) {
