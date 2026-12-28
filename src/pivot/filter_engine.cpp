@@ -663,13 +663,12 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
     return top ? axis.scores[lhs] > axis.scores[rhs] : axis.scores[lhs] < axis.scores[rhs];
   };
   if (f.type == FilterType::ValueTop10 || f.type == FilterType::ValueBottomCount) {
-    // The filter value is embedder-supplied, so saturate it instead of
-    // narrowing it blind: a request larger than the axis keeps every leaf,
-    // while a negative one — and NaN, which loses every comparison — keeps
-    // none.
+    // Saturate the count rather than narrow it blind: a count past the axis keeps
+    // every leaf, 0 still keeps the first leaf, and a negative count or NaN
+    // keeps none.
     const double requested = filter_number_value(f);
     const std::size_t top_n =
-        index_from_double(requested, n + 1U).value_or(requested > static_cast<double>(n) ? n : 0U);
+        requested >= 0.0 ? std::max<std::size_t>(1U, index_from_double(requested, n + 1U).value_or(n)) : 0U;
     // All-blank leaves sink to the bottom of the ranking regardless of N or
     // direction, so a Bottom-N filter never picks a blank as one of its
     // "lowest" items.
@@ -706,9 +705,13 @@ std::optional<std::vector<bool>> build_value_filter_keep(const PivotFilter& f, c
     const double target = filter_number_value(f);
     const bool percent = f.type == FilterType::ValueTopPercent || f.type == FilterType::ValueBottomPercent;
     const double threshold = percent ? total * target / 100.0 : target;
+    // An amount of 0 still keeps the first ranked item; a negative one keeps none.
+    if (!(target >= 0.0)) {
+      return keep;
+    }
     double running = 0.0;
     for (const std::uint32_t idx : order) {
-      if (running >= threshold) {
+      if (idx != order.front() && running >= threshold) {
         break;
       }
       keep[idx] = true;

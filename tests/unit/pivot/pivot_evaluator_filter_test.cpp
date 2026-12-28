@@ -136,16 +136,75 @@ TEST(PivotEvaluator, ValueTop10FilterSaturatesOutOfDomainCounts) {
     return r_or.value().rows.size();
   };
 
-  // NaN loses every comparison and a negative count asks for nothing.
+  // NaN loses every comparison and a negative count asks for nothing; a count
+  // of 0, or below 1, still keeps the first leaf.
   EXPECT_EQ(rows_kept(std::numeric_limits<double>::quiet_NaN()), 0U);
   EXPECT_EQ(rows_kept(-1.0), 0U);
-  EXPECT_EQ(rows_kept(0.0), 0U);
+  EXPECT_EQ(rows_kept(0.0), 1U);
+  EXPECT_EQ(rows_kept(0.5), 1U);
+  EXPECT_EQ(rows_kept(2.5), 2U);
   // A count at or beyond the axis keeps every leaf.
   EXPECT_EQ(rows_kept(1e30), 4U);
   EXPECT_EQ(rows_kept(std::numeric_limits<double>::infinity()), 4U);
   EXPECT_EQ(rows_kept(4.0), 4U);
   // And an ordinary count still ranks.
   EXPECT_EQ(rows_kept(2.0), 2U);
+}
+
+// A top percent or top sum of 0 keeps the highest item, as a count of 0 does.
+TEST(PivotEvaluator, ValueTopPercentAndSumOfZeroKeepTheHighestItem) {
+  PivotCache cache;
+  cache.set_cache_id(1);
+  cache.mutable_fields().push_back(PivotCacheField{"Region", {}});
+  cache.mutable_fields().push_back(PivotCacheField{"Amount", {}});
+  const std::pair<const char*, double> items[] = {{"a", 1.0}, {"b", 2.0}, {"c", 3.0}, {"d", 4.0}, {"e", 5.0}};
+  for (const auto& [label, amount] : items) {
+    PivotCacheRecord rec;
+    rec.cells = {owned_text(cache, label), Value::number(amount)};
+    cache.mutable_records().push_back(std::move(rec));
+  }
+  const auto kept = [&cache](FilterType type, double amount) {
+    PivotTable table;
+    table.set_pivot_cache_id(1);
+    PivotField rf;
+    rf.source_name = "Region";
+    rf.axis = PivotAxis::Row;
+    PivotField af;
+    af.source_name = "Amount";
+    af.axis = PivotAxis::Value;
+    table.mutable_fields().push_back(std::move(rf));
+    table.mutable_fields().push_back(std::move(af));
+    table.mutable_row_field_order() = {0};
+    PivotDataField sum;
+    sum.name = "Sum of Amount";
+    sum.field_index = 1;
+    sum.aggregation = Aggregation::Sum;
+    table.mutable_data_fields().push_back(std::move(sum));
+    table.set_grand_totals(/*rows=*/false, /*cols=*/false);
+    PivotFilter f;
+    f.axis = PivotAxis::Row;
+    f.field_name = "Region";
+    f.type = type;
+    f.value = amount;
+    table.mutable_active_filters().push_back(f);
+    auto r_or = evaluate(table, cache);
+    EXPECT_TRUE(static_cast<bool>(r_or));
+    std::string labels;
+    if (r_or) {
+      for (const auto& row : r_or.value().rows) {
+        labels += row.label;
+      }
+    }
+    return labels;
+  };
+  EXPECT_EQ(kept(FilterType::ValueTopPercent, 0.0), "e");
+  EXPECT_EQ(kept(FilterType::ValueTopSum, 0.0), "e");
+  EXPECT_EQ(kept(FilterType::ValueTopPercent, 100.0), "abcde");
+  EXPECT_EQ(kept(FilterType::ValueTopPercent, 101.0), "abcde");
+  EXPECT_EQ(kept(FilterType::ValueTop10, 0.0), "e");
+  EXPECT_EQ(kept(FilterType::ValueTop10, 2.5), "de");
+  EXPECT_EQ(kept(FilterType::ValueTop10, 501.0), "abcde");
+  EXPECT_EQ(kept(FilterType::ValueTopSum, -1.0), "");
 }
 
 TEST(PivotEvaluator, AxisFieldsOverAnEmptyCacheEvaluateToNoLeaves) {
