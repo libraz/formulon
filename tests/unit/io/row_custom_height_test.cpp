@@ -426,5 +426,33 @@ TEST(RowColumnStyleIndex, AnIndexPastTheCellFormatsLoadsAsTheDefault) {
   expect_default(loaded.value().workbook, "xlsb");
 }
 
+TEST(RowColumnLayoutEntries, AnEntryWithoutAPlaceInTheGridIsDroppedAndCounted) {
+  const std::vector<std::uint8_t> xlsx =
+      RowBook(std::string(kDefaultRowHeight20) +
+                  "<cols><col min=\"2\" max=\"2\" width=\"9\" customWidth=\"1\"/>"
+                  "<col max=\"3\" width=\"9\"/><col min=\"5\" max=\"4\" hidden=\"1\"/>"
+                  "<col min=\"16384\" max=\"16385\" width=\"9\"/><col min=\"7\" max=\"7\" bestFit=\"1\"/></cols>",
+              "<row r=\"3\" ht=\"30\" customHeight=\"1\"/><row hidden=\"1\"/><row r=\"x\" hidden=\"1\"/>"
+              "<row r=\"0\" hidden=\"1\"/><row r=\"1048576\" hidden=\"1\"/><row r=\"1048577\" hidden=\"1\"/>");
+  const auto expect_kept = [](const Workbook& wb, const char* route) {
+    const std::vector<ColumnLayout>& columns = wb.sheet(0).layout().columns;
+    ASSERT_EQ(columns.size(), 1U) << route;
+    EXPECT_EQ(columns[0].first, 1U) << route;
+    EXPECT_EQ(columns[0].last, 1U) << route;
+    EXPECT_EQ(wb.sheet(0).layout().row_overrides.size(), 2U) << route;
+    EXPECT_NE(FindRow(wb, 2U), nullptr) << route;
+    EXPECT_NE(FindRow(wb, Sheet::kMaxRows - 1U), nullptr) << route;
+  };
+  // Three spans and four rows carry state and are dropped; the `bestFit` marker carries none.
+  auto dom = io::read_ooxml(test::span_of(xlsx));
+  ASSERT_TRUE(dom.has_value());
+  expect_kept(dom.value().workbook, "xlsx");
+  EXPECT_EQ(dom.value().diagnostics.skipped_feature_count, 7U);
+  auto sax = io::internal::ReadOoxmlWithSaxThresholdForTesting(test::span_of(xlsx), 0U);
+  ASSERT_TRUE(sax.has_value());
+  expect_kept(sax.value().workbook, "xlsx sax");
+  EXPECT_EQ(sax.value().diagnostics.skipped_feature_count, 7U);
+}
+
 }  // namespace
 }  // namespace formulon

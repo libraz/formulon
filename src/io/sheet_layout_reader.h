@@ -6,7 +6,9 @@
 #define FORMULON_IO_SHEET_LAYOUT_READER_H_
 
 #include <cstddef>
+#include <cstdint>
 
+#include "io/package_diagnostics.h"
 #include "pugixml.hpp"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -42,10 +44,21 @@ namespace io {
 ///     `layout().row_overrides` when a metric/visibility/outline override is
 ///     present or when `customFormat=1`; row `s` is ignored otherwise.
 ///
+/// A `<col>` or `<row>` carrying layout state whose span or row number is
+/// missing, malformed or outside the grid is dropped and counted through
+/// `count_dropped_layout_entries`.
+///
 /// Returns `kIoSheetCorrupt` when the worksheet root is malformed.
 /// Missing optional sub-elements are not errors.
 Expected<void, Error> read_sheet_view_and_layout(const pugi::xml_document& sheet_doc, std::size_t sheet_index,
-                                                 Workbook& workbook);
+                                                 Workbook& workbook, ReadDiagnostics* diagnostics);
+
+/// Whether a `<row r>` value names a row of the grid.
+bool layout_row_in_grid(std::uint32_t row_1based);
+
+/// Logs `io.sheet.layout.skip` and adds `count` to `skipped_feature_count`
+/// (when `diagnostics` is non-null); a zero count does nothing.
+void count_dropped_layout_entries(std::size_t sheet_index, std::size_t count, ReadDiagnostics* diagnostics);
 
 /// The default row height Excel holds for an xlsx `defaultRowHeight` of `pt`:
 /// whole twips, truncated, at most `kMaxDefaultRowHeightPt`.

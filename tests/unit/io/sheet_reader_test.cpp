@@ -569,7 +569,7 @@ TEST(SheetReader, FrozenSplitPaneIsFrozen) {
   ASSERT_TRUE(doc.load_string(xml));
 
   Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(read_sheet_view_and_layout(doc, 0U, wb)));
+  ASSERT_TRUE(static_cast<bool>(read_sheet_view_and_layout(doc, 0U, wb, nullptr)));
   EXPECT_EQ(wb.sheet(0).view().freeze_rows, 1U);
   EXPECT_EQ(wb.sheet(0).view().freeze_cols, 2U);
 }
@@ -584,7 +584,7 @@ TEST(SheetReader, SplitPaneIsNotFrozen) {
   ASSERT_TRUE(doc.load_string(xml));
 
   Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(read_sheet_view_and_layout(doc, 0U, wb)));
+  ASSERT_TRUE(static_cast<bool>(read_sheet_view_and_layout(doc, 0U, wb, nullptr)));
   EXPECT_EQ(wb.sheet(0).view().freeze_rows, 0U);
   EXPECT_EQ(wb.sheet(0).view().freeze_cols, 0U);
 }

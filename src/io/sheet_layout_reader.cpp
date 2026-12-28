@@ -24,6 +24,7 @@
 #include "sheet_layout_edit.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/structured_log.h"
 #include "utils/xsd_bool.h"
 #include "workbook.h"
 
@@ -135,23 +136,16 @@ void ApplySheetFormatDefaults(const pugi::xml_node& worksheet, SheetFormatDefaul
 /// zero values remain distinct from an omitted attribute. A valid span that
 /// carries only hidden / outline metadata is retained even when it has no
 /// width; pure `customWidth=1` / `bestFit=1` markers remain a no-op.
-void ApplyColumnLayouts(const pugi::xml_node& worksheet, const Workbook& workbook, SheetLayout& layout) {
+/// Returns how many spans carrying layout state were dropped because their
+/// `min` / `max` is missing, reversed or outside the grid.
+std::size_t ApplyColumnLayouts(const pugi::xml_node& worksheet, const Workbook& workbook, SheetLayout& layout) {
   pugi::xml_node cols = worksheet.child("cols");
   if (!cols) {
-    return;
+    return 0U;
   }
+  std::size_t dropped = 0U;
   for (pugi::xml_node col = cols.child("col"); col; col = col.next_sibling("col")) {
-    if (!col.attribute("min") || !col.attribute("max")) {
-      continue;
-    }
-    const std::uint32_t min_v = attr_u32(col, "min", 0U);
-    const std::uint32_t max_v = attr_u32(col, "max", 0U);
-    if (min_v < 1U || max_v < min_v) {
-      continue;
-    }
     ColumnLayout entry;
-    entry.first = min_v - 1U;
-    entry.last = max_v - 1U;
     double width = 0.0;
     if (parse_xsd_nonneg_double(attr_str(col, "width"), &width)) {
       entry.width = width;
@@ -176,9 +170,18 @@ void ApplyColumnLayouts(const pugi::xml_node& worksheet, const Workbook& workboo
       // layout state in this model.
       continue;
     }
+    const std::uint32_t min_v = attr_u32(col, "min", 0U);
+    const std::uint32_t max_v = attr_u32(col, "max", 0U);
+    if (!col.attribute("min") || !col.attribute("max") || min_v < 1U || max_v < min_v || max_v > Sheet::kMaxCols) {
+      ++dropped;
+      continue;
+    }
+    entry.first = min_v - 1U;
+    entry.last = max_v - 1U;
     layout.columns.push_back(entry);
   }
   normalize_column_spans(layout);
+  return dropped;
 }
 
 /// Walks `<sheetData><row .../></sheetData>` collecting per-row
@@ -189,12 +192,15 @@ void ApplyColumnLayouts(const pugi::xml_node& worksheet, const Workbook& workboo
 /// Rows that carry only `r` (the row number) are skipped — they are
 /// just position markers and have no override payload — except under
 /// `zeroHeight`, where a present row is visible and its entry says so.
-void ApplyRowOverrides(const pugi::xml_node& worksheet, const Workbook& workbook, SheetLayout& layout,
-                       bool default_hidden) {
+/// Returns how many rows carrying an override were dropped because their
+/// `r` is missing, malformed or outside the grid.
+std::size_t ApplyRowOverrides(const pugi::xml_node& worksheet, const Workbook& workbook, SheetLayout& layout,
+                              bool default_hidden) {
   pugi::xml_node sheet_data = worksheet.child("sheetData");
   if (!sheet_data) {
-    return;
+    return 0U;
   }
+  std::size_t dropped = 0U;
   for (pugi::xml_node row = sheet_data.child("row"); row; row = row.next_sibling("row")) {
     pugi::xml_attribute r_attr = row.attribute("r");
     pugi::xml_attribute ht_attr = row.attribute("ht");
@@ -216,15 +222,13 @@ void ApplyRowOverrides(const pugi::xml_node& worksheet, const Workbook& workbook
         !collapsed && !default_hidden) {
       continue;
     }
-    if (!r_attr) {
-      continue;
-    }
     // A row number outside the shared non-negative-integer lexical space
     // is treated as absent and the override is dropped, on both read
     // paths: attaching the override to whatever prefix happened to parse
     // would silently restyle an unrelated row.
     std::uint32_t r_v = 0;
-    if (!parse_xsd_nonneg_int(attr_str(row, "r"), &r_v) || r_v < 1U) {
+    if (!r_attr || !parse_xsd_nonneg_int(attr_str(row, "r"), &r_v) || !layout_row_in_grid(r_v)) {
+      ++dropped;
       continue;
     }
     RowLayout entry;
@@ -248,9 +252,27 @@ void ApplyRowOverrides(const pugi::xml_node& worksheet, const Workbook& workbook
     }
     insert_row_override(layout, entry);
   }
+  return dropped;
 }
 
 }  // namespace
+
+bool layout_row_in_grid(std::uint32_t row_1based) {
+  return row_1based >= 1U && row_1based <= Sheet::kMaxRows;
+}
+
+void count_dropped_layout_entries(std::size_t sheet_index, std::size_t count, ReadDiagnostics* diagnostics) {
+  if (count == 0U) {
+    return;
+  }
+  StructuredLog("io.sheet.layout.skip")
+      .field("sheet_index", static_cast<std::int64_t>(sheet_index))
+      .field("count", static_cast<std::int64_t>(count))
+      .warn();
+  if (diagnostics != nullptr) {
+    diagnostics->skipped_feature_count += static_cast<std::uint32_t>(count);
+  }
+}
 
 double xlsx_default_row_height(double pt) {
   return std::floor(std::min(pt, kMaxDefaultRowHeightPt) * kTwipsPerPoint) / kTwipsPerPoint;
@@ -267,7 +289,7 @@ bool sheet_format_hides_rows(const pugi::xml_node& sheet_format_pr) {
 }
 
 Expected<void, Error> read_sheet_view_and_layout(const pugi::xml_document& sheet_doc, std::size_t sheet_index,
-                                                 Workbook& workbook) {
+                                                 Workbook& workbook, ReadDiagnostics* diagnostics) {
   if (sheet_index >= workbook.sheet_count()) {
     std::string ctx("context=sheet_reader.view_layout sheet_index=");
     ctx.append(std::to_string(sheet_index));
@@ -286,8 +308,10 @@ Expected<void, Error> read_sheet_view_and_layout(const pugi::xml_document& sheet
   ApplySheetView(worksheet, view);
   ApplySheetPrTabHidden(worksheet, view);
   ApplySheetFormatDefaults(worksheet, sheet.mutable_format_defaults());
-  ApplyColumnLayouts(worksheet, workbook, layout);
-  ApplyRowOverrides(worksheet, workbook, layout, sheet.format_defaults().zero_height);
+  count_dropped_layout_entries(sheet_index,
+                               ApplyColumnLayouts(worksheet, workbook, layout) +
+                                   ApplyRowOverrides(worksheet, workbook, layout, sheet.format_defaults().zero_height),
+                               diagnostics);
   return Expected<void, Error>::Ok();
 }
 

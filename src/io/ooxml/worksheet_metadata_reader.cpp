@@ -112,7 +112,7 @@ Expected<void, Error> apply_worksheet_metadata(const pugi::xml_document& doc, st
   // as a whole rather than for one of its two paths.
   normalize_cf_dxf_ids(cfs, wb.styles().dxfs.size());
   wb.sheet(i).mutable_conditional_formats() = std::move(cfs);
-  RETURN_IF_ERROR(read_sheet_view_and_layout(doc, i, wb));
+  RETURN_IF_ERROR(read_sheet_view_and_layout(doc, i, wb, diagnostics));
   ASSIGN_OR_RETURN(auto merges, read_merges(worksheet, diagnostics));
   wb.sheet(i).mutable_merges() = std::move(merges);
   ASSIGN_OR_RETURN(auto hls, read_hyperlinks(worksheet, diagnostics));

@@ -774,7 +774,8 @@ Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& 
       !show_phonetic && !collapsed && !default_hidden) {
     return Expected<void, Error>::Ok();
   }
-  if (rec.row_1based < 1U) {
+  if (!layout_row_in_grid(rec.row_1based)) {
+    count_dropped_layout_entries(st->sheet_index, 1U, st->diagnostics);
     return Expected<void, Error>::Ok();
   }
   RowLayout entry;

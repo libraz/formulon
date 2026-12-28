@@ -143,7 +143,7 @@ LoadResult LoadDom(std::string_view sheet_xml, bool date1904 = false) {
     result.code = rs.error().code;
     return result;
   }
-  auto vl = read_sheet_view_and_layout(doc, 0U, wb);
+  auto vl = read_sheet_view_and_layout(doc, 0U, wb, nullptr);
   if (!vl) {
     result.code = vl.error().code;
     return result;
