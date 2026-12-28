@@ -10,6 +10,7 @@
 #include "eval/array_alloc.h"
 #include "eval/array_context.h"
 #include "eval/coerce.h"
+#include "eval/dynamic_array/common.h"
 #include "eval/error_origin.h"
 #include "eval/lazy_impls.h"
 #include "eval/omitted_arg.h"
@@ -167,19 +168,10 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
   }
   const bool case_insensitive = match_mode == 1;
 
-  Value pad = Value::error(ErrorCode::NA);
-  if (call_arg_supplied(call, 5U)) {
-    const Value pad_v = eval_node(call.as_call_arg(5), arena, registry, ctx);
-    // An error pad fills the padded cells like any other value.
-    if (pad_v.is_array()) {
-      const ArrayValue* pa = pad_v.as_array();
-      if (pa->rows == 0U || pa->cols == 0U) {
-        return Value::error(ErrorCode::Value);
-      }
-      pad = pa->cells[0];
-    } else {
-      pad = pad_v;
-    }
+  // An omitted slot is a value like any other here: a blank, which pads with 0.
+  Value pad = Value::blank();
+  if (!dynamic_array::resolve_pad_arg(arity > 5U ? &call.as_call_arg(5) : nullptr, arena, registry, ctx, pad, err)) {
+    return err;
   }
 
   // An empty source text is #VALUE! unless ignore_empty turns it into the empty-grid #CALC!.

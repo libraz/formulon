@@ -382,15 +382,15 @@ TEST(BuiltinsTextSplit, SevenArgsRejected) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
-TEST(BuiltinsTextSplit, OmittedPadIsNA) {
-  for (const char* src : {"=TEXTSPLIT(\"a,b;c\",\",\",\";\",,,)", "=TEXTSPLIT(\"a,b;c\",\",\",\";\")"}) {
-    const Value v = EvalSrc(src);
-    ASSERT_TRUE(v.is_array()) << src;
-    ASSERT_EQ(v.as_array_rows(), 2U) << src;
-    ASSERT_EQ(v.as_array_cols(), 2U) << src;
-    ASSERT_TRUE(v.as_array_cells()[3].is_error()) << src;
-    EXPECT_EQ(v.as_array_cells()[3].as_error(), ErrorCode::NA) << src;
-  }
+TEST(BuiltinsTextSplit, AnAbsentPadIsNAAndAnOmittedSlotZero) {
+  const Value absent = EvalSrc("=TEXTSPLIT(\"a,b;c\",\",\",\";\")");
+  ASSERT_TRUE(absent.is_array());
+  ASSERT_TRUE(absent.as_array_cells()[3].is_error());
+  EXPECT_EQ(absent.as_array_cells()[3].as_error(), ErrorCode::NA);
+  const Value omitted = EvalSrc("=TEXTSPLIT(\"a,b;c\",\",\",\";\",,,)");
+  ASSERT_TRUE(omitted.is_array());
+  ASSERT_TRUE(omitted.as_array_cells()[3].is_number()) << omitted.debug_to_string();
+  EXPECT_EQ(omitted.as_array_cells()[3].as_number(), 0.0);
 }
 
 TEST(BuiltinsTextSplit, CaseInsensitiveMatchFoldsBeyondAscii) {
