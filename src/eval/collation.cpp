@@ -69,6 +69,8 @@ constexpr std::uint32_t kCombiningLast = 0x036Fu;
 constexpr std::int32_t kWeightRadix = 254;
 // @limit: internal
 constexpr std::int32_t kMaxWeight = cd::kMaxCollationWeight;
+// Supplementary code points per leading primary: one block per second-primary range.
+constexpr std::int32_t kSupplementaryBlock = kMaxWeight + 1;
 
 // Element classes; kMark is an expansion or repeat level marker whose level sits in `s`.
 constexpr std::uint8_t kFull = static_cast<std::uint8_t>(cd::CollationClass::kFull);
@@ -567,6 +569,11 @@ std::int32_t out_of_range_index(std::uint32_t cp) noexcept {
   return static_cast<std::int32_t>(index);
 }
 
+// The locale primary of U+FFFF, the last BMP weight; supplementary planes follow it.
+std::int32_t bmp_top_p(const LocaleData& L) noexcept {
+  return L.remap_p(L.base->out_of_range_p + out_of_range_index(0xFFFFu));
+}
+
 // Weight of a code point that is a single element, before expansions.
 bool single_weight(const LocaleData& L, std::uint32_t cp, Weight* out) noexcept {
   if (L.overrides.find(cp, out)) {
@@ -648,10 +655,10 @@ void append_table_elements(const LocaleData& L, std::uint32_t cp, bool expand, s
     return;
   }
   // Supplementary planes follow every BMP weight in code-point order, as two primaries.
-  const std::int32_t top = L.remap_p(L.base->out_of_range_p + out_of_range_index(0xFFFFu));
+  const std::int32_t top = bmp_top_p(L);
   const auto index = static_cast<std::int32_t>(cp - 0x10000u);
-  out.push_back(base_weight(L.order_p(top + 1 + index / (kMaxWeight + 1))));
-  out.push_back(base_weight(index % (kMaxWeight + 1)));
+  out.push_back(base_weight(L.order_p(top + 1 + index / kSupplementaryBlock)));
+  out.push_back(base_weight(index % kSupplementaryBlock));
 }
 
 void append_elements(const LocaleData& L, std::uint32_t cp, bool expand, std::vector<Weight>& out, int depth) {
@@ -694,8 +701,8 @@ void append_elements(const LocaleData& L, std::uint32_t cp, bool expand, std::ve
 // Windows keeps the base script order: the locale's remap blocks, each with the
 // locale-only primaries that follow it, are laid out again in base order.
 Segments base_block_order(const LocaleData& L) {
-  const std::int32_t top = L.remap_p(L.base->out_of_range_p + out_of_range_index(0xFFFFu));
-  const std::int32_t end = top + 2 + static_cast<std::int32_t>(0x10FFFFu - 0x10000u) / (kMaxWeight + 1);
+  const std::int32_t top = bmp_top_p(L);
+  const std::int32_t end = top + 2 + static_cast<std::int32_t>(0x10FFFFu - 0x10000u) / kSupplementaryBlock;
   Segments by_locale = L.remap;  // (base P, locale P)
   sort_by_index(by_locale, [](const auto& a, const auto& b) { return a.second < b.second; });
   struct Block {
