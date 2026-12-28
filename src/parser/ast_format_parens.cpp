@@ -43,7 +43,7 @@ std::string_view LeadingIdentifier(const AstNode& node) noexcept {
 // An unqualified NameRef naming a LET / LAMBDA binding in `scope`.
 bool IsBoundName(const AstNode& node, const NameScope& scope) noexcept {
   return node.kind() == NodeKind::NameRef && node.as_name_sheet().empty() &&
-         ContainsNameIgnoreCase(scope, cell_shaped_name_bare(node.as_name()));
+         ContainsParamName(scope, cell_shaped_name_bare(node.as_name()));
 }
 
 // `A:C` is written as two bare column identifiers, so the parser folds

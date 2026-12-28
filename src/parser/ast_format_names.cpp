@@ -140,7 +140,7 @@ bool AppendCellShapedName(std::string_view raw, const NameScope& scope, std::str
   if (!is_a1_cell_shaped(bare)) {
     return false;
   }
-  const bool bound = cell_shaped_name_prefix(raw) != kNamePrefix && detail::ContainsNameIgnoreCase(scope, bare);
+  const bool bound = cell_shaped_name_prefix(raw) != kNamePrefix && detail::ContainsParamName(scope, bare);
   out.append(bound ? kParamPrefix : kNamePrefix);
   out.append(bare);
   return true;

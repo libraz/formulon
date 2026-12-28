@@ -473,7 +473,7 @@ using Scope = std::vector<std::string_view>;
 bool binds(const Scope& scope, std::string_view name) {
   const std::string_view bare = parser::cell_shaped_name_bare(name);
   for (const std::string_view bound : scope) {
-    if (strings::case_insensitive_eq(parser::cell_shaped_name_bare(bound), bare)) {
+    if (parser::same_param_name(parser::cell_shaped_name_bare(bound), bare)) {
       return true;
     }
   }

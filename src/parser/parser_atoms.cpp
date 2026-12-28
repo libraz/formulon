@@ -608,7 +608,7 @@ AstNode* Parser::parse_ident_or_call_or_full_col(SyncContext ctx) {
   if (next == TokenKind::Colon) {
     const bool name_follows_span = qualified_name_at(2);
     const bool bound_left =
-        peek_at(1).trim == TrimRefMode::None && detail::ContainsNameIgnoreCase(binding_scope_, ident.lexeme);
+        peek_at(1).trim == TrimRefMode::None && detail::ContainsParamName(binding_scope_, ident.lexeme);
     if (sheet_span_end_at(2) && peek_kind_at(3) == TokenKind::Bang && !name_follows_span && !bound_left) {
       const std::string_view sheet1 = ident.lexeme;
       const TextRange sheet1_range = ident.range;

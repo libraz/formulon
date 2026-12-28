@@ -125,9 +125,8 @@ bool InParamScope(const std::vector<std::string_view>& scope, std::string_view n
     return false;
   }
   name = parser::cell_shaped_name_bare(name);
-  // Case-insensitive: see `Encoder::emit_name_ref`.
   return std::any_of(scope.begin(), scope.end(),
-                     [name](std::string_view param) { return strings::case_insensitive_eq(param, name); });
+                     [name](std::string_view param) { return parser::same_param_name(param, name); });
 }
 
 /// Where a walk records each newly collected name's `fCalcExp` bit, and

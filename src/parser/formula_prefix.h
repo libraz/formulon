@@ -158,6 +158,10 @@ std::string_view cell_shaped_name_bare(std::string_view name) noexcept;
 /// plus this.
 std::string_view param_name_unprefixed(std::string_view name) noexcept;
 
+/// True when `a` and `b` are one LET / LAMBDA parameter: the identity defined
+/// and unknown names share (`sheet_names::write_collides`: case, width and kana).
+bool same_param_name(std::string_view a, std::string_view b) noexcept;
+
 /// The formula-bar spelling of one stored name: without `_xlpm.`, and without
 /// `_xlnm.` when the rest is A1 cell-shaped.
 std::string_view display_name_bare(std::string_view name) noexcept;

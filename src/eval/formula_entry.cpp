@@ -343,7 +343,7 @@ const AstNode* find_duplicate_let_name(const AstNode& node) {
   if (node.kind() == parser::NodeKind::LetBinding) {
     for (std::uint32_t i = 1; i < node.as_let_binding_count(); ++i) {
       for (std::uint32_t j = 0; j < i; ++j) {
-        if (sheet_names::write_collides(node.as_let_binding_name(j), node.as_let_binding_name(i))) {
+        if (parser::same_param_name(node.as_let_binding_name(j), node.as_let_binding_name(i))) {
           return &node;
         }
       }

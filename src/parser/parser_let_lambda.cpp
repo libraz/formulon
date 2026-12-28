@@ -2,6 +2,7 @@
 // LET / LAMBDA special-form parsing: binding-name validation and the
 // `parse_let_call` / `parse_lambda_call` Parser members.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -279,8 +280,10 @@ AstNode* Parser::parse_lambda_call(const Token& name_tok) {
       const std::string_view pname = tok.lexeme;
       // Reject duplicates within a single LAMBDA: the second occurrence
       // would shadow the first at runtime, which is almost certainly a bug
-      // and which Excel itself rejects.
-      if (detail::ContainsNameIgnoreCase(params, pname)) {
+      // and which Excel itself rejects. Its test folds ASCII case only: Excel accepts `LAMBDA(ä,Ä,1)`, while entry
+      // refuses a LET binding `ä` and `Ä` (`same_param_name`), as Excel does.
+      if (std::any_of(params.begin(), params.end(),
+                      [pname](std::string_view seen) { return strings::case_insensitive_eq(seen, pname); })) {
         record_error_with_token(ParseErrorCode::LambdaDuplicateParam, tok.range, tok.lexeme);
         if (optional) {
           advance();  // LBracket

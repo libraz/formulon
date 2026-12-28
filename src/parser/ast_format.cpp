@@ -330,7 +330,7 @@ void FormatRef3D(const AstNode& node, const NameScope& scope, std::string& out) 
   const std::string_view end = node.as_ref3d_sheet_end();
   detail::AppendSheetSpan(begin, end,
                           local_sheet_needs_quoting_a1(begin) || local_sheet_needs_quoting_a1(end) ||
-                              detail::ContainsNameIgnoreCase(scope, begin),
+                              detail::ContainsParamName(scope, begin),
                           out);
   out.push_back('!');
   AppendSheetlessArea(node.as_ref3d_cell(), node.as_ref3d_cell_end(), node.as_ref3d_is_range(), out);
@@ -693,7 +693,7 @@ struct StorageEmitter {
 
   // A NameRef spelled in a different case than its binding is still that
   // parameter and must carry the `_xlpm.` prefix.
-  bool in_scope(std::string_view name) const { return detail::ContainsNameIgnoreCase(scope, name); }
+  bool in_scope(std::string_view name) const { return detail::ContainsParamName(scope, name); }
 
   void append_function_name(std::string& out, std::string_view canonical) const { out.append(spell(canonical)); }
 

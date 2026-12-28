@@ -111,7 +111,7 @@ struct BindWalk {
   std::vector<std::string_view> bound;
   std::vector<Edit> edits;
 
-  bool is_bound(std::string_view name) const noexcept { return detail::ContainsNameIgnoreCase(bound, name); }
+  bool is_bound(std::string_view name) const noexcept { return detail::ContainsParamName(bound, name); }
 
   void bind_structured_ref(const AstNode& node) {
     Edit edit = NodeSpan(node, body);

@@ -39,16 +39,14 @@ std::string_view ScopeName(std::string_view name) {
 
 bool Encoder::in_let_scope(std::string_view name) const {
   return std::any_of(let_scope_.begin(), let_scope_.end(), [name = ScopeName(name)](const auto& binding) {
-    return !name.empty() && strings::case_insensitive_eq(binding.first, name);
+    return !name.empty() && parser::same_param_name(binding.first, name);
   });
 }
 
 Expected<void, Error> Encoder::emit_name_ref(std::string_view name, std::uint8_t cls) {
-  // Case-insensitive: LET/LAMBDA parameter names resolve case-insensitively
-  // (Excel folds ASCII case on name resolution), so a NameRef spelled in a
-  // different case than its binding is still that parameter.
+  // A NameRef spelled differently from its binding but equal under the name fold is still that parameter.
   for (auto it = let_scope_.rbegin(); it != let_scope_.rend(); ++it) {
-    if (!ScopeName(name).empty() && strings::case_insensitive_eq(it->first, ScopeName(name))) {
+    if (!ScopeName(name).empty() && parser::same_param_name(it->first, ScopeName(name))) {
       emit_name_ptg(ClassedPtg(kPtgName, cls), it->second);  // PtgName
       return Expected<void, Error>::Ok();
     }

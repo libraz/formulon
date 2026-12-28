@@ -16,13 +16,13 @@
 
 #include "parser/ast.h"
 #include "parser/ast_format.h"
+#include "parser/formula_prefix.h"
 #include "parser/parser.h"
 #include "parser/parser_detail.h"
 #include "parser/ref_transforms.h"
 #include "parser/reference.h"
 #include "utils/arena.h"
 #include "utils/formula_text.h"
-#include "utils/strings.h"
 
 namespace formulon {
 namespace parser {
@@ -69,7 +69,7 @@ std::optional<std::string_view> RefTransform::apply_call_name(std::string_view /
 
 bool RefTransform::is_bound(std::string_view name) const {
   for (const std::string_view bound : bound_names_) {
-    if (strings::case_insensitive_eq(bound, name)) {
+    if (same_param_name(bound, name)) {
       return true;
     }
   }

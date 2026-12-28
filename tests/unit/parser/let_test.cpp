@@ -117,6 +117,17 @@ TEST(ParserLet, BodyReferencesCellAndName) {
 // Name-validation errors
 // ---------------------------------------------------------------------------
 
+// The duplicate-parameter test folds ASCII case only: Excel accepts `LAMBDA(ä,Ä,1)`.
+TEST(ParserLet, DuplicateParameterFoldsAsciiCaseOnly) {
+  Arena a;
+  Parser folded("=LAMBDA(ä,Ä,1)", a);
+  (void)folded.parse();
+  EXPECT_FALSE(HasErrorCode(folded.errors(), ParseErrorCode::LambdaDuplicateParam));
+  Parser ascii("=LAMBDA(x,X,1)", a);
+  (void)ascii.parse();
+  EXPECT_TRUE(HasErrorCode(ascii.errors(), ParseErrorCode::LambdaDuplicateParam));
+}
+
 TEST(ParserLet, InvalidNameA1IsRejected) {
   Arena a;
   Parser p("=LET(A1, 1, A1)", a);

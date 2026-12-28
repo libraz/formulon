@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "parser/formula_prefix.h"
 #include "parser/inline_stack.h"
 #include "parser/lexer_error.h"
 #include "parser/parse_error.h"
@@ -95,11 +96,11 @@ inline constexpr bool IsFormulaWhitespace(char c) noexcept {
   return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
-// True when `names` holds `name` under ASCII case folding.
+// True when `names` holds the LET / LAMBDA parameter `name` (`same_param_name`).
 template <typename Names>
-inline bool ContainsNameIgnoreCase(const Names& names, std::string_view name) noexcept {
+inline bool ContainsParamName(const Names& names, std::string_view name) noexcept {
   for (const std::string_view existing : names) {
-    if (strings::case_insensitive_eq(existing, name)) {
+    if (same_param_name(existing, name)) {
       return true;
     }
   }

@@ -639,6 +639,12 @@ TEST(SpellEnteredNames, FoldsParametersAndUnknownNamesToTheirFirstSpelling) {
   EXPECT_EQ(SpellNames("=IFERROR(foo(1),0)"), "=IFERROR(foo(1),0)");
   EXPECT_EQ(SpellNames("=IFERROR(FOO(1)+fOo(2),0)"), "=IFERROR(FOO(1)+FOO(2),0)");
   EXPECT_EQ(SpellNames("=let(_X1,1,_x1+1)"), "=LET(_X1,1,_X1+1)");
+  // A parameter matches as defined and unknown names do: Unicode case and width fold.
+  EXPECT_EQ(SpellNames("=LET(ä,1,Ä)"), "=LET(ä,1,ä)");
+  EXPECT_EQ(SpellNames("=LET(ｘ,1,x)"), "=LET(ｘ,1,ｘ)");
+  EXPECT_EQ(SpellNames("=LAMBDA(ｖ,V*2)(3)"), "=LAMBDA(ｖ,ｖ*2)(3)");
+  // Accents do not fold.
+  EXPECT_EQ(SpellNames("=LET(a,1,ä)"), "=LET(a,1,ä)");
 
   // The first spelling the workbook saw wins across formulas.
   UnknownNames calls;

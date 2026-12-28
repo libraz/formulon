@@ -995,6 +995,9 @@ TEST(AstFormat, RespelledStorageKeepsSourceWhitespace) {
       {"MINIFS('My Sheet'!A1:A2, 'My Sheet'!A1:A2, 1)", false, "_xlfn.MINIFS('My Sheet'!A1:A2, 'My Sheet'!A1:A2, 1)"},
       {"MINIFS(A1:B2 B1:C3, A1:A2, 1)", false, "_xlfn.MINIFS(A1:B2 B1:C3, A1:A2, 1)"},
       {"LET(x, 1, x + 1)", false, "_xlfn.LET(_xlpm.x, 1, _xlpm.x + 1)"},
+      // A use equal to its parameter under case and width fold is that parameter.
+      {"LET(ä, 1, Ä + 1)", false, "_xlfn.LET(_xlpm.ä, 1, _xlpm.Ä + 1)"},
+      {"LET(ｘ, 1, x + 1)", false, "_xlfn.LET(_xlpm.ｘ, 1, _xlpm.x + 1)"},
       {"LAMBDA(a, b,\n  a * b)(2, 3)", false, "_xlfn.LAMBDA(_xlpm.a, _xlpm.b,\n  _xlpm.a * _xlpm.b)(2, 3)"},
       {"LAMBDA(a, [b], a + b)(1, 2)", false, "_xlfn.LAMBDA(_xlpm.a, _xlop.b, _xlpm.a + _xlpm.b)(1, 2)"},
       {"@INDEX(A1:A2, MATCH(1,A1:A2,0))", true, "INDEX(A1:A2, MATCH(1,A1:A2,0))"},

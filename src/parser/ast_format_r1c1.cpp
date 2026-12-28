@@ -89,7 +89,7 @@ void AppendRef3D(const AstNode& node, const Host& host, const detail::NameScope&
   const std::string_view begin = node.as_ref3d_sheet_begin();
   const std::string_view end = node.as_ref3d_sheet_end();
   const bool quote = local_sheet_needs_quoting_r1c1(begin) || local_sheet_needs_quoting_r1c1(end) ||
-                     detail::ContainsNameIgnoreCase(scope, begin);
+                     detail::ContainsParamName(scope, begin);
   detail::AppendSheetSpan(begin, end, quote, out);
   out.push_back('!');
   AppendCell(node.as_ref3d_cell(), host, out);

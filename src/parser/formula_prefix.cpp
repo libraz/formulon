@@ -16,6 +16,7 @@
 #include "parser/parser.h"
 #include "parser/reference.h"
 #include "parser/tokenizer.h"
+#include "sheet_name.h"
 #include "utils/arena.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
@@ -271,7 +272,7 @@ bool spells_bound_name_bare(std::string_view formula, bool (*builtin_call)(std::
   }
   for (const std::string_view name : bare) {
     for (const std::string_view param : params) {
-      if (strings::case_insensitive_eq(name, param)) {
+      if (same_param_name(name, param)) {
         return true;
       }
     }
@@ -298,6 +299,10 @@ std::string_view param_name_unprefixed(std::string_view name) noexcept {
   return name.size() > kParamPrefix.size() && strings::case_insensitive_starts_with(name, kParamPrefix)
              ? name.substr(kParamPrefix.size())
              : name;
+}
+
+bool same_param_name(std::string_view a, std::string_view b) noexcept {
+  return sheet_names::write_collides(a, b);
 }
 
 std::string_view display_name_bare(std::string_view name) noexcept {

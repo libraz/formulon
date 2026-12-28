@@ -381,16 +381,14 @@ std::string_view without_storage_prefix(std::string_view name) noexcept {
   return name;
 }
 
-// A name and the spelling every later occurrence takes.
+// A parameter and the spelling every later occurrence takes.
 struct Spelling {
-  std::string key;
   std::string_view text;
 };
 
 const Spelling* find_spelling(const std::vector<Spelling>& spellings, std::string_view name) {
-  const std::string key = strings::to_ascii_lower(name);
   for (std::size_t k = spellings.size(); k > 0; --k) {
-    if (spellings[k - 1].key == key) {
+    if (same_param_name(spellings[k - 1].text, name)) {
       return &spellings[k - 1];
     }
   }
@@ -793,7 +791,7 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
                          (tokens[prev].kind == TokenKind::LParen || tokens[prev].kind == TokenKind::Comma) &&
                          next < tokens.size() && tokens[next].kind == TokenKind::Comma;
       if (whole && (open.lambda || open.argument % 2U == 0U)) {
-        scope.push_back(Spelling{strings::to_ascii_lower(token.lexeme), token.lexeme});
+        scope.push_back(Spelling{token.lexeme});
         continue;
       }
     }
@@ -1035,7 +1033,7 @@ bool bound_by_enclosing(const std::vector<BindingFrame>& frames, std::string_vie
   const std::string_view name = param_name_unprefixed(lexeme);
   for (const BindingFrame& frame : frames) {
     for (const std::string_view bound : frame.names) {
-      if (strings::case_insensitive_eq(param_name_unprefixed(bound), name)) {
+      if (same_param_name(param_name_unprefixed(bound), name)) {
         return true;
       }
     }

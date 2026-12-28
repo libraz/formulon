@@ -917,7 +917,7 @@ void Parser::check_bound_dotted_name() {
       lexeme.back() != '.' || lexeme[lexeme.size() - 2U] == '.') {
     return;
   }
-  if (!detail::ContainsNameIgnoreCase(binding_scope_, lexeme.substr(0, lexeme.size() - 1U))) {
+  if (!detail::ContainsParamName(binding_scope_, lexeme.substr(0, lexeme.size() - 1U))) {
     return;
   }
   // Excel refuses `x.` for a bound `x`; a directly following `:` makes it the `.:` operator.
