@@ -272,6 +272,14 @@ TEST_F(DerefTest, LetReturnsAUnionAsAReference) {
   ExpectError(Eval("CONCAT(LET(u,(A1,B1),u))"), ErrorCode::Value, "CONCAT of a LET union");
 }
 
+TEST_F(DerefTest, AReturnedEmptyColumnIsOneAreaForTheInOrderReaders) {
+  for (const char* source : {"CONCAT(Z:Z)", "CONCAT(LET(u,Z:Z,u))", "CONCAT(INDIRECT(\"Z:Z\"))"}) {
+    const Value v = Eval(source);
+    ASSERT_TRUE(v.is_text()) << source << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_text(), "") << source;
+  }
+}
+
 TEST_F(DerefTest, DynamicMarkLeavesTheFormIntact) {
   const Value plain = AreaRef(0, 0, 1, 1);
   const Value marked = plain.with_ref_dynamic();
