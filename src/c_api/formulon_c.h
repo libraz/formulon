@@ -13063,7 +13063,7 @@ typedef struct {
   int32_t kind;
   /** 1 when the values filter also matches blank cells. */
   int32_t filter_blank;
-  /** The displayed texts the values filter keeps. */
+  /** The displayed texts the values filter keeps; a `NULL` entry reads as an empty string. */
   const char* const* values;
   /** The number of entries in `values`. */
   uint32_t value_count;
@@ -14593,7 +14593,8 @@ typedef struct {
   uint32_t cell_xf_count;
   /** The output array that receives the index of each cell format, one per entry of `cell_xfs`. */
   uint32_t* cell_xf_indices;
-  /** The number format codes to insert, as UTF-8 strings, each read as `fm_workbook_add_number_format` reads it. */
+  /** The number format codes to insert, as UTF-8 strings, each read as `fm_workbook_add_number_format` reads it (a
+   *  `NULL` entry reads as an empty string). */
   const char* const* num_fmt_codes;
   /** The number of entries in `num_fmt_codes`. */
   uint32_t num_fmt_count;
