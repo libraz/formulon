@@ -119,8 +119,9 @@ void EmitFont(std::vector<std::uint8_t>& out, const FontRecord& font) {
   emit_u8(payload, font.has_family ? font.family : 0U);
   emit_u8(payload, font.has_charset ? font.charset : 0U);
   emit_u8(payload, 0U);
-  if (font.color.kind == ColorSpec::Kind::kNone && font.color_argb == 0xFF000000U) {
-    // A font without `<color>` is saved as automatic with a zero RGB.
+  if ((font.color.kind == ColorSpec::Kind::kNone && font.color_argb == 0xFF000000U) ||
+      font.color.kind == ColorSpec::Kind::kAuto) {
+    // A font without `<color>` or with an automatic one is saved as automatic with a zero RGB.
     ColorSpec automatic;
     automatic.kind = ColorSpec::Kind::kAuto;
     EmitColor(payload, 0U, automatic);

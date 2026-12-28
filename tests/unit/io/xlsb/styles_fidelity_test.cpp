@@ -302,6 +302,28 @@ TEST(XlsbStylesFidelity, UnsetFillAndBorderColoursStayUnset) {
   EXPECT_EQ(border.bottom.color.theme, 1U);
 }
 
+// A font's automatic colour is saved as Excel saves it (Mac 16.118): the automatic slot with a zero RGB, the bytes
+// of a font that states no colour.
+TEST(XlsbStylesFidelity, AutomaticFontColourIsWrittenAsTheUnstatedColour) {
+  const std::string xml = R"(<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">)"
+                          R"(<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>)"
+                          R"(<font><sz val="11"/><color auto="1"/><name val="Calibri"/></font></fonts>)"
+                          R"(<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs>)"
+                          R"(</styleSheet>)";
+  auto source = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
+  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message;
+  const std::vector<std::vector<std::uint8_t>> fonts =
+      Payloads(write_styles_bin(source.value()).value(), static_cast<std::uint16_t>(XlsbRecordType::BrtFont));
+  ASSERT_EQ(fonts.size(), 2U);
+  // Height, flags, weight, script, underline, family, charset and a reserved byte precede the colour.
+  constexpr std::size_t kColorAt = 12U;
+  const std::vector<std::uint8_t> excel = {0x01, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  for (const std::vector<std::uint8_t>& font : fonts) {
+    ASSERT_GE(font.size(), kColorAt + excel.size());
+    EXPECT_EQ(std::vector<std::uint8_t>(font.begin() + kColorAt, font.begin() + kColorAt + excel.size()), excel);
+  }
+}
+
 // The reading-order field's fourth value names no `readingOrder`: it reads as the context order, so the .xlsx
 // written from the loaded styles loads again.
 TEST(XlsbStylesFidelity, UnnamedReadingOrderReadsAsTheContextOrder) {

@@ -241,8 +241,16 @@ void AppendFonts(std::string& out, const std::vector<FontRecord>& fonts) {
     out.append("    <font><sz val=\"11\"/><name val=\"Calibri\"/></font>\n");
   } else {
     for (const FontRecord& f : fonts) {
+      // Excel saves a cell font's automatic colour as no colour.
+      FontRecord unstated;
+      if (f.color.kind == ColorSpec::Kind::kAuto) {
+        unstated = f;
+        unstated.color = ColorSpec{};
+        unstated.color_argb = 0xFF000000U;
+      }
       out.append("    <font>");
-      AppendFontBody(out, f, /*always_size=*/true, "Calibri", "name", /*keeps_false=*/false);
+      AppendFontBody(out, f.color.kind == ColorSpec::Kind::kAuto ? unstated : f, /*always_size=*/true, "Calibri",
+                     "name", /*keeps_false=*/false);
       out.append("</font>\n");
     }
   }
