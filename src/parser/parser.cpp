@@ -121,7 +121,7 @@ bool is_range_endpoint_kind(NodeKind kind) noexcept {
   // IntersectOp / UnionOp: a parenthesised intersection or union is itself
   // reference-shaped and can close a `:` range (`(A1:B2 B1:C3):D4`,
   // `(A1 B1):C3`) -- the same shapes the whitespace-intersection operand
-  // check just above already admits on both its LHS and RHS. The XLSB Ptg
+  // check in `parse_expression` admits on both its LHS and RHS. The XLSB Ptg
   // decoder can already build a PtgRange over a PtgIsect/PtgUnion operand
   // (make_range_op called on the make_intersect_op / make_union_op result
   // with no shape restriction), so the text parser rejecting the same AST
@@ -513,11 +513,10 @@ AstNode* Parser::parse() {
       // is an `ErrorPlaceholder` whose payload we discard - we already have
       // a root.
       (void)parse_atom(SyncContext::TopLevel);
-    } else if (tok.kind == TokenKind::Hash) {
-      record_error_with_token(ParseErrorCode::UnsupportedConstruct, tok.range, tok.lexeme);
-      skip_to_sync(SyncContext::TopLevel);
     } else {
-      record_error_with_token(ParseErrorCode::UnexpectedToken, tok.range, tok.lexeme);
+      const ParseErrorCode code =
+          tok.kind == TokenKind::Hash ? ParseErrorCode::UnsupportedConstruct : ParseErrorCode::UnexpectedToken;
+      record_error_with_token(code, tok.range, tok.lexeme);
       skip_to_sync(SyncContext::TopLevel);
     }
   }
@@ -1029,11 +1028,7 @@ AstNode* Parser::parse_atom(SyncContext ctx) {
     case TokenKind::Invalid: {
       // The tokenizer already recorded a LexerError for this; promote to a
       // parser-level UnexpectedToken so the caller sees one definite stop.
-      const Token& tok = peek();
-      record_error_with_token(ParseErrorCode::UnexpectedToken, tok.range, tok.lexeme);
-      advance();
-      skip_to_sync(ctx);
-      return make_recovery_placeholder(tok.range);
+      return recover_with_placeholder(ParseErrorCode::UnexpectedToken, peek(), ctx);
     }
     case TokenKind::Eof: {
       record_error(ParseErrorCode::UnexpectedEof, peek().range);
