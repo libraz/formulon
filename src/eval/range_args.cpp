@@ -726,16 +726,16 @@ struct AxisSpan {
 // dispatch of its own: operands of operators, LET-bound names, and the
 // reference-shaped calls `resolve_range_arg` expands in place. Any other call
 // is dispatched, and so computes its own shared extent.
-void collect_axis_spans(const parser::AstNode& node, const EvalContext& ctx, std::uint32_t depth,
+void collect_axis_spans(const parser::AstNode& node, Arena& arena, const EvalContext& ctx, std::uint32_t depth,
                         std::vector<AxisSpan>* out) {
   constexpr std::uint32_t kMaxDepth = 32U;
   if (depth > kMaxDepth) {
     return;
   }
   if (node.kind() == parser::NodeKind::NameRef || parser::is_self_book_name_ref(node)) {
-    const parser::AstNode& bound = whole_axis_reference_node(node, ctx);
+    const parser::AstNode& bound = whole_axis_reference_node(node, arena, ctx);
     if (&bound != &node) {
-      collect_axis_spans(bound, ctx, depth + 1U, out);
+      collect_axis_spans(bound, arena, ctx, depth + 1U, out);
     }
     return;
   }
@@ -758,16 +758,16 @@ void collect_axis_spans(const parser::AstNode& node, const EvalContext& ctx, std
   switch (node.kind()) {
     case parser::NodeKind::BinaryOp:
       for (std::uint32_t i = 0; i < node.as_binary_arity(); ++i) {
-        collect_axis_spans(node.as_binary_operand(i), ctx, depth + 1U, out);
+        collect_axis_spans(node.as_binary_operand(i), arena, ctx, depth + 1U, out);
       }
       return;
     case parser::NodeKind::UnaryOp:
-      collect_axis_spans(node.as_unary_operand(), ctx, depth + 1U, out);
+      collect_axis_spans(node.as_unary_operand(), arena, ctx, depth + 1U, out);
       return;
     case parser::NodeKind::Call:
       if (is_range_shaped_ast(node)) {
         for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
-          collect_axis_spans(node.as_call_arg(i), ctx, depth + 1U, out);
+          collect_axis_spans(node.as_call_arg(i), arena, ctx, depth + 1U, out);
         }
       }
       return;
@@ -837,7 +837,8 @@ bool static_reference_shape(const parser::AstNode& arg_node, const EvalContext& 
                             std::uint32_t* out_cols) {
   parser::Reference lhs{};
   parser::Reference rhs{};
-  const parser::AstNode& node = whole_axis_reference_node(arg_node, ctx);
+  Arena body;
+  const parser::AstNode& node = whole_axis_reference_node(arg_node, body, ctx);
   if (!reference_endpoint_pair(node, &lhs, &rhs, ctx) && !literal_ref_endpoints(node, ctx, &lhs, &rhs)) {
     return false;
   }
@@ -875,9 +876,10 @@ const parser::AstNode* evaluate_reference_args(const parser::AstNode& call, std:
 }
 
 WholeAxisExtent shared_whole_axis_extent(const parser::AstNode& call, const EvalContext& ctx) {
+  Arena bodies;  // The spans view the sheet names of the trees in it.
   std::vector<AxisSpan> spans;
   for (std::uint32_t i = 0; i < call.as_call_arity(); ++i) {
-    collect_axis_spans(call.as_call_arg(i), ctx, 0U, &spans);
+    collect_axis_spans(call.as_call_arg(i), bodies, ctx, 0U, &spans);
   }
   const auto columns = std::count_if(spans.begin(), spans.end(), [](const AxisSpan& span) { return span.column; });
   const auto rows = static_cast<std::ptrdiff_t>(spans.size()) - columns;

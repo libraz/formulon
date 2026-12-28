@@ -1218,7 +1218,10 @@ typedef struct {
  * leaves the name list unchanged. One leading `=` is accepted and dropped:
  * the name stores the formula as files carry it, spelled as
  * `fm_sheet_set_formula` stores a cell formula, and the getters read it back
- * with the `=`. `fm_workbook_remove_defined_name`
+ * with the `=`. A relative reference in it is written as seen from `A1` and
+ * read shifted by the cell using the name (`Sheet1!A1` read from `C3` is
+ * `Sheet1!C3`); `INDIRECT` of the name's text reads it as seen from `A1`.
+ * `fm_workbook_remove_defined_name`
  * removes a name. A new name follows `fm_sheet_add_table`'s display-name
  * syntax, refuses `\` followed by one character, and may not be a table's
  * name; replacing an existing entry does not re-check it. A new name that is,

@@ -103,17 +103,20 @@ class SheetCopyTransform final : public RefTransform {
 ///
 /// Absolute (`$`) coordinates are kept; a whole row / column reference shifts
 /// only the axis it carries. A shift past the sheet bounds is `#REF!`
-/// (`std::nullopt`).
+/// (`std::nullopt`), or continues from the opposite edge under `kWrap`.
 class CopyTransform final : public RefTransform {
  public:
-  CopyTransform(std::int32_t row_delta, std::int32_t col_delta) noexcept
-      : row_delta_(row_delta), col_delta_(col_delta) {}
+  enum class GridEdge : std::uint8_t { kRefError, kWrap };
+
+  CopyTransform(std::int32_t row_delta, std::int32_t col_delta, GridEdge edge = GridEdge::kRefError) noexcept
+      : row_delta_(row_delta), col_delta_(col_delta), edge_(edge) {}
 
   std::optional<Reference> apply(const Reference& ref) const override;
 
  private:
   std::int32_t row_delta_;
   std::int32_t col_delta_;
+  GridEdge edge_;
 };
 
 /// Rewrites a formula on the edited sheet for a same-sheet cut-paste of the
@@ -281,12 +284,23 @@ class RowColShiftTransform final : public RefTransform {
                        std::uint32_t count, Band band, bool local_means_target = false,
                        const sheet_names::NameList* sheet_list = nullptr) noexcept;
 
+  /// The same edit for a defined-name body: only `$` coordinates name a place on the sheet, a relative one is an
+  /// offset from the cell using the name and stays as stored. A band edit moves a reference only when it is all `$`.
+  RowColShiftTransform for_name_body() const noexcept {
+    RowColShiftTransform copy = *this;
+    copy.name_body_ = true;
+    return copy;
+  }
+
   std::optional<Reference> apply(const Reference& ref) const override;
   std::optional<std::pair<Reference, Reference>> apply_range(const Reference& lhs, const Reference& rhs) const override;
   bool preserves_ref3d_coordinates() const noexcept override { return true; }
   RefCollapse collapse_form() const noexcept override { return RefCollapse::kKeepSheet; }
 
  private:
+  // Whether the edit leaves `ref` alone because it is an offset in a name body.
+  bool is_name_offset(const Reference& ref) const noexcept;
+
   // Returns the rewritten coordinate, or std::nullopt for #REF!.
   std::optional<std::uint32_t> shift_axis(std::uint32_t coord, std::uint32_t bound) const noexcept;
 
@@ -314,6 +328,7 @@ class RowColShiftTransform final : public RefTransform {
   bool local_means_target_;
   const sheet_names::NameList* sheet_list_;
   std::optional<Band> band_;
+  bool name_body_ = false;
 };
 
 }  // namespace parser

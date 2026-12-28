@@ -353,7 +353,7 @@ struct XlookupPlan {
 Expected<bool, ErrorCode> walked_return_table(const parser::AstNode& arg, Arena& arena,
                                               const FunctionRegistry& registry, const EvalContext& ctx,
                                               ReferenceTable* table) {
-  ASSIGN_OR_RETURN(const bool by_reference, resolve_reference_table(arg, ctx, table, TableWalk::kDeferred));
+  ASSIGN_OR_RETURN(const bool by_reference, resolve_reference_table(arg, arena, ctx, table, TableWalk::kDeferred));
   if (!by_reference || table->external_book != nullptr) {
     return false;
   }

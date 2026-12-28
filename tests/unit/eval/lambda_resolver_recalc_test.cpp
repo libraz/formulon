@@ -215,10 +215,10 @@ TEST(LambdaResolverRecalc, BindingResolvesInItsOwnScope) {
 // A recursive call the walk does not enter again still invokes a lambda passed to it afresh.
 TEST(LambdaResolverRecalc, RecursionPassingAnotherLambdaRecalc) {
   Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("TimesB1", "=LAMBDA(x,x*B1)")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Rec", "=LAMBDA(g,n,IF(n=0,g(A1),Rec(g,n-1)))")));
-  ASSERT_TRUE(
-      static_cast<bool>(wb.set_defined_name("RecOther", "=LAMBDA(g,n,IF(n=0,g(A1),RecOther(LAMBDA(x,x*C1),n-1)))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("TimesB1", "=LAMBDA(x,x*$B$1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Rec", "=LAMBDA(g,n,IF(n=0,g($A$1),Rec(g,n-1)))")));
+  ASSERT_TRUE(static_cast<bool>(
+      wb.set_defined_name("RecOther", "=LAMBDA(g,n,IF(n=0,g($A$1),RecOther(LAMBDA(x,x*$C$1),n-1)))")));
   Number(wb, 0U, kA, 1.0);
   Number(wb, 0U, kB, 3.0);
   Number(wb, 0U, kC, 4.0);
@@ -314,7 +314,7 @@ TEST(LambdaResolverRecalc, SiblingCallsOfOneBindingReadTheirOwnArguments) {
 // Names and lambdas that yield themselves, directly or through each other, leave the walk finite.
 TEST(LambdaResolverRecalc, SelfYieldingCalleesTerminate) {
   Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("TimesB1", "=LAMBDA(x,x*B1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("TimesB1", "=LAMBDA(x,x*$B$1)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Self", "=Self")));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("NameA", "=NameB")));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("NameB", "=NameA")));

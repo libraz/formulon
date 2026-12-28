@@ -73,7 +73,7 @@ Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionReg
 
 // The node to read `node` as when a name or an evaluated reference stands for a whole column or row that the call
 // reads beside another one: read as the written `A:A` is, it takes the length they share. Otherwise nullptr.
-const parser::AstNode* shared_axis_reference(const parser::AstNode& node, const EvalContext& ctx) {
+const parser::AstNode* shared_axis_reference(const parser::AstNode& node, Arena& arena, const EvalContext& ctx) {
   if (node.kind() != parser::NodeKind::NameRef && !parser::is_self_book_name_ref(node) && !is_literal_reference(node)) {
     return nullptr;
   }
@@ -84,7 +84,7 @@ const parser::AstNode* shared_axis_reference(const parser::AstNode& node, const 
     return nullptr;
   }
   const bool shares = (rows == Sheet::kMaxRows && shared.rows != 0U) || (cols == Sheet::kMaxCols && shared.cols != 0U);
-  return shares ? &whole_axis_reference_node(node, ctx) : nullptr;
+  return shares ? &whole_axis_reference_node(node, arena, ctx) : nullptr;
 }
 
 // `eval_binop_array_ctx`, reporting in `*form` (when non-null) the widest form of its operands.
@@ -101,7 +101,7 @@ namespace {
 
 Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                     ArrayReader reader, ArrayArgForm* form) {
-  const parser::AstNode* const shared_axis = shared_axis_reference(node, ctx);
+  const parser::AstNode* const shared_axis = shared_axis_reference(node, arena, ctx);
   const parser::AstNode& target = shared_axis != nullptr ? *shared_axis : node;
   const parser::NodeKind k = target.kind();
 

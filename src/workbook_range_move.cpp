@@ -24,7 +24,9 @@
 #include "cf/cf_rule_traits.h"
 #include "cf/cf_types.h"
 #include "defined_name.h"
+#include "eval/defined_name_resolve.h"
 #include "eval/recalc_engine.h"
+#include "eval/structural_edit_shape.h"
 #include "io/ooxml_defs.h"
 #include "merge_range.h"
 #include "parser/ast.h"
@@ -322,6 +324,11 @@ Expected<void, Error> CheckFormulaRefs(const Workbook& wb, std::string_view text
   }
   std::vector<MergeRange> rects;
   CollectRects(*root, RefScope{wb, home, target}, rects);
+  // A relative name body can name any cell of its sheet, depending on the cell using it.
+  if (name_body && eval::name_body_is_relative(*root) &&
+      eval::references_sheet(*root, static_cast<std::uint16_t>(home), target, wb)) {
+    rects.push_back(MergeRange{0U, 0U, kLastRow, kLastCol});
+  }
   for (const MergeRange& rect : rects) {
     if (intersects(rect, m.src)) {
       return Unsupported(op, "cells that a formula, name or rule refers to");

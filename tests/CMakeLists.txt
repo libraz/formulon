@@ -376,6 +376,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/parser/sheet_copy_transform_test.cpp
   unit/eval/jp_kana_table_test.cpp
   unit/eval/tree_walker_test.cpp
+  unit/eval/defined_name_relative_test.cpp
   unit/eval/defined_name_resolve_test.cpp
   unit/eval/external_ref_eval_test.cpp
   unit/eval/host_functions_test.cpp

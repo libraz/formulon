@@ -27,6 +27,7 @@
 #include "drawing/drawing_geometry.h"
 #include "drawing/slicer_edit.h"
 #include "eval/builtin_names.h"
+#include "eval/defined_name_resolve.h"
 #include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
 #include "eval/eval_profile_scope.h"
@@ -849,11 +850,11 @@ std::vector<eval::NameRefKey> names_where(const DefinedNameTable& names, Pred pr
 
 // The names whose readers' dependencies the edit changes other than by the cell rule, judged on the bodies before
 // the rewrite: a body with a sheet-unqualified reference (it resolves against each reader's sheet) or one whose
-// references do not all translate.
+// references do not all translate. A relative body names another cell from each reader, so no edit translates it.
 std::vector<eval::NameRefKey> reshaped_names(const Workbook& wb, const DefinedNameTable& names, std::size_t sheet_index,
                                              const StructuralEdit& edit) {
   return names_where(names, [&](const parser::AstNode& root) {
-    return !eval::references_translate(root, std::nullopt, sheet_index, edit, wb);
+    return eval::name_body_is_relative(root) || !eval::references_translate(root, std::nullopt, sheet_index, edit, wb);
   });
 }
 
@@ -1365,6 +1366,10 @@ struct PreEditSnapshot {
   const std::vector<TableLoss> losses = table_losses(wb.tables(), sheet_index, edit);
   const TableLossTransform name_rewrite(name_transform, losses, &table_list);
   const TableLossTransform local_rewrite(local_transform, losses, &table_list);
+  const parser::RowColShiftTransform name_body_transform = name_transform.for_name_body();
+  const parser::RowColShiftTransform local_body_transform = local_transform.for_name_body();
+  const TableLossTransform name_body_rewrite(name_body_transform, losses, &table_list);
+  const TableLossTransform local_body_rewrite(local_body_transform, losses, &table_list);
   // Chart refs are always sheet-qualified, so the unowned policy is the right one.
   chart_ref::rewrite_all(wb, name_rewrite);
 
@@ -1398,7 +1403,9 @@ struct PreEditSnapshot {
       bracketed_by_object_readers(sheets, wb, sheet_index, sheet_objects, object_readers);
   std::vector<const parser::RefTransform*> per_sheet_transforms(sheets.size(), &name_rewrite);
   per_sheet_transforms[sheet_index] = &local_rewrite;
-  bool names_changed = rewrite_defined_names(defined_names, per_sheet_transforms, name_rewrite);
+  std::vector<const parser::RefTransform*> per_sheet_body_transforms(sheets.size(), &name_body_rewrite);
+  per_sheet_body_transforms[sheet_index] = &local_body_rewrite;
+  bool names_changed = rewrite_defined_names(defined_names, per_sheet_body_transforms, name_body_rewrite);
   // Snapshot the pending-footprint records before the edit, and restore the mapped records after the physical move.
   Sheet& target = sheets[sheet_index];
   snapshot.blocked_before = target.blocked_spill_footprints();

@@ -34,6 +34,7 @@
 #include "parser/reference.h"
 #include "sheet.h"
 #include "sheet_name.h"
+#include "utils/arena.h"
 #include "utils/expected.h"
 #include "utils/rect_iterator.h"
 #include "utils/resource_budget.h"
@@ -98,8 +99,9 @@ struct WalkState {
   ExtractedDeps* out;
   std::unordered_set<CellNodeId, CellNodeIdHash> seen;
   std::uint16_t current_sheet_id;
-  /// The formula cell's row, which a `[#This Row]` reference reads.
+  /// The formula cell's row, which a `[#This Row]` reference reads, and column: a name's relative body reads both.
   std::uint32_t current_row;
+  std::uint32_t current_col;
   // Scope unqualified defined names resolve in: the formula's own sheet,
   // or the owning sheet while a sheet-local name's body is expanded.
   std::uint16_t name_scope_sheet_id;
@@ -109,6 +111,9 @@ struct WalkState {
   const EnvFrame* env = nullptr;
   std::deque<EnvFrame> env_arena;
   std::vector<const parser::AstNode*> lambda_stack;
+  /// The name bodies this formula cell shifts, each shifted once so that a node keeps identifying its lambda.
+  std::vector<std::pair<const DefinedName*, const parser::AstNode*>> shifted_bodies{};
+  Arena shifted_arena{};
   /// Lambda and defined-name bodies opened so far, by any of the walks.
   std::uint32_t body_opens = 0;
   /// The bodies walked into the current `out` since `body_opens` passed `kBodyOpenBudget`.
@@ -542,7 +547,21 @@ bool name_is_active(const DefinedName& def, const WalkState& state) {
   return std::find(state.name_stack.begin(), state.name_stack.end(), &def) != state.name_stack.end();
 }
 
-/// Returns `def`'s parsed body, kept by the workbook's name table, with the
+// The body `body` of `def` as the formula cell reads it.
+const parser::AstNode* shifted_name_body(const DefinedName& def, const parser::AstNode& body, WalkState& state) {
+  for (const auto& [shifted, root] : state.shifted_bodies) {
+    if (shifted == &def) {
+      return root;
+    }
+  }
+  const parser::AstNode* root = name_body_at(body, state.current_row, state.current_col, state.shifted_arena);
+  if (root != &body) {
+    state.shifted_bodies.emplace_back(&def, root);
+  }
+  return root;
+}
+
+/// Returns `def`'s parsed body, kept by the workbook's name table and shifted to the formula cell, with the
 /// name stack, scope and an empty lexical environment set for the walk. A
 /// cyclic (`Loop = Loop + 1`, `A = B; B = A`), empty or unparseable body
 /// yields nullptr with the state untouched: a silent skip, no volatility flag
@@ -557,6 +576,9 @@ const parser::AstNode* enter_defined_name_body(const DefinedName& def, WalkState
   }
 
   const parser::AstNode* root = state.workbook->defined_name_table().parsed_body(def, &parse_name_body);
+  if (root != nullptr) {
+    root = shifted_name_body(def, *root, state);
+  }
   if (root == nullptr) {
     return nullptr;  // Empty or unparseable (or valid-prefix-plus-garbage) formula: skip.
   }
@@ -1912,8 +1934,17 @@ ExtractedDeps extract_deps(const parser::AstNode& node, CellNodeId formula_cell,
   // Whether a call names a built-in or a bound name depends on the book's host.
   const ScopedEvalProfile profile_scope(workbook.excel_profile(), workbook.text_index_unit());
   const DefinedNameTable::BodyReadScope reading(workbook.defined_name_table());
-  WalkState state{&deps, {}, formula_cell.sheet_id, formula_cell.row, formula_cell.sheet_id, &workbook, {}, nullptr,
-                  {},    {}};
+  WalkState state{&deps,
+                  {},
+                  formula_cell.sheet_id,
+                  formula_cell.row,
+                  formula_cell.col,
+                  formula_cell.sheet_id,
+                  &workbook,
+                  {},
+                  nullptr,
+                  {},
+                  {}};
   walk(node, state);
   deps.calls_external_name = state.calls_external_name;
   deps.calls_getpivotdata = state.calls_getpivotdata;

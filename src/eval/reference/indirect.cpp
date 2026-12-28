@@ -48,7 +48,9 @@ Value defined_name_area(const DefinedName* def, Arena& arena, const FunctionRegi
   DefinedNameFrame frame{};
   EvalContext body_ctx = ctx;
   ErrorCode err = ErrorCode::Ref;
-  const parser::AstNode* body = prepare_defined_name_body(def, arena, ctx, &frame, &body_ctx, &err);
+  // INDIRECT reads a relative body as seen from A1, not from the calling cell.
+  const parser::AstNode* body =
+      prepare_defined_name_body(def, arena, ctx.with_formula_cell(0U, 0U), &frame, &body_ctx, &err);
   if (body == nullptr) {
     return Value::error(ErrorCode::Ref);
   }

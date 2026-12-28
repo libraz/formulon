@@ -21,6 +21,8 @@
 #include "eval/name_env_resolve.h"  // is_range_shaped_ast
 #include "eval/structured_ref_project.h"
 #include "parser/ast.h"
+#include "parser/ast_shift.h"
+#include "parser/ref_transforms.h"
 #include "sheet.h"
 #include "utils/expected.h"
 #include "utils/formula_text.h"
@@ -78,6 +80,27 @@ const DefinedName* find_sheet_defined_name(const Workbook& workbook, std::string
   return find_defined_name(workbook, static_cast<std::uint16_t>(sheet_id), name);
 }
 
+const parser::AstNode* name_body_at(const parser::AstNode& body, std::uint32_t row, std::uint32_t col, Arena& arena) {
+  using parser::CopyTransform;
+  return parser::shift_refs(
+      body, arena,
+      CopyTransform(static_cast<std::int32_t>(row), static_cast<std::int32_t>(col), CopyTransform::GridEdge::kWrap));
+}
+
+bool name_body_is_relative(const parser::AstNode& body) {
+  Arena arena;
+  return name_body_at(body, 1U, 1U, arena) != &body;
+}
+
+namespace {
+
+// `name_body_at` for the formula cell of `ctx`; `&body` when it has none.
+const parser::AstNode* name_body_in(const parser::AstNode& body, Arena& arena, const EvalContext& ctx) {
+  return ctx.has_formula_cell() ? name_body_at(body, ctx.formula_row(), ctx.formula_col(), arena) : &body;
+}
+
+}  // namespace
+
 const parser::AstNode* prepare_defined_name_body(const DefinedName* def, Arena& arena, const EvalContext& ctx,
                                                  DefinedNameFrame* frame, EvalContext* out_ctx, ErrorCode* out_err) {
   if (def == nullptr) {
@@ -94,9 +117,14 @@ const parser::AstNode* prepare_defined_name_body(const DefinedName* def, Arena& 
     }
   }
   const std::string_view src = strip_formula_prefix(def->formula);
-  parser::AstNode* root = src.empty() ? nullptr : parse_name_body(src, arena);
+  const parser::AstNode* root = src.empty() ? nullptr : parse_name_body(src, arena);
   if (root == nullptr) {
     *out_err = ErrorCode::Name;
+    return nullptr;
+  }
+  root = name_body_in(*root, arena, ctx);
+  if (root == nullptr) {
+    *out_err = ErrorCode::Num;
     return nullptr;
   }
   // Evaluate the body as a top-level formula: clear the using formula's
@@ -113,7 +141,7 @@ const parser::AstNode* prepare_defined_name_body(const DefinedName* def, Arena& 
   return root;
 }
 
-const parser::AstNode& whole_axis_reference_node(const parser::AstNode& node, const EvalContext& ctx) {
+const parser::AstNode& whole_axis_reference_node(const parser::AstNode& node, Arena& arena, const EvalContext& ctx) {
   constexpr std::uint32_t kNameChainDepth = 32U;
   const parser::AstNode& bound = resolve_name_ast(node, ctx.name_env());
   const Workbook* wb = ctx.workbook();
@@ -143,6 +171,7 @@ const parser::AstNode& whole_axis_reference_node(const parser::AstNode& node, co
       return spans ? *at : bound;
     }
     at = def != nullptr ? wb->defined_name_table().parsed_body(*def, &parse_name_body) : nullptr;
+    at = at != nullptr ? name_body_in(*at, arena, ctx) : nullptr;
     if (at == nullptr) {
       return bound;
     }

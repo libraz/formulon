@@ -75,9 +75,9 @@ bool literal_axis_endpoints(const parser::AstNode& node, const EvalContext& ctx,
 
 }  // namespace
 
-Expected<bool, ErrorCode> resolve_reference_table(const parser::AstNode& arg, const EvalContext& ctx,
+Expected<bool, ErrorCode> resolve_reference_table(const parser::AstNode& arg, Arena& arena, const EvalContext& ctx,
                                                   ReferenceTable* out, TableWalk walk) {
-  const parser::AstNode& node = whole_axis_reference_node(arg, ctx);
+  const parser::AstNode& node = whole_axis_reference_node(arg, arena, ctx);
   const parser::Reference* external_lhs = nullptr;
   const parser::Reference* external_rhs = nullptr;
   if (external_ref_declared_endpoints(node, &external_lhs, &external_rhs)) {

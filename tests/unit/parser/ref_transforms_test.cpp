@@ -760,6 +760,30 @@ TEST(CopyTransform, ShiftPastSheetBoundIsRefError) {
   EXPECT_EQ(rewrite_formula("=A5", t).text, "=#REF!");
 }
 
+TEST(CopyTransform, WrappingShiftContinuesFromTheOppositeEdge) {
+  const CopyTransform up(-10, -1, CopyTransform::GridEdge::kWrap);
+  EXPECT_EQ(rewrite_formula("=A5+$A$5", up).text, "=XFD1048571+$A$5");
+  const CopyTransform down(2, 2, CopyTransform::GridEdge::kWrap);
+  EXPECT_EQ(rewrite_formula("=XFD1048576+$XFD1048576", down).text, "=B2+$XFD2");
+}
+
+// In a name body only `$` coordinates move; a band edit also needs the crosswise ones to be `$`.
+TEST(RowColShiftNameBody, RelativeCoordinatesStay) {
+  const RowColShiftTransform insert =
+      RowColShiftTransform("Sheet1", RowColAxis::kRow, RowColEdit::kInsert, 0, 1).for_name_body();
+  EXPECT_EQ(rewrite_formula("=Sheet1!A1+Sheet1!$A1+Sheet1!A$1", insert).text, "=Sheet1!A1+Sheet1!$A1+Sheet1!A$2");
+  EXPECT_EQ(rewrite_formula("=Sheet1!A1048576", insert).text, "=Sheet1!A1048576");
+  EXPECT_EQ(rewrite_formula("=Sheet1!$1:$3", insert).text, "=Sheet1!$2:$4");
+  EXPECT_EQ(rewrite_formula("=Sheet1!1:3", insert).text, "=Sheet1!1:3");
+  const RowColShiftTransform erase =
+      RowColShiftTransform("Sheet1", RowColAxis::kRow, RowColEdit::kDelete, 1, 2).for_name_body();
+  EXPECT_EQ(rewrite_formula("=Sheet1!$A$1:$B$2", erase).text, "=Sheet1!$A$1:$B$1");
+  EXPECT_EQ(rewrite_formula("=Sheet1!A1:B2", erase).text, "=Sheet1!A1:B2");
+  const RowColShiftTransform band =
+      RowColShiftTransform("Sheet1", RowColAxis::kRow, RowColEdit::kInsert, 0, 1, Band{0, 1}).for_name_body();
+  EXPECT_EQ(rewrite_formula("=Sheet1!$A$1+Sheet1!A$1", band).text, "=Sheet1!$A$2+Sheet1!A$1");
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

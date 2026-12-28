@@ -17,23 +17,40 @@
 namespace formulon {
 namespace parser {
 
+namespace {
+
+// `coord + delta` on an axis of `extent` lines; nullopt past an edge unless it wraps.
+std::optional<std::uint32_t> OffsetCoord(std::uint32_t coord, std::int32_t delta, std::uint32_t extent, bool wrap) {
+  std::int64_t shifted = static_cast<std::int64_t>(coord) + delta;
+  if (wrap) {
+    shifted = ((shifted % extent) + extent) % extent;
+  }
+  if (shifted < 0 || shifted >= static_cast<std::int64_t>(extent)) {
+    return std::nullopt;
+  }
+  return static_cast<std::uint32_t>(shifted);
+}
+
+}  // namespace
+
 std::optional<Reference> CopyTransform::apply(const Reference& ref) const {
+  const bool wrap = edge_ == GridEdge::kWrap;
   Reference out = ref;
   // Whole-column / whole-row references shift only their non-absolute
   // axis; the absent axis stays meaningless and is left untouched.
   if (!ref.is_full_row && !ref.col_abs) {
-    const std::int64_t shifted = static_cast<std::int64_t>(ref.col) + col_delta_;
-    if (shifted < 0 || shifted >= static_cast<std::int64_t>(a1::kMaxCols)) {
+    const std::optional<std::uint32_t> col = OffsetCoord(ref.col, col_delta_, a1::kMaxCols, wrap);
+    if (!col.has_value()) {
       return std::nullopt;
     }
-    out.col = static_cast<std::uint32_t>(shifted);
+    out.col = *col;
   }
   if (!ref.is_full_col && !ref.row_abs) {
-    const std::int64_t shifted = static_cast<std::int64_t>(ref.row) + row_delta_;
-    if (shifted < 0 || shifted >= static_cast<std::int64_t>(a1::kMaxRows)) {
+    const std::optional<std::uint32_t> row = OffsetCoord(ref.row, row_delta_, a1::kMaxRows, wrap);
+    if (!row.has_value()) {
       return std::nullopt;
     }
-    out.row = static_cast<std::uint32_t>(shifted);
+    out.row = *row;
   }
   return out;
 }
@@ -413,8 +430,14 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> RowColShiftTransform::shi
   return std::make_pair(out_high, out_low);
 }
 
+bool RowColShiftTransform::is_name_offset(const Reference& ref) const noexcept {
+  const bool on_axis = axis_ == RowColAxis::kRow ? ref.row_abs : ref.col_abs;
+  const bool crosswise = axis_ == RowColAxis::kRow ? ref.col_abs : ref.row_abs;
+  return name_body_ && (!on_axis || (band_.has_value() && !crosswise));
+}
+
 std::optional<Reference> RowColShiftTransform::apply(const Reference& ref) const {
-  if (!sheet_in_scope(ref.sheet)) {
+  if (!sheet_in_scope(ref.sheet) || is_name_offset(ref)) {
     return ref;
   }
   Reference out = ref;
@@ -460,6 +483,9 @@ std::optional<std::pair<Reference, Reference>> RowColShiftTransform::apply_range
   if (!sheet_names::NameList::same_entry(sheet_list_, lhs.sheet, rhs.sheet) || !sheet_in_scope(lhs.sheet) ||
       lhs.is_full_col != rhs.is_full_col || lhs.is_full_row != rhs.is_full_row) {
     return RefTransform::apply_range(lhs, rhs);
+  }
+  if (is_name_offset(lhs) || is_name_offset(rhs)) {
+    return band_.has_value() ? std::make_pair(lhs, rhs) : RefTransform::apply_range(lhs, rhs);
   }
   if (band_.has_value()) {
     if (lhs.is_full_col || lhs.is_full_row) {

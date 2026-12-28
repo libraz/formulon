@@ -815,7 +815,7 @@ TEST(WorkbookSheetOps, BulkDefinedNameReplacementReindexesAliasesAndPreservesUnr
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::number(2.0))));
 
-  wb.set_defined_names({DefinedName{"Origin", "=A1", -1, false, ""}, DefinedName{"Alias", "=Origin", -1, false, ""},
+  wb.set_defined_names({DefinedName{"Origin", "=$A$1", -1, false, ""}, DefinedName{"Alias", "=Origin", -1, false, ""},
                         DefinedName{"UnrelatedSpill", "=SEQUENCE(2,1)", -1, false, ""}});
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=Alias")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, "=UnrelatedSpill")));
@@ -828,7 +828,7 @@ TEST(WorkbookSheetOps, BulkDefinedNameReplacementReindexesAliasesAndPreservesUnr
   // Retarget Origin while keeping Alias unchanged. The unrelated named spill
   // changes only its comment/hidden metadata and must stay committed while
   // the affected alias formula is re-registered.
-  wb.set_defined_names({DefinedName{"Origin", "=A2", -1, false, ""}, DefinedName{"Alias", "=Origin", -1, false, ""},
+  wb.set_defined_names({DefinedName{"Origin", "=$A$2", -1, false, ""}, DefinedName{"Alias", "=Origin", -1, false, ""},
                         DefinedName{"UnrelatedSpill", "=SEQUENCE(2,1)", -1, true, "preserve"}});
   const Value spill_before_recalc = wb.sheet(0U).resolve_cell_value(1U, 3U);
   ASSERT_TRUE(spill_before_recalc.is_number());
@@ -867,7 +867,7 @@ TEST(WorkbookSheetOps, BulkDefinedNamesRespectGlobalAndLocalScopes) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 0U, 0U, Value::number(2.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(1U, 1U, 0U, Value::number(20.0))));
   wb.set_defined_names(
-      {DefinedName{"Rate", "=Alpha!A1", -1, false, ""}, DefinedName{"Rate", "=Beta!A1", 1, false, ""}});
+      {DefinedName{"Rate", "=Alpha!$A$1", -1, false, ""}, DefinedName{"Rate", "=Beta!$A$1", 1, false, ""}});
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=Rate")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(1U, 0U, 1U, "=Rate")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
@@ -877,7 +877,7 @@ TEST(WorkbookSheetOps, BulkDefinedNamesRespectGlobalAndLocalScopes) {
   EXPECT_EQ(wb.sheet(1U).resolve_cell_value(0U, 1U).as_number(), 2.0);
 
   wb.set_defined_names(
-      {DefinedName{"Rate", "=Alpha!A1", -1, false, ""}, DefinedName{"Rate", "=Beta!A2", 1, false, ""}});
+      {DefinedName{"Rate", "=Alpha!$A$1", -1, false, ""}, DefinedName{"Rate", "=Beta!$A$2", 1, false, ""}});
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0U).resolve_cell_value(0U, 1U).is_number());
   ASSERT_TRUE(wb.sheet(1U).resolve_cell_value(0U, 1U).is_number());
@@ -923,7 +923,7 @@ TEST(WorkbookSheetOps, BulkDefinedNameMetadataChangePreservesCommittedSpill) {
 TEST(WorkbookSheetOps, LoadedDefinedNameAliasesStayLiveAfterSourceEdit) {
   Workbook src = Workbook::create();
   ASSERT_TRUE(static_cast<bool>(src.set_cell_value(0U, 0U, 0U, Value::number(5.0))));
-  src.set_defined_names({DefinedName{"Base", "=A1", -1, false, ""}, DefinedName{"Alias", "=Base", -1, false, ""}});
+  src.set_defined_names({DefinedName{"Base", "=$A$1", -1, false, ""}, DefinedName{"Alias", "=Base", -1, false, ""}});
   ASSERT_TRUE(static_cast<bool>(src.set_cell_formula(0U, 0U, 1U, "=Alias")));
   ASSERT_TRUE(static_cast<bool>(src.recalc(eval::default_registry())));
   auto saved = src.save();

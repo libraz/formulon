@@ -289,7 +289,7 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
   std::uint32_t cols = 0;
   ErrorCode range_err = ErrorCode::Value;
   ReferenceTable table;
-  const auto by_reference = resolve_reference_table(call.as_call_arg(1), ctx, &table);
+  const auto by_reference = resolve_reference_table(call.as_call_arg(1), arena, ctx, &table);
   bool table_ok = false;
   bool lone_table = false;
   RangeResult returned;
@@ -525,7 +525,7 @@ Value eval_match_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   // lookup_array: must be a range / Ref with a 1-D shape. A static
   // reference is judged by its declared shape, and a 2-D one is not read.
   ReferenceTable table;
-  const auto by_reference = resolve_reference_table(call.as_call_arg(1), ctx, &table, TableWalk::kDeferred);
+  const auto by_reference = resolve_reference_table(call.as_call_arg(1), arena, ctx, &table, TableWalk::kDeferred);
   if (by_reference && by_reference.value() && table.declared.rows() != 1U && table.declared.cols() != 1U) {
     return fail_lookup(lookup, arena, Value::error(ErrorCode::NA));
   }

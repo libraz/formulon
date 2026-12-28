@@ -55,10 +55,10 @@ TEST(WorkbookRowColEdits, QualifiedBuiltinsStayEdgeFreeWhenNamesForceFullReindex
 
 TEST(WorkbookRowColEdits, QualifiedBuiltinsStayEdgeFreeWhenNamesAreRetargeted) {
   Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Region", "=C1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Region", "=$C$1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 1, "=Sheet1!SUM(Region)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=B1")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Region", "=A1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Region", "=$A$1")));
   EXPECT_TRUE(wb.recalc_engine().dep_graph().dependencies_of({0, 0, 1}).empty());
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   ASSERT_TRUE(wb.sheet(0).cell_at(0, 0)->cached_value.is_error());

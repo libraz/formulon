@@ -677,7 +677,7 @@ void resolve_index_source(const parser::AstNode& source_node, const Value& sourc
     return;
   }
   const Expected<bool, ErrorCode> by_reference =
-      resolve_reference_table(source_node, ctx, &out->table, TableWalk::kDeferred);
+      resolve_reference_table(source_node, arena, ctx, &out->table, TableWalk::kDeferred);
   if (!by_reference) {
     out->error = by_reference.error();
     return;

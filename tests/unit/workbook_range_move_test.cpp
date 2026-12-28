@@ -407,6 +407,13 @@ TEST(RangeMove, ADefinedNamePointingIntoTheSourceRefuses) {
   ExpectMoveRefused(wb, "A1:B2", "D5");
 }
 
+// A relative body names a cell of its sheet that depends on the cell using the name.
+TEST(RangeMove, ARelativeDefinedNameOnTheSheetRefuses) {
+  Workbook wb = SourceBook();
+  ASSERT_TRUE(wb.set_defined_name("Far", wb.sheet(0).name() + "!Z99").has_value());
+  ExpectMoveRefused(wb, "A1:B2", "D5");
+}
+
 TEST(RangeMove, AnotherSheetPointingIntoTheSourceRefuses) {
   Workbook wb = SourceBook();
   const std::size_t other = wb.add_sheet("Other");

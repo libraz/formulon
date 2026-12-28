@@ -85,7 +85,17 @@ const DefinedName* find_self_book_defined_name(const Workbook& workbook, std::st
 const DefinedName* find_sheet_defined_name(const Workbook& workbook, std::string_view sheet,
                                            std::string_view name) noexcept;
 
-/// Parses the body of the already-located definition `def` into `arena` and
+/// A name's body `body`, stored as seen from A1, as the cell (row, col) reads it: every relative coordinate moves by
+/// (row, col), continuing from the opposite edge past the grid's; `$` coordinates stay. `&body` when nothing moves,
+/// else a tree in `arena`; null when `arena` is exhausted.
+/// @size-budget: 2 KB
+const parser::AstNode* name_body_at(const parser::AstNode& body, std::uint32_t row, std::uint32_t col, Arena& arena);
+
+/// Whether `body` reads different cells from different using cells.
+bool name_body_is_relative(const parser::AstNode& body);
+
+/// Parses the body of the already-located definition `def` into `arena`, as
+/// the formula cell of `ctx` reads it (`name_body_at`; as stored without one), and
 /// writes the context it evaluates in to `*out_ctx`: the using formula's
 /// lexical scope cleared, `*frame` pushed onto the cycle chain, and a
 /// sheet-local definition's own sheet as the name scope. Returns null with
@@ -97,8 +107,8 @@ const parser::AstNode* prepare_defined_name_body(const DefinedName* def, Arena& 
 
 /// The reference `node` stands for: what a LET name binds, or, for a defined name (through any chain of names) whose
 /// body is a static reference spanning a whole column or row, that body, so that both read at their declared size.
-/// `node` itself for anything else.
-const parser::AstNode& whole_axis_reference_node(const parser::AstNode& node, const EvalContext& ctx);
+/// `node` itself for anything else. A body the formula cell shifts is a tree in `arena`.
+const parser::AstNode& whole_axis_reference_node(const parser::AstNode& node, Arena& arena, const EvalContext& ctx);
 
 /// Resolves the defined name `name` by parsing and evaluating its definition
 /// in `ctx`. The definition may be a constant (`=0.1`), a reference

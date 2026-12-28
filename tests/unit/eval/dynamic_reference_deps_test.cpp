@@ -633,7 +633,7 @@ TEST(DynamicReferenceRecalc, ReferenceBoundLambdaParametersRecalc) {
 // precedents whether the lambda is written inline, bound by LET or named.
 TEST(DynamicReferenceRecalc, HelperCallbackBodyReadsRecalc) {
   Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("TimesB1", "=LAMBDA(x,x*B1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("TimesB1", "=LAMBDA(x,x*$B$1)")));
   Number(wb, {0U, kA}, 1.0);
   Number(wb, {0U, kB}, 3.0);
   Formula(wb, {0U, kD}, "=MAP(A1,LAMBDA(x,x*B1))");
@@ -655,8 +655,8 @@ TEST(DynamicReferenceRecalc, HelperCallbackBodyReadsRecalc) {
 // the callback's body reads are precedents when a LET body or a call yields it.
 TEST(DynamicReferenceRecalc, ComputedHelperCallbackBodyReadsRecalc) {
   Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Curry", "=LAMBDA(z,LAMBDA(x,x*B1))")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("LetB1", "=LET(f,LAMBDA(x,x*B1),f)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Curry", "=LAMBDA(z,LAMBDA(x,x*$B$1))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("LetB1", "=LET(f,LAMBDA(x,x*$B$1),f)")));
   Number(wb, {0U, kA}, 1.0);
   Number(wb, {0U, kB}, 3.0);
   const char* formulas[] = {
@@ -693,9 +693,9 @@ TEST(DynamicReferenceRecalc, ComputedHelperCallbackBodyReadsRecalc) {
 // cells its body reads are precedents of the calling formula.
 TEST(DynamicReferenceRecalc, ComputedCalleeBodyReadsRecalc) {
   Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("TimesB1", "=LAMBDA(x,x*B1)")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Curry", "=LAMBDA(z,LAMBDA(x,x*B1))")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("LetB1", "=LET(f,LAMBDA(x,x*B1),f)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("TimesB1", "=LAMBDA(x,x*$B$1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Curry", "=LAMBDA(z,LAMBDA(x,x*$B$1))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("LetB1", "=LET(f,LAMBDA(x,x*$B$1),f)")));
   Number(wb, {0U, kA}, 1.0);
   Number(wb, {0U, kB}, 3.0);
   const char* formulas[] = {

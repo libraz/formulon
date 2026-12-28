@@ -454,7 +454,7 @@ void ExerciseMissingSheetRecovery(const AddMissingSheet& add_missing) {
 
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::number(2.0))));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Leaf", "=Missing!A1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Leaf", "=Missing!$A$1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Outer", "=Leaf")));
 
   // These formulas are entered while Missing does not exist. The evaluator
@@ -560,7 +560,7 @@ TEST(WorkbookSheetOps, RenameToMissingRecoversQualifiedLocalNameAliases) {
 
   // LocalLeaf is deliberately scoped to Summary. Alias and Alias2 exercise
   // the reverse alias closure through a qualified local NameRef.
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("LocalLeaf", "=Missing!A1", 2)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("LocalLeaf", "=Missing!$A$1", 2)));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Alias", "=Summary!LocalLeaf")));
   ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Alias2", "=Alias")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(2U, 0U, 0U, "=Missing!A1")));

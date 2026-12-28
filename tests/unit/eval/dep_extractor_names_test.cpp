@@ -222,7 +222,7 @@ TEST(DepExtractor, LetBoundLambdaBodyIsExpandedOnCall) {
 
 TEST(DepExtractor, ParenthesisedNameCalleeExpandsWhatTheNameDenotes) {
   Workbook wb = Workbook::create();
-  wb.set_defined_names({DefinedName{"Named", "LAMBDA(x,x+A1)", -1, false, ""}});
+  wb.set_defined_names({DefinedName{"Named", "LAMBDA(x,x+$A$1)", -1, false, ""}});
   Arena arena;
   const parser::AstNode* named = ParseFormula("(Named)(1)", arena);
   ASSERT_NE(named, nullptr);

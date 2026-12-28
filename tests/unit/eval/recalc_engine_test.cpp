@@ -2261,8 +2261,8 @@ TEST(EditClosure, BuiltInNameChangesCanCloseCycles) {
 
 TEST(EditClosure, RemovingScopedNameCanCloseCycles) {
   Workbook wb = Workbook::create();
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("N", "B1")));
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("N", "D1", 0)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("N", "$B$1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name_scoped("N", "$D$1", 0)));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=N")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
   ASSERT_FALSE(wb.counts_edits());

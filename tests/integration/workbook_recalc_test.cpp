@@ -261,7 +261,7 @@ TEST(WorkbookRecalc, DefinedLambdaCallTracksBodyCellDependency) {
   Workbook wb = Workbook::create();
   wb.set_excel_profile(mac_365_ja_jp_profile());
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(10.0))));  // A1 = 10
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("AddA1", "LAMBDA(x,x+A1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("AddA1", "LAMBDA(x,x+$A$1)")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=adda1(5)")));  // B1
 
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
@@ -278,7 +278,7 @@ TEST(WorkbookRecalc, DefinedNameInsideCallArgumentTracksItsCells) {
   Workbook wb = Workbook::create();
   wb.set_excel_profile(mac_365_ja_jp_profile());
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(4.0))));  // A1 = 4
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Base", "=A1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Base", "=$A$1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=SUM(Base,1)")));  // B1
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 5.0);
@@ -295,13 +295,13 @@ TEST(WorkbookRecalc, RedefiningDefinedNameInvalidatesDependents) {
   wb.set_excel_profile(mac_365_ja_jp_profile());
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(1.0))));  // A1 = 1
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 0U, Value::number(2.0))));  // A2 = 2
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Target", "=A1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Target", "=$A$1")));
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=Target+10")));  // B1 = Target+10
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 11.0);
 
   // Retarget Target from A1 to A2; B1 must recompute to 2 + 10 = 12.
-  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Target", "=A2")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Target", "=$A$2")));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   EXPECT_EQ(StoredValue(wb, 0U, 0U, 1U).as_number(), 12.0)
       << "defined-name dependent kept the stale value after retarget";

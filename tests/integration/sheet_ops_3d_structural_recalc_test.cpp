@@ -138,7 +138,7 @@ TEST(WorkbookRowColEdits, ThreeDDefinedNamesAndNamedLambdasRecalculateAfterRowEd
   wb.add_sheet("Second");
   wb.add_sheet("Summary");
   wb.set_defined_names({
-      DefinedName{"Inner", "SUM(First:Second!A1:A3)", -1, false, ""},
+      DefinedName{"Inner", "SUM(First:Second!$A$1:$A$3)", -1, false, ""},
       DefinedName{"Outer", "Inner+0", -1, false, ""},
       DefinedName{"F", "LAMBDA(x,Outer+x)", -1, false, ""},
   });

@@ -159,7 +159,7 @@ enum class TableWalk : std::uint8_t { kNow, kDeferred };
 // reference, including a single-sheet cell-form `ExternalRef`; false for
 // every other shape. A static reference that does not
 // resolve reports the error its expansion would.
-Expected<bool, ErrorCode> resolve_reference_table(const parser::AstNode& arg, const EvalContext& ctx,
+Expected<bool, ErrorCode> resolve_reference_table(const parser::AstNode& arg, Arena& arena, const EvalContext& ctx,
                                                   ReferenceTable* out, TableWalk walk = TableWalk::kNow);
 
 // Fills `table->walked` for a table resolved with `TableWalk::kDeferred`; a
