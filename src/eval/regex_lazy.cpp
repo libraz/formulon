@@ -499,32 +499,24 @@ Value eval_regexextract_lazy(const parser::AstNode& call, Arena& arena, const Fu
     return err;
   }
 
-  // Modes 1 (every match) and 2 (every group) answer a row per subject, so
-  // an array of subjects would nest arrays: #CALC!, as Mac Excel gives for
-  // mode 1.
-  const bool mode_yields_array = mode != 0;
-
   // Compile once for the whole call; every subject reuses the program.
   const CompiledPattern program(pattern, case_insensitive);
 
-  // find_all is needed for mode 1; modes 0 and 2 want only the first match.
+  // Modes 1 (every match) and 2 (every group) answer a row; an element of an
+  // array of subjects keeps the first cell of its own. Only a whole mode 1
+  // row needs more than the first match.
   auto per_subject = [&](std::string_view subject) -> Value {
-    KernelResult kr = regex_kernel(program, subject, /*find_all=*/mode == 1,
+    KernelResult kr = regex_kernel(program, subject, /*find_all=*/mode == 1 && !text_arg.is_array,
                                    /*on_match_limit_returns_no_match=*/false);
     if (!kr.ok) {
       return kr.err;
     }
-    return extract_dispatch(kr, subject, mode, arena);
+    const Value row = extract_dispatch(kr, subject, mode, arena);
+    return text_arg.is_array && row.is_array() ? row.as_array_cells()[0] : row;
   };
 
   if (!text_arg.is_array) {
     return per_subject(text_arg.scalar);
-  }
-
-  // Array broadcast (only meaningful for scalar-yielding modes).
-  if (mode_yields_array) {
-    note_unknown_error_origin();
-    return Value::error(ErrorCode::Calc);
   }
 
   return broadcast_over_text(text_arg.array, arena, per_subject);

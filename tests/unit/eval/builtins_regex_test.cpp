@@ -264,13 +264,21 @@ TEST(RegexExtract, Mode1SingleMatchStillArray) {
   EXPECT_EQ(arr->cells[0].as_text(), "123");
 }
 
-TEST(RegexExtract, RowModesOverAnArrayOfTextsAreCalc) {
-  for (const char* source :
-       {"=REGEXEXTRACT({\"a1\";\"b2\"}, \"([a-z])(\\d)\", 1)", "=REGEXEXTRACT({\"a1\";\"b2\"}, \"([a-z])(\\d)\", 2)",
-        "=REGEXEXTRACT({\"a1\";\"b2\"}, \"([a-z])\\d\", 2)"}) {
-    const Value v = EvalSource(source);
-    ASSERT_TRUE(v.is_error()) << source << " " << v.debug_to_string();
-    EXPECT_EQ(v.as_error(), ErrorCode::Calc) << source;
+TEST(RegexExtract, RowModesOverAnArrayOfTextsKeepTheFirstCellOfEachRow) {
+  struct Case {
+    const char* source;
+    const char* first;
+    const char* second;
+  };
+  for (const Case& c : {Case{"=REGEXEXTRACT({\"a1c3\";\"b2\"}, \"([a-z])(\\d)\", 1)", "a1", "b2"},
+                        Case{"=REGEXEXTRACT({\"a1\";\"b2\"}, \"([a-z])(\\d)\", 2)", "a", "b"},
+                        Case{"=REGEXEXTRACT({\"a1\";\"b2\"}, \"([a-z])\\d\", 2)", "a", "b"}}) {
+    const Value v = EvalSource(c.source);
+    ASSERT_TRUE(v.is_array()) << c.source << " " << v.debug_to_string();
+    ASSERT_EQ(v.as_array_rows(), 2U) << c.source;
+    ASSERT_EQ(v.as_array_cols(), 1U) << c.source;
+    EXPECT_EQ(v.as_array_cells()[0].as_text(), c.first) << c.source;
+    EXPECT_EQ(v.as_array_cells()[1].as_text(), c.second) << c.source;
   }
 }
 
