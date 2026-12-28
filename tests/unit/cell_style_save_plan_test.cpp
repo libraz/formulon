@@ -725,22 +725,24 @@ TEST(CellStyleSavePlan, CollectUsedCellXfsPlacesTheAxisFormatAfterTheAnchor) {
 // Members are counted over every merge of the sheet, whole-axis merges aside, and written up to the cap inclusive.
 TEST(MergedCellIndex, MembersAreWrittenWhileTheSheetTotalStaysWithinTheCap) {
   const std::uint32_t short_rows = Sheet::kMaxRows - 1U;
-  ASSERT_EQ(short_rows, kMaxWrittenMergeMembers);
-  const MergeRange at_cap{0, 0, short_rows - 1U, 0};
-  const MergeRange one_short{0, 0, short_rows - 2U, 0};
-  const MergeRange one_cell{0, 2, 0, 2};
-  const MergeRange two_cells{0, 2, 1, 2};
-  const MergeRange whole_column{0, 4, Sheet::kMaxRows - 1U, 4};
+  ASSERT_EQ(std::uint64_t{short_rows} * 16U, kMaxWrittenMergeMembers);
+  const MergeRange at_cap{0, 0, short_rows - 1U, 15};
+  // A:O and Q hold one member fewer than the cap together.
+  const MergeRange fifteen_columns{0, 0, short_rows - 1U, 14};
+  const MergeRange column_one_short{0, 16, short_rows - 2U, 16};
+  const MergeRange one_cell{0, 18, 0, 18};
+  const MergeRange two_cells{0, 18, 1, 18};
+  const MergeRange whole_column{0, 20, Sheet::kMaxRows - 1U, 20};
   EXPECT_TRUE(merges_write_members({at_cap}));
-  EXPECT_FALSE(merges_write_members({MergeRange{0, 0, short_rows - 1U, 1}}));
-  EXPECT_TRUE(merges_write_members({one_short, one_cell}));
-  EXPECT_FALSE(merges_write_members({one_short, two_cells}));
+  EXPECT_FALSE(merges_write_members({MergeRange{0, 0, short_rows - 1U, 16}}));
+  EXPECT_TRUE(merges_write_members({fifteen_columns, column_one_short, one_cell}));
+  EXPECT_FALSE(merges_write_members({fifteen_columns, column_one_short, two_cells}));
   EXPECT_FALSE(merges_write_members({at_cap, one_cell}));
   EXPECT_TRUE(merges_write_members({at_cap, whole_column}));
   EXPECT_FALSE(merges_write_members({MergeRange{0, 0, Sheet::kMaxRows - 2U, Sheet::kMaxCols - 2U}}));
-  MergedCellIndex over({one_short, two_cells});
-  EXPECT_TRUE(over.covers(0, 2));
-  EXPECT_FALSE(over.covers_member(0, 2));
+  MergedCellIndex over({fifteen_columns, column_one_short, two_cells});
+  EXPECT_TRUE(over.covers(0, 18));
+  EXPECT_FALSE(over.covers_member(0, 18));
   EXPECT_TRUE(over.member_spans(0).empty());
 }
 

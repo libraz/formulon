@@ -70,9 +70,9 @@ struct UsedCellXfs {
 /// rows) of the sheet. A save writes no member of such a merge.
 bool merge_spans_whole_axis(const MergeRange& merge) noexcept;
 
-/// Most members a save writes over a sheet's merges together: Excel writes every member up to this count, measured;
+/// Most members a save writes over a sheet's merges together: Excel writes every member of A1:P1048575, measured;
 /// past it what Excel writes is not known, and a sheet over it writes its merges without members.
-inline constexpr std::uint64_t kMaxWrittenMergeMembers = 1048575U;  // @limit: engine
+inline constexpr std::uint64_t kMaxWrittenMergeMembers = 16777200U;  // @limit: engine
 
 /// True when a save writes the members of the sheet holding `merges`: the merges not spanning a whole axis hold at
 /// most `kMaxWrittenMergeMembers` members together.

@@ -822,7 +822,7 @@ TEST(CellXfsCompactionGoldenMergeMembers, RowMergeOneShortOfTheAxisWidensTheUsed
 TEST(CellXfsCompactionGoldenMergeMembers, MergesPastTheMemberCapWriteNoMembers) {
   const std::vector<MergeRange> cases[] = {
       {MergeRange{0, 0, Sheet::kMaxRows - 2U, Sheet::kMaxCols - 2U}},
-      {MergeRange{0, 0, Sheet::kMaxRows - 3U, 0}, MergeRange{0, 2, 1, 2}},
+      {MergeRange{0, 0, Sheet::kMaxRows - 2U, 15}, MergeRange{0, 17, 1, 17}},
   };
   for (const std::vector<MergeRange>& merges : cases) {
     const std::string what = a1::encode_a1(merges.front().last_row, merges.front().last_col);
