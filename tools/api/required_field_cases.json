@@ -2832,13 +2832,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartFillPatch"
+            "record": "ChartFill"
           },
           {
             "at": [
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           }
         ],
         "message": "Chart.update_point fill.color.base is required"
@@ -2928,13 +2928,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartFillPatch"
+            "record": "ChartFill"
           },
           {
             "at": [
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           },
           {
             "at": [
@@ -3096,13 +3096,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           }
         ],
         "message": "Chart.update_point line.color.base is required"
@@ -3192,13 +3192,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           },
           {
             "at": [
@@ -3360,13 +3360,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "head_end"
             ],
-            "record": "ChartLineEndInput"
+            "record": "ChartLineEnd"
           }
         ],
         "message": "Chart.update_point line.head_end.type is required"
@@ -3446,13 +3446,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "tail_end"
             ],
-            "record": "ChartLineEndInput"
+            "record": "ChartLineEnd"
           }
         ],
         "message": "Chart.update_point line.tail_end.type is required"
@@ -3542,20 +3542,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "fill"
             ],
-            "record": "ChartFillPatch"
+            "record": "ChartFill"
           },
           {
             "at": [
               "fill",
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           }
         ],
         "message": "Chart.update_point marker.fill.color.base is required"
@@ -3665,20 +3665,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "fill"
             ],
-            "record": "ChartFillPatch"
+            "record": "ChartFill"
           },
           {
             "at": [
               "fill",
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           },
           {
             "at": [
@@ -3879,20 +3879,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "line"
             ],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "line",
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           }
         ],
         "message": "Chart.update_point marker.line.color.base is required"
@@ -4002,20 +4002,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "line"
             ],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "line",
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           },
           {
             "at": [
@@ -4216,20 +4216,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "line"
             ],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "line",
               "head_end"
             ],
-            "record": "ChartLineEndInput"
+            "record": "ChartLineEnd"
           }
         ],
         "message": "Chart.update_point marker.line.head_end.type is required"
@@ -4328,20 +4328,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "line"
             ],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "line",
               "tail_end"
             ],
-            "record": "ChartLineEndInput"
+            "record": "ChartLineEnd"
           }
         ],
         "message": "Chart.update_point marker.line.tail_end.type is required"
@@ -4493,13 +4493,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartFillPatch"
+            "record": "ChartFill"
           },
           {
             "at": [
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           }
         ],
         "message": "Chart.update_series fill.color.base is required"
@@ -4589,13 +4589,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartFillPatch"
+            "record": "ChartFill"
           },
           {
             "at": [
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           },
           {
             "at": [
@@ -4757,7 +4757,7 @@
         "records": [
           {
             "at": [],
-            "record": "ChartLabelsPatch"
+            "record": "ChartLabels"
           },
           {
             "at": [
@@ -4843,13 +4843,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           }
         ],
         "message": "Chart.update_series line.color.base is required"
@@ -4939,13 +4939,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           },
           {
             "at": [
@@ -5107,13 +5107,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "head_end"
             ],
-            "record": "ChartLineEndInput"
+            "record": "ChartLineEnd"
           }
         ],
         "message": "Chart.update_series line.head_end.type is required"
@@ -5193,13 +5193,13 @@
         "records": [
           {
             "at": [],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "tail_end"
             ],
-            "record": "ChartLineEndInput"
+            "record": "ChartLineEnd"
           }
         ],
         "message": "Chart.update_series line.tail_end.type is required"
@@ -5289,20 +5289,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "fill"
             ],
-            "record": "ChartFillPatch"
+            "record": "ChartFill"
           },
           {
             "at": [
               "fill",
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           }
         ],
         "message": "Chart.update_series marker.fill.color.base is required"
@@ -5412,20 +5412,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "fill"
             ],
-            "record": "ChartFillPatch"
+            "record": "ChartFill"
           },
           {
             "at": [
               "fill",
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           },
           {
             "at": [
@@ -5626,20 +5626,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "line"
             ],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "line",
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           }
         ],
         "message": "Chart.update_series marker.line.color.base is required"
@@ -5749,20 +5749,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "line"
             ],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "line",
               "color"
             ],
-            "record": "DrawingColorInput"
+            "record": "DrawingColor"
           },
           {
             "at": [
@@ -5963,20 +5963,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "line"
             ],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "line",
               "head_end"
             ],
-            "record": "ChartLineEndInput"
+            "record": "ChartLineEnd"
           }
         ],
         "message": "Chart.update_series marker.line.head_end.type is required"
@@ -6075,20 +6075,20 @@
         "records": [
           {
             "at": [],
-            "record": "ChartMarkerPatch"
+            "record": "ChartMarker"
           },
           {
             "at": [
               "line"
             ],
-            "record": "ChartLinePatch"
+            "record": "ChartLine"
           },
           {
             "at": [
               "line",
               "tail_end"
             ],
-            "record": "ChartLineEndInput"
+            "record": "ChartLineEnd"
           }
         ],
         "message": "Chart.update_series marker.line.tail_end.type is required"

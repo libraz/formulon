@@ -157,7 +157,7 @@ enum class ChartMarkerSymbol : std::int32_t {
   kPlus = 8,
   kDot = 9,
   kDash = 10,
-  kPicture = 11,  ///< Read-only: writing one needs a blip.
+  kPicture = 11,  ///< Needs a blip, so it is only written back onto a picture marker, which keeps it.
 };
 
 enum class ChartLabelPosition : std::int32_t {

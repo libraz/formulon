@@ -51,11 +51,13 @@ from ._workbook import (
     ChartFillPatch,
     ChartFilter,
     ChartGrouping,
+    ChartLabels,
     ChartLabelsPatch,
     ChartLegend,
     ChartLegendPosition,
     ChartLine,
     ChartLinePatch,
+    ChartMarker,
     ChartMarkerPatch,
     ChartPlotPatch,
     ChartPlotType,
@@ -907,11 +909,11 @@ class Chart(_Snapshotable):
         x: Union[str, ChartDataSourceFieldsInput, ChartDataSource, None, Unchanged] = UNCHANGED,
         y: Union[str, ChartDataSourceFieldsInput, ChartDataSource, Unchanged] = UNCHANGED,
         size: Union[str, ChartDataSourceFieldsInput, ChartDataSource, Unchanged] = UNCHANGED,
-        fill: Union[ChartFillPatch, None, Unchanged] = UNCHANGED,
-        line: Union[ChartLinePatch, None, Unchanged] = UNCHANGED,
-        marker: Union[ChartMarkerPatch, None, Unchanged] = UNCHANGED,
+        fill: Union[ChartFillPatch, ChartFill, None, Unchanged] = UNCHANGED,
+        line: Union[ChartLinePatch, ChartLine, None, Unchanged] = UNCHANGED,
+        marker: Union[ChartMarkerPatch, ChartMarker, None, Unchanged] = UNCHANGED,
         smooth: Union[bool, Unchanged] = UNCHANGED,
-        labels: Union[ChartLabelsPatch, None, Unchanged] = UNCHANGED,
+        labels: Union[ChartLabelsPatch, ChartLabels, None, Unchanged] = UNCHANGED,
     ) -> None:
         """Update the series with ``c:idx`` ``series_id`` of plot group ``plot``; an omitted argument keeps its value.
 
@@ -919,6 +921,13 @@ class Chart(_Snapshotable):
         reference; an empty one is rejected. ``None`` on ``name``,
         ``categories``, ``x``, ``fill``, ``line``, ``marker`` or ``labels`` removes it; every other argument
         rejects ``None`` with a ``TypeError``. A changed reference refreshes its cache.
+
+        ``marker`` and ``labels`` also take the :class:`ChartMarker` and :class:`ChartLabels`
+        :meth:`get_properties` reads: the record sets each member it states and clears those it leaves ``None``.
+
+        Raises:
+          TypeError: when ``fill``, ``line``, ``marker`` or ``labels`` is not the matching read record
+            (:class:`ChartFill`, :class:`ChartLine`, :class:`ChartMarker`, :class:`ChartLabels`), a patch or ``None``.
         """
         patch = _given(dict(locals()), ChartSeriesPatch, _CLEARABLE_SERIES_NAMES)
         h, sheet, object_id = self._at()
@@ -968,14 +977,19 @@ class Chart(_Snapshotable):
         series_id: int,
         point_index: int,
         *,
-        fill: Union[ChartFillPatch, None, Unchanged] = UNCHANGED,
-        line: Union[ChartLinePatch, None, Unchanged] = UNCHANGED,
-        marker: Union[ChartMarkerPatch, None, Unchanged] = UNCHANGED,
+        fill: Union[ChartFillPatch, ChartFill, None, Unchanged] = UNCHANGED,
+        line: Union[ChartLinePatch, ChartLine, None, Unchanged] = UNCHANGED,
+        marker: Union[ChartMarkerPatch, ChartMarker, None, Unchanged] = UNCHANGED,
     ) -> None:
         """Update point ``point_index`` of a series; an omitted argument keeps its value.
 
         A call with no keyword argument changes nothing; ``None`` on a keyword removes that member. Remove the
-        point's formatting with :meth:`set_point` and ``None``.
+        point's formatting with :meth:`set_point` and ``None``. ``marker`` also takes a read
+        :class:`ChartMarker`, which sets each member it states and clears those it leaves ``None``.
+
+        Raises:
+          TypeError: when ``fill``, ``line`` or ``marker`` is not the matching read record (:class:`ChartFill`,
+            :class:`ChartLine`, :class:`ChartMarker`), a patch or ``None``.
         """
         self._patch_point(plot, series_id, point_index, _given(dict(locals()), ChartPointPatch))
 
@@ -1055,6 +1069,11 @@ class Chart(_Snapshotable):
 
         ``input.values`` is required (``y`` for a scatter plot); the other fields read as in
         :meth:`update_series`, and a field left ``None`` is not written.
+
+        Raises:
+          TypeError: when ``input`` is not a :class:`ChartSeriesInput`, or its ``fill``, ``line``, ``marker`` or
+            ``labels`` is not the matching read record (:class:`ChartFill`, :class:`ChartLine`, :class:`ChartMarker`,
+            :class:`ChartLabels`), a patch or ``None``.
         """
         if not isinstance(input, ChartSeriesInput):
             raise TypeError(_argument_message("input", "must be a ChartSeriesInput"))

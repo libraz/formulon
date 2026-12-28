@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { packagePart } from './zip_part.mjs';
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const entry = process.env.FORMULON_NPM_ENTRY ?? '.';
@@ -809,5 +810,100 @@ test('a missing required record is required, a null element must not be null, an
     assert.equal(ws.validateValue(0, 0, null).valid, true);
     ws.addCfRule({ type: f.CfRuleType.Expression, ranges: 'A1', formula1: 'A1>1', format: null });
     assert.equal(ws.listCfRules().length, 1);
+  });
+});
+
+test('passing a read marker and labels back clears only what is present', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    ws.setNumber(0, 0, 1);
+    ws.setNumber(1, 0, 2);
+    const chart = ws.addChart({ type: f.ChartPlotType.Line, range: 'Sheet1!$A$1:$A$2' });
+    const series = () => chart.getProperties().plots[0].series[0];
+    const part = () => packagePart(wb.save(), 'xl/charts/chart1.xml');
+    const { seriesId } = series();
+    chart.updateSeries(0, seriesId, { marker: { symbol: f.ChartMarkerSymbol.Circle }, labels: { showValue: true } });
+    chart.updateSeries(0, seriesId, { labels: { deleted: true } });
+    chart.updateSeries(0, seriesId, { labels: { deleted: false } });
+    const before = series();
+    const saved = part();
+    chart.updateSeries(0, seriesId, { marker: before.marker, labels: before.labels });
+    assert.equal(part(), saved);
+    assert.deepEqual(series(), before);
+
+    chart.updateSeries(0, seriesId, { labels: { fontSizePt: 14 } });
+    assert.equal(series().labels.fontSizePt, 14);
+    chart.updateSeries(0, seriesId, { labels: { ...series().labels, fontSizePt: null } });
+    assert.equal(series().labels.fontSizePt ?? null, null);
+  });
+});
+
+test('a picture marker symbol is refused on a series without a picture marker', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    ws.setNumber(0, 0, 1);
+    ws.setNumber(1, 0, 2);
+    const chart = ws.addChart({ type: f.ChartPlotType.Line, range: 'Sheet1!$A$1:$A$2' });
+    const { seriesId } = chart.getProperties().plots[0].series[0];
+    chart.updateSeries(0, seriesId, { marker: { symbol: f.ChartMarkerSymbol.Circle } });
+    const { marker } = chart.getProperties().plots[0].series[0];
+    assert.throws(
+      () => chart.updateSeries(0, seriesId, { marker: { ...marker, symbol: f.ChartMarkerSymbol.Picture } }),
+      (e) => e.name === 'FormulonError' && e.code === f.StatusCode.InvalidArgument,
+    );
+  });
+});
+
+test('a read marker passes back to updatePoint, and a non-object marker or labels is refused', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    ws.setNumber(0, 0, 1);
+    ws.setNumber(1, 0, 2);
+    const chart = ws.addChart({ type: f.ChartPlotType.Line, range: 'Sheet1!$A$1:$A$2' });
+    const series = () => chart.getProperties().plots[0].series[0];
+    const { seriesId } = series();
+    chart.updateSeries(0, seriesId, { marker: { symbol: f.ChartMarkerSymbol.Circle } });
+    chart.updatePoint(0, seriesId, 0, { marker: { symbol: f.ChartMarkerSymbol.Diamond, sizePt: 9 } });
+    const { marker } = series().points[0];
+    chart.updatePoint(0, seriesId, 0, { marker });
+    assert.deepEqual(series().points[0].marker, marker);
+
+    for (const key of ['marker', 'labels']) {
+      for (const bad of [5, 'x']) {
+        assert.throws(
+          () => chart.updateSeries(0, seriesId, { [key]: bad }),
+          (e) => e instanceof TypeError && e.message === `Chart.updateSeries patch.${key} must be an object`,
+        );
+      }
+    }
+  });
+});
+
+test('read marker and labels records carry over to an added series', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    for (const [row, value] of [1, 2, 3].entries()) {
+      ws.setNumber(row, 0, value);
+      ws.setNumber(row, 1, value * 2);
+    }
+    const chart = ws.addChart({ type: f.ChartPlotType.Scatter, range: 'Sheet1!$A$1:$B$3' });
+    const all = () => chart.getProperties().plots[0].series;
+    const { seriesId } = all()[0];
+    chart.updateSeries(0, seriesId, {
+      marker: { fill: null, line: null },
+      labels: { showValue: true, separator: ';' },
+    });
+    const source = all()[0];
+    assert.equal(source.marker.fill, null);
+
+    const added = (members) => {
+      const id = chart.addSeries(0, { y: 'Sheet1!$B$1:$B$3', ...members });
+      return all().find((s) => s.seriesId === id);
+    };
+    // The template fills a scatter marker, so a record without a fill has to clear it.
+    assert.notEqual(added({}).marker.fill.color ?? null, null);
+    const copy = added({ marker: source.marker, labels: source.labels });
+    assert.deepEqual(copy.marker, source.marker);
+    assert.deepEqual(copy.labels, source.labels);
   });
 });

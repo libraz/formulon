@@ -373,6 +373,20 @@ inline bool line_empty(const ChartLinePatch& p) {
          p.head_end.is_keep() && p.tail_end.is_keep() && !p.none.has_value();
 }
 
+// Whether a patch states something to write; one that only clears or shows creates no element.
+inline bool fill_patch_sets(const ChartFillPatch& p) {
+  return p.color.is_set() || p.transparency_pct.is_set() || p.none.value_or(false);
+}
+
+inline bool line_patch_sets(const ChartLinePatch& p) {
+  return p.color.is_set() || p.transparency_pct.is_set() || p.width_pt.is_set() || p.dash.is_set() ||
+         p.head_end.is_set() || p.tail_end.is_set() || p.none.value_or(false);
+}
+
+inline bool marker_patch_sets(const ChartMarkerPatch& p) {
+  return p.symbol.has_value() || p.size.is_set() || fill_patch_sets(p.fill) || line_patch_sets(p.line);
+}
+
 /// Applies `fill` and `line` to the existing shape-properties element `sp`.
 Expected<void, Error> apply_paint_properties(xml_node sp, const ChartFillPatch& fill, const ChartLinePatch& line);
 

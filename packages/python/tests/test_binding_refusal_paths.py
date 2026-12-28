@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
+import io
 import unittest
+import zipfile
 from typing import Any, Callable
 
 from formulon import (
@@ -14,7 +17,9 @@ from formulon import (
     ChartInput,
     ChartLegend,
     ChartLegendPosition,
+    ChartMarkerSymbol,
     ChartPlotType,
+    ChartSeriesInput,
     DataValidationInput,
     ErrorCode,
     ExcelError,
@@ -62,6 +67,13 @@ def _chart(wb: Workbook) -> Any:
     ws = wb.sheet(0)
     ws.set_values("A1", [["Name", "North", "South"], ["a", 1, 2], ["b", 3, 4], ["c", 5, 6]])
     return ws.add_chart(ChartInput(type=ChartPlotType.BAR, range="Sheet1!A1:C4"))
+
+
+def _line_chart(wb: Workbook) -> Any:
+    """:func:`_chart` inserted as a line chart, so each series stores its own marker element."""
+    ws = wb.sheet(0)
+    ws.set_values("A1", [["Name", "North", "South"], ["a", 1, 2], ["b", 3, 4], ["c", 5, 6]])
+    return ws.add_chart(ChartInput(type=ChartPlotType.LINE, range="Sheet1!A1:C4"))
 
 
 class FiniteNumberTests(unittest.TestCase):
@@ -408,6 +420,147 @@ class ArrayValueTests(unittest.TestCase):
         for expected, array, message in rows:
             with self.subTest(message=message):
                 self.assertEqual(_raised(expected, lambda a=array: Value(kind=ValueKind.ARRAY, array=a)), message)
+
+
+class ChartRecordPatchTests(unittest.TestCase):
+    """Chart marker and labels take a read record or a patch mapping."""
+
+    def test_a_marker_or_labels_that_is_no_mapping_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            sid = chart.get_properties().plots[0].series[0].series_id
+            marker = "must be a ChartMarker, a patch or None"
+            labels = "must be a ChartLabels, a patch or None"
+            for bad in (5, "x"):
+                rows = (
+                    (f"Chart.update_series marker {marker}", lambda b=bad: chart.update_series(0, sid, marker=b)),
+                    (f"Chart.update_series labels {labels}", lambda b=bad: chart.update_series(0, sid, labels=b)),
+                    (f"Chart.update_point marker {marker}", lambda b=bad: chart.update_point(0, sid, 0, marker=b)),
+                    (
+                        f"Chart.add_series input.marker {marker}",
+                        lambda b=bad: chart.add_series(0, ChartSeriesInput(values="Sheet1!B2:B4", marker=b)),
+                    ),
+                    (
+                        f"Chart.add_series input.labels {labels}",
+                        lambda b=bad: chart.add_series(0, ChartSeriesInput(values="Sheet1!B2:B4", labels=b)),
+                    ),
+                )
+                for expected, call in rows:
+                    with self.subTest(expected=expected, value=bad):
+                        self.assertEqual(_raised(TypeError, call), expected)
+
+    def test_a_read_marker_and_labels_pass_back_unchanged(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            chart.set_type(0, ChartPlotType.LINE)
+            sid = chart.get_properties().plots[0].series[0].series_id
+            chart.update_series(
+                0,
+                sid,
+                marker={"symbol": ChartMarkerSymbol.CIRCLE, "size_pt": 8, "fill": {"color": "#FF0000"}},
+                labels={"show_value": True, "separator": ";"},
+            )
+            before = chart.get_properties().plots[0].series[0]
+            chart.update_series(0, sid, marker=before.marker, labels=before.labels)
+            self.assertEqual(chart.get_properties().plots[0].series[0], before)
+
+    def test_passing_back_absent_properties_writes_nothing(self) -> None:
+        def part(wb: Workbook) -> bytes:
+            with zipfile.ZipFile(io.BytesIO(wb.save())) as package:
+                return package.read("xl/charts/chart1.xml")
+
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            chart.set_type(0, ChartPlotType.LINE)
+            sid = chart.get_properties().plots[0].series[0].series_id
+            chart.update_series(0, sid, marker={"symbol": ChartMarkerSymbol.CIRCLE}, labels={"show_value": True})
+            chart.update_series(0, sid, labels={"deleted": True})
+            chart.update_series(0, sid, labels={"deleted": False})
+            before = chart.get_properties().plots[0].series[0]
+            saved = part(wb)
+            chart.update_series(0, sid, marker=before.marker, labels=before.labels)
+            self.assertEqual(part(wb), saved)
+            self.assertEqual(chart.get_properties().plots[0].series[0], before)
+
+    def test_a_none_field_of_a_read_record_clears_a_present_value(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            sid = chart.get_properties().plots[0].series[0].series_id
+            chart.update_series(0, sid, labels={"font_size_pt": 14})
+            labels = chart.get_properties().plots[0].series[0].labels
+            self.assertEqual(labels.font_size_pt, 14)
+            chart.update_series(0, sid, labels=dataclasses.replace(labels, font_size_pt=None))
+            self.assertIsNone(chart.get_properties().plots[0].series[0].labels.font_size_pt)
+
+    def test_a_read_marker_passes_back_to_update_point(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            chart.set_type(0, ChartPlotType.LINE)
+            sid = chart.get_properties().plots[0].series[0].series_id
+            chart.update_series(0, sid, marker={"symbol": ChartMarkerSymbol.CIRCLE})
+            chart.update_point(0, sid, 0, marker={"symbol": ChartMarkerSymbol.DIAMOND, "size_pt": 9})
+            marker = chart.get_properties().plots[0].series[0].points[0].marker
+            chart.update_point(0, sid, 0, marker=marker)
+            self.assertEqual(chart.get_properties().plots[0].series[0].points[0].marker, marker)
+
+    def test_read_marker_and_labels_records_carry_over_to_an_added_series(self) -> None:
+        with Workbook.create_default() as wb:
+            _chart(wb)
+            chart = wb.sheet(0).add_chart(ChartInput(type=ChartPlotType.SCATTER, range="Sheet1!A1:C4"))
+            sid = chart.get_properties().plots[0].series[0].series_id
+            chart.update_series(
+                0, sid, marker={"fill": None, "line": None}, labels={"show_value": True, "separator": ";"}
+            )
+            source = chart.get_properties().plots[0].series[0]
+            self.assertIsNone(source.marker.fill)
+
+            def added(**members: Any) -> Any:
+                new_id = chart.add_series(0, ChartSeriesInput(y="Sheet1!C2:C4", **members))
+                return next(s for s in chart.get_properties().plots[0].series if s.series_id == new_id)
+
+            # The template fills a scatter marker, so a record without a fill has to clear it.
+            self.assertIsNotNone(added().marker.fill.color)
+            copy = added(marker=source.marker, labels=source.labels)
+            self.assertEqual(copy.marker, source.marker)
+            self.assertEqual(copy.labels, source.labels)
+
+    def test_a_picture_marker_record_is_written_back_only_onto_a_picture_marker(self) -> None:
+        def part(wb: Workbook) -> bytes:
+            with zipfile.ZipFile(io.BytesIO(wb.save())) as package:
+                return package.read("xl/charts/chart1.xml")
+
+        picture = (
+            b'<c:marker><c:symbol val="picture"/><c:size val="7"/>'
+            b"<c:spPr><a:blipFill><a:stretch><a:fillRect/></a:stretch></a:blipFill></c:spPr></c:marker>"
+        )
+        with Workbook.create_default() as wb:
+            chart = _line_chart(wb)
+            sid = chart.get_properties().plots[0].series[0].series_id
+            chart.update_series(0, sid, marker={"symbol": ChartMarkerSymbol.CIRCLE})
+            circle = chart.get_properties().plots[0].series[0].marker
+            record = dataclasses.replace(circle, symbol=ChartMarkerSymbol.PICTURE)
+            with self.assertRaises(InvalidArgumentError):
+                chart.update_series(0, sid, marker=record)
+            object_id = chart.object_id
+            saved = wb.save()
+
+        source = zipfile.ZipFile(io.BytesIO(saved))
+        rewritten = io.BytesIO()
+        with source, zipfile.ZipFile(rewritten, "w") as target:
+            for name in source.namelist():
+                data = source.read(name)
+                if name == "xl/charts/chart1.xml":
+                    start = data.index(b"<c:marker>")
+                    end = data.index(b"</c:marker>", start) + len(b"</c:marker>")
+                    data = data[:start] + picture + data[end:]
+                target.writestr(name, data)
+        with Workbook.load(rewritten.getvalue()) as loaded:
+            chart = loaded.sheet(0).chart(object_id)
+            series = chart.get_properties().plots[0].series[0]
+            self.assertEqual(series.marker.symbol, ChartMarkerSymbol.PICTURE)
+            before = part(loaded)
+            chart.update_series(0, series.series_id, marker=series.marker)
+            self.assertEqual(part(loaded), before)
 
 
 if __name__ == "__main__":

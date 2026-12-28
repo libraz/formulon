@@ -67,7 +67,7 @@ formulon::ChartTitle title_of(const fm_chart_title_t& t) {
 
 formulon::ChartMarkerPatch read_marker(PatchReader& r, const fm_chart_marker_patch_t& p) {
   formulon::ChartMarkerPatch out;
-  r.enum_optional(p.symbol_op, p.symbol, formulon::ChartMarkerSymbol::kDash, out.symbol, "marker.symbol");
+  r.enum_optional(p.symbol_op, p.symbol, formulon::ChartMarkerSymbol::kPicture, out.symbol, "marker.symbol");
   r.field(p.size_pt_op, p.size_pt, out.size, "marker.size_pt_op");
   out.fill = read_fill(r, p.fill, "marker.fill");
   out.line = read_line(r, p.line, "marker.line");

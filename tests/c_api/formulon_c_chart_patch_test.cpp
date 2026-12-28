@@ -5,11 +5,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "c_api/formulon_c.h"
+#include "c_api/parts/common.h"
 #include "formulon_c_test_helpers.h"
 #include "gtest/gtest.h"
+#include "io/zip_reader.h"
+#include "workbook.h"
 
 namespace {
 
@@ -781,6 +786,117 @@ TEST(FormulonCApiChartPaintClear, NoneCannotBeCleared) {
   OpenChart(wb.handle, id, &chart);
   EXPECT_EQ(Series(chart, 0, 0).fill.color.base.kind, FM_COLOR_KIND_THEME);
   EXPECT_EQ(Series(chart, 0, 0).point_count, 0U);
+}
+
+// ---------------------------------------------------------------------------
+// Clearing what is absent
+// ---------------------------------------------------------------------------
+
+std::vector<std::uint8_t> ChartPart(const WorkbookGuard& wb) {
+  BufferGuard saved;
+  EXPECT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  formulon::io::ZipReader zip;
+  EXPECT_TRUE(static_cast<bool>(zip.open(formulon::io::ByteSpan{saved.data, saved.len})));
+  auto entry = zip.read_entry("xl/charts/chart1.xml");
+  EXPECT_TRUE(static_cast<bool>(entry));
+  return entry ? std::move(entry.value()) : std::vector<std::uint8_t>{};
+}
+
+TEST(FormulonCApiChartPatch, ClearingAbsentMarkerPaintAndLabelFontWritesNothing) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  FillGrid(wb.handle);
+  const std::uint32_t id = InsertChart(wb.handle, FM_CHART_PLOT_TYPE_LINE);
+
+  fm_chart_series_patch_t set = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  set.marker_op = FM_PATCH_OP_SET;
+  set.marker.symbol_op = FM_PATCH_OP_SET;
+  set.marker.symbol = FM_CHART_MARKER_SYMBOL_CIRCLE;
+  set.labels_op = FM_PATCH_OP_SET;
+  set.labels.show_value_op = FM_PATCH_OP_SET;
+  set.labels.show_value = 1;
+  ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &set), FM_STATUS_OK) << fm_get_last_error_message();
+  // Deleting and restoring the labels leaves them without text properties.
+  for (const std::int32_t deleted : {1, 0}) {
+    fm_chart_series_patch_t patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
+    patch.labels_op = FM_PATCH_OP_SET;
+    patch.labels.deleted_op = FM_PATCH_OP_SET;
+    patch.labels.deleted = deleted;
+    ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_OK)
+        << fm_get_last_error_message();
+  }
+  const std::vector<std::uint8_t> before = ChartPart(wb);
+
+  fm_chart_series_patch_t clear = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  clear.marker_op = FM_PATCH_OP_SET;
+  clear.marker.fill.color_op = FM_PATCH_OP_CLEAR;
+  clear.marker.fill.transparency_pct_op = FM_PATCH_OP_CLEAR;
+  clear.marker.fill.none_op = FM_PATCH_OP_SET;
+  clear.marker.line.color_op = FM_PATCH_OP_CLEAR;
+  clear.marker.line.width_pt_op = FM_PATCH_OP_CLEAR;
+  clear.marker.line.dash_op = FM_PATCH_OP_CLEAR;
+  clear.marker.line.none_op = FM_PATCH_OP_SET;
+  clear.labels_op = FM_PATCH_OP_SET;
+  clear.labels.font_color_op = FM_PATCH_OP_CLEAR;
+  clear.labels.font_size_pt_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &clear), FM_STATUS_OK) << fm_get_last_error_message();
+  // A point without an override gains none.
+  fm_chart_point_patch_t point = FM_STRUCT_INIT(fm_chart_point_patch_t);
+  point.line.color_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(fm_sheet_update_chart_point(wb.handle, 0, id, 0, 0, 1, &point), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(ChartPart(wb), before);
+}
+
+TEST(FormulonCApiChartPatch, ClearingAPresentLabelFontSizeRemovesIt) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  FillGrid(wb.handle);
+  const std::uint32_t id = InsertChart(wb.handle);
+
+  fm_chart_series_patch_t patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  patch.labels_op = FM_PATCH_OP_SET;
+  patch.labels.font_size_pt_op = FM_PATCH_OP_SET;
+  patch.labels.font_size_pt = 14.0;
+  ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_OK) << fm_get_last_error_message();
+  ChartGuard chart;
+  OpenChart(wb.handle, id, &chart);
+  ASSERT_EQ(Series(chart, 0, 0).labels.has_font_size_pt, 1);
+
+  patch.labels.font_size_pt_op = FM_PATCH_OP_CLEAR;
+  ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_OK) << fm_get_last_error_message();
+  OpenChart(wb.handle, id, &chart);
+  EXPECT_EQ(Series(chart, 0, 0).labels.has_font_size_pt, 0);
+}
+
+TEST(FormulonCApiChartPatch, PictureSymbolIsWrittenBackOnlyOntoAPictureMarker) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  FillGrid(wb.handle);
+  const std::uint32_t id = InsertChart(wb.handle, FM_CHART_PLOT_TYPE_LINE);
+
+  // Give the first series a picture marker; the second keeps the template's `none`.
+  const std::vector<std::uint8_t> part = ChartPart(wb);
+  std::string xml(part.begin(), part.end());
+  const std::string none = "<c:marker><c:symbol val=\"none\"/></c:marker>";
+  const std::size_t at = xml.find(none);
+  ASSERT_NE(at, std::string::npos);
+  xml.replace(at, none.size(),
+              "<c:marker><c:symbol val=\"picture\"/><c:size val=\"7\"/>"
+              "<c:spPr><a:blipFill><a:stretch><a:fillRect/></a:stretch></a:blipFill></c:spPr></c:marker>");
+  ASSERT_TRUE(static_cast<bool>(wb.handle->workbook().replace_passthrough_part(
+      "xl/charts/chart1.xml", std::vector<std::uint8_t>(xml.begin(), xml.end()))));
+  const std::vector<std::uint8_t> before = ChartPart(wb);
+
+  fm_chart_series_patch_t patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  patch.marker_op = FM_PATCH_OP_SET;
+  patch.marker.symbol_op = FM_PATCH_OP_SET;
+  patch.marker.symbol = FM_CHART_MARKER_SYMBOL_PICTURE;
+  ASSERT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_OK) << fm_get_last_error_message();
+  EXPECT_EQ(ChartPart(wb), before);
+  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 1, &patch), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ChartPart(wb), before);
 }
 
 }  // namespace

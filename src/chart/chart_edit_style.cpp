@@ -180,7 +180,7 @@ Expected<void, Error> apply_line_end(xml_node ln, const char* qname, const Chart
 Expected<void, Error> apply_paint_properties(xml_node sp, const ChartFillPatch& fill, const ChartLinePatch& line) {
   RETURN_IF_ERROR(apply_hidden(sp, kShapeOrder, fill.none, fill.color.is_set(), "A hidden fill takes no colour"));
   RETURN_IF_ERROR(apply_paint(sp, kShapeOrder, fill.color, fill.transparency_pct));
-  if (line_empty(line)) {
+  if (line_empty(line) || (!line_patch_sets(line) && !child_local(sp, "ln"))) {
     return ok();
   }
   xml_node ln = ensure(sp, "a:ln", kShapeOrder);
@@ -213,7 +213,8 @@ Expected<void, Error> apply_paint_properties(xml_node sp, const ChartFillPatch& 
 
 Expected<void, Error> apply_shape(xml_node owner, Order owner_order, const ChartFillPatch& fill,
                                   const ChartLinePatch& line) {
-  if (fill_empty(fill) && line_empty(line)) {
+  if ((fill_empty(fill) && line_empty(line)) ||
+      (!fill_patch_sets(fill) && !line_patch_sets(line) && !child_local(owner, "spPr"))) {
     return ok();
   }
   return apply_paint_properties(ensure_shape_properties(owner, owner_order), fill, line);
@@ -242,8 +243,14 @@ Expected<void, Error> apply_marker(xml_node owner, Order order, const ChartPatch
     return ok();
   }
   const ChartMarkerPatch& m = patch.value;
+  if (!marker_patch_sets(m) && !child_local(owner, "marker")) {
+    return ok();
+  }
   xml_node node = ensure(owner, "c:marker", order);
-  if (m.symbol.has_value()) {
+  // A picture marker keeps its symbol: writing one needs a blip the patch cannot carry.
+  const bool keeps_picture = m.symbol == ChartMarkerSymbol::kPicture &&
+                             std::string_view(child_local(node, "symbol").attribute("val").value()) == "picture";
+  if (m.symbol.has_value() && !keeps_picture) {
     const int s = static_cast<int>(*m.symbol);
     if (s < 0 || s > static_cast<int>(ChartMarkerSymbol::kDash)) {
       return bad_arg("symbol must be a named marker shape");
@@ -374,6 +381,14 @@ Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& la
     return touches ? bad_arg("deleted must be false to change labels that are deleted") : ok();
   }
   if (!d) {
+    const bool sets = p.show_val || p.show_cat || p.show_ser || p.show_pct || p.show_legend_key || p.source_linked ||
+                      p.deleted || p.separator.is_set() || p.position.is_set() || p.number_format.is_set() ||
+                      p.font_color.is_set() || p.font_size_pt.is_set();
+    const bool clears = p.separator.is_clear() || p.position.is_clear() || p.number_format.is_clear() ||
+                        p.font_color.is_clear() || p.font_size_pt.is_clear();
+    if (clears && !sets) {
+      return ok();
+    }
     d = copy_at(ser, default_labels(), kSerOrder);
   }
   drop(d, "delete");
@@ -409,7 +424,10 @@ Expected<void, Error> apply_labels(xml_node ser, bool pie, const std::string& la
     io::set_attr(fmt, "sourceLinked", "0");
   }
   link_number_format(d, kLabelsOrder, p.source_linked);
-  if (!p.font_color.is_keep() || !p.font_size_pt.is_keep()) {
+  // Clearing a run property that is not stored writes nothing.
+  const bool sets_font = p.font_color.is_set() || p.font_size_pt.is_set();
+  if ((!p.font_color.is_keep() || !p.font_size_pt.is_keep()) &&
+      (sets_font || child_local(child_local(child_local(child_local(d, "txPr"), "p"), "pPr"), "defRPr"))) {
     xml_node tx = child_local(d, "txPr");
     if (!tx) {
       tx = copy_at(d, child_local(default_labels(), "txPr"), kLabelsOrder);

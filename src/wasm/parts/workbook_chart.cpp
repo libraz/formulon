@@ -375,13 +375,13 @@ void read_patch(JsNarrowNumericReader& r, Arena& arena, const val& owner, void* 
         // `null` clears every member, which removes the element (a fill or line then takes the style's paint).
         if (clear) {
           clear_unset(static_cast<char*>(base) + f->value, f->sub);
-        } else {
+        } else if (r.require_object(v, field)) {
           read_patch(r, arena, v, static_cast<char*>(base) + f->value, f->sub, label);
         }
         break;
       case Wr::kObjOp:
         store(base, f->op, op);
-        if (!clear) {
+        if (!clear && r.require_object(v, field)) {
           read_patch(r, arena, v, static_cast<char*>(base) + f->value, f->sub, label);
         }
         break;

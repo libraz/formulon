@@ -19078,12 +19078,12 @@ typedef struct {
   fm_drawing_placement_spec_t placement;
 } fm_chart_spec_t;
 
-/** @brief Marker patch; `symbol` is an `fm_chart_marker_symbol_t` other than `FM_CHART_MARKER_SYMBOL_PICTURE` (`CLEAR`
- * rejected). */
+/** @brief Marker patch; `symbol` is an `fm_chart_marker_symbol_t` (`CLEAR` rejected). */
 typedef struct {
   /** Patch operation for `symbol`: keep it, set it from `symbol`; clear is rejected. */
   fm_patch_op_t symbol_op;
-  /** The marker symbol to set; the picture symbol is rejected. */
+  /** The marker symbol to set; `FM_CHART_MARKER_SYMBOL_PICTURE` may be written back only onto a picture marker, which
+   *  keeps it, and is otherwise `FM_STATUS_INVALID_ARGUMENT` (2). */
   int32_t symbol;
   /** Patch operation for `size_pt`: keep it, set it from `size_pt`, or clear it. */
   fm_patch_op_t size_pt_op;

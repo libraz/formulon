@@ -135,14 +135,8 @@ bool clears_all(const ChartPointPatch& patch) {
          !l.tail_end.is_set() && !l.none.value_or(false) && patch.marker.is_clear();
 }
 
-bool line_patch_sets(const ChartLinePatch& p) {
-  return p.color.is_set() || p.transparency_pct.is_set() || p.width_pt.is_set() || p.dash.is_set() ||
-         p.head_end.is_set() || p.tail_end.is_set() || p.none.value_or(false);
-}
-
 bool point_patch_sets(const ChartPointPatch& p) {
-  return p.fill.color.is_set() || p.fill.transparency_pct.is_set() || p.fill.none.value_or(false) ||
-         line_patch_sets(p.line) || p.marker.is_set();
+  return fill_patch_sets(p.fill) || line_patch_sets(p.line) || (p.marker.is_set() && marker_patch_sets(p.marker.value));
 }
 
 /// True when the `c:dPt` `point` holds no fill, line colour, width, dash or marker of its own.
@@ -622,6 +616,10 @@ Expected<void, Error> set_chart_point(Workbook& wb, std::size_t sheet, std::uint
   // A plot without markers has none to set; clearing one (a read record passed back) changes nothing.
   if (patch.marker.is_set() && !has_markers(node)) {
     return bad_arg("marker needs a line, stock, scatter or radar plot");
+  }
+  // Clearing on a point with no override changes nothing.
+  if (!point && !point_patch_sets(patch)) {
+    return ok();
   }
   const std::string_view name = local_name(node);
   if (!point && !is_pie(node)) {

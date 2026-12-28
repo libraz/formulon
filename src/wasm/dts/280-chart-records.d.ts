@@ -690,7 +690,8 @@ export type ChartAreaPaintPatch = Patch<
  *  `sizePt`, `fill` or `line` removes that element. */
 export type ChartMarkerPatch = Patch<
   {
-    /** The marker symbol; the picture symbol is rejected. Omitted keeps it; `null` is rejected. */
+    /** The marker symbol; the picture symbol is accepted only on a picture marker, which keeps it. Omitted keeps it;
+     *  `null` is rejected. */
     symbol: ChartMarkerSymbol;
     /** The marker size in points. Omitted keeps it, `null` removes it. */
     sizePt: number;

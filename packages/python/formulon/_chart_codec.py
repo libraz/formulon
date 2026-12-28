@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numbers
 import struct
-from typing import Dict, List, Mapping, Optional, Union
+from typing import Dict, List, Mapping, Optional, Sequence, Union
 
 from . import _structs as S
 from ._c import (
@@ -383,13 +383,26 @@ def _encode_display_patch(patch: Mapping, scope: _ArgScope) -> Dict[str, object]
     return out
 
 
-def _encode_marker_patch(patch: Mapping, scope: _ArgScope, path: str = "marker") -> Dict[str, object]:
+def _record_patch(value: object, record_type: type, keys: Sequence[str], path: str) -> Mapping:
+    """``value`` as a patch mapping: a read ``record_type`` carries every one of ``keys``, so a ``None`` field clears
+    that property; a mapping is used as is."""
+    if isinstance(value, record_type):
+        return {key: getattr(value, key) for key in keys}
+    if not isinstance(value, Mapping):
+        raise TypeError(_argument_message(path, f"must be a {record_type.__name__}, a patch or None"))
+    return value
+
+
+def _encode_marker_patch(value: object, scope: _ArgScope, path: str = "marker") -> Dict[str, object]:
+    keys = [key for key, _, _ in _MARKER_PATCH_SPEC] + list(_MARKER_PATCH_PAINT)
+    patch = _record_patch(value, ChartMarker, keys, path)
     out = _encode_clearable_patch(_MARKER_PATCH_SPEC, _MARKER_PATCH_CLEARABLE, patch, path, scope, _MARKER_PATCH_PAINT)
     _encode_paint_patches(out, patch, scope, path)
     return out
 
 
-def _encode_labels_patch(patch: Mapping, scope: _ArgScope, path: str = "labels") -> Dict[str, object]:
+def _encode_labels_patch(value: object, scope: _ArgScope, path: str = "labels") -> Dict[str, object]:
+    patch = _record_patch(value, ChartLabels, [key for key, _, _ in _LABELS_PATCH_SPEC], path)
     return _encode_clearable_patch(_LABELS_PATCH_SPEC, _LABELS_PATCH_CLEARABLE, patch, path, scope)
 
 

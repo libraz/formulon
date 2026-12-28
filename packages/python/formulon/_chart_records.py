@@ -531,7 +531,8 @@ class ChartAreaPaintPatch(TypedDict, total=False):
 class ChartMarkerPatch(TypedDict, total=False):
     """Marker patch."""
 
-    #: The marker symbol; the picture symbol is rejected. Omitted keeps it; ``None`` is rejected.
+    #: The marker symbol; the picture symbol is accepted only on a picture marker, which keeps it. Omitted keeps
+    #: it; ``None`` is rejected.
     symbol: Optional[ChartMarkerSymbol]
     #: The marker size in points. Omitted keeps it, ``None`` removes it.
     size_pt: Optional[float]
@@ -598,17 +599,17 @@ class ChartSeriesPatch(TypedDict, total=False):
     #: keeps it.
     size: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None]
     #: The patch applied to the series fill. Omitted keeps it, ``None`` removes it.
-    fill: Optional[ChartFillPatch]
+    fill: Union[ChartFillPatch, ChartFill, None]
     #: The patch applied to the series outline. Omitted keeps it, ``None`` removes it.
-    line: Optional[ChartLinePatch]
+    line: Union[ChartLinePatch, ChartLine, None]
     #: The patch applied to the series marker. Omitted keeps it, ``None`` removes it.
-    marker: Optional[ChartMarkerPatch]
+    marker: Union[ChartMarkerPatch, ChartMarker, None]
     #: Whether the line is drawn smoothed instead of as straight segments; line, stock and scatter series only.
     #: Omitted keeps it; ``None`` is rejected.
     smooth: Optional[bool]
     #: The patch applied to the data labels; setting it on a surface plot is rejected. Omitted keeps it, ``None``
     #: removes it.
-    labels: Optional[ChartLabelsPatch]
+    labels: Union[ChartLabelsPatch, ChartLabels, None]
 
 
 @dataclass
@@ -631,15 +632,15 @@ class ChartSeriesInput:
     #: The bubble sizes input; ``add_series`` adds no series to a bubble plot, so a given value is rejected.
     size: Union[ChartDataSourceFieldsInput, ChartDataSource, str, None] = None
     #: The series fill to set; omitted states none.
-    fill: Optional[ChartFillPatch] = None
+    fill: Union[ChartFillPatch, ChartFill, None] = None
     #: The series outline to set; omitted states none.
-    line: Optional[ChartLinePatch] = None
+    line: Union[ChartLinePatch, ChartLine, None] = None
     #: The series marker to set; omitted states none.
-    marker: Optional[ChartMarkerPatch] = None
+    marker: Union[ChartMarkerPatch, ChartMarker, None] = None
     #: ``True`` to draw a smoothed line; omitted states none.
     smooth: Optional[bool] = None
     #: The data labels to set; omitted states none.
-    labels: Optional[ChartLabelsPatch] = None
+    labels: Union[ChartLabelsPatch, ChartLabels, None] = None
 
 
 class ChartPointPatch(TypedDict, total=False):
@@ -649,11 +650,11 @@ class ChartPointPatch(TypedDict, total=False):
     """
 
     #: The patch applied to the point fill. Omitted keeps it, ``None`` removes it.
-    fill: Optional[ChartFillPatch]
+    fill: Union[ChartFillPatch, ChartFill, None]
     #: The patch applied to the point outline. Omitted keeps it, ``None`` removes it.
-    line: Optional[ChartLinePatch]
+    line: Union[ChartLinePatch, ChartLine, None]
     #: The patch applied to the point marker. Omitted keeps it, ``None`` removes it.
-    marker: Optional[ChartMarkerPatch]
+    marker: Union[ChartMarkerPatch, ChartMarker, None]
 
 
 class ChartPlotPatch(TypedDict, total=False):
