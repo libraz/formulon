@@ -281,6 +281,41 @@ TEST(PivotTableReader, EveryValueAndDateComparisonTypeIsDecodedAndRoundTrips) {
   }
 }
 
+// A date comparison keeps the operators and join it was read with. Criteria in the spelling Excel's entry writes
+// report that entry's operands; any other spelling reports its operands as written.
+TEST(PivotTableReader, DateComparisonsKeepTheirReadCriteria) {
+  const auto filter = [](const char* type, const char* criteria) {
+    return std::string("<filter fld=\"0\" type=\"") + type + "\"><autoFilter ref=\"A1\"><filterColumn colId=\"0\">" +
+           criteria + "</filterColumn></autoFilter></filter>";
+  };
+  const std::string filters =
+      filter("dateBetween",
+             "<customFilters and=\"1\"><customFilter operator=\"greaterThanOrEqual\" val=\"45000\"/>"
+             "<customFilter operator=\"lessThan\" val=\"45031\"/></customFilters>") +
+      filter("dateNewerThan",
+             "<customFilters><customFilter operator=\"greaterThanOrEqual\" val=\"45001\"/></customFilters>") +
+      filter("dateEqual", "<customFilters><customFilter operator=\"greaterThan\" val=\"45000.5\"/></customFilters>") +
+      filter("dateNotBetween",
+             "<customFilters><customFilter operator=\"lessThan\" val=\"45000\"/>"
+             "<customFilter operator=\"greaterThan\" val=\"45030\"/></customFilters>");
+  const pivot::PivotTable table = Read(DefinitionWithFilters(filters, 4U));
+  const auto& decoded = table.active_filters();
+  ASSERT_EQ(decoded.size(), 4U);
+  using Op = FilterOperator;
+  using pivot::DateCriteria;
+  EXPECT_EQ(decoded[0].value, Payload(45000.0));
+  EXPECT_EQ(decoded[0].value_high, Payload(45030.0));
+  EXPECT_EQ(decoded[0].date_criteria,
+            (DateCriteria{true, {{Op::kGreaterThanOrEqual, 45000.0}, {Op::kLessThan, 45031.0}}}));
+  EXPECT_EQ(decoded[1].value, Payload(45000.0));
+  EXPECT_EQ(decoded[1].date_criteria, (DateCriteria{false, {{Op::kGreaterThanOrEqual, 45001.0}}}));
+  EXPECT_EQ(decoded[2].value, Payload(45000.5));
+  EXPECT_EQ(decoded[2].date_criteria, (DateCriteria{false, {{Op::kGreaterThan, 45000.5}}}));
+  EXPECT_EQ(decoded[3].value, Payload(45000.0));
+  EXPECT_EQ(decoded[3].value_high, Payload(45030.0));
+  EXPECT_EQ(decoded[3].date_criteria, (DateCriteria{false, {{Op::kLessThan, 45000.0}, {Op::kGreaterThan, 45030.0}}}));
+}
+
 TEST(PivotTableReader, ValueFilterCriteriaThatAreNotNumbersAreRetained) {
   // The criterion shares the sheet path's number lexer, so a caption-ish
   // payload under a value type is refused instead of reaching the

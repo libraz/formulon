@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include "io/auto_filter_xml.h"
 #include "io/pivot_attr_names.h"
 #include "io/pivot_table_writer_internal.h"
 #include "io/xml_utils.h"
@@ -20,6 +21,7 @@
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "utils/number_text.h"
 
 namespace formulon::io {
 namespace detail {
@@ -98,8 +100,8 @@ bool HasLiveWildcard(std::string_view text) {
   return false;
 }
 
-/// The `<customFilters>` comparison operator of a single-operand value,
-/// caption ordering or date comparison type; empty for `equal`.
+/// The `<customFilters>` comparison operator of a single-operand value or
+/// caption ordering type; empty for `equal`.
 std::string_view ComparisonOperator(pivot::FilterType type) {
   switch (type) {
     case pivot::FilterType::ValueNotEqual:
@@ -107,23 +109,18 @@ std::string_view ComparisonOperator(pivot::FilterType type) {
     case pivot::FilterType::LabelNotBeginsWith:
     case pivot::FilterType::LabelNotEndsWith:
     case pivot::FilterType::LabelNotContains:
-    case pivot::FilterType::DateNotEqual:
       return "notEqual";
     case pivot::FilterType::ValueGreaterThan:
     case pivot::FilterType::LabelGreaterThan:
-    case pivot::FilterType::DateNewerThan:
       return "greaterThan";
     case pivot::FilterType::ValueGreaterThanOrEqual:
     case pivot::FilterType::LabelGreaterThanOrEqual:
-    case pivot::FilterType::DateNewerThanOrEqual:
       return "greaterThanOrEqual";
     case pivot::FilterType::ValueLessThan:
     case pivot::FilterType::LabelLessThan:
-    case pivot::FilterType::DateOlderThan:
       return "lessThan";
     case pivot::FilterType::ValueLessThanOrEqual:
     case pivot::FilterType::LabelLessThanOrEqual:
-    case pivot::FilterType::DateOlderThanOrEqual:
       return "lessThanOrEqual";
     default:
       return {};
@@ -133,8 +130,24 @@ std::string_view ComparisonOperator(pivot::FilterType type) {
 /// True for the inclusive ranges, written `and="1"` with `>=` and `<=`; the
 /// exclusive ones are written without `and` as `<` low, `>` high.
 bool IsInclusiveRange(pivot::FilterType type) {
-  return type == pivot::FilterType::ValueBetween || type == pivot::FilterType::LabelBetween ||
-         type == pivot::FilterType::LabelDate;
+  return type == pivot::FilterType::ValueBetween || type == pivot::FilterType::LabelBetween;
+}
+
+/// The nested `<autoFilter>` of a date comparison: its criteria on column 0 of A1.
+AutoFilter DateCriteriaFilter(const pivot::DateCriteria& criteria) {
+  AutoFilter out;
+  out.range = MergeRange{0U, 0U, 0U, 0U};
+  FilterColumn column;
+  column.kind = FilterKind::kCustom;
+  column.custom.and_join = criteria.and_join;
+  for (const pivot::DateCriterion& c : criteria.criteria) {
+    CustomFilter filter;
+    filter.op = c.op;
+    append_xml_number(filter.val, c.operand);
+    column.custom.filters.push_back(std::move(filter));
+  }
+  out.columns.push_back(std::move(column));
+  return out;
 }
 
 /// Serialises one model filter as Excel writes it from the filter dialogs.
@@ -155,6 +168,10 @@ bool AppendGeneratedFilter(std::string& out, const pivot::PivotFilter& filter, s
               : !operandless && (!low.has_value() || (ranged && !high.has_value()))) {
     return false;
   }
+  const std::optional<pivot::DateCriteria> date_criteria = pivot::date_filter_criteria(filter);
+  if (pivot::is_date_comparison_filter_type(type) && !date_criteria.has_value()) {
+    return false;
+  }
   out.append("<filter");
   append_xml_attr_uint(out, "fld", field_index);
   append_xml_attr(out, "type", kFilterTypeNames[static_cast<std::size_t>(type)]);
@@ -168,6 +185,12 @@ bool AppendGeneratedFilter(std::string& out, const pivot::PivotFilter& filter, s
     if (ranged) {
       append_xml_attr(out, "stringValue2", *high_text);
     }
+  }
+  if (date_criteria.has_value()) {
+    out.push_back('>');
+    out.append(serialize_auto_filter(DateCriteriaFilter(*date_criteria)));
+    out.append("</filter>");
+    return true;
   }
   out.append("><autoFilter ref=\"A1\"><filterColumn colId=\"0\">");
   const auto append_operand = [&](std::string_view op, bool high_side) {

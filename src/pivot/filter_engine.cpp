@@ -369,20 +369,23 @@ PreparedRecordFilter::PreparedRecordFilter(const PivotTable& table, const PivotC
       filters_.push_back(std::move(resolved));
       continue;
     }
-    // A date comparison or range: a missing, non-finite or out-of-domain bound
-    // leaves the filter inert.
+    // A date comparison: a missing, non-finite or out-of-domain bound leaves
+    // the filter inert.
     const std::optional<double> low = payload_number(f.value);
     if (!low.has_value() || !is_valid_date_serial(*low, env.date1904)) {
       continue;
     }
-    resolved.date_low = *low;
     if (is_range_filter_type(f.type)) {
       const std::optional<double> high = payload_number(f.value_high);
       if (!high.has_value() || !is_valid_date_serial(*high, env.date1904)) {
         continue;
       }
-      resolved.date_high = *high;
     }
+    std::optional<DateCriteria> criteria = date_filter_criteria(f);
+    if (!criteria.has_value()) {
+      continue;
+    }
+    resolved.date_criteria = std::move(*criteria);
     filters_.push_back(std::move(resolved));
   }
 }
@@ -451,34 +454,19 @@ bool PreparedRecordFilter::date_passes(const ResolvedFilter& f, const Value& v, 
     return true;
   }
   const double serial = v.as_number();
-  switch (f.type) {
-    case FilterType::DateEqual:
-      return serial == f.date_low;
-    case FilterType::DateNotEqual:
-      return serial != f.date_low;
-    case FilterType::DateOlderThan:
-      return serial < f.date_low;
-    case FilterType::DateOlderThanOrEqual:
-      return serial <= f.date_low;
-    case FilterType::DateNewerThan:
-      return serial > f.date_low;
-    case FilterType::DateNewerThanOrEqual:
-      return serial >= f.date_low;
-    case FilterType::DateNotBetween:
-      return serial < f.date_low || serial > f.date_high;
-    default:
-      break;
+  if (is_date_comparison_filter_type(f.type)) {
+    const std::vector<DateCriterion>& criteria = f.date_criteria.criteria;
+    return join_filter_criteria(f.date_criteria.and_join, criteria.size(), [&](std::size_t i) {
+      const double operand = criteria[i].operand;
+      return filter_operator_holds(criteria[i].op, serial < operand ? -1 : (serial > operand ? 1 : 0));
+    });
   }
   if (f.type >= FilterType::DateQ1) {
     const double month = static_cast<double>(date_time::ymd_from_serial(std::floor(serial), date1904_).m);
     return month >= f.date_low && month <= f.date_high;
   }
   // A relative period covers its last day whole, so a time on that day passes.
-  if (is_operandless_filter_type(f.type)) {
-    return serial >= f.date_low && serial < f.date_high + 1.0;
-  }
-  // `LabelDate`: an inclusive window.
-  return serial >= f.date_low && serial <= f.date_high;
+  return serial >= f.date_low && serial < f.date_high + 1.0;
 }
 
 bool PreparedRecordFilter::passes(const PivotCacheRecord& record) const {
@@ -534,6 +522,54 @@ bool PreparedRecordFilter::passes(const PivotCacheRecord& record) const {
 std::optional<double> payload_number(const FilterPayload& slot) {
   const std::optional<double> number = raw_payload_number(slot);
   return number.has_value() && !std::isfinite(*number) ? std::nullopt : number;
+}
+
+std::optional<DateCriteria> date_filter_criteria(const PivotFilter& f) {
+  if (!is_date_comparison_filter_type(f.type)) {
+    return std::nullopt;
+  }
+  if (f.date_criteria.has_value()) {
+    return f.date_criteria;
+  }
+  const std::optional<double> low = payload_number(f.value);
+  const std::optional<double> high = payload_number(f.value_high);
+  if (!low.has_value() || (is_range_filter_type(f.type) && !high.has_value())) {
+    return std::nullopt;
+  }
+  DateCriteria out;
+  const auto add = [&out](FilterOperator op, double operand) { out.criteria.push_back(DateCriterion{op, operand}); };
+  switch (f.type) {
+    case FilterType::DateEqual:
+      out.and_join = true;
+      add(FilterOperator::kGreaterThanOrEqual, *low);
+      add(FilterOperator::kLessThan, *low + 1.0);
+      break;
+    case FilterType::LabelDate:
+      out.and_join = true;
+      add(FilterOperator::kGreaterThanOrEqual, *low);
+      add(FilterOperator::kLessThan, *high + 1.0);
+      break;
+    case FilterType::DateNotBetween:
+      add(FilterOperator::kLessThan, *low);
+      add(FilterOperator::kGreaterThanOrEqual, *high + 1.0);
+      break;
+    case FilterType::DateNewerThan:
+      add(FilterOperator::kGreaterThanOrEqual, *low + 1.0);
+      break;
+    case FilterType::DateNotEqual:
+      add(FilterOperator::kNotEqual, *low);
+      break;
+    case FilterType::DateOlderThan:
+      add(FilterOperator::kLessThan, *low);
+      break;
+    case FilterType::DateOlderThanOrEqual:
+      add(FilterOperator::kLessThanOrEqual, *low);
+      break;
+    default:
+      add(FilterOperator::kGreaterThanOrEqual, *low);
+      break;
+  }
+  return out;
 }
 
 std::string caption_value_list_text(std::string_view operand) {

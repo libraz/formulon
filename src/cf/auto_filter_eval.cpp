@@ -79,24 +79,6 @@ std::vector<PreparedCustomCondition> prepare_custom_conditions(const CustomFilte
   return prepared;
 }
 
-bool ordered(FilterOperator op, int cmp) {
-  switch (op) {
-    case FilterOperator::kLessThan:
-      return cmp < 0;
-    case FilterOperator::kLessThanOrEqual:
-      return cmp <= 0;
-    case FilterOperator::kGreaterThanOrEqual:
-      return cmp >= 0;
-    case FilterOperator::kGreaterThan:
-      return cmp > 0;
-    case FilterOperator::kEqual:
-      return cmp == 0;
-    case FilterOperator::kNotEqual:
-      return cmp != 0;
-  }
-  return false;
-}
-
 // --- Per-kind matchers ------------------------------------------------------
 
 bool match_date_group(const DateGroupItem& g, double serial, bool date1904) {
@@ -199,33 +181,26 @@ bool match_custom_one(const PreparedCustomCondition& prepared, const Value& v, c
     if (!v.is_text()) {
       return false;
     }
-    return ordered(c.op, eval::wildcard_match(c.val, v.as_text()) ? 0 : 1);
+    return filter_operator_holds(c.op, eval::wildcard_match(c.val, v.as_text()) ? 0 : 1);
   }
   if (const std::optional<double>& n = prepared.numeric) {
     if (!v.is_number()) {
       return false;
     }
     const double x = v.as_number();
-    return ordered(c.op, x < *n ? -1 : (x > *n ? 1 : 0));
+    return filter_operator_holds(c.op, x < *n ? -1 : (x > *n ? 1 : 0));
   }
   // Empty text collates below every criterion; blanks, booleans and errors never pass.
   if (!v.is_text()) {
     return false;
   }
-  return ordered(c.op, collate(v.as_text(), c.val));
+  return filter_operator_holds(c.op, collate(v.as_text(), c.val));
 }
 
 bool match_custom(const CustomFilters& f, const std::vector<PreparedCustomCondition>& prepared, const Value& v,
                   const Run& run, std::uint32_t row, std::uint32_t col) {
-  if (f.filters.empty()) {
-    return true;
-  }
-  bool result = match_custom_one(prepared[0], v, run, row, col);
-  for (std::size_t i = 1; i < f.filters.size(); ++i) {
-    const bool next = match_custom_one(prepared[i], v, run, row, col);
-    result = f.and_join ? (result && next) : (result || next);
-  }
-  return result;
+  return join_filter_criteria(f.and_join, f.filters.size(),
+                              [&](std::size_t i) { return match_custom_one(prepared[i], v, run, row, col); });
 }
 
 /// The value a cell must reach to be in the top / bottom set: the k-th

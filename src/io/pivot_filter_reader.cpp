@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/auto_filter_xml.h"
 #include "io/pivot_attr_names.h"
 #include "io/pivot_table_reader.h"
 #include "io/xml_utils.h"
@@ -60,6 +61,26 @@ std::vector<std::string_view> CollectFilterCriteria(const pugi::xml_node& filter
         out.emplace_back(val.value());
       }
     }
+  }
+  return out;
+}
+
+/// The criteria of a date comparison's nested `<customFilters>`, read with the AutoFilter reader. Empty when the
+/// filter states its operands another way or an operand is not a number.
+std::optional<pivot::DateCriteria> CollectDateCriteria(const pugi::xml_node& filter_node) {
+  const AutoFilter nested = auto_filter_from_node(filter_node.child("autoFilter"));
+  if (nested.is_opaque() || nested.columns.size() != 1U || nested.columns[0].kind != FilterKind::kCustom) {
+    return std::nullopt;
+  }
+  const CustomFilters& custom = nested.columns[0].custom;
+  pivot::DateCriteria out;
+  out.and_join = custom.and_join;
+  for (const CustomFilter& c : custom.filters) {
+    double operand = 0.0;
+    if (!parse_xsd_double(c.val, &operand)) {
+      return std::nullopt;
+    }
+    out.criteria.push_back(pivot::DateCriterion{c.op, operand});
   }
   return out;
 }
@@ -286,6 +307,20 @@ std::optional<pivot::PivotFilter> DecodeFilter(const pugi::xml_node& node, const
             return std::nullopt;
           }
           out.value_high = *high;
+        }
+        if (pivot::is_date_comparison_filter_type(*type)) {
+          out.date_criteria = CollectDateCriteria(node);
+          // Criteria spelled as Excel's entry writes them report the operands that entry took.
+          pivot::PivotFilter entry;
+          entry.type = *type;
+          entry.value = *low - (*type == pivot::FilterType::DateNewerThan ? 1.0 : 0.0);
+          if (ranged) {
+            entry.value_high = *pivot::payload_number(out.value_high) - 1.0;
+          }
+          if (out.date_criteria.has_value() && pivot::date_filter_criteria(entry) == out.date_criteria) {
+            out.value = entry.value;
+            out.value_high = entry.value_high;
+          }
         }
       }
       break;

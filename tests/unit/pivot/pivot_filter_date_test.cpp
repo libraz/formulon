@@ -596,8 +596,15 @@ TEST(PivotEvaluator, DateComparisonFiltersMatchExcelOnWholeDays) {
   EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotBetween, 45316.0, 45342.0)), 645.0);
 }
 
-// The same comparisons on items with a time of day: the serial is compared
-// exactly, so 2024-01-15 09:30:15 is not equal to 2024-01-15 but is newer.
+// `f` with the criteria it was read with.
+PivotFilter Stored(PivotFilter f, bool and_join, std::vector<DateCriterion> criteria) {
+  f.date_criteria = DateCriteria{and_join, std::move(criteria)};
+  return f;
+}
+
+// The same comparisons on items with a time of day, read with criteria that
+// test each operand as it is: 2024-01-15 09:30:15 is not equal to 2024-01-15
+// but is newer.
 TEST(PivotEvaluator, DateComparisonFiltersCompareTheTimeOfDay) {
   const auto at = [](double day, int h, int m, int sec) {
     return day + static_cast<double>(h * 3600 + m * 60 + sec) / 86400.0;
@@ -607,14 +614,48 @@ TEST(PivotEvaluator, DateComparisonFiltersCompareTheTimeOfDay) {
       {at(45417.0, 0, 0, 1), 300.0},   {at(45316.0, 12, 0, 0), 80.0},  {at(45461.0, 7, 45, 30), 20.0},
       {at(45330.0, 18, 20, 5), 150.0}, {at(45495.0, 3, 10, 50), 25.0},
   };
-  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateEqual, 45306.0)), 0.0);
+  using Op = FilterOperator;
+  EXPECT_EQ(SurvivingDateTotal(
+                records, Stored(decoded_filter(0, FilterType::DateEqual, 45306.0), false, {{Op::kEqual, 45306.0}})),
+            0.0);
   EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotEqual, 45306.0)), 925.0);
   EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThan, 45306.0)), 0.0);
   EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateOlderThanOrEqual, 45306.0)), 0.0);
-  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45306.0)), 925.0);
+  EXPECT_EQ(SurvivingDateTotal(records, Stored(decoded_filter(0, FilterType::DateNewerThan, 45306.0), false,
+                                               {{Op::kGreaterThan, 45306.0}})),
+            925.0);
   EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThanOrEqual, 45306.0)), 925.0);
-  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45306.5)), 825.0);
-  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotBetween, 45306.0, 45342.0)), 595.0);
+  EXPECT_EQ(SurvivingDateTotal(records, Stored(decoded_filter(0, FilterType::DateNewerThan, 45306.5), false,
+                                               {{Op::kGreaterThan, 45306.5}})),
+            825.0);
+  EXPECT_EQ(SurvivingDateTotal(records, Stored(decoded_filter(0, FilterType::DateNotBetween, 45306.0, 45342.0), false,
+                                               {{Op::kLessThan, 45306.0}, {Op::kGreaterThan, 45342.0}})),
+            595.0);
+}
+
+// An entry made through the API takes in the whole day of its upper operand: equal and between keep noon on that
+// day, not between and newer than leave it out, and the evening before and midnight after fall on their own sides.
+TEST(PivotEvaluator, DateEntriesTakeInTheWholeDayOfTheirUpperOperand) {
+  const std::vector<std::pair<double, double>> records = {
+      {44999.75, 1.0}, {45000.0, 2.0}, {45000.5, 4.0}, {45001.0, 8.0}};
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateEqual, 45000.0)), 6.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::LabelDate, 44000.0, 45000.0)), 7.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNotBetween, 45000.0, 45000.0)), 9.0);
+  EXPECT_EQ(SurvivingDateTotal(records, decoded_filter(0, FilterType::DateNewerThan, 45000.0)), 8.0);
+}
+
+// A read filter is evaluated by its criteria, operators and join included, not by its type.
+TEST(PivotEvaluator, ReadDateCriteriaDecideOverTheType) {
+  using Op = FilterOperator;
+  const std::vector<std::pair<double, double>> records = {
+      {44999.75, 1.0}, {45000.0, 2.0}, {45000.5, 4.0}, {45001.0, 8.0}};
+  const PivotFilter equal = decoded_filter(0, FilterType::DateEqual, 45000.0);
+  EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, false, {{Op::kEqual, 45000.0}})), 2.0);
+  EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, true, {{Op::kGreaterThan, 45000.0}})), 12.0);
+  EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, true, {{Op::kGreaterThan, 44999.0}, {Op::kLessThan, 45000.5}})),
+            3.0);
+  EXPECT_EQ(SurvivingDateTotal(records, Stored(equal, false, {{Op::kLessThan, 45000.0}, {Op::kGreaterThan, 45000.5}})),
+            9.0);
 }
 
 // A relative period keeps every time on its days: today keeps noon today, and this month keeps noon on its last day,

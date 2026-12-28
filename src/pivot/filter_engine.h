@@ -105,6 +105,12 @@ inline bool is_range_filter_type(FilterType type) {
   }
 }
 
+/// True for the date comparisons (`LabelDate` = `dateBetween`, `DateEqual` .. `DateNotBetween`), which test a
+/// record's serial against criteria.
+inline bool is_date_comparison_filter_type(FilterType type) {
+  return type == FilterType::LabelDate || (type >= FilterType::DateEqual && type <= FilterType::DateNotBetween);
+}
+
 /// Evaluation-time inputs a filter can need beyond the pivot model itself.
 ///
 /// The filter's relative-period family reads the clock and epoch; the
@@ -155,6 +161,12 @@ std::string caption_value_list_text(std::string_view operand);
 /// The numeric payload of a filter operand slot; empty when unset, text, or
 /// not finite, which no file can spell.
 std::optional<double> payload_number(const FilterPayload& slot);
+
+/// The criteria a date comparison evaluates and is written with: those it was read with, else the ones Excel's entry
+/// writes for its type. Equal, between, not between and newer than take in the day that starts at their upper
+/// operand; the other comparisons test the operand as it is. Empty for any other type or an operand that is not a
+/// number.
+std::optional<DateCriteria> date_filter_criteria(const PivotFilter& f);
 
 /// The index into `table.fields()` a filter applies to: the field its name
 /// resolves to, or, for a decoded entry whose name is still empty, its
@@ -239,9 +251,10 @@ class PreparedRecordFilter {
     /// Whether the low operand carries `*`, `?` or `~`, so that = and <> match
     /// it as a pattern.
     bool low_equal_pattern = false;
-    /// Date bounds: the operands of a comparison, the inclusive window of a
-    /// range or relative period, or the inclusive month range of a calendar
-    /// position.
+    /// A date comparison's criteria.
+    DateCriteria date_criteria;
+    /// The inclusive window of a relative period, or the inclusive month range
+    /// of a calendar position.
     double date_low = 0.0;
     double date_high = 0.0;
     /// Caption matchers, built on the first label; `passes` is const, so they

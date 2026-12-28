@@ -17,6 +17,8 @@
 #include <variant>
 #include <vector>
 
+#include "auto_filter.h"
+
 namespace formulon::pivot {
 
 /// Where a pivot field is positioned within the report layout.
@@ -296,6 +298,26 @@ struct PivotFilterSource {
   std::uint32_t id = 0;
 };
 
+/// One criterion of a date comparison: a `<customFilter>` operator and its serial operand.
+struct DateCriterion {
+  FilterOperator op = FilterOperator::kEqual;
+  double operand = 0.0;
+};
+
+/// The `<customFilters>` of a date comparison: one or two criteria joined by and or by or.
+struct DateCriteria {
+  bool and_join = false;
+  std::vector<DateCriterion> criteria;
+};
+
+inline bool operator==(const DateCriterion& a, const DateCriterion& b) {
+  return a.op == b.op && a.operand == b.operand;
+}
+
+inline bool operator==(const DateCriteria& a, const DateCriteria& b) {
+  return a.and_join == b.and_join && a.criteria == b.criteria;
+}
+
 /// A filter's payload slot: unset, an integer, a number or text.
 using FilterPayload = std::variant<std::monostate, int, double, std::string>;
 
@@ -320,6 +342,9 @@ struct PivotFilter {
   /// than as a pattern: set for a filter read with that list, which Excel
   /// refreshes literally; an entered one matches as a pattern.
   bool literal = false;
+  /// The criteria a date comparison was read with, which Excel evaluates in place of its type. Empty for an entry
+  /// made through the API, whose criteria `date_filter_criteria` derives from the type.
+  std::optional<DateCriteria> date_criteria{};
 };
 
 /// A loaded `<filter>` the `PivotFilter` model cannot express: an unknown

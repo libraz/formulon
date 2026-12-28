@@ -158,6 +158,24 @@ bool custom_filter_xlsx_literal(FilterOperator op, std::string_view val) noexcep
   return op != FilterOperator::kNotEqual && custom_filter_entry_literal(op, val);
 }
 
+bool filter_operator_holds(FilterOperator op, int cmp) noexcept {
+  switch (op) {
+    case FilterOperator::kLessThan:
+      return cmp < 0;
+    case FilterOperator::kLessThanOrEqual:
+      return cmp <= 0;
+    case FilterOperator::kGreaterThanOrEqual:
+      return cmp >= 0;
+    case FilterOperator::kGreaterThan:
+      return cmp > 0;
+    case FilterOperator::kEqual:
+      return cmp == 0;
+    case FilterOperator::kNotEqual:
+      return cmp != 0;
+  }
+  return false;
+}
+
 bool sheet_has_filter_criteria(const Workbook* wb, const Sheet& sheet) noexcept {
   if (const AutoFilter* own = sheet.auto_filter(); own != nullptr && own->has_criteria()) {
     return true;

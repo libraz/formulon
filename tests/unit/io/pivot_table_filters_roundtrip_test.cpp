@@ -174,9 +174,10 @@ TEST(PivotFiltersRoundTrip, EachTypeWritesExcelsSpellingAndReadsBack) {
                  Custom(CustomFilter("lessThan", "100") + CustomFilter("greaterThan", "300")))},
       {"date", MakeFilter(FilterType::LabelDate, "Date", 45292.0, 45382.0),
        Generated("1", "dateBetween", "",
-                 Custom(CustomFilter("greaterThanOrEqual", "45292") + CustomFilter("lessThanOrEqual", "45382"), true))},
+                 Custom(CustomFilter("greaterThanOrEqual", "45292") + CustomFilter("lessThan", "45383"), true))},
       {"date equal", MakeFilter(FilterType::DateEqual, "Date", 45330.0),
-       Generated("1", "dateEqual", "", Custom(CustomFilter("", "45330")))},
+       Generated("1", "dateEqual", "",
+                 Custom(CustomFilter("greaterThanOrEqual", "45330") + CustomFilter("lessThan", "45331"), true))},
       {"date not equal", MakeFilter(FilterType::DateNotEqual, "Date", 45330.0),
        Generated("1", "dateNotEqual", "", Custom(CustomFilter("notEqual", "45330")))},
       {"date older", MakeFilter(FilterType::DateOlderThan, "Date", 45330.0),
@@ -184,12 +185,12 @@ TEST(PivotFiltersRoundTrip, EachTypeWritesExcelsSpellingAndReadsBack) {
       {"date older or equal", MakeFilter(FilterType::DateOlderThanOrEqual, "Date", 45330.0),
        Generated("1", "dateOlderThanOrEqual", "", Custom(CustomFilter("lessThanOrEqual", "45330")))},
       {"date newer", MakeFilter(FilterType::DateNewerThan, "Date", 45306.5),
-       Generated("1", "dateNewerThan", "", Custom(CustomFilter("greaterThan", "45306.5")))},
+       Generated("1", "dateNewerThan", "", Custom(CustomFilter("greaterThanOrEqual", "45307.5")))},
       {"date newer or equal", MakeFilter(FilterType::DateNewerThanOrEqual, "Date", 45330.0),
        Generated("1", "dateNewerThanOrEqual", "", Custom(CustomFilter("greaterThanOrEqual", "45330")))},
       {"date not between", MakeFilter(FilterType::DateNotBetween, "Date", 45316.0, 45342.0),
        Generated("1", "dateNotBetween", "",
-                 Custom(CustomFilter("lessThan", "45316") + CustomFilter("greaterThan", "45342")))},
+                 Custom(CustomFilter("lessThan", "45316") + CustomFilter("greaterThanOrEqual", "45343")))},
       {"this month", MakeFilter(FilterType::DateThisMonth, "Date"),
        Generated("1", "thisMonth", "", "<dynamicFilter type=\"thisMonth\"/>")},
       {"Q2", MakeFilter(FilterType::DateQ2, "Date"), Generated("1", "Q2", "", "<dynamicFilter type=\"Q2\"/>")},
@@ -212,6 +213,7 @@ TEST(PivotFiltersRoundTrip, EachTypeWritesExcelsSpellingAndReadsBack) {
     EXPECT_EQ(f.value, c.filter.value);
     EXPECT_EQ(f.value_high, c.filter.value_high);
     EXPECT_EQ(f.data_field_index, c.filter.data_field_index);
+    EXPECT_EQ(pivot::date_filter_criteria(f), pivot::date_filter_criteria(c.filter));
     EXPECT_EQ(f.axis, pivot::PivotAxis::Row);
     ASSERT_TRUE(f.source.has_value());
     EXPECT_EQ(f.source->id, 1U);

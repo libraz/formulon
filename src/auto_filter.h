@@ -11,6 +11,7 @@
 #define FORMULON_AUTO_FILTER_H_
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -272,6 +273,24 @@ bool custom_filter_entry_literal(FilterOperator op, std::string_view val) noexce
 /// Excel's xlsx load rule for `CustomFilter::literal`, which xlsx does not
 /// store: the entry rule under an ordering operator, a pattern under `<>` too.
 bool custom_filter_xlsx_literal(FilterOperator op, std::string_view val) noexcept;
+
+/// True when `cmp`, the sign of a value compared with a criterion's operand, satisfies `op`.
+bool filter_operator_holds(FilterOperator op, int cmp) noexcept;
+
+/// Joins the outcomes `match(i)` of `count` criteria in order, all by and or all by or, as `<customFilters>` does;
+/// with no criterion everything passes. AutoFilter columns and pivot date filters both join through it.
+template <typename Match>
+bool join_filter_criteria(bool and_join, std::size_t count, Match&& match) {
+  if (count == 0U) {
+    return true;
+  }
+  bool result = match(std::size_t{0});
+  for (std::size_t i = 1; i < count; ++i) {
+    const bool next = match(i);
+    result = and_join ? (result && next) : (result || next);
+  }
+  return result;
+}
 
 /// True when the sheet AutoFilter, or the AutoFilter of a table on the
 /// sheet, carries at least one criterion. Excel then treats every hidden row
