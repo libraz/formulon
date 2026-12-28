@@ -15,8 +15,10 @@
 #include "io/ooxml_defs.h"
 #include "io/sheet_phonetic.h"
 #include "io/theme_part.h"
+#include "io/threaded_comments_io.h"
 #include "row_cells.h"
 #include "sheet_layout_edit.h"
+#include "utils/status_macros.h"
 
 namespace formulon {
 namespace io {
@@ -57,6 +59,22 @@ void mark_model_derived_parts(const Workbook& wb, std::vector<PassthroughPart>& 
       part.retained_origin = PassthroughPart::RetainedOrigin::kDerivedFromModel;
     }
   }
+}
+
+Expected<void, Error> consume_persons_part(const ZipReader& zip, Workbook& wb,
+                                           std::unordered_set<std::string>& consumed_parts,
+                                           std::vector<UnknownRelationship>& unknown_rels) {
+  for (auto it = unknown_rels.begin(); it != unknown_rels.end(); ++it) {
+    if (it->type != kRelPerson || it->target_external || !zip.has_entry(it->target)) {
+      continue;
+    }
+    ASSIGN_OR_RETURN(auto bytes, zip.read_entry(it->target));
+    ASSIGN_OR_RETURN(wb.mutable_persons(), read_persons(bytes));
+    consumed_parts.insert(it->target);
+    unknown_rels.erase(it);
+    break;
+  }
+  return {};
 }
 
 Error sheet_add_error(Error error, std::string_view message, std::string context) {

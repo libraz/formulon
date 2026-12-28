@@ -6,11 +6,15 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <unordered_set>
 #include <vector>
 
 #include "io/read_options.h"
+#include "io/zip_reader.h"
 #include "passthrough_part.h"
+#include "unknown_relationship.h"
 #include "utils/error.h"
+#include "utils/expected.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -29,6 +33,12 @@ Error sheet_add_error(Error error, std::string_view message, std::string context
 /// Tags the parts derived from modelled content: the legacy drawing a sheet's `comment_vml_path()` names, the binary
 /// index a sheet relationship names, and the part of each external-book link with its relationships part.
 void mark_model_derived_parts(const Workbook& wb, std::vector<PassthroughPart>& parts);
+
+/// Reads the person list the threaded comments name from the first internal person relationship in `unknown_rels`
+/// whose part the package carries; that relationship leaves the list and its part is marked consumed.
+Expected<void, Error> consume_persons_part(const ZipReader& zip, Workbook& wb,
+                                           std::unordered_set<std::string>& consumed_parts,
+                                           std::vector<UnknownRelationship>& unknown_rels);
 
 /// The profile a package read assigns: the one in `options`, else the workbook's.
 ExcelProfile load_profile(const Workbook& wb, const ReadOptions& options);

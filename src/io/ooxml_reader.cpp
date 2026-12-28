@@ -245,17 +245,7 @@ static Expected<SharedStringTable, Error> ReadWorkbookAuxParts(ZipReader& zip, c
 
   // Persons: the person list the sheets' threaded comments name. The part
   // is model-owned, so its relationship leaves the unknown list with it.
-  for (auto it = wb_rels.unknown_rels.begin(); it != wb_rels.unknown_rels.end(); ++it) {
-    if (it->type != kRelPerson || it->target_external || !zip.has_entry(it->target)) {
-      continue;
-    }
-    ASSIGN_OR_RETURN(auto pb, zip.read_entry(it->target));
-    ASSIGN_OR_RETURN(auto persons, read_persons(pb));
-    wb.mutable_persons() = std::move(persons);
-    consumed_parts.insert(it->target);
-    wb_rels.unknown_rels.erase(it);
-    break;
-  }
+  RETURN_IF_ERROR(consume_persons_part(zip, wb, consumed_parts, wb_rels.unknown_rels));
 
   // 4b. Styles. Mark consumed regardless of whether the rel was present,
   // mirroring the SST treatment above; a missing or External part reads as none.

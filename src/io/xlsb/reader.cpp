@@ -336,23 +336,6 @@ Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, cons
   return {};
 }
 
-/// Reads the person list the threads name; its relationship leaves the unknown list with it.
-Expected<void, Error> ConsumePersons(const ZipReader& zip, Workbook& wb,
-                                     std::unordered_set<std::string>& consumed_parts,
-                                     std::vector<UnknownRelationship>& unknown_rels) {
-  for (auto it = unknown_rels.begin(); it != unknown_rels.end(); ++it) {
-    if (it->type != kRelPerson || it->target_external || !zip.has_entry(it->target)) {
-      continue;
-    }
-    ASSIGN_OR_RETURN(auto bytes, zip.read_entry(it->target));
-    ASSIGN_OR_RETURN(wb.mutable_persons(), read_persons(bytes));
-    consumed_parts.insert(it->target);
-    unknown_rels.erase(it);
-    break;
-  }
-  return {};
-}
-
 /// Renames each defined name spelled like a built-in in the load locale to that built-in, under every record naming it.
 void FoldBuiltinNames(std::vector<XlsbName>& name_table, const Workbook& wb, const ReadOptions& options) {
   std::vector<LoadedNameScope> scopes;
@@ -749,7 +732,7 @@ Expected<std::vector<std::string>, Error> LoadSheetDependentParts(
   }
 
   // Notes and threads, through one BrtLegacyDrawing and the sheet's relationships, and the persons the threads name.
-  RETURN_IF_ERROR(ConsumePersons(zip, wb, consumed_parts, book_rels));
+  RETURN_IF_ERROR(consume_persons_part(zip, wb, consumed_parts, book_rels));
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     RETURN_IF_ERROR(LiftSheetNotes(wb.sheet(i), i, zip, wb.styles().fonts, consumed_parts));
   }
