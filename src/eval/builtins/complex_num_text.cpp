@@ -140,8 +140,10 @@ std::optional<Complex> parse_complex_text(std::string_view raw) {
 
 namespace complex_detail {
 
-// Front-door parser: accepts Text / Number / Bool / Blank / Error. Returns
-// an `Expected` so we can propagate the Excel error code verbatim.
+// Front-door parser: accepts Text / Number / Blank / Error; a Bool is
+// #VALUE! wherever it comes from (an argument, a cell of a range, an array
+// element). Returns an `Expected` so we can propagate the Excel error code
+// verbatim.
 Expected<Complex, ErrorCode> parse_complex_value(const Value& v) {
   switch (v.kind()) {
     case ValueKind::Number: {
@@ -151,8 +153,6 @@ Expected<Complex, ErrorCode> parse_complex_value(const Value& v) {
       }
       return Complex{d, 0.0, 'i'};
     }
-    case ValueKind::Bool:
-      return Complex{v.as_boolean() ? 1.0 : 0.0, 0.0, 'i'};
     case ValueKind::Blank:
       return Complex{0.0, 0.0, 'i'};
     case ValueKind::Text: {
@@ -164,6 +164,7 @@ Expected<Complex, ErrorCode> parse_complex_value(const Value& v) {
     }
     case ValueKind::Error:
       return v.as_error();
+    case ValueKind::Bool:
     case ValueKind::Array:
     case ValueKind::Ref:
     case ValueKind::Lambda:

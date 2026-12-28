@@ -870,6 +870,22 @@ TEST(ComplexTrigHyperbolic, MatchesExcelValues) {
   }
 }
 
+// A boolean is #VALUE! in a range and in an array too, ahead of a later cell that is no complex number.
+TEST(BuiltinsComplex, BooleanCellOrElementIsValue) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 6, Value::boolean(true));
+  wb.sheet(0).set_cell_text(1, 6, "");
+  wb.sheet(0).set_cell_text(3, 6, "1+i");
+  for (const char* src : {"=IMSUM(G1:G4)", "=IMPRODUCT(G1:G4)", "=IMSUM({TRUE,1})", "=IMABS(G1)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+  const Value lifted = EvalSource("=SUM(IFERROR(IMABS({TRUE,3}),100))");
+  ASSERT_TRUE(lifted.is_number());
+  EXPECT_EQ(lifted.as_number(), 103.0);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
