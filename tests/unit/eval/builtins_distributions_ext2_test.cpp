@@ -371,9 +371,9 @@ TEST(BuiltinsDistributionBounds, BinomInvAnswersPastTheTermCeiling) {
 TEST(BuiltinsDistributionBounds, BinomInvBalancedShapesAnswerPromptly) {
   // The quantile is a bisection on the cdf, so a huge `trials` costs one
   // evaluation per halving of the bracket.
-  const Value v = EvalSource("=BINOM.INV(1E12, 0.5, 0.5)");
+  const Value v = EvalSource("=BINOM.INV(2E9, 0.5, 0.5)");
   ASSERT_TRUE(v.is_number());
-  EXPECT_NEAR(v.as_number(), 5e11, 1e7);
+  EXPECT_NEAR(v.as_number(), 1e9, 1e5);
 }
 
 TEST(BuiltinsDistributionBounds, BinomInvBoundsTermsRatherThanTrials) {
@@ -381,7 +381,7 @@ TEST(BuiltinsDistributionBounds, BinomInvBoundsTermsRatherThanTrials) {
   // trial count whose quantile still lands in the first few terms is
   // answered normally -- refusing on `trials` alone would reject a
   // question the walk can reach in microseconds.
-  const Value v = EvalSource("=BINOM.INV(1E12, 1E-9, 0.5)");
+  const Value v = EvalSource("=BINOM.INV(2E9, 1E-9, 0.5)");
   ASSERT_TRUE(v.is_number());
   EXPECT_GE(v.as_number(), 0.0);
   EXPECT_LE(v.as_number(), 10000.0);

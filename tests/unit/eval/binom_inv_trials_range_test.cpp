@@ -1,5 +1,4 @@
-// BINOM.INV / CRITBINOM with more trials than the bisection's integer counts can hold return #NUM!; trials inside
-// that range search without leaving it.
+// BINOM.INV / CRITBINOM take at most 2147483646 trials; more return #NUM!, whatever the probabilities.
 
 #include "gtest/gtest.h"
 #include "util/test_eval_helpers.h"
@@ -18,30 +17,22 @@ void ExpectNum(const char* formula) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
 }
 
-TEST(BinomInvTrialsRange, TrialsPastTheIntegerRangeAreNum) {
-  ExpectNum("=BINOM.INV(2^63,0.5,0.5)");
-  ExpectNum("=BINOM.INV(2^63-1,0.5,0.5)");
-  ExpectNum("=BINOM.INV(1E+19,0.5,0.5)");
-  ExpectNum("=BINOM.INV(9.3E+18,0.5,0.5)");
-  ExpectNum("=BINOM.INV(1E+300,0.5,0.5)");
-  ExpectNum("=CRITBINOM(1E+300,0.25,0.9)");
+TEST(BinomInvTrialsRange, TrialsPastTheLimitAreNum) {
+  for (const char* formula :
+       {"=BINOM.INV(2147483647,0.5,0.5)", "=BINOM.INV(2147483648,0.5,0.5)", "=BINOM.INV(2147483647,1E-9,0.9)",
+        "=BINOM.INV(2147483648,1E-20,0.5)", "=BINOM.INV(1E+15,0.5,0.5)", "=BINOM.INV(1E+300,0.5,0.5)",
+        "=CRITBINOM(2147483647,0.25,0.9)", "=CRITBINOM(1E+300,0.25,0.9)"}) {
+    ExpectNum(formula);
+  }
 }
 
-// Trials inside the range keep the bisection's counts in range too: the answer sits at the median, near n * p.
-TEST(BinomInvTrialsRange, TrialsInsideTheIntegerRangeFindTheMedian) {
-  const struct {
-    const char* formula;
-    double median;
-  } cases[] = {
-      {"=BINOM.INV(4611686018427387905,0.99,0.5)", 4611686018427387904.0 * 0.99},
-      {"=BINOM.INV(9.2E+18,0.99,0.5)", 9.2E+18 * 0.99},
-      {"=BINOM.INV(9.2E+18,0.5,0.5)", 9.2E+18 * 0.5},
-  };
-  for (const auto& c : cases) {
-    const Value v = EvalSource(c.formula);
-    ASSERT_TRUE(v.is_number()) << c.formula << " -> " << v.debug_to_string();
-    EXPECT_NEAR(v.as_number(), c.median, c.median * 1E-9) << c.formula;
-  }
+TEST(BinomInvTrialsRange, TrialsUpToTheLimitFindTheMedian) {
+  const Value billion = EvalSource("=BINOM.INV(1000000000,0.5,0.5)");
+  ASSERT_TRUE(billion.is_number()) << billion.debug_to_string();
+  EXPECT_EQ(billion.as_number(), 500000000.0);
+  const Value last = EvalSource("=BINOM.INV(2147483646,0.5,0.5)");
+  ASSERT_TRUE(last.is_number()) << last.debug_to_string();
+  EXPECT_EQ(last.as_number(), 1073741823.0);
 }
 
 }  // namespace

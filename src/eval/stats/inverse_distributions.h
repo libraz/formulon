@@ -38,7 +38,7 @@ double t_inv_2t_excel(double p, double df) noexcept;
 double f_inv_excel(double p, double d1, double d2, bool upper) noexcept;
 
 /// BINOM.INV: the smallest `k` with `P(X <= k) >= alpha`, by bisection on
-/// the cdf; `n` truncated.
+/// the cdf; `n` truncated and below 2^31.
 double binom_inv_excel(double n, double p, double alpha) noexcept;
 
 }  // namespace stats

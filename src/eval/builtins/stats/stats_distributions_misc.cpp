@@ -86,16 +86,20 @@ Value ConfidenceT(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) 
 // BINOM.INV / CRITBINOM
 // ---------------------------------------------------------------------------
 
+// @limit: excel
+constexpr double kMaxBinomInvTrials = 2147483646.0;
+
 // BINOM.INV(trials, probability_s, alpha) - smallest integer k in [0, trials]
 // with CDF(k) >= alpha, found by bisection on the binomial CDF. `trials`
-// floors toward -inf. Domain: trials >= 0, prob in (0, 1), alpha in (0, 1) --
-// Excel rejects both endpoints of either probability with #NUM!.
+// floors toward -inf. Domain: 0 <= trials <= kMaxBinomInvTrials, prob in
+// (0, 1), alpha in (0, 1) -- Excel rejects both endpoints of either
+// probability with #NUM!.
 Value BinomInv(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto input, read_number_triple(args, 0, 1, 2), Value::error);
   const double n = std::floor(input.first);
   const double p = input.second;
   const double alpha = input.third;
-  if (n < 0.0 || p <= 0.0 || p >= 1.0 || alpha <= 0.0 || alpha >= 1.0) {
+  if (n < 0.0 || n > kMaxBinomInvTrials || p <= 0.0 || p >= 1.0 || alpha <= 0.0 || alpha >= 1.0) {
     return Value::error(ErrorCode::Num);
   }
   return to_finite_value(stats::binom_inv_excel(n, p, alpha));
