@@ -500,6 +500,18 @@ TEST(FinancialSolverBits, PriceSeparateSums) {
   ExpectSolverCases(std::begin(kPrice), std::end(kPrice));
 }
 
+// One year from settlement must end inside the calendar, however short the term is.
+TEST(FinancialTBillPrice, AnniversaryPastTheCalendarIsNum) {
+  const Value last = EvalSource("=TBILLPRICE(2958100,2958465,0.05)");
+  ASSERT_TRUE(last.is_number());
+  EXPECT_EQ(last.as_number(), 94.93055555555556);
+  for (const char* formula : {"=TBILLPRICE(2958101,2958271,0.05)", "=TBILLPRICE(2958102,2958465,0.05)"}) {
+    const Value v = EvalSource(formula);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
