@@ -221,6 +221,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xlsb/hidden_row_height_writer_test.cpp
   unit/io/xlsb/sheet_layout_phonetic_flag_test.cpp
   unit/io/xlsb/defined_name_scope_range_test.cpp
+  unit/io/xlsb/defined_name_relative_body_test.cpp
   unit/io/xlsb/data_table_test.cpp
   unit/io/data_table_xml_test.cpp
   unit/workbook_data_table_test.cpp
