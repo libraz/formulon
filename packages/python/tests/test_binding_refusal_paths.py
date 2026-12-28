@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from formulon import (
     CalcMode,
+    CellRect,
     ChartBarDirection,
     ChartFilter,
     ChartInput,
@@ -20,6 +21,7 @@ from formulon import (
     IndexOutOfRangeError,
     InvalidArgumentError,
     NotFoundError,
+    ParsedReference,
     PivotAggregation,
     PivotAxis,
     PivotInput,
@@ -280,6 +282,22 @@ class ThreadedCommentCellTests(unittest.TestCase):
                         f"Sheet.list_threaded_comments {name} is outside the grid",
                     )
             self.assertEqual(ws.list_threaded_comments(1048575, 16383), [])
+
+
+class FormatReferenceTests(unittest.TestCase):
+    def test_a_parsed_reference_member_is_named_under_range(self) -> None:
+        with Workbook.create_default() as wb:
+            self.assertEqual(wb.format_reference(ParsedReference(sheet_name=None, range=CellRect(0, 0, 0, 0))), "A1")
+            bad_name = ParsedReference(sheet_name=5, range=CellRect(0, 0, 0, 0))  # type: ignore[arg-type]
+            self.assertEqual(
+                _raised(TypeError, lambda: wb.format_reference(bad_name)),
+                "Workbook.format_reference range.sheet_name must be a string or None",
+            )
+            bad_rect = ParsedReference(sheet_name="S", range=CellRect(-1, 0, 0, 0))
+            self.assertEqual(
+                _raised(InvalidArgumentError, lambda: wb.format_reference(bad_rect)),
+                "Workbook.format_reference range.range.first_row -1 is outside the grid",
+            )
 
 
 class CfFormulaAnchorTests(unittest.TestCase):

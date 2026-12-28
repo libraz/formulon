@@ -10104,7 +10104,8 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (isObject(range) && Object.hasOwn(range, 'range')) {
         rect = range.range;
         rectLabel = `${label}.range`;
-        sheetName = range.sheetName ?? null;
+        // `null` or omitted is an unqualified reference, as `parseReference` returns one.
+        sheetName = present(range.sheetName) ? requireString(range.sheetName, `${label}.sheetName`) : null;
       }
       if (typeof rect === 'string') rect = rangeAddress(raw, rect, `${label}.range`);
       requireRectFields(rect, rectLabel);

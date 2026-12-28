@@ -4772,7 +4772,8 @@ class Workbook(_NoCopy):
         :class:`ParsedReference`, which supplies its own ``sheet_name``.
 
         Raises:
-          TypeError: when ``sheet_name`` is given with a :class:`ParsedReference`.
+          TypeError: when ``sheet_name`` is given with a :class:`ParsedReference`, or a sheet name is neither
+            a ``str`` nor ``None``.
           FormulonError: with ``StatusCode.INVALID_ARGUMENT`` for a coordinate outside the grid, a reversed rectangle,
             a sheet-qualified string or an empty ``sheet_name`` (``None`` writes no
             qualifier).
@@ -4781,19 +4782,21 @@ class Workbook(_NoCopy):
             if sheet_name is not None:
                 raise TypeError(_argument_message("sheet_name", "cannot be given with a ParsedReference"))
             sheet_name, rect = range.sheet_name, range.range
+            sheet_path, rect_path = "range.sheet_name", "range.range"
         else:
             from ._inputs import cell_rect
 
             rect = cell_rect(self, range, "range")
+            sheet_path, rect_path = "sheet_name", "range"
         h = self._require()
         with _ArgScope() as scope:
             out = scope.out_ptr()
             rp = scope.struct(S.CELL_RECT)
-            _pack_cell_rect_at(rp, rect, "range")
+            _pack_cell_rect_at(rp, rect, rect_path)
             _check(
                 LIB.fm_workbook_format_reference(
                     h,
-                    scope.opt_cstr(sheet_name, path="sheet_name"),
+                    scope.opt_cstr(sheet_name, path=sheet_path),
                     rp,
                     int(_require_bool(absolute, "absolute")),
                     out,

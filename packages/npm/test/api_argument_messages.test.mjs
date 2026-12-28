@@ -316,6 +316,21 @@ test('a listThreadedComments cell past the grid is refused as other cell reads r
   });
 });
 
+test('formatReference checks a parsed reference sheetName and keeps null as no qualifier', async () => {
+  await withWorkbook((wb) => {
+    const rect = { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 0 };
+    refusesWith(
+      () => wb.formatReference({ sheetName: 5, range: rect }),
+      TypeError,
+      'Workbook.formatReference range.sheetName must be a string',
+    );
+    assert.equal(wb.formatReference({ sheetName: null, range: rect }), 'A1');
+    assert.equal(wb.formatReference({ range: rect }), 'A1');
+    assert.equal(wb.formatReference(wb.parseReference('B2')), 'B2');
+    assert.equal(wb.formatReference({ sheetName: 'Data', range: rect }), 'Data!A1');
+  });
+});
+
 test('a setFieldSubtotalFunctions element refusal names aggregations', async () => {
   await withWorkbook((wb, f) => {
     const { pivot } = makeHandles(f, wb);
