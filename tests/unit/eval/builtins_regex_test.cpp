@@ -1186,6 +1186,12 @@ TEST(RegexReplace, GroupNumberPastEveryGroupIsValueError) {
   }
 }
 
+TEST(RegexTest, PatternLengthCountsCharacters) {
+  const Value v = formulon::test::EvalSource("=REGEXTEST(\"a\",REPT(\"\xE3\x81\x82\",10923))");
+  ASSERT_TRUE(v.is_boolean()) << v.debug_to_string();
+  EXPECT_FALSE(v.as_boolean());
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

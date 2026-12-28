@@ -14,6 +14,7 @@
 #include "eval/error_origin.h"
 #include "eval/regex_lazy.h"
 #include "utils/resource_budget.h"
+#include "utils/utf8_length.h"
 
 namespace formulon::eval {
 namespace detail {
@@ -24,7 +25,7 @@ namespace {
 // patterns, but Excel's REGEX argument cannot in practice exceed this,
 // and capping early gives a clean #VALUE! instead of a slow compile.
 // @limit: excel
-constexpr std::size_t kMaxPatternBytes = 32767U;
+constexpr std::size_t kMaxPatternUnits = 32767U;
 
 // The match limit bounds backtracking iterations; the depth limit bounds
 // recursion in the regex VM. Both are checked by pcre2_match itself; on
@@ -42,7 +43,7 @@ std::atomic<std::uint64_t> g_compile_count{0U};
 CompiledPattern::CompiledPattern(std::string_view pattern, bool case_insensitive) {
   // Pattern guards before pcre2_compile so pathological inputs cannot
   // burn time inside the regex compiler.
-  if (pattern.size() > kMaxPatternBytes) {
+  if (utf16_units_in(pattern) > kMaxPatternUnits) {
     return;
   }
 
