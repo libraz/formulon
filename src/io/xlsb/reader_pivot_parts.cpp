@@ -88,7 +88,7 @@ bool DirectBinPart(std::string_view path, std::string_view dir) {
          path.find('/', dir.size()) == std::string_view::npos;
 }
 
-/// The internal target of `part_path`'s first relationship of `type`; empty when it has none.
+/// The internal target of `part_path`'s last relationship of `type`; empty when it has none or its rels do not read.
 std::string RelatedPart(const ZipReader& zip, const std::string& part_path, std::string_view type) {
   auto target = FindRelationship(zip, part_path, "Type", type, "pivot rels");
   return target ? std::move(target.value()) : std::string();
