@@ -141,6 +141,7 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     ReportDeferred(&count, "worksheet_extensions", unwritten_worksheet_extensions(sheet.ext_lst_xml()), i);
     ReportDeferred(&count, "conditional_format_extensions", unwritten_cf_extensions(sheet.conditional_formats()), i);
     ReportDeferred(&count, "data_validations", unwritten_validation_attributes(sheet.validations()), i);
+    ReportDeferred(&count, "data_tables", unwritten_data_table_flags(sheet.data_tables()), i);
     ReportDeferred(&count, "worksheet_children",
                    unwritten_worksheet_children(sheet.raw_extensions(), sheet.unknown_relationships()), i);
   }

@@ -412,6 +412,11 @@ std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children,
   return lost;
 }
 
+std::size_t unwritten_data_table_flags(const std::vector<DataTable>& tables) {
+  return static_cast<std::size_t>(
+      std::count_if(tables.begin(), tables.end(), [](const DataTable& table) { return table.always_calc_array; }));
+}
+
 std::size_t unwritten_worksheet_extensions(std::string_view ext_lst_xml) {
   // Sparkline groups are emitted from this list; slicer lists go with their slicer parts, counted as `slicers`.
   static constexpr std::array<std::string_view, 3> kWritten = {

@@ -632,6 +632,17 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsValidationAttributesItCannotWrit
   EXPECT_EQ(DeferredOnXlsbSave(wb), plain + 2U);
 }
 
+// A data table's `aca`, which BrtTable has no bit for, counts once per table.
+TEST(RetainedChildrenEditFixture, XlsbSaveCountsDataTableFlagsItCannotWrite) {
+  Workbook wb = Load(ReadFixture("../rich_errors/s_dtable.xlsx"), false);
+  ASSERT_EQ(wb.sheet(0).data_tables().size(), 1U);
+  EXPECT_EQ(xlsb::unwritten_data_table_flags(wb.sheet(0).data_tables()), 0U);
+  const std::uint32_t plain = DeferredOnXlsbSave(wb);
+  wb.sheet(0).mutable_data_tables()[0].always_calc_array = true;
+  EXPECT_EQ(xlsb::unwritten_data_table_flags(wb.sheet(0).data_tables()), 1U);
+  EXPECT_EQ(DeferredOnXlsbSave(wb), plain + 1U);
+}
+
 // The other direction: an .xlsx save of Excel's .xlsb books counts each record block the sheet keeps in its tail with
 // no .xlsx converter (the consolidation source, the web-publish items, the OLE objects), all of which Excel's .xlsx of
 // the same book states. The form-control book has no such block.

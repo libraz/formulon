@@ -75,6 +75,10 @@ std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children,
 /// legacy rule's payload is written from the model and does not count.
 std::size_t unwritten_worksheet_extensions(std::string_view ext_lst_xml);
 
+/// The data tables of `tables` stating `aca`, which BrtTable has no bit for; the save reports them as deferred
+/// `data_tables`.
+std::size_t unwritten_data_table_flags(const std::vector<DataTable>& tables);
+
 /// Serialises `sheet` as the body of an `xl/worksheets/sheet<N>.bin`
 /// part. `sst` is updated as text cells are interned (the same builder
 /// is shared across every sheet of the workbook so all text cells
