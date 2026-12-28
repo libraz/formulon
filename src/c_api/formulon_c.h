@@ -8453,7 +8453,8 @@ typedef struct {
   /** The icon set the rule draws from, an `fm_icon_set_name_t`, `FM_ICON_SET_NAME_THREE_ARROWS` ..
    *  `FM_ICON_SET_NAME_FIVE_BOXES`; `FM_ICON_SET_NAME_NO_ICONS` is refused with `FM_STATUS_INVALID_ARGUMENT`. */
   int32_t icon_set;
-  /** The thresholds between the icons, N-1 for an icon set of N icons; `icon_set_threshold_count` entries. */
+  /** The thresholds between the icons, N-1 for an icon set of N icons; `icon_set_threshold_count` entries. A threshold
+   *  of type `AUTO_MIN` or `AUTO_MAX` is `FM_STATUS_INVALID_ARGUMENT`. */
   const fm_cfvo_t* icon_set_thresholds;
   /** The number of entries in `icon_set_thresholds`. */
   uint32_t icon_set_threshold_count;
@@ -8470,7 +8471,7 @@ typedef struct {
    *  0. A read sets it to 1. */
   int32_t has_icon_set_floor;
   /** The lower bound of the lowest icon's bucket; a cell below it gets no icon. Read only when `has_icon_set_floor` is
-   *  1. */
+   *  1. A floor of type `AUTO_MIN` or `AUTO_MAX` is `FM_STATUS_INVALID_ARGUMENT`. */
   fm_cfvo_t icon_set_floor;
   /* One entry per icon of the set, or none when the set draws its own icons. `icon_set_icons` may be NULL only with a
    * zero count. On output it points into `fm_sheet_get_cf_rule_at`'s handle-owned storage. */

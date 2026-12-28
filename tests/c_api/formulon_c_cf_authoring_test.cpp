@@ -1148,6 +1148,32 @@ TEST(FormulonCApiCfMutate, ColorScaleRefusesAutoThresholdsOnAddAndUpdate) {
   EXPECT_EQ(stored.color_scale_thresholds[1].type, FM_CF_VALUE_OBJECT_TYPE_MAX);
 }
 
+TEST(FormulonCApiCfMutate, IconSetFloorUpdateRefusesAnAutomaticBound) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t range{0, 0, 9, 0};
+  fm_cf_rule_t icons = FM_STRUCT_INIT(fm_cf_rule_t);
+  icons.type = 4;  // IconSet
+  icons.has_icon_set = 1;
+  fm_cfvo_t thresholds[2]{};
+  thresholds[0].type = FM_CF_VALUE_OBJECT_TYPE_PERCENT;
+  thresholds[0].value = "33";
+  thresholds[1].type = FM_CF_VALUE_OBJECT_TYPE_PERCENT;
+  thresholds[1].value = "67";
+  icons.icon_set_thresholds = thresholds;
+  icons.icon_set_threshold_count = 2;
+  ASSERT_FALSE(AddRule(wb, icons, &range).empty());
+
+  fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  patch.icon_set.floor_op = FM_PATCH_OP_SET;
+  patch.icon_set.floor.type = FM_CF_VALUE_OBJECT_TYPE_AUTO_MIN;
+  EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, CfRuleIdAt(wb.handle, 0, 0).c_str(), &patch),
+            FM_STATUS_INVALID_ARGUMENT);
+  const fm_cf_rule_t stored = ReadRule(wb, 0);
+  ASSERT_EQ(stored.has_icon_set_floor, 1);
+  EXPECT_EQ(stored.icon_set_floor.type, FM_CF_VALUE_OBJECT_TYPE_PERCENT);
+}
+
 TEST(FormulonCApiCfMutate, RulesAreReadUpdatedAndRemovedById) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
