@@ -21,6 +21,7 @@
 using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::check_date_serial;
 using formulon::c_api::parts::check_finite;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
@@ -311,6 +312,9 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_bool(fm_wor
   }
   if (out_shared_item_index == nullptr) {
     return null_argument("out_shared_item_index");
+  }
+  if (auto rc = check_flag(value, "value"); rc != 0) {
+    return rc;
   }
   std::optional<UnheldItem> unheld;
   if (fm_status_t rc =

@@ -239,6 +239,16 @@ extern "C" fm_status_t fm_sheet_update_pivot_grand_totals(fm_workbook_t* wb, std
   if (auto rc = check_patch_op(patch->columns_op, "columns", false); rc != 0) {
     return rc;
   }
+  if (patch->rows_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_flag(patch->rows, "rows"); rc != 0) {
+      return rc;
+    }
+  }
+  if (patch->columns_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_flag(patch->columns, "columns"); rc != 0) {
+      return rc;
+    }
+  }
   if (patch->rows_op == FM_PATCH_OP_KEEP && patch->columns_op == FM_PATCH_OP_KEEP) {
     return formulon::c_api::parts::finish_unchanged_edit(wb);
   }
@@ -493,7 +503,12 @@ extern "C" fm_status_t fm_sheet_update_pivot_options(fm_workbook_t* wb, std::siz
     if (auto rc = check_patch_op(o.*flag.op, flag.field, false); rc != 0) {
       return rc;
     }
-    changes = changes || o.*flag.op == FM_PATCH_OP_SET;
+    if (o.*flag.op == FM_PATCH_OP_SET) {
+      if (auto rc = check_flag(o.*flag.value, flag.field); rc != 0) {
+        return rc;
+      }
+      changes = true;
+    }
   }
   for (const PivotTextRow& text : kPivotTextRows) {
     const fm_patch_op_t op = o.*text.op;

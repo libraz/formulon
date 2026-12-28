@@ -9673,7 +9673,7 @@ typedef struct {
   /** How `show_error` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t show_error_op;
-  /** Whether error cells show `error_caption`; the caption is kept while this is off (0 or non-zero when written). Read
+  /** Whether error cells show `error_caption`; the caption is kept while this is off (`0` or `1` when written). Read
    *  when `show_error_op` is `FM_PATCH_OP_SET`. */
   int32_t show_error;
   /** How `error_caption` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it (an empty string
@@ -9685,7 +9685,7 @@ typedef struct {
   /** How `show_missing` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t show_missing_op;
-  /** Whether empty value cells show `missing_caption` (0 or non-zero when written). Read when `show_missing_op` is
+  /** Whether empty value cells show `missing_caption` (`0` or `1` when written). Read when `show_missing_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t show_missing;
   /** How `missing_caption` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it (an empty string
@@ -9697,67 +9697,67 @@ typedef struct {
   /** How `show_headers` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t show_headers_op;
-  /** Whether field captions and filter drop-downs show (0 or non-zero when written). Read when `show_headers_op` is
+  /** Whether field captions and filter drop-downs show (`0` or `1` when written). Read when `show_headers_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t show_headers;
   /** How `show_drill` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t show_drill_op;
-  /** Whether the expand / collapse buttons show (0 or non-zero when written). Read when `show_drill_op` is
+  /** Whether the expand / collapse buttons show (`0` or `1` when written). Read when `show_drill_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t show_drill;
   /** How `show_data_tips` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t show_data_tips_op;
-  /** Whether contextual tooltips show (0 or non-zero when written). Read when `show_data_tips_op` is `FM_PATCH_OP_SET`.
+  /** Whether contextual tooltips show (`0` or `1` when written). Read when `show_data_tips_op` is `FM_PATCH_OP_SET`.
    */
   int32_t show_data_tips;
   /** How `grid_drop_zones` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t grid_drop_zones_op;
-  /** Whether the classic layout with drop zones drawn on the grid is used (0 or non-zero when written). Read when
+  /** Whether the classic layout with drop zones drawn on the grid is used (`0` or `1` when written). Read when
    *  `grid_drop_zones_op` is `FM_PATCH_OP_SET`. */
   int32_t grid_drop_zones;
   /** How `show_empty_row` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t show_empty_row_op;
-  /** Whether items without data show on rows; the layout follows each field's own show-all setting (0 or non-zero when
+  /** Whether items without data show on rows; the layout follows each field's own show-all setting (`0` or `1` when
    *  written). Read when `show_empty_row_op` is `FM_PATCH_OP_SET`. */
   int32_t show_empty_row;
   /** How `show_empty_column` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t show_empty_column_op;
-  /** Whether items without data show on columns; the layout follows each field's own show-all setting (0 or non-zero
+  /** Whether items without data show on columns; the layout follows each field's own show-all setting (`0` or `1`
    *  when written). Read when `show_empty_column_op` is `FM_PATCH_OP_SET`. */
   int32_t show_empty_column;
   /** How `show_data_drop_down` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it;
    *  `FM_PATCH_OP_CLEAR` is rejected. */
   fm_patch_op_t show_data_drop_down_op;
-  /** Whether the field drop-down buttons show (0 or non-zero when written). Read when `show_data_drop_down_op` is
+  /** Whether the field drop-down buttons show (`0` or `1` when written). Read when `show_data_drop_down_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t show_data_drop_down;
   /** How `print_drill` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t print_drill_op;
-  /** Whether the expand / collapse buttons are printed (0 or non-zero when written). Read when `print_drill_op` is
+  /** Whether the expand / collapse buttons are printed (`0` or `1` when written). Read when `print_drill_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t print_drill;
   /** How `field_print_titles` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it;
    *  `FM_PATCH_OP_CLEAR` is rejected. */
   fm_patch_op_t field_print_titles_op;
-  /** Whether field captions repeat as print titles on each printed page (0 or non-zero when written). Read when
+  /** Whether field captions repeat as print titles on each printed page (`0` or `1` when written). Read when
    *  `field_print_titles_op` is `FM_PATCH_OP_SET`. */
   int32_t field_print_titles;
   /** How `item_print_titles` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t item_print_titles_op;
-  /** Whether row labels repeat on each printed page (0 or non-zero when written). Read when `item_print_titles_op` is
+  /** Whether row labels repeat on each printed page (`0` or `1` when written). Read when `item_print_titles_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t item_print_titles;
   /** How `merge_item` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t merge_item_op;
-  /** Whether item labels are merged and centered (0 or non-zero when written). Read when `merge_item_op` is
+  /** Whether item labels are merged and centered (`0` or `1` when written). Read when `merge_item_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t merge_item;
   /** How `indent` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
@@ -9769,7 +9769,7 @@ typedef struct {
   /** How `page_over_then_down` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it;
    *  `FM_PATCH_OP_CLEAR` is rejected. */
   fm_patch_op_t page_over_then_down_op;
-  /** Whether report filter fields fill across before they go down (0 or non-zero when written). Read when
+  /** Whether report filter fields fill across before they go down (`0` or `1` when written). Read when
    *  `page_over_then_down_op` is `FM_PATCH_OP_SET`. */
   int32_t page_over_then_down;
   /** How `page_wrap` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
@@ -9781,19 +9781,19 @@ typedef struct {
   /** How `multiple_field_filters` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it;
    *  `FM_PATCH_OP_CLEAR` is rejected. */
   fm_patch_op_t multiple_field_filters_op;
-  /** Whether a field may carry more than one filter type (0 or non-zero when written). Read when
+  /** Whether a field may carry more than one filter type (`0` or `1` when written). Read when
    *  `multiple_field_filters_op` is `FM_PATCH_OP_SET`. */
   int32_t multiple_field_filters;
   /** How `preserve_formatting` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it;
    *  `FM_PATCH_OP_CLEAR` is rejected. */
   fm_patch_op_t preserve_formatting_op;
-  /** Whether cell formatting is kept when the report updates (0 or non-zero when written). Read when
+  /** Whether cell formatting is kept when the report updates (`0` or `1` when written). Read when
    *  `preserve_formatting_op` is `FM_PATCH_OP_SET`. */
   int32_t preserve_formatting;
   /** How `custom_list_sort` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t custom_list_sort_op;
-  /** Whether custom lists take part in sorting (0 or non-zero when written). Read when `custom_list_sort_op` is
+  /** Whether custom lists take part in sorting (`0` or `1` when written). Read when `custom_list_sort_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t custom_list_sort;
   /** How `alt_text` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it (an empty string unsets it,
@@ -9817,13 +9817,13 @@ typedef struct {
   /** How `auto_formatting` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t auto_formatting_op;
-  /** Whether column widths autofit when the report updates (0 or non-zero when written). Read when `auto_formatting_op`
+  /** Whether column widths autofit when the report updates (`0` or `1` when written). Read when `auto_formatting_op`
    *  is `FM_PATCH_OP_SET`. */
   int32_t auto_formatting;
   /** How `enable_drill` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t enable_drill_op;
-  /** Whether Show Details is allowed (0 or non-zero when written). Read when `enable_drill_op` is `FM_PATCH_OP_SET`. */
+  /** Whether Show Details is allowed (`0` or `1` when written). Read when `enable_drill_op` is `FM_PATCH_OP_SET`. */
   int32_t enable_drill;
 } fm_pivot_options_patch_t;
 
@@ -9857,7 +9857,7 @@ typedef struct {
   /** How `save_data` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t save_data_op;
-  /** Whether the source records are saved with the file; 0 or non-zero. Read when `save_data_op` is `FM_PATCH_OP_SET`.
+  /** Whether the source records are saved with the file, `0` or `1`. Read when `save_data_op` is `FM_PATCH_OP_SET`.
    */
   int32_t save_data;
   /** How `missing_items_limit` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it,
@@ -9870,7 +9870,7 @@ typedef struct {
   /** How `refresh_on_load` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t refresh_on_load_op;
-  /** Whether the data refreshes when the file opens; 0 or non-zero. Read when `refresh_on_load_op` is
+  /** Whether the data refreshes when the file opens, `0` or `1`. Read when `refresh_on_load_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t refresh_on_load;
 } fm_pivot_cache_options_patch_t;
@@ -10241,11 +10241,12 @@ FM_API fm_status_t fm_workbook_add_pivot_cache_field_shared_item_text(fm_workboo
 
 /**
  * @brief Appends a boolean shared item to cache field `field_index`
- *        and writes its index to `*out_shared_item_index`.
+ *        and writes its index to `*out_shared_item_index`. `value` is `0` or `1`.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value` is not 0 or 1;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when the field already holds the value.
  */
 FM_API fm_status_t fm_workbook_add_pivot_cache_field_shared_item_bool(fm_workbook_t* wb, uint32_t cache_id,
@@ -10393,11 +10394,12 @@ FM_API fm_status_t fm_workbook_set_pivot_cache_record_text(fm_workbook_t* wb, ui
                                                            size_t field_index, const char* text);
 
 /**
- * @brief Sets cell `(record_index, field_index)` to a boolean value.
+ * @brief Sets cell `(record_index, field_index)` to a boolean value; `value` is `0` or `1`.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
- * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.
+ * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value` is not 0 or 1.
  */
 FM_API fm_status_t fm_workbook_set_pivot_cache_record_bool(fm_workbook_t* wb, uint32_t cache_id, size_t record_index,
                                                            size_t field_index, int32_t value);
@@ -10445,8 +10447,8 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_options(const fm_workbook_t* wb, 
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field other
- *           than `missing_items_limit`, or a `SET` `missing_items_limit` is outside the range
- *           `fm_pivot_cache_options_patch_t` states.
+ *           than `missing_items_limit`, a flag is not 0 or 1, or a `SET` `missing_items_limit` is outside
+ *           the range `fm_pivot_cache_options_patch_t` states.
  */
 FM_API fm_status_t fm_workbook_update_pivot_cache_options(fm_workbook_t* wb, uint32_t cache_id,
                                                           const fm_pivot_cache_options_patch_t* patch);
@@ -10738,12 +10740,12 @@ typedef struct {
   /** How `rows` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is rejected.
    */
   fm_patch_op_t rows_op;
-  /** Whether the grand total band for the rows shows; 0 or non-zero. Read when `rows_op` is `FM_PATCH_OP_SET`. */
+  /** Whether the grand total band for the rows shows, `0` or `1`. Read when `rows_op` is `FM_PATCH_OP_SET`. */
   int32_t rows;
   /** How `columns` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t columns_op;
-  /** Whether the grand total band for the columns shows; 0 or non-zero. Read when `columns_op` is `FM_PATCH_OP_SET`. */
+  /** Whether the grand total band for the columns shows, `0` or `1`. Read when `columns_op` is `FM_PATCH_OP_SET`. */
   int32_t columns;
 } fm_pivot_grand_totals_patch_t;
 
@@ -10754,7 +10756,8 @@ typedef struct {
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2 or `CLEAR`, or a flag is not
+ *           0 or 1.
  */
 FM_API fm_status_t fm_sheet_update_pivot_grand_totals(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                       const fm_pivot_grand_totals_patch_t* patch);
@@ -10777,28 +10780,28 @@ typedef struct {
   /** How `show_row_headers` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t show_row_headers_op;
-  /** Whether the style formats the row headers; 0 or non-zero. Read when `show_row_headers_op` is `FM_PATCH_OP_SET`. */
+  /** Whether the style formats the row headers, `0` or `1`. Read when `show_row_headers_op` is `FM_PATCH_OP_SET`. */
   int32_t show_row_headers;
   /** How `show_column_headers` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it;
    *  `FM_PATCH_OP_CLEAR` is rejected. */
   fm_patch_op_t show_column_headers_op;
-  /** Whether the style formats the column headers; 0 or non-zero. Read when `show_column_headers_op` is
+  /** Whether the style formats the column headers, `0` or `1`. Read when `show_column_headers_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t show_column_headers;
   /** How `show_row_stripes` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t show_row_stripes_op;
-  /** Whether the style bands the rows; 0 or non-zero. Read when `show_row_stripes_op` is `FM_PATCH_OP_SET`. */
+  /** Whether the style bands the rows, `0` or `1`. Read when `show_row_stripes_op` is `FM_PATCH_OP_SET`. */
   int32_t show_row_stripes;
   /** How `show_column_stripes` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it;
    *  `FM_PATCH_OP_CLEAR` is rejected. */
   fm_patch_op_t show_column_stripes_op;
-  /** Whether the style bands the columns; 0 or non-zero. Read when `show_column_stripes_op` is `FM_PATCH_OP_SET`. */
+  /** Whether the style bands the columns, `0` or `1`. Read when `show_column_stripes_op` is `FM_PATCH_OP_SET`. */
   int32_t show_column_stripes;
   /** How `show_last_column` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t show_last_column_op;
-  /** Whether the style formats the last column; 0 or non-zero. Read when `show_last_column_op` is `FM_PATCH_OP_SET`. */
+  /** Whether the style formats the last column, `0` or `1`. Read when `show_last_column_op` is `FM_PATCH_OP_SET`. */
   int32_t show_last_column;
 } fm_pivot_style_options_patch_t;
 
@@ -10911,30 +10914,30 @@ typedef struct {
   /** How `default_subtotal` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t default_subtotal_op;
-  /** Whether the automatic subtotal shows; 0 or non-zero. Custom subtotal functions replace it whatever this says. Read
+  /** Whether the automatic subtotal shows, `0` or `1`. Custom subtotal functions replace it whatever this says. Read
    *  when `default_subtotal_op` is `FM_PATCH_OP_SET`. */
   int32_t default_subtotal;
   /** How `insert_blank_row` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t insert_blank_row_op;
-  /** Whether a blank row follows each item block of the field; 0 or non-zero. Read when `insert_blank_row_op` is
+  /** Whether a blank row follows each item block of the field, `0` or `1`. Read when `insert_blank_row_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t insert_blank_row;
   /** How `fill_down_labels` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR`
    *  is rejected. */
   fm_patch_op_t fill_down_labels_op;
-  /** Whether the field's item labels repeat on every row of its block; 0 or non-zero. Read when `fill_down_labels_op`
+  /** Whether the field's item labels repeat on every row of its block, `0` or `1`. Read when `fill_down_labels_op`
    *  is `FM_PATCH_OP_SET`. */
   int32_t fill_down_labels;
   /** How `show_all` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t show_all_op;
-  /** Whether the field lists items without data; 0 or non-zero. Read when `show_all_op` is `FM_PATCH_OP_SET`. */
+  /** Whether the field lists items without data, `0` or `1`. Read when `show_all_op` is `FM_PATCH_OP_SET`. */
   int32_t show_all;
   /** How `subtotal_top` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t subtotal_top_op;
-  /** Whether subtotals show on the group's own heading row; 0 or non-zero. Read when `subtotal_top_op` is
+  /** Whether subtotals show on the group's own heading row, `0` or `1`. Read when `subtotal_top_op` is
    *  `FM_PATCH_OP_SET`. */
   int32_t subtotal_top;
   /** How `sort_order` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
@@ -10953,7 +10956,7 @@ typedef struct {
   /** How `show_detail` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t show_detail_op;
-  /** Whether every item of the field is expanded together with its subtotal row; 0 or non-zero. Read when
+  /** Whether every item of the field is expanded together with its subtotal row, `0` or `1`. Read when
    *  `show_detail_op` is `FM_PATCH_OP_SET`. */
   int32_t show_detail;
 } fm_pivot_field_patch_t;
@@ -10995,12 +10998,12 @@ typedef struct {
   /** How `visible` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t visible_op;
-  /** Whether the item is shown; 0 or non-zero. Read when `visible_op` is `FM_PATCH_OP_SET`. */
+  /** Whether the item is shown, `0` or `1`. Read when `visible_op` is `FM_PATCH_OP_SET`. */
   int32_t visible;
   /** How `show_detail` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it; `FM_PATCH_OP_CLEAR` is
    *  rejected. */
   fm_patch_op_t show_detail_op;
-  /** Whether the item is expanded; 0 or non-zero. Read when `show_detail_op` is `FM_PATCH_OP_SET`. */
+  /** Whether the item is expanded, `0` or `1`. Read when `show_detail_op` is `FM_PATCH_OP_SET`. */
   int32_t show_detail;
   /** How `caption` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it, `FM_PATCH_OP_CLEAR` removes
    *  the caption. */
@@ -11034,7 +11037,7 @@ FM_API fm_status_t fm_sheet_update_pivot_field_item(fm_workbook_t* wb, size_t sh
 /**
  * @brief Appends a manual-filter item to pivot field `field_index`, addressed
  *        by its label.
- *        `name` must be non-NULL. `visible` is a 32-bit boolean.
+ *        `name` must be non-NULL. `visible` is `0` or `1`.
  *
  * When a shared item of the bound cache field renders as `name`, the
  * item binds to the first such shared item and the writer emits that index as
@@ -11055,7 +11058,8 @@ FM_API fm_status_t fm_sheet_update_pivot_field_item(fm_workbook_t* wb, size_t sh
  * @return `FM_STATUS_OK` (0) on success, `FM_STATUS_ALREADY_EXISTS` (7) when
  *         `name` binds a shared item the field already lists (nothing
  *         changes; a label binding no shared item still appends), or a common
- *         pivot failure.
+ *         pivot failure; `FM_STATUS_INVALID_ARGUMENT` (2) when `visible` is not
+ *         0 or 1.
  */
 FM_API fm_status_t fm_sheet_add_pivot_field_item(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                  size_t field_index, const char* name, int32_t visible,
@@ -11076,14 +11080,15 @@ FM_API fm_status_t fm_sheet_add_pivot_field_item(fm_workbook_t* wb, size_t sheet
  * populated after the pivot definition; an item whose index resolves to
  * nothing keeps an empty label, filters nothing and is left out of a save.
  *
- * `visible` is a 32-bit boolean. `*out_item_index` receives the new item's
+ * `visible` is `0` or `1`. `*out_item_index` receives the new item's
  * position in the field's item list.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, `FM_STATUS_ALREADY_EXISTS` (7) when
  *         the field already lists an item for `cache_index` (nothing
- *         changes), or a common pivot failure.
+ *         changes), or a common pivot failure;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `visible` is not 0 or 1.
  */
 FM_API fm_status_t fm_sheet_add_pivot_field_item_by_cache_index(fm_workbook_t* wb, size_t sheet_index,
                                                                 size_t pivot_index, size_t field_index,
@@ -11502,7 +11507,8 @@ FM_API fm_status_t fm_sheet_get_pivot_options(const fm_workbook_t* wb, size_t sh
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `SET` carries a `NULL` string;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field that
- *           cannot be cleared, or a `SET` value breaks the limits `fm_pivot_options_patch_t` states.
+ *           cannot be cleared, a flag is not 0 or 1, or a `SET` value breaks the limits
+ *           `fm_pivot_options_patch_t` states.
  */
 FM_API fm_status_t fm_sheet_update_pivot_options(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                  const fm_pivot_options_patch_t* patch);

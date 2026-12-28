@@ -329,6 +329,59 @@ TEST(FormulonCApiPivot, PivotCacheSharedItemAddsReportTheStoredIndex) {
   EXPECT_EQ(count, second + 1U) << "a refused add stores nothing";
 }
 
+TEST(FormulonCApiPivot, PivotCacheBoolValuesTakeZeroOrOne) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  std::size_t before = 0;
+  ASSERT_EQ(fm_workbook_get_pivot_cache_field_shared_item_count(wb.handle, cache_id, 0, &before), 0);
+  EXPECT_EQ(fm_workbook_add_pivot_cache_field_shared_item_bool(wb.handle, cache_id, 0, 2, ignored_index()),
+            FM_STATUS_INVALID_ARGUMENT);
+  std::size_t count = 0;
+  ASSERT_EQ(fm_workbook_get_pivot_cache_field_shared_item_count(wb.handle, cache_id, 0, &count), 0);
+  EXPECT_EQ(count, before);
+
+  EXPECT_EQ(fm_workbook_set_pivot_cache_record_bool(wb.handle, cache_id, 0, 1, 2), FM_STATUS_INVALID_ARGUMENT);
+  fm_value_t value{};
+  ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 1, &value), 0);
+  EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(fm_workbook_set_pivot_cache_record_bool(wb.handle, cache_id, 0, 1, 1), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiPivot, PivotCacheRecordSettersCheckTheHandleBeforeTheValue) {
+  const auto null_pointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
+  EXPECT_EQ(fm_workbook_set_pivot_cache_record_bool(nullptr, 1, 0, 0, 2), null_pointer);
+  EXPECT_EQ(fm_workbook_set_pivot_cache_record_number(nullptr, 1, 0, 0, std::numeric_limits<double>::infinity()),
+            null_pointer);
+  EXPECT_EQ(fm_workbook_set_pivot_cache_record_date(nullptr, 1, 0, 0, std::numeric_limits<double>::quiet_NaN()),
+            null_pointer);
+  EXPECT_EQ(fm_workbook_set_pivot_cache_record_error(nullptr, 1, 0, 0, -1), null_pointer);
+}
+
+TEST(FormulonCApiPivot, PivotFieldItemVisibleTakesZeroOrOne) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_clear_pivot_field_items(wb.handle, 0, pivot_index, 0), 0);
+
+  EXPECT_EQ(fm_sheet_add_pivot_field_item(wb.handle, 0, pivot_index, 0, "North", 2, ignored_index()),
+            FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_add_pivot_field_item_by_cache_index(wb.handle, 0, pivot_index, 0, 1U, 2, ignored_index()),
+            FM_STATUS_INVALID_ARGUMENT);
+  std::size_t count = 99;
+  ASSERT_EQ(fm_sheet_get_pivot_field_item_count(wb.handle, 0, pivot_index, 0, &count), 0);
+  EXPECT_EQ(count, 0U);
+
+  EXPECT_EQ(fm_sheet_add_pivot_field_item(wb.handle, 0, pivot_index, 0, "North", 1, ignored_index()), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_add_pivot_field_item_by_cache_index(wb.handle, 0, pivot_index, 0, 1U, 1, ignored_index()), 0)
+      << fm_get_last_error_message();
+}
+
 TEST(FormulonCApiPivot, PivotCacheSharedItemValueReadsEachKind) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

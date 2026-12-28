@@ -39,6 +39,7 @@ using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::cache_not_found;
 using formulon::c_api::parts::check_date_serial;
 using formulon::c_api::parts::check_finite;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::check_record_size;
@@ -732,6 +733,9 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_number(fm_workbook_t* 
                                                                  std::size_t record_index, std::size_t field_index,
                                                                  double value) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (const fm_status_t st = check_finite(value, "value")) {
     return st;
   }
@@ -750,6 +754,9 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_date(fm_workbook_t* wb
                                                                std::size_t record_index, std::size_t field_index,
                                                                double serial) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (const fm_status_t st = check_finite(serial, "serial")) {
     return st;
   }
@@ -797,6 +804,12 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_bool(fm_workbook_t* wb
                                                                std::size_t record_index, std::size_t field_index,
                                                                std::int32_t value) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_flag(value, "value"); rc != 0) {
+    return rc;
+  }
   fm_status_t status = 0;
   if (lookup_record(wb, cache_id, record_index, field_index, nullptr, &status) == nullptr) {
     return status;
@@ -827,6 +840,9 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_error(fm_workbook_t* w
                                                                 std::size_t record_index, std::size_t field_index,
                                                                 int32_t error) {
   clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
   if (!is_valid_error_code(error)) {
     return invalid_error_code(error, "error");
   }
@@ -900,10 +916,20 @@ extern "C" fm_status_t fm_workbook_update_pivot_cache_options(fm_workbook_t* wb,
   const std::optional<std::uint32_t> held = cache->missing_items_limit();
   const std::int32_t limit = patch->missing_items_limit;
   const bool limit_held = formulon::c_api::parts::is_held_setting(limit, held);
+  if (patch->save_data_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_flag(patch->save_data, "save_data"); rc != 0) {
+      return rc;
+    }
+  }
   if (patch->missing_items_limit_op == FM_PATCH_OP_SET) {
     if (auto rc =
             formulon::c_api::parts::check_bounded_setting(limit, 0, kMaxMissingItemsLimit, held, "missing_items_limit");
         rc != 0) {
+      return rc;
+    }
+  }
+  if (patch->refresh_on_load_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_flag(patch->refresh_on_load, "refresh_on_load"); rc != 0) {
       return rc;
     }
   }

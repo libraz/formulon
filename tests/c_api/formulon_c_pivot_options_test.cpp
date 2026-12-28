@@ -265,7 +265,10 @@ TEST(FormulonCApiPivotOptions, AutoFormattingSetsAndGets) {
   ASSERT_EQ(SetAutoFormatting(wb.handle, 0U, kPivot, 0), 0);
   ASSERT_EQ(fm_sheet_get_pivot_options(wb.handle, 0U, kPivot, &o), 0);
   EXPECT_EQ(o.auto_formatting, 0);
-  ASSERT_EQ(SetAutoFormatting(wb.handle, 0U, kPivot, 7), 0);
+  EXPECT_EQ(SetAutoFormatting(wb.handle, 0U, kPivot, 7), kInvalidArgument);
+  ASSERT_EQ(fm_sheet_get_pivot_options(wb.handle, 0U, kPivot, &o), 0);
+  EXPECT_EQ(o.auto_formatting, 0);
+  ASSERT_EQ(SetAutoFormatting(wb.handle, 0U, kPivot, 1), 0);
   ASSERT_EQ(fm_sheet_get_pivot_options(wb.handle, 0U, kPivot, &o), 0);
   EXPECT_EQ(o.auto_formatting, 1);
 
@@ -927,14 +930,14 @@ TEST(FormulonCApiPivotOptions, OptionsUnsetStringsAndFlags) {
   LoadScratchPivot(wb);
   fm_pivot_options_t o = ChangedOptions();
   ASSERT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), 0) << fm_get_last_error_message();
-  // NULL and empty strings unset; any non-zero flag reads 1.
+  // NULL and empty strings unset.
   o.error_caption = nullptr;
   o.missing_caption = "";
   o.alt_text = nullptr;
   o.alt_text_summary = "";
   o.grand_total_caption = nullptr;
-  o.show_error = 7;
-  o.merge_item = -1;
+  o.show_error = 1;
+  o.merge_item = 1;
   ASSERT_EQ(UpdateOptionsFrom(wb.handle, 0U, kPivot, &o), 0) << fm_get_last_error_message();
   const fm_pivot_options_t read = GetOptions(wb.handle);
   EXPECT_EQ(read.error_caption, nullptr);
@@ -1059,6 +1062,57 @@ TEST(FormulonCApiPivotOptions, CacheOptionsPatchOfOnlyKeepsLeavesThePivotsProjec
   std::int32_t pending = -1;
   ASSERT_EQ(fm_sheet_is_pivot_projection_pending(wb.handle, 0U, kPivot, &pending), 0);
   EXPECT_EQ(pending, 0);
+}
+
+TEST(FormulonCApiPivotOptions, OptionsPatchFlagsTakeZeroOrOne) {
+  WorkbookGuard wb;
+  LoadScratchPivot(wb);
+  const OwnedPivotOptions before(GetOptions(wb.handle));
+
+  fm_pivot_options_patch_t patch = FM_STRUCT_INIT(fm_pivot_options_patch_t);
+  patch.show_headers_op = FM_PATCH_OP_SET;
+  patch.show_headers = 0;
+  patch.enable_drill_op = FM_PATCH_OP_SET;
+  patch.enable_drill = 2;
+  EXPECT_EQ(fm_sheet_update_pivot_options(wb.handle, 0U, kPivot, &patch), kInvalidArgument);
+  ExpectSameOptions(GetOptions(wb.handle), *before.get());
+
+  // A KEEP member is not read.
+  patch.show_headers = 1;
+  patch.enable_drill_op = FM_PATCH_OP_KEEP;
+  ASSERT_EQ(fm_sheet_update_pivot_options(wb.handle, 0U, kPivot, &patch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetOptions(wb.handle).show_headers, 1);
+}
+
+TEST(FormulonCApiPivotOptions, CacheOptionsPatchFlagsTakeZeroOrOne) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), 0) << fm_get_last_error_message();
+  fm_pivot_cache_options_t before = FM_STRUCT_INIT(fm_pivot_cache_options_t);
+  ASSERT_EQ(fm_workbook_get_pivot_cache_options(wb.handle, cache_id, &before), 0);
+
+  fm_pivot_cache_options_patch_t patch = FM_STRUCT_INIT(fm_pivot_cache_options_patch_t);
+  patch.save_data_op = FM_PATCH_OP_SET;
+  patch.save_data = 2;
+  EXPECT_EQ(fm_workbook_update_pivot_cache_options(wb.handle, cache_id, &patch), kInvalidArgument);
+  patch.save_data = before.save_data == 0 ? 1 : 0;
+  patch.refresh_on_load_op = FM_PATCH_OP_SET;
+  patch.refresh_on_load = 2;
+  EXPECT_EQ(fm_workbook_update_pivot_cache_options(wb.handle, cache_id, &patch), kInvalidArgument);
+  fm_pivot_cache_options_t read = FM_STRUCT_INIT(fm_pivot_cache_options_t);
+  ASSERT_EQ(fm_workbook_get_pivot_cache_options(wb.handle, cache_id, &read), 0);
+  EXPECT_EQ(read.save_data, before.save_data);
+  EXPECT_EQ(read.refresh_on_load, before.refresh_on_load);
+
+  // A KEEP member is not read.
+  patch.save_data = 2;
+  patch.save_data_op = FM_PATCH_OP_KEEP;
+  patch.refresh_on_load = 1;
+  ASSERT_EQ(fm_workbook_update_pivot_cache_options(wb.handle, cache_id, &patch), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_get_pivot_cache_options(wb.handle, cache_id, &read), 0);
+  EXPECT_EQ(read.save_data, before.save_data);
+  EXPECT_EQ(read.refresh_on_load, 1);
 }
 
 TEST(FormulonCApiPivotOptions, OptionsKeepALoadedOutOfRangeValue) {
@@ -1217,10 +1271,12 @@ TEST(FormulonCApiPivotOptions, CacheMissingItemsLimitMaxAndBoundaries) {
     o.missing_items_limit = limit;
     EXPECT_EQ(UpdateCacheOptionsFrom(wb.handle, cache_id, &o), kInvalidArgument) << limit;
   }
-  // A non-zero flag reads 1.
+  // A flag outside 0 or 1 is refused.
   o.has_missing_items_limit = 0;
   o.save_data = 5;
-  o.refresh_on_load = -3;
+  EXPECT_EQ(UpdateCacheOptionsFrom(wb.handle, cache_id, &o), kInvalidArgument);
+  o.save_data = 1;
+  o.refresh_on_load = 1;
   ASSERT_EQ(UpdateCacheOptionsFrom(wb.handle, cache_id, &o), 0);
   fm_pivot_cache_options_t read = FM_STRUCT_INIT(fm_pivot_cache_options_t);
   ASSERT_EQ(fm_workbook_get_pivot_cache_options(wb.handle, cache_id, &read), 0);

@@ -45,6 +45,32 @@ fm_status_t SetGrandTotals(fm_workbook_t* wb, std::size_t pivot_index, std::int3
 
 }  // namespace
 
+TEST(FormulonCApiPivot, GrandTotalsPatchFlagsTakeZeroOrOne) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  ASSERT_EQ(SetGrandTotals(wb.handle, pivot_index, 1, 1), 0) << fm_get_last_error_message();
+
+  EXPECT_EQ(SetGrandTotals(wb.handle, pivot_index, 2, 0), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(SetGrandTotals(wb.handle, pivot_index, 0, 2), FM_STATUS_INVALID_ARGUMENT);
+  fm_pivot_grand_totals_t read = FM_STRUCT_INIT(fm_pivot_grand_totals_t);
+  ASSERT_EQ(fm_sheet_get_pivot_grand_totals(wb.handle, 0, pivot_index, &read), 0);
+  EXPECT_EQ(read.rows, 1);
+  EXPECT_EQ(read.columns, 1);
+
+  // A KEEP member is not read.
+  fm_pivot_grand_totals_patch_t patch = FM_STRUCT_INIT(fm_pivot_grand_totals_patch_t);
+  patch.rows = 2;
+  patch.columns_op = FM_PATCH_OP_SET;
+  patch.columns = 0;
+  ASSERT_EQ(fm_sheet_update_pivot_grand_totals(wb.handle, 0, pivot_index, &patch), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_get_pivot_grand_totals(wb.handle, 0, pivot_index, &read), 0);
+  EXPECT_EQ(read.rows, 1);
+  EXPECT_EQ(read.columns, 0);
+}
+
 TEST(FormulonCApiPivot, ReadBackRoundTripsWhatTheSettersWrote) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
