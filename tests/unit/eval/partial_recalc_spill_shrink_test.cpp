@@ -50,5 +50,24 @@ TEST(PartialRecalcSpillShrink, ReadersOutsideTheViewportAwaitRecalc) {
   EXPECT_EQ(NumberAt(wb, 9U, 3U), 0.0);
 }
 
+// SUMIF reads its value range in the criteria range's shape, so with a spill on either side the cells past the
+// spelled value range are inputs too.
+TEST(ResizedValueRange, AnEditPastTheSpelledCellRecalculates) {
+  for (const char* formula :
+       {"=SUMIF(A1#,\">0\",B1)", "=SUMIF(LET(s,A1#,s),\">0\",B1)", "=SUM(SUMIF(A1#,\">1\",B1))"}) {
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(3)")));
+    for (std::uint32_t row = 0; row < 3U; ++row) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, row, 1U, Value::number(10.0))));
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 3U, formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    const double before = NumberAt(wb, 0U, 3U);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, 1U, Value::number(110.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    EXPECT_EQ(NumberAt(wb, 0U, 3U), before + 100.0) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace formulon::eval

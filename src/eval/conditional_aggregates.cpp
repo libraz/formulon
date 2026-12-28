@@ -363,9 +363,9 @@ struct IfCriteriaRange {
 /// Reads the value range anchored at (`row`, `col`) in the criteria range's shape. A trimmed criteria range whose
 /// criterion accepts blanks is first padded to the populated length of the value range; under any other criterion the
 /// rows past its end cannot match and are not read.
-bool read_anchored_value_range(std::string_view sheet, std::uint32_t row, std::uint32_t col, bool dynamic,
-                               IfCriteriaRange* criteria, Arena& arena, const FunctionRegistry& registry,
-                               const EvalContext& ctx, std::vector<Value>* out_cells, Value* out_err_value) {
+bool read_anchored_value_range(std::string_view sheet, std::uint32_t row, std::uint32_t col, IfCriteriaRange* criteria,
+                               Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                               std::vector<Value>* out_cells, Value* out_err_value) {
   if (criteria->trimmed && criteria->blank_matches) {
     const std::uint32_t last_row = std::min(criteria->declared_rows, Sheet::kMaxRows - row) + row - 1U;
     const std::uint32_t last_col = std::min(criteria->declared_cols, Sheet::kMaxCols - col) + col - 1U;
@@ -382,7 +382,8 @@ bool read_anchored_value_range(std::string_view sheet, std::uint32_t row, std::u
     out_cells->clear();
     return true;
   }
-  if (criteria->trimmed ? !criteria->blank_matches : dynamic) {
+  // The shape comes from the criteria range, which can be a spill, so the rectangle is noted for a spelled anchor too.
+  if (!criteria->trimmed || !criteria->blank_matches) {
     ctx.note_dynamic_read(sheet, DeclaredRect{row, row + criteria->rows - 1U, col, col + criteria->cols - 1U});
   }
   ErrorCode err = ErrorCode::Ref;
@@ -407,8 +408,8 @@ bool resolve_optional_value_range(const parser::AstNode& call, IfCriteriaRange* 
     const auto rect = ctx.declared_range_rect(lhs, rhs);
     const auto sheet = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook(), ctx.current_sheet());
     if (rect && sheet && !rect.value().whole_axis) {
-      return read_anchored_value_range(sheet.value(), rect.value().row_first, rect.value().col_first,
-                                       /*dynamic=*/false, criteria, arena, registry, ctx, out_cells, out_err_value);
+      return read_anchored_value_range(sheet.value(), rect.value().row_first, rect.value().col_first, criteria, arena,
+                                       registry, ctx, out_cells, out_err_value);
     }
     // A one-wide whole-axis value range pairs its leading cells with a criteria range of fixed size.
     DeclaredRect lead;
@@ -436,8 +437,8 @@ bool resolve_optional_value_range(const parser::AstNode& call, IfCriteriaRange* 
         ref.as_ref().areas[0].whole_col == 0U && ref.as_ref().areas[0].whole_row == 0U &&
         ref_sheet_name(ctx, ref.as_ref().areas[0].sheet_first, &sheet)) {
       const RefArea& area = ref.as_ref().areas[0];
-      return read_anchored_value_range(sheet, area.row_first, area.col_first, ref.ref_is_dynamic(), criteria, arena,
-                                       registry, ctx, out_cells, out_err_value);
+      return read_anchored_value_range(sheet, area.row_first, area.col_first, criteria, arena, registry, ctx, out_cells,
+                                       out_err_value);
     }
   }
 

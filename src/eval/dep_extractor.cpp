@@ -1342,6 +1342,18 @@ std::optional<Footprint> leading_value_cells(const parser::AstNode& call, WalkSt
   return values;
 }
 
+// `reference_footprint` of a node that also marks its reader as
+// resolving the box at run time when the footprint walk meets a box only the run time knows.
+std::optional<Footprint> dynamic_aware_footprint(const parser::AstNode& node, WalkState& state) {
+  bool dynamic = false;
+  std::optional<Footprint> out =
+      run_with_flag_cleared(state.footprint_dynamic, &dynamic, [&] { return reference_footprint(node, state); });
+  if (dynamic) {
+    state.out->has_dynamic_reference = true;
+  }
+  return out;
+}
+
 // SUMIF / AVERAGEIF read their value range from its top-left cell in the
 // criteria range's shape, whatever the value range's own size. Static
 // references give that rectangle exactly; a computed one may sit anywhere in
@@ -1349,7 +1361,8 @@ std::optional<Footprint> leading_value_cells(const parser::AstNode& call, WalkSt
 // one-wide whole-axis value range is read for its leading cells when the
 // criteria range is fixed, and otherwise walked whole. A whole-axis criteria
 // range resizes to its populated length, which no static extent bounds short
-// of the sheet: the formula reads that part dynamically instead.
+// of the sheet: the formula reads that part dynamically instead, as it does
+// when either range is a spill, whose shape is known at run time.
 void emit_resized_value_range(const parser::AstNode& call, WalkState& state) {
   if (const std::optional<Footprint> lead = leading_value_cells(call, state)) {
     emit_rect(state, lead->sheet_id, lead->rect);
@@ -1357,8 +1370,8 @@ void emit_resized_value_range(const parser::AstNode& call, WalkState& state) {
   }
   const parser::AstNode& criteria_arg = call.as_call_arg(0);
   const parser::AstNode& value_arg = call.as_call_arg(2);
-  const std::optional<Footprint> criteria = reference_footprint(criteria_arg, state);
-  const std::optional<Footprint> values = reference_footprint(value_arg, state);
+  const std::optional<Footprint> criteria = dynamic_aware_footprint(criteria_arg, state);
+  const std::optional<Footprint> values = dynamic_aware_footprint(value_arg, state);
   if (!criteria || !values || values->rect.whole_axis) {
     return;
   }
@@ -1412,18 +1425,6 @@ int callback_source_arg(CallbackHelper kind, std::uint32_t arity, std::uint32_t 
     return (arity == 2U && param == 0U) ? 0 : -1;
   }
   return (arity == 3U && param == 1U) ? 1 : -1;
-}
-
-// `reference_footprint` of a `:` or intersection that also marks its reader as
-// resolving the box at run time when the footprint walk meets a box only the run time knows.
-std::optional<Footprint> dynamic_aware_footprint(const parser::AstNode& node, WalkState& state) {
-  bool dynamic = false;
-  std::optional<Footprint> out =
-      run_with_flag_cleared(state.footprint_dynamic, &dynamic, [&] { return reference_footprint(node, state); });
-  if (dynamic) {
-    state.out->has_dynamic_reference = true;
-  }
-  return out;
 }
 
 // Handles `NodeKind::RangeOp` specifically so the inner Ref endpoints are
