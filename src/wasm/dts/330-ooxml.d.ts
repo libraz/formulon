@@ -189,7 +189,8 @@ export interface SheetOoxml {
   /** OOXML fragment for round trips; normally use `updateHeaderFooter`. Replaces `<headerFooter>`; `null` removes it, and `""` fails with
    *  `StatusCode.InvalidArgument` (api-conventions §5 rule 30). Header codes live in XML element text, so a hand-built fragment writes them escaped
    *  (`<oddHeader>&amp;C...</oddHeader>`); `updateHeaderFooter` takes the decoded text instead. A fragment over 64 KiB fails with `StatusCode.SecurityResourceLimit`. Elements under a prefix bound to the SpreadsheetML namespace are stored, and read back, in Excel's unprefixed
-   *  spelling; a root in another namespace fails with `StatusCode.InvalidArgument`. */
+   *  spelling; a root in another namespace fails with `StatusCode.InvalidArgument`. A section whose decoded text is over 255 UTF-16 code units and
+   *  differs from the held text fails with `StatusCode.InvalidArgument`. */
   setHeaderFooterXml(xml: string | null): void;
   /** OOXML fragment for round trips; normally use `getPageSetup`, which reads its `fitToPage`. Reads the
    *  worksheet's `<sheetPr>` element; `null` when absent. It also carries the tab colour and VBA code name. */

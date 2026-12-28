@@ -250,7 +250,9 @@ export interface HeaderFooterInput {
  *
  * A section cleared with `null` or `""` is removed; the flags have no cleared form. Section text is the
  * decoded string, so Excel's formatting codes go in plainly (`'&C&"MS Gothic"Report &P/&N'`); the engine
- * applies the XML escaping that turns each leading `&` into the `&amp;` Excel stores. */
+ * applies the XML escaping that turns each leading `&` into the `&amp;` Excel stores. A section, its `&L`/`&C`/`&R`
+ * parts and formatting codes included, is at most 255 UTF-16 code units; a longer one that differs from the held
+ * text fails with `StatusCode.InvalidArgument`. */
 export type HeaderFooterPatch = Patch<
   HeaderFooterInput,
   'oddHeader' | 'oddFooter' | 'evenHeader' | 'evenFooter' | 'firstHeader' | 'firstFooter'

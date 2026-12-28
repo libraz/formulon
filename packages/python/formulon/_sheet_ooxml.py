@@ -218,6 +218,8 @@ class SheetOoxml(_NoCopy):
         Excel's unprefixed spelling; a root in another namespace is refused with ``InvalidArgumentError``.
 
         Raises:
+          InvalidArgumentError: when a section's decoded text is over 255 UTF-16
+            code units and differs from the held text.
           SecurityError: when the fragment is over 64 KiB.
         """
         self._sheet._set_print_xml("fm_sheet_set_header_footer_xml", xml)

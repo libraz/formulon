@@ -6995,11 +6995,15 @@ FM_API fm_status_t fm_sheet_get_header_footer_xml(const fm_workbook_t* wb, size_
  * the fragment ill-formed. `fm_sheet_update_header_footer` takes the decoded
  * text instead and handles the escaping.
  *
+ * Each section element's decoded text is at most 255 UTF-16 code units, unless it equals the
+ * text that section already holds. A loaded longer section is kept and written back as loaded.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `xml` is malformed UTF-8;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when the fragment is empty, malformed or names the wrong root;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the fragment is empty, malformed or names the wrong root,
+ *           or a section longer than 255 UTF-16 units differs from the held text;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the fragment exceeds 64 KiB. */
 FM_API fm_status_t fm_sheet_set_header_footer_xml(fm_workbook_t* wb, size_t sheet_index, const char* xml);
 
@@ -7571,11 +7575,16 @@ FM_API fm_status_t fm_sheet_update_print_options(fm_workbook_t* wb, size_t sheet
  * @brief Merges `patch` into the sheet's `<headerFooter>`. The whole patch is
  *        checked before anything changes.
  *
+ * Each section is one string, its `&L` / `&C` / `&R` parts included, of at most 255 UTF-16
+ * code units; formatting codes count as ordinary characters. A `SET` section equal to the
+ * text the sheet already holds is accepted at any length.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits one of the four
- *           flags, or a `SET` section is `NULL`;
+ *           flags, a `SET` section is `NULL`, or a `SET` section is longer than 255 UTF-16 units
+ *           and differs from the held text;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a `SET` section is not valid UTF-8.
  */
 FM_API fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t sheet_index,

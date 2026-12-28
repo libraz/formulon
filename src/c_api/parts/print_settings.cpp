@@ -51,6 +51,7 @@
 #include "utils/error.h"
 #include "utils/resource_budget.h"
 #include "utils/strings.h"
+#include "utils/utf8_length.h"
 #include "utils/xsd_bool.h"
 #include "workbook.h"
 
@@ -146,6 +147,9 @@ using formulon::io::ooxml::set_chartsheet_orientation;
 constexpr std::int32_t kMinPrintScalePercent = 10;
 // @limit: excel
 constexpr std::int32_t kMaxPrintScalePercent = 400;
+// A header or footer section, `&L`/`&C`/`&R` parts and formatting codes included, as Excel's setter caps it.
+// @limit: excel
+constexpr std::uint64_t kMaxHeaderFooterUnits = 255;
 
 /// The five print-settings members reachable through the raw-XML surface,
 /// named by their OOXML element so one implementation serves all of them.
@@ -177,6 +181,7 @@ fm_status_t get_fragment(const fm_workbook_t* wb, std::size_t sheet_index, const
 
 fm_status_t set_chartsheet_page_setup(SheetPrintSettings& print, std::string_view fragment, std::size_t sheet_index);
 fm_status_t set_chartsheet_sheet_pr(SheetPrintSettings& print, std::string_view fragment, std::size_t sheet_index);
+fm_status_t check_header_footer_fragment(std::string_view fragment, const std::string& held_fragment);
 
 /// Shared body of the five raw-XML setters: size gate, structural check,
 /// store, re-derive. A `NULL` `xml` removes the element; an empty string is
@@ -219,6 +224,11 @@ fm_status_t set_fragment(fm_workbook_t* wb, std::size_t sheet_index, const Fragm
     if (doc.load_buffer(stored.data(), stored.size(), pugi::parse_default, pugi::encoding_utf8) &&
         doc.document_element().attribute("r:id")) {
       return invalid_argument("xml references a printer settings part that does not exist");
+    }
+  }
+  if (slot.element == "headerFooter" && !stored.empty()) {
+    if (auto rc = check_header_footer_fragment(stored, sheet.print_settings().header_footer_xml); rc != 0) {
+      return rc;
     }
   }
   if (sheet.kind() == formulon::SheetKind::kChartsheet) {
@@ -514,6 +524,68 @@ void set_header_footer_section(pugi::xml_node root, std::size_t section_index, s
   // reaches the file as `&amp;C...` - which is exactly the form Excel
   // writes for a header formatting code.
   node.text().set(std::string(text).c_str());
+}
+
+/// Loads a `<headerFooter>` fragment with every text child kept, all-space ones included.
+pugi::xml_node load_header_footer_text(pugi::xml_document& doc, std::string_view fragment) {
+  if (fragment.empty() || !doc.load_buffer(fragment.data(), fragment.size(),
+                                           pugi::parse_default | pugi::parse_ws_pcdata, pugi::encoding_utf8)) {
+    return pugi::xml_node();
+  }
+  return doc.document_element();
+}
+
+/// A section's decoded text: every text and CDATA child in order.
+std::string section_text(pugi::xml_node node) {
+  std::string text;
+  for (const pugi::xml_node child : node.children()) {
+    if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata) {
+      text += child.value();
+    }
+  }
+  return text;
+}
+
+/// The text section `section_index` holds in `root`, empty when absent.
+std::string held_section_text(pugi::xml_node root, std::size_t section_index) {
+  return root ? section_text(root.child(std::string(kHeaderFooterSections[section_index]).c_str())) : std::string();
+}
+
+/// Refuses a section longer than Excel's setter takes unless it is the text the section already holds.
+fm_status_t check_section_length(std::string_view text, std::string_view held, const std::string& field,
+                                 std::string_view context_key) {
+  // A UTF-8 sequence of at most 4 bytes yields at least one unit.
+  if (text.size() <= kMaxHeaderFooterUnits) {
+    return 0;
+  }
+  const std::uint64_t units =
+      text.size() > 4U * kMaxHeaderFooterUnits ? (text.size() + 3U) / 4U : formulon::utf16_units_in(text);
+  if (units <= kMaxHeaderFooterUnits || text == held) {
+    return 0;
+  }
+  return invalid_argument(
+      (field + " must be at most " + std::to_string(kMaxHeaderFooterUnits) + " UTF-16 units").c_str(),
+      std::string(context_key) + "_units=" + std::to_string(units));
+}
+
+/// Checks every section child of a canonical `<headerFooter>` fragment against the stored one.
+fm_status_t check_header_footer_fragment(std::string_view fragment, const std::string& held_fragment) {
+  pugi::xml_document doc;
+  const pugi::xml_node root = load_header_footer_text(doc, fragment);
+  pugi::xml_document held_doc;
+  const pugi::xml_node held_root = load_header_footer_text(held_doc, held_fragment);
+  for (const pugi::xml_node child : root.children()) {
+    for (std::size_t i = 0; i < std::size(kHeaderFooterSections); ++i) {
+      if (child.type() == pugi::node_element && kHeaderFooterSections[i] == child.name()) {
+        if (auto rc = check_section_length(section_text(child), held_section_text(held_root, i),
+                                           "xml " + std::string(child.name()), child.name());
+            rc != 0) {
+          return rc;
+        }
+      }
+    }
+  }
+  return 0;
 }
 
 /// Sets or clears `<sheetPr><pageSetUpPr fitToPage>` without disturbing any
@@ -874,6 +946,18 @@ extern "C" fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t s
   for (const Section& section : sections) {
     if (section.op == FM_PATCH_OP_SET) {
       if (auto rc = check_utf8({section.text}); rc != 0) {
+        return rc;
+      }
+    }
+  }
+  pugi::xml_document held_doc;
+  const pugi::xml_node held_root =
+      load_header_footer_text(held_doc, wb->workbook().sheet(sheet_index).print_settings().header_footer_xml);
+  for (std::size_t i = 0; i < std::size(sections); ++i) {
+    if (sections[i].op == FM_PATCH_OP_SET) {
+      if (auto rc = check_section_length(sections[i].text, held_section_text(held_root, i), sections[i].name,
+                                         sections[i].name);
+          rc != 0) {
         return rc;
       }
     }

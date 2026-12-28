@@ -6517,6 +6517,9 @@ class Sheet(_NoCopy):
         Raises:
           TypeError: when a flag is not a ``bool`` (``None`` included) or a
             section is neither a ``str`` nor ``None``.
+          InvalidArgumentError: when a section is longer than 255 UTF-16 code
+            units (``&L``/``&C``/``&R`` and formatting codes included) and
+            differs from the held text.
         """
         given = {
             name: value

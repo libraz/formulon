@@ -15,6 +15,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -261,10 +262,18 @@ TEST(FormulonCApiPrintSettings, RejectsOversizedFragment) {
   EXPECT_EQ(std::string(fm_get_last_error_context()),
             "part=page_setup_xml requested=" + std::to_string(oversized.size()) + " limit=4096");
 
-  // `<headerFooter>` gets a wider ceiling because six sections of
-  // formatting codes legitimately live there.
-  const std::string big_header = "<headerFooter><oddHeader>" + padding + "</oddHeader></headerFooter>";
-  EXPECT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0, big_header.c_str()), 0);
+  // `<headerFooter>` gets a wider ceiling: six sections at Excel's length outgrow the other fragments' one.
+  std::string section;
+  for (int i = 0; i < 255; ++i) {
+    section += "\xe3\x81\x82";  // U+3042: one UTF-16 unit in three bytes.
+  }
+  std::string big_header = "<headerFooter>";
+  for (const std::string name : {"oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"}) {
+    big_header += "<" + name + ">" + section + "</" + name + ">";
+  }
+  big_header += "</headerFooter>";
+  ASSERT_GT(big_header.size(), 4096U);
+  EXPECT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0, big_header.c_str()), 0) << fm_get_last_error_message();
 }
 
 TEST(FormulonCApiPrintSettings, RejectsRelationshipIdWithoutPrinterSettingsPart) {
@@ -2383,6 +2392,118 @@ TEST(FormulonCApiPrintPatch, HeaderFooterRejectsBadPatchesAndWritesNothing) {
   for (const Case& entry : cases) {
     EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &entry.patch), entry.expected) << entry.what;
     EXPECT_EQ(Fragment(fm_sheet_get_header_footer_xml, wb.handle), kHeaderFooterXml) << entry.what;
+  }
+}
+
+namespace {
+
+std::string Repeat(std::string_view unit, int count) {
+  std::string text;
+  for (int i = 0; i < count; ++i) {
+    text += unit;
+  }
+  return text;
+}
+
+}  // namespace
+
+TEST(FormulonCApiPrintPatch, HeaderFooterSectionIsAtMost255Units) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0, kHeaderFooterXml), 0);
+  // The section's `&L`/`&C` parts count, formatting codes count as plain text, and a surrogate pair is two units.
+  const std::string emoji = "\xf0\x9f\x98\x80";
+  const std::string accepted[] = {"&L" + Repeat("a", 126) + "&C" + Repeat("a", 125), "&C" + Repeat("&P", 126) + "a",
+                                  "&C" + Repeat(emoji, 126) + "a"};
+  for (const std::string& text : accepted) {
+    fm_header_footer_patch_t patch = FM_STRUCT_INIT(fm_header_footer_patch_t);
+    patch.odd_footer_op = FM_PATCH_OP_SET;
+    patch.odd_footer = text.c_str();
+    EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &patch), 0) << text << fm_get_last_error_message();
+  }
+  const std::string held = Fragment(fm_sheet_get_header_footer_xml, wb.handle);
+
+  // One section over the limit refuses the whole patch.
+  const std::string good = "&CTitle";
+  for (const std::string& bad : {"&L" + Repeat("a", 126) + "&C" + Repeat("a", 126), "&C" + Repeat(emoji, 127)}) {
+    fm_header_footer_patch_t patch = FM_STRUCT_INIT(fm_header_footer_patch_t);
+    patch.odd_header_op = FM_PATCH_OP_SET;
+    patch.odd_header = good.c_str();
+    patch.even_footer_op = FM_PATCH_OP_SET;
+    patch.even_footer = bad.c_str();
+    patch.different_first_op = FM_PATCH_OP_SET;
+    patch.different_first = 0;
+    EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &patch), kInvalidArgument) << bad;
+    EXPECT_STREQ(fm_get_last_error_message(), "even_footer must be at most 255 UTF-16 units");
+    EXPECT_STREQ(fm_get_last_error_context(), "even_footer_units=256");
+    EXPECT_EQ(Fragment(fm_sheet_get_header_footer_xml, wb.handle), held) << bad;
+  }
+}
+
+TEST(FormulonCApiPrintSettings, HeaderFooterXmlSectionIsAtMost255Units) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const auto xml = [](const std::string& body) { return "<headerFooter>" + body + "</headerFooter>"; };
+  // An escaped `&` is one unit of the decoded text.
+  const std::string accepted = xml("<oddHeader>&amp;C" + Repeat("a", 253) + "</oddHeader>");
+  ASSERT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0, accepted.c_str()), 0) << fm_get_last_error_message();
+  const std::string held = Fragment(fm_sheet_get_header_footer_xml, wb.handle);
+
+  // The limit is on the whole stored string, its `&L`/`&C` parts together; text split across text and CDATA
+  // children counts whole.
+  const std::pair<std::string, int> refused_bodies[] = {
+      {"<oddFooter>&amp;C" + Repeat("a", 254) + "</oddFooter>", 256},
+      {"<oddFooter>&amp;L" + Repeat("a", 200) + "&amp;C" + Repeat("a", 200) + "</oddFooter>", 404},
+      {"<oddFooter>&amp;C" + Repeat("a", 200) + "<![CDATA[" + Repeat("a", 54) + "]]></oddFooter>", 256}};
+  for (const auto& [body, units] : refused_bodies) {
+    const std::string refused = xml("<oddHeader>&amp;CTitle</oddHeader>" + body);
+    EXPECT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0, refused.c_str()), kInvalidArgument) << body;
+    EXPECT_STREQ(fm_get_last_error_message(), "xml oddFooter must be at most 255 UTF-16 units");
+    EXPECT_EQ(std::string(fm_get_last_error_context()), "oddFooter_units=" + std::to_string(units));
+    EXPECT_EQ(Fragment(fm_sheet_get_header_footer_xml, wb.handle), held) << body;
+  }
+}
+
+TEST(FormulonCApiPrintSettings, LoadedOverlongHeaderIsKeptAndWrittenBackAsLoaded) {
+  // Excel refuses to set such a header but a file can store one; it loads, restating it through either setter
+  // passes, and every save writes it back. Only a different over-long text is refused.
+  const std::string text = "&C" + Repeat("a", 254);
+  formulon::Workbook source = formulon::Workbook::create();
+  source.sheet(0).mutable_print_settings().header_footer_xml =
+      "<headerFooter><oddHeader>&amp;C" + Repeat("a", 254) + "</oddHeader></headerFooter>";
+  const auto bytes = source.save();
+  ASSERT_TRUE(bytes.has_value());
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_load(bytes.value().data(), bytes.value().size(), nullptr, &wb.handle), 0);
+
+  fm_header_footer_t read = FM_STRUCT_INIT(fm_header_footer_t);
+  ASSERT_EQ(fm_sheet_get_header_footer(wb.handle, 0, &read), 0);
+  ASSERT_NE(read.odd_header, nullptr);
+  ASSERT_EQ(std::string(read.odd_header), text);
+  const std::string held = Fragment(fm_sheet_get_header_footer_xml, wb.handle);
+
+  fm_header_footer_patch_t patch = FM_STRUCT_INIT(fm_header_footer_patch_t);
+  patch.odd_header_op = FM_PATCH_OP_SET;
+  patch.odd_header = text.c_str();
+  EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &patch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0, held.c_str()), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Fragment(fm_sheet_get_header_footer_xml, wb.handle), held);
+  const std::string other = "&C" + Repeat("b", 254);
+  patch.odd_header = other.c_str();
+  EXPECT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &patch), kInvalidArgument);
+
+  for (const std::int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    std::uint8_t* saved = nullptr;
+    std::size_t len = 0;
+    ASSERT_EQ(fm_workbook_save(wb.handle, format, &saved, &len), 0) << format << ": " << fm_get_last_error_message();
+    WorkbookGuard reloaded;
+    const fm_status_t loaded = fm_workbook_load(saved, len, nullptr, &reloaded.handle);
+    fm_buffer_destroy(saved);
+    ASSERT_EQ(loaded, 0) << format << ": " << fm_get_last_error_message();
+    fm_header_footer_t back = FM_STRUCT_INIT(fm_header_footer_t);
+    ASSERT_EQ(fm_sheet_get_header_footer(reloaded.handle, 0, &back), 0);
+    ASSERT_NE(back.odd_header, nullptr) << format;
+    EXPECT_EQ(std::string(back.odd_header), text) << format;
   }
 }
 

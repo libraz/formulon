@@ -132,6 +132,21 @@ class PrintSettingsTests(unittest.TestCase):
                 "<headerFooter><oddHeader>&amp;C\u5e33\u7968</oddHeader></headerFooter>",
             )
 
+    def test_header_footer_section_over_255_units_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            wb.sheet(0).update_header_footer(odd_header="&C" + "a" * 253)
+            held = wb.sheet(0).ooxml.get_header_footer_xml()
+            with self.assertRaises(InvalidArgumentError) as cm:
+                wb.sheet(0).update_header_footer(odd_header="&CTitle", even_footer="&C" + "a" * 254)
+            self.assertIn("even_footer", cm.exception.message)
+            self.assertEqual(cm.exception.context, "even_footer_units=256")
+            self.assertEqual(wb.sheet(0).ooxml.get_header_footer_xml(), held)
+            with self.assertRaises(InvalidArgumentError):
+                wb.sheet(0).ooxml.set_header_footer_xml(
+                    "<headerFooter><oddHeader>&amp;C" + "a" * 254 + "</oddHeader></headerFooter>"
+                )
+            self.assertEqual(wb.sheet(0).ooxml.get_header_footer_xml(), held)
+
     def test_print_options_patch(self) -> None:
         with Workbook.create_default() as wb:
             wb.sheet(0).update_print_options(grid_lines=True, horizontal_centered=True)
