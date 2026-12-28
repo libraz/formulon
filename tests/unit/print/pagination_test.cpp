@@ -349,8 +349,8 @@ TEST(PaginationTest, PrintTitleReservationIsScaledLikeTheDataItCompetesWith) {
   ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
   ASSERT_FALSE(result.value().h_breaks.empty());
 
-  const PrintableArea body =
-      compute_printable_area(sheet.print_settings().page_setup, sheet.print_settings().page_margins);
+  const PrintableArea body = compute_printable_area(sheet.print_settings().page_setup,
+                                                    sheet.print_settings().page_margins, wb.excel_profile().host);
   const double reserved_pt = kTitleRows * kRowHeightPt * kScale;
   const double printed_row_pt = kRowHeightPt * kScale;
   const auto rows_per_page = static_cast<std::uint32_t>((body.height_pt - reserved_pt) / printed_row_pt);

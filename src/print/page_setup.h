@@ -67,10 +67,10 @@ std::uint32_t sheet_paper_size(const SheetPrintSettings& settings, const ExcelPr
 /// height when `setup.orientation == Orientation::kLandscape`, then
 /// subtracts the left+right margins from the width and the top+bottom
 /// margins from the height (margins are inches; converted via
-/// `kPointsPerInch`). The header and footer bands sit inside the margins;
-/// only the part of a band's text strip that reaches past its margin
-/// takes further body height.
-PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& margins) noexcept;
+/// `kPointsPerInch`). The header and footer bands sit inside the margins:
+/// on Windows only the part of a band's text strip that reaches past its
+/// margin takes further body height; on Mac a band never does.
+PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& margins, ExcelHost host) noexcept;
 
 }  // namespace print
 }  // namespace formulon

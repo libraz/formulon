@@ -117,7 +117,7 @@ std::uint32_t sheet_paper_size(const SheetPrintSettings& settings, const ExcelPr
   return settings.page_setup_xml.empty() ? locale_facts(profile).default_paper_size : settings.page_setup.paper_size;
 }
 
-PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& margins) noexcept {
+PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& margins, ExcelHost host) noexcept {
   const PaperDimensions paper = resolve_paper_dimensions(setup.paper_size);
 
   double page_width = paper.width_pt;
@@ -128,18 +128,19 @@ PrintableArea compute_printable_area(const PageSetup& setup, const PageMargins& 
 
   const double horizontal_margin = inches_to_points(margins.left + margins.right);
   const double vertical_margin = inches_to_points(margins.top + margins.bottom);
-  // Header / footer margins measure from the page edge and top / bottom margins to the body, so a band takes body
-  // height only where it plus its text strip passes its margin. The strip is the 11 pt default font at 1.2x line
-  // height, rounded up to 14 pt so the body matches Excel's `Pages.Count`.
+  // Header / footer margins measure from the page edge and top / bottom margins to the body, so a Windows band takes
+  // body height only where it plus its text strip passes its margin. The strip is the 11 pt default font at 1.2x line
+  // height, rounded up to 14 pt so the body matches Excel's `Pages.Count`. Mac draws the bands over the margins.
   constexpr double kHeaderFooterTextBandPt = 14.0;
+  const bool bands_take_body = host == ExcelHost::kWin365;
   const double header_band = inches_to_points(margins.header);
   const double footer_band = inches_to_points(margins.footer);
   const double top_margin = inches_to_points(margins.top);
   const double bottom_margin = inches_to_points(margins.bottom);
   const double header_encroach =
-      header_band > 0.0 ? std::max(0.0, header_band + kHeaderFooterTextBandPt - top_margin) : 0.0;
+      bands_take_body && header_band > 0.0 ? std::max(0.0, header_band + kHeaderFooterTextBandPt - top_margin) : 0.0;
   const double footer_encroach =
-      footer_band > 0.0 ? std::max(0.0, footer_band + kHeaderFooterTextBandPt - bottom_margin) : 0.0;
+      bands_take_body && footer_band > 0.0 ? std::max(0.0, footer_band + kHeaderFooterTextBandPt - bottom_margin) : 0.0;
 
   PrintableArea area;
   area.width_pt = std::max(0.0, page_width - horizontal_margin);

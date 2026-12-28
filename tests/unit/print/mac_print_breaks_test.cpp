@@ -542,9 +542,10 @@ TEST(MacColumnWidth, PrintBreaksPerNormalFace) {
 }
 
 /// A grid book: `cols` columns by `rows` rows each holding 1, every row `ht` pt tall with `customHeight` (none
-/// when empty), `head` before `<sheetData>`, `tail` after `<pageSetup>`, Normal margins, scale 100.
+/// when empty), `head` before `<sheetData>`, `margins` the `<pageMargins>` element, `tail` after `<pageSetup>`, scale
+/// 100.
 std::string GridSheet(int rows, int cols, const std::string& ht, int paper, const std::string& head,
-                      const std::string& tail) {
+                      const std::string& margins, const std::string& tail) {
   std::string data;
   for (int r = 1; r <= rows; ++r) {
     data += "<row r=\"" + std::to_string(r) + "\"" + (ht.empty() ? "" : " ht=\"" + ht + "\" customHeight=\"1\"") + ">";
@@ -558,12 +559,12 @@ std::string GridSheet(int rows, int cols, const std::string& ht, int paper, cons
     data += "</row>";
   }
   return std::string(kXmlDecl) + "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
-         head + "<sheetData>" + data +
-         "</sheetData><pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" "
-         "footer=\"0.3\"/><pageSetup paperSize=\"" +
-         std::to_string(paper) + "\" scale=\"100\" orientation=\"portrait\"/>" + tail + "</worksheet>";
+         head + "<sheetData>" + data + "</sheetData>" + margins + "<pageSetup paperSize=\"" + std::to_string(paper) +
+         "\" scale=\"100\" orientation=\"portrait\"/>" + tail + "</worksheet>";
 }
 
+constexpr char kNormalMargins[] =
+    "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>";
 constexpr int kA4 = 9;
 constexpr int kLetter = 1;
 
@@ -591,7 +592,7 @@ constexpr RowExtentCase kRowExtentCases[] = {
 TEST(MacPrintRows, RowLaysOutAtItsPrintedExtent) {
   for (const RowExtentCase& c : kRowExtentCases) {
     SCOPED_TRACE(std::string(c.face) + " " + std::to_string(c.size) + " ht=" + c.ht);
-    const PaginationResult result = PaginateMacGrid(c.face, c.size, GridSheet(1, 1, c.ht, kA4, "", ""));
+    const PaginationResult result = PaginateMacGrid(c.face, c.size, GridSheet(1, 1, c.ht, kA4, "", kNormalMargins, ""));
     ASSERT_EQ(result.pages.size(), 1U);
     EXPECT_EQ(result.pages[0].height_pt, c.extent);
   }
@@ -599,8 +600,8 @@ TEST(MacPrintRows, RowLaysOutAtItsPrintedExtent) {
 
 TEST(MacPrintRows, CalibriElevenTwentyPointRowsFitOneA4Page) {
   // 39 rows of 20 pt lay out at 18 pt: 702 pt fits A4's 733.89 pt body, not Letter's 684 pt.
-  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(39, 1, "20", kA4, "", "")).page_count, 1U);
-  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(39, 1, "20", kLetter, "", "")).page_count, 2U);
+  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(39, 1, "20", kA4, "", kNormalMargins, "")).page_count, 1U);
+  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(39, 1, "20", kLetter, "", kNormalMargins, "")).page_count, 2U);
 }
 
 TEST(MacPrintRows, ManualBreakIsFollowedByFiftyTwoFifteenPointRows) {
@@ -610,23 +611,58 @@ TEST(MacPrintRows, ManualBreakIsFollowedByFiftyTwoFifteenPointRows) {
   const std::string breaks =
       "<rowBreaks count=\"1\" manualBreakCount=\"1\"><brk id=\"40\" max=\"16383\" man=\"1\"/></rowBreaks>"
       "<colBreaks count=\"1\" manualBreakCount=\"1\"><brk id=\"1\" max=\"1048575\" man=\"1\"/></colBreaks>";
-  const PaginationResult result = PaginateMacGrid("Calibri", 11, GridSheet(120, 8, "15", kA4, head, breaks));
+  const PaginationResult result =
+      PaginateMacGrid("Calibri", 11, GridSheet(120, 8, "15", kA4, head, kNormalMargins, breaks));
   EXPECT_EQ(result.h_breaks, (std::vector<std::uint32_t>{40U, 92U}));
   EXPECT_EQ(result.v_breaks, (std::vector<std::uint32_t>{1U, 3U, 5U, 7U}));
 }
 
 TEST(MacPrintRows, DefaultRowsOfAnUndeclaredSheetUseTheFontRow) {
   // No <sheetFormatPr>: Calibri 11 rows are 15 pt and lay out at 14, 52 to an A4 page and 48 to a Letter page.
-  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(200, 30, "", kA4, "", "")).h_breaks,
+  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(200, 30, "", kA4, "", kNormalMargins, "")).h_breaks,
             (std::vector<std::uint32_t>{52U, 104U, 156U}));
-  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(200, 30, "", kLetter, "", "")).h_breaks,
+  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(200, 30, "", kLetter, "", kNormalMargins, "")).h_breaks,
             (std::vector<std::uint32_t>{48U, 96U, 144U, 192U}));
 }
 
 TEST(MacPrintRows, UnmeasuredFontKeepsTheModelHeight) {
-  const PaginationResult result = PaginateMacGrid("Segoe UI", 11, GridSheet(1, 1, "50", kA4, "", ""));
+  const PaginationResult result = PaginateMacGrid("Segoe UI", 11, GridSheet(1, 1, "50", kA4, "", kNormalMargins, ""));
   ASSERT_EQ(result.pages.size(), 1U);
   EXPECT_EQ(result.pages[0].height_pt, 50.0);
+}
+
+struct HeaderBandCase {
+  const char* name;
+  const char* margins;
+  const char* header_footer;
+};
+
+// Mac Excel 16.118: column A, rows 1..301 of 15 pt under Calibri 11 on A4 break every 52 rows whatever the header
+// and footer bands and their text.
+constexpr HeaderBandCase kHeaderBandCases[] = {
+    {"none", "header=\"0.3\" footer=\"0.3\"", ""},
+    {"header margin at the top margin", "header=\"0.75\" footer=\"0.3\"", "<headerFooter/>"},
+    {"header margin at the top margin with text", "header=\"0.75\" footer=\"0.3\"",
+     "<headerFooter><oddHeader>&amp;CPage &amp;P</oddHeader></headerFooter>"},
+    {"72 pt header", "header=\"0.3\" footer=\"0.3\"",
+     "<headerFooter><oddHeader>&amp;C&amp;72Big</oddHeader></headerFooter>"},
+    {"72 pt first-page header", "header=\"0.3\" footer=\"0.3\"",
+     "<headerFooter differentFirst=\"1\"><firstHeader>&amp;C&amp;72Big</firstHeader></headerFooter>"},
+    {"72 pt even-page header", "header=\"0.3\" footer=\"0.3\"",
+     "<headerFooter differentOddEven=\"1\"><evenHeader>&amp;C&amp;72Big</evenHeader></headerFooter>"},
+    {"both margins at the body margins", "header=\"0.75\" footer=\"0.75\"", "<headerFooter/>"},
+};
+
+TEST(MacPrintRows, HeaderAndFooterBandsTakeNoBodyHeight) {
+  for (const HeaderBandCase& c : kHeaderBandCases) {
+    SCOPED_TRACE(c.name);
+    const std::string margins =
+        std::string("<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" ") + c.margins + "/>";
+    const PaginationResult result = PaginateMacGrid(
+        "Calibri", 11,
+        GridSheet(301, 1, "15", kA4, "<sheetFormatPr defaultRowHeight=\"15\"/>", margins, c.header_footer));
+    EXPECT_EQ(result.h_breaks, (std::vector<std::uint32_t>{52U, 104U, 156U, 208U, 260U}));
+  }
 }
 
 }  // namespace

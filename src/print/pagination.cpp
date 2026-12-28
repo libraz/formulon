@@ -474,7 +474,7 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   const SheetPrintSettings& settings = sheet.print_settings();
   PageSetup page_setup = settings.page_setup;
   page_setup.paper_size = sheet_paper_size(settings, wb.excel_profile());
-  const PrintableArea page_body = compute_printable_area(page_setup, settings.page_margins);
+  const PrintableArea page_body = compute_printable_area(page_setup, settings.page_margins, wb.excel_profile().host);
   DescribePage(settings, page_setup, page_body, &result);
 
   const EffectiveAreas effective = ResolveEffectiveAreas(sheet, result.print_area);

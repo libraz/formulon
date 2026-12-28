@@ -57,10 +57,10 @@ TEST(PageSetupTest, LandscapeSwapsWidthAndHeight) {
   margins.header = margins.footer = 0.0;
 
   setup.orientation = Orientation::kPortrait;
-  const PrintableArea portrait = compute_printable_area(setup, margins);
+  const PrintableArea portrait = compute_printable_area(setup, margins, ExcelHost::kWin365);
 
   setup.orientation = Orientation::kLandscape;
-  const PrintableArea landscape = compute_printable_area(setup, margins);
+  const PrintableArea landscape = compute_printable_area(setup, margins, ExcelHost::kWin365);
 
   EXPECT_EQ(landscape.width_pt, portrait.height_pt);
   EXPECT_EQ(landscape.height_pt, portrait.width_pt);
@@ -73,7 +73,7 @@ TEST(PageSetupTest, PrintableAreaSubtractsDefaultMargins) {
   PageMargins margins;  // OOXML defaults: 0.7in sides, 0.75in top/bottom,
                         // 0.3in header/footer.
 
-  const PrintableArea area = compute_printable_area(setup, margins);
+  const PrintableArea area = compute_printable_area(setup, margins, ExcelHost::kWin365);
   // A4 portrait is 595.28 x 841.89 pt; 1.4in side margin = 100.8 pt and
   // 1.5in top/bottom = 108 pt. The 0.3in header / footer bands sit inside
   // those margins -- 0.3in plus a one-line 14 pt strip is still under the
@@ -94,7 +94,7 @@ TEST(PageSetupTest, PrintableAreaSubtractsCustomMargins) {
   margins.header = 0.25;
   margins.footer = 0.25;
 
-  const PrintableArea area = compute_printable_area(setup, margins);
+  const PrintableArea area = compute_printable_area(setup, margins, ExcelHost::kWin365);
   EXPECT_EQ(area.width_pt, 612.0 - 144.0);  // 2in horizontal.
   // 1in vertical. A 0.25in band plus its 14 pt strip (32 pt) exceeds the
   // 0.5in (36 pt)? No -- 32 < 36, so neither band reaches past its margin.
@@ -113,8 +113,22 @@ TEST(PageSetupTest, HeaderReachingPastItsMarginTakesBodyHeight) {
   margins.header = 0.5;  // 36 pt + 14 pt strip = 50 pt, i.e. 14 pt past the margin
   margins.footer = 0.0;  // collapsed entirely
 
-  const PrintableArea area = compute_printable_area(setup, margins);
+  const PrintableArea area = compute_printable_area(setup, margins, ExcelHost::kWin365);
   EXPECT_EQ(area.height_pt, 792.0 - 72.0 - 14.0);
+}
+
+TEST(PageSetupTest, MacHeaderPastItsMarginTakesNoBodyHeight) {
+  PageSetup setup;
+  setup.paper_size = 1;  // Letter, 612 x 792 pt.
+  setup.orientation = Orientation::kPortrait;
+  PageMargins margins;
+  margins.top = 0.5;
+  margins.bottom = 0.5;
+  margins.header = 0.5;
+  margins.footer = 0.5;
+
+  const PrintableArea area = compute_printable_area(setup, margins, ExcelHost::kMac365);
+  EXPECT_EQ(area.height_pt, 792.0 - 72.0);
 }
 
 TEST(PageSetupTest, OversizedMarginsClampBodyToZero) {
@@ -127,7 +141,7 @@ TEST(PageSetupTest, OversizedMarginsClampBodyToZero) {
   margins.top = 100.0;
   margins.bottom = 100.0;
 
-  const PrintableArea area = compute_printable_area(setup, margins);
+  const PrintableArea area = compute_printable_area(setup, margins, ExcelHost::kWin365);
   EXPECT_EQ(area.width_pt, 0.0);
   EXPECT_EQ(area.height_pt, 0.0);
 }
