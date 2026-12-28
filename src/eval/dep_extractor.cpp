@@ -108,6 +108,14 @@ struct WalkState {
   const EnvFrame* env = nullptr;
   std::deque<EnvFrame> env_arena;
   std::vector<const parser::AstNode*> lambda_stack;
+  /// Lambda and defined-name bodies opened so far, by any of the walks.
+  std::uint32_t body_opens = 0;
+  /// The bodies walked into the current `out` since `body_opens` passed `kBodyOpenBudget`.
+  std::vector<const void*> walked_once{};
+  /// The same for the bodies scanned only for the facts kept here, whatever lambda value they are reached from.
+  std::vector<const void*> scanned_once{};
+  /// Set while such a scan runs.
+  bool scanning = false;
   /// Set just before walking a call that sits in a position-only slot, and
   /// consumed by that call: the reference it returns is only positioned too.
   bool position_only_call = false;
@@ -137,6 +145,32 @@ const WalkState::LexicalBinding* lookup_lexical(std::string_view name, const Wal
     }
   }
   return nullptr;
+}
+
+// Bodies one formula's walk opens before it stops following each call: a chain of names or lambdas that each use
+// the one before twice doubles the opens per link, while its evaluation can be short.
+constexpr std::uint32_t kBodyOpenBudget = 4096U;
+
+// Whether the walk is past its budget. The formula then recalculates every time, and each further body is walked
+// once, for the facts its text alone gives.
+bool body_budget_spent(WalkState& state) {
+  if (state.body_opens < kBodyOpenBudget) {
+    return false;
+  }
+  state.footprint_dynamic = true;
+  return true;
+}
+
+// Whether the body of `owner` is to be walked: always within the budget, once past it.
+bool take_body(const void* owner, WalkState& state) {
+  if (!body_budget_spent(state)) {
+    return true;
+  }
+  if (std::find(state.walked_once.begin(), state.walked_once.end(), owner) != state.walked_once.end()) {
+    return false;
+  }
+  state.walked_once.push_back(owner);
+  return true;
 }
 
 // Runs `run` with `flag` cleared, then restores it; `*raised` tells whether the run set it.
@@ -414,6 +448,7 @@ using DeferredArgs = std::vector<BoundArg>;
 // Opens `lambda` with each parameter bound to its argument in `args` (nullptr: none passed); returns the
 // environment `close_lambda` restores.
 const WalkState::EnvFrame* open_lambda(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state) {
+  ++state.body_opens;
   state.lambda_stack.push_back(&lambda);
   const WalkState::EnvFrame* const outer = state.env;
   for (std::uint32_t i = 0; i < lambda.as_lambda_param_count(); ++i) {
@@ -463,6 +498,11 @@ void walk_invoked_lambda_body(const parser::AstNode& lambda, WalkState& state, c
     walk_deferred_args(args, 0U, state);
     return;
   }
+  if (!take_body(&lambda, state)) {
+    invoke_argument_lambdas(args, state);
+    walk_deferred_args(args, 0U, state);
+    return;
+  }
   const WalkState::EnvFrame* const outer = open_lambda(lambda, args, state);
   walk(lambda.as_lambda_body(), state);
   close_lambda(outer, state);
@@ -472,14 +512,22 @@ void walk_invoked_lambda_body(const parser::AstNode& lambda, WalkState& state, c
 // Walks a lambda value's body as an invoked one into a scratch result, so
 // only the facts kept on `state` itself survive.
 void scan_lambda_value(const parser::AstNode& lambda, WalkState& state) {
+  if (state.scanning) {
+    walk_invoked_lambda_body(lambda, state, nullptr);
+    return;
+  }
+  state.scanning = true;
   ExtractedDeps scratch;
   std::unordered_set<CellNodeId, CellNodeIdHash> scratch_seen;
   ExtractedDeps* const out = state.out;
   state.out = &scratch;
   state.seen.swap(scratch_seen);
+  state.walked_once.swap(state.scanned_once);
   walk_invoked_lambda_body(lambda, state, nullptr);
+  state.walked_once.swap(state.scanned_once);
   state.seen.swap(scratch_seen);
   state.out = out;
+  state.scanning = false;
 }
 
 /// State `enter_defined_name_body` replaces and `leave_defined_name_body`
@@ -516,6 +564,7 @@ const parser::AstNode* enter_defined_name_body(const DefinedName& def, WalkState
   // extractor's lexical environment isolated for the same reason: a LET
   // binding at the call site must not hide a workbook name referenced by the
   // definition body.
+  ++state.body_opens;
   frame.saved_env = state.env;
   state.env = nullptr;
   // A sheet-local body binds its names in the owning sheet's scope, as
@@ -536,6 +585,9 @@ void leave_defined_name_body(WalkState& state, DefinedNameFrame& frame) {
 
 // Walks a defined name's body as a value read, recursing into it through the shared `walk()`.
 void expand_defined_name(const DefinedName& def, WalkState& state) {
+  if (!take_body(&def, state)) {
+    return;
+  }
   DefinedNameFrame frame;
   if (const parser::AstNode* body = enter_defined_name_body(def, state, frame)) {
     walk(*body, state);
@@ -588,6 +640,19 @@ struct LambdaResolution {
   std::deque<ArgList> arg_lists;
   /// Whether a lambda bound the first call's arguments.
   bool site_bound = false;
+  /// The names and curried lambdas this run opened past the walk's budget, each once.
+  std::vector<const void*> opened_once;
+
+  bool take_body(const void* owner) {
+    if (!body_budget_spent(state)) {
+      return true;
+    }
+    if (std::find(opened_once.begin(), opened_once.end(), owner) != opened_once.end()) {
+      return false;
+    }
+    opened_once.push_back(owner);
+    return true;
+  }
 };
 
 void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run);
@@ -611,6 +676,9 @@ void resolve_named_lambdas(const DefinedName& def, LambdaResolution& run) {
     run.visitor.refused(run.calls.back(), run.state, run.visitor.context);
     return;
   }
+  if (!run.take_body(&def)) {
+    return;
+  }
   DefinedNameFrame frame;
   if (const parser::AstNode* body = enter_defined_name_body(def, run.state, frame)) {
     resolve_lambdas(*body, run);
@@ -630,6 +698,9 @@ void resolve_called_lambda(const parser::AstNode& lambda, LambdaResolution& run)
   }
   if (lambda_is_active(&lambda, state)) {
     run.visitor.refused(args, state, run.visitor.context);
+    return;
+  }
+  if (!run.take_body(&lambda)) {
     return;
   }
   const WalkState::EnvFrame* const outer = open_lambda(lambda, args, state);
@@ -734,7 +805,7 @@ void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run) {
 // Runs `visitor` on each lambda that calling `start` with `args` invokes; true when one bound `args`.
 template <typename Start>
 bool for_each_lambda(const DeferredArgs* args, WalkState& state, LambdaVisitor visitor, Start start) {
-  LambdaResolution run{state, visitor, {args}, {}, {}, false};
+  LambdaResolution run{state, visitor, {args}, {}, {}, false, {}};
   start(run);
   return run.site_bound;
 }
@@ -931,6 +1002,9 @@ std::optional<Footprint> lambda_result_footprint(const parser::AstNode& lambda, 
     state.footprint_reentered = true;
     return std::nullopt;
   }
+  if (body_budget_spent(state)) {
+    return std::nullopt;
+  }
   const WalkState::EnvFrame* const outer = open_lambda(lambda, params, state);
   std::optional<Footprint> out = reference_footprint(lambda.as_lambda_body(), state);
   close_lambda(outer, state);
@@ -1095,7 +1169,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
         return lexical->footprint;
       }
       const DefinedName* def = find_name_ref_definition(node, state);
-      if (def == nullptr) {
+      if (def == nullptr || body_budget_spent(state)) {
         return std::nullopt;
       }
       std::optional<Footprint> out;
@@ -1254,7 +1328,7 @@ bool is_static_reference(const parser::AstNode& node, WalkState& state) {
         return lexical->deferred != nullptr;
       }
       const DefinedName* def = find_name_ref_definition(node, state);
-      if (def == nullptr) {
+      if (def == nullptr || body_budget_spent(state)) {
         return false;
       }
       bool is_static = false;
@@ -1850,7 +1924,9 @@ ExtractedDeps extract_deps(const parser::AstNode& node, CellNodeId formula_cell,
   deps.calls_external_name = state.calls_external_name;
   deps.calls_getpivotdata = state.calls_getpivotdata;
   deps.host_thread_affine = state.host_thread_affine;
-  deps.is_volatile = deps.is_volatile || state.host_recalc_always;
+  const bool cut_short = state.body_opens >= kBodyOpenBudget;
+  deps.is_volatile = deps.is_volatile || state.host_recalc_always || cut_short;
+  deps.has_dynamic_reference = deps.has_dynamic_reference || cut_short;
   return deps;
 }
 

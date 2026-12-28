@@ -416,5 +416,87 @@ TEST(LambdaResolverRecalc, EndpointWithANonReferenceBranchRecalcs) {
   }
 }
 
+// `levels` lambdas, each calling the one before it twice in `body`, where `@` stands for that lambda.
+std::string DoublingCalls(int levels, const std::string& body, const std::string& tail) {
+  std::string formula = "=LET(f_0,LAMBDA(x,x*B1+0*C1)";
+  for (int i = 1; i <= levels; ++i) {
+    formula += ",f_" + std::to_string(i) + ",LAMBDA(x,";
+    for (const char c : body) {
+      formula += c == '@' ? "f_" + std::to_string(i - 1) : std::string(1, c);
+    }
+    formula += ")";
+  }
+  return formula + "," + tail + ")";
+}
+
+// Entering a formula costs time in its length, not in the calls its lambdas would make.
+TEST(LambdaResolverRecalc, LambdasCallingThePreviousOneTwiceRegisterInBoundedTime) {
+  for (const char* body : {"@(x)+@(x)", "@(@(x))", "@(x):@(x)", "@(x+1)+@(x+2)"}) {
+    Workbook wb = Workbook::create();
+    Number(wb, 0U, kB, 1.0);
+    const std::string formula = DoublingCalls(40, body, "1");
+    const auto start = std::chrono::steady_clock::now();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kD, formula)));
+    Recalc(wb);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    ExpectNumber(wb, 0U, kD, 1.0, body);
+    EXPECT_LT(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count(), 10) << body;
+  }
+}
+
+// Past the walk's budget the formula still follows every cell it reads.
+TEST(LambdaResolverRecalc, DeepDoublingCallsStillRecalc) {
+  Workbook wb = Workbook::create();
+  Number(wb, 0U, kA, 1.0);
+  Number(wb, 0U, kB, 1.0);
+  Number(wb, 0U, kC, 1.0);
+  const std::string formula = DoublingCalls(13, "@(x)+@(x)", "f_13(A1)");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kD, formula)));
+  Recalc(wb);
+  ExpectNumber(wb, 0U, kD, 8192.0, "first");
+  Number(wb, 0U, kB, 3.0);
+  Recalc(wb);
+  ExpectNumber(wb, 0U, kD, 24576.0, "after B1");
+  Number(wb, 0U, kA, 2.0);
+  Recalc(wb);
+  ExpectNumber(wb, 0U, kD, 49152.0, "after A1");
+}
+
+// A chain of defined names doubles as LET bindings do, with each name's lambda scanned as a value too.
+TEST(LambdaResolverRecalc, NamesCallingThePreviousOneTwiceRegisterInBoundedTime) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("D_0", "=LAMBDA(x,x)")));
+  for (int i = 1; i <= 40; ++i) {
+    const std::string prev = "D_" + std::to_string(i - 1);
+    ASSERT_TRUE(
+        static_cast<bool>(wb.set_defined_name("D_" + std::to_string(i), "=LAMBDA(x," + prev + "(x)+" + prev + "(x))")));
+  }
+  const auto start = std::chrono::steady_clock::now();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kD, "=LET(f,D_40,1)")));
+  Recalc(wb);
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+  ExpectNumber(wb, 0U, kD, 1.0, "names");
+  EXPECT_LT(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count(), 10);
+}
+
+// Past the budget, a lambda called a second time with another lambda, or as a `:` endpoint, still recalculates.
+TEST(LambdaResolverRecalc, CallsPastTheBudgetFollowTheirOwnArguments) {
+  const char* tails[] = {
+      "h,LAMBDA(g,g(1)),0*f_13(1)+h(LAMBDA(y,y))+h(LAMBDA(y,y*B1))",
+      "e,LAMBDA(r,r),0*f_13(1)+SUM(e(A1):A1)+SUM(e(A1):B1)-1",
+  };
+  for (const char* tail : tails) {
+    Workbook wb = Workbook::create();
+    Number(wb, 0U, kA, 1.0);
+    Number(wb, 0U, kB, 2.0);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kD, DoublingCalls(13, "@(x)+@(x)", tail)))) << tail;
+    Recalc(wb);
+    ExpectNumber(wb, 0U, kD, 3.0, tail);
+    Number(wb, 0U, kB, 5.0);
+    Recalc(wb);
+    ExpectNumber(wb, 0U, kD, 6.0, tail);
+  }
+}
+
 }  // namespace
 }  // namespace formulon
