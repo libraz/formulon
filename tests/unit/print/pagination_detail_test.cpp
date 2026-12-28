@@ -173,36 +173,37 @@ PaginationResult PaginateOnPaper(std::uint32_t paper) {
   return result ? std::move(result.value()) : PaginationResult{};
 }
 
-// A stored code lays the sheet out on its own paper: the column breaks inside the area are where Excel puts them, and
-// the rows a page holds rank the papers by height as Excel's do. 66 (A2) stays on the engine's A4 fallback. Excel also
-// lists a break at 30 when a page ends at the last column (3, 7, 34); the engine has none at the area's edge.
+// A stored code lays the sheet out on its own paper, with the column and row breaks inside the area where Excel puts
+// them. 66 (A2) stays on the engine's A4 fallback. Excel also lists a break at 30 when a page ends at the last column
+// (3, 7, 34); the engine has none at the area's edge.
 TEST(PaginationDetail, StoredPaperCodesLayOutOnTheirOwnSize) {
   const std::vector<std::uint32_t> sevens = {7U, 14U, 21U, 28U};
   const std::vector<std::uint32_t> sixes = {6U, 12U, 18U, 24U};
-  const std::pair<std::uint32_t, std::vector<std::uint32_t>> columns[] = {
-      {9U, sevens}, {10U, sevens}, {1U, sevens}, {3U, {10U, 20U}}, {4U, {17U}}, {7U, sixes}, {34U, sixes}};
-  std::vector<std::uint32_t> first_row_break;
-  for (const auto& [code, breaks] : columns) {
-    SCOPED_TRACE(code);
-    const PaginationResult r = PaginateOnPaper(code);
+  const std::vector<std::uint32_t> a4_rows = {52U, 104U, 156U};
+  const std::vector<std::uint32_t> letter_rows = {48U, 96U, 144U, 192U};
+  const struct {
+    std::uint32_t code;
+    std::vector<std::uint32_t> columns;
+    std::vector<std::uint32_t> rows;
+  } papers[] = {{9U, sevens, a4_rows},
+                {10U, sevens, a4_rows},
+                {1U, sevens, letter_rows},
+                {3U, {10U, 20U}, {79U, 158U}},
+                {4U, {17U}, letter_rows},
+                {7U, sixes, {46U, 92U, 138U, 184U}},
+                {34U, sixes, {42U, 84U, 126U, 168U}}};
+  for (const auto& paper : papers) {
+    SCOPED_TRACE(paper.code);
+    const PaginationResult r = PaginateOnPaper(paper.code);
     EXPECT_TRUE(r.paper.known);
-    EXPECT_EQ(r.v_breaks, breaks);
-    ASSERT_FALSE(r.h_breaks.empty());
-    first_row_break.push_back(r.h_breaks[0]);
+    EXPECT_EQ(r.v_breaks, paper.columns);
+    EXPECT_EQ(r.h_breaks, paper.rows);
   }
-  // Rows a page holds: 34 < 7 < 1 = 4 < 9 = 10 < 3.
-  const std::uint32_t a4 = first_row_break[0];
-  EXPECT_EQ(first_row_break[1], a4);
-  EXPECT_LT(first_row_break[2], a4);
-  EXPECT_GT(first_row_break[3], a4);
-  EXPECT_EQ(first_row_break[4], first_row_break[2]);
-  EXPECT_LT(first_row_break[5], first_row_break[2]);
-  EXPECT_LT(first_row_break[6], first_row_break[5]);
 
   const PaginationResult a2 = PaginateOnPaper(66U);
   EXPECT_FALSE(a2.paper.known);
   EXPECT_EQ(a2.v_breaks, sevens);
-  EXPECT_EQ(a2.h_breaks, PaginateOnPaper(9U).h_breaks);
+  EXPECT_EQ(a2.h_breaks, a4_rows);
 }
 
 // Codes laid out from the enumeration's sizes, portrait.
