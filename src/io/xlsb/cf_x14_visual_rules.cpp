@@ -122,7 +122,8 @@ Expected<void, Error> EmitColorScaleRule14(std::vector<std::uint8_t>& dst, const
   emit_empty_record(dst, detail::kBeginColorScale14);
   for (const cf::CfValueObject& v : rule.color_scale->thresholds) {
     if (cf::is_automatic_bound(v.type)) {
-      return refuse_write("XLSB colour scale threshold cannot be an automatic bound");
+      return refuse_write(
+          "XLSB colour scale threshold must be a number, percent, percentile, minimum, maximum or formula");
     }
     if (auto s = detail::EmitCfvo14(dst, v, /*icon=*/false, base, ctx); !s) {
       return s;

@@ -446,6 +446,10 @@ TEST(XlsbX14Visual, ColorScaleAutoThresholdIsRefused) {
   cf::CFRule rule = CrossColorScale();
   rule.color_scale->thresholds[0] = {cf::CfvoType::AutoMin, "", true};
   ExpectRefused(BookWith(rule));
+  auto written = write_xlsb(BookWith(rule));
+  ASSERT_FALSE(static_cast<bool>(written));
+  EXPECT_EQ(written.error().message,
+            "XLSB colour scale threshold must be a number, percent, percentile, minimum, maximum or formula");
 }
 
 TEST(XlsbX14Visual, DataBarNegativeBorderWithoutABorderIsRefused) {
