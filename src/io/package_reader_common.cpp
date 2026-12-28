@@ -109,6 +109,23 @@ void snap_column_widths(Workbook& wb) {
   }
 }
 
+/// Replaces a stated non-custom default row height with the one the profile lays the sheet out at, as Mac Excel
+/// keeps it on open.
+void lay_out_default_row_heights(Workbook& wb) {
+  std::optional<ColumnWidthModel> model;
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    Sheet& sheet = wb.sheet(i);
+    SheetFormatDefaults& defaults = sheet.mutable_format_defaults();
+    if (!defaults.has_default_row_height || defaults.custom_height) {
+      continue;
+    }
+    if (!model) {
+      model = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
+    }
+    defaults.default_row_height = default_row_height_pt(sheet, *model);
+  }
+}
+
 /// Clears the width of every column whose non-custom width is the sheet default, the width Excel writes on a
 /// column that has none of its own. Compared in the 1/256 steps `.xlsb` stores.
 void clear_default_column_widths(Workbook& wb) {
@@ -150,6 +167,7 @@ void finish_loaded_workbook(Workbook& wb, const ReadOptions& options,
   }
   resolve_scheme_font_names(wb);
   snap_column_widths(wb);
+  lay_out_default_row_heights(wb);
   clear_default_column_widths(wb);
   wb.apply_loaded_recalc_marks(recalc_marked);
   for (std::size_t sheet_idx = 0; sheet_idx < recalc_marked.size(); ++sheet_idx) {

@@ -249,6 +249,38 @@ TEST(SheetFormatPrRoundTrip, MacLoadSnapsOnTheOpeningProfilesFont) {
   EXPECT_EQ(at->width, 10.85546875);
 }
 
+// A Mac en-US book stating 16 points opens under ja-JP at its Normal font's ja-JP height, 20 points, in both formats;
+// an explicit customHeight and a Windows profile keep the stated figure.
+TEST(SheetFormatPrRoundTrip, MacLoadStatesTheDefaultRowHeightItLaysOutAt) {
+  const auto loaded_height = [](bool custom, ExcelProfile profile, bool binary) {
+    Workbook src = Workbook::create_for_profile(ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEnUS});
+    SheetFormatDefaults& defaults = src.sheet(0).mutable_format_defaults();
+    defaults.has_default_row_height = true;
+    defaults.default_row_height = 16.0;
+    defaults.custom_height = custom;
+    io::ReadOptions options;
+    options.profile = profile;
+    auto bytes = binary ? io::xlsb::write_xlsb(src) : io::write_ooxml(src);
+    if (!bytes) {
+      ADD_FAILURE() << bytes.error().message;
+      return -1.0;
+    }
+    if (binary) {
+      auto back = io::xlsb::read_xlsb(test::span_of(bytes.value()), options);
+      return back ? back.value().workbook.sheet(0).format_defaults().default_row_height : -1.0;
+    }
+    auto back = io::read_ooxml(test::span_of(bytes.value()), options);
+    return back ? back.value().workbook.sheet(0).format_defaults().default_row_height : -1.0;
+  };
+  const ExcelProfile mac_ja{ExcelHost::kMac365, ExcelLocale::kJaJP};
+  const ExcelProfile win_ja{ExcelHost::kWin365, ExcelLocale::kJaJP};
+  for (const bool binary : {false, true}) {
+    EXPECT_EQ(loaded_height(false, mac_ja, binary), 20.0) << binary;
+    EXPECT_EQ(loaded_height(true, mac_ja, binary), 16.0) << binary;
+    EXPECT_EQ(loaded_height(false, win_ja, binary), 16.0) << binary;
+  }
+}
+
 // A non-custom width equal to an off-grid defaultColWidth is still the default once both are snapped.
 TEST(SheetFormatPrRoundTrip, MacLoadClearsANonCustomWidthEqualToAnOffGridDefault) {
   const ExcelProfile mac{ExcelHost::kMac365, ExcelLocale::kJaJP};
