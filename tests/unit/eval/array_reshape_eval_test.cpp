@@ -1289,6 +1289,32 @@ TEST(BuiltinsWrapcols, ExplicitPadValueIsUsed) {
   EXPECT_EQ(cells[5].as_number(), 0.0);
 }
 
+// A lookup table and a trimmed source that give an error are evaluated once.
+TEST(LookupTableEvaluation, AFailingArgumentIsEvaluatedOnce) {
+  Workbook wb = Workbook::create();
+  CountedResult counted;
+  HostFunctionSpec spec;
+  spec.name = "COUNTED";
+  spec.callback = &Counted;
+  spec.user_data = &counted;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state).with_formula_cell(4U, 4U);
+  for (const char* src : {
+           "=VLOOKUP(1,IF(COUNTED(),\"a\"+1),1,FALSE)",
+           "=HLOOKUP(1,IF(COUNTED(),\"a\"+1),1,FALSE)",
+           "=TRIMRANGE(IF(COUNTED(),\"a\"+1))",
+       }) {
+    counted = CountedResult{};
+    Arena parse_arena;
+    Arena eval_arena;
+    const Value v = EvalUnder(src, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_error()) << src << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+    EXPECT_EQ(counted.calls, 1) << src;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

@@ -101,7 +101,8 @@ bool resolve_table_array(const parser::AstNode& arg_node, Arena& arena, const Fu
     return true;
   }
   *out_err_code = resolved.error();
-  if (*out_err_code != ErrorCode::Value) {
+  // A call was evaluated above, and its #VALUE! is the answer.
+  if (*out_err_code != ErrorCode::Value || arg_node.kind() == parser::NodeKind::Call) {
     return false;
   }
   const Value scalar = eval_node(arg_node, arena, registry, ctx);
