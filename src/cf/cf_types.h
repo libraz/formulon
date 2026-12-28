@@ -215,9 +215,9 @@ struct CFCellRange {
   CellAddress last{};
 
   /// True when the range spans every row of its column span (`A:A`, `A:C`).
-  bool is_full_col() const noexcept { return first.row == 0 && last.row == kCfMaxRows - 1U; }
+  bool is_full_col() const noexcept { return a1::spans_all_rows(first.row, last.row); }
   /// True when the range spans every column of its row span (`1:1`, `1:3`).
-  bool is_full_row() const noexcept { return first.col == 0 && last.col == kCfMaxCols - 1U; }
+  bool is_full_row() const noexcept { return a1::spans_all_cols(first.col, last.col); }
 
   friend bool operator==(CFCellRange a, CFCellRange b) noexcept { return a.first == b.first && a.last == b.last; }
   friend bool operator!=(CFCellRange a, CFCellRange b) noexcept { return !(a == b); }

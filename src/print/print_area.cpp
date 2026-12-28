@@ -18,9 +18,6 @@ namespace formulon {
 namespace print {
 namespace {
 
-using a1::kLastCol;
-using a1::kLastRow;
-
 /// The `formula` of the defined name `name` resolves to in the scope of
 /// `sheet_index` (`DefinedNameIndex::resolve`), or `nullptr`.
 const std::string* FindSheetScopedFormula(const Workbook& wb, std::uint32_t sheet_index, std::string_view name) {
@@ -73,8 +70,8 @@ Expected<PrintTitles, Error> resolve_print_titles(const Workbook& wb, std::uint3
     return titles;
   }
   for (const SheetRect& area : areas) {
-    const bool whole_rows = area.left == 0U && area.right == kLastCol;
-    const bool whole_cols = area.top == 0U && area.bottom == kLastRow;
+    const bool whole_rows = a1::spans_all_cols(area.left, area.right);
+    const bool whole_cols = a1::spans_all_rows(area.top, area.bottom);
     if (whole_rows == whole_cols) {
       return PrintTitles{};
     }
