@@ -21,6 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "eval/adhoc_eval.h"
+#include "eval/builtin_names.h"
 #include "eval/builtins/numeric_helpers.h"
 #include "eval/coerce.h"
 #include "eval/criteria.h"
@@ -28,17 +30,25 @@
 #include "eval/function_registry.h"
 #include "eval/jp_fold.h"
 #include "eval/lazy_impls.h"
+#include "eval/name_env.h"
+#include "eval/omitted_arg.h"
 #include "eval/range_args.h"
 #include "eval/scalar_args.h"
+#include "eval/tree_walker.h"
 #include "eval/tree_walker/dispatch.h"
 #include "excel_locale.h"
 #include "numeric_aggregate_kernels.h"
 #include "parser/ast.h"
+#include "parser/ast_shift.h"
+#include "parser/reference.h"
+#include "sheet.h"
 #include "utils/arena.h"
 #include "utils/case_map.h"
 #include "utils/error.h"
+#include "utils/formula_text.h"
 #include "utils/subnormal_flush.h"
 #include "value.h"
+#include "workbook.h"
 
 namespace formulon {
 namespace eval {
@@ -186,23 +196,133 @@ std::uint32_t find_db_column(const Value& header_needle, const FoldedHeaders& he
   return find_header_column(fold_header_text(needle_coerced.value(), jp_fold, fold_halfwidth_kana), headers);
 }
 
+// The resolved `database` and `criteria` tables of a D-function call.
+struct DTables {
+  std::vector<Value> db;
+  std::uint32_t db_rows = 0;
+  std::uint32_t db_cols = 0;
+  std::vector<Value> crit;
+  std::uint32_t crit_rows = 0;
+  std::uint32_t crit_cols = 0;
+};
+
 struct CompiledCriterionPredicate {
   std::uint32_t db_col = 0;
   ParsedCriterion criterion;
 };
 
+// A formula under a header naming no database column. It is written for the
+// first record and tests record `n` with its relative rows moved `n` down and
+// the header labels it names standing for that record's fields.
+struct ComputedCriterion {
+  const parser::AstNode* formula = nullptr;
+  EvalContext ctx;
+  // The database columns named by a header label in `formula`.
+  std::vector<std::pair<std::string_view, std::uint32_t>> labels;
+};
+
 struct CompiledCriterionRow {
   bool impossible = false;
   std::vector<CompiledCriterionPredicate> predicates;
+  std::vector<ComputedCriterion> computed;
 };
 
+// The cell at the top left of a table argument; a null `sheet` when the
+// argument is no single area of this workbook.
+struct TableAnchor {
+  const Sheet* sheet = nullptr;
+  std::uint32_t row = 0;
+  std::uint32_t col = 0;
+};
+
+TableAnchor table_anchor(const parser::AstNode& arg, Arena& arena, const FunctionRegistry& registry,
+                         const EvalContext& ctx) {
+  TableAnchor anchor;
+  if (!is_reference_shape(arg) && !is_returned_reference(arg, ctx)) {
+    return anchor;
+  }
+  const Value ref = eval_node_ref(arg, arena, registry, ctx.with_dynamic_read_callback(nullptr, nullptr));
+  if (!ref.is_ref() || ref.as_ref().form != RefForm::kArea || ref.as_ref().book != 0U) {
+    return anchor;
+  }
+  const RefArea& area = ref.as_ref().areas[0];
+  if (area.sheet_first == RefArea::kHomeSheet) {
+    anchor.sheet = ctx.current_sheet();
+  } else if (ctx.workbook() != nullptr && area.sheet_first < ctx.workbook()->sheet_count()) {
+    anchor.sheet = &ctx.workbook()->sheet(area.sheet_first);
+  }
+  anchor.row = area.row_first;
+  anchor.col = area.col_first;
+  return anchor;
+}
+
+// Whether `node` holds a reference that moves with the record yet lies beside
+// the database columns. `sheet` is the sheet an unqualified reference reads.
+bool moves_beside_database(const parser::AstNode& node, const Sheet* sheet, const TableAnchor& db,
+                           std::uint32_t db_cols, const Workbook* workbook) {
+  const auto sheet_of = [&](const parser::Reference& ref) {
+    return ref.sheet.empty() || workbook == nullptr ? sheet : workbook->sheet_by_name(ref.sheet);
+  };
+  if (node.kind() == parser::NodeKind::Ref) {
+    const parser::Reference& ref = node.as_ref();
+    return !ref.row_abs && !ref.is_full_col &&
+           (sheet_of(ref) != db.sheet || (!ref.is_full_row && (ref.col < db.col || ref.col - db.col >= db_cols)));
+  }
+  if (node.kind() == parser::NodeKind::RangeOp && node.as_range_operand(0).kind() == parser::NodeKind::Ref) {
+    // The later corners of `Sheet2!A1:B2` are on the sheet of the first.
+    sheet = sheet_of(node.as_range_operand(0).as_ref());
+  }
+  return parser::any_child_node(
+      node, [&](const parser::AstNode& child) { return moves_beside_database(child, sheet, db, db_cols, workbook); });
+}
+
+// Collects the header labels `node` names. A label hides a defined name of
+// the same spelling.
+void collect_labels(const parser::AstNode& node, const FoldedHeaders& headers, bool jp_fold, bool fold_halfwidth_kana,
+                    std::uint32_t db_cols, ComputedCriterion* out) {
+  if (node.kind() == parser::NodeKind::NameRef && node.as_name_sheet().empty()) {
+    const std::uint32_t col = find_db_column(Value::text(node.as_name()), headers, jp_fold, fold_halfwidth_kana);
+    if (col < db_cols) {
+      out->labels.emplace_back(node.as_name(), col);
+    }
+  }
+  parser::any_child_node(node, [&](const parser::AstNode& child) {
+    collect_labels(child, headers, jp_fold, fold_halfwidth_kana, db_cols, out);
+    return false;
+  });
+}
+
+// Reads the formula stored at (row, col) of the criteria table into `*out`.
+// Returns `false` for a constant cell or a formula that does not parse.
+bool read_computed_criterion(const TableAnchor& anchor, std::uint32_t row, std::uint32_t col, Arena& arena,
+                             const EvalContext& ctx, ComputedCriterion* out) {
+  if (anchor.sheet == nullptr) {
+    return false;
+  }
+  Sheet::CellRead read;
+  anchor.sheet->read_formula_cell(anchor.row + row, anchor.col + col, read);
+  if (!read.is_formula()) {
+    return false;
+  }
+  out->formula = parse_formula_entry(arena.intern(strip_formula_prefix(read.formula_text())), arena);
+  out->ctx = ctx.referenced_formula_context(*anchor.sheet, anchor.row + row, anchor.col + col,
+                                            !read.dynamic_array() && read.array_block_rows() == 0U);
+  return out->formula != nullptr;
+}
+
 // Resolves every used criteria header and parses each non-blank criterion
-// once for this D-function evaluation. An unknown header makes only rows
-// that use it impossible; blank cells remain omitted predicates, so an
-// all-blank row is the empty AND and matches every record.
-std::vector<CompiledCriterionRow> compile_criteria(const std::vector<Value>& db_cells, std::uint32_t db_cols,
-                                                   const std::vector<Value>& crit_cells, std::uint32_t crit_rows,
-                                                   std::uint32_t crit_cols, ExcelProfile profile) {
+// once for this D-function evaluation. Under an unknown header a formula is a
+// computed criterion and a constant holds for every record or for none; blank
+// cells remain omitted predicates, so an all-blank row is the empty AND and
+// matches every record.
+std::vector<CompiledCriterionRow> compile_criteria(const DTables& t, const parser::AstNode& call, Arena& arena,
+                                                   const FunctionRegistry& registry, const EvalContext& ctx) {
+  const std::vector<Value>& db_cells = t.db;
+  const std::uint32_t db_cols = t.db_cols;
+  const std::vector<Value>& crit_cells = t.crit;
+  const std::uint32_t crit_rows = t.crit_rows;
+  const std::uint32_t crit_cols = t.crit_cols;
+  const ExcelProfile profile = ctx.excel_profile();
   std::vector<bool> used_columns(crit_cols, false);
   for (std::uint32_t r = 1; r < crit_rows; ++r) {
     for (std::uint32_t c = 0; c < crit_cols; ++c) {
@@ -229,6 +349,9 @@ std::vector<CompiledCriterionRow> compile_criteria(const std::vector<Value>& db_
   assert(crit_rows >= 2U);
   std::vector<CompiledCriterionRow> rows;
   rows.reserve(crit_rows - 1U);
+  TableAnchor anchor;
+  TableAnchor db_anchor;
+  bool anchors_read = false;
   for (std::uint32_t r = 1; r < crit_rows; ++r) {
     CompiledCriterionRow row;
     for (std::uint32_t c = 0; c < crit_cols; ++c) {
@@ -238,10 +361,27 @@ std::vector<CompiledCriterionRow> compile_criteria(const std::vector<Value>& db_
       }
       const std::uint32_t db_col = db_column_for_criterion[c];
       if (db_col == db_cols) {
-        // A non-blank criterion references a missing database column, so
-        // this OR row cannot match any record.
-        row.impossible = true;
-        break;
+        if (!anchors_read) {
+          anchor = table_anchor(call.as_call_arg(2), arena, registry, ctx);
+          db_anchor = table_anchor(call.as_call_arg(0), arena, registry, ctx);
+          anchors_read = true;
+        }
+        ComputedCriterion computed;
+        if (!read_computed_criterion(anchor, r, c, arena, ctx, &computed)) {
+          if (coerce_cf_predicate(cell)) {
+            continue;
+          }
+          row.impossible = true;
+          break;
+        }
+        if (db_anchor.sheet != nullptr &&
+            moves_beside_database(*computed.formula, anchor.sheet, db_anchor, db_cols, ctx.workbook())) {
+          row.impossible = true;
+          break;
+        }
+        collect_labels(*computed.formula, headers, jp_fold, fold_halfwidth_kana, db_cols, &computed);
+        row.computed.push_back(std::move(computed));
+        continue;
       }
       row.predicates.push_back({db_col, parse_criterion_dfunc(cell)});
     }
@@ -254,7 +394,8 @@ std::vector<CompiledCriterionRow> compile_criteria(const std::vector<Value>& db_
 // OR row. Within a row every stored predicate must match; an empty
 // predicate list is an all-blank criterion row and matches every record.
 bool record_matches(std::uint32_t r, const std::vector<Value>& db_cells, std::uint32_t db_cols,
-                    const std::vector<CompiledCriterionRow>& criteria, ExcelProfile profile) {
+                    const std::vector<CompiledCriterionRow>& criteria, Arena& arena, const FunctionRegistry& registry,
+                    ExcelProfile profile) {
   for (const CompiledCriterionRow& row : criteria) {
     if (row.impossible) {
       continue;
@@ -267,22 +408,23 @@ bool record_matches(std::uint32_t r, const std::vector<Value>& db_cells, std::ui
         break;
       }
     }
+    for (std::size_t i = 0; matches_row && i < row.computed.size(); ++i) {
+      const ComputedCriterion& computed = row.computed[i];
+      const parser::AstNode* formula =
+          parser::shift_relative_refs(*computed.formula, arena, static_cast<std::int32_t>(r - 1U), 0);
+      NameEnv fields;
+      for (const auto& [label, col] : computed.labels) {
+        fields = fields.extend(label, db_cells[(static_cast<std::size_t>(r) * db_cols) + col], arena);
+      }
+      matches_row = formula != nullptr && coerce_cf_predicate(evaluate_first_element(
+                                              *formula, arena, registry, computed.ctx.with_name_env(&fields)));
+    }
     if (matches_row) {
       return true;
     }
   }
   return false;
 }
-
-// The resolved `database` and `criteria` tables of a D-function call.
-struct DTables {
-  std::vector<Value> db;
-  std::uint32_t db_rows = 0;
-  std::uint32_t db_cols = 0;
-  std::vector<Value> crit;
-  std::uint32_t crit_rows = 0;
-  std::uint32_t crit_cols = 0;
-};
 
 // Resolves `database` (at least one data row beneath the header row) into
 // `*out`. Returns `false` with the error in `*out_err`.
@@ -345,13 +487,14 @@ Value field_arg_value(const parser::AstNode& call, Arena& arena, const FunctionR
 }
 
 // The field-column cells of every matching record, in record order.
-std::vector<Value> collect_matching_field_values(const DTables& t, std::uint32_t field_col, ExcelProfile profile) {
+std::vector<Value> collect_matching_field_values(const DTables& t, std::uint32_t field_col, const parser::AstNode& call,
+                                                 Arena& arena, const FunctionRegistry& registry,
+                                                 const EvalContext& ctx) {
   std::vector<Value> out;
-  const std::vector<CompiledCriterionRow> compiled_criteria =
-      compile_criteria(t.db, t.db_cols, t.crit, t.crit_rows, t.crit_cols, profile);
+  const std::vector<CompiledCriterionRow> compiled_criteria = compile_criteria(t, call, arena, registry, ctx);
   out.reserve(t.db_rows - 1U);
   for (std::uint32_t r = 1; r < t.db_rows; ++r) {
-    if (record_matches(r, t.db, t.db_cols, compiled_criteria, profile)) {
+    if (record_matches(r, t.db, t.db_cols, compiled_criteria, arena, registry, ctx.excel_profile())) {
       out.push_back(t.db[(static_cast<std::size_t>(r) * t.db_cols) + field_col]);
     }
   }
@@ -364,13 +507,20 @@ using FieldReduce = Value (*)(const std::vector<Value>& vals);
 
 // Runs the argument shape every D-function shares — `database`, `field`,
 // `criteria` — and reduces the field values of the matching records. An
-// array `field` lifts the call element by element.
+// array `field` lifts the call element by element. With `counts_records`, an
+// omitted `field` slot counts the matching records themselves.
 Value eval_dfunction(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                     const EvalContext& ctx, FieldReduce reduce) {
+                     const EvalContext& ctx, FieldReduce reduce, bool counts_records = false) {
   DTables t;
   Value err = Value::blank();
   if (!resolve_database(call, arena, registry, ctx, &t, &err)) {
     return err;
+  }
+  if (counts_records && is_omitted_arg(call.as_call_arg(1))) {
+    if (!resolve_criteria(call, arena, registry, ctx, &t, &err)) {
+      return err;
+    }
+    return Value::number(static_cast<double>(collect_matching_field_values(t, 0U, call, arena, registry, ctx).size()));
   }
   bool field_from_reference = false;
   const Value field = field_arg_value(call, arena, registry, ctx, &field_from_reference);
@@ -388,7 +538,7 @@ Value eval_dfunction(const parser::AstNode& call, Arena& arena, const FunctionRe
     return err;
   }
   if (!field.is_array()) {
-    return reduce(collect_matching_field_values(t, field_col, profile));
+    return reduce(collect_matching_field_values(t, field_col, call, arena, registry, ctx));
   }
   return lift_over_array_args(&field, 1U, arena, [&](const Value* args, std::uint32_t) {
     std::uint32_t col = 0;
@@ -396,7 +546,7 @@ Value eval_dfunction(const parser::AstNode& call, Arena& arena, const FunctionRe
     if (!resolve_field_column(args[0], t.db, t.db_cols, profile, &col, &col_err)) {
       return col_err;
     }
-    return reduce(collect_matching_field_values(t, col, profile));
+    return reduce(collect_matching_field_values(t, col, call, arena, registry, ctx));
   });
 }
 
@@ -529,12 +679,12 @@ Value eval_dsum_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
 
 Value eval_dcount_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
-  return eval_dfunction(call, arena, registry, ctx, reduce_count);
+  return eval_dfunction(call, arena, registry, ctx, reduce_count, /*counts_records=*/true);
 }
 
 Value eval_dcounta_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                         const EvalContext& ctx) {
-  return eval_dfunction(call, arena, registry, ctx, reduce_counta);
+  return eval_dfunction(call, arena, registry, ctx, reduce_counta, /*counts_records=*/true);
 }
 
 Value eval_daverage_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,

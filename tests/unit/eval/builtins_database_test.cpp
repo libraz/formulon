@@ -1058,6 +1058,113 @@ TEST(BuiltinsDatabase, HeadersMatchWithoutCaseBeyondAscii) {
   EXPECT_EQ(v.as_number(), 300.0);
 }
 
+TEST(BuiltinsDatabase, AnOmittedFieldCountsTheMatchingRecords) {
+  Workbook wb = MakeFruitWorkbook();
+  SetSingleFruitCriterion(wb, "Apple");
+  for (const char* src : {"=DCOUNT(A1:C5,,E1:E2)", "=DCOUNTA(A1:C5,,E1:E2)"}) {
+    const Value v = EvalIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << src;
+    EXPECT_EQ(v.as_number(), 2.0) << src;
+  }
+  for (const char* src : {"=DSUM(A1:C5,,E1:E2)", "=DCOUNT(A1:C5,H9,E1:E2)"}) {
+    const Value v = EvalIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Computed criteria: a formula under a header naming no database column
+// ---------------------------------------------------------------------------
+
+double DsumWith(const Workbook& wb, std::string_view src) {
+  const Value v = EvalIn(src, wb, wb.sheet(0));
+  EXPECT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
+  return v.is_number() ? v.as_number() : -1.0;
+}
+
+TEST(BuiltinsDatabase, AFormulaUnderABlankHeaderTestsEachRecord) {
+  Workbook wb = MakeFruitWorkbook();
+  // The average sale is 162.5; the absolute range stays put while C2 moves.
+  wb.sheet(0).set_cell_formula(1, 4, "=C2>AVERAGE($C$2:$C$5)");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,\"Sales\",E1:E2)"), 500.0);
+  EXPECT_EQ(DsumWith(wb, "=DCOUNT(A1:C5,,E1:E2)"), 2.0);
+  EXPECT_EQ(DsumWith(wb, "=SUM(DSUM(A1:C5,{3,3},E1:E2))"), 1000.0);
+}
+
+TEST(BuiltinsDatabase, AComputedCriterionTakesALabelThatNamesNoColumn) {
+  Workbook wb = MakeFruitWorkbook();
+  wb.sheet(0).set_cell_value(0, 4, Value::text("Large"));
+  wb.sheet(0).set_cell_formula(1, 4, "=C2>=100");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 600.0);
+}
+
+TEST(BuiltinsDatabase, AComputedCriterionJoinsItsRowAndItsAlternatives) {
+  Workbook wb = MakeFruitWorkbook();
+  SetSingleFruitCriterion(wb, "Apple");
+  wb.sheet(0).set_cell_formula(1, 5, "=C2>100");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:F2)"), 200.0);
+  wb.sheet(0).set_cell_formula(2, 5, "=C2<100");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:F3)"), 250.0);
+}
+
+TEST(BuiltinsDatabase, AComputedCriterionReadsItsOwnSheet) {
+  Workbook wb = MakeFruitWorkbook();
+  ASSERT_EQ(wb.add_sheet("Crit"), 1U);
+  wb.sheet(1).set_cell_value(0, 1, Value::number(150.0));
+  wb.sheet(1).set_cell_formula(1, 0, "=Sheet1!C2>$B$1");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,Crit!A1:A2)"), 500.0);
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,OFFSET(Crit!A1,0,0,2,1))"), 500.0);
+}
+
+TEST(BuiltinsDatabase, AFormulaUnderAColumnNameStaysAValueCriterion) {
+  Workbook wb = MakeFruitWorkbook();
+  wb.sheet(0).set_cell_value(0, 4, Value::text("Sales"));
+  wb.sheet(0).set_cell_formula(1, 4, "=\">\"&C2");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 500.0);
+}
+
+TEST(BuiltinsDatabase, AConstantUnderABlankHeaderHoldsForEveryRecordOrNone) {
+  Workbook wb = MakeFruitWorkbook();
+  wb.sheet(0).set_cell_value(1, 4, Value::boolean(true));
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 650.0);
+  wb.sheet(0).set_cell_value(1, 4, Value::boolean(false));
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 0.0);
+  wb.sheet(0).set_cell_value(1, 4, Value::text("x"));
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 0.0);
+}
+
+TEST(BuiltinsDatabase, AComputedCriterionReadsAColumnByItsHeader) {
+  Workbook wb = MakeFruitWorkbook();
+  wb.sheet(0).set_cell_formula(1, 4, "=Sales>=100");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 600.0);
+  wb.sheet(0).set_cell_formula(1, 4, "=AND(sales>=100,REGION=\"West\")");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 500.0);
+  // The label of no column stays an unknown name.
+  wb.sheet(0).set_cell_formula(1, 4, "=Cost>=100");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 0.0);
+}
+
+TEST(BuiltinsDatabase, AHeaderLabelHidesADefinedNameOfItsSpelling) {
+  Workbook wb = MakeFruitWorkbook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Sales", "0")));
+  wb.sheet(0).set_cell_formula(1, 4, "=Sales>=100");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 600.0);
+}
+
+TEST(BuiltinsDatabase, ACriterionMovingBesideTheDatabaseMatchesNothing) {
+  Workbook wb = MakeFruitWorkbook();
+  wb.sheet(0).set_cell_value(0, 3, Value::text("Flag"));
+  for (std::uint32_t r = 1; r < 5; ++r) {
+    wb.sheet(0).set_cell_value(r, 3, Value::number(1.0));
+  }
+  wb.sheet(0).set_cell_formula(1, 4, "=D2=1");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 0.0);
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:D5,3,E1:E2)"), 650.0);
+  wb.sheet(0).set_cell_formula(1, 4, "=$D$2=1");
+  EXPECT_EQ(DsumWith(wb, "=DSUM(A1:C5,3,E1:E2)"), 650.0);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
