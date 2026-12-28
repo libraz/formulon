@@ -109,7 +109,9 @@ export interface Workbook {
    *  `.xlsb` save of a workbook holding a feature this writer cannot write to xlsb, or a save to the other format of
    *  rich-value metadata kept as stored that does not convert while a cell names it, fails with
    *  `StatusCode.IoFeatureNotWritable` and writes nothing; the error context's `kind=` names the feature and, for a
-   *  sheet-scoped one, `sheet_index=` the sheet. Saving does not wait for pending ASYNC calls or later STREAM
+   *  sheet-scoped one, `sheet_index=` the sheet. A save of an icon set with an `AutoMin` / `AutoMax` threshold or
+   *  floor, or an `.xlsb` save of a colour scale with one (only a loaded file holds either), fails with
+   *  `StatusCode.InvalidArgument` and writes nothing. Saving does not wait for pending ASYNC calls or later STREAM
    *  values. To include first deliveries, use {@link Workbook.hasPendingHostCalls} and
    *  {@link Workbook.setHostResultListener}. Recalculate, then wait and recalculate again while the query returns
    *  `true`. The loop covers calls started by a later pass. A recalculating save includes the latest stream

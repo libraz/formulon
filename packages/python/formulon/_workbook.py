@@ -2961,7 +2961,9 @@ class Workbook(_NoCopy):
         Raises:
           ValueError: when ``format`` is omitted for a path that ends in neither ``.xlsx`` nor ``.xlsb``.
           InvalidArgumentError: when an integer ``format`` is not a :class:`WorkbookFormat` member, or ``format``
-            contradicts a ``.xlsx`` / ``.xlsb`` extension of ``dest``.
+            contradicts a ``.xlsx`` / ``.xlsb`` extension of ``dest``; when the workbook holds an icon set with an
+            ``AUTO_MIN`` / ``AUTO_MAX`` threshold or floor, or an ``.xlsb`` save meets a colour scale with one (only
+            a loaded file holds either), and nothing is written.
           IoError: when the write fails, including while a pivot uses a cache
             without a worksheet source (see :meth:`add_pivot_cache`); a cache
             no pivot or slicer uses is not written. An ``.xlsb`` save of a
@@ -2998,8 +3000,7 @@ class Workbook(_NoCopy):
 
         Raises:
           ValueError: when ``format`` is omitted for a path that ends in neither ``.xlsx`` nor ``.xlsb``.
-          InvalidArgumentError: when an integer ``format`` is not a :class:`WorkbookFormat` member, or ``format``
-            contradicts a ``.xlsx`` / ``.xlsb`` extension of ``dest``.
+          InvalidArgumentError: in the cases :meth:`save` raises it.
           IoError: in the cases :meth:`save` raises it.
           TypeError: when ``dest`` is none of the accepted kinds, or ``format`` is a ``bool`` or not an integer.
           OSError: when writing ``dest`` fails.
