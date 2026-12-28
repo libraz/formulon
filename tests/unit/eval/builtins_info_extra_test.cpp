@@ -53,6 +53,22 @@ TEST(BuiltinsInfoExtra, Recalc) {
   EXPECT_EQ(v.as_text(), "Automatic");
 }
 
+TEST(BuiltinsInfoExtra, RecalcFollowsTheCalcModeOfTheBook) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=INFO(\"recalc\")")));
+  const struct {
+    CalcMode mode;
+    std::string_view text;
+  } cases[] = {{CalcMode::kManual, "Manual"}, {CalcMode::kAutoNoTable, "Automatic"}, {CalcMode::kAuto, "Automatic"}};
+  for (const auto& c : cases) {
+    wb.set_calc_mode(c.mode);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    const Value v = wb.sheet(0).cell_at(0, 0)->cached_value;
+    ASSERT_TRUE(v.is_text());
+    EXPECT_EQ(v.as_text(), c.text);
+  }
+}
+
 TEST(BuiltinsInfoExtra, Release) {
   const Value v = EvalSource("=INFO(\"release\")");
   ASSERT_TRUE(v.is_text());

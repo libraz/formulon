@@ -675,7 +675,7 @@ entries:
     applies_to: all
     cause: excel-no-value
     mode: skip-oracle
-    reason: "INFO(\"recalc\") returns the host application's recalculation mode (\"Automatic\" / \"Manual\"); Formulon has no recalculation mode setting and always returns \"Automatic\"."
+    reason: "INFO(\"recalc\") returns the host application's recalculation mode (\"Automatic\" / \"Manual\"); Formulon returns the mode of the workbook."
     prefer: formulon
     first_noted: 2026-04-29
     last_verified_excel_version: "16.112.1"

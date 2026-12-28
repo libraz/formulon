@@ -26,5 +26,5 @@ cases:
     formula: "=INFO(\"numfile\")"
 
   - id: info_recalc
-    description: "INFO(\"recalc\") — 'Automatic' or 'Manual'; Formulon has no notion of mode"
+    description: "INFO(\"recalc\") — 'Automatic' or 'Manual', from the calculation mode of the book"
     formula: "=INFO(\"recalc\")"

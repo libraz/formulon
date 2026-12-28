@@ -345,8 +345,9 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
 
 namespace {
 
-// INFO of one `type_text`; `directory` is Excel's current directory when the book's location gives it.
-Value info_of(const Value& type_text, const std::optional<std::string>& directory, Arena& arena) {
+// INFO of one `type_text`; `directory` is Excel's current directory when the book's location gives it, and
+// `manual` tells whether the book calculates only on request.
+Value info_of(const Value& type_text, const std::optional<std::string>& directory, bool manual, Arena& arena) {
   if (type_text.is_error()) {
     return type_text;
   }
@@ -372,7 +373,7 @@ Value info_of(const Value& type_text, const std::optional<std::string>& director
     return Value::text("Formulon");
   }
   if (strings::case_insensitive_eq(key, "recalc")) {
-    return Value::text("Automatic");
+    return Value::text(manual ? "Manual" : "Automatic");
   }
   if (strings::case_insensitive_eq(key, "release")) {
     return Value::text("Formulon 0.1");
@@ -393,11 +394,12 @@ Value eval_info_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   const Workbook* workbook = ctx.workbook();
   const std::optional<std::string> directory =
       workbook != nullptr ? app_current_directory(workbook->location()) : std::nullopt;
+  const bool manual = workbook != nullptr && workbook->calc_mode() == CalcMode::kManual;
   const Value arg = eval_node(call.as_call_arg(0), arena, registry, ctx);
   if (arg.is_array()) {
-    return map_array_with(*arg.as_array(), [&](const Value& v) { return info_of(v, directory, arena); }, arena);
+    return map_array_with(*arg.as_array(), [&](const Value& v) { return info_of(v, directory, manual, arena); }, arena);
   }
-  return info_of(arg, directory, arena);
+  return info_of(arg, directory, manual, arena);
 }
 
 Value eval_n_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
