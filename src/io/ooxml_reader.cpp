@@ -344,6 +344,36 @@ constexpr std::string_view kXlsxFormat = "xlsx";
 
 }  // namespace
 
+/// Pivot tables anchored on this sheet, read now and attached after the
+/// workbook-level caches. A table whose content cannot be read is queued
+/// without a model, naming the cache it would have drawn from.
+static Expected<void, Error> QueueSheetPivotTables(ZipReader& zip, const pugi::xml_document& sheet_rels_doc,
+                                                   const std::string& sheet_dir, const std::string& sheet_head,
+                                                   std::size_t i, std::vector<PendingPivotTable>& pending_pivots,
+                                                   ReadDiagnostics* diagnostics) {
+  ASSIGN_OR_RETURN(auto pivot_rels, ooxml::collect_sheet_pivot_table_rels(sheet_rels_doc, sheet_dir));
+  for (UnknownRelationship& rel : pivot_rels) {
+    ASSIGN_OR_RETURN(auto pt_bytes,
+                     ReadRequiredPart(zip, ooxml::PartTarget{rel.target, rel.target_external},
+                                      FormulonErrorCode::kIoRelationshipBroken,
+                                      "pivotTable: rel target missing from package", sheet_head, "pivot_table_path"));
+    PendingPivotTable pending;
+    pending.sheet = i;
+    auto pt = read_pivot_table_definition(pt_bytes);
+    if (pt) {
+      pending.table = std::move(pt.value());
+    } else if (IsPivotContentError(pt.error())) {
+      log_pivot_part_skipped(kXlsxFormat, rel.target, pt.error().message, diagnostics);
+      ASSIGN_OR_RETURN(pending.definition, ooxml::load_pivot_table_cache_definition_target(zip, rel.target));
+    } else {
+      return std::move(pt.error());
+    }
+    pending.rel = std::move(rel);
+    pending_pivots.push_back(std::move(pending));
+  }
+  return Expected<void, Error>::Ok();
+}
+
 /// Loads the parts a worksheet's own rels file points at (tables, pivot tables,
 /// printer settings, threaded comments, comments / VML, drawing). Table and pivot
 /// resolution run before the auxiliary pass so error precedence is stable. Pivot
@@ -375,29 +405,7 @@ static Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std
     consumed_parts.insert(table_part.path);
   }
 
-  // Pivot tables anchored on this sheet, read now and attached after the
-  // workbook-level caches. A table whose content cannot be read is queued
-  // without a model, naming the cache it would have drawn from.
-  ASSIGN_OR_RETURN(auto pivot_rels, ooxml::collect_sheet_pivot_table_rels(sheet_rels_doc, sheet_dir));
-  for (UnknownRelationship& rel : pivot_rels) {
-    ASSIGN_OR_RETURN(auto pt_bytes,
-                     ReadRequiredPart(zip, ooxml::PartTarget{rel.target, rel.target_external},
-                                      FormulonErrorCode::kIoRelationshipBroken,
-                                      "pivotTable: rel target missing from package", sheet_head, "pivot_table_path"));
-    PendingPivotTable pending;
-    pending.sheet = i;
-    auto pt = read_pivot_table_definition(pt_bytes);
-    if (pt) {
-      pending.table = std::move(pt.value());
-    } else if (IsPivotContentError(pt.error())) {
-      log_pivot_part_skipped(kXlsxFormat, rel.target, pt.error().message, diagnostics);
-      ASSIGN_OR_RETURN(pending.definition, ooxml::load_pivot_table_cache_definition_target(zip, rel.target));
-    } else {
-      return std::move(pt.error());
-    }
-    pending.rel = std::move(rel);
-    pending_pivots.push_back(std::move(pending));
-  }
+  RETURN_IF_ERROR(QueueSheetPivotTables(zip, sheet_rels_doc, sheet_dir, sheet_head, i, pending_pivots, diagnostics));
 
   // Hyperlink / comments / VML auxiliary parts. Missing entries are
   // simply empty in the result. The worksheet body's own `<legacyDrawing>`
