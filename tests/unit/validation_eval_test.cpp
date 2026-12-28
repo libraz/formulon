@@ -609,6 +609,66 @@ TEST(ValidationEval, WholeBoundsFromCellReferences) {
   EXPECT_FALSE(f.Check(Value::number(9.0)).valid);
 }
 
+// With ignore blank on, a rule reading an empty cell as a value, directly, through an operator or through a name,
+// accepts any entry; a list rule, a cell in a range or passed to a function and the target itself do not count.
+TEST(ValidationEval, IgnoreBlankAcceptsAnyEntryWhenTheRuleNamesAnEmptyCell) {
+  for (const bool ignore_blank : {true, false}) {
+    SCOPED_TRACE(ignore_blank ? "ignore blank" : "blank checked");
+    Fixture whole;
+    whole.AddRule(Ty::kWhole, Op::kBetween, ignore_blank, "$B$1", "10");
+    EXPECT_EQ(whole.Check(Value::number(50.0)).valid, ignore_blank);
+    EXPECT_TRUE(whole.Check(Value::number(5.0)).valid);
+    Fixture upper;
+    upper.AddRule(Ty::kDecimal, Op::kBetween, ignore_blank, "0", "$B$1");
+    EXPECT_EQ(upper.Check(Value::number(5.0)).valid, ignore_blank);
+    Fixture custom;
+    custom.AddRule(Ty::kCustom, Op::kNone, ignore_blank, "A1>$B$1");
+    EXPECT_EQ(custom.Check(Value::number(-1.0)).valid, ignore_blank);
+    EXPECT_TRUE(custom.Check(Value::number(5.0)).valid);
+    Fixture other_sheet;
+    other_sheet.wb.add_sheet("T");
+    other_sheet.AddRule(Ty::kCustom, Op::kNone, ignore_blank, "A1>T!$B$1");
+    EXPECT_EQ(other_sheet.Check(Value::number(-1.0)).valid, ignore_blank);
+  }
+  Fixture both;
+  both.wb.set_cell_value(both.sheet_index, 0, 2, Value::number(10.0));
+  both.AddRule(Ty::kCustom, Op::kNone, true, "AND(A1>$B$1,A1<$C$1)");
+  EXPECT_TRUE(both.Check(Value::number(50.0)).valid);
+  Fixture named;
+  ASSERT_TRUE(static_cast<bool>(named.wb.set_defined_name("Lim", "S!$B$1")));
+  named.AddRule(Ty::kWhole, Op::kBetween, true, "Lim", "10");
+  EXPECT_TRUE(named.Check(Value::number(50.0)).valid);
+  Fixture relative_name;
+  ASSERT_TRUE(static_cast<bool>(relative_name.wb.set_defined_name("Rel", "S!B1")));
+  relative_name.AddRule(Ty::kWhole, Op::kBetween, true, "Rel", "10");
+  EXPECT_TRUE(relative_name.Check(Value::number(50.0)).valid);
+  Fixture argument;
+  argument.AddRule(Ty::kDecimal, Op::kBetween, true, "SUM($B$1)", "10");
+  EXPECT_FALSE(argument.Check(Value::number(50.0)).valid);
+  Fixture list;
+  list.AddRule(Ty::kList, Op::kNone, true, "$D$1:$D$3");
+  EXPECT_FALSE(list.Check(Text("x")).valid);
+  Fixture in_range;
+  in_range.AddRule(Ty::kCustom, Op::kNone, true, "COUNTIF($D$1:$D$3,A1)=1");
+  EXPECT_FALSE(in_range.Check(Value::number(5.0)).valid);
+  Fixture stated;
+  stated.wb.set_cell_value(stated.sheet_index, 0, 1, Value::number(0.0));
+  stated.AddRule(Ty::kCustom, Op::kNone, true, "A1>$B$1");
+  EXPECT_FALSE(stated.Check(Value::number(-1.0)).valid);
+}
+
+// The empty cell skips only the comparison: an entry of the wrong type for the rule is still rejected.
+TEST(ValidationEval, IgnoreBlankEmptyBoundStillChecksTheEntryType) {
+  Fixture whole;
+  whole.AddRule(Ty::kWhole, Op::kBetween, true, "$B$1", "10");
+  EXPECT_FALSE(whole.Check(Text("abc")).valid);
+  EXPECT_FALSE(whole.Check(Value::number(50.5)).valid);
+  Fixture decimal;
+  decimal.AddRule(Ty::kDecimal, Op::kBetween, true, "$B$1", "10");
+  EXPECT_TRUE(decimal.Check(Value::number(50.5)).valid);
+  EXPECT_FALSE(decimal.Check(Text("abc")).valid);
+}
+
 TEST(ValidationEval, BoundsReadIterativeCycleMembersAtTheirStoredValues) {
   Fixture f;
   f.wb.set_calc_mode(CalcMode::kManual);
