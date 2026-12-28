@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "eval/array_alloc.h"
+#include "eval/defined_name_resolve.h"
 #include "eval/eval_context.h"
 #include "eval/group_element.h"
 #include "eval/lazy_impls.h"
@@ -20,6 +21,7 @@
 #include "eval/scalar_ops.h"
 #include "eval/tree_walker/broadcast.h"
 #include "parser/ast.h"
+#include "sheet.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/status_macros.h"
@@ -69,6 +71,22 @@ enum class ArrayReader : std::uint8_t { kParameter, kOperand };
 Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                     ArrayReader reader, ArrayArgForm* form = nullptr);
 
+// The node to read `node` as when a name or an evaluated reference stands for a whole column or row that the call
+// reads beside another one: read as the written `A:A` is, it takes the length they share. Otherwise nullptr.
+const parser::AstNode* shared_axis_reference(const parser::AstNode& node, const EvalContext& ctx) {
+  if (node.kind() != parser::NodeKind::NameRef && !parser::is_self_book_name_ref(node) && !is_literal_reference(node)) {
+    return nullptr;
+  }
+  const WholeAxisExtent shared = ctx.shared_whole_axis_extent();
+  std::uint32_t rows = 0;
+  std::uint32_t cols = 0;
+  if (!shared.any() || !static_reference_shape(node, ctx, &rows, &cols)) {
+    return nullptr;
+  }
+  const bool shares = (rows == Sheet::kMaxRows && shared.rows != 0U) || (cols == Sheet::kMaxCols && shared.cols != 0U);
+  return shares ? &whole_axis_reference_node(node, ctx) : nullptr;
+}
+
 // `eval_binop_array_ctx`, reporting in `*form` (when non-null) the widest form of its operands.
 Value binop_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx, ArrayArgForm* form);
@@ -83,7 +101,8 @@ namespace {
 
 Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                     ArrayReader reader, ArrayArgForm* form) {
-  const parser::AstNode& target = node;
+  const parser::AstNode* const shared_axis = shared_axis_reference(node, ctx);
+  const parser::AstNode& target = shared_axis != nullptr ? *shared_axis : node;
   const parser::NodeKind k = target.kind();
 
   // BinaryOp -> recurse into the cellwise broadcaster.
@@ -119,7 +138,7 @@ Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionReg
   // identical to the conditional-aggregator and lookup families. An
   // ArrayLiteral keeps its per-cell errors instead of short-circuiting.
   if (k == parser::NodeKind::Ref || k == parser::NodeKind::SpillRef || k == parser::NodeKind::RangeOp ||
-      is_range_producing_call(target) || k == parser::NodeKind::ArrayLiteral) {
+      is_range_producing_call(target) || k == parser::NodeKind::ArrayLiteral || shared_axis != nullptr) {
     ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(target, arena, registry, ctx), Value::error);
     auto& rr = resolved;
     if (form != nullptr) {

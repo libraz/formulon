@@ -761,6 +761,19 @@ TEST(WholeAxisSpill, StoredFormulaReadingItsOwnCellIsZero) {
   }
 }
 
+// A name, a LET name or a call standing for a whole column pairs with a written one of another filled length.
+TEST(WholeAxisArgumentShape, ArrayFunctionsPairNamedAndReturnedColumns) {
+  Workbook wb = UnevenColumns();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("colA", wb.sheet(0).name() + "!$A:$A")));
+  for (const char* formula :
+       {"=SUM(FILTER(colA,B:B>10))", "=SUM(FILTER(INDIRECT(\"A:A\"),B:B>10))", "=LET(a,A:A,SUM(FILTER(a,B:B>10)))",
+        "=SUM(FILTER(A:A,(colA>1)*(B:B>10)))", "=SUM(TAKE(SORTBY(INDIRECT(\"A:A\"),B:B,-1),2))"}) {
+    Arena arena;
+    const Value v = evaluate_formula_text_array(wb, wb.sheet(0), 0U, 25U, formula, arena, default_registry());
+    ExpectNumber(v, 5.0, formula);
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

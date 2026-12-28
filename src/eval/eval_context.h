@@ -739,11 +739,10 @@ class EvalContext {
   ///      collision per the `commit_spill` contract.
   Value dispatch_array_result(Value v) const;
 
- private:
-  // The shared extent of the current call's whole-axis arguments, computed
-  // on first use.
+  /// The shared extent of the current call's whole-axis arguments, computed on first use.
   WholeAxisExtent shared_whole_axis_extent() const;
 
+ private:
   // `resolve_ref` after the target sheet is known: overlay, formula recursion, memo and cycle handling for the
   // in-bounds cell `ref` on `sheet`.
   Value resolve_cell(const Sheet& sheet, const parser::Reference& ref, Arena& arena,
