@@ -345,7 +345,7 @@ struct FractionEmitter {
 
 // The integer group, then a blanked fraction, the dropped one, or the
 // literals up to the numerator.
-void emit_integer_group(FractionEmitter& em, const FractionLayout& layout, double integer_part,
+void emit_integer_group(FractionEmitter& em, const FractionLayout& layout, const FractionValue& fv,
                         std::string_view int_digits) {
   const Section& section = em.section;
   const std::string_view fmt = em.fmt;
@@ -358,7 +358,7 @@ void emit_integer_group(FractionEmitter& em, const FractionLayout& layout, doubl
   // padding (`0` -> '0', `?` -> blank, `#` -> nothing); a whole value shows
   // its integer, zero included.
   const bool fraction_visible = !layout.blank_fraction && !layout.drop_fraction;
-  const std::string_view shown_digits = integer_part == 0.0 && fraction_visible ? "" : int_digits;
+  const std::string_view shown_digits = fv.integer_part == 0.0 && fraction_visible ? "" : int_digits;
   emit_fraction_digits(section, fmt, shown_digits, int_begin, int_end, result);
   em.i = static_cast<std::size_t>(int_end);
   if (layout.blank_fraction) {
@@ -376,14 +376,15 @@ void emit_integer_group(FractionEmitter& em, const FractionLayout& layout, doubl
     em.i = static_cast<std::size_t>(den_end);
   } else {
     // 3) Literals between the integer group and the numerator (typically a
-    // single space). An empty integer before an optional numerator digit
-    // takes no separator.
+    // single space). An empty integer before an optional numerator digit or a
+    // zero numerator takes no separator.
     bool int_all_optional = true;
     for (int k = int_begin; k < int_end; ++k) {
       int_all_optional =
           int_all_optional && (kind_at(section, k) == Tok::DigitOpt || joins_integer(kind_at(section, k)));
     }
-    const bool skip_separator = integer_part == 0.0 && int_all_optional && kind_at(section, num_begin) == Tok::DigitOpt;
+    const bool skip_separator = fv.integer_part == 0.0 && int_all_optional &&
+                                (fv.fraction_num == 0 || kind_at(section, num_begin) == Tok::DigitOpt);
     while (em.i < static_cast<std::size_t>(num_begin)) {
       if (!skip_separator) {
         em.emit_token_verbatim(em.i);
@@ -420,10 +421,7 @@ void emit_denominator(const Section& section, std::string_view fmt, const std::s
 }  // namespace
 
 FormatStatus render_fraction(const Section& section, std::string_view fmt, double value, std::string& out) {
-  // Sign: emit minus prefix on the rendered form for negative values, then
-  // operate on the absolute magnitude. Excel's fraction format does not
-  // honour `?`/`#` for sign placement -- the leading `-` is unconditional.
-  const bool negative = value < 0.0;
+  // The minus leads the rendered form; `?` and `#` never place it. The rest works on the magnitude.
   const double abs_v = std::fabs(value);
 
   const bool has_int_group = section.fraction_int_max_digits > 0;
@@ -447,7 +445,8 @@ FormatStatus render_fraction(const Section& section, std::string_view fmt, doubl
   const std::string denominator_digits = std::to_string(fv.den);
 
   std::string result;
-  if (negative) {
+  // Without an integer group a zero numerator takes no sign: `?/?` of -1E-9 is `0/1`.
+  if (value < 0.0 && (has_int_group || numerator_digits != "0")) {
     result.push_back('-');
   }
 
@@ -461,7 +460,7 @@ FormatStatus render_fraction(const Section& section, std::string_view fmt, doubl
   em.emit_through(static_cast<std::size_t>(has_int_group ? layout.int_begin : num_begin));
   // 2) Integer group.
   if (has_int_group) {
-    emit_integer_group(em, layout, fv.integer_part, int_digits);
+    emit_integer_group(em, layout, fv, int_digits);
   }
   if (layout.blank_fraction || layout.drop_fraction) {
     em.emit_through(n_tokens);

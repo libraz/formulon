@@ -1127,6 +1127,24 @@ TEST(NumberFormatFraction, ImproperFractionExpandsBeyondPlaceholderWidth) {
   EXPECT_EQ(out, "prefix");
 }
 
+// Without an integer group a numerator that rounds to zero drops the minus; an integer group keeps it.
+TEST(NumberFormatFraction, ZeroNumeratorSign) {
+  for (const char* fmt : {"?/?", "#/#", "0/0"}) {
+    EXPECT_EQ(Render(-1E-9, fmt), "0/1") << fmt;
+  }
+  EXPECT_EQ(Render(-1E-9, "?/8"), "0/8");
+  EXPECT_EQ(Render(-0.01, "?/8"), "0/8");
+  EXPECT_EQ(Render(-1E-9, "0/8"), "0/8");
+  EXPECT_EQ(Render(-1E-9, "\"a\"?/?"), "a0/1");
+  EXPECT_EQ(Render(-1E-9, "?/?%"), "0/1%");
+  EXPECT_EQ(Render(-0.5, "?/?"), "-1/2");
+  EXPECT_EQ(Render(-0.5, "?/8"), "-4/8");
+  EXPECT_EQ(Render(-1E-9, "# ?/?"), "-0    ");
+  // An empty integer group leaves no separator ahead of a zero numerator.
+  EXPECT_EQ(Render(-1E-9, "# 0/8"), "-0/8");
+  EXPECT_EQ(Render(-1E-9, "# 0/0"), "-0/1");
+}
+
 TEST(NumberFormatFraction, GroupSeparatedIntegerPlaceholdersAllCount) {
   EXPECT_EQ(Render(0.5, "0,0 ?/?"), "00 1/2");
   EXPECT_EQ(RenderEnUs(0.5, "0,0 ?/?"), "00 1/2");
