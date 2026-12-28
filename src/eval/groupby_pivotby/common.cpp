@@ -634,10 +634,11 @@ std::vector<OuterSortLevel> build_outer_sort_levels(const ArrayValue& keys, cons
 // Fills `*order` with the group indices ordered by `plan`; under a
 // key sort an error trails the other keys of its column. `value_keys[g]` is group g's sort value, read
 // only for a value sort. A value sort orders `outer_levels` first, outermost
-// first, so each prefix group stays contiguous and ranks by its aggregate.
+// first, so each prefix group stays contiguous and ranks by its aggregate, or
+// with `outer_by_key` the outer key columns ascending.
 void order_groups(const GroupSort& plan, const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
                   const std::vector<Value>& value_keys, const std::vector<OuterSortLevel>& outer_levels,
-                  std::vector<std::size_t>* order) {
+                  bool outer_by_key, std::vector<std::size_t>* order) {
   // Collation keys are computed once per representative cell rather than on
   // every comparison.
   const auto key_cell = [&](std::size_t g, std::uint32_t c) -> const Value& {
@@ -684,6 +685,12 @@ void order_groups(const GroupSort& plan, const ArrayValue& keys, const std::vect
   };
   const auto group_less = [&](std::size_t a, std::size_t b) {
     if (plan.value_col != 0U) {
+      for (std::uint32_t k = 0; outer_by_key && k + 1U < keys.cols; ++k) {
+        const int c = cmp_key_cell(a, b, k);
+        if (c != 0) {
+          return c < 0;
+        }
+      }
       for (std::size_t level = 0; level < outer_levels.size(); ++level) {
         const OuterSortLevel& outer = outer_levels[level];
         if (outer.prefix_of_group[a] == outer.prefix_of_group[b]) {
@@ -719,16 +726,16 @@ void order_groups(const GroupSort& plan, const ArrayValue& keys, const std::vect
 void order_axis_groups(const GroupSort& plan, const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
                        const std::vector<std::vector<std::uint32_t>>& members,
                        const std::vector<std::vector<Value>>& totals, bool totals_emitted, std::uint32_t totals_offset,
-                       bool hierarchical, const ArrayValue& values, const std::vector<const Aggregator*>& agg_of_group,
-                       Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                       std::vector<std::size_t>* out_order) {
+                       OuterKeyRank outer_rank, const ArrayValue& values,
+                       const std::vector<const Aggregator*>& agg_of_group, Arena& arena,
+                       const FunctionRegistry& registry, const EvalContext& ctx, std::vector<std::size_t>* out_order) {
   // One sort key per group, aggregated before the sort so the comparator
   // never invokes the aggregator.
   std::vector<Value> value_keys;
   std::vector<OuterSortLevel> outer_levels;
   if (plan.value_col != 0U) {
     const std::uint32_t v = plan.value_col - 1U;
-    if (hierarchical) {
+    if (outer_rank == OuterKeyRank::kByAggregate) {
       outer_levels = build_outer_sort_levels(keys, repr, members, values, v, agg_of_group, arena, registry, ctx);
     }
     value_keys.reserve(repr.size());
@@ -740,7 +747,7 @@ void order_axis_groups(const GroupSort& plan, const ArrayValue& keys, const std:
       value_keys.push_back(aggregate_group(*agg_of_group[g], values, v, members[g], arena, registry, ctx));
     }
   }
-  order_groups(plan, keys, repr, value_keys, outer_levels, out_order);
+  order_groups(plan, keys, repr, value_keys, outer_levels, outer_rank == OuterKeyRank::kByKey, out_order);
 }
 
 int resolve_auto_field_headers(int field_headers, const ArrayValue& values) {

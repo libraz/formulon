@@ -522,11 +522,13 @@ bool PivotCalc::order_axes(const GroupSort& row_plan, const GroupSort& col_plan)
     }
   }
   order_axis_groups(row_plan, *row_fields, row_repr, row_members, row_totals, emit_row_totals_col,
-                    /*totals_offset=*/0U, /*hierarchical=*/true, *values, row_axis_agg, arena, registry, ctx,
+                    /*totals_offset=*/0U, OuterKeyRank::kByAggregate, *values, row_axis_agg, arena, registry, ctx,
                     &row_order);
+  // Unlike the rows, outer column keys rank by their totals only when those are shown as subtotals; without them they
+  // keep ascending key order.
   order_axis_groups(col_plan, *col_fields, col_repr, col_members, col_totals, emit_col_totals_row,
-                    /*totals_offset=*/0U, /*hierarchical=*/true, *values, col_axis_agg, arena, registry, ctx,
-                    &col_order);
+                    /*totals_offset=*/0U, emit_col_subtotals ? OuterKeyRank::kByAggregate : OuterKeyRank::kByKey,
+                    *values, col_axis_agg, arena, registry, ctx, &col_order);
 
   // Output order of both axes: leaf groups plus the subtotal nodes the depths
   // request.

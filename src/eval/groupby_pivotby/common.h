@@ -252,17 +252,21 @@ struct GroupSort {
 bool plan_group_sort(const std::vector<int>& spec, std::uint32_t key_cols, std::uint32_t val_cols, bool flat_table,
                      GroupSort* out);
 
+/// How a value sort places the key columns outside the innermost one: not at
+/// all (a flat table), each key prefix by its aggregate (see
+/// `build_outer_sort_levels`), or in ascending key order.
+enum class OuterKeyRank { kNone, kByAggregate, kByKey };
+
 /// Orders one axis's groups by `plan`. A value sort reads each group's axis
 /// total for that value column from `totals[g][totals_offset + v]` when
 /// `totals_emitted`, otherwise aggregates it with the group's aggregator
-/// (`agg_of_group`). `hierarchical` ranks each key prefix first (see
-/// `build_outer_sort_levels`); a flat table compares its keys directly.
+/// (`agg_of_group`). `outer_rank` places the outer key columns of a value sort.
 void order_axis_groups(const GroupSort& plan, const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
                        const std::vector<std::vector<std::uint32_t>>& members,
                        const std::vector<std::vector<Value>>& totals, bool totals_emitted, std::uint32_t totals_offset,
-                       bool hierarchical, const ArrayValue& values, const std::vector<const Aggregator*>& agg_of_group,
-                       Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                       std::vector<std::size_t>* out_order);
+                       OuterKeyRank outer_rank, const ArrayValue& values,
+                       const std::vector<const Aggregator*>& agg_of_group, Arena& arena,
+                       const FunctionRegistry& registry, const EvalContext& ctx, std::vector<std::size_t>* out_order);
 
 /// `field_headers` value that requests header detection from the values
 /// argument; `resolve_auto_field_headers` turns it into a concrete mode.

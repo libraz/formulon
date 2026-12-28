@@ -1738,6 +1738,65 @@ TEST(PivotBySort, RowValueSortRanksOuterGroupsByTheirTotals) {
   }
 }
 
+// A value sort on a two-level column axis keeps the outer keys ascending under
+// either sign and orders only the innermost keys by value.
+TEST(PivotBySort, ColValueSortKeepsOuterKeysAscending) {
+  struct Case {
+    const char* formula;
+    const char* inner[4];
+    double value[4];
+    std::uint32_t body_row;
+  };
+  const Case cases[] = {
+      {"PIVOTBY({\"k\";\"k\";\"k\";\"k\"},{\"p\",\"a\";\"p\",\"b\";\"q\",\"c\";\"q\",\"d\"},"
+       "{2;1;5;7},SUM,0,0,,0,-3)",
+       {"a", "b", "d", "c"},
+       {2.0, 1.0, 7.0, 5.0},
+       2U},
+      {"PIVOTBY({\"k\";\"k\";\"k\";\"k\"},{\"p\",\"a\";\"p\",\"b\";\"q\",\"c\";\"q\",\"d\"},"
+       "{2;1;5;7},SUM,0,1,,0,-3)",
+       {"a", "b", "d", "c"},
+       {2.0, 1.0, 7.0, 5.0},
+       2U},
+      {"PIVOTBY({\"k\";\"k\";\"k\";\"k\"},{\"p\",\"a\";\"p\",\"b\";\"q\",\"c\";\"q\",\"d\"},"
+       "{2;1;5;7},SUM,0,-1,,0,-3)",
+       {"a", "b", "d", "c"},
+       {2.0, 1.0, 7.0, 5.0},
+       3U},
+      {"PIVOTBY({\"k\";\"k\";\"k\";\"k\"},{\"p\",\"a\";\"p\",\"b\";\"q\",\"c\";\"q\",\"d\"},"
+       "{2;1;5;7},SUM,0,0,,0,3)",
+       {"b", "a", "c", "d"},
+       {1.0, 2.0, 5.0, 7.0},
+       2U},
+      {"PIVOTBY({\"k\";\"k\";\"k\";\"k\"},{\"p\",\"a\";\"p\",\"b\";\"q\",\"c\";\"q\",\"d\"},"
+       "{2;1;5;7},SUM,0,1,,0,3)",
+       {"b", "a", "c", "d"},
+       {1.0, 2.0, 5.0, 7.0},
+       2U},
+      {"PIVOTBY({\"k\";\"k\";\"k\";\"k\"},{\"p\",\"a\";\"p\",\"b\";\"q\",\"c\";\"q\",\"d\"},"
+       "{2;1;5;7},SUM,0,-1,,0,3)",
+       {"b", "a", "c", "d"},
+       {1.0, 2.0, 5.0, 7.0},
+       3U},
+  };
+  const char* const outer[] = {"p", "p", "q", "q"};
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.formula);
+    const Value v = EvalSrc(c.formula);
+    ASSERT_TRUE(v.is_array()) << v.debug_to_string();
+    ASSERT_EQ(v.as_array_cols(), 5U);
+    for (std::uint32_t i = 0; i < 4U; ++i) {
+      SCOPED_TRACE(i);
+      ASSERT_TRUE(Cell(v, 0, i + 1U).is_text());
+      ASSERT_TRUE(Cell(v, 1, i + 1U).is_text());
+      ASSERT_TRUE(Cell(v, c.body_row, i + 1U).is_number());
+      EXPECT_EQ(Cell(v, 0, i + 1U).as_text(), outer[i]);
+      EXPECT_EQ(Cell(v, 1, i + 1U).as_text(), c.inner[i]);
+      EXPECT_EQ(Cell(v, c.body_row, i + 1U).as_number(), c.value[i]);
+    }
+  }
+}
+
 TEST(PivotByRelativeTo, RejectsValuesOutsideZeroToFour) {
   const char* const formulas[] = {
       "PIVOTBY({\"x\",\"p\";\"x\",\"q\";\"y\",\"p\";\"y\",\"q\";\"x\",\"p\"},{\"c\";\"d\";\"c\";\"c\";\"d\"},{1;2;3;4;"
