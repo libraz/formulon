@@ -126,6 +126,20 @@ bool xlsb_iterates_references(std::string_view name, std::uint32_t index);
 /// its size arguments instead and is not listed.
 bool xlsb_returns_array(std::string_view name);
 
+/// True when argument `index` of the built-in `name` is evaluated as an
+/// array wherever the call stands: a `F`, `I`, `S`, `X` or `Y` parameter
+/// (`xlsb_parameter_class`), less the listed positions that take one value
+/// (XLOOKUP's match mode) and plus those that take an array under another
+/// letter (GROUPBY's filter array). Rule and validation formulas give an
+/// operand there array class (`AND(A2>0)` -> 0x6C).
+bool xlsb_argument_array_context(std::string_view name, std::uint32_t index);
+
+/// True when a call to the built-in `name` returns a reference or an array,
+/// so its arguments do not take an enclosing array evaluation: under `IF`,
+/// `ABS(A2)` reads A2 as an array (0x6C) and `INDEX(A2:B2,A2)` reads its
+/// row number as one value (0x4C).
+bool xlsb_result_ends_array_context(std::string_view name);
+
 /// True when a defined name whose value is a call to the built-in `name`
 /// carries `fCalcExp` in Excel 365's `BrtName` (see
 /// `name_sets_calc_exp`), whatever the call's arguments.

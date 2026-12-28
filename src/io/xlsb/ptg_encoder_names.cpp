@@ -134,11 +134,18 @@ Expected<void, Error> Encoder::emit_name_x(std::uint32_t ilbl, std::uint8_t cls,
   return Expected<void, Error>::Ok();
 }
 
+Slot Encoder::LambdaSlot() const {
+  // LET's and LAMBDA's arguments, and a LAMBDA call's, evaluate as an array in a rule.
+  return Slot{0, false, rule_};
+}
+
 Expected<void, Error> Encoder::emit_lambda_call(const parser::AstNode& node, std::uint8_t cls) {
   const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && cls == kPtgArrayClass));
+  next_slot_ = LambdaSlot();
   RETURN_IF_ERROR(emit(node.as_lambda_call_callee()));
   const std::uint32_t arity = node.as_lambda_call_arity();
   for (std::uint32_t i = 0; i < arity; ++i) {
+    next_slot_ = LambdaSlot();
     RETURN_IF_ERROR(emit(node.as_lambda_call_arg(i)));
   }
   return emit_hidden_call_tail(arity + 1, "LambdaCall(arity>254)", cls);
@@ -150,6 +157,7 @@ Expected<void, Error> Encoder::emit_name_call(const parser::AstNode& node, std::
   const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && cls == kPtgArrayClass));
   const std::uint32_t arity = node.as_call_arity();
   for (std::uint32_t i = 0; i < arity; ++i) {
+    next_slot_ = LambdaSlot();
     RETURN_IF_ERROR(emit(node.as_call_arg(i)));
   }
   emit_space(node, parser::WhitespaceSlot::kBeforeClose);
@@ -167,6 +175,7 @@ Expected<void, Error> Encoder::emit_addin_call(const parser::AstNode& node, std:
   const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && cls == kPtgArrayClass));
   const std::uint32_t arity = node.as_call_arity();
   for (std::uint32_t i = 0; i < arity; ++i) {
+    next_slot_ = LambdaSlot();
     RETURN_IF_ERROR(emit(node.as_call_arg(i)));
   }
   emit_space(node, parser::WhitespaceSlot::kBeforeClose);
@@ -198,6 +207,8 @@ Expected<void, Error> Encoder::emit_lambda(const parser::AstNode& node) {
   }
   if (measured_calls_) {
     next_slot_ = Slot{'S', false};
+  } else {
+    next_slot_ = LambdaSlot();
   }
   auto status = emit(node.as_lambda_body());
   let_scope_.resize(let_scope_.size() - n);
@@ -226,7 +237,7 @@ Expected<void, Error> Encoder::emit_let(const parser::AstNode& node, std::uint8_
   const FlagScope scope(in_array_operand_,
                         in_array_operand_ || lets_as_array_ || (measured_calls_ && cls == kPtgArrayClass));
   // Bindings and the body take their argument the way an `S` parameter does.
-  const Slot slot = measured_calls_ ? Slot{'S', false} : Slot{};
+  const Slot slot = measured_calls_ ? Slot{'S', false} : LambdaSlot();
   const std::uint32_t n = node.as_let_binding_count();
   for (std::uint32_t i = 0; i < n; ++i) {
     const std::string_view raw_name = parser::cell_shaped_name_bare(node.as_let_binding_name(i));

@@ -83,6 +83,20 @@ constexpr std::string_view kArrayResults =
     // The trim-reference operators, as TRIMRANGE.
     "_TRO_ALL|_TRO_LEADING|_TRO_TRAILING|";
 
+/// Argument positions where `xlsb_argument_array_context` departs from the
+/// parameter letter, in `kParameterClasses`' form: `A` evaluated as an
+/// array, `-` as one value.
+constexpr std::string_view kArrayContextArguments =
+    "|ENCODEURL:-|FILTERXML:-|GROUPBY:AAA--AA-|PIVOTBY:AAAA--A-AA-|SORTBY:AA-A2|TEXTSPLIT:-AA--A|WEBSERVICE:-|"
+    "XLOOKUP:-AAA-|";
+
+/// The built-ins `xlsb_result_ends_array_context` lists, as `|NAME|`.
+constexpr std::string_view kArrayContextResults =
+    "|ANCHORARRAY|BYCOL|BYROW|CHOOSE|CHOOSECOLS|CHOOSEROWS|COPILOT|DROP|EXPAND|FILTER|FREQUENCY|GROUPBY|GROWTH|HSTACK"
+    "|IF|IFS|INDEX|INDIRECT|LAMBDA|LET|LINEST|LOGEST|MAKEARRAY|MAP|MINVERSE|MMULT|MODE.MULT|MUNIT|OFFSET|PIVOTBY|RAN"
+    "DARRAY|REDUCE|REGEXEXTRACT|SCAN|SEQUENCE|SINGLE|SORT|SORTBY|STOCKHISTORY|SWITCH|TAKE|TEXTSPLIT|TOCOL|TOROW|TRANS"
+    "POSE|TREND|TRIMRANGE|UNIQUE|VSTACK|WRAPCOLS|WRAPROWS|XLOOKUP|_TRO_ALL|_TRO_LEADING|_TRO_TRAILING|";
+
 /// The built-ins `xlsb_sets_calc_exp` lists, as `|NAME|`: those whose call,
 /// as the whole body of a defined name, Excel 365 saves with `fCalcExp`,
 /// harvested one name per built-in (cell and area arguments alike).
@@ -170,6 +184,20 @@ bool xlsb_iterates_references(std::string_view name, std::uint32_t index) {
 
 bool xlsb_returns_array(std::string_view name) {
   return ListsName(kArrayResults, name);
+}
+
+bool xlsb_argument_array_context(std::string_view name, std::uint32_t index) {
+  static const std::vector<ClassRow> rows = BuildClassIndex(kArrayContextArguments);
+  const char listed = ParameterClassIn(rows, name, index);
+  if (listed != 0) {
+    return listed == 'A';
+  }
+  const char letter = xlsb_parameter_class(name, index);
+  return letter == 'F' || letter == 'I' || letter == 'S' || letter == 'X' || letter == 'Y';
+}
+
+bool xlsb_result_ends_array_context(std::string_view name) {
+  return ListsName(kArrayContextResults, name);
 }
 
 bool xlsb_sets_calc_exp(std::string_view name) {

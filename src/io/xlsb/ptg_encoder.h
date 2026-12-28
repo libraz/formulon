@@ -83,8 +83,12 @@ class Encoder {
   /// Class of a `LET`, `#` or LAMBDA call token: as a built-in's in a cell
   /// formula or a defined name (reference class where the slot takes one
   /// and `reference_slot` says the token may return one); in another
-  /// cell-relative body, reference class in a reference slot; else value.
+  /// cell-relative body, reference class in a reference slot, array class in
+  /// a rule's array slot; else value.
   std::uint8_t HiddenCallClass(const parser::AstNode& node, Slot slot, bool promote, bool reference_slot);
+
+  /// The slot of a LET / LAMBDA argument and of a LAMBDA call's callee and arguments outside `measured_calls_`.
+  Slot LambdaSlot() const;
 
   Expected<void, Error> emit_literal(const Value& v);
 
@@ -359,6 +363,10 @@ class Encoder {
   PtgEvaluation evaluation_;
   /// A rule or validation formula: LET's bindings and body evaluate as an array (`emit_let`).
   const bool lets_as_array_;
+  /// A conditional-format or custom-validation formula: a token outside a
+  /// reference-class slot is array class where its slot evaluates as an
+  /// array (`Slot::array`) and value class elsewhere.
+  const bool rule_;
   /// Handed in as `kLegacy`, `kValidation` or `kConditionalFormat` (a cell, data-validation or CF formula), before the
   /// dynamic-array normalisation: a relative whole column or row against the base cell is `PtgAreaN`.
   const bool offset_whole_axes_;
@@ -379,6 +387,10 @@ class Encoder {
   std::uint8_t call_class_ = kPtgValueClass;
   /// Inside a conditional format's array operand (see `emit_node`).
   bool in_array_operand_ = false;
+  /// The next `emit_call`'s own slot evaluates as an array (`Slot::array`).
+  bool call_array_ = false;
+  /// The call whose arguments are being emitted sits where an array is evaluated.
+  bool call_args_array_ = false;
   /// Written `@` nodes a legacy formula stores as nothing.
   std::vector<const parser::AstNode*> implied_at_;
   /// See `emit()`'s `promote` local. Cleared on the first call.

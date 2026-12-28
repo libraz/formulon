@@ -242,11 +242,14 @@ enum class PtgRootClass : std::uint8_t {
 /// such as SUMPRODUCT's. A legacy formula also stores no `@` where Excel's
 /// own implied one stands (`legacy_intersections`); a legacy CSE block
 /// (`kLegacyArray`) intersects nothing, so every written `@` is kept. A
-/// conditional-format formula (`kConditionalFormat`) gives any operand under a
-/// parameter other than a value one array class, a cell or a name included
-/// (`AND(H2>Lim)` -> 0x6C / 0x63). A data-validation formula
-/// (`kValidation`) is a legacy one whose LET bindings and body evaluate as an
-/// array, as a rule's do (`LET(x,A2,x>0)` stores x as 0x63).
+/// conditional-format formula (`kConditionalFormat`) and a custom
+/// data-validation formula (`kValidation` with a value root) give a token
+/// outside a reference-class slot array class where its slot evaluates as an
+/// array (`Slot::array`), a cell or a name included, and value class elsewhere
+/// (`AND(H2>Lim)` -> 0x6C / 0x63, `ISNUMBER(MATCH(A2,B2:C2,0))` stores A2 as
+/// 0x4C). A list validation's source (`kValidation` with a reference root)
+/// is a legacy formula whose LET bindings and body evaluate as an array
+/// (`LET(x,A2,x>0)` stores x as 0x63).
 enum class PtgEvaluation : std::uint8_t {
   kDynamicArray,
   kLegacy,

@@ -36,6 +36,9 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
   const std::string_view raw_name = node.as_call_name();
   const std::string_view record_name = callee_record_name(raw_name);
   const std::string_view name = record_name;
+  // The arguments take the call's array evaluation unless its result is a reference or an array.
+  const FlagScope args_array(call_args_array_,
+                             std::exchange(call_array_, false) && !parser::xlsb_result_ends_array_context(name));
   const bool reference_result = reference_slot && eval::builtin_returns_reference(name);
   // A call spelled as a built-in of the host binds the built-in, not a LET / LAMBDA name.
   if (in_let_scope(node.as_call_name()) && !call_binds_builtin(host_, name)) {
@@ -157,7 +160,8 @@ std::string_view Encoder::callee_record_name(std::string_view raw_name) const {
 }
 
 Expected<void, Error> Encoder::emit_call_arg(const parser::AstNode& node, std::string_view name, std::uint32_t i) {
-  next_slot_ = Slot{parser::xlsb_parameter_class(name, i), false};
+  next_slot_ = Slot{parser::xlsb_parameter_class(name, i), false,
+                    rule_ && (call_args_array_ || parser::xlsb_argument_array_context(name, i))};
   RETURN_IF_ERROR(emit(node.as_call_arg(i)));
   if (i + 1U == node.as_call_arity()) {
     emit_space(node, parser::WhitespaceSlot::kBeforeClose);

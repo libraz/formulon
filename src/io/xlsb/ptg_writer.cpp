@@ -78,6 +78,7 @@ Encoder::Encoder(const parser::AstNode& root, const std::vector<std::string>& sh
       base_(base),
       evaluation_(evaluation == PtgEvaluation::kValidation ? PtgEvaluation::kLegacy : evaluation),
       lets_as_array_(evaluation == PtgEvaluation::kConditionalFormat || evaluation == PtgEvaluation::kValidation),
+      rule_(lets_as_array_ && root_class == PtgRootClass::kValue),
       offset_whole_axes_(evaluation == PtgEvaluation::kLegacy || evaluation == PtgEvaluation::kValidation ||
                          evaluation == PtgEvaluation::kConditionalFormat),
       shapes_(names),
@@ -152,14 +153,12 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
   const bool promote = root && promote_root_;
   const Slot slot = std::exchange(next_slot_, Slot{});
   const bool range_operand = std::exchange(range_operand_, false);
-  // A conditional-format operand under a parameter other than a value one
-  // is evaluated as an array, and so is everything inside it; in an array
-  // (CSE) formula, any argument under such a parameter is.
+  // In an array (CSE) formula, an argument under a parameter other than a value one is evaluated as an array, and so is
+  // everything inside it; a rule's token follows its own slot alone (`Slot::array`).
   const bool non_value_parameter = slot.letter != 0 && slot.letter != 'V';
-  const FlagScope scope(in_array_operand_,
-                        in_array_operand_ || (non_value_parameter &&
-                                              ((evaluation_ == PtgEvaluation::kConditionalFormat && slot.operand) ||
-                                               evaluation_ == PtgEvaluation::kLegacyArray)));
+  const FlagScope scope(
+      in_array_operand_,
+      rule_ ? slot.array : in_array_operand_ || (non_value_parameter && evaluation_ == PtgEvaluation::kLegacyArray));
   // A reference's class follows its slot in a cell formula and a defined
   // name's body; other formulas without a value root keep reference class.
   auto cls = [&](bool area) -> std::uint8_t {
@@ -168,6 +167,9 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
     }
     const std::uint8_t c =
         promote_root_ || name_body_ ? SlotClass(slot, area || MarkedAsArea(slot), evaluation_) : kPtgReferenceClass;
+    if (rule_ && c != kPtgReferenceClass) {
+      return slot.array ? kPtgArrayClass : kPtgValueClass;
+    }
     return in_array_operand_ && c == kPtgValueClass ? kPtgArrayClass : c;
   };
   // A call's token: reference class where its slot takes a reference, else
@@ -230,10 +232,12 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
     case parser::NodeKind::Call:
       call_in_reference_slot_ = reference_slot;
       call_class_ = CallClass(node, slot, promote);
+      call_array_ = slot.array;
       return emit_call(node);
     case parser::NodeKind::ArrayLiteral: {
-      // An array constant takes its slot's class, array where that would be reference.
-      const std::uint8_t c = measured_calls_ ? cls(true) : kPtgArrayClass;
+      // An array constant takes its slot's class, array where that would be reference; a rule's is value class
+      // outside an array slot.
+      const std::uint8_t c = rule_ && !slot.array ? kPtgValueClass : measured_calls_ ? cls(true) : kPtgArrayClass;
       return emit_array(node, c == kPtgReferenceClass ? kPtgArrayClass : c);
     }
     case parser::NodeKind::NameRef: {
@@ -312,7 +316,7 @@ std::uint8_t Encoder::CallClass(const parser::AstNode& node, Slot slot, bool pro
 std::uint8_t Encoder::HiddenCallClass(const parser::AstNode& node, Slot slot, bool promote, bool reference_slot) {
   if (!measured_calls_) {
     // A cell-relative body (shared formula, rule, validation) keeps reference class where its slot takes one.
-    return base_ && reference_slot ? kPtgReferenceClass : kPtgValueClass;
+    return base_ && reference_slot ? kPtgReferenceClass : rule_ && slot.array ? kPtgArrayClass : kPtgValueClass;
   }
   return reference_slot ? kPtgReferenceClass : CallClass(node, slot, promote);
 }
@@ -359,7 +363,7 @@ Expected<void, Error> Encoder::emit_literal(const Value& v) {
 }
 
 Expected<void, Error> Encoder::emit_operand(const parser::AstNode& node, Slot slot) {
-  next_slot_ = Slot{slot.letter, true};
+  next_slot_ = Slot{slot.letter, true, slot.array};
   return emit(node);
 }
 

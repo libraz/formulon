@@ -587,6 +587,58 @@ TEST(XlsbPtgCodec, ConditionalFormatArrayOperandsCarryArrayClassInward) {
       encode("H6<WEEKDAY(TODAY())-1"),
       join({{0x19, 0x01, 0x4C}, ref_n, {0x41, 0xDD, 0x00, 0x42, 0x01, 0x46, 0x00, 0x1E, 0x01, 0x00, 0x04, 0x09}}));
 }
+// A rule's or a custom validation's token outside a reference-class slot is array class where its slot evaluates as an
+// array and value class elsewhere. Mac Excel 16.118 writes the same bytes for a custom validation over E2:E7 added
+// through the object model and for a conditional-format rule over E2:E7 in a book it opened and saved.
+TEST(XlsbPtgCodec, RuleAndValidationOperandClassesMatchExcel) {
+  const struct {
+    const char* formula;
+    const char* rgce;
+  } cases[] = {
+      {"IF(B2>20,A2*2,B2)>5",
+       "6c00000000fdff1e14000d19020f006c00000000fcff1e02000519080e002c00000000fdff19080300420301001e05000d"},
+      {"CHOOSE(2,B2,A2)>1", "1e020019040200060011001c002c00000000fdff19080e002c00000000fcff19080300420364001e01000d"},
+      {"AND(A2>2,B2<50)", "6c00000000fcff1e02000d6c00000000fdff1e32000942022400"},
+      {"OR(A2=3,NOT(B2>30))", "6c00000000fcff1e03000b6c00000000fdff1e1e000d61260042022500"},
+      {"IFERROR(A2/B2,0)>0.05", "6c00000000fcff6c00000000fdff06198003001e00001908020041e0011f9a9999999999a93f0d"},
+      {"IFERROR(ROUND(B2,0),0)>15", "6c00000000fdff1e0000611b00198003001e00001908020041e0011e0f000d"},
+      {"SUM(A2*B2,1)>30", "6c00000000fcff6c00000000fdff051e0100420204001e1e000d"},
+      {"MIN(A2/2,B2)>1", "6c00000000fcff1e0200062c00000000fdff420206001e01000d"},
+      {"COUNT(A2&\"\",B2)>1", "6c00000000fcff170000082c00000000fdff420200001e01000d"},
+      {"AVERAGE(B2-A2,A2)>5", "6c00000000fdff6c00000000fcff042c00000000fcff420205001e05000d"},
+      {"MAX(A2^2,B2)>20", "6c00000000fcff1e0200072c00000000fdff420207001e14000d"},
+      {"SUM(A2%,B2)>20", "6c00000000fcff142c00000000fdff420204001e14000d"},
+      {"SUM(-B2,A2*3)>0", "6c00000000fdff136c00000000fcff1e030005420204001e00000d"},
+      {"IF(A2>2,MAX(A2-1,B2),0)>0",
+       "6c00000000fcff1e02000d19021a006c00000000fcff1e0100042c00000000fdff6202070019080a001e000019080300420301001e00000"
+       "d"},
+      {"AND(SUM(A2,B2)>15,A2<5)", "2c00000000fcff2c00000000fdff620204001e0f000d6c00000000fcff1e05000942022400"},
+      {"MAX(ROUND(A2*2,0),B2)>20", "6c00000000fcff1e0200051e0000611b002c00000000fdff420207001e14000d"},
+      {"ABS(MIN(B2-A2,0))>0", "6c00000000fdff6c00000000fcff041e0000420206004118001e00000d"},
+      {"INT(A2*3)>2", "4c00000000fcff1e0300054119001e02000d"},
+      {"A2*B2>10", "4c00000000fcff4c00000000fdff051e0a000d"},
+      {"LEN(A2&B2)>2", "4c00000000fcff4c00000000fdff084120001e02000d"},
+      {"MOD(A2,2)=0", "4c00000000fcff1e02004127001e00000b"},
+      {"IFNA(B2*1,0)>15", "23020000006c00000000fdff1e0100051e00004203ff001e0f000d"},
+      {"XOR(A2>2,B2<30)", "23050000006c00000000fcff1e02000d6c00000000fdff1e1e00094203ff00"},
+      {"SWITCH(B2,20,TRUE,FALSE)", "23040000006c00000000fdff1e14001d011d004205ff00"},
+      {"IFS(B2>30,TRUE,TRUE,FALSE)", "23030000006c00000000fdff1e1e000d1d011d011d004205ff00"},
+  };
+  const NameTable names = {{"_xlfn.IFNA", 2U}, {"_xlfn.IFS", 3U}, {"_xlfn.SWITCH", 4U}, {"_xlfn.XOR", 5U}};
+  for (const auto& c : cases) {
+    for (const PtgEvaluation evaluation : {PtgEvaluation::kValidation, PtgEvaluation::kConditionalFormat}) {
+      Arena arena;
+      parser::Parser p(c.formula, arena);
+      const parser::AstNode* root = p.parse();
+      ASSERT_NE(root, nullptr) << c.formula;
+      auto encoded = encode_ptgs(*root, {}, {}, names, PtgRootClass::kValue, default_excel_profile().host,
+                                 PtgBaseCell{1U, 4U}, evaluation);
+      ASSERT_TRUE(static_cast<bool>(encoded)) << c.formula << " | " << encoded.error().message;
+      EXPECT_EQ(encoded.value().rgce, HexBytes(c.rgce)) << c.formula;
+    }
+  }
+}
+
 TEST(XlsbPtgCodec, ReferenceReturningCallsFollowTheirSlot) {
   auto hex = [](std::string_view formula) {
     std::string out;

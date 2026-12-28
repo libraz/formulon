@@ -64,9 +64,6 @@ std::uint8_t SlotClass(Slot slot, bool area, PtgEvaluation evaluation) {
     // operands as arrays (`LOOKUP(2,1/(A1:A5<>""),A1:A5)`, `@INDEX(A1:A5*2,2)`).
     return slot.letter == 'F' || slot.letter == 'X' ? kPtgArrayClass : kPtgValueClass;
   }
-  if (slot.operand && evaluation == PtgEvaluation::kConditionalFormat && slot.letter != 0 && slot.letter != 'V') {
-    return kPtgArrayClass;
-  }
   if (slot.operand) {
     switch (slot.letter) {
       case 'S':

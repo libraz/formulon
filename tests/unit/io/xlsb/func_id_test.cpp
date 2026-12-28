@@ -169,6 +169,33 @@ TEST(XlsbFuncId, ArityMetadataMatchesExpectations) {
   EXPECT_EQ(vlookup_e->arg_max, 4);
 }
 
+// A parameter evaluates as an array by its letter, except at the listed positions; SORTBY's by-arrays alternate with
+// its sort orders past the first pair.
+TEST(XlsbFuncId, ArgumentArrayContextFollowsTheLetterExceptWhereListed) {
+  EXPECT_TRUE(xlsb_argument_array_context("AND", 0U));
+  EXPECT_TRUE(xlsb_argument_array_context("if", 0U));
+  EXPECT_FALSE(xlsb_argument_array_context("ABS", 0U));
+  EXPECT_FALSE(xlsb_argument_array_context("COUNTIF", 0U));
+  EXPECT_FALSE(xlsb_argument_array_context("FILTERXML", 0U));
+  EXPECT_TRUE(xlsb_argument_array_context("XLOOKUP", 3U));
+  EXPECT_FALSE(xlsb_argument_array_context("XLOOKUP", 4U));
+  EXPECT_TRUE(xlsb_argument_array_context("GROUPBY", 6U));
+  EXPECT_TRUE(xlsb_argument_array_context("SORTBY", 1U));
+  EXPECT_FALSE(xlsb_argument_array_context("SORTBY", 2U));
+  EXPECT_TRUE(xlsb_argument_array_context("SORTBY", 3U));
+  EXPECT_FALSE(xlsb_argument_array_context("SORTBY", 4U));
+  EXPECT_TRUE(xlsb_argument_array_context("SORTBY", 7U));
+}
+
+TEST(XlsbFuncId, ReferenceAndArrayResultsEndTheArrayContext) {
+  for (const std::string_view name : {"IF", "index", "OFFSET", "XLOOKUP", "SEQUENCE", "TRANSPOSE", "_TRO_ALL"}) {
+    EXPECT_TRUE(xlsb_result_ends_array_context(name)) << name;
+  }
+  for (const std::string_view name : {"ABS", "SUM", "CELL", "FILTERXML", "IFERROR", "INDE"}) {
+    EXPECT_FALSE(xlsb_result_ends_array_context(name)) << name;
+  }
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

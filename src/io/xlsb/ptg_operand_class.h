@@ -36,10 +36,14 @@ constexpr std::uint8_t kPtgArrayClass = 0x60;
 
 /// Where a node sits in a formula: the parameter-class letter
 /// (`xlsb_parameter_class`) of the built-in argument it is, or is inside,
-/// 0 elsewhere; `operand` when it is an operator's operand there.
+/// 0 elsewhere; `operand` when it is an operator's operand there; `array`
+/// when the slot evaluates as an array (`parser::xlsb_argument_array_context`,
+/// carried down through operators and calls that return one value), which
+/// rule and validation formulas read.
 struct Slot {
   char letter = 0;
   bool operand = false;
+  bool array = false;
 };
 
 /// Class bits Excel gives a cell (`area == false`) or area reference at
