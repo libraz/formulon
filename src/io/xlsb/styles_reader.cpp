@@ -481,6 +481,7 @@ Expected<void, Error> DecodeDxfBorderSide(ByteSpan& d, BorderSide& side) {
   ColorSpec spec;
   RETURN_IF_ERROR(DecodeStatedColor(d, /*unset_argb=*/0U, argb, spec));
   ASSIGN_OR_RETURN(auto style_or, read_u16(d));
+  side.present = true;
   side.style = style_or <= 13U ? static_cast<std::uint8_t>(style_or) : std::uint8_t{0};
   if (side.style != 0U) {
     side.color_argb = argb;
@@ -645,6 +646,11 @@ Expected<void, Error> DecodeDxf(ByteSpan payload, StylesTable& table) {
   // without the pattern property leaves the pattern out.
   dxf.font.has_size = false;
   dxf.fill.pattern_stated = false;
+  // A differential border states only the edges it has a property for.
+  for (BorderSide* side :
+       {&dxf.border.left, &dxf.border.right, &dxf.border.top, &dxf.border.bottom, &dxf.border.diagonal}) {
+    side->present = false;
+  }
   for (std::uint16_t i = 0; i < count; ++i) {
     ASSIGN_OR_RETURN(const std::uint16_t type, read_u16(p));
     ASSIGN_OR_RETURN(const std::uint16_t size, read_u16(p));

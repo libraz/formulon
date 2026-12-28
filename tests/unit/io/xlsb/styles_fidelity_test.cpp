@@ -249,6 +249,34 @@ TEST(XlsbStylesFidelity, UnsetFillAndBorderColoursStayUnset) {
   EXPECT_EQ(border.bottom.color.theme, 1U);
 }
 
+// A differential border states only its own edges; the others stay unchanged rather than cleared.
+TEST(XlsbStylesFidelity, DifferentialBorderKeepsItsUnstatedEdgesAbsent) {
+  const std::string xml =
+      R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>)"
+      R"(<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">)"
+      R"(<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>)"
+      R"(<fills count="2"><fill><patternFill patternType="none"/></fill>)"
+      R"(<fill><patternFill patternType="gray125"/></fill></fills>)"
+      R"(<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>)"
+      R"(<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>)"
+      R"(<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>)"
+      R"(<dxfs count="1"><dxf><border><bottom style="thin"><color rgb="FFFF0000"/></bottom></border></dxf></dxfs>)"
+      R"(</styleSheet>)";
+  auto source = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
+  ASSERT_TRUE(static_cast<bool>(source)) << source.error().message;
+  ASSERT_FALSE(source.value().dxfs.at(0).border.left.present);
+  auto back = read_styles_bin(SpanOf(write_styles_bin(source.value()).value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_EQ(back.value().dxfs.size(), 1U);
+  const BorderRecord& border = back.value().dxfs[0].border;
+  EXPECT_TRUE(back.value().dxfs[0].has_border);
+  EXPECT_TRUE(border.bottom.present);
+  EXPECT_EQ(border.bottom.style, 1U);
+  for (const BorderSide* side : {&border.left, &border.right, &border.top, &border.diagonal}) {
+    EXPECT_FALSE(side->present);
+  }
+}
+
 /// The property types of a BrtDXF payload, in order.
 std::vector<std::uint16_t> PropTypes(const std::vector<std::uint8_t>& dxf) {
   std::vector<std::uint16_t> types;
