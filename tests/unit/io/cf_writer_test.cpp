@@ -224,6 +224,32 @@ TEST(CFWriter, ColorScaleAutoThresholdIsRefused) {
   }
 }
 
+TEST(CFWriter, IconSetAutoThresholdIsRefused) {
+  for (const bool on_floor : {true, false}) {
+    for (const cf::CfvoType auto_type : {cf::CfvoType::AutoMin, cf::CfvoType::AutoMax}) {
+      cf::CFRule r;
+      r.type = cf::RuleType::IconSet;
+      r.priority = 1;
+      cf::IconSetSpec s;
+      s.floor = {cf::CfvoType::Percent, "0", true};
+      s.thresholds = {{cf::CfvoType::Percent, "33", true}, {cf::CfvoType::Percent, "67", true}};
+      (on_floor ? s.floor : s.thresholds[0]).type = auto_type;
+      r.icon_set = std::move(s);
+      cf::ConditionalFormat format;
+      format.sqref = {cf::CFCellRange{{0, 0}, {9, 0}}};
+      format.rules.push_back(std::move(r));
+      Workbook wb = Workbook::create_empty();
+      wb.add_sheet("Sheet1");
+      wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+      auto written = write_ooxml(wb);
+      ASSERT_FALSE(static_cast<bool>(written));
+      EXPECT_EQ(written.error().code, FormulonErrorCode::kInvalidArgument) << written.error().message;
+      EXPECT_EQ(written.error().message,
+                "XLSX icon set threshold must be a number, percent, percentile, minimum, maximum or formula");
+    }
+  }
+}
+
 TEST(CFWriter, ColorScaleThreeStopRoundTrips) {
   cf::ConditionalFormat cf{};
   cf.sqref.push_back({{0, 0}, {9, 0}});

@@ -4,6 +4,7 @@
 
 #include "io/cf_writer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -667,19 +668,24 @@ std::string write_conditional_formattings(const std::vector<cf::ConditionalForma
   return out;
 }
 
-Expected<void, Error> check_color_scale_thresholds_writable(const std::vector<cf::ConditionalFormat>& formats) {
+Expected<void, Error> check_cf_thresholds_writable(const std::vector<cf::ConditionalFormat>& formats) {
+  const auto has_automatic_bound = [](const std::vector<cf::CfValueObject>& thresholds) {
+    return std::any_of(thresholds.begin(), thresholds.end(),
+                       [](const cf::CfValueObject& th) { return cf::is_automatic_bound(th.type); });
+  };
   for (const auto& block : formats) {
     for (const auto& rule : block.rules) {
-      if (!rule.color_scale.has_value()) {
-        continue;
+      if (rule.color_scale.has_value() && has_automatic_bound(rule.color_scale->thresholds)) {
+        return make_error(FormulonErrorCode::kInvalidArgument,
+                          "XLSX colour scale threshold must be a number, percent, percentile, minimum, maximum or "
+                          "formula",
+                          "context=write_ooxml");
       }
-      for (const cf::CfValueObject& th : rule.color_scale->thresholds) {
-        if (cf::is_automatic_bound(th.type)) {
-          return make_error(FormulonErrorCode::kInvalidArgument,
-                            "XLSX colour scale threshold must be a number, percent, percentile, minimum, maximum or "
-                            "formula",
-                            "context=write_ooxml");
-        }
+      if (rule.icon_set.has_value() &&
+          (cf::is_automatic_bound(rule.icon_set->floor.type) || has_automatic_bound(rule.icon_set->thresholds))) {
+        return make_error(FormulonErrorCode::kInvalidArgument,
+                          "XLSX icon set threshold must be a number, percent, percentile, minimum, maximum or formula",
+                          "context=write_ooxml");
       }
     }
   }

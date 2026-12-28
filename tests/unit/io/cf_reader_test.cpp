@@ -689,6 +689,41 @@ TEST(CFReader, IconSetFourIconDropsOnlyFloorCfvo) {
   EXPECT_EQ(r.icon_set->thresholds[2].value, "75");
 }
 
+TEST(CFReader, AutomaticThresholdOutsideADataBarIsKeptAsRead) {
+  pugi::xml_document doc = Load(R"(
+    <worksheet>
+      <conditionalFormatting sqref="A1:A10">
+        <cfRule type="iconSet" priority="1">
+          <iconSet iconSet="3Arrows">
+            <cfvo type="autoMin"/>
+            <cfvo type="percent" val="33"/>
+            <cfvo type="autoMax"/>
+          </iconSet>
+        </cfRule>
+        <cfRule type="colorScale" priority="2">
+          <colorScale>
+            <cfvo type="autoMin"/>
+            <cfvo type="max"/>
+            <color rgb="FFFF0000"/>
+            <color rgb="FF00FF00"/>
+          </colorScale>
+        </cfRule>
+      </conditionalFormatting>
+    </worksheet>)");
+  auto cfs = read_conditional_formats(doc.child("worksheet"));
+  ASSERT_TRUE(cfs);
+  ASSERT_EQ(cfs.value()[0].rules.size(), 2u);
+  const auto& icons = cfs.value()[0].rules[0];
+  ASSERT_TRUE(icons.icon_set.has_value());
+  EXPECT_EQ(icons.icon_set->floor.type, cf::CfvoType::AutoMin);
+  ASSERT_EQ(icons.icon_set->thresholds.size(), 2u);
+  EXPECT_EQ(icons.icon_set->thresholds[1].type, cf::CfvoType::AutoMax);
+  const auto& scale = cfs.value()[0].rules[1];
+  ASSERT_TRUE(scale.color_scale.has_value());
+  ASSERT_EQ(scale.color_scale->thresholds.size(), 2u);
+  EXPECT_EQ(scale.color_scale->thresholds[0].type, cf::CfvoType::AutoMin);
+}
+
 TEST(CFReader, Top10AttributesRoundTrip) {
   pugi::xml_document doc = Load(R"(
     <worksheet>

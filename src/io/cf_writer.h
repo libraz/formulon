@@ -104,9 +104,9 @@ std::string write_conditional_formattings(const std::vector<cf::ConditionalForma
                                           ExcelHost host, const parser::ExternalBookIndexer* indexer = nullptr,
                                           const CfSheetContext& sheet = {});
 
-/// Refuses a colour-scale threshold of type AutoMin or AutoMax in `formats`: Excel does not open a workbook
+/// Refuses a colour-scale or icon-set threshold of type AutoMin or AutoMax in `formats`: Excel repairs a workbook
 /// carrying one, since those types belong to data bars. Checked before any part is written.
-Expected<void, Error> check_color_scale_thresholds_writable(const std::vector<cf::ConditionalFormat>& formats);
+Expected<void, Error> check_cf_thresholds_writable(const std::vector<cf::ConditionalFormat>& formats);
 
 /// Builds the `<x14:conditionalFormatting>` entries that carry the
 /// data-bar settings the legacy `<dataBar>` element cannot express, for

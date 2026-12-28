@@ -457,7 +457,10 @@ Expected<void, Error> EmitCfvo(std::vector<std::uint8_t>& dst, const cf::CfValue
                                const MergeRange& base, const FeatureFormulaWriteContext& ctx) {
   const std::uint32_t itype = kCfvoTypes[static_cast<std::size_t>(v.type)];
   if (itype == 0U) {
-    return refuse_write("XLSB conditional format threshold type has no legacy record form");
+    return refuse_write(
+        in_icon_set ? "XLSB icon set threshold must be a number, percent, percentile, minimum, maximum or formula"
+                    : "XLSB colour scale threshold must be a number, percent, percentile, minimum, maximum or "
+                      "formula");
   }
   double num = 0;
   EncodedFeatureFormula formula;
