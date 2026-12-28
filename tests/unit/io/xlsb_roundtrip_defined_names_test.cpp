@@ -569,6 +569,35 @@ TEST(XlsbDefinedNameAttrs, RecordFieldsSurviveRoundTrip) {
   EXPECT_EQ(loaded.value().workbook.defined_names()[0].extra_attrs, attrs);
 }
 
+// A chKey byte outside ASCII has no one-character shortcutKey spelling: the load drops it and counts it as skipped.
+TEST(XlsbDefinedNameAttrs, NonAsciiShortcutKeyIsCountedAsSkipped) {
+  auto saved = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(" shortcutKey=\"k\""));
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto plain = io::xlsb::read_xlsb(test::span_of(saved.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(plain)) << plain.error().message;
+  std::string bin;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value().bytes), "xl/workbook.bin", &bin));
+  // The BrtName record of Rate: grbit 0, chKey 'k', workbook scope, cch 4, "Rate".
+  const std::string record(
+      "\x00\x00\x00\x00k\xff\xff\xff\xff\x04\x00\x00\x00"
+      "R\x00"
+      "a\x00"
+      "t\x00"
+      "e\x00",
+      21);
+  const std::size_t at = bin.find(record);
+  ASSERT_NE(at, std::string::npos);
+  bin[at + 4U] = '\xE9';
+  const std::vector<std::uint8_t> patched =
+      test::replace_part(test::span_of(saved.value().bytes), "xl/workbook.bin", bin);
+  ASSERT_FALSE(patched.empty());
+  auto loaded = io::xlsb::read_xlsb(test::span_of(patched));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_EQ(loaded.value().skipped_feature_count, plain.value().skipped_feature_count + 1U);
+  ASSERT_EQ(loaded.value().workbook.defined_names().size(), 1U);
+  EXPECT_EQ(loaded.value().workbook.defined_names()[0].extra_attrs, "");
+}
+
 TEST(XlsbDefinedNameAttrs, AttributeWithoutARecordFieldIsCountedAsDeferred) {
   auto saved = io::xlsb::write_xlsb_with_result(BookWithNameAttrs(" description=\"d\""));
   ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;

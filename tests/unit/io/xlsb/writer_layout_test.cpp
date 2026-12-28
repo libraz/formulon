@@ -22,6 +22,7 @@
 #include "passthrough_part.h"
 #include "sheet.h"
 #include "styles.h"
+#include "support/roundtrip_symmetry.h"
 #include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
@@ -683,6 +684,26 @@ TEST(XlsbWriter, RowPhoneticShowSurvivesRoundTrip) {
   EXPECT_TRUE(back[0].show_phonetic);
 }
 
+// A row whose only layout attribute is the phonetic flag is written for its cell and keeps the flag.
+TEST(XlsbWriter, RowWithOnlyThePhoneticFlagKeepsItForItsCell) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  sheet.set_cell_value(2, 0, Value::number(1.0));
+  RowLayout row;
+  row.row = 2;
+  row.show_phonetic = true;
+  sheet.mutable_layout().row_overrides.push_back(row);
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  auto read_or = read_xlsb(SpanOf(bytes_or.value()));
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  const std::vector<RowLayout>& back = read_or.value().workbook.sheet(0).layout().row_overrides;
+  ASSERT_EQ(back.size(), 1U);
+  EXPECT_EQ(back[0].row, 2U);
+  EXPECT_TRUE(back[0].show_phonetic);
+  EXPECT_FALSE(back[0].has_height);
+}
+
 TEST(XlsbWriter, FileSharingIsCountedAsDeferred) {
   Workbook wb = Workbook::create_empty();
   wb.add_sheet("Sheet1");
@@ -711,6 +732,65 @@ TEST(XlsbWriter, ValidationContainerAttributesSurviveRoundTrip) {
   const Sheet& back = loaded.value().workbook.sheet(0);
   EXPECT_EQ(back.validations().size(), 1U);
   EXPECT_EQ(back.validations_extra_attrs(), " disablePrompts=\"1\" xWindow=\"100\" yWindow=\"50\"");
+}
+
+// A BrtBeginDVals header with an undefined flag bit or a set unused field keeps the block as raw records, saved again
+// unchanged, instead of reading it as validations.
+TEST(XlsbWriter, ValidationContainerWithUnknownHeaderFieldsStaysRaw) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  DataValidation validation;
+  validation.ranges.push_back(MergeRange{0U, 4U, 4U, 4U});
+  validation.type = 7;  // custom
+  validation.formula1 = "TRUE";
+  sheet.mutable_validations().push_back(std::move(validation));
+  auto bytes_or = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+  // The BrtBeginDVals payload of sheet 1 in `pkg`, and its offset in the part.
+  const auto header = [](const std::vector<std::uint8_t>& pkg, std::string* bin,
+                         std::size_t* at = nullptr) -> std::string {
+    if (!test::extract_part(test::span_of(pkg), "xl/worksheets/sheet1.bin", bin)) {
+      return {};
+    }
+    ByteSpan cursor{reinterpret_cast<const std::uint8_t*>(bin->data()), bin->size()};
+    while (cursor.size > 0U) {
+      auto rec = read_record(cursor);
+      if (!rec) {
+        break;
+      }
+      if (rec.value().type == 573U) {
+        if (at != nullptr) {
+          *at = static_cast<std::size_t>(rec.value().payload.data - reinterpret_cast<const std::uint8_t*>(bin->data()));
+        }
+        return std::string(reinterpret_cast<const char*>(rec.value().payload.data), rec.value().payload.size);
+      }
+    }
+    return {};
+  };
+  std::string bin;
+  std::size_t at = 0U;
+  const std::string written = header(bytes_or.value(), &bin, &at);
+  ASSERT_GE(written.size(), 18U);
+  // fWnClosed bit 1 (undefined), then the unused u32 after xLeft and yTop.
+  for (const std::size_t offset : {std::size_t{0}, std::size_t{10}}) {
+    SCOPED_TRACE(offset);
+    std::string patched_header = written;
+    patched_header[offset] = static_cast<char>(patched_header[offset] | 0x02);
+    std::string patched_bin = bin;
+    patched_bin.replace(at, written.size(), patched_header);
+    const std::vector<std::uint8_t> patched =
+        test::replace_part(test::span_of(bytes_or.value()), "xl/worksheets/sheet1.bin", patched_bin);
+    ASSERT_FALSE(patched.empty());
+    auto loaded = read_xlsb(SpanOf(patched));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    const Workbook& back = loaded.value().workbook;
+    EXPECT_TRUE(back.sheet(0).validations().empty());
+    EXPECT_TRUE(back.sheet(0).validations_extra_attrs().empty());
+    auto again = write_xlsb(back);
+    ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+    std::string resaved_bin;
+    EXPECT_EQ(header(again.value(), &resaved_bin), patched_header);
+  }
 }
 
 // With every validation in BrtDVal14 records, the attributes ride on the BrtBeginDVals14 header instead.
