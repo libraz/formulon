@@ -551,7 +551,9 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   } else if (arg.kind() == parser::NodeKind::Ref) {
     sheet_qualifier = arg.as_ref().sheet;
     have_ref_shape = true;
-  } else if (arg.kind() == parser::NodeKind::RangeOp && arg.as_range_operand(0).kind() == parser::NodeKind::Ref) {
+  } else if (arg.kind() == parser::NodeKind::RangeOp &&
+             !parser::any_child_node(
+                 arg, [](const parser::AstNode& operand) { return operand.kind() != parser::NodeKind::Ref; })) {
     sheet_qualifier = arg.as_range_operand(0).as_ref().sheet;
     have_ref_shape = true;
   } else if (is_reference_producer(arg) || arg.kind() == parser::NodeKind::RangeOp ||

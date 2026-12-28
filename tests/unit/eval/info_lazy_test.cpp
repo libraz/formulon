@@ -444,6 +444,22 @@ TEST(BuiltinsSheet, QualifiedRefResolvesToTargetSheet) {
   EXPECT_EQ(v.as_number(), 3.0);
 }
 
+// A range whose end is no cell reference is evaluated, so its error is the answer.
+TEST(BuiltinsSheet, RangeWithAFailingEndIsItsError) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  const Value name = EvalWith("=SHEET(A1:NoSuchName)", ctx);
+  ASSERT_TRUE(name.is_error());
+  EXPECT_EQ(name.as_error(), ErrorCode::Name);
+  const Value ref = EvalWith("=SHEET(A1:INDIRECT(\"x!\"))", ctx);
+  ASSERT_TRUE(ref.is_error());
+  EXPECT_EQ(ref.as_error(), ErrorCode::Ref);
+  const Value good = EvalWith("=SHEET(A1:INDEX(B1:B3,2))", ctx);
+  ASSERT_TRUE(good.is_number());
+  EXPECT_EQ(good.as_number(), 1.0);
+}
+
 // A table reference names the table's sheet, whatever sheet the formula is on.
 TEST(BuiltinsSheet, TableReferenceIsTheTablesSheet) {
   Workbook wb = MakeThreeSheetWorkbook();
