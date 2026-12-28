@@ -119,18 +119,6 @@ void AppendVmAttr(std::string& out, std::uint32_t vm) {
   }
 }
 
-// Emits the <c> element for an Error value at `addr`.
-void AppendErrorCellXml(std::string& out, std::string_view addr, ErrorCode code, std::uint32_t xf_index,
-                        bool show_phonetic) {
-  out.append("<c r=\"");
-  out.append(addr);
-  out.append("\"");
-  AppendStyleAttr(out, xf_index, false, show_phonetic);
-  out.append(" t=\"e\"><v>");
-  out.append(display_name(stored_cell_error(code)));
-  out.append("</v></c>");
-}
-
 // Emits the body (the <v> or <is>...</is> child) for a non-formula cell
 // holding `value`. Caller has already pre-screened NaN/Inf and Blank;
 // Array/Ref/Lambda are defensively downgraded to #VALUE! since they
@@ -287,6 +275,14 @@ const SharedRole* SharedRoles::find(std::uint32_t row, std::uint32_t col) const 
 
 namespace {
 
+// The attributes closing a shared `<f>`: `ca="1"` when `calculate_on_open`, then the group's `si`.
+void AppendSharedFormulaAttrs(std::string& out, bool calculate_on_open, std::uint32_t si) {
+  if (calculate_on_open) {
+    emit_xsd_bool_attr(out, "ca", true);
+  }
+  append_xml_attr_uint(out, "si", si);
+}
+
 // Emits the <c> element for `(row, col)` into `out`. Returns true when a
 // cell was written, false when the cell was suppressed (blank literal,
 // phantom of a spill region).
@@ -331,7 +327,10 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
   // Formula cells with non-finite cached values still emit the <f>; only
   // the <v> is downgraded.
   if (!has_formula && cell.cached_value.is_number() && !std::isfinite(cell.cached_value.as_number())) {
-    AppendErrorCellXml(out, addr, ErrorCode::Num, xf, cell.show_phonetic);
+    out.append("<c r=\"");
+    out.append(addr);
+    AppendLiteralCellBody(out, Value::error(ErrorCode::Num), cell.phonetic_runs, cell.phonetic_props,
+                          cell.phonetic_present, shared_strings, xf, cell.show_phonetic, 0U);
     return true;
   }
 
@@ -403,10 +402,7 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
     } else if (shared != nullptr && !shared->master) {
       // A member carries no text: a reader moves the master's to this cell.
       out.append("<f t=\"shared\"");
-      if (calculate_on_open) {
-        emit_xsd_bool_attr(out, "ca", true);
-      }
-      append_xml_attr_uint(out, "si", shared->si);
+      AppendSharedFormulaAttrs(out, calculate_on_open, shared->si);
       out.append("/>");
       AppendFormulaValue(out, shown);
       out.append("</c>");
@@ -415,10 +411,7 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
       out.append("<f t=\"shared\" ref=\"");
       AppendFormulaRef(out, shared->ref.first_row, shared->ref.first_col, shared->ref.last_row, shared->ref.last_col);
       out.push_back('"');
-      if (calculate_on_open) {
-        emit_xsd_bool_attr(out, "ca", true);
-      }
-      append_xml_attr_uint(out, "si", shared->si);
+      AppendSharedFormulaAttrs(out, calculate_on_open, shared->si);
       out.push_back('>');
     } else {
       out.append(calculate_on_open ? "<f ca=\"1\">" : "<f>");
