@@ -1588,7 +1588,11 @@ def _pack_pivot_worksheet_source(
     """
     _require_record(source, (PivotWorksheetSourceInput, PivotWorksheetSource), "source", "PivotWorksheetSourceInput")
     given = getattr(source, "sheet", None)
-    given_name = None if given is None else (given if isinstance(given, str) else workbook.sheet(given).name)
+    given_name = (
+        None
+        if given is None
+        else (given if isinstance(given, str) else workbook._resolve_sheet(given, "source.sheet").name)
+    )
     value = source.range
     ref: Optional[str] = None
     sheet_name = given_name
@@ -2555,39 +2559,43 @@ class Workbook(_NoCopy):
             ws = wb.sheet("Sheet1")
             ws.set_text("A1", "Total")
         """
+        return self._resolve_sheet(key, "key")
+
+    def _resolve_sheet(self, ref: SheetRef, label: str) -> Sheet:
+        """The handle :meth:`sheet` returns for ``ref``; ``label`` is the argument path the refusals name."""
         from ._sheet import Sheet
 
         self._require()
-        if isinstance(key, Sheet):
-            if key._workbook is not self:
+        if isinstance(ref, Sheet):
+            if ref._workbook is not self:
                 raise FormulonError(
-                    StatusCode.INVALID_ARGUMENT, _argument_message("key", "must be a Sheet of this workbook"), ""
+                    StatusCode.INVALID_ARGUMENT, _argument_message(label, "must be a Sheet of this workbook"), ""
                 )
-            key._index()
-            return key
-        if isinstance(key, str):
-            index = self._find_sheet(key, path="key")
+            ref._index()
+            return ref
+        if isinstance(ref, str):
+            index = self._find_sheet(ref, path=label)
             if index is None:
                 raise FormulonError(
                     StatusCode.NOT_FOUND,
-                    _argument_message("key", "names no sheet"),
+                    _argument_message(label, "names no sheet"),
                     "",
                 )
             return self._sheet_handles()[index]
-        if isinstance(key, bool):
-            raise TypeError(_argument_message("key", "must be a str, an int or a Sheet"))
+        if isinstance(ref, bool):
+            raise TypeError(_argument_message(label, "must be a str, an int or a Sheet"))
         try:
-            index = operator.index(key)
+            index = operator.index(ref)
         except TypeError:
-            raise TypeError(_argument_message("key", "must be a str, an int or a Sheet")) from None
-        index = _uint(index, "sheet_index", bits=64, role="sheet")
+            raise TypeError(_argument_message(label, "must be a str, an int or a Sheet")) from None
+        index = _uint(index, label, bits=64, role="sheet")
         handles = self._sheet_handles()
         count = len(handles)
         if index >= count:
             raise FormulonError(
                 StatusCode.SHEET_INDEX_OUT_OF_RANGE,
-                _argument_message(f"key {index}", _past_count(count, "sheet")),
-                f"sheet_index={index} sheet_count={count}",
+                _argument_message(f"{label} {index}", _past_count(count, "sheet")),
+                f"{label}={index} sheet_count={count}",
             )
         return handles[index]
 
@@ -2651,7 +2659,7 @@ class Workbook(_NoCopy):
         Raises:
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when ``sheet`` is hidden.
         """
-        index = self.sheet(sheet).index
+        index = self._resolve_sheet(sheet, "sheet").index
         h = self._require()
         _check(LIB.fm_workbook_set_active_sheet(h, _uint(index, "sheet_index", role="sheet")))
 
@@ -2666,7 +2674,7 @@ class Workbook(_NoCopy):
             and int(insert_before) == count
         ):
             return count
-        return self.sheet(insert_before).index
+        return self._resolve_sheet(insert_before, "insert_before").index
 
     def add_sheet(self, name: Optional[str] = None, *, insert_before: Optional[SheetRef] = None) -> Sheet:
         """Add a new sheet and return its handle.
@@ -3180,7 +3188,7 @@ class Workbook(_NoCopy):
             Also raised if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
-        source_index = self.sheet(source).index
+        source_index = self._resolve_sheet(source, "source").index
         h = self._require()
         handles = self._sheet_handles()
         before = self._insert_before_position(insert_before, len(handles))
@@ -3208,7 +3216,7 @@ class Workbook(_NoCopy):
             Also raised if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
         """
-        removed = self.sheet(sheet)
+        removed = self._resolve_sheet(sheet, "sheet")
         index = removed.index
         h = self._require()
         handles = self._sheet_handles()
@@ -3310,7 +3318,9 @@ class Workbook(_NoCopy):
     def _pack_defined_name(self, scope: "_ArgScope", defined_name: Union[DefinedNameInput, DefinedName]) -> int:
         """Pack ``defined_name`` into an ``fm_defined_name_t`` owned by ``scope``."""
         _require_record(defined_name, (DefinedNameInput, DefinedName), "defined_name", "DefinedNameInput")
-        local_sheet_id = _local_sheet_id(None if defined_name.scope is None else self.sheet(defined_name.scope).index)
+        local_sheet_id = _local_sheet_id(
+            None if defined_name.scope is None else self._resolve_sheet(defined_name.scope, "defined_name.scope").index
+        )
         ptr = scope.struct(S.DEFINED_NAME)
         S.DEFINED_NAME.pack(
             LIB,
@@ -3354,7 +3364,7 @@ class Workbook(_NoCopy):
         Raises:
           IndexOutOfRangeError: when ``scope`` is a sheet index past the sheet count.
         """
-        sheet = None if scope is None else self.sheet(scope).index
+        sheet = None if scope is None else self._resolve_sheet(scope, "scope").index
         h = self._require()
         with _ArgScope() as scope:
             name_ptr = scope.cstr(name, path="name")
@@ -3382,7 +3392,7 @@ class Workbook(_NoCopy):
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
-        sheet = None if scope is None else self.sheet(scope).index
+        sheet = None if scope is None else self._resolve_sheet(scope, "scope").index
         h = self._require()
         with _ArgScope() as scope:
             name_ptr = scope.cstr(name, path="name")

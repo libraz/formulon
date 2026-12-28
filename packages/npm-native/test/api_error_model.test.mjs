@@ -235,6 +235,30 @@ test('an error context names a member as the message does', async () => {
       () => ws.updateCellFormat('A1', { numberFormat: '' }),
       (e) => e.context === 'patch.numberFormat=',
     );
+    assert.throws(
+      () => ws.pivot(-1),
+      (e) => e.context === 'pivot=-1',
+    );
+    assert.throws(
+      () => wb.sheet(-1),
+      (e) => e.context === 'key=-1',
+    );
+    assert.throws(
+      () => wb.sheet(5),
+      (e) => e.context === 'key=5 sheet_count=1',
+    );
+    assert.throws(
+      () => wb.removeSheet(5),
+      (e) => e.context === 'sheet=5 sheet_count=1',
+    );
+    assert.throws(
+      () => wb.pivotCache(99),
+      (e) => e.context === 'cacheId=99',
+    );
+    assert.throws(
+      () => ws.drawing(99),
+      (e) => e.context === 'objectId=99',
+    );
   });
 });
 

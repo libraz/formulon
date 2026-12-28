@@ -4928,7 +4928,7 @@ class Sheet(_NoCopy):
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,
                 _argument_message(where, f"is not a {cls.__name__}"),
-                "",
+                f"{where}={drawing.object_id}",
             )
         return drawing
 
@@ -7894,7 +7894,7 @@ class Sheet(_NoCopy):
           IndexOutOfRangeError: when the index is past the last pivot.
           InvalidArgumentError: when ``pivot`` is a :class:`Pivot` of another sheet.
         """
-        pivot_index = _uint(self._pivot_index(pivot), "pivot_index", role="position")
+        pivot_index = _uint(self._pivot_index(pivot), "pivot", role="position")
         count = self._pivot_count()
         if pivot_index >= count:
             raise FormulonError(
@@ -8005,9 +8005,7 @@ class Sheet(_NoCopy):
           IndexOutOfRangeError: when the index is past the last table.
           InvalidArgumentError: when ``table`` is a :class:`Table` of another sheet.
         """
-        return self._workbook._table_handle(
-            self._index(), _uint(self._table_index(table), "table_index", role="position")
-        )
+        return self._workbook._table_handle(self._index(), _uint(self._table_index(table), "table", role="position"))
 
     def add_table(self, input: TableInput) -> Table:
         """Create the worksheet table ``input`` describes on this sheet and return its handle.

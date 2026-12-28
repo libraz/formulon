@@ -175,6 +175,12 @@ test('an error context names a member as the message does', () => {
     assert.equal(thrown(() => ws.table(3)).context, 'table=3 count=0');
     assert.equal(thrown(() => ws.pivot(3)).context, 'pivot=3 count=0');
     assert.equal(thrown(() => ws.updateCellFormat('A1', { numberFormat: '' })).context, 'patch.numberFormat=');
+    assert.equal(thrown(() => ws.pivot(-1)).context, 'pivot=-1');
+    assert.equal(thrown(() => wb.sheet(-1)).context, 'key=-1');
+    assert.equal(thrown(() => wb.sheet(5)).context, 'key=5 sheet_count=1');
+    assert.equal(thrown(() => wb.removeSheet(5)).context, 'sheet=5 sheet_count=1');
+    assert.equal(thrown(() => wb.pivotCache(99)).context, 'cacheId=99');
+    assert.equal(thrown(() => ws.drawing(99)).context, 'objectId=99');
   });
 });
 

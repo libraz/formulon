@@ -30,7 +30,7 @@ def _grid_coordinate(value: int, name: str, last: int) -> int:
         raise FormulonError(
             StatusCode.INVALID_ARGUMENT,
             _argument_message(f"{name} {value}", "is outside the grid"),
-            f"coordinate={value}",
+            f"{name}={value}",
         )
     return value
 

@@ -70,7 +70,7 @@ class ExceptionClassTests(unittest.TestCase):
             with self.assertRaises(IndexOutOfRangeError) as cm:
                 wb.sheet(5).name
             self.assertEqual(cm.exception.code, StatusCode.SHEET_INDEX_OUT_OF_RANGE)
-            self.assertEqual(cm.exception.context, "sheet_index=5 sheet_count=1")
+            self.assertEqual(cm.exception.context, "key=5 sheet_count=1")
             self.assertEqual(str(cm.exception), f"[SHEET_INDEX_OUT_OF_RANGE] {cm.exception.message}")
             self.assertNotIn("sheet_count", str(cm.exception))
 

@@ -205,9 +205,11 @@ _CLEARABLE_DISPLAY_NAMES = ("blanks_as", "plot_visible_only", "na_as_blank", "st
 _CLEARABLE_SERIES_NAMES = ("name", "categories", "x", "fill", "line", "marker", "labels")
 
 
-def _removed() -> FormulonError:
-    """The error a handle raises when the engine no longer has its object."""
-    return FormulonError(StatusCode.NOT_FOUND, _call_message("the drawing object has no such part"), "")
+def _removed(object_id: int) -> FormulonError:
+    """The error a handle raises when the engine no longer has its object ``object_id``."""
+    return FormulonError(
+        StatusCode.NOT_FOUND, _call_message("the drawing object has no such part"), f"object_id={object_id}"
+    )
 
 
 def _raw_kind(sheet: Sheet, object_id: int) -> Optional[int]:
@@ -249,7 +251,9 @@ def _drawing_for(sheet: Sheet, object_id: int) -> Drawing:
     """
     raw = _raw_kind(sheet, object_id)
     if raw is None:
-        raise FormulonError(StatusCode.NOT_FOUND, _call_message("the sheet's drawing has no such object"), "")
+        raise FormulonError(
+            StatusCode.NOT_FOUND, _call_message("the sheet's drawing has no such object"), f"object_id={object_id}"
+        )
     handles: Dict[int, Drawing] = sheet._drawings
     handle = handles.get(object_id)
     if handle is None:
@@ -398,7 +402,7 @@ class Drawing(_NoCopy):
             path="object_id",
         )
         if found is None:
-            raise _removed()
+            raise _removed(object_id)
         return cast("DrawingProperties", found)
 
     def update(
@@ -506,7 +510,11 @@ class Picture(_Snapshotable):
             info = scope.struct(S.IMAGE_INFO)
             _check(LIB.fm_sheet_get_picture(h, sheet, object_id, present, bytes_ptr, len_ptr, info))
             if not LIB.read_u32(present):
-                raise FormulonError(StatusCode.NOT_FOUND, _call_message("the drawing object has no such part"), "")
+                raise FormulonError(
+                    StatusCode.NOT_FOUND,
+                    _call_message("the drawing object has no such part"),
+                    f"object_id={object_id}",
+                )
             d = S.IMAGE_INFO.unpack(LIB, info)
             image_format = _enum(ImageFormat, d["format"])
             media = LIB.read_bytes(LIB.read_u32(bytes_ptr), LIB.read_u32(len_ptr))
@@ -514,7 +522,11 @@ class Picture(_Snapshotable):
             transform = scope.struct(S.PICTURE_INFO)
             _check(LIB.fm_sheet_get_picture_info(h, sheet, object_id, transform_present, transform))
             if not LIB.read_u32(transform_present):
-                raise FormulonError(StatusCode.NOT_FOUND, _call_message("the drawing object has no such part"), "")
+                raise FormulonError(
+                    StatusCode.NOT_FOUND,
+                    _call_message("the drawing object has no such part"),
+                    f"object_id={object_id}",
+                )
             t = S.PICTURE_INFO.unpack(LIB, transform)
             return PictureProperties(
                 format=image_format,
@@ -582,7 +594,7 @@ class Chart(_Snapshotable):
             out = scope.out_ptr()
             _check(LIB.fm_sheet_get_chart(h, sheet, object_id, present, out))
             if not LIB.read_u32(present):
-                raise _removed()
+                raise _removed(object_id)
             chart = LIB.read_u32(out)
         try:
             return cast("ChartProperties", _read_chart(chart, self._sheet._workbook, sheet))
@@ -601,7 +613,7 @@ class Chart(_Snapshotable):
             out = scope.out_ptr()
             _check(LIB.fm_sheet_get_chart_data(h, sheet, object_id, present, out))
             if LIB.read_i32(present) == 0:
-                raise _removed()
+                raise _removed(object_id)
             data = LIB.read_u32(out)
         try:
             return _read_chart_data(data)
@@ -645,7 +657,7 @@ class Chart(_Snapshotable):
             out = scope.out_ptr()
             _check(LIB.fm_sheet_get_chart_preview(h, sheet, object_id, ptr, present, out))
             if LIB.read_i32(present) == 0:
-                raise _removed()
+                raise _removed(object_id)
             data = LIB.read_u32(out)
         try:
             return _read_chart_data(data)
@@ -1107,7 +1119,7 @@ class Shape(_Snapshotable):
             LIB.fm_sheet_get_shape, (sheet, object_id), S.SHAPE, _shape_from, path="object_id"
         )
         if found is None:
-            raise _removed()
+            raise _removed(object_id)
         return cast("ShapeProperties", found)
 
     def get_effective_style(self) -> Optional[ShapeEffectiveStyle]:
@@ -1224,7 +1236,7 @@ class Slicer(_ZOrdered):
             LIB.fm_sheet_get_slicer, (sheet, object_id), S.SLICER, _slicer_from, path="object_id"
         )
         if found is None:
-            raise _removed()
+            raise _removed(object_id)
         return cast("SlicerProperties", found)
 
     def update(

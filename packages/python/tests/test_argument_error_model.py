@@ -138,6 +138,22 @@ class ErrorContextTests(unittest.TestCase):
             wb.sheet(0).update_cell_format("A1", number_format="")
         self.assertEqual(caught.exception.context, "number_format=")
 
+    def test_a_lookup_is_keyed_by_the_argument(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            cases = (
+                (lambda: ws.pivot(-1), "pivot=-1"),
+                (lambda: wb.sheet(-1), "key=-1"),
+                (lambda: wb.sheet(5), "key=5 sheet_count=1"),
+                (lambda: wb.remove_sheet(5), "sheet=5 sheet_count=1"),
+                (lambda: wb.pivot_cache(99), "cache_id=99"),
+                (lambda: ws.drawing(99), "object_id=99"),
+            )
+            for call, expected in cases:
+                with self.subTest(expected=expected), self.assertRaises(FormulonError) as caught:
+                    call()
+                self.assertEqual(caught.exception.context, expected)
+
 
 class SheetReferenceTests(unittest.TestCase):
     def test_negative_sheet_index_is_a_sheet_index_failure(self) -> None:

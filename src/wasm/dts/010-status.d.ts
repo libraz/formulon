@@ -273,7 +273,7 @@ export class FormulonError extends Error {
   readonly name: 'FormulonError';
   /** The status code of the failure. */
   readonly code: StatusCode;
-  /** Structured detail as space-separated `key=value` pairs (`sheet_index=5 sheet_count=1`); empty when there is none.
+  /** Structured detail as space-separated `key=value` pairs (`key=5 sheet_count=1`); empty when there is none.
    *  `edit=applied` means the edit took effect and the calculation that followed failed. */
   readonly context: string;
   /** Where the formula failed to parse; `undefined` for a failure that is not a formula syntax error. */

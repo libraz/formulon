@@ -807,7 +807,8 @@ export class ExcelError {
  * `InvalidArgument` `FormulonError`; `-0` is 0.
  */
 function checkedPictureId(where, path, id) {
-  return requireIndex(id, path === '' ? where : `${where} ${path}`, 'quantity') + 0;
+  const label = path === '' ? where : `${where}${where.includes(' ') ? '.' : ' '}${path}`;
+  return requireIndex(id, label, 'quantity') + 0;
 }
 
 /**
@@ -5515,6 +5516,9 @@ function argLabel(where, position, ...fields) {
   return `${where} ${argumentPath(where, position, ...fields)}`;
 }
 
+/** The argument path of `label` (`<Class.method> <path>`, `<Class> <path>`), the key a context names it by. */
+const labelPath = (label) => label.replace(/^[A-Z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)? /, '');
+
 /** `is out of range (<count> <noun>)`, the noun plural unless `count` is 1: the wording every binding uses. */
 function pastCount(count, noun) {
   return `is out of range (${count} ${count === 1 ? noun : `${noun}s`})`;
@@ -5826,22 +5830,34 @@ function requireIndex(value, label, role) {
         throw new FormulonError(
           StatusCode.SheetIndexOutOfRange,
           `${label} ${value} is out of range`,
-          `sheet_index=${value}`,
+          `${labelPath(label)}=${value}`,
         );
       case 'position':
-        throw new FormulonError(StatusCode.IndexOutOfRange, `${label} ${value} is out of range`, `index=${value}`);
+        throw new FormulonError(
+          StatusCode.IndexOutOfRange,
+          `${label} ${value} is out of range`,
+          `${labelPath(label)}=${value}`,
+        );
       case 'coordinate':
         throw new FormulonError(
           StatusCode.InvalidArgument,
           `${label} ${value} is outside the grid`,
-          `coordinate=${value}`,
+          `${labelPath(label)}=${value}`,
         );
       default:
-        throw new FormulonError(StatusCode.InvalidArgument, `${label} must not be negative`, `value=${value}`);
+        throw new FormulonError(
+          StatusCode.InvalidArgument,
+          `${label} must not be negative`,
+          `${labelPath(label)}=${value}`,
+        );
     }
   }
   if (role === 'coordinate' && value >= 0x80000000) {
-    throw new FormulonError(StatusCode.InvalidArgument, `${label} ${value} is outside the grid`, `coordinate=${value}`);
+    throw new FormulonError(
+      StatusCode.InvalidArgument,
+      `${label} ${value} is outside the grid`,
+      `${labelPath(label)}=${value}`,
+    );
   }
   return value;
 }
@@ -5850,7 +5866,11 @@ function requireIndex(value, label, role) {
 function requireGridIndex(value, extent, label) {
   requireIndex(value, label, 'coordinate');
   if (value >= extent) {
-    throw new FormulonError(StatusCode.InvalidArgument, `${label} ${value} is outside the grid`, `coordinate=${value}`);
+    throw new FormulonError(
+      StatusCode.InvalidArgument,
+      `${label} ${value} is outside the grid`,
+      `${labelPath(label)}=${value}`,
+    );
   }
   return value;
 }
@@ -5862,7 +5882,7 @@ function requireOrdinal(value, label, members, typeName) {
     throw new FormulonError(
       StatusCode.InvalidArgument,
       argumentMessage(label, '', `is not a ${typeName}`),
-      `value=${value}`,
+      `${labelPath(label)}=${value}`,
     );
   }
   return value;
@@ -6553,7 +6573,7 @@ function checkCellValue(value, label) {
     throw new TypeError(`${label} must be a cell value`);
   }
   if (!Number.isFinite(number)) {
-    throw new FormulonError(StatusCode.InvalidArgument, `${label} must be finite`, `value=${number}`);
+    throw new FormulonError(StatusCode.InvalidArgument, `${label} must be finite`, `${labelPath(label)}=${number}`);
   }
 }
 
@@ -7353,14 +7373,19 @@ const COLOR_TEXT = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const INT32_MAX = 0x7fffffff;
 
 function outOfRange(label, value) {
-  return new FormulonError(StatusCode.InvalidArgument, `${label} is out of range`, `value=${value}`);
+  return new FormulonError(StatusCode.InvalidArgument, `${label} is out of range`, `${labelPath(label)}=${value}`);
 }
 
 // A non-negative integer: a fraction or NaN is a RangeError, a negative number `InvalidArgument`.
 function formatCount(value, label) {
   requireNumber(value, label);
   if (!Number.isInteger(value)) throw new RangeError(`${label} must be an integer`);
-  if (value < 0) throw new FormulonError(StatusCode.InvalidArgument, `${label} must not be negative`, `value=${value}`);
+  if (value < 0)
+    throw new FormulonError(
+      StatusCode.InvalidArgument,
+      `${label} must not be negative`,
+      `${labelPath(label)}=${value}`,
+    );
   return value;
 }
 
@@ -8924,10 +8949,10 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     }
 
     // The `DrawingProperties` of `objectId`; `NotFound` when the sheet's drawing has no such object.
-    #drawingRecord(raw, sheet, objectId) {
+    #drawingRecord(raw, sheet, objectId, key = 'object_id') {
       const record = raw.getDrawingObject(sheet, objectId);
       if (record === null) {
-        throw new FormulonError(StatusCode.NotFound, "the sheet's drawing has no such object", `object_id=${objectId}`);
+        throw new FormulonError(StatusCode.NotFound, "the sheet's drawing has no such object", `${key}=${objectId}`);
       }
       return record;
     }
@@ -8936,7 +8961,8 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const id = this.#drawingId(ref, argLabel(`Sheet.${method}`, 0));
       const raw = rawOf(this.#workbook);
       const sheet = this.#current();
-      return this.#drawingFor(raw, sheet, id, this.#drawingRecord(raw, sheet, id));
+      const key = argumentPath(`Sheet.${method}`, 0);
+      return this.#drawingFor(raw, sheet, id, this.#drawingRecord(raw, sheet, id, key));
     }
 
     #typedDrawing(ref, cls, method) {
@@ -8945,7 +8971,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
           `${argLabel(`Sheet.${method}`, 0)} is not a ${cls.name}`,
-          `object_id=${drawing.objectId}`,
+          `${argumentPath(`Sheet.${method}`, 0)}=${drawing.objectId}`,
         );
       }
       return drawing;
@@ -9797,7 +9823,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
           throw new FormulonError(
             StatusCode.SheetIndexOutOfRange,
             `${where} ${ref} ${pastCount(this.#sheets.length, 'sheet')}`,
-            `sheet_index=${ref}`,
+            `${path}=${ref} sheet_count=${this.#sheets.length}`,
           );
         }
         return ref;
@@ -9982,7 +10008,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         throw new FormulonError(
           StatusCode.NotFound,
           `${argLabel('Workbook.pivotCache', 0)} names no pivot cache`,
-          `cache_id=${id}`,
+          `${argumentPath('Workbook.pivotCache', 0)}=${id}`,
         );
       }
       return this.#cacheHandle(id);
@@ -10887,7 +10913,7 @@ function installForwarders(proto, owner, entries, Raw, call) {
               throw new FormulonError(
                 StatusCode.InvalidArgument,
                 `${argLabel(where, position)} must not be negative; pass null for none`,
-                `value=${value}`,
+                `${argumentPath(where, position)}=${value}`,
               );
             }
             return adaptRead(call(this, rawName, adaptArgs(args)));

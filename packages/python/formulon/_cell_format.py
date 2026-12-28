@@ -96,7 +96,7 @@ _INT32_MAX = 0x7FFFFFFF
 
 
 def _out_of_range(label: str, value: Any) -> FormulonError:
-    return FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(label, "is out of range"), f"value={value}")
+    return FormulonError(StatusCode.INVALID_ARGUMENT, _argument_message(label, "is out of range"), f"{label}={value}")
 
 
 def _format_count(value: Any, label: str) -> int:
@@ -107,7 +107,7 @@ def _format_count(value: Any, label: str) -> int:
         raise TypeError(_argument_message(label, "must be an integer"))
     if value < 0:
         raise FormulonError(
-            StatusCode.INVALID_ARGUMENT, _argument_message(label, "must not be negative"), f"value={value}"
+            StatusCode.INVALID_ARGUMENT, _argument_message(label, "must not be negative"), f"{label}={value}"
         )
     return int(value)
 
