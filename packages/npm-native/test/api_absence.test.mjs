@@ -285,6 +285,22 @@ test('page setup has no orientationStated key and a stated orientation reads bac
   });
 });
 
+test('an unstated paper reads the locale paper and a read page setup written back stays unstated', async () => {
+  const f = await getModule();
+  const wb = f.Workbook.createForProfile('mac-365-ja_JP');
+  try {
+    const ws = wb.sheet(0);
+    const before = ws.getPageSetup();
+    assert.equal(before.paperSize, 9);
+    assert.equal(before.paperSizeStated, false);
+    ws.updatePageSetup(before);
+    assert.equal(ws.ooxml.getPageSetupXml(), null);
+    assert.deepEqual(ws.getPageSetup(), before);
+  } finally {
+    wb.dispose();
+  }
+});
+
 test('phonetic properties report stated and carry no present key', async () => {
   await withWorkbook((wb) => {
     const ws = wb.sheet(0);
