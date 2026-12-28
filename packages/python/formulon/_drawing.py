@@ -1019,13 +1019,15 @@ class Chart(_Snapshotable):
     def set_filter(self, filter: ChartFilter) -> None:
         """Replace the chart filter: the series (by ``c:idx``) and category positions ``filter`` lists are hidden.
 
-        The :class:`ChartFilter` :meth:`get_properties` returns passes back as is.
+        The :class:`ChartFilter` :meth:`get_properties` returns passes back as is; a ``None`` list hides nothing.
 
         Raises:
           TypeError: when ``filter`` is not a :class:`ChartFilter`.
         """
         if not isinstance(filter, ChartFilter):
             raise TypeError(_argument_message("filter", "must be a ChartFilter"))
+        hidden_series = [] if filter.hidden_series is None else filter.hidden_series
+        hidden_categories = [] if filter.hidden_categories is None else filter.hidden_categories
         h, sheet, object_id = self._at()
         with _ArgScope() as scope:
             _check(
@@ -1033,10 +1035,10 @@ class Chart(_Snapshotable):
                     h,
                     sheet,
                     object_id,
-                    _id_array(filter.hidden_series, "filter.hidden_series", scope),
-                    _uint(len(filter.hidden_series), "hidden_series_count"),
-                    _id_array(filter.hidden_categories, "filter.hidden_categories", scope),
-                    _uint(len(filter.hidden_categories), "hidden_category_count"),
+                    _id_array(hidden_series, "filter.hidden_series", scope),
+                    _uint(len(hidden_series), "hidden_series_count"),
+                    _id_array(hidden_categories, "filter.hidden_categories", scope),
+                    _uint(len(hidden_categories), "hidden_category_count"),
                 )
             )
 

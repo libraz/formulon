@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from formulon import (
     ChartBarDirection,
+    ChartFilter,
     ChartInput,
     ChartPlotType,
     IndexOutOfRangeError,
@@ -77,6 +78,17 @@ class ChartTypeTests(unittest.TestCase):
             for expected, call in rows:
                 with self.subTest(expected=expected):
                     self.assertEqual(_raised(TypeError, call), expected)
+
+
+class ChartFilterTests(unittest.TestCase):
+    def test_a_none_list_hides_nothing(self) -> None:
+        with Workbook.create_default() as wb:
+            chart = _chart(wb)
+            chart.set_filter(ChartFilter(hidden_series=[1], hidden_categories=[2]))
+            chart.set_filter(ChartFilter(hidden_series=None, hidden_categories=[0]))  # type: ignore[arg-type]
+            self.assertEqual(chart.get_properties().filter, ChartFilter(hidden_series=[], hidden_categories=[0]))
+            chart.set_filter(ChartFilter(hidden_series=[1], hidden_categories=None))  # type: ignore[arg-type]
+            self.assertEqual(chart.get_properties().filter, ChartFilter(hidden_series=[1], hidden_categories=[]))
 
 
 class CfFormulaAnchorTests(unittest.TestCase):
