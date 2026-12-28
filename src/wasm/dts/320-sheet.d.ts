@@ -237,11 +237,11 @@ export interface Sheet {
    *  and a violation writes nothing. The write is atomic: a cell the engine refuses (inside an array formula or a
    *  data table) or a formula that does not parse leaves the sheet unchanged, and the error's `context` names that
    *  cell's `row=` / `col=`. A formula naming a column its table lacks is refused (Excel does not store such a
-   *  formula). An empty `values` or empty rows write nothing. `getTypedValues` reads a block back
-   *  so that it stores unchanged, except that a subnormal number is stored as 0. A block that meets the column right
-   *  of a table within its rows, or the row directly below it within its columns, grows the table to the block's
-   *  last column, to its last row or to both as `setValue` does, when the grown range holds the whole block; any
-   *  other block leaves the table as it is.
+   *  formula). An empty `values` or empty rows write nothing, but `row` and `col` must lie in the grid.
+   *  `getTypedValues` reads a block back so that it stores unchanged, except that a subnormal number is stored as 0.
+   *  A block that meets the column right of a table within its rows, or the row directly below it within its
+   *  columns, grows the table to the block's last column, to its last row or to both as `setValue` does, when the
+   *  grown range holds the whole block; any other block leaves the table as it is.
    *
    *  A nonempty `values` requires a worksheet, and its cells are written as one edit. In an automatic mode nothing
    *  calculates until the last cell is written; then a workbook with circular-reference state calculates once. In

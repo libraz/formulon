@@ -23,8 +23,8 @@ from ._style_records import EffectiveBorders, EffectiveProtection, EffectiveStyl
 
 
 def _grid_coordinate(value: int, name: str, last: int) -> int:
-    """``value`` as a ``"coordinate"`` (:func:`_uint`) no greater than ``last``, for a read answered without an engine
-    call."""
+    """``value`` as a ``"coordinate"`` (:func:`_uint`) no greater than ``last``, for an argument checked before any
+    engine call."""
     value = _uint(value, name, role="coordinate")
     if value > last:
         raise FormulonError(

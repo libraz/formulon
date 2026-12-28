@@ -227,6 +227,43 @@ class HostFunctionResultTests(unittest.TestCase):
             self.assertEqual(set(messages), {"host function callback result[0][1] must be a cell value"})
 
 
+class SetValuesOriginTests(unittest.TestCase):
+    def test_an_origin_outside_the_grid_is_refused_for_an_empty_grid_too(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            for values in ([], [[]], [[1]]):
+                with self.subTest(values=values):
+                    self.assertEqual(
+                        _raised(InvalidArgumentError, lambda values=values: ws.set_values(-1, 0, values)),
+                        "Sheet.set_values row -1 is outside the grid",
+                    )
+                    self.assertEqual(
+                        _raised(InvalidArgumentError, lambda values=values: ws.set_values(0, 2**31, values)),
+                        f"Sheet.set_values col {2**31} is outside the grid",
+                    )
+                    self.assertEqual(
+                        _raised(InvalidArgumentError, lambda values=values: ws.set_values(1048576, 0, values)),
+                        "Sheet.set_values row 1048576 is outside the grid",
+                    )
+                    self.assertEqual(
+                        _raised(InvalidArgumentError, lambda values=values: ws.set_values(0, 16384, values)),
+                        "Sheet.set_values col 16384 is outside the grid",
+                    )
+            self.assertEqual(
+                _raised(InvalidArgumentError, lambda: ws.set_values(1048575, 0, [[1], [2]])),
+                "Sheet.set_values values reaches past the last row or column",
+            )
+            ws.set_values(1048575, 16383, [])
+            self.assertEqual(
+                _raised(InvalidArgumentError, lambda: ws.set_values(-1, 0, 5)),  # type: ignore[call-overload]
+                "Sheet.set_values row -1 is outside the grid",
+            )
+            self.assertEqual(
+                _raised(TypeError, lambda: ws.set_values(0.5, 0, [])),  # type: ignore[call-overload]
+                "Sheet.set_values row must be an integer",
+            )
+
+
 class CfFormulaAnchorTests(unittest.TestCase):
     def test_the_a1_anchor_is_named_anchor(self) -> None:
         with Workbook.create_default() as wb:

@@ -285,6 +285,26 @@ test('each remapRangeXfs entry is checked as the setRangeXfIndex XF index is', a
   });
 });
 
+test('the setValues origin is a grid coordinate as the setValue one is, also with no values', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    const outside = f.StatusCode.InvalidArgument;
+    failsWith(() => ws.setValue(-1, 0, 1), outside, 'Sheet.setValue row -1 is outside the grid');
+    failsWith(() => ws.setValues(-1, 0, [[1]]), outside, 'Sheet.setValues row -1 is outside the grid');
+    failsWith(() => ws.setValues(0, -1, []), outside, 'Sheet.setValues col -1 is outside the grid');
+    failsWith(() => ws.setValues(2 ** 31, 0, [[1]]), outside, 'Sheet.setValues row 2147483648 is outside the grid');
+    assert.equal(thrownBy(() => ws.setValues(0, -1, [])).context, 'col=-1');
+    refusesWith(() => ws.setValues(0.5, 0, []), RangeError, 'Sheet.setValues row must be an integer');
+    failsWith(() => ws.setValues(1048576, 0, []), outside, 'Sheet.setValues row 1048576 is outside the grid');
+    failsWith(() => ws.setValues(0, 16384, [[1]]), outside, 'Sheet.setValues col 16384 is outside the grid');
+    failsWith(
+      () => ws.setValues(1048575, 0, [[1], [2]]),
+      outside,
+      'Sheet.setValues values reaches past the last row or column',
+    );
+  });
+});
+
 test('a setFieldSubtotalFunctions element refusal names aggregations', async () => {
   await withWorkbook((wb, f) => {
     const { pivot } = makeHandles(f, wb);

@@ -2452,7 +2452,9 @@ class Sheet(_NoCopy):
             rejects by type.
           ValueError: for an integer too large to convert to a float.
           InvalidArgumentError: for rows of unequal length, a NaN or infinite
-            number, or a grid reaching past the last row or column.
+            number, a grid reaching past the last row or column, or an origin
+            ``row`` or ``col`` that is negative or past the last row or column
+            (an empty grid included).
           FormulaSyntaxError: for a formula that does not parse.
           FormulonError: for a calculation failure at the end of the edit,
             or with ``StatusCode.GRAPH_RECALC_REENTRANT`` from a calculation callback.
@@ -2462,6 +2464,8 @@ class Sheet(_NoCopy):
             ws.set_values("A1", [["Item", "Qty"], ["Apple", 3]])
         """
         row, col, values = self._cell_args("set_values", args, kwargs, ("values",))
+        row = _grid_coordinate(row, "row", _LAST_ROW)
+        col = _grid_coordinate(col, "col", _LAST_COL)
         if not _is_array(values):
             raise TypeError(_argument_message("values", "must be an array"))
         width = None
@@ -2481,8 +2485,6 @@ class Sheet(_NoCopy):
         width = width or 0
         if width == 0:
             return
-        row = _uint(row, "row", role="coordinate")
-        col = _uint(col, "col", role="coordinate")
         if row + len(grid) - 1 > _LAST_ROW or col + width - 1 > _LAST_COL:
             raise FormulonError(
                 StatusCode.INVALID_ARGUMENT,

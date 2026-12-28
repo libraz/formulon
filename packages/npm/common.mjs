@@ -8628,8 +8628,8 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     // The block is atomic: a refused cell leaves the sheet unchanged, and its error context names the cell.
     setValues(row, col, values) {
       const where = 'Sheet.setValues';
-      requireInteger(row, argLabel(where, 0));
-      requireInteger(col, argLabel(where, 1));
+      requireGridIndex(row, GRID_ROWS, argLabel(where, 0));
+      requireGridIndex(col, GRID_COLS, argLabel(where, 1));
       const label = argLabel(where, 2);
       requireArray(values, label);
       const grid = [];
@@ -8654,7 +8654,7 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         grid.push(cells);
       }
       if (!width) return;
-      if (row < 0 || col < 0 || row + grid.length > GRID_ROWS || col + width > GRID_COLS) {
+      if (row + grid.length > GRID_ROWS || col + width > GRID_COLS) {
         throw new FormulonError(
           StatusCode.InvalidArgument,
           `${label} reaches past the last row or column`,
