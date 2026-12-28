@@ -339,6 +339,10 @@ TEST(NumberFormatScientific, AllNinesMantissaKeepsItsExponent) {
   EXPECT_EQ(Render(999999999999999.0, "0.00000000000000E+00"), "9.99999999999999E+14");
   EXPECT_EQ(Render(9.99999999999999E+307, "0.00000000000000000E+00"), "9.99999999999999000E+307");
   EXPECT_EQ(Render(999999999999999.0, "0.00E+00"), "1.00E+15");
+  // Without an integer placeholder the mantissa stays below 1.
+  EXPECT_EQ(Render(1234.5, ".00E+00"), ".12E+04");
+  EXPECT_EQ(Render(-0.05, ".00E+00"), "-.50E-01");
+  EXPECT_EQ(Render(999.9, ".00E+00"), ".10E+04");
 }
 
 TEST(NumberFormatScientific, ExpPlusLargeExponent) {

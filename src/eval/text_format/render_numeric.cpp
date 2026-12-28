@@ -315,6 +315,9 @@ bool format_scientific_digits(const Section& section, double scaled, int frac_di
   const int placeholder_group =
       std::max(1, section.integer_zero_digits + section.integer_opt_digits + section.integer_pad_digits);
   const int integer_group = section.thousands_separator ? std::max(placeholder_group, 4) : placeholder_group;
+  // Without an integer placeholder the mantissa is a fraction below 1 (`.00E+00` -> .12E+04).
+  const bool fraction_only =
+      frac_digits > 0 && section.integer_zero_digits + section.integer_opt_digits + section.integer_pad_digits == 0;
   double mantissa = scaled;
   // A subnormal renders as a zero mantissa whose exponent is a raw -1 floored to the integer group
   // (`0.00E-01`, `0.000E-04` for four integer placeholders), keeping its sign.
@@ -329,7 +332,7 @@ bool format_scientific_digits(const Section& section, double scaled, int frac_di
     if (raw_exponent < 0 && raw_exponent % integer_group != 0) {
       --quotient;
     }
-    *exponent = quotient * integer_group;
+    *exponent = quotient * integer_group + (fraction_only ? 1 : 0);
     mantissa = shift_decimal_exponent(scaled, *exponent);
     if (!std::isfinite(mantissa)) {
       return false;
@@ -338,7 +341,7 @@ bool format_scientific_digits(const Section& section, double scaled, int frac_di
   format_fixed_digits(mantissa, frac_digits, negative, int_digits, frac_digits_str);
 
   // Rounding can carry into a new group (99.999 -> 100.00); renormalize and format again.
-  if (mantissa != 0.0 && static_cast<int>(int_digits->size()) > integer_group) {
+  if (mantissa != 0.0 && (fraction_only ? *int_digits != "0" : static_cast<int>(int_digits->size()) > integer_group)) {
     *exponent += integer_group;
     mantissa = shift_decimal_exponent(scaled, *exponent);
     if (!std::isfinite(mantissa)) {
@@ -354,6 +357,9 @@ bool format_scientific_digits(const Section& section, double scaled, int frac_di
   if (mantissa == 0.0) {
     const int fill = std::max(1, section.integer_zero_digits + section.integer_opt_digits);
     int_digits->assign(static_cast<std::size_t>(section.thousands_separator ? std::max(fill, 4) : fill), '0');
+  }
+  if (fraction_only) {
+    int_digits->clear();
   }
   return true;
 }
