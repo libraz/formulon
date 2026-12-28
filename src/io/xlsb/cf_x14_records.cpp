@@ -241,14 +241,24 @@ struct RuleOutcome {
   std::vector<std::uint8_t> bytes;
 };
 
+/// Per-rule callback of `RewriteX14Rules`; `ctx` is the pointer handed to it.
+using X14RuleVisit = RuleOutcome (*)(void* ctx, const std::vector<FramedRecord>& recs, std::size_t first,
+                                     std::size_t last, const std::vector<MergeRange>& ranges, std::size_t block);
+
+/// The `X14RuleVisit` that calls the callable of type `Visit` at `ctx`.
+template <typename Visit>
+RuleOutcome CallX14RuleVisit(void* ctx, const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
+                             const std::vector<MergeRange>& ranges, std::size_t block) {
+  return (*static_cast<Visit*>(ctx))(recs, first, last, ranges, block);
+}
+
 /// Rebuilds the x14 CF containers of `records`, passing every rule
 /// (`recs[first..last]`, BrtBeginCFRule14 to BrtEndCFRule14), its block's
 /// ranges (empty when its head is not the supported shape) and the index of
 /// its block's head record to `visit`. A
 /// block's ccf follows the rules it keeps; a block or
 /// container left empty goes. Records outside a container pass through.
-template <typename Visit>
-void RewriteX14Rules(std::vector<std::uint8_t>& records, Visit&& visit) {
+void RewriteX14Rules(std::vector<std::uint8_t>& records, X14RuleVisit visit, void* ctx) {
   const std::vector<FramedRecord> recs = split_records(records);
   std::vector<std::uint8_t> out;
   const std::size_t n = recs.size();
@@ -282,7 +292,7 @@ void RewriteX14Rules(std::vector<std::uint8_t>& records, Visit&& visit) {
           continue;
         }
         ++rules;
-        RuleOutcome outcome = visit(recs, l, rule_end, head_ok ? ranges : std::vector<MergeRange>{}, k);
+        RuleOutcome outcome = visit(ctx, recs, l, rule_end, head_ok ? ranges : std::vector<MergeRange>{}, k);
         if (outcome.kind == RuleOutcome::Kind::kKeep) {
           for (std::size_t m = l; m <= rule_end; ++m) {
             append_record(block, records, recs[m]);
@@ -383,8 +393,8 @@ void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vect
       }
     }
   }
-  RewriteX14Rules(records, [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
-                               const std::vector<MergeRange>&, std::size_t) {
+  auto visit = [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
+                   const std::vector<MergeRange>&, std::size_t) {
     RuleOutcome outcome;
     if (!IsMeasuredDataBarRule14(recs[first])) {
       return outcome;
@@ -399,7 +409,8 @@ void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vect
     outcome.bytes = RewriteRule14(records, recs, first, last, *it->second);
     linked.insert(id);
     return outcome;
-  });
+  };
+  RewriteX14Rules(records, &CallX14RuleVisit<decltype(visit)>, &visit);
 }
 
 Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
@@ -716,8 +727,8 @@ void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaRead
   // The model block the current x14 block's formula rules join.
   std::size_t open_block = std::numeric_limits<std::size_t>::max();
   std::size_t open_format = 0;
-  RewriteX14Rules(records, [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
-                               const std::vector<MergeRange>& ranges, std::size_t block) {
+  auto visit = [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
+                   const std::vector<MergeRange>& ranges, std::size_t block) {
     RuleOutcome outcome;
     if (ranges.empty()) {
       return outcome;
@@ -792,7 +803,8 @@ void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaRead
     }
     outcome.kind = RuleOutcome::Kind::kDrop;
     return outcome;
-  });
+  };
+  RewriteX14Rules(records, &CallX14RuleVisit<decltype(visit)>, &visit);
 }
 
 bool tail_holds_unmodelled_cf(const XlsbSheetTail& tail, const std::vector<cf::ConditionalFormat>& formats) {
@@ -866,8 +878,8 @@ bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     // Without the records `reconcile_x14_rules` drops.
     std::vector<std::uint8_t> pruned = *tail_slot;
-    RewriteX14Rules(pruned, [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
-                                const std::vector<MergeRange>& ranges, std::size_t) {
+    auto visit = [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
+                     const std::vector<MergeRange>& ranges, std::size_t) {
       RuleOutcome outcome;
       const std::optional<Rule14Head> head = [&] {
         cf::CFRule kind;
@@ -887,7 +899,8 @@ bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::
         outcome.kind = RuleOutcome::Kind::kDrop;
       }
       return outcome;
-    });
+    };
+    RewriteX14Rules(pruned, &CallX14RuleVisit<decltype(visit)>, &visit);
     const std::vector<std::uint8_t>* slot = &pruned;
     ByteSpan cursor{slot->data(), slot->size()};
     while (cursor.size != 0U) {
@@ -955,8 +968,8 @@ Expected<void, Error> reconcile_x14_rules(std::vector<std::uint8_t>& records,
   const FeatureFormulaLoadView load_view(ctx, extern_sheets, own_sheet);
   const FeatureFormulaReadContext& read_ctx = load_view.context();
   Expected<void, Error> status = Expected<void, Error>::Ok();
-  RewriteX14Rules(records, [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
-                               const std::vector<MergeRange>& ranges, std::size_t block) {
+  auto visit = [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
+                   const std::vector<MergeRange>& ranges, std::size_t block) {
     RuleOutcome outcome;
     cf::CFRule kind;
     const std::optional<Rule14Head> head = ParseRule14Head(recs[first].payload, kind);
@@ -995,7 +1008,8 @@ Expected<void, Error> reconcile_x14_rules(std::vector<std::uint8_t>& records,
     outcome.bytes = std::move(bytes);
     linked.insert(head->id);
     return outcome;
-  });
+  };
+  RewriteX14Rules(records, &CallX14RuleVisit<decltype(visit)>, &visit);
   return status;
 }
 
