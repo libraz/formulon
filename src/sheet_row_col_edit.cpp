@@ -308,11 +308,7 @@ void ShiftConditionalFormats(std::vector<cf::ConditionalFormat>& formats, const 
   retained_formats.reserve(formats.size());
   for (cf::ConditionalFormat& format : formats) {
     const std::vector<MergeRange> ranges = cf_sqref_after_edit(format, edit, own_sheet);
-    format.sqref.clear();
-    for (const MergeRange& range : ranges) {
-      format.sqref.push_back(
-          cf::CFCellRange{CellAddress{range.first_row, range.first_col}, CellAddress{range.last_row, range.last_col}});
-    }
+    format.sqref = cf::sqref_of(ranges);
     // A conditionalFormatting element without an sqref applies nowhere and
     // is invalid OOXML. Drop it when a row/column deletion consumed every
     // one of its ranges.
@@ -410,11 +406,7 @@ std::vector<std::uint32_t> SortedRowKeys(const std::unordered_map<std::uint32_t,
 
 std::vector<MergeRange> cf_sqref_after_edit(const cf::ConditionalFormat& format, const StructuralEdit& edit,
                                             std::string_view own_sheet) {
-  std::vector<MergeRange> ranges;
-  ranges.reserve(format.sqref.size());
-  for (const cf::CFCellRange& range : format.sqref) {
-    ranges.push_back(MergeRange{range.first.row, range.first.col, range.last.row, range.last.col});
-  }
+  std::vector<MergeRange> ranges = cf::merge_ranges_of(format.sqref);
   const bool far_edge_whole =
       !format.rules.empty() && std::none_of(format.rules.begin(), format.rules.end(), cf::far_edge_edit_splits_rule);
   shift_cf_sqref_ranges(ranges, edit, cf_sqref_order(format, own_sheet, nullptr), far_edge_whole);

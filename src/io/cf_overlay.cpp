@@ -726,12 +726,7 @@ std::string place_x14_cf_rule(const std::string& ext_lst_xml, std::string_view i
       }
     }
   });
-  std::vector<MergeRange> ranges;
-  ranges.reserve(sqref.size());
-  for (const cf::CFCellRange& r : sqref) {
-    ranges.push_back(MergeRange{r.first.row, r.first.col, r.last.row, r.last.col});
-  }
-  const std::string text = format_sqref_text(ranges);
+  const std::string text = format_sqref_text(cf::merge_ranges_of(sqref));
   if (!moved || text == owner.child("xm:sqref").text().get()) {
     return ext_lst_xml;
   }

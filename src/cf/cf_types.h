@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "cell.h"
+#include "merge_range.h"
 #include "styles.h"
 #include "utils/a1_ref.h"
 #include "utils/runtime_id.h"
@@ -221,6 +222,31 @@ struct CFCellRange {
   friend bool operator==(CFCellRange a, CFCellRange b) noexcept { return a.first == b.first && a.last == b.last; }
   friend bool operator!=(CFCellRange a, CFCellRange b) noexcept { return !(a == b); }
 };
+
+/// `range` as the rectangle type shared with merges and filters.
+inline MergeRange merge_range_of(CFCellRange range) noexcept {
+  return MergeRange{range.first.row, range.first.col, range.last.row, range.last.col};
+}
+
+/// Each range of `sqref` as a `MergeRange`, in order.
+inline std::vector<MergeRange> merge_ranges_of(const std::vector<CFCellRange>& sqref) {
+  std::vector<MergeRange> out;
+  out.reserve(sqref.size());
+  for (const CFCellRange& range : sqref) {
+    out.push_back(merge_range_of(range));
+  }
+  return out;
+}
+
+/// `ranges` as an sqref list, in order.
+inline std::vector<CFCellRange> sqref_of(const std::vector<MergeRange>& ranges) {
+  std::vector<CFCellRange> out;
+  out.reserve(ranges.size());
+  for (const MergeRange& r : ranges) {
+    out.push_back(CFCellRange{CellAddress{r.first_row, r.first_col}, CellAddress{r.last_row, r.last_col}});
+  }
+  return out;
+}
 
 /// Top-left corner of the bounding box of `sqref` (min row, min column over
 /// every range) -- the cell Excel anchors a rule's relative formulas at. It

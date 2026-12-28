@@ -370,14 +370,6 @@ void InsertX14Blocks(std::vector<std::uint8_t>& records, const std::vector<std::
   records.insert(records.begin() + static_cast<std::ptrdiff_t>(at), block.begin(), block.end());
 }
 
-std::vector<MergeRange> ToMergeRanges(const std::vector<cf::CFCellRange>& sqref) {
-  std::vector<MergeRange> ranges;
-  for (const cf::CFCellRange& r : sqref) {
-    ranges.push_back(MergeRange{r.first.row, r.first.col, r.last.row, r.last.col});
-  }
-  return ranges;
-}
-
 /// BrtBeginConditionalFormatting14 for `ranges` holding `rules` rules.
 void EmitBlockHead(std::vector<std::uint8_t>& dst, const std::vector<MergeRange>& ranges, std::uint32_t rules,
                    bool pivot) {
@@ -427,7 +419,7 @@ Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
                                         const FeatureFormulaWriteContext& ctx) {
   std::vector<std::uint8_t> groups;
   for (const cf::ConditionalFormat& format : formats) {
-    const std::vector<MergeRange> ranges = ToMergeRanges(format.sqref);
+    const std::vector<MergeRange> ranges = cf::merge_ranges_of(format.sqref);
     const MergeRange base = sqref_base(ranges);
     // Excel writes one x14 block per legacy block, holding every payload that block's rules need.
     std::vector<const cf::CFRule*> pending;
@@ -711,18 +703,10 @@ std::unordered_set<std::string> CollectRuleIds(const std::vector<cf::Conditional
   return ids;
 }
 
-std::vector<cf::CFCellRange> ToCfRanges(const std::vector<MergeRange>& ranges) {
-  std::vector<cf::CFCellRange> sqref;
-  for (const MergeRange& r : ranges) {
-    sqref.push_back(cf::CFCellRange{{r.first_row, r.first_col}, {r.last_row, r.last_col}});
-  }
-  return sqref;
-}
-
 /// A model block over `ranges`, holding no rules yet.
 cf::ConditionalFormat NewBlockFormat(const std::vector<MergeRange>& ranges, bool pivot) {
   cf::ConditionalFormat format;
-  format.sqref = ToCfRanges(ranges);
+  format.sqref = cf::sqref_of(ranges);
   format.pivot_scope = pivot;
   return format;
 }
@@ -1041,7 +1025,7 @@ Expected<void, Error> add_x14_rules(std::vector<std::uint8_t>& records,
     if (format.sqref.empty()) {
       continue;
     }
-    const std::vector<MergeRange> ranges = ToMergeRanges(format.sqref);
+    const std::vector<MergeRange> ranges = cf::merge_ranges_of(format.sqref);
     const MergeRange base = sqref_base(ranges);
     const auto is_visual = [&](const cf::CFRule& rule) {
       return is_x14_visual_rule(rule, own_sheet, &ctx.sheet_names);

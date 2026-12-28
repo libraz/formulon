@@ -780,9 +780,7 @@ std::optional<cf::ConditionalFormat> decode_cf_block(ByteSpan block, const Featu
   const MergeRange base = sqref_base(ranges);
   cf::ConditionalFormat out;
   out.pivot_scope = pivot.value() == 1U;
-  for (const MergeRange& r : ranges) {
-    out.sqref.push_back(cf::CFCellRange{{r.first_row, r.first_col}, {r.last_row, r.last_col}});
-  }
+  out.sqref = cf::sqref_of(ranges);
   while (blocks.next(rec)) {
     if (rec.type == kBrtEndConditionalFormatting) {
       if (rec.payload.size != 0U || !blocks.at_end() || out.rules.size() != count.value()) {
@@ -809,10 +807,7 @@ Expected<void, Error> emit_cf_block(std::vector<std::uint8_t>& dst, const CfBloc
   if (view.sqref->empty() || view.rules.empty()) {
     return Expected<void, Error>::Ok();
   }
-  std::vector<MergeRange> ranges;
-  for (const cf::CFCellRange& r : *view.sqref) {
-    ranges.push_back(MergeRange{r.first.row, r.first.col, r.last.row, r.last.col});
-  }
+  const std::vector<MergeRange> ranges = cf::merge_ranges_of(*view.sqref);
   const MergeRange base = sqref_base(ranges);
   const auto legacy =
       static_cast<std::size_t>(std::count_if(view.rules.begin(), view.rules.end(), [&](const cf::CFRule* r) {

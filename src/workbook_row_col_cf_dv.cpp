@@ -70,22 +70,6 @@ std::string cf_formula_text(const CfFormula& formula, const parser::AstNode* tre
   return text;
 }
 
-std::vector<cf::CFCellRange> cf_ranges_of(const std::vector<MergeRange>& ranges) {
-  std::vector<cf::CFCellRange> out;
-  for (const MergeRange& r : ranges) {
-    out.push_back(cf::CFCellRange{CellAddress{r.first_row, r.first_col}, CellAddress{r.last_row, r.last_col}});
-  }
-  return out;
-}
-
-std::vector<MergeRange> merge_ranges_of(const std::vector<cf::CFCellRange>& ranges) {
-  std::vector<MergeRange> out;
-  for (const cf::CFCellRange& r : ranges) {
-    out.push_back(MergeRange{r.first.row, r.first.col, r.last.row, r.last.col});
-  }
-  return out;
-}
-
 // Conditional formats and validations under a whole-line insert or delete, as Excel saves them: each range of a rule
 // or validation is dropped, kept, re-expressed, or cut into pieces re-created as new rules or validations. Re-created
 // rules take the next free priorities above the book's highest and join an equal rule from the same source.
@@ -1279,7 +1263,7 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit) {
   std::vector<DataValidation>& validations = sheet.mutable_validations();
   std::vector<std::optional<CfTakenFormat>> taken;
   for (const DataValidation& dv : validations) {
-    const std::vector<cf::CFCellRange> sqref = cf_ranges_of(dv.ranges);
+    const std::vector<cf::CFCellRange> sqref = cf::sqref_of(dv.ranges);
     taken.push_back(dv_taken(dv, sqref, e));
     plan.taken.push_back(taken.back().has_value());
     std::vector<MergeRange> after = dv.ranges;
@@ -1299,7 +1283,7 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit) {
       return std::nullopt;
     }
     DataValidation out = validations[r.source];
-    out.ranges = merge_ranges_of(r.ranges);
+    out.ranges = cf::merge_ranges_of(r.ranges);
     out.formula1 = std::move((*texts)[0]);
     if (texts->size() > 1U) {
       out.formula2 = std::move((*texts)[1]);
