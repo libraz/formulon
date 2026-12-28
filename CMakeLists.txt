@@ -238,6 +238,8 @@ set(FORMULON_CORE_SOURCES
   src/io/ooxml/worksheet_metadata_reader.cpp
   src/io/ooxml_writer.cpp
   src/io/ooxml_writer_cell.cpp
+  src/io/shared_formula_roles.cpp
+  src/io/saved_sheet_extent.cpp
   src/io/ooxml/cell_ref_writer.cpp
   src/io/ooxml/emission_plan.cpp
   src/io/ooxml/external_link_writer.cpp

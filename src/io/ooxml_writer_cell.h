@@ -1,8 +1,8 @@
 //
-// Internal header for the OOXML cell/row/sheetData builder. Lives inside
-// src/io/; not part of the public API. The unit-test friend is the only
-// reason these helpers are exposed at all -- AppendSheetDataXml is the
-// single function the zip-orchestration TU (ooxml_writer.cpp) calls.
+// Internal header for the OOXML cell/row/sheetData builder; not part of the
+// public API. ooxml_writer_cell.cpp writes <sheetData> and the emission
+// predicates, shared_formula_roles.cpp collects shared-formula roles, and
+// saved_sheet_extent.cpp derives the saved rows, columns and used range.
 //
 // Cells are emitted with first-class dynamic-array spill awareness: spill
 // anchors carry t="array" on <f>; phantom cells (covered by another

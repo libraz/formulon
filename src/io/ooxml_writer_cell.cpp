@@ -22,16 +22,13 @@
 #include "io/ooxml_writer_cell.h"
 
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -44,7 +41,6 @@
 #include "io/ooxml/external_link_writer.h"
 #include "io/ooxml/shared_strings_writer.h"
 #include "io/phonetic_pr.h"
-#include "io/shared_formula_groups.h"
 #include "io/stored_cell_error.h"
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/sheet_properties_records.h"
@@ -52,17 +48,14 @@
 #include "io/xml_utils.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
-#include "parser/ast_shift.h"
 #include "phonetic.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
 #include "style_resolve.h"
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
-#include "utils/dense_key_index.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
-#include "utils/strings.h"
 #include "utils/xsd_bool.h"
 #include "value.h"
 
@@ -283,114 +276,6 @@ void AppendPhantomCellXml(std::string& out, std::uint32_t row, std::uint32_t col
   out.append("</c>");
 }
 
-// ---------------------------------------------------------------------------
-// Shared formulas
-// ---------------------------------------------------------------------------
-
-// `formula_root_for_save` of `cell` with `arena` cleared first; a parse lives until the next call on `arena`.
-const parser::AstNode* CellFormulaRoot(const Cell& cell, Arena& arena) {
-  arena.reset();
-  return formula_root_for_save(cell, arena);
-}
-
-// A visited-cell key, column above row as the sheet's formula-cell index orders them, so the column-major walk
-// probes within one block of the key table.
-constexpr std::uint64_t VisitedKey(CellAddress at) noexcept {
-  return (static_cast<std::uint64_t>(at.col) << 32U) | at.row;
-}
-
-// A formula cell of a shared-formula group.
-struct GroupCell {
-  CellAddress at;
-  const Cell* cell;
-};
-
-// Whether `a` comes before `b` in row order.
-bool RowOrderBefore(const CellAddress& a, const CellAddress& b) {
-  return a.row != b.row ? a.row < b.row : a.col < b.col;
-}
-
-// The sharable members of the group over `ref` that no earlier group covered, in row order; the first is the
-// master. The walk visits the formula cells inside `ref`, never its whole area, adding them to `seen` and their
-// count to `*visited`.
-std::vector<GroupCell> GroupMembers(const Sheet& sheet, const MergeRange& ref, DenseKeyIndex& seen,
-                                    std::size_t* visited) {
-  std::vector<GroupCell> members;
-  const std::vector<Sheet::FormulaCellRef> cells =
-      sheet.formula_cell_refs_in(ref.first_row, ref.first_col, ref.last_row, ref.last_col);
-  *visited += cells.size();
-  for (const Sheet::FormulaCellRef& found : cells) {
-    if (!seen.insert(VisitedKey(found.at))) {
-      continue;
-    }
-    const Cell* cell = found.cell;
-    if (cell != nullptr && cell->shared_formula_member &&
-        sharable_formula_cell(sheet, found.at.row, found.at.col, cell)) {
-      members.push_back(GroupCell{found.at, cell});
-    }
-  }
-  // The column-major walk already yields row order for a one-column or one-row ref.
-  bool in_row_order = true;
-  for (std::size_t i = 1; i < members.size() && in_row_order; ++i) {
-    in_row_order = RowOrderBefore(members[i - 1].at, members[i].at);
-  }
-  if (in_row_order) {
-    return members;
-  }
-  const auto by_row = [&members](std::uint32_t lhs, std::uint32_t rhs) {
-    return RowOrderBefore(members[lhs].at, members[rhs].at);
-  };
-  std::vector<std::uint32_t> order;
-  sorted_index_order(order, static_cast<std::uint32_t>(members.size()), make_index_less(by_row));
-  apply_index_order(members, order);
-  return members;
-}
-
-// Orders `entries` ascending by key. Keys are unique, since each cell joins one group at most, so no tie order
-// matters; each key packs with its index into one integer for the plain integer sort.
-void SortEntriesByKey(std::vector<SharedRoles::Entry>& entries) {
-  bool ascending = true;
-  for (std::size_t i = 1; i < entries.size() && ascending; ++i) {
-    ascending = entries[i - 1].key < entries[i].key;
-  }
-  if (ascending) {
-    return;
-  }
-  // `(row << 14 | col)` orders as `dynamic_array_cell_key` does while leaving 30 bits for the index.
-  static_assert(Sheet::kMaxRows <= (1U << 20U) && Sheet::kMaxCols <= (1U << 14U), "packed shared-role key overflows");
-  constexpr std::size_t kPackedIndexLimit = std::size_t{1} << 30U;
-  if (entries.size() >= kPackedIndexLimit) {
-    sort_by_index(entries,
-                  [](const SharedRoles::Entry& lhs, const SharedRoles::Entry& rhs) { return lhs.key < rhs.key; });
-    return;
-  }
-  std::vector<std::uint64_t> packed;
-  packed.reserve(entries.size());
-  for (std::size_t i = 0; i < entries.size(); ++i) {
-    const std::uint64_t row = entries[i].key >> 32U;
-    const std::uint64_t col = entries[i].key & 0xFFFFFFFFU;
-    packed.push_back((((row << 14U) | col) << 30U) | i);
-  }
-  sort_ascending(packed);
-  std::vector<std::uint32_t> order;
-  order.reserve(packed.size());
-  for (const std::uint64_t value : packed) {
-    order.push_back(static_cast<std::uint32_t>(value & (kPackedIndexLimit - 1U)));
-  }
-  apply_index_order(entries, order);
-}
-
-// Whether `own` and `moved` format to the same text, call names compared with ASCII case folded as Excel groups
-// them (measured); an identical tree answers without formatting either.
-bool SameFormulaText(const parser::AstNode& own, const parser::AstNode& moved) {
-  if (parser::ast_identical(own, moved, parser::CallNameFold::kAscii)) {
-    assert(strings::to_ascii_lower(parser::format_formula(own)) ==
-           strings::to_ascii_lower(parser::format_formula(moved)));
-    return true;
-  }
-  return parser::format_formula(own) == parser::format_formula(moved);
-}
-
 }  // namespace
 
 const SharedRole* SharedRoles::find(std::uint32_t row, std::uint32_t col) const {
@@ -398,52 +283,6 @@ const SharedRole* SharedRoles::find(std::uint32_t row, std::uint32_t col) const 
   const auto it = std::lower_bound(entries_.begin(), entries_.end(), key,
                                    [](const Entry& entry, std::uint64_t k) { return entry.key < k; });
   return it != entries_.end() && it->key == key ? &it->role : nullptr;
-}
-
-SharedRoles CollectSharedRoles(const Sheet& sheet, const xlsb::NameShapes& name_shapes, xlsb::HostFunctionRecalc host) {
-  SharedRoles roles;
-  std::vector<SharedRoles::Entry>& entries = roles.entries_;
-  std::uint32_t next_si = 0;
-  Arena master_arena;
-  Arena member_arena;
-  Arena shift_arena;
-  DenseKeyIndex seen;
-  std::size_t visited = 0;
-  for (const SharedFormulaGroup& group : sheet.shared_formula_groups()) {
-    if (visited > 2U * seen.size() + kSharedRevisitSlack) {
-      break;
-    }
-    const MergeRange& ref = group.ref;
-    const std::vector<GroupCell> members = GroupMembers(sheet, ref, seen, &visited);
-    if (members.empty()) {
-      continue;
-    }
-    const CellAddress* at = &members.front().at;
-    const parser::AstNode* root = CellFormulaRoot(*members.front().cell, master_arena);
-    // A group Excel would refuse to open is written cell by cell.
-    if (root == nullptr || xlsb::formula_recalc_flags(*root, name_shapes, host).calls_registered_host ||
-        unshared_reference(*root, SharedGroupSite::kXlsxSave)) {
-      continue;
-    }
-    const std::uint32_t si = next_si++;
-    const std::size_t master_entry = entries.size();
-    entries.push_back({dynamic_array_cell_key(at->row, at->col), SharedRole{si, true, ref, at->row, at->col, 1U}});
-    for (std::size_t i = 1; i < members.size(); ++i) {
-      const std::uint32_t row = members[i].at.row;
-      const std::uint32_t col = members[i].at.col;
-      const parser::AstNode* own = CellFormulaRoot(*members[i].cell, member_arena);
-      shift_arena.reset();
-      const parser::AstNode* moved = parser::shift_relative_refs(
-          *root, shift_arena, static_cast<std::int32_t>(row) - static_cast<std::int32_t>(at->row),
-          static_cast<std::int32_t>(col) - static_cast<std::int32_t>(at->col));
-      if (own != nullptr && moved != nullptr && SameFormulaText(*own, *moved)) {
-        entries.push_back({dynamic_array_cell_key(row, col), SharedRole{si, false, ref, at->row, at->col, 0U}});
-        ++entries[master_entry].role.members;
-      }
-    }
-  }
-  SortEntriesByKey(entries);
-  return roles;
 }
 
 namespace {
@@ -806,66 +645,6 @@ bool AppendRowXml(std::string& out, const Sheet& sheet, std::uint32_t row, const
   return true;
 }
 
-// True when the plan writes the merged entry of xf 0, the axis format of a merge spanning a whole axis.
-bool WritesAxisFormat(const CellStyleSavePlan* style_plan) {
-  return style_plan != nullptr && style_plan->merged_cell_xf_index(0U) != style_plan->cell_xf_index(0U);
-}
-
-// True when a column or row keeps its own style under an axis format: a style the plan does not write as xf 0.
-bool KeepsOwnStyle(bool has_style, std::uint32_t style_xf, const CellStyleSavePlan& style_plan) {
-  return axis_has_own_style(has_style, style_xf) && !style_plan.collapsed_to_default(style_xf);
-}
-
-// `columns` with each span joined to the next when they touch and every attribute a save writes is equal, as Excel
-// writes adjacent equal columns as one.
-std::vector<SavedColumn> JoinEqualColumns(std::vector<SavedColumn> columns, const CellStyleSavePlan* style_plan) {
-  const auto written_xf = [style_plan](const SavedColumn& c) -> std::uint64_t {
-    if (c.merged_style) {
-      return std::uint64_t{1} << 32U;
-    }
-    if (!c.layout.has_style) {
-      return 0U;
-    }
-    return style_plan != nullptr ? style_plan->cell_xf_index(c.layout.style_xf) : c.layout.style_xf;
-  };
-  const auto same = [&](const SavedColumn& a, const SavedColumn& b) {
-    const ColumnLayout& x = a.layout;
-    const ColumnLayout& y = b.layout;
-    const bool x_width = HasExplicitColumnWidth(x);
-    return x_width == HasExplicitColumnWidth(y) &&
-           (!x_width || (x.width == y.width && x.custom_width == y.custom_width)) && written_xf(a) == written_xf(b) &&
-           x.hidden == y.hidden && x.outline_level == y.outline_level && x.collapsed == y.collapsed &&
-           x.show_phonetic == y.show_phonetic;
-  };
-  std::vector<SavedColumn> out;
-  out.reserve(columns.size());
-  for (SavedColumn& column : columns) {
-    SavedColumn* last = out.empty() ? nullptr : &out.back();
-    if (last != nullptr && last->layout.first <= last->layout.last && column.layout.first <= column.layout.last &&
-        static_cast<std::uint64_t>(last->layout.last) + 1U == column.layout.first && same(*last, column)) {
-      last->layout.last = column.layout.last;
-    } else {
-      out.push_back(std::move(column));
-    }
-  }
-  return out;
-}
-
-// The union of `spans`, ascending and disjoint.
-std::vector<std::pair<std::uint32_t, std::uint32_t>> SpanUnion(
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> spans) {
-  sort_by_index(spans, [](const auto& a, const auto& b) { return a.first < b.first; });
-  std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
-  for (const auto& span : spans) {
-    if (!out.empty() && static_cast<std::uint64_t>(out.back().second) + 1U >= span.first) {
-      out.back().second = std::max(out.back().second, span.second);
-    } else {
-      out.push_back(span);
-    }
-  }
-  return out;
-}
-
 }  // namespace
 
 bool StyledColumnCrossesEveryRow(const SheetLayout& layout, const CellStyleSavePlan* style_plan) {
@@ -900,241 +679,6 @@ bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, con
   }
   return (cell.has_explicit_xf || collapsed) &&
          !explicit_default_observable(sheet.layout(), row, col, static_cast<std::uint64_t>(col) + 1U).empty();
-}
-
-std::vector<std::pair<std::uint32_t, std::uint32_t>> written_merge_rows(const Sheet& sheet) {
-  std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
-  if (!merges_write_members(sheet.merges())) {
-    return out;
-  }
-  for (const MergeRange& merge : sheet.merges()) {
-    if (!merge_spans_whole_axis(merge)) {
-      out.emplace_back(merge.first_row, merge.last_row);
-    }
-  }
-  return out;
-}
-
-std::vector<SavedColumn> saved_columns(const Sheet& sheet, const CellStyleSavePlan* style_plan) {
-  const std::vector<ColumnLayout>& spans = sheet.layout().columns;
-  std::vector<std::pair<std::uint32_t, std::uint32_t>> formatted;
-  if (WritesAxisFormat(style_plan)) {
-    for (const MergeRange& merge : sheet.merges()) {
-      if (merge_formats_columns(merge)) {
-        formatted.emplace_back(merge.first_col, merge.last_col);
-      }
-    }
-  }
-  formatted = SpanUnion(std::move(formatted));
-  std::vector<SavedColumn> out;
-  out.reserve(spans.size() + 2U * formatted.size());
-  if (formatted.empty()) {
-    for (const ColumnLayout& span : spans) {
-      out.push_back(SavedColumn{span, false});
-    }
-    return JoinEqualColumns(std::move(out), style_plan);
-  }
-  // Appends the pieces of `span` over columns [first, last]; those inside `formatted` carry the axis format, the
-  // others are written only when `outside` holds.
-  const auto add_pieces = [&](const ColumnLayout& span, std::uint64_t first, std::uint64_t last, bool outside) {
-    const auto piece = [&](std::uint64_t lo, std::uint64_t hi, bool merged_style) {
-      SavedColumn column{span, merged_style};
-      column.layout.first = static_cast<std::uint32_t>(lo);
-      column.layout.last = static_cast<std::uint32_t>(hi);
-      out.push_back(column);
-    };
-    std::uint64_t at = first;
-    for (const auto& [lo, hi] : formatted) {
-      if (hi < at) {
-        continue;
-      }
-      if (lo > last) {
-        break;
-      }
-      if (lo > at && outside) {
-        piece(at, lo - 1U, false);
-      }
-      const std::uint64_t end = std::min<std::uint64_t>(hi, last);
-      piece(std::max<std::uint64_t>(lo, at), end, true);
-      at = end + 1U;
-    }
-    if (at <= last && outside) {
-      piece(at, last, false);
-    }
-  };
-  std::uint64_t next = 0;
-  for (const ColumnLayout& span : spans) {
-    if (span.first > span.last || span.last >= Sheet::kMaxCols) {
-      out.push_back(SavedColumn{span, false});
-      continue;
-    }
-    if (span.first > next) {
-      add_pieces(ColumnLayout{}, next, span.first - 1U, false);
-    }
-    if (KeepsOwnStyle(span.has_style, span.style_xf, *style_plan)) {
-      out.push_back(SavedColumn{span, false});
-    } else {
-      add_pieces(span, span.first, span.last, true);
-    }
-    next = std::max<std::uint64_t>(next, static_cast<std::uint64_t>(span.last) + 1U);
-  }
-  if (next < Sheet::kMaxCols) {
-    add_pieces(ColumnLayout{}, next, Sheet::kMaxCols - 1U, false);
-  }
-  return JoinEqualColumns(std::move(out), style_plan);
-}
-
-std::vector<std::pair<std::uint32_t, std::uint32_t>> merge_format_rows(const Sheet& sheet,
-                                                                       const CellStyleSavePlan* style_plan) {
-  std::vector<std::pair<std::uint32_t, std::uint32_t>> rows;
-  if (WritesAxisFormat(style_plan)) {
-    for (const MergeRange& merge : sheet.merges()) {
-      if (merge_formats_rows(merge)) {
-        rows.emplace_back(merge.first_row, merge.last_row);
-      }
-    }
-  }
-  return SpanUnion(std::move(rows));
-}
-
-bool row_takes_merge_format(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& format_rows,
-                            const RowLayout* layout, std::uint32_t row, const CellStyleSavePlan* style_plan) {
-  if (format_rows.empty() || style_plan == nullptr ||
-      (layout != nullptr && KeepsOwnStyle(layout->has_style, layout->style_xf, *style_plan))) {
-    return false;
-  }
-  const auto after = std::upper_bound(format_rows.begin(), format_rows.end(), row,
-                                      [](std::uint32_t at, const auto& span) { return at < span.first; });
-  return after != format_rows.begin() && std::prev(after)->second >= row;
-}
-
-SavedRowSweep::SavedRowSweep(std::vector<std::uint32_t> points,
-                             std::vector<std::pair<std::uint32_t, std::uint32_t>> intervals)
-    : points_(std::move(points)), intervals_(std::move(intervals)) {
-  sort_ascending(points_);
-  sort_by_index(intervals_, [](const auto& a, const auto& b) { return a.first < b.first; });
-}
-
-std::optional<std::uint32_t> SavedRowSweep::next() {
-  constexpr std::uint64_t kDone = UINT64_MAX;
-  while (point_ < points_.size() && points_[point_] < cursor_) {
-    ++point_;
-  }
-  while (interval_ < intervals_.size() && intervals_[interval_].first <= cursor_) {
-    covered_end_ = std::max<std::uint64_t>(covered_end_, static_cast<std::uint64_t>(intervals_[interval_].second) + 1U);
-    ++interval_;
-  }
-  // Past every interval reached so far, jump to the nearer of the next point and the next interval.
-  if (cursor_ >= covered_end_) {
-    const std::uint64_t point = point_ < points_.size() ? points_[point_] : kDone;
-    const std::uint64_t start = interval_ < intervals_.size() ? intervals_[interval_].first : kDone;
-    cursor_ = std::min(point, start);
-    if (cursor_ == kDone) {
-      return std::nullopt;
-    }
-  }
-  return static_cast<std::uint32_t>(cursor_++);
-}
-
-std::optional<SheetDimension> sheet_dimension(const Sheet& sheet, const CellStyleSavePlan* style_plan) {
-  const auto collapsed = [style_plan](std::uint32_t xf) {
-    return style_plan != nullptr && style_plan->collapsed_to_default(xf);
-  };
-  using Span = std::optional<std::pair<std::uint32_t, std::uint32_t>>;
-  const auto widen = [](Span& span, std::uint32_t lo, std::uint32_t hi) {
-    span = span ? std::make_pair(std::min(span->first, lo), std::max(span->second, hi)) : std::make_pair(lo, hi);
-  };
-  Span rows;
-  Span cols;
-  std::unordered_set<std::uint32_t> phantom_rows;
-  MergedCellIndex merged_cells(sheet.merges());
-  for (const CellAddress& phantom : sheet.spill_phantom_addresses()) {
-    widen(rows, phantom.row, phantom.row);
-    widen(cols, phantom.col, phantom.col);
-    phantom_rows.insert(phantom.row);
-  }
-  for (const auto& [row, cells] : sheet.rows()) {
-    bool written = false;
-    for (const auto& [col, cell] : cells) {
-      const bool merged = !merged_cells.empty() && merged_cells.covers(row, col);
-      if (CellIsEmitted(sheet, row, col, cell, style_plan, merged, merged && merged_cells.covers_member(row, col))) {
-        widen(cols, col, col);
-        written = true;
-      }
-    }
-    const RowEmitPlan plan = row_emit_plan(sheet, row, cells, phantom_rows.count(row) != 0U, style_plan,
-                                           merged_cells.empty() ? nullptr : &merged_cells.spans(row),
-                                           merged_cells.empty() ? nullptr : &merged_cells.member_spans(row));
-    if (!plan.runs.empty()) {
-      widen(cols, plan.runs.front().first, static_cast<std::uint32_t>(plan.runs.back().end - 1U));
-      written = true;
-    }
-    if (written || plan.as_row_format) {
-      widen(rows, row, row);
-    }
-  }
-  const SheetLayout& layout = sheet.layout();
-  const bool default_observable = StyledColumnCrossesEveryRow(layout, style_plan);
-  const bool zero_height = sheet.format_defaults().zero_height;
-  for (const RowLayout& entry : layout.row_overrides) {
-    if (entry.row < Sheet::kMaxRows && RowWrittenWithoutCells(entry, style_plan, default_observable, zero_height)) {
-      widen(rows, entry.row, entry.row);
-    }
-  }
-  // A column whose format differs from column XFD's widens the used range, an unformatted one included, as Excel
-  // saves it: a format running on to XFD reads as the sheet's own.
-  struct FormatRun {
-    std::uint32_t first;
-    std::uint32_t last;
-    std::optional<std::uint32_t> xf;
-  };
-  std::vector<FormatRun> runs;
-  for (const SavedColumn& column : saved_columns(sheet, style_plan)) {
-    const ColumnLayout& span = column.layout;
-    const bool styled = column.merged_style || (span.has_style && span.style_xf != 0U && !collapsed(span.style_xf));
-    runs.push_back(
-        FormatRun{span.first, span.last, styled ? std::optional<std::uint32_t>(span.style_xf) : std::nullopt});
-  }
-  sort_by_index(runs, [](const FormatRun& a, const FormatRun& b) { return a.first < b.first; });
-  const std::optional<std::uint32_t> edge =
-      !runs.empty() && runs.back().last == Sheet::kMaxCols - 1U ? runs.back().xf : std::nullopt;
-  std::uint32_t next = 0;
-  for (const FormatRun& run : runs) {
-    if (edge.has_value() && run.first > next) {
-      widen(cols, next, run.first - 1U);
-    }
-    if (run.xf != edge) {
-      widen(cols, run.first, run.last);
-    }
-    next = run.last + 1U;
-  }
-  // Every row of a whole-row merge is written as a row format, its own or the axis format.
-  for (const auto& [first, last] : merge_format_rows(sheet, style_plan)) {
-    widen(rows, first, last);
-  }
-  // Every member of a merged range is written, except in a merge spanning a whole axis or on a sheet past the cap.
-  const bool write_members = merges_write_members(sheet.merges());
-  for (const MergeRange& merge : sheet.merges()) {
-    if (write_members && !merge_spans_whole_axis(merge)) {
-      widen(rows, merge.first_row, merge.last_row);
-      widen(cols, merge.first_col, merge.last_col);
-    }
-  }
-  // A note's or a thread's anchor cell counts as used, written or not, as Excel saves it.
-  for (const CellComment& note : sheet.comments()) {
-    widen(rows, note.row, note.row);
-    widen(cols, note.col, note.col);
-  }
-  for (const ThreadedComment& thread : sheet.threaded_comments()) {
-    widen(rows, thread.row, thread.row);
-    widen(cols, thread.col, thread.col);
-  }
-  if (!rows && !cols) {
-    return std::nullopt;
-  }
-  const std::pair<std::uint32_t, std::uint32_t> row_span = rows.value_or(std::make_pair(0U, 0U));
-  const std::pair<std::uint32_t, std::uint32_t> col_span = cols.value_or(std::make_pair(0U, 0U));
-  return SheetDimension{row_span.first, col_span.first, row_span.second, col_span.second};
 }
 
 void AppendSheetDataXml(std::string& out, const Sheet& sheet, xlsb::HostFunctionRecalc host, ExcelHost excel_host,
