@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -468,6 +469,21 @@ TEST(BuiltinNumFmtSave, EscapesTheLiteralsExcelEscapes) {
   EXPECT_EQ(escape_num_fmt_literals("%0.0", ExcelLocale::kEnUS), "%0.0");
   EXPECT_EQ(escape_num_fmt_literals("0.0 %", ExcelLocale::kEnUS), "0.0\\ %");
   EXPECT_EQ(escape_num_fmt_literals("0.0x", ExcelLocale::kEnUS), "0.0\\x");
+  // Punctuation with no meaning saves escaped in each kind of section; a condition's brackets keep it.
+  for (const char c : std::string_view("&'<=>]^`{|}:")) {
+    SCOPED_TRACE(c);
+    EXPECT_EQ(escape_num_fmt_literals(std::string("0") + c, ExcelLocale::kJaJP), std::string("0\\") + c);
+    EXPECT_EQ(escape_num_fmt_literals(std::string("0") + c, ExcelLocale::kEnUS), std::string("0\\") + c);
+  }
+  EXPECT_EQ(escape_num_fmt_literals("[>=100]0;0", ExcelLocale::kEnUS), "[>=100]0;0");
+  for (const char c : std::string_view("&<=>^{|}")) {
+    SCOPED_TRACE(c);
+    EXPECT_EQ(escape_num_fmt_literals(std::string("yyyy") + c, ExcelLocale::kEnUS), std::string("yyyy\\") + c);
+  }
+  for (const char c : std::string_view("&<^{")) {
+    SCOPED_TRACE(c);
+    EXPECT_EQ(escape_num_fmt_literals(std::string("0;0;0;@") + c, ExcelLocale::kEnUS), std::string("0;0;0;@\\") + c);
+  }
   EXPECT_EQ(escape_num_fmt_literals("0.000E+00", ExcelLocale::kEnUS), "0.000E+00");
   // A code ending in an escape character keeps its last section.
   EXPECT_EQ(escape_num_fmt_literals("0\\", ExcelLocale::kEnUS), "0\\");

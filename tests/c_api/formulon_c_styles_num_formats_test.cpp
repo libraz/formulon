@@ -1,5 +1,6 @@
 // Stable C ABI number-format tests.
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -1186,5 +1187,35 @@ TEST(FormulonCApiStyles, NumFmtReadsBackAsExcelSpellsItAndSavesAsEntered) {
         EXPECT_EQ(NumFmtCode(reloaded.handle, LoadedCellNumFmtId(reloaded.handle, r)), rows[r].second) << rows[r].first;
       }
     }
+  }
+}
+
+// Excel saves `0<` as `0\<` and reads both back as `0<`, so the two entries share one id and one saved code
+// (Mac Excel ja-JP).
+TEST(FormulonCApiStyles, NumFmtEntriesThatSaveAlikeShareAnId) {
+  for (const auto& [first, second] : {std::pair<const char*, const char*>{"0\\<", "0<"}, {"0<", "0\\<"}}) {
+    SCOPED_TRACE(first);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_for_profile("mac-365-ja_JP", &wb.handle), 0);
+    uint32_t id = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, first, &id), 0) << fm_get_last_error_message();
+    EXPECT_EQ(NumFmtCode(wb.handle, id), "0<");
+    uint32_t again = 0;
+    ASSERT_EQ(fm_workbook_add_number_format(wb.handle, second, &again), 0) << fm_get_last_error_message();
+    EXPECT_EQ(again, id);
+    fm_cell_xf_t xf{};
+    xf.num_fmt_id = id;
+    xf.apply_number_format = 1;
+    std::uint32_t xf_index = 0;
+    ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 1.0), 0);
+    ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, 0, 0, xf_index), 0);
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+    const std::string styles_xml = ExtractStylesXml(saved);
+    const std::size_t at = styles_xml.find("formatCode=\"0\\&lt;\"");
+    ASSERT_NE(at, std::string::npos) << styles_xml;
+    EXPECT_EQ(styles_xml.find("formatCode=\"0\\&lt;\"", at + 1U), std::string::npos) << styles_xml;
+    EXPECT_EQ(styles_xml.find("formatCode=\"0&lt;\""), std::string::npos) << styles_xml;
   }
 }

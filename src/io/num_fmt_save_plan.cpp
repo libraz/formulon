@@ -435,13 +435,16 @@ void EscapeSection(std::string_view section, std::size_t index, ExcelLocale loca
                                  std::string_view("yYmMdDhHsS").find(section[1]) != std::string_view::npos)));
       const bool literal_comma = c == ',' && std::binary_search(literal_commas.begin(), literal_commas.end(), i);
       const bool after_general = c == '%' && !date_time && i >= 7U && GeneralAt(section, i - 7U);
+      // Punctuation with no meaning in the section.
+      const std::string_view no_meaning = date_time ? "&<=>^{|}" : text ? "&<^{" : "&'<=>]^`{|}:";
+      const bool number_punct = no_meaning.find(c) != std::string_view::npos;
       const bool bang_x = c == 'x' && date_time && i > 0U && section[i - 1U] == '!' && locale != ExcelLocale::kItIT;
       // A `.` between seconds and a `0` is the decimal point of fractional seconds.
       const bool fraction = i > 0U && (section[i - 1U] == 's' || section[i - 1U] == 'S') && i + 1U < section.size() &&
                             section[i + 1U] == '0';
       if (sign || c == ' ' || c == '(' || c == ')' || c == '$' || c == '~' || c == '!' ||
-          (c == '.' && date_time && !fraction) || number_literal || separator || literal_comma || after_general ||
-          bang_x || form == LiteralForm::kEscaped) {
+          (c == '.' && date_time && !fraction) || number_literal || number_punct || separator || literal_comma ||
+          after_general || bang_x || form == LiteralForm::kEscaped) {
         out.push_back('\\');
       }
       out.append(whole);
