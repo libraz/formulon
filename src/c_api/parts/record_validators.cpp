@@ -108,6 +108,11 @@ fm_status_t validate(const fm_cf_rule_t& rule) {
   if (auto rc = check_tristate(rule.above_average, "above_average"); rc != 0) {
     return rc;
   }
+  if (rule.has_std_dev != 0) {
+    if (auto rc = check_finite(rule.std_dev, "std_dev"); rc != 0) {
+      return rc;
+    }
+  }
   if (rule.has_data_bar != 0) {
     if (auto rc = check_tristate(rule.data_bar_show_value, "data_bar_show_value"); rc != 0) {
       return rc;

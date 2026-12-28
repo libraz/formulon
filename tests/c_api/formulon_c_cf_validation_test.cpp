@@ -1,5 +1,7 @@
 // Stable C ABI conditional-format validation tests.
 
+#include <limits>
+#include <string>
 #include <utility>
 
 #include "formulon_c_cf_test_helpers.h"
@@ -374,4 +376,50 @@ TEST(FormulonCApiCfMutate, DuplicatePredicateRulesGetDistinctStableIndices) {
   ASSERT_EQ(fm_sheet_get_cf_rule(wb.handle, 0, second_id.c_str(), &present, &readback_second), 0);
   EXPECT_EQ(present, 1);
   EXPECT_EQ(readback_second.priority, 2);  // auto-assigned one past the first
+}
+
+// A non-finite std_dev has no number form in either container, so add and both updates refuse it and leave the rule
+// as it was; a negative or fractional one is accepted.
+TEST(FormulonCApiCfMutate, NonFiniteStdDevIsRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  rule.type = FM_CF_RULE_TYPE_ABOVE_AVERAGE;
+  rule.ranges = &sqref;
+  rule.range_count = 1;
+  rule.has_std_dev = 1;
+  const char* rule_id = nullptr;
+  const double kBad[] = {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+                         -std::numeric_limits<double>::infinity()};
+  for (const double bad : kBad) {
+    rule.std_dev = bad;
+    EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id),
+              static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument));
+  }
+  EXPECT_TRUE(wb.handle->workbook().sheet(0).conditional_formats().empty());
+  for (const double good : {-1.5, 2.5}) {
+    rule.std_dev = good;
+    ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), 0) << fm_get_last_error_message();
+  }
+  ASSERT_NE(rule_id, nullptr);
+  const std::string id(rule_id);
+  fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  patch.std_dev_op = FM_PATCH_OP_SET;
+  for (const double bad : kBad) {
+    patch.std_dev = bad;
+    EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, id.c_str(), &patch),
+              static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument));
+    EXPECT_EQ(fm_sheet_update_cf_rule_at(wb.handle, 0, 0, &patch),
+              static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument));
+  }
+  size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+  EXPECT_EQ(count, 2U);
+  for (const auto& block : wb.handle->workbook().sheet(0).conditional_formats()) {
+    for (const auto& r : block.rules) {
+      ASSERT_TRUE(r.std_dev.has_value());
+      EXPECT_TRUE(*r.std_dev == -1.5 || *r.std_dev == 2.5);
+    }
+  }
 }

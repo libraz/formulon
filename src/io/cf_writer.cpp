@@ -4,7 +4,6 @@
 
 #include "io/cf_writer.h"
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -39,16 +38,10 @@
 namespace formulon::io {
 namespace {
 
-// `stdDev` at full precision, as every other rule number; a non-finite value keeps the general form.
+// `stdDev` at full precision, as every other rule number; the setters refuse a non-finite one.
 void AppendStdDev(std::string& out, double value) {
   std::string text;
-  if (std::isfinite(value)) {
-    append_xml_number(text, value);
-  } else {
-    char buf[32];
-    format_general(buf, sizeof(buf), value, 6);
-    text = buf;
-  }
+  append_xml_number(text, value);
   append_xml_attr(out, "stdDev", text);
 }
 
