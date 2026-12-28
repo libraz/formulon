@@ -675,10 +675,10 @@ entries:
     applies_to: all
     cause: excel-no-value
     mode: skip-oracle
-    reason: "INFO(\"recalc\") returns the host application's recalculation mode in the UI language (\"Automatic\" / \"Manual\" in en-US); Formulon returns the mode of the workbook in the profile locale's words."
+    reason: "INFO(\"recalc\") returns the host application's recalculation mode in the UI language (\"Automatic\" in en-US, \"自動\" in ja-JP); Formulon returns the mode of the workbook in the profile locale's words."
     prefer: formulon
     first_noted: 2026-04-29
-    last_verified_excel_version: "16.112.1"
+    last_verified_excel_version: "16.118.1"
 
   # -- GROUPBY / PIVOTBY nested subtotals (|total_depth| == 2) -------------
   # Both functions build the outer/inner hierarchy over the first key

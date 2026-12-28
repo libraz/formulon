@@ -353,7 +353,8 @@ struct RecalcWords {
   std::string_view manual;
 };
 
-// In `ExcelLocale` order. The zh-CN manual word ends in a space.
+// Indexed by `ExcelLocale`. Mac Excel 365 words per UI locale; only the ja-JP and en-US automatic words are captured.
+// The zh-CN manual word ends in a space.
 constexpr std::array<RecalcWords, 14> kRecalcWords{{
     {"自動", "手動"},
     {"Automatic", "Manual"},
