@@ -15,8 +15,8 @@
 //     strings, and two formulas (cce 0 when absent). valType, errStyle and
 //     typOperator number their values as `DataValidation` does.
 //   * Each BrtDVal may be preceded by an alternate-content wrapper holding
-//     its revision uid (BrtACBegin, BrtUid, BrtACEnd); the model does not
-//     carry `xr:uid`, as with .xlsx, so the wrapper is consumed.
+//     its revision uid (BrtACBegin, BrtUid, BrtACEnd); the wrapper is
+//     consumed, and an .xlsx `xr:uid` is not written into one.
 //   * A validation naming another sheet is stored only in the future-record
 //     container BrtFRTBegin, BrtBeginDVals14 (1054: a zero FRTHeader, then
 //     BrtBeginDVals's fields), BrtDVal14 (1053) records, BrtEndDVals14
@@ -32,6 +32,7 @@
 #ifndef FORMULON_IO_XLSB_DV_RECORDS_H_
 #define FORMULON_IO_XLSB_DV_RECORDS_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -66,6 +67,11 @@ std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const
 Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::vector<DataValidation>& validations,
                                     const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
                                     std::string_view container_attrs);
+
+/// The validations of `validations` whose unmodelled attributes BrtDVal cannot carry, which the save reports as
+/// deferred `data_validations`: any attribute besides `imeMode` and the cosmetic `xr:uid`, or an `imeMode` value
+/// outside mdImeMode.
+std::size_t unwritten_validation_attributes(const std::vector<DataValidation>& validations);
 
 /// Appends every BrtDVal14 of the retained tail `records` to `validations`,
 /// and the first container's header attributes to an empty `container_attrs`.

@@ -596,6 +596,33 @@ Expected<void, Error> place_x14_validations(XlsbSheetTail& tail, const std::vect
   return Expected<void, Error>::Ok();
 }
 
+std::size_t unwritten_validation_attributes(const std::vector<DataValidation>& validations) {
+  std::size_t count = 0;
+  for (const DataValidation& dv : validations) {
+    if (dv.extra_attrs.empty()) {
+      continue;
+    }
+    const std::string xml = "<dataValidation" + dv.extra_attrs + "/>";
+    pugi::xml_document doc;
+    if (!doc.load_buffer(xml.data(), xml.size())) {
+      ++count;
+      continue;
+    }
+    bool lost = false;
+    for (const pugi::xml_attribute& attr : doc.first_child().attributes()) {
+      const std::string_view name = attr.name();
+      if (name == "imeMode") {
+        lost = lost || std::find(std::begin(kImeModes), std::end(kImeModes), std::string_view(attr.value())) ==
+                           std::end(kImeModes);
+      } else if (name != "xr:uid") {
+        lost = true;
+      }
+    }
+    count += lost ? 1U : 0U;
+  }
+  return count;
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

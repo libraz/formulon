@@ -30,6 +30,7 @@
 #include "io/ooxml_writer.h"
 #include "io/worksheet_child_refs.h"
 #include "io/xlsb/cf_records.h"
+#include "io/xlsb/dv_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/sheet_writer.h"
@@ -607,6 +608,27 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsConditionalFormatExtensionsItCan
   Workbook wb = Workbook::create();
   const std::uint32_t plain = DeferredOnXlsbSave(wb);
   wb.sheet(0).mutable_conditional_formats() = formats;
+  EXPECT_EQ(DeferredOnXlsbSave(wb), plain + 2U);
+}
+
+// A validation attribute BrtDVal has no field for counts once per validation; imeMode and the revision uid do not.
+TEST(RetainedChildrenEditFixture, XlsbSaveCountsValidationAttributesItCannotWrite) {
+  DataValidation kept;
+  kept.ranges = {MergeRange{0U, 0U, 0U, 0U}};
+  kept.type = 1U;
+  kept.formula1 = "1";
+  kept.extra_attrs = " imeMode=\"hiragana\" xr:uid=\"{00000000-0000-0000-0000-000000000001}\"";
+  DataValidation future = kept;
+  future.ranges = {MergeRange{1U, 0U, 1U, 0U}};
+  future.extra_attrs = " future=\"1\"";
+  DataValidation unknown_ime = kept;
+  unknown_ime.ranges = {MergeRange{2U, 0U, 2U, 0U}};
+  unknown_ime.extra_attrs = " imeMode=\"futureMode\"";
+  const std::vector<DataValidation> validations{kept, future, unknown_ime};
+  EXPECT_EQ(xlsb::unwritten_validation_attributes(validations), 2U);
+  Workbook wb = Workbook::create();
+  const std::uint32_t plain = DeferredOnXlsbSave(wb);
+  wb.sheet(0).mutable_validations() = validations;
   EXPECT_EQ(DeferredOnXlsbSave(wb), plain + 2U);
 }
 

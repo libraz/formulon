@@ -50,6 +50,7 @@
 #include "io/xlsb/chartsheet_records.h"
 #include "io/xlsb/comments_records.h"
 #include "io/xlsb/drawing_record.h"
+#include "io/xlsb/dv_records.h"
 #include "io/xlsb/dxf_uses_xlsb.h"
 #include "io/xlsb/emission_plan.h"
 #include "io/xlsb/external_link_writer.h"
@@ -139,6 +140,7 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     ReportDeferred(&count, "scenarios", unwritten_scenarios(sheet.raw_extensions()), i);
     ReportDeferred(&count, "worksheet_extensions", unwritten_worksheet_extensions(sheet.ext_lst_xml()), i);
     ReportDeferred(&count, "conditional_format_extensions", unwritten_cf_extensions(sheet.conditional_formats()), i);
+    ReportDeferred(&count, "data_validations", unwritten_validation_attributes(sheet.validations()), i);
     ReportDeferred(&count, "worksheet_children",
                    unwritten_worksheet_children(sheet.raw_extensions(), sheet.unknown_relationships()), i);
   }
