@@ -26,6 +26,7 @@ typedef struct {
   fm_fill_patch_t fill;
 } fm_cell_format_patch_t;
 FM_API fm_status_t fm_add(fm_workbook_t* wb, const fm_font_t* record);
+FM_API fm_status_t fm_update(fm_workbook_t* wb, const fm_cell_format_patch_t* patch);
 """
 
 HELPERS = """
@@ -33,6 +34,19 @@ fm_status_t check_size(double size_pt, const std::string& path) {
   return invalid_argument((member_path(path, "size_pt") + " must be in 1..409").c_str());
 }
 """
+
+
+TINT = "fm_status_t check_color_tint(const fm_color_t& color, const std::string& path) {\n}\n"
+READER = "class PatchReader {\n public:\n  void fail(const char* name, const char* why) {\n  }\n};\n"
+
+
+def patch_entry(name: str) -> str:
+    return (
+        'extern "C" fm_status_t fm_update(fm_workbook_t* wb, const fm_cell_format_patch_t* patch) {\n'
+        "  PatchReader r;\n"
+        f'  r.fail("{name}", "must be finite");\n'
+        "}\n"
+    )
 
 
 def run(body: str, exceptions: dict = None, bindings: Bindings = None) -> list:
@@ -109,6 +123,21 @@ class RefusalPathsTest(unittest.TestCase):
             'fm_status_t prepare(const fm_font_t& font) {\n  return check_utf8(font.name, "field=record.size_pt");\n}\n'
         )
         self.assertEqual(len(run(body)), 1)
+
+    def test_bare_color_path_in_an_entry_fails(self) -> None:
+        problems = run(TINT + entry('check_color_tint(record->color, "size_pt")'))
+        self.assertEqual(len(problems), 1)
+
+    def test_rooted_color_path_in_an_entry_passes(self) -> None:
+        self.assertEqual(run(TINT + entry('check_color_tint(record->color, "record.size_pt")')), [])
+
+    def test_misrooted_reader_name_fails(self) -> None:
+        problems = run(READER + patch_entry("pattern"))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("a member of the record the reader reads", problems[0])
+
+    def test_patch_member_reader_name_passes(self) -> None:
+        self.assertEqual(run(READER + patch_entry("fill.pattern_op")), [])
 
     def test_exception_excuses_and_goes_stale(self) -> None:
         body = 'fm_status_t prepare(const fm_font_t& font) {\n  return check_size(font.size_pt, "record");\n}\n'

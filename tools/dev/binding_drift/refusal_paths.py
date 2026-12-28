@@ -1,15 +1,19 @@
 """Every C refusal text names the failing member by its C path, rooted at a parameter of the entry point.
 
 A refusal field is the field argument of a `check_*` / `null_field` / `empty_field` style helper (any function with
-a `path` or `field` parameter), an entry of a `check_patch_ops` / `check_no_empty_text` list, the leading token of an
-`invalid_argument` / `set_binding_error` sentence, or the root handed to a `PatchReader`. Its first segment, when
-written as a literal:
+a `path`, `at` or `field` parameter, a `k...[]` name table passed there included), an entry of a `check_patch_ops` /
+`check_no_empty_text` list, the leading token of an `invalid_argument` / `set_binding_error` sentence, or the root
+handed to a `PatchReader`. Its first segment, when written as a literal:
 
 - inside an `extern "C"` entry point is one of that entry's parameter names in formulon_c.h;
 - inside a function taking an `fm_*_patch_t` is a member of that patch (the member it is nested under, for a nested
   patch), since the bindings prefix the patch parameter themselves;
 - inside any other function is not allowed: the field is built from a `path` the caller supplies, so the text names
   the record the caller passed. `_EXCEPTIONS` lists the helpers that name an argument of every entry calling them.
+
+A field name handed to a `PatchReader` (a `name` argument of its methods, or of a function taking the reader) loses
+its `_op` suffix as the reader drops it, and starts with a member of the record a literal-rooted reader reads, else
+with a member of the function's patch, else (an entry without one) with an entry parameter.
 
 Every literal member segment is also an identifier the header declares, from which the bindings derive the public
 name. The `field=<path>` context of a text or formula refusal follows the same rules.
@@ -106,9 +110,14 @@ _CONTEXTS = frozenset(
         "formula_parse_failed",
     }
 )
-_PATH_PARAM = re.compile(r"(?:char\s*\*|std::string\s*&|string_view)\s*(?:\w+_)?(?:path|field)$")
+_PATH_PARAM = re.compile(r"(?:char\s*\*|std::string\s*&|string_view)\s*(?:\w+_)?(?:path|field|at)$")
+_NAME_PARAM = re.compile(r"(?:char\s*\*|std::string\s*&|string_view)\s*(?:\w+_)?name$")
 _CALL_RE = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 _READER_RE = re.compile(r"\bPatchReader\s+\w+\s*\(")
+_READER_VAR_RE = re.compile(r"\bPatchReader\s+(\w+)\s*([;(])")
+_READER_PARAM_RE = re.compile(r"\bPatchReader\s*&\s*(\w+)")
+_READER_CLASS_RE = re.compile(r"\bclass\s+PatchReader\b[^;{]*\{")
+_TABLE_RE = re.compile(r"\bconstexpr\s+const\s+char\s*\*\s*(?:const\s+)?(k\w+)\s*\[\s*\]\s*=\s*\{([^{}]*)\}")
 _WRAPPER_RE = re.compile(r"(?:\w+::)*?(?:std::string|member_path|element_path)\s*\(")
 _LITERAL_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _SENTENCE_PATH = re.compile(r"([a-z][a-z0-9_]*(?:\[\d*\])?(?:\.[a-z][a-z0-9_]*(?:\[\d*\])?)*)(.*)", re.S)
@@ -194,7 +203,91 @@ def _field_indices(defs: Dict[str, List[Definition]]) -> Dict[Tuple[str, int], S
     return out
 
 
-def _fields_of(d: Definition, indices: Dict[Tuple[str, int], Set[int]], identifiers: Set[str]):
+def _name_tables(c_api_dir: Path) -> Dict[str, List[str]]:
+    """Each `constexpr const char* k...[]` table of the C API to its literals."""
+    out: Dict[str, List[str]] = {}
+    for path in sorted(c_api_dir.rglob("*.cpp")) + sorted(c_api_dir.rglob("*.h")):
+        for m in _TABLE_RE.finditer(path.read_text(encoding="utf-8", errors="replace")):
+            out.setdefault(m.group(1), []).extend(_LITERAL_RE.findall(m.group(2)))
+    return out
+
+
+def _name_indices(
+    c_api_dir: Path, defs: Dict[str, List[Definition]]
+) -> Tuple[Dict[Tuple[str, int], Set[int]], Dict[Tuple[str, int], Set[int]]]:
+    """`(name, arity)` to the `name` parameter positions, of `PatchReader` methods and of functions taking one."""
+    methods: Dict[Tuple[str, int], Set[int]] = {}
+    for path in sorted(c_api_dir.rglob("*.h")) + sorted(c_api_dir.rglob("*.cpp")):
+        text = _scrub(path.read_text(encoding="utf-8", errors="replace"))
+        for cls in _READER_CLASS_RE.finditer(text):
+            body = text[cls.end() : _close(text, cls.end() - 1, "{", "}")]
+            for m in _CALL_RE.finditer(body):
+                close = _close(body, m.end() - 1, "(", ")")
+                if close < 0 or not re.match(r"\s*(?:const\s*)?\{", body[close + 1 :]):
+                    continue
+                params = _split_args(body[m.end() : close])
+                positions = {i for i, p in enumerate(params) if _NAME_PARAM.search(p.split("=")[0].strip())}
+                required = sum("=" not in p for p in params)
+                for arity in range(required, len(params) + 1):
+                    if positions:
+                        methods.setdefault((m.group(1), arity), set()).update(positions)
+    helpers: Dict[Tuple[str, int], Set[int]] = {}
+    for name, group in defs.items():
+        for d in group:
+            params = _split_args(d.signature)
+            positions = {i for i, p in enumerate(params) if _NAME_PARAM.search(p.split("=")[0].strip())}
+            if positions and _READER_PARAM_RE.search(d.signature):
+                helpers.setdefault((name, len(params)), set()).update(positions)
+    return methods, helpers
+
+
+def _reader_names(
+    d: Definition, methods: Dict[Tuple[str, int], Set[int]], helpers: Dict[Tuple[str, int], Set[int]]
+) -> List[Tuple[int, str, Optional[str]]]:
+    """`(body offset, field name, literal reader root)` of every literal name handed to a `PatchReader`."""
+    readers: Dict[str, Optional[str]] = dict.fromkeys(_READER_PARAM_RE.findall(d.signature))
+    for m in _READER_VAR_RE.finditer(d.body):
+        args = _args(d, m.end() - 1) if m.group(2) == "(" else []
+        readers[m.group(1)] = _leading_literal(args[0]) if args else None
+    out: List[Tuple[int, str, Optional[str]]] = []
+    for m in _CALL_RE.finditer(d.body):
+        args = _args(d, m.end() - 1)
+        receiver = re.search(r"\b(\w+)\s*\.\s*$", d.body[: m.start()])
+        if receiver:
+            if receiver.group(1) not in readers:
+                continue
+            positions = methods.get((m.group(1), len(args)), set())
+            root = readers[receiver.group(1)]
+        else:
+            positions = helpers.get((m.group(1), len(args)), set())
+            root = readers.get(args[0]) if positions else None
+        for position in positions:
+            literal = _leading_literal(args[position])
+            if literal:
+                out.append((m.start(), literal[: -len("_op")] if literal.endswith("_op") else literal, root))
+    return out
+
+
+def _records_of(header: str) -> Dict[str, Dict[str, Set[str]]]:
+    """Entry name to its record parameters, each with the members of its struct."""
+    text = re.sub(r"/\*.*?\*/", "", header, flags=re.S)
+    text = re.sub(r"//[^\n]*", "", text)
+    structs = {
+        m.group(2): {_param_name(decl.strip()) for decl in m.group(1).split(";")} - {""}
+        for m in re.finditer(r"typedef struct\s*\w*\s*\{([^{}]*)\}\s*(fm_\w+_t)\s*;", text)
+    }
+    out: Dict[str, Dict[str, Set[str]]] = {}
+    for m in re.finditer(r"\b(fm_\w+)\s*\(([^()]*)\)\s*;", text):
+        for param in _split_args(m.group(2)):
+            record = re.search(r"\b(fm_\w+_t)\s*\*", param)
+            if record and record.group(1) in structs:
+                out.setdefault(m.group(1), {})[_param_name(param)] = structs[record.group(1)]
+    return out
+
+
+def _fields_of(
+    d: Definition, indices: Dict[Tuple[str, int], Set[int]], identifiers: Set[str], tables: Dict[str, List[str]]
+):
     """`(body offset, field literal, is member only)` of every literal a refusal in `d` is built from."""
     for m in _CALL_RE.finditer(d.body):
         name = m.group(1)
@@ -231,6 +324,9 @@ def _fields_of(d: Definition, indices: Dict[Tuple[str, int], Set[int]], identifi
                 literal = _leading_literal(args[position])
                 if literal:
                     yield m.start(), literal, False
+                table = re.match(r"(k\w+)\s*\[", args[position])
+                for entry in tables.get(table.group(1), []) if table else []:
+                    yield m.start(), entry, False
     for m in _READER_RE.finditer(d.body):
         args = _args(d, m.end() - 1)
         literal = _leading_literal(args[0]) if args else None
@@ -372,6 +468,9 @@ def check_refusal_paths(
     used: Dict[str, Set[str]] = {}
     defs = collect_definitions(c_api_dir)
     indices = _field_indices(defs)
+    tables = _name_tables(c_api_dir)
+    methods, helpers = _name_indices(c_api_dir, defs)
+    shapes = _records_of(header)
     problems: List[str] = []
     excused: Set[str] = set()
     for name, group in sorted(defs.items()):
@@ -386,7 +485,20 @@ def check_refusal_paths(
                 allowed.add("patch")
                 for patch in patches:
                     allowed |= patch_roots.get(patch, set())
-            for pos, field, member_only in _fields_of(d, indices, identifiers):
+            plain = _fields_of(d, indices, identifiers, tables)
+            found = [(pos, field, only, allowed, False) for pos, field, only in plain]
+            for pos, field, root in _reader_names(d, methods, helpers):
+                if root is not None:
+                    # A root that is no record parameter is already refused as a root.
+                    members = shapes.get(name, {}).get(root) if d.extern else None
+                    if members is None:
+                        continue
+                elif patches:
+                    members = set().union(*(patch_roots.get(patch, set()) for patch in patches))
+                else:
+                    members = allowed
+                found.append((pos, field, False, members, True))
+            for pos, field, member_only, roots, read in found:
                 where = f"refusal-paths: {name} (src/c_api/{d.path}:{d.body_line + d.body.count(chr(10), 0, pos)})"
                 segments = [s for s in re.sub(r"\[[^\]]*\]?", "", field).split(".") if s]
                 unknown = [s for s in segments if s not in identifiers]
@@ -396,8 +508,8 @@ def check_refusal_paths(
                 if member_only or not segments:
                     continue
                 root = segments[0]
-                if root in allowed:
-                    if d.extern and root in records.get(name, ()):
+                if root in roots:
+                    if not read and d.extern and root in records.get(name, ()):
                         used.setdefault(root, set()).add(name)
                     continue
                 if not d.extern and name in exceptions:
@@ -407,6 +519,8 @@ def check_refusal_paths(
                         used.setdefault(root, set()).update(holders)
                     continue
                 rule = "a parameter of the entry" if d.extern else "built from the caller's `path`"
+                if read and (patches or d.extern):
+                    rule = "a member of the record the reader reads"
                 problems.append(f"{where} `{field}` must be {rule}")
     problems.extend(
         f"refusal-paths: `{name}` is on the exception list but names no literal root; remove it"
