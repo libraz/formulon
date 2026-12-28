@@ -114,6 +114,19 @@ std::optional<SheetPrAttrs> cs_prop_attrs(ByteSpan payload) {
   return attrs;
 }
 
+// Decodes the eight tab colour bytes of a BrtCsProp into `out`; false as decode_brt_color_selector reports it.
+bool decode_cs_prop_color(const std::uint8_t* color, ColorSpec& out) {
+  return decode_brt_color_selector(static_cast<std::uint8_t>(color[0] >> 1U), color[1], load_u16(color + 2),
+                                   pack_argb(color[7], color[4], color[5], color[6]), out);
+}
+
+// Writes the flags of `attrs`, cuts `payload` after the tab colour and appends the code name.
+void write_cs_prop_attrs(std::vector<std::uint8_t>& payload, const SheetPrAttrs& attrs) {
+  store_u16(payload.data(), static_cast<std::uint16_t>(attrs.published ? kCsPropPublished : 0U));
+  payload.resize(kCsPropColorAt + 8U);
+  emit_xlwidestring(payload, attrs.code_name);
+}
+
 // `<sheetPr>` of a BrtCsProp payload; nullopt for a state whose XML is not measured (a tinted RGB or indexed colour,
 // other flags).
 std::optional<std::string> sheet_pr_xml(ByteSpan payload) {
@@ -137,8 +150,7 @@ std::optional<std::string> sheet_pr_xml(ByteSpan payload) {
     return std::nullopt;
   }
   ColorSpec spec;
-  decode_brt_color_selector(static_cast<std::uint8_t>(color[0] >> 1U), color[1], load_u16(color + 2),
-                            pack_argb(color[7], color[4], color[5], color[6]), spec);
+  decode_cs_prop_color(color, spec);
   head.append("><tabColor");
   append_color_spec_attrs(head, spec, 0U);
   return head + "/></sheetPr>";
@@ -193,10 +205,7 @@ std::optional<std::vector<std::uint8_t>> cs_prop_record(const pugi::xml_node& sh
     const std::array<std::uint8_t, 8> color = encode_tab_color(spec, theme);
     std::copy(color.begin(), color.end(), payload.begin() + kCsPropColorAt);
   }
-  const SheetPrAttrs attrs = sheet_pr_attrs(sheet_pr);
-  store_u16(payload.data(), static_cast<std::uint16_t>(attrs.published ? kCsPropPublished : 0U));
-  payload.resize(kCsPropColorAt + 8U);
-  emit_xlwidestring(payload, attrs.code_name);
+  write_cs_prop_attrs(payload, sheet_pr_attrs(sheet_pr));
   return payload;
 }
 
@@ -346,11 +355,6 @@ std::optional<IsoHash> parse_protection_iso(ByteSpan iso) {
   return out;
 }
 
-// A legacy password hash as the four hex digits `<sheetProtection password>` holds.
-std::string legacy_password_text(std::uint16_t password) {
-  return legacy_hex(password);
-}
-
 // `<sheetProtection>` of BrtCsProtection and an optional BrtCsProtectionIso; empty when unprotected, nullopt for
 // a state whose XML is not measured (a legacy password beside a hash).
 std::optional<std::string> protection_xml(ByteSpan legacy, ByteSpan iso) {
@@ -365,7 +369,7 @@ std::optional<std::string> protection_xml(ByteSpan legacy, ByteSpan iso) {
     if (iso.size > 0U) {
       return std::nullopt;
     }
-    xml.append(" password=\"").append(legacy_password_text(password)).push_back('"');
+    xml.append(" password=\"").append(legacy_hex(password)).push_back('"');
   }
   if (iso.size > 0U) {
     const std::optional<IsoHash> hash = parse_protection_iso(iso);
@@ -491,10 +495,8 @@ std::optional<ByteSpan> first_record(ByteSpan part, std::uint16_t type, std::siz
 // colour is, whatever else the record states; none for the automatic colour.
 ColorSpec cs_prop_tab_color(ByteSpan payload) {
   const std::uint8_t* color = payload.data + kCsPropColorAt;
-  const std::uint32_t argb = pack_argb(color[7], color[4], color[5], color[6]);
   ColorSpec tab;
-  if (!decode_brt_color_selector(static_cast<std::uint8_t>(color[0] >> 1U), color[1], load_u16(color + 2), argb, tab) ||
-      (tab.kind == ColorSpec::Kind::kIndexed && color[1] == kBrtColorAutoIndex)) {
+  if (!decode_cs_prop_color(color, tab) || (tab.kind == ColorSpec::Kind::kIndexed && color[1] == kBrtColorAutoIndex)) {
     return ColorSpec{};
   }
   return tab;
@@ -539,7 +541,7 @@ std::optional<ChartsheetProtection> chartsheet_protection_from_records(ByteSpan 
   out.content_locked = load_u32(legacy->data + 2) != 0U;
   out.objects_locked = load_u32(legacy->data + 6) != 0U;
   if (password != 0U) {
-    out.legacy_password_hash = legacy_password_text(password);
+    out.legacy_password_hash = legacy_hex(password);
   }
   if (iso && iso->size > 0U) {
     if (const std::optional<IsoHash> hash = parse_protection_iso(*iso)) {
@@ -610,8 +612,7 @@ std::vector<std::uint8_t> chartsheet_records_with_sheet_pr_attrs(ByteSpan part, 
       break;
     }
     std::vector<std::uint8_t> restated(payload.data, payload.data + kCsPropColorAt + 8U);
-    store_u16(restated.data(), static_cast<std::uint16_t>(attrs.published ? kCsPropPublished : 0U));
-    emit_xlwidestring(restated, attrs.code_name);
+    write_cs_prop_attrs(restated, attrs);
     std::vector<std::uint8_t> out(part.data, part.data + begin);
     emit_record(out, kBrtCsProp, restated);
     out.insert(out.end(), part.data + (part.size - cursor.size), part.data + part.size);
