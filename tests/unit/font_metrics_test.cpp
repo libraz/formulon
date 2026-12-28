@@ -371,6 +371,14 @@ TEST(FontMetrics, WindowsDefaultStoredWidthIsUnchanged) {
   EXPECT_EQ(model.padding_pt, 3.75);
 }
 
+TEST(FontMetrics, WindowsDefaultOfABaseTooLargeToMeasureIsTheBase) {
+  Sheet sheet(std::string("Sheet1"));
+  sheet.mutable_format_defaults().base_col_width = 1e308;
+  const ColumnWidthModel model = resolve_column_width_model(StylesWith("Calibri", 11), default_theme(),
+                                                            win_365_en_us_profile(), GeometryMode::kDisplay);
+  EXPECT_EQ(default_column_width_chars(sheet, model), 1e308);
+}
+
 TEST(FontMetrics, PrintUsesEachHostsOwnFigure) {
   const ColumnWidthModel mac_print = MacModel("Calibri", 11, GeometryMode::kPrint);
   const ColumnWidthModel mac_display = MacModel("Calibri", 11, GeometryMode::kDisplay);

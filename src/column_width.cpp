@@ -208,7 +208,9 @@ double default_column_width_chars(const Sheet& sheet, const ColumnWidthModel& mo
   const double step = static_cast<double>(kDefaultColumnPixelStep);
   const double pixels =
       std::ceil((defaults.base_col_width * mdw + static_cast<double>(model.padding_px)) / step) * step;
-  return std::floor(pixels / mdw * kStoredWidthSteps) / kStoredWidthSteps;
+  const double width = std::floor(pixels / mdw * kStoredWidthSteps) / kStoredWidthSteps;
+  // A base too large to measure in pixels stands as the width itself.
+  return std::isfinite(width) ? width : defaults.base_col_width;
 }
 
 double default_row_height_pt(const Sheet& sheet, const ColumnWidthModel& model) {
