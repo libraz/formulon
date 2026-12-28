@@ -137,8 +137,9 @@ inline constexpr std::uint32_t pack_argb(std::uint8_t a, std::uint8_t r, std::ui
 /// Signed counterpart of `append_xml_attr_uint`.
 void append_xml_attr_int(std::string& out, std::string_view name, std::int64_t value);
 
-/// Appends ` name="value"` with `value` spelled by `append_xml_number`.
-void append_xml_attr_number(std::string& out, std::string_view name, double value);
+/// Appends ` name="value"` with `value` spelled by `append_xml_number`; a non-finite `value` appends nothing and
+/// returns false.
+bool append_xml_attr_number(std::string& out, std::string_view name, double value);
 
 /// Finds the namespace URI bound to `prefix` at `node` or its nearest
 /// ancestor. An empty prefix looks up the default `xmlns` binding. Returns

@@ -67,10 +67,10 @@ void append_excel_exponent(std::string& out, int exp, int min_digits);
 ///     explicit sign, no exponent padding (`1.23E-2`, `1E+16`).
 ///   * Trailing zeros (and a bare `.`) are stripped in both forms.
 ///
-/// NaN and the infinities are NOT handled: callers must screen them out
-/// upstream (a cell holds an Error value instead; a pivot-cache record
-/// holds `<e>`).
-void append_xml_number(std::string& out, double value);
+/// NaN and the infinities have no spelling here: they write nothing and
+/// return false, so the caller decides what stands in (a cell holds an Error
+/// value instead; a pivot-cache record holds `<e>`). Returns true otherwise.
+bool append_xml_number(std::string& out, double value);
 
 }  // namespace formulon
 

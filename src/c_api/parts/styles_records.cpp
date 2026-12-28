@@ -34,7 +34,7 @@ std::string font_key(const formulon::FontRecord& value) {
 }
 
 std::string fill_key(const formulon::FillRecord& value) {
-  return formulon::io::fill_fragment(value);
+  return formulon::io::fill_identity(value);
 }
 
 std::string border_key(const formulon::BorderRecord& value) {

@@ -420,6 +420,10 @@ Expected<OoxmlWriteResult, Error> write_ooxml_with_result(const Workbook& wb) {
                    SavedDxfPart(write_styles(wb.styles(), &dxf_plan, &style_plan, &font_plan, &num_fmt_plan), 0U,
                                 dxf_plan, DxfPartKey{-1, DxfPartType::kStyles, 0U}));
   RETURN_IF_ERROR(AddPart(writer.get(), kStylesPartPath, styles_xml, &written_paths));
+  if (const std::uint32_t unwritable = unwritable_gradient_numbers(wb.styles()); unwritable != 0U) {
+    StructuredLog("ooxml_writer.gradient_numbers_left_out").field("count", static_cast<int64_t>(unwritable)).warn();
+    diagnostics.deferred_feature_count += unwritable;
+  }
 
   // xl/metadata.xml — the dynamic-array and rich-value metadata, and the
   // rich values themselves, as Excel 365 writes them.

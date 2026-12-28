@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -543,6 +544,14 @@ void AppendFontFragment(std::string& out, const FontRecord& f, std::string_view 
   out.push_back('>');
 }
 
+void append_double_bits(std::string& out, double value) {
+  std::uint64_t bits = 0;
+  std::memcpy(&bits, &value, sizeof(bits));
+  for (int shift = 0; shift < 64; shift += 8) {
+    out.push_back(static_cast<char>((bits >> shift) & 0xFFU));
+  }
+}
+
 void AppendGradientFill(std::string& out, const GradientFill& gradient) {
   out.append("<gradientFill");
   if (gradient.path) {
@@ -741,6 +750,49 @@ std::string fill_fragment(const FillRecord& fill) {
   return out;
 }
 
+std::uint32_t unwritable_gradient_numbers(const FillRecord& fill) {
+  if (!fill.has_gradient) {
+    return 0U;
+  }
+  const GradientFill& g = fill.gradient;
+  std::uint32_t count = 0;
+  for (const double v : {g.degree, g.left, g.right, g.top, g.bottom}) {
+    count += std::isfinite(v) ? 0U : 1U;
+  }
+  for (const GradientStop& stop : g.stops) {
+    count += std::isfinite(stop.position) ? 0U : 1U;
+  }
+  return count;
+}
+
+std::uint32_t unwritable_gradient_numbers(const StylesTable& table) {
+  std::uint32_t count = 0;
+  for (const FillRecord& fill : table.fills) {
+    count += unwritable_gradient_numbers(fill);
+  }
+  for (const DifferentialFormat& dxf : table.dxfs) {
+    count += dxf.has_fill ? unwritable_gradient_numbers(dxf.fill) : 0U;
+  }
+  return count;
+}
+
+std::string fill_identity(const FillRecord& fill) {
+  std::string key = fill_fragment(fill);
+  if (unwritable_gradient_numbers(fill) == 0U) {
+    return key;
+  }
+  // The fragment leaves a non-finite member out; its bits keep it apart from a fill stating the default there.
+  const GradientFill& g = fill.gradient;
+  key.push_back('\0');
+  for (const double v : {g.degree, g.left, g.right, g.top, g.bottom}) {
+    append_double_bits(key, v);
+  }
+  for (const GradientStop& stop : g.stops) {
+    append_double_bits(key, stop.position);
+  }
+  return key;
+}
+
 std::string border_fragment(const BorderRecord& border) {
   std::string out;
   AppendBorderFragment(out, border, /*keeps_absent=*/true);
@@ -831,7 +883,7 @@ std::string protection_key(const std::string& protection_xml) {
 
 bool dxf_records_equal(const DifferentialFormat& a, const DifferentialFormat& b) {
   return a.has_font == b.has_font && (!a.has_font || font_fragment(a.font) == font_fragment(b.font)) &&
-         a.has_fill == b.has_fill && (!a.has_fill || fill_fragment(a.fill) == fill_fragment(b.fill)) &&
+         a.has_fill == b.has_fill && (!a.has_fill || fill_identity(a.fill) == fill_identity(b.fill)) &&
          a.has_border == b.has_border && (!a.has_border || border_fragment(a.border) == border_fragment(b.border)) &&
          a.has_num_fmt == b.has_num_fmt &&
          (!a.has_num_fmt || (a.num_fmt_id == b.num_fmt_id && a.num_fmt_code == b.num_fmt_code)) &&

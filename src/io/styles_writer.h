@@ -96,13 +96,22 @@ void append_run_properties(std::string& out, const FontRecord& font);
 std::string fill_fragment(const FillRecord& fill);
 std::string border_fragment(const BorderRecord& border);
 
+/// Gradient numbers of `fill` that are NaN or infinite: `fill_fragment` leaves each out, so the reader's default
+/// stands in. The table overload sums the fills and the dxf fills.
+std::uint32_t unwritable_gradient_numbers(const FillRecord& fill);
+std::uint32_t unwritable_gradient_numbers(const StylesTable& table);
+
+/// Dedup identity of `fill`: its `fill_fragment`, plus the bits of every gradient number when one is unwritable, so
+/// a NaN member never matches a fill stating the default.
+std::string fill_identity(const FillRecord& fill);
+
 /// Index of the `borders` record whose `border_fragment` equals `candidate`'s, appending `candidate` when none
 /// does.
 std::uint32_t intern_border(StylesTable& table, BorderRecord candidate);
 
-/// True when `write_styles` emits `a` and `b` identically: engaged font / fill / border children compare by their
-/// fragments, the number format by id and code, and `<alignment>` / `<protection>` by the element written for what
-/// they state.
+/// True when `write_styles` emits `a` and `b` identically: engaged font / border children compare by their
+/// fragments, the fill by `fill_identity`, the number format by id and code, and `<alignment>` / `<protection>` by the
+/// element written for what they state.
 bool dxf_records_equal(const DifferentialFormat& a, const DifferentialFormat& b);
 
 /// Index of the `dxfs` record equal to `candidate` under `dxf_records_equal`, appending `candidate` when none is.

@@ -116,10 +116,14 @@ void append_xml_attr_int(std::string& out, std::string_view name, std::int64_t v
   out.push_back('"');
 }
 
-void append_xml_attr_number(std::string& out, std::string_view name, double value) {
+bool append_xml_attr_number(std::string& out, std::string_view name, double value) {
+  if (!std::isfinite(value)) {
+    return false;
+  }
   AppendAttrOpen(out, name);
   append_xml_number(out, value);
   out.push_back('"');
+  return true;
 }
 
 pugi::xml_node first_element_child(const pugi::xml_node& node) {

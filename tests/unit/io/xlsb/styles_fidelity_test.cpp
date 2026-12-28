@@ -2,9 +2,11 @@
 // the dxf font outline / shadow / condense / extend toggles survive the
 // xlsx-model -> xl/styles.bin -> model and xlsb -> xlsb paths.
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -161,6 +163,55 @@ TEST(XlsbStylesFidelity, StylesBinRewritesByteForByte) {
   auto reread = read_styles_bin(SpanOf(first));
   ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
   EXPECT_EQ(write_styles_bin(reread.value()).value(), first);
+}
+
+TEST(XlsbStylesFidelity, NonFiniteGradientNumbersKeepTheirBitsInStylesBinAndAreLeftOutOfXlsx) {
+  StylesTable source = ParseXlsxStyles();
+  GradientFill& gradient = source.fills[2].gradient;
+  ASSERT_TRUE(source.fills[2].has_gradient);
+  gradient.degree = std::numeric_limits<double>::quiet_NaN();
+  gradient.stops[0].position = std::numeric_limits<double>::infinity();
+  EXPECT_EQ(io::unwritable_gradient_numbers(source.fills[2]), 2U);
+  EXPECT_EQ(io::unwritable_gradient_numbers(source), 2U);
+
+  auto bin = read_styles_bin(SpanOf(write_styles_bin(source).value()));
+  ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+  EXPECT_TRUE(std::isnan(bin.value().fills[2].gradient.degree));
+  EXPECT_EQ(bin.value().fills[2].gradient.stops[0].position, std::numeric_limits<double>::infinity());
+
+  const std::string fragment = io::fill_fragment(source.fills[2]);
+  EXPECT_EQ(fragment.find("degree"), std::string::npos) << fragment;
+  EXPECT_NE(fragment.find("<stop><color"), std::string::npos) << fragment;
+  const std::string xml = io::write_styles(source);
+  auto xlsx = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  EXPECT_EQ(xlsx.value().fills[2].gradient.degree, 0.0);
+  EXPECT_EQ(xlsx.value().fills[2].gradient.stops[0].position, 0.0);
+
+  Workbook wb = Workbook::create();
+  wb.mutable_styles().fills.push_back(source.fills[2]);
+  const auto baseline = io::write_ooxml_with_result(Workbook::create());
+  const auto saved = io::write_ooxml_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(baseline) && static_cast<bool>(saved));
+  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, baseline.value().diagnostics.deferred_feature_count + 2U);
+}
+
+TEST(XlsbStylesFidelity, ANonFiniteGradientNumberKeepsItsFillApartFromTheDefault) {
+  const StylesTable source = ParseXlsxStyles();
+  FillRecord nan_fill = source.fills[2];
+  FillRecord zero_fill = source.fills[2];
+  nan_fill.gradient.degree = std::numeric_limits<double>::quiet_NaN();
+  zero_fill.gradient.degree = 0.0;
+  EXPECT_EQ(io::fill_fragment(nan_fill), io::fill_fragment(zero_fill));
+  EXPECT_NE(io::fill_identity(nan_fill), io::fill_identity(zero_fill));
+  StylesTable table;
+  DifferentialFormat dxf;
+  dxf.has_fill = true;
+  dxf.fill = zero_fill;
+  EXPECT_EQ(io::intern_dxf(table, dxf), 0U);
+  dxf.fill = nan_fill;
+  EXPECT_EQ(io::intern_dxf(table, dxf), 1U);
+  EXPECT_EQ(io::intern_dxf(table, dxf), 1U);
 }
 
 /// Payloads of every record of `type` in a styles part.

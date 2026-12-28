@@ -32,7 +32,8 @@ constexpr std::int32_t kLastReadingOrder = FM_READING_ORDER_RIGHT_TO_LEFT;
 // @limit: format
 constexpr std::int32_t kMaxFontCharset = 255;
 
-// Dedup identity of a font / fill / border record: the XML fragment the styles writer emits for it.
+// Dedup identity of a font / fill / border record: the XML fragment the styles writer emits for it; a fill's
+// also carries the gradient numbers the fragment cannot spell (`io::fill_identity`).
 std::string font_key(const formulon::FontRecord& value);
 std::string fill_key(const formulon::FillRecord& value);
 std::string border_key(const formulon::BorderRecord& value);

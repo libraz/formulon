@@ -384,6 +384,18 @@ TEST(AppendXmlNumber, IntegerEdges) {
   }
 }
 
+TEST(AppendXmlNumber, NonFiniteWritesNothing) {
+  for (const double v : {std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
+                         std::numeric_limits<double>::quiet_NaN()}) {
+    std::string out = "x";
+    EXPECT_FALSE(append_xml_number(out, v)) << v;
+    EXPECT_EQ(out, "x") << v;
+  }
+  std::string out;
+  EXPECT_TRUE(append_xml_number(out, 0.5));
+  EXPECT_EQ(out, "0.5");
+}
+
 // The fixed-notation spelling picks 15 digits only when they round-trip, and
 // that check must not read the process locale. Under a comma-decimal
 // LC_NUMERIC a locale-reading strtod stops at the '.', fails the round-trip

@@ -468,11 +468,14 @@ Sci ParseSci(const char* buf, int len) {
 
 }  // namespace
 
-void append_xml_number(std::string& out, double value) {
+bool append_xml_number(std::string& out, double value) {
+  if (!std::isfinite(value)) {
+    return false;
+  }
   // Zero and denormals read back as 0 in Excel.
   if (!(std::fabs(value) >= std::numeric_limits<double>::min())) {
     out.push_back('0');
-    return;
+    return true;
   }
   if (value < 0) {
     out.push_back('-');
@@ -488,7 +491,7 @@ void append_xml_number(std::string& out, double value) {
       out.append(s.digits + 1, static_cast<std::size_t>(s.n - 1));
     }
     append_excel_exponent(out, s.exp10, 0);
-    return;
+    return true;
   }
   // Fixed notation: 15 significant digits when they round-trip, else 17. Seventeen digits that trim to 15 or fewer
   // already are the 15-digit rounding, and it round-trips.
@@ -512,6 +515,7 @@ void append_xml_number(std::string& out, double value) {
     out.push_back('.');
     out.append(s.digits + s.exp10 + 1, static_cast<std::size_t>(s.n - s.exp10 - 1));
   }
+  return true;
 }
 
 }  // namespace formulon

@@ -846,7 +846,7 @@ std::uint64_t pivot_cache_records_fingerprint(const pivot::PivotCache& cache) {
           h.text(record.cells[i].as_text());
           break;
         case PivotRecordCellKind::kNumber: {
-          // `append_xml_number` spells zero, subnormals and NaN alike as "0"; every other double has its own text.
+          // `append_xml_number` spells zero and subnormals alike as "0"; every other finite double has its own text.
           const double v = record.cells[i].as_number();
           if (!(std::fabs(v) >= std::numeric_limits<double>::min())) {
             h.byte(0);
