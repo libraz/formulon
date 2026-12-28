@@ -1174,6 +1174,49 @@ TEST(FormulonCApiCfMutate, IconSetFloorUpdateRefusesAnAutomaticBound) {
   EXPECT_EQ(stored.icon_set_floor.type, FM_CF_VALUE_OBJECT_TYPE_PERCENT);
 }
 
+TEST(FormulonCApiCfMutate, LoadedIconSetAutoThresholdKeepsItsXlsxFormAndRefusesElsewhere) {
+  // A file may carry autoMin on an icon set although entry refuses it: the xlsx save writes it back as read, the
+  // xlsb save has no record for it, and an update validates the merged rule, so even an unrelated patch is refused.
+  WorkbookGuard wb = WorkbookFromMutator([](formulon::Workbook& book) {
+    formulon::cf::ConditionalFormat block;
+    block.sqref = {MakeRange(0, 0, 9, 0)};
+    formulon::cf::CFRule rule;
+    rule.type = formulon::cf::RuleType::IconSet;
+    rule.priority = 1;
+    formulon::cf::IconSetSpec icons;
+    icons.thresholds = {{formulon::cf::CfvoType::AutoMin, "", true}, {formulon::cf::CfvoType::Percent, "67", true}};
+    rule.icon_set = icons;
+    block.rules.push_back(rule);
+    book.sheet(0).mutable_conditional_formats().push_back(block);
+  });
+  ASSERT_NE(wb.handle, nullptr);
+  const fm_cf_rule_t loaded = ReadRule(wb, 0);
+  ASSERT_EQ(loaded.icon_set_threshold_count, 2U);
+  EXPECT_EQ(loaded.icon_set_thresholds[0].type, FM_CF_VALUE_OBJECT_TYPE_AUTO_MIN);
+
+  BufferGuard xlsx;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &xlsx.data, &xlsx.len), 0)
+      << fm_get_last_error_message();
+  WorkbookGuard reloaded;
+  ASSERT_EQ(fm_workbook_load(xlsx.data, xlsx.len, nullptr, &reloaded.handle), 0) << fm_get_last_error_message();
+  const fm_cf_rule_t kept = ReadRule(reloaded, 0);
+  ASSERT_EQ(kept.icon_set_threshold_count, 2U);
+  EXPECT_EQ(kept.icon_set_thresholds[0].type, FM_CF_VALUE_OBJECT_TYPE_AUTO_MIN);
+
+  BufferGuard xlsb;
+  EXPECT_NE(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSB, &xlsb.data, &xlsb.len), 0);
+  EXPECT_NE(std::string(fm_get_last_error_message()).find("threshold type has no legacy record form"),
+            std::string::npos)
+      << fm_get_last_error_message();
+
+  fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  patch.priority_op = FM_PATCH_OP_SET;
+  patch.priority = 40;
+  EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, CfRuleIdAt(wb.handle, 0, 0).c_str(), &patch),
+            FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ReadRule(wb, 0).priority, 1);
+}
+
 TEST(FormulonCApiCfMutate, RulesAreReadUpdatedAndRemovedById) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
