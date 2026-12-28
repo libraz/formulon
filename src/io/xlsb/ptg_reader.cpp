@@ -74,6 +74,28 @@ Error corrupt_stack(const char* detail) {
                     kCtx);
 }
 
+Error arena_exhausted(const char* what) {
+  return make_error(FormulonErrorCode::kOutOfMemory, std::string("arena exhausted (") + what + ")", kCtx);
+}
+
+Error ilbl_out_of_range(const char* ptg_name, std::uint32_t ilbl) {
+  return make_error(FormulonErrorCode::kIoXlsbCorrupt, std::string("xlsb ") + ptg_name + ": ilbl out of range",
+                    std::string(kCtx) + " ilbl=" + std::to_string(ilbl));
+}
+
+/// Reads an 8-byte number operand, refusing a truncated or non-finite one with the caller's message.
+Expected<double, Error> read_finite_f64(ByteSpan& cursor, const char* truncated_msg, const char* nonfinite_msg) {
+  ByteSpan bytes;
+  if (!take_span(cursor, 8U, &bytes)) {
+    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, truncated_msg, kCtx);
+  }
+  const double v = load_f64(bytes.data);
+  if (!std::isfinite(v)) {
+    return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, nonfinite_msg, kCtx);
+  }
+  return v;
+}
+
 // `PtgMemArea` has one matching PtgExtraMem in RgbExtra: a u32 count
 // followed by `count` 16-byte UncheckedRfX records. The ranges cache the
 // result of the following binary-reference expression; the expression's own
@@ -131,7 +153,7 @@ Expected<std::string, Error> read_ptg_string(ByteSpan& cursor) {
 /// allocate it; `what` names the token for the message.
 Expected<void, Error> push_node(std::vector<parser::AstNode*>& stack, parser::AstNode* node, const char* what) {
   if (node == nullptr) {
-    return make_error(FormulonErrorCode::kOutOfMemory, std::string("arena exhausted (") + what + ")", kCtx);
+    return arena_exhausted(what);
   }
   stack.push_back(node);
   return Expected<void, Error>::Ok();
@@ -615,7 +637,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
     }
     auto** ops = arena.create_array<const parser::AstNode*>(cparams);
     if (ops == nullptr) {
-      return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (PtgFuncVar(255) operands)", kCtx);
+      return arena_exhausted("PtgFuncVar(255) operands");
     }
     for (std::uint32_t i = 0; i < cparams; ++i) {
       ops[cparams - 1 - i] = pop();
@@ -653,7 +675,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         (ops[0]->paren_depth() > 0U && addin_name_refs.count(ops[0]) == 0U)) {
       parser::AstNode* n = parser::make_lambda_call(arena, const_cast<parser::AstNode*>(ops[0]), ops + 1, real_count);
       if (n == nullptr) {
-        return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (LAMBDA call)", kCtx);
+        return arena_exhausted("LAMBDA call");
       }
       return n;
     }
@@ -668,7 +690,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
       const std::uint32_t param_count = real_count - 1;
       auto* params = param_count == 0 ? nullptr : arena.create_array<std::string_view>(param_count);
       if (param_count != 0 && params == nullptr) {
-        return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (LAMBDA parameters)", kCtx);
+        return arena_exhausted("LAMBDA parameters");
       }
       // `_xlop.<name>` declares an optional parameter; optional ones are trailing.
       std::uint32_t optional_count = 0;
@@ -683,7 +705,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
           const std::string_view bare = raw.substr(parser::kOptionalParamPrefix.size());
           params[i] = keep_params ? arena.intern(std::string(parser::kParamPrefix) + std::string(bare)) : bare;
           if (params[i].empty()) {
-            return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (LAMBDA parameter name)", kCtx);
+            return arena_exhausted("LAMBDA parameter name");
           }
           ++optional_count;
         } else if (optional_count != 0) {
@@ -697,7 +719,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
       auto* body = const_cast<parser::AstNode*>(ops[cparams - 1]);
       parser::AstNode* n = parser::make_lambda(arena, params, param_count, optional_count, body);
       if (n == nullptr) {
-        return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (LAMBDA node)", kCtx);
+        return arena_exhausted("LAMBDA node");
       }
       return n;
     }
@@ -712,7 +734,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
       auto* names = arena.create_array<std::string_view>(binding_count);
       auto** exprs = arena.create_array<const parser::AstNode*>(binding_count);
       if (names == nullptr || exprs == nullptr) {
-        return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (LET bindings)", kCtx);
+        return arena_exhausted("LET bindings");
       }
       for (std::uint32_t b = 0; b < binding_count; ++b) {
         const parser::AstNode* name_node = ops[1 + (2 * b)];
@@ -728,13 +750,13 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
       auto* body = const_cast<parser::AstNode*>(ops[cparams - 1]);
       parser::AstNode* n = parser::make_let_binding(arena, names, exprs, binding_count, body);
       if (n == nullptr) {
-        return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (LET node)", kCtx);
+        return arena_exhausted("LET node");
       }
       return n;
     }
     auto** args = real_count == 0 ? nullptr : arena.create_array<const parser::AstNode*>(real_count);
     if (real_count != 0 && args == nullptr) {
-      return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (future-function args)", kCtx);
+      return arena_exhausted("future-function args");
     }
     for (std::uint32_t i = 0; i < real_count; ++i) {
       args[i] = ops[1 + i];
@@ -744,13 +766,13 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
     if (!ops[0]->as_name_sheet().empty()) {
       parser::AstNode* n = parser::make_lambda_call(arena, const_cast<parser::AstNode*>(ops[0]), args, real_count);
       if (n == nullptr) {
-        return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (qualified name call)", kCtx);
+        return arena_exhausted("qualified name call");
       }
       return n;
     }
     parser::AstNode* n = parser::make_call(arena, arena.intern(callee), args, real_count);
     if (n == nullptr) {
-      return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (future-function call)", kCtx);
+      return arena_exhausted("future-function call");
     }
     return n;
   };
@@ -879,6 +901,13 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
     }
   };
 
+  auto flush_spaces = [&](PtgKind kind) {
+    if (pending_spaces != 0) {
+      record_space(kind, stack.back());
+      pending_spaces = 0;
+    }
+  };
+
   ByteSpan cursor = ptgs;
   while (cursor.size > 0) {
     // Set by the tokens a pending `PtgAttrSpace` passes over.
@@ -897,10 +926,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         ASSIGN_OR_RETURN(list, decode_ptg_list(cursor, arena, tables));
       }
       stack.push_back(list);
-      if (pending_spaces != 0) {
-        record_space(PtgKind::Area, stack.back());
-        pending_spaces = 0;
-      }
+      flush_spaces(PtgKind::Area);
       continue;
     }
     if (first_byte == kPtgSxName && sx_name && cursor.size >= 2U && cursor.data[1] == kEptgSxName) {
@@ -909,10 +935,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
       ASSIGN_OR_RETURN(const std::uint32_t name_index, read_u32(cursor));
       ASSIGN_OR_RETURN(auto operand, sx_name(name_index, arena));
       RETURN_IF_ERROR(push_node(stack, operand, "PtgSxName"));
-      if (pending_spaces != 0) {
-        record_space(PtgKind::Name, stack.back());
-        pending_spaces = 0;
-      }
+      flush_spaces(PtgKind::Name);
       continue;
     }
     const PtgInfo* info = lookup_ptg_from_wire(first_byte);
@@ -963,15 +986,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         break;
       }
       case PtgKind::Num: {
-        if (cursor.size < 8) {
-          return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "PtgNum payload truncated", kCtx);
-        }
-        const double v = load_f64(cursor.data);
-        cursor.data += 8;
-        cursor.size -= 8;
-        if (!std::isfinite(v)) {
-          return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "PtgNum is not finite", kCtx);
-        }
+        ASSIGN_OR_RETURN(const double v, read_finite_f64(cursor, "PtgNum payload truncated", "PtgNum is not finite"));
         // Excel stores a typed `-1` as the negative number; read it back as
         // the formula spells it, a minus over the number.
         parser::AstNode* n = parser::make_literal(arena, Value::number(v < 0.0 ? -v : v));
@@ -1018,11 +1033,10 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         // The first u32 is the row count and the second the column count,
         // elements row-major, each a tag byte and its payload (see
         // `xlsb_phantom_cells.xlsb`).
-        if (cursor.size < 14) {
+        ByteSpan placeholder;
+        if (!take_span(cursor, 14U, &placeholder)) {
           return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "PtgArray placeholder truncated", kCtx);
         }
-        cursor.data += 14;
-        cursor.size -= 14;
         ASSIGN_OR_RETURN(const std::uint32_t rows, read_u32(extra));
         ASSIGN_OR_RETURN(const std::uint32_t cols, read_u32(extra));
         if (rows == 0 || cols == 0) {
@@ -1035,22 +1049,15 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         const std::uint32_t count = rows * cols;
         auto** elems = arena.create_array<const parser::AstNode*>(count);
         if (elems == nullptr) {
-          return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (PtgArray elems)", kCtx);
+          return arena_exhausted("PtgArray elems");
         }
         for (std::uint32_t i = 0; i < count; ++i) {
           ASSIGN_OR_RETURN(auto tag, read_u8(extra));
           parser::AstNode* elem = nullptr;
           switch (tag) {
             case 0: {  // number (verified: tag byte 0x00 precedes the double)
-              if (extra.size < 8) {
-                return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "PtgArray number truncated", kCtx);
-              }
-              const double v = load_f64(extra.data);
-              extra.data += 8;
-              extra.size -= 8;
-              if (!std::isfinite(v)) {
-                return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "PtgArray number is not finite", kCtx);
-              }
+              ASSIGN_OR_RETURN(const double v,
+                               read_finite_f64(extra, "PtgArray number truncated", "PtgArray number is not finite"));
               elem = parser::make_literal(arena, Value::number(v));
               break;
             }
@@ -1074,7 +1081,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
                                 std::string(kCtx) + " tag=" + std::to_string(tag));
           }
           if (elem == nullptr) {
-            return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (PtgArray element)", kCtx);
+            return arena_exhausted("PtgArray element");
           }
           elems[i] = elem;
         }
@@ -1094,8 +1101,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         ASSIGN_OR_RETURN(auto ilbl, read_u32(cursor));
         const std::string_view name = resolve_name(ilbl);
         if (name.empty()) {
-          return make_error(FormulonErrorCode::kIoXlsbCorrupt, "xlsb PtgName: ilbl out of range",
-                            std::string(kCtx) + " ilbl=" + std::to_string(ilbl));
+          return ilbl_out_of_range("PtgName", ilbl);
         }
         parser::AstNode* n = make_local_name_ref(ilbl, /*qualified=*/false);
         RETURN_IF_ERROR(push_node(stack, n, "PtgName"));
@@ -1127,7 +1133,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
           callee.append(names[ilbl - 1U]);
           parser::AstNode* n = parser::make_name_ref(arena, arena.intern(callee));
           if (n == nullptr) {
-            return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (add-in name reference)", kCtx);
+            return arena_exhausted("add-in name reference");
           }
           addin_name_refs.insert(n);
           RETURN_IF_ERROR(push_node(stack, n, "PtgNameX add-in"));
@@ -1141,8 +1147,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         if (ixti < sheet_ranges.size() && sheet_ranges[ixti].external_book == 0U) {
           const std::string_view name = resolve_name(ilbl);
           if (name.empty()) {
-            return make_error(FormulonErrorCode::kIoXlsbCorrupt, "xlsb PtgNameX: ilbl out of range",
-                              std::string(kCtx) + " ilbl=" + std::to_string(ilbl));
+            return ilbl_out_of_range("PtgNameX", ilbl);
           }
           parser::AstNode* n = name_table[ilbl - 1U].itab < 0 ? parser::make_external_name_ref(arena, {}, "0", {}, name)
                                                               : make_local_name_ref(ilbl, /*qualified=*/true);
@@ -1318,7 +1323,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         lhs = close_chain(lhs);
         parser::AstNode* stand_in = parser::make_error_placeholder(arena);
         if (stand_in == nullptr || chain_out_of_memory) {
-          return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (binary op)", kCtx);
+          return arena_exhausted("binary op");
         }
         stand_ins.push_back(stand_in);
         chain_marks.push_back(chains.mark());
@@ -1344,7 +1349,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         lhs = close_chain(lhs);
         parser::AstNode* stand_in = parser::make_error_placeholder(arena);
         if (stand_in == nullptr || chain_out_of_memory) {
-          return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (range op)", kCtx);
+          return arena_exhausted("range op");
         }
         stand_ins.push_back(stand_in);
         chain_marks.push_back(chains.mark());
@@ -1473,15 +1478,14 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
           case PtgAttrKind::SpaceSemi: {
             // Whitespace attr: (type, count), applied to the next token. The
             // operand stack is untouched.
-            if (cursor.size < 2) {
+            ByteSpan payload;
+            if (!take_span(cursor, 2U, &payload)) {
               return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "PtgAttrSpace payload truncated", kCtx);
             }
             if (pending_spaces < kMaxPendingSpaces) {
-              pending[pending_spaces] = PendingSpace{cursor.data[0], cursor.data[1]};
+              pending[pending_spaces] = PendingSpace{payload.data[0], payload.data[1]};
             }
             ++pending_spaces;
-            cursor.data += 2;
-            cursor.size -= 2;
             keeps_pending_space = true;
             break;
           }
@@ -1542,7 +1546,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
   }
   stack.front() = close_chain(stack.front());
   if (chain_out_of_memory) {
-    return make_error(FormulonErrorCode::kOutOfMemory, "arena exhausted (binary op)", kCtx);
+    return arena_exhausted("binary op");
   }
   if (!parser::ast_depth_within_limit(*stack.front(), parser::kMaxFormulaAstDepth)) {
     return make_error(FormulonErrorCode::kIoXlsbCorrupt, "xlsb formula exceeds maximum AST depth",
@@ -1563,19 +1567,19 @@ Expected<parser::AstNode*, Error> decode_ptgs(
   // column area) keeps every stored `_xlpm.`, as its text form does; any other drops them. A formula without such
   // names decodes the same either way.
   bool binds = false;
-  ASSIGN_OR_RETURN(parser::AstNode * stored,
-                   decode_ptgs_spelled(ptgs, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books,
-                                       host_itab, base, whitespace, tables, sx_name, host_local_names, !keep_area_order,
-                                       /*keep_params=*/true, &binds));
+  auto decode = [&](bool keep_params) {
+    return decode_ptgs_spelled(ptgs, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books, host_itab,
+                               base, whitespace, tables, sx_name, host_local_names, !keep_area_order, keep_params,
+                               &binds);
+  };
+  ASSIGN_OR_RETURN(parser::AstNode * stored, decode(/*keep_params=*/true));
   if (!binds || parser::spells_bound_name_bare(parser::format_formula(*stored), &stored_call_is_builtin)) {
     return stored;
   }
   if (whitespace != nullptr) {
     whitespace->clear();
   }
-  return decode_ptgs_spelled(ptgs, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books, host_itab, base,
-                             whitespace, tables, sx_name, host_local_names, !keep_area_order,
-                             /*keep_params=*/false, &binds);
+  return decode(/*keep_params=*/false);
 }
 
 }  // namespace xlsb
