@@ -422,7 +422,10 @@ Expected<void, Error> DecodeXf(ByteSpan payload, XfTarget target, StylesTable& t
   xf.justify_last_line = (flags & kXfJustifyLastLine) != 0U;
   xf.shrink_to_fit = (flags & kXfShrinkToFit) != 0U;
   xf.has_shrink_to_fit = xf.shrink_to_fit;
-  xf.reading_order = (flags & kXfReadingOrderMask) >> kXfReadingOrderShift;
+  // The two-bit field's fourth value names no `readingOrder` and reads as the context order, as an unknown fill
+  // pattern reads as none.
+  const std::uint32_t reading_order = (flags & kXfReadingOrderMask) >> kXfReadingOrderShift;
+  xf.reading_order = reading_order <= 2U ? reading_order : 0U;
   xf.has_reading_order = xf.reading_order != 0U;
   xf.text_rotation = text_rotation;
   xf.has_text_rotation = xf.text_rotation != 0U;

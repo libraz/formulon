@@ -17,6 +17,7 @@
 #include "io/ooxml_writer.h"
 #include "io/sparkline_groups.h"
 #include "io/styles_reader.h"
+#include "io/styles_writer.h"
 #include "io/xlsb/brt_color.h"
 #include "io/xlsb/dxf_props.h"
 #include "io/xlsb/emission_plan.h"
@@ -247,6 +248,22 @@ TEST(XlsbStylesFidelity, UnsetFillAndBorderColoursStayUnset) {
   EXPECT_EQ(border.left.color.kind, ColorSpec::Kind::kNone);
   EXPECT_EQ(border.bottom.color.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(border.bottom.color.theme, 1U);
+}
+
+// The reading-order field's fourth value names no `readingOrder`: it reads as the context order, so the .xlsx
+// written from the loaded styles loads again.
+TEST(XlsbStylesFidelity, UnnamedReadingOrderReadsAsTheContextOrder) {
+  StylesTable source = ParseXlsxStyles();
+  ASSERT_FALSE(source.cell_xfs.empty());
+  source.cell_xfs[0].reading_order = 3U;
+  source.cell_xfs[0].has_reading_order = true;
+  auto back = read_styles_bin(SpanOf(write_styles_bin(source).value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  EXPECT_EQ(back.value().cell_xfs[0].reading_order, 0U);
+  EXPECT_FALSE(back.value().cell_xfs[0].has_reading_order);
+  const std::string xml = io::write_styles(back.value());
+  auto reread = io::read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
+  EXPECT_TRUE(static_cast<bool>(reread)) << (reread ? "" : reread.error().message);
 }
 
 // A differential border states only its own edges; the others stay unchanged rather than cleared.
