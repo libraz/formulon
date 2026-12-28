@@ -123,6 +123,12 @@ bool is_reference_shape(const parser::AstNode& node) noexcept;
 const parser::AstNode* resolve_binding_reference(const parser::AstNode& expr, Arena& arena,
                                                  const FunctionRegistry& registry, const EvalContext& ctx);
 
+/// `expr`, or for one that must be evaluated to know its reference (`is_reference_producer`) a literal of the
+/// reference, value or error it gives. A reader that looks at an argument more than once takes this node, so the
+/// argument runs once.
+const parser::AstNode& evaluated_reference_node(const parser::AstNode& expr, Arena& arena,
+                                                const FunctionRegistry& registry, const EvalContext& ctx);
+
 /// Evaluates the source of a LET binding or a LAMBDA argument, the one rule
 /// both follow: the source as the reference it denotes (`eval_node_ref`), so a
 /// name bound to a reference stays that reference, else its value.

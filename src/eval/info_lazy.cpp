@@ -521,11 +521,12 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   // without needing to evaluate the reference.
   std::string_view sheet_qualifier;
   bool have_ref_shape = false;
+  const parser::AstNode& given = evaluated_reference_node(arg, arena, registry, ctx);
   if (is_evaluated_reference(arg)) {
     // A name, table reference, LET, lambda call or `@` standing for a reference, one area or a union, names its
     // sheet; one standing for a value is read below.
     Value err = Value::blank();
-    have_ref_shape = eval_reference_sheet(arg, arena, registry, ctx, &sheet_qualifier, &err);
+    have_ref_shape = eval_reference_sheet(given, arena, registry, ctx, &sheet_qualifier, &err);
   } else if (arg.kind() == parser::NodeKind::Ref) {
     sheet_qualifier = arg.as_ref().sheet;
     have_ref_shape = true;
@@ -540,7 +541,7 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     // names that reference's sheet (`SHEET(A1#)`, `SHEET(INDEX(S2!A:A,3):S2!A5)`, `SHEET(S2!A1:B2 S2!B2)`,
     // `SHEET((A1,C1))`); one that fails answers its error, and one that returns a value is read below.
     Value err = Value::blank();
-    have_ref_shape = eval_reference_sheet(arg, arena, registry, ctx, &sheet_qualifier, &err);
+    have_ref_shape = eval_reference_sheet(given, arena, registry, ctx, &sheet_qualifier, &err);
     if (!have_ref_shape && err.as_error() != ErrorCode::Value) {
       return err;
     }
@@ -557,7 +558,7 @@ Value eval_sheet_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   // Non-reference AST: a value coercing to text is a sheet-name lookup, any
   // other is `#VALUE!`. An array, whatever it holds, is one #N/A: Excel does
   // not look up its elements.
-  const Value v = eval_node(arg, arena, registry, ctx);
+  const Value v = eval_node(given, arena, registry, ctx);
   if (v.is_error()) {
     return v;
   }

@@ -806,7 +806,7 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // Codes 1..13 take references only: a value argument is #VALUE!, and an
   // array fourth argument evaluates the call per element, each one a value.
   for (std::uint32_t i = 2; i < arity; ++i) {
-    const parser::AstNode& arg = call.as_call_arg(i);
+    const parser::AstNode& arg = evaluated_reference_node(call.as_call_arg(i), arena, registry, ctx);
     const parser::AstNode* ref = is_reference_shape(arg) ? &arg : resolve_binding_reference(arg, arena, registry, ctx);
     if (ref == nullptr) {
       const Value v = i == 3U ? eval_node(arg, arena, registry, ctx) : Value::blank();

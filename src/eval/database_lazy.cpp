@@ -206,8 +206,11 @@ std::uint32_t find_db_column(const Value& header_needle, const FoldedHeaders& he
   return find_header_column(fold_header_text(needle_coerced.value(), jp_fold, fold_halfwidth_kana), headers);
 }
 
-// The resolved `database` and `criteria` tables of a D-function call.
+// The resolved `database` and `criteria` tables of a D-function call, with the argument each was read from
+// (`evaluated_reference_node`).
 struct DTables {
+  const parser::AstNode* db_arg = nullptr;
+  const parser::AstNode* crit_arg = nullptr;
   std::vector<Value> db;
   std::uint32_t db_rows = 0;
   std::uint32_t db_cols = 0;
@@ -325,8 +328,8 @@ bool read_computed_criterion(const TableAnchor& anchor, std::uint32_t row, std::
 // computed criterion and a constant holds for every record or for none; blank
 // cells remain omitted predicates, so an all-blank row is the empty AND and
 // matches every record.
-std::vector<CompiledCriterionRow> compile_criteria(const DTables& t, const parser::AstNode& call, Arena& arena,
-                                                   const FunctionRegistry& registry, const EvalContext& ctx) {
+std::vector<CompiledCriterionRow> compile_criteria(const DTables& t, Arena& arena, const FunctionRegistry& registry,
+                                                   const EvalContext& ctx) {
   const std::vector<Value>& db_cells = t.db;
   const std::uint32_t db_cols = t.db_cols;
   const std::vector<Value>& crit_cells = t.crit;
@@ -372,8 +375,8 @@ std::vector<CompiledCriterionRow> compile_criteria(const DTables& t, const parse
       const std::uint32_t db_col = db_column_for_criterion[c];
       if (db_col == db_cols) {
         if (!anchors_read) {
-          anchor = table_anchor(call.as_call_arg(2), arena, registry, ctx);
-          db_anchor = table_anchor(call.as_call_arg(0), arena, registry, ctx);
+          anchor = table_anchor(*t.crit_arg, arena, registry, ctx);
+          db_anchor = table_anchor(*t.db_arg, arena, registry, ctx);
           anchors_read = true;
         }
         ComputedCriterion computed;
@@ -445,8 +448,9 @@ bool resolve_database(const parser::AstNode& call, Arena& arena, const FunctionR
     return false;
   }
   std::uint32_t declared_rows = 0;
-  if (!resolve_table_arg(call.as_call_arg(0), arena, registry, ctx, &out->db, &out->db_rows, &out->db_cols,
-                         &declared_rows, out_err)) {
+  out->db_arg = &evaluated_reference_node(call.as_call_arg(0), arena, registry, ctx);
+  if (!resolve_table_arg(*out->db_arg, arena, registry, ctx, &out->db, &out->db_rows, &out->db_cols, &declared_rows,
+                         out_err)) {
     return false;
   }
   if (out->db_rows < 2U) {
@@ -461,7 +465,8 @@ bool resolve_database(const parser::AstNode& call, Arena& arena, const FunctionR
 bool resolve_criteria(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                       const EvalContext& ctx, DTables* out, Value* out_err) {
   std::uint32_t declared_rows = 0;
-  if (!resolve_table_arg(call.as_call_arg(2), arena, registry, ctx, &out->crit, &out->crit_rows, &out->crit_cols,
+  out->crit_arg = &evaluated_reference_node(call.as_call_arg(2), arena, registry, ctx);
+  if (!resolve_table_arg(*out->crit_arg, arena, registry, ctx, &out->crit, &out->crit_rows, &out->crit_cols,
                          &declared_rows, out_err)) {
     return false;
   }
@@ -482,9 +487,10 @@ bool resolve_criteria(const parser::AstNode& call, Arena& arena, const FunctionR
 // A multi-cell reference is `#VALUE!`; an array value lifts the call.
 Value field_arg_value(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                       const EvalContext& ctx, bool* from_reference) {
-  const parser::AstNode* ref = resolve_binding_reference(call.as_call_arg(1), arena, registry, ctx);
+  const parser::AstNode& given = evaluated_reference_node(call.as_call_arg(1), arena, registry, ctx);
+  const parser::AstNode* ref = resolve_binding_reference(given, arena, registry, ctx);
   *from_reference = ref != nullptr;
-  const parser::AstNode& field_node = ref != nullptr ? *ref : call.as_call_arg(1);
+  const parser::AstNode& field_node = ref != nullptr ? *ref : given;
   if (field_node.kind() == parser::NodeKind::RangeOp) {
     const parser::AstNode& lhs = field_node.as_range_operand(0);
     const parser::AstNode& rhs = field_node.as_range_operand(1);
@@ -505,11 +511,10 @@ Value field_arg_value(const parser::AstNode& call, Arena& arena, const FunctionR
 }
 
 // The field-column cells of every matching record, in record order.
-std::vector<Value> collect_matching_field_values(const DTables& t, std::uint32_t field_col, const parser::AstNode& call,
-                                                 Arena& arena, const FunctionRegistry& registry,
-                                                 const EvalContext& ctx) {
+std::vector<Value> collect_matching_field_values(const DTables& t, std::uint32_t field_col, Arena& arena,
+                                                 const FunctionRegistry& registry, const EvalContext& ctx) {
   std::vector<Value> out;
-  const std::vector<CompiledCriterionRow> compiled_criteria = compile_criteria(t, call, arena, registry, ctx);
+  const std::vector<CompiledCriterionRow> compiled_criteria = compile_criteria(t, arena, registry, ctx);
   out.reserve(t.db_rows - 1U);
   for (std::uint32_t r = 1; r < t.db_rows; ++r) {
     if (record_matches(r, t.db, t.db_cols, compiled_criteria, arena, registry, ctx.excel_profile())) {
@@ -538,7 +543,7 @@ Value eval_dfunction(const parser::AstNode& call, Arena& arena, const FunctionRe
     if (!resolve_criteria(call, arena, registry, ctx, &t, &err)) {
       return err;
     }
-    return Value::number(static_cast<double>(collect_matching_field_values(t, 0U, call, arena, registry, ctx).size()));
+    return Value::number(static_cast<double>(collect_matching_field_values(t, 0U, arena, registry, ctx).size()));
   }
   bool field_from_reference = false;
   const Value field = field_arg_value(call, arena, registry, ctx, &field_from_reference);
@@ -556,7 +561,7 @@ Value eval_dfunction(const parser::AstNode& call, Arena& arena, const FunctionRe
     return err;
   }
   if (!field.is_array()) {
-    return reduce(collect_matching_field_values(t, field_col, call, arena, registry, ctx));
+    return reduce(collect_matching_field_values(t, field_col, arena, registry, ctx));
   }
   return lift_over_array_args(&field, 1U, arena, [&](const Value* args, std::uint32_t) {
     std::uint32_t col = 0;
@@ -564,7 +569,7 @@ Value eval_dfunction(const parser::AstNode& call, Arena& arena, const FunctionRe
     if (!resolve_field_column(args[0], t.db, t.db_cols, profile, &col, &col_err)) {
       return col_err;
     }
-    return reduce(collect_matching_field_values(t, col, call, arena, registry, ctx));
+    return reduce(collect_matching_field_values(t, col, arena, registry, ctx));
   });
 }
 

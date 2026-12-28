@@ -60,6 +60,15 @@ Value eval_binding_source(const parser::AstNode& expr, Arena& arena, const Funct
   return eval_node_ref(expr, arena, registry, ctx);
 }
 
+const parser::AstNode& evaluated_reference_node(const parser::AstNode& expr, Arena& arena,
+                                                const FunctionRegistry& registry, const EvalContext& ctx) {
+  if (expr.kind() == parser::NodeKind::Literal || !is_reference_producer(expr)) {
+    return expr;
+  }
+  const parser::AstNode* given = parser::make_literal(arena, eval_node_ref(expr, arena, registry, ctx));
+  return given != nullptr ? *given : expr;
+}
+
 const parser::AstNode* resolve_binding_reference(const parser::AstNode& expr, Arena& arena,
                                                  const FunctionRegistry& registry, const EvalContext& ctx) {
   parser::Reference first{};

@@ -1318,6 +1318,11 @@ TEST(LookupTableEvaluation, AFailingArgumentIsEvaluatedOnce) {
            "=OFFSET(IF(COUNTED(),\"a\"+1),0,0)",
            "=N(IF(COUNTED(),\"a\"+1))",
            "=DSUM(IF(COUNTED(),\"a\"+1),1,A1:A2)",
+           "=DSUM(A1:C3,IF(COUNTED(),\"a\"+1),A1:C3)",
+           "=DSUM(A1:C3,1,IF(COUNTED(),\"a\"+1))",
+           "=SHEET(IF(COUNTED(),\"a\"+1))",
+           "=AGGREGATE(9,4,A1:A3,IF(COUNTED(),\"a\"+1))",
+           "=AGGREGATE(9,4,A1:A3,IF(COUNTED(),1))",
        }) {
     counted = CountedResult{};
     Arena parse_arena;
@@ -1327,6 +1332,30 @@ TEST(LookupTableEvaluation, AFailingArgumentIsEvaluatedOnce) {
     EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
     EXPECT_EQ(counted.calls, 1) << src;
   }
+}
+
+// A criteria range is read for its cells and for the place of a formula in it, yet its argument is evaluated once.
+TEST(LookupTableEvaluation, ACriteriaArgumentIsEvaluatedOnce) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_text(0, 0, "k");
+  sheet.set_cell_value(1, 0, Value::number(7.0));
+  sheet.set_cell_text(0, 2, "other");
+  sheet.set_cell_value(1, 2, Value::number(5.0));
+  CountedResult counted;
+  HostFunctionSpec spec;
+  spec.name = "COUNTED";
+  spec.callback = &Counted;
+  spec.user_data = &counted;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  EvalState state;
+  Arena parse_arena;
+  Arena eval_arena;
+  const Value v = EvalUnder("=DSUM(A1:A2,\"k\",IF(COUNTED(),C1:C2))", &parse_arena, &eval_arena,
+                            test::mac_context(wb, wb.sheet(0), state).with_formula_cell(4U, 4U));
+  ASSERT_TRUE(v.is_number()) << v.debug_to_string();
+  EXPECT_EQ(v.as_number(), 7.0);
+  EXPECT_EQ(counted.calls, 1);
 }
 
 }  // namespace
