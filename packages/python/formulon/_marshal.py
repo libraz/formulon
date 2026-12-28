@@ -285,10 +285,14 @@ def _read_optional_cstr_out(fn, *args) -> Optional[str]:
 
 
 def _finite(value: Any, name: str) -> float:
-    """``value`` as a finite ``float``; ``TypeError`` for a non-number, ``InvalidArgumentError`` for NaN / infinity."""
+    """``value`` as a finite ``float``; ``TypeError`` for a non-number, ``ValueError`` for an integer too large
+    for a float, ``InvalidArgumentError`` for NaN / infinity."""
     if isinstance(value, bool) or not isinstance(value, numbers.Real):
         raise TypeError(_argument_message(name, "must be a number"))
-    x = float(value)
+    try:
+        x = float(value)
+    except OverflowError as exc:
+        raise ValueError(_argument_message(name, "is too large")) from exc
     if not math.isfinite(x):
         raise FormulonError(
             StatusCode.INVALID_ARGUMENT, _argument_message(name, "must be finite"), f"{name}={_non_finite_text(x)}"

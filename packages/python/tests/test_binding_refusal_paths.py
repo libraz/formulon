@@ -10,6 +10,7 @@ from formulon import (
     ChartPlotType,
     IndexOutOfRangeError,
     InvalidArgumentError,
+    ShapeInput,
     Workbook,
 )
 
@@ -36,6 +37,16 @@ def _chart(wb: Workbook) -> Any:
     ws = wb.sheet(0)
     ws.set_values("A1", [["Name", "North", "South"], ["a", 1, 2], ["b", 3, 4], ["c", 5, 6]])
     return ws.add_chart(ChartInput(type=ChartPlotType.BAR, range="Sheet1!A1:C4"))
+
+
+class FiniteNumberTests(unittest.TestCase):
+    def test_an_integer_too_large_for_a_float_is_a_value_error(self) -> None:
+        with Workbook.create_default() as wb:
+            spec = ShapeInput(preset_geometry="rect", rotation_deg=10**400)
+            self.assertEqual(
+                _raised(ValueError, lambda: wb.sheet(0).add_shape(spec)),
+                "Sheet.add_shape spec.rotation_deg is too large",
+            )
 
 
 class CfFormulaAnchorTests(unittest.TestCase):
@@ -72,3 +83,7 @@ class RemapRangeXfsTests(unittest.TestCase):
                     self.assertEqual(
                         _raised(expected_type, lambda mapping=mapping: ox.remap_range_xfs("A1", mapping)), expected
                     )
+
+
+if __name__ == "__main__":
+    unittest.main()
