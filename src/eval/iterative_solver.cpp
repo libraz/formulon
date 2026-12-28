@@ -536,23 +536,26 @@ SettleOutcome settle_cycle_by_reads(
     }
     std::vector<std::size_t> next;
     next.reserve(count);
-    std::vector<bool> placed(count, false);
-    while (next.size() < count) {
-      bool progressed = false;
-      for (const std::size_t member : order) {
-        if (placed[member] || pending[member] != 0U) {
-          continue;
-        }
-        placed[member] = true;
-        next.push_back(member);
-        for (const std::size_t reader : readers[member]) {
-          --pending[reader];
-        }
-        progressed = true;
+    // Rounds over `order`: a member freed behind the scan waits for the next round.
+    using Slot = std::pair<std::size_t, std::size_t>;
+    std::priority_queue<Slot, std::vector<Slot>, std::greater<Slot>> ready;
+    for (std::size_t i = 0; i < count; ++i) {
+      if (pending[order[i]] == 0U) {
+        ready.emplace(0U, i);
       }
-      if (!progressed) {
-        return finish(false, read_cycle_members(reads));
+    }
+    while (!ready.empty()) {
+      const auto [round, at] = ready.top();
+      ready.pop();
+      next.push_back(order[at]);
+      for (const std::size_t reader : readers[order[at]]) {
+        if (--pending[reader] == 0U) {
+          ready.emplace(position[reader] > at ? round : round + 1U, position[reader]);
+        }
       }
+    }
+    if (next.size() < count) {
+      return finish(false, read_cycle_members(reads));
     }
     if (pass + 1 < kMaxPasses) {
       order.swap(next);

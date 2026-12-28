@@ -8,6 +8,7 @@
 
 #include "eval/iterative_solver.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -465,6 +466,41 @@ TEST(IterativeSolver, HugeMaxIterationsIsInterruptedByTheProgressCallback) {
   for (const std::uint32_t reported : probe.reported_max) {
     EXPECT_EQ(reported, 4000000000U);
   }
+}
+
+// Each member reads the one after it, so every pass but the last finds one member ready at a time.
+TEST(SettleCycleByReads, ReversedChainSettlesInBoundedTime) {
+  constexpr std::size_t kCount = 200000U;
+  std::vector<double> values(kCount, 0.0);
+  const auto evaluate = [&](std::size_t i, std::vector<std::size_t>* reads, std::vector<ObservedReadRegion>*) {
+    if (i + 1U == kCount) {
+      return Value::number(1.0);
+    }
+    reads->push_back(i + 1U);
+    return Value::number(values[i + 1U] + 1.0);
+  };
+  const auto start = std::chrono::steady_clock::now();
+  const SettleOutcome out =
+      settle_cycle_by_reads(kCount, evaluate, [&](std::size_t i, Value v) { values[i] = v.as_number(); });
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+  EXPECT_TRUE(out.settled);
+  EXPECT_EQ(values[0], static_cast<double>(kCount));
+  EXPECT_LT(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count(), 10);
+}
+
+// Members freed ahead of the scan keep their place in the round; one freed behind it follows the round.
+TEST(SettleCycleByReads, KeepsThePreviousOrderAmongMembersReadyTogether) {
+  // 0 reads 3, 2 reads 1, 4 reads 3.
+  const std::vector<std::vector<std::size_t>> edges{{3U}, {}, {1U}, {}, {3U}};
+  const SettleOutcome out = settle_cycle_by_reads(
+      edges.size(),
+      [&](std::size_t i, std::vector<std::size_t>* reads, std::vector<ObservedReadRegion>*) {
+        *reads = edges[i];
+        return Value::number(0.0);
+      },
+      [](std::size_t, Value) {});
+  EXPECT_TRUE(out.settled);
+  EXPECT_EQ(out.last_order, (std::vector<std::size_t>{1U, 2U, 3U, 4U, 0U}));
 }
 
 }  // namespace
