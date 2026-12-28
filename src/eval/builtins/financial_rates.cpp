@@ -57,7 +57,8 @@ Expected<double, ErrorCode> t_bill_dsm(double settlement, double maturity, bool 
   // which accepted 366-day spans that actually cross the anniversary).
   const auto s_ymd = date_time::ymd_from_serial(std::floor(settlement), date1904);
   const double anniversary = date_time::serial_from_ymd(s_ymd.y + 1, s_ymd.m, s_ymd.d, date1904);
-  if (std::floor(maturity) > anniversary) {
+  // In a 1904 book the anniversary itself must be a date of the calendar.
+  if (std::floor(maturity) > anniversary || (date1904 && anniversary > date_time::max_date_serial(date1904))) {
     return ErrorCode::Num;
   }
   return dsm;

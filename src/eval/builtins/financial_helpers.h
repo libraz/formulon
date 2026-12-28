@@ -57,13 +57,40 @@ inline Expected<double, ErrorCode> read_financial_date(const Value* args, std::u
   return t;
 }
 
+// Days from a serial to the 1900-system serial the security functions compute on. In a 1904 book they take the day
+// after the one the serial names, so a returned date moves back by the same amount.
+inline constexpr double security_date_shift(bool date1904) noexcept {
+  return date1904 ? date_time::kDate1904EpochGap + 1.0 : 0.0;
+}
+
+// Last 1900-system serial a security function accepts in a 1904 book: 1904 serial 2955541, shifted.
+// @limit: excel
+inline constexpr double kMaxSecurityDate1904 = date_time::max_date_serial(true) + 1.0;
+
+// Last 1900-system serial a security function accepts in the workbook's date system.
+inline constexpr double last_security_date(bool date1904) noexcept {
+  return date1904 ? kMaxSecurityDate1904 : date_time::kMaxSerial1900;
+}
+
+// Reads a date argument of a security function as a 1900-system serial (`security_date_shift`).
+inline Expected<double, ErrorCode> read_security_date(const Value* args, std::uint32_t index, bool date1904) {
+  ASSIGN_OR_RETURN(auto t, read_financial_date(args, index, date1904));
+  const double serial = t + security_date_shift(date1904);
+  if (serial > last_security_date(date1904)) {
+    return ErrorCode::Num;
+  }
+  return serial;
+}
+
 // Reads `args[0..n)` into `out`, where `kinds` holds one character per slot:
-// 'n' for a plain number, 'd' for a financial date of the `date1904` system. All slots are read before
-// the caller applies any domain check, and the left-most error wins.
+// 'n' for a plain number, 'd' for a security date in 1900-system serials, 's' for a date left in the `date1904`
+// system. All slots are read before the caller applies any domain check, and the left-most error wins.
 inline Expected<void, ErrorCode> read_required_numbers(const Value* args, const char* kinds, double* out,
                                                        bool date1904) {
   for (std::uint32_t i = 0; kinds[i] != '\0'; ++i) {
-    auto v = kinds[i] == 'd' ? read_financial_date(args, i, date1904) : read_required_number(args, i);
+    auto v = kinds[i] == 'd'   ? read_security_date(args, i, date1904)
+             : kinds[i] == 's' ? read_financial_date(args, i, date1904)
+                               : read_required_number(args, i);
     if (!v) {
       return Expected<void, ErrorCode>::Err(v.error());
     }
@@ -162,17 +189,16 @@ inline Expected<CouponBondTail, ErrorCode> read_coupon_bond_tail(const Value* ar
 
 // Computes YEARFRAC(start, end, basis) under the same rules as the
 // YEARFRAC builtin. Allows a zero result; callers that divide by the
-// year fraction should reject zero before use. `date1904` must be the
-// calling workbook's date system so `start` / `end` decode to the right
-// calendar day.
-inline Expected<double, ErrorCode> yearfrac_for_basis(double start, double end, int basis, bool date1904) {
+// year fraction should reject zero before use. `start` / `end` are
+// 1900-system serials.
+inline Expected<double, ErrorCode> yearfrac_for_basis(double start, double end, int basis) {
   if (basis < 0 || basis > kMaxDayCountBasis) {
     return ErrorCode::Num;
   }
   const double s = std::trunc(start);
   const double e = std::trunc(end);
-  const date_time::YMD a = date_time::ymd_from_serial(s, date1904);
-  const date_time::YMD b = date_time::ymd_from_serial(e, date1904);
+  const date_time::YMD a = date_time::ymd_from_serial(s);
+  const date_time::YMD b = date_time::ymd_from_serial(e);
   return builtins_detail::finite_or_num(builtins_detail::yearfrac_by_basis(basis, s, e, a, b));
 }
 
@@ -190,7 +216,7 @@ struct DayCountSpan {
   double year;
 };
 
-inline Expected<DayCountSpan, ErrorCode> day_count_span(double start, double end, int basis, bool date1904) {
+inline Expected<DayCountSpan, ErrorCode> day_count_span(double start, double end, int basis) {
   if (basis < 0 || basis > kMaxDayCountBasis) {
     return ErrorCode::Num;
   }
@@ -199,11 +225,11 @@ inline Expected<DayCountSpan, ErrorCode> day_count_span(double start, double end
   switch (basis) {
     case 0:
     case 4:
-      return DayCountSpan{date_time::basis_days_between(s, e, basis, date1904), 360.0};
+      return DayCountSpan{date_time::basis_days_between(s, e, basis), 360.0};
     case 1: {
       // Serial 0 of the 1900 system is 1900-01-00, so its year is 1900.
-      const date_time::YMD a = date_time::legacy_ymd(s, date1904);
-      const date_time::YMD b = date_time::legacy_ymd(e, date1904);
+      const date_time::YMD a = date_time::legacy_1900_ymd(s);
+      const date_time::YMD b = date_time::legacy_1900_ymd(e);
       return DayCountSpan{e - s, date_time::actual_actual_year_length(a.y, a.m, a.d, b.y, b.m, b.d)};
     }
     case 2:
@@ -238,7 +264,7 @@ inline Expected<SecurityRateSpan, ErrorCode> read_security_rate_span(const Value
                                                                      bool date1904) {
   ASSIGN_OR_RETURN(auto parsed, read_security_rate_args(args, arity, date1904));
   const SecurityRateArgs& a = parsed;
-  ASSIGN_OR_RETURN(auto span, day_count_span(a.settlement, a.maturity, a.basis, date1904));
+  ASSIGN_OR_RETURN(auto span, day_count_span(a.settlement, a.maturity, a.basis));
   return SecurityRateSpan{a.amount1, a.amount2, span};
 }
 

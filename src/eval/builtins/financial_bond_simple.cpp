@@ -66,20 +66,20 @@ struct MaturityYearFracs {
   double dim;
 };
 
-Expected<MaturityYearFracs, ErrorCode> maturity_year_fracs(const MaturityInterestArgs& in, bool date1904) {
+Expected<MaturityYearFracs, ErrorCode> maturity_year_fracs(const MaturityInterestArgs& in) {
   if (in.basis == 1) {
     // One year length, that of the issue-to-settlement span, divides all three
     // serial differences.
-    ASSIGN_OR_RETURN(auto year_span, day_count_span(in.issue, in.settlement, in.basis, date1904));
+    ASSIGN_OR_RETURN(auto year_span, day_count_span(in.issue, in.settlement, in.basis));
     const double year = year_span.year;
     const double issue = std::trunc(in.issue);
     const double settlement = std::trunc(in.settlement);
     const double maturity = std::trunc(in.maturity);
     return MaturityYearFracs{(settlement - issue) / year, (maturity - settlement) / year, (maturity - issue) / year};
   }
-  ASSIGN_OR_RETURN(auto a_yf, yearfrac_for_basis(in.issue, in.settlement, in.basis, date1904));
-  ASSIGN_OR_RETURN(auto dsm_yf, yearfrac_for_basis(in.settlement, in.maturity, in.basis, date1904));
-  ASSIGN_OR_RETURN(auto dim_yf, yearfrac_for_basis(in.issue, in.maturity, in.basis, date1904));
+  ASSIGN_OR_RETURN(auto a_yf, yearfrac_for_basis(in.issue, in.settlement, in.basis));
+  ASSIGN_OR_RETURN(auto dsm_yf, yearfrac_for_basis(in.settlement, in.maturity, in.basis));
+  ASSIGN_OR_RETURN(auto dim_yf, yearfrac_for_basis(in.issue, in.maturity, in.basis));
   return MaturityYearFracs{a_yf, dsm_yf, dim_yf};
 }
 
@@ -130,7 +130,7 @@ Value PriceMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   if (yld < 0.0) {
     return Value::error(ErrorCode::Num);
   }
-  ASSIGN_OR_RETURN_WITH(auto yf, maturity_year_fracs(parsed, date1904), Value::error);
+  ASSIGN_OR_RETURN_WITH(auto yf, maturity_year_fracs(parsed), Value::error);
   const auto [a, dsm, dim] = yf;
   const double denom = 1.0 + dsm * yld;
   if (denom == 0.0) {
@@ -168,9 +168,9 @@ Value YieldMat(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
     return Value::error(ErrorCode::Num);
   }
   const MaturityInterestArgs& in = parsed;
-  auto a_span = day_count_span(in.issue, in.settlement, in.basis, date1904);
-  auto dsm_span = day_count_span(in.settlement, in.maturity, in.basis, date1904);
-  auto dim_span = day_count_span(in.issue, in.maturity, in.basis, date1904);
+  auto a_span = day_count_span(in.issue, in.settlement, in.basis);
+  auto dsm_span = day_count_span(in.settlement, in.maturity, in.basis);
+  auto dim_span = day_count_span(in.issue, in.maturity, in.basis);
   if (!a_span || !dsm_span || !dim_span) {
     return Value::error(ErrorCode::Num);
   }

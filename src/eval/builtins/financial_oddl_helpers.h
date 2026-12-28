@@ -67,8 +67,7 @@ struct OddLastSchedule {
 /// this path is not reachable in practice; the failure modes are
 /// pathological-input defenses.
 Expected<OddLastSchedule, ErrorCode> compute_odd_last_schedule(double settlement, double maturity, double last_interest,
-                                                               double rate, int frequency, int basis,
-                                                               bool date1904) noexcept;
+                                                               double rate, int frequency, int basis) noexcept;
 
 /// Everything ODDLPRICE and ODDLYIELD read and derive before their closed
 /// forms diverge. Slot 4 is the one argument whose meaning differs between the

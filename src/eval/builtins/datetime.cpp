@@ -616,8 +616,16 @@ YearfracEndpoint make_yearfrac_endpoint(const CoercedDateArg& arg, bool date1904
     // are Numbers already expressed in the workbook coordinate.
     return YearfracEndpoint{workbook_serial - kDate1904EpochGap, date_time::legacy_1900_ymd(workbook_serial)};
   }
-  // Serial 0 is 1900-01-00, as YEAR / MONTH / DAY read it, not 1899-12-31.
-  return YearfracEndpoint{workbook_serial, date_time::legacy_1900_ymd(std::floor(normal_date_serial(arg, date1904)))};
+  // Serial 0 is 1900-01-00, as YEAR / MONTH / DAY read it, not 1899-12-31. In a 1904 book the civil date is the day
+  // after the serial's, as for the security functions.
+  const double shift = date1904 ? kDate1904EpochGap + 1.0 : 0.0;
+  return YearfracEndpoint{workbook_serial, date_time::legacy_1900_ymd(workbook_serial + shift)};
+}
+
+// Whether a numeric date lies in the last years of a 1904 book, from serial 2955542 on, where YEARFRAC is #NUM!.
+bool past_yearfrac_end_1904(const CoercedDateArg& arg, bool date1904) noexcept {
+  return date1904 && !arg.direct_date_text &&
+         std::floor(arg.serial) + kDate1904EpochGap > date_time::max_date_serial(true);
 }
 
 /// YEARFRAC(start, end, [basis]). Returns the positive (sign-stripped)
@@ -627,6 +635,9 @@ Value Yearfrac_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
   ASSIGN_OR_RETURN_WITH(auto dates, coerce_bounded_date_pair(args, date1904), Value::error);
   const CoercedDateArg& start = dates.first;
   const CoercedDateArg& end = dates.second;
+  if (past_yearfrac_end_1904(start, date1904) || past_yearfrac_end_1904(end, date1904)) {
+    return Value::error(ErrorCode::Num);
+  }
   ASSIGN_OR_RETURN_WITH(const int basis, read_optional_truncated_int_arg(args, arity, 2, 0, /*snap=*/false),
                         Value::error);
   if (basis < 0 || basis > 4) {

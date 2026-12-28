@@ -51,6 +51,7 @@ struct AmorArgs {
   double period;
   double rate;
   int basis;
+  bool full_first_period;
 };
 
 Expected<DepreciationArgs4, ErrorCode> read_depreciation_args4(const Value* args) {
@@ -69,11 +70,13 @@ Expected<VdbArgs, ErrorCode> read_vdb_args(const Value* args, std::uint32_t arit
 
 // Reads the AMORDEGRC / AMORLINC arguments and applies their shared domain checks
 // (including basis 2 and a first period before the purchase date being #NUM!).
-// `salvage_may_equal_cost` admits a salvage equal to the cost (AMORDEGRC returns 0 there).
+// `salvage_may_equal_cost` admits a salvage equal to the cost (AMORDEGRC returns 0 there). The dates come back as
+// 1900-system serials (`security_date_shift`); in a 1904 book a first period after the last security date is not an
+// error but charges a full year.
 Expected<AmorArgs, ErrorCode> read_amor_args(const Value* args, std::uint32_t arity, bool salvage_may_equal_cost,
                                              bool date1904) {
   double v[6];
-  RETURN_IF_ERROR(read_required_numbers(args, "nddnnn", v, date1904));
+  RETURN_IF_ERROR(read_required_numbers(args, "nssnnn", v, date1904));
   ASSIGN_OR_RETURN(auto basis, read_day_count_basis(args, arity, 6));
   const double cost = v[0];
   const double salvage = v[3];
@@ -86,7 +89,10 @@ Expected<AmorArgs, ErrorCode> read_amor_args(const Value* args, std::uint32_t ar
   if (basis == 2 || std::trunc(v[2]) < std::trunc(v[1])) {
     return ErrorCode::Num;
   }
-  return AmorArgs{cost, v[1], v[2], salvage, period, rate, basis};
+  const double shift = security_date_shift(date1904);
+  const double first_period = v[2] + shift;
+  const bool full_first_period = date1904 && std::trunc(first_period) > kMaxSecurityDate1904;
+  return AmorArgs{cost, v[1] + shift, first_period, salvage, period, rate, basis, full_first_period};
 }
 
 // Declining-balance charge of a (possibly fractional) `period`:
@@ -395,15 +401,15 @@ Value Vdb(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // The first-period day count is 30/360 (US with the February-end rule for
 // basis 0, European for basis 4), actual/365 (basis 3), or actual days over
 // 366 / 365 by whether the purchase year is a leap year (basis 1).
-double amordegrc_first_period_fraction(double purchased, double first_period, int basis, bool date1904) noexcept {
+double amordegrc_first_period_fraction(double purchased, double first_period, int basis) noexcept {
   if (basis == 3) {
     return (first_period - purchased) / 365.0;
   }
   if (basis == 1) {
-    const date_time::YMD a = date_time::ymd_from_serial(purchased, date1904);
+    const date_time::YMD a = date_time::ymd_from_serial(purchased);
     return (first_period - purchased) / (date_time::is_leap_year(a.y) ? 366.0 : 365.0);
   }
-  return date_time::days_30_360(purchased, first_period, 2, basis == 0, date1904) / 360.0;
+  return date_time::days_30_360(purchased, first_period, 2, basis == 0, /*date1904=*/false) / 360.0;
 }
 
 Value Amordegrc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
@@ -428,7 +434,9 @@ Value Amordegrc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
   }
   const double coefficient = life <= 4.0 ? 1.5 : (life <= 6.0 ? 2.0 : 2.5);
   double r = rate * coefficient;
-  double first = (amordegrc_first_period_fraction(purchased, first_period, basis, date1904) * r) * cost;
+  const double fraction =
+      parsed.full_first_period ? 0.0 : amordegrc_first_period_fraction(purchased, first_period, basis);
+  double first = (fraction * r) * cost;
   if (first != 0.0) {
     life += 1.0;
   } else {
@@ -483,15 +491,17 @@ Value Amorlinc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool da
   const double purchased = std::trunc(parsed.date_purchased);
   const double first_period = std::trunc(parsed.first_period);
 
-  const date_time::YMD dp = date_time::ymd_from_serial(purchased, date1904);
+  const date_time::YMD dp = date_time::ymd_from_serial(purchased);
   // Actual-day bases clip a February 29 to the 28th on both ends.
   const auto clipped = [&](double serial) {
-    const date_time::YMD d = date_time::ymd_from_serial(serial, date1904);
-    return d.m == 2u && d.d > 28u ? date_time::serial_from_ymd(d.y, 2u, 28u, date1904) : serial;
+    const date_time::YMD d = date_time::ymd_from_serial(serial);
+    return d.m == 2u && d.d > 28u ? date_time::serial_from_ymd(d.y, 2u, 28u) : serial;
   };
   double days = 0.0;
   if (basis == 0 || basis == 4) {
-    days = date_time::days_30_360(purchased, first_period, 2, basis == 0, date1904);
+    if (!parsed.full_first_period) {
+      days = date_time::days_30_360(purchased, first_period, 2, basis == 0, /*date1904=*/false);
+    }
   } else {
     days = clipped(first_period) - clipped(purchased);
   }

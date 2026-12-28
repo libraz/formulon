@@ -45,11 +45,11 @@
 namespace formulon {
 namespace eval {
 namespace financial_detail {
-double years_to_maturity(double settlement, double maturity, int basis, bool date1904) {
+double years_to_maturity(double settlement, double maturity, int basis) {
   const double s = std::trunc(settlement);
   const double m = std::trunc(maturity);
-  const date_time::YMD sd = date_time::ymd_from_serial(s, date1904);
-  const date_time::YMD md = date_time::ymd_from_serial(m, date1904);
+  const date_time::YMD sd = date_time::ymd_from_serial(s);
+  const date_time::YMD md = date_time::ymd_from_serial(m);
   const bool after_anniversary = md.m > sd.m || (md.m == sd.m && md.d >= sd.d);
   double whole = static_cast<double>(md.y) - static_cast<double>(sd.y);
   int anniversary_year = md.y;
@@ -61,9 +61,8 @@ double years_to_maturity(double settlement, double maturity, int basis, bool dat
   }
   // The anniversary of settlement in the year before maturity, rolled over
   // (a February 29 settlement lands on March 1 in a common year).
-  const double anniversary =
-      date_time::serial_from_ymd(anniversary_year, sd.m, 1u, date1904) + static_cast<double>(sd.d) - 1.0;
-  const double days = date_time::basis_days_between(anniversary, m, basis, date1904);
+  const double anniversary = date_time::serial_from_ymd(anniversary_year, sd.m, 1u) + static_cast<double>(sd.d) - 1.0;
+  const double days = date_time::basis_days_between(anniversary, m, basis);
   const double year = year_length_for_basis(basis, md.y);
   return days / year + whole;
 }
@@ -96,8 +95,8 @@ Expected<double, ErrorCode> compute_yield(const Value* args, std::uint32_t arity
     return ErrorCode::Num;
   }
   const std::int32_t n = cd.coupons_remaining;
-  auto settlement = read_financial_date(args, 0, date1904);
-  auto maturity = read_financial_date(args, 1, date1904);
+  auto settlement = read_security_date(args, 0, date1904);
+  auto maturity = read_security_date(args, 1, date1904);
   if (!settlement || !maturity) {
     return ErrorCode::Num;
   }
@@ -109,8 +108,8 @@ Expected<double, ErrorCode> compute_yield(const Value* args, std::uint32_t arity
     if (tail.basis == 2 || tail.basis == 3) {
       period_days = std::trunc(maturity.value()) - cd.pcd;
     }
-    const double dsm = date_time::basis_days_between(std::trunc(settlement.value()), std::trunc(maturity.value()),
-                                                     tail.basis, date1904);
+    const double dsm =
+        date_time::basis_days_between(std::trunc(settlement.value()), std::trunc(maturity.value()), tail.basis);
     const double coupon = rate / freq_d;
     const double face = red / 100.0 + coupon;
     const double paid = pr_v / 100.0 + coupon * (accrued_days / period_days);
@@ -122,7 +121,7 @@ Expected<double, ErrorCode> compute_yield(const Value* args, std::uint32_t arity
   }
 
   // --- n > 1: Newton's method on the price kernel with its analytic derivative.
-  const double ny = years_to_maturity(settlement.value(), maturity.value(), tail.basis, date1904);
+  const double ny = years_to_maturity(settlement.value(), maturity.value(), tail.basis);
   const double yld = yield_initial_guess(rate, pr_v, ny);
   // Plain locals: a lambda cannot capture structured bindings in C++17.
   const double freq = freq_d;

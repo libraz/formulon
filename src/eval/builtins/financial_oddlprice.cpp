@@ -53,21 +53,20 @@ using date_time::basis_days_between;
 
 // Quasi-coupon serial `k` periods after `last_interest`, keeping its day
 // of month (clamped to shorter months).
-double quasi_after(const date_time::YMD& anchor, int k, int frequency, bool date1904) noexcept {
+double quasi_after(const date_time::YMD& anchor, int k, int frequency) noexcept {
   const std::int64_t months = static_cast<std::int64_t>(k) * (12 / frequency);
-  return date_time::serial_from_shifted_ymd(anchor, months, anchor.d, date1904);
+  return date_time::serial_from_shifted_ymd(anchor, months, anchor.d);
 }
 
 }  // namespace
 
 Expected<OddLastSchedule, ErrorCode> compute_odd_last_schedule(double settlement, double maturity, double last_interest,
-                                                               double rate, int frequency, int basis,
-                                                               bool date1904) noexcept {
+                                                               double rate, int frequency, int basis) noexcept {
   const double s = std::trunc(settlement);
   const double m = std::trunc(maturity);
   const double li = std::trunc(last_interest);
-  const date_time::YMD anchor = date_time::ymd_from_serial(li, date1904);
-  const auto days = [&](double a, double b) { return std::round(basis_days_between(a, b, basis, date1904)); };
+  const date_time::YMD anchor = date_time::ymd_from_serial(li);
+  const auto days = [&](double a, double b) { return std::round(basis_days_between(a, b, basis)); };
 
   // Each quasi-period (q(k-1), q(k)] contributes its DC / A / DSC days over
   // its own normal length NL: 360/freq for the 30/360 bases, the period's
@@ -75,8 +74,8 @@ Expected<OddLastSchedule, ErrorCode> compute_odd_last_schedule(double settlement
   const double coupon = 100.0 * rate / static_cast<double>(frequency);
   OddLastSchedule out{};
   for (int k = 1;; ++k) {
-    const double qstart = quasi_after(anchor, k - 1, frequency, date1904);
-    const double qend = quasi_after(anchor, k, frequency, date1904);
+    const double qstart = quasi_after(anchor, k - 1, frequency);
+    const double qend = quasi_after(anchor, k, frequency);
     const double nl = (basis == 0 || basis == 4) ? 360.0 / static_cast<double>(frequency) : qend - qstart;
     if (nl <= 0.0) {
       return ErrorCode::Num;
@@ -125,8 +124,7 @@ Expected<OddLastInputs, ErrorCode> read_odd_last_inputs(const Value* args, std::
     return ErrorCode::Num;
   }
 
-  ASSIGN_OR_RETURN(auto sched,
-                   compute_odd_last_schedule(settlement, maturity, last_interest, rate, frequency, basis, date1904));
+  ASSIGN_OR_RETURN(auto sched, compute_odd_last_schedule(settlement, maturity, last_interest, rate, frequency, basis));
 
   const double freq_d = static_cast<double>(frequency);
   OddLastInputs out{};

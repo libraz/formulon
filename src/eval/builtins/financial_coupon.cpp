@@ -21,6 +21,7 @@
 #include "eval/builtins/financial_helpers.h"
 #include "eval/coupon_schedule.h"
 #include "utils/arena.h"
+#include "utils/date_time.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
 #include "value.h"
@@ -34,14 +35,14 @@ namespace {
 // settlement / maturity to integer serials, validates the frequency
 // / basis domains, enforces `settlement < maturity`, and runs the
 // coupon-schedule engine. On success the caller receives a populated
-// `CouponDates`; on any validation failure a `#NUM!` error is
-// returned for the caller to forward to Excel.
+// `CouponDates` in 1900-system serials (`security_date_shift`); on any
+// validation failure a `#NUM!` error is returned.
 Expected<CouponDates, ErrorCode> resolve_coupon(const Value* args, std::uint32_t arity, bool date1904) {
   double dates[2];
-  RETURN_IF_ERROR(read_required_numbers(args, "dd", dates, date1904));
+  RETURN_IF_ERROR(read_required_numbers(args, "ss", dates, date1904));
   // Settlement on or after maturity outranks a frequency or basis error.
-  const double s = dates[0];
-  const double m = dates[1];
+  const double s = dates[0] + security_date_shift(date1904);
+  const double m = dates[1] + security_date_shift(date1904);
   if (s >= m) {
     return ErrorCode::Num;
   }
@@ -52,8 +53,25 @@ Expected<CouponDates, ErrorCode> resolve_coupon(const Value* args, std::uint32_t
   const int basis = b_e;
 
   CouponDates out{};
-  if (!compute_coupon_dates(s, m, frequency, basis, date1904, &out)) {
+  if (!compute_coupon_dates(s, m, frequency, basis, &out)) {
     return ErrorCode::Num;
+  }
+  if (date1904) {
+    // A 1904 book has no count once the coupon date it reports is negative.
+    out.pcd_in_calendar = out.pcd >= security_date_shift(date1904);
+  }
+  if (date1904 && m > kMaxSecurityDate1904) {
+    // A maturity in the last years of a 1904 book keeps its coupon count, but the period holding settlement runs from
+    // the calendar's first day to maturity.
+    out.pcd = date_time::first_calendar_serial(/*date1904=*/false);
+    out.ncd = m;
+    out.days_bs = date_time::basis_days_between(out.pcd, s, basis);
+    // The 30/360 bases take the days left from the nominal period, which the days passed exceed.
+    out.days_nc = basis == 0 || basis == 4 ? out.period_days - out.days_bs : date_time::basis_days_between(s, m, basis);
+    out.pcd_in_calendar = true;
+    if (basis == 1) {
+      out.period_days = m - out.pcd;
+    }
   }
   return out;
 }
@@ -66,7 +84,7 @@ Expected<CouponDates, ErrorCode> resolve_coupon(const Value* args, std::uint32_t
 // that date precedes the date system's first day.
 Value CoupPcd(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
   ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
-  return to_finite_value(ctx.pcd);
+  return to_finite_value(ctx.pcd - security_date_shift(date1904));
 }
 
 // --- COUPNCD(settlement, maturity, frequency, [basis=0]) ---------------
@@ -74,7 +92,7 @@ Value CoupPcd(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool dat
 // Excel serial of the next coupon date strictly after settlement.
 Value CoupNcd(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
   ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
-  return to_finite_value(ctx.ncd);
+  return to_finite_value(ctx.ncd - security_date_shift(date1904));
 }
 
 // --- COUPNUM(settlement, maturity, frequency, [basis=0]) ---------------
@@ -105,6 +123,9 @@ Value CoupDayBs(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool d
 // Basis-adjusted days from settlement to the next coupon date (NCD).
 Value CoupDaysNc(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
   ASSIGN_OR_RETURN_WITH(auto ctx, resolve_coupon(args, arity, date1904), Value::error);
+  if (ctx.days_nc < 0.0) {
+    return Value::error(ErrorCode::Num);
+  }
   return to_finite_value(ctx.days_nc);
 }
 

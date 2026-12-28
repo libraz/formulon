@@ -29,8 +29,8 @@ namespace {
 
 // End-of-month code of a schedule date: 1 for a last day, the day itself for
 // the 29th and 30th, otherwise 0 (plain day, clamped to short months).
-unsigned eom_code(double serial, bool date1904) noexcept {
-  const date_time::YMD d = date_time::ymd_from_serial(serial, date1904);
+unsigned eom_code(double serial) noexcept {
+  const date_time::YMD d = date_time::ymd_from_serial(serial);
   if (d.d == date_time::days_in_month(d.y, d.m)) {
     return 1u;
   }
@@ -38,28 +38,28 @@ unsigned eom_code(double serial, bool date1904) noexcept {
 }
 
 // `serial` moved by `months` calendar months under an end-of-month code.
-double step_months(double serial, int months, unsigned code, bool date1904) noexcept {
-  const date_time::YMD d = date_time::ymd_from_serial(serial, date1904);
+double step_months(double serial, int months, unsigned code) noexcept {
+  const date_time::YMD d = date_time::ymd_from_serial(serial);
   const unsigned day = code == 1u ? 31u : (code >= 29u ? code : d.d);
-  return date_time::serial_from_shifted_ymd(d, months, day, date1904);
+  return date_time::serial_from_shifted_ymd(d, months, day);
 }
 
 // Day count of [a, b] for the basis (0 when `a >= b`); `mode` selects the 30/360 variant.
-double days_mode(double a, double b, int basis, int mode, bool date1904) noexcept {
+double days_mode(double a, double b, int basis, int mode) noexcept {
   if (!(a < b)) {
     return 0.0;
   }
   if (basis == 0 || basis == 4) {
-    return date_time::days_30_360(a, b, mode, basis == 0, date1904);
+    return date_time::days_30_360(a, b, mode, basis == 0, /*date1904=*/false);
   }
   return b - a;
 }
 
 // Coupon dates d on the schedule anchored at `b` (with b's code) satisfying a < d <= b.
-std::int32_t coupon_count(double a, double b, int months, bool date1904) noexcept {
-  const unsigned code = eom_code(b, date1904);
+std::int32_t coupon_count(double a, double b, int months) noexcept {
+  const unsigned code = eom_code(b);
   std::int32_t n = 0;
-  for (double cur = b; cur > a; cur = step_months(cur, -months, code, date1904)) {
+  for (double cur = b; cur > a; cur = step_months(cur, -months, code)) {
     ++n;
   }
   return n;
@@ -71,11 +71,11 @@ struct QuasiPair {
 };
 
 // Walks back from `anchor` until a date at or before `bound`; returns the last date after it and that date.
-QuasiPair quasi_walk(double anchor, double bound, int months, bool date1904) noexcept {
-  const unsigned code = eom_code(anchor, date1904);
+QuasiPair quasi_walk(double anchor, double bound, int months) noexcept {
+  const unsigned code = eom_code(anchor);
   double cur = anchor;
   while (true) {
-    const double next = step_months(cur, -months, code, date1904);
+    const double next = step_months(cur, -months, code);
     if (next <= bound) {
       return QuasiPair{cur, next};
     }
@@ -114,56 +114,56 @@ Expected<OddFirstBond, ErrorCode> read_odd_first_bond(const Value* args, std::ui
   const double i = b.issue;
   const double f = b.first_coupon;
   // first_coupon must lie on the schedule anchored at maturity.
-  if (quasi_walk(b.maturity, f, months, date1904).before != f) {
+  if (quasi_walk(b.maturity, f, months).before != f) {
     return ErrorCode::Num;
   }
 
   // E: the quasi period holding settlement, walking back from first_coupon.
-  const QuasiPair holding = quasi_walk(f, s, months, date1904);
+  const QuasiPair holding = quasi_walk(f, s, months);
   if (basis == 1) {
     b.e = holding.after - holding.before;
   } else {
     b.e = (basis == 3 ? 365.0 : 360.0) / b.freq_d;
   }
-  b.n = coupon_count(s, b.maturity, months, date1904);
-  b.dfc = days_mode(i, f, basis, 2, date1904);
-  b.dsc_first = days_mode(s, f, basis, 2, date1904);
+  b.n = coupon_count(s, b.maturity, months);
+  b.dfc = days_mode(i, f, basis, 2);
+  b.dsc_first = days_mode(s, f, basis, 2);
   if (b.dfc == b.e) {
     return ErrorCode::Num;
   }
   b.long_first = b.dfc > b.e;
   if (!b.long_first) {
-    b.accrued_days = days_mode(i, s, basis, 0, date1904);
+    b.accrued_days = days_mode(i, s, basis, 0);
     return b;
   }
 
   // Long first period: quasi periods stepped back from first_coupon with plain month steps.
-  const std::int32_t quasi_count = coupon_count(i, f, months, date1904);
+  const std::int32_t quasi_count = coupon_count(i, f, months);
   double late = f;
   for (std::int32_t idx = quasi_count; idx > 0; --idx) {
-    const double early = step_months(late, -months, 0u, date1904);
-    const double nl = basis == 1 ? days_mode(early, late, basis, 3, date1904) : b.e;
-    const double dcnl = idx >= 2 ? nl : days_mode(i, late, basis, 2, date1904);
+    const double early = step_months(late, -months, 0u);
+    const double nl = basis == 1 ? days_mode(early, late, basis, 3) : b.e;
+    const double dcnl = idx >= 2 ? nl : days_mode(i, late, basis, 2);
     b.sum_dcnl = dcnl / nl + b.sum_dcnl;
     const double start = i > early ? i : early;
     const double end = s < late ? s : late;
-    b.sum_a = days_mode(start, end, basis, 0, date1904) / nl + b.sum_a;
+    b.sum_a = days_mode(start, end, basis, 0) / nl + b.sum_a;
     late = early;
   }
   if (basis == 2 || basis == 3) {
-    b.dsc = days_mode(s, holding.after, basis, 2, date1904);
+    b.dsc = days_mode(s, holding.after, basis, 2);
   } else {
-    b.dsc = b.e - days_mode(holding.before, s, basis, 2, date1904);
+    b.dsc = b.e - days_mode(holding.before, s, basis, 2);
   }
   // Whole quasi periods from settlement's quasi date to first_coupon; the settlement day is
   // forced by first_coupon's end-of-month code.
-  const unsigned code = eom_code(f, date1904);
-  const double norm = step_months(s, 0, code, date1904);
+  const unsigned code = eom_code(f);
+  const double norm = step_months(s, 0, code);
   b.nq = s < norm ? 1.0 : 0.0;
-  for (double d = step_months(norm, months, code, date1904); d < f; d = step_months(d, months, code, date1904)) {
+  for (double d = step_months(norm, months, code); d < f; d = step_months(d, months, code)) {
     b.nq += 1.0;
   }
-  b.n2 = coupon_count(f, b.maturity, months, date1904);
+  b.n2 = coupon_count(f, b.maturity, months);
   return b;
 }
 

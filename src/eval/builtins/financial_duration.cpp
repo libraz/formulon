@@ -67,7 +67,7 @@ Expected<double, ErrorCode> compute_macaulay(const Value* args, std::uint32_t ar
   }
 
   CouponDates cd{};
-  if (!compute_coupon_dates(settlement, maturity, frequency, basis, date1904, &cd)) {
+  if (!compute_coupon_dates(settlement, maturity, frequency, basis, &cd)) {
     return ErrorCode::Num;
   }
   if (cd.coupons_remaining <= 0 || cd.period_days <= 0.0 || !cd.pcd_in_calendar) {

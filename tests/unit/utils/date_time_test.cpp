@@ -165,8 +165,10 @@ TEST(DateTimeDays30360, MatchesFinancialFormulaBitForBit) {
                 << a << " " << b << " mode " << mode << " us " << us << " 1904 " << date1904;
           }
         }
-        ASSERT_TRUE(same_bits(basis_days_between(a, b, 0, date1904), old_days_30_360(a, b, 0, true, date1904)));
-        ASSERT_TRUE(same_bits(basis_days_between(a, b, 4, date1904), old_days_30_360(a, b, 0, false, date1904)));
+        if (!date1904) {
+          ASSERT_TRUE(same_bits(basis_days_between(a, b, 0), old_days_30_360(a, b, 0, true, false)));
+          ASSERT_TRUE(same_bits(basis_days_between(a, b, 4), old_days_30_360(a, b, 0, false, false)));
+        }
       }
     }
   }

@@ -46,7 +46,7 @@ Value Yield(const Value* args, std::uint32_t arity, Arena& arena, bool date1904)
 // Settlement-to-maturity span in years: whole anniversary years of settlement
 // plus the remaining days over the basis' year length (basis 1: the length of
 // the anniversary year holding the remainder).
-double years_to_maturity(double settlement, double maturity, int basis, bool date1904);
+double years_to_maturity(double settlement, double maturity, int basis);
 
 // Excel's start for the yield Newton iteration, from the coupon rate, the
 // market price and the settlement-to-maturity span `ny` in years.

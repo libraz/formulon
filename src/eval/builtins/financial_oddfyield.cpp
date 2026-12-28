@@ -30,7 +30,7 @@ namespace financial_detail {
 Expected<double, ErrorCode> compute_oddf_yield(const Value* args, std::uint32_t arity, bool date1904) {
   ASSIGN_OR_RETURN(auto bond, read_odd_first_bond(args, arity, /*slot5_must_be_positive=*/true, date1904));
   const OddFirstBond& b = bond;
-  const double years = years_to_maturity(b.settlement, b.maturity, b.basis, date1904);
+  const double years = years_to_maturity(b.settlement, b.maturity, b.basis);
   const double dsc_over_e = b.dsc_first / b.e;
   return newton_yield_by_steps(
       yield_initial_guess(b.rate, b.slot5, years), [&](double y) -> Expected<double, ErrorCode> {

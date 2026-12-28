@@ -20,8 +20,7 @@ using date_time::basis_days_between;
 
 }  // namespace
 
-bool compute_coupon_dates(double settlement, double maturity, int frequency, int basis, bool date1904,
-                          CouponDates* out) noexcept {
+bool compute_coupon_dates(double settlement, double maturity, int frequency, int basis, CouponDates* out) noexcept {
   if (out == nullptr) {
     return false;
   }
@@ -32,7 +31,7 @@ bool compute_coupon_dates(double settlement, double maturity, int frequency, int
   // preserved across the backward walk and clamped to each target
   // month's last day as needed. A month-end maturity anchors every coupon
   // date at its own month end.
-  const date_time::YMD mat = date_time::ymd_from_serial(m, date1904);
+  const date_time::YMD mat = date_time::ymd_from_serial(m);
   const unsigned anchor_day = mat.d == date_time::days_in_month(mat.y, mat.m) ? 31u : mat.d;
   const int step_months = 12 / frequency;
 
@@ -57,7 +56,7 @@ bool compute_coupon_dates(double settlement, double maturity, int frequency, int
     ++coupons;
     // Step one period back.
     date_time::shift_year_month(y_walk, m_walk, -static_cast<std::int64_t>(step_months));
-    current = date_time::serial_from_ymd_clamped(y_walk, m_walk, anchor_day, date1904);
+    current = date_time::serial_from_ymd_clamped(y_walk, m_walk, anchor_day);
   }
 
   const double pcd = current;
@@ -65,17 +64,17 @@ bool compute_coupon_dates(double settlement, double maturity, int frequency, int
   int y_ncd = y_walk;
   unsigned m_ncd = m_walk;
   date_time::shift_year_month(y_ncd, m_ncd, static_cast<std::int64_t>(step_months));
-  const double ncd = date_time::serial_from_ymd_clamped(y_ncd, m_ncd, anchor_day, date1904);
+  const double ncd = date_time::serial_from_ymd_clamped(y_ncd, m_ncd, anchor_day);
 
-  // A PCD before the date system's first day is reported, and accrued from, as serial 0.
-  const bool pcd_in_calendar = pcd >= date_time::first_calendar_serial(date1904);
+  // A PCD before the calendar's first day is reported, and accrued from, as serial 0.
+  const bool pcd_in_calendar = pcd >= date_time::first_calendar_serial(/*date1904=*/false);
   const double accrual_start = pcd_in_calendar ? pcd : 0.0;
 
   // Basis-adjusted day counts. `days_bs` = settlement - PCD;
   // `days_nc` = NCD - settlement. Rounded to match Excel's
   // integer day-count output.
-  const double days_bs_raw = basis_days_between(accrual_start, s, basis, date1904);
-  const double days_nc_raw = basis_days_between(s, ncd, basis, date1904);
+  const double days_bs_raw = basis_days_between(accrual_start, s, basis);
+  const double days_nc_raw = basis_days_between(s, ncd, basis);
 
   // Period length. Bases 0/4 always use 360/freq; basis 2 uses
   // 360/freq; basis 3 uses 365/freq; basis 1 uses the actual NCD-PCD
@@ -92,7 +91,7 @@ bool compute_coupon_dates(double settlement, double maturity, int frequency, int
       break;
     case 1:
       // Excel counts a date before 1900 from 1899-12-30, past the 1900 ghost day.
-      period_days = ncd - (pcd_in_calendar || date1904 ? pcd : pcd + 1.0);
+      period_days = ncd - (pcd_in_calendar ? pcd : pcd + 1.0);
       break;
     default:
       return false;

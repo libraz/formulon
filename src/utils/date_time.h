@@ -279,12 +279,9 @@ double days_30_360(double start, double end, int mode, bool us, bool date1904) n
 /// Bases 0 and 4 (the 30/360 family) decompose both serials and apply the
 /// NASD / EU day-count rules, scaled by 360 so the result is the integer day
 /// count Excel reports for COUPDAYBS / COUPDAYSNC. Bases 1, 2 and 3 are
-/// actual-day conventions and use the raw serial difference (date1904-
-/// invariant, since `a` and `b` share the workbook's epoch either way).
-/// `date1904` must be the calling workbook's date system: bases 0/4 decode
-/// `a` / `b` through `ymd_from_serial`, which needs it to land on the right
-/// calendar day.
-double basis_days_between(double a, double b, int basis, bool date1904) noexcept;
+/// actual-day conventions and use the raw serial difference. `a` and `b` are
+/// 1900-system serials.
+double basis_days_between(double a, double b, int basis) noexcept;
 
 }  // namespace date_time
 }  // namespace formulon

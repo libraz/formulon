@@ -327,9 +327,9 @@ double days_30_360(double start, double end, int mode, bool us, bool date1904) n
   return days_30_360(a.y, a.m, d1, b.y, b.m, d2);
 }
 
-double basis_days_between(double a, double b, int basis, bool date1904) noexcept {
+double basis_days_between(double a, double b, int basis) noexcept {
   if (basis == 0 || basis == 4) {
-    return days_30_360(a, b, /*mode=*/0, /*us=*/basis == 0, date1904);
+    return days_30_360(a, b, /*mode=*/0, /*us=*/basis == 0, /*date1904=*/false);
   }
   // Bases 1, 2, 3: actual days.
   return b - a;

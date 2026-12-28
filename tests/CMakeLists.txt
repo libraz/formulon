@@ -388,6 +388,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/eval/x87_arith_test.cpp
   unit/eval/eval_context_test.cpp
   unit/eval/financial_date_array_lift_test.cpp
+  unit/eval/security_dates_1904_test.cpp
   unit/eval/coupon_calendar_floor_test.cpp
   unit/eval/mode_blank_reference_test.cpp
   unit/eval/code_lenb_array_lift_test.cpp
