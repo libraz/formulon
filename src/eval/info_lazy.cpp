@@ -14,6 +14,7 @@
 #include "eval/info_lazy.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -346,6 +347,31 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
 
 namespace {
 
+// INFO("recalc") per locale: the words for automatic and for manual calculation.
+struct RecalcWords {
+  std::string_view automatic;
+  std::string_view manual;
+};
+
+// In `ExcelLocale` order. The zh-CN manual word ends in a space.
+constexpr std::array<RecalcWords, 14> kRecalcWords{{
+    {"自動", "手動"},
+    {"Automatic", "Manual"},
+    {"Automatisch", "Manuell"},
+    {"Automatique", "Sur ordre"},
+    {"自动", "手动 "},
+    {"자동", "수동"},
+    {"อัตโนมัติ", "ด้วยตนเอง"},
+    {"Automáticamente", "Manual"},
+    {"Automáticamente", "Manual"},
+    {"Automático", "Manual"},
+    {"Автоматически", "Вручную"},
+    {"自動", "手動"},
+    {"Automatico", "Manuale"},
+    {"Automatisch", "Handmatig"},
+}};
+static_assert(kRecalcWords.size() == static_cast<std::size_t>(ExcelLocale::kNlNL) + 1U);
+
 // INFO of one `type_text`; `directory` is Excel's current directory when the book's location gives it, and
 // `manual` tells whether the book calculates only on request.
 Value info_of(const Value& type_text, const std::optional<std::string>& directory, bool manual, Arena& arena) {
@@ -374,13 +400,18 @@ Value info_of(const Value& type_text, const std::optional<std::string>& director
     return Value::text("Formulon");
   }
   if (strings::case_insensitive_eq(key, "recalc")) {
-    return Value::text(manual ? "Manual" : "Automatic");
+    const RecalcWords& words = kRecalcWords[static_cast<std::size_t>(current_eval_profile().locale)];
+    return Value::text(manual ? words.manual : words.automatic);
   }
   if (strings::case_insensitive_eq(key, "release")) {
     return Value::text("Formulon " FORMULON_VERSION_STRING);
   }
   if (strings::case_insensitive_eq(key, "system")) {
     return Value::text("pcdos");
+  }
+  if (strings::case_insensitive_eq(key, "memavail") || strings::case_insensitive_eq(key, "memused") ||
+      strings::case_insensitive_eq(key, "totmem")) {
+    return Value::error(ErrorCode::NA);
   }
   return Value::error(ErrorCode::Value);
 }

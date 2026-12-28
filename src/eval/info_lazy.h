@@ -50,10 +50,11 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
 /// host-agnostic fixed strings ("pcdos" for "system" where Mac Excel says
 /// "mac"; "osversion" is fixed and "release" names the engine version), except "directory":
 /// Excel's current directory with a trailing `/` (`app_current_directory`)
-/// when the book's location gives it, else "/"; and "recalc": "Manual" for a
-/// book in manual calculation, else "Automatic". "numfile" is 1. Any other
-/// `type_text`, a number included, is `#VALUE!`; an array argument is answered
-/// element by element.
+/// when the book's location gives it, else "/"; and "recalc": the profile
+/// locale's word for manual calculation when the book is in it, else its word
+/// for automatic ("Automatic" in en-US). "numfile" is 1. "memavail", "memused"
+/// and "totmem" are `#N/A`. Any other `type_text`, a number included, is
+/// `#VALUE!`; an array argument is answered element by element.
 Value eval_info_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx);
 

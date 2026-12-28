@@ -127,6 +127,36 @@ TEST(BuiltinsInfoExtra, NumericArgIsValueError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+TEST(BuiltinsInfoExtra, RecalcIsTheWordOfTheProfileLocale) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=INFO(\"recalc\")")));
+  const struct {
+    ExcelLocale locale;
+    CalcMode mode;
+    std::string_view text;
+  } cases[] = {
+      {ExcelLocale::kJaJP, CalcMode::kAuto, "自動"},        {ExcelLocale::kJaJP, CalcMode::kManual, "手動"},
+      {ExcelLocale::kEnUS, CalcMode::kAuto, "Automatic"},   {ExcelLocale::kFrFR, CalcMode::kManual, "Sur ordre"},
+      {ExcelLocale::kNlNL, CalcMode::kManual, "Handmatig"},
+  };
+  for (const auto& c : cases) {
+    wb.set_excel_profile(ExcelProfile{ExcelHost::kMac365, c.locale});
+    wb.set_calc_mode(c.mode);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    const Value v = wb.sheet(0).cell_at(0, 0)->cached_value;
+    ASSERT_TRUE(v.is_text());
+    EXPECT_EQ(v.as_text(), c.text);
+  }
+}
+
+TEST(BuiltinsInfoExtra, MemoryKeysAreNA) {
+  for (const char* src : {"=INFO(\"memavail\")", "=INFO(\"memused\")", "=INFO(\"TOTMEM\")"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::NA) << src;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
