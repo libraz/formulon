@@ -680,6 +680,14 @@ TEST(ChartsheetOwnSettings, PageSetupWithoutPaperSizeKeepsSchemaOrder) {
   }
 }
 
+// The paper 1 a BrtCsPageSetup holds for an unstated paper reads back unstated.
+TEST(ChartsheetOwnSettings, XlsbPaperOneReadsAsNoPaperSize) {
+  const Workbook from_xlsb = LoadTwin("cs_page_setup_orientation_only", "xlsb");
+  EXPECT_EQ(from_xlsb.sheet(1).print_settings().page_setup_xml, "<pageSetup orientation=\"landscape\"/>");
+  EXPECT_EQ(XmlBody(ChartsheetPart(SaveXlsx(from_xlsb), true)),
+            XmlBody(TwinPart("cs_page_setup_orientation_only", "xlsx")));
+}
+
 TEST(ChartsheetOwnSettings, SheetPrAttributesAreReadFromThePart) {
   const std::pair<const char*, const char*> twins[] = {
       {"cs_code_name", "<sheetPr codeName=\"ChartA\"><tabColor rgb=\"FFFF0000\"/></sheetPr>"},

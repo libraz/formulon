@@ -611,8 +611,8 @@ TEST(FormulonCApiChartsheetOwnSettings, PrefixedFragmentsApplyAsExcelsSpellingDo
 }
 
 // A chartsheet without `<pageSetup>` prints landscape on its locale's paper, and one stating only its orientation
-// prints on its locale's paper too; a stated paper reads as stated. The orientation-only twin is xlsx alone: its
-// BrtCsPageSetup stores paper 1, which reads as stated.
+// prints on its locale's paper too; a stated paper reads as stated. The orientation-only .xlsb twin stores paper 1 in
+// its BrtCsPageSetup, which prints on the locale's paper as an unstated paper does.
 TEST(FormulonCApiChartsheetOwnSettings, PageSetupReadsWhatAChartsheetPrintsOn) {
   struct Case {
     const char* twin;
@@ -623,7 +623,7 @@ TEST(FormulonCApiChartsheetOwnSettings, PageSetupReadsWhatAChartsheetPrintsOn) {
   };
   const Case cases[] = {
       {"cs_control", true, FM_PAGE_ORIENTATION_LANDSCAPE, 9U, 1U},
-      {"cs_page_setup_orientation_only", false, FM_PAGE_ORIENTATION_LANDSCAPE, 9U, 1U},
+      {"cs_page_setup_orientation_only", true, FM_PAGE_ORIENTATION_LANDSCAPE, 9U, 1U},
       {"cs_page_setup_landscape_a4", true, FM_PAGE_ORIENTATION_LANDSCAPE, 9U, 9U},
       {"cs_page_setup_legal", true, FM_PAGE_ORIENTATION_PORTRAIT, 5U, 5U},
   };

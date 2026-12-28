@@ -236,7 +236,10 @@ std::optional<std::string> page_setup_xml(ByteSpan payload) {
     return std::nullopt;
   }
   std::string xml = "<pageSetup";
-  append_xml_attr_uint(xml, "paperSize", paper);
+  // The record always holds a paper; 1 is what an unstated paper stores, and it prints on the locale's paper.
+  if (paper != 1U) {
+    append_xml_attr_uint(xml, "paperSize", paper);
+  }
   if ((flags & kPageUseFirstPage) != 0U) {
     append_xml_attr_uint(xml, "firstPageNumber", first);
   }
