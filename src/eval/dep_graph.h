@@ -603,13 +603,9 @@ class DepGraph {
   /// Updates the per-source counters and indexes for a provenance bit cleared from `edge`.
   void note_source_removed(const Edge& edge, DependencySource source);
 
-  /// A condensation edge: component `first` is read by component `second`.
-  using ComponentEdge = std::pair<std::uint32_t, std::uint32_t>;
-
-  /// Reorders `sccs`, given in any topological order of the condensation,
-  /// into its Kahn layers, each sorted by lowest member address. `edges`
-  /// holds one entry per subset edge between two different components.
-  static ComponentList canonical_component_order(const ComponentList& sccs, const std::vector<ComponentEdge>& edges);
+  /// Reorders `sccs` by Kahn layer, each layer sorted by lowest member
+  /// address; `layers` holds the layer of each component.
+  static ComponentList canonical_component_order(const ComponentList& sccs, const std::vector<std::uint32_t>& layers);
 
   void add_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);
   bool remove_dependency_source(CellNodeId dependent, CellNodeId dependency, DependencySource source);

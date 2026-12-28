@@ -969,5 +969,50 @@ TEST(DepGraph, CycleCheckWalksMembersWithoutRecords) {
   EXPECT_TRUE(g.has_cycle(&visited));
 }
 
+// A range node's layer counts the formulas of its rectangle: totals over one growing range follow the whole chain.
+TEST(DepGraph, ComponentsFollowTheDeepestMemberOfARange) {
+  constexpr std::uint32_t kRows = 40U;
+  RangeDepIndex index;
+  DepGraph g;
+  g.attach_range_index(&index);
+  std::vector<CellNodeId> members;
+  std::vector<CellNodeId> selected;
+  for (std::uint32_t row = 0U; row < kRows; ++row) {
+    members.push_back(Make(0, row, 1));
+    selected.push_back(members.back());
+    if (row > 0U) {
+      g.add_dependency(members[row], members[row - 1U]);
+    }
+  }
+  for (std::uint32_t row = 0U; row < kRows; ++row) {
+    const CellNodeId total = Make(0, row, 2);
+    const RangeDepIndex::AddResult added = index.add(total, CellRangeDependency{0U, 0U, row, 1U, 1U});
+    g.add_dependency(total, range_node(added.range_id));
+    selected.push_back(total);
+    selected.push_back(range_node(added.range_id));
+  }
+  g.seed_formula_members(0, members);
+
+  // Member r sits in layer r, its range node in r + 1 and the total in r + 2; a layer runs in address order.
+  std::vector<CellNodeId> order;
+  for (const auto& component : g.tarjan_scc_subset(selected)) {
+    ASSERT_EQ(component.size(), 1U);
+    if (!is_range_node(component[0])) {
+      order.push_back(component[0]);
+    }
+  }
+  std::vector<CellNodeId> expected;
+  for (std::uint32_t layer = 0U; layer < kRows + 2U; ++layer) {
+    // Rows of column C come first: they sit above the member of the same layer.
+    if (layer >= 2U) {
+      expected.push_back(Make(0, layer - 2U, 2));
+    }
+    if (layer < kRows) {
+      expected.push_back(Make(0, layer, 1));
+    }
+  }
+  EXPECT_EQ(order, expected);
+}
+
 }  // namespace
 }  // namespace formulon::eval

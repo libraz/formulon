@@ -178,9 +178,9 @@ bool DepGraph::has_cycle(std::uint64_t* visited) const {
 namespace {
 
 // The per-edge-probe Tarjan the dense-adjacency walk replaced; Debug builds check that both give the same
-// components in the same order with the same condensation edges, before canonical ordering.
+// components in the same order with the same layers, before canonical ordering.
 void ReferenceComponents(const DepGraph& graph, const std::vector<CellNodeId>& nodes, ComponentList* out,
-                         std::vector<std::pair<std::uint32_t, std::uint32_t>>* out_edges) {
+                         std::vector<std::uint32_t>* out_layers) {
   // Every subset node is numbered up front, so one probe per edge answers both
   // "in the subset" and "already visited".
   DenseNodeIndex index(nodes.size());
@@ -212,7 +212,7 @@ void ReferenceComponents(const DepGraph& graph, const std::vector<CellNodeId>& n
 
   ComponentList sccs;
   sccs.reserve(nodes.size(), nodes.size());
-  std::vector<std::pair<std::uint32_t, std::uint32_t>> component_edges;
+  std::vector<std::uint32_t> layers;
   std::vector<CellNodeId> component;
   std::vector<std::uint32_t> closing;
   std::uint32_t next_index = 0U;
@@ -275,14 +275,16 @@ void ReferenceComponents(const DepGraph& graph, const std::vector<CellNodeId>& n
             }
           }
           // Every subset dependency of a closing member is already visited and, unless in this component, closed.
+          std::uint32_t layer = 0U;
           for (const std::uint32_t member : closing) {
             for (const OutEdge edge : visits[member].adjacency) {
               const std::uint32_t dep = index.find(edge.node);
               if (dep != DenseNodeIndex::kAbsent && visits[dep].component != component_index) {
-                component_edges.emplace_back(visits[dep].component, component_index);
+                layer = std::max(layer, layers[visits[dep].component] + 1U);
               }
             }
           }
+          layers.push_back(layer);
           // Pop order follows the DFS, which starts from whatever order the
           // hash containers enumerated the graph in — that order differs
           // between standard-library implementations. Members of a cyclic
@@ -303,7 +305,7 @@ void ReferenceComponents(const DepGraph& graph, const std::vector<CellNodeId>& n
   }
 
   *out = std::move(sccs);
-  *out_edges = std::move(component_edges);
+  *out_layers = std::move(layers);
 }
 
 bool SameComponents(const ComponentList& a, const ComponentList& b) {
@@ -360,7 +362,8 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
   struct Visit {
     std::uint32_t index = kUnvisited;
     std::uint32_t lowlink = 0U;
-    std::uint32_t component = 0U;
+    // One past the highest layer among the closed components this node's DFS subtree reads.
+    std::uint32_t layer = 0U;
     bool on_stack = false;
   };
   std::vector<Visit> visits(count);
@@ -385,9 +388,10 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
 
   ComponentList sccs;
   sccs.reserve(count, count);
-  std::vector<ComponentEdge> component_edges;
+  // The Kahn layer of each component: 0 when it reads no other, else one past the highest it reads.
+  std::vector<std::uint32_t> layers;
+  layers.reserve(count);
   std::vector<CellNodeId> component;
-  std::vector<std::uint32_t> closing;
   std::uint32_t next_index = 0U;
   const auto discover = [&](std::uint32_t id) {
     visits[id] = Visit{next_index, next_index, 0U, true};
@@ -428,9 +432,11 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
       if (neighbor != DenseNodeIndex::kAbsent) {
         const Visit& seen = visits[neighbor];
         if (seen.index != kUnvisited) {
-          // A back edge into a node still on the component stack tightens the lowlink; one into a closed SCC
-          // is ignored.
-          if (seen.on_stack && seen.index < top_visit.lowlink) {
+          // A back edge into a node still on the component stack tightens the lowlink; an edge into a closed
+          // SCC puts this one in a later layer.
+          if (!seen.on_stack) {
+            top_visit.layer = std::max(top_visit.layer, seen.layer + 1U);
+          } else if (seen.index < top_visit.lowlink) {
             top_visit.lowlink = seen.index;
           }
         } else {
@@ -448,38 +454,15 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
       }
 
       if (finished_visit.lowlink == finished_visit.index) {
-        const auto component_index = static_cast<std::uint32_t>(sccs.size());
         component.clear();
-        closing.clear();
         while (true) {
           const std::uint32_t popped = dfs_component_stack.back();
           dfs_component_stack.pop_back();
           visits[popped].on_stack = false;
-          visits[popped].component = component_index;
+          visits[popped].layer = finished_visit.layer;
           component.push_back(index.node(popped));
-          closing.push_back(popped);
           if (popped == finished) {
             break;
-          }
-        }
-        // Every subset dependency of a closing member is already visited and, unless in this component, closed.
-        const auto add_edge = [&](std::uint32_t dep) {
-          if (visits[dep].component != component_index) {
-            component_edges.emplace_back(visits[dep].component, component_index);
-          }
-        };
-        for (const std::uint32_t member : closing) {
-          if (is_range_node(index.node(member))) {
-            for (const OutEdge edge : dependencies(index.node(member))) {
-              const std::uint32_t dep = index.find(edge.node);
-              if (dep != DenseNodeIndex::kAbsent) {
-                add_edge(dep);
-              }
-            }
-            continue;
-          }
-          for (std::uint32_t k = first[member]; k < first[member + 1U]; ++k) {
-            add_edge(targets[k]);
           }
         }
         // Pop order follows the DFS, which starts from whatever order the hash containers enumerated the
@@ -489,10 +472,16 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
         // Excel's top-left-first calculation chain.
         sort_cell_ids(component);
         sccs.push_back(component);
-      }
-
-      if (!frames.empty() && finished_visit.lowlink < visits[frames.back().id].lowlink) {
-        visits[frames.back().id].lowlink = finished_visit.lowlink;
+        layers.push_back(finished_visit.layer);
+        if (!frames.empty()) {
+          Visit& reader = visits[frames.back().id];
+          reader.layer = std::max(reader.layer, finished_visit.layer + 1U);
+        }
+      } else {
+        // Still open, so in the component of the node that reached it.
+        Visit& reader = visits[frames.back().id];
+        reader.lowlink = std::min(reader.lowlink, finished_visit.lowlink);
+        reader.layer = std::max(reader.layer, finished_visit.layer);
       }
     }
   }
@@ -500,81 +489,50 @@ ComponentList DepGraph::tarjan_scc_subset(const std::vector<CellNodeId>& nodes) 
 #ifndef NDEBUG
   {
     ComponentList reference;
-    std::vector<ComponentEdge> reference_edges;
-    ReferenceComponents(*this, nodes, &reference, &reference_edges);
-    assert(SameComponents(sccs, reference) && reference_edges == component_edges);
+    std::vector<std::uint32_t> reference_layers;
+    ReferenceComponents(*this, nodes, &reference, &reference_layers);
+    assert(SameComponents(sccs, reference) && reference_layers == layers);
   }
 #endif
 
   // Tarjan emits SCCs in reverse-topological order, but which of several valid orders depends on hash
   // enumeration and adjacency insertion history. The order decides which of two overlapping spill producers
-  // with no edge between them commits first, so it is re-derived from the edge set and the addresses alone.
-  return canonical_component_order(sccs, component_edges);
+  // with no edge between them commits first, so it is re-derived from the layers and the addresses alone.
+  return canonical_component_order(sccs, layers);
 }
 
-ComponentList DepGraph::canonical_component_order(const ComponentList& sccs, const std::vector<ComponentEdge>& edges) {
+ComponentList DepGraph::canonical_component_order(const ComponentList& sccs, const std::vector<std::uint32_t>& layers) {
+  // Layers as the parallel scheduler builds them, each taken in address order: the serial walk then commits in the
+  // order the pooled driver settles a layer in. Members are sorted, so a component's front is its lowest address; a
+  // range node sorts after every cell. Fronts of different components are different nodes, so the order is total.
   const std::size_t count = sccs.size();
-  // Successor lists in one array: component c's readers are successors[first[c] .. first[c + 1]).
-  std::vector<std::size_t> first(count + 1U, 0U);
-  std::vector<std::size_t> in_degree(count, 0U);
-  for (const ComponentEdge& edge : edges) {
-    ++first[edge.first + 1U];
-    ++in_degree[edge.second];
-  }
+  std::vector<std::uint64_t> fronts(count);
   for (std::size_t i = 0; i < count; ++i) {
-    first[i + 1U] += first[i];
+    fronts[i] = order_key(sccs[i].front());
   }
-  std::vector<std::uint32_t> successors(edges.size());
-  {
-    std::vector<std::size_t> fill(first.begin(), first.end() - 1);
-    for (const ComponentEdge& edge : edges) {
-      successors[fill[edge.first]++] = edge.second;
-    }
-  }
-
-  // Kahn layers, as the parallel scheduler builds them, each taken in
-  // address order: the serial walk then commits in the order the pooled
-  // driver settles a layer in. Members are sorted, so a component's front is
-  // its lowest address; a range node sorts after every cell.
-  // Fronts of different components are different nodes, so the order is total.
-  // Each front's rank among all fronts, from one integer sort of their order keys; a layer then sorts ranks.
-  std::vector<std::uint64_t> front_keys(count);
-  for (std::size_t i = 0; i < count; ++i) {
-    front_keys[i] = order_key(sccs[i].front());
-  }
-  std::vector<std::uint64_t> sorted_fronts(front_keys);
+  std::vector<std::uint64_t> sorted_fronts(fronts);
   sort_ascending(sorted_fronts);
-  std::vector<std::uint32_t> rank(count);
-  std::vector<std::uint32_t> component_at(count);
+  std::vector<std::size_t> by_address(count);
   for (std::size_t i = 0; i < count; ++i) {
-    const auto at = static_cast<std::uint32_t>(
-        std::lower_bound(sorted_fronts.begin(), sorted_fronts.end(), front_keys[i]) - sorted_fronts.begin());
-    rank[i] = at;
-    component_at[at] = static_cast<std::uint32_t>(i);
+    by_address[static_cast<std::size_t>(std::lower_bound(sorted_fronts.begin(), sorted_fronts.end(), fronts[i]) -
+                                        sorted_fronts.begin())] = i;
   }
-  std::vector<std::uint64_t> frontier;
+  // A counting sort by layer keeps the address order within each.
+  std::vector<std::size_t> next_at(count + 1U, 0U);
+  for (const std::uint32_t layer : layers) {
+    ++next_at[layer + 1U];
+  }
   for (std::size_t i = 0; i < count; ++i) {
-    if (in_degree[i] == 0U) {
-      frontier.push_back(rank[i]);
-    }
+    next_at[i + 1U] += next_at[i];
+  }
+  std::vector<std::size_t> order(count);
+  for (const std::size_t i : by_address) {
+    order[next_at[layers[i]]++] = i;
   }
   ComponentList ordered;
   ordered.reserve(count, sccs.member_count());
-  std::vector<std::uint64_t> next_frontier;
-  while (!frontier.empty()) {
-    sort_ascending(frontier);
-    next_frontier.clear();
-    for (const std::uint64_t at : frontier) {
-      const std::uint32_t current = component_at[static_cast<std::size_t>(at)];
-      for (std::size_t k = first[current]; k < first[current + 1U]; ++k) {
-        const std::uint32_t successor = successors[k];
-        if (--in_degree[successor] == 0U) {
-          next_frontier.push_back(rank[successor]);
-        }
-      }
-      ordered.push_back(sccs[current]);
-    }
-    frontier.swap(next_frontier);
+  for (const std::size_t i : order) {
+    ordered.push_back(sccs[i]);
   }
   return ordered;
 }
