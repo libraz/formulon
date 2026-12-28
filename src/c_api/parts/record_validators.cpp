@@ -194,6 +194,7 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
       return rc;
     }
   }
+  // AutoMin and AutoMax have no icon-set threshold form in either file format.
   if (rule.has_icon_set != 0) {
     if (auto rc = check_tristate(rule.icon_set_show_value, at("icon_set_show_value").c_str()); rc != 0) {
       return rc;
@@ -207,14 +208,15 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
       return rc;
     }
     if (rule.icon_set_thresholds != nullptr) {
-      if (auto rc =
-              check_cfvos(rule.icon_set_thresholds, rule.icon_set_threshold_count, at("icon_set_thresholds"), true);
+      if (auto rc = check_cfvos(rule.icon_set_thresholds, rule.icon_set_threshold_count, at("icon_set_thresholds"),
+                                true, cf::CfvoType::Formula);
           rc != 0) {
         return rc;
       }
     }
     if (rule.has_icon_set_floor != 0) {
-      if (auto rc = check_cfvos(&rule.icon_set_floor, 1U, at("icon_set_floor"), false); rc != 0) {
+      if (auto rc = check_cfvos(&rule.icon_set_floor, 1U, at("icon_set_floor"), false, cf::CfvoType::Formula);
+          rc != 0) {
         return rc;
       }
     }

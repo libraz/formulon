@@ -8235,7 +8235,8 @@ typedef enum {
 /**
  * @brief `<cfvo type>` (`fm_cfvo_t::type`). Mirrors `formulon::cf::CfvoType`.
  *
- * `AUTO_MIN` / `AUTO_MAX` are data-bar types; a colour-scale threshold carrying one is `FM_STATUS_INVALID_ARGUMENT`.
+ * `AUTO_MIN` / `AUTO_MAX` are data-bar types; a colour-scale or icon-set threshold carrying one is
+ * `FM_STATUS_INVALID_ARGUMENT`.
  */
 typedef enum {
   FM_CF_VALUE_OBJECT_TYPE_NUMBER = 0,

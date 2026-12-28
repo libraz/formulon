@@ -329,8 +329,8 @@ class DatePeriod(IntEnum):
 class CfValueObjectType(IntEnum):
     """How a conditional-format threshold reads its value.
 
-    ``AUTO_MIN`` / ``AUTO_MAX`` are data-bar types; a colour-scale threshold carrying one is
-    ``InvalidArgumentError``.
+    ``AUTO_MIN`` / ``AUTO_MAX`` are data-bar types; a colour-scale or icon-set threshold carrying one
+    is ``InvalidArgumentError``.
     """
 
     NUMBER = 0

@@ -263,6 +263,19 @@ TEST(FormulonCApiCfMutate, AddRuleRejectsEnumOrdinalsPastTheirDomain) {
   unknown_floor.icon_set_floor.type = static_cast<std::uint8_t>(formulon::cf::CfvoType::AutoMax) + 1U;
   expect_rejected(unknown_floor, "icon_set_floor.type");
 
+  fm_cfvo_t auto_thresholds[2]{};
+  auto_thresholds[1].type = static_cast<std::uint8_t>(formulon::cf::CfvoType::AutoMin);
+  fm_cf_rule_t auto_icon_threshold = base;
+  auto_icon_threshold.type = 4;  // IconSet
+  auto_icon_threshold.has_icon_set = 1;
+  auto_icon_threshold.icon_set_thresholds = auto_thresholds;
+  auto_icon_threshold.icon_set_threshold_count = 2;
+  expect_rejected(auto_icon_threshold, "icon_set_thresholds[].type AutoMin");
+
+  fm_cf_rule_t auto_floor = unknown_floor;
+  auto_floor.icon_set_floor.type = static_cast<std::uint8_t>(formulon::cf::CfvoType::AutoMax);
+  expect_rejected(auto_floor, "icon_set_floor.type AutoMax");
+
   fm_cf_rule_t unknown_direction = base;
   unknown_direction.type = 3;  // DataBar
   unknown_direction.has_data_bar = 1;

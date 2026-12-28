@@ -63,9 +63,9 @@ export const CfValueObjectType: Readonly<{
   Min: 3;
   Max: 4;
   Formula: 5;
-  /** A data-bar type: a colour-scale threshold carrying it is `InvalidArgument`. */
+  /** A data-bar type: a colour-scale or icon-set threshold carrying it is `InvalidArgument`. */
   AutoMin: 6;
-  /** A data-bar type: a colour-scale threshold carrying it is `InvalidArgument`. */
+  /** A data-bar type: a colour-scale or icon-set threshold carrying it is `InvalidArgument`. */
   AutoMax: 7;
 }>;
 /** Union of the {@link CfValueObjectType} ordinals. */
