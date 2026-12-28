@@ -239,7 +239,7 @@ TEST(FormulonCApiShapeGeometry, AdjustValueRefusals) {
   EXPECT_EQ(patch_with(undefined, 1), FM_STATUS_INVALID_ARGUMENT);
   const fm_shape_adjust_patch_t bad_utf8[] = {{"adj\xC3", FM_PATCH_OP_SET, 1}};
   EXPECT_EQ(patch_with(bad_utf8, 1), FM_STATUS_BINDING_UTF8ENCODING_ERROR);
-  EXPECT_EQ(patch_with(nullptr, 1), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(patch_with(nullptr, 1), FM_STATUS_BINDING_NULL_POINTER);
   const std::vector<fm_shape_adjust_patch_t> many(65, fm_shape_adjust_patch_t{"adj1", FM_PATCH_OP_SET, 1});
   EXPECT_EQ(patch_with(many.data(), 65), FM_STATUS_SECURITY_RESOURCE_LIMIT);
   EXPECT_EQ(AdjustValue(ReadShape(wb.handle, id), "adj1"), 5000);

@@ -916,7 +916,7 @@ TEST(FormulonCApiDrawing, UpdateNameRejectsBadArguments) {
   const std::uint32_t id = InsertAt(wb.handle, 1, "Logo");
   const Bytes before = DrawingBytes(wb.handle);
 
-  EXPECT_EQ(Rename(wb.handle, 0, id, nullptr), kInvalidArgument);
+  EXPECT_EQ(Rename(wb.handle, 0, id, nullptr), kBindingNullPointer);
   EXPECT_EQ(Rename(nullptr, 0, id, "x"), kBindingNullPointer);
   EXPECT_EQ(Rename(wb.handle, 0, id, ""), kInvalidArgument);
   EXPECT_EQ(Rename(wb.handle, 0, id, "\xC3"), kBindingUtf8EncodingError);
