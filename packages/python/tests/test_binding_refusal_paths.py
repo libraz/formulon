@@ -16,6 +16,8 @@ from formulon import (
     InvalidArgumentError,
     NotFoundError,
     ShapeInput,
+    SlicerInput,
+    TableInput,
     Workbook,
 )
 
@@ -125,6 +127,21 @@ class ChartAxisTests(unittest.TestCase):
                     self.assertEqual(
                         _raised(NotFoundError, lambda axis=axis: chart.update_axis(axis, visible=True)),
                         "Chart.update_axis axis names no axis; address an axis by its kind",
+                    )
+
+
+class SlicerColumnTests(unittest.TestCase):
+    def test_a_column_position_out_of_range_names_the_column_parameter(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.set_values("A1", [["Item", "Qty"], ["Apple", 3]])
+            table = ws.add_table(TableInput(range="A1:B2", name="Sales"))
+            for column in (-1, 2**32):
+                with self.subTest(column=column):
+                    call = lambda column=column: ws.add_slicer(table, column, SlicerInput())  # noqa: E731
+                    self.assertEqual(
+                        _raised(IndexOutOfRangeError, call),
+                        f"Sheet.add_slicer column {column} is out of range",
                     )
 
 

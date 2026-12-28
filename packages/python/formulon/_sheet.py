@@ -5219,7 +5219,7 @@ class Sheet(_NoCopy):
                     _uint(sheet, "sheet_index", role="sheet"),
                     _uint(table_sheet, "table_sheet_index", role="sheet"),
                     _uint(table_index, "table_index", role="position"),
-                    _uint(column, "column_index", role="position"),
+                    _uint(column, "column", role="position"),
                     ptr,
                     out,
                 )
