@@ -70,6 +70,10 @@ struct ColumnWidthModel {
   /// lacks `customHeight`: a Mac display model whose Normal font has a
   /// measured row height.
   bool replaces_stated_row_height = false;
+  /// Mac print: the page extent of a row as tall as the Normal font's automatic height `font_row_height_pt`; 0
+  /// where that face and size are unmeasured, leaving rows at their model height.
+  int print_row_extent_pt = 0;
+  double font_row_height_pt = 0.0;
   ExcelHost host = ExcelHost::kWin365;  ///< Host whose table the model uses.
   const char* platform = "win";         ///< `"win"` or `"mac"`, spelling of `host`.
 };
@@ -120,6 +124,11 @@ double default_column_width_chars(const Sheet& sheet, const ColumnWidthModel& mo
 /// no `defaultRowHeight` is stated, or when the stated one lacks `customHeight`
 /// and the model `replaces_stated_row_height`; else `defaultRowHeight`.
 double default_row_height_pt(const Sheet& sheet, const ColumnWidthModel& model);
+
+/// The page extent of a printed row `height_pt` tall at 100%: the model's
+/// row extent in proportion to the automatic height, floored after adding
+/// 1/8 pt. `height_pt` unchanged where the model has no `print_row_extent_pt`.
+double printed_row_extent_pt(double height_pt, const ColumnWidthModel& model);
 
 }  // namespace formulon
 

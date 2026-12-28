@@ -118,6 +118,12 @@ ColumnWidthModel resolve_column_width_model(const StylesTable& styles, const The
   model.replaces_stated_row_height =
       metrics.host == ExcelHost::kMac365 && metrics.row_height_calibrated && mode == GeometryMode::kDisplay;
   if (metrics.host == ExcelHost::kMac365) {
+    if (print && metrics.print_row_extent_pt > 0) {
+      // A sheet stating no default row height prints its rows at the font's automatic height.
+      model.row_height_pt = metrics.row_height_pt;
+      model.print_row_extent_pt = metrics.print_row_extent_pt;
+      model.font_row_height_pt = metrics.row_height_pt;
+    }
     // A pixel is a point on Mac, and Mac Excel paginates with the screen layout.
     model.points_per_char = metrics.mdw_pt;
     model.padding_pt = metrics.padding_pt;
@@ -226,6 +232,16 @@ double default_row_height_pt(const Sheet& sheet, const ColumnWidthModel& model) 
     return model.row_height_pt;
   }
   return defaults.default_row_height;
+}
+
+double printed_row_extent_pt(double height_pt, const ColumnWidthModel& model) {
+  if (model.print_row_extent_pt <= 0) {
+    return height_pt;
+  }
+  // The offset b of floor(h * extent / height + b) is measured in [1/8, 2/15).
+  const double extent = static_cast<double>(model.print_row_extent_pt);
+  const double height = model.font_row_height_pt;
+  return std::floor((8.0 * height_pt * extent + height) / (8.0 * height));
 }
 
 }  // namespace formulon

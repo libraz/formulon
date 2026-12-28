@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "column_width.h"
 #include "print/page_setup.h"
 #include "print/print_area.h"
 #include "print/sheet_geometry.h"
@@ -292,11 +293,24 @@ struct TitleExtent {
   double width = 0.0;
 };
 
+/// The heights of rows [`first`, `last`] in model points, each at its printed
+/// extent when `printed` (Mac at 100%, a measured Normal font).
+std::vector<double> RowHeightsPt(const Sheet& sheet, std::uint32_t first, std::uint32_t last,
+                                 const ColumnWidthModel& column_geometry, bool printed) {
+  std::vector<double> heights = row_heights_pt(sheet, first, last, column_geometry);
+  if (printed) {
+    for (double& height : heights) {
+      height = printed_row_extent_pt(height, column_geometry);
+    }
+  }
+  return heights;
+}
+
 /// Sums the repeated title rows and columns in model points. `row_heights`
 /// and `col_widths_pt` cover `union_box`; titles outside it are measured anew.
 TitleExtent MeasureTitles(const Sheet& sheet, const PrintTitles& titles, const CellRange& union_box,
                           const std::vector<double>& row_heights, const std::vector<double>& col_widths_pt,
-                          const ColumnWidthModel& column_geometry, double default_row_h) {
+                          const ColumnWidthModel& column_geometry, double default_row_h, bool printed_rows) {
   TitleExtent extent;
   if (titles.repeat_rows.has_value()) {
     const auto [first, last] = *titles.repeat_rows;
@@ -305,7 +319,7 @@ TitleExtent MeasureTitles(const Sheet& sheet, const PrintTitles& titles, const C
         extent.height += row_heights[static_cast<std::size_t>(row - union_box.first_row)];
       }
     } else {
-      const std::vector<double> title_row_heights = row_heights_pt(sheet, first, last, column_geometry);
+      const std::vector<double> title_row_heights = RowHeightsPt(sheet, first, last, column_geometry, printed_rows);
       for (const double height : title_row_heights) {
         extent.height += height;
       }
@@ -475,9 +489,14 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // only outline / hidden metadata has no `ht`, so it must retain the sheet
   // default height rather than becoming a 0pt row.
   const CellRange union_box = BoundingBox(effective_areas);
-  const double default_row_h = default_row_height_pt(sheet, column_geometry);
+  // Mac lays a row out at its printed extent at 100%; any other scale keeps the model height.
+  const bool printed_rows = column_geometry.print_row_extent_pt > 0 && !page_setup.fit_to_page &&
+                            page_setup.scale == ooxml_defaults::kPageScalePercent;
+  const double default_row_h =
+      printed_rows ? printed_row_extent_pt(default_row_height_pt(sheet, column_geometry), column_geometry)
+                   : default_row_height_pt(sheet, column_geometry);
   const std::vector<double> row_heights =
-      row_heights_pt(sheet, union_box.first_row, union_box.last_row, column_geometry);
+      RowHeightsPt(sheet, union_box.first_row, union_box.last_row, column_geometry, printed_rows);
   std::vector<double> col_widths_pt =
       column_widths_chars(sheet, union_box.first_col, union_box.last_col, column_geometry);
   for (double& width : col_widths_pt) {
@@ -494,7 +513,7 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   ASSIGN_OR_RETURN(auto titles_or, resolve_print_titles(wb, sheet_index));
   const PrintTitles& titles = titles_or;
   const TitleExtent title_extent =
-      MeasureTitles(sheet, titles, union_box, row_heights, col_widths_pt, column_geometry, default_row_h);
+      MeasureTitles(sheet, titles, union_box, row_heights, col_widths_pt, column_geometry, default_row_h, printed_rows);
   const double title_height = title_extent.height;
   const double title_width = title_extent.width;
 

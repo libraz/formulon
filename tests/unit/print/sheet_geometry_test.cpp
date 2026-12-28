@@ -243,9 +243,9 @@ TEST(SheetGeometry, UndeclaredDisplayRowHeightFollowsTheMacHost) {
   const Sheet& sheet = wb.sheet(0);
   const ColumnWidthModel display = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kDisplay);
   const ColumnWidthModel print = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
-  // Mac lays 游ゴシック 11 rows out at 18 pt (Windows: 18.75); print keeps the DPI-stable figure.
+  // Mac lays 游ゴシック 11 rows out at 18 pt (Windows: 18.75) on screen and in print.
   EXPECT_EQ(default_row_height_pt(sheet, display), 18.0);
-  EXPECT_EQ(default_row_height_pt(sheet, print), kStandardRowPt);
+  EXPECT_EQ(default_row_height_pt(sheet, print), 18.0);
 }
 
 // A sheet stating `defaultRowHeight` 12.75 with the given `customHeight`, the
@@ -283,6 +283,15 @@ TEST(SheetGeometry, WindowsKeepsAStatedDefaultWithoutCustomHeight) {
 TEST(SheetGeometry, MacKeepsAStatedDefaultWhenTheNormalFontIsUntabulated) {
   const Workbook wb = StatedDefaultWorkbook(mac_365_ja_jp_profile(), "Garamond", 10.0, false);
   EXPECT_EQ(StatedDefault(wb, GeometryMode::kDisplay), 12.75);
+}
+
+TEST(SheetGeometry, MacUnmeasuredPrintFontKeepsTheDpiStableRow) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  SetNormalFont(&wb, "Garamond", 11.0);
+  const ColumnWidthModel print = resolve_column_width_model(wb, wb.excel_profile(), GeometryMode::kPrint);
+  EXPECT_EQ(default_row_height_pt(wb.sheet(0), print), kStandardRowPt);
+  EXPECT_EQ(print.print_row_extent_pt, 0);
 }
 
 TEST(SheetGeometry, MacKeepsAStatedDefaultInPrintMode) {

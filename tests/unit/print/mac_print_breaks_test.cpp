@@ -1,5 +1,6 @@
 // Pins Mac column widths and pagination against Mac Excel 16.115: vertical page breaks of one-row print areas, and
-// the width and ColumnWidth of a default and two stored columns under each measured Normal face and size.
+// the width and ColumnWidth of a default and two stored columns under each measured Normal face and size. The printed
+// row extents are pinned against Mac Excel 16.118.
 
 #include <cstdint>
 #include <cstdio>
@@ -70,9 +71,9 @@ std::string UniformCols(double width) {
   return std::string("<cols><col min=\"1\" max=\"20\" width=\"") + width_text + "\" customWidth=\"1\"/></cols>";
 }
 
-/// Builds the one-sheet package Excel opened: font 0 is the named face, `cols` the column widths, and with
-/// `print_area` the print area A1:T1.
-std::vector<std::uint8_t> BuildPackage(const std::string& font, int size, const std::string& cols, bool print_area) {
+/// Builds a one-sheet package: font 0 is the named face, `sheet` the worksheet part, and with `print_area` the print
+/// area A1:T1.
+std::vector<std::uint8_t> BuildBook(const std::string& font, int size, const std::string& sheet, bool print_area) {
   const std::string content_types =
       std::string(kXmlDecl) +
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
@@ -115,15 +116,6 @@ std::vector<std::uint8_t> BuildPackage(const std::string& font, int size, const 
       "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
       "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>"
       "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>";
-  const std::string sheet =
-      std::string(kXmlDecl) +
-      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
-      "<dimension ref=\"A1:T1\"/><sheetViews><sheetView tabSelected=\"1\" workbookViewId=\"0\"/></sheetViews>"
-      "<sheetFormatPr defaultRowHeight=\"15\"/>" +
-      cols +
-      "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"T1\"><v>2</v></c></row></sheetData>"
-      "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>"
-      "<pageSetup paperSize=\"9\" scale=\"100\" orientation=\"portrait\"/></worksheet>";
 
   mz_zip_archive writer{};
   if (mz_zip_writer_init_heap(&writer, 0, 4096) == MZ_FALSE) {
@@ -154,6 +146,21 @@ std::vector<std::uint8_t> BuildPackage(const std::string& font, int size, const 
   mz_free(archive_ptr);
   mz_zip_writer_end(&writer);
   return out;
+}
+
+/// The package Excel opened: font 0 is the named face, `cols` the column widths, and with `print_area` the print
+/// area A1:T1.
+std::vector<std::uint8_t> BuildPackage(const std::string& font, int size, const std::string& cols, bool print_area) {
+  const std::string sheet =
+      std::string(kXmlDecl) +
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+      "<dimension ref=\"A1:T1\"/><sheetViews><sheetView tabSelected=\"1\" workbookViewId=\"0\"/></sheetViews>"
+      "<sheetFormatPr defaultRowHeight=\"15\"/>" +
+      cols +
+      "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"T1\"><v>2</v></c></row></sheetData>"
+      "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>"
+      "<pageSetup paperSize=\"9\" scale=\"100\" orientation=\"portrait\"/></worksheet>";
+  return BuildBook(font, size, sheet, print_area);
 }
 
 TEST(MacPrintBreaks, MatchMacExcel) {
@@ -532,6 +539,94 @@ TEST(MacColumnWidth, PrintBreaksPerNormalFace) {
     }
     EXPECT_EQ(page_or.value().v_breaks, want);
   }
+}
+
+/// A grid book: `cols` columns by `rows` rows each holding 1, every row `ht` pt tall with `customHeight` (none
+/// when empty), `head` before `<sheetData>`, `tail` after `<pageSetup>`, Normal margins, scale 100.
+std::string GridSheet(int rows, int cols, const std::string& ht, int paper, const std::string& head,
+                      const std::string& tail) {
+  std::string data;
+  for (int r = 1; r <= rows; ++r) {
+    data += "<row r=\"" + std::to_string(r) + "\"" + (ht.empty() ? "" : " ht=\"" + ht + "\" customHeight=\"1\"") + ">";
+    for (int c = 0; c < cols; ++c) {
+      std::string ref;
+      for (int n = c + 1; n > 0; n = (n - 1) / 26) {
+        ref.insert(ref.begin(), static_cast<char>('A' + (n - 1) % 26));
+      }
+      data += "<c r=\"" + ref + std::to_string(r) + "\"><v>1</v></c>";
+    }
+    data += "</row>";
+  }
+  return std::string(kXmlDecl) + "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
+         head + "<sheetData>" + data +
+         "</sheetData><pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" "
+         "footer=\"0.3\"/><pageSetup paperSize=\"" +
+         std::to_string(paper) + "\" scale=\"100\" orientation=\"portrait\"/>" + tail + "</worksheet>";
+}
+
+constexpr int kA4 = 9;
+constexpr int kLetter = 1;
+
+PaginationResult PaginateMacGrid(const char* face, int size, const std::string& sheet) {
+  const Workbook wb = ReadMacBook(BuildBook(face, size, sheet, false));
+  auto page_or = paginate(wb, 0U);
+  EXPECT_TRUE(static_cast<bool>(page_or)) << page_or.error().message;
+  return page_or ? page_or.value() : PaginationResult{};
+}
+
+struct RowExtentCase {
+  const char* face;
+  int size;
+  const char* ht;
+  double extent;  ///< The page extent of the row.
+};
+
+// Mac Excel 16.118: one row of the given height on its own page.
+constexpr RowExtentCase kRowExtentCases[] = {
+    {"Times New Roman", 14, "50", 47}, {"Times New Roman", 14, "200", 189}, {"ＭＳ ゴシック", 12, "50", 50},
+    {"ＭＳ ゴシック", 12, "200", 200}, {"Courier New", 12, "50", 44},       {"Courier New", 12, "200", 176},
+    {"Consolas", 11, "50", 46},        {"Consolas", 11, "200", 186},
+};
+
+TEST(MacPrintRows, RowLaysOutAtItsPrintedExtent) {
+  for (const RowExtentCase& c : kRowExtentCases) {
+    SCOPED_TRACE(std::string(c.face) + " " + std::to_string(c.size) + " ht=" + c.ht);
+    const PaginationResult result = PaginateMacGrid(c.face, c.size, GridSheet(1, 1, c.ht, kA4, "", ""));
+    ASSERT_EQ(result.pages.size(), 1U);
+    EXPECT_EQ(result.pages[0].height_pt, c.extent);
+  }
+}
+
+TEST(MacPrintRows, CalibriElevenTwentyPointRowsFitOneA4Page) {
+  // 39 rows of 20 pt lay out at 18 pt: 702 pt fits A4's 733.89 pt body, not Letter's 684 pt.
+  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(39, 1, "20", kA4, "", "")).page_count, 1U);
+  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(39, 1, "20", kLetter, "", "")).page_count, 2U);
+}
+
+TEST(MacPrintRows, ManualBreakIsFollowedByFiftyTwoFifteenPointRows) {
+  const std::string head =
+      "<sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"8\" width=\"30.7109375\" "
+      "customWidth=\"1\"/></cols>";
+  const std::string breaks =
+      "<rowBreaks count=\"1\" manualBreakCount=\"1\"><brk id=\"40\" max=\"16383\" man=\"1\"/></rowBreaks>"
+      "<colBreaks count=\"1\" manualBreakCount=\"1\"><brk id=\"1\" max=\"1048575\" man=\"1\"/></colBreaks>";
+  const PaginationResult result = PaginateMacGrid("Calibri", 11, GridSheet(120, 8, "15", kA4, head, breaks));
+  EXPECT_EQ(result.h_breaks, (std::vector<std::uint32_t>{40U, 92U}));
+  EXPECT_EQ(result.v_breaks, (std::vector<std::uint32_t>{1U, 3U, 5U, 7U}));
+}
+
+TEST(MacPrintRows, DefaultRowsOfAnUndeclaredSheetUseTheFontRow) {
+  // No <sheetFormatPr>: Calibri 11 rows are 15 pt and lay out at 14, 52 to an A4 page and 48 to a Letter page.
+  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(200, 30, "", kA4, "", "")).h_breaks,
+            (std::vector<std::uint32_t>{52U, 104U, 156U}));
+  EXPECT_EQ(PaginateMacGrid("Calibri", 11, GridSheet(200, 30, "", kLetter, "", "")).h_breaks,
+            (std::vector<std::uint32_t>{48U, 96U, 144U, 192U}));
+}
+
+TEST(MacPrintRows, UnmeasuredFontKeepsTheModelHeight) {
+  const PaginationResult result = PaginateMacGrid("Segoe UI", 11, GridSheet(1, 1, "50", kA4, "", ""));
+  ASSERT_EQ(result.pages.size(), 1U);
+  EXPECT_EQ(result.pages[0].height_pt, 50.0);
 }
 
 }  // namespace

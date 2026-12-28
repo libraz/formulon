@@ -44,6 +44,8 @@ struct NormalFontMetrics {
   bool width_calibrated = false;
   /// False when the row height is the host's Calibri 11 figure standing in for an unmeasured font.
   bool row_height_calibrated = false;
+  /// Mac: the page extent, in whole points, of a printed row `row_height_pt` tall; 0 where unmeasured.
+  int print_row_extent_pt = 0;
 };
 
 /// Metrics of the Normal font of `styles` on `profile.host`. On a Mac host a
