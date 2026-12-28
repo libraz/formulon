@@ -585,9 +585,7 @@ class ReferenceCollector {
           if (ep.kind != refs_internal::R1C1EndpointKind::kReference || ep.end != name.size()) {
             return;
           }
-          const parser::TextRange range = node.range();
-          const std::size_t begin = self.body_at_ + utf16_to_byte_offset(self.body_, range.start);
-          const std::size_t end = self.body_at_ + utf16_to_byte_offset(self.body_, range.end);
+          const auto [begin, end] = self.written_span(node);
           std::string text;
           append_sheet_qualifier(text, name, {}, true);
           self.rewrites_.push_back(ReferenceRewrite{begin, end, std::move(text)});
@@ -612,6 +610,25 @@ class ReferenceCollector {
   }
 
  private:
+  // The bytes of `formula_` that spell `node`, without the parentheses its range takes in.
+  std::pair<std::size_t, std::size_t> written_span(const parser::AstNode& node) const {
+    const parser::TextRange range = node.range();
+    std::size_t begin = body_at_ + utf16_to_byte_offset(body_, range.start);
+    std::size_t end = body_at_ + utf16_to_byte_offset(body_, range.end);
+    const auto blank = [this](std::size_t at) { return strings::is_ascii_space(formula_[at]); };
+    for (std::uint32_t depth = node.paren_depth(); depth != 0U && begin + 2U <= end; --depth) {
+      ++begin;
+      --end;
+      while (begin < end && blank(begin)) {
+        ++begin;
+      }
+      while (begin < end && blank(end - 1U)) {
+        --end;
+      }
+    }
+    return {begin, end};
+  }
+
   void append_axis(char letter, std::uint32_t index, std::uint32_t base, bool absolute, std::string& out) {
     relative_ = relative_ || !absolute;
     parser::append_r1c1_axis(letter, facts_.r1c1_open, facts_.r1c1_close, index, base, absolute, out);
@@ -630,9 +647,7 @@ class ReferenceCollector {
   // Rewrites the cell part of `node`'s text, after its last `!` and before a
   // spill `#`: `first`, or `first`, the operator as written and `last`.
   void add(const parser::AstNode& node, const parser::Reference& first, const parser::Reference* last, bool spill) {
-    const parser::TextRange range = node.range();
-    const std::size_t begin = body_at_ + utf16_to_byte_offset(body_, range.start);
-    const std::size_t end = body_at_ + utf16_to_byte_offset(body_, range.end);
+    const auto [begin, end] = written_span(node);
     if (end <= begin) {
       return;
     }

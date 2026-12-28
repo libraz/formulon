@@ -325,6 +325,14 @@ TEST(FormulaLocalizeR1C1, ReferenceShapes) {
       {"=INDIRECT(\"A1\")+A1", "=INDIRECT(\"A1\")+R[-4]C[-2]"},
       {"= SUM( A1 , B2 )", "= SUM( R[-4]C[-2] , R[-3]C[-1] )"},
       {"=#REF!A1+1", "=#REF!R[-4]C[-2]+1"},
+      {"=(A1)*2", "=(R[-4]C[-2])*2"},
+      {"=( ( A1 ) )*2", "=( ( R[-4]C[-2] ) )*2"},
+      {"=(A1:B2)", "=(R[-4]C[-2]:R[-3]C[-1])"},
+      {"=(A:A)", "=(C[-2])"},
+      {"=(A1#)", "=(R[-4]C[-2]#)"},
+      {"=(Sheet2!A1)", "=(Sheet2!R[-4]C[-2])"},
+      {"=('a(b)'!A1)", "=('a(b)'!R[-4]C[-2])"},
+      {"=((A1),B2)", "=((R[-4]C[-2]),R[-3]C[-1])"},
   };
   for (const auto& row : kRows) {
     SCOPED_TRACE(row.a1);
@@ -425,10 +433,11 @@ TEST(FormulaLocalizeR1C1, NamesCollidingWithLocaleLetters) {
     const char* stored;
     const char* local;
   } kQuoted[] = {
-      {ExcelLocale::kDeDE, "=z+1", "='z'+1"},   {ExcelLocale::kDeDE, "=s+1", "='s'+1"},
-      {ExcelLocale::kDeDE, "=zs+1", "='zs'+1"}, {ExcelLocale::kEsES, "=f+1", "='f'+1"},
-      {ExcelLocale::kNlNL, "=k+1", "='k'+1"},   {ExcelLocale::kDeDE, "=f+1", "=f+1"},
-      {ExcelLocale::kDeDE, "=r+1", "=r+1"},     {ExcelLocale::kEsES, "=z+1", "=z+1"},
+      {ExcelLocale::kDeDE, "=z+1", "='z'+1"},     {ExcelLocale::kDeDE, "=s+1", "='s'+1"},
+      {ExcelLocale::kDeDE, "=zs+1", "='zs'+1"},   {ExcelLocale::kEsES, "=f+1", "='f'+1"},
+      {ExcelLocale::kNlNL, "=k+1", "='k'+1"},     {ExcelLocale::kDeDE, "=f+1", "=f+1"},
+      {ExcelLocale::kDeDE, "=r+1", "=r+1"},       {ExcelLocale::kEsES, "=z+1", "=z+1"},
+      {ExcelLocale::kDeDE, "=(z)+1", "=('z')+1"},
   };
   for (const auto& row : kQuoted) {
     SCOPED_TRACE(row.stored);
