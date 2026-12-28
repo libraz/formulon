@@ -696,6 +696,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
     case XlsbRecordType::BrtCellBool:
     case XlsbRecordType::BrtCellError:
     case XlsbRecordType::BrtCellSt:
+    case XlsbRecordType::BrtCellRString:
     case XlsbRecordType::BrtCellIsst:
       return DecodeLiteralCell(rec, type, state, sheet_index, wb, in.sst, in.text_storage);
     case XlsbRecordType::BrtFmlaNum:
@@ -1127,6 +1128,7 @@ Expected<void, Error> DecodeMacroSheetValueRecord(const XlsbRecord& rec, XlsbRec
     case XlsbRecordType::BrtCellBool:
     case XlsbRecordType::BrtCellError:
     case XlsbRecordType::BrtCellSt:
+    case XlsbRecordType::BrtCellRString:
     case XlsbRecordType::BrtCellIsst: {
       ASSIGN_OR_RETURN(const RecordDisposition disposition,
                        DecodeLiteralCell(rec, type, state, sheet_index, wb, sst, text_storage));

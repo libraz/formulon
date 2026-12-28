@@ -14,6 +14,8 @@
 #include "defined_name.h"
 #include "external_link.h"
 #include "gtest/gtest.h"
+#include "io/xlsb/record.h"
+#include "io/xlsb/rich_str.h"
 #include "io/xlsb/writer.h"
 #include "miniz.h"
 #include "reader_test_helpers.h"
@@ -126,6 +128,39 @@ TEST(XlsbReader, SharedStringIndexPastTheTableReadsBlank) {
     ASSERT_LT(a2->xf, back.styles().cell_xfs.size()) << has_sst;
     EXPECT_EQ(back.styles().cell_xfs[a2->xf].num_fmt_id, 10U) << has_sst;
   }
+}
+
+// A rich-string cell reads as its text, the runs dropped as for a rich inline string in .xlsx.
+TEST(XlsbReader, RichStringCellReadsAsItsText) {
+  std::vector<std::uint8_t> sheet;
+  AppendRecord(sheet, 129, {});  // BrtBeginSheet
+  AppendRecord(sheet, 145, {});  // BrtBeginSheetData
+  std::vector<std::uint8_t> row;
+  AppendU32(row, 0U);
+  AppendRecord(sheet, 0, row);  // BrtRowHdr
+  std::vector<std::uint8_t> cell;
+  AppendU32(cell, 1U);  // column B
+  for (int i = 0; i < 4; ++i) {
+    AppendU8(cell, 0U);  // style and flags
+  }
+  emit_rich_str(cell, "rich text", {StrRun{0U, 0U}, StrRun{4U, 0U}}, {}, PhoneticProperties{}, false);
+  AppendRecord(sheet, static_cast<std::uint16_t>(XlsbRecordType::BrtCellRString), cell);
+  AppendRecord(sheet, 146, {});  // BrtEndSheetData
+  AppendRecord(sheet, 130, {});  // BrtEndSheet
+
+  std::vector<PartFile> parts;
+  parts.push_back({"[Content_Types].xml", StringToBytes(ContentTypesXml())});
+  parts.push_back({"_rels/.rels", StringToBytes(PackageRelsXml())});
+  parts.push_back({"xl/_rels/workbook.bin.rels", StringToBytes(WorkbookRelsXml())});
+  parts.push_back({"xl/workbook.bin", WorkbookBin()});
+  parts.push_back({"xl/worksheets/sheet1.bin", sheet});
+  parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
+  auto result = read_xlsb(SpanOf(BuildZip(parts)));
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  const Cell* c = result.value().workbook.sheet(0).cell_at(0, 1);
+  ASSERT_NE(c, nullptr);
+  ASSERT_TRUE(c->cached_value.is_text());
+  EXPECT_EQ(c->cached_value.as_text(), "rich text");
 }
 
 TEST(XlsbReader, DecodesWorksheetFormatDefaults) {

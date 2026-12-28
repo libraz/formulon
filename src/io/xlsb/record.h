@@ -67,24 +67,25 @@ struct XlsbRecord {
 /// signals "skip" by reading the payload length and stepping over.
 enum class XlsbRecordType : std::uint16_t {
   // Cell records.
-  BrtRowHdr = 0,       ///< Row metadata; precedes a run of cell records.
-  BrtCellBlank = 1,    ///< Blank cell (still carries column index).
-  BrtCellRk = 2,       ///< RK-encoded numeric cell.
-  BrtCellError = 3,    ///< Error-literal cell.
-  BrtCellBool = 4,     ///< Boolean-literal cell.
-  BrtCellReal = 5,     ///< IEEE 754 double-literal cell.
-  BrtCellSt = 6,       ///< Inline-string cell.
-  BrtCellIsst = 7,     ///< Cell referencing the SST.
-  BrtFmlaString = 8,   ///< Formula cell with text result.
-  BrtFmlaNum = 9,      ///< Formula cell with numeric result.
-  BrtFmlaBool = 10,    ///< Formula cell with boolean result.
-  BrtFmlaError = 11,   ///< Formula cell with error result.
-  BrtSSTItem = 19,     ///< One entry of the shared-string table.
-  BrtCellMeta = 49,    ///< Cell metadata index (for dynamic-array anchors).
-  BrtValueMeta = 50,   ///< Value metadata index (for rich-value errors); precedes a cell record.
-  BrtColInfo = 60,     ///< Column width / visibility / outline span.
-  BrtMergeCell = 176,  ///< One merged-cell rectangle.
-  BrtHLink = 494,      ///< One hyperlink rectangle plus relationship/text fields.
+  BrtRowHdr = 0,        ///< Row metadata; precedes a run of cell records.
+  BrtCellBlank = 1,     ///< Blank cell (still carries column index).
+  BrtCellRk = 2,        ///< RK-encoded numeric cell.
+  BrtCellError = 3,     ///< Error-literal cell.
+  BrtCellBool = 4,      ///< Boolean-literal cell.
+  BrtCellReal = 5,      ///< IEEE 754 double-literal cell.
+  BrtCellSt = 6,        ///< Inline-string cell.
+  BrtCellIsst = 7,      ///< Cell referencing the SST.
+  BrtFmlaString = 8,    ///< Formula cell with text result.
+  BrtFmlaNum = 9,       ///< Formula cell with numeric result.
+  BrtFmlaBool = 10,     ///< Formula cell with boolean result.
+  BrtFmlaError = 11,    ///< Formula cell with error result.
+  BrtSSTItem = 19,      ///< One entry of the shared-string table.
+  BrtCellMeta = 49,     ///< Cell metadata index (for dynamic-array anchors).
+  BrtValueMeta = 50,    ///< Value metadata index (for rich-value errors); precedes a cell record.
+  BrtColInfo = 60,      ///< Column width / visibility / outline span.
+  BrtCellRString = 62,  ///< Rich-string cell, a RichStr in place of an SST index.
+  BrtMergeCell = 176,   ///< One merged-cell rectangle.
+  BrtHLink = 494,       ///< One hyperlink rectangle plus relationship/text fields.
 
   // Container records (begin/end markers).
   BrtBeginSheet = 129,       ///< Start of a worksheet stream.

@@ -17,6 +17,7 @@
 #include "io/xlsb/ptg_reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
+#include "io/xlsb/rich_str.h"
 #include "io/xlsb/sheet_reader.h"
 #include "io/xlsb/sheet_reader_internal.h"
 #include "parser/ast.h"
@@ -262,6 +263,13 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
     case XlsbRecordType::BrtCellSt: {
       ASSIGN_OR_RETURN(auto str, read_xlwidestring(p));
       text_storage.push_back(std::move(str));
+      value = Value::text(text_storage.back());
+      break;
+    }
+    case XlsbRecordType::BrtCellRString: {
+      // The runs and phonetic guide are dropped, as for a rich inline string in .xlsx.
+      ASSIGN_OR_RETURN(RichStr str, read_rich_str(p));
+      text_storage.push_back(std::move(str.text));
       value = Value::text(text_storage.back());
       break;
     }
