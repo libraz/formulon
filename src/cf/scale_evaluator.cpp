@@ -358,16 +358,16 @@ std::optional<DataBarRender> resolve_data_bar(const CFRule& rule, const Value& c
   // would draw negative bars as if they were mirrored positive ones
   // instead of shrinking toward the axis as their magnitude drops.
   //
-  // Same-sign data (min >= 0 or max <= 0) keeps the original whole-range
-  // linear map: `automatic_axis_position` already pins the axis to an
-  // edge in that case, so the two formulas would only coincide when the
-  // pinned-edge threshold is exactly zero, and same-sign data has no
-  // "other side" for the split formula to describe anyway.
-  const bool mixed_sign =
-      spec.axis_position == DataBarAxisPosition::Automatic && *threshold_min < 0.0 && *threshold_max > 0.0;
+  // Same-sign data maps linearly over [min, max]; non-positive data pinned to the right edge grows leftward, so
+  // the bar lengthens toward the minimum, as the negative side of mixed data does.
+  const bool automatic = spec.axis_position == DataBarAxisPosition::Automatic;
+  const bool mixed_sign = automatic && *threshold_min < 0.0 && *threshold_max > 0.0;
   double clamped_fraction;
   if (mixed_sign) {
     const double raw_fraction = (cell >= 0.0) ? cell / *threshold_max : cell / *threshold_min;
+    clamped_fraction = std::max(0.0, std::min(1.0, raw_fraction));
+  } else if (automatic && *threshold_max <= 0.0) {
+    const double raw_fraction = helpers::interval_fraction(cell, *threshold_max, *threshold_min);
     clamped_fraction = std::max(0.0, std::min(1.0, raw_fraction));
   } else {
     const double raw_fraction = helpers::interval_fraction(cell, *threshold_min, *threshold_max);

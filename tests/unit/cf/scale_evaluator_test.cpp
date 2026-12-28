@@ -696,6 +696,13 @@ TEST(CFEvaluator, DataBarAutomaticAxisAtHundredForAllNegativePopulation) {
   ASSERT_TRUE(match.data_bar_render.has_value());
   EXPECT_EQ(match.data_bar_render->axis_position_pct, 100.0);
   EXPECT_TRUE(match.data_bar_render->is_negative);
+  // The bar grows leftward from the right edge: the value furthest from zero is the longest.
+  CFMatch longest = make_match(r, Value::number(-50.0), ctx);
+  ASSERT_TRUE(longest.data_bar_render.has_value());
+  EXPECT_EQ(longest.data_bar_render->length_pct, 100.0);
+  CFMatch shortest = make_match(r, Value::number(-10.0), ctx);
+  ASSERT_TRUE(shortest.data_bar_render.has_value());
+  EXPECT_EQ(shortest.data_bar_render->length_pct, 0.0);
 }
 
 TEST(CFEvaluator, DataBarAutomaticAxisProportionalForMixedSignPopulation) {
@@ -809,8 +816,11 @@ TEST(CFEvaluator, DataBarAutomaticBoundsKeepZeroInTheSpan) {
   const auto negative_ctx = SqrefContext(negative, negative_sqref);
   CFMatch top = make_match(r, Value::number(-10.0), negative_ctx);
   ASSERT_TRUE(top.data_bar_render.has_value());
-  EXPECT_EQ(top.data_bar_render->length_pct, 80.0);
+  EXPECT_EQ(top.data_bar_render->length_pct, 20.0);
   EXPECT_EQ(top.data_bar_render->axis_position_pct, 100.0);
+  CFMatch bottom = make_match(r, Value::number(-50.0), negative_ctx);
+  ASSERT_TRUE(bottom.data_bar_render.has_value());
+  EXPECT_EQ(bottom.data_bar_render->length_pct, 100.0);
 }
 
 TEST(CFEvaluator, DataBarMiddleAxisIsAlwaysFifty) {
