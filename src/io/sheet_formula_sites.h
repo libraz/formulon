@@ -75,15 +75,17 @@ using SheetFormulaVisit = void (*)(void* ctx, std::string_view text, SheetFormul
 /// over this one walk, so every formula the sheet writer encodes finds its entries.
 void ForEachSheetFormula(const Sheet& sheet, SheetFormulaVisit visit, void* ctx);
 
+/// The `SheetFormulaVisit` that calls the callable of type `Visit` at `ctx`.
+template <typename Visit>
+void CallSheetFormulaVisit(void* ctx, std::string_view text, SheetFormulaSite site, const parser::AstNode* tree) {
+  (*static_cast<Visit*>(ctx))(text, site, tree);
+}
+
 /// The walk above for a callable `visit(text, site, tree)`.
 template <typename Visit>
 void ForEachSheetFormula(const Sheet& sheet, Visit&& visit) {
-  ForEachSheetFormula(
-      sheet,
-      [](void* self, std::string_view text, SheetFormulaSite site, const parser::AstNode* tree) {
-        (*static_cast<std::remove_reference_t<Visit>*>(self))(text, site, tree);
-      },
-      static_cast<void*>(&visit));
+  ForEachSheetFormula(sheet, &CallSheetFormulaVisit<std::remove_reference_t<Visit>>,
+                      const_cast<void*>(static_cast<const void*>(&visit)));
 }
 
 /// The callback of the table formula walks; `ctx` is the pointer passed to the walk.
