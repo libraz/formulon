@@ -18,6 +18,7 @@
 //   * Pre-existing non-BinaryOp paths (Ref, RangeOp, ArrayLiteral)
 //     continue to behave as before.
 
+#include <chrono>
 #include <cstdint>
 #include <string_view>
 
@@ -207,6 +208,20 @@ TEST(SumproductArray, ArrayLiteralStillWorks) {
   const Value v = EvalSource("=SUMPRODUCT({1,2,3})");
   ASSERT_TRUE(v.is_number());
   EXPECT_EQ(v.as_number(), 6.0);
+}
+
+// The blank rest of the grid adds nothing, so it costs no walk.
+TEST(SumproductArray, WholeGridOfAnotherSheetSumsItsFilledCells) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Data");
+  wb.sheet(1).set_cell_value(0, 0, Value::number(2.0));
+  wb.sheet(1).set_cell_value(1, 2, Value::number(3.5));
+  const auto start = std::chrono::steady_clock::now();
+  const Value v = EvalSourceIn("=SUMPRODUCT(Data!A:XFD)", wb, wb.sheet(0));
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), 5.5);
+  EXPECT_LT(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count(), 5);
 }
 
 }  // namespace

@@ -780,7 +780,7 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
     }
     if (head_cols < ref_cols) {
       const double column_product = product_at(r, head_cols);
-      for (std::uint32_t c = head_cols; c < ref_cols; ++c) {
+      for (std::uint32_t c = head_cols; column_product != 0.0 && c < ref_cols; ++c) {
         total += column_product;
       }
     }
@@ -791,7 +791,9 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
     for (std::uint32_t c = 0; c < ref_cols; ++c) {
       tail_products.push_back(product_at(ref_rows - 1U, c));
     }
-    for (std::uint32_t r = head_rows; r < ref_rows; ++r) {
+    // Zero products, which blank cells give, leave the sum as it is.
+    tail_products.erase(std::remove(tail_products.begin(), tail_products.end(), 0.0), tail_products.end());
+    for (std::uint32_t r = head_rows; !tail_products.empty() && r < ref_rows; ++r) {
       for (const double p : tail_products) {
         total += p;
       }
