@@ -155,6 +155,22 @@ class ErrorContextTests(unittest.TestCase):
                     call()
                 self.assertEqual(caught.exception.context, expected)
 
+    def test_a_keyed_position_past_the_count_is_refused_by_the_binding(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            cases = (
+                ("remove_validation", ws.remove_validation, "validation"),
+                ("get_validation", ws.get_validation, "validation"),
+                ("remove_protected_range", ws.remove_protected_range, "protected_range"),
+                ("get_protected_range", ws.get_protected_range, "protected_range"),
+                ("remove_sparkline_group", ws.remove_sparkline_group, "sparkline_group"),
+            )
+            for method, call, path in cases:
+                with self.subTest(method=method), self.assertRaises(IndexOutOfRangeError) as caught:
+                    call(3)
+                self.assertEqual(caught.exception.message, f"Sheet.{method} {path} 3 is out of range (0 items)")
+                self.assertEqual(caught.exception.context, f"{path}=3 count=0")
+
     def test_a_member_is_quoted_as_it_was_passed(self) -> None:
         with Workbook.create_default() as wb:
             cache, pivot = _add_pivot(wb)

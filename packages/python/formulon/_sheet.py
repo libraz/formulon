@@ -1108,6 +1108,17 @@ def _cf_payload_fields(name: str, payload: Any) -> Dict[str, Any]:
     return dict(payload)
 
 
+def _position_below(index: int, name: str, count: int) -> int:
+    """``index`` when it is below ``count``; a position past the count is refused as every binding refuses it."""
+    if index >= count:
+        raise FormulonError(
+            StatusCode.INDEX_OUT_OF_RANGE,
+            _argument_message(f"{name} {index}", _past_count(count, "item")),
+            f"{name}={index} count={count}",
+        )
+    return index
+
+
 class Sheet(_NoCopy):
     """One sheet of a :class:`Workbook`; every sheet-scope operation lives here.
 
@@ -3624,7 +3635,8 @@ class Sheet(_NoCopy):
             return protected_range
         if isinstance(protected_range, bool):
             raise TypeError(_argument_message("protected_range", "must be an integer or a string"))
-        return self._protected_range_at(_uint(protected_range, "protected_range", role="position")).name
+        index = _uint(protected_range, "protected_range", role="position")
+        return self._protected_range_at(_position_below(index, "protected_range", self._protected_range_count())).name
 
     def update_protected_range(
         self,
@@ -3845,7 +3857,8 @@ class Sheet(_NoCopy):
             return validation
         if isinstance(validation, bool):
             raise TypeError(_argument_message("validation", "must be an integer or a string"))
-        return self._validation_at(_uint(validation, "validation", role="position")).id
+        index = _uint(validation, "validation", role="position")
+        return self._validation_at(_position_below(index, "validation", self._validation_count())).id
 
     def get_validation(self, validation: ValidationRef) -> Optional[DataValidation]:
         """Return ``validation`` (an id or a position in :meth:`list_validations`), or ``None`` when absent.
@@ -5522,13 +5535,14 @@ class Sheet(_NoCopy):
             )
             return LIB.read_cstr(LIB.read_u32(out))
 
-    def _sparkline_group_id(self, group: SparklineGroupRef) -> str:
-        """The :data:`SparklineGroupId` ``group`` names: an id as it is, a position through its group."""
-        if isinstance(group, str):
-            return group
-        if isinstance(group, bool):
-            raise TypeError(_argument_message("group", "must be an integer or a string"))
-        return self._sparkline_group_at(_uint(group, "group", role="position")).id
+    def _sparkline_group_id(self, sparkline_group: SparklineGroupRef) -> str:
+        """The :data:`SparklineGroupId` ``sparkline_group`` names: an id as it is, a position through its group."""
+        if isinstance(sparkline_group, str):
+            return sparkline_group
+        if isinstance(sparkline_group, bool):
+            raise TypeError(_argument_message("sparkline_group", "must be an integer or a string"))
+        index = _uint(sparkline_group, "sparkline_group", role="position")
+        return self._sparkline_group_at(_position_below(index, "sparkline_group", self._sparkline_group_count())).id
 
     def update_sparkline_group(
         self,
@@ -7928,14 +7942,7 @@ class Sheet(_NoCopy):
           InvalidArgumentError: when ``pivot`` is a :class:`Pivot` of another sheet.
         """
         pivot_index = _uint(self._pivot_index(pivot), "pivot", role="position")
-        count = self._pivot_count()
-        if pivot_index >= count:
-            raise FormulonError(
-                StatusCode.INDEX_OUT_OF_RANGE,
-                _argument_message(f"pivot {pivot_index}", _past_count(count, "item")),
-                f"pivot={pivot_index} count={count}",
-            )
-        return self._pivot_at(pivot_index)
+        return self._pivot_at(_position_below(pivot_index, "pivot", self._pivot_count()))
 
     def add_pivot(self, input: PivotInput) -> Pivot:
         """Create the pivot table ``input`` describes and return its handle.
