@@ -18,6 +18,7 @@ ENTRY_HELPERS = (
     "auto_filter_body_edit",
     "auto_filter_set_edit",
     "cell_shift_edit",
+    "open_group_read",
     "patch_entry",
     "pivot_table_edit",
     "prepare_hyperlink",
