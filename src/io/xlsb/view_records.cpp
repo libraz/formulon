@@ -92,12 +92,13 @@ bool names_view_mode(const SheetView& view) {
   return view_mode_index(view.view_mode) < kViewModes.size();
 }
 
-/// Calls `fn(view, workbook_view)` for each `<sheetView>` of `extra_views_xml`
+/// Calls `fn(ctx, view, workbook_view)` for each `<sheetView>` of `extra_views_xml`
 /// shown in a window other than 0, in document order. Returns how many it
 /// leaves out: window 0 is the main view's; a fragment that does not parse
 /// counts as one.
-template <typename Fn>
-std::size_t for_each_written_extra_view(const std::string& extra_views_xml, Fn&& fn) {
+std::size_t for_each_written_extra_view(const std::string& extra_views_xml,
+                                        void (*fn)(void* ctx, const SheetView& view, std::uint32_t workbook_view),
+                                        void* ctx) {
   pugi::xml_document doc;
   if (!parse_extra_views(extra_views_xml, doc)) {
     return 1U;
@@ -111,7 +112,7 @@ std::size_t for_each_written_extra_view(const std::string& extra_views_xml, Fn&&
     }
     SheetView extra;
     read_sheet_view_element(node, extra);
-    fn(extra, workbook_view);
+    fn(ctx, extra, workbook_view);
   }
   return left_out;
 }
@@ -322,9 +323,17 @@ Expected<void, Error> emit_ws_view(std::vector<std::uint8_t>& dst, const SheetVi
 
 Expected<void, Error> emit_extra_ws_views(std::vector<std::uint8_t>& dst, const SheetView& view,
                                           std::size_t sheet_index) {
-  (void)for_each_written_extra_view(view.extra_views_xml, [&](const SheetView& extra, std::uint32_t workbook_view) {
-    (void)emit_ws_view(dst, extra, workbook_view, sheet_index);
-  });
+  struct Emit {
+    std::vector<std::uint8_t>& dst;
+    std::size_t sheet_index;
+  } emit{dst, sheet_index};
+  (void)for_each_written_extra_view(
+      view.extra_views_xml,
+      [](void* self, const SheetView& extra, std::uint32_t workbook_view) {
+        const Emit& to = *static_cast<const Emit*>(self);
+        (void)emit_ws_view(to.dst, extra, workbook_view, to.sheet_index);
+      },
+      &emit);
   return Expected<void, Error>::Ok();
 }
 
@@ -332,7 +341,10 @@ std::size_t unwritten_sheet_view_count(const SheetView& view) {
   std::size_t renamed_modes = names_view_mode(view) ? 0U : 1U;
   const std::size_t left_out = for_each_written_extra_view(
       view.extra_views_xml,
-      [&](const SheetView& extra, std::uint32_t) { renamed_modes += names_view_mode(extra) ? 0U : 1U; });
+      [](void* self, const SheetView& extra, std::uint32_t) {
+        *static_cast<std::size_t*>(self) += names_view_mode(extra) ? 0U : 1U;
+      },
+      &renamed_modes);
   return renamed_modes + left_out;
 }
 
