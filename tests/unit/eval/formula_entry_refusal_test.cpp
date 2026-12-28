@@ -292,6 +292,26 @@ TEST(EntryRefusalLet, ANameBoundTwiceInOneLetIsRefused) {
   EXPECT_EQ(failure.code, parser::ParseErrorCode::LetInvalidName);
 }
 
+// A LAMBDA declaring two parameters equal under case folding beyond ASCII or width folding is refused at entry,
+// located at that LAMBDA, as Mac Excel 16.118 ja-JP leaves a cell holding 7 or =2+3 as it was on entering
+// =LAMBDA(a-umlaut,A-umlaut,1)(1,2).
+TEST(EntryRefusalLet, ALambdaDeclaringOneNameTwiceIsRefused) {
+  Workbook wb = EntryBook();
+  eval::EnteredSpellings spellings;
+  for (const char* typed : {"=LAMBDA(\xC3\xA4,\xC3\x84,1)(1,2)", "=LAMBDA(\xEF\xBD\x98,x,1)(1,2)"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, typed, &stored, &failure), eval::EntryResult::kRefused)
+        << typed;
+    EXPECT_EQ(failure.code, parser::ParseErrorCode::LambdaDuplicateParam) << typed;
+    EXPECT_EQ(failure.range.start, 1U) << typed;
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  EXPECT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, "=LAMBDA(\xC3\xA4,b,1)(1,2)", &stored, &failure),
+            eval::EntryResult::kStored);
+}
+
 // Distinct names in one LET, and a name an inner LET binds again, are stored.
 TEST(EntryRefusalLet, DistinctNamesAndAnInnerRebindingAreStored) {
   Workbook wb = EntryBook();

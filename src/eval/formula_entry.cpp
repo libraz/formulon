@@ -333,25 +333,28 @@ const AstNode* call_taking(const AstNode& node, const AstNode* arg) {
 // reference-only parameter (`SUBTOTAL(9,)`), an argument count the callee
 // does not take (`ROWS()`), a newer error literal (`#CALC!`), a typed
 // `ANCHORARRAY` call, an Excel 4.0 macro call (`GOTO(A1)`, `ABS?(1)`), a `:` endpoint that cannot be a reference
-// (`A9:IFERROR(A2:A4,0)`), or a LET binding one name twice (`LET(x,1,x,2,x)`).
+// (`A9:IFERROR(A2:A4,0)`), or a LET binding one name twice (`LET(x,1,x,2,x)`) or a LAMBDA declaring one twice.
 // The grammar entry parses in: a cell formula's, or a defined-name body's.
 using EntryParse = AstNode* (*)(std::string_view, Arena&, ParseFailure*);
 
-// The first LET under `node`, `node` included, that binds a name twice under
-// defined-name identity (case beyond ASCII, width); nullptr when there is none.
-const AstNode* find_duplicate_let_name(const AstNode& node) {
-  if (node.kind() == parser::NodeKind::LetBinding) {
-    for (std::uint32_t i = 1; i < node.as_let_binding_count(); ++i) {
-      for (std::uint32_t j = 0; j < i; ++j) {
-        if (parser::same_param_name(node.as_let_binding_name(j), node.as_let_binding_name(i))) {
-          return &node;
-        }
+// The first LET or LAMBDA under `node`, `node` included, that binds a name twice under defined-name identity (case
+// beyond ASCII, width); nullptr when there is none.
+const AstNode* find_name_bound_twice(const AstNode& node) {
+  const bool let = node.kind() == parser::NodeKind::LetBinding;
+  const std::uint32_t count = let                                       ? node.as_let_binding_count()
+                              : node.kind() == parser::NodeKind::Lambda ? node.as_lambda_param_count()
+                                                                        : 0U;
+  const auto name = [&](std::uint32_t i) { return let ? node.as_let_binding_name(i) : node.as_lambda_param(i); };
+  for (std::uint32_t i = 1; i < count; ++i) {
+    for (std::uint32_t j = 0; j < i; ++j) {
+      if (parser::same_param_name(name(j), name(i))) {
+        return &node;
       }
     }
   }
   const AstNode* hit = nullptr;
   parser::any_child_node(node, [&](const AstNode& child) {
-    hit = find_duplicate_let_name(child);
+    hit = find_name_bound_twice(child);
     return hit != nullptr;
   });
   return hit;
@@ -379,8 +382,9 @@ const AstNode* refuse_entry(const AstNode& root, std::string_view src, ParseFail
     code = ParseErrorCode::InvalidRange;
   } else if ((call = find_overlong_external_sheet(root)) != nullptr) {
     code = ParseErrorCode::InvalidReference;
-  } else if ((call = find_duplicate_let_name(root)) != nullptr) {
-    code = ParseErrorCode::LetInvalidName;
+  } else if ((call = find_name_bound_twice(root)) != nullptr) {
+    code = call->kind() == parser::NodeKind::Lambda ? ParseErrorCode::LambdaDuplicateParam
+                                                    : ParseErrorCode::LetInvalidName;
   } else {
     return &root;
   }

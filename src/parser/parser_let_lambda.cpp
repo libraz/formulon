@@ -280,8 +280,8 @@ AstNode* Parser::parse_lambda_call(const Token& name_tok) {
       const std::string_view pname = tok.lexeme;
       // Reject duplicates within a single LAMBDA: the second occurrence
       // would shadow the first at runtime, which is almost certainly a bug
-      // and which Excel itself rejects. Its test folds ASCII case only: Excel accepts `LAMBDA(ä,Ä,1)`, while entry
-      // refuses a LET binding `ä` and `Ä` (`same_param_name`), as Excel does.
+      // and which Excel itself rejects. The parse folds ASCII case only; entry also refuses a pair equal under the
+      // name fold (`LAMBDA(ä,Ä,1)`), as Excel does.
       if (std::any_of(params.begin(), params.end(),
                       [pname](std::string_view seen) { return strings::case_insensitive_eq(seen, pname); })) {
         record_error_with_token(ParseErrorCode::LambdaDuplicateParam, tok.range, tok.lexeme);
