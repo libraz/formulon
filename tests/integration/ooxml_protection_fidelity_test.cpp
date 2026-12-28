@@ -243,6 +243,31 @@ TEST(ProtectedRangesFidelity, EveryAttributeSurvivesAResave) {
   }
 }
 
+// A protected range saves its attributes in Excel's order whatever order the file held them in, and a range written
+// through the model takes the same order.
+TEST(ProtectedRangesFidelity, AttributesSaveInExcelOrder) {
+  constexpr std::string_view kLegacy = "<protectedRange password=\"CC1A\" sqref=\"B2:C3 E5\" name=\"Inputs\"/>";
+  constexpr std::string_view kHashed =
+      "<protectedRange algorithmName=\"SHA-512\" hashValue=\"aA==\" saltValue=\"cw==\" spinCount=\"100000\" "
+      "sqref=\"A10:A12\" name=\"Totals\" securityDescriptor=\"O:WDG:WDD:(A;;CC;;;WD)\"/>";
+  const std::string saved = ReadPart(Resave(BuildPackage(kProtectedRanges)), "xl/worksheets/sheet1.xml");
+  EXPECT_TRUE(Has(saved, kLegacy)) << saved;
+  EXPECT_TRUE(Has(saved, kHashed)) << saved;
+
+  const std::string name_first =
+      ReadPart(Resave(BuildPackage("<sheetData/><sheetProtection sheet=\"1\"/><protectedRanges>"
+                                   "<protectedRange name=\"R1\" sqref=\"A1:B2\"/></protectedRanges>")),
+               "xl/worksheets/sheet1.xml");
+  EXPECT_TRUE(Has(name_first, "<protectedRange sqref=\"A1:B2\" name=\"R1\"/>")) << name_first;
+
+  Workbook wb = LoadOrDie(BuildPackage(kProtectedRanges));
+  WorksheetRawExtensions& raw = wb.sheet(0).mutable_raw_extensions();
+  io::write_protected_ranges(raw, io::read_protected_ranges(raw));
+  const std::string written = ReadPart(SaveOrDie(wb), "xl/worksheets/sheet1.xml");
+  EXPECT_TRUE(Has(written, kLegacy)) << written;
+  EXPECT_TRUE(Has(written, kHashed)) << written;
+}
+
 TEST(ProtectedRangesFidelity, SqrefShiftsWithRowAndColumnEdits) {
   Workbook wb = LoadOrDie(BuildPackage(kProtectedRanges));
   ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 0, 2)));

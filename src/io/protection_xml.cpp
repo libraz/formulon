@@ -1,5 +1,6 @@
 #include "io/protection_xml.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -20,6 +21,44 @@ namespace {
 constexpr std::string_view kWorkbookProtection = "workbookProtection";
 constexpr std::string_view kProtectedRanges = "protectedRanges";
 constexpr std::string_view kSecurityDescriptor = "securityDescriptor";
+
+// The order Excel saves a protected range's attributes in; any others follow in the order read.
+constexpr std::array<std::string_view, 8> kProtectedRangeAttrOrder = {
+    "password", "algorithmName", "hashValue", "saltValue", "spinCount", "sqref", "name", "securityDescriptor"};
+
+/// Puts `range`'s attributes in Excel's order; true when that moved any.
+bool OrderProtectedRangeAttrs(pugi::xml_node range) {
+  std::vector<std::pair<std::string, std::string>> attrs;
+  for (pugi::xml_attribute attr : range.attributes()) {
+    attrs.emplace_back(attr.name(), attr.value());
+  }
+  std::vector<std::pair<std::string, std::string>> ordered;
+  for (std::string_view name : kProtectedRangeAttrOrder) {
+    for (const auto& attr : attrs) {
+      if (attr.first == name) {
+        ordered.push_back(attr);
+        break;
+      }
+    }
+  }
+  for (const auto& attr : attrs) {
+    bool known = false;
+    for (std::string_view name : kProtectedRangeAttrOrder) {
+      known = known || attr.first == name;
+    }
+    if (!known) {
+      ordered.push_back(attr);
+    }
+  }
+  if (ordered == attrs) {
+    return false;
+  }
+  range.remove_attributes();
+  for (const auto& attr : ordered) {
+    range.append_attribute(attr.first.c_str()).set_value(attr.second.c_str());
+  }
+  return true;
+}
 
 void SetBoolAttr(pugi::xml_node node, const char* name, bool value) {
   node.remove_attribute(name);
@@ -141,6 +180,7 @@ std::string saved_protection_xml(const std::string& xml) {
   } else {
     for (pugi::xml_node range : root.children("protectedRange")) {
       save(range, "password");
+      changed = OrderProtectedRangeAttrs(range) || changed;
     }
   }
   return changed ? raw_xml(root) : xml;
@@ -254,14 +294,14 @@ void write_protected_ranges(WorksheetRawExtensions& children, const std::vector<
     if (!range.password.empty()) {
       append_xml_attr(xml, "password", range.password);
     }
+    append_password_hash_attrs(xml, range.algorithm_name, range.hash_value, range.salt_value, range.spin_count);
     append_xml_attr(xml, "sqref", range.sqref);
+    append_xml_attr(xml, "name", range.name);
     // The descriptor is kept in the spelling Excel keeps, and dropped where Excel drops it.
     if (const std::string descriptor = xlsb::canonical_security_descriptor(range.security_descriptor);
         !descriptor.empty()) {
       append_xml_attr(xml, "securityDescriptor", descriptor);
     }
-    append_xml_attr(xml, "name", range.name);
-    append_password_hash_attrs(xml, range.algorithm_name, range.hash_value, range.salt_value, range.spin_count);
     if (const auto it = kept_children.find(range.name); it != kept_children.end()) {
       xml.append(">").append(it->second).append("</protectedRange>");
     } else {
