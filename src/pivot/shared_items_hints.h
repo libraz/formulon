@@ -55,7 +55,9 @@ void apply_mixed_date_slots(const std::vector<Value>& values, const std::vector<
 /// containsSemiMixedTypes and containsBlank as a value would, a kept item of
 /// a second kind marks the field mixed, and when dates and numbers then meet,
 /// the kept items follow the values through the `minDate` / `maxDate` slots.
-/// containsNonDate, the number flags and the numeric bounds stay the values'.
+/// The number flags and the numeric bounds are taken over the values and the
+/// kept items together, so they stay absent once a date is among them.
+/// containsNonDate stays the values'.
 void apply_kept_items(const std::vector<Value>& values, const std::vector<bool>& is_date,
                       const std::vector<Value>& kept, const std::vector<bool>& kept_is_date, bool date1904,
                       SharedItemsHints& hints);

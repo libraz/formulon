@@ -344,6 +344,15 @@ void apply_kept_items(const std::vector<Value>& values, const std::vector<bool>&
   if (typed >= 2) {
     set_hint(hints.contains_mixed_types, hints.has_contains_mixed_types, true);
   }
+  const SharedItemsHints whole = derive_shared_items_hints(all, all_dates, date1904);
+  hints.contains_number = whole.contains_number;
+  hints.has_contains_number = whole.has_contains_number;
+  hints.contains_integer = whole.contains_integer;
+  hints.has_contains_integer = whole.has_contains_integer;
+  hints.has_min_value = whole.has_min_value;
+  hints.min_value = whole.min_value;
+  hints.has_max_value = whole.has_max_value;
+  hints.max_value = whole.max_value;
   apply_mixed_date_slots(all, all_dates, date1904, hints);
 }
 

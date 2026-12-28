@@ -512,6 +512,21 @@ TEST(PivotRefresh, RulesKeptStringItemsBesideDatesMarkTheFieldMixed) {
   EXPECT_EQ(h.max_date, "2024-01-15T15:00:00");
 }
 
+TEST(PivotRefresh, RulesKeptNumberItemsBesideTextCountAsNumbers) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  const PivotCache old = RegionCache({Value::number(1.5), Value::number(2)});
+  const RefreshPlan plan = Build(old, Source({"Region"}, {{Value::text("a")}, {Value::text("b")}}), Context({true}));
+  const PivotCacheField& field = plan.cache.fields()[0];
+  EXPECT_EQ(field.shared_item_is_missing, (std::vector<bool>{false, false, true, true}));
+  const SharedItemsHints& h = field.shared_items_hints;
+  EXPECT_TRUE(h.has_contains_mixed_types && h.contains_mixed_types);
+  EXPECT_TRUE(h.has_contains_number && h.contains_number);
+  EXPECT_FALSE(h.has_contains_integer);
+  EXPECT_EQ(h.min_value, "1.5");
+  EXPECT_EQ(h.max_value, "2");
+  EXPECT_FALSE(h.has_contains_date);
+}
+
 TEST(PivotRefresh, RulesKeptNumberItemsBesideDatesJoinTheDateSlots) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   const PivotCache old = RegionCache({Value::number(kJan15At9), Value::number(kJan15At12), Value::number(kJan15At15)});
