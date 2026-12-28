@@ -34,7 +34,7 @@ using formulon::c_api::parts::pivot_count;
 using formulon::c_api::parts::pivot_filter_type_from_fm;
 using formulon::c_api::parts::PivotEdit;
 using formulon::c_api::parts::quoted_context;
-using formulon::c_api::parts::resolve_pivot_checked;
+using formulon::c_api::parts::resolve_pivot;
 using formulon::c_api::parts::resolve_pivot_mut;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::TopAmountBounds;
@@ -269,7 +269,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_filter_at(const fm_workbook_t* wb, std
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_pivot_checked(wb, {out}, sheet_index, pivot_index, &table); rc != 0) {
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
   const auto& filters = table->active_filters();

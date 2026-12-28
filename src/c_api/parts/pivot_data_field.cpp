@@ -41,7 +41,7 @@ using formulon::c_api::parts::pivot_num_fmt_id_text;
 using formulon::c_api::parts::pivot_show_as_from_fm;
 using formulon::c_api::parts::PivotEdit;
 using formulon::c_api::parts::publish_scratch;
-using formulon::c_api::parts::resolve_pivot_checked;
+using formulon::c_api::parts::resolve_pivot;
 using formulon::c_api::parts::resolve_pivot_mut;
 using formulon::c_api::parts::set_last_error;
 using formulon::c_api::parts::SheetUse;
@@ -284,7 +284,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_data_field_at(const fm_workbook_t* wb,
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_pivot_checked(wb, {out}, sheet_index, pivot_index, &table); rc != 0) {
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
   if (auto rc = check_index(data_field_index, table->data_fields().size(), "data_field_index"); rc != 0) {
@@ -318,7 +318,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_data_field_default_name(const fm_workb
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_pivot_checked(wb, {out}, sheet_index, pivot_index, &table); rc != 0) {
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
   if (auto rc = check_enum_domain(aggregation, 0, FM_PIVOT_AGGREGATION_VARP, "aggregation"); rc != 0) {

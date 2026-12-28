@@ -50,6 +50,7 @@ using formulon::c_api::parts::PivotEdit;
 using formulon::c_api::parts::project_pivot;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::resolve_cache;
+using formulon::c_api::parts::resolve_pivot;
 using formulon::c_api::parts::resolve_pivot_checked;
 using formulon::c_api::parts::resolve_pivot_mut;
 using formulon::c_api::parts::set_last_error;
@@ -458,7 +459,7 @@ fm_status_t get_field_order(const fm_workbook_t* wb, std::size_t sheet_index, st
     return null_argument("out");
   }
   const formulon::pivot::PivotTable* table = nullptr;
-  if (auto rc = resolve_pivot_checked(wb, {out_count}, sheet_index, pivot_index, &table); rc != 0) {
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
   const std::vector<std::uint32_t>& order = row ? table->row_field_order() : table->col_field_order();
@@ -490,7 +491,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_cache_id(const fm_workbook_t* wb, std:
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_pivot_checked(wb, {out_cache_id}, sheet_index, pivot_index, &table); rc != 0) {
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
   *out_cache_id = table->pivot_cache_id();
@@ -507,7 +508,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_name(const fm_workbook_t* wb, std::siz
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_pivot_checked(wb, {out_name}, sheet_index, pivot_index, &table); rc != 0) {
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
   *out_name = table->name().c_str();
@@ -553,7 +554,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_runtime_id(const fm_workbook_t* wb, st
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_pivot_checked(wb, {out}, sheet_index, pivot_index, &table); rc != 0) {
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
   formulon::RuntimeId& id = table->runtime_id();
@@ -635,7 +636,7 @@ extern "C" fm_status_t fm_sheet_is_pivot_projection_pending(const fm_workbook_t*
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_pivot_checked(wb, {out}, sheet_index, pivot_index, &table); rc != 0) {
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
   *out = table->projection_pending() ? 1 : 0;
@@ -653,7 +654,7 @@ extern "C" fm_status_t fm_sheet_get_pivot_spill(const fm_workbook_t* wb, std::si
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = resolve_pivot_checked(wb, {out_present, out}, sheet_index, pivot_index, &table); rc != 0) {
+  if (auto rc = resolve_pivot(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
   if (auto rc = check_record_size(*out); rc != 0) {
