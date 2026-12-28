@@ -534,6 +534,24 @@ TEST(EvalContextRecursive, GroupedThreeDReferenceIsName) {
   EXPECT_EQ(plain.as_number(), 15.0);
 }
 
+// SUBTOTAL, AGGREGATE and COUNTBLANK take no 3-D reference, and COUNTBLANK no union.
+TEST(EvalContextRecursive, SubtotalAggregateAndCountblankRefuseAThreeDReference) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Sheet2");
+  wb.add_sheet("Sheet3");
+  wb.sheet(1).set_cell_value(0U, 0U, Value::number(2.0));
+  wb.sheet(2).set_cell_value(0U, 0U, Value::number(3.0));
+  Arena arena;
+  for (const char* formula :
+       {"=SUBTOTAL(9,Sheet1:Sheet3!A1)", "=SUBTOTAL(2,Sheet1:Sheet3!A1)", "=SUBTOTAL(3,Sheet1:Sheet3!A1)",
+        "=AGGREGATE(9,6,Sheet1:Sheet3!A1)", "=COUNTBLANK(Sheet2:Sheet3!A1)", "=COUNTBLANK((A1,B1))"}) {
+    arena.reset();
+    const Value v = evaluate_formula_text(wb, wb.sheet(0), 0U, 25U, formula, arena, default_registry());
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << formula;
+  }
+}
+
 TEST(EvalContextRecursive, MutableThreeDRangeUsesScalarFormulaAnchors) {
   Workbook wb = Workbook::create();
   wb.add_sheet("Sheet2");

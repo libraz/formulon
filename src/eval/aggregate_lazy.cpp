@@ -397,6 +397,11 @@ bool collect_arg(const parser::AstNode& node, Arena& arena, const FunctionRegist
                  std::vector<bool>* out_nested, Value* out_err) {
   const parser::NodeKind k = node.kind();
 
+  // SUBTOTAL and AGGREGATE take no 3-D reference.
+  if (is_three_d_reference(node)) {
+    *out_err = Value::error(three_d_reference_error(node));
+    return false;
+  }
   if (k == parser::NodeKind::UnionOp) {
     if (const std::optional<ErrorCode> invalid = union_reference_error(node, ctx)) {
       *out_err = Value::error(*invalid);
@@ -415,8 +420,8 @@ bool collect_arg(const parser::AstNode& node, Arena& arena, const FunctionRegist
   // for one, or one already evaluated in place is read as that reference, so `SUBTOTAL(109, F11#)` skips hidden rows.
   if (k == parser::NodeKind::SpillRef || k == parser::NodeKind::IntersectOp || is_returned_reference(node, ctx)) {
     const Value ref = eval_node_ref(node, arena, registry, ctx);
-    // A grid of references read as a whole is no range.
-    if (ref.is_ref() && ref.ref_form() == RefForm::kGrid) {
+    // Neither a grid of references read as a whole nor a 3-D reference is a range.
+    if (ref.is_ref() && (ref.ref_form() == RefForm::kGrid || ref.ref_form() == RefForm::kSpan3D)) {
       *out_err = Value::error(ErrorCode::Value);
       return false;
     }
@@ -866,15 +871,16 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
   };
   for (std::uint32_t i = 0; i < arity; ++i) {
     const parser::AstNode& node = call.as_call_arg(i);
-    if (is_grouped_ref3d(node)) {
-      return Value::error(ErrorCode::Name);
+    // One rectangle only: a 3-D reference and a union are refused.
+    if (is_three_d_reference(node)) {
+      return Value::error(three_d_reference_error(node));
     }
     const parser::NodeKind k = node.kind();
+    if (k == parser::NodeKind::UnionOp) {
+      return Value::error(union_reference_error(node, ctx).value_or(ErrorCode::Value));
+    }
     if (k == parser::NodeKind::ExternalRef && !parser::is_self_book_name_ref(node)) {
       // A supporting-workbook rectangle counts every declared cell its cache does not hold a value for.
-      if (is_three_d_reference(node)) {
-        return Value::error(ErrorCode::Value);
-      }
       const Expected<ExternalRect, ErrorCode> rect = resolve_external_rect(node, ctx);
       if (!rect) {
         return Value::error(rect.error());
@@ -912,6 +918,9 @@ Value eval_countblank_lazy(const parser::AstNode& call, Arena& arena, const Func
                      static_cast<double>(area.col_last - area.col_first + 1U) -
                  occupied;
         continue;
+      }
+      if (ref.is_ref() && (ref.ref_form() == RefForm::kUnion || ref.ref_form() == RefForm::kSpan3D)) {
+        return Value::error(ErrorCode::Value);
       }
       if (ref.is_array()) {
         return refused(ref.as_array_rows(), ref.as_array_cols());
