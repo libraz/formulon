@@ -205,19 +205,25 @@ class WorkbookLifecycleTests(unittest.TestCase):
         wb.sheet(0).set_text(0, 0, "borrowed")
         decode_started = threading.Event()
         release_decode = threading.Event()
+        close_started = threading.Event()
         close_finished = threading.Event()
         destroyed: list[str] = []
         result: list[Value] = []
         errors: list[BaseException] = []
         original_call = LIB._call_or_poison
         original_decode = Value.__dict__["_from_wasm"]
+        handle = wb._handle
 
         def record_destroy(fn, name: str, *args):
-            if name == "fm_workbook_destroy":
+            # Only this workbook's destroy counts; another workbook's finalizer may run on any thread meanwhile.
+            if name == "fm_workbook_destroy" and args[:1] == (handle,):
                 destroyed.append(name)
             return original_call(fn, name, *args)
 
         def block_before_decode(cls, ptr: int) -> Value:
+            # The patch is class-wide: only the reader's decode is held, so no other thread can stand in for it.
+            if threading.current_thread() is not reader:
+                return original_decode.__func__(cls, ptr)
             decode_started.set()
             if not release_decode.wait(timeout=5):
                 raise AssertionError("test decode was not released")
@@ -230,6 +236,7 @@ class WorkbookLifecycleTests(unittest.TestCase):
                 errors.append(error)
 
         def close_workbook() -> None:
+            close_started.set()
             try:
                 wb.close()
             finally:
@@ -243,6 +250,7 @@ class WorkbookLifecycleTests(unittest.TestCase):
             reader.start()
             self.assertTrue(decode_started.wait(timeout=5))
             closer.start()
+            self.assertTrue(close_started.wait(timeout=5))
             self.assertFalse(close_finished.wait(timeout=0.1))
             self.assertEqual(destroyed, [])
             release_decode.set()
