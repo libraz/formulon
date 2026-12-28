@@ -756,6 +756,32 @@ TEST(BuiltinsAreas, CallsCountTheReferenceTheyGive) {
   }
 }
 
+TEST(BuiltinsNAndT, UnionReadsItsFirstCellAndASpanIsValue) {
+  Workbook wb = MakeThreeSheetWorkbook();
+  wb.sheet(0).set_cell_text(0, 0, "u");
+  wb.sheet(0).set_cell_value(0, 2, Value::number(3.0));
+  wb.sheet(1).set_cell_value(0, 0, Value::number(5.0));
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  const Value n_text = EvalWith("=N((A1,C1))", ctx);
+  ASSERT_TRUE(n_text.is_number()) << n_text.debug_to_string();
+  EXPECT_EQ(n_text.as_number(), 0.0);
+  const Value n_number = EvalWith("=N((C1,A1))", ctx);
+  ASSERT_TRUE(n_number.is_number()) << n_number.debug_to_string();
+  EXPECT_EQ(n_number.as_number(), 3.0);
+  const Value t_text = EvalWith("=T((A1,C1))", ctx);
+  ASSERT_TRUE(t_text.is_text()) << t_text.debug_to_string();
+  EXPECT_EQ(t_text.as_text(), "u");
+  const Value t_number = EvalWith("=T((C1,A1))", ctx);
+  ASSERT_TRUE(t_number.is_text()) << t_number.debug_to_string();
+  EXPECT_EQ(t_number.as_text(), "");
+  for (const char* src : {"=N(Sheet1:Sheet2!A1)", "=T(Sheet1:Sheet2!A1)"}) {
+    const Value v = EvalWith(src, ctx);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

@@ -59,9 +59,10 @@ Value eval_info_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
 
 /// `N(value)` — the value as a number: a number unchanged, TRUE / FALSE as
 /// 1 / 0, an error propagated, text and blank as 0. A reference argument
-/// (a cell, a range, an intersection, a name or a reference-returning call)
-/// reads its top-left cell, so `N(A1:A3)` is A1's value; an array argument
-/// is coerced element by element.
+/// (a cell, a range, a union, an intersection, a name or a reference-returning
+/// call) reads the top-left cell of its first area, so `N(A1:A3)` is A1's
+/// value; a 3-D reference is `#VALUE!`; an array argument is coerced element
+/// by element.
 Value eval_n_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx);
 
 /// `T(value)` — the value as text: text unchanged, an error propagated, and

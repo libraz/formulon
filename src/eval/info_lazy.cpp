@@ -36,6 +36,7 @@
 #include "eval/lazy_impls.h"
 #include "eval/name_env.h"
 #include "eval/range_resolvers.h"
+#include "eval/reference/deref.h"
 #include "eval/reference/ref_value.h"
 #include "eval/scalar_args.h"
 #include "eval/tree_walker/dispatch.h"
@@ -137,30 +138,29 @@ Value text_of(const Value& v) {
   return Value::text({});
 }
 
-// Shared body of N and T. A reference argument reads its first cell rather
-// than each of its cells; any other argument is evaluated, and an array
-// result is coerced element by element.
+// Shared body of N and T. A reference argument reads the first cell of its
+// first area rather than each of its cells, and a 3-D reference is #VALUE!;
+// any other argument is evaluated, and an array result is coerced element by
+// element.
 Value eval_first_cell_coercion(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                                const EvalContext& ctx, Value (*coerce)(const Value&)) {
   if (call.as_call_arity() != 1U) {
     return Value::error(ErrorCode::Value);
   }
   const parser::AstNode& target = call.as_call_arg(0);
-  const parser::NodeKind kind = target.kind();
-  if (kind == parser::NodeKind::Ref || kind == parser::NodeKind::RangeOp || kind == parser::NodeKind::IntersectOp ||
-      is_reference_producer(target)) {
-    std::string_view sheet;
-    RefArea area{};
-    Value err = Value::blank();
-    if (eval_reference_area(target, arena, registry, ctx, &sheet, &area, &err)) {
-      parser::Reference first{};
-      first.sheet = sheet;
-      first.row = area.row_first;
-      first.col = area.col_first;
-      return coerce(ctx.resolve_ref(first, arena, registry));
+  Value v = eval_node_ref(target, arena, registry, ctx);
+  if (v.is_ref()) {
+    switch (v.ref_form()) {
+      case RefForm::kArea:
+      case RefForm::kUnion:
+        return coerce(deref_top_left(v, arena, registry, ctx, ReadCount::kCounted));
+      case RefForm::kSpan3D:
+        return Value::error(ErrorCode::Value);
+      case RefForm::kGrid:
+        v = eval_node(target, arena, registry, ctx);
+        break;
     }
   }
-  const Value v = eval_node(call.as_call_arg(0), arena, registry, ctx);
   if (!v.is_array()) {
     return coerce(v);
   }
