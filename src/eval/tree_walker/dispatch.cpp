@@ -455,10 +455,20 @@ struct LiftCall {
   Arena& arena;
   const FunctionRegistry& registry;
   const EvalContext& ctx;
+  LiftAnswer answer;
+  bool* answered;  // set once the first position ran its call
 };
 
 Value run_lifted_call(const Value* elements, std::uint32_t arity, const void* state) {
   const LiftCall& lift = *static_cast<const LiftCall*>(state);
+  bool given_error = false;
+  for (std::uint32_t i = 0; i < arity; ++i) {
+    given_error = given_error || (lift.lifted[i] != 0U && elements[i].is_error());
+  }
+  if (*lift.answered && lift.answer == LiftAnswer::kFirstOnly && !given_error) {
+    return Value::blank();
+  }
+  *lift.answered = true;
   std::vector<const parser::AstNode*> args(lift.nodes, lift.nodes + arity);
   for (std::uint32_t i = 0; i < arity; ++i) {
     if (lift.lifted[i] != 0U && (args[i] = value_literal(lift.arena, elements[i])) == nullptr) {
@@ -823,7 +833,8 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
         return nullptr;
       }
     }
-    const LiftCall lift{call, entry, args.data(), lifted.data(), arena, registry, ctx};
+    bool answered = false;
+    const LiftCall lift{call, entry, args.data(), lifted.data(), arena, registry, ctx, lift_answer(entry), &answered};
     std::vector<Value> results(static_cast<std::size_t>(rows) * cols, Value::blank());
     // An error element of a lifted value is the impl's argument (a COUNTIF criterion); one of a grid is the answer.
     std::vector<std::uint8_t> errors_pass(arity, 0U);

@@ -597,6 +597,10 @@ bool joins_lift(const LazyEntry& entry, std::uint32_t index) noexcept {
           entry.impl == &eval_regexextract_lazy || entry.impl == &eval_regexreplace_lazy);
 }
 
+LiftAnswer lift_answer(const LazyEntry& entry) noexcept {
+  return entry.impl == &eval_sortby_lazy ? LiftAnswer::kFirstOnly : LiftAnswer::kEach;
+}
+
 bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept {
   const GridArg cls = param_in_set(entry.grid_params, index) ? entry.grid_sel : GridArg::kElementError;
   return cls == GridArg::kKeepRef || reshapes(cls) || param_in_set(entry.pass_params, index);

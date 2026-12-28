@@ -24,6 +24,7 @@
 #include "parser/parser.h"
 #include "sheet.h"
 #include "test_eval_helpers.h"
+#include "util/test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "value.h"
@@ -414,6 +415,27 @@ TEST(BuiltinsSortby, SeventhKeyBreaksTheTie) {
   ASSERT_EQ(v.as_array_rows(), 3U);
   EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
   EXPECT_EQ(v.as_array_cells()[2].as_number(), 1.0);
+}
+
+// An array sort_order gives an array of its shape: the first cell of the call under the first order, then blanks.
+TEST(SortByEval, ArraySortOrderAnswersItsFirstPositionOnly) {
+  struct Row {
+    const char* order;
+    std::uint32_t rows;
+    std::uint32_t cols;
+  };
+  for (const Row& row : {Row{"{1,-1}", 1U, 2U}, Row{"{1;-1;1}", 3U, 1U}}) {
+    const std::string formula = std::string("=SORTBY({1;2;3},{3;1;2},") + row.order + ")";
+    const Value v = formulon::test::EvalSource(formula);
+    ASSERT_TRUE(v.is_array()) << formula;
+    ASSERT_EQ(v.as_array_rows(), row.rows) << formula;
+    ASSERT_EQ(v.as_array_cols(), row.cols) << formula;
+    ASSERT_TRUE(v.as_array_cells()[0].is_number()) << formula;
+    EXPECT_EQ(v.as_array_cells()[0].as_number(), 2.0) << formula;
+    for (std::uint32_t i = 1; i < row.rows * row.cols; ++i) {
+      EXPECT_TRUE(v.as_array_cells()[i].is_blank()) << formula << " " << i;
+    }
+  }
 }
 
 }  // namespace

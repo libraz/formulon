@@ -126,6 +126,15 @@ bool lifts_array_at(const LazyEntry& entry, std::uint32_t index) noexcept;
 /// a `lift_params` argument is an array, so the two broadcast together.
 bool joins_lift(const LazyEntry& entry, std::uint32_t index) noexcept;
 
+/// How the dispatcher answers the positions of a lifted call.
+enum class LiftAnswer : std::uint8_t {
+  kEach,       ///< Each position runs its own call.
+  kFirstOnly,  ///< The first position and those given an error element run their call; the rest are blank.
+};
+
+/// The `LiftAnswer` of `entry`.
+LiftAnswer lift_answer(const LazyEntry& entry) noexcept;
+
 /// Whether an error element argument `index` (0-based) carries into `entry`'s array result passes through
 /// unstamped. Grid-keeping and reshaping parameters pass their elements, and so does every `pass_params`
 /// position; every other parameter whose received error the call stamps stamps it per element.
