@@ -149,9 +149,10 @@ Napi::Object ValueArrayToJs(Napi::Env env, const fm_value_array_t* array);
 /// Reads a JS `Value` into `out`. `kind` is required, and the field its kind
 /// carries must be present with its type (`boolean` must be a JS boolean);
 /// other fields are ignored. A text payload is copied into `text`, which
-/// must outlive the C call reading `out`. Throws a `TypeError` and returns
-/// false on a malformed value.
-bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text);
+/// must outlive the C call reading `out`. Returns false on a malformed value,
+/// throwing a `TypeError` unless `throw_refusal` is false; an exception a
+/// getter threw stays pending either way.
+bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text, bool throw_refusal = true);
 
 /// A default record for an out-parameter: `FM_STRUCT_INIT(T)` for a C-ABI
 /// record (one leading `struct_size`), value-initialised otherwise.

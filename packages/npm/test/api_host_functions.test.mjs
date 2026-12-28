@@ -1171,6 +1171,24 @@ test('a STREAM callback that returns a value gives #VALUE! with a TypeError diag
   });
 });
 
+test('a callback result the raw value reader refuses is reported as the shared result diagnostic', async () => {
+  const badError = { kind: ValueKind.Error, errorCode: 1.5 };
+  const cases = [
+    ['HOSTSCALAR', () => badError, 'host function callback result must be a value'],
+    ['HOSTARRAY', () => [[badError]], 'host function callback result must contain valid values'],
+  ];
+  for (const [name, callback, message] of cases) {
+    await withHostLogs(async (ws, wb, logs) => {
+      wb.addHostFunction({ name }, callback);
+      ws.setFormula('D5', `=${name}()`);
+      wb.recalc();
+      assert.deepEqual(ws.getValue('D5'), new ExcelError(ErrorCode.Value), name);
+      const failure = await logEntry(logs, (r) => r.event === 'eval.host_function.failed' && r.function === name);
+      assert.equal(failure?.message, message, name);
+    });
+  }
+});
+
 test('a thenable returned in STREAM mode gives #VALUE! and its rejection is consumed', async () => {
   await withHostLogs(async (ws, wb) => {
     wb.addHostFunction({ name: 'HOSTTEST', mode: HostFunctionMode.Stream }, () =>

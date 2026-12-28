@@ -757,9 +757,11 @@ Napi::Value ThrowFormulonError(Napi::Env env, fm_status_t code, const char* mess
   return env.Undefined();
 }
 
-// Rejects a malformed input `Value`.
-bool RejectValue(Napi::Env env, const char* path, const char* constraint) {
-  ThrowArgumentTypeError(env, path, constraint);
+// Rejects a malformed input `Value`, throwing only when `throw_refusal` is set.
+bool RejectValue(Napi::Env env, bool throw_refusal, const char* path, const char* constraint) {
+  if (throw_refusal) {
+    ThrowArgumentTypeError(env, path, constraint);
+  }
   return false;
 }
 
@@ -944,13 +946,13 @@ Napi::Object ValueArrayToJs(Napi::Env env, const fm_value_array_t* array) {
   return out;
 }
 
-bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text) {
+bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text, bool throw_refusal) {
   *out = fm_value_t{};
   if (env.IsExceptionPending()) {
     return false;
   }
   if (!in.IsObject()) {
-    return RejectValue(env, "value", "must be an object");
+    return RejectValue(env, throw_refusal, "value", "must be an object");
   }
   const Napi::Object object = in.As<Napi::Object>();
   Napi::Value kind;
@@ -958,7 +960,7 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
     return false;
   }
   if (!IsIntegerIn(kind, static_cast<double>(FM_VALUE_KIND_BLANK), static_cast<double>(FM_VALUE_KIND_PICTURE))) {
-    return RejectValue(env, "value.kind", "must be a ValueKind");
+    return RejectValue(env, throw_refusal, "value.kind", "must be a ValueKind");
   }
   out->kind = static_cast<int32_t>(kind.As<Napi::Number>().DoubleValue());
   Napi::Value field;
@@ -968,7 +970,7 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
         return false;
       }
       if (!field.IsNumber()) {
-        return RejectValue(env, "value.number", "must be a number");
+        return RejectValue(env, throw_refusal, "value.number", "must be a number");
       }
       out->u.number = field.As<Napi::Number>().DoubleValue();
       break;
@@ -977,7 +979,7 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
         return false;
       }
       if (!field.IsBoolean()) {
-        return RejectValue(env, "value.boolean", "must be a boolean");
+        return RejectValue(env, throw_refusal, "value.boolean", "must be a boolean");
       }
       out->u.boolean = field.As<Napi::Boolean>().Value() ? 1 : 0;
       break;
@@ -986,7 +988,7 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
         return false;
       }
       if (!field.IsString()) {
-        return RejectValue(env, "value.text", IsNullish(field) ? "is required" : "must be a string");
+        return RejectValue(env, throw_refusal, "value.text", IsNullish(field) ? "is required" : "must be a string");
       }
       *text = ToUtf8KeepingLoneSurrogates(field.As<Napi::String>());
       out->u.text = text->c_str();
@@ -996,7 +998,7 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
         return false;
       }
       if (!IsIntegerIn(field, kInt32MinNumber, kInt32MaxNumber)) {
-        return RejectValue(env, "value.errorCode", "must be an ErrorCode");
+        return RejectValue(env, throw_refusal, "value.errorCode", "must be an ErrorCode");
       }
       out->u.error_code = static_cast<int32_t>(field.As<Napi::Number>().DoubleValue());
       break;
@@ -1005,7 +1007,7 @@ bool JsToValue(Napi::Env env, Napi::Value in, fm_value_t* out, std::string* text
         return false;
       }
       if (!IsIntegerIn(field, 0.0, kUint32MaxNumber)) {
-        return RejectValue(env, "value.pictureId", "must be a picture id");
+        return RejectValue(env, throw_refusal, "value.pictureId", "must be a picture id");
       }
       out->u.picture_id = static_cast<uint32_t>(field.As<Napi::Number>().DoubleValue());
       break;

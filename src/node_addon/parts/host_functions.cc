@@ -587,7 +587,7 @@ fm_status_t ReadHostResult(Napi::Env env, Napi::Value result, const std::string&
   };
 
   if (!result.IsArray()) {
-    if (!JsToValue(env, result, &storage->value, &storage->text)) {
+    if (!JsToValue(env, result, &storage->value, &storage->text, false)) {
       return type_error(formulon::binding::kHostResultNotValue);
     }
     return FM_STATUS_OK;
@@ -623,7 +623,7 @@ fm_status_t ReadHostResult(Napi::Env env, Napi::Value result, const std::string&
       }
       std::string text;
       const std::size_t index = static_cast<std::size_t>(row_index) * storage->columns + column_index;
-      if (!JsToValue(env, element, &storage->values[index], &text)) {
+      if (!JsToValue(env, element, &storage->values[index], &text, false)) {
         return type_error(formulon::binding::kHostResultInvalidElement);
       }
       if (storage->values[index].kind == FM_VALUE_KIND_TEXT) {
