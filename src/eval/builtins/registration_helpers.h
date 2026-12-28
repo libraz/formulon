@@ -57,6 +57,7 @@ struct BuiltinRegistration {
   ParamSet pass_params = ParamSet::kNone;
   ParamSet paired_params = ParamSet::kNone;
   NestedElement nested_element = NestedElement::kAsValueError;
+  bool first_arg_shapes = false;
 };
 
 /// Gives a range-aware reducer its one-value-at-a-time form; see `FoldOps`.
@@ -74,6 +75,12 @@ constexpr BuiltinRegistration nested(BuiltinRegistration def, NestedElement how)
 /// `def` passing the error elements of an array argument in each of `params` unstamped (`FunctionDef::pass_params`).
 constexpr BuiltinRegistration passing(BuiltinRegistration def, ParamSet params) noexcept {
   def.pass_params = params;
+  return def;
+}
+
+/// `def` taking its result's shape from an array first argument alone (`FunctionDef::first_arg_shapes`).
+constexpr BuiltinRegistration shaped_by_first(BuiltinRegistration def) noexcept {
+  def.first_arg_shapes = true;
   return def;
 }
 
@@ -222,6 +229,7 @@ inline void register_builtin_functions(FunctionRegistry& registry, const Builtin
     fn.pass_params = def.pass_params;
     fn.paired_params = def.paired_params;
     fn.nested_element = def.nested_element;
+    fn.first_arg_shapes = def.first_arg_shapes;
     registry.register_function(fn);
   }
 }

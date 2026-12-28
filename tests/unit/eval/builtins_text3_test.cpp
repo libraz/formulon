@@ -909,6 +909,29 @@ TEST(BuiltinsText3TextBeforeFold, InstanceCountsFoldedHitsOverOriginalBytes) {
                    "second-to-last folded hit");
 }
 
+// An array link_location gives the result its shape and friendly_name gives its top-left value; a single
+// link_location is applied over every element of friendly_name.
+TEST(BuiltinsText3Hyperlink, AnArrayLinkGivesTheShape) {
+  struct Row {
+    const char* formula;
+    std::uint32_t rows;
+    std::uint32_t cols;
+    double first;
+    double second;
+  };
+  for (const Row& row :
+       {Row{"=HYPERLINK({\"u\";\"v\"},{7,8})", 2U, 1U, 7.0, 7.0},
+        Row{"=HYPERLINK({\"u\",\"v\"},{7,8})", 1U, 2U, 7.0, 7.0}, Row{"=HYPERLINK({\"u\",\"v\"},7)", 1U, 2U, 7.0, 7.0},
+        Row{"=HYPERLINK(\"u\",{7,8})", 1U, 2U, 7.0, 8.0}}) {
+    const Value v = EvalSource(row.formula);
+    ASSERT_TRUE(v.is_array()) << row.formula;
+    ASSERT_EQ(v.as_array_rows(), row.rows) << row.formula;
+    ASSERT_EQ(v.as_array_cols(), row.cols) << row.formula;
+    EXPECT_EQ(v.as_array_cells()[0].as_number(), row.first) << row.formula;
+    EXPECT_EQ(v.as_array_cells()[1].as_number(), row.second) << row.formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

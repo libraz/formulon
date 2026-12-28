@@ -105,10 +105,32 @@ bool is_full_axis_range(const parser::Reference& lhs, const parser::Reference& r
 
 namespace {
 
+// Reduces every array argument after an array first one to its top-left value (`FunctionDef::first_arg_shapes`).
+void keep_first_shape(std::vector<Value>& values, std::vector<const TailArray*>& tails) {
+  const bool first_tail = !tails.empty() && tails[0] != nullptr;
+  if (values.empty() || (!first_tail && !values[0].is_array())) {
+    return;
+  }
+  for (std::size_t i = 1; i < values.size(); ++i) {
+    if (i < tails.size() && tails[i] != nullptr) {
+      values[i] = tail_array_at(*tails[i], 0U, 0U);
+      tails[i] = nullptr;
+    } else if (values[i].is_array()) {
+      values[i] = values[i].as_array()->cells[0];
+    }
+  }
+  if (!first_tail) {
+    tails.clear();
+  }
+}
+
 // A scalar (non-range-aware) function applied to its collected arguments:
 // element-wise over an array or whole column / row argument, else once.
 Value call_scalar_function(const FunctionDef& def, std::vector<Value>& values, std::vector<const TailArray*>& tails,
                            Arena& arena, const TailArray** tail_out) {
+  if (def.first_arg_shapes) {
+    keep_first_shape(values, tails);
+  }
   if (!tails.empty()) {
     tails.resize(values.size(), nullptr);
     const Shaped result = broadcast_scalar_call_shaped(def, values, tails, arena);

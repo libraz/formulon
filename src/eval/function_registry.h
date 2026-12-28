@@ -243,9 +243,12 @@ struct FunctionDef {
   ParamSet paired_params = ParamSet::kNone;
   /// How a GROUPBY / PIVOTBY group cell among an array argument's values is read.
   NestedElement nested_element = NestedElement::kAsValueError;
+  /// An array in the first argument alone gives the result its shape; every later array argument then gives its
+  /// top-left value (HYPERLINK).
+  bool first_arg_shapes = false;
 };
 
-// The tail after `nested_element` has 1 spare byte on 64-bit and 1 on wasm32.
+// The tail after `first_arg_shapes` has no spare byte.
 static_assert(sizeof(FunctionDef) == (sizeof(void*) == 8 ? 72 : 52), "FunctionDef must not grow");
 
 /// Whether a call of `def` lifts over an array in argument `index` (0-based): every argument of a broadcasting

@@ -588,7 +588,7 @@ void register_text_builtins(FunctionRegistry& registry) {
       {"REPLACEB", 4u, 4u, &text_detail::ReplaceB_},
       {"CHAR", 1u, 1u, &Char_},
       {"CODE", 1u, 1u, &Code_},
-      builtins_detail::passing({"HYPERLINK", 1u, 2u, &Hyperlink}, ParamSet::kSecond),
+      builtins_detail::shaped_by_first(builtins_detail::passing({"HYPERLINK", 1u, 2u, &Hyperlink}, ParamSet::kSecond)),
   };
   builtins_detail::register_builtin_functions(registry, functions, sizeof(functions) / sizeof(functions[0]));
 }
