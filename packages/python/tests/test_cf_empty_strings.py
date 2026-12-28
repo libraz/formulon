@@ -19,6 +19,8 @@ from formulon import (
     CfDataBarInput,
     CfDataBarRuleInput,
     CfExpressionRuleInput,
+    CfIconSetInput,
+    CfIconSetRuleInput,
     CfRuleType,
     CfTextRuleInput,
     CfValueObject,
@@ -26,6 +28,7 @@ from formulon import (
     Color,
     ColorKind,
     ComparisonOperator,
+    IconSetName,
     InvalidArgumentError,
     Workbook,
     WorkbookFormat,
@@ -138,6 +141,31 @@ class ThresholdValueTests(_Base):
             )
         thresholds = self.ws.get_cf_rule(rule_id).color_scale.thresholds
         self.assertEqual([t.type for t in thresholds], [CfValueObjectType.MIN, CfValueObjectType.MAX])
+
+    def test_icon_set_auto_threshold_or_floor_is_refused_and_changes_nothing(self) -> None:
+        def pct(value: str) -> CfValueObject:
+            return CfValueObject(CfValueObjectType.PERCENT, value)
+
+        def icons(thresholds: list[CfValueObject], floor: CfValueObject | None = None) -> CfIconSetRuleInput:
+            return CfIconSetRuleInput(
+                ranges=RANGE, icon_set=CfIconSetInput(IconSetName.THREE_ARROWS, thresholds, floor=floor)
+            )
+
+        with self.assertRaises(InvalidArgumentError):
+            self.ws.add_cf_rule(icons([CfValueObject(CfValueObjectType.AUTO_MIN), pct("67")]))
+        with self.assertRaises(InvalidArgumentError):
+            self.ws.add_cf_rule(icons([pct("33"), pct("67")], floor=CfValueObject(CfValueObjectType.AUTO_MAX)))
+        self.assertEqual(len(self.ws.list_cf_rules()), 0)
+        rule_id = self.ws.add_cf_rule(icons([pct("33"), pct("67")], floor=pct("0")))
+        with self.assertRaises(InvalidArgumentError):
+            self.ws.update_cf_rule(
+                rule_id, icon_set={"thresholds": [pct("33"), CfValueObject(CfValueObjectType.AUTO_MAX)]}
+            )
+        with self.assertRaises(InvalidArgumentError):
+            self.ws.update_cf_rule(rule_id, icon_set={"floor": CfValueObject(CfValueObjectType.AUTO_MIN)})
+        stored = self.ws.get_cf_rule(rule_id).icon_set
+        self.assertEqual([t.type for t in stored.thresholds], [CfValueObjectType.PERCENT, CfValueObjectType.PERCENT])
+        self.assertEqual(stored.floor.type, CfValueObjectType.PERCENT)
 
 
 class TextTests(_Base):

@@ -164,6 +164,30 @@ test('addCfRule and updateCfRule: a colour-scale AutoMin or AutoMax threshold is
   });
 });
 
+test('addCfRule and updateCfRule: an icon-set AutoMin or AutoMax threshold or floor is refused and changes nothing', async () => {
+  await withBook((_wb, ws, f) => {
+    const T = f.CfValueObjectType;
+    const pct = (value) => ({ type: T.Percent, value });
+    const icons = (extra) => ({
+      type: f.CfRuleType.IconSet,
+      ranges: 'A1:A4',
+      iconSet: { name: f.IconSetName.ThreeArrows, thresholds: [pct('33'), pct('67')], ...extra },
+    });
+    assert.throws(() => ws.addCfRule(icons({ thresholds: [{ type: T.AutoMin }, pct('67')] })), invalid(f));
+    assert.throws(() => ws.addCfRule(icons({ floor: { type: T.AutoMax } })), invalid(f));
+    assert.equal(ws.listCfRules().length, 0);
+    const id = ws.addCfRule(icons({ floor: pct('0') }));
+    assert.throws(() => ws.updateCfRule(id, { iconSet: { thresholds: [pct('33'), { type: T.AutoMax }] } }), invalid(f));
+    assert.throws(() => ws.updateCfRule(id, { iconSet: { floor: { type: T.AutoMin } } }), invalid(f));
+    const stored = ws.getCfRule(id).iconSet;
+    assert.deepEqual(
+      stored.thresholds.map((t) => t.type),
+      [T.Percent, T.Percent],
+    );
+    assert.equal(stored.floor.type, T.Percent);
+  });
+});
+
 // ---- text ----
 
 test('addCfRule: text "" is a value, omitted or null is refused', async () => {

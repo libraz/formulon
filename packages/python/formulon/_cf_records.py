@@ -231,7 +231,7 @@ class CfIconSetInput:
     name: IconSetName
     #: The thresholds between the icons: exactly N-1 for an icon set of N icons (the lowest bound is ``floor``, not a
     #: threshold); any other count is rejected as an invalid argument. A formula value takes a leading ``=`` with or
-    #: without it.
+    #: without it. ``AUTO_MIN`` / ``AUTO_MAX`` are data-bar types; a threshold carrying one is ``InvalidArgumentError``.
     thresholds: List[CfValueObject]
     #: ``True`` draws the icons in reverse order; defaults to ``False``.
     reverse: bool = False
@@ -241,7 +241,7 @@ class CfIconSetInput:
     #: type decides how it is read. Omitted or ``None`` keeps the default, ``True``.
     percent: Optional[bool] = None
     #: The lower bound of the lowest icon's bucket; a cell below it gets no icon. Omitted or ``None`` keeps Excel's
-    #: default, a percent threshold of 0.
+    #: default, a percent threshold of 0. An ``AUTO_MIN`` / ``AUTO_MAX`` floor is ``InvalidArgumentError``.
     floor: Optional[CfValueObject] = None
     #: For a custom icon set, one icon per level (the set's icon count); omitted, empty or ``None`` uses the set's own
     #: icons. Evaluation still buckets against ``name``.

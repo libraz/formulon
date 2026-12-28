@@ -240,7 +240,7 @@ export interface CfIconSetInput {
   name: IconSetName;
   /** The thresholds between the icons: exactly N-1 for an icon set of N icons (the lowest bound is `floor`, not a
    *  threshold); any other count is rejected as an invalid argument. A formula value takes a leading `=` with or
-   *  without it. */
+   *  without it. `AutoMin` / `AutoMax` are data-bar types; a threshold carrying one is `InvalidArgument`. */
   thresholds: readonly CfValueObjectInput[];
   /** `true` draws the icons in reverse order; defaults to `false`. */
   reverse?: boolean;
@@ -250,7 +250,7 @@ export interface CfIconSetInput {
    *  type decides how it is read. Omitted or `null` keeps the default, `true`. */
   percent?: boolean | null;
   /** The lower bound of the lowest icon's bucket; a cell below it gets no icon. Omitted or `null` keeps Excel's
-   *  default, a percent threshold of 0. */
+   *  default, a percent threshold of 0. An `AutoMin` / `AutoMax` floor is `InvalidArgument`. */
   floor?: CfValueObjectInput | null;
   /** For a custom icon set, one icon per level (the set's icon count); omitted, empty or `null` uses the set's own
    *  icons. Evaluation still buckets against `name`. */
