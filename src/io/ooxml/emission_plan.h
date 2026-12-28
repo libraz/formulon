@@ -264,6 +264,23 @@ void HoldVerbatimParts(const Workbook& wb, const std::unordered_set<std::string>
 /// `xl/worksheets/sheet2.xml` becomes `sheet3.xml`.
 std::string ClaimPartPath(PartNumberAllocator& numbers, const std::string& path, bool with_rels);
 
+// The passthrough keep steps both encodings' plans share, each called in that plan's own order. `event` names the
+// writer in the drop log.
+
+/// True when a generated part takes `part`'s folded name; an unmodelled `part` is recorded as dropped.
+bool SupersededByGenerated(const PassthroughPart& part, const std::unordered_set<std::string>& generated,
+                           std::string_view event, WriteDiagnostics* diagnostics);
+
+/// Takes `part`'s folded name in `kept_names`; false, with the drop recorded, when a kept part already has it.
+bool ClaimPassthroughName(const PassthroughPart& part, std::unordered_set<std::string>& kept_names,
+                          std::string_view event, WriteDiagnostics* diagnostics);
+
+/// Lists `part` in `kept`, as a copy in `repaired` when it is a drawing naming undefined guides; `repaired` must not
+/// reallocate, since `kept` points into it.
+void KeepPassthroughPart(const PassthroughPart& part, std::string_view content_type,
+                         std::vector<PassthroughPart>& repaired, std::vector<const PassthroughPart*>& kept,
+                         WriteDiagnostics* diagnostics);
+
 /// Whether an .xlsx save writes `sheet`, a chartsheet read from an .xlsb, as the `<chartsheet>` its records state.
 bool IsConvertedChartsheet(const Sheet& sheet);
 

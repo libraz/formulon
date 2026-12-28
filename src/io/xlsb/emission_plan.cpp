@@ -19,7 +19,6 @@
 
 #include "default_content_type.h"
 #include "hyperlink_address.h"
-#include "io/ooxml/drawing_guides.h"
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/relationship_writer.h"
 #include "io/ooxml_defs.h"
@@ -330,10 +329,7 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
       continue;
     }
     // A retained original of modelled state (the styles part) is superseded, not lost, when the model is written.
-    if (generated.count(part_name_key(part.path)) != 0U) {
-      if (part.is_unmodelled()) {
-        RecordDroppedPart("xlsb.writer.passthrough_collision", part.path, "generated_path_wins", diagnostics);
-      }
+    if (SupersededByGenerated(part, generated, "xlsb.writer.passthrough_collision", diagnostics)) {
       continue;
     }
     // Drop parts that would be stale or orphaned after we regenerate the
@@ -352,8 +348,7 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
     if (converted_chartsheet_parts.count(part.path) != 0U) {
       continue;
     }
-    if (!kept_paths.insert(part_name_key(part.path)).second) {
-      RecordDroppedPart("xlsb.writer.passthrough_collision", part.path, "duplicate_passthrough_path", diagnostics);
+    if (!ClaimPassthroughName(part, kept_paths, "xlsb.writer.passthrough_collision", diagnostics)) {
       continue;
     }
     if (part.content_type.empty()) {
@@ -373,17 +368,7 @@ Expected<EmissionPlan, Error> BuildEmissionPlan(const Workbook& wb, bool sst_pre
     const std::string_view content_type = !part.content_type.empty()            ? std::string_view(part.content_type)
                                           : registered != source_defaults.end() ? std::string_view(registered->second)
                                                                                 : std::string_view();
-    std::size_t refused = 0;
-    if (std::optional<PassthroughPart> repaired =
-            drawing_guides::without_undefined_guides(part, content_type, &refused)) {
-      plan.repaired_drawing_parts.push_back(std::move(*repaired));
-      plan.passthrough_kept.push_back(&plan.repaired_drawing_parts.back());
-      if (diagnostics != nullptr) {
-        diagnostics->deferred_feature_count += static_cast<std::uint32_t>(refused);
-      }
-      continue;
-    }
-    plan.passthrough_kept.push_back(&part);
+    KeepPassthroughPart(part, content_type, plan.repaired_drawing_parts, plan.passthrough_kept, diagnostics);
   }
   for (const auto& [extension, content_type] : source_defaults) {
     plan.default_content_types.push_back(DefaultContentType{extension, content_type});

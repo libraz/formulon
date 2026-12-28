@@ -98,6 +98,41 @@ std::string ClaimPartPath(PartNumberAllocator& numbers, const std::string& path,
   return name(number);
 }
 
+bool SupersededByGenerated(const PassthroughPart& part, const std::unordered_set<std::string>& generated,
+                           std::string_view event, WriteDiagnostics* diagnostics) {
+  if (generated.count(part_name_key(part.path)) == 0U) {
+    return false;
+  }
+  if (part.is_unmodelled()) {
+    RecordDroppedPart(event, part.path, "generated_path_wins", diagnostics);
+  }
+  return true;
+}
+
+bool ClaimPassthroughName(const PassthroughPart& part, std::unordered_set<std::string>& kept_names,
+                          std::string_view event, WriteDiagnostics* diagnostics) {
+  if (kept_names.insert(part_name_key(part.path)).second) {
+    return true;
+  }
+  RecordDroppedPart(event, part.path, "duplicate_passthrough_path", diagnostics);
+  return false;
+}
+
+void KeepPassthroughPart(const PassthroughPart& part, std::string_view content_type,
+                         std::vector<PassthroughPart>& repaired, std::vector<const PassthroughPart*>& kept,
+                         WriteDiagnostics* diagnostics) {
+  std::size_t refused = 0;
+  if (std::optional<PassthroughPart> copy = drawing_guides::without_undefined_guides(part, content_type, &refused)) {
+    repaired.push_back(std::move(*copy));
+    kept.push_back(&repaired.back());
+    if (diagnostics != nullptr) {
+      diagnostics->deferred_feature_count += static_cast<std::uint32_t>(refused);
+    }
+    return;
+  }
+  kept.push_back(&part);
+}
+
 bool IsConvertedChartsheet(const Sheet& sheet) {
   return sheet.is_opaque_ooxml_sheet() && strings::ends_with(sheet.opaque_ooxml_relationship_type(), "/chartsheet") &&
          strings::ends_with(sheet.opaque_ooxml_part_path(), ".bin");
@@ -813,10 +848,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       continue;
     }
     // A retained original of modelled state (a sheet's note drawing) is superseded, not lost.
-    if (generated.count(part_name_key(part.path)) != 0U) {
-      if (part.is_unmodelled()) {
-        RecordDroppedPart("ooxml_writer.passthrough_collision", part.path, "generated_path_wins", diagnostics);
-      }
+    if (SupersededByGenerated(part, generated, "ooxml_writer.passthrough_collision", diagnostics)) {
       continue;
     }
     // A workbook read from `.xlsb` still carries that package's binary
@@ -845,21 +877,11 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
       continue;
     }
     // One OPC part name per package: a later passthrough whose name folds to a kept one is dropped.
-    if (!kept_paths.insert(part_name_key(part.path)).second) {
-      RecordDroppedPart("ooxml_writer.passthrough_collision", part.path, "duplicate_passthrough_path", diagnostics);
+    if (!ClaimPassthroughName(part, kept_paths, "ooxml_writer.passthrough_collision", diagnostics)) {
       continue;
     }
-    std::size_t refused = 0;
-    if (std::optional<PassthroughPart> repaired =
-            drawing_guides::without_undefined_guides(part, EffectiveContentType(wb, part), &refused)) {
-      plan.repaired_drawing_parts.push_back(std::move(*repaired));
-      plan.passthrough_kept.push_back(&plan.repaired_drawing_parts.back());
-      if (diagnostics != nullptr) {
-        diagnostics->deferred_feature_count += static_cast<std::uint32_t>(refused);
-      }
-      continue;
-    }
-    plan.passthrough_kept.push_back(&part);
+    KeepPassthroughPart(part, EffectiveContentType(wb, part), plan.repaired_drawing_parts, plan.passthrough_kept,
+                        diagnostics);
   }
   for (const PassthroughPart& part : plan.rich_value_rel_parts) {
     plan.passthrough_kept.push_back(&part);
