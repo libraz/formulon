@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -273,6 +274,58 @@ TEST(AutoFilterEval, ColorFilterReadsAStaleFormulaCellAsTheDrawnRuleDoes) {
   const auto visible = evaluate_auto_filter(wb, sheet, filter);
   ASSERT_TRUE(static_cast<bool>(visible));
   EXPECT_EQ(visible.value(), (std::vector<bool>{false, false}));
+}
+
+// A colour filter on a solid colour keeps only solid cells of that colour: a patterned cell matches neither its
+// pattern colour nor its background, and is not an unfilled cell either.
+TEST(AutoFilterEval, SolidColorFilterSkipsAPatternedCell) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 0U, Value::text("v")).has_value());
+  const char* texts[] = {"a", "b", "c", "d"};
+  for (std::uint32_t r = 0; r < 4U; ++r) {
+    ASSERT_TRUE(wb.set_cell_value(0U, r + 1U, 0U, Value::text(texts[r])).has_value());
+  }
+  const auto fill_xf = [&wb](std::uint8_t pattern, std::uint32_t fg, std::uint32_t bg) {
+    FillRecord fill;
+    fill.pattern = pattern;
+    fill.fg.kind = ColorSpec::Kind::kRgb;
+    fill.fg.rgb = fg;
+    fill.fg_argb = fg;
+    fill.bg.kind = ColorSpec::Kind::kRgb;
+    fill.bg.rgb = bg;
+    fill.bg_argb = bg;
+    wb.mutable_styles().fills.push_back(fill);
+    CellXf xf;
+    xf.fill_index = static_cast<std::uint32_t>(wb.styles().fills.size() - 1U);
+    return intern_cell_xf(wb.mutable_styles(), xf);
+  };
+  constexpr std::uint8_t kDarkGrid = 9U;
+  ASSERT_TRUE(wb.set_cell_xf_index(0U, 1U, 0U, fill_xf(1U, 0xFFFFFF00U, 0xFFFFFFFFU)).has_value());
+  ASSERT_TRUE(wb.set_cell_xf_index(0U, 3U, 0U, fill_xf(1U, 0xFFFF0000U, 0xFFFFFFFFU)).has_value());
+  ASSERT_TRUE(wb.set_cell_xf_index(0U, 4U, 0U, fill_xf(kDarkGrid, 0xFFFF0000U, 0xFFFFFF00U)).has_value());
+
+  const auto visible_rows = [&wb](std::optional<std::uint32_t> solid_fg) {
+    DifferentialFormat dxf;
+    dxf.has_fill = true;
+    if (solid_fg.has_value()) {
+      dxf.fill.pattern = 1U;
+      dxf.fill.fg.kind = ColorSpec::Kind::kRgb;
+      dxf.fill.fg.rgb = *solid_fg;
+      dxf.fill.fg_argb = *solid_fg;
+    }
+    wb.mutable_styles().dxfs.push_back(dxf);
+    AutoFilter filter;
+    filter.range = MergeRange{0U, 0U, 4U, 0U};
+    FilterColumn column;
+    column.kind = FilterKind::kColor;
+    column.color.dxf_id = static_cast<std::uint32_t>(wb.styles().dxfs.size() - 1U);
+    filter.columns.push_back(std::move(column));
+    const auto visible = evaluate_auto_filter(wb, wb.sheet(0), filter);
+    return visible.has_value() ? visible.value() : std::vector<bool>{};
+  };
+  EXPECT_EQ(visible_rows(0xFFFF0000U), (std::vector<bool>{false, false, true, false}));
+  EXPECT_EQ(visible_rows(0xFFFFFF00U), (std::vector<bool>{true, false, false, false}));
+  EXPECT_EQ(visible_rows(std::nullopt), (std::vector<bool>{false, true, false, false}));
 }
 
 TEST(AutoFilterEval, Top10UsesNthElementAndKeepsCutoffTies) {

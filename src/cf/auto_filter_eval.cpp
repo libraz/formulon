@@ -342,6 +342,9 @@ bool match_dynamic(const DynamicFilter& f, const Value& v, const Run& run, std::
 
 // --- Colour and icon filters ------------------------------------------------
 
+/// The OOXML `solid` pattern index.
+constexpr std::uint8_t kSolidPattern = 1U;
+
 std::uint32_t rgb_of(const Workbook& wb, const ColorSpec& spec, std::uint32_t argb, ColorContext context) {
   return resolve_color(wb, with_literal_fallback(spec, argb, 0U), context).argb & 0x00FFFFFFU;
 }
@@ -358,6 +361,8 @@ std::uint32_t dxf_fill_rgb(const Workbook& wb, const FillRecord& fill) {
 /// conditional format's fill and font colour laid over it.
 struct CellColors {
   bool has_fill = false;
+  /// False for a pattern other than solid; a rule's fill draws solid.
+  bool solid_fill = false;
   std::uint32_t fill_rgb = 0;
   std::uint32_t font_rgb = 0;
   std::optional<cf::IconRender> icon;
@@ -367,6 +372,7 @@ Expected<CellColors, Error> cell_colors(const Run& run, std::uint32_t row, std::
   CellColors out;
   const EffectiveStyle style = effective_style(run.wb, run.sheet, row, col);
   out.has_fill = style.fill_pattern != 0U;
+  out.solid_fill = style.fill_pattern == kSolidPattern;
   out.fill_rgb = style.fill_foreground.argb & 0x00FFFFFFU;
   out.font_rgb = style.font_color.argb & 0x00FFFFFFU;
   if (run.sheet.conditional_formats().empty() || run.cf_evaluator == nullptr) {
@@ -386,6 +392,7 @@ Expected<CellColors, Error> cell_colors(const Run& run, std::uint32_t row, std::
                          ? rgb_of(run.wb, c.spec, 0U, ColorContext::kFillForeground)
                          : (static_cast<std::uint32_t>(c.r) << 16U) | (static_cast<std::uint32_t>(c.g) << 8U) | c.b;
       out.has_fill = true;
+      out.solid_fill = true;
       fill_set = true;
     }
     if (!m.dxf_id.has_value() || *m.dxf_id >= dxfs.size()) {
@@ -396,6 +403,7 @@ Expected<CellColors, Error> cell_colors(const Run& run, std::uint32_t row, std::
         (has_color(dxf.fill.fg, dxf.fill.fg_argb) || has_color(dxf.fill.bg, dxf.fill.bg_argb))) {
       out.fill_rgb = dxf_fill_rgb(run.wb, dxf.fill);
       out.has_fill = true;
+      out.solid_fill = true;
       fill_set = true;
     }
     if (!font_set && dxf.has_font && has_color(dxf.font.color, dxf.font.color_argb)) {
@@ -407,8 +415,10 @@ Expected<CellColors, Error> cell_colors(const Run& run, std::uint32_t row, std::
 }
 
 /// Colour filters name a dxf. A fill filter whose dxf has no solid fill
-/// selects unfilled cells. Excel stores a font-colour filter's colour as the
-/// dxf's fill foreground, so a dxf font colour is used only when present.
+/// selects unfilled cells, and one whose dxf is solid selects only solid cells
+/// of its colour, not a patterned cell of that foreground. Excel stores a
+/// font-colour filter's colour as the dxf's fill foreground, so a dxf font
+/// colour is used only when present.
 Expected<bool, Error> match_color(const ColorFilter& f, const Run& run, std::uint32_t row, std::uint32_t col) {
   ASSIGN_OR_RETURN(auto evaluated_colors, cell_colors(run, row, col));
   const CellColors& colors = evaluated_colors;
@@ -417,6 +427,9 @@ Expected<bool, Error> match_color(const ColorFilter& f, const Run& run, std::uin
   if (f.cell_color) {
     if (dxf == nullptr || !dxf->has_fill || dxf->fill.pattern == 0U) {
       return !colors.has_fill;
+    }
+    if (dxf->fill.pattern == kSolidPattern && !colors.solid_fill) {
+      return false;
     }
     return colors.has_fill && colors.fill_rgb == dxf_fill_rgb(run.wb, dxf->fill);
   }
