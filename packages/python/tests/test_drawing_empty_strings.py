@@ -111,6 +111,20 @@ class DrawingEmptyStringTests(unittest.TestCase):
         self.assertEqual(self.ws.list_drawings(), [])
         self.assertEqual(self.ws.add_shape(ShapeInput(anchor=_BOX)).get_properties().preset_geometry, "rect")
 
+    def test_a_slicer_over_a_table_of_another_workbook_is_refused(self) -> None:
+        with Workbook.create_default() as other:
+            source = other.sheet(0)
+            source.set_text("A1", "Product")
+            source.set_text("A2", "Pen")
+            foreign = source.add_table(TableInput(range=CellRect(0, 0, 1, 0), name="Foreign", columns=["Product"]))
+            with self.assertRaises(InvalidArgumentError) as caught:
+                self.ws.add_slicer(foreign, 0, SlicerInput(anchor=_SIDE_BOX))
+            self.assertIn("table must be a Table of this workbook", str(caught.exception))
+            self.assertEqual(self.ws.list_drawings(), [])
+            self.assertEqual(source.list_drawings(), [])
+            self.assertEqual(self.ws.list_tables(), [])
+            self.assertEqual([t.name for t in source.list_tables()], ["Foreign"])
+
     def test_shape_text_empty_and_absent_are_one_state(self) -> None:
         empty = self.ws.add_shape(ShapeInput(anchor=_BOX, text=""))
         absent = self.ws.add_shape(ShapeInput(anchor=_BOX))

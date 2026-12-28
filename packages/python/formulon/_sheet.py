@@ -5138,6 +5138,7 @@ class Sheet(_NoCopy):
 
         Raises:
           NotFoundError: when no table has the name ``table`` or the table has no column named ``column``.
+          InvalidArgumentError: when ``table`` is a :class:`Table` of another workbook.
           TypeError: when ``table`` is neither a ``str`` nor a :class:`Table`, or ``column`` is neither an
             ``int`` nor a ``str``.
           FormulonError: if calculation fails, or with
@@ -5146,6 +5147,10 @@ class Sheet(_NoCopy):
         from ._table import Table
 
         if isinstance(table, Table):
+            if table.workbook is not self._workbook:
+                raise FormulonError(
+                    StatusCode.INVALID_ARGUMENT, _argument_message("table", "must be a Table of this workbook"), ""
+                )
             found = table
         elif isinstance(table, str):
             position = self._workbook._find_table(table, path="table")
