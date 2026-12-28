@@ -50,6 +50,18 @@ inline constexpr SheetProtectionFlag kSheetProtectionFlags[] = {
 void append_password_hash_attrs(std::string& out, const std::string& algorithm_name, const std::string& hash_value,
                                 const std::string& salt_value, std::uint32_t spin_count);
 
+/// The 16-bit verifier Excel saves for legacy password text: the value of its
+/// leading hex digits, 0 when there are none or the text is over four characters.
+std::uint16_t legacy_password_verifier(std::string_view text);
+
+/// The legacy password text a save writes: `text` when it is one to four hex
+/// digits, else its verifier as four upper-case hex digits, empty when that is 0.
+std::string saved_legacy_password(std::string_view text);
+
+/// `xml`, a `<workbookProtection>` element or a `<protectedRanges>` child, with
+/// each legacy password as a save writes it; any other element is returned as is.
+std::string saved_protection_xml(const std::string& xml);
+
 /// Decodes a `<workbookProtection>` element; empty or unparseable XML yields
 /// an all-default record.
 WorkbookProtection parse_workbook_protection(std::string_view xml);

@@ -33,6 +33,7 @@
 #include "io/ooxml/relationship_writer.h"
 #include "io/ooxml/workbook_part_reader.h"
 #include "io/ooxml_defs.h"
+#include "io/protection_xml.h"
 #include "io/sheet_ids.h"
 #include "io/workbook_kind_ooxml.h"
 #include "io/xlsb/part_paths.h"
@@ -691,7 +692,7 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
   }
   flush_raw_before("workbookProtection");
   if (!wb.workbook_protection_xml().empty()) {
-    emit_line(wb.workbook_protection_xml());
+    emit_line(saved_protection_xml(wb.workbook_protection_xml()));
   }
   flush_raw_before("bookViews");
   if (!wb.book_views_xml().empty()) {

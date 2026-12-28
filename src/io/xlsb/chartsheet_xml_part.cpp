@@ -74,8 +74,8 @@ namespace {
 // `<sheetProtection>` stating `protection`.
 std::string protection_element(const ChartsheetProtection& protection) {
   std::string xml = "<sheetProtection";
-  if (!protection.legacy_password_hash.empty()) {
-    append_xml_attr(xml, "password", protection.legacy_password_hash);
+  if (const std::string password = saved_legacy_password(protection.legacy_password_hash); !password.empty()) {
+    append_xml_attr(xml, "password", password);
   }
   append_password_hash_attrs(xml, protection.algorithm_name, protection.hash_value, protection.salt_value,
                              protection.spin_count);

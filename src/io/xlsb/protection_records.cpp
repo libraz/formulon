@@ -80,22 +80,6 @@ void EmitFlags(std::vector<std::uint8_t>& dst, const SheetProtection& p) {
   }
 }
 
-bool ParseLegacyHex(const std::string& text, std::uint16_t& out) {
-  if (text.empty() || text.size() > 4U) {
-    return false;
-  }
-  std::uint32_t v = 0;
-  for (char c : text) {
-    const int d = strings::hex_digit_value(c);
-    if (d < 0) {
-      return false;
-    }
-    v = v * 16U + static_cast<std::uint32_t>(d);
-  }
-  out = static_cast<std::uint16_t>(v);
-  return true;
-}
-
 constexpr char kBase64Alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 int Base64Value(char c) {
@@ -245,11 +229,7 @@ Expected<void, Error> emit_sheet_protection(std::vector<std::uint8_t>& dst, cons
   if (!protection.enabled) {
     return Expected<void, Error>::Ok();
   }
-  // A password that is not a 16-bit hex hash saves as none, the sheet still protected, as Excel saves it.
-  std::uint16_t pwd = 0;
-  if (!protection.legacy_password.empty() && !ParseLegacyHex(protection.legacy_password, pwd)) {
-    pwd = 0U;
-  }
+  const std::uint16_t pwd = legacy_password_verifier(protection.legacy_password);
   std::vector<std::uint8_t> payload;
   if (!protection.algorithm_name.empty()) {
     std::vector<std::uint8_t> hash;
@@ -387,13 +367,8 @@ Expected<bool, Error> emit_book_protection(std::vector<std::uint8_t>& dst, const
                       kWriteXlsbContext);
   }
   const WorkbookProtection prot = parse_workbook_protection(xml);
-  std::uint16_t book_pwd = 0;
-  std::uint16_t rev_pwd = 0;
-  if ((!prot.workbook_password.empty() && !ParseLegacyHex(prot.workbook_password, book_pwd)) ||
-      (!prot.revisions_password.empty() && !ParseLegacyHex(prot.revisions_password, rev_pwd))) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "Workbook password is not a 16-bit hex hash",
-                      kWriteXlsbContext);
-  }
+  std::uint16_t book_pwd = legacy_password_verifier(prot.workbook_password);
+  std::uint16_t rev_pwd = legacy_password_verifier(prot.revisions_password);
   std::uint16_t flags = 0U;
   flags |= prot.lock_structure ? kLockStructure : 0U;
   flags |= prot.lock_windows ? kLockWindows : 0U;
@@ -549,10 +524,7 @@ Expected<RangeFields, Error> CheckRange(const ProtectedRange& range, std::size_t
   if (fields.rects.size() > kMaxProtectedRangeRects && !range.hash_value.empty()) {
     return RangeNotWritable("protected_range_rects", sheet_index);
   }
-  if (!range.password.empty() && !ParseLegacyHex(range.password, fields.pwd)) {
-    return make_error(FormulonErrorCode::kInvalidArgument, "Protected range password is not a 16-bit hex hash",
-                      kWriteXlsbContext);
-  }
+  fields.pwd = legacy_password_verifier(range.password);
   return fields;
 }
 

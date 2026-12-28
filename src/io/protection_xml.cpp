@@ -11,6 +11,7 @@
 #include "io/xlsb/protection_records.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
+#include "utils/strings.h"
 #include "utils/xsd_bool.h"
 
 namespace formulon::io {
@@ -68,6 +69,69 @@ WorkbookProtection parse_workbook_protection(std::string_view xml) {
   out.revisions_salt_value = attr_str(node, "revisionsSaltValue");
   out.revisions_spin_count = attr_u32(node, "revisionsSpinCount", 0U);
   return out;
+}
+
+std::uint16_t legacy_password_verifier(std::string_view text) {
+  if (text.size() > 4U) {
+    return 0U;
+  }
+  std::uint16_t value = 0;
+  for (const char c : text) {
+    const int digit = strings::hex_digit_value(c);
+    if (digit < 0) {
+      break;
+    }
+    value = static_cast<std::uint16_t>(value * 16U + static_cast<unsigned>(digit));
+  }
+  return value;
+}
+
+std::string saved_legacy_password(std::string_view text) {
+  const bool well_formed =
+      !text.empty() && text.size() <= 4U && text.find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos;
+  if (well_formed) {
+    return std::string(text);
+  }
+  const std::uint16_t verifier = legacy_password_verifier(text);
+  return verifier != 0U ? xlsb::legacy_hex(verifier) : std::string();
+}
+
+std::string saved_protection_xml(const std::string& xml) {
+  const bool book = xml.rfind("<workbookProtection", 0) == 0;
+  if (!book && xml.rfind("<protectedRanges", 0) != 0) {
+    return xml;
+  }
+  pugi::xml_document doc;
+  if (!doc.load_buffer(xml.data(), xml.size())) {
+    return xml;
+  }
+  bool changed = false;
+  const auto save = [&changed](pugi::xml_node node, const char* name) {
+    pugi::xml_attribute attr = node.attribute(name);
+    if (!attr) {
+      return;
+    }
+    const std::string saved = saved_legacy_password(attr.value());
+    if (saved == attr.value()) {
+      return;
+    }
+    changed = true;
+    if (saved.empty()) {
+      node.remove_attribute(attr);
+    } else {
+      attr.set_value(saved.c_str());
+    }
+  };
+  pugi::xml_node root = doc.first_child();
+  if (book) {
+    save(root, "workbookPassword");
+    save(root, "revisionsPassword");
+  } else {
+    for (pugi::xml_node range : root.children("protectedRange")) {
+      save(range, "password");
+    }
+  }
+  return changed ? raw_xml(root) : xml;
 }
 
 std::string apply_workbook_protection(std::string_view existing, const WorkbookProtection& protection) {

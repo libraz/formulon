@@ -62,6 +62,7 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/protection_xml.h"
 #include "io/xlsb/cf_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
@@ -1354,21 +1355,65 @@ TEST(XlsbFeatureRecords, UnlockedSheetProtectionSurvivesAnXlsbRoundTrip) {
   EXPECT_EQ(XlsxSheetProtection(back), expected);
 }
 
-// Mac Excel 16.118 opens `<sheetProtection sheet="1" password="ZZZZ"/>` and saves it to .xlsb protected with no
-// password; the save does the same rather than failing.
-TEST(XlsbFeatureRecords, NonHexSheetPasswordSavesAsNone) {
-  Workbook wb = Workbook::create();
-  SheetProtection& p = wb.sheet(0).mutable_protection();
-  p.enabled = true;
-  p.sheet = true;
-  p.legacy_password = "ZZZZ";
-  auto written = io::xlsb::write_xlsb_with_result(wb);
-  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
-  const Workbook back = ReadXlsbBytes(written.value().bytes);
-  const SheetProtection& q = back.sheet(0).protection();
-  EXPECT_TRUE(q.enabled);
-  EXPECT_TRUE(q.sheet);
-  EXPECT_TRUE(q.legacy_password.empty());
+// Mac Excel 16.118 saves a legacy password as the value of its leading hex digits, none when there are none or the
+// text is over four characters, the protection kept: ZZZZ, 12345 and 01234 save with no password, 12G4 as 0012.
+TEST(XlsbFeatureRecords, LegacyPasswordSavesAsItsLeadingHexValue) {
+  EXPECT_EQ(io::legacy_password_verifier("ZZZZ"), 0U);
+  EXPECT_EQ(io::legacy_password_verifier("12G4"), 0x12U);
+  EXPECT_EQ(io::legacy_password_verifier("12345"), 0U);
+  EXPECT_EQ(io::legacy_password_verifier("01234"), 0U);
+  EXPECT_EQ(io::legacy_password_verifier("cc1a"), 0xCC1AU);
+  EXPECT_EQ(io::saved_legacy_password("CC1A"), "CC1A");
+  EXPECT_EQ(io::saved_legacy_password("12G4"), "0012");
+  EXPECT_EQ(io::saved_legacy_password("ZZZZ"), "");
+  EXPECT_EQ(io::saved_legacy_password("12345"), "");
+  EXPECT_EQ(io::saved_legacy_password("01234"), "");
+  struct Row {
+    const char* typed;
+    const char* saved;
+  };
+  for (const Row& row : {Row{"ZZZZ", ""}, Row{"12G4", "0012"}, Row{"12345", ""}, Row{"01234", ""}}) {
+    SCOPED_TRACE(row.typed);
+    Workbook wb = Workbook::create();
+    SheetProtection& p = wb.sheet(0).mutable_protection();
+    p.enabled = true;
+    p.sheet = true;
+    p.legacy_password = row.typed;
+    wb.set_workbook_protection_xml(std::string("<workbookProtection workbookPassword=\"") + row.typed +
+                                   "\" lockStructure=\"1\"/>");
+    ProtectedRange range;
+    range.name = "R1";
+    range.sqref = "A1:B2";
+    range.password = row.typed;
+    io::write_protected_ranges(wb.sheet(0).mutable_raw_extensions(), {range});
+    const std::string book = std::string("<workbookProtection") +
+                             (*row.saved != '\0' ? std::string(" workbookPassword=\"") + row.saved + "\"" : "") +
+                             " lockStructure=\"1\"/>";
+
+    auto as_xlsb = io::xlsb::write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+    const Workbook from_xlsb = ReadXlsbBytes(as_xlsb.value().bytes);
+    EXPECT_TRUE(from_xlsb.sheet(0).protection().enabled);
+    EXPECT_TRUE(from_xlsb.sheet(0).protection().sheet);
+    EXPECT_EQ(from_xlsb.sheet(0).protection().legacy_password, row.saved);
+    EXPECT_EQ(from_xlsb.workbook_protection_xml(), book);
+    const std::vector<ProtectedRange> xlsb_ranges = io::read_protected_ranges(from_xlsb.sheet(0).raw_extensions());
+    ASSERT_EQ(xlsb_ranges.size(), 1U);
+    EXPECT_EQ(xlsb_ranges[0].password, row.saved);
+
+    auto as_xlsx = io::write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+    auto from_xlsx = io::read_ooxml(SpanOf(as_xlsx.value()));
+    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+    const Workbook& back = from_xlsx.value().workbook;
+    EXPECT_EQ(back.sheet(0).protection().legacy_password, row.saved);
+    EXPECT_EQ(back.workbook_protection_xml(), book);
+    const std::vector<ProtectedRange> xlsx_ranges = io::read_protected_ranges(back.sheet(0).raw_extensions());
+    ASSERT_EQ(xlsx_ranges.size(), 1U);
+    EXPECT_EQ(xlsx_ranges[0].password, row.saved);
+    // The model keeps the typed text; only the saved file changes.
+    EXPECT_EQ(wb.sheet(0).protection().legacy_password, row.typed);
+  }
 }
 
 // A bare `<sheetProtection/>` writes Excel's unprotected record, so the save reports it rather than dropping it.

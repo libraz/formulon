@@ -13,6 +13,7 @@
 #include "io/ooxml/print_settings_parse.h"
 #include "io/ooxml_defs.h"
 #include "io/passthrough_part_index.h"
+#include "io/protection_xml.h"
 #include "io/xlsb/brt_color.h"
 #include "io/xlsb/chartsheet_records_internal.h"
 #include "io/xlsb/frt_records.h"
@@ -433,13 +434,7 @@ bool emit_cs_protection(std::vector<std::uint8_t>& dst, const ChartsheetProtecti
   if (!protection.salt_value.empty() && !base64_decode(protection.salt_value, salt)) {
     return false;
   }
-  if (!protection.legacy_password_hash.empty()) {
-    const std::optional<std::uint32_t> legacy = parse_hex(protection.legacy_password_hash, 4U);
-    if (!legacy || *legacy == 0U) {
-      return false;
-    }
-    password = static_cast<std::uint16_t>(*legacy);
-  }
+  password = legacy_password_verifier(protection.legacy_password_hash);
   const std::string& algorithm = protection.algorithm_name;
   if (password != 0U && (!algorithm.empty() || !hash.empty() || !salt.empty())) {
     return false;

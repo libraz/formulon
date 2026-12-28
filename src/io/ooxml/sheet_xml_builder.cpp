@@ -367,8 +367,8 @@ std::string BuildSheetProtectionXml(const SheetProtection& p) {
   out.reserve(256);
   out.append("<sheetProtection");
   append_password_hash_attrs(out, p.algorithm_name, p.hash_value, p.salt_value, p.spin_count);
-  if (!p.legacy_password.empty()) {
-    append_xml_attr(out, "password", p.legacy_password);
+  if (const std::string password = saved_legacy_password(p.legacy_password); !password.empty()) {
+    append_xml_attr(out, "password", password);
   }
   // Boolean attributes — emit only when the value differs from the
   // attribute's ECMA-376 §18.3.1.85 schema default. Eleven action flags
@@ -524,7 +524,7 @@ std::string BuildWorksheetXml(const Sheet& sheet, xlsb::HostFunctionRecalc host,
   };
   const auto flush_raw_upto = [&](std::size_t slot) {
     while (raw_cursor < raw_extensions.size() && raw_extensions[raw_cursor].slot < slot) {
-      emit_line(raw_extensions[raw_cursor].xml);
+      emit_line(saved_protection_xml(raw_extensions[raw_cursor].xml));
       ++raw_cursor;
     }
   };
