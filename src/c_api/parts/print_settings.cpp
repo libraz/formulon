@@ -171,6 +171,12 @@ constexpr FragmentSlot kHeaderFooterSlot{&SheetPrintSettings::header_footer_xml,
 constexpr FragmentSlot kSheetPrSlot{&SheetPrintSettings::sheet_pr_xml, "sheetPr", "sheet_pr_xml",
                                     formulon::kMaxSheetPrFragmentBytes};
 
+/// Loads a print fragment; false when it is empty or does not parse.
+bool load_fragment(pugi::xml_document& doc, std::string_view fragment) {
+  return !fragment.empty() &&
+         doc.load_buffer(fragment.data(), fragment.size(), pugi::parse_default, pugi::encoding_utf8);
+}
+
 /// Shared body of the five raw-XML getters.
 fm_status_t get_fragment(const fm_workbook_t* wb, std::size_t sheet_index, const FragmentSlot& slot,
                          const char** out_xml) {
@@ -221,8 +227,7 @@ fm_status_t set_fragment(fm_workbook_t* wb, std::size_t sheet_index, const Fragm
   // fragment, where any prefix bound to the relationships namespace is spelled `r`.
   if (slot.element == "pageSetup" && !stored.empty() && sheet.print_settings().printer_settings_path.empty()) {
     pugi::xml_document doc;
-    if (doc.load_buffer(stored.data(), stored.size(), pugi::parse_default, pugi::encoding_utf8) &&
-        doc.document_element().attribute("r:id")) {
+    if (load_fragment(doc, stored) && doc.document_element().attribute("r:id")) {
       return invalid_argument("xml references a printer settings part that does not exist");
     }
   }
@@ -318,9 +323,7 @@ bool is_chartsheet_page_attr(std::string_view name) {
 /// attribute must state what the page setup holds.
 fm_status_t set_chartsheet_page_setup(SheetPrintSettings& print, std::string_view fragment, std::size_t sheet_index) {
   pugi::xml_document wanted_doc;
-  if (!fragment.empty()) {
-    wanted_doc.load_buffer(fragment.data(), fragment.size(), pugi::parse_default, pugi::encoding_utf8);
-  }
+  load_fragment(wanted_doc, fragment);
   const pugi::xml_node wanted = wanted_doc.first_child();
   pugi::xml_document current_doc;
   pugi::xml_node current = load_or_create_root(current_doc, print.page_setup_xml, "pageSetup");
@@ -361,9 +364,7 @@ fm_status_t set_chartsheet_sheet_pr(SheetPrintSettings& print, std::string_view 
     return 0;
   }
   pugi::xml_document doc;
-  if (!fragment.empty()) {
-    doc.load_buffer(fragment.data(), fragment.size(), pugi::parse_default, pugi::encoding_utf8);
-  }
+  load_fragment(doc, fragment);
   const pugi::xml_node root = doc.first_child();
   for (const pugi::xml_attribute attr : root.attributes()) {
     const std::string_view name(attr.name());
@@ -610,12 +611,6 @@ void set_fit_to_page(SheetPrintSettings& print, bool enabled) {
   }
   print.sheet_pr_xml = raw_xml(root);
   print.page_setup.fit_to_page = enabled;
-}
-
-/// Loads a stored print fragment for a getter; false when it is absent.
-bool load_fragment(pugi::xml_document& doc, const std::string& fragment) {
-  return !fragment.empty() &&
-         doc.load_buffer(fragment.data(), fragment.size(), pugi::parse_default, pugi::encoding_utf8);
 }
 
 /// Whether the stored fragment `fragment` states the root attribute `name`.
