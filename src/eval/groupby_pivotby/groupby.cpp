@@ -137,7 +137,6 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   // that subsequent equality checks can re-use the same column-walk path.
   std::vector<std::uint32_t> group_repr;               // row index of representative
   std::vector<std::vector<std::uint32_t>> group_rows;  // row indices in each group
-  std::vector<bool> group_is_error;
   std::unordered_map<std::string, std::size_t> group_index;
   group_index.reserve(data_row_count);
 
@@ -145,7 +144,7 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
     if (!include_row[i]) {
       continue;
     }
-    find_or_add_group(*row_fields, data_start_row + i, &group_repr, &group_rows, &group_is_error, &group_index);
+    find_or_add_group(*row_fields, data_start_row + i, &group_repr, &group_rows, &group_index);
   }
 
   if (group_repr.empty()) {
@@ -183,7 +182,7 @@ Value eval_groupby_lazy(const parser::AstNode& call, Arena& arena, const Functio
   }
   const std::vector<const Aggregator*> agg_of_group(group_repr.size(), &agg);
   std::vector<std::size_t> order;
-  order_axis_groups(sort_plan, *row_fields, group_repr, group_rows, group_is_error, agg_rows,
+  order_axis_groups(sort_plan, *row_fields, group_repr, group_rows, agg_rows,
                     /*totals_emitted=*/true, /*totals_offset=*/key_cols, /*hierarchical=*/!flat_table, *values,
                     agg_of_group, arena, registry, ctx, &order);
 

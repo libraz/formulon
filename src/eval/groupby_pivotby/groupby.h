@@ -59,7 +59,7 @@
 //   * Numeric keys compare bit-exact via `==`.
 //   * Blank cells form their own "blank" group.
 //   * Errors in `row_fields` cells become the row's group key (the error
-//     itself); error groups sort after all valid keys.
+//     itself); an error key sorts after the other keys of its column.
 //
 // See `eval/lazy_impls.h` for the shared `LazyImpl` signature. The GROUPBY
 // impl is wired into the central `kLazyDispatch` table in

@@ -657,13 +657,13 @@ std::vector<OuterSortLevel> build_outer_sort_levels(const ArrayValue& keys, cons
   return levels;
 }
 
-// Fills `*order` with the group indices ordered by `plan`; error-keyed
-// groups sink to the bottom. `value_keys[g]` is group g's sort value, read
+// Fills `*order` with the group indices ordered by `plan`; under a
+// key sort an error trails the other keys of its column. `value_keys[g]` is group g's sort value, read
 // only for a value sort. A value sort orders `outer_levels` first, outermost
 // first, so each prefix group stays contiguous and ranks by its aggregate.
 void order_groups(const GroupSort& plan, const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
-                  const std::vector<bool>& is_error, const std::vector<Value>& value_keys,
-                  const std::vector<OuterSortLevel>& outer_levels, std::vector<std::size_t>* order) {
+                  const std::vector<Value>& value_keys, const std::vector<OuterSortLevel>& outer_levels,
+                  std::vector<std::size_t>* order) {
   // Collation keys are computed once per representative cell rather than on
   // every comparison.
   const auto key_cell = [&](std::size_t g, std::uint32_t c) -> const Value& {
@@ -690,22 +690,25 @@ void order_groups(const GroupSort& plan, const ArrayValue& keys, const std::vect
     return dynamic_array::cmp_value_keyed(key_cell(a, c), key_cell(b, c), &key_text[a * keys.cols + c],
                                           &key_text[b * keys.cols + c]);
   };
+  // Nonzero when exactly one of the two cells is an error, which goes last whatever the direction.
+  const auto cmp_key_error = [&](std::size_t a, std::size_t b, std::uint32_t c) {
+    return static_cast<int>(key_cell(a, c).is_error()) - static_cast<int>(key_cell(b, c).is_error());
+  };
   // First differing key column's order; `directional` applies each column's descending flag.
   const auto cmp_keys = [&](std::size_t a, std::size_t b, bool directional) {
     for (const std::uint32_t c : plan.key_order) {
       const int r = cmp_key_cell(a, b, c);
       if (r != 0) {
+        const int errors = cmp_key_error(a, b, c);
+        if (errors != 0) {
+          return errors;
+        }
         return directional && plan.key_descending[c] ? -r : r;
       }
     }
     return 0;
   };
   const auto group_less = [&](std::size_t a, std::size_t b) {
-    // Error-keyed groups always go last regardless of direction, matching
-    // Mac Excel's "errors trail" surface for the dynamic-array sort family.
-    if (is_error[a] != is_error[b]) {
-      return !is_error[a];
-    }
     if (plan.value_col != 0U) {
       for (std::size_t level = 0; level < outer_levels.size(); ++level) {
         const OuterSortLevel& outer = outer_levels[level];
@@ -740,7 +743,7 @@ void order_groups(const GroupSort& plan, const ArrayValue& keys, const std::vect
 }  // namespace
 
 void order_axis_groups(const GroupSort& plan, const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
-                       const std::vector<std::vector<std::uint32_t>>& members, const std::vector<bool>& is_error,
+                       const std::vector<std::vector<std::uint32_t>>& members,
                        const std::vector<std::vector<Value>>& totals, bool totals_emitted, std::uint32_t totals_offset,
                        bool hierarchical, const ArrayValue& values, const std::vector<const Aggregator*>& agg_of_group,
                        Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
@@ -763,7 +766,7 @@ void order_axis_groups(const GroupSort& plan, const ArrayValue& keys, const std:
       value_keys.push_back(aggregate_group(*agg_of_group[g], values, v, members[g], arena, registry, ctx));
     }
   }
-  order_groups(plan, keys, repr, is_error, value_keys, outer_levels, out_order);
+  order_groups(plan, keys, repr, value_keys, outer_levels, out_order);
 }
 
 int resolve_auto_field_headers(int field_headers, const ArrayValue& values) {
@@ -871,22 +874,11 @@ std::string normalized_group_key(const ArrayValue& keys, std::uint32_t row) {
   return out;
 }
 
-// True iff any column of the row's key is an Error value.
-bool row_key_is_error(const ArrayValue& keys, std::uint32_t row) {
-  for (std::uint32_t c = 0; c < keys.cols; ++c) {
-    const Value& v = keys.cells[static_cast<std::size_t>(row) * keys.cols + c];
-    if (v.is_error()) {
-      return true;
-    }
-  }
-  return false;
-}
-
 }  // namespace
 
 std::size_t find_or_add_group(const ArrayValue& keys, std::uint32_t row,
                               std::vector<std::uint32_t>* representative_rows,
-                              std::vector<std::vector<std::uint32_t>>* member_rows, std::vector<bool>* is_error_group,
+                              std::vector<std::vector<std::uint32_t>>* member_rows,
                               std::unordered_map<std::string, std::size_t>* index) {
   const std::size_t group = representative_rows->size();
   const auto [it, inserted] = index->try_emplace(normalized_group_key(keys, row), group);
@@ -896,7 +888,6 @@ std::size_t find_or_add_group(const ArrayValue& keys, std::uint32_t row,
   }
   representative_rows->push_back(row);
   member_rows->push_back(std::vector<std::uint32_t>{row});
-  is_error_group->push_back(row_key_is_error(keys, row));
   return group;
 }
 

@@ -258,7 +258,7 @@ bool plan_group_sort(const std::vector<int>& spec, std::uint32_t key_cols, std::
 /// (`agg_of_group`). `hierarchical` ranks each key prefix first (see
 /// `build_outer_sort_levels`); a flat table compares its keys directly.
 void order_axis_groups(const GroupSort& plan, const ArrayValue& keys, const std::vector<std::uint32_t>& repr,
-                       const std::vector<std::vector<std::uint32_t>>& members, const std::vector<bool>& is_error,
+                       const std::vector<std::vector<std::uint32_t>>& members,
                        const std::vector<std::vector<Value>>& totals, bool totals_emitted, std::uint32_t totals_offset,
                        bool hierarchical, const ArrayValue& values, const std::vector<const Aggregator*>& agg_of_group,
                        Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
@@ -286,13 +286,13 @@ bool read_layout_and_mask(const FilterArg& filter, int field_headers, std::uint3
 std::vector<std::uint32_t> collect_included_rows(const std::vector<bool>& include_row, std::uint32_t data_start_row);
 
 /// Maps `row`'s group key to its group index, appending a new group (its
-/// representative row, member list and error flag) on first occurrence so
+/// representative row and member list) on first occurrence so
 /// groups keep first-occurrence order. The key is the row's canonical key
 /// (text cells at dynamic collation strength, scalar kinds type-tagged,
-/// never-equal values row-unique); error-keyed groups sort to the bottom.
+/// never-equal values row-unique).
 std::size_t find_or_add_group(const ArrayValue& keys, std::uint32_t row,
                               std::vector<std::uint32_t>* representative_rows,
-                              std::vector<std::vector<std::uint32_t>>* member_rows, std::vector<bool>* is_error_group,
+                              std::vector<std::vector<std::uint32_t>>* member_rows,
                               std::unordered_map<std::string, std::size_t>* index);
 
 /// Aggregates each value column over the given row indices; an empty row set

@@ -2025,6 +2025,46 @@ TEST(GroupBy, AFilterAsLongAsTheInputCoversTheHeaderRow) {
   }
 }
 
+// An error in an inner key column trails the other keys under its own outer key only.
+TEST(GroupBy, ErrorInTheSecondKeySortsWithinTheFirstKey) {
+  for (const char* depth : {"0", "1"}) {
+    const std::string formula =
+        std::string("=GROUPBY({\"a\",\"x\";\"b\",\"x\";\"a\",#N/A},{1;2;3},SUM,0,") + depth + ")";
+    const Value v = EvalSrc(formula);
+    ASSERT_TRUE(v.is_array()) << formula;
+    ASSERT_GE(v.as_array_rows(), 3U);
+    EXPECT_EQ(Cell(v, 0, 0).as_text(), "a");
+    EXPECT_EQ(Cell(v, 0, 1).as_text(), "x");
+    EXPECT_EQ(Cell(v, 1, 0).as_text(), "a");
+    ASSERT_TRUE(Cell(v, 1, 1).is_error());
+    EXPECT_EQ(Cell(v, 1, 1).as_error(), ErrorCode::NA);
+    EXPECT_EQ(Cell(v, 1, 2).as_number(), 3.0);
+    EXPECT_EQ(Cell(v, 2, 0).as_text(), "b");
+  }
+}
+
+// A sort by the aggregate ranks a group with an error key by its value, within its outer key.
+TEST(GroupBy, ValueSortRanksAnErrorKeyByItsValue) {
+  constexpr const char* kKeys = "{\"x\",\"a\";\"x\",#N/A;\"y\",\"b\";\"y\",\"c\"}";
+  const Value down = EvalSrc(std::string("=GROUPBY(") + kKeys + ",{1;5;2;3},SUM,0,0,-3)");
+  const Value up = EvalSrc(std::string("=GROUPBY(") + kKeys + ",{5;1;2;3},SUM,0,0,3)");
+  const struct {
+    const Value& v;
+    std::uint32_t first_row;
+    double values[4];
+  } cases[] = {{down, 0U, {5.0, 1.0, 3.0, 2.0}}, {up, 2U, {2.0, 3.0, 1.0, 5.0}}};
+  for (const auto& c : cases) {
+    ASSERT_TRUE(c.v.is_array());
+    ASSERT_EQ(c.v.as_array_rows(), 4U);
+    for (std::uint32_t r = 0; r < 4U; ++r) {
+      EXPECT_EQ(Cell(c.v, r, 2).as_number(), c.values[r]) << r;
+    }
+    ASSERT_TRUE(Cell(c.v, c.first_row, 1).is_error());
+    EXPECT_EQ(Cell(c.v, c.first_row, 1).as_error(), ErrorCode::NA);
+    EXPECT_EQ(Cell(c.v, c.first_row + 1U, 1).as_text(), "a");
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

@@ -49,10 +49,8 @@ struct PivotArgs {
 struct PivotGroups {
   std::vector<std::uint32_t> row_repr;
   std::vector<std::vector<std::uint32_t>> row_members;  // rows in each row-group
-  std::vector<bool> row_is_error;
   std::vector<std::uint32_t> col_repr;
   std::vector<std::vector<std::uint32_t>> col_members;  // rows in each col-group
-  std::vector<bool> col_is_error;
   // Per-row tags so we can later compute (row_g, col_g) intersections by
   // walking the data rows once.
   std::vector<std::size_t> row_tag;
@@ -185,8 +183,8 @@ bool build_pivotby_groups(const PivotArgs& a, PivotGroups& g) {
       continue;
     }
     const std::uint32_t row = data_start_row + i;
-    g.row_tag[i] = find_or_add_group(*a.row_fields, row, &g.row_repr, &g.row_members, &g.row_is_error, &row_index);
-    g.col_tag[i] = find_or_add_group(*a.col_fields, row, &g.col_repr, &g.col_members, &g.col_is_error, &col_index);
+    g.row_tag[i] = find_or_add_group(*a.row_fields, row, &g.row_repr, &g.row_members, &row_index);
+    g.col_tag[i] = find_or_add_group(*a.col_fields, row, &g.col_repr, &g.col_members, &col_index);
   }
 
   return !(g.row_repr.empty() || g.col_repr.empty());
@@ -235,10 +233,8 @@ struct PivotCalc {
         col_total_depth(a.col_total_depth),
         row_repr(g.row_repr),
         row_members(g.row_members),
-        row_is_error(g.row_is_error),
         col_repr(g.col_repr),
         col_members(g.col_members),
-        col_is_error(g.col_is_error),
         row_tag(g.row_tag),
         col_tag(g.col_tag),
         arena(arena_in),
@@ -280,10 +276,8 @@ struct PivotCalc {
   const int col_total_depth;
   const std::vector<std::uint32_t>& row_repr;
   const std::vector<std::vector<std::uint32_t>>& row_members;
-  const std::vector<bool>& row_is_error;
   const std::vector<std::uint32_t>& col_repr;
   const std::vector<std::vector<std::uint32_t>>& col_members;
-  const std::vector<bool>& col_is_error;
   const std::vector<std::size_t>& row_tag;
   const std::vector<std::size_t>& col_tag;
   Arena& arena;
@@ -523,10 +517,10 @@ bool PivotCalc::order_axes(const GroupSort& row_plan, const GroupSort& col_plan)
       return false;
     }
   }
-  order_axis_groups(row_plan, *row_fields, row_repr, row_members, row_is_error, row_totals, emit_row_totals_col,
+  order_axis_groups(row_plan, *row_fields, row_repr, row_members, row_totals, emit_row_totals_col,
                     /*totals_offset=*/0U, /*hierarchical=*/true, *values, row_axis_agg, arena, registry, ctx,
                     &row_order);
-  order_axis_groups(col_plan, *col_fields, col_repr, col_members, col_is_error, col_totals, emit_col_totals_row,
+  order_axis_groups(col_plan, *col_fields, col_repr, col_members, col_totals, emit_col_totals_row,
                     /*totals_offset=*/0U, /*hierarchical=*/true, *values, col_axis_agg, arena, registry, ctx,
                     &col_order);
 
