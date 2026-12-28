@@ -1,5 +1,6 @@
 #include "eval/formula_entry.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -21,6 +22,7 @@
 #include "sheet.h"
 #include "sheet_name.h"
 #include "utils/arena.h"
+#include "utils/double_parse.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
 #include "utils/strings.h"
@@ -329,7 +331,7 @@ const AstNode* call_taking(const AstNode& node, const AstNode* arg) {
 
 // AST of formula body `src` (no leading '=') as entry accepts it, or nullptr
 // with `*failure` set in `src`'s coordinates: the parse diagnostic, a
-// qualified built-in, and with `refusals` a non-reference argument to a
+// qualified built-in, and with `refusals` a number past Excel's entry range (`1E+308`), a non-reference argument to a
 // reference-only parameter (`SUBTOTAL(9,)`), an argument count the callee
 // does not take (`ROWS()`), a newer error literal (`#CALC!`), a typed
 // `ANCHORARRAY` call, an Excel 4.0 macro call (`GOTO(A1)`, `ABS?(1)`), a `:` endpoint that cannot be a reference
@@ -360,11 +362,33 @@ const AstNode* find_name_bound_twice(const AstNode& node) {
   return hit;
 }
 
+// The first number under `node`, `node` included, whose leading digit lies above the decimal exponent Excel accepts
+// on entry (9.99999999999999E+307 is the largest literal it takes); nullptr when there is none.
+const AstNode* find_number_past_entry_range(const AstNode& node) {
+  static const double kSmallestPast = [] {
+    double floor = 0.0;
+    parse_excel_decimal("1E308", &floor);
+    return floor;
+  }();
+  if (node.kind() == parser::NodeKind::Literal && node.as_literal().is_number() &&
+      std::fabs(node.as_literal().as_number()) >= kSmallestPast) {
+    return &node;
+  }
+  const AstNode* hit = nullptr;
+  parser::any_child_node(node, [&](const AstNode& child) {
+    hit = find_number_past_entry_range(child);
+    return hit != nullptr;
+  });
+  return hit;
+}
+
 // `root`, entry-parsed from `src`, or nullptr with `*failure` set when a refusal of `diagnose_entry` applies.
 const AstNode* refuse_entry(const AstNode& root, std::string_view src, ParseFailure* failure) {
   ParseErrorCode code = ParseErrorCode::EntryReferenceRequired;
   const AstNode* call = nullptr;
-  if ((call = find_qualified_builtin_call(root)) != nullptr) {
+  if ((call = find_number_past_entry_range(root)) != nullptr) {
+    code = ParseErrorCode::LexerInvalidNumberLiteral;
+  } else if ((call = find_qualified_builtin_call(root)) != nullptr) {
     code = ParseErrorCode::EntryQualifiedBuiltin;
   } else if (const AstNode* arg = find_non_reference_argument(root); arg != nullptr) {
     call = call_taking(root, arg);

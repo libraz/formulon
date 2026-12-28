@@ -6,6 +6,7 @@
 // live in `tokenizer.cpp`, the per-codepoint cursor in `tokenizer_cursor.h`.
 //
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -184,9 +185,12 @@ void Tokenizer::scan_number() {
     numeric_lex = invariant;
   }
   double value = 0.0;
-  // A nonzero literal whose leading digit lies outside Excel's range is a
-  // syntax error, so a literal never overflows.
-  if (!parse_excel_literal(numeric_lex, &value)) {
+  // A nonzero literal whose leading digit lies below Excel's range, or whose
+  // value overflows, is a syntax error. A finite literal above the range
+  // reads: stored text spells every finite number a formula holds, and entry
+  // refuses those itself.
+  if (!parse_excel_literal(numeric_lex, &value) &&
+      !(parse_excel_decimal(numeric_lex, &value) && std::isfinite(value) && std::fabs(value) >= 1.0)) {
     emit(TokenKind::Invalid, start);
     record_error(LexerErrorCode::InvalidNumberLiteral, start);
     return;

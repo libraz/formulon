@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "excel_locale.h"
@@ -148,9 +149,25 @@ void ExpectLiteralValue(const std::string& lex, double expected) {
 
 }  // namespace
 
-TEST(TokenizerNumberLiterals, LeadingDigitAboveRangeIsInvalid) {
-  for (const char* lex : {"1E309", "1E400", "1E308", "0.1E309", "1.79769313486231E308"}) {
+TEST(TokenizerNumberLiterals, OverflowingLiteralIsInvalid) {
+  for (const char* lex : {"1E309", "1E400", "0.2E309"}) {
     ExpectLiteralRejected(lex);
+  }
+}
+
+// Stored text spells every finite number a formula holds, so a finite literal
+// past the range Excel takes on entry still reads; entry refuses it.
+TEST(TokenizerNumberLiterals, FiniteLiteralAboveEntryRangeReads) {
+  for (const auto& [lex, expected] : {std::pair<const char*, double>{"1E308", 1e308},
+                                      {"0.1E309", 1e308},
+                                      {"1.5E+308", 1.5e308},
+                                      {"1.79769313486231E308", 1.79769313486231e308}}) {
+    Tokenizer tz(lex);
+    const auto& v = tz.tokens();
+    ASSERT_EQ(v.size(), 2u) << lex;
+    EXPECT_EQ(v[0].kind, TokenKind::Number) << lex;
+    EXPECT_TRUE(tz.errors().empty()) << lex;
+    EXPECT_DOUBLE_EQ(v[0].number, expected) << lex;
   }
 }
 

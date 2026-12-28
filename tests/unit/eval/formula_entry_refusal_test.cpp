@@ -346,5 +346,50 @@ TEST(EntryRefusalLet, AFileKeepsANameBoundTwice) {
   EXPECT_NE(sheet.find("_xlfn.LET(_xlpm.x,1,_xlpm.x,2,_xlpm.x)"), std::string::npos) << sheet;
 }
 
+// Mac Excel 16.118 takes 9.99999999999999E+307 on entry and refuses 1.79769313486232E+308; a literal past that
+// exponent is refused at entry, located at the literal, in a cell and outside one, array constants included.
+TEST(EntryRefusalNumber, ALiteralPastTheEntryRangeIsRefused) {
+  Workbook wb = EntryBook();
+  eval::EnteredSpellings spellings;
+  for (const char* typed : {"=1E+308", "=-1.5E+308", "=(1.5E+308)", "={1,1.5E+308}", "=1+1E+308"}) {
+    std::string stored;
+    parser::ParseFailure failure;
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, typed, &stored, &failure), eval::EntryResult::kRefused)
+        << typed;
+    EXPECT_EQ(failure.code, parser::ParseErrorCode::LexerInvalidNumberLiteral) << typed;
+  }
+  std::string stored;
+  parser::ParseFailure failure;
+  ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, "=1+1E+308", &stored, &failure),
+            eval::EntryResult::kRefused);
+  EXPECT_EQ(failure.range.start, 3U);
+  EXPECT_EQ(failure.range.end, 9U);
+  EXPECT_EQ(eval::enter_stored_formula(wb, spellings, "=1E+308", &stored, &failure), eval::EntryResult::kRefused);
+  EXPECT_EQ(failure.code, parser::ParseErrorCode::LexerInvalidNumberLiteral);
+  for (const char* typed : {"=9.99999999999999E+307", "=-9.99999999999999E+307"}) {
+    ASSERT_EQ(eval::enter_cell_formula(wb, spellings, 0, 9, 3, typed, &stored, &failure), eval::EntryResult::kStored)
+        << typed << " " << failure.message;
+  }
+}
+
+// A stored formula keeps a finite number past the entry range, as an .xlsb formula holding 1.5E+308 opens in Mac
+// Excel 16.118 with the value 1.5E+308; both signs evaluate to the number.
+TEST(EntryRefusalNumber, AStoredFormulaKeepsAFiniteNumberPastTheEntryRange) {
+  Workbook wb = EntryBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 9, 3, "=(1.5E+308)", Workbook::FormulaSource::kRendered)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 9, 4, "=-(1.5E+308)", Workbook::FormulaSource::kRendered)));
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_cell_formula(0, 9, 5, "=1.79769313486231E+308", Workbook::FormulaSource::kRendered)));
+  auto recalc = wb.recalc(eval::default_registry());
+  ASSERT_TRUE(static_cast<bool>(recalc)) << recalc.error().message;
+  ASSERT_TRUE(wb.sheet(0).resolve_cell_value(9U, 3U).is_number());
+  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(9U, 3U).as_number(), 1.5e308);
+  ASSERT_TRUE(wb.sheet(0).resolve_cell_value(9U, 4U).is_number());
+  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(9U, 4U).as_number(), -1.5e308);
+  ASSERT_TRUE(wb.sheet(0).resolve_cell_value(9U, 5U).is_number());
+  EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(9U, 5U).as_number(), 1.79769313486231e308);
+  EXPECT_EQ(wb.sheet(0).cell_at(9U, 3U)->formula_text, "=(1.5E+308)");
+}
+
 }  // namespace
 }  // namespace formulon
