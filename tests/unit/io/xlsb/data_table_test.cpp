@@ -106,6 +106,33 @@ TEST(XlsbDataTable, WritesTheTableRecordBeforeItsAnchorsValueRecord) {
   EXPECT_EQ(tables, 1U);
 }
 
+// A table whose range starts in the first row and column, which an .xlsx can state, reads back from the .xlsb save.
+TEST(XlsbDataTable, TableAtTheSheetCornerSurvivesAWriteReadCycle) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  for (std::uint32_t row = 0; row < 3U; ++row) {
+    for (std::uint32_t col = 0; col < 2U; ++col) {
+      EXPECT_TRUE(wb.set_cell_value(0, row, col, Value::number(1.0)));
+    }
+  }
+  DataTable table;
+  table.ref = MergeRange{0, 0, 2, 1};
+  table.r1.present = true;
+  table.r1.row = 0;
+  table.r1.col = 2;
+  wb.sheet(0).mutable_data_tables().push_back(table);
+  auto bytes = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  auto read = read_xlsb(SpanOf(bytes.value()));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  const Sheet& back = read.value().workbook.sheet(0);
+  ASSERT_EQ(back.data_tables().size(), 1U);
+  EXPECT_EQ(back.data_tables()[0].ref, table.ref);
+  EXPECT_TRUE(back.data_tables()[0].r1.present);
+  EXPECT_EQ(back.data_tables()[0].r1.row, 0U);
+  EXPECT_EQ(back.data_tables()[0].r1.col, 2U);
+}
+
 TEST(XlsbDataTable, SurvivesAWriteReadCycle) {
   Workbook wb = BuildMultiplicationTable();
   auto bytes = write_xlsb(wb);
@@ -322,8 +349,8 @@ TEST(XlsbDataTable, ATableRecordThatDoesNotDecodeIsCountedAsSkipped) {
   rts::AppendU32(row, 0);
   rts::AppendRecord(body, 0, row);  // BrtRowHdr
   std::vector<std::uint8_t> table;
-  // A1:A2 starts on row 1, which leaves no room for the input values.
-  for (const std::uint32_t v : {0U, 1U, 0U, 0U, 0U, 1U, 0xFFFFFFFFU, 0xFFFFFFFFU}) {
+  // A range whose last row is above its first.
+  for (const std::uint32_t v : {2U, 1U, 1U, 1U, 0U, 1U, 0xFFFFFFFFU, 0xFFFFFFFFU}) {
     rts::AppendU32(table, v);
   }
   rts::AppendU8(table, 0);

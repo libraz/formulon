@@ -97,8 +97,9 @@ bool DecodeDataTableRecord(ByteSpan p, DataTable* out) {
   if (!flags) {
     return false;
   }
+  // A table in the first row or column, which an .xlsx can state, is kept as read; it does not evaluate.
   const MergeRange ref = rfx.value();
-  if (ref.last_row < ref.first_row || ref.last_col < ref.first_col || ref.first_row == 0U || ref.first_col == 0U ||
+  if (ref.last_row < ref.first_row || ref.last_col < ref.first_col ||
       !Sheet::coord_in_grid(ref.last_row, ref.last_col)) {
     return false;
   }
