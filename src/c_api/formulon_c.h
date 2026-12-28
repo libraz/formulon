@@ -7243,8 +7243,9 @@ typedef struct {
   uint32_t struct_size;
   /** 1 when the XML states `orientation`; 0 means no orientation is stated. */
   int32_t has_orientation;
-  /** The page orientation, an `fm_page_orientation_t`; meaningful only when `has_orientation` is 1, otherwise the sheet
-   *  prints portrait, as does the file value `default`. A chartsheet with no `<pageSetup>` reads landscape. */
+  /** The page orientation the sheet prints on, an `fm_page_orientation_t`. When `has_orientation` is 0 it is the
+   *  default: landscape for a chartsheet with no `<pageSetup>`, portrait otherwise. The file value `default` reads
+   *  portrait. */
   int32_t orientation;
   /** 1 when the XML states `paper_size`; 0 means it reads a default. */
   int32_t has_paper_size;
@@ -7282,8 +7283,8 @@ typedef struct {
  */
 typedef struct {
   uint32_t struct_size;
-  /** Operation on `orientation`: keep leaves it, set writes it, clear removes the attribute and the sheet prints
-   * portrait. */
+  /** Operation on `orientation`: keep leaves it, set writes it, clear removes the attribute; the sheet then prints
+   * portrait, or landscape if it is a chartsheet left with no `<pageSetup>`. */
   fm_patch_op_t orientation_op;
   /** The page orientation to set, an `fm_page_orientation_t`; read when `orientation_op` is set. */
   int32_t orientation;

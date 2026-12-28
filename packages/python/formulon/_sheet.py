@@ -6336,7 +6336,7 @@ class Sheet(_NoCopy):
         without disturbing anything else ``<sheetPr>`` carries; ``False``
         removes the attribute.
         ``orientation=None`` removes the stated orientation; the sheet then
-        prints portrait.
+        prints portrait, or landscape if it is a chartsheet left with no ``<pageSetup>``.
         The ``*_stated`` arguments are accepted so a record read by :meth:`get_page_setup` goes back whole;
         ``x_stated=False`` beside an argument ``x`` at the value the record now reads leaves ``x`` unstated. A ``*_stated`` argument given as ``None`` is ignored.
 

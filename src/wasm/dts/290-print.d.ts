@@ -105,16 +105,16 @@ export const PaperSize: Readonly<{
   A6: 70;
 }>;
 
-/** Argument of `Sheet.updatePageSetup`. `orientation: null` removes the attribute; the other keys have no
- *  cleared form. */
+/** Argument of `Sheet.updatePageSetup`. `orientation: null` removes the attribute; the sheet then prints portrait,
+ *  or landscape if it is a chartsheet left with no `<pageSetup>`. The other keys have no cleared form. */
 export type PageSetupPatch = Patch<PageSetupInput, 'orientation'>;
 
 /** Result of `Sheet.getPageSetup`. Every value carries the setting
  * in force; the `*Stated` flags say whether the XML declares it, which is
  * the only way to tell `scale="100"` from an absent attribute. */
 export interface PageSetup {
-  /** The page orientation (portrait or landscape); `null` when the sheet states none (Excel prints portrait, or
-   *  landscape for a chartsheet with no `<pageSetup>`). */
+  /** The stated page orientation; `null` when the file states none. Such a sheet prints portrait, except a
+   *  chartsheet with no `<pageSetup>`, which prints landscape. */
   readonly orientation: PageOrientation | null;
   /** The OOXML paperSize code, 1 (Letter) when the attribute is absent; an open set, so unknown codes round-trip. A
    *  worksheet with no `<pageSetup>` reads 1 but prints on its locale's paper, which `Pagination.paper` reports; a
