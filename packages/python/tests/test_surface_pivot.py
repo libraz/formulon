@@ -991,7 +991,9 @@ class PivotMutatorTableTests(unittest.TestCase):
                 clear_date_group_setup,
                 lambda f: f.wb.sheet(0).pivot(f.pivot).set_field_date_group(f.date, None),
                 None,
-                grid_is(["行ラベル|Sum of Amount", "45292|10", "45323|30", "45658|5", "45689|7", "総計|52"]),
+                grid_is(
+                    ["行ラベル|Sum of Amount", "2024/1/1|10", "2024/2/1|30", "2025/1/1|5", "2025/2/1|7", "総計|52"]
+                ),
             ),
             "Pivot.set_field_numeric_group": (
                 lambda f: f.wb.sheet(0).pivot(f.pivot).set_row_field_order([f.amount]),

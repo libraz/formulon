@@ -103,7 +103,7 @@ const TWO_LEVEL_GRID = [
   'Pear|7',
   '総計|52',
 ];
-const DATE_SERIAL_GRID = ['行ラベル|Sum of Amount', '45292|10', '45323|30', '45658|5', '45689|7', '総計|52'];
+const DATE_GRID = ['行ラベル|Sum of Amount', '2024/1/1|10', '2024/2/1|30', '2025/1/1|5', '2025/2/1|7', '総計|52'];
 const wrongKind = (err) => err instanceof TypeError || err instanceof RangeError;
 const negative = (err) => err?.name === 'FormulonError' && err.code === 2;
 const addNet = (b) => b.wb.pivotCache(b.cacheId).addCalculatedField('Net', 'Amount*2');
@@ -786,7 +786,7 @@ const PIVOT_MUTATORS = [
         b.wb.sheet(0).pivot(b.pivot).setFieldDateGroup(b.date, { periods: 64, calendar: 0 });
       },
       act: (b) => b.wb.sheet(0).pivot(b.pivot).setFieldDateGroup(b.date, null),
-      expect: (b) => assert.deepEqual(pivotGrid(b.wb), DATE_SERIAL_GRID),
+      expect: (b) => assert.deepEqual(pivotGrid(b.wb), DATE_GRID),
     },
   ],
   [
