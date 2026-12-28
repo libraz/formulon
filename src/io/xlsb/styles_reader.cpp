@@ -40,6 +40,7 @@
 #include "io/xlsb/styles_reader.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -390,20 +391,29 @@ Expected<void, Error> DecodeStyle(ByteSpan payload, StylesTable& table) {
   return Expected<void, Error>::Ok();
 }
 
+/// Bytes in a `BrtXF` payload: five u16 indices, two u8 fields, then the two u16 bit fields.
+constexpr std::size_t kXfRecordSize = 16U;
+
 Expected<void, Error> DecodeXf(ByteSpan payload, XfTarget target, StylesTable& table) {
-  ByteSpan p = payload;
   // 8 x u16: [ixfeParent, numFmtId, fontId, fillId, borderId,
   // trot|indent, flags, xfGrbitAtr]. Field positions are in
   // `io/xlsb/xf_flags.h`, shared with the writer.
-  ASSIGN_OR_RETURN(auto parent, read_u16(p));
-  ASSIGN_OR_RETURN(auto num_fmt_id, read_u16(p));
-  ASSIGN_OR_RETURN(auto font_id, read_u16(p));
-  ASSIGN_OR_RETURN(auto fill_id, read_u16(p));
-  ASSIGN_OR_RETURN(auto border_id, read_u16(p));
-  ASSIGN_OR_RETURN(auto text_rotation, read_u8(p));
-  ASSIGN_OR_RETURN(auto indent, read_u8(p));
-  ASSIGN_OR_RETURN(const std::uint16_t flags, read_u16(p));
-  ASSIGN_OR_RETURN(const std::uint16_t apply, read_u16(p));
+  if (payload.size < kXfRecordSize) {
+    // The error a field-by-field read gives: the first field the record cuts is a u8 only at bytes 10 and 11.
+    const bool cuts_u8 = payload.size == 10U || payload.size == 11U;
+    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated,
+                      cuts_u8 ? "xlsb u8 read out of range" : "xlsb u16 read out of range", "context=xlsb.record");
+  }
+  const std::uint8_t* p = payload.data;
+  const std::uint16_t parent = load_u16(p);
+  const std::uint16_t num_fmt_id = load_u16(p + 2);
+  const std::uint16_t font_id = load_u16(p + 4);
+  const std::uint16_t fill_id = load_u16(p + 6);
+  const std::uint16_t border_id = load_u16(p + 8);
+  const std::uint8_t text_rotation = p[10];
+  const std::uint8_t indent = p[11];
+  const std::uint16_t flags = load_u16(p + 12);
+  const std::uint16_t apply = load_u16(p + 14);
   CellXf xf;
   xf.num_fmt_id = num_fmt_id;
   xf.font_index = font_id;

@@ -2,6 +2,8 @@
 // 0xFFFF as the parent of a style xf; a BrtDXF property stores its size as a
 // u16. A value those fields cannot hold refuses the save rather than being
 // written as a different index or a truncated record.
+// On load, a BrtXF shorter than its sixteen bytes refuses with the error of
+// the first field it cuts.
 
 #include <cstddef>
 #include <cstdint>
@@ -10,6 +12,9 @@
 
 #include "cf/cf_types.h"
 #include "gtest/gtest.h"
+#include "io/xlsb/record.h"
+#include "io/xlsb/record_writer.h"
+#include "io/xlsb/styles_reader.h"
 #include "io/xlsb/styles_writer.h"
 #include "io/xlsb/writer.h"
 #include "sheet.h"
@@ -37,6 +42,28 @@ StylesTable TableWithDxfFontName(std::size_t length) {
   dxf.font.name = std::string(length, 'F');
   table.dxfs.push_back(dxf);
   return table;
+}
+
+// A written part whose last BrtXF keeps only its first `size` payload bytes.
+std::vector<std::uint8_t> PartWithShortXf(std::size_t size) {
+  const std::vector<std::uint8_t> bytes = write_styles_bin(TableWithCellXf(CellXf{})).value();
+  const std::vector<FramedRecord> records = split_records(bytes);
+  std::size_t last_xf = records.size();
+  for (std::size_t i = 0; i < records.size(); ++i) {
+    if (records[i].type == static_cast<std::uint16_t>(XlsbRecordType::BrtXF)) {
+      last_xf = i;
+    }
+  }
+  EXPECT_LT(last_xf, records.size());
+  std::vector<std::uint8_t> out;
+  for (std::size_t i = 0; i < records.size(); ++i) {
+    if (i == last_xf) {
+      emit_record(out, records[i].type, ByteSpan{records[i].payload.data, size});
+    } else {
+      append_record(out, bytes, records[i]);
+    }
+  }
+  return out;
 }
 
 TEST(XlsbStylesFieldLimit, ParentBelowTheSentinelIsWritten) {
@@ -101,6 +128,24 @@ TEST(XlsbStylesFieldLimit, WorkbookSaveRefusesADxfPropertyPastTheSize) {
   ASSERT_FALSE(static_cast<bool>(saved));
   EXPECT_EQ(saved.error().code, FormulonErrorCode::kIoFeatureNotWritable);
   EXPECT_NE(saved.error().context.find("kind=dxf_text"), std::string::npos) << saved.error().context;
+}
+
+TEST(XlsbStylesFieldLimit, ShortXfFailsAtTheFirstFieldItCuts) {
+  for (std::size_t size = 0; size < 16U; ++size) {
+    const std::vector<std::uint8_t> part = PartWithShortXf(size);
+    auto loaded = read_styles_bin(ByteSpan{part.data(), part.size()});
+    ASSERT_FALSE(loaded.has_value()) << size;
+    EXPECT_EQ(loaded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated) << size;
+    const char* expected = size == 10U || size == 11U ? "xlsb u8 read out of range" : "xlsb u16 read out of range";
+    EXPECT_EQ(loaded.error().message, expected) << size;
+  }
+}
+
+TEST(XlsbStylesFieldLimit, FullLengthXfReads) {
+  const std::vector<std::uint8_t> part = PartWithShortXf(16U);
+  auto loaded = read_styles_bin(ByteSpan{part.data(), part.size()});
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  EXPECT_EQ(loaded.value().cell_xfs.size(), 2U);
 }
 
 }  // namespace
