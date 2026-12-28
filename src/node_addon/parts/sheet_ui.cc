@@ -579,16 +579,10 @@ Napi::Value Workbook::UpdateValidation(const Napi::CallbackInfo& info) {
   patch.type_op = PatchI32(reader, in, "type", &patch.type);
   patch.op_op = PatchI32(reader, in, "operator", &patch.op);
   patch.error_style_op = PatchI32(reader, in, "errorStyle", &patch.error_style);
-  const auto tristate = [&](const char* key, int32_t* out) {
-    int32_t flag = 0;
-    const fm_patch_op_t op = PatchBool(reader, in, key, &flag);
-    *out = TristateOf(flag != 0);
-    return op;
-  };
-  patch.allow_blank_op = tristate("allowBlank", &patch.allow_blank);
-  patch.show_input_message_op = tristate("showInputMessage", &patch.show_input_message);
-  patch.show_error_message_op = tristate("showErrorMessage", &patch.show_error_message);
-  patch.show_in_cell_dropdown_op = tristate("showInCellDropdown", &patch.show_in_cell_dropdown);
+  patch.allow_blank_op = PatchBool(reader, in, "allowBlank", &patch.allow_blank);
+  patch.show_input_message_op = PatchBool(reader, in, "showInputMessage", &patch.show_input_message);
+  patch.show_error_message_op = PatchBool(reader, in, "showErrorMessage", &patch.show_error_message);
+  patch.show_in_cell_dropdown_op = PatchBool(reader, in, "showInCellDropdown", &patch.show_in_cell_dropdown);
   patch.formula1_op = PatchString(reader, in, "formula1", true, &text[0], &patch.formula1);
   patch.formula2_op = PatchString(reader, in, "formula2", true, &text[1], &patch.formula2);
   patch.error_title_op = PatchString(reader, in, "errorTitle", true, &text[2], &patch.error_title);

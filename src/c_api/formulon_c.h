@@ -4326,8 +4326,8 @@ FM_API fm_status_t fm_sheet_add_validation(fm_workbook_t* wb, size_t sheet_index
  *        (Patches, above).
  *
  * Each field of `fm_data_validation_t` but `id` has its `<field>_op`, with the
- * domains `fm_sheet_add_validation` checks. A `SET` string follows the add
- * path's input rule.
+ * domains `fm_sheet_add_validation` checks; the four flags are `0` or `1`. A
+ * `SET` string follows the add path's input rule.
  */
 typedef struct {
   uint32_t struct_size;
@@ -4351,20 +4351,20 @@ typedef struct {
   int32_t error_style;
   /** The operation applied to `allow_blank`: keep it, set it; it cannot be cleared. */
   fm_patch_op_t allow_blank_op;
-  /** Tristate: whether a blank cell passes the rule. */
-  int32_t allow_blank; /* fm_tristate_t */
+  /** Whether a blank cell passes the rule, `0` or `1`. */
+  int32_t allow_blank;
   /** The operation applied to `show_input_message`: keep it, set it; it cannot be cleared. */
   fm_patch_op_t show_input_message_op;
-  /** Tristate: whether the prompt shows when the cell is selected. */
-  int32_t show_input_message; /* fm_tristate_t */
+  /** Whether the prompt shows when the cell is selected, `0` or `1`. */
+  int32_t show_input_message;
   /** The operation applied to `show_error_message`: keep it, set it; it cannot be cleared. */
   fm_patch_op_t show_error_message_op;
-  /** Tristate: whether the error alert shows on an invalid entry. */
-  int32_t show_error_message; /* fm_tristate_t */
+  /** Whether the error alert shows on an invalid entry, `0` or `1`. */
+  int32_t show_error_message;
   /** The operation applied to `show_in_cell_dropdown`: keep it, set it; it cannot be cleared. */
   fm_patch_op_t show_in_cell_dropdown_op;
-  /** Tristate: whether the in-cell dropdown arrow is shown. */
-  int32_t show_in_cell_dropdown; /* fm_tristate_t */
+  /** Whether the in-cell dropdown arrow is shown, `0` or `1`. */
+  int32_t show_in_cell_dropdown;
   /** The operation applied to `formula1`: keep it, set it, or clear it. */
   fm_patch_op_t formula1_op;
   /** The new first formula or value, with or without a leading `=`. */
@@ -4402,8 +4402,8 @@ typedef struct {
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field
  *           that cannot be cleared, `SET` carries an empty `formula1` / `formula2`
  *           (context `field=<name>`), a `SET` enumeration is outside
- *           its domain, or a `SET` `ranges` is empty or holds an inverted or out-of-grid
- *           rectangle;
+ *           its domain, a `SET` flag is not 0 or 1, or a `SET` `ranges` is empty or holds
+ *           an inverted or out-of-grid rectangle;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when a `SET` `ranges` is past the
  *           per-call range cap of 16,384 (context `part=ranges requested=<n> limit=16384`);
  *         `FM_STATUS_NOT_FOUND` (6) when no rule has `id`;

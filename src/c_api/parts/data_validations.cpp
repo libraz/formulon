@@ -17,6 +17,7 @@
 #include "workbook.h"
 
 using formulon::c_api::parts::c_str_or_null;
+using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
@@ -287,15 +288,28 @@ fm_status_t check_validation_patch(const fm_workbook_t* wb, const fm_data_valida
       {p.type_op, p.type, 7, "type", 0},
       {p.op_op, p.op, FM_COMPARISON_OPERATOR_GREATER_THAN_OR_EQUAL, "op", 0},
       {p.error_style_op, p.error_style, 2, "error_style", 0},
-      {p.allow_blank_op, p.allow_blank, FM_TRISTATE_TRUE, "allow_blank", FM_TRISTATE_DEFAULT},
-      {p.show_input_message_op, p.show_input_message, FM_TRISTATE_TRUE, "show_input_message", FM_TRISTATE_DEFAULT},
-      {p.show_error_message_op, p.show_error_message, FM_TRISTATE_TRUE, "show_error_message", FM_TRISTATE_DEFAULT},
-      {p.show_in_cell_dropdown_op, p.show_in_cell_dropdown, FM_TRISTATE_TRUE, "show_in_cell_dropdown",
-       FM_TRISTATE_DEFAULT},
   };
   for (const Domain& d : domains) {
     if (d.op == FM_PATCH_OP_SET) {
       if (auto rc = formulon::c_api::parts::check_enum_domain(d.value, d.min, d.max, d.field); rc != 0) {
+        return rc;
+      }
+    }
+  }
+  struct Flag {
+    fm_patch_op_t op;
+    std::int32_t value;
+    const char* field;
+  };
+  const Flag flags[] = {
+      {p.allow_blank_op, p.allow_blank, "allow_blank"},
+      {p.show_input_message_op, p.show_input_message, "show_input_message"},
+      {p.show_error_message_op, p.show_error_message, "show_error_message"},
+      {p.show_in_cell_dropdown_op, p.show_in_cell_dropdown, "show_in_cell_dropdown"},
+  };
+  for (const Flag& f : flags) {
+    if (f.op == FM_PATCH_OP_SET) {
+      if (auto rc = check_flag(f.value, f.field); rc != 0) {
         return rc;
       }
     }
@@ -374,16 +388,16 @@ extern "C" fm_status_t fm_sheet_update_validation(fm_workbook_t* wb, std::size_t
     v.error_style = static_cast<std::uint8_t>(patch->error_style);
   }
   if (patch->allow_blank_op == FM_PATCH_OP_SET) {
-    v.allow_blank = tristate_to_bool(patch->allow_blank);
+    v.allow_blank = patch->allow_blank == 1;
   }
   if (patch->show_input_message_op == FM_PATCH_OP_SET) {
-    v.show_input_message = tristate_to_bool(patch->show_input_message);
+    v.show_input_message = patch->show_input_message == 1;
   }
   if (patch->show_error_message_op == FM_PATCH_OP_SET) {
-    v.show_error_message = tristate_to_bool(patch->show_error_message);
+    v.show_error_message = patch->show_error_message == 1;
   }
   if (patch->show_in_cell_dropdown_op == FM_PATCH_OP_SET) {
-    v.show_dropdown = tristate_to_bool(patch->show_in_cell_dropdown);
+    v.show_dropdown = patch->show_in_cell_dropdown == 1;
   }
   std::string* const slots[] = {&v.formula1,      &v.formula2,     &v.error_title,
                                 &v.error_message, &v.prompt_title, &v.prompt_message};

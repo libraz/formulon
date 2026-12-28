@@ -496,7 +496,7 @@ TEST(FormulonCApiValidation, UpdateMergesOnlyTheSetFields) {
   patch.error_style_op = FM_PATCH_OP_SET;
   patch.error_style = 2;
   patch.allow_blank_op = FM_PATCH_OP_SET;
-  patch.allow_blank = FM_TRISTATE_FALSE;
+  patch.allow_blank = 0;
   ASSERT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), 0) << fm_get_last_error_message();
 
   fm_data_validation_t got = FM_STRUCT_INIT(fm_data_validation_t);
@@ -518,6 +518,61 @@ TEST(FormulonCApiValidation, UpdateMergesOnlyTheSetFields) {
   EXPECT_EQ(got.error_title, nullptr);
   EXPECT_EQ(got.formula2, nullptr);
   EXPECT_STREQ(got.formula1, "=1");
+}
+
+TEST(FormulonCApiValidation, UpdateTakesTheFlagsAsZeroOrOne) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const std::string id = AddRule(wb.handle, fm_cell_rect_t{0, 0, 4, 0}, "1", "3");
+
+  struct FlagField {
+    fm_patch_op_t fm_data_validation_patch_t::*op;
+    int32_t fm_data_validation_patch_t::*value;
+    int32_t fm_data_validation_t::*read;
+    const char* name;
+  };
+  const FlagField fields[] = {
+      {&fm_data_validation_patch_t::allow_blank_op, &fm_data_validation_patch_t::allow_blank,
+       &fm_data_validation_t::allow_blank, "allow_blank"},
+      {&fm_data_validation_patch_t::show_input_message_op, &fm_data_validation_patch_t::show_input_message,
+       &fm_data_validation_t::show_input_message, "show_input_message"},
+      {&fm_data_validation_patch_t::show_error_message_op, &fm_data_validation_patch_t::show_error_message,
+       &fm_data_validation_t::show_error_message, "show_error_message"},
+      {&fm_data_validation_patch_t::show_in_cell_dropdown_op, &fm_data_validation_patch_t::show_in_cell_dropdown,
+       &fm_data_validation_t::show_in_cell_dropdown, "show_in_cell_dropdown"},
+  };
+  fm_data_validation_t got = FM_STRUCT_INIT(fm_data_validation_t);
+  for (const FlagField& f : fields) {
+    fm_data_validation_patch_t patch = FM_STRUCT_INIT(fm_data_validation_patch_t);
+    patch.*f.op = FM_PATCH_OP_SET;
+    patch.*f.value = 0;
+    ASSERT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), 0) << f.name;
+    ASSERT_EQ(fm_sheet_get_validation_at(wb.handle, 0, 0, &got), 0);
+    EXPECT_EQ(got.*f.read, FM_TRISTATE_FALSE) << f.name;
+
+    patch.formula1_op = FM_PATCH_OP_SET;
+    patch.formula1 = "=99";
+    for (const int32_t bad : {2, -1}) {
+      patch.*f.value = bad;
+      EXPECT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), kInvalidArgument) << f.name;
+      ASSERT_EQ(fm_sheet_get_validation_at(wb.handle, 0, 0, &got), 0);
+      EXPECT_EQ(got.*f.read, FM_TRISTATE_FALSE) << f.name;
+      EXPECT_STREQ(got.formula1, "=1") << f.name;
+    }
+
+    patch = FM_STRUCT_INIT(fm_data_validation_patch_t);
+    patch.*f.op = FM_PATCH_OP_SET;
+    patch.*f.value = 1;
+    ASSERT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), 0) << f.name;
+    ASSERT_EQ(fm_sheet_get_validation_at(wb.handle, 0, 0, &got), 0);
+    EXPECT_EQ(got.*f.read, FM_TRISTATE_TRUE) << f.name;
+
+    patch.*f.op = FM_PATCH_OP_KEEP;
+    patch.*f.value = 7;
+    ASSERT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), 0) << f.name;
+    ASSERT_EQ(fm_sheet_get_validation_at(wb.handle, 0, 0, &got), 0);
+    EXPECT_EQ(got.*f.read, FM_TRISTATE_TRUE) << f.name;
+  }
 }
 
 TEST(FormulonCApiValidation, UpdateReplacesTheRangesAndKeepsTheId) {

@@ -288,6 +288,15 @@ class ValidationAndCfUpdateTests(unittest.TestCase):
             sheet.update_validation(rule_id)
             self.assertEqual(sheet.list_validations()[0], before)
 
+    def test_a_validation_update_sets_each_flag_false_and_true(self) -> None:
+        with _book() as wb:
+            sheet = wb.sheet(0)
+            rule_id = sheet.add_validation(self._validation())
+            for flag in ("allow_blank", "show_input_message", "show_error_message", "show_in_cell_dropdown"):
+                for value in (False, True):
+                    sheet.update_validation(rule_id, **{flag: value})  # type: ignore[arg-type]
+                    self.assertIs(getattr(sheet.list_validations()[0], flag), value)
+
     def test_a_refused_validation_update_changes_nothing(self) -> None:
         with _book() as wb:
             sheet = wb.sheet(0)

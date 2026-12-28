@@ -3995,9 +3995,8 @@ class Sheet(_NoCopy):
                     values[key] = _sint(given[key], key)
             for key in _VALIDATION_FLAGS:
                 if key in given:
-                    _require_bool(given[key], key)
                     values[key + "_op"] = _PATCH_SET
-                    values[key] = _tristate_default(given[key], key)
+                    values[key] = int(_require_bool(given[key], key))
             for key in _CLEARABLE_VALIDATION_NAMES:
                 if key not in given:
                     continue

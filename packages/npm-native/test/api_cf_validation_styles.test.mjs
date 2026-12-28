@@ -177,6 +177,18 @@ describe('updateValidation changes the named keys and keeps the rest', () => {
     });
   });
 
+  it('each of the four flags can be set to false and back to true', () => {
+    withSheet((ws) => {
+      const id = ws.addValidation(whole('A1:A3'));
+      for (const key of ['allowBlank', 'showInputMessage', 'showErrorMessage', 'showInCellDropdown']) {
+        for (const value of [false, true]) {
+          ws.updateValidation(id, { [key]: value });
+          assert.equal(ws.listValidations()[0][key], value, key);
+        }
+      }
+    });
+  });
+
   it('an empty patch changes nothing', () => {
     withSheet((ws) => {
       const id = ws.addValidation(whole('A1:A3', { errorMessage: 'old' }));

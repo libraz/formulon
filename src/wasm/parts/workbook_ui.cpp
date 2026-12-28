@@ -658,21 +658,16 @@ void JsWorkbook::updateValidation(uint32_t sheet, const std::string& validationI
     p.ranges = ranges.data();
     p.range_count = ranges.size();
   }
-  // A flag is a boolean in JS; the C patch carries it as a tristate.
-  const auto flag = [&](const char* key, const char* field, fm_patch_op_t* op, int32_t* value) {
-    const emscripten::val v = reader.value(patch, key, field);
-    if (js_patch_key(reader, v, field, false) == JsPatchKey::kSet) {
-      *op = FM_PATCH_OP_SET;
-      *value = js_tristate_of(reader.boolean_value(v, false));
-    }
-  };
   js_patch_int(reader, patch, "type", "patch.type", false, &p.type_op, &p.type);
   js_patch_int(reader, patch, "operator", "patch.operator", false, &p.op_op, &p.op);
   js_patch_int(reader, patch, "errorStyle", "patch.errorStyle", false, &p.error_style_op, &p.error_style);
-  flag("allowBlank", "patch.allowBlank", &p.allow_blank_op, &p.allow_blank);
-  flag("showInputMessage", "patch.showInputMessage", &p.show_input_message_op, &p.show_input_message);
-  flag("showErrorMessage", "patch.showErrorMessage", &p.show_error_message_op, &p.show_error_message);
-  flag("showInCellDropdown", "patch.showInCellDropdown", &p.show_in_cell_dropdown_op, &p.show_in_cell_dropdown);
+  js_patch_flag(reader, patch, "allowBlank", "patch.allowBlank", &p.allow_blank_op, &p.allow_blank);
+  js_patch_flag(reader, patch, "showInputMessage", "patch.showInputMessage", &p.show_input_message_op,
+                &p.show_input_message);
+  js_patch_flag(reader, patch, "showErrorMessage", "patch.showErrorMessage", &p.show_error_message_op,
+                &p.show_error_message);
+  js_patch_flag(reader, patch, "showInCellDropdown", "patch.showInCellDropdown", &p.show_in_cell_dropdown_op,
+                &p.show_in_cell_dropdown);
   std::string text[6];
   js_patch_string(reader, patch, "formula1", "patch.formula1", true, text[0], &p.formula1_op, &p.formula1);
   js_patch_string(reader, patch, "formula2", "patch.formula2", true, text[1], &p.formula2_op, &p.formula2);
