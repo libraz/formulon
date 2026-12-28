@@ -43,6 +43,7 @@ TEST(FormulonCApiLastError, EachFamilyCallClearsThePreviousError) {
       {"cell_phonetic", [&] { return fm_sheet_get_cell_phonetic_run_count(h, 0, 0U, 0U, &count); }},
       {"cell_reads", [&] { return fm_sheet_get_value(h, 0, 0U, 0U, &value); }},
       {"cells", [&] { return fm_sheet_set_array_formula(h, 0, &array_area, "=1"); }},
+      {"data_validations", [&] { return fm_sheet_get_validation_count(h, 0, &count); }},
       {"drawing", [&] { return fm_sheet_get_drawing_object_count(h, 0, &count); }},
       {"eval_adhoc",
        [&] {
@@ -51,6 +52,8 @@ TEST(FormulonCApiLastError, EachFamilyCallClearsThePreviousError) {
          fm_value_array_destroy(array);
          return rc;
        }},
+      {"hyperlinks", [&] { return fm_sheet_get_hyperlink_count(h, 0, &count); }},
+      {"merges", [&] { return fm_sheet_get_merge_count(h, 0, &count); }},
       {"notes", [&] { return fm_sheet_get_comment_count(h, 0, &count); }},
       {"pivot_data_field", [&] { return fm_sheet_get_pivot_data_field_count(h, 0, pivot, &count); }},
       {"pivot_filter", [&] { return fm_sheet_get_pivot_filter_count(h, 0, pivot, &count); }},
