@@ -588,11 +588,15 @@ class SheetOoxml(_NoCopy):
         taken beforehand and :meth:`restore_range_xfs`.
 
         Raises:
-          IndexOutOfRangeError: when a target XF is past the cell-XF table; nothing changes.
+          TypeError: when ``mapping`` is not a mapping, or a key or value is not an integer.
+          IndexOutOfRangeError: when a key or value is negative, or a target XF is past the cell-XF table; nothing
+            changes.
           SecurityError: when the range covers more than 134,217,728 cells and is not a whole row
             or column selection (the engine's own ceiling, not an Excel limit); nothing changes.
         """
         rect = cell_rect(self._sheet._workbook, range, "range")
+        if not isinstance(mapping, Mapping):
+            raise TypeError(_argument_message("mapping", "must be a mapping of XF index to XF index"))
         sheet = self._sheet._index()
         h = self._sheet._workbook._require()
         pairs = list(mapping.items())
@@ -604,8 +608,12 @@ class SheetOoxml(_NoCopy):
             if count:
                 pairs_buf = scope.buffer(
                     b"".join(
-                        struct.pack("<II", _uint(k, "from_xf", role="position"), _uint(v, "to_xf", role="position"))
-                        for k, v in pairs
+                        struct.pack(
+                            "<II",
+                            _uint(k, f"mapping[{i}][0]", role="position"),
+                            _uint(v, f"mapping[{i}][1]", role="position"),
+                        )
+                        for i, (k, v) in enumerate(pairs)
                     )
                 )
             _check(

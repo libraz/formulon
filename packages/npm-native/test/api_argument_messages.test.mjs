@@ -263,6 +263,28 @@ test('the A1 form of evaluateCfFormula names its anchor cell anchor', async () =
   });
 });
 
+test('each remapRangeXfs entry is checked as the setRangeXfIndex XF index is', async () => {
+  await withWorkbook((wb, f) => {
+    const ooxml = wb.sheet(0).ooxml;
+    const where = 'SheetOoxml.remapRangeXfs';
+    const remap = (entries) => () => ooxml.remapRangeXfs('A1:B2', new Map(entries));
+    refusesWith(remap([['0', 1]]), TypeError, `${where} mapping[0][0] must be a number`);
+    refusesWith(remap([[0, 1.5]]), RangeError, `${where} mapping[0][1] must be an integer`);
+    refusesWith(remap([[0, 2 ** 32]]), RangeError, `${where} mapping[0][1] is too large`);
+    const negative = remap([
+      [0, 0],
+      [-1, 0],
+    ]);
+    failsWith(negative, f.StatusCode.IndexOutOfRange, `${where} mapping[1][0] -1 is out of range`);
+    assert.equal(thrownBy(negative).context, 'mapping[1][0]=-1');
+    failsWith(
+      () => ooxml.setRangeXfIndex('A1:B2', -1),
+      f.StatusCode.IndexOutOfRange,
+      'SheetOoxml.setRangeXfIndex xfIndex -1 is out of range',
+    );
+  });
+});
+
 test('a table style whose elements is no array names the record path', async () => {
   await withWorkbook((wb) => {
     refusesWith(

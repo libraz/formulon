@@ -8,6 +8,7 @@ from typing import Any, Callable
 from formulon import (
     ChartInput,
     ChartPlotType,
+    IndexOutOfRangeError,
     InvalidArgumentError,
     Workbook,
 )
@@ -54,3 +55,20 @@ class CfFormulaAnchorTests(unittest.TestCase):
                 "Sheet.evaluate_cf_formula a1 must name one cell",
             )
             self.assertIs(ws.evaluate_cf_formula("A1", "A1", "=TRUE"), True)
+
+
+class RemapRangeXfsTests(unittest.TestCase):
+    def test_the_mapping_and_each_entry_are_checked_under_mapping(self) -> None:
+        with Workbook.create_default() as wb:
+            ox = wb.sheet(0).ooxml
+            label = "SheetOoxml.remap_range_xfs mapping"
+            rows = (
+                (TypeError, f"{label} must be a mapping of XF index to XF index", [(0, 0)]),
+                (TypeError, f"{label}[1][1] must be an integer", {0: 0, 1: "x"}),
+                (IndexOutOfRangeError, f"{label}[0][0] -1 is out of range", {-1: 0}),
+            )
+            for expected_type, expected, mapping in rows:
+                with self.subTest(expected=expected):
+                    self.assertEqual(
+                        _raised(expected_type, lambda mapping=mapping: ox.remap_range_xfs("A1", mapping)), expected
+                    )

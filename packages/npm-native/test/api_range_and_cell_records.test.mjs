@@ -323,11 +323,10 @@ describe('the XF remap pair takes cells and a Map', () => {
     });
   });
 
-  it('a plain object, a non-index key and a non-index value are TypeErrors', () => {
+  it('a plain object and a non-number key are TypeErrors', () => {
     withSheet((ws) => {
       expectTypeError(() => ws.ooxml.remapRangeXfs('A1:B2', { 0: 1 }));
       expectTypeError(() => ws.ooxml.remapRangeXfs('A1:B2', new Map([['0', 1]])));
-      expectTypeError(() => ws.ooxml.remapRangeXfs('A1:B2', new Map([[0, 1.5]])));
     });
   });
 

@@ -10289,13 +10289,10 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       if (!(mapping instanceof Map)) throw new TypeError(`${label} must be a Map`);
       const from = [];
       const to = [];
-      const isIndex = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
-      for (const [base, target] of mapping) {
-        if (!isIndex(base) || !isIndex(target)) {
-          throw new TypeError(`${label} must map an XF index to an XF index`);
-        }
-        from.push(base);
-        to.push(target);
+      // Each entry is checked as `setRangeXfIndex` checks its XF index, labelled as `[key, value]` pair `i`.
+      for (const [i, [base, target]] of [...mapping].entries()) {
+        from.push(requireIndex(base, argLabel(where, 1, i, 0), 'position'));
+        to.push(requireIndex(target, argLabel(where, 1, i, 1), 'position'));
       }
       rawOf(this.#sheet.workbook).remapRangeXfs(sheetIndex(this.#sheet), range, from, to);
     }
