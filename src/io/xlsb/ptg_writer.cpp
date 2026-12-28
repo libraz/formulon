@@ -230,7 +230,9 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
     case parser::NodeKind::BinaryOp:
       return emit_binary(node, slot);
     case parser::NodeKind::RangeOp:
-      return emit_range(node, promote, cls(true), name_body_ && reference_slot);
+      // A defined name's body wraps a range in a value slot in a value-class `PtgMemFunc`.
+      return emit_range(node, promote || (name_body_ && !reference_slot && !in_memory_token_), cls(true),
+                        name_body_ && reference_slot);
     case parser::NodeKind::UnionOp:
     case parser::NodeKind::IntersectOp:
       // A cell formula takes the value of an operation at its root and in a value slot (`ABS((A1:A2,C1:C2))`); a

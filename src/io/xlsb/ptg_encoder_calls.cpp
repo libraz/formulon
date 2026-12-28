@@ -208,6 +208,11 @@ Expected<void, Error> Encoder::emit_future_function_call(const parser::AstNode& 
   }
   if (union_errors == 1U) {
     RETURN_IF_ERROR(place_callee_after_first_token(callee_at, args_at, first_end, union_first));
+  } else if (name_body_ && arity != 0U && first_end > args_at &&
+             out_[args_at] == ClassedPtg(kPtgMemFunc, kPtgValueClass)) {
+    // Excel moves the callee into a value-class wrapper of a name body's first argument.
+    constexpr std::size_t kMemFuncHeader = 3U;  // ptg, cce
+    RETURN_IF_ERROR(place_callee_in_memory_token(callee_at, args_at, kMemFuncHeader, 1U));
   }
   if (arity == 0U) {
     emit_space(node, parser::WhitespaceSlot::kBeforeClose);
@@ -229,24 +234,31 @@ Expected<void, Error> Encoder::emit_hidden_callee(std::string_view name) {
 
 Expected<void, Error> Encoder::place_callee_after_first_token(std::size_t callee_at, std::size_t args_at,
                                                               std::size_t first_end, bool union_first) {
-  std::size_t to = first_end;
   if (union_first) {
     constexpr std::size_t kMemErrHeader = 7U;  // ptg, err, three unused bytes, cce
     constexpr std::size_t kCceOffset = 5U;
-    to = args_at + kMemErrHeader;
-    const std::size_t cce = load_u16(out_.data() + args_at + kCceOffset) + (args_at - callee_at);
-    RETURN_IF_ERROR(patch_u16(args_at + kCceOffset, cce, "memory token (cce>65535)"));
-  } else {
-    constexpr std::size_t kPtgIntBytes = 3U;
-    constexpr std::size_t kPtgNumBytes = 9U;
-    const std::size_t len = first_end - args_at;
-    const std::uint8_t first = out_[args_at];
-    if (!((first == kPtgInt && len == kPtgIntBytes) || (first == kPtgNum && len == kPtgNumBytes))) {
-      return Expected<void, Error>::Ok();
-    }
+    return place_callee_in_memory_token(callee_at, args_at, kMemErrHeader, kCceOffset);
+  }
+  constexpr std::size_t kPtgIntBytes = 3U;
+  constexpr std::size_t kPtgNumBytes = 9U;
+  const std::size_t len = first_end - args_at;
+  const std::uint8_t first = out_[args_at];
+  if (!((first == kPtgInt && len == kPtgIntBytes) || (first == kPtgNum && len == kPtgNumBytes))) {
+    return Expected<void, Error>::Ok();
   }
   std::rotate(out_.begin() + static_cast<std::ptrdiff_t>(callee_at),
-              out_.begin() + static_cast<std::ptrdiff_t>(args_at), out_.begin() + static_cast<std::ptrdiff_t>(to));
+              out_.begin() + static_cast<std::ptrdiff_t>(args_at),
+              out_.begin() + static_cast<std::ptrdiff_t>(first_end));
+  return Expected<void, Error>::Ok();
+}
+
+Expected<void, Error> Encoder::place_callee_in_memory_token(std::size_t callee_at, std::size_t args_at,
+                                                            std::size_t header, std::size_t cce_offset) {
+  const std::size_t cce = load_u16(out_.data() + args_at + cce_offset) + (args_at - callee_at);
+  RETURN_IF_ERROR(patch_u16(args_at + cce_offset, cce, "memory token (cce>65535)"));
+  std::rotate(out_.begin() + static_cast<std::ptrdiff_t>(callee_at),
+              out_.begin() + static_cast<std::ptrdiff_t>(args_at),
+              out_.begin() + static_cast<std::ptrdiff_t>(args_at + header));
   return Expected<void, Error>::Ok();
 }
 

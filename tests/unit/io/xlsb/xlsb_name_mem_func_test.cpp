@@ -1,5 +1,6 @@
 // A defined name's body keeps the `PtgMemFunc` Excel stores around a
-// reference operation at its root or in a reference-class slot.
+// reference operation at its root or in a reference-class slot, and the
+// value-class one around a range in a value slot.
 
 #include <cstdint>
 #include <cstdio>
@@ -113,6 +114,32 @@ TEST(XlsbNameMemFunc, AWrappedNameBodySavesByteEqual) {
     EXPECT_EQ(src->second.front(), 0x29U);
     EXPECT_EQ(out->second, src->second);
   }
+}
+
+// Mac Excel 16.118 wraps a range over a call in a value slot of a name's body in a value-class PtgMemFunc and, as
+// the first argument of a hidden-name call, puts it in front of the callee: 49 25 00 23 ... 11 62 ... 61.
+TEST(XlsbNameMemFunc, AValueSlotRangeTakesAValueClassWrapperAheadOfTheCallee) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("NmD", "=ROWS(SEQUENCE(INDEX(Sheet1!$A$1:$A$3,1):Sheet1!$A$3))")));
+  auto written = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const auto bodies = NameBodies(written.value().bytes);
+  const auto it = bodies.find("NmD");
+  ASSERT_NE(it, bodies.end());
+  const std::vector<std::uint8_t>& rgce = it->second;
+  ASSERT_EQ(rgce.size(), 47U);
+  EXPECT_EQ(std::vector<std::uint8_t>(rgce.begin(), rgce.begin() + 4),
+            (std::vector<std::uint8_t>{0x49, 0x25, 0x00, 0x23}));
+  EXPECT_EQ(rgce[8], 0x3BU);
+  EXPECT_EQ(rgce[39], 0x11U);
+  EXPECT_EQ(rgce[40], 0x62U);
+  EXPECT_EQ(rgce[44], 0x61U);
+  auto reread = read_xlsb(SpanOf(written.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(reread)) << reread.error().message;
+  auto again = write_xlsb_with_result(reread.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  EXPECT_EQ(NameBodies(again.value().bytes).at("NmD"), rgce);
 }
 
 }  // namespace

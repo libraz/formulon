@@ -319,6 +319,12 @@ class Encoder {
   Expected<void, Error> place_callee_after_first_token(std::size_t callee_at, std::size_t args_at,
                                                        std::size_t first_end, bool union_first);
 
+  /// Moves the hidden name at `callee_at` (ending at `args_at`) inside the memory token at `args_at`, whose header
+  /// is `header` bytes with its `cce` at `cce_offset`, and grows that `cce` to cover it: Excel stores a first
+  /// argument's memory token in front of the callee.
+  Expected<void, Error> place_callee_in_memory_token(std::size_t callee_at, std::size_t args_at, std::size_t header,
+                                                     std::size_t cce_offset);
+
   /// Encodes the postfix `#` spill operator as a call to the hidden
   /// `_xlfn.ANCHORARRAY` name -- Excel's own file-format spelling (see
   /// `eval/dynamic_array/anchor.h` and the matching OOXML storage form in
