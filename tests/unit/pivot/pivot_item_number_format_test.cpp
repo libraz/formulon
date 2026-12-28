@@ -1,6 +1,6 @@
-// Number formats of numeric pivot items after a refresh, per locale: the cache field's format labels date and time
-// items only, a number item shows General, and a whole-day item of a calendar-date field shows short date. A number
-// item kept beside a date item of the same serial is its own item and shows General.
+// Number formats of numeric pivot items after a refresh, per locale: a number item shows General, and a date or
+// time item is shown by its parts: short date for whole days only, the locale's long time for a time of day only,
+// date with time for both. A number item kept beside a date item of the same serial is its own item and shows General.
 
 #include <cstddef>
 #include <cstdint>
@@ -127,8 +127,12 @@ struct LocaleRows {
   std::vector<std::string> dates;
   // The 2023-03-15 06:00, 03-16 18:00 and 03-17 12:00 items of a field on date-time, then the whole day 03-18.
   std::vector<std::string> date_times;
-  // Items 0:00, 6:00, 12:00, 18:00 of a field on `h:mm AM/PM`.
+  // Items 0:00, 6:00, 12:00, 18:00 of a field on a time format, whichever.
   std::vector<std::string> times;
+  // Items 0:00:30, 6:00:05, 12:00:01, 18:00:59 of a field on `h:mm AM/PM`.
+  std::vector<std::string> seconds;
+  // The built-in id a time item is stored in: long time with AM/PM (19) or long time (21).
+  std::uint32_t time_id;
   // The same items on General.
   std::vector<std::string> general;
 };
@@ -139,85 +143,113 @@ const std::vector<LocaleRows>& Rows() {
        {"0.5", "1.5", "2.25", "3"},
        {"2023/3/15", "2023/3/16", "2023/3/17", "2023/3/18"},
        {"2023/3/15 6:00", "2023/3/16 18:00", "2023/3/17 12:00", "2023/3/18"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"0:00:00", "6:00:00", "12:00:00", "18:00:00"},
+       {"0:00:30", "6:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0.25", "0.5", "0.75"}},
       {"en_US",
        {"0.5", "1.5", "2.25", "3"},
        {"3/15/23", "3/16/23", "3/17/23", "3/18/23"},
        {"3/15/23 6:00", "3/16/23 18:00", "3/17/23 12:00", "3/18/23"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"12:00:00 AM", "6:00:00 AM", "12:00:00 PM", "6:00:00 PM"},
+       {"12:00:30 AM", "6:00:05 AM", "12:00:01 PM", "6:00:59 PM"},
+       19U,
        {"0", "0.25", "0.5", "0.75"}},
       {"es_ES",
        {"0,5", "1,5", "2,25", "3"},
        {"15/3/23", "16/3/23", "17/3/23", "18/3/23"},
        {"15/3/23 6:00", "16/3/23 18:00", "17/3/23 12:00", "18/3/23"},
-       {"12:00 a.\u202Fm.", "6:00 a.\u202Fm.", "12:00 p.\u202Fm.", "6:00 p.\u202Fm."},
+       {"0:00:00", "6:00:00", "12:00:00", "18:00:00"},
+       {"0:00:30", "6:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0,25", "0,5", "0,75"}},
       {"es_MX",
        {"0.5", "1.5", "2.25", "3"},
        {"15/03/23", "16/03/23", "17/03/23", "18/03/23"},
        {"15/03/23 6:00", "16/03/23 18:00", "17/03/23 12:00", "18/03/23"},
-       {"12:00 am", "6:00 am", "12:00 pm", "6:00 pm"},
+       {"12:00:00 am", "6:00:00 am", "12:00:00 pm", "6:00:00 pm"},
+       {"12:00:30 am", "6:00:05 am", "12:00:01 pm", "6:00:59 pm"},
+       19U,
        {"0", "0.25", "0.5", "0.75"}},
       {"de_DE",
        {"0,5", "1,5", "2,25", "3"},
        {"15.03.23", "16.03.23", "17.03.23", "18.03.23"},
        {"15.03.23 06:00", "16.03.23 18:00", "17.03.23 12:00", "18.03.23"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"00:00:00", "06:00:00", "12:00:00", "18:00:00"},
+       {"00:00:30", "06:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0,25", "0,5", "0,75"}},
       {"fr_FR",
        {"0,5", "1,5", "2,25", "3"},
        {"15/03/2023", "16/03/2023", "17/03/2023", "18/03/2023"},
        {"15/03/2023 06:00", "16/03/2023 18:00", "17/03/2023 12:00", "18/03/2023"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"00:00:00", "06:00:00", "12:00:00", "18:00:00"},
+       {"00:00:30", "06:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0,25", "0,5", "0,75"}},
       {"it_IT",
        {"0,5", "1,5", "2,25", "3"},
        {"15/03/23", "16/03/23", "17/03/23", "18/03/23"},
        {"15/03/23 06:00", "16/03/23 18:00", "17/03/23 12:00", "18/03/23"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"00:00:00", "06:00:00", "12:00:00", "18:00:00"},
+       {"00:00:30", "06:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0,25", "0,5", "0,75"}},
       {"pt_BR",
        {"0,5", "1,5", "2,25", "3"},
        {"15/03/2023", "16/03/2023", "17/03/2023", "18/03/2023"},
        {"15/03/2023 06:00", "16/03/2023 18:00", "17/03/2023 12:00", "18/03/2023"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"00:00:00", "06:00:00", "12:00:00", "18:00:00"},
+       {"00:00:30", "06:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0,25", "0,5", "0,75"}},
       {"nl_NL",
        {"0,5", "1,5", "2,25", "3"},
        {"15-03-2023", "16-03-2023", "17-03-2023", "18-03-2023"},
        {"15-03-2023 06:00", "16-03-2023 18:00", "17-03-2023 12:00", "18-03-2023"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"00:00:00", "06:00:00", "12:00:00", "18:00:00"},
+       {"00:00:30", "06:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0,25", "0,5", "0,75"}},
       {"ru_RU",
        {"0,5", "1,5", "2,25", "3"},
        {"15.03.2023", "16.03.2023", "17.03.2023", "18.03.2023"},
        {"15.03.2023 06:00", "16.03.2023 18:00", "17.03.2023 12:00", "18.03.2023"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"00:00:00", "06:00:00", "12:00:00", "18:00:00"},
+       {"00:00:30", "06:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0,25", "0,5", "0,75"}},
       {"ko_KR",
        {"0.5", "1.5", "2.25", "3"},
        {"2023.3.15", "2023.3.16", "2023.3.17", "2023.3.18"},
        {"2023.3.15 6:00", "2023.3.16 18:00", "2023.3.17 12:00", "2023.3.18"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"12:00:00 AM", "6:00:00 AM", "12:00:00 PM", "6:00:00 PM"},
+       {"12:00:30 AM", "6:00:05 AM", "12:00:01 PM", "6:00:59 PM"},
+       19U,
        {"0", "0.25", "0.5", "0.75"}},
       {"zh_CN",
        {"0.5", "1.5", "2.25", "3"},
        {"2023/3/15", "2023/3/16", "2023/3/17", "2023/3/18"},
        {"2023/3/15 06:00", "2023/3/16 18:00", "2023/3/17 12:00", "2023/3/18"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"00:00:00", "06:00:00", "12:00:00", "18:00:00"},
+       {"00:00:30", "06:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0.25", "0.5", "0.75"}},
       {"zh_TW",
        {"0.5", "1.5", "2.25", "3"},
        {"2023/3/15", "2023/3/16", "2023/3/17", "2023/3/18"},
        {"2023/3/15 6:00", "2023/3/16 18:00", "2023/3/17 12:00", "2023/3/18"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"12:00:00 AM", "6:00:00 AM", "12:00:00 PM", "6:00:00 PM"},
+       {"12:00:30 AM", "6:00:05 AM", "12:00:01 PM", "6:00:59 PM"},
+       19U,
        {"0", "0.25", "0.5", "0.75"}},
       {"th_TH",
        {"0.5", "1.5", "2.25", "3"},
        {"15/3/23", "16/3/23", "17/3/23", "18/3/23"},
        {"15/3/23 06:00", "16/3/23 18:00", "17/3/23 12:00", "18/3/23"},
-       {"12:00 AM", "6:00 AM", "12:00 PM", "6:00 PM"},
+       {"00:00:00", "06:00:00", "12:00:00", "18:00:00"},
+       {"00:00:30", "06:00:05", "12:00:01", "18:00:59"},
+       21U,
        {"0", "0.25", "0.5", "0.75"}},
   };
   return rows;
@@ -235,7 +267,6 @@ TEST(PivotItemNumberFormat, WholeDayItemsOfADateTimeFieldShowShortDateAfterARefr
   for (const LocaleRows& rows : Rows()) {
     const Report report = RefreshedItems(rows.locale, 22U, {kMar15 + 0.25, kMar15 + 1.75, kMar15 + 2.5, kMar15 + 3.0});
     EXPECT_EQ(report.texts, rows.date_times) << rows.locale;
-    // Items with a time of day keep the field's format.
     EXPECT_EQ(report.num_fmt_ids, (std::vector<std::uint32_t>{22U, 22U, 22U, 14U})) << rows.locale;
   }
 }
@@ -256,12 +287,23 @@ TEST(PivotItemNumberFormat, DateItemsOfAShortDateFieldShowShortDateAfterARefresh
   }
 }
 
-TEST(PivotItemNumberFormat, TimeItemsKeepTheFieldFormatAfterARefresh) {
+TEST(PivotItemNumberFormat, TimeItemsShowTheLocalesLongTimeAfterARefresh) {
   for (const LocaleRows& rows : Rows()) {
-    // Midnight is a whole day too, but a time-only field shows no calendar date.
-    const Report report = RefreshedItems(rows.locale, 18U, {0.25, 0.75, 0.5, 0.0});
-    EXPECT_EQ(report.texts, rows.times) << rows.locale;
-    EXPECT_EQ(report.num_fmt_ids, (std::vector<std::uint32_t>{18U, 18U, 18U, 18U})) << rows.locale;
+    for (const std::uint16_t field_id : {std::uint16_t{18U}, std::uint16_t{20U}, std::uint16_t{21U}}) {
+      // Midnight holds no whole day, so it is a time item too.
+      const Report report = RefreshedItems(rows.locale, field_id, {0.25, 0.75, 0.5, 0.0});
+      EXPECT_EQ(report.texts, rows.times) << rows.locale << " on " << field_id;
+      EXPECT_EQ(report.num_fmt_ids, std::vector<std::uint32_t>(4U, rows.time_id)) << rows.locale << " on " << field_id;
+    }
+  }
+}
+
+TEST(PivotItemNumberFormat, TimeItemsShowTheirSecondsAfterARefresh) {
+  constexpr double kSecond = 1.0 / 86400.0;
+  for (const LocaleRows& rows : Rows()) {
+    const Report report =
+        RefreshedItems(rows.locale, 18U, {0.25 + 5.0 * kSecond, 0.75 + 59.0 * kSecond, 0.5 + kSecond, 30.0 * kSecond});
+    EXPECT_EQ(report.texts, rows.seconds) << rows.locale;
   }
 }
 

@@ -22,7 +22,6 @@
 #include "pivot/pivot_evaluator.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -46,6 +45,7 @@
 #include "pivot/hierarchy_builder.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
+#include "pivot/pivot_locale.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -154,8 +154,12 @@ void resolve_page_selections(const PivotTable& table, const PivotCache& cache, c
 void set_item_number_format(HierLevel& level, const PivotTable& table, const PivotCache& cache, std::size_t field_index,
                             ExcelProfile profile, const StylesTable* styles) {
   const ItemNumFmt formats = item_num_fmt(table, cache, field_index, styles, profile);
-  if (formats.whole_day_short_date) {
-    level.whole_day_number_format = std::string(localized_builtin_num_fmt(kShortDateNumFmtId, profile));
+  if (formats.time_id.has_value()) {
+    level.time_item_num_fmt_id = formats.time_id;
+    for (const DateItemParts parts : {DateItemParts::kDays, DateItemParts::kTime, DateItemParts::kBoth}) {
+      level.part_number_formats[static_cast<std::size_t>(parts)] =
+          std::string(localized_builtin_num_fmt(date_item_num_fmt_id(parts, *formats.time_id), profile));
+    }
   }
   const std::optional<std::uint16_t>& id = formats.id;
   if (!id.has_value()) {
@@ -942,14 +946,14 @@ std::optional<std::uint16_t> parse_num_fmt_id(std::string_view text) {
 }
 
 std::optional<std::uint16_t> ItemNumFmt::for_item(double item) const {
-  return whole_day_short_date && item == std::floor(item) ? std::optional<std::uint16_t>(kShortDateNumFmtId) : id;
+  return time_id.has_value() ? std::optional<std::uint16_t>(date_item_num_fmt_id(date_item_parts(item), *time_id)) : id;
 }
 
 ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::size_t field_index,
                         const StylesTable* styles, ExcelProfile profile) {
   if (field_index < table.fields().size()) {
     if (const std::optional<std::uint16_t> id = parse_num_fmt_id(table.fields()[field_index].number_format)) {
-      return ItemNumFmt{*id != 0U ? id : std::nullopt, false};
+      return ItemNumFmt{*id != 0U ? id : std::nullopt, std::nullopt};
     }
   }
   if (field_index >= cache.fields().size()) {
@@ -967,12 +971,8 @@ ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::s
   if (!code.has_value() || !text_format::shows_date_or_time(*code, text_format::FormatDialect::kStored)) {
     return {};
   }
-  if (!text_format::shows_calendar_date(*code, text_format::FormatDialect::kStored)) {
-    return ItemNumFmt{id, false};
-  }
-  // An item with a time under a date-only code shows date-time; a whole day shows short date.
-  const bool date_only = !text_format::shows_time_of_day(*code, text_format::FormatDialect::kStored);
-  return ItemNumFmt{date_only ? kDateTimeNumFmtId : id, true};
+  // A date or time item is shown by its parts, whatever the code.
+  return ItemNumFmt{id, time_item_num_fmt_id(profile)};
 }
 
 ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::string_view field_name,

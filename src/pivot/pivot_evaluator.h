@@ -54,8 +54,9 @@ std::optional<std::uint16_t> parse_num_fmt_id(std::string_view text);
 struct ItemNumFmt {
   /// The id an item is shown in; nothing for General.
   std::optional<std::uint16_t> id;
-  /// A whole-day item is shown in short date (built-in id 14) instead of `id`.
-  bool whole_day_short_date = false;
+  /// Set when an item is shown by its parts instead of in `id`: short date for whole days only, this id for a time
+  /// of day only, date with time (22) for both.
+  std::optional<std::uint16_t> time_id;
 
   /// The id the numeric item `item` is shown in.
   std::optional<std::uint16_t> for_item(double item) const;
@@ -64,9 +65,9 @@ struct ItemNumFmt {
 /// The formats of the numeric items of field `field_index`. The pivot field's
 /// id, when its text parses, holds for every item. Otherwise the cache field's
 /// id holds only when its code (resolved through `styles` when given, else as
-/// a built-in in `profile`'s locale) shows a date or a time, a whole day of a
-/// calendar-date code taking short date and an item with a time of a code
-/// showing no time of day taking date-time; a number shows General.
+/// a built-in in `profile`'s locale) shows a date or a time, and then an item
+/// is shown by its parts (`time_item_num_fmt_id` for a time of day only); a
+/// number shows General.
 ItemNumFmt item_num_fmt(const PivotTable& table, const PivotCache& cache, std::size_t field_index,
                         const StylesTable* styles, ExcelProfile profile);
 

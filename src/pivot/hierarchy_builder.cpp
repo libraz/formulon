@@ -66,11 +66,12 @@ bool draws_general(const HierLevel& level, const ItemIdentity& key) {
   return level.numbers_draw_general && key.value.is_number() && !key.is_date;
 }
 
-/// Whether `key` is a whole-day item `level` shows in short date.
-bool is_whole_day_item(const HierLevel& level, const ItemIdentity& key) {
-  const Value& raw = key.value;
-  return !level.whole_day_number_format.empty() && raw.is_number() && !draws_general(level, key) &&
-         raw.as_number() == std::floor(raw.as_number());
+/// The index into `part_number_formats` `level` shows the number item `key` by; nullopt when it shows it otherwise.
+std::optional<std::size_t> item_parts_slot(const HierLevel& level, const ItemIdentity& key) {
+  if (!level.time_item_num_fmt_id.has_value() || !key.value.is_number() || draws_general(level, key)) {
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(date_item_parts(key.value.as_number()));
 }
 
 /// The label a node keyed `key` on `level` draws for a group item, a blank
@@ -93,8 +94,9 @@ std::string derived_label_for(const HierLevel& level, const ItemIdentity& key, s
   if (draws_general(level, key)) {
     return {};
   }
-  if (is_whole_day_item(level, key)) {
-    return text_format::format_value_for_builtin_id(raw, kShortDateNumFmtId, date1904, profile).text;
+  if (const std::optional<std::size_t> slot = item_parts_slot(level, key)) {
+    const std::uint16_t id = date_item_num_fmt_id(static_cast<DateItemParts>(*slot), *level.time_item_num_fmt_id);
+    return text_format::format_value_for_builtin_id(raw, id, date1904, profile).text;
   }
   if (!level.number_format.empty() && raw.is_number()) {
     return (level.number_format_builtin_id
@@ -189,6 +191,26 @@ void collect_paths_at(HierNode& node, const std::vector<HierLevel>& levels, std:
 }
 
 }  // namespace
+
+DateItemParts date_item_parts(double item) {
+  const double days = std::floor(item);
+  if (days == 0.0) {
+    return DateItemParts::kTime;
+  }
+  return item == days ? DateItemParts::kDays : DateItemParts::kBoth;
+}
+
+std::uint16_t date_item_num_fmt_id(DateItemParts parts, std::uint16_t time_id) {
+  switch (parts) {
+    case DateItemParts::kDays:
+      return kShortDateNumFmtId;
+    case DateItemParts::kTime:
+      return time_id;
+    case DateItemParts::kBoth:
+      break;
+  }
+  return kDateTimeNumFmtId;
+}
 
 std::size_t count_node_leaves(const AxisHierarchyNode& node) {
   if (node.children.empty()) {
@@ -294,7 +316,8 @@ void finalize_hierarchy(HierNode& tree, const std::vector<HierLevel>& levels, st
       }
       const bool captioned = level.captions != nullptr && level.captions->count(key) != 0U;
       if (key.value.is_number() && !captioned && !draws_general(level, key)) {
-        node.number_format = is_whole_day_item(level, key) ? level.whole_day_number_format : level.number_format;
+        const std::optional<std::size_t> slot = item_parts_slot(level, key);
+        node.number_format = slot.has_value() ? level.part_number_formats[*slot] : level.number_format;
       }
     }
     if (child.children.empty()) {

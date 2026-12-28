@@ -18,6 +18,7 @@
 #define FORMULON_PIVOT_HIERARCHY_BUILDER_H_
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -94,10 +95,17 @@ struct HierNode {
   Value picture = Value::blank();
 };
 
-/// Built-in short date, which a whole-day item of a calendar-date field is shown in.
+/// Built-in short date and date with time, which a date or time item with whole days is shown in.
 inline constexpr std::uint16_t kShortDateNumFmtId = 14U;
-/// Built-in date-time, which an item with a time of a date-only field is shown in.
 inline constexpr std::uint16_t kDateTimeNumFmtId = 22U;
+
+/// The parts a date or time item holds: whole days only, a time of day only (zero included), or both.
+enum class DateItemParts : std::uint8_t { kDays, kTime, kBoth };
+
+DateItemParts date_item_parts(double item);
+
+/// The built-in id an item holding `parts` is shown in: short date, `time_id`, or date with time.
+std::uint16_t date_item_num_fmt_id(DateItemParts parts, std::uint16_t time_id);
 
 struct HierLevel {
   std::uint32_t field_index;  ///< Index into `PivotTable::fields()`.
@@ -125,9 +133,11 @@ struct HierLevel {
   std::string number_format{};
   /// The built-in id whose own code `number_format` is; unset for a record of the book's own.
   std::optional<std::uint16_t> number_format_builtin_id{};
-  /// Short date's code in the profile's locale when a whole-day item is shown
-  /// in it instead of `number_format`; empty otherwise.
-  std::string whole_day_number_format{};
+  /// Set on a date or time field, whose numeric items are shown by their parts instead of in `number_format`:
+  /// the id a time-only item takes (`date_item_num_fmt_id`).
+  std::optional<std::uint16_t> time_item_num_fmt_id{};
+  /// The codes, in the profile's locale, of the ids an item is shown in by its parts, by `DateItemParts`.
+  std::array<std::string, 3> part_number_formats{};
   /// True when the field holds date items: its number items that are not dates draw General.
   bool numbers_draw_general = false;
 };

@@ -12,6 +12,7 @@
 #define FORMULON_PIVOT_PIVOT_LOCALE_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -78,6 +79,10 @@ std::string_view blank_header_field_word(ExcelProfile profile);
 /// The word a PivotTable names an in-cell picture by: the cache item text of a
 /// picture, numbered when the field already holds that text (`Picture2`).
 std::string_view picture_item_word(ExcelProfile profile);
+
+/// The built-in id a pivot item holding only a time of day is shown in: long time with AM/PM (19) where the
+/// locale's pivot draws a 12-hour clock, long time (21) elsewhere. Windows takes the Mac locale's id.
+std::uint16_t time_item_num_fmt_id(ExcelProfile profile);
 
 /// Label of the in-range group item `index` of a calendar-unit `period`, in
 /// the order Excel lists them: second / minute 0-59, hour 0-23, day 0-365 of

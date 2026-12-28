@@ -636,6 +636,28 @@ std::string_view picture_item_word(ExcelProfile profile) {
   return "Picture";
 }
 
+std::uint16_t time_item_num_fmt_id(ExcelProfile profile) {
+  switch (profile.locale) {
+    case ExcelLocale::kEnUS:
+    case ExcelLocale::kEsMX:
+    case ExcelLocale::kKoKR:
+    case ExcelLocale::kZhTW:
+      return 19U;
+    case ExcelLocale::kJaJP:
+    case ExcelLocale::kDeDE:
+    case ExcelLocale::kFrFR:
+    case ExcelLocale::kZhCN:
+    case ExcelLocale::kThTH:
+    case ExcelLocale::kEsES:
+    case ExcelLocale::kPtBR:
+    case ExcelLocale::kRuRU:
+    case ExcelLocale::kItIT:
+    case ExcelLocale::kNlNL:
+      break;
+  }
+  return 21U;
+}
+
 std::string_view blank_header_field_word(ExcelProfile profile) {
   switch (profile.locale) {
     case ExcelLocale::kJaJP:
