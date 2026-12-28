@@ -159,6 +159,8 @@ constexpr std::array<FormatLetterAlias, 10> kRussianLetterAliases{{
 }};
 constexpr std::array<std::string_view, 8> kEnglishColorNames{"Black",   "Blue", "Cyan",  "Green",
                                                              "Magenta", "Red",  "White", "Yellow"};
+constexpr std::array<std::string_view, 8> kSpanishColorNames{"Negro",   "Azul", "Cian",   "Verde",
+                                                             "Magenta", "Rojo", "Blanco", "Amarillo"};
 
 // [DBNum1]-[DBNum4]: dbnum_digits, dbnum_place_units, dbnum_place_one_filler, dbnum_general_*,
 // dbnum_date_fields.
@@ -1468,9 +1470,9 @@ constexpr LocaleFacts kSpanishFacts{
     false,                // text_decimal_point
     "Estándar",           // text_general_estandar; General and Standard are rejected (text_general_english,
                           // text_general_standard)
-    {"Negro", "Azul", "Cian", "Verde", "Magenta", "Rojo", "Blanco", "Amarillo"},  // text_colors_es_es
-    "Color",                                                                      // text_color_index_prefixes
-    "Total",                                                                      // groupby.groupby_fh2_hdr
+    kSpanishColorNames,   // text_colors_es_es
+    "Color",              // text_color_index_prefixes
+    "Total",              // groupby.groupby_fh2_hdr
     "Total general",      // pivotby.pivotby_row_subtotal_depth_two
     "Campo de fila ",     // groupby.groupby_fh2_hdr
     "Campo de columna ",  // pivotby.pivotby_fh2_hdr
@@ -1547,9 +1549,9 @@ constexpr LocaleFacts kMexicanSpanishFacts{
     false,                // text_decimal_point
     "Estándar",           // text_general_estandar; General and Standard are rejected (text_general_english,
                           // text_general_standard)
-    {"Negro", "Azul", "Cian", "Verde", "Magenta", "Rojo", "Blanco", "Amarillo"},  // text_colors_es_mx
-    "Color",                                                                      // text_color_index_prefixes
-    "Total",                                                                      // groupby.groupby_fh2_hdr
+    kSpanishColorNames,   // text_colors_es_mx
+    "Color",              // text_color_index_prefixes
+    "Total",              // groupby.groupby_fh2_hdr
     "Total general",      // pivotby.pivotby_row_subtotal_depth_two
     "Campo de fila ",     // groupby.groupby_fh2_hdr
     "Campo de columna ",  // pivotby.pivotby_fh2_hdr
