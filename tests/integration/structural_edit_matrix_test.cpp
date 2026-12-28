@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -821,10 +822,16 @@ TEST(StructuralEditMatrix, NameShiftingEditCarriesHostTouches) {
 // Every cell's cached value after the caller's recalc equals what a full recalc then produces.
 void ExpectValuesMatchFullRecalc(Workbook& wb) {
   std::vector<std::vector<std::pair<CellAddress, Value>>> before(wb.sheet_count());
+  // A cached text belongs to its cell and goes when the recalc rewrites it, so the kept value reads a copy.
+  std::deque<std::string> texts;
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
     for (const auto& [row, cells] : wb.sheet(s).rows()) {
       for (const auto& [col, cell] : cells) {
-        before[s].emplace_back(CellAddress{row, static_cast<std::uint32_t>(col)}, cell.cached_value);
+        Value kept = cell.cached_value;
+        if (kept.is_text()) {
+          kept = Value::text(texts.emplace_back(kept.as_text()));
+        }
+        before[s].emplace_back(CellAddress{row, static_cast<std::uint32_t>(col)}, kept);
       }
     }
   }
