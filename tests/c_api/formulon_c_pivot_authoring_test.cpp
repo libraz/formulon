@@ -945,13 +945,13 @@ TEST(FormulonCApiPivot, StructEnumMutatorsRejectRawValuesWithoutMutation) {
   fm_pivot_data_field_t df_spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
   df_spec.name = "Total";
   df_spec.field_index = 1;
-  df_spec.aggregation = RawEnumValue<fm_pivot_aggregation_t>(99);
+  SetRawEnum(&df_spec.aggregation, 99);
   std::size_t df_index = 99U;
   EXPECT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, pivot_index, &df_spec, &df_index), expected);
   EXPECT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, pivot_index, 0, &df_spec), expected);
 
   df_spec.aggregation = FM_PIVOT_AGGREGATION_SUM;
-  df_spec.show_as = RawEnumValue<fm_pivot_show_values_as_t>(99);
+  SetRawEnum(&df_spec.show_as, 99);
   EXPECT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, pivot_index, &df_spec, &df_index), expected);
   EXPECT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, pivot_index, 0, &df_spec), expected);
 

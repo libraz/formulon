@@ -50,15 +50,14 @@ struct PartFile {
 };
 
 // A foreign-ABI caller can put any int-sized value into an enum field, which is
-// exactly what the C surface has to reject. Writing the bytes reproduces that
-// without a constant conversion: an enumerator outside the enum's implied value
-// range is unspecified, and GCC rejects it under -Wconversion.
+// exactly what the C surface has to reject. Writing the bytes into the field
+// reproduces that without a constant conversion (GCC rejects one under
+// -Wconversion) and without loading the value as `Enum`, which is undefined
+// outside the enum's value range.
 template <typename Enum>
-[[maybe_unused]] inline Enum RawEnumValue(std::uint32_t raw) {
+[[maybe_unused]] inline void SetRawEnum(Enum* field, std::uint32_t raw) {
   static_assert(sizeof(Enum) == sizeof(std::uint32_t), "C ABI enums are int-sized");
-  Enum value{};
-  std::memcpy(&value, &raw, sizeof(value));
-  return value;
+  std::memcpy(field, &raw, sizeof(raw));
 }
 
 [[maybe_unused]] inline std::vector<std::uint8_t> BuildZip(const std::vector<PartFile>& parts) {

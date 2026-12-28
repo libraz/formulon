@@ -77,7 +77,7 @@ const std::vector<ClearCase>& Cases() {
 struct Poke {
   const ClearCase* row;
   ClearOps ops;
-  fm_patch_op_t op;
+  std::uint32_t op;
 
   template <typename T>
   void operator()(T* record) const {
@@ -746,7 +746,7 @@ TEST_P(PatchClearTest, ClearIsAcceptedOnlyWhereTheTableAllowsIt) {
     const auto setup = driver.setup_for.find(c.key);
     (setup != driver.setup_for.end() ? setup->second : driver.setup)(t);
     ASSERT_FALSE(HasFatalFailure());
-    const fm_status_t rc = driver.apply(t, Poke{&c, c.ops, FM_PATCH_OP_CLEAR});
+    const fm_status_t rc = driver.apply(t, Poke{&c, c.ops, static_cast<std::uint32_t>(FM_PATCH_OP_CLEAR)});
     const auto refused = driver.refused.find(c.key);
     if (refused != driver.refused.end()) {
       EXPECT_EQ(rc, FM_STATUS_INVALID_ARGUMENT);
@@ -778,8 +778,7 @@ TEST_P(PatchClearTest, AnOpOutsideThePatchOpsIsRefusedUnderTheFieldName) {
   Target t;
   found->second.setup(t);
   ASSERT_FALSE(HasFatalFailure());
-  const fm_patch_op_t bad = RawEnumValue<fm_patch_op_t>(3);
-  EXPECT_EQ(found->second.apply(t, Poke{row, ClearOps{{{first}}}, bad}), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(found->second.apply(t, Poke{row, ClearOps{{{first}}}, 3U}), FM_STATUS_INVALID_ARGUMENT);
   const std::string field = first.c_field;
   EXPECT_EQ(std::string(fm_get_last_error_message()), field + "_op is not a patch op");
   EXPECT_EQ(std::string(fm_get_last_error_context()), field + "_op=3");

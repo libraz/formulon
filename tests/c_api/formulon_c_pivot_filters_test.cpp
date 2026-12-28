@@ -348,7 +348,7 @@ TEST(FormulonCApiPivot, PivotFilterAddRejectsRawTypeWithoutMutation) {
 
   fm_pivot_filter_t spec = FM_STRUCT_INIT(fm_pivot_filter_t);
   spec.field_index = 0;
-  spec.kind = RawEnumValue<fm_pivot_filter_kind_t>(99);
+  SetRawEnum(&spec.kind, 99);
   spec.value_kind = FM_PIVOT_FILTER_OPERAND_KIND_TEXT;
   spec.value_text = "N";
   spec.value_high_kind = FM_PIVOT_FILTER_OPERAND_KIND_ABSENT;
@@ -633,8 +633,7 @@ TEST(FormulonCApiPivot, FilterAddRejectsPayloadsThatDoNotFitTheType) {
   with("data field out of range", FM_PIVOT_FILTER_KIND_VALUE_BOTTOM_COUNT,
        [](fm_pivot_filter_t& s) { s.data_field_index = 3; });
   cases.back().names_collection_element = true;
-  with("type past the last", FM_PIVOT_FILTER_KIND_M12,
-       [](fm_pivot_filter_t& s) { s.kind = RawEnumValue<fm_pivot_filter_kind_t>(68); });
+  with("type past the last", FM_PIVOT_FILTER_KIND_M12, [](fm_pivot_filter_t& s) { SetRawEnum(&s.kind, 68); });
 
   const auto invalid = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
   for (const Case& c : cases) {
