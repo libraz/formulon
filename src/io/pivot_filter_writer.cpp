@@ -198,8 +198,9 @@ bool AppendGeneratedFilter(std::string& out, const pivot::PivotFilter& filter, s
       break;
     case pivot::FilterType::LabelEqual:
       // A literal operand is written as a plain value list with its escapes
-      // removed; a pattern or a number as a criterion.
-      if (double number = 0.0; !HasLiveWildcard(*low_text) && !parse_xsd_double(*low_text, &number)) {
+      // removed; an entered pattern or number as a criterion.
+      if (double number = 0.0;
+          filter.literal || (!HasLiveWildcard(*low_text) && !parse_xsd_double(*low_text, &number))) {
         out.append("<filters><filter");
         append_xml_attr(out, "val", pivot::caption_value_list_text(*low_text));
         out.append("/></filters>");

@@ -415,6 +415,31 @@ TEST(PivotFiltersRoundTrip, LooselyShapedEntriesDecodeAndReEmitVerbatim) {
   EXPECT_EQ(FiltersBlock(write_pivot_table_definition(table_or.value())), FiltersBlock(xml));
 }
 
+// A caption equality read from a plain value list stays a plain list when it is written again, a number included.
+TEST(PivotFiltersRoundTrip, ALiteralNumberEqualityIsRewrittenAsAPlainList) {
+  std::string xml(kXmlDecl);
+  xml.append("<pivotTableDefinition").append(kPivotNs).append(" name=\"P\" cacheId=\"1\">");
+  xml.append("<location ref=\"A1:B2\"/>");
+  xml.append("<pivotFields count=\"2\"><pivotField axis=\"axisRow\"/><pivotField/></pivotFields>");
+  xml.append("<rowFields count=\"1\"><field x=\"0\"/></rowFields>");
+  xml.append(
+      "<filters count=\"1\"><filter fld=\"0\" type=\"captionEqual\" id=\"1\"><autoFilter ref=\"A1\">"
+      "<filterColumn colId=\"0\"><filters><filter val=\"5\"/></filters></filterColumn></autoFilter></filter>"
+      "</filters></pivotTableDefinition>");
+  auto table_or = read_pivot_table_definition(Bytes(xml));
+  ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  pivot::PivotTable& table = table_or.value();
+  ASSERT_EQ(table.active_filters().size(), 1U);
+  ASSERT_TRUE(table.active_filters()[0].literal);
+  // Written from the model rather than from the bytes read, on a field the writer can name.
+  table.mutable_fields()[0].source_name = "Region";
+  table.mutable_active_filters()[0].field_name = "Region";
+  table.mutable_active_filters()[0].source.reset();
+  const std::string block = FiltersBlock(write_pivot_table_definition(table));
+  EXPECT_NE(block.find("<filters><filter val=\"5\"/></filters>"), std::string::npos) << block;
+  EXPECT_EQ(block.find("customFilter"), std::string::npos) << block;
+}
+
 // Entries the model cannot express stay retained, byte for byte.
 TEST(PivotFiltersRoundTrip, UndecodableEntriesStayRetained) {
   std::string xml(kXmlDecl);
