@@ -418,6 +418,63 @@ TEST(FinancialOddl, BitExactAgainstExcelValues) {
   EXPECT_EQ(price1.as_number(), 99.87916768152911);
 }
 
+// The number of quasi periods comes from maturity, their dates from last_interest one step at a time.
+TEST(FinancialOddl, QuasiPeriodsAtMonthEnds) {
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=ODDLPRICE(38625,39141,38382,0.05,0.04,100,2,0)", 101.183915299397},
+      {"=ODDLPRICE(38776,39141,38383,0.05,0.04,100,2,0)", 100.79232705298526},
+      {"=ODDLPRICE(38656,39325,38411,0.05,0.04,100,2,0)", 101.531728473893},
+      {"=ODDLPRICE(38776,39507,38411,0.05,0.04,100,2,4)", 101.494341563786},
+      {"=ODDLPRICE(38656,38868,38367,0.05,0.04,100,2,0)", 100.45455011520042},
+      {"=ODDLPRICE(38625,38868,38595,0.05,0.04,100,2,0)", 100.65196247718968},
+      {"=ODDLPRICE(38656,39325,38595,0.05,0.04,100,2,0)", 101.71954105351806},
+      {"=ODDLPRICE(38776,39141,38595,0.05,0.04,100,2,0)", 100.91501092087648},
+      {"=ODDLYIELD(38625,39141,38382,0.05,95,100,2,0)", 0.08708127585746706},
+      {"=ODDLYIELD(38776,39141,38383,0.05,95,100,2,0)", 0.10016756254306612},
+      {"=ODDLYIELD(38656,39340,38411,0.05,95,100,2,0)", 0.07829738195022108},
+      {"=ODDLYIELD(38625,38868,38367,0.05,95,100,2,0)", 0.12632354618266023},
+      {"=ODDLYIELD(38671,38868,38367,0.05,95,100,2,0)", 0.14277139427199442},
+      {"=ODDLYIELD(38656,39340,38595,0.05,95,100,2,0)", 0.08039016494691675},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_number()) << c.formula;
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+}
+
+// The fractions of a coupon are summed before the coupon multiplies them.
+TEST(FinancialOddl, CouponMultipliesTheSummedFractions) {
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=ODDLPRICE(38656,39325,38383,0.05,0.04,100,1,1)", 101.45222823031153},
+      {"=ODDLPRICE(38656,39507,38383,0.05,0.04,100,1,1)", 101.81344750219736},
+  };
+  for (const auto& c : cases) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_number()) << c.formula;
+    EXPECT_EQ(v.as_number(), c.expected) << c.formula;
+  }
+}
+
+// The coupon period holding maturity must end inside the calendar.
+TEST(FinancialOddl, LastPeriodPastTheCalendarIsNum) {
+  for (const char* formula : {"=ODDLPRICE(2958090,2958430,2958050,0.05,0.04,100,2,0)",
+                              "=ODDLPRICE(2958190,2958350,2958150,0.05,0.04,100,2,0)"}) {
+    const Value v = EvalSource(formula);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
+  }
+  const Value inside = EvalSource("=ODDLPRICE(2958090,2958310,2958050,0.05,0.04,100,2,0)");
+  ASSERT_TRUE(inside.is_number());
+  EXPECT_EQ(inside.as_number(), 100.5780959957571);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

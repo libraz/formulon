@@ -11,23 +11,14 @@
 // `maturity`. Microsoft's documented closed form (semi-annual / annual
 // / quarterly):
 //
-//   cf   = sum_i 100 * rate / freq * DC_i / NL_i
-//   ai   = sum_i 100 * rate / freq * A_i  / NL_i
+//   cf   = (sum_i DC_i / NL_i) * 100 * rate / freq
+//   ai   = (sum_i A_i  / NL_i) * 100 * rate / freq
 //   disc = 1 + (sum_i DSC_i / NL_i) * yld / freq
 //   ODDLPRICE = (redemption + cf) / disc - ai
 //
 // summed over the quasi-coupon periods from `last_interest` to `maturity`
 // as built by `compute_odd_last_schedule` -- see `financial_oddl_helpers.h` for the
 // derivation. The companion ODDLYIELD inverts this in closed form.
-//
-// Implementation choice: rather than refactor the existing backward
-// walker in `coupon_schedule.cpp`, the schedule walker is replicated
-// locally in this TU (anchored on `last_interest` rather than
-// `maturity`, walking forward instead of backward). The two walkers
-// share month-end-clamping semantics by construction; folding them into
-// one would either inflate `coupon_schedule.h`'s API surface or force
-// an awkward "direction" parameter. Replication keeps the helpers
-// small and the existing COUP* / PRICE / YIELD code paths untouched.
 
 #include "eval/builtins/financial_oddlprice.h"
 
@@ -47,51 +38,63 @@ namespace eval {
 namespace financial_detail {
 namespace {
 
-// Calendar day-count helpers shared with the COUP* engine and the date
-// builtins; see `eval/date_time.h`.
-using date_time::basis_days_between;
+// Day count of [a, b] for the basis; `mode` is the 30/360 US end-day rule of `date_time::days_30_360`.
+double count_days(double a, double b, int basis, int mode) noexcept {
+  if (basis == 0 || basis == 4) {
+    return date_time::days_30_360(a, b, mode, /*us=*/basis == 0, /*date1904=*/false);
+  }
+  return b - a;
+}
 
-// Quasi-coupon serial `k` periods after `last_interest`, keeping its day
-// of month (clamped to shorter months).
-double quasi_after(const date_time::YMD& anchor, int k, int frequency) noexcept {
-  const std::int64_t months = static_cast<std::int64_t>(k) * (12 / frequency);
-  return date_time::serial_from_shifted_ymd(anchor, months, anchor.d);
+// Quasi-coupon periods from `last_interest` to `maturity`, counted back from maturity with its month-end rule.
+std::int32_t quasi_period_count(double last_interest, double maturity, int months) noexcept {
+  const date_time::YMD m = date_time::ymd_from_serial(maturity);
+  const unsigned day = m.d == date_time::days_in_month(m.y, m.m) ? 31u : m.d;
+  std::int32_t n = 0;
+  for (double cur = maturity; cur > last_interest;) {
+    ++n;
+    cur = date_time::serial_from_shifted_ymd(m, -static_cast<std::int64_t>(n) * months, day);
+  }
+  return n;
 }
 
 }  // namespace
 
 Expected<OddLastSchedule, ErrorCode> compute_odd_last_schedule(double settlement, double maturity, double last_interest,
-                                                               double rate, int frequency, int basis) noexcept {
+                                                               double rate, int frequency, int basis,
+                                                               double last_date) noexcept {
   const double s = std::trunc(settlement);
   const double m = std::trunc(maturity);
   const double li = std::trunc(last_interest);
-  const date_time::YMD anchor = date_time::ymd_from_serial(li);
-  const auto days = [&](double a, double b) { return std::round(basis_days_between(a, b, basis)); };
-
-  // Each quasi-period (q(k-1), q(k)] contributes its DC / A / DSC days over
-  // its own normal length NL: 360/freq for the 30/360 bases, the period's
-  // actual length for bases 1 / 2 / 3.
+  const int months = 12 / frequency;
   const double coupon = 100.0 * rate / static_cast<double>(frequency);
+  const std::int32_t periods = quasi_period_count(li, m, months);
   OddLastSchedule out{};
-  for (int k = 1;; ++k) {
-    const double qstart = quasi_after(anchor, k - 1, frequency);
-    const double qend = quasi_after(anchor, k, frequency);
-    const double nl = (basis == 0 || basis == 4) ? 360.0 / static_cast<double>(frequency) : qend - qstart;
+  double qstart = li;
+  for (std::int32_t k = 1; k <= periods; ++k) {
+    // Each date steps from the one before it, so a day lost to a short month stays lost.
+    const date_time::YMD d = date_time::ymd_from_serial(qstart);
+    const double qend = date_time::serial_from_shifted_ymd(d, months, d.d);
+    if (qend > last_date) {
+      return ErrorCode::Num;
+    }
+    const double nl = count_days(qstart, qend, basis, 3);
     if (nl <= 0.0) {
       return ErrorCode::Num;
     }
-    const double end = qend < m ? qend : m;
-    out.cf += coupon * days(qstart, end) / nl;
+    out.cf += count_days(qstart, k == periods ? m : qend, basis, 3) / nl;
     if (s > qstart) {
-      out.ai += coupon * days(qstart, s < end ? s : end) / nl;
+      out.ai += count_days(qstart, s < qend ? s : qend, basis, 0) / nl;
     }
+    const double end = qend < m ? qend : m;
     if (end > s) {
-      out.dsc_units += days(s > qstart ? s : qstart, end) / nl;
+      out.dsc_units += count_days(s > qstart ? s : qstart, end, basis, 0) / nl;
     }
-    if (qend >= m) {
-      break;
-    }
+    qstart = qend;
   }
+  // The coupon multiplies the summed fractions, not each one.
+  out.cf *= coupon;
+  out.ai *= coupon;
   if (std::isnan(out.cf) || std::isnan(out.ai) || std::isnan(out.dsc_units)) {
     return ErrorCode::Num;
   }
@@ -124,7 +127,8 @@ Expected<OddLastInputs, ErrorCode> read_odd_last_inputs(const Value* args, std::
     return ErrorCode::Num;
   }
 
-  ASSIGN_OR_RETURN(auto sched, compute_odd_last_schedule(settlement, maturity, last_interest, rate, frequency, basis));
+  ASSIGN_OR_RETURN(auto sched, compute_odd_last_schedule(settlement, maturity, last_interest, rate, frequency, basis,
+                                                         last_security_date(date1904)));
 
   const double freq_d = static_cast<double>(frequency);
   OddLastInputs out{};

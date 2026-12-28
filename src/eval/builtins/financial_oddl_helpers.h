@@ -8,14 +8,16 @@
 // period that does not align with the regular `12/freq`-month grid: the
 // bond pays its periodic coupons up to `last_interest` and then a single
 // irregular coupon + redemption at `maturity`. The interval
-// (last_interest, maturity] is split into quasi-coupon periods walked
-// forward from `last_interest` by `12/freq` months (day of month kept,
-// clamped to shorter months); the last one is cut short by `maturity`.
+// (last_interest, maturity] is split into quasi-coupon periods. Their number
+// is counted back from `maturity` with its month-end rule; their dates walk
+// forward from `last_interest` by `12/freq` months, each step keeping the day
+// of the date before it. The last period ends at `maturity`.
 //
 // `compute_odd_last_schedule` sums, over those periods, each period's
-// days divided by its normal length NL_i (360/freq for bases 0 / 4, the
-// period's actual length for bases 1 / 2 / 3). Each term is formed
-// left to right, as Excel does, and accumulated in period order:
+// days divided by its length NL_i: 30/360 days for bases 0 / 4, actual days
+// for bases 1 / 2 / 3. Under basis 0, NL_i and DC_i count an end day at a
+// month end as the 30th; A_i and DSC_i do not. Each term is formed left to
+// right and accumulated in period order:
 //
 //   * `cf`        -- sum of 100 * rate / freq * DC_i / NL_i (last_interest to maturity).
 //   * `ai`        -- sum of 100 * rate / freq * A_i / NL_i (last_interest to settlement).
@@ -61,13 +63,11 @@ struct OddLastSchedule {
 /// `last_interest < settlement < maturity`, `frequency` in {1, 2, 4}, and
 /// `basis` in {0..4}.
 ///
-/// Returns `ErrorCode::Num` on any internal failure (date decomposition,
-/// non-finite intermediate value, schedule walk that overshoots maturity
-/// without ever covering settlement). Given valid pre-validated inputs
-/// this path is not reachable in practice; the failure modes are
-/// pathological-input defenses.
+/// Returns `ErrorCode::Num` when the coupon period holding maturity ends after
+/// `last_date`, and on a non-finite or empty result.
 Expected<OddLastSchedule, ErrorCode> compute_odd_last_schedule(double settlement, double maturity, double last_interest,
-                                                               double rate, int frequency, int basis) noexcept;
+                                                               double rate, int frequency, int basis,
+                                                               double last_date) noexcept;
 
 /// Everything ODDLPRICE and ODDLYIELD read and derive before their closed
 /// forms diverge. Slot 4 is the one argument whose meaning differs between the
