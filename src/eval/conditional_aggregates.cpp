@@ -78,9 +78,9 @@ struct CriteriaShape {
   std::uint32_t declared_cols = 0;
 
   /// Two references compare declared shapes, so `A:A` and `B1:B5`
-  /// disagree even when column A holds five values. Whole-axis references
-  /// among one call's arguments are walked to one length, so their cell
-  /// counts agree whenever their declared shapes do.
+  /// disagree even when column A holds five values. A whole-axis reference a
+  /// call returned is walked to its own populated length, so the cell counts of
+  /// two that agree can differ until `level_ranges` pads them.
   static CriteriaShape of(const ConditionalRange& read) {
     const RangeResult& resolved = read.range;
     CriteriaShape shape;
@@ -95,11 +95,11 @@ struct CriteriaShape {
   }
 
   bool agrees_with(const CriteriaShape& other) const {
-    if (size != other.size) {
-      return false;
-    }
     if (declared && other.declared) {
       return declared_rows == other.declared_rows && declared_cols == other.declared_cols;
+    }
+    if (size != other.size) {
+      return false;
     }
     if (rectangular && other.rectangular) {
       return rows == other.rows && cols == other.cols;
@@ -107,6 +107,42 @@ struct CriteriaShape {
     return true;
   }
 };
+
+/// The `rows` x `cols` grid `cells` grown to `to_rows` x `to_cols`; the added cells are blank.
+std::vector<Value> grown_cells(const std::vector<Value>& cells, std::uint32_t rows, std::uint32_t cols,
+                               std::uint32_t to_rows, std::uint32_t to_cols) {
+  std::vector<Value> grown(static_cast<std::size_t>(to_rows) * to_cols, Value::blank());
+  for (std::uint32_t r = 0; r < rows; ++r) {
+    for (std::uint32_t c = 0; c < cols; ++c) {
+      grown[static_cast<std::size_t>(r) * to_cols + c] = cells[static_cast<std::size_t>(r) * cols + c];
+    }
+  }
+  return grown;
+}
+
+/// Pads the ranges of one `*IFS` call, whose shapes agree, to the longest walked length among them.
+void level_ranges(std::vector<RangeResult>* ranges) {
+  std::uint32_t rows = 0;
+  std::uint32_t cols = 0;
+  bool same_size = true;
+  for (const RangeResult& range : *ranges) {
+    rows = std::max(rows, range.rows);
+    cols = std::max(cols, range.cols);
+    same_size = same_size && range.cells.size() == ranges->front().cells.size();
+  }
+  if (same_size) {
+    return;
+  }
+  for (RangeResult& range : *ranges) {
+    if (static_cast<std::size_t>(range.rows) * range.cols == range.cells.size()) {
+      range.cells = grown_cells(range.cells, range.rows, range.cols, rows, cols);
+    } else {
+      range.cells.resize(static_cast<std::size_t>(rows) * cols, Value::blank());
+    }
+    range.rows = rows;
+    range.cols = cols;
+  }
+}
 
 /// True when the range argument is a reference into a supporting workbook,
 /// which the range-taking conditional aggregates reject as a closed book.
@@ -198,15 +234,14 @@ bool any_external_range_arg(const parser::AstNode& call, std::uint32_t first, st
   return false;
 }
 
-/// Cells a reference declares beyond the ones `read` walked: the unpopulated
-/// tail of a whole-axis range. Zero for any other argument.
-double unpopulated_tail(const ConditionalRange& read) {
-  if (!read.declared) {
+/// Cells a reference of `shape` declares beyond the `walked` ones read: the
+/// unpopulated tail of a whole-axis range. Zero for any other argument.
+double unpopulated_tail(const CriteriaShape& shape, std::size_t walked) {
+  if (!shape.declared) {
     return 0.0;
   }
-  const double declared = static_cast<double>(read.declared_rows) * static_cast<double>(read.declared_cols);
-  const double walked = static_cast<double>(read.range.cells.size());
-  return declared > walked ? declared - walked : 0.0;
+  const double declared = static_cast<double>(shape.declared_rows) * static_cast<double>(shape.declared_cols);
+  return std::max(declared - static_cast<double>(walked), 0.0);
 }
 
 /// Resolves `pair_count` consecutive (range, criterion) pairs starting at
@@ -218,20 +253,20 @@ double unpopulated_tail(const ConditionalRange& read) {
 /// reference produced answers the call with `value_array_refusal`, broadcast
 /// with the call's criteria from `first_criterion`.
 ///
-/// On success, appends the resolved cell vectors (in pair order) to
-/// `*out_cell_arrays` and the criterion values to `*out_criteria`, then
+/// On success, appends the resolved ranges (in pair order) to
+/// `*out_ranges` and the criterion values to `*out_criteria`, then
 /// returns `true`.
 ///
 /// On failure, writes the error Value to propagate into `*out_err_value`
-/// and returns `false`. `*out_cell_arrays` / `*out_criteria` may have
+/// and returns `false`. `*out_ranges` / `*out_criteria` may have
 /// partially-accumulated state on failure; callers must not read them in
 /// that case.
 bool resolve_criteria_pairs(const parser::AstNode& call, std::uint32_t first_pair_index, std::uint32_t pair_count,
                             const CriteriaShape& expected, std::uint32_t first_criterion, Arena& arena,
                             const FunctionRegistry& registry, const EvalContext& ctx,
-                            std::vector<std::vector<Value>>* out_cell_arrays, std::vector<Value>* out_criteria,
+                            std::vector<RangeResult>* out_ranges, std::vector<Value>* out_criteria,
                             Value* out_err_value) {
-  out_cell_arrays->reserve(out_cell_arrays->size() + pair_count);
+  out_ranges->reserve(out_ranges->size() + pair_count);
   out_criteria->reserve(out_criteria->size() + pair_count);
   for (std::uint32_t k = 0; k < pair_count; ++k) {
     const std::uint32_t range_idx = first_pair_index + (k * 2);
@@ -248,11 +283,10 @@ bool resolve_criteria_pairs(const parser::AstNode& call, std::uint32_t first_pai
       *out_err_value = Value::error(ErrorCode::Value);
       return false;
     }
-    std::vector<Value> cells = std::move(resolved.value().range.cells);
     // An error-valued criterion is NOT propagated: Excel's *IFS functions
     // accept an error criterion as a filter over error cells with the
     // matching code (see `parse_criterion` ValueKind::Error branch).
-    out_cell_arrays->push_back(std::move(cells));
+    out_ranges->push_back(std::move(resolved.value().range));
     out_criteria->push_back(eval_node(call.as_call_arg(crit_idx), arena, registry, ctx));
   }
   return true;
@@ -314,13 +348,14 @@ Value lift_criteria(const std::vector<Value>& criteria, Arena& arena, CriteriaAg
   });
 }
 
-/// Tests whether position `i` in the parallel criteria-range arrays
-/// satisfies every parsed criterion. Short-circuits on the first failure.
-bool all_criteria_match(const std::vector<std::vector<Value>>& criteria_cells, const ParsedCriteria& parsed,
+/// Tests whether position `i` in the parallel criteria ranges, which start at
+/// index `first` of `ranges`, satisfies every parsed criterion. Short-circuits
+/// on the first failure.
+bool all_criteria_match(const std::vector<RangeResult>& ranges, std::size_t first, const ParsedCriteria& parsed,
                         std::size_t i, ExcelProfile profile) {
   const std::size_t n = parsed.size();
   for (std::size_t k = 0; k < n; ++k) {
-    if (!matches_criterion(criteria_cells[k][i], *parsed[k], profile)) {
+    if (!matches_criterion(ranges[first + k].cells[i], *parsed[k], profile)) {
       return false;
     }
   }
@@ -348,13 +383,7 @@ struct IfCriteriaRange {
     if (to_rows == rows && to_cols == cols) {
       return;
     }
-    std::vector<Value> grown(static_cast<std::size_t>(to_rows) * to_cols, Value::blank());
-    for (std::uint32_t r = 0; r < rows; ++r) {
-      for (std::uint32_t c = 0; c < cols; ++c) {
-        grown[static_cast<std::size_t>(r) * to_cols + c] = cells[static_cast<std::size_t>(r) * cols + c];
-      }
-    }
-    cells = std::move(grown);
+    cells = grown_cells(cells, rows, cols, to_rows, to_cols);
     rows = to_rows;
     cols = to_cols;
   }
@@ -455,10 +484,9 @@ bool resolve_optional_value_range(const parser::AstNode& call, IfCriteriaRange* 
 }
 
 struct IfsInputs {
-  std::vector<Value> value_cells;
-  std::vector<std::vector<Value>> criteria_cells;
+  /// The value range, then each criteria range, all of one length.
+  std::vector<RangeResult> ranges;
   std::vector<Value> criteria;
-  std::size_t expected_size = 0;
 };
 
 bool resolve_ifs_inputs(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
@@ -472,12 +500,15 @@ bool resolve_ifs_inputs(const parser::AstNode& call, Arena& arena, const Functio
     return false;
   }
   const CriteriaShape expected = CriteriaShape::of(value_resolved.value());
-  out->value_cells = std::move(value_resolved.value().range.cells);
-  out->expected_size = expected.size;
+  out->ranges.push_back(std::move(value_resolved.value().range));
 
   const std::uint32_t pair_count = (call.as_call_arity() - 1U) / 2U;
-  return resolve_criteria_pairs(call, /*first_pair_index=*/1, pair_count, expected, /*first_criterion=*/2U, arena,
-                                registry, ctx, &out->criteria_cells, &out->criteria, out_err_value);
+  if (!resolve_criteria_pairs(call, /*first_pair_index=*/1, pair_count, expected, /*first_criterion=*/2U, arena,
+                              registry, ctx, &out->ranges, &out->criteria, out_err_value)) {
+    return false;
+  }
+  level_ranges(&out->ranges);
+  return true;
 }
 
 enum class IfsNumericAggregate { Sum, Average, Max, Min };
@@ -488,11 +519,12 @@ Value aggregate_matching_numbers(const IfsInputs& inputs, const ParsedCriteria& 
   double sum = 0.0;
   double count = 0.0;
   double best = 0.0;
-  for (std::size_t i = 0; i < inputs.expected_size; ++i) {
-    if (!all_criteria_match(inputs.criteria_cells, parsed, i, profile)) {
+  const std::vector<Value>& value_cells = inputs.ranges.front().cells;
+  for (std::size_t i = 0; i < value_cells.size(); ++i) {
+    if (!all_criteria_match(inputs.ranges, /*first=*/1U, parsed, i, profile)) {
       continue;
     }
-    const Value& value = inputs.value_cells[i];
+    const Value& value = value_cells[i];
     if (value.is_error()) {
       return value;
     }
@@ -779,7 +811,7 @@ Value eval_countifs_lazy(const parser::AstNode& call, Arena& arena, const Functi
     return Value::error(ErrorCode::Value);
   }
   // Resolve the first criteria range to fix the expected shape.
-  std::vector<std::vector<Value>> criteria_cells;
+  std::vector<RangeResult> criteria_ranges;
   std::vector<Value> criteria;
   ASSIGN_OR_RETURN_WITH(auto first_resolved, resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx),
                         Value::error);
@@ -788,36 +820,35 @@ Value eval_countifs_lazy(const parser::AstNode& call, Arena& arena, const Functi
     return refused;
   }
   const CriteriaShape expected = CriteriaShape::of(first_resolved);
-  const double tail = unpopulated_tail(first_resolved);
-  std::vector<Value> first_cells = std::move(first_resolved.range.cells);
-  const std::size_t expected_size = expected.size;
   // Error criterion is NOT propagated; it filters error cells (see
   // `parse_criterion` ValueKind::Error).
-  criteria_cells.push_back(std::move(first_cells));
+  criteria_ranges.push_back(std::move(first_resolved.range));
   criteria.push_back(eval_node(call.as_call_arg(1), arena, registry, ctx));
 
   const std::uint32_t remaining_pairs = (arity - 2) / 2;
   if (remaining_pairs > 0) {
     Value err = Value::number(0.0);
     if (!resolve_criteria_pairs(call, /*first_pair_index=*/2, remaining_pairs, expected, /*first_criterion=*/1U, arena,
-                                registry, ctx, &criteria_cells, &criteria, &err)) {
+                                registry, ctx, &criteria_ranges, &criteria, &err)) {
       return err;
     }
+    level_ranges(&criteria_ranges);
   }
 
+  const std::size_t walked = criteria_ranges.front().cells.size();
   struct State {
-    const std::vector<std::vector<Value>>& criteria_cells;
+    const std::vector<RangeResult>& ranges;
     std::size_t size;
     double tail;
     ExcelProfile profile;
-  } state{criteria_cells, expected_size, tail, ctx.excel_profile()};
+  } state{criteria_ranges, walked, unpopulated_tail(expected, walked), ctx.excel_profile()};
   return lift_criteria(
       criteria, arena,
       [](const ParsedCriteria& parsed, void* context) {
         const State& s = *static_cast<const State*>(context);
         double count = 0.0;
         for (std::size_t i = 0; i < s.size; ++i) {
-          if (all_criteria_match(s.criteria_cells, parsed, i, s.profile)) {
+          if (all_criteria_match(s.ranges, /*first=*/0U, parsed, i, s.profile)) {
             count += 1.0;
           }
         }

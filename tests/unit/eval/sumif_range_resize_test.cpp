@@ -102,6 +102,29 @@ TEST(SumIfRangeResize, ReturnedReferencesReadAsTypedRanges) {
   }
 }
 
+// Whole columns filled to different lengths pair up however each is written.
+TEST(SumIfRangeResize, ReturnedWholeColumnsOfDifferentLengthsPairUp) {
+  Workbook wb = KeyedColumns();
+  wb.sheet(0).set_cell_value(6, 0, Value::text("x"));
+  wb.sheet(0).set_cell_value(0, 2, Value::number(1.0));
+  const struct {
+    const char* formula;
+    double expected;
+  } cases[] = {
+      {"=SUMIFS(INDIRECT(\"B:B\"),INDIRECT(\"A:A\"),\"x\")", 90.0},
+      {"=SUMIFS(B:B,INDIRECT(\"A:A\"),\"x\")", 90.0},
+      {"=AVERAGEIFS(INDIRECT(\"B:B\"),A:A,\"x\")", 30.0},
+      {"=MAXIFS(OFFSET(B:B,0,0),OFFSET(A:A,0,0),\"x\",INDIRECT(\"C:C\"),\"\")", 50.0},
+      {"=COUNTIFS(INDIRECT(\"C:C\"),\"\",INDIRECT(\"A:A\"),\"x\")", 3.0},
+      {"=COUNTIFS(INDIRECT(\"C:C\"),\"\",INDIRECT(\"D:D\"),\"\")", 1048575.0},
+      {"=COUNTIFS(INDIRECT(\"D:D\"),\"\",INDIRECT(\"C:C\"),1)", 1.0},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.formula);
+    ExpectNumber(EvalSourceIn(c.formula, wb, wb.sheet(0)), c.expected);
+  }
+}
+
 TEST(SumIfRangeResize, ColumnSumRangeTakesCriteriaShape) {
   const Workbook wb = DiagonalWorkbook();
   ExpectNumber(EvalSourceIn("=SUMIF(A1:B2,\"x\",C1:C2)", wb, wb.sheet(0)), 21.0);
