@@ -70,24 +70,28 @@ inline Error unparseable(const char* message, std::string_view detail) {
   return make_error(FormulonErrorCode::kIoDrawingUnparseable, message, std::string(detail));
 }
 
+/// Visitor of `for_each_element` and `for_each_cnvpr`; `ctx` is the pointer handed to them.
+using ElementVisit = void (*)(void* ctx, const pugi::xml_node& element);
+
+// Calls `visit` on every element below `node`, in document order.
+void for_each_element(const pugi::xml_node& node, ElementVisit visit, void* ctx);
+
+// Calls `visit` on every `cNvPr` element below `node`, in document order.
+void for_each_cnvpr(const pugi::xml_node& node, ElementVisit visit, void* ctx);
+
 template <typename Fn>
-void for_each_element(const pugi::xml_node& node, const Fn& fn) {
-  node.find_node([&fn](const pugi::xml_node& child) {
-    if (child.type() == pugi::node_element) {
-      fn(child);
-    }
-    return false;
-  });
+void call_element_visit(void* ctx, const pugi::xml_node& element) {
+  (*static_cast<const Fn*>(ctx))(element);
 }
 
-// Calls `fn` on every `cNvPr` element below `node`, in document order.
+template <typename Fn>
+void for_each_element(const pugi::xml_node& node, const Fn& fn) {
+  for_each_element(node, &call_element_visit<Fn>, const_cast<void*>(static_cast<const void*>(&fn)));
+}
+
 template <typename Fn>
 void for_each_cnvpr(const pugi::xml_node& node, const Fn& fn) {
-  for_each_element(node, [&fn](const pugi::xml_node& child) {
-    if (local_name(child) == "cNvPr") {
-      fn(child);
-    }
-  });
+  for_each_cnvpr(node, &call_element_visit<Fn>, const_cast<void*>(static_cast<const void*>(&fn)));
 }
 
 inline constexpr const char* kNoObject = "object_id does not name a picture or chart";

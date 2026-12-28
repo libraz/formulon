@@ -35,6 +35,24 @@ constexpr const char* kEmptyRels =
 
 }  // namespace
 
+void for_each_element(const pugi::xml_node& node, ElementVisit visit, void* ctx) {
+  node.find_node([visit, ctx](const pugi::xml_node& child) {
+    if (child.type() == pugi::node_element) {
+      visit(ctx, child);
+    }
+    return false;
+  });
+}
+
+void for_each_cnvpr(const pugi::xml_node& node, ElementVisit visit, void* ctx) {
+  node.find_node([visit, ctx](const pugi::xml_node& child) {
+    if (child.type() == pugi::node_element && local_name(child) == "cNvPr") {
+      visit(ctx, child);
+    }
+    return false;
+  });
+}
+
 Error refuse_object(const pugi::xml_node& root, std::uint32_t object_id, const char* message) {
   return find_drawing_object(root, object_id, any_kind) ? invalid(message) : not_found(message);
 }
