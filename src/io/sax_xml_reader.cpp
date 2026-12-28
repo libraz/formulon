@@ -791,55 +791,6 @@ void DecodeTextRunInto(std::string_view src, TextRunKind kind, std::string* out)
 // Element skip / cell / row / sheetData walkers.
 // ---------------------------------------------------------------------------
 
-/// Skips an element whose opening header has just been consumed (and is
-/// not self-closing). `*p` is at the byte after `>`. The skip is
-/// depth-counted so nested elements are walked in O(content) time
-/// without decoding their children.
-bool SkipUntilClose(const char* begin, const char* end, const char** p, Error* err) {
-  std::size_t depth = 1;
-  while (*p < end && depth > 0) {
-    // Scan to next '<'.
-    while (*p < end && **p != '<') {
-      ++(*p);
-    }
-    if (*p >= end) {
-      break;
-    }
-    const std::size_t lt_off = static_cast<std::size_t>(*p - begin);
-    ++(*p);  // past '<'
-    if (*p < end && (**p == '?' || **p == '!')) {
-      Error sub{};
-      if (!SkipMarkupNonElement(end, p, lt_off, &sub)) {
-        *err = sub;
-        return false;
-      }
-      continue;
-    }
-    TagHeader header;
-    if (!ParseTagHeader(begin, end, p, &header, err)) {
-      return false;
-    }
-    if (header.is_end_tag) {
-      // We do not validate name nesting strictly; the well-formed
-      // assumption is good enough for Excel-emitted output. We still
-      // stop when we see a close at depth 1 with the matching name.
-      // A close tag whose name differs from `name` is tolerated, as pugixml
-      // does for foreign nesting; the outer scanner only needs to return to
-      // the surrounding context.
-      --depth;
-      continue;
-    }
-    if (!header.self_closing) {
-      ++depth;
-    }
-  }
-  if (depth != 0) {
-    *err = MakeXmlParseError(static_cast<std::size_t>(*p - begin), "unterminated element");
-    return false;
-  }
-  return true;
-}
-
 /// Reads the next child element header inside an already-open parent.
 /// Character data and non-element markup between the children are consumed
 /// transparently: the DOM path reaches `<row>` / `<c>` / `<v>` by name, so
@@ -867,6 +818,29 @@ bool ReadChildHeader(const char* begin, const char* end, const char** p, Error* 
     }
     return ParseTagHeader(begin, end, p, out, err);
   }
+}
+
+/// Skips an element whose opening header has just been consumed (and is
+/// not self-closing). `*p` is at the byte after `>`. The skip is
+/// depth-counted so nested elements are walked in O(content) time
+/// without decoding their children. Close tags are not matched by name,
+/// as pugixml tolerates foreign nesting; the outer scanner only needs to
+/// return to the surrounding context.
+bool SkipUntilClose(const char* begin, const char* end, const char** p, Error* err) {
+  std::size_t depth = 1;
+  while (depth > 0) {
+    TagHeader header;
+    std::size_t lt_off = 0;
+    if (!ReadChildHeader(begin, end, p, err, &header, &lt_off)) {
+      return false;
+    }
+    if (header.is_end_tag) {
+      --depth;
+    } else if (!header.self_closing) {
+      ++depth;
+    }
+  }
+  return true;
 }
 
 /// `ReadChildHeader` for a loop over `parent`'s children, in `parent`'s
