@@ -403,10 +403,9 @@ TEST(PivotShowAsBaseSave, NoFieldOnAnyAxisOmitsTheBaseInXlsxAndRefusesXlsb) {
   }
 }
 
-// Known roundtrip difference: a running total down an empty row axis beside a column field. The file carries
-// the direction only through the base field's axis, so the .xlsx reload reads a running total along the
-// column field. The model draws blanks before the save; which of the two is right is unmeasured.
-TEST(PivotShowAsBaseSave, RunningTotalOnAnEmptyAxisBesideAFieldReloadsAlongTheOtherAxis) {
+// A running total down an empty row axis beside a column field runs along the column field and saves it as its
+// base, so the reload shows the same values.
+TEST(PivotShowAsBaseSave, RunningTotalOnAnEmptyAxisBesideAFieldRunsAlongTheOtherAxis) {
   for (Format format : kFormats) {
     SCOPED_TRACE(Extension(format));
     std::optional<Workbook> wb = LoadTwin(kRowAndColumn, format);
@@ -423,26 +422,15 @@ TEST(PivotShowAsBaseSave, RunningTotalOnAnEmptyAxisBesideAFieldReloadsAlongTheOt
     ASSERT_TRUE(before.has_value());
     ASSERT_EQ(before->values.size(), 1U);
     ASSERT_GT(before->values[0].size(), 1U);
-    for (const auto& cell : before->values[0]) {
-      EXPECT_TRUE(cell[0].is_blank()) << Render(*before);
-    }
-    std::optional<Workbook> reloaded;
-    SaveUnresolvedBase(*wb, format, reloaded);
-    if (format == Format::kXlsb) {
-      continue;
-    }
-    ASSERT_TRUE(reloaded.has_value());
-    const std::optional<Report> after = Evaluate(*reloaded);
-    ASSERT_TRUE(after.has_value());
-    ASSERT_EQ(after->values.size(), 1U);
-    ASSERT_EQ(after->values[0].size(), sums->values[0].size());
+    ASSERT_EQ(before->values[0].size(), sums->values[0].size());
     double running = 0.0;
     for (std::size_t c = 0; c < sums->values[0].size(); ++c) {
       ASSERT_TRUE(sums->values[0][c][0].is_number()) << Render(*sums);
       running += sums->values[0][c][0].as_number();
-      ASSERT_TRUE(after->values[0][c][0].is_number()) << Render(*after);
-      EXPECT_EQ(after->values[0][c][0].as_number(), running) << Render(*after);
+      ASSERT_TRUE(before->values[0][c][0].is_number()) << Render(*before);
+      EXPECT_EQ(before->values[0][c][0].as_number(), running) << Render(*before);
     }
+    ExpectBaseSavedAs(*wb, format, 1U, 0U);
   }
 }
 

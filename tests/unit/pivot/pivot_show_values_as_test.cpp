@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
+#include "pivot/show_values_as.h"
 #include "pivot_evaluator_fixtures.h"
 #include "utils/error.h"
 #include "value.h"
@@ -927,6 +929,44 @@ TEST(PivotEvaluator, RunTotalDirectionFollowsBaseFieldAxis) {
   const double widget = plain.values[south][1][0].as_number();
   EXPECT_EQ(r.values[south][0][0].as_number(), gadget);
   EXPECT_EQ(r.values[south][1][0].as_number(), gadget + widget);
+}
+
+// An unset-base running total whose direction holds no field runs along the other axis, and its
+// saved base names that axis's field, so a reload (which reads the direction from the base) agrees.
+TEST(PivotEvaluator, UnsetBaseRunTotalRunsAlongTheAxisThatHasAField) {
+  PivotCache cache = build_basic_cache();
+  struct Case {
+    ShowValuesAs mode;
+    std::vector<std::uint32_t> rows;
+    std::vector<std::uint32_t> cols;
+    std::uint32_t field;
+  };
+  for (const Case& c :
+       {Case{ShowValuesAs::RunningTotalInCol, {}, {1}, 1U}, Case{ShowValuesAs::RunningTotalInRow, {0}, {}, 0U}}) {
+    PivotTable table = build_sum_amount_table(c.rows, c.cols);
+    table.mutable_data_fields()[0].show_as = c.mode;
+    const std::optional<ShowAsBase> base = show_as_base(table, table.data_fields()[0], PivotLeafCounts{2U, 2U});
+    ASSERT_TRUE(base.has_value());
+    EXPECT_EQ(base->field, c.field);
+    PivotTable reloaded = build_sum_amount_table(c.rows, c.cols);
+    reloaded.mutable_data_fields()[0].show_as = ShowValuesAs::RunningTotalInRow;
+    reloaded.mutable_data_fields()[0].show_as_base_field = c.field;
+    const PivotResult made = evaluate(table, cache).value();
+    const PivotResult read = evaluate(reloaded, cache).value();
+    ASSERT_EQ(made.values.size(), read.values.size());
+    for (std::size_t r = 0; r < made.values.size(); ++r) {
+      ASSERT_EQ(made.values[r].size(), read.values[r].size());
+      for (std::size_t k = 0; k < made.values[r].size(); ++k) {
+        ASSERT_FALSE(made.values[r][k].empty());
+        EXPECT_EQ(made.values[r][k][0].as_number(), read.values[r][k][0].as_number()) << r << "," << k;
+      }
+    }
+    const PivotResult plain = evaluate(build_sum_amount_table(c.rows, c.cols), cache).value();
+    const bool along_cols = !c.cols.empty();
+    const double first = plain.values[0][0][0].as_number();
+    const double second = along_cols ? plain.values[0][1][0].as_number() : plain.values[1][0][0].as_number();
+    EXPECT_EQ(along_cols ? made.values[0][1][0].as_number() : made.values[1][0][0].as_number(), first + second);
+  }
 }
 
 TEST(PivotEvaluator, ShowAsPercentOfBaseItem) {

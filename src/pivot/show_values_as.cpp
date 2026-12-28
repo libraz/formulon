@@ -271,7 +271,8 @@ struct BaseRef {
 };
 
 // Axis and depth of the data field's base field. Without a base field a running total follows
-// its mode's direction and the other base-field modes follow a lone single-level axis.
+// its mode's direction, else the other axis when only that one holds a field; the other
+// base-field modes follow a lone single-level axis.
 std::optional<BaseRef> resolve_base(const PivotTable& table, const PivotDataField& df, std::size_t row_leaves,
                                     std::size_t col_leaves) {
   if (df.show_as_base_field.has_value()) {
@@ -283,11 +284,13 @@ std::optional<BaseRef> resolve_base(const PivotTable& table, const PivotDataFiel
     }
     return std::nullopt;
   }
-  if (df.show_as == ShowValuesAs::RunningTotalInCol) {
-    return BaseRef{true, 0};
-  }
-  if (df.show_as == ShowValuesAs::RunningTotalInRow) {
-    return BaseRef{false, 0};
+  if (df.show_as == ShowValuesAs::RunningTotalInCol || df.show_as == ShowValuesAs::RunningTotalInRow) {
+    // A saved running total carries its direction only through a base field, so an unset base runs
+    // along the axis that has one.
+    const bool on_row = df.show_as == ShowValuesAs::RunningTotalInCol;
+    const bool fielded = !(on_row ? table.row_field_order() : table.col_field_order()).empty();
+    const bool other_fielded = !(on_row ? table.col_field_order() : table.row_field_order()).empty();
+    return BaseRef{fielded || !other_fielded ? on_row : !on_row, 0};
   }
   if (table.row_field_order().size() == 1 && row_leaves > 1) {
     return BaseRef{true, 0};
