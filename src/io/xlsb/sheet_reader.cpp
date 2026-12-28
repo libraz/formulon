@@ -507,6 +507,14 @@ void CountSkippedFeature(SheetDecodeState& state, std::string_view kind, std::si
       .warn();
 }
 
+/// Refuses a cell record that follows an off-grid BrtRowHdr.
+Expected<void, Error> CheckCellRowInGrid(const SheetDecodeState& state) {
+  if (state.row_seen && state.current_row >= Sheet::kMaxRows) {
+    return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb cell row out of range", kReadXlsbContext);
+  }
+  return Expected<void, Error>::Ok();
+}
+
 /// Classifies and decodes one worksheet record.
 ///
 /// The switch below has no fall-through exit: every arm ends in a
@@ -586,11 +594,13 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       // for cell decoding.
       ByteSpan p = rec.payload;
       ASSIGN_OR_RETURN(auto row_or, read_u32(p));
-      if (row_or >= Sheet::kMaxRows) {
-        return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtRowHdr row out of range", kReadXlsbContext);
-      }
       state.current_row = row_or;
       state.row_seen = true;
+      // An off-grid header's layout is dropped; a cell under it is still refused.
+      if (row_or >= Sheet::kMaxRows) {
+        CountSkippedFeature(state, "row_layout", sheet_index);
+        return RecordDisposition::kModelled;
+      }
       if (p.size >= 9U) {
         auto row_style_xf_or = read_u32(p);
         auto height_or = read_u16(p);
@@ -642,10 +652,11 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       if (!first_or || !last_or || !width_or || !style_xf_or || !flags_or) {
         return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtColInfo truncated", kReadXlsbContext);
       }
+      // An off-grid or reversed span is dropped, as the .xlsx reader drops one.
       if (first_or.value() >= Sheet::kMaxCols || last_or.value() >= Sheet::kMaxCols ||
           first_or.value() > last_or.value()) {
-        return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtColInfo range out of bounds",
-                          kReadXlsbContext);
+        CountSkippedFeature(state, "column_layout", sheet_index);
+        return RecordDisposition::kModelled;
       }
       ColumnLayout layout;
       layout.first = first_or.value();
@@ -682,16 +693,27 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
       if (!rfx_or) {
         return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtMergeCell truncated", kReadXlsbContext);
       }
-      const MergeRange& rfx = rfx_or.value();
+      MergeRange rfx = rfx_or.value();
+      // Reversed corners are normalised, as the .xlsx reader does.
+      if (rfx.first_row > rfx.last_row) {
+        std::swap(rfx.first_row, rfx.last_row);
+      }
+      if (rfx.first_col > rfx.last_col) {
+        std::swap(rfx.first_col, rfx.last_col);
+      }
+      // An off-grid range is dropped, as the .xlsx reader drops one.
       if (!in_grid(rfx)) {
-        return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtMergeCell range out of bounds",
-                          kReadXlsbContext);
+        CountSkippedFeature(state, "merge", sheet_index);
+        return RecordDisposition::kModelled;
       }
       wb.sheet(sheet_index).mutable_merges().push_back(rfx);
       return RecordDisposition::kModelled;
     }
     case XlsbRecordType::BrtHLink: {
-      RETURN_IF_ERROR(decode_hyperlink(rec, wb.sheet(sheet_index)));
+      ASSIGN_OR_RETURN(const bool installed, decode_hyperlink(rec, wb.sheet(sheet_index)));
+      if (!installed) {
+        CountSkippedFeature(state, "hyperlink", sheet_index);
+      }
       return RecordDisposition::kModelled;
     }
     case XlsbRecordType::BrtCellBlank:
@@ -702,6 +724,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
     case XlsbRecordType::BrtCellSt:
     case XlsbRecordType::BrtCellRString:
     case XlsbRecordType::BrtCellIsst:
+      RETURN_IF_ERROR(CheckCellRowInGrid(state));
       return DecodeLiteralCell(rec, type, state, sheet_index, wb, in.sst, in.text_storage);
     case XlsbRecordType::BrtFmlaNum:
     case XlsbRecordType::BrtFmlaString:
@@ -713,6 +736,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
         state.pending_value_meta = 0U;
         return RecordDisposition::kAccounted;
       }
+      RETURN_IF_ERROR(CheckCellRowInGrid(state));
       // All four formula records share the same prefix:
       //   cell-header (8 bytes)
       //   value       (8 bytes for Num, XLWideString for String, 2

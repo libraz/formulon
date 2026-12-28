@@ -57,7 +57,7 @@ Expected<void, Error> EmitBoundedHyperlinkWideString(std::vector<std::uint8_t>& 
 
 }  // namespace
 
-Expected<void, Error> decode_hyperlink(const XlsbRecord& rec, Sheet& sheet) {
+Expected<bool, Error> decode_hyperlink(const XlsbRecord& rec, Sheet& sheet) {
   // BrtHLink ([MS-XLSB] §2.4.494): RfX followed by a non-null
   // relationship id and three XLWideStrings (location, tooltip,
   // display). A present-but-empty relationship id is the internal
@@ -68,23 +68,26 @@ Expected<void, Error> decode_hyperlink(const XlsbRecord& rec, Sheet& sheet) {
   if (!rfx_or) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtHLink range truncated", kReadXlsbContext);
   }
-  const MergeRange& rfx = rfx_or.value();
-  if (!Sheet::rect_in_grid(rfx.first_row, rfx.first_col, rfx.last_row, rfx.last_col)) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtHLink range out of bounds", kReadXlsbContext);
+  MergeRange rfx = rfx_or.value();
+  // Reversed corners are normalised, as the .xlsx reader does.
+  if (rfx.first_row > rfx.last_row) {
+    std::swap(rfx.first_row, rfx.last_row);
   }
-  // `read_xlnullablewidestring` intentionally maps both a null value
-  // and a present empty value to `""`; inspect the sentinel first so a
-  // null RelID cannot be mistaken for the required internal form.
+  if (rfx.first_col > rfx.last_col) {
+    std::swap(rfx.first_col, rfx.last_col);
+  }
+  // An off-grid range is dropped, as the .xlsx reader drops one.
+  if (!Sheet::rect_in_grid(rfx.first_row, rfx.first_col, rfx.last_row, rfx.last_col)) {
+    return false;
+  }
+  // `read_xlnullablewidestring` maps a null id and an empty one to `""`; only a present id has a length limit.
   if (p.size < 4U) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtHLink relationship id truncated",
                       kReadXlsbContext);
   }
   const std::uint32_t rel_len = load_u32(p.data);
-  if (rel_len == 0xFFFFFFFFU) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtHLink relationship id is null",
-                      kReadXlsbContext);
-  }
-  if (rel_len > kMaxXlWideStringUnits) {
+  // A null id reads as no relationship, as an .xlsx hyperlink without r:id.
+  if (rel_len != 0xFFFFFFFFU && rel_len > kMaxXlWideStringUnits) {
     return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtHLink relationship id exceeds string limit",
                       "context=xlsb_reader cch=" + std::to_string(rel_len));
   }
@@ -93,9 +96,9 @@ Expected<void, Error> decode_hyperlink(const XlsbRecord& rec, Sheet& sheet) {
   ASSIGN_OR_RETURN(auto location, ReadHyperlinkWideString(p, "location", kMaxXlWideStringUnits));
   ASSIGN_OR_RETURN(auto tooltip, ReadHyperlinkWideString(p, "tooltip", kMaxXlWideStringUnits));
   ASSIGN_OR_RETURN(auto display, ReadHyperlinkWideString(p, "display", kMaxXlWideStringUnits));
+  // Trailing bytes mean an unknown layout, so the fields read above are not trusted.
   if (p.size != 0U) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtHLink has trailing bytes",
-                      "context=xlsb_reader trailing=" + std::to_string(p.size));
+    return false;
   }
   Hyperlink hyperlink;
   hyperlink.row = rfx.first_row;
@@ -107,7 +110,7 @@ Expected<void, Error> decode_hyperlink(const XlsbRecord& rec, Sheet& sheet) {
   hyperlink.tooltip = std::move(tooltip);
   hyperlink.display = std::move(display);
   sheet.mutable_hyperlinks().push_back(std::move(hyperlink));
-  return Expected<void, Error>::Ok();
+  return true;
 }
 
 Expected<void, Error> emit_hyperlink(std::vector<std::uint8_t>& dst, const Hyperlink& hyperlink, std::string_view rid) {
@@ -120,7 +123,7 @@ Expected<void, Error> emit_hyperlink(std::vector<std::uint8_t>& dst, const Hyper
   std::vector<std::uint8_t> payload;
   emit_rfx(payload, MergeRange{hyperlink.row, hyperlink.col, hyperlink.last_row, hyperlink.last_col});
   // RelID is always present in BrtHLink. Empty-but-present is the internal
-  // hyperlink form; null would be malformed on read.
+  // hyperlink form; a null id is skipped on read.
   RETURN_IF_ERROR(EmitBoundedHyperlinkWideString(payload, rid, kMaxXlWideStringUnits, "relationship id"));
   RETURN_IF_ERROR(EmitBoundedHyperlinkWideString(payload, hyperlink.location, kMaxHyperlinkLocationUnits, "location"));
   RETURN_IF_ERROR(EmitBoundedHyperlinkWideString(payload, hyperlink.tooltip, kMaxHyperlinkTooltipUnits, "tooltip"));

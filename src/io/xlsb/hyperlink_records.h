@@ -19,8 +19,9 @@ struct Hyperlink;
 namespace io {
 namespace xlsb {
 
-/// Decodes one BrtHLink record and appends the hyperlink to `sheet`.
-Expected<void, Error> decode_hyperlink(const XlsbRecord& rec, Sheet& sheet);
+/// Decodes one BrtHLink record and appends the hyperlink to `sheet`; false, with nothing appended, for an off-grid
+/// range or bytes past the last field. A null relationship id reads as none.
+Expected<bool, Error> decode_hyperlink(const XlsbRecord& rec, Sheet& sheet);
 
 /// Emits `hyperlink` as one BrtHLink record onto `dst`; `rid` is the
 /// relationship id written in the record (empty for an internal link).

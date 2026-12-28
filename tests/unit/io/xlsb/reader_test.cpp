@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -161,6 +162,188 @@ TEST(XlsbReader, RichStringCellReadsAsItsText) {
   ASSERT_NE(c, nullptr);
   ASSERT_TRUE(c->cached_value.is_text());
   EXPECT_EQ(c->cached_value.as_text(), "rich text");
+}
+
+std::vector<std::uint8_t> U32Payload(std::initializer_list<std::uint32_t> values) {
+  std::vector<std::uint8_t> p;
+  for (const std::uint32_t v : values) {
+    AppendU32(p, v);
+  }
+  return p;
+}
+
+// BrtColInfo: colFirst, colLast, coldx, ixfe, flags (fUserSet).
+std::vector<std::uint8_t> ColInfoPayload(std::uint32_t first, std::uint32_t last) {
+  std::vector<std::uint8_t> p = U32Payload({first, last, 20U * 256U, 0U});
+  AppendU8(p, 0x02);
+  AppendU8(p, 0);
+  return p;
+}
+
+// BrtHLink with an internal location; `null_rid` writes the null relationship id.
+std::vector<std::uint8_t> HyperlinkPayload(std::uint32_t rw_first, std::uint32_t rw_last, std::uint32_t col_first,
+                                           std::uint32_t col_last, bool null_rid = false) {
+  std::vector<std::uint8_t> p = U32Payload({rw_first, rw_last, col_first, col_last});
+  if (null_rid) {
+    AppendU32(p, 0xFFFFFFFFU);
+  } else {
+    AppendXLWideString(p, "");
+  }
+  AppendXLWideString(p, "Beta!A1");
+  AppendXLWideString(p, "");
+  AppendXLWideString(p, "");
+  return p;
+}
+
+// Reads a two-sheet workbook whose first sheet part is `sheet1`.
+Expected<XlsbReadResult, Error> ReadWithSheet1(const std::vector<std::uint8_t>& sheet1) {
+  std::vector<PartFile> parts;
+  parts.push_back({"[Content_Types].xml", StringToBytes(ContentTypesXml())});
+  parts.push_back({"_rels/.rels", StringToBytes(PackageRelsXml())});
+  parts.push_back({"xl/_rels/workbook.bin.rels", StringToBytes(WorkbookRelsXml())});
+  parts.push_back({"xl/workbook.bin", WorkbookBin()});
+  parts.push_back({"xl/worksheets/sheet1.bin", sheet1});
+  parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
+  const std::vector<std::uint8_t> archive = BuildZip(parts);
+  return read_xlsb(SpanOf(archive));
+}
+
+TEST(XlsbReader, ReversedMergeCornersLoadNormalised) {
+  std::vector<std::uint8_t> sheet;
+  AppendRecord(sheet, 129, {});                            // BrtBeginSheet
+  AppendRecord(sheet, 145, {});                            // BrtBeginSheetData
+  AppendRecord(sheet, 146, {});                            // BrtEndSheetData
+  AppendRecord(sheet, 176, U32Payload({3U, 1U, 2U, 0U}));  // BrtMergeCell
+  AppendRecord(sheet, 130, {});                            // BrtEndSheet
+
+  auto result = ReadWithSheet1(sheet);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  const auto& merges = result.value().workbook.sheet(0).merges();
+  ASSERT_EQ(merges.size(), 1U);
+  EXPECT_EQ(merges[0].first_row, 1U);
+  EXPECT_EQ(merges[0].last_row, 3U);
+  EXPECT_EQ(merges[0].first_col, 0U);
+  EXPECT_EQ(merges[0].last_col, 2U);
+}
+
+TEST(XlsbReader, ReversedHyperlinkCornersLoadNormalised) {
+  std::vector<std::uint8_t> sheet;
+  AppendRecord(sheet, 129, {});
+  AppendRecord(sheet, 145, {});
+  AppendRecord(sheet, 146, {});
+  AppendRecord(sheet, 494, HyperlinkPayload(3U, 1U, 2U, 0U));  // BrtHLink
+  AppendRecord(sheet, 130, {});
+
+  auto result = ReadWithSheet1(sheet);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  const auto& links = result.value().workbook.sheet(0).hyperlinks();
+  ASSERT_EQ(links.size(), 1U);
+  EXPECT_EQ(links[0].row, 1U);
+  EXPECT_EQ(links[0].last_row, 3U);
+  EXPECT_EQ(links[0].col, 0U);
+  EXPECT_EQ(links[0].last_col, 2U);
+}
+
+TEST(XlsbReader, NullRelationshipIdHyperlinkLoadsWithoutARelationship) {
+  std::vector<std::uint8_t> sheet;
+  AppendRecord(sheet, 129, {});
+  AppendRecord(sheet, 145, {});
+  AppendRecord(sheet, 146, {});
+  AppendRecord(sheet, 494, HyperlinkPayload(0U, 0U, 0U, 0U, /*null_rid=*/true));
+  AppendRecord(sheet, 494, HyperlinkPayload(1U, 1U, 0U, 0U));
+  AppendRecord(sheet, 130, {});
+
+  auto result = ReadWithSheet1(sheet);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  const auto& links = result.value().workbook.sheet(0).hyperlinks();
+  ASSERT_EQ(links.size(), 2U);
+  EXPECT_TRUE(links[0].rid.empty());
+  EXPECT_EQ(links[0].location, "Beta!A1");
+  EXPECT_EQ(links[1].row, 1U);
+  EXPECT_EQ(result.value().skipped_feature_count, 0U);
+}
+
+TEST(XlsbReader, OffGridColumnMergeAndHyperlinkRangesAreDroppedAndCounted) {
+  std::vector<std::uint8_t> sheet;
+  AppendRecord(sheet, 129, {});
+  AppendRecord(sheet, 390, {});
+  AppendRecord(sheet, 60, ColInfoPayload(2, Sheet::kMaxCols));
+  AppendRecord(sheet, 60, ColInfoPayload(7, 8));
+  AppendRecord(sheet, 391, {});
+  AppendRecord(sheet, 145, {});
+  AppendRecord(sheet, 146, {});
+  AppendRecord(sheet, 176, U32Payload({0U, Sheet::kMaxRows, 0U, 1U}));
+  AppendRecord(sheet, 176, U32Payload({0U, 1U, 0U, 1U}));
+  AppendRecord(sheet, 494, HyperlinkPayload(0U, 0U, 0U, Sheet::kMaxCols));
+  AppendRecord(sheet, 494, HyperlinkPayload(4U, 4U, 0U, 0U));
+  AppendRecord(sheet, 130, {});
+
+  auto result = ReadWithSheet1(sheet);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  const Sheet& loaded = result.value().workbook.sheet(0);
+  ASSERT_EQ(loaded.layout().columns.size(), 1U);
+  EXPECT_EQ(loaded.layout().columns[0].first, 7U);
+  ASSERT_EQ(loaded.merges().size(), 1U);
+  EXPECT_EQ(loaded.merges()[0].last_row, 1U);
+  ASSERT_EQ(loaded.hyperlinks().size(), 1U);
+  EXPECT_EQ(loaded.hyperlinks()[0].row, 4U);
+  EXPECT_EQ(result.value().skipped_feature_count, 3U);
+}
+
+TEST(XlsbReader, HyperlinkWithTrailingBytesIsSkippedAndCounted) {
+  std::vector<std::uint8_t> link = HyperlinkPayload(0U, 0U, 0U, 0U);
+  AppendU8(link, 0);
+  std::vector<std::uint8_t> sheet;
+  AppendRecord(sheet, 129, {});
+  AppendRecord(sheet, 145, {});
+  AppendRecord(sheet, 146, {});
+  AppendRecord(sheet, 494, link);
+  AppendRecord(sheet, 130, {});
+
+  auto result = ReadWithSheet1(sheet);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  EXPECT_TRUE(result.value().workbook.sheet(0).hyperlinks().empty());
+  EXPECT_EQ(result.value().skipped_feature_count, 1U);
+}
+
+TEST(XlsbReader, ReversedColumnSpanIsDroppedAndCounted) {
+  std::vector<std::uint8_t> sheet;
+  AppendRecord(sheet, 129, {});
+  AppendRecord(sheet, 390, {});                   // BrtBeginColInfos
+  AppendRecord(sheet, 60, ColInfoPayload(5, 2));  // BrtColInfo
+  AppendRecord(sheet, 60, ColInfoPayload(7, 8));
+  AppendRecord(sheet, 391, {});  // BrtEndColInfos
+  AppendRecord(sheet, 145, {});
+  AppendRecord(sheet, 146, {});
+  AppendRecord(sheet, 130, {});
+
+  auto result = ReadWithSheet1(sheet);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  const auto& columns = result.value().workbook.sheet(0).layout().columns;
+  ASSERT_EQ(columns.size(), 1U);
+  EXPECT_EQ(columns[0].first, 7U);
+  EXPECT_EQ(columns[0].last, 8U);
+  EXPECT_EQ(result.value().skipped_feature_count, 1U);
+}
+
+TEST(XlsbReader, OffGridEmptyRowHeaderIsSkippedAndCounted) {
+  std::vector<std::uint8_t> sheet;
+  AppendRecord(sheet, 129, {});
+  AppendRecord(sheet, 145, {});
+  AppendRecord(sheet, 0, U32Payload({Sheet::kMaxRows}));  // BrtRowHdr past the grid
+  AppendRecord(sheet, 0, U32Payload({2U}));
+  std::vector<std::uint8_t> cell = U32Payload({0U, 0U});  // column, style + fPhShow
+  AppendDouble(cell, 4.0);
+  AppendRecord(sheet, 5, cell);  // BrtCellReal
+  AppendRecord(sheet, 146, {});
+  AppendRecord(sheet, 130, {});
+
+  auto result = ReadWithSheet1(sheet);
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+  const Cell* c = result.value().workbook.sheet(0).cell_at(2, 0);
+  ASSERT_NE(c, nullptr);
+  EXPECT_EQ(c->cached_value.as_number(), 4.0);
+  EXPECT_EQ(result.value().skipped_feature_count, 1U);
 }
 
 TEST(XlsbReader, DecodesWorksheetFormatDefaults) {
