@@ -122,6 +122,10 @@ const LazyEntry* find_lazy_entry(std::string_view name) noexcept;
 /// else a `lift_params` or `value_lifts` position. The same predicate as `lifts_array_at(const FunctionDef&, ...)`.
 bool lifts_array_at(const LazyEntry& entry, std::uint32_t index) noexcept;
 
+/// Whether an array in argument `index` (0-based), which `entry`'s impl maps itself, joins the dispatcher's lift once
+/// a `lift_params` argument is an array, so the two broadcast together.
+bool joins_lift(const LazyEntry& entry, std::uint32_t index) noexcept;
+
 /// Whether an error element argument `index` (0-based) carries into `entry`'s array result passes through
 /// unstamped. Grid-keeping and reshaping parameters pass their elements, and so does every `pass_params`
 /// position; every other parameter whose received error the call stamps stamps it per element.

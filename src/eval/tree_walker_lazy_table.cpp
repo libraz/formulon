@@ -590,6 +590,11 @@ bool lifts_array_at(const LazyEntry& entry, std::uint32_t index) noexcept {
          param_in_set(entry.value_lifts, index);
 }
 
+bool joins_lift(const LazyEntry& entry, std::uint32_t index) noexcept {
+  // Named one by one: the entry has no room for a field, and other impls map an array without pairing it.
+  return index == 0U && (entry.impl == &eval_xlookup_lazy || entry.impl == &eval_xmatch_lazy);
+}
+
 bool passes_error_elements(const LazyEntry& entry, std::uint32_t index) noexcept {
   const GridArg cls = param_in_set(entry.grid_params, index) ? entry.grid_sel : GridArg::kElementError;
   return cls == GridArg::kKeepRef || reshapes(cls) || param_in_set(entry.pass_params, index);

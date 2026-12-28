@@ -636,6 +636,28 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
     changed = true;
     return args[i] != nullptr;
   };
+  // Evaluates argument `i` once: an array joins the lift, any other value stands in for it.
+  auto read_lift = [&](std::uint32_t i) {
+    const parser::AstNode& arg = *args[i];
+    note_element_argument(arg, ctx);
+    const std::uint32_t mark = error_handle_mark();
+    const Shaped shaped = eval_node_shaped(arg, arena, registry, ctx);
+    const Value v = densify(shaped, arena);
+    // The cells of a reference are read here, element by element for the lift.
+    if (error_handle_mark() > mark) {
+      anchor_bulk_read(arg, mark,
+                       shaped.value.is_ref() && v.is_array()
+                           ? static_cast<std::size_t>(v.as_array()->rows) * v.as_array()->cols
+                           : 0U);
+    }
+    if (v.is_array()) {
+      lifting[i] = v;
+      lifted[i] = 1U;
+      lifts = true;
+      return true;
+    }
+    return is_constant_node(arg) || replace(i, v);
+  };
   ParamSet grid_params = entry.grid_params;
   if (grid_params == ParamSet::kFourthOnByForm && arity > 0U) {
     const parser::AstNode& first = call.as_call_arg(0);
@@ -667,22 +689,7 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
     }
     const parser::AstNode& arg = *args[i];
     if (param_in_set(entry.lift_params, i)) {
-      note_element_argument(arg, ctx);
-      const std::uint32_t mark = error_handle_mark();
-      const Shaped shaped = eval_node_shaped(arg, arena, registry, ctx);
-      const Value v = densify(shaped, arena);
-      // The cells of a reference are read here, element by element for the lift.
-      if (error_handle_mark() > mark) {
-        anchor_bulk_read(arg, mark,
-                         shaped.value.is_ref() && v.is_array()
-                             ? static_cast<std::size_t>(v.as_array()->rows) * v.as_array()->cols
-                             : 0U);
-      }
-      if (v.is_array()) {
-        lifting[i] = v;
-        lifted[i] = 1U;
-        lifts = true;
-      } else if (!is_constant_node(arg) && !replace(i, v)) {
+      if (!read_lift(i)) {
         break;
       }
       continue;
@@ -780,6 +787,11 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
       break;
     }
   }
+  for (std::uint32_t i = 0; lifts && i < arity; ++i) {
+    if (args[i] != nullptr && lifted[i] == 0U && joins_lift(entry, i) && !is_omitted_arg(*args[i])) {
+      read_lift(i);
+    }
+  }
   if (std::find(args.begin(), args.end(), nullptr) != args.end()) {
     *result = Value::error(ErrorCode::Num);
     return nullptr;
@@ -816,7 +828,7 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
     // An error element of a lifted value is the impl's argument (a COUNTIF criterion); one of a grid is the answer.
     std::vector<std::uint8_t> errors_pass(arity, 0U);
     for (std::uint32_t i = 0; i < arity; ++i) {
-      errors_pass[i] = param_in_set(entry.lift_params, i) ? 1U : 0U;
+      errors_pass[i] = param_in_set(entry.lift_params, i) || joins_lift(entry, i) ? 1U : 0U;
     }
     lift_positions(lifting.data(), arity, nullptr, rows, cols, arena, &run_lifted_call, &lift, results.data(),
                    errors_pass.data());

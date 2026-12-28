@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "cell.h"
 #include "eval/collation.h"
@@ -1344,6 +1345,27 @@ TEST(BuiltinsXLookup, ArrayLaneTakesTheTopLeftOfAnArrayFallback) {
     ASSERT_TRUE(v.as_array_cells()[0].is_number() && v.as_array_cells()[1].is_number()) << formula;
     EXPECT_EQ(v.as_array_cells()[0].as_number(), row.first) << formula;
     EXPECT_EQ(v.as_array_cells()[1].as_number(), row.second) << formula;
+  }
+}
+
+// An array lookup_value broadcasts with an array match_mode or search_mode; each pair is its own lookup.
+TEST(BuiltinsXLookup, ArrayLookupBroadcastsWithArrayModes) {
+  struct Row {
+    const char* formula;
+    std::vector<double> cells;
+  };
+  for (const Row& row : {Row{"=XLOOKUP({4;2},{1;3;5},{10;20;30},0,{-1,1})", {20.0, 30.0, 10.0, 20.0}},
+                         Row{"=XMATCH({4;2},{1;3;5},{-1,1})", {2.0, 3.0, 1.0, 2.0}},
+                         Row{"=XLOOKUP({3,9},{3;1;3},{10;20;30},{70,80},0,{1;-1})", {10.0, 70.0, 30.0, 70.0}}}) {
+    const std::string formula = row.formula;
+    const Value v = formulon::test::EvalSource(formula);
+    ASSERT_TRUE(v.is_array()) << formula;
+    ASSERT_EQ(v.as_array_rows(), 2U) << formula;
+    ASSERT_EQ(v.as_array_cols(), 2U) << formula;
+    for (std::size_t i = 0; i < row.cells.size(); ++i) {
+      ASSERT_TRUE(v.as_array_cells()[i].is_number()) << formula << " " << i;
+      EXPECT_EQ(v.as_array_cells()[i].as_number(), row.cells[i]) << formula << " " << i;
+    }
   }
 }
 
