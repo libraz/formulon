@@ -55,7 +55,7 @@ bool is_self_book_name_ref(const AstNode& node) noexcept {
 
 bool is_book_scope_external_name(const AstNode& node) noexcept {
   return node.kind() == NodeKind::ExternalRef && node.as_external_ref_sheet().empty() &&
-         !node.as_external_ref_name().empty() && node.as_external_ref_structured().empty();
+         !node.as_external_ref_name().empty() && !node.as_external_ref_is_table();
 }
 
 bool is_external_name_call(const AstNode& node) noexcept {

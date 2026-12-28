@@ -536,7 +536,7 @@ namespace {
 // table of that book.
 bool IsBookScopeName(const parser::AstNode& node, std::string_view sheet) {
   return node.kind() == parser::NodeKind::ExternalRef && sheet.empty() && !node.as_external_ref_name().empty() &&
-         node.as_external_ref_structured().empty();
+         !node.as_external_ref_is_table();
 }
 
 }  // namespace
@@ -696,7 +696,7 @@ class RuleExternalRewriter final : public parser::RefTransform {
   const parser::AstNode* apply_external_ref(const parser::AstNode& node, Arena& arena) const override {
     if (parser::is_self_book_name_ref(node) || node.as_external_ref_sheet().empty() ||
         !node.as_external_ref_sheet_end().empty() || !node.as_external_ref_name().empty() ||
-        !node.as_external_ref_structured().empty()) {
+        node.as_external_ref_is_table()) {
       return &node;
     }
     return ExternalSite(node, /*is_site=*/false, node.as_external_ref_path(), node.as_external_ref_book(),

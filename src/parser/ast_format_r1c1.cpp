@@ -72,7 +72,7 @@ void AppendExternalRef(const AstNode& node, const Host& host, std::string& out) 
   append_external_qualifier(node, /*r1c1=*/true, out);
   if (!name.empty()) {
     out.append(name);
-    detail::AppendStructuredPayload(node.as_external_ref_structured(), out);
+    detail::AppendStructuredPayload(node.as_external_ref_is_table(), node.as_external_ref_structured(), out);
     return;
   }
   AppendCell(node.as_external_ref_cell(), host, out);

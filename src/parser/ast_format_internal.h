@@ -82,8 +82,8 @@ void EmitIntersect(const AstNode& node, std::string& out, Emit&& emit) {
   emit(node.as_intersect_rhs());
 }
 
-// Appends `[structured]`; nothing when `structured` is empty.
-void AppendStructuredPayload(std::string_view structured, std::string& out);
+// Appends a table reference's `[structured]`; nothing when `table` is false.
+void AppendStructuredPayload(bool table, std::string_view structured, std::string& out);
 
 // Appends the sheet span `begin:end`, as one quoted unit when `quote` is set.
 void AppendSheetSpan(std::string_view begin, std::string_view end, bool quote, std::string& out);

@@ -167,7 +167,7 @@ bool WholeAxisTail(const parser::AstNode& node, Arena& arena, const EvalContext&
 
 Value ResolveDense(const parser::AstNode& node, Arena& arena, const EvalContext& ctx) {
   // A link caches cells and defined names, never table definitions.
-  if (!node.as_external_ref_structured().empty()) {
+  if (node.as_external_ref_is_table()) {
     return Value::error(ErrorCode::Ref);
   }
   const ExternalBook* found = BookFor(node, ctx);
@@ -230,7 +230,7 @@ Shaped resolve_external_ref_shaped(const parser::AstNode& node, Arena& arena, co
 }
 
 Expected<ExternalRect, ErrorCode> resolve_external_rect(const parser::AstNode& node, const EvalContext& ctx) {
-  if (!node.as_external_ref_structured().empty()) {
+  if (node.as_external_ref_is_table()) {
     return ErrorCode::Ref;
   }
   const parser::Reference* lhs = nullptr;

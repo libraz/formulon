@@ -102,6 +102,31 @@ TEST(ExternalStructuredRef, NodeKeepsTheTableAndThePayloadVerbatim) {
   EXPECT_EQ(dump_sexpr(*root), "(external-ref [Book.xlsx] name Table3 structured [#This Row],[Resource Name])");
 }
 
+// `Table1[]` is the table, not the book's defined name `Table1`: every printer keeps the brackets.
+TEST(ExternalStructuredRef, EmptyPayloadStaysATableReference) {
+  const ExternalBookIndexer indexer{&IndexBook, nullptr};
+  Arena arena;
+  Parser p("=Book.xlsx!Table1[]", arena);
+  const AstNode* root = ParseClean("empty", p);
+  ASSERT_NE(root, nullptr);
+  ASSERT_EQ(root->kind(), NodeKind::ExternalRef);
+  EXPECT_TRUE(root->as_external_ref_is_table());
+  EXPECT_TRUE(root->as_external_ref_structured().empty());
+  EXPECT_FALSE(is_book_scope_external_name(*root));
+  EXPECT_EQ(format_formula(*root), "Book.xlsx!Table1[]");
+  EXPECT_EQ(format_formula_r1c1(*root, 1, 1), "Book.xlsx!Table1[]");
+  EXPECT_EQ(format_formula_storage(*root, &SpellAsIs, kNoBuiltinCalls, nullptr, &indexer), "[1]!Table1[]");
+
+  Arena name_arena;
+  Parser name_parser("=Book.xlsx!Table1", name_arena);
+  const AstNode* name = ParseClean("name", name_parser);
+  ASSERT_NE(name, nullptr);
+  ASSERT_EQ(name->kind(), NodeKind::ExternalRef);
+  EXPECT_FALSE(name->as_external_ref_is_table());
+  EXPECT_TRUE(is_book_scope_external_name(*name));
+  EXPECT_EQ(format_formula(*name), "Book.xlsx!Table1");
+}
+
 TEST(ExternalStructuredRef, DumpShape) {
   Arena arena;
   Parser p("=Book.xlsx!Tbl[#Data]", arena);

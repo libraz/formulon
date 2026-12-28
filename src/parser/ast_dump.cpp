@@ -169,9 +169,9 @@ void DumpInto(const AstNode& node, std::string& out) {
       if (const std::string_view name = node.as_external_ref_name(); !name.empty()) {
         out.append(" name ");
         out.append(name);
-        if (const std::string_view structured = node.as_external_ref_structured(); !structured.empty()) {
+        if (node.as_external_ref_is_table()) {
           out.append(" structured ");
-          out.append(structured);
+          out.append(node.as_external_ref_structured());
         }
         out.push_back(')');
         return;

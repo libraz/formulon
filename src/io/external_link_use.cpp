@@ -290,7 +290,7 @@ std::vector<std::uint32_t> table_reference_link_indices(const Workbook& wb) {
       const parser::AstNode* node = pending.back();
       pending.pop_back();
       if (node->kind() == parser::NodeKind::ExternalRef) {
-        if (!node->as_external_ref_structured().empty() && !parser::is_self_book_name_ref(*node)) {
+        if (node->as_external_ref_is_table() && !parser::is_self_book_name_ref(*node)) {
           out.push_back(indexer.index(indexer.ctx, node->as_external_ref_path(), node->as_external_ref_book()));
         }
         continue;

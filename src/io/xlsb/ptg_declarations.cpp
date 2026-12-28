@@ -75,7 +75,7 @@ void AddExternalRef(const parser::AstNode& node, SheetRangeTable& ranges, std::u
     return;  // The encode reports the unknown book.
   }
   XlsbLinkTables& link = ranges.links[position - 1U];
-  if (node.kind() == parser::NodeKind::ExternalRef && !node.as_external_ref_structured().empty()) {
+  if (node.kind() == parser::NodeKind::ExternalRef && node.as_external_ref_is_table()) {
     // A table resolves through the link's file-stem sheet, appended last when the link lacks it; an unencodable one
     // gets no XTI, and the encode reports it.
     if (!external_ptg_list_encodable(node)) {

@@ -310,7 +310,7 @@ void FormatExternalRef(const AstNode& node, std::string& out, const ExternalBook
     const std::string_view structured = node.as_external_ref_structured();
     const auto payload = storage && !structured.empty() ? parse_structured_ref_payload_text(structured) : std::nullopt;
     const std::string stored = payload ? stored_payload(*payload) : std::string(structured);
-    detail::AppendStructuredPayload(stored, out);
+    detail::AppendStructuredPayload(node.as_external_ref_is_table(), stored, out);
     return;
   }
   AppendSheetlessArea(node.as_external_ref_cell(), node.as_external_ref_cell_end(), node.as_external_ref_is_range(),
@@ -865,8 +865,8 @@ struct StorageEmitter {
 
 namespace detail {
 
-void AppendStructuredPayload(std::string_view structured, std::string& out) {
-  if (!structured.empty()) {
+void AppendStructuredPayload(bool table, std::string_view structured, std::string& out) {
+  if (table) {
     out.push_back('[');
     out.append(structured);
     out.push_back(']');

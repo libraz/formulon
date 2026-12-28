@@ -263,8 +263,11 @@ class AstNode final {
   /// Bracket payload of a table reference into the supporting workbook
   /// (`Table1[[#Data],[A]]` -> `[#Data],[A]`), verbatim between the outer
   /// brackets; `as_external_ref_name()` is then the table name. Empty
-  /// for every other shape.
+  /// for every other shape, and for `Table1[]`.
   std::string_view as_external_ref_structured() const;
+  /// True for a table reference (`Book.xlsx!Table1[...]`, `Table1[]`
+  /// included); false for a name, a cell or an area.
+  bool as_external_ref_is_table() const;
   const Reference& as_external_ref_cell() const;
   /// Bottom-right corner of a rectangle; equals `as_external_ref_cell()`
   /// when `as_external_ref_is_range()` is false.
@@ -440,6 +443,7 @@ class AstNode final {
     Reference cell;
     Reference cell_end;
     bool is_range = false;
+    bool is_table = false;
   };
   /// `A1#` and `OFFSET(A1,1,0)#` are the same operator over two kinds of
   /// anchor; a `cell:cell` area (`D1:F3#`) is a computed anchor over a

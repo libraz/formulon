@@ -312,6 +312,12 @@ TEST_F(ExternalRefEval, BookScopeNames) {
   ExpectError("=Src.xlsx!Local", ErrorCode::Name);
 }
 
+// `Total[]` is a table of the book, which a link never caches, not the defined name `Total`.
+TEST_F(ExternalRefEval, AnEmptyTablePayloadIsATableNotAName) {
+  ExpectError("=Src.xlsx!Total[]", ErrorCode::Ref);
+  ExpectNumber("=Src.xlsx!Total", 30.0);
+}
+
 TEST_F(ExternalRefEval, SheetLocalNames) {
   ExpectNumber("=[Src.xlsx]Data!Local", 5.0);
   ExpectNumber("=[Src.xlsx]data!local", 5.0);

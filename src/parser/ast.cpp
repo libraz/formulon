@@ -389,6 +389,11 @@ std::string_view AstNode::as_external_ref_structured() const {
   return data_.external_ref->structured;
 }
 
+bool AstNode::as_external_ref_is_table() const {
+  FM_CHECK(kind_ == NodeKind::ExternalRef, "AstNode::as_external_ref_is_table on non-ExternalRef");
+  return data_.external_ref->is_table;
+}
+
 const Reference& AstNode::as_external_ref_cell() const {
   FM_CHECK(kind_ == NodeKind::ExternalRef, "AstNode::as_external_ref_cell on non-ExternalRef");
   return data_.external_ref->cell;

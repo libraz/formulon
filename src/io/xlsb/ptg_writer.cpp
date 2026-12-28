@@ -266,7 +266,7 @@ Expected<void, Error> Encoder::emit_node(const parser::AstNode& node) {
       }
       // A table's class follows a local table's, a name's a local name's, a cell's or an area's a local
       // reference's.
-      if (!node.as_external_ref_structured().empty()) {
+      if (node.as_external_ref_is_table()) {
         return emit_external_ref(node, cls(true), promote);
       }
       return emit_external_ref(

@@ -331,7 +331,7 @@ Expected<void, Error> Encoder::emit_external_ref(const parser::AstNode& node, st
   }
   const XlsbLinkTables& link = sheet_ranges_.links[position - 1U];
   const std::string_view name = node.as_external_ref_name();
-  if (node.kind() == parser::NodeKind::ExternalRef && !node.as_external_ref_structured().empty()) {
+  if (node.kind() == parser::NodeKind::ExternalRef && node.as_external_ref_is_table()) {
     if (link.table_itab < 0) {
       return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg,
                         "xlsb encoder: external table reference's link has no file name or no sheet entry, or a "

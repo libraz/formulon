@@ -225,6 +225,7 @@ AstNode* make_external_structured_ref(Arena& arena, std::string_view path, std::
   }
   payload->sheet_end = {};
   payload->is_range = false;
+  payload->is_table = true;
   AstNode* n = AstNode::make_node(arena, NodeKind::ExternalRef);
   if (n == nullptr) {
     return nullptr;

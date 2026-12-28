@@ -94,7 +94,7 @@ void CollectDisplay(const AstNode& node, std::string_view body, std::string_view
     }
     return;
   }
-  if (node.kind() == NodeKind::ExternalRef && !node.as_external_ref_structured().empty()) {
+  if (node.kind() == NodeKind::ExternalRef && node.as_external_ref_is_table()) {
     CollectExternalDisplay(node, body, edits);
     return;
   }
