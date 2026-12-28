@@ -211,8 +211,10 @@ void ExpectColumnOf(const Value& v, const Workbook& wb, const std::vector<const 
   ASSERT_TRUE(v.is_array());
   ASSERT_EQ(v.as_array_rows(), want.size());
   ASSERT_EQ(v.as_array_cols(), 1U);
+  // Each EvalIn below releases the storage `v` lives in.
+  const std::vector<Value> cells(v.as_array_cells(), v.as_array_cells() + want.size());
   for (std::size_t i = 0; i < want.size(); ++i) {
-    const Value got = v.as_array_cells()[i];
+    const Value got = cells[i];
     if (want[i] == nullptr) {
       ASSERT_TRUE(got.is_error()) << i;
       EXPECT_EQ(got.as_error(), ErrorCode::Value) << i;
