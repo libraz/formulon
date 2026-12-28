@@ -164,6 +164,15 @@ struct HostTokenStore::Impl {
     return state_terminal(record.state) || slot_terminal(record.slot.kind);
   }
 
+  // Fails `record` with #VALUE! as its current value; returns the value it held.
+  static OwnedValue fail_current(Record& record) {
+    OwnedValue held = std::move(record.current);
+    record.current = OwnedValue::scalar(Value::error(ErrorCode::Value));
+    record.has_current = true;
+    record.state = State::kFailed;
+    return held;
+  }
+
   static std::string_view key_view(const Record& record) noexcept {
     return record.key_size == 0U ? std::string_view{} : std::string_view(record.key.get(), record.key_size);
   }
@@ -636,10 +645,7 @@ Value HostTokenStore::finish(std::uint64_t seq, HostCallOutcome outcome, bool ha
       discarded_message = std::move(record.slot.failure_message);
       record.slot.kind = Impl::SlotKind::kEmpty;
     }
-    discarded_current = std::move(record.current);
-    record.state = Impl::State::kFailed;
-    record.current = OwnedValue::scalar(Value::error(ErrorCode::Value));
-    record.has_current = true;
+    discarded_current = Impl::fail_current(record);
     if (has_token && !was_terminal) {
       impl_->queue_cancel_locked(record);
     } else if (has_token) {
@@ -942,10 +948,7 @@ void HostTokenStore::drain(RecalcEngine& engine, const PictureTable& pictures) {
       } else if (slot == Impl::SlotKind::kEnd) {
         record->state = Impl::State::kEnded;
       } else if (slot == Impl::SlotKind::kFailure) {
-        displaced_values.push_back(std::move(record->current));
-        record->current = OwnedValue::scalar(Value::error(ErrorCode::Value));
-        record->has_current = true;
-        record->state = Impl::State::kFailed;
+        displaced_values.push_back(Impl::fail_current(*record));
         FailureNotice notice;
         if (record->registration != nullptr) {
           notice.name = record->registration->name;
