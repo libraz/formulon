@@ -348,12 +348,14 @@ def _is_non_integer(node: ast.AST) -> bool:
 
 def _returned_dict(func: ast.FunctionDef) -> "ast.Dict | None":
     """The dict literal a one-expression field-projection helper returns; a guard before it (a raising ``if`` or a
-    ``_require_record`` call) is skipped."""
+    ``_require_record`` call) and a local it computes first are skipped, since the returned values are still checked
+    against what the helper's body establishes."""
     body = [
         stmt
         for stmt in func.body
         if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant))
         and not isinstance(stmt, ast.FunctionDef)
+        and not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name))
         and not (isinstance(stmt, ast.If) and all(isinstance(s, ast.Raise) for s in stmt.body) and not stmt.orelse)
         and not (
             isinstance(stmt, ast.Expr)
@@ -641,6 +643,19 @@ class ArgumentSweepTests(unittest.TestCase):
         self.assertEqual(len(findings), 1, findings)
         self.assertIn("i64 width_emu <- int(spec.width)", findings[0])
         self.assertEqual(_sweep_source(template % '_sint(spec.width, "width_emu", 64)', _parse_header(_HEADER)), [])
+
+    def test_sweep_follows_a_helper_that_computes_a_local_before_its_returned_dict(self) -> None:
+        template = (
+            "def fields(record):\n"
+            "    row = 0 if record.row is None else record.row\n"
+            '    return {"row": %s}\n'
+            "def add(record):\n"
+            "    S.COMMENT.pack(LIB, ptr, fields(record))\n"
+        )
+        findings = _sweep_source(template % "row", _parse_header(_HEADER))
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn("row <- row", findings[0])
+        self.assertEqual(_sweep_source(template % '_uint(row, "row")', _parse_header(_HEADER)), [])
 
     def test_sweep_catches_int_inside_a_guard(self) -> None:
         findings = _sweep_source('S.COMMENT.pack(LIB, ptr, {"row": _uint(int(row), "row")})', _parse_header(_HEADER))
