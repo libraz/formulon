@@ -446,7 +446,8 @@ TokenStep rule_am_pm(TokenizeCursor& cur, char c) {
       return TokenStep::kTaken;
     }
     if ((invariant_letters || facts.short_meridiem) && match_ci(i, "A/P")) {
-      push_plain_token(toks, Tok::AP);
+      // The width notes which letter is typed in lower case: 1 the `a`, 2 the `p`.
+      push_plain_token(toks, Tok::AP, (c == 'a' ? 1U : 0U) | (fmt[i + 2U] == 'p' ? 2U : 0U));
       i += 3;
       return TokenStep::kTaken;
     }

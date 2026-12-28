@@ -468,7 +468,8 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
         if (names.tag_meridiem) {
           out.append(pm ? names.pm : names.am);
         } else {
-          out.append(pm ? "P" : "A");
+          const bool lower = (tk.width & (pm ? 2U : 1U)) != 0U;
+          out.append(pm ? (lower ? "p" : "P") : (lower ? "a" : "A"));
         }
         break;
       case Tok::AmPmChinese:

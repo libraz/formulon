@@ -133,6 +133,9 @@ TEST(DateFormatTime, AmPmAfternoon) {
 TEST(DateFormatTime, AShortMarker) {
   const double frac = 9.5 / 24.0;
   EXPECT_EQ(Render(frac, "h:mm A/P"), "9:30 A");
+  EXPECT_EQ(Render(frac, "h:mm a/p"), "9:30 a");
+  EXPECT_EQ(Render(frac + 0.5, "h:mm a/p"), "9:30 p");
+  EXPECT_EQ(Render(frac + 0.5, "h:mm a/P"), "9:30 P");
 }
 
 // Mac Excel 16.111.3 (ja-JP) accepts full-width date/time syntax while
