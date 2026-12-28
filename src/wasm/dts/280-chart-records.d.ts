@@ -342,7 +342,9 @@ export interface ChartAxis {
   readonly logBase: number | null;
   /** `true` when the axis runs in reverse order. */
   readonly reversed: boolean;
-  /** The number format code of the tick labels; `null` when the axis states none. */
+  /** The number format code of the tick labels; `null` when the axis states none. A value axis over a category plot
+   *  whose format follows the source cells reads the code of the first cell of its first series' values, `General`
+   *  when that cell has none, as it draws and saves. */
   readonly numberFormat: string | null;
   /** `true` when the tick label number format follows the source cells. */
   readonly sourceLinked: boolean;

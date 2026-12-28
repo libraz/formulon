@@ -1,6 +1,7 @@
 #include "chart/chart_xml.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <initializer_list>
 #include <iterator>
 #include <limits>
@@ -11,6 +12,7 @@
 #include <tuple>
 #include <utility>
 
+#include "chart/chart_cache.h"
 #include "chart/chart_source.h"
 #include "chart/chart_xml_internal.h"
 #include "color_resolve.h"
@@ -646,7 +648,7 @@ std::optional<std::int32_t> read_style(const xml_node& root) {
   return std::nullopt;
 }
 
-void read_drawingml_chart(const Workbook& wb, const xml_node& root, ChartModel& model) {
+void read_drawingml_chart(const Workbook& wb, std::size_t host_sheet, const xml_node& root, ChartModel& model) {
   model.is_pivot_chart = static_cast<bool>(child_local(root, "pivotSource"));
   model.style = read_style(root);
   const ColorEnv env{wb, child_local(root, "clrMapOvr")};
@@ -678,7 +680,14 @@ void read_drawingml_chart(const Workbook& wb, const xml_node& root, ChartModel& 
     } else if (name == "catAx") {
       model.axes.push_back(read_axis(node, ChartAxisKind::kCategory));
     } else if (name == "valAx") {
-      model.axes.push_back(read_axis(node, ChartAxisKind::kValue));
+      ChartAxis axis = read_axis(node, ChartAxisKind::kValue);
+      // A linked axis reports its source's code; a pivot chart keeps the stored one.
+      if (!model.is_pivot_chart) {
+        if (auto code = chart_linked_value_format(wb, host_sheet, plot_area, node)) {
+          axis.num_fmt->code = std::move(*code);
+        }
+      }
+      model.axes.push_back(std::move(axis));
     } else if (name == "dateAx") {
       model.axes.push_back(read_axis(node, ChartAxisKind::kDate));
     } else if (name == "serAx") {
@@ -727,7 +736,8 @@ bool is_filtered_series_group(const pugi::xml_node& node) {
          strings::ends_with(name, "Series");
 }
 
-Expected<ChartModel, Error> read_chart_model(const Workbook& wb, const pugi::xml_document& doc) {
+Expected<ChartModel, Error> read_chart_model(const Workbook& wb, std::size_t host_sheet,
+                                             const pugi::xml_document& doc) {
   const xml_node root = doc.document_element();
   if (local_name(root) != "chartSpace") {
     return unparseable("Chart part root is not chartSpace", root.name());
@@ -736,7 +746,7 @@ Expected<ChartModel, Error> read_chart_model(const Workbook& wb, const pugi::xml
   if (child_local(root, "chartData")) {
     read_chartex(wb, root, model);
   } else {
-    read_drawingml_chart(wb, root, model);
+    read_drawingml_chart(wb, host_sheet, root, model);
   }
   return model;
 }

@@ -108,7 +108,7 @@ std::vector<LoadedChart> LoadCharts(const Workbook& wb) {
     }
     pugi::xml_document doc;
     EXPECT_TRUE(static_cast<bool>(parse_chart_part(part->bytes, doc)));
-    auto model = read_chart_model(wb, doc);
+    auto model = read_chart_model(wb, 0, doc);
     EXPECT_TRUE(static_cast<bool>(model)) << item.ref.part_path;
     if (!model) {
       continue;
@@ -747,7 +747,7 @@ TEST(ChartData, RejectsOutOfGridPointFromXmlLiteralBeforeDenseAllocation) {
   pugi::xml_document doc;
   auto parsed = parse_chart_part(std::vector<std::uint8_t>(xml.begin(), xml.end()), doc);
   ASSERT_TRUE(static_cast<bool>(parsed));
-  auto model = read_chart_model(wb, doc);
+  auto model = read_chart_model(wb, 0, doc);
   ASSERT_TRUE(static_cast<bool>(model));
 
   auto data = resolve_chart_data(wb, 0U, model.value());
@@ -766,7 +766,7 @@ TEST(ChartData, RejectsOutOfGridPointFromXmlCacheBeforeDenseAllocation) {
   pugi::xml_document doc;
   auto parsed = parse_chart_part(std::vector<std::uint8_t>(xml.begin(), xml.end()), doc);
   ASSERT_TRUE(static_cast<bool>(parsed));
-  auto model = read_chart_model(wb, doc);
+  auto model = read_chart_model(wb, 0, doc);
   ASSERT_TRUE(static_cast<bool>(model));
 
   auto data = resolve_chart_data(wb, 0U, model.value());

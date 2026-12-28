@@ -18566,7 +18566,9 @@ typedef struct {
   int32_t has_minor_unit;
   /** The fixed distance between minor ticks; meaningful when `has_minor_unit` is set. */
   double minor_unit;
-  /** The number format code of the tick labels; `NULL` when absent. */
+  /** The number format code of the tick labels; `NULL` when absent. A value axis over a category plot whose format
+   *  follows the source cells reads the code of the first cell of its first series' values, `General` when that cell
+   *  has none, as it draws and saves. */
   const char* number_format;
   /** 1 when the tick label number format follows the source cells. */
   int32_t source_linked;

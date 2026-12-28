@@ -685,5 +685,78 @@ TEST(ChartCache, ValueCacheTakesTheSecondCellFormat) {
       << text;
 }
 
+/// A `plot` element over value refs `refs` on axes 1 (category) and 2 (value, `linked` to the source).
+std::string ValueAxisPart(const std::vector<std::string>& refs, bool linked = true,
+                          const std::string& plot = "barChart", const std::string& grouping = "clustered") {
+  std::string xml =
+      "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart><c:plotArea><c:" +
+      plot + "><c:grouping val=\"" + grouping + "\"/>";
+  for (const std::string& ref : refs) {
+    xml += "<c:ser><c:val><c:numRef><c:f>" + ref + "</c:f></c:numRef></c:val></c:ser>";
+  }
+  xml += "<c:axId val=\"1\"/><c:axId val=\"2\"/></c:" + plot +
+         "><c:catAx><c:axId val=\"1\"/></c:catAx><c:valAx><c:axId val=\"2\"/>"
+         "<c:numFmt formatCode=\"General\" sourceLinked=\"";
+  xml += linked ? "1" : "0";
+  return xml + "\"/></c:valAx></c:plotArea></c:chart></c:chartSpace>";
+}
+
+/// The value-axis code of `xml` after a save-time refresh over sheet 0.
+std::string SavedAxisCode(const Workbook& wb, const std::string& xml, pugi::xml_document& doc) {
+  EXPECT_TRUE(static_cast<bool>(doc.load_string(xml.c_str())));
+  refresh_chart_caches(wb, 0, doc);
+  return doc.select_node("//*[local-name()='valAx']/*[local-name()='numFmt']").node().attribute("formatCode").value();
+}
+
+std::string SavedAxisCode(const Workbook& wb, const std::string& xml) {
+  pugi::xml_document doc;
+  return SavedAxisCode(wb, xml, doc);
+}
+
+// A linked value axis takes the first cell's format; the cache keeps the second cell's.
+TEST(ChartCache, LinkedValueAxisTakesTheFirstCellFormat) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 1, Value::number(1));
+  SetFormat(wb, 0, 1, 2, nullptr);  // B1 0.00
+  SetFormat(wb, 1, 1, 9, nullptr);  // B2 0%
+  pugi::xml_document doc;
+  EXPECT_EQ(SavedAxisCode(wb, ValueAxisPart({"Sheet1!$B:$B"}), doc), "0.00");
+  EXPECT_STREQ(doc.select_node("//*[local-name()='numCache']/*[local-name()='formatCode']").node().text().get(), "0%");
+  EXPECT_EQ(SavedAxisCode(wb, ValueAxisPart({"Sheet1!$B$1:$B$6"})), "0.00");
+  EXPECT_EQ(SavedAxisCode(wb, ValueAxisPart({"Sheet1!$B:$B"}, false)), "General");
+  std::string scatter = ValueAxisPart({"Sheet1!$B:$B"}, true, "scatterChart");
+  Replace(scatter, "<c:catAx><c:axId val=\"1\"/></c:catAx>", "<c:valAx><c:axId val=\"1\"/></c:valAx>");
+  Replace(scatter, "<c:val>", "<c:yVal>");
+  Replace(scatter, "</c:val>", "</c:yVal>");
+  pugi::xml_document xy;
+  ASSERT_TRUE(static_cast<bool>(xy.load_string(scatter.c_str())));
+  refresh_chart_caches(wb, 0, xy);
+  EXPECT_STREQ(xy.select_node("//*[local-name()='numFmt']").node().attribute("formatCode").value(), "General");
+  EXPECT_EQ(SavedAxisCode(wb, ValueAxisPart({"Sheet1!$B:$B"}, true, "barChart", "percentStacked")), "General");
+}
+
+TEST(ChartCache, LinkedValueAxisFormatIgnoresWhatTheCellHolds) {
+  Workbook wb = Workbook::create();
+  SetFormat(wb, 0, 1, 200, "0.0");                                       // B1 blank
+  SetFormat(wb, 1, 1, 2, nullptr);                                       // B2 0.00
+  EXPECT_EQ(SavedAxisCode(wb, ValueAxisPart({"Sheet1!$B:$B"})), "0.0");  // no values at all
+  EXPECT_EQ(SavedAxisCode(wb, ValueAxisPart({"Sheet1!$D:$D"})), "General");
+  wb.sheet(0).set_cell_value(1, 1, Value::number(5));
+  EXPECT_EQ(SavedAxisCode(wb, ValueAxisPart({"Sheet1!$B$1:$B$3"})), "0.0");
+
+  SetFormat(wb, 0, 2, 2, nullptr);  // C1 text, 0.00
+  SetFormat(wb, 1, 2, 9, nullptr);  // C2 0%
+  wb.sheet(0).set_cell_text(0, 2, "x");
+  wb.sheet(0).set_cell_value(1, 2, Value::number(5));
+  EXPECT_EQ(SavedAxisCode(wb, ValueAxisPart({"Sheet1!$C$1:$C$2"})), "0.00");
+}
+
+TEST(ChartCache, LinkedValueAxisFollowsTheFirstSeries) {
+  Workbook wb = Workbook::create();
+  SetFormat(wb, 0, 1, 2, nullptr);  // B1 0.00
+  SetFormat(wb, 0, 2, 9, nullptr);  // C1 0%
+  EXPECT_EQ(SavedAxisCode(wb, ValueAxisPart({"Sheet1!$B$1:$B$2", "Sheet1!$C$1:$C$2"})), "0.00");
+}
+
 }  // namespace
 }  // namespace formulon

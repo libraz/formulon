@@ -17,6 +17,7 @@
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml_reader.h"
 #include "io/xlsb/reader.h"
+#include "styles.h"
 #include "utils/error.h"
 #include "workbook.h"
 
@@ -386,7 +387,8 @@ std::vector<std::string> DescribeAll(const Workbook& wb) {
     pugi::xml_document doc;
     auto parsed = parse_chart_part(part->bytes, doc);
     EXPECT_TRUE(static_cast<bool>(parsed)) << item.ref.part_path;
-    auto model = read_chart_model(wb, doc);
+    const std::size_t host = chart_host_sheet(item.sheet, wb.sheet(item.sheet).is_opaque_ooxml_sheet());
+    auto model = read_chart_model(wb, host, doc);
     EXPECT_TRUE(static_cast<bool>(model)) << item.ref.part_path;
     if (!parsed || !model) {
       continue;
@@ -801,7 +803,7 @@ TEST(ChartXml, ChartexFixtureBindsDataThroughDataId) {
   ASSERT_NE(part, nullptr);
   pugi::xml_document doc;
   ASSERT_TRUE(static_cast<bool>(parse_chart_part(part->bytes, doc)));
-  auto model = read_chart_model(wb, doc);
+  auto model = read_chart_model(wb, 0, doc);
   ASSERT_TRUE(static_cast<bool>(model));
   const ChartModel& m = model.value();
   EXPECT_TRUE(m.is_chartex);
@@ -843,7 +845,7 @@ TEST(ChartXml, ValsTakeTheChartGrammar) {
   pugi::xml_document doc;
   ASSERT_TRUE(static_cast<bool>(parse_chart_part(bytes, doc)));
   const Workbook wb = Workbook::create_empty();
-  auto model = read_chart_model(wb, doc);
+  auto model = read_chart_model(wb, 0, doc);
   ASSERT_TRUE(static_cast<bool>(model));
   const ChartModel& m = model.value();
   ASSERT_EQ(m.plots.size(), 2U);
@@ -885,7 +887,7 @@ TEST(ChartXml, ChartexAxisIdTakesTheChartGrammar) {
     const std::string edited = xml.substr(0, at) + "<cx:axis id=\"" + id + "\">" + xml.substr(at + old.size());
     pugi::xml_document doc;
     EXPECT_TRUE(static_cast<bool>(parse_chart_part(std::vector<std::uint8_t>(edited.begin(), edited.end()), doc)));
-    auto model = read_chart_model(wb, doc);
+    auto model = read_chart_model(wb, 0, doc);
     EXPECT_TRUE(static_cast<bool>(model));
     return model && model.value().axes.size() == 2U ? model.value().axes[1].id : 99U;
   };
@@ -902,7 +904,7 @@ TEST(ChartXml, FixtureAxesLegendAndStyleAreRead) {
   ASSERT_NE(part, nullptr);
   pugi::xml_document doc;
   ASSERT_TRUE(static_cast<bool>(parse_chart_part(part->bytes, doc)));
-  auto model = read_chart_model(wb, doc);
+  auto model = read_chart_model(wb, 0, doc);
   ASSERT_TRUE(static_cast<bool>(model));
   const ChartModel& m = model.value();
   EXPECT_EQ(m.style, 2);
@@ -951,9 +953,35 @@ ChartModel Read(const std::string& xml, const Workbook& wb) {
   pugi::xml_document doc;
   auto parsed = parse_chart_part(std::vector<std::uint8_t>(xml.begin(), xml.end()), doc);
   EXPECT_TRUE(static_cast<bool>(parsed));
-  auto model = read_chart_model(wb, doc);
+  auto model = read_chart_model(wb, 0, doc);
   EXPECT_TRUE(static_cast<bool>(model));
   return model ? std::move(model.value()) : ChartModel{};
+}
+
+// A linked value axis reads as the format of its values' first cell before any save; an unlinked one as stored.
+TEST(ChartXml, LinkedValueAxisReportsItsSourceFormat) {
+  Workbook wb = Workbook::create();
+  CellXf xf;
+  xf.num_fmt_id = 2;  // 0.00
+  xf.apply_number_format = true;
+  wb.mutable_styles().cell_xfs.push_back(xf);
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_cell_xf_index(0, 0, 1, static_cast<std::uint32_t>(wb.styles().cell_xfs.size() - 1U))));
+  const auto part = [](const char* linked) {
+    return Wrap(std::string("<c:plotArea><c:barChart><c:ser><c:val><c:numRef><c:f>Sheet1!$B:$B</c:f></c:numRef>"
+                            "</c:val></c:ser><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>"
+                            "<c:catAx><c:axId val=\"1\"/></c:catAx><c:valAx><c:axId val=\"2\"/>"
+                            "<c:numFmt formatCode=\"General\" sourceLinked=\"") +
+                linked + "\"/></c:valAx></c:plotArea>");
+  };
+  const ChartModel linked = Read(part("1"), wb);
+  ASSERT_EQ(linked.axes.size(), 2U);
+  ASSERT_TRUE(linked.axes[1].num_fmt.has_value());
+  EXPECT_EQ(linked.axes[1].num_fmt->code, "0.00");
+  const ChartModel fixed = Read(part("0"), wb);
+  ASSERT_EQ(fixed.axes.size(), 2U);
+  ASSERT_TRUE(fixed.axes[1].num_fmt.has_value());
+  EXPECT_EQ(fixed.axes[1].num_fmt->code, "General");
 }
 
 TEST(ChartXml, RejectsPartsThatAreNotChartSpaces) {

@@ -449,6 +449,27 @@ bool square_values_across(const Workbook& wb, std::size_t host_sheet, const pugi
   return values && values_run_across(values.value().areas);
 }
 
+/// Whether `plot` lists axis id `id`.
+bool names_axis(const pugi::xml_node& plot, std::uint32_t id) {
+  for (pugi::xml_node c = plot.first_child(); c; c = c.next_sibling()) {
+    if (local_name(c.name()) == "axId" && io::chart_attr_u32(c.attribute("val")) == id) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::size_t value_axis_count(const pugi::xml_node& plot_area, const pugi::xml_node& plot) {
+  std::size_t count = 0;
+  for (pugi::xml_node ax = plot_area.first_child(); ax; ax = ax.next_sibling()) {
+    if (local_name(ax.name()) == "valAx" &&
+        names_axis(plot, io::chart_attr_u32(child_local(ax, "axId").attribute("val")))) {
+      ++count;
+    }
+  }
+  return count;
+}
+
 }  // namespace
 
 std::string chart_cell_format_code(const Workbook& wb, std::size_t sheet, std::uint32_t row, std::uint32_t col) {
@@ -467,6 +488,43 @@ std::string chart_cell_format_code(const Workbook& wb, std::size_t sheet, std::u
     return std::string(localized_builtin_num_fmt(kShortDateId, mac_365_en_us_profile()));
   }
   return std::string(code);
+}
+
+std::optional<std::string> chart_linked_value_format(const Workbook& wb, std::size_t host_sheet,
+                                                     const pugi::xml_node& plot_area, const pugi::xml_node& val_ax) {
+  const pugi::xml_node fmt = child_local(val_ax, "numFmt");
+  if (!fmt || !read_xsd_bool(fmt, "sourceLinked", false)) {
+    return std::nullopt;
+  }
+  const std::uint32_t id = io::chart_attr_u32(child_local(val_ax, "axId").attribute("val"));
+  pugi::xml_node series;
+  // The first series, in document order, of the plots on this axis; axes carry no `c:ser`.
+  for (pugi::xml_node plot = plot_area.first_child(); plot; plot = plot.next_sibling()) {
+    const pugi::xml_node ser = child_local(plot, "ser");
+    if (!ser || !names_axis(plot, id)) {
+      continue;
+    }
+    // A percent-stacked axis is in percent whatever its cells hold.
+    const std::string_view grouping = child_local(plot, "grouping").attribute("val").value();
+    if (value_axis_count(plot_area, plot) != 1U ||
+        grouping == kChartGroupingTokens[static_cast<int>(ChartGrouping::kPercentStacked)]) {
+      return std::nullopt;
+    }
+    if (!series) {
+      series = ser;
+    }
+  }
+  const std::string formula = ref_formula(child_local(child_local(series, "val"), "numRef"));
+  if (formula.empty()) {
+    return std::nullopt;
+  }
+  auto source = resolve_stored_chart_ref(wb, host_sheet, formula, eval::default_registry());
+  if (!source || source.value().areas.empty()) {
+    return std::nullopt;
+  }
+  const SheetRect& first = source.value().areas.front();
+  std::string code = chart_cell_format_code(wb, first.sheet, first.top, first.left);
+  return code.empty() ? std::string("General") : code;
 }
 
 bool refresh_chart_caches(const Workbook& wb, std::size_t host_sheet, pugi::xml_document& doc) {
@@ -518,6 +576,21 @@ bool refresh_chart_caches(const Workbook& wb, std::size_t host_sheet, pugi::xml_
     }
     write_cache(ref, prefix, kind, fresh);
     changed = true;
+  }
+  // A linked value axis is saved with the code of its source.
+  const pugi::xml_node plot_area = child_local(child_local(root, "chart"), "plotArea");
+  for (pugi::xml_node ax = plot_area.first_child(); ax; ax = ax.next_sibling()) {
+    if (local_name(ax.name()) != "valAx") {
+      continue;
+    }
+    if (const auto code = chart_linked_value_format(wb, host_sheet, plot_area, ax)) {
+      const pugi::xml_node fmt = child_local(ax, "numFmt");
+      const std::string stored = io::xlsx_format_code_text(*code);
+      if (stored != fmt.attribute("formatCode").value()) {
+        io::set_attr(fmt, "formatCode", stored);
+        changed = true;
+      }
+    }
   }
   return changed;
 }

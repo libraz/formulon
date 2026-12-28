@@ -233,7 +233,7 @@ Expected<void, Error> patch_title(const Workbook& wb, const Chart& c, const Char
 
 Expected<ChartModel, Error> model_of(const Workbook& wb, std::size_t sheet, std::uint32_t object_id, const Chart& c,
                                      bool derive) {
-  ASSIGN_OR_RETURN(ChartModel model, read_chart_model(wb, c.doc));
+  ASSIGN_OR_RETURN(ChartModel model, read_chart_model(wb, c.host, c.doc));
   model.object_id = object_id;
   model.on_chartsheet = c.host == kChartNoHostSheet;
   ASSIGN_OR_RETURN(std::vector<DrawingObject> objects, list_drawing_objects(wb, sheet));

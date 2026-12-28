@@ -1064,6 +1064,28 @@ TEST(ChartTemplateXml, DateCategoriesMakeADateAxis) {
   EXPECT_NE(linked.second.find("formatCode=\"m/d/yy\""), std::string::npos) << linked.second;
 }
 
+// The value axis of a chart over a whole column takes the first cell's format, text or not.
+TEST(ChartTemplateXml, ValueAxisTakesTheFirstCellFormatOfAWholeColumn) {
+  Workbook wb = excel_workbook();
+  CellXf xf;
+  xf.num_fmt_id = 2;  // 0.00
+  xf.apply_number_format = true;
+  wb.mutable_styles().cell_xfs.push_back(xf);
+  ASSERT_TRUE(
+      static_cast<bool>(wb.set_cell_xf_index(0, 0, 1, static_cast<std::uint32_t>(wb.styles().cell_xfs.size() - 1U))));
+  wb.sheet(0).set_cell_text(0, 1, "x");
+  wb.sheet(0).set_cell_value(1, 1, Value::number(5));
+  ChartSplit sp;
+  ChartSeriesRefs series;
+  series.val = "Sheet1!$B:$B";
+  sp.series.push_back(series);
+  ChartInsertOptions options;
+  options.kind = ChartInsertKind::kColumn;
+  const auto xml = build_chart_xml(wb, options, sp);
+  ASSERT_TRUE(static_cast<bool>(xml));
+  EXPECT_NE(xml.value().find("<c:numFmt formatCode=\"0.00\" sourceLinked=\"1\"/>"), std::string::npos) << xml.value();
+}
+
 TEST(ChartTemplateXml, BaseTimeUnitFromTheSmallestGap) {
   EXPECT_STREQ(chart_base_time_unit({}), "days");
   EXPECT_STREQ(chart_base_time_unit({45000.0}), "days");

@@ -391,6 +391,21 @@ LinkedCells linked_cells(const Workbook& wb, const std::string& formula) {
   return out;
 }
 
+/// The number format a value axis over a category plot takes: that of the first cell of `formula`, whatever it
+/// holds, a whole column or row included.
+std::string value_axis_format(const Workbook& wb, const std::string& formula) {
+  RectRef r;
+  if (!parse_rect(formula, &r)) {
+    return "General";
+  }
+  const std::size_t si = rect_sheet(wb, kNoSheet, r);
+  if (si == kNoSheet) {
+    return "General";
+  }
+  std::string code = chart_cell_format_code(wb, si, r.top, r.left);
+  return code.empty() ? std::string("General") : code;
+}
+
 std::uint64_t point_count(const std::string& formula) {
   RectRef r;
   if (!parse_rect(formula, &r) || r.full_col || r.full_row) {
@@ -706,11 +721,11 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
 
   // Each axis links to the first cells of the first series; a single-level category range of dates makes a date axis.
   const ChartSeriesRefs& first = split.series[0];
-  const LinkedCells values = linked_cells(wb, is_scatter ? first.y : first.val);
   if (is_scatter) {
     append_axis(x, false, kAxisId1, kAxisId2, 'b', "none", 25, linked_cells(wb, first.x).format, "midCat", true, lang,
                 nullptr);
-    append_axis(x, false, kAxisId2, kAxisId1, 'l', "none", 25, values.format, "midCat", true, lang, nullptr);
+    append_axis(x, false, kAxisId2, kAxisId1, 'l', "none", 25, linked_cells(wb, first.y).format, "midCat", true, lang,
+                nullptr);
   } else if (!is_pie) {
     const bool horizontal = kind == ChartInsertKind::kBar;
     LinkedCells cats;
@@ -719,9 +734,10 @@ Expected<std::string, Error> build_chart_xml(const Workbook& wb, const ChartInse
     }
     append_axis(x, true, kAxisId1, kAxisId2, horizontal ? 'l' : 'b', is_area ? "out" : "none", 15, cats.format, "",
                 false, lang, cats.dates.empty() ? nullptr : chart_base_time_unit(cats.dates));
+    const std::string values = value_axis_format(wb, first.val);
     append_axis(x, false, kAxisId2, kAxisId1, horizontal ? 'b' : 'l', "none", 0,
-                percent ? std::string_view("0%") : std::string_view(values.format), is_area ? "midCat" : "between",
-                true, lang, nullptr);
+                percent ? std::string_view("0%") : std::string_view(values), is_area ? "midCat" : "between", true, lang,
+                nullptr);
   }
   x += kNoFillSpPr;
   x += "</c:plotArea>";

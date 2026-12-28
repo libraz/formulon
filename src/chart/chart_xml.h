@@ -5,6 +5,7 @@
 #ifndef FORMULON_CHART_CHART_XML_H_
 #define FORMULON_CHART_CHART_XML_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -22,10 +23,12 @@ class Workbook;
 Expected<void, Error> parse_chart_part(const std::vector<std::uint8_t>& bytes, pugi::xml_document& doc);
 
 /// Builds the typed view of a parsed chart part. `wb` supplies colour
-/// resolution and the date system. Identity fields (`object_id`, `name`,
+/// resolution, the date system and the cell formats a linked value axis takes
+/// (`chart_linked_value_format`); `host_sheet` is the sheet holding the chart,
+/// or `kChartNoHostSheet` for a chartsheet. Identity fields (`object_id`, `name`,
 /// `descr`, anchor, `on_chartsheet`) are filled by the caller from the
 /// owning `graphicFrame`; `source` is derived through `chart_template`.
-Expected<ChartModel, Error> read_chart_model(const Workbook& wb, const pugi::xml_document& doc);
+Expected<ChartModel, Error> read_chart_model(const Workbook& wb, std::size_t host_sheet, const pugi::xml_document& doc);
 
 /// The fill of a shape-properties element (`c:spPr`, `xdr:spPr`) as the chart
 /// paint record reads it, in the workbook's own colour map.
