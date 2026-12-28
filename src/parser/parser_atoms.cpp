@@ -458,27 +458,16 @@ bool Parser::parse_call_args(std::vector<const AstNode*>* args, TextRange open_r
       return false;
     }
     args->push_back(arg);
+    skip_stray_after_argument();
     if (peek_kind() == TokenKind::Comma) {
       advance();
       continue;
     }
-    if (peek_kind() == TokenKind::RParen) {
-      break;
-    }
+    // The end, reached directly or by the skip: the call reports its own missing `)`.
     if (peek_kind() == TokenKind::Eof) {
       record_error_with_token(ParseErrorCode::ExpectedCloseParen, open_range, open_lexeme);
-      break;
     }
-    // Unexpected token between args - record and try to recover.
-    record_error_with_token(ParseErrorCode::ExpectedComma, peek().range, peek().lexeme);
-    skip_to_sync(SyncContext::CallArg);
-    if (peek_kind() == TokenKind::Comma) {
-      advance();
-      continue;
-    }
-    if (peek_kind() == TokenKind::RParen || peek_kind() == TokenKind::Eof) {
-      break;
-    }
+    break;
   }
   return true;
 }

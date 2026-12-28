@@ -92,6 +92,15 @@ AstNode* Parser::parse_arg_or_blank() {
   return parse_expression(0, SyncContext::CallArg);
 }
 
+void Parser::skip_stray_after_argument() {
+  const TokenKind next = peek_kind();
+  if (next == TokenKind::Comma || next == TokenKind::RParen || next == TokenKind::Eof) {
+    return;
+  }
+  record_error_with_token(ParseErrorCode::ExpectedComma, peek().range, peek().lexeme);
+  skip_to_sync(SyncContext::CallArg);
+}
+
 AstNode* Parser::parse_let_call(const Token& name_tok) {
   const TextRange call_start = name_tok.range;
   advance();  // LET Ident
@@ -103,6 +112,8 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
   std::vector<const AstNode*> exprs;
   AstNode* body = nullptr;
   bool arity_recorded = false;
+  // A cell-shaped binding followed by another slot, dropped with LetInvalidName.
+  bool dropped_binding = false;
 
   // Empty arg list is an arity error but still needs recovery; we synthesise
   // a placeholder body and return below.
@@ -140,10 +151,12 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
       if (expr == nullptr) {
         return nullptr;
       }
+      skip_stray_after_argument();
       // The LET grammar requires an odd total arity; since we dropped this
       // pair, the final arity is still consistent: continue to the next slot.
       if (peek_kind() == TokenKind::Comma) {
         advance();
+        dropped_binding = true;
         continue;
       }
       // No comma: the expression we just parsed was the tail; promote it
@@ -164,6 +177,7 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
       if (expr == nullptr) {
         return nullptr;  // hard arena failure
       }
+      skip_stray_after_argument();
       names.push_back(name);
       exprs.push_back(expr);
       binding_scope_.push_back(name);
@@ -184,6 +198,7 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
     if (body == nullptr) {
       return nullptr;  // hard arena failure
     }
+    skip_stray_after_argument();
     if (peek_kind() == TokenKind::Comma) {
       // Extra argument after the body (even arity). Record and recover by
       // skipping the rest of the arglist.
@@ -196,9 +211,10 @@ AstNode* Parser::parse_let_call(const Token& name_tok) {
 
   const TextRange end_range = consume_close_paren(call_start, name_tok.lexeme);
 
-  // Validate arity: need >= 1 binding and a body.
+  // Validate arity: need >= 1 binding and a body. A body after only cell-shaped bindings has a valid arity; the
+  // bindings already carry LetInvalidName.
   if (names.empty() || body == nullptr) {
-    if (!arity_recorded) {
+    if (!arity_recorded && (body == nullptr || !dropped_binding)) {
       record_error_with_token(ParseErrorCode::LetWrongArity, call_start, name_tok.lexeme);
     }
     return make_recovery_placeholder(SpanRange(call_start, end_range));
@@ -339,6 +355,7 @@ AstNode* Parser::parse_lambda_call(const Token& name_tok) {
     if (slot == nullptr) {
       return nullptr;  // hard arena failure
     }
+    skip_stray_after_argument();
     if (peek_kind() == TokenKind::Comma) {
       // The slot we just parsed was not the final one, but it was not a
       // bare-Ident param shape either: the user wrote something like

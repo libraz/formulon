@@ -297,6 +297,9 @@ class Parser {
   AstNode* parse_let_call(const Token& name_tok);
   // An empty slot (next token is `,`) becomes a blank literal; otherwise a call-argument expression.
   AstNode* parse_arg_or_blank();
+  // After a call argument: a token other than `,`, `)` or the end is recorded as ExpectedComma and skipped to the
+  // next `,` or `)` at its depth. Shared by ordinary calls, LET and LAMBDA.
+  void skip_stray_after_argument();
   // Parses a `LAMBDA(p1, p2, ..., pn, body)` invocation. Same calling
   // convention as `parse_let_call`: the caller has identified the "LAMBDA"
   // ident and verified `(` follows, but neither token is consumed yet. All

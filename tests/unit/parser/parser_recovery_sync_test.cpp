@@ -178,6 +178,36 @@ TEST(ParserRecoverySync, LetMissingBodyRecordsArityOnce) {
   }
 }
 
+TEST(ParserRecoverySync, AStrayTokenSkippedToTheEndAlsoReportsTheCall) {
+  // The skip past the stray `2` runs to the end, so the call reports its own missing `)`, as `=SUM(1` does.
+  const std::vector<ParseErrorCode> expected = {ParseErrorCode::ExpectedComma, ParseErrorCode::ExpectedCloseParen};
+  EXPECT_EQ(CodesFor("=SUM(1 2"), expected);
+  EXPECT_EQ(CodesFor("=LAMBDA(x,x)(1 2"), expected);
+  EXPECT_EQ(CodesFor("=SUM(1"), std::vector<ParseErrorCode>{ParseErrorCode::ExpectedCloseParen});
+}
+
+TEST(ParserRecoverySync, AStrayTokenAfterALetOrLambdaArgumentRecoversAsInACall) {
+  const std::vector<ParseErrorCode> expected = {ParseErrorCode::ExpectedComma};
+  for (const char* src :
+       {"=SUM(ABS(1\"a\"),2)", "=SUM(LET(x,1,x\"a\"),2)", "=SUM(LET(x,1\"a\",x),2)", "=SUM(LAMBDA(x,x\"a\")(1),2)"}) {
+    Arena a;
+    Parser p(src, a);
+    const AstNode* root = p.parse();
+    EXPECT_EQ(ErrorCodes(p.errors()), expected) << src;
+    ASSERT_NE(root, nullptr) << src;
+    ASSERT_EQ(root->kind(), NodeKind::Call) << src;
+    EXPECT_EQ(root->as_call_arity(), 2U) << src;
+  }
+}
+
+TEST(ParserRecoverySync, ALetWhoseOnlyBindingIsCellShapedReportsOnlyTheName) {
+  EXPECT_EQ(CodesFor("=LET(A1,1,A1)"), std::vector<ParseErrorCode>{ParseErrorCode::LetInvalidName});
+  EXPECT_EQ(CodesFor("=LAMBDA(A1,A1)"), std::vector<ParseErrorCode>{ParseErrorCode::LambdaInvalidParam});
+  // Two arguments are still a wrong arity.
+  const std::vector<ParseErrorCode> two = {ParseErrorCode::LetInvalidName, ParseErrorCode::LetWrongArity};
+  EXPECT_EQ(CodesFor("=LET(A1,1)"), two);
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon
