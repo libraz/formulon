@@ -144,10 +144,10 @@ void RemoveExtsByUri(std::string& ext_lst, std::string_view uri) {
   [[maybe_unused]] const pugi::xml_parse_result parsed =
       document.load_buffer(ext_lst.data(), ext_lst.size(), pugi::parse_default, pugi::encoding_utf8);
   const pugi::xml_node root = document.document_element();
-  assert(parsed && root && LocalPart(root.name()) == "extLst");
+  assert(parsed && root && local_name(root) == "extLst");
   std::vector<std::pair<std::size_t, std::size_t>> ranges;
   for (const pugi::xml_node child : root.children()) {
-    if (child.type() != pugi::node_element || LocalPart(child.name()) != "ext") {
+    if (child.type() != pugi::node_element || local_name(child) != "ext") {
       continue;
     }
     std::size_t uri_count = 0U;
@@ -214,15 +214,24 @@ void AppendExt(std::string& ext_lst, std::string_view ext) {
   }
 }
 
+// The opening tag of an `ext` element in `prefix`'s namespace, declaring `ns_prefix` for its content.
+std::string ExtOpen(std::string_view prefix, std::string_view uri, std::string_view ns_prefix, std::string_view ns) {
+  return "<" + std::string(prefix) + "ext uri=\"" + std::string(uri) + "\" xmlns:" + std::string(ns_prefix) + "=\"" +
+         std::string(ns) + "\">";
+}
+
+std::string ExtClose(std::string_view prefix) {
+  return "</" + std::string(prefix) + "ext>";
+}
+
 std::string BuildCalcFeaturesExt(const Workbook& wb, std::string_view prefix) {
-  std::string ext = "<" + std::string(prefix) + "ext uri=\"" + std::string(kCalcFeaturesExtUri) + "\" xmlns:xcalcf=\"" +
-                    std::string(kNsCalcFeatures) + "\"><xcalcf:calcFeatures>";
+  std::string ext = ExtOpen(prefix, kCalcFeaturesExtUri, "xcalcf", kNsCalcFeatures) + "<xcalcf:calcFeatures>";
   for (const std::string& name : wb.calc_features()) {
     ext.append("<xcalcf:feature");
     append_xml_attr(ext, "name", name);
     ext.append("/>");
   }
-  ext.append("</xcalcf:calcFeatures></" + std::string(prefix) + "ext>");
+  ext.append("</xcalcf:calcFeatures>" + ExtClose(prefix));
   return ext;
 }
 
@@ -240,12 +249,12 @@ std::string WithGeneratedWorkbookExts(std::string ext_lst, const Workbook& wb) {
   if (!version.has_value()) {
     return ext_lst;
   }
-  std::string ext = "<" + prefix + "ext uri=\"" + std::string(kCompatibilityVersionExtUri) + "\" xmlns:xlwcv=\"" +
-                    std::string(kNsWorkbookCompatibilityVersion) + "\"><xlwcv:version";
+  std::string ext =
+      ExtOpen(prefix, kCompatibilityVersionExtUri, "xlwcv", kNsWorkbookCompatibilityVersion) + "<xlwcv:version";
   if (const std::optional<std::uint32_t> warn = wb.compatibility_warn_below(); warn.has_value()) {
     ext += " warnBelowVersion=\"" + std::to_string(*warn) + "\"";
   }
-  ext += " setVersion=\"" + std::to_string(*version) + "\"/></" + prefix + "ext>";
+  ext += " setVersion=\"" + std::to_string(*version) + "\"/>" + ExtClose(prefix);
   AppendExt(ext_lst, ext);
   return ext_lst;
 }
@@ -829,18 +838,17 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
   // <pivotCaches> follows <calcPr> in the ECMA-376 schema element order.
   if (!plan.pivot_caches.empty() || !unmodelled_caches.empty()) {
     out.append("  <pivotCaches>\n");
-    for (const EmissionPlan::PivotCachePlan& c : plan.pivot_caches) {
-      out.append("    <pivotCache");
-      append_xml_attr_uint(out, "cacheId", c.cache_id);
-      const std::string rid = rel_id_text(c.workbook_rid);
-      append_xml_attr(out, "r:id", rid);
-      out.append("/>\n");
-    }
-    for (const auto& [cache_id, rid] : unmodelled_caches) {
+    const auto append_pivot_cache = [&out](std::uint32_t cache_id, std::string_view rid) {
       out.append("    <pivotCache");
       append_xml_attr_uint(out, "cacheId", cache_id);
       append_xml_attr(out, "r:id", rid);
       out.append("/>\n");
+    };
+    for (const EmissionPlan::PivotCachePlan& c : plan.pivot_caches) {
+      append_pivot_cache(c.cache_id, rel_id_text(c.workbook_rid));
+    }
+    for (const auto& [cache_id, rid] : unmodelled_caches) {
+      append_pivot_cache(cache_id, rid);
     }
     out.append("  </pivotCaches>\n");
   }
