@@ -499,6 +499,10 @@ TEST(FinancialIRR, LoneValuesAnswerAsExcel) {
     const Value v = EvalSourceIn(src, wb, s);
     EXPECT_TRUE(v.is_error() && v.as_error() == code) << src << " -> " << v.debug_to_string();
   }
+  // A discount factor past the largest number fails the sum rather than dropping its flow.
+  const Value far = EvalSourceIn("=XNPV(0.1,{-100,110},{45000,2958465})", wb, s);
+  ASSERT_TRUE(far.is_error());
+  EXPECT_EQ(far.as_error(), ErrorCode::Num);
   const Value one_flow = EvalSourceIn("=XNPV(0.1,5,45000)", wb, s);
   ASSERT_TRUE(one_flow.is_number()) << one_flow.debug_to_string();
   EXPECT_EQ(one_flow.as_number(), 5.0);

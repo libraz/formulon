@@ -540,7 +540,11 @@ double xnpv_sum(const std::vector<double>& values, const std::vector<double>& da
   double total = 0.0;
   for (std::size_t i = 0; i < values.size(); ++i) {
     const double t = (dates[i] - anchor) / kDaysPerYear;
-    total = total + values[i] / elementary::exp(elementary::log(base) * t);
+    const double factor = elementary::exp(elementary::log(base) * t);
+    if (!std::isfinite(factor)) {
+      return factor;
+    }
+    total = total + values[i] / factor;
   }
   return total;
 }
