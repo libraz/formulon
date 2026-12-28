@@ -4,6 +4,7 @@
 // spill, AutoFilter and defined-name bookkeeping that follows it.
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +15,7 @@
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -58,6 +60,7 @@
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
+#include "utils/strings.h"
 #include "workbook.h"
 #include "workbook_formula_index.h"
 #include "workbook_internal.h"
@@ -140,7 +143,7 @@ struct FormulaUpdate {
 // The formula side of a row/col edit, at pre-edit keys: what moves or changes text, which formulas register again
 // because their references do not all move by the cell rule (`references_translate`; an opaque formula always
 // does), which had their text rewritten, and which the edit recalculates: those on the edited sheet, rewritten
-// ones, those whose static references name it, and those lying between two of the latter (`bracketed_by_readers`).
+// ones, those whose static references name it, and those lying between two of the latter (`for_each_bracketed`).
 // Readers through one name or table bracket too (`bracketed_by_object_readers`); a formula in scope only as rewritten
 // brackets nothing.
 struct RowColFormulas {
@@ -159,29 +162,41 @@ std::uint64_t cell_key(std::uint32_t row, std::uint32_t col) {
   return (static_cast<std::uint64_t>(row) << 32U) | col;
 }
 
-// Whether the formula at (row, col) lies strictly between two of `readers` (sorted `cell_key`s of formulas reading the
-// edited sheet the same way) in its column or row, the nearest one on each side, with those two at most
-// `kBracketSpan` apart.
-bool bracketed_by_readers(const std::vector<std::uint64_t>& readers, std::uint32_t row, std::uint32_t col) {
-  // The distance to the nearest reader one way along a line, or 0 when none lies near enough to bracket.
-  const auto reach = [&](std::int64_t row_step, std::int64_t col_step) -> std::uint32_t {
-    for (std::uint32_t d = 1; d < kBracketSpan; ++d) {
-      const std::int64_t r = static_cast<std::int64_t>(row) + row_step * static_cast<std::int64_t>(d);
-      const std::int64_t c = static_cast<std::int64_t>(col) + col_step * static_cast<std::int64_t>(d);
-      if (r >= 0 && c >= 0 &&
-          std::binary_search(readers.begin(), readers.end(),
-                             cell_key(static_cast<std::uint32_t>(r), static_cast<std::uint32_t>(c)))) {
-        return d;
+// Calls `fn(row, col, before, after)` for every cell strictly between two of `readers` (sorted `cell_key`s of formulas
+// reading the edited sheet the same way) at most `kBracketSpan` apart in a row or a column. `before` and `after` index
+// the nearest reader on each side, so the cell itself is never one of `readers`. Linear in `readers`.
+template <typename Fn>
+void for_each_bracketed(const std::vector<std::uint64_t>& readers, Fn fn) {
+  constexpr std::uint64_t kRowStep = std::uint64_t{1} << 32U;
+  const auto visit = [&](std::size_t before, std::size_t after, std::uint32_t distance, std::uint64_t step) {
+    for (std::uint32_t d = 1; d < distance; ++d) {
+      const std::uint64_t key = readers[before] + d * step;
+      fn(static_cast<std::uint32_t>(key >> 32U), static_cast<std::uint32_t>(key), before, after);
+    }
+  };
+  // below[d - 1] is the first reader not before the cell d rows under the current one; it only moves forward.
+  std::array<std::size_t, kBracketSpan> below{};
+  for (std::size_t i = 0; i < readers.size(); ++i) {
+    if (i + 1 < readers.size() && readers[i + 1] - readers[i] <= kBracketSpan) {
+      visit(i, i + 1, static_cast<std::uint32_t>(readers[i + 1] - readers[i]), 1);
+    }
+    for (std::uint32_t d = 1; d <= kBracketSpan; ++d) {
+      const std::uint64_t key = readers[i] + d * kRowStep;
+      std::size_t& at = below[d - 1];
+      while (at < readers.size() && readers[at] < key) {
+        ++at;
+      }
+      if (at < readers.size() && readers[at] == key) {
+        visit(i, at, d, kRowStep);
+        break;
       }
     }
-    return 0;
-  };
-  const auto between = [&](std::int64_t row_step, std::int64_t col_step) {
-    const std::uint32_t before = reach(-row_step, -col_step);
-    const std::uint32_t after = reach(row_step, col_step);
-    return before != 0 && after != 0 && before + after <= kBracketSpan;
-  };
-  return between(1, 0) || between(0, 1);
+  }
+}
+
+bool holds_formula(const Sheet& sheet, std::uint32_t row, std::uint32_t col) {
+  const Cell* cell = sheet.cell_at(row, col);
+  return cell != nullptr && !cell->formula_text.empty();
 }
 
 // Walks every formula cell in `sheets`, applying the edit's reference transform. The transform is rebuilt per
@@ -195,12 +210,10 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
   Arena parser_arena;
   const sheet_names::NameList sheet_list = detail::sheet_name_list(sheets);
   std::vector<std::uint64_t> readers;
-  std::vector<eval::CellNodeId> outside;
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     Sheet& sheet = sheets[sheet_idx];
     const bool local_means_target = sheet_names::equal(sheet.name(), target_sheet);
     readers.clear();
-    outside.clear();
     const parser::RowColShiftTransform shift = shift_transform(target_sheet, edit, local_means_target, &sheet_list);
     const TableLossTransform transform(shift, table_losses, table_list);
 
@@ -243,8 +256,6 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
         }
         if (!dropped && (local_means_target || ast_changed || names_target)) {
           out.scope.push_back(old_node);
-        } else if (!dropped) {
-          outside.push_back(old_node);
         }
         if (names_target) {
           readers.push_back(cell_key(row, static_cast<std::uint32_t>(col)));
@@ -268,11 +279,11 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
       }
     }
     sort_ascending(readers);
-    for (const eval::CellNodeId cell : outside) {
-      if (bracketed_by_readers(readers, cell.row, cell.col)) {
-        out.scope.push_back(cell);
+    for_each_bracketed(readers, [&](std::uint32_t row, std::uint32_t col, std::size_t, std::size_t) {
+      if (holds_formula(sheet, row, col)) {
+        out.scope.push_back(make_node(sheet_idx, row, col));
       }
-    }
+    });
   }
   return out;
 }
@@ -926,21 +937,13 @@ class ObjectGraph {
   std::vector<Node> nodes_;
 };
 
-// The cells one or two past `cell` in its column and its row: those a bracket opening at `cell` can hold.
-template <typename Fn>
-void for_each_inside_bracket(eval::CellNodeId cell, Fn fn) {
-  for (std::uint32_t d = 1; d < kBracketSpan; ++d) {
-    fn(cell.row + d, cell.col);
-    fn(cell.row, cell.col + d);
-  }
-}
-
 // The members of `readers` (sorted, unique) off the edited sheet that can bracket a formula not among them, whatever
 // they read through. A block of readers with nothing between them, the common fill, has none and needs no parse.
 std::vector<eval::CellNodeId> bracket_ends(const std::vector<Sheet>& sheets, std::size_t sheet_index,
                                            const std::vector<eval::CellNodeId>& readers) {
   std::vector<eval::CellNodeId> ends;
   std::vector<std::uint64_t> on_sheet;
+  std::vector<bool> is_end;
   for (std::size_t first = 0, last = 0; first < readers.size(); first = last) {
     const std::uint16_t sheet = readers[first].sheet_id;
     on_sheet.clear();
@@ -950,48 +953,114 @@ std::vector<eval::CellNodeId> bracket_ends(const std::vector<Sheet>& sheets, std
     if (sheet == sheet_index) {
       continue;
     }
-    for (std::size_t i = first; i < last; ++i) {
-      for_each_inside_bracket(readers[i], [&](std::uint32_t row, std::uint32_t col) {
-        const Cell* cell = sheets[sheet].cell_at(row, col);
-        if (cell == nullptr || cell->formula_text.empty() ||
-            std::binary_search(on_sheet.begin(), on_sheet.end(), cell_key(row, col)) ||
-            !bracketed_by_readers(on_sheet, row, col)) {
-          return;
-        }
-        for (std::uint32_t d = 1; d < kBracketSpan; ++d) {
-          for (const auto& [r, c] :
-               {std::pair(row - d, col), std::pair(row + d, col), std::pair(row, col - d), std::pair(row, col + d)}) {
-            if (std::binary_search(on_sheet.begin(), on_sheet.end(), cell_key(r, c))) {
-              ends.push_back(make_node(sheet, r, c));
-            }
-          }
-        }
-      });
+    is_end.assign(on_sheet.size(), false);
+    const auto mark = [&](std::uint32_t row, std::uint32_t col) {
+      const auto it = std::lower_bound(on_sheet.begin(), on_sheet.end(), cell_key(row, col));
+      if (it != on_sheet.end() && *it == cell_key(row, col)) {
+        is_end[static_cast<std::size_t>(it - on_sheet.begin())] = true;
+      }
+    };
+    for_each_bracketed(on_sheet, [&](std::uint32_t row, std::uint32_t col, std::size_t, std::size_t) {
+      if (!holds_formula(sheets[sheet], row, col)) {
+        return;
+      }
+      // A reader behind the nearest one can be the nearest through its own object.
+      for (std::uint32_t d = 1; d < kBracketSpan; ++d) {
+        mark(row - d, col);
+        mark(row + d, col);
+        mark(row, col - d);
+        mark(row, col + d);
+      }
+    });
+    for (std::size_t i = 0; i < is_end.size(); ++i) {
+      if (is_end[i]) {
+        ends.push_back(readers[first + i]);
+      }
     }
   }
-  eval::sort_unique_cell_ids(ends);
   return ends;
 }
 
-// The formulas lying between two of `readers` that go through one object: a defined name, a named LAMBDA included, or
-// a table, whichever of its columns they read. The object is the one a reader's own text names, so a name over a
-// table and the table are two; only one that reaches the edited sheet counts. Judged before the edit rewrites a body.
-std::vector<eval::CellNodeId> bracketed_by_object_readers(const std::vector<Sheet>& sheets, const Workbook& wb,
-                                                          std::size_t sheet_index,
-                                                          const std::vector<eval::CellNodeId>& readers) {
+// A defined name whose body names a cell of the edited sheet, or a table on it, with the formulas the engine recorded
+// looking it up. `direct`: each of them names the object in its own text, as no name's body does.
+struct SheetObject {
+  eval::NamedObject object;
+  bool direct;
+  std::vector<eval::CellNodeId> readers;
+};
+
+// Every such object, judged on the bodies before the rewrite. An unqualified body reference resolves against each
+// reader's sheet and names no cell. A name is not `direct` where another scope repeats its spelling, since
+// `[0]!Name` is recorded for all of them.
+std::vector<SheetObject> objects_on_sheet(const Workbook& wb, std::size_t sheet_index,
+                                          const eval::RecalcEngine::LockedMutator& mutator) {
+  const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
+  const DefinedNameTable& names = wb.defined_name_table();
+  const DefinedNameTable::BodyReadScope reading(names);
+  std::vector<SheetObject> objects;
+  std::vector<eval::NamedObject> in_bodies;
+  for (const DefinedName& entry : names.entries()) {
+    const parser::AstNode* body = names.parsed_body(entry, &eval::parse_name_body);
+    if (body == nullptr) {
+      continue;
+    }
+    eval::append_named_objects(*body, 0, wb, in_bodies);
+    if (eval::references_sheet(*body, std::nullopt, sheet_index, wb)) {
+      objects.push_back(SheetObject{eval::NamedObject{&entry, nullptr}, entry.local_sheet_id < 0,
+                                    mutator.dependents_of_names({name_ref_key(entry)})});
+    }
+  }
+  std::unordered_map<std::string, std::uint32_t> spellings;
+  if (!objects.empty()) {
+    for (const DefinedName& entry : names.entries()) {
+      ++spellings[eval::name_record_key(entry.name)];
+    }
+  }
+  for (const TableMetadata& table : wb.tables()) {
+    if (table.sheet_index == sheet_index) {
+      objects.push_back(SheetObject{eval::NamedObject{nullptr, &table}, true,
+                                    mutator.dependents_of_tables({eval::name_record_key(table.name)})});
+    }
+  }
+  std::unordered_set<const void*> named;
+  for (const eval::NamedObject& object : in_bodies) {
+    named.insert(object.name != nullptr ? static_cast<const void*>(object.name) : object.table);
+  }
+  for (SheetObject& entry : objects) {
+    const DefinedName* name = entry.object.name;
+    const void* key = name != nullptr ? static_cast<const void*>(name) : entry.object.table;
+    if (named.count(key) != 0U || (name != nullptr && spellings[eval::name_record_key(name->name)] > 1U)) {
+      entry.direct = false;
+    }
+  }
+  return objects;
+}
+
+// Appends to `out` the formulas on `sheet` lying between two of `run`, readers through one object.
+void append_bracketed(const std::vector<Sheet>& sheets, std::uint16_t sheet, const std::vector<std::uint64_t>& run,
+                      std::vector<eval::CellNodeId>& out) {
+  for_each_bracketed(run, [&](std::uint32_t row, std::uint32_t col, std::size_t, std::size_t) {
+    if (holds_formula(sheets[sheet], row, col)) {
+      out.push_back(make_node(sheet, row, col));
+    }
+  });
+}
+
+// `append_bracketed` for the objects the texts of `ends` name, over those that reach the edited sheet.
+void append_bracketed_by_text(const std::vector<Sheet>& sheets, const Workbook& wb, std::size_t sheet_index,
+                              const std::vector<eval::CellNodeId>& ends, std::vector<eval::CellNodeId>& out) {
   struct Read {
     std::uint32_t object;
     std::uint16_t sheet;
     std::uint64_t cell;
   };
-  std::vector<eval::CellNodeId> bracketed;
   const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
   const DefinedNameTable::BodyReadScope reading(wb.defined_name_table());
   ObjectGraph graph(wb, sheet_index);
   std::vector<Read> reads;
   std::vector<eval::NamedObject> objects;
   Arena arena;
-  for (const eval::CellNodeId reader : bracket_ends(sheets, sheet_index, readers)) {
+  for (const eval::CellNodeId reader : ends) {
     const Cell* cell = sheets[reader.sheet_id].cell_at(reader.row, reader.col);
     if (cell == nullptr || cell->formula_text.empty()) {
       continue;
@@ -1008,7 +1077,7 @@ std::vector<eval::CellNodeId> bracketed_by_object_readers(const std::vector<Shee
     }
   }
   if (reads.size() < 2) {
-    return bracketed;
+    return;
   }
   graph.resolve();
   sort_by_index(reads, [](const Read& a, const Read& b) {
@@ -1021,31 +1090,56 @@ std::vector<eval::CellNodeId> bracketed_by_object_readers(const std::vector<Shee
     for (; last < reads.size() && reads[last].object == head.object && reads[last].sheet == head.sheet; ++last) {
       run.push_back(reads[last].cell);
     }
-    if (run.size() < 2 || !graph.reaches(head.object)) {
-      continue;
-    }
-    const auto take = [&](std::uint32_t row, std::uint32_t col) {
-      if (!bracketed_by_readers(run, row, col)) {
-        return;
-      }
-      if (const Cell* cell = sheets[head.sheet].cell_at(row, col); cell != nullptr && !cell->formula_text.empty()) {
-        bracketed.push_back(make_node(head.sheet, row, col));
-      }
-    };
-    for (const std::uint64_t reader : run) {
-      for_each_inside_bracket(
-          make_node(head.sheet, static_cast<std::uint32_t>(reader >> 32U), static_cast<std::uint32_t>(reader)), take);
+    if (run.size() > 1 && graph.reaches(head.object)) {
+      append_bracketed(sheets, head.sheet, run, out);
     }
   }
-  return bracketed;
 }
 
-// The names whose body, before the rewrite, names a cell of the edited sheet: their readers recalculate with the
-// edit though their text stays. An unqualified body reference resolves against each reader's sheet and names none.
-std::vector<eval::NameRefKey> names_on_sheet(const Workbook& wb, const DefinedNameTable& names,
-                                             std::size_t sheet_index) {
-  return names_where(
-      names, [&](const parser::AstNode& root) { return eval::references_sheet(root, std::nullopt, sheet_index, wb); });
+// The formulas lying between two readers that go through one object: a defined name, a named LAMBDA included, or a
+// table, whichever of its columns they read. The object is the one a reader's own text names, so a name over a table
+// and the table are two; only one that reaches the edited sheet counts. `readers` is the sorted union of the readers of
+// `objects`. A `direct` object's come from the engine's record, and a text is parsed only where that cannot tell.
+std::vector<eval::CellNodeId> bracketed_by_object_readers(const std::vector<Sheet>& sheets, const Workbook& wb,
+                                                          std::size_t sheet_index,
+                                                          const std::vector<SheetObject>& objects,
+                                                          const std::vector<eval::CellNodeId>& readers) {
+  std::vector<eval::CellNodeId> bracketed;
+  std::vector<eval::CellNodeId> by_text;
+  std::vector<std::uint64_t> run;
+  for (const SheetObject& entry : objects) {
+    if (!entry.direct) {
+      by_text.insert(by_text.end(), entry.readers.begin(), entry.readers.end());
+      continue;
+    }
+    for (std::size_t first = 0, last = 0; first < entry.readers.size(); first = last) {
+      const std::uint16_t sheet = entry.readers[first].sheet_id;
+      run.clear();
+      for (; last < entry.readers.size() && entry.readers[last].sheet_id == sheet; ++last) {
+        run.push_back(cell_key(entry.readers[last].row, entry.readers[last].col));
+      }
+      if (sheet != sheet_index) {
+        append_bracketed(sheets, sheet, run, bracketed);
+      }
+    }
+  }
+  if (objects.empty() || (objects.size() == 1U && objects.front().direct)) {
+    return bracketed;
+  }
+  // The engine records nothing for the body of a LAMBDA no call invokes, so beside one every text is read.
+  std::vector<eval::CellNodeId> ends = bracket_ends(sheets, sheet_index, readers);
+  const bool holds_lambda = std::any_of(ends.begin(), ends.end(), [&](eval::CellNodeId reader) {
+    const Cell* cell = sheets[reader.sheet_id].cell_at(reader.row, reader.col);
+    return cell != nullptr && strings::case_insensitive_contains(cell->formula_text, "LAMBDA");
+  });
+  if (!holds_lambda) {
+    eval::sort_unique_cell_ids(by_text);
+    ends.erase(std::remove_if(ends.begin(), ends.end(),
+                              [&](eval::CellNodeId reader) { return !eval::sorted_cells_contain(by_text, reader); }),
+               ends.end());
+  }
+  append_bracketed_by_text(sheets, wb, sheet_index, ends, bracketed);
+  return bracketed;
 }
 
 // A name the edit rewrote or erased changes what its readers compute even where a reader keeps its text and key,
@@ -1292,18 +1386,16 @@ struct PreEditSnapshot {
   // name keeps its text, so its readers are found through the names they looked up.
   const std::vector<eval::NameRefKey> changed_names = reshaped_names(wb, defined_names, sheet_index, edit);
   // Formulas reading the edited sheet through a name or a table recalculate with it, and those they bracket.
-  std::vector<std::string> sheet_tables;
-  for (const TableMetadata& table : wb.tables()) {
-    if (table.sheet_index == sheet_index) {
-      sheet_tables.push_back(eval::name_record_key(table.name));
-    }
+  const std::vector<SheetObject> sheet_objects = objects_on_sheet(wb, sheet_index, mutator);
+  std::vector<eval::CellNodeId> object_readers;
+  for (const SheetObject& entry : sheet_objects) {
+    object_readers.insert(object_readers.end(), entry.readers.begin(), entry.readers.end());
   }
-  std::vector<eval::CellNodeId> object_readers =
-      mutator.dependents_of_names(names_on_sheet(wb, defined_names, sheet_index));
-  const std::vector<eval::CellNodeId> table_readers = mutator.dependents_of_tables(sheet_tables);
-  object_readers.insert(object_readers.end(), table_readers.begin(), table_readers.end());
-  eval::sort_unique_cell_ids(object_readers);
-  const std::vector<eval::CellNodeId> bracketed = bracketed_by_object_readers(sheets, wb, sheet_index, object_readers);
+  if (sheet_objects.size() > 1U) {
+    eval::sort_unique_cell_ids(object_readers);
+  }
+  const std::vector<eval::CellNodeId> bracketed =
+      bracketed_by_object_readers(sheets, wb, sheet_index, sheet_objects, object_readers);
   std::vector<const parser::RefTransform*> per_sheet_transforms(sheets.size(), &name_rewrite);
   per_sheet_transforms[sheet_index] = &local_rewrite;
   bool names_changed = rewrite_defined_names(defined_names, per_sheet_transforms, name_rewrite);
