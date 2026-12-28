@@ -428,4 +428,56 @@ bool ManualOrder::less(const Entry& lhs, const Entry& rhs) {
   return identity_less(lhs.identity, rhs.identity);
 }
 
+void walk_subtotal_tree(HierNode& tree, const std::vector<HierLevel>& levels, const PivotTable& table,
+                        std::vector<std::size_t>& stack_leaves, SubtotalVisit visit, void* ctx) {
+  auto field_at_depth = [&](std::size_t depth) -> const PivotField* {
+    if (depth >= levels.size()) {
+      return nullptr;
+    }
+    const std::uint32_t fi = levels[depth].field_index;
+    if (fi >= table.fields().size()) {
+      return nullptr;
+    }
+    return &table.fields()[fi];
+  };
+
+  struct Frame {
+    HierNode* node;
+    std::vector<OrderedHierarchyChild> children;
+    std::size_t child_cursor;
+    std::size_t depth;
+    std::size_t collected_start;
+  };
+
+  // Label path of the frame on top; entry `i` is the label at depth `i + 1`.
+  std::vector<std::string> path;
+  std::vector<Frame> stack;
+  stack.push_back({&tree, ordered_children(tree, levels, 0), 0, 0, 0});
+
+  while (!stack.empty()) {
+    Frame& top = stack.back();
+    if (top.child_cursor == top.children.size()) {
+      if (top.depth > 0 && !top.node->children.empty()) {
+        const PivotField* field = field_at_depth(top.depth - 1);
+        if (field != nullptr && shows_subtotals(*field)) {
+          path.resize(top.depth);
+          visit(ctx, path, top.depth - 1, top.collected_start, stack_leaves);
+        }
+      }
+      stack.pop_back();
+      continue;
+    }
+    const OrderedHierarchyChild& entry = top.children[top.child_cursor++];
+    HierNode* child = entry.node;
+    if (child->children.empty()) {
+      stack_leaves.push_back(child->leaf_index);
+    } else {
+      path.resize(top.depth);
+      path.push_back(node_label(*entry.key, *child));
+      stack.push_back(
+          {child, ordered_children(*child, levels, top.depth + 1U), 0, top.depth + 1U, stack_leaves.size()});
+    }
+  }
+}
+
 }  // namespace formulon::pivot
