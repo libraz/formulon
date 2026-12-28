@@ -1,4 +1,5 @@
-// A conditional format's stdDev and an AutoFilter column's numbers must be finite; the refusal names the field.
+// A conditional format's stdDev and an AutoFilter column's numbers must be finite, and a top 10 amount within
+// Excel's entry bounds; the refusal names the field.
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -84,5 +85,30 @@ test('an AutoFilter column refuses a non-finite number', async () => {
       ]),
     );
     assert.equal(ws.getAutoFilter(), null);
+  });
+});
+
+test('an AutoFilter top 10 amount is stored truncated and refused outside the entry bounds', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    const top10 = (topValue, percent = false) => ({
+      range: 'A1:B3',
+      columns: [{ columnOffset: 0, kind: f.FilterKind.Top10, percent, topValue }],
+    });
+    const items = 'Sheet.setAutoFilter filter.columns[0].topValue must be in 1..500 for this filter type';
+    const percent = 'Sheet.setAutoFilter filter.columns[0].topValue must be at least 1 for this filter type';
+    refused(f, [
+      [() => ws.setAutoFilter(top10(0)), items],
+      [() => ws.setAutoFilter(top10(0.5)), items],
+      [() => ws.setAutoFilter(top10(501)), items],
+      [() => ws.setAutoFilter(top10(0, true)), percent],
+    ]);
+    assert.equal(ws.getAutoFilter(), null);
+    ws.setAutoFilter(top10(2.5));
+    assert.equal(ws.getAutoFilter().columns[0].topValue, 2);
+    ws.setAutoFilter(top10(12.5, true));
+    assert.equal(ws.getAutoFilter().columns[0].topValue, 12);
+    ws.setAutoFilter(top10(101, true));
+    assert.equal(ws.getAutoFilter().columns[0].topValue, 101);
   });
 });

@@ -11727,7 +11727,8 @@ FM_API fm_status_t fm_sheet_get_pivot_filter_at(const fm_workbook_t* wb, size_t 
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) if `field_index` is not below the pivot's field count, or
  *           `data_field_index` is out of range for a value filter;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `kind` is outside the C ABI enum range, the value
- *           payload discriminators are unusable, or field `field_index` sits on no axis.
+ *           payload discriminators are unusable, a top / bottom count, percent or sum amount is below 0, or
+ *           field `field_index` sits on no axis.
  */
 FM_API fm_status_t fm_sheet_add_pivot_filter(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                              const fm_pivot_filter_t* spec, size_t* out_filter_index);
@@ -13073,8 +13074,9 @@ typedef struct {
   int32_t percent;
   /** 1 when `filter_val` is set; 0 means Excel stored no top-10 threshold. */
   int32_t has_filter_val;
-  /** The top-10 filter's rank: how many items, or what percentage. The setters refuse a NaN or infinite value on
-   *  a top-10 column with `FM_STATUS_INVALID_ARGUMENT` (2). */
+  /** The top-10 filter's rank: how many items, or what percentage. The setters store it truncated toward zero, as
+   *  Excel does, and refuse with `FM_STATUS_INVALID_ARGUMENT` (2) a NaN or infinite value, or one that truncates to
+   *  below 1, or to above 500 items, on a top-10 column. A value read from a file is reported as stored. */
   double top_val;
   /** The cell value Excel last stored as the top-10 threshold. The setters refuse a NaN or infinite value on
    *  a top-10 column when `has_filter_val` is 1 with `FM_STATUS_INVALID_ARGUMENT` (2). */
@@ -13212,8 +13214,9 @@ FM_API fm_status_t fm_sheet_get_auto_filter(const fm_workbook_t* wb, size_t shee
  *         condition's `FM_COMPARISON_OPERATOR_BETWEEN` / `NOT_BETWEEN` included),
  *         the range is outside the grid, column offsets are outside the range or
  *         not ascending, a custom filter has other than one or two conditions,
- *         a date group item has a field outside its range (`fm_date_group_item_t`), or a top-10 or dynamic
- *         column's number is NaN or infinite (`top_val`, a stated `filter_val`, `dyn_val`, `dyn_max_val`);
+ *         a date group item has a field outside its range (`fm_date_group_item_t`), a top-10 or dynamic
+ *         column's number is NaN or infinite (`top_val`, a stated `filter_val`, `dyn_val`, `dyn_max_val`), or a
+ *         top-10 `top_val` is outside the amounts it takes (see `fm_filter_column_t`);
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when a present color filter or sort condition `dxf_index` is not below
  *         the workbook's dxf count (`fm_workbook_get_dxf_count`); nothing changes.
  */

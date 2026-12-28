@@ -2,6 +2,7 @@
 
 #include <iterator>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include "formulon_c_out_index.h"
@@ -624,12 +625,10 @@ TEST(FormulonCApiPivot, FilterAddRejectsPayloadsThatDoNotFitTheType) {
   with("NaN", FM_PIVOT_FILTER_KIND_VALUE_GREATER_THAN, [&](fm_pivot_filter_t& s) { s.value_double = nan; });
   with("infinite upper bound", FM_PIVOT_FILTER_KIND_VALUE_BETWEEN,
        [&](fm_pivot_filter_t& s) { s.value_high_double = inf; });
-  with("percent above 100", FM_PIVOT_FILTER_KIND_VALUE_TOP_PERCENT, [](fm_pivot_filter_t& s) { s.value_int = 101; });
   with("percent below 0", FM_PIVOT_FILTER_KIND_VALUE_BOTTOM_PERCENT, [](fm_pivot_filter_t& s) {
     s.value_kind = FM_PIVOT_FILTER_OPERAND_KIND_DOUBLE;
     s.value_double = -0.5;
   });
-  with("count of 0", FM_PIVOT_FILTER_KIND_VALUE_TOP_COUNT, [](fm_pivot_filter_t& s) { s.value_int = 0; });
   with("negative sum", FM_PIVOT_FILTER_KIND_VALUE_BOTTOM_SUM, [](fm_pivot_filter_t& s) { s.value_int = -5; });
   with("data field out of range", FM_PIVOT_FILTER_KIND_VALUE_BOTTOM_COUNT,
        [](fm_pivot_filter_t& s) { s.data_field_index = 3; });
@@ -647,14 +646,26 @@ TEST(FormulonCApiPivot, FilterAddRejectsPayloadsThatDoNotFitTheType) {
     EXPECT_EQ(count, 0U);
   }
 
-  // The percent bounds are inclusive.
-  fm_pivot_filter_t edge = FilterSpecFor(FM_PIVOT_FILTER_KIND_VALUE_TOP_PERCENT);
-  edge.value_int = 100;
-  EXPECT_EQ(fm_sheet_add_pivot_filter(wb.handle, 0, pivot_index, &edge, ignored_index()), 0)
-      << fm_get_last_error_message();
-  edge.value_int = 0;
-  EXPECT_EQ(fm_sheet_add_pivot_filter(wb.handle, 0, pivot_index, &edge, ignored_index()), 0)
-      << fm_get_last_error_message();
+  // Any amount of at least 0 is taken as given: Excel opens a count, percent or sum of 0, a count past the items
+  // and a percent past 100.
+  const std::pair<fm_pivot_filter_kind_t, double> accepted[] = {
+      {FM_PIVOT_FILTER_KIND_VALUE_TOP_COUNT, 0.0},     {FM_PIVOT_FILTER_KIND_VALUE_TOP_COUNT, 501.0},
+      {FM_PIVOT_FILTER_KIND_VALUE_TOP_COUNT, 2.5},     {FM_PIVOT_FILTER_KIND_VALUE_TOP_PERCENT, 0.0},
+      {FM_PIVOT_FILTER_KIND_VALUE_TOP_PERCENT, 101.0}, {FM_PIVOT_FILTER_KIND_VALUE_TOP_SUM, 0.0},
+  };
+  for (const auto& [kind, amount] : accepted) {
+    SCOPED_TRACE(amount);
+    fm_pivot_filter_t edge = FilterSpecFor(kind);
+    edge.value_kind = FM_PIVOT_FILTER_OPERAND_KIND_DOUBLE;
+    edge.value_double = amount;
+    std::size_t index = 0;
+    ASSERT_EQ(fm_sheet_add_pivot_filter(wb.handle, 0, pivot_index, &edge, &index), 0) << fm_get_last_error_message();
+    fm_pivot_filter_t got = FM_STRUCT_INIT(fm_pivot_filter_t);
+    ASSERT_EQ(fm_sheet_get_pivot_filter_at(wb.handle, 0, pivot_index, index, &got), 0);
+    EXPECT_EQ(
+        got.value_kind == FM_PIVOT_FILTER_OPERAND_KIND_INT ? static_cast<double>(got.value_int) : got.value_double,
+        amount);
+  }
 }
 
 // A label filter's wildcard operand reaches the evaluation as entered.

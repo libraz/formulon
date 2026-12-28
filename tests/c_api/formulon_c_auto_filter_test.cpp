@@ -535,6 +535,46 @@ TEST(FormulonCApiAutoFilter, RejectsMalformedRecords) {
   EXPECT_EQ(present, 0);
 }
 
+// A top 10 amount is stored truncated, as Excel stores it, and refused where Excel's entry refuses it: below 1, and
+// past 500 items. A percent has no upper bound.
+TEST(FormulonCApiAutoFilter, TopAmountIsTruncatedAndRefusedOutsideExcelsEntryBounds) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_filter_column_t column{};
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  filter.range = fm_cell_rect_t{0, 0, 5, 1};
+  filter.columns = &column;
+  filter.column_count = 1;
+  const auto set = [&](int32_t percent, double amount) {
+    column = fm_filter_column_t{};
+    column.show_button = 1;
+    column.kind = 3;
+    column.percent = percent;
+    column.top_val = amount;
+    return fm_sheet_set_auto_filter(wb.handle, 0, &filter);
+  };
+  const auto stored = [&]() {
+    int32_t present = 0;
+    fm_auto_filter_t got = FM_STRUCT_INIT(fm_auto_filter_t);
+    EXPECT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &got), 0);
+    return got.column_count == 1 ? got.columns[0].top_val : -1.0;
+  };
+  const std::pair<int32_t, double> refused[] = {{0, 0.0}, {0, -1.0}, {0, 0.5}, {0, 501.0}, {1, 0.0}, {1, 0.5}};
+  for (const auto& [percent, amount] : refused) {
+    EXPECT_EQ(set(percent, amount), kInvalidArgument) << percent << " " << amount;
+  }
+  const struct {
+    int32_t percent;
+    double amount;
+    double want;
+  } kept[] = {{0, 2.5, 2.0},   {0, 500.0, 500.0}, {0, 500.9, 500.0},
+              {1, 12.5, 12.0}, {1, 101.0, 101.0}, {1, 250.0, 250.0}};
+  for (const auto& k : kept) {
+    ASSERT_EQ(set(k.percent, k.amount), 0) << fm_get_last_error_message();
+    EXPECT_EQ(stored(), k.want) << k.percent << " " << k.amount;
+  }
+}
+
 // A top-10 rank or threshold and a dynamic bound have no file spelling when not finite, so the setter refuses one and
 // leaves the sheet as it was.
 TEST(FormulonCApiAutoFilter, NonFiniteNumbersAreRefused) {

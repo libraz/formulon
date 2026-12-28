@@ -79,7 +79,8 @@ class AutoFilterColumn:
     top: bool = True
     #: ``True`` when ``top_value`` is a percentage rather than an item count.
     percent: bool = False
-    #: The top-10 filter's rank: how many items, or what percentage. Must be finite; writing NaN or infinity raises
+    #: The top-10 filter's rank: how many items, or what percentage, stored truncated toward zero as Excel does.
+    #: Writing NaN, infinity, or a value that truncates to below 1, or to above 500 items, raises
     #: ``InvalidArgumentError``.
     top_value: float = 0.0
     #: The cell value Excel last stored as the top-10 threshold; ``None`` when absent. Must be finite; writing NaN or

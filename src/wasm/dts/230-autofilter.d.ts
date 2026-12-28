@@ -184,7 +184,8 @@ export interface AutoFilterColumnInput {
   top?: boolean;
   /** `true` when the top / bottom rank is a percentage rather than a count. */
   percent?: boolean;
-  /** The rank N of the top / bottom filter (items or percent). Must be finite; NaN or infinity fails with
+  /** The rank N of the top / bottom filter (items or percent), stored truncated toward zero as Excel does. Must be
+   *  finite and truncate to at least 1, and to at most 500 items; anything else fails with
    *  `StatusCode.InvalidArgument`. */
   topValue?: number;
   /** The threshold Excel last stored for the top / bottom filter; omitted or `null` means none. Must be finite; NaN or

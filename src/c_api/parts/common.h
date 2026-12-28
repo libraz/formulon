@@ -514,6 +514,20 @@ fm_status_t check_finite_non_negative(double value, const char* field);
 // disagree about the cell right up until the first save.
 fm_status_t check_finite(double value, const char* field);
 
+// The amounts a top / bottom filter setter accepts. AutoFilter and pivot filters take different bounds on purpose:
+// each family's are what its own Excel surface accepts, so the two are not to be unified.
+struct TopAmountBounds {
+  double min = 0.0;
+  std::optional<double> max;
+  // The amount is stored truncated toward zero, and the bounds apply to the truncated amount.
+  bool truncates = false;
+};
+
+// Truncates `*amount` when `bounds.truncates`, then refuses it outside `bounds`. `path` names the amount in the
+// message and leads the error context; `detail` follows it there. Run after `check_finite`.
+fm_status_t check_top_amount(double* amount, const TopAmountBounds& bounds, const std::string& path,
+                             const std::string& detail);
+
 // Converts a caller-supplied scalar into a `Value`, rejecting a non-finite
 // number, a NULL or malformed-UTF-8 text, an out-of-range error code, and the array / reference
 // / lambda kinds. A Text value aliases the caller's string, so the result is

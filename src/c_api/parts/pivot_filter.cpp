@@ -23,6 +23,7 @@ using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_top_amount;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::invalid_argument;
@@ -34,6 +35,7 @@ using formulon::c_api::parts::PivotEdit;
 using formulon::c_api::parts::resolve_pivot_checked;
 using formulon::c_api::parts::resolve_pivot_mut;
 using formulon::c_api::parts::SheetUse;
+using formulon::c_api::parts::TopAmountBounds;
 using formulon::c_api::parts::validate;
 
 // ---------------------------------------------------------------------------
@@ -176,19 +178,14 @@ fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std
                                   .c_str(),
                               "value_high_kind=" + std::to_string(static_cast<int>(spec->value_high_kind)));
   }
-  // The top / bottom amounts: a percent within 0..100, a count or sum above 0.
-  if (formulon::pivot::is_value_filter_type(type)) {
-    const double amount = formulon::pivot::filter_number_value(filter);
-    const bool percent =
-        type == formulon::pivot::FilterType::ValueTopPercent || type == formulon::pivot::FilterType::ValueBottomPercent;
-    const bool count_or_sum =
-        type == formulon::pivot::FilterType::ValueTop10 || type == formulon::pivot::FilterType::ValueBottomCount ||
-        type == formulon::pivot::FilterType::ValueTopSum || type == formulon::pivot::FilterType::ValueBottomSum;
-    if (percent && (amount < 0.0 || amount > 100.0)) {
-      return invalid_argument((at("value") + " must be in 0..100 for a percent filter").c_str(), kind_detail);
-    }
-    if (count_or_sum && amount <= 0.0) {
-      return invalid_argument((at("value") + " must be above 0 for this filter type").c_str(), kind_detail);
+  // A top / bottom count, percent or sum: Excel opens any amount of at least 0 and keeps it as given.
+  if (type == formulon::pivot::FilterType::ValueTop10 || type == formulon::pivot::FilterType::ValueBottomCount ||
+      type == formulon::pivot::FilterType::ValueTopPercent || type == formulon::pivot::FilterType::ValueBottomPercent ||
+      type == formulon::pivot::FilterType::ValueTopSum || type == formulon::pivot::FilterType::ValueBottomSum) {
+    double amount = formulon::pivot::filter_number_value(filter);
+    if (auto rc = check_top_amount(&amount, TopAmountBounds{0.0, std::nullopt, false}, at("value"), kind_detail);
+        rc != 0) {
+      return rc;
     }
   }
   *out_table = table;

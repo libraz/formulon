@@ -32,6 +32,7 @@ using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
+using formulon::c_api::parts::check_top_amount;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
@@ -62,6 +63,7 @@ using formulon::c_api::parts::text_or_empty;
 using formulon::c_api::parts::to_c;
 using formulon::c_api::parts::to_cell_rect;
 using formulon::c_api::parts::to_merge_range;
+using formulon::c_api::parts::TopAmountBounds;
 using formulon::c_api::parts::validate_single_element_fragment;
 
 namespace {
@@ -299,8 +301,16 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       }
       return 0;
     }
-    case formulon::FilterKind::kTop10:
+    case formulon::FilterKind::kTop10: {
       if (auto rc = check_finite(in.top_val, at("top_val").c_str()); rc != 0) {
+        return rc;
+      }
+      // Excel's top 10 entry keeps 1..500 items or at least 1 percent, truncating the amount it stores.
+      double amount = in.top_val;
+      if (auto rc = check_top_amount(
+              &amount, in.percent != 0 ? TopAmountBounds{1.0, std::nullopt, true} : TopAmountBounds{1.0, 500.0, true},
+              at("top_val"), in.percent != 0 ? "percent=1" : "percent=0");
+          rc != 0) {
         return rc;
       }
       if (in.has_filter_val != 0) {
@@ -310,11 +320,12 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       }
       out->top10.top = in.top != 0;
       out->top10.percent = in.percent != 0;
-      out->top10.val = in.top_val;
+      out->top10.val = amount;
       if (in.has_filter_val != 0) {
         out->top10.filter_val = in.filter_val;
       }
       return 0;
+    }
     case formulon::FilterKind::kDynamic:
       if (auto rc = check_enum_domain(in.dynamic_type, 0, static_cast<int64_t>(formulon::DynamicFilterType::kM12),
                                       at("dynamic_type").c_str());

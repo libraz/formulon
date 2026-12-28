@@ -612,6 +612,21 @@ fm_status_t check_finite(double value, const char* field) {
                           std::string(field) + "=" + formulon::fixed_string(value, 6));
 }
 
+fm_status_t check_top_amount(double* amount, const TopAmountBounds& bounds, const std::string& path,
+                             const std::string& detail) {
+  const double value = bounds.truncates ? std::trunc(*amount) : *amount;
+  if (value >= bounds.min && (!bounds.max.has_value() || value <= *bounds.max)) {
+    *amount = value;
+    return 0;
+  }
+  const std::string what = path +
+                           (bounds.max.has_value() ? " must be in " + formulon::fixed_string(bounds.min, 0) + ".." +
+                                                         formulon::fixed_string(*bounds.max, 0)
+                                                   : " must be at least " + formulon::fixed_string(bounds.min, 0)) +
+                           " for this filter type";
+  return invalid_argument(what.c_str(), path + "=" + formulon::fixed_string(*amount, 6) + " " + detail);
+}
+
 fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out, const char* param,
                           std::optional<std::size_t> index) {
   const std::string path = index ? element_path(param, *index) : std::string(param);
