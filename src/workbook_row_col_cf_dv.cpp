@@ -110,6 +110,27 @@ struct CfRef {
 using CfShape = std::vector<CfRef>;     // one formula's references in written order
 using CfShapes = std::vector<CfShape>;  // a rule list's formulas in order
 
+// The line `p` stands for when read at line `base`.
+std::int64_t cf_part_at(const CfRefPart& p, std::int64_t base) noexcept {
+  return p.absolute ? p.value : base + p.value;
+}
+
+// Which kinds of part a reference has.
+struct CfPartKinds {
+  bool any_absolute = false;
+  bool any_relative = false;
+};
+
+CfPartKinds cf_part_kinds(const CfRef& ref) noexcept {
+  CfPartKinds out;
+  for (int k = 0; k < 2; ++k) {
+    for (int x = 0; x < 2; ++x) {
+      (ref.part[k][x].absolute ? out.any_absolute : out.any_relative) = true;
+    }
+  }
+  return out;
+}
+
 // A total order on rule lists' references, zero exactly when they are the same form (`lost` is not compared).
 int cf_shapes_compare(const CfShapes& a, const CfShapes& b) noexcept {
   const auto three_way = [](auto x, auto y) { return x < y ? -1 : y < x ? 1 : 0; };
@@ -330,8 +351,8 @@ class CfShapeWrite final : public parser::RefTransform {
     const CfRefPart& col = r.part[corner][1];
     const std::int64_t rows_last = e_.axis == kRowAxis ? e_.last : e_.cross_last;
     const std::int64_t cols_last = e_.axis == kRowAxis ? e_.cross_last : e_.last;
-    const std::int64_t row_at = row.absolute ? row.value : std::int64_t{at_.row} + row.value;
-    const std::int64_t col_at = col.absolute ? col.value : std::int64_t{at_.col} + col.value;
+    const std::int64_t row_at = cf_part_at(row, at_.row);
+    const std::int64_t col_at = cf_part_at(col, at_.col);
     if (row_at < 0 || row_at > rows_last || col_at < 0 || col_at > cols_last) {
       return false;
     }
@@ -362,7 +383,7 @@ CfShapes cf_reexpressed(const CfShapes& shapes, CellAddress from, CellAddress to
       std::int64_t target[2][2];
       for (int k = 0; k < 2; ++k) {
         for (int x = 0; x < 2; ++x) {
-          target[k][x] = ref.part[k][x].absolute ? ref.part[k][x].value : from_at[x] + ref.part[k][x].value;
+          target[k][x] = cf_part_at(ref.part[k][x], from_at[x]);
         }
       }
       std::optional<CfSpan> moved;
@@ -422,13 +443,7 @@ CfReach cf_reach(const CfShapes& shapes, const cf::CFCellRange& range, const CfL
   for (const CfShape& shape : shapes) {
     for (const CfRef& ref : shape) {
       ++out.count;
-      bool any_relative = false;
-      bool any_absolute = false;
-      for (int k = 0; k < 2; ++k) {
-        for (int x = 0; x < 2; ++x) {
-          (ref.part[k][x].absolute ? any_absolute : any_relative) = true;
-        }
-      }
+      const auto [any_absolute, any_relative] = cf_part_kinds(ref);
       // A relative reference to the cell itself reaches nothing.
       if (!any_absolute && !ref.area && ref.part[0][0].value == 0 && ref.part[0][1].value == 0) {
         continue;
@@ -440,8 +455,8 @@ CfReach cf_reach(const CfShapes& shapes, const cf::CFCellRange& range, const CfL
       }
       const CfRefPart& p1 = ref.part[0][ax];
       const CfRefPart& p2 = ref.part[1][ax];
-      const std::int64_t v1 = p1.absolute ? p1.value : own.first + p1.value;
-      const std::int64_t v2 = p2.absolute ? p2.value : own.second + p2.value;
+      const std::int64_t v1 = cf_part_at(p1, own.first);
+      const std::int64_t v2 = cf_part_at(p2, own.second);
       const CfSpan ext{std::min(v1, v2), std::max(v1, v2)};
       if (any_relative) {
         cf_widen(out.relative, ext);
@@ -617,13 +632,7 @@ bool cf_split_off(std::vector<CfGroup>& groups, std::size_t index, CfSpan lines,
 void cf_cut_by_reference(std::vector<CfGroup>& groups, CfRef ref, const CfLineEdit& e) {
   const int ax = e.axis;
   const int xa = 1 - ax;
-  bool all_absolute = true;
-  for (int k = 0; k < 2; ++k) {
-    for (int x = 0; x < 2; ++x) {
-      all_absolute = all_absolute && ref.part[k][x].absolute;
-    }
-  }
-  if (all_absolute) {
+  if (!cf_part_kinds(ref).any_relative) {
     return;
   }
   // Excel does not cut a rule where a reference to a column left of its cell crosses the edit; such a reference never
@@ -645,14 +654,14 @@ void cf_cut_by_reference(std::vector<CfGroup>& groups, CfRef ref, const CfLineEd
       const CfSpan s = cf_along(t, ax);
       const CfRefPart& p1 = ref.part[0][ax];
       const CfRefPart& p2 = ref.part[1][ax];
-      const CfSpan target{p1.absolute ? p1.value : s.first + p1.value, p2.absolute ? p2.value : s.second + p2.value};
+      const CfSpan target{cf_part_at(p1, s.first), cf_part_at(p2, s.second)};
       if (target.first > target.second) {
         continue;
       }
       const CfSpan cs = cf_along(t, xa);
       const CfRefPart& q1 = ref.part[0][xa];
       const CfRefPart& q2 = ref.part[1][xa];
-      const CfSpan cross{q1.absolute ? q1.value : cs.first + q1.value, q2.absolute ? q2.value : cs.second + q2.value};
+      const CfSpan cross{cf_part_at(q1, cs.first), cf_part_at(q2, cs.second)};
       if (cross.first > e.cross_last || cross.second < 0) {
         continue;
       }
