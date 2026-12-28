@@ -88,6 +88,30 @@ fm_status_t read_group_bounds(std::int32_t auto_start, double start_value, std::
   return 0;
 }
 
+// Front half of the group getters; `*out_cache` is NULL when the table's cache is missing.
+template <typename Record>
+fm_status_t open_group_read(const fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                            std::size_t field_index, std::int32_t* out_present, Record* out,
+                            const formulon::pivot::PivotCache** out_cache) {
+  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+    return rc;
+  }
+  const formulon::pivot::PivotTable* table = nullptr;
+  const formulon::pivot::PivotField* field = nullptr;
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
+    return rc;
+  }
+  if (auto rc = lookup_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
+    return rc;
+  }
+  if (auto rc = begin_record(out); rc != 0) {
+    return rc;
+  }
+  *out_present = 0;
+  *out_cache = find_cache(wb->workbook(), table->pivot_cache_id());
+  return 0;
+}
+
 }  // namespace
 
 extern "C" fm_status_t fm_sheet_set_pivot_field_date_group(fm_workbook_t* wb, std::size_t sheet_index,
@@ -197,22 +221,10 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_date_group(const fm_workbook_t* 
                                                            std::size_t pivot_index, std::size_t field_index,
                                                            std::int32_t* out_present, fm_pivot_date_group_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+  const formulon::pivot::PivotCache* cache = nullptr;
+  if (auto rc = open_group_read(wb, sheet_index, pivot_index, field_index, out_present, out, &cache); rc != 0) {
     return rc;
   }
-  const formulon::pivot::PivotTable* table = nullptr;
-  const formulon::pivot::PivotField* field = nullptr;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = lookup_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
-    return rc;
-  }
-  if (auto rc = begin_record(out); rc != 0) {
-    return rc;
-  }
-  *out_present = 0;
-  const auto* cache = find_cache(wb->workbook(), table->pivot_cache_id());
   if (cache != nullptr) {
     if (const auto state = formulon::pivot::date_group_state(*cache, field_index, wb->workbook().date1904())) {
       out->periods = state->periods;
@@ -233,22 +245,10 @@ extern "C" fm_status_t fm_sheet_get_pivot_field_numeric_group(const fm_workbook_
                                                               std::int32_t* out_present,
                                                               fm_pivot_numeric_group_t* out) {
   clear_last_error();
-  if (auto rc = check_wb_pointers(wb, {out_present, out}); rc != 0) {
+  const formulon::pivot::PivotCache* cache = nullptr;
+  if (auto rc = open_group_read(wb, sheet_index, pivot_index, field_index, out_present, out, &cache); rc != 0) {
     return rc;
   }
-  const formulon::pivot::PivotTable* table = nullptr;
-  const formulon::pivot::PivotField* field = nullptr;
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = lookup_pivot_field(wb, sheet_index, pivot_index, field_index, &table, &field); rc != 0) {
-    return rc;
-  }
-  if (auto rc = begin_record(out); rc != 0) {
-    return rc;
-  }
-  *out_present = 0;
-  const auto* cache = find_cache(wb->workbook(), table->pivot_cache_id());
   if (cache != nullptr) {
     if (const auto state = formulon::pivot::numeric_group_state(*cache, field_index)) {
       out->auto_start = tristate_of(state->auto_start);
