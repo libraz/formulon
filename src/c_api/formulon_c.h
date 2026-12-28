@@ -4064,8 +4064,9 @@ FM_API fm_status_t fm_sheet_get_protected_range(const fm_workbook_t* wb, size_t 
  *        edits like any other sheet range and disappears when an edit deletes
  *        all of it.
  *
- * `out_name` may be `NULL`. `*out_name` is a model-backed view, valid until
- * the next mutation of the workbook.
+ * `out_name` may be `NULL`. `*out_name` is a read-scratch-backed view, valid
+ * until the next scratch-backed read on `wb`, the next mutation, or handle
+ * destruction.
  *
  * Lifetime: transient.
  *
@@ -4802,8 +4803,8 @@ typedef struct {
   const char* text;
   /** The operation applied to `mentions`: keep it, or set it; it cannot be cleared. */
   fm_patch_op_t mentions_op;
-  /** The new mention list, replacing the whole list (`NULL` with a zero count empties it; a `NULL` or empty
-   *  `mention_id` is generated); omitted leaves it unchanged. */
+  /** The new mention list, replacing the whole list (`NULL` with a zero count empties it; a `NULL`
+   *  `mention_id` is generated and an empty one is refused); omitted leaves it unchanged. */
   const fm_mention_t* mentions;
   /** The number of entries in `mentions`. */
   uint32_t mentions_count;
@@ -13689,7 +13690,7 @@ typedef struct {
  * @brief Remaps the XFs of a selection by the `count` pairs of `pairs`; an
  *        unlisted XF is kept.
  *
- * The XF indices are validated before the area. Rows, columns, blank cells
+ * The area is validated before the XF indices. Rows, columns, blank cells
  * and the covered cells are handled as the block comment above describes.
  *
  * @return `FM_STATUS_OK` (0) on success;
@@ -15032,6 +15033,8 @@ FM_API fm_status_t fm_workbook_get_table_style(const fm_workbook_t* wb, const ch
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for an invalid name, an element type outside its
  *         enumeration or repeated, or a zero `size`;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when an element's `dxf_index` is not below the dxf count;
+ *         `FM_STATUS_ALREADY_EXISTS` (7) when the name resolves to no single existing style yet
+ *           collides with one as a saved name;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when a replacement's flags exclude a kind that a
  *         table, a PivotTable or the default style of that kind still uses; nothing changes.
  */
