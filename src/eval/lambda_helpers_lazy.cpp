@@ -341,19 +341,17 @@ bool read_fold_inputs(const parser::AstNode& call, Arena& arena, const FunctionR
     *out_err = Value::error(ErrorCode::Value);
     return false;
   }
-  // The seed binds like a LAMBDA argument, so a reference seed stays a reference for the first call.
+  // The seed binds like a LAMBDA argument: a reference stays a reference, an error reaches the first call.
   fi->acc = eval_binding_source(call.as_call_arg(0), arena, registry, ctx);
-  if (fi->acc.is_error()) {
-    *out_err = fi->acc;
-    return false;
-  }
   const parser::AstNode& source = evaluated_source(call.as_call_arg(1), arena, registry, ctx);
   fi->in = eval_array_arg(source, arena, registry, ctx, out_err);
   if (fi->in == nullptr) {
+    *out_err = fi->acc.is_error() ? fi->acc : *out_err;
     return false;
   }
   fi->lv = resolve_callable(call.as_call_arg(2), /*call_arity=*/2U, arena, registry, ctx, out_err);
   if (fi->lv == nullptr) {
+    *out_err = fi->acc.is_error() ? fi->acc : *out_err;
     return false;
   }
   fi->origin = source_origin(source, fi->in, arena, registry, ctx);

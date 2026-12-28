@@ -926,6 +926,23 @@ TEST(LambdaHelpersMakeArray, ErrorCellAsTheFunctionIsValue) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+TEST(LambdaHelpersReduce, ErrorSeedReachesTheLambda) {
+  const Value ignored = EvalSrc("=REDUCE(NA(), {1,2}, LAMBDA(a, v, v))");
+  ASSERT_TRUE(ignored.is_number()) << ignored.debug_to_string();
+  EXPECT_EQ(ignored.as_number(), 2.0);
+  const Value used = EvalSrc("=REDUCE(NA(), {1,2}, LAMBDA(a, v, a+v))");
+  ASSERT_TRUE(used.is_error()) << used.debug_to_string();
+  EXPECT_EQ(used.as_error(), ErrorCode::NA);
+}
+
+TEST(LambdaHelpersScan, ErrorSeedReachesTheLambda) {
+  const Value v = EvalSrc("=SCAN(NA(), {1,2}, LAMBDA(a, v, v))");
+  ASSERT_TRUE(v.is_array()) << v.debug_to_string();
+  ASSERT_EQ(v.as_array_cols(), 2U);
+  EXPECT_EQ(v.as_array_cells()[0].as_number(), 1.0);
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 2.0);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
