@@ -151,8 +151,10 @@ void remove_group_pivot_fields(PivotTable& table, std::size_t base, std::size_t 
   std::vector<bool> gone(fields.size(), false);
   std::fill(gone.begin() + static_cast<std::ptrdiff_t>(first), gone.end(), true);
   drop_formats_on_fields(table, gone);
-  table.erase_active_filters_if(
-      [first](const PivotFilter& filter) { return filter.source.has_value() && filter.source->field_index >= first; });
+  auto drop = [first](const PivotFilter& filter) {
+    return filter.source.has_value() && filter.source->field_index >= first;
+  };
+  table.erase_active_filters_if(&call_filter_removal<decltype(drop)>, &drop);
   // A data field shown against a removed field loses its base, as when a remap drops the base.
   for (PivotDataField& data_field : table.mutable_data_fields()) {
     if (data_field.show_as != ShowValuesAs::Normal && data_field.show_as_base_field.has_value() &&

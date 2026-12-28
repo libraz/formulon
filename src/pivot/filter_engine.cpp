@@ -219,7 +219,7 @@ void drop_field_aggregates(PivotTable& table, std::size_t field_index) {
   }
   remap_data_field_formats(table, new_index, data_fields.size());
   const PivotField& field = table.fields()[field_index];
-  table.erase_active_filters_if([&](PivotFilter& filter) {
+  auto drop = [&](PivotFilter& filter) {
     if (pivot_field_has_name(field, filter.field_name)) {
       return true;
     }
@@ -229,7 +229,8 @@ void drop_field_aggregates(PivotTable& table, std::size_t field_index) {
     const std::size_t moved = new_index[filter.data_field_index];
     filter.data_field_index = static_cast<decltype(filter.data_field_index)>(moved);
     return moved == data_fields.size();
-  });
+  };
+  table.erase_active_filters_if(&call_filter_removal<decltype(drop)>, &drop);
   data_fields.erase(std::remove_if(data_fields.begin(), data_fields.end(),
                                    [field_index](const PivotDataField& df) { return df.field_index == field_index; }),
                     data_fields.end());

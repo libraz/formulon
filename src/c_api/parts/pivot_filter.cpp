@@ -227,7 +227,8 @@ fm_status_t apply_clear_pivot_filters(fm_workbook_t* wb, std::size_t sheet_index
     return rc;
   }
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  table->erase_active_filters_if([](const formulon::pivot::PivotFilter&) { return true; });
+  auto drop = [](const formulon::pivot::PivotFilter&) { return true; };
+  table->erase_active_filters_if(&formulon::pivot::call_filter_removal<decltype(drop)>, &drop);
   return edit.commit();
 }
 
@@ -239,7 +240,8 @@ fm_status_t apply_remove_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index
   }
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
   std::size_t position = 0;
-  table->erase_active_filters_if([&](const formulon::pivot::PivotFilter&) { return position++ == filter_index; });
+  auto drop = [&](const formulon::pivot::PivotFilter&) { return position++ == filter_index; };
+  table->erase_active_filters_if(&formulon::pivot::call_filter_removal<decltype(drop)>, &drop);
   return edit.commit();
 }
 

@@ -412,6 +412,7 @@ set(FORMULON_CORE_SOURCES
   src/pivot/field_patch.cpp
   src/pivot/filter_engine.cpp
   src/pivot/hierarchy_builder.cpp
+  src/pivot/pivot_table.cpp
   src/pivot/show_values_as.cpp
   src/pivot/value_filter_pass.cpp
   src/pivot/pivot_evaluator.cpp

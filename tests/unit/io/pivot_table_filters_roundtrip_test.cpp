@@ -323,7 +323,8 @@ TEST(PivotFiltersRoundTrip, EditingTheListKeepsRetainedEntriesInPlace) {
   auto table_or = read_pivot_table_definition(Bytes(MixedFiltersDefinition()));
   ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
   pivot::PivotTable& table = table_or.value();
-  table.erase_active_filters_if([](const pivot::PivotFilter& f) { return f.type == pivot::FilterType::ValueTop10; });
+  auto drop = [](const pivot::PivotFilter& f) { return f.type == pivot::FilterType::ValueTop10; };
+  table.erase_active_filters_if(&pivot::call_filter_removal<decltype(drop)>, &drop);
   EXPECT_EQ(table.retained_filters()[0].active_before, 1U);
   std::string written = write_pivot_table_definition(table);
   std::string block = FiltersBlock(written);
@@ -353,7 +354,8 @@ TEST(PivotFiltersRoundTrip, RemovingValueFiltersKeepsTheFieldsMeasureFilterAsRea
   auto table_or = read_pivot_table_definition(Bytes(source));
   ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
   pivot::PivotTable& table = table_or.value();
-  table.erase_active_filters_if([](const pivot::PivotFilter& f) { return pivot::is_value_filter_type(f.type); });
+  auto drop = [](const pivot::PivotFilter& f) { return pivot::is_value_filter_type(f.type); };
+  table.erase_active_filters_if(&pivot::call_filter_removal<decltype(drop)>, &drop);
   const std::string written = write_pivot_table_definition(table);
   const std::string block = FiltersBlock(written);
   EXPECT_EQ(block.find("type=\"count\""), std::string::npos) << block;

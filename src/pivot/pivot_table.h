@@ -24,6 +24,15 @@
 
 namespace formulon::pivot {
 
+/// Per-filter predicate of `PivotTable::erase_active_filters_if`; `ctx` is the pointer handed to it.
+using FilterRemoval = bool (*)(void* ctx, PivotFilter& filter);
+
+/// The `FilterRemoval` that calls the callable of type `Remove` at `ctx`.
+template <typename Remove>
+bool call_filter_removal(void* ctx, PivotFilter& filter) {
+  return (*static_cast<Remove*>(ctx))(filter);
+}
+
 /// `<pivotTableStyleInfo>`: the table style and its banding / header toggles.
 /// An empty `name` means the element carries no style name.
 struct PivotStyleInfo {
@@ -351,27 +360,11 @@ class PivotTable {
   const std::vector<RetainedPivotFilter>& retained_filters() const { return retained_filters_; }
   std::vector<RetainedPivotFilter>& mutable_retained_filters() { return retained_filters_; }
 
-  /// Removes every active filter `remove` returns true for (it may also edit
-  /// the ones it keeps), re-anchoring each retained entry after the same
-  /// surviving active entries so document order holds.
+  /// Removes every active filter `remove(ctx, filter)` returns true for (it
+  /// may also edit the ones it keeps), re-anchoring each retained entry after
+  /// the same surviving active entries so document order holds.
   /// Appending needs no such care and goes through `mutable_active_filters`.
-  template <typename Remove>
-  void erase_active_filters_if(Remove remove) {
-    const std::size_t n = active_filters_.size();
-    std::vector<std::size_t> kept_before(n + 1U, 0U);
-    std::vector<PivotFilter> kept;
-    for (std::size_t i = 0; i < n; ++i) {
-      kept_before[i] = kept.size();
-      if (!remove(active_filters_[i])) {
-        kept.push_back(std::move(active_filters_[i]));
-      }
-    }
-    kept_before[n] = kept.size();
-    active_filters_ = std::move(kept);
-    for (RetainedPivotFilter& entry : retained_filters_) {
-      entry.active_before = kept_before[entry.active_before < n ? entry.active_before : n];
-    }
-  }
+  void erase_active_filters_if(FilterRemoval remove, void* ctx);
 
   // Most-recent evaluation result -------------------------------------------
   //
