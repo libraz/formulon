@@ -524,6 +524,23 @@ TEST(FormulonCApiAutoFilter, RejectsMalformedRecords) {
   filter.has_sort = 1;
   filter.sort_method = 3;
   EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
+  filter.sort_method = 0;
+  // A sort range and each sort key range are in-grid rectangles.
+  filter.sort_ref = fm_cell_rect_t{5, 0, 1, 1};
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
+  filter.sort_ref = fm_cell_rect_t{1, 0, 1048576, 1};
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
+  filter.sort_ref = fm_cell_rect_t{1, 0, 5, 1};
+  fm_sort_condition_t key{};
+  key.ref = fm_cell_rect_t{1, 1, 5, 0};
+  key.custom_list = "";
+  filter.conditions = &key;
+  filter.condition_count = 1;
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
+  key.ref = fm_cell_rect_t{1, 16384, 5, 16384};
+  EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument);
+  filter.conditions = nullptr;
+  filter.condition_count = 0;
 
   // A NULL column array with a non-zero count is a NULL pointer.
   filter.columns = nullptr;

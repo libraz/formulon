@@ -23,6 +23,10 @@ Error invalid(std::string message) {
   return make_error(FormulonErrorCode::kAutoFilterInvalid, std::move(message));
 }
 
+bool in_grid_rect(const MergeRange& rect) {
+  return well_formed(rect) && rect.last_row < a1::kMaxRows && rect.last_col < a1::kMaxCols;
+}
+
 }  // namespace
 
 bool AutoFilter::has_criteria() const noexcept {
@@ -68,9 +72,19 @@ Expected<void, Error> validate_auto_filter(const AutoFilter& filter) {
   if (filter.is_opaque()) {
     return invalid("filter holds an unparsed fragment");
   }
-  if (filter.range.first_row > filter.range.last_row || filter.range.first_col > filter.range.last_col ||
-      filter.range.last_row >= a1::kMaxRows || filter.range.last_col >= a1::kMaxCols) {
+  if (!in_grid_rect(filter.range)) {
     return invalid("filter.range is not an in-grid rectangle");
+  }
+  // Both file formats refuse a sort range or a sort key range outside the grid.
+  if (filter.sort.has_value()) {
+    if (!in_grid_rect(filter.sort->ref)) {
+      return invalid("filter.sort_ref is not an in-grid rectangle");
+    }
+    for (const SortCondition& condition : filter.sort->conditions) {
+      if (!in_grid_rect(condition.ref)) {
+        return invalid("filter.conditions ref is not an in-grid rectangle");
+      }
+    }
   }
   const std::uint64_t width = static_cast<std::uint64_t>(filter.range.last_col) - filter.range.first_col + 1U;
   for (std::size_t i = 0; i < filter.columns.size(); ++i) {
