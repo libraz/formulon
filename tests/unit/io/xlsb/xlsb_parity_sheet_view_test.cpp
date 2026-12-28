@@ -4,6 +4,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -14,6 +16,7 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/reader.h"
+#include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "reader_test_helpers.h"
 #include "sheet.h"
@@ -313,6 +316,43 @@ Bytes SelectC3() {
     reader_test_support::AppendU32(p, v);
   }
   return p;
+}
+
+/// A BrtPane payload of a frozen pane with these split counts.
+Bytes FrozenPane(double cols, double rows) {
+  Bytes p;
+  for (const double v : {cols, rows}) {
+    std::uint64_t bits = 0U;
+    std::memcpy(&bits, &v, sizeof(v));
+    reader_test_support::AppendU32(p, static_cast<std::uint32_t>(bits & 0xFFFFFFFFU));
+    reader_test_support::AppendU32(p, static_cast<std::uint32_t>(bits >> 32U));
+  }
+  for (const std::uint32_t v : {4U, 4U, 0U}) {
+    reader_test_support::AppendU32(p, v);
+  }
+  p.push_back(0x03U);
+  return p;
+}
+
+TEST(XlsbParitySheetView, ABadFrozenCountIsIgnoredAlone) {
+  const Bytes control = test::ReadBytes(Fixture("window_id_control.xlsb"));
+  for (const double bad :
+       {-1.0, 1.5, 4294967296.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+    SCOPED_TRACE(bad);
+    const XlsbReadResult read = ReadXlsb(WithFirstSheet(control, [&](const test::IndexedRecord& r, Bytes& out) {
+      if (r.type == static_cast<std::uint16_t>(XlsbRecordType::BrtPane)) {
+        return;
+      }
+      reader_test_support::AppendRecord(out, r.type, r.payload);
+      if (r.type == kBrtBeginWsView) {
+        reader_test_support::AppendRecord(out, static_cast<std::uint16_t>(XlsbRecordType::BrtPane),
+                                          FrozenPane(bad, 2.0));
+      }
+    }));
+    const SheetView& view = read.workbook.sheet(0).view();
+    EXPECT_EQ(view.freeze_cols, 0U);
+    EXPECT_EQ(view.freeze_rows, 2U);
+  }
 }
 
 TEST(XlsbParitySheetView, NormaliseXlsbReaderAligned) {

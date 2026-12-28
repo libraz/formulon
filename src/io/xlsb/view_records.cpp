@@ -139,23 +139,27 @@ Expected<bool, Error> decode_pane(const XlsbRecord& rec, SheetView& view) {
   if (!top_row_or || !left_col_or || !active_pane_or || !flags_or) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtPane fields truncated", kReadXlsbContext);
   }
-  const bool valid = std::isfinite(rows) && std::isfinite(cols) && rows >= 0.0 && cols >= 0.0;
   if ((flags_or.value() & kPaneFrozen) == 0U) {
+    const bool valid = std::isfinite(rows) && std::isfinite(cols) && rows >= 0.0 && cols >= 0.0;
     if (!valid || (rows == 0.0 && cols == 0.0)) {
       return false;
     }
     view.split_x = cols;
     view.split_y = rows;
   } else {
-    // A count past the grid is kept as read, as the .xlsx reader keeps it.
-    constexpr double kMaxCount = std::numeric_limits<std::uint32_t>::max();
-    if (!valid || std::trunc(rows) != rows || std::trunc(cols) != cols || rows > kMaxCount || cols > kMaxCount) {
-      return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtPane frozen counts invalid",
-                        kReadXlsbContext);
-    }
-    view.freeze_rows = static_cast<std::uint32_t>(rows);
-    view.freeze_cols = static_cast<std::uint32_t>(cols);
+    // As the .xlsx reader: a count that is not a non-negative int32
+    // is ignored, and one past the grid is kept as read.
+    const auto count = [](double v) {
+      constexpr double kMaxCount = std::numeric_limits<std::int32_t>::max();
+      const bool usable = v >= 0.0 && v <= kMaxCount && std::trunc(v) == v;
+      return usable ? static_cast<std::uint32_t>(v) : 0U;
+    };
+    view.freeze_rows = count(rows);
+    view.freeze_cols = count(cols);
     view.frozen_split = view.is_frozen() && (flags_or.value() & kPaneFrozenNoSplit) == 0U;
+    if (!view.is_frozen()) {
+      return true;
+    }
   }
   if (top_row_or.value() < Sheet::kMaxRows && left_col_or.value() < Sheet::kMaxCols) {
     view.pane_top_left_cell = a1::encode_a1(top_row_or.value(), left_col_or.value());
