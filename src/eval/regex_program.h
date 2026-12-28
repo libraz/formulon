@@ -110,10 +110,12 @@ enum class ScanEnd : std::uint8_t {
 template <typename OnMatch>
 ScanEnd scan_matches(const CompiledPattern& program, std::string_view subject, bool find_all, OnMatch&& on_match) {
   PCRE2_SIZE start_offset = 0;
+  // The first attempt checks the subject's encoding to its end; a later one skips that when it starts on a character.
+  std::uint32_t options = 0;
   while (start_offset <= static_cast<PCRE2_SIZE>(subject.size())) {
-    const int rc =
-        pcre2_match(program.code(), reinterpret_cast<PCRE2_SPTR>(subject.data()),
-                    static_cast<PCRE2_SIZE>(subject.size()), start_offset, 0, program.match_data(), program.context());
+    const int rc = pcre2_match(program.code(), reinterpret_cast<PCRE2_SPTR>(subject.data()),
+                               static_cast<PCRE2_SIZE>(subject.size()), start_offset, options, program.match_data(),
+                               program.context());
     if (rc == PCRE2_ERROR_NOMATCH) {
       break;
     }
@@ -147,6 +149,9 @@ ScanEnd scan_matches(const CompiledPattern& program, std::string_view subject, b
     } else {
       start_offset = new_start;
     }
+    const bool inside_character =
+        start_offset < subject.size() && (static_cast<unsigned char>(subject[start_offset]) & 0xC0U) == 0x80U;
+    options = inside_character ? 0U : PCRE2_NO_UTF_CHECK;
   }
   return ScanEnd::kExhausted;
 }

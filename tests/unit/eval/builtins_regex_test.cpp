@@ -1192,6 +1192,18 @@ TEST(RegexTest, PatternLengthCountsCharacters) {
   EXPECT_FALSE(v.as_boolean());
 }
 
+TEST(RegexReplace, EveryCharacterOfALongTextIsReplaced) {
+  const Value v = formulon::test::EvalSource(
+      "=REGEXREPLACE(REPT(\"\xE3\x81\x82\",32767),\"\xE3\x81\x82\",\"b\")=REPT(\"b\",32767)");
+  ASSERT_TRUE(v.is_boolean()) << v.debug_to_string();
+  EXPECT_TRUE(v.as_boolean());
+}
+
+// A match ending inside a character gives no position to go on from.
+TEST(RegexReplace, MatchEndingInsideACharacterIsAnError) {
+  EXPECT_TRUE(formulon::test::EvalSource("=REGEXREPLACE(\"\xE3\x81\x82\",\"\\C\",\"x\")").is_error());
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
