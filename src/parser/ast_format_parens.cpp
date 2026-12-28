@@ -244,6 +244,62 @@ bool CalleePrintsBare(const AstNode& callee) {
   }
 }
 
+// True when `node` prints opening with a parenthesis.
+bool OpensWithParen(const AstNode& node, const ParenCounts& out) {
+  for (const AstNode* n = &node;;) {
+    if (out.find(n) != out.end()) {
+      return true;
+    }
+    switch (n->kind()) {
+      case NodeKind::RangeOp:
+        n = &n->as_range_operand(0);
+        break;
+      case NodeKind::IntersectOp:
+        n = &n->as_intersect_lhs();
+        break;
+      case NodeKind::BinaryOp:
+        n = &n->as_binary_operand(0);
+        break;
+      case NodeKind::UnaryOp:
+        if (n->as_unary_op() != UnaryOp::Percent) {
+          return false;
+        }
+        n = &n->as_unary_operand();
+        break;
+      case NodeKind::SpillRef:
+        n = n->as_spill_ref_anchor_expr();
+        if (n == nullptr) {
+          return false;
+        }
+        break;
+      default:
+        return false;
+    }
+  }
+}
+
+// The cell `node` prints last when it is bare and spelled like a function (`LOG10`): before a spaced `(` it would
+// re-parse as that function's call. Nullptr otherwise.
+const AstNode* CallShapedTail(const AstNode& node, const ParenCounts& out) {
+  for (const AstNode* n = &node;;) {
+    if (out.find(n) != out.end()) {
+      return nullptr;
+    }
+    switch (n->kind()) {
+      case NodeKind::Ref:
+        return CalleePrintsBare(*n) ? nullptr : n;
+      case NodeKind::IntersectOp:
+        n = &n->as_intersect_rhs();
+        break;
+      case NodeKind::ImplicitIntersection:
+        n = &n->as_implicit_intersection_operand();
+        break;
+      default:
+        return nullptr;
+    }
+  }
+}
+
 // The one place that decides how many parenthesis pairs each node prints
 // with: the pairs written around it, or one where its slot's binding power
 // demands it. The formatters and the XLSB `PtgParen`s both read the result.
@@ -323,6 +379,11 @@ void CollectParens(const AstNode& node, int min_bp, NameScope& scope, ParenCount
       wrap_if(kBpIntersect);
       CollectParens(node.as_intersect_lhs(), kBpIntersect, scope, out);
       CollectParens(node.as_intersect_rhs(), kBpIntersect + 1, scope, out);
+      if (OpensWithParen(node.as_intersect_rhs(), out)) {
+        if (const AstNode* tail = CallShapedTail(node.as_intersect_lhs(), out)) {
+          Parenthesize(*tail, true, out);
+        }
+      }
       return;
     case NodeKind::ImplicitIntersection:
       wrap_if(kBpAtPrefix);

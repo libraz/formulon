@@ -268,6 +268,31 @@ TEST(AstFormat, RefWithReservedWordSheetNameQuotesAndReparses) {
   EXPECT_EQ(sexpr2, "(ref 'TRUE'!A1)");
 }
 
+// A cell spelled like a function on the left of an intersection keeps parentheses before a parenthesised right
+// operand, or `LOG10 (A1:B2)` would re-parse as a call.
+TEST(AstFormat, FunctionShapedCellBeforeAParenthesisedIntersectionOperandKeepsParens) {
+  Arena a;
+  Reference log10;
+  log10.col = 8508;  // LOG
+  log10.row = 9;
+  Reference b2;
+  b2.col = 1;
+  b2.row = 1;
+  AstNode* rhs = make_range_op(a, make_ref(a, Reference{}), make_ref(a, b2), /*spliced=*/false);
+  ASSERT_NE(rhs, nullptr);
+  rhs->set_paren_depth(1);
+  AstNode* root = make_intersect_op(a, make_ref(a, log10), rhs);
+  ASSERT_NE(root, nullptr);
+  const std::string text = format_formula(*root);
+  EXPECT_EQ(text, "(LOG10) (A1:B2)");
+  Arena again;
+  EXPECT_EQ(ParseDump("=" + text, again), ParseDump("=(LOG10) (A1:B2)", again));
+  EXPECT_NE(ParseDump("=" + text, again).find("intersect"), std::string::npos);
+  // A bare right operand needs none.
+  rhs->set_paren_depth(0);
+  EXPECT_EQ(format_formula(*root), "LOG10 A1:B2");
+}
+
 TEST(AstFormat, NameRef) {
   ExpectRoundTripsToSame("=foo");
 }
