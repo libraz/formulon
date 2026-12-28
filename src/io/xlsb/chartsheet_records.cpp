@@ -647,27 +647,15 @@ int settings_rank(std::uint16_t type) {
   }
 }
 
-struct RecordFrame {
-  std::uint16_t type = 0;
-  std::size_t begin = 0;
-  std::size_t end = 0;
-};
-
 }  // namespace
 
 std::vector<std::uint8_t> chartsheet_records_with_settings(ByteSpan part, const Sheet& sheet) {
   const std::vector<std::uint8_t> unchanged =
       chartsheet_records_with_sheet_pr_attrs(part, sheet_pr_attrs_of(sheet.print_settings().sheet_pr_xml));
   part = ByteSpan{unchanged.data(), unchanged.size()};
-  std::vector<RecordFrame> frames;
-  ByteSpan cursor = part;
-  while (cursor.size > 0) {
-    const std::size_t begin = part.size - cursor.size;
-    Expected<XlsbRecord, Error> rec = read_record(cursor);
-    if (!rec) {
-      return unchanged;
-    }
-    frames.push_back(RecordFrame{rec.value().type, begin, part.size - cursor.size});
+  const std::vector<FramedRecord> frames = split_records(unchanged);
+  if (frames.empty() && !unchanged.empty()) {
+    return unchanged;
   }
   const Expected<ChartsheetXml, Error> converted = chartsheet_xml_from_records(part);
   pugi::xml_document doc;
@@ -728,7 +716,7 @@ std::vector<std::uint8_t> chartsheet_records_with_settings(ByteSpan part, const 
   std::vector<std::vector<std::uint8_t>> inserted(frames.size() + 1U);
   std::vector<int> replaced_ranks;
   for (const Group& group : groups) {
-    const auto present = std::any_of(frames.begin(), frames.end(), [&group](const RecordFrame& frame) {
+    const auto present = std::any_of(frames.begin(), frames.end(), [&group](const FramedRecord& frame) {
       return settings_rank(frame.type) == group.rank;
     });
     if (present) {

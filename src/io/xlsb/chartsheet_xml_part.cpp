@@ -211,6 +211,13 @@ std::string_view tag_prefix(const StartTag& tag) {
   return colon == std::string_view::npos ? std::string_view() : name.substr(0, colon + 1U);
 }
 
+// The offset past the closing tag of `tag`'s element; npos when there is none.
+std::size_t closing_tag_end(std::string_view xml, const StartTag& tag) {
+  const std::size_t close = xml.find("</" + std::string(tag.head.substr(1U)), tag.end);
+  const std::size_t close_end = close == std::string_view::npos ? close : xml.find('>', close);
+  return close_end == std::string_view::npos ? close_end : close_end + 1U;
+}
+
 }  // namespace
 
 std::optional<ChartsheetView> chartsheet_view_from_xml(std::string_view xml) {
@@ -310,12 +317,10 @@ std::string chartsheet_xml_with_tab_color(std::string_view xml, const ColorSpec&
   const std::string_view name = sheet_pr->head.substr(1U);
   std::size_t rest = sheet_pr->end;
   if (sheet_pr->tail.find('/') == std::string_view::npos) {
-    const std::size_t close = xml.find("</" + std::string(name), sheet_pr->end);
-    const std::size_t close_end = close == std::string_view::npos ? close : xml.find('>', close);
-    if (close_end == std::string_view::npos) {
+    rest = closing_tag_end(xml, *sheet_pr);
+    if (rest == std::string_view::npos) {
       return std::string(xml);
     }
-    rest = close_end + 1U;
   }
   // `<tabColor>` is the only child `<sheetPr>` holds here; without it the element closes empty, as Excel writes it.
   std::string out(xml.substr(0, sheet_pr->begin));
@@ -345,12 +350,10 @@ std::string replace_chartsheet_element(std::string_view xml, std::string_view na
   if (const std::optional<StartTag> tag = first_start_tag(xml, name)) {
     std::size_t end = tag->end;
     if (tag->tail.find('/') == std::string_view::npos) {
-      const std::size_t close = xml.find("</" + std::string(tag->head.substr(1)), tag->end);
-      const std::size_t close_end = close == std::string_view::npos ? close : xml.find('>', close);
-      if (close_end == std::string_view::npos) {
+      end = closing_tag_end(xml, *tag);
+      if (end == std::string_view::npos) {
         return std::string(xml);
       }
-      end = close_end + 1U;
     }
     std::string out(xml.substr(0, tag->begin));
     out.append(text).append(xml.substr(end));
