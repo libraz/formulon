@@ -13,6 +13,7 @@
 #include "print/pagination.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "value.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -175,7 +176,7 @@ PaginationResult PaginateOnPaper(std::uint32_t paper) {
 
 // A stored code lays the sheet out on its own paper, with the column and row breaks inside the area where Excel puts
 // them; a code Mac Excel has no paper for lays out on Letter. Excel also lists a break at 30 when a page ends at the
-// last column (3, 7, 34, 29); the engine has none at the area's edge.
+// last column (3, 7, 34, 29) when the sheet has no print area; under this print area neither lists one.
 TEST(PaginationDetail, StoredPaperCodesLayOutOnTheirOwnSize) {
   const std::vector<std::uint32_t> sevens = {7U, 14U, 21U, 28U};
   const std::vector<std::uint32_t> sixes = {6U, 12U, 18U, 24U};
@@ -210,6 +211,57 @@ TEST(PaginationDetail, StoredPaperCodesLayOutOnTheirOwnSize) {
     EXPECT_EQ(r.v_breaks, sevens);
     EXPECT_EQ(r.h_breaks, letter_rows);
   }
+}
+
+// Rows 1..`rows` and columns 1..`cols` filled, the default margins, portrait, 100%, on `paper`, with the Mac ja_JP
+// geometry; `area` is the print area, or none when empty.
+PaginationResult PaginateFilled(std::uint32_t paper, std::uint32_t rows, std::uint32_t cols, const std::string& area) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  for (std::uint32_t row = 0; row < rows; ++row) {
+    for (std::uint32_t col = 0; col < cols; ++col) {
+      wb.sheet(0).set_cell_value(row, col, Value::number(1.0));
+    }
+  }
+  if (!area.empty()) {
+    wb.set_defined_names({SheetName("_xlnm.Print_Area", area)});
+  }
+  SetPageSetup(wb.sheet(0), ("<pageSetup paperSize=\"" + std::to_string(paper) + "\"/>").c_str());
+  auto result = paginate(wb, 0);
+  EXPECT_TRUE(static_cast<bool>(result)) << result.error().message;
+  return result ? std::move(result.value()) : PaginationResult{};
+}
+
+// Without a print area, a last page the next row or column would overflow lists a break before it; a print area's
+// edge lists none, whatever lies past it.
+TEST(PaginationDetail, AFullLastPageListsTheEdgeBreakOnlyWithoutAPrintArea) {
+  const struct {
+    const char* name;
+    std::uint32_t paper;
+    std::uint32_t rows;
+    std::uint32_t cols;
+    const char* area;
+    std::vector<std::uint32_t> h_breaks;
+    std::vector<std::uint32_t> v_breaks;
+  } cases[] = {
+      {"PE1", 3U, 200U, 30U, "", {79U, 158U}, {10U, 20U, 30U}},
+      {"PE2", 3U, 200U, 30U, "Sheet1!$A$1:$AD$200", {79U, 158U}, {10U, 20U}},
+      {"PE3", 3U, 200U, 29U, "", {79U, 158U}, {10U, 20U}},
+      {"PE4", 9U, 208U, 7U, "", {52U, 104U, 156U, 208U}, {7U}},
+      {"PE5", 9U, 208U, 7U, "Sheet1!$A$1:$G$208", {52U, 104U, 156U}, {}},
+      {"PE6", 9U, 207U, 7U, "", {52U, 104U, 156U}, {7U}},
+      {"PE7", 3U, 200U, 34U, "Sheet1!$A$1:$AD$200", {79U, 158U}, {10U, 20U}},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.name);
+    const PaginationResult r = PaginateFilled(c.paper, c.rows, c.cols, c.area);
+    EXPECT_EQ(r.h_breaks, c.h_breaks);
+    EXPECT_EQ(r.v_breaks, c.v_breaks);
+    EXPECT_EQ(r.h_break_manual, std::vector<bool>(c.h_breaks.size(), false));
+    EXPECT_EQ(r.v_break_manual, std::vector<bool>(c.v_breaks.size(), false));
+  }
+  // The edge break starts no page.
+  EXPECT_EQ(PaginateFilled(9U, 208U, 7U, "").page_count, 4U);
 }
 
 // Codes laid out on Mac Excel's own sizes in whole points, portrait.

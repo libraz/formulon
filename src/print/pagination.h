@@ -92,10 +92,12 @@ struct PaginationResult {
   /// that case, so `page_count` can be non-zero while this is empty.
   std::vector<CellRange> print_area;
   /// 0-based row index each horizontal (page-down) break precedes, in
-  /// ascending order. Computed for the bounding box of `print_area`.
+  /// ascending order. Computed for the bounding box of `print_area`; without
+  /// one, a last page the next row would overflow also lists that row.
   std::vector<std::uint32_t> h_breaks;
   /// 0-based column index each vertical (page-right) break precedes, in
-  /// ascending order.
+  /// ascending order; without a print area, a last page the next column would
+  /// overflow also lists that column.
   std::vector<std::uint32_t> v_breaks;
   /// Total physical page count: column-pages multiplied by row-pages.
   std::uint32_t page_count = 0;

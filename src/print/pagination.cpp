@@ -86,13 +86,17 @@ struct AxisInput {
   std::vector<double> track_sizes;                         ///< Per-track size in points (model-scaled).
   const std::vector<std::uint32_t>* manual_ids = nullptr;  ///< Sorted unique manual breaks for this axis.
   double limit_pt = 0.0;                                   ///< Printable body extent for this axis.
+  /// Size of the track past the area when the area's edge lists a break, else 0.
+  double edge_track_pt = 0.0;
 };
 
 /// Walks one axis, accumulating track sizes until the printable limit is
 /// reached. Appends the absolute index each break precedes to `out_breaks`
 /// and returns the number of pages produced (always >= 1 when the axis has
 /// at least one track). `out_page_starts` receives the absolute index of
-/// each page's first track, in ascending order.
+/// each page's first track, in ascending order. A last page the track past the
+/// area (`edge_track_pt`) would overflow also lists a break before that track,
+/// which starts no page.
 std::uint32_t WalkAxis(const AxisInput& axis, std::vector<std::uint32_t>* out_breaks,
                        std::vector<std::uint32_t>* out_manual_breaks, std::vector<std::uint32_t>* out_page_starts) {
   const std::size_t track_count = axis.track_sizes.size();
@@ -138,6 +142,9 @@ std::uint32_t WalkAxis(const AxisInput& axis, std::vector<std::uint32_t>* out_br
       accumulated = 0.0;
     }
     accumulated += size;
+  }
+  if (axis.edge_track_pt > 0.0 && accumulated + axis.edge_track_pt > axis.limit_pt * (1.0 + kAxisFitEpsilon)) {
+    out_breaks->push_back(static_cast<std::uint32_t>(axis.first + track_count));
   }
   return pages;
 }
@@ -566,12 +573,19 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
   // that again. A 32-bit accumulator would wrap and report a count that is
   // simply wrong, with no diagnostic.
   std::uint64_t total_pages = 0;
+  // Without a print area, a page that the next row or column past the used range would overflow lists a break
+  // before it (Mac Excel 365, at a fixed scale); a print area's edge lists none.
+  const bool edge_breaks = result.print_area.empty() && !page_setup.fit_to_page;
   for (std::size_t area = 0; area < effective_areas.size(); ++area) {
     const CellRange& rect = effective_areas[area];
     // Row axis: automatic overflow breaks plus manual row breaks within the
     // area's rows, counted per area.
-    const AxisInput row_axis = ScaledAxis(row_heights, union_box.first_row, rect.first_row, rect.last_row, scale,
-                                          &manual_row_ids, body.height_pt);
+    AxisInput row_axis = ScaledAxis(row_heights, union_box.first_row, rect.first_row, rect.last_row, scale,
+                                    &manual_row_ids, body.height_pt);
+    if (edge_breaks && rect.last_row < a1::kLastRow) {
+      row_axis.edge_track_pt =
+          RowHeightsPt(sheet, rect.last_row + 1U, rect.last_row + 1U, column_geometry, printed_rows)[0] * scale;
+    }
     std::vector<std::uint32_t> row_starts;
     const std::uint32_t row_pages = WalkAxis(row_axis, &all_h, &manual_h, &row_starts);
 
@@ -579,8 +593,12 @@ Expected<PaginationResult, Error> paginate(const Workbook& wb, std::uint32_t she
     // print area wraps onto further page-columns rather than being clipped at
     // the right margin, and each area's breaks are counted within that area
     // rather than de-duplicated across areas.
-    const AxisInput col_axis = ScaledAxis(col_widths_pt, union_box.first_col, rect.first_col, rect.last_col, scale,
-                                          &manual_col_ids, body.width_pt);
+    AxisInput col_axis = ScaledAxis(col_widths_pt, union_box.first_col, rect.first_col, rect.last_col, scale,
+                                    &manual_col_ids, body.width_pt);
+    if (edge_breaks && rect.last_col < a1::kLastCol) {
+      const double chars = column_widths_chars(sheet, rect.last_col + 1U, rect.last_col + 1U, column_geometry)[0];
+      col_axis.edge_track_pt = column_chars_to_points(chars, column_geometry) * scale;
+    }
     std::vector<std::uint32_t> col_starts;
     const std::uint32_t col_pages = WalkAxis(col_axis, &all_v, &manual_v, &col_starts);
 
