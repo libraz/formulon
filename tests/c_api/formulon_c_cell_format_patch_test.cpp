@@ -815,6 +815,18 @@ TEST(FormulonCApiCellFormatPatch, BadOperationsAndValuesAreInvalidArguments) {
   }
 }
 
+TEST(FormulonCApiCellFormatPatch, NonFiniteGradientIsReportedUnderTheFill) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_fill_t shape{};
+  shape.gradient_bottom = std::numeric_limits<double>::infinity();
+  fm_cell_format_patch_t patch = NewPatch();
+  patch.fill.gradient_op = FM_PATCH_OP_SET;
+  patch.fill.gradient = &shape;
+  EXPECT_EQ(Update(wb.handle, Cell(0, 0), patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "fill.gradient_bottom must be finite");
+}
+
 TEST(FormulonCApiCellFormatPatch, GradientAboveTheStopLimitIsAResourceLimit) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

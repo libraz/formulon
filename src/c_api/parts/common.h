@@ -606,9 +606,9 @@ fm_status_t prepare_num_fmt_code(const formulon::Workbook& wb, const std::string
 fm_status_t register_num_fmt_code(formulon::Workbook& wb, const PreparedNumFmt& prepared, std::uint32_t* out_id);
 
 // Every check `fm_workbook_add_dxf` runs on `record`, leaving `workbook` untouched: `*out` holds the format with no
-// number format id yet, and `*num_fmt` the prepared code when the record names one.
-fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* record, formulon::DifferentialFormat* out,
-                        std::optional<PreparedNumFmt>* num_fmt);
+// number format id yet, and `*num_fmt` the prepared code when the record names one. `path` is the record's C path.
+fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* record, const std::string& path,
+                        formulon::DifferentialFormat* out, std::optional<PreparedNumFmt>* num_fmt);
 
 // Registers the code `prepare_dxf` prepared and sets `out`'s number format id and code; nothing when there is none.
 fm_status_t register_dxf_num_fmt(formulon::Workbook& workbook, const std::optional<PreparedNumFmt>& num_fmt,
@@ -660,8 +660,9 @@ fm_status_t validate(const fm_font_t& font);
 // The underline / vertical-align / family / scheme / colour-kind domains of a font record alone.
 fm_status_t check_font_enums(const fm_font_t& font);
 
-// A fill record: the pattern and gradient-type domains, and the colour kinds it carries.
-fm_status_t validate(const fm_fill_t& fill);
+// A fill record: the pattern and gradient-type domains, the colour kinds it carries, and a gradient's finite numbers
+// and stop array. `path` is the record's C path, which every message leads with.
+fm_status_t validate(const fm_fill_t& fill, const std::string& path);
 
 // A border record: every side's style domain and colour kind.
 fm_status_t validate(const fm_border_t& border);

@@ -4,7 +4,6 @@
 
 #include "c_api/parts/styles_records.h"
 
-#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -116,10 +115,6 @@ fm_status_t check_font_size_pt(double size_pt) {
   return 0;
 }
 
-double finite_or_zero(double value) noexcept {
-  return std::isfinite(value) ? value : 0.0;
-}
-
 formulon::FillRecord fill_from_c(const fm_fill_t& record) {
   formulon::FillRecord out;
   out.pattern = static_cast<std::uint8_t>(record.pattern);
@@ -136,18 +131,18 @@ formulon::FillRecord fill_from_c(const fm_fill_t& record) {
     out.bg = formulon::ColorSpec{};
     formulon::GradientFill& gradient = out.gradient;
     gradient.path = record.gradient_type == FM_GRADIENT_TYPE_PATH;
-    gradient.degree = finite_or_zero(record.gradient_angle_deg);
-    gradient.left = finite_or_zero(record.gradient_left);
-    gradient.right = finite_or_zero(record.gradient_right);
-    gradient.top = finite_or_zero(record.gradient_top);
-    gradient.bottom = finite_or_zero(record.gradient_bottom);
-    // `validate` has already refused a count past `kMaxGradientStops`.
-    const std::size_t count = record.gradient_stops == nullptr ? 0U : record.gradient_stop_count;
+    gradient.degree = record.gradient_angle_deg;
+    gradient.left = record.gradient_left;
+    gradient.right = record.gradient_right;
+    gradient.top = record.gradient_top;
+    gradient.bottom = record.gradient_bottom;
+    // `validate` has already refused a count past `kMaxGradientStops` or one without an array.
+    const std::size_t count = record.gradient_stop_count;
     gradient.stops.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
       const fm_gradient_stop_t& in = record.gradient_stops[i];
       formulon::GradientStop stop;
-      stop.position = finite_or_zero(in.position);
+      stop.position = in.position;
       stop.color = color_from_c(in.color, &stop.argb);
       gradient.stops.push_back(stop);
     }

@@ -850,7 +850,7 @@ extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet
   formulon::DifferentialFormat format;
   std::optional<PreparedNumFmt> format_num_fmt;
   if (rule->format != nullptr) {
-    if (auto rc = prepare_dxf(wb->workbook(), rule->format, &format, &format_num_fmt); rc != 0) {
+    if (auto rc = prepare_dxf(wb->workbook(), rule->format, "rule.format", &format, &format_num_fmt); rc != 0) {
       return rc;
     }
   }

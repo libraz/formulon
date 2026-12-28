@@ -68,6 +68,9 @@ def _public_path(path: str, names: Sequence[str], frame_locals: Dict[str, Any]) 
     ]
     if len(records) == 1:
         fields = {f.name for f in dataclasses.fields(frame_locals[records[0]])}
+        # The C `record` parameter, published under another name.
+        if c_root == "record" and tail[1:].partition(".")[0] in fields:
+            return records[0] + tail
         if root in fields or c_root in _C_FIELD_RENAMES:
             return f"{records[0]}.{renamed}"
     return renamed if c_root in _C_FIELD_RENAMES else None

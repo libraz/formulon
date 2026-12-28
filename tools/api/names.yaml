@@ -20637,9 +20637,40 @@ entries:
     kind: field
     record: record.fill_record
     c: gradient_angle_deg
+    path: { js: gradient.angleDeg, py: gradient.angle_deg }
     surfaces: [c, wasm, native, py]
     was: { c: gradient_degree }
     closes: R42.unit.suffix
+  field.fill_record_gradient_left:
+    kind: field
+    record: record.fill_record
+    c: gradient_left
+    path: { js: gradient.left, py: gradient.left }
+    surfaces: [c, wasm, native, py]
+  field.fill_record_gradient_right:
+    kind: field
+    record: record.fill_record
+    c: gradient_right
+    path: { js: gradient.right, py: gradient.right }
+    surfaces: [c, wasm, native, py]
+  field.fill_record_gradient_top:
+    kind: field
+    record: record.fill_record
+    c: gradient_top
+    path: { js: gradient.top, py: gradient.top }
+    surfaces: [c, wasm, native, py]
+  field.fill_record_gradient_bottom:
+    kind: field
+    record: record.fill_record
+    c: gradient_bottom
+    path: { js: gradient.bottom, py: gradient.bottom }
+    surfaces: [c, wasm, native, py]
+  field.fill_record_gradient_stops:
+    kind: field
+    record: record.fill_record
+    c: gradient_stops
+    path: { js: gradient.stops, py: gradient.stops }
+    surfaces: [c, wasm, native, py]
   field.gradient_fill_angle_deg:
     kind: field
     record: record.gradient_fill

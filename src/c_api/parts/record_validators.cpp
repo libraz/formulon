@@ -273,32 +273,47 @@ fm_status_t check_font_enums(const fm_font_t& font) {
   return check_color_kind(font.color, "font.color.kind");
 }
 
-fm_status_t validate(const fm_fill_t& fill) {
-  if (fm_status_t rc = check_enum_domain(fill.pattern, 0, FM_FILL_PATTERN_GRAY0625, "fill.pattern"); rc != 0) {
+fm_status_t validate(const fm_fill_t& fill, const std::string& path) {
+  const auto at = [&path](const char* member) { return path + "." + member; };
+  if (fm_status_t rc = check_enum_domain(fill.pattern, 0, FM_FILL_PATTERN_GRAY0625, at("pattern").c_str()); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = check_enum_domain(fill.gradient_type, 0, FM_GRADIENT_TYPE_PATH, "fill.gradient_type"); rc != 0) {
+  if (fm_status_t rc = check_enum_domain(fill.gradient_type, 0, FM_GRADIENT_TYPE_PATH, at("gradient_type").c_str());
+      rc != 0) {
     return rc;
   }
-  if (fill.has_gradient != 0 && fill.gradient_stops != nullptr &&
-      fill.gradient_stop_count > formulon::kMaxGradientStops) {
+  // A gradient fill carries its colours in the stops; the pattern colours do not exist on it.
+  if (fill.has_gradient == 0) {
+    if (fm_status_t rc = check_color_kind(fill.foreground, at("foreground.kind").c_str()); rc != 0) {
+      return rc;
+    }
+    return check_color_kind(fill.background, at("background.kind").c_str());
+  }
+  if (fill.gradient_stop_count > 0U && fill.gradient_stops == nullptr) {
+    return null_field(at("gradient_stops"));
+  }
+  if (fill.gradient_stop_count > formulon::kMaxGradientStops) {
     return set_binding_error(
         formulon::FormulonErrorCode::kSecurityResourceLimit, "gradient_stop_count is above the limit",
         formulon::limit_context("gradient_stops", fill.gradient_stop_count, formulon::kMaxGradientStops));
   }
-  // A gradient fill carries its colours in the stops; the pattern colours do not exist on it.
-  if (fill.has_gradient == 0) {
-    if (fm_status_t rc = check_color_kind(fill.foreground, "fill.foreground.kind"); rc != 0) {
+  const std::pair<double, const char*> geometry[] = {{fill.gradient_angle_deg, "gradient_angle_deg"},
+                                                     {fill.gradient_left, "gradient_left"},
+                                                     {fill.gradient_right, "gradient_right"},
+                                                     {fill.gradient_top, "gradient_top"},
+                                                     {fill.gradient_bottom, "gradient_bottom"}};
+  for (const auto& [value, member] : geometry) {
+    if (fm_status_t rc = check_finite(value, at(member).c_str()); rc != 0) {
       return rc;
     }
-    return check_color_kind(fill.background, "fill.background.kind");
   }
-  if (fill.gradient_stops != nullptr) {
-    for (std::uint32_t i = 0; i < fill.gradient_stop_count; ++i) {
-      if (fm_status_t rc = check_color_kind(fill.gradient_stops[i].color, "fill.gradient_stops[].color.kind");
-          rc != 0) {
-        return rc;
-      }
+  for (std::uint32_t i = 0; i < fill.gradient_stop_count; ++i) {
+    const std::string stop = at("gradient_stops") + "[" + std::to_string(i) + "]";
+    if (fm_status_t rc = check_finite(fill.gradient_stops[i].position, (stop + ".position").c_str()); rc != 0) {
+      return rc;
+    }
+    if (fm_status_t rc = check_color_kind(fill.gradient_stops[i].color, (stop + ".color.kind").c_str()); rc != 0) {
+      return rc;
     }
   }
   return 0;

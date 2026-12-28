@@ -208,10 +208,7 @@ fm_status_t validate_fill(const fm_fill_patch_t& p) {
   if (p.gradient == nullptr) {
     return null_field("fill.gradient");
   }
-  if (p.gradient->gradient_stops == nullptr && p.gradient->gradient_stop_count > 0U) {
-    return null_field("fill.gradient.gradient_stops");
-  }
-  return validate(gradient_fill_of(p));
+  return validate(gradient_fill_of(p), "fill");
 }
 
 fm_status_t validate_side(const fm_border_side_patch_t& p, const char* style_field, const char* color_field) {

@@ -219,6 +219,12 @@ READ_ONLY_KEYS = {
 }
 C_FIELD_NAMES = {
     "date_axis_ref": "date_axis_range",
+    "gradient_angle_deg": "gradient.angle_deg",
+    "gradient_bottom": "gradient.bottom",
+    "gradient_left": "gradient.left",
+    "gradient_right": "gradient.right",
+    "gradient_stops": "gradient.stops",
+    "gradient_top": "gradient.top",
     "has_bottom_in": "bottom_in_stated",
     "has_footer_in": "footer_in_stated",
     "has_header_in": "header_in_stated",

@@ -330,15 +330,20 @@ export interface FillInput {
 export interface GradientFillInput {
   /** Whether the gradient is linear or path; omitted is linear. */
   type?: GradientType;
-  /** The angle of a linear gradient in degrees; omitted is 0. */
+  /** The angle of a linear gradient in degrees; omitted is 0.
+   *  Must be finite; NaN or infinity fails with `StatusCode.InvalidArgument`. */
   angleDeg?: number;
-  /** The left edge (0..1) of a path gradient's focus. */
+  /** The left edge (0..1) of a path gradient's focus.
+   *  Must be finite; NaN or infinity fails with `StatusCode.InvalidArgument`. */
   left?: number;
-  /** The right edge (0..1) of a path gradient's focus. */
+  /** The right edge (0..1) of a path gradient's focus.
+   *  Must be finite; NaN or infinity fails with `StatusCode.InvalidArgument`. */
   right?: number;
-  /** The top edge (0..1) of a path gradient's focus. */
+  /** The top edge (0..1) of a path gradient's focus.
+   *  Must be finite; NaN or infinity fails with `StatusCode.InvalidArgument`. */
   top?: number;
-  /** The bottom edge (0..1) of a path gradient's focus. */
+  /** The bottom edge (0..1) of a path gradient's focus.
+   *  Must be finite; NaN or infinity fails with `StatusCode.InvalidArgument`. */
   bottom?: number;
   /** The gradient's colour stops; omitted is none. More than 1024 fails with `StatusCode.SecurityResourceLimit`. */
   stops?: readonly GradientStopInput[];
@@ -346,7 +351,8 @@ export interface GradientFillInput {
 
 /** One stop of a {@link GradientFillInput}; an omitted key is 0 (`color` none). */
 export interface GradientStopInput {
-  /** The position of the stop along the gradient, 0..1; omitted is 0. */
+  /** The position of the stop along the gradient, 0..1; omitted is 0.
+   *  Must be finite; NaN or infinity fails with `StatusCode.InvalidArgument`. */
   position?: number;
   /** The colour at the stop; omitted is no colour. */
   color?: ColorInput;

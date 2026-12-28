@@ -840,18 +840,20 @@ def boolean_args(ledger: Optional[facade_scope.Ledger] = None, dts: Optional[str
 
 def c_field_names(ledger: Optional[facade_scope.Ledger] = None) -> Dict[str, Dict[str, Optional[str]]]:
     """`C_FIELD_NAMES`: `{c field: {js, py}}` of the ledger fields whose JS name is not the camelCase of the C
-    name, sorted; `py` is None for a field Python does not publish. A C name two records publish under different
-    names is an error, since an engine message names the field by its C name alone."""
+    name, or that carry a `path` (a member the bindings nest), sorted; `py` is None for a field Python does not
+    publish. A C name two records publish under different names is an error, since an engine message names the
+    field by its C name alone."""
     ledger = ledger or facade_scope.load()
     out: Dict[str, Dict[str, Optional[str]]] = {}
     for key, entry in sorted(ledger.entries.items()):
         if not isinstance(entry, dict) or entry.get("kind") != "field":
             continue
-        c_name, js_name = entry.get("c"), entry.get("js")
-        if not isinstance(c_name, str) or not isinstance(js_name, str) or js_name == _camel(c_name):
+        c_name, path = entry.get("c"), entry.get("path")
+        js_name = path["js"] if path else entry.get("js")
+        if not isinstance(c_name, str) or not isinstance(js_name, str) or (not path and js_name == _camel(c_name)):
             continue
-        py_name = entry.get("py") if isinstance(entry.get("py"), str) else None
-        row = {"js": js_name, "py": py_name}
+        py_name = path["py"] if path else entry.get("py")
+        row = {"js": js_name, "py": py_name if isinstance(py_name, str) else None}
         if out.setdefault(c_name, row) != row:
             raise GenError(f"{key}: C field {c_name} is published as {row} and as {out[c_name]}")
     return dict(sorted(out.items()))

@@ -242,6 +242,7 @@ class GradientStop:
     """
 
     #: The position of the stop along the gradient, 0..1.
+    #: Must be finite; writing NaN or infinity raises ``InvalidArgumentError``.
     position: float = 0.0
     #: The colour at the stop.
     color: Color = field(default_factory=_no_color)
@@ -257,14 +258,19 @@ class GradientFill:
     #: Whether the gradient is linear or path.
     type: GradientType = GradientType.LINEAR
     #: The angle of a linear gradient in degrees.
+    #: Must be finite; writing NaN or infinity raises ``InvalidArgumentError``.
     angle_deg: float = 0.0
     #: The left edge (0..1) of a path gradient's focus.
+    #: Must be finite; writing NaN or infinity raises ``InvalidArgumentError``.
     left: float = 0.0
     #: The right edge (0..1) of a path gradient's focus.
+    #: Must be finite; writing NaN or infinity raises ``InvalidArgumentError``.
     right: float = 0.0
     #: The top edge (0..1) of a path gradient's focus.
+    #: Must be finite; writing NaN or infinity raises ``InvalidArgumentError``.
     top: float = 0.0
     #: The bottom edge (0..1) of a path gradient's focus.
+    #: Must be finite; writing NaN or infinity raises ``InvalidArgumentError``.
     bottom: float = 0.0
     #: The gradient's colour stops; writing more than 1024 raises ``SecurityError``.
     stops: List[GradientStop] = field(default_factory=list)

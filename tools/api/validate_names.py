@@ -116,7 +116,7 @@ FIELDS = frozenset(
         "missing", "facade", "review", "note", "cell_args", "rect_args", "ref_args", "ref_exempt", "patch",
         "patch_record", "patch_reason", "patch_nested", "span_args", "internal", "handle", "reads_values", "resolved",
         "color", "namespace", "a1_exempt", "add_returns", "clearable", "read_only_keys", "was_semantics",
-        "patch_key", "sheet_kinds", "calculates", "batchable", "raw_params",
+        "patch_key", "sheet_kinds", "calculates", "batchable", "raw_params", "path",
     }
 )  # fmt: skip
 # `sheet_kinds` of a `scope: sheet` op with a C function: the sheet kinds its call serves.
@@ -155,6 +155,7 @@ DYNAMIC_DEFAULTS = frozenset({"today"})
 A1_EXEMPT_ROLES = frozenset({"input", "patch", "both"})
 INPUT_ROLES = A1_EXEMPT_ROLES
 _SNAKE_PATH_RE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*)*")
+_PUBLIC_PATH_RE = re.compile(r"[a-z][A-Za-z0-9_]*(\.[a-z][A-Za-z0-9_]*)*")
 ADD_RETURNS = frozenset({"handle", "key", "index"})
 WASM_DTS = REPO_ROOT / "src" / "wasm" / "formulon.d.ts"
 PATCH_RECORD_NONE = "none"
@@ -239,6 +240,16 @@ def check_schema(data) -> List[str]:
                 problems.append(f"{where}: {ref_field} {entry[ref_field]!r} is not an entry")
         if "from" in entry and (not isinstance(entry["from"], list) or not all(k in entries for k in entry["from"])):
             problems.append(f"{where}: from must list entry keys")
+        if "path" in entry:
+            path = entry["path"]
+            if kind != "field" or "c" not in entry:
+                problems.append(f"{where}: path belongs to a field with a C name")
+            if (
+                not isinstance(path, dict)
+                or set(path) != {"js", "py"}
+                or not all(isinstance(v, str) and _PUBLIC_PATH_RE.fullmatch(v) for v in path.values())
+            ):
+                problems.append(f"{where}: path is `{{js, py}}`, each a dotted member path")
         if "role" in entry and entry["role"] not in ROLES:
             problems.append(f"{where}: role {entry['role']!r} is not one of {sorted(ROLES)}")
         if "scope" in entry and entry["scope"] not in (*SCOPES, "process"):
@@ -846,6 +857,24 @@ def check_split_types(entries: Dict[str, dict]) -> List[str]:
     return problems
 
 
+def check_gradient_paths(entries: Dict[str, dict], surfaces: extract_names.Surfaces) -> List[str]:
+    """Each gradient geometry member of `fm_fill_t`, and its stops, has a field row with the public `path` the
+    bindings publish it under, so an engine message never leaks the flat C name."""
+    mapped = {
+        e.get("c")
+        for e in entries.values()
+        if e.get("kind") == "field" and e.get("record") == "record.fill_record" and "path" in e
+    }
+    fill = surfaces.typedefs.get("fm_fill_t")
+    return [
+        f"fm_fill_t.{m.name}: no `field` row of record.fill_record maps it with `path`"
+        for m in (fill.fields if fill else ())
+        if m.name.startswith("gradient_")
+        and (m.base_type == "double" or m.name == "gradient_stops")
+        and m.name not in mapped
+    ]
+
+
 def check_split_c_records(entries: Dict[str, dict]) -> List[str]:
     """A C struct is not filed apart from the JavaScript / Python record it mirrors.
 
@@ -1218,6 +1247,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         problems += check_rules(entries, data["collections"])
         if surfaces is not None:
             problems += check_split_c_records(entries)
+            problems += check_gradient_paths(entries, surfaces)
             problems += check_typed_slots(entries, surfaces)
             dts_text = WASM_DTS.read_text(encoding="utf-8")
             problems += check_address_args(entries, dts_text, data["collections"])

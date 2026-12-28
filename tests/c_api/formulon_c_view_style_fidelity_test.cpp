@@ -292,17 +292,72 @@ TEST(FormulonCApiGradientFill, PatternFillsReportNoGradient) {
   EXPECT_EQ(back.gradient_stops, nullptr);
 }
 
-TEST(FormulonCApiGradientFill, NonFiniteNumbersAndNullStopsAreSanitised) {
+TEST(FormulonCApiGradientFill, NonFiniteNumbersAreRefused) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-  fm_fill_t fill = GradientFill(nullptr, 5);
+  fm_fill_t fill = GradientFill(nullptr, 0);
   fill.gradient_angle_deg = std::numeric_limits<double>::infinity();
   std::uint32_t index = 0;
-  ASSERT_EQ(fm_workbook_add_fill(wb.handle, &fill, &index), 0);
-  fm_fill_t back{};
-  ASSERT_EQ(fm_workbook_get_fill_at(wb.handle, index, &back), 0);
-  EXPECT_EQ(back.gradient_angle_deg, 0.0);
-  EXPECT_EQ(back.gradient_stop_count, 0U);
+  EXPECT_EQ(fm_workbook_add_fill(wb.handle, &fill, &index), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "record.gradient_angle_deg must be finite");
+}
+
+TEST(FormulonCApiGradientFill, NullStopsWithACountAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_fill_t fill = GradientFill(nullptr, 5);
+  std::uint32_t index = 0;
+  EXPECT_EQ(fm_workbook_add_fill(wb.handle, &fill, &index), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "record.gradient_stops must not be NULL");
+}
+
+TEST(FormulonCApiGradientFill, SetFillRefusesANonFiniteStopPosition) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_gradient_stop_t stops[2]{};
+  stops[1].position = std::numeric_limits<double>::infinity();
+  const fm_fill_t fill = GradientFill(stops, 2);
+  EXPECT_EQ(fm_workbook_set_fill(wb.handle, 0, &fill), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "record.gradient_stops[1].position must be finite");
+}
+
+TEST(FormulonCApiGradientFill, BatchNamesTheRefusedElement) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_gradient_stop_t stops[1]{};
+  stops[0].position = std::numeric_limits<double>::quiet_NaN();
+  const fm_fill_t fills[2] = {GradientFill(nullptr, 0), GradientFill(stops, 1)};
+  std::uint32_t indices[2]{};
+  fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+  batch.fills = fills;
+  batch.fill_count = 2U;
+  batch.fill_indices = indices;
+  EXPECT_EQ(fm_workbook_add_batch(wb.handle, &batch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "batch.fills[1].gradient_stops[0].position must be finite");
+}
+
+TEST(FormulonCApiGradientFill, DxfNamesItsFill) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_dxf_t dxf{};
+  dxf.has_fill = 1;
+  dxf.fill = GradientFill(nullptr, 0);
+  dxf.fill.gradient_left = std::numeric_limits<double>::quiet_NaN();
+  std::uint32_t index = 0;
+  EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &index), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "record.fill.gradient_left must be finite");
+}
+
+TEST(FormulonCApiGradientFill, PatternFillsIgnoreTheGradientFields) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_fill_t fill{};
+  fill.pattern = FM_FILL_PATTERN_SOLID;
+  fill.gradient_angle_deg = std::numeric_limits<double>::quiet_NaN();
+  fill.gradient_bottom = std::numeric_limits<double>::infinity();
+  fill.gradient_stop_count = 3U;
+  std::uint32_t index = 0;
+  EXPECT_EQ(fm_workbook_add_fill(wb.handle, &fill, &index), 0) << fm_get_last_error_message();
 }
 
 TEST(FormulonCApiGradientFill, SurvivesSaveLoadOnCellsAndDxfs) {
