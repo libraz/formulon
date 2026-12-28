@@ -516,8 +516,8 @@ void fill_inline_column(PivotCache& cache, std::uint32_t c, const ColumnInput& c
 }
 
 // A column keeping shared items indexes them from its records, then appends the old items the values no longer
-// hold, unless the cache purges missing items; a column holding any number or text that is not a date drops its old
-// date items too.
+// hold, unless the cache purges missing items; old date items the values no longer hold are dropped whatever the
+// values are.
 // `items` maps the old items into the new list.
 void fill_shared_column(PivotCache& cache, std::uint32_t c, const ColumnInput& column, const PivotCacheField& previous,
                         bool keeps_missing, const RefreshContext& context, IndexMap& items) {
@@ -542,10 +542,6 @@ void fill_shared_column(PivotCache& cache, std::uint32_t c, const ColumnInput& c
   }
   field.items_follow_values = true;
   items.assign(previous.shared_items.size(), std::nullopt);
-  bool drops_dates = false;
-  for (std::size_t r = 0; r < values.size() && !drops_dates; ++r) {
-    drops_dates = values[r].is_text() || (values[r].is_number() && !flag_at(dates, r));
-  }
   std::vector<Value> kept;
   std::vector<bool> kept_dates;
   for (const bool calculated : {false, true}) {
@@ -558,7 +554,7 @@ void fill_shared_column(PivotCache& cache, std::uint32_t c, const ColumnInput& c
       const auto present = calculated ? index_of.end() : index_of.find(shared_item_key(previous, k));
       if (present != index_of.end()) {
         items[k] = present->second;
-      } else if (calculated || (keeps_missing && !(is_date && drops_dates))) {
+      } else if (calculated || (keeps_missing && !is_date)) {
         items[k] = static_cast<std::uint32_t>(field.shared_items.size());
         append_item(field, owned(cache, value), is_date, !calculated, calculated);
         if (k < previous.shared_item_picture.size() && previous.shared_item_picture[k].is_picture()) {

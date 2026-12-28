@@ -601,6 +601,23 @@ TEST(PivotRefresh, RulesTextOrNumbersBesideDatesDropTheOldDateItems) {
   EXPECT_EQ(h.max_date, "2024-01-15T09:00:00");
 }
 
+TEST(PivotRefresh, RulesDatesBesideDatesDropTheOldDateItems) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  // 2023-03-15 left behind by two dates.
+  PivotCache old = RegionCache({Value::number(45000.0)});
+  old.mutable_fields()[0].shared_item_is_date = {true};
+  const RefreshSource dates =
+      Source({"Region"}, {{Value::number(kJan15At9)}, {Value::number(kJan15At15)}}, {{true}, {true}});
+  const RefreshPlan plan = Build(old, dates, Context({true}));
+  const PivotCacheField& field = plan.cache.fields()[0];
+  EXPECT_EQ(field.shared_item_is_date, (std::vector<bool>{true, true}));
+  EXPECT_EQ(field.shared_item_is_missing, (std::vector<bool>{false, false}));
+  EXPECT_EQ(plan.remap.items[0], (std::vector<std::optional<std::uint32_t>>{std::nullopt}));
+  const SharedItemsHints& h = field.shared_items_hints;
+  EXPECT_EQ(h.min_date, "2024-01-15T09:00:00");
+  EXPECT_EQ(h.max_date, "2024-01-15T15:00:00");
+}
+
 TEST(PivotRefresh, RulesCalculatedItemsComeLastAndKeepWhatTheyName) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   PivotCache old = RegionCache({Value::text("North"), Value::text("South"), Value::text("NS")});
