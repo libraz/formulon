@@ -36,6 +36,7 @@ namespace {
 using detail::AppendAttrsInOrder;
 using detail::AppendFilters;
 using detail::AppendPivotField;
+using detail::ApplyRenderedSpan;
 using detail::AttrList;
 using detail::BoundItems;
 using detail::ComputeLocationDefaults;
@@ -460,6 +461,16 @@ LocationDefaults ComputeLocationDefaults(const pivot::PivotTable& table) {
   return d;
 }
 
+void ApplyRenderedSpan(const pivot::PivotTable& table, const PivotRenderedSpan& span, std::uint32_t& rows,
+                       std::uint32_t& cols, std::uint32_t& top) {
+  // A read span gone stale describes the report before the edit; the projection replaces it.
+  const bool stale = table.span_read();
+  rows = !stale && rows > span.rows ? rows : span.rows;
+  cols = !stale && cols > span.cols ? cols : span.cols;
+  // A page-field block taller than the anchor's headroom pushes the body down.
+  top = top > span.top ? top : span.top;
+}
+
 }  // namespace detail
 
 std::string write_pivot_table_definition(const pivot::PivotTable& table, std::optional<PivotRenderedSpan> rendered_span,
@@ -587,12 +598,7 @@ std::string write_pivot_table_definition(const pivot::PivotTable& table, std::op
   std::uint32_t span_cols = table.span_cols();
   std::uint32_t ref_top = table.anchor_row();
   if (rendered_span.has_value() && !table.has_authored_span()) {
-    // A read span gone stale describes the report before the edit; the projection replaces it.
-    const bool stale = table.span_read();
-    span_rows = !stale && span_rows > rendered_span->rows ? span_rows : rendered_span->rows;
-    span_cols = !stale && span_cols > rendered_span->cols ? span_cols : rendered_span->cols;
-    // A page-field block taller than the anchor's headroom pushes the body down.
-    ref_top = ref_top > rendered_span->top ? ref_top : rendered_span->top;
+    ApplyRenderedSpan(table, *rendered_span, span_rows, span_cols, ref_top);
   }
   const bool blocked = table.blocked().has_value();
   // A withheld report is saved as its anchor cell alone.

@@ -301,6 +301,15 @@ bool OnlyAttrs(const pugi::xml_node& node, std::initializer_list<std::string_vie
   return true;
 }
 
+/// Appends the `v` of a bare `<x>` to `out`; false for any other node.
+bool AppendXIndex(const pugi::xml_node& x, std::vector<std::uint32_t>& out) {
+  if (std::string_view(x.name()) != "x" || !OnlyAttrs(x, {"v"}) || x.first_child()) {
+    return false;
+  }
+  out.push_back(attr_u32(x, "v", 0U));
+  return true;
+}
+
 /// The element children of `node`, or nullopt when it holds text or anything else.
 std::optional<std::vector<pugi::xml_node>> Elements(const pugi::xml_node& node) {
   std::vector<pugi::xml_node> out;
@@ -365,10 +374,9 @@ bool WriteAutoSortScope(std::string_view xml, RawRecords& out) {
     filter.field = *field;
     filter.flags = pivot_area::kFilterAlways | (ref.attribute("selected") ? 0U : pivot_area::kFilterSelected);
     for (const pugi::xml_node& x : *xs) {
-      if (std::string_view(x.name()) != "x" || !OnlyAttrs(x, {"v"}) || x.first_child()) {
+      if (!AppendXIndex(x, filter.items)) {
         return false;
       }
-      filter.items.push_back(attr_u32(x, "v", 0U));
     }
     filters.push_back(std::move(filter));
   }
@@ -667,10 +675,9 @@ bool WriteLineItems(std::string_view xml, std::string_view tag, SxLineItems& out
     line.r = static_cast<std::uint16_t>(r);
     line.i = attr_u32(node, "i", 0U);
     for (const pugi::xml_node& x : *xs) {
-      if (std::string_view(x.name()) != "x" || !OnlyAttrs(x, {"v"}) || x.first_child()) {
+      if (!AppendXIndex(x, line.x)) {
         return false;
       }
-      line.x.push_back(attr_u32(x, "v", 0U));
     }
     out.items.push_back(std::move(line));
   }
@@ -746,14 +753,12 @@ bool WriteDataFields(const pivot::PivotTable& table, std::optional<pivot::PivotL
 
 /// Splits framed records into raw records; false when they do not frame whole.
 bool SplitRecords(const std::vector<std::uint8_t>& bytes, RawRecords& out) {
-  ByteSpan cursor{bytes.data(), bytes.size()};
-  while (cursor.size > 0U) {
-    auto rec = read_record(cursor);
-    if (!rec) {
-      return false;
-    }
-    const ByteSpan payload = rec.value().payload;
-    ids::push(&out, rec.value().type, std::vector<std::uint8_t>(payload.data, payload.data + payload.size));
+  const auto recs = split_records(bytes);
+  if (recs.empty() && !bytes.empty()) {
+    return false;
+  }
+  for (const FramedRecord& r : recs) {
+    ids::push(&out, r.type, std::vector<std::uint8_t>(r.payload.data, r.payload.data + r.payload.size));
   }
   return true;
 }
@@ -875,10 +880,7 @@ bool WriteLocation(const pivot::PivotTable& table, std::optional<PivotRenderedSp
     if (!rendered_span) {
       return false;
     }
-    const bool stale = table.span_read();
-    span_rows = !stale && span_rows > rendered_span->rows ? span_rows : rendered_span->rows;
-    span_cols = !stale && span_cols > rendered_span->cols ? span_cols : rendered_span->cols;
-    top = top > rendered_span->top ? top : rendered_span->top;
+    detail::ApplyRenderedSpan(table, *rendered_span, span_rows, span_cols, top);
   }
   if (span_rows == 0U || span_cols == 0U || top >= a1::kMaxRows || table.anchor_col() >= a1::kMaxCols ||
       span_rows > a1::kMaxRows - top || span_cols > a1::kMaxCols - table.anchor_col() || header >= a1::kMaxRows ||

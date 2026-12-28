@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/pivot_table_writer.h"
 #include "io/xml_utils.h"
 #include "pivot/pivot_table.h"
 
@@ -94,6 +95,10 @@ bool IsFieldless(const pivot::PivotTable& table);
 /// The location attributes of `table`'s report shape, counting the real
 /// fields plus the Values marker on each axis.
 LocationDefaults ComputeLocationDefaults(const pivot::PivotTable& table);
+
+/// Folds the projected `span` into the location a table is saved with; a stale read size is replaced.
+void ApplyRenderedSpan(const pivot::PivotTable& table, const PivotRenderedSpan& span, std::uint32_t& rows,
+                       std::uint32_t& cols, std::uint32_t& top);
 
 /// Offset of the start tag, inside the extension of `raw_ext_xml` whose URI is `ext_uri` (in any case), of the first
 /// element whose local name is `element`; npos when absent.
