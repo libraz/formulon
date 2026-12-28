@@ -9,6 +9,7 @@
 #include "formulon_c_out_index.h"
 #include "formulon_c_pivot_test_helpers.h"
 #include "formulon_c_record_arg.h"
+#include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "workbook.h"
@@ -771,4 +772,32 @@ TEST(FormulonCApiPivot, LayoutDateLabelsWithATimeCarryTheDateTimeFormatCode) {
     }
   }
   EXPECT_EQ(codes, (std::vector<std::string>{date_time, date_only}));
+}
+
+TEST(FormulonCApiPivot, ClearingSharedItemsDropsTheirPerItemFlags) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0, &cache_id), 0);
+  std::size_t field_index = 99;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(wb.handle, cache_id, "F", &field_index), 0);
+  formulon::pivot::PivotCache* cache = nullptr;
+  for (const auto& candidate : wb.handle->workbook().mutable_pivot_caches()) {
+    if (candidate->cache_id() == cache_id) {
+      cache = candidate.get();
+    }
+  }
+  ASSERT_NE(cache, nullptr);
+  // A loaded field whose first item is a kept missing item and whose second is a calculated item.
+  formulon::pivot::PivotCacheField& field = cache->mutable_fields()[field_index];
+  field.shared_items = {formulon::Value::number(1.0), formulon::Value::number(2.0)};
+  field.shared_item_is_missing = {true, false};
+  field.shared_item_is_calculated = {false, true};
+
+  ASSERT_EQ(fm_workbook_clear_pivot_cache_field_shared_items(wb.handle, cache_id, field_index), 0);
+  std::size_t index = 99;
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field_shared_item_number(wb.handle, cache_id, field_index, 5.0, &index), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field_shared_item_number(wb.handle, cache_id, field_index, 6.0, &index), 0);
+  EXPECT_FALSE(formulon::pivot::flag_at(field.shared_item_is_missing, 0));
+  EXPECT_FALSE(formulon::pivot::flag_at(field.shared_item_is_calculated, 1));
 }

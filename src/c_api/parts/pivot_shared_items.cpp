@@ -211,6 +211,8 @@ fm_status_t apply_clear_shared_items(fm_workbook_t* wb, std::uint32_t cache_id, 
   }
   field->shared_items.clear();
   field->shared_item_is_date.clear();
+  field->shared_item_is_calculated.clear();
+  field->shared_item_is_missing.clear();
   field->shared_item_picture.clear();
   field->items_follow_values = false;
   return 0;
