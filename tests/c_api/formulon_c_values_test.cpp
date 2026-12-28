@@ -522,12 +522,12 @@ TEST(FormulonCApi, SetValueRejectsNonLiteralKindsAndBadArguments) {
   }
   value.kind = FM_VALUE_KIND_TEXT;
   value.u.text = nullptr;
-  EXPECT_EQ(fm_sheet_set_value(wb.handle, 0, 0, 0, &value), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_set_value(wb.handle, 0, 0, 0, &value), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "value.u.text must not be NULL");
   fm_cell_entry_t entries[2]{};
   entries[1].value.kind = FM_VALUE_KIND_TEXT;
   const fm_cell_rect_t block{0, 0, 0, 1};
-  EXPECT_EQ(fm_sheet_set_cell_block(wb.handle, 0, &block, entries, 2), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_set_cell_block(wb.handle, 0, &block, entries, 2), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "cells[1].value.u.text must not be NULL");
   EXPECT_EQ(fm_sheet_set_value(wb.handle, 0, 0, 0, nullptr), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_EQ(fm_sheet_set_value(nullptr, 0, 0, 0, &value), FM_STATUS_BINDING_NULL_POINTER);

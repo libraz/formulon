@@ -943,7 +943,7 @@ fm_status_t check_wb_pointers(const fm_workbook_t* wb, std::initializer_list<con
 }
 
 fm_status_t null_field(const std::string& field) {
-  return set_binding_error(formulon::FormulonErrorCode::kInvalidArgument, (field + " must not be NULL").c_str(),
+  return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, (field + " must not be NULL").c_str(),
                            field + "=NULL");
 }
 

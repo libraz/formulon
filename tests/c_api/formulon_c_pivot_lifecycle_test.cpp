@@ -138,7 +138,8 @@ TEST(FormulonCApiPivot, NullPointerArgumentsRejected) {
       static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer));
 
   std::size_t pivot_index = 99;
-  EXPECT_EQ(AddPivot(wb.handle, 0, nullptr, cache_id, 0, 0, &pivot_index), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(AddPivot(wb.handle, 0, nullptr, cache_id, 0, 0, &pivot_index),
+            static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer));
   EXPECT_STREQ(fm_get_last_error_message(), "spec.name must not be NULL");
 
   // spec arguments

@@ -1132,7 +1132,8 @@ TEST(FormulonCApiPrintSettings, ResolverReportsTheStatusSetReports) {
   EXPECT_EQ(fm_workbook_resolve_defined_name_key(wb.handle, &input, &out_name, nullptr),
             FM_STATUS_BINDING_NULL_POINTER);
   input.formula = nullptr;
-  EXPECT_EQ(fm_workbook_resolve_defined_name_key(wb.handle, &input, &out_name, &out_scope), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_resolve_defined_name_key(wb.handle, &input, &out_name, &out_scope),
+            FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "name.formula must not be NULL");
   input.formula = "=Sheet1!$A$1";
   input.name = "\xff";
@@ -2422,7 +2423,7 @@ TEST(FormulonCApiPrintPatch, HeaderFooterRejectsBadPatchesAndWritesNothing) {
   c = Case{"op outside 0..2", kInvalidArgument, base()};
   c.patch.first_footer_op = kBadOp;
   cases.push_back(c);
-  c = Case{"set with a NULL section", FM_STATUS_INVALID_ARGUMENT, base()};
+  c = Case{"set with a NULL section", FM_STATUS_BINDING_NULL_POINTER, base()};
   c.patch.odd_footer_op = FM_PATCH_OP_SET;
   c.patch.odd_footer = nullptr;
   cases.push_back(c);

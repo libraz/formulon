@@ -698,7 +698,7 @@ TEST(FormulonCApiCellFormatPatch, NullAndOutOfRangeArgumentsAreRefused) {
   EXPECT_EQ(Update(wb.handle, fm_cell_rect_t{2, 0, 1, 0}, patch), kInvalidArgument);
 }
 
-TEST(FormulonCApiCellFormatPatch, BadOperationsAndValuesAreInvalidArguments) {
+TEST(FormulonCApiCellFormatPatch, BadOperationsAndValuesAreRefused) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   const auto refused = [&](auto&& mutate, fm_status_t expected = kInvalidArgument) {
@@ -713,17 +713,19 @@ TEST(FormulonCApiCellFormatPatch, BadOperationsAndValuesAreInvalidArguments) {
     p.number_format_op = FM_PATCH_OP_SET;
     p.number_format = "";
   });
-  refused([&](fm_cell_format_patch_t& p) {
-    p.number_format_op = FM_PATCH_OP_SET;
-    p.number_format = nullptr;
-  });
+  refused(
+      [&](fm_cell_format_patch_t& p) {
+        p.number_format_op = FM_PATCH_OP_SET;
+        p.number_format = nullptr;
+      },
+      kNullPointer);
   refused(
       [&](fm_cell_format_patch_t& p) {
         p.number_format_op = FM_PATCH_OP_SET;
         p.number_format = "\xC0\xAF";
       },
       kUtf8Error);
-  refused([&](fm_cell_format_patch_t& p) { p.font.name_op = FM_PATCH_OP_SET; });
+  refused([&](fm_cell_format_patch_t& p) { p.font.name_op = FM_PATCH_OP_SET; }, kNullPointer);
   refused([&](fm_cell_format_patch_t& p) { SetName(&p, ""); });
   EXPECT_STREQ(fm_get_last_error_message(), "font.name must not be empty");
   refused([&](fm_cell_format_patch_t& p) { SetName(&p, "\xED\xA0\x80"); }, kUtf8Error);
@@ -766,9 +768,11 @@ TEST(FormulonCApiCellFormatPatch, BadOperationsAndValuesAreInvalidArguments) {
     p.fill.pattern_op = FM_PATCH_OP_SET;
     p.fill.pattern = 19;
   });
-  refused([&](fm_cell_format_patch_t& p) {
-    p.fill.gradient_op = FM_PATCH_OP_SET;  // no gradient
-  });
+  refused(
+      [&](fm_cell_format_patch_t& p) {
+        p.fill.gradient_op = FM_PATCH_OP_SET;  // no gradient
+      },
+      kNullPointer);
   fm_fill_t bad_type{};
   bad_type.gradient_type = 2;
   refused([&](fm_cell_format_patch_t& p) {
@@ -777,10 +781,12 @@ TEST(FormulonCApiCellFormatPatch, BadOperationsAndValuesAreInvalidArguments) {
   });
   fm_fill_t no_array{};
   no_array.gradient_stop_count = 2;
-  refused([&](fm_cell_format_patch_t& p) {
-    p.fill.gradient_op = FM_PATCH_OP_SET;
-    p.fill.gradient = &no_array;
-  });
+  refused(
+      [&](fm_cell_format_patch_t& p) {
+        p.fill.gradient_op = FM_PATCH_OP_SET;
+        p.fill.gradient = &no_array;
+      },
+      kNullPointer);
   refused([&](fm_cell_format_patch_t& p) {
     p.border.diagonal.style_op = FM_PATCH_OP_SET;
     p.border.diagonal.style = 14;

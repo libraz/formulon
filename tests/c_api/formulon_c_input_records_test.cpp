@@ -133,11 +133,11 @@ TEST(FormulonCApiInputRecords, DefinedNameSetterRejectsMalformedRecords) {
   name.name = nullptr;
   name.formula = "1";
   name.local_sheet_id = FM_DEFINED_NAME_SCOPE_WORKBOOK;
-  EXPECT_EQ(fm_workbook_set_defined_name(wb.handle, &name), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_set_defined_name(wb.handle, &name), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "name.name must not be NULL");
   name.name = "Rate";
   name.formula = nullptr;
-  EXPECT_EQ(fm_workbook_set_defined_name(wb.handle, &name), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_set_defined_name(wb.handle, &name), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "name.formula must not be NULL");
   name.formula = "";
   EXPECT_EQ(fm_workbook_set_defined_name(wb.handle, &name), FM_STATUS_INVALID_ARGUMENT);
@@ -277,7 +277,7 @@ TEST(FormulonCApiInputRecords, TableSpecRefusesMissingPartsAndATakenName) {
   fm_table_spec_t spec = SalesSpec();
   EXPECT_EQ(fm_sheet_add_table(wb.handle, 0, &spec, nullptr), FM_STATUS_BINDING_NULL_POINTER);
   spec.name = nullptr;
-  EXPECT_EQ(fm_sheet_add_table(wb.handle, 0, &spec, &index), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_add_table(wb.handle, 0, &spec, &index), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "spec.name must not be NULL");
   spec = SalesSpec();
   EXPECT_EQ(fm_sheet_add_table(wb.handle, 9, &spec, &index), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
@@ -311,7 +311,7 @@ TEST(FormulonCApiInputRecords, PivotSpecCreatesATableAndRefusesMissingParts) {
   fm_pivot_spec_t spec = FM_STRUCT_INIT(fm_pivot_spec_t);
   spec.name = nullptr;
   spec.cache_id = cache_id;
-  EXPECT_EQ(fm_sheet_add_pivot(wb.handle, 0, &spec, &pivot_index), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_add_pivot(wb.handle, 0, &spec, &pivot_index), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "spec.name must not be NULL");
   spec.name = "PT";
   EXPECT_EQ(fm_sheet_add_pivot(wb.handle, 0, &spec, nullptr), FM_STATUS_BINDING_NULL_POINTER);

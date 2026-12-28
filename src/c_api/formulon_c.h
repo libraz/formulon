@@ -115,9 +115,10 @@
  * `<field>` has an `fm_patch_op_t <field>_op` before it: `FM_PATCH_OP_KEEP`
  * (0) leaves the field, `FM_PATCH_OP_SET` (2) writes the value beside the op,
  * and `FM_PATCH_OP_CLEAR` (1) removes the value, on the fields whose doc says
- * they can be cleared; `CLEAR` on any other field, an op outside 0..2, and
- * `SET` with a `NULL` string return `FM_STATUS_INVALID_ARGUMENT` (2). An array
- * field is `const T* <field>`, `<field>_count` and `<field>_op`, and `SET`
+ * they can be cleared; `CLEAR` on any other field and an op outside 0..2
+ * return `FM_STATUS_INVALID_ARGUMENT` (2), and `SET` with a `NULL` string
+ * `FM_STATUS_BINDING_NULL_POINTER` (7001). An array field is
+ * `const T* <field>`, `<field>_count` and `<field>_op`, and `SET`
  * replaces the whole array. An embedded sub-patch carries its own ops and has
  * none in the parent. The whole patch is checked before anything is written,
  * so a validation failure changes nothing, and a patch whose ops are all `KEEP`
@@ -1248,7 +1249,7 @@ typedef struct {
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `name` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `name->name` or `name->formula` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `name->name` or `name->formula` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a string is malformed UTF-8;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `local_sheet_id` is neither
  *         `FM_DEFINED_NAME_SCOPE_WORKBOOK` nor a sheet of the workbook;
@@ -1282,7 +1283,7 @@ FM_API fm_status_t fm_workbook_set_defined_name(fm_workbook_t* wb, const fm_defi
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `name`, `out_name` or `out_local_sheet_id` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `name->name` or `name->formula` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `name->name` or `name->formula` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a string is malformed UTF-8;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `local_sheet_id` is neither
  *           `FM_DEFINED_NAME_SCOPE_WORKBOOK` nor a sheet of the workbook;
@@ -1614,7 +1615,7 @@ FM_API fm_status_t fm_sheet_set_text(fm_workbook_t* wb, size_t sheet_index, uint
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure, or what the
  *         dispatched setter returns;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `value` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value->u.text` is `NULL` for a text value;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `value->u.text` is `NULL` for a text value;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value->kind` is `FM_VALUE_KIND_ARRAY`, `_REF`, `_LAMBDA` or
  *         not a `fm_value_kind_t` member;
  *         `FM_STATUS_NOT_FOUND` when a picture value's id names no picture of this workbook.
@@ -1989,7 +1990,7 @@ typedef struct {
  * @param cell_count  The number of entries.
  * @return `FM_STATUS_OK` (0) on success, or a common cell-mutation failure, checked in this order:
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `rect` or `cells` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when a text value's `u.text` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when a text value's `u.text` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) or `FM_STATUS_INVALID_ARGUMENT` (2) for a sheet that
  *         is not a worksheet;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `rect` is inverted or outside the grid or `cell_count`
@@ -2939,7 +2940,7 @@ typedef struct {
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec` or `out_table_index` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->name` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `spec->name` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `range` is inverted or outside the grid, a
  *         name breaks the rules above or is empty, a column name is empty, `style_name` is empty, given with `styled`
@@ -2963,7 +2964,8 @@ FM_API fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index, con
  * `fm_patch_op_t` companion; `CLEAR` removes a setting and `KEEP` leaves it.
  * The result is checked as a whole: a custom totals function needs a non-empty
  * formula, and any other function drops the formula. A `SET` of a label or
- * formula that is `NULL` or empty is `FM_STATUS_INVALID_ARGUMENT` (2).
+ * formula that is `NULL` is `FM_STATUS_BINDING_NULL_POINTER` (7001), and one
+ * that is empty `FM_STATUS_INVALID_ARGUMENT` (2).
  */
 typedef struct {
   /** The operation applied to the totals-row function: keep it, set `totals_row_function`, or clear it to
@@ -3094,12 +3096,12 @@ typedef struct {
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`, `columns` is `NULL` with a
+ *           `columns_count`, or a label or formula to set is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range or `CLEAR` (a column patch's ops may clear),
  *         `range` is inverted, outside the grid, does not start where the toggled shape
  *         starts, does not overlap the table or adds columns on its left, a row flag is not 0 / 1,
- *         `columns` is `NULL` with
- *         a `columns_count`, a totals function is outside its enumeration, a label or formula to set is `NULL` or
+ *         a totals function is outside its enumeration, a label or formula to set is
  *         empty, the totals function that results is custom with no formula, a calculated-column formula is an
  *         array or dynamic-array formula or moves a reference off the grid, or a column patch sets a calculated-column
  *         formula on a column `range` adds;
@@ -3283,8 +3285,9 @@ FM_API fm_status_t fm_sheet_get_table_style_options(const fm_workbook_t* wb, siz
  *
  * @return `FM_STATUS_OK` (0) on success, or a common table failure;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `SET` carries a `NULL` `style_name`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range, `CLEAR` hits a
- *         toggle, `SET` carries a `NULL` or empty `style_name`, a `SET` `style_name` names a custom
+ *         toggle, `SET` carries an empty `style_name`, a `SET` `style_name` names a custom
  *         style that does not apply to tables or a built-in slicer style, or a toggle is not 0 / 1;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `style_name` is not valid UTF-8.
  */
@@ -4387,10 +4390,10 @@ typedef struct {
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `id` or `patch` is `NULL`, or a `SET` `ranges` is
- *           `NULL` while `range_count > 0`;
+ *           `NULL` while `range_count > 0`, or `SET` carries a `NULL` string;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field
- *           that cannot be cleared, `SET` carries a `NULL` string or an empty `formula1` / `formula2`
+ *           that cannot be cleared, `SET` carries an empty `formula1` / `formula2`
  *           (context `field=<name>`), a `SET` enumeration is outside
  *           its domain, or a `SET` `ranges` is empty or holds an inverted or out-of-grid
  *           rectangle;
@@ -4922,17 +4925,17 @@ FM_API fm_status_t fm_workbook_remove_person(fm_workbook_t* wb, const char* id);
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec` or `out_name` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->callback` or `spec->name` is `NULL`, `spec->params` is `NULL`
- *           with a non-zero `params_count`, a parameter's `name` is `NULL`, `spec->struct_size` is below the v1
- *           size, `params_count` is more than 255, the name is not a valid host function name (a valid defined
- *           name of at most 255 UTF-16 units that opens with neither `_` nor U+FF3F, holds none of `?`, `\`,
- *           U+FF1F, U+FF3C and U+FEFF, and that no locale reads as a cell reference), the description or a
- *           parameter description is empty, `repeating_count` exceeds `params_count`, a parameter's `kind` is not
- *           a `fm_host_param_kind_t` member, its `optional` is not `0` or `1`, a required parameter follows an
- *           optional one, `recalc_always` or `thread_safe` is not a `fm_tristate_t` member, `mode` is not a
- *           `fm_host_function_mode_t` member, `recalc_always` is true outside SYNC mode, or `on_cancel` is
- *           absent in ASYNC or STREAM mode or supplied in SYNC mode;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec` or `out_name` is `NULL`, `spec->callback` or
+ *           `spec->name` is `NULL`, `spec->params` is `NULL` with a non-zero `params_count`, or a parameter's
+ *           `name` is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->struct_size` is below the v1 size, `params_count` is more than
+ *           255, the name is not a valid host function name (a valid defined name of at most 255 UTF-16 units that
+ *           opens with neither `_` nor U+FF3F, holds none of `?`, `\`, U+FF1F, U+FF3C and U+FEFF, and that no locale
+ *           reads as a cell reference), the description or a parameter description is empty, `repeating_count` exceeds
+ *           `params_count`, a parameter's `kind` is not a `fm_host_param_kind_t` member, its `optional` is not `0` or
+ *           `1`, a required parameter follows an optional one, `recalc_always` or `thread_safe` is not a
+ *           `fm_tristate_t` member, `mode` is not a `fm_host_function_mode_t` member, `recalc_always` is true outside
+ *           SYNC mode, or `on_cancel` is absent in ASYNC or STREAM mode or supplied in SYNC mode;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the name, the description or a parameter's name or
  *           description is not valid UTF-8;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when a host function of that name is registered or the evaluator already
@@ -5151,13 +5154,13 @@ FM_API fm_status_t fm_host_call_get_caller(const fm_host_call_t* call, int32_t* 
  * @brief Copies a scalar result into the call.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `call` or `value` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `call` or `value` is `NULL`, or a `TEXT` value's string is
+ *           `NULL`;
  *         `FM_STATUS_BINDING_INVALID_HANDLE` (7000) when `call` is not the running callback's handle;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when the call already has a result or token, or is STREAM;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when the text is not valid UTF-8;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when a `TEXT` value's string is `NULL`, the kind is not a scalar kind,
- *           the number is not finite, the error code or picture id is unknown, or the text is longer than 32,767
- *           UTF-16 units.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when the kind is not a scalar kind, the number is not finite, the error
+ *           code or picture id is unknown, or the text is longer than 32,767 UTF-16 units.
  */
 FM_API fm_status_t fm_host_call_set_result_value(fm_host_call_t* call, const fm_value_t* value);
 
@@ -6384,10 +6387,10 @@ FM_API fm_status_t fm_sheet_set_sheet_protection(fm_workbook_t* wb, size_t sheet
  *        the sheet, unless every op is `KEEP`.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is NULL;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is NULL, or `SET` carries a `NULL` string;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) if `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits
- *         a flag, `SET` carries a `NULL` or empty string (context `field=<name>`), or a flag is not 0 / 1;
+ *         a flag, `SET` carries an empty string (context `field=<name>`), or a flag is not 0 / 1;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a `SET` string is not valid UTF-8.
  */
 FM_API fm_status_t fm_sheet_update_sheet_protection(fm_workbook_t* wb, size_t sheet_index,
@@ -7589,10 +7592,10 @@ FM_API fm_status_t fm_sheet_update_print_options(fm_workbook_t* wb, size_t sheet
  * text the sheet already holds is accepted at any length.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`, or a `SET` section is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits one of the four
- *           flags, a `SET` section is `NULL`, or a `SET` section is longer than 255 UTF-16 units
+ *           flags, or a `SET` section is longer than 255 UTF-16 units
  *           and differs from the held text;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a `SET` section is not valid UTF-8.
  */
@@ -8854,11 +8857,11 @@ typedef struct {
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `wb`, `id` or `patch` is `NULL`, or a `SET` array is
- *           `NULL` while its count is non-zero;
+ *           `NULL` while its count is non-zero, or `SET` carries a `NULL` string;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_NOT_FOUND` (6) when no rule of the sheet has `id`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field that cannot be
- *           cleared, `SET` carries a `NULL` string, a `SET` field is not used by the rule's type, or a
+ *           cleared, a `SET` field is not used by the rule's type, or a
  *           `SET` value fails a check `fm_sheet_add_cf_rule` applies, or the merged rule lacks a part its
  *           type requires, as `fm_sheet_add_cf_rule` states;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `id` or a `SET` string is not valid UTF-8;
@@ -10637,7 +10640,7 @@ typedef struct {
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `spec` or `out_pivot_index` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->name` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `spec->name` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_NOT_FOUND` (6) when `spec->cache_id` does not match any existing cache;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when `spec->name` equals another pivot's name on
@@ -10782,8 +10785,9 @@ typedef struct {
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `pivot_index` is out of range;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `SET` carries a `NULL` `style_name`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range, `CLEAR` hits a
- *         toggle, `SET` carries a `NULL` or empty `style_name`, a `SET` `style_name` names a custom
+ *         toggle, `SET` carries an empty `style_name`, a `SET` `style_name` names a custom
  *         style that does not apply to PivotTables or a built-in slicer style, or a toggle is not 0 / 1;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `style_name` is not valid UTF-8.
  */
@@ -10938,7 +10942,7 @@ typedef struct {
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`, or `SET` carries a `NULL` string;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) for malformed UTF-8;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `pivot_index` or `field_index` is out
@@ -10947,7 +10951,7 @@ typedef struct {
  *           name or a data field's name (rules above);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range, `CLEAR` hits a field that does not accept it, a
  *           flag is not 0 / 1, `sort_order` is not an `fm_pivot_sort_order_t`, `MANUAL`
- *           meets a by-field key, `SET` carries a `NULL` string, `custom_name` is longer
+ *           meets a by-field key, `custom_name` is longer
  *           than 255 UTF-16 code units, or a `SET` `number_format` is a new code Excel refuses
  *           (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when a `SET` `number_format` would append a custom number
@@ -10993,9 +10997,10 @@ typedef struct {
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when a `SET` caption matches the label another
  *           item of the field shows;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `SET` carries a `NULL` `caption`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range, `CLEAR` hits a
- *           field other than `caption`, a flag is not 0 / 1, `SET` carries a `NULL`
- *           `caption`, or the caption is longer than 255 UTF-16 code units.
+ *           field other than `caption`, a flag is not 0 / 1, or the caption is longer than 255 UTF-16 code
+ *           units.
  */
 FM_API fm_status_t fm_sheet_update_pivot_field_item(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                     size_t field_index, size_t item_index,
@@ -11470,9 +11475,9 @@ FM_API fm_status_t fm_sheet_get_pivot_options(const fm_workbook_t* wb, size_t sh
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `SET` carries a `NULL` string;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a field that
- *           cannot be cleared, `SET` carries a `NULL` string, or a `SET` value breaks the
- *           limits `fm_pivot_options_patch_t` states.
+ *           cannot be cleared, or a `SET` value breaks the limits `fm_pivot_options_patch_t` states.
  */
 FM_API fm_status_t fm_sheet_update_pivot_options(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                  const fm_pivot_options_patch_t* patch);
@@ -14252,7 +14257,7 @@ FM_API fm_status_t fm_set_log_sink(fm_log_sink_cb sink, void* user_data);
 typedef struct {
   /** Operation on `name`. */
   fm_patch_op_t name_op;
-  /** The typeface name to set, UTF-8; `NULL` with `SET` is `FM_STATUS_INVALID_ARGUMENT` (2). */
+  /** The typeface name to set, UTF-8; `NULL` with `SET` is `FM_STATUS_BINDING_NULL_POINTER` (7001). */
   const char* name;
   /** Operation on `size_pt`. */
   fm_patch_op_t size_pt_op;
@@ -14336,9 +14341,9 @@ typedef struct {
    *  by any other change to the fill (see `fm_sheet_update_cell_format`). */
   fm_patch_op_t gradient_op;
   /** The gradient to set, borrowed for the call: the `gradient_*` fields of an `fm_fill_t`, read as a gradient
-   *  whatever its `has_gradient` and pattern fields say; `NULL` with `SET` is `FM_STATUS_INVALID_ARGUMENT` (2), as is a
-   *  non-zero `gradient_stop_count` with a `NULL` `gradient_stops`, and more than 1024 stops are
-   *  `FM_STATUS_SECURITY_RESOURCE_LIMIT`. */
+   *  whatever its `has_gradient` and pattern fields say; `NULL` with `SET` is
+   *  `FM_STATUS_BINDING_NULL_POINTER` (7001), as is a non-zero `gradient_stop_count` with a `NULL` `gradient_stops`,
+   *  and more than 1024 stops are `FM_STATUS_SECURITY_RESOURCE_LIMIT`. */
   const fm_fill_t* gradient;
 } fm_fill_patch_t;
 
@@ -14475,7 +14480,8 @@ typedef struct {
   /** Operation on `number_format`; it cannot be cleared. */
   fm_patch_op_t number_format_op;
   /** The number-format code to set, UTF-8 (`"General"` selects the General format), read as
-   *  `fm_workbook_add_number_format` reads it; `NULL` or `""` with `SET` is `FM_STATUS_INVALID_ARGUMENT` (2). */
+   *  `fm_workbook_add_number_format` reads it; `NULL` with `SET` is `FM_STATUS_BINDING_NULL_POINTER` (7001) and `""`
+   *  `FM_STATUS_INVALID_ARGUMENT` (2). */
   const char* number_format;
   /** The update of the font. */
   fm_font_patch_t font;
@@ -14523,10 +14529,11 @@ typedef struct {
  * outside its table (an enum, `size_pt` outside 1..409 or not finite, `charset`
  * outside 0..255, `indent` outside 0..255, `text_rotation` outside 0..180 and not 255)
  * and `number_format` `""` are `FM_STATUS_INVALID_ARGUMENT`; so are a non-finite gradient angle, edge or stop
- * position and a `NULL` `gradient_stops` with a non-zero count, both reported under `fill` (for example
+ * position, reported under `fill` (for example
  * `fill.gradient_angle_deg`; a non-finite number is accepted when it restates the value every cell of the range
  * holds, as a loaded file's can); so is `CLEAR` on a field
- * that cannot be cleared and `SET` of a `NULL` string. A `text_rotation` outside its
+ * that cannot be cleared. A `NULL` `gradient_stops` with a non-zero count (reported under `fill`) and `SET` of a
+ * `NULL` string are `FM_STATUS_BINDING_NULL_POINTER` (7001). A `text_rotation` outside its
  * range that every cell of the range already holds is the exception: it is accepted
  * and leaves the rotation as it is.
  *
@@ -15105,8 +15112,9 @@ typedef struct {
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a `SET` name is malformed UTF-8;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, a `SET` name is `NULL`
- *         or empty, or `table_style_name` / `pivot_style_name` names a custom style that does not
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when a `SET` name is `NULL`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, a `SET` name is
+ *         empty, or `table_style_name` / `pivot_style_name` names a custom style that does not
  *         apply to tables / PivotTables or a built-in slicer style. Nothing is written on failure.
  */
 FM_API fm_status_t fm_workbook_update_table_style_defaults(fm_workbook_t* wb,
@@ -16575,7 +16583,7 @@ FM_API fm_status_t fm_workbook_get_cell_picture(const fm_workbook_t* wb, uint32_
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `picture->bytes` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `picture->bytes` is `NULL`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `struct_size` is below the v1 size or `(row, col)` is outside the
  *         grid;
@@ -16661,9 +16669,9 @@ FM_API fm_status_t fm_sheet_remove_drawing(fm_workbook_t* wb, size_t sheet_index
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_NOT_FOUND` (6) when no object of the sheet's drawing holds
  *         that id;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `SET` carries a `NULL` `name` or `description`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR`
- *         hits a field other than `description`, `SET` carries a `NULL` or
- *         empty `name` or a `NULL` description, an enum field is outside its
+ *         hits a field other than `description`, `SET` carries an empty `name`, an enum field is outside its
  *         domain, a `SET` anchor kind is absolute on an object whose anchor
  *         is not, an absolute anchor's `from_row` or `from_col` is not 0, a field
  *         the resulting anchor kind does not hold is `SET` without one it
@@ -17629,12 +17637,12 @@ FM_API fm_status_t fm_sheet_add_slicer(fm_workbook_t* wb, size_t sheet_index, si
  * checked before anything is written, so nothing changes on failure.
  *
  * @return `FM_STATUS_OK` (0) on success;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`, or `SET` carries a `NULL` string;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_NOT_FOUND` (6) when no slicer has that id;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a
- *         field other than `style_name` or `common`'s `description`, `SET` carries a
- *         `NULL` string or an empty `style_name`, a `SET` value fails a rule of
+ *         field other than `style_name` or `common`'s `description`, `SET` carries an
+ *         empty `style_name`, a `SET` value fails a rule of
  *         `fm_sheet_add_slicer`, or `common` fails a rule of `fm_sheet_update_drawing`;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `common` sets `name`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a `SET` string is not valid UTF-8;
@@ -17886,7 +17894,8 @@ typedef struct {
   /** Patch operation for `date_axis_ref`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t date_axis_ref_op;
   /** The new date range as sheet-qualified text, with or without a leading `=`; a cell or rectangle without its sheet
-   *  or an empty string is `FM_STATUS_INVALID_ARGUMENT` (2). Applies when `date_axis_ref_op` sets it. */
+   *  or an empty string is `FM_STATUS_INVALID_ARGUMENT` (2), and `NULL` `FM_STATUS_BINDING_NULL_POINTER` (7001).
+   *  Applies when `date_axis_ref_op` sets it. */
   const char* date_axis_ref;
   /** Patch operation for `items`: leave it unchanged, set it, or (where it can be cleared) remove it. */
   fm_patch_op_t items_op;
@@ -17992,12 +18001,12 @@ FM_API fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sheet_
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `group_id` or `patch` is `NULL`, or a `SET`
- *           `items` is `NULL` while `items_count > 0`;
+ *           `items` is `NULL` while `items_count > 0`, or `SET` carries a `NULL` string;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_NOT_FOUND` (6) when no group has `group_id`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is outside 0..2, `CLEAR` hits a
  *           field other than the eight colours, `manual_min`, `manual_max` and `date_axis_ref`,
- *           `SET` carries a `NULL` string, a `SET` `items` is empty, or a `SET` value fails
+ *           a `SET` `items` is empty, or a `SET` value fails
  *           a rule of `fm_sheet_add_sparkline_group`;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when a `SET` `items` holds more than 65536 sparklines;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `group_id` or a `SET` string is not valid UTF-8.
@@ -18505,10 +18514,10 @@ typedef struct {
   /** Whether the input is empty, a range reference or literal points, an `fm_chart_source_kind_t`. */
   int32_t kind;
   /** The reference text to write, with or without one leading `=`; read for a range-reference input only, which
-   *  refuses `NULL` and empty text with `FM_STATUS_INVALID_ARGUMENT`. A reference made only of A1 areas is stored
-   *  sheet-qualified and `$`-absolute (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B` for a whole column), an unqualified area
-   *  taking the chart's sheet and refused on a chartsheet; a chart reference is not anchored to a cell, so unlike a
-   *  rule range it keeps no relative form. Other text is stored as given. */
+   *  refuses `NULL` with `FM_STATUS_BINDING_NULL_POINTER` and empty text with `FM_STATUS_INVALID_ARGUMENT`. A
+   *  reference made only of A1 areas is stored sheet-qualified and `$`-absolute (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B`
+   *  for a whole column), an unqualified area taking the chart's sheet and refused on a chartsheet; a chart reference
+   *  is not anchored to a cell, so unlike a rule range it keeps no relative form. Other text is stored as given. */
   const char* formula;
   /** The literal points to write; read for a literal input only. */
   const fm_chart_literal_info_t* literal;
@@ -18884,9 +18893,9 @@ FM_API fm_status_t fm_sheet_get_chart_data(const fm_workbook_t* wb, size_t sheet
  *
  * @return as `fm_sheet_get_chart_data` (an absent id reads `*out_present == 0`
  *         whatever `overrides` holds), and
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `overrides` is `NULL`;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for an op outside 0..2, a `CLEAR` op,
- *         `source_op` `SET` with a `NULL` `source`, or an out-of-domain value;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `overrides` is `NULL`, or `source_op` `SET` comes with
+ *           a `NULL` `source`;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for an op outside 0..2, a `CLEAR` op, or an out-of-domain value;
  *         `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026) when `source` does not resolve;
  *         `FM_STATUS_IO_CHART_UNSUPPORTED_KIND` (5027) for an extended chart.
  */
@@ -19121,10 +19130,10 @@ typedef struct {
  *
  * Each input (`name`, `categories`, `values`, `x`, `y`, `size`) has an
  * `fm_patch_op_t` companion and an `fm_chart_data_source_spec_t`. `KEEP`
- * leaves it. `SET` with `REF` writes `formula` (`NULL` or empty is
- * `FM_STATUS_INVALID_ARGUMENT` (2), api-conventions §5 rule 30); with `LITERAL` writes the points
- * (`literal_count` 0 is `FM_STATUS_INVALID_ARGUMENT` (2)); with `NONE`, like
- * `CLEAR`, removes the input of `name`, `categories` or `x` and is
+ * leaves it. `SET` with `REF` writes `formula` (`NULL` is
+ * `FM_STATUS_BINDING_NULL_POINTER` (7001) and empty `FM_STATUS_INVALID_ARGUMENT` (2),
+ * api-conventions §5 rule 30); with `LITERAL` writes the points (`literal_count` 0 is
+ * `FM_STATUS_INVALID_ARGUMENT` (2)); with `NONE`, like `CLEAR`, removes the input of `name`, `categories` or `x` and is
  * `FM_STATUS_INVALID_ARGUMENT` (2) on `values`, `y` and `size`. `smooth` is
  * 0/1 (`CLEAR` rejected).
  */

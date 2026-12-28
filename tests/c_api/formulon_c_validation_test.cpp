@@ -400,7 +400,7 @@ TEST(FormulonCApiValidation, RejectsBadArguments) {
   value.kind = FM_VALUE_KIND_ARRAY;
   EXPECT_EQ(fm_sheet_validate_value(wb.handle, 0, 0, 0, &value, &out), kInvalidArgument);
   value = Text(nullptr);
-  EXPECT_EQ(fm_sheet_validate_value(wb.handle, 0, 0, 0, &value, &out), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_validate_value(wb.handle, 0, 0, 0, &value, &out), kBindingNullPointer);
   value = Number(std::numeric_limits<double>::infinity());
   EXPECT_EQ(fm_sheet_validate_value(wb.handle, 0, 0, 0, &value, &out), kInvalidArgument);
 
@@ -568,7 +568,7 @@ TEST(FormulonCApiValidation, UpdateChecksTheWholePatchBeforeChangingAnything) {
   patch.formula1 = "=99";
   patch.error_message_op = FM_PATCH_OP_SET;
   patch.error_message = nullptr;
-  EXPECT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_update_validation(wb.handle, 0, id.c_str(), &patch), kBindingNullPointer);
 
   patch = FM_STRUCT_INIT(fm_data_validation_patch_t);
   patch.formula1_op = FM_PATCH_OP_SET;

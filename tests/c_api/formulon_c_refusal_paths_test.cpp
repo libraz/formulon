@@ -10,11 +10,12 @@
 namespace {
 
 constexpr fm_status_t kInvalidArgument = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
+constexpr fm_status_t kNullPointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
 constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
 constexpr fm_cell_rect_t kRange = {0, 0, 1, 0};
 
-void ExpectRefused(fm_status_t status, const std::string& message) {
-  EXPECT_EQ(status, kInvalidArgument) << message;
+void ExpectRefused(fm_status_t status, const std::string& message, fm_status_t expected = kInvalidArgument) {
+  EXPECT_EQ(status, expected) << message;
   EXPECT_EQ(std::string(fm_get_last_error_message()), message);
 }
 
@@ -86,7 +87,7 @@ TEST(FormulonCApiRefusalPaths, SheetRecords) {
 
   fm_phonetic_run_t run{};
   ExpectRefused(fm_sheet_set_cell_phonetic_runs(wb.handle, 0, 0, 0, FM_TEXT_OFFSET_UNIT_UTF16, &run, 1),
-                "runs[0].text must not be NULL");
+                "runs[0].text must not be NULL", kNullPointer);
 
   fm_filter_column_t column{};
   column.kind = 99;

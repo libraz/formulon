@@ -21,6 +21,7 @@
 namespace {
 
 constexpr fm_status_t kInvalidArgument = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
+constexpr fm_status_t kNullPointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
 
 struct WorkbookGuard {
   fm_workbook_t* handle = nullptr;
@@ -755,7 +756,7 @@ TEST(FormulonCApiDisplayText, RejectsBadArguments) {
   EXPECT_EQ(fm_workbook_format_value(wb.handle, &value, "0", &text, &status), kInvalidArgument);
   value.kind = FM_VALUE_KIND_TEXT;
   value.u.text = nullptr;
-  EXPECT_EQ(fm_workbook_format_value(wb.handle, &value, "0", &text, &status), kInvalidArgument);
+  EXPECT_EQ(fm_workbook_format_value(wb.handle, &value, "0", &text, &status), kNullPointer);
   EXPECT_STREQ(fm_get_last_error_message(), "value.u.text must not be NULL");
   value = Number(1.0);
   EXPECT_NE(fm_workbook_format_value(wb.handle, &value, nullptr, &text, &status), 0);

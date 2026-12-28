@@ -124,7 +124,7 @@ fm_status_t null_argument(const char* what);
 // pointer refusals, so a NULL workbook is the one named whatever else is NULL.
 fm_status_t check_wb_pointers(const fm_workbook_t* wb, std::initializer_list<const void*> args);
 
-// kInvalidArgument binding error "<field> must not be NULL" (context
+// kBindingNullPointer binding error "<field> must not be NULL" (context
 // "<field>=NULL"): a record or patch field that is required is NULL.
 fm_status_t null_field(const std::string& field);
 

@@ -16,6 +16,7 @@
 namespace {
 
 constexpr fm_status_t kInvalidArgument = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
+constexpr fm_status_t kBindingNullPointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -347,7 +348,7 @@ TEST(DrawingEmptyStrings, SparklineItemsReplacementRefusesAnEmptyFormula) {
 }
 
 // ---------------------------------------------------------------------------
-// Chart: series reference "" is refused, null (CLEAR / NONE) removes; title text "" and absent are one state
+// Chart: series reference "" is refused, null (CLEAR / NONE) removes; title text "" is refused
 // ---------------------------------------------------------------------------
 
 fm_chart_spec_t LineChart() {
@@ -380,21 +381,28 @@ TEST(DrawingEmptyStrings, ChartSeriesEmptyReferenceIsRefusedForEveryInput) {
   EXPECT_EQ(patch_with(&fm_chart_series_patch_t::x_op, &fm_chart_series_patch_t::x), kInvalidArgument);
   EXPECT_EQ(patch_with(&fm_chart_series_patch_t::values_op, &fm_chart_series_patch_t::values), kInvalidArgument);
 
-  // A reference input without text is refused as an empty one is, by the same check.
-  const std::string empty_message = fm_get_last_error_message();
-  fm_chart_series_patch_t no_text = FM_STRUCT_INIT(fm_chart_series_patch_t);
-  no_text.values_op = FM_PATCH_OP_SET;
-  no_text.values = fm_chart_data_source_spec_t{FM_CHART_SOURCE_KIND_REF, nullptr, nullptr, 0};
-  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &no_text), kInvalidArgument);
-  EXPECT_EQ(std::string(fm_get_last_error_message()), empty_message);
-
   // CLEAR is the absent value: it removes the series name.
   fm_chart_series_patch_t clear = FM_STRUCT_INIT(fm_chart_series_patch_t);
   clear.name_op = FM_PATCH_OP_CLEAR;
   EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &clear), 0) << fm_get_last_error_message();
 }
 
-TEST(DrawingEmptyStrings, ChartTitleTextEmptyAndAbsentAreOneState) {
+TEST(DrawingEmptyStrings, NullSeriesFormulaIsANullPointer) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  FillGrid(wb.handle);
+  const fm_chart_spec_t spec = LineChart();
+  uint32_t id = 0;
+  ASSERT_EQ(fm_sheet_add_chart(wb.handle, 0, &spec, &id), 0) << fm_get_last_error_message();
+
+  fm_chart_series_patch_t patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
+  patch.values_op = FM_PATCH_OP_SET;
+  patch.values = fm_chart_data_source_spec_t{FM_CHART_SOURCE_KIND_REF, nullptr, nullptr, 0};
+  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), kBindingNullPointer);
+  EXPECT_STREQ(fm_get_last_error_message(), "values.formula must not be NULL");
+}
+
+TEST(DrawingEmptyStrings, ChartTitleEmptyTextIsRefused) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   FillGrid(wb.handle);
@@ -403,8 +411,19 @@ TEST(DrawingEmptyStrings, ChartTitleTextEmptyAndAbsentAreOneState) {
   uint32_t id = 0;
   spec.title = fm_chart_title_t{FM_CHART_TITLE_KIND_TEXT, "", nullptr};
   EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &spec, &id), kInvalidArgument);
+  EXPECT_EQ(ObjectCount(wb.handle), 0U);
+}
+
+TEST(DrawingEmptyStrings, NullChartTitleTextIsANullPointer) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  FillGrid(wb.handle);
+  fm_chart_spec_t spec = LineChart();
+  spec.has_title = 1;
   spec.title = fm_chart_title_t{FM_CHART_TITLE_KIND_TEXT, nullptr, nullptr};
-  EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &spec, &id), kInvalidArgument);
+  uint32_t id = 0;
+  EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &spec, &id), kBindingNullPointer);
+  EXPECT_STREQ(fm_get_last_error_message(), "spec.title.text must not be NULL");
   EXPECT_EQ(ObjectCount(wb.handle), 0U);
 }
 

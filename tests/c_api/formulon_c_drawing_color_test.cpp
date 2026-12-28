@@ -267,10 +267,10 @@ TEST(FormulonCApiDrawingColor, MalformedColourInputIsRefused) {
     return p;
   };
   // NULL transforms with a count.
-  EXPECT_EQ(UpdateFill(wb.handle, id, with(nullptr, 1)), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(UpdateFill(wb.handle, id, with(nullptr, 1)), FM_STATUS_BINDING_NULL_POINTER);
   // A transform without a name, with a malformed name, or with a has_value outside 0..1.
   const fm_color_transform_t unnamed[] = {{nullptr, 1, 50000}};
-  EXPECT_EQ(UpdateFill(wb.handle, id, with(unnamed, 1)), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(UpdateFill(wb.handle, id, with(unnamed, 1)), FM_STATUS_BINDING_NULL_POINTER);
   const fm_color_transform_t malformed[] = {Transform("1lumMod", 50000)};
   EXPECT_EQ(UpdateFill(wb.handle, id, with(malformed, 1)), FM_STATUS_INVALID_ARGUMENT);
   const fm_color_transform_t empty[] = {Transform("", 50000)};

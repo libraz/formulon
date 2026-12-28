@@ -807,7 +807,7 @@ TEST(FormulonCApiShapes, Validation) {
   EXPECT_EQ(fm_sheet_update_shape(wb.handle, 0, id, nullptr, &bad_op), kInvalidArgument);
   fm_shape_patch_t null_text = FM_STRUCT_INIT(fm_shape_patch_t);
   null_text.text_op = FM_PATCH_OP_SET;
-  EXPECT_EQ(fm_sheet_update_shape(wb.handle, 0, id, nullptr, &null_text), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_update_shape(wb.handle, 0, id, nullptr, &null_text), kBindingNullPointer);
 }
 
 TEST(FormulonCApiShapeUpdateAtomic, FailureChangesNothing) {
@@ -861,6 +861,20 @@ TEST(FormulonCApiShapeUpdateAtomic, FailureChangesNothing) {
   frame = ObjectById(wb.handle, id);
   EXPECT_STREQ(frame.name, "Renamed");
   EXPECT_EQ(frame.hidden, 1);
+}
+
+TEST(FormulonCApiShapeUpdateAtomic, NullShapeNameIsANullPointer) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_shape_spec_t spec = Callout();
+  uint32_t id = 0;
+  ASSERT_EQ(fm_sheet_add_shape(wb.handle, 0, &spec, &id), 0) << fm_get_last_error_message();
+
+  fm_drawing_patch_t common = FM_STRUCT_INIT(fm_drawing_patch_t);
+  Set(common.name_op, common.name, nullptr);
+  EXPECT_EQ(fm_sheet_update_shape(wb.handle, 0, id, &common, nullptr), kBindingNullPointer);
+  EXPECT_STREQ(fm_get_last_error_message(), "name must not be NULL");
+  EXPECT_STREQ(ObjectById(wb.handle, id).name, "Callout");
 }
 
 TEST(FormulonCApiShapePaintRecord, FillLineRecords) {
@@ -1242,7 +1256,7 @@ TEST(FormulonCApiSparklines, UpdateWithItemsIsAllOrNothing) {
   patch.items_count = 1;
   EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, gid.c_str(), &patch), kInvalidArgument);
   patch.items = nullptr;
-  EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, gid.c_str(), &patch), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, gid.c_str(), &patch), kBindingNullPointer);
   // An invalid field with valid items does not replace the items either.
   const fm_sparkline_t one[] = {{"Sheet1!B1:B5", "H1"}};
   patch.items = one;
@@ -1257,7 +1271,7 @@ TEST(FormulonCApiSparklines, UpdateWithItemsIsAllOrNothing) {
   EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, gid.c_str(), &bad_field), kInvalidArgument);
   bad_field = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
   Set(bad_field.date_axis_ref_op, bad_field.date_axis_ref, nullptr);
-  EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, gid.c_str(), &bad_field), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, gid.c_str(), &bad_field), kBindingNullPointer);
   bad_field = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
   Set(bad_field.empty_cells_as_op, bad_field.empty_cells_as, FM_BLANKS_AS_ABSENT);
   EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, gid.c_str(), &bad_field), kInvalidArgument);

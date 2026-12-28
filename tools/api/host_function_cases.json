@@ -109,7 +109,7 @@
     {"id": "unset_result", "sheet": {}, "context": "cell", "params": [{"kind": 0, "optional": false}], "repeating_count": 0, "recalc_always": false, "formula": "=HOSTTEST(1)", "args_expected": [[1]], "result": {"unset": true}, "expected": {"error": "Value"}, "calls_expected": 1, "caller": [{"sheet_index": 0, "cell": {"row": 4, "col": 3}}], "only": ["c"]}
   ],
   "registrations": [
-    {"id": "null_name", "spec": {"name": null}, "c_status": "INVALID_ARGUMENT", "js_error": "TypeError", "py_error": "TypeError"},
+    {"id": "null_name", "spec": {"name": null}, "c_status": "BINDING_NULL_POINTER", "js_error": "TypeError", "py_error": "TypeError"},
     {"id": "empty_name", "spec": {"name": ""}, "c_status": "INVALID_ARGUMENT", "js_error": "InvalidArgument", "py_error": "InvalidArgumentError"},
     {"id": "non_ascii_name", "spec": {"name": "F\u00dcNF", "expected_name": "F\u00dcNF"}, "c_status": "OK", "js_error": null, "py_error": null},
     {"id": "nfd_name_kept_verbatim", "spec": {"name": "N\u0303andu\u0301", "expected_name": "N\u0303andu\u0301"}, "c_status": "OK", "js_error": null, "py_error": null},
@@ -138,8 +138,8 @@
     {"id": "localized_name", "spec": {"name": "SUMME"}, "c_status": "ALREADY_EXISTS", "js_error": "AlreadyExists", "py_error": "AlreadyExistsError"},
     {"id": "duplicate_host_function", "spec": {"before": {"register": {"name": "HOSTTEST"}}}, "c_status": "ALREADY_EXISTS", "js_error": "AlreadyExists", "py_error": "AlreadyExistsError"},
     {"id": "defined_name", "spec": {"name": "HOSTTEST", "before": {"defined_name": "HOSTTEST"}}, "c_status": "OK", "js_error": null, "py_error": null},
-    {"id": "null_callback", "spec": {"callback": null}, "c_status": "INVALID_ARGUMENT", "js_error": "TypeError", "py_error": "TypeError"},
-    {"id": "null_parameter_name", "spec": {"params": [{"name": null}]}, "c_status": "INVALID_ARGUMENT", "js_error": "TypeError", "py_error": "TypeError"},
+    {"id": "null_callback", "spec": {"callback": null}, "c_status": "BINDING_NULL_POINTER", "js_error": "TypeError", "py_error": "TypeError"},
+    {"id": "null_parameter_name", "spec": {"params": [{"name": null}]}, "c_status": "BINDING_NULL_POINTER", "js_error": "TypeError", "py_error": "TypeError"},
     {"id": "empty_description", "spec": {"description": ""}, "c_status": "INVALID_ARGUMENT", "js_error": "InvalidArgument", "py_error": "InvalidArgumentError"},
     {"id": "non_empty_description", "spec": {"description": "Host test function"}, "c_status": "OK", "js_error": null, "py_error": null},
     {"id": "empty_parameter_description", "spec": {"params": [{"name": "arg", "description": ""}]}, "c_status": "INVALID_ARGUMENT", "js_error": "InvalidArgument", "py_error": "InvalidArgumentError"},

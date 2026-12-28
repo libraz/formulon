@@ -941,7 +941,7 @@ TEST(FormulonCApiCfMutate, UpdateRefusesFieldsTheRuleTypeDoesNotUseAndChangesNot
   null_text.formula1_op = FM_PATCH_OP_SET;
   null_text.formula1 = nullptr;
   EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, CfRuleIdAt(wb.handle, 0, 0).c_str(), &null_text),
-            FM_STATUS_INVALID_ARGUMENT);
+            FM_STATUS_BINDING_NULL_POINTER);
 }
 
 TEST(FormulonCApiCfMutate, UpdateReportsMissingTargetsByStatus) {
@@ -965,7 +965,7 @@ TEST(FormulonCApiCfMutate, UpdateReportsMissingTargetsByStatus) {
   null_ranges.ranges_op = FM_PATCH_OP_SET;
   null_ranges.range_count = 1;
   EXPECT_EQ(fm_sheet_update_cf_rule(wb.handle, 0, CfRuleIdAt(wb.handle, 0, 0).c_str(), &null_ranges),
-            FM_STATUS_INVALID_ARGUMENT);
+            FM_STATUS_BINDING_NULL_POINTER);
 }
 
 TEST(FormulonCApiCfMutate, UpdateRederivesTheFormulaOfATextRule) {

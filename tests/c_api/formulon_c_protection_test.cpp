@@ -40,6 +40,7 @@ struct BufferGuard {
 namespace {
 
 constexpr fm_status_t kInvalid = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
+constexpr fm_status_t kNullPointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
 
 int32_t IsProtected(const fm_workbook_t* wb) {
   int32_t present = -1;
@@ -286,7 +287,7 @@ TEST(FormulonCApiProtection, UpdateValidatesWholePatchBeforeChanging) {
   null_string.allow_sort = 1;
   null_string.hash_value_op = FM_PATCH_OP_SET;
   null_string.hash_value = nullptr;
-  EXPECT_EQ(fm_sheet_update_sheet_protection(wb.handle, 0, &null_string), kInvalid);
+  EXPECT_EQ(fm_sheet_update_sheet_protection(wb.handle, 0, &null_string), kNullPointer);
 
   fm_sheet_protection_patch_t bad_op = FM_STRUCT_INIT(fm_sheet_protection_patch_t);
   bad_op.allow_sort_op = static_cast<fm_patch_op_t>(3);

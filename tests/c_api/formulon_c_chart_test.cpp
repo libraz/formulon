@@ -336,7 +336,7 @@ TEST(FormulonCApiChart, InsertTitleFollowsHasTitle) {
   insert(1, {FM_CHART_TITLE_KIND_TEXT, "", nullptr}, &rc);
   EXPECT_EQ(rc, kInvalidArgument);
   insert(1, {FM_CHART_TITLE_KIND_TEXT, nullptr, nullptr}, &rc);
-  EXPECT_EQ(rc, kInvalidArgument);
+  EXPECT_EQ(rc, kBindingNullPointer);
   insert(1, {FM_CHART_TITLE_KIND_AUTO + 1, nullptr, nullptr}, &rc);
   EXPECT_EQ(rc, kInvalidArgument);
   insert(2, {FM_CHART_TITLE_KIND_NONE, nullptr, nullptr}, &rc);
@@ -1255,8 +1255,8 @@ TEST(FormulonCApiChart, PreviewLeavesWorkbookUnchanged) {
   o.source_op = FM_PATCH_OP_SET;
   o.source = "Nope!$A$1:$B$5";
   EXPECT_EQ(fm_sheet_get_chart_preview(wb.handle, 0, id, &o, &present, &raw), kInvalidReference);
-  o.source = nullptr;  // a SET string that is NULL is an invalid argument
-  EXPECT_EQ(fm_sheet_get_chart_preview(wb.handle, 0, id, &o, &present, &raw), kInvalidArgument);
+  o.source = nullptr;  // a SET string that is NULL is a null pointer
+  EXPECT_EQ(fm_sheet_get_chart_preview(wb.handle, 0, id, &o, &present, &raw), kBindingNullPointer);
   EXPECT_EQ(fm_sheet_get_chart_preview(wb.handle, 0, id, nullptr, &present, &raw), kBindingNullPointer);
   EXPECT_EQ(fm_sheet_get_chart_preview(wb.handle, 0, id, &o, &present, nullptr), kBindingNullPointer);
 }

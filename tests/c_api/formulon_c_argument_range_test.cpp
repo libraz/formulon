@@ -523,7 +523,7 @@ TEST(FormulonCApiArgumentRange, PivotOptionsPatchClearsACaptionAndRefusesAnUncle
   for (const fm_pivot_options_patch_t* rejected : {&clear_indent, &bad_indent, &negative_indent, &min_indent}) {
     EXPECT_EQ(fm_sheet_update_pivot_options(wb.handle, 0, pivot, rejected), kInvalidArgument);
   }
-  EXPECT_EQ(fm_sheet_update_pivot_options(wb.handle, 0, pivot, &null_caption), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_update_pivot_options(wb.handle, 0, pivot, &null_caption), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "alt_text must not be NULL");
   after = PivotOptions(wb, pivot);
   EXPECT_EQ(after.show_error, before.show_error);
@@ -838,7 +838,7 @@ TEST(FormulonCApiArgumentRange, TableStyleDefaultsPatchSetsAndClearsEachName) {
 
   fm_table_style_defaults_patch_t null_name = FM_STRUCT_INIT(fm_table_style_defaults_patch_t);
   null_name.pivot_style_name_op = FM_PATCH_OP_SET;
-  EXPECT_EQ(fm_workbook_update_table_style_defaults(wb.handle, &null_name), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_update_table_style_defaults(wb.handle, &null_name), FM_STATUS_BINDING_NULL_POINTER);
 
   fm_table_style_defaults_patch_t clear = FM_STRUCT_INIT(fm_table_style_defaults_patch_t);
   clear.table_style_name_op = FM_PATCH_OP_CLEAR;

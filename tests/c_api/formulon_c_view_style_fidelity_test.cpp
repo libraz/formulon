@@ -45,6 +45,7 @@ struct BufferGuard {
 };
 
 constexpr fm_status_t kInvalidArgument = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
+constexpr fm_status_t kBindingNullPointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
 
 /// Saves `wb` and loads the bytes into `out`.
 void RoundTrip(const WorkbookGuard& wb, WorkbookGuard* out, std::string* part_xml = nullptr,
@@ -309,7 +310,7 @@ TEST(FormulonCApiGradientFill, NullStopsWithACountAreRefused) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   const fm_fill_t fill = GradientFill(nullptr, 5);
   std::uint32_t index = 0;
-  EXPECT_EQ(fm_workbook_add_fill(wb.handle, &fill, &index), kInvalidArgument);
+  EXPECT_EQ(fm_workbook_add_fill(wb.handle, &fill, &index), kBindingNullPointer);
   EXPECT_STREQ(fm_get_last_error_message(), "record.gradient_stops must not be NULL");
 }
 

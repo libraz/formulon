@@ -283,7 +283,7 @@ TEST_F(FormulonCCellPicture, ValidatesRecordSizeNullPointersAndAddresses) {
   EXPECT_EQ(fm_sheet_set_cell_picture(wb(), 0, 0, 0, &picture), FM_STATUS_INVALID_ARGUMENT);
   picture = Picture(png);
   picture.bytes = nullptr;
-  EXPECT_EQ(fm_sheet_set_cell_picture(wb(), 0, 0, 0, &picture), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_set_cell_picture(wb(), 0, 0, 0, &picture), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "picture.bytes must not be NULL");
   picture = Picture(png);
   EXPECT_EQ(fm_sheet_set_cell_picture(nullptr, 0, 0, 0, &picture), FM_STATUS_BINDING_NULL_POINTER);

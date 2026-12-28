@@ -230,7 +230,7 @@ TEST(FormulonCApiShapeGeometry, AdjustValueRefusals) {
   const fm_shape_adjust_patch_t bad_op[] = {{"adj1", static_cast<fm_patch_op_t>(3), 1}};
   EXPECT_EQ(patch_with(bad_op, 1), FM_STATUS_INVALID_ARGUMENT);
   const fm_shape_adjust_patch_t unnamed[] = {{nullptr, FM_PATCH_OP_SET, 1}};
-  EXPECT_EQ(patch_with(unnamed, 1), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(patch_with(unnamed, 1), FM_STATUS_BINDING_NULL_POINTER);
   const fm_shape_adjust_patch_t empty[] = {{"", FM_PATCH_OP_SET, 1}};
   EXPECT_EQ(patch_with(empty, 1), FM_STATUS_INVALID_ARGUMENT);
   const fm_shape_adjust_patch_t repeated[] = {{"adj1", FM_PATCH_OP_SET, 1}, {"adj1", FM_PATCH_OP_CLEAR, 0}};
@@ -247,7 +247,7 @@ TEST(FormulonCApiShapeGeometry, AdjustValueRefusals) {
   uint32_t ignored = 0;
   fm_shape_spec_t null_array = ShapeSpec("wedgeRectCallout");
   null_array.adjust_values_count = 1;
-  EXPECT_EQ(fm_sheet_add_shape(wb.handle, 0, &null_array, &ignored), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_add_shape(wb.handle, 0, &null_array, &ignored), FM_STATUS_BINDING_NULL_POINTER);
   const std::vector<fm_shape_adjust_t> too_many(65, fm_shape_adjust_t{"adj1", 1});
   fm_shape_spec_t over = ShapeSpec("wedgeRectCallout");
   over.adjust_values = too_many.data();

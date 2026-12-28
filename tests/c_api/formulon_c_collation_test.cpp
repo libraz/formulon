@@ -77,7 +77,7 @@ TEST(FormulonCApiCollation, ClassesNameANullTextElement) {
   uint32_t ids[2] = {};
   uint32_t classes = 0;
   EXPECT_EQ(fm_get_collation_classes(values, 2, FM_COLLATION_STRENGTH_COMPARE, "mac-365-en_US", ids, &classes),
-            FM_STATUS_INVALID_ARGUMENT);
+            FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "values[1].u.text must not be NULL");
 }
 
@@ -135,8 +135,8 @@ TEST(FormulonCApiCollation, RejectsBadInput) {
   EXPECT_EQ(fm_get_collation_classes(ok, 2, static_cast<fm_collation_strength_t>(3), profile, ids, &classes), kInvalid);
 
   const fm_value_t null_text[] = {number(1.0), text(nullptr)};
-  // value_from_fm reports a NULL text pointer as an invalid-argument error.
-  EXPECT_EQ(fm_get_collation_classes(null_text, 2, FM_COLLATION_STRENGTH_COMPARE, profile, ids, &classes), kInvalid);
+  // value_from_fm reports a NULL text pointer as a null-pointer error.
+  EXPECT_EQ(fm_get_collation_classes(null_text, 2, FM_COLLATION_STRENGTH_COMPARE, profile, ids, &classes), kNullPtr);
   const fm_value_t infinite[] = {number(std::numeric_limits<double>::infinity())};
   EXPECT_EQ(fm_get_collation_classes(infinite, 1, FM_COLLATION_STRENGTH_COMPARE, profile, ids, &classes), kInvalid);
   const fm_value_t nan_value[] = {number(std::numeric_limits<double>::quiet_NaN())};

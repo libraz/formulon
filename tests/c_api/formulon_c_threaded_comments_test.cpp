@@ -320,7 +320,8 @@ TEST(FormulonCApiThreadedComments, RejectsMalformedInput) {
             FM_STATUS_NOT_FOUND);
   c.person_id = kAlice;
   c.mentions_count = 1;
-  EXPECT_EQ(fm_sheet_add_threaded_comment(wb.handle, 0, FM_TEXT_OFFSET_UNIT_UTF16, &c, ignored_id()), kInvalidArgument);
+  EXPECT_EQ(fm_sheet_add_threaded_comment(wb.handle, 0, FM_TEXT_OFFSET_UNIT_UTF16, &c, ignored_id()),
+            kBindingNullPointer);
   const fm_mention_t beyond{kBob, kMention, 2, 10, 0, 0};
   c.mentions = &beyond;
   EXPECT_EQ(fm_sheet_add_threaded_comment(wb.handle, 0, FM_TEXT_OFFSET_UNIT_UTF16, &c, ignored_id()), kInvalidArgument);
@@ -340,7 +341,7 @@ TEST(FormulonCApiThreadedComments, RejectsMalformedInput) {
   patch.mentions_op = FM_PATCH_OP_SET;
   patch.mentions_count = 2;
   EXPECT_EQ(fm_sheet_update_threaded_comment(wb.handle, 0, kThread, FM_TEXT_OFFSET_UNIT_UTF16, &patch),
-            kInvalidArgument);
+            kBindingNullPointer);
   patch.mentions_op = FM_PATCH_OP_KEEP;
   patch.mentions_count = 0;
   EXPECT_EQ(fm_sheet_update_threaded_comment(wb.handle, 0, kReply, FM_TEXT_OFFSET_UNIT_UTF16, &patch),
@@ -447,7 +448,7 @@ TEST(FormulonCApiThreadedComments, UpdateRejectsClearUnknownOpsAndNullSetText) {
   }
   const fm_threaded_comment_patch_t null_text = SetText(nullptr);
   EXPECT_EQ(fm_sheet_update_threaded_comment(wb.handle, 0, kThread, FM_TEXT_OFFSET_UNIT_UTF16, &null_text),
-            kInvalidArgument);
+            kBindingNullPointer);
 
   const std::vector<CommentCopy> comments = ReadComments(wb.handle);
   ASSERT_EQ(comments.size(), 2U);

@@ -174,7 +174,7 @@ TEST(HostFunction, CallbackLeavingResultUnsetProducesValueError) {
 TEST(HostFunction, SetterRejectsInvalidValues) {
   const std::vector<std::pair<SetterProbe, fm_status_t>> cases = {
       {SetterProbe::kNullArrayValues, FM_STATUS_BINDING_NULL_POINTER},
-      {SetterProbe::kNullText, FM_STATUS_INVALID_ARGUMENT},
+      {SetterProbe::kNullText, FM_STATUS_BINDING_NULL_POINTER},
       {SetterProbe::kUnknownError, FM_STATUS_INVALID_ARGUMENT},
       {SetterProbe::kArrayScalar, FM_STATUS_INVALID_ARGUMENT},
       {SetterProbe::kReferenceScalar, FM_STATUS_INVALID_ARGUMENT},
@@ -619,7 +619,7 @@ TEST(HostFunction, NullParameterNameIsReportedBeforeMalformedText) {
   spec.params_count = 2;
   spec.callback = &ReturnOne;
   const char* returned_name = nullptr;
-  EXPECT_EQ(fm_workbook_add_host_function(wb.handle, &spec, &returned_name), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_workbook_add_host_function(wb.handle, &spec, &returned_name), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_STREQ(fm_get_last_error_message(), "spec.params[1].name must not be NULL");
   EXPECT_EQ(returned_name, nullptr);
 }

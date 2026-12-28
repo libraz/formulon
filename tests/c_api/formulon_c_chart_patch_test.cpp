@@ -267,7 +267,7 @@ TEST(FormulonCApiChartPatch, SeriesPatchOpsKeepSetAndRemovePerRole) {
   patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
   patch.values_op = FM_PATCH_OP_SET;
   patch.values = Ref(nullptr);
-  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_BINDING_NULL_POINTER);
   patch.values = Ref("");
   EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT);
   patch.values = fm_chart_data_source_spec_t{FM_CHART_SOURCE_KIND_LITERAL, nullptr, nullptr, 0};

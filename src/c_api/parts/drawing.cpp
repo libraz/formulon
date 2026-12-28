@@ -295,7 +295,10 @@ fm_status_t drawing_patch_from_c(const fm_drawing_patch_t& patch, formulon::Draw
       rc != 0) {
     return rc;
   }
-  if (patch_op_is_set(patch.name_op) && (patch.name == nullptr || patch.name[0] == '\0')) {
+  if (patch_op_is_set(patch.name_op) && patch.name == nullptr) {
+    return null_field("name");
+  }
+  if (patch_op_is_set(patch.name_op) && patch.name[0] == '\0') {
     return invalid_argument("name must not be empty", "name=");
   }
   if (patch_op_is_set(patch.description_op) && patch.description == nullptr) {

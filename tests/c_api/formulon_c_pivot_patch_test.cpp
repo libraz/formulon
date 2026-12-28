@@ -188,7 +188,7 @@ TEST(FormulonCApiPivotPatch, StylePatchWithABadMemberChangesNothing) {
   patch.style_name_op = FM_PATCH_OP_SET;
   patch.show_row_headers_op = FM_PATCH_OP_SET;
   patch.show_row_headers = 0;
-  EXPECT_EQ(fm_sheet_update_pivot_style_options(wb.handle, 0, kPivot, &patch), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_update_pivot_style_options(wb.handle, 0, kPivot, &patch), FM_STATUS_BINDING_NULL_POINTER);
   // An op outside the enumeration.
   patch = set_style();
   patch.show_row_stripes_op = static_cast<fm_patch_op_t>(3);
@@ -249,7 +249,7 @@ TEST(FormulonCApiPivotPatch, FieldPatchWithABadMemberChangesNothingEvenWhenAnEar
   patch.show_all = 1;
   patch.custom_name_op = FM_PATCH_OP_SET;
   patch.custom_name = nullptr;
-  EXPECT_EQ(fm_sheet_update_pivot_field(wb.handle, 0, kPivot, kRegionField, &patch), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_update_pivot_field(wb.handle, 0, kPivot, kRegionField, &patch), FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_EQ(Field(wb.handle), before);
 }
 
@@ -399,7 +399,7 @@ TEST(FormulonCApiPivotPatch, ItemPatchWithABadMemberChangesNothingEvenWhenAnEarl
   patch.caption_op = FM_PATCH_OP_SET;
   patch.caption = nullptr;
   EXPECT_EQ(fm_sheet_update_pivot_field_item(wb.handle, 0, kPivot, kRegionField, 0, &patch),
-            FM_STATUS_INVALID_ARGUMENT);
+            FM_STATUS_BINDING_NULL_POINTER);
   EXPECT_EQ(Item(wb.handle, 0), before);
 }
 

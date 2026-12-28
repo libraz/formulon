@@ -115,7 +115,11 @@ void read_source(PatchReader& r, std::int32_t op, const fm_chart_data_source_spe
   if (spec.kind == FM_CHART_SOURCE_KIND_REF) {
     const std::string formula_path = path + ".formula";
     if (r.text_ok(spec.formula, formula_path.c_str())) {
-      if (spec.formula == nullptr || spec.formula[0] == '\0') {
+      if (spec.formula == nullptr) {
+        r.check(null_field(r.rooted(formula_path)));
+        return;
+      }
+      if (spec.formula[0] == '\0') {
         r.fail(formula_path.c_str(), "must not be empty");
         return;
       }
@@ -294,7 +298,9 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
   r.enum_ok(opts->has_title, 1, "has_title");
   if (opts->has_title != 0) {
     r.enum_ok(opts->title.kind, FM_CHART_TITLE_KIND_AUTO, "title.kind");
-    if (opts->title.kind == FM_CHART_TITLE_KIND_TEXT && (opts->title.text == nullptr || *opts->title.text == '\0')) {
+    if (opts->title.kind == FM_CHART_TITLE_KIND_TEXT && opts->title.text == nullptr) {
+      r.check(null_field(r.rooted("title.text")));
+    } else if (opts->title.kind == FM_CHART_TITLE_KIND_TEXT && *opts->title.text == '\0') {
       r.fail("title.text", "must not be empty");
     }
   }
