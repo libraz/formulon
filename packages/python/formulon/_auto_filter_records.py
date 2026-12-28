@@ -96,7 +96,9 @@ class AutoFilterColumn:
     #: ``InvalidArgumentError``. The value the column stores now, written back unchanged, is kept as stored.
     top_value: float = 0.0
     #: The cell value Excel last stored as the top-10 threshold; ``None`` when absent. Must be finite; writing NaN or
-    #: infinity raises ``InvalidArgumentError``.
+    #: infinity raises ``InvalidArgumentError``. Applying the filter stores the value the column compared against, as
+    #: Excel does; a column over no numbers keeps the one it had, and so does every column of a filter read from a file
+    #: that the setters would refuse.
     filter_value: Optional[float] = None
     #: Which dynamic criterion the column filters on, such as above average or this month.
     dynamic_type: DynamicFilterType = DynamicFilterType.NULL

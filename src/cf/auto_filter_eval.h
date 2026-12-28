@@ -16,6 +16,7 @@
 #define FORMULON_CF_AUTO_FILTER_EVAL_H_
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 #include "auto_filter.h"
@@ -47,18 +48,21 @@ struct AutoFilterEvalDeps {
 /// Returns one flag per body row of `filter.range` (row `first_row + 1 + i`
 /// at index `i`), true when the row satisfies every column criterion. The
 /// sheet is not modified. Fails with `kAutoFilterInvalid` when `filter` is
-/// opaque or fails `validate_auto_filter`.
+/// opaque or fails `validate_auto_filter`. A non-null `top10_values` receives one entry per `filter.columns`
+/// entry: the value a top 10 column compared against, unset for any other column or one over no numbers.
 Expected<std::vector<bool>, Error> evaluate_auto_filter(const Workbook& wb, const Sheet& sheet,
-                                                        const AutoFilter& filter, const AutoFilterEvalDeps& deps = {});
+                                                        const AutoFilter& filter, const AutoFilterEvalDeps& deps = {},
+                                                        std::vector<std::optional<double>>* top10_values = nullptr);
 
 /// Evaluates `filter` on sheet `sheet_index` and sets each body row's hidden
 /// flag to the negation of its match, so a matching row hidden by hand is
 /// shown again; rows outside the body are untouched. Row-visibility
 /// dependents (SUBTOTAL / AGGREGATE) are marked dirty when any flag changes.
 /// Fails with `kSheetIndexOutOfRange` for a bad sheet index, otherwise as
-/// `evaluate_auto_filter`.
+/// `evaluate_auto_filter`, whose `top10_values` it passes on.
 Expected<void, Error> apply_auto_filter(Workbook& wb, std::size_t sheet_index, const AutoFilter& filter,
-                                        const AutoFilterEvalDeps& deps = {});
+                                        const AutoFilterEvalDeps& deps = {},
+                                        std::vector<std::optional<double>>* top10_values = nullptr);
 
 }  // namespace formulon
 

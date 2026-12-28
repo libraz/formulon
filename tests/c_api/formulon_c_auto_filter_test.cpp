@@ -576,6 +576,89 @@ TEST(FormulonCApiAutoFilter, TopAmountIsTruncatedAndRefusedOutsideExcelsEntryBou
   }
 }
 
+// Applying a top 10 column stores the value it compared against as its filter_val; a column over no numbers keeps the
+// one it had.
+TEST(FormulonCApiAutoFilter, ApplyStoresTheTop10ComparedValue) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 0, "N"), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 1, "T"), 0);
+  const double numbers[] = {3.0, 9.0, 1.0, 7.0};
+  for (uint32_t i = 0; i < 4U; ++i) {
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, i + 1U, 0, numbers[i]), 0);
+    ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, i + 1U, 1, "t"), 0);
+  }
+  fm_filter_column_t columns[2] = {};
+  for (uint32_t i = 0; i < 2U; ++i) {
+    columns[i].column_offset = i;
+    columns[i].show_button = 1;
+    columns[i].kind = 3;
+    columns[i].top = 1;
+    columns[i].top_val = 2.0;
+  }
+  columns[1].has_filter_val = 1;
+  columns[1].filter_val = 42.0;
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  filter.range = fm_cell_rect_t{0, 0, 4, 1};
+  filter.columns = columns;
+  filter.column_count = 2;
+  ASSERT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), 0) << fm_get_last_error_message();
+  const auto stored = [&wb](uint32_t column, int32_t* has) {
+    int32_t present = 0;
+    fm_auto_filter_t got = FM_STRUCT_INIT(fm_auto_filter_t);
+    EXPECT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &got), 0);
+    EXPECT_EQ(got.column_count, 2U);
+    *has = got.columns[column].has_filter_val;
+    return got.columns[column].filter_val;
+  };
+  int32_t has = -1;
+  stored(0, &has);
+  EXPECT_EQ(has, 0);
+  ASSERT_EQ(fm_sheet_apply_auto_filter(wb.handle, 0), 0) << fm_get_last_error_message();
+  EXPECT_EQ(stored(0, &has), 7.0);
+  EXPECT_EQ(has, 1);
+  EXPECT_EQ(stored(1, &has), 42.0);
+  EXPECT_EQ(has, 1);
+  // Reapplied after an edit, the column takes the new second largest number.
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 1, 0, 8.0), 0);
+  ASSERT_EQ(fm_sheet_apply_auto_filter(wb.handle, 0), 0) << fm_get_last_error_message();
+  EXPECT_EQ(stored(0, &has), 8.0);
+}
+
+// A loaded filter the entry rule refuses (an empty value beside date groups) still applies, and its top 10 column
+// keeps the filter_val it was read with.
+TEST(FormulonCApiAutoFilter, ApplyKeepsALoadedEntryRefusedFilterAsRead) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 0, "N"), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 1, "T"), 0);
+  const double numbers[] = {3.0, 9.0, 1.0, 7.0};
+  for (uint32_t i = 0; i < 4U; ++i) {
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, i + 1U, 0, numbers[i]), 0);
+    ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, i + 1U, 1, "t"), 0);
+  }
+  formulon::AutoFilter model;
+  model.range = formulon::MergeRange{0, 0, 4, 1};
+  formulon::FilterColumn top;
+  top.col_id = 0;
+  top.kind = formulon::FilterKind::kTop10;
+  top.top10.val = 2.0;
+  formulon::FilterColumn values;
+  values.col_id = 1;
+  values.kind = formulon::FilterKind::kValues;
+  values.values.values = {"t", ""};
+  values.values.date_groups.push_back(formulon::DateGroupItem{2024, 0, 0, 0, 0, 0, formulon::DateTimeGrouping::kYear});
+  model.columns = {top, values};
+  ASSERT_FALSE(formulon::validate_auto_filter_entry(model));
+  wb.handle->workbook().sheet(0).set_auto_filter(model);
+  ASSERT_EQ(fm_sheet_apply_auto_filter(wb.handle, 0), 0) << fm_get_last_error_message();
+  EXPECT_EQ(HiddenRows(wb.handle), (std::set<std::uint32_t>{1U, 3U}));
+  const formulon::AutoFilter* kept = wb.handle->workbook().sheet(0).auto_filter();
+  ASSERT_NE(kept, nullptr);
+  EXPECT_FALSE(kept->columns[0].top10.filter_val.has_value());
+  EXPECT_EQ(kept->columns[1].values.values, (std::vector<std::string>{"t", ""}));
+}
+
 // A top 10 amount read from a file is set back as stored, untruncated, even outside the entry bounds; another amount on
 // that column, or the same one under the other percent flag, meets the bounds.
 TEST(FormulonCApiAutoFilter, ReadTopAmountSetBackIsKeptAsStored) {

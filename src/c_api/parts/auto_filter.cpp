@@ -645,9 +645,25 @@ fm_status_t remove_body(fm_workbook_t* wb, const Target& target) {
 
 fm_status_t apply_body(fm_workbook_t* wb, const Target& target) {
   // Copied: the row edits must not read through storage the workbook owns.
-  const formulon::AutoFilter filter = *target.filter;
-  auto result = formulon::apply_auto_filter(wb->workbook(), target.sheet, filter);
-  return finish_status(result);
+  formulon::AutoFilter filter = *target.filter;
+  // A loaded filter the entry rule refuses is kept as read, so the store below cannot refuse after rows are hidden.
+  const bool record = static_cast<bool>(formulon::validate_auto_filter_entry(filter));
+  std::vector<std::optional<double>> top10_values;
+  auto result = formulon::apply_auto_filter(wb->workbook(), target.sheet, filter, {}, &top10_values);
+  if (!result || !record) {
+    return finish_status(result);
+  }
+  // Each applied top 10 column keeps the value it compared against, as Excel saves it.
+  bool changed = false;
+  for (std::size_t i = 0; i < filter.columns.size(); ++i) {
+    formulon::Top10Filter& top10 = filter.columns[i].top10;
+    if (filter.columns[i].kind == formulon::FilterKind::kTop10 && top10_values[i].has_value() &&
+        top10.filter_val != top10_values[i]) {
+      top10.filter_val = top10_values[i];
+      changed = true;
+    }
+  }
+  return changed ? store(wb, target, std::move(filter)) : 0;
 }
 
 fm_status_t clear_body(fm_workbook_t* wb, const Target& target) {

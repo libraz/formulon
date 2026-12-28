@@ -361,6 +361,47 @@ TEST(AutoFilterEval, Top10UsesNthElementAndKeepsCutoffTies) {
   EXPECT_EQ(visible.value(), (std::vector<bool>{true, true, false, false}));
 }
 
+// Each top 10 column reports the value it compared against; any other column, and one over no numbers, reports none.
+TEST(AutoFilterEval, Top10ReportsTheValueItComparedAgainst) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(0, 0, Value::text("header"));
+  std::uint32_t row = 1U;
+  for (const double value : {5.0, 5.0, 4.0, 1.0}) {
+    sheet.set_cell_value(row, 0, Value::number(value));
+    sheet.set_cell_text(row, 1, "t");
+    ++row;
+  }
+  AutoFilter filter;
+  filter.range = MergeRange{0, 0, 4, 2};
+  FilterColumn values;
+  values.col_id = 0U;
+  values.kind = FilterKind::kTop10;
+  values.top10.val = 2.0;
+  FilterColumn texts;
+  texts.col_id = 1U;
+  texts.kind = FilterKind::kTop10;
+  texts.top10.val = 2.0;
+  FilterColumn none;
+  none.col_id = 2U;
+  none.kind = FilterKind::kNone;
+  filter.columns = {values, texts, none};
+  const struct {
+    bool top;
+    bool percent;
+    double val;
+    double want;
+  } cases[] = {{true, false, 2.0, 5.0}, {false, false, 2.0, 4.0}, {true, true, 50.0, 5.0}, {false, false, 3.0, 5.0}};
+  for (const auto& c : cases) {
+    filter.columns[0].top10.top = c.top;
+    filter.columns[0].top10.percent = c.percent;
+    filter.columns[0].top10.val = c.val;
+    std::vector<std::optional<double>> top10_values;
+    ASSERT_TRUE(static_cast<bool>(evaluate_auto_filter(wb, sheet, filter, {}, &top10_values)));
+    EXPECT_EQ(top10_values, (std::vector<std::optional<double>>{c.want, std::nullopt, std::nullopt}));
+  }
+}
+
 TEST(AutoFilterEval, ApplyMergesRowsAndPreservesMetadata) {
   Workbook wb = Workbook::create();
   Sheet& sheet = wb.sheet(0);

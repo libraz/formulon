@@ -428,9 +428,9 @@ Expected<bool, Error> match_icon(const IconFilter& f, const Run& run, std::uint3
 
 // --- Column driver ----------------------------------------------------------
 
-/// ANDs one filter column's matches into `visible`.
+/// ANDs one filter column's matches into `visible`; a top 10 column leaves its threshold in `top10_value`.
 Expected<void, Error> apply_column(const FilterColumn& column, const Run& run, std::uint32_t col,
-                                   std::vector<bool>& visible) {
+                                   std::vector<bool>& visible, std::optional<double>& top10_value) {
   if (column.kind == FilterKind::kNone) {
     return {};
   }
@@ -456,6 +456,7 @@ Expected<void, Error> apply_column(const FilterColumn& column, const Run& run, s
   std::optional<double> threshold;
   if (column.kind == FilterKind::kTop10) {
     threshold = top10_threshold(column.top10, numbers);
+    top10_value = threshold;
   }
   std::optional<double> average;
   if (column.kind == FilterKind::kDynamic && !numbers.empty()) {
@@ -523,7 +524,8 @@ double today_serial(const eval::EvalContext& ctx, bool date1904) {
 }  // namespace
 
 Expected<std::vector<bool>, Error> evaluate_auto_filter(const Workbook& wb, const Sheet& sheet,
-                                                        const AutoFilter& filter, const AutoFilterEvalDeps& deps) {
+                                                        const AutoFilter& filter, const AutoFilterEvalDeps& deps,
+                                                        std::vector<std::optional<double>>* top10_values) {
   if (filter.is_opaque()) {
     return make_error(FormulonErrorCode::kAutoFilterInvalid, "AutoFilter is opaque");
   }
@@ -569,21 +571,27 @@ Expected<std::vector<bool>, Error> evaluate_auto_filter(const Workbook& wb, cons
   }
   Run run{wb, sheet, today, range.first_row + 1U, body_rows, cf_evaluator.has_value() ? &*cf_evaluator : nullptr};
   std::vector<bool> visible(body_rows, true);
-  for (const FilterColumn& column : filter.columns) {
-    if (auto applied = apply_column(column, run, range.first_col + column.col_id, visible); !applied) {
+  std::vector<std::optional<double>> thresholds(filter.columns.size());
+  for (std::size_t i = 0; i < filter.columns.size(); ++i) {
+    const FilterColumn& column = filter.columns[i];
+    if (auto applied = apply_column(column, run, range.first_col + column.col_id, visible, thresholds[i]); !applied) {
       return std::move(applied.error());
     }
+  }
+  if (top10_values != nullptr) {
+    *top10_values = std::move(thresholds);
   }
   return visible;
 }
 
 Expected<void, Error> apply_auto_filter(Workbook& wb, std::size_t sheet_index, const AutoFilter& filter,
-                                        const AutoFilterEvalDeps& deps) {
+                                        const AutoFilterEvalDeps& deps,
+                                        std::vector<std::optional<double>>* top10_values) {
   if (sheet_index >= wb.sheet_count()) {
     return sheet_index_out_of_range(sheet_index, wb.sheet_count());
   }
   Sheet& sheet = wb.sheet(sheet_index);
-  ASSIGN_OR_RETURN(auto visible, evaluate_auto_filter(wb, sheet, filter, deps));
+  ASSIGN_OR_RETURN(auto visible, evaluate_auto_filter(wb, sheet, filter, deps, top10_values));
   const std::uint32_t first = filter.range.first_row + 1U;
   SheetLayout& layout = sheet.mutable_layout();
   const bool default_hidden = sheet.format_defaults().zero_height;

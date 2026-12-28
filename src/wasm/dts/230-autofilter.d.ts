@@ -189,7 +189,9 @@ export interface AutoFilterColumnInput {
    *  `StatusCode.InvalidArgument`. The value the column stores now, set back unchanged, is kept as stored. */
   topValue?: number;
   /** The threshold Excel last stored for the top / bottom filter; omitted or `null` means none. Must be finite; NaN or
-   *  infinity fails with `StatusCode.InvalidArgument`. */
+   *  infinity fails with `StatusCode.InvalidArgument`. Applying the filter stores the value the column compared
+   *  against, as Excel does; a column over no numbers keeps the one it had, and so does every column of a filter read
+   *  from a file that the setters would refuse. */
   filterValue?: number | null;
   /** The kind of dynamic filter (above average, a date period and so on). */
   dynamicType?: DynamicFilterType;

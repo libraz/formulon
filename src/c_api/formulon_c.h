@@ -13105,7 +13105,9 @@ typedef struct {
    *  unchanged on the same column, top or bottom and percent flag, it is taken as stored, untruncated. */
   double top_val;
   /** The cell value Excel last stored as the top-10 threshold. The setters refuse a NaN or infinite value on
-   *  a top-10 column when `has_filter_val` is 1 with `FM_STATUS_INVALID_ARGUMENT` (2). */
+   *  a top-10 column when `has_filter_val` is 1 with `FM_STATUS_INVALID_ARGUMENT` (2). Applying the filter stores
+   *  the value the column compared against, as Excel does; a column over no numbers keeps the one it had, and so does
+   *  every column of a filter read from a file that the setters would refuse. */
   double filter_val;
   /** Which dynamic criterion the column filters on, such as above average or this month, an
    *  `fm_dynamic_filter_type_t`. */
@@ -13256,6 +13258,8 @@ FM_API fm_status_t fm_sheet_set_auto_filter(fm_workbook_t* wb, size_t sheet_inde
  *        to the negation of its match, as Excel's Reapply does; a matching
  *        row hidden by hand is shown again, and rows outside the body are
  *        untouched.
+ *
+ * A filter read from a file that the setters would refuse is applied as read, and its stored form is left untouched.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
