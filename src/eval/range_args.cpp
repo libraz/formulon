@@ -137,10 +137,12 @@ bool IsIntersectedReference(const parser::AstNode& node) {
 // or array need that distinction to keep rejecting `=IRR(5)`.
 // `out_value_array` — when non-null — reports `RangeResult::value_array`.
 // `out_grid` — when non-null — reports `RangeResult::grid`.
+// `out_declared` — when non-null — receives `RangeResult::declared_rows` / `declared_cols`.
 bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const FunctionRegistry& registry,
                             const EvalContext& ctx, std::vector<Value>* out_cells, ErrorCode* out_err_code,
                             std::uint32_t& out_rows, std::uint32_t& out_cols, bool* out_scalar = nullptr,
-                            bool* out_value_array = nullptr, bool* out_grid = nullptr) {
+                            bool* out_value_array = nullptr, bool* out_grid = nullptr,
+                            RangeResult* out_declared = nullptr) {
   if (out_scalar != nullptr) {
     *out_scalar = false;
   }
@@ -179,6 +181,10 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       *out_cells = std::move(read.cells);
       out_rows = read.rows;
       out_cols = read.cols;
+      if (out_declared != nullptr) {
+        out_declared->declared_rows = read.declared_rows;
+        out_declared->declared_cols = read.declared_cols;
+      }
       return true;
     }
     call_value_array = read.value_array;
@@ -387,6 +393,11 @@ bool read_reference_call(const parser::AstNode& call, Arena& arena, const Functi
   out->cols = one_area ? read.value().cols : 1U;
   out->from_scalar = false;
   out->multi_area = result.ref_form() != RefForm::kArea;
+  if (!out->multi_area) {
+    const RefArea& area = result.as_ref().areas[0];
+    out->declared_rows = area.row_last - area.row_first + 1U;
+    out->declared_cols = area.col_last - area.col_first + 1U;
+  }
   return true;
 }
 
@@ -558,8 +569,9 @@ Expected<RangeResult, ErrorCode> resolve_range_arg(const parser::AstNode& arg_no
   RangeResult result;
   ErrorCode err = ErrorCode::Value;
   const std::uint32_t mark = error_handle_mark();
-  const bool resolved = resolve_range_arg_into(arg_node, arena, registry, ctx, &result.cells, &err, result.rows,
-                                               result.cols, &result.from_scalar, &result.value_array, &result.grid);
+  const bool resolved =
+      resolve_range_arg_into(arg_node, arena, registry, ctx, &result.cells, &err, result.rows, result.cols,
+                             &result.from_scalar, &result.value_array, &result.grid, &result);
   // A cell error read here enters the formula at the argument, as one read through `eval_node` does.
   if (error_handle_mark() > mark) {
     note_argument_read(mark, &arg_node, resolved ? result.cells.size() : 0U);

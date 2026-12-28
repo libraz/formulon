@@ -77,9 +77,10 @@ enum class LookupAxis : std::uint8_t { Column, Row };
 // a reference, an array nor a reference-shaped call) sets `*out_lone`: it is
 // read as a number, so non-numeric text is `#VALUE!`, and the caller answers
 // `#N/A` without scanning. An error from the node evaluation propagates.
+// `*out_declared` receives the declared size of a returned reference.
 bool resolve_table_array(const parser::AstNode& arg_node, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, std::vector<Value>* out_cells, ErrorCode* out_err_code,
-                         std::uint32_t* out_rows, std::uint32_t* out_cols, bool* out_lone) {
+                         std::uint32_t* out_rows, std::uint32_t* out_cols, bool* out_lone, RangeResult* out_declared) {
   const bool value_shaped = arg_node.kind() != parser::NodeKind::Ref &&
                             arg_node.kind() != parser::NodeKind::StructuredRef &&
                             arg_node.kind() != parser::NodeKind::IntersectOp && !is_range_shaped_ast(arg_node);
@@ -89,6 +90,8 @@ bool resolve_table_array(const parser::AstNode& arg_node, Arena& arena, const Fu
     auto& rr = resolved.value();
     *out_rows = rr.rows;
     *out_cols = rr.cols;
+    out_declared->declared_rows = rr.declared_rows;
+    out_declared->declared_cols = rr.declared_cols;
     *out_cells = std::move(rr.cells);
     if (value_shaped && *out_rows == 1U && *out_cols == 1U && !out_cells->empty()) {
       const Value& only = out_cells->front();
@@ -289,6 +292,7 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
   const auto by_reference = resolve_reference_table(call.as_call_arg(1), ctx, &table);
   bool table_ok = false;
   bool lone_table = false;
+  RangeResult returned;
   if (!by_reference) {
     range_err = by_reference.error();
   } else if (by_reference.value()) {
@@ -296,8 +300,8 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
     cols = table.declared.cols();
     table_ok = true;
   } else {
-    table_ok =
-        resolve_table_array(call.as_call_arg(1), arena, registry, ctx, &cells, &range_err, &rows, &cols, &lone_table);
+    table_ok = resolve_table_array(call.as_call_arg(1), arena, registry, ctx, &cells, &range_err, &rows, &cols,
+                                   &lone_table, &returned);
   }
   if (!table_ok) {
     return fail_lookup(lookup, arena, Value::error(range_err));
@@ -415,10 +419,9 @@ Value eval_table_lookup_lazy(const parser::AstNode& call, Arena& arena, const Fu
   };
 
   // The declared length of the scanned line, for the approximate search over a whole-axis table.
-  const std::size_t declared_line =
-      read_by_reference
-          ? static_cast<std::size_t>(axis == LookupAxis::Column ? table.declared.rows() : table.declared.cols())
-          : 0U;
+  const std::uint32_t declared_rows = read_by_reference ? table.declared.rows() : returned.declared_rows;
+  const std::uint32_t declared_cols = read_by_reference ? table.declared.cols() : returned.declared_cols;
+  const std::size_t declared_line = axis == LookupAxis::Column ? declared_rows : declared_cols;
   const auto scan_as = [&](const Value& query, bool approx) {
     return lookup_scan(*scan_cells, scan_rows, scan_cols, axis, query, approx, ctx.excel_profile(), false,
                        declared_line);
@@ -534,7 +537,9 @@ Value eval_match_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   const std::uint32_t rows = resolved.value().rows;
   const std::uint32_t cols = resolved.value().cols;
   std::vector<Value> cells = std::move(resolved.value().cells);
-  if (rows != 1U && cols != 1U) {
+  const std::uint32_t returned_rows = resolved.value().declared_rows;
+  const std::uint32_t returned_cols = resolved.value().declared_cols;
+  if ((rows != 1U && cols != 1U) || (returned_rows > 1U && returned_cols > 1U)) {
     // 2-D array to MATCH is not supported and Excel reports #N/A.
     return fail_lookup(lookup, arena, Value::error(ErrorCode::NA));
   }
@@ -567,7 +572,7 @@ Value eval_match_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   // A one-dimensional reference is searched over its declared length.
   const std::size_t declared = by_reference && by_reference.value()
                                    ? static_cast<std::size_t>(table.declared.rows()) * table.declared.cols()
-                                   : 0U;
+                                   : static_cast<std::size_t>(returned_rows) * returned_cols;
   // An array match_type broadcasts with the lookup value.
   if (mt_val.is_array()) {
     note_element_lift();

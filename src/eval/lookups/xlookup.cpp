@@ -5,6 +5,7 @@
 
 #include "eval/lookups/xlookup.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -687,8 +688,8 @@ Value eval_xmatch_lazy(const parser::AstNode& call, Arena& arena, const Function
   }
 
   ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(call.as_call_arg(1), arena, registry, ctx), Value::error);
-  const std::uint32_t rows = resolved.rows;
-  const std::uint32_t cols = resolved.cols;
+  const std::uint32_t rows = std::max(resolved.rows, resolved.declared_rows);
+  const std::uint32_t cols = std::max(resolved.cols, resolved.declared_cols);
   std::vector<Value> cells = std::move(resolved.cells);
   if (!dynamic_array::is_declared_vector(call.as_call_arg(1), ctx, rows, cols)) {
     return Value::error(ErrorCode::Value);

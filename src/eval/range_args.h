@@ -79,6 +79,9 @@ struct RangeResult {
   bool multi_area = false;   // read from a union: the areas' cells in order, `rows` x 1
   bool value_array = false;  // the generic fallback read an array that no reference produced
   bool grid = false;         // a call gave a grid of references, read as its elements
+  // Declared size of the one area a call or a name returned, however little of it was walked; 0 for anything else.
+  std::uint32_t declared_rows = 0;
+  std::uint32_t declared_cols = 0;
 };
 
 /// Expands a resolved rectangle and reports its dimensions. Callers perform

@@ -578,6 +578,11 @@ TEST(BuiltinsLookup, ApproximateSearchBisectsAWholeAxisOverItsDeclaredLength) {
   EXPECT_EQ(number("=VLOOKUP(35797,Grid,11,TRUE)"), 147.0);
   EXPECT_EQ(number("=LOOKUP(35797,Keys,Out)"), 147.0);
   EXPECT_EQ(number("=MATCH(35797,Few,1)"), 15.0);
+  // A reference a call returns is searched over its declared length too.
+  EXPECT_EQ(number("=MATCH(35797,INDIRECT(\"C:C\"),1)"), 147.0);
+  EXPECT_EQ(number("=MATCH(35797,OFFSET(C:C,0,0),1)"), 147.0);
+  EXPECT_EQ(number("=VLOOKUP(35797,INDIRECT(\"C:M\"),11,TRUE)"), 147.0);
+  EXPECT_EQ(number("=MATCH(35797,INDIRECT(\"C1:C147\"),1)"), 15.0);
   // A LET name hides the defined name it spells.
   EXPECT_EQ(number("=LET(Keys,{1;2;3},MATCH(2,Keys,1))"), 2.0);
 }
