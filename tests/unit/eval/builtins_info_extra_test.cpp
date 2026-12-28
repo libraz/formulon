@@ -157,7 +157,7 @@ TEST(BuiltinsInfoExtra, MemoryKeysAreNA) {
   }
 }
 
-TEST(BuiltinsInfoExtra, OriginIsTheScrollOriginOfTheActiveSheet) {
+TEST(BuiltinsInfoExtra, OriginIsTheScrollOriginOfTheSheetOfTheFormula) {
   EXPECT_EQ(EvalSource("=INFO(\"origin\")").debug_to_string(), Value::text("$A:$A$1").debug_to_string());
   Workbook wb = Workbook::create();
   wb.add_sheet("Sheet2");
@@ -168,8 +168,16 @@ TEST(BuiltinsInfoExtra, OriginIsTheScrollOriginOfTheActiveSheet) {
   };
   ASSERT_TRUE(origin().is_text());
   EXPECT_EQ(origin().as_text(), "$A:$A$1");
-  wb.sheet(1).mutable_view().top_left_cell = "C5";
+  // Another sheet's scrolled view does not count, active or not.
+  wb.sheet(1).mutable_view().top_left_cell = "E7";
   wb.set_active_sheet(1U);
+  ASSERT_TRUE(origin().is_text());
+  EXPECT_EQ(origin().as_text(), "$A:$A$1");
+  // Neither does the lower-right pane of a frozen view.
+  wb.sheet(0).mutable_view().pane_top_left_cell = "D8";
+  ASSERT_TRUE(origin().is_text());
+  EXPECT_EQ(origin().as_text(), "$A:$A$1");
+  wb.sheet(0).mutable_view().top_left_cell = "C5";
   ASSERT_TRUE(origin().is_text());
   EXPECT_EQ(origin().as_text(), "$A:$C$5");
 }

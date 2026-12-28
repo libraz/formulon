@@ -353,8 +353,8 @@ struct RecalcWords {
   std::string_view manual;
 };
 
-// Indexed by `ExcelLocale`. Mac Excel 365 words per UI locale; only the ja-JP and en-US automatic words are captured.
-// The zh-CN manual word ends in a space.
+// Indexed by `ExcelLocale`. Mac Excel 365 words per UI locale; only the ja-JP words and the en-US automatic
+// word are captured. The zh-CN manual word ends in a space.
 constexpr std::array<RecalcWords, 14> kRecalcWords{{
     {"自動", "手動"},
     {"Automatic", "Manual"},
@@ -373,12 +373,11 @@ constexpr std::array<RecalcWords, 14> kRecalcWords{{
 }};
 static_assert(kRecalcWords.size() == static_cast<std::size_t>(ExcelLocale::kNlNL) + 1U);
 
-// INFO("origin"): `$A:` and the absolute address of the scroll origin of the active sheet's view.
-std::string window_origin(const Workbook* workbook) {
+// INFO("origin"): `$A:` and the absolute address of the scroll origin of `sheet`, the one holding the formula.
+std::string window_origin(const Sheet* sheet) {
   parser::Reference origin{};
-  if (workbook != nullptr) {
-    const refs_internal::A1Parse stored =
-        refs_internal::parse_a1_ref(workbook->sheet(workbook->active_sheet()).view().top_left_cell);
+  if (sheet != nullptr) {
+    const refs_internal::A1Parse stored = refs_internal::parse_a1_ref(sheet->view().top_left_cell);
     if (stored.valid) {
       origin.row = stored.row;
       origin.col = stored.col;
@@ -390,8 +389,8 @@ std::string window_origin(const Workbook* workbook) {
 }
 
 // INFO of one `type_text`; `directory` is Excel's current directory when the location of `workbook` gives it.
-Value info_of(const Value& type_text, const Workbook* workbook, const std::optional<std::string>& directory,
-              Arena& arena) {
+Value info_of(const Value& type_text, const Workbook* workbook, const Sheet* sheet,
+              const std::optional<std::string>& directory, Arena& arena) {
   if (type_text.is_error()) {
     return type_text;
   }
@@ -414,7 +413,7 @@ Value info_of(const Value& type_text, const Workbook* workbook, const std::optio
     return Value::number(1.0);
   }
   if (strings::case_insensitive_eq(key, "origin")) {
-    return Value::text(arena.intern(window_origin(workbook)));
+    return Value::text(arena.intern(window_origin(sheet)));
   }
   if (strings::case_insensitive_eq(key, "osversion")) {
     return Value::text("Formulon");
@@ -450,9 +449,10 @@ Value eval_info_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   const Value arg = eval_node(call.as_call_arg(0), arena, registry, ctx);
   if (arg.is_array()) {
     return map_array_with(
-        *arg.as_array(), [&](const Value& v) { return info_of(v, workbook, directory, arena); }, arena);
+        *arg.as_array(), [&](const Value& v) { return info_of(v, workbook, ctx.current_sheet(), directory, arena); },
+        arena);
   }
-  return info_of(arg, workbook, directory, arena);
+  return info_of(arg, workbook, ctx.current_sheet(), directory, arena);
 }
 
 Value eval_n_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {

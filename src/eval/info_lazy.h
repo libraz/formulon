@@ -53,7 +53,7 @@ Value eval_formulatext_lazy(const parser::AstNode& call, Arena& arena, const Fun
 /// when the book's location gives it, else "/"; and "recalc": the profile
 /// locale's word for manual calculation when the book is in it, else its word
 /// for automatic ("Automatic" in en-US). "numfile" is 1. "origin" is
-/// "$A:" and the absolute address of the active sheet's scroll origin
+/// "$A:" and the absolute address of the formula's sheet's scroll origin
 /// ("$A:$A$1" when it is not scrolled). "memavail", "memused" and "totmem"
 /// are `#N/A`. Any other `type_text`, a number included, is `#VALUE!`; an
 /// array argument is answered element by element.
