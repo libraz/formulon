@@ -54,9 +54,11 @@ struct ColorSpec {
 inline constexpr double kTintScale = 32767.0;
 
 /// A spreadsheet colour's tint as Excel holds it: truncated toward zero to a
-/// multiple of 1/32767. Chart and shape colours keep their own precision.
+/// multiple of 1/32767. A tint too large to scale is kept as read. Chart and
+/// shape colours keep their own precision.
 inline double quantize_tint(double tint) {
-  return std::trunc(tint * kTintScale) / kTintScale;
+  const double scaled = std::trunc(tint * kTintScale);
+  return std::isfinite(scaled) ? scaled / kTintScale : tint;
 }
 
 /// One `<font>` entry inside `<fonts>`.

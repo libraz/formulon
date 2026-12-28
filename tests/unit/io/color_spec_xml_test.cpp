@@ -42,6 +42,13 @@ TEST(ColorSpecXml, ThemeTintLoadsQuantisedAndSavesExcelText) {
             " theme=\"4\" tint=\"0.39997558519241921\"");
 }
 
+TEST(ColorSpecXml, TintTooLargeToScaleIsKeptAsRead) {
+  const ColorSpec spec = Read("<color theme=\"4\" tint=\"1e308\"/>");
+  EXPECT_EQ(spec.tint, 1e308);
+  EXPECT_EQ(Write(spec), " theme=\"4\" tint=\"1E+308\"");
+  EXPECT_EQ(Read("<color theme=\"4\" tint=\"-1e308\"/>").tint, -1e308);
+}
+
 TEST(ColorSpecXml, TintBelowOneStepLoadsAsNoTint) {
   const ColorSpec spec = Read("<color theme=\"4\" tint=\"0.00003\"/>");
   EXPECT_EQ(spec.tint, 0.0);
