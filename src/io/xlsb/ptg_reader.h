@@ -184,7 +184,8 @@ using SxNameOperandHook = std::function<Expected<parser::AstNode*, Error>(std::u
 /// An attr applies to the token after it (control attrs and memory tokens
 /// in between are transparent). Before an operand token, spaces (type 0),
 /// line feeds (type 1), or line feeds then spaces precede that operand's
-/// text; before an operator token, the operator. Before a `PtgParen` or a
+/// text; before an operator token, the operator; before a `PtgUminus` or
+/// `PtgUplus`, spaces (type 0) or line feeds (type 1) precede the sign. Before a `PtgParen` or a
 /// call token, spaces (type 4), line feeds (type 5), or line feeds then
 /// spaces precede the `)`, and on a `PtgParen` spaces before an open
 /// parenthesis (type 2), written first, precede its `(`. Any other

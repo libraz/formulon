@@ -836,6 +836,9 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
       case PtgKind::RefErr3d:
       case PtgKind::AreaErr:
       case PtgKind::AreaErr3d:
+      // Excel writes the run before a unary sign after its operand, ahead of the sign token.
+      case PtgKind::Uplus:
+      case PtgKind::Uminus:
         break;
       case PtgKind::Add:
       case PtgKind::Sub:

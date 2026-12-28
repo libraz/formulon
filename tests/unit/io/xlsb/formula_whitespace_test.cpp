@@ -320,6 +320,25 @@ TEST(XlsbFormulaWhitespace, SpacedMinusStaysAnOperator) {
   EXPECT_EQ(Encode(" -5"), (std::vector<std::uint8_t>{0x19, 0x40, 0x00, 0x01, 0x1F, 0, 0, 0, 0, 0, 0, 0x14, 0xC0}));
 }
 
+std::string Decode(const std::vector<std::uint8_t>& rgce);
+
+// Mac Excel 16.118 stores `=1+ -A1` as Int(1) Ref(A1) AttrSpace(spaces, 1) Uminus Add: the run before a sign that
+// does not fold follows the operand, ahead of the sign token. Encoding writes it there and decoding reads it back.
+TEST(XlsbFormulaWhitespace, SpaceBeforeAnUnfoldedSignPrecedesTheSignToken) {
+  const std::vector<std::uint8_t> minus = Encode("1+ -A1");
+  ASSERT_EQ(minus.size(), 16U);
+  EXPECT_EQ(std::vector<std::uint8_t>(minus.begin() + 10, minus.end()),
+            (std::vector<std::uint8_t>{0x19, 0x40, 0x00, 0x01, 0x13, 0x03}));
+  EXPECT_EQ(Decode(minus), "1+ -A1");
+  const std::vector<std::uint8_t> plus = Encode("1+ +A1");
+  ASSERT_EQ(plus.size(), 16U);
+  EXPECT_EQ(std::vector<std::uint8_t>(plus.begin() + 10, plus.end()),
+            (std::vector<std::uint8_t>{0x19, 0x40, 0x00, 0x01, 0x12, 0x03}));
+  EXPECT_EQ(Decode(plus), "1+ +A1");
+  EXPECT_EQ(Decode({0x1E, 0x05, 0x00, 0x19, 0x40, 0x00, 0x01, 0x13}), " -5");
+  EXPECT_EQ(Decode({0x1E, 0x05, 0x00, 0x19, 0x40, 0x01, 0x01, 0x13}), "\n-5");
+}
+
 std::string Decode(const std::vector<std::uint8_t>& rgce) {
   Arena arena;
   parser::FormulaWhitespace whitespace;
@@ -336,8 +355,6 @@ TEST(XlsbFormulaWhitespace, SkipsUnknownPlacements) {
   // spaces then line feeds before one token.
   EXPECT_EQ(Decode({0x19, 0x40, 0x02, 0x01, 0x1E, 0x01, 0x00, 0x15}), "(1)");
   EXPECT_EQ(Decode({0x19, 0x40, 0x00, 0x01, 0x19, 0x40, 0x01, 0x01, 0x1E, 0x01, 0x00}), "1");
-  // Spaces before an operand ahead of a unary minus token.
-  EXPECT_EQ(Decode({0x1E, 0x05, 0x00, 0x19, 0x40, 0x00, 0x01, 0x13}), "-5");
   // A control attr between the space and its token is transparent.
   EXPECT_EQ(Decode({0x1E, 0x01, 0x00, 0x19, 0x40, 0x04, 0x02, 0x19, 0x08, 0x03, 0x00, 0x42, 0x01, 0x04, 0x00}),
             "SUM(1  )");

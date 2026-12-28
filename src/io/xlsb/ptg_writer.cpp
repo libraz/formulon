@@ -391,10 +391,13 @@ Expected<void, Error> Encoder::emit_unary(const parser::AstNode& node, Slot slot
   }
   RETURN_IF_ERROR(emit_operand(operand, slot));
   switch (node.as_unary_op()) {
+    // The run before a sign follows its operand, ahead of the sign token, as Excel stores `=1+ -A1`.
     case parser::UnaryOp::Plus:
+      emit_space(node, parser::WhitespaceSlot::kBeforeText);
       emit_u8(out_, kPtgUplus);  // PtgUplus
       break;
     case parser::UnaryOp::Minus:
+      emit_space(node, parser::WhitespaceSlot::kBeforeText);
       emit_u8(out_, kPtgUminus);  // PtgUminus
       break;
     case parser::UnaryOp::Percent:
