@@ -137,6 +137,16 @@ using CalculatedCheck = EditResult (*)(void* ctx, const formulon::Workbook& book
 using CalculatedEdit = EditResult (*)(void* ctx, formulon::pivot::PivotCache& cache, const CalculatedTables& tables,
                                       formulon::pivot::PivotFormulaHost& host);
 
+// Reports a refused calculated edit; a malformed `entered` formula reports as the parser's failure.
+fm_status_t calculated_edit_failed(const EntryHost& host, const char* entered, const formulon::Error& error) {
+  if (entered != nullptr && host.entry_refused()) {
+    if (fm_status_t rc = entered_formula_syntax(entered); rc != 0) {
+      return rc;
+    }
+  }
+  return set_last_error(error);
+}
+
 // Runs one calculated-field / -item model edit on cache `cache_id` and every
 // table drawing from it, formulas compiled and names collated under the
 // workbook's profile. The edit changes the cache, so the tables are left
@@ -158,12 +168,7 @@ fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_i
   EntryHost host;
   const EditResult done = check(ctx, wb->workbook(), host);
   if (!done) {
-    if (entered != nullptr && host.entry_refused()) {
-      if (fm_status_t rc = entered_formula_syntax(entered); rc != 0) {
-        return rc;
-      }
-    }
-    return set_last_error(done.error());
+    return calculated_edit_failed(host, entered, done.error());
   }
   return 0;
 }
@@ -179,12 +184,7 @@ fm_status_t apply_calculated_edit(fm_workbook_t* wb, std::uint32_t cache_id, con
   EntryHost host;
   const EditResult done = edit(ctx, *cache, cache_tables(wb->workbook(), cache_id), host);
   if (!done) {
-    if (entered != nullptr && host.entry_refused()) {
-      if (fm_status_t rc = entered_formula_syntax(entered); rc != 0) {
-        return rc;
-      }
-    }
-    return set_last_error(done.error());
+    return calculated_edit_failed(host, entered, done.error());
   }
   invalidate_pivot_results_for_cache(wb->workbook(), cache_id);
   return 0;
