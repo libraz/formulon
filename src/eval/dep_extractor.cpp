@@ -30,6 +30,7 @@
 #include "eval/tree_walker_lazy_table.h"
 #include "eval/volatile_tracker.h"
 #include "parser/ast.h"
+#include "parser/formula_prefix.h"
 #include "parser/reference.h"
 #include "sheet.h"
 #include "sheet_name.h"
@@ -140,7 +141,7 @@ struct WalkState {
 
 const WalkState::LexicalBinding* lookup_lexical(std::string_view name, const WalkState& state) {
   for (const WalkState::EnvFrame* frame = state.env; frame != nullptr; frame = frame->parent) {
-    if (strings::case_insensitive_eq(frame->binding.name, name)) {
+    if (parser::same_param_name(frame->binding.name, name)) {
       return &frame->binding;
     }
   }

@@ -147,6 +147,7 @@ TEST_F(StructuralEditShape, NamedObjectsAreThoseTheTextItselfNames) {
   EXPECT_EQ(named("LET(a,base,a+1)"), "base;");
   // A binding shadows a defined name of its spelling from the next binding on, calls included.
   EXPECT_EQ(named("LET(base,base,base+1)"), "base;");
+  EXPECT_EQ(named("LET(\xEF\xBD\x82\xEF\xBD\x81\xEF\xBD\x93\xEF\xBD\x85,1,base+1)"), "");
   EXPECT_EQ(named("LET(twice,LAMBDA(outer,outer),twice(1))+outer"), "outer;");
   EXPECT_EQ(named("missing+Sheet2!C2"), "");
 }

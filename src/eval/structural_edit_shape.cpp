@@ -13,10 +13,10 @@
 #include "eval/defined_name_resolve.h"
 #include "merge_range.h"
 #include "parser/ast.h"
+#include "parser/formula_prefix.h"
 #include "parser/reference.h"
 #include "sheet_name.h"
 #include "table.h"
-#include "utils/strings.h"
 #include "workbook.h"
 
 namespace formulon::eval {
@@ -150,7 +150,7 @@ struct ObjectWalk {
 
   bool is_bound(std::string_view name) const {
     return std::any_of(bound.begin(), bound.end(),
-                       [name](std::string_view b) { return strings::case_insensitive_eq(b, name); });
+                       [name](std::string_view b) { return parser::same_param_name(b, name); });
   }
 };
 

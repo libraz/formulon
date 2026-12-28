@@ -2,8 +2,8 @@
 // `NameEnv` is the evaluator's lexical-scope stack for LET bindings (and,
 // eventually, LAMBDA parameters). It is a singly-linked list of
 // `(name, value, prev)` frames allocated in the caller's `Arena`, read-only
-// once built, and lookup is case-insensitive over ASCII letters to match
-// Excel's name-matching rules.
+// once built, and lookup matches names as the parser does
+// (`parser::same_param_name`).
 //
 // The intentional design properties:
 //   * Immutable frames: extending the environment produces a new head frame
@@ -31,8 +31,8 @@
 
 #include "eval/tail_array.h"
 #include "parser/ast.h"
+#include "parser/formula_prefix.h"
 #include "utils/arena.h"
-#include "utils/strings.h"
 #include "value.h"
 
 namespace formulon {
@@ -91,13 +91,12 @@ class NameEnv {
   };
 
   /// Returns the binding for `name`, or `nullptr` when the name is not in
-  /// scope. Case-insensitive over ASCII letters; non-ASCII bytes compare
-  /// verbatim. Walks frames from head to tail so a freshly extended binding
+  /// scope, compared by `parser::same_param_name`. Walks frames from head to tail so a freshly extended binding
   /// shadows earlier ones with the same name. The bound value is read only
   /// through `read_shaped` / `binding_value`.
   const Binding* lookup(std::string_view name) const noexcept {
     for (const Binding* b = head_; b != nullptr; b = b->prev) {
-      if (strings::case_insensitive_eq(b->name, name)) {
+      if (parser::same_param_name(b->name, name)) {
         return b;
       }
     }
@@ -109,7 +108,7 @@ class NameEnv {
   /// inline. Walks frames head-to-tail so a freshly extended binding shadows earlier ones.
   const parser::AstNode* lookup_ast(std::string_view name) const noexcept {
     for (const Binding* b = head_; b != nullptr; b = b->prev) {
-      if (strings::case_insensitive_eq(b->name, name)) {
+      if (parser::same_param_name(b->name, name)) {
         return b->expr;
       }
     }
@@ -122,7 +121,7 @@ class NameEnv {
   /// this query to distinguish the two.
   bool lookup_omitted(std::string_view name) const noexcept {
     for (const Binding* b = head_; b != nullptr; b = b->prev) {
-      if (strings::case_insensitive_eq(b->name, name)) {
+      if (parser::same_param_name(b->name, name)) {
         return b->is_omitted;
       }
     }

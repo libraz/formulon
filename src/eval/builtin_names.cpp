@@ -481,7 +481,7 @@ namespace {
 bool refused_command_callee(std::string_view callee, const std::vector<std::string_view>& bound) {
   const std::string name = parser::strip_storage_prefixes(callee);
   for (const std::string_view b : bound) {
-    if (strings::case_insensitive_eq(b, name)) {
+    if (parser::same_param_name(b, name)) {
       return false;
     }
   }

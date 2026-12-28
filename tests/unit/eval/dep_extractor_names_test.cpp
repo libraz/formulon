@@ -433,5 +433,21 @@ TEST(DepExtractor, BuiltinTakenAsValueCarriesItsCallFlags) {
   }
 }
 
+// A bound reference is read where the name is used, in any width or case of its spelling, and hides a defined name.
+TEST(DepExtractor, BoundNameMatchesAcrossWidthAndUnicodeCase) {
+  Workbook wb = Workbook::create();
+  std::vector<DefinedName> names;
+  names.push_back(DefinedName{"x", "=C3", -1, false, ""});
+  wb.set_defined_names(std::move(names));
+  for (const char* formula : {"LET(\xEF\xBD\x98,A1,x+1)", "LET(x,A1,\xEF\xBD\x98+1)", "LAMBDA(\xEF\xBD\x98,x+1)(A1)"}) {
+    Arena arena;
+    const parser::AstNode* root = ParseFormula(formula, arena);
+    ASSERT_NE(root, nullptr) << formula;
+    const ExtractedDeps deps = extract_deps(*root, CellNodeId{0U, 5U, 5U}, wb);
+    EXPECT_EQ(deps.cell_deps, (std::vector<CellNodeId>{CellNodeId{0U, 0U, 0U}})) << formula;
+    EXPECT_TRUE(deps.names.empty()) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace formulon::eval

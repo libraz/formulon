@@ -505,6 +505,20 @@ TEST(CallBinding, DispatchAndSpellingAgreeOnWhatIsABuiltIn) {
   }
 }
 
+// A use binds in any case, width or kana spelling of the name; a file can hold them mixed.
+TEST(EvalLet, NamesMatchAcrossWidthAndUnicodeCase) {
+  for (const char* formula : {"=LET(\xEF\xBD\x98,7,x)", "=LET(x,7,\xEF\xBD\x98)", "=LET(\xC3\xA4,7,\xC3\x84)",
+                              "=LAMBDA(\xC3\xA4,\xC3\x84)(7)", "=LET(\xEF\xBD\x86,LAMBDA(a,a+2),f(5))",
+                              "=SUM(MAP({3,4},LAMBDA(\xEF\xBD\x98,x)))", "=LET(x,1,\xEF\xBD\x98,7,x)"}) {
+    const Value v = EvalSource(formula);
+    ASSERT_TRUE(v.is_number()) << formula << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 7.0) << formula;
+  }
+  const Value omitted = EvalSource("=LAMBDA(a,[\xEF\xBD\x98],ISOMITTED(x))(1)");
+  ASSERT_TRUE(omitted.is_boolean());
+  EXPECT_TRUE(omitted.as_boolean());
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
