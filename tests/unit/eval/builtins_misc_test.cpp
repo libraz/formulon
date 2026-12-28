@@ -896,6 +896,14 @@ TEST(BuiltinsMiscRandArray, OmittedMaxIsOneBelowMin) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+TEST(BuiltinsSequence, AnElementPastTheDoubleRangeIsNum) {
+  const Value v = EvalSource("=SEQUENCE(3,1,0,9.5E307)");
+  ASSERT_TRUE(v.is_array() && v.as_array_rows() == 3U && v.as_array_cols() == 1U) << v.debug_to_string();
+  EXPECT_EQ(v.as_array_cells()[1].as_number(), 9.5e307);
+  ASSERT_TRUE(v.as_array_cells()[2].is_error()) << v.debug_to_string();
+  EXPECT_EQ(v.as_array_cells()[2].as_error(), ErrorCode::Num);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

@@ -42,6 +42,7 @@ namespace {
 
 using builtins_detail::read_optional_bool;
 using builtins_detail::read_optional_number;
+using builtins_detail::to_finite_value;
 
 struct GridShape {
   std::uint32_t rows;
@@ -84,7 +85,8 @@ Expected<GridShape, ErrorCode> validate_grid_shape(double rows_d, double cols_d)
 ///     then either being 0 the empty-array `#CALC!`; either exceeding `Sheet::kMaxRows` /
 ///     `Sheet::kMaxCols`, or `rows*cols` exceeding `kMaxDynamicArrayCells`,
 ///     surfaces `#NUM!`.
-///   * `start` / `step` are passed through unchanged (any finite double).
+///   * `start` / `step` are passed through unchanged (any finite double); an
+///     element past the double range is `#NUM!`, as the sum in a cell is.
 ///
 /// Allocation contract: both the `ArrayValue` header and its row-major
 /// `cells` buffer are arena-allocated, matching the `Value::Text` lifetime
@@ -102,7 +104,7 @@ Value Sequence(const Value* args, std::uint32_t arity, Arena& arena) {
   return build_array_value(rows, cols, arena, [&](Value* buffer) {
     const std::size_t n = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
     for (std::size_t i = 0; i < n; ++i) {
-      buffer[i] = Value::number(start + static_cast<double>(i) * step);
+      buffer[i] = to_finite_value(start + static_cast<double>(i) * step);
     }
   });
 }
