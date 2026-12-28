@@ -797,6 +797,18 @@ TEST(WholeAxisArgumentShape, LookupsAndPairsReadReturnedColumnsAsWritten) {
   EXPECT_EQ(refused.as_error(), ErrorCode::Value);
 }
 
+// An array of positions picks from the whole declared column, past its filled cells as well.
+TEST(WholeAxisArgumentShape, IndexPicksPastTheFilledCellsOfAReturnedColumn) {
+  for (const char* formula :
+       {"=SUM(INDEX(A:A,{1;10}))", "=SUM(INDEX(INDIRECT(\"A:A\"),{1;10}))", "=SUM(INDEX(OFFSET(A:A,0,0),{1;10},1))",
+        "=SUM(INDEX(INDIRECT(\"A:B\"),{1;1048576},{1,1}))/2"}) {
+    ExpectNumber(UnevenValue(formula), 1.0, formula);
+  }
+  const Value outside = UnevenValue("=SUM(INDEX(INDEX(INDIRECT(\"A:A\"),{1;1048577}),2))");
+  ASSERT_TRUE(outside.is_error()) << outside.debug_to_string();
+  EXPECT_EQ(outside.as_error(), ErrorCode::Ref);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

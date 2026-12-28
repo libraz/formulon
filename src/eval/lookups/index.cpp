@@ -140,14 +140,22 @@ class IndexSource {
  public:
   IndexSource(std::vector<Value> cells, std::uint32_t rows, std::uint32_t cols)
       : cells_(std::move(cells)), rows_(rows), cols_(cols), stored_rows_(rows), stored_cols_(cols) {}
+  // The filled head of a whole column or row `rows` by `cols` large; every cell past it is blank.
+  IndexSource(RefCells head, std::uint32_t rows, std::uint32_t cols)
+      : cells_(std::move(head.cells)),
+        rows_(rows),
+        cols_(cols),
+        stored_rows_(head.rows),
+        stored_cols_(head.cols),
+        loaded_(true) {}
   explicit IndexSource(const ReferenceTable& table)
       : table_(&table), rows_(table.declared.rows()), cols_(table.declared.cols()) {}
 
   std::uint32_t rows() const noexcept { return rows_; }
   std::uint32_t cols() const noexcept { return cols_; }
   // The part of the rectangle that can hold values.
-  std::uint32_t span_rows() const noexcept { return table_ != nullptr ? table_->walked.rows() : rows_; }
-  std::uint32_t span_cols() const noexcept { return table_ != nullptr ? table_->walked.cols() : cols_; }
+  std::uint32_t span_rows() const noexcept { return table_ != nullptr ? table_->walked.rows() : stored_rows_; }
+  std::uint32_t span_cols() const noexcept { return table_ != nullptr ? table_->walked.cols() : stored_cols_; }
 
   // Reads the whole walked rectangle, for selections that may touch any of it.
   bool load(Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, ErrorCode* out_err) {
@@ -170,7 +178,7 @@ class IndexSource {
 
   // The cell at (`row`, `col`) of a materialised or loaded source.
   Value at(std::uint32_t row, std::uint32_t col) const {
-    if (table_ != nullptr && (row >= stored_rows_ || col >= stored_cols_)) {
+    if (loaded_ && row < rows_ && col < cols_ && (row >= stored_rows_ || col >= stored_cols_)) {
       return Value::blank(BlankGridProjection::kReferenceGridZero);
     }
     const std::size_t flat = (static_cast<std::size_t>(row) * stored_cols_) + col;
@@ -697,7 +705,7 @@ bool load_for_array_selector(const Value& source_ref, bool picks_reference, Aren
       out->error = cells.error();
       return false;
     }
-    out->source.emplace(std::move(cells.value().cells), cells.value().rows, cells.value().cols);
+    out->source.emplace(std::move(cells.value()), area_rows(source_ref), area_cols(source_ref));
   } else {
     const auto walked = walk_reference_table(&out->table, ctx);
     if (!walked) {
