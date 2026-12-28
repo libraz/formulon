@@ -205,12 +205,12 @@ TEST(FormulonCApi, SaveKeepsTheInMemoryXfNumbering) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_xf_t unused{};
   unused.num_fmt_id = 14U;
-  unused.apply_number_format = 1;
+  unused.apply_number_format = FM_TRISTATE_TRUE;
   std::uint32_t unused_index = 0U;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &unused, &unused_index), 0);
   fm_cell_xf_t used{};
   used.num_fmt_id = 10U;
-  used.apply_number_format = 1;
+  used.apply_number_format = FM_TRISTATE_TRUE;
   std::uint32_t used_index = 0U;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &used, &used_index), 0);
   ASSERT_GT(used_index, unused_index);

@@ -28,7 +28,7 @@ from ._enums import (
     VerticalAlign,
     _enum,
 )
-from ._marshal import _ArgScope
+from ._marshal import _ArgScope, _tristate_default
 from ._scalar_inputs import color_input
 from ._style_records import (
     Alignment,
@@ -348,6 +348,9 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf], path: str = "record") ->
         value = getattr(record, name)
         return _require_bool(False if value is None else value, f"{path}.{name}")
 
+    def apply(name: str) -> int:
+        return _tristate_default(getattr(record, name), f"{path}.{name}")
+
     style_xf_index = 0 if record.style_xf_index is None else record.style_xf_index
     return {
         "font_index": _uint(record.font_index, f"{path}.font_index", role="position"),
@@ -357,12 +360,12 @@ def _cell_xf_fields(record: Union[CellXfInput, CellXf], path: str = "record") ->
         "has_alignment": 1 if record.alignment is not None else 0,
         "alignment": _pack_alignment_fields(record.alignment, f"{path}.alignment"),
         "style_xf_index": _uint(style_xf_index, f"{path}.style_xf_index", role="position"),
-        "apply_number_format": flag("apply_number_format"),
-        "apply_font": flag("apply_font"),
-        "apply_fill": flag("apply_fill"),
-        "apply_border": flag("apply_border"),
-        "apply_alignment": flag("apply_alignment"),
-        "apply_protection": flag("apply_protection"),
+        "apply_number_format": apply("apply_number_format"),
+        "apply_font": apply("apply_font"),
+        "apply_fill": apply("apply_fill"),
+        "apply_border": apply("apply_border"),
+        "apply_alignment": apply("apply_alignment"),
+        "apply_protection": apply("apply_protection"),
         "quote_prefix": flag("quote_prefix"),
         "has_protection": 1 if record.protection is not None else 0,
         "protection": _pack_protection_fields(record.protection, f"{path}.protection"),

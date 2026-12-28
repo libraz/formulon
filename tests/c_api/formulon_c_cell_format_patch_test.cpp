@@ -522,12 +522,12 @@ TEST(FormulonCApiCellFormatPatch, AlignmentAndProtectionWriteTheStatedAttributes
   EXPECT_EQ(xf.alignment.reading_order, FM_READING_ORDER_RIGHT_TO_LEFT);
   EXPECT_EQ(xf.alignment.justify_last_line, 1);
   EXPECT_EQ(xf.alignment.relative_indent, -2);
-  EXPECT_EQ(xf.apply_alignment, 1);
+  EXPECT_EQ(xf.apply_alignment, FM_TRISTATE_TRUE);
   EXPECT_EQ(xf.has_protection, 1);
   EXPECT_EQ(xf.protection.has_locked, 1);
   EXPECT_EQ(xf.protection.locked, 0);
   EXPECT_EQ(xf.protection.has_hidden, 0);
-  EXPECT_EQ(xf.apply_protection, 1);
+  EXPECT_EQ(xf.apply_protection, FM_TRISTATE_TRUE);
 
   fm_cell_format_patch_t hide = NewPatch();
   hide.protection.hidden_op = FM_PATCH_OP_SET;
@@ -549,7 +549,7 @@ TEST(FormulonCApiCellFormatPatch, NumberFormatSetsAnIdAndGeneralSelectsIdZero) {
   ASSERT_EQ(Update(wb.handle, Cell(0, 0), patch), 0);
   const fm_cell_xf_t xf = XfOf(wb.handle, 0, 0);
   EXPECT_NE(xf.num_fmt_id, 0U);
-  EXPECT_EQ(xf.apply_number_format, 1);
+  EXPECT_EQ(xf.apply_number_format, FM_TRISTATE_TRUE);
   int32_t present = 0;
   const char* code = nullptr;
   ASSERT_EQ(fm_workbook_get_number_format(wb.handle, xf.num_fmt_id, &present, &code), 0);
@@ -593,12 +593,12 @@ TEST(FormulonCApiCellFormatPatch, AllKeepSubPatchSetsNoApplyFlagAndAnAllKeepPatc
   patch.font.name = "Ignored";  // a value without an operation states nothing
   ASSERT_EQ(Update(wb.handle, Cell(0, 0), patch), 0);
   const fm_cell_xf_t xf = XfOf(wb.handle, 0, 0);
-  EXPECT_EQ(xf.apply_number_format, 1);
-  EXPECT_EQ(xf.apply_font, 0);
-  EXPECT_EQ(xf.apply_fill, 0);
-  EXPECT_EQ(xf.apply_border, 0);
-  EXPECT_EQ(xf.apply_alignment, 0);
-  EXPECT_EQ(xf.apply_protection, 0);
+  EXPECT_EQ(xf.apply_number_format, FM_TRISTATE_TRUE);
+  EXPECT_EQ(xf.apply_font, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_fill, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_border, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_alignment, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_protection, FM_TRISTATE_FALSE);
   EXPECT_EQ(FontOf(wb.handle, 0, 0).name, FontOf(wb.handle, 9, 9).name);
 }
 
@@ -614,11 +614,11 @@ TEST(FormulonCApiCellFormatPatch, NamedSubPatchesSetTheirApplyFlags) {
   patch.border.top.style = FM_BORDER_STYLE_THIN;
   ASSERT_EQ(Update(wb.handle, Cell(0, 0), patch), 0);
   const fm_cell_xf_t xf = XfOf(wb.handle, 0, 0);
-  EXPECT_EQ(xf.apply_font, 1);
-  EXPECT_EQ(xf.apply_fill, 1);
-  EXPECT_EQ(xf.apply_border, 1);
-  EXPECT_EQ(xf.apply_alignment, 0);
-  EXPECT_EQ(xf.apply_number_format, 0);
+  EXPECT_EQ(xf.apply_font, FM_TRISTATE_TRUE);
+  EXPECT_EQ(xf.apply_fill, FM_TRISTATE_TRUE);
+  EXPECT_EQ(xf.apply_border, FM_TRISTATE_TRUE);
+  EXPECT_EQ(xf.apply_alignment, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_number_format, FM_TRISTATE_FALSE);
 }
 
 TEST(FormulonCApiCellFormatPatch, SecondIdenticalPatchAddsNoRecords) {
@@ -950,13 +950,13 @@ TEST(FormulonCApiCellFormatPatch, AlignmentClearDropsTheElementOnlyWhenItEmpties
   const fm_cell_xf_t emptied = XfOf(wb.handle, 0, 0);
   EXPECT_EQ(emptied.has_alignment, 0);
   EXPECT_EQ(emptied.alignment.has_wrap_text, 0);
-  EXPECT_EQ(emptied.apply_alignment, 1);  // set by the earlier SET, not reset by a clear
+  EXPECT_EQ(emptied.apply_alignment, FM_TRISTATE_TRUE);  // set by the earlier SET, not reset by a clear
 
   // A clear on a cell with no alignment adds no element and no `applyAlignment`.
   ASSERT_EQ(Update(wb.handle, Cell(1, 0), clear_horizontal), 0);
   const fm_cell_xf_t untouched = XfOf(wb.handle, 1, 0);
   EXPECT_EQ(untouched.has_alignment, 0);
-  EXPECT_EQ(untouched.apply_alignment, 0);
+  EXPECT_EQ(untouched.apply_alignment, FM_TRISTATE_FALSE);
 
   // An empty `<alignment/>` the clear leaves empty stays.
   fm_cell_xf_t empty{};
@@ -967,7 +967,7 @@ TEST(FormulonCApiCellFormatPatch, AlignmentClearDropsTheElementOnlyWhenItEmpties
   ASSERT_EQ(Update(wb.handle, Cell(2, 0), clear_horizontal), 0);
   const fm_cell_xf_t kept = XfOf(wb.handle, 2, 0);
   EXPECT_EQ(kept.has_alignment, 1);
-  EXPECT_EQ(kept.apply_alignment, 0);
+  EXPECT_EQ(kept.apply_alignment, FM_TRISTATE_FALSE);
 }
 
 TEST(FormulonCApiCellFormatPatch, ProtectionClearDropsTheElementOnlyWhenItEmptiesIt) {
@@ -999,13 +999,13 @@ TEST(FormulonCApiCellFormatPatch, ProtectionClearDropsTheElementOnlyWhenItEmptie
   const fm_cell_xf_t emptied = XfOf(wb.handle, 0, 0);
   EXPECT_EQ(emptied.has_protection, 0);
   EXPECT_EQ(emptied.protection.has_hidden, 0);
-  EXPECT_EQ(emptied.apply_protection, 1);  // set by the earlier SET, not reset by a clear
+  EXPECT_EQ(emptied.apply_protection, FM_TRISTATE_TRUE);  // set by the earlier SET, not reset by a clear
 
   // A clear on a cell with no protection adds no element and no `applyProtection`.
   ASSERT_EQ(Update(wb.handle, Cell(1, 0), clear_locked), 0);
   const fm_cell_xf_t untouched = XfOf(wb.handle, 1, 0);
   EXPECT_EQ(untouched.has_protection, 0);
-  EXPECT_EQ(untouched.apply_protection, 0);
+  EXPECT_EQ(untouched.apply_protection, FM_TRISTATE_FALSE);
 
   // An empty `<protection/>` the clear leaves empty stays.
   fm_cell_xf_t empty{};
@@ -1016,7 +1016,7 @@ TEST(FormulonCApiCellFormatPatch, ProtectionClearDropsTheElementOnlyWhenItEmptie
   ASSERT_EQ(Update(wb.handle, Cell(2, 0), clear_locked), 0);
   const fm_cell_xf_t kept = XfOf(wb.handle, 2, 0);
   EXPECT_EQ(kept.has_protection, 1);
-  EXPECT_EQ(kept.apply_protection, 0);
+  EXPECT_EQ(kept.apply_protection, FM_TRISTATE_FALSE);
 }
 
 TEST(FormulonCApiCellFormatPatch, InvalidPatchLeavesTheWorkbookUnchanged) {

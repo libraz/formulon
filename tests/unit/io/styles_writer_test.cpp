@@ -987,6 +987,34 @@ TEST(StylesWriter, UnmodelledBorderAndXfContentSurvivesReadAndWrite) {
   EXPECT_EQ(xml.find("pivotButton"), xml.rfind("pivotButton")) << xml;
 }
 
+TEST(StylesWriter, StyleXfWritesApplyAttributesOnlyForExcludedGroups) {
+  StylesTable table;
+  table.fonts.emplace_back();
+  table.fills.emplace_back();
+  table.borders.emplace_back();
+  table.cell_style_xfs.resize(2);
+  include_all_style_groups(table.cell_style_xfs[0]);
+  include_all_style_groups(table.cell_style_xfs[1]);
+  table.cell_style_xfs[1].apply_fill = false;
+  table.cell_style_xfs[1].apply_border = false;
+  table.cell_xfs.emplace_back();
+
+  const std::string xml = write_styles(table);
+  EXPECT_EQ(Section(xml, "cellStyleXfs"),
+            "<cellStyleXfs count=\"2\">\n"
+            "    <xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>\n"
+            "    <xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" applyFill=\"0\" applyBorder=\"0\"/>\n"
+            "  </cellStyleXfs>");
+
+  auto read_or = read_styles(std::vector<std::uint8_t>(xml.begin(), xml.end()));
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  ASSERT_EQ(read_or.value().cell_style_xfs.size(), 2U);
+  for (std::size_t i = 0; i < 2U; ++i) {
+    EXPECT_EQ(cell_xf_key(read_or.value().cell_style_xfs[i]), cell_xf_key(table.cell_style_xfs[i])) << i;
+  }
+  EXPECT_EQ(Section(write_styles(read_or.value()), "cellStyleXfs"), Section(xml, "cellStyleXfs"));
+}
+
 }  // namespace
 }  // namespace io
 }  // namespace formulon

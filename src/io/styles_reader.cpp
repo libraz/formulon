@@ -531,8 +531,10 @@ Expected<void, Error> ReadAlignmentAttribute(const pugi::xml_attribute& attr, Ce
   return Expected<void, Error>::Ok();
 }
 
+// `apply_default` is what an absent `apply*` attribute reads as: false on a cell xf, true (the group is included)
+// on a named-style xf.
 Expected<void, Error> ParseCellXfNode(const pugi::xml_node& xf, CellXf* rec, std::string_view section,
-                                      std::size_t index) {
+                                      std::size_t index, bool apply_default) {
   // The record's ids read as Excel reads them: plain digits within uint32, anything else as absent (0), and
   // numFmtId keeps its low 16 bits (65550 is 14).
   rec->font_index = parse_xml_u32_attr(xf.attribute("fontId"), 0U);
@@ -540,12 +542,12 @@ Expected<void, Error> ParseCellXfNode(const pugi::xml_node& xf, CellXf* rec, std
   rec->border_index = parse_xml_u32_attr(xf.attribute("borderId"), 0U);
   rec->num_fmt_id = static_cast<std::uint16_t>(parse_xml_u32_attr(xf.attribute("numFmtId"), 0U));
   rec->xf_id = parse_xml_u32_attr(xf.attribute("xfId"), 0U);
-  rec->apply_number_format = read_xsd_bool(xf.attribute("applyNumberFormat"), false);
-  rec->apply_font = read_xsd_bool(xf.attribute("applyFont"), false);
-  rec->apply_fill = read_xsd_bool(xf.attribute("applyFill"), false);
-  rec->apply_border = read_xsd_bool(xf.attribute("applyBorder"), false);
-  rec->apply_alignment = read_xsd_bool(xf.attribute("applyAlignment"), false);
-  rec->apply_protection = read_xsd_bool(xf.attribute("applyProtection"), false);
+  rec->apply_number_format = read_xsd_bool(xf.attribute("applyNumberFormat"), apply_default);
+  rec->apply_font = read_xsd_bool(xf.attribute("applyFont"), apply_default);
+  rec->apply_fill = read_xsd_bool(xf.attribute("applyFill"), apply_default);
+  rec->apply_border = read_xsd_bool(xf.attribute("applyBorder"), apply_default);
+  rec->apply_alignment = read_xsd_bool(xf.attribute("applyAlignment"), apply_default);
+  rec->apply_protection = read_xsd_bool(xf.attribute("applyProtection"), apply_default);
   rec->quote_prefix = read_xsd_bool(xf.attribute("quotePrefix"), false);
   rec->extra_attrs =
       CaptureExtraAttrs(xf, {"fontId", "fillId", "borderId", "numFmtId", "xfId", "applyNumberFormat", "applyFont",
@@ -574,11 +576,12 @@ Expected<void, Error> ParseCellXfNode(const pugi::xml_node& xf, CellXf* rec, std
 }
 
 /// Parses every `<xf>` child of `xfs` into `out`, labelling errors with `section`.
-Expected<void, Error> ReadXfNodes(const pugi::xml_node& xfs, std::string_view section, std::vector<CellXf>& out) {
+Expected<void, Error> ReadXfNodes(const pugi::xml_node& xfs, std::string_view section, bool apply_default,
+                                  std::vector<CellXf>& out) {
   std::size_t index = 0;
   for (pugi::xml_node xf = xfs.child("xf"); xf; xf = xf.next_sibling("xf")) {
     CellXf rec;
-    RETURN_IF_ERROR(ParseCellXfNode(xf, &rec, section, index));
+    RETURN_IF_ERROR(ParseCellXfNode(xf, &rec, section, index, apply_default));
     out.push_back(std::move(rec));
     ++index;
   }
@@ -590,7 +593,7 @@ Expected<void, Error> ReadCellStyleXfs(const pugi::xml_node& root, StylesTable& 
   if (!xfs) {
     return Expected<void, Error>::Ok();
   }
-  return ReadXfNodes(xfs, "cellStyleXfs", table.cell_style_xfs);
+  return ReadXfNodes(xfs, "cellStyleXfs", /*apply_default=*/true, table.cell_style_xfs);
 }
 
 Expected<void, Error> ReadCellXfs(const pugi::xml_node& root, StylesTable& table) {
@@ -599,7 +602,7 @@ Expected<void, Error> ReadCellXfs(const pugi::xml_node& root, StylesTable& table
     table.cell_xfs.push_back(CellXf{});
     return Expected<void, Error>::Ok();
   }
-  RETURN_IF_ERROR(ReadXfNodes(xfs, "cellXfs", table.cell_xfs));
+  RETURN_IF_ERROR(ReadXfNodes(xfs, "cellXfs", /*apply_default=*/false, table.cell_xfs));
   if (table.cell_xfs.empty()) {
     CellXf def;
     def.vertical_align = 2;

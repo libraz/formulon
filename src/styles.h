@@ -251,6 +251,8 @@ struct CellXf {
   std::uint16_t num_fmt_id = 0;
   /// Parent named-style record in `<cellStyleXfs>` for a `<cellXfs>` entry.
   std::uint32_t xf_id = 0;
+  /// On a `<cellXfs>` entry, whether the group overrides the parent style's; on
+  /// a `<cellStyleXfs>` entry, whether the named style includes the group.
   bool apply_number_format = false;
   bool apply_font = false;
   bool apply_fill = false;
@@ -586,9 +588,13 @@ CellXfApplyFlags effective_apply_flags(const CellXf& xf, const CellXf& parent);
 /// two cell xfs equal under it are written identically.
 std::string cell_xf_save_key(const CellXf& xf, const CellXf& parent);
 
-/// `cell_style_xfs[index]`, or a default record when the table has no such slot
-/// (the xf a writer synthesizes for an empty table).
+/// `cell_style_xfs[index]`, or a default record including every group when the
+/// table has no such slot (the xf a writer synthesizes for an empty table).
 const CellXf& cell_style_xf_or_default(const StylesTable& styles, std::uint32_t index);
+
+/// Marks every formatting group of a `cell_style_xfs` record included, as a new
+/// named style includes them.
+void include_all_style_groups(CellXf& xf);
 
 /// Index of the `cell_xfs` record whose `cell_xf_key` equals `candidate`'s,
 /// appending `candidate` when none does.

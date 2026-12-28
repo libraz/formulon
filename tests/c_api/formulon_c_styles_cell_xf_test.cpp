@@ -364,12 +364,12 @@ namespace {
 // `<protection>` child whose values differ from the schema defaults.
 fm_cell_xf_t MakeFlaggedXf() {
   fm_cell_xf_t xf{};
-  xf.apply_number_format = 1;
-  xf.apply_font = 1;
-  xf.apply_fill = 1;
-  xf.apply_border = 1;
-  xf.apply_alignment = 1;
-  xf.apply_protection = 1;
+  xf.apply_number_format = FM_TRISTATE_TRUE;
+  xf.apply_font = FM_TRISTATE_TRUE;
+  xf.apply_fill = FM_TRISTATE_TRUE;
+  xf.apply_border = FM_TRISTATE_TRUE;
+  xf.apply_alignment = FM_TRISTATE_TRUE;
+  xf.apply_protection = FM_TRISTATE_TRUE;
   xf.quote_prefix = 1;
   xf.has_protection = 1;
   xf.protection = {1, 0, 1, 1};
@@ -377,12 +377,12 @@ fm_cell_xf_t MakeFlaggedXf() {
 }
 
 void ExpectFlagged(const fm_cell_xf_t& xf) {
-  EXPECT_EQ(xf.apply_number_format, 1);
-  EXPECT_EQ(xf.apply_font, 1);
-  EXPECT_EQ(xf.apply_fill, 1);
-  EXPECT_EQ(xf.apply_border, 1);
-  EXPECT_EQ(xf.apply_alignment, 1);
-  EXPECT_EQ(xf.apply_protection, 1);
+  EXPECT_EQ(xf.apply_number_format, FM_TRISTATE_TRUE);
+  EXPECT_EQ(xf.apply_font, FM_TRISTATE_TRUE);
+  EXPECT_EQ(xf.apply_fill, FM_TRISTATE_TRUE);
+  EXPECT_EQ(xf.apply_border, FM_TRISTATE_TRUE);
+  EXPECT_EQ(xf.apply_alignment, FM_TRISTATE_TRUE);
+  EXPECT_EQ(xf.apply_protection, FM_TRISTATE_TRUE);
   EXPECT_EQ(xf.quote_prefix, 1);
   EXPECT_EQ(xf.has_protection, 1);
   EXPECT_EQ(xf.protection.has_locked, 1);
@@ -394,12 +394,12 @@ void ExpectFlagged(const fm_cell_xf_t& xf) {
 // What a reload reads for a `MakeFlaggedXf` record saved under the default style: a save writes an
 // apply flag exactly when its group differs from the parent style xf, so only protection keeps one.
 void ExpectSavedUnderDefaultStyle(const fm_cell_xf_t& xf) {
-  EXPECT_EQ(xf.apply_number_format, 0);
-  EXPECT_EQ(xf.apply_font, 0);
-  EXPECT_EQ(xf.apply_fill, 0);
-  EXPECT_EQ(xf.apply_border, 0);
-  EXPECT_EQ(xf.apply_alignment, 0);
-  EXPECT_EQ(xf.apply_protection, 1);
+  EXPECT_EQ(xf.apply_number_format, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_font, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_fill, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_border, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_alignment, FM_TRISTATE_FALSE);
+  EXPECT_EQ(xf.apply_protection, FM_TRISTATE_TRUE);
   EXPECT_EQ(xf.quote_prefix, 1);
   EXPECT_EQ(xf.has_protection, 1);
   EXPECT_EQ(xf.protection.has_locked, 1);
@@ -446,13 +446,13 @@ TEST(FormulonCApiStyles, XfApplyFlagsAreWrittenAgainstTheParentStyle) {
   ExpectSavedUnderDefaultStyle(after);
   fm_cell_xf_t style_after{};
   ASSERT_EQ(fm_workbook_get_cell_style_xf_at(reloaded.handle, style_xf_id, &style_after), 0);
-  // A style xf is written with no apply flags, as Excel writes it.
-  EXPECT_EQ(style_after.apply_number_format, 0);
-  EXPECT_EQ(style_after.apply_font, 0);
-  EXPECT_EQ(style_after.apply_fill, 0);
-  EXPECT_EQ(style_after.apply_border, 0);
-  EXPECT_EQ(style_after.apply_alignment, 0);
-  EXPECT_EQ(style_after.apply_protection, 0);
+  // A style xf writes apply flags only for excluded groups, so an all-included one keeps every group.
+  EXPECT_EQ(style_after.apply_number_format, FM_TRISTATE_TRUE);
+  EXPECT_EQ(style_after.apply_font, FM_TRISTATE_TRUE);
+  EXPECT_EQ(style_after.apply_fill, FM_TRISTATE_TRUE);
+  EXPECT_EQ(style_after.apply_border, FM_TRISTATE_TRUE);
+  EXPECT_EQ(style_after.apply_alignment, FM_TRISTATE_TRUE);
+  EXPECT_EQ(style_after.apply_protection, FM_TRISTATE_TRUE);
   EXPECT_EQ(style_after.has_protection, 1);
   EXPECT_EQ(style_after.protection.locked, 0);
   EXPECT_EQ(style_after.protection.hidden, 1);
@@ -674,17 +674,80 @@ TEST(FormulonCApiCellStyleXfSet, RoundTripsGetSet) {
   fm_cell_xf_t record{};
   record.font_index = font_index;
   record.num_fmt_id = 14U;
-  record.apply_font = 1;
+  record.apply_font = FM_TRISTATE_TRUE;
   ASSERT_EQ(fm_workbook_set_cell_style_xf(wb.handle, xf_index, &record), 0) << fm_get_last_error_message();
 
   fm_cell_xf_t read{};
   ASSERT_EQ(fm_workbook_get_cell_style_xf_at(wb.handle, xf_index, &read), 0);
   EXPECT_EQ(read.font_index, font_index);
   EXPECT_EQ(read.num_fmt_id, 14U);
-  EXPECT_EQ(read.apply_font, 1);
+  EXPECT_EQ(read.apply_font, FM_TRISTATE_TRUE);
   std::size_t count_after = 0;
   ASSERT_EQ(fm_workbook_get_cell_style_xf_count(wb.handle, &count_after), 0);
   EXPECT_EQ(count_after, count_before);
+}
+
+namespace {
+
+void ExpectApplyFlags(const fm_cell_xf_t& xf, std::int32_t fill, std::int32_t others) {
+  EXPECT_EQ(xf.apply_number_format, others);
+  EXPECT_EQ(xf.apply_font, others);
+  EXPECT_EQ(xf.apply_fill, fill);
+  EXPECT_EQ(xf.apply_border, others);
+  EXPECT_EQ(xf.apply_alignment, others);
+  EXPECT_EQ(xf.apply_protection, others);
+}
+
+}  // namespace
+
+TEST(FormulonCApiStyleApplyFlags, DefaultIncludesEveryGroupOnAStyleXf) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_xf_t record{};
+  record.num_fmt_id = 2U;
+  std::uint32_t index = 0;
+  ASSERT_EQ(fm_workbook_add_cell_style_xf(wb.handle, &record, &index), 0) << fm_get_last_error_message();
+  fm_cell_xf_t got{};
+  ASSERT_EQ(fm_workbook_get_cell_style_xf_at(wb.handle, index, &got), 0);
+  ExpectApplyFlags(got, FM_TRISTATE_TRUE, FM_TRISTATE_TRUE);
+
+  record.apply_fill = FM_TRISTATE_FALSE;
+  std::uint32_t without_fill = 0;
+  ASSERT_EQ(fm_workbook_add_cell_style_xf(wb.handle, &record, &without_fill), 0) << fm_get_last_error_message();
+  EXPECT_NE(without_fill, index);
+  ASSERT_EQ(fm_workbook_get_cell_style_xf_at(wb.handle, without_fill, &got), 0);
+  ExpectApplyFlags(got, FM_TRISTATE_FALSE, FM_TRISTATE_TRUE);
+}
+
+TEST(FormulonCApiStyleApplyFlags, DefaultAppliesNoGroupOnACellXf) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_xf_t record{};
+  record.num_fmt_id = 2U;
+  std::uint32_t index = 0;
+  ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &record, &index), 0) << fm_get_last_error_message();
+  fm_cell_xf_t got{};
+  ASSERT_EQ(fm_workbook_get_cell_xf_at(wb.handle, index, &got), 0);
+  ExpectApplyFlags(got, FM_TRISTATE_FALSE, FM_TRISTATE_FALSE);
+}
+
+TEST(FormulonCApiStyleApplyFlags, ValuesOutsideTheTristateAreRefused) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_xf_t plain{};
+  std::uint32_t index = 0;
+  ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &plain, &index), 0);
+  for (const std::int32_t bad : {-1, 3}) {
+    SCOPED_TRACE(bad);
+    fm_cell_xf_t record{};
+    record.apply_font = bad;
+    std::uint32_t out = 99U;
+    EXPECT_EQ(fm_workbook_add_cell_xf(wb.handle, &record, &out), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(fm_workbook_set_cell_xf(wb.handle, index, &record), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(fm_workbook_add_cell_style_xf(wb.handle, &record, &out), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(fm_workbook_set_cell_style_xf(wb.handle, 0U, &record), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(out, 99U);
+  }
 }
 
 TEST(FormulonCApiCellStyleXfSet, PastEndIsIndexOutOfRange) {

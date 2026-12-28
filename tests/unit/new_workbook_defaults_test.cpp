@@ -366,5 +366,20 @@ TEST(NewWorkbookDefaults, CachedValuesNeedTheFourPrefixedCalcFeatures) {
   EXPECT_FALSE(calc_features_trust_cached_values({}));
 }
 
+TEST(NewWorkbookDefaults, NormalStyleXfIncludesEveryGroup) {
+  const Workbook plain = Workbook::create();
+  const Workbook localized = Workbook::create_for_profile(ProfileOf("mac-365-ja_JP"));
+  for (const Workbook* wb : {&plain, &localized}) {
+    ASSERT_FALSE(wb->styles().cell_style_xfs.empty());
+    const CellXf& normal = wb->styles().cell_style_xfs[0];
+    EXPECT_TRUE(normal.apply_number_format);
+    EXPECT_TRUE(normal.apply_font);
+    EXPECT_TRUE(normal.apply_fill);
+    EXPECT_TRUE(normal.apply_border);
+    EXPECT_TRUE(normal.apply_alignment);
+    EXPECT_TRUE(normal.apply_protection);
+  }
+}
+
 }  // namespace
 }  // namespace formulon

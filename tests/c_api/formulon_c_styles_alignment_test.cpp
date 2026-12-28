@@ -25,7 +25,7 @@ std::vector<std::uint8_t> SaveRotatedCell(int32_t format) {
   EXPECT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_xf_t xf{};
   xf.has_alignment = 1;
-  xf.apply_alignment = 1;
+  xf.apply_alignment = FM_TRISTATE_TRUE;
   xf.alignment.has_text_rotation = 1;
   xf.alignment.text_rotation = kSavedRotation;
   std::uint32_t index = 0;

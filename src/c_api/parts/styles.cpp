@@ -44,6 +44,7 @@ using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::resolve_num_fmt_code;
 using formulon::c_api::parts::saturate_int32;
 using formulon::c_api::parts::SheetUse;
+using formulon::c_api::parts::tristate_of;
 
 extern "C" fm_status_t fm_sheet_get_cell_xf_index(const fm_workbook_t* wb, size_t sheet_index, uint32_t row,
                                                   uint32_t col, int32_t* out_present, uint32_t* out_xf_index) {
@@ -111,12 +112,12 @@ void cell_xf_to_c(const formulon::CellXf& xf, fm_cell_xf_t* out) {
   out->style_xf_index = xf.xf_id;
   out->has_alignment = formulon::HasAlignment(xf) ? 1 : 0;
   out->alignment = alignment_to_c(xf);
-  out->apply_number_format = xf.apply_number_format ? 1 : 0;
-  out->apply_font = xf.apply_font ? 1 : 0;
-  out->apply_fill = xf.apply_fill ? 1 : 0;
-  out->apply_border = xf.apply_border ? 1 : 0;
-  out->apply_alignment = xf.apply_alignment ? 1 : 0;
-  out->apply_protection = xf.apply_protection ? 1 : 0;
+  out->apply_number_format = tristate_of(xf.apply_number_format);
+  out->apply_font = tristate_of(xf.apply_font);
+  out->apply_fill = tristate_of(xf.apply_fill);
+  out->apply_border = tristate_of(xf.apply_border);
+  out->apply_alignment = tristate_of(xf.apply_alignment);
+  out->apply_protection = tristate_of(xf.apply_protection);
   out->quote_prefix = xf.quote_prefix ? 1 : 0;
   out->has_protection = xf.has_protection ? 1 : 0;
   out->protection = protection_to_c(xf);

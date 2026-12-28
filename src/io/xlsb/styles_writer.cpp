@@ -204,7 +204,7 @@ bool StatesPivotButton(const std::string& extra_attrs) {
 }
 
 // `parent` is the written ixfeParent, absent for a style xf; `parent_xf` is that
-// style xf's record, null for a style xf, which carries no apply flags.
+// style xf's record, null for a style xf.
 // An index past its u16 field, or a parent equal to the no-parent sentinel,
 // refuses the save.
 Expected<void, Error> EmitXf(std::vector<std::uint8_t>& out, const CellXf& xf, std::optional<std::uint32_t> parent,
@@ -251,7 +251,21 @@ Expected<void, Error> EmitXf(std::vector<std::uint8_t>& out, const CellXf& xf, s
     flags |= kXfPivotButton;
   emit_u16(payload, flags);
   std::uint16_t apply = 0U;
-  if (parent_xf != nullptr) {
+  if (parent_xf == nullptr) {
+    // A named-style xf sets the bit of each group the style excludes.
+    if (!xf.apply_number_format)
+      apply |= kXfApplyNumberFormat;
+    if (!xf.apply_font)
+      apply |= kXfApplyFont;
+    if (!xf.apply_alignment)
+      apply |= kXfApplyAlignment;
+    if (!xf.apply_border)
+      apply |= kXfApplyBorder;
+    if (!xf.apply_fill)
+      apply |= kXfApplyFill;
+    if (!xf.apply_protection)
+      apply |= kXfApplyProtection;
+  } else {
     const CellXfApplyFlags groups = effective_apply_flags(xf, *parent_xf);
     if (groups.number_format)
       apply |= kXfApplyNumberFormat;
@@ -682,8 +696,8 @@ Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& t
     written.num_fmt_id = num_fmt_plan->xf_num_fmt_id(xf.num_fmt_id);
     return written;
   };
-  std::vector<CellXf> style_default;
-  std::vector<CellXf> style_xfs = Normalized(table.cell_style_xfs, style_default);
+  std::vector<CellXf> style_xfs =
+      table.cell_style_xfs.empty() ? std::vector<CellXf>{cell_style_xf_or_default(table, 0U)} : table.cell_style_xfs;
   for (CellXf& xf : style_xfs) {
     xf = saved(xf);
   }

@@ -206,7 +206,7 @@ TEST(FormulonCApiFontToggles, OutlineShadowCondenseExtendRoundTrip) {
 
   fm_cell_xf_t xf{};
   xf.font_index = static_cast<uint32_t>(index);
-  xf.apply_font = 1;
+  xf.apply_font = FM_TRISTATE_TRUE;
   std::uint32_t xf_index = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
   ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, 0, 0, xf_index), 0);
@@ -489,7 +489,7 @@ TEST(FormulonCApiGradientFill, ALoadedNonFiniteNumberIsAcceptedBack) {
 
   fm_cell_xf_t xf{};
   xf.fill_index = fill_index;
-  xf.apply_fill = 1;
+  xf.apply_fill = FM_TRISTATE_TRUE;
   std::uint32_t xf_index = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
   ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, 0, 0, xf_index), 0);
@@ -558,7 +558,7 @@ TEST(FormulonCApiGradientFill, SurvivesSaveLoadOnCellsAndDxfs) {
   ASSERT_EQ(fm_workbook_add_fill(wb.handle, &fill, &fill_index), 0);
   fm_cell_xf_t xf{};
   xf.fill_index = static_cast<uint32_t>(fill_index);
-  xf.apply_fill = 1;
+  xf.apply_fill = FM_TRISTATE_TRUE;
   std::uint32_t xf_index = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
   ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, 0, 0, xf_index), 0);

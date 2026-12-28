@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <utility>
@@ -1034,6 +1035,105 @@ TEST(XlsbStylesFidelity, OutOfRangeStyleIndicesFallBackToRecordZero) {
   EXPECT_EQ(t.cell_xfs[2].font_index, 1U);
   ASSERT_EQ(t.cell_styles.size(), 1U);
   EXPECT_EQ(t.cell_styles[0].xf_id, 0U);
+}
+
+/// The six apply flags as "NFABPR" letters (number, font, alignment, border, fill, protection), '-' when clear.
+std::string ApplyLetters(const CellXf& xf) {
+  return std::string{xf.apply_number_format ? 'N' : '-', xf.apply_font ? 'F' : '-', xf.apply_alignment ? 'A' : '-',
+                     xf.apply_border ? 'B' : '-',        xf.apply_fill ? 'P' : '-', xf.apply_protection ? 'R' : '-'};
+}
+
+// Included groups and BrtXF xfGrbitAtr (a set bit excludes) as Excel saves these named styles.
+TEST(XlsbStylesFidelity, StyleXfGrbitAtrSetsTheExcludedGroups) {
+  struct Row {
+    const char* style;
+    const char* included;
+    std::uint16_t grbit;
+  };
+  const Row rows[] = {{"Normal", "NFABPR", 0x00}, {"Heading 1", "-F-B--", 0x35}, {"Good", "-F--P-", 0x2D},
+                      {"Comma", "N-----", 0x3E},  {"Hyperlink", "-F----", 0x3D}, {"Custom", "NFA--R", 0x18}};
+  StylesTable source;
+  source.fonts.emplace_back();
+  source.fills.emplace_back();
+  source.borders.emplace_back();
+  for (const Row& row : rows) {
+    CellXf xf;
+    xf.apply_number_format = row.included[0] != '-';
+    xf.apply_font = row.included[1] != '-';
+    xf.apply_alignment = row.included[2] != '-';
+    xf.apply_border = row.included[3] != '-';
+    xf.apply_fill = row.included[4] != '-';
+    xf.apply_protection = row.included[5] != '-';
+    source.cell_style_xfs.push_back(xf);
+  }
+  source.cell_xfs.emplace_back();
+
+  const std::vector<std::uint8_t> bin = write_styles_bin(source).value();
+  std::vector<std::uint16_t> grbits;
+  for (const auto& payload : Payloads(bin, static_cast<std::uint16_t>(XlsbRecordType::BrtXF))) {
+    ASSERT_GE(payload.size(), 16U);
+    // A style xf names no parent.
+    if (payload[0] == 0xFFU && payload[1] == 0xFFU) {
+      grbits.push_back(static_cast<std::uint16_t>(payload[14] | (payload[15] << 8)));
+    }
+  }
+  ASSERT_EQ(grbits.size(), std::size(rows));
+
+  auto back = read_styles_bin(SpanOf(bin));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  ASSERT_EQ(back.value().cell_style_xfs.size(), std::size(rows));
+  for (std::size_t i = 0; i < std::size(rows); ++i) {
+    SCOPED_TRACE(rows[i].style);
+    EXPECT_EQ(grbits[i], rows[i].grbit);
+    EXPECT_EQ(ApplyLetters(back.value().cell_style_xfs[i]), rows[i].included);
+  }
+  ASSERT_EQ(back.value().cell_xfs.size(), 1U);
+  EXPECT_EQ(ApplyLetters(back.value().cell_xfs[0]), "------");
+}
+
+/// The apply letters of the style xf the built-in `Title` style names; a save may reorder the style xfs.
+std::string TitleStyleLetters(const StylesTable& styles) {
+  for (const CellStyleRecord& style : styles.cell_styles) {
+    if (style.builtin_id == 15U && style.xf_id < styles.cell_style_xfs.size()) {
+      return ApplyLetters(styles.cell_style_xfs[style.xf_id]);
+    }
+  }
+  return "missing";
+}
+
+// The Excel-saved twins hold `Title` at style xf 1, including its font alone.
+TEST(XlsbStylesFidelity, ExcelStyleXfFlagsSurviveLoadAndResave) {
+  const std::string stem = std::string(FORMULON_FIXTURES_DIR) + "/excel/extlink_cache_nodata_excel";
+  for (const bool binary : {false, true}) {
+    SCOPED_TRACE(binary ? "xlsb" : "xlsx");
+    const std::vector<std::uint8_t> bytes = test::read_file_bytes(stem + (binary ? ".xlsb" : ".xlsx"));
+    ASSERT_FALSE(bytes.empty());
+    Workbook wb = Workbook::create_empty();
+    if (binary) {
+      auto loaded = read_xlsb(SpanOf(bytes));
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      wb = std::move(loaded.value().workbook);
+    } else {
+      auto loaded = io::read_ooxml(SpanOf(bytes));
+      ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+      wb = std::move(loaded.value().workbook);
+    }
+    ASSERT_GT(wb.styles().cell_style_xfs.size(), 1U);
+    EXPECT_EQ(ApplyLetters(wb.styles().cell_style_xfs[0]), "NFABPR");
+    EXPECT_EQ(ApplyLetters(wb.styles().cell_style_xfs[1]), "-F----");
+
+    auto as_xlsx = write_ooxml(wb);
+    ASSERT_TRUE(static_cast<bool>(as_xlsx)) << as_xlsx.error().message;
+    auto from_xlsx = io::read_ooxml(SpanOf(as_xlsx.value()));
+    ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+    EXPECT_EQ(TitleStyleLetters(from_xlsx.value().workbook.styles()), "-F----");
+
+    auto as_xlsb = write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(as_xlsb)) << as_xlsb.error().message;
+    auto from_xlsb = read_xlsb(SpanOf(as_xlsb.value()));
+    ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+    EXPECT_EQ(TitleStyleLetters(from_xlsb.value().workbook.styles()), "-F----");
+  }
 }
 
 }  // namespace

@@ -443,12 +443,14 @@ Expected<void, Error> DecodeXf(ByteSpan payload, XfTarget target, StylesTable& t
   xf.has_protection = !xf.locked || xf.hidden;
   xf.has_locked = xf.has_protection;
   xf.has_hidden = xf.has_protection;
-  xf.apply_number_format = (apply & kXfApplyNumberFormat) != 0U;
-  xf.apply_font = (apply & kXfApplyFont) != 0U;
-  xf.apply_fill = (apply & kXfApplyFill) != 0U;
-  xf.apply_border = (apply & kXfApplyBorder) != 0U;
-  xf.apply_alignment = (apply & kXfApplyAlignment) != 0U;
-  xf.apply_protection = (apply & kXfApplyProtection) != 0U;
+  // On a named-style xf a set bit excludes the group; on a cell xf it applies it.
+  const auto groups = static_cast<std::uint16_t>(target == XfTarget::kCellStyleXfs ? ~apply : apply);
+  xf.apply_number_format = (groups & kXfApplyNumberFormat) != 0U;
+  xf.apply_font = (groups & kXfApplyFont) != 0U;
+  xf.apply_fill = (groups & kXfApplyFill) != 0U;
+  xf.apply_border = (groups & kXfApplyBorder) != 0U;
+  xf.apply_alignment = (groups & kXfApplyAlignment) != 0U;
+  xf.apply_protection = (groups & kXfApplyProtection) != 0U;
   switch (target) {
     case XfTarget::kCellStyleXfs:
       // `ixfeParent` on a named-style xf names no record; OOXML omits

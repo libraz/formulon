@@ -1165,7 +1165,7 @@ TEST(FormulonCApiStyles, NumFmtReadsBackAsExcelSpellsItAndSavesAsEntered) {
       EXPECT_EQ(again, id);
       fm_cell_xf_t xf{};
       xf.num_fmt_id = id;
-      xf.apply_number_format = 1;
+      xf.apply_number_format = FM_TRISTATE_TRUE;
       std::uint32_t xf_index = 0;
       ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
       ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, row, 0, 1.0), 0);
@@ -1205,7 +1205,7 @@ TEST(FormulonCApiStyles, NumFmtEntriesThatSaveAlikeShareAnId) {
     EXPECT_EQ(again, id);
     fm_cell_xf_t xf{};
     xf.num_fmt_id = id;
-    xf.apply_number_format = 1;
+    xf.apply_number_format = FM_TRISTATE_TRUE;
     std::uint32_t xf_index = 0;
     ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
     ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 1.0), 0);

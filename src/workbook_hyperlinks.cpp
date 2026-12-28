@@ -66,7 +66,7 @@ std::uint32_t hyperlink_style_xf(StylesTable& styles, std::string_view name) {
     }
   }
   if (styles.cell_style_xfs.empty()) {
-    styles.cell_style_xfs.push_back(CellXf{});
+    styles.cell_style_xfs.push_back(cell_style_xf_or_default(styles, 0U));
   }
   const FontRecord* normal_font = resolve_normal_font(styles);
   FontRecord font = normal_font != nullptr ? *normal_font : FontRecord{};
@@ -79,8 +79,9 @@ std::uint32_t hyperlink_style_xf(StylesTable& styles, std::string_view name) {
   CellXf xf = styles.cell_style_xfs[normal_style_xf(styles)];
   xf.font_index = static_cast<std::uint32_t>(styles.fonts.size() - 1U);
   xf.xf_id = 0U;
+  // Excel's Hyperlink style includes its font alone.
   xf.apply_number_format = false;
-  xf.apply_font = false;
+  xf.apply_font = true;
   xf.apply_fill = false;
   xf.apply_border = false;
   xf.apply_alignment = false;

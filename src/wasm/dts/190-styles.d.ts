@@ -139,17 +139,23 @@ export interface CellXf {
   readonly numFmtId: number;
   /** The `<alignment>` child; `null` when the record has none. */
   readonly alignment: Alignment | null;
-  /** Whether this record's number format overrides the one of its parent named style. */
+  /** Whether the record applies its number format: on a cell format it overrides the parent named style's, on a named
+   *  style it is part of the style. */
   readonly applyNumberFormat: boolean;
-  /** Whether this record's font overrides the one of its parent named style. */
+  /** Whether the record applies its font: on a cell format it overrides the parent named style's, on a named
+   *  style it is part of the style. */
   readonly applyFont: boolean;
-  /** Whether this record's fill overrides the one of its parent named style. */
+  /** Whether the record applies its fill: on a cell format it overrides the parent named style's, on a named
+   *  style it is part of the style. */
   readonly applyFill: boolean;
-  /** Whether this record's border overrides the one of its parent named style. */
+  /** Whether the record applies its border: on a cell format it overrides the parent named style's, on a named
+   *  style it is part of the style. */
   readonly applyBorder: boolean;
-  /** Whether this record's alignment overrides the one of its parent named style. */
+  /** Whether the record applies its alignment: on a cell format it overrides the parent named style's, on a named
+   *  style it is part of the style. */
   readonly applyAlignment: boolean;
-  /** Whether this record's protection overrides the one of its parent named style. */
+  /** Whether the record applies its protection: on a cell format it overrides the parent named style's, on a named
+   *  style it is part of the style. */
   readonly applyProtection: boolean;
   /** Whether the cell text carries a leading apostrophe that marks it as text. */
   readonly quotePrefix: boolean;
@@ -421,7 +427,8 @@ export interface Border {
 
 /** Argument of `Workbook.ooxml.addCellXf`: an `<xf>` record.
  *  `<alignment>` is written when `alignment` is given and `<protection>` when `protection` is.
- *  The {@link CellXf} a read returns passes as is. */
+ *  The {@link CellXf} a read returns passes as is. An `apply*` flag's default depends on the table: included for a
+ *  named style (`addCellStyleXf` / `setCellStyleXf`), not applied for a cell format (`addCellXf` / `setCellXf`). */
 export interface CellXfInput {
   /** Index of the font in the workbook font table. */
   fontIndex: number;
@@ -433,18 +440,18 @@ export interface CellXfInput {
   numFmtId: number;
   /** The `<alignment>` child; omitted or `null` writes none, `{}` an empty `<alignment/>`. */
   alignment?: AlignmentInput | null;
-  /** Whether this record's number format overrides the one of its parent named style; omitted is `false`. */
-  applyNumberFormat?: boolean;
-  /** Whether this record's font overrides the one of its parent named style; omitted is `false`. */
-  applyFont?: boolean;
-  /** Whether this record's fill overrides the one of its parent named style; omitted is `false`. */
-  applyFill?: boolean;
-  /** Whether this record's border overrides the one of its parent named style; omitted is `false`. */
-  applyBorder?: boolean;
-  /** Whether this record's alignment overrides the one of its parent named style; omitted is `false`. */
-  applyAlignment?: boolean;
-  /** Whether this record's protection overrides the one of its parent named style; omitted is `false`. */
-  applyProtection?: boolean;
+  /** Whether the record applies its number format, as on {@link CellXf}; omitted or `null` takes the default above. */
+  applyNumberFormat?: boolean | null;
+  /** Whether the record applies its font, as on {@link CellXf}; omitted or `null` takes the default above. */
+  applyFont?: boolean | null;
+  /** Whether the record applies its fill, as on {@link CellXf}; omitted or `null` takes the default above. */
+  applyFill?: boolean | null;
+  /** Whether the record applies its border, as on {@link CellXf}; omitted or `null` takes the default above. */
+  applyBorder?: boolean | null;
+  /** Whether the record applies its alignment, as on {@link CellXf}; omitted or `null` takes the default above. */
+  applyAlignment?: boolean | null;
+  /** Whether the record applies its protection, as on {@link CellXf}; omitted or `null` takes the default above. */
+  applyProtection?: boolean | null;
   /** Whether the cell text carries a leading apostrophe that marks it as text; omitted is `false`. */
   quotePrefix?: boolean;
   /** The `<protection>` child; omitted or `null` writes none, `{}` an empty `<protection/>`. */

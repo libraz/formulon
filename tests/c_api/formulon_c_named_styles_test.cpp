@@ -393,7 +393,7 @@ TEST(FormulonCApiNamedStyles, RemoveCellStyleRepointsXfs) {
   cell_xf.style_xf_index = xf_id;
   cell_xf.font_index = static_cast<uint32_t>(bold);
   cell_xf.num_fmt_id = 14;
-  cell_xf.apply_font = 1;
+  cell_xf.apply_font = FM_TRISTATE_TRUE;
   std::uint32_t cell_xf_index = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &cell_xf, &cell_xf_index), 0);
 
@@ -411,8 +411,8 @@ TEST(FormulonCApiNamedStyles, RemoveCellStyleRepointsXfs) {
   EXPECT_EQ(reread.style_xf_index, 0U);
   EXPECT_EQ(reread.font_index, bold);
   EXPECT_EQ(reread.num_fmt_id, 0U);
-  EXPECT_EQ(reread.apply_font, 1);
-  EXPECT_EQ(reread.apply_number_format, 0);
+  EXPECT_EQ(reread.apply_font, FM_TRISTATE_TRUE);
+  EXPECT_EQ(reread.apply_number_format, FM_TRISTATE_FALSE);
 
   // Neither xf table is compacted; only the cellStyle record is gone.
   std::size_t count = 0;

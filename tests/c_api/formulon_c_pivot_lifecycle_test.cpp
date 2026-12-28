@@ -722,7 +722,7 @@ TEST(FormulonCApiPivot, LayoutDateLabelsWithATimeCarryTheDateTimeFormatCode) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   fm_cell_xf_t xf{};
   xf.num_fmt_id = 14U;
-  xf.apply_number_format = 1;
+  xf.apply_number_format = FM_TRISTATE_TRUE;
   std::uint32_t short_date = 0;
   ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &short_date), 0) << fm_get_last_error_message();
   ASSERT_EQ(fm_sheet_set_text(wb.handle, 0U, 0U, 0U, "Date"), 0);

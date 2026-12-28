@@ -107,12 +107,12 @@ void js_pull_cell_xf(const emscripten::val& record, fm_cell_xf_t* xf, JsNarrowNu
     js_pull_alignment(alignment, "alignment", &xf->alignment, reader);
   }
 
-  xf->apply_number_format = reader.boolean(record, "applyNumberFormat", false, "applyNumberFormat") ? 1 : 0;
-  xf->apply_font = reader.boolean(record, "applyFont", false, "applyFont") ? 1 : 0;
-  xf->apply_fill = reader.boolean(record, "applyFill", false, "applyFill") ? 1 : 0;
-  xf->apply_border = reader.boolean(record, "applyBorder", false, "applyBorder") ? 1 : 0;
-  xf->apply_alignment = reader.boolean(record, "applyAlignment", false, "applyAlignment") ? 1 : 0;
-  xf->apply_protection = reader.boolean(record, "applyProtection", false, "applyProtection") ? 1 : 0;
+  xf->apply_number_format = js_tristate(reader, record, "applyNumberFormat", "applyNumberFormat");
+  xf->apply_font = js_tristate(reader, record, "applyFont", "applyFont");
+  xf->apply_fill = js_tristate(reader, record, "applyFill", "applyFill");
+  xf->apply_border = js_tristate(reader, record, "applyBorder", "applyBorder");
+  xf->apply_alignment = js_tristate(reader, record, "applyAlignment", "applyAlignment");
+  xf->apply_protection = js_tristate(reader, record, "applyProtection", "applyProtection");
   xf->quote_prefix = reader.boolean(record, "quotePrefix", false, "quotePrefix") ? 1 : 0;
   const emscripten::val protection = reader.object_value(record, "protection", "protection");
   if (js_value_present(protection)) {
@@ -285,12 +285,12 @@ emscripten::val js_cell_xf_record(const fm_cell_xf_t& xf) {
   o.set("borderIndex", xf.border_index);
   o.set("numFmtId", xf.num_fmt_id);
   o.set("alignment", xf.has_alignment != 0 ? js_alignment_record(xf.alignment) : emscripten::val::null());
-  o.set("applyNumberFormat", xf.apply_number_format != 0);
-  o.set("applyFont", xf.apply_font != 0);
-  o.set("applyFill", xf.apply_fill != 0);
-  o.set("applyBorder", xf.apply_border != 0);
-  o.set("applyAlignment", xf.apply_alignment != 0);
-  o.set("applyProtection", xf.apply_protection != 0);
+  o.set("applyNumberFormat", xf.apply_number_format == FM_TRISTATE_TRUE);
+  o.set("applyFont", xf.apply_font == FM_TRISTATE_TRUE);
+  o.set("applyFill", xf.apply_fill == FM_TRISTATE_TRUE);
+  o.set("applyBorder", xf.apply_border == FM_TRISTATE_TRUE);
+  o.set("applyAlignment", xf.apply_alignment == FM_TRISTATE_TRUE);
+  o.set("applyProtection", xf.apply_protection == FM_TRISTATE_TRUE);
   o.set("quotePrefix", xf.quote_prefix != 0);
   o.set("protection", xf.has_protection != 0 ? js_protection_record(xf.protection) : emscripten::val::null());
   return o;

@@ -606,8 +606,21 @@ std::string cell_xf_save_key(const formulon::CellXf& xf, const formulon::CellXf&
 }
 
 const formulon::CellXf& cell_style_xf_or_default(const formulon::StylesTable& styles, std::uint32_t index) {
-  static const formulon::CellXf kDefault;
+  static const formulon::CellXf kDefault = [] {
+    formulon::CellXf xf;
+    include_all_style_groups(xf);
+    return xf;
+  }();
   return index < styles.cell_style_xfs.size() ? styles.cell_style_xfs[index] : kDefault;
+}
+
+void include_all_style_groups(formulon::CellXf& xf) {
+  xf.apply_number_format = true;
+  xf.apply_font = true;
+  xf.apply_fill = true;
+  xf.apply_border = true;
+  xf.apply_alignment = true;
+  xf.apply_protection = true;
 }
 
 std::uint32_t intern_cell_xf(StylesTable& styles, CellXf candidate) {

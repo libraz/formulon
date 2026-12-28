@@ -311,7 +311,8 @@ void seed_default_styles(StylesTable& styles) {
   styles.fills.push_back(std::move(gray125));
 
   styles.borders.emplace_back();
-  styles.cell_style_xfs.push_back(CellXf{});
+  styles.cell_style_xfs.emplace_back();
+  include_all_style_groups(styles.cell_style_xfs.back());
   styles.cell_xfs.push_back(CellXf{});
 
   CellStyleRecord normal;

@@ -143,6 +143,14 @@ TEST_F(HyperlinkStyle, SetAddsTheBuiltinHyperlinkStyleAndGivesTheCellItsFormat) 
   const std::uint32_t style_index = styles().cell_styles[found[0]].xf_id;
   EXPECT_EQ(style_index, style_xfs_before);
 
+  const formulon::CellXf& style_xf = styles().cell_style_xfs[style_index];
+  EXPECT_TRUE(style_xf.apply_font);
+  EXPECT_FALSE(style_xf.apply_number_format);
+  EXPECT_FALSE(style_xf.apply_fill);
+  EXPECT_FALSE(style_xf.apply_border);
+  EXPECT_FALSE(style_xf.apply_alignment);
+  EXPECT_FALSE(style_xf.apply_protection);
+
   const formulon::CellXf& xf = styles().cell_xfs[XfOf(0, 0)];
   EXPECT_EQ(xf.xf_id, style_index);
   EXPECT_EQ(xf.font_index, styles().cell_style_xfs[style_index].font_index);

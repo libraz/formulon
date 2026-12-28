@@ -826,6 +826,35 @@ TEST(StylesReader, AlignmentFragmentSkipsWhatItCannotHold) {
   EXPECT_FALSE(other.has_alignment);
 }
 
+// An absent `apply*` on a named-style xf includes the group; on a cell xf it does not apply it.
+TEST(StylesReader, AbsentApplyAttributesIncludeTheGroupOnAStyleXf) {
+  std::string xml(kXmlDecl);
+  xml.append("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+  xml.append("<cellStyleXfs count=\"3\"><xf/><xf applyNumberFormat=\"0\" applyFill=\"0\"/><xf applyFont=\"1\"/>");
+  xml.append("</cellStyleXfs><cellXfs count=\"1\"><xf/></cellXfs></styleSheet>");
+  auto result_or = read_styles(Bytes(xml));
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  const StylesTable& table = result_or.value();
+  ASSERT_EQ(table.cell_style_xfs.size(), 3U);
+  for (std::size_t i = 0; i < table.cell_style_xfs.size(); ++i) {
+    SCOPED_TRACE(i);
+    const CellXf& xf = table.cell_style_xfs[i];
+    EXPECT_EQ(xf.apply_number_format, i != 1U);
+    EXPECT_TRUE(xf.apply_font);
+    EXPECT_EQ(xf.apply_fill, i != 1U);
+    EXPECT_TRUE(xf.apply_border);
+    EXPECT_TRUE(xf.apply_alignment);
+    EXPECT_TRUE(xf.apply_protection);
+  }
+  ASSERT_EQ(table.cell_xfs.size(), 1U);
+  EXPECT_FALSE(table.cell_xfs[0].apply_number_format);
+  EXPECT_FALSE(table.cell_xfs[0].apply_font);
+  EXPECT_FALSE(table.cell_xfs[0].apply_fill);
+  EXPECT_FALSE(table.cell_xfs[0].apply_border);
+  EXPECT_FALSE(table.cell_xfs[0].apply_alignment);
+  EXPECT_FALSE(table.cell_xfs[0].apply_protection);
+}
+
 }  // namespace
 }  // namespace io
 }  // namespace formulon

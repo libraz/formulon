@@ -39,6 +39,7 @@ using formulon::c_api::parts::check_font_enums;
 using formulon::c_api::parts::check_font_size_pt;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_record_size;
+using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
@@ -112,8 +113,20 @@ fm_status_t validate_xf_references(const formulon::StylesTable& styles, const fm
   return 0;
 }
 
-// `has_alignment` is authoritative: an alignment it leaves out is not checked. `held` is the xf the record replaces.
-fm_status_t validate_xf_alignment(const fm_cell_xf_t& record, const std::string& path, const formulon::CellXf* held) {
+// The six `apply_*` tristates, then the alignment. `has_alignment` is authoritative: an alignment it leaves out is
+// not checked. `held` is the xf the record replaces.
+fm_status_t validate_xf(const fm_cell_xf_t& record, const std::string& path, const formulon::CellXf* held) {
+  const std::pair<std::int32_t, const char*> apply_flags[] = {{record.apply_number_format, "apply_number_format"},
+                                                              {record.apply_font, "apply_font"},
+                                                              {record.apply_fill, "apply_fill"},
+                                                              {record.apply_border, "apply_border"},
+                                                              {record.apply_alignment, "apply_alignment"},
+                                                              {record.apply_protection, "apply_protection"}};
+  for (const auto& [value, name] : apply_flags) {
+    if (fm_status_t rc = check_tristate(value, member_path(path, name).c_str()); rc != 0) {
+      return rc;
+    }
+  }
   std::optional<std::uint32_t> held_rotation;
   if (held != nullptr && held->has_text_rotation) {
     held_rotation = held->text_rotation;
@@ -121,7 +134,12 @@ fm_status_t validate_xf_alignment(const fm_cell_xf_t& record, const std::string&
   return record.has_alignment != 0 ? validate(record.alignment, member_path(path, "alignment"), held_rotation) : 0;
 }
 
-formulon::CellXf cell_xf_from_c(const fm_cell_xf_t& record, std::uint32_t xf_id) {
+// `apply_default` is what `FM_TRISTATE_DEFAULT` means for an `apply_*` field: false on a cell xf, true (the
+// group is included) on a named-style xf.
+formulon::CellXf cell_xf_from_c(const fm_cell_xf_t& record, std::uint32_t xf_id, bool apply_default) {
+  const auto apply = [apply_default](std::int32_t value) {
+    return value == FM_TRISTATE_DEFAULT ? apply_default : value == FM_TRISTATE_TRUE;
+  };
   formulon::CellXf candidate;
   candidate.font_index = record.font_index;
   candidate.fill_index = record.fill_index;
@@ -134,12 +152,12 @@ formulon::CellXf cell_xf_from_c(const fm_cell_xf_t& record, std::uint32_t xf_id)
     alignment_from_c(record.alignment, &candidate);
   }
 
-  candidate.apply_number_format = record.apply_number_format != 0;
-  candidate.apply_font = record.apply_font != 0;
-  candidate.apply_fill = record.apply_fill != 0;
-  candidate.apply_border = record.apply_border != 0;
-  candidate.apply_alignment = record.apply_alignment != 0;
-  candidate.apply_protection = record.apply_protection != 0;
+  candidate.apply_number_format = apply(record.apply_number_format);
+  candidate.apply_font = apply(record.apply_font);
+  candidate.apply_fill = apply(record.apply_fill);
+  candidate.apply_border = apply(record.apply_border);
+  candidate.apply_alignment = apply(record.apply_alignment);
+  candidate.apply_protection = apply(record.apply_protection);
   candidate.quote_prefix = record.quote_prefix != 0;
   // An omitted `<protection>` child or attribute canonicalizes to the schema
   // default so ignored values cannot split otherwise identical records.
@@ -392,7 +410,7 @@ fm_status_t build_cell_xf(const formulon::StylesTable& styles, const fm_cell_xf_
   static_assert(sizeof(record.border_index) == sizeof(formulon::CellXf::border_index),
                 "cell xf field border_index width must match the engine type");
 
-  *out = cell_xf_from_c(record, record.style_xf_index);
+  *out = cell_xf_from_c(record, record.style_xf_index, /*apply_default=*/false);
   return 0;
 }
 
@@ -400,7 +418,7 @@ fm_status_t add_cell_xf_impl(fm_workbook_t* wb, const fm_cell_xf_t* record, uint
   if (auto rc = check_wb_pointers(wb, {record, out_xf_index}); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = validate_xf_alignment(*record, "record", nullptr); rc != 0) {
+  if (fm_status_t rc = validate_xf(*record, "record", nullptr); rc != 0) {
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();
@@ -429,7 +447,7 @@ extern "C" fm_status_t fm_workbook_set_cell_xf(fm_workbook_t* wb, uint32_t xf_in
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();
-  if (fm_status_t rc = validate_xf_alignment(*record, "record", &styles.cell_xfs[xf_index]); rc != 0) {
+  if (fm_status_t rc = validate_xf(*record, "record", &styles.cell_xfs[xf_index]); rc != 0) {
     return rc;
   }
   formulon::CellXf candidate;
@@ -446,7 +464,7 @@ extern "C" fm_status_t fm_workbook_add_cell_style_xf(fm_workbook_t* wb, const fm
   if (auto rc = check_wb_pointers(wb, {record, out_xf_index}); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = validate_xf_alignment(*record, "record", nullptr); rc != 0) {
+  if (fm_status_t rc = validate_xf(*record, "record", nullptr); rc != 0) {
     return rc;
   }
   auto& styles = wb->workbook().mutable_styles();
@@ -454,7 +472,7 @@ extern "C" fm_status_t fm_workbook_add_cell_style_xf(fm_workbook_t* wb, const fm
   if (fm_status_t rc = validate_xf_references(styles, *record, "record"); rc != 0) {
     return rc;
   }
-  formulon::CellXf candidate = cell_xf_from_c(*record, 0U);
+  formulon::CellXf candidate = cell_xf_from_c(*record, 0U, /*apply_default=*/true);
   *out_xf_index = find_or_append_record(styles.cell_style_xfs, std::move(candidate), &formulon::cell_xf_key);
   return 0;
 }
@@ -469,13 +487,14 @@ extern "C" fm_status_t fm_workbook_set_cell_style_xf(fm_workbook_t* wb, uint32_t
   if (auto rc = check_index(cell_style_xf_index, styles.cell_style_xfs.size(), "cell_style_xf_index"); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = validate_xf_alignment(*record, "record", &styles.cell_style_xfs[cell_style_xf_index]); rc != 0) {
+  if (fm_status_t rc = validate_xf(*record, "record", &styles.cell_style_xfs[cell_style_xf_index]); rc != 0) {
     return rc;
   }
   if (fm_status_t rc = validate_xf_references(styles, *record, "record"); rc != 0) {
     return rc;
   }
-  return finish_status(formulon::set_cell_style_xf(styles, cell_style_xf_index, cell_xf_from_c(*record, 0U)));
+  return finish_status(
+      formulon::set_cell_style_xf(styles, cell_style_xf_index, cell_xf_from_c(*record, 0U, /*apply_default=*/true)));
 }
 
 extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_cell_style_t* record) {
@@ -707,7 +726,7 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
   for (size_t i = 0; i < batch->cell_xf_count; ++i) {
     const fm_cell_xf_t& record = batch->cell_xfs[i];
     const std::string path = element_path("batch.cell_xfs", i);
-    if (fm_status_t rc = validate_xf_alignment(record, path, nullptr); rc != 0) {
+    if (fm_status_t rc = validate_xf(record, path, nullptr); rc != 0) {
       return rc;
     }
     if (fm_status_t rc = validate_xf_references(staged, record, path); rc != 0) {
@@ -723,7 +742,7 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
         return rc;
       }
     }
-    const formulon::CellXf value = cell_xf_from_c(record, record.style_xf_index);
+    const formulon::CellXf value = cell_xf_from_c(record, record.style_xf_index, /*apply_default=*/false);
     const std::string key = formulon::cell_xf_key(value);
     const auto [it, inserted] = xfs.emplace(key, static_cast<uint32_t>(staged.cell_xfs.size()));
     if (inserted)

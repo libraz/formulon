@@ -284,7 +284,7 @@ void AppendBorders(std::string& out, const StylesTable& table) {
 // Keeping this normalization local to serialization leaves the caller's
 // model byte-for-byte unchanged.
 // `xf_id` is the written `xfId`, absent for a `<cellStyleXfs>` entry. `parent`
-// is the style xf a cell xf names; a style xf carries no apply flags.
+// is the style xf a cell xf names, null for a style xf, which writes `apply*="0"` for each group it excludes.
 void AppendXfBody(std::string& out, const CellXf& xf, std::optional<std::uint32_t> xf_id, const CellXf* parent,
                   const StyleTableCounts& bounds) {
   const auto in_bounds = [](std::uint32_t index, std::size_t count) { return index < count ? index : 0U; };
@@ -301,7 +301,19 @@ void AppendXfBody(std::string& out, const CellXf& xf, std::optional<std::uint32_
       emit_xsd_bool_attr(out, name, true);
     }
   };
-  if (parent != nullptr) {
+  if (parent == nullptr) {
+    auto append_excluded = [&out](const char* name, bool included) {
+      if (!included) {
+        emit_xsd_bool_attr(out, name, false);
+      }
+    };
+    append_excluded("applyNumberFormat", xf.apply_number_format);
+    append_excluded("applyFont", xf.apply_font);
+    append_excluded("applyFill", xf.apply_fill);
+    append_excluded("applyBorder", xf.apply_border);
+    append_excluded("applyAlignment", xf.apply_alignment);
+    append_excluded("applyProtection", xf.apply_protection);
+  } else {
     const CellXfApplyFlags apply = effective_apply_flags(xf, *parent);
     append_apply("applyNumberFormat", apply.number_format);
     append_apply("applyFont", apply.font);

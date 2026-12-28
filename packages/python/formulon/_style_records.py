@@ -94,17 +94,23 @@ class CellXf:
     alignment: Optional[Alignment] = None
     #: Index into ``<cellStyleXfs>`` of the named style this format inherits from.
     style_xf_index: int = 0
-    #: Whether this record's number format overrides the one of its parent named style.
+    #: Whether the record applies its number format: on a cell format it overrides the parent named style's, on a named
+    #: style it is part of the style.
     apply_number_format: bool = False
-    #: Whether this record's font overrides the one of its parent named style.
+    #: Whether the record applies its font: on a cell format it overrides the parent named style's, on a named
+    #: style it is part of the style.
     apply_font: bool = False
-    #: Whether this record's fill overrides the one of its parent named style.
+    #: Whether the record applies its fill: on a cell format it overrides the parent named style's, on a named
+    #: style it is part of the style.
     apply_fill: bool = False
-    #: Whether this record's border overrides the one of its parent named style.
+    #: Whether the record applies its border: on a cell format it overrides the parent named style's, on a named
+    #: style it is part of the style.
     apply_border: bool = False
-    #: Whether this record's alignment overrides the one of its parent named style.
+    #: Whether the record applies its alignment: on a cell format it overrides the parent named style's, on a named
+    #: style it is part of the style.
     apply_alignment: bool = False
-    #: Whether this record's protection overrides the one of its parent named style.
+    #: Whether the record applies its protection: on a cell format it overrides the parent named style's, on a named
+    #: style it is part of the style.
     apply_protection: bool = False
     #: Whether the cell text carries a leading apostrophe that marks it as text.
     quote_prefix: bool = False
@@ -119,7 +125,9 @@ class CellXfInput:
     ``alignment`` ``None`` writes no ``<alignment>`` element and ``Alignment()`` an empty one; likewise
     ``protection`` ``None`` writes no ``<protection>`` element and ``CellProtection()`` an empty one.
     A :class:`CellXf` read back is accepted in its place. ``style_xf_index`` applies to ``add_cell_xf`` only.
-    A field given as ``None`` takes its default.
+    A field given as ``None`` takes its default. An ``apply_*`` flag's default depends on the table: included for a
+    named style (``add_cell_style_xf`` / ``set_cell_style_xf``), not applied for a cell format (``add_cell_xf`` /
+    ``set_cell_xf``).
     """
 
     #: Index of the font in the workbook font table.
@@ -132,18 +140,18 @@ class CellXfInput:
     num_fmt_id: int
     #: The ``<alignment>`` child; omitted or ``None`` writes none.
     alignment: Optional[Alignment] = None
-    #: Whether this record's number format overrides the one of its parent named style; omitted is ``False``.
-    apply_number_format: bool = False
-    #: Whether this record's font overrides the one of its parent named style; omitted is ``False``.
-    apply_font: bool = False
-    #: Whether this record's fill overrides the one of its parent named style; omitted is ``False``.
-    apply_fill: bool = False
-    #: Whether this record's border overrides the one of its parent named style; omitted is ``False``.
-    apply_border: bool = False
-    #: Whether this record's alignment overrides the one of its parent named style; omitted is ``False``.
-    apply_alignment: bool = False
-    #: Whether this record's protection overrides the one of its parent named style; omitted is ``False``.
-    apply_protection: bool = False
+    #: Whether the record applies its number format, as on :class:`CellXf`; omitted or ``None`` takes the default above.
+    apply_number_format: Optional[bool] = None
+    #: Whether the record applies its font, as on :class:`CellXf`; omitted or ``None`` takes the default above.
+    apply_font: Optional[bool] = None
+    #: Whether the record applies its fill, as on :class:`CellXf`; omitted or ``None`` takes the default above.
+    apply_fill: Optional[bool] = None
+    #: Whether the record applies its border, as on :class:`CellXf`; omitted or ``None`` takes the default above.
+    apply_border: Optional[bool] = None
+    #: Whether the record applies its alignment, as on :class:`CellXf`; omitted or ``None`` takes the default above.
+    apply_alignment: Optional[bool] = None
+    #: Whether the record applies its protection, as on :class:`CellXf`; omitted or ``None`` takes the default above.
+    apply_protection: Optional[bool] = None
     #: Whether the cell text carries a leading apostrophe that marks it as text; omitted is ``False``.
     quote_prefix: bool = False
     #: The ``<protection>`` child; omitted or ``None`` writes none.

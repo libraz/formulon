@@ -7843,6 +7843,17 @@ typedef struct {
  * attributes take part in XF deduplication, so two records differing only in
  * protection stay distinct.
  *
+ * Each `apply*` flag is an `fm_tristate_t` saying whether applying the record
+ * applies that group: on a cell xf the group overrides the parent named
+ * style's, on a named-style xf it is part of the style. Reads are
+ * `FM_TRISTATE_FALSE` or `FM_TRISTATE_TRUE`, never `FM_TRISTATE_DEFAULT`. On
+ * input `FM_TRISTATE_DEFAULT` takes the table's default: included for a
+ * named-style xf (`fm_workbook_add_cell_style_xf`,
+ * `fm_workbook_set_cell_style_xf`), not applied for a cell xf
+ * (`fm_workbook_add_cell_xf`, `fm_workbook_set_cell_xf`,
+ * `fm_styles_batch_spec_t.cell_xfs`). A value outside the enumeration is
+ * `FM_STATUS_INVALID_ARGUMENT` (2).
+ *
  * Bindings copy the struct out of the workbook's styles table; subsequent
  * mutations to the workbook do not invalidate the copy.
  */
@@ -7861,18 +7872,18 @@ typedef struct {
   int32_t has_alignment;
   /** The `<alignment>` child; read only when `has_alignment` is 1. */
   fm_alignment_t alignment;
-  /** Whether this record's number format overrides the one of its parent named style. */
-  int32_t apply_number_format;
-  /** Whether this record's font overrides the one of its parent named style. */
-  int32_t apply_font;
-  /** Whether this record's fill overrides the one of its parent named style. */
-  int32_t apply_fill;
-  /** Whether this record's border overrides the one of its parent named style. */
-  int32_t apply_border;
-  /** Whether this record's alignment overrides the one of its parent named style. */
-  int32_t apply_alignment;
-  /** Whether this record's protection overrides the one of its parent named style. */
-  int32_t apply_protection;
+  /** Whether the record applies its number format, as the record doc describes. */
+  int32_t apply_number_format; /* fm_tristate_t */
+  /** Whether the record applies its font, as the record doc describes. */
+  int32_t apply_font; /* fm_tristate_t */
+  /** Whether the record applies its fill, as the record doc describes. */
+  int32_t apply_fill; /* fm_tristate_t */
+  /** Whether the record applies its border, as the record doc describes. */
+  int32_t apply_border; /* fm_tristate_t */
+  /** Whether the record applies its alignment, as the record doc describes. */
+  int32_t apply_alignment; /* fm_tristate_t */
+  /** Whether the record applies its protection, as the record doc describes. */
+  int32_t apply_protection; /* fm_tristate_t */
   /** Whether the cell text carries a leading apostrophe that marks it as text. */
   int32_t quote_prefix;
   /** 1 when the record has a `<protection>` child, even an empty one; 0 means the child is omitted. */
@@ -15454,7 +15465,8 @@ FM_API fm_status_t fm_workbook_add_number_format(fm_workbook_t* wb, const char* 
  * batch when possible.
  *
  * `has_alignment` preserves an explicit empty `<alignment/>`; the other
- * presence flags preserve explicit defaults.
+ * presence flags preserve explicit defaults. An `apply*` flag left
+ * `FM_TRISTATE_DEFAULT` is not applied.
  *
  * Validation:
  *   * `record.font_index` must satisfy `< font_count` (no auto-grow).
@@ -15499,7 +15511,9 @@ FM_API fm_status_t fm_workbook_set_cell_xf(fm_workbook_t* wb, uint32_t xf_index,
  *        alignment attributes, deduplicating against existing entries.
  *
  * `*out_xf_index` receives the index of the new or equal existing record.
- * `has_alignment` preserves an explicit empty child.
+ * `has_alignment` preserves an explicit empty child. An `apply*` flag left
+ * `FM_TRISTATE_DEFAULT` is included in the style, as Excel writes only
+ * `applyX="0"` on a named-style xf.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_xf_index` is `NULL`;

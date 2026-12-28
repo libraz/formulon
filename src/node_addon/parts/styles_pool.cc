@@ -260,12 +260,12 @@ Napi::Object CellXfToJs(Napi::Env env, const fm_cell_xf_t& xf) {
   out.Set("borderIndex", Napi::Number::New(env, xf.border_index));
   out.Set("numFmtId", Napi::Number::New(env, xf.num_fmt_id));
   out.Set("alignment", xf.has_alignment != 0 ? Napi::Value(AlignmentToJs(env, xf.alignment)) : env.Null());
-  out.Set("applyNumberFormat", JsBool(env, xf.apply_number_format));
-  out.Set("applyFont", JsBool(env, xf.apply_font));
-  out.Set("applyFill", JsBool(env, xf.apply_fill));
-  out.Set("applyBorder", JsBool(env, xf.apply_border));
-  out.Set("applyAlignment", JsBool(env, xf.apply_alignment));
-  out.Set("applyProtection", JsBool(env, xf.apply_protection));
+  out.Set("applyNumberFormat", JsTristate(env, xf.apply_number_format));
+  out.Set("applyFont", JsTristate(env, xf.apply_font));
+  out.Set("applyFill", JsTristate(env, xf.apply_fill));
+  out.Set("applyBorder", JsTristate(env, xf.apply_border));
+  out.Set("applyAlignment", JsTristate(env, xf.apply_alignment));
+  out.Set("applyProtection", JsTristate(env, xf.apply_protection));
   out.Set("quotePrefix", JsBool(env, xf.quote_prefix));
   out.Set("protection", xf.has_protection != 0 ? Napi::Value(ProtectionToJs(env, xf.protection)) : env.Null());
   return out;
@@ -283,12 +283,12 @@ void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_x
     xf.has_alignment = 1;
     PullAlignment(reader, alignment, &xf.alignment);
   }
-  xf.apply_number_format = reader.Flag(record, "applyNumberFormat", false);
-  xf.apply_font = reader.Flag(record, "applyFont", false);
-  xf.apply_fill = reader.Flag(record, "applyFill", false);
-  xf.apply_border = reader.Flag(record, "applyBorder", false);
-  xf.apply_alignment = reader.Flag(record, "applyAlignment", false);
-  xf.apply_protection = reader.Flag(record, "applyProtection", false);
+  xf.apply_number_format = reader.Tristate(record, "applyNumberFormat");
+  xf.apply_font = reader.Tristate(record, "applyFont");
+  xf.apply_fill = reader.Tristate(record, "applyFill");
+  xf.apply_border = reader.Tristate(record, "applyBorder");
+  xf.apply_alignment = reader.Tristate(record, "applyAlignment");
+  xf.apply_protection = reader.Tristate(record, "applyProtection");
   xf.quote_prefix = reader.Flag(record, "quotePrefix", false);
   Napi::Object protection;
   if (reader.Object(record, "protection", &protection)) {
