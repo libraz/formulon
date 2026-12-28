@@ -21,6 +21,7 @@
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/name_record_flags.h"
 #include "io/xlsb/protection_records.h"
+#include "io/xlsb/ptg.h"
 #include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/record.h"
@@ -40,6 +41,7 @@
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "utils/xsd_bool.h"
+#include "value.h"
 #include "workbook.h"
 
 namespace formulon {
@@ -247,10 +249,10 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
   emit_u32(p, static_cast<std::uint32_t>(itab));
   emit_xlwidestring(p, text);
   if (is_placeholder) {
-    emit_u32(p, 2);    // cce
-    emit_u8(p, 0x1C);  // PtgErr
-    emit_u8(p, 0x1D);  // #NAME? error code
-    emit_u32(p, 0);    // cb
+    emit_u32(p, 2);  // cce
+    emit_u8(p, kPtgErr);
+    emit_u8(p, static_cast<std::uint8_t>(ooxml_code(ErrorCode::Name)));
+    emit_u32(p, 0);  // cb
   } else if (formula.empty()) {
     emit_u32(p, 0);  // cce
     emit_u32(p, 0);  // cb
@@ -264,7 +266,7 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
                         std::string("context=xlsb_writer name=") + name);
     }
     if (calc_exp.value_or(false)) {
-      p[0] |= 0x10U;  // fCalcExp (grbit bit 4)
+      p[0] |= static_cast<std::uint8_t>(kBrtNameFlagCalcExp);
     }
     // A defined-name body's root reference stays reference class.
     ASSIGN_OR_RETURN(const EncodedFormula encoded,
@@ -285,13 +287,13 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
   // matching real Excel output.
   if (is_placeholder) {
     for (int i = 0; i < 5; ++i) {
-      emit_u32(p, 0xFFFFFFFFU);  // null XLNullableWideString
+      emit_xlnullablewidestring(p, std::nullopt);
     }
   } else {
     emit_xlnullablewidestring(p, comment.empty() ? std::nullopt : std::make_optional(comment));
     // A macro name carries four more strings, null in Excel's saves; a record without them does not open.
     for (int i = 0; macro_kind != NameMacroKind::kNone && i < 4; ++i) {
-      emit_u32(p, 0xFFFFFFFFU);
+      emit_xlnullablewidestring(p, std::nullopt);
     }
   }
   emit_record(body, static_cast<std::uint16_t>(XlsbRecordType::BrtName), p);

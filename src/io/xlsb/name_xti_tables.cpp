@@ -86,6 +86,22 @@ bool HasUniqueWideKey(const NameSet& keys, std::string_view key) {
   return count == 1U;
 }
 
+/// Whether a definition scoped to one of `scopes` is visible from `sheet_id`.
+bool VisibleFrom(const std::vector<std::int32_t>& scopes, std::int32_t sheet_id) {
+  return std::any_of(scopes.begin(), scopes.end(), [sheet_id](std::int32_t s) { return s < 0 || s == sheet_id; });
+}
+
+/// `tree` when given, else `formula` parsed into `arena`; null when it does not parse cleanly.
+const parser::AstNode* ParseOrNull(std::string_view formula, Arena& arena, parser::ParserOptions opts,
+                                   const parser::AstNode* tree) {
+  if (tree != nullptr) {
+    return tree;
+  }
+  parser::Parser p(formula, arena, opts);
+  const parser::AstNode* root = p.parse();
+  return p.errors().empty() ? root : nullptr;
+}
+
 /// Parses `formula` (with or without a leading `=`) and folds every name
 /// `collect_ptg_names` finds into `names` / `seen`. Parse failures are
 /// silently skipped here — `EncodeCellFormula` / the defined-name
@@ -107,13 +123,9 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
                              PlaceholderMarks& marks, const parser::AstNode* tree = nullptr) {
   formula = strip_formula_prefix(formula);
   Arena arena;
-  const parser::AstNode* root = tree;
+  const parser::AstNode* root = ParseOrNull(formula, arena, opts, tree);
   if (root == nullptr) {
-    parser::Parser p(formula, arena, opts);
-    root = p.parse();
-    if (root == nullptr || !p.errors().empty()) {
-      return;
-    }
+    return;
   }
   // The visibility rule `name_shapes` applies when the cell is encoded.
   const NameShapes visible_names = [&](const parser::AstNode& node) {
@@ -122,9 +134,7 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
       return shape;
     }
     const auto it = find_name_key(defined_scopes, node.as_name());
-    if (it != defined_scopes.end() &&
-        std::any_of(it->second.begin(), it->second.end(),
-                    [scope_sheet_id](std::int32_t s) { return s < 0 || s == scope_sheet_id; })) {
+    if (it != defined_scopes.end() && VisibleFrom(it->second, scope_sheet_id)) {
       shape.defined = true;
     }
     return shape;
@@ -144,10 +154,7 @@ void CollectNamesFromFormula(std::string_view formula, std::int32_t scope_sheet_
     if (it == defined_scopes.end()) {
       continue;
     }
-    const std::vector<std::int32_t>& scopes = it->second;
-    const bool visible = std::any_of(scopes.begin(), scopes.end(),
-                                     [scope_sheet_id](std::int32_t s) { return s < 0 || s == scope_sheet_id; });
-    if (!visible && invisible_seen.insert(text).second) {
+    if (!VisibleFrom(it->second, scope_sheet_id) && invisible_seen.insert(text).second) {
       invisible.push_back(std::move(text));
     }
   }
@@ -264,13 +271,11 @@ void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
     }
 
     if (has_udf_prefix && record_name == raw_name && raw_definition != defined_scopes.end() &&
-        std::any_of(raw_definition->second.begin(), raw_definition->second.end(),
-                    [&](std::int32_t scope) { return scope < 0 || scope == candidate.scope_sheet_id; })) {
+        VisibleFrom(raw_definition->second, candidate.scope_sheet_id)) {
       return;
     }
     if (!has_udf_prefix && bare_definition != defined_scopes.end() &&
-        std::any_of(bare_definition->second.begin(), bare_definition->second.end(),
-                    [&](std::int32_t scope) { return scope < 0 || scope == candidate.scope_sheet_id; })) {
+        VisibleFrom(bare_definition->second, candidate.scope_sheet_id)) {
       return;
     }
     add_wide_name(record_name, user_function_stubs);
@@ -511,13 +516,9 @@ void CollectSheetRangesFromFormula(std::string_view formula, const std::vector<s
                                    std::int32_t own_itab = -1, parser::ParserOptions opts = {},
                                    const parser::AstNode* tree = nullptr) {
   Arena arena;
-  const parser::AstNode* root = tree;
+  const parser::AstNode* root = ParseOrNull(formula, arena, opts, tree);
   if (root == nullptr) {
-    parser::Parser p(formula, arena, opts);
-    root = p.parse();
-    if (root == nullptr || !p.errors().empty()) {
-      return;
-    }
+    return;
   }
   collect_ptg_sheet_ranges(*root, sheet_names, ranges, seen, own_itab);
 }
@@ -541,6 +542,23 @@ std::optional<XtiEntry> ExternalSeedEntry(const XlsbExternSheetEntry& entry, con
     return XtiEntry{position, first, last};
   }
   return std::nullopt;
+}
+
+/// The XTI of this workbook's sheets `first` to `last`; none when either names no sheet.
+std::optional<XtiEntry> LocalSpanXti(const Workbook& wb, std::string_view first, std::string_view last) {
+  const std::size_t first_itab = wb.sheet_index_by_name(first);
+  const std::size_t last_itab = wb.sheet_index_by_name(last);
+  if (first_itab >= wb.sheet_count() || last_itab >= wb.sheet_count()) {
+    return std::nullopt;
+  }
+  return XtiEntry{0U, static_cast<std::int32_t>(first_itab), static_cast<std::int32_t>(last_itab)};
+}
+
+/// Appends `entry` to `entries` unless an equal one is there.
+void AppendUnique(std::vector<XtiEntry>& entries, const XtiEntry& entry) {
+  if (std::find(entries.begin(), entries.end(), entry) == entries.end()) {
+    entries.push_back(entry);
+  }
 }
 
 /// True when any record run of `tail` holds a future-record block.
@@ -598,14 +616,13 @@ Expected<SheetRangeTable, Error> SeedFromRetainedTails(const Workbook& wb, const
         seed.xti.push_back(XtiEntry{0U, kXtiDeletedSheet, kXtiDeletedSheet});
         continue;
       }
-      const std::size_t first = wb.sheet_index_by_name(entry.first);
-      const std::size_t last = wb.sheet_index_by_name(entry.last);
-      if (entry.unresolved || first >= wb.sheet_count() || last >= wb.sheet_count()) {
+      const std::optional<XtiEntry> span = LocalSpanXti(wb, entry.first, entry.last);
+      if (entry.unresolved || !span) {
         return make_error(FormulonErrorCode::kIoXlsbRetainedPartStale,
                           "retained XLSB sheet records reference a sheet this workbook no longer has",
                           std::string(kWriteXlsbContext) + " sheet=" + wb.sheet(i).name() + " ref=" + entry.first);
       }
-      seed.xti.push_back(XtiEntry{0U, static_cast<std::int32_t>(first), static_cast<std::int32_t>(last)});
+      seed.xti.push_back(*span);
     }
     break;
   }
@@ -639,11 +656,7 @@ void OrderByUseHint(const Workbook& wb, const std::vector<XlsbLinkTables>& links
     } else if (hint.first.empty() && hint.last.empty() && !hint.unresolved) {
       xti = XtiEntry{0U, kXtiNoSheet, kXtiNoSheet};
     } else if (!hint.unresolved) {
-      const std::size_t first = wb.sheet_index_by_name(hint.first);
-      const std::size_t last = wb.sheet_index_by_name(hint.last);
-      if (first < wb.sheet_count() && last < wb.sheet_count()) {
-        xti = XtiEntry{0U, static_cast<std::int32_t>(first), static_cast<std::int32_t>(last)};
-      }
+      xti = LocalSpanXti(wb, hint.first, hint.last);
     }
     if (xti && std::find(collected.begin(), collected.end(), *xti) != collected.end() &&
         std::find(ordered.begin(), ordered.end(), *xti) == ordered.end()) {
@@ -651,9 +664,7 @@ void OrderByUseHint(const Workbook& wb, const std::vector<XlsbLinkTables>& links
     }
   }
   for (const XtiEntry& entry : collected) {
-    if (std::find(ordered.begin(), ordered.end(), entry) == ordered.end()) {
-      ordered.push_back(entry);
-    }
+    AppendUnique(ordered, entry);
   }
   collected = std::move(ordered);
 }
@@ -723,9 +734,7 @@ Expected<SheetRangeTable, Error> SheetRangeCollector::finish() {
   }
   std::vector<XtiEntry>& xti = ranges.value().xti;
   for (const XtiEntry& entry : collected.xti) {
-    if (std::find(xti.begin(), xti.end(), entry) == xti.end()) {
-      xti.push_back(entry);
-    }
+    AppendUnique(xti, entry);
   }
   ranges.value().links = std::move(collected.links);
   auto& addin_books = ranges.value().addin_books;
@@ -744,9 +753,7 @@ Expected<SheetRangeTable, Error> SheetRangeCollector::finish() {
   for (std::size_t book = 0; book < addin_books.size(); ++book) {
     const auto position = static_cast<std::uint32_t>(ranges.value().links.size() + book + 1U);
     const XtiEntry entry{position, kXtiNoSheet, kXtiNoSheet};
-    if (std::find(xti.begin(), xti.end(), entry) == xti.end()) {
-      xti.push_back(entry);
-    }
+    AppendUnique(xti, entry);
   }
   ranges.value().indexer = collected.indexer;
   ranges.value().tables = collected.tables;
