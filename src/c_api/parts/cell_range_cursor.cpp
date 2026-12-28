@@ -40,7 +40,7 @@ extern "C" fm_status_t fm_sheet_get_cells_in_range(const fm_workbook_t* wb, size
   if (range == nullptr) {
     return null_argument("range");
   }
-  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheetOrChartsheet, *range); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheetOrChartsheet, *range, "range"); rc != 0) {
     return rc;
   }
   if (auto rc = check_cell_cursor(cursor); rc != 0) {

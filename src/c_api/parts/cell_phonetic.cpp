@@ -33,8 +33,10 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::code_points_to_utf16_units;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::publish_scratch;
@@ -82,7 +84,7 @@ extern "C" fm_status_t fm_sheet_set_cell_phonetic(fm_workbook_t* wb, size_t shee
 
 static fm_status_t prepare_phonetic_runs(const fm_workbook_t* wb, size_t sheet_index, uint32_t row, uint32_t col,
                                          int32_t offset_unit, const fm_phonetic_run_t* runs, size_t count,
-                                         std::vector<formulon::PhoneticRun>* parsed) {
+                                         const std::string& path, std::vector<formulon::PhoneticRun>* parsed) {
   // The surface text the spans index; a cell without text yet has none.
   const formulon::Cell* existing = wb->workbook().sheet(sheet_index).cell_at(row, col);
   const std::string_view surface =
@@ -99,24 +101,25 @@ static fm_status_t prepare_phonetic_runs(const fm_workbook_t* wb, size_t sheet_i
   std::uint32_t previous_end = 0;
   for (size_t i = 0; i < count; ++i) {
     const fm_phonetic_run_t& run = runs[i];
+    const std::string at = element_path(path, i);
     if (run.text == nullptr) {
-      return null_field("text");
+      return null_field(member_path(at, "text"));
     }
-    if (auto rc = check_utf8(run.text, "run_index", i); rc != 0) {
+    if (auto rc = check_utf8(run.text, "field", member_path(at, "text")); rc != 0) {
       return rc;
     }
-    if (auto rc = check_cell_text_length(run.text, ("runs[" + std::to_string(i) + "].text").c_str()); rc != 0) {
+    if (auto rc = check_cell_text_length(run.text, member_path(at, "text").c_str()); rc != 0) {
       return rc;
     }
     const std::uint32_t start = by_code_point ? code_points_to_utf16_units(surface, run.start_cp) : run.start;
     const std::uint32_t end = by_code_point ? code_points_to_utf16_units(surface, run.end_cp) : run.end;
     if (end < start) {
       return invalid_argument(
-          ("runs[" + std::to_string(i) + "].end must not be before start").c_str(),
+          (member_path(at, "end") + " must not be before start").c_str(),
           "run_index=" + std::to_string(i) + " start=" + std::to_string(start) + " end=" + std::to_string(end));
     }
     if (i != 0U && start < previous_end) {
-      return invalid_argument(("runs[" + std::to_string(i) + "].start must not be before the previous end").c_str(),
+      return invalid_argument((member_path(at, "start") + " must not be before the previous end").c_str(),
                               "run_index=" + std::to_string(i) + " start=" + std::to_string(start) +
                                   " previous_end=" + std::to_string(previous_end));
     }
@@ -132,7 +135,8 @@ static fm_status_t apply_set_cell_phonetic_runs(fm_workbook_t* wb, size_t sheet_
   auto& book = wb->workbook();
   if (offset_unit == FM_TEXT_OFFSET_UNIT_CODE_POINT && book.calc_mode() != formulon::CalcMode::kManual) {
     // Pending calculation can change the text that the spans address.
-    if (auto rc = prepare_phonetic_runs(wb, sheet_index, row, col, offset_unit, runs, count, &parsed); rc != 0) {
+    if (auto rc = prepare_phonetic_runs(wb, sheet_index, row, col, offset_unit, runs, count, "runs", &parsed);
+        rc != 0) {
       return rc;
     }
   }
@@ -160,7 +164,7 @@ extern "C" fm_status_t fm_sheet_set_cell_phonetic_runs(fm_workbook_t* wb, size_t
     return rc;
   }
   std::vector<formulon::PhoneticRun> parsed;
-  if (auto rc = prepare_phonetic_runs(wb, sheet_index, row, col, offset_unit, runs, count, &parsed); rc != 0) {
+  if (auto rc = prepare_phonetic_runs(wb, sheet_index, row, col, offset_unit, runs, count, "runs", &parsed); rc != 0) {
     return rc;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -207,15 +211,16 @@ extern "C" fm_status_t fm_sheet_set_cell_phonetic_properties(fm_workbook_t* wb, 
     // an out-of-range value would not survive an `.xlsb` save intact. Reject
     // it here rather than truncate it into a different, valid-looking form.
     if (type < FM_PHONETIC_TYPE_HALFWIDTH_KATAKANA || type > FM_PHONETIC_TYPE_NO_CONVERSION) {
-      return invalid_argument(("type " + std::to_string(type) + " is not a PhoneticType").c_str(),
+      return invalid_argument(("properties.type " + std::to_string(type) + " is not a PhoneticType").c_str(),
                               "type=" + std::to_string(type));
     }
     if (alignment < FM_PHONETIC_ALIGNMENT_NO_CONTROL || alignment > FM_PHONETIC_ALIGNMENT_DISTRIBUTED) {
-      return invalid_argument(("alignment " + std::to_string(alignment) + " is not a PhoneticAlignment").c_str(),
-                              "alignment=" + std::to_string(alignment));
+      return invalid_argument(
+          ("properties.alignment " + std::to_string(alignment) + " is not a PhoneticAlignment").c_str(),
+          "alignment=" + std::to_string(alignment));
     }
     constexpr std::uint32_t kMaxFontIndex = 0xFFFFU;
-    if (auto rc = check_limit(font_index, kMaxFontIndex + 1U, "font_index"); rc != 0) {
+    if (auto rc = check_limit(font_index, kMaxFontIndex + 1U, "properties.font_index"); rc != 0) {
       return rc;
     }
     model = {static_cast<std::uint16_t>(font_index), static_cast<std::uint8_t>(type),
@@ -289,7 +294,7 @@ extern "C" fm_status_t fm_sheet_get_show_phonetic_cells(const fm_workbook_t* wb,
   if (out == nullptr && capacity > 0U) {
     return null_argument();
   }
-  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheetOrChartsheet, *range); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheetOrChartsheet, *range, "range"); rc != 0) {
     return rc;
   }
   const formulon::StyleRect rect{range->first_row, range->first_col, range->last_row, range->last_col};

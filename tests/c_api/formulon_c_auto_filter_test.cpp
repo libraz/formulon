@@ -697,7 +697,7 @@ TEST(FormulonCApiAutoFilter, DateGroupFieldOutsideItsRangeIsRefusedBeforeTheEdit
     ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
     FillNumbers(wb.handle);
     EXPECT_EQ(SetDateGroup(wb.handle, item), kInvalidArgument) << Describe(item);
-    EXPECT_NE(std::string(fm_get_last_error_message()).find(std::string("date_groups.") + field), std::string::npos)
+    EXPECT_NE(std::string(fm_get_last_error_message()).find(std::string("date_groups[0].") + field), std::string::npos)
         << Describe(item) << ": " << fm_get_last_error_message();
     std::int32_t present = 1;
     fm_auto_filter_t out = FM_STRUCT_INIT(fm_auto_filter_t);

@@ -128,6 +128,13 @@ fm_status_t check_wb_pointers(const fm_workbook_t* wb, std::initializer_list<con
 // "<field>=NULL"): a record or patch field that is required is NULL.
 fm_status_t null_field(const std::string& field);
 
+// The C path of `member` under the record at `path`: `<path>.<member>`, or `member` alone for an empty `path` (a
+// patch member is rooted bare). Refusal texts name record members by this path.
+std::string member_path(std::string_view path, std::string_view member);
+
+// `<path>[<index>]`.
+std::string element_path(std::string_view path, std::size_t index);
+
 // kInvalidArgument binding error "<field> must not be empty" (context
 // "field=<field>"): a required string field is the empty string.
 fm_status_t empty_field(const char* field);
@@ -147,8 +154,8 @@ fm_status_t invalid_argument(const char* what, std::string context = std::string
 // True when `error` is an `ErrorCode` ordinal (0 through `ErrorCode::Unknown`).
 bool is_valid_error_code(int32_t error);
 
-// kInvalidArgument binding error "error code out of range" for `error`.
-fm_status_t invalid_error_code(int32_t error);
+// kInvalidArgument binding error "<path> <error> is not an error code" for `error`.
+fm_status_t invalid_error_code(int32_t error, const std::string& path);
 
 // kNotFound binding error with the sentence `what`, carrying `context`: a
 // natural key (name, id, cell) that names nothing.
@@ -402,8 +409,9 @@ formulon::ColorSpec drawing_color_spec_from_c(const fm_color_t& src);
 // Validates a required `const fm_cell_rect_t* ranges, size_t range_count`
 // list: at least one entry (`kInvalidArgument`), `ranges` non-NULL
 // (`kBindingNullPointer`), at most the per-call cap, and every rectangle
-// ordered and inside the grid (`kInvalidArgument`).
-fm_status_t check_rect_list(const fm_cell_rect_t* ranges, std::size_t range_count);
+// ordered and inside the grid (`kInvalidArgument`). `path` is the C path of the
+// record holding the pair, empty when they are arguments or patch members.
+fm_status_t check_rect_list(const fm_cell_rect_t* ranges, std::size_t range_count, const std::string& path);
 
 // Field-for-field conversions between the engine range and the C rectangle.
 inline fm_cell_rect_t to_cell_rect(const formulon::MergeRange& r) {
@@ -427,8 +435,8 @@ const fm_cell_rect_t* publish_rects(const fm_workbook_t* wb, const std::vector<f
 std::string format_rect_a1(std::string_view sheet_name, const fm_cell_rect_t& rect, bool absolute);
 
 // Resolves a non-NULL `profile_id` to its `ExcelProfile`. Returns 0, or sets
-// `kInvalidArgument` ("unknown profile", context `profile_id=<id>`).
-fm_status_t check_profile_id(const char* profile_id, formulon::ExcelProfile* out);
+// `kInvalidArgument` ("<path> is not a profile id", context `<path>=<id>`).
+fm_status_t check_profile_id(const char* profile_id, const std::string& path, formulon::ExcelProfile* out);
 
 // --- Input validation ------------------------------------------------
 //
@@ -455,9 +463,11 @@ fm_status_t check_profile_id(const char* profile_id, formulon::ExcelProfile* out
 // model run this first, so downstream writers never observe a range they
 // cannot encode. Mirrors the per-coordinate check the scalar coordinate
 // entry points apply.
-fm_status_t check_sheet_rect(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
-                             std::uint32_t last_col);
-fm_status_t check_sheet_rect(const fm_cell_rect_t& rect);
+fm_status_t check_sheet_rect(const fm_cell_rect_t& rect, const std::string& path);
+
+// `check_sheet_rect` of one cell passed as two arguments; the text names the one outside the grid.
+fm_status_t check_grid_cell(std::uint32_t row, std::uint32_t col, const std::string& row_path,
+                            const std::string& col_path);
 
 // The rectangle `rows` x `cols` cells whose top-left cell is `(row, col)`;
 // both extents are at least 1.
@@ -587,8 +597,9 @@ std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const
                                              const TypedNumFmtCode& typed);
 
 // The `fm_workbook_add_number_format` lookup on `typed_num_fmt_code(wb, given)`: `find_num_fmt_id`, else a newly
-// appended custom id.
-fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id);
+// appended custom id. `path` is the C path of the code.
+fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, const std::string& path,
+                             std::uint32_t* out_id);
 
 // A code `prepare_num_fmt_code` accepted: the id it resolves to without a new record, else the typed code
 // `register_num_fmt_code` appends.
@@ -599,7 +610,8 @@ struct PreparedNumFmt {
 
 // Every check `add_num_fmt_code` runs on `given`, in its order, leaving `wb` untouched: for a code with no id, the
 // entry check and the custom-table capacity `append_custom_num_fmt` checks.
-fm_status_t prepare_num_fmt_code(const formulon::Workbook& wb, const std::string& given, PreparedNumFmt* out);
+fm_status_t prepare_num_fmt_code(const formulon::Workbook& wb, const std::string& given, const std::string& path,
+                                 PreparedNumFmt* out);
 
 // The id of `prepared`, appending its code when it has none. It fails only as `append_custom_num_fmt` does, which a
 // successful prepare rules out while no number format is added in between.
@@ -632,7 +644,7 @@ fm_status_t append_custom_num_fmt(formulon::StylesTable& styles, const TypedNumF
 // Converts a pivot `number_format` format code into the numFmtId text the
 // pivot model stores. NULL and `""` mean "no number format" and yield `""`;
 // anything else resolves as `add_num_fmt_code` does.
-fm_status_t pivot_num_fmt_id_text(formulon::Workbook& wb, const char* code, std::string* out);
+fm_status_t pivot_num_fmt_id_text(formulon::Workbook& wb, const char* code, const std::string& path, std::string* out);
 
 // Format code of a pivot model numFmtId text, resolved as
 // `fm_workbook_get_num_fmt_string` does; NULL for none or an unregistered id.
@@ -649,18 +661,22 @@ std::optional<std::string_view> resolve_num_fmt_code(const formulon::Workbook& w
 // `icon_set` / `data_bar_axis_position` / `fm_cfvo_t::type` / `gte` domains
 // the GUID shape of `id` and the UTF-8 of `text`. Checks that need the workbook (the
 // `dxf_id` bound) stay with the entry point.
-fm_status_t validate(const fm_cf_rule_t& rule);
+fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path);
+
+// The path of a member of the rule record at `path`. An update checks the merged record with an empty `path`, and
+// there the member takes its `fm_cf_rule_patch_t` path.
+std::string cf_rule_member(std::string_view path, std::string_view member);
 
 // Validates a data-validation record: range shape and rectangles, the
 // `type` / `op` / `error_style` domains, and the UTF-8 of the four messages.
-fm_status_t validate(const fm_data_validation_t& v);
+fm_status_t validate(const fm_data_validation_t& v, const std::string& path);
 
 // A font record: `size_pt` finite and non-negative, `name` well-formed UTF-8,
 // and `check_font_enums`.
-fm_status_t validate(const fm_font_t& font);
+fm_status_t validate(const fm_font_t& font, const std::string& path);
 
 // The underline / vertical-align / family / scheme / colour-kind domains of a font record alone.
-fm_status_t check_font_enums(const fm_font_t& font);
+fm_status_t check_font_enums(const fm_font_t& font, const std::string& path);
 
 // The fill records whose non-finite gradient numbers (a loaded file's) a write may restate, bit for bit. With
 // `whole`, one of them must equal the written fill (an add, which then dedupes onto it); otherwise every one must
@@ -675,20 +691,21 @@ struct HeldFills {
 fm_status_t validate(const fm_fill_t& fill, const std::string& path, const HeldFills& held = {});
 
 // A border record: every side's style domain and colour kind.
-fm_status_t validate(const fm_border_t& border);
+fm_status_t validate(const fm_border_t& border, const std::string& path);
 
 // An alignment: the domain of each stated value; a value whose `has_*` flag is 0 is not checked. A text rotation
 // outside the settable range passes when it is `held_text_rotation` (`is_held_setting`).
-fm_status_t validate(const fm_alignment_t& alignment, std::optional<std::uint32_t> held_text_rotation);
+fm_status_t validate(const fm_alignment_t& alignment, const std::string& path,
+                     std::optional<std::uint32_t> held_text_rotation);
 
 // Validates a pivot data-field spec: UTF-8 strings and the
 // `aggregation` / `show_as` domains.
-fm_status_t validate(const fm_pivot_data_field_t& spec);
+fm_status_t validate(const fm_pivot_data_field_t& spec, const std::string& path);
 
 // Validates a pivot filter spec: UTF-8 strings and the `axis` / `kind` domains. The
 // payload-variant and data-field checks need the pivot table and stay
 // with the entry point.
-fm_status_t validate(const fm_pivot_filter_t& spec);
+fm_status_t validate(const fm_pivot_filter_t& spec, const std::string& path);
 
 // Translates a `Value` into a C-side `fm_value_t`. For text variants the
 // payload is appended to `store` and the returned pointer is a stable,
@@ -738,12 +755,17 @@ const char* publish_scratch(const fm_workbook_t* wb, std::string text);
 // row / column in the diagnostic context.
 fm_status_t check_cell_coord(std::uint32_t row, std::uint32_t col);
 
+// `check_cell_coord` for a cell held in record members, named by their C paths.
+fm_status_t check_record_coord(std::uint32_t row, std::uint32_t col, const std::string& row_path,
+                               const std::string& col_path);
+
 // Diagnostic context `row=<row> col=<col>` naming one cell.
 std::string cell_context(std::uint32_t row, std::uint32_t col);
 
 // Reads `spec` (NULL = A1, no base) into `*out` after the checks of `fm_workbook_parse_reference`: record size, the
 // `r1c1` tristate, the `has_base` flag, and the base cell when `has_base` is 1. `*out` is written only on success.
-fm_status_t read_notation(const fm_reference_notation_spec_t* spec, formulon::eval::FormulaNotation* out);
+fm_status_t read_notation(const fm_reference_notation_spec_t* spec, const std::string& path,
+                          formulon::eval::FormulaNotation* out);
 
 // Bounds-checks a caller-supplied element index against a collection of
 // `size` entries. On failure sets `kIndexOutOfRange` with the message
@@ -787,8 +809,8 @@ fm_status_t check_sheet_cell(const fm_workbook_t* wb, std::size_t sheet_index, S
                              std::uint32_t col);
 
 // `check_sheet` followed by `check_sheet_rect`.
-fm_status_t check_sheet_area(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use,
-                             const fm_cell_rect_t& rect);
+fm_status_t check_sheet_area(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use, const fm_cell_rect_t& rect,
+                             const std::string& path);
 
 // `check_index` of `xf_index` against the workbook's cell-XF table. Every
 // setter storing a cell, row or column `xf_index` runs it before writing.

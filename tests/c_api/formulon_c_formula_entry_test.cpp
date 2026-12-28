@@ -781,26 +781,28 @@ TEST(FormulonCApiFormulaEntry, ThresholdFormulaHoldingALambdaIsRefused) {
     ThresholdPayload payload;
     std::size_t slot;
     std::int32_t type;
-    const char* field;
+    const char* add_field;
+    const char* update_field;
   } kKinds[] = {
-      {ThresholdPayload::kColorScale2, 0, kCfvoFormula, "color_scale_threshold"},
-      {ThresholdPayload::kColorScale2, 1, kCfvoFormula, "color_scale_threshold"},
-      {ThresholdPayload::kColorScale3, 0, kCfvoFormula, "color_scale_threshold"},
-      {ThresholdPayload::kColorScale3, 1, kCfvoFormula, "color_scale_threshold"},
-      {ThresholdPayload::kColorScale3, 2, kCfvoFormula, "color_scale_threshold"},
-      {ThresholdPayload::kColorScale2, 1, kCfvoNumber, "color_scale_threshold"},
-      {ThresholdPayload::kColorScale2, 1, kCfvoPercent, "color_scale_threshold"},
-      {ThresholdPayload::kColorScale2, 1, kCfvoPercentile, "color_scale_threshold"},
-      {ThresholdPayload::kDataBar, 0, kCfvoFormula, "data_bar_min"},
-      {ThresholdPayload::kDataBar, 1, kCfvoFormula, "data_bar_max"},
-      {ThresholdPayload::kDataBar, 1, kCfvoNumber, "data_bar_max"},
-      {ThresholdPayload::kIconSet, 0, kCfvoFormula, "icon_floor"},
-      {ThresholdPayload::kIconSet, 1, kCfvoFormula, "icon_threshold"},
-      {ThresholdPayload::kIconSet, 1, kCfvoNumber, "icon_threshold"},
+      {ThresholdPayload::kColorScale2, 0, kCfvoFormula, "rule.color_scale_thresholds[", "color_scale.thresholds["},
+      {ThresholdPayload::kColorScale2, 1, kCfvoFormula, "rule.color_scale_thresholds[", "color_scale.thresholds["},
+      {ThresholdPayload::kColorScale3, 0, kCfvoFormula, "rule.color_scale_thresholds[", "color_scale.thresholds["},
+      {ThresholdPayload::kColorScale3, 1, kCfvoFormula, "rule.color_scale_thresholds[", "color_scale.thresholds["},
+      {ThresholdPayload::kColorScale3, 2, kCfvoFormula, "rule.color_scale_thresholds[", "color_scale.thresholds["},
+      {ThresholdPayload::kColorScale2, 1, kCfvoNumber, "rule.color_scale_thresholds[", "color_scale.thresholds["},
+      {ThresholdPayload::kColorScale2, 1, kCfvoPercent, "rule.color_scale_thresholds[", "color_scale.thresholds["},
+      {ThresholdPayload::kColorScale2, 1, kCfvoPercentile, "rule.color_scale_thresholds[", "color_scale.thresholds["},
+      {ThresholdPayload::kDataBar, 0, kCfvoFormula, "rule.data_bar_min.", "data_bar.min."},
+      {ThresholdPayload::kDataBar, 1, kCfvoFormula, "rule.data_bar_max.", "data_bar.max."},
+      {ThresholdPayload::kDataBar, 1, kCfvoNumber, "rule.data_bar_max.", "data_bar.max."},
+      {ThresholdPayload::kIconSet, 0, kCfvoFormula, "rule.icon_set_floor.", "icon_set.floor."},
+      {ThresholdPayload::kIconSet, 1, kCfvoFormula, "rule.icon_set_thresholds[", "icon_set.thresholds["},
+      {ThresholdPayload::kIconSet, 1, kCfvoNumber, "rule.icon_set_thresholds[", "icon_set.thresholds["},
   };
   const std::string lambda = "LAMBDA(r,r)(3)";
   for (const auto& kind : kKinds) {
-    SCOPED_TRACE(std::string(kind.field) + " slot " + std::to_string(kind.slot) + " type " + std::to_string(kind.type));
+    SCOPED_TRACE(std::string(kind.add_field) + " slot " + std::to_string(kind.slot) + " type " +
+                 std::to_string(kind.type));
     WorkbookGuard wb;
     MakeWorkbook(&wb);
     const fm_cell_rect_t range{0, 0, 9, 0};
@@ -811,7 +813,8 @@ TEST(FormulonCApiFormulaEntry, ThresholdFormulaHoldingALambdaIsRefused) {
     int32_t present = 0;
     ASSERT_EQ(fm_get_last_parse_error(&present, &err), 0);
     EXPECT_EQ(err.code, FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE);
-    EXPECT_NE(std::string(fm_get_last_error_context()).find(kind.field), std::string::npos);
+    EXPECT_NE(std::string(fm_get_last_error_context()).find(kind.add_field), std::string::npos)
+        << fm_get_last_error_context();
     std::size_t count = 0;
     ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
     EXPECT_EQ(count, 0U);
@@ -827,7 +830,8 @@ TEST(FormulonCApiFormulaEntry, ThresholdFormulaHoldingALambdaIsRefused) {
     ExpectParseRefusal(fm_sheet_update_cf_rule(wb.handle, 0, control_id.c_str(), &patch), lambda);
     ASSERT_EQ(fm_get_last_parse_error(&present, &err), 0);
     EXPECT_EQ(err.code, FM_PARSE_ERROR_CODE_ENTRY_LAMBDA_IN_RULE);
-    EXPECT_NE(std::string(fm_get_last_error_context()).find(kind.field), std::string::npos);
+    EXPECT_NE(std::string(fm_get_last_error_context()).find(kind.update_field), std::string::npos)
+        << fm_get_last_error_context();
     ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
     EXPECT_EQ(count, 1U);
   }

@@ -255,7 +255,10 @@ test('every workbook font write refuses an empty name', async () => {
       () => wb.setDefaultFont({ name: '' }),
     ];
     for (const write of writes) {
-      assert.throws(write, (e) => isFormulonError(f.StatusCode.InvalidArgument)(e) && e.context === 'field=font.name');
+      assert.throws(
+        write,
+        (e) => isFormulonError(f.StatusCode.InvalidArgument)(e) && e.context === 'field=record.name',
+      );
     }
   });
 });

@@ -355,7 +355,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_field_shared_item_error(fm_wo
     return null_argument("out_shared_item_index");
   }
   if (!is_valid_error_code(error)) {
-    return invalid_error_code(error);
+    return invalid_error_code(error, "error");
   }
   const formulon::Value error_value = formulon::Value::error(static_cast<formulon::ErrorCode>(error));
   std::optional<UnheldItem> unheld;

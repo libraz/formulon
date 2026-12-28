@@ -46,6 +46,7 @@ using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
@@ -65,37 +66,39 @@ using formulon::c_api::parts::TextStore;
 
 namespace {
 
-// Rejects an adjust-value array that is NULL with entries or longer than the engine takes.
-fm_status_t check_adjust_array(const void* items, std::uint32_t count) {
+// Rejects an adjust-value array that is NULL with entries or longer than the engine takes. `path` names the array.
+fm_status_t check_adjust_array(const void* items, std::uint32_t count, const std::string& path) {
   if (count != 0U && items == nullptr) {
-    return null_field("adjust_values");
+    return null_field(path);
   }
   if (count > formulon::kMaxAdjustPatches) {
     return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit,
-                             "adjust_values_count is above the limit",
+                             (path + "_count is above the limit").c_str(),
                              formulon::limit_context("adjust_values", count, formulon::kMaxAdjustPatches));
   }
   return 0;
 }
 
 // The adjust-value edits of a patch as the model's; each entry must set or clear its guide.
-fm_status_t adjust_values_of(const fm_shape_patch_t& p, std::vector<formulon::ShapeAdjustPatch>& out) {
-  if (auto rc = check_adjust_array(p.adjust_values, p.adjust_values_count); rc != 0) {
+fm_status_t adjust_values_of(const fm_shape_patch_t& p, const std::string& path,
+                             std::vector<formulon::ShapeAdjustPatch>& out) {
+  const std::string array = member_path(path, "adjust_values");
+  if (auto rc = check_adjust_array(p.adjust_values, p.adjust_values_count, array); rc != 0) {
     return rc;
   }
   for (std::uint32_t i = 0; i < p.adjust_values_count; ++i) {
     const fm_shape_adjust_patch_t& e = p.adjust_values[i];
     if (e.name == nullptr) {
-      return null_field("adjust_values.name");
+      return null_field(member_path(array, "name"));
     }
-    if (auto rc = check_utf8(e.name, "field", "adjust_values.name"); rc != 0) {
+    if (auto rc = check_utf8(e.name, "field", member_path(array, "name")); rc != 0) {
       return rc;
     }
-    if (auto rc = check_patch_op(e.value_op, "adjust_values.value", true); rc != 0) {
+    if (auto rc = check_patch_op(e.value_op, member_path(array, "value").c_str(), true); rc != 0) {
       return rc;
     }
     if (e.value_op == FM_PATCH_OP_KEEP) {
-      return invalid_argument("adjust_values.value must be set or cleared",
+      return invalid_argument((member_path(array, "value") + " must be set or cleared").c_str(),
                               "adjust_values.value_op=" + std::to_string(static_cast<int>(e.value_op)));
     }
     out.push_back(formulon::ShapeAdjustPatch{
@@ -135,16 +138,16 @@ fm_status_t check_patch(const fm_shape_patch_t& p) {
 
 // One enum-valued text key of a patch: SET is checked against `[0, max]` and states the key, CLEAR states it unset.
 template <typename E>
-fm_status_t text_enum_key(fm_patch_op_t op, std::int32_t value, std::int32_t max, const char* name, std::uint32_t bit,
-                          std::uint32_t& fields, std::optional<E>& out) {
-  if (auto rc = check_patch_op(op, name, true); rc != 0) {
+fm_status_t text_enum_key(fm_patch_op_t op, std::int32_t value, std::int32_t max, const std::string& path,
+                          std::uint32_t bit, std::uint32_t& fields, std::optional<E>& out) {
+  if (auto rc = check_patch_op(op, path.c_str(), true); rc != 0) {
     return rc;
   }
   if (op == FM_PATCH_OP_CLEAR) {
     fields |= bit;
     out = std::nullopt;
   } else if (patch_op_is_set(op)) {
-    if (auto rc = check_enum_domain(value, 0, max, name); rc != 0) {
+    if (auto rc = check_enum_domain(value, 0, max, path.c_str()); rc != 0) {
       return rc;
     }
     fields |= bit;
@@ -154,9 +157,9 @@ fm_status_t text_enum_key(fm_patch_op_t op, std::int32_t value, std::int32_t max
 }
 
 // One numeric text key of a patch; the engine checks the range of a SET value.
-fm_status_t text_number_key(fm_patch_op_t op, double value, const char* name, std::uint32_t bit, std::uint32_t& fields,
-                            std::optional<double>& out) {
-  if (auto rc = check_patch_op(op, name, true); rc != 0) {
+fm_status_t text_number_key(fm_patch_op_t op, double value, const std::string& path, std::uint32_t bit,
+                            std::uint32_t& fields, std::optional<double>& out) {
+  if (auto rc = check_patch_op(op, path.c_str(), true); rc != 0) {
     return rc;
   }
   if (op == FM_PATCH_OP_CLEAR) {
@@ -169,53 +172,54 @@ fm_status_t text_number_key(fm_patch_op_t op, double value, const char* name, st
   return 0;
 }
 
-// The eight text keys of a patch as the model's `text_props` and field bits.
-fm_status_t text_keys_of(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
+// The eight text keys of a patch as the model's `text_props` and field bits. `path` roots the patch members.
+fm_status_t text_keys_of(const fm_shape_patch_t& p, const std::string& path, formulon::ShapeSpec& spec) {
   namespace field = formulon::shape_field;
+  const auto at = [&path](const char* member) { return member_path(path, member); };
   formulon::ShapeTextProps& props = spec.text_props;
-  if (auto rc = text_enum_key(p.text_anchor_op, p.text_anchor, FM_SHAPE_TEXT_ANCHOR_DISTRIBUTED, "text_anchor",
+  if (auto rc = text_enum_key(p.text_anchor_op, p.text_anchor, FM_SHAPE_TEXT_ANCHOR_DISTRIBUTED, at("text_anchor"),
                               field::kTextAnchor, spec.fields, props.anchor);
       rc != 0) {
     return rc;
   }
-  if (auto rc = text_enum_key(p.text_align_op, p.text_align, FM_SHAPE_TEXT_ALIGN_THAI_DISTRIBUTED, "text_align",
+  if (auto rc = text_enum_key(p.text_align_op, p.text_align, FM_SHAPE_TEXT_ALIGN_THAI_DISTRIBUTED, at("text_align"),
                               field::kTextAlign, spec.fields, props.align);
       rc != 0) {
     return rc;
   }
-  if (auto rc = text_number_key(p.text_inset_left_pt_op, p.text_inset_left_pt, "text_inset_left_pt",
+  if (auto rc = text_number_key(p.text_inset_left_pt_op, p.text_inset_left_pt, at("text_inset_left_pt"),
                                 field::kTextInsetLeft, spec.fields, props.inset_left_pt);
       rc != 0) {
     return rc;
   }
-  if (auto rc = text_number_key(p.text_inset_top_pt_op, p.text_inset_top_pt, "text_inset_top_pt", field::kTextInsetTop,
-                                spec.fields, props.inset_top_pt);
+  if (auto rc = text_number_key(p.text_inset_top_pt_op, p.text_inset_top_pt, at("text_inset_top_pt"),
+                                field::kTextInsetTop, spec.fields, props.inset_top_pt);
       rc != 0) {
     return rc;
   }
-  if (auto rc = text_number_key(p.text_inset_right_pt_op, p.text_inset_right_pt, "text_inset_right_pt",
+  if (auto rc = text_number_key(p.text_inset_right_pt_op, p.text_inset_right_pt, at("text_inset_right_pt"),
                                 field::kTextInsetRight, spec.fields, props.inset_right_pt);
       rc != 0) {
     return rc;
   }
-  if (auto rc = text_number_key(p.text_inset_bottom_pt_op, p.text_inset_bottom_pt, "text_inset_bottom_pt",
+  if (auto rc = text_number_key(p.text_inset_bottom_pt_op, p.text_inset_bottom_pt, at("text_inset_bottom_pt"),
                                 field::kTextInsetBottom, spec.fields, props.inset_bottom_pt);
       rc != 0) {
     return rc;
   }
-  if (auto rc = text_number_key(p.font_size_pt_op, p.font_size_pt, "font_size_pt", field::kFontSize, spec.fields,
+  if (auto rc = text_number_key(p.font_size_pt_op, p.font_size_pt, at("font_size_pt"), field::kFontSize, spec.fields,
                                 props.font_size_pt);
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_patch_op(p.font_color_op, "font_color", true); rc != 0) {
+  if (auto rc = check_patch_op(p.font_color_op, at("font_color").c_str(), true); rc != 0) {
     return rc;
   }
   if (p.font_color_op == FM_PATCH_OP_CLEAR) {
     spec.fields |= field::kFontColor;
     props.font_color = std::nullopt;
   } else if (patch_op_is_set(p.font_color_op)) {
-    PatchReader r;
+    PatchReader r(path);
     formulon::DrawingColor color = drawing_color_from_c(r, p.font_color, "font_color");
     if (r.status() != 0) {
       return r.status();
@@ -226,27 +230,29 @@ fm_status_t text_keys_of(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
   return 0;
 }
 
-// Converts `p` to the model spec's shape fields; a non-zero return is the status to report.
-fm_status_t to_spec(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
+// Converts `p` to the model spec's shape fields; a non-zero return is the status to report. `path` roots the patch
+// members: empty for an update, the record parameter for an add.
+fm_status_t to_spec(const fm_shape_patch_t& p, const std::string& path, formulon::ShapeSpec& spec) {
   namespace field = formulon::shape_field;
+  const auto at = [&path](const char* member) { return member_path(path, member); };
   if (auto rc = check_patch(p); rc != 0) {
     return rc;
   }
-  PatchReader r;
+  PatchReader r(path);
   spec.paint_fill = read_fill(r, p.fill);
   spec.paint_line = read_line(r, p.line);
   if (r.status() != 0) {
     return r.status();
   }
-  if (auto rc = adjust_values_of(p, spec.adjust_values); rc != 0) {
+  if (auto rc = adjust_values_of(p, path, spec.adjust_values); rc != 0) {
     return rc;
   }
-  if (auto rc = text_enum_key(p.text_vert_op, p.text_vert, FM_SHAPE_TEXT_VERT_MONGOLIAN_VERT, "text_vert",
+  if (auto rc = text_enum_key(p.text_vert_op, p.text_vert, FM_SHAPE_TEXT_VERT_MONGOLIAN_VERT, at("text_vert"),
                               field::kTextVert, spec.fields, spec.text_vert);
       rc != 0) {
     return rc;
   }
-  if (auto rc = text_keys_of(p, spec); rc != 0) {
+  if (auto rc = text_keys_of(p, path, spec); rc != 0) {
     return rc;
   }
   if (patch_op_is_set(p.preset_geometry_op)) {
@@ -258,27 +264,27 @@ fm_status_t to_spec(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
     spec.text = p.text;
   }
   if (patch_op_is_set(p.text_box_op)) {
-    if (auto rc = check_flag(p.text_box, "text_box"); rc != 0) {
+    if (auto rc = check_flag(p.text_box, at("text_box").c_str()); rc != 0) {
       return rc;
     }
     spec.fields |= field::kTextBox;
     spec.text_box = p.text_box != 0;
   }
   if (patch_op_is_set(p.rotation_deg_op)) {
-    if (auto rc = rotation_units_from_deg(p.rotation_deg, &spec.rotation); rc != 0) {
+    if (auto rc = rotation_units_from_deg(p.rotation_deg, at("rotation_deg"), &spec.rotation); rc != 0) {
       return rc;
     }
     spec.fields |= field::kRotation;
   }
   if (patch_op_is_set(p.flip_h_op)) {
-    if (auto rc = check_flag(p.flip_h, "flip_h"); rc != 0) {
+    if (auto rc = check_flag(p.flip_h, at("flip_h").c_str()); rc != 0) {
       return rc;
     }
     spec.fields |= field::kFlipH;
     spec.flip_h = p.flip_h != 0;
   }
   if (patch_op_is_set(p.flip_v_op)) {
-    if (auto rc = check_flag(p.flip_v, "flip_v"); rc != 0) {
+    if (auto rc = check_flag(p.flip_v, at("flip_v").c_str()); rc != 0) {
       return rc;
     }
     spec.fields |= field::kFlipV;
@@ -288,14 +294,15 @@ fm_status_t to_spec(const fm_shape_patch_t& p, formulon::ShapeSpec& spec) {
 }
 
 // The fill record of a spec as the patch that writes it: each stated member is SET; all-zero states nothing.
-fm_status_t fill_patch_of(const fm_chart_fill_t& f, fm_chart_fill_patch_t& out) {
+fm_status_t fill_patch_of(const fm_chart_fill_t& f, const std::string& path, fm_chart_fill_patch_t& out) {
+  const auto at = [&path](const char* member) { return member_path(path, member); };
   if (f.other != 0) {
-    return invalid_argument("fill.other must be 0", "fill.other=" + std::to_string(f.other));
+    return invalid_argument((at("other") + " must be 0").c_str(), at("other") + "=" + std::to_string(f.other));
   }
-  if (auto rc = check_flag(f.has_transparency_pct, "fill.has_transparency_pct"); rc != 0) {
+  if (auto rc = check_flag(f.has_transparency_pct, at("has_transparency_pct").c_str()); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(f.none, "fill.none"); rc != 0) {
+  if (auto rc = check_flag(f.none, at("none").c_str()); rc != 0) {
     return rc;
   }
   out = fm_chart_fill_patch_t{};
@@ -315,19 +322,19 @@ fm_status_t fill_patch_of(const fm_chart_fill_t& f, fm_chart_fill_patch_t& out) 
 }
 
 // The outline record of a spec as the patch that writes it, as `fill_patch_of`.
-fm_status_t line_patch_of(const fm_chart_line_t& l, fm_chart_line_patch_t& out) {
+fm_status_t line_patch_of(const fm_chart_line_t& l, const std::string& path, fm_chart_line_patch_t& out) {
+  const auto at = [&path](const char* member) { return member_path(path, member); };
   if (l.other != 0) {
-    return invalid_argument("line.other must be 0", "line.other=" + std::to_string(l.other));
+    return invalid_argument((at("other") + " must be 0").c_str(), at("other") + "=" + std::to_string(l.other));
   }
-  const std::array<std::pair<std::int32_t, const char*>, 6> flags = {
-      {{l.has_transparency_pct, "line.has_transparency_pct"},
-       {l.has_width_pt, "line.has_width_pt"},
-       {l.has_dash, "line.has_dash"},
-       {l.none, "line.none"},
-       {l.has_head_end, "line.has_head_end"},
-       {l.has_tail_end, "line.has_tail_end"}}};
-  for (const auto& [value, name] : flags) {
-    if (auto rc = check_flag(value, name); rc != 0) {
+  const std::array<std::pair<std::int32_t, const char*>, 6> flags = {{{l.has_transparency_pct, "has_transparency_pct"},
+                                                                      {l.has_width_pt, "has_width_pt"},
+                                                                      {l.has_dash, "has_dash"},
+                                                                      {l.none, "none"},
+                                                                      {l.has_head_end, "has_head_end"},
+                                                                      {l.has_tail_end, "has_tail_end"}}};
+  for (const auto& [value, member] : flags) {
+    if (auto rc = check_flag(value, at(member).c_str()); rc != 0) {
       return rc;
     }
   }
@@ -454,28 +461,28 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
   if (auto rc = check_utf8({placement.name, placement.description}); rc != 0) {
     return rc;
   }
-  if (auto rc = check_placement_name(placement); rc != 0) {
+  if (auto rc = check_placement_name(placement, "spec.placement"); rc != 0) {
     return rc;
   }
   if (spec->preset_geometry != nullptr && spec->preset_geometry[0] == '\0') {
-    return empty_field("preset_geometry");
+    return empty_field("spec.preset_geometry");
   }
-  if (auto rc = check_tristate(placement.hidden, "placement.hidden"); rc != 0) {
+  if (auto rc = check_tristate(placement.hidden, "spec.placement.hidden"); rc != 0) {
     return rc;
   }
   AnchorPlan plan;
-  if (auto rc =
-          plan_add_anchor(wb->workbook(), sheet_index, placement.anchor, formulon::AnchorKind::kTwoCell, true, &plan);
+  if (auto rc = plan_add_anchor(wb->workbook(), sheet_index, placement.anchor, "spec.placement.anchor",
+                                formulon::AnchorKind::kTwoCell, true, &plan);
       rc != 0) {
     return rc;
   }
   // Every field of the spec is a value: the patch that carries them all.
   fm_shape_patch_t fields{};
   fields.struct_size = sizeof(fields);
-  if (auto rc = fill_patch_of(spec->fill, fields.fill); rc != 0) {
+  if (auto rc = fill_patch_of(spec->fill, "spec.fill", fields.fill); rc != 0) {
     return rc;
   }
-  if (auto rc = line_patch_of(spec->line, fields.line); rc != 0) {
+  if (auto rc = line_patch_of(spec->line, "spec.line", fields.line); rc != 0) {
     return rc;
   }
   fields.rotation_deg_op = FM_PATCH_OP_SET;
@@ -485,11 +492,11 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
     fields.text_box_op = FM_PATCH_OP_SET;
     fields.text_box = spec->text_box;
   }
-  for (const auto& [flag, name] : {std::pair<std::int32_t, const char*>{spec->flip_h, "flip_h"},
-                                   std::pair<std::int32_t, const char*>{spec->flip_v, "flip_v"}}) {
-    if (auto rc = check_tristate(flag, name); rc != 0) {
-      return rc;
-    }
+  if (auto rc = check_tristate(spec->flip_h, "spec.flip_h"); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_tristate(spec->flip_v, "spec.flip_v"); rc != 0) {
+    return rc;
   }
   if (spec->flip_h == FM_TRISTATE_TRUE) {
     fields.flip_h_op = FM_PATCH_OP_SET;
@@ -507,7 +514,7 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
     fields.text_op = FM_PATCH_OP_SET;
     fields.text = spec->text;
   }
-  if (auto rc = check_flag(spec->has_text_vert, "has_text_vert"); rc != 0) {
+  if (auto rc = check_flag(spec->has_text_vert, "spec.has_text_vert"); rc != 0) {
     return rc;
   }
   if (spec->has_text_vert != 0) {
@@ -518,13 +525,13 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
     std::int32_t has;
     const char* has_name;
     fm_patch_op_t* op;
-  } text_flags[] = {{spec->has_text_anchor, "has_text_anchor", &fields.text_anchor_op},
-                    {spec->has_text_align, "has_text_align", &fields.text_align_op},
-                    {spec->has_text_inset_left_pt, "has_text_inset_left_pt", &fields.text_inset_left_pt_op},
-                    {spec->has_text_inset_top_pt, "has_text_inset_top_pt", &fields.text_inset_top_pt_op},
-                    {spec->has_text_inset_right_pt, "has_text_inset_right_pt", &fields.text_inset_right_pt_op},
-                    {spec->has_text_inset_bottom_pt, "has_text_inset_bottom_pt", &fields.text_inset_bottom_pt_op},
-                    {spec->has_font_size_pt, "has_font_size_pt", &fields.font_size_pt_op}};
+  } text_flags[] = {{spec->has_text_anchor, "spec.has_text_anchor", &fields.text_anchor_op},
+                    {spec->has_text_align, "spec.has_text_align", &fields.text_align_op},
+                    {spec->has_text_inset_left_pt, "spec.has_text_inset_left_pt", &fields.text_inset_left_pt_op},
+                    {spec->has_text_inset_top_pt, "spec.has_text_inset_top_pt", &fields.text_inset_top_pt_op},
+                    {spec->has_text_inset_right_pt, "spec.has_text_inset_right_pt", &fields.text_inset_right_pt_op},
+                    {spec->has_text_inset_bottom_pt, "spec.has_text_inset_bottom_pt", &fields.text_inset_bottom_pt_op},
+                    {spec->has_font_size_pt, "spec.has_font_size_pt", &fields.font_size_pt_op}};
   for (const auto& flag : text_flags) {
     if (auto rc = check_flag(flag.has, flag.has_name); rc != 0) {
       return rc;
@@ -544,7 +551,7 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
     fields.font_color_op = FM_PATCH_OP_SET;
     fields.font_color = spec->font_color;
   }
-  if (auto rc = check_adjust_array(spec->adjust_values, spec->adjust_values_count); rc != 0) {
+  if (auto rc = check_adjust_array(spec->adjust_values, spec->adjust_values_count, "spec.adjust_values"); rc != 0) {
     return rc;
   }
   std::vector<fm_shape_adjust_patch_t> adjust(spec->adjust_values_count);
@@ -554,7 +561,7 @@ extern "C" fm_status_t fm_sheet_add_shape(fm_workbook_t* wb, size_t sheet_index,
   fields.adjust_values = adjust.data();
   fields.adjust_values_count = spec->adjust_values_count;
   formulon::ShapeSpec model;
-  if (auto rc = to_spec(fields, model); rc != 0) {
+  if (auto rc = to_spec(fields, "spec", model); rc != 0) {
     return rc;
   }
   namespace field = formulon::shape_field;
@@ -597,7 +604,7 @@ extern "C" fm_status_t fm_sheet_update_shape(fm_workbook_t* wb, size_t sheet_ind
     if (auto rc = check_record_size(*shape); rc != 0) {
       return rc;
     }
-    if (auto rc = to_spec(*shape, shape_model); rc != 0) {
+    if (auto rc = to_spec(*shape, "", shape_model); rc != 0) {
       return rc;
     }
   }

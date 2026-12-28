@@ -80,7 +80,8 @@ void ensure_default_style_roots(formulon::StylesTable& styles);
 void ensure_default_cell_xf(formulon::StylesTable& styles);
 
 // A stated font size is `1..409` points: 0 when `size_pt` is in range, else `FM_STATUS_INVALID_ARGUMENT`.
-fm_status_t check_font_size_pt(double size_pt);
+// `path` is the C path of the font that carries it.
+fm_status_t check_font_size_pt(double size_pt, const std::string& path);
 
 }  // namespace parts
 }  // namespace c_api

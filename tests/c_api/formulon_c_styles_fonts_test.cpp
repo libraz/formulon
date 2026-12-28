@@ -280,10 +280,10 @@ TEST(FormulonCApiStyles, EveryCellFontWriteRefusesAnEmptyName) {
   const std::string before_xml = StylesXml(wb.handle);
   fm_font_t font = MakeArial();
   font.name = "";
-  const auto expect_refused = [](fm_status_t rc) {
+  const auto expect_refused = [](fm_status_t rc, const std::string& field = "record.name") {
     EXPECT_EQ(rc, kInvalidArgument);
-    EXPECT_STREQ(fm_get_last_error_message(), "font.name must not be empty");
-    EXPECT_STREQ(fm_get_last_error_context(), "field=font.name");
+    EXPECT_EQ(std::string(fm_get_last_error_message()), field + " must not be empty");
+    EXPECT_EQ(std::string(fm_get_last_error_context()), "field=" + field);
   };
   std::uint32_t out_index = 0xA1A2A3A4U;
   expect_refused(fm_workbook_add_font(wb.handle, &font, &out_index));
@@ -295,7 +295,7 @@ TEST(FormulonCApiStyles, EveryCellFontWriteRefusesAnEmptyName) {
   batch.fonts = &font;
   batch.font_count = 1U;
   batch.font_indices = font_indices;
-  expect_refused(fm_workbook_add_batch(wb.handle, &batch));
+  expect_refused(fm_workbook_add_batch(wb.handle, &batch), "batch.fonts[0].name");
   EXPECT_EQ(StylesXml(wb.handle), before_xml);
 }
 
@@ -333,7 +333,7 @@ TEST(FormulonCApiStyles, FontColourKindOutsideTheEnumerationIsRejectedWithoutMut
     std::uint32_t out_index = 0xA1A2A3A4U;
     EXPECT_EQ(fm_workbook_add_font(wb.handle, &font, &out_index), kInvalidArgument);
     EXPECT_EQ(out_index, 0xA1A2A3A4U);
-    EXPECT_NE(std::string(fm_get_last_error_message()).find("font.color.kind"), std::string::npos);
+    EXPECT_NE(std::string(fm_get_last_error_message()).find("record.color.kind"), std::string::npos);
     EXPECT_EQ(fm_workbook_set_font(wb.handle, 0U, &font), kInvalidArgument);
     EXPECT_EQ(fm_workbook_set_default_font(wb.handle, &font), kInvalidArgument);
 

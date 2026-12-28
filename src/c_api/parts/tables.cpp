@@ -47,6 +47,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::display_formula_text;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
@@ -75,9 +76,9 @@ namespace formulon {
 namespace c_api {
 namespace parts {
 
-/// The A1 `ref` of a table covering `rect`, which must be ordered and inside the grid.
-fm_status_t table_ref_text(const fm_cell_rect_t& rect, std::string* out) {
-  if (auto rc = check_sheet_rect(rect); rc != 0) {
+/// The A1 `ref` of a table covering `rect`, which must be ordered and inside the grid. `path` is the rect's C path.
+fm_status_t table_ref_text(const fm_cell_rect_t& rect, const std::string& path, std::string* out) {
+  if (auto rc = check_sheet_rect(rect, path); rc != 0) {
     return rc;
   }
   out->clear();
@@ -109,8 +110,8 @@ formulon::TableStyleInfo default_style_info(std::string_view style_name) {
 /// them, a non-blank header cell must already read as its column's name.
 /// `*blank` marks the header cells the names are to be written into.
 fm_status_t table_column_names(const formulon::Workbook& book, std::size_t sheet_index, const fm_cell_rect_t& rect,
-                               bool header_row, const char* const* column_names, std::size_t column_count,
-                               std::vector<std::string>* names, std::vector<bool>* blank) {
+                               bool header_row, const char* const* column_names, const std::string& path,
+                               std::size_t column_count, std::vector<std::string>* names, std::vector<bool>* blank) {
   const std::size_t width = static_cast<std::size_t>(rect.last_col - rect.first_col) + 1U;
   if (column_names != nullptr) {
     names->reserve(column_count);
@@ -132,9 +133,9 @@ fm_status_t table_column_names(const formulon::Workbook& book, std::size_t sheet
       } else if (column_names == nullptr) {
         (*names)[i] = std::move(header);
       } else if ((*names)[i] != header) {
-        return invalid_argument(
-            ("column_names[" + std::to_string(i) + "] must match its header cell").c_str(),
-            "column_names[" + std::to_string(i) + "]=\"" + (*names)[i] + "\" header=\"" + header + "\"");
+        const std::string at = element_path(path, i);
+        return invalid_argument((at + " must match its header cell").c_str(),
+                                at + "=\"" + (*names)[i] + "\" header=\"" + header + "\"");
       }
     }
   }
@@ -206,7 +207,7 @@ extern "C" fm_status_t fm_sheet_get_table_at(const fm_workbook_t* wb, size_t she
   const formulon::TableMetadata& table = wb->workbook().tables()[index];
   const std::optional<formulon::MergeRange> rect = formulon::parse_a1_rectangle(table.ref);
   if (!rect) {
-    return invalid_argument("ref is not a range", "ref=" + table.ref);
+    return invalid_argument("The table ref is not a range", "ref=" + table.ref);
   }
   const formulon::TableStyleInfo& style = table.style_info;
   reset_record(out);
@@ -295,8 +296,8 @@ static fm_status_t apply_add_table(formulon::Workbook& book, size_t sheet_index,
   const bool styled = spec->styled != FM_TRISTATE_FALSE;
   if (recheck) {
     names.clear();
-    if (auto rc = table_column_names(book, sheet_index, rect, header_row, spec->column_names, spec->column_count,
-                                     &names, &blank_headers);
+    if (auto rc = table_column_names(book, sheet_index, rect, header_row, spec->column_names, "spec.column_names",
+                                     spec->column_count, &names, &blank_headers);
         rc != 0) {
       return rc;
     }
@@ -375,11 +376,11 @@ extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index,
     return null_field("spec.name");
   }
   if (spec->name[0] == '\0') {
-    return empty_field("name");
+    return empty_field("spec.name");
   }
   const fm_cell_rect_t& rect = spec->range;
   std::string ref;
-  if (auto rc = table_ref_text(rect, &ref); rc != 0) {
+  if (auto rc = table_ref_text(rect, "spec.range", &ref); rc != 0) {
     return rc;
   }
   if (auto rc = check_utf8({spec->name, spec->style_name}); rc != 0) {
@@ -391,41 +392,44 @@ extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index,
       continue;
     }
     if (column_names[i][0] == '\0') {
-      return invalid_argument("column_names entry must not be empty", "column_names[" + std::to_string(i) + "]=");
+      const std::string at = element_path("spec.column_names", i);
+      return invalid_argument((at + " must not be empty").c_str(), at + "=");
     }
-    if (auto rc = check_utf8(column_names[i], "column", i); rc != 0) {
+    if (auto rc = check_utf8(column_names[i], "field", element_path("spec.column_names", i)); rc != 0) {
       return rc;
     }
   }
-  for (const auto& [value, field] : {std::pair<int32_t, const char*>{spec->styled, "styled"},
-                                     {spec->header_row, "header_row"},
-                                     {spec->totals_row, "totals_row"},
-                                     {spec->show_first_column, "show_first_column"},
-                                     {spec->show_last_column, "show_last_column"},
-                                     {spec->show_row_stripes, "show_row_stripes"},
-                                     {spec->show_column_stripes, "show_column_stripes"}}) {
+  for (const auto& [value, field] : {std::pair<int32_t, const char*>{spec->styled, "spec.styled"},
+                                     {spec->header_row, "spec.header_row"},
+                                     {spec->totals_row, "spec.totals_row"},
+                                     {spec->show_first_column, "spec.show_first_column"},
+                                     {spec->show_last_column, "spec.show_last_column"},
+                                     {spec->show_row_stripes, "spec.show_row_stripes"},
+                                     {spec->show_column_stripes, "spec.show_column_stripes"}}) {
     if (auto rc = check_tristate(value, field); rc != 0) {
       return rc;
     }
   }
   if (spec->style_name != nullptr && spec->style_name[0] == '\0') {
-    return invalid_argument("style_name must not be empty", "style_name=");
+    return invalid_argument("spec.style_name must not be empty", "spec.style_name=");
   }
   const bool styled = spec->styled != FM_TRISTATE_FALSE;
   if (!styled && spec->style_name != nullptr) {
-    return invalid_argument("style_name must be NULL when styled is false", "styled=false");
+    return invalid_argument("spec.style_name must be NULL when spec.styled is false", "spec.styled=false");
   }
   formulon::Workbook& book = wb->workbook();
   if (styled && spec->style_name != nullptr) {
-    if (auto rc = finish_status(book.check_style_kind(spec->style_name, formulon::StyleKind::kTable)); rc != 0) {
+    if (auto rc =
+            finish_status(book.check_style_kind(spec->style_name, formulon::StyleKind::kTable, "spec.style_name"));
+        rc != 0) {
       return rc;
     }
   }
   const bool header_row = spec->header_row != FM_TRISTATE_FALSE;
   std::vector<std::string> names;
   std::vector<bool> blank_headers;
-  if (auto rc = table_column_names(book, sheet_index, rect, header_row, column_names, spec->column_count, &names,
-                                   &blank_headers);
+  if (auto rc = table_column_names(book, sheet_index, rect, header_row, column_names, "spec.column_names",
+                                   spec->column_count, &names, &blank_headers);
       rc != 0) {
     return rc;
   }

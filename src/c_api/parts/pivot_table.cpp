@@ -30,12 +30,14 @@
 
 using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_index;
+using formulon::c_api::parts::check_record_coord;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_sheet_cell;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
@@ -155,7 +157,7 @@ extern "C" fm_status_t fm_sheet_add_pivot(fm_workbook_t* wb, std::size_t sheet_i
   if (auto rc = resolve_cache(wb, spec->cache_id, &cache); rc != 0) {
     return rc;
   }
-  if (auto rc = check_cell_coord(spec->anchor_row, spec->anchor_col); rc != 0) {
+  if (auto rc = check_record_coord(spec->anchor_row, spec->anchor_col, "spec.anchor_row", "spec.anchor_col"); rc != 0) {
     return rc;
   }
   const formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
@@ -309,7 +311,7 @@ fm_status_t validate_field_order(const formulon::pivot::PivotTable& table, const
       request->values_slot = request->requested_order.size();
       continue;
     }
-    if (auto rc = check_index(indices[i], field_count, "indices[i]"); rc != 0) {
+    if (auto rc = check_index(indices[i], field_count, element_path("indices", i).c_str()); rc != 0) {
       return rc;
     }
     if (request->requested_field[indices[i]] != kNotRequested) {

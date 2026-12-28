@@ -42,6 +42,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_from_c;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::ensure_default_cell_xf;
 using formulon::c_api::parts::ensure_default_style_roots;
@@ -54,6 +55,7 @@ using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::is_held_setting;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::num_fmt_id_known;
@@ -86,33 +88,35 @@ static_assert(std::is_nothrow_move_assignable_v<formulon::StylesTable>,
 /// Rejects an `<xf>` whose font / fill / border / number-format reference
 /// points past the corresponding table. Auto-growing the parallel tables
 /// would hide the caller's ordering mistake and emit a dangling index that
-/// Excel reports as a repairable file.
-fm_status_t validate_xf_references(const formulon::StylesTable& styles, const fm_cell_xf_t& record) {
-  if (auto rc = check_index(record.font_index, styles.fonts.size(), "font_index"); rc != 0) {
+/// Excel reports as a repairable file. `path` is the record's C path.
+fm_status_t validate_xf_references(const formulon::StylesTable& styles, const fm_cell_xf_t& record,
+                                   const std::string& path) {
+  const auto at = [&path](const char* member) { return member_path(path, member); };
+  if (auto rc = check_index(record.font_index, styles.fonts.size(), at("font_index").c_str()); rc != 0) {
     return rc;
   }
-  if (auto rc = check_index(record.fill_index, styles.fills.size(), "fill_index"); rc != 0) {
+  if (auto rc = check_index(record.fill_index, styles.fills.size(), at("fill_index").c_str()); rc != 0) {
     return rc;
   }
-  if (auto rc = check_index(record.border_index, styles.borders.size(), "border_index"); rc != 0) {
+  if (auto rc = check_index(record.border_index, styles.borders.size(), at("border_index").c_str()); rc != 0) {
     return rc;
   }
   // Stored ids are 16-bit (XLSB writes a 2-byte ifmt), so a wider id is refused rather than truncated.
   if (record.num_fmt_id > std::numeric_limits<std::uint16_t>::max() || !num_fmt_id_known(styles, record.num_fmt_id)) {
     return invalid_argument(
-        ("num_fmt_id " + std::to_string(record.num_fmt_id) + " is not a registered number format").c_str(),
+        (at("num_fmt_id") + " " + std::to_string(record.num_fmt_id) + " is not a registered number format").c_str(),
         "num_fmt_id=" + std::to_string(record.num_fmt_id));
   }
   return 0;
 }
 
 // `has_alignment` is authoritative: an alignment it leaves out is not checked. `held` is the xf the record replaces.
-fm_status_t validate_xf_alignment(const fm_cell_xf_t& record, const formulon::CellXf* held) {
+fm_status_t validate_xf_alignment(const fm_cell_xf_t& record, const std::string& path, const formulon::CellXf* held) {
   std::optional<std::uint32_t> held_rotation;
   if (held != nullptr && held->has_text_rotation) {
     held_rotation = held->text_rotation;
   }
-  return record.has_alignment != 0 ? validate(record.alignment, held_rotation) : 0;
+  return record.has_alignment != 0 ? validate(record.alignment, member_path(path, "alignment"), held_rotation) : 0;
 }
 
 formulon::CellXf cell_xf_from_c(const fm_cell_xf_t& record, std::uint32_t xf_id) {
@@ -196,14 +200,14 @@ formulon::FontRecord cell_font_from_c(const fm_font_t& record, const formulon::F
 }
 
 /// `validate` of a cell font plus its size range and a non-empty name.
-fm_status_t validate_cell_font(const fm_font_t& record) {
-  if (auto rc = validate(record); rc != 0) {
+fm_status_t validate_cell_font(const fm_font_t& record, const std::string& path) {
+  if (auto rc = validate(record, path); rc != 0) {
     return rc;
   }
   if (record.name != nullptr && record.name[0] == '\0') {
-    return empty_field("font.name");
+    return empty_field(member_path(path, "name").c_str());
   }
-  return record.has_size_pt != 0 ? check_font_size_pt(record.size_pt) : 0;
+  return record.has_size_pt != 0 ? check_font_size_pt(record.size_pt, path) : 0;
 }
 
 formulon::BorderSide border_side_from_c(const fm_border_side_t& src) noexcept {
@@ -232,7 +236,7 @@ extern "C" fm_status_t fm_workbook_add_font(fm_workbook_t* wb, const fm_font_t* 
   if (auto rc = check_wb_pointers(wb, {record, out_index}); rc != 0) {
     return rc;
   }
-  if (auto rc = validate_cell_font(*record); rc != 0) {
+  if (auto rc = validate_cell_font(*record, "record"); rc != 0) {
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();
@@ -254,7 +258,7 @@ extern "C" fm_status_t fm_workbook_set_font(fm_workbook_t* wb, uint32_t font_ind
   if (auto rc = check_index(font_index, styles.fonts.size(), "font_index"); rc != 0) {
     return rc;
   }
-  if (auto rc = validate_cell_font(*record); rc != 0) {
+  if (auto rc = validate_cell_font(*record, "record"); rc != 0) {
     return rc;
   }
   styles.fonts[font_index] = cell_font_from_c(*record, styles.fonts[0], wb->workbook());
@@ -266,7 +270,7 @@ extern "C" fm_status_t fm_workbook_set_default_font(fm_workbook_t* wb, const fm_
   if (auto rc = check_wb_pointers(wb, {record}); rc != 0) {
     return rc;
   }
-  if (auto rc = validate_cell_font(*record); rc != 0) {
+  if (auto rc = validate_cell_font(*record, "record"); rc != 0) {
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();
@@ -315,7 +319,7 @@ extern "C" fm_status_t fm_workbook_add_border(fm_workbook_t* wb, const fm_border
   if (auto rc = check_wb_pointers(wb, {record, out_index}); rc != 0) {
     return rc;
   }
-  if (auto rc = validate(*record); rc != 0) {
+  if (auto rc = validate(*record, "record"); rc != 0) {
     return rc;
   }
   formulon::BorderRecord candidate = border_from_c(*record);
@@ -335,7 +339,7 @@ extern "C" fm_status_t fm_workbook_set_border(fm_workbook_t* wb, uint32_t border
   if (auto rc = check_index(border_index, styles.borders.size(), "border_index"); rc != 0) {
     return rc;
   }
-  if (auto rc = validate(*record); rc != 0) {
+  if (auto rc = validate(*record, "record"); rc != 0) {
     return rc;
   }
   styles.borders[border_index] = border_from_c(*record);
@@ -351,24 +355,27 @@ extern "C" fm_status_t fm_workbook_add_number_format(fm_workbook_t* wb, const ch
   if (auto rc = check_utf8({number_format}); rc != 0) {
     return rc;
   }
-  return add_num_fmt_code(wb->workbook(), text_or_empty(number_format), out_num_fmt_id);
+  return add_num_fmt_code(wb->workbook(), text_or_empty(number_format), "number_format", out_num_fmt_id);
 }
 
 namespace {
 
 // Checks the table references of a cell-XF record against `styles`, and
 // returns the engine record to store.
-fm_status_t build_cell_xf(const formulon::StylesTable& styles, const fm_cell_xf_t& record, formulon::CellXf* out) {
+fm_status_t build_cell_xf(const formulon::StylesTable& styles, const fm_cell_xf_t& record, const std::string& path,
+                          formulon::CellXf* out) {
   // Reject out-of-range references rather than auto-growing the parallel
   // tables; callers must register fonts / fills / borders beforehand.
-  if (fm_status_t rc = validate_xf_references(styles, record); rc != 0) {
+  if (fm_status_t rc = validate_xf_references(styles, record, path); rc != 0) {
     return rc;
   }
   // A non-zero `xfId` must name an existing `<cellStyleXfs>` entry, or the
   // emitted attribute dangles. Zero stays legal with an empty table, which is
   // what a record that names no parent style looks like.
   if (record.style_xf_index != 0) {
-    if (fm_status_t rc = check_index(record.style_xf_index, styles.cell_style_xfs.size(), "style_xf_index"); rc != 0) {
+    if (fm_status_t rc = check_index(record.style_xf_index, styles.cell_style_xfs.size(),
+                                     member_path(path, "style_xf_index").c_str());
+        rc != 0) {
       return rc;
     }
   }
@@ -391,13 +398,13 @@ fm_status_t add_cell_xf_impl(fm_workbook_t* wb, const fm_cell_xf_t* record, uint
   if (auto rc = check_wb_pointers(wb, {record, out_xf_index}); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = validate_xf_alignment(*record, nullptr); rc != 0) {
+  if (fm_status_t rc = validate_xf_alignment(*record, "record", nullptr); rc != 0) {
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();
   ensure_default_cell_xf(styles);
   formulon::CellXf candidate;
-  if (fm_status_t rc = build_cell_xf(styles, *record, &candidate); rc != 0) {
+  if (fm_status_t rc = build_cell_xf(styles, *record, "record", &candidate); rc != 0) {
     return rc;
   }
   *out_xf_index = formulon::intern_cell_xf(styles, std::move(candidate));
@@ -420,11 +427,11 @@ extern "C" fm_status_t fm_workbook_set_cell_xf(fm_workbook_t* wb, uint32_t xf_in
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();
-  if (fm_status_t rc = validate_xf_alignment(*record, &styles.cell_xfs[xf_index]); rc != 0) {
+  if (fm_status_t rc = validate_xf_alignment(*record, "record", &styles.cell_xfs[xf_index]); rc != 0) {
     return rc;
   }
   formulon::CellXf candidate;
-  if (fm_status_t rc = build_cell_xf(styles, *record, &candidate); rc != 0) {
+  if (fm_status_t rc = build_cell_xf(styles, *record, "record", &candidate); rc != 0) {
     return rc;
   }
   styles.cell_xfs[xf_index] = std::move(candidate);
@@ -437,12 +444,12 @@ extern "C" fm_status_t fm_workbook_add_cell_style_xf(fm_workbook_t* wb, const fm
   if (auto rc = check_wb_pointers(wb, {record, out_xf_index}); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = validate_xf_alignment(*record, nullptr); rc != 0) {
+  if (fm_status_t rc = validate_xf_alignment(*record, "record", nullptr); rc != 0) {
     return rc;
   }
   auto& styles = wb->workbook().mutable_styles();
   ensure_default_style_roots(styles);
-  if (fm_status_t rc = validate_xf_references(styles, *record); rc != 0) {
+  if (fm_status_t rc = validate_xf_references(styles, *record, "record"); rc != 0) {
     return rc;
   }
   formulon::CellXf candidate = cell_xf_from_c(*record, 0U);
@@ -460,10 +467,10 @@ extern "C" fm_status_t fm_workbook_set_cell_style_xf(fm_workbook_t* wb, uint32_t
   if (auto rc = check_index(cell_style_xf_index, styles.cell_style_xfs.size(), "cell_style_xf_index"); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = validate_xf_alignment(*record, &styles.cell_style_xfs[cell_style_xf_index]); rc != 0) {
+  if (fm_status_t rc = validate_xf_alignment(*record, "record", &styles.cell_style_xfs[cell_style_xf_index]); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = validate_xf_references(styles, *record); rc != 0) {
+  if (fm_status_t rc = validate_xf_references(styles, *record, "record"); rc != 0) {
     return rc;
   }
   return finish_status(formulon::set_cell_style_xf(styles, cell_style_xf_index, cell_xf_from_c(*record, 0U)));
@@ -482,9 +489,9 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   }
   auto& styles = wb->workbook().mutable_styles();
   if (record->name[0] == '\0') {
-    return invalid_argument("name must not be empty");
+    return invalid_argument("record.name must not be empty");
   }
-  if (auto rc = check_index(record->style_xf_index, styles.cell_style_xfs.size(), "style_xf_index"); rc != 0) {
+  if (auto rc = check_index(record->style_xf_index, styles.cell_style_xfs.size(), "record.style_xf_index"); rc != 0) {
     return rc;
   }
   const std::size_t found = formulon::resolve_cell_style(styles, record->name, wb->workbook().excel_profile());
@@ -499,7 +506,7 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   const bool builtin = record->has_builtin_id != 0;
   if (builtin && !is_held_setting(record->builtin_id, held_builtin)) {
     if (fm_status_t rc =
-            check_enum_domain(record->builtin_id, 0, formulon::CellStyleRecord::kBuiltinIdMax, "builtin_id");
+            check_enum_domain(record->builtin_id, 0, formulon::CellStyleRecord::kBuiltinIdMax, "record.builtin_id");
         rc != 0) {
       return rc;
     }
@@ -515,7 +522,7 @@ extern "C" fm_status_t fm_workbook_set_cell_style(fm_workbook_t* wb, const fm_ce
   if ((record->outline_level < 0 || record->outline_level > max_level) &&
       !is_held_setting(record->outline_level, held_level)) {
     return invalid_argument(
-        "outline_level out of range",
+        "record.outline_level out of range",
         "builtin_id=" + std::to_string(builtin_id) + " outline_level=" + std::to_string(record->outline_level));
   }
   formulon::CellStyleRecord style;
@@ -588,25 +595,25 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
   };
   for (const auto& array : arrays) {
     if (array.count != 0U && array.data == nullptr) {
-      return null_field(array.name);
+      return null_field(member_path("batch", array.name));
     }
     if (array.count != 0U && array.indices == nullptr) {
-      return null_field(array.indices_name);
+      return null_field(member_path("batch", array.indices_name));
     }
   }
   for (size_t i = 0; i < batch->font_count; ++i) {
-    if (auto rc = validate_cell_font(batch->fonts[i]); rc != 0) {
+    if (auto rc = validate_cell_font(batch->fonts[i], element_path("batch.fonts", i)); rc != 0) {
       return rc;
     }
   }
   const formulon::c_api::parts::HeldFills held_fills = held_by_any(wb->workbook().styles().fills);
   for (size_t i = 0; i < batch->fill_count; ++i) {
-    if (auto rc = validate(batch->fills[i], "batch.fills[" + std::to_string(i) + "]", held_fills); rc != 0) {
+    if (auto rc = validate(batch->fills[i], element_path("batch.fills", i), held_fills); rc != 0) {
       return rc;
     }
   }
   for (size_t i = 0; i < batch->border_count; ++i) {
-    if (auto rc = validate(batch->borders[i]); rc != 0) {
+    if (auto rc = validate(batch->borders[i], element_path("batch.borders", i)); rc != 0) {
       return rc;
     }
   }
@@ -674,7 +681,9 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
       continue;
     }
     if (!entry_accepts_num_fmt(wb->workbook(), code.entered)) {
-      return invalid_argument("num_fmt_codes is not a number format code Excel accepts", "index=" + std::to_string(i));
+      return invalid_argument(
+          (element_path("batch.num_fmt_codes", i) + " is not a number format code Excel accepts").c_str(),
+          "index=" + std::to_string(i));
     }
     std::uint16_t appended_id = 0;
     if (fm_status_t rc = append_custom_num_fmt(staged, code, next_num_fmt_id, &appended_id); rc != 0) {
@@ -689,17 +698,19 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
     xfs.emplace(formulon::cell_xf_key(staged.cell_xfs[i]), i);
   for (size_t i = 0; i < batch->cell_xf_count; ++i) {
     const fm_cell_xf_t& record = batch->cell_xfs[i];
-    if (fm_status_t rc = validate_xf_alignment(record, nullptr); rc != 0) {
+    const std::string path = element_path("batch.cell_xfs", i);
+    if (fm_status_t rc = validate_xf_alignment(record, path, nullptr); rc != 0) {
       return rc;
     }
-    if (fm_status_t rc = validate_xf_references(staged, record); rc != 0) {
+    if (fm_status_t rc = validate_xf_references(staged, record, path); rc != 0) {
       return rc;
     }
     // The batch shares the single-record presence-flag contract; `xfId` is
     // staged as given so a batch may point at a named style added earlier,
     // and is rejected when it would dangle.
     if (record.style_xf_index != 0) {
-      if (fm_status_t rc = check_index(record.style_xf_index, staged.cell_style_xfs.size(), "style_xf_index");
+      if (fm_status_t rc = check_index(record.style_xf_index, staged.cell_style_xfs.size(),
+                                       member_path(path, "style_xf_index").c_str());
           rc != 0) {
         return rc;
       }
@@ -737,15 +748,16 @@ fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* reco
                         formulon::DifferentialFormat* out, std::optional<PreparedNumFmt>* num_fmt,
                         std::optional<std::uint32_t> held_dxf_index) {
   if (record->has_font != 0 && record->font.has_size_pt != 0) {
-    if (fm_status_t rc = check_finite_non_negative(record->font.size_pt, "font.size_pt"); rc != 0) {
+    if (fm_status_t rc = check_finite_non_negative(record->font.size_pt, member_path(path, "font.size_pt").c_str());
+        rc != 0) {
       return rc;
     }
-    if (fm_status_t rc = check_font_size_pt(record->font.size_pt); rc != 0) {
+    if (fm_status_t rc = check_font_size_pt(record->font.size_pt, member_path(path, "font")); rc != 0) {
       return rc;
     }
   }
   if (record->has_font != 0) {
-    if (fm_status_t rc = check_font_enums(record->font); rc != 0) {
+    if (fm_status_t rc = check_font_enums(record->font, member_path(path, "font")); rc != 0) {
       return rc;
     }
   }
@@ -757,17 +769,17 @@ fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* reco
         held.records.push_back(&dxfs[i].fill);
       }
     }
-    if (fm_status_t rc = validate(record->fill, path + ".fill", held); rc != 0) {
+    if (fm_status_t rc = validate(record->fill, member_path(path, "fill"), held); rc != 0) {
       return rc;
     }
   }
   if (record->has_border != 0) {
-    if (fm_status_t rc = validate(record->border); rc != 0) {
+    if (fm_status_t rc = validate(record->border, member_path(path, "border")); rc != 0) {
       return rc;
     }
   }
   if (record->has_alignment != 0) {
-    if (fm_status_t rc = validate(record->alignment, std::nullopt); rc != 0) {
+    if (fm_status_t rc = validate(record->alignment, member_path(path, "alignment"), std::nullopt); rc != 0) {
       return rc;
     }
   }
@@ -793,7 +805,9 @@ fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* reco
   num_fmt->reset();
   if (candidate.has_num_fmt) {
     PreparedNumFmt prepared;
-    if (fm_status_t rc = prepare_num_fmt_code(workbook, record->number_format, &prepared); rc != 0) {
+    if (fm_status_t rc =
+            prepare_num_fmt_code(workbook, record->number_format, member_path(path, "number_format"), &prepared);
+        rc != 0) {
       return rc;
     }
     *num_fmt = std::move(prepared);

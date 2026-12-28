@@ -149,7 +149,9 @@
  * Message text is for display only: it is an English sentence meant for a
  * person, not a contract. Branch on the status code; read the context for the
  * offending argument values (`key=value` pairs). An argument error's message
- * leads with the parameter or field (`zoom_pct must be in 10..400`).
+ * leads with the parameter or field (`zoom_pct must be in 10..400`). A member
+ * of a record is named by its C path, whose root is the entry point's parameter
+ * name; an update is checked from the patch's members.
  *
  * Text input: every caller-supplied string (argument or struct field) must be
  * well-formed UTF-8. A lone surrogate, overlong form or truncated sequence

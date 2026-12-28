@@ -586,9 +586,9 @@ TEST(HostFunction, RegistrationRejectsMalformedUtf8InEveryText) {
     const char* second_description;
     const char* context;
   };
-  for (const Variant& variant : {Variant{invalid, "second", nullptr, "field=description"},
-                                 Variant{nullptr, invalid, nullptr, "field=params[1].name"},
-                                 Variant{nullptr, "second", invalid, "field=params[1].description"}}) {
+  for (const Variant& variant : {Variant{invalid, "second", nullptr, "field=spec.description"},
+                                 Variant{nullptr, invalid, nullptr, "field=spec.params[1].name"},
+                                 Variant{nullptr, "second", invalid, "field=spec.params[1].description"}}) {
     SCOPED_TRACE(variant.context);
     WorkbookGuard wb;
     ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
@@ -620,7 +620,7 @@ TEST(HostFunction, NullParameterNameIsReportedBeforeMalformedText) {
   spec.callback = &ReturnOne;
   const char* returned_name = nullptr;
   EXPECT_EQ(fm_workbook_add_host_function(wb.handle, &spec, &returned_name), FM_STATUS_INVALID_ARGUMENT);
-  EXPECT_STREQ(fm_get_last_error_message(), "params[1].name must not be NULL");
+  EXPECT_STREQ(fm_get_last_error_message(), "spec.params[1].name must not be NULL");
   EXPECT_EQ(returned_name, nullptr);
 }
 

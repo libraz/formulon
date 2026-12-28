@@ -31,10 +31,12 @@ using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::reset_record;
@@ -199,13 +201,13 @@ void fill_function_info(const formulon::eval::HostFunctionEntry& entry, fm_host_
   out->mode = static_cast<std::int32_t>(spec.mode);
 }
 
-// `text` as a non-empty UTF-8 string named `field`.
-fm_status_t check_nonempty_text(const char* text, const char* field) {
+// `text` as a non-empty UTF-8 string named `path`.
+fm_status_t check_nonempty_text(const char* text, const char* path) {
   if (auto rc = check_utf8({text}); rc != 0) {
     return rc;
   }
   if (text[0] == '\0') {
-    return empty_field(field);
+    return empty_field(path);
   }
   return 0;
 }
@@ -291,27 +293,27 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
     return rc;
   }
   if (spec->callback == nullptr) {
-    return null_field("callback");
+    return null_field("spec.callback");
   }
   if (spec->name == nullptr) {
-    return null_field("name");
+    return null_field("spec.name");
   }
   if (spec->params_count != 0U && spec->params == nullptr) {
-    return null_field("params");
+    return null_field("spec.params");
   }
   if (spec->params_count > formulon::eval::kMaxHostFunctionParams) {
-    return invalid_argument("params_count is more than 255", "params_count=" + std::to_string(spec->params_count));
+    return invalid_argument("spec.params_count is more than 255", "params_count=" + std::to_string(spec->params_count));
   }
   for (std::uint32_t i = 0; i < spec->params_count; ++i) {
     if (spec->params[i].name == nullptr) {
-      return null_field("params[" + std::to_string(i) + "].name");
+      return null_field(member_path(element_path("spec.params", i), "name"));
     }
   }
-  if (auto rc = check_utf8(spec->name, "field=name"); rc != 0) {
+  if (auto rc = check_utf8(spec->name, "field=spec.name"); rc != 0) {
     return rc;
   }
   if (spec->description != nullptr) {
-    if (auto rc = check_utf8(spec->description, "field=description"); rc != 0) {
+    if (auto rc = check_utf8(spec->description, "field=spec.description"); rc != 0) {
       return rc;
     }
   }
@@ -330,7 +332,7 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
 
   for (std::uint32_t i = 0; i < spec->params_count; ++i) {
     const fm_host_param_t& param = spec->params[i];
-    const std::string field = "params[" + std::to_string(i) + "]";
+    const std::string field = element_path("spec.params", i);
     if (auto rc = check_utf8(param.name, "field", field + ".name"); rc != 0) {
       return rc;
     }
@@ -353,10 +355,10 @@ extern "C" fm_status_t fm_workbook_add_host_function(fm_workbook_t* wb, const fm
     engine_spec.params.push_back(std::move(engine_param));
   }
 
-  if (auto rc = check_tristate(spec->recalc_always, "recalc_always"); rc != 0) {
+  if (auto rc = check_tristate(spec->recalc_always, "spec.recalc_always"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(spec->thread_safe, "thread_safe"); rc != 0) {
+  if (auto rc = check_tristate(spec->thread_safe, "spec.thread_safe"); rc != 0) {
     return rc;
   }
   engine_spec.repeating_count = spec->repeating_count;

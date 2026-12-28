@@ -88,11 +88,11 @@ fm_status_t convert_formula(const char* formula, const char* profile_id, const f
     return rc;
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   formulon::eval::FormulaNotation notation;
-  if (auto rc = read_notation(spec, &notation); rc != 0) {
+  if (auto rc = read_notation(spec, "spec", &notation); rc != 0) {
     return rc;
   }
   const std::string_view source(formula);
@@ -135,7 +135,9 @@ extern "C" fm_status_t fm_canonicalize_formula(const char* formula, const char* 
 namespace {
 
 // Shared body of `fm_localize_defined_name` / `fm_canonicalize_defined_name`.
-fm_status_t convert_defined_name(const char* name, const char* profile_id, bool localize, const char** out) {
+// `path` names the name argument.
+fm_status_t convert_defined_name(const char* name, const std::string& path, const char* profile_id, bool localize,
+                                 const char** out) {
   clear_last_error();
   if (name == nullptr || profile_id == nullptr || out == nullptr) {
     return null_argument();
@@ -144,11 +146,11 @@ fm_status_t convert_defined_name(const char* name, const char* profile_id, bool 
     return rc;
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   if (*name == '\0') {
-    return empty_field("name");
+    return empty_field(path.c_str());
   }
   thread_local std::string buffer;
   buffer = localize ? formulon::eval::displayed_defined_name(profile.locale, name)
@@ -160,12 +162,12 @@ fm_status_t convert_defined_name(const char* name, const char* profile_id, bool 
 }  // namespace
 
 extern "C" fm_status_t fm_localize_defined_name(const char* name, const char* profile_id, const char** out_localized) {
-  return convert_defined_name(name, profile_id, /*localize=*/true, out_localized);
+  return convert_defined_name(name, "name", profile_id, /*localize=*/true, out_localized);
 }
 
 extern "C" fm_status_t fm_canonicalize_defined_name(const char* localized_name, const char* profile_id,
                                                     const char** out_canonical) {
-  return convert_defined_name(localized_name, profile_id, /*localize=*/false, out_canonical);
+  return convert_defined_name(localized_name, "localized_name", profile_id, /*localize=*/false, out_canonical);
 }
 
 extern "C" fm_status_t fm_get_locale_facts(const char* profile_id, fm_locale_facts_info_t* out) {
@@ -177,7 +179,7 @@ extern "C" fm_status_t fm_get_locale_facts(const char* profile_id, fm_locale_fac
     return rc;
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   const formulon::LocaleFacts& facts = formulon::locale_facts(profile);
@@ -214,7 +216,7 @@ extern "C" fm_status_t fm_get_locale_error_name_at(const char* profile_id, size_
     return null_argument();
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   if (auto rc = check_index(index, formulon::kErrorNameCount, "index"); rc != 0) {

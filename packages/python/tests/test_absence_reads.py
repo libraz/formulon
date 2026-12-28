@@ -225,7 +225,7 @@ class FontNameAbsenceTests(unittest.TestCase):
             for write in writes:
                 with self.subTest(write=write), self.assertRaises(InvalidArgumentError) as caught:
                     write()
-                self.assertEqual(caught.exception.context, "field=font.name")
+                self.assertEqual(caught.exception.context, "field=record.name")
 
 
 class TableAbsenceTests(unittest.TestCase):

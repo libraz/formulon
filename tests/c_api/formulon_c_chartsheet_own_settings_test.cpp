@@ -185,20 +185,20 @@ TEST(FormulonCApiChartsheetOwnSettings, ProtectionArgumentsAreChecked) {
   fm_chartsheet_protection_t record = ProtectionRecord();
 
   record.hash_value = "";
-  ExpectRefusal(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record), "hash_value must not be empty",
-                "field=hash_value");
+  ExpectRefusal(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record), "in.hash_value must not be empty",
+                "field=in.hash_value");
   record.hash_value = nullptr;
   record.salt_value = "";
-  ExpectRefusal(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record), "salt_value must not be empty",
-                "field=salt_value");
+  ExpectRefusal(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record), "in.salt_value must not be empty",
+                "field=in.salt_value");
   record.salt_value = nullptr;
   record.allow_edit_content = 2;
   ExpectRefusal(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record),
-                "allow_edit_content 2 is out of range", "allow_edit_content=2 min=0 max=1");
+                "in.allow_edit_content 2 is out of range", "in.allow_edit_content=2 min=0 max=1");
   record.allow_edit_content = 0;
   record.allow_edit_objects = -1;
   ExpectRefusal(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record),
-                "allow_edit_objects -1 is out of range", "allow_edit_objects=-1 min=0 max=1");
+                "in.allow_edit_objects -1 is out of range", "in.allow_edit_objects=-1 min=0 max=1");
   record.allow_edit_objects = 0;
   record.struct_size = 1;
   EXPECT_EQ(fm_sheet_set_chartsheet_protection(wb.handle, kChartsheet, &record), kInvalidArgument);

@@ -1037,8 +1037,8 @@ TEST(FormulonCApiTableStyleKinds, AddTableRefusesAStyleThatExcludesTables) {
   const fm_cell_rect_t range = {5, 5, 7, 6};
   std::size_t index = 99U;
   EXPECT_EQ(AddTable(wb.handle, 0, &range, "Other", columns, 2, "PivotOnly", 1, 0, &index), kInvalidArgument);
-  EXPECT_STREQ(fm_get_last_error_message(), "style_name must name a style that applies to tables");
-  EXPECT_STREQ(fm_get_last_error_context(), "style_name=\"PivotOnly\" kind=table");
+  EXPECT_STREQ(fm_get_last_error_message(), "spec.style_name must name a style that applies to tables");
+  EXPECT_STREQ(fm_get_last_error_context(), "spec.style_name=\"PivotOnly\" kind=table");
   EXPECT_EQ(TableCount(wb.handle), 1U) << "a refused add creates nothing";
   ASSERT_EQ(AddTable(wb.handle, 0, &range, "Other", columns, 2, "TableOnly", 1, 0, &index), 0);
 }

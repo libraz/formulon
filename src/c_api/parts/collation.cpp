@@ -51,7 +51,7 @@ extern "C" fm_status_t fm_compare_text(const char* a, const char* b, int32_t str
     return rc;
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   formulon::eval::CollationStrength fold{};
@@ -72,7 +72,7 @@ extern "C" fm_status_t fm_get_collation_classes(const fm_value_t* values, size_t
     return null_argument();
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   formulon::eval::CollationStrength fold{};

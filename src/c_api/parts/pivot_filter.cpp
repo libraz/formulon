@@ -26,6 +26,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::pivot_count;
 using formulon::c_api::parts::pivot_filter_type_from_fm;
@@ -44,14 +45,14 @@ namespace {
 using formulon::pivot::FilterPayload;
 
 // Stores one numeric payload slot. NaN and infinities have no spelling in a
-// saved filter, so they are refused.
+// saved filter, so they are refused. `path` names the slot.
 fm_status_t numeric_payload(std::int32_t kind, std::int32_t as_int, double as_double, FilterPayload& out,
-                            const char* field) {
+                            const std::string& path) {
   if (kind == FM_PIVOT_FILTER_OPERAND_KIND_INT) {
     out = static_cast<int>(as_int);
     return 0;
   }
-  if (auto rc = check_finite(as_double, field); rc != 0) {
+  if (auto rc = check_finite(as_double, path.c_str()); rc != 0) {
     return rc;
   }
   out = as_double;
@@ -75,12 +76,13 @@ void payload_to_fm(const FilterPayload& payload, std::int32_t* kind, std::int32_
 }
 
 fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
-                                 const fm_pivot_filter_t* spec, formulon::pivot::PivotTable** out_table,
-                                 formulon::pivot::PivotFilter* out_filter) {
+                                 const fm_pivot_filter_t* spec, const std::string& path,
+                                 formulon::pivot::PivotTable** out_table, formulon::pivot::PivotFilter* out_filter) {
+  const auto at = [&path](const char* member) { return member_path(path, member); };
   if (auto rc = check_record_size(*spec); rc != 0) {
     return rc;
   }
-  if (auto rc = validate(*spec); rc != 0) {
+  if (auto rc = validate(*spec, path); rc != 0) {
     return rc;
   }
   formulon::pivot::PivotTable* table = nullptr;
@@ -94,35 +96,37 @@ fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std
                                   " value_kind=" + std::to_string(static_cast<int>(spec->value_kind));
   if (formulon::pivot::is_operandless_filter_type(type)) {
     if (spec->value_kind != FM_PIVOT_FILTER_OPERAND_KIND_ABSENT) {
-      return invalid_argument("value_kind must be absent for this filter type", kind_detail);
+      return invalid_argument((at("value_kind") + " must be absent for this filter type").c_str(), kind_detail);
     }
   } else if (spec->value_kind == FM_PIVOT_FILTER_OPERAND_KIND_ABSENT) {
-    return invalid_argument("value_kind is required for this filter type", kind_detail);
+    return invalid_argument((at("value_kind") + " is required for this filter type").c_str(), kind_detail);
   } else if (caption != (spec->value_kind == FM_PIVOT_FILTER_OPERAND_KIND_TEXT)) {
-    return invalid_argument(
-        caption ? "value_kind must be text for a label filter" : "value_kind must be a number for this filter type",
-        kind_detail);
+    const std::string what =
+        at("value_kind") + (caption ? " must be text for a label filter" : " must be a number for this filter type");
+    return invalid_argument(what.c_str(), kind_detail);
   }
   const bool text_high = caption && ranged;
   if (text_high != (spec->value_high_text != nullptr) ||
       text_high != (spec->value_high_kind == FM_PIVOT_FILTER_OPERAND_KIND_TEXT)) {
-    return invalid_argument(text_high ? "value_high_text is required for a label range"
-                                      : "value_high_text must be absent unless the filter is a label range",
-                            "kind=" + std::to_string(static_cast<int>(spec->kind)));
+    const std::string what = at("value_high_text") + (text_high ? " is required for a label range"
+                                                                : " must be absent unless the filter is a label range");
+    return invalid_argument(what.c_str(), "kind=" + std::to_string(static_cast<int>(spec->kind)));
   }
   if (formulon::pivot::is_value_filter_type(type)) {
-    if (auto rc = check_index(spec->data_field_index, table->data_fields().size(), "data_field_index"); rc != 0) {
+    if (auto rc = check_index(spec->data_field_index, table->data_fields().size(), at("data_field_index").c_str());
+        rc != 0) {
       return rc;
     }
   }
-  if (auto rc = check_index(spec->field_index, table->fields().size(), "field_index"); rc != 0) {
+  if (auto rc = check_index(spec->field_index, table->fields().size(), at("field_index").c_str()); rc != 0) {
     return rc;
   }
   // The filter takes its field's axis; a field on no axis would leave it a silent no-op.
   const formulon::pivot::PivotField& target = table->fields()[spec->field_index];
   if (target.axis == formulon::pivot::PivotAxis::None) {
-    return invalid_argument(("field_index " + std::to_string(spec->field_index) + " names a field on no axis").c_str(),
-                            "field_index=" + std::to_string(spec->field_index));
+    return invalid_argument(
+        (at("field_index") + " " + std::to_string(spec->field_index) + " names a field on no axis").c_str(),
+        "field_index=" + std::to_string(spec->field_index));
   }
   formulon::pivot::PivotFilter filter;
   filter.axis = target.axis;
@@ -132,14 +136,14 @@ fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std
   switch (spec->value_kind) {
     case FM_PIVOT_FILTER_OPERAND_KIND_INT:
     case FM_PIVOT_FILTER_OPERAND_KIND_DOUBLE:
-      if (auto rc = numeric_payload(spec->value_kind, spec->value_int, spec->value_double, filter.value, "value");
+      if (auto rc = numeric_payload(spec->value_kind, spec->value_int, spec->value_double, filter.value, at("value"));
           rc != 0) {
         return rc;
       }
       break;
     case FM_PIVOT_FILTER_OPERAND_KIND_TEXT:
       if (spec->value_text == nullptr) {
-        return null_field("value_text");
+        return null_field(at("value_text"));
       }
       filter.value = std::string(spec->value_text);
       break;
@@ -147,14 +151,15 @@ fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std
       break;
     default:
       return invalid_argument(
-          ("value_kind " + std::to_string(static_cast<int>(spec->value_kind)) + " is not a FilterOperandKind").c_str(),
+          (at("value_kind") + " " + std::to_string(static_cast<int>(spec->value_kind)) + " is not a FilterOperandKind")
+              .c_str(),
           kind_detail);
   }
   switch (spec->value_high_kind) {
     case FM_PIVOT_FILTER_OPERAND_KIND_INT:
     case FM_PIVOT_FILTER_OPERAND_KIND_DOUBLE:
       if (auto rc = numeric_payload(spec->value_high_kind, spec->value_high_int, spec->value_high_double,
-                                    filter.value_high, "value_high");
+                                    filter.value_high, at("value_high"));
           rc != 0) {
         return rc;
       }
@@ -166,10 +171,10 @@ fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std
       // Leave default monostate.
       break;
     default:
-      return invalid_argument(
-          ("value_high_kind " + std::to_string(static_cast<int>(spec->value_high_kind)) + " is not a FilterOperandKind")
-              .c_str(),
-          "value_high_kind=" + std::to_string(static_cast<int>(spec->value_high_kind)));
+      return invalid_argument((at("value_high_kind") + " " + std::to_string(static_cast<int>(spec->value_high_kind)) +
+                               " is not a FilterOperandKind")
+                                  .c_str(),
+                              "value_high_kind=" + std::to_string(static_cast<int>(spec->value_high_kind)));
   }
   // The top / bottom amounts: a percent within 0..100, a count or sum above 0.
   if (formulon::pivot::is_value_filter_type(type)) {
@@ -180,10 +185,10 @@ fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std
         type == formulon::pivot::FilterType::ValueTop10 || type == formulon::pivot::FilterType::ValueBottomCount ||
         type == formulon::pivot::FilterType::ValueTopSum || type == formulon::pivot::FilterType::ValueBottomSum;
     if (percent && (amount < 0.0 || amount > 100.0)) {
-      return invalid_argument("value must be in 0..100 for a percent filter", kind_detail);
+      return invalid_argument((at("value") + " must be in 0..100 for a percent filter").c_str(), kind_detail);
     }
     if (count_or_sum && amount <= 0.0) {
-      return invalid_argument("value must be above 0 for this filter type", kind_detail);
+      return invalid_argument((at("value") + " must be above 0 for this filter type").c_str(), kind_detail);
     }
   }
   *out_table = table;
@@ -269,10 +274,10 @@ extern "C" fm_status_t fm_sheet_get_pivot_filter_at(const fm_workbook_t* wb, std
   const auto& filter = filters[filter_index];
   const auto field = formulon::pivot::resolve_field_by_any_name(*table, filter.field_name);
   if (!field.has_value()) {
-    return invalid_argument("field_name names no pivot field", "field_name=\"" + filter.field_name + "\"");
+    return invalid_argument("The filter's field_name names no pivot field", "field_name=\"" + filter.field_name + "\"");
   }
   if (filter.type > formulon::pivot::FilterType::DateM12) {
-    return invalid_argument("kind is not a representable filter kind");
+    return invalid_argument("The stored kind is not a representable filter kind");
   }
 
   fm_pivot_filter_t result{};
@@ -301,7 +306,7 @@ extern "C" fm_status_t fm_sheet_add_pivot_filter(fm_workbook_t* wb, std::size_t 
   }
   formulon::pivot::PivotTable* table = nullptr;
   formulon::pivot::PivotFilter filter;
-  if (fm_status_t rc = prepare_pivot_filter(wb, sheet_index, pivot_index, spec, &table, &filter); rc != 0) {
+  if (fm_status_t rc = prepare_pivot_filter(wb, sheet_index, pivot_index, spec, "spec", &table, &filter); rc != 0) {
     return rc;
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);

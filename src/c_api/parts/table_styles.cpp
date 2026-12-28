@@ -30,11 +30,13 @@ using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::kTableStyleElementTypeTokens;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::ordinal_of;
@@ -196,15 +198,15 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
   }
   const std::string_view name = style->name;
   if (name.empty()) {
-    return invalid_argument("name must not be empty", "name=");
+    return invalid_argument("style.name must not be empty", "style.name=");
   }
   if (is_builtin_style_name(name)) {
-    return invalid_argument("name must not be a built-in style name", "name=\"" + std::string(name) + "\"");
+    return invalid_argument("style.name must not be a built-in style name", "name=\"" + std::string(name) + "\"");
   }
-  if (auto rc = check_tristate(style->pivot, "pivot"); rc != 0) {
+  if (auto rc = check_tristate(style->pivot, "style.pivot"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(style->table, "table"); rc != 0) {
+  if (auto rc = check_tristate(style->table, "style.table"); rc != 0) {
     return rc;
   }
   formulon::StylesTable& styles = wb->workbook().mutable_styles();
@@ -215,8 +217,9 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
   next.elements.reserve(style->element_count);
   for (uint32_t i = 0; i < style->element_count; ++i) {
     const fm_table_style_element_t& in = style->elements[i];
+    const std::string at = element_path("style.elements", i);
     if (auto rc = check_enum_domain(in.type, FM_TABLE_STYLE_ELEMENT_TYPE_WHOLE_TABLE,
-                                    FM_TABLE_STYLE_ELEMENT_TYPE_PAGE_FIELD_VALUES, "type");
+                                    FM_TABLE_STYLE_ELEMENT_TYPE_PAGE_FIELD_VALUES, member_path(at, "type").c_str());
         rc != 0) {
       return rc;
     }
@@ -224,15 +227,14 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
     const std::string context = "element=" + std::to_string(i) + " type=" + std::string(type);
     for (const formulon::TableStyleElement& earlier : next.elements) {
       if (earlier.type == type) {
-        return invalid_argument(("elements[" + std::to_string(i) + "].type must not repeat an earlier element").c_str(),
-                                context);
+        return invalid_argument((member_path(at, "type") + " must not repeat an earlier element").c_str(), context);
       }
     }
     if (in.size == 0U) {
-      return invalid_argument(("elements[" + std::to_string(i) + "].size must be at least 1").c_str(), context);
+      return invalid_argument((member_path(at, "size") + " must be at least 1").c_str(), context);
     }
     if (in.has_dxf_index != 0) {
-      const std::string field = "elements[" + std::to_string(i) + "].dxf_index";
+      const std::string field = member_path(at, "dxf_index");
       if (auto rc = check_index(in.dxf_index, styles.dxfs.size(), field.c_str()); rc != 0) {
         return rc;
       }

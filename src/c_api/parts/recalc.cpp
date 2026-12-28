@@ -582,7 +582,7 @@ extern "C" fm_status_t fm_workbook_set_profile_id(fm_workbook_t* wb, const char*
     return rc;
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   // A changed profile dirties every formula, so the pass also runs the pending refresh under the new profile.
@@ -648,7 +648,7 @@ extern "C" fm_status_t fm_sheet_recalc_viewport(fm_workbook_t* wb, size_t sheet_
   // matches nothing, so the call would report a successful no-op recalc
   // and the caller would keep rendering stale values. Every other entry
   // point that takes a sheet rejects the same input.
-  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *viewport); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *viewport, "viewport"); rc != 0) {
     return rc;
   }
   // `SheetCellRange::sheet_id` is 16-bit; refuse an index it cannot hold

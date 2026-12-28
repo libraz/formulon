@@ -54,6 +54,7 @@ using formulon::c_api::parts::display_formula_text;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
@@ -85,7 +86,7 @@ fm_status_t check_cell_edit(const fm_workbook_t* wb, std::size_t sheet_index, co
   if (auto rc = check_sheet_index(wb, sheet_index); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_rect(range); rc != 0) {
+  if (auto rc = check_sheet_rect(range, "range"); rc != 0) {
     return rc;
   }
   if (shift < FM_CELL_SHIFT_DOWN || shift > FM_CELL_SHIFT_LEFT) {
@@ -312,7 +313,7 @@ extern "C" fm_status_t fm_workbook_create_for_profile(const char* profile_id, fm
   }
   *out = nullptr;
   formulon::ExcelProfile profile;
-  if (const fm_status_t st = check_profile_id(profile_id, &profile)) {
+  if (const fm_status_t st = check_profile_id(profile_id, "profile_id", &profile)) {
     return st;
   }
   publish_new_handle(out, formulon::Workbook::create_for_profile(profile));
@@ -343,7 +344,7 @@ extern "C" fm_status_t fm_workbook_load(const uint8_t* bytes, size_t len, const 
     }
     if (spec->profile_id != nullptr) {
       formulon::ExcelProfile profile;
-      if (auto rc = check_profile_id(spec->profile_id, &profile); rc != 0) {
+      if (auto rc = check_profile_id(spec->profile_id, "spec.profile_id", &profile); rc != 0) {
         return rc;
       }
       options.profile = profile;
@@ -661,15 +662,16 @@ namespace {
 
 // The checks `fm_workbook_set_defined_name` and `fm_workbook_resolve_defined_name_key` share; `*stored` receives the
 // formula as the name stores it.
-fm_status_t check_defined_name_input(const fm_workbook_t* wb, const fm_defined_name_t* input, std::string* stored) {
+fm_status_t check_defined_name_input(const fm_workbook_t* wb, const fm_defined_name_t* input, const std::string& path,
+                                     std::string* stored) {
   if (auto rc = check_record_size(*input); rc != 0) {
     return rc;
   }
   if (input->name == nullptr) {
-    return null_field("name.name");
+    return null_field(member_path(path, "name"));
   }
   if (input->formula == nullptr) {
-    return null_field("name.formula");
+    return null_field(member_path(path, "formula"));
   }
   if (auto rc = check_utf8({input->name, input->comment}); rc != 0) {
     return rc;
@@ -677,12 +679,13 @@ fm_status_t check_defined_name_input(const fm_workbook_t* wb, const fm_defined_n
   if (auto rc = check_local_sheet_id(wb, input->local_sheet_id); rc != 0) {
     return rc;
   }
-  if (auto rc = check_stored_name_body(wb, input->formula, "field=formula", stored); rc != 0) {
+  if (auto rc = check_stored_name_body(wb, input->formula, "field=" + member_path(path, "formula"), stored); rc != 0) {
     return rc;
   }
   // The model reads an empty formula as a removal; a name always has one.
   if (stored->empty()) {
-    return invalid_argument("formula must not be empty", "name=\"" + std::string(input->name) + "\"");
+    return invalid_argument((member_path(path, "formula") + " must not be empty").c_str(),
+                            "name=\"" + std::string(input->name) + "\"");
   }
   return 0;
 }
@@ -719,7 +722,7 @@ extern "C" fm_status_t fm_workbook_set_defined_name(fm_workbook_t* wb, const fm_
     return rc;
   }
   std::string stored;
-  if (auto rc = check_defined_name_input(wb, input, &stored); rc != 0) {
+  if (auto rc = check_defined_name_input(wb, input, "name", &stored); rc != 0) {
     return rc;
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
@@ -737,7 +740,7 @@ extern "C" fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t*
     return rc;
   }
   std::string stored;
-  if (auto rc = check_defined_name_input(wb, input, &stored); rc != 0) {
+  if (auto rc = check_defined_name_input(wb, input, "name", &stored); rc != 0) {
     return rc;
   }
   ASSIGN_OR_RETURN_WITH(

@@ -13,7 +13,7 @@ namespace c_api {
 namespace parts {
 
 /// The A1 `ref` of a table covering `rect`, which must be ordered and inside the grid.
-fm_status_t table_ref_text(const fm_cell_rect_t& rect, std::string* out);
+fm_status_t table_ref_text(const fm_cell_rect_t& rect, const std::string& path, std::string* out);
 
 }  // namespace parts
 }  // namespace c_api

@@ -25,8 +25,8 @@
 #include "utils/utf8_length.h"
 #include "workbook.h"
 
-using formulon::c_api::parts::check_cell_coord;
 using formulon::c_api::parts::check_flag;
+using formulon::c_api::parts::check_record_coord;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
@@ -52,7 +52,7 @@ extern "C" fm_status_t fm_workbook_parse_reference(const fm_workbook_t* wb, cons
     return rc;
   }
   formulon::eval::FormulaNotation notation;
-  if (auto rc = read_notation(spec, &notation); rc != 0) {
+  if (auto rc = read_notation(spec, "spec", &notation); rc != 0) {
     return rc;
   }
   reset_record(out);
@@ -107,14 +107,14 @@ extern "C" fm_status_t fm_workbook_format_reference(const fm_workbook_t* wb, con
   if (sheet_name != nullptr && sheet_name[0] == '\0') {
     return invalid_argument("sheet_name must not be empty");
   }
-  if (auto rc = check_cell_coord(row0, col0); rc != 0) {
+  if (auto rc = check_record_coord(row0, col0, "range.first_row", "range.first_col"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_cell_coord(row1, col1); rc != 0) {
+  if (auto rc = check_record_coord(row1, col1, "range.last_row", "range.last_col"); rc != 0) {
     return rc;
   }
   if (row0 > row1 || col0 > col1) {
-    return invalid_argument("range first_row and first_col must not exceed last_row and last_col");
+    return invalid_argument("range.first_row and first_col must not exceed last_row and last_col");
   }
   if (auto rc = check_flag(absolute, "absolute"); rc != 0) {
     return rc;

@@ -287,7 +287,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_worksheet_source(fm_workbook_
     const struct {
       const char* text;
       const char* field;
-    } attributes[] = {{source->ref, "ref"}, {source->sheet, "sheet"}, {source->name, "name"}};
+    } attributes[] = {{source->ref, "source.ref"}, {source->sheet, "source.sheet"}, {source->name, "source.name"}};
     for (const auto& attribute : attributes) {
       if (attribute.text != nullptr && attribute.text[0] == '\0') {
         return empty_field(attribute.field);
@@ -295,7 +295,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_worksheet_source(fm_workbook_
     }
     // Excel refuses to open a worksheet source whose ref carries the sheet.
     if (source->ref != nullptr && !formulon::eval::refs_internal::parse_a1_ref(source->ref).sheet.empty()) {
-      return invalid_argument("ref must not name a sheet; give the sheet in sheet");
+      return invalid_argument("source.ref must not name a sheet; give the sheet in source.sheet");
     }
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
@@ -826,7 +826,7 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_error(fm_workbook_t* w
                                                                 int32_t error) {
   clear_last_error();
   if (!is_valid_error_code(error)) {
-    return invalid_error_code(error);
+    return invalid_error_code(error, "error");
   }
   fm_status_t status = 0;
   if (lookup_record(wb, cache_id, record_index, field_index, &status) == nullptr) {

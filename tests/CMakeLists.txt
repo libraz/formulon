@@ -901,6 +901,7 @@ formulon_add_binding_drift_test(binding_drift_test_imports test-imports)
 formulon_add_binding_drift_test(binding_drift_sheet_kind_guard sheet-kind-guard)
 # Every C entry taking `wb` refuses a NULL `wb` first among its NULL-pointer refusals, and by name.
 formulon_add_binding_drift_test(binding_drift_wb_first wb-first)
+formulon_add_binding_drift_test(binding_drift_refusal_paths refusal-paths)
 # A positional argument that must be an array is registered with the array mask, not the object mask.
 formulon_add_binding_drift_test(binding_drift_positional_kinds positional-kinds)
 # A patch reader is used only on a `_patch_t`, and a `_patch_t` is read only through one.

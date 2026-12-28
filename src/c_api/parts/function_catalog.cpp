@@ -143,7 +143,7 @@ extern "C" fm_status_t fm_get_function_metadata(const char* name, const char* pr
     return null_argument();
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   if (auto rc = begin_record(out); rc != 0) {
@@ -184,7 +184,7 @@ extern "C" fm_status_t fm_get_function_count(const char* profile_id, std::size_t
     return null_argument("out_count");
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   *out_count = sorted_function_names(profile.host).size();
@@ -200,7 +200,7 @@ extern "C" fm_status_t fm_get_function_name_at(const char* profile_id, std::size
     return null_argument("out_name");
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   const auto& names = sorted_function_names(profile.host);
@@ -223,7 +223,7 @@ fm_status_t resolve_function_name(const char* name_field, const char* name, cons
     return rc;
   }
   formulon::ExcelProfile profile;
-  if (auto rc = check_profile_id(profile_id, &profile); rc != 0) {
+  if (auto rc = check_profile_id(profile_id, "profile_id", &profile); rc != 0) {
     return rc;
   }
   const formulon::ExcelLocale locale = profile.locale;

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -29,6 +30,7 @@ using formulon::c_api::parts::find_cache;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::lookup_pivot_field;
 using formulon::c_api::parts::mark_cache_pivots_pending;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::pivot_calendar_from_fm;
 using formulon::c_api::parts::reproject_edited_pivot;
 using formulon::c_api::parts::set_last_error;
@@ -63,21 +65,22 @@ fm_status_t apply_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std
 // each bound whose flag is false, which must be finite. A bound that follows
 // the data stays empty and its value is not read.
 fm_status_t read_group_bounds(std::int32_t auto_start, double start_value, std::int32_t auto_end, double end_value,
-                              std::optional<double>* start, std::optional<double>* end) {
-  if (auto rc = check_tristate(auto_start, "auto_start"); rc != 0) {
+                              const std::string& path, std::optional<double>* start, std::optional<double>* end) {
+  const auto at = [&path](const char* member) { return member_path(path, member); };
+  if (auto rc = check_tristate(auto_start, at("auto_start").c_str()); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(auto_end, "auto_end"); rc != 0) {
+  if (auto rc = check_tristate(auto_end, at("auto_end").c_str()); rc != 0) {
     return rc;
   }
   if (auto_start == FM_TRISTATE_FALSE) {
-    if (auto rc = check_finite(start_value, "start"); rc != 0) {
+    if (auto rc = check_finite(start_value, at("start").c_str()); rc != 0) {
       return rc;
     }
     *start = start_value;
   }
   if (auto_end == FM_TRISTATE_FALSE) {
-    if (auto rc = check_finite(end_value, "end"); rc != 0) {
+    if (auto rc = check_finite(end_value, at("end").c_str()); rc != 0) {
       return rc;
     }
     *end = end_value;
@@ -110,12 +113,12 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_date_group(fm_workbook_t* wb, st
   if (auto rc = check_record_size(*group); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = check_enum_domain(group->calendar, 0, FM_PIVOT_CALENDAR_JAPANESE, "calendar"); rc != 0) {
+  if (fm_status_t rc = check_enum_domain(group->calendar, 0, FM_PIVOT_CALENDAR_JAPANESE, "group.calendar"); rc != 0) {
     return rc;
   }
   std::optional<double> start;
   std::optional<double> end;
-  if (auto rc = read_group_bounds(group->auto_start, group->start, group->auto_end, group->end, &start, &end);
+  if (auto rc = read_group_bounds(group->auto_start, group->start, group->auto_end, group->end, "group", &start, &end);
       rc != 0) {
     return rc;
   }
@@ -165,11 +168,11 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb,
   }
   std::optional<double> start;
   std::optional<double> end;
-  if (auto rc = read_group_bounds(group->auto_start, group->start, group->auto_end, group->end, &start, &end);
+  if (auto rc = read_group_bounds(group->auto_start, group->start, group->auto_end, group->end, "group", &start, &end);
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_finite(group->interval, "interval"); rc != 0) {
+  if (auto rc = check_finite(group->interval, "group.interval"); rc != 0) {
     return rc;
   }
   if (auto rc = finish_status(

@@ -41,6 +41,7 @@ using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::ingest_entered_formula;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::merge_ranges_from_c;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
@@ -83,18 +84,19 @@ fm_status_t remove_sheet_item_at(fm_workbook_t* wb, std::size_t sheet_index, std
   return 0;
 }
 
-/// Validates a hyperlink record (rect inside the grid, utf8 strings) and converts it to the model type.
-fm_status_t convert_hyperlink(const fm_hyperlink_t& hl, formulon::Hyperlink* out) {
+/// Validates a hyperlink record (rect inside the grid, utf8 strings) and converts it to the model type. `path` is
+/// the record's C path.
+fm_status_t convert_hyperlink(const fm_hyperlink_t& hl, const std::string& path, formulon::Hyperlink* out) {
   if (auto rc = check_utf8({hl.target, hl.location, hl.display, hl.tooltip}); rc != 0) {
     return rc;
   }
   if (hl.target != nullptr && hl.target[0] == '\0') {
-    return invalid_argument("target must not be empty");
+    return invalid_argument((member_path(path, "target") + " must not be empty").c_str());
   }
   if (hl.location != nullptr && hl.location[0] == '\0') {
-    return invalid_argument("location must not be empty");
+    return invalid_argument((member_path(path, "location") + " must not be empty").c_str());
   }
-  if (auto rc = check_sheet_rect(hl.rect); rc != 0) {
+  if (auto rc = check_sheet_rect(hl.rect, member_path(path, "rect")); rc != 0) {
     return rc;
   }
   out->row = hl.rect.first_row;
@@ -151,7 +153,7 @@ static fm_status_t prepare_hyperlink(fm_workbook_t* wb, std::size_t sheet_index,
   if (auto rc = check_record_size(*hl); rc != 0) {
     return rc;
   }
-  return convert_hyperlink(*hl, link);
+  return convert_hyperlink(*hl, "hl", link);
 }
 
 static fm_status_t apply_set_hyperlink(fm_workbook_t* wb, std::size_t sheet_index, formulon::Hyperlink link) {
@@ -196,7 +198,7 @@ extern "C" fm_status_t fm_sheet_remove_hyperlink(fm_workbook_t* wb, std::size_t 
   if (range == nullptr) {
     return null_argument("range");
   }
-  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *range); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *range, "range"); rc != 0) {
     return rc;
   }
   ASSIGN_OR_RETURN_WITH(
@@ -321,7 +323,7 @@ extern "C" fm_status_t fm_sheet_add_merge(fm_workbook_t* wb, std::size_t sheet_i
   if (merge == nullptr) {
     return null_argument("merge");
   }
-  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *merge); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *merge, "merge"); rc != 0) {
     return rc;
   }
   const formulon::MergeRange range = to_merge_range(*merge);
@@ -340,7 +342,7 @@ extern "C" fm_status_t fm_sheet_remove_merge(fm_workbook_t* wb, std::size_t shee
   if (range == nullptr) {
     return null_argument("range");
   }
-  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *range); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *range, "range"); rc != 0) {
     return rc;
   }
   const formulon::MergeRange target = to_merge_range(*range);
@@ -432,7 +434,7 @@ extern "C" fm_status_t fm_sheet_get_merges_in_range(const fm_workbook_t* wb, std
   if (out == nullptr && capacity > 0U) {
     return null_argument();
   }
-  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheetOrChartsheet, *range); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheetOrChartsheet, *range, "range"); rc != 0) {
     return rc;
   }
   const formulon::MergeRange query = to_merge_range(*range);
@@ -777,7 +779,7 @@ extern "C" fm_status_t fm_sheet_add_validation(fm_workbook_t* wb, std::size_t sh
   if (auto rc = check_record_size(*v); rc != 0) {
     return rc;
   }
-  if (auto rc = validate(*v); rc != 0) {
+  if (auto rc = validate(*v, "v"); rc != 0) {
     return rc;
   }
   const char* const formula_fields[] = {v->formula1, v->formula2};
@@ -786,9 +788,10 @@ extern "C" fm_status_t fm_sheet_add_validation(fm_workbook_t* wb, std::size_t sh
   for (std::size_t i = 0; i < 2; ++i) {
     if (formula_fields[i] != nullptr) {
       if (formula_fields[i][0] == '\0') {
-        return invalid_argument("formula must not be empty", i == 0 ? "field=formula1" : "field=formula2");
+        return invalid_argument(i == 0 ? "v.formula1 must not be empty" : "v.formula2 must not be empty",
+                                i == 0 ? "field=v.formula1" : "field=v.formula2");
       }
-      if (auto rc = check_stored_formula(wb, formula_fields[i], i == 0 ? "field=formula1" : "field=formula2",
+      if (auto rc = check_stored_formula(wb, formula_fields[i], i == 0 ? "field=v.formula1" : "field=v.formula2",
                                          formula_slots[i]);
           rc != 0) {
         return rc;
@@ -843,7 +846,7 @@ fm_status_t check_validation_patch(const fm_workbook_t* wb, const fm_data_valida
     return rc;
   }
   if (p.ranges_op == FM_PATCH_OP_SET) {
-    if (auto rc = formulon::c_api::parts::check_rect_list(p.ranges, p.range_count); rc != 0) {
+    if (auto rc = formulon::c_api::parts::check_rect_list(p.ranges, p.range_count, ""); rc != 0) {
       return rc;
     }
   }
@@ -892,7 +895,8 @@ fm_status_t check_validation_patch(const fm_workbook_t* wb, const fm_data_valida
     }
     if (t.is_formula) {
       if (t.text[0] == '\0') {
-        return formulon::c_api::parts::invalid_argument("formula must not be empty", t.field);
+        const std::string what = std::string(t.field + 6) + " must not be empty";
+        return formulon::c_api::parts::invalid_argument(what.c_str(), t.field);
       }
       if (auto rc = check_stored_formula(wb, t.text, t.field, &t.stored); rc != 0) {
         return rc;

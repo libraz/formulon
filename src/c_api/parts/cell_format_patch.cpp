@@ -152,7 +152,7 @@ fm_status_t validate_font(const fm_font_patch_t& p) {
     if (!std::isfinite(p.size_pt)) {
       return invalid_argument("font.size_pt must be finite");
     }
-    if (auto rc = check_font_size_pt(p.size_pt); rc != 0) {
+    if (auto rc = check_font_size_pt(p.size_pt, "font"); rc != 0) {
       return rc;
     }
   }
@@ -523,7 +523,7 @@ extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t she
   if (auto rc = check_record_size(*patch); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_rect(*range); rc != 0) {
+  if (auto rc = check_sheet_rect(*range, "range"); rc != 0) {
     return rc;
   }
   if (auto rc = check_patch_op(patch->number_format_op, "number_format", false); rc != 0) {
@@ -581,7 +581,7 @@ extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t she
   if (number_format) {
     const std::string code = patch->number_format;
     if (code != "General") {
-      if (auto rc = add_num_fmt_code(wb->workbook(), code, &num_fmt_id); rc != 0) {
+      if (auto rc = add_num_fmt_code(wb->workbook(), code, "number_format", &num_fmt_id); rc != 0) {
         return rc;
       }
     }

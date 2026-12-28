@@ -154,6 +154,11 @@ Checks:
                   guard; `worksheet`, `worksheet_or_chartsheet` and
                   `chartsheet` call `check_sheet` (or `check_sheet_use`) with
                   the matching `SheetUse` enumerator.
+  refusal-paths   A C refusal field written as a literal is rooted at a
+                  parameter of the entry point, or at a patch member inside a
+                  patch validator; other functions build it from a `path`
+                  parameter, bar a shrink-only exception list, and every member
+                  segment is a name formulon_c.h declares.
   wb-first        Every C entry point under src/c_api that takes `wb` refuses
                   a NULL `wb` first among its NULL-pointer refusals, and as
                   "wb must not be NULL"; helpers are followed by reading their
@@ -309,6 +314,7 @@ from binding_drift.python_checks import (
 from binding_drift.reader_lifetime import check_reader_lifetime
 from binding_drift.readme_checks import check_readme_facts
 from binding_drift.readme_identifiers import check_readme_identifiers
+from binding_drift.refusal_paths import check_refusal_paths
 from binding_drift.required_fields import check_required_fields
 from binding_drift.shape_checks import check_dts_shared_shapes, check_style_record_fields
 from binding_drift.sheet_kind_guard import check_sheet_kind_guard
@@ -353,6 +359,7 @@ CHECKS = {
     "facade-null-gates": check_facade_null_gates,
     "engine-messages": check_engine_messages,
     "sheet-kind-guard": check_sheet_kind_guard,
+    "refusal-paths": check_refusal_paths,
     "wb-first": check_wb_first,
     "positional-kinds": check_positional,
     "patch-reads": check_patch_reads,

@@ -50,7 +50,6 @@ using formulon::c_api::parts::display_formula_text;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::null_argument;
-using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::pivot_spill_info;
 using formulon::c_api::parts::publish_scratch;
 using formulon::c_api::parts::reset_record;
@@ -110,7 +109,8 @@ extern "C" fm_status_t fm_sheet_get_lambda_text(const fm_workbook_t* wb, size_t 
   }
   const formulon::eval::LambdaValue* lv = cell->cached_value.as_lambda();
   if (lv == nullptr) {
-    return null_field("lambda");
+    return set_binding_error(formulon::FormulonErrorCode::kInvalidArgument, "the cell's lambda value is missing",
+                             "lambda=NULL");
   }
   std::string formatted =
       with_formula_prefix(wb->workbook().spell_book_qualifiers(formulon::eval::format_lambda_value(*lv)));

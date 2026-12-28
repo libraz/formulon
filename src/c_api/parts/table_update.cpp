@@ -356,12 +356,12 @@ fm_status_t apply_column_plans(fm_workbook_t* wb, std::size_t index, const std::
       // Entered at the column's cell on the table's last row, so `[Qty]` and `[@Qty]` bind to this table.
       const std::optional<formulon::MergeRange> rect = formulon::parse_a1_rectangle(table.ref);
       if (!rect) {
-        return invalid_argument("ref is not a range", "ref=" + table.ref);
+        return invalid_argument("The table ref is not a range", "ref=" + table.ref);
       }
       std::string bound;
-      if (auto rc = check_entered_cell_formula(wb, table.sheet_index, rect->last_row,
-                                               rect->first_col + static_cast<std::uint32_t>(plan.column),
-                                               plan.totals_formula, "field=totals_row_formula", &bound);
+      if (auto rc = check_entered_cell_formula(
+              wb, table.sheet_index, rect->last_row, rect->first_col + static_cast<std::uint32_t>(plan.column),
+              plan.totals_formula, "field=columns[" + std::to_string(plan.column) + "].totals_row_formula", &bound);
           rc != 0) {
         return rc;
       }
@@ -412,12 +412,12 @@ fm_status_t prepare_table_update(fm_workbook_t* wb, std::size_t index, const fm_
   const formulon::TableMetadata& table = book.tables()[index];
   const std::optional<formulon::MergeRange> current_rect = formulon::parse_a1_rectangle(table.ref);
   if (!current_rect) {
-    return invalid_argument("ref is not a range", "ref=" + table.ref);
+    return invalid_argument("The table ref is not a range", "ref=" + table.ref);
   }
   std::optional<formulon::MergeRange> range;
   std::string range_ref;
   if (patch->range_op == FM_PATCH_OP_SET) {
-    if (auto rc = table_ref_text(patch->range, &range_ref); rc != 0) {
+    if (auto rc = table_ref_text(patch->range, "range", &range_ref); rc != 0) {
       return rc;
     }
     range = to_merge_range(patch->range);

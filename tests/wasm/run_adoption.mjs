@@ -130,7 +130,7 @@ export function registerAdoption(factory, test) {
       );
       assert.ok(error instanceof RawError);
       assert.ok(error.parseError);
-      assert.match(error.context, /field=formula1/);
+      assert.match(error.context, /field=rule\.formula1/);
     }));
 
   test('raw: the module evaluateFormula returns the whole result', async () => {

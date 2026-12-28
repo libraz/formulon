@@ -32,9 +32,11 @@ using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::color_spec_from_c;
 using formulon::c_api::parts::color_spec_to_c;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::format_runtime_id;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
@@ -94,14 +96,16 @@ constexpr const char* kColorKindFields[] = {"color_series.kind",  "color_negativ
                                             "color_high.kind",    "color_low.kind"};
 
 // A group always states how it draws empty cells, so `ABSENT` is not a value here.
-fm_status_t check_group_enums(const fm_sparkline_group_t& g) {
-  if (auto rc = check_enum_domain(g.empty_cells_as, FM_BLANKS_AS_ZERO, FM_BLANKS_AS_SPAN, "empty_cells_as"); rc != 0) {
+fm_status_t check_group_enums(const fm_sparkline_group_t& g, const std::string& path) {
+  if (auto rc = check_enum_domain(g.empty_cells_as, FM_BLANKS_AS_ZERO, FM_BLANKS_AS_SPAN,
+                                  member_path(path, "empty_cells_as").c_str());
+      rc != 0) {
     return rc;
   }
   const fm_color_t* const colors[] = {&g.color_series, &g.color_negative, &g.color_axis, &g.color_markers,
                                       &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
   for (std::size_t i = 0; i < std::size(colors); ++i) {
-    if (auto rc = check_color_kind(*colors[i], kColorKindFields[i]); rc != 0) {
+    if (auto rc = check_color_kind(*colors[i], member_path(path, kColorKindFields[i]).c_str()); rc != 0) {
       return rc;
     }
   }
@@ -109,13 +113,14 @@ fm_status_t check_group_enums(const fm_sparkline_group_t& g) {
 }
 
 // Rejects a sparkline whose formula or location is malformed UTF-8, or whose formula is empty.
-fm_status_t check_items_utf8(const fm_sparkline_t* items, size_t count) {
+fm_status_t check_items_utf8(const fm_sparkline_t* items, size_t count, const std::string& path) {
   for (size_t i = 0; i < count; ++i) {
     if (auto rc = check_utf8({items[i].formula, items[i].location}); rc != 0) {
       return rc;
     }
     if (items[i].formula != nullptr && items[i].formula[0] == '\0') {
-      return invalid_argument("formula must not be empty", "formula=");
+      const std::string formula = member_path(element_path(path, i), "formula");
+      return invalid_argument((formula + " must not be empty").c_str(), formula + "=");
     }
   }
   return 0;
@@ -443,12 +448,12 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
     return rc;
   }
   if (group->date_axis_ref != nullptr && group->date_axis_ref[0] == '\0') {
-    return invalid_argument("date_axis_ref must not be empty", "date_axis_ref=");
+    return invalid_argument("group.date_axis_ref must not be empty", "group.date_axis_ref=");
   }
-  if (auto rc = check_group_enums(*group); rc != 0) {
+  if (auto rc = check_group_enums(*group, "group"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_items_utf8(items, count); rc != 0) {
+  if (auto rc = check_items_utf8(items, count, "items"); rc != 0) {
     return rc;
   }
   io::SparklineGroup model = group_from_c(*group);
@@ -487,7 +492,7 @@ extern "C" fm_status_t fm_sheet_update_sparkline_group(fm_workbook_t* wb, size_t
     if (patch->items_count == 0U) {
       return invalid_argument("items needs at least one sparkline", "items_count=0");
     }
-    if (auto rc = check_items_utf8(patch->items, patch->items_count); rc != 0) {
+    if (auto rc = check_items_utf8(patch->items, patch->items_count, "items"); rc != 0) {
       return rc;
     }
     replacement = items_from_c(patch->items, patch->items_count);

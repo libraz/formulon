@@ -161,7 +161,7 @@ test('a record formula that does not parse names its field', () => {
       }),
     );
     assert.ok(error.parseError);
-    assert.match(error.context, /field=formula1/);
+    assert.match(error.context, /field=rule\.formula1/);
   });
 });
 

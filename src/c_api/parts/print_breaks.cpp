@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "c_api/formulon_c.h"
@@ -22,6 +23,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::SheetUse;
 using formulon::c_api::parts::tristate_of;
@@ -76,9 +78,10 @@ void erase_break(std::vector<ManualBreak>& breaks, std::uint32_t index) {
 }
 
 /// Shared body of `fm_sheet_set_row_break` / `fm_sheet_set_column_break`.
-/// A null record removes the break; `first == last == 0` takes the whole span.
+/// A null record removes the break; `first == last == 0` takes the whole span. `path` is the record's C path.
 fm_status_t set_break(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t index, bool rows,
-                      const std::uint32_t* first_in, const std::uint32_t* last_in, const int32_t* manual_in) {
+                      const std::uint32_t* first_in, const std::uint32_t* last_in, const int32_t* manual_in,
+                      const std::string& path) {
   if (auto rc = rows ? check_row_index(index) : check_column_index(index); rc != 0) {
     return rc;
   }
@@ -95,12 +98,12 @@ fm_status_t set_break(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t 
     last = span_max;
   }
   if (first > last || last > span_max) {
-    return invalid_argument("first and last must be within the break span",
+    return invalid_argument((member_path(path, "first") + " and last must be within the break span").c_str(),
                             "first=" + std::to_string(first) + " last=" + std::to_string(last));
   }
   if (*manual_in < FM_TRISTATE_DEFAULT || *manual_in > FM_TRISTATE_TRUE) {
-    return invalid_argument(("manual " + std::to_string(*manual_in) + " is not a tristate").c_str(),
-                            "manual=" + std::to_string(*manual_in));
+    const std::string what = member_path(path, "manual") + " " + std::to_string(*manual_in) + " is not a tristate";
+    return invalid_argument(what.c_str(), "manual=" + std::to_string(*manual_in));
   }
   return upsert_break(breaks, index, first, last, *manual_in != FM_TRISTATE_FALSE);
 }
@@ -156,9 +159,9 @@ extern "C" fm_status_t fm_sheet_set_row_break(fm_workbook_t* wb, size_t sheet_in
     if (auto rc = check_record_size(*brk); rc != 0) {
       return rc;
     }
-    return set_break(wb, sheet_index, row, /*rows=*/true, &brk->first, &brk->last, &brk->manual);
+    return set_break(wb, sheet_index, row, /*rows=*/true, &brk->first, &brk->last, &brk->manual, "brk");
   }
-  return set_break(wb, sheet_index, row, /*rows=*/true, nullptr, nullptr, nullptr);
+  return set_break(wb, sheet_index, row, /*rows=*/true, nullptr, nullptr, nullptr, "brk");
 }
 
 extern "C" fm_status_t fm_sheet_set_column_break(fm_workbook_t* wb, size_t sheet_index, uint32_t col,
@@ -171,9 +174,9 @@ extern "C" fm_status_t fm_sheet_set_column_break(fm_workbook_t* wb, size_t sheet
     if (auto rc = check_record_size(*brk); rc != 0) {
       return rc;
     }
-    return set_break(wb, sheet_index, col, /*rows=*/false, &brk->first, &brk->last, &brk->manual);
+    return set_break(wb, sheet_index, col, /*rows=*/false, &brk->first, &brk->last, &brk->manual, "brk");
   }
-  return set_break(wb, sheet_index, col, /*rows=*/false, nullptr, nullptr, nullptr);
+  return set_break(wb, sheet_index, col, /*rows=*/false, nullptr, nullptr, nullptr, "brk");
 }
 
 extern "C" fm_status_t fm_sheet_clear_breaks(fm_workbook_t* wb, size_t sheet_index) {

@@ -5518,10 +5518,41 @@ function namesArgument(where, cPath) {
   return keys.includes(camelCase(root));
 }
 
-/** `cPath` without its `record.` root where the call publishes that C record parameter under another name. */
+// C record parameters a call may publish under another name.
+const C_RECORD_ROOTS = new Set([
+  'batch',
+  'brk',
+  'group',
+  'hl',
+  'in',
+  'merge',
+  'name',
+  'now',
+  'options',
+  'opts',
+  'overrides',
+  'range',
+  'record',
+  'rect',
+  'spec',
+  'v',
+  'value',
+]);
+
+/**
+ * `cPath` without the C record parameter it leads with where the call publishes that record under another name.
+ * `record.` always goes; another root goes when the member after it is a key of the call's input. The C
+ * `placement` nesting is flattened in every input.
+ */
 function recordRooted(where, cPath) {
-  if (!cPath.startsWith('record.') || tableEntry(PARAM_NAMES, where)?.includes('record')) return cPath;
-  return tableEntry(INPUT_KEYS, where) === undefined ? cPath : cPath.slice('record.'.length);
+  const flat = cPath.replace('.placement.', '.');
+  const dot = flat.indexOf('.');
+  const root = flat.slice(0, Math.max(dot, 0));
+  const input = tableEntry(INPUT_KEYS, where);
+  if (!C_RECORD_ROOTS.has(root) || input === undefined) return flat;
+  if (tableEntry(PARAM_NAMES, where)?.includes(root)) return flat;
+  const rest = flat.slice(dot + 1);
+  return root === 'record' || input[1].includes(camelCase(rest.split(/[.[]/)[0])) ? rest : flat;
 }
 
 /** The public path of an engine body's C path: renamed fields, camelCase, rooted at the parameter it names. */

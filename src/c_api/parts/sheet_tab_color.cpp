@@ -63,11 +63,11 @@ extern "C" fm_status_t fm_sheet_set_tab_color(fm_workbook_t* wb, size_t sheet_in
   }
   formulon::ColorSpec spec;
   if (color != nullptr) {
-    if (auto rc = check_color_kind(*color, "kind"); rc != 0) {
+    if (auto rc = check_color_kind(*color, "color.kind"); rc != 0) {
       return rc;
     }
     if (!std::isfinite(color->tint)) {
-      return invalid_argument("tint must be finite", "field=tint");
+      return invalid_argument("color.tint must be finite", "field=color.tint");
     }
     spec = formulon::c_api::parts::color_spec_from_c(*color);
   }

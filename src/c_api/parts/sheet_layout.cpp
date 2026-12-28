@@ -59,12 +59,13 @@ namespace {
 constexpr double kMaxRowHeightPt = 409.0;
 
 // A finite, non-negative `value` no larger than `max`.
-fm_status_t check_bounded(double value, double max, const char* field) {
-  if (auto rc = check_finite_non_negative(value, field); rc != 0) {
+fm_status_t check_bounded(double value, double max, const char* path) {
+  if (auto rc = check_finite_non_negative(value, path); rc != 0) {
     return rc;
   }
   if (value > max) {
-    return invalid_argument("value is above the limit", std::string(field) + "=" + formulon::fixed_string(value, 6));
+    return invalid_argument((std::string(path) + " is above the limit").c_str(),
+                            std::string(path) + "=" + formulon::fixed_string(value, 6));
   }
   return 0;
 }
@@ -525,7 +526,7 @@ namespace {
 
 // Validates a selection rect and copies it into the engine's form.
 fm_status_t resolve_style_rect(const fm_cell_rect_t* range, formulon::StyleRect* out) {
-  if (auto rc = check_sheet_rect(*range); rc != 0) {
+  if (auto rc = check_sheet_rect(*range, "range"); rc != 0) {
     return rc;
   }
   out->first_row = range->first_row;

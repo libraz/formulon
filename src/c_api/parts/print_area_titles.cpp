@@ -80,7 +80,7 @@ extern "C" fm_status_t fm_sheet_set_print_area(fm_workbook_t* wb, size_t sheet_i
   }
   std::string formula;
   if (range_count != 0U) {
-    if (auto rc = formulon::c_api::parts::check_rect_list(ranges, range_count); rc != 0) {
+    if (auto rc = formulon::c_api::parts::check_rect_list(ranges, range_count, ""); rc != 0) {
       return rc;
     }
     const std::string qualifier = sheet_qualifier(wb->workbook().sheet(sheet_index).name());

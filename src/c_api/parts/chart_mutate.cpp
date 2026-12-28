@@ -39,6 +39,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::ingest_entered_formula;
 using formulon::c_api::parts::kTickLabelPositionTokens;
@@ -91,9 +92,12 @@ formulon::ChartLabelsPatch read_labels(PatchReader& r, const fm_chart_labels_pat
 }
 
 /// Reads one series input: `KEEP` leaves `out` unset, `CLEAR` (where `clearable`) and a `NONE` source remove the input.
+/// `path` is the input's patch member.
 void read_source(PatchReader& r, std::int32_t op, const fm_chart_data_source_spec_t& spec,
-                 std::optional<formulon::ChartSeriesSource>& out, const char* op_name, const char* kind_name,
+                 std::optional<formulon::ChartSeriesSource>& out, const std::string& path, const char* op_name,
                  bool clearable) {
+  const std::string kind_path = path + ".kind";
+  const char* const kind_name = kind_path.c_str();
   if (!r.op_ok(op, op_name, clearable) || op == FM_PATCH_OP_KEEP) {
     return;
   }
@@ -109,22 +113,25 @@ void read_source(PatchReader& r, std::int32_t op, const fm_chart_data_source_spe
     return;
   }
   if (spec.kind == FM_CHART_SOURCE_KIND_REF) {
-    if (r.text_ok(spec.formula, kind_name)) {
+    const std::string formula_path = path + ".formula";
+    if (r.text_ok(spec.formula, formula_path.c_str())) {
       if (spec.formula == nullptr || spec.formula[0] == '\0') {
-        r.fail(kind_name, "formula must not be empty");
+        r.fail(formula_path.c_str(), "must not be empty");
         return;
       }
       out = formulon::ChartSeriesSource::Ref(text_or_empty(spec.formula));
     }
     return;
   }
-  if (spec.literal == nullptr && spec.literal_count != 0 && !r.check(null_field("literal"))) {
+  if (spec.literal == nullptr && spec.literal_count != 0 && !r.check(null_field(path + ".literal"))) {
     return;
   }
   std::vector<formulon::ChartValue> points(spec.literal_count);
   for (std::size_t i = 0; i < spec.literal_count; ++i) {
     const fm_chart_literal_info_t& e = spec.literal[i];
-    if (!r.check(check_record_size(e)) || !r.enum_ok(e.is_text, 1, kind_name) || !r.text_ok(e.text, kind_name)) {
+    const std::string literal_path = element_path(path + ".literal", i);
+    if (!r.check(check_record_size(e)) || !r.enum_ok(e.is_text, 1, (literal_path + ".is_text").c_str()) ||
+        !r.text_ok(e.text, (literal_path + ".text").c_str())) {
       return;
     }
     formulon::ChartValue& v = points[i];
@@ -142,12 +149,12 @@ void read_source(PatchReader& r, std::int32_t op, const fm_chart_data_source_spe
 
 formulon::ChartSeriesPatch read_series(PatchReader& r, const fm_chart_series_patch_t& p) {
   formulon::ChartSeriesPatch out;
-  read_source(r, p.name_op, p.name, out.name, "name_op", "name.kind", true);
-  read_source(r, p.categories_op, p.categories, out.cat, "categories_op", "categories.kind", true);
-  read_source(r, p.values_op, p.values, out.val, "values_op", "values.kind", false);
-  read_source(r, p.x_op, p.x, out.x, "x_op", "x.kind", true);
-  read_source(r, p.y_op, p.y, out.y, "y_op", "y.kind", false);
-  read_source(r, p.size_op, p.size, out.size, "size_op", "size.kind", false);
+  read_source(r, p.name_op, p.name, out.name, "name", "name_op", true);
+  read_source(r, p.categories_op, p.categories, out.cat, "categories", "categories_op", true);
+  read_source(r, p.values_op, p.values, out.val, "values", "values_op", false);
+  read_source(r, p.x_op, p.x, out.x, "x", "x_op", true);
+  read_source(r, p.y_op, p.y, out.y, "y", "y_op", false);
+  read_source(r, p.size_op, p.size, out.size, "size", "size_op", false);
   out.fill = read_fill(r, p.fill);
   out.line = read_line(r, p.line);
   r.field(p.marker_op, p.marker_op == FM_PATCH_OP_SET ? read_marker(r, p.marker) : formulon::ChartMarkerPatch{},
@@ -270,10 +277,10 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
       rc != 0) {
     return rc;
   }
-  if (auto rc = formulon::c_api::parts::check_placement_name(opts->placement); rc != 0) {
+  if (auto rc = formulon::c_api::parts::check_placement_name(opts->placement, "spec.placement"); rc != 0) {
     return rc;
   }
-  PatchReader r;
+  PatchReader r("spec");
   r.enum_ok(opts->type, FM_CHART_PLOT_TYPE_EXTENDED, "type");
   r.enum_ok(opts->bar_direction, FM_CHART_BAR_DIRECTION_ABSENT, FM_CHART_BAR_DIRECTION_BAR, "bar_direction");
   r.enum_ok(opts->grouping, formulon::ChartGrouping::kStandard, "grouping");
@@ -300,7 +307,7 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
     ref_title = title_of(opts->title);
     ingest_title_ref(wb, *ref_title);
     if (ref_title->ref_formula.empty()) {
-      return formulon::c_api::parts::invalid_argument("title.formula must not be empty", "title.formula=");
+      return formulon::c_api::parts::invalid_argument("spec.title.formula must not be empty", "spec.title.formula=");
     }
     RETURN_IF_ERROR_WITH(formulon::check_chart_title_ref(wb->workbook(), sheet_index, ref_title->ref_formula,
                                                          formulon::eval::default_registry()),
@@ -324,8 +331,8 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
     model.legend = chart_legend_position_from_c(opts->legend);
   }
   AnchorPlan plan;
-  if (auto rc = plan_add_anchor(wb->workbook(), sheet_index, opts->placement.anchor, formulon::AnchorKind::kTwoCell,
-                                false, &plan);
+  if (auto rc = plan_add_anchor(wb->workbook(), sheet_index, opts->placement.anchor, "spec.placement.anchor",
+                                formulon::AnchorKind::kTwoCell, false, &plan);
       rc != 0) {
     return rc;
   }
@@ -383,7 +390,7 @@ extern "C" fm_status_t fm_sheet_set_chart_title(fm_workbook_t* wb, size_t sheet_
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(title->kind, 0, FM_CHART_TITLE_KIND_AUTO, "kind"); rc != 0) {
+  if (auto rc = check_enum_domain(title->kind, 0, FM_CHART_TITLE_KIND_AUTO, "title.kind"); rc != 0) {
     return rc;
   }
   if (auto rc = check_utf8({title->text, title->formula}); rc != 0) {
@@ -414,7 +421,7 @@ extern "C" fm_status_t fm_sheet_set_chart_legend(fm_workbook_t* wb, size_t sheet
   if (legend->hidden_entries == nullptr && legend->hidden_entries_count != 0) {
     return null_argument();
   }
-  PatchReader r;
+  PatchReader r("legend");
   r.enum_ok(legend->position, FM_CHART_LEGEND_POSITION_RIGHT, FM_CHART_LEGEND_POSITION_TOP, "position");
   r.enum_ok(legend->overlay, 1, "overlay");
   if (r.status() != 0) {

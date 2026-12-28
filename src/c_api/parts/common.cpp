@@ -436,9 +436,10 @@ formulon::ColorSpec color_spec_from_c(const fm_color_t& src, std::uint32_t* out_
 
 namespace {
 
-fm_status_t check_range_count(std::size_t n) {
+fm_status_t check_range_count(std::size_t n, const std::string& path) {
   if (n > kMaxRangesPerCApiCall) {
-    return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit, "range_count is above the limit",
+    return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit,
+                             (member_path(path, "range_count") + " is above the limit").c_str(),
                              formulon::limit_context("ranges", n, kMaxRangesPerCApiCall));
   }
   return 0;
@@ -446,43 +447,57 @@ fm_status_t check_range_count(std::size_t n) {
 
 }  // namespace
 
-fm_status_t check_profile_id(const char* profile_id, formulon::ExcelProfile* out) {
+fm_status_t check_profile_id(const char* profile_id, const std::string& path, formulon::ExcelProfile* out) {
   // The id is echoed into the diagnostic context, which must stay UTF-8.
-  if (auto rc = check_utf8(profile_id, "field=profile_id"); rc != 0) {
+  if (auto rc = check_utf8(profile_id, "field", path); rc != 0) {
     return rc;
   }
   if (formulon::parse_excel_profile_id(profile_id, out)) {
     return 0;
   }
-  return invalid_argument("profile_id is not a profile id", std::string("profile_id=") + profile_id);
+  return invalid_argument((path + " is not a profile id").c_str(), path + "=" + profile_id);
 }
 
-fm_status_t check_sheet_rect(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
-                             std::uint32_t last_col) {
-  if (formulon::Sheet::rect_in_grid(first_row, first_col, last_row, last_col)) {
-    return 0;
-  }
-  return invalid_argument("range is outside the grid",
+namespace {
+
+fm_status_t outside_grid(const std::string& path, std::uint32_t first_row, std::uint32_t first_col,
+                         std::uint32_t last_row, std::uint32_t last_col) {
+  return invalid_argument((path + " is outside the grid").c_str(),
                           "first_row=" + std::to_string(first_row) + " first_col=" + std::to_string(first_col) +
                               " last_row=" + std::to_string(last_row) + " last_col=" + std::to_string(last_col));
 }
 
-fm_status_t check_sheet_rect(const fm_cell_rect_t& rect) {
-  return check_sheet_rect(rect.first_row, rect.first_col, rect.last_row, rect.last_col);
+}  // namespace
+
+fm_status_t check_grid_cell(std::uint32_t row, std::uint32_t col, const std::string& row_path,
+                            const std::string& col_path) {
+  if (formulon::Sheet::rect_in_grid(row, col, row, col)) {
+    return 0;
+  }
+  return outside_grid(row < formulon::Sheet::kMaxRows ? col_path : row_path, row, col, row, col);
 }
 
-fm_status_t check_rect_list(const fm_cell_rect_t* ranges, std::size_t range_count) {
+fm_status_t check_sheet_rect(const fm_cell_rect_t& rect, const std::string& path) {
+  if (formulon::Sheet::rect_in_grid(rect.first_row, rect.first_col, rect.last_row, rect.last_col)) {
+    return 0;
+  }
+  return outside_grid(path, rect.first_row, rect.first_col, rect.last_row, rect.last_col);
+}
+
+fm_status_t check_rect_list(const fm_cell_rect_t* ranges, std::size_t range_count, const std::string& path) {
   if (range_count == 0U) {
-    return invalid_argument("range_count must be at least 1", "range_count=0");
+    return invalid_argument((member_path(path, "range_count") + " must be at least 1").c_str(), "range_count=0");
   }
   if (ranges == nullptr) {
-    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer, "ranges must not be NULL");
+    return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer,
+                             (member_path(path, "ranges") + " must not be NULL").c_str());
   }
-  if (auto rc = check_range_count(range_count); rc != 0) {
+  if (auto rc = check_range_count(range_count, path); rc != 0) {
     return rc;
   }
+  const std::string list_path = member_path(path, "ranges");
   for (std::size_t i = 0; i < range_count; ++i) {
-    if (auto rc = check_sheet_rect(ranges[i]); rc != 0) {
+    if (auto rc = check_sheet_rect(ranges[i], element_path(list_path, i)); rc != 0) {
       return rc;
     }
   }
@@ -599,12 +614,13 @@ fm_status_t check_finite(double value, const char* field) {
 
 fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out, const char* param,
                           std::optional<std::size_t> index) {
+  const std::string path = index ? element_path(param, *index) : std::string(param);
   switch (in.kind) {
     case FM_VALUE_KIND_BLANK:
       *out = formulon::Value::blank();
       return 0;
     case FM_VALUE_KIND_NUMBER:
-      if (auto rc = check_finite(in.u.number, "value"); rc != 0) {
+      if (auto rc = check_finite(in.u.number, member_path(path, "u.number").c_str()); rc != 0) {
         return rc;
       }
       *out = formulon::Value::number(in.u.number);
@@ -614,25 +630,22 @@ fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out, const char
       return 0;
     case FM_VALUE_KIND_TEXT:
       if (in.u.text == nullptr) {
-        std::string path(param);
-        if (index) {
-          path += "[" + std::to_string(*index) + "]";
-        }
-        return null_field(path + ".u.text");
+        return null_field(member_path(path, "u.text"));
       }
-      if (auto rc = check_utf8(in.u.text, "field=value"); rc != 0) {
+      if (auto rc = check_utf8(in.u.text, "field", member_path(path, "u.text")); rc != 0) {
         return rc;
       }
       *out = formulon::Value::text(in.u.text);
       return 0;
     case FM_VALUE_KIND_ERROR:
       if (!is_valid_error_code(in.u.error_code)) {
-        return invalid_error_code(in.u.error_code);
+        return invalid_error_code(in.u.error_code, member_path(path, "u.error_code"));
       }
       *out = formulon::Value::error(static_cast<formulon::ErrorCode>(in.u.error_code));
       return 0;
     default:
-      return invalid_argument("value kind is not accepted here", "kind=" + std::to_string(static_cast<int>(in.kind)));
+      return invalid_argument((member_path(path, "kind") + " is not accepted here").c_str(),
+                              "kind=" + std::to_string(static_cast<int>(in.kind)));
   }
 }
 
@@ -789,6 +802,17 @@ const char* publish_scratch(const fm_workbook_t* wb, std::string text) {
   return store.back().c_str();
 }
 
+fm_status_t check_record_coord(std::uint32_t row, std::uint32_t col, const std::string& row_path,
+                               const std::string& col_path) {
+  if (formulon::Sheet::coord_in_grid(row, col)) {
+    return 0;
+  }
+  return invalid_argument(formulon::Sheet::kMaxRows > row
+                              ? (col_path + " " + std::to_string(col) + " is outside the grid").c_str()
+                              : (row_path + " " + std::to_string(row) + " is outside the grid").c_str(),
+                          cell_context(row, col));
+}
+
 fm_status_t check_cell_coord(std::uint32_t row, std::uint32_t col) {
   if (formulon::Sheet::coord_in_grid(row, col)) {
     return 0;
@@ -803,21 +827,24 @@ std::string cell_context(std::uint32_t row, std::uint32_t col) {
   return "row=" + std::to_string(row) + " col=" + std::to_string(col);
 }
 
-fm_status_t read_notation(const fm_reference_notation_spec_t* spec, formulon::eval::FormulaNotation* out) {
+fm_status_t read_notation(const fm_reference_notation_spec_t* spec, const std::string& path,
+                          formulon::eval::FormulaNotation* out) {
   const fm_reference_notation_spec_t plain = FM_STRUCT_INIT(fm_reference_notation_spec_t);
   if (spec == nullptr) {
     spec = &plain;
   } else if (auto rc = check_record_size(*spec); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(spec->r1c1, "r1c1"); rc != 0) {
+  if (auto rc = check_tristate(spec->r1c1, member_path(path, "r1c1").c_str()); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(spec->has_base, "has_base"); rc != 0) {
+  if (auto rc = check_flag(spec->has_base, member_path(path, "has_base").c_str()); rc != 0) {
     return rc;
   }
   if (spec->has_base == 1) {
-    if (auto rc = check_cell_coord(spec->base_row, spec->base_col); rc != 0) {
+    if (auto rc = check_record_coord(spec->base_row, spec->base_col, member_path(path, "base_row"),
+                                     member_path(path, "base_col"));
+        rc != 0) {
       return rc;
     }
   }
@@ -872,6 +899,19 @@ fm_status_t null_field(const std::string& field) {
                            field + "=NULL");
 }
 
+std::string member_path(std::string_view path, std::string_view member) {
+  std::string out(path);
+  if (!out.empty()) {
+    out += '.';
+  }
+  out.append(member);
+  return out;
+}
+
+std::string element_path(std::string_view path, std::size_t index) {
+  return std::string(path) + "[" + std::to_string(index) + "]";
+}
+
 fm_status_t empty_field(const char* field) {
   return invalid_argument((std::string(field) + " must not be empty").c_str(), std::string("field=") + field);
 }
@@ -893,8 +933,8 @@ bool is_valid_error_code(int32_t error) {
   return error >= 0 && error <= static_cast<int32_t>(formulon::ErrorCode::Unknown);
 }
 
-fm_status_t invalid_error_code(int32_t error) {
-  return invalid_argument(("error " + std::to_string(error) + " is not an error code").c_str(),
+fm_status_t invalid_error_code(int32_t error, const std::string& path) {
+  return invalid_argument((path + " " + std::to_string(error) + " is not an error code").c_str(),
                           "error=" + std::to_string(error));
 }
 
@@ -921,12 +961,12 @@ fm_status_t check_sheet_cell(const fm_workbook_t* wb, std::size_t sheet_index, S
   return check_cell_coord(row, col);
 }
 
-fm_status_t check_sheet_area(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use,
-                             const fm_cell_rect_t& rect) {
+fm_status_t check_sheet_area(const fm_workbook_t* wb, std::size_t sheet_index, SheetUse use, const fm_cell_rect_t& rect,
+                             const std::string& path) {
   if (auto rc = check_sheet(wb, sheet_index, use); rc != 0) {
     return rc;
   }
-  return check_sheet_rect(rect);
+  return check_sheet_rect(rect, path);
 }
 
 namespace {

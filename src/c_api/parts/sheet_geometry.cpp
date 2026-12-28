@@ -59,7 +59,7 @@ extern "C" fm_status_t fm_sheet_get_cell_rect_pt(const fm_workbook_t* wb, size_t
   if (auto rc = check_geometry_mode(mode); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_rect(*range); rc != 0) {
+  if (auto rc = check_sheet_rect(*range, "range"); rc != 0) {
     return rc;
   }
   const std::uint32_t first_row = range->first_row;

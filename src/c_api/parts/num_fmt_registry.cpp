@@ -230,7 +230,8 @@ std::optional<std::uint16_t> find_num_fmt_id(const formulon::Workbook& wb, const
   return std::nullopt;
 }
 
-fm_status_t prepare_num_fmt_code(const formulon::Workbook& wb, const std::string& given, PreparedNumFmt* out) {
+fm_status_t prepare_num_fmt_code(const formulon::Workbook& wb, const std::string& given, const std::string& path,
+                                 PreparedNumFmt* out) {
   out->code = typed_num_fmt_code(wb, given);
   out->id = find_num_fmt_id(wb, wb.styles(), out->code);
   if (out->id.has_value()) {
@@ -238,7 +239,7 @@ fm_status_t prepare_num_fmt_code(const formulon::Workbook& wb, const std::string
   }
   // A new custom entry one past every id in use.
   if (!entry_accepts_num_fmt(wb, out->code.entered)) {
-    return invalid_argument("number_format is not a number format code Excel accepts", "field=number_format");
+    return invalid_argument((path + " is not a number format code Excel accepts").c_str(), "field=" + path);
   }
   return check_custom_num_fmt_room(wb.styles(), largest_num_fmt_id_in_use(wb, wb.styles()));
 }
@@ -258,25 +259,26 @@ fm_status_t register_num_fmt_code(formulon::Workbook& wb, const PreparedNumFmt& 
   return 0;
 }
 
-fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, std::uint32_t* out_id) {
+fm_status_t add_num_fmt_code(formulon::Workbook& wb, const std::string& given, const std::string& path,
+                             std::uint32_t* out_id) {
   PreparedNumFmt prepared;
-  if (auto rc = prepare_num_fmt_code(wb, given, &prepared); rc != 0) {
+  if (auto rc = prepare_num_fmt_code(wb, given, path, &prepared); rc != 0) {
     return rc;
   }
   return register_num_fmt_code(wb, prepared, out_id);
 }
 
-fm_status_t pivot_num_fmt_id_text(formulon::Workbook& wb, const char* code, std::string* out) {
+fm_status_t pivot_num_fmt_id_text(formulon::Workbook& wb, const char* code, const std::string& path, std::string* out) {
   out->clear();
   if (code == nullptr || code[0] == '\0') {
     return 0;
   }
-  if (auto rc = check_utf8(code, "field=number_format"); rc != 0) {
+  if (auto rc = check_utf8(code, "field", path); rc != 0) {
     return rc;
   }
   const std::string_view text(code);
   std::uint32_t id = 0;
-  if (auto rc = add_num_fmt_code(wb, std::string(text), &id); rc != 0) {
+  if (auto rc = add_num_fmt_code(wb, std::string(text), path, &id); rc != 0) {
     return rc;
   }
   *out = std::to_string(id);

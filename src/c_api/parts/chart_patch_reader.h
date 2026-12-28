@@ -49,7 +49,14 @@ inline const char* color_spec_problem(const fm_color_t& value) {
 /// Translates patch fields, keeping the first validation failure.
 class PatchReader {
  public:
+  PatchReader() = default;
+  /// Roots every field name at `root`, the C path of the record being read; patch readers are unrooted.
+  explicit PatchReader(std::string root) : root_(std::move(root)) {}
+
   fm_status_t status() const { return rc_; }
+
+  /// The C path of the field `name`, without the patch-op suffix.
+  std::string rooted(const std::string& name) const { return member_path(root_, public_name(name)); }
 
   template <typename T>
   void field(std::int32_t op, T value, ChartPatchField<T>& out, const char* name) {
@@ -158,7 +165,7 @@ class PatchReader {
   // Records a malformed-UTF-8 `value` as the failure; NULL passes.
   bool text_ok(const char* value, const char* name) {
     if (rc_ == 0 && value != nullptr) {
-      rc_ = check_utf8(value, "field", name);
+      rc_ = check_utf8(value, "field", member_path(root_, name));
     }
     return rc_ == 0;
   }
@@ -193,7 +200,7 @@ class PatchReader {
 
   bool enum_ok(std::int64_t value, std::int64_t min, std::int64_t max, const char* name) {
     if (rc_ == 0) {
-      rc_ = check_enum_domain(value, min, max, public_name(name).c_str());
+      rc_ = check_enum_domain(value, min, max, rooted(name).c_str());
     }
     return rc_ == 0;
   }
@@ -207,7 +214,7 @@ class PatchReader {
 
   void fail(const char* name, const char* why) {
     if (rc_ == 0) {
-      rc_ = invalid_argument((public_name(name) + " " + why).c_str());
+      rc_ = invalid_argument((rooted(name) + " " + why).c_str());
     }
   }
 
@@ -222,7 +229,7 @@ class PatchReader {
   /// Records the `check_patch_op` refusal of `op` under `name`; true while no failure is recorded.
   bool op_ok(std::int32_t op, const char* name, bool clearable = true) {
     if (rc_ == 0) {
-      rc_ = check_patch_op(static_cast<fm_patch_op_t>(op), public_name(name).c_str(), clearable);
+      rc_ = check_patch_op(static_cast<fm_patch_op_t>(op), rooted(name).c_str(), clearable);
     }
     return rc_ == 0;
   }
@@ -239,6 +246,7 @@ class PatchReader {
   }
 
   fm_status_t rc_ = 0;
+  std::string root_;
 };
 
 /// A C paint colour as the model's, recording the first failure in `r`: the base must be None, Rgb or a valid Theme
@@ -255,12 +263,13 @@ inline formulon::DrawingColor drawing_color_from_c(PatchReader& r, const fm_draw
     return out;
   }
   if (value.transforms == nullptr) {
-    r.check(null_field(name + ".transforms"));
+    r.check(null_field(r.rooted(name) + ".transforms"));
     return out;
   }
   if (value.transform_count > formulon::drawing_color::kMaxTransforms) {
     r.check(set_binding_error(
-        formulon::FormulonErrorCode::kSecurityResourceLimit, "transform_count is above the limit",
+        formulon::FormulonErrorCode::kSecurityResourceLimit,
+        (r.rooted(name) + ".transform_count is above the limit").c_str(),
         formulon::limit_context("color_transforms", value.transform_count, formulon::drawing_color::kMaxTransforms)));
     return out;
   }
@@ -268,7 +277,7 @@ inline formulon::DrawingColor drawing_color_from_c(PatchReader& r, const fm_draw
   for (std::uint32_t i = 0; i < value.transform_count; ++i) {
     const fm_color_transform_t& t = value.transforms[i];
     if (t.name == nullptr) {
-      r.check(null_field(name + ".transforms.name"));
+      r.check(null_field(r.rooted(name) + ".transforms.name"));
       return out;
     }
     if (!r.text_ok(t.name, (name + ".transforms.name").c_str()) ||

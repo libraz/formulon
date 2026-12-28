@@ -453,18 +453,18 @@ extern "C" fm_status_t fm_sheet_set_chartsheet_protection(fm_workbook_t* wb, siz
   formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
   std::optional<formulon::ChartsheetProtection> wanted;
   if (in != nullptr) {
-    if (auto rc = check_no_empty_text({{in->algorithm_name, "algorithm_name"},
-                                       {in->hash_value, "hash_value"},
-                                       {in->salt_value, "salt_value"},
-                                       {in->legacy_password_hash, "legacy_password_hash"}});
+    if (auto rc = check_no_empty_text({{in->algorithm_name, "in.algorithm_name"},
+                                       {in->hash_value, "in.hash_value"},
+                                       {in->salt_value, "in.salt_value"},
+                                       {in->legacy_password_hash, "in.legacy_password_hash"}});
         rc != 0) {
       return rc;
     }
     if (auto rc = check_utf8({in->algorithm_name, in->hash_value, in->salt_value, in->legacy_password_hash}); rc != 0) {
       return rc;
     }
-    const std::pair<std::int32_t, const char*> flags[] = {{in->allow_edit_content, "allow_edit_content"},
-                                                          {in->allow_edit_objects, "allow_edit_objects"}};
+    const std::pair<std::int32_t, const char*> flags[] = {{in->allow_edit_content, "in.allow_edit_content"},
+                                                          {in->allow_edit_objects, "in.allow_edit_objects"}};
     for (const auto& [value, field] : flags) {
       if (auto rc = check_flag(value, field); rc != 0) {
         return rc;

@@ -41,6 +41,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::merge_ranges_from_c;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
@@ -70,23 +71,23 @@ formulon::ProtectedRange ToModel(const fm_protected_range_t& range) {
   return out;
 }
 
-// A name holds 1..`kMaxProtectedRangeNameUnits` UTF-16 units.
-fm_status_t CheckRangeName(const char* name) {
+// A name holds 1..`kMaxProtectedRangeNameUnits` UTF-16 units. `path` names it.
+fm_status_t CheckRangeName(const char* name, const std::string& path) {
   if (name[0] == '\0') {
-    return invalid_argument("name must not be empty");
+    return invalid_argument((path + " must not be empty").c_str());
   }
   if (const std::uint32_t units = formulon::utf16_units_in(name); units > formulon::kMaxProtectedRangeNameUnits) {
-    return invalid_argument("name is too long",
+    return invalid_argument((path + " is too long").c_str(),
                             formulon::limit_context("name", units, formulon::kMaxProtectedRangeNameUnits));
   }
   return 0;
 }
 
 // A range holds at most `kMaxProtectedRangeRects` rectangles; checked after `check_rect_list`, whose per-call cap
-// keeps its own status.
-fm_status_t CheckRangeCount(std::size_t range_count) {
+// keeps its own status. `path` names the count.
+fm_status_t CheckRangeCount(std::size_t range_count, const std::string& path) {
   if (range_count > formulon::kMaxProtectedRangeRects) {
-    return invalid_argument("range_count is past the protected-range limit",
+    return invalid_argument((path + " is past the protected-range limit").c_str(),
                             formulon::limit_context("ranges", range_count, formulon::kMaxProtectedRangeRects));
   }
   return 0;
@@ -94,13 +95,14 @@ fm_status_t CheckRangeCount(std::size_t range_count) {
 
 // Every text is UTF-8 and a name is valid (`CheckRangeName`) and collides with no other on the sheet
 // (`sheet_names::write_collides`).
-fm_status_t CheckRange(const std::vector<formulon::ProtectedRange>& ranges, const formulon::ProtectedRange& range) {
+fm_status_t CheckRange(const std::vector<formulon::ProtectedRange>& ranges, const formulon::ProtectedRange& range,
+                       const std::string& path) {
   if (auto rc = check_utf8({range.name.c_str(), range.password.c_str(), range.algorithm_name.c_str(),
                             range.hash_value.c_str(), range.salt_value.c_str(), range.security_descriptor.c_str()});
       rc != 0) {
     return rc;
   }
-  if (auto rc = CheckRangeName(range.name.c_str()); rc != 0) {
+  if (auto rc = CheckRangeName(range.name.c_str(), member_path(path, "name")); rc != 0) {
     return rc;
   }
   for (std::size_t i = 0; i < ranges.size(); ++i) {
@@ -196,14 +198,15 @@ extern "C" fm_status_t fm_workbook_set_workbook_protection(fm_workbook_t* wb,
   if (auto rc = check_record_size(*protection); rc != 0) {
     return rc;
   }
-  if (auto rc = check_no_empty_text({{protection->workbook_legacy_password_hash, "workbook_legacy_password_hash"},
-                                     {protection->workbook_algorithm_name, "workbook_algorithm_name"},
-                                     {protection->workbook_hash_value, "workbook_hash_value"},
-                                     {protection->workbook_salt_value, "workbook_salt_value"},
-                                     {protection->revisions_legacy_password_hash, "revisions_legacy_password_hash"},
-                                     {protection->revisions_algorithm_name, "revisions_algorithm_name"},
-                                     {protection->revisions_hash_value, "revisions_hash_value"},
-                                     {protection->revisions_salt_value, "revisions_salt_value"}});
+  if (auto rc = check_no_empty_text(
+          {{protection->workbook_legacy_password_hash, "protection.workbook_legacy_password_hash"},
+           {protection->workbook_algorithm_name, "protection.workbook_algorithm_name"},
+           {protection->workbook_hash_value, "protection.workbook_hash_value"},
+           {protection->workbook_salt_value, "protection.workbook_salt_value"},
+           {protection->revisions_legacy_password_hash, "protection.revisions_legacy_password_hash"},
+           {protection->revisions_algorithm_name, "protection.revisions_algorithm_name"},
+           {protection->revisions_hash_value, "protection.revisions_hash_value"},
+           {protection->revisions_salt_value, "protection.revisions_salt_value"}});
       rc != 0) {
     return rc;
   }
@@ -325,24 +328,24 @@ extern "C" fm_status_t fm_sheet_add_protected_range(fm_workbook_t* wb, size_t sh
   if (auto rc = check_record_size(*range); rc != 0) {
     return rc;
   }
-  if (auto rc = check_no_empty_text({{range->legacy_password_hash, "legacy_password_hash"},
-                                     {range->algorithm_name, "algorithm_name"},
-                                     {range->hash_value, "hash_value"},
-                                     {range->salt_value, "salt_value"},
-                                     {range->security_descriptor, "security_descriptor"}});
+  if (auto rc = check_no_empty_text({{range->legacy_password_hash, "range.legacy_password_hash"},
+                                     {range->algorithm_name, "range.algorithm_name"},
+                                     {range->hash_value, "range.hash_value"},
+                                     {range->salt_value, "range.salt_value"},
+                                     {range->security_descriptor, "range.security_descriptor"}});
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_rect_list(range->ranges, range->range_count); rc != 0) {
+  if (auto rc = check_rect_list(range->ranges, range->range_count, "range"); rc != 0) {
     return rc;
   }
-  if (auto rc = CheckRangeCount(range->range_count); rc != 0) {
+  if (auto rc = CheckRangeCount(range->range_count, "range.range_count"); rc != 0) {
     return rc;
   }
   formulon::WorksheetRawExtensions& raw = wb->workbook().sheet(sheet_index).mutable_raw_extensions();
   auto ranges = formulon::io::read_protected_ranges(raw);
   formulon::ProtectedRange added = ToModel(*range);
-  if (auto rc = CheckRange(ranges, added); rc != 0) {
+  if (auto rc = CheckRange(ranges, added, "range"); rc != 0) {
     return rc;
   }
   ranges.push_back(std::move(added));
@@ -396,7 +399,7 @@ extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t
     }
   }
   if (patch->name_op == FM_PATCH_OP_SET) {
-    if (auto rc = CheckRangeName(patch->name); rc != 0) {
+    if (auto rc = CheckRangeName(patch->name, "name"); rc != 0) {
       return rc;
     }
   }
@@ -405,10 +408,10 @@ extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t
     return rc;
   }
   if (patch->ranges_op == FM_PATCH_OP_SET) {
-    if (auto rc = check_rect_list(patch->ranges, patch->range_count); rc != 0) {
+    if (auto rc = check_rect_list(patch->ranges, patch->range_count, ""); rc != 0) {
       return rc;
     }
-    if (auto rc = CheckRangeCount(patch->range_count); rc != 0) {
+    if (auto rc = CheckRangeCount(patch->range_count, "range_count"); rc != 0) {
       return rc;
     }
   }
@@ -596,10 +599,10 @@ extern "C" fm_status_t fm_sheet_set_sheet_protection(fm_workbook_t* wb, std::siz
     }
     return 0;
   }
-  if (auto rc = check_no_empty_text({{in->algorithm_name, "algorithm_name"},
-                                     {in->hash_value, "hash_value"},
-                                     {in->salt_value, "salt_value"},
-                                     {in->legacy_password_hash, "legacy_password_hash"}});
+  if (auto rc = check_no_empty_text({{in->algorithm_name, "in.algorithm_name"},
+                                     {in->hash_value, "in.hash_value"},
+                                     {in->salt_value, "in.salt_value"},
+                                     {in->legacy_password_hash, "in.legacy_password_hash"}});
       rc != 0) {
     return rc;
   }
@@ -608,7 +611,8 @@ extern "C" fm_status_t fm_sheet_set_sheet_protection(fm_workbook_t* wb, std::siz
   }
   for (const AllowFlag& flag : kAllowFlags) {
     const std::int32_t value = in->*flag.value;
-    if (auto rc = flag.is_select ? check_tristate(value, flag.name) : check_flag(value, flag.name); rc != 0) {
+    const std::string name = member_path("in", flag.name);
+    if (auto rc = flag.is_select ? check_tristate(value, name.c_str()) : check_flag(value, name.c_str()); rc != 0) {
       return rc;
     }
   }

@@ -23,9 +23,9 @@
 #include "value.h"
 #include "workbook.h"
 
+using formulon::c_api::parts::check_grid_cell;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_sheet;
-using formulon::c_api::parts::check_sheet_rect;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
@@ -71,7 +71,7 @@ formulon::Arena make_eval_arena() {
 }
 
 fm_status_t check_adhoc_cell(uint32_t row, uint32_t col) {
-  return check_sheet_rect(row, col, row, col);
+  return check_grid_cell(row, col, "row", "col");
 }
 
 // `<file_name>!Name` names this workbook and `[@Qty]` the table holding the
@@ -210,7 +210,7 @@ extern "C" fm_status_t fm_sheet_evaluate_cf_formula(const fm_workbook_t* wb, siz
   if (auto rc = check_adhoc_cell(row, col); rc != 0) {
     return rc;
   }
-  if (auto rc = check_sheet_rect(anchor_row, anchor_col, anchor_row, anchor_col); rc != 0) {
+  if (auto rc = check_grid_cell(anchor_row, anchor_col, "anchor_row", "anchor_col"); rc != 0) {
     return rc;
   }
   if (auto rc = check_utf8({formula}); rc != 0) {

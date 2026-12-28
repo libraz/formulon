@@ -31,11 +31,13 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::code_points_to_utf16_units;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
@@ -51,28 +53,30 @@ namespace {
 
 // Copies `count` caller mentions into the model shape, taking the code-point
 // pair when `by_code_point`; a span ending before it starts is refused, and so is an empty person or mention id. A
-// `NULL` mention id is left for the engine to generate.
-fm_status_t mentions_from_fm(const fm_mention_t* mentions, uint32_t count, bool by_code_point,
+// `NULL` mention id is left for the engine to generate. `path` names the array.
+fm_status_t mentions_from_fm(const fm_mention_t* mentions, uint32_t count, const std::string& path, bool by_code_point,
                              std::vector<formulon::Mention>* out) {
   if (mentions == nullptr && count != 0U) {
-    return null_field("mentions");
+    return null_field(path);
   }
   for (uint32_t i = 0; i < count; ++i) {
     if (auto rc = check_utf8({mentions[i].person_id, mentions[i].mention_id}); rc != 0) {
       return rc;
     }
     if (mentions[i].person_id != nullptr && mentions[i].person_id[0] == '\0') {
-      return invalid_argument("person_id must not be empty", "field=mentions[" + std::to_string(i) + "].person_id");
+      const std::string field = member_path(element_path(path, i), "person_id");
+      return invalid_argument((field + " must not be empty").c_str(), "field=" + field);
     }
     if (mentions[i].mention_id != nullptr && mentions[i].mention_id[0] == '\0') {
-      return invalid_argument("mention_id must not be empty", "field=mentions[" + std::to_string(i) + "].mention_id");
+      const std::string field = member_path(element_path(path, i), "mention_id");
+      return invalid_argument((field + " must not be empty").c_str(), "field=" + field);
     }
     const std::uint32_t start = by_code_point ? mentions[i].start_cp : mentions[i].start;
     const std::uint32_t end = by_code_point ? mentions[i].end_cp : mentions[i].end;
     if (end < start) {
-      return invalid_argument(
-          ("mentions[" + std::to_string(i) + "].end must not be before start").c_str(),
-          "mentions[" + std::to_string(i) + "] start=" + std::to_string(start) + " end=" + std::to_string(end));
+      const std::string span = element_path(path, i);
+      return invalid_argument((member_path(span, "end") + " must not be before start").c_str(),
+                              span + " start=" + std::to_string(start) + " end=" + std::to_string(end));
     }
     formulon::Mention m;
     m.person_id = text_or_empty(mentions[i].person_id);
@@ -206,16 +210,16 @@ extern "C" fm_status_t fm_sheet_add_threaded_comment(fm_workbook_t* wb, size_t s
   }
   // NULL opens a thread; an empty parent id names nothing.
   if (comment->parent_id != nullptr && comment->parent_id[0] == '\0') {
-    return empty_field("parent_id");
+    return empty_field("comment.parent_id");
   }
   if (comment->id != nullptr && comment->id[0] == '\0') {
-    return empty_field("id");
+    return empty_field("comment.id");
   }
   if (comment->created != nullptr && comment->created[0] == '\0') {
-    return empty_field("created");
+    return empty_field("comment.created");
   }
   formulon::ThreadedComment model;
-  if (auto rc = mentions_from_fm(comment->mentions, comment->mentions_count,
+  if (auto rc = mentions_from_fm(comment->mentions, comment->mentions_count, "comment.mentions",
                                  offset_unit == FM_TEXT_OFFSET_UNIT_CODE_POINT, &model.mentions);
       rc != 0) {
     return rc;
@@ -290,7 +294,7 @@ extern "C" fm_status_t fm_sheet_update_threaded_comment(fm_workbook_t* wb, size_
     if (patch->mentions == nullptr && patch->mentions_count != 0U) {
       return null_field("mentions");
     }
-    if (auto rc = mentions_from_fm(patch->mentions, patch->mentions_count,
+    if (auto rc = mentions_from_fm(patch->mentions, patch->mentions_count, "mentions",
                                    offset_unit == FM_TEXT_OFFSET_UNIT_CODE_POINT, &mentions);
         rc != 0) {
       return rc;
@@ -412,10 +416,10 @@ extern "C" fm_status_t fm_workbook_add_person(fm_workbook_t* wb, const fm_person
     return rc;
   }
   if (person->id != nullptr && person->id[0] == '\0') {
-    return empty_field("id");
+    return empty_field("person.id");
   }
   if (person->provider_id != nullptr && person->provider_id[0] == '\0') {
-    return empty_field("provider_id");
+    return empty_field("person.provider_id");
   }
   formulon::Person model;
   model.id = text_or_empty(person->id);

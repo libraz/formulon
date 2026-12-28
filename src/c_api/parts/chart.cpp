@@ -257,10 +257,10 @@ const std::vector<formulon::SheetRect>* ranges_of(const formulon::ChartDataSerie
   }
 }
 
-/// Validates `plot` / `series` against the handle and returns the series.
+/// Validates `plot_index` / `series` against the handle and returns the series.
 fm_status_t find_series(const fm_chart_t* chart, std::size_t plot, std::size_t series,
                         const formulon::ChartSeries** out) {
-  if (auto rc = check_index(plot, chart->model.plots.size(), "plot"); rc != 0) {
+  if (auto rc = check_index(plot, chart->model.plots.size(), "plot_index"); rc != 0) {
     return rc;
   }
   const std::vector<formulon::ChartSeries>& list = chart->model.plots[plot].series;
@@ -647,13 +647,13 @@ extern "C" fm_status_t fm_sheet_get_chart_preview(const fm_workbook_t* wb, size_
     return rc;
   }
   if (overrides->source_op == FM_PATCH_OP_SET && overrides->source == nullptr) {
-    return null_field("source");
+    return null_field("overrides.source");
   }
   bool present = false;
   if (auto rc = find_chart(wb, sheet_index, object_id, &present); rc != 0 || !present) {
     return rc;
   }
-  PatchReader r;
+  PatchReader r("overrides");
   formulon::ChartPreviewOverrides model;
   if (r.text_ok(overrides->source_op == FM_PATCH_OP_SET ? overrides->source : nullptr, "source")) {
     r.optional(overrides->source_op, text_or_empty(overrides->source), model.source, "source");

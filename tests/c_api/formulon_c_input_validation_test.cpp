@@ -150,7 +150,7 @@ TEST(CApiFontRecord, NegativeSizeNamesTheSizePtField) {
   font.size_pt = -1.0;
   std::uint32_t index = 0;
   EXPECT_EQ(fm_workbook_add_font(g.handle, &font, &index), kInvalidArgument);
-  EXPECT_NE(std::string(fm_get_last_error_context()).find("font.size_pt="), std::string::npos)
+  EXPECT_NE(std::string(fm_get_last_error_context()).find("record.size_pt="), std::string::npos)
       << fm_get_last_error_context();
 }
 

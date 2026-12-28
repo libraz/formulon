@@ -240,7 +240,7 @@ TEST(FormulonCApiLocale, NotationSpecIsValidatedLikeParseReference) {
     EXPECT_EQ(call(small), kInvalid) << localize_side;
     EXPECT_EQ(call(Notation(3)), kInvalid) << localize_side;
     EXPECT_EQ(call(Notation(-1)), kInvalid) << localize_side;
-    EXPECT_STREQ(fm_get_last_error_context(), "r1c1=-1 min=0 max=2");
+    EXPECT_STREQ(fm_get_last_error_context(), "spec.r1c1=-1 min=0 max=2");
     EXPECT_EQ(call(Notation(FM_TRISTATE_DEFAULT, 2)), kInvalid) << localize_side;
     // The base is checked when A1 is used too.
     EXPECT_EQ(call(Notation(FM_TRISTATE_DEFAULT, 1, kLastRow + 1U, 0)), kInvalid) << localize_side;

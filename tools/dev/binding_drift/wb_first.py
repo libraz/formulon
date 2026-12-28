@@ -47,9 +47,20 @@ _RESET_VALUE_RE = re.compile(r"^(?:nullptr|0[uU]?|false|FM_[A-Z0-9_]+|\w*\{\})$"
 
 
 class Definition:
-    """One function definition: its name, parameter names, body text and source location."""
+    """One function definition: its name, parameters, body text and source location."""
 
-    def __init__(self, name: str, params: List[str], body: str, raw: str, path: str, line: int, extern: bool):
+    def __init__(
+        self,
+        name: str,
+        params: List[str],
+        body: str,
+        raw: str,
+        path: str,
+        line: int,
+        extern: bool,
+        signature: str,
+        body_line: int,
+    ):
         self.name = name
         self.params = params
         self.body = body
@@ -57,6 +68,8 @@ class Definition:
         self.path = path
         self.line = line
         self.extern = extern
+        self.signature = signature
+        self.body_line = body_line
 
 
 def _scrub(text: str) -> str:
@@ -158,6 +171,8 @@ def collect_definitions(c_api_dir: Path = _C_API_DIR) -> Dict[str, List[Definiti
                     path.relative_to(c_api_dir).as_posix(),
                     text.count("\n", 0, m.start()) + 1,
                     'extern "C"' in raw[m.start() : m.start() + 12],
+                    text[open_paren + 1 : close_paren],
+                    text.count("\n", 0, brace + 1) + 1,
                 )
             )
     return defs

@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "c_api/formulon_c.h"
 #include "drawing/drawing_edit.h"
@@ -32,13 +33,13 @@ struct AnchorPlan {
 /// Resolves the anchor of an add. `default_kind` stands for
 /// `FM_ANCHOR_KIND_DEFAULT`; `size_required` refuses a size zero in both directions where the
 /// object has no default one. A two-cell anchor with a non-zero `to` marker
-/// takes its size from the box. Returns the status to report.
+/// takes its size from the box. `path` is the anchor's C path. Returns the status to report.
 fm_status_t plan_add_anchor(const Workbook& wb, std::size_t sheet, const fm_drawing_anchor_t& anchor,
-                            AnchorKind default_kind, bool size_required, AnchorPlan* out);
+                            const std::string& path, AnchorKind default_kind, bool size_required, AnchorPlan* out);
 
 /// Refuses an empty `placement.name` (`FM_STATUS_INVALID_ARGUMENT`); `NULL` is the absent value that takes the kind's
-/// default name. Returns the status to report.
-fm_status_t check_placement_name(const fm_drawing_placement_spec_t& placement);
+/// default name. `path` is the placement's C path. Returns the status to report.
+fm_status_t check_placement_name(const fm_drawing_placement_spec_t& placement, const std::string& path);
 
 /// Applies what the engine's add entries do not take from a placement to the
 /// new object `object_id`: `hidden` (`FM_TRISTATE_TRUE`) and, when
@@ -51,8 +52,8 @@ fm_status_t apply_placement_extras(Workbook& wb, std::size_t sheet, std::uint32_
 fm_status_t drawing_patch_from_c(const fm_drawing_patch_t& patch, DrawingCommonPatch* out);
 
 /// Converts a rotation in degrees to the 60000ths of a degree `a:xfrm/@rot` stores, as given and rounded. Refuses a
-/// value that is not finite or whose count does not fit an int32. Returns the status to report.
-fm_status_t rotation_units_from_deg(double degrees, std::int32_t* out);
+/// value that is not finite or whose count does not fit an int32. `path` names the value. Returns the status to report.
+fm_status_t rotation_units_from_deg(double degrees, const std::string& path, std::int32_t* out);
 
 /// The rotation in degrees that `a:xfrm/@rot` stores as `units`.
 double rotation_deg_from_units(std::int32_t units);

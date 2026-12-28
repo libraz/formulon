@@ -59,19 +59,19 @@ constexpr std::uint32_t kMaxFormulaUnits = 8192U;
 
 // Validates a required name or formula argument: NULL, malformed UTF-8, empty
 // and over-long text are refused.
-fm_status_t check_calculated_text(const char* text, const char* what, std::uint32_t max_units) {
+fm_status_t check_calculated_text(const char* text, const char* path, std::uint32_t max_units) {
   if (text == nullptr) {
-    return null_argument(what);
+    return null_argument(path);
   }
   if (auto rc = check_utf8({text}); rc != 0) {
     return rc;
   }
   if (text[0] == '\0') {
-    return invalid_argument((std::string(what) + " must not be empty").c_str());
+    return invalid_argument((std::string(path) + " must not be empty").c_str());
   }
   if (formulon::utf16_units_in(text) > max_units) {
     return invalid_argument(
-        (std::string(what) + " must be at most " + std::to_string(max_units) + " UTF-16 units").c_str());
+        (std::string(path) + " must be at most " + std::to_string(max_units) + " UTF-16 units").c_str());
   }
   return 0;
 }

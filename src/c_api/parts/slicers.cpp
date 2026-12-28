@@ -37,6 +37,7 @@ using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
 using formulon::c_api::parts::plan_add_anchor;
@@ -52,7 +53,8 @@ using formulon::c_api::parts::to_c;
 namespace {
 
 // Converts `p` to the model spec. On add every field may be CLEAR (the default); on update only `style_name`.
-fm_status_t to_spec(const fm_slicer_patch_t& p, bool add, formulon::SlicerSpec& spec) {
+fm_status_t to_spec(const fm_slicer_patch_t& p, const std::string& path, bool add, formulon::SlicerSpec& spec) {
+  const auto at = [&path](const char* member) { return member_path(path, member); };
   namespace field = formulon::slicer_field;
   if (auto rc = check_patch_ops({{p.column_count_op, "column_count", add},
                                  {p.sort_order_op, "sort_order", add},
@@ -78,7 +80,7 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, bool add, formulon::SlicerSpec& 
   }
   // No style is spelled CLEAR (or NULL on add), never an empty name.
   if (patch_op_is_set(p.style_name_op) && p.style_name[0] == '\0') {
-    return invalid_argument("style_name must not be empty", "style_name=");
+    return invalid_argument((at("style_name") + " must not be empty").c_str(), at("style_name") + "=");
   }
 
   spec.fields = 0;
@@ -96,7 +98,7 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, bool add, formulon::SlicerSpec& 
   }
   if (patch_op_is_set(p.row_height_pt_op)) {
     if (!std::isfinite(p.row_height_pt) || p.row_height_pt < 0.0) {
-      return invalid_argument("row_height_pt must be finite and not negative",
+      return invalid_argument((at("row_height_pt") + " must be finite and not negative").c_str(),
                               "row_height_pt=" + formulon::fixed_string(p.row_height_pt, 6));
     }
     spec.fields |= field::kRowHeight;
@@ -104,7 +106,7 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, bool add, formulon::SlicerSpec& 
   }
   if (patch_op_is_set(p.sort_order_op)) {
     if (auto rc = check_enum_domain(p.sort_order, FM_SLICER_SORT_ORDER_ASCENDING, FM_SLICER_SORT_ORDER_DESCENDING,
-                                    "sort_order");
+                                    at("sort_order").c_str());
         rc != 0) {
       return rc;
     }
@@ -112,7 +114,8 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, bool add, formulon::SlicerSpec& 
     spec.sort_order = slicer_sort_order_from_c(p.sort_order);
   }
   if (patch_op_is_set(p.cross_filter_op)) {
-    if (auto rc = check_enum_domain(p.cross_filter, 0, FM_SLICER_CROSS_FILTER_NONE, "cross_filter"); rc != 0) {
+    if (auto rc = check_enum_domain(p.cross_filter, 0, FM_SLICER_CROSS_FILTER_NONE, at("cross_filter").c_str());
+        rc != 0) {
       return rc;
     }
     spec.fields |= field::kCrossFilter;
@@ -192,10 +195,10 @@ extern "C" fm_status_t fm_sheet_add_slicer(fm_workbook_t* wb, size_t sheet_index
   if (auto rc = check_utf8({placement.name, placement.description, spec->caption, spec->style_name}); rc != 0) {
     return rc;
   }
-  if (auto rc = check_placement_name(placement); rc != 0) {
+  if (auto rc = check_placement_name(placement, "spec.placement"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(placement.hidden, "placement.hidden"); rc != 0) {
+  if (auto rc = check_tristate(placement.hidden, "spec.placement.hidden"); rc != 0) {
     return rc;
   }
   // The engine addresses a table by its workbook-wide position.
@@ -204,13 +207,13 @@ extern "C" fm_status_t fm_sheet_add_slicer(fm_workbook_t* wb, size_t sheet_index
     return rc;
   }
   AnchorPlan plan;
-  if (auto rc =
-          plan_add_anchor(wb->workbook(), sheet_index, placement.anchor, formulon::AnchorKind::kTwoCell, true, &plan);
+  if (auto rc = plan_add_anchor(wb->workbook(), sheet_index, placement.anchor, "spec.placement.anchor",
+                                formulon::AnchorKind::kTwoCell, true, &plan);
       rc != 0) {
     return rc;
   }
   if (plan.kind != formulon::AnchorKind::kTwoCell) {
-    return invalid_argument("placement.anchor.kind must be two-cell", "field=placement.anchor.kind");
+    return invalid_argument("spec.placement.anchor.kind must be two-cell", "field=spec.placement.anchor.kind");
   }
   // A zero field takes the default; the sort order and cross filter are plain values.
   fm_slicer_patch_t fields{};
@@ -236,7 +239,7 @@ extern "C" fm_status_t fm_sheet_add_slicer(fm_workbook_t* wb, size_t sheet_index
     fields.style_name = spec->style_name;
   }
   formulon::SlicerSpec model;
-  if (auto rc = to_spec(fields, true, model); rc != 0) {
+  if (auto rc = to_spec(fields, "spec", true, model); rc != 0) {
     return rc;
   }
   namespace field = formulon::slicer_field;
@@ -275,7 +278,7 @@ extern "C" fm_status_t fm_sheet_update_slicer(fm_workbook_t* wb, size_t sheet_in
     if (auto rc = check_record_size(*slicer); rc != 0) {
       return rc;
     }
-    if (auto rc = to_spec(*slicer, false, slicer_model); rc != 0) {
+    if (auto rc = to_spec(*slicer, "", false, slicer_model); rc != 0) {
       return rc;
     }
   }

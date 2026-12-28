@@ -150,11 +150,11 @@ extern "C" fm_status_t fm_sheet_evaluate_cf_range(const fm_workbook_t* wb, size_
   }
   if (spec.time_period_rules < FM_TRISTATE_DEFAULT || spec.time_period_rules > FM_TRISTATE_TRUE) {
     return invalid_argument(
-        ("time_period_rules " + std::to_string(spec.time_period_rules) + " is not a tristate").c_str(),
+        ("options.time_period_rules " + std::to_string(spec.time_period_rules) + " is not a tristate").c_str(),
         "time_period_rules=" + std::to_string(spec.time_period_rules));
   }
   if (spec.has_today_serial != 0 && !std::isfinite(spec.today_serial)) {
-    return invalid_argument("today_serial must be finite", "today_serial=invalid");
+    return invalid_argument("options.today_serial must be finite", "today_serial=invalid");
   }
   if (auto rc = ensure_calculated(wb); rc != 0) {
     return rc;

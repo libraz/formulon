@@ -33,6 +33,7 @@ using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::find_cache;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::pivot_agg_from_fm;
 using formulon::c_api::parts::pivot_count;
 using formulon::c_api::parts::pivot_num_fmt_code;
@@ -51,9 +52,10 @@ namespace {
 
 // Stores `spec.number_format`, converted to the numFmtId text the model keeps, into `df`.
 fm_status_t store_number_format(formulon::Workbook& workbook, const fm_pivot_data_field_t& spec,
-                                formulon::pivot::PivotDataField* df) {
+                                const std::string& path, formulon::pivot::PivotDataField* df) {
   std::string number_format;
-  if (auto rc = pivot_num_fmt_id_text(workbook, spec.number_format, &number_format); rc != 0) {
+  const std::string field = member_path(path, "number_format");
+  if (auto rc = pivot_num_fmt_id_text(workbook, spec.number_format, field, &number_format); rc != 0) {
     return rc;
   }
   df->number_format = std::move(number_format);
@@ -67,7 +69,7 @@ fm_status_t apply_add_pivot_data_field(fm_workbook_t* wb, std::size_t sheet_inde
   if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  if (auto rc = store_number_format(wb->workbook(), spec, &df); rc != 0) {
+  if (auto rc = store_number_format(wb->workbook(), spec, "spec", &df); rc != 0) {
     return rc;
   }
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
@@ -97,7 +99,7 @@ fm_status_t apply_set_pivot_data_field(fm_workbook_t* wb, std::size_t sheet_inde
   if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
-  if (auto rc = store_number_format(wb->workbook(), spec, &df); rc != 0) {
+  if (auto rc = store_number_format(wb->workbook(), spec, "spec", &df); rc != 0) {
     return rc;
   }
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
@@ -144,19 +146,21 @@ std::string default_data_field_name(const formulon::pivot::PivotTable& table, co
 // gives a new data field (`exclude` being the entry the spec replaces); an empty one is kept as the caption.
 // `kPreconditionFailed` for a function the cache's calculated items exclude.
 fm_status_t fill_data_field(const formulon::Workbook& workbook, const formulon::pivot::PivotTable& table,
-                            const fm_pivot_data_field_t& spec, std::optional<std::size_t> exclude,
-                            formulon::pivot::PivotDataField* out) {
-  if (auto rc = check_index(spec.field_index, table.fields().size(), "field_index"); rc != 0) {
+                            const fm_pivot_data_field_t& spec, const std::string& path,
+                            std::optional<std::size_t> exclude, formulon::pivot::PivotDataField* out) {
+  const auto at = [&path](const char* member) { return member_path(path, member); };
+  if (auto rc = check_index(spec.field_index, table.fields().size(), at("field_index").c_str()); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(spec.has_show_as_base_field, "has_show_as_base_field"); rc != 0) {
+  if (auto rc = check_flag(spec.has_show_as_base_field, at("has_show_as_base_field").c_str()); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(spec.has_show_as_base_item, "has_show_as_base_item"); rc != 0) {
+  if (auto rc = check_flag(spec.has_show_as_base_item, at("has_show_as_base_item").c_str()); rc != 0) {
     return rc;
   }
   if (spec.has_show_as_base_field != 0) {
-    if (auto rc = check_index(spec.show_as_base_field, table.fields().size(), "show_as_base_field"); rc != 0) {
+    if (auto rc = check_index(spec.show_as_base_field, table.fields().size(), at("show_as_base_field").c_str());
+        rc != 0) {
       return rc;
     }
   }
@@ -189,12 +193,13 @@ fm_status_t fill_data_field(const formulon::Workbook& workbook, const formulon::
 // Validates `spec`, resolves the table and builds the data field. With
 // `replace_index` the index must name an existing data field.
 fm_status_t prepare_data_field(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
-                               const fm_pivot_data_field_t& spec, std::optional<std::size_t> replace_index,
-                               formulon::pivot::PivotTable** table, formulon::pivot::PivotDataField* df) {
+                               const fm_pivot_data_field_t& spec, const std::string& path,
+                               std::optional<std::size_t> replace_index, formulon::pivot::PivotTable** table,
+                               formulon::pivot::PivotDataField* df) {
   if (auto rc = check_record_size(spec); rc != 0) {
     return rc;
   }
-  if (auto rc = validate(spec); rc != 0) {
+  if (auto rc = validate(spec, path); rc != 0) {
     return rc;
   }
   if (auto rc = resolve_pivot_mut(wb, sheet_index, pivot_index, table); rc != 0) {
@@ -206,11 +211,11 @@ fm_status_t prepare_data_field(fm_workbook_t* wb, std::size_t sheet_index, std::
     }
   }
   if (spec.number_format != nullptr && spec.number_format[0] != '\0') {
-    if (auto rc = check_utf8(spec.number_format, "field=number_format"); rc != 0) {
+    if (auto rc = check_utf8(spec.number_format, "field", member_path(path, "number_format")); rc != 0) {
       return rc;
     }
   }
-  return fill_data_field(wb->workbook(), **table, spec, replace_index, df);
+  return fill_data_field(wb->workbook(), **table, spec, path, replace_index, df);
 }
 
 }  // namespace
@@ -227,7 +232,7 @@ extern "C" fm_status_t fm_sheet_add_pivot_data_field(fm_workbook_t* wb, std::siz
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = prepare_data_field(wb, sheet_index, pivot_index, *spec, std::nullopt, &table, &df); rc != 0) {
+  if (auto rc = prepare_data_field(wb, sheet_index, pivot_index, *spec, "spec", std::nullopt, &table, &df); rc != 0) {
     return rc;
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);
@@ -255,7 +260,8 @@ extern "C" fm_status_t fm_sheet_set_pivot_data_field(fm_workbook_t* wb, std::siz
   if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
     return rc;
   }
-  if (auto rc = prepare_data_field(wb, sheet_index, pivot_index, *spec, data_field_index, &table, &df); rc != 0) {
+  if (auto rc = prepare_data_field(wb, sheet_index, pivot_index, *spec, "spec", data_field_index, &table, &df);
+      rc != 0) {
     return rc;
   }
   if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, formulon::EditSettle::kWhenCounting);

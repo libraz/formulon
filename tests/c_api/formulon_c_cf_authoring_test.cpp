@@ -114,7 +114,7 @@ TEST(FormulonCApiCfMutate, AddRuleRejectsDxfIdPastTheStylesTable) {
   const char* rule_id = nullptr;
   EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id),
             static_cast<fm_status_t>(formulon::FormulonErrorCode::kIndexOutOfRange));
-  EXPECT_STREQ(fm_get_last_error_message(), "dxf_index 2 is out of range (2 items)");
+  EXPECT_STREQ(fm_get_last_error_message(), "rule.dxf_index 2 is out of range (2 items)");
 
   // The rejected rule is not appended, so a workbook saved after the failed
   // call carries no `<cfRule>` whose `dxfId` Excel cannot resolve.
@@ -1578,8 +1578,9 @@ TEST(FormulonCApiCfMutate, AddRefusesARuleMissingAPartItsTypeRequires) {
     const char* rule_id = nullptr;
     EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), FM_STATUS_INVALID_ARGUMENT)
         << "type=" << static_cast<int>(c.type) << " missing=" << c.missing;
-    EXPECT_EQ(std::string(fm_get_last_error_message()), std::string(c.missing) + " is required by the rule type");
-    EXPECT_NE(std::string(fm_get_last_error_context()).find(std::string("field=") + c.missing), std::string::npos)
+    EXPECT_EQ(std::string(fm_get_last_error_message()),
+              std::string("rule.") + c.missing + " is required by the rule type");
+    EXPECT_NE(std::string(fm_get_last_error_context()).find(std::string("field=rule.") + c.missing), std::string::npos)
         << fm_get_last_error_context();
   }
   std::size_t count = 0;

@@ -31,6 +31,28 @@ from ._status import StatusCode
 _C_FIELD_RENAMES = _handle_tables.C_FIELD_NAMES
 _PATH_TOKEN = re.compile(r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])*")
 _IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*")
+# C record parameters a call may publish under another name.
+_C_RECORD_ROOTS = frozenset(
+    (
+        "batch",
+        "brk",
+        "group",
+        "hl",
+        "in",
+        "merge",
+        "name",
+        "now",
+        "options",
+        "opts",
+        "overrides",
+        "range",
+        "record",
+        "rect",
+        "spec",
+        "v",
+        "value",
+    )
+)
 
 
 def _relabel_engine_error(error: FormulonError) -> FormulonError:
@@ -55,6 +77,8 @@ def _relabel_engine_error(error: FormulonError) -> FormulonError:
 
 def _public_path(path: str, names: Sequence[str], frame_locals: Dict[str, Any]) -> Optional[str]:
     """The public spelling of C path ``path`` rooted at the argument it names, or ``None`` when it names none."""
+    # The C `placement` nesting is flattened in every input.
+    path = path.replace(".placement.", ".", 1)
     renamed = _IDENTIFIER.sub(lambda m: _C_FIELD_RENAMES.get(m.group(0), m.group(0)), path)
     c_root = _IDENTIFIER.match(path).group(0)  # type: ignore[union-attr]
     root = _IDENTIFIER.match(renamed).group(0)  # type: ignore[union-attr]
@@ -68,8 +92,9 @@ def _public_path(path: str, names: Sequence[str], frame_locals: Dict[str, Any]) 
     ]
     if len(records) == 1:
         fields = {f.name for f in dataclasses.fields(frame_locals[records[0]])}
-        # The C `record` parameter, published under another name.
-        if c_root == "record" and tail[1:].partition(".")[0] in fields:
+        # A C record parameter, published under another name.
+        member = _IDENTIFIER.match(tail[1:])
+        if c_root in _C_RECORD_ROOTS and member is not None and member.group(0) in fields:
             return records[0] + tail
         if root in fields or c_root in _C_FIELD_RENAMES:
             return f"{records[0]}.{renamed}"

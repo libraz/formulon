@@ -23,6 +23,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -46,6 +47,7 @@
 using formulon::c_api::BorrowedArrayArena;
 using formulon::c_api::BorrowedStringArena;
 using formulon::c_api::parts::cf_operator_from_c;
+using formulon::c_api::parts::cf_rule_member;
 using formulon::c_api::parts::check_color_kind;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_op;
@@ -59,10 +61,12 @@ using formulon::c_api::parts::color_spec_to_c;
 using formulon::c_api::parts::data_bar_axis_position_from_c;
 using formulon::c_api::parts::data_bar_direction_from_c;
 using formulon::c_api::parts::date_period_from_c;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::ingest_entered_formula;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::kIconSetNameTokens;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::ordinal_of;
@@ -107,7 +111,7 @@ fm_status_t resolve_flat_index(const std::vector<formulon::cf::ConditionalFormat
     }
     cursor += block.rules.size();
   }
-  return check_index(flat_index, cursor, "index");
+  return check_index(flat_index, cursor, "cf_rule_index");
 }
 
 // The id of every rule, per block: the stored one, or for a rule that stores none (a model-built rule, a file
@@ -355,10 +359,11 @@ formulon::cf::Color cf_color_from_c(const fm_color_t& src) {
 // Rejects a colour of the engaged payloads whose `kind` names no
 // `fm_color_kind_t`. The colour-scale array is scanned only in the shape
 // `copy_color_scale_payload` accepts.
-fm_status_t check_payload_colors(const fm_cf_rule_t& rule) {
+fm_status_t check_payload_colors(const fm_cf_rule_t& rule, const std::string& path) {
   if (rule.color_scale_colors != nullptr && rule.color_scale_count >= 2U && rule.color_scale_count <= 3U) {
     for (std::uint32_t i = 0; i < rule.color_scale_count; ++i) {
-      if (auto rc = check_color_kind(rule.color_scale_colors[i], "color_scale_colors[].kind"); rc != 0) {
+      const std::string kind = member_path(element_path(cf_rule_member(path, "color_scale_colors"), i), "kind");
+      if (auto rc = check_color_kind(rule.color_scale_colors[i], kind.c_str()); rc != 0) {
         return rc;
       }
     }
@@ -366,19 +371,18 @@ fm_status_t check_payload_colors(const fm_cf_rule_t& rule) {
   if (rule.has_data_bar == 0) {
     return 0;
   }
-  if (auto rc = check_color_kind(rule.data_bar_fill, "data_bar_fill.kind"); rc != 0) {
-    return rc;
+  const std::pair<const fm_color_t*, const char*> colors[] = {
+      {&rule.data_bar_fill, "data_bar_fill"},
+      {&rule.data_bar_negative_fill, "data_bar_negative_fill"},
+      {&rule.data_bar_border, "data_bar_border"},
+      {&rule.data_bar_negative_border, "data_bar_negative_border"},
+      {&rule.data_bar_axis_color, "data_bar_axis_color"}};
+  for (const auto& [color, member] : colors) {
+    if (auto rc = check_color_kind(*color, member_path(cf_rule_member(path, member), "kind").c_str()); rc != 0) {
+      return rc;
+    }
   }
-  if (auto rc = check_color_kind(rule.data_bar_negative_fill, "data_bar_negative_fill.kind"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_color_kind(rule.data_bar_border, "data_bar_border.kind"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_color_kind(rule.data_bar_negative_border, "data_bar_negative_border.kind"); rc != 0) {
-    return rc;
-  }
-  return check_color_kind(rule.data_bar_axis_color, "data_bar_axis_color.kind");
+  return 0;
 }
 
 formulon::cf::CfValueObject to_cfvo(const fm_cfvo_t& src) {
@@ -502,7 +506,8 @@ struct KeptFormulas {
 // A threshold of a rule's visual payload, and the stored one an update keeps in its place.
 struct Threshold {
   formulon::cf::CfValueObject* value;
-  const char* context;  // the `field=<name>` its parse failure reports
+  const char* member;  // the rule member it comes from
+  std::optional<std::size_t> index;
   const formulon::cf::CfValueObject* kept;
 };
 
@@ -511,22 +516,22 @@ std::vector<Threshold> thresholds_of(const KeptFormulas& kept, formulon::cf::CFR
   if (out_rule->color_scale.has_value()) {
     auto& thresholds = out_rule->color_scale->thresholds;
     for (std::size_t i = 0; i < thresholds.size(); ++i) {
-      cfvos.push_back({&thresholds[i], "field=color_scale_threshold",
+      cfvos.push_back({&thresholds[i], "color_scale_thresholds", i,
                        kept.color_scale_thresholds ? &kept.rule->color_scale->thresholds[i] : nullptr});
     }
   }
   if (out_rule->data_bar.has_value()) {
-    cfvos.push_back(
-        {&out_rule->data_bar->min, "field=data_bar_min", kept.data_bar_min ? &kept.rule->data_bar->min : nullptr});
-    cfvos.push_back(
-        {&out_rule->data_bar->max, "field=data_bar_max", kept.data_bar_max ? &kept.rule->data_bar->max : nullptr});
+    cfvos.push_back({&out_rule->data_bar->min, "data_bar_min", std::nullopt,
+                     kept.data_bar_min ? &kept.rule->data_bar->min : nullptr});
+    cfvos.push_back({&out_rule->data_bar->max, "data_bar_max", std::nullopt,
+                     kept.data_bar_max ? &kept.rule->data_bar->max : nullptr});
   }
   if (out_rule->icon_set.has_value()) {
-    cfvos.push_back(
-        {&out_rule->icon_set->floor, "field=icon_floor", kept.icon_floor ? &kept.rule->icon_set->floor : nullptr});
+    cfvos.push_back({&out_rule->icon_set->floor, "icon_set_floor", std::nullopt,
+                     kept.icon_floor ? &kept.rule->icon_set->floor : nullptr});
     auto& thresholds = out_rule->icon_set->thresholds;
     for (std::size_t i = 0; i < thresholds.size(); ++i) {
-      cfvos.push_back({&thresholds[i], "field=icon_threshold",
+      cfvos.push_back({&thresholds[i], "icon_set_thresholds", i,
                        kept.icon_thresholds ? &kept.rule->icon_set->thresholds[i] : nullptr});
     }
   }
@@ -535,7 +540,8 @@ std::vector<Threshold> thresholds_of(const KeptFormulas& kept, formulon::cf::CFR
 
 // Checks every threshold of `out_rule`'s visual payload that holds a formula. A
 // kept threshold takes its stored formula instead.
-fm_status_t check_cfvo_formulas(fm_workbook_t* wb, const KeptFormulas& kept, formulon::cf::CFRule* out_rule) {
+fm_status_t check_cfvo_formulas(fm_workbook_t* wb, const std::string& path, const KeptFormulas& kept,
+                                formulon::cf::CFRule* out_rule) {
   for (const Threshold& t : thresholds_of(kept, out_rule)) {
     if (!formulon::cf::cfvo_holds_formula(*t.value)) {
       continue;
@@ -544,8 +550,12 @@ fm_status_t check_cfvo_formulas(fm_workbook_t* wb, const KeptFormulas& kept, for
       t.value->value = t.kept->value;
       continue;
     }
+    std::string at = cf_rule_member(path, t.member);
+    if (t.index.has_value()) {
+      at = element_path(at, *t.index);
+    }
     std::string stored;
-    if (auto rc = check_stored_formula(wb, t.value->value, t.context, &stored); rc != 0) {
+    if (auto rc = check_stored_formula(wb, t.value->value, "field=" + member_path(at, "value"), &stored); rc != 0) {
       return rc;
     }
     t.value->value = std::move(stored);
@@ -670,8 +680,8 @@ namespace {
 
 // The rule's priority: the caller's when positive, else one past the sheet's
 // highest.
-fm_status_t assign_priority(const fm_cf_rule_t& rule, const formulon::Workbook& workbook, std::size_t sheet_index,
-                            formulon::cf::CFRule* out) {
+fm_status_t assign_priority(const fm_cf_rule_t& rule, const std::string& path, const formulon::Workbook& workbook,
+                            std::size_t sheet_index, formulon::cf::CFRule* out) {
   const formulon::Sheet& sheet = workbook.sheet(sheet_index);
   if (rule.priority > 0) {
     out->priority = rule.priority;
@@ -688,7 +698,7 @@ fm_status_t assign_priority(const fm_cf_rule_t& rule, const formulon::Workbook& 
   // Rules kept outside the model hold priorities of the same space.
   max_priority = std::max(max_priority, formulon::io::retained_cf_priority(workbook, sheet_index));
   if (max_priority == std::numeric_limits<std::int32_t>::max()) {
-    return invalid_argument("priority cannot be auto-assigned past the maximum",
+    return invalid_argument((member_path(path, "priority") + " cannot be auto-assigned past the maximum").c_str(),
                             "max_existing_priority=" + std::to_string(max_priority));
   }
   out->priority = max_priority + 1;
@@ -738,8 +748,9 @@ fm_status_t copy_payloads(const fm_cf_rule_t& rule, formulon::cf::CFRule* out) {
 // its id and priority, which the callers assign. The formulas `kept` names
 // come from its rule unchecked; the others are checked, and the callers store
 // them with `ingest_rule_formulas` once nothing else can refuse.
-fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::vector<formulon::cf::CFCellRange>& sqref,
-                       const KeptFormulas& kept, formulon::cf::CFRule* out_rule) {
+fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::string& path,
+                       const std::vector<formulon::cf::CFCellRange>& sqref, const KeptFormulas& kept,
+                       formulon::cf::CFRule* out_rule) {
   out_rule->type = static_cast<formulon::cf::RuleType>(rule.type);
   out_rule->stop_if_true = rule.stop_if_true != 0;
   if (rule.has_dxf_index != 0) {
@@ -749,7 +760,7 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::v
     // unresolvable `dxfId`, but rejecting it here tells the caller at set
     // time which index was wrong instead of silently losing the format.
     const std::size_t dxf_count = wb->workbook().styles().dxfs.size();
-    if (auto rc = check_index(rule.dxf_index, dxf_count, "dxf_index"); rc != 0) {
+    if (auto rc = check_index(rule.dxf_index, dxf_count, member_path(path, "dxf_index").c_str()); rc != 0) {
       return rc;
     }
     out_rule->dxf_id = rule.dxf_index;
@@ -757,14 +768,16 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::v
   if (kept.formula1) {
     out_rule->formula1 = kept.rule->formula1;
   } else if (rule.formula1 != nullptr) {
-    if (auto rc = check_stored_formula(wb, rule.formula1, "field=formula1", &out_rule->formula1.emplace()); rc != 0) {
+    const std::string context = "field=" + member_path(path, "formula1");
+    if (auto rc = check_stored_formula(wb, rule.formula1, context, &out_rule->formula1.emplace()); rc != 0) {
       return rc;
     }
   }
   if (kept.formula2) {
     out_rule->formula2 = kept.rule->formula2;
   } else if (rule.formula2 != nullptr) {
-    if (auto rc = check_stored_formula(wb, rule.formula2, "field=formula2", &out_rule->formula2.emplace()); rc != 0) {
+    const std::string context = "field=" + member_path(path, "formula2");
+    if (auto rc = check_stored_formula(wb, rule.formula2, context, &out_rule->formula2.emplace()); rc != 0) {
       return rc;
     }
   }
@@ -796,11 +809,11 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::v
   if (auto rc = copy_payloads(rule, out_rule); rc != 0) {
     return rc;
   }
-  if (auto rc = check_cfvo_formulas(wb, kept, out_rule); rc != 0) {
+  if (auto rc = check_cfvo_formulas(wb, path, kept, out_rule); rc != 0) {
     return rc;
   }
   if (const auto missing = formulon::cf::missing_required_part(*out_rule)) {
-    const std::string field(*missing);
+    const std::string field = member_path(path, *missing);
     return invalid_argument((field + " is required by the rule type").c_str(), "field=" + field);
   }
   return 0;
@@ -838,14 +851,14 @@ extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet
   if (auto rc = check_record_size(*rule); rc != 0) {
     return rc;
   }
-  if (auto rc = validate(*rule); rc != 0) {
+  if (auto rc = validate(*rule, "rule"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_payload_colors(*rule); rc != 0) {
+  if (auto rc = check_payload_colors(*rule, "rule"); rc != 0) {
     return rc;
   }
   if (rule->format != nullptr && rule->has_dxf_index != 0) {
-    return invalid_argument("format must not be given with dxf_index");
+    return invalid_argument("rule.format must not be given with rule.dxf_index");
   }
   formulon::DifferentialFormat format;
   std::optional<PreparedNumFmt> format_num_fmt;
@@ -859,10 +872,10 @@ extern "C" fm_status_t fm_sheet_add_cf_rule(fm_workbook_t* wb, std::size_t sheet
   new_block.sqref = sqref_from_c(rule->ranges, rule->range_count);
 
   formulon::cf::CFRule out_rule;
-  if (auto rc = assign_priority(*rule, wb->workbook(), sheet_index, &out_rule); rc != 0) {
+  if (auto rc = assign_priority(*rule, "rule", wb->workbook(), sheet_index, &out_rule); rc != 0) {
     return rc;
   }
-  if (auto rc = build_rule(wb, *rule, new_block.sqref, KeptFormulas{}, &out_rule); rc != 0) {
+  if (auto rc = build_rule(wb, *rule, "rule", new_block.sqref, KeptFormulas{}, &out_rule); rc != 0) {
     return rc;
   }
   if (auto rc = assign_id(*rule, wb->workbook(), sheet_index, &out_rule); rc != 0) {
@@ -905,17 +918,17 @@ bool has_derived_formula(formulon::cf::RuleType type) {
 }
 
 // A SET array must be present when its count is non-zero.
-fm_status_t check_set_array(fm_patch_op_t op, const void* data, std::size_t count, const char* field) {
+fm_status_t check_set_array(fm_patch_op_t op, const void* data, std::size_t count, const char* path) {
   if (op == FM_PATCH_OP_SET && count != 0U && data == nullptr) {
-    return null_field(field);
+    return null_field(path);
   }
   return 0;
 }
 
 // A SET string must be present.
-fm_status_t check_set_string(fm_patch_op_t op, const char* value, const char* field) {
+fm_status_t check_set_string(fm_patch_op_t op, const char* value, const char* path) {
   if (op == FM_PATCH_OP_SET && value == nullptr) {
-    return null_field(field);
+    return null_field(path);
   }
   return 0;
 }
@@ -1287,6 +1300,47 @@ void place_updated_rule(formulon::Sheet& sheet, std::size_t block_index, std::si
                 std::make_move_iterator(pieces.end()));
 }
 
+}  // namespace
+
+namespace formulon::c_api::parts {
+
+std::string cf_rule_member(std::string_view path, std::string_view member) {
+  if (!path.empty()) {
+    return member_path(path, member);
+  }
+  // The members `fm_cf_rule_patch_t` nests; the others are spelled as in the record.
+  static constexpr std::pair<std::string_view, std::string_view> kPatchMembers[] = {
+      {"color_scale_thresholds", "color_scale.thresholds"},
+      {"color_scale_colors", "color_scale.colors"},
+      {"data_bar_min", "data_bar.min"},
+      {"data_bar_max", "data_bar.max"},
+      {"data_bar_fill", "data_bar.fill"},
+      {"data_bar_show_value", "data_bar.show_value"},
+      {"data_bar_gradient", "data_bar.gradient"},
+      {"data_bar_axis_position", "data_bar.axis_position"},
+      {"data_bar_negative_fill", "data_bar.negative_fill"},
+      {"data_bar_border", "data_bar.border"},
+      {"data_bar_negative_border", "data_bar.negative_border"},
+      {"data_bar_axis_color", "data_bar.axis_color"},
+      {"data_bar_direction", "data_bar.direction"},
+      {"icon_set", "icon_set.name"},
+      {"icon_set_thresholds", "icon_set.thresholds"},
+      {"icon_set_show_value", "icon_set.show_value"},
+      {"icon_set_percent", "icon_set.percent"},
+      {"icon_set_floor", "icon_set.floor"},
+      {"icon_set_icons", "icon_set.icons"}};
+  for (const auto& [record, patch] : kPatchMembers) {
+    if (member == record) {
+      return std::string(patch);
+    }
+  }
+  return std::string(member);
+}
+
+}  // namespace formulon::c_api::parts
+
+namespace {
+
 // Applies `patch` to the rule at (block_index, rule_pos) of the sheet.
 fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::size_t block_index, std::size_t rule_pos,
                             const fm_cf_rule_patch_t* patch) {
@@ -1312,16 +1366,16 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   merged.id = nullptr;
   merge_update_patch(*patch, current.type, &merged);
 
-  if (auto rc = validate(merged); rc != 0) {
+  if (auto rc = validate(merged, ""); rc != 0) {
     return rc;
   }
-  if (auto rc = check_payload_colors(merged); rc != 0) {
+  if (auto rc = check_payload_colors(merged, ""); rc != 0) {
     return rc;
   }
   formulon::cf::CFRule updated;
   const std::vector<formulon::cf::CFCellRange> sqref = sqref_from_c(merged.ranges, merged.range_count);
   if (patch->priority_op == FM_PATCH_OP_SET) {
-    if (auto rc = assign_priority(merged, wb->workbook(), sheet_index, &updated); rc != 0) {
+    if (auto rc = assign_priority(merged, "", wb->workbook(), sheet_index, &updated); rc != 0) {
       return rc;
     }
   } else {
@@ -1330,7 +1384,7 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   // A formula the patch does not set is carried over as stored: an update
   // checks only what it writes, as the validation update does.
   const KeptFormulas kept = kept_formulas(*patch, current);
-  if (auto rc = build_rule(wb, merged, sqref, kept, &updated); rc != 0) {
+  if (auto rc = build_rule(wb, merged, "", sqref, kept, &updated); rc != 0) {
     return rc;
   }
   ingest_rule_formulas(wb, merged, kept, &updated);

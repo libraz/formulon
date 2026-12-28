@@ -89,7 +89,7 @@ extern "C" fm_status_t fm_sheet_set_range_xf_index(fm_workbook_t* wb, size_t she
   if (range == nullptr) {
     return null_argument("range");
   }
-  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *range); rc != 0) {
+  if (auto rc = check_sheet_area(wb, sheet_index, SheetUse::kWorksheet, *range, "range"); rc != 0) {
     return rc;
   }
   if (auto rc = check_cell_xf_index(wb, xf_index); rc != 0) {

@@ -37,6 +37,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::find_cache;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
@@ -201,7 +202,7 @@ extern "C" fm_status_t fm_sheet_set_pivot_page_field_order(fm_workbook_t* wb, st
     if (indices[i] == FM_PIVOT_VALUES_FIELD) {
       return invalid_argument("indices must not list the Values field", "i=" + std::to_string(i));
     }
-    if (auto rc = check_index(indices[i], field_count, "indices[i]"); rc != 0) {
+    if (auto rc = check_index(indices[i], field_count, element_path("indices", i).c_str()); rc != 0) {
       return rc;
     }
     if (requested_field[indices[i]]) {
@@ -389,7 +390,8 @@ fm_status_t apply_update_pivot_field(fm_workbook_t* wb, std::size_t sheet_index,
   }
   if (number_format_code.has_value()) {
     std::string id_text;
-    if (auto rc = pivot_num_fmt_id_text(wb->workbook(), number_format_code->c_str(), &id_text); rc != 0) {
+    if (auto rc = pivot_num_fmt_id_text(wb->workbook(), number_format_code->c_str(), "number_format", &id_text);
+        rc != 0) {
       return rc;
     }
     patch.number_format = std::move(id_text);

@@ -176,13 +176,13 @@ TEST(FormulonCApiProtection, SetRejectsOutOfDomainFlagsWithoutChange) {
   fm_sheet_protection_t bad_select = FM_STRUCT_INIT(fm_sheet_protection_t);
   bad_select.allow_select_locked_cells = 3;
   EXPECT_EQ(fm_sheet_set_sheet_protection(wb.handle, 0, &bad_select), kInvalid);
-  EXPECT_STREQ(fm_get_last_error_message(), "allow_select_locked_cells 3 is out of range");
-  EXPECT_STREQ(fm_get_last_error_context(), "allow_select_locked_cells=3 min=0 max=2");
+  EXPECT_STREQ(fm_get_last_error_message(), "in.allow_select_locked_cells 3 is out of range");
+  EXPECT_STREQ(fm_get_last_error_context(), "in.allow_select_locked_cells=3 min=0 max=2");
   fm_sheet_protection_t bad_flag = FM_STRUCT_INIT(fm_sheet_protection_t);
   bad_flag.allow_sort = 2;
   EXPECT_EQ(fm_sheet_set_sheet_protection(wb.handle, 0, &bad_flag), kInvalid);
-  EXPECT_STREQ(fm_get_last_error_message(), "allow_sort 2 is out of range");
-  EXPECT_STREQ(fm_get_last_error_context(), "allow_sort=2 min=0 max=1");
+  EXPECT_STREQ(fm_get_last_error_message(), "in.allow_sort 2 is out of range");
+  EXPECT_STREQ(fm_get_last_error_context(), "in.allow_sort=2 min=0 max=1");
   EXPECT_EQ(IsProtected(wb.handle), 0);
 }
 

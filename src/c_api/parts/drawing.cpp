@@ -57,6 +57,7 @@ using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
@@ -162,28 +163,32 @@ namespace c_api {
 namespace parts {
 
 fm_status_t plan_add_anchor(const Workbook& wb, std::size_t sheet, const fm_drawing_anchor_t& a,
-                            AnchorKind default_kind, bool size_required, AnchorPlan* out) {
-  if (auto rc = check_enum_domain(a.kind, FM_ANCHOR_KIND_DEFAULT, FM_ANCHOR_KIND_ABSOLUTE, "anchor.kind"); rc != 0) {
+                            const std::string& path, AnchorKind default_kind, bool size_required, AnchorPlan* out) {
+  const auto at = [&path](const char* member) { return member_path(path, member); };
+  if (auto rc = check_enum_domain(a.kind, FM_ANCHOR_KIND_DEFAULT, FM_ANCHOR_KIND_ABSOLUTE, at("kind").c_str());
+      rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(a.edit_as, FM_ANCHOR_EDIT_AS_DEFAULT, FM_ANCHOR_EDIT_AS_ABSOLUTE, "anchor.edit_as");
+  if (auto rc =
+          check_enum_domain(a.edit_as, FM_ANCHOR_EDIT_AS_DEFAULT, FM_ANCHOR_EDIT_AS_ABSOLUTE, at("edit_as").c_str());
       rc != 0) {
     return rc;
   }
   AnchorPlan plan;
   plan.kind = anchor_kind_from_c(a.kind, default_kind);
   if (plan.kind == AnchorKind::kAbsolute) {
-    return invalid_argument("anchor.kind must be one-cell or two-cell", "anchor.kind=" + std::to_string(a.kind));
+    return invalid_argument((at("kind") + " must be one-cell or two-cell").c_str(),
+                            "anchor.kind=" + std::to_string(a.kind));
   }
   plan.edit_as = edit_as_from_c(a.edit_as);
   plan.from = AnchorPoint{a.from_row, a.from_col, a.from_row_offset_emu, a.from_col_offset_emu};
   plan.to = AnchorPoint{a.to_row, a.to_col, a.to_row_offset_emu, a.to_col_offset_emu};
   if (!in_emu_range(plan.from.row_off) || !in_emu_range(plan.from.col_off) || !in_emu_range(plan.to.row_off) ||
       !in_emu_range(plan.to.col_off) || !in_emu_range(a.width_emu) || !in_emu_range(a.height_emu)) {
-    return invalid_argument("anchor offset or size is out of range (maximum 2147483647)", "field=anchor");
+    return invalid_argument((path + " offset or size is out of range (maximum 2147483647)").c_str(), "field=anchor");
   }
   if (cell_outside_sheet(plan.from) || cell_outside_sheet(plan.to)) {
-    return invalid_argument("anchor is outside the grid", "field=anchor");
+    return invalid_argument((path + " is outside the grid").c_str(), "field=anchor");
   }
   const Geometry geo(wb, wb.sheet(sheet));
   plan.cx = a.width_emu;
@@ -193,29 +198,29 @@ fm_status_t plan_add_anchor(const Workbook& wb, std::size_t sheet, const fm_draw
       plan.cx = geo.span(false, plan.from, plan.to);
       plan.cy = geo.span(true, plan.from, plan.to);
       if (to_cell_precedes(plan.from, plan.to)) {
-        return invalid_argument("anchor.to_row and anchor.to_col must not precede anchor.from_row and anchor.from_col",
+        return invalid_argument((at("to_row") + " and to_col must not precede from_row and from_col").c_str(),
                                 "field=anchor");
       }
     } else {
       plan.to = plan.from;
       if (!geo.advance(true, plan.to.row, plan.to.row_off, plan.cy) ||
           !geo.advance(false, plan.to.col, plan.to.col_off, plan.cx)) {
-        return invalid_argument("anchor extends past the grid", "field=anchor");
+        return invalid_argument((path + " extends past the grid").c_str(), "field=anchor");
       }
     }
   } else {
     plan.to = AnchorPoint{};
   }
   if (size_required && plan.cx <= 0 && plan.cy <= 0) {
-    return invalid_argument("anchor needs a width or a height", "field=anchor");
+    return invalid_argument((path + " needs a width or a height").c_str(), "field=anchor");
   }
   *out = plan;
   return 0;
 }
 
-fm_status_t check_placement_name(const fm_drawing_placement_spec_t& placement) {
+fm_status_t check_placement_name(const fm_drawing_placement_spec_t& placement, const std::string& path) {
   if (placement.name != nullptr && placement.name[0] == '\0') {
-    return empty_field("placement.name");
+    return empty_field(member_path(path, "name").c_str());
   }
   return 0;
 }
@@ -262,15 +267,15 @@ namespace {
 constexpr double kRotationUnitsPerDegree = 60000.0;
 }  // namespace
 
-fm_status_t rotation_units_from_deg(double degrees, std::int32_t* out) {
+fm_status_t rotation_units_from_deg(double degrees, const std::string& path, std::int32_t* out) {
   const double units = degrees * kRotationUnitsPerDegree;
   if (!std::isfinite(units) || std::fabs(units) >= 2147483648.0) {
-    return invalid_argument("rotation_deg must be finite and fit 60000ths of a degree in an int32",
+    return invalid_argument((path + " must be finite and fit 60000ths of a degree in an int32").c_str(),
                             "rotation_deg=" + formulon::fixed_string(degrees, 6));
   }
   const std::int64_t rounded = std::llround(units);
   if (rounded < std::numeric_limits<std::int32_t>::min() || rounded > std::numeric_limits<std::int32_t>::max()) {
-    return invalid_argument("rotation_deg must be finite and fit 60000ths of a degree in an int32",
+    return invalid_argument((path + " must be finite and fit 60000ths of a degree in an int32").c_str(),
                             "rotation_deg=" + formulon::fixed_string(degrees, 6));
   }
   *out = static_cast<std::int32_t>(rounded);
@@ -514,7 +519,8 @@ extern "C" fm_status_t fm_sheet_update_picture(fm_workbook_t* wb, size_t sheet_i
     }
     if (picture->rotation_deg_op == FM_PATCH_OP_SET) {
       std::int32_t units = 0;
-      if (auto rc = formulon::c_api::parts::rotation_units_from_deg(picture->rotation_deg, &units); rc != 0) {
+      if (auto rc = formulon::c_api::parts::rotation_units_from_deg(picture->rotation_deg, "rotation_deg", &units);
+          rc != 0) {
         return rc;
       }
       picture_model.rotation = units;
@@ -637,7 +643,7 @@ extern "C" fm_status_t fm_sheet_set_cell_picture(fm_workbook_t* wb, size_t sheet
     }
     // A length past the address space is over the engine's ceiling whatever the platform's `size_t` holds.
     if (picture->len > std::numeric_limits<std::size_t>::max()) {
-      return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit, "picture->len is too large");
+      return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit, "picture.len is too large");
     }
     if (auto rc = check_utf8({picture->alt_text}); rc != 0) {
       return rc;
@@ -668,15 +674,15 @@ extern "C" fm_status_t fm_sheet_add_picture(fm_workbook_t* wb, size_t sheet_inde
   if (auto rc = check_utf8({opts->name, opts->description}); rc != 0) {
     return rc;
   }
-  if (auto rc = check_placement_name(*opts); rc != 0) {
+  if (auto rc = check_placement_name(*opts, "opts"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(opts->hidden, "hidden"); rc != 0) {
+  if (auto rc = check_tristate(opts->hidden, "opts.hidden"); rc != 0) {
     return rc;
   }
   AnchorPlan plan;
-  if (auto rc =
-          plan_add_anchor(wb->workbook(), sheet_index, opts->anchor, formulon::AnchorKind::kOneCell, false, &plan);
+  if (auto rc = plan_add_anchor(wb->workbook(), sheet_index, opts->anchor, "opts.anchor",
+                                formulon::AnchorKind::kOneCell, false, &plan);
       rc != 0) {
     return rc;
   }

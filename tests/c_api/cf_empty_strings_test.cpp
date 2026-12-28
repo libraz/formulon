@@ -252,7 +252,7 @@ TEST(CfEmptyStrings, TextEmptyIsKeptAndAbsentIsRefused) {
   // A text rule requires its text, so an absent one is refused rather than stored.
   rule.text = nullptr;
   EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &id), FM_STATUS_INVALID_ARGUMENT);
-  EXPECT_STREQ(fm_get_last_error_message(), "text is required by the rule type");
+  EXPECT_STREQ(fm_get_last_error_message(), "rule.text is required by the rule type");
 }
 
 TEST(CfEmptyStrings, TextUpdateToEmptyIsKept) {

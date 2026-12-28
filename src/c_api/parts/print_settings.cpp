@@ -577,8 +577,7 @@ fm_status_t check_header_footer_fragment(std::string_view fragment, const std::s
   for (const pugi::xml_node child : root.children()) {
     for (std::size_t i = 0; i < std::size(kHeaderFooterSections); ++i) {
       if (child.type() == pugi::node_element && kHeaderFooterSections[i] == child.name()) {
-        if (auto rc = check_section_length(section_text(child), held_section_text(held_root, i),
-                                           "xml " + std::string(child.name()), child.name());
+        if (auto rc = check_section_length(section_text(child), held_section_text(held_root, i), "xml", child.name());
             rc != 0) {
           return rc;
         }

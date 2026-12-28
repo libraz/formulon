@@ -2458,7 +2458,7 @@ TEST(FormulonCApiPrintSettings, HeaderFooterXmlSectionIsAtMost255Units) {
   for (const auto& [body, units] : refused_bodies) {
     const std::string refused = xml("<oddHeader>&amp;CTitle</oddHeader>" + body);
     EXPECT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0, refused.c_str()), kInvalidArgument) << body;
-    EXPECT_STREQ(fm_get_last_error_message(), "xml oddFooter must be at most 255 UTF-16 units");
+    EXPECT_STREQ(fm_get_last_error_message(), "xml must be at most 255 UTF-16 units");
     EXPECT_EQ(std::string(fm_get_last_error_context()), "oddFooter_units=" + std::to_string(units));
     EXPECT_EQ(Fragment(fm_sheet_get_header_footer_xml, wb.handle), held) << body;
   }
