@@ -330,7 +330,7 @@ TEST(CFEvaluator, AboveAveragePreparedPopulationMatchesSingleCellPathAtStdDevThr
       const bool prepared = match_rule(above, Value::number(value), prepared_ctx);
       EXPECT_EQ(prepared, single) << "above value=" << value << " equal_average=" << equal_average;
       if (value == 5.0) {
-        EXPECT_EQ(prepared, equal_average);
+        EXPECT_TRUE(prepared);
       }
     }
 
@@ -343,7 +343,7 @@ TEST(CFEvaluator, AboveAveragePreparedPopulationMatchesSingleCellPathAtStdDevThr
       const bool prepared = match_rule(below, Value::number(value), prepared_ctx);
       EXPECT_EQ(prepared, single) << "below value=" << value << " equal_average=" << equal_average;
       if (value == 1.0) {
-        EXPECT_EQ(prepared, equal_average);
+        EXPECT_TRUE(prepared);
       }
     }
   }
@@ -369,6 +369,37 @@ TEST(CFEvaluator, AboveAverageStdDevMeasuresThePopulationDeviation) {
   const std::vector<double> low{1, 2, 2.45, 4, 5, 6, 7, 8, 9, 10};
   EXPECT_TRUE(matches(low, false, 2.45));
   EXPECT_FALSE(matches(low, false, 4.0));
+}
+
+TEST(CFEvaluator, AboveAverageStdDevAdmitsAValueOnItsThreshold) {
+  // Excel fills 2 one deviation above and 0 one deviation below the mean of 0,0,0,0,2,2,2,2, with or without
+  // equalAverage, and every cell of ten equal values, where the deviation is zero.
+  const auto filled = [](const std::vector<double>& values, bool above, bool equal_average) {
+    CFEvalHarness harness;
+    for (std::uint32_t row = 0; row < values.size(); ++row) {
+      harness.sheet.set_cell_value(row, 0, Value::number(values[row]));
+    }
+    const std::vector<CFCellRange> sqref{MakeRange(0, 0, static_cast<std::uint32_t>(values.size()) - 1U, 0)};
+    CFRule rule = MakeRule(RuleType::AboveAverage);
+    rule.above_average = above;
+    rule.equal_average = equal_average;
+    rule.std_dev = 1.0;
+    const CFEvalContext ctx = SqrefContext(harness, sqref);
+    std::vector<bool> out;
+    for (double value : values) {
+      out.push_back(match_rule(rule, Value::number(value), ctx));
+    }
+    return out;
+  };
+  const std::vector<double> split{0, 0, 0, 0, 2, 2, 2, 2};
+  const std::vector<bool> upper{false, false, false, false, true, true, true, true};
+  const std::vector<bool> lower{true, true, true, true, false, false, false, false};
+  EXPECT_EQ(filled(split, true, false), upper);
+  EXPECT_EQ(filled(split, false, false), lower);
+  EXPECT_EQ(filled(split, true, true), upper);
+  const std::vector<double> equal(10, 1.0);
+  EXPECT_EQ(filled(equal, true, false), std::vector<bool>(10, true));
+  EXPECT_EQ(filled(equal, false, false), std::vector<bool>(10, true));
 }
 
 TEST(CFEvaluator, PopulationStatisticsUseSortedOrderAndHandleEmptyAndSingleton) {

@@ -343,16 +343,19 @@ bool match_above_average(const CFRule& rule, const Value& cell_value, const CFEv
     return false;
   }
   double threshold = pop->mean;
+  bool inclusive = rule.equal_average;
   if (rule.std_dev.has_value() && *rule.std_dev > 0.0) {
     const double offset = *rule.std_dev * pop->stddev;
     threshold = rule.above_average ? pop->mean + offset : pop->mean - offset;
+    // A deviation rule admits a value on its threshold, whatever equalAverage says.
+    inclusive = true;
   }
 
   const double cell = cell_value.as_number();
   if (rule.above_average) {
-    return rule.equal_average ? cell >= threshold : cell > threshold;
+    return inclusive ? cell >= threshold : cell > threshold;
   }
-  return rule.equal_average ? cell <= threshold : cell < threshold;
+  return inclusive ? cell <= threshold : cell < threshold;
 }
 
 // Resolves the rank index `n` for Top10 — the cell-count to highlight

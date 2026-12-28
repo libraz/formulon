@@ -786,12 +786,15 @@ TEST(CFEvaluator, EvaluateCfForRangeCachedAboveAverageMatchesSingleCellEvaluatio
   const auto ranged = evaluate_cf_for_range(harness.sheet, MakeRange(0U, 0U, 1U, 0U), host);
   ASSERT_TRUE(static_cast<bool>(ranged));
   ASSERT_EQ(ranged.value().size(), 2U);
+  // A deviation rule admits a value on its threshold, so the strict and inclusive rules both match.
   EXPECT_EQ(ranged.value()[0].cell, At(0U, 0U));
-  ASSERT_EQ(ranged.value()[0].matches.size(), 1U);
-  EXPECT_EQ(ranged.value()[0].matches[0].rule_id, "below-inclusive");
+  ASSERT_EQ(ranged.value()[0].matches.size(), 2U);
+  EXPECT_EQ(ranged.value()[0].matches[0].rule_id, "below-strict");
+  EXPECT_EQ(ranged.value()[0].matches[1].rule_id, "below-inclusive");
   EXPECT_EQ(ranged.value()[1].cell, At(1U, 0U));
-  ASSERT_EQ(ranged.value()[1].matches.size(), 1U);
-  EXPECT_EQ(ranged.value()[1].matches[0].rule_id, "above-inclusive");
+  ASSERT_EQ(ranged.value()[1].matches.size(), 2U);
+  EXPECT_EQ(ranged.value()[1].matches[0].rule_id, "above-strict");
+  EXPECT_EQ(ranged.value()[1].matches[1].rule_id, "above-inclusive");
 
   for (std::uint32_t row = 0U; row < 2U; ++row) {
     const std::vector<CFMatch> single = evaluate_cf_at(harness.sheet, At(row, 0U), host);
