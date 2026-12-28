@@ -1589,7 +1589,8 @@ PivotCells layout_e4(Aggregation aggregation, PivotCache& cache_out) {
   EXPECT_TRUE(static_cast<bool>(result_or));
   auto cells_or = layout(table, result_or.value());
   EXPECT_TRUE(static_cast<bool>(cells_or));
-  return std::move(cells_or).value();
+  // Moved, not copied: the cells' text views point into the layout's own text storage.
+  return std::move(cells_or.value());
 }
 
 /// No rendered cell in the row labelled `label` is a number (a blank total renders blank or not at all).
