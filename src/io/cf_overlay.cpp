@@ -217,32 +217,43 @@ bool PatchX14BarThresholds(pugi::xml_node captured, const cf::DataBarSpec& bar, 
   return changed;
 }
 
-/// True when `a` and `b` name the same icon for every level.
-bool SameCustomIcons(const std::vector<cf::CfIcon>& a, const std::vector<cf::CfIcon>& b) {
-  if (a.size() != b.size()) {
+/// True when `a` and `b` state the same icon set: name, flags, thresholds and custom icons.
+bool SameX14IconSet(const cf::IconSetSpec& a, const cf::IconSetSpec& b) {
+  if (a.name != b.name || a.reverse != b.reverse || a.show_value != b.show_value || a.percent != b.percent ||
+      !SameCfvo(a.floor, b.floor) || a.thresholds.size() != b.thresholds.size() ||
+      a.custom_icons.size() != b.custom_icons.size()) {
     return false;
   }
-  for (std::size_t i = 0; i < a.size(); ++i) {
-    if (a[i].icon_set != b[i].icon_set || a[i].icon_id != b[i].icon_id) {
+  for (std::size_t i = 0; i < a.thresholds.size(); ++i) {
+    if (!SameCfvo(a.thresholds[i], b.thresholds[i])) {
+      return false;
+    }
+  }
+  for (std::size_t i = 0; i < a.custom_icons.size(); ++i) {
+    if (a.custom_icons[i].icon_set != b.custom_icons[i].icon_set ||
+        a.custom_icons[i].icon_id != b.custom_icons[i].icon_id) {
       return false;
     }
   }
   return true;
 }
 
-/// Brings a captured `<x14:iconSet>` in line with the model's custom icons:
-/// rebuilt from the model when it has any, stripped of its `custom` flag and
-/// `<x14:cfIcon>` children when it has none. Returns whether anything changed.
+/// Brings a captured `<x14:iconSet>` in line with the model: rebuilt from the
+/// model when any setting, threshold or custom icon differs; with no custom
+/// icons left and nothing else changed, only its `custom` flag and
+/// `<x14:cfIcon>` children go. Returns whether anything changed.
 bool PatchX14IconSet(pugi::xml_node x14_rule, const cf::IconSetSpec& spec, ExcelHost host,
                      const parser::ExternalBookIndexer* indexer) {
   pugi::xml_node captured = x14_rule.child("x14:iconSet");
   if (!captured) {
     return false;
   }
-  if (SameCustomIcons(read_x14_icon_set_icons(captured), spec.custom_icons)) {
+  cf::IconSetSpec kept = read_x14_icon_set(captured);
+  if (SameX14IconSet(kept, spec)) {
     return false;
   }
-  if (spec.custom_icons.empty()) {
+  kept.custom_icons.clear();
+  if (spec.custom_icons.empty() && SameX14IconSet(kept, spec)) {
     captured.remove_attribute("custom");
     RemoveMatchingChildren(captured, "x14:cfIcon", [](const pugi::xml_node&) { return true; });
     return true;

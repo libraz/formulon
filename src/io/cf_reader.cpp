@@ -575,18 +575,7 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
     if (!iset || !x14_cf_rule_model_can_hold(rule)) {
       return std::optional<cf::CFRule>();
     }
-    cf::IconSetSpec spec;
-    spec.name = ParseIconSetName(attr_str(iset, "iconSet"));
-    spec.reverse = read_xsd_bool(iset, "reverse", spec.reverse);
-    spec.show_value = read_xsd_bool(iset, "showValue", spec.show_value);
-    spec.percent = read_xsd_bool(iset, "percent", spec.percent);
-    bool floor_read = false;
-    for (pugi::xml_node cfvo : iset.children("x14:cfvo")) {
-      (floor_read ? spec.thresholds.emplace_back() : spec.floor) = ReadX14Cfvo(cfvo);
-      floor_read = true;
-    }
-    spec.custom_icons = ReadX14CfIcons(iset);
-    out.icon_set = std::move(spec);
+    out.icon_set = read_x14_icon_set(iset);
     return std::optional<cf::CFRule>(std::move(out));
   }
   std::size_t formula_idx = 0;
@@ -691,7 +680,7 @@ Expected<std::vector<cf::ConditionalFormat>, Error> read_conditional_formats(con
               cf::settle_data_bar_lengths(*parsed.data_bar, legacy_min, legacy_max);
             }
           } else if (parsed.type == cf::RuleType::IconSet && parsed.icon_set.has_value()) {
-            parsed.icon_set->custom_icons = read_x14_icon_set_icons(it->second.child("x14:iconSet"));
+            parsed.icon_set->custom_icons = ReadX14CfIcons(it->second.child("x14:iconSet"));
           }
         }
       }
@@ -821,8 +810,19 @@ cf::CfValueObject read_x14_cfvo(const pugi::xml_node& x14_cfvo) {
   return ReadX14Cfvo(x14_cfvo);
 }
 
-std::vector<cf::CfIcon> read_x14_icon_set_icons(const pugi::xml_node& x14_icon_set) {
-  return ReadX14CfIcons(x14_icon_set);
+cf::IconSetSpec read_x14_icon_set(const pugi::xml_node& x14_icon_set) {
+  cf::IconSetSpec spec;
+  spec.name = ParseIconSetName(attr_str(x14_icon_set, "iconSet"));
+  spec.reverse = read_xsd_bool(x14_icon_set, "reverse", spec.reverse);
+  spec.show_value = read_xsd_bool(x14_icon_set, "showValue", spec.show_value);
+  spec.percent = read_xsd_bool(x14_icon_set, "percent", spec.percent);
+  bool floor_read = false;
+  for (pugi::xml_node cfvo : x14_icon_set.children("x14:cfvo")) {
+    (floor_read ? spec.thresholds.emplace_back() : spec.floor) = ReadX14Cfvo(cfvo);
+    floor_read = true;
+  }
+  spec.custom_icons = ReadX14CfIcons(x14_icon_set);
+  return spec;
 }
 
 void normalize_cf_dxf_ids(std::vector<cf::ConditionalFormat>& formats, std::size_t dxf_count) {

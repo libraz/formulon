@@ -153,6 +153,54 @@ TEST(CfOverlay, AChangedDataBarThresholdIsRewrittenInTheCapturedBar) {
   EXPECT_TRUE(Contains(kept, "<x14:cfvo type=\"autoMin\"/><x14:cfvo type=\"autoMax\"/>")) << kept;
 }
 
+/// One linked custom icon set over 3Arrows (id A): percent 0 / 33 / 67, flag icons.
+std::string IconSetOverlay() {
+  return "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" "
+         "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">"
+         "<x14:conditionalFormattings>"
+         "<x14:conditionalFormatting xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\">"
+         "<x14:cfRule type=\"iconSet\" priority=\"1\" id=\"" +
+         std::string(kIdA) +
+         "\"><x14:iconSet iconSet=\"3Arrows\" custom=\"1\">"
+         "<x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type=\"percent\"><xm:f>33</xm:f></x14:cfvo>"
+         "<x14:cfvo type=\"percent\"><xm:f>67</xm:f></x14:cfvo><x14:cfIcon iconSet=\"3Flags\" iconId=\"0\"/>"
+         "<x14:cfIcon iconSet=\"3Flags\" iconId=\"1\"/><x14:cfIcon iconSet=\"3Flags\" iconId=\"2\"/>"
+         "</x14:iconSet></x14:cfRule><xm:sqref>A1:A10</xm:sqref></x14:conditionalFormatting>"
+         "</x14:conditionalFormattings></ext></extLst>";
+}
+
+/// The model the reader builds from `IconSetOverlay()` and its legacy rule.
+std::vector<cf::ConditionalFormat> IconSetModel() {
+  cf::ConditionalFormat block{};
+  block.sqref.push_back({{0, 0}, {9, 0}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::IconSet;
+  rule.id = kIdA;
+  rule.priority = 1;
+  cf::IconSetSpec spec;
+  spec.name = cf::IconSetName::Three_Arrows;
+  spec.floor = cf::CfValueObject{cf::CfvoType::Percent, "0", true};
+  spec.thresholds = {cf::CfValueObject{cf::CfvoType::Percent, "33", true},
+                     cf::CfValueObject{cf::CfvoType::Percent, "67", true}};
+  spec.custom_icons = {{"3Flags", 0}, {"3Flags", 1}, {"3Flags", 2}};
+  rule.icon_set = std::move(spec);
+  block.rules.push_back(std::move(rule));
+  return {std::move(block)};
+}
+
+TEST(CfOverlay, AChangedIconSetThresholdIsRewrittenInTheCapturedSet) {
+  const std::string overlay = IconSetOverlay();
+  std::vector<cf::ConditionalFormat> model = IconSetModel();
+  EXPECT_EQ(merge_x14_cf_entries(overlay, model, default_excel_profile().host), overlay);
+  model[0].rules[0].icon_set->thresholds[0].value = "40";
+  model[0].rules[0].icon_set->reverse = true;
+  const std::string out = merge_x14_cf_entries(overlay, model, default_excel_profile().host);
+  EXPECT_TRUE(Contains(out, "<xm:f>40</xm:f>")) << out;
+  EXPECT_FALSE(Contains(out, "<xm:f>33</xm:f>")) << out;
+  EXPECT_TRUE(Contains(out, "reverse=\"1\"")) << out;
+  EXPECT_TRUE(Contains(out, "<x14:cfIcon iconSet=\"3Flags\" iconId=\"2\"/>")) << out;
+}
+
 TEST(CfOverlay, DeeplyClaimedRuleDoesNotRecurseOrDuplicate) {
   const std::string overlay =
       "<extLst><ext xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">" +
