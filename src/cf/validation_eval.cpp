@@ -394,11 +394,10 @@ Expected<ValidationOutcome, Error> validate_value(const Workbook& wb, const Shee
     }
     const eval::FunctionRegistry* registry = deps.registry != nullptr ? deps.registry : &eval::default_registry();
     Evaluator ev(wb, sheet, anchor_of(dv), CellAddress{row, col}, registry);
-    // A custom formula or list source reads the entry at the target cell; a bound reads the stored value there.
+    // Every formula of the rule reads the entry at the target cell, and a formula cell reading the target is
+    // recalculated with it.
     const eval::CellValueOverlay overlay(sheet, row, col, &proposed);
-    if (dv.type == kTypeCustom || dv.type == kTypeList) {
-      ev.eval_ctx = ev.eval_ctx.with_cell_value_overlay(&overlay);
-    }
+    ev.eval_ctx = ev.eval_ctx.with_cell_value_overlay(&overlay);
     // With ignore blank on, a rule other than a list that reads an empty cell skips its comparison; the entry must
     // still be of the rule's type.
     const bool two_bounds = dv.type != kTypeCustom && (dv.op == kOpBetween || dv.op == kOpNotBetween);
