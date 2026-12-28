@@ -133,20 +133,20 @@ TEST(ParserRecoverySync, UnbalancedExternalTableBracketInCallArgumentReportsOnce
 }
 
 TEST(ParserRecoverySync, EmptyQuotedSheetSpanEndIsReportedAtTheQualifier) {
-  // The range covers the quoted qualifier in UTF-16 units; the offending token is the sheet text inside the quotes.
+  // The range covers the quoted qualifier in UTF-16 units, and the offending token is that qualifier's source text.
   struct Row {
     const char* src;
     std::uint32_t end;
     const char* token;
   };
   const Row rows[] = {
-      {"='Data:'!A1", 8U, "Data:"},
-      {"=':Data'!A1", 8U, ":Data"},
+      {"='Data:'!A1", 8U, "'Data:'"},
+      {"=':Data'!A1", 8U, "':Data'"},
       {"='\xF0\x9F\x98\x80"
        "Data:'!A1",
        10U,
-       "\xF0\x9F\x98\x80"
-       "Data:"},
+       "'\xF0\x9F\x98\x80"
+       "Data:'"},
   };
   for (const Row& row : rows) {
     Arena a;

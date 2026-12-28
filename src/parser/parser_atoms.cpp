@@ -584,7 +584,7 @@ AstNode* Parser::parse_ident_or_call_or_full_col(SyncContext ctx) {
     if (HasWorkbookExtension(sheet) && defined_name_at(1)) {
       return or_resync(parse_external_ref_tail({}, sheet, {}, {}, sheet_range), ctx, sheet_range);
     }
-    return or_resync(parse_sheet_qualified_ref(sheet, /*quoted=*/false, sheet_range), ctx, sheet_range);
+    return or_resync(parse_sheet_qualified_ref(sheet, /*quoted=*/false, sheet_range, sheet), ctx, sheet_range);
   }
 
   // 3-D reference `Sheet2:Sheet3!A1`: an Ident followed by `:` then a bare

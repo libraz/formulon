@@ -271,7 +271,7 @@ AstNode* Parser::parse_quoted_qualifier_ref(SyncContext ctx) {
     return finish(n);
   }
   advance();
-  return finish(parse_sheet_qualified_ref(text, /*quoted=*/true, tok.range));
+  return finish(parse_sheet_qualified_ref(text, /*quoted=*/true, tok.range, tok.lexeme));
 }
 
 // `Book.xlsx!Table[...]` / `[1]!Table[...]`: a table of another workbook. The
@@ -367,7 +367,8 @@ AstNode* Parser::parse_external_ref_tail(std::string_view path, std::string_view
   return node;
 }
 
-AstNode* Parser::parse_sheet_qualified_ref(std::string_view sheet, bool quoted, TextRange sheet_range) {
+AstNode* Parser::parse_sheet_qualified_ref(std::string_view sheet, bool quoted, TextRange sheet_range,
+                                           std::string_view sheet_lexeme) {
   // Expect Bang next. (For SheetName tokens we have not yet consumed Bang;
   // for unquoted Ident the caller has consumed only the Ident.)
   if (peek_kind() != TokenKind::Bang) {
@@ -389,7 +390,7 @@ AstNode* Parser::parse_sheet_qualified_ref(std::string_view sheet, bool quoted, 
     const std::string_view sheet_begin = sheet.substr(0, colon);
     const std::string_view sheet_end = sheet.substr(colon + 1);
     if (sheet_begin.empty() || sheet_end.empty()) {
-      record_error_with_token(ParseErrorCode::InvalidReference, sheet_range, sheet);
+      record_error_with_token(ParseErrorCode::InvalidReference, sheet_range, sheet_lexeme);
       return nullptr;
     }
     Reference first;

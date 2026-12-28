@@ -237,7 +237,9 @@ class Parser {
   // unclosed list is reported against `open_range` / `open_lexeme`. Returns
   // false when an argument parses to null.
   bool parse_call_args(std::vector<const AstNode*>* args, TextRange open_range, std::string_view open_lexeme);
-  AstNode* parse_sheet_qualified_ref(std::string_view sheet, bool quoted, TextRange sheet_range);
+  // `sheet` is the qualifier's name; `sheet_range` / `sheet_lexeme` are its source extent, quotes included.
+  AstNode* parse_sheet_qualified_ref(std::string_view sheet, bool quoted, TextRange sheet_range,
+                                     std::string_view sheet_lexeme);
   // Parses the tail of a 3-D reference `<sheet1>:<sheet2>!<cellref>`. The
   // caller has identified `sheet1` (its name and source range) and verified
   // that the current token is `Colon` followed by an `Ident` / `Bool` and
