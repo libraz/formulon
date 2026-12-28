@@ -110,6 +110,10 @@ void RecalcEngine::LockedMutator::register_formula(CellNodeId cell, const parser
   engine_.register_formula_locked(cell, ast, workbook);
 }
 
+void RecalcEngine::LockedMutator::note_array_block(CellNodeId anchor) const {
+  engine_.potential_spill_producers_.update(anchor, SpillPotential::kMaySpill);
+}
+
 void RecalcEngine::LockedMutator::unregister_formula(CellNodeId cell) const {
   engine_.unregister_formula_locked(cell);
 }
@@ -821,7 +825,10 @@ void RecalcEngine::register_formula_locked(CellNodeId cell, const parser::AstNod
   if (deps.reads_this_row) {
     this_row_readers_.insert(cell);
   }
-  potential_spill_producers_.update(cell, spill_potential(ast));
+  // A legacy array block fills its cells whatever the shape of its formula.
+  const Cell* const stored = workbook.sheet(cell.sheet_id).cell_at(cell.row, cell.col);
+  const bool fills_block = stored != nullptr && stored->array_block_rows != 0U;
+  potential_spill_producers_.update(cell, fills_block ? SpillPotential::kMaySpill : spill_potential(ast));
   note_closure_candidate_locked(cell);
   graph_.end_revision_batch();
 }

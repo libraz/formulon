@@ -360,6 +360,13 @@ void Workbook::note_sheet_awaiting_dynamic_array_marks(std::size_t sheet_index) 
 void Workbook::apply_loaded_dynamic_array_marks(std::size_t sheet_index,
                                                 const std::unordered_set<std::uint64_t>& marked) {
   io::apply_loaded_dynamic_array_marks(sheets_[sheet_index], marked);
+  {
+    std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+    const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+    for (const MergeRange& block : sheets_[sheet_index].array_blocks()) {
+      mutator.note_array_block(make_node(sheet_index, block.first_row, block.first_col));
+    }
+  }
   if (sheet_index < sheets_awaiting_dynamic_array_marks_.size()) {
     sheets_awaiting_dynamic_array_marks_[sheet_index] = false;
   }

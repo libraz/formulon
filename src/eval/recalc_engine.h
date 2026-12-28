@@ -251,6 +251,8 @@ class RecalcEngine {
 
     void register_formula(CellNodeId cell, const parser::AstNode& ast, const Workbook& workbook) const;
     void unregister_formula(CellNodeId cell) const;
+    /// Tells the engine that the registered formula at `anchor` became the anchor of a legacy array block.
+    void note_array_block(CellNodeId anchor) const;
     /// Drops the outgoing edges of `cell`; `registered_formula_removed` advances the graph revision.
     /// `text` says whether the cell keeps formula text. `sheet` is the cell's sheet before the write that replaces
     /// the formula.

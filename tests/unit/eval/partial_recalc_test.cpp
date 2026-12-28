@@ -1214,5 +1214,22 @@ TEST(PartialRecalc, DynamicReadCleanProducerFollowsCompactRangeAncestor) {
   }
 }
 
+// A legacy array block fills its cells whatever its formula's shape, so a cell of it finds its anchor.
+TEST(PartialRecalc, ArrayBlockCellPullsAScalarLookingAnchor) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(5.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 0U, 0U, 3U, 1U, "=D1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 2U, "=A3")));
+
+  ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(0U, 2U))));
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 2U).as_number(), 5.0);
+
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 3U, Value::number(9.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(default_registry(), SingleCell(2U, 0U))));
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(2U, 0U).as_number(), 9.0);
+}
+
 }  // namespace
 }  // namespace formulon::eval
