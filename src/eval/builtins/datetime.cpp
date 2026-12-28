@@ -630,14 +630,11 @@ bool past_yearfrac_end_1904(const CoercedDateArg& arg, bool date1904) noexcept {
 /// fraction of a year between two dates under one of five day-count
 /// conventions. Invalid basis codes yield `#NUM!`.
 Value Yearfrac_(const Value* args, std::uint32_t arity, Arena& /*arena*/, bool date1904) {
-  // The basis is coerced before a date's range is judged, the end date after the start's:
-  // `YEARFRAC(-1,1,"x")` is `#VALUE!` and `YEARFRAC(-1,"x")` is `#NUM!`.
-  ASSIGN_OR_RETURN_WITH(auto start, coerce_date_arg(args[0], date1904), Value::error);
+  // The basis is coerced first, then each date is coerced and its range judged in turn:
+  // `YEARFRAC("x",1,1/0)` is `#DIV/0!` and `YEARFRAC(-1,"x")` is `#NUM!`.
   ASSIGN_OR_RETURN_WITH(const int basis, read_optional_truncated_int_arg(args, arity, 2, 0, /*snap=*/false),
                         Value::error);
-  if (!date_arg_in_range(start, date1904)) {
-    return Value::error(ErrorCode::Num);
-  }
+  ASSIGN_OR_RETURN_WITH(auto start, coerce_bounded_date_arg(args[0], date1904), Value::error);
   ASSIGN_OR_RETURN_WITH(auto end, coerce_bounded_date_arg(args[1], date1904), Value::error);
   if (past_yearfrac_end_1904(start, date1904) || past_yearfrac_end_1904(end, date1904)) {
     return Value::error(ErrorCode::Num);

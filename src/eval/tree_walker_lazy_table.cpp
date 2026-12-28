@@ -194,8 +194,6 @@ constexpr LazyEntry kLazyDispatch[] = {
     {"COVARIANCE.S", &eval_covariance_s_lazy, LazyResultShape::kReduce, 2U, 2U},
     // Calendar family: date1904-sensitive functions share one lazy impl
     // (`eval_datetime_lazy`) so the workbook epoch reaches the calendar math.
-    // WEEKNUM is served by `eval_weeknum_lazy` and is registered separately
-    // below.
     {"DATE", &eval_datetime_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     {"DATEDIF", &eval_datetime_lazy, LazyResultShape::kBroadcast, 3U, 3U},
     {"DATESTRING", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 1U},
@@ -491,7 +489,7 @@ constexpr LazyEntry kLazyDispatch[] = {
     reads_grid({"VSTACK", &eval_vstack_lazy, LazyResultShape::kArray, 1U, kLazyVariadic}, ParamSet::kAll,
                GridArg::kReshape),
     {"WEEKDAY", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 2U},
-    paired(analysis_toolpak({"WEEKNUM", &eval_weeknum_lazy, LazyResultShape::kBroadcast, 1U, 2U}), ParamSet::kAll),
+    paired(analysis_toolpak({"WEEKNUM", &eval_datetime_lazy, LazyResultShape::kBroadcast, 1U, 2U}), ParamSet::kAll),
     paired(value_lifting({"WORKDAY", &eval_workday_lazy, LazyResultShape::kScalar, 2U, 3U}, ParamSet::kFirstAndSecond),
            ParamSet::kFirstAndSecond),
     paired(value_lifting({"WORKDAY.INTL", &eval_workday_intl_lazy, LazyResultShape::kScalar, 2U, 4U},

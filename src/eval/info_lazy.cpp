@@ -827,34 +827,6 @@ Value eval_lenb_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   return eval_lifted_text_lazy<&lenb_of>(call, arena, registry, ctx);
 }
 
-Value eval_weeknum_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                        const EvalContext& ctx) {
-  const std::uint32_t arity = call.as_call_arity();
-  if (arity < 1U || arity > 2U) {
-    return Value::error(ErrorCode::Value);
-  }
-  // The first argument error, a rejected boolean or omitted serial among them, is the result.
-  std::vector<Value> args;
-  std::optional<ErrorOriginSnapshot> error_arg_origin;
-  eval_scalar_call_args(call, 1U, 2U, 0U, arena, registry, ctx, args, error_arg_origin);
-  if (const Value* err = reported_error_arg(args.data(), static_cast<std::uint32_t>(args.size()), false);
-      err != nullptr) {
-    restore_error_origin(*error_arg_origin);
-    return *err;
-  }
-  // WEEKNUM is date1904-sensitive and no longer in the eager registry; reach
-  // its shared calendar impl through `find_date_entry` and thread the
-  // workbook epoch. An unsupported return_type is #NUM! there, as Windows
-  // Excel 365 reports it (Mac Excel falls back to type 1).
-  const DateEntry* entry = find_date_entry("WEEKNUM");
-  if (entry == nullptr) {
-    return Value::error(ErrorCode::Name);
-  }
-  const bool date1904 = ctx.date1904();
-  return lift_over_array_args(args.data(), static_cast<std::uint32_t>(args.size()), arena,
-                              [&](const Value* a, std::uint32_t n) { return entry->impl(a, n, arena, date1904); });
-}
-
 namespace {
 
 // Windows ja-JP writes a format's `\` as a literal ¥ rather than an escape

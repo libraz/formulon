@@ -779,7 +779,9 @@ TEST(DateTimeErrorOrder, CoercionAgainstTheDateRange) {
       {"=DAYS360(-1,\"x\")", ErrorCode::Value},    {"=DAYS360(-1,1,\"x\")", ErrorCode::Value},
       {"=WEEKNUM(-1,\"x\")", ErrorCode::Num},      {"=WEEKDAY(-1,\"x\")", ErrorCode::Value},
       {"=DAYS(-1,\"x\")", ErrorCode::Num},         {"=EDATE(-1,\"x\")", ErrorCode::Num},
-      {"=EOMONTH(-1,\"x\")", ErrorCode::Num},
+      {"=EOMONTH(-1,\"x\")", ErrorCode::Num},      {"=YEARFRAC(1,-1,\"x\")", ErrorCode::Value},
+      {"=YEARFRAC(\"x\",1,1/0)", ErrorCode::Div0}, {"=YEARFRAC(1,\"x\",1/0)", ErrorCode::Div0},
+      {"=WEEKNUM(-1,1/0)", ErrorCode::Num},        {"=DAYS360(-1,1/0)", ErrorCode::Div0},
   };
   for (const auto& [src, want] : cases) {
     const Value v = EvalSource(src);
