@@ -1143,6 +1143,14 @@ TEST(NumberFormatFraction, ZeroNumeratorSign) {
   // An empty integer group leaves no separator ahead of a zero numerator.
   EXPECT_EQ(Render(-1E-9, "# 0/8"), "-0/8");
   EXPECT_EQ(Render(-1E-9, "# 0/0"), "-0/1");
+  EXPECT_EQ(Render(-1E-9, "# 00/00"), "-00/01");
+  EXPECT_EQ(Render(0.0, "# 0/8"), "0/8");
+  EXPECT_EQ(Render(1E-9, "# 0/8"), "0/8");
+  EXPECT_EQ(Render(1E-9, "#,### 0/8"), "0/8");
+  // A `?` or `0` integer group shows its zero there.
+  EXPECT_EQ(Render(-1E-9, "? 0/8"), "-0 0/8");
+  EXPECT_EQ(Render(-1E-9, "0 0/8"), "-0 0/8");
+  EXPECT_EQ(Render(0.5, "? 0/8"), "  4/8");
 }
 
 TEST(NumberFormatFraction, GroupSeparatedIntegerPlaceholdersAllCount) {

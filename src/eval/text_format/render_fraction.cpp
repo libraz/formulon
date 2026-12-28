@@ -354,11 +354,16 @@ void emit_integer_group(FractionEmitter& em, const FractionLayout& layout, const
   const int int_end = section.fraction_int_end;
   const int num_begin = section.fraction_num_begin;
   const int den_end = section.fraction_den_end;
-  // A zero integer under a visible fraction takes only the placeholders'
-  // padding (`0` -> '0', `?` -> blank, `#` -> nothing); a whole value shows
-  // its integer, zero included.
+  bool int_all_optional = true;
+  for (int k = int_begin; k < int_end; ++k) {
+    int_all_optional = int_all_optional && (kind_at(section, k) == Tok::DigitOpt || joins_integer(kind_at(section, k)));
+  }
+  // A zero integer beside a nonzero fraction takes only the placeholders'
+  // padding (`0` -> '0', `?` -> blank, `#` -> nothing). Beside a visible zero
+  // fraction it shows, unless every placeholder is `#`.
   const bool fraction_visible = !layout.blank_fraction && !layout.drop_fraction;
-  const std::string_view shown_digits = fv.integer_part == 0.0 && fraction_visible ? "" : int_digits;
+  const bool empty_integer = fv.integer_part == 0.0 && fraction_visible && (fv.fraction_num != 0 || int_all_optional);
+  const std::string_view shown_digits = empty_integer ? "" : int_digits;
   emit_fraction_digits(section, fmt, shown_digits, int_begin, int_end, result);
   em.i = static_cast<std::size_t>(int_end);
   if (layout.blank_fraction) {
@@ -378,11 +383,6 @@ void emit_integer_group(FractionEmitter& em, const FractionLayout& layout, const
     // 3) Literals between the integer group and the numerator (typically a
     // single space). An empty integer before an optional numerator digit or a
     // zero numerator takes no separator.
-    bool int_all_optional = true;
-    for (int k = int_begin; k < int_end; ++k) {
-      int_all_optional =
-          int_all_optional && (kind_at(section, k) == Tok::DigitOpt || joins_integer(kind_at(section, k)));
-    }
     const bool skip_separator = fv.integer_part == 0.0 && int_all_optional &&
                                 (fv.fraction_num == 0 || kind_at(section, num_begin) == Tok::DigitOpt);
     while (em.i < static_cast<std::size_t>(num_begin)) {
