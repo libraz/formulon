@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -183,7 +184,17 @@ fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std
       type == formulon::pivot::FilterType::ValueTopPercent || type == formulon::pivot::FilterType::ValueBottomPercent ||
       type == formulon::pivot::FilterType::ValueTopSum || type == formulon::pivot::FilterType::ValueBottomSum) {
     double amount = formulon::pivot::filter_number_value(filter);
-    if (auto rc = check_top_amount(&amount, TopAmountBounds{0.0, std::nullopt, false}, at("value"), kind_detail);
+    // An amount a filter of the same field, kind and data field holds now is taken back as stored.
+    std::optional<double> held;
+    for (const formulon::pivot::PivotFilter& stored : table->active_filters()) {
+      if (stored.type == type && stored.field_name == filter.field_name &&
+          stored.data_field_index == filter.data_field_index &&
+          formulon::pivot::filter_number_value(stored) == amount) {
+        held = amount;
+        break;
+      }
+    }
+    if (auto rc = check_top_amount(&amount, TopAmountBounds{0.0, std::nullopt, false}, held, at("value"), kind_detail);
         rc != 0) {
       return rc;
     }

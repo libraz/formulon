@@ -11728,7 +11728,8 @@ FM_API fm_status_t fm_sheet_get_pivot_filter_at(const fm_workbook_t* wb, size_t 
  *           `data_field_index` is out of range for a value filter;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `kind` is outside the C ABI enum range, the value
  *           payload discriminators are unusable, a top / bottom count, percent or sum amount is below 0, or
- *           field `field_index` sits on no axis.
+ *           field `field_index` sits on no axis. An amount equal to one the table holds now on a filter of the
+ *           same field, kind and data field is accepted as stored.
  */
 FM_API fm_status_t fm_sheet_add_pivot_filter(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                              const fm_pivot_filter_t* spec, size_t* out_filter_index);
@@ -13076,7 +13077,8 @@ typedef struct {
   int32_t has_filter_val;
   /** The top-10 filter's rank: how many items, or what percentage. The setters store it truncated toward zero, as
    *  Excel does, and refuse with `FM_STATUS_INVALID_ARGUMENT` (2) a NaN or infinite value, or one that truncates to
-   *  below 1, or to above 500 items, on a top-10 column. A value read from a file is reported as stored. */
+   *  below 1, or to above 500 items, on a top-10 column. A value read from a file is reported as stored, and set back
+   *  unchanged on the same column it is taken as stored, untruncated. */
   double top_val;
   /** The cell value Excel last stored as the top-10 threshold. The setters refuse a NaN or infinite value on
    *  a top-10 column when `has_filter_val` is 1 with `FM_STATUS_INVALID_ARGUMENT` (2). */

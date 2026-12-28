@@ -612,8 +612,11 @@ fm_status_t check_finite(double value, const char* field) {
                           std::string(field) + "=" + formulon::fixed_string(value, 6));
 }
 
-fm_status_t check_top_amount(double* amount, const TopAmountBounds& bounds, const std::string& path,
-                             const std::string& detail) {
+fm_status_t check_top_amount(double* amount, const TopAmountBounds& bounds, std::optional<double> held,
+                             const std::string& path, const std::string& detail) {
+  if (held.has_value() && *amount == *held) {
+    return 0;
+  }
   const double value = bounds.truncates ? std::trunc(*amount) : *amount;
   if (value >= bounds.min && (!bounds.max.has_value() || value <= *bounds.max)) {
     *amount = value;

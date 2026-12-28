@@ -523,10 +523,11 @@ struct TopAmountBounds {
   bool truncates = false;
 };
 
-// Truncates `*amount` when `bounds.truncates`, then refuses it outside `bounds`. `path` names the amount in the
-// message and leads the error context; `detail` follows it there. Run after `check_finite`.
-fm_status_t check_top_amount(double* amount, const TopAmountBounds& bounds, const std::string& path,
-                             const std::string& detail);
+// Truncates `*amount` when `bounds.truncates`, then refuses it outside `bounds`. An amount equal to `held`, the one
+// the filter stores now, passes unchanged, so a setter takes back what its getter reports. `path` names the amount in
+// the message and leads the error context; `detail` follows it there. Run after `check_finite`.
+fm_status_t check_top_amount(double* amount, const TopAmountBounds& bounds, std::optional<double> held,
+                             const std::string& path, const std::string& detail);
 
 // Converts a caller-supplied scalar into a `Value`, rejecting a non-finite
 // number, a NULL or malformed-UTF-8 text, an out-of-range error code, and the array / reference

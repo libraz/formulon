@@ -240,8 +240,9 @@ fm_status_t check_array(const void* data, uint32_t count, const std::string& pat
   return 0;
 }
 
+// `was` is the stored column of the same `column_offset`, if any.
 fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path, std::size_t dxf_count,
-                           formulon::FilterColumn* out) {
+                           const formulon::FilterColumn* was, formulon::FilterColumn* out) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
   if (auto rc = check_enum_domain(in.kind, 0, static_cast<int64_t>(formulon::FilterKind::kIcon), at("kind").c_str());
       rc != 0) {
@@ -307,9 +308,13 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       }
       // Excel's top 10 entry keeps 1..500 items or at least 1 percent, truncating the amount it stores.
       double amount = in.top_val;
+      const std::optional<double> held =
+          was != nullptr && was->kind == formulon::FilterKind::kTop10 && was->top10.percent == (in.percent != 0)
+              ? std::optional<double>(was->top10.val)
+              : std::nullopt;
       if (auto rc = check_top_amount(
               &amount, in.percent != 0 ? TopAmountBounds{1.0, std::nullopt, true} : TopAmountBounds{1.0, 500.0, true},
-              at("top_val"), in.percent != 0 ? "percent=1" : "percent=0");
+              held, at("top_val"), in.percent != 0 ? "percent=1" : "percent=0");
           rc != 0) {
         return rc;
       }
@@ -418,8 +423,9 @@ fm_status_t sort_condition_from_fm(const fm_sort_condition_t& in, const std::str
   return 0;
 }
 
+// `stored` is the filter the setter replaces, if any; its top 10 amounts are taken back as stored.
 fm_status_t filter_from_fm(const fm_auto_filter_t& in, const std::string& path, std::size_t dxf_count,
-                           formulon::AutoFilter* out) {
+                           const formulon::AutoFilter* stored, formulon::AutoFilter* out) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
   if (auto rc = check_array(in.columns, in.column_count, at("columns")); rc != 0) {
     return rc;
@@ -427,7 +433,16 @@ fm_status_t filter_from_fm(const fm_auto_filter_t& in, const std::string& path, 
   out->range = to_merge_range(in.range);
   for (uint32_t i = 0; i < in.column_count; ++i) {
     formulon::FilterColumn column;
-    if (auto rc = column_from_fm(in.columns[i], element_path(at("columns"), i), dxf_count, &column); rc != 0) {
+    const formulon::FilterColumn* was = nullptr;
+    if (stored != nullptr) {
+      for (const formulon::FilterColumn& old : stored->columns) {
+        if (old.col_id == in.columns[i].column_offset) {
+          was = &old;
+          break;
+        }
+      }
+    }
+    if (auto rc = column_from_fm(in.columns[i], element_path(at("columns"), i), dxf_count, was, &column); rc != 0) {
       return rc;
     }
     out->columns.push_back(std::move(column));
@@ -567,11 +582,14 @@ fm_status_t store(fm_workbook_t* wb, const Target& target, formulon::AutoFilter 
 
 // An AutoFilter set on a sheet edits a PivotTable source it overlaps. The readers write through the Workbook
 // setter and leave the flag alone.
-fm_status_t prepare_filter(fm_workbook_t* wb, const fm_auto_filter_t* filter, formulon::AutoFilter* model) {
+fm_status_t prepare_filter(fm_workbook_t* wb, const Target& target, const fm_auto_filter_t* filter,
+                           formulon::AutoFilter* model) {
   if (auto rc = check_record_size(*filter); rc != 0) {
     return rc;
   }
-  if (auto rc = filter_from_fm(*filter, "filter", wb->workbook().styles().dxfs.size(), model); rc != 0) {
+  const formulon::AutoFilter* stored =
+      target.filter != nullptr && !target.filter->is_opaque() ? target.filter : nullptr;
+  if (auto rc = filter_from_fm(*filter, "filter", wb->workbook().styles().dxfs.size(), stored, model); rc != 0) {
     return rc;
   }
   // Checked before the edit gate, so a refused filter leaves the workbook and its pending recalc alone.
@@ -678,7 +696,7 @@ extern "C" fm_status_t fm_sheet_set_auto_filter(fm_workbook_t* wb, size_t sheet_
   }
   formulon::AutoFilter model;
   if (filter != nullptr) {
-    if (auto rc = prepare_filter(wb, filter, &model); rc != 0) {
+    if (auto rc = prepare_filter(wb, target, filter, &model); rc != 0) {
       return rc;
     }
   }
@@ -783,7 +801,7 @@ extern "C" fm_status_t fm_sheet_set_table_auto_filter(fm_workbook_t* wb, size_t 
   }
   formulon::AutoFilter model;
   if (filter != nullptr) {
-    if (auto rc = prepare_filter(wb, filter, &model); rc != 0) {
+    if (auto rc = prepare_filter(wb, target, filter, &model); rc != 0) {
       return rc;
     }
   }

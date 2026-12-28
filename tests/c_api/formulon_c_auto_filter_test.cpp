@@ -22,6 +22,7 @@
 #include "gtest/gtest.h"
 #include "io/auto_filter_xml.h"
 #include "utils/error.h"
+#include "utils/number_text.h"
 
 namespace {
 
@@ -572,6 +573,47 @@ TEST(FormulonCApiAutoFilter, TopAmountIsTruncatedAndRefusedOutsideExcelsEntryBou
   for (const auto& k : kept) {
     ASSERT_EQ(set(k.percent, k.amount), 0) << fm_get_last_error_message();
     EXPECT_EQ(stored(), k.want) << k.percent << " " << k.amount;
+  }
+}
+
+// A top 10 amount read from a file is set back as stored, untruncated, even outside the entry bounds; another amount on
+// that column, or the same one under the other percent flag, meets the bounds.
+TEST(FormulonCApiAutoFilter, ReadTopAmountSetBackIsKeptAsStored) {
+  const struct {
+    int32_t percent;
+    double amount;
+    double other;
+  } cases[] = {{0, 0.3, 0.4}, {0, 0.0, 0.5}, {0, -2.0, -3.0}, {0, 1000.0, 1001.0}, {1, 0.5, 0.25}, {0, 2.5, 0.5}};
+  for (const auto& c : cases) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    const std::string top =
+        std::string(c.percent != 0 ? "percent=\"1\" " : "") + "val=\"" + formulon::fixed_string(c.amount, 1) + "\"";
+    wb.handle->workbook().sheet(0).set_auto_filter(formulon::io::auto_filter_from_xml(
+        "<autoFilter ref=\"A1:A6\"><filterColumn colId=\"0\"><top10 " + top + "/></filterColumn></autoFilter>"));
+    const auto read = [&wb](fm_filter_column_t* column) {
+      int32_t present = 0;
+      fm_auto_filter_t got = FM_STRUCT_INIT(fm_auto_filter_t);
+      EXPECT_EQ(fm_sheet_get_auto_filter(wb.handle, 0, &present, &got), 0);
+      EXPECT_EQ(got.column_count, 1U);
+      *column = got.columns[0];
+      got.columns = column;
+      return got;
+    };
+    fm_filter_column_t column{};
+    fm_auto_filter_t filter = read(&column);
+    EXPECT_EQ(column.top_val, c.amount) << top;
+    ASSERT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), 0) << top << " " << fm_get_last_error_message();
+    fm_filter_column_t again{};
+    read(&again);
+    EXPECT_EQ(again.top_val, c.amount) << top;
+    column.top_val = c.other;
+    EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << top;
+    column.top_val = c.amount;
+    column.percent = c.percent != 0 ? 0 : 1;
+    if (c.amount < 1.0) {
+      EXPECT_EQ(fm_sheet_set_auto_filter(wb.handle, 0, &filter), kInvalidArgument) << top << " percent flipped";
+    }
   }
 }
 

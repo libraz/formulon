@@ -323,6 +323,34 @@ TEST(FormulonCApiPivotFilterPersistence, LoadedUnsupportedFiltersAreKeptVerbatim
   EXPECT_EQ(cleared.find("captionNotEqual"), std::string::npos) << cleared;
 }
 
+// A sum filter read at -1 is added back as stored while the table holds it; once cleared, the amount meets the bound.
+TEST(FormulonCApiPivotFilterPersistence, ReadTopAmountAddedBackIsKeptAsStored) {
+  const std::vector<std::uint8_t> package = BuildFilterPackage(
+      "",
+      "<filters count=\"1\"><filter fld=\"0\" type=\"sum\" evalOrder=\"-1\" id=\"1\" iMeasureFld=\"0\">"
+      "<autoFilter ref=\"A1\"><filterColumn colId=\"0\"><top10 val=\"-1\" filterVal=\"-1\"/></filterColumn>"
+      "</autoFilter></filter></filters>");
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &wb.handle), 0) << fm_get_last_error_message();
+  fm_pivot_filter_t read = FM_STRUCT_INIT(fm_pivot_filter_t);
+  ASSERT_EQ(fm_sheet_get_pivot_filter_at(wb.handle, 0, 0, 0, &read), 0) << fm_get_last_error_message();
+  EXPECT_EQ(read.kind, FM_PIVOT_FILTER_KIND_VALUE_TOP_SUM);
+  std::size_t index = 0;
+  ASSERT_EQ(fm_sheet_add_pivot_filter(wb.handle, 0, 0, &read, &index), 0) << fm_get_last_error_message();
+  EXPECT_EQ(index, 1U);
+  fm_pivot_filter_t back = FM_STRUCT_INIT(fm_pivot_filter_t);
+  ASSERT_EQ(fm_sheet_get_pivot_filter_at(wb.handle, 0, 0, 1, &back), 0) << fm_get_last_error_message();
+  EXPECT_EQ(back.value_kind, read.value_kind);
+  EXPECT_EQ(back.value_int, read.value_int);
+  EXPECT_EQ(back.value_double, read.value_double);
+  fm_pivot_filter_t other = read;
+  other.value_kind = FM_PIVOT_FILTER_OPERAND_KIND_DOUBLE;
+  other.value_double = -2.0;
+  EXPECT_EQ(fm_sheet_add_pivot_filter(wb.handle, 0, 0, &other, &index), FM_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(fm_sheet_clear_pivot_filters(wb.handle, 0, 0), 0);
+  EXPECT_EQ(fm_sheet_add_pivot_filter(wb.handle, 0, 0, &read, &index), FM_STATUS_INVALID_ARGUMENT);
+}
+
 // The subtotal selection reads back before a save, after one, and from a
 // file that carries it.
 TEST(FormulonCApiPivotFilterPersistence, SubtotalFunctionsReadBack) {
