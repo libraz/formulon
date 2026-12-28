@@ -7996,7 +7996,8 @@ typedef struct {
 
 /** @brief One `<stop>` of a gradient fill: a colour at `position` (0..1). */
 typedef struct {
-  /** The position of the stop along the gradient, 0..1; must be finite. */
+  /** The position of the stop along the gradient, 0..1; must be finite
+   *  unless it restates the value the record holds (a loaded file's). */
   double position;
   /** The colour at the stop. */
   fm_color_t color;
@@ -8045,15 +8046,20 @@ typedef struct {
   int32_t has_gradient;
   /** Whether the gradient is linear or path; read only when `has_gradient` is 1. */
   int32_t gradient_type;
-  /** The angle of a linear gradient in degrees; must be finite. */
+  /** The angle of a linear gradient in degrees; must be finite
+   *  unless it restates the value the record holds (a loaded file's). */
   double gradient_angle_deg;
-  /** The left edge (0..1) of a path gradient's focus; must be finite. */
+  /** The left edge (0..1) of a path gradient's focus; must be finite
+   *  unless it restates the value the record holds (a loaded file's). */
   double gradient_left;
-  /** The right edge (0..1) of a path gradient's focus; must be finite. */
+  /** The right edge (0..1) of a path gradient's focus; must be finite
+   *  unless it restates the value the record holds (a loaded file's). */
   double gradient_right;
-  /** The top edge (0..1) of a path gradient's focus; must be finite. */
+  /** The top edge (0..1) of a path gradient's focus; must be finite
+   *  unless it restates the value the record holds (a loaded file's). */
   double gradient_top;
-  /** The bottom edge (0..1) of a path gradient's focus; must be finite. */
+  /** The bottom edge (0..1) of a path gradient's focus; must be finite
+   *  unless it restates the value the record holds (a loaded file's). */
   double gradient_bottom;
   /** The gradient's colour stops; a write with more than 1024 stops fails with
    *  `FM_STATUS_SECURITY_RESOURCE_LIMIT` (context `part=gradient_stops requested=<n> limit=1024`). On a read the array
@@ -14492,7 +14498,8 @@ typedef struct {
  * outside 0..255, `indent` outside 0..255, `text_rotation` outside 0..180 and not 255)
  * and `number_format` `""` are `FM_STATUS_INVALID_ARGUMENT`; so are a non-finite gradient angle, edge or stop
  * position and a `NULL` `gradient_stops` with a non-zero count, both reported under `fill` (for example
- * `fill.gradient_angle_deg`); so is `CLEAR` on a field
+ * `fill.gradient_angle_deg`; a non-finite number is accepted when it restates the value every cell of the range
+ * holds, as a loaded file's can); so is `CLEAR` on a field
  * that cannot be cleared and `SET` of a `NULL` string. A `text_rotation` outside its
  * range that every cell of the range already holds is the exception: it is accepted
  * and leaves the rotation as it is.
@@ -14843,7 +14850,8 @@ FM_API fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t dxf_
  *           present alignment states a value outside its range, or `number_format` is a new code Excel
  *           refuses (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) also when the present fill's gradient angle, edge or stop position is
- *           not finite, or its `gradient_stops` is `NULL` with a non-zero count;
+ *           not finite (unless it restates the value the record holds, a loaded file's), or its `gradient_stops` is
+ *           `NULL` with a non-zero count;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `number_format` would append a custom number format
  *           that `fm_workbook_add_number_format` refuses (a full table or no id left).
@@ -14865,7 +14873,8 @@ FM_API fm_status_t fm_workbook_add_dxf(fm_workbook_t* wb, const fm_dxf_t* record
  *           present alignment states a value outside its range, or `number_format` is a new code Excel
  *           refuses (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) also when the present fill's gradient angle, edge or stop position is
- *           not finite, or its `gradient_stops` is `NULL` with a non-zero count;
+ *           not finite (unless it restates the value the record holds, a loaded file's), or its `gradient_stops` is
+ *           `NULL` with a non-zero count;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the present fill has more than 1024 gradient stops;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `dxf_index` is not below the dxf count;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `number_format` would append a custom number format
@@ -15284,7 +15293,8 @@ FM_API fm_status_t fm_workbook_set_default_font(fm_workbook_t* wb, const fm_font
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `out_fill_index` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an enum or colour kind is outside its table, a gradient angle, edge
- *           or stop position is not finite, or `gradient_stops` is `NULL` with a non-zero count;
+ *           or stop position is not finite (unless it restates the value the record holds, a loaded file's), or
+ *           `gradient_stops` is `NULL` with a non-zero count;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when `record->gradient_stop_count` is above 1024.
  */
 FM_API fm_status_t fm_workbook_add_fill(fm_workbook_t* wb, const fm_fill_t* record, uint32_t* out_fill_index);
@@ -15544,7 +15554,8 @@ FM_API fm_status_t fm_workbook_remove_cell_style(fm_workbook_t* wb, const char* 
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `batch->struct_size` is wrong, a font size is
  *           outside `1..409`, a font charset outside `0..255`, a font name empty, an xf is invalid, or a
  *           format code is a new code Excel refuses (`fm_workbook_add_number_format` step 3), or a fill has a
- *           non-finite gradient angle, edge or stop position or a `NULL` `gradient_stops` with a non-zero count;
+ *           non-finite gradient angle, edge or stop position (unless it restates the value the record holds, a
+ *           loaded file's) or a `NULL` `gradient_stops` with a non-zero count;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when an xf's font, fill, border or style xf index
  *           is past its table (counting the batch's own records);
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when a fill has more than 1024 gradient stops;

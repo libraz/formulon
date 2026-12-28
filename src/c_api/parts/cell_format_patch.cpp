@@ -43,6 +43,7 @@ using formulon::c_api::parts::fill_key;
 using formulon::c_api::parts::find_or_append_record;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
+using formulon::c_api::parts::HeldFills;
 using formulon::c_api::parts::invalid_argument;
 using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::kLastReadingOrder;
@@ -202,13 +203,11 @@ fm_status_t validate_fill(const fm_fill_patch_t& p) {
   if (auto rc = check_set_color(p.background_op, p.background, "fill.background.kind"); rc != 0) {
     return rc;
   }
-  if (!patch_op_is_set(p.gradient_op)) {
-    return 0;
-  }
-  if (p.gradient == nullptr) {
+  // The gradient itself is checked by `check_gradient`, which needs the range's fills.
+  if (patch_op_is_set(p.gradient_op) && p.gradient == nullptr) {
     return null_field("fill.gradient");
   }
-  return validate(gradient_fill_of(p), "fill");
+  return 0;
 }
 
 fm_status_t validate_side(const fm_border_side_patch_t& p, const char* style_field, const char* color_field) {
@@ -495,6 +494,21 @@ fm_status_t check_text_rotation(const fm_alignment_patch_t& p, const formulon::S
                           "text_rotation=" + std::to_string(rotation));
 }
 
+// A non-finite gradient number restates a held one only when every xf the range resolves to holds it.
+fm_status_t check_gradient(const fm_fill_patch_t& p, const formulon::StylesTable& styles,
+                           const std::vector<std::uint32_t>& bases) {
+  if (!patch_op_is_set(p.gradient_op)) {
+    return 0;
+  }
+  HeldFills held;
+  held.records.reserve(bases.size());
+  for (const std::uint32_t base : bases) {
+    const std::uint32_t index = record_or_default(styles.cell_xfs, base).fill_index;
+    held.records.push_back(index < styles.fills.size() ? &styles.fills[index] : nullptr);
+  }
+  return validate(gradient_fill_of(p), "fill", held);
+}
+
 }  // namespace
 
 extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t sheet_index, const fm_cell_rect_t* range,
@@ -556,6 +570,9 @@ extern "C" fm_status_t fm_sheet_update_cell_format(fm_workbook_t* wb, size_t she
   RETURN_IF_ERROR_WITH(formulon::check_styled_range_area(rect), set_last_error);
   ASSIGN_OR_RETURN_WITH(auto bases, wb->workbook().range_style_bases(sheet_index, rect), set_last_error);
   if (auto rc = check_text_rotation(patch->alignment, wb->workbook().styles(), bases); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_gradient(patch->fill, wb->workbook().styles(), bases); rc != 0) {
     return rc;
   }
 

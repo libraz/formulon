@@ -6,6 +6,7 @@
 // attributes. Every case crosses the ABI in both directions.
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -20,6 +21,7 @@
 #include "formulon_c_sheet_view_patch.h"
 #include "gtest/gtest.h"
 #include "io/zip_reader.h"
+#include "miniz.h"
 #include "support/ooxml_package_fixture.h"
 #include "utils/error.h"
 
@@ -346,6 +348,187 @@ TEST(FormulonCApiGradientFill, DxfNamesItsFill) {
   std::uint32_t index = 0;
   EXPECT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &index), kInvalidArgument);
   EXPECT_STREQ(fm_get_last_error_message(), "record.fill.gradient_left must be finite");
+}
+
+namespace {
+
+// Stand-ins the fixture saves and then overwrites in the binary styles part.
+constexpr double kAngleMark = 12345.5;
+constexpr double kPositionMark = 0.3125;
+
+void ReplaceDouble(std::vector<std::uint8_t>* bytes, double from, double to) {
+  std::uint8_t a[sizeof(double)];
+  std::uint8_t b[sizeof(double)];
+  std::memcpy(a, &from, sizeof(double));
+  std::memcpy(b, &to, sizeof(double));
+  for (auto it = bytes->begin();;) {
+    it = std::search(it, bytes->end(), std::begin(a), std::end(a));
+    if (it == bytes->end()) {
+      return;
+    }
+    it = std::copy(std::begin(b), std::end(b), it);
+  }
+}
+
+/// Loads into `out` a workbook whose fill `*fill_index` and dxf `*dxf_index` hold a gradient with an infinite angle
+/// and a NaN stop position. Only the `.xlsb` reader keeps such numbers: the XML one reads no `INF` or `NaN`.
+void LoadNonFiniteGradient(WorkbookGuard* out, std::uint32_t* fill_index, std::uint32_t* dxf_index) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_gradient_stop_t stops[2]{};
+  stops[0].color.kind = FM_COLOR_KIND_RGB;
+  stops[0].color.argb = 0xFFFF0000U;
+  stops[1].position = kPositionMark;
+  stops[1].color.kind = FM_COLOR_KIND_RGB;
+  stops[1].color.argb = 0xFF0000FFU;
+  fm_fill_t fill = GradientFill(stops, 2);
+  fill.gradient_type = FM_GRADIENT_TYPE_LINEAR;
+  fill.gradient_angle_deg = kAngleMark;
+  fill.gradient_left = fill.gradient_right = fill.gradient_top = fill.gradient_bottom = 0.0;
+  ASSERT_EQ(fm_workbook_add_fill(wb.handle, &fill, fill_index), 0) << fm_get_last_error_message();
+  fm_dxf_t dxf{};
+  dxf.has_fill = 1;
+  dxf.fill = fill;
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, dxf_index), 0) << fm_get_last_error_message();
+  // A save writes only a dxf something uses.
+  const fm_cell_rect_t sqref{0, 0, 0, 0};
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  rule.type = 1;  // CellIs
+  rule.has_op = 1;
+  rule.op = FM_COMPARISON_OPERATOR_GREATER_THAN;
+  rule.formula1 = "50";
+  rule.has_dxf_index = 1;
+  rule.dxf_index = *dxf_index;
+  rule.ranges = &sqref;
+  rule.range_count = 1;
+  const char* rule_id = nullptr;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &rule, &rule_id), 0) << fm_get_last_error_message();
+
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSB, &saved.data, &saved.len), 0)
+      << fm_get_last_error_message();
+  formulon::io::ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(formulon::io::ByteSpan{saved.data, saved.len})));
+  mz_zip_archive writer{};
+  ASSERT_NE(mz_zip_writer_init_heap(&writer, 0, 4096), MZ_FALSE);
+  for (const std::string& name : zip.list_entries()) {
+    auto entry = zip.read_entry(name);
+    ASSERT_TRUE(static_cast<bool>(entry)) << name;
+    std::vector<std::uint8_t> bytes(entry.value().begin(), entry.value().end());
+    if (name == "xl/styles.bin") {
+      ReplaceDouble(&bytes, kAngleMark, std::numeric_limits<double>::infinity());
+      ReplaceDouble(&bytes, kPositionMark, std::numeric_limits<double>::quiet_NaN());
+    }
+    ASSERT_NE(mz_zip_writer_add_mem(&writer, name.c_str(), bytes.data(), bytes.size(),
+                                    static_cast<mz_uint>(MZ_DEFAULT_COMPRESSION)),
+              MZ_FALSE);
+  }
+  void* archive = nullptr;
+  std::size_t size = 0;
+  ASSERT_NE(mz_zip_writer_finalize_heap_archive(&writer, &archive, &size), MZ_FALSE);
+  const fm_status_t status = fm_workbook_load(static_cast<const std::uint8_t*>(archive), size, nullptr, &out->handle);
+  mz_free(archive);
+  mz_zip_writer_end(&writer);
+  ASSERT_EQ(status, 0) << fm_get_last_error_message();
+}
+
+/// A read fill with its stops copied out of the handle's scratch.
+struct OwnedFill {
+  fm_fill_t fill{};
+  std::vector<fm_gradient_stop_t> stops;
+
+  void Own() {
+    stops.assign(fill.gradient_stops, fill.gradient_stops + fill.gradient_stop_count);
+    fill.gradient_stops = stops.data();
+  }
+};
+
+void ExpectSameBits(double actual, double expected) {
+  EXPECT_EQ(std::memcmp(&actual, &expected, sizeof(double)), 0) << actual << " vs " << expected;
+}
+
+}  // namespace
+
+TEST(FormulonCApiGradientFill, ALoadedNonFiniteNumberIsAcceptedBack) {
+  WorkbookGuard wb;
+  std::uint32_t fill_index = 0;
+  std::uint32_t dxf_index = 0;
+  LoadNonFiniteGradient(&wb, &fill_index, &dxf_index);
+  OwnedFill read;
+  ASSERT_EQ(fm_workbook_get_fill_at(wb.handle, fill_index, &read.fill), 0);
+  read.Own();
+  ASSERT_EQ(read.stops.size(), 2U);
+  ASSERT_TRUE(std::isinf(read.fill.gradient_angle_deg));
+  ASSERT_TRUE(std::isnan(read.stops[1].position));
+
+  ASSERT_EQ(fm_workbook_set_fill(wb.handle, fill_index, &read.fill), 0) << fm_get_last_error_message();
+  OwnedFill back;
+  ASSERT_EQ(fm_workbook_get_fill_at(wb.handle, fill_index, &back.fill), 0);
+  back.Own();
+  ExpectSameBits(back.fill.gradient_angle_deg, read.fill.gradient_angle_deg);
+  ExpectSameBits(back.stops[1].position, read.stops[1].position);
+
+  std::uint32_t added = 0;
+  ASSERT_EQ(fm_workbook_add_fill(wb.handle, &read.fill, &added), 0) << fm_get_last_error_message();
+  EXPECT_EQ(added, fill_index);
+  fm_styles_batch_spec_t batch = FM_STRUCT_INIT(fm_styles_batch_spec_t);
+  batch.fills = &read.fill;
+  batch.fill_count = 1U;
+  batch.fill_indices = &added;
+  ASSERT_EQ(fm_workbook_add_batch(wb.handle, &batch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(added, fill_index);
+
+  fm_dxf_t dxf{};
+  dxf.has_fill = 1;
+  dxf.fill = read.fill;
+  ASSERT_EQ(fm_workbook_set_dxf(wb.handle, dxf_index, &dxf), 0) << fm_get_last_error_message();
+  std::uint32_t added_dxf = 0;
+  ASSERT_EQ(fm_workbook_add_dxf(wb.handle, &dxf, &added_dxf), 0) << fm_get_last_error_message();
+  EXPECT_EQ(added_dxf, dxf_index);
+
+  fm_cell_xf_t xf{};
+  xf.fill_index = fill_index;
+  xf.apply_fill = 1;
+  std::uint32_t xf_index = 0;
+  ASSERT_EQ(fm_workbook_add_cell_xf(wb.handle, &xf, &xf_index), 0);
+  ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, 0, 0, xf_index), 0);
+  fm_cell_format_patch_t patch = FM_STRUCT_INIT(fm_cell_format_patch_t);
+  patch.fill.gradient_op = FM_PATCH_OP_SET;
+  patch.fill.gradient = &read.fill;
+  const fm_cell_rect_t held{0, 0, 0, 0};
+  EXPECT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &held, &patch), 0) << fm_get_last_error_message();
+  // The second cell of this range holds no gradient.
+  const fm_cell_rect_t mixed{0, 0, 0, 1};
+  EXPECT_EQ(fm_sheet_update_cell_format(wb.handle, 0, &mixed, &patch), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "fill.gradient_angle_deg must be finite");
+}
+
+TEST(FormulonCApiGradientFill, AnotherNonFiniteNumberThanTheHeldOneIsRefused) {
+  WorkbookGuard wb;
+  std::uint32_t fill_index = 0;
+  std::uint32_t dxf_index = 0;
+  LoadNonFiniteGradient(&wb, &fill_index, &dxf_index);
+  OwnedFill read;
+  ASSERT_EQ(fm_workbook_get_fill_at(wb.handle, fill_index, &read.fill), 0);
+  read.Own();
+  ASSERT_EQ(read.stops.size(), 2U);
+
+  fm_fill_t other = read.fill;
+  other.gradient_angle_deg = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_EQ(fm_workbook_set_fill(wb.handle, fill_index, &other), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "record.gradient_angle_deg must be finite");
+  fm_dxf_t dxf{};
+  dxf.has_fill = 1;
+  dxf.fill = other;
+  EXPECT_EQ(fm_workbook_set_dxf(wb.handle, dxf_index, &dxf), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "record.fill.gradient_angle_deg must be finite");
+
+  // An add restates only a whole held record.
+  other = read.fill;
+  other.gradient_type = FM_GRADIENT_TYPE_PATH;
+  std::uint32_t added = 0;
+  EXPECT_EQ(fm_workbook_add_fill(wb.handle, &other, &added), kInvalidArgument);
+  EXPECT_STREQ(fm_get_last_error_message(), "record.gradient_angle_deg must be finite");
 }
 
 TEST(FormulonCApiGradientFill, PatternFillsIgnoreTheGradientFields) {

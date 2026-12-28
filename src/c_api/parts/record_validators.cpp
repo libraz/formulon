@@ -2,11 +2,15 @@
 // C ABI - field validation for the records callers pass in: conditional
 // formatting rules, data validations, fonts, fills, borders and pivot specs.
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
@@ -23,6 +27,46 @@ namespace c_api {
 namespace parts {
 
 namespace {
+
+// A gradient's numbers: degree, left, right, top, bottom, then every stop position.
+std::vector<double> gradient_numbers(const formulon::GradientFill& gradient) {
+  std::vector<double> out = {gradient.degree, gradient.left, gradient.right, gradient.top, gradient.bottom};
+  for (const formulon::GradientStop& stop : gradient.stops) {
+    out.push_back(stop.position);
+  }
+  return out;
+}
+
+bool same_bits(double a, double b) {
+  return std::memcmp(&a, &b, sizeof(double)) == 0;
+}
+
+// Whether the non-finite `value`, member `k` of `fill`, restates what `held` holds. `fill` has passed the structural
+// checks `fill_from_c` relies on.
+bool restates_held(const fm_fill_t& fill, double value, std::size_t k, const HeldFills& held) {
+  if (!held.whole) {
+    return !held.records.empty() &&
+           std::all_of(held.records.begin(), held.records.end(), [&](const formulon::FillRecord* record) {
+             if (record == nullptr || !record->has_gradient) {
+               return false;
+             }
+             const std::vector<double> numbers = gradient_numbers(record->gradient);
+             return k < numbers.size() && same_bits(numbers[k], value);
+           });
+  }
+  const formulon::FillRecord candidate = fill_from_c(fill);
+  const std::vector<double> numbers = gradient_numbers(candidate.gradient);
+  const std::string key = fill_key(candidate);
+  return std::any_of(held.records.begin(), held.records.end(), [&](const formulon::FillRecord* record) {
+    if (record == nullptr || !record->has_gradient) {
+      return false;
+    }
+    // The key alone writes a NaN as 0, so the numbers are compared by their bits as well.
+    const std::vector<double> other = gradient_numbers(record->gradient);
+    return std::equal(numbers.begin(), numbers.end(), other.begin(), other.end(), same_bits) &&
+           fill_key(*record) == key;
+  });
+}
 
 // Rejects a string that is not GUID-shaped (`{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}`,
 // hexadecimal digits). NULL passes: the entry point synthesizes an id. `""` is refused like any other non-GUID,
@@ -273,7 +317,7 @@ fm_status_t check_font_enums(const fm_font_t& font) {
   return check_color_kind(font.color, "font.color.kind");
 }
 
-fm_status_t validate(const fm_fill_t& fill, const std::string& path) {
+fm_status_t validate(const fm_fill_t& fill, const std::string& path, const HeldFills& held) {
   const auto at = [&path](const char* member) { return path + "." + member; };
   if (fm_status_t rc = check_enum_domain(fill.pattern, 0, FM_FILL_PATTERN_GRAY0625, at("pattern").c_str()); rc != 0) {
     return rc;
@@ -297,22 +341,33 @@ fm_status_t validate(const fm_fill_t& fill, const std::string& path) {
         formulon::FormulonErrorCode::kSecurityResourceLimit, "gradient_stop_count is above the limit",
         formulon::limit_context("gradient_stops", fill.gradient_stop_count, formulon::kMaxGradientStops));
   }
+  for (std::uint32_t i = 0; i < fill.gradient_stop_count; ++i) {
+    const std::string kind = at("gradient_stops") + "[" + std::to_string(i) + "].color.kind";
+    if (fm_status_t rc = check_color_kind(fill.gradient_stops[i].color, kind.c_str()); rc != 0) {
+      return rc;
+    }
+  }
+  // Member `k` is in `gradient_numbers` order: the five geometry numbers, then the stop positions.
+  const auto check_number = [&](double value, std::size_t k, const std::string& member) -> fm_status_t {
+    if (std::isfinite(value) || restates_held(fill, value, k, held)) {
+      return 0;
+    }
+    return check_finite(value, at(member).c_str());
+  };
   const std::pair<double, const char*> geometry[] = {{fill.gradient_angle_deg, "gradient_angle_deg"},
                                                      {fill.gradient_left, "gradient_left"},
                                                      {fill.gradient_right, "gradient_right"},
                                                      {fill.gradient_top, "gradient_top"},
                                                      {fill.gradient_bottom, "gradient_bottom"}};
+  std::size_t k = 0;
   for (const auto& [value, member] : geometry) {
-    if (fm_status_t rc = check_finite(value, at(member).c_str()); rc != 0) {
+    if (fm_status_t rc = check_number(value, k++, member); rc != 0) {
       return rc;
     }
   }
   for (std::uint32_t i = 0; i < fill.gradient_stop_count; ++i) {
-    const std::string stop = at("gradient_stops") + "[" + std::to_string(i) + "]";
-    if (fm_status_t rc = check_finite(fill.gradient_stops[i].position, (stop + ".position").c_str()); rc != 0) {
-      return rc;
-    }
-    if (fm_status_t rc = check_color_kind(fill.gradient_stops[i].color, (stop + ".color.kind").c_str()); rc != 0) {
+    const std::string member = "gradient_stops[" + std::to_string(i) + "].position";
+    if (fm_status_t rc = check_number(fill.gradient_stops[i].position, k++, member); rc != 0) {
       return rc;
     }
   }

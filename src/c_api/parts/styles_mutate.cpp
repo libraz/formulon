@@ -69,6 +69,15 @@ using formulon::c_api::parts::validate;
 
 namespace {
 
+// The held fills of an add: any one of `fills` equal to the written fill.
+formulon::c_api::parts::HeldFills held_by_any(const std::vector<formulon::FillRecord>& fills) {
+  formulon::c_api::parts::HeldFills held{{}, true};
+  for (const formulon::FillRecord& fill : fills) {
+    held.records.push_back(&fill);
+  }
+  return held;
+}
+
 static_assert(std::is_nothrow_move_constructible_v<formulon::StylesTable>,
               "StylesTable must be nothrow-move-constructible for staged style commits");
 static_assert(std::is_nothrow_move_assignable_v<formulon::StylesTable>,
@@ -274,7 +283,7 @@ extern "C" fm_status_t fm_workbook_add_fill(fm_workbook_t* wb, const fm_fill_t* 
   if (auto rc = check_wb_pointers(wb, {record, out_index}); rc != 0) {
     return rc;
   }
-  if (auto rc = validate(*record, "record"); rc != 0) {
+  if (auto rc = validate(*record, "record", held_by_any(wb->workbook().styles().fills)); rc != 0) {
     return rc;
   }
   formulon::FillRecord candidate = fill_from_c(*record);
@@ -294,7 +303,7 @@ extern "C" fm_status_t fm_workbook_set_fill(fm_workbook_t* wb, uint32_t fill_ind
   if (auto rc = check_index(fill_index, styles.fills.size(), "fill_index"); rc != 0) {
     return rc;
   }
-  if (auto rc = validate(*record, "record"); rc != 0) {
+  if (auto rc = validate(*record, "record", {{&styles.fills[fill_index]}, false}); rc != 0) {
     return rc;
   }
   styles.fills[fill_index] = fill_from_c(*record);
@@ -590,8 +599,9 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
       return rc;
     }
   }
+  const formulon::c_api::parts::HeldFills held_fills = held_by_any(wb->workbook().styles().fills);
   for (size_t i = 0; i < batch->fill_count; ++i) {
-    if (auto rc = validate(batch->fills[i], "batch.fills[" + std::to_string(i) + "]"); rc != 0) {
+    if (auto rc = validate(batch->fills[i], "batch.fills[" + std::to_string(i) + "]", held_fills); rc != 0) {
       return rc;
     }
   }
@@ -724,7 +734,8 @@ namespace c_api {
 namespace parts {
 
 fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* record, const std::string& path,
-                        formulon::DifferentialFormat* out, std::optional<PreparedNumFmt>* num_fmt) {
+                        formulon::DifferentialFormat* out, std::optional<PreparedNumFmt>* num_fmt,
+                        std::optional<std::uint32_t> held_dxf_index) {
   if (record->has_font != 0 && record->font.has_size_pt != 0) {
     if (fm_status_t rc = check_finite_non_negative(record->font.size_pt, "font.size_pt"); rc != 0) {
       return rc;
@@ -739,7 +750,14 @@ fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* reco
     }
   }
   if (record->has_fill != 0) {
-    if (fm_status_t rc = validate(record->fill, path + ".fill"); rc != 0) {
+    const std::vector<formulon::DifferentialFormat>& dxfs = workbook.styles().dxfs;
+    HeldFills held{{}, !held_dxf_index.has_value()};
+    for (std::size_t i = 0; i < dxfs.size(); ++i) {
+      if (dxfs[i].has_fill && (held.whole || i == *held_dxf_index)) {
+        held.records.push_back(&dxfs[i].fill);
+      }
+    }
+    if (fm_status_t rc = validate(record->fill, path + ".fill", held); rc != 0) {
       return rc;
     }
   }
@@ -841,7 +859,7 @@ extern "C" fm_status_t fm_workbook_set_dxf(fm_workbook_t* wb, uint32_t dxf_index
   }
   formulon::DifferentialFormat candidate;
   std::optional<PreparedNumFmt> num_fmt;
-  if (fm_status_t rc = prepare_dxf(wb->workbook(), record, "record", &candidate, &num_fmt); rc != 0) {
+  if (fm_status_t rc = prepare_dxf(wb->workbook(), record, "record", &candidate, &num_fmt, dxf_index); rc != 0) {
     return rc;
   }
   if (fm_status_t rc = register_dxf_num_fmt(wb->workbook(), num_fmt, &candidate); rc != 0) {
