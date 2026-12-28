@@ -969,6 +969,11 @@ extern "C" fm_status_t fm_sheet_update_validation(fm_workbook_t* wb, std::size_t
     } else if (t.op == FM_PATCH_OP_SET) {
       *slots[i] = t.is_formula ? ingest_entered_formula(wb, t.stored) : std::string(t.text);
     }
+    // A formula entered through the API is saved as one added through the object model.
+    if (i < 2U && t.op != FM_PATCH_OP_KEEP) {
+      v.loaded = false;
+      v.read_classes.clear();
+    }
   }
   return 0;
 }

@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 #include "io/ext_lst_refs.h"
 #include "io/worksheet_child_refs.h"
@@ -36,6 +37,10 @@ std::optional<std::uint32_t> frt_formula_size_field(const std::uint8_t* rgce, st
 /// PtgRefN / PtgAreaN, absolute or relative, plus 4 per PtgName or PtgNameX. Nothing when `rgce` holds a token this
 /// walk cannot step over.
 std::optional<std::uint32_t> legacy_cf_formula_size_field(const std::uint8_t* rgce, std::size_t cce);
+
+/// The operand class of each class-bearing token of `rgce` (0x20, 0x40 or 0x60), one byte each in token order.
+/// Nothing when `rgce` holds a token this walk cannot step over.
+std::optional<std::string> rgce_operand_classes(const std::uint8_t* rgce, std::size_t cce);
 
 /// Maps the range of every retained x14 CF block and sparkline through
 /// `remap`. An emptied range drops the block or sparkline, then a

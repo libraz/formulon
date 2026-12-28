@@ -257,6 +257,7 @@ void ReadDataValidationEntry(const pugi::xml_node& dv, bool x14, std::vector<Dat
     }
   }
 
+  v.loaded = true;
   out.push_back(std::move(v));
 }
 

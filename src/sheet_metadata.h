@@ -354,6 +354,12 @@ struct DataValidation {
   bool show_dropdown = true;
   std::string formula1;
   std::string formula2;
+  /// Read from a file: Excel saves a loaded custom formula to .xlsb with a cell formula's operand classes, and one
+  /// added or edited through the object model with a rule's (`PtgEvaluation`).
+  bool loaded = false;
+  /// The operand class of each class-bearing token an .xlsb record's formulas carried, `|` after each formula. Excel
+  /// keeps them on an .xlsb save, so a save takes the evaluation that reproduces them. Empty from any other source.
+  std::string read_classes;
   std::string error_title;
   std::string error_message;
   std::string prompt_title;

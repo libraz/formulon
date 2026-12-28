@@ -1154,6 +1154,51 @@ TEST(XlsbFeatureRecords, ValidationLetTokensMatchExcel) {
   }
 }
 
+// Mac Excel 16.118 saves a custom validation it opened from a file with a cell formula's classes (the area under `*`
+// inside SUM is intersected, 0x45) and one added through the object model with a rule's (0x65).
+TEST(XlsbFeatureRecords, CustomValidationClassesFollowHowTheRuleCame) {
+  for (const bool loaded : {true, false}) {
+    SCOPED_TRACE(loaded ? "loaded" : "entered");
+    Workbook wb = Workbook::create_empty();
+    Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+    DataValidation dv;
+    dv.ranges.push_back(MergeRange{1, 4, 6, 4});
+    dv.type = 7;  // custom
+    dv.formula1 = "SUM($A$1:$A$3*2)>5";
+    dv.loaded = loaded;
+    sheet.mutable_validations().push_back(dv);
+    auto xlsb = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    const std::string area = loaded ? "45" : "65";
+    EXPECT_EQ(ValidationFormulaTokens(xlsb.value()),
+              std::vector<std::string>{area + "0000000002000000000000001e020005191000001e05000d"});
+  }
+}
+
+// Mac Excel 16.118 keeps the classes an .xlsb record carried when it saves that workbook to .xlsb again, whichever
+// route wrote them.
+TEST(XlsbFeatureRecords, CustomValidationReadFromXlsbKeepsItsClasses) {
+  for (const bool loaded : {true, false}) {
+    SCOPED_TRACE(loaded ? "cell classes" : "rule classes");
+    Workbook wb = Workbook::create_empty();
+    Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+    DataValidation dv;
+    dv.ranges.push_back(MergeRange{1, 4, 6, 4});
+    dv.type = 7;  // custom
+    dv.formula1 = "SUM($A$1:$A$3*2)>5";
+    dv.loaded = loaded;
+    sheet.mutable_validations().push_back(dv);
+    auto first = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(first)) << first.error().message;
+    const Workbook reread = ReadXlsbBytes(first.value());
+    ASSERT_EQ(reread.sheet(0).validations().size(), 1U);
+    EXPECT_FALSE(reread.sheet(0).validations().front().read_classes.empty());
+    auto second = io::xlsb::write_xlsb(reread);
+    ASSERT_TRUE(static_cast<bool>(second)) << second.error().message;
+    EXPECT_EQ(ValidationFormulaTokens(second.value()), ValidationFormulaTokens(first.value()));
+  }
+}
+
 // A list validation's source is a reference: a call at its root, LET included, takes reference class. Below the
 // root a reference takes its slot's class (`ABS(A2)` value class, as Mac Excel 365 writes it).
 TEST(XlsbFeatureRecords, ListValidationRootTakesReferenceClass) {

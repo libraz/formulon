@@ -461,6 +461,19 @@ std::optional<std::uint32_t> legacy_cf_formula_size_field(const std::uint8_t* rg
   return static_cast<std::uint32_t>(cce + extra);
 }
 
+std::optional<std::string> rgce_operand_classes(const std::uint8_t* rgce, std::size_t cce) {
+  std::string out;
+  for (RgceCursor cur{rgce, cce}; !cur.Done(); cur.Advance()) {
+    if (!cur.Load()) {
+      return std::nullopt;
+    }
+    if (cur.Op() >= 0x20U) {
+      out.push_back(static_cast<char>(cur.Op() & 0x60U));
+    }
+  }
+  return out;
+}
+
 namespace {
 
 /// Rewrites every reference in `rgce[0, cce)` in place. False when a token

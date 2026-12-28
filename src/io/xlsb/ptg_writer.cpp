@@ -76,11 +76,16 @@ Encoder::Encoder(const parser::AstNode& root, const std::vector<std::string>& sh
       sheet_ranges_(sheet_ranges),
       name_table_(name_table),
       base_(base),
-      evaluation_(evaluation == PtgEvaluation::kValidation ? PtgEvaluation::kLegacy : evaluation),
-      lets_as_array_(evaluation == PtgEvaluation::kConditionalFormat || evaluation == PtgEvaluation::kValidation),
-      validation_(evaluation == PtgEvaluation::kValidation),
-      rule_(lets_as_array_ && root_class == PtgRootClass::kValue),
+      evaluation_(evaluation == PtgEvaluation::kValidation || evaluation == PtgEvaluation::kLoadedValidation
+                      ? PtgEvaluation::kLegacy
+                      : evaluation),
+      lets_as_array_(evaluation == PtgEvaluation::kConditionalFormat || evaluation == PtgEvaluation::kValidation ||
+                     evaluation == PtgEvaluation::kLoadedValidation),
+      validation_(evaluation == PtgEvaluation::kValidation || evaluation == PtgEvaluation::kLoadedValidation),
+      rule_((evaluation == PtgEvaluation::kConditionalFormat || evaluation == PtgEvaluation::kValidation) &&
+            root_class == PtgRootClass::kValue),
       offset_whole_axes_(evaluation == PtgEvaluation::kLegacy || evaluation == PtgEvaluation::kValidation ||
+                         evaluation == PtgEvaluation::kLoadedValidation ||
                          evaluation == PtgEvaluation::kConditionalFormat),
       shapes_(names),
       promote_root_(root_class == PtgRootClass::kValue),

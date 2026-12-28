@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xlsb/tail_refs.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "utils/status_macros.h"
@@ -122,6 +124,48 @@ PtgRootClass RootClass(std::uint8_t type) {
   return type == kTypeList ? PtgRootClass::kReference : PtgRootClass::kValue;
 }
 
+PtgEvaluation Evaluation(const DataValidation& dv) {
+  return dv.loaded ? PtgEvaluation::kLoadedValidation : PtgEvaluation::kValidation;
+}
+
+/// Appends the operand classes of the rgce at `rgce` to `classes`, which a token the walk cannot step over empties
+/// for good.
+void AppendClasses(std::optional<std::string>& classes, const std::uint8_t* rgce, std::size_t cce) {
+  if (!classes.has_value()) {
+    return;
+  }
+  const std::optional<std::string> own = rgce_operand_classes(rgce, cce);
+  if (!own.has_value()) {
+    classes.reset();
+    return;
+  }
+  classes->append(*own).push_back('|');
+}
+
+/// The evaluation a save encodes `dv`'s formulas with: the one reproducing the classes its .xlsb record carried,
+/// else the one its source takes.
+Expected<PtgEvaluation, Error> SaveEvaluation(const DataValidation& dv, const MergeRange& base,
+                                              const FeatureFormulaWriteContext& ctx) {
+  if (dv.read_classes.empty()) {
+    return Evaluation(dv);
+  }
+  for (const PtgEvaluation evaluation : {PtgEvaluation::kLoadedValidation, PtgEvaluation::kValidation}) {
+    std::optional<std::string> classes = std::string();
+    for (const std::string* f : {&dv.formula1, &dv.formula2}) {
+      if (f->empty()) {
+        continue;
+      }
+      ASSIGN_OR_RETURN(EncodedFeatureFormula encoded,
+                       encode_feature_formula(*f, base.first_row, base.first_col, RootClass(dv.type), ctx, evaluation));
+      AppendClasses(classes, encoded.bytes.data() + 4, load_u32(encoded.bytes.data()));
+    }
+    if (classes == dv.read_classes) {
+      return evaluation;
+    }
+  }
+  return Evaluation(dv);
+}
+
 /// Reads BrtDVal's flag word into `dv`; false for a value outside the model.
 bool DecodeFlags(std::uint32_t flags, DataValidation& dv) {
   dv.type = static_cast<std::uint8_t>(flags & 0x0FU);
@@ -183,17 +227,24 @@ std::optional<DataValidation> DecodeDVal(ByteSpan p, const FeatureFormulaReadCon
     return std::nullopt;
   }
   const MergeRange base = sqref_base(dv.ranges);
+  std::optional<std::string> classes = std::string();
   for (std::string* f : {&dv.formula1, &dv.formula2}) {
+    const ByteSpan at = p;
     auto text = read_feature_formula(p, base.first_row, base.first_col, ctx);
     if (!text) {
       StructuredLog("xlsb.dv.formula_not_decoded").field("reason", text.error().message).warn();
       return std::nullopt;
     }
     *f = std::move(text).value();
+    if (!f->empty()) {
+      AppendClasses(classes, at.data + 4, load_u32(at.data));
+    }
   }
   if (p.size != 0U || ((flags.value() & kStrLookup) != 0U) != IsInlineList(dv)) {
     return std::nullopt;
   }
+  dv.loaded = true;
+  dv.read_classes = std::move(classes).value_or(std::string());
   return dv;
 }
 
@@ -213,12 +264,14 @@ std::optional<DataValidation> DecodeDVal14(ByteSpan p, const FeatureFormulaReadC
   }
   const MergeRange base = sqref_base(dv.ranges);
   std::vector<std::string> formulas;
+  std::optional<std::string> classes = std::string();
   if ((header.value() & kFrtHeaderFormulas) != 0U) {
     auto count = read_u32(p);
     if (!count || count.value() == 0U || count.value() > 2U) {
       return std::nullopt;
     }
     for (std::uint32_t i = 0; i < count.value(); ++i) {
+      const ByteSpan at = p;
       auto text = read_frt_formula(p, base.first_row, base.first_col, ctx);
       if (!text) {
         StructuredLog("xlsb.dv14.formula_not_decoded").field("reason", text.error().message).warn();
@@ -227,6 +280,7 @@ std::optional<DataValidation> DecodeDVal14(ByteSpan p, const FeatureFormulaReadC
       if (text.value().empty()) {
         return std::nullopt;
       }
+      AppendClasses(classes, at.data + 12, load_u32(at.data + 4));
       formulas.push_back(std::move(text).value());
     }
   }
@@ -250,6 +304,8 @@ std::optional<DataValidation> DecodeDVal14(ByteSpan p, const FeatureFormulaReadC
   if (((flags.value() & kStrLookup) != 0U) != IsInlineList(dv)) {
     return std::nullopt;
   }
+  dv.loaded = true;
+  dv.read_classes = std::move(classes).value_or(std::string());
   return dv;
 }
 
@@ -262,15 +318,13 @@ Expected<void, Error> EmitDVal14(std::vector<std::uint8_t>& dst, const DataValid
   std::uint32_t present = 0;
   const std::string* sources[2] = {&dv.formula1, &dv.formula2};
   const std::uint32_t bits[2] = {kFormula1Present, kFormula2Present};
+  ASSIGN_OR_RETURN(const PtgEvaluation evaluation, SaveEvaluation(dv, base, ctx));
   for (std::size_t i = 0; i < 2U; ++i) {
     if (sources[i]->empty()) {
       continue;
     }
-    // Excel stores a validation formula as a legacy one (an area under an operator is a single value) whose LET
-    // evaluates as an array.
-    ASSIGN_OR_RETURN(EncodedFeatureFormula f,
-                     encode_feature_formula(*sources[i], base.first_row, base.first_col, RootClass(dv.type), ctx,
-                                            PtgEvaluation::kValidation));
+    ASSIGN_OR_RETURN(EncodedFeatureFormula f, encode_feature_formula(*sources[i], base.first_row, base.first_col,
+                                                                     RootClass(dv.type), ctx, evaluation));
     emit_frt_formula(list, f);
     present |= bits[i];
     ++count;
@@ -464,9 +518,10 @@ Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::v
     emit_sqref(p, dv->ranges);
     EmitStrings(p, *dv);
     const MergeRange base = sqref_base(dv->ranges);
+    ASSIGN_OR_RETURN(const PtgEvaluation evaluation, SaveEvaluation(*dv, base, ctx));
     for (const std::string* f : {&dv->formula1, &dv->formula2}) {
       ASSIGN_OR_RETURN(auto encoded, encode_feature_formula(*f, base.first_row, base.first_col, RootClass(dv->type),
-                                                            ctx, PtgEvaluation::kValidation));
+                                                            ctx, evaluation));
       p.insert(p.end(), encoded.bytes.begin(), encoded.bytes.end());
     }
     emit_record(body, kBrtDVal, p);
