@@ -79,6 +79,26 @@ Cell* find_formula_cell(std::unordered_map<std::uint32_t, RowCells>& rows, std::
   return cell != nullptr && !cell->formula_text.empty() ? cell : nullptr;
 }
 
+/// Removes the items `matches` accepts and returns them in their original
+/// order; the survivors keep theirs.
+template <class T, class Pred>
+std::vector<T> extract_matching(std::vector<T>& items, Pred matches) {
+  std::vector<T> removed;
+  auto write = items.begin();
+  for (auto read = items.begin(); read != items.end(); ++read) {
+    if (!matches(*read)) {
+      if (write != read) {
+        *write = std::move(*read);
+      }
+      ++write;
+      continue;
+    }
+    removed.push_back(std::move(*read));
+  }
+  items.erase(write, items.end());
+  return removed;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -602,20 +622,7 @@ void Sheet::add_merge(MergeRange merge) {
 
 std::vector<MergeRange> Sheet::remove_merges_intersecting(MergeRange range) {
   const WriteLock guard(*this);
-  std::vector<MergeRange> removed;
-  auto write = merges_.begin();
-  for (auto read = merges_.begin(); read != merges_.end(); ++read) {
-    if (!intersects(*read, range)) {
-      if (write != read) {
-        *write = std::move(*read);
-      }
-      ++write;
-      continue;
-    }
-    removed.push_back(*read);
-  }
-  merges_.erase(write, merges_.end());
-  return removed;
+  return extract_matching(merges_, [&range](const MergeRange& merge) { return intersects(merge, range); });
 }
 
 void Sheet::set_hyperlink(Hyperlink link) {
@@ -640,20 +647,9 @@ const Hyperlink* Sheet::hyperlink_at(std::uint32_t row, std::uint32_t col) const
 }
 
 std::vector<Hyperlink> Sheet::remove_hyperlinks_intersecting(MergeRange range) {
-  std::vector<Hyperlink> removed;
-  auto write = hyperlinks_.begin();
-  for (auto read = hyperlinks_.begin(); read != hyperlinks_.end(); ++read) {
-    if (!read->intersects(range.first_row, range.first_col, range.last_row, range.last_col)) {
-      if (write != read) {
-        *write = std::move(*read);
-      }
-      ++write;
-      continue;
-    }
-    removed.push_back(std::move(*read));
-  }
-  hyperlinks_.erase(write, hyperlinks_.end());
-  return removed;
+  return extract_matching(hyperlinks_, [&range](const Hyperlink& link) {
+    return link.intersects(range.first_row, range.first_col, range.last_row, range.last_col);
+  });
 }
 
 bool Sheet::remove_merge_at(std::size_t index, MergeRange* removed) {
@@ -690,6 +686,14 @@ bool rich_value_key_less(const CellRichValue& entry, CellAddress key) noexcept {
   return entry.row != key.row ? entry.row < key.row : entry.col < key.col;
 }
 
+/// The lower bound of `(row, col)` in the key-ordered `values`, and whether the
+/// entry there is that cell's.
+template <class Values>
+auto find_rich_value(Values& values, std::uint32_t row, std::uint32_t col) {
+  const auto it = std::lower_bound(values.begin(), values.end(), CellAddress{row, col}, rich_value_key_less);
+  return std::make_pair(it, it != values.end() && it->row == row && it->col == col);
+}
+
 }  // namespace
 
 std::optional<OpaqueRichValue> Sheet::rich_value_at(std::uint32_t row, std::uint32_t col) const {
@@ -697,9 +701,8 @@ std::optional<OpaqueRichValue> Sheet::rich_value_at(std::uint32_t row, std::uint
     return std::nullopt;
   }
   const ReadLock guard(*this);
-  const CellAddress key{row, col};
-  const auto it = std::lower_bound(rich_values_.begin(), rich_values_.end(), key, rich_value_key_less);
-  if (it == rich_values_.end() || it->row != row || it->col != col) {
+  const auto [it, found] = find_rich_value(rich_values_, row, col);
+  if (!found) {
     return std::nullopt;
   }
   return it->value;
@@ -707,9 +710,8 @@ std::optional<OpaqueRichValue> Sheet::rich_value_at(std::uint32_t row, std::uint
 
 void Sheet::set_rich_value(std::uint32_t row, std::uint32_t col, OpaqueRichValue value) {
   const WriteLock guard(*this);
-  const CellAddress key{row, col};
-  const auto it = std::lower_bound(rich_values_.begin(), rich_values_.end(), key, rich_value_key_less);
-  if (it != rich_values_.end() && it->row == row && it->col == col) {
+  const auto [it, found] = find_rich_value(rich_values_, row, col);
+  if (found) {
     it->value = std::move(value);
   } else {
     rich_values_.insert(it, CellRichValue{row, col, std::move(value)});
@@ -729,9 +731,8 @@ void Sheet::clear_rich_value_locked(std::uint32_t row, std::uint32_t col) {
   if (rich_values_.empty()) {
     return;
   }
-  const CellAddress key{row, col};
-  const auto it = std::lower_bound(rich_values_.begin(), rich_values_.end(), key, rich_value_key_less);
-  if (it != rich_values_.end() && it->row == row && it->col == col) {
+  const auto [it, found] = find_rich_value(rich_values_, row, col);
+  if (found) {
     rich_values_.erase(it);
     rich_value_count_.set(rich_values_.size());
   }
