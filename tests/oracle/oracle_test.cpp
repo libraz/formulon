@@ -255,6 +255,9 @@ TEST_P(OracleTest, Matches) {
   // `=_xlfn.ANCHORARRAY(A1)` runs. The oracle harness previously stored the
   // formula text only, so spill-aware consumers saw no committed region.
   const eval::FunctionRegistry& registry = eval::default_registry();
+  // The state's memo carries text views into the setup arenas across setup cells, so all three share one lifetime.
+  Arena setup_parse_arena;
+  Arena setup_eval_arena;
   eval::EvalState setup_state;
   // The recalc mode leaves the setup formulas to the recalc rather than materialising them here.
   const std::vector<SetupFormulaCell> no_setup_formulas;
@@ -264,8 +267,6 @@ TEST_P(OracleTest, Matches) {
     if (!setup_body.empty() && setup_body.front() == '=') {
       setup_body.remove_prefix(1);
     }
-    Arena setup_parse_arena;
-    Arena setup_eval_arena;
     Parser setup_parser(setup_body, setup_parse_arena);
     AstNode* setup_root = setup_parser.parse();
     ASSERT_NE(setup_root, nullptr) << param.suite << "." << param.case_id << ": setup formula parse failed for '"
