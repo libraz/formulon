@@ -1027,10 +1027,11 @@ class _UnchangedType(enum.Enum):
         return "formulon.UNCHANGED"
 
 
-#: Default of a partial-update keyword argument: the field keeps its current value.
+#: Default of a keyword argument whose omission keeps a value: a partial-update field, or
+#: ``format_reference``'s ``sheet_name``.
 UNCHANGED: Literal[_UnchangedType.UNCHANGED] = _UnchangedType.UNCHANGED
 
-#: Annotation type of :data:`UNCHANGED`; write a partial-update argument as ``Union[T, Unchanged]``.
+#: Annotation type of :data:`UNCHANGED`; write such an argument as ``Union[T, Unchanged]``.
 Unchanged = Literal[_UnchangedType.UNCHANGED]
 
 
@@ -4770,31 +4771,36 @@ class Workbook(_NoCopy):
         self,
         range: Union[ParsedReference, CellRect, str],
         *,
-        sheet_name: Optional[str] = None,
+        sheet_name: Union[str, None, Unchanged] = UNCHANGED,
         absolute: bool = False,
     ) -> str:
         """Format ``range`` as A1 reference text (``B:D``, ``2:11``, ``'My Sheet'!A1``).
 
         ``range`` is a :class:`CellRect`, an unqualified A1 range, or a
-        :class:`ParsedReference`, which supplies its own ``sheet_name``.
+        :class:`ParsedReference`. ``sheet_name`` is the qualifier to write and overrides a
+        parsed reference's ``sheet_name``; an omitted ``sheet_name`` keeps a parsed
+        reference's qualifier, and ``None`` writes none. A rectangle or string has none to keep.
 
         Raises:
-          TypeError: when ``sheet_name`` is given with a :class:`ParsedReference`, or a sheet name is neither
-            a ``str`` nor ``None``.
+          TypeError: when a sheet name is neither a ``str`` nor ``None``.
           FormulonError: with ``StatusCode.INVALID_ARGUMENT`` for a coordinate outside the grid, a reversed rectangle,
             a sheet-qualified string or an empty ``sheet_name`` (``None`` writes no
             qualifier).
         """
+        sheet_path = "sheet_name"
         if isinstance(range, ParsedReference):
-            if sheet_name is not None:
-                raise TypeError(_argument_message("sheet_name", "cannot be given with a ParsedReference"))
-            sheet_name, rect = range.sheet_name, range.range
-            sheet_path, rect_path = "range.sheet_name", "range.range"
+            # The record's name is checked even when overridden, as JS checks it.
+            if range.sheet_name is not None and not isinstance(range.sheet_name, str):
+                raise TypeError(_argument_message("range.sheet_name", "must be a string or None"))
+            if sheet_name is UNCHANGED:
+                sheet_name, sheet_path = range.sheet_name, "range.sheet_name"
+            rect, rect_path = range.range, "range.range"
         else:
             from ._inputs import cell_rect
 
-            rect = cell_rect(self, range, "range")
-            sheet_path, rect_path = "sheet_name", "range"
+            if sheet_name is UNCHANGED:
+                sheet_name = None
+            rect, rect_path = cell_rect(self, range, "range"), "range"
         h = self._require()
         with _ArgScope() as scope:
             out = scope.out_ptr()

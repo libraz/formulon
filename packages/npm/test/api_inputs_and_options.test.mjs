@@ -161,6 +161,39 @@ describe('formatReference takes one range and an options record', () => {
       assert.equal(wb.formatReference(parsed, { sheetName: 'Other' }), 'Other!B2:C3');
     });
   });
+
+  it('formatReference gives the Python text for each range kind and sheet name', () => {
+    withSheet((_ws, wb) => {
+      // The same table as the Python format_reference test: omitted, null, an override and '' per range kind.
+      const range = { firstRow: 1, firstCol: 1, lastRow: 2, lastCol: 2 };
+      const bad = StatusCode.InvalidArgument;
+      const cases = [
+        [{ sheetName: 'Sheet1', range }, ['Sheet1!B2:C3', 'B2:C3', 'Other!B2:C3', bad]],
+        [{ sheetName: null, range }, ['B2:C3', 'B2:C3', 'Other!B2:C3', bad]],
+        [range, ['B2:C3', 'B2:C3', 'Other!B2:C3', bad]],
+        ['B2:C3', ['B2:C3', 'B2:C3', 'Other!B2:C3', bad]],
+        [{ sheetName: '', range }, [bad, 'B2:C3', 'Other!B2:C3', bad]],
+      ];
+      const options = [undefined, { sheetName: null }, { sheetName: 'Other' }, { sheetName: '' }];
+      for (const [value, expected] of cases) {
+        options.forEach((given, i) => {
+          if (typeof expected[i] === 'string') {
+            assert.equal(wb.formatReference(value, given), expected[i], `${JSON.stringify(value)} ${i}`);
+          } else {
+            expectCode(() => wb.formatReference(value, given), expected[i]);
+          }
+        });
+      }
+      const named = { sheetName: 'Sheet1', range };
+      assert.equal(wb.formatReference(range, { sheetName: 'My Sheet' }), "'My Sheet'!B2:C3");
+      assert.equal(wb.formatReference(named, { sheetName: 'Other', absolute: true }), 'Other!$B$2:$C$3');
+      assert.equal(wb.formatReference(named, { sheetName: null, absolute: true }), '$B$2:$C$3');
+      for (const given of [undefined, { sheetName: 'Other' }]) {
+        expectTypeError(() => wb.formatReference({ sheetName: 5, range }, given));
+      }
+      assert.throws(() => wb.formatReference('Sheet1!B2:C3', { sheetName: 'Other' }));
+    });
+  });
 });
 
 describe('the log sink receives records', () => {

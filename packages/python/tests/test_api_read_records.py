@@ -120,8 +120,38 @@ class ReferenceFormattingTests(unittest.TestCase):
             self.assertEqual(wb.parse_reference(text), parsed)
             self.assertEqual(parsed.range, CellRect(1, 1, 3, 3))
             self.assertFalse(hasattr(parsed, "rect"))
-            with self.assertRaises(TypeError):
-                wb.format_reference(parsed, sheet_name="Other")
+            self.assertEqual(wb.format_reference(parsed, sheet_name="Other"), "Other!B2:D4")
+
+    def test_format_reference_gives_the_js_text_for_each_range_kind_and_sheet_name(self) -> None:
+        # The same table as the JS formatReference test: omitted, None, an override and "" per range kind.
+        rect = CellRect(1, 1, 2, 2)
+        bad = formulon.InvalidArgumentError
+        cases = [
+            (formulon.ParsedReference("Sheet1", rect), ("Sheet1!B2:C3", "B2:C3", "Other!B2:C3", bad)),
+            (formulon.ParsedReference(None, rect), ("B2:C3", "B2:C3", "Other!B2:C3", bad)),
+            (rect, ("B2:C3", "B2:C3", "Other!B2:C3", bad)),
+            ("B2:C3", ("B2:C3", "B2:C3", "Other!B2:C3", bad)),
+            (formulon.ParsedReference("", rect), (bad, "B2:C3", "Other!B2:C3", bad)),
+        ]
+        with Workbook.create_default() as wb:
+            for value, expected in cases:
+                for given, want in zip((formulon.UNCHANGED, None, "Other", ""), expected):
+                    with self.subTest(range=value, sheet_name=given):
+                        if isinstance(want, str):
+                            self.assertEqual(wb.format_reference(value, sheet_name=given), want)
+                        else:
+                            with self.assertRaises(want):
+                                wb.format_reference(value, sheet_name=given)
+            named = formulon.ParsedReference("Sheet1", rect)
+            self.assertEqual(wb.format_reference(rect, sheet_name="My Sheet"), "'My Sheet'!B2:C3")
+            self.assertEqual(wb.format_reference(named, sheet_name="Other", absolute=True), "Other!$B$2:$C$3")
+            self.assertEqual(wb.format_reference(named, sheet_name=None, absolute=True), "$B$2:$C$3")
+            odd = formulon.ParsedReference(5, rect)  # type: ignore[arg-type]
+            for given in (formulon.UNCHANGED, "Other"):
+                with self.subTest(sheet_name=given), self.assertRaises(TypeError):
+                    wb.format_reference(odd, sheet_name=given)
+            with self.assertRaises(FormulonError):
+                wb.format_reference("Sheet1!B2:C3", sheet_name="Other")
 
     def test_format_reference_takes_a_rect_or_an_unqualified_string(self) -> None:
         with Workbook.create_default() as wb:
