@@ -371,9 +371,14 @@ bool is_caught_error(const Value& value, bool na_only) {
 // fallback is evaluated only when some element is caught.
 Value replace_array_errors(const parser::AstNode& call, const Value& primary, bool na_only, Arena& arena,
                            const FunctionRegistry& registry, const EvalContext& ctx) {
+  // An array primary is read element by element, each element under the picked-text limit before any error is caught.
+  const Value limited =
+      map_array_with(*primary.as_array(), [](const Value& cell) { return to_limited_picked_element(cell); }, arena);
+  if (limited.is_error()) {
+    return limited;
+  }
   Value primary_slot = Value::blank();
-  const ArrayView pv = as_array_view(primary, &primary_slot);
-  // An array primary is read element by element.
+  const ArrayView pv = as_array_view(limited, &primary_slot);
   if (static_cast<std::uint64_t>(pv.rows) * pv.cols > 1U) {
     note_element_lift();
   }
@@ -385,9 +390,7 @@ Value replace_array_errors(const parser::AstNode& call, const Value& primary, bo
     }
   }
   if (!any_caught) {
-    const Value kept =
-        map_array_with(*primary.as_array(), [](const Value& cell) { return cell.to_picked_element(); }, arena);
-    return primary.array_selected() ? kept.with_array_selected() : kept;
+    return primary.array_selected() ? limited.with_array_selected() : limited;
   }
   forget_error_origin();
   const Value fallback = eval_node(call.as_call_arg(1), arena, registry, ctx);
@@ -404,7 +407,7 @@ Value replace_array_errors(const parser::AstNode& call, const Value& primary, bo
         if (cell == nullptr) {
           buf[i] = Value::error(ErrorCode::NA);
         } else if (!is_caught_error(*cell, na_only)) {
-          buf[i] = cell->to_picked_element();
+          buf[i] = *cell;
         } else {
           const Value* pick = broadcast_cell(fv, r, c);
           buf[i] = pick == nullptr ? Value::error(ErrorCode::NA) : to_limited_picked_element(*pick);

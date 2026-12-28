@@ -490,6 +490,35 @@ TEST(BuiltinsBlankSymmetry, IfIferrorIfnaAllPreserveBlank) {
   EXPECT_TRUE(ifna_blank.as_boolean());
 }
 
+// The first argument has the same limit, applied before an error is caught:
+// IFERROR replaces the #VALUE! and IFNA passes it.
+TEST(BuiltinsIfna, ArrayFirstArgumentRefusesATextPast255Units) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_text(0, 0, std::string(255U, 'a'));
+  wb.sheet(0).set_cell_text(1, 0, std::string(256U, 'a'));
+  for (const char* formula : {"=IFERROR(A1:A2,0)", "=IFERROR(A1:A2&\"\",0)", "=IFNA(A1:A2,0)", "=IFNA(A1:A2&\"\",0)"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_array()) << formula;
+    ASSERT_EQ(v.as_array_rows(), 2U) << formula;
+    const Value& kept = v.as_array_cells()[0];
+    const Value& refused = v.as_array_cells()[1];
+    ASSERT_TRUE(kept.is_text()) << formula;
+    EXPECT_EQ(kept.as_text().size(), 255U) << formula;
+    if (std::string_view(formula).find("IFERROR") != std::string_view::npos) {
+      ASSERT_TRUE(refused.is_number()) << formula;
+      EXPECT_EQ(refused.as_number(), 0.0) << formula;
+    } else {
+      ASSERT_TRUE(refused.is_error()) << formula;
+      EXPECT_EQ(refused.as_error(), ErrorCode::Value) << formula;
+    }
+  }
+  for (const char* formula : {"=LEN(IFERROR(A2,0))", "=LEN(IFERROR(INDEX(A1:A2,2),0))", "=LEN(IFNA(A2,0))"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << formula << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 256.0) << formula;
+  }
+}
+
 // Over an array first argument the fallback text is limited to 255 UTF-16
 // units; a scalar first argument and IF take any length.
 TEST(BuiltinsIfna, ArrayFallbackRefusesATextPast255Units) {
