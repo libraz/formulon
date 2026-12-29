@@ -13,6 +13,7 @@
 #include "io/sqref_text.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/view_records.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "sheet.h"
@@ -114,6 +115,62 @@ void ExpectWriterMatchesExcel(const std::string& stem, const std::vector<std::si
     SCOPED_TRACE("sheet " + std::to_string(sheet));
     EXPECT_EQ(ViewRecords(written_or.value(), sheet), ViewRecords(excel, sheet));
   }
+}
+
+// Excel's view records cut at every length: a BrtBeginWsView short of wScale or a BrtPane short of its flags refuses,
+// and a view cut inside its trailing zooms or iWbkView keeps the fields it still carries.
+TEST(XlsbSheetViewExcelFixture, ACutViewOrPaneRecordRefusesOrKeepsTheFieldsItCarries) {
+  bool saw_pane = false;
+  for (const auto& [stem, sheets] :
+       {std::make_pair("sheet_view_selection", 4U), std::make_pair("sheet_view_frozen", 5U)}) {
+    const std::vector<std::uint8_t> excel = test::read_file_bytes(FixturePath(std::string(stem) + ".xlsb"));
+    for (std::size_t sheet = 0; sheet < sheets; ++sheet) {
+      for (const auto& [type, payload] : ViewRecords(excel, sheet)) {
+        SCOPED_TRACE(testing::Message() << stem << " sheet " << sheet);
+        if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtBeginWsView)) {
+          ASSERT_EQ(payload.size(), 30U);
+          SheetView whole;
+          std::uint32_t whole_window = 0U;
+          ASSERT_TRUE(
+              static_cast<bool>(io::xlsb::decode_ws_view({type, test::span_of(payload)}, whole, &whole_window)));
+          for (std::size_t size = 0; size < payload.size(); ++size) {
+            SCOPED_TRACE(size);
+            SheetView view;
+            std::uint32_t window = 7U;
+            auto decoded = io::xlsb::decode_ws_view({type, io::ByteSpan{payload.data(), size}}, view, &window);
+            if (size < 20U) {
+              ASSERT_FALSE(static_cast<bool>(decoded));
+              EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+              EXPECT_EQ(decoded.error().message, "xlsb BrtBeginWsView truncated");
+              continue;
+            }
+            ASSERT_TRUE(static_cast<bool>(decoded));
+            const SheetView fresh{};
+            EXPECT_EQ(view.top_left_cell, whole.top_left_cell);
+            EXPECT_EQ(view.zoom_scale, whole.zoom_scale);
+            EXPECT_EQ(view.zoom_scale_normal, size >= 22U ? whole.zoom_scale_normal : fresh.zoom_scale_normal);
+            EXPECT_EQ(view.zoom_scale_sheet_layout_view,
+                      size >= 24U ? whole.zoom_scale_sheet_layout_view : fresh.zoom_scale_sheet_layout_view);
+            EXPECT_EQ(view.zoom_scale_page_layout_view,
+                      size >= 26U ? whole.zoom_scale_page_layout_view : fresh.zoom_scale_page_layout_view);
+            EXPECT_EQ(window, size >= 30U ? whole_window : 0U);
+          }
+        } else if (type == static_cast<std::uint16_t>(XlsbRecordType::BrtPane)) {
+          saw_pane = true;
+          ASSERT_EQ(payload.size(), 29U);
+          for (std::size_t size = 0; size < payload.size(); ++size) {
+            SCOPED_TRACE(size);
+            SheetView view;
+            auto decoded = io::xlsb::decode_pane({type, io::ByteSpan{payload.data(), size}}, view);
+            ASSERT_FALSE(static_cast<bool>(decoded));
+            EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+            EXPECT_EQ(decoded.error().message, "xlsb BrtPane truncated");
+          }
+        }
+      }
+    }
+  }
+  EXPECT_TRUE(saw_pane);
 }
 
 TEST(XlsbSheetViewExcelFixture, ReaderMatchesTheXlsxTwinForScrollSelectionAndSplit) {

@@ -118,22 +118,17 @@ Expected<bool, Error> decode_pane(const XlsbRecord& rec, SheetView& view) {
   // BrtPane: Xnum column and row splits, the lower-right pane's top-left
   // cell, the active pane and the flags. A frozen pane's splits are counts,
   // a split's are twips.
-  ByteSpan p = rec.payload;
+  const ByteSpan p = rec.payload;
   if (p.size < 29U) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtPane truncated", kReadXlsbContext);
   }
   const double cols = load_f64(p.data);
   const double rows = load_f64(p.data + sizeof(double));
-  p.data += 16U;
-  p.size -= 16U;
-  auto top_row_or = read_u32(p);
-  auto left_col_or = read_u32(p);
-  auto active_pane_or = read_u32(p);
-  auto flags_or = read_u8(p);
-  if (!top_row_or || !left_col_or || !active_pane_or || !flags_or) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtPane fields truncated", kReadXlsbContext);
-  }
-  if ((flags_or.value() & kPaneFrozen) == 0U) {
+  const std::uint32_t top_row = load_u32(p.data + 16);
+  const std::uint32_t left_col = load_u32(p.data + 20);
+  const std::uint32_t active_pane = load_u32(p.data + 24);
+  const std::uint8_t flags = p.data[28];
+  if ((flags & kPaneFrozen) == 0U) {
     const bool valid = std::isfinite(rows) && std::isfinite(cols) && rows >= 0.0 && cols >= 0.0;
     if (!valid || (rows == 0.0 && cols == 0.0)) {
       return false;
@@ -150,16 +145,16 @@ Expected<bool, Error> decode_pane(const XlsbRecord& rec, SheetView& view) {
     };
     view.freeze_rows = count(rows);
     view.freeze_cols = count(cols);
-    view.frozen_split = view.is_frozen() && (flags_or.value() & kPaneFrozenNoSplit) == 0U;
+    view.frozen_split = view.is_frozen() && (flags & kPaneFrozenNoSplit) == 0U;
     if (!view.is_frozen()) {
       return true;
     }
   }
-  if (top_row_or.value() < Sheet::kMaxRows && left_col_or.value() < Sheet::kMaxCols) {
-    view.pane_top_left_cell = a1::encode_a1(top_row_or.value(), left_col_or.value());
+  if (top_row < Sheet::kMaxRows && left_col < Sheet::kMaxCols) {
+    view.pane_top_left_cell = a1::encode_a1(top_row, left_col);
   }
-  if (active_pane_or.value() < kPaneNames.size()) {
-    view.active_pane = std::string(kPaneNames[active_pane_or.value()]);
+  if (active_pane < kPaneNames.size()) {
+    view.active_pane = std::string(kPaneNames[active_pane]);
   }
   return true;
 }
@@ -233,44 +228,38 @@ Expected<bool, Error> decode_ws_view(const XlsbRecord& rec, SheetView& view, std
   // BrtBeginWsView: flags u16, xlView u32, rwTop u32, colLeft u32, icvHdr u8,
   // two reserved fields, wScale u16, then wScaleNormal / wScaleSLV / wScalePLV
   // u16 and iWbkView u32.
-  ByteSpan p = rec.payload;
-  auto flags_or = read_u16(p);
-  auto mode_or = read_u32(p);
-  auto top_row_or = read_u32(p);
-  auto left_col_or = read_u32(p);
-  auto color_or = read_u8(p);
-  auto skip_reserved8 = read_u8(p);
-  auto skip_reserved16 = read_u16(p);
-  auto zoom_or = read_u16(p);
-  if (!flags_or || !mode_or || !top_row_or || !left_col_or || !color_or || !skip_reserved8 || !skip_reserved16 ||
-      !zoom_or) {
+  const ByteSpan p = rec.payload;
+  if (p.size < 20U) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtBeginWsView truncated", kReadXlsbContext);
   }
-  if ((top_row_or.value() != 0U || left_col_or.value() != 0U) && top_row_or.value() < Sheet::kMaxRows &&
-      left_col_or.value() < Sheet::kMaxCols) {
-    view.top_left_cell = a1::encode_a1(top_row_or.value(), left_col_or.value());
+  const std::uint16_t flags = load_u16(p.data);
+  const std::uint32_t mode = load_u32(p.data + 2);
+  const std::uint32_t top_row = load_u32(p.data + 6);
+  const std::uint32_t left_col = load_u32(p.data + 10);
+  const std::uint16_t zoom = load_u16(p.data + 18);
+  if ((top_row != 0U || left_col != 0U) && top_row < Sheet::kMaxRows && left_col < Sheet::kMaxCols) {
+    view.top_left_cell = a1::encode_a1(top_row, left_col);
   }
-  const std::uint16_t flags = flags_or.value();
   for (const SheetViewFlag& flag : kSheetViewFlags) {
     view.*flag.member = ((flags & flag.xlsb_bit) != 0U) != flag.xlsb_bit_hides;
   }
-  view.color_id = color_or.value();
-  const bool known_mode = mode_or.value() < kViewModes.size();
-  view.view_mode = known_mode ? std::string(kViewModes[mode_or.value()]) : std::string();
-  if (zoom_or_absent(zoom_or.value()) != 0U) {
-    view.zoom_scale = zoom_or.value();
+  view.color_id = p.data[14];
+  const bool known_mode = mode < kViewModes.size();
+  view.view_mode = known_mode ? std::string(kViewModes[mode]) : std::string();
+  if (zoom_or_absent(zoom) != 0U) {
+    view.zoom_scale = zoom;
   }
   // wScaleNormal, wScaleSLV and wScalePLV follow wScale when the record carries them.
+  std::size_t at = 20U;
   for (std::uint32_t* target :
        {&view.zoom_scale_normal, &view.zoom_scale_sheet_layout_view, &view.zoom_scale_page_layout_view}) {
-    auto scale_or = read_u16(p);
-    if (!scale_or) {
+    if (p.size < at + 2U) {
       break;
     }
-    *target = zoom_or_absent(scale_or.value());
+    *target = zoom_or_absent(load_u16(p.data + at));
+    at += 2U;
   }
-  auto workbook_view_or = read_u32(p);
-  *workbook_view = workbook_view_or ? workbook_view_or.value() : 0U;
+  *workbook_view = p.size >= at + 4U ? load_u32(p.data + at) : 0U;
   return known_mode;
 }
 
