@@ -45,6 +45,34 @@ void ExpectError(const Value& v, ErrorCode expected, std::string_view formula) {
   EXPECT_EQ(v.as_error(), expected) << formula;
 }
 
+// A name stands as a `:` endpoint for whatever reference its body evaluates to.
+TEST(RangeEndpoint, NameEndpointTakesEveryReferenceBody) {
+  Workbook wb = NamedEndpointBook();
+  const std::pair<const char*, const char*> names[] = {
+      {"CrossNm", "=Sheet1!$B$2:$D$4 Sheet1!$A$1:$C$3"},
+      {"LetNm", "=LET(r,Sheet1!$C$3,r)"},
+      {"PickNm", "=LAMBDA(r,r)"},
+      {"CallNm", "=PickNm(Sheet1!$C$3)"},
+      {"AtNm", "=@Sheet1!$C$3:$C$3"},
+  };
+  for (const auto& [name, formula] : names) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name(name, formula))) << name;
+    if (std::string_view(name) == "PickNm") {
+      continue;
+    }
+    const std::string rows = std::string("=ROWS(A1:") + name + ")";
+    ExpectNumber(EvalSourceIn(rows.c_str(), wb, wb.sheet(0)), 3.0, rows);
+  }
+}
+
+// OFFSET moves an intersection as it moves any other reference.
+TEST(ReferenceCall, OffsetTakesAnIntersection) {
+  Workbook wb = NamedEndpointBook();
+  ExpectNumber(EvalSourceIn("=SUM(OFFSET(A1:C3 B2:D4,1,1))", wb, wb.sheet(0)), 33.0 + 34.0 + 43.0 + 44.0, "OFFSET");
+  ExpectNumber(EvalSourceIn("=ROWS(OFFSET(A1:C3 B2:D4,0,0))", wb, wb.sheet(0)), 2.0, "OFFSET size");
+  ExpectError(EvalSourceIn("=OFFSET(A1:B2 C3:D4,0,0)", wb, wb.sheet(0)), ErrorCode::Null, "OFFSET disjoint");
+}
+
 // A union as a `:` endpoint stands for the box of all its areas: `(A1,B1):C1` is A1:C1.
 TEST(RangeEndpoint, UnionEndpointIsTheBoxOfItsAreas) {
   Workbook wb = NamedEndpointBook();

@@ -19,6 +19,7 @@
 #include "eval/lazy_impls.h"  // eval_node, eval_node_shaped
 #include "eval/name_env.h"
 #include "eval/name_env_resolve.h"  // is_range_shaped_ast
+#include "eval/range_resolvers.h"
 #include "eval/structured_ref_project.h"
 #include "parser/ast.h"
 #include "parser/ast_shift.h"
@@ -254,7 +255,7 @@ Shaped evaluate_defined_name_shaped(const DefinedName* def, Arena& arena, const 
   return Shaped{eval_node(*root, arena, registry, def_ctx), nullptr};
 }
 
-// `evaluate_defined_name` reading a body that evaluates to a reference through
+// `evaluate_defined_name` reading a body that may evaluate to a reference, a LAMBDA call included, through
 // `eval_node_ref`.
 Value evaluate_defined_name_ref(const DefinedName* def, Arena& arena, const FunctionRegistry& registry,
                                 const EvalContext& ctx) {
@@ -265,7 +266,8 @@ Value evaluate_defined_name_ref(const DefinedName* def, Arena& arena, const Func
   if (root == nullptr) {
     return Value::error(err);
   }
-  if (evaluates_to_reference(*root)) {
+  if (evaluates_to_reference(*root) ||
+      (root->kind() == parser::NodeKind::Call && calls_user_function(root->as_call_name(), registry, def_ctx))) {
     return eval_node_ref(*root, arena, registry, def_ctx);
   }
   return evaluate_defined_name(def, arena, registry, ctx);

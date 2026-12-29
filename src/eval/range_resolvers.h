@@ -44,6 +44,10 @@ class FunctionRegistry;
 /// SWITCH, INDEX, XLOOKUP, TAKE, DROP, TRIMRANGE and the `_TRO_*` trims).
 bool is_reference_call_name(std::string_view name) noexcept;
 
+/// True when a call of `name` may return a reference, known only once evaluated: a LAMBDA a name or a parameter holds,
+/// or an unknown name. A built-in answers by its kind; a host function returns values only.
+bool calls_user_function(std::string_view name, const FunctionRegistry& registry, const EvalContext& ctx) noexcept;
+
 /// True when `node` stands for a reference only once evaluated: a spill
 /// reference, a call `is_reference_call_name` accepts, or a node
 /// `is_evaluated_reference` accepts.

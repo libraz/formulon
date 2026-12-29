@@ -79,8 +79,6 @@ bool is_reference_call_name(std::string_view name) noexcept {
   return entry != nullptr && entry->ref_result != RefResult::kNone && entry->ref_result != RefResult::kProjected;
 }
 
-// A call that may return a reference, known only once evaluated: a LAMBDA a name or a parameter holds, or an unknown
-// name. A built-in answers by its kind; a host function returns values only.
 bool calls_user_function(std::string_view name, const FunctionRegistry& registry, const EvalContext& ctx) noexcept {
   const std::string_view bare = strip_future_prefix(name);
   if (find_lazy_entry(bare) != nullptr || lookup_on_current_host(registry, bare) != nullptr) {
@@ -282,9 +280,9 @@ bool resolve_name_endpoint(const parser::AstNode& node, Arena& arena, const Func
     return false;
   }
   const parser::NodeKind k = body->kind();
-  if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::NameRef ||
-      k == parser::NodeKind::SpillRef || k == parser::NodeKind::StructuredRef || parser::is_self_book_name_ref(*body) ||
-      (k == parser::NodeKind::Call && is_reference_call_name(body->as_call_name()))) {
+  if (k == parser::NodeKind::RangeOp ||
+      (k == parser::NodeKind::Call && calls_user_function(body->as_call_name(), registry, body_ctx)) ||
+      (k != parser::NodeKind::Ref3D && k != parser::NodeKind::UnaryOp && evaluates_to_reference(*body))) {
     return resolve_endpoint(*body, arena, registry, body_ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
                             out_right_col, fault);
   }
