@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -89,6 +90,54 @@ TEST(ApiEdge, SparklineLocationMultiCell) {
   fm_sparkline_t sp{};
   ASSERT_EQ(fm_sheet_get_sparkline_at(wb.handle, 0, 1, 0, &sp), 0);
   EXPECT_STREQ(sp.location, "G1");
+}
+
+TEST(ApiEdge, SparklineNonFiniteNumbersNameTheField) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const std::string id = AddGroup(wb.handle);
+  const fm_sparkline_t items[] = {{"Sheet1!E1:E6", "H1"}};
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+
+  struct Case {
+    double fm_sparkline_group_t::*field;
+    fm_patch_op_t fm_sparkline_group_patch_t::*op;
+    double fm_sparkline_group_patch_t::*value;
+    double bad;
+    const char* name;
+    const char* constraint;
+  };
+  const Case cases[] = {
+      {&fm_sparkline_group_t::manual_min, &fm_sparkline_group_patch_t::manual_min_op,
+       &fm_sparkline_group_patch_t::manual_min, nan, "manual_min", " must be finite"},
+      {&fm_sparkline_group_t::manual_max, &fm_sparkline_group_patch_t::manual_max_op,
+       &fm_sparkline_group_patch_t::manual_max, inf, "manual_max", " must be finite"},
+      {&fm_sparkline_group_t::line_width_pt, &fm_sparkline_group_patch_t::line_width_pt_op,
+       &fm_sparkline_group_patch_t::line_width_pt, nan, "line_width_pt", " must be finite and not negative"},
+      {&fm_sparkline_group_t::line_width_pt, &fm_sparkline_group_patch_t::line_width_pt_op,
+       &fm_sparkline_group_patch_t::line_width_pt, -1.0, "line_width_pt", " must be finite and not negative"}};
+  for (const Case& entry : cases) {
+    SCOPED_TRACE(entry.name);
+    fm_sparkline_group_t g = LineGroup();
+    g.*entry.field = entry.bad;
+    EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, items, 1, ignored_id()), kInvalidArgument);
+    EXPECT_EQ(std::string(fm_get_last_error_message()), std::string("group.") + entry.name + entry.constraint);
+
+    fm_sparkline_group_patch_t patch = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
+    patch.*entry.op = FM_PATCH_OP_SET;
+    patch.*entry.value = entry.bad;
+    EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+    EXPECT_EQ(std::string(fm_get_last_error_message()), std::string(entry.name) + entry.constraint);
+  }
+  EXPECT_EQ(GroupCount(wb.handle), 1U);
+
+  // A kept field's value is not read.
+  fm_sparkline_group_patch_t kept = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
+  kept.manual_min = nan;
+  kept.manual_max = inf;
+  kept.line_width_pt = -1.0;
+  EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &kept), 0) << fm_get_last_error_message();
 }
 
 TEST(ApiEdge, SparklineColourKindOutsideTheEnumerationIsRefused) {

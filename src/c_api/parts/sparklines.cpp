@@ -23,6 +23,8 @@
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_color;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_finite;
+using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_ops;
@@ -255,11 +257,24 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
     g.empty_cells_as = sparkline_empty_cells_from_c(p.empty_cells_as);
   }
   if (patch_op_is_set(p.line_width_pt_op)) {
+    if (auto rc = check_finite_non_negative(p.line_width_pt, "line_width_pt"); rc != 0) {
+      return rc;
+    }
     g.line_weight = p.line_width_pt;
+  }
+  if (patch_op_is_set(p.manual_min_op)) {
+    if (auto rc = check_finite(p.manual_min, "manual_min"); rc != 0) {
+      return rc;
+    }
   }
   if (p.manual_min_op != FM_PATCH_OP_KEEP) {
     g.has_manual_min = patch_op_is_set(p.manual_min_op);
     g.manual_min = patch_op_is_set(p.manual_min_op) ? p.manual_min : 0.0;
+  }
+  if (patch_op_is_set(p.manual_max_op)) {
+    if (auto rc = check_finite(p.manual_max, "manual_max"); rc != 0) {
+      return rc;
+    }
   }
   if (p.manual_max_op != FM_PATCH_OP_KEEP) {
     g.has_manual_max = patch_op_is_set(p.manual_max_op);
@@ -473,6 +488,15 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
     return invalid_argument("group.date_axis_ref must not be empty", "group.date_axis_ref=");
   }
   if (auto rc = check_group_enums(*group, "group"); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_finite(group->manual_min, "group", "manual_min"); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_finite(group->manual_max, "group", "manual_max"); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_finite_non_negative(group->line_width_pt, "group", "line_width_pt"); rc != 0) {
     return rc;
   }
   if (count == 0U) {
