@@ -447,6 +447,12 @@ bool collect_xpairs(XFinKind which, const parser::AstNode& values_arg, const par
       }
     }
   }
+  // A schedule with no date at all is #VALUE! to XNPV and #NUM! to XIRR.
+  if (!date_cells.empty() &&
+      std::all_of(date_cells.begin(), date_cells.end(), [](const Value& cell) { return cell.is_blank(); })) {
+    *out_err = Value::error(which == XFinKind::Xnpv ? ErrorCode::Value : ErrorCode::Num);
+    return false;
+  }
   // Collect into a paired vector first so the final sort does not
   // desynchronise values and dates.
   std::vector<std::pair<double, double>> pairs;  // (date, value)

@@ -319,6 +319,18 @@ TEST(BuiltinsXnpvXirr, DatePastTheLastSerialIsNum) {
   EXPECT_TRUE(EvalSource("=XNPV(0.1,{-100,110},{2958000,2958465})").is_number());
 }
 
+TEST(BuiltinsXnpvXirr, AScheduleWithoutADateIsAnError) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0U, 0U, Value::number(-100.0));
+  wb.sheet(0).set_cell_value(1U, 0U, Value::number(110.0));
+  const Value xnpv = test::EvalSourceIn("=XNPV(0.1,A1:A2,B1:B2)", wb, wb.sheet(0));
+  ASSERT_TRUE(xnpv.is_error());
+  EXPECT_EQ(xnpv.as_error(), ErrorCode::Value);
+  const Value xirr = test::EvalSourceIn("=XIRR(A1:A2,B1:B2)", wb, wb.sheet(0));
+  ASSERT_TRUE(xirr.is_error());
+  EXPECT_EQ(xirr.as_error(), ErrorCode::Num);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
