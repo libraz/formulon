@@ -72,7 +72,11 @@ Value GeoMean(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
   const long long n = static_cast<long long>(xs.size());
   const long long q = exponent / n;
   const long long rem = exponent - q * n;
-  const double scaled = std::ldexp(mantissa, static_cast<int>(rem));
+  // Past about a thousand values `rem` can leave the range of a double either way; both are `#NUM!`.
+  const double scaled = flush_subnormal(std::ldexp(mantissa, static_cast<int>(rem)));
+  if (scaled == 0.0) {
+    return Value::error(ErrorCode::Num);
+  }
   const double r = elementary::exp(
       flush_subnormal(elementary::log(scaled) * stats::flushed::guarded_div(1.0, static_cast<double>(n))));
   return to_finite_value(std::ldexp(r, static_cast<int>(q)));

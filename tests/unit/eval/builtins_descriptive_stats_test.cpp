@@ -405,6 +405,14 @@ TEST(ExcelExactGeomean, MatchesExcelBitForBit) {
   }
 }
 
+TEST(BuiltinsGeoMean, AProductBeyondTheRootsRangeIsNum) {
+  for (const char* src : {"=GEOMEAN(SEQUENCE(2000))", "=GEOMEAN(1/SEQUENCE(4000))"}) {
+    const Value v = EvalSource(src);
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
