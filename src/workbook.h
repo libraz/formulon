@@ -1135,6 +1135,10 @@ class Workbook {
   /// recalculates such a book whole.
   bool opens_with_recalc() const noexcept { return opens_with_recalc_; }
 
+  /// Whether the calculation Excel runs while it opens the file is under way: the first calculation after a load that
+  /// `opens_with_recalc`, unless an edit or a full recalculation comes first.
+  bool in_load_calculation() const noexcept { return load_calculation_ == LoadCalculation::kRunning; }
+
   /// Whether a reader of this workbook's file keeps its cached values on open:
   /// under manual calculation, or in automatic calculation when the file has
   /// the current `calcId`, no `fullCalcOnLoad`, a file version and the calc
@@ -2895,6 +2899,20 @@ class Workbook {
                         std::uint32_t block_rows, std::uint32_t block_cols);
   /// Flushes cancellations and, when the dirty set is empty, sweeps unused calls.
   void finish_host_recalc();
+  // The calculation a file is opened with: owed, under way, or done or overtaken by an edit.
+  enum class LoadCalculation : std::uint8_t { kNone, kPending, kRunning };
+  // Runs a pending load calculation for the scope of one calculation, leaving `after` behind.
+  struct LoadCalculationScope {
+    LoadCalculationScope(LoadCalculation& state_in, bool runs, LoadCalculation after_in) noexcept
+        : state(state_in), after(after_in) {
+      state = runs && state != LoadCalculation::kNone ? LoadCalculation::kRunning : LoadCalculation::kNone;
+    }
+    ~LoadCalculationScope() { state = after; }
+    LoadCalculationScope(const LoadCalculationScope&) = delete;
+    LoadCalculationScope& operator=(const LoadCalculationScope&) = delete;
+    LoadCalculation& state;
+    LoadCalculation after;
+  };
   /// Snapshots posted results before a public recalculation pass.
   void drain_host_results();
   /// Drops completed async results before marking a full recalc dirty.
@@ -3072,6 +3090,7 @@ class Workbook {
   bool date1904_ = false;
   bool pivot_refresh_on_load_pending_ = false;
   bool opens_with_recalc_ = false;
+  LoadCalculation load_calculation_ = LoadCalculation::kNone;
   // Most callers receive parts from a reader that already sorted them by
   // package path. Keep that fact across the move-only workbook operations so
   // the common insertion path can use one lower-bound search instead of

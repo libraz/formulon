@@ -128,6 +128,7 @@ Expected<void, Error> Workbook::begin_counted_edit(const eval::FunctionRegistry&
     ++edit_settles_;
     (void)calculate(registry, {"begin_counted_edit", false, CyclePass::kSkip});
   }
+  load_calculation_ = LoadCalculation::kNone;
   dirty_marks_before_edit_ = engine_->dirty_mark_count();
   return {};
 }
@@ -250,6 +251,7 @@ Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry
     return make_error(FormulonErrorCode::kGraphScheduleFailed, "Calculation failed before evaluation");
   }
   const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
+  const LoadCalculationScope loading(load_calculation_, !request.full, LoadCalculation::kNone);
   settle_pivot_refresh_on_load(registry);
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};
@@ -507,6 +509,8 @@ Expected<eval::RecalcStats, Error> Workbook::partial_recalc(const eval::Function
   if (auto batch = edit_batch_error("partial_recalc")) {
     return *batch;
   }
+  // The cells outside the viewport stay to be calculated.
+  const LoadCalculationScope loading(load_calculation_, true, load_calculation_);
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};
   drain_host_results();

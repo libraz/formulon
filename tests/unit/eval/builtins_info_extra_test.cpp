@@ -6,12 +6,16 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "eval/tree_walker.h"
 #include "eval/tree_walker_lazy_table.h"
 #include "gtest/gtest.h"
+#include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
+#include "io/zip_reader.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "util/test_eval_helpers.h"
@@ -180,6 +184,48 @@ TEST(BuiltinsInfoExtra, OriginIsTheScrollOriginOfTheSheetOfTheFormula) {
   wb.sheet(0).mutable_view().top_left_cell = "C5";
   ASSERT_TRUE(origin().is_text());
   EXPECT_EQ(origin().as_text(), "$A:$C$5");
+}
+
+// Mac Excel: a book scrolled to C5 shows $A:$A$1 once open, cached value or not, and $A:$C$5 after an entry, a
+// calculation or a full calculation.
+TEST(BuiltinsInfoExtra, OriginInTheCalculationRunOnOpenIsA1) {
+  Workbook source = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(source.set_cell_formula(0, 0, 0, "=INFO(\"origin\")")));
+  source.sheet(0).mutable_view().top_left_cell = "C5";
+  source.mutable_calc_options().full_calc_on_load = true;
+  for (const bool cached : {false, true}) {
+    SCOPED_TRACE(cached);
+    if (cached) {
+      ASSERT_TRUE(static_cast<bool>(source.recalc(default_registry())));
+    }
+    const auto saved = io::write_ooxml(source);
+    ASSERT_TRUE(static_cast<bool>(saved));
+    const auto load = [&saved] {
+      auto loaded = io::read_ooxml(io::ByteSpan{saved.value().data(), saved.value().size()});
+      EXPECT_TRUE(static_cast<bool>(loaded));
+      return std::move(loaded.value().workbook);
+    };
+    const auto origin = [](const Workbook& wb) {
+      return std::string(wb.sheet(0).cell_at(0, 0)->cached_value.as_text());
+    };
+    Workbook opened = load();
+    ASSERT_TRUE(opened.opens_with_recalc());
+    ASSERT_TRUE(static_cast<bool>(opened.recalc(default_registry())));
+    EXPECT_EQ(origin(opened), "$A:$A$1");
+    ASSERT_TRUE(static_cast<bool>(opened.recalc(default_registry())));
+    EXPECT_EQ(origin(opened), "$A:$C$5");
+
+    Workbook edited = load();
+    ASSERT_TRUE(static_cast<bool>(edited.begin_cell_edit(default_registry(), EditSettle::kWhenCounting)));
+    ASSERT_TRUE(static_cast<bool>(edited.set_cell_value(0, 8, 7, Value::number(7.0))));
+    ASSERT_TRUE(static_cast<bool>(edited.finish_cell_edit(default_registry(), EditPasses{1U, false}, true)));
+    ASSERT_TRUE(static_cast<bool>(edited.recalc(default_registry())));
+    EXPECT_EQ(origin(edited), "$A:$C$5");
+
+    Workbook full = load();
+    ASSERT_TRUE(static_cast<bool>(full.recalc_full(default_registry())));
+    EXPECT_EQ(origin(full), "$A:$C$5");
+  }
 }
 
 }  // namespace

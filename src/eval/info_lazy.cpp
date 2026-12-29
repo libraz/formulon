@@ -373,10 +373,11 @@ constexpr std::array<RecalcWords, 14> kRecalcWords{{
 }};
 static_assert(kRecalcWords.size() == static_cast<std::size_t>(ExcelLocale::kNlNL) + 1U);
 
-// INFO("origin"): `$A:` and the absolute address of the scroll origin of `sheet`, the one holding the formula.
-std::string window_origin(const Sheet* sheet) {
+// INFO("origin"): `$A:` and the absolute address of the scroll origin of `sheet`, the one holding the formula. The
+// calculation Excel runs while it opens a file reads A1 whatever view the file stores.
+std::string window_origin(const Workbook* workbook, const Sheet* sheet) {
   parser::Reference origin{};
-  if (sheet != nullptr) {
+  if (sheet != nullptr && (workbook == nullptr || !workbook->in_load_calculation())) {
     const refs_internal::A1Parse stored = refs_internal::parse_a1_ref(sheet->view().top_left_cell);
     if (stored.valid) {
       origin.row = stored.row;
@@ -413,7 +414,7 @@ Value info_of(const Value& type_text, const Workbook* workbook, const Sheet* she
     return Value::number(1.0);
   }
   if (strings::case_insensitive_eq(key, "origin")) {
-    return Value::text(arena.intern(window_origin(sheet)));
+    return Value::text(arena.intern(window_origin(workbook, sheet)));
   }
   if (strings::case_insensitive_eq(key, "osversion")) {
     return Value::text("Formulon");

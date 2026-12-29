@@ -575,6 +575,7 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
   }
   loaded_volatile_calls_.clear();
   opens_with_recalc_ = !keeps_cached_values_on_open() || (calc_mode_ != CalcMode::kManual && unmarked_volatile_call);
+  load_calculation_ = opens_with_recalc_ ? LoadCalculation::kPending : LoadCalculation::kNone;
   mutator.install_loaded_cycle_state(marked_formulas);
   mutator.discard_closure_candidates();
   if (opens_with_recalc_) {
