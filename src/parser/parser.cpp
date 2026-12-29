@@ -156,6 +156,11 @@ bool IsRangeOperand(const AstNode& node) noexcept {
   return is_range_endpoint_kind(node.kind()) || is_self_book_name_ref(node);
 }
 
+// A node that can stand on either side of an intersection's space: a range operand or a deleted one, `#REF!`.
+bool IsIntersectOperand(const AstNode& node) noexcept {
+  return IsRangeOperand(node) || (node.kind() == NodeKind::ErrorLiteral && node.as_error_literal() == ErrorCode::Ref);
+}
+
 // A cell or column endpoint and one `.`: the name an unformed leading `.:` leaves.
 bool IsEndpointDotName(std::string_view lexeme) noexcept {
   if (lexeme.size() < 2U || lexeme.back() != '.') {
@@ -793,7 +798,7 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
     // Ident-like at the byte level only when treated as literal noise) but
     // must still parse as two separate atoms with the whitespace dropped.
     if (kind == TokenKind::Whitespace) {
-      const bool lhs_ref_shaped = lhs->kind() != NodeKind::ErrorPlaceholder && IsRangeOperand(*lhs);
+      const bool lhs_ref_shaped = lhs->kind() != NodeKind::ErrorPlaceholder && IsIntersectOperand(*lhs);
       if (!lhs_ref_shaped) {
         // Treat the retained whitespace as layout: drop it and continue.
         advance();
@@ -860,7 +865,7 @@ AstNode* Parser::parse_expression(int min_bp, SyncContext ctx) {
       // Space-as-intersection. The LHS shape was already validated above.
       // A non-reference RHS records `InvalidRange` but we still wrap the
       // children so siblings keep parsing.
-      if (!IsRangeOperand(*rhs)) {
+      if (!IsIntersectOperand(*rhs)) {
         record_error_with_token(ParseErrorCode::InvalidRange, op_tok.range, op_tok.lexeme);
       }
       node = make_intersect_op(arena_, lhs, rhs);

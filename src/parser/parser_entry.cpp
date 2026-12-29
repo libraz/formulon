@@ -78,6 +78,10 @@ void FilterWhitespaceTokens(const std::vector<Token>& raw, std::vector<Token>& t
     return j + 3 < raw.size() &&
            detail::IsBookIndexQualifier(raw[j].kind, raw[j + 1].kind, raw[j + 2].kind, raw[j + 3].kind);
   };
+  // A deleted operand (`A1:B5 #REF!`) is still an operand; no other error is.
+  auto is_ref_error = [](const Token& t) noexcept {
+    return t.kind == TokenKind::ErrorLiteral && t.error_code == ErrorCode::Ref;
+  };
   // Walk `raw` with a sliding window over the most recent non-whitespace
   // token and the next non-whitespace token after each whitespace run. If
   // both bracket the whitespace as reference-shaped, keep it; otherwise drop.
@@ -89,11 +93,11 @@ void FilterWhitespaceTokens(const std::vector<Token>& raw, std::vector<Token>& t
     }
     // Find the next non-whitespace token after this run.
     TokenKind next_kind = TokenKind::Eof;
-    bool next_book_qualifier = false;
+    bool next_operand = false;
     for (std::size_t j = i + 1; j < raw.size(); ++j) {
       if (raw[j].kind != TokenKind::Whitespace) {
         next_kind = raw[j].kind;
-        next_book_qualifier = is_book_qualifier_at(j);
+        next_operand = is_ref_right_candidate(next_kind) || is_book_qualifier_at(j) || is_ref_error(raw[j]);
         break;
       }
     }
@@ -115,8 +119,8 @@ void FilterWhitespaceTokens(const std::vector<Token>& raw, std::vector<Token>& t
     const bool cellref_call_space = next_kind == TokenKind::LParen && prev_kind == TokenKind::CellRef &&
                                     is_cellref_shaped_function_name(tokens.back().lexeme) &&
                                     (tokens.size() < 2 || tokens[tokens.size() - 2].kind != TokenKind::Colon);
-    if (is_ref_left_candidate(prev_kind) && (is_ref_right_candidate(next_kind) || next_book_qualifier) &&
-        !cellref_call_space) {
+    const bool prev_operand = is_ref_left_candidate(prev_kind) || (!tokens.empty() && is_ref_error(tokens.back()));
+    if (prev_operand && next_operand && !cellref_call_space) {
       tokens.push_back(t);
     }
     // Otherwise: drop. Subsequent iterations resume on the next token.

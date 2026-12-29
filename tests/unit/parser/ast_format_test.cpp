@@ -1411,6 +1411,18 @@ TEST(AstFormat, RangeOverNamesRoundTrips) {
   }
 }
 
+// Deleting one side of an intersection leaves `#REF!`, and the text written for it reads back.
+TEST(FormatFormula, AnIntersectionWithADeletedOperandReadsBack) {
+  for (const char* const text : {"SUM(A1:B5 #REF!)", "SUM(#REF! A1:B5)", "SUM(A1:B5 #REF! C1)"}) {
+    Arena arena;
+    const AstNode* root = parse_strict(text, arena);
+    ASSERT_NE(root, nullptr) << text;
+    EXPECT_EQ(format_formula(*root), text);
+  }
+  Arena arena;
+  EXPECT_EQ(parse_strict("SUM(A1:B5 #N/A)", arena), nullptr);
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon
