@@ -124,6 +124,8 @@ struct SliceCounts {
   Value cols = Value::blank();
   bool has_rows = false;
   bool has_cols = false;
+  // Only the top-left of the slice is wanted, as under an array count.
+  bool first_cell = false;
 
   const Value* row() const { return has_rows ? &rows : nullptr; }
   const Value* col() const { return has_cols ? &cols : nullptr; }
@@ -169,6 +171,10 @@ Value slice_array(const parser::AstNode& call, const ArrayValue& array, const Sl
   std::uint32_t col_hi = array.cols;
   if (!dynamic_array::resolve_take_drop_range(counts.col(), array.cols, take, col_lo, col_hi, err)) {
     return err;
+  }
+  if (counts.first_cell) {
+    row_hi = row_lo + 1U;
+    col_hi = col_lo + 1U;
   }
 
   const Value out = dynamic_array::materialise_slice(array, row_lo, row_hi, col_lo, col_hi, arena);
@@ -246,6 +252,7 @@ Value take_drop_lifted(const parser::AstNode& call, const SliceCounts& counts, b
     SliceCounts one = counts;
     one.rows = a[0];
     one.cols = a[1];
+    one.first_cell = true;
     return take_drop_value(call, source, one, take, arena, ctx);
   });
 }

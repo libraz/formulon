@@ -543,6 +543,28 @@ TEST(BuiltinsTakeDropLift, ReferenceSourcesAndErrorsFillTheirElements) {
   }
 }
 
+// An element holds one cell of its slice, so the slices themselves are never built.
+TEST(BuiltinsTakeDropLift, ManyCountsOverALongSourceStayWithinTheArena) {
+  const Workbook wb = Workbook::create();
+  EvalState state;
+  const EvalContext ctx(wb, wb.sheet(0), state);
+  constexpr std::size_t kCount = 2000U;
+  const auto check = [&](std::string_view formula, bool take) {
+    Arena parse_arena;
+    Arena eval_arena(64U * 1024U, 4U * 1024U * 1024U);
+    const Value v = EvalUnder(formula, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_array()) << formula;
+    ASSERT_EQ(v.as_array_rows(), kCount) << formula;
+    for (std::size_t i = 0; i < kCount; ++i) {
+      const Value& cell = v.as_array_cells()[i];
+      ASSERT_TRUE(cell.is_number()) << formula << " [" << i << "]";
+      ASSERT_EQ(cell.as_number(), static_cast<double>(take ? kCount - i : i + 1U)) << formula << " [" << i << "]";
+    }
+  };
+  check("=TAKE(SEQUENCE(2000),-SEQUENCE(2000))", true);
+  check("=DROP(SEQUENCE(2000),SEQUENCE(2000,1,0))", false);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
