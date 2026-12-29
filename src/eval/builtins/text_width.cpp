@@ -176,6 +176,26 @@ void append_codepoint(std::string& out, std::uint32_t cp) {
   append_utf8_scalar(out, cp);
 }
 
+// The CP932 half-width form of a full-width punctuation or voicing mark, or 0.
+char32_t halfwidth_mark(std::uint32_t cp) noexcept {
+  switch (cp) {
+    case 0x3002:  // 。
+      return 0xFF61;
+    case 0x300C:  // 「
+      return 0xFF62;
+    case 0x300D:  // 」
+      return 0xFF63;
+    case 0x3001:  // 、
+      return 0xFF64;
+    case 0x309B:  // ゛
+      return 0xFF9E;
+    case 0x309C:  // ゜
+      return 0xFF9F;
+    default:
+      return 0;
+  }
+}
+
 // ASC(text) - full-width to half-width conversion.
 std::string asc_text(std::string_view src) {
   const LocaleFacts& facts = locale_facts(current_eval_profile());
@@ -206,6 +226,8 @@ std::string asc_text(std::string_view src) {
       // CP932 mapping where 0x5C is the yen position; the full-width yen
       // collapses to U+005C even though a half-width yen U+00A5 also exists.
       out.push_back('\\');
+    } else if (const char32_t mark = kana ? halfwidth_mark(cp) : U'\0'; mark != U'\0') {
+      append_codepoint(out, mark);
     } else if (kana && cp >= 0x30A1 && cp <= 0x30FC) {
       const auto& m = kKatakanaFullToHalf[cp - 0x30A1];
       if (m.first == 0) {

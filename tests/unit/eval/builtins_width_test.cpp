@@ -301,6 +301,16 @@ TEST(BuiltinsWidthRoundTrip, JisAscVoicedIdentity) {
   EXPECT_EQ(v.as_text(), u8"ガ");
 }
 
+TEST(BuiltinsWidthAsc, PunctuationAndVoicingMarksNarrow) {
+  for (const auto& [formula, expected] :
+       {std::pair(u8"=ASC(\"。「」、゛゜\")", u8"｡｢｣､ﾞﾟ"), std::pair(u8"=ASC(DBCS(\"｡｢｣､\"))", u8"｡｢｣､"),
+        std::pair(u8"=ASC(DBCS(\"ﾞﾟ\"))", u8"ﾞﾟ")}) {
+    const Value v = EvalJapanese(formula);
+    ASSERT_TRUE(v.is_text()) << formula;
+    EXPECT_EQ(v.as_text(), expected) << formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
