@@ -195,6 +195,17 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
     if (auto rc = check_cfvos(&rule.data_bar_max, 1U, at("data_bar_max"), false); rc != 0) {
       return rc;
     }
+    // The automatic bounds are per end: autoMin is a lower bound only and autoMax an upper one.
+    const auto crossed = [&at](const char* field, const char* bound) {
+      const std::string type = member_path(at(field), "type");
+      return invalid_argument((type + " must not be the automatic " + bound).c_str(), "field=" + type);
+    };
+    if (rule.data_bar_min.type == FM_CF_VALUE_OBJECT_TYPE_AUTO_MAX) {
+      return crossed("data_bar_min", "maximum");
+    }
+    if (rule.data_bar_max.type == FM_CF_VALUE_OBJECT_TYPE_AUTO_MIN) {
+      return crossed("data_bar_max", "minimum");
+    }
     if (auto rc = check_enum_domain(rule.data_bar_axis_position, 0, FM_CF_DATA_BAR_AXIS_POSITION_NONE,
                                     at("data_bar_axis_position").c_str());
         rc != 0) {

@@ -1,5 +1,6 @@
 // Stable C ABI conditional-format visual payload tests.
 
+#include <cstddef>
 #include <string>
 #include <utility>
 
@@ -648,4 +649,53 @@ TEST(FormulonCApiCfMutate, UpdateSetsTristateAndLengthFields) {
   EXPECT_EQ(out.data_bar_show_value, FM_TRISTATE_FALSE);
   EXPECT_EQ(out.has_data_bar_min_length_pct, 1);
   EXPECT_EQ(out.data_bar_min_length_pct, 20U);
+}
+
+TEST(FormulonCApiCfMutate, ShapesExcelRepairsOnOpenAreRefusedAtEntry) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  const char* rule_id = nullptr;
+  const auto refused = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
+
+  fm_cf_rule_t max_at_min = MakeDataBarRule(&sqref);
+  max_at_min.data_bar_min.type = FM_CF_VALUE_OBJECT_TYPE_AUTO_MAX;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &max_at_min, &rule_id), refused);
+  EXPECT_STREQ(fm_get_last_error_message(), "rule.data_bar_min.type must not be the automatic maximum");
+
+  fm_cf_rule_t min_at_max = MakeDataBarRule(&sqref);
+  min_at_max.data_bar_max.type = FM_CF_VALUE_OBJECT_TYPE_AUTO_MIN;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &min_at_max, &rule_id), refused);
+  EXPECT_STREQ(fm_get_last_error_message(), "rule.data_bar_max.type must not be the automatic minimum");
+
+  fm_cf_rule_t unknown_type = MakeDataBarRule(&sqref);
+  unknown_type.data_bar_min.type = FM_CF_VALUE_OBJECT_TYPE_AUTO_MAX + 1;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &unknown_type, &rule_id), refused);
+
+  fm_cfvo_t six[5]{};
+  for (fm_cfvo_t& t : six) {
+    t.type = FM_CF_VALUE_OBJECT_TYPE_PERCENT;
+    t.value = "50";
+  }
+  fm_cf_rule_t extra_bounds = FM_STRUCT_INIT(fm_cf_rule_t);
+  extra_bounds.type = 4;  // IconSet
+  extra_bounds.ranges = &sqref;
+  extra_bounds.range_count = 1;
+  extra_bounds.has_icon_set = 1;
+  extra_bounds.icon_set = FM_ICON_SET_NAME_FIVE_ARROWS;
+  extra_bounds.icon_set_thresholds = six;
+  extra_bounds.icon_set_threshold_count = 5;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &extra_bounds, &rule_id), refused);
+
+  fm_cf_icon_t icons[6]{};
+  fm_cf_rule_t extra_icons = extra_bounds;
+  extra_icons.icon_set = FM_ICON_SET_NAME_THREE_ARROWS;
+  extra_icons.icon_set_threshold_count = 2;
+  extra_icons.icon_set_icons = icons;
+  extra_icons.icon_set_icon_count = 6;
+  EXPECT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &extra_icons, &rule_id), refused);
+
+  std::size_t count = 99;
+  ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+  EXPECT_EQ(count, 0U);
 }
