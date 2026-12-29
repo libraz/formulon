@@ -198,6 +198,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xsd_double_test.cpp
   unit/io/zip_reader_test.cpp
   unit/io/zip_entry_timestamp_test.cpp
+  unit/io/zip_part_writer_limits_test.cpp
   unit/io/format_detect_test.cpp
   unit/io/roundtrip_symmetry_test.cpp
   unit/io/loaded_formula_tree_test.cpp

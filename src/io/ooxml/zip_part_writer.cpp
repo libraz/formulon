@@ -17,6 +17,8 @@
 #include "miniz.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/resource_budget.h"
+#include "utils/status_macros.h"
 
 namespace formulon {
 namespace io {
@@ -74,6 +76,42 @@ Expected<void, Error> AddEntry(mz_zip_archive* archive, std::string_view path, c
   return Expected<void, Error>::Ok();
 }
 
+/// Refuses a package `ZipReader` would refuse: too many entries, an entry past the per-entry size or compression ratio,
+/// or entries whose sizes sum past the cumulative cap.
+Expected<void, Error> CheckReadLimits(mz_zip_archive* archive, const PackageReadLimits& limits, const char* context) {
+  const mz_uint count = mz_zip_reader_get_num_files(archive);
+  if (static_cast<std::size_t>(count) > limits.parts) {
+    return make_error(FormulonErrorCode::kSecurityResourceLimit,
+                      "the package holds more entries than the reader allows",
+                      limit_context("zip_parts", count, limits.parts) + " " + context);
+  }
+  std::uint64_t total = 0;
+  for (mz_uint i = 0; i < count; ++i) {
+    mz_zip_archive_file_stat stat{};
+    if (mz_zip_reader_file_stat(archive, i, &stat) == MZ_FALSE) {
+      return make_error(FormulonErrorCode::kIoWriteFailed, "miniz mz_zip_reader_file_stat failed",
+                        std::string(context));
+    }
+    const std::string entry = std::string(" entry=") + stat.m_filename + " " + context;
+    if (stat.m_uncomp_size > limits.entry_bytes) {
+      return make_error(FormulonErrorCode::kSecurityResourceLimit,
+                        "the entry uncompressed size exceeds the reader's per-entry limit",
+                        limit_context("zip_entry_bytes", stat.m_uncomp_size, limits.entry_bytes) + entry);
+    }
+    if (stat.m_comp_size > 0 && stat.m_uncomp_size / stat.m_comp_size > limits.ratio) {
+      return make_error(FormulonErrorCode::kIoZipBomb, "the entry compression ratio exceeds the reader's limit",
+                        limit_context("zip_entry_ratio", stat.m_uncomp_size / stat.m_comp_size, limits.ratio) + entry);
+    }
+    total += stat.m_uncomp_size;
+    if (total > limits.total_bytes) {
+      return make_error(FormulonErrorCode::kSecurityResourceLimit,
+                        "the package uncompressed size exceeds the reader's cumulative limit",
+                        limit_context("zip_total_bytes", total, limits.total_bytes) + entry);
+    }
+  }
+  return Expected<void, Error>::Ok();
+}
+
 }  // namespace
 
 Expected<void, Error> AddPart(mz_zip_archive* archive, std::string_view path, const std::string& body,
@@ -87,7 +125,9 @@ Expected<void, Error> AddPartBytes(mz_zip_archive* archive, std::string_view pat
                   "miniz mz_zip_writer_add_mem_ex_v2 failed (binary part)");
 }
 
-Expected<std::vector<std::uint8_t>, Error> FinalizeArchive(ZipWriterGuard& writer, const char* context) {
+Expected<std::vector<std::uint8_t>, Error> FinalizeArchive(ZipWriterGuard& writer, const char* context,
+                                                           const PackageReadLimits& limits) {
+  RETURN_IF_ERROR(CheckReadLimits(writer.get(), limits, context));
   void* archive_ptr = nullptr;
   std::size_t archive_size = 0;
   if (mz_zip_writer_finalize_heap_archive(writer.get(), &archive_ptr, &archive_size) == MZ_FALSE) {

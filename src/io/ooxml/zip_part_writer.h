@@ -6,12 +6,14 @@
 #ifndef FORMULON_IO_OOXML_ZIP_PART_WRITER_H_
 #define FORMULON_IO_OOXML_ZIP_PART_WRITER_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
 
+#include "io/zip_reader.h"
 #include "miniz.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -77,9 +79,20 @@ Expected<void, Error> AddPartBytes(mz_zip_archive* archive, std::string_view pat
                                    const std::vector<std::uint8_t>& body,
                                    std::unordered_set<std::string>* seen_paths = nullptr);
 
+/// The caps `ZipReader` opens a package within; a save refuses a package past any of them rather than writing a file
+/// its own reader refuses.
+struct PackageReadLimits {
+  std::size_t entry_bytes = kMaxExtractedBytesPerEntry;
+  std::size_t total_bytes = kMaxTotalExtractedBytes;
+  std::size_t parts = kMaxParts;
+  std::size_t ratio = kMaxRatio;
+};
+
 /// Finalises `writer`'s heap archive and returns its bytes, ending the
-/// writer either way. `context` tags any miniz failure.
-Expected<std::vector<std::uint8_t>, Error> FinalizeArchive(ZipWriterGuard& writer, const char* context);
+/// writer either way. `context` tags any miniz failure. A package past
+/// `limits` fails with the reader's error code for that cap.
+Expected<std::vector<std::uint8_t>, Error> FinalizeArchive(ZipWriterGuard& writer, const char* context,
+                                                           const PackageReadLimits& limits = {});
 
 }  // namespace io
 }  // namespace formulon
