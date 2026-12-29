@@ -36,6 +36,7 @@
 #include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "sheet_index_error.h"
+#include "sheet_layout_edit.h"
 #include "sheet_metadata.h"
 #include "sheet_name.h"
 #include "styles.h"
@@ -346,10 +347,24 @@ Expected<std::size_t, Error> Workbook::add_table(TableMetadata table) {
 
 namespace {
 
+// True when one of the rows `first`..`last` of `sheet` is hidden.
+bool row_hidden_in(const Sheet& sheet, std::uint32_t first, std::uint32_t last) {
+  const SheetLayout& layout = sheet.layout();
+  std::size_t overridden = 0U;
+  for (auto it = row_override_lower_bound(layout, first); it != layout.row_overrides.end() && it->row <= last;
+       ++it, ++overridden) {
+    if (it->hidden) {
+      return true;
+    }
+  }
+  return sheet.format_defaults().zero_height && overridden < std::size_t{last - first} + 1U;
+}
+
 // `Workbook::check_table_resize` for table `index` whose range is `current`
-// (none when unparsable) and which shows a header row when `header_row`.
+// (none when unparsable) and which shows a header row when `header_row` and a
+// totals row when `totals_row`.
 Expected<void, Error> check_resize(const Workbook& wb, std::size_t index, const MergeRange& rect,
-                                   const MergeRange* current, bool header_row,
+                                   const MergeRange* current, bool header_row, bool totals_row,
                                    const std::vector<PendingShift>& pending) {
   const TableMetadata& table = wb.tables()[index];
   if (current != nullptr && *current == rect) {
@@ -377,7 +392,7 @@ Expected<void, Error> check_resize(const Workbook& wb, std::size_t index, const 
       }
     }
   }
-  if (header_row && rect.first_row == rect.last_row) {
+  if (std::uint64_t{rect.last_row - rect.first_row} + 1U <= std::uint64_t{header_row} + std::uint64_t{totals_row}) {
     return detail::invalid_argument("table range has no data row", "ref=" + table.ref);
   }
   // Excel answers such a resize with a silent no-op; the engine refuses it instead.
@@ -385,6 +400,15 @@ Expected<void, Error> check_resize(const Workbook& wb, std::size_t index, const 
     return make_error(FormulonErrorCode::kPreconditionFailed,
                       "table range cannot change while the cells its creation shifted down are marked",
                       "ref=" + table.ref);
+  }
+  // Dropping data rows is refused while the filter hides rows; a filter is kept only with a header row, and one
+  // without criteria hid none.
+  const AutoFilter* filter = table.auto_filter_xml.get();
+  if (current != nullptr && rect.last_row < current->last_row && header_row && filter != nullptr &&
+      filter->has_criteria() && current->last_row > current->first_row + (totals_row ? 1U : 0U) &&
+      row_hidden_in(wb.sheet(table.sheet_index), current->first_row + 1U, current->last_row - (totals_row ? 1U : 0U))) {
+    return make_error(FormulonErrorCode::kPreconditionFailed,
+                      "table range cannot change while its AutoFilter hides rows", "ref=" + table.ref);
   }
   return detail::check_table_range_free(wb, table.sheet_index, rect, index, /*unmerge_inside=*/false, pending);
 }
@@ -394,13 +418,14 @@ Expected<void, Error> check_resize(const Workbook& wb, std::size_t index, const 
 Expected<void, Error> Workbook::check_table_resize(std::size_t index, const MergeRange& rect) const {
   RETURN_IF_ERROR(detail::check_table_index(index, tables_.size()));
   const std::optional<MergeRange> current = parse_a1_rectangle(tables_[index].ref);
-  return check_resize(*this, index, rect, current ? &*current : nullptr, tables_[index].header_row, {});
+  return check_resize(*this, index, rect, current ? &*current : nullptr, tables_[index].header_row,
+                      tables_[index].totals_row, {});
 }
 
 Expected<void, Error> Workbook::check_table_resize(std::size_t index, const MergeRange& rect, const TableShape& assumed,
                                                    const std::vector<PendingShift>& pending) const {
   RETURN_IF_ERROR(detail::check_table_index(index, tables_.size()));
-  return check_resize(*this, index, rect, &assumed.rect, assumed.header_row, pending);
+  return check_resize(*this, index, rect, &assumed.rect, assumed.header_row, assumed.totals_row, pending);
 }
 
 Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange& rect) {

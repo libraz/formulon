@@ -326,6 +326,14 @@ TEST(WorkbookTables, ResizeChecksWhatExcelsResizeRefuses) {
   ASSERT_TRUE(wb.remove_merges_intersecting(0, MergeRange{5U, 0U, 5U, 1U}).has_value());
   EXPECT_EQ(resized(0U, 11U, 1U), "accepted");
   EXPECT_FALSE(wb.check_table_resize(2, MergeRange{0U, 0U, 3U, 1U}).has_value());
+  // A totals row counts against the data rows, with or without a header row.
+  const MergeRange two_rows{0U, 0U, 1U, 1U};
+  const auto with_totals = wb.check_table_resize(0, two_rows, TableShape{MergeRange{0U, 0U, 3U, 1U}, true, true}, {});
+  ASSERT_FALSE(with_totals.has_value());
+  EXPECT_EQ(with_totals.error().message, "table range has no data row");
+  EXPECT_TRUE(wb.check_table_resize(0, two_rows, TableShape{MergeRange{0U, 0U, 3U, 1U}, false, true}, {}).has_value());
+  const MergeRange one_row{0U, 0U, 0U, 1U};
+  EXPECT_FALSE(wb.check_table_resize(0, one_row, TableShape{MergeRange{0U, 0U, 3U, 1U}, false, true}, {}).has_value());
 }
 
 TEST(WorkbookTables, RenameTableChecksTheNewNames) {

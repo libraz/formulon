@@ -258,6 +258,71 @@ TEST(FormulonCApiTableResize, RangesExcelRefusesChangeNothing) {
   EXPECT_EQ(ColumnNames(wb.handle), (std::vector<std::string>{"a", "b", "c"}));
 }
 
+TEST(FormulonCApiTableResize, ARangeLeavingNoRowBetweenTheHeaderAndTotalsRowsIsRefused) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  fm_table_patch_t totals = FM_STRUCT_INIT(fm_table_patch_t);
+  totals.totals_row_op = FM_PATCH_OP_SET;
+  totals.totals_row = 1;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &totals), 0) << fm_get_last_error_message();
+  ASSERT_TRUE(RangeIs(wb.handle, {0, 0, 5, 2}));
+  EXPECT_EQ(Resize(wb.handle, {0, 0, 1, 2}), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_TRUE(RangeIs(wb.handle, {0, 0, 5, 2}));
+  EXPECT_EQ(Resize(wb.handle, {0, 0, 2, 2}), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, {0, 0, 2, 2}));
+}
+
+TEST(FormulonCApiTableResize, ARangeTurningTheTotalsRowOnChecksTheRowsItLeaves) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
+  patch.totals_row_op = FM_PATCH_OP_SET;
+  patch.totals_row = 1;
+  patch.range_op = FM_PATCH_OP_SET;
+  patch.range = {0, 0, 1, 2};
+  EXPECT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &patch), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
+}
+
+/// Applies a filter on column `a` keeping values above 2, which hides rows 2 and 3 (a = 1 and 2).
+void FilterAboveTwo(fm_workbook_t* wb) {
+  fm_filter_column_t column{};
+  column.kind = 2;
+  column.show_button = 1;
+  static const fm_filter_condition_t kAboveTwo{FM_COMPARISON_OPERATOR_GREATER_THAN, "2"};
+  column.conditions = &kAboveTwo;
+  column.condition_count = 1;
+  fm_auto_filter_t filter = FM_STRUCT_INIT(fm_auto_filter_t);
+  filter.range = kOriginal;
+  filter.columns = &column;
+  filter.column_count = 1;
+  ASSERT_EQ(fm_sheet_set_table_auto_filter(wb, 0, 0, &filter), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_apply_table_auto_filter(wb, 0, 0), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiTableResize, DroppingDataRowsWhileTheAutoFilterHidesRowsIsRefused) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  FilterAboveTwo(wb.handle);
+  EXPECT_EQ(Resize(wb.handle, {0, 0, 3, 2}), FM_STATUS_PRECONDITION_FAILED);
+  EXPECT_EQ(Resize(wb.handle, {0, 0, 3, 1}), FM_STATUS_PRECONDITION_FAILED);
+  EXPECT_TRUE(RangeIs(wb.handle, kOriginal));
+  EXPECT_EQ(Resize(wb.handle, kOriginal), 0) << "the current range is a no-op";
+}
+
+TEST(FormulonCApiTableResize, TurningTheHeaderRowOffDropsTheFilterBeforeTheRangeIsChecked) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  FilterAboveTwo(wb.handle);
+  fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
+  patch.header_row_op = FM_PATCH_OP_SET;
+  patch.header_row = 0;
+  patch.range_op = FM_PATCH_OP_SET;
+  patch.range = {1, 0, 3, 2};
+  EXPECT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, {1, 0, 3, 2}));
+}
+
 TEST(FormulonCApiTableResize, AddingColumnsOnTheLeftIsRefused) {
   WorkbookGuard wb;
   BuildTable(wb);

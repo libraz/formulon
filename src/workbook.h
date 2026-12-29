@@ -1391,14 +1391,16 @@ class Workbook {
                                         bool totals_row, std::optional<std::string_view> style_name) const;
 
   /// Checks `rect` as the new range of table `index`, as Excel's resize does:
-  /// the first row stays, a table with a header row keeps a data row, the
-  /// range overlaps the table and adds no column on its left, and it overlaps
-  /// no other table, PivotTable, data table, multi-cell array formula or
-  /// merged cell, and no added column covers spill output. The table's
-  /// current range always passes. Returns `kPreconditionFailed` for an
-  /// overlap or spill output, or for any other range while the table's
-  /// creation shifted cells (`insert_row_shift`), and `kInvalidArgument` for
-  /// any other refusal or an out-of-range `index`.
+  /// the first row stays, a data row remains between the header and totals
+  /// rows, the range overlaps the table and adds no column on its left, and it
+  /// overlaps no other table, PivotTable, data table, multi-cell array formula
+  /// or merged cell, and no added column covers spill output. The table's
+  /// current range always passes. A range that drops data rows is refused
+  /// while the table's AutoFilter hides rows. Returns
+  /// `kPreconditionFailed` for an overlap, spill output or hidden filtered
+  /// rows, or for any other range while the table's creation shifted cells
+  /// (`insert_row_shift`), and `kInvalidArgument` for any other refusal or an
+  /// out-of-range `index`.
   Expected<void, Error> check_table_resize(std::size_t index, const MergeRange& rect) const;
 
   /// `check_table_resize` for table `index` taken to have shape `assumed`
