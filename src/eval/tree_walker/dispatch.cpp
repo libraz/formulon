@@ -812,6 +812,10 @@ void anchor_bulk_read(const parser::AstNode& arg, std::uint32_t mark, std::size_
     std::uint32_t rows = 1U;
     std::uint32_t cols = 1U;
     lift_extent(lifting.data(), arity, nullptr, &rows, &cols);
+    if (abandons_formula(rows, cols) || static_cast<std::uint64_t>(rows) * cols > kMaxDerivedArrayCells) {
+      *result = Value::error(ErrorCode::Num);
+      return nullptr;
+    }
     // Every other argument is read once, not once per element.
     for (std::uint32_t i = 0; i < arity; ++i) {
       const parser::AstNode& arg = *args[i];

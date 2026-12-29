@@ -230,6 +230,16 @@ TEST(TreeWalkerArith, RootCancellationSnapsEachArrayCell) {
   EXPECT_EQ(paren.as_array()->cells[0].as_number(), -2.7755575615628914e-17);
 }
 
+TEST(TreeWalkerArith, AnOversizedLiftIsRefusedBeforeItIsBuilt) {
+  Workbook wb = Workbook::create();
+  for (const char* args : {"(A1:A20000,SEQUENCE(1,1000,0,0))", "(A1:A1048576,SEQUENCE(1,4096,0,0))"}) {
+    const std::string tail(args);
+    const Value lazy = formulon::test::EvalSourceIn("=VALUETOTEXT" + tail, wb, wb.sheet(0));
+    EXPECT_EQ(lazy, formulon::test::EvalSourceIn("=ROUND" + tail, wb, wb.sheet(0))) << tail;
+    EXPECT_FALSE(lazy.is_array()) << tail;
+  }
+}
+
 TEST(TreeWalkerArith, RootCancellationSnapsCellOperands) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 0, Value::number(-1.9999999999999998));
