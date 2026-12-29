@@ -282,7 +282,7 @@ TEST(EvalContextCrossSheetRange, BothEndpointsQualifiedMatching) {
   EXPECT_EQ(result.value()[1].as_number(), 20.0);
 }
 
-TEST(EvalContextCrossSheetRange, MismatchedEndpointsReturnRef) {
+TEST(EvalContextCrossSheetRange, MismatchedEndpointsReturnValueError) {
   Workbook wb = MakeTwoSheetWorkbook();
   EvalState state;
   Arena arena;
@@ -291,7 +291,7 @@ TEST(EvalContextCrossSheetRange, MismatchedEndpointsReturnRef) {
   parser::Reference rhs = MakeSheetRef("Sheet2", 1, 1);
   auto result = ctx.expand_range(lhs, rhs, arena, default_registry());
   ASSERT_FALSE(result);
-  EXPECT_EQ(result.error(), ErrorCode::Ref);
+  EXPECT_EQ(result.error(), ErrorCode::Value);
 }
 
 TEST(EvalContextCrossSheetRange, LocalRangeUnaffected) {

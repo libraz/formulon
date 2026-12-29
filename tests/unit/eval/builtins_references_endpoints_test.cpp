@@ -470,6 +470,26 @@ TEST(RangeEndpoint, LambdaCallAndIntersectionEndpoints) {
   }
 }
 
+TEST(RangeEndpoint, ARangeOverTwoSheetsIsAValueErrorAsFormulaAndOperand) {
+  Workbook wb = NamedEndpointBook();
+  const char* const formulas[] = {"=A1:Sheet2!B2",
+                                  "=A1:Sheet2!B2+0",
+                                  "=Sheet1!A1:Sheet2!B2",
+                                  "=Sheet1!A1:Sheet2!B2+0",
+                                  "=SUM(A1:Sheet2!B2)",
+                                  "=ROWS(Sheet1!A1:Sheet2!B2)",
+                                  "=SUM(Sheet2!A1:Sheet1!B2)",
+                                  "=INDEX(Sheet1!A1:Sheet2!B2,1,1)"};
+  std::uint32_t col = 20U;
+  for (const char* formula : formulas) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 20U, col, formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ExpectError(wb.sheet(0).resolve_cell_value(20U, col), ErrorCode::Value, formula);
+    col += 5U;
+  }
+  ExpectNumber(EvalSourceIn("=SUM(A1:Sheet1!B1+0)", wb, wb.sheet(0)), 23.0, "SUM(A1:Sheet1!B1+0)");
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

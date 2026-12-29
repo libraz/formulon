@@ -135,15 +135,15 @@ inline bool leading_cells_of_whole_line(const DeclaredRect& rect, std::size_t co
 
 /// The sheet qualifier a pair of endpoint qualifiers settles on: a bare side
 /// inherits the other side's, and two qualified sides must name the same
-/// sheet of `wb` (`same_sheet_spelling`) or the pair is `#REF!`. Empty means
+/// sheet of `wb` (`same_sheet_spelling`) or the pair is `#VALUE!`. Empty means
 /// the context's own sheet. Given the formula's sheet `own`, a bare left side
-/// stays on it, so a right qualifier naming another sheet is `#VALUE!`.
+/// stays on it, so a right qualifier naming another sheet is `#VALUE!` too.
 inline Expected<std::string_view, ErrorCode> merge_sheet_qualifiers(std::string_view lhs, std::string_view rhs,
                                                                     const Workbook* wb = nullptr,
                                                                     const Sheet* own = nullptr) {
   if (!lhs.empty() && !rhs.empty()) {
     if (!same_sheet_spelling(wb, lhs, rhs)) {
-      return ErrorCode::Ref;
+      return ErrorCode::Value;
     }
     return lhs;
   }

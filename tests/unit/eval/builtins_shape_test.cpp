@@ -672,7 +672,7 @@ TEST(BuiltinsShapeChainedRange, EveryDistinctQualifiedSheetIsValidated) {
                           "=SUM(Sheet1!A1:sHeEt1!A2:Sheet2!A3)", "=SUM(A1:sHeEt1!A2:Sheet2!A3)"}) {
     const Value value = EvalSourceIn(src, wb, sheet);
     ASSERT_TRUE(value.is_error()) << src;
-    EXPECT_EQ(value.as_error(), ErrorCode::Ref) << src;
+    EXPECT_EQ(value.as_error(), ErrorCode::Value) << src;
   }
 
   // Empty qualifiers inherit, and spelling-only case changes name the same

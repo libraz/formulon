@@ -101,7 +101,7 @@ TEST(BuiltinsOffset, WholeAxisRangeBaseValidatesMismatchedSheetQualifiers) {
     refs_internal::OffsetBase base{};
     Value err = Value::blank();
     EXPECT_FALSE(refs_internal::resolve_offset_base(*range, work_arena, default_registry(), ctx, &base, &err));
-    EXPECT_EQ(err.as_error(), ErrorCode::Ref);
+    EXPECT_EQ(err.as_error(), ErrorCode::Value);
   }
 }
 

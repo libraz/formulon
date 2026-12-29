@@ -78,6 +78,12 @@ void rect_corner_refs(const DeclaredRect& rect, const parser::Reference& lhs, bo
   *bottom_right = last;
 }
 
+// Whether the left qualifier of a pair speaks for both corners. A pair that names another sheet on the right is left
+// to `eval_node`, which settles the sheet or its error.
+bool left_sheet_covers_pair(const parser::Reference& lhs, const parser::Reference& rhs, const Workbook* wb) {
+  return rhs.sheet.empty() || (!lhs.sheet.empty() && same_sheet_spelling(wb, lhs.sheet, rhs.sheet));
+}
+
 }  // namespace
 
 // Recovers the rectangle a bare whole-axis reference declares, so it can be
@@ -104,7 +110,7 @@ bool whole_axis_declared_rect(const parser::AstNode& node, parser::Reference* to
     return false;
   }
   const Expected<DeclaredRect, ErrorCode> rect = declared_rect(lhs, rhs);
-  if (!rect || !rect.value().whole_axis) {
+  if (!rect || !rect.value().whole_axis || !left_sheet_covers_pair(lhs, rhs, wb)) {
     return false;
   }
   // The parser keeps the sheet qualifier on the left endpoint, matching how
@@ -139,7 +145,7 @@ bool bounded_declared_rect(const parser::AstNode& node, parser::Reference* top_l
     return false;
   }
   const Expected<DeclaredRect, ErrorCode> rect = declared_rect(lhs, rhs);
-  if (!rect || rect.value().whole_axis || rect.value().single_cell()) {
+  if (!rect || rect.value().whole_axis || rect.value().single_cell() || !left_sheet_covers_pair(lhs, rhs, wb)) {
     return false;
   }
   // `eval_node` carries the left endpoint's qualifier onto both corners;

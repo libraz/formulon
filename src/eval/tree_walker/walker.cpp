@@ -497,6 +497,11 @@ Shaped eval_node_shaped_body(const parser::AstNode& node, Arena& arena, const Fu
       if (has_whole_axis_endpoint(lhs_ref, rhs_ref) || is_full_axis_range(lhs_ref, rhs_ref)) {
         return read_whole_axis(lhs_ref, rhs_ref, arena, registry, ctx);
       }
+      const Expected<std::string_view, ErrorCode> sheet =
+          merge_sheet_qualifiers(lhs_ref.sheet, rhs_ref.sheet, ctx.workbook(), ctx.current_sheet());
+      if (!sheet) {
+        return Shaped{Value::error(sheet.error()), nullptr};
+      }
       const std::uint32_t r1 = std::min(lhs_ref.row, rhs_ref.row);
       const std::uint32_t r2 = std::max(lhs_ref.row, rhs_ref.row);
       const std::uint32_t c1 = std::min(lhs_ref.col, rhs_ref.col);
@@ -504,7 +509,7 @@ Shaped eval_node_shaped_body(const parser::AstNode& node, Arena& arena, const Fu
 
       parser::Reference top_left{};
       parser::Reference bottom_right{};
-      set_rect_corner_refs(lhs_ref.sheet, r1, c1, r2, c2, &top_left, &bottom_right);
+      set_rect_corner_refs(sheet.value(), r1, c1, r2, c2, &top_left, &bottom_right);
       return Shaped{read_rectangle(top_left, bottom_right, arena, registry, ctx), nullptr};
     }
 

@@ -196,7 +196,7 @@ TEST_F(DerefTest, CrossSheetRectangleReadsAsTheEvaluatorReadsIt) {
   ExpectError(make_area_ref(Corner(0, 0, "Nope"), Corner(1, 1), RefOrigin::kSpelled, arena_, Ctx()), ErrorCode::Ref,
               "unknown sheet");
   ExpectError(make_area_ref(Corner(0, 0, "Sheet2"), Corner(1, 1, "Sheet3"), RefOrigin::kSpelled, arena_, Ctx()),
-              ErrorCode::Ref, "two sheets");
+              ErrorCode::Value, "two sheets");
 }
 
 TEST_F(DerefTest, WholeColumnAndRowReadAtDeclaredSize) {
