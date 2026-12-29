@@ -409,16 +409,16 @@ TEST(IntersectOp, MultiCellOverlapBroadcastsThroughOperator) {
   ExpectNumberArray(v, 2U, 1U, {10.0, 20.0});
 }
 
-TEST(IntersectOp, WholeAxisOverlapBehindOperatorKeepsAnchorProjection) {
-  // `A1:B1048576 B:B` overlaps on the whole of column B. Only the spilling
-  // position materialises a grid-axis rectangle; an operand keeps the
-  // top-left anchor projection, exactly as a bare `A:C` does, so an operator
-  // cannot conjure a million cells per side.
+TEST(IntersectOp, WholeAxisOverlapBehindOperatorReadsAsTheWrittenColumn) {
+  // `A1:B1048576 B:B` overlaps on the whole of column B.
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0, 1, Value::number(7.0));  // B1
-  const Value v = EvalSourceIn("=(A1:B1048576 B:B)+1", wb, wb.sheet(0));
-  ASSERT_TRUE(v.is_number());
-  EXPECT_EQ(v.as_number(), 8.0);
+  wb.sheet(0).set_cell_value(1, 1, Value::number(2.0));  // B2
+  for (const char* formula : {"=SUM((A1:B1048576 B:B)*3)", "=SUM(B:B*3)"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_number()) << formula << " -> " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 27.0) << formula;
+  }
 }
 
 TEST(IntersectOp, MultiSpanWholeAxisOperandIntersects) {

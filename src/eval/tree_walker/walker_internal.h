@@ -58,8 +58,8 @@ Shaped evaluate_bare_range_spill(const parser::Reference& top_left, const parser
 
 // Evaluates the space-as-intersection operator; `spill_position` marks the
 // whole-formula position.
-Value eval_intersect_op(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                        const EvalContext& ctx, bool spill_position);
+Shaped eval_intersect_op(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                         const EvalContext& ctx, bool spill_position);
 
 // First element of a shaped result, read without expanding it.
 Value first_element(const Shaped& s);

@@ -192,26 +192,6 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
       *out_grid = read.grid;
     }
   }
-  if (arg_node.kind() == parser::NodeKind::IntersectOp) {
-    std::string_view sheet;
-    std::uint32_t top = 0;
-    std::uint32_t left = 0;
-    std::uint32_t bottom = 0;
-    std::uint32_t right = 0;
-    bool disjoint = false;
-    ErrorCode intersect_err = ErrorCode::Value;
-    if (!compute_intersect_rect(arg_node.as_intersect_lhs(), arg_node.as_intersect_rhs(), arena, registry, ctx, &sheet,
-                                &top, &left, &bottom, &right, &disjoint, &intersect_err)) {
-      *out_err_code = intersect_err;
-      return false;
-    }
-    if (disjoint) {
-      *out_err_code = ErrorCode::Null;
-      return false;
-    }
-    return expand_resolved_rect_cells(sheet, top, left, bottom, right, arena, registry, ctx, out_cells, out_err_code,
-                                      &out_rows, &out_cols);
-  }
   if (arg_node.kind() == parser::NodeKind::RangeOp) {
     const parser::AstNode& lhs_ast = arg_node.as_range_operand(0);
     const parser::AstNode& rhs_ast = arg_node.as_range_operand(1);

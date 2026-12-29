@@ -324,34 +324,6 @@ RangeArgOutcome collect_range_arg(const FunctionDef& def, const parser::AstNode&
       return RangeArgOutcome::kCollected;
     }
   }
-  // Intersection operator as a range-aware function argument: Excel's
-  // space operator (`A1:C3 B1:B5`) yields the overlapping rectangle,
-  // and an aggregator must see every cell of that rectangle rather
-  // than the single anchor `eval_node` would collapse it to. Compute
-  // the clipped intersection rectangle and flatten it row-major,
-  // mirroring the RangeOp branch above. Disjoint operands -> #NULL!.
-  if (def.accepts_ranges && arg_node.kind() == parser::NodeKind::IntersectOp) {
-    std::string_view isect_sheet;
-    std::uint32_t isect_r1 = 0;
-    std::uint32_t isect_c1 = 0;
-    std::uint32_t isect_r2 = 0;
-    std::uint32_t isect_c2 = 0;
-    bool isect_disjoint = false;
-    ErrorCode isect_err = ErrorCode::Value;
-    if (!compute_intersect_rect(arg_node.as_intersect_lhs(), arg_node.as_intersect_rhs(), arena, registry, ctx,
-                                &isect_sheet, &isect_r1, &isect_c1, &isect_r2, &isect_c2, &isect_disjoint,
-                                &isect_err)) {
-      return absorb_error_outcome(def, Value::error(isect_err), values, result);
-    }
-    if (isect_disjoint) {
-      return absorb_error_outcome(def, Value::error(ErrorCode::Null), values, result);
-    }
-    had_range_shaped_arg = true;
-    parser::Reference isect_lhs{};
-    parser::Reference isect_rhs{};
-    set_rect_corner_refs(isect_sheet, isect_r1, isect_c1, isect_r2, isect_c2, &isect_lhs, &isect_rhs);
-    return expanded_outcome(def, isect_lhs, isect_rhs, arena, registry, ctx, values, result, read_cells);
-  }
   // Union operator (`(A1:A2,B1:B2)`) as a range-aware function argument:
   // Excel's comma operator concatenates the areas, and an aggregator must
   // see every cell of every area. Resolve each area through

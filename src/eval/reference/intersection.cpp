@@ -1,7 +1,6 @@
 //
 // Implementation of the rectangle-resolution routines
-// (`eval_reference_area`, `resolve_range_endpoint`,
-// `compute_intersect_rect`) that the intersect operator, ROWS/COLUMNS,
+// (`eval_reference_area`, `resolve_range_endpoint`) that ROWS/COLUMNS,
 // CELL("address",...), AREAS, and spill-anchor recovery all share. These
 // routines walk a reference-shaped AST (`Ref`, `RangeOp`, a
 // reference-returning `Call`) into a bare rectangle WITHOUT
@@ -579,125 +578,6 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
   return true;
 }
 
-bool intersect_rect(const parser::AstNode& lhs, const parser::AstNode& rhs, Arena& arena,
-                    const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
-                    std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
-                    std::uint32_t* out_right_col, bool* out_disjoint, OperandFault* fault);
-
-// Resolves an `IntersectOp` operand AST into a rectangle. Accepts the
-// same shapes the `:` operator produces: a `RangeOp` over two
-// `resolve_range_endpoint`-compatible endpoints, a single `Ref`, or a
-// reference-returning `Call`. Whole-column / whole-row inputs surface
-// `#VALUE!`; mismatched cross-sheet endpoints surface `#REF!`. Returns
-// true on success and writes the inclusive 0-based rectangle.
-bool resolve_intersect_operand(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                               const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
-                               std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
-                               OperandFault* fault) {
-  if (node.kind() == parser::NodeKind::IntersectOp) {
-    // Left-associative chain: `(lhs rhs)` is itself an intersection
-    // rectangle. A disjoint inner intersection has no overlapping cells,
-    // so an enclosing intersection is necessarily empty too -> #NULL!.
-    bool inner_disjoint = false;
-    if (!intersect_rect(node.as_intersect_lhs(), node.as_intersect_rhs(), arena, registry, ctx, out_sheet, out_top_row,
-                        out_left_col, out_bottom_row, out_right_col, &inner_disjoint, fault)) {
-      return false;
-    }
-    if (inner_disjoint) {
-      *fault = OperandFault{ErrorCode::Null, true};
-      return false;
-    }
-    return true;
-  }
-  if (is_literal_reference(node)) {
-    return evaluated_ref_rect(node, /*allow_whole_axis=*/true, arena, registry, ctx, out_sheet, out_top_row,
-                              out_left_col, out_bottom_row, out_right_col, fault);
-  }
-  // A full-axis endpoint carries a meaningful coordinate only on its bounded
-  // axis, so its rectangle comes from the shared derivation rather than from
-  // the endpoints' raw row/col fields. Both spellings reach here: the single
-  // `Ref` the parser folds `A:A` / `1:1` into, and the `RangeOp` over two
-  // same-axis whole `Ref`s that `A:C` produces. The latter is a valid
-  // intersect operand in Excel (`A:C B:B`) that the endpoint-union path below
-  // cannot express, because a full-axis endpoint has no bounded corner to
-  // union. Every other shape — a bounded pair, or one the derivation names no
-  // rectangle for — falls through to its existing resolution.
-  parser::Reference rect_lhs{};
-  parser::Reference rect_rhs{};
-  if (reference_endpoint_pair(node, &rect_lhs, &rect_rhs, ctx)) {
-    const Expected<DeclaredRect, ErrorCode> rect = declared_rect(rect_lhs, rect_rhs);
-    if (rect && rect.value().whole_axis) {
-      // The parser keeps the sheet qualifier on the left endpoint.
-      *out_sheet = rect_lhs.sheet;
-      *out_top_row = rect.value().row_first;
-      *out_left_col = rect.value().col_first;
-      *out_bottom_row = rect.value().row_last;
-      *out_right_col = rect.value().col_last;
-      return true;
-    }
-  }
-  if (node.kind() == parser::NodeKind::RangeOp) {
-    return resolve_endpoints(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
-                             out_right_col, fault);
-  }
-  // Single `Ref` or reference-returning `Call` -> 1x1 rectangle (or the
-  // synthesized rectangle from OFFSET / INDIRECT).
-  return resolve_endpoint(node, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
-                          out_right_col, fault);
-}
-
-// Both operands are evaluated; the first error operand answers before either one's kind fault.
-bool intersect_rect(const parser::AstNode& lhs, const parser::AstNode& rhs, Arena& arena,
-                    const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
-                    std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
-                    std::uint32_t* out_right_col, bool* out_disjoint, OperandFault* fault) {
-  *out_disjoint = false;
-  std::string_view lhs_sheet;
-  std::string_view rhs_sheet;
-  std::uint32_t lhs_top = 0;
-  std::uint32_t lhs_left = 0;
-  std::uint32_t lhs_bottom = 0;
-  std::uint32_t lhs_right = 0;
-  std::uint32_t rhs_top = 0;
-  std::uint32_t rhs_left = 0;
-  std::uint32_t rhs_bottom = 0;
-  std::uint32_t rhs_right = 0;
-  OperandFault lhs_fault;
-  if (!resolve_intersect_operand(lhs, arena, registry, ctx, &lhs_sheet, &lhs_top, &lhs_left, &lhs_bottom, &lhs_right,
-                                 &lhs_fault)) {
-    if (lhs_fault.own ||
-        resolve_intersect_operand(rhs, arena, registry, ctx, &rhs_sheet, &rhs_top, &rhs_left, &rhs_bottom, &rhs_right,
-                                  fault) ||
-        !fault->own) {
-      *fault = lhs_fault;
-    }
-    return false;
-  }
-  if (!resolve_intersect_operand(rhs, arena, registry, ctx, &rhs_sheet, &rhs_top, &rhs_left, &rhs_bottom, &rhs_right,
-                                 fault)) {
-    return false;
-  }
-  const auto merged = merge_sheet_qualifiers(lhs_sheet, rhs_sheet, ctx.workbook());
-  if (!merged) {
-    *fault = OperandFault{merged.error(), false};
-    return false;
-  }
-  *out_sheet = merged.value();
-  const std::uint32_t r1 = std::max(lhs_top, rhs_top);
-  const std::uint32_t r2 = std::min(lhs_bottom, rhs_bottom);
-  const std::uint32_t c1 = std::max(lhs_left, rhs_left);
-  const std::uint32_t c2 = std::min(lhs_right, rhs_right);
-  if (r1 > r2 || c1 > c2) {
-    *out_disjoint = true;
-    return true;
-  }
-  *out_top_row = r1;
-  *out_left_col = c1;
-  *out_bottom_row = r2;
-  *out_right_col = c2;
-  return true;
-}
-
 }  // namespace
 
 bool resolve_range_endpoint(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
@@ -720,19 +600,6 @@ bool resolve_range_endpoints(const parser::AstNode& range, Arena& arena, const F
   OperandFault fault;
   if (!resolve_endpoints(range, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
                          out_right_col, &fault, read)) {
-    *out_err = fault.code;
-    return false;
-  }
-  return true;
-}
-
-bool compute_intersect_rect(const parser::AstNode& lhs, const parser::AstNode& rhs, Arena& arena,
-                            const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
-                            std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
-                            std::uint32_t* out_right_col, bool* out_disjoint, ErrorCode* out_err) {
-  OperandFault fault;
-  if (!intersect_rect(lhs, rhs, arena, registry, ctx, out_sheet, out_top_row, out_left_col, out_bottom_row,
-                      out_right_col, out_disjoint, &fault)) {
     *out_err = fault.code;
     return false;
   }

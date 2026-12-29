@@ -550,8 +550,8 @@ Value eval_row_or_column(const parser::AstNode& call, Arena& arena, const Functi
     }
     return row_column_of_values(value, arena);
   }
-  if (k == parser::NodeKind::RangeOp || k == parser::NodeKind::IntersectOp) {
-    // A `RangeOp` over a name endpoint, or an intersection, names its rectangle once its operands are resolved.
+  if (k == parser::NodeKind::RangeOp) {
+    // A `RangeOp` over a name endpoint names its rectangle once its operands are resolved.
     std::string_view sheet;
     RefArea area{};
     Value err = Value::blank();

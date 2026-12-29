@@ -213,12 +213,6 @@ Value eval_node_plain(const parser::AstNode& node, Arena& arena, const FunctionR
       return apply_callee(callee, node.as_lambda_call_arity(), node.as_lambda_call_args(), arena, registry, ctx);
     }
 
-    case parser::NodeKind::IntersectOp:
-      // A nested position, so the rectangle is materialised rather than
-      // weighed against a spill footprint — the same split the `RangeOp`
-      // case above draws against `evaluate()`.
-      return eval_intersect_op(node, arena, registry, ctx, /*spill_position=*/false);
-
     case parser::NodeKind::ArrayLiteral: {
       // A brace literal is a first-class dynamic array in modern Excel, so
       // the tree walker can spill it, broadcast it through an operator, and
@@ -537,6 +531,9 @@ Shaped eval_node_shaped_body(const parser::AstNode& node, Arena& arena, const Fu
     case parser::NodeKind::BinaryOp:
       return eval_binary_op(node, arena, registry, ctx, /*snap_cancellation_result=*/false);
 
+    case parser::NodeKind::IntersectOp:
+      return eval_intersect_op(node, arena, registry, ctx, /*spill_position=*/false);
+
     case parser::NodeKind::Call:
       return dispatch_call(node, arena, registry, ctx);
 
@@ -779,7 +776,7 @@ bool is_returned_reference(const parser::AstNode& node, const EvalContext& ctx) 
   }
   if (k != parser::NodeKind::Call && k != parser::NodeKind::RangeOp && k != parser::NodeKind::NameRef &&
       k != parser::NodeKind::ExternalRef && k != parser::NodeKind::LetBinding && k != parser::NodeKind::LambdaCall &&
-      k != parser::NodeKind::ImplicitIntersection) {
+      k != parser::NodeKind::ImplicitIntersection && k != parser::NodeKind::IntersectOp) {
     return false;
   }
   parser::Reference lhs{};
@@ -886,8 +883,10 @@ Value eval_node_ref(const parser::AstNode& node, Arena& arena, const FunctionReg
       }
       break;
     }
-    case parser::NodeKind::UnionOp:
     case parser::NodeKind::IntersectOp:
+      // The operator's value is read from this reference, so an operand that is none is judged here.
+      return fold_reference_operator(node, arena, registry, ctx);
+    case parser::NodeKind::UnionOp:
       if (evaluates_to_reference(node)) {
         return fold_reference_operator(node, arena, registry, ctx);
       }

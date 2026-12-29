@@ -197,7 +197,7 @@ Value evaluate_top_body(const parser::AstNode& node, Arena& arena, const Functio
     // spelling that produces one is intercepted here for the same reason:
     // this is the only position it can spill from, and therefore the only
     // one that may weigh the rectangle against the anchor's footprint.
-    sv.value = eval_intersect_op(node, arena, registry, ctx_with_counters, /*spill_position=*/true);
+    sv = eval_intersect_op(node, arena, registry, ctx_with_counters, /*spill_position=*/true);
   } else {
     sv = eval_root_shaped(node, arena, registry, ctx_with_counters);
   }

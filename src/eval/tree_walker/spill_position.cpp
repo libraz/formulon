@@ -17,6 +17,8 @@
 #include "eval/lazy_impls.h"
 #include "eval/range_resolvers.h"
 #include "eval/recalc_engine.h"
+#include "eval/reference/deref.h"
+#include "eval/reference/ref_value.h"
 #include "eval/spill_anchor.h"
 #include "eval/spill_committer.h"
 #include "eval/tail_array.h"
@@ -313,55 +315,31 @@ Shaped evaluate_bare_range_spill(const parser::Reference& top_left, const parser
 
 // Evaluates the space-as-intersection operator: `A1:C3 B2:D4` denotes the
 // overlapping rectangle (here B2:C3), and non-overlapping operands are
-// `#NULL!`.
-//
-// The overlap is a reference like any other, so it materialises wherever
-// `RangeOp` does. A 1x1 overlap degrades to its scalar exactly as `A1:A1`
-// does; anything larger is the rectangle, which is what makes
-// `=C1:D3 D1:E2` a 3x1 array rather than the single cell at its top-left.
+// `#NULL!`. The overlap is read as any other reference is: a 1x1 one is its
+// cell, a whole axis keeps its declared size, several areas are `#VALUE!`.
 //
 // `spill_position` says whether the caller is the whole-formula position.
 // There the rectangle is weighed against the anchor's footprint before it is
-// built, and a refusal is recorded for the release machinery — the same
-// treatment a bare range gets, for the same reason. Circularity is left to
-// `resolve_ref` to report per cell: an intersection rectangle is bounded by
-// its operands and has no whole-axis spelling Excel would canonicalise it
-// into, so it is in the class that keeps the per-cell route.
-//
-// A nested position also keeps the `RangeOp` case's one exception: an
-// overlap that still spans a whole grid axis (`A:C B:B`) collapses to its
-// top-left there, so an operator cannot conjure a million cells per side.
-Value eval_intersect_op(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                        const EvalContext& ctx, bool spill_position) {
+// built, and a refusal is recorded for the release machinery. Circularity is
+// left to `resolve_ref` to report per cell.
+Shaped eval_intersect_op(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                         const EvalContext& ctx, bool spill_position) {
+  const Value ref = eval_node_ref(node, arena, registry, ctx);
+  if (!ref.is_ref()) {
+    return Shaped{ref, nullptr};
+  }
   std::string_view sheet;
-  std::uint32_t r1 = 0;
-  std::uint32_t c1 = 0;
-  std::uint32_t r2 = 0;
-  std::uint32_t c2 = 0;
-  bool disjoint = false;
-  ErrorCode err = ErrorCode::Value;
-  if (!compute_intersect_rect(node.as_intersect_lhs(), node.as_intersect_rhs(), arena, registry, ctx, &sheet, &r1, &c1,
-                              &r2, &c2, &disjoint, &err)) {
-    return Value::error(err);
-  }
-  if (disjoint) {
-    return Value::error(ErrorCode::Null);
-  }
-  parser::Reference top_left{};
-  parser::Reference bottom_right{};
-  set_rect_corner_refs(sheet, r1, c1, r2, c2, &top_left, &bottom_right);
-  const bool full_height = spans_all_rows(r1, r2);
-  const bool full_width = spans_all_cols(c1, c2);
-  if ((r1 == r2 && c1 == c2) || (!spill_position && (full_height || full_width))) {
-    return ctx.resolve_ref(top_left, arena, registry);
-  }
-  if (spill_position) {
+  RefArea area{};
+  if (spill_position && one_area_of(ref, ctx, &sheet, &area) &&
+      (area.row_first != area.row_last || area.col_first != area.col_last)) {
+    parser::Reference top_left{};
+    parser::Reference bottom_right{};
+    set_rect_corner_refs(sheet, area.row_first, area.col_first, area.row_last, area.col_last, &top_left, &bottom_right);
     return evaluate_bare_range_spill(top_left, bottom_right, arena, registry, ctx,
                                      BareRangeSpillOptions{/*settle_circularity=*/false, /*allow_tail=*/false},
-                                     /*footprint_probed=*/nullptr)
-        .value;
+                                     /*footprint_probed=*/nullptr);
   }
-  return materialize_rectangle(top_left, bottom_right, arena, registry, ctx);
+  return deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted);
 }
 
 }  // namespace eval

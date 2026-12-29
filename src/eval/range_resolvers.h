@@ -4,7 +4,7 @@
 // (sheet, top, left, bottom, right) tuple WITHOUT dereferencing the
 // cells. Used by:
 //
-//   * `tree_walker.cpp`           - intersect operator, range endpoints
+//   * `tree_walker.cpp`           - range endpoints
 //   * `range_args.cpp`            - dispatch into expand_* helpers
 //   * `cell_lazy.cpp`             - CELL("address",...) anchor recovery
 //   * `areas_lazy.cpp`            - AREAS() shape introspection
@@ -115,28 +115,6 @@ bool resolve_range_endpoints(const parser::AstNode& range, Arena& arena, const F
                              const EvalContext& ctx, std::string_view* out_sheet, std::uint32_t* out_top_row,
                              std::uint32_t* out_left_col, std::uint32_t* out_bottom_row, std::uint32_t* out_right_col,
                              ErrorCode* out_err, EndpointRead read = EndpointRead::kEvaluate);
-
-/// Computes the rectangular intersection of an `IntersectOp`'s two
-/// operands. Each operand is resolved via `resolve_range_endpoint`
-/// (`Ref` / reference-returning `Call`) or, for `RangeOp`, by unioning
-/// its two endpoints into a single rectangle. On success the inclusive
-/// 0-based intersection rectangle is written to the out parameters and
-/// the resolved sheet qualifier (empty = bound sheet) to `*out_sheet`.
-///
-/// `*out_disjoint` is set to true when the two rectangles do not
-/// overlap; in that case the rectangle fields are left untouched and
-/// callers translate it into Excel's `#NULL!`. The disjoint case is NOT
-/// a hard error so AREAS can distinguish "no intersection" from a
-/// resolution failure.
-///
-/// Returns false on hard error (cross-sheet mismatch -> `#REF!`,
-/// whole-column / whole-row endpoint -> `#VALUE!`, non-reference shape
-/// -> `#REF!`); writes the Excel error code to `*out_err`. Both operands are
-/// evaluated, and an operand's own error answers before the other's kind.
-bool compute_intersect_rect(const parser::AstNode& lhs, const parser::AstNode& rhs, Arena& arena,
-                            const FunctionRegistry& registry, const EvalContext& ctx, std::string_view* out_sheet,
-                            std::uint32_t* out_top_row, std::uint32_t* out_left_col, std::uint32_t* out_bottom_row,
-                            std::uint32_t* out_right_col, bool* out_disjoint, ErrorCode* out_err);
 
 /// The error a reference union `(a, b, ...)` stands for as a whole, or nullopt
 /// for a valid multi-area reference: a 3-D reference anywhere in it is

@@ -35,18 +35,14 @@ namespace {
 // outcomes through a single `int64_t` return. Negative values cannot be
 // confused with a real Excel area count (always >= 0).
 constexpr std::int64_t kAreasInvalid = -1;    // -> #VALUE!
-constexpr std::int64_t kAreasNull = -2;       // -> #NULL! (disjoint intersection)
-constexpr std::int64_t kAreasRef = -3;        // -> #REF! (cross-sheet intersection)
-constexpr std::int64_t kAreasPropagate = -4;  // -> the error stored in `*propagated`
+constexpr std::int64_t kAreasPropagate = -2;  // -> the error stored in `*propagated`
 
 // Recursively sums the leaf rectangles in a reference-shaped AST subtree.
 // Returns a negative sentinel on structural mismatch so callers can
 // translate it into the right Excel error without an extra out-parameter;
 // `kAreasPropagate` is the one sentinel that needs a payload, and writes it
-// to `*propagated`. `IntersectOp` requires a runtime rectangle test
-// (disjoint -> `#NULL!`), so the `arena` / `registry` / `ctx` triple is
-// threaded through to call `compute_intersect_rect`. Other kinds answer
-// from shape alone.
+// to `*propagated`. A node whose areas are known only once it is evaluated is
+// read through `arena` / `registry` / `ctx`; other kinds answer from shape alone.
 std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, Value* propagated) noexcept {
   const parser::NodeKind k = n.kind();
@@ -66,12 +62,16 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
     }
     return 1;
   }
-  // A name, a reference-returning call or a literal of what one gave counts the areas of its reference; an error
-  // passes on (an undefined name is #NAME?) and anything else is #VALUE!. A spill reference is one area while its
-  // cell anchors a spill, blocked or not, #REF! otherwise.
-  if (is_reference_producer(n) || k == parser::NodeKind::Literal) {
+  // A name, a reference-returning call, an intersection or a literal of what one gave counts the areas of its
+  // reference; an error passes on (an undefined name is #NAME?) and anything else is #VALUE!. A spill reference is one
+  // area while its cell anchors a spill, blocked or not, #REF! otherwise.
+  if (is_reference_producer(n) || k == parser::NodeKind::IntersectOp || k == parser::NodeKind::Literal) {
     const Value v = eval_node_ref(n, arena, registry, ctx.without_area_reads());
     if (v.is_error()) {
+      // An intersection gives its own #NULL! or #REF!; an operand's error is #VALUE!, as a union member's is.
+      if (k == parser::NodeKind::IntersectOp && v.as_error() != ErrorCode::Null && v.as_error() != ErrorCode::Ref) {
+        return kAreasInvalid;
+      }
       *propagated = v;
       return kAreasPropagate;
     }
@@ -108,25 +108,6 @@ std::int64_t count_areas(const parser::AstNode& n, Arena& arena, const FunctionR
     }
     return total;
   }
-  if (k == parser::NodeKind::IntersectOp) {
-    std::string_view sheet;
-    std::uint32_t r1 = 0;
-    std::uint32_t c1 = 0;
-    std::uint32_t r2 = 0;
-    std::uint32_t c2 = 0;
-    bool disjoint = false;
-    ErrorCode err = ErrorCode::Value;
-    if (!compute_intersect_rect(n.as_intersect_lhs(), n.as_intersect_rhs(), arena, registry, ctx, &sheet, &r1, &c1, &r2,
-                                &c2, &disjoint, &err)) {
-      // Cross-sheet -> #REF!; whole-col / whole-row endpoint -> #VALUE!;
-      // any other resolution failure -> #VALUE! (the existing fallback).
-      return err == ErrorCode::Ref ? kAreasRef : kAreasInvalid;
-    }
-    if (disjoint) {
-      return kAreasNull;
-    }
-    return 1;
-  }
   return kAreasInvalid;
 }
 
@@ -139,12 +120,6 @@ Value eval_areas_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   }
   Value propagated = Value::blank();
   const std::int64_t n = count_areas(call.as_call_arg(0), arena, registry, ctx, &propagated);
-  if (n == kAreasNull) {
-    return Value::error(ErrorCode::Null);
-  }
-  if (n == kAreasRef) {
-    return Value::error(ErrorCode::Ref);
-  }
   if (n == kAreasPropagate) {
     return propagated;
   }
