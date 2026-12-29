@@ -1014,5 +1014,32 @@ TEST(RecalcEdgeCoverage, AFailedPassKeepsTheProducerAShrunkSpillReleased) {
   EXPECT_EQ(got.as_number(), 5.0);
 }
 
+TEST(RecalcEdgeCoverage, ACycleThatRunsOutOfMemoryKeepsItsValues) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 9U, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kA, Value::number(7.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_EQ(SpilledNumber(wb, 0U, 1U), 8.0);
+  // A1 and B1 now read each other, and B1 also needs an array of J1 rows.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kA, "=B1+1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=A1+1+0*SUM(SEQUENCE(J1,1000))")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const double a1 = SpilledNumber(wb, 0U, kA);
+  const double b1 = SpilledNumber(wb, 0U, 1U);
+
+  eval::SchedulerConfig small;
+  small.num_threads = 1U;
+  small.max_arena_bytes = 65536U;
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 9U, Value::number(1000.0))));
+  for (int pass = 0; pass < 2; ++pass) {
+    const auto failed = wb.recalc_parallel(eval::default_registry(), small, nullptr);
+    ASSERT_FALSE(static_cast<bool>(failed));
+    ASSERT_EQ(failed.error().code, FormulonErrorCode::kOutOfMemory);
+    EXPECT_EQ(SpilledNumber(wb, 0U, kA), a1) << pass;
+    EXPECT_EQ(SpilledNumber(wb, 0U, 1U), b1) << pass;
+  }
+}
+
 }  // namespace
 }  // namespace formulon

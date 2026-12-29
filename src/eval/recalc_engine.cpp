@@ -569,6 +569,8 @@ Expected<void, Error> RecalcEngine::evaluate_cyclic_component_locked(const Seria
     const bool dynamic_cycle = closes_through_dynamic_edge(component, graph_);
     const SettleOutcome outcome = dynamic_cycle ? SettleOutcome{} : settle_component_by_reads(cells, evaluator);
     if (evaluator.arena_exhausted()) {
+      // The members hold trial values.
+      pass.dynamic.log().restore_frozen_cells(pass.workbook, cells, pass.release_callback, pass.release_queue);
       return make_error(FormulonErrorCode::kOutOfMemory, pass.oom_message);
     }
     if (outcome.settled) {
