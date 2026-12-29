@@ -1172,8 +1172,14 @@ TEST(XlsbTableFidelity, ARetainedTableRefusesAnArrayFormulaAndAMergeOverIt) {
   const std::size_t sheet = source.tables()[0].sheet_index;
   const std::optional<MergeRange> rect = parse_a1_rectangle(source.tables()[0].ref);
   ASSERT_TRUE(rect.has_value());
-  EXPECT_FALSE(wb.set_array_formula(sheet, rect->last_row, rect->last_col, 2U, 1U, "=1").has_value());
-  EXPECT_FALSE(wb.add_merge(sheet, *rect).has_value());
+  const auto array_formula = wb.set_array_formula(sheet, rect->last_row, rect->last_col, 2U, 1U, "=1");
+  ASSERT_FALSE(array_formula.has_value());
+  EXPECT_EQ(array_formula.error().code, FormulonErrorCode::kPreconditionFailed);
+  EXPECT_EQ(array_formula.error().message, "range must not span several cells inside a table");
+  const auto merge = wb.add_merge(sheet, *rect);
+  ASSERT_FALSE(merge.has_value());
+  EXPECT_EQ(merge.error().code, FormulonErrorCode::kPreconditionFailed);
+  EXPECT_EQ(merge.error().message, "merge overlaps a table");
   EXPECT_TRUE(wb.set_array_formula(sheet, rect->last_row + 1U, rect->last_col, 2U, 1U, "=1").has_value());
 }
 
