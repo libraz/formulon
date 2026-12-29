@@ -1727,6 +1727,40 @@ TEST(XlsbDv14, EngineSaveRoutesCrossSheetValidationsToDv14) {
   EXPECT_EQ(ValidationRecords(again.value(), kM7Sheet3), records);
 }
 
+// A BrtDVal14 formula stored with an empty token list reads as absent, as in BrtDVal, and the validation stays in
+// the model.
+TEST(XlsbDv14, EmptyFormulaReadsAsAbsent) {
+  const std::vector<std::uint8_t> package = ReadFileBytes(M7Path("xlsb"));
+  io::ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
+  auto part = zip.read_entry(kM7Sheet3);
+  ASSERT_TRUE(static_cast<bool>(part));
+  std::vector<std::uint8_t> stream;
+  std::size_t seen = 0;
+  for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(part.value())) {
+    if (r.type == kDVal14 && ++seen == 2U) {
+      // G5's one FRTFormula starts at offset 36 (flags, cce, cb, then its 13-byte rgce); cce and cb become 0.
+      ASSERT_EQ(r.payload.size, 81U);
+      std::vector<std::uint8_t> payload(r.payload.data, r.payload.data + 40);
+      payload.insert(payload.end(), 8U, std::uint8_t{0});
+      payload.insert(payload.end(), r.payload.data + 61, r.payload.data + r.payload.size);
+      io::xlsb::emit_record(stream, r.type, payload);
+      continue;
+    }
+    io::xlsb::emit_record(stream, r.type, r.payload);
+  }
+  ASSERT_EQ(seen, 2U);
+  const Workbook wb = ReadXlsbBytes(io::xlsb::RepackWithEntries(package, {{kM7Sheet3, stream}}));
+  const std::vector<DataValidation>& dvs = wb.sheet(1).validations();
+  ASSERT_EQ(dvs.size(), 5U);
+  EXPECT_EQ(dvs[4].type, 7U);
+  EXPECT_TRUE(dvs[4].formula1.empty());
+  EXPECT_TRUE(dvs[4].formula2.empty());
+  ASSERT_EQ(dvs[4].ranges.size(), 1U);
+  EXPECT_EQ(dvs[4].ranges[0].first_row, 4U);
+  EXPECT_EQ(dvs[4].ranges[0].first_col, 6U);
+}
+
 // Validations from the .xlsx twin carry no retained records; the writer
 // builds the BrtDVal14 container itself.
 TEST(XlsbDv14, XlsxSourcedCrossSheetValidationsAreWrittenAsDv14) {

@@ -277,10 +277,10 @@ std::optional<DataValidation> DecodeDVal14(ByteSpan p, const FeatureFormulaReadC
         StructuredLog("xlsb.dv14.formula_not_decoded").field("reason", text.error().message).warn();
         return std::nullopt;
       }
-      if (text.value().empty()) {
-        return std::nullopt;
+      // An empty token list is an absent formula, as in BrtDVal.
+      if (!text.value().empty()) {
+        AppendClasses(classes, at.data + 12, load_u32(at.data + 4));
       }
-      AppendClasses(classes, at.data + 12, load_u32(at.data + 4));
       formulas.push_back(std::move(text).value());
     }
   }
