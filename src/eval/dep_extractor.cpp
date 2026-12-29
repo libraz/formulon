@@ -649,6 +649,8 @@ const WalkState::EnvFrame* open_let(const parser::AstNode& node, WalkState& stat
 struct LambdaVisitor {
   void (*visit)(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state, void* context);
   void (*refused)(const DeferredArgs* args, WalkState& state, void* context);
+  /// Runs for a function that is called by a name it was given (`LET(f,SUMIF,f(...))`).
+  void (*built_in)(std::string_view name, const DeferredArgs* args, WalkState& state, void* context);
   void* context;
 };
 
@@ -676,6 +678,8 @@ struct LambdaResolution {
   std::deque<ArgList> arg_lists;
   /// Whether a lambda bound the first call's arguments.
   bool site_bound = false;
+  /// Whether a function can take them instead, which reads them as values.
+  bool site_read = false;
   /// The names and curried lambdas this run opened past the walk's budget, each once.
   std::vector<const void*> opened_once;
 
@@ -800,6 +804,9 @@ void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run) {
       } else if (is_defined_name_ref(node)) {
         if (const DefinedName* def = find_name_ref_definition(node, state); def != nullptr) {
           resolve_named_lambdas(*def, run);
+        } else if (node.kind() == parser::NodeKind::NameRef && node.as_name_sheet().empty() && run.calls.size() == 1U) {
+          run.site_read = true;
+          run.visitor.built_in(node.as_name(), run.calls.back(), state, run.visitor.context);
         }
       }
       return;
@@ -842,12 +849,40 @@ void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run) {
   }
 }
 
-// Runs `visitor` on each lambda that calling `start` with `args` invokes; true when one bound `args`.
+// Runs `visitor` on each lambda that calling `start` with `args` invokes; true when lambdas alone bind `args`.
 template <typename Start>
 bool for_each_lambda(const DeferredArgs* args, WalkState& state, LambdaVisitor visitor, Start start) {
-  LambdaResolution run{state, visitor, {args}, {}, {}, false, {}};
+  LambdaResolution run{state, visitor, {args}, {}, {}, false, false, {}};
   start(run);
-  return run.site_bound;
+  return run.site_bound && !run.site_read;
+}
+
+// SUMIF / AVERAGEIF, whose value range takes the criteria range's shape.
+bool resizes_value_range(std::string_view call_name) {
+  const std::string_view bare = strip_future_prefix(call_name);
+  return strings::case_insensitive_eq(bare, "SUMIF") || strings::case_insensitive_eq(bare, "AVERAGEIF");
+}
+
+bool resizes_value_range(const parser::AstNode& call) {
+  return call.as_call_arity() == 3U && resizes_value_range(call.as_call_name());
+}
+
+// The lambda helpers whose last argument is a callback fed element by element
+// from source arguments, grouped by how their sources map to callback parameters.
+enum class CallbackHelper { None, Map, ByRowOrCol, Fold };
+
+CallbackHelper callback_helper_kind(std::string_view call_name) {
+  const std::string_view bare = strip_future_prefix(call_name);
+  if (strings::case_insensitive_eq(bare, "MAP")) {
+    return CallbackHelper::Map;
+  }
+  if (strings::case_insensitive_eq(bare, "BYROW") || strings::case_insensitive_eq(bare, "BYCOL")) {
+    return CallbackHelper::ByRowOrCol;
+  }
+  if (strings::case_insensitive_eq(bare, "REDUCE") || strings::case_insensitive_eq(bare, "SCAN")) {
+    return CallbackHelper::Fold;
+  }
+  return CallbackHelper::None;
 }
 
 void invoke_lambda(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state, void* /*context*/) {
@@ -859,7 +894,15 @@ void invoke_refused_arguments(const DeferredArgs* args, WalkState& state, void* 
   invoke_argument_lambdas(args, state);
 }
 
-constexpr LambdaVisitor kInvokeLambda{&invoke_lambda, &invoke_refused_arguments, nullptr};
+// A function that calls its lambda argument, or reads cells its arguments do not name, does so under any name.
+void invoke_built_in(std::string_view name, const DeferredArgs* args, WalkState& state, void* /*context*/) {
+  invoke_argument_lambdas(args, state);
+  if (resizes_value_range(name) || callback_helper_kind(name) != CallbackHelper::None) {
+    state.out->has_dynamic_reference = true;
+  }
+}
+
+constexpr LambdaVisitor kInvokeLambda{&invoke_lambda, &invoke_refused_arguments, &invoke_built_in, nullptr};
 
 // Invokes, with arguments not known, the lambdas the arguments in `args` can evaluate to: what a call the walk
 // cannot enter again does with lambdas passed to it.
@@ -1079,6 +1122,12 @@ void note_footprint_reentry(const DeferredArgs* /*args*/, WalkState& /*state*/, 
   static_cast<FootprintFold*>(context)->reentered = true;
 }
 
+// What a function returns under another name is known at run time.
+void fold_built_in_footprint(std::string_view /*name*/, const DeferredArgs* /*args*/, WalkState& /*state*/,
+                             void* context) {
+  static_cast<FootprintFold*>(context)->unknown = true;
+}
+
 void fold_lambda_footprint(const parser::AstNode& lambda, const DeferredArgs* args, WalkState& state, void* context) {
   FootprintFold& fold = *static_cast<FootprintFold*>(context);
   fold.visited = true;
@@ -1101,7 +1150,9 @@ void fold_lambda_footprint(const parser::AstNode& lambda, const DeferredArgs* ar
 template <typename Start>
 std::optional<Footprint> called_footprint(const DeferredArgs& params, WalkState& state, Start start) {
   FootprintFold fold;
-  for_each_lambda(&params, state, LambdaVisitor{&fold_lambda_footprint, &note_footprint_reentry, &fold}, start);
+  for_each_lambda(&params, state,
+                  LambdaVisitor{&fold_lambda_footprint, &note_footprint_reentry, &fold_built_in_footprint, &fold},
+                  start);
   if (fold.failed || fold.unknown || (!fold.visited && !fold.reentered)) {
     state.footprint_dynamic = true;
   }
@@ -1489,30 +1540,6 @@ void emit_resized_value_range(const parser::AstNode& call, WalkState& state) {
   rect.row_last = std::min(row_base + criteria->rect.rows() - 1U, Sheet::kMaxRows - 1U);
   rect.col_last = std::min(col_base + criteria->rect.cols() - 1U, Sheet::kMaxCols - 1U);
   emit_rect(state, values->sheet_id, rect);
-}
-
-bool resizes_value_range(const parser::AstNode& call) {
-  const std::string_view bare = strip_future_prefix(call.as_call_name());
-  return call.as_call_arity() == 3U &&
-         (strings::case_insensitive_eq(bare, "SUMIF") || strings::case_insensitive_eq(bare, "AVERAGEIF"));
-}
-
-// The lambda helpers whose last argument is a callback fed element by element
-// from source arguments, grouped by how their sources map to callback parameters.
-enum class CallbackHelper { None, Map, ByRowOrCol, Fold };
-
-CallbackHelper callback_helper_kind(std::string_view call_name) {
-  const std::string_view bare = strip_future_prefix(call_name);
-  if (strings::case_insensitive_eq(bare, "MAP")) {
-    return CallbackHelper::Map;
-  }
-  if (strings::case_insensitive_eq(bare, "BYROW") || strings::case_insensitive_eq(bare, "BYCOL")) {
-    return CallbackHelper::ByRowOrCol;
-  }
-  if (strings::case_insensitive_eq(bare, "REDUCE") || strings::case_insensitive_eq(bare, "SCAN")) {
-    return CallbackHelper::Fold;
-  }
-  return CallbackHelper::None;
 }
 
 // The source argument whose cells callback parameter `param` of helper

@@ -66,5 +66,13 @@ TEST(RecalcComputedReads, ABoxOverAFoldSeedOrARecursiveCallsReference) {
   ExpectFollows("=LET(f,LAMBDA(g,x,n,IF(n=0,SUM(x:A3),g(g,A1,n-1))),f(f,A3,1))", cells, 6.0, {0, 1, 0, 20}, 24.0);
 }
 
+TEST(RecalcComputedReads, AFunctionCalledByAnotherName) {
+  const std::initializer_list<Write> cells = {{0, 0, 0, 1}, {0, 1, 0, 2}, {0, 2, 0, 3}, {0, 0, 3, 1},
+                                              {0, 0, 1, 1}, {0, 1, 1, 2}, {0, 2, 1, 3}};
+  ExpectFollows("=LET(f,IF(D1>0,SUM,LAMBDA(x,0)),f(A1:A3))", cells, 6.0, {0, 1, 0, 20}, 24.0);
+  ExpectFollows("=LET(f,SUMIF,f(A1:A3,\">0\",B1))", cells, 6.0, {0, 1, 1, 20}, 24.0);
+  ExpectFollows("=LET(f,MAP,SUM(f(A1:A3,LAMBDA(x,x*D1))))", cells, 6.0, {0, 0, 3, 2}, 12.0);
+}
+
 }  // namespace
 }  // namespace formulon
