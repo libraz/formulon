@@ -1,6 +1,7 @@
 // Exact values of the power core, SERIESSUM, the normal density and the
 // exponential distribution.
 
+#include <array>
 #include <cstddef>
 #include <string>
 
@@ -62,6 +63,25 @@ TEST(PowerOfTen, EveryExponentIsTheCorrectlyRoundedValue) {
     const auto power = apply_pow_ieee(10.0, static_cast<double>(n));
     ASSERT_TRUE(static_cast<bool>(power)) << n;
     EXPECT_EQ(power.value(), kPowersOfTen[n]) << n;
+  }
+}
+
+constexpr std::array<double, 171> CompiledFactorials() {
+  std::array<double, 171> table{};
+  for (std::size_t n = 0; n < table.size(); ++n) {
+    table[n] = 1.0;
+    for (std::size_t i = n; i >= 1; --i) {
+      table[n] *= static_cast<double>(i);
+    }
+  }
+  return table;
+}
+
+// Every factorial computed at run time equals the compiler's product, bit for bit.
+TEST(Factorial, EveryArgumentIsTheBackwardProduct) {
+  static constexpr std::array<double, 171> kFactorials = CompiledFactorials();
+  for (std::size_t n = 0; n < kFactorials.size(); ++n) {
+    ExpectNum("=FACT(" + std::to_string(n) + ")", kFactorials[n]);
   }
 }
 

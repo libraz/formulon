@@ -42,24 +42,26 @@ using builtins_detail::kPi;
 using builtins_detail::read_required_number;
 using builtins_detail::to_finite_value;
 
-// Factorial table for n = 0..170 (double precision). 170! is the largest
-// factorial representable as a finite double; 171! overflows to +Inf. Each
-// entry is the backward product n * (n-1) * ... * 1, as Excel evaluates FACT.
-// Initialised lazily on first use via a function-local static, so
-// translation-unit ordering does not matter.
-inline const double* factorial_table() {
-  static const auto kTable = [] {
-    std::array<double, 171> table{};
-    table[0] = 1.0;
-    for (std::size_t n = 1; n <= 170; ++n) {
-      double r = 1.0;
-      for (std::size_t i = n; i >= 1; --i) {
-        r *= static_cast<double>(i);
-      }
-      table[n] = r;
+using FactorialTable = std::array<double, 171>;
+
+// The factorials of 0..170, each the backward product n * (n-1) * ... * 1, as Excel evaluates FACT. 170! is the largest
+// that is a finite double.
+FactorialTable multiply_factorials() {
+  FactorialTable table{};
+  table[0] = 1.0;
+  for (std::size_t n = 1; n < table.size(); ++n) {
+    double r = 1.0;
+    for (std::size_t i = n; i >= 1; --i) {
+      r *= static_cast<double>(i);
     }
-    return table;
-  }();
+    table[n] = r;
+  }
+  return table;
+}
+
+// The factorial table, computed on first use.
+const double* factorial_table() {
+  static const FactorialTable kTable = multiply_factorials();
   return kTable.data();
 }
 

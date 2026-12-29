@@ -56,6 +56,16 @@ export function registerSurfaceRecalc(Module, test, threadsBuild) {
     }
   });
 
+  test('every factorial is the product taken from its argument down', () => {
+    for (let n = 0; n <= 170; ++n) {
+      let product = 1;
+      for (let i = n; i >= 1; --i) {
+        product *= i;
+      }
+      assert.equal(scalar(Module.evaluateFormula(`=FACT(${n})`)).number, product, `FACT(${n})`);
+    }
+  });
+
   test('a workbook saved under the current calculation engine opens with its stored values until recalcFull', () => {
     // 0 is automatic calculation, 1 manual.
     for (const mode of [0, 1]) {
