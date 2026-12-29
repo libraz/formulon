@@ -266,14 +266,17 @@ partial_recalc_next_wave:
   // watcher-to-producer edge is retried here only when that watcher belongs
   // to this viewport closure; a remote watcher remains dirty for a later
   // full or overlapping partial pass.
-  const DepGraph::DependencyDelta dependency_delta = reconcile_spill_dependencies_locked(workbook);
+  DepGraph::DependencyDelta dependency_delta = reconcile_spill_dependencies_locked(workbook);
   bool dependency_retry_in_closure = false;
-  for (const DepGraph::Edge& edge : dependency_delta.added) {
-    dirty_.mark(edge.first);
-    if (closure.seen.count(edge.first) != 0U) {
-      dependency_retry_in_closure = true;
+  const auto wake_watchers = [&](const std::vector<DepGraph::Edge>& edges) {
+    for (const DepGraph::Edge& edge : edges) {
+      dirty_.mark(edge.first);
+      if (closure.seen.count(edge.first) != 0U) {
+        dependency_retry_in_closure = true;
+      }
     }
-  }
+  };
+  wake_watchers(dependency_delta.added);
   // Judged before the closure is unmarked, so a target this viewport left
   // dirty still reads as unevaluated.
   const std::vector<CellNodeId>& stale_readers = dynamic.end_wave(&closure.seen, &registry);
@@ -282,6 +285,9 @@ partial_recalc_next_wave:
       dependency_retry_in_closure = true;
     }
   }
+  const std::vector<DepGraph::Edge> grown = learn_grown_spills_locked(workbook);
+  wake_watchers(grown);
+  dependency_delta.added.insert(dependency_delta.added.end(), grown.begin(), grown.end());
 
   // ---- Phase 5: clear only the closure's dirty entries. ----
   // Cells outside the closure must remain dirty so a subsequent

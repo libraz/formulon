@@ -858,5 +858,70 @@ TEST(RecalcEdgeCoverage, UncalculatedMarkFollowsMovesAndCopies) {
   }
 }
 
+enum class Pass { kSerial, kParallel, kPartial };
+
+void Recalculate(Workbook& wb, Pass pass) {
+  if (pass == Pass::kParallel) {
+    eval::SchedulerConfig cfg;
+    cfg.num_threads = 2U;
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), cfg, nullptr)));
+    return;
+  }
+  if (pass == Pass::kPartial) {
+    eval::SheetCellRange viewport;
+    viewport.sheet_id = 0U;
+    viewport.last_row = 9U;
+    viewport.last_col = 9U;
+    ASSERT_TRUE(static_cast<bool>(wb.partial_recalc(eval::default_registry(), viewport)));
+    return;
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+}
+
+double SpilledNumber(const Workbook& wb, std::uint32_t row, std::uint32_t col) {
+  const Value v = wb.sheet(0).resolve_cell_value(row, col);
+  return v.is_number() ? v.as_number() : -1.0;
+}
+
+// E1 reads C1:C3, the criteria range's shape from C1, and B2 grows into C2 only after E1 last read it.
+TEST(RecalcEdgeCoverage, AResizedReadFollowsASpillGrowingIntoIt) {
+  for (const Pass pass : {Pass::kSerial, Pass::kParallel, Pass::kPartial}) {
+    SCOPED_TRACE(static_cast<int>(pass));
+    Workbook wb = Workbook::create();
+    for (std::uint32_t row = 0; row < 3U; ++row) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, row, kA, Value::text("x"))));
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kD, Value::number(1.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 1U, "=SEQUENCE(1,D1)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=SUMIF(A:A,\"x\",C1)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    ASSERT_EQ(SpilledNumber(wb, 0U, 4U), 0.0);
+
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kD, Value::number(2.0))));
+    Recalculate(wb, pass);
+    ASSERT_EQ(SpilledNumber(wb, 1U, kC), 2.0);
+    EXPECT_EQ(SpilledNumber(wb, 0U, 4U), 2.0);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kD, Value::number(1.0))));
+    Recalculate(wb, pass);
+    EXPECT_EQ(SpilledNumber(wb, 0U, 4U), 0.0);
+  }
+}
+
+// The reader's old rectangle meets a spill sized by the reader, which has since moved its read elsewhere: no cycle.
+TEST(RecalcEdgeCoverage, ASpillGrowingIntoAnAbandonedReadIsNoCycle) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kD, Value::number(2.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 9U, Value::number(3.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 4U, "=1+SUM(OFFSET(A1,0,D1,1,1))")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=IF(D1=2,0,SEQUENCE(1,E1-2))")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_EQ(SpilledNumber(wb, 0U, 4U), 1.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kD, Value::number(9.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(SpilledNumber(wb, 0U, 4U), 4.0);
+  EXPECT_EQ(SpilledNumber(wb, 0U, kC), 2.0);
+  EXPECT_TRUE(wb.recalc_engine().unresolved_cycle_cells(0U).empty());
+}
+
 }  // namespace
 }  // namespace formulon

@@ -187,6 +187,48 @@ DepGraph::DependencyDelta RecalcEngine::reconcile_spill_dependencies_locked(cons
   return graph_.replace_dependencies(DepGraph::DependencySource::kSpillFootprint, desired);
 }
 
+std::vector<DepGraph::Edge> RecalcEngine::learn_grown_spills_locked(const Workbook& workbook) {
+  std::vector<DepGraph::Edge> added;
+  if (learned_ranges_.empty()) {
+    return added;
+  }
+  std::vector<std::optional<std::vector<SpillFootprint>>> committed(workbook.sheet_count());
+  learned_ranges_.for_each_distinct_range(
+      [&](std::uint32_t, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
+        if (range.sheet_id >= committed.size()) {
+          return;
+        }
+        std::optional<std::vector<SpillFootprint>>& footprints = committed[range.sheet_id];
+        if (!footprints) {
+          footprints = workbook.sheet(range.sheet_id).committed_spill_footprints();
+          // Only an anchor this wave evaluated can have grown, and those are still dirty.
+          footprints->erase(std::remove_if(footprints->begin(), footprints->end(),
+                                           [&](const SpillFootprint& footprint) {
+                                             return !dirty_.contains(CellNodeId{range.sheet_id, footprint.anchor_row,
+                                                                                footprint.anchor_col});
+                                           }),
+                            footprints->end());
+        }
+        for (const SpillFootprint& footprint : *footprints) {
+          if (!spill_intersects_range(footprint, range)) {
+            continue;
+          }
+          const CellNodeId anchor{range.sheet_id, footprint.anchor_row, footprint.anchor_col};
+          for (const CellNodeId owner : owners) {
+            if (graph_.has_dependency_source(owner, anchor, DepGraph::DependencySource::kDynamicReference)) {
+              continue;
+            }
+            std::vector<CellNodeId> desired =
+                graph_.dependencies_of_source(owner, DepGraph::DependencySource::kDynamicReference);
+            desired.push_back(anchor);
+            graph_.replace_dynamic_dependencies(owner, desired);
+            added.emplace_back(owner, anchor);
+          }
+        }
+      });
+  return added;
+}
+
 std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
     const Workbook& workbook, const DynamicReadLog& log, const std::unordered_set<CellNodeId, CellNodeIdHash>* closure,
     std::unordered_set<CellNodeId, CellNodeIdHash>& refreshed) {

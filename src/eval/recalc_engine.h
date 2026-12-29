@@ -747,6 +747,13 @@ class RecalcEngine {
   /// graph mutation happens after those snapshots have been released.
   DepGraph::DependencyDelta reconcile_spill_dependencies_locked(const Workbook& workbook);
 
+  /// Learns a dynamic-reference edge to each spill that has come to cover
+  /// part of a rectangle a reader last read (`learned_ranges_`) and returns
+  /// the new edges: the reader has not read those cells yet. Runs after
+  /// `DynamicReadPass::end_wave` and before the wave's cells leave the dirty
+  /// set, with `mutex_` held.
+  std::vector<DepGraph::Edge> learn_grown_spills_locked(const Workbook& workbook);
+
   /// Marks the dependent end of each edge dirty. The caller holds `mutex_`.
   void mark_edges_dirty_locked(const std::vector<DepGraph::Edge>& edges);
 

@@ -993,10 +993,12 @@ Expected<bool, Error> RecalcEngine::finish_wave_locked(Workbook& workbook, Dynam
   // their watcher for one targeted follow-up wave; old edges remain active
   // throughout the current wave, so a producer shrink still dirties and
   // orders its watcher correctly.
-  const DepGraph::DependencyDelta dependency_delta = reconcile_spill_dependencies_locked(workbook);
+  DepGraph::DependencyDelta dependency_delta = reconcile_spill_dependencies_locked(workbook);
   // A reader that saw a target before its final value (or itself) runs
   // again behind the edge it just taught the graph.
   const bool dynamic_retry = !dynamic.end_wave(nullptr).empty();
+  const std::vector<DepGraph::Edge> grown = learn_grown_spills_locked(workbook);
+  dependency_delta.added.insert(dependency_delta.added.end(), grown.begin(), grown.end());
   const bool dependency_retry = !dependency_delta.added.empty() || dynamic_retry;
   if (dependency_retry) {
     wave_budget.count_dependency_wave();
