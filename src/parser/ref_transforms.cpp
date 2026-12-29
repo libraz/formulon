@@ -445,6 +445,15 @@ bool RowColShiftTransform::is_name_offset(const Reference& ref) const noexcept {
   return name_body_ && (!on_axis || (band_.has_value() && !crosswise));
 }
 
+bool RowColShiftTransform::targets(const Reference& ref) const noexcept {
+  return sheet_in_scope(ref.sheet) && !is_name_offset(ref) && !ref.is_full_col && !ref.is_full_row;
+}
+
+bool RowColShiftTransform::maps_range_by_endpoint(const Reference& lhs, const Reference& rhs) const noexcept {
+  return !sheet_names::NameList::same_entry(sheet_list_, lhs.sheet, rhs.sheet) || !sheet_in_scope(lhs.sheet) ||
+         lhs.is_full_col != rhs.is_full_col || lhs.is_full_row != rhs.is_full_row;
+}
+
 std::optional<Reference> RowColShiftTransform::apply(const Reference& ref) const {
   if (!sheet_in_scope(ref.sheet) || is_name_offset(ref)) {
     return ref;
@@ -489,8 +498,7 @@ std::optional<std::pair<Reference, Reference>> RowColShiftTransform::apply_range
   // outside scope (including a cross-sheet range), retain the base contract:
   // transform each endpoint independently and let a deleted endpoint poison
   // the range.
-  if (!sheet_names::NameList::same_entry(sheet_list_, lhs.sheet, rhs.sheet) || !sheet_in_scope(lhs.sheet) ||
-      lhs.is_full_col != rhs.is_full_col || lhs.is_full_row != rhs.is_full_row) {
+  if (maps_range_by_endpoint(lhs, rhs)) {
     return RefTransform::apply_range(lhs, rhs);
   }
   if (is_name_offset(lhs) || is_name_offset(rhs)) {
@@ -555,6 +563,110 @@ std::pair<Reference, Reference> RowColShiftTransform::apply_range_across_band(co
   const bool lhs_is_low = (row_axis ? lhs.col : lhs.row) <= (row_axis ? rhs.col : rhs.row);
   lhs_perp = lhs_is_low ? kept_low : kept_high;
   rhs_perp = lhs_is_low ? kept_high : kept_low;
+  return std::make_pair(out_lhs, out_rhs);
+}
+
+RowRotationTransform::RowRotationTransform(std::string_view target_sheet, std::uint32_t first_row,
+                                           std::uint32_t last_row, Band band, RowRotation rotation, RotatedTable table,
+                                           bool local_means_target, const sheet_names::NameList* sheet_list) noexcept
+    : RowRotationTransform(RowColShiftTransform(target_sheet, RowColAxis::kRow, RowColEdit::kDelete, first_row,
+                                                last_row - first_row, band, local_means_target, sheet_list),
+                           RowColShiftTransform(target_sheet, RowColAxis::kRow, RowColEdit::kInsert, first_row + 1U,
+                                                last_row - first_row, band, local_means_target, sheet_list),
+                           band, first_row, last_row, rotation, table) {
+  assert(first_row < last_row);
+}
+
+bool RowRotationTransform::in_rows(const Reference& ref, std::uint32_t first, std::uint32_t last) const noexcept {
+  return band_.first <= ref.col && ref.col <= band_.last && first <= ref.row && ref.row <= last;
+}
+
+std::uint32_t RowRotationTransform::rotated_row(std::uint32_t row) const noexcept {
+  if (rotation_ == RowRotation::kLastToFirst) {
+    return row == last_row_ ? first_row_ : row + 1U;
+  }
+  return row == first_row_ ? last_row_ : row - 1U;
+}
+
+std::optional<std::pair<std::uint32_t, std::uint32_t>> RowRotationTransform::moved_table_part(
+    std::uint32_t top, std::uint32_t bottom) const noexcept {
+  const std::uint32_t totals = totals_row();
+  const std::uint32_t anchor = anchor_row();
+  const std::uint32_t data_top = table_.has_header ? table_.top_row + 1U : table_.top_row;
+  // A part needs a data row on both sides of the move.
+  if (data_top >= totals || data_top >= anchor) {
+    return std::nullopt;
+  }
+  const bool top_matches = top == data_top || (table_.has_header && top == table_.top_row);
+  if (!top_matches) {
+    return std::nullopt;
+  }
+  if (bottom == totals - 1U) {
+    return std::make_pair(top, anchor - 1U);
+  }
+  if (bottom == totals) {
+    return std::make_pair(top, anchor);
+  }
+  return std::nullopt;
+}
+
+std::optional<Reference> RowRotationTransform::apply(const Reference& ref) const {
+  if (!erase_.targets(ref) || band_.first > ref.col || ref.col > band_.last) {
+    return ref;
+  }
+  if (rotation_ == RowRotation::kLastToFirst && ref.row > last_row_ &&
+      ref.row >= a1::kMaxRows - (last_row_ - first_row_)) {
+    return std::nullopt;
+  }
+  if (!in_rows(ref, first_row_, last_row_)) {
+    return ref;
+  }
+  Reference out = ref;
+  out.row = rotated_row(ref.row);
+  return out;
+}
+
+std::optional<std::pair<Reference, Reference>> RowRotationTransform::apply_range(const Reference& lhs,
+                                                                                 const Reference& rhs) const {
+  // A pair the delete would map endpoint by endpoint takes the permutation per endpoint instead.
+  if (erase_.maps_range_by_endpoint(lhs, rhs)) {
+    return RefTransform::apply_range(lhs, rhs);
+  }
+  const bool in_band = erase_.targets(lhs) && erase_.targets(rhs) && band_.first <= std::min(lhs.col, rhs.col) &&
+                       std::max(lhs.col, rhs.col) <= band_.last;
+  if (!in_band) {
+    if (rotation_ == RowRotation::kFirstToLast) {
+      return std::make_pair(lhs, rhs);
+    }
+    const std::optional<std::pair<Reference, Reference>> erased = erase_.apply_range(lhs, rhs);
+    if (!erased.has_value()) {
+      return std::nullopt;
+    }
+    return insert_.apply_range(erased->first, erased->second);
+  }
+  Reference out_lhs = lhs;
+  Reference out_rhs = rhs;
+  const bool lhs_is_top = lhs.row <= rhs.row;
+  Reference& top = lhs_is_top ? out_lhs : out_rhs;
+  Reference& bottom = lhs_is_top ? out_rhs : out_lhs;
+  if (const auto part = moved_table_part(top.row, bottom.row)) {
+    top.row = part->first;
+    bottom.row = part->second;
+    return std::make_pair(out_lhs, out_rhs);
+  }
+  const std::uint32_t anchor = anchor_row();
+  // An end on the anchor row facing out of the window keeps the range when the other end lies past the far side.
+  const bool shrink = rotation_ == RowRotation::kLastToFirst;
+  if ((shrink && top.row == anchor && bottom.row > last_row_) ||
+      (!shrink && bottom.row == anchor && top.row < first_row_)) {
+    return std::make_pair(out_lhs, out_rhs);
+  }
+  const bool top_in = first_row_ <= top.row && top.row <= last_row_;
+  const bool bottom_in = first_row_ <= bottom.row && bottom.row <= last_row_;
+  const std::uint32_t new_top = top_in ? rotated_row(top.row) : top.row;
+  const std::uint32_t new_bottom = bottom_in ? rotated_row(bottom.row) : bottom.row;
+  top.row = new_top <= new_bottom ? new_top : anchor;
+  bottom.row = new_top <= new_bottom ? new_bottom : anchor;
   return std::make_pair(out_lhs, out_rhs);
 }
 

@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -797,6 +798,209 @@ TEST(RowColShiftNameBody, RelativeCoordinatesStay) {
   const RowColShiftTransform band =
       RowColShiftTransform("Sheet1", RowColAxis::kRow, RowColEdit::kInsert, 0, 1, Band{0, 1}).for_name_body();
   EXPECT_EQ(rewrite_formula("=Sheet1!$A$1+Sheet1!A$1", band).text, "=Sheet1!$A$2+Sheet1!A$1");
+}
+
+// ---------------------------------------------------------------------------
+// RowRotationTransform
+// ---------------------------------------------------------------------------
+
+// Every table here has its header on row 1.
+constexpr RotatedTable kHeaderOnRow1{0U, true};
+
+// A table A1:B6 with its total row on row 6 shrinks two rows: rows 4..6 rotate within column B, 4 -> 5, 5 -> 6,
+// 6 -> 4.
+RowRotationTransform RotateRows4To6InB(bool local_means_target = true) {
+  return RowRotationTransform("Sheet1", 3U, 5U, Band{1U, 1U}, RowRotation::kLastToFirst, kHeaderOnRow1,
+                              local_means_target);
+}
+
+// A one-row shrink of a table A1:B6 with its total row on row 6: rows 5..6 rotate, 5 -> 6, 6 -> 5.
+RowRotationTransform ShrinkRows5To6InB() {
+  return RowRotationTransform("Sheet1", 4U, 5U, Band{1U, 1U}, RowRotation::kLastToFirst, kHeaderOnRow1, true);
+}
+
+// A grow of a table A1:B4 with its total row on row 4 to end on `last_row` (1-based): the total row moves down to
+// `last_row` and the rows below it move up one.
+RowRotationTransform GrowFromRow4InB(std::uint32_t last_row) {
+  return RowRotationTransform("Sheet1", 3U, last_row - 1U, Band{1U, 1U}, RowRotation::kFirstToLast, kHeaderOnRow1,
+                              true);
+}
+
+std::string Rotated(std::string_view formula, const RefTransform& t) {
+  return rewrite_formula(formula, t).text;
+}
+
+// `t` applied to the pair `lhs:rhs`, spelled with qualifiers, or "#REF!".
+std::string RotatedPair(const RefTransform& t, const Reference& lhs, const Reference& rhs) {
+  const std::optional<std::pair<Reference, Reference>> out = t.apply_range(lhs, rhs);
+  return out.has_value() ? format_a1(out->first) + ":" + format_a1(out->second) : std::string("#REF!");
+}
+
+TEST(RowRotationTransform, SingleCellsFollowThePermutation) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  EXPECT_EQ(Rotated("=B4+B5+B6", t), "=B5+B6+B4");
+  EXPECT_EQ(Rotated("=$B$5+B$6+$B4", t), "=$B$6+B$4+$B5");
+  EXPECT_EQ(Rotated("=Sheet1!B6", t), "=Sheet1!B4");
+  EXPECT_EQ(Rotated("=B3+B7+A5+C5", t), "=B3+B7+A5+C5");
+}
+
+TEST(RowRotationTransform, RangesInsideTheDroppedRowsMoveDown) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  EXPECT_EQ(Rotated("=SUM(B4:B5)", t), "=SUM(B5:B6)");
+  EXPECT_EQ(Rotated("=SUM(B5:B5)", t), "=SUM(B6:B6)");
+  EXPECT_EQ(Rotated("=SUM($B$4:B4)", t), "=SUM($B$5:B5)");
+}
+
+TEST(RowRotationTransform, ShrinkRangesEndingOnTheOldTotalRowEndOnTheNewOne) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  EXPECT_EQ(Rotated("=SUM(B2:B6)", t), "=SUM(B2:B4)");
+  EXPECT_EQ(Rotated("=SUM(B4:B6)", t), "=SUM(B4:B4)");
+}
+
+TEST(RowRotationTransform, ShrinkRangeEndingOnADroppedRowReachesThatRowsNewPlace) {
+  EXPECT_EQ(Rotated("=SUM(B4:B5)", ShrinkRows5To6InB()), "=SUM(B4:B6)");
+}
+
+TEST(RowRotationTransform, ShrinkRangeFromTheNewTotalRowDownStays) {
+  EXPECT_EQ(Rotated("=SUM(B5:B20)", ShrinkRows5To6InB()), "=SUM(B5:B20)");
+}
+
+TEST(RowRotationTransform, TablePartsMapToTheSamePartsOfTheMovedTable) {
+  EXPECT_EQ(Rotated("=SUM(B1:B5)+SUM(B1:B6)", ShrinkRows5To6InB()), "=SUM(B1:B4)+SUM(B1:B5)");
+  EXPECT_EQ(Rotated("=SUM(B1:B5)+SUM(B1:B6)+SUM(B2:B5)", RotateRows4To6InB()), "=SUM(B1:B3)+SUM(B1:B4)+SUM(B2:B3)");
+  EXPECT_EQ(Rotated("=SUM(B1:B3)+SUM(B1:B4)", GrowFromRow4InB(5U)), "=SUM(B1:B4)+SUM(B1:B5)");
+  EXPECT_EQ(Rotated("=SUM(B1:B3)+SUM(B1:B4)", GrowFromRow4InB(6U)), "=SUM(B1:B5)+SUM(B1:B6)");
+}
+
+TEST(RowRotationTransform, ARangeHeldOnTheAnchorRowAcrossTheWindowStays) {
+  EXPECT_EQ(Rotated("=SUM(B4:B20)+SUM(B4:B1048576)", RotateRows4To6InB()), "=SUM(B4:B20)+SUM(B4:B1048576)");
+  EXPECT_EQ(Rotated("=SUM(B1:B5)", GrowFromRow4InB(5U)), "=SUM(B1:B5)");
+  EXPECT_EQ(Rotated("=SUM(B1:B6)", GrowFromRow4InB(6U)), "=SUM(B1:B6)");
+}
+
+TEST(RowRotationTransform, OtherEndpointsInTheWindowFollowTheirCells) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  EXPECT_EQ(Rotated("=SUM(B5:B20)+SUM(B6:B20)+SUM(B1:B4)", t), "=SUM(B6:B20)+SUM(B4:B20)+SUM(B1:B5)");
+  const RowRotationTransform grow = GrowFromRow4InB(6U);
+  EXPECT_EQ(Rotated("=SUM(B3:B5)+SUM(B4:B9)+SUM(B1:B5)+SUM(B5:B6)", grow),
+            "=SUM(B3:B4)+SUM(B6:B9)+SUM(B1:B4)+SUM(B4:B5)");
+}
+
+TEST(RowRotationTransform, APairThatWouldInvertBecomesTheAnchorRow) {
+  EXPECT_EQ(Rotated("=SUM(B5:B6)+SUM(B4:B6)", RotateRows4To6InB()), "=SUM(B4:B4)+SUM(B4:B4)");
+  EXPECT_EQ(Rotated("=SUM(B4:B5)+SUM(B4:B6)", GrowFromRow4InB(6U)), "=SUM(B6:B6)+SUM(B6:B6)");
+}
+
+TEST(RowRotationTransform, RangesOutsideTheWindowStay) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  EXPECT_EQ(Rotated("=SUM(B2:B3)+SUM(B7:B9)", t), "=SUM(B2:B3)+SUM(B7:B9)");
+}
+
+TEST(RowRotationTransform, ShrinkRangesLeavingTheBandTakeTheDeleteThenInsert) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  // The band reaches the range's right end only: the delete cuts column B off.
+  EXPECT_EQ(Rotated("=SUM(A4:B5)", t), "=SUM(A4:A5)");
+  const RowRotationTransform wide("Sheet1", 3U, 5U, Band{0U, 1U}, RowRotation::kLastToFirst, kHeaderOnRow1, true);
+  EXPECT_EQ(Rotated("=SUM(A4:Z5)", wide), "=SUM(C4:Z5)");
+}
+
+TEST(RowRotationTransform, GrowSingleCellsFollowThePermutation) {
+  EXPECT_EQ(Rotated("=B3+B4+B5", GrowFromRow4InB(5U)), "=B3+B5+B4");
+  EXPECT_EQ(Rotated("=B4+B5+B6+B7", GrowFromRow4InB(6U)), "=B6+B4+B5+B7");
+  const RowRotationTransform names =
+      RowRotationTransform("Sheet1", 3U, 4U, Band{1U, 1U}, RowRotation::kFirstToLast, kHeaderOnRow1, false)
+          .for_name_body();
+  EXPECT_EQ(Rotated("=Sheet1!$B$3+Sheet1!$B$4+Sheet1!B4", names), "=Sheet1!$B$3+Sheet1!$B$5+Sheet1!B4");
+}
+
+TEST(RowRotationTransform, GrowRangeEndingOnTheOldTotalRowEndsOnTheNewOne) {
+  EXPECT_EQ(Rotated("=SUM(B2:B4)", GrowFromRow4InB(5U)), "=SUM(B2:B5)");
+}
+
+TEST(RowRotationTransform, GrowRangeEndingOnAnAbsorbedRowStays) {
+  EXPECT_EQ(Rotated("=SUM(B3:B5)", GrowFromRow4InB(5U)), "=SUM(B3:B5)");
+}
+
+TEST(RowRotationTransform, GrowRangeStartingOnAnAbsorbedRowReachesThatRowsNewPlace) {
+  EXPECT_EQ(Rotated("=SUM(B5:B6)", GrowFromRow4InB(5U)), "=SUM(B4:B6)");
+}
+
+TEST(RowRotationTransform, GrowRangesLeavingTheBandStay) {
+  const RowRotationTransform t("Sheet1", 3U, 4U, Band{0U, 1U}, RowRotation::kFirstToLast, kHeaderOnRow1, true);
+  EXPECT_EQ(Rotated("=SUM(A4:Z5)+SUM(A5:Z5)+SUM(A2:C4)", t), "=SUM(A4:Z5)+SUM(A5:Z5)+SUM(A2:C4)");
+}
+
+TEST(RowRotationTransform, ShrinkPushesASingleLastGridRowCellOffAndRangesKeepTheirEnd) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  EXPECT_EQ(Rotated("=B1048576", t), "=#REF!");
+  EXPECT_EQ(Rotated("=A1048576+SUM(B10:B1048576)", t), "=A1048576+SUM(B10:B1048576)");
+  EXPECT_EQ(Rotated("=SUM(B4:B1048576)", t), "=SUM(B4:B1048576)");
+  EXPECT_EQ(Rotated("=SUM(B6:B1048576)", t), "=SUM(B4:B1048576)");
+}
+
+TEST(RowRotationTransform, StraddlesBandTellsAPairAcrossTheBand) {
+  const RowRotationTransform t("Sheet1", 3U, 5U, Band{1U, 2U}, RowRotation::kLastToFirst, kHeaderOnRow1, true);
+  EXPECT_TRUE(t.straddles_band(0U, 1U));
+  EXPECT_TRUE(t.straddles_band(2U, 3U));
+  EXPECT_TRUE(t.straddles_band(0U, 3U));
+  EXPECT_FALSE(t.straddles_band(1U, 2U));
+  EXPECT_FALSE(t.straddles_band(2U, 2U));
+  EXPECT_FALSE(t.straddles_band(0U, 0U));
+  EXPECT_FALSE(t.straddles_band(3U, 5U));
+}
+
+TEST(RowRotationTransform, WholeRowsAndColumnsStay) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  EXPECT_EQ(Rotated("=SUM(5:5)+SUM(4:5)+SUM(B:B)+SUM(A:B)", t), "=SUM(5:5)+SUM(4:5)+SUM(B:B)+SUM(A:B)");
+  EXPECT_EQ(Rotated("=SUM($4:$6)", t), "=SUM($4:$6)");
+}
+
+TEST(RowRotationTransform, OtherSheetsStructuredRefsAndCrossSheetPairsStay) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  EXPECT_EQ(Rotated("=Sheet2!B5+SUM(Sheet2!B4:B6)+SUM(Table1[Col])+SUM(Sheet2:Sheet3!B5)", t),
+            "=Sheet2!B5+SUM(Sheet2!B4:B6)+SUM(Table1[Col])+SUM(Sheet2:Sheet3!B5)");
+  const RowRotationTransform elsewhere = RotateRows4To6InB(/*local_means_target=*/false);
+  EXPECT_EQ(Rotated("=B5", elsewhere), "=B5");
+  EXPECT_EQ(Rotated("=Sheet1!B5", elsewhere), "=Sheet1!B6");
+  Reference lhs = Cell("B5");
+  Reference rhs = Cell("B6");
+  lhs.sheet = "Sheet2";
+  rhs.sheet = "Sheet3";
+  EXPECT_EQ(RotatedPair(t, lhs, rhs), "Sheet2!B5:Sheet3!B6");
+}
+
+TEST(RowRotationTransform, EndpointFallbackUsesThePermutation) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  Reference other = Cell("B6");
+  other.sheet = "Sheet2";
+  EXPECT_EQ(RotatedPair(t, Cell("B5"), other), "Sheet1!B6:Sheet2!B6");
+  // The delete alone loses the endpoint the rotation moves.
+  const RowColShiftTransform erase("Sheet1", RowColAxis::kRow, RowColEdit::kDelete, 3U, 2U, Band{1U, 1U});
+  EXPECT_EQ(RotatedPair(erase, Cell("B5"), other), "#REF!");
+  Reference whole_col = Cell("B6");
+  whole_col.is_full_col = true;
+  const std::optional<std::pair<Reference, Reference>> mixed = t.apply_range(Cell("B6"), whole_col);
+  ASSERT_TRUE(mixed.has_value());
+  EXPECT_EQ(mixed->first.row, 3U);
+  EXPECT_EQ(mixed->second.row, 5U);
+  EXPECT_TRUE(mixed->second.is_full_col);
+}
+
+TEST(RowRotationTransform, NameBodiesMoveOnlyAbsoluteReferences) {
+  const RowRotationTransform t = RotateRows4To6InB(/*local_means_target=*/false).for_name_body();
+  EXPECT_EQ(Rotated("=Sheet1!$B$5+Sheet1!B5+Sheet1!$B5+Sheet1!B$5+Sheet1!$B$6", t),
+            "=Sheet1!$B$6+Sheet1!B5+Sheet1!$B5+Sheet1!B$5+Sheet1!$B$4");
+  EXPECT_EQ(Rotated("=SUM(Sheet1!$B$4:$B$5)", t), "=SUM(Sheet1!$B$5:$B$6)");
+  EXPECT_EQ(Rotated("=SUM(Sheet1!$B$2:$B$6)", t), "=SUM(Sheet1!$B$2:$B$4)");
+  EXPECT_EQ(Rotated("=SUM(Sheet1!B2:B6)+SUM(Sheet1!B4:B5)", t), "=SUM(Sheet1!B2:B6)+SUM(Sheet1!B4:B5)");
+}
+
+TEST(RowRotationTransform, RangeChainOperandsAndSpillRefsFollow) {
+  const RowRotationTransform t = RotateRows4To6InB();
+  EXPECT_EQ(Rotated("=SUM(B5:INDEX(B:B,9))", t), "=SUM(B6:INDEX(B:B,9))");
+  EXPECT_EQ(Rotated("=SUM(B2:B3:B6)", t), "=SUM(B2:B3:B4)");
+  EXPECT_EQ(Rotated("=SUM(B4:B5:B6)", t), "=SUM(B5:B6:B4)");
+  EXPECT_EQ(Rotated("=SUM(B5#)", t), "=SUM(B6#)");
 }
 
 }  // namespace

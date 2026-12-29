@@ -292,6 +292,14 @@ class RowColShiftTransform final : public RefTransform {
     return copy;
   }
 
+  /// Whether the edit reads `ref` as a place on the target sheet: in scope, not a name-body offset, and neither a
+  /// whole row nor a whole column.
+  bool targets(const Reference& ref) const noexcept;
+
+  /// Whether `apply_range` maps `lhs` and `rhs` one endpoint at a time, as the base `RefTransform` does: a pair
+  /// across sheets, out of scope, or with whole-axis flags that differ.
+  bool maps_range_by_endpoint(const Reference& lhs, const Reference& rhs) const noexcept;
+
   std::optional<Reference> apply(const Reference& ref) const override;
   std::optional<std::pair<Reference, Reference>> apply_range(const Reference& lhs, const Reference& rhs) const override;
   bool preserves_ref3d_coordinates() const noexcept override { return true; }
@@ -329,6 +337,87 @@ class RowColShiftTransform final : public RefTransform {
   const sheet_names::NameList* sheet_list_;
   std::optional<Band> band_;
   bool name_body_ = false;
+};
+
+/// Which end row of a `RowRotationTransform` window moves to the other end; every other window row steps one
+/// row towards the end it leaves.
+enum class RowRotation : std::uint8_t {
+  kLastToFirst,  ///< `last_row` moves up to `first_row`; the rows above it move down one.
+  kFirstToLast,  ///< `first_row` moves down to `last_row`; the rows below it move up one.
+};
+
+/// The table whose totals row a `RowRotationTransform` moves, as it is before the move: `top_row` is its header
+/// row when `has_header`, else its first data row. Its totals row is the window end row that moves.
+struct RotatedTable {
+  std::uint32_t top_row;
+  bool has_header;
+};
+
+/// Rewrites references for rotating rows `first_row..last_row` (0-based, `first_row < last_row`) within the
+/// column band `band`, in the direction `rotation`: the table's totals row moves from one window end to the other.
+/// The row it lands on is the anchor row. A range inside the band maps by the first rule that applies:
+/// - A range covering exactly header + data, the whole table, the data or data + totals maps to the same part of
+///   the moved table.
+/// - A range whose end on the anchor row faces out of the window and whose other end lies past the window's far
+///   side stays.
+/// - Otherwise each endpoint in the window follows its cell; a pair that would invert becomes the anchor row.
+/// A single cell follows the permutation. Under `kLastToFirst` a single cell in the band within `last_row -
+/// first_row` rows of the grid end becomes `#REF!`, as the rows the move pushes below the table leave the grid.
+/// A range that leaves the band takes, under `kLastToFirst`, the band delete of rows `first_row..last_row - 1`
+/// followed by the band insert of as many rows after `first_row`; under `kFirstToLast` it stays. Scope, whole rows
+/// and columns and name-body offsets are read as `RowColShiftTransform` reads them.
+class RowRotationTransform final : public RefTransform {
+ public:
+  RowRotationTransform(std::string_view target_sheet, std::uint32_t first_row, std::uint32_t last_row, Band band,
+                       RowRotation rotation, RotatedTable table, bool local_means_target = false,
+                       const sheet_names::NameList* sheet_list = nullptr) noexcept;
+
+  /// The same rotation for a defined-name body: only an all-`$` reference moves.
+  RowRotationTransform for_name_body() const noexcept {
+    return RowRotationTransform(erase_.for_name_body(), insert_.for_name_body(), band_, first_row_, last_row_,
+                                rotation_, table_);
+  }
+
+  std::optional<Reference> apply(const Reference& ref) const override;
+  std::optional<std::pair<Reference, Reference>> apply_range(const Reference& lhs, const Reference& rhs) const override;
+  bool preserves_ref3d_coordinates() const noexcept override { return true; }
+  RefCollapse collapse_form() const noexcept override { return RefCollapse::kKeepSheet; }
+
+  /// True iff columns `first_col..last_col` (0-based) reach both into and out of the band, the shape that
+  /// `apply_range` maps as a band edit rather than by the rotation.
+  bool straddles_band(std::uint32_t first_col, std::uint32_t last_col) const noexcept {
+    return first_col <= band_.last && band_.first <= last_col && (first_col < band_.first || band_.last < last_col);
+  }
+
+ private:
+  RowRotationTransform(RowColShiftTransform erase, RowColShiftTransform insert, Band band, std::uint32_t first_row,
+                       std::uint32_t last_row, RowRotation rotation, RotatedTable table) noexcept
+      : erase_(erase),
+        insert_(insert),
+        band_(band),
+        first_row_(first_row),
+        last_row_(last_row),
+        rotation_(rotation),
+        table_(table) {}
+
+  // True iff `ref` lies in the band on a row in `first..last`.
+  bool in_rows(const Reference& ref, std::uint32_t first, std::uint32_t last) const noexcept;
+  // The row the permutation sends `row` (inside the window) to.
+  std::uint32_t rotated_row(std::uint32_t row) const noexcept;
+  // The totals row before the move, and the anchor row it lands on.
+  std::uint32_t totals_row() const noexcept { return rotation_ == RowRotation::kLastToFirst ? last_row_ : first_row_; }
+  std::uint32_t anchor_row() const noexcept { return rotation_ == RowRotation::kLastToFirst ? first_row_ : last_row_; }
+  // The rows `top..bottom` of the same table part after the move, when `top..bottom` is a whole part before it.
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> moved_table_part(std::uint32_t top,
+                                                                          std::uint32_t bottom) const noexcept;
+
+  RowColShiftTransform erase_;
+  RowColShiftTransform insert_;
+  Band band_;
+  std::uint32_t first_row_;
+  std::uint32_t last_row_;
+  RowRotation rotation_;
+  RotatedTable table_;
 };
 
 }  // namespace parser
