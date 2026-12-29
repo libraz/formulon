@@ -23,6 +23,33 @@ bool CfvoReferencesOtherSheet(const CfValueObject& v, std::string_view own_sheet
   return cfvo_holds_formula(v) && parser::formula_references_other_sheet(v.value, own_sheet, sheet_list);
 }
 
+// True when `pred` holds for a threshold of `rule`, tried in order: colour-scale stops, data-bar min then max, icon
+// floor then icon thresholds.
+template <typename Rule, typename Pred>
+bool any_threshold(Rule& rule, Pred pred) {
+  if (rule.color_scale.has_value()) {
+    for (auto& v : rule.color_scale->thresholds) {
+      if (pred(v)) {
+        return true;
+      }
+    }
+  }
+  if (rule.data_bar.has_value() && (pred(rule.data_bar->min) || pred(rule.data_bar->max))) {
+    return true;
+  }
+  if (rule.icon_set.has_value()) {
+    if (pred(rule.icon_set->floor)) {
+      return true;
+    }
+    for (auto& v : rule.icon_set->thresholds) {
+      if (pred(v)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 std::optional<std::string_view> missing_required_part(const CFRule& rule) {
@@ -68,26 +95,12 @@ void for_each_rule_formula(CFRule& rule, RuleFormulaVisit visit, void* ctx) {
       visit(ctx, **text);
     }
   }
-  const auto threshold = [visit, ctx](CfValueObject& value) {
+  any_threshold(rule, [visit, ctx](CfValueObject& value) {
     if (cfvo_holds_formula(value) && !value.value.empty()) {
       visit(ctx, value.value);
     }
-  };
-  if (rule.color_scale.has_value()) {
-    for (CfValueObject& value : rule.color_scale->thresholds) {
-      threshold(value);
-    }
-  }
-  if (rule.data_bar.has_value()) {
-    threshold(rule.data_bar->min);
-    threshold(rule.data_bar->max);
-  }
-  if (rule.icon_set.has_value()) {
-    threshold(rule.icon_set->floor);
-    for (CfValueObject& value : rule.icon_set->thresholds) {
-      threshold(value);
-    }
-  }
+    return false;
+  });
 }
 
 bool rule_is_x14_only(const CFRule& rule, std::string_view own_sheet, const std::vector<std::string>* sheet_list) {
@@ -102,28 +115,9 @@ bool rule_is_x14_only(const CFRule& rule, std::string_view own_sheet, const std:
       return true;
     }
   }
-  if (rule.color_scale.has_value()) {
-    for (const CfValueObject& v : rule.color_scale->thresholds) {
-      if (CfvoReferencesOtherSheet(v, own_sheet, sheet_list)) {
-        return true;
-      }
-    }
-  }
-  if (rule.data_bar.has_value() && (CfvoReferencesOtherSheet(rule.data_bar->min, own_sheet, sheet_list) ||
-                                    CfvoReferencesOtherSheet(rule.data_bar->max, own_sheet, sheet_list))) {
-    return true;
-  }
-  if (rule.icon_set.has_value()) {
-    if (CfvoReferencesOtherSheet(rule.icon_set->floor, own_sheet, sheet_list)) {
-      return true;
-    }
-    for (const CfValueObject& v : rule.icon_set->thresholds) {
-      if (CfvoReferencesOtherSheet(v, own_sheet, sheet_list)) {
-        return true;
-      }
-    }
-  }
-  return false;
+  return any_threshold(rule, [own_sheet, sheet_list](const CfValueObject& v) {
+    return CfvoReferencesOtherSheet(v, own_sheet, sheet_list);
+  });
 }
 
 bool x14_only_rule_carries_stop_if_true(const CFRule& rule) {
@@ -144,31 +138,8 @@ bool far_edge_edit_splits_threshold(CfvoType type) {
 }
 
 bool far_edge_edit_splits_rule(const CFRule& rule) {
-  if (far_edge_edit_splits_type(rule.type)) {
-    return true;
-  }
-  if (rule.color_scale.has_value()) {
-    for (const CfValueObject& v : rule.color_scale->thresholds) {
-      if (far_edge_edit_splits_threshold(v.type)) {
-        return true;
-      }
-    }
-  }
-  if (rule.data_bar.has_value() && (far_edge_edit_splits_threshold(rule.data_bar->min.type) ||
-                                    far_edge_edit_splits_threshold(rule.data_bar->max.type))) {
-    return true;
-  }
-  if (rule.icon_set.has_value()) {
-    if (far_edge_edit_splits_threshold(rule.icon_set->floor.type)) {
-      return true;
-    }
-    for (const CfValueObject& v : rule.icon_set->thresholds) {
-      if (far_edge_edit_splits_threshold(v.type)) {
-        return true;
-      }
-    }
-  }
-  return false;
+  return far_edge_edit_splits_type(rule.type) ||
+         any_threshold(rule, [](const CfValueObject& v) { return far_edge_edit_splits_threshold(v.type); });
 }
 
 void settle_data_bar_lengths(DataBarSpec& bar, std::uint8_t legacy_min, std::uint8_t legacy_max) {
