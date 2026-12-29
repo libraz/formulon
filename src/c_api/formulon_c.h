@@ -15615,8 +15615,9 @@ FM_API fm_status_t fm_workbook_set_cell_style_xf(fm_workbook_t* wb, uint32_t cel
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `record` or `record->name` is `NULL`;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `record->name` is malformed UTF-8;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) for an empty name, an out-of-range field, or a `has_builtin_id`,
- *           `hidden` or `custom_builtin` that is not `0` or `1`;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `style_xf_index` is past the named-style xf table;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) for an empty name, an out-of-range `builtin_id` or `outline_level`,
+ *           or a `has_builtin_id`, `hidden` or `custom_builtin` that is not `0` or `1`;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when the name resolves to a built-in
  *           style and `record` carries a different `builtin_id`, or when it collides with another
  *           style under the wide fold.
