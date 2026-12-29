@@ -351,23 +351,40 @@ void append_value_cells(const Value& v, std::vector<Value>* out_cells, std::vect
 void append_ref_cells(const Value& ref, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                       HiddenScope scope, std::vector<Value>* out_cells, std::vector<bool>* out_hidden,
                       std::vector<bool>* out_nested) {
-  const Value v = densify(deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted), arena);
+  // A whole column or row contributes its filled head: the blanks after it add nothing to any aggregate.
+  const Shaped read = deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted);
+  const TailArray* const tail = read.tail_array;
+  const Value& v = read.value;
+  std::uint32_t rows = 1U;
+  std::uint32_t cols = 1U;
+  const Value* cells = &v;
+  if (tail != nullptr) {
+    rows = tail->axis == TailAxis::kRows ? tail->head : tail->rows;
+    cols = tail->axis == TailAxis::kRows ? tail->cols : tail->head;
+    cells = tail->cells;
+  } else if (v.is_array()) {
+    rows = v.as_array_rows();
+    cols = v.as_array_cols();
+    cells = v.as_array_cells();
+  }
+  const std::size_t count = static_cast<std::size_t>(rows) * cols;
+  if (count == 0U) {
+    return;
+  }
   const RefView view = ref.as_ref();
   std::string_view sheet_name;
   const Sheet* sheet = nullptr;
-  if (view.form == RefForm::kArea && view.book == 0U && !v.is_error() &&
+  if (view.form == RefForm::kArea && view.book == 0U && (tail != nullptr || !v.is_error()) &&
       ref_sheet_name(ctx, view.areas[0].sheet_first, &sheet_name)) {
     sheet = ctx.sheet_for_qualifier(sheet_name);
   }
+  const std::size_t base = out_hidden->size();
+  out_cells->insert(out_cells->end(), cells, cells + count);
+  append_unflagged(out_hidden, out_nested, count);
   if (sheet == nullptr) {
-    append_value_cells(v, out_cells, out_hidden, out_nested);
     return;
   }
   const RefArea& area = view.areas[0];
-  const std::uint32_t rows = v.is_array() ? v.as_array()->rows : 1U;
-  const std::uint32_t cols = v.is_array() ? v.as_array()->cols : 1U;
-  const std::size_t base = out_hidden->size();
-  append_value_cells(v, out_cells, out_hidden, out_nested);
   out_hidden->resize(base);
   append_row_visibility(sheet, area.row_first, ctx, scope, rows, cols, out_hidden);
   if (out_nested != nullptr) {

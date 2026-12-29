@@ -783,6 +783,16 @@ TEST(WholeAxisArgumentShape, SumproductReadsAWholeColumnIntersection) {
   }
 }
 
+// SUBTOTAL and AGGREGATE read a reference of many whole columns through a name or a call as they read a written one.
+TEST(WholeAxisArgumentShape, AggregatesReadManyReturnedColumns) {
+  for (const auto& [formula, expected] :
+       {std::pair("=SUBTOTAL(9,A:X)", 75.0), std::pair("=LET(r,A:X,SUBTOTAL(9,r))", 75.0),
+        std::pair("=SUBTOTAL(3,INDIRECT(\"A:X\"))", 8.0), std::pair("=AGGREGATE(4,6,OFFSET(A:X,0,0))", 30.0),
+        std::pair("=LET(r,H:H,SUBTOTAL(9,r))", 0.0), std::pair("=LET(r,2:3,SUBTOTAL(9,r))", 55.0)}) {
+    ExpectNumber(UnevenValue(formula), expected, formula);
+  }
+}
+
 // A whole column a call returns keeps its declared shape and shares the walk length of the other columns.
 TEST(WholeAxisArgumentShape, LookupsAndPairsReadReturnedColumnsAsWritten) {
   for (const auto& [formula, expected] :

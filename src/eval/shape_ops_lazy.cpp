@@ -633,14 +633,7 @@ Value eval_sumproduct_lazy(const parser::AstNode& call, Arena& arena, const Func
       // Operators broadcast cellwise, so `(A:A="k2")*B:B` stays a tail array
       // and is never expanded to the declared size. Any other argument is the
       // value or the array it evaluates to; an error is one error cell.
-      Shaped shaped;
-      if (k == parser::NodeKind::IntersectOp) {
-        // An overlap spanning a whole column or row is read whole too, not as its first cell.
-        const Value ref = eval_node_ref(arg_node, arena, registry, ctx);
-        shaped = ref.is_ref() ? deref_shaped(ref, arena, registry, ctx, ReadCount::kCounted) : Shaped{ref, nullptr};
-      } else {
-        shaped = eval_node_shaped(arg_node, arena, registry, ctx);
-      }
+      const Shaped shaped = eval_node_shaped(arg_node, arena, registry, ctx);
       if (shaped.tail_array != nullptr) {
         a.rows = shaped.tail_array->rows;
         a.cols = shaped.tail_array->cols;
