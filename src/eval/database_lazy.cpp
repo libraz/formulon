@@ -545,16 +545,24 @@ Value field_arg_value(const parser::AstNode& call, Arena& arena, const FunctionR
   return v;
 }
 
-// The field-column cells of every matching record, in record order.
-std::vector<Value> collect_matching_field_values(const DTables& t, std::uint32_t field_col, Arena& arena,
-                                                 const FunctionRegistry& registry, const EvalContext& ctx) {
-  std::vector<Value> out;
-  const std::vector<CompiledCriterionRow> compiled_criteria = compile_criteria(t, arena, registry, ctx);
-  out.reserve(t.db_rows - 1U);
+// The database rows of every matching record, in record order.
+std::vector<std::uint32_t> matching_records(const DTables& t, const std::vector<CompiledCriterionRow>& criteria,
+                                            Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
+  std::vector<std::uint32_t> out;
   for (std::uint32_t r = 1; r < t.db_rows; ++r) {
-    if (record_matches(r, t.db, t.db_cols, compiled_criteria, arena, registry, ctx.excel_profile())) {
-      out.push_back(t.db[(static_cast<std::size_t>(r) * t.db_cols) + field_col]);
+    if (record_matches(r, t.db, t.db_cols, criteria, arena, registry, ctx.excel_profile())) {
+      out.push_back(r);
     }
+  }
+  return out;
+}
+
+// The cells of column `field_col` in `records`.
+std::vector<Value> field_values(const DTables& t, const std::vector<std::uint32_t>& records, std::uint32_t field_col) {
+  std::vector<Value> out;
+  out.reserve(records.size());
+  for (const std::uint32_t r : records) {
+    out.push_back(t.db[(static_cast<std::size_t>(r) * t.db_cols) + field_col]);
   }
   return out;
 }
@@ -578,7 +586,8 @@ Value eval_dfunction(const parser::AstNode& call, Arena& arena, const FunctionRe
     if (!resolve_criteria(call, arena, registry, ctx, &t, &err)) {
       return err;
     }
-    return Value::number(static_cast<double>(collect_matching_field_values(t, 0U, arena, registry, ctx).size()));
+    const std::vector<CompiledCriterionRow> criteria = compile_criteria(t, arena, registry, ctx);
+    return Value::number(static_cast<double>(matching_records(t, criteria, arena, registry, ctx).size()));
   }
   bool field_from_reference = false;
   const Value field = field_arg_value(call, arena, registry, ctx, &field_from_reference);
@@ -595,16 +604,26 @@ Value eval_dfunction(const parser::AstNode& call, Arena& arena, const FunctionRe
   if (!resolve_criteria(call, arena, registry, ctx, &t, &err)) {
     return err;
   }
+  const std::vector<CompiledCriterionRow> criteria = compile_criteria(t, arena, registry, ctx);
+  std::vector<std::uint32_t> records = matching_records(t, criteria, arena, registry, ctx);
   if (!field.is_array()) {
-    return reduce(collect_matching_field_values(t, field_col, arena, registry, ctx));
+    return reduce(field_values(t, records, field_col));
   }
+  // A criterion formula may call RAND, whose picks Excel draws again for each field.
+  const bool match_each_field = std::any_of(criteria.begin(), criteria.end(),
+                                            [](const CompiledCriterionRow& row) { return !row.computed.empty(); });
+  bool first_field = true;
   return lift_over_array_args(&field, 1U, arena, [&](const Value* args, std::uint32_t) {
     std::uint32_t col = 0;
     Value col_err = Value::blank();
     if (!resolve_field_column(args[0], t.db, t.db_cols, profile, &col, &col_err)) {
       return col_err;
     }
-    return reduce(collect_matching_field_values(t, col, arena, registry, ctx));
+    if (match_each_field && !first_field) {
+      records = matching_records(t, criteria, arena, registry, ctx);
+    }
+    first_field = false;
+    return reduce(field_values(t, records, col));
   });
 }
 

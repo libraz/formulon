@@ -1092,6 +1092,23 @@ TEST(BuiltinsDatabase, AFormulaUnderABlankHeaderTestsEachRecord) {
   EXPECT_EQ(DsumWith(wb, "=SUM(DSUM(A1:C5,{3,3},E1:E2))"), 1000.0);
 }
 
+TEST(BuiltinsDatabase, ARandomCriterionIsDrawnAgainForEachField) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(0, 0, Value::text("Weight"));
+  double weight = 1.0;
+  for (std::uint32_t r = 1; r <= 50U; ++r) {
+    sheet.set_cell_value(r, 0, Value::number(weight));
+    weight *= 2.0;
+  }
+  sheet.set_cell_formula(1, 4, "=AND(A2>0,RAND()<0.5)");
+  // Each sum names its set of records, so equal sums mean one draw served both fields.
+  const Value v = EvalIn("=DSUM(A1:A51,{1,1},E1:E2)", wb, sheet);
+  ASSERT_TRUE(v.is_array());
+  ASSERT_EQ(v.as_array_cols(), 2U);
+  EXPECT_NE(v.as_array_cells()[0].as_number(), v.as_array_cells()[1].as_number());
+}
+
 TEST(BuiltinsDatabase, AComputedCriterionTakesALabelThatNamesNoColumn) {
   Workbook wb = MakeFruitWorkbook();
   wb.sheet(0).set_cell_value(0, 4, Value::text("Large"));
