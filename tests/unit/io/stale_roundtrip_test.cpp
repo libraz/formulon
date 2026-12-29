@@ -407,6 +407,27 @@ TEST(StaleRoundtrip, UnmarkedVolatileCallRecalculatesAutomaticBookOnOpen) {
   }
 }
 
+// Mac Excel: an automatic book with the current calcId, no fullCalcOnLoad and a cached INFO("origin") shows $A:$A$1
+// once open, not the cached text; an entry gives the stored view.
+TEST(StaleRoundtrip, CachedOriginOfAnAutomaticBookReadsA1OnOpen) {
+  const std::string row = std::string(kCachedRow)
+                              .insert(std::string(kCachedRow).size() - 6U,
+                                      "<c r=\"E1\" t=\"str\"><f>INFO(\"origin\")</f><v>$A:$B$2</v></c>");
+  const auto origin = [](const Workbook& wb) { return std::string(wb.sheet(0).cell_at(0, 4)->cached_value.as_text()); };
+  for (const bool sax : {false, true}) {
+    SCOPED_TRACE(sax ? "sax" : "dom");
+    Workbook wb = Load(Package("calcId=\"191029\"", row), sax);
+    wb.sheet(0).mutable_view().top_left_cell = "C5";
+    ASSERT_FALSE(wb.calc_options().full_calc_on_load);
+    ASSERT_EQ(origin(wb), "$A:$B$2");
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    EXPECT_EQ(origin(wb), "$A:$A$1");
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 8, 7, Value::number(7.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    EXPECT_EQ(origin(wb), "$A:$C$5");
+  }
+}
+
 // An unknown function or a reference call stored without ca keeps the cache, and a save marks the volatile
 // call, so the saved book reopens with its cache in both containers.
 TEST(StaleRoundtrip, OnlyAnUnmarkedVolatileCallRecalculatesOnOpen) {
