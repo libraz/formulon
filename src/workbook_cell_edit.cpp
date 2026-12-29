@@ -77,6 +77,20 @@ Expected<void, Error> check_cell_writable(const std::vector<Sheet>& sheets, std:
   return check_not_part_of_data_table(sheets[sheet_index], row, col);
 }
 
+// A failed dynamic-array commit keeps its attempted rectangle even though no
+// phantom cells were materialised.  A mutation that vacates any one cell in
+// that rectangle must wake the blocked producer so it can retry on the next
+// recalc pass.  The Sheet query returns coordinate copies while holding its
+// own lock; marking happens after that lock is released, preserving the
+// workbook's engine-mutex -> sheet/spill-mutex order.
+void mark_blocked_spill_anchors_intersecting(const eval::RecalcEngine::LockedMutator& mutator, std::size_t sheet_index,
+                                             const std::vector<Sheet>& sheets, const SpillFootprint& rectangle) {
+  for (const CellAddress anchor : sheets[sheet_index].blocked_spill_anchors_intersecting(
+           rectangle.anchor_row, rectangle.anchor_col, rectangle.rows, rectangle.cols)) {
+    mutator.mark_dirty(make_node(sheet_index, anchor.row, anchor.col));
+  }
+}
+
 }  // namespace detail
 
 namespace {
@@ -103,20 +117,6 @@ void mark_spill_anchor_dirty_if_covered(const eval::RecalcEngine::LockedMutator&
   mutator.mark_dirty(make_node(sheet_index, covering->anchor_row, covering->anchor_col));
 }
 
-// A failed dynamic-array commit keeps its attempted rectangle even though no
-// phantom cells were materialised.  A mutation that vacates any one cell in
-// that rectangle must wake the blocked producer so it can retry on the next
-// recalc pass.  The Sheet query returns coordinate copies while holding its
-// own lock; marking happens after that lock is released, preserving the
-// workbook's engine-mutex -> sheet/spill-mutex order.
-void mark_blocked_spill_anchors_intersecting(const eval::RecalcEngine::LockedMutator& mutator, std::size_t sheet_index,
-                                             const std::vector<Sheet>& sheets, const SpillFootprint& rectangle) {
-  for (const CellAddress anchor : sheets[sheet_index].blocked_spill_anchors_intersecting(
-           rectangle.anchor_row, rectangle.anchor_col, rectangle.rows, rectangle.cols)) {
-    mutator.mark_dirty(make_node(sheet_index, anchor.row, anchor.col));
-  }
-}
-
 void mark_blocked_spill_anchors_released_by_cell(const eval::RecalcEngine::LockedMutator& mutator,
                                                  std::size_t sheet_index, const std::vector<Sheet>& sheets,
                                                  std::uint32_t row, std::uint32_t col) {
@@ -124,9 +124,9 @@ void mark_blocked_spill_anchors_released_by_cell(const eval::RecalcEngine::Locke
   // not just the addressed cell. Snapshot that rectangle before the write and
   // wake every pending producer intersecting it.
   if (const auto rectangle = sheets[sheet_index].committed_spill_footprint_covering(row, col); rectangle.has_value()) {
-    mark_blocked_spill_anchors_intersecting(mutator, sheet_index, sheets, *rectangle);
+    detail::mark_blocked_spill_anchors_intersecting(mutator, sheet_index, sheets, *rectangle);
   }
-  mark_blocked_spill_anchors_intersecting(mutator, sheet_index, sheets, SpillFootprint{row, col, 1U, 1U});
+  detail::mark_blocked_spill_anchors_intersecting(mutator, sheet_index, sheets, SpillFootprint{row, col, 1U, 1U});
 }
 
 // Dirties the cell, its dependents and every spill anchor the write wakes,

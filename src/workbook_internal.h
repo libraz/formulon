@@ -49,6 +49,11 @@ namespace detail {
 Expected<void, Error> check_cell_writable(const std::vector<Sheet>& sheets, std::size_t sheet_index, std::uint32_t row,
                                           std::uint32_t col);
 
+// Marks every spill producer whose blocked rectangle meets `rectangle`, so it retries on the next recalc; defined in
+// workbook_cell_edit.cpp. Precondition: caller holds the engine mutex for the lifetime of `mutator`.
+void mark_blocked_spill_anchors_intersecting(const eval::RecalcEngine::LockedMutator& mutator, std::size_t sheet_index,
+                                             const std::vector<Sheet>& sheets, const SpillFootprint& rectangle);
+
 // Hidden sheet-scoped name Excel keeps over a sheet AutoFilter's range.
 inline constexpr std::string_view kFilterDatabaseName = "_xlnm._FilterDatabase";
 

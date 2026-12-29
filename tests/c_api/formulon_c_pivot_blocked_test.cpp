@@ -774,3 +774,46 @@ TEST(FormulonCApiPivotBlocked, GetSpillReportsARangePastTheEdgeClipped) {
   ExpectBlocked(CellSpill(book.wb.handle, anchor_row, kAnchorCol), FM_SPILL_CAUSE_BEYOND_EDGE, clipped);
   ExpectBlocked(PivotSpill(book.wb.handle, pivot), FM_SPILL_CAUSE_BEYOND_EDGE, clipped);
 }
+
+// A move pasting over part of a spill drops the spill: on the next recalc its producer shows #SPILL! and a producer
+// the dropped cells blocked spills, as a full recalc gives.
+TEST(FormulonCApiPivotBlocked, AMovePastingOverASpillWakesItsProducerAndWhatItBlocked) {
+  Book book;
+  book.Build();
+  std::size_t pivot = 0;
+  book.AddMainPivot(Kind::kNormal, &pivot);
+  const fm_cell_rect_t current = Bounds(book.wb.handle, pivot);
+  const std::uint32_t shift = kMoveRow - kAnchorRow;
+  const fm_cell_rect_t dest{current.first_row + shift, current.first_col, current.last_row + shift, current.last_col};
+  ASSERT_LT(current.last_row + 2U, dest.first_row - 2U);
+  ASSERT_GT(dest.first_col, 0U);
+  // The spill starts two rows above the destination and runs three rows into it.
+  const std::uint32_t spill_row = dest.first_row - 2U;
+  ASSERT_EQ(fm_sheet_set_formula(book.wb.handle, kSheet, spill_row, dest.first_col, "=SEQUENCE(5)"), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_recalc(book.wb.handle), 0);
+  // A row spill whose second cell is the spill's second cell, above the destination.
+  const std::uint32_t blocked_row = dest.first_row - 1U;
+  const std::uint32_t blocked_col = dest.first_col - 1U;
+  ASSERT_EQ(fm_sheet_set_formula(book.wb.handle, kSheet, blocked_row, blocked_col, "=SEQUENCE(1,2)"), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_recalc(book.wb.handle), 0);
+  ASSERT_TRUE(IsSpillError(ValueAt(book.wb.handle, blocked_row, blocked_col)));
+
+  ASSERT_EQ(fm_sheet_set_pivot_anchor(book.wb.handle, kSheet, pivot, kMoveRow, kAnchorCol), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_recalc(book.wb.handle), 0);
+  const auto expect_settled = [&](const char* pass) {
+    SCOPED_TRACE(pass);
+    EXPECT_TRUE(IsSpillError(ValueAt(book.wb.handle, spill_row, dest.first_col)));
+    const fm_value_t first = ValueAt(book.wb.handle, blocked_row, blocked_col);
+    ASSERT_EQ(first.kind, FM_VALUE_KIND_NUMBER);
+    EXPECT_EQ(first.u.number, 1.0);
+    const fm_value_t second = ValueAt(book.wb.handle, blocked_row, dest.first_col);
+    ASSERT_EQ(second.kind, FM_VALUE_KIND_NUMBER);
+    EXPECT_EQ(second.u.number, 2.0);
+  };
+  expect_settled("recalc");
+  ASSERT_EQ(fm_workbook_recalc_full(book.wb.handle), 0);
+  expect_settled("full recalc");
+}

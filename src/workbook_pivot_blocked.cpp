@@ -376,9 +376,16 @@ Expected<void, Error> Workbook::move_pivot(std::size_t sheet_index, std::size_t 
   }
   remove_tables_meeting(sheet_index, dest);
   RETURN_IF_ERROR(remove_merges_intersecting(sheet_index, dest));
-  // Pasting over a spill drops it; its producer reports #SPILL! on the next recalc.
+  // Pasting over a spill drops it; its producer reports #SPILL! on the next recalc, and a producer its cells blocked
+  // is retried.
   for (const CellAddress anchor : sheets_[sheet_index].committed_spill_anchors_intersecting(
            dest.first_row, dest.first_col, dest.last_row - dest.first_row + 1U, dest.last_col - dest.first_col + 1U)) {
+    std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+    const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
+    mutator.mark_dirty(make_node(sheet_index, anchor.row, anchor.col));
+    if (const auto spill = sheets_[sheet_index].committed_spill_footprint_covering(anchor.row, anchor.col)) {
+      detail::mark_blocked_spill_anchors_intersecting(mutator, sheet_index, sheets_, *spill);
+    }
     sheets_[sheet_index].clear_spill(anchor.row, anchor.col);
   }
   erase_cells_in(sheet_index, dest);
