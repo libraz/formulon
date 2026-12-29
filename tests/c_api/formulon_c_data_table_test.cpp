@@ -434,6 +434,63 @@ TEST(FormulonCApiDataTableAdd, OverlapIsDataTableInvalid) {
   ExpectZeroCell(cell);
 }
 
+// Headers a/b/c over A1:C5, the table "Data".
+void BuildTable(WorkbookGuard& wb) {
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 0, "a"), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 1, "b"), 0);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 2, "c"), 0);
+  fm_table_spec_t spec = FM_STRUCT_INIT(fm_table_spec_t);
+  spec.range = fm_cell_rect_t{0U, 0U, 4U, 2U};
+  spec.name = "Data";
+  std::size_t index = 0;
+  ASSERT_EQ(fm_sheet_add_table(wb.handle, 0, &spec, &index), 0) << fm_get_last_error_message();
+}
+
+// A one-variable table with column input E1 over `rect`.
+fm_data_table_t ColumnInputSpec(fm_cell_rect_t rect) {
+  fm_data_table_t spec = FM_STRUCT_INIT(fm_data_table_t);
+  spec.rect = rect;
+  spec.has_column_input = 1;
+  spec.column_input_row = 0;
+  spec.column_input_col = 4;
+  return spec;
+}
+
+TEST(FormulonCApiDataTableAdd, SelectionInsideATableBodyIsDataTableInvalid) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  // Selection B2:C5: results C3:C5.
+  const fm_data_table_t spec = ColumnInputSpec(fm_cell_rect_t{2U, 2U, 4U, 2U});
+  fm_cell_address_t cell{9U, 9U};
+  EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, &cell), kDataTableInvalid);
+  ExpectZeroCell(cell);
+  int32_t present = 1;
+  fm_data_table_t out = FM_STRUCT_INIT(fm_data_table_t);
+  ASSERT_EQ(fm_sheet_get_data_table(wb.handle, 0, 2, 2, &present, &out), 0);
+  EXPECT_EQ(present, 0);
+}
+
+TEST(FormulonCApiDataTableAdd, SelectionCoveringATableHeaderIsDataTableInvalid) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  // Selection B1:C4: the formula row is the table's header row.
+  const fm_data_table_t spec = ColumnInputSpec(fm_cell_rect_t{1U, 2U, 3U, 2U});
+  EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, nullptr), kDataTableInvalid);
+}
+
+TEST(FormulonCApiDataTableAdd, MergeInsideTheResultsIsDataTableInvalid) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t merge{1U, 1U, 2U, 2U};  // B2:C3
+  ASSERT_EQ(fm_sheet_add_merge(wb.handle, 0, &merge, nullptr), 0) << fm_get_last_error_message();
+  // Selection A1:C6: results B2:C6.
+  const fm_data_table_t spec = ColumnInputSpec(fm_cell_rect_t{1U, 1U, 5U, 2U});
+  fm_cell_address_t cell{9U, 9U};
+  EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, &cell), kDataTableInvalid);
+  ExpectZeroCell(cell);
+}
+
 TEST(FormulonCApiDataTableAdd, InputFlagOutsideZeroOrOneIsInvalidArgument) {
   WorkbookGuard wb;
   BuildSquares(wb);

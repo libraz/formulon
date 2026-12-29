@@ -19707,7 +19707,9 @@ typedef struct {
  *         coordinate is outside the grid, or `has_row_input` or `has_column_input` is not 0 or 1;
  *         `FM_STATUS_DATA_TABLE_INVALID` (8005) when neither input is given, the range
  *         has no row above or column left of it, an input lies inside the
- *         range, or the range overlaps another data table.
+ *         range, the range overlaps another data table, the range with its
+ *         formula row and input column lies within a table's header and data
+ *         rows, or a merged range lies within the range.
  */
 FM_API fm_status_t fm_sheet_add_data_table(fm_workbook_t* wb, size_t sheet_index, const fm_data_table_t* spec,
                                            fm_cell_address_t* out_cell);
