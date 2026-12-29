@@ -403,6 +403,7 @@ set(FORMULON_CORE_SOURCES
   src/parser/formula_prefix.cpp
   src/parser/literal_spelling.cpp
   src/parser/token_walk.cpp
+  src/parser/ref_order_spelling.cpp
   src/parser/ast_shift.cpp
   src/parser/parse_error.cpp
   src/parser/parser.cpp

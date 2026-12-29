@@ -265,6 +265,7 @@ else()
     "^src/parser/formula_prefix\\.cpp$"
     "^src/parser/literal_spelling\\.cpp$"
     "^src/parser/parse_error\\.cpp$"
+    "^src/parser/ref_order_spelling\\.cpp$"
     "^src/parser/ref_transforms\\.cpp$"
     "^src/parser/structured_ref_spelling\\.cpp$"
     "^src/parser/token_walk\\.cpp$"
