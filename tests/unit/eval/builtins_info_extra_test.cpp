@@ -167,7 +167,7 @@ TEST(BuiltinsInfoExtra, OriginIsTheScrollOriginOfTheSheetOfTheFormula) {
   wb.add_sheet("Sheet2");
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 0, "=INFO(\"origin\")")));
   const auto origin = [&wb]() {
-    EXPECT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    EXPECT_TRUE(static_cast<bool>(wb.recalc_full(default_registry())));
     return wb.sheet(0).cell_at(0, 0)->cached_value;
   };
   ASSERT_TRUE(origin().is_text());
@@ -184,6 +184,50 @@ TEST(BuiltinsInfoExtra, OriginIsTheScrollOriginOfTheSheetOfTheFormula) {
   wb.sheet(0).mutable_view().top_left_cell = "C5";
   ASSERT_TRUE(origin().is_text());
   EXPECT_EQ(origin().as_text(), "$A:$C$5");
+}
+
+// Mac Excel: after an entry or a full calculation INFO("origin") shows the view of the formula's sheet, after an
+// application Calculate the view of the active sheet, whichever sheet holds the formula.
+TEST(BuiltinsInfoExtra, OriginUnderCalculateIsTheActiveSheetsView) {
+  Workbook wb = Workbook::create();
+  wb.add_sheet("Second");
+  for (const std::size_t sheet : {0U, 1U}) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(sheet, 0, 0, "=INFO(\"origin\")")));
+  }
+  wb.sheet(0).mutable_view().top_left_cell = "D9";
+  wb.sheet(1).mutable_view().top_left_cell = "G12";
+  const auto expect_origins = [&wb](const char* step, const char* first, const char* second) {
+    EXPECT_EQ(wb.sheet(0).cell_at(0, 0)->cached_value.as_text(), first) << step;
+    EXPECT_EQ(wb.sheet(1).cell_at(0, 0)->cached_value.as_text(), second) << step;
+  };
+  const auto enter = [&wb](double value) {
+    ASSERT_TRUE(static_cast<bool>(wb.begin_cell_edit(default_registry(), EditSettle::kWhenCounting)));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0, 8, 7, Value::number(value))));
+    ASSERT_TRUE(static_cast<bool>(wb.finish_cell_edit(default_registry(), EditPasses{1U, false}, true)));
+  };
+  const auto calculate = [&wb] { ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry()))); };
+  const auto calculate_full = [&wb] { ASSERT_TRUE(static_cast<bool>(wb.recalc_full(default_registry()))); };
+
+  calculate();
+  expect_origins("calculate", "$A:$D$9", "$A:$D$9");
+  enter(7.0);
+  calculate();
+  expect_origins("the calculation an entry owes", "$A:$D$9", "$A:$G$12");
+  calculate();
+  expect_origins("calculate again", "$A:$D$9", "$A:$D$9");
+  calculate_full();
+  expect_origins("full calculation", "$A:$D$9", "$A:$G$12");
+  wb.set_active_sheet(1U);
+  calculate();
+  expect_origins("calculate on the second sheet", "$A:$G$12", "$A:$G$12");
+
+  wb.set_calc_mode(CalcMode::kManual);
+  calculate_full();
+  expect_origins("full calculation, manual", "$A:$D$9", "$A:$G$12");
+  enter(8.0);
+  expect_origins("entry, manual", "$A:$D$9", "$A:$G$12");
+  calculate();
+  expect_origins("calculate after an entry, manual", "$A:$G$12", "$A:$G$12");
 }
 
 // Mac Excel: a book scrolled to C5 shows $A:$A$1 once open, cached value or not, and $A:$C$5 after an entry, a

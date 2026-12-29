@@ -1139,6 +1139,10 @@ class Workbook {
   /// `opens_with_recalc`, unless an edit or a full recalculation comes first.
   bool in_load_calculation() const noexcept { return load_calculation_ == LoadCalculation::kRunning; }
 
+  /// Whether the calculation under way is an application Calculate: an explicit recalculation that is not a full one,
+  /// unless it is the automatic calculation still owed to an edit.
+  bool in_calculate_now() const noexcept { return calculate_now_; }
+
   /// Whether a reader of this workbook's file keeps its cached values on open:
   /// under manual calculation, or in automatic calculation when the file has
   /// the current `calcId`, no `fullCalcOnLoad`, a file version and the calc
@@ -2931,6 +2935,12 @@ class Workbook {
     const eval::SchedulerConfig* parallel = nullptr;
     eval::RecalcStats* recalc_stats = nullptr;
     eval::SchedulerStats* stats = nullptr;
+    bool calculate_now = false;
+  };
+  // Clears the mark of an application Calculate when it ends.
+  struct CalculateNowScope {
+    bool& running;
+    ~CalculateNowScope() { running = false; }
   };
   Expected<void, Error> calculate(const eval::FunctionRegistry& registry, const CalcRequest& request);
   Expected<void, Error> calculate_explicit(const eval::FunctionRegistry& registry, const CalcRequest& request);
@@ -2940,6 +2950,9 @@ class Workbook {
   std::uint64_t edit_settles_ = 0;
   std::uint64_t edit_passes_ = 0;
   std::uint64_t dirty_marks_before_edit_ = 0;
+  // An edit under automatic calculation that no calculation has followed yet.
+  bool edit_uncalculated_ = false;
+  bool calculate_now_ = false;
   bool edit_batch_open_ = false;
   struct EnteredCell {
     std::size_t sheet;

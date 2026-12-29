@@ -147,8 +147,9 @@ Expected<void, Error> Workbook::finish_counted_edit(const eval::FunctionRegistry
     }
     return {};
   }
+  const unsigned count = passes.if_dirtied ? (dirtied ? 1U : 0U) : passes.fixed;
+  edit_uncalculated_ = edit_uncalculated_ || count != 0U;
   if (counts_edits()) {
-    const unsigned count = passes.if_dirtied ? (dirtied ? 1U : 0U) : passes.fixed;
     for (unsigned pass = 0; pass < count && !calc_aborted_; ++pass) {
       ++edit_passes_;
       RETURN_IF_ERROR(calculate(registry, {"finish_counted_edit", false, CyclePass::kRun}));
@@ -252,6 +253,8 @@ Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry
   }
   const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
   const LoadCalculationScope loading(load_calculation_, !request.full, LoadCalculation::kNone);
+  calculate_now_ = request.calculate_now;
+  const CalculateNowScope now{calculate_now_};
   settle_pivot_refresh_on_load(registry);
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};
@@ -276,6 +279,7 @@ Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry
     }
   }
   cycle_close_pending_ = false;
+  edit_uncalculated_ = false;
   engine_->discard_closure_candidates();
   return {};
 }
@@ -302,7 +306,9 @@ Expected<void, Error> Workbook::calculate_explicit(const eval::FunctionRegistry&
       return {};
     }
   }
-  return calculate(registry, request);
+  CalcRequest pass = request;
+  pass.calculate_now = !request.full && (calc_mode_ == CalcMode::kManual || !edit_uncalculated_);
+  return calculate(registry, pass);
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry& registry, CyclePass pass) {
