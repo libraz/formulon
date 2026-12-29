@@ -221,14 +221,8 @@ Expected<ExternalLinkLoadResult, Error> load_external_links(const ZipReader& zip
       ASSIGN_OR_RETURN(auto body_or, zip.read_entry(rec.part_path));
       const std::vector<std::uint8_t>& body_bytes = body_or;
       pugi::xml_document body_doc;
-      const bool respell = declares_respelled_namespace(
-          {reinterpret_cast<const char*>(body_bytes.data()), body_bytes.size()}, kNsSpreadsheetMl);
-      pugi::xml_parse_result body_parse =
-          body_doc.load_buffer(body_bytes.data(), body_bytes.size(), pugi::parse_default, pugi::encoding_utf8);
-      if (body_parse && respell) {
-        canonicalize_namespace_prefixes(body_doc, kNsSpreadsheetMl);
-      }
-      if (body_parse) {
+      // The part loader keeps a whitespace-only cached text value, which the writer marks xml:space="preserve".
+      if (load_xml_part(body_doc, body_bytes, "ooxml_reader", rec.part_path, kNsSpreadsheetMl)) {
         pugi::xml_node link_root = body_doc.child("externalLink");
         if (link_root) {
           if (pugi::xml_node book = link_root.child("externalBook"); book) {

@@ -483,6 +483,19 @@ TEST(ExternalLinkFixtureEdited, CachedValuesReadAsSheetCellsDo) {
   EXPECT_EQ(book.cached_cell(0U, 6U, 8U).as_error(), ErrorCode::Null);
 }
 
+// A cached text value of spaces only reads as written, as a sheet cell's <v xml:space="preserve"> does.
+TEST(ExternalLinkFixtureEdited, WhitespaceOnlyCachedTextKeepsItsSpaces) {
+  Workbook wb = LoadBytes(EditedFixture(
+      "external_link_mixed", {{kLink2, Replace("<row r=\"7\"><cell r=\"D7\"><v>77</v></cell></row>",
+                                               "<row r=\"7\"><cell r=\"D7\" t=\"str\"><v xml:space=\"preserve\">  "
+                                               "</v></cell></row>")}}));
+  const ExternalBook& book = wb.external_links()[1].book;
+  ASSERT_NE(book.cells.find(ExternalBook::cell_key(0U, 6U, 3U)), book.cells.end());
+  const Value cached = book.cached_cell(0U, 6U, 3U);
+  ASSERT_TRUE(cached.is_text());
+  EXPECT_EQ(std::string(cached.as_text()), "  ");
+}
+
 TEST(ExternalLinkFixtureEdited, ARefreshErrorSheetWithoutCellsReadsRef) {
   Workbook wb = LoadBytes(EditedFixture(
       "external_link_mixed",
