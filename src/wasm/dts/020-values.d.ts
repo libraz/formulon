@@ -130,7 +130,8 @@ export interface ReadDiagnostics {
    *  per table column whose header dxf or header cell style was dropped, which Excel refuses to open, one per
    *  pivot table part or pivot cache left unmodelled (its parts are kept as read), one per note or threaded comment
    *  whose cell is missing or not an A1 cell (XLSB: also a note outside the grid), each reply dropped with its thread
-   *  counted too, and one per defined name whose name is missing or empty. */
+   *  counted too, one per defined name whose name is missing or empty, and one per shared-formula cell whose group has
+   *  no readable master (the cell keeps its cached value). */
   readonly skippedFeatureCount: number;
   /** The number of workbook parts whose content type was unrecognised; at most 1. XLSX only. */
   readonly unknownContentTypeCount: number;
