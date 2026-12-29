@@ -198,12 +198,21 @@ struct SheetDecodeInputs {
   std::uint32_t* undecoded_formula_count;
 };
 
+/// Counts a feature instance the sheet is loaded without, naming its kind.
+void CountSkippedFeature(SheetDecodeState& state, std::string_view kind, std::size_t sheet_index) {
+  ++state.skipped_features;
+  StructuredLog("xlsb.reader.skipped")
+      .field("kind", kind)
+      .field("sheet", static_cast<std::int64_t>(sheet_index))
+      .warn();
+}
+
 /// Gives each `PtgExp` cell the formula of the `BrtShrFmla` whose range covers it and starts on the row the
 /// `PtgExp` names, decoded at the cell. A cell inside an array formula's range is that formula's (its
-/// `BrtArrFmla` already set it); a cell no shared record covers keeps its cached value and no formula. A record that
-/// gives any cell its formula becomes one of the sheet's shared-formula groups over its range, those cells its
-/// members, as a loaded `.xlsx` group does.
-Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_index, const SheetDecodeState& state,
+/// `BrtArrFmla` already set it); a cell no shared record covers keeps its cached value and no formula, and is
+/// counted. A record that gives any cell its formula becomes one of the sheet's shared-formula groups over its
+/// range, those cells its members, as a loaded `.xlsx` group does.
+Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_index, SheetDecodeState& state,
                                             const SheetDecodeInputs& in) {
   // A PtgExp names its owner's master: owners are kept per master row, ordered by master column. A cell's owner is
   // the one whose master is the named cell, or, when the PtgExp names no column, the last one there whose master
@@ -258,8 +267,12 @@ Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_inde
   std::vector<bool> resolved(state.shared_formulas.size(), false);
   Sheet& sheet = wb.sheet(sheet_index);
   for (const SheetDecodeState::ExpCell& cell : state.exp_cells) {
+    if (owner(arrays, cell) != nullptr) {
+      continue;
+    }
     const std::size_t* group = owner(groups, cell);
-    if (group == nullptr || owner(arrays, cell) != nullptr) {
+    if (group == nullptr) {
+      CountSkippedFeature(state, "shared_formula", sheet_index);
       continue;
     }
     const SheetDecodeState::SharedFormula* shared = &state.shared_formulas[*group];
@@ -289,15 +302,6 @@ Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_inde
     }
   }
   return Expected<void, Error>::Ok();
-}
-
-/// Counts a feature instance the sheet is loaded without, naming its kind.
-void CountSkippedFeature(SheetDecodeState& state, std::string_view kind, std::size_t sheet_index) {
-  ++state.skipped_features;
-  StructuredLog("xlsb.reader.skipped")
-      .field("kind", kind)
-      .field("sheet", static_cast<std::int64_t>(sheet_index))
-      .warn();
 }
 
 /// Refuses a cell record that follows an off-grid BrtRowHdr.

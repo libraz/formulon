@@ -363,10 +363,11 @@ TEST(SheetReader, FormulaLiteralsAreRespelledOnLoad) {
   EXPECT_EQ(StoredFormula(wb, 0U, 0U, 5U), "=1E+21+ 5-0.0000000000000000025");
 }
 
-TEST(SheetReader, SharedFormulaSlaveWithoutMasterErrors) {
+TEST(SheetReader, SharedFormulaSlaveWithoutMasterKeepsItsValueAndIsCounted) {
   const char* xml =
       "<worksheet><sheetData>"
-      "<row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"7\"/></c></row>"
+      "<row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"7\"/><v>3</v></c>"
+      "<c r=\"B1\"><f t=\"shared\"/><v>4</v></c></row>"
       "</sheetData></worksheet>";
   pugi::xml_document doc;
   ASSERT_TRUE(doc.load_string(xml));
@@ -374,9 +375,16 @@ TEST(SheetReader, SharedFormulaSlaveWithoutMasterErrors) {
   Workbook wb = Workbook::create();
   SheetReadContext ctx;
   std::deque<std::string> text_storage;
-  auto rs = read_sheet_data(doc, 0U, wb, ctx, text_storage);
-  ASSERT_FALSE(static_cast<bool>(rs));
-  EXPECT_EQ(rs.error().code, FormulonErrorCode::kIoSheetCorrupt);
+  ReadDiagnostics diagnostics;
+  auto rs = read_sheet_data(doc, 0U, wb, ctx, text_storage, &diagnostics);
+  ASSERT_TRUE(static_cast<bool>(rs)) << rs.error().message;
+  EXPECT_EQ(diagnostics.skipped_feature_count, 2U);
+  for (std::uint32_t col = 0; col < 2U; ++col) {
+    const Cell* cell = wb.sheet(0).cell_at(0, col);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_TRUE(cell->formula_text.empty());
+    EXPECT_EQ(cell->cached_value.as_number(), 3.0 + col);
+  }
 }
 
 TEST(SheetReader, IgnoresArrayFormulaWhoseRefDoesNotStartAtItsAnchor) {

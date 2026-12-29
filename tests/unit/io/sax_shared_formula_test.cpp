@@ -255,20 +255,27 @@ TEST(SaxSharedFormula, BareCellsFitTheBudgetAndLeaveNothingWithoutAnAxisFormat) 
   EXPECT_TRUE(wb.sheet(0).rows().empty());
 }
 
-TEST(SaxSharedFormula, UnknownSharedSiIsRejected) {
-  // A follower referencing an unregistered `si` is corrupt, mirroring the
-  // DOM path's diagnostic.
+TEST(SaxSharedFormula, FollowerWithoutAMasterKeepsItsValueAndIsCounted) {
+  // A follower whose `si` names no master, or that has no readable `si`, keeps its cached value without a formula.
   constexpr std::string_view kXml =
       "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n"
       "<sheetData>\n"
-      "<row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"7\"/></c></row>\n"
+      "<row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"7\"/><v>3</v></c>"
+      "<c r=\"B1\"><f t=\"shared\"/><v>4</v></c></row>\n"
       "</sheetData></worksheet>\n";
   Workbook wb = Workbook::create();
   std::deque<std::string>& text_storage = wb.mutable_text_storage();
   SheetReadContext ctx;
-  auto rs = read_sheet_data_sax(SpanOf(kXml), 0U, wb, ctx, text_storage);
-  ASSERT_FALSE(static_cast<bool>(rs));
-  EXPECT_EQ(rs.error().code, FormulonErrorCode::kIoSheetCorrupt);
+  ReadDiagnostics diagnostics;
+  auto rs = read_sheet_data_sax(SpanOf(kXml), 0U, wb, ctx, text_storage, &diagnostics);
+  ASSERT_TRUE(static_cast<bool>(rs)) << (rs ? "" : rs.error().message);
+  EXPECT_EQ(diagnostics.skipped_feature_count, 2U);
+  for (std::uint32_t col = 0; col < 2U; ++col) {
+    const Cell* cell = wb.sheet(0).cell_at(0, col);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_TRUE(cell->formula_text.empty());
+    EXPECT_EQ(cell->cached_value.as_number(), 3.0 + col);
+  }
 }
 
 TEST(SaxArrayAnchor, RejectsFullGridBeforeSpillWalk) {

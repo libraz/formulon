@@ -86,7 +86,10 @@ struct ReadDiagnostics {
   /// not an A1 cell (an .xlsb note outside the grid too), and one per
   /// threaded reply dropped with its thread.
   /// Also counts one per defined name whose name is missing or empty.
+  /// Also counts one per shared-formula cell, in .xlsx and .xlsb alike, whose
+  /// group has no readable master; the cell keeps its cached value.
   /// Fed by: `io.sheet.overlay.skip`, `io.cf.skip`, `io.sheet.formula.data_table_skip`,
+  /// `io.sheet.formula.shared_skip`,
   /// `io.table.column_header.skip`, `io.defined_name.macro_flag_dropped`, `io.defined_name.unnamed_dropped`,
   /// `io.sheet.page_break.skip`, `io.sheet.layout.skip`, `io.sparkline.skip`,
   /// `xlsb.defined_name.function_flag_dropped`, `xlsb.defined_name.unnamed_dropped`,

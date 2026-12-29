@@ -89,13 +89,17 @@ struct SharedFormulaMaster {
   MergeRange ref;
 };
 
-/// Error for a follower `<f t="shared">` whose `si` has no registered master.
-Error UnknownSharedSi(std::string_view context_prefix, std::uint32_t si) {
-  std::string ctx("context=");
-  ctx.append(context_prefix);
-  ctx.append(" si=");
-  ctx.append(std::to_string(si));
-  return make_error(FormulonErrorCode::kIoSheetCorrupt, "shared formula: slave references unknown si", std::move(ctx));
+/// Logs and counts a follower `<f t="shared">` that names no registered master; the cell keeps its cached value.
+void SkipSharedFollower(std::uint32_t row, std::uint32_t col, std::string_view si, ReadDiagnostics* diagnostics) {
+  StructuredLog("io.sheet.formula.shared_skip")
+      .field("row", std::to_string(row))
+      .field("col", std::to_string(col))
+      .field("si", si)
+      .error_code(FormulonErrorCode::kIoSheetCorrupt)
+      .warn();
+  if (diagnostics != nullptr) {
+    ++diagnostics->skipped_feature_count;
+  }
 }
 
 /// Error for a `sheet_index` past the workbook's sheet count.
@@ -130,24 +134,6 @@ void RecordValueMetadata(SheetReadContext& ctx, std::uint32_t row, std::uint32_t
     vm = 0;
   }
   ctx.value_metadata.push_back(RichErrorCell{row, col, vm});
-}
-
-/// Decodes a shared-formula `si` attribute under the shared XSD
-/// non-negative-integer lexer.
-///
-/// A malformed `si` is a hard error on both read paths: the index is what
-/// binds a follower cell to its group master, so accepting a prefix or
-/// defaulting it would either drop the follower's formula or attach it to
-/// an unrelated group — a wrong number rather than a wrong format.
-Expected<std::uint32_t, Error> ParseSharedFormulaSi(std::string_view raw) {
-  std::uint32_t si = 0;
-  if (!parse_xsd_nonneg_int(raw, &si)) {
-    std::string ctx("context=sheet_reader si=");
-    ctx.append(raw);
-    return make_error(FormulonErrorCode::kIoSheetCorrupt, "shared formula: 'si' is not a non-negative integer",
-                      std::move(ctx));
-  }
-  return si;
 }
 
 std::string ShiftSharedFormulaText(SharedFormulaMaster& master, std::uint32_t target_row, std::uint32_t target_col) {
@@ -283,70 +269,64 @@ std::string LoadedFormulaBody(std::string_view body) {
       parser::spell_bare_calls_as_udf(body, &bare_call_reads_as_udf), &stored_call_is_builtin));
 }
 
-/// Reads the `<f>` child of `c_node` and updates `formula_out`. Returns
-/// `false` and surfaces an error when a slave occurrence references an
-/// unknown `si`. `shared` is the per-sheet map of master formulas.
+/// Reads the `<f>` child of `c_node` and updates `formula_out`. `shared` is
+/// the per-sheet map of master formulas.
 ///
 /// Behaviour matrix:
 ///   * No `<f>` -> `formula_out` left empty.
 ///   * `<f>BODY</f>` -> `formula_out = BODY` (no shared bookkeeping).
 ///   * `<f t="shared" si="N">BODY</f>` -> registers the master in
-///     `shared[N]`, sets `formula_out = BODY`.
+///     `shared[N]`, sets `formula_out = BODY`; with an absent or malformed
+///     `si` the body is read as a plain formula.
 ///   * `<f t="shared" si="N"/>` (no body) -> looks up master, sets
 ///     `formula_out` to the master text (verbatim — see file-level note).
+///     With no master for `si`, or no readable `si`, `formula_out` stays
+///     empty, the cell keeps its cached `<v>`, and the drop is counted.
 ///   * `<f t="array">BODY</f>` (CSE array) is accepted but treated as a
 ///     plain formula: we read the body as the formula text. CSE-array
 ///     detail will land in a later bundle.
 ///   * `<f t="dataTable" .../>` carries no body (its geometry lives in the
 ///     `ref`/`r1`/`r2`/`dt2D`/`dtr` attributes, read by `RegisterDataTable`),
 ///     so `formula_out` comes out empty and the cell keeps its cached `<v>`.
-Expected<void, Error> ResolveFormula(const pugi::xml_node& c_node,
-                                     std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared, std::uint32_t row,
-                                     std::uint32_t col, std::string& formula_out,
-                                     const SharedFormulaMaster** group_out) {
+void ResolveFormula(const pugi::xml_node& c_node, std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared,
+                    std::uint32_t row, std::uint32_t col, std::string& formula_out,
+                    const SharedFormulaMaster** group_out, ReadDiagnostics* diagnostics) {
   *group_out = nullptr;
+  formula_out.clear();
   pugi::xml_node f_node = c_node.child("f");
   if (!f_node) {
-    formula_out.clear();
-    return Expected<void, Error>::Ok();
+    return;
   }
   const std::string_view ftype = f_node.attribute("t").value();
   if (ftype == "dataTable") {
-    formula_out.clear();
-    return Expected<void, Error>::Ok();
+    return;
   }
+  ReadFormulaElementText(formula_out, f_node);
   if (ftype != "shared") {
     // Plain formula (or an unhandled variant we treat as plain).
-    ReadFormulaElementText(formula_out, f_node);
     formula_out = LoadedFormulaBody(formula_out);
-    return Expected<void, Error>::Ok();
+    return;
   }
 
-  // Shared formula. `si` is required; missing/non-numeric => corrupt.
-  pugi::xml_attribute si_attr = f_node.attribute("si");
-  if (!si_attr) {
-    return make_error(FormulonErrorCode::kIoSheetCorrupt, "shared formula: <f t='shared'> missing 'si'",
-                      "context=sheet_reader");
-  }
-  ASSIGN_OR_RETURN(const std::uint32_t si, ParseSharedFormulaSi(si_attr.value()));
-
-  std::string body;
-  ReadFormulaElementText(body, f_node);
-  if (!body.empty()) {
+  const std::string_view si_text = f_node.attribute("si").value();
+  std::uint32_t si = 0;
+  const bool si_ok = parse_xsd_nonneg_int(si_text, &si);
+  if (!formula_out.empty()) {
     // Master occurrence: register and use as formula text.
-    body = LoadedFormulaBody(body);
-    formula_out = body;
-    *group_out = &RegisterSharedMaster(shared, si, std::move(body), row, col, f_node.attribute("ref").value());
-    return Expected<void, Error>::Ok();
+    formula_out = LoadedFormulaBody(formula_out);
+    if (si_ok) {
+      *group_out = &RegisterSharedMaster(shared, si, formula_out, row, col, f_node.attribute("ref").value());
+    }
+    return;
   }
-  // Slave occurrence: look up master.
-  auto it = shared.find(si);
+  // Follower occurrence: look up master.
+  const auto it = si_ok ? shared.find(si) : shared.end();
   if (it == shared.end()) {
-    return UnknownSharedSi("sheet_reader", si);
+    SkipSharedFollower(row, col, si_text, diagnostics);
+    return;
   }
   formula_out = ShiftSharedFormulaText(it->second, row, col);
   *group_out = &it->second;
-  return Expected<void, Error>::Ok();
 }
 
 /// Stores one parsed `<c>` and charges `budget` for what it adds (see
@@ -537,10 +517,7 @@ Expected<void, Error> read_sheet_data(const pugi::xml_document& sheet_doc, std::
       std::string formula_text;
       const SharedFormulaMaster* shared_group = nullptr;
       if (!ctx.cached_values_only) {
-        auto resolved = ResolveFormula(c, shared_formulas, parsed.row, parsed.col, formula_text, &shared_group);
-        if (!resolved) {
-          return std::move(resolved.error());
-        }
+        ResolveFormula(c, shared_formulas, parsed.row, parsed.col, formula_text, &shared_group, diagnostics);
       }
 
       auto applied =
@@ -633,28 +610,28 @@ struct SaxApplyState {
 /// (the scanner captures no body for it, same as the DOM path reading
 /// no text), so the diagnostics side-effect lives in `ApplyCellRecord`
 /// where `rec.f_t` is still available for the check.
-Expected<std::string, Error> ResolveSharedFromRecord(const CellRecord& rec,
-                                                     std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared,
-                                                     const SharedFormulaMaster** group_out) {
+std::string ResolveSharedFromRecord(const CellRecord& rec,
+                                    std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared,
+                                    const SharedFormulaMaster** group_out, ReadDiagnostics* diagnostics) {
   *group_out = nullptr;
   if (rec.f_t != "shared") {
     return LoadedFormulaBody(rec.formula);
   }
-  if (rec.f_si.empty()) {
-    return make_error(FormulonErrorCode::kIoSheetCorrupt, "shared formula: <f t='shared'> missing 'si'",
-                      "context=sheet_reader_sax");
-  }
-  ASSIGN_OR_RETURN(const std::uint32_t si, ParseSharedFormulaSi(rec.f_si));
+  std::uint32_t si = 0;
+  const bool si_ok = parse_xsd_nonneg_int(rec.f_si, &si);
   std::string body = LoadedFormulaBody(rec.formula);
   if (!body.empty()) {
     // Master occurrence: register and use its body.
-    *group_out = &RegisterSharedMaster(shared, si, body, rec.row, rec.col, rec.f_ref);
+    if (si_ok) {
+      *group_out = &RegisterSharedMaster(shared, si, body, rec.row, rec.col, rec.f_ref);
+    }
     return body;
   }
   // Follower occurrence: shift the registered master into this cell.
-  auto it = shared.find(si);
+  const auto it = si_ok ? shared.find(si) : shared.end();
   if (it == shared.end()) {
-    return UnknownSharedSi("sheet_reader_sax", si);
+    SkipSharedFollower(rec.row, rec.col, rec.f_si, diagnostics);
+    return {};
   }
   *group_out = &it->second;
   return ShiftSharedFormulaText(it->second, rec.row, rec.col);
@@ -695,8 +672,7 @@ Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_i
   }
   // Resolve shared-formula groups (plain formulas pass straight through).
   const SharedFormulaMaster* shared_group = nullptr;
-  ASSIGN_OR_RETURN(auto formula, ResolveSharedFromRecord(rec, shared, &shared_group));
-  const std::string& formula_text = formula;
+  const std::string formula_text = ResolveSharedFromRecord(rec, shared, &shared_group, diagnostics);
 
   // Inline-string cells with <rPh> annotations carry their kana on the
   // SAX record. SST-referenced cells (rec.phonetic stays null by

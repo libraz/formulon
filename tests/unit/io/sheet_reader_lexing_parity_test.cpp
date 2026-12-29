@@ -537,28 +537,33 @@ TEST(SheetReaderLexingParity, OverflowingStyleIndexDegradesToDefault) {
   EXPECT_EQ(dom.cells[0].xf_index, 0U);
 }
 
-TEST(SheetReaderLexingParity, MalformedSharedFormulaIndexFailsBothPaths) {
-  // Used to succeed under the DOM path (`as_llong` stops at the 'x' and
-  // yields 1) and fail the whole sheet under the streaming path.
-  const std::string xml = WrapSheet("<row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"1x\">1+1</f><v>2</v></c></row>");
+// A master whose `si` does not lex (no prefix is taken) keeps its body as a plain formula; a follower naming that
+// `si` finds no master and keeps its cached value, on both paths.
+TEST(SheetReaderLexingParity, MalformedSharedFormulaIndexAgrees) {
+  const std::string xml = WrapSheet(
+      "<row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"1x\">1+1</f><v>2</v></c>"
+      "<c r=\"B1\"><f t=\"shared\" si=\"1\"/><v>5</v></c></row>");
   const LoadResult dom = LoadDom(xml);
   const LoadResult sax = LoadSax(xml);
-  EXPECT_FALSE(dom.ok);
-  EXPECT_FALSE(sax.ok);
-  EXPECT_EQ(dom.code, FormulonErrorCode::kIoSheetCorrupt);
-  EXPECT_EQ(sax.code, FormulonErrorCode::kIoSheetCorrupt);
+  ASSERT_TRUE(dom.ok);
+  ASSERT_TRUE(sax.ok);
+  ASSERT_EQ(dom.cells.size(), 2U);
+  EXPECT_EQ(dom.cells[0].formula, "=1+1");
+  EXPECT_TRUE(dom.cells[1].formula.empty());
+  EXPECT_EQ(dom.cells[1].number, 5.0);
   EXPECT_TRUE(SameOutcome(dom, sax));
 }
 
-TEST(SheetReaderLexingParity, OverflowingSharedFormulaIndexFailsBothPaths) {
+TEST(SheetReaderLexingParity, OverflowingSharedFormulaIndexAgrees) {
   const std::string xml =
       WrapSheet("<row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"4294967296\">1+1</f><v>2</v></c></row>");
   const LoadResult dom = LoadDom(xml);
   const LoadResult sax = LoadSax(xml);
-  EXPECT_FALSE(dom.ok);
-  EXPECT_FALSE(sax.ok);
-  EXPECT_EQ(dom.code, FormulonErrorCode::kIoSheetCorrupt);
-  EXPECT_EQ(sax.code, FormulonErrorCode::kIoSheetCorrupt);
+  ASSERT_TRUE(dom.ok);
+  ASSERT_TRUE(sax.ok);
+  ASSERT_EQ(dom.cells.size(), 1U);
+  EXPECT_EQ(dom.cells[0].formula, "=1+1");
+  EXPECT_TRUE(SameOutcome(dom, sax));
 }
 
 TEST(SheetReaderLexingParity, MalformedRowNumberDropsTheOverride) {

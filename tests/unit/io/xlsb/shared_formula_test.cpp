@@ -849,7 +849,7 @@ void RangeFormula(std::vector<std::uint8_t>& body, bool array, std::uint32_t r0,
   AppendRecord(body, array ? 426 : 427, p);
 }
 
-Workbook LoadSheet(const std::vector<std::uint8_t>& data) {
+Workbook LoadSheet(const std::vector<std::uint8_t>& data, std::uint32_t* skipped = nullptr) {
   std::vector<std::uint8_t> body;
   AppendRecord(body, 129, {});  // BrtBeginSheet
   AppendRecord(body, 145, {});  // BrtBeginSheetData
@@ -865,6 +865,9 @@ Workbook LoadSheet(const std::vector<std::uint8_t>& data) {
   parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
   auto result = read_xlsb(SpanOf(BuildZip(parts)));
   EXPECT_TRUE(static_cast<bool>(result)) << (result ? "" : result.error().message);
+  if (skipped != nullptr && result) {
+    *skipped = result.value().skipped_feature_count;
+  }
   return result ? std::move(result.value().workbook) : Workbook::create_empty();
 }
 
@@ -894,7 +897,9 @@ TEST(XlsbSharedFormula, RecordAfterTheMembersStillResolvesThem) {
 }
 
 TEST(XlsbSharedFormula, MemberWithoutItsRecordKeepsTheCachedValue) {
-  const Workbook wb = LoadSheet(TwoRowGroup(false, false));
+  std::uint32_t skipped = 0U;
+  const Workbook wb = LoadSheet(TwoRowGroup(false, false), &skipped);
+  EXPECT_EQ(skipped, 2U);
   for (std::uint32_t row = 0; row < 2; ++row) {
     const Cell* cell = wb.sheet(0).cell_at(row, 2);
     ASSERT_NE(cell, nullptr);
@@ -937,7 +942,9 @@ TEST(XlsbSharedFormula, PtgExpNamingAnotherRowIsNotResolved) {
   RangeFormula(d, false, 0, 1, 2, 2, kTimesTen);
   RowHdr(d, 1);
   FmlaNum(d, 2, 7.0, Exp(5));
-  const Workbook wb = LoadSheet(d);
+  std::uint32_t skipped = 0U;
+  const Workbook wb = LoadSheet(d, &skipped);
+  EXPECT_EQ(skipped, 1U);
   EXPECT_EQ(wb.sheet(0).cell_at(0, 2)->formula_text, "=A1*10");
   EXPECT_TRUE(wb.sheet(0).cell_at(1, 2)->formula_text.empty());
   EXPECT_EQ(wb.sheet(0).cell_at(1, 2)->cached_value.as_number(), 7.0);
