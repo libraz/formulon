@@ -735,6 +735,8 @@ Value eval_lookup_lazy(const parser::AstNode& call, Arena& arena, const Function
       static_reference_shape(call.as_call_arg(2), ctx, &rshape_rows, &rshape_cols);
       if (rshape_rows == 0U || rshape_cols == 0U) {
         result_error = Value::error(ErrorCode::Ref);
+      } else if (rshape_rows > 1U && rshape_cols > 1U) {
+        result_error = Value::error(ErrorCode::NA);  // no line of a two-dimensional result range is read
       }
       raxis = rshape_rows >= rshape_cols ? LookupAxis::Column : LookupAxis::Row;
       rlength = raxis == LookupAxis::Column ? rshape_rows : rshape_cols;

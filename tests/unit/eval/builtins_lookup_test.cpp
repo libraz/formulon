@@ -474,6 +474,25 @@ TEST(BuiltinsLookup, WholeAxisResultVectorPastPopulatedCellsIsBlank) {
   EXPECT_EQ(short_result.as_error(), ErrorCode::NA);
 }
 
+TEST(BuiltinsLookup, ATwoDimensionalResultRangeIsNA) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t i = 0; i < 6U; ++i) {
+    wb.sheet(0).set_cell_value(i / 2U, i % 2U, Value::number(static_cast<double>(i + 1U)));
+  }
+  for (const char* src :
+       {"=LOOKUP(2,{1;2;3},{1,2;3,4;5,6})", "=LOOKUP(2,{1,2,3},{1,2;3,4;5,6})", "=LOOKUP(2,{1;2;3},A1:B3)",
+        "=LOOKUP(2,{1;2;3},A:B)", "=LOOKUP(2,{1;2},{1,2;3,4})", "=LOOKUP(0,{1;2;3},A1:B3)", "=LOOKUP(2,{1;2;3},1:2)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src << " -> " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::NA) << src;
+  }
+  const Value lanes = EvalSourceIn("=LOOKUP({2;3},{1;2;3},A1:B3)", wb, wb.sheet(0));
+  ASSERT_TRUE(lanes.is_array()) << lanes.debug_to_string();
+  ASSERT_EQ(lanes.as_array_rows(), 2U);
+  EXPECT_EQ(lanes.as_array_cells()[0], Value::error(ErrorCode::NA));
+  EXPECT_EQ(lanes.as_array_cells()[1], Value::error(ErrorCode::NA));
+}
+
 // A lookup_array that is no reference and no array is never searched: its error follows its type, #VALUE! for text
 // and #N/A for a number or a logical, literal or computed and at either match type, even when it equals the lookup
 // value (Mac Excel 16.115). A one-cell reference and a one-element array are searched.
