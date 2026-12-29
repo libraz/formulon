@@ -420,6 +420,33 @@ void ReadCfRuleAttributes(const pugi::xml_node& rule, cf::CFRule* rule_out) {
   }
 }
 
+/// Fills a rule's two formula slots from its formula children in document order, as Excel reads both the legacy
+/// `<formula>` and the x14 `<xm:f>`: an empty one is absent, and an empty first before a second leaves that one first.
+class RuleFormulaSlots {
+ public:
+  void add(std::string_view body, cf::CFRule* out) {
+    if (body.empty()) {
+      first_empty_ = first_empty_ || index_ == 0U;
+    } else if (index_ == 0U) {
+      out->formula1 = canonical_feature_formula(body);
+    } else if (index_ == 1U) {
+      out->formula2 = canonical_feature_formula(body);
+    }
+    ++index_;
+  }
+
+  void finish(cf::CFRule* out) {
+    if (index_ == 2U && first_empty_ && out->formula2.has_value()) {
+      out->formula1 = std::move(out->formula2);
+      out->formula2.reset();
+    }
+  }
+
+ private:
+  std::size_t index_ = 0;
+  bool first_empty_ = false;
+};
+
 cf::CFRule ReadCfRule(const pugi::xml_node& rule) {
   cf::CFRule out;
   ReadCfRuleAttributes(rule, &out);
@@ -446,8 +473,7 @@ cf::CFRule ReadCfRule(const pugi::xml_node& rule) {
     visual_engaged = true;
     return true;
   };
-  std::size_t formula_idx = 0;
-  bool first_formula_empty = false;
+  RuleFormulaSlots formulas;
   for (pugi::xml_node child = rule.first_child(); child; child = child.next_sibling()) {
     const std::string_view name = child.name();
     if (name == "formula") {
@@ -458,18 +484,7 @@ cf::CFRule ReadCfRule(const pugi::xml_node& rule) {
       // element-text reader.
       std::string body;
       ReadFormulaElementText(body, child);
-      // Excel reads an empty `<formula/>` as an absent one and saves it back absent.
-      if (body.empty()) {
-        first_formula_empty = first_formula_empty || formula_idx == 0;
-        ++formula_idx;
-        continue;
-      }
-      if (formula_idx == 0) {
-        out.formula1 = canonical_feature_formula(body);
-      } else if (formula_idx == 1) {
-        out.formula2 = canonical_feature_formula(body);
-      }
-      ++formula_idx;
+      formulas.add(body, &out);
     } else if (name == "colorScale") {
       if (engage_visual(cf::RuleType::ColorScale)) {
         cf::ColorScaleSpec spec;
@@ -490,11 +505,7 @@ cf::CFRule ReadCfRule(const pugi::xml_node& rule) {
       }
     }
   }
-  // An empty first formula before a second one leaves that one first, as Excel reads it.
-  if (formula_idx == 2U && first_formula_empty && out.formula2.has_value()) {
-    out.formula1 = std::move(out.formula2);
-    out.formula2.reset();
-  }
+  formulas.finish(&out);
 
   // `CT_CfRule`'s schema-trailing `extLst?`: captured rather than interpreted
   // (see `CFRule::ext_lst_raw`), its x14 link upper case like `out.id`.
@@ -590,17 +601,13 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
     out.icon_set = read_x14_icon_set(iset);
     return std::optional<cf::CFRule>(std::move(out));
   }
-  std::size_t formula_idx = 0;
+  RuleFormulaSlots formulas;
   for (pugi::xml_node f : rule.children("xm:f")) {
     std::string body;
     AppendOoxmlTextUnescaped(body, f.text().get());
-    if (formula_idx == 0) {
-      out.formula1 = canonical_feature_formula(body);
-    } else if (formula_idx == 1) {
-      out.formula2 = canonical_feature_formula(body);
-    }
-    ++formula_idx;
+    formulas.add(body, &out);
   }
+  formulas.finish(&out);
   if (const pugi::xml_node dxf = rule.child("x14:dxf"); dxf && dxfs != nullptr) {
     ASSIGN_OR_RETURN(DifferentialFormat format, read_dxf(dxf));
     out.dxf_id = RegisterDxf(std::move(format), dxfs);

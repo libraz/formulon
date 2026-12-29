@@ -127,6 +127,45 @@ TEST(CFReader, EmptyFirstFormulaLeavesTheSecondFirst) {
   EXPECT_FALSE(rule.formula2.has_value());
 }
 
+// One x14-only rule of `type` (with `extra` attributes) over A1:A3 holding `formulas` as its `<xm:f>` children.
+std::string X14OnlyRule(const char* type, const char* extra, const char* formulas) {
+  return std::string(R"(<worksheet><extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" )"
+                     R"(xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">)"
+                     R"(<x14:conditionalFormattings>)"
+                     R"(<x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">)"
+                     R"(<x14:cfRule type=")") +
+         type + R"(" priority="1" )" + extra + R"( id="{6A1C3E50-0B2D-4E7F-9A01-000000000001}">)" + formulas +
+         R"(</x14:cfRule><xm:sqref>A1:A3</xm:sqref></x14:conditionalFormatting>)"
+         R"(</x14:conditionalFormattings></ext></extLst></worksheet>)";
+}
+
+// Mac Excel 365 reads an empty x14 `<xm:f/>` as absent, as it reads an empty legacy `<formula/>`.
+TEST(CFReader, EmptyX14FormulaReadsAsAbsent) {
+  struct Case {
+    const char* type;
+    const char* extra;
+    const char* formulas;
+    const char* formula1;
+    const char* formula2;
+  };
+  for (const Case& c : {Case{"expression", "", "<xm:f/>", nullptr, nullptr},
+                        Case{"cellIs", R"(operator="greaterThan")", "<xm:f></xm:f>", nullptr, nullptr},
+                        Case{"cellIs", R"(operator="between")", "<xm:f>1</xm:f><xm:f/>", "1", nullptr},
+                        Case{"cellIs", R"(operator="between")", "<xm:f/><xm:f>4</xm:f>", "4", nullptr}}) {
+    const std::string xml = X14OnlyRule(c.type, c.extra, c.formulas);
+    pugi::xml_document doc = Load(xml.c_str());
+    auto cfs = read_conditional_formats(doc.child("worksheet"));
+    ASSERT_TRUE(cfs) << c.formulas;
+    ASSERT_EQ(cfs.value().size(), 1U) << c.formulas;
+    const cf::CFRule& rule = cfs.value()[0].rules.at(0);
+    EXPECT_EQ(rule.formula1.has_value(), c.formula1 != nullptr) << c.formulas;
+    if (c.formula1 != nullptr && rule.formula1.has_value()) {
+      EXPECT_EQ(*rule.formula1, c.formula1) << c.formulas;
+    }
+    EXPECT_EQ(rule.formula2.has_value(), c.formula2 != nullptr) << c.formulas;
+  }
+}
+
 TEST(CFReader, ExpressionRuleStripsLeadingEquals) {
   pugi::xml_document doc = Load(R"(
     <worksheet>
