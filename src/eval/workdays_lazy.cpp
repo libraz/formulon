@@ -6,7 +6,7 @@
 //
 // The non-INTL forms are the INTL forms with the fixed Sat+Sun mask and
 // the holiday list in slot 2: all four share the leading-argument reader
-// and the `count_workdays` / `add_workdays` walks, parameterised on a
+// and the `count_workdays` / `add_workdays` arithmetic, parameterised on a
 // 7-bit Mon..Sun weekend mask.
 
 #include "eval/workdays_lazy.h"
@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -148,8 +149,7 @@ bool parse_weekend_arg(const Value& arg_val, bool reject_all_weekend, std::uint8
 // text / bool / array cell fails the coercion and surfaces as #VALUE!.
 // Errors inside the holiday set propagate as the function's result.
 //
-// On success, fills `out_holidays` sorted and deduplicated, ready for
-// `is_holiday_sorted`. On failure, writes the error value into `*out_err`
+// On success, fills `out_holidays` sorted and deduplicated. On failure, writes the error value into `*out_err`
 // and returns false.
 bool collect_holidays_from_arg(const parser::AstNode& hol_arg, Arena& arena, const FunctionRegistry& registry,
                                const EvalContext& ctx, std::vector<double>* out_holidays, Value* out_err) {
@@ -191,65 +191,69 @@ bool collect_holidays_from_arg(const parser::AstNode& hol_arg, Arena& arena, con
   return true;
 }
 
-// Returns true when `day_serial` (integer serial) is present in the
-// pre-sorted `holidays` vector. Caller must sort once before the loop.
-bool is_holiday_sorted(double day_serial, const std::vector<double>& holidays) noexcept {
-  return std::binary_search(holidays.begin(), holidays.end(), day_serial);
-}
+// The weekdays `mask` leaves working, and the holidays that fall on one of them, sorted.
+struct WorkCalendar {
+  std::uint8_t mask = 0;
+  bool date1904 = false;
+  std::uint32_t days_per_week = 0;
+  std::vector<double> holidays;
+
+  WorkCalendar(std::uint8_t weekend_mask, bool epoch1904, const std::vector<double>& listed)
+      : mask(weekend_mask), date1904(epoch1904) {
+    for (std::uint32_t day = 0; day < 7U; ++day) {
+      days_per_week += (mask >> day & 1U) ^ 1U;
+    }
+    std::copy_if(listed.begin(), listed.end(), std::back_inserter(holidays), [this](double day) { return works(day); });
+  }
+
+  bool works(double day) const noexcept { return !is_weekend_masked(day, mask, date1904); }
+
+  // Working days in the non-empty interval `first`..`last`.
+  double working_days(double first, double last) const noexcept {
+    const double weeks = std::floor((last - first + 1.0) / 7.0);
+    double count = weeks * days_per_week;
+    for (double day = first + (weeks * 7.0); day <= last; day += 1.0) {
+      count += works(day) ? 1.0 : 0.0;
+    }
+    const auto from = std::lower_bound(holidays.begin(), holidays.end(), first);
+    return count - static_cast<double>(std::upper_bound(from, holidays.end(), last) - from);
+  }
+};
 
 // Counts working days in the closed interval between two validated
 // serials. Excel 365 returns a negative count when `start > end`.
-Value count_workdays(double start, double end, std::uint8_t mask, const std::vector<double>& holidays, bool date1904) {
-  double s = std::floor(start);
-  double e = std::floor(end);
-  const bool reversed = s > e;
-  if (reversed) {
-    const double tmp = s;
-    s = e;
-    e = tmp;
-  }
-  long long count = 0;
-  for (double d = s; d <= e; d += 1.0) {
-    if (is_weekend_masked(d, mask, date1904)) {
-      continue;
-    }
-    if (is_holiday_sorted(d, holidays)) {
-      continue;
-    }
-    ++count;
-  }
-  return Value::number(static_cast<double>(reversed ? -count : count));
+Value count_workdays(double start, double end, const WorkCalendar& calendar) {
+  const double first = std::floor(start);
+  const double last = std::floor(end);
+  return Value::number(first > last ? 0.0 - calendar.working_days(last, first) : calendar.working_days(first, last));
 }
 
 // Steps `days` working days from a validated start serial; #NUM! once the
-// walk leaves the serial range.
-Value add_workdays(double start, double days, std::uint8_t mask, const std::vector<double>& holidays, bool date1904) {
-  double cur = std::floor(start);
-  long long remaining = static_cast<long long>(std::floor(days));
-  if (remaining == 0) {
+// result leaves the serial range.
+Value add_workdays(double start, double days, const WorkCalendar& calendar) {
+  const double from = std::floor(start);
+  const double signed_count = std::floor(days);
+  if (signed_count == 0.0) {
     // Excel WORKDAY(start, 0) returns start unchanged (no weekend/holiday
     // adjustment). This is the canonical behaviour confirmed by 365.
-    return Value::number(cur);
+    return Value::number(from);
   }
-  const int step = remaining > 0 ? 1 : -1;
-  if (remaining < 0) {
-    remaining = -remaining;
+  const bool forward = signed_count > 0.0;
+  const double count = std::fabs(signed_count);
+  // The first distance outside the serial range.
+  const double outside = forward ? max_workday_serial(calendar.date1904) - from + 1.0 : from + 1.0;
+  // Bisects the distance: `low` days hold fewer than `count` working days, and the weeks of `high` hold enough even
+  // when every holiday falls in them.
+  double low = 0.0;
+  const double weekdays = count + static_cast<double>(calendar.holidays.size());
+  double high = std::min(outside, 7.0 * std::ceil(weekdays / calendar.days_per_week));
+  while (high - low > 1.0) {
+    const double mid = std::floor((low + high) / 2.0);
+    const double passed =
+        forward ? calendar.working_days(from + 1.0, from + mid) : calendar.working_days(from - mid, from - 1.0);
+    (passed < count ? low : high) = mid;
   }
-  const double max_serial = max_workday_serial(date1904);
-  while (remaining > 0) {
-    cur += step;
-    if (cur < 0.0 || cur > max_serial) {
-      return Value::error(ErrorCode::Num);
-    }
-    if (is_weekend_masked(cur, mask, date1904)) {
-      continue;
-    }
-    if (is_holiday_sorted(cur, holidays)) {
-      continue;
-    }
-    --remaining;
-  }
-  return Value::number(cur);
+  return high == outside ? Value::error(ErrorCode::Num) : Value::number(forward ? from + high : from - high);
 }
 
 // One call of NETWORKDAYS / WORKDAY or their .INTL forms over evaluated arguments.
@@ -258,6 +262,8 @@ struct WorkdayCall {
   bool date1904;
   const std::vector<double>* holidays;
   const Value* holiday_error;  // the holiday argument's error, or blank
+  // Kept between the elements of a lifted call, which mostly share one weekend.
+  std::optional<WorkCalendar>* calendar;
 };
 
 // A weekend value `parse_weekend_arg` rejects as an invalid selector: #NUM! for WORKDAY.INTL, #VALUE! for
@@ -309,8 +315,10 @@ Value workday_cell(const WorkdayCall& c, const Value* a, std::uint32_t n) {
   if (c.holiday_error->is_error()) {
     return *c.holiday_error;
   }
-  return c.add_days ? add_workdays(start, second, mask, *c.holidays, c.date1904)
-                    : count_workdays(start, second, mask, *c.holidays, c.date1904);
+  if (!c.calendar->has_value() || (*c.calendar)->mask != mask) {
+    c.calendar->emplace(mask, c.date1904, *c.holidays);
+  }
+  return c.add_days ? add_workdays(start, second, **c.calendar) : count_workdays(start, second, **c.calendar);
 }
 
 // Shared driver for NETWORKDAYS / WORKDAY and their .INTL forms: `add_days` selects WORKDAY, `intl` the
@@ -352,7 +360,8 @@ Value eval_workdays_driver(const parser::AstNode& call, Arena& arena, const Func
   if (arity > holiday_slot) {
     collect_holidays_from_arg(call.as_call_arg(holiday_slot), arena, registry, ctx, &holidays, &holiday_error);
   }
-  const WorkdayCall c{add_days, ctx.date1904(), &holidays, &holiday_error};
+  std::optional<WorkCalendar> calendar;
+  const WorkdayCall c{add_days, ctx.date1904(), &holidays, &holiday_error, &calendar};
   // A weekend element past the weekend's extent is an invalid weekend; any other missing element stays #N/A.
   const std::optional<Value> pads[3] = {std::nullopt, std::nullopt, invalid_weekend(add_days)};
   return lift_over_array_args(

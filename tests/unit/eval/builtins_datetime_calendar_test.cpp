@@ -1,5 +1,6 @@
 // End-to-end date/time built-in tests: week numbering, year fractions, date differences, and workdays.
 
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
@@ -403,6 +404,55 @@ TEST(DateTimeNetworkdays, RejectsOutOfRangeSerialBeforeIteration) {
   const Value v = EvalSource("=NETWORKDAYS(1,1000000000)");
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
+}
+
+TEST(DateTimeNetworkdays, ManyWideIntervalsTakeConstantTimeEach) {
+  EXPECT_EQ(EvalSource("=SUM(NETWORKDAYS(SEQUENCE(100000),2958465))"), Value::number(207747607144.0));
+}
+
+// Holidays: a run of five days, a weekend day under both masks and a later single day.
+TEST(DateTimeNetworkdays, AnIntervalCountsItsSingleWorkingDays) {
+  for (const char* weekend : {"1", "\"0101001\"", "\"0000000\"", "\"1111110\""}) {
+    const std::string tail = std::string(",") + weekend + ",{45001,45002,45003,45004,45005,45010,45017})";
+    for (const char* ends : {"44990,45030", "44999,45006", "45001,45005", "45003,45003", "44995,45001"}) {
+      const std::string e(ends);
+      const std::string first = e.substr(0, 5);
+      const std::string days = "SEQUENCE(" + e.substr(6) + "-" + first + "+1,1," + first + ")";
+      const std::string whole = "NETWORKDAYS.INTL(" + e + tail;
+      EXPECT_EQ(EvalSource("=" + whole + "=SUM(NETWORKDAYS.INTL(" + days + "," + days + tail + ")"),
+                Value::boolean(true))
+          << whole;
+    }
+  }
+}
+
+TEST(DateTimeWorkday, ManyFarResultsTakeConstantTimeEach) {
+  EXPECT_EQ(EvalSource("=SUM(WORKDAY(SEQUENCE(100000),2000000))"), Value::number(285000007143.0));
+}
+
+TEST(DateTimeWorkday, AResultPastEitherEndOfTheDateRangeIsNum) {
+  // The last serial is a Friday, and serial 2 is the first Monday.
+  EXPECT_EQ(EvalSource("=WORKDAY(2958464,1)"), Value::number(2958465.0));
+  EXPECT_EQ(EvalSource("=WORKDAY(2958464,2)"), Value::error(ErrorCode::Num));
+  EXPECT_EQ(EvalSource("=WORKDAY(2958465,1)"), Value::error(ErrorCode::Num));
+  EXPECT_EQ(EvalSource("=WORKDAY(2958464,1,2958465)"), Value::error(ErrorCode::Num));
+  EXPECT_EQ(EvalSource("=WORKDAY(3,-1)"), Value::number(2.0));
+  EXPECT_EQ(EvalSource("=WORKDAY(3,-2)"), Value::error(ErrorCode::Num));
+  EXPECT_EQ(EvalSource("=WORKDAY(3,-1,2)"), Value::error(ErrorCode::Num));
+}
+
+TEST(DateTimeWorkday, TheResultIsTheWorkingDayThatManyDaysAway) {
+  for (const char* weekend : {"1", "\"0101001\"", "\"0000000\"", "\"1111110\""}) {
+    const std::string tail = std::string(",") + weekend + ",{45001,45002,45003,45004,45005,45010,45017})";
+    for (const char* start : {"44998", "45000", "45003", "45005"}) {
+      for (const int days : {1, 2, 5, 11, 40, -1, -2, -5, -11, -40}) {
+        const std::string target = "WORKDAY.INTL(" + std::string(start) + "," + std::to_string(days) + tail;
+        const std::string between = days > 0 ? std::string(start) + "+1," + target : target + "," + start + "-1";
+        EXPECT_EQ(EvalSource("=NETWORKDAYS.INTL(" + between + tail), Value::number(std::abs(days))) << target;
+        EXPECT_EQ(EvalSource("=NETWORKDAYS.INTL(" + target + "," + target + tail), Value::number(1.0)) << target;
+      }
+    }
+  }
 }
 
 TEST(DateTimeWorkday, RejectsOutOfRangeDayCountBeforeIteration) {
