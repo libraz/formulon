@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { getModule } from './smoke_support.mjs';
+import { rewritePackage } from './zip_rewrite.mjs';
 
 async function withWorkbook(fn) {
   const f = await getModule();
@@ -168,6 +169,46 @@ test('addChart treats an omitted title as automatic, null as none and an empty s
     );
     assert.equal(ws.listDrawings().length, before);
     rejectsWith(() => none.setTitle(''), f.StatusCode.InvalidArgument, 'empty set title');
+  });
+});
+
+test('a loaded chart title with empty text or an empty reference reads null', async () => {
+  await withWorkbook((wb, f) => {
+    const ws = wb.sheet(0);
+    ws.setValues('A1', [
+      ['x', 'y'],
+      [1, 2],
+      [2, 4],
+    ]);
+    ws.addChart({ type: f.ChartPlotType.Line, range: 'A1:B3', title: 'Quarterly' });
+    ws.addChart({ type: f.ChartPlotType.Line, range: 'A1:B3' }).setTitle({
+      kind: f.ChartTitleKind.Ref,
+      formula: 'Sheet1!$C$1',
+    });
+    let emptied = 0;
+    const empty = (xml) => {
+      const out = xml.replace('>Quarterly<', '><').replace('<c:f>Sheet1!$C$1</c:f>', '<c:f></c:f>');
+      emptied += out === xml ? 0 : 1;
+      return out;
+    };
+    const bytes = rewritePackage(wb.save(), { 'xl/charts/chart1.xml': empty, 'xl/charts/chart2.xml': empty });
+    assert.equal(emptied, 2);
+    const reloaded = f.Workbook.load(bytes);
+    try {
+      const titles = reloaded
+        .sheet(0)
+        .listCharts()
+        .map((c) => c.getProperties().title);
+      assert.deepEqual(
+        titles.map((t) => [t.kind, t.text, t.formula]),
+        [
+          [f.ChartTitleKind.Text, null, null],
+          [f.ChartTitleKind.Ref, null, null],
+        ],
+      );
+    } finally {
+      reloaded.dispose();
+    }
   });
 });
 

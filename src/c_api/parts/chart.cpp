@@ -101,7 +101,9 @@ void put_optional(double value, std::int32_t& has, double& out) {
 fm_chart_title_t to_fm(const formulon::ChartTitle& t) {
   const bool is_text = t.kind == formulon::ChartTitleKind::kText;
   const bool is_ref = t.kind == formulon::ChartTitleKind::kRef;
-  return fm_chart_title_t{to_c(t.kind), is_text ? t.text.c_str() : nullptr, is_ref ? t.ref_formula.c_str() : nullptr};
+  // A loaded empty text or reference reads NULL, the one spelling of that state.
+  return fm_chart_title_t{to_c(t.kind), is_text && !t.text.empty() ? t.text.c_str() : nullptr,
+                          is_ref && !t.ref_formula.empty() ? t.ref_formula.c_str() : nullptr};
 }
 
 // Storage behind a chart read's borrowed views: the handle and its model.

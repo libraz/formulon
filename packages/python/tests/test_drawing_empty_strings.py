@@ -6,7 +6,9 @@ is refused and the absent value clears or derives.
 
 from __future__ import annotations
 
+import io
 import unittest
+import zipfile
 
 from formulon import (
     CellPictureInput,
@@ -194,6 +196,37 @@ class DrawingEmptyStringTests(unittest.TestCase):
                     ChartInput(type=ChartPlotType.LINE, range="Sheet1!$A$1:$D$5", anchor=_BOX, title=title)
                 )
         self.assertEqual(self.ws.list_drawings(), [])
+
+    def test_loaded_chart_title_empty_text_or_reference_reads_none(self) -> None:
+        self._fill_grid()
+        self.ws.add_chart(ChartInput(type=ChartPlotType.LINE, range="Sheet1!$A$1:$D$5", anchor=_BOX, title="Quarterly"))
+        self.ws.add_chart(
+            ChartInput(
+                type=ChartPlotType.LINE,
+                range="Sheet1!$A$1:$D$5",
+                anchor=_SIDE_BOX,
+                title=ChartTitle(kind=ChartTitleKind.REF, formula="Sheet1!$C$1"),
+            )
+        )
+        src = zipfile.ZipFile(io.BytesIO(self.wb.save()))
+        out = io.BytesIO()
+        emptied = 0
+        with zipfile.ZipFile(out, "w") as dst:
+            for info in src.infolist():
+                data = src.read(info.filename)
+                if info.filename.startswith("xl/charts/chart"):
+                    text = data.decode()
+                    edited = text.replace(">Quarterly<", "><").replace("<c:f>Sheet1!$C$1</c:f>", "<c:f></c:f>")
+                    emptied += edited != text
+                    data = edited.encode()
+                dst.writestr(info, data)
+        self.assertEqual(emptied, 2)
+        with Workbook.load(out.getvalue()) as reloaded:
+            titles = [c.get_properties().title for c in reloaded.sheet(0).list_charts()]
+        self.assertEqual(
+            [(t.kind, t.text, t.formula) for t in titles],
+            [(ChartTitleKind.TEXT, None, None), (ChartTitleKind.REF, None, None)],
+        )
 
 
 if __name__ == "__main__":
