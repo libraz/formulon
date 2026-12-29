@@ -185,8 +185,8 @@ bool ReadPaneAndSelections(const pugi::xml_node& view, SheetView* scratch) {
 bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::uint32_t* print_flags) {
   const pugi::xml_node margins = view.child("pageMargins");
   if (margins) {
-    for (const char* side : {"left", "right", "top", "bottom", "header", "footer"}) {
-      if (!margins.attribute(side)) {
+    for (const ooxml::PageMarginSide& side : ooxml::kPageMarginSides) {
+      if (!margins.attribute(side.attr)) {
         return false;
       }
     }

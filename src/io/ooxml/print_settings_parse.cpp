@@ -53,18 +53,12 @@ void apply_structured_page_setup(const pugi::xml_node& page_setup, PageSetup& ou
 }
 
 void apply_structured_page_margins(const pugi::xml_node& page_margins, PageMargins& out) {
-  const auto margin = [&page_margins](const char* name, double& field) {
+  for (const PageMarginSide& side : kPageMarginSides) {
     double value = 0.0;
-    if (parse_xsd_nonneg_double(attr_str(page_margins, name), &value)) {
-      field = value;
+    if (parse_xsd_nonneg_double(attr_str(page_margins, side.attr), &value)) {
+      out.*side.member = value;
     }
-  };
-  margin("left", out.left);
-  margin("right", out.right);
-  margin("top", out.top);
-  margin("bottom", out.bottom);
-  margin("header", out.header);
-  margin("footer", out.footer);
+  }
 }
 
 std::size_t read_manual_breaks(const pugi::xml_node& breaks_node, std::vector<ManualBreak>& out) {

@@ -34,6 +34,15 @@ namespace ooxml {
 /// `read_fit_to_page`.
 void apply_structured_page_setup(const pugi::xml_node& page_setup, PageSetup& out);
 
+/// A `<pageMargins>` attribute and its field, in BrtMargins order.
+struct PageMarginSide {
+  const char* attr;
+  double PageMargins::*member;
+};
+inline constexpr PageMarginSide kPageMarginSides[] = {
+    {"left", &PageMargins::left},     {"right", &PageMargins::right},   {"top", &PageMargins::top},
+    {"bottom", &PageMargins::bottom}, {"header", &PageMargins::header}, {"footer", &PageMargins::footer}};
+
 /// Populates the structured `PageMargins` fields from a `<pageMargins>`
 /// node. Same "missing attributes keep the current value" contract.
 ///

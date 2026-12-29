@@ -102,12 +102,9 @@ void EmitMargins(std::vector<std::uint8_t>& dst, const std::string& xml) {
   const pugi::xml_node node = ParseRoot(doc, xml, "pageMargins");
   const PageMargins defaults;
   std::vector<std::uint8_t> payload;
-  emit_double(payload, attr_f64(node, "left", defaults.left));
-  emit_double(payload, attr_f64(node, "right", defaults.right));
-  emit_double(payload, attr_f64(node, "top", defaults.top));
-  emit_double(payload, attr_f64(node, "bottom", defaults.bottom));
-  emit_double(payload, attr_f64(node, "header", defaults.header));
-  emit_double(payload, attr_f64(node, "footer", defaults.footer));
+  for (const ooxml::PageMarginSide& side : ooxml::kPageMarginSides) {
+    emit_double(payload, attr_f64(node, side.attr, defaults.*side.member));
+  }
   emit_record(dst, kBrtMargins, payload);
 }
 
@@ -260,17 +257,12 @@ std::string DecodeMargins(ByteSpan payload, bool& partial) {
   }
   const PageMargins defaults;
   std::string xml = "<pageMargins";
-  for (const auto& [side, fallback] : {std::pair<const char*, double>{"left", defaults.left},
-                                       {"right", defaults.right},
-                                       {"top", defaults.top},
-                                       {"bottom", defaults.bottom},
-                                       {"header", defaults.header},
-                                       {"footer", defaults.footer}}) {
+  for (const ooxml::PageMarginSide& side : ooxml::kPageMarginSides) {
     const double value = load_f64(payload.data);
     payload.data += sizeof(value);
     const bool valid = std::isfinite(value) && value >= 0.0;
     partial = partial || !valid;
-    append_xml_attr_number(xml, side, valid ? value : fallback);
+    append_xml_attr_number(xml, side.attr, valid ? value : defaults.*side.member);
   }
   xml.append("/>");
   return xml;

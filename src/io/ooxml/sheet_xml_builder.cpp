@@ -187,28 +187,17 @@ std::string PageMarginsWithRequiredAttributes(std::string page_margins_xml) {
   if (page_margins_xml.empty()) {
     return page_margins_xml;
   }
-  struct RequiredMargin {
-    std::string_view attr;
-    double schema_default;
-  };
-  static constexpr RequiredMargin kRequired[] = {
-      {"left", ooxml_defaults::kPageMarginSideInches},
-      {"right", ooxml_defaults::kPageMarginSideInches},
-      {"top", ooxml_defaults::kPageMarginTopBottomInches},
-      {"bottom", ooxml_defaults::kPageMarginTopBottomInches},
-      {"header", ooxml_defaults::kPageMarginHeaderFooterInches},
-      {"footer", ooxml_defaults::kPageMarginHeaderFooterInches},
-  };
+  const PageMargins defaults;
   std::string missing;
-  for (const RequiredMargin& required : kRequired) {
-    const std::string needle = std::string(" ") + std::string(required.attr) + "=\"";
+  for (const ooxml::PageMarginSide& side : ooxml::kPageMarginSides) {
+    const std::string needle = std::string(" ") + side.attr + "=\"";
     if (page_margins_xml.find(needle) != std::string::npos) {
       continue;
     }
     missing.push_back(' ');
-    missing.append(required.attr);
+    missing.append(side.attr);
     missing.append("=\"");
-    formulon::format_double(missing, required.schema_default);
+    formulon::format_double(missing, defaults.*side.member);
     missing.push_back('"');
   }
   if (missing.empty()) {
