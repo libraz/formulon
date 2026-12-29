@@ -238,13 +238,8 @@ Value map_reference_rect(const ReferenceRect& rect, Arena& arena, const At& at) 
   note_element_lift();
   const std::uint32_t rows = rect.bottom - rect.top + 1U;
   const std::uint32_t cols = rect.right - rect.left + 1U;
-  return build_derived_array_value(rows, cols, arena, [&](Value* cells) {
-    for (std::uint32_t r = 0; r < rows; ++r) {
-      for (std::uint32_t c = 0; c < cols; ++c) {
-        cells[static_cast<std::size_t>(r) * cols + c] = at(rect.top + r, rect.left + c);
-      }
-    }
-  });
+  return array_by_cell(rows, cols, arena,
+                       [&](std::uint32_t r, std::uint32_t c) { return at(rect.top + r, rect.left + c); });
 }
 
 // The cell holding the formula shown at `(row, col)`: the cell itself, or

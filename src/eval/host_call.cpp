@@ -429,22 +429,15 @@ HostCallResult call_host_function_impl(const HostFunctionSpec& spec, const HostF
     out.value = Value::error(ErrorCode::Calc);
     return out;
   }
-  out.value = build_derived_array_value(rows, cols, arena, [&](Value* buffer) {
-    for (std::uint32_t r = 0; r < rows; ++r) {
-      for (std::uint32_t c = 0; c < cols; ++c) {
-        Value& slot = buffer[static_cast<std::size_t>(r) * cols + c];
-        bool complete = true;
-        for (const LiftedArg& l : lifted) {
-          const Value* cell = broadcast_cell(l.view, r, c);
-          if (cell == nullptr) {
-            complete = false;
-            break;
-          }
-          args[l.index] = HostArg{HostArgKind::kValue, 1U, 1U, cell, nullptr, 0U};
-        }
-        slot = complete ? invoke(invocation, /*lifted=*/true) : Value::error(ErrorCode::NA);
+  out.value = array_by_cell(rows, cols, arena, [&](std::uint32_t r, std::uint32_t c) -> Value {
+    for (const LiftedArg& l : lifted) {
+      const Value* cell = broadcast_cell(l.view, r, c);
+      if (cell == nullptr) {
+        return Value::error(ErrorCode::NA);
       }
+      args[l.index] = HostArg{HostArgKind::kValue, 1U, 1U, cell, nullptr, 0U};
     }
+    return invoke(invocation, /*lifted=*/true);
   });
   return out;
 }

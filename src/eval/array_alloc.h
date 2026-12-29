@@ -121,6 +121,23 @@ Value build_derived_array_value(std::uint32_t rows, std::uint32_t cols, Arena& a
   return build_array_value(rows, cols, arena, fill, kMaxDerivedArrayCells);
 }
 
+/// Builds a `(rows, cols)` array of `at(row, col, ctx)`, called row-major; `#NUM!` as `build_array_cells`.
+Value build_array_by_cell(std::uint32_t rows, std::uint32_t cols, Arena& arena,
+                          Value (*at)(std::uint32_t row, std::uint32_t col, const void* ctx), const void* ctx,
+                          std::uint64_t max_cells);
+
+/// `build_array_by_cell` for a const callable `at(row, col)`; the loop stays in the shared non-template helper.
+template <typename At>
+Value array_by_cell(std::uint32_t rows, std::uint32_t cols, Arena& arena, const At& at,
+                    std::uint64_t max_cells = kMaxDerivedArrayCells) {
+  return build_array_by_cell(
+      rows, cols, arena,
+      [](std::uint32_t row, std::uint32_t col, const void* ctx) -> Value {
+        return (*static_cast<const At*>(ctx))(row, col);
+      },
+      &at, max_cells);
+}
+
 /// Allocates a `(rows, cols)` array under `kMaxDerivedArrayCells` and fills it
 /// row-major from the first `count` entries of `values`, padding the rest with
 /// Blank (a clamped range expansion can return fewer cells than its rectangle).

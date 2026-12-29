@@ -454,55 +454,39 @@ Value eval_index_array_selector(const IndexSource& source, bool source_ok, Error
     }
   }
 
-  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* output_cells) {
-    for (std::uint32_t r = 0; r < out_rows; ++r) {
-      for (std::uint32_t c = 0; c < out_cols; ++c) {
-        Value result = Value::error(ErrorCode::NA);
-        bool row_missing = false;
-        const DecodedIndex& row = decoded_selector_at(row_selector, row_decoded, r, c, &row_missing);
-        if (row_missing) {
-          output_cells[static_cast<std::size_t>(r) * out_cols + c] = result;
-          continue;
-        }
-        if (row.state == IndexAxisState::kError) {
-          output_cells[static_cast<std::size_t>(r) * out_cols + c] = row.error;
-          continue;
-        }
-
-        DecodedIndex col{};
-        bool col_missing = false;
-        if (col_explicit) {
-          col = decoded_selector_at(col_selector, col_decoded, r, c, &col_missing);
-          if (col_missing) {
-            output_cells[static_cast<std::size_t>(r) * out_cols + c] = result;
-            continue;
-          }
-          if (col.state == IndexAxisState::kError) {
-            output_cells[static_cast<std::size_t>(r) * out_cols + c] = col.error;
-            continue;
-          }
-        }
-
-        // Source errors are global to INDEX, but an array selector still
-        // determines the output rectangle. Selector errors above retain their
-        // lane-local precedence over that source error.
-        if (!source_ok) {
-          output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(source_error);
-          continue;
-        }
-        if (!index_pick(source_rows, source_cols, row.index, col.index, col_explicit, /*reference=*/false)
-                 .has_value()) {
-          output_cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(ErrorCode::Ref);
-          continue;
-        }
-        const IndexTile tile =
-            index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(), row.index, col_explicit);
-        result = index_tile_cell(
-            [&source](std::uint32_t row_at, std::uint32_t col_at) { return source.at(row_at, col_at); }, source_rows,
-            source.span_rows(), source.span_cols(), row.index, col.index, col_explicit, tile, r, c);
-        output_cells[static_cast<std::size_t>(r) * out_cols + c] = promote_array_result_cell(picked_group_lane(result));
+  return array_by_cell(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) -> Value {
+    bool missing = false;
+    const DecodedIndex& row = decoded_selector_at(row_selector, row_decoded, r, c, &missing);
+    if (missing) {
+      return Value::error(ErrorCode::NA);
+    }
+    if (row.state == IndexAxisState::kError) {
+      return row.error;
+    }
+    DecodedIndex col{};
+    if (col_explicit) {
+      col = decoded_selector_at(col_selector, col_decoded, r, c, &missing);
+      if (missing) {
+        return Value::error(ErrorCode::NA);
+      }
+      if (col.state == IndexAxisState::kError) {
+        return col.error;
       }
     }
+    // Source errors are global to INDEX, but an array selector still
+    // determines the output rectangle. Selector errors above retain their
+    // lane-local precedence over that source error.
+    if (!source_ok) {
+      return Value::error(source_error);
+    }
+    if (!index_pick(source_rows, source_cols, row.index, col.index, col_explicit, /*reference=*/false).has_value()) {
+      return Value::error(ErrorCode::Ref);
+    }
+    const IndexTile tile =
+        index_tile_for(source_rows, source_cols, source.span_rows(), source.span_cols(), row.index, col_explicit);
+    return promote_array_result_cell(picked_group_lane(index_tile_cell(
+        [&source](std::uint32_t row_at, std::uint32_t col_at) { return source.at(row_at, col_at); }, source_rows,
+        source.span_rows(), source.span_cols(), row.index, col.index, col_explicit, tile, r, c)));
   });
 }
 

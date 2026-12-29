@@ -580,23 +580,17 @@ Value eval_match_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     const lookup_selector::SelectorView types = lookup_selector::make_selector_view(mt_val);
     const std::uint32_t out_rows = std::max(queries.rows, types.rows);
     const std::uint32_t out_cols = std::max(queries.cols, types.cols);
-    return build_derived_array_value(out_rows, out_cols, arena, [&](Value* out) {
-      for (std::uint32_t r = 0; r < out_rows; ++r) {
-        for (std::uint32_t c = 0; c < out_cols; ++c) {
-          Value& slot = out[static_cast<std::size_t>(r) * out_cols + c];
-          const Value* query = broadcast_cell(queries, r, c);
-          const Value* type = broadcast_cell(types, r, c);
-          if (query == nullptr || type == nullptr) {
-            slot = Value::error(ErrorCode::NA);
-            continue;
-          }
-          int lane_type = 1;
-          const std::optional<Value> bad = query->is_error()  ? *query
-                                           : type->is_error() ? *type
-                                                              : read_match_type(*type, &lane_type);
-          slot = bad ? *bad : match_lookup_one(cells, *query, lane_type, ctx.excel_profile(), declared);
-        }
+    return array_by_cell(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) -> Value {
+      const Value* query = broadcast_cell(queries, r, c);
+      const Value* type = broadcast_cell(types, r, c);
+      if (query == nullptr || type == nullptr) {
+        return Value::error(ErrorCode::NA);
       }
+      int lane_type = 1;
+      const std::optional<Value> bad = query->is_error()  ? *query
+                                       : type->is_error() ? *type
+                                                          : read_match_type(*type, &lane_type);
+      return bad ? *bad : match_lookup_one(cells, *query, lane_type, ctx.excel_profile(), declared);
     });
   }
   if (array_lookup) {

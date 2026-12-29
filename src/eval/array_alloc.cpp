@@ -57,6 +57,21 @@ Value build_array_cells(std::uint32_t rows, std::uint32_t cols, Arena& arena, vo
   return Value::array(out);
 }
 
+Value build_array_by_cell(std::uint32_t rows, std::uint32_t cols, Arena& arena,
+                          Value (*at)(std::uint32_t row, std::uint32_t col, const void* ctx), const void* ctx,
+                          std::uint64_t max_cells) {
+  return build_array_value(
+      rows, cols, arena,
+      [&](Value* cells) {
+        for (std::uint32_t r = 0; r < rows; ++r) {
+          for (std::uint32_t c = 0; c < cols; ++c) {
+            *cells++ = at(r, c, ctx);
+          }
+        }
+      },
+      max_cells);
+}
+
 ArrayValue* array_from_values(std::uint32_t rows, std::uint32_t cols, const Value* values, std::size_t count,
                               Arena& arena) {
   Value* buffer = nullptr;

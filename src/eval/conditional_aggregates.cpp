@@ -332,19 +332,14 @@ Value lift_criteria(const std::vector<Value>& criteria, Arena& arena, CriteriaAg
   for (std::size_t k = 0; k < criteria.size(); ++k) {
     views.push_back(as_array_view(criteria[k], &scalar_slots[k]));
   }
-  return build_derived_array_value(rows, cols, arena, [&](Value* cells) {
-    for (std::uint32_t r = 0; r < rows; ++r) {
-      for (std::uint32_t c = 0; c < cols; ++c) {
-        Value& slot = cells[static_cast<std::size_t>(r) * cols + c];
-        ParsedCriteria parsed;
-        for (const ArrayView& view : views) {
-          const Value* element = broadcast_cell(view, r, c);
-          parsed.push_back(std::make_unique<ParsedCriterion>(
-              parse_criterion(element != nullptr ? *element : Value::error(ErrorCode::NA))));
-        }
-        slot = aggregate(parsed, context);
-      }
+  return array_by_cell(rows, cols, arena, [&](std::uint32_t r, std::uint32_t c) -> Value {
+    ParsedCriteria parsed;
+    for (const ArrayView& view : views) {
+      const Value* element = broadcast_cell(view, r, c);
+      parsed.push_back(std::make_unique<ParsedCriterion>(
+          parse_criterion(element != nullptr ? *element : Value::error(ErrorCode::NA))));
     }
+    return aggregate(parsed, context);
   });
 }
 
@@ -729,14 +724,13 @@ Value value_array_refusal(std::uint32_t rows, std::uint32_t cols, std::uint32_t 
                           Arena& arena) {
   const std::uint32_t out_rows = std::max(rows, lift_rows);
   const std::uint32_t out_cols = std::max(cols, lift_cols);
-  return build_array_value(out_rows, out_cols, arena, [&](Value* cells) {
-    for (std::uint32_t r = 0; r < out_rows; ++r) {
-      for (std::uint32_t c = 0; c < out_cols; ++c) {
+  return array_by_cell(
+      out_rows, out_cols, arena,
+      [&](std::uint32_t r, std::uint32_t c) {
         const bool reached = (rows == 1U || r < rows) && (cols == 1U || c < cols);
-        cells[static_cast<std::size_t>(r) * out_cols + c] = Value::error(reached ? ErrorCode::Value : ErrorCode::NA);
-      }
-    }
-  });
+        return Value::error(reached ? ErrorCode::Value : ErrorCode::NA);
+      },
+      kMaxDynamicArrayCells);
 }
 
 // ---------------------------------------------------------------------------

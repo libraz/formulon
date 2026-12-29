@@ -71,37 +71,22 @@ Value eval_choose_array_index_lazy(const parser::AstNode& call, const Value& ind
     out_cols = std::max(out_cols, branch_views[i].cols);
   }
 
-  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* output_cells) {
-    for (std::uint32_t r = 0; r < out_rows; ++r) {
-      for (std::uint32_t c = 0; c < out_cols; ++c) {
-        const std::size_t output_index = static_cast<std::size_t>(r) * out_cols + c;
-        const Value* index_cell = broadcast_cell(index_selector, r, c);
-        if (index_cell == nullptr) {
-          output_cells[output_index] = Value::error(ErrorCode::NA);
-          continue;
-        }
-        const DecodedIndex decoded = decode_index_cell(*index_cell, IndexSnap::kNone);
-        if (decoded.state == IndexAxisState::kError) {
-          // Past the branches by any distance is #VALUE!, not INDEX's bounds #REF!.
-          output_cells[output_index] =
-              decoded.fault == IndexFault::kBeyond ? Value::error(ErrorCode::Value) : decoded.error;
-          continue;
-        }
-        if (decoded.index < 1U || decoded.index > branch_count) {
-          output_cells[output_index] = Value::error(ErrorCode::Value);
-          continue;
-        }
-
-        const SelectorView& branch = branch_views[decoded.index - 1U];
-        bool branch_missing = false;
-        const Value selected = selector_at(branch, r, c, &branch_missing);
-        if (branch_missing) {
-          output_cells[output_index] = Value::error(ErrorCode::NA);
-        } else {
-          output_cells[output_index] = to_limited_picked_element(selected);
-        }
-      }
+  return array_by_cell(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) -> Value {
+    const Value* index_cell = broadcast_cell(index_selector, r, c);
+    if (index_cell == nullptr) {
+      return Value::error(ErrorCode::NA);
     }
+    const DecodedIndex decoded = decode_index_cell(*index_cell, IndexSnap::kNone);
+    if (decoded.state == IndexAxisState::kError) {
+      // Past the branches by any distance is #VALUE!, not INDEX's bounds #REF!.
+      return decoded.fault == IndexFault::kBeyond ? Value::error(ErrorCode::Value) : decoded.error;
+    }
+    if (decoded.index < 1U || decoded.index > branch_count) {
+      return Value::error(ErrorCode::Value);
+    }
+    bool branch_missing = false;
+    const Value selected = selector_at(branch_views[decoded.index - 1U], r, c, &branch_missing);
+    return branch_missing ? Value::error(ErrorCode::NA) : to_limited_picked_element(selected);
   });
 }
 
