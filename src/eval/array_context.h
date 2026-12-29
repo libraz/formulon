@@ -56,6 +56,10 @@ enum class ArrayArgForm : std::uint8_t {
 Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, ArrayArgForm* form = nullptr);
 
+/// `eval_node_as_array` for a list of delimiters: an empty whole column or row is one line of blank cells.
+Value eval_delimiters_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                               const EvalContext& ctx);
+
 /// The error a one-cell array holds, or nullptr. A function that checks its
 /// data argument first reports this error ahead of its other arguments; an
 /// error among several cells is data and does not.

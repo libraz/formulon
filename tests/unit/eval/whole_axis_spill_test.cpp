@@ -856,6 +856,17 @@ TEST(WholeAxisArgumentShape, IndexPicksPastTheFilledCellsOfAReturnedColumn) {
   EXPECT_EQ(outside.as_error(), ErrorCode::Ref);
 }
 
+TEST(WholeAxisArgumentShape, AnEmptyColumnReadsAsBlankCells) {
+  Workbook wb = UnevenColumns();
+  Arena arena;
+  const auto read = [&](const char* src) {
+    return evaluate_formula_text_array(wb, wb.sheet(0), 0U, 25U, src, arena, default_registry());
+  };
+  EXPECT_EQ(read("=TEXTJOIN(H:H,TRUE,\"a\",\"b\")"), Value::text("ab"));
+  EXPECT_EQ(read("=TEXTSPLIT(\"a-b\",H:H)"), Value::error(ErrorCode::Value));
+  EXPECT_EQ(read("=TEXTSPLIT(\"a-b\",H1)"), Value::error(ErrorCode::Value));
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

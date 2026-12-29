@@ -64,8 +64,9 @@ using detail::make_array_value;
 
 // Who reads `node` in array context: a function's array parameter takes an
 // INDEX-selected group array whole; an operator's operand takes its top-left
-// value, as the walker's operators do.
-enum class ArrayReader : std::uint8_t { kParameter, kOperand };
+// value, as the walker's operators do; a delimiter list reads an empty whole
+// column or row as blank cells.
+enum class ArrayReader : std::uint8_t { kParameter, kOperand, kDelimiters };
 
 // `*form` (when non-null) reports what `node` gave before it was read as an array.
 Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
@@ -95,6 +96,11 @@ Value binop_as_array(const parser::AstNode& node, Arena& arena, const FunctionRe
 Value eval_node_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, ArrayArgForm* form) {
   return eval_as_array(node, arena, registry, ctx, ArrayReader::kParameter, form);
+}
+
+Value eval_delimiters_as_array(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                               const EvalContext& ctx) {
+  return eval_as_array(node, arena, registry, ctx, ArrayReader::kDelimiters);
 }
 
 namespace {
@@ -144,6 +150,16 @@ Value eval_as_array(const parser::AstNode& node, Arena& arena, const FunctionReg
     if (form != nullptr) {
       *form = k == parser::NodeKind::ArrayLiteral || rr.value_array || rr.grid ? ArrayArgForm::kArray
                                                                                : ArrayArgForm::kReference;
+    }
+    if (rr.cells.empty() && reader == ArrayReader::kDelimiters) {
+      // An empty whole column or row was walked to no cell: one blank line stands for its declared size.
+      std::uint32_t rows = rr.declared_rows;
+      std::uint32_t cols = rr.declared_cols;
+      (void)static_reference_shape(target, ctx, &rows, &cols);
+      rr.rows = rows == Sheet::kMaxRows ? 1U : rows;
+      rr.cols = cols == Sheet::kMaxCols ? 1U : cols;
+      rr.cells.assign(static_cast<std::size_t>(rr.rows) * rr.cols,
+                      Value::blank(BlankGridProjection::kReferenceGridZero));
     }
     return array_value_or_num_error(make_array_value(arena, rr.rows, rr.cols, rr.cells));
   }

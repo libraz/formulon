@@ -35,7 +35,7 @@ namespace {
 std::vector<std::string> extract_delimiters(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                                             const EvalContext& ctx, Value* out_err, bool* has_empty) {
   std::vector<std::string> result;
-  const Value v = eval_node_as_array(node, arena, registry, ctx);
+  const Value v = eval_delimiters_as_array(node, arena, registry, ctx);
   if (v.is_error()) {
     *out_err = v;
     return result;

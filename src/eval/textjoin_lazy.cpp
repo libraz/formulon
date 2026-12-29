@@ -232,7 +232,7 @@ Value eval_textjoin_lazy(const parser::AstNode& call, Arena& arena, const Functi
   const bool delim_from_cells = static_reference_shape(call.as_call_arg(0), ctx, &delim_ref_rows, &delim_ref_cols);
   Value delim_cell_error = Value::blank();
   std::vector<std::string> delimiters;
-  const Value delim_v = eval_node_as_array(call.as_call_arg(0), arena, registry, ctx);
+  const Value delim_v = eval_delimiters_as_array(call.as_call_arg(0), arena, registry, ctx);
   if (delim_v.is_error()) {
     if (!delim_from_cells) {
       return delim_v;
