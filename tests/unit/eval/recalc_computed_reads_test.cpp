@@ -59,5 +59,12 @@ TEST(RecalcComputedReads, ABoxFromBranchesOnDifferentSheets) {
   ExpectFollows("=SUM(LAMBDA(x,IF(D1>0,x,Sheet2!B1))(B1):B3)", own, 6.0, {0, 1, 1, 20}, 24.0);
 }
 
+TEST(RecalcComputedReads, ABoxOverAFoldSeedOrARecursiveCallsReference) {
+  const std::initializer_list<Write> cells = {{0, 0, 0, 1}, {0, 1, 0, 2}, {0, 2, 0, 3}};
+  ExpectFollows("=REDUCE(A1,A3:A3,LAMBDA(x,y,SUM(x:y)))", cells, 6.0, {0, 1, 0, 20}, 24.0);
+  ExpectFollows("=SUM(SCAN(A1,A3:A3,LAMBDA(x,y,SUM(x:y))))", cells, 6.0, {0, 1, 0, 20}, 24.0);
+  ExpectFollows("=LET(f,LAMBDA(g,x,n,IF(n=0,SUM(x:A3),g(g,A1,n-1))),f(f,A3,1))", cells, 6.0, {0, 1, 0, 20}, 24.0);
+}
+
 }  // namespace
 }  // namespace formulon

@@ -499,6 +499,11 @@ void invoke_argument_lambdas(const DeferredArgs* args, WalkState& state);
 
 void walk_invoked_lambda_body(const parser::AstNode& lambda, WalkState& state, const DeferredArgs* args) {
   if (lambda_is_active(&lambda, state)) {
+    // The open walk took each parameter's box from the first call; a reference passed here can give another.
+    if (args != nullptr && std::any_of(args->begin(), args->end(),
+                                       [](const BoundArg& arg) { return arg.footprint.has_value() || arg.dynamic; })) {
+      state.out->has_dynamic_reference = true;
+    }
     // The recursion's own arguments can be lambdas the open walk never binds.
     invoke_argument_lambdas(args, state);
     walk_deferred_args(args, 0U, state);
@@ -1701,8 +1706,9 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
   } else if (helper) {
     for (std::uint32_t param = 0; param + 1U < arity; ++param) {
       const int source = callback_source_arg(helper_kind, arity, param);
-      const BoundArg bound =
-          source >= 0 ? bind_arg(node.as_call_arg(static_cast<std::uint32_t>(source)), state) : BoundArg{};
+      BoundArg bound = source >= 0 ? bind_arg(node.as_call_arg(static_cast<std::uint32_t>(source)), state) : BoundArg{};
+      // The accumulator is the seed reference at the first step and what the callback returned after it.
+      bound.dynamic = bound.dynamic || (helper_kind == CallbackHelper::Fold && param == 0U);
       callback_args.push_back(bound);
       if (bound.deferred != nullptr) {
         deferred[static_cast<std::uint32_t>(source)].deferred = bound.deferred;
