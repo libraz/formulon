@@ -522,67 +522,6 @@ Value eval_count_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   return Value::number(total);
 }
 
-// IFS from the first array condition onward. `first` is the argument index
-// of that condition and `first_cond` its already-evaluated value; every
-// earlier condition was a scalar that tested false, so none of them can win
-// in any cell and none needs revisiting.
-//
-// From here there is no short-circuit: different cells take different
-// branches, so every remaining condition and value is evaluated exactly once
-// and broadcast. Each output cell walks the pairs in source order and takes
-// the first condition that carries a true value, falling through to `#N/A` —
-// the scalar rule applied cellwise, including its treatment of blank and
-// empty-text conditions as false rather than as errors.
-Value eval_ifs_array_cond(const parser::AstNode& call, std::uint32_t first, const Value& first_cond, Arena& arena,
-                          const FunctionRegistry& registry, const EvalContext& ctx) {
-  const std::uint32_t arity = call.as_call_arity();
-  const std::size_t arm_count = static_cast<std::size_t>(arity - first);
-  std::vector<Value> arm_values;
-  arm_values.reserve(arm_count);
-  arm_values.push_back(first_cond);
-  for (std::uint32_t i = first + 1U; i < arity; ++i) {
-    const parser::AstNode& arm = call.as_call_arg(i);
-    const bool is_value = i % 2U == 1U;
-    arm_values.push_back(is_value ? eval_selected_arm(arm, arena, registry, ctx)
-                                  : eval_node(arm, arena, registry, ctx));
-  }
-  std::uint32_t out_rows = 1U;
-  std::uint32_t out_cols = 1U;
-  std::vector<Value> arm_slots;
-  const std::vector<ArrayView> arms = view_arms(arm_values, &arm_slots, &out_rows, &out_cols);
-
-  return array_by_cell(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) -> Value {
-    for (std::size_t arm = 0; arm + 1U < arm_count; arm += 2U) {
-      const Value* cond_cell = broadcast_cell(arms[arm], r, c);
-      if (cond_cell == nullptr) {
-        return Value::error(ErrorCode::NA);
-      }
-      if (cond_cell->is_error()) {
-        return *cond_cell;
-      }
-      bool truth = false;
-      ErrorCode err = ErrorCode::Value;
-      const LogicalCoerce lc = logical_coerce_for_host(*cond_cell, ctx, &truth, &err);
-      if (lc == LogicalCoerce::Error) {
-        return Value::error(err);
-      }
-      if (lc == LogicalCoerce::HasValue && truth) {
-        return picked_or_na(broadcast_cell(arms[arm + 1U], r, c));
-      }
-    }
-    // A trailing unpaired condition has no value to return, so it cannot
-    // win the cell — but an error inside it still reaches that cell,
-    // matching the scalar path's evaluate-for-error-propagation rule.
-    if ((arm_count % 2U) == 1U) {
-      const Value* trailing = broadcast_cell(arms[arm_count - 1U], r, c);
-      if (trailing != nullptr && trailing->is_error()) {
-        return *trailing;
-      }
-    }
-    return Value::error(ErrorCode::NA);
-  });
-}
-
 namespace {
 
 // IFS(cond1, val1, ...) - Excel's multi-branch short-circuit: the first
@@ -653,20 +592,6 @@ SelectedBranch select_ifs_branch(const parser::AstNode& call, Arena& arena, cons
 
 }  // namespace
 
-Value eval_ifs_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
-                    const EvalContext& ctx) {
-  const SelectedBranch picked = select_ifs_branch(call, arena, registry, ctx);
-  switch (picked.kind) {
-    case SelectedBranch::Kind::kArgument:
-      return eval_value_arm_ref(call.as_call_arg(picked.arg), arena, registry, ctx);
-    case SelectedBranch::Kind::kArraySubject:
-      return eval_ifs_array_cond(call, picked.arg, picked.value, arena, registry, ctx);
-    case SelectedBranch::Kind::kResult:
-      break;
-  }
-  return picked.value;
-}
-
 // Equality test for SWITCH. This is type-strict and deliberately NOT the
 // `=` operator: text comparison is ASCII case-insensitive, cross-type pairs
 // never match, and there is no numeric<->text coercion (SWITCH(23, "23")
@@ -702,35 +627,35 @@ bool switch_equal(const Value& lhs, const Value& rhs) {
   }
 }
 
-// SWITCH from argument `first` onward, once the subject or the case there is
-// an Array. `first_case`, when given, is that case already evaluated; every
-// earlier case was a scalar that missed. Like the array-condition `IF`, there
-// is NO short-circuit: a different arm wins per cell, so every remaining case,
-// value and default subtree is evaluated exactly once and then
-// broadcast against the subject with the binary operators' rules. Each
-// output cell walks the (case, value) pairs in source order and takes the
-// first `switch_equal` hit, falling back to the trailing default and then
-// to `#N/A`, which is the scalar path's rule applied cellwise. A subject or
-// case cell holding an error lands in that output cell only; a position an
-// operand cannot supply is `#N/A`, exactly as `broadcast_binop` fills it.
-Value eval_switch_array(const parser::AstNode& call, const Value& subject, std::uint32_t first, const Value* first_case,
+namespace {
+
+// IFS (no `subject`) and SWITCH from argument `first` onward, once a condition,
+// a case or the subject is an Array. `first_arm`, when given, is argument
+// `first` already evaluated; every earlier arm was a scalar that missed.
+//
+// There is no short-circuit: a different arm wins per cell, so every remaining
+// argument is evaluated exactly once and broadcast. Each output cell applies
+// the scalar rule: the first true condition or `switch_equal` case wins, then
+// the trailing SWITCH default, then `#N/A`. An error lands in its own cell
+// only, and a position an operand cannot supply is `#N/A`.
+Value eval_arms_by_cell(const parser::AstNode& call, const Value* subject, std::uint32_t first, const Value* first_arm,
                         Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
   const std::uint32_t arity = call.as_call_arity();
   const std::size_t arm_count = static_cast<std::size_t>(arity) - first;
   std::vector<Value> arm_values;
   arm_values.reserve(arm_count);
   for (std::uint32_t i = first; i < arity; ++i) {
-    if (i == first && first_case != nullptr) {
-      arm_values.push_back(*first_case);
+    if (i == first && first_arm != nullptr) {
+      arm_values.push_back(*first_arm);
       continue;
     }
     const parser::AstNode& arm = call.as_call_arg(i);
-    const bool is_value = i % 2U == 0U || i + 1U == arity;
+    const bool is_value = subject != nullptr ? i % 2U == 0U || i + 1U == arity : i % 2U == 1U;
     arm_values.push_back(is_value ? eval_selected_arm(arm, arena, registry, ctx)
                                   : eval_node(arm, arena, registry, ctx));
   }
   Value subject_slot = Value::blank();
-  const ArrayView sv = as_array_view(subject, &subject_slot);
+  const ArrayView sv = as_array_view(subject != nullptr ? *subject : Value::blank(), &subject_slot);
   std::uint32_t out_rows = sv.rows;
   std::uint32_t out_cols = sv.cols;
   std::vector<Value> arm_slots;
@@ -746,20 +671,53 @@ Value eval_switch_array(const parser::AstNode& call, const Value& subject, std::
     }
     std::size_t arm = 0;
     for (; arm + 1U < arm_count; arm += 2U) {
-      const Value* case_cell = broadcast_cell(arms[arm], r, c);
-      if (case_cell == nullptr) {
+      const Value* test = broadcast_cell(arms[arm], r, c);
+      if (test == nullptr) {
         return Value::error(ErrorCode::NA);
       }
-      if (case_cell->is_error()) {
-        return *case_cell;
+      if (test->is_error()) {
+        return *test;
       }
-      if (switch_equal(*subject_cell, *case_cell)) {
+      bool taken = false;
+      if (subject != nullptr) {
+        taken = switch_equal(*subject_cell, *test);
+      } else {
+        bool truth = false;
+        ErrorCode err = ErrorCode::Value;
+        const LogicalCoerce lc = logical_coerce_for_host(*test, ctx, &truth, &err);
+        if (lc == LogicalCoerce::Error) {
+          return Value::error(err);
+        }
+        taken = lc == LogicalCoerce::HasValue && truth;
+      }
+      if (taken) {
         return picked_or_na(broadcast_cell(arms[arm + 1U], r, c));
       }
     }
-    // An odd number of arms leaves a trailing default.
-    return arm < arm_count ? picked_or_na(broadcast_cell(arms[arm], r, c)) : Value::error(ErrorCode::NA);
+    if (arm == arm_count) {
+      return Value::error(ErrorCode::NA);
+    }
+    // The odd argument is SWITCH's default; an unpaired IFS condition only passes its error on.
+    const Value* last = broadcast_cell(arms[arm], r, c);
+    return subject != nullptr || (last != nullptr && last->is_error()) ? picked_or_na(last)
+                                                                       : Value::error(ErrorCode::NA);
   });
+}
+
+}  // namespace
+
+Value eval_ifs_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
+                    const EvalContext& ctx) {
+  const SelectedBranch picked = select_ifs_branch(call, arena, registry, ctx);
+  switch (picked.kind) {
+    case SelectedBranch::Kind::kArgument:
+      return eval_value_arm_ref(call.as_call_arg(picked.arg), arena, registry, ctx);
+    case SelectedBranch::Kind::kArraySubject:
+      return eval_arms_by_cell(call, nullptr, picked.arg, &picked.value, arena, registry, ctx);
+    case SelectedBranch::Kind::kResult:
+      break;
+  }
+  return picked.value;
 }
 
 namespace {
@@ -814,7 +772,7 @@ SelectedBranch select_switch_branch(const parser::AstNode& call, Arena& arena, c
 // trailing argument (odd arity after expr) is the default. No match and
 // no default -> #N/A. Errors in `expr` or in any evaluated case expression
 // propagate. An Array `expr` or an Array case instead spills element-wise via
-// `eval_switch_array` above, which cannot short-circuit.
+// `eval_arms_by_cell` above, which cannot short-circuit.
 Value eval_switch_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                        const EvalContext& ctx) {
   std::optional<Value> array_case;
@@ -823,7 +781,7 @@ Value eval_switch_lazy(const parser::AstNode& call, Arena& arena, const Function
     case SelectedBranch::Kind::kArgument:
       return eval_value_arm_ref(call.as_call_arg(picked.arg), arena, registry, ctx);
     case SelectedBranch::Kind::kArraySubject:
-      return eval_switch_array(call, picked.value, picked.arg, array_case ? &*array_case : nullptr, arena, registry,
+      return eval_arms_by_cell(call, &picked.value, picked.arg, array_case ? &*array_case : nullptr, arena, registry,
                                ctx);
     case SelectedBranch::Kind::kResult:
       break;
