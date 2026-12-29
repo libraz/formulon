@@ -54,7 +54,7 @@ try {
 }
 ```
 
-`getValue` and `getValues` return plain JavaScript values: a number, string, boolean, `null` for a blank cell, and an `ExcelError` for an Excel error. `getTypedValue` / `getTypedValues` return the tagged `Value` instead. A string that starts with `=` passed to `setValue` or `setValues` is entered as a formula; enter untrusted text with `ws.setText('A1', text)`, which always stores text.
+`getValue` and `getValues` return plain JavaScript values: a number, string, boolean, `null` for a blank cell, and an `ExcelError` for an Excel error. `getTypedValue` / `getTypedValues` return the tagged `Value` instead. A string that starts with `=` passed to `setValue` or `setValues` is entered as a formula, unless the cell is formatted as text (`@`); enter untrusted text with `ws.setText('A1', text)`, which always stores text.
 
 A format is set with `updateCellFormat`; only the keys you give change, and a colour is `'#RRGGBB'`:
 
@@ -80,7 +80,7 @@ try {
 }
 ```
 
-Cell methods take `(row, col)` or an A1 string, and rectangle arguments take `'A1:B2'`. In the default automatic calculation mode a read calculates pending cells first, and in a workbook that holds a circular reference an edit calculates before it returns; in manual mode it returns the value as of the last `recalc()`, and `wb.hasDirtyCells()` reports edits still waiting for one.
+Cell methods take `(row, col)` or an A1 string, and rectangle arguments take `'A1:B2'`. In the default automatic calculation mode a read calculates pending cells first, and in a workbook that holds a circular reference an edit calculates before it returns; in manual mode it returns the value as of the last `recalc()`, or as of its entry for a formula entered since, and `wb.hasDirtyCells()` reports edits still waiting for one.
 
 On Node 24+, `using wb = formulon.Workbook.createDefault()` releases the workbook at the end of the scope instead.
 
