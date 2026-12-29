@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -323,6 +324,36 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
   return result;
 }
 
+// One table of the workbook and whether it is still to be computed.
+struct OwedTable {
+  std::size_t sheet_index = 0;
+  DataTable table;
+  bool owed = false;
+};
+
+// Whether `cells` holds a header or formula cell of `entry`'s table.
+bool reads_any(const OwedTable& entry, const std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash>& cells) {
+  const MergeRange& ref = entry.table.ref;
+  const auto sheet_id = static_cast<std::uint16_t>(entry.sheet_index);
+  const auto held = [&](std::uint32_t row, std::uint32_t col) {
+    return cells.count(eval::CellNodeId{sheet_id, row, col}) != 0U;
+  };
+  if (entry.table.two_dimensional && held(ref.first_row - 1U, ref.first_col - 1U)) {
+    return true;
+  }
+  for (std::uint32_t col = ref.first_col; col <= ref.last_col; ++col) {
+    if (held(ref.first_row - 1U, col)) {
+      return true;
+    }
+  }
+  for (std::uint32_t row = ref.first_row; row <= ref.last_row; ++row) {
+    if (held(row, ref.first_col - 1U)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 Expected<void, Error> Workbook::check_add_data_table(std::size_t sheet_index, const MergeRange& ref,
@@ -418,40 +449,71 @@ Expected<void, Error> Workbook::remove_data_table(std::size_t sheet_index, std::
 
 Expected<void, Error> Workbook::compute_data_tables(const eval::FunctionRegistry& registry) {
   data_tables_pending_ = false;
+  // Copied: computing a table rewrites cells, never the table list.
+  std::vector<OwedTable> tables;
+  for (std::size_t sheet_index = 0; sheet_index < sheets_.size(); ++sheet_index) {
+    for (const DataTable& table : sheets_[sheet_index].data_tables()) {
+      tables.push_back(OwedTable{sheet_index, table, true});
+    }
+  }
+  const auto settle = [&]() -> Expected<void, Error> {
+    auto settled = engine_->recalc(*this, registry, CyclePass::kSkip);
+    if (!settled) {
+      return std::move(settled.error());
+    }
+    return Expected<void, Error>::Ok();
+  };
   bool wrote = false;
   ResourceBudget passes(kMaxDataTableRecalcPasses, "data_table_passes");
   // A table computation is transient: cycle cells end at their pre-computation values.
   eval::RecalcEngine::LendCyclePriors priors(*engine_, *this);
-  for (std::size_t sheet_index = 0; sheet_index < sheets_.size(); ++sheet_index) {
-    // Copied: computing a table rewrites cells, never the table list.
-    const std::vector<DataTable> tables = sheets_[sheet_index].data_tables();
-    for (const DataTable& table : tables) {
-      ASSIGN_OR_RETURN(TableResult result, compute_table(*this, sheet_index, table, registry, passes, priors));
+  // A table computed before one it reads is owed again; as many rounds as tables settle any chain and bound a loop.
+  bool owed = true;
+  for (std::size_t round = 0; owed && round < tables.size(); ++round) {
+    owed = false;
+    for (OwedTable& entry : tables) {
+      if (!entry.owed) {
+        continue;
+      }
+      entry.owed = false;
+      ASSIGN_OR_RETURN(TableResult result,
+                       compute_table(*this, entry.sheet_index, entry.table, registry, passes, priors));
       if (!result.computed) {
         continue;
       }
+      wrote = true;
+      if (tables.size() > 1U) {
+        // Leaves the results as the only changed cells.
+        RETURN_IF_ERROR(settle());
+      }
+      bool moved = false;
       for (std::size_t k = 0; k < result.cells.size(); ++k) {
-        const std::uint32_t row = table.ref.first_row + static_cast<std::uint32_t>(k / result.cols);
-        const std::uint32_t col = table.ref.first_col + static_cast<std::uint32_t>(k % result.cols);
+        const std::uint32_t row = entry.table.ref.first_row + static_cast<std::uint32_t>(k / result.cols);
+        const std::uint32_t col = entry.table.ref.first_col + static_cast<std::uint32_t>(k % result.cols);
         const OwnedValue& v = result.cells[k];
+        const Value next = v.is_text ? Value::text(v.text) : v.value;
+        const Cell* cell = sheets_[entry.sheet_index].cell_at(row, col);
+        moved = moved || cell == nullptr || !(cell->cached_value == next);
         if (v.is_text) {
-          put_cell_text(sheet_index, row, col, v.text);
+          put_cell_text(entry.sheet_index, row, col, v.text);
         } else {
-          put_cell_value(sheet_index, row, col, v.value);
+          put_cell_value(entry.sheet_index, row, col, v.value);
         }
       }
-      wrote = true;
+      if (!moved || tables.size() == 1U) {
+        continue;
+      }
+      const std::unordered_set<eval::CellNodeId, eval::CellNodeIdHash> changed = engine_->changed_closure();
+      for (OwedTable& other : tables) {
+        if (&other != &entry && !other.owed && reads_any(other, changed)) {
+          other.owed = true;
+          owed = true;
+        }
+      }
     }
   }
-  if (!wrote) {
-    return Expected<void, Error>::Ok();
-  }
   // One pass for the inputs' restored dependents and the cells reading results.
-  auto settled = engine_->recalc(*this, registry, CyclePass::kSkip);
-  if (!settled) {
-    return std::move(settled.error());
-  }
-  return Expected<void, Error>::Ok();
+  return wrote ? settle() : Expected<void, Error>::Ok();
 }
 
 Expected<void, Error> Workbook::recalc_data_tables(const eval::FunctionRegistry& registry) {

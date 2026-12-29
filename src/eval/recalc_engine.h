@@ -588,6 +588,10 @@ class RecalcEngine {
   /// nodes are walked through but not reported. Reads state only.
   std::unordered_set<CellNodeId, CellNodeIdHash> stale_cells() const;
 
+  /// The changed cells and every cell that reads one, directly or through
+  /// other cells. Reads state only.
+  std::unordered_set<CellNodeId, CellNodeIdHash> changed_closure() const;
+
   /// The cells Excel stores as recalculated on open even in a fully
   /// calculated workbook: every volatile cell, every formula whose last
   /// evaluation read one or such a formula, and every stale cell that reads

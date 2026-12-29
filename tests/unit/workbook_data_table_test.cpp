@@ -394,5 +394,39 @@ TEST(WorkbookDataTable, TheCalculationAfterAnAbortedOneComputesTheTable) {
   EXPECT_EQ(NumberAt(wb, 1U, 4U), 60.0);
 }
 
+// A table whose formula reads the results of a table added after it is computed again once they are known.
+TEST(WorkbookDataTable, ATableReadsTheResultsOfALaterTable) {
+  Workbook wb = OneSheet();
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 1U, Value::number(1.0)));
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 2U, Value::number(1.0)));
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 3U, Value::number(10.0)));
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 6U, Value::number(5.0)));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 4U, "=B1+H2"));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 7U, "=C1*100"));
+  ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 4U, 1U, 4U}, DataTableInput{}, InputAt(0U, 1U)));
+  ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 7U, 1U, 7U}, DataTableInput{}, InputAt(0U, 2U)));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  EXPECT_EQ(NumberAt(wb, 1U, 7U), 500.0);
+  EXPECT_EQ(NumberAt(wb, 0U, 4U), 501.0);
+  EXPECT_EQ(NumberAt(wb, 1U, 4U), 510.0);
+
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 6U, Value::number(6.0)));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  EXPECT_EQ(NumberAt(wb, 1U, 4U), 610.0);
+}
+
+// Two tables that read each other are computed a bounded number of times.
+TEST(WorkbookDataTable, TablesThatReadEachOtherEndTheCalculation) {
+  Workbook wb = OneSheet();
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 3U, Value::number(1.0)));
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 6U, Value::number(1.0)));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 4U, "=B1+H2"));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 7U, "=C1+E2"));
+  ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 4U, 1U, 4U}, DataTableInput{}, InputAt(0U, 1U)));
+  ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 7U, 1U, 7U}, DataTableInput{}, InputAt(0U, 2U)));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  EXPECT_EQ(NumberAt(wb, 1U, 7U), NumberAt(wb, 1U, 4U) + 1.0);
+}
+
 }  // namespace
 }  // namespace formulon

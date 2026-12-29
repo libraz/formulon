@@ -766,6 +766,12 @@ std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::stale_cells() const
   return stale_cells_locked();
 }
 
+std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::changed_closure() const {
+  assert(!detail::g_in_host_callback);
+  std::lock_guard<std::mutex> guard(mutex_);
+  return dependent_closure_locked(true, false);
+}
+
 std::unordered_set<CellNodeId, CellNodeIdHash> RecalcEngine::stale_cells_locked() const {
   std::unordered_set<CellNodeId, CellNodeIdHash> cells = dependent_closure_locked(true, false);
   if (!dirty_.empty()) {
