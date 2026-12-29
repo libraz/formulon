@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import io
+import re
 import unittest
+import zipfile
 from typing import List
 
 import formulon
@@ -72,6 +75,24 @@ class SetTests(_Base):
         self.ws.set_hyperlink(other)
         self.ws.set_hyperlink(before[1])
         self.assertEqual(self.ws.list_hyperlinks(), before)
+
+    def test_a_loaded_link_without_target_or_location_is_accepted_back(self) -> None:
+        self.ws.set_hyperlink(HyperlinkInput(range="A1", target=None, location="Sheet1!B2"))
+        stripped = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(self.wb.save())) as source, zipfile.ZipFile(stripped, "w") as target:
+            for item in source.infolist():
+                data = source.read(item.filename)
+                if item.filename == "xl/worksheets/sheet1.xml":
+                    data, count = re.subn(rb'(<hyperlink\b[^>]*?) location="[^"]*"', rb"\1", data)
+                    self.assertEqual(count, 1)
+                target.writestr(item, data)
+        with Workbook.load(stripped.getvalue()) as wb:
+            ws = wb.sheet(0)
+            link = ws.get_hyperlink("A1")
+            assert link is not None
+            self.assertEqual((link.target, link.location), (None, None))
+            ws.set_hyperlink(link)
+            self.assertEqual(ws.list_hyperlinks(), [link])
 
     def test_missing_range_and_wrong_types_are_type_errors(self) -> None:
         with self.assertRaisesRegex(TypeError, r"Sheet\.set_hyperlink link\.range is required"):

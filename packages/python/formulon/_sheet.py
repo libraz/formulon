@@ -3053,7 +3053,7 @@ class Sheet(_NoCopy):
         appended. Links on other ranges are kept, overlapping ones included.
 
         ``link.target`` is the external address (URL, file path); ``None``
-        makes a link inside the workbook, which then needs ``link.location``
+        makes a link inside the workbook, to ``link.location``
         (a reference such as ``"Sheet2!A1"`` or a defined name). A
         ``location`` beside a ``target`` is the fragment within it.
 
@@ -3095,7 +3095,7 @@ class Sheet(_NoCopy):
 
         Raises:
           TypeError: when ``link`` is neither a :class:`HyperlinkInput` nor a :class:`Hyperlink`,
-            its ``range`` is ``None``, or its ``target`` and ``location`` are both ``None``.
+            or its ``range`` is ``None``.
           InvalidArgumentError: when ``link.range`` lies outside the grid or names a sheet, or the
             text for the top-left cell exceeds 32,767 characters; nothing changes.
           FormulaSyntaxError: when ``link.range`` is text that is not an A1 reference; nothing changes.
@@ -3126,8 +3126,6 @@ class Sheet(_NoCopy):
     @staticmethod
     def _check_hyperlink(link: Any) -> None:
         _require_record(link, (HyperlinkInput, Hyperlink), "link", "HyperlinkInput or a Hyperlink")
-        if link.target is None and link.location is None:
-            raise TypeError(_argument_message("link", "needs a target or a location"))
 
     def insert_hyperlink_at(self, hyperlink_index: int, link: Union[HyperlinkInput, Hyperlink]) -> None:
         """Insert ``link`` at position ``hyperlink_index`` of :meth:`list_hyperlinks`, replacing nothing.
@@ -3144,7 +3142,7 @@ class Sheet(_NoCopy):
 
         Raises:
           TypeError: when ``link`` is neither a :class:`HyperlinkInput` nor a :class:`Hyperlink`,
-            its ``range`` is ``None``, or its ``target`` and ``location`` are both ``None``.
+            or its ``range`` is ``None``.
           InvalidArgumentError: when ``link.range`` lies outside the grid or names a sheet.
           FormulaSyntaxError: when ``link.range`` is text that is not an A1 reference.
           IndexOutOfRangeError: when ``hyperlink_index`` is above the number of hyperlinks; nothing changes.

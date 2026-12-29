@@ -38,7 +38,7 @@ class HyperlinkInput:
     #: The cells the link covers, a ``CellRect`` or an A1 range (``"B2"`` for one cell). Required: it is the key
     #: :meth:`Sheet.set_hyperlink` replaces on.
     range: Union[CellRect, str]
-    #: The absolute or relative target (URL, email address, file); ``None`` makes an in-workbook link, which needs
+    #: The absolute or relative target (URL, email address, file); ``None`` makes an in-workbook link to
     #: ``location``.
     target: Optional[str]
     #: The in-workbook destination as an A1 reference; omitted or ``None`` for an external target.
