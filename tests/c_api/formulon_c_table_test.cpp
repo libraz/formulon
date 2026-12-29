@@ -1759,6 +1759,28 @@ TEST(FormulonCApiTable, ARefusedAddLeavesTheHeaderCellsUnchanged) {
   EXPECT_EQ(header.u.number, 2024.0);
 }
 
+TEST(FormulonCApiTable, AMultiCellArrayFormulaInTheHeaderRowRefusesTheAdd) {
+  // The header row takes the rule the data rows have: a multi-cell array formula keeps the table off.
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  const fm_cell_rect_t block{0, 0, 0, 1};
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &block, "=1"), 0) << fm_get_last_error_message();
+  std::size_t index = 99;
+  EXPECT_EQ(
+      AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 2, 1}), "Blocked", nullptr, 2, nullptr, 1, 0, &index),
+      kPreconditionFailed);
+  EXPECT_STREQ(fm_get_last_error_message(), "range must not hold a multi-cell array formula");
+  EXPECT_EQ(count_of(fm_sheet_get_table_count, wb.handle, std::size_t{0}), 0U);
+  std::int32_t present = 0;
+  fm_array_formula_info_t info = FM_STRUCT_INIT(fm_array_formula_info_t);
+  ASSERT_EQ(fm_sheet_get_array_formula(wb.handle, 0, 0, 1, &present, &info), 0);
+  ASSERT_EQ(present, 1);
+  EXPECT_EQ(info.rect.first_row, 0U);
+  EXPECT_EQ(info.rect.first_col, 0U);
+  EXPECT_EQ(info.rect.last_row, 0U);
+  EXPECT_EQ(info.rect.last_col, 1U);
+}
+
 TEST(FormulonCApiTable, RuntimeIdFollowsTheTableAcrossListRebuilds) {
   WorkbookGuard wb;
   CreateSalesTable(wb);
