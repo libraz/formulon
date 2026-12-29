@@ -274,6 +274,9 @@ class RecalcEngine {
     /// are. A reader that loaded cached values calls it before marking the
     /// cells its file left uncomputed.
     void clear_dirty() const;
+    /// Records which formulas read cells of the committed spills, for a book opened on its cached values: an edit
+    /// before the first pass reaches them. Marks nothing dirty.
+    void link_loaded_spills(const Workbook& workbook) const;
     /// Drops the entire dependency graph, volatile set, and dirty set.
     /// Used by `Workbook`'s sheet-permutation entry points, which
     /// invalidate every `CellNodeId.sheet_id` at once and must re-register

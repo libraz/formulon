@@ -588,6 +588,7 @@ void Workbook::apply_loaded_recalc_marks(const std::vector<std::vector<CellAddre
   if (calc_mode_ != CalcMode::kManual) {
     mutator.hold_kept_cycles();
   }
+  mutator.link_loaded_spills(*this);
   for (std::size_t sheet_idx = 0; sheet_idx < sheets_.size(); ++sheet_idx) {
     const Sheet& sheet = sheets_[sheet_idx];
     for (const auto& [row, cells] : sheet.rows()) {

@@ -136,6 +136,10 @@ void RecalcEngine::LockedMutator::clear_dirty() const {
   engine_.dirty_.clear();
 }
 
+void RecalcEngine::LockedMutator::link_loaded_spills(const Workbook& workbook) const {
+  (void)engine_.reconcile_spill_dependencies_locked(workbook);
+}
+
 void RecalcEngine::LockedMutator::reset_graph() const {
   engine_.reset_graph_locked();
 }
