@@ -88,7 +88,7 @@ class FiniteNumberTests(unittest.TestCase):
             spec = ShapeInput(preset_geometry="rect", rotation_deg=10**400)
             self.assertEqual(
                 _raised(ValueError, lambda: wb.sheet(0).add_shape(spec)),
-                "Sheet.add_shape spec.rotation_deg is too large",
+                "Sheet.add_shape spec.rotation_deg must be finite",
             )
 
 

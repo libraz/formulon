@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Dict, Mapping, Optional, Sequence, cast
 
 from . import _structs as S
-from ._c import LIB, _argument_message, _require_bool, _require_record, _sint, _uint
+from ._c import LIB, _argument_message, _require_bool, _require_number, _require_record, _sint, _uint
 from ._drawing_records import (
     DrawingAnchor,
     DrawingAnchorInput,
@@ -205,7 +205,7 @@ def _pack_shape_spec(scope: _ArgScope, spec: ShapeInput) -> int:
         "line": _chart_line_fields(spec.line, scope, "spec.line"),
     }
     if spec.rotation_deg is not None:
-        values["rotation_deg"] = _finite(spec.rotation_deg, "spec.rotation_deg")
+        values["rotation_deg"] = _require_number(spec.rotation_deg, "spec.rotation_deg", finite=False)
     if spec.text_box is not None:
         values["text_box"] = _require_bool(spec.text_box, "spec.text_box")
     values["preset_geometry"] = scope.opt_cstr(spec.preset_geometry, path="spec.preset_geometry")
@@ -271,7 +271,7 @@ def _pack_shape_patch(
     }
     if rotation_deg is not None:
         values["rotation_deg_op"] = _PATCH_SET
-        values["rotation_deg"] = _finite(rotation_deg, "rotation_deg")
+        values["rotation_deg"] = _require_number(rotation_deg, "rotation_deg", finite=False)
     if text_box is not None:
         values["text_box_op"] = _PATCH_SET
         values["text_box"] = _require_bool(text_box, "text_box")
@@ -323,7 +323,7 @@ def _pack_picture_patch(scope: _ArgScope, rotation_deg, flip_h, flip_v) -> int:
     values: Dict[str, Any] = {}
     if rotation_deg is not None:
         values["rotation_deg_op"] = _PATCH_SET
-        values["rotation_deg"] = _finite(rotation_deg, "rotation_deg")
+        values["rotation_deg"] = _require_number(rotation_deg, "rotation_deg", finite=False)
     for name, flag in (("flip_h", flip_h), ("flip_v", flip_v)):
         if flag is not None:
             values[name + "_op"] = _PATCH_SET
@@ -345,7 +345,7 @@ def _pack_slicer_spec(scope: _ArgScope, spec: SlicerInput) -> int:
     if spec.cross_filter is not None:
         values["cross_filter"] = _sint(spec.cross_filter, "spec.cross_filter")
     if spec.row_height_pt is not None:
-        values["row_height_pt"] = _finite(spec.row_height_pt, "spec.row_height_pt")
+        values["row_height_pt"] = _require_number(spec.row_height_pt, "spec.row_height_pt", finite=False)
     values["caption"] = scope.opt_cstr(spec.caption, path="spec.caption")
     values["style_name"] = scope.opt_cstr(spec.style_name, path="spec.style_name")
     S.SLICER_SPEC.pack(LIB, ptr, values)
@@ -368,7 +368,7 @@ def _pack_slicer_patch(
     if column_count is not None:
         values["column_count"] = _uint(column_count, "column_count")
     if row_height_pt is not None:
-        values["row_height_pt"] = _finite(row_height_pt, "row_height_pt")
+        values["row_height_pt"] = _require_number(row_height_pt, "row_height_pt", finite=False)
     if sort_order is not None:
         values["sort_order"] = _sint(sort_order, "sort_order")
     if cross_filter is not None:

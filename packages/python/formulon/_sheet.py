@@ -6052,7 +6052,7 @@ class Sheet(_NoCopy):
                 values[key] = _uint(given[key], key)
         for key in ("split_x_twips", "split_y_twips"):
             if key in given:
-                values[key] = _finite(given[key], key)
+                values[key] = _require_number(given[key], key, finite=False)
         for key in ("top_left", "pane_top_left"):
             if key in given:
                 cell = CellAddress(*self._cell_address(given[key], key))

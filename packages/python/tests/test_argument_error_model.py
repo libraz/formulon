@@ -149,6 +149,46 @@ class ErrorContextTests(unittest.TestCase):
                 self.assertEqual(caught.exception.message, "Sheet.update_cell_format font.size_pt must be finite")
                 self.assertEqual(caught.exception.context, f"font.size_pt={spelled}")
 
+    def test_engine_checked_sizes_and_angles_carry_the_engine_constraint(self) -> None:
+        nan = float("nan")
+        constraint = "must be finite and not negative"
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.set_text(0, 0, "Product")
+            ws.add_table(TableInput(range=CellRect(0, 0, 1, 0), name="Sales", columns=["Product"]))
+            anchor = formulon.DrawingAnchorInput(from_row=4, from_col=3, to_row=14, to_col=5)
+            slicer = ws.add_slicer("Sales", 0, formulon.SlicerInput(anchor=anchor))
+            shape = ws.add_shape(ShapeInput(anchor=anchor))
+            cases = (
+                (
+                    f"Sheet.add_slicer spec.row_height_pt {constraint}",
+                    lambda: ws.add_slicer("Sales", 0, formulon.SlicerInput(anchor=anchor, row_height_pt=nan)),
+                ),
+                (f"Slicer.update row_height_pt {constraint}", lambda: slicer.update(row_height_pt=nan)),
+                (f"Sheet.update_view split_x_twips {constraint}", lambda: ws.update_view(split_x_twips=nan)),
+                (f"Sheet.update_view split_y_twips {constraint}", lambda: ws.update_view(split_y_twips=nan)),
+            )
+            for expected, call in cases:
+                with self.subTest(expected=expected), self.assertRaises(InvalidArgumentError) as caught:
+                    call()
+                self.assertEqual(caught.exception.message, expected)
+            picture = ws.add_picture(
+                b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+                b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+            )
+            rotations = (
+                (
+                    r"^Sheet\.add_shape spec\.rotation_deg ",
+                    lambda: ws.add_shape(ShapeInput(anchor=anchor, rotation_deg=nan)),
+                ),
+                (r"^\w+\.update rotation_deg ", lambda: shape.update(rotation_deg=nan)),
+                (r"^\w+\.update rotation_deg ", lambda: picture.update(rotation_deg=nan)),
+            )
+            for prefix, call in rotations:
+                with self.subTest(prefix=prefix), self.assertRaises(InvalidArgumentError) as caught:
+                    call()
+                self.assertRegex(caught.exception.message, prefix)
+
     def test_a_nan_value_is_an_invalid_argument(self) -> None:
         value = formulon.Value(kind=formulon.ValueKind.NUMBER, number=float("nan"))
         with Workbook.create_default() as wb:
