@@ -420,10 +420,20 @@ std::optional<Footprint> pair_footprint(const parser::Reference& lhs, const pars
 // resolved here. Whole-column / whole-row endpoints are captured as compact
 // rectangles without flattening their 1,048,576 potential cells.
 void emit_range_cells(WalkState& state, const parser::Reference& lhs, const parser::Reference& rhs) {
-  // Mismatched qualifiers are an evaluator-level #REF!, and a malformed or
-  // mixed-axis pair is an evaluator error; statically both are omitted.
-  if (const std::optional<Footprint> footprint = pair_footprint(lhs, rhs, state)) {
+  // A malformed or mixed-axis pair is an evaluator error and is omitted.
+  const std::optional<Footprint> footprint = pair_footprint(lhs, rhs, state);
+  if (footprint) {
     emit_rect(state, footprint->sheet_id, footprint->rect);
+  }
+  if (rhs.sheet.empty() || rhs.sheet == lhs.sheet) {
+    return;
+  }
+  // An operand or a whole formula reads the pair on the left end's sheet, whatever sheet the right end names.
+  parser::Reference bare_rhs = rhs;
+  bare_rhs.sheet = {};
+  if (const std::optional<Footprint> left = pair_footprint(lhs, bare_rhs, state);
+      left && (!footprint || left->sheet_id != footprint->sheet_id)) {
+    emit_rect(state, left->sheet_id, left->rect);
   }
 }
 

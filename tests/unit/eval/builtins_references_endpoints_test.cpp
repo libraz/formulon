@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "builtins_references_test_helpers.h"
+#include "eval/recalc_engine.h"
 
 namespace formulon {
 namespace eval {
@@ -307,6 +308,31 @@ TEST(RangeEndpoint, OnlyALeftQualifierReachesTheBareEnd) {
   ExpectNumber(EvalSourceIn("=AREAS(A1:Sheet2!A1)", wb, s2), 1.0, "Sheet2: AREAS(A1:Sheet2!A1)");
   ExpectNumber(EvalSourceIn("=SUM(A1:Sheet1!A1)", wb, s1), 11.0, "Sheet1: SUM(A1:Sheet1!A1)");
   ExpectNumber(EvalSourceIn("=SUM(Sheet2!A1:B1)", wb, s1), 223.0, "Sheet1: SUM(Sheet2!A1:B1)");
+}
+
+// Whatever such a range gives, an edit to a cell it reads reaches it as a full recalculation would.
+TEST(RangeEndpoint, AnEditUnderARangeNamingTwoSheetsReachesItsReader) {
+  const char* const formulas[] = {"=A1:Sheet2!B2",          "=A1:Sheet2!B2+0", "=Sheet1!A1:Sheet2!B2",
+                                  "=Sheet1!A1:Sheet2!B2+0", "=A1:Sheet2!A1",   "=SUM(A1:Sheet2!B2)"};
+  for (const char* formula : formulas) {
+    Workbook wb = NamedEndpointBook();
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 20U, 20U, formula)));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 0U, Value::number(500.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+    const Value incremental = wb.sheet(0).resolve_cell_value(20U, 20U);
+    ASSERT_TRUE(static_cast<bool>(wb.recalc_full(default_registry())));
+    EXPECT_EQ(incremental, wb.sheet(0).resolve_cell_value(20U, 20U)) << formula;
+  }
+}
+
+TEST(RangeEndpoint, ARefusedRangeOverTheFormulaItselfIsNoCycle) {
+  Workbook wb = NamedEndpointBook();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 0U, "=SUM(A1:Sheet2!B5)")));
+  const auto stats = wb.recalc_full(default_registry());
+  ASSERT_TRUE(static_cast<bool>(stats));
+  EXPECT_EQ(stats.value().cycle_cells, 0U);
+  ExpectError(wb.sheet(0).resolve_cell_value(1U, 0U), ErrorCode::Value, "SUM(A1:Sheet2!B5)");
 }
 
 // A union's bare cells lie on the formula's sheet, so a left endpoint qualified with another sheet spans two sheets.
