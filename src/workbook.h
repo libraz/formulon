@@ -2937,10 +2937,14 @@ class Workbook {
     eval::SchedulerStats* stats = nullptr;
     bool calculate_now = false;
   };
-  // Clears the mark of an application Calculate when it ends.
-  struct CalculateNowScope {
-    bool& running;
-    ~CalculateNowScope() { running = false; }
+  // Ends a calculation, failed or not: it is no longer an application Calculate, and no edit waits for it.
+  struct CalculationEndScope {
+    bool& calculate_now;
+    bool& edit_uncalculated;
+    ~CalculationEndScope() {
+      calculate_now = false;
+      edit_uncalculated = false;
+    }
   };
   Expected<void, Error> calculate(const eval::FunctionRegistry& registry, const CalcRequest& request);
   Expected<void, Error> calculate_explicit(const eval::FunctionRegistry& registry, const CalcRequest& request);

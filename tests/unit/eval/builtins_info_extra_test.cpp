@@ -217,6 +217,11 @@ TEST(BuiltinsInfoExtra, OriginUnderCalculateIsTheActiveSheetsView) {
   expect_origins("calculate again", "$A:$D$9", "$A:$D$9");
   calculate_full();
   expect_origins("full calculation", "$A:$D$9", "$A:$G$12");
+  enter(7.5);
+  wb.inject_calc_failures_for_testing(1U);
+  ASSERT_FALSE(static_cast<bool>(wb.recalc(default_registry())));
+  calculate();
+  expect_origins("calculate after the entry's calculation failed", "$A:$D$9", "$A:$D$9");
   wb.set_active_sheet(1U);
   calculate();
   expect_origins("calculate on the second sheet", "$A:$G$12", "$A:$G$12");

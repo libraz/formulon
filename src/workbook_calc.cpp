@@ -248,13 +248,13 @@ Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry
   if (auto batch = edit_batch_error(request.entry)) {
     return *batch;
   }
+  calculate_now_ = request.calculate_now;
+  const CalculationEndScope end{calculate_now_, edit_uncalculated_};
   if (engine_->consume_calc_failure_for_testing()) {
     return make_error(FormulonErrorCode::kGraphScheduleFailed, "Calculation failed before evaluation");
   }
   const eval::RecalcEngine::UncountedDirtyMarks marks(*engine_);
   const LoadCalculationScope loading(load_calculation_, !request.full, LoadCalculation::kNone);
-  calculate_now_ = request.calculate_now;
-  const CalculateNowScope now{calculate_now_};
   settle_pivot_refresh_on_load(registry);
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};
@@ -279,7 +279,6 @@ Expected<void, Error> Workbook::calculate(const eval::FunctionRegistry& registry
     }
   }
   cycle_close_pending_ = false;
-  edit_uncalculated_ = false;
   engine_->discard_closure_candidates();
   return {};
 }
