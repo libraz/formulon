@@ -455,16 +455,16 @@ fm_status_t check_profile_id(const char* profile_id, const std::string& path, fo
   if (formulon::parse_excel_profile_id(profile_id, out)) {
     return 0;
   }
-  return invalid_argument((path + " is not a profile id").c_str(), quoted_context(path, profile_id));
+  return invalid_argument_at(path, " is not a profile id", quoted_context(path, profile_id));
 }
 
 namespace {
 
 fm_status_t outside_grid(const std::string& path, std::uint32_t first_row, std::uint32_t first_col,
                          std::uint32_t last_row, std::uint32_t last_col) {
-  return invalid_argument((path + " is outside the grid").c_str(),
-                          "first_row=" + std::to_string(first_row) + " first_col=" + std::to_string(first_col) +
-                              " last_row=" + std::to_string(last_row) + " last_col=" + std::to_string(last_col));
+  return invalid_argument_at(path, " is outside the grid",
+                             "first_row=" + std::to_string(first_row) + " first_col=" + std::to_string(first_col) +
+                                 " last_row=" + std::to_string(last_row) + " last_col=" + std::to_string(last_col));
 }
 
 }  // namespace
@@ -487,7 +487,7 @@ fm_status_t check_sheet_rect(const fm_cell_rect_t& rect, const std::string& path
 fm_status_t check_rect_list(const fm_cell_rect_t* ranges, std::size_t range_count, const std::string& path) {
   if (range_count == 0U) {
     const std::string list = member_path(path, "ranges");
-    return invalid_argument((list + " needs at least one range").c_str(), list + "=[] count=0");
+    return invalid_argument_at(list, " needs at least one range", list + "=[] count=0");
   }
   if (ranges == nullptr) {
     return set_binding_error(formulon::FormulonErrorCode::kBindingNullPointer,
@@ -622,8 +622,8 @@ fm_status_t check_finite_non_negative(double value, const char* field) {
   if (std::isfinite(value) && value >= 0.0) {
     return 0;
   }
-  return invalid_argument((std::string(field) + " must be finite and not negative").c_str(),
-                          std::string(field) + "=" + context_number(value));
+  return invalid_argument_at(std::string(field), " must be finite and not negative",
+                             std::string(field) + "=" + context_number(value));
 }
 
 fm_status_t check_finite_non_negative(double value, const std::string& path, const char* member, MemberNamer namer) {
@@ -637,8 +637,7 @@ fm_status_t check_finite(double value, const char* field) {
   if (std::isfinite(value)) {
     return 0;
   }
-  return invalid_argument((std::string(field) + " must be finite").c_str(),
-                          std::string(field) + "=" + context_number(value));
+  return invalid_argument_at(std::string(field), " must be finite", std::string(field) + "=" + context_number(value));
 }
 
 fm_status_t check_finite(double value, const std::string& path, const char* member, MemberNamer namer) {
@@ -698,8 +697,8 @@ fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out, const char
       *out = formulon::Value::error(static_cast<formulon::ErrorCode>(in.u.error_code));
       return 0;
     default:
-      return invalid_argument((member_path(path, "kind") + " is not accepted here").c_str(),
-                              "kind=" + std::to_string(static_cast<int>(in.kind)));
+      return invalid_argument_at(member_path(path, "kind"), " is not accepted here",
+                                 "kind=" + std::to_string(static_cast<int>(in.kind)));
   }
 }
 
@@ -1006,7 +1005,7 @@ std::string element_path(std::string_view path, std::size_t index) {
 }
 
 fm_status_t empty_field(const char* field) {
-  return invalid_argument((std::string(field) + " must not be empty").c_str(), std::string("field=") + field);
+  return invalid_argument_at(std::string(field), " must not be empty", std::string("field=") + field);
 }
 
 fm_status_t check_no_empty_text(std::initializer_list<OptionalText> texts) {
@@ -1022,6 +1021,10 @@ fm_status_t invalid_argument(const char* what, std::string context) {
   return set_binding_error(formulon::FormulonErrorCode::kInvalidArgument, what, std::move(context));
 }
 
+fm_status_t invalid_argument_at(const std::string& subject, const char* constraint, std::string context) {
+  return invalid_argument((subject + constraint).c_str(), std::move(context));
+}
+
 bool is_valid_error_code(int32_t error) {
   return error >= 0 && error <= static_cast<int32_t>(formulon::ErrorCode::Unknown);
 }
@@ -1033,6 +1036,10 @@ fm_status_t invalid_error_code(int32_t error, const std::string& path) {
 
 fm_status_t not_found(const char* what, std::string context) {
   return set_binding_error(formulon::FormulonErrorCode::kNotFound, what, std::move(context));
+}
+
+fm_status_t not_found_at(const std::string& subject, const char* constraint, std::string context) {
+  return not_found((subject + constraint).c_str(), std::move(context));
 }
 
 fm_status_t precondition_failed(const char* what, std::string context) {
@@ -1314,8 +1321,8 @@ fm_status_t check_patch_ops(std::initializer_list<PatchOpField> fields) {
 
 fm_status_t patch_op_refusal(fm_patch_op_t op, const std::string& field) {
   const std::string context = field + "_op=" + std::to_string(static_cast<int>(op));
-  return patch_op_ok(op) ? invalid_argument((field + " must not be null").c_str(), context)
-                         : invalid_argument((field + "_op is not a patch op").c_str(), context);
+  return patch_op_ok(op) ? invalid_argument_at(field, " must not be null", context)
+                         : invalid_argument_at(field, "_op is not a patch op", context);
 }
 
 }  // namespace parts

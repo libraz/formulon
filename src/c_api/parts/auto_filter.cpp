@@ -46,6 +46,7 @@ using formulon::c_api::parts::FragmentValidation;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::not_found;
@@ -295,7 +296,7 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
                 formulon::make_date_group_item(g.grouping, {g.year, g.month, g.day, g.hour, g.minute, g.second}, &item);
             field != nullptr) {
           const std::string group = element_path(at("date_groups"), i);
-          return invalid_argument((member_path(group, field) + " is out of range").c_str(), member_path(group, field));
+          return invalid_argument_at(member_path(group, field), " is out of range", member_path(group, field));
         }
         out->values.date_groups.push_back(item);
       }
@@ -306,8 +307,8 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
         return rc;
       }
       if (in.condition_count < 1U || in.condition_count > 2U) {
-        return invalid_argument((at("condition_count") + " must be 1 or 2 for a custom filter").c_str(),
-                                "condition_count=" + std::to_string(in.condition_count));
+        return invalid_argument_at(at("condition_count"), " must be 1 or 2 for a custom filter",
+                                   "condition_count=" + std::to_string(in.condition_count));
       }
       // A condition always states a relational operator; the range members are not one.
       constexpr int64_t kFirstOp = FM_COMPARISON_OPERATOR_EQUAL;

@@ -37,6 +37,7 @@ using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::patch_op_is_set;
@@ -80,7 +81,7 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, const std::string& path, bool ad
   }
   // No style is spelled CLEAR (or NULL on add), never an empty name.
   if (patch_op_is_set(p.style_name_op) && p.style_name[0] == '\0') {
-    return invalid_argument((at("style_name") + " must not be empty").c_str(), at("style_name") + "=");
+    return invalid_argument_at(at("style_name"), " must not be empty", at("style_name") + "=");
   }
 
   spec.fields = 0;
@@ -98,8 +99,8 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, const std::string& path, bool ad
   }
   if (patch_op_is_set(p.row_height_pt_op)) {
     if (!std::isfinite(p.row_height_pt) || p.row_height_pt < 0.0) {
-      return invalid_argument((at("row_height_pt") + " must be finite and not negative").c_str(),
-                              at("row_height_pt") + "=" + context_number(p.row_height_pt));
+      return invalid_argument_at(at("row_height_pt"), " must be finite and not negative",
+                                 at("row_height_pt") + "=" + context_number(p.row_height_pt));
     }
     spec.fields |= field::kRowHeight;
     spec.row_height = std::llround(p.row_height_pt * static_cast<double>(formulon::kEmuPerPoint));

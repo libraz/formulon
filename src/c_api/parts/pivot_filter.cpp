@@ -28,6 +28,7 @@ using formulon::c_api::parts::check_top_amount;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::pivot_count;
@@ -100,10 +101,10 @@ fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std
                                   " value_kind=" + std::to_string(static_cast<int>(spec->value_kind));
   if (formulon::pivot::is_operandless_filter_type(type)) {
     if (spec->value_kind != FM_PIVOT_FILTER_OPERAND_KIND_ABSENT) {
-      return invalid_argument((at("value_kind") + " must be absent for this filter type").c_str(), kind_detail);
+      return invalid_argument_at(at("value_kind"), " must be absent for this filter type", kind_detail);
     }
   } else if (spec->value_kind == FM_PIVOT_FILTER_OPERAND_KIND_ABSENT) {
-    return invalid_argument((at("value_kind") + " is required for this filter type").c_str(), kind_detail);
+    return invalid_argument_at(at("value_kind"), " is required for this filter type", kind_detail);
   } else if (caption != (spec->value_kind == FM_PIVOT_FILTER_OPERAND_KIND_TEXT)) {
     const std::string what =
         at("value_kind") + (caption ? " must be text for a label filter" : " must be a number for this filter type");

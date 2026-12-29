@@ -37,6 +37,7 @@ using formulon::c_api::parts::code_points_to_utf16_units;
 using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
@@ -115,14 +116,14 @@ static fm_status_t prepare_phonetic_runs(const fm_workbook_t* wb, size_t sheet_i
     const std::uint32_t start = by_code_point ? code_points_to_utf16_units(surface, run.start_cp) : run.start;
     const std::uint32_t end = by_code_point ? code_points_to_utf16_units(surface, run.end_cp) : run.end;
     if (end < start) {
-      return invalid_argument(
-          (member_path(at, "end") + " must not be before start").c_str(),
+      return invalid_argument_at(
+          member_path(at, "end"), " must not be before start",
           "run_index=" + std::to_string(i) + " start=" + std::to_string(start) + " end=" + std::to_string(end));
     }
     if (i != 0U && start < previous_end) {
-      return invalid_argument((member_path(at, "start") + " must not be before the previous end").c_str(),
-                              "run_index=" + std::to_string(i) + " start=" + std::to_string(start) +
-                                  " previous_end=" + std::to_string(previous_end));
+      return invalid_argument_at(member_path(at, "start"), " must not be before the previous end",
+                                 "run_index=" + std::to_string(i) + " start=" + std::to_string(start) +
+                                     " previous_end=" + std::to_string(previous_end));
     }
     previous_end = end;
     parsed->push_back(formulon::PhoneticRun{start, end, std::string(run.text)});

@@ -34,6 +34,7 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::kTotalsRowFunctionTokens;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::resolve_sheet_table;
@@ -179,8 +180,7 @@ fm_status_t plan_column_patches(const fm_workbook_t* wb, std::size_t index, cons
     }
     if (custom) {
       if (!has_formula) {
-        return invalid_argument((at + "totals_row_formula is required for a custom function").c_str(),
-                                "totals_row_formula=");
+        return invalid_argument_at(at, "totals_row_formula is required for a custom function", "totals_row_formula=");
       }
       if (plan.formula_op == FM_PATCH_OP_SET) {
         std::string checked;
@@ -200,8 +200,8 @@ fm_status_t plan_column_patches(const fm_workbook_t* wb, std::size_t index, cons
     }
     if (entry.calculated_formula_op == FM_PATCH_OP_SET) {
       if (is_added) {
-        return invalid_argument((at + "calculated_formula cannot be set on a column the range adds").c_str(),
-                                "column=" + std::to_string(i));
+        return invalid_argument_at(at, "calculated_formula cannot be set on a column the range adds",
+                                   "column=" + std::to_string(i));
       }
       ASSIGN_OR_RETURN_WITH(
           auto mark,

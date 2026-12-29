@@ -55,6 +55,7 @@ using formulon::c_api::parts::display_formula_text;
 using formulon::c_api::parts::ensure_calculated;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
@@ -686,8 +687,7 @@ fm_status_t check_defined_name_input(const fm_workbook_t* wb, const fm_defined_n
   }
   // The model reads an empty formula as a removal; a name always has one.
   if (stored->empty()) {
-    return invalid_argument((member_path(path, "formula") + " must not be empty").c_str(),
-                            quoted_context("name", input->name));
+    return invalid_argument_at(member_path(path, "formula"), " must not be empty", quoted_context("name", input->name));
   }
   return 0;
 }

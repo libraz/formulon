@@ -53,6 +53,7 @@ using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::kTotalsRowFunctionTokens;
 using formulon::c_api::parts::local_table_index;
 using formulon::c_api::parts::not_found;
@@ -135,8 +136,8 @@ fm_status_t table_column_names(const formulon::Workbook& book, std::size_t sheet
         (*names)[i] = std::move(header);
       } else if ((*names)[i] != header) {
         const std::string at = element_path(path, i);
-        return invalid_argument((at + " must match its header cell").c_str(),
-                                quoted_context(at, (*names)[i]) + " " + quoted_context("header", header));
+        return invalid_argument_at(at, " must match its header cell",
+                                   quoted_context(at, (*names)[i]) + " " + quoted_context("header", header));
       }
     }
   }
@@ -390,7 +391,7 @@ extern "C" fm_status_t fm_sheet_add_table(fm_workbook_t* wb, size_t sheet_index,
     }
     if (column_names[i][0] == '\0') {
       const std::string at = element_path("spec.column_names", i);
-      return invalid_argument((at + " must not be empty").c_str(), at + "=");
+      return invalid_argument_at(at, " must not be empty", at + "=");
     }
     if (auto rc = check_utf8(column_names[i], "field", element_path("spec.column_names", i)); rc != 0) {
       return rc;

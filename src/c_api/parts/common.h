@@ -154,6 +154,10 @@ fm_status_t check_no_empty_text(std::initializer_list<OptionalText> texts);
 // kInvalidArgument binding error with the sentence `what`, carrying `context`.
 fm_status_t invalid_argument(const char* what, std::string context = std::string());
 
+// `invalid_argument` with the sentence `subject` followed by `constraint`.
+fm_status_t invalid_argument_at(const std::string& subject, const char* constraint,
+                                std::string context = std::string());
+
 // True when `error` is an `ErrorCode` ordinal (0 through `ErrorCode::Unknown`).
 bool is_valid_error_code(int32_t error);
 
@@ -169,6 +173,9 @@ std::string context_number(double value);
 // kNotFound binding error with the sentence `what`, carrying `context`: a
 // natural key (name, id, cell) that names nothing.
 fm_status_t not_found(const char* what, std::string context = std::string());
+
+// `not_found` with the sentence `subject` followed by `constraint`.
+fm_status_t not_found_at(const std::string& subject, const char* constraint, std::string context = std::string());
 
 // kPreconditionFailed binding error with the sentence `what`, carrying
 // `context`: a refusal the workbook's state causes (a hidden sheet, the only

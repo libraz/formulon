@@ -26,7 +26,7 @@ using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
-using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
@@ -55,10 +55,10 @@ fm_status_t convert_hyperlink(const fm_hyperlink_t& hl, const std::string& path,
     return rc;
   }
   if (hl.target != nullptr && hl.target[0] == '\0') {
-    return invalid_argument((member_path(path, "target") + " must not be empty").c_str());
+    return invalid_argument_at(member_path(path, "target"), " must not be empty");
   }
   if (hl.location != nullptr && hl.location[0] == '\0') {
-    return invalid_argument((member_path(path, "location") + " must not be empty").c_str());
+    return invalid_argument_at(member_path(path, "location"), " must not be empty");
   }
   if (auto rc = check_sheet_rect(hl.rect, member_path(path, "rect")); rc != 0) {
     return rc;

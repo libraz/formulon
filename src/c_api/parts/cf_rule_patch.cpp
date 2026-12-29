@@ -18,6 +18,7 @@
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_patch_op;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_field;
 using formulon::c_api::parts::tristate_of;
@@ -228,8 +229,7 @@ fm_status_t check_update_patch(const fm_cf_rule_patch_t& patch, const formulon::
       return rc;
     }
     if (f.op != FM_PATCH_OP_KEEP && !f.used) {
-      return invalid_argument((std::string(f.name) + " is not used by the rule type").c_str(),
-                              std::string("field=") + f.name);
+      return invalid_argument_at(std::string(f.name), " is not used by the rule type", std::string("field=") + f.name);
     }
   }
   // The merge reads a SET flag as `!= 0`, so its domain is checked on the patch.

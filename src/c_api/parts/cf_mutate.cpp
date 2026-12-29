@@ -67,6 +67,7 @@ using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::has_derived_formula;
 using formulon::c_api::parts::ingest_entered_formula;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::kIconSetNameTokens;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::merge_update_patch;
@@ -700,8 +701,8 @@ fm_status_t assign_priority(const fm_cf_rule_t& rule, const std::string& path, c
   // Rules kept outside the model hold priorities of the same space.
   max_priority = std::max(max_priority, formulon::io::retained_cf_priority(workbook, sheet_index));
   if (max_priority == std::numeric_limits<std::int32_t>::max()) {
-    return invalid_argument((member_path(path, "priority") + " cannot be auto-assigned past the maximum").c_str(),
-                            "max_existing_priority=" + std::to_string(max_priority));
+    return invalid_argument_at(member_path(path, "priority"), " cannot be auto-assigned past the maximum",
+                               "max_existing_priority=" + std::to_string(max_priority));
   }
   out->priority = max_priority + 1;
   return 0;
@@ -816,7 +817,7 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::s
   }
   if (const auto missing = formulon::cf::missing_required_part(*out_rule)) {
     const std::string field = member_path(path, *missing);
-    return invalid_argument((field + " is required by the rule type").c_str(), "field=" + field);
+    return invalid_argument_at(field, " is required by the rule type", "field=" + field);
   }
   return 0;
 }

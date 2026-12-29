@@ -56,6 +56,7 @@ using formulon::c_api::parts::find_or_append_record;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::font_key;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::is_held_setting;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
@@ -723,9 +724,8 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
       continue;
     }
     if (!entry_accepts_num_fmt(wb->workbook(), code.entered)) {
-      return invalid_argument(
-          (element_path("batch.num_fmt_codes", i) + " is not a number format code Excel accepts").c_str(),
-          "index=" + std::to_string(i));
+      return invalid_argument_at(element_path("batch.num_fmt_codes", i), " is not a number format code Excel accepts",
+                                 "index=" + std::to_string(i));
     }
     std::uint16_t appended_id = 0;
     if (fm_status_t rc = append_custom_num_fmt(staged, code, next_num_fmt_id, &appended_id); rc != 0) {

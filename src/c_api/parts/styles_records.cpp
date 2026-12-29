@@ -109,8 +109,8 @@ fm_cell_protection_t protection_to_c(const formulon::CellXf& xf) {
 /// A stated font size is `1..409` points, Excel's font-size box range.
 fm_status_t check_font_size_pt(double size_pt, const std::string& path) {
   if (size_pt < 1.0 || size_pt > 409.0) {
-    return invalid_argument((member_path(path, "size_pt") + " must be in 1..409").c_str(),
-                            member_path(path, "size_pt") + "=" + context_number(size_pt));
+    return invalid_argument_at(member_path(path, "size_pt"), " must be in 1..409",
+                               member_path(path, "size_pt") + "=" + context_number(size_pt));
   }
   return 0;
 }

@@ -57,10 +57,11 @@ using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::invalid_error_code;
 using formulon::c_api::parts::is_valid_error_code;
 using formulon::c_api::parts::member_path;
-using formulon::c_api::parts::not_found;
+using formulon::c_api::parts::not_found_at;
 using formulon::c_api::parts::note_cell_in_error;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
@@ -219,8 +220,7 @@ fm_status_t check_set_value(uint32_t row, uint32_t col, const fm_value_t* value,
     case FM_VALUE_KIND_PICTURE:
       return check_cell_coord(row, col);
     default:
-      return invalid_argument((member_path(path, "kind") + " is not a literal").c_str(),
-                              "kind=" + std::to_string(value->kind));
+      return invalid_argument_at(member_path(path, "kind"), " is not a literal", "kind=" + std::to_string(value->kind));
   }
 }
 
@@ -686,8 +686,8 @@ fm_status_t check_block_cell(fm_workbook_t* wb, size_t sheet_index, uint32_t row
   const auto at = [&path](const char* member) { return member_path(path, member); };
   if (entry.formula != nullptr) {
     if (entry.date_format != FM_CELL_DATE_FORMAT_NONE) {
-      return invalid_argument((at("date_format") + " needs a number value").c_str(),
-                              "date_format=" + std::to_string(entry.date_format));
+      return invalid_argument_at(at("date_format"), " needs a number value",
+                                 "date_format=" + std::to_string(entry.date_format));
     }
     if (shows_text_format(wb, sheet_index, row, col)) {
       std::string text = entered_formula_text(entry.formula);
@@ -712,16 +712,16 @@ fm_status_t check_block_cell(fm_workbook_t* wb, size_t sheet_index, uint32_t row
   }
   if (entry.value.kind == FM_VALUE_KIND_PICTURE && wb->workbook().picture_entry(entry.value.u.picture_id) == nullptr) {
     const std::string picture = at("value.picture_id");
-    return not_found((picture + " names no picture of this workbook").c_str(),
-                     picture + "=" + std::to_string(entry.value.u.picture_id));
+    return not_found_at(picture, " names no picture of this workbook",
+                        picture + "=" + std::to_string(entry.value.u.picture_id));
   }
   if (entry.date_format < FM_CELL_DATE_FORMAT_NONE || entry.date_format > FM_CELL_DATE_FORMAT_TIME) {
-    return invalid_argument((at("date_format") + " is not a cell date format").c_str(),
-                            "date_format=" + std::to_string(entry.date_format));
+    return invalid_argument_at(at("date_format"), " is not a cell date format",
+                               "date_format=" + std::to_string(entry.date_format));
   }
   if (entry.date_format != FM_CELL_DATE_FORMAT_NONE && entry.value.kind != FM_VALUE_KIND_NUMBER) {
-    return invalid_argument((at("date_format") + " needs a number value").c_str(),
-                            "date_format=" + std::to_string(entry.date_format));
+    return invalid_argument_at(at("date_format"), " needs a number value",
+                               "date_format=" + std::to_string(entry.date_format));
   }
   return 0;
 }

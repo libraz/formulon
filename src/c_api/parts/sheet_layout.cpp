@@ -48,6 +48,7 @@ using formulon::c_api::parts::copy_owned_bytes;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::reset_record;
 using formulon::c_api::parts::set_last_error;
@@ -65,8 +66,8 @@ fm_status_t check_bounded(double value, double max, const char* path) {
     return rc;
   }
   if (value > max) {
-    return invalid_argument((std::string(path) + " is above the limit").c_str(),
-                            std::string(path) + "=" + context_number(value));
+    return invalid_argument_at(std::string(path), " is above the limit",
+                               std::string(path) + "=" + context_number(value));
   }
   return 0;
 }

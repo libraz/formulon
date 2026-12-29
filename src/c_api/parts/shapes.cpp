@@ -46,7 +46,7 @@ using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
-using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::null_field;
@@ -99,8 +99,8 @@ fm_status_t adjust_values_of(const fm_shape_patch_t& p, const std::string& path,
       return rc;
     }
     if (e.value_op == FM_PATCH_OP_KEEP) {
-      return invalid_argument((member_path(array, "value") + " must be set or cleared").c_str(),
-                              "adjust_values.value_op=" + std::to_string(static_cast<int>(e.value_op)));
+      return invalid_argument_at(member_path(array, "value"), " must be set or cleared",
+                                 "adjust_values.value_op=" + std::to_string(static_cast<int>(e.value_op)));
     }
     out.push_back(formulon::ShapeAdjustPatch{
         e.name, patch_op_is_set(e.value_op) ? std::optional<std::int32_t>(e.value) : std::nullopt});
@@ -298,7 +298,7 @@ fm_status_t to_spec(const fm_shape_patch_t& p, const std::string& path, formulon
 fm_status_t fill_patch_of(const fm_chart_fill_t& f, const std::string& path, fm_chart_fill_patch_t& out) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
   if (f.other != 0) {
-    return invalid_argument((at("other") + " must be 0").c_str(), at("other") + "=" + std::to_string(f.other));
+    return invalid_argument_at(at("other"), " must be 0", at("other") + "=" + std::to_string(f.other));
   }
   if (auto rc = check_flag(f.has_transparency_pct, path, "has_transparency_pct"); rc != 0) {
     return rc;
@@ -330,7 +330,7 @@ fm_status_t fill_patch_of(const fm_chart_fill_t& f, const std::string& path, fm_
 fm_status_t line_patch_of(const fm_chart_line_t& l, const std::string& path, fm_chart_line_patch_t& out) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
   if (l.other != 0) {
-    return invalid_argument((at("other") + " must be 0").c_str(), at("other") + "=" + std::to_string(l.other));
+    return invalid_argument_at(at("other"), " must be 0", at("other") + "=" + std::to_string(l.other));
   }
   const std::array<std::pair<std::int32_t, const char*>, 6> flags = {{{l.has_transparency_pct, "has_transparency_pct"},
                                                                       {l.has_width_pt, "has_width_pt"},

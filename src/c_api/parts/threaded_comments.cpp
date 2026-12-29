@@ -37,6 +37,7 @@ using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
@@ -66,18 +67,18 @@ fm_status_t mentions_from_fm(const fm_mention_t* mentions, uint32_t count, const
     }
     if (mentions[i].person_id != nullptr && mentions[i].person_id[0] == '\0') {
       const std::string field = member_path(element_path(path, i), "person_id");
-      return invalid_argument((field + " must not be empty").c_str(), "field=" + field);
+      return invalid_argument_at(field, " must not be empty", "field=" + field);
     }
     if (mentions[i].mention_id != nullptr && mentions[i].mention_id[0] == '\0') {
       const std::string field = member_path(element_path(path, i), "mention_id");
-      return invalid_argument((field + " must not be empty").c_str(), "field=" + field);
+      return invalid_argument_at(field, " must not be empty", "field=" + field);
     }
     const std::uint32_t start = by_code_point ? mentions[i].start_cp : mentions[i].start;
     const std::uint32_t end = by_code_point ? mentions[i].end_cp : mentions[i].end;
     if (end < start) {
       const std::string span = element_path(path, i);
-      return invalid_argument((member_path(span, "end") + " must not be before start").c_str(),
-                              span + " start=" + std::to_string(start) + " end=" + std::to_string(end));
+      return invalid_argument_at(member_path(span, "end"), " must not be before start",
+                                 span + " start=" + std::to_string(start) + " end=" + std::to_string(end));
     }
     formulon::Mention m;
     m.person_id = text_or_empty(mentions[i].person_id);

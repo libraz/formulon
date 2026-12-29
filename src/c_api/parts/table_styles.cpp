@@ -36,6 +36,7 @@ using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_arena;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::kTableStyleElementTypeTokens;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
@@ -229,11 +230,11 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
     const std::string context = "element=" + std::to_string(i) + " type=" + std::string(type);
     for (const formulon::TableStyleElement& earlier : next.elements) {
       if (earlier.type == type) {
-        return invalid_argument((member_path(at, "type") + " must not repeat an earlier element").c_str(), context);
+        return invalid_argument_at(member_path(at, "type"), " must not repeat an earlier element", context);
       }
     }
     if (in.size == 0U) {
-      return invalid_argument((member_path(at, "size") + " must be at least 1").c_str(), context);
+      return invalid_argument_at(member_path(at, "size"), " must be at least 1", context);
     }
     if (auto rc = check_flag(in.has_dxf_index, at, "has_dxf_index"); rc != 0) {
       return rc;
@@ -324,7 +325,7 @@ extern "C" fm_status_t fm_workbook_update_table_style_defaults(fm_workbook_t* wb
         return null_field(field);
       }
       if (name[0] == '\0') {
-        return invalid_argument((std::string(field) + " must not be empty").c_str(), std::string(field) + "=");
+        return invalid_argument_at(std::string(field), " must not be empty", std::string(field) + "=");
       }
       if (auto rc = check_utf8(name, "field", field); rc != 0) {
         return rc;

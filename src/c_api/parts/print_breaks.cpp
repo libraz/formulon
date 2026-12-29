@@ -23,6 +23,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::null_argument;
 using formulon::c_api::parts::SheetUse;
@@ -98,8 +99,8 @@ fm_status_t set_break(fm_workbook_t* wb, std::size_t sheet_index, std::uint32_t 
     last = span_max;
   }
   if (first > last || last > span_max) {
-    return invalid_argument((member_path(path, "first") + " and last must be within the break span").c_str(),
-                            "first=" + std::to_string(first) + " last=" + std::to_string(last));
+    return invalid_argument_at(member_path(path, "first"), " and last must be within the break span",
+                               "first=" + std::to_string(first) + " last=" + std::to_string(last));
   }
   if (*manual_in < FM_TRISTATE_DEFAULT || *manual_in > FM_TRISTATE_TRUE) {
     const std::string what = member_path(path, "manual") + " " + std::to_string(*manual_in) + " is not a tristate";

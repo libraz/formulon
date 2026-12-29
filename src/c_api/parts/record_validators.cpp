@@ -92,7 +92,7 @@ fm_status_t check_guid(const char* text, const std::string& field) {
   if (shaped) {
     return 0;
   }
-  return invalid_argument((field + " is not a GUID").c_str(), quoted_context(field, value));
+  return invalid_argument_at(field, " is not a GUID", quoted_context(field, value));
 }
 
 }  // namespace
@@ -110,7 +110,7 @@ fm_status_t check_cfvos(const fm_cfvo_t* thresholds, std::uint32_t count, const 
     const std::string at = indexed ? element_path(path, i) : path;
     if (thresholds[i].value != nullptr && thresholds[i].value[0] == '\0') {
       const std::string value_path = member_path(at, "value");
-      return invalid_argument((value_path + " must not be empty").c_str(), "field=" + value_path);
+      return invalid_argument_at(value_path, " must not be empty", "field=" + value_path);
     }
     if (auto rc = check_enum_domain(thresholds[i].type, 0, static_cast<std::int64_t>(max_type), at, "type"); rc != 0) {
       return rc;
@@ -265,8 +265,8 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
       const std::size_t levels = cf::icon_count(static_cast<cf::IconSetName>(rule.icon_set));
       if (rule.icon_set_icons == nullptr || rule.icon_set_icon_count != levels) {
         const std::string icons = at("icon_set_icons");
-        return invalid_argument(
-            (icons + " must hold one icon per level").c_str(),
+        return invalid_argument_at(
+            icons, " must hold one icon per level",
             icons + " count=" + std::to_string(rule.icon_set_icon_count) + " levels=" + std::to_string(levels));
       }
       for (std::uint32_t i = 0; i < rule.icon_set_icon_count; ++i) {
@@ -278,8 +278,8 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
                                           ? 0U
                                           : cf::cf_icon_set_icon_count(token_of(kIconSetNameTokens, icon.icon_set));
         if (available == 0U || icon.icon_index < 0 || static_cast<std::size_t>(icon.icon_index) >= available) {
-          return invalid_argument((element_path(at("icon_set_icons"), i) + " names no icon").c_str(),
-                                  element_path(at("icon_set_icons"), i));
+          return invalid_argument_at(element_path(at("icon_set_icons"), i), " names no icon",
+                                     element_path(at("icon_set_icons"), i));
         }
       }
     }
@@ -504,18 +504,17 @@ fm_status_t validate(const fm_alignment_t& alignment, const std::string& path,
   }
   if (alignment.has_horizontal != 0 &&
       (alignment.horizontal < 0 || alignment.horizontal > FM_HORIZONTAL_ALIGN_DISTRIBUTED)) {
-    return invalid_argument((at("horizontal") + " must be in 0..7").c_str(),
-                            "horizontal=" + std::to_string(alignment.horizontal));
+    return invalid_argument_at(at("horizontal"), " must be in 0..7",
+                               "horizontal=" + std::to_string(alignment.horizontal));
   }
   if (alignment.has_vertical != 0 && (alignment.vertical < 0 || alignment.vertical > FM_VERTICAL_ALIGN_DISTRIBUTED)) {
-    return invalid_argument((at("vertical") + " must be in 0..4").c_str(),
-                            "vertical=" + std::to_string(alignment.vertical));
+    return invalid_argument_at(at("vertical"), " must be in 0..4", "vertical=" + std::to_string(alignment.vertical));
   }
   const std::int32_t rotation = alignment.text_rotation;
   if (alignment.has_text_rotation != 0 && (rotation < 0 || rotation > kMaxTextRotation) &&
       rotation != kVerticalTextRotation && !is_held_setting(rotation, held_text_rotation)) {
-    return invalid_argument((at("text_rotation") + " must be in 0..180 or 255").c_str(),
-                            "text_rotation=" + std::to_string(alignment.text_rotation));
+    return invalid_argument_at(at("text_rotation"), " must be in 0..180 or 255",
+                               "text_rotation=" + std::to_string(alignment.text_rotation));
   }
   if (alignment.has_indent != 0) {
     if (fm_status_t rc = check_enum_domain(alignment.indent, 0, kMaxIndent, path, "indent"); rc != 0) {
@@ -524,8 +523,8 @@ fm_status_t validate(const fm_alignment_t& alignment, const std::string& path,
   }
   if (alignment.has_reading_order != 0 &&
       (alignment.reading_order < 0 || alignment.reading_order > kLastReadingOrder)) {
-    return invalid_argument((at("reading_order") + " must be in 0..2").c_str(),
-                            "reading_order=" + std::to_string(alignment.reading_order));
+    return invalid_argument_at(at("reading_order"), " must be in 0..2",
+                               "reading_order=" + std::to_string(alignment.reading_order));
   }
   return 0;
 }

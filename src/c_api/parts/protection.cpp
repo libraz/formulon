@@ -40,7 +40,7 @@ using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::fresh_read_scratch;
-using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::merge_ranges_from_c;
 using formulon::c_api::parts::null_argument;
@@ -75,11 +75,11 @@ formulon::ProtectedRange ToModel(const fm_protected_range_t& range) {
 // A name holds 1..`kMaxProtectedRangeNameUnits` UTF-16 units. `path` names it.
 fm_status_t CheckRangeName(const char* name, const std::string& path) {
   if (name[0] == '\0') {
-    return invalid_argument((path + " must not be empty").c_str());
+    return invalid_argument_at(path, " must not be empty");
   }
   if (const std::uint32_t units = formulon::utf16_units_in(name); units > formulon::kMaxProtectedRangeNameUnits) {
-    return invalid_argument((path + " is too long").c_str(),
-                            formulon::limit_context("name", units, formulon::kMaxProtectedRangeNameUnits));
+    return invalid_argument_at(path, " is too long",
+                               formulon::limit_context("name", units, formulon::kMaxProtectedRangeNameUnits));
   }
   return 0;
 }
@@ -88,8 +88,8 @@ fm_status_t CheckRangeName(const char* name, const std::string& path) {
 // keeps its own status. `path` names the count.
 fm_status_t CheckRangeCount(std::size_t range_count, const std::string& path) {
   if (range_count > formulon::kMaxProtectedRangeRects) {
-    return invalid_argument((path + " is past the protected-range limit").c_str(),
-                            formulon::limit_context("ranges", range_count, formulon::kMaxProtectedRangeRects));
+    return invalid_argument_at(path, " is past the protected-range limit",
+                               formulon::limit_context("ranges", range_count, formulon::kMaxProtectedRangeRects));
   }
   return 0;
 }

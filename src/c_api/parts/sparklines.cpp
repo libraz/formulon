@@ -39,6 +39,7 @@ using formulon::c_api::parts::element_path;
 using formulon::c_api::parts::format_runtime_id;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::member_path;
 using formulon::c_api::parts::not_found;
 using formulon::c_api::parts::null_argument;
@@ -139,7 +140,7 @@ fm_status_t check_items_utf8(const fm_sparkline_t* items, size_t count, const st
     }
     if (items[i].formula != nullptr && items[i].formula[0] == '\0') {
       const std::string formula = member_path(element_path(path, i), "formula");
-      return invalid_argument((formula + " must not be empty").c_str(), formula + "=");
+      return invalid_argument_at(formula, " must not be empty", formula + "=");
     }
   }
   return 0;

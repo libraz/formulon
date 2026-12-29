@@ -38,6 +38,7 @@ using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::formula_parse_failed;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::invalidate_pivot_results_for_cache;
 using formulon::c_api::parts::kMaxPivotNameUnits;
 using formulon::c_api::parts::null_argument;
@@ -68,7 +69,7 @@ fm_status_t check_calculated_text(const char* text, const char* path, std::uint3
     return rc;
   }
   if (text[0] == '\0') {
-    return invalid_argument((std::string(path) + " must not be empty").c_str());
+    return invalid_argument_at(std::string(path), " must not be empty");
   }
   if (formulon::utf16_units_in(text) > max_units) {
     return invalid_argument(

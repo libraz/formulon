@@ -240,7 +240,7 @@ fm_status_t prepare_num_fmt_code(const formulon::Workbook& wb, const std::string
   }
   // A new custom entry one past every id in use.
   if (!entry_accepts_num_fmt(wb, out->code.entered)) {
-    return invalid_argument((path + " is not a number format code Excel accepts").c_str(), "field=" + path);
+    return invalid_argument_at(path, " is not a number format code Excel accepts", "field=" + path);
   }
   return check_custom_num_fmt_room(wb.styles(), largest_num_fmt_id_in_use(wb, wb.styles()));
 }
