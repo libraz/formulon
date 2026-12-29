@@ -38,6 +38,40 @@ Value group_slot_value(const PivotTable& table, const CalculatedPlan& plan, std:
   return slots[slot];
 }
 
+/// Total fills shared by the evaluator and the value-filter pass, re-aggregated from `buckets`. Leaf lists are in
+/// `buckets` coordinates; each fill writes only the slots its output already holds.
+
+/// `result.row_leaf_totals[r]` over `row_leaves[r]` x `col_leaves`, and `result.col_leaf_totals[c]` over
+/// `row_leaves` x `col_leaves[c]`.
+void fill_leaf_totals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
+                      const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& col_leaves,
+                      PivotResult& result);
+
+/// `subtotal.values` over `rows` x `col_leaves` (`records` is their chained view) and `subtotal.col_values[c]` over
+/// `rows` x `col_leaves[c]` (`col_records.views[c]`), with the subtotal's own function per data field.
+void fill_row_subtotal(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets, bool both_axes,
+                       const std::vector<std::size_t>& rows, const std::vector<std::size_t>& col_leaves,
+                       const RecordIndexView& records, const LeafRecordViews& col_records, RowSubtotal& subtotal,
+                       PivotResult& result);
+
+/// `subtotal.values[r]` over `row_leaves[r]` x `cols` (`row_records.views[r]`) and `subtotal.total` over
+/// `row_leaves` x `cols` (`records` is their chained view).
+void fill_col_subtotal(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets, bool both_axes,
+                       const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& cols,
+                       const RecordIndexView& records, const LeafRecordViews& row_records, ColSubtotal& subtotal,
+                       PivotResult& result);
+
+/// `out[df]`, the row subtotal over `rows` crossed with `col_subtotal` over `cols`, with the column subtotal's
+/// function.
+void fill_subtotal_intersection(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
+                                const std::vector<std::size_t>& rows, const std::vector<std::size_t>& cols,
+                                const ColSubtotal& col_subtotal, std::vector<Value>& out, PivotResult& result);
+
+/// `result.grand_totals` over `row_leaves` x `col_leaves`, then the single-value mirror.
+void fill_grand_totals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets, bool both_axes,
+                       const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& col_leaves,
+                       PivotResult& result);
+
 /// Applies every value-axis filter of `table` to `result`.
 ///
 /// A filter on the field at axis depth d keeps or drops whole depth-d items,
