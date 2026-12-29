@@ -491,22 +491,13 @@ Value eval_isref_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
     return Value::boolean(resolve_range_endpoints(arg, arena, registry, ctx.without_area_reads(), &sheet, &top, &left,
                                                   &bottom, &right, &err, EndpointRead::kKindOnly));
   }
-  if (is_evaluated_reference(arg) || arg.kind() == parser::NodeKind::Literal ||
-      arg.kind() == parser::NodeKind::UnionOp || arg.kind() == parser::NodeKind::IntersectOp ||
-      arg.kind() == parser::NodeKind::SpillRef) {
+  // A call returning a reference is one unless it fails: `ISREF(INDIRECT("not a ref"))` is FALSE.
+  if (is_reference_producer(arg) || arg.kind() == parser::NodeKind::Literal ||
+      arg.kind() == parser::NodeKind::UnionOp || arg.kind() == parser::NodeKind::IntersectOp) {
     const Value v = arg.kind() == parser::NodeKind::Literal
                         ? arg.as_literal()
                         : eval_node_ref(arg, arena, registry, ctx.without_area_reads());
     return Value::boolean(v.is_ref() && (v.ref_form() == RefForm::kArea || v.ref_form() == RefForm::kUnion));
-  }
-  if (arg.kind() == parser::NodeKind::Call && is_reference_call_name(arg.as_call_name())) {
-    // Reference-returning calls must actually produce a non-error
-    // result to count as "ref". E.g. `ISREF(INDIRECT("not a ref"))`
-    // is FALSE because INDIRECT surfaces `#REF!`.
-    std::string_view sheet;
-    Value err = Value::blank();
-    RefArea area{};
-    return Value::boolean(eval_reference_area(arg, arena, registry, ctx.without_area_reads(), &sheet, &area, &err));
   }
   return Value::boolean(false);
 }

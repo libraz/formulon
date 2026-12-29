@@ -243,19 +243,6 @@ bool value_shape(const Value& v, std::uint32_t* out_rows, std::uint32_t* out_col
   return true;
 }
 
-// Measures `node`, which `evaluates_to_reference`, as the reference it evaluates to; a non-area result is measured
-// as its value.
-bool reference_shape(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                     const EvalContext& ctx, std::uint32_t* out_rows, std::uint32_t* out_cols, Value* out_err) {
-  RefArea area{};
-  Value value = Value::blank();
-  if (reference_area(node, arena, registry, ctx, &area, &value)) {
-    area_extent(area, out_rows, out_cols);
-    return true;
-  }
-  return value_shape(value, out_rows, out_cols, out_err);
-}
-
 // Fills `out_rows` / `out_cols` with the rectangle shape implied by
 // `arg_node`. Returns `true` on success; on failure sets `*out_err` to
 // the appropriate Excel error (e.g. expansion error -> `#REF!`) and
@@ -282,35 +269,31 @@ bool resolve_shape(const parser::AstNode& arg_node, Arena& arena, const Function
     return false;
   }
   const parser::NodeKind k = arg_node.kind();
-  // A union or intersection, or a name that may stand for one, measures as the reference it evaluates to.
-  const Value united =
-      k == parser::NodeKind::UnionOp || k == parser::NodeKind::IntersectOp || k == parser::NodeKind::NameRef
-          ? eval_node_ref(arg_node, arena, registry, ctx)
-          : Value::blank();
-  if (united.is_error()) {
-    *out_err = united;
-    return false;
-  }
-  // An evaluated reference measures by its form: a grid by its own shape, a
-  // union #REF!, a 3-D span #VALUE!.
-  if (united.is_ref() || (k == parser::NodeKind::Literal && arg_node.as_literal().is_ref())) {
-    const RefView view = united.is_ref() ? united.as_ref() : arg_node.as_literal().as_ref();
+  // A union, `X#`, a reference-returning call or a name measures as the reference it evaluates to, which reads none
+  // of its cells: `ROWS(INDIRECT("A1:B3"))` is 3. A grid has its own shape, a union is #REF!, a 3-D span #VALUE!,
+  // and a value is measured as that value.
+  if (k == parser::NodeKind::UnionOp || k == parser::NodeKind::SpillRef || is_returned_reference(arg_node, ctx)) {
+    const Value measured = eval_node_ref(arg_node, arena, registry, ctx);
+    if (!measured.is_ref()) {
+      return value_shape(measured, out_rows, out_cols, out_err);
+    }
+    const RefView view = measured.as_ref();
     switch (view.form) {
       case RefForm::kGrid:
         *out_rows = view.rows;
         *out_cols = view.cols;
         return true;
       case RefForm::kArea:
-        *out_rows = view.areas[0].row_last - view.areas[0].row_first + 1U;
-        *out_cols = view.areas[0].col_last - view.areas[0].col_first + 1U;
+        area_extent(view.areas[0], out_rows, out_cols);
         return true;
       case RefForm::kUnion:
         *out_err = Value::error(ErrorCode::Ref);
         return false;
       case RefForm::kSpan3D:
-        *out_err = Value::error(ErrorCode::Value);
-        return false;
+        break;
     }
+    *out_err = Value::error(ErrorCode::Value);
+    return false;
   }
   const parser::Reference* external_lhs = nullptr;
   const parser::Reference* external_rhs = nullptr;
@@ -339,11 +322,6 @@ bool resolve_shape(const parser::AstNode& arg_node, Arena& arena, const Function
       *out_cols = rect.value().cols();
       return true;
     }
-    // A `RangeOp` composed from reference-returning calls (`A1:OFFSET(...)`) has no static rectangle; it is
-    // measured as the reference it evaluates to.
-    if (evaluates_to_reference(arg_node)) {
-      return reference_shape(arg_node, arena, registry, ctx, out_rows, out_cols, out_err);
-    }
     auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
     if (!resolved) {
       *out_err = Value::error(resolved.error());
@@ -357,23 +335,6 @@ bool resolve_shape(const parser::AstNode& arg_node, Arena& arena, const Function
     *out_rows = arg_node.as_array_rows();
     *out_cols = arg_node.as_array_cols();
     return true;
-  }
-  if (k == parser::NodeKind::SpillRef || is_returned_reference(arg_node, ctx)) {
-    // A reference-returning call, a name standing for a reference, or `X#`, is measured as that reference, which
-    // reads none of its cells: `ROWS(INDIRECT("A1:B3"))` is 3. A name standing for a value is measured as that value.
-    return reference_shape(arg_node, arena, registry, ctx, out_rows, out_cols, out_err);
-  }
-  if (k == parser::NodeKind::Call && is_reference_call_name(arg_node.as_call_name())) {
-    std::string_view sheet;
-    RefArea area{};
-    Value err = Value::blank();
-    // Only the shape is read, so the reference is no read of its cells.
-    if (eval_reference_area(arg_node, arena, registry, ctx.without_area_reads(), &sheet, &area, &err)) {
-      area_extent(area, out_rows, out_cols);
-      return true;
-    }
-    // Fall through to the scalar fallback below so subtree errors
-    // propagate and non-reference calls degrade to 1x1.
   }
   // An array operation is sized from its operands' shapes, so reading only
   // that shape reads no cell value: `=ROWS(G:G+0)` in G1 is not circular. A
@@ -400,12 +361,8 @@ bool resolve_shape(const parser::AstNode& arg_node, Arena& arena, const Function
     }
   }
   // Scalar fallback. We still evaluate so an error argument propagates
-  // with the correct code instead of silently producing 1. A spill
-  // reference is read for its extent alone, which Excel does not count
-  // toward circularity: `=ROWS(A1#)` in A1 is not circular (Mac
-  // Excel 365).
-  const bool extent_only = k == parser::NodeKind::SpillRef;
-  const Shaped shaped = eval_node_shaped(arg_node, arena, registry, extent_only ? ctx.without_read_observer() : ctx);
+  // with the correct code instead of silently producing 1.
+  const Shaped shaped = eval_node_shaped(arg_node, arena, registry, ctx);
   if (shaped.tail_array != nullptr) {
     // A whole-axis array reports its declared size without being expanded.
     *out_rows = shaped.tail_array->rows;

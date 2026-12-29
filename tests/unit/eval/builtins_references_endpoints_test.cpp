@@ -175,6 +175,18 @@ TEST(ReferenceCall, UnionAndThreeDSpanAsWholeReferences) {
     ASSERT_TRUE(v.is_error()) << formula;
     EXPECT_EQ(v.as_error(), ErrorCode::Ref) << formula;
   }
+  // A call returning a union stands for it as a name does.
+  for (const char* formula : {"=ROWS(CHOOSE(1,(A1:B2,D1:E2)))", "=COLUMNS(IF(TRUE,(A1:A2,D1:D2)))",
+                              "=ROWS(LET(u,(A1:A2,D1:D2),u))", "=LET(u,(A1:A2,D1:D2),ROWS(u))"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << formula << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::Ref) << formula;
+  }
+  for (const char* formula : {"=ISREF(CHOOSE(1,(A1:B2,D1:E2)))", "=ISREF(IF(TRUE,(A1,D1)))"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_boolean()) << formula << " " << v.debug_to_string();
+    EXPECT_TRUE(v.as_boolean()) << formula;
+  }
   // An array area_num picks one area per element.
   ExpectNumber(EvalSourceIn("=SUM(INDEX((A1:B2,D1:E2),1,1,{1,2}))", wb, wb.sheet(0)), 11.0, "array area_num");
   ExpectNumber(EvalSourceIn("=SUM(INDEX((A1:B2,D1:E2),2,2,{2;1;2}))", wb, wb.sheet(0)), 84.0, "column area_num");
