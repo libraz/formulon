@@ -267,12 +267,12 @@ constexpr double kRotationUnitsPerDegree = 60000.0;
 fm_status_t rotation_units_from_deg(double degrees, const std::string& path, std::int32_t* out) {
   const double units = degrees * kRotationUnitsPerDegree;
   if (!std::isfinite(units) || std::fabs(units) >= 2147483648.0) {
-    return invalid_argument((path + " must be finite and fit 60000ths of a degree in an int32").c_str(),
+    return invalid_argument((path + " must be finite and within +/-35791.39412 degrees").c_str(),
                             path + "=" + context_number(degrees));
   }
   const std::int64_t rounded = std::llround(units);
   if (rounded < std::numeric_limits<std::int32_t>::min() || rounded > std::numeric_limits<std::int32_t>::max()) {
-    return invalid_argument((path + " must be finite and fit 60000ths of a degree in an int32").c_str(),
+    return invalid_argument((path + " must be finite and within +/-35791.39412 degrees").c_str(),
                             path + "=" + context_number(degrees));
   }
   *out = static_cast<std::int32_t>(rounded);

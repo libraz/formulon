@@ -468,12 +468,14 @@ TEST(FormulonCApiDrawing, PictureTransformRefusals) {
   bad.flip_h_op = FM_PATCH_OP_SET;
   bad.flip_h = 2;
   refused(bad);
-  for (const double value :
-       {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), 35792.0, -35792.0}) {
+  for (const double value : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), 35792.0,
+                             -35792.0, 35791.3942, -35791.3942}) {
     bad = FM_STRUCT_INIT(fm_picture_patch_t);
     bad.rotation_deg_op = FM_PATCH_OP_SET;
     bad.rotation_deg = value;
     refused(bad);
+    EXPECT_EQ(std::string(fm_get_last_error_message()),
+              "rotation_deg must be finite and within +/-35791.39412 degrees");
   }
   // The largest whole-degree rotation that fits an int32 is accepted.
   bad = FM_STRUCT_INIT(fm_picture_patch_t);
@@ -488,6 +490,14 @@ TEST(FormulonCApiDrawing, PictureTransformRefusals) {
   empty_name.name = "";
   EXPECT_EQ(fm_sheet_update_picture(wb.handle, 0, id, &empty_name, &patch), kInvalidArgument);
   EXPECT_EQ(PictureInfoOf(wb.handle, id).rotation_deg, 35791.0);
+
+  // The bound the message states is accepted on both sides.
+  for (const double value : {35791.39412, -35791.39412}) {
+    bad = FM_STRUCT_INIT(fm_picture_patch_t);
+    bad.rotation_deg_op = FM_PATCH_OP_SET;
+    bad.rotation_deg = value;
+    EXPECT_EQ(fm_sheet_update_picture(wb.handle, 0, id, nullptr, &bad), 0) << fm_get_last_error_message();
+  }
 }
 
 TEST(FormulonCApiDrawing, InsertSaveReloadKeepsBytes) {
