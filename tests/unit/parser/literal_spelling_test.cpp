@@ -635,6 +635,10 @@ TEST(SpellEnteredNames, FoldsParametersAndUnknownNamesToTheirFirstSpelling) {
   EXPECT_EQ(SpellNames("=let(Xy,1,xY+1)"), "=LET(Xy,1,Xy+1)");
   EXPECT_EQ(SpellNames("=let(x,1,X+1)"), "=LET(x,1,x+1)");
   EXPECT_EQ(SpellNames("=lambda(Ab,aB+1)(2)"), "=LAMBDA(Ab,Ab+1)(2)");
+  // An optional parameter binds its uses too, ahead of a workbook name of the same spelling.
+  EXPECT_EQ(SpellNames("=lambda([MYNAME],myname+1)(2)"), "=LAMBDA([MYNAME],MYNAME+1)(2)");
+  EXPECT_EQ(SpellNames("=lambda(x, [ MYNAME ] ,myname+x)(2)"), "=LAMBDA(x, [ MYNAME ] ,MYNAME+x)(2)");
+  EXPECT_EQ(SpellNames("=lambda(x,Table1[MYNAME]+myname)(2)"), "=LAMBDA(x,Table1[MYNAME]+MyName)(2)");
   EXPECT_EQ(SpellNames("=let(f,lambda(v,V*2),F(3))"), "=LET(f,LAMBDA(v,v*2),f(3))");
   EXPECT_EQ(SpellNames("=IFERROR(foo(1),0)"), "=IFERROR(foo(1),0)");
   EXPECT_EQ(SpellNames("=IFERROR(FOO(1)+fOo(2),0)"), "=IFERROR(FOO(1)+FOO(2),0)");

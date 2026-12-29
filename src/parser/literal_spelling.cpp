@@ -90,6 +90,20 @@ bool has_touching_unary_sign(const std::vector<Token>& tokens, std::size_t i) no
   return prev == i - 1 || !ends_operand(tokens[prev].kind);
 }
 
+// Whether token `i` is the name of an optional LAMBDA parameter: `[name]` alone in an argument with one after it.
+bool is_optional_parameter(const std::vector<Token>& tokens, std::size_t i) noexcept {
+  const std::size_t open = previous_significant(tokens, i);
+  const std::size_t close = next_significant(tokens, i);
+  if ((tokens[i].kind != TokenKind::Ident && tokens[i].kind != TokenKind::CellRef) || open == i ||
+      tokens[open].kind != TokenKind::LBracket || close >= tokens.size() || tokens[close].kind != TokenKind::RBracket) {
+    return false;
+  }
+  const std::size_t before = previous_significant(tokens, open);
+  const std::size_t after = next_significant(tokens, close);
+  return before != open && (tokens[before].kind == TokenKind::LParen || tokens[before].kind == TokenKind::Comma) &&
+         after < tokens.size() && tokens[after].kind == TokenKind::Comma;
+}
+
 // Stored spelling of an A1 cell reference: letters upper-cased and the row
 // written without leading zeros (`$a$007` -> `$A$7`).
 std::string spell_cell_ref(std::string_view ref) {
@@ -507,6 +521,9 @@ std::string spell_entered_names(std::string_view entered, const EnteredNames& na
     const std::size_t i = walk.i;
     const Token& token = tokens[i];
     if (walk.brackets > 0 || token.kind == TokenKind::RBracket || i < skip_to) {
+      if (walk.brackets == 1 && !parens.empty() && parens.back().lambda && is_optional_parameter(tokens, i)) {
+        scope.push_back(Spelling{token.lexeme});
+      }
       continue;
     }
     const TokenKind kind = token.kind;
