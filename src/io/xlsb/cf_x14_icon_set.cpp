@@ -27,7 +27,7 @@
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
-#include "io/xlsb/tail_refs.h"
+#include "io/xlsb/rgce_walk.h"
 #include "io/xml_utils.h"
 #include "parser/ast.h"
 #include "parser/parser.h"

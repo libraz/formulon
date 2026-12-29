@@ -349,6 +349,7 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/record.cpp
   src/io/xlsb/record_writer.cpp
   src/io/xlsb/retained_part_fingerprint.cpp
+  src/io/xlsb/rgce_walk.cpp
   src/io/xlsb/rich_str.cpp
   src/io/xlsb/scenario_records.cpp
   src/io/xlsb/sheet_properties_records.cpp

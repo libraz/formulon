@@ -16,7 +16,7 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
-#include "io/xlsb/tail_refs.h"
+#include "io/xlsb/rgce_walk.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
 #include "utils/status_macros.h"

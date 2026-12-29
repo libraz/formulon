@@ -9,7 +9,7 @@
 #include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
-#include "io/xlsb/tail_refs.h"
+#include "io/xlsb/rgce_walk.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
