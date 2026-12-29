@@ -1493,6 +1493,23 @@ TEST(InsertDeleteCells, AnInsertDownInsideATableFillsItsCalculatedColumns) {
   EXPECT_EQ(At(wb, "D3"), Value::number(6.0));
 }
 
+// `array` on a calculated column marks dynamic-array formulas and one-cell arrays alike; the new row takes the kind the
+// column's cells have.
+TEST(InsertDeleteCells, AnInsertDownInsideATableKeepsADynamicCalculatedColumn) {
+  Workbook wb = Workbook::create();
+  AddCalcTable(wb);
+  for (const std::uint32_t row : {1U, 2U, 3U}) {
+    ExpectOk(wb.set_cell_formula(0U, row, 3U, "=B" + std::to_string(row + 1U) + "+1"));
+    wb.sheet(0).set_cell_dynamic_array(row, 3U, true);
+  }
+  ExpectOk(Edit(wb, "A3:E3", CellShift::kDown));
+  const Cell* cell = CellOf(wb, "D3");
+  ASSERT_NE(cell, nullptr);
+  EXPECT_EQ(cell->formula_text, "=B3+1");
+  EXPECT_TRUE(cell->dynamic_array);
+  EXPECT_EQ(cell->array_block_rows, 0U);
+}
+
 TEST(InsertDeleteCells, AnInsertDownBesideATableLeavesItsCalculatedColumnsAlone) {
   Workbook wb = Workbook::create();
   AddCalcTable(wb);

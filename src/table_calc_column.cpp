@@ -174,6 +174,20 @@ const parser::AstNode* parse_calculated_column(const TableColumn& column, Workbo
   return parse_stored_formula(text, arena);
 }
 
+// Whether an `array` calculated column of `table` holds dynamic-array formulas rather than one-cell legacy arrays, read
+// off its first formula cell outside rows `skip_first`..`skip_last`.
+bool holds_dynamic_formulas(const Sheet& sheet, const DataRows& rows, std::uint32_t col, std::uint32_t skip_first,
+                            std::uint32_t skip_last) {
+  for (std::uint32_t at = 0; at < rows.count; ++at) {
+    const std::uint32_t row = rows.first + at;
+    const Cell* cell = row >= skip_first && row <= skip_last ? nullptr : sheet.cell_at(row, col);
+    if (cell != nullptr && !cell->formula_text.empty()) {
+      return cell->dynamic_array;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 namespace detail {
@@ -199,7 +213,9 @@ void fill_calculated_columns_locked(const Workbook& wb, Sheet& sheet, const eval
       continue;
     }
     const std::uint32_t col = rect->first_col + static_cast<std::uint32_t>(i);
-    const std::uint32_t block = column.calculated_column_formula_array ? 1U : 0U;
+    const bool dynamic = column.calculated_column_formula_array &&
+                         holds_dynamic_formulas(sheet, data_rows_of(table, *rect), col, first_row, last_row);
+    const std::uint32_t block = column.calculated_column_formula_array && !dynamic ? 1U : 0U;
     for (std::uint32_t row = first_row; row <= last_row; ++row) {
       shift_arena.reset();
       const parser::AstNode* shifted = parser::shift_relative_refs(
@@ -209,6 +225,7 @@ void fill_calculated_columns_locked(const Workbook& wb, Sheet& sheet, const eval
       }
       sheet.set_cell_formula(row, col, "=" + parser::format_formula(*shifted));
       sheet.set_cell_array_block(row, col, block, block);
+      sheet.set_cell_dynamic_array(row, col, dynamic);
       const eval::CellNodeId node = make_node(table.sheet_index, row, col);
       mutator.register_formula(node, *shifted, wb);
       mutator.mark_dirty(node);
