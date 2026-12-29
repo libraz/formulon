@@ -46,6 +46,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <iterator>
 #include <optional>
 #include <sstream>
@@ -1759,6 +1760,129 @@ TEST(XlsbDv14, EmptyFormulaReadsAsAbsent) {
   ASSERT_EQ(dvs[4].ranges.size(), 1U);
   EXPECT_EQ(dvs[4].ranges[0].first_row, 4U);
   EXPECT_EQ(dvs[4].ranges[0].first_col, 6U);
+}
+
+/// Sheets S1 and Data with one validation over S1!C1:C3: whole between `f1` / `f2`, or custom `f1` when `f2` is empty.
+Workbook ValidationBook(const std::string& f1, const std::string& f2) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("S1");
+  wb.add_sheet("Data");
+  DataValidation dv;
+  dv.ranges.push_back(MergeRange{0, 2, 2, 2});
+  dv.type = f2.empty() ? 7U : 1U;
+  dv.formula1 = f1;
+  dv.formula2 = f2;
+  dv.show_error_message = true;
+  wb.sheet(0).mutable_validations().push_back(std::move(dv));
+  return wb;
+}
+
+std::uint32_t LoadU32(const std::string& hex, std::size_t at) {
+  std::uint32_t out = 0;
+  for (std::size_t i = 0; i < 4U; ++i) {
+    out |= static_cast<std::uint32_t>(std::strtoul(hex.substr((at + i) * 3U, 2U).c_str(), nullptr, 16)) << (8U * i);
+  }
+  return out;
+}
+
+// A loaded validation with an emptied formula saves as Mac Excel 365 saves it: a BrtDVal14 listing the remaining
+// formula alone with only its own slot bit, and one left with no formula as a BrtDVal with none.
+TEST(XlsbDv14, ValidationWithAnEmptyFormulaSavesTheShapeExcelSaves) {
+  const char* const part = "xl/worksheets/sheet1.bin";
+  struct Shape {
+    const char* f1;
+    const char* f2;
+    std::size_t slot;
+    std::uint32_t bits;
+  };
+  // Slot bits of BrtDVal14's flag word: formula 1 present, formula 2 present.
+  const std::uint32_t kSlot1 = 1U << 24U;
+  const std::uint32_t kSlot2 = 1U << 25U;
+  for (const Shape& shape : {Shape{"Data!$B$1", "Data!$B$2", 0, kSlot2}, Shape{"Data!$B$1", "Data!$B$2", 1, kSlot1},
+                             Shape{"Data!$B$1>0", "", 0, 0U}}) {
+    auto written = io::xlsb::write_xlsb(ValidationBook(shape.f1, shape.f2));
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ASSERT_EQ(RecordPayloads(written.value(), part, kDVal).size(), 0U) << shape.slot << shape.f2;
+    io::ZipReader zip;
+    ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
+    auto body = zip.read_entry(part);
+    ASSERT_TRUE(static_cast<bool>(body));
+    std::vector<std::uint8_t> stream;
+    std::size_t seen = 0;
+    for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(body.value())) {
+      if (r.type != kDVal14) {
+        io::xlsb::emit_record(stream, r.type, r.payload);
+        continue;
+      }
+      ++seen;
+      // The FRTHeader, then one FRTSqref of one range, the formula count and (flags, cce, cb, rgce, rgcb) per formula;
+      // the emptied one keeps its flags and gets cce and cb 0.
+      std::vector<std::uint8_t> p(r.payload.data, r.payload.data + r.payload.size);
+      std::size_t at = 36U;
+      for (std::size_t i = 0; i < shape.slot; ++i) {
+        at += 12U + U32At(p, at + 4U) + U32At(p, at + 8U);
+      }
+      const std::size_t end = at + 12U + U32At(p, at + 4U) + U32At(p, at + 8U);
+      p.erase(p.begin() + static_cast<std::ptrdiff_t>(at + 4U), p.begin() + static_cast<std::ptrdiff_t>(end));
+      p.insert(p.begin() + static_cast<std::ptrdiff_t>(at + 4U), 8U, std::uint8_t{0});
+      io::xlsb::emit_record(stream, r.type, p);
+    }
+    ASSERT_EQ(seen, 1U);
+    auto saved = io::xlsb::write_xlsb(ReadXlsbBytes(io::xlsb::RepackWithEntries(written.value(), {{part, stream}})));
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    const std::vector<std::string> dv14 = RecordPayloads(saved.value(), part, kDVal14);
+    const std::vector<std::string> dv = RecordPayloads(saved.value(), part, kDVal);
+    if (shape.bits == 0U) {
+      EXPECT_TRUE(dv14.empty());
+      ASSERT_EQ(dv.size(), 1U);
+      // cce and cb of both formulas close the record.
+      std::string zeros;
+      for (std::size_t i = 0; i < 16U; ++i) {
+        zeros += "00 ";
+      }
+      EXPECT_EQ(dv[0].substr(dv[0].size() - zeros.size()), zeros);
+      continue;
+    }
+    EXPECT_TRUE(dv.empty()) << shape.slot;
+    ASSERT_EQ(dv14.size(), 1U) << shape.slot;
+    ASSERT_EQ(LoadU32(dv14[0], 32U), 1U) << shape.slot;
+    const std::size_t flags_at = 36U + 12U + LoadU32(dv14[0], 40U) + LoadU32(dv14[0], 44U);
+    EXPECT_EQ(LoadU32(dv14[0], flags_at) & (kSlot1 | kSlot2), shape.bits) << shape.slot;
+  }
+}
+
+// An .xlsx validation with an empty first formula, legacy or x14, saves as Mac Excel 365 saves it: a legacy
+// validation holding formula 2 alone, with no x14 copy.
+TEST(XlsbDv14, XlsxValidationWithAnEmptyFirstFormulaSavesFormula2Alone) {
+  const std::string part = "xl/worksheets/sheet1.xml";
+  const std::pair<const char*, const char*> books[] = {{"1", "<formula1>1</formula1>"},
+                                                       {"Data!$B$1", "<xm:f>Data!$B$1</xm:f>"}};
+  for (const auto& [first, element] : books) {
+    auto written = io::write_ooxml(ValidationBook(first, "10"));
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    io::ZipReader zip;
+    ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
+    auto body = zip.read_entry(part);
+    ASSERT_TRUE(static_cast<bool>(body));
+    std::string xml(body.value().begin(), body.value().end());
+    const std::size_t at = xml.find(element);
+    ASSERT_NE(at, std::string::npos) << first;
+    xml.replace(at, std::string(element).size(), first[0] == '1' ? "<formula1/>" : "<xm:f></xm:f>");
+    const std::vector<std::uint8_t> patched =
+        io::xlsb::RepackWithEntries(written.value(), {{part, std::vector<std::uint8_t>(xml.begin(), xml.end())}});
+    auto loaded = io::read_ooxml(SpanOf(patched));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    auto saved = io::write_ooxml(loaded.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    io::ZipReader saved_zip;
+    ASSERT_TRUE(static_cast<bool>(saved_zip.open(SpanOf(saved.value()))));
+    auto saved_body = saved_zip.read_entry(part);
+    ASSERT_TRUE(static_cast<bool>(saved_body));
+    const std::string out(saved_body.value().begin(), saved_body.value().end());
+    EXPECT_NE(out.find("<formula2>10</formula2></dataValidation>"), std::string::npos) << first << out;
+    EXPECT_EQ(out.find("<formula1"), std::string::npos) << first;
+    EXPECT_EQ(out.find("x14:dataValidation"), std::string::npos) << first;
+  }
 }
 
 // Validations from the .xlsx twin carry no retained records; the writer
