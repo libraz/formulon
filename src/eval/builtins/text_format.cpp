@@ -515,6 +515,10 @@ Value arraytotext_emit(std::uint32_t rows, std::uint32_t cols, bool strict, Aren
       if (!fetch(r, c, out, &error)) {
         return Value::error(error);
       }
+      // Already past the cap: the rest is read only for its errors.
+      if (out.size() > kUtf8BytesAtTextCap) {
+        out.resize(kUtf8BytesAtTextCap + 1U);
+      }
     }
   }
   if (strict) {

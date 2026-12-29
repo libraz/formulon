@@ -93,12 +93,15 @@ Value Sum(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 // CONCAT(value, ...) / CONCATENATE(value, ...) ---------------------------
 // Each argument is rendered via `coerce_to_text`; left-most error wins. The
 // spellings differ only past the text cap: CONCAT is #CALC!, CONCATENATE cuts
-// the result as `&` does.
+// the result as `&` does. Past the cap nothing is appended, but a later error
+// argument still wins.
 Expected<std::string, ErrorCode> join_texts(const Value* args, std::uint32_t arity) {
   std::string joined;
   for (std::uint32_t i = 0; i < arity; ++i) {
     ASSIGN_OR_RETURN(auto coerced, coerce_to_text(args[i]));
-    joined.append(coerced);
+    if (joined.size() <= kUtf8BytesAtTextCap) {
+      joined.append(coerced);
+    }
   }
   return joined;
 }

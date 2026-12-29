@@ -114,6 +114,8 @@ Expected<int, ErrorCode> coerce_to_truncated_int(const Value& v);
 /// from REPT / SUBSTITUTE / REPLACE(B) / REGEXREPLACE, `#CALC!` from CONCAT
 /// and TEXTJOIN, and is cut to the limit by `&` and CONCATENATE.
 inline constexpr std::uint64_t kExcelTextCapUnits = 32767u;
+/// Most UTF-8 bytes a text within the cap can take: three to a UTF-16 unit.
+inline constexpr std::size_t kUtf8BytesAtTextCap = static_cast<std::size_t>(kExcelTextCapUnits) * 3U;
 
 /// The prefix of `text` that fits `kExcelTextCapUnits`, the cut `&` and
 /// CONCATENATE apply. A surrogate pair straddling the limit is dropped whole.

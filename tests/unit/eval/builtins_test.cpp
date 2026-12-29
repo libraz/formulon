@@ -129,6 +129,20 @@ TEST(BuiltinsSum, AccumulationCancellationKeptAboveThresholdOrOutsideFamily) {
 // CONCAT / CONCATENATE
 // ---------------------------------------------------------------------------
 
+// The joined text stops growing at the cap, and a later error still wins.
+TEST(BuiltinsConcat, ManyLongTextsAreRefusedWithoutBeingJoined) {
+  const std::string cells = "EXPAND(1,1000,200,REPT(\"a\",32767))";
+  for (const char* fn : {"CONCAT", "ARRAYTOTEXT"}) {
+    const Value v = EvalSource("=" + std::string(fn) + "(" + cells + ")");
+    ASSERT_TRUE(v.is_error()) << fn;
+    EXPECT_EQ(v.as_error(), ErrorCode::Calc) << fn;
+  }
+  EXPECT_EQ(EvalSource("=LEN(CONCATENATE(REPT(\"a\",32767),REPT(\"b\",32767)))"), Value::number(32767.0));
+  const Value late = EvalSource("=CONCAT(REPT(\"a\",32767),REPT(\"b\",32767),REPT(\"c\",32767),\"d\",NA())");
+  ASSERT_TRUE(late.is_error());
+  EXPECT_EQ(late.as_error(), ErrorCode::NA);
+}
+
 TEST(BuiltinsConcat, SingleString) {
   const Value v = EvalSource("=CONCAT(\"a\")");
   ASSERT_TRUE(v.is_text());
