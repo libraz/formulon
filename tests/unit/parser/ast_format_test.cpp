@@ -1299,6 +1299,8 @@ TEST(AstFormat, StorageOperatorCallsRespellAsOperators) {
   EXPECT_EQ(spell_storage_operators("=SINGLE(A1:A2)*2"), "=@A1:A2*2");
   EXPECT_EQ(spell_storage_operators("=SINGLE(A1+1)"), "=@(A1+1)");
   EXPECT_EQ(spell_storage_operators("=SINGLE((A1+1))"), "=@(A1+1)");
+  EXPECT_EQ(spell_storage_operators("=SINGLE((A1:A3)+B1:B3)"), "=@((A1:A3)+B1:B3)");
+  EXPECT_EQ(spell_storage_operators("=SINGLE((A1+1)*(B1+1))"), "=@((A1+1)*(B1+1))");
   EXPECT_EQ(spell_storage_operators("=SUM( single(A1:A2) , 1)"), "=SUM( @A1:A2 , 1)");
   EXPECT_EQ(spell_storage_operators("=ANCHORARRAY(A1)"), "=A1#");
   EXPECT_EQ(spell_storage_operators("=SUM(ANCHORARRAY(#REF!))"), "=SUM(#REF!#)");

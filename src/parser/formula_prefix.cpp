@@ -174,7 +174,7 @@ class OperatorRespeller {
 
   std::string parenthesised(const AstNode& node, bool wrap) const {
     std::string inner = text(node, false);
-    return wrap && (inner.empty() || inner.front() != '(') ? "(" + inner + ")" : inner;
+    return wrap && node.paren_depth() == 0U ? "(" + inner + ")" : inner;
   }
 
   std::string_view src_;
