@@ -1278,7 +1278,6 @@ test('O3: a missing required field is a TypeError and writes nothing', async () 
     const ws = wb.sheet(0);
     assert.throws(() => ws.setComment(0, 0, { author: 'Ann' }), TypeError);
     assert.equal(ws.getComment(0, 0), null);
-    assert.throws(() => ws.setHyperlink({ target: null, range: 'A1' }), TypeError);
     assert.throws(() => ws.setHyperlink({ range: 'A1' }), TypeError);
     assert.throws(() => ws.setHyperlink({ target: 'https://example.com/' }), TypeError);
     assert.throws(() => ws.setHyperlink({}), TypeError);

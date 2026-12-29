@@ -9665,13 +9665,10 @@ function makeFacade(Raw, registry, runtime, logSettings) {
   function hyperlinkInput(raw, link, where, position) {
     const label = argLabel(where, position);
     requireObject(link, label);
-    // `target` is required, `null` included: `null` makes an in-workbook link.
+    // `target` is required, `null` included: `null` is a link without an external target.
     if (link.target === undefined) throw new TypeError(`${label}.target is required`);
     for (const field of ['target', 'location', 'display', 'tooltip']) {
       if (present(link[field])) requireString(link[field], `${label}.${field}`);
-    }
-    if (!present(link.target) && !present(link.location)) {
-      throw new TypeError(`${label}.location is required when target is null`);
     }
     return { ...link, range: requireRect(raw, link.range, `${label}.range`) };
   }

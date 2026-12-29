@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { getModule } from './smoke_support.mjs';
+import { rewritePackage } from './zip_rewrite.mjs';
 
 async function withWorkbook(fn) {
   const f = await getModule();
@@ -94,6 +95,27 @@ test('setHyperlink keeps a read link extent', async () => {
     ws.removeHyperlink('A1');
     assert.equal(ws.getHyperlink('A1'), null);
     assert.equal(ws.listHyperlinks().length, 1);
+  });
+});
+
+test('a loaded hyperlink with neither target nor location passes back through setHyperlink', async () => {
+  await withWorkbook((wb, f) => {
+    wb.sheet(0).setHyperlink({ target: null, location: 'Sheet1!B2', display: 'shown', range: 'A1' });
+    const bytes = rewritePackage(wb.save(), {
+      'xl/worksheets/sheet1.xml': (xml) => xml.replace(' location="Sheet1!B2"', ''),
+    });
+    const loaded = f.Workbook.load(bytes);
+    try {
+      const ws = loaded.sheet(0);
+      const read = ws.getHyperlink('A1');
+      assert.equal(read.target, null);
+      assert.equal(read.location, null);
+      ws.setHyperlink(read);
+      assert.deepEqual(ws.getHyperlink('A1'), read);
+      assert.equal(ws.listHyperlinks().length, 1);
+    } finally {
+      loaded.dispose();
+    }
   });
 });
 

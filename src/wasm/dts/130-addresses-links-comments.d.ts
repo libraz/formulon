@@ -35,7 +35,8 @@ export interface SheetRect {
 export interface Hyperlink {
   /** The cells the hyperlink covers. */
   readonly range: CellRect;
-  /** The absolute or relative target (URL, email address, file); `null` for an in-workbook link. */
+  /** The absolute or relative target (URL, email address, file); `null` for an in-workbook link or a link without a
+   *  destination. */
   readonly target: string | null;
   /** The in-workbook destination; `null` for an external target. */
   readonly location: string | null;
@@ -49,8 +50,8 @@ export interface Hyperlink {
  *  omitting it, so a read `Hyperlink` can be passed back. An empty `target` or `location` fails with
  *  `StatusCode.InvalidArgument`; an empty `display` or `tooltip` is none. */
 export interface HyperlinkInput {
-  /** The absolute or relative target (URL, email address, file); `null` makes an in-workbook link, which needs
-   *  `location`. Required: omitted is a `TypeError`. */
+  /** The absolute or relative target (URL, email address, file); `null` makes an in-workbook link, or with no
+   *  `location` a link without a destination. Required: omitted is a `TypeError`. */
   target: string | null;
   /** The in-workbook destination as an A1 reference; omitted or `null` for an external target. */
   location?: string | null;
