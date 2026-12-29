@@ -525,6 +525,26 @@ TEST(XlsbWorkbookFidelity, WorkbookWindowsSurviveXlsxToXlsbAndXlsbResave) {
   EXPECT_EQ(resaved.sheet(0).view().extra_views_xml, extra);
 }
 
+// A window whose first or active tab names no sheet is written showing the first
+// sheet, which the save reports as deferred; an in-range window is not reported.
+TEST(XlsbWorkbookFidelity, ATabIndexPastTheLastSheetIsCountedAsDeferred) {
+  for (const char* second_view : {"firstSheet=\"7\"", "activeTab=\"7\""}) {
+    Workbook wb = Workbook::create();
+    wb.add_sheet("Second");
+    wb.set_book_views_xml(std::string("<bookViews><workbookView activeTab=\"0\"/><workbookView ") + second_view +
+                          "/></bookViews>");
+    std::uint32_t deferred = 99U;
+    ToXlsb(wb, &deferred);
+    EXPECT_EQ(deferred, 1U) << second_view;
+  }
+  Workbook in_range = Workbook::create();
+  in_range.add_sheet("Second");
+  in_range.set_book_views_xml("<bookViews><workbookView/><workbookView firstSheet=\"1\" activeTab=\"1\"/></bookViews>");
+  std::uint32_t deferred = 99U;
+  ToXlsb(in_range, &deferred);
+  EXPECT_EQ(deferred, 0U);
+}
+
 // A BrtBookView too short to decode loses that window, not the workbook.
 TEST(XlsbWorkbookFidelity, TruncatedBookViewIsSkipped) {
   const std::vector<std::uint8_t> package = ToXlsb(TwoWindowWorkbook());

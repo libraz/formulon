@@ -170,7 +170,8 @@ bool EmitBookView(std::vector<std::uint8_t>& dst, const pugi::xml_node& node, st
   emit_u32(p, sheet_index(node ? attr_u32(node, "firstSheet", 0U) : 0U));
   emit_u32(p, sheet_index(itab_cur));
   std::uint8_t flags = 0U;
-  bool carried = true;
+  // A first or active tab past the last sheet is written as the first sheet.
+  bool carried = !node || (attr_u32(node, "firstSheet", 0U) < sheet_count && itab_cur < sheet_count);
   for (const ViewBool& field : kViewBools) {
     if (node ? read_xsd_bool(node, field.attr, field.attr_default) : field.attr_default) {
       flags |= field.bit;
@@ -183,7 +184,7 @@ bool EmitBookView(std::vector<std::uint8_t>& dst, const pugi::xml_node& node, st
     flags |= static_cast<std::uint8_t>(visibility == "hidden"       ? kViewHidden
                                        : visibility == "veryHidden" ? kViewHidden | kViewVeryHidden
                                                                     : 0U);
-    carried = visibility == "visible" || visibility == "hidden" || visibility == "veryHidden";
+    carried = carried && (visibility == "visible" || visibility == "hidden" || visibility == "veryHidden");
     for (const pugi::xml_attribute attr : node.attributes()) {
       const std::string_view name = attr.name();
       const bool known =
