@@ -145,6 +145,21 @@ TEST(SumIfRangeResize, AverageRangeTakesCriteriaShape) {
   ExpectNumber(EvalSourceIn("=AVERAGEIF(A1:B2,\"x\",C1:C2)", wb, wb.sheet(0)), 10.5);
 }
 
+// The blank criterion pads the short whole-column criteria range to the last filled row of the value range.
+TEST(SumIfRangeResize, APaddedCriteriaRangePastTheCellLimitIsRefused) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.add_sheet("Values")));
+  ASSERT_TRUE(static_cast<bool>(wb.add_sheet("Out")));
+  wb.sheet(0).set_cell_value(0, 0, Value::text("x"));
+  wb.sheet(1).set_cell_value(Sheet::kMaxRows - 1U, 0, Value::number(5.0));
+  for (const char* src : {"=SUMIF(Sheet1!A:XFD,\"\",Values!A1)", "=AVERAGEIF(Sheet1!A:XFD,\"\",Values!A1)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(2));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Calc) << src;
+  }
+  ExpectNumber(EvalSourceIn("=SUMIF(Sheet1!A:A,\"\",Values!A1)", wb, wb.sheet(2)), 5.0);
+}
+
 TEST(SumIfRangeResize, IfsVariantsKeepShapeMismatchError) {
   const Workbook wb = DiagonalWorkbook();
   for (const char* src : {"=SUMIFS(C1:C2,A1:B2,\"x\")", "=AVERAGEIFS(C1:C2,A1:B2,\"x\")", "=MAXIFS(C1:C2,A1:B2,\"x\")",

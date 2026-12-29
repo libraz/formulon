@@ -18,6 +18,7 @@
 #include "eval/coerce.h"
 #include "eval/criteria.h"
 #include "eval/declared_rect.h"
+#include "eval/error_origin.h"
 #include "eval/eval_context.h"
 #include "eval/external_ref.h"
 #include "eval/function_registry.h"
@@ -32,6 +33,7 @@
 #include "parser/ast.h"
 #include "parser/reference.h"
 #include "utils/arena.h"
+#include "utils/resource_budget.h"
 #include "utils/status_macros.h"
 #include "value.h"
 
@@ -373,14 +375,19 @@ struct IfCriteriaRange {
     return trimmed || (rows > 0U && cols > 0U && static_cast<std::size_t>(rows) * cols == cells.size());
   }
 
-  /// Grows the range to `to_rows` x `to_cols`; the cells beyond the walked ones are blank.
-  void pad(std::uint32_t to_rows, std::uint32_t to_cols) {
+  /// Grows the range to `to_rows` x `to_cols`; the cells beyond the walked ones are blank. False past the cell limit
+  /// of a range read.
+  bool pad(std::uint32_t to_rows, std::uint32_t to_cols) {
     if (to_rows == rows && to_cols == cols) {
-      return;
+      return true;
+    }
+    if (static_cast<std::uint64_t>(to_rows) * to_cols > kMaxRangeExpansionCells) {
+      return false;
     }
     cells = grown_cells(cells, rows, cols, to_rows, to_cols);
     rows = to_rows;
     cols = to_cols;
+    return true;
   }
 };
 
@@ -397,8 +404,12 @@ bool read_anchored_value_range(std::string_view sheet, std::uint32_t row, std::u
     const Sheet* target = sheet.empty() ? ctx.current_sheet() : ctx.sheet_for_qualifier(sheet);
     if (target != nullptr) {
       if (const auto extent = ctx.populated_extent(*target, row, col, last_row, last_col)) {
-        criteria->pad(std::max(criteria->rows, extent->last_row - row + 1U),
-                      std::max(criteria->cols, extent->last_col - col + 1U));
+        if (!criteria->pad(std::max(criteria->rows, extent->last_row - row + 1U),
+                           std::max(criteria->cols, extent->last_col - col + 1U))) {
+          note_unknown_error_origin();
+          *out_err_value = Value::error(ErrorCode::Calc);
+          return false;
+        }
       }
     }
   }
