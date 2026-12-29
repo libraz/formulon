@@ -169,7 +169,8 @@ void reindex_formulas_referencing_table(std::vector<Sheet>& sheets, const eval::
                                         const Workbook& workbook, const std::vector<std::string>& table_names,
                                         FormulaRebind rebind = FormulaRebind::kRebind,
                                         const std::vector<eval::CellNodeId>* newly_resolved = nullptr);
-/// Returns formula cells whose structured references have no current table match and match a supplied table name.
+/// Returns formula cells with a structured reference, their own or one in the body of a name they read, that has no
+/// current table match and matches a supplied table name.
 std::vector<eval::CellNodeId> unresolved_table_reference_formula_cells(const std::vector<Sheet>& sheets,
                                                                        const Workbook& workbook,
                                                                        const std::vector<std::string>& table_names);

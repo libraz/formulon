@@ -795,6 +795,9 @@ std::vector<eval::CellNodeId> unresolved_table_reference_formula_cells(const std
   if (table_names.empty()) {
     return cells;
   }
+  const std::vector<std::string> affected_names = collect_affected_names_whose_body(
+      workbook.defined_name_table(),
+      [&](const parser::AstNode& root) { return references_unresolved_table(root, workbook, table_names); });
   Arena parser_arena;
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     const Sheet& sheet = sheets[sheet_idx];
@@ -804,7 +807,8 @@ std::vector<eval::CellNodeId> unresolved_table_reference_formula_cells(const std
           continue;
         }
         const parser::AstNode* root = cell_formula_root(cell, parser_arena);
-        if (root != nullptr && references_unresolved_table(*root, workbook, table_names)) {
+        if (root != nullptr &&
+            (references_unresolved_table(*root, workbook, table_names) || references_any_name(*root, affected_names))) {
           cells.push_back(make_node(sheet_idx, row, static_cast<std::uint32_t>(col)));
         }
       }

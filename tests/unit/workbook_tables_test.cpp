@@ -689,5 +689,31 @@ TEST(WorkbookMerges, AMergeOverATablePivotArrayFormulaOrDataTableIsPreconditionF
   EXPECT_TRUE(wb.add_merge(0, MergeRange{4U, 0U, 5U, 1U}).has_value());  // A5:B6, below the table
 }
 
+// A rename that gives a waiting name its table binds the cells that read the name as well as those that spell the
+// table.
+TEST(WorkbookTables, RenameBindsReadersOfANameThatWaitedForTheTable) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_value(0, 1, 0, Value::number(2.0)));
+  ASSERT_TRUE(wb.set_cell_value(0, 2, 0, Value::number(3.0)));
+  ASSERT_TRUE(wb.add_table(make_table("Sales", "A1:A3", 1)).has_value());
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Total", "SUM(Later[C1])")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Twice", "Total*2")));
+  ASSERT_TRUE(wb.set_cell_formula(0, 0, 3, "=Total"));
+  ASSERT_TRUE(wb.set_cell_formula(0, 0, 4, "=Twice"));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  ASSERT_TRUE(wb.sheet(0).cell_at(0, 3)->cached_value.is_error());
+
+  ASSERT_TRUE(static_cast<bool>(wb.rename_table(0, "Later", "Later")));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  ASSERT_TRUE(wb.sheet(0).cell_at(0, 3)->cached_value.is_number());
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 3)->cached_value.as_number(), 5.0);
+  ASSERT_TRUE(wb.sheet(0).cell_at(0, 4)->cached_value.is_number());
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 4)->cached_value.as_number(), 10.0);
+
+  ASSERT_TRUE(wb.set_cell_value(0, 2, 0, Value::number(7.0)));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  EXPECT_EQ(wb.sheet(0).cell_at(0, 3)->cached_value.as_number(), 9.0);
+}
+
 }  // namespace
 }  // namespace formulon
