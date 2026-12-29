@@ -64,6 +64,7 @@
 #include "io/ooxml_writer.h"
 #include "io/protection_xml.h"
 #include "io/xlsb/cf_records.h"
+#include "io/xlsb/frt_formula.h"
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
@@ -573,45 +574,64 @@ std::vector<std::uint8_t> WithEmptyRuleFormula(io::ByteSpan payload, bool x14, s
   return out;
 }
 
+/// Sheets S1 and Data, with `rule` over S1!A1:A6, saved as .xlsb; its only rule record (BrtBeginCFRule14 with
+/// `x14`) then has formula `slot` emptied by `WithEmptyRuleFormula`. Empty when the rule record is not alone.
+std::vector<std::uint8_t> RuleWithEmptyFormula(cf::CFRule rule, bool x14, std::size_t slot) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("S1");
+  wb.add_sheet("Data");
+  cf::ConditionalFormat format;
+  format.sqref.push_back({{0, 0}, {5, 0}});
+  rule.priority = 1;
+  format.rules.push_back(std::move(rule));
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  auto written = io::xlsb::write_xlsb(wb);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  io::ZipReader zip;
+  if (!written || !zip.open(SpanOf(written.value()))) {
+    return {};
+  }
+  auto part = zip.read_entry("xl/worksheets/sheet1.bin");
+  if (!part) {
+    return {};
+  }
+  const std::uint16_t type = x14 ? io::xlsb::kBeginCfRule14 : io::xlsb::kBrtBeginCFRule;
+  std::vector<std::uint8_t> stream;
+  std::size_t patched = 0;
+  for (const io::xlsb::FramedRecord& rec : io::xlsb::split_records(part.value())) {
+    const bool rule_record = rec.type == io::xlsb::kBeginCfRule14 || rec.type == io::xlsb::kBrtBeginCFRule;
+    patched += rule_record ? 1U : 0U;
+    if (rec.type == type) {
+      io::xlsb::emit_record(stream, rec.type, WithEmptyRuleFormula(rec.payload, x14, slot));
+    } else {
+      io::xlsb::emit_record(stream, rec.type, rec.payload);
+    }
+  }
+  if (patched != 1U) {
+    ADD_FAILURE() << "rule records: " << patched;
+    return {};
+  }
+  return io::xlsb::RepackWithEntries(written.value(), {{"xl/worksheets/sheet1.bin", stream}});
+}
+
+cf::CFRule BetweenRule(const std::string& low, const std::string& high) {
+  cf::CFRule rule;
+  rule.type = cf::RuleType::CellIs;
+  rule.op = cf::CellIsOperator::Between;
+  rule.formula1 = low;
+  rule.formula2 = high;
+  return rule;
+}
+
 // A rule formula stored with an empty token list reads as absent and leaves the other formula in its slot, as a
 // slot with no formula (cbFmla = 0) does, in the legacy rule record and in the x14 one alike.
 TEST(XlsbFeatureRecords, EmptyRuleFormulaReadsAsAbsent) {
   for (const bool x14 : {false, true}) {
     for (const std::size_t slot : {std::size_t{0}, std::size_t{1}}) {
-      Workbook wb = Workbook::create_empty();
-      wb.add_sheet("S1");
-      wb.add_sheet("Data");
       const std::string formulas[2] = {x14 ? "Data!$B$1" : "2", x14 ? "Data!$B$2" : "4"};
-      cf::ConditionalFormat format;
-      format.sqref.push_back({{0, 0}, {5, 0}});
-      cf::CFRule rule;
-      rule.type = cf::RuleType::CellIs;
-      rule.op = cf::CellIsOperator::Between;
-      rule.priority = 1;
-      rule.formula1 = formulas[0];
-      rule.formula2 = formulas[1];
-      format.rules.push_back(std::move(rule));
-      wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
-      auto written = io::xlsb::write_xlsb(wb);
-      ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
-      io::ZipReader zip;
-      ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
-      auto part = zip.read_entry("xl/worksheets/sheet1.bin");
-      ASSERT_TRUE(static_cast<bool>(part));
-      const std::uint16_t type = x14 ? io::xlsb::kBeginCfRule14 : io::xlsb::kBrtBeginCFRule;
-      std::vector<std::uint8_t> stream;
-      std::size_t patched = 0;
-      for (const io::xlsb::FramedRecord& rec : io::xlsb::split_records(part.value())) {
-        if (rec.type == type && patched == 0U) {
-          io::xlsb::emit_record(stream, rec.type, WithEmptyRuleFormula(rec.payload, x14, slot));
-          ++patched;
-        } else {
-          io::xlsb::emit_record(stream, rec.type, rec.payload);
-        }
-      }
-      ASSERT_EQ(patched, 1U) << x14;
-      const Workbook back =
-          ReadXlsbBytes(io::xlsb::RepackWithEntries(written.value(), {{"xl/worksheets/sheet1.bin", stream}}));
+      const std::vector<std::uint8_t> package = RuleWithEmptyFormula(BetweenRule(formulas[0], formulas[1]), x14, slot);
+      ASSERT_FALSE(package.empty()) << x14 << slot;
+      const Workbook back = ReadXlsbBytes(package);
       const auto& formats = back.sheet(0).conditional_formats();
       ASSERT_EQ(formats.size(), 1U) << x14 << slot;
       const cf::CFRule& read = formats[0].rules.at(0);
@@ -619,6 +639,71 @@ TEST(XlsbFeatureRecords, EmptyRuleFormulaReadsAsAbsent) {
       const std::optional<std::string>& kept = slot == 0U ? read.formula2 : read.formula1;
       EXPECT_FALSE(emptied.has_value()) << x14 << slot;
       EXPECT_EQ(kept.value_or(""), formulas[1U - slot]) << x14 << slot;
+    }
+  }
+}
+
+std::size_t U32At(const std::vector<std::uint8_t>& bytes, std::size_t at) {
+  return static_cast<std::size_t>(bytes[at]) | static_cast<std::size_t>(bytes[at + 1U]) << 8U |
+         static_cast<std::size_t>(bytes[at + 2U]) << 16U | static_cast<std::size_t>(bytes[at + 3U]) << 24U;
+}
+
+// A loaded rule with an emptied formula saves as Mac Excel 365 saves it: cbFmla 0 in the empty slot with the other
+// formula kept in its own, a legacy rule with no formula when none is left (the x14 record included), and an x14
+// rule with its one remaining formula in slot 2.
+TEST(XlsbFeatureRecords, RuleWithAnEmptyFormulaSavesTheShapeExcelSaves) {
+  cf::CFRule expression;
+  expression.type = cf::RuleType::Expression;
+  expression.formula1 = "A1>2";
+  cf::CFRule cross_sheet = expression;
+  cross_sheet.formula1 = "A1>Data!$B$1";
+  struct Shape {
+    cf::CFRule rule;
+    bool x14;
+    std::size_t slot;
+    std::uint16_t saved;
+    bool keeps1;
+    bool keeps2;
+  };
+  const Shape shapes[] = {
+      {expression, false, 0, io::xlsb::kBrtBeginCFRule, false, false},
+      {BetweenRule("2", "4"), false, 0, io::xlsb::kBrtBeginCFRule, false, true},
+      {BetweenRule("2", "4"), false, 1, io::xlsb::kBrtBeginCFRule, true, false},
+      {cross_sheet, true, 0, io::xlsb::kBrtBeginCFRule, false, false},
+      {BetweenRule("Data!$B$1", "Data!$B$2"), true, 0, io::xlsb::kBeginCfRule14, false, true},
+  };
+  for (std::size_t s = 0; s < std::size(shapes); ++s) {
+    const Shape& shape = shapes[s];
+    const std::vector<std::uint8_t> package = RuleWithEmptyFormula(shape.rule, shape.x14, shape.slot);
+    ASSERT_FALSE(package.empty()) << s;
+    auto saved = io::xlsb::write_xlsb(ReadXlsbBytes(package));
+    ASSERT_TRUE(static_cast<bool>(saved)) << s << saved.error().message;
+    io::ZipReader zip;
+    ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value())))) << s;
+    auto part = zip.read_entry("xl/worksheets/sheet1.bin");
+    ASSERT_TRUE(static_cast<bool>(part)) << s;
+    std::vector<io::xlsb::FramedRecord> rules;
+    for (const io::xlsb::FramedRecord& rec : io::xlsb::split_records(part.value())) {
+      if (rec.type == io::xlsb::kBrtBeginCFRule || rec.type == io::xlsb::kBeginCfRule14) {
+        rules.push_back(rec);
+      }
+    }
+    ASSERT_EQ(rules.size(), 1U) << s;
+    ASSERT_EQ(rules[0].type, shape.saved) << s;
+    const std::vector<std::uint8_t> p(rules[0].payload.data, rules[0].payload.data + rules[0].payload.size);
+    // x14: the FRT header and a formula count of 1, then (flags, cce, cb, rgce, rgcb) before the fixed fields.
+    std::size_t fixed = 0;
+    if (shape.saved == io::xlsb::kBeginCfRule14) {
+      ASSERT_EQ(U32At(p, 0), io::xlsb::kFrtHeaderFormulas) << s;
+      ASSERT_EQ(U32At(p, 4), 1U) << s;
+      fixed = 8U + 12U + U32At(p, 12) + U32At(p, 16);
+    }
+    EXPECT_EQ(U32At(p, fixed + 30U) != 0U, shape.keeps1) << s;
+    EXPECT_EQ(U32At(p, fixed + 34U) != 0U, shape.keeps2) << s;
+    EXPECT_EQ(U32At(p, fixed + 38U), 0U) << s;
+    if (!shape.keeps1 && !shape.keeps2) {
+      const std::size_t cch = U32At(p, 42U);
+      EXPECT_EQ(p.size(), 46U + (cch == 0xFFFFFFFFU ? 0U : 2U * cch)) << s;
     }
   }
 }
