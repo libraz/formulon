@@ -337,7 +337,7 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
   Value direct = Value::blank();
   bool resolved_direct = false;
   if (k == parser::NodeKind::Ref || k == parser::NodeKind::RangeOp || k == parser::NodeKind::SpillRef ||
-      is_range_call) {
+      k == parser::NodeKind::StructuredRef || k == parser::NodeKind::IntersectOp || is_range_call) {
     auto resolved = resolve_range_arg(arg_node, arena, registry, ctx);
     if (!resolved) {
       *out_err = Value::error(resolved.error());

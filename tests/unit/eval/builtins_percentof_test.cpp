@@ -20,6 +20,7 @@
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "sheet.h"
+#include "table.h"
 #include "test_eval_helpers.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -202,6 +203,31 @@ TEST(BuiltinsPercentof, ErrorInRangePropagates) {
   const Value v = EvalSourceIn("=PERCENTOF(2, A1:A3)", wb, wb.sheet(0));
   ASSERT_TRUE(v.is_error());
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
+}
+
+// One cell reads as a range of that cell however the reference is spelled.
+TEST(BuiltinsPercentof, AOneCellTableReferenceOrIntersectionReadsAsItsCell) {
+  Workbook wb = Workbook::create();
+  TableMetadata table;
+  table.name = table.display_name = "Flags";
+  table.ref = "A1:A2";
+  table.columns.emplace_back();
+  table.columns.back().name = "Flag";
+  ASSERT_TRUE(wb.add_table(table).has_value());
+  for (const char* const formula : {"=PERCENTOF(A2,10)", "=PERCENTOF(Flags[Flag],10)", "=PERCENTOF(A1:A3 A2:C2,10)"}) {
+    for (const Value& cell : {Value::boolean(true), Value::text("x")}) {
+      wb.sheet(0).set_cell_value(1, 0, cell);
+      const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+      ASSERT_TRUE(v.is_number()) << formula;
+      EXPECT_EQ(v.as_number(), 0.0) << formula;
+    }
+    wb.sheet(0).set_cell_value(1, 0, Value::error(ErrorCode::NA));
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
+    wb.sheet(0).set_cell_value(1, 0, Value::number(5.0));
+    EXPECT_EQ(EvalSourceIn(formula, wb, wb.sheet(0)).as_number(), 0.5) << formula;
+  }
 }
 
 }  // namespace
