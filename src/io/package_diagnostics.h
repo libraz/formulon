@@ -82,6 +82,9 @@ struct ReadDiagnostics {
   /// Also counts skipped .xlsb file version records and calculation feature blocks.
   /// Also counts one per pivot table part and one per pivot cache a read
   /// leaves unmodelled; their parts stay passthrough.
+  /// Also counts one per note or threaded comment whose cell is missing or
+  /// not an A1 cell (an .xlsb note outside the grid too), and one per
+  /// threaded reply dropped with its thread.
   /// Fed by: `io.sheet.overlay.skip`, `io.cf.skip`, `io.sheet.formula.data_table_skip`,
   /// `io.table.column_header.skip`, `io.defined_name.macro_flag_dropped`, `io.sheet.page_break.skip`,
   /// `io.sheet.layout.skip`, `io.sparkline.skip`, `xlsb.defined_name.function_flag_dropped`,
