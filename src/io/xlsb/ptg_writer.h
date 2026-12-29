@@ -34,6 +34,7 @@
 
 #include "excel_profile.h"
 #include "io/xlsb/ptg.h"
+#include "merge_range.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "sheet_name.h"
@@ -171,6 +172,11 @@ struct XlsbRetainedTable {
   std::optional<std::size_t> sheet_index;
   /// Column captions in table order.
   std::vector<std::string> columns;
+  /// The cells its formulas name, each with the 0-based sheet holding them. A range over several sheets keeps its
+  /// coordinates under every edit and is left out.
+  std::vector<std::pair<std::size_t, MergeRange>> formula_cells;
+  /// A formula could not be read to its end, so it may name any cell of any sheet.
+  bool formula_cells_unknown = false;
 };
 
 enum class HostRecalc : std::uint8_t { kAbsent, kRegistered, kAlways };

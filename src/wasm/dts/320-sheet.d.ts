@@ -472,7 +472,9 @@ export interface Sheet {
    *
    * A table of an `.xlsb` file whose part the reader does not model is kept as
    * that part; these edits, and `insertCells` / `deleteCells`, fail with
-   * `StatusCode.PreconditionFailed` when they would move or resize it.
+   * `StatusCode.PreconditionFailed` when they would move or resize it, or move
+   * cells its formulas name on any sheet. While the part holds a formula the
+   * reader cannot follow to its end, every such edit of the workbook fails.
    */
 
   /** Inserts the rows `first` to `last` (closed, so `last - first + 1` rows) on the sheet and rewrites

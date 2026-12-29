@@ -156,9 +156,9 @@ std::vector<std::string> load_xlsb_tables(
     const XlsbExternalBooks& external_books, std::unordered_set<std::string>& consumed_parts,
     std::unordered_map<std::string, std::vector<std::uint8_t>>& retained_bytes, ReadDiagnostics& diagnostics);
 
-/// Identity, sheet and column captions of every table part kept verbatim in
-/// `wb`'s passthrough parts, read from its BrtBeginList and BrtBeginListCol
-/// records. A part whose list record cannot be read is left out.
+/// Identity, sheet, column captions and formula-named cells of every table
+/// part kept verbatim in `wb`'s passthrough parts, read from its records. A part whose list record cannot be read is
+/// left out.
 std::vector<XlsbRetainedTable> xlsb_retained_tables(const Workbook& wb);
 
 /// The retained table part `bytes` re-encoded with every BrtBeginList /

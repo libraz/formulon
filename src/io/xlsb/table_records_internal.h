@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "io/xlsb/record.h"
+#include "merge_range.h"
 #include "sheet.h"
 
 namespace formulon {
@@ -40,9 +41,23 @@ void ReleaseSheetTables(Sheet& sheet, const std::vector<std::string>& rel_ids);
 std::optional<std::vector<std::uint8_t>> ClearColumnHeaders(const std::vector<std::uint8_t>& bytes,
                                                             std::uint32_t* cleared);
 
+/// The cells the formulas of a table part name.
+struct TableFormulaCells {
+  struct Operand {
+    /// Index into the source `BrtExternSheet` table; unset for the table's own sheet.
+    std::optional<std::uint16_t> ixti;
+    MergeRange rect;
+  };
+  std::vector<Operand> operands;
+  /// A formula holds a token that cannot be stepped over or located, so it may name any cell.
+  bool unknown = false;
+};
+
 /// Id, names and column captions of a table part, read without the checks that
-/// make it model-readable (see the definition).
-std::optional<TableMetadata> ReadRetainedIdentity(const std::vector<std::uint8_t>& bytes);
+/// make it model-readable (see the definition). Adds the cells its formulas
+/// name to `cells` when non-null.
+std::optional<TableMetadata> ReadRetainedIdentity(const std::vector<std::uint8_t>& bytes,
+                                                  TableFormulaCells* cells = nullptr);
 
 }  // namespace detail
 }  // namespace xlsb

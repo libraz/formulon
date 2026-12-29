@@ -74,19 +74,6 @@ namespace formulon {
 
 namespace {
 
-// The reference transform of `edit` on `target_sheet`, confined to its band
-// when it has one.
-parser::RowColShiftTransform shift_transform(std::string_view target_sheet, const StructuralEdit& edit,
-                                             bool local_means_target, const sheet_names::NameList* sheet_list) {
-  const parser::RowColAxis axis = edit.row_axis ? parser::RowColAxis::kRow : parser::RowColAxis::kCol;
-  const parser::RowColEdit kind = edit.is_delete ? parser::RowColEdit::kDelete : parser::RowColEdit::kInsert;
-  if (edit.band.has_value()) {
-    return parser::RowColShiftTransform(target_sheet, axis, kind, edit.index, edit.count, *edit.band,
-                                        local_means_target, sheet_list);
-  }
-  return parser::RowColShiftTransform(target_sheet, axis, kind, edit.index, edit.count, local_means_target, sheet_list);
-}
-
 // @size-budget: 11 KB
 // Whole row/column edits' table, data-table and pivot checks; Insert/Delete Cells band edits are budgeted at
 // `Workbook::insert_cells`.
@@ -215,7 +202,8 @@ RowColFormulas collect_row_col_formulas(std::vector<Sheet>& sheets, const Workbo
     Sheet& sheet = sheets[sheet_idx];
     const bool local_means_target = sheet_names::equal(sheet.name(), target_sheet);
     readers.clear();
-    const parser::RowColShiftTransform shift = shift_transform(target_sheet, edit, local_means_target, &sheet_list);
+    const parser::RowColShiftTransform shift =
+        detail::shift_transform(target_sheet, edit, local_means_target, &sheet_list);
     const TableLossTransform transform(shift, table_losses, table_list);
 
     for (const auto& [row, cells] : sheet.rows()) {
@@ -1359,9 +1347,9 @@ struct PreEditSnapshot {
   const std::string target_sheet_name = sheets[sheet_index].name();
   const sheet_names::NameList sheet_list = detail::sheet_name_list(sheets);
   const parser::RowColShiftTransform name_transform =
-      shift_transform(target_sheet_name, edit, /*local_means_target=*/false, &sheet_list);
+      detail::shift_transform(target_sheet_name, edit, /*local_means_target=*/false, &sheet_list);
   const parser::RowColShiftTransform local_transform =
-      shift_transform(target_sheet_name, edit, /*local_means_target=*/true, &sheet_list);
+      detail::shift_transform(target_sheet_name, edit, /*local_means_target=*/true, &sheet_list);
   const sheet_names::NameList table_list = sheet_names::table_name_list(wb.tables());
   const std::vector<TableLoss> losses = table_losses(wb.tables(), sheet_index, edit);
   const TableLossTransform name_rewrite(name_transform, losses, &table_list);

@@ -35,6 +35,9 @@
 
 namespace formulon {
 class Workbook;
+namespace parser {
+class RowColShiftTransform;
+}  // namespace parser
 namespace pivot {
 class PivotTable;
 }  // namespace pivot
@@ -347,6 +350,11 @@ Expected<StructuralEdit, Error> band_edit_of(const MergeRange& range, CellShift 
 /// unmerges).
 std::optional<MergeRange> rect_after_shifts(const MergeRange& rect, std::size_t sheet_index,
                                             const std::vector<PendingShift>& pending, bool straddle_drops);
+
+/// The reference transform of `edit` on `target_sheet`, confined to its band
+/// when it has one.
+parser::RowColShiftTransform shift_transform(std::string_view target_sheet, const StructuralEdit& edit,
+                                             bool local_means_target, const sheet_names::NameList* sheet_list);
 
 /// The structure-intersection preflight every row/column edit passes before
 /// anything moves (data tables, legacy arrays, PivotTables, tables, and

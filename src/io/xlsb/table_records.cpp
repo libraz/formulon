@@ -15,9 +15,12 @@
 #include "io/xlsb/dxf_props.h"
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/guid_text.h"
+#include "io/xlsb/ptg.h"
+#include "io/xlsb/ptg_list.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
+#include "io/xlsb/rgce_walk.h"
 #include "io/xlsb/sheet_reader.h"
 #include "io/xlsb/table_records_internal.h"
 #include "io/xml_utils.h"
@@ -168,6 +171,60 @@ Expected<std::vector<std::uint8_t>, Error> ReadFormulaBytes(ByteSpan payload) {
     return Unsupported(kBrtListCCFmla);
   }
   return std::vector<std::uint8_t>(payload.data, payload.data + payload.size);
+}
+
+/// Sizes the token at `cur`: also a table reference, an array constant and a mem area, which `RgceCursor::Load`
+/// refuses. False when it cannot be stepped over.
+bool LoadTableToken(detail::RgceCursor& cur) {
+  constexpr std::size_t kListPayload = 13;
+  constexpr std::size_t kArrayPayload = 14;
+  constexpr std::size_t kMemPayload = 6;
+  const std::size_t left = cur.cce - cur.i - 1U;
+  const std::uint8_t op = cur.Op();
+  const std::uint8_t kind = cur.Kind();
+  if (op == kPtgList && left > 0U && cur.rgce[cur.i + 1U] == kEptgList) {
+    cur.size = kListPayload;
+  } else if (op >= 0x20U && op < 0x80U && kind == (kPtgArray & 0x1FU)) {
+    cur.size = kArrayPayload;
+  } else if (op >= 0x20U && op < 0x80U && kind >= (kPtgMemArea & 0x1FU) && kind <= 0x08U) {
+    cur.size = kMemPayload;
+  } else {
+    return cur.Load();
+  }
+  return cur.size <= left;
+}
+
+/// Adds the cells a BrtListCCFmla / BrtListTrFmla payload names to `out`: its cell and area operands. A table
+/// reference and a name follow the model, so they add none.
+void CollectFormulaCells(ByteSpan payload, detail::TableFormulaCells& out) {
+  constexpr std::size_t kRgceOffset = 5;  // flag byte, cce
+  if (payload.size < kRgceOffset || load_u32(payload.data + 1) > payload.size - kRgceOffset) {
+    out.unknown = true;
+    return;
+  }
+  for (detail::RgceCursor cur{payload.data + kRgceOffset, load_u32(payload.data + 1)}; !cur.Done(); cur.Advance()) {
+    const std::uint8_t kind = cur.Kind();
+    // PtgRefN / PtgAreaN are offsets from a cell the part does not give.
+    if (!LoadTableToken(cur) || (cur.Op() >= 0x20U && (kind == 0x0CU || kind == 0x0DU))) {
+      out.unknown = true;
+      return;
+    }
+    const bool three_d = kind == 0x1AU || kind == 0x1BU;
+    const bool area = kind == 0x05U || kind == 0x1BU;
+    if (cur.Op() < 0x20U || (!three_d && !area && kind != 0x04U)) {
+      continue;
+    }
+    detail::TableFormulaCells::Operand operand;
+    const std::uint8_t* at = cur.rgce + cur.i + 1U;
+    if (three_d) {
+      operand.ixti = load_u16(at);
+      at += 2;
+    }
+    const auto col = [](const std::uint8_t* p) { return static_cast<std::uint32_t>(load_u16(p) & kPtgColumnMask); };
+    operand.rect = area ? normalized(MergeRange{load_u32(at), col(at + 8), load_u32(at + 4), col(at + 10)})
+                        : MergeRange{load_u32(at), col(at + 4), load_u32(at), col(at + 4)};
+    out.operands.push_back(operand);
+  }
 }
 
 /// `<sortState>` text for a decoded SORTSTATE block.
@@ -605,7 +662,7 @@ std::optional<std::vector<std::uint8_t>> ClearColumnHeaders(const std::vector<st
 
 /// Id, names and column captions of a table part, read without the checks that
 /// make it model-readable. Empty when the list record cannot be read.
-std::optional<TableMetadata> ReadRetainedIdentity(const std::vector<std::uint8_t>& bytes) {
+std::optional<TableMetadata> ReadRetainedIdentity(const std::vector<std::uint8_t>& bytes, TableFormulaCells* cells) {
   std::optional<TableMetadata> head;
   for (const FramedRecord& rec : split_records(bytes)) {
     if (rec.type == kBrtBeginList && !head) {
@@ -617,6 +674,8 @@ std::optional<TableMetadata> ReadRetainedIdentity(const std::vector<std::uint8_t
     } else if (rec.type == kBrtBeginListCol && head) {
       auto col = ReadBeginListCol(rec.payload, nullptr);
       head->columns.push_back(col ? std::move(col.value()) : TableColumn{});
+    } else if (cells != nullptr && (rec.type == kBrtListCCFmla || rec.type == kBrtListTrFmla)) {
+      CollectFormulaCells(rec.payload, *cells);
     }
   }
   return head;

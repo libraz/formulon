@@ -2697,7 +2697,9 @@ class Sheet(_NoCopy):
         The anchor of an embedded OLE object or form control is not
         remapped; see the note above this method group. An edit that would
         move or resize a table of an ``.xlsb`` file kept as its unmodelled
-        part is refused with ``StatusCode.PRECONDITION_FAILED``.
+        part, or move cells its formulas name on any sheet, is refused with
+        ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
+        the reader cannot follow to its end, every such edit of the workbook is.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2737,7 +2739,9 @@ class Sheet(_NoCopy):
         The anchor of an embedded OLE object or form control is not
         remapped; see the note above this method group. An edit that would
         move or resize a table of an ``.xlsb`` file kept as its unmodelled
-        part is refused with ``StatusCode.PRECONDITION_FAILED``.
+        part, or move cells its formulas name on any sheet, is refused with
+        ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
+        the reader cannot follow to its end, every such edit of the workbook is.
 
         A span holding a table's header row but not the whole table is refused. A span covering every
         data row keeps the first data row, emptied. A span covering the totals row turns the table's totals
@@ -2779,7 +2783,9 @@ class Sheet(_NoCopy):
         The anchor of an embedded OLE object or form control is not
         remapped; see the note above this method group. An edit that would
         move or resize a table of an ``.xlsb`` file kept as its unmodelled
-        part is refused with ``StatusCode.PRECONDITION_FAILED``.
+        part, or move cells its formulas name on any sheet, is refused with
+        ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
+        the reader cannot follow to its end, every such edit of the workbook is.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2819,7 +2825,9 @@ class Sheet(_NoCopy):
         The anchor of an embedded OLE object or form control is not
         remapped; see the note above this method group. An edit that would
         move or resize a table of an ``.xlsb`` file kept as its unmodelled
-        part is refused with ``StatusCode.PRECONDITION_FAILED``.
+        part, or move cells its formulas name on any sheet, is refused with
+        ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
+        the reader cannot follow to its end, every such edit of the workbook is.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2868,7 +2876,8 @@ class Sheet(_NoCopy):
           FormulonError: with ``StatusCode.PRECONDITION_FAILED``, leaving the workbook unchanged, when
             the moving area meets a table, multi-cell array formula or data table whose perpendicular
             extent the band does not cover; would move or resize a table of an ``.xlsb`` file kept as its
-            unmodelled part; meets a PivotTable, unless the band covers its whole
+            unmodelled part, or move cells its formulas name on any sheet (every such edit while it holds a
+            formula the reader cannot follow to its end); meets a PivotTable, unless the band covers its whole
             perpendicular extent and ``range`` does not lie inside it; the insert would push a value,
             formula, note, fill, border or merge past the grid (a font or number format, hyperlink,
             validation or conditional format pushed off is dropped); or

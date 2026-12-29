@@ -1322,9 +1322,11 @@ FM_API fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t* wb,
  * included.
  *
  * A table of an `.xlsb` file whose part the reader does not model is kept as
- * that part, and an edit that would move or resize it is refused with
+ * that part, and an edit that would move or resize it, or move cells its
+ * formulas name on any sheet, is refused with
  * `FM_STATUS_PRECONDITION_FAILED` (9); so is such an insert or delete of
- * cells.
+ * cells. While the part holds a formula the reader cannot follow to its end,
+ * every such edit of the workbook is refused.
  */
 
 /**
@@ -1435,7 +1437,7 @@ typedef enum {
  *   * a table, multi-cell array formula or data table intersecting the
  *     moving area whose perpendicular extent the band does not cover;
  *   * a table of an `.xlsb` file kept as its unmodelled part, when the edit
- *     would move or resize it;
+ *     would move or resize it or move cells its formulas name;
  *   * a PivotTable intersecting the moving area, unless the deleted rectangle
  *     contains it, or the band covers its whole perpendicular extent and the
  *     range does not lie inside it;

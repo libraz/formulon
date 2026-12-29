@@ -35,6 +35,26 @@ using detail::FindListParts;
 using detail::ListPartsBlock;
 using detail::ReadRetainedIdentity;
 using detail::ReleaseSheetTables;
+using detail::TableFormulaCells;
+
+/// The sheet of `wb` holding the cells `operand` names in a table of sheet `own`, or nullopt when they are another
+/// workbook's, a removed sheet's or on several sheets.
+std::optional<std::size_t> OperandSheet(const Workbook& wb, std::size_t own,
+                                        const TableFormulaCells::Operand& operand) {
+  if (!operand.ixti) {
+    return own;
+  }
+  const std::vector<XlsbExternSheetEntry>& sheets = wb.sheet(own).xlsb_tail().extern_sheets;
+  if (*operand.ixti >= sheets.size()) {
+    return std::nullopt;
+  }
+  const XlsbExternSheetEntry& entry = sheets[*operand.ixti];
+  if (entry.unresolved || entry.external_book != 0U || entry.first.empty() || entry.first != entry.last) {
+    return std::nullopt;
+  }
+  const std::size_t index = wb.sheet_index_by_name(entry.first);
+  return index < wb.sheet_count() ? std::optional<std::size_t>(index) : std::nullopt;
+}
 
 }  // namespace
 
@@ -176,7 +196,8 @@ std::vector<XlsbRetainedTable> xlsb_retained_tables(const Workbook& wb) {
     if (!strings::starts_with(part.path, "xl/tables/") || !strings::ends_with(part.path, ".bin")) {
       continue;
     }
-    std::optional<TableMetadata> head = ReadRetainedIdentity(part.bytes);
+    TableFormulaCells cells;
+    std::optional<TableMetadata> head = ReadRetainedIdentity(part.bytes, &cells);
     if (!head) {
       continue;
     }
@@ -195,6 +216,14 @@ std::vector<XlsbRetainedTable> xlsb_retained_tables(const Workbook& wb) {
           break;
         }
       }
+    }
+    if (table.sheet_index) {
+      for (const TableFormulaCells::Operand& operand : cells.operands) {
+        if (const std::optional<std::size_t> sheet = OperandSheet(wb, *table.sheet_index, operand)) {
+          table.formula_cells.emplace_back(*sheet, operand.rect);
+        }
+      }
+      table.formula_cells_unknown = cells.unknown;
     }
     out.push_back(std::move(table));
   }

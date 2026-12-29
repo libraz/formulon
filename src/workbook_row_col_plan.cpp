@@ -12,6 +12,8 @@
 
 #include "cell.h"
 #include "io/xlsb/table_records.h"
+#include "parser/ref_transforms.h"
+#include "parser/reference.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
@@ -122,6 +124,21 @@ const char* insert_pushes_content_off(const Sheet& sheet, const StylesTable& sty
   return nullptr;
 }
 
+// Whether `edit` rewrites a formula's reference to `rect`, on the edited sheet.
+bool edit_rewrites_reference(const MergeRange& rect, const StructuralEdit& edit) {
+  parser::Reference first;
+  first.row = rect.first_row;
+  first.col = rect.first_col;
+  parser::Reference last;
+  last.row = rect.last_row;
+  last.col = rect.last_col;
+  first.is_full_col = last.is_full_col = a1::spans_all_rows(rect.first_row, rect.last_row);
+  first.is_full_row = last.is_full_row = !first.is_full_col && a1::spans_all_cols(rect.first_col, rect.last_col);
+  const auto moved = detail::shift_transform({}, edit, /*local_means_target=*/true, nullptr).apply_range(first, last);
+  return !moved.has_value() ||
+         !(MergeRange{moved->first.row, moved->first.col, moved->second.row, moved->second.col} == rect);
+}
+
 // Where `rect` lies after `edit`, or nullopt once the edit deletes it or
 // pushes it off the grid. A rectangle straddling the band edge stays put, or
 // is gone with `straddle_drops`.
@@ -164,6 +181,17 @@ std::optional<MergeRange> rect_after_edit(const MergeRange& rect, const Structur
 }  // namespace
 
 namespace detail {
+
+parser::RowColShiftTransform shift_transform(std::string_view target_sheet, const StructuralEdit& edit,
+                                             bool local_means_target, const sheet_names::NameList* sheet_list) {
+  const parser::RowColAxis axis = edit.row_axis ? parser::RowColAxis::kRow : parser::RowColAxis::kCol;
+  const parser::RowColEdit kind = edit.is_delete ? parser::RowColEdit::kDelete : parser::RowColEdit::kInsert;
+  if (edit.band.has_value()) {
+    return parser::RowColShiftTransform(target_sheet, axis, kind, edit.index, edit.count, *edit.band,
+                                        local_means_target, sheet_list);
+  }
+  return parser::RowColShiftTransform(target_sheet, axis, kind, edit.index, edit.count, local_means_target, sheet_list);
+}
 
 // A data table, a legacy array block and a PivotTable each move or go whole,
 // so an edit cutting into one is refused, as a write into it is. A table grows
@@ -267,15 +295,20 @@ Expected<void, Error> check_structure_edit(const Workbook& wb, std::size_t sheet
                         "origin=" + std::to_string(edit.index) + " count=" + std::to_string(edit.count));
     }
   }
-  // A table kept as its .xlsb part is written byte for byte, so no edit may move or resize it.
+  // A table kept as its .xlsb part is written byte for byte, so no edit may move or resize it, or move the cells its
+  // formulas name.
   for (const io::xlsb::XlsbRetainedTable& kept : io::xlsb::xlsb_retained_tables(wb)) {
     const std::optional<MergeRange> ref = parse_a1_rectangle(kept.ref);
-    if (kept.sheet_index != sheet_index || !ref.has_value()) {
-      continue;
-    }
-    const std::uint32_t last = edit.row_axis ? ref->last_row : ref->last_col;
-    if (edit.index <= last && fit_of(*ref) != BandFit::kOutside) {
+    if (kept.sheet_index == sheet_index && ref.has_value() &&
+        edit.index <= (edit.row_axis ? ref->last_row : ref->last_col) && fit_of(*ref) != BandFit::kOutside) {
       return refuse(StructureEditCut::kSplits, "a table");
+    }
+    if (kept.formula_cells_unknown ||
+        std::any_of(kept.formula_cells.begin(), kept.formula_cells.end(), [&](const auto& named) {
+          return named.first == sheet_index && edit_rewrites_reference(named.second, edit);
+        })) {
+      return make_error(FormulonErrorCode::kPreconditionFailed, "Cannot move cells that a table's formulas name",
+                        "origin=" + std::to_string(edit.index) + " count=" + std::to_string(edit.count));
     }
   }
   if (const char* blocker = insert_pushes_content_off(sheet, wb.styles(), edit); blocker != nullptr) {
