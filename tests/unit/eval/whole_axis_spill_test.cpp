@@ -655,6 +655,22 @@ TEST(WholeAxisArgumentShape, ChisqTestCountsDegreesOfFreedomOverTheDeclaredColum
   }
 }
 
+TEST(WholeAxisArgumentShape, AValueRangeOfSeveralColumnsStartsAtItsFirstCell) {
+  Workbook wb = Workbook::create();
+  const char* const keys[] = {"x", "y", "x"};
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    wb.sheet(0).set_cell_text(r, 0U, keys[r]);
+    SeedNumber(wb, r, 1U, r + 1.0);
+    SeedNumber(wb, r, 2U, 10.0 * (r + 1.0));
+  }
+  Arena arena;
+  for (const auto& [src, expected] :
+       {std::pair("=SUMIF(A1:A3,\"x\",B:C)", 4.0), std::pair("=SUMIF(A:A,\"x\",B:C)", 4.0),
+        std::pair("=AVERAGEIF(A1:A3,\"x\",B:C)", 2.0), std::pair("=SUMIF(A1:A3,\"x\",B:B)", 4.0)}) {
+    ExpectNumber(evaluate_formula_text_array(wb, wb.sheet(0), 0U, 25U, src, arena, default_registry()), expected, src);
+  }
+}
+
 TEST(WholeAxisArgumentShape, TextJoinTakesDelimitersFromTheDeclaredColumn) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0U, 0U, Value::text("-"));

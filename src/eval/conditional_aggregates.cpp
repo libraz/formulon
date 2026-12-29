@@ -442,7 +442,8 @@ bool resolve_optional_value_range(const parser::AstNode& call, IfCriteriaRange* 
   if (criteria_rectangular && reference_endpoint_pair(arg, &lhs, &rhs, ctx)) {
     const auto rect = ctx.declared_range_rect(lhs, rhs);
     const auto sheet = merge_sheet_qualifiers(lhs.sheet, rhs.sheet, ctx.workbook(), ctx.current_sheet());
-    if (rect && sheet && !rect.value().whole_axis) {
+    // A one-wide whole column or row keeps the pairing below.
+    if (rect && sheet && (!rect.value().whole_axis || (rect.value().rows() > 1U && rect.value().cols() > 1U))) {
       return read_anchored_value_range(sheet.value(), rect.value().row_first, rect.value().col_first, criteria, arena,
                                        registry, ctx, out_cells, out_err_value);
     }
