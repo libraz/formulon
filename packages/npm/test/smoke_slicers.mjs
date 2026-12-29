@@ -185,7 +185,10 @@ test('slicer arguments are validated', async () => {
   );
   // A slicer's name keys its cache, so the common patch refuses to set it.
   const nameBefore = wb.sheet(0).slicer(added).name;
-  expectFailure(() => wb.sheet(0).slicer(added).update({ name: 'x' }), mod.StatusCode.PreconditionFailed);
+  assert.throws(() => wb.sheet(0).slicer(added).update({ name: 'x' }), {
+    name: 'TypeError',
+    message: 'Slicer.update patch has no field name',
+  });
   assert.equal(wb.sheet(0).slicer(added).name, nameBefore);
   assert.throws(() => wb.sheet(0).slicer(added).update({ unknownKey: 1 }), TypeError);
   assert.throws(() => wb.sheet(0).slicer(added).update({ toRow: 3 }), TypeError);

@@ -8303,10 +8303,13 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     }
   }
 
-  // As `Shape.update`; a `name` is refused by the engine, which keys the slicer part by it.
+  // As `Shape.update`, without `name`: the slicer part is keyed by it.
   class Slicer extends Drawing {
     update(patch) {
       const where = 'Slicer.update';
+      const label = argLabel(where, 0);
+      requireObject(patch, label);
+      if (patch.name !== undefined) throw new TypeError(`${label} has no field name`);
       const [common, rest] = splitDrawingPatch(where, patch);
       checkPatch(where, rest, PATCH_FIELDS[where], PATCH_NULLABLE[where]);
       const input = appliedFields(rest, PATCH_FIELDS[where], PATCH_NULLABLE[where]);

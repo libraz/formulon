@@ -184,7 +184,7 @@ export interface DrawingPlacementInput {
  *  that cannot be updated (`objectId`, `kind`) are ignored; any other unknown key fails with a `TypeError`. */
 export interface DrawingPatch {
   /** The new name; it cannot be empty and duplicates are allowed. A slicer's name cannot be set (it ties the frame to
-   *  the slicer part) and fails with `StatusCode.PreconditionFailed`. */
+   *  the slicer part): its `update` has no `name` key and throws a `TypeError`. */
   name?: string;
   /** The new alternative text; `null` and `''` both remove the description. */
   description?: string | null;
