@@ -306,7 +306,9 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
       }
       const std::optional<std::uint64_t> committed = log.commit_ordinal(target);
       const bool read_too_early = committed && *committed >= read.ordinal;
-      const bool left_dirty = closure != nullptr && dirty_.contains(target) && !committed;
+      // A target outside the closure can wait for its own precedents, which only a wave that includes it reaches.
+      const bool left_dirty =
+          closure != nullptr && !committed && (dirty_.contains(target) || closure->count(target) == 0U);
       if (read_too_early || left_dirty) {
         stale_seen.insert(read.reader);
         stale.push_back(read.reader);

@@ -461,6 +461,22 @@ TEST(DynamicReferenceRecalc, PartialRecalcReadsATargetOutsideTheStaticClosure) {
   ExpectNumberAt(wb, {0U, kC}, 18.0, "C1 in viewport");
 }
 
+// The formula a moved reference lands on can be out of date only through a cell it reads.
+TEST(DynamicReferenceRecalc, PartialRecalcReadsATargetWhosePrecedentsChanged) {
+  Workbook wb = Workbook::create();
+  Number(wb, {0U, kA}, 1.0);
+  Formula(wb, {0U, kF}, "=A1");
+  Formula(wb, {0U, kB}, "=F1+1");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, kC, "E9")));
+  Formula(wb, {0U, kD}, "=INDIRECT(C1)");
+  Recalc(wb);
+  Number(wb, {0U, kA}, 10.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, kC, "B1")));
+  auto stats = wb.partial_recalc(eval::default_registry(), eval::SheetCellRange{0U, 0U, 0U, kD, kD});
+  ASSERT_TRUE(static_cast<bool>(stats)) << stats.error().message;
+  ExpectNumberAt(wb, {0U, kD}, 11.0, "D1 in viewport");
+}
+
 // A reference a lookup derives from OFFSET's result is read where the formula
 // uses its cells, so a cell only that slice names recalcs its readers.
 TEST(DynamicReferenceRecalc, ReferencesDerivedFromOffsetRecalcTheirReaders) {
