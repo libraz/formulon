@@ -335,7 +335,7 @@ class Table(_NoCopy):
         if isinstance(range, CellRect):
             return range
         if isinstance(range, SheetRect):
-            target, rect = range.sheet, range.rect
+            target, rect = _uint(range.sheet, "range.sheet", role="sheet"), range.rect
         else:
             ref = self._workbook.parse_reference(range)
             rect = ref.range
