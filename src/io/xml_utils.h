@@ -368,6 +368,9 @@ inline double attr_f64(const pugi::xml_node& n, const char* name, double def = 0
 void capture_unknown_attrs(const pugi::xml_node& node, std::initializer_list<std::string_view> known,
                            std::vector<std::pair<std::string, std::string>>& out);
 
+/// True when every attribute of `node` is named in `known`.
+bool has_only_attrs(const pugi::xml_node& node, std::initializer_list<std::string_view> known);
+
 /// Appends ` name="value"` for each captured attribute, escaping the value
 /// for XML attribute context. Inverse of `capture_unknown_attrs`.
 void append_raw_attrs(std::string& out, const std::vector<std::pair<std::string, std::string>>& attrs);

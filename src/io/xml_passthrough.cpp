@@ -244,6 +244,15 @@ void store_root_xml(std::string& xml, const pugi::xml_document& doc) {
   xml = has_element_child(root) ? raw_xml(root) : std::string();
 }
 
+bool has_only_attrs(const pugi::xml_node& node, std::initializer_list<std::string_view> known) {
+  for (pugi::xml_attribute attr = node.first_attribute(); attr; attr = attr.next_attribute()) {
+    if (std::find(known.begin(), known.end(), std::string_view(attr.name())) == known.end()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 namespace {
 
 /// True when `node` is an element whose name is absent from `known`.

@@ -158,19 +158,6 @@ bool DecodeInputCell(ByteSpan payload, std::string& xml) {
   return true;
 }
 
-bool KnownAttrs(const pugi::xml_node& node, std::initializer_list<std::string_view> names) {
-  for (const pugi::xml_attribute attr : node.attributes()) {
-    bool known = false;
-    for (std::string_view name : names) {
-      known = known || name == attr.name();
-    }
-    if (!known) {
-      return false;
-    }
-  }
-  return true;
-}
-
 /// An optional u16 index attribute: kAbsentIndex when absent, nullopt when it does not fit below it.
 std::optional<std::uint16_t> IndexAttr(const pugi::xml_node& node, const char* name) {
   const pugi::xml_attribute attr = node.attribute(name);
@@ -185,7 +172,7 @@ std::optional<std::uint16_t> IndexAttr(const pugi::xml_node& node, const char* n
 }
 
 bool EncodeInputCell(const pugi::xml_node& cell, std::vector<std::uint8_t>& out) {
-  if (!KnownAttrs(cell, {"r", "deleted", "undone", "val", "numFmtId"}) || !cell.attribute("val")) {
+  if (!has_only_attrs(cell, {"r", "deleted", "undone", "val", "numFmtId"}) || !cell.attribute("val")) {
     return false;
   }
   std::uint32_t row = 0;
@@ -215,7 +202,8 @@ bool EncodeInputCell(const pugi::xml_node& cell, std::vector<std::uint8_t>& out)
 }
 
 bool EncodeScenario(const pugi::xml_node& scenario, std::vector<std::uint8_t>& out) {
-  if (!KnownAttrs(scenario, {"name", "locked", "hidden", "count", "user", "comment"}) || !scenario.attribute("name")) {
+  if (!has_only_attrs(scenario, {"name", "locked", "hidden", "count", "user", "comment"}) ||
+      !scenario.attribute("name")) {
     return false;
   }
   const bool locked = read_xsd_bool(scenario, "locked", false);
@@ -252,7 +240,7 @@ bool EncodeScenario(const pugi::xml_node& scenario, std::vector<std::uint8_t>& o
 }
 
 bool EncodeScenarios(const pugi::xml_node& root, std::vector<std::uint8_t>& out) {
-  if (!KnownAttrs(root, {"current", "show", "sqref"})) {
+  if (!has_only_attrs(root, {"current", "show", "sqref"})) {
     return false;
   }
   const std::optional<std::uint16_t> current = IndexAttr(root, "current");

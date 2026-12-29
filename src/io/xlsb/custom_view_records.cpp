@@ -115,20 +115,6 @@ bool ParseUint(const pugi::xml_attribute& attr, std::uint32_t fallback, std::uin
   return parse_xsd_nonneg_int(attr.value(), out);
 }
 
-/// True when every attribute of `node` is one of `known`.
-bool OnlyAttributes(const pugi::xml_node& node, std::initializer_list<std::string_view> known) {
-  for (const pugi::xml_attribute& attr : node.attributes()) {
-    bool found = false;
-    for (const std::string_view name : known) {
-      found = found || name == attr.name();
-    }
-    if (!found) {
-      return false;
-    }
-  }
-  return true;
-}
-
 /// ORs the bits of `flags` the attributes of `node` set.
 void AddFlags(const pugi::xml_node& node, const FlagAttr* flags, std::size_t count, std::uint32_t* bits) {
   for (const FlagAttr* flag_it = flags; flag_it != flags + count; ++flag_it) {
@@ -172,12 +158,12 @@ bool ParseGuidAttr(const pugi::xml_node& node, std::array<std::uint8_t, kGuidByt
 /// selection per pane, each naming a pane the view has.
 bool ReadPaneAndSelections(const pugi::xml_node& view, SheetView* scratch) {
   const pugi::xml_node pane = view.child("pane");
-  if (pane && (!OnlyAttributes(pane, {"xSplit", "ySplit", "topLeftCell", "activePane", "state"}) ||
+  if (pane && (!has_only_attrs(pane, {"xSplit", "ySplit", "topLeftCell", "activePane", "state"}) ||
                std::string_view(pane.attribute("state").value()) == "frozenSplit")) {
     return false;
   }
   for (const pugi::xml_node& selection : view.children("selection")) {
-    if (!OnlyAttributes(selection, {"pane", "activeCell", "activeCellId", "sqref"})) {
+    if (!has_only_attrs(selection, {"pane", "activeCell", "activeCellId", "sqref"})) {
       return false;
     }
   }
@@ -204,7 +190,7 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
         return false;
       }
     }
-    if (!OnlyAttributes(margins, {"left", "right", "top", "bottom", "header", "footer"})) {
+    if (!has_only_attrs(margins, {"left", "right", "top", "bottom", "header", "footer"})) {
       return false;
     }
     print->page_margins_xml = raw_xml(margins);
@@ -212,14 +198,14 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
     print->page_margins_xml = std::string(kDefaultViewMargins);
   }
   if (const pugi::xml_node options = view.child("printOptions")) {
-    if (!OnlyAttributes(options, {"horizontalCentered", "verticalCentered", "headings", "gridLines"})) {
+    if (!has_only_attrs(options, {"horizontalCentered", "verticalCentered", "headings", "gridLines"})) {
       return false;
     }
     AddFlags(options, kSheetPrintFlags.data(), kSheetPrintFlags.size(), print_flags);
     print->print_options_xml = raw_xml(options);
   }
   if (const pugi::xml_node setup = view.child("pageSetup")) {
-    if (!OnlyAttributes(setup, {"paperSize", "scale", "firstPageNumber", "fitToWidth", "fitToHeight", "pageOrder",
+    if (!has_only_attrs(setup, {"paperSize", "scale", "firstPageNumber", "fitToWidth", "fitToHeight", "pageOrder",
                                 "orientation", "blackAndWhite", "draft", "cellComments", "useFirstPageNumber", "errors",
                                 "horizontalDpi", "verticalDpi", "copies"})) {
       return false;
@@ -227,7 +213,7 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
     print->page_setup_xml = raw_xml(setup);
   }
   if (const pugi::xml_node header_footer = view.child("headerFooter")) {
-    if (!OnlyAttributes(header_footer, {"differentOddEven", "differentFirst", "scaleWithDoc", "alignWithMargins"})) {
+    if (!has_only_attrs(header_footer, {"differentOddEven", "differentFirst", "scaleWithDoc", "alignWithMargins"})) {
       return false;
     }
     for (const pugi::xml_node& part : header_footer.children()) {
@@ -244,11 +230,11 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
     if (!breaks) {
       continue;
     }
-    if (!OnlyAttributes(breaks, {"count", "manualBreakCount"})) {
+    if (!has_only_attrs(breaks, {"count", "manualBreakCount"})) {
       return false;
     }
     for (const pugi::xml_node& brk : breaks.children()) {
-      if (std::string_view(brk.name()) != "brk" || !OnlyAttributes(brk, {"id", "min", "max", "man", "pt"}) ||
+      if (std::string_view(brk.name()) != "brk" || !has_only_attrs(brk, {"id", "min", "max", "man", "pt"}) ||
           !read_xsd_bool(brk, "man", false)) {
         return false;
       }
@@ -265,7 +251,7 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
 }  // namespace
 
 bool encode_book_view(const pugi::xml_node& view, std::vector<std::uint8_t>& dst) {
-  if (!OnlyAttributes(view, {"name",
+  if (!has_only_attrs(view, {"name",
                              "guid",
                              "autoUpdate",
                              "mergeInterval",
@@ -340,7 +326,7 @@ bool encode_book_view(const pugi::xml_node& view, std::vector<std::uint8_t>& dst
 }
 
 bool encode_sheet_view(const pugi::xml_node& view, bool print_settings, std::vector<std::uint8_t>& dst) {
-  if (!OnlyAttributes(view, {"guid",          "scale",        "colorId",        "showPageBreaks", "showFormulas",
+  if (!has_only_attrs(view, {"guid",          "scale",        "colorId",        "showPageBreaks", "showFormulas",
                              "showGridLines", "showRowCol",   "outlineSymbols", "zeroValues",     "fitToPage",
                              "printArea",     "filter",       "showAutoFilter", "hiddenRows",     "hiddenColumns",
                              "state",         "filterUnique", "view",           "showRuler",      "topLeftCell"})) {
