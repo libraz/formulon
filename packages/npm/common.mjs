@@ -5581,7 +5581,10 @@ function recordRooted(where, cPath) {
   if (!C_RECORD_ROOTS.has(root) || input === undefined) return flat;
   if (tableEntry(PARAM_NAMES, where)?.includes(root)) return flat;
   const rest = flat.slice(dot + 1);
-  return root === 'record' || input[1].includes(camelCase(rest.split(/[.[]/)[0])) ? rest : flat;
+  const first = rest.split(/[.[]/)[0];
+  return root === 'record' || input[1].includes((C_FIELD_NAMES[first]?.js ?? camelCase(first)).split('.')[0])
+    ? rest
+    : flat;
 }
 
 /** The public path of an engine body's C path: renamed fields, camelCase, rooted at the parameter it names. */

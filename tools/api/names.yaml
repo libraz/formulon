@@ -20895,7 +20895,8 @@ entries:
     c: icon_set_icons
     path: { js: iconSet.icons, py: icon_set.icons }
     surfaces: [c, wasm, native, py]
-  field.cf_rule_patch_op:
+  # Drives the rename of every C `op` member (CF rules, data validations, filter conditions) in binding paths.
+  field.cf_rule_patch_operator:
     kind: field
     record: record.cf_rule_patch
     c: op
