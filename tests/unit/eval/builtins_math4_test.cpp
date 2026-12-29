@@ -622,6 +622,17 @@ TEST(BuiltinsMath4LcmBlankScalar, AllBlankRangeYieldsZero) {
   EXPECT_EQ(v.as_number(), 0.0);
 }
 
+TEST(BuiltinsMath4LcmBlankScalar, TheBlankCellsOfAWholeColumnCount) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(4.0));
+  wb.sheet(0).set_cell_value(1, 0, Value::number(6.0));
+  for (const char* src : {"=LCM(A:A)", "=LCM(A1:A3)", "=LCM(B:B)", "=GCD(B:B)", "=LCM(3:3)"}) {
+    EXPECT_EQ(EvalSourceIn(src, wb, wb.sheet(0)), Value::number(0.0)) << src;
+  }
+  EXPECT_EQ(EvalSourceIn("=GCD(A:A)", wb, wb.sheet(0)), Value::number(2.0));
+  EXPECT_EQ(EvalSourceIn("=LCM(A1:A2)", wb, wb.sheet(0)), Value::number(12.0));
+}
+
 TEST(BuiltinsMath4LcmBlankScalar, LiteralZerosStillYieldZero) {
   // LCM with any zero argument is zero by Excel's quirk; literal zeros
   // are not blank, so the policy must not fire.

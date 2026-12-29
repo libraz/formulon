@@ -1285,11 +1285,18 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       case RangeArgOutcome::kCollected:
         anchor_bulk_read(raw_arg, arg_mark, read_cells);
         // A reference that read one blank cell is a blank scalar reference to `RejectAllScalarsBlank`.
-        if (def->blank_scalar_policy == FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank && read_cells == 1U &&
-            values.size() == values_before + 1U && values.back().is_blank()) {
-          values.pop_back();
-          had_range_shaped_arg = range_shaped_before;
-          saw_blank_scalar_ref = true;
+        if (def->blank_scalar_policy == FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank) {
+          std::uint32_t rows = 0;
+          std::uint32_t cols = 0;
+          if (static_reference_shape(arg_node, ctx, &rows, &cols) &&
+              static_cast<std::uint64_t>(rows) * cols > read_cells) {
+            // The blank cells of a whole column or row past the ones read count as one.
+            values.push_back(Value::blank());
+          } else if (read_cells == 1U && values.size() == values_before + 1U && values.back().is_blank()) {
+            values.pop_back();
+            had_range_shaped_arg = range_shaped_before;
+            saw_blank_scalar_ref = true;
+          }
         }
         continue;
       case RangeArgOutcome::kReturn:
