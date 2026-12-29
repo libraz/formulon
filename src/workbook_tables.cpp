@@ -708,6 +708,24 @@ std::string totals_subtotal_formula(const TableMetadata& table, std::size_t colu
 
 namespace {
 
+// Keeps the conditions of `sort` on columns `first_col`..`last_col` and clips its range to them; false when nothing is
+// left to sort by.
+bool retarget_sort_columns(SortState& sort, std::uint32_t first_col, std::uint32_t last_col) {
+  std::vector<SortCondition>& conditions = sort.conditions;
+  const bool had_conditions = !conditions.empty();
+  conditions.erase(std::remove_if(conditions.begin(), conditions.end(),
+                                  [&](const SortCondition& cond) {
+                                    return cond.ref.last_col < first_col || cond.ref.first_col > last_col;
+                                  }),
+                   conditions.end());
+  if ((had_conditions && conditions.empty()) || sort.ref.last_col < first_col || sort.ref.first_col > last_col) {
+    return false;
+  }
+  sort.ref.first_col = std::max(sort.ref.first_col, first_col);
+  sort.ref.last_col = std::min(sort.ref.last_col, last_col);
+  return true;
+}
+
 // A criterion and a sort condition follow their sheet column through a change of the table's columns; those whose
 // column the table no longer covers go, and the sort state goes with the last of its conditions.
 void retarget_table_filter_columns(AutoFilter& filter, std::uint32_t first_col, std::uint32_t last_col) {
@@ -726,25 +744,10 @@ void retarget_table_filter_columns(AutoFilter& filter, std::uint32_t first_col, 
     kept.push_back(std::move(col));
   }
   filter.columns = std::move(kept);
-  if (!filter.sort) {
-    return;
-  }
-  std::vector<SortCondition>& conditions = filter.sort->conditions;
-  const bool had_conditions = !conditions.empty();
-  conditions.erase(std::remove_if(conditions.begin(), conditions.end(),
-                                  [&](const SortCondition& cond) {
-                                    return cond.ref.last_col < first_col || cond.ref.first_col > last_col;
-                                  }),
-                   conditions.end());
-  MergeRange& sort_ref = filter.sort->ref;
-  if ((had_conditions && conditions.empty()) || sort_ref.last_col < first_col || sort_ref.first_col > last_col) {
+  if (filter.sort && !retarget_sort_columns(*filter.sort, first_col, last_col)) {
     filter.sort.reset();
-    return;
   }
-  sort_ref.first_col = std::max(sort_ref.first_col, first_col);
-  sort_ref.last_col = std::min(sort_ref.last_col, last_col);
 }
-
 }  // namespace
 
 void finish_table_extent_change_locked(Workbook& wb, std::vector<Sheet>& sheets,
@@ -759,6 +762,17 @@ void finish_table_extent_change_locked(Workbook& wb, std::vector<Sheet>& sheets,
     filter->range = *rect;
     if (table.totals_row && rect->last_row > rect->first_row) {
       filter->range.last_row = rect->last_row - 1U;
+    }
+  }
+  if (rect && !table.sort_state_xml.empty()) {
+    if (Expected<SortState, Error> sort = io::parse_sort_state_xml(table.sort_state_xml); sort) {
+      const MergeRange before = sort.value().ref;
+      const std::size_t conditions = sort.value().conditions.size();
+      if (!retarget_sort_columns(sort.value(), rect->first_col, rect->last_col)) {
+        table.sort_state_xml.clear();
+      } else if (!(sort.value().ref == before) || sort.value().conditions.size() != conditions) {
+        table.sort_state_xml = io::serialize_sort_state(sort.value());
+      }
     }
   }
   // Every structured reference into the table may resolve differently now.

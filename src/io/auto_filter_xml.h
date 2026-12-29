@@ -40,6 +40,9 @@ Expected<AutoFilter, Error> parse_auto_filter_xml(std::string_view xml);
 /// `kAutoFilterInvalid` when the model cannot represent it.
 Expected<SortState, Error> parse_sort_state_xml(std::string_view xml);
 
+/// Serializes `sort` as a `<sortState>` element.
+std::string serialize_sort_state(const SortState& sort);
+
 /// Serializes `filter` as an `<autoFilter>` element. An opaque filter
 /// returns its retained bytes.
 std::string serialize_auto_filter(const AutoFilter& filter);

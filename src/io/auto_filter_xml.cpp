@@ -748,6 +748,12 @@ AutoFilter auto_filter_from_node(const pugi::xml_node& root) {
   return opaque;
 }
 
+std::string serialize_sort_state(const SortState& sort) {
+  std::string out;
+  append_sort_state(out, sort);
+  return out;
+}
+
 std::string serialize_auto_filter(const AutoFilter& filter) {
   if (filter.is_opaque()) {
     return filter.opaque_xml;

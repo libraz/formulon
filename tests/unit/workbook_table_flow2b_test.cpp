@@ -838,6 +838,19 @@ TEST(WorkbookTableResize, ALeftTrimKeepsEachCriterionOnItsSheetColumn) {
   EXPECT_EQ(filter->sort->conditions[0].ref, Rect("C2:C3"));
 }
 
+// A sort stored beside the AutoFilter follows a resize as one inside it does.
+TEST(WorkbookTableResize, TheTablesOwnSortFollowsTheColumns) {
+  const char* const sort = "<sortState ref=\"A2:C3\"><sortCondition ref=\"C2:C3\"/></sortState>";
+  Workbook wb = FilteredTableBook();
+  wb.mutable_tables()[0].sort_state_xml = sort;
+  ASSERT_TRUE(wb.resize_table(0, Rect("A1:C2")).has_value());
+  EXPECT_EQ(wb.tables()[0].sort_state_xml, sort);
+  ASSERT_TRUE(wb.resize_table(0, Rect("B1:C3")).has_value());
+  EXPECT_EQ(wb.tables()[0].sort_state_xml, "<sortState ref=\"B2:C3\"><sortCondition ref=\"C2:C3\"/></sortState>");
+  ASSERT_TRUE(wb.resize_table(0, Rect("B1:B3")).has_value());
+  EXPECT_EQ(wb.tables()[0].sort_state_xml, "");
+}
+
 TEST(WorkbookTableHeaderOnly, InsertingCellsAtThePlaceholderRowLeavesTheRange) {
   Workbook wb = Book();
   AddTable(wb, MakeTable("Sales", "A1:C1", {"H1", "H2", "H3"}));
