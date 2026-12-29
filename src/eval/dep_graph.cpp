@@ -354,14 +354,16 @@ void DepGraph::replace_dynamic_dependencies(CellNodeId dependent, const std::vec
     return;
   }
   std::vector<OutEdge>& order = pos->second.out;
-  const auto tail = std::stable_partition(order.begin(), order.end(),
-                                          [](const OutEdge& edge) { return edge.sources != kDynamicBit; });
-  // Every dynamic-only edge is in `desired`, so the tail is refilled exactly.
+  // The other edges close up in their order; every dynamic-only edge is in `desired`, so the tail is refilled exactly.
   wanted.clear();
-  for (auto it = tail; it != order.end(); ++it) {
-    wanted.insert(it->node);
+  auto next = order.begin();
+  for (const OutEdge& edge : order) {
+    if (edge.sources == kDynamicBit) {
+      wanted.insert(edge.node);
+    } else {
+      *next++ = edge;
+    }
   }
-  auto next = tail;
   for (const CellNodeId dependency : desired) {
     if (wanted.erase(dependency) != 0U) {
       *next++ = OutEdge{dependency, kDynamicBit};

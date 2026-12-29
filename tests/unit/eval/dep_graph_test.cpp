@@ -235,6 +235,24 @@ TEST(DepGraph, DynamicReplacementFollowsReadOrderWithoutRevisionForSameSet) {
   EXPECT_EQ(g.dependencies_of(reader), (std::vector<CellNodeId>{authored, third, first}));
 }
 
+TEST(DepGraph, DynamicReplacementMovesLaterStaticEdgesAheadInTheirOrder) {
+  DepGraph g;
+  const CellNodeId reader = Make(0, 1, 0);
+  const CellNodeId first = Make(0, 2, 0);
+  const CellNodeId second = Make(0, 3, 0);
+  const CellNodeId early = Make(0, 4, 0);
+  const CellNodeId late = Make(0, 5, 0);
+  const CellNodeId later = Make(0, 6, 0);
+  g.add_dependency(reader, early);
+  g.replace_dynamic_dependencies(reader, {first, second});
+  g.add_dependency(reader, late);
+  g.add_dependency(reader, later);
+  ASSERT_EQ(g.dependencies_of(reader), (std::vector<CellNodeId>{early, first, second, late, later}));
+
+  g.replace_dynamic_dependencies(reader, {second, first});
+  EXPECT_EQ(g.dependencies_of(reader), (std::vector<CellNodeId>{early, late, later, second, first}));
+}
+
 TEST(DepGraph, SourceReplacementAddsEdgesInDesiredOrder) {
   DepGraph g;
   const CellNodeId anchor = Make(0, 0, 0);

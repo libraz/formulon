@@ -391,24 +391,25 @@ void PlanExternalLinks(const Workbook& wb, const std::vector<const PassthroughPa
                        std::unordered_set<std::string>& dropped_paths) {
   const std::vector<std::uint32_t> kept = written_external_link_indices(wb, SavedPackage::kXlsx);
   std::vector<const ExternalLinkRecord*> records = wb.external_links_by_index(/*skip_ole_dde=*/false);
-  const auto first_dropped = std::stable_partition(
-      records.begin(), records.end(),
-      [&kept](const ExternalLinkRecord* r) { return std::binary_search(kept.begin(), kept.end(), r->index); });
-  // A link after the first dropped one changes its position; a link at an `.xml` path of another position moves too.
-  std::uint32_t first_dropped_index = std::numeric_limits<std::uint32_t>::max();
-  for (auto it = first_dropped; it != records.end(); ++it) {
-    first_dropped_index = std::min(first_dropped_index, (*it)->index);
-  }
   const auto leave_behind = [&dropped_paths](const std::string& path) {
     if (!path.empty()) {
       dropped_paths.insert(path);
       dropped_paths.insert(ooxml::rels_path_for_part(path));
     }
   };
-  for (auto it = first_dropped; it != records.end(); ++it) {
-    leave_behind((*it)->part_path);
+  // A link after the first dropped one changes its position; a link at an `.xml` path of another position moves too.
+  std::uint32_t first_dropped_index = std::numeric_limits<std::uint32_t>::max();
+  std::size_t kept_count = 0U;
+  for (std::size_t i = 0; i < records.size(); ++i) {
+    const ExternalLinkRecord* r = records[i];
+    if (std::binary_search(kept.begin(), kept.end(), r->index)) {
+      records[kept_count++] = r;
+    } else {
+      first_dropped_index = std::min(first_dropped_index, r->index);
+      leave_behind(r->part_path);
+    }
   }
-  records.erase(first_dropped, records.end());
+  records.resize(kept_count);
   const bool any_sheetless = std::any_of(records.begin(), records.end(),
                                          [](const ExternalLinkRecord* r) { return r->book.sheet_names.empty(); });
   const std::vector<std::uint32_t> table_links =
