@@ -6,6 +6,7 @@
 #include "data_table.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "eval/scheduler.h"
 #include "gtest/gtest.h"
 #include "sheet.h"
 #include "utils/error.h"
@@ -341,6 +342,56 @@ TEST(WorkbookDataTable, AFullPassAfterAPartialOneComputesTheTable) {
     EXPECT_EQ(NumberAt(wb, 3U, 1U), 70.0) << by_read;
     EXPECT_EQ(NumberAt(wb, 4U, 1U), 20.0) << by_read;
   }
+}
+
+// A cycle that stops at the iteration count still moves, so the table reading it is computed again.
+TEST(WorkbookDataTable, ATableFollowsACycleThatDoesNotConverge) {
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel);
+    Workbook wb = OneSheet();
+    wb.set_calc_mode(CalcMode::kManual);
+    IterativeOptions options;
+    options.enabled = true;
+    options.max_iterations = 1U;
+    wb.set_iterative_options(options);
+    ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 0U, "=A1+1"));
+    ASSERT_TRUE(wb.set_cell_value(0U, 0U, 1U, Value::number(1.0)));
+    ASSERT_TRUE(wb.set_cell_value(0U, 1U, 3U, Value::number(10.0)));
+    ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 4U, "=A1*B1"));
+    ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 4U, 1U, 4U}, DataTableInput{}, InputAt(0U, 1U)));
+    for (const double want : {10.0, 20.0, 30.0}) {
+      if (parallel) {
+        ASSERT_TRUE(wb.recalc_parallel(eval::default_registry(), eval::SchedulerConfig{}, nullptr));
+      } else {
+        ASSERT_TRUE(wb.recalc(eval::default_registry()));
+      }
+      EXPECT_EQ(NumberAt(wb, 1U, 4U), want);
+    }
+  }
+}
+
+// A pass the progress callback stops leaves the tables owed to the next calculation.
+TEST(WorkbookDataTable, TheCalculationAfterAnAbortedOneComputesTheTable) {
+  Workbook wb = OneSheet();
+  IterativeOptions options;
+  options.enabled = true;
+  wb.set_iterative_options(options);
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 0U, "=A1/2+G1"));
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 6U, Value::number(1.0)));
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 1U, Value::number(1.0)));
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 3U, Value::number(10.0)));
+  ASSERT_TRUE(wb.set_cell_formula(0U, 0U, 4U, "=B1*3"));
+  ASSERT_TRUE(wb.add_data_table(0U, MergeRange{1U, 4U, 1U, 4U}, DataTableInput{}, InputAt(0U, 1U)));
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  ASSERT_EQ(NumberAt(wb, 1U, 4U), 30.0);
+
+  ASSERT_TRUE(wb.set_cell_value(0U, 1U, 3U, Value::number(20.0)));
+  ASSERT_TRUE(wb.set_cell_value(0U, 0U, 6U, Value::number(2.0)));
+  wb.set_iterative_progress([](std::uint32_t, double, std::uint32_t, void*) { return false; }, nullptr);
+  ASSERT_TRUE(wb.recalc(eval::default_registry()));
+  wb.set_iterative_progress(nullptr, nullptr);
+  ASSERT_TRUE(wb.ensure_calculated(eval::default_registry()));
+  EXPECT_EQ(NumberAt(wb, 1U, 4U), 60.0);
 }
 
 }  // namespace

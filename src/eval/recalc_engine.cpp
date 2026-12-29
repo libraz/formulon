@@ -709,6 +709,7 @@ void RecalcEngine::add_dynamic_cycle_members_locked(ComponentCells component, st
 }
 
 void RecalcEngine::begin_explicit_cycle_pass_locked() {
+  explicit_pass_ran_cycles_ = false;
   if (!iterative_.runs_passes()) {
     return;
   }
@@ -727,6 +728,7 @@ void RecalcEngine::begin_explicit_cycle_pass_locked() {
   for (const CellNodeId cell : iterative_members_) {
     if (kept_cycle_cells_.count(cell) == 0U) {
       dirty_.mark(cell);
+      explicit_pass_ran_cycles_ = true;
     }
   }
 }

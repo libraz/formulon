@@ -676,6 +676,9 @@ class RecalcEngine {
   /// `recalc`, `partial_recalc` or parallel pass.
   bool progress_aborted() const noexcept { return progress_aborted_; }
 
+  /// Whether the last pass run with `CyclePass::kRun` iterated a cycle.
+  bool explicit_pass_ran_cycles() const noexcept { return explicit_pass_ran_cycles_; }
+
  private:
   // The parallel scheduler reads `graph_` / `volatiles_` and mutates
   // `dirty_` / `arena_` via the same algorithm as `recalc()`. Granting
@@ -1155,6 +1158,7 @@ class RecalcEngine {
   void* progress_user_data_ = nullptr;
   // Set when a solve of the current pass was aborted by the callback.
   bool progress_aborted_ = false;
+  bool explicit_pass_ran_cycles_ = false;
 };
 
 }  // namespace eval

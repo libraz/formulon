@@ -317,20 +317,29 @@ Expected<eval::RecalcStats, Error> Workbook::recalc(const eval::FunctionRegistry
 }
 
 template <typename Again>
-Expected<void, Error> Workbook::settle_after_pass(bool had_dirty, std::size_t blocked, std::uint64_t cells_evaluated,
-                                                  const eval::FunctionRegistry& registry, Again&& again) {
-  // An aborted solve ends calculation for the call: no data tables, no follow-up rounds.
-  if (engine_->progress_aborted()) {
+Expected<void, Error> Workbook::settle_after_pass(CyclePass pass, bool had_dirty, std::size_t blocked,
+                                                  std::uint64_t cells_evaluated, const eval::FunctionRegistry& registry,
+                                                  Again&& again) {
+  // An aborted solve ends calculation for the call: no follow-up rounds, and the data tables stay owed.
+  const auto aborted = [&]() {
+    if (!engine_->progress_aborted()) {
+      return false;
+    }
     calc_aborted_ = true;
+    data_tables_pending_ = has_data_tables();
+    return true;
+  };
+  if (aborted()) {
     return {};
   }
-  // A write that dirtied only a data table's header or input cell evaluates nothing, yet changes the table.
-  RETURN_IF_ERROR(recalc_data_tables_after_pass(had_dirty || cells_evaluated != 0U, registry));
+  // A write that dirtied only a data table's header or input cell evaluates nothing, yet changes the table; so does a
+  // cycle that ran without converging, which is not counted as evaluated.
+  const bool ran_cycles = pass == CyclePass::kRun && engine_->explicit_pass_ran_cycles();
+  RETURN_IF_ERROR(recalc_data_tables_after_pass(had_dirty || ran_cycles || cells_evaluated != 0U, registry));
   // A blocked report projected after the pass changes cells its dependents read; each extra pass is bounded.
   for (std::size_t rounds = blocked + 1U; rounds > 0U && settle_blocked_pivots() > 0U; --rounds) {
     RETURN_IF_ERROR(again());
-    if (engine_->progress_aborted()) {
-      calc_aborted_ = true;
+    if (aborted()) {
       return {};
     }
     RETURN_IF_ERROR(recalc_data_tables_after_pass(true, registry));
@@ -349,14 +358,14 @@ Expected<eval::RecalcStats, Error> Workbook::recalc_impl(const eval::FunctionReg
   if (!result) {
     return result;
   }
-  RETURN_IF_ERROR(
-      settle_after_pass(had_dirty, blocked, result.value().cells_evaluated, registry, [&]() -> Expected<void, Error> {
-        auto again = engine_->recalc(*this, registry, CyclePass::kSkip);
-        if (!again) {
-          return std::move(again.error());
-        }
-        return {};
-      }));
+  RETURN_IF_ERROR(settle_after_pass(pass, had_dirty, blocked, result.value().cells_evaluated, registry,
+                                    [&]() -> Expected<void, Error> {
+                                      auto again = engine_->recalc(*this, registry, CyclePass::kSkip);
+                                      if (!again) {
+                                        return std::move(again.error());
+                                      }
+                                      return {};
+                                    }));
   return result;
 }
 
@@ -395,10 +404,11 @@ Expected<void, Error> Workbook::recalc_parallel_impl(const eval::FunctionRegistr
   const bool had_dirty = has_dirty_cells();
   const std::size_t blocked = blocked_pivot_count();
   RETURN_IF_ERROR(eval::recalc_parallel_impl(*this, registry, cfg, &pass_stats, *engine_, pass));
-  return settle_after_pass(had_dirty, blocked, pass_stats.cells_evaluated, registry, [&]() -> Expected<void, Error> {
-    eval::SchedulerStats again;
-    return eval::recalc_parallel_impl(*this, registry, cfg, &again, *engine_, CyclePass::kSkip);
-  });
+  return settle_after_pass(
+      pass, had_dirty, blocked, pass_stats.cells_evaluated, registry, [&]() -> Expected<void, Error> {
+        eval::SchedulerStats again;
+        return eval::recalc_parallel_impl(*this, registry, cfg, &again, *engine_, CyclePass::kSkip);
+      });
 }
 
 Expected<eval::RecalcStats, Error> Workbook::recalc_full(const eval::FunctionRegistry& registry) {
