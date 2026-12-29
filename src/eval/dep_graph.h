@@ -28,6 +28,7 @@
 #ifndef FORMULON_EVAL_DEP_GRAPH_H_
 #define FORMULON_EVAL_DEP_GRAPH_H_
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -583,10 +584,33 @@ class DepGraph {
  private:
   using AdjacencyMap = std::unordered_map<CellNodeId, std::vector<CellNodeId>, CellNodeIdHash>;
 
+  /// The cells that read a node, in insertion order. Removing the first or the last costs the same however many there
+  /// are, so clearing or refilling a block of formulas that share a precedent stays linear.
+  class ReaderList {
+   public:
+    const CellNodeId* begin() const noexcept { return cells_.data() + head_; }
+    const CellNodeId* end() const noexcept { return cells_.data() + cells_.size(); }
+    std::size_t size() const noexcept { return cells_.size() - head_; }
+    bool empty() const noexcept { return cells_.size() == head_; }
+    void push_back(CellNodeId reader) { cells_.push_back(reader); }
+    /// Removes the first `reader`; no-op when absent.
+    void erase(CellNodeId reader);
+    /// Replaces each reader with `fn` of it.
+    template <typename Fn>
+    void transform(const Fn& fn) {
+      std::transform(cells_.begin() + static_cast<std::ptrdiff_t>(head_), cells_.end(),
+                     cells_.begin() + static_cast<std::ptrdiff_t>(head_), fn);
+    }
+
+   private:
+    std::vector<CellNodeId> cells_;
+    std::size_t head_ = 0;  // Removed entries before the first reader.
+  };
+
   /// A node's adjacency in both directions, each in insertion order.
   struct NodeEdges {
     std::vector<OutEdge> out;
-    std::vector<CellNodeId> in;
+    ReaderList in;
   };
   using NodeMap = std::unordered_map<CellNodeId, NodeEdges, CellNodeIdHash>;
 

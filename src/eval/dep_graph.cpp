@@ -72,6 +72,30 @@ constexpr std::uint64_t member_key(std::uint32_t row, std::uint32_t col) noexcep
 
 }  // namespace
 
+void DepGraph::ReaderList::erase(CellNodeId reader) {
+  if (empty()) {
+    return;
+  }
+  if (*begin() == reader) {
+    ++head_;
+    // The removed entries go once they are half the storage, so each is moved past at most once on average.
+    if (head_ * 2U >= cells_.size()) {
+      cells_.erase(cells_.begin(), cells_.begin() + static_cast<std::ptrdiff_t>(head_));
+      head_ = 0;
+    }
+    return;
+  }
+  // Each reader is listed once, so the last entry can be tried ahead of the others.
+  if (cells_.back() == reader) {
+    cells_.pop_back();
+    return;
+  }
+  const auto pos = std::find(cells_.begin() + static_cast<std::ptrdiff_t>(head_), cells_.end(), reader);
+  if (pos != cells_.end()) {
+    cells_.erase(pos);
+  }
+}
+
 void DepGraph::note_revision_change() noexcept {
   if (revision_batch_depth_ != 0U) {
     revision_batch_changed_ = true;
@@ -246,7 +270,7 @@ bool DepGraph::remove_dependency_source(CellNodeId dependent, CellNodeId depende
   out.erase(out.begin() + (existing - out.data()));
   // The dependency's record is already gone while `remove_node` detaches its readers.
   if (const auto target = nodes_.find(dependency); target != nodes_.end()) {
-    erase_first(target->second.in, dependent);
+    target->second.in.erase(dependent);
     if (target != pos) {
       erase_if_isolated(target);
     }
@@ -400,7 +424,7 @@ std::size_t DepGraph::out_position(const NodeEdges& own, CellNodeId dependent, C
     if (target == nodes_.end()) {
       return kNoEdge;
     }
-    const std::vector<CellNodeId>& in = target->second.in;
+    const ReaderList& in = target->second.in;
     if (in.size() < own.out.size() && std::find(in.begin(), in.end(), dependent) == in.end()) {
       return kNoEdge;
     }
@@ -462,13 +486,13 @@ void DepGraph::clear_outgoing_sources(CellNodeId dependent, std::uint8_t source_
     edge_set_changed = true;
     if (edge.node == dependent) {
       --self_edge_count_;
-      erase_first(pos->second.in, dependent);
+      pos->second.in.erase(dependent);
       continue;
     }
     // Targets are distinct, so each in-list is edited once; the out-list is compacted below.
     const auto target = nodes_.find(edge.node);
     assert(target != nodes_.end());
-    erase_first(target->second.in, dependent);
+    target->second.in.erase(dependent);
     erase_if_isolated(target);
   }
   out.erase(std::remove_if(out.begin(), out.end(), [](const OutEdge& edge) { return edge.sources == 0U; }), out.end());
@@ -496,8 +520,7 @@ void DepGraph::remove_node(CellNodeId node) {
     return;
   }
   // Detach the in-list whole so no per-edge removal shifts a high-degree list.
-  std::vector<CellNodeId> readers = std::move(pos->second.in);
-  pos->second.in.clear();
+  const ReaderList readers = std::exchange(pos->second.in, ReaderList{});
   erase_if_isolated(pos);
   for (const CellNodeId reader : readers) {
     detach_reader(reader, node);
@@ -582,9 +605,7 @@ void DepGraph::rekey_cells(const CellRelocation& relocation, const std::vector<E
     for (OutEdge& edge : record.out) {
       edge.node = map(edge.node);
     }
-    for (CellNodeId& reader : record.in) {
-      reader = map(reader);
-    }
+    record.in.transform(map);
   };
   std::vector<NodeMap::node_type> detached;
   if (moved.size() * 4U >= nodes_.size()) {
@@ -714,7 +735,7 @@ DependencyList DepGraph::dependencies(CellNodeId node) const noexcept {
 
 DependentList DepGraph::dependents(CellNodeId node) const {
   const auto pos = nodes_.find(node);
-  const CellNodeId* first = pos == nodes_.end() ? nullptr : pos->second.in.data();
+  const CellNodeId* first = pos == nodes_.end() ? nullptr : pos->second.in.begin();
   const std::size_t size = pos == nodes_.end() ? 0U : pos->second.in.size();
   if (range_index_ == nullptr || !is_formula_member(node)) {
     return {first, size};

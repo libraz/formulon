@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <unordered_set>
 #include <vector>
@@ -1030,6 +1031,39 @@ TEST(DepGraph, ComponentsFollowTheDeepestMemberOfARange) {
     }
   }
   EXPECT_EQ(order, expected);
+}
+
+// Readers stay in insertion order whichever of them are removed and added back.
+TEST(DepGraph, ReadersKeepTheirOrderThroughRemovals) {
+  constexpr std::uint32_t kReaders = 40U;
+  const CellNodeId shared = Make(0, 0, 0);
+  // Which reader each step removes, and whether it is added back at the end.
+  const auto first_up = [](std::uint32_t step) { return step; };
+  const auto last_down = [](std::uint32_t step) { return kReaders - 1U - step; };
+  const auto scattered = [](std::uint32_t step) { return (step * 17U + 5U) % kReaders; };
+  for (const bool refill : {false, true}) {
+    for (const auto& pick :
+         {std::function<std::uint32_t(std::uint32_t)>(first_up), std::function<std::uint32_t(std::uint32_t)>(last_down),
+          std::function<std::uint32_t(std::uint32_t)>(scattered)}) {
+      DepGraph graph;
+      std::vector<CellNodeId> expected;
+      for (std::uint32_t i = 0; i < kReaders; ++i) {
+        expected.push_back(Make(0, i, 1));
+        graph.add_dependency(expected.back(), shared);
+      }
+      for (std::uint32_t step = 0; step < kReaders; ++step) {
+        const CellNodeId reader = Make(0, pick(step), 1);
+        graph.clear_dependencies_of(reader);
+        expected.erase(std::find(expected.begin(), expected.end(), reader));
+        if (refill) {
+          graph.add_dependency(reader, shared);
+          expected.push_back(reader);
+        }
+        ASSERT_EQ(graph.dependents_of(shared), expected) << step;
+      }
+      EXPECT_EQ(graph.node_count(), refill ? kReaders + 1U : 0U);
+    }
+  }
 }
 
 }  // namespace
