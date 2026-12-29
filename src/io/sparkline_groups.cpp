@@ -144,36 +144,24 @@ ColorSpec read_color(pugi::xml_node group, std::string_view name) {
 SparklineGroup read_group(pugi::xml_node node) {
   SparklineGroup g;
   g.type = static_cast<SparklineType>(enum_attr(node, "type", kTypeNames));
-  g.color_series = read_color(node, "colorSeries");
-  g.color_negative = read_color(node, "colorNegative");
-  g.color_axis = read_color(node, "colorAxis");
-  g.color_markers = read_color(node, "colorMarkers");
-  g.color_first = read_color(node, "colorFirst");
-  g.color_last = read_color(node, "colorLast");
-  g.color_high = read_color(node, "colorHigh");
-  g.color_low = read_color(node, "colorLow");
-  g.markers = read_xsd_bool(node, "markers", false);
-  g.high = read_xsd_bool(node, "high", false);
-  g.low = read_xsd_bool(node, "low", false);
-  g.first = read_xsd_bool(node, "first", false);
-  g.last = read_xsd_bool(node, "last", false);
-  g.negative = read_xsd_bool(node, "negative", false);
-  g.display_x_axis = read_xsd_bool(node, "displayXAxis", false);
-  g.display_hidden = read_xsd_bool(node, "displayHidden", false);
+  for (const SparklineColor& c : kSparklineColors) {
+    g.*c.member = read_color(node, c.element);
+  }
+  for (const SparklineFlag& f : kSparklineFlags) {
+    g.*f.member = read_xsd_bool(node, f.attr, false);
+  }
   g.min_axis_type = static_cast<SparklineAxisType>(enum_attr(node, "minAxisType", kAxisNames));
   g.max_axis_type = static_cast<SparklineAxisType>(enum_attr(node, "maxAxisType", kAxisNames));
   g.has_manual_min = node.attribute("manualMin") && std::isfinite(attr_f64(node, "manualMin", NAN));
   g.has_manual_max = node.attribute("manualMax") && std::isfinite(attr_f64(node, "manualMax", NAN));
   g.manual_min = g.has_manual_min ? attr_f64(node, "manualMin") : 0.0;
   g.manual_max = g.has_manual_max ? attr_f64(node, "manualMax") : 0.0;
-  g.date_axis = read_xsd_bool(node, "dateAxis", false);
   g.date_axis_ref = child_local(node, "f").text().get();
   g.line_weight = attr_f64(node, "lineWeight", 0.75);
   g.empty_cells_as = static_cast<SparklineEmptyCells>(enum_attr(node, "displayEmptyCellsAs", kEmptyNames));
   for (pugi::xml_node item : children_local(child_local(node, "sparklines"), "sparkline")) {
     g.items.push_back({child_local(item, "f").text().get(), child_local(item, "sqref").text().get()});
   }
-  g.right_to_left = read_xsd_bool(node, "rightToLeft", false);
   for (pugi::xml_attribute a = node.first_attribute(); a; a = a.next_attribute()) {
     if (local_name(a.name()) == "uid") {
       g.uid = a.value();
@@ -318,31 +306,11 @@ void apply_group(pugi::xml_node node, const SparklineGroup& g) {
       node.append_attribute(m.name).set_value(number_text(m.value).c_str());
     }
   }
-  const struct {
-    const char* name;
-    bool value;
-  } flags[] = {{"markers", g.markers},
-               {"high", g.high},
-               {"low", g.low},
-               {"first", g.first},
-               {"last", g.last},
-               {"negative", g.negative},
-               {"displayXAxis", g.display_x_axis},
-               {"displayHidden", g.display_hidden},
-               {"dateAxis", g.date_axis},
-               {"rightToLeft", g.right_to_left}};
-  for (const auto& flag : flags) {
-    set_flag(node, flag.name, flag.value);
+  for (const SparklineFlag& f : kSparklineFlags) {
+    set_flag(node, f.attr, g.*f.member);
   }
-  const struct {
-    const char* name;
-    const ColorSpec* spec;
-  } colors[] = {{"colorSeries", &g.color_series}, {"colorNegative", &g.color_negative},
-                {"colorAxis", &g.color_axis},     {"colorMarkers", &g.color_markers},
-                {"colorFirst", &g.color_first},   {"colorLast", &g.color_last},
-                {"colorHigh", &g.color_high},     {"colorLow", &g.color_low}};
-  for (const auto& color : colors) {
-    set_color(node, px, color.name, *color.spec);
+  for (const SparklineColor& c : kSparklineColors) {
+    set_color(node, px, c.element, g.*c.member);
   }
   pugi::xml_node ref = child_local(node, "f");
   if (!stored_reference(g.date_axis_ref)) {

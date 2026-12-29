@@ -81,6 +81,38 @@ struct SparklineGroup {
   std::string uid;
 };
 
+/// A boolean group option: its `CT_SparklineGroup` attribute and its BrtBeginSparklineGroup flag bit, in the order
+/// the attributes are written.
+struct SparklineFlag {
+  const char* attr;
+  bool SparklineGroup::*member;
+  std::uint16_t xlsb_bit;
+};
+inline constexpr SparklineFlag kSparklineFlags[] = {
+    {"markers", &SparklineGroup::markers, 0x0008},
+    {"high", &SparklineGroup::high, 0x0010},
+    {"low", &SparklineGroup::low, 0x0020},
+    {"first", &SparklineGroup::first, 0x0040},
+    {"last", &SparklineGroup::last, 0x0080},
+    {"negative", &SparklineGroup::negative, 0x0100},
+    {"displayXAxis", &SparklineGroup::display_x_axis, 0x0200},
+    {"displayHidden", &SparklineGroup::display_hidden, 0x0400},
+    {"dateAxis", &SparklineGroup::date_axis, 0x0001},
+    {"rightToLeft", &SparklineGroup::right_to_left, 0x8000},
+};
+
+/// A group colour: its child element, in schema order, which is also the BrtBeginSparklineGroup colour order.
+struct SparklineColor {
+  const char* element;
+  ColorSpec SparklineGroup::*member;
+};
+inline constexpr SparklineColor kSparklineColors[] = {
+    {"colorSeries", &SparklineGroup::color_series}, {"colorNegative", &SparklineGroup::color_negative},
+    {"colorAxis", &SparklineGroup::color_axis},     {"colorMarkers", &SparklineGroup::color_markers},
+    {"colorFirst", &SparklineGroup::color_first},   {"colorLast", &SparklineGroup::color_last},
+    {"colorHigh", &SparklineGroup::color_high},     {"colorLow", &SparklineGroup::color_low},
+};
+
 /// The groups of `ext_lst_xml` in document order; empty for an empty or
 /// unparseable extension.
 std::vector<SparklineGroup> read_sparkline_groups(std::string_view ext_lst_xml);

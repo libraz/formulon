@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -26,22 +27,12 @@ namespace io {
 namespace xlsb {
 namespace {
 
-// BrtBeginSparklineGroup flag bits ([MS-XLSB] 2.4.228); bits 1-2 are
-// fShowEmptyCellAsZero (0 zero, 1 gap, 2 interpolated).
-constexpr std::uint16_t kDateAxis = 0x0001;
-constexpr std::uint16_t kMarkers = 0x0008;
-constexpr std::uint16_t kHigh = 0x0010;
-constexpr std::uint16_t kLow = 0x0020;
-constexpr std::uint16_t kFirst = 0x0040;
-constexpr std::uint16_t kLast = 0x0080;
-constexpr std::uint16_t kNegative = 0x0100;
-constexpr std::uint16_t kAxis = 0x0200;
-constexpr std::uint16_t kHidden = 0x0400;
+// BrtBeginSparklineGroup axis flag bits ([MS-XLSB] 2.4.228); the boolean options carry theirs in
+// `kSparklineFlags`. Bits 1-2 are fShowEmptyCellAsZero (0 zero, 1 gap, 2 interpolated).
 constexpr std::uint16_t kIndividualAutoMax = 0x0800;
 constexpr std::uint16_t kIndividualAutoMin = 0x1000;
 constexpr std::uint16_t kGroupAutoMax = 0x2000;
 constexpr std::uint16_t kGroupAutoMin = 0x4000;
-constexpr std::uint16_t kRightToLeft = 0x8000;
 constexpr std::size_t kGroupFixedBytes = 2U + 8U * 8U + 3U * 8U + 4U;
 // The BrtColor Excel writes for an absent group colour: automatic, index 0, all channels 0.
 constexpr std::array<std::uint8_t, 8> kAbsentColor = {0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -63,16 +54,6 @@ std::optional<ColorSpec> DecodeSpec(const std::uint8_t* p) {
     return std::nullopt;
   }
   return c->spec;
-}
-
-std::array<ColorSpec*, 8> Colors(SparklineGroup& g) {
-  return {&g.color_series, &g.color_negative, &g.color_axis, &g.color_markers,
-          &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
-}
-
-std::array<const ColorSpec*, 8> Colors(const SparklineGroup& g) {
-  return {&g.color_series, &g.color_negative, &g.color_axis, &g.color_markers,
-          &g.color_first,  &g.color_last,     &g.color_high, &g.color_low};
 }
 
 /// BrtBeginSparklineGroup into `g`: FRTHeader (no formula, or the date-axis
@@ -107,29 +88,21 @@ bool DecodeGroupHead(ByteSpan p, const FeatureFormulaReadContext& ctx, Sparkline
   constexpr std::array<SparklineEmptyCells, 3> kEmpty = {SparklineEmptyCells::kZero, SparklineEmptyCells::kGap,
                                                          SparklineEmptyCells::kSpan};
   g.empty_cells_as = kEmpty[empty];
-  g.date_axis = (bits & kDateAxis) != 0U;
-  g.markers = (bits & kMarkers) != 0U;
-  g.high = (bits & kHigh) != 0U;
-  g.low = (bits & kLow) != 0U;
-  g.first = (bits & kFirst) != 0U;
-  g.last = (bits & kLast) != 0U;
-  g.negative = (bits & kNegative) != 0U;
-  g.display_x_axis = (bits & kAxis) != 0U;
-  g.display_hidden = (bits & kHidden) != 0U;
-  g.right_to_left = (bits & kRightToLeft) != 0U;
+  for (const SparklineFlag& f : kSparklineFlags) {
+    g.*f.member = (bits & f.xlsb_bit) != 0U;
+  }
   g.max_axis_type = (bits & kIndividualAutoMax) != 0U ? SparklineAxisType::kIndividual
                     : (bits & kGroupAutoMax) != 0U    ? SparklineAxisType::kGroup
                                                       : SparklineAxisType::kCustom;
   g.min_axis_type = (bits & kIndividualAutoMin) != 0U ? SparklineAxisType::kIndividual
                     : (bits & kGroupAutoMin) != 0U    ? SparklineAxisType::kGroup
                                                       : SparklineAxisType::kCustom;
-  std::array<ColorSpec*, 8> colors = Colors(g);
-  for (std::size_t i = 0; i < colors.size(); ++i) {
+  for (std::size_t i = 0; i < std::size(kSparklineColors); ++i) {
     std::optional<ColorSpec> spec = DecodeSpec(d + 2U + 8U * i);
     if (!spec) {
       return false;
     }
-    *colors[i] = *spec;
+    g.*kSparklineColors[i].member = *spec;
   }
   const std::uint8_t* nums = d + 2U + 64U;
   const double manual_max = load_f64(nums);
@@ -331,25 +304,19 @@ Expected<void, Error> EmitGroup(std::vector<std::uint8_t>& dst, const SparklineG
   const struct {
     bool on;
     std::uint16_t bit;
-  } flags[] = {{g.date_axis, kDateAxis},
-               {g.markers, kMarkers},
-               {g.high, kHigh},
-               {g.low, kLow},
-               {g.first, kFirst},
-               {g.last, kLast},
-               {g.negative, kNegative},
-               {g.display_x_axis, kAxis},
-               {g.display_hidden, kHidden},
-               {g.max_axis_type == SparklineAxisType::kIndividual, kIndividualAutoMax},
+  } flags[] = {{g.max_axis_type == SparklineAxisType::kIndividual, kIndividualAutoMax},
                {g.min_axis_type == SparklineAxisType::kIndividual, kIndividualAutoMin},
                {g.max_axis_type == SparklineAxisType::kGroup, kGroupAutoMax},
-               {g.min_axis_type == SparklineAxisType::kGroup, kGroupAutoMin},
-               {g.right_to_left, kRightToLeft}};
+               {g.min_axis_type == SparklineAxisType::kGroup, kGroupAutoMin}};
   for (const auto& f : flags) {
     bits = static_cast<std::uint16_t>(bits | (f.on ? f.bit : 0U));
   }
+  for (const SparklineFlag& f : kSparklineFlags) {
+    bits = static_cast<std::uint16_t>(bits | (g.*f.member ? f.xlsb_bit : 0U));
+  }
   emit_u16(p, bits);
-  for (const ColorSpec* spec : Colors(g)) {
+  for (const SparklineColor& c : kSparklineColors) {
+    const ColorSpec* spec = &(g.*c.member);
     const auto bytes = spec->kind == ColorSpec::Kind::kNone ? kAbsentColor : encode_brt_color(spec->rgb, *spec);
     p.insert(p.end(), bytes.begin(), bytes.end());
   }
