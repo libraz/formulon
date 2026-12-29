@@ -99,7 +99,8 @@ class TableInput:
     """A table :meth:`Sheet.add_table` creates. A field given as ``None`` takes its default."""
 
     #: The cells the table covers, header row included, as a ``CellRect`` or an unqualified A1 range on the receiving
-    #: sheet.
+    #: sheet. :meth:`Sheet.add_table` adds a blank data row to a header-only range and to a two-row range with a header
+    #: and a totals row.
     range: Union[CellRect, str]
     #: The new table's name; it must not be one another table already uses, nor be or start with a reference in the
     #: profile locale's R1C1 letters (de ``Z1S1``), and an empty string is rejected.

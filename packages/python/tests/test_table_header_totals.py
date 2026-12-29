@@ -212,6 +212,40 @@ class HeaderOnlyCreationTests(unittest.TestCase):
                 ws.add_table(TableInput(range="A1:B1", name="Both", header_row=True, totals_row=True))
             self.assertEqual(len(ws.list_tables()), 0)
 
+    def test_a_header_and_totals_range_of_two_rows_takes_a_blank_data_row_and_moves_the_content_below_down(
+        self,
+    ) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.set_values("A1", [["Item", "Qty"]])
+            table = ws.add_table(TableInput(range="A1:B2", name="Pair", totals_row=True))
+            self.assertEqual(rect_of(table), (0, 0, 2, 1))
+            self.assertTrue(table.get_properties().totals_row)
+            self.assertIsNone(ws.get_value("A2"))
+
+            ws.set_values("D1", [["Item", "Qty"]])
+            ws.set_value("D2", "moved")
+            ws.set_values("D3", [["kept", 7]])
+            moved = ws.add_table(TableInput(range="D1:E2", name="Moved", totals_row=True))
+            self.assertEqual(rect_of(moved), (0, 3, 2, 4))
+            self.assertIsNone(ws.get_value("D2"))
+            self.assertEqual(ws.get_value("D3"), "moved")
+            self.assertEqual(ws.get_value("D4"), "kept")
+            self.assertEqual(ws.get_value("E4"), 7)
+
+            ws.set_values("G1", [["Item", "Qty"]])
+            ws.set_value("G5", "stays")
+            clear = ws.add_table(TableInput(range="G1:H2", name="Clear", totals_row=True))
+            self.assertEqual(rect_of(clear), (0, 6, 2, 7))
+            self.assertEqual(ws.get_value("G5"), "stays")
+
+            ws.set_values("A1048575", [["Item", "Qty"]])
+            with self.assertRaises(FormulonError) as caught:
+                ws.add_table(TableInput(range="A1048575:B1048576", name="Last", totals_row=True))
+            self.assertEqual(caught.exception.code, StatusCode.PRECONDITION_FAILED)
+            self.assertIn("table range has no room for a data row on the last row of the grid", str(caught.exception))
+            self.assertEqual(len(ws.list_tables()), 3)
+
 
 class RangeWidthTests(unittest.TestCase):
     def test_a_range_of_another_width_adds_columns_from_the_header_row_and_drops_columns_past_it(self) -> None:

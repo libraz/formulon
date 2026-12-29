@@ -2887,7 +2887,8 @@ FM_API fm_status_t fm_workbook_resolve_table_runtime_id(const fm_workbook_t* wb,
 /** @brief A worksheet table to create (`fm_sheet_add_table`). */
 typedef struct {
   uint32_t struct_size;
-  /** The cells the table covers, header row included, on the receiving sheet. */
+  /** The cells the table covers, header row included, on the receiving sheet. `fm_sheet_add_table` adds a blank data
+   *  row to a header-only range and to a two-row range with a header and a totals row. */
   fm_cell_rect_t range;
   /** The new table's name; it must not be one another table already uses, and an empty string is invalid. */
   const char* name;
@@ -2954,6 +2955,12 @@ typedef struct {
  * `FM_STATUS_PRECONDITION_FAILED` when `range` is the last grid row, and
  * `header_row` with `totals_row` on a one-row `range` is
  * `FM_STATUS_INVALID_ARGUMENT`.
+ *
+ * A two-row `range` with both a header and a totals row creates the header, one blank data row and the totals row,
+ * ending one row below `range`. When a cell of the table's columns is occupied in its second row or the row below, the
+ * cells from the second row down shift down one row within those columns, so the second row's content lands on the
+ * totals row; that fails where `fm_sheet_insert_cells` with a downward shift fails. It fails with
+ * `FM_STATUS_PRECONDITION_FAILED` when `range` ends on the last grid row.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

@@ -773,6 +773,46 @@ test('a header-only range on the last grid row, or with header and totals on one
   }
 });
 
+test('a header and totals range of two rows takes a blank data row and moves the content below it down', async () => {
+  const mod = await getModule();
+  const wb = mod.Workbook.createDefault();
+  try {
+    const ws = wb.sheet(0);
+    ws.setValues('A1', [['Item', 'Qty']]);
+    const table = ws.addTable({ range: 'A1:B2', name: 'Pair', totalsRow: true });
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 1));
+    assert.equal(table.getProperties().totalsRow, true);
+    assert.equal(ws.getValue('A2'), null);
+
+    ws.setValues('D1', [['Item', 'Qty']]);
+    ws.setValue('D2', 'moved');
+    ws.setValues('D3', [['kept', 7]]);
+    const moved = ws.addTable({ range: 'D1:E2', name: 'Moved', totalsRow: true });
+    assert.deepEqual(rectOf(moved), rectLike(0, 3, 2, 4));
+    assert.equal(ws.getValue('D2'), null);
+    assert.equal(ws.getValue('D3'), 'moved');
+    assert.equal(ws.getValue('D4'), 'kept');
+    assert.equal(ws.getValue('E4'), 7);
+
+    ws.setValues('G1', [['Item', 'Qty']]);
+    ws.setValue('G5', 'stays');
+    const clear = ws.addTable({ range: 'G1:H2', name: 'Clear', totalsRow: true });
+    assert.deepEqual(rectOf(clear), rectLike(0, 6, 2, 7));
+    assert.equal(ws.getValue('G5'), 'stays');
+
+    ws.setValues('A1048575', [['Item', 'Qty']]);
+    assert.throws(
+      () => ws.addTable({ range: 'A1048575:B1048576', name: 'Last', totalsRow: true }),
+      (e) =>
+        e.code === mod.StatusCode.PreconditionFailed &&
+        e.message.includes('table range has no room for a data row on the last row of the grid'),
+    );
+    assert.equal(ws.listTables().length, 3);
+  } finally {
+    release(wb);
+  }
+});
+
 test('a range leaving no data row beside the totals row, or dropping rows while filtered, is refused', async () => {
   const mod = await getModule();
   const wb = headerWorkbook(mod);

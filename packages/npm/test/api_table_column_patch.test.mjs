@@ -310,14 +310,16 @@ test('null totals fields clear a shown cell, and hidden totals are metadata only
   });
 });
 
-test('a table without data rows takes the calculated mark only', async () => {
+test('a header and totals row added alone take a blank data row that the calculated column fills', async () => {
   await withWorkbook((wb) => {
     const ws = wb.sheet(0);
     ws.setValues('A2', [['a', 'b', 'c']]);
     const table = ws.addTable({ range: 'A2:C3', name: 'Tbl', totalsRow: true });
+    assert.equal(table.getProperties().range.rect.lastRow, 3);
     table.update({ columns: calc(2, '=A3*10') });
     assert.ok(column(table, 2).calculatedFormula.includes('*10'), column(table, 2).calculatedFormula);
-    assert.ok(!(ws.getFormula('C3') ?? '').includes('*10'), 'the totals row is not a data row');
+    assert.ok((ws.getFormula('C3') ?? '').includes('*10'), 'the blank data row takes the formula');
+    assert.ok(!(ws.getFormula('C4') ?? '').includes('*10'), 'the totals row is not a data row');
     table.update({ columns: calc(2, null) });
     assert.equal(column(table, 2).calculatedFormula, null);
   });

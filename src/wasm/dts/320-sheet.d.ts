@@ -809,6 +809,11 @@ export interface Sheet {
    *  A one-row `range` with a header row creates the header plus one empty data row below it, shifting occupied cells
    *  of the table's columns down; it fails with `StatusCode.PreconditionFailed` on the last grid row, and
    *  `headerRow` with `totalsRow` on one row fails with `StatusCode.InvalidArgument`.
+   *  A two-row `range` with both `headerRow` and `totalsRow` creates the header, one blank data row and the totals row,
+   *  ending one row below `range`. When a cell of the table's columns is occupied in its second row or the row below,
+   *  the cells from the second row down shift down one row within those columns, so the second row's content lands on
+   *  the totals row; that fails where `insertCells` with a downward shift fails. It fails with
+   *  `StatusCode.PreconditionFailed` when `range` ends on the last grid row.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

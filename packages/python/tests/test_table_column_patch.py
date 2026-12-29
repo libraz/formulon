@@ -219,14 +219,16 @@ class ColumnPatchCalculatedFormulaTests(unittest.TestCase):
         self.assertEqual(ws.get_value("C4"), 99.0)
         self.assertIsNone(ws.get_formula("C3"))
 
-    def test_a_table_without_data_rows_takes_the_mark_only(self) -> None:
+    def test_a_header_and_totals_row_added_alone_take_a_data_row_the_mark_fills(self) -> None:
         ws = self.wb.sheet(0)
         for a1, value in (("A2", "a"), ("B2", "b"), ("C2", "c")):
             ws.set_text(a1, value)
         table = ws.add_table(TableInput(range="A2:C3", name="Tbl", totals_row=True))
+        self.assertEqual(table.get_properties().range.rect.last_row, 3)
         table.update(columns=_calc(2, "=A3*10"))
         self.assertIn("*10", _col(table, 2).calculated_formula)
-        self.assertNotIn("*10", ws.get_formula("C3") or "")
+        self.assertIn("*10", ws.get_formula("C3") or "")
+        self.assertNotIn("*10", ws.get_formula("C4") or "")
         table.update(columns=_calc(2, None))
         self.assertIsNone(_col(table, 2).calculated_formula)
 

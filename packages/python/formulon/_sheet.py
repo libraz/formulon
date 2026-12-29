@@ -8128,6 +8128,11 @@ class Sheet(_NoCopy):
         A one-row ``range`` with a header row creates the header plus one empty data row below it, shifting
         occupied cells of the table's columns down; it is refused on the last grid row, and ``header_row``
         with ``totals_row`` on one row raises ``InvalidArgumentError``.
+        A two-row ``range`` with both ``header_row`` and ``totals_row`` creates the header, one blank data row and the
+        totals row, ending one row below ``range``. When a cell of the table's columns is occupied in its second row or
+        the row below, the cells from the second row down shift down one row within those columns, so the second row's
+        content lands on the totals row; that is refused where :meth:`insert_cells` with a downward shift is refused. It
+        raises :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED`` when ``range`` ends on the last grid row.
 
         Column names are numbered as Excel numbers them. A blank one takes the
         profile's column word and the smallest free number from 1 (``Column1``,

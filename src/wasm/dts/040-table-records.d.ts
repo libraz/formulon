@@ -45,7 +45,9 @@ export interface TableProperties {
 
 /** Argument of `Sheet.addTable`: a worksheet table over `range` on the receiving sheet. */
 export interface TableInput {
-  /** The cells the table covers, header row included, as a `CellRect` or an A1 range on the receiving sheet. */
+  /** The cells the table covers, header row included, as a `CellRect` or an A1 range on the receiving sheet.
+   *  `Sheet.addTable` adds a blank data row to a header-only range and to a two-row range with a header and a totals
+   *  row. */
   range: CellRect | string;
   /** The new table's name; a name another table already uses (by name identity, see {@link Workbook}) fails with
    *  `StatusCode.AlreadyExists`. A name that is, or starts with, a reference in the profile locale's R1C1 letters (de `Z1S1`) fails with `StatusCode.InvalidArgument`. */
