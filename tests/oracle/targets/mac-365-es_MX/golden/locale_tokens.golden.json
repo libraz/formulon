@@ -2,11 +2,11 @@
   "suite": "locale_tokens",
   "description": "Locale-dependent spellings Excel accepts or produces: date format tokens across every month and weekday, General and colour keywords, AM/PM designators, currency text parsing, error names in text output, and formula text separators. Each case is captured under every target, so a token another locale ignores still records what it does here.\n",
   "environment": {
-    "excel_version": "16.113.4",
+    "excel_version": "16.118.1",
     "excel_locale": "es-MX",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-10-10T13:22:20Z"
+    "generated_at": "2026-12-29T10:51:43Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -595,7 +595,7 @@
       "setup": {},
       "expect": {
         "kind": "text",
-        "value": "6:00 p.m."
+        "value": "6:00 pm"
       }
     },
     {

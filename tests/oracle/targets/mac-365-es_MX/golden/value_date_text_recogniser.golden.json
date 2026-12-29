@@ -2,11 +2,11 @@
   "suite": "value_date_text_recogniser",
   "description": "VALUE / DATEVALUE / TIMEVALUE / implicit coercion of date and time text: month-name forms, numeric pair fallbacks (m/d -> d/m -> y/m), two-digit year window, time field limits and millisecond rounding, trailing separators, date+time order, fullwidth folding, kanji and era forms. Year-less forms are anchored to DATE(YEAR(TODAY()),m,d) so goldens do not depend on the capture year (no Feb-29 shapes, whose fallback is leap-dependent).\n",
   "environment": {
-    "excel_version": "16.114.1",
+    "excel_version": "16.118.1",
     "excel_locale": "es-MX",
     "date1904": false,
     "iterative": false,
-    "generated_at": "2026-10-25T12:48:43Z"
+    "generated_at": "2026-12-29T10:51:43Z"
   },
   "tolerance": {
     "abs": 0.0,
@@ -468,8 +468,8 @@
       "formula": "=VALUE(\"1:30 P.M.\")",
       "setup": {},
       "expect": {
-        "kind": "number",
-        "value": 0.5625
+        "kind": "error",
+        "code": "#VALUE!"
       }
     },
     {
