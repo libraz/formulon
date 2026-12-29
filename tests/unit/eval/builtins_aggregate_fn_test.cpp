@@ -20,7 +20,9 @@
 //     non-numerics; COUNTA counts non-blanks.
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -804,19 +806,19 @@ TEST(AggregateNested, SubtotalCellsExcludedFromAggregateAndBack) {
   EXPECT_EQ(EvalSourceIn("=SUBTOTAL(9,A1:A4)", wb, wb.sheet(0)).as_number(), 300.0);
 }
 
-TEST(BuiltinsAggregate, PlainValueFromIfIsADirectArgument) {
+TEST(BuiltinsAggregateFn, PlainValueFromIfIsADirectArgument) {
   Workbook wb = Workbook::create();
   EXPECT_EQ(EvalSourceIn("=MIN(IF(TRUE,\"\",1))", wb, wb.sheet(0)).as_error(), ErrorCode::Value);
   EXPECT_EQ(EvalSourceIn("=MIN(IF(TRUE,5,1))", wb, wb.sheet(0)).as_number(), 5.0);
 }
 
-TEST(BuiltinsAggregate, UncoercibleTextLiteralOutranksALaterError) {
+TEST(BuiltinsAggregateFn, UncoercibleTextLiteralOutranksALaterError) {
   Workbook wb = Workbook::create();
   EXPECT_EQ(EvalSourceIn("=MAX(\"abc\",NA())", wb, wb.sheet(0)).as_error(), ErrorCode::Value);
   EXPECT_EQ(EvalSourceIn("=MAX(NA(),\"abc\")", wb, wb.sheet(0)).as_error(), ErrorCode::NA);
 }
 
-TEST(BuiltinsAggregate, AFamilyTextLiteralOutranksALaterError) {
+TEST(BuiltinsAggregateFn, AFamilyTextLiteralOutranksALaterError) {
   Workbook wb = Workbook::create();
   for (const char* fn : {"MAXA", "MINA", "AVERAGEA", "STDEVA", "VARA", "STDEVPA", "VARPA"}) {
     const std::string na = std::string("=") + fn + "(\"abc\",NA())";
@@ -858,6 +860,24 @@ TEST(BuiltinsAggregateFn, CountSkipsAndCountaCountsErrorCells) {
   const Value counta_ignoring = EvalSourceIn("=AGGREGATE(3,2,A1:A4)", wb, wb.sheet(0));
   ASSERT_TRUE(counta_ignoring.is_number());
   EXPECT_EQ(counta_ignoring.as_number(), 2.0);
+}
+
+TEST(BuiltinsAggregateFn, AnArrayOfKGivesEachKItsOwnResult) {
+  const char* const ks[] = {"3", "1", "2", "0", "0.4", "9"};
+  for (int code = 14; code <= 19; ++code) {
+    const std::string head = "AGGREGATE(" + std::to_string(code) + ",6,{4;0;-2;7;4;1},";
+    for (std::size_t i = 0; i < std::size(ks); ++i) {
+      const std::string at = std::to_string(i + 1U);
+      const Value one = test::EvalSource("=" + head + ks[i] + ")");
+      EXPECT_EQ(test::EvalSource("=INDEX(" + head + "{3,1,2,0,0.4,9})," + at + ")"), one) << head << ks[i];
+    }
+  }
+}
+
+TEST(BuiltinsAggregateFn, ManyKSortTheDataOnce) {
+  EXPECT_EQ(test::EvalSource("=SUM(AGGREGATE(14,6,SEQUENCE(200000),SEQUENCE(200000)))"), Value::number(20000100000.0));
+  EXPECT_EQ(test::EvalSource("=MAX(AGGREGATE(16,6,SEQUENCE(200000),SEQUENCE(200000)/200000))"),
+            Value::number(200000.0));
 }
 
 }  // namespace

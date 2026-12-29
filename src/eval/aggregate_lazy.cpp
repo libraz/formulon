@@ -590,19 +590,20 @@ Value run_count_kept(const std::vector<Value>& cells) {
 }
 
 // LARGE / SMALL share the standalone functions' k rule
-// (`builtins_detail::kth_ascending_position`).
-Value run_large_small(std::vector<double> xs, double k_raw, bool want_large) {
+// (`builtins_detail::kth_ascending_position`). Unsorted `xs` is rearranged.
+Value run_large_small(std::vector<double>& xs, bool sorted, double k_raw, bool want_large) {
   ASSIGN_OR_RETURN_WITH(const auto idx, builtins_detail::kth_ascending_position(k_raw, xs.size(), want_large),
                         Value::error);
-  numeric_aggregate_kernels::select_kth_preserving_sort_bits(xs, idx - 1U);
+  if (!sorted) {
+    numeric_aggregate_kernels::select_kth_preserving_sort_bits(xs, idx - 1U);
+  }
   return to_finite_value(xs[idx - 1U]);
 }
 
 // PERCENTILE.INC / PERCENTILE.EXC. Domain / position-formula logic lives in
-// `numeric_aggregate_kernels::percentile_sorted_{inc,exc}`; this wrapper sorts in
-// place and lifts the kernel result to `Value`.
-Value run_percentile(std::vector<double> xs, double p, bool exclusive) {
-  std::sort(xs.begin(), xs.end());
+// `numeric_aggregate_kernels::percentile_sorted_{inc,exc}`; this wrapper lifts
+// the kernel result over sorted `xs` to `Value`.
+Value run_percentile(const std::vector<double>& xs, double p, bool exclusive) {
   return numeric_aggregate_kernels::value_from_kernel_result(
       exclusive ? numeric_aggregate_kernels::percentile_sorted_exc(xs, p)
                 : numeric_aggregate_kernels::percentile_sorted_inc(xs, p));
@@ -611,12 +612,12 @@ Value run_percentile(std::vector<double> xs, double p, bool exclusive) {
 // Shared body of QUARTILE.INC / QUARTILE.EXC: `quart` must lie in [lo, hi) and,
 // truncated, selects the percentile `quart / 4` (exact in binary).
 // INC accepts [0, 5); EXC accepts [1, 4).
-Value run_quartile(std::vector<double> xs, double quart_raw, double lo, double hi, bool exclusive) {
+Value run_quartile(const std::vector<double>& xs, double quart_raw, double lo, double hi, bool exclusive) {
   if (!(quart_raw >= lo && quart_raw < hi)) {
     return Value::error(ErrorCode::Num);
   }
   const double p = std::trunc(quart_raw) / 4.0;
-  return run_percentile(std::move(xs), p, exclusive);
+  return run_percentile(xs, p, exclusive);
 }
 
 // SUBTOTAL's function code selects the aggregator in 1..11 and repeats it in
@@ -781,38 +782,36 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
     // options bit (matches the function_num / options contract). An array k
     // evaluates the function once per element.
     std::vector<double> xs = to_numbers(cells);
-    // The runners sort their copy; the last (or only) evaluation hands `xs` over.
-    const auto at_k = [&](const Value& k_value, bool last) -> Value {
+    // One LARGE or SMALL needs only a selection.
+    const bool sorted = k_arg.is_array() || (code != kCodeLarge && code != kCodeSmall);
+    if (sorted) {
+      std::sort(xs.begin(), xs.end());
+    }
+    const auto at_k = [&](const Value& k_value) -> Value {
       ASSIGN_OR_RETURN_WITH(auto k_raw_or, scalar_number(k_value), Value::error);
       const double k_raw = k_raw_or;
-      const auto data = [&]() -> std::vector<double> {
-        if (last) {
-          return std::move(xs);
-        }
-        return xs;
-      };
       switch (code) {
         case kCodeLarge:
-          return run_large_small(data(), k_raw, /*want_large=*/true);
+          return run_large_small(xs, sorted, k_raw, /*want_large=*/true);
         case kCodeSmall:
-          return run_large_small(data(), k_raw, /*want_large=*/false);
+          return run_large_small(xs, sorted, k_raw, /*want_large=*/false);
         case kCodePercentileInc:
-          return run_percentile(data(), k_raw, /*exclusive=*/false);
+          return run_percentile(xs, k_raw, /*exclusive=*/false);
         case kCodeQuartileInc:
-          return run_quartile(data(), k_raw, 0.0, 5.0, /*exclusive=*/false);
+          return run_quartile(xs, k_raw, 0.0, 5.0, /*exclusive=*/false);
         case kCodePercentileExc:
-          return run_percentile(data(), k_raw, /*exclusive=*/true);
+          return run_percentile(xs, k_raw, /*exclusive=*/true);
         case kCodeQuartileExc:
-          return run_quartile(data(), k_raw, 1.0, 4.0, /*exclusive=*/true);
+          return run_quartile(xs, k_raw, 1.0, 4.0, /*exclusive=*/true);
         default:
           // Unreachable: code is constrained to [14, 19] in this branch.
           return Value::error(ErrorCode::Value);
       }
     };
     if (k_arg.is_array()) {
-      return map_array_with(*k_arg.as_array(), [&](const Value& k) { return at_k(k, /*last=*/false); }, arena);
+      return map_array_with(*k_arg.as_array(), at_k, arena);
     }
-    return at_k(k_arg, /*last=*/true);
+    return at_k(k_arg);
   }
 
   // Codes 1..13 take references only: a value argument is #VALUE!, and an
