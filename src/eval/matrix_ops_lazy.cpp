@@ -132,14 +132,12 @@ Value eval_mmult_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
   const std::uint32_t out_rows = a->rows;
   const std::uint32_t out_cols = b->cols;
   const std::uint32_t inner = a->cols;
-  // Defensive overflow check on the result allocation; same rationale as
-  // `coerce_matrix`. WASM 32-bit `size_t` can wrap on `out_rows * out_cols`
-  // when both operands are pathologically wide.
-  auto out_n_or = checked_mul_size_t(out_rows, out_cols);
-  if (!out_n_or) {
+  // The limits `make_double_array` applies, checked before the product is computed.
+  const std::uint64_t out_n = static_cast<std::uint64_t>(out_rows) * out_cols;
+  if (abandons_formula(out_rows, out_cols) || out_n > kMaxDerivedArrayCells) {
     return Value::error(ErrorCode::Num);
   }
-  std::vector<double> out(out_n_or.value(), 0.0);
+  std::vector<double> out(static_cast<std::size_t>(out_n), 0.0);
   for (std::uint32_t i = 0; i < out_rows; ++i) {
     for (std::uint32_t j = 0; j < out_cols; ++j) {
       double s = 0.0;

@@ -190,6 +190,16 @@ TEST(BuiltinsMmult, OneArgRejected) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+TEST(BuiltinsMmult, AResultPastTheArrayLimitsIsRefusedBeforeItIsComputed) {
+  const Value refused = EvalSource("=MMULT(SEQUENCE(20000),SEQUENCE(1,5000))");
+  ASSERT_TRUE(refused.is_error());
+  EXPECT_EQ(refused.as_error(), ErrorCode::Num);
+  // Past the element count that abandons a formula, the whole formula is 0.
+  const Value abandoned = EvalSource("=ISERROR(MMULT(SEQUENCE(200000),SEQUENCE(1,10000)))");
+  ASSERT_TRUE(abandoned.is_number());
+  EXPECT_EQ(abandoned.as_number(), 0.0);
+}
+
 TEST(BuiltinsMmult, BooleanCellsAreValueError) {
   Workbook wb = Workbook::create();
   Sheet& sheet = wb.sheet(0);
