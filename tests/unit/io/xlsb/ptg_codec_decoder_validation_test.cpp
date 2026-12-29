@@ -11,6 +11,7 @@
 
 #include "eval/function_registry.h"
 #include "eval/tree_walker.h"
+#include "field_read_message.h"
 #include "gtest/gtest.h"
 #include "io/future_functions.h"
 #include "io/xlsb/ptg_reader.h"
@@ -36,6 +37,24 @@ TEST(XlsbPtgCodec, DecoderRejectsTruncatedStream) {
   auto decoded = decode_ptgs(span, ByteSpan{}, arena, {}, {}, {}, {});
   ASSERT_FALSE(static_cast<bool>(decoded));
   EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+}
+TEST(XlsbPtgCodec, AShortPtgAreaGivesItsFirstCutFieldsError) {
+  // PtgArea B3:D9 (both corners relative): rwFirst, rwLast, colFirst, colLast.
+  const std::vector<std::uint8_t> full = {0x25, 2, 0, 0, 0, 8, 0, 0, 0, 1, 0xC0, 3, 0xC0};
+  {
+    Arena arena;
+    auto decoded = decode_ptgs(ByteSpan{full.data(), full.size()}, ByteSpan{}, arena, {}, {}, {}, {});
+    ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+    EXPECT_EQ(parser::format_formula(*decoded.value()), "B3:D9");
+  }
+  for (std::size_t body = 0; body < 12U; ++body) {
+    SCOPED_TRACE(body);
+    Arena arena;
+    auto decoded = decode_ptgs(ByteSpan{full.data(), body + 1U}, ByteSpan{}, arena, {}, {}, {}, {});
+    ASSERT_FALSE(static_cast<bool>(decoded));
+    EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+    EXPECT_EQ(decoded.error().message, CutFieldMessage({4, 4, 2, 2}, body));
+  }
 }
 TEST(XlsbPtgCodec, DecoderRejectsUnknownPtg) {
   // 0x18 (PtgElfLel) is marked Unsupported in the dispatch table.

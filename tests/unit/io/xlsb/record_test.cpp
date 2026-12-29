@@ -8,6 +8,7 @@
 #include <cstring>
 #include <vector>
 
+#include "field_read_message.h"
 #include "gtest/gtest.h"
 #include "io/zip_reader.h"
 #include "utils/error.h"
@@ -138,6 +139,25 @@ TEST(XlsbRecord, ReadU8U16U32AdvanceCursor) {
   EXPECT_EQ(u32.value(), 0x12345678U);
 
   EXPECT_EQ(cursor.size, 0U);
+}
+
+TEST(XlsbRecord, ReadRfxReadsFourU32sAndAShortOneGivesTheFirstCutFieldsError) {
+  // B3:D9 with a trailing byte the read leaves.
+  const std::vector<std::uint8_t> bytes = {2, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0xAA};
+  ByteSpan cursor = SpanOf(bytes);
+  auto rfx = read_rfx(cursor);
+  ASSERT_TRUE(static_cast<bool>(rfx)) << rfx.error().message;
+  EXPECT_EQ(rfx.value(), (MergeRange{2U, 1U, 8U, 3U}));
+  EXPECT_EQ(cursor.size, 1U);
+  EXPECT_EQ(cursor.data, bytes.data() + 16);
+  for (std::size_t size = 0; size < 16U; ++size) {
+    SCOPED_TRACE(size);
+    ByteSpan cut{bytes.data(), size};
+    auto short_rfx = read_rfx(cut);
+    ASSERT_FALSE(static_cast<bool>(short_rfx));
+    EXPECT_EQ(short_rfx.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+    EXPECT_EQ(short_rfx.error().message, CutFieldMessage({4, 4, 4, 4}, size));
+  }
 }
 
 TEST(XlsbRecord, ReadU8OnEmptyCursorReturnsTruncated) {

@@ -92,11 +92,16 @@ Expected<std::uint32_t, Error> read_u32(ByteSpan& cursor) {
 }
 
 Expected<MergeRange, Error> read_rfx(ByteSpan& cursor) {
+  if (cursor.size < 16U) {
+    return read_out_of_range(4U);
+  }
   MergeRange r;
-  ASSIGN_OR_RETURN(r.first_row, read_u32(cursor));
-  ASSIGN_OR_RETURN(r.last_row, read_u32(cursor));
-  ASSIGN_OR_RETURN(r.first_col, read_u32(cursor));
-  ASSIGN_OR_RETURN(r.last_col, read_u32(cursor));
+  r.first_row = load_u32(cursor.data);
+  r.last_row = load_u32(cursor.data + 4);
+  r.first_col = load_u32(cursor.data + 8);
+  r.last_col = load_u32(cursor.data + 12);
+  cursor.data += 16;
+  cursor.size -= 16;
   return r;
 }
 

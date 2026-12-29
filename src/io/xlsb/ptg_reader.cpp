@@ -186,11 +186,14 @@ Expected<parser::Reference, Error> read_loc(ByteSpan& cursor, std::string_view s
 Expected<std::pair<parser::Reference, parser::Reference>, Error> read_area(ByteSpan& cursor,
                                                                            std::string_view sheet_first,
                                                                            std::string_view sheet_last) {
-  ASSIGN_OR_RETURN(auto row1, read_u32(cursor));
-  ASSIGN_OR_RETURN(auto row2, read_u32(cursor));
-  ASSIGN_OR_RETURN(auto col1, read_u16(cursor));
-  ASSIGN_OR_RETURN(auto col2, read_u16(cursor));
-  return std::make_pair(make_corner(row1, col1, sheet_first), make_corner(row2, col2, sheet_last));
+  if (cursor.size < 12U) {
+    return read_out_of_range(cursor.size < 8U ? 4U : 2U);
+  }
+  const std::uint8_t* p = cursor.data;
+  cursor.data += 12;
+  cursor.size -= 12;
+  return std::make_pair(make_corner(load_u32(p), load_u16(p + 8), sheet_first),
+                        make_corner(load_u32(p + 4), load_u16(p + 10), sheet_last));
 }
 
 // How an area spells in a formula: Excel stores whole columns (`A:A`) as an
