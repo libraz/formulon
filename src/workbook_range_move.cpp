@@ -341,8 +341,8 @@ Expected<void, Error> CheckFormulaRefs(const Workbook& wb, std::string_view text
 }
 
 // Move only: every formula of the workbook parses, and no reference outside
-// the source rectangle (cell formulas, defined-name bodies, rule formulas on
-// any sheet) reaches the source or the destination.
+// the source rectangle (cell formulas, defined-name bodies, rule and table
+// formulas on any sheet) reaches the source or the destination.
 Expected<void, Error> CheckWorkbookReferences(const Workbook& wb, std::size_t sheet_index, const Rects& m, Op op) {
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
     const Sheet& sheet = wb.sheet(s);
@@ -370,6 +370,15 @@ Expected<void, Error> CheckWorkbookReferences(const Workbook& wb, std::size_t sh
       for (const std::string* formula : {&validation.formula1, &validation.formula2}) {
         if (!formula->empty()) {
           RETURN_IF_ERROR(CheckFormulaRefs(wb, *formula, s, sheet_index, m, op, false, true));
+        }
+      }
+    }
+  }
+  for (const TableMetadata& table : wb.tables()) {
+    for (const TableColumn& column : table.columns) {
+      for (const std::string* formula : {&column.calculated_column_formula, &column.totals_row_formula}) {
+        if (!formula->empty()) {
+          RETURN_IF_ERROR(CheckFormulaRefs(wb, *formula, table.sheet_index, sheet_index, m, op, false, true));
         }
       }
     }

@@ -778,5 +778,26 @@ TEST(RangeMove, CopyingARichValueSharesItWithTheDestination) {
   EXPECT_EQ(RichAt(wb, "A1"), verbatim);
 }
 
+// A table's column formulas are references even when no cell of the column holds them.
+TEST(RangeMove, ACellATableFormulaReadsIsRefused) {
+  for (const bool totals : {false, true}) {
+    Workbook wb = Workbook::create();
+    SetText(wb, "A1", "Qty");
+    SetNumber(wb, "H1", 2.0);
+    TableMetadata table;
+    table.id = 1U;
+    table.sheet_index = 0U;
+    table.name = "T";
+    table.display_name = "T";
+    table.ref = "A1:A3";
+    table.columns.resize(1U);
+    table.columns[0].id = 1U;
+    table.columns[0].name = "Qty";
+    (totals ? table.columns[0].totals_row_formula : table.columns[0].calculated_column_formula) = "$H$1*2";
+    ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+    ExpectMoveRefused(wb, "H1", "J5");
+  }
+}
+
 }  // namespace
 }  // namespace formulon
