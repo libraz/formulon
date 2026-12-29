@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -104,6 +105,10 @@ class InputCell {
       formula_ = cell->formula_text;
       dynamic_ = cell->dynamic_array;
       original_ = OwnedValue::literal(cell->cached_value);
+      phonetic_runs_ = cell->phonetic_runs;
+      phonetic_props_ = cell->phonetic_props;
+      phonetic_present_ = cell->phonetic_present;
+      rich_value_ = wb.sheet(sheet_index).rich_value_at(row_, col_);
     }
   }
 
@@ -112,8 +117,16 @@ class InputCell {
   Expected<void, Error> restore() {
     if (formula_.empty()) {
       RETURN_IF_ERROR(write(original_));
+      Sheet& sheet = wb_.sheet(sheet_);
       if (!present_) {
-        wb_.sheet(sheet_).erase_cell(row_, col_);
+        sheet.erase_cell(row_, col_);
+      }
+      if (!phonetic_runs_.empty() || phonetic_present_) {
+        sheet.set_cell_phonetic_runs(row_, col_, phonetic_runs_);
+        sheet.set_cell_phonetic_props(row_, col_, phonetic_props_, phonetic_present_);
+      }
+      if (rich_value_.has_value()) {
+        sheet.set_rich_value(row_, col_, *rich_value_);
       }
       return Expected<void, Error>::Ok();
     }
@@ -135,6 +148,10 @@ class InputCell {
   bool dynamic_ = false;
   bool present_ = false;
   OwnedValue original_;
+  std::vector<PhoneticRun> phonetic_runs_;
+  PhoneticProperties phonetic_props_;
+  bool phonetic_present_ = false;
+  std::optional<OpaqueRichValue> rich_value_;
 };
 
 // Whether `input` can take substitution values: present, not deleted, on the
