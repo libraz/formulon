@@ -270,7 +270,7 @@ Value ImDiv(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 
 // IMPOWER: polar form with the magnitude through POWER. A zero magnitude
 // (including an underflowed square sum) is 0 for a positive exponent and
-// #NUM! otherwise.
+// #NUM! otherwise; so is an angle past the sine's argument limit.
 Value ImPower(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   ASSIGN_OR_RETURN_WITH(auto z, parse_complex_value(args[0]), Value::error);
   ASSIGN_OR_RETURN_WITH(auto n, coerce_to_number(args[1]), Value::error);
@@ -299,6 +299,9 @@ Value ImPower(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   }
   const double mag = power.value();
   const double ang = exponent * theta;
+  if (!builtins_detail::trig_argument_in_range(ang)) {
+    return Value::error(ErrorCode::Num);
+  }
   return text_complex(Complex{mag * elementary::cos(ang), mag * elementary::sin(ang), c.suffix}, arena);
 }
 

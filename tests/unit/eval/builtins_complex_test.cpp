@@ -430,6 +430,17 @@ TEST(BuiltinsComplex, ImDivMixedSuffix) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
+TEST(BuiltinsComplex, ImPowerRefusesAnAnglePastTheSineLimit) {
+  for (const char* formula : {"=IMPOWER(\"i\",1E9)", "=IMPOWER(\"i\",9E7)"}) {
+    const Value v = EvalSource(formula);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
+  }
+  const Value below = EvalSource("=IMPOWER(\"i\",8E7)");
+  ASSERT_TRUE(below.is_text());
+  EXPECT_EQ(below.as_text(), "1+2.24822216994226E-09i");
+}
+
 TEST(BuiltinsComplex, ImPowerSquare) {
   // (1+i)^2 mathematically equals 2i, but IMPOWER goes through the polar
   // form (r=sqrt(2), theta=pi/4 -> doubled), and cos(pi/2) is not exactly
