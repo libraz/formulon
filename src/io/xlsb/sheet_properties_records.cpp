@@ -372,17 +372,15 @@ void emit_ws_prop(std::vector<std::uint8_t>& dst, const Sheet& sheet, const Them
 /// Decodes the fixed-width worksheet default-format record into the sheet's
 /// `<sheetFormatPr>` model.
 bool decode_ws_fmt_info(const XlsbRecord& rec, Sheet& sheet) {
-  ByteSpan p = rec.payload;
-  auto dx_g_col_or = read_u32(p);
-  auto cch_def_col_width_or = read_u16(p);
-  auto miy_def_rw_height_or = read_u16(p);
-  auto flags_or = read_u32(p);
-  if (!dx_g_col_or || !cch_def_col_width_or || !miy_def_rw_height_or || !flags_or) {
+  // dxGCol u32, cchDefColWidth u16, miyDefRwHeight u16, then the flags u32.
+  const ByteSpan p = rec.payload;
+  if (p.size < 12U) {
     return false;
   }
-  const std::uint32_t dx_g_col = dx_g_col_or.value();
-  const std::uint16_t cch_def_col_width = cch_def_col_width_or.value();
-  const std::uint32_t flags = flags_or.value();
+  const std::uint32_t dx_g_col = load_u32(p.data);
+  const std::uint16_t cch_def_col_width = load_u16(p.data + 4);
+  const std::uint16_t miy_def_rw_height = load_u16(p.data + 6);
+  const std::uint32_t flags = load_u32(p.data + 8);
   const std::uint8_t row_outline_max = static_cast<std::uint8_t>((flags >> 16U) & 0xFFU);
   const std::uint8_t col_outline_max = static_cast<std::uint8_t>((flags >> 24U) & 0xFFU);
   if ((flags & kWsFmtReservedFlags) != 0U) {
@@ -403,7 +401,7 @@ bool decode_ws_fmt_info(const XlsbRecord& rec, Sheet& sheet) {
   // row height whether or not fUnsynced marks it as a custom override.
   defaults.has_default_row_height = true;
   defaults.default_row_height =
-      static_cast<double>(std::min(miy_def_rw_height_or.value(), kXlsbMaxDefaultRowHeightTwips)) / kTwipsPerPoint;
+      static_cast<double>(std::min(miy_def_rw_height, kXlsbMaxDefaultRowHeightTwips)) / kTwipsPerPoint;
   defaults.custom_height = (flags & kWsFmtUnsynced) != 0U;
   defaults.zero_height = (flags & kWsFmtDyZero) != 0U;
   defaults.thick_top = (flags & kWsFmtExAsc) != 0U;

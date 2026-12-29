@@ -334,7 +334,7 @@ TEST(XlsbParityFormatDefaults, ReadSkipsUndecodable) {
   std::vector<std::vector<std::uint8_t>> skipped = {
       WorksheetFormatPayload(0xFFFFFFFFU, 8U, 300U, 0x10U),  // reserved flag bit
   };
-  for (const std::size_t length : {3U, 5U, 7U, 11U}) {
+  for (std::size_t length = 0; length < valid.size(); ++length) {
     skipped.emplace_back(valid.data(), valid.data() + length);
   }
   // A skipped record leaves the sheet as one without the record.

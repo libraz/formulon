@@ -659,13 +659,12 @@ Expected<void, Error> ApplyDxfProp(std::uint16_t type, ByteSpan d, DifferentialF
 }
 
 Expected<void, Error> DecodeDxf(ByteSpan payload, StylesTable& table) {
-  ByteSpan p = payload;
-  // The leading flags and reserved words carry nothing the model holds.
-  ASSIGN_OR_RETURN(const std::uint16_t flags, read_u16(p));
-  ASSIGN_OR_RETURN(const std::uint16_t reserved, read_u16(p));
-  ASSIGN_OR_RETURN(const std::uint16_t count, read_u16(p));
-  static_cast<void>(flags);
-  static_cast<void>(reserved);
+  // The leading flags and reserved words carry nothing the model holds; the property count follows them.
+  if (payload.size < 6U) {
+    return read_out_of_range(2U);
+  }
+  const std::uint16_t count = load_u16(payload.data + 4);
+  ByteSpan p{payload.data + 6, payload.size - 6U};
   DifferentialFormat dxf;
   // A differential font without `<sz>` leaves the size unchanged, and a fill
   // without the pattern property leaves the pattern out.
@@ -677,8 +676,14 @@ Expected<void, Error> DecodeDxf(ByteSpan payload, StylesTable& table) {
     side->present = false;
   }
   for (std::uint16_t i = 0; i < count; ++i) {
-    ASSIGN_OR_RETURN(const std::uint16_t type, read_u16(p));
-    ASSIGN_OR_RETURN(const std::uint16_t size, read_u16(p));
+    // Each property opens with its u16 type and its u16 size, header included.
+    if (p.size < 4U) {
+      return read_out_of_range(2U);
+    }
+    const std::uint16_t type = load_u16(p.data);
+    const std::uint16_t size = load_u16(p.data + 2);
+    p.data += 4;
+    p.size -= 4U;
     if (size < 4U || static_cast<std::size_t>(size) - 4U > p.size) {
       return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtDXF property truncated",
                         "context=xlsb_styles_reader");

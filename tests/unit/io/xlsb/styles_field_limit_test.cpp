@@ -2,7 +2,7 @@
 // 0xFFFF as the parent of a style xf; a BrtDXF property stores its size as a
 // u16. A value those fields cannot hold refuses the save rather than being
 // written as a different index or a truncated record.
-// On load, a BrtXF, BrtFont, BrtBorder or gradient BrtFill cut short refuses
+// On load, a BrtXF, BrtFont, BrtBorder, gradient BrtFill or BrtDXF cut short refuses
 // with the error of the first field it cuts.
 
 #include <cstddef>
@@ -12,6 +12,7 @@
 
 #include "cf/cf_types.h"
 #include "gtest/gtest.h"
+#include "io/xlsb/dxf_props.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/styles_reader.h"
@@ -203,6 +204,15 @@ TEST(XlsbStylesFieldLimit, ShortBorderFailsAtThePartItCuts) {
     EXPECT_EQ(LoadError(PartWithShortRecord(TableWithBorder(), XlsbRecordType::BrtBorder, size)), expected) << size;
   }
   EXPECT_EQ(LoadError(PartWithShortRecord(TableWithBorder(), XlsbRecordType::BrtBorder, 51U)), "");
+}
+
+TEST(XlsbStylesFieldLimit, ShortDxfFailsAtTheFirstFieldItCuts) {
+  // Flags, reserved and the property count, then the font name property's type and size before its data.
+  const StylesTable table = TableWithDxfFontName(3U);
+  for (std::size_t size = 0; size <= 10U; ++size) {
+    const char* expected = size < 10U ? "xlsb u16 read out of range" : "xlsb BrtDXF property truncated";
+    EXPECT_EQ(LoadError(PartWithShortRecord(table, static_cast<XlsbRecordType>(kBrtDxf), size)), expected) << size;
+  }
 }
 
 TEST(XlsbStylesFieldLimit, ShortGradientFillFailsAtTheFirstFieldItCuts) {
