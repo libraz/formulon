@@ -101,6 +101,9 @@ pugi::xml_node child_local(const pugi::xml_node& parent, std::string_view name);
 /// Every element child of `parent` whose local name is `name`, in document order.
 std::vector<pugi::xml_node> children_local(const pugi::xml_node& parent, std::string_view name);
 
+/// Every text and CDATA child of `node` joined in document order.
+std::string text_children(const pugi::xml_node& node);
+
 /// Numeric variant of `append_xml_attr`: appends ` name="value"` with
 /// `value` rendered via `std::to_string`. No escaping pass is required
 /// because the rendered digits are always XML-safe.

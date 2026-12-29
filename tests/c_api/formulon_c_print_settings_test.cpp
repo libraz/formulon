@@ -2899,3 +2899,33 @@ TEST(FormulonCApiPrintSettings, PrintTitlesFlagsOutsideZeroOrOneAreRefused) {
   titles.has_columns = 1;
   EXPECT_EQ(fm_sheet_set_print_titles(wb.handle, 0, &titles), 0) << fm_get_last_error_message();
 }
+
+TEST(FormulonCApiPrintPatch, HeaderFooterPatchKeepsAnAllSpaceSection) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0, "<headerFooter><evenHeader> </evenHeader></headerFooter>"), 0)
+      << fm_get_last_error_message();
+  fm_header_footer_patch_t patch = FM_STRUCT_INIT(fm_header_footer_patch_t);
+  patch.scale_with_doc_op = FM_PATCH_OP_SET;
+  patch.scale_with_doc = 0;
+  ASSERT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &patch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Fragment(fm_sheet_get_header_footer_xml, wb.handle),
+            "<headerFooter scaleWithDoc=\"0\"><evenHeader> </evenHeader></headerFooter>");
+  fm_header_footer_t read = FM_STRUCT_INIT(fm_header_footer_t);
+  ASSERT_EQ(fm_sheet_get_header_footer(wb.handle, 0, &read), 0);
+  ASSERT_NE(read.even_header, nullptr);
+  EXPECT_STREQ(read.even_header, " ");
+}
+
+TEST(FormulonCApiPrintSettings, HeaderFooterGetterJoinsTextAndCdata) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0,
+                                           "<headerFooter><oddFooter>a<![CDATA[<b>]]>c</oddFooter></headerFooter>"),
+            0)
+      << fm_get_last_error_message();
+  fm_header_footer_t read = FM_STRUCT_INIT(fm_header_footer_t);
+  ASSERT_EQ(fm_sheet_get_header_footer(wb.handle, 0, &read), 0);
+  ASSERT_NE(read.odd_footer, nullptr);
+  EXPECT_STREQ(read.odd_footer, "a<b>c");
+}

@@ -550,20 +550,10 @@ pugi::xml_node load_header_footer_text(pugi::xml_document& doc, std::string_view
   return doc.document_element();
 }
 
-/// A section's decoded text: every text and CDATA child in order.
-std::string section_text(pugi::xml_node node) {
-  std::string text;
-  for (const pugi::xml_node child : node.children()) {
-    if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata) {
-      text += child.value();
-    }
-  }
-  return text;
-}
-
 /// The text section `section_index` holds in `root`, empty when absent.
 std::string held_section_text(pugi::xml_node root, std::size_t section_index) {
-  return root ? section_text(root.child(std::string(kHeaderFooterSections[section_index]).c_str())) : std::string();
+  return root ? formulon::io::text_children(root.child(std::string(kHeaderFooterSections[section_index]).c_str()))
+              : std::string();
 }
 
 /// Refuses a section longer than Excel's setter takes unless it is the text the section already holds.
@@ -592,7 +582,8 @@ fm_status_t check_header_footer_fragment(std::string_view fragment, const std::s
   for (const pugi::xml_node child : root.children()) {
     for (std::size_t i = 0; i < std::size(kHeaderFooterSections); ++i) {
       if (child.type() == pugi::node_element && kHeaderFooterSections[i] == child.name()) {
-        if (auto rc = check_section_length(section_text(child), held_section_text(held_root, i), "xml", child.name());
+        if (auto rc = check_section_length(formulon::io::text_children(child), held_section_text(held_root, i), "xml",
+                                           child.name());
             rc != 0) {
           return rc;
         }
@@ -999,7 +990,12 @@ extern "C" fm_status_t fm_sheet_update_header_footer(fm_workbook_t* wb, size_t s
   }
   SheetPrintSettings& print = wb->workbook().sheet(sheet_index).mutable_print_settings();
   pugi::xml_document doc;
-  pugi::xml_node root = load_or_create_root(doc, print.header_footer_xml, "headerFooter");
+  // Not `load_or_create_root`: an all-space section must survive the rewrite.
+  pugi::xml_node root = load_header_footer_text(doc, print.header_footer_xml);
+  if (!root) {
+    doc.reset();
+    root = doc.append_child("headerFooter");
+  }
   set_bools(root, attrs, std::size(attrs));
   for (std::size_t i = 0; i < std::size(sections); ++i) {
     if (sections[i].op == FM_PATCH_OP_SET) {
@@ -1158,10 +1154,11 @@ extern "C" fm_status_t fm_sheet_get_header_footer(const fm_workbook_t* wb, size_
   out->scale_with_doc = 1;
   out->align_with_margins = 1;
   pugi::xml_document doc;
-  if (!load_fragment(doc, wb->workbook().sheet(sheet_index).print_settings().header_footer_xml)) {
+  const pugi::xml_node root =
+      load_header_footer_text(doc, wb->workbook().sheet(sheet_index).print_settings().header_footer_xml);
+  if (!root) {
     return 0;
   }
-  const pugi::xml_node root = doc.first_child();
   out->different_odd_even = read_xsd_bool(root, "differentOddEven", false) ? 1 : 0;
   out->different_first = read_xsd_bool(root, "differentFirst", false) ? 1 : 0;
   out->scale_with_doc = read_xsd_bool(root, "scaleWithDoc", true) ? 1 : 0;
@@ -1179,7 +1176,7 @@ extern "C" fm_status_t fm_sheet_get_header_footer(const fm_workbook_t* wb, size_
   for (std::size_t i = 0; i < std::size(sections); ++i) {
     const pugi::xml_node node = root.child(std::string(kHeaderFooterSections[i]).c_str());
     if (node) {
-      *sections[i] = store_cstr(store, node.text().get());
+      *sections[i] = store_cstr(store, formulon::io::text_children(node));
     }
   }
   return 0;

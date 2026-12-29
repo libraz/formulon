@@ -97,6 +97,16 @@ std::vector<pugi::xml_node> children_local(const pugi::xml_node& parent, std::st
   return out;
 }
 
+std::string text_children(const pugi::xml_node& node) {
+  std::string text;
+  for (const pugi::xml_node child : node.children()) {
+    if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata) {
+      text += child.value();
+    }
+  }
+  return text;
+}
+
 void append_xml_attr_uint(std::string& out, std::string_view name, std::uint64_t value) {
   AppendAttrOpen(out, name);
   out.append(std::to_string(value));

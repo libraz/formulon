@@ -642,6 +642,18 @@ TEST(XlsbPrintFamilies, LoadedBreaksAndHeaderFooterClearedFromTheModelStayCleare
   EXPECT_TRUE(again.value().workbook.sheet(0).print_settings().header_footer_xml.empty());
 }
 
+TEST(XlsbPrintFamilies, AllSpaceAndCdataHeaderFooterTextSurvivesAnXlsbRoundTrip) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).mutable_print_settings().header_footer_xml =
+      "<headerFooter><oddHeader> </oddHeader><oddFooter>a<![CDATA[<b>]]>c</oddFooter></headerFooter>";
+  auto saved = write_xlsb_with_result(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  auto back = read_xlsb(SpanOf(saved.value().bytes));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  EXPECT_EQ(back.value().workbook.sheet(0).print_settings().header_footer_xml,
+            "<headerFooter><oddHeader> </oddHeader><oddFooter>a&lt;b&gt;c</oddFooter></headerFooter>");
+}
+
 /// The deferred-feature count of an `.xlsx` save of the Excel xlsb `hf_codes` with `extra` appended to its sheet tail.
 std::uint32_t XlsxDeferredCountWithTailExtra(const Bytes& extra) {
   auto loaded = read_xlsb(SpanOf(ReadFile(Fixture("hf_codes.xlsb"))));

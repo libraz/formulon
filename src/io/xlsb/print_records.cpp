@@ -271,7 +271,11 @@ std::string DecodeMargins(ByteSpan payload, bool& partial) {
 /// BrtBeginHeaderFooter (flags, then the six strings, an empty one written as null) and its end record.
 void EmitHeaderFooter(std::vector<std::uint8_t>& dst, const std::string& xml) {
   pugi::xml_document doc;
-  const pugi::xml_node node = ParseRoot(doc, xml, "headerFooter");
+  // Keeps all-space sections, which the default parse drops.
+  pugi::xml_node node;
+  if (!xml.empty() && doc.load_buffer(xml.data(), xml.size(), pugi::parse_default | pugi::parse_ws_pcdata)) {
+    node = doc.child("headerFooter");
+  }
   const auto bit = [&node](const char* name, bool fallback, std::uint32_t mask) {
     return read_xsd_bool(node, name, fallback) ? mask : 0U;
   };
@@ -282,7 +286,7 @@ void EmitHeaderFooter(std::vector<std::uint8_t>& dst, const std::string& xml) {
   // Four bits, within u16.
   emit_u16(payload, static_cast<std::uint16_t>(flags));
   for (const char* part : {"oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"}) {
-    const std::string_view text = node.child(part).text().get();
+    const std::string text = text_children(node.child(part));
     emit_xlnullablewidestring(payload, text.empty() ? std::nullopt : std::optional<std::string_view>(text));
   }
   emit_record(dst, kBrtBeginHeaderFooter, payload);
