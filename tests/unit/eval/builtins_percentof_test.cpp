@@ -194,6 +194,21 @@ TEST(BuiltinsPercentof, RangeSkipsTextAndBool) {
   EXPECT_EQ(v.as_number(), 0.5);
 }
 
+TEST(BuiltinsPercentof, TotalsCancelAsSumDoes) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(0.5));
+  wb.sheet(0).set_cell_value(1, 0, Value::number(-0.4));
+  wb.sheet(0).set_cell_value(2, 0, Value::number(-0.1));
+  for (const char* formula : {"=PERCENTOF(1,{0.5,-0.4,-0.1})", "=PERCENTOF(1,A1:A3)"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Div0) << formula;
+  }
+  const Value zero = EvalSourceIn("=PERCENTOF({0.5,-0.4,-0.1},1)", wb, wb.sheet(0));
+  ASSERT_TRUE(zero.is_number());
+  EXPECT_EQ(zero.as_number(), 0.0);
+}
+
 TEST(BuiltinsPercentof, ErrorInRangePropagates) {
   // A1=3, A2=#DIV/0!, A3=5 -> an error cell in data_all reads as #NUM!.
   Workbook wb = Workbook::create();

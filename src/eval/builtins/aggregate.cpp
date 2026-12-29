@@ -305,7 +305,7 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
   const parser::AstNode& arg_node = resolve_name_ast(raw_arg, ctx.name_env());
   const parser::NodeKind k = arg_node.kind();
 
-  // A non-finite total is #NUM!.
+  // The total is SUM's, cancellation included; a non-finite one is #NUM!.
   auto finish_total = [&](double total) {
     if (std::isnan(total) || std::isinf(total)) {
       *out_err = Value::error(ErrorCode::Num);
@@ -317,17 +317,17 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
 
   // An error cell reads as #NUM!; only Number cells contribute (Bool / Text / Blank are dropped).
   auto sum_cells = [&](const Value* cells, std::size_t count) {
-    double total = 0.0;
+    FinalStepSnapSum total;
     for (std::size_t i = 0; i < count; ++i) {
       if (cells[i].is_error()) {
         *out_err = Value::error(ErrorCode::Num);
         return false;
       }
       if (cells[i].is_number()) {
-        total += cells[i].as_number();
+        total.add(cells[i].as_number());
       }
     }
-    return finish_total(total);
+    return finish_total(total.result());
   };
 
   // Range-shaped args (and the reference-producing calls that expand to
@@ -358,7 +358,7 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
   if (k == parser::NodeKind::ArrayLiteral) {
     const std::uint32_t rows = arg_node.as_array_rows();
     const std::uint32_t cols = arg_node.as_array_cols();
-    double total = 0.0;
+    FinalStepSnapSum total;
     for (std::uint32_t r = 0; r < rows; ++r) {
       for (std::uint32_t c = 0; c < cols; ++c) {
         const Value v = eval_node(arg_node.as_array_element(r, c), arena, registry, ctx);
@@ -368,11 +368,11 @@ bool sum_arg_for_percentof(const parser::AstNode& raw_arg, Arena& arena, const F
           return false;
         }
         if (v.is_number()) {
-          total += v.as_number();
+          total.add(v.as_number());
         }
       }
     }
-    return finish_total(total);
+    return finish_total(total.result());
   }
 
   // Scalar argument: evaluate and coerce strictly (matching SUM's direct-
