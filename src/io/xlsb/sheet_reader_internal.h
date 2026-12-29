@@ -1,5 +1,5 @@
 // Declarations shared between the XLSB worksheet reader's record loop, its
-// cell-record decoding and its tail-record retention.
+// cell-record decoding, its tail-feature decoding and its tail-record retention.
 
 #ifndef FORMULON_IO_XLSB_SHEET_READER_INTERNAL_H_
 #define FORMULON_IO_XLSB_SHEET_READER_INTERNAL_H_
@@ -19,8 +19,14 @@
 #include "utils/expected.h"
 
 namespace formulon {
+
+class Sheet;
+
 namespace io {
 namespace xlsb {
+
+struct FeatureFormulaReadContext;
+
 namespace detail {
 
 /// What became of one source record. The four values are exhaustive: a
@@ -106,6 +112,16 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
                                                      SheetDecodeState& state, std::size_t sheet_index, Workbook& wb,
                                                      const SharedStringTable& sst,
                                                      std::deque<std::string>& text_storage);
+
+/// Decodes the model-owned tail features -- sheet and range protection, the AutoFilter,
+/// the phonetic settings, conditional formatting blocks, the data-validation
+/// container and the sheet's closing revision uid -- which the writer
+/// re-emits from `Sheet`. `rec` has just been read from `cursor`; a block's
+/// remaining records are consumed here. A record or block holding content
+/// outside the supported set is retained verbatim instead. Returns false
+/// for any other record.
+Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* framed, const XlsbRecord& rec,
+                                        SheetDecodeState& state, Sheet& sheet, const FeatureFormulaReadContext& ctx);
 
 }  // namespace detail
 }  // namespace xlsb
