@@ -741,6 +741,64 @@ TEST(XlsbTableFidelity, PartOutsideTheModelStaysVerbatim) {
   EXPECT_TRUE(has_table_rel);
 }
 
+/// A book whose table formula names Sheet3, loaded with the table part kept verbatim; `plain_part` receives the
+/// part's plain bytes. `also_sheet3` makes a cell formula name Sheet3 as well.
+Workbook KeptTableBook(bool also_sheet3, std::vector<std::uint8_t>* plain_part) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("Sheet1");
+  wb.add_sheet("Sheet2");
+  wb.add_sheet("Sheet3");
+  // The table names no dxf or cell style, so a resave without it in the model leaves nothing it reads dangling.
+  TableMetadata table = AuthoredTable();
+  table.root_extra_attrs.clear();
+  table.ext_lst_xml.clear();
+  for (TableColumn& column : table.columns) {
+    column.extra_attrs.clear();
+    column.data_dxf_id.reset();
+  }
+  table.columns[2].calculated_column_formula = "Sheet3!A1*2";
+  wb.mutable_tables().push_back(table);
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 5, "=Sheet2!A1")));
+  if (also_sheet3) {
+    EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 6, "=Sheet3!A2")));
+  }
+  const std::vector<std::uint8_t> package = SaveXlsb(wb);
+  const Workbook first = LoadXlsb(package);
+  EXPECT_EQ(first.tables().size(), 1U);
+  if (first.tables().size() == 1U) {
+    EXPECT_EQ(first.tables()[0].columns[2].calculated_column_formula, "Sheet3!A1*2");
+  }
+  *plain_part = Entry(package, "xl/tables/table3.bin");
+  Workbook kept =
+      LoadXlsb(RepackWithEntries(package, {{"xl/tables/table3.bin", WithUnknownFutureRecord(*plain_part)}}));
+  EXPECT_TRUE(kept.tables().empty());
+  return kept;
+}
+
+// A sheet reference inside a part kept verbatim names the same sheet after a resave that collects other sheets.
+TEST(XlsbTableFidelity, AVerbatimPartKeepsTheSheetItsFormulaNames) {
+  for (const bool also_sheet3 : {true, false}) {
+    SCOPED_TRACE(also_sheet3);
+    std::vector<std::uint8_t> part;
+    const Workbook kept = KeptTableBook(also_sheet3, &part);
+    auto back = read_xlsb(SpanOf(RepackWithEntries(SaveXlsb(kept), {{"xl/tables/table3.bin", part}})));
+    ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+    EXPECT_EQ(back.value().skipped_feature_count, 0U);
+    ASSERT_EQ(back.value().workbook.tables().size(), 1U);
+    EXPECT_EQ(back.value().workbook.tables()[0].columns[2].calculated_column_formula, "Sheet3!A1*2");
+  }
+}
+
+// A sheet removed since load does not refuse the save of a book that keeps a table part verbatim.
+TEST(XlsbTableFidelity, ASheetRemovedSinceLoadStillSavesBesideAVerbatimPart) {
+  std::vector<std::uint8_t> part;
+  Workbook kept = KeptTableBook(/*also_sheet3=*/true, &part);
+  ASSERT_TRUE(static_cast<bool>(kept.remove_sheet(2)));
+  auto saved = write_xlsb_with_result(kept);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  EXPECT_EQ(Entry(saved.value().bytes, "xl/tables/table3.bin"), WithUnknownFutureRecord(part));
+}
+
 // A part kept verbatim is still written without the column header slots Excel refuses.
 TEST(XlsbTableFidelity, AVerbatimPartIsKeptWithItsColumnHeaderSlotsCleared) {
   const std::vector<std::uint8_t> package = SaveXlsb(AuthoredBook());

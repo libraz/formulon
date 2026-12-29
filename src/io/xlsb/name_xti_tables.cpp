@@ -17,6 +17,7 @@
 #include "external_link.h"
 #include "io/dynamic_array_formula.h"
 #include "io/external_link_use.h"
+#include "io/ooxml_defs.h"
 #include "io/sheet_formula_sites.h"
 #include "io/xlsb/external_link_writer.h"
 #include "io/xlsb/frt_records.h"
@@ -572,18 +573,32 @@ bool TailHoldsFutureRecord(const XlsbSheetTail& tail) {
   return false;
 }
 
+/// True when `sheet` relates a table part kept verbatim, whose formulas hold source `ixti` values.
+bool KeepsTablePart(const Sheet& sheet) {
+  const std::vector<UnknownRelationship>& rels = sheet.unknown_relationships();
+  return std::any_of(rels.begin(), rels.end(), [](const UnknownRelationship& rel) { return rel.type == kRelTable; });
+}
+
 /// The leading entries of the `BrtExternSheet` table: the source
 /// workbook's table, in its `ixti` order, when a retained sheet tail holds
-/// a block that may reference it, so those verbatim indices keep naming
+/// a block, or the sheet keeps a table part verbatim, that may reference it, so those verbatim indices keep naming
 /// the same sheets. Another workbook's entry is re-pointed at its link's
 /// position in `links`. Fails when an entry no longer names a sheet it can
 /// be bound to (renamed or removed since load, or an unbound link), since
-/// the retained bytes would then reference the wrong sheet.
+/// the retained bytes would then reference the wrong sheet; with only kept
+/// table parts retained, such an entry names a deleted sheet instead, as a
+/// formula naming a removed sheet does.
 Expected<SheetRangeTable, Error> SeedFromRetainedTails(const Workbook& wb, const std::vector<XlsbLinkTables>& links) {
   SheetRangeTable seed;
+  bool strict = false;
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    strict =
+        strict || (!wb.sheet(i).xlsb_tail().extern_sheets.empty() && TailHoldsFutureRecord(wb.sheet(i).xlsb_tail()));
+  }
+  const XtiEntry deleted{0U, kXtiDeletedSheet, kXtiDeletedSheet};
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
     const XlsbSheetTail& tail = wb.sheet(i).xlsb_tail();
-    if (tail.extern_sheets.empty() || !TailHoldsFutureRecord(tail)) {
+    if (tail.extern_sheets.empty() || !(TailHoldsFutureRecord(tail) || KeepsTablePart(wb.sheet(i)))) {
       continue;
     }
     std::unordered_map<const std::vector<std::string>*, std::uint32_t> addin_positions;
@@ -600,6 +615,10 @@ Expected<SheetRangeTable, Error> SeedFromRetainedTails(const Workbook& wb, const
       }
       if (entry.external_book != 0U) {
         const std::optional<XtiEntry> xti = ExternalSeedEntry(entry, links);
+        if (!xti && !strict) {
+          seed.xti.push_back(deleted);
+          continue;
+        }
         if (!xti) {
           return make_error(FormulonErrorCode::kIoXlsbRetainedPartStale,
                             "retained XLSB sheet records reference an external sheet no link carries",
@@ -612,11 +631,11 @@ Expected<SheetRangeTable, Error> SeedFromRetainedTails(const Workbook& wb, const
         seed.xti.push_back(XtiEntry{0U, kXtiNoSheet, kXtiNoSheet});
         continue;
       }
-      if (entry.deleted_sheet) {
-        seed.xti.push_back(XtiEntry{0U, kXtiDeletedSheet, kXtiDeletedSheet});
+      const std::optional<XtiEntry> span = LocalSpanXti(wb, entry.first, entry.last);
+      if (entry.deleted_sheet || (!strict && (entry.unresolved || !span))) {
+        seed.xti.push_back(deleted);
         continue;
       }
-      const std::optional<XtiEntry> span = LocalSpanXti(wb, entry.first, entry.last);
       if (entry.unresolved || !span) {
         return make_error(FormulonErrorCode::kIoXlsbRetainedPartStale,
                           "retained XLSB sheet records reference a sheet this workbook no longer has",
