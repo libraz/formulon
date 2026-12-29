@@ -30,19 +30,9 @@
 
 namespace formulon::eval {
 
-bool spill_intersects_range(const SpillFootprint& footprint, const CellRangeDependency& range) noexcept {
-  // Both records use inclusive endpoints / positive dimensions. Convert to
-  // half-open uint64 intervals before comparing so a max-grid coordinate or
-  // a malformed external record cannot wrap an end point.
-  const std::uint64_t spill_row_end = static_cast<std::uint64_t>(footprint.anchor_row) + footprint.rows;
-  const std::uint64_t spill_col_end = static_cast<std::uint64_t>(footprint.anchor_col) + footprint.cols;
-  const std::uint64_t range_row_end = static_cast<std::uint64_t>(range.row_last) + 1U;
-  const std::uint64_t range_col_end = static_cast<std::uint64_t>(range.col_last) + 1U;
-  return footprint.rows != 0U && footprint.cols != 0U &&
-         static_cast<std::uint64_t>(footprint.anchor_row) < range_row_end &&
-         static_cast<std::uint64_t>(range.row_first) < spill_row_end &&
-         static_cast<std::uint64_t>(footprint.anchor_col) < range_col_end &&
-         static_cast<std::uint64_t>(range.col_first) < spill_col_end;
+std::vector<SpillFootprint> spills_in_range(const Workbook& workbook, const CellRangeDependency& range) {
+  return workbook.sheet(range.sheet_id)
+      .committed_spill_footprints_in(range.row_first, range.col_first, range.row_last, range.col_last);
 }
 
 namespace {
@@ -149,13 +139,10 @@ DepGraph::DependencyDelta RecalcEngine::reconcile_spill_dependencies_locked(cons
   std::vector<DepGraph::Edge> desired;
   range_dependencies_.for_each_distinct_range(
       [&](std::uint32_t, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
-        if (range.sheet_id >= committed.size()) {
+        if (range.sheet_id >= committed.size() || committed[range.sheet_id].empty()) {
           return;
         }
-        for (const SpillFootprint& footprint : committed[range.sheet_id]) {
-          if (!spill_intersects_range(footprint, range)) {
-            continue;
-          }
+        for (const SpillFootprint& footprint : spills_in_range(workbook, range)) {
           const CellNodeId producer{range.sheet_id, footprint.anchor_row, footprint.anchor_col};
           for (const CellNodeId owner : owners) {
             // A self edge is retained: when a formula's compact range really
@@ -192,28 +179,17 @@ std::vector<DepGraph::Edge> RecalcEngine::learn_grown_spills_locked(const Workbo
   if (learned_ranges_.empty()) {
     return added;
   }
-  std::vector<std::optional<std::vector<SpillFootprint>>> committed(workbook.sheet_count());
   learned_ranges_.for_each_distinct_range(
       [&](std::uint32_t, const CellRangeDependency& range, const std::vector<CellNodeId>& owners) {
-        if (range.sheet_id >= committed.size()) {
+        if (range.sheet_id >= workbook.sheet_count()) {
           return;
         }
-        std::optional<std::vector<SpillFootprint>>& footprints = committed[range.sheet_id];
-        if (!footprints) {
-          footprints = workbook.sheet(range.sheet_id).committed_spill_footprints();
+        for (const SpillFootprint& footprint : spills_in_range(workbook, range)) {
+          const CellNodeId anchor{range.sheet_id, footprint.anchor_row, footprint.anchor_col};
           // Only an anchor this wave evaluated can have grown, and those are still dirty.
-          footprints->erase(std::remove_if(footprints->begin(), footprints->end(),
-                                           [&](const SpillFootprint& footprint) {
-                                             return !dirty_.contains(CellNodeId{range.sheet_id, footprint.anchor_row,
-                                                                                footprint.anchor_col});
-                                           }),
-                            footprints->end());
-        }
-        for (const SpillFootprint& footprint : *footprints) {
-          if (!spill_intersects_range(footprint, range)) {
+          if (!dirty_.contains(anchor)) {
             continue;
           }
-          const CellNodeId anchor{range.sheet_id, footprint.anchor_row, footprint.anchor_col};
           for (const CellNodeId owner : owners) {
             if (graph_.has_dependency_source(owner, anchor, DepGraph::DependencySource::kDynamicReference)) {
               continue;
@@ -251,8 +227,6 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
   }
   std::vector<CellNodeId> stale;
   std::unordered_set<CellNodeId, CellNodeIdHash> stale_seen;
-  std::vector<std::vector<SpillFootprint>> footprints(workbook.sheet_count());
-  std::vector<char> footprints_loaded(workbook.sheet_count(), 0);
   for (const DynamicRead& read : log.reads()) {
     const std::size_t sheet_id = read.sheet_id;
     if (sheet_id >= workbook.sheet_count()) {
@@ -264,11 +238,6 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
     for (const CellAddress& a :
          sheet.formula_cells_in(read.rect.row_first, read.rect.col_first, read.rect.row_last, read.rect.col_last)) {
       targets.push_back(CellNodeId{target_sheet, a.row, a.col});
-    }
-    // A phantom cell of a committed spill reads its anchor's result.
-    if (footprints_loaded[sheet_id] == 0) {
-      footprints[sheet_id] = sheet.committed_spill_footprints();
-      footprints_loaded[sheet_id] = 1;
     }
     const CellRangeDependency range{target_sheet, read.rect.row_first, read.rect.row_last, read.rect.col_first,
                                     read.rect.col_last};
@@ -284,10 +253,9 @@ std::vector<CellNodeId> RecalcEngine::reconcile_dynamic_reads_locked(
         (void)learned_ranges_.add(read.reader, range);
       }
     }
-    for (const SpillFootprint& footprint : footprints[sheet_id]) {
-      if (spill_intersects_range(footprint, range)) {
-        targets.push_back(CellNodeId{target_sheet, footprint.anchor_row, footprint.anchor_col});
-      }
+    // A phantom cell of a committed spill reads its anchor's result.
+    for (const SpillFootprint& footprint : spills_in_range(workbook, range)) {
+      targets.push_back(CellNodeId{target_sheet, footprint.anchor_row, footprint.anchor_col});
     }
     if (targets.empty()) {
       continue;

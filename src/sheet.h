@@ -1029,6 +1029,12 @@ class Sheet {
   /// the spill table escape. Blocked footprints are intentionally excluded.
   std::vector<SpillFootprint> committed_spill_footprints() const;
 
+  /// Returns copies of the committed spill rectangles sharing a cell with the
+  /// inclusive rectangle, in no particular order. Costs the spills near its
+  /// rows, not every spill of the sheet.
+  std::vector<SpillFootprint> committed_spill_footprints_in(std::uint32_t first_row, std::uint32_t first_col,
+                                                            std::uint32_t last_row, std::uint32_t last_col) const;
+
   /// Restores blocked-footprint records at their already-mapped coordinates.
   /// Degenerate records and anchors off the grid are ignored; a rectangle
   /// running past the edge is kept, as the refusal recorded it. Intended for

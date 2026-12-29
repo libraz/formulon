@@ -82,10 +82,8 @@ bool RecalcEngine::write_closes_cycle(const Workbook& workbook, std::uint32_t sh
         dependencies.push_back(CellNodeId{range.sheet_id, cell.row, cell.col});
       }
     }
-    for (const SpillFootprint& footprint : sheet.committed_spill_footprints()) {
-      if (spill_intersects_range(footprint, range)) {
-        dependencies.push_back(CellNodeId{range.sheet_id, footprint.anchor_row, footprint.anchor_col});
-      }
+    for (const SpillFootprint& footprint : spills_in_range(workbook, range)) {
+      dependencies.push_back(CellNodeId{range.sheet_id, footprint.anchor_row, footprint.anchor_col});
     }
   }
   sort_unique_cell_ids(dependencies);

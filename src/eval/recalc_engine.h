@@ -176,8 +176,8 @@ struct CellWorklist {
   }
 };
 
-/// Whether the non-empty spill `footprint` overlaps the rectangle `range`.
-bool spill_intersects_range(const SpillFootprint& footprint, const CellRangeDependency& range) noexcept;
+/// The committed spills sharing a cell with `range`, whose sheet must be in `workbook`; in no particular order.
+std::vector<SpillFootprint> spills_in_range(const Workbook& workbook, const CellRangeDependency& range);
 
 /// Single-threaded incremental recalc orchestrator. Owned 1:1 by a
 /// `Workbook`; not copyable, not movable across workbooks.

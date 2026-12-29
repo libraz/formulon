@@ -242,6 +242,20 @@ std::vector<SpillFootprint> Sheet::committed_spill_footprints() const {
   return out;
 }
 
+std::vector<SpillFootprint> Sheet::committed_spill_footprints_in(std::uint32_t first_row, std::uint32_t first_col,
+                                                                 std::uint32_t last_row, std::uint32_t last_col) const {
+  std::vector<SpillFootprint> out;
+  const ReadLock guard(*this);
+  if (spill_table_ != nullptr) {
+    spill_table_->for_each_region_in(
+        first_row, static_cast<std::uint64_t>(last_row) + 1U, first_col, static_cast<std::uint64_t>(last_col) + 1U,
+        [&out](const SpillRegion& region) {
+          out.push_back(SpillFootprint{region.anchor_row, region.anchor_col, region.rows, region.cols});
+        });
+  }
+  return out;
+}
+
 void Sheet::restore_blocked_spill_footprints(std::vector<BlockedSpillFootprint> footprints) {
   const WriteLock guard(*this);
   for (const BlockedSpillFootprint& footprint : footprints) {

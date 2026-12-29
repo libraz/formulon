@@ -274,11 +274,8 @@ void mark_nested_cells(const Sheet& sheet, const DeclaredRect& rect, std::size_t
   // A spill's phantom cells carry no formula of their own; the anchor's
   // formula decides for the whole footprint, even when the anchor lies
   // outside the rectangle.
-  for (const SpillFootprint& fp : sheet.committed_spill_footprints()) {
-    if (fp.rows == 0U || fp.cols == 0U || fp.anchor_row > rect.row_last || fp.anchor_col > rect.col_last ||
-        fp.anchor_row + fp.rows - 1U < rect.row_first || fp.anchor_col + fp.cols - 1U < rect.col_first) {
-      continue;
-    }
+  for (const SpillFootprint& fp :
+       sheet.committed_spill_footprints_in(rect.row_first, rect.col_first, rect.row_last, rect.col_last)) {
     if (!cell_formula_has_nested_call(sheet, fp.anchor_row, fp.anchor_col)) {
       continue;
     }
