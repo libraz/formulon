@@ -318,6 +318,10 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
       }
       key_indices.push_back(static_cast<std::uint32_t>(n) - 1U);
     }
+    // More keys than lanes to choose from are refused, however many lanes they name.
+    if (key_indices.size() > key_max) {
+      return Value::error(ErrorCode::Value);
+    }
   }
 
   // sort_order, rounded down: 1 ascending (default), -1 descending, anything else #VALUE!. One order applies to every
@@ -350,8 +354,13 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
   const std::uint32_t lanes = by_col ? array->cols : array->rows;
   const ArrayValue& arr_ref = *array;
   std::vector<dynamic_array::SortKey> keys;
-  keys.reserve(key_indices.size());
+  // A lane named again never breaks a tie its first mention left.
+  std::vector<bool> keyed(key_max);
   for (std::size_t k = 0; k < key_indices.size(); ++k) {
+    if (keyed[key_indices[k]]) {
+      continue;
+    }
+    keyed[key_indices[k]] = true;
     const std::size_t first = by_col ? static_cast<std::size_t>(key_indices[k]) * arr_ref.cols : key_indices[k];
     keys.push_back(dynamic_array::make_sort_key(arr_ref.cells + first, by_col ? 1U : arr_ref.cols, lanes,
                                                 descending[descending.size() == 1U ? 0U : k]));

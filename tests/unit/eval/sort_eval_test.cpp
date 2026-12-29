@@ -776,6 +776,28 @@ TEST(SortEval, ArrayByColAnswersItsFirstPositionOnly) {
   EXPECT_EQ(j.as_error(), ErrorCode::Value);
 }
 
+TEST(BuiltinsSort, MoreKeysThanColumnsIsAValueError) {
+  using formulon::test::EvalSource;
+  for (const char* src : {"=SORT({1,2;2,5;1,1;2,3},{1,1,2})", "=SORT({1,2;2,5;1,1;2,3},{1,2,1},{1,-1,1})",
+                          "=SORT({3;1;2},{1,1})", "=ROWS(SORT({3;1;2},SEQUENCE(100,1,1,0)))"}) {
+    EXPECT_EQ(EvalSource(src), Value::error(ErrorCode::Value)) << src;
+  }
+}
+
+TEST(BuiltinsSort, AColumnNamedAgainIsIgnored) {
+  const struct {
+    const char* formula;
+    const char* expected;
+  } kCases[] = {
+      {"=TEXTJOIN(\",\",,SORT({1,2;2,5;1,1;2,3},{1,1},{-1,1}))", "2,5,2,3,1,2,1,1"},
+      {"=TEXTJOIN(\",\",,SORT({1,2,9;2,5,8;1,1,7;2,3,6},{1,1,2},{1,1,-1}))", "1,2,9,1,1,7,2,5,8,2,3,6"},
+      {"=TEXTJOIN(\",\",,SORT({1,2;2,5;1,1;2,3},{1,1,2},{1,1,-1},TRUE))", "1,2,2,5,1,1,2,3"},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(formulon::test::EvalSource(c.formula), Value::text(c.expected)) << c.formula;
+  }
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon
