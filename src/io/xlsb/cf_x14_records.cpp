@@ -831,14 +831,10 @@ bool Rule14Priority(ByteSpan p, std::uint32_t& out) {
     return false;
   }
   // iType, iTemplate and dxfId precede iPri.
-  if (!read_u32(p) || !read_u32(p) || !read_u32(p)) {
+  if (p.size < 16U) {
     return false;
   }
-  auto pri = read_u32(p);
-  if (!pri) {
-    return false;
-  }
-  out = pri.value();
+  out = load_u32(p.data + 12);
   return true;
 }
 

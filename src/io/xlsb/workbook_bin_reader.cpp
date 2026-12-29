@@ -458,19 +458,29 @@ Expected<std::vector<XlsbSheetRange>, Error> DecodeExternSheet(const std::vector
       continue;
     }
     ByteSpan p = rec.payload;
-    ASSIGN_OR_RETURN(auto count_or, read_u32(p));
+    if (p.size < 4U) {
+      return read_out_of_range(4U);
+    }
+    const std::uint32_t count = load_u32(p.data);
+    p.data += 4;
+    p.size -= 4U;
     // Each entry consumes three u32s. Never reserve beyond what the
     // remaining payload can actually hold, so an attacker-controlled
     // count (up to 4 billion) cannot force a multi-GB reservation before
     // the per-entry reads run out of bytes and fail.
     constexpr std::size_t kExternSheetEntryBytes = 12U;
     const std::size_t reservable =
-        static_cast<std::size_t>(std::min<std::uint64_t>(count_or, p.size / kExternSheetEntryBytes));
+        static_cast<std::size_t>(std::min<std::uint64_t>(count, p.size / kExternSheetEntryBytes));
     ranges.reserve(reservable);
-    for (std::uint32_t i = 0; i < count_or; ++i) {
-      ASSIGN_OR_RETURN(const std::uint32_t sup_book, read_u32(p));
-      ASSIGN_OR_RETURN(auto first, read_u32(p));
-      ASSIGN_OR_RETURN(auto last, read_u32(p));
+    for (std::uint32_t i = 0; i < count; ++i) {
+      if (p.size < kExternSheetEntryBytes) {
+        return read_out_of_range(4U);
+      }
+      const std::uint32_t sup_book = load_u32(p.data);
+      const std::uint32_t first = load_u32(p.data + 4);
+      const std::uint32_t last = load_u32(p.data + 8);
+      p.data += kExternSheetEntryBytes;
+      p.size -= kExternSheetEntryBytes;
       // An `iSupBook` past the end of the list cannot be resolved. Treat
       // it as external: that refuses the reference, where assuming
       // "internal" would bind it to a local sheet by index.

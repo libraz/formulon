@@ -56,13 +56,13 @@ void EmitDValsHead(std::vector<std::uint8_t>& head, std::string_view attrs) {
   emit_u32(head, 0U);
 }
 
-/// Container attributes of a BrtBeginDVals header; nothing for unknown flag
-/// bits or a set unused field.
-std::optional<std::string> ReadDValsHead(ByteSpan& hp) {
-  const std::uint16_t flags = read_u16(hp).value();
-  const std::uint32_t x_window = read_u32(hp).value();
-  const std::uint32_t y_window = read_u32(hp).value();
-  if ((flags & ~kDValsWindowClosed) != 0U || read_u32(hp).value() != 0U) {
+/// Container attributes of the kHeaderZeroBytes BrtBeginDVals header at `hp`: flags u16, xLeft and yTop u32 and an
+/// unused u32; nothing for unknown flag bits or a set unused field.
+std::optional<std::string> ReadDValsHead(const std::uint8_t* hp) {
+  const std::uint16_t flags = load_u16(hp);
+  const std::uint32_t x_window = load_u32(hp + 2);
+  const std::uint32_t y_window = load_u32(hp + 6);
+  if ((flags & ~kDValsWindowClosed) != 0U || load_u32(hp + 10) != 0U) {
     return std::nullopt;
   }
   std::string attrs;
@@ -391,15 +391,14 @@ std::optional<Dv14Container> ParseContainer(const std::vector<FramedRecord>& rec
   if (k + 1U >= n || recs[k].payload.size != 0U || recs[k + 1U].type != kFrtEnd) {
     return std::nullopt;
   }
-  ByteSpan head = recs[i + 1U].payload;
+  const ByteSpan head = recs[i + 1U].payload;
   if (head.size != kFrtHeaderBytes + kHeaderZeroBytes + 4U ||
       std::any_of(head.data, head.data + kFrtHeaderBytes, [](std::uint8_t b) { return b != 0U; })) {
     return std::nullopt;
   }
-  head.data += kFrtHeaderBytes;
-  head.size -= kFrtHeaderBytes;
-  std::optional<std::string> attrs = ReadDValsHead(head);
-  if (!attrs || load_u32(head.data) != c.items.size()) {
+  const std::uint8_t* fields = head.data + kFrtHeaderBytes;
+  std::optional<std::string> attrs = ReadDValsHead(fields);
+  if (!attrs || load_u32(fields + kHeaderZeroBytes) != c.items.size()) {
     return std::nullopt;
   }
   c.attrs = std::move(*attrs);
@@ -449,12 +448,12 @@ std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const
   if (!head || head.value().type != kBrtBeginDVals || head.value().payload.size != kHeaderZeroBytes + 4U) {
     return std::nullopt;
   }
-  ByteSpan hp = head.value().payload;
+  const std::uint8_t* hp = head.value().payload.data;
   std::optional<std::string> attrs = ReadDValsHead(hp);
   if (!attrs) {
     return std::nullopt;
   }
-  const std::uint32_t count = read_u32(hp).value();
+  const std::uint32_t count = load_u32(hp + kHeaderZeroBytes);
   std::vector<DataValidation> out;
   while (cursor.size != 0U) {
     auto rec = read_record(cursor);

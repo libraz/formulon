@@ -130,6 +130,31 @@ TEST(XlsbWorkbookBinSupBooks, NamedAddinBeforePackageLinkDoesNotShiftLinkIndex) 
   EXPECT_EQ(ranges.value()[1].addin_names, nullptr);
 }
 
+// A BrtExternSheet cut inside its count or an entry refuses with the u32 read error; the whole one reads.
+TEST(XlsbWorkbookBinSupBooks, ACutExternSheetGivesTheU32ReadError) {
+  std::vector<std::uint8_t> xti_payload;
+  emit_u32(xti_payload, 2U);
+  for (const std::uint32_t field : {0U, 0U, 0U, 0U, 1U, 1U}) {
+    emit_u32(xti_payload, field);
+  }
+  for (std::size_t size = 0; size <= xti_payload.size(); ++size) {
+    SCOPED_TRACE(size);
+    std::vector<std::uint8_t> body;
+    emit_record(body, kExternSheet, std::vector<std::uint8_t>(xti_payload.begin(), xti_payload.begin() + size));
+    auto ranges = DecodeExternSheet(body, {});
+    if (size == xti_payload.size()) {
+      ASSERT_TRUE(ranges.has_value());
+      ASSERT_EQ(ranges.value().size(), 2U);
+      EXPECT_EQ(ranges.value()[1].itab_first, 1);
+      EXPECT_EQ(ranges.value()[1].itab_last, 1);
+      continue;
+    }
+    ASSERT_FALSE(ranges.has_value());
+    EXPECT_EQ(ranges.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+    EXPECT_EQ(ranges.error().message, "xlsb u32 read out of range");
+  }
+}
+
 TEST(XlsbWorkbookBinSupBooks, AddinWithPayloadRetainsUnresolvedExternalSlot) {
   std::vector<std::uint8_t> body;
   emit_record(body, kBeginExternals, std::vector<std::uint8_t>{});
