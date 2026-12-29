@@ -465,12 +465,12 @@ emscripten::val JsWorkbook::getSheetHeaderFooter(uint32_t sheet) const {
     return emscripten::val::undefined();
   }
   emscripten::val out = emscripten::val::object();
-  js_set_cstr_or_null_fields(out, {{"oddHeader", hf.odd_header},
-                                   {"oddFooter", hf.odd_footer},
-                                   {"evenHeader", hf.even_header},
-                                   {"evenFooter", hf.even_footer},
-                                   {"firstHeader", hf.first_header},
-                                   {"firstFooter", hf.first_footer}});
+  out.set("oddHeader", js_cstr_nullable(hf.odd_header));
+  out.set("oddFooter", js_cstr_nullable(hf.odd_footer));
+  out.set("evenHeader", js_cstr_nullable(hf.even_header));
+  out.set("evenFooter", js_cstr_nullable(hf.even_footer));
+  out.set("firstHeader", js_cstr_nullable(hf.first_header));
+  out.set("firstFooter", js_cstr_nullable(hf.first_footer));
   out.set("differentOddEven", hf.different_odd_even != 0);
   out.set("differentFirst", hf.different_first != 0);
   out.set("scaleWithDoc", hf.scale_with_doc != 0);

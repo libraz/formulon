@@ -580,12 +580,12 @@ Napi::Value Workbook::GetSheetHeaderFooter(const Napi::CallbackInfo& info) {
     return ThrowStatus(env, rc);
   }
   Napi::Object result = Napi::Object::New(env);
-  result.Set("oddHeader", JsStringOrNull(env, hf.odd_header));
-  result.Set("oddFooter", JsStringOrNull(env, hf.odd_footer));
-  result.Set("evenHeader", JsStringOrNull(env, hf.even_header));
-  result.Set("evenFooter", JsStringOrNull(env, hf.even_footer));
-  result.Set("firstHeader", JsStringOrNull(env, hf.first_header));
-  result.Set("firstFooter", JsStringOrNull(env, hf.first_footer));
+  result.Set("oddHeader", JsStringOrNullIfNull(env, hf.odd_header));
+  result.Set("oddFooter", JsStringOrNullIfNull(env, hf.odd_footer));
+  result.Set("evenHeader", JsStringOrNullIfNull(env, hf.even_header));
+  result.Set("evenFooter", JsStringOrNullIfNull(env, hf.even_footer));
+  result.Set("firstHeader", JsStringOrNullIfNull(env, hf.first_header));
+  result.Set("firstFooter", JsStringOrNullIfNull(env, hf.first_footer));
   result.Set("differentOddEven", JsBool(env, hf.different_odd_even));
   result.Set("differentFirst", JsBool(env, hf.different_first));
   result.Set("scaleWithDoc", JsBool(env, hf.scale_with_doc));

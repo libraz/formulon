@@ -98,6 +98,17 @@ test('setCellPhonetic: "" and null both clear the reading', async () => {
   });
 });
 
+test('getHeaderFooter: a present empty section reads "", an absent one null', async () => {
+  await withSheet((ws) => {
+    ws.ooxml.setHeaderFooterXml('<headerFooter><oddHeader/><evenFooter></evenFooter></headerFooter>');
+    const hf = ws.getHeaderFooter();
+    assert.equal(hf.oddHeader, '');
+    assert.equal(hf.evenFooter, '');
+    assert.equal(hf.oddFooter, null);
+    assert.equal(hf.firstHeader, null);
+  });
+});
+
 test('updateHeaderFooter: a section given "" or null is removed and the others stay', async () => {
   await withSheet((ws) => {
     for (const empty of ['', null]) {

@@ -88,6 +88,16 @@ class SheetXmlEmptyStringTests(unittest.TestCase):
                     ws.set_cell_phonetic("A1", empty)
                     self.assertIsNone(ws.get_cell_phonetic("A1"))
 
+    def test_header_footer_present_empty_section_reads_empty_string(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.ooxml.set_header_footer_xml("<headerFooter><oddHeader/><evenFooter></evenFooter></headerFooter>")
+            read = ws.get_header_footer()
+            self.assertEqual(read.odd_header, "")
+            self.assertEqual(read.even_footer, "")
+            self.assertIsNone(read.odd_footer)
+            self.assertIsNone(read.first_header)
+
     def test_header_footer_section_empty_string_and_none_both_remove(self) -> None:
         with Workbook.create_default() as wb:
             ws = wb.sheet(0)
