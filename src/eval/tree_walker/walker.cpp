@@ -282,9 +282,8 @@ namespace {
 
 // Operand of a broadcast binary op at output cell (r, c), coerced to a
 // number; empty when the operand cannot supply that cell or is not numeric.
-std::optional<double> broadcast_operand_number(const Value& v, std::uint32_t r, std::uint32_t c) {
-  Value slot = Value::blank();
-  const Value* cell = broadcast_cell(as_array_view(v, &slot), r, c);
+std::optional<double> broadcast_operand_number(const ArrayView& view, std::uint32_t r, std::uint32_t c) {
+  const Value* cell = broadcast_cell(view, r, c);
   if (cell == nullptr) {
     return std::nullopt;
   }
@@ -292,30 +291,61 @@ std::optional<double> broadcast_operand_number(const Value& v, std::uint32_t r, 
   return n ? std::optional<double>(n.value()) : std::nullopt;
 }
 
-// `out` with the cancellation snap applied to each numeric cell of an
-// array-valued `+` / `-` result.
-Value snap_array_result(const Value& out, const Value& lhs, const Value& rhs, Arena& arena) {
-  const ArrayValue* src = out.as_array();
+// The `+` / `-` result `out` with the cancellation snap applied to each
+// numeric cell, the repeated tail of a whole column or row included.
+Shaped snap_result(const Shaped& out, const Shaped& lhs, const Shaped& rhs, Arena& arena) {
+  Value l_slot = Value::blank();
+  Value r_slot = Value::blank();
+  const ArrayView la = as_array_view(lhs, &l_slot);
+  const ArrayView ra = as_array_view(rhs, &r_slot);
+  const auto snapped = [&](const Value& v, std::uint32_t r, std::uint32_t c) {
+    if (!v.is_number()) {
+      return v;
+    }
+    const std::optional<double> a = broadcast_operand_number(la, r, c);
+    const std::optional<double> b = broadcast_operand_number(ra, r, c);
+    return a && b ? Value::number(snap_cancellation(*a, v.as_number())) : v;
+  };
+  if (out.tail_array != nullptr) {
+    const TailArray& ta = *out.tail_array;
+    const bool by_rows = ta.axis == TailAxis::kRows;
+    const std::uint32_t head_rows = by_rows ? ta.head : ta.rows;
+    const std::uint32_t head_cols = by_rows ? ta.cols : ta.head;
+    const std::size_t count = static_cast<std::size_t>(head_rows) * head_cols;
+    const std::uint32_t tail_len = by_rows ? ta.cols : ta.rows;
+    Value* cells = count == 0U ? nullptr : arena.create_array<Value>(count);
+    Value* tail = arena.create_array<Value>(tail_len);
+    if ((count != 0U && cells == nullptr) || tail == nullptr) {
+      return out;
+    }
+    for (std::uint32_t r = 0; r < head_rows; ++r) {
+      for (std::uint32_t c = 0; c < head_cols; ++c) {
+        const std::size_t i = static_cast<std::size_t>(r) * head_cols + c;
+        cells[i] = snapped(ta.cells[i], r, c);
+      }
+    }
+    for (std::uint32_t k = 0; k < tail_len; ++k) {
+      tail[k] = by_rows ? snapped(ta.tail[k], ta.head, k) : snapped(ta.tail[k], k, ta.head);
+    }
+    const TailArray* made = make_tail_array(arena, ta.rows, ta.cols, ta.head, ta.axis, cells, tail, ta.from_reference);
+    return made != nullptr ? Shaped{Value::blank(), made} : out;
+  }
+  if (!out.value.is_array()) {
+    return Shaped{snapped(out.value, 0U, 0U), nullptr};
+  }
+  const ArrayValue* src = out.value.as_array();
   Value* cells = nullptr;
-  ArrayValue* snapped = allocate_derived_array_value(src->rows, src->cols, arena, cells);
-  if (snapped == nullptr) {
+  ArrayValue* made = allocate_derived_array_value(src->rows, src->cols, arena, cells);
+  if (made == nullptr) {
     return out;
   }
   for (std::uint32_t r = 0; r < src->rows; ++r) {
     for (std::uint32_t c = 0; c < src->cols; ++c) {
       const std::size_t i = static_cast<std::size_t>(r) * src->cols + c;
-      cells[i] = src->cells[i];
-      if (!cells[i].is_number()) {
-        continue;
-      }
-      const std::optional<double> a = broadcast_operand_number(lhs, r, c);
-      const std::optional<double> b = broadcast_operand_number(rhs, r, c);
-      if (a && b) {
-        cells[i] = Value::number(snap_cancellation(*a, cells[i].as_number()));
-      }
+      cells[i] = snapped(src->cells[i], r, c);
     }
   }
-  return Value::array(snapped);
+  return Shaped{Value::array(made), nullptr};
 }
 
 // A left operand that already decides the result (an error, or text an
@@ -373,17 +403,8 @@ Shaped eval_binary_op(const parser::AstNode& node, Arena& arena, const FunctionR
       out.value = stamp_array_errors(
           out.value, [binop](const Value& cell) { return stamp_error_operator(cell, binop); }, arena);
     }
-    if (snap_cancellation_result && i + 1U == arity && out.tail_array == nullptr && lhs.tail_array == nullptr &&
-        rhs.tail_array == nullptr) {
-      if (out.value.is_array()) {
-        out.value = snap_array_result(out.value, lhs.value, rhs.value, arena);
-      } else if (out.value.is_number()) {
-        const std::optional<double> a = broadcast_operand_number(lhs.value, 0U, 0U);
-        const std::optional<double> b = broadcast_operand_number(rhs.value, 0U, 0U);
-        if (a && b) {
-          out.value = Value::number(snap_cancellation(*a, out.value.as_number()));
-        }
-      }
+    if (snap_cancellation_result && i + 1U == arity) {
+      out = snap_result(out, lhs, rhs, arena);
     }
     lhs = out;
   }

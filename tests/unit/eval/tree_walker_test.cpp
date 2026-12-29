@@ -230,6 +230,19 @@ TEST(TreeWalkerArith, RootCancellationSnapsEachArrayCell) {
   EXPECT_EQ(paren.as_array()->cells[0].as_number(), -2.7755575615628914e-17);
 }
 
+TEST(TreeWalkerArith, RootCancellationSnapsWholeColumns) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0, 0, Value::number(-1.9999999999999998));
+  wb.sheet(0).set_cell_value(0, 1, Value::number(-2.0));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 3, "=A:A-B:B")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0, 0, 4, "=A:A-B1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0, 3), Value::number(0.0));
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1, 3), Value::number(0.0));
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0, 4), Value::number(0.0));
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(1, 4), Value::number(2.0));
+}
+
 TEST(TreeWalkerArith, AnOversizedLiftIsRefusedBeforeItIsBuilt) {
   Workbook wb = Workbook::create();
   for (const char* args : {"(A1:A20000,SEQUENCE(1,1000,0,0))", "(A1:A1048576,SEQUENCE(1,4096,0,0))"}) {
