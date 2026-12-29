@@ -773,7 +773,7 @@ TEST(StaleRoundtrip, RespelledFormulasKeepTheirWhitespace) {
   EXPECT_EQ(saved, written);
 }
 
-// Retargeting the name after load is an edit: the dependent blocks lose their spill and go stale until recalculated.
+// Retargeting the name after load is an edit: the dependent blocks go stale and keep their cells until recalculated.
 TEST(StaleRoundtrip, RetargetingANameAfterLoadInvalidatesTheArrayBlocks) {
   Workbook wb = Load(ReadFixture("../load_save/array_block_referencing_name.xlsx"));
   wb.set_calc_mode(CalcMode::kManual);
@@ -784,7 +784,7 @@ TEST(StaleRoundtrip, RetargetingANameAfterLoadInvalidatesTheArrayBlocks) {
   ASSERT_TRUE(static_cast<bool>(manual.set_defined_name("Nm", "L!$A$2:$A$4")));
   const CellSet stale = StaleFormulas(manual);
   for (std::uint16_t sheet = 0; sheet < 2U; ++sheet) {
-    EXPECT_EQ(manual.sheet(sheet).spill_region_at_anchor(4U, 0U), nullptr) << "sheet " << sheet;
+    EXPECT_NE(manual.sheet(sheet).spill_region_at_anchor(4U, 0U), nullptr) << "sheet " << sheet;
     EXPECT_EQ(stale.count(Node(sheet, 4U, 0U)), 1U) << "sheet " << sheet;
   }
   ASSERT_TRUE(static_cast<bool>(manual.recalc(eval::default_registry())));

@@ -420,13 +420,11 @@ void reindex_formula_cells(std::vector<Sheet>& sheets, const eval::RecalcEngine:
     if (node.sheet_id >= sheets.size()) {
       continue;
     }
-    Sheet& sheet = sheets[node.sheet_id];
-    const Cell* cell = sheet.cell_at(node.row, node.col);
+    const Cell* cell = sheets[node.sheet_id].cell_at(node.row, node.col);
     if (cell == nullptr || cell->formula_text.empty()) {
       continue;
     }
     const parser::AstNode* root = cell_formula_root(*cell, parser_arena);
-    sheet.clear_spill(node.row, node.col);
     if (root != nullptr) {
       mutator.register_formula(node, *root, workbook);
     }
@@ -711,7 +709,7 @@ void reindex_formulas_referencing_any_name(std::vector<Sheet>& sheets, const eva
       }
       const parser::AstNode* root = cell_formula_root(*cell, parser_arena);
       if (root != nullptr && references_any_name(*root, names)) {
-        reindex_formula_cell(sheet, sheet_idx, row, col, *root, mutator, workbook);
+        reindex_formula_cell(sheet_idx, row, col, *root, mutator, workbook);
       }
     }
   }

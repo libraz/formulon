@@ -1041,5 +1041,60 @@ TEST(RecalcEdgeCoverage, ACycleThatRunsOutOfMemoryKeepsItsValues) {
   }
 }
 
+// A3 spills over C3 and blocks C1; a name its size reads shrinks it.
+TEST(RecalcEdgeCoverage, ASpillANameShrinksReleasesTheProducerItBlocked) {
+  for (const Pass pass : {Pass::kSerial, Pass::kParallel, Pass::kPartial}) {
+    SCOPED_TRACE(static_cast<int>(pass));
+    Workbook wb = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Width", "=3")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, kA, "=SEQUENCE(1,Width)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kC, "=SEQUENCE(3)")));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    const Value blocked = wb.sheet(0).resolve_cell_value(0U, kC);
+    ASSERT_TRUE(blocked.is_error() && blocked.as_error() == ErrorCode::Spill) << Describe(blocked);
+
+    ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Width", "=1")));
+    Recalculate(wb, pass);
+    EXPECT_EQ(SpilledNumber(wb, 2U, kA), 1.0);
+    EXPECT_TRUE(wb.sheet(0).resolve_cell_value(2U, 1U).is_blank());
+    EXPECT_EQ(SpilledNumber(wb, 0U, kC), 1.0);
+    EXPECT_EQ(SpilledNumber(wb, 2U, kC), 3.0);
+  }
+}
+
+// A retargeted name that keeps the size leaves the blocked producer blocked.
+TEST(RecalcEdgeCoverage, ASpillANameKeepsStaysAheadOfTheProducerItBlocks) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Start", "=1")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, kA, "=SEQUENCE(1,3,Start)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kC, "=SEQUENCE(3)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Start", "=5")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(SpilledNumber(wb, 2U, kC), 7.0);
+  EXPECT_TRUE(wb.sheet(0).resolve_cell_value(0U, kC).is_error());
+}
+
+// In manual mode a changed name leaves the spill and its readers as they were until the calculation.
+TEST(RecalcEdgeCoverage, ASpillReadingAChangedNameKeepsItsCellsUntilTheCalculation) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Width", "=3")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kA, "=SEQUENCE(1,Width)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, kC, "=SUM(A1:C1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  wb.set_calc_mode(CalcMode::kManual);
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Width", "=2")));
+  EXPECT_EQ(SpilledNumber(wb, 0U, kA), 1.0);
+  EXPECT_EQ(SpilledNumber(wb, 0U, 1U), 2.0);
+  EXPECT_EQ(SpilledNumber(wb, 0U, kC), 3.0);
+  EXPECT_EQ(SpilledNumber(wb, 2U, kC), 6.0);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(SpilledNumber(wb, 0U, 1U), 2.0);
+  EXPECT_TRUE(wb.sheet(0).resolve_cell_value(0U, kC).is_blank());
+  EXPECT_EQ(SpilledNumber(wb, 2U, kC), 3.0);
+}
+
 }  // namespace
 }  // namespace formulon

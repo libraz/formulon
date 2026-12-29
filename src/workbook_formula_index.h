@@ -110,13 +110,12 @@ std::vector<std::string> referenced_local_names_of_removed_sheet(const std::vect
                                                                  std::size_t removed_index,
                                                                  const std::vector<std::string>& extra_formulas);
 
-// Re-registers and dirties the formula cell at `(row, col)` of the sheet at `sheet_idx`, parsed as `root`.
-inline void reindex_formula_cell(Sheet& sheet, std::size_t sheet_idx, std::uint32_t row, std::uint32_t col,
+// Re-registers and dirties the formula cell at `(row, col)` of the sheet at `sheet_idx`, parsed as `root`. Its spill
+// stays until the next evaluation, which releases the producers the old rectangle blocked.
+inline void reindex_formula_cell(std::size_t sheet_idx, std::uint32_t row, std::uint32_t col,
                                  const parser::AstNode& root, const eval::RecalcEngine::LockedMutator& mutator,
                                  const Workbook& workbook) {
   const eval::CellNodeId node{static_cast<std::uint16_t>(sheet_idx), row, col};
-  // No-op when `(row, col)` is not a spill anchor.
-  sheet.clear_spill(row, col);
   mutator.register_formula(node, root, workbook);
   mutator.mark_dirty(node);
 }
@@ -149,7 +148,7 @@ void reindex_formulas_if(std::vector<Sheet>& sheets, const eval::RecalcEngine::L
         if (root == nullptr || !affected(*root)) {
           continue;
         }
-        reindex_formula_cell(sheet, sheet_idx, row, static_cast<std::uint32_t>(col), *root, mutator, workbook);
+        reindex_formula_cell(sheet_idx, row, static_cast<std::uint32_t>(col), *root, mutator, workbook);
       }
     }
   }
