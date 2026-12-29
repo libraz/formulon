@@ -1,0 +1,41 @@
+suite: array_counts_whole_columns
+description: >
+  TAKE and DROP with an array of counts, SORT with a column named twice or a
+  fractional order, functions that read whole columns by their declared size,
+  and other arguments at the edge of what the function accepts.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - { id: take_rows_column_array, formula: '=TAKE({1,2;3,4},{1;2})' }
+  - { id: take_cols_row_array, formula: '=TAKE({1,2;3,4},-1,{1,-1})' }
+  - { id: take_rows_range, setup: { F1: 1, F2: 2 }, formula: '=TAKE({1,2;3,4},F1:F2)' }
+  - { id: drop_rows_column_array_zero, formula: '=DROP({1,2;3,4},{0;1})' }
+  - { id: drop_rows_column_array, formula: '=DROP({1,2;3,4},{1;2})' }
+  - { id: take_rows_row_array_zero, formula: '=TAKE({1,2;3,4},{0,1})' }
+  - { id: sort_two_columns, formula: '=SORT({1,2;2,5;1,1;2,3},{1,2},{1,-1})' }
+  - { id: sort_column_named_twice, formula: '=SORT({1,2;2,5;1,1;2,3},{1,1,2},{1,-1,-1})' }
+  - { id: sort_column_named_three_times, formula: '=SORT({1,2;2,5;1,1;2,3},{1,1,2,1},{1,-1,-1,-1})' }
+  - { id: sort_column_named_twice_one_order, formula: '=SORT({1,2;2,5;1,1;2,3},{1,1})' }
+  - { id: sort_column_named_twice_after_truncation, formula: '=SORT({1,2;2,5;1,1;2,3},{1,1.5})' }
+  - { id: sort_order_above_one, formula: '=SORT({3;1;2},1,1.5)' }
+  - { id: sort_order_below_zero, formula: '=SORT({3;1;2},1,-0.5)' }
+  - { id: sort_order_below_minus_one, formula: '=SORT({3;1;2},1,-1.5)' }
+  - { id: sortby_order_above_one, formula: '=SORTBY({1;2;3},{3;1;2},1.5)' }
+  - { id: base_minimum_length_below_zero, formula: '=BASE(5,2,-0.5)' }
+  - { id: geomean_root_underflow, formula: '=GEOMEAN(1/SEQUENCE(4000))' }
+  - { id: replaceb_insert_inside_character, formula: '=REPLACEB("あいう",2,0,"x")' }
+  - { id: trimrange_blank_range_kept, formula: '=ROWS(TRIMRANGE(A1:A3,0,0))' }
+  - { id: lookup_two_dimensional_result, formula: '=LOOKUP(2,{1;2;3},{1,2;3,4;5,6})' }
+  - { id: frequency_text_bins, formula: '=FREQUENCY({1;2;3},{"x"})' }
+  - { id: frequency_blank_bins, formula: '=FREQUENCY({1;2;3},A1:A2)' }
+  - { id: groupby_subtotal_row_order, formula: '=GROUPBY({"x","a";"x","b";"x","a"},{1;2;3},ARRAYTOTEXT,0,2)' }
+  - { id: xnpv_first_date_blank, setup: { A1: -100, A2: 60, A3: 60, B2: 45100, B3: 45300 }, formula: '=XNPV(0.1,A1:A3,B1:B3)' }
+  - { id: xirr_middle_date_blank, setup: { A1: -100, A2: 60, A3: 60, B1: 45000, B3: 45300 }, formula: '=XIRR(A1:A3,B1:B3)' }
+  - { id: filter_whole_column_by_mapped_call, setup: { A1: 1, A2: 2, A3: 3 }, formula: '=SUM(FILTER(A:A,ISNUMBER(A:A)))' }
+  - { id: textjoin_empty_column_delimiter, formula: '=TEXTJOIN(B:B,TRUE,"a","b")' }
+  - { id: textjoin_column_delimiters, setup: { A1: "-", A2: "+" }, formula: '=TEXTJOIN(A:A,FALSE,"a","b","c","d")' }
+  - { id: xmatch_binary_past_the_data, setup: { A1: 1, A2: 2, A3: 3 }, formula: '=XMATCH(100,A:A,1,2)' }
+  - { id: lcm_whole_column, setup: { A1: 4, A2: 6 }, formula: '=LCM(A:A)' }
+  - { id: lcm_empty_column, formula: '=LCM(B:B)' }
+  - { id: chisq_test_whole_columns, setup: { A1: 58, B1: 11, A2: 35, B2: 25, C1: 45.35, D1: 23.65, C2: 47.65, D2: 24.85 }, formula: '=CHISQ.TEST(A:B,C:D)' }
+  - { id: sumif_two_whole_value_columns, setup: { A1: x, A2: y, A3: x, B1: 1, B2: 2, B3: 3, C1: 10, C2: 20, C3: 30 }, formula: '=SUMIF(A1:A3,"x",B:C)' }

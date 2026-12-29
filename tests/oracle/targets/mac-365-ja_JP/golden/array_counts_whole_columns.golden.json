@@ -1,0 +1,621 @@
+{
+  "suite": "array_counts_whole_columns",
+  "description": "TAKE and DROP with an array of counts, SORT with a column named twice or a fractional order, functions that read whole columns by their declared size, and other arguments at the edge of what the function accepts.\n",
+  "environment": {
+    "excel_version": "16.118.1",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-29T19:48:04Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "take_rows_column_array",
+      "formula": "=TAKE({1,2;3,4},{1;2})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          1.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "take_cols_row_array",
+      "formula": "=TAKE({1,2;3,4},-1,{1,-1})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          3.0,
+          4.0
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "take_rows_range",
+      "formula": "=TAKE({1,2;3,4},F1:F2)",
+      "setup": {
+        "F1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "F2": {
+          "kind": "number",
+          "value": 2.0
+        }
+      },
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          1.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "drop_rows_column_array_zero",
+      "formula": "=DROP({1,2;3,4},{0;1})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          3.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "drop_rows_column_array",
+      "formula": "=DROP({1,2;3,4},{1;2})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          3.0,
+          {
+            "kind": "error",
+            "code": "#CALC!"
+          }
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "take_rows_row_array_zero",
+      "formula": "=TAKE({1,2;3,4},{0,1})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          {
+            "kind": "error",
+            "code": "#CALC!"
+          },
+          1.0
+        ],
+        "shape": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "sort_two_columns",
+      "formula": "=SORT({1,2;2,5;1,1;2,3},{1,2},{1,-1})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          1.0,
+          1.0,
+          2.0,
+          5.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          4,
+          2
+        ]
+      }
+    },
+    {
+      "id": "sort_column_named_twice",
+      "formula": "=SORT({1,2;2,5;1,1;2,3},{1,1,2},{1,-1,-1})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "sort_column_named_three_times",
+      "formula": "=SORT({1,2;2,5;1,1;2,3},{1,1,2,1},{1,-1,-1,-1})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "sort_column_named_twice_one_order",
+      "formula": "=SORT({1,2;2,5;1,1;2,3},{1,1})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          1.0,
+          1.0,
+          2.0,
+          5.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          4,
+          2
+        ]
+      }
+    },
+    {
+      "id": "sort_column_named_twice_after_truncation",
+      "formula": "=SORT({1,2;2,5;1,1;2,3},{1,1.5})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          1.0,
+          1.0,
+          2.0,
+          5.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          4,
+          2
+        ]
+      }
+    },
+    {
+      "id": "sort_order_above_one",
+      "formula": "=SORT({3;1;2},1,1.5)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sort_order_below_zero",
+      "formula": "=SORT({3;1;2},1,-0.5)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          3.0,
+          2.0,
+          1.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "sort_order_below_minus_one",
+      "formula": "=SORT({3;1;2},1,-1.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "sortby_order_above_one",
+      "formula": "=SORTBY({1;2;3},{3;1;2},1.5)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          2.0,
+          3.0,
+          1.0
+        ],
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "base_minimum_length_below_zero",
+      "formula": "=BASE(5,2,-0.5)",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "geomean_root_underflow",
+      "formula": "=GEOMEAN(1/SEQUENCE(4000))",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "replaceb_insert_inside_character",
+      "formula": "=REPLACEB(\"あいう\",2,0,\"x\")",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": " x"
+      }
+    },
+    {
+      "id": "trimrange_blank_range_kept",
+      "formula": "=ROWS(TRIMRANGE(A1:A3,0,0))",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "lookup_two_dimensional_result",
+      "formula": "=LOOKUP(2,{1;2;3},{1,2;3,4;5,6})",
+      "setup": {},
+      "expect": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    },
+    {
+      "id": "frequency_text_bins",
+      "formula": "=FREQUENCY({1;2;3},{\"x\"})",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          0.0,
+          3.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "frequency_blank_bins",
+      "formula": "=FREQUENCY({1;2;3},A1:A2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          0.0,
+          3.0
+        ],
+        "shape": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "groupby_subtotal_row_order",
+      "formula": "=GROUPBY({\"x\",\"a\";\"x\",\"b\";\"x\",\"a\"},{1;2;3},ARRAYTOTEXT,0,2)",
+      "setup": {},
+      "expect": {
+        "kind": "array",
+        "value": [
+          "x",
+          "a",
+          "1, 3",
+          "x",
+          "b",
+          "2",
+          "x",
+          "",
+          "1, 2, 3",
+          "総計",
+          "",
+          "1, 2, 3"
+        ],
+        "shape": [
+          4,
+          3
+        ]
+      }
+    },
+    {
+      "id": "xnpv_first_date_blank",
+      "formula": "=XNPV(0.1,A1:A3,B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": -100.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 60.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 60.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 45100.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45300.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "xirr_middle_date_blank",
+      "formula": "=XIRR(A1:A3,B1:B3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": -100.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 60.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 60.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 45000.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 45300.0
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "filter_whole_column_by_mapped_call",
+      "formula": "=SUM(FILTER(A:A,ISNUMBER(A:A)))",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 6.0
+      }
+    },
+    {
+      "id": "textjoin_empty_column_delimiter",
+      "formula": "=TEXTJOIN(B:B,TRUE,\"a\",\"b\")",
+      "setup": {},
+      "expect": {
+        "kind": "text",
+        "value": "ab"
+      }
+    },
+    {
+      "id": "textjoin_column_delimiters",
+      "formula": "=TEXTJOIN(A:A,FALSE,\"a\",\"b\",\"c\",\"d\")",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "-"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "+"
+        }
+      },
+      "expect": {
+        "kind": "text",
+        "value": "a-b+cd"
+      }
+    },
+    {
+      "id": "xmatch_binary_past_the_data",
+      "formula": "=XMATCH(100,A:A,1,2)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 3.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "lcm_whole_column",
+      "formula": "=LCM(A:A)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 4.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 6.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "lcm_empty_column",
+      "formula": "=LCM(B:B)",
+      "setup": {},
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "chisq_test_whole_columns",
+      "formula": "=CHISQ.TEST(A:B,C:D)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 58.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 11.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 35.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 25.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 45.35
+        },
+        "D1": {
+          "kind": "number",
+          "value": 23.65
+        },
+        "C2": {
+          "kind": "number",
+          "value": 47.65
+        },
+        "D2": {
+          "kind": "number",
+          "value": 24.85
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "sumif_two_whole_value_columns",
+      "formula": "=SUMIF(A1:A3,\"x\",B:C)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "x"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "y"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "x"
+        },
+        "B1": {
+          "kind": "number",
+          "value": 1.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 2.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 3.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "C3": {
+          "kind": "number",
+          "value": 30.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    }
+  ]
+}
