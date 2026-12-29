@@ -229,6 +229,7 @@ Value eval_textjoin_lazy(const parser::AstNode& call, Arena& arena, const Functi
   // An error held in a delimiter cell is reported once ignore_empty has coerced.
   std::uint32_t delim_ref_rows = 0;
   std::uint32_t delim_ref_cols = 0;
+  std::uint32_t delim_cols = 1U;
   const bool delim_from_cells = static_reference_shape(call.as_call_arg(0), ctx, &delim_ref_rows, &delim_ref_cols);
   Value delim_cell_error = Value::blank();
   std::vector<std::string> delimiters;
@@ -242,6 +243,7 @@ Value eval_textjoin_lazy(const parser::AstNode& call, Arena& arena, const Functi
     const ArrayValue* delim_arr = delim_v.as_array();
     const std::size_t delim_n = static_cast<std::size_t>(delim_arr->rows) * static_cast<std::size_t>(delim_arr->cols);
     delimiters.reserve(delim_n);
+    delim_cols = delim_arr->cols;
     for (std::size_t i = 0; i < delim_n; ++i) {
       auto t = coerce_to_text(delim_arr->cells[i]);
       if (!t) {
@@ -280,7 +282,19 @@ Value eval_textjoin_lazy(const parser::AstNode& call, Arena& arena, const Functi
   std::string out;
   bool first = true;
   RunningUtf16Units counter;
-  std::size_t delim_index = 0;
+  std::uint64_t delim_index = 0;
+  // The delimiters of a whole column or row repeat at its declared size; past the cells read they are empty.
+  const std::uint64_t row_len = delim_from_cells ? std::max(delim_ref_cols, delim_cols) : delim_cols;
+  const std::uint64_t cycle =
+      delim_from_cells ? std::max<std::uint64_t>(delim_ref_rows * row_len, delimiters.size()) : delimiters.size();
+  const auto next_delimiter = [&]() -> std::string_view {
+    const std::uint64_t at = delim_index++ % cycle;
+    const std::uint64_t cell = (at / row_len) * delim_cols + at % row_len;
+    if (at % row_len >= delim_cols || cell >= delimiters.size()) {
+      return {};
+    }
+    return delimiters[static_cast<std::size_t>(cell)];
+  };
   bool all_delimiters_empty = true;
   for (const std::string& d : delimiters) {
     all_delimiters_empty = all_delimiters_empty && d.empty();
@@ -309,8 +323,7 @@ Value eval_textjoin_lazy(const parser::AstNode& call, Arena& arena, const Functi
           continue;
         }
         if (!first) {
-          out.append(delimiters[delim_index % delimiters.size()]);
-          ++delim_index;
+          out.append(next_delimiter());
         }
         out.append(text);
         first = false;

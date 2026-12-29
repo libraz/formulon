@@ -641,6 +641,19 @@ TEST(WholeAxisArgumentShape, ConditionalAggregatesOverUnevenColumns) {
   ExpectNumber(UnevenValue("=SUMPRODUCT((A:A>1)*B:B)"), 50.0, "SUMPRODUCT((A:A>1)*B:B)");
 }
 
+TEST(WholeAxisArgumentShape, TextJoinTakesDelimitersFromTheDeclaredColumn) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).set_cell_value(0U, 0U, Value::text("-"));
+  wb.sheet(0).set_cell_value(1U, 0U, Value::text("+"));
+  Arena arena;
+  for (const char* src :
+       {"=TEXTJOIN(A:A,FALSE,\"a\",\"b\",\"c\",\"d\")", "=TEXTJOIN(A1:A10,FALSE,\"a\",\"b\",\"c\",\"d\")"}) {
+    const Value v = evaluate_formula_text_array(wb, wb.sheet(0), 0U, 25U, src, arena, default_registry());
+    ASSERT_TRUE(v.is_text()) << src;
+    EXPECT_EQ(v.as_text(), "a-b+cd") << src;
+  }
+}
+
 TEST(WholeAxisArgumentShape, ABinarySearchRunsOverTheDeclaredColumn) {
   ExpectNumber(UnevenValue("=XMATCH(100,A:A,1,2)"), 6.0, "XMATCH(100,A:A,1,2)");
   ExpectNumber(UnevenValue("=XMATCH(3,A:A,0,2)"), 3.0, "XMATCH(3,A:A,0,2)");
