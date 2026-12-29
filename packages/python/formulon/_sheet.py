@@ -5333,6 +5333,10 @@ class Sheet(_NoCopy):
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
+          PivotError: with ``StatusCode.DATA_TABLE_INVALID`` when no input is given, the range has no row above or
+            column left of it, an input lies inside the range, the range overlaps another data table, the range with
+            its formula row and input column lies within a table's header and data rows, or a merged range lies
+            within the range.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
