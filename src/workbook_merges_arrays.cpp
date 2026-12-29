@@ -36,6 +36,23 @@ namespace {
 
 using detail::check_cell_target;
 
+// Whether `rect` meets a table of the sheet, modelled or kept as an `.xlsb` part.
+bool intersects_table(const Workbook& wb, std::size_t sheet_index, const MergeRange& rect) {
+  for (const TableMetadata& table : wb.tables()) {
+    const std::optional<MergeRange> ref = detail::table_rect_on_sheet(table, sheet_index);
+    if (ref.has_value() && intersects(*ref, rect)) {
+      return true;
+    }
+  }
+  for (const io::xlsb::XlsbRetainedTable& kept : io::xlsb::xlsb_retained_tables(wb)) {
+    const std::optional<MergeRange> kept_rect = parse_a1_rectangle(kept.ref);
+    if (kept.sheet_index == sheet_index && kept_rect && intersects(*kept_rect, rect)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Refusal of `target` as the extent of a new legacy array formula, on the
 // first structure it collides with. A legacy array block wholly inside
 // `target` is replaced, so only one it partially overlaps counts.
@@ -70,13 +87,9 @@ Expected<void, Error> check_array_target_free(const Workbook& wb, std::size_t sh
       return refuse("range overlaps part of a PivotTable");
     }
   }
-  if (target.first_row != target.last_row || target.first_col != target.last_col) {
-    for (const TableMetadata& table : wb.tables()) {
-      const std::optional<MergeRange> ref = detail::table_rect_on_sheet(table, sheet_index);
-      if (ref.has_value() && intersects(*ref, target)) {
-        return refuse("range must not span several cells inside a table");
-      }
-    }
+  if ((target.first_row != target.last_row || target.first_col != target.last_col) &&
+      intersects_table(wb, sheet_index, target)) {
+    return refuse("range must not span several cells inside a table");
   }
   return Expected<void, Error>::Ok();
 }
@@ -99,17 +112,8 @@ Expected<void, Error> check_merge_target_free(const Workbook& wb, std::size_t sh
       return make_error(FormulonErrorCode::kAlreadyExists, "range overlaps an existing merge", context());
     }
   }
-  for (const TableMetadata& table : wb.tables()) {
-    const std::optional<MergeRange> ref = detail::table_rect_on_sheet(table, sheet_index);
-    if (ref.has_value() && intersects(*ref, merge)) {
-      return refuse("merge overlaps a table");
-    }
-  }
-  for (const io::xlsb::XlsbRetainedTable& kept : io::xlsb::xlsb_retained_tables(wb)) {
-    const std::optional<MergeRange> kept_rect = parse_a1_rectangle(kept.ref);
-    if (kept.sheet_index == sheet_index && kept_rect && intersects(*kept_rect, merge)) {
-      return refuse("merge overlaps a table");
-    }
+  if (intersects_table(wb, sheet_index, merge)) {
+    return refuse("merge overlaps a table");
   }
   for (const std::unique_ptr<pivot::PivotTable>& pivot : sheet.pivot_tables()) {
     if (pivot != nullptr && intersects(detail::pivot_occupied_extent(*pivot), merge)) {

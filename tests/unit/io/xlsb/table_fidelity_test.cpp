@@ -1162,6 +1162,21 @@ TEST(XlsbTableFidelity, RetainedTableStructuredRefsSurviveResave) {
   EXPECT_TRUE(has_name);
 }
 
+TEST(XlsbTableFidelity, ARetainedTableRefusesAnArrayFormulaAndAMergeOverIt) {
+  const Workbook source = StructuredRefBook();
+  const std::vector<std::uint8_t> package = SaveXlsb(source);
+  const std::vector<std::uint8_t> patched = WithDanglingCalculatedColumn(Entry(package, "xl/tables/table4.bin"));
+  Workbook wb = LoadXlsb(RepackWithEntries(package, {{"xl/tables/table4.bin", patched}}));
+  ASSERT_TRUE(wb.tables().empty());
+  ASSERT_EQ(source.tables().size(), 1U);
+  const std::size_t sheet = source.tables()[0].sheet_index;
+  const std::optional<MergeRange> rect = parse_a1_rectangle(source.tables()[0].ref);
+  ASSERT_TRUE(rect.has_value());
+  EXPECT_FALSE(wb.set_array_formula(sheet, rect->last_row, rect->last_col, 2U, 1U, "=1").has_value());
+  EXPECT_FALSE(wb.add_merge(sheet, *rect).has_value());
+  EXPECT_TRUE(wb.set_array_formula(sheet, rect->last_row + 1U, rect->last_col, 2U, 1U, "=1").has_value());
+}
+
 TEST(XlsbTableFidelity, StructuredRefsIntoAPartRejectedOnReadSurviveResave) {
   const std::vector<std::uint8_t> package = SaveXlsb(StructuredRefBook());
   const std::vector<std::uint8_t> patched = WithUnknownFutureRecord(Entry(package, "xl/tables/table4.bin"));
