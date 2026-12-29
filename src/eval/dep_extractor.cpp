@@ -1027,10 +1027,16 @@ std::optional<Footprint> intersect_footprints(const Footprint& a, const Footprin
   return out;
 }
 
-// Folds `part` into the running union `acc`; false when the two cannot be joined.
-bool fold_footprint(std::optional<Footprint>& acc, const Footprint& part) {
+// Folds the branch `part` into the running union `acc`. Branches on different sheets, or of which only some name
+// their sheet, have no common box: false, and the box is left to the run time.
+bool fold_footprint(std::optional<Footprint>& acc, const Footprint& part, WalkState& state) {
+  if (acc && (acc->sheet_explicit != part.sheet_explicit || acc->sheet_id != part.sheet_id)) {
+    acc.reset();
+    state.footprint_dynamic = true;
+    return false;
+  }
   acc = acc ? union_footprints(*acc, part) : std::optional<Footprint>(part);
-  return acc.has_value();
+  return true;
 }
 
 std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkState& state);
@@ -1075,7 +1081,7 @@ void fold_lambda_footprint(const parser::AstNode& lambda, const DeferredArgs* ar
   const std::optional<Footprint> part = run_with_flag_cleared(
       state.footprint_reentered, &reentered, [&] { return lambda_result_footprint(lambda, args, state); });
   if (part) {
-    fold.failed = fold.failed || !fold_footprint(fold.acc, *part);
+    fold.failed = fold.failed || !fold_footprint(fold.acc, *part, state);
     return;
   }
   const parser::NodeKind body = lambda.as_lambda_body().kind();
@@ -1140,7 +1146,7 @@ std::optional<Footprint> call_footprint(const parser::AstNode& node, WalkState& 
       continue;
     }
     // A branch without a static box names no reference, or one whose read is recorded when it is taken.
-    if (part && !fold_footprint(acc, *part)) {
+    if (part && !fold_footprint(acc, *part, state)) {
       return std::nullopt;
     }
   }
@@ -1176,7 +1182,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
         if (!part) {
           return std::nullopt;
         }
-        if (!fold_footprint(acc, *part)) {
+        if (!fold_footprint(acc, *part, state)) {
           return std::nullopt;
         }
       }

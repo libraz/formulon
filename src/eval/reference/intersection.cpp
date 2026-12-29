@@ -289,19 +289,6 @@ bool resolve_name_endpoint(const parser::AstNode& node, Arena& arena, const Func
   return non_reference_operand(*body, ErrorCode::Value, arena, registry, body_ctx, fault);
 }
 
-// Forwards a read to the observer it wraps and records that one happened.
-struct ReadTap {
-  DynamicReadCallback next = nullptr;
-  void* next_data = nullptr;
-  bool hit = false;
-};
-
-void tap_read(void* user_data, std::string_view sheet, const DeclaredRect& rect) {
-  auto* tap = static_cast<ReadTap*>(user_data);
-  tap->hit = true;
-  tap->next(tap->next_data, sheet, rect);
-}
-
 }  // namespace
 
 namespace {
@@ -511,9 +498,6 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
   std::uint32_t left = 0;
   std::uint32_t bottom = 0;
   std::uint32_t right = 0;
-  // An endpoint that noted a dynamic read makes the whole box one.
-  ReadTap tap{ctx.dynamic_read_callback(), ctx.dynamic_read_user_data()};
-  const EvalContext operand_ctx = tap.next != nullptr ? ctx.with_dynamic_read_callback(&tap_read, &tap) : ctx;
   for (std::uint32_t i = 0; i < range.as_range_arity(); ++i) {
     const parser::AstNode& operand = range.as_range_operand(i);
     std::string_view op_sheet;
@@ -525,11 +509,11 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
     bool resolved = false;
     if (books_differ && operand.kind() == parser::NodeKind::ExternalRef) {
       const Value name =
-          operand.as_external_ref_name().empty() ? Value::blank() : eval_node(operand, arena, registry, operand_ctx);
+          operand.as_external_ref_name().empty() ? Value::blank() : eval_node(operand, arena, registry, ctx);
       op_fault = OperandFault::of(name, ErrorCode::Value);
     } else {
-      resolved = resolve_endpoint(operand, arena, registry, operand_ctx, &op_sheet, &op_top, &op_left, &op_bottom,
-                                  &op_right, &op_fault, read);
+      resolved = resolve_endpoint(operand, arena, registry, ctx, &op_sheet, &op_top, &op_left, &op_bottom, &op_right,
+                                  &op_fault, read);
     }
     if (!resolved) {
       if (op_fault.own || read == EndpointRead::kKindOnly) {
@@ -565,9 +549,8 @@ bool resolve_endpoints(const parser::AstNode& range, Arena& arena, const Functio
     *fault = *kind;
     return false;
   }
-  if (tap.hit) {
-    ctx.note_dynamic_area(sheet, DeclaredRect{top, bottom, left, right});
-  }
+  // The text gives an observed reader the endpoints it names, not always the box.
+  ctx.note_dynamic_area(sheet, DeclaredRect{top, bottom, left, right});
   *out_sheet = sheet;
   *out_top_row = top;
   *out_left_col = left;
