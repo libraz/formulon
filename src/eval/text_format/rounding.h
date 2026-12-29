@@ -11,7 +11,6 @@
 
 #include "utils/double_format.h"
 #include "utils/double_parse.h"
-#include "utils/elementary_math.h"
 #include "utils/number_text.h"
 #include "utils/strings.h"
 
@@ -21,20 +20,6 @@ namespace text_format {
 // Excel stores and displays numeric worksheet values with at most this many
 // significant decimal digits, and decides display ties on that decimal view.
 constexpr int kExcelSignificantDigits = 15;
-
-// Snaps `value` to its 15-significant-digit decimal. Keeps binary residue
-// such as 0.1 + 0.2 out of a rendered digit string.
-inline double round_to_15_significant_digits(double value) noexcept {
-  if (value == 0.0 || !std::isfinite(value)) {
-    return value;
-  }
-  const double exponent = std::floor(elementary::log10(std::fabs(value)));
-  const double quantum = elementary::pow(10.0, exponent - 14.0);
-  if (quantum == 0.0 || !std::isfinite(quantum)) {
-    return value;
-  }
-  return std::round(value / quantum) * quantum;
-}
 
 // The 15-significant-digit exponential view of `v` (`-d.ddddddddddddddde+XX`)
 // split into its mantissa text and decimal exponent. `has_exponent` is false

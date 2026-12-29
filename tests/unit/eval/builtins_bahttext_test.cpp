@@ -437,6 +437,22 @@ TEST(Bahttext, NaPropagates) {
   EXPECT_EQ(v.as_error(), ErrorCode::NA);
 }
 
+// Fifteen nines and thirteen with a fraction keep their digits instead of reading as the next power of ten.
+TEST(Bahttext, AValueUnderAPowerOfTenKeepsItsDigits) {
+  const auto spelled = [](const char* source) {
+    std::string text(EvalSource(source).as_text());
+    const std::string suffix = std::string(kBaht) + kThuan;
+    EXPECT_GT(text.size(), suffix.size()) << source;
+    return text.substr(0, text.size() - suffix.size());
+  };
+  const std::string million = spelled("=BAHTTEXT(2000000)").substr(spelled("=BAHTTEXT(2)").size());
+  const std::string nines = spelled("=BAHTTEXT(999999)");
+  EXPECT_EQ(spelled("=BAHTTEXT(999999999999999)"), spelled("=BAHTTEXT(999)") + million + nines + million + nines);
+  const std::string with_satang =
+      spelled("=BAHTTEXT(9)") + million + nines + million + nines + kBaht + spelled("=BAHTTEXT(99)") + kSatang;
+  EXPECT_EQ(EvalSource("=BAHTTEXT(9999999999999.99)").as_text(), with_satang);
+}
+
 }  // namespace
 }  // namespace eval
 }  // namespace formulon

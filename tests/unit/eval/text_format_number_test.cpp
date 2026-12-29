@@ -1514,6 +1514,17 @@ TEST(NumberFormatNoIntegerPlaceholder, TheIntegerPartIsWrittenWhole) {
   }
 }
 
+// The double log10 of a value just under a power of ten reads as that power; the decimal exponent does not.
+TEST(NumberFormatDecimalExponent, AValueUnderAPowerOfTenKeepsItsLastDigits) {
+  const std::pair<double, const char*> cases[] = {{9999999999999.99, "#,##0.00"}, {999999999.999999, "0.000000"}};
+  const char* const expected[] = {"9,999,999,999,999.99", "999999999.999999"};
+  for (std::size_t i = 0; i < 2U; ++i) {
+    std::string out;
+    EXPECT_EQ(apply_format(cases[i].first, cases[i].second, out), FormatStatus::kOk);
+    EXPECT_EQ(out, expected[i]);
+  }
+}
+
 }  // namespace
 }  // namespace text_format
 }  // namespace formulon

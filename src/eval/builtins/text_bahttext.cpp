@@ -40,6 +40,7 @@
 #include "eval/function_registry.h"
 #include "eval/text_format/rounding.h"
 #include "utils/arena.h"
+#include "utils/double_format.h"
 #include "utils/status_macros.h"
 #include "value.h"
 
@@ -228,7 +229,8 @@ std::string format_bahttext(double n) {
   // Normalise Excel's 15-digit numeric value before scaling.  Otherwise a
   // decimal tie such as 1.005 can arrive just below 100.5 in binary and be
   // rounded down to 1.00 instead of away from zero to 1.01.
-  double scaled = text_format::round_to_15_significant_digits(abs_n) * 100.0;
+  const double value = excel_decimal_view(abs_n, text_format::kExcelSignificantDigits);
+  double scaled = value * 100.0;
   // A normalised decimal tie can still land one ULP below its exact scaled
   // value during the multiplication (1.005 * 100 -> 100.499... on binary64).
   // Do not nudge values that are already integral: at large magnitudes their
@@ -237,7 +239,9 @@ std::string format_bahttext(double n) {
     scaled = std::nextafter(scaled, std::numeric_limits<double>::infinity());
   }
   scaled = std::round(scaled);
-  const auto total_satang = static_cast<std::uint64_t>(scaled);
+  // Whole baht scale as an integer: past 2^53 satang the product no longer holds every unit.
+  const auto total_satang =
+      std::trunc(value) == value ? static_cast<std::uint64_t>(value) * 100ull : static_cast<std::uint64_t>(scaled);
   const std::uint64_t integer_baht = total_satang / 100ull;
   const std::uint32_t satang = static_cast<std::uint32_t>(total_satang % 100ull);
   const bool negative = (sign < 0.0) && total_satang != 0;  // -0.00 -> no `ลบ`.
