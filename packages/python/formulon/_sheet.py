@@ -2025,7 +2025,7 @@ class Sheet(_NoCopy):
                     LIB,
                     ptr,
                     {
-                        "font_index": _uint(properties.font_index, "properties.font_index", role="position"),
+                        "font_index": _uint(properties.font_index, "properties.font_index"),
                         "type": _sint(properties.type, "properties.type"),
                         "alignment": _sint(properties.alignment, "properties.alignment"),
                     },

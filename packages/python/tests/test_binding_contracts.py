@@ -543,6 +543,16 @@ class WasmOnlyCapabilityTests(unittest.TestCase):
                 reloaded.sheet(0).get_cell_phonetic_properties(0, 0), PhoneticProperties(3, 2, 2, stated=True)
             )
 
+    def test_a_negative_phonetic_font_index_is_an_invalid_argument(self) -> None:
+        with Workbook.create_default() as wb:
+            wb.sheet(0).set_text(0, 0, "大阪")
+            with self.assertRaises(formulon.InvalidArgumentError) as caught:
+                wb.sheet(0).set_cell_phonetic_properties(0, 0, PhoneticProperties(font_index=-1, type=0, alignment=0))
+            self.assertEqual(
+                caught.exception.message,
+                "Sheet.set_cell_phonetic_properties properties.font_index must not be negative",
+            )
+
     def test_phonetic_properties_reject_values_the_container_cannot_hold(self) -> None:
         with Workbook.create_default() as wb:
             wb.sheet(0).set_text(0, 0, "大阪")
