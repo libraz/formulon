@@ -9,7 +9,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -214,56 +213,51 @@ void CountSkippedFeature(SheetDecodeState& state, std::string_view kind, std::si
 /// range, those cells its members, as a loaded `.xlsx` group does.
 Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_index, SheetDecodeState& state,
                                             const SheetDecodeInputs& in) {
-  // A PtgExp names its owner's master: owners are kept per master row, ordered by master column. A cell's owner is
-  // the one whose master is the named cell, or, when the PtgExp names no column, the last one there whose master
-  // is at or left of the cell; either way its range must cover the cell.
+  // A PtgExp names its owner's master: owners are kept ordered by master row, then master column. A cell's owner
+  // is the one whose master is the named cell, or, when the PtgExp names no column, the last one on that row whose
+  // master is at or left of the cell; either way its range must cover the cell.
   struct Owner {
     MergeRange ref;
+    std::uint32_t master_row = 0;
     std::uint32_t master_col = 0;
     std::size_t index = 0;
   };
-  using Owners = std::unordered_map<std::uint32_t, std::vector<Owner>>;
-  const auto index = [](Owners& owners) {
-    for (auto& entry : owners) {
-      std::vector<Owner>& list = entry.second;
-      const auto by_col = [&list](std::uint32_t a, std::uint32_t b) { return list[a].master_col < list[b].master_col; };
-      std::vector<std::uint32_t> order;
-      sorted_index_order(order, static_cast<std::uint32_t>(list.size()), make_index_less(by_col));
-      std::vector<Owner> sorted;
-      sorted.reserve(list.size());
-      for (const std::uint32_t i : order) {
-        sorted.push_back(list[i]);
-      }
-      list = std::move(sorted);
-    }
+  const auto before = [](std::uint32_t row_a, std::uint32_t col_a, std::uint32_t row_b, std::uint32_t col_b) {
+    return row_a != row_b ? row_a < row_b : col_a < col_b;
   };
-  const auto owner = [](const Owners& owners, const SheetDecodeState::ExpCell& c) -> const std::size_t* {
-    const auto row = owners.find(c.exp_row);
-    if (row == owners.end()) {
-      return nullptr;
-    }
+  const auto by_master = [&before](const Owner& a, const Owner& b) {
+    return before(a.master_row, a.master_col, b.master_row, b.master_col);
+  };
+  const auto owner = [&before](const std::vector<Owner>& owners,
+                               const SheetDecodeState::ExpCell& c) -> const std::size_t* {
     const std::uint32_t at = c.exp_col.value_or(c.col);
-    const auto after = std::upper_bound(row->second.begin(), row->second.end(), at,
-                                        [](std::uint32_t col, const Owner& o) { return col < o.master_col; });
-    if (after == row->second.begin() || (c.exp_col.has_value() && std::prev(after)->master_col != at)) {
+    const auto after = std::upper_bound(owners.begin(), owners.end(), at, [&](std::uint32_t col, const Owner& o) {
+      return before(c.exp_row, col, o.master_row, o.master_col);
+    });
+    if (after == owners.begin()) {
       return nullptr;
     }
-    const MergeRange& r = std::prev(after)->ref;
-    return c.row >= r.first_row && c.row <= r.last_row && c.col >= r.first_col && c.col <= r.last_col
-               ? &std::prev(after)->index
-               : nullptr;
+    const Owner& o = *std::prev(after);
+    if (o.master_row != c.exp_row || (c.exp_col.has_value() && o.master_col != at)) {
+      return nullptr;
+    }
+    const MergeRange& r = o.ref;
+    return c.row >= r.first_row && c.row <= r.last_row && c.col >= r.first_col && c.col <= r.last_col ? &o.index
+                                                                                                      : nullptr;
   };
-  Owners arrays;
+  std::vector<Owner> arrays;
+  arrays.reserve(state.array_anchors.size());
   for (const ArrayAnchor& a : state.array_anchors) {
-    arrays[a.row].push_back(Owner{MergeRange{a.row, a.col, a.last_row, a.last_col}, a.col, 0U});
+    arrays.push_back(Owner{MergeRange{a.row, a.col, a.last_row, a.last_col}, a.row, a.col, 0U});
   }
-  Owners groups;
+  std::vector<Owner> groups;
+  groups.reserve(state.shared_formulas.size());
   for (std::size_t i = 0; i < state.shared_formulas.size(); ++i) {
     const SheetDecodeState::SharedFormula& f = state.shared_formulas[i];
-    groups[f.master_row].push_back(Owner{f.ref, f.master_col, i});
+    groups.push_back(Owner{f.ref, f.master_row, f.master_col, i});
   }
-  index(arrays);
-  index(groups);
+  sort_by_index(arrays, by_master);
+  sort_by_index(groups, by_master);
   std::vector<bool> resolved(state.shared_formulas.size(), false);
   Sheet& sheet = wb.sheet(sheet_index);
   for (const SheetDecodeState::ExpCell& cell : state.exp_cells) {
