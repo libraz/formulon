@@ -89,12 +89,7 @@ Value SpillCommitter::commit(Value v) const {
       // stale record instead. Every other scalar takes the original path.
       std::optional<BlockedSpillFootprint> refused;
       if (v.is_error() && v.as_error() == ErrorCode::Spill && error_origin() == ErrorOrigin::kRefusedHere) {
-        for (const BlockedSpillFootprint& blocked : sheet_->blocked_spill_footprints()) {
-          if (blocked.anchor_row == row_ && blocked.anchor_col == col_) {
-            refused = blocked;
-            break;
-          }
-        }
+        refused = sheet_->blocked_spill_footprint_at(row_, col_);
       }
       notify_release();
       sheet_->clear_spill(row_, col_);
