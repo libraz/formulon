@@ -1339,6 +1339,76 @@ TEST(CFReader, AColorScaleKeepsTheFirstStopsItsColoursPairUpToThree) {
   EXPECT_EQ(two_colours.thresholds[1].value, "50");
 }
 
+TEST(CFReader, AColorScaleOfAnyOtherCountsStaysAsRead) {
+  // Thresholds and colours per rule: 2/3, 4/5, 5/5 and 4/3.
+  pugi::xml_document doc = Load(R"(
+    <worksheet>
+      <conditionalFormatting sqref="A1:A10">
+        <cfRule type="colorScale" priority="1">
+          <colorScale>
+            <cfvo type="min"/><cfvo type="max"/>
+            <color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/>
+          </colorScale>
+        </cfRule>
+        <cfRule type="colorScale" priority="2">
+          <colorScale>
+            <cfvo type="min"/><cfvo type="percentile" val="33"/><cfvo type="percentile" val="66"/><cfvo type="max"/>
+            <color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/><color rgb="FF5A8AC6"/>
+            <color rgb="FF000000"/>
+          </colorScale>
+        </cfRule>
+        <cfRule type="colorScale" priority="3">
+          <colorScale>
+            <cfvo type="min"/><cfvo type="percentile" val="25"/><cfvo type="percentile" val="50"/>
+            <cfvo type="percentile" val="75"/><cfvo type="max"/>
+            <color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/><color rgb="FF5A8AC6"/>
+            <color rgb="FF000000"/>
+          </colorScale>
+        </cfRule>
+        <cfRule type="colorScale" priority="4">
+          <colorScale>
+            <cfvo type="min"/><cfvo type="percentile" val="33"/><cfvo type="percentile" val="66"/><cfvo type="max"/>
+            <color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/>
+          </colorScale>
+        </cfRule>
+      </conditionalFormatting>
+    </worksheet>)");
+  auto cfs = read_conditional_formats(doc.child("worksheet"));
+  ASSERT_TRUE(cfs);
+  const auto& rules = cfs.value()[0].rules;
+  ASSERT_EQ(rules.size(), 4u);
+  const std::size_t expected[4][2] = {{2, 3}, {4, 5}, {5, 5}, {4, 3}};
+  for (std::size_t i = 0; i < rules.size(); ++i) {
+    EXPECT_EQ(rules[i].color_scale->thresholds.size(), expected[i][0]) << i;
+    EXPECT_EQ(rules[i].color_scale->colors.size(), expected[i][1]) << i;
+  }
+}
+
+TEST(CFReader, AnIconSetWithAnyOtherSurplusStaysAsRead) {
+  pugi::xml_document doc = Load(R"(
+    <worksheet>
+      <conditionalFormatting sqref="A1:A10">
+        <cfRule type="iconSet" priority="1">
+          <iconSet iconSet="5Arrows">
+            <cfvo type="percent" val="0"/><cfvo type="percent" val="20"/><cfvo type="percent" val="40"/>
+            <cfvo type="percent" val="60"/><cfvo type="percent" val="80"/><cfvo type="percent" val="90"/>
+          </iconSet>
+        </cfRule>
+        <cfRule type="iconSet" priority="2">
+          <iconSet iconSet="3Arrows">
+            <cfvo type="percent" val="0"/><cfvo type="percent" val="20"/><cfvo type="percent" val="40"/>
+            <cfvo type="percent" val="60"/><cfvo type="percent" val="80"/>
+          </iconSet>
+        </cfRule>
+      </conditionalFormatting>
+    </worksheet>)");
+  auto cfs = read_conditional_formats(doc.child("worksheet"));
+  ASSERT_TRUE(cfs);
+  ASSERT_EQ(cfs.value()[0].rules.size(), 2u);
+  EXPECT_EQ(cfs.value()[0].rules[0].icon_set->thresholds.size(), 5u);
+  EXPECT_EQ(cfs.value()[0].rules[1].icon_set->thresholds.size(), 4u);
+}
+
 TEST(CFReader, AnIconSetKeepsOnlyTheBoundariesItHasIconsFor) {
   pugi::xml_document doc = Load(R"(
     <worksheet>

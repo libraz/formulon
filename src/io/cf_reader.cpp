@@ -148,11 +148,13 @@ void ReadColorScale(const pugi::xml_node& scale, cf::ColorScaleSpec* out) {
       out->colors.push_back(ReadColor(child));
     }
   }
-  // Excel keeps the first stops the two lists pair up, three at most, and saves and draws that scale.
-  const std::size_t stops = std::min({out->thresholds.size(), out->colors.size(), std::size_t{3}});
-  if (stops >= 2U) {
-    out->thresholds.resize(stops);
-    out->colors.resize(stops);
+  // Excel saves four thresholds with four colours as the first three stops, and three thresholds with two colours
+  // as the first two; any other count stays as read.
+  const std::size_t thresholds = out->thresholds.size();
+  const std::size_t colors = out->colors.size();
+  if ((thresholds == 4U && colors == 4U) || (thresholds == 3U && colors == 2U)) {
+    out->thresholds.resize(thresholds - 1U);
+    out->colors.resize(std::min<std::size_t>(colors, 3U));
   }
 }
 
@@ -377,9 +379,9 @@ void ReadIconSet(const pugi::xml_node& iset, cf::IconSetSpec* out) {
     }
     out->thresholds.push_back(ReadCfvo(cfvo));
   }
-  // Excel keeps the boundaries the set has icons for and drops the rest.
-  if (out->thresholds.size() >= cf::icon_count(out->name)) {
-    out->thresholds.resize(cf::icon_count(out->name) - 1U);
+  // A three-icon set with one boundary too many saves without the last one; any other surplus stays as read.
+  if (cf::icon_count(out->name) == 3U && out->thresholds.size() == 3U) {
+    out->thresholds.resize(2U);
   }
 }
 
