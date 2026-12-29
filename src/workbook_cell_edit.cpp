@@ -470,6 +470,11 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
     mark_spill_anchor_dirty_if_covered(mutator, sheet_index, sheets_, row, col);
     mark_blocked_spill_anchors_released_by_cell(mutator, sheet_index, sheets_, row, col);
     sheets_[sheet_index].clear_error_detail(row, col);
+    // The registration below wakes the readers of the new block; those of a replaced one are found before it goes.
+    if (const Cell* previous = sheets_[sheet_index].cell_at(row, col);
+        previous != nullptr && previous->array_block_rows != 0U) {
+      mutator.mark_observers_dirty(node, sheets_[sheet_index]);
+    }
     // Persist the formula text on the sheet first so a later `recalc()`
     // reads what the user actually typed. This also resets `cached_value`
     // to blank. The cell keeps the parse within the tree budget; a kept

@@ -324,6 +324,14 @@ Expected<TableResult, Error> compute_table(Workbook& wb, std::size_t sheet_index
   return result;
 }
 
+// Dirties the formulas that read whether a cell of `ref` holds one, as its table's results do.
+void mark_table_observers_dirty(const eval::RecalcEngine::LockedMutator& mutator, std::size_t sheet_index,
+                                const Sheet& sheet, const MergeRange& ref) {
+  for (const utils::RectCoord at : utils::RectRange(ref.first_row, ref.first_col, ref.last_row, ref.last_col)) {
+    mutator.mark_observers_dirty(eval::CellNodeId{static_cast<std::uint16_t>(sheet_index), at.row, at.col}, sheet);
+  }
+}
+
 // One table of the workbook and whether it is still to be computed.
 struct OwedTable {
   std::size_t sheet_index = 0;
@@ -420,6 +428,7 @@ Expected<void, Error> Workbook::add_data_table(std::size_t sheet_index, MergeRan
   {
     std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
     sheets_[sheet_index].mutable_data_tables().push_back(table);
+    mark_table_observers_dirty(engine_->locked_mutator(), sheet_index, sheets_[sheet_index], ref);
   }
   data_tables_pending_ = true;
   return Expected<void, Error>::Ok();
@@ -440,6 +449,7 @@ Expected<void, Error> Workbook::remove_data_table(std::size_t sheet_index, std::
     std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
     std::vector<DataTable>& tables = sheets_[sheet_index].mutable_data_tables();
     tables.erase(tables.begin() + (found - tables.data()));
+    mark_table_observers_dirty(engine_->locked_mutator(), sheet_index, sheets_[sheet_index], ref);
   }
   for (const utils::RectCoord at : utils::RectRange(ref.first_row, ref.first_col, ref.last_row, ref.last_col)) {
     put_cell_value(sheet_index, at.row, at.col, Value::blank());

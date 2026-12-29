@@ -16,6 +16,7 @@
 
 #include "calc_settings.h"
 #include "cell.h"
+#include "data_table.h"
 #include "eval/dynamic_read_log.h"
 #include "eval/function_registry.h"
 #include "eval/host_call.h"
@@ -24,6 +25,7 @@
 #include "eval/scheduler.h"
 #include "eval/volatile_tracker.h"
 #include "gtest/gtest.h"
+#include "merge_range.h"
 #include "sheet.h"
 #include "table.h"
 #include "value.h"
@@ -1514,6 +1516,68 @@ TEST(FormulaReaders, DeletedReadersAndTargetsLeaveNoObserver) {
   const Value v = At_(wb, {0U, kD});
   EXPECT_TRUE(v.is_error()) << v.debug_to_string();
   EXPECT_EQ(wb.sheet(0).cell_at(0U, kD)->formula_text, "=ISFORMULA(#REF!)");
+}
+
+// A data table's cells read as formulas, so adding or removing one wakes the readers of its cells.
+TEST(FormulaReaders, AddingAndRemovingADataTableWakesItsReaders) {
+  Workbook wb = Workbook::create();
+  Formula(wb, {2U, kB}, "=B1*2");
+  Number(wb, {3U, kA}, 1.0);
+  Number(wb, {4U, kA}, 2.0);
+  Formula(wb, {9U, kD}, "=ISFORMULA(B4)");
+  Recalc(wb);
+  ExpectBoolAt(wb, {9U, kD}, false, "before the table");
+  DataTableInput input;
+  input.present = true;
+  input.row = 0U;
+  input.col = kB;
+  ASSERT_TRUE(static_cast<bool>(wb.add_data_table(0U, MergeRange{3U, kB, 4U, kB}, DataTableInput{}, input)));
+  Recalc(wb);
+  ExpectBoolAt(wb, {9U, kD}, true, "with the table");
+  ASSERT_TRUE(static_cast<bool>(wb.remove_data_table(0U, 3U, kB)));
+  Recalc(wb);
+  ExpectBoolAt(wb, {9U, kD}, false, "after the table");
+}
+
+// A formula entered over a legacy array's anchor ends the array for the readers of its other cells too.
+TEST(FormulaReaders, ReplacingALegacyArrayWakesTheReadersOfItsMembers) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_array_formula(0U, 0U, kA, 3U, 1U, "=E1:E3")));
+  Recalc(wb);
+  Formula(wb, {0U, kC}, "=ISFORMULA(A3)");
+  Recalc(wb);
+  ExpectBoolAt(wb, {0U, kC}, true, "array member");
+  Formula(wb, {0U, kA}, "=1");
+  Recalc(wb);
+  ExpectBoolAt(wb, {0U, kC}, false, "after the replacement");
+}
+
+// A table growing over a formula writes its header there, which the readers of that formula follow.
+TEST(FormulaReaders, ATableHeaderWrittenOverAFormulaWakesItsReaders) {
+  Workbook wb = Workbook::create();
+  const char* headers[] = {"a", "b", "c"};
+  TableMetadata table;
+  table.sheet_index = 0U;
+  table.name = "T";
+  table.display_name = "T";
+  table.ref = "A1:C3";
+  for (std::uint32_t col = 0U; col < 3U; ++col) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, col, Value::text(headers[col]))));
+    TableColumn column;
+    column.id = col + 1U;
+    column.name = headers[col];
+    table.columns.push_back(column);
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.add_table(table)));
+  Formula(wb, {0U, kD}, "=1+1");
+  Formula(wb, {9U, kF}, "=ISFORMULA(D1)");
+  Recalc(wb);
+  ExpectBoolAt(wb, {9U, kF}, true, "before the growth");
+  const auto growth = wb.plan_table_growth(0U, MergeRange{0U, kD, 0U, kD});
+  ASSERT_TRUE(growth.has_value());
+  wb.grow_table(*growth);
+  Recalc(wb);
+  ExpectBoolAt(wb, {9U, kF}, false, "after the growth");
 }
 
 }  // namespace

@@ -247,8 +247,13 @@ void add_table_columns_locked(TableMetadata& table, std::size_t offset, std::uin
     left = column.name;
     if (table.header_row) {
       const std::uint32_t col = rect.first_col + static_cast<std::uint32_t>(offset) + i;
+      const eval::CellNodeId node = make_node(sheet_index, rect.first_row, col);
+      if (const Cell* previous = sheet.cell_at(rect.first_row, col);
+          previous != nullptr && !previous->formula_text.empty()) {
+        mutator.clear_cell_dependencies(node, /*registered_formula_removed=*/true, eval::FormulaText::kRemoved, sheet);
+      }
       sheet.set_cell_text(rect.first_row, col, column.name);
-      mark_dependents_dirty(mutator, make_node(sheet_index, rect.first_row, col));
+      mark_dependents_dirty(mutator, node);
     }
     added.push_back(std::move(column));
   }
