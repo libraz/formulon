@@ -1305,5 +1305,60 @@ TEST(CFReader, AdoptedPositionsCountSkippedBlocksAndLinkedEntries) {
   EXPECT_EQ(adopted, (std::vector<std::size_t>{3U}));
 }
 
+TEST(CFReader, AColorScaleKeepsTheFirstStopsItsColoursPairUpToThree) {
+  pugi::xml_document doc = Load(R"(
+    <worksheet>
+      <conditionalFormatting sqref="A1:A10">
+        <cfRule type="colorScale" priority="1">
+          <colorScale>
+            <cfvo type="min"/><cfvo type="percentile" val="33"/><cfvo type="percentile" val="66"/><cfvo type="max"/>
+            <color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/><color rgb="FF5A8AC6"/>
+          </colorScale>
+        </cfRule>
+        <cfRule type="colorScale" priority="2">
+          <colorScale>
+            <cfvo type="min"/><cfvo type="percentile" val="50"/><cfvo type="max"/>
+            <color rgb="FFF8696B"/><color rgb="FFFFEB84"/>
+          </colorScale>
+        </cfRule>
+      </conditionalFormatting>
+    </worksheet>)");
+  auto cfs = read_conditional_formats(doc.child("worksheet"));
+  ASSERT_TRUE(cfs);
+  ASSERT_EQ(cfs.value()[0].rules.size(), 2u);
+  const cf::ColorScaleSpec& four = *cfs.value()[0].rules[0].color_scale;
+  ASSERT_EQ(four.thresholds.size(), 3u);
+  ASSERT_EQ(four.colors.size(), 3u);
+  EXPECT_EQ(four.thresholds[2].type, cf::CfvoType::Percentile);
+  EXPECT_EQ(four.thresholds[2].value, "66");
+  EXPECT_EQ(four.colors[2], cf::Color({0x63, 0xBE, 0x7B, 255}));
+  const cf::ColorScaleSpec& two_colours = *cfs.value()[0].rules[1].color_scale;
+  ASSERT_EQ(two_colours.thresholds.size(), 2u);
+  ASSERT_EQ(two_colours.colors.size(), 2u);
+  EXPECT_EQ(two_colours.thresholds[1].type, cf::CfvoType::Percentile);
+  EXPECT_EQ(two_colours.thresholds[1].value, "50");
+}
+
+TEST(CFReader, AnIconSetKeepsOnlyTheBoundariesItHasIconsFor) {
+  pugi::xml_document doc = Load(R"(
+    <worksheet>
+      <conditionalFormatting sqref="A1:A10">
+        <cfRule type="iconSet" priority="1">
+          <iconSet iconSet="3Arrows">
+            <cfvo type="percent" val="0"/><cfvo type="percent" val="25"/><cfvo type="percent" val="50"/>
+            <cfvo type="percent" val="75"/>
+          </iconSet>
+        </cfRule>
+      </conditionalFormatting>
+    </worksheet>)");
+  auto cfs = read_conditional_formats(doc.child("worksheet"));
+  ASSERT_TRUE(cfs);
+  const cf::IconSetSpec& icons = *cfs.value()[0].rules[0].icon_set;
+  EXPECT_EQ(icons.floor.value, "0");
+  ASSERT_EQ(icons.thresholds.size(), 2u);
+  EXPECT_EQ(icons.thresholds[0].value, "25");
+  EXPECT_EQ(icons.thresholds[1].value, "50");
+}
+
 }  // namespace
 }  // namespace formulon::io

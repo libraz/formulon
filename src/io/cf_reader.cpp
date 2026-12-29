@@ -148,6 +148,12 @@ void ReadColorScale(const pugi::xml_node& scale, cf::ColorScaleSpec* out) {
       out->colors.push_back(ReadColor(child));
     }
   }
+  // Excel keeps the first stops the two lists pair up, three at most, and saves and draws that scale.
+  const std::size_t stops = std::min({out->thresholds.size(), out->colors.size(), std::size_t{3}});
+  if (stops >= 2U) {
+    out->thresholds.resize(stops);
+    out->colors.resize(stops);
+  }
 }
 
 /// An unsigned attribute held in an int32 field; a value past int32 reads as absent, like malformed text.
@@ -370,6 +376,10 @@ void ReadIconSet(const pugi::xml_node& iset, cf::IconSetSpec* out) {
       continue;
     }
     out->thresholds.push_back(ReadCfvo(cfvo));
+  }
+  // Excel keeps the boundaries the set has icons for and drops the rest.
+  if (out->thresholds.size() >= cf::icon_count(out->name)) {
+    out->thresholds.resize(cf::icon_count(out->name) - 1U);
   }
 }
 
