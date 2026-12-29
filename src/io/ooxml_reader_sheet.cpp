@@ -117,7 +117,11 @@ Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std::size_
   // thread stubs in it can be told apart from notes.
   if (ooxml::has_part(zip, aux.threaded_comments)) {
     ASSIGN_OR_RETURN(auto tb, zip.read_entry(aux.threaded_comments.path));
-    ASSIGN_OR_RETURN(auto threads, read_threaded_comments(tb));
+    std::uint32_t skipped_threads = 0;
+    ASSIGN_OR_RETURN(auto threads, read_threaded_comments(tb, &skipped_threads));
+    if (diagnostics != nullptr) {
+      diagnostics->skipped_feature_count += skipped_threads;
+    }
     wb.sheet(i).mutable_threaded_comments() = std::move(threads);
     consumed_parts.insert(aux.threaded_comments.path);
   }
@@ -138,7 +142,11 @@ Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std::size_
   if (ooxml::has_part(zip, aux.comments)) {
     ASSIGN_OR_RETURN(auto cb, zip.read_entry(aux.comments.path));
     std::vector<std::string> authors;
-    ASSIGN_OR_RETURN(auto comments, read_comments(cb, &authors));
+    std::uint32_t skipped_notes = 0;
+    ASSIGN_OR_RETURN(auto comments, read_comments(cb, &authors, &skipped_notes));
+    if (diagnostics != nullptr) {
+      diagnostics->skipped_feature_count += skipped_notes;
+    }
     drop_thread_stubs(comments, wb.sheet(i).threaded_comments());
     if (!vml_bytes.empty()) {
       apply_vml_note_shapes(std::string_view(reinterpret_cast<const char*>(vml_bytes.data()), vml_bytes.size()),
@@ -150,7 +158,7 @@ Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std::size_
         authors.end());
     wb.sheet(i).set_comment_authors(std::move(authors));
     wb.sheet(i).set_comment_vml_path(vml_path);
-    wb.sheet(i).set_comment_vml_shapes(wb.sheet(i).comment_shapes());
+    wb.sheet(i).set_comment_vml_shapes(comment_shapes_read_with(wb.sheet(i), skipped_notes));
     consumed_parts.insert(aux.comments.path);
   } else if (!wb.sheet(i).comment_vml_extra_xml().empty()) {
     // Form controls without notes: the drawing is still the sheet's

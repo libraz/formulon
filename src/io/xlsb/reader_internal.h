@@ -95,7 +95,7 @@ void LiftSheetDrawing(Sheet& sheet, std::size_t sheet_index, const detail::Conte
 /// sheet whose parts do not resolve one to one stays retained and is logged.
 Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, const ZipReader& zip,
                                      const std::vector<FontRecord>& fonts,
-                                     std::unordered_set<std::string>& consumed_parts);
+                                     std::unordered_set<std::string>& consumed_parts, ReadDiagnostics& diagnostics);
 
 /// Applies a chartsheet part's drawing, tab colour and protection to its sheet.
 Expected<void, Error> LoadChartsheetPart(const ZipReader& zip, const std::string& sheet_path, Sheet& sheet);

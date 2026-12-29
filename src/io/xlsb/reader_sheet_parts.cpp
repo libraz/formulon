@@ -161,7 +161,7 @@ void LiftSheetDrawing(Sheet& sheet, std::size_t sheet_index, const ContentTypesV
 /// sheet whose parts do not resolve one to one stays retained and is logged.
 Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, const ZipReader& zip,
                                      const std::vector<FontRecord>& fonts,
-                                     std::unordered_set<std::string>& consumed_parts) {
+                                     std::unordered_set<std::string>& consumed_parts, ReadDiagnostics& diagnostics) {
   const UnknownRelationship* comments = nullptr;
   const UnknownRelationship* vml = nullptr;
   const UnknownRelationship* threads = nullptr;
@@ -188,7 +188,9 @@ Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, cons
   }
   if (threads != nullptr) {
     ASSIGN_OR_RETURN(auto thread_bytes, zip.read_entry(threads->target));
-    ASSIGN_OR_RETURN(sheet.mutable_threaded_comments(), read_threaded_comments(thread_bytes));
+    std::uint32_t skipped_threads = 0;
+    ASSIGN_OR_RETURN(sheet.mutable_threaded_comments(), read_threaded_comments(thread_bytes, &skipped_threads));
+    diagnostics.skipped_feature_count += skipped_threads;
     consumed_parts.insert(threads->target);
   }
   ASSIGN_OR_RETURN(auto vml_bytes, zip.read_entry(vml->target));
@@ -196,8 +198,10 @@ Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, cons
   sheet.set_comment_vml_extra_xml(vml_non_note_shapes(vml_text));
   ASSIGN_OR_RETURN(auto comment_bytes, zip.read_entry(comments->target));
   std::vector<std::string> authors;
-  ASSIGN_OR_RETURN(auto notes,
-                   read_comments_bin(ByteSpan{comment_bytes.data(), comment_bytes.size()}, fonts, &authors));
+  std::uint32_t skipped_notes = 0;
+  ASSIGN_OR_RETURN(auto notes, read_comments_bin(ByteSpan{comment_bytes.data(), comment_bytes.size()}, fonts, &authors,
+                                                 &skipped_notes));
+  diagnostics.skipped_feature_count += skipped_notes;
   drop_thread_stubs(notes, sheet.threaded_comments());
   apply_vml_note_shapes(vml_text, notes);
   sheet.mutable_comments() = std::move(notes);
@@ -206,7 +210,7 @@ Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, cons
       authors.end());
   sheet.set_comment_authors(std::move(authors));
   sheet.set_comment_vml_path(vml->target);
-  sheet.set_comment_vml_shapes(sheet.comment_shapes());
+  sheet.set_comment_vml_shapes(comment_shapes_read_with(sheet, skipped_notes));
   consumed_parts.insert(comments->target);
 
   XlsbSheetTail tail = sheet.xlsb_tail();

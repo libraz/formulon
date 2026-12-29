@@ -1,5 +1,6 @@
 #include "io/threaded_comments_io.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -20,6 +21,7 @@
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/status_macros.h"
+#include "utils/structured_log.h"
 #include "utils/xsd_bool.h"
 
 namespace formulon::io {
@@ -145,7 +147,11 @@ std::uint32_t ModelOffset(std::string_view text, std::uint32_t offset) {
 
 }  // namespace
 
-Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::vector<std::uint8_t>& bytes) {
+Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::vector<std::uint8_t>& bytes,
+                                                                     std::uint32_t* skipped) {
+  if (skipped != nullptr) {
+    *skipped = 0;
+  }
   pugi::xml_document doc;
   RETURN_IF_ERROR(load_xml_part(doc, bytes, "threaded_comments_reader", "threadedComments part", kThreadedNs));
   const pugi::xml_node root = doc.child("ThreadedComments");
@@ -154,11 +160,19 @@ Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::
                       "context=threaded_comments_reader");
   }
   std::vector<ThreadedComment> out;
+  std::unordered_set<std::string> dropped_ids;
   for (pugi::xml_node node = root.child("threadedComment"); node; node = node.next_sibling("threadedComment")) {
     auto rc = parse_a1(node.attribute("ref").value());
     if (!rc) {
-      return make_error(FormulonErrorCode::kIoSheetCorrupt, "threadedComment: ref missing or unparseable",
-                        "context=threaded_comments_reader ref=" + std::string(node.attribute("ref").value()));
+      // A comment carries no cell value, so one without a cell is dropped, with its replies, and the load continues.
+      StructuredLog("io.sheet.overlay.skip")
+          .field("part", std::string_view("threadedComments"))
+          .field("reason", std::string_view("ref missing or unparseable"))
+          .field("ref", std::string_view(node.attribute("ref").value()))
+          .error_code(FormulonErrorCode::kIoSheetCorrupt)
+          .warn();
+      dropped_ids.insert(node.attribute("id").value());
+      continue;
     }
     ThreadedComment c;
     c.row = rc.value().first;
@@ -186,6 +200,19 @@ Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::
       c.mentions.push_back(std::move(mention));
     }
     out.push_back(std::move(c));
+  }
+  std::size_t dropped = dropped_ids.size();
+  if (!dropped_ids.empty()) {
+    const std::size_t before = out.size();
+    out.erase(std::remove_if(out.begin(), out.end(),
+                             [&dropped_ids](const ThreadedComment& c) {
+                               return !c.parent_id.empty() && dropped_ids.count(c.parent_id) != 0U;
+                             }),
+              out.end());
+    dropped += before - out.size();
+  }
+  if (skipped != nullptr) {
+    *skipped = static_cast<std::uint32_t>(dropped);
   }
   return out;
 }

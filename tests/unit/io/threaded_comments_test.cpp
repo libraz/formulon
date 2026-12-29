@@ -239,6 +239,24 @@ TEST(ThreadedComments, CommentWithNoTimeOmitsDtAndRoundTrips) {
   EXPECT_TRUE(decoded.value()[0].created.empty());
 }
 
+// A comment whose ref names no cell is skipped with its replies, and each is counted.
+TEST(ThreadedComments, ACommentWithoutACellIsSkippedWithItsReplies) {
+  constexpr std::string_view kOther = "{33333333-AAAA-4BBB-8CCC-DDDDDDDDDDDD}";
+  std::string xml = io::write_threaded_comments({Comment(kThread, 0, 0, kAlice, "root"),
+                                                 Comment(kReply, 0, 0, kAlice, "reply", kThread),
+                                                 Comment(kOther, 2, 2, kAlice, "other")});
+  const std::size_t at = xml.find("ref=\"A1\"");
+  ASSERT_NE(at, std::string::npos);
+  xml.replace(at, 8U, "ref=\"\"");
+  std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
+  std::uint32_t skipped = 99U;
+  auto decoded = io::read_threaded_comments(bytes, &skipped);
+  ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
+  ASSERT_EQ(decoded.value().size(), 1U);
+  EXPECT_EQ(decoded.value()[0].id, kOther);
+  EXPECT_EQ(skipped, 2U);
+}
+
 TEST(ThreadedComments, AddedCommentWithNoTimeIsStamped) {
   Workbook wb = WorkbookWithPersons();
   ThreadedComment c = Comment(kThread, 0, 0, kAlice, "undated");

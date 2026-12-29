@@ -221,6 +221,53 @@ TEST(CommentsRoundTrip, InvalidAuthorIdsDoNotSelectAnAuthor) {
   }
 }
 
+// A note whose ref names no cell is skipped and counted; the notes around it load.
+TEST(CommentsRoundTrip, ACommentWithoutACellIsSkippedAndCounted) {
+  const std::string xml =
+      "<?xml version=\"1.0\"?><comments><authors><author>a</author></authors><commentList>"
+      "<comment ref=\"\" authorId=\"0\"><text><t>empty</t></text></comment>"
+      "<comment ref=\"ZZZZ1\" authorId=\"0\"><text><t>off grid</t></text></comment>"
+      "<comment ref=\"B2\" authorId=\"0\"><text><t>kept</t></text></comment></commentList></comments>";
+  std::uint32_t skipped = 99U;
+  auto out_or = read_comments(AsBytes(xml), nullptr, &skipped);
+  ASSERT_TRUE(static_cast<bool>(out_or)) << out_or.error().message;
+  ASSERT_EQ(out_or.value().size(), 1U);
+  EXPECT_EQ(out_or.value()[0].text, "kept");
+  EXPECT_EQ(skipped, 2U);
+}
+
+// A workbook whose note names no cell loads with that note counted, and its save
+// regenerates the drawing, so the skipped note leaves no shape behind.
+TEST(CommentsRoundTrip, ASkippedNoteLeavesNoShapeInTheSavedDrawing) {
+  Workbook wb = Workbook::create();
+  wb.sheet(0).mutable_comments().emplace_back(0U, 0U, "a", "keep");
+  wb.sheet(0).mutable_comments().emplace_back(1U, 1U, "a", "drop");
+  auto saved = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+  std::string comments;
+  ASSERT_TRUE(test::extract_part(test::span_of(saved.value()), "xl/comments1.xml", &comments));
+  const std::size_t at = comments.find("ref=\"B2\"");
+  ASSERT_NE(at, std::string::npos);
+  comments.replace(at, 8U, "ref=\"\"");
+  const std::vector<std::uint8_t> edited =
+      test::replace_part(test::span_of(saved.value()), "xl/comments1.xml", comments);
+
+  auto loaded = read_ooxml(test::span_of(edited));
+  ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+  EXPECT_EQ(loaded.value().diagnostics.skipped_feature_count, 1U);
+  ASSERT_EQ(loaded.value().workbook.sheet(0).comments().size(), 1U);
+  auto resaved = write_ooxml(loaded.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+  std::string vml;
+  ASSERT_TRUE(test::extract_part(test::span_of(resaved.value()), "xl/drawings/vmlDrawing1.vml", &vml));
+  std::size_t notes = 0U;
+  for (std::size_t pos = vml.find("ObjectType=\"Note\""); pos != std::string::npos;
+       pos = vml.find("ObjectType=\"Note\"", pos + 1U)) {
+    ++notes;
+  }
+  EXPECT_EQ(notes, 1U);
+}
+
 TEST(CommentsRoundTrip, MissingRootRejected) {
   const std::string xml = "<?xml version=\"1.0\"?><notcomments/>";
   auto out_or = read_comments(AsBytes(xml));

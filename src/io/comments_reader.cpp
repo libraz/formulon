@@ -28,11 +28,15 @@
 #include "utils/expected.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
+#include "utils/structured_log.h"
 
 namespace formulon::io {
 
 Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::uint8_t>& bytes,
-                                                        std::vector<std::string>* authors_out) {
+                                                        std::vector<std::string>* authors_out, std::uint32_t* skipped) {
+  if (skipped != nullptr) {
+    *skipped = 0;
+  }
   std::vector<CellComment> out;
   pugi::xml_document doc;
   RETURN_IF_ERROR(load_xml_part(doc, bytes, "comments_reader", "comments part", kNsSpreadsheetMl));
@@ -62,16 +66,20 @@ Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::u
     // surface the empty list rather than failing.
     return out;
   }
+  std::uint32_t skip_count = 0;
   for (pugi::xml_node c = list.child("comment"); c; c = c.next_sibling("comment")) {
     const std::string_view ref = c.attribute("ref").value();
-    if (ref.empty()) {
-      return make_error(FormulonErrorCode::kIoSheetCorrupt, "comment: missing/empty ref", "context=comments_reader");
-    }
     auto rc = parse_a1(ref);
-    if (!rc) {
-      std::string ctx("context=comments_reader ref=");
-      ctx.append(ref);
-      return make_error(FormulonErrorCode::kIoSheetCorrupt, "comment: ref unparseable", std::move(ctx));
+    if (ref.empty() || !rc) {
+      // A note carries no cell value, so one without a cell is dropped and the load continues.
+      StructuredLog("io.sheet.overlay.skip")
+          .field("part", std::string_view("comments"))
+          .field("reason", std::string_view("ref missing or unparseable"))
+          .field("ref", ref)
+          .error_code(FormulonErrorCode::kIoSheetCorrupt)
+          .warn();
+      ++skip_count;
+      continue;
     }
     CellComment cc;
     cc.row = rc.value().first;
@@ -102,6 +110,9 @@ Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::u
       }
     }
     out.push_back(std::move(cc));
+  }
+  if (skipped != nullptr) {
+    *skipped = skip_count;
   }
   return out;
 }
@@ -395,6 +406,17 @@ void apply_vml_note_shapes(std::string_view source, std::vector<CellComment>& co
       }
     }
   }
+}
+
+std::vector<CommentShape> comment_shapes_read_with(const Sheet& sheet, std::uint32_t skipped_notes) {
+  std::vector<CommentShape> shapes = sheet.comment_shapes();
+  if (skipped_notes != 0U) {
+    CommentShape skipped;
+    skipped.row = std::numeric_limits<std::uint32_t>::max();
+    skipped.col = std::numeric_limits<std::uint32_t>::max();
+    shapes.push_back(std::move(skipped));
+  }
+  return shapes;
 }
 
 std::string vml_non_note_shapes(std::string_view source) {

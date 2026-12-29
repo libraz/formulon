@@ -501,7 +501,7 @@ Expected<std::vector<std::string>, Error> LoadSheetDependentParts(
   // Notes and threads, through one BrtLegacyDrawing and the sheet's relationships, and the persons the threads name.
   RETURN_IF_ERROR(consume_persons_part(zip, wb, consumed_parts, book_rels));
   for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    RETURN_IF_ERROR(LiftSheetNotes(wb.sheet(i), i, zip, wb.styles().fonts, consumed_parts));
+    RETURN_IF_ERROR(LiftSheetNotes(wb.sheet(i), i, zip, wb.styles().fonts, consumed_parts, table_diagnostics));
   }
 
   // Pivot caches and tables, reached through the sheet relationships the

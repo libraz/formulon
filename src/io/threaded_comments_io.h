@@ -24,8 +24,11 @@
 namespace formulon::io {
 
 /// Parses a threadedComments part. Fails with `kIoSheetCorrupt` on a missing
-/// root or an absent / unparseable `ref`.
-Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::vector<std::uint8_t>& bytes);
+/// root. A comment whose `ref` is absent or not an A1 cell is skipped and
+/// logged, with the replies to it; `skipped`, when non-null, receives how many
+/// comments were.
+Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::vector<std::uint8_t>& bytes,
+                                                                     std::uint32_t* skipped = nullptr);
 
 /// Parses a persons part. Fails with `kIoSheetCorrupt` on a missing root.
 Expected<std::vector<Person>, Error> read_persons(const std::vector<std::uint8_t>& bytes);

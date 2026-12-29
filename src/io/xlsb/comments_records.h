@@ -25,9 +25,11 @@ namespace xlsb {
 
 /// Decodes a comments part. A run's font index resolves through `fonts`; one
 /// outside it leaves the run's font unset. `authors_out` receives the author
-/// list in stored order.
+/// list in stored order. A note whose range lies outside the grid is skipped
+/// and logged; `skipped`, when non-null, receives how many were.
 Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const std::vector<FontRecord>& fonts,
-                                                            std::vector<std::string>* authors_out);
+                                                            std::vector<std::string>* authors_out,
+                                                            std::uint32_t* skipped = nullptr);
 
 /// The font table index of each note run's font: the table's own entries,
 /// then the run fonts it lacks, appended in note order.

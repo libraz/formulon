@@ -285,7 +285,8 @@ TEST(XlsbParityThreadsEdit, ThreadsAndPersonsReadFromExcelsSave) {
   EXPECT_TRUE(zip.has_entry("xl/persons/person.xml"));
 }
 
-TEST(XlsbNotesRead, ANoteOutsideTheGridIsRefused) {
+// A note outside the grid is skipped and counted; one on the last cell loads.
+TEST(XlsbNotesRead, ANoteOutsideTheGridIsSkippedAndCounted) {
   const auto part = [](std::uint32_t row, std::uint32_t col) {
     std::vector<std::uint8_t> payload(20U, 0U);
     for (const auto& [at, v] : {std::pair<std::size_t, std::uint32_t>{4U, row}, {8U, row}, {12U, col}, {16U, col}}) {
@@ -297,14 +298,19 @@ TEST(XlsbNotesRead, ANoteOutsideTheGridIsRefused) {
     emit_record(bytes, kBrtBeginComment, payload);
     return bytes;
   };
-  const auto read = [](const std::vector<std::uint8_t>& bytes) {
-    return read_comments_bin(ByteSpan{bytes.data(), bytes.size()}, {}, nullptr);
+  std::uint32_t skipped = 99U;
+  const auto read = [&skipped](const std::vector<std::uint8_t>& bytes) {
+    return read_comments_bin(ByteSpan{bytes.data(), bytes.size()}, {}, nullptr, &skipped);
   };
-  ASSERT_TRUE(static_cast<bool>(read(part(1048575U, 16383U))));
+  const auto last = read(part(1048575U, 16383U));
+  ASSERT_TRUE(static_cast<bool>(last));
+  EXPECT_EQ(last.value().size(), 1U);
+  EXPECT_EQ(skipped, 0U);
   for (const auto& [row, col] : {std::pair<std::uint32_t, std::uint32_t>{1048576U, 0U}, {0U, 16384U}}) {
     const auto got = read(part(row, col));
-    ASSERT_FALSE(static_cast<bool>(got)) << row << "," << col;
-    EXPECT_EQ(got.error().code, FormulonErrorCode::kIoXlsbRecordCorrupt);
+    ASSERT_TRUE(static_cast<bool>(got)) << row << "," << col;
+    EXPECT_TRUE(got.value().empty()) << row << "," << col;
+    EXPECT_EQ(skipped, 1U) << row << "," << col;
   }
 }
 

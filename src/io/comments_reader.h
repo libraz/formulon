@@ -31,12 +31,14 @@ namespace formulon::io {
 ///
 /// Errors:
 ///   * `kIoXmlParse` on malformed XML.
-///   * `kIoSheetCorrupt` on a missing root, missing `ref=`, or
-///     unparseable A1 cell reference.
+///   * `kIoSheetCorrupt` on a missing root.
 ///
-/// When `authors` is non-null it receives the `<authors>` table in order.
+/// A comment whose `ref=` is missing or not an A1 cell is skipped and logged;
+/// `skipped`, when non-null, receives how many were. When `authors` is
+/// non-null it receives the `<authors>` table in order.
 Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::uint8_t>& bytes,
-                                                        std::vector<std::string>* authors = nullptr);
+                                                        std::vector<std::string>* authors = nullptr,
+                                                        std::uint32_t* skipped = nullptr);
 
 /// The prefixes (no colon) a VML drawing's text declares for the VML, Office
 /// and Excel namespaces; `v`, `o` and `x` for a namespace it does not declare,
@@ -63,6 +65,11 @@ std::size_t find_vml_element(std::string_view text, std::string_view qname, std:
 /// shapes of a comment VML drawing onto the `comments` anchored at the same cells. The drawing is
 /// scanned as text, since Excel's VML is not always well-formed XML.
 void apply_vml_note_shapes(std::string_view vml, std::vector<CellComment>& comments);
+
+/// The note shapes a sheet's source comment VML is recorded as read with. A
+/// note the reader skipped left its shape in that drawing, so the record then
+/// names one shape the model lacks and a save regenerates the drawing.
+std::vector<CommentShape> comment_shapes_read_with(const Sheet& sheet, std::uint32_t skipped_notes);
 
 /// The shapes of a comment VML drawing that are not notes (form controls such
 /// as checkboxes and buttons), each preceded by the shape types other than the

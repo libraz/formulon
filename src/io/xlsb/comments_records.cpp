@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -24,6 +25,7 @@
 #include "sheet.h"
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
+#include "utils/structured_log.h"
 #include "utils/text_ops.h"
 #include "utils/utf8_length.h"
 
@@ -41,10 +43,14 @@ std::string FontKey(const FontRecord& font) {
 }  // namespace
 
 Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const std::vector<FontRecord>& fonts,
-                                                            std::vector<std::string>* authors_out) {
+                                                            std::vector<std::string>* authors_out,
+                                                            std::uint32_t* skipped) {
   std::vector<std::string> authors;
   std::vector<CellComment> out;
   std::string uid;
+  std::uint32_t skip_count = 0;
+  // Set while the records of a skipped note run, so its text attaches to no other note.
+  bool skipping = false;
   while (part.size > 0U) {
     ASSIGN_OR_RETURN(const XlsbRecord rec, read_record(part));
     ByteSpan p = rec.payload;
@@ -56,9 +62,17 @@ Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const
     } else if (rec.type == kBrtBeginComment) {
       ASSIGN_OR_RETURN(const std::uint32_t author, read_u32(p));
       ASSIGN_OR_RETURN(const MergeRange cell, read_rfx(p));
-      if (!Sheet::rect_in_grid(cell.first_row, cell.first_col, cell.last_row, cell.last_col)) {
-        return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtBeginComment range out of bounds",
-                          kReadXlsbContext);
+      skipping = !Sheet::rect_in_grid(cell.first_row, cell.first_col, cell.last_row, cell.last_col);
+      if (skipping) {
+        // A note carries no cell value, so one without a cell is dropped and the load continues.
+        StructuredLog("xlsb.reader.skipped")
+            .field("kind", std::string_view("comment"))
+            .field("row", static_cast<std::int64_t>(cell.first_row))
+            .field("col", static_cast<std::int64_t>(cell.first_col))
+            .warn();
+        ++skip_count;
+        uid.clear();
+        continue;
       }
       CellComment& note = out.emplace_back();
       note.row = cell.first_row;
@@ -66,7 +80,7 @@ Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const
       note.author = author < authors.size() ? authors[author] : std::string();
       note.uid = std::move(uid);
       uid.clear();
-    } else if (rec.type == kBrtCommentText && !out.empty()) {
+    } else if (rec.type == kBrtCommentText && !out.empty() && !skipping) {
       ASSIGN_OR_RETURN(RichStr text, read_rich_str(p));
       CellComment& note = out.back();
       for (std::size_t i = 0; i < text.runs.size(); ++i) {
@@ -83,6 +97,9 @@ Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const
   }
   if (authors_out != nullptr) {
     *authors_out = std::move(authors);
+  }
+  if (skipped != nullptr) {
+    *skipped = skip_count;
   }
   return out;
 }
