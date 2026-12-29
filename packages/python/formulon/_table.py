@@ -208,9 +208,11 @@ class Table(_NoCopy):
         mark going with the column, and every structured reference naming a
         dropped column becomes ``#REF!``. A range adding columns on the left
         raises ``InvalidArgumentError``, one adding a column over spill output
-        :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED``. The update is
-        all-or-nothing. Rename with :meth:`rename` and
-        change the style with :meth:`update_style_options`.
+        :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED``. A range that leaves no data row between the
+        header and totals rows raises ``InvalidArgumentError``; one that drops data rows while the table's AutoFilter
+        has criteria hiding a data row raises :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED`` (an
+        update that turns ``header_row`` off drops the filter first and is not refused). The update is
+        all-or-nothing. Rename with :meth:`rename` and change the style with :meth:`update_style_options`.
 
         A cell write beside the table can also grow it (see
         :meth:`Sheet.set_value` and :meth:`Sheet.set_values`). Only a table
@@ -268,15 +270,17 @@ class Table(_NoCopy):
           FormulaSyntaxError: when ``range`` is text that is not an A1 reference.
           FormulonError: with ``StatusCode.INVALID_ARGUMENT`` when ``range``
             names another sheet, does not overlap the table,
-            does not start where the table starts once the toggles apply, or adds
-            columns on its left; or when an element of ``columns`` sets
+            does not start where the table starts once the toggles apply, adds
+            columns on its left or leaves no data row between the header and totals rows; or when an
+            element of ``columns`` sets
             ``calculated_formula`` on a column ``range`` adds.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` when turning the header
             row off leaves no data row, or the shift for turning it on cannot be made;
             when turning the totals row on finds the row below occupied while something
             straddles the table's columns, or the table on the last grid row; or when
             turning it off finds a formula or defined name referencing the totals row;
-            or when ``range`` adds a column over spill output.
+            or when ``range`` adds a column over spill output, or drops data rows while the table's
+            AutoFilter has criteria hiding a data row.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """

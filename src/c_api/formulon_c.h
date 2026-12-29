@@ -3104,6 +3104,9 @@ typedef struct {
  * calculated-column mark going with the column, and every structured
  * reference naming a dropped column becomes `#REF!`, in cell formulas,
  * defined names and the other parts that hold formulas.
+ * A range that leaves no data row between the header and totals rows is refused, and so is one that drops data rows
+ * while the table's AutoFilter has criteria hiding a data row; a patch that turns the header row off drops the filter
+ * first and is not refused.
  *
  * Column patches apply after the range, header and totals rows, so a column's
  * totals settings take effect on the totals row the patch leaves. They are
@@ -3119,7 +3122,8 @@ typedef struct {
  *           `columns_count`, or a label or formula to set is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range or `CLEAR` (a column patch's ops may clear),
  *         `range` is inverted, outside the grid, does not start where the toggled shape
- *         starts, does not overlap the table or adds columns on its left, a row flag is not 0 / 1,
+ *         starts, does not overlap the table, adds columns on its left or leaves no data row between the header
+ *         and totals rows, a row flag is not 0 / 1,
  *         a totals function is outside its enumeration, a label or formula to set is
  *         empty, the totals function that results is custom with no formula, a calculated-column formula is an
  *         array or dynamic-array formula or moves a reference off the grid, or a column patch sets a calculated-column
@@ -3129,6 +3133,7 @@ typedef struct {
  *         calculated-column formula does not parse;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `range` overlaps another table, a
  *         PivotTable, a data table, an array formula or a merged range, or adds a column over spill output,
+ *         or drops data rows while the table's AutoFilter has criteria hiding a data row,
  *         or when turning the header row on or off cannot shift or has no data row to keep,
  *         or when turning the totals row on finds the row below occupied (a
  *         non-blank cell in the table's columns, or a merged range, table,

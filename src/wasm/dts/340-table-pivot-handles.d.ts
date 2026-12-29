@@ -23,6 +23,9 @@ export interface Table {
    *  cells as plain cells, the calculated-column mark going with the column, and every structured reference naming a
    *  dropped column becomes `#REF!`. A range that adds columns on the left fails with `StatusCode.InvalidArgument`,
    *  one that adds a column over spill output with `StatusCode.PreconditionFailed`.
+   *  A range that leaves no data row between the header and totals rows fails with `StatusCode.InvalidArgument`; one
+   *  that drops data rows while the table's AutoFilter has criteria hiding a data row fails with
+   *  `StatusCode.PreconditionFailed` (a patch that turns the header row off drops the filter first and is not refused).
    *
    *  A cell write beside the table can also grow it (see `Sheet.setValue` and `Sheet.setValues`). Only a table with a
    *  header row grows; one with a totals row grows only by columns. It does not grow when a cell the grown range newly

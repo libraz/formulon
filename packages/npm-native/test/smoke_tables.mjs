@@ -773,6 +773,48 @@ test('a header-only range on the last grid row, or with header and totals on one
   }
 });
 
+test('a range leaving no data row beside the totals row, or dropping rows while filtered, is refused', async () => {
+  const mod = await getModule();
+  const wb = headerWorkbook(mod);
+  try {
+    const table = wb.sheet(0).table(0);
+    table.update({ totalsRow: true });
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+    assert.throws(() => table.update({ range: 'A1:B2' }), failsWith(mod.StatusCode.InvalidArgument));
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+  } finally {
+    release(wb);
+  }
+  const filtered = headerWorkbook(mod);
+  try {
+    const table = filtered.sheet(0).table(0);
+    table.setAutoFilter({
+      range: 'A1:B3',
+      columns: [
+        {
+          columnOffset: 1,
+          kind: mod.FilterKind.Custom,
+          conditions: [{ operator: mod.ComparisonOperator.GreaterThan, value: '15' }],
+        },
+      ],
+    });
+    table.applyAutoFilter();
+    for (const range of ['A1:B2', 'A1:A2']) {
+      assert.throws(() => table.update({ range }), failsWith(mod.StatusCode.PreconditionFailed), range);
+    }
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 2, 1));
+    table.update({ range: 'A1:B3' });
+    table.update({ range: 'A1:B4' });
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+    table.update({ range: 'A1:C4' });
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 2));
+    table.update({ headerRow: false, range: 'A2:C3' });
+    assert.deepEqual(rectOf(table), rectLike(1, 0, 2, 2));
+  } finally {
+    release(filtered);
+  }
+});
+
 test('a range with a toggle applies the toggle first and refuses a first row that disagrees', async () => {
   const mod = await getModule();
   const wb = headerWorkbook(mod);

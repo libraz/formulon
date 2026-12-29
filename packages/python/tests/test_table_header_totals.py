@@ -6,7 +6,13 @@ import unittest
 from typing import Callable, Tuple
 
 from formulon import (
+    AutoFilter,
+    AutoFilterColumn,
+    AutoFilterCondition,
+    CellRect,
+    ComparisonOperator,
     ErrorCode,
+    FilterKind,
     FormulonError,
     InvalidArgumentError,
     StatusCode,
@@ -242,6 +248,42 @@ class RangeWidthTests(unittest.TestCase):
             table.update(range="B1:B3")
             self.assert_refused(StatusCode.INVALID_ARGUMENT, lambda: table.update(range="A1:B3"))
             self.assertEqual(rect_of(table), (0, 1, 2, 1))
+
+    def test_a_range_leaving_no_data_row_beside_the_totals_row_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            table = sales_sheet(wb)
+            table.update(totals_row=True)
+            self.assertEqual(rect_of(table), (0, 0, 3, 1))
+            self.assert_refused(StatusCode.INVALID_ARGUMENT, lambda: table.update(range="A1:B2"))
+            self.assertEqual(rect_of(table), (0, 0, 3, 1))
+
+    def test_a_range_dropping_data_rows_while_the_auto_filter_hides_rows_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            table = sales_sheet(wb)
+            table.set_auto_filter(
+                AutoFilter(
+                    range=CellRect(0, 0, 2, 1),
+                    columns=[
+                        AutoFilterColumn(
+                            column_offset=1,
+                            kind=FilterKind.CUSTOM,
+                            conditions=[AutoFilterCondition(ComparisonOperator.GREATER_THAN, "15")],
+                        )
+                    ],
+                )
+            )
+            table.apply_auto_filter()
+            for new_range in ("A1:B2", "A1:A2"):
+                with self.subTest(new_range):
+                    self.assert_refused(StatusCode.PRECONDITION_FAILED, lambda r=new_range: table.update(range=r))
+            self.assertEqual(rect_of(table), (0, 0, 2, 1))
+            table.update(range="A1:B3")
+            table.update(range="A1:B4")
+            self.assertEqual(rect_of(table), (0, 0, 3, 1))
+            table.update(range="A1:C4")
+            self.assertEqual(rect_of(table), (0, 0, 3, 2))
+            table.update(header_row=False, range="A2:C3")
+            self.assertEqual(rect_of(table), (1, 0, 2, 2))
 
 
 class AutoExpandTests(unittest.TestCase):
