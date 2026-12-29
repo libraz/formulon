@@ -927,3 +927,22 @@ test('addTable with columns that are not an array is refused', async () => {
     );
   });
 });
+
+test('a plain integer positional refuses a fraction, NaN, an over-range value and a non-number', async () => {
+  await withWorkbook((wb, f) => {
+    const { ws, pivot } = makeHandles(f, wb);
+    const calls = [
+      ['Workbook.setCalcMode mode', (value) => wb.setCalcMode(value)],
+      ['Sheet.setColumnOutline level', (value) => ws.setColumnOutline(0, 0, value)],
+      ['Pivot.setReportLayout layout', (value) => pivot.setReportLayout(value)],
+    ];
+    for (const [path, call] of calls) {
+      refusesWith(() => call(1.5), RangeError, `${path} must be an integer`);
+      refusesWith(() => call(Number.NaN), RangeError, `${path} must be an integer`);
+      refusesWith(() => call(2 ** 32), RangeError, `${path} is too large`);
+      refusesWith(() => call('1'), TypeError, `${path} must be a number`);
+    }
+    const periods = 'Pivot.setFieldDateGroup group.periods';
+    refusesWith(() => pivot.setFieldDateGroup(0, { periods: 1.5 }), RangeError, `${periods} must be an integer`);
+  });
+});
