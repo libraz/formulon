@@ -216,6 +216,30 @@ test('addCfRule and updateCfRule: an icon-set AutoMin or AutoMax threshold or fl
   });
 });
 
+test('a data bar that states no negative fill or axis colour reads the fill and opaque black', async () => {
+  await withBook((wb, ws, f) => {
+    const id = ws.addCfRule({
+      type: f.CfRuleType.DataBar,
+      ranges: 'A1:A4',
+      dataBar: { min: { type: f.CfValueObjectType.Min }, max: { type: f.CfValueObjectType.Max }, fill: '#638EC6' },
+    });
+    const check = (bar) => {
+      assert.equal(bar.fill.argb >>> 0, 0xff638ec6);
+      assert.equal(bar.negativeFill.argb >>> 0, 0xff638ec6);
+      assert.equal(bar.axisColor.argb >>> 0, 0xff000000);
+      assert.equal(bar.border, null);
+      assert.equal(bar.negativeBorder, null);
+    };
+    check(ws.getCfRule(id).dataBar);
+    const loaded = f.Workbook.load(wb.save());
+    try {
+      check(loaded.sheet(0).listCfRules()[0].dataBar);
+    } finally {
+      loaded.dispose();
+    }
+  });
+});
+
 // ---- text ----
 
 test('addCfRule: text "" is a value, omitted or null is refused', async () => {

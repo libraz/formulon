@@ -21,7 +21,7 @@ from ._enums import (
     IconSetName,
     _enum,
 )
-from ._style_records import Color, ColorInput, Dxf, DxfInput
+from ._style_records import Color, ColorInput, Dxf, DxfInput, _no_color
 
 
 @dataclass(frozen=True)
@@ -133,7 +133,7 @@ class CfDataBar:
     """``<dataBar>`` payload of a conditional-format rule as read.
 
     The fields after ``max_length_pct`` live in the ``x14`` extension rather than the legacy element;
-    ``None`` marks a colour the rule does not state.
+    ``None`` marks a border the rule does not state.
     """
 
     #: The threshold at which the bar is shortest.
@@ -152,14 +152,14 @@ class CfDataBar:
     gradient: bool = True
     #: Where the axis between negative and positive bars sits; automatic by default.
     axis_position: CfDataBarAxisPosition = CfDataBarAxisPosition.AUTOMATIC
-    #: The fill colour of negative bars; ``None`` when the rule does not state it, which means the same as ``fill``.
-    negative_fill: Optional[Color] = None
+    #: The fill colour of negative bars; the same as ``fill`` when the rule states no other.
+    negative_fill: Color = field(default_factory=_no_color)
     #: The border colour of positive bars; ``None`` when the rule states none, which means no border.
     border: Optional[Color] = None
     #: The border colour of negative bars; ``None`` when the rule states none, which means no negative border.
     negative_border: Optional[Color] = None
-    #: The colour of the axis line; ``None`` when the rule states none, which means black.
-    axis_color: Optional[Color] = None
+    #: The colour of the axis line; opaque black when the rule states none.
+    axis_color: Color = field(default_factory=_no_color)
     #: The edge the bar grows from.
     direction: CfDataBarDirection = CfDataBarDirection.CONTEXT
 

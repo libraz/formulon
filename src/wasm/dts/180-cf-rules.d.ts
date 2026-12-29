@@ -92,14 +92,14 @@ export interface CfDataBar {
   readonly gradient: boolean;
   /** Where the axis between negative and positive bars sits. */
   readonly axisPosition: CfDataBarAxisPosition;
-  /** The fill colour of negative bars; `null` when the rule does not state it, which means the same as `fill`. */
-  readonly negativeFill: Color | null;
+  /** The fill colour of negative bars; the same as `fill` when the rule states no other. */
+  readonly negativeFill: Color;
   /** The border colour of positive bars; `null` when the rule states none, which means no border. */
   readonly border: Color | null;
   /** The border colour of negative bars; `null` when the rule states none, which means no negative border. */
   readonly negativeBorder: Color | null;
-  /** The colour of the axis line; `null` when the rule states none, which means black. */
-  readonly axisColor: Color | null;
+  /** The colour of the axis line; opaque black when the rule states none. */
+  readonly axisColor: Color;
   /** The edge the bar grows from. */
   readonly direction: CfDataBarDirection;
 }

@@ -10,12 +10,14 @@ import io
 import re
 import unittest
 import zipfile
+from typing import Optional
 
 from formulon import (
     CellRect,
     CfCellIsRuleInput,
     CfColorScaleInput,
     CfColorScaleRuleInput,
+    CfDataBar,
     CfDataBarInput,
     CfDataBarRuleInput,
     CfExpressionRuleInput,
@@ -195,6 +197,28 @@ class ThresholdValueTests(_Base):
         stored = self.ws.get_cf_rule(rule_id).icon_set
         self.assertEqual([t.type for t in stored.thresholds], [CfValueObjectType.PERCENT, CfValueObjectType.PERCENT])
         self.assertEqual(stored.floor.type, CfValueObjectType.PERCENT)
+
+    def test_a_data_bar_that_states_no_negative_fill_or_axis_colour_reads_the_fill_and_opaque_black(self) -> None:
+        rule_id = self.ws.add_cf_rule(
+            CfDataBarRuleInput(
+                ranges=RANGE,
+                data_bar=CfDataBarInput(
+                    CfValueObject(CfValueObjectType.MIN), CfValueObject(CfValueObjectType.MAX), _rgb(0x63, 0x8E, 0xC6)
+                ),
+            )
+        )
+
+        def check(bar: Optional[CfDataBar]) -> None:
+            assert bar is not None
+            self.assertEqual(bar.fill.argb, 0xFF638EC6)
+            self.assertEqual(bar.negative_fill.argb, 0xFF638EC6)
+            self.assertEqual(bar.axis_color.argb, 0xFF000000)
+            self.assertIsNone(bar.border)
+            self.assertIsNone(bar.negative_border)
+
+        check(self.ws.get_cf_rule(rule_id).data_bar)
+        with Workbook.load(self.wb.save()) as loaded:
+            check(loaded.sheet(0).list_cf_rules()[0].data_bar)
 
 
 class TextTests(_Base):

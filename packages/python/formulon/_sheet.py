@@ -7243,10 +7243,10 @@ class Sheet(_NoCopy):
                 d["data_bar_max_length_pct"],
                 S.tristate_flag(d["data_bar_gradient"]),
                 _enum(CfDataBarAxisPosition, d["data_bar_axis_position"]),
-                _decode_optional_color(ptr + offsets["data_bar_negative_fill"][1]),
+                _decode_color(ptr + offsets["data_bar_negative_fill"][1]),
                 _decode_optional_color(ptr + offsets["data_bar_border"][1]),
                 _decode_optional_color(ptr + offsets["data_bar_negative_border"][1]),
-                _decode_optional_color(ptr + offsets["data_bar_axis_color"][1]),
+                _decode_color(ptr + offsets["data_bar_axis_color"][1]),
                 _enum(CfDataBarDirection, d["data_bar_direction"]),
             )
         icon_set = None
