@@ -64,6 +64,7 @@
 #include "io/ooxml_writer.h"
 #include "io/protection_xml.h"
 #include "io/xlsb/cf_records.h"
+#include "io/xlsb/frt_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
@@ -540,6 +541,86 @@ TEST(XlsbFeatureRecords, SecondFormulaWithoutAFirstKeepsItsSlot) {
   EXPECT_FALSE(read.formula1.has_value());
   ASSERT_TRUE(read.formula2.has_value());
   EXPECT_EQ(read.formula2.value(), "4");
+}
+
+// `payload` of a BrtBeginCFRule (or, with `x14`, a BrtBeginCFRule14) holding both formulas, with formula `slot`
+// (0 or 1) left in place but given an empty token list: cce and cb 0, its cbFmla and every other byte kept.
+std::vector<std::uint8_t> WithEmptyRuleFormula(io::ByteSpan payload, bool x14, std::size_t slot) {
+  std::vector<std::uint8_t> out(payload.data, payload.data + payload.size);
+  const auto u32_at = [&out](std::size_t at) {
+    return static_cast<std::size_t>(out[at]) | static_cast<std::size_t>(out[at + 1U]) << 8U |
+           static_cast<std::size_t>(out[at + 2U]) << 16U | static_cast<std::size_t>(out[at + 3U]) << 24U;
+  };
+  // x14: the FRT header and the formula count, then (flags, cce, cb, rgce, rgcb) per formula.
+  // Legacy: the fixed fields and strParam, then (cce, rgce, cb, rgcb) per formula.
+  std::size_t at = 8U;
+  if (!x14) {
+    const std::size_t cch = u32_at(42U);
+    at = 46U + (cch == 0xFFFFFFFFU ? 0U : 2U * cch);
+  }
+  const auto extent = [&](std::size_t from) {
+    const std::size_t cce = u32_at(x14 ? from + 4U : from);
+    return x14 ? 12U + cce + u32_at(from + 8U) : 8U + cce + u32_at(from + 4U + cce);
+  };
+  for (std::size_t i = 0; i < slot; ++i) {
+    at += extent(at);
+  }
+  const std::size_t keep = x14 ? 4U : 0U;
+  const auto first = out.begin() + static_cast<std::ptrdiff_t>(at + keep);
+  const std::size_t end = at + extent(at);
+  out.erase(first, out.begin() + static_cast<std::ptrdiff_t>(end));
+  out.insert(out.begin() + static_cast<std::ptrdiff_t>(at + keep), 8U, std::uint8_t{0});
+  return out;
+}
+
+// A rule formula stored with an empty token list reads as absent and leaves the other formula in its slot, as a
+// slot with no formula (cbFmla = 0) does, in the legacy rule record and in the x14 one alike.
+TEST(XlsbFeatureRecords, EmptyRuleFormulaReadsAsAbsent) {
+  for (const bool x14 : {false, true}) {
+    for (const std::size_t slot : {std::size_t{0}, std::size_t{1}}) {
+      Workbook wb = Workbook::create_empty();
+      wb.add_sheet("S1");
+      wb.add_sheet("Data");
+      const std::string formulas[2] = {x14 ? "Data!$B$1" : "2", x14 ? "Data!$B$2" : "4"};
+      cf::ConditionalFormat format;
+      format.sqref.push_back({{0, 0}, {5, 0}});
+      cf::CFRule rule;
+      rule.type = cf::RuleType::CellIs;
+      rule.op = cf::CellIsOperator::Between;
+      rule.priority = 1;
+      rule.formula1 = formulas[0];
+      rule.formula2 = formulas[1];
+      format.rules.push_back(std::move(rule));
+      wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+      auto written = io::xlsb::write_xlsb(wb);
+      ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+      io::ZipReader zip;
+      ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
+      auto part = zip.read_entry("xl/worksheets/sheet1.bin");
+      ASSERT_TRUE(static_cast<bool>(part));
+      const std::uint16_t type = x14 ? io::xlsb::kBeginCfRule14 : io::xlsb::kBrtBeginCFRule;
+      std::vector<std::uint8_t> stream;
+      std::size_t patched = 0;
+      for (const io::xlsb::FramedRecord& rec : io::xlsb::split_records(part.value())) {
+        if (rec.type == type && patched == 0U) {
+          io::xlsb::emit_record(stream, rec.type, WithEmptyRuleFormula(rec.payload, x14, slot));
+          ++patched;
+        } else {
+          io::xlsb::emit_record(stream, rec.type, rec.payload);
+        }
+      }
+      ASSERT_EQ(patched, 1U) << x14;
+      const Workbook back =
+          ReadXlsbBytes(io::xlsb::RepackWithEntries(written.value(), {{"xl/worksheets/sheet1.bin", stream}}));
+      const auto& formats = back.sheet(0).conditional_formats();
+      ASSERT_EQ(formats.size(), 1U) << x14 << slot;
+      const cf::CFRule& read = formats[0].rules.at(0);
+      const std::optional<std::string>& emptied = slot == 0U ? read.formula1 : read.formula2;
+      const std::optional<std::string>& kept = slot == 0U ? read.formula2 : read.formula1;
+      EXPECT_FALSE(emptied.has_value()) << x14 << slot;
+      EXPECT_EQ(kept.value_or(""), formulas[1U - slot]) << x14 << slot;
+    }
+  }
 }
 
 // A model data bar with x14-only settings and no retained x14 record (an

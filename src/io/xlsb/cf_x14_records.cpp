@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <string>
@@ -592,7 +593,7 @@ std::optional<cf::CFRule> DecodeFormulaRule14(const std::vector<FramedRecord>& r
   std::vector<std::string> formulas;
   for (ByteSpan span : head->formulas) {
     auto f = read_frt_formula(span, base.first_row, base.first_col, ctx);
-    if (!f || f.value().empty()) {
+    if (!f) {
       return std::nullopt;
     }
     formulas.push_back(std::move(f).value());
@@ -603,6 +604,12 @@ std::optional<cf::CFRule> DecodeFormulaRule14(const std::vector<FramedRecord>& r
   }
   if (head->slot2) {
     rule.formula2 = std::move(formulas[next++]);
+  }
+  // An empty token list is an absent formula that keeps the other one in its slot, as in BrtBeginCFRule.
+  for (std::optional<std::string>* slot : {&rule.formula1, &rule.formula2}) {
+    if (slot->has_value() && (*slot)->empty()) {
+      slot->reset();
+    }
   }
   rule.priority = head->priority;
   if (head->dxf != kNoDxf) {
