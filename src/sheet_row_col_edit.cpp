@@ -231,7 +231,8 @@ void ShiftDataTableInput(DataTableInput& input, const StructuralEdit& edit) {
 
 // A table the edit misses shifts whole, its input cells with it; one the edit
 // cuts into goes (the workbook refuses a cut that would leave part of it). A
-// band edit moves only a table inside its band.
+// band edit moves only a table inside its band, and an input cell inside it
+// whichever side the table is on.
 void ShiftDataTables(std::vector<DataTable>& tables, const StructuralEdit& edit) {
   const std::uint32_t index = edit.index;
   const std::uint32_t count = edit.count;
@@ -243,15 +244,10 @@ void ShiftDataTables(std::vector<DataTable>& tables, const StructuralEdit& edit)
     if (!stays && data_table_structure_cut(table, edit) != StructureEditCut::kMisses) {
       continue;
     }
-    if (stays) {
-      if (&tables[kept] != &table) {
-        tables[kept] = std::move(table);
-      }
-      ++kept;
-      continue;
-    }
     bool drop = false;
-    ShiftAxisRange(table.ref, index, count, is_delete, row_axis, &drop);
+    if (!stays) {
+      ShiftAxisRange(table.ref, index, count, is_delete, row_axis, &drop);
+    }
     if (drop) {
       continue;
     }

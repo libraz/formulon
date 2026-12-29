@@ -3345,5 +3345,34 @@ TEST(InsertDeleteCells, SavedSqrefJoinsPiecesThatOnlyMoved) {
   EXPECT_EQ(SavedSqrefs(xml, "x14:dataValidation", true), expected);
 }
 
+// ---------------------------------------------------------------------------
+// Data table input cells
+// ---------------------------------------------------------------------------
+
+// A data table on E2:E4 whose column input cell is A5.
+void AddDataTableOnA5(Workbook& wb) {
+  DataTableInput input;
+  input.present = true;
+  input.row = 4U;
+  input.col = 0U;
+  ExpectOk(wb.add_data_table(0U, Rect("E2:E4"), DataTableInput{}, input));
+}
+
+TEST(InsertDeleteCells, ADataTableBesideTheBandFollowsItsInputCell) {
+  Workbook wb = Workbook::create();
+  AddDataTableOnA5(wb);
+  ExpectOk(Edit(wb, "A3", CellShift::kDown));
+  ASSERT_EQ(wb.sheet(0).data_tables().size(), 1U);
+  const DataTable& table = wb.sheet(0).data_tables()[0];
+  EXPECT_EQ(table.ref, Rect("E2:E4"));
+  EXPECT_EQ(table.r1.row, 5U);
+  EXPECT_FALSE(table.r1.deleted);
+  ExpectOk(Edit(wb, "B3", CellShift::kDown));
+  EXPECT_EQ(wb.sheet(0).data_tables()[0].r1.row, 5U);
+  ExpectOk(Edit(wb, "A6", CellShift::kUp));
+  EXPECT_TRUE(wb.sheet(0).data_tables()[0].r1.deleted);
+  EXPECT_NE(wb.sheet(0).data_tables()[0].explicit_attrs & kDataTableExplicitDel1, 0U);
+}
+
 }  // namespace
 }  // namespace formulon
