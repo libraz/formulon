@@ -232,8 +232,8 @@ TEST(BuiltinsSort, MultiColumnSortByIndex2) {
   EXPECT_EQ(cells[7].as_number(), 4.0);
 }
 
-// A fractional sort_index truncates toward zero before its bounds check: 2.5 over a two-column array is column 2,
-// 0.5 is 0 and out of range.
+// A fractional sort_index or sort_order truncates toward zero before its check: 2.5 over a two-column array is column
+// 2, 0.5 is 0 and out of range.
 TEST(BuiltinsSort, FractionalSortIndexTruncatesBeforeTheBoundsCheck) {
   Workbook wb = Workbook::create();
   EvalState state;
@@ -245,7 +245,8 @@ TEST(BuiltinsSort, FractionalSortIndexTruncatesBeforeTheBoundsCheck) {
     double first;
   };
   for (const Case& c :
-       {Case{"=SORT({1,2;3,4},2.5)", 1.0}, Case{"=SORT({1,2;3,4},1.5,-1)", 3.0}, Case{"=SORT({2,1;1,2},2.5)", 2.0}}) {
+       {Case{"=SORT({1,2;3,4},2.5)", 1.0}, Case{"=SORT({1,2;3,4},1.5,-1)", 3.0}, Case{"=SORT({2,1;1,2},2.5)", 2.0},
+        Case{"=SORT({3,4;1,2},1,1.5)", 1.0}, Case{"=SORT({1,2;3,4},1,-1.5)", 3.0}}) {
     const Value v = EvalUnder(c.formula, &parse_arena, &eval_arena, ctx);
     ASSERT_TRUE(v.is_array()) << c.formula << " " << v.debug_to_string();
     EXPECT_EQ(v.as_array_cells()[0].as_number(), c.first) << c.formula;

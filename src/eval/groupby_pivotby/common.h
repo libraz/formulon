@@ -225,7 +225,7 @@ bool read_total_depth(const CallArgs& args, std::uint32_t index, int default_val
 /// Reads an optional sort-order slot (GROUPBY `sort_order`, PIVOTBY
 /// `row_sort_order` / `col_sort_order`): one signed 1-based column index, or
 /// a vector of them. Omitted leaves `*out` empty (the default key-ascending
-/// sort); a supplied 0, a blank or a non-finite entry is #VALUE!, an error
+/// sort); a supplied 0, a fraction, a blank or a non-finite entry is #VALUE!, an error
 /// entry #VALUE! sub-type 40. `plan_group_sort` checks the indices against
 /// the columns.
 bool read_optional_sort_spec(const CallArgs& args, std::uint32_t index, std::vector<int>* out, Value* out_err);

@@ -529,12 +529,13 @@ TEST(GroupBy, SuppliedSortOrderZeroYieldsValueError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
-// A fraction truncates toward zero before the domain check, so it lands on
-// the same rejection rather than resolving to a column.
-TEST(GroupBy, SortOrderTruncatingToZeroYieldsValueError) {
-  const Value v = EvalSrc("=GROUPBY({\"B\";\"A\";\"C\";\"A\"}, {1;2;3;4}, SUM, 0, 0, 0.5)");
-  ASSERT_TRUE(v.is_error()) << v.debug_to_string();
-  EXPECT_EQ(v.as_error(), ErrorCode::Value);
+TEST(GroupBy, FractionalSortOrderYieldsValueError) {
+  for (const char* formula : {"=GROUPBY({\"B\";\"A\";\"C\";\"A\"}, {1;2;3;4}, SUM, 0, 0, 0.5)",
+                              "=GROUPBY({\"a\";\"b\";\"a\"}, {1;2;3}, SUM,,,1.5)"}) {
+    const Value v = EvalSrc(formula);
+    ASSERT_TRUE(v.is_error()) << formula << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << formula;
+  }
 }
 
 // An unresolvable aggregator wins over the sort_order check. Excel agrees

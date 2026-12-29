@@ -545,7 +545,7 @@ bool read_optional_sort_spec(const CallArgs& args, std::uint32_t index, std::vec
       return false;
     }
     const int index_value = std::isfinite(number.value()) ? truncate_saturated_int(number.value()) : 0;
-    if (index_value == 0) {
+    if (index_value == 0 || number.value() != std::trunc(number.value())) {
       *out_err = Value::error(ErrorCode::Value);
       return false;
     }

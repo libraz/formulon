@@ -320,8 +320,8 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     }
   }
 
-  // sort_order: 1 ascending (default), -1 descending, anything else #VALUE!. One order applies to every key; an
-  // array of orders pairs with an array of keys of the same length.
+  // sort_order, truncated: 1 ascending (default), -1 descending, anything else #VALUE!. One order applies to every key;
+  // an array of orders pairs with an array of keys of the same length.
   std::vector<bool> descending{false};
   if (call_arg_supplied(call, 2U)) {
     std::vector<Value> elements;
@@ -334,6 +334,7 @@ Value eval_sort_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
       if (!number_from_value(element, n, err)) {
         return err;
       }
+      n = std::trunc(n);
       if (n != 1.0 && n != -1.0) {
         return Value::error(ErrorCode::Value);
       }
