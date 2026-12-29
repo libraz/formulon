@@ -96,11 +96,11 @@ void js_pull_protection(const emscripten::val& record, std::string_view field, f
 }
 
 void js_pull_cell_xf(const emscripten::val& record, fm_cell_xf_t* xf, JsNarrowNumericReader& reader) {
-  xf->font_index = reader.required_u32(record, "fontIndex", "fontIndex");
-  xf->fill_index = reader.required_u32(record, "fillIndex", "fillIndex");
-  xf->border_index = reader.required_u32(record, "borderIndex", "borderIndex");
+  xf->font_index = reader.required_position(record, "fontIndex", "fontIndex");
+  xf->fill_index = reader.required_position(record, "fillIndex", "fillIndex");
+  xf->border_index = reader.required_position(record, "borderIndex", "borderIndex");
   xf->num_fmt_id = reader.required_u32(record, "numFmtId", "numFmtId");
-  xf->style_xf_index = reader.u32(record, "styleXfIndex", 0U, "styleXfIndex");
+  xf->style_xf_index = reader.position(record, "styleXfIndex", 0U, "styleXfIndex");
   const emscripten::val alignment = reader.object_value(record, "alignment", "alignment");
   if (js_value_present(alignment)) {
     xf->has_alignment = 1;

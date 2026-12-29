@@ -351,7 +351,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   rule.priority = reader.I32(v, "priority", 0);
   rule.stop_if_true = reader.Flag(v, "stopIfTrue", false);
   bool dxf_index_present = false;
-  rule.dxf_index = reader.U32(v, "dxfIndex", 0U, &dxf_index_present);
+  rule.dxf_index = reader.Position(v, "dxfIndex", 0U, &dxf_index_present);
   if (dxf_index_present) {
     rule.has_dxf_index = 1;
   }
@@ -617,7 +617,7 @@ Napi::Value Workbook::UpdateCfRule(const Napi::CallbackInfo& info) {
 
   patch.priority_op = PatchI32(reader, in, "priority", &patch.priority);
   patch.stop_if_true_op = PatchBool(reader, in, "stopIfTrue", &patch.stop_if_true);
-  patch.dxf_index_op = PatchNullableU32(reader, in, "dxfIndex", &patch.dxf_index);
+  patch.dxf_index_op = PatchNullablePosition(reader, in, "dxfIndex", &patch.dxf_index);
   PatchRanges(reader, in, &ranges, &patch);
   patch.formula1_op = PatchString(reader, in, "formula1", true, &text[0], &patch.formula1);
   patch.formula2_op = PatchString(reader, in, "formula2", true, &text[1], &patch.formula2);

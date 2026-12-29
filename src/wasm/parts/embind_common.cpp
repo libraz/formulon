@@ -449,6 +449,35 @@ uint32_t JsNarrowNumericReader::u32_value(const emscripten::val& value, uint32_t
   return static_cast<uint32_t>(integer_value(value, dflt, field, 0.0, kMaxU32));
 }
 
+uint32_t JsNarrowNumericReader::position_value(const emscripten::val& value, uint32_t dflt, const char* field) {
+  if (!ok() || !value.isNumber()) {
+    return u32_value(value, dflt, field);
+  }
+  const double number = value.as<double>();
+  if (!std::isfinite(number) || std::floor(number) != number || number >= 0.0) {
+    return u32_value(value, dflt, field);
+  }
+  const std::string path = path_of(field);
+  const long long shown = number > -9.0e18 ? static_cast<long long>(number) : -9000000000000000000LL;
+  message_ = binding::argument_message(operation_, path, std::to_string(shown) + " is out of range");
+  const std::string context = path + "=" + std::to_string(shown);
+  fm_wasm_record_status_error(FM_STATUS_INDEX_OUT_OF_RANGE, message_.c_str(), context.c_str(), nullptr);
+  return 0U;
+}
+
+uint32_t JsNarrowNumericReader::position(const emscripten::val& owner, const char* key, uint32_t dflt,
+                                         const char* field) {
+  bool fetched = false;
+  const emscripten::val value = fetch(owner, key, field, &fetched);
+  return fetched ? position_value(value, dflt, field) : dflt;
+}
+
+uint32_t JsNarrowNumericReader::required_position(const emscripten::val& owner, const char* key, const char* field) {
+  bool present = false;
+  const emscripten::val value = fetch_required(owner, key, field, &present);
+  return present ? position_value(value, 0U, field) : 0U;
+}
+
 std::string JsNarrowNumericReader::required_string(const emscripten::val& owner, const char* key, const char* field) {
   bool present = false;
   const emscripten::val value = fetch_required(owner, key, field, &present);

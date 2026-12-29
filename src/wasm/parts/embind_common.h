@@ -208,6 +208,12 @@ class JsNarrowNumericReader {
   uint16_t u16(const emscripten::val& owner, const char* key, uint16_t dflt, const char* field = nullptr);
   uint32_t u32_value(const emscripten::val& value, uint32_t dflt, const char* field);
   int32_t i32_value(const emscripten::val& value, int32_t dflt, const char* field);
+  /// `u32_value` for a table index: a negative integer is IndexOutOfRange at the record path.
+  uint32_t position_value(const emscripten::val& value, uint32_t dflt, const char* field);
+  /// `u32` for a table index.
+  uint32_t position(const emscripten::val& owner, const char* key, uint32_t dflt, const char* field);
+  /// `required_u32` for a table index.
+  uint32_t required_position(const emscripten::val& owner, const char* key, const char* field);
   /// Reads a required uint32 field: absent or non-number is a type error, a
   /// non-integer or too-large value a range error, a negative one InvalidArgument.
   uint32_t required_u32(const emscripten::val& owner, const char* key, const char* field);
@@ -330,6 +336,10 @@ void js_patch_string(JsNarrowNumericReader& reader, const emscripten::val& owner
 /// As `js_patch_number` for an unsigned 32-bit key.
 void js_patch_u32(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field,
                   bool nullable, fm_patch_op_t* op, uint32_t* value);
+
+/// As `js_patch_u32` for a table index.
+void js_patch_position(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field,
+                       bool nullable, fm_patch_op_t* op, uint32_t* value);
 
 /// Reads the number `owner[key]` of a patch into an `_op` / value pair: an omitted key leaves `KEEP`, a number writes
 /// `SET`; `null` writes `CLEAR` when `nullable`, else records a type error.

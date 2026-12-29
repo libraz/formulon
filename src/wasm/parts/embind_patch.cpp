@@ -170,6 +170,14 @@ void js_patch_u32(JsNarrowNumericReader& reader, const emscripten::val& owner, c
   }
 }
 
+void js_patch_position(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field,
+                       bool nullable, fm_patch_op_t* op, uint32_t* value) {
+  emscripten::val v;
+  if (js_patch_begin(reader, owner, key, field, nullable, op, &v)) {
+    *value = reader.position_value(v, 0U, field);
+  }
+}
+
 int32_t js_tristate(JsNarrowNumericReader& reader, const emscripten::val& owner, const char* key, const char* field) {
   const emscripten::val value = reader.value(owner, key, field);
   if (!reader.ok() || !js_value_present(value)) {

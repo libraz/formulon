@@ -387,6 +387,9 @@ class CheckedSpecReader final {
   uint16_t U16(const Napi::Object& owner, const char* key, uint16_t dflt, bool* present = nullptr);
   uint32_t U32(const Napi::Object& owner, const char* key, uint32_t dflt, bool* present = nullptr);
   uint32_t U32(const Napi::Value& value, const char* key, uint32_t dflt);
+  /// `U32` for a table index: a negative integer is IndexOutOfRange at the record path.
+  uint32_t Position(const Napi::Object& owner, const char* key, uint32_t dflt, bool* present = nullptr);
+  uint32_t Position(const Napi::Value& value, const char* key, uint32_t dflt);
   int32_t I32(const Napi::Object& owner, const char* key, int32_t dflt, bool* present = nullptr);
   int32_t I32(const Napi::Value& value, const char* key, int32_t dflt);
   /// Reads a signed int64 from a JavaScript Number without narrowing through
@@ -396,6 +399,7 @@ class CheckedSpecReader final {
   /// Reads a required uint32 field: absent or a non-number is a TypeError, a
   /// non-integer or too-large value a RangeError, a negative one an InvalidArgument error.
   uint32_t RequiredU32(const Napi::Object& owner, const char* key);
+  uint32_t RequiredPosition(const Napi::Object& owner, const char* key);
   /// `RequiredU32` for a signed 32-bit, an unsigned 16-bit and a signed 64-bit field.
   int32_t RequiredI32(const Napi::Object& owner, const char* key);
   uint16_t RequiredU16(const Napi::Object& owner, const char* key);
@@ -457,6 +461,7 @@ class CheckedSpecReader final {
   template <typename ErrorType>
   void ReportFailure(const char* key, const std::string& constraint);
   void ReportNegative(const char* key);
+  void ReportNegativePosition(const char* key, double number);
   /// Makes the fields read next belong to `owner`: the path it was reached by, or the root.
   void Enter(const Napi::Value& owner);
   /// Names `value` by the path of `key` under the current owner, for the fields read from it later.
@@ -501,6 +506,9 @@ fm_patch_op_t PatchNullableI32(CheckedSpecReader& reader, const Napi::Object& sp
 fm_patch_op_t PatchNullableBool(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, int32_t* out);
 /// `PatchU32` for a field `null` clears.
 fm_patch_op_t PatchNullableU32(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, uint32_t* out);
+/// `PatchNullableU32` for a table index.
+fm_patch_op_t PatchNullablePosition(CheckedSpecReader& reader, const Napi::Object& spec, const char* key,
+                                    uint32_t* out);
 fm_patch_op_t PatchDouble(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, double* out);
 fm_patch_op_t PatchString(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, bool nullable,
                           std::string* store, const char** out);

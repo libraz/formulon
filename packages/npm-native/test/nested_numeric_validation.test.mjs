@@ -254,7 +254,7 @@ test('named-style and theme integer fields reject before their C mutations', asy
     }
     assert.throws(
       () => wb.setCellStyle({ name: 'invalid', styleXfIndex: -1 }),
-      (e) => e.name === 'FormulonError' && e.code === mod.StatusCode.InvalidArgument,
+      (e) => e.name === 'FormulonError' && e.code === mod.StatusCode.IndexOutOfRange,
     );
     assert.equal(wb.listCellStyles().length, styleCount);
 

@@ -273,11 +273,11 @@ Napi::Object CellXfToJs(Napi::Env env, const fm_cell_xf_t& xf) {
 
 void PullCellXf(CheckedSpecReader& reader, const Napi::Object& record, fm_cell_xf_t* out) {
   fm_cell_xf_t& xf = *out;
-  xf.font_index = reader.RequiredU32(record, "fontIndex");
-  xf.fill_index = reader.RequiredU32(record, "fillIndex");
-  xf.border_index = reader.RequiredU32(record, "borderIndex");
+  xf.font_index = reader.RequiredPosition(record, "fontIndex");
+  xf.fill_index = reader.RequiredPosition(record, "fillIndex");
+  xf.border_index = reader.RequiredPosition(record, "borderIndex");
   xf.num_fmt_id = reader.RequiredU32(record, "numFmtId");
-  xf.style_xf_index = reader.U32(record, "styleXfIndex", 0U);
+  xf.style_xf_index = reader.Position(record, "styleXfIndex", 0U);
   Napi::Object alignment;
   if (reader.Object(record, "alignment", &alignment)) {
     xf.has_alignment = 1;

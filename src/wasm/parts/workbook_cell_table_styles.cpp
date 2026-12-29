@@ -98,7 +98,7 @@ void JsWorkbook::setCellStyle(emscripten::val record) {
   const std::string name = reader.required_string(record, "name", "name");
   fm_cell_style_t cs{};
   cs.name = name.c_str();
-  cs.style_xf_index = reader.u32(record, "styleXfIndex", 0U, "styleXfIndex");
+  cs.style_xf_index = reader.position(record, "styleXfIndex", 0U, "styleXfIndex");
   const emscripten::val builtin_id = reader.value(record, "builtinId", "builtinId");
   if (reader.ok() && js_value_present(builtin_id)) {
     cs.has_builtin_id = 1;
@@ -165,7 +165,7 @@ void JsWorkbook::setTableStyle(emscripten::val style) {
       const emscripten::val dxf = reader.value(element, "dxfIndex", dxf_field.c_str());
       if (reader.ok() && js_value_present(dxf)) {
         record.has_dxf_index = 1;
-        record.dxf_index = reader.u32_value(dxf, 0U, dxf_field.c_str());
+        record.dxf_index = reader.position_value(dxf, 0U, dxf_field.c_str());
       }
       records.push_back(record);
     }

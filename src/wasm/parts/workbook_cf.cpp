@@ -389,7 +389,7 @@ emscripten::val JsWorkbook::addConditionalFormat(uint32_t sheet, emscripten::val
   const emscripten::val dxf_index = reader.value(v, "dxfIndex", "rule.dxfIndex");
   if (js_value_present(dxf_index)) {
     rule.has_dxf_index = 1;
-    rule.dxf_index = reader.u32_value(dxf_index, 0U, "rule.dxfIndex");
+    rule.dxf_index = reader.position_value(dxf_index, 0U, "rule.dxfIndex");
   }
   DxfStore format_store;
   fm_dxf_t format{};
@@ -618,7 +618,7 @@ void JsWorkbook::updateCfRule(uint32_t sheet, emscripten::val cfRule, emscripten
 
   js_patch_int(reader, patch, "priority", "priority", false, &p.priority_op, &p.priority);
   js_patch_flag(reader, patch, "stopIfTrue", "stopIfTrue", &p.stop_if_true_op, &p.stop_if_true);
-  js_patch_u32(reader, patch, "dxfIndex", "dxfIndex", true, &p.dxf_index_op, &p.dxf_index);
+  js_patch_position(reader, patch, "dxfIndex", "dxfIndex", true, &p.dxf_index_op, &p.dxf_index);
   const emscripten::val ranges_value = reader.value(patch, "ranges", "ranges");
   if (reader.ok() && js_patch_key(reader, ranges_value, "ranges", false) == JsPatchKey::kSet &&
       reader.require_array(ranges_value, "ranges")) {

@@ -329,7 +329,7 @@ void pull_filter_column(const emscripten::val& v, std::string_view path, FilterC
   c.dyn_max_val = reader.number_value(dyn_max_val, 0.0, at("dynamicMaxValue").c_str());
   const emscripten::val dxf_index = reader.value(v, "dxfIndex", at("dxfIndex").c_str());
   c.has_dxf_index = js_value_present(dxf_index) ? 1 : 0;
-  c.dxf_index = reader.u32_value(dxf_index, 0U, at("dxfIndex").c_str());
+  c.dxf_index = reader.position_value(dxf_index, 0U, at("dxfIndex").c_str());
   if (!reader.ok()) {
     return;
   }
@@ -357,7 +357,7 @@ void pull_sort_condition(const emscripten::val& v, std::string_view path, std::s
   c.custom_list = custom_list.c_str();
   const emscripten::val dxf_index = reader.value(v, "dxfIndex", at("dxfIndex").c_str());
   c.has_dxf_index = js_value_present(dxf_index) ? 1 : 0;
-  c.dxf_index = reader.u32_value(dxf_index, 0U, at("dxfIndex").c_str());
+  c.dxf_index = reader.position_value(dxf_index, 0U, at("dxfIndex").c_str());
   c.icon_set = reader.i32(v, "iconSet", 0, at("iconSet").c_str());
   const emscripten::val icon_index = reader.value(v, "iconIndex", at("iconIndex").c_str());
   c.has_icon_index = js_value_present(icon_index) ? 1 : 0;

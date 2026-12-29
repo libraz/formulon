@@ -186,6 +186,20 @@ void CheckedSpecReader::ReportNegative(const char* key) {
   failed_ = true;
 }
 
+void CheckedSpecReader::ReportNegativePosition(const char* key, double number) {
+  if (failed_ || env_.IsExceptionPending()) {
+    failed_ = true;
+    return;
+  }
+  const std::string call = CurrentCallLabel();
+  const std::string path = formulon::binding::record_path(call, PathOf(key));
+  const long long shown = number > -9.0e18 ? static_cast<long long>(number) : -9000000000000000000LL;
+  ThrowBindingStatus(env_, FM_STATUS_INDEX_OUT_OF_RANGE,
+                     LabelledMessage(call, path, std::to_string(shown) + " is out of range"),
+                     path + "=" + std::to_string(shown));
+  failed_ = true;
+}
+
 void ThrowArgumentTypeError(Napi::Env env, const std::string& path, const std::string& constraint) {
   if (env.IsExceptionPending()) {
     return;
@@ -511,6 +525,22 @@ uint32_t CheckedSpecReader::U32(const Napi::Value& value, const char* key, uint3
   return ReadIntegral<uint32_t>(value, key, dflt);
 }
 
+uint32_t CheckedSpecReader::Position(const Napi::Object& owner, const char* key, uint32_t dflt, bool* present) {
+  Napi::Value value;
+  return ReadOptional(owner, key, &value, present) ? Position(value, key, dflt) : dflt;
+}
+
+uint32_t CheckedSpecReader::Position(const Napi::Value& value, const char* key, uint32_t dflt) {
+  if (ok() && value.IsNumber()) {
+    const double number = value.As<Napi::Number>().DoubleValue();
+    if (std::isfinite(number) && std::trunc(number) == number && number < 0.0) {
+      ReportNegativePosition(key, number);
+      return dflt;
+    }
+  }
+  return U32(value, key, dflt);
+}
+
 int32_t CheckedSpecReader::I32(const Napi::Object& owner, const char* key, int32_t dflt, bool* present) {
   return ReadIntegral<int32_t>(owner, key, dflt, present);
 }
@@ -592,6 +622,11 @@ T CheckedSpecReader::ReadRequired(const Napi::Object& owner, const char* key, Re
 uint32_t CheckedSpecReader::RequiredU32(const Napi::Object& owner, const char* key) {
   return ReadRequired<uint32_t>(
       owner, key, [this](const Napi::Value& v, const char* k, uint32_t d) { return ReadIntegral<uint32_t>(v, k, d); });
+}
+
+uint32_t CheckedSpecReader::RequiredPosition(const Napi::Object& owner, const char* key) {
+  return ReadRequired<uint32_t>(owner, key,
+                                [this](const Napi::Value& v, const char* k, uint32_t d) { return Position(v, k, d); });
 }
 
 int32_t CheckedSpecReader::RequiredI32(const Napi::Object& owner, const char* key) {
@@ -1256,6 +1291,11 @@ fm_patch_op_t PatchNullableI32(CheckedSpecReader& reader, const Napi::Object& sp
 
 fm_patch_op_t PatchNullableU32(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, uint32_t* out) {
   return PatchField(reader, spec, key, true, [&](const Napi::Value& v) { *out = reader.U32(v, key, 0U); });
+}
+
+fm_patch_op_t PatchNullablePosition(CheckedSpecReader& reader, const Napi::Object& spec, const char* key,
+                                    uint32_t* out) {
+  return PatchField(reader, spec, key, true, [&](const Napi::Value& v) { *out = reader.Position(v, key, 0U); });
 }
 
 fm_patch_op_t PatchDouble(CheckedSpecReader& reader, const Napi::Object& spec, const char* key, double* out) {

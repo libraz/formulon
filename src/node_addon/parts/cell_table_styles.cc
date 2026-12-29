@@ -92,7 +92,7 @@ Napi::Value Workbook::SetCellStyle(const Napi::CallbackInfo& info) {
   const std::string name = reader.RequiredString(record, "name");
   fm_cell_style_t cs{};
   cs.name = name.c_str();
-  cs.style_xf_index = reader.U32(record, "styleXfIndex", 0U);
+  cs.style_xf_index = reader.Position(record, "styleXfIndex", 0U);
   bool has_builtin_id = false;
   cs.builtin_id = reader.I32(record, "builtinId", 0, &has_builtin_id);
   cs.has_builtin_id = has_builtin_id ? 1 : 0;
@@ -148,7 +148,7 @@ Napi::Value Workbook::SetTableStyle(const Napi::CallbackInfo& info) {
     out.type = reader.RequiredI32(element, "type");
     out.size = reader.U32(element, "size", 1U);
     bool has_dxf = false;
-    out.dxf_index = reader.U32(element, "dxfIndex", 0U, &has_dxf);
+    out.dxf_index = reader.Position(element, "dxfIndex", 0U, &has_dxf);
     out.has_dxf_index = has_dxf ? 1 : 0;
     records.push_back(out);
   }

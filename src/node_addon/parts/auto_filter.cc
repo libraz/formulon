@@ -228,7 +228,7 @@ void ReadFilterColumn(CheckedSpecReader& reader, const Napi::Object& spec, AutoF
   reader.String(spec, "maxValueIso", &max_val_iso);
   c.val_iso = in.Keep(std::move(val_iso));
   c.max_val_iso = in.Keep(std::move(max_val_iso));
-  c.dxf_index = reader.U32(spec, "dxfIndex", 0U, &present);
+  c.dxf_index = reader.Position(spec, "dxfIndex", 0U, &present);
   c.has_dxf_index = present ? 1 : 0;
   c.cell_color = reader.Flag(spec, "cellColor", false);
   c.icon_set = reader.I32(spec, "iconSet", 0);
@@ -247,7 +247,7 @@ void ReadSortCondition(CheckedSpecReader& reader, const Napi::Object& spec, Auto
   c.custom_list = in.Keep(std::move(custom_list));
   // A nullable member is absent when omitted or `null`.
   bool present = false;
-  c.dxf_index = reader.U32(spec, "dxfIndex", 0U, &present);
+  c.dxf_index = reader.Position(spec, "dxfIndex", 0U, &present);
   c.has_dxf_index = present ? 1 : 0;
   c.icon_set = reader.I32(spec, "iconSet", 0);
   c.icon_index = reader.I32(spec, "iconIndex", 0, &present);
