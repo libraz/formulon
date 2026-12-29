@@ -97,6 +97,10 @@ bool extract_topleft_ref(const parser::AstNode& ref_node, Arena& arena, const Fu
   if (declared_rect_endpoint_pair(ref_node, &first, &last, ctx.workbook())) {
     const auto rect = declared_rect(first, last);
     if (rect && rect.value().whole_axis) {
+      if (const auto on_sheet = ctx.declared_range_rect_or_bare(first, last); !on_sheet) {
+        *out_err = Value::error(on_sheet.error());
+        return false;
+      }
       *out_row = rect.value().row_first;
       *out_col = rect.value().col_first;
       *out_sheet = first.sheet;

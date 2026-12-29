@@ -758,6 +758,17 @@ TEST(BuiltinsCellFormat, DateBuiltinsAreNumberedByThePartsTheyShowInJapanese) {
   EXPECT_EQ(EvalSourceIn("=CELL(\"format\", A3)", wb, wb.sheet(0)).as_text(), "D2");
 }
 
+TEST(BuiltinsCellFormat, AWholeColumnOfAMissingSheetIsRef) {
+  Workbook wb = Workbook::create();
+  for (const char* src :
+       {"=CELL(\"col\",NoSheet!A:A)", "=CELL(\"address\",NoSheet!2:3)", "=CELL(\"col\",NoSheet!A1)"}) {
+    const Value v = EvalSourceIn(src, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << src;
+    EXPECT_EQ(v.as_error(), ErrorCode::Ref) << src;
+  }
+  EXPECT_EQ(EvalSourceIn("=CELL(\"col\",B:C)", wb, wb.sheet(0)), Value::number(2.0));
+}
+
 TEST(BuiltinsCellFormat, ParenthesesOfAFailingReferenceIsItsError) {
   Workbook wb = Workbook::create();
   const Value v = EvalSourceIn("=CELL(\"parentheses\", OFFSET(A1,-1,0))", wb, wb.sheet(0));
