@@ -670,12 +670,14 @@ TEST(ValidationEval, IgnoreBlankEmptyBoundStillChecksTheEntryType) {
 }
 
 // With ignore blank on, a bound with no formula acts as a reference to an empty cell: the other bound does not
-// apply, and a custom rule with no formula accepts the entry.
+// apply, the entry must still be of the rule's type, and a custom rule with no formula accepts the entry.
 TEST(ValidationEval, IgnoreBlankRuleWithAMissingFormulaSkipsTheComparison) {
   Fixture no_lower;
   no_lower.AddRule(Ty::kWhole, Op::kBetween, true, "", "10");
   EXPECT_TRUE(no_lower.Check(Value::number(5.0)).valid);
   EXPECT_TRUE(no_lower.Check(Value::number(20.0)).valid);
+  EXPECT_FALSE(no_lower.Check(Value::number(2.5)).valid);
+  EXPECT_FALSE(no_lower.Check(Text("abc")).valid);
   Fixture no_upper;
   no_upper.AddRule(Ty::kWhole, Op::kBetween, true, "2", "");
   EXPECT_TRUE(no_upper.Check(Value::number(3.0)).valid);
@@ -684,6 +686,56 @@ TEST(ValidationEval, IgnoreBlankRuleWithAMissingFormulaSkipsTheComparison) {
   custom.AddRule(Ty::kCustom, Op::kNone, true, "");
   EXPECT_TRUE(custom.Check(Value::number(3.0)).valid);
   EXPECT_TRUE(custom.Check(Value::number(9.0)).valid);
+}
+
+// With ignore blank off, a bound with no formula still skips the comparison, for any type and operator; the entry
+// must still be of the rule's type, and a custom rule with no formula accepts any entry.
+TEST(ValidationEval, RuleWithAMissingFormulaSkipsTheComparisonWithIgnoreBlankOff) {
+  Fixture no_lower;
+  no_lower.AddRule(Ty::kWhole, Op::kBetween, false, "", "10");
+  for (const double v : {5.0, 20.0, 0.0, -3.0}) {
+    EXPECT_TRUE(no_lower.Check(Value::number(v)).valid) << v;
+  }
+  Fixture no_upper;
+  no_upper.AddRule(Ty::kWhole, Op::kBetween, false, "2", "");
+  for (const double v : {3.0, 20.0, 1.0, -3.0}) {
+    EXPECT_TRUE(no_upper.Check(Value::number(v)).valid) << v;
+  }
+  Fixture greater;
+  greater.AddRule(Ty::kWhole, Op::kGreaterThan, false, "");
+  for (const double v : {5.0, -3.0, 0.0}) {
+    EXPECT_TRUE(greater.Check(Value::number(v)).valid) << v;
+  }
+  EXPECT_FALSE(greater.Check(Value::number(2.5)).valid);
+  Fixture decimal;
+  decimal.AddRule(Ty::kDecimal, Op::kBetween, false, "", "10");
+  EXPECT_TRUE(decimal.Check(Value::number(20.5)).valid);
+  EXPECT_TRUE(decimal.Check(Value::number(-1.5)).valid);
+  EXPECT_TRUE(decimal.Check(Value::number(3.0)).valid);
+  EXPECT_FALSE(decimal.Check(Text("abc")).valid);
+  Fixture length;
+  length.AddRule(Ty::kTextLength, Op::kLessThan, false, "");
+  for (const char* t : {"abcdef", "a", "hello world", "x"}) {
+    EXPECT_TRUE(length.Check(Text(t)).valid) << t;
+  }
+  Fixture date;
+  date.AddRule(Ty::kDate, Op::kBetween, false, "", "45000");
+  for (const double v : {46000.0, 1.0, 44000.0}) {
+    EXPECT_TRUE(date.Check(Value::number(v)).valid) << v;
+  }
+  EXPECT_FALSE(date.Check(Text("abc")).valid);
+  Fixture not_between;
+  not_between.AddRule(Ty::kWhole, Op::kNotBetween, false, "2", "");
+  for (const double v : {5.0, 1.0, -3.0}) {
+    EXPECT_TRUE(not_between.Check(Value::number(v)).valid) << v;
+  }
+  EXPECT_FALSE(not_between.Check(Value::number(2.5)).valid);
+  Fixture custom;
+  custom.AddRule(Ty::kCustom, Op::kNone, false, "");
+  EXPECT_TRUE(custom.Check(Text("abc")).valid);
+  for (const double v : {3.0, 0.0, -3.0, 20.0, 5.0, 0.5}) {
+    EXPECT_TRUE(custom.Check(Value::number(v)).valid) << v;
+  }
 }
 
 // A relative name body is read from the cell under test: RNext = S!B1 names D3 at C3 and F7 at E7.
