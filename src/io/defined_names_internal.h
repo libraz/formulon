@@ -30,7 +30,8 @@ namespace io {
 /// Without a macro sheet, Excel refuses to open a book holding a name flagged
 /// `xlm="1"` and drops a lone `function="1"` or `vbProcedure="1"` on save, so
 /// without `book_has_macro_sheet` those flags leave the name, one count per
-/// name in `diagnostics->skipped_feature_count`.
+/// name in `diagnostics->skipped_feature_count`. A `<definedName>` with a
+/// missing or empty `name` is dropped and counted there too.
 Expected<std::vector<DefinedName>, Error> read_defined_names(const pugi::xml_document& workbook_doc,
                                                              bool book_has_macro_sheet = true,
                                                              ReadDiagnostics* diagnostics = nullptr);

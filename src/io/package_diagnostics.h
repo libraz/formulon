@@ -85,9 +85,11 @@ struct ReadDiagnostics {
   /// Also counts one per note or threaded comment whose cell is missing or
   /// not an A1 cell (an .xlsb note outside the grid too), and one per
   /// threaded reply dropped with its thread.
+  /// Also counts one per defined name whose name is missing or empty.
   /// Fed by: `io.sheet.overlay.skip`, `io.cf.skip`, `io.sheet.formula.data_table_skip`,
-  /// `io.table.column_header.skip`, `io.defined_name.macro_flag_dropped`, `io.sheet.page_break.skip`,
-  /// `io.sheet.layout.skip`, `io.sparkline.skip`, `xlsb.defined_name.function_flag_dropped`,
+  /// `io.table.column_header.skip`, `io.defined_name.macro_flag_dropped`, `io.defined_name.unnamed_dropped`,
+  /// `io.sheet.page_break.skip`, `io.sheet.layout.skip`, `io.sparkline.skip`,
+  /// `xlsb.defined_name.function_flag_dropped`, `xlsb.defined_name.unnamed_dropped`,
   /// `xlsb.table.unreadable_dropped`, `xlsb.file_version.not_decoded`, `xlsb.calc_features.not_decoded`,
   /// `xlsb.reader.skipped`, `pivot.skipped`.
   std::uint32_t skipped_feature_count = 0;

@@ -309,38 +309,27 @@ TEST(DefinedNamesReader, JapaneseUnicodeNamePreserved) {
 // Error paths
 // ---------------------------------------------------------------------------
 
-TEST(DefinedNamesReader, MissingNameAttributeIsCorruption) {
-  // `<definedName>` without `name=` is malformed. Excel rejects the
-  // workbook outright.
+// A `<definedName>` whose name is missing or empty cannot be held, so it is
+// dropped and counted and the names around it load.
+TEST(DefinedNamesReader, AnUnnamedNameIsDroppedAndCounted) {
   std::string xml(kXmlDecl);
   xml.append("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
   xml.append("  <definedNames>");
   xml.append("    <definedName>Sheet1!$A$1</definedName>");
+  xml.append("    <definedName name=\"Kept\">Sheet1!$B$1</definedName>");
+  xml.append("    <definedName name=\"\">Sheet1!$C$1</definedName>");
   xml.append("  </definedNames>");
   xml.append("</workbook>");
 
   pugi::xml_document doc;
   ASSERT_TRUE(LoadDoc(doc, xml));
 
-  auto names_or = read_defined_names(doc);
-  ASSERT_FALSE(static_cast<bool>(names_or));
-  EXPECT_EQ(names_or.error().code, FormulonErrorCode::kIoSheetCorrupt);
-}
-
-TEST(DefinedNamesReader, EmptyNameAttributeIsCorruption) {
-  std::string xml(kXmlDecl);
-  xml.append("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
-  xml.append("  <definedNames>");
-  xml.append("    <definedName name=\"\">Sheet1!$A$1</definedName>");
-  xml.append("  </definedNames>");
-  xml.append("</workbook>");
-
-  pugi::xml_document doc;
-  ASSERT_TRUE(LoadDoc(doc, xml));
-
-  auto names_or = read_defined_names(doc);
-  ASSERT_FALSE(static_cast<bool>(names_or));
-  EXPECT_EQ(names_or.error().code, FormulonErrorCode::kIoSheetCorrupt);
+  ReadDiagnostics diagnostics;
+  auto names_or = read_defined_names(doc, /*book_has_macro_sheet=*/false, &diagnostics);
+  ASSERT_TRUE(static_cast<bool>(names_or)) << names_or.error().message;
+  ASSERT_EQ(names_or.value().size(), 1U);
+  EXPECT_EQ(names_or.value()[0].name, "Kept");
+  EXPECT_EQ(diagnostics.skipped_feature_count, 2U);
 }
 
 // Without a macro sheet, Excel refuses to open a book holding a name flagged

@@ -584,6 +584,14 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
       // PtgName can index it; it is not a defined name to install on Workbook.
       continue;
     }
+    if (entry.name.empty()) {
+      // A name without a name cannot be referenced or held, so it is dropped and the load continues.
+      StructuredLog("xlsb.defined_name.unnamed_dropped").warn();
+      if (skipped_feature_count != nullptr) {
+        ++*skipped_feature_count;
+      }
+      continue;
+    }
     // `cb` + `rgcb` ([MS-XLSB] §2.4.649's `CellParsedFormula`): the
     // array-constant / mem-area extra data for this formula's own Ptg
     // tokens. Must be skipped correctly (not just assumed absent) to

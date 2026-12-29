@@ -200,6 +200,27 @@ TEST(XlsbReader, ExternalBookNameInDefinedNameIsSkippedAndCounted) {
   EXPECT_EQ(result.value().undecoded_defined_name_count, 1U);
   EXPECT_EQ(result.value().undecoded_formula_count, 0U);
 }
+TEST(XlsbReader, AnUnnamedDefinedNameIsDroppedAndCounted) {
+  // A name record with no name cannot be held; it is dropped and counted and the next name loads.
+  const std::vector<std::uint8_t> rgce = {0x1E, 0x05, 0x00};
+  std::vector<PartFile> parts;
+  parts.push_back({"[Content_Types].xml", StringToBytes(ContentTypesXml())});
+  parts.push_back({"_rels/.rels", StringToBytes(PackageRelsXml())});
+  parts.push_back({"xl/_rels/workbook.bin.rels", StringToBytes(WorkbookRelsXml())});
+  parts.push_back({"xl/workbook.bin", WorkbookBin({NameRecord("", rgce), NameRecord("Rate", rgce)})});
+  parts.push_back({"xl/worksheets/sheet1.bin", SheetBinReal(1.0)});
+  parts.push_back({"xl/worksheets/sheet2.bin", SheetBinReal(1.0)});
+
+  const std::vector<std::uint8_t> archive = BuildZip(parts);
+  auto result = read_xlsb(SpanOf(archive));
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message << " | " << result.error().context;
+
+  const std::vector<DefinedName>& names = result.value().workbook.defined_names();
+  ASSERT_EQ(names.size(), 1U);
+  EXPECT_EQ(names[0].name, "Rate");
+  EXPECT_EQ(result.value().skipped_feature_count, 1U);
+  EXPECT_EQ(result.value().undecoded_defined_name_count, 0U);
+}
 TEST(XlsbReader, ReversedAreaCornersInACellKeepTheirStoredOrder) {
   // A cell's PtgArea with its corners stored last-first reads as stored and evaluates over its bounding box; a save,
   // unedited or after an unrelated edit, writes the same corner bytes, and .xlsx writes the stored text, as Excel does.

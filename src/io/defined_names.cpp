@@ -62,8 +62,12 @@ Expected<std::vector<DefinedName>, Error> read_defined_names(const pugi::xml_doc
   for (pugi::xml_node dn = names.child("definedName"); dn; dn = dn.next_sibling("definedName")) {
     pugi::xml_attribute name_attr = dn.attribute("name");
     if (!name_attr || name_attr.value() == nullptr || *name_attr.value() == '\0') {
-      return make_error(FormulonErrorCode::kIoSheetCorrupt,
-                        "workbook.xml: <definedName> missing required name attribute", "context=defined_names_reader");
+      // A name without a name cannot be referenced or held, so it is dropped and the load continues.
+      StructuredLog("io.defined_name.unnamed_dropped").warn();
+      if (diagnostics != nullptr) {
+        ++diagnostics->skipped_feature_count;
+      }
+      continue;
     }
 
     DefinedName entry;
