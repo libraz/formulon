@@ -8057,19 +8057,18 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       raw[`setPivotCacheRecord${kind}`](this.#cacheId, record, field, ...args);
     }
 
-    // The read record folds the source's sheet and reference into one `SheetRect`; it is `null` for a source
-    // without a reference or one on a sheet the workbook does not have.
+    // The read record folds the source's sheet and reference into one `SheetRect`, the reference's own sheet winning;
+    // it is `null` for a source without an A1 reference or one on a sheet the workbook does not have.
     getWorksheetSource() {
       const raw = this.#raw();
       const source = raw.getPivotCacheWorksheetSource(this.#cacheId);
       if (source === null || source === undefined) return null;
       let range = null;
-      if (typeof source.sheet === 'string') {
-        const sheet = raw.getSheetIndex(source.sheet);
-        const ref = typeof source.ref === 'string' ? parseReferenceOrNull(raw, source.ref) : null;
-        if (ref !== null && ref.sheetName === null && sheet !== null && sheet !== undefined) {
-          range = { sheet, rect: ref.rect };
-        }
+      const ref = parseReferenceOrNull(raw, source.ref);
+      const sheetName = ref?.sheetName ?? source.sheet;
+      if (ref !== null && typeof sheetName === 'string') {
+        const sheet = raw.getSheetIndex(sheetName);
+        if (sheet !== null && sheet !== undefined) range = { sheet, rect: ref.rect };
       }
       return { range, name: source.name ?? null };
     }

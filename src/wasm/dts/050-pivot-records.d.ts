@@ -316,9 +316,9 @@ export interface PivotWorksheetSourceInput {
 /** Return type of `PivotCache.getWorksheetSource()`, which returns `null` when the cache has no worksheet
  *  source. */
 export interface PivotWorksheetSource {
-  /** The source's sheet and reference folded into one rectangle; `null` when the source has no reference or names a
-   *  sheet the workbook does not have. For a name source it is `null`; `PivotCache.getWorksheetSourceRange()` gives
-   *  the resolved range. */
+  /** The source's sheet and reference folded into one rectangle, a sheet the reference names winning over the
+   *  source's; `null` when the source has no A1 reference or names a sheet the workbook does not have. For a name
+   *  source it is `null`; `PivotCache.getWorksheetSourceRange()` gives the resolved range. */
   readonly range: SheetRect | null;
   /** The defined name or table the source reads; `null` when absent. */
   readonly name: string | null;

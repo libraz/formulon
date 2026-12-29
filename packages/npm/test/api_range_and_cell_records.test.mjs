@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { rewritePackage } from './zip_rewrite.mjs';
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const entry = process.env.FORMULON_NPM_ENTRY ?? '.';
@@ -264,6 +265,31 @@ describe('a pivot worksheet source is a range and a name', () => {
     } finally {
       wb.dispose();
     }
+  });
+
+  // The source a saved package reads back once its `worksheetSource` carries `attributes`.
+  function loadedSource(attributes) {
+    const { wb, cache } = cacheWithData();
+    let loaded;
+    try {
+      cache.addField('Region');
+      cache.setWorksheetSource({ range: 'A1:C9', sheet: 'Data' });
+      const bytes = rewritePackage(wb.save(), {
+        'xl/pivotCache/pivotCacheDefinition1.xml': (xml) => xml.replace('ref="A1:C9" sheet="Data"', attributes),
+      });
+      loaded = f.Workbook.load(bytes);
+      return plain(loaded.pivotCache(cache.cacheId).getWorksheetSource());
+    } finally {
+      loaded?.dispose();
+      wb.dispose();
+    }
+  }
+
+  it('a stored qualified ref names its own sheet, ahead of the sheet attribute', () => {
+    const range = { sheet: 1, rect: rect(0, 0, 8, 2) };
+    assert.deepEqual(loadedSource('ref="Data!A1:C9"').range, range);
+    assert.deepEqual(loadedSource('ref="Data!A1:C9" sheet="Sheet1"').range, range);
+    assert.equal(loadedSource('ref="Gone!A1:C9" sheet="Data"').range, null);
   });
 
   it('the read has no present, sheet or ref key, passes back, and null clears', () => {
