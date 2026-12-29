@@ -1574,12 +1574,17 @@ def _pivot_worksheet_source_from(workbook: Workbook, d: Dict[str, Any]) -> Pivot
     """Build a :class:`PivotWorksheetSource` from a decoded ``fm_pivot_worksheet_source_t``."""
     ref, sheet = LIB.read_cstr(d["ref"]), LIB.read_cstr(d["sheet"])
     source_range = None
-    index = workbook._find_sheet(sheet, path="sheet") if sheet else None
-    if ref and index is not None:
+    if ref:
         try:
-            source_range = SheetRect(sheet=index, rect=workbook.parse_reference(ref).range)
+            parsed = workbook.parse_reference(ref)
         except FormulonError:
-            source_range = None
+            parsed = None
+        if parsed is not None:
+            # The ref's own qualifier wins over the sheet attribute, as refresh reads it.
+            name = parsed.sheet_name or sheet
+            index = workbook._find_sheet(name, path="sheet") if name else None
+            if index is not None:
+                source_range = SheetRect(sheet=index, rect=parsed.range)
     return PivotWorksheetSource(range=source_range, name=LIB.read_cstr(d["name"]) or None)
 
 

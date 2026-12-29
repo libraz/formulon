@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import io
+import re
 import unittest
+import zipfile
 
 import formulon
 from formulon import (
@@ -201,6 +204,36 @@ class PivotCacheTests(unittest.TestCase):
             ):
                 with self.assertRaises(TypeError):
                     call()
+
+
+class PivotSourceReadTests(unittest.TestCase):
+    def test_a_sheet_qualified_ref_reads_on_the_qualifier_sheet(self) -> None:
+        with Workbook.create_default() as wb:
+            wb.add_sheet("Other")
+            _pivot(wb, _cache(wb))
+            package = wb.save()
+        rect = formulon.CellRect(0, 0, 4, 2)
+        cases = (
+            (b'ref="Other!A1:C5" sheet="Sheet1"', formulon.SheetRect(1, rect)),
+            (b'ref="Other!A1:C5"', formulon.SheetRect(1, rect)),
+            (b'ref="Gone!A1:C5" sheet="Sheet1"', None),
+        )
+        for attributes, expected in cases:
+            with self.subTest(attributes=attributes):
+                patched = io.BytesIO()
+                with zipfile.ZipFile(io.BytesIO(package)) as source, zipfile.ZipFile(patched, "w") as target:
+                    for item in source.infolist():
+                        data = source.read(item.filename)
+                        if "pivotCacheDefinition" in item.filename and item.filename.endswith(".xml"):
+                            data, count = re.subn(
+                                rb"<worksheetSource\b[^>]*/>", b"<worksheetSource " + attributes + b"/>", data
+                            )
+                            self.assertEqual(count, 1)
+                        target.writestr(item, data)
+                with Workbook.load(patched.getvalue()) as wb:
+                    cache = wb.list_pivot_caches()[0]
+                    self.assertEqual(cache.get_worksheet_source().range, expected)
+                    self.assertEqual(cache.get_worksheet_source_range(), expected)
 
 
 class PivotPlacementTests(unittest.TestCase):

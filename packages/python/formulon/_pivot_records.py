@@ -76,8 +76,8 @@ class PivotLayout:
 class PivotWorksheetSource:
     """A pivot cache's worksheet source, as :meth:`PivotCache.get_worksheet_source` reads it."""
 
-    #: The source range with its sheet; ``None`` when the source has no reference or names a sheet the workbook does not
-    #: have.
+    #: The source range with its sheet, a qualifier in the stored reference first; ``None`` when the source has no A1
+    #: reference or its sheet is missing.
     range: Optional[SheetRect] = None
     #: The defined name or table the source reads; ``None`` when absent.
     name: Optional[str] = None
