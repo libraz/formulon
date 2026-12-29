@@ -50,6 +50,7 @@ Expected<RecalcStats, Error> RecalcEngine::partial_recalc_locked(Workbook& workb
   const SpillReleaseCallback release_callback = &queue_spill_release;
   SpillWaveBudget wave_budget;
   DynamicReadPass dynamic(*this, workbook);
+  const KeepSpillReleases keep_releases(*this, dynamic, release_queue);
   std::unordered_set<CellNodeId, CellNodeIdHash> observed;
   const SerialEvalPass pass{
       workbook, registry, dynamic, release_callback, &release_queue, stats, kArenaExhaustedPartial, *arena_, observed};

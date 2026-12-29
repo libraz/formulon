@@ -31,14 +31,13 @@ Expected<void, Error> RecalcEngine::evaluate_entered_cell(Workbook& workbook, co
   RecalcStats stats;
   detail::SpillReleaseQueue release_queue{&workbook};
   DynamicReadPass dynamic(*this, workbook);
+  const KeepSpillReleases keep_releases(*this, dynamic, release_queue);
   // No cycle tracking: a cell that reads itself reads its prior value, as the entry does once.
   const std::unordered_set<CellNodeId, CellNodeIdHash> observed;
   const SerialEvalPass pass{
       workbook, registry, dynamic, &detail::queue_spill_release, &release_queue, stats, kArenaExhaustedEntry,
       *arena_,  observed};
-  RETURN_IF_ERROR(evaluate_formula_cell_locked(pass, cell));
-  mark_spill_release_wave_locked(dynamic.take_spill_retries(release_queue));
-  return {};
+  return evaluate_formula_cell_locked(pass, cell);
 }
 
 }  // namespace formulon::eval

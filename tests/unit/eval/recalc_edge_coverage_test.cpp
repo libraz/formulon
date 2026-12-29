@@ -21,6 +21,7 @@
 #include "merge_range.h"
 #include "sheet.h"
 #include "table.h"
+#include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -985,6 +986,32 @@ TEST(RecalcEdgeCoverage, ASpillBehindAnIteratedCycleCollidesAlikeOnBothRoutes) {
     refused.push_back(wb.sheet(0).resolve_cell_value(0U, kD).is_error());
   }
   EXPECT_EQ(refused.front(), refused.back());
+}
+
+// A calculation that runs out of memory after a spill shrank still releases the producer that spill blocked.
+TEST(RecalcEdgeCoverage, AFailedPassKeepsTheProducerAShrunkSpillReleased) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 10U, Value::number(3.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 9U, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kC, "=SEQUENCE(K1)")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kZ, "=SUM(SEQUENCE(J1,1000))")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, kA, "=SEQUENCE(1,5)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_TRUE(wb.sheet(0).resolve_cell_value(2U, kA).is_error());
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 10U, Value::number(2.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 9U, Value::number(1000.0))));
+  eval::SchedulerConfig small;
+  small.num_threads = 1U;
+  small.max_arena_bytes = 65536U;
+  const auto failed = wb.recalc_parallel(eval::default_registry(), small, nullptr);
+  ASSERT_FALSE(static_cast<bool>(failed));
+  ASSERT_EQ(failed.error().code, FormulonErrorCode::kOutOfMemory);
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  const Value got = wb.sheet(0).resolve_cell_value(2U, 4U);
+  ASSERT_TRUE(got.is_number()) << Describe(got);
+  EXPECT_EQ(got.as_number(), 5.0);
 }
 
 }  // namespace

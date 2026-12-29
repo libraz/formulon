@@ -354,6 +354,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   // where every pooled result is placed; a pooled cell that writes nothing
   // is noted at position 0.
   RecalcEngine::DynamicReadPass dynamic(engine, wb);
+  const RecalcEngine::KeepSpillReleases keep_releases(engine, dynamic, release_queue);
   const RecalcEngine* const volatile_hits = engine.volatile_hits_observer_locked();
   const auto observation = [&](std::size_t layer, std::size_t position) {
     return ReadObservation{&dynamic.log(), (static_cast<std::uint64_t>(layer) << 32U) | position, nullptr,

@@ -1043,6 +1043,7 @@ Expected<RecalcStats, Error> RecalcEngine::recalc_locked(Workbook& workbook, con
   const SpillReleaseCallback release_callback = &queue_spill_release;
   SpillWaveBudget wave_budget;
   DynamicReadPass dynamic(*this, workbook);
+  const KeepSpillReleases keep_releases(*this, dynamic, release_queue);
   std::unordered_set<CellNodeId, CellNodeIdHash> observed;
   const SerialEvalPass eval_pass{
       workbook, registry, dynamic, release_callback, &release_queue, stats, kArenaExhaustedRecalc, *arena_, observed};

@@ -976,6 +976,22 @@ class RecalcEngine {
   /// compact ranges covering it, so the next wave re-runs them in order.
   void mark_spill_release_wave_locked(const std::vector<CellNodeId>& anchors);
 
+  /// Keeps the release anchors a pass still holds when it ends early dirty for the next one. Destroyed under `mutex_`,
+  /// before `dynamic` and `queue`.
+  class KeepSpillReleases {
+   public:
+    KeepSpillReleases(RecalcEngine& engine, DynamicReadPass& dynamic, detail::SpillReleaseQueue& queue)
+        : engine_(engine), dynamic_(dynamic), queue_(queue) {}
+    ~KeepSpillReleases() { engine_.mark_spill_release_wave_locked(dynamic_.take_spill_retries(queue_)); }
+    KeepSpillReleases(const KeepSpillReleases&) = delete;
+    KeepSpillReleases& operator=(const KeepSpillReleases&) = delete;
+
+   private:
+    RecalcEngine& engine_;
+    DynamicReadPass& dynamic_;
+    detail::SpillReleaseQueue& queue_;
+  };
+
   /// Tests confirmed members and readers while the caller holds the engine lock.
   bool cycle_hit_locked(CellNodeId cell) const;
   bool cycle_hit_in_range_locked(std::uint16_t sheet_id, const DeclaredRect& rect) const;
