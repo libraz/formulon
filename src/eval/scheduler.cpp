@@ -350,15 +350,15 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
   std::unique_ptr<LayerWorkerPool> worker_pool;
   ThreadArenas arenas = make_thread_arenas(1U, cfg.max_arena_bytes);
   // OFFSET / INDIRECT reads observed on the calling thread, as in the serial
-  // pass. Ordinals are `layer << 32 | position` in the layer's caller walk,
-  // where every pooled result is placed; a pooled cell that writes nothing
-  // is noted at position 0.
+  // pass. An ordinal is the position in the layer's caller walk, where every
+  // pooled result is placed, counted on from the layers before; a pooled cell
+  // that writes nothing is noted at position 0. It fits a 32-bit `size_t`.
   RecalcEngine::DynamicReadPass dynamic(engine, wb);
   const RecalcEngine::KeepSpillReleases keep_releases(engine, dynamic, release_queue);
   const RecalcEngine* const volatile_hits = engine.volatile_hits_observer_locked();
-  const auto observation = [&](std::size_t layer, std::size_t position) {
-    return ReadObservation{&dynamic.log(), (static_cast<std::uint64_t>(layer) << 32U) | position, nullptr,
-                           volatile_hits};
+  std::uint64_t layer_base = 0U;
+  const auto observation = [&](std::size_t position) {
+    return ReadObservation{&dynamic.log(), layer_base + position, nullptr, volatile_hits};
   };
   const auto finish_wave = [&]() {
     return engine.finish_wave_locked(
@@ -444,7 +444,9 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       }
     };
 
-    for (std::size_t layer_index = 0U; layer_index < layers.size(); ++layer_index) {
+    layer_base = 0U;
+    for (std::size_t layer_index = 0U; layer_index < layers.size();
+         layer_base += layers[layer_index].size() + 1U, ++layer_index) {
       const std::vector<std::size_t>& layer = layers[layer_index];
       sccs_processed += layer.size();
 
@@ -502,7 +504,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
       const auto run_one_on_caller = [&](std::size_t scc_id, std::size_t position, bool counted) {
         const auto& component = idx.components[scc_id];
         engine.note_component_cycle_state_locked(component, {}, {});
-        ReadObservation obs = observation(layer_index, position + 1U);
+        ReadObservation obs = observation(position + 1U);
         if (observed.count(component.front()) != 0U) {
           obs.cycle_hits = &engine;
         }
@@ -601,7 +603,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
             place_staged_result(sheet, cell.row, cell.col, staged[task], release_callback, &release_queue);
         commit_cell_result(sheet, cell.row, cell.col, result);
         publish_host_touches(wb, cell, result.host_touches);
-        observation(layer_index, position + 1U).note_commit(cell);
+        observation(position + 1U).note_commit(cell);
         return true;
       };
 
@@ -627,7 +629,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         cycle_recoveries += o.cycle_recoveries;
         if (!staged[i].deferred) {
           for (const CellNodeId member : idx.components[pooled[i]]) {
-            observation(layer_index, 0U).note_commit(member);
+            observation(0U).note_commit(member);
           }
         }
       }
@@ -679,7 +681,7 @@ Expected<void, Error> recalc_parallel_impl(Workbook& wb, const FunctionRegistry&
         }
         Sheet& sheet = wb.sheet(c.sheet_id);
         engine.capture_lent_prior_locked(wb, c);
-        ReadObservation obs = observation(layers.size(), position + 1U);
+        ReadObservation obs = observation(position + 1U);
         if (observed.count(c) != 0U) {
           engine.unresolved_cycle_cells_.erase(c);
           obs.cycle_hits = &engine;

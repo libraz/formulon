@@ -273,6 +273,23 @@ export function registerSurfaceRecalc(Module, test, threadsBuild) {
     }
   });
 
+  test('Workbook.recalcParallel gives an INDIRECT the value a later chain ends on', () => {
+    const wb = Module.Workbook.createDefault();
+    try {
+      wb.setFormula(0, 0, 0, '=INDIRECT(B1)');
+      wb.setFormula(0, 0, 1, '="C"&1');
+      wb.setFormula(0, 0, 2, '=D1+1');
+      wb.setFormula(0, 0, 3, '=E1+1');
+      wb.setFormula(0, 0, 4, '=F1+1');
+      wb.setNumber(0, 0, 5, 5);
+      wb.recalcParallel(2);
+      assert.equal(wb.getValue(0, 0, 2).number, 8);
+      assert.equal(wb.getValue(0, 0, 0).number, 8);
+    } finally {
+      wb.delete();
+    }
+  });
+
   test('Workbook.recalcParallel evaluates a wide DAG and reports bounded telemetry', () => {
     const wb = Module.Workbook.createDefault();
     const branchCount = 32;
