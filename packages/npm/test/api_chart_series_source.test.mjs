@@ -96,6 +96,26 @@ describe('a series source given as a record', () => {
     }
   });
 
+  it('refuses a None values source on updateSeries as InvalidArgument', () => {
+    withChart((chart) => {
+      const before = firstSeries(chart);
+      assert.throws(() => chart.updateSeries(0, before.seriesId, { values: { kind: f.ChartSourceKind.None } }), {
+        name: 'FormulonError',
+        code: f.StatusCode.InvalidArgument,
+        message: 'Chart.updateSeries patch.values must be set for a series (y for a scatter plot)',
+      });
+      assert.deepEqual(firstSeries(chart), before);
+    });
+  });
+
+  it('reads a None source as omitted on addSeries, so a read record adds a series', () => {
+    withChart((chart) => {
+      const count = seriesCount(chart);
+      chart.addSeries(0, firstSeries(chart));
+      assert.equal(seriesCount(chart), count + 1);
+    });
+  });
+
   it('does not read a field the kind does not use', () => {
     withChart((chart) => {
       const { seriesId } = firstSeries(chart);
