@@ -40,6 +40,10 @@ constexpr std::size_t kDateGroupBodySize = 24;
 // A `BrtDynamicFilter`'s cft, flag byte and two doubles.
 constexpr std::size_t kDynamicFilterSize = 21;
 constexpr std::uint32_t kRichItemNil = 0xFFFFFFFFU;
+// A rich text value's zero word, zero byte and nil word, before its string.
+constexpr std::size_t kRichValueHeadSize = 9;
+// A `BrtBeginSortCond`'s flags word, RfX and two u32 operands, before its list string.
+constexpr std::size_t kSortCondHeadSize = 26;
 // BrtBeginFilters calendarType: the ST_CalendarType values in schema order; index 0 is `none`.
 constexpr std::string_view kCalendarNames[] = {"",
                                                "gregorian",
@@ -216,12 +220,12 @@ Expected<void, Error> ReadRichFilters(ByteSpan& cursor, ByteSpan frt, ValueFilte
     }
     ByteSpan payload = rec.payload;
     if (rec.type == kRichFilterValue) {
-      const auto lead = read_u32(payload);
-      const auto pad = read_u8(payload);
-      const auto nil = read_u32(payload);
-      if (!lead || !pad || !nil || lead.value() != 0U || pad.value() != 0U || nil.value() != kRichItemNil) {
+      if (payload.size < kRichValueHeadSize || load_u32(payload.data) != 0U || payload.data[4] != 0U ||
+          load_u32(payload.data + 5) != kRichItemNil) {
         return Unsupported(rec.type);
       }
+      payload.data += kRichValueHeadSize;
+      payload.size -= kRichValueHeadSize;
       ASSIGN_OR_RETURN(auto text, read_xlwidestring(payload));
       if (payload.size != 0U) {
         return Unsupported(rec.type);
@@ -619,10 +623,18 @@ std::uint32_t EmitCriterion(std::vector<std::uint8_t>& out, const FilterColumn& 
 
 Expected<SortCondition, Error> ReadSortCond(ByteSpan payload) {
   SortCondition cond;
-  ASSIGN_OR_RETURN(const std::uint16_t flags, read_u16(payload));
-  ASSIGN_OR_RETURN(const MergeRange rfx, read_rfx(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t first, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t second, read_u32(payload));
+  if (payload.size < kSortCondHeadSize) {
+    // The error is the read error of the first field the record cuts.
+    return read_out_of_range(payload.size < 2U ? 2U : 4U);
+  }
+  const std::uint8_t* const p = payload.data;
+  payload.data += kSortCondHeadSize;
+  payload.size -= kSortCondHeadSize;
+  const std::uint16_t flags = load_u16(p);
+  // RfX stores rwFirst, rwLast, colFirst, colLast.
+  const MergeRange rfx{load_u32(p + 2), load_u32(p + 10), load_u32(p + 6), load_u32(p + 14)};
+  const std::uint32_t first = load_u32(p + 18);
+  const std::uint32_t second = load_u32(p + 22);
   ASSIGN_OR_RETURN(auto list, read_xlnullablewidestring(payload));
   const std::uint32_t sort_on = (flags >> 1U) & 0x0FU;
   if (sort_on > static_cast<std::uint32_t>(SortBy::kIcon) || !in_grid(rfx)) {

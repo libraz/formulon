@@ -2,8 +2,8 @@
 // 0xFFFF as the parent of a style xf; a BrtDXF property stores its size as a
 // u16. A value those fields cannot hold refuses the save rather than being
 // written as a different index or a truncated record.
-// On load, a BrtXF, BrtFont, BrtBorder, gradient BrtFill or BrtDXF cut short refuses
-// with the error of the first field it cuts.
+// On load, a BrtXF, BrtFont, BrtBorder, gradient BrtFill, BrtDXF, BrtStyle or
+// BrtTableStyleElement cut short refuses with the error of the first field it cuts.
 
 #include <cstddef>
 #include <cstdint>
@@ -11,9 +11,11 @@
 #include <vector>
 
 #include "cf/cf_types.h"
+#include "field_read_message.h"
 #include "gtest/gtest.h"
 #include "io/xlsb/dxf_props.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/styles_reader.h"
 #include "io/xlsb/styles_writer.h"
@@ -225,6 +227,61 @@ TEST(XlsbStylesFieldLimit, ShortGradientFillFailsAtTheFirstFieldItCuts) {
                                             : "xlsb u32 read out of range";
     EXPECT_EQ(LoadError(PartWithShortRecord(TableWithGradientFill(), XlsbRecordType::BrtFill, size)), expected) << size;
   }
+}
+
+TEST(XlsbStylesFieldLimit, ShortStyleFailsAtTheFirstFieldItCuts) {
+  StylesTable table;
+  CellStyleRecord style;
+  style.name = "Total";
+  style.xf_id = 1U;
+  style.builtin_id = 25U;
+  style.i_level = 3U;
+  style.hidden = true;
+  table.cell_styles.push_back(style);
+  // Two style xfs, so the load keeps the parent index.
+  table.cell_style_xfs.resize(2U);
+  const auto type = static_cast<XlsbRecordType>(kBrtStyle);
+  for (std::size_t size = 0; size < 8U; ++size) {
+    EXPECT_EQ(LoadError(PartWithShortRecord(table, type, size)), CutFieldMessage({4, 2, 1, 1}, size)) << size;
+  }
+  const std::vector<std::uint8_t> part = write_styles_bin(table).value();
+  auto loaded = read_styles_bin(ByteSpan{part.data(), part.size()});
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_EQ(loaded.value().cell_styles.size(), 1U);
+  const CellStyleRecord& read = loaded.value().cell_styles[0];
+  EXPECT_EQ(read.name, "Total");
+  EXPECT_EQ(read.xf_id, 1U);
+  EXPECT_EQ(read.builtin_id, 25U);
+  EXPECT_EQ(read.i_level, 3U);
+  EXPECT_TRUE(read.hidden);
+  EXPECT_FALSE(read.custom_builtin);
+}
+
+TEST(XlsbStylesFieldLimit, ShortTableStyleElementFailsAtTheFirstFieldItCuts) {
+  StylesTable table;
+  table.table_styles.present = true;
+  CustomTableStyle style;
+  style.name = "Banded";
+  TableStyleElement element;
+  element.type = std::string(kTableStyleElementTypes[5]);
+  element.size = 4U;
+  element.dxf_id = 0U;
+  style.elements.push_back(element);
+  table.table_styles.styles.push_back(style);
+  table.dxfs.push_back(DifferentialFormat{});
+  const auto type = static_cast<XlsbRecordType>(kBrtTableStyleElement);
+  for (std::size_t size = 0; size < 12U; ++size) {
+    EXPECT_EQ(LoadError(PartWithShortRecord(table, type, size)), CutFieldMessage({4, 4, 4}, size)) << size;
+  }
+  const std::vector<std::uint8_t> part = write_styles_bin(table).value();
+  auto loaded = read_styles_bin(ByteSpan{part.data(), part.size()});
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  ASSERT_EQ(loaded.value().table_styles.styles.size(), 1U);
+  ASSERT_EQ(loaded.value().table_styles.styles[0].elements.size(), 1U);
+  const TableStyleElement& read = loaded.value().table_styles.styles[0].elements[0];
+  EXPECT_EQ(read.type, element.type);
+  EXPECT_EQ(read.size, 4U);
+  EXPECT_EQ(read.dxf_id, 0U);
 }
 
 }  // namespace

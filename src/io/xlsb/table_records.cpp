@@ -301,6 +301,13 @@ void EmitAcuid(std::vector<std::uint8_t>& out, const std::string* guid) {
   emit_acuid(out, kAcUidBeginPayload, bytes);
 }
 
+// BrtBeginList's fields between its RfX and its names: twelve u32, six of them dxf ids.
+constexpr std::size_t kListHeadSize = 48;
+// BrtBeginListCol: the header dxf follows the field id and totals function; the three names follow six u32 fields,
+// and the header cell style follows the names.
+constexpr std::size_t kHeaderDxfOffset = 8;
+constexpr std::size_t kNamesOffset = 24;
+
 /// With `identity_only`, stops after the id and names: the checks that make a
 /// part model-readable are skipped.
 Expected<void, Error> ReadBeginList(ByteSpan payload, TableMetadata* table, bool identity_only = false) {
@@ -308,17 +315,22 @@ Expected<void, Error> ReadBeginList(ByteSpan payload, TableMetadata* table, bool
   if (!in_grid(rfx)) {
     return Corrupt("xlsb BrtBeginList range is inverted or outside the grid");
   }
-  ASSIGN_OR_RETURN(const std::uint32_t lt, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t id, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t crw_header, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t crw_totals, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t flags, read_u32(payload));
-  std::uint32_t dxfs[6] = {};
-  for (std::uint32_t& dxf : dxfs) {
-    ASSIGN_OR_RETURN(const std::uint32_t value, read_u32(payload));
-    dxf = value;
+  if (payload.size < kListHeadSize) {
+    return read_out_of_range(4U);
   }
-  ASSIGN_OR_RETURN(const std::uint32_t conn_id, read_u32(payload));
+  const std::uint8_t* const p = payload.data;
+  payload.data += kListHeadSize;
+  payload.size -= kListHeadSize;
+  const std::uint32_t lt = load_u32(p);
+  const std::uint32_t id = load_u32(p + 4);
+  const std::uint32_t crw_header = load_u32(p + 8);
+  const std::uint32_t crw_totals = load_u32(p + 12);
+  const std::uint32_t flags = load_u32(p + 16);
+  std::uint32_t dxfs[6] = {};
+  for (std::size_t i = 0; i < std::size(dxfs); ++i) {
+    dxfs[i] = load_u32(p + 20 + 4U * i);
+  }
+  const std::uint32_t conn_id = load_u32(p + 44);
   ASSIGN_OR_RETURN(auto name, read_xlnullablewidestring(payload));
   ASSIGN_OR_RETURN(auto display_name, read_xlnullablewidestring(payload));
   ASSIGN_OR_RETURN(auto comment, read_xlnullablewidestring(payload));
@@ -379,15 +391,17 @@ Expected<void, Error> ReadBeginList(ByteSpan payload, TableMetadata* table, bool
 /// `header_dropped` (when non-null) is set when the column carried a header dxf or header cell style.
 Expected<TableColumn, Error> ReadBeginListCol(ByteSpan payload, bool* header_dropped) {
   TableColumn col;
-  ASSIGN_OR_RETURN(const std::uint32_t id, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t ilta, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t header_dxf, read_u32(payload));
-  std::uint32_t dxfs[2] = {};
-  for (std::uint32_t& dxf : dxfs) {
-    ASSIGN_OR_RETURN(const std::uint32_t value, read_u32(payload));
-    dxf = value;
+  if (payload.size < kNamesOffset) {
+    return read_out_of_range(4U);
   }
-  ASSIGN_OR_RETURN(const std::uint32_t qsi_field, read_u32(payload));
+  const std::uint8_t* const p = payload.data;
+  payload.data += kNamesOffset;
+  payload.size -= kNamesOffset;
+  const std::uint32_t id = load_u32(p);
+  const std::uint32_t ilta = load_u32(p + 4);
+  const std::uint32_t header_dxf = load_u32(p + kHeaderDxfOffset);
+  const std::uint32_t dxfs[2] = {load_u32(p + 12), load_u32(p + 16)};
+  const std::uint32_t qsi_field = load_u32(p + 20);
   ASSIGN_OR_RETURN(auto unique_name, read_xlnullablewidestring(payload));
   ASSIGN_OR_RETURN(auto caption, read_xlnullablewidestring(payload));
   ASSIGN_OR_RETURN(auto total, read_xlnullablewidestring(payload));
@@ -613,9 +627,6 @@ namespace detail {
 /// slots, so they cannot be located.
 std::optional<std::vector<std::uint8_t>> ClearColumnHeaders(const std::vector<std::uint8_t>& bytes,
                                                             std::uint32_t* cleared) {
-  // The header dxf follows the field id and totals function; the header cell style follows the three names.
-  constexpr std::size_t kHeaderDxfOffset = 8;
-  constexpr std::size_t kNamesOffset = 24;
   const std::vector<FramedRecord> recs = split_records(bytes);
   if (recs.empty() && !bytes.empty()) {
     return std::nullopt;

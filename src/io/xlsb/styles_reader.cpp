@@ -386,11 +386,15 @@ constexpr std::uint16_t kStyleHidden = 0x02U;
 constexpr std::uint16_t kStyleCustom = 0x04U;
 
 Expected<void, Error> DecodeStyle(ByteSpan payload, StylesTable& table) {
-  ByteSpan p = payload;
-  ASSIGN_OR_RETURN(const std::uint32_t xf_id, read_u32(p));
-  ASSIGN_OR_RETURN(const std::uint16_t flags, read_u16(p));
-  ASSIGN_OR_RETURN(const std::uint8_t builtin_id, read_u8(p));
-  ASSIGN_OR_RETURN(const std::uint8_t i_level, read_u8(p));
+  // ixfe u32, the flags u16, the built-in id and outline level u8s, then the name.
+  if (payload.size < 8U) {
+    return read_out_of_range(payload.size < 4U ? 4U : payload.size < 6U ? 2U : 1U);
+  }
+  const std::uint32_t xf_id = load_u32(payload.data);
+  const std::uint16_t flags = load_u16(payload.data + 4);
+  const std::uint8_t builtin_id = payload.data[6];
+  const std::uint8_t i_level = payload.data[7];
+  ByteSpan p{payload.data + 8, payload.size - 8U};
   ASSIGN_OR_RETURN(auto name, read_xlwidestring(p));
   CellStyleRecord rec;
   rec.name = std::move(name);
@@ -722,9 +726,13 @@ Expected<void, Error> DecodeTableStyleRecord(const XlsbRecord& rec, StylesTable&
     style.pivot = (flags & kTableStyleIsPivot) != 0U;
     style.table = (flags & kTableStyleIsTable) != 0U;
   } else if (rec.type == kBrtTableStyleElement && !section.styles.empty()) {
-    ASSIGN_OR_RETURN(const std::uint32_t type, read_u32(p));
-    ASSIGN_OR_RETURN(const std::uint32_t size, read_u32(p));
-    ASSIGN_OR_RETURN(const std::uint32_t dxf, read_u32(p));
+    // The type, size and dxf index, each a u32.
+    if (p.size < 12U) {
+      return read_out_of_range(4U);
+    }
+    const std::uint32_t type = load_u32(p.data);
+    const std::uint32_t size = load_u32(p.data + 4);
+    const std::uint32_t dxf = load_u32(p.data + 8);
     if (type < kTableStyleElementTypes.size()) {
       TableStyleElement& element = section.styles.back().elements.emplace_back();
       element.type = std::string(kTableStyleElementTypes[type]);

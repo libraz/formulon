@@ -19,6 +19,7 @@
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "excel_profile.h"
+#include "field_read_message.h"
 #include "gtest/gtest.h"
 #include "io/auto_filter_xml.h"
 #include "io/ooxml_reader.h"
@@ -262,6 +263,39 @@ TEST(XlsbTableFidelity, WrittenPartDecodes) {
   EXPECT_EQ(table.value().display_name, "Sales");
   EXPECT_FALSE(formulas.calculated.at(2).empty());
   EXPECT_FALSE(formulas.totals.at(2).empty());
+}
+
+// A list or list-column record cut inside its fixed fields refuses with the u32 read error.
+TEST(XlsbTableFidelity, AShortListRecordHeadGivesTheFieldReadError) {
+  constexpr std::uint16_t kBrtBeginListCol = 347;
+  const std::vector<std::uint8_t> part = Entry(SaveXlsb(AuthoredBook()), "xl/tables/table3.bin");
+  TableFormulaBytes whole;
+  ASSERT_TRUE(static_cast<bool>(read_table_bin(SpanOf(part), 0, &whole)));
+  // The record type and the size of its fixed fields: BrtBeginList's RfX and twelve u32, BrtBeginListCol's six.
+  const std::pair<std::uint16_t, std::size_t> heads[] = {{kBrtBeginList, 64U}, {kBrtBeginListCol, 24U}};
+  for (const auto& [type, head] : heads) {
+    SCOPED_TRACE(type);
+    for (std::size_t size = 0; size < head; ++size) {
+      SCOPED_TRACE(size);
+      std::vector<std::uint8_t> cut;
+      bool done = false;
+      for (const FramedRecord& rec : split_records(part)) {
+        std::vector<std::uint8_t> body(rec.payload.data, rec.payload.data + rec.payload.size);
+        if (rec.type == type && !done) {
+          ASSERT_GT(body.size(), head);
+          body.resize(size);
+          done = true;
+        }
+        emit_record(cut, rec.type, body);
+      }
+      ASSERT_TRUE(done);
+      TableFormulaBytes formulas;
+      auto table = read_table_bin(SpanOf(cut), 0, &formulas);
+      ASSERT_FALSE(static_cast<bool>(table));
+      EXPECT_EQ(table.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+      EXPECT_EQ(table.error().message, FieldReadMessage(4U));
+    }
+  }
 }
 
 TEST(XlsbTableFidelity, PackageCarriesThePartItsRelationshipAndContentType) {

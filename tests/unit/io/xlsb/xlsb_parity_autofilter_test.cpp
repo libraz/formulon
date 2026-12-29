@@ -435,11 +435,18 @@ TEST(XlsbParityAutoFilterRichDateGroups, AnotherTextValueShapeIsOutsideTheModel)
   variants.back().second[at].second[5] = 0U;
   variants.emplace_back("bytes after the string", excel);
   variants.back().second[at].second.push_back(0U);
+  // Every cut inside the zero word, zero byte and nil word before the string.
+  for (std::size_t size = 0; size < 9U; ++size) {
+    variants.emplace_back("short value head", excel);
+    variants.back().second[at].second.resize(size);
+  }
   for (const auto& [what, records] : variants) {
     SCOPED_TRACE(what);
+    SCOPED_TRACE(records[at].second.size());
     auto filter = ReadBlock(records);
     ASSERT_FALSE(static_cast<bool>(filter));
     EXPECT_EQ(filter.error().code, FormulonErrorCode::kIoXlsbUnknownRecord);
+    EXPECT_EQ(filter.error().message, "xlsb AutoFilter carries a record outside the model");
   }
 }
 
@@ -543,7 +550,7 @@ TEST(XlsbParityAutoFilterDateGroups, EveryPlainGroupingMatchesExcel) {
   }
 }
 
-// A short date-group item or dynamic filter refuses with the read error of the first field it cuts.
+// A short date-group item, dynamic filter or sort condition refuses with the read error of the first field it cuts.
 TEST(XlsbParityAutoFilterTruncation, AShortFixedRecordGivesItsFirstCutFieldsError) {
   struct Case {
     const char* fixture;
@@ -553,6 +560,7 @@ TEST(XlsbParityAutoFilterTruncation, AShortFixedRecordGivesItsFirstCutFieldsErro
   const Case cases[] = {
       {"date_group_plain", kBrtAFilterDateGroupItem, {2, 2, 4, 2, 2, 2, 2, 4, 4}},
       {"dynamic", kBrtDynamicFilter, {4, 1, 8, 8}},
+      {"phonetic_sort", kBrtBeginSortCond, {2, 4, 4, 4, 4, 4, 4}},
   };
   for (const Case& c : cases) {
     SCOPED_TRACE(c.fixture);
