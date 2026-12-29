@@ -1,0 +1,15 @@
+# Packages `ncu -u` must not raise, and why. Drop an entry once its blocker is
+# gone so the next run picks the package up again.
+#
+# A reject only stops ncu from rewriting the range; it does not stop semver
+# resolution. Anything held below a published minor is pinned exactly in the
+# package.json that declares it.
+reject:
+  # typescript-floor: the lowest TypeScript the published .d.ts is type-checked
+  # against (the npm README states TypeScript 5.7 or later), so it stays at
+  # 5.7.3 and must not follow latest.
+  - typescript-floor
+
+# Yarn refuses to install versions younger than npmMinimalAgeGate (24h by default),
+# so proposing them here would only produce an uninstallable package.json.
+cooldown: 1d
