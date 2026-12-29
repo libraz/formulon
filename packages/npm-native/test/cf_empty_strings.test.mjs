@@ -6,6 +6,7 @@ import test from 'node:test';
 import { inflateRawSync } from 'node:zlib';
 
 import { getModule } from './smoke_support.mjs';
+import { rewritePackage } from './zip_rewrite.mjs';
 
 async function withBook(fn) {
   const f = await getModule();
@@ -107,6 +108,33 @@ test('updateCfRule: "" formula is refused and changes nothing', async () => {
     assert.throws(() => ws.updateCfRule(id, { formula2: '' }), invalid(f));
     assert.equal(ws.getCfRule(id).formula1, '=1');
     assert.equal(ws.getCfRule(id).formula2, '=9');
+  });
+});
+
+test('a loaded x14 rule whose formula element is empty reads that formula as null', async () => {
+  await withBook((wb, _ws, f) => {
+    const bytes = rewritePackage(wb.save(), {
+      'xl/worksheets/sheet1.xml': (xml) => {
+        assert.ok(!xml.includes('<extLst'), 'the saved sheet has no extension list yet');
+        const out = xml.replace(
+          '</worksheet>',
+          '<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:conditionalFormattings><x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="expression" priority="1" id="{3B4F1C22-0000-4000-8000-0123456789AB}"><xm:f/></x14:cfRule><x14:cfRule type="cellIs" priority="2" operator="between" id="{3B4F1C22-0000-4000-8000-0123456789AC}"><xm:f>1</xm:f><xm:f/></x14:cfRule><xm:sqref>A1:A3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst></worksheet>',
+        );
+        assert.notEqual(out, xml);
+        return out;
+      },
+    });
+    const loaded = f.Workbook.load(bytes);
+    try {
+      const rules = loaded.sheet(0).listCfRules();
+      const expression = rules.find((r) => r.type === f.CfRuleType.Expression);
+      const between = rules.find((r) => r.type === f.CfRuleType.CellIs);
+      assert.equal(expression.formula1, null);
+      assert.equal(between.formula1, '=1');
+      assert.equal(between.formula2, null);
+    } finally {
+      loaded.dispose();
+    }
   });
 });
 

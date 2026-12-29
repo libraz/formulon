@@ -36,6 +36,15 @@ from formulon import (
 
 GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
 RANGE = [CellRect(0, 0, 3, 0)]
+# An x14-only expression rule with an empty formula and a between rule with an empty second formula.
+X14_EMPTY_FORMULAS = (
+    b'<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://schemas.microsoft.com/of'
+    b'fice/spreadsheetml/2009/9/main"><x14:conditionalFormattings><x14:conditionalFormatting xmlns:xm="htt'
+    b'p://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="expression" priority="1" id="{3B'
+    b'4F1C22-0000-4000-8000-0123456789AB}"><xm:f/></x14:cfRule><x14:cfRule type="cellIs" priority="2" oper'
+    b'ator="between" id="{3B4F1C22-0000-4000-8000-0123456789AC}"><xm:f>1</xm:f><xm:f/></x14:cfRule><xm:sqr'
+    b"ef>A1:A3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"
+)
 
 
 def _rgb(red: int, green: int, blue: int) -> Color:
@@ -91,6 +100,26 @@ class IdAndFormulaTests(_Base):
         rule = self.ws.get_cf_rule(rule_id)
         self.assertEqual(rule.formula1, "=1")
         self.assertEqual(rule.formula2, "=9")
+
+    def test_a_loaded_x14_rule_whose_formula_element_is_empty_reads_that_formula_as_none(self) -> None:
+        source = zipfile.ZipFile(io.BytesIO(self.wb.save()))
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as target:
+            for info in source.infolist():
+                data = source.read(info.filename)
+                if info.filename == "xl/worksheets/sheet1.xml":
+                    self.assertNotIn(b"<extLst", data)
+                    edited = data.replace(b"</worksheet>", X14_EMPTY_FORMULAS + b"</worksheet>")
+                    self.assertNotEqual(edited, data)
+                    data = edited
+                target.writestr(info, data)
+        with Workbook.load(out.getvalue()) as loaded:
+            rules = loaded.sheet(0).list_cf_rules()
+            expression = next(r for r in rules if r.type == CfRuleType.EXPRESSION)
+            between = next(r for r in rules if r.type == CfRuleType.CELL_IS)
+            self.assertIsNone(expression.formula1)
+            self.assertEqual(between.formula1, "=1")
+            self.assertIsNone(between.formula2)
 
 
 class ThresholdValueTests(_Base):
