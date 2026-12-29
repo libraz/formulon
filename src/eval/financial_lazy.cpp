@@ -370,7 +370,8 @@ Value eval_mirr_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
 //          matching Excel's habit of folding malformed XNPV inputs into
 //          a single catch-all error. It also rejects rates < 0 and any
 //          schedule with a negative date.
-//      A blank date cell disqualifies the pair in both functions.
+//      A blank date beside a value is date 0, but a blank first date is
+//      #VALUE! to XNPV. A pair that is blank on both sides is skipped.
 //   3. A date-to-offset transform: `t_i = (dates[i] - dates[0]) / 365`,
 //      with `dates[i]` truncated toward zero (`std::trunc`) to match
 //      Excel's serial-date conversion rule. Dates are taken from the
@@ -447,6 +448,12 @@ bool collect_xpairs(XFinKind which, const parser::AstNode& values_arg, const par
       }
     }
   }
+  // XNPV reads no schedule from a blank first date.
+  if (which == XFinKind::Xnpv && !date_cells.empty() && date_cells.front().is_blank() &&
+      !value_cells.front().is_blank()) {
+    *out_err = Value::error(ErrorCode::Value);
+    return false;
+  }
   // A schedule with no date at all is #VALUE! to XNPV and #NUM! to XIRR.
   if (!date_cells.empty() &&
       std::all_of(date_cells.begin(), date_cells.end(), [](const Value& cell) { return cell.is_blank(); })) {
@@ -460,10 +467,8 @@ bool collect_xpairs(XFinKind which, const parser::AstNode& values_arg, const par
   for (std::size_t i = 0; i < value_cells.size(); ++i) {
     const Value& v = value_cells[i];
     const Value& d = date_cells[i];
-    // Blank on the date side always skips the pair — an undated cash
-    // flow has no schedule slot. The value-side rule differs between
-    // XIRR (skip) and XNPV (#NUM!).
-    if (d.is_blank()) {
+    // The value-side rule differs between XIRR (skip) and XNPV (#NUM!).
+    if (d.is_blank() && v.is_blank()) {
       continue;
     }
     if (v.is_blank()) {

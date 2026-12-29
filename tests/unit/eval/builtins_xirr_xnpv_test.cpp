@@ -319,6 +319,29 @@ TEST(BuiltinsXnpvXirr, DatePastTheLastSerialIsNum) {
   EXPECT_TRUE(EvalSource("=XNPV(0.1,{-100,110},{2958000,2958465})").is_number());
 }
 
+TEST(BuiltinsXnpvXirr, ABlankDateBesideAValueIsDateZero) {
+  Workbook wb = Workbook::create();
+  Sheet& s = wb.sheet(0);
+  s.set_cell_value(0U, 0U, Value::number(-100.0));
+  s.set_cell_value(1U, 0U, Value::number(60.0));
+  s.set_cell_value(2U, 0U, Value::number(60.0));
+  s.set_cell_value(0U, 1U, Value::number(45000.0));
+  s.set_cell_value(2U, 1U, Value::number(45300.0));
+  for (const char* src : {"=XNPV(0.1,A1:A3,B1:B3)", "=XIRR(A1:A3,B1:B3)"}) {
+    const Value v = EvalSourceIn(src, wb, s);
+    ASSERT_TRUE(v.is_error()) << src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;
+  }
+  s.set_cell_value(0U, 1U, Value::blank());
+  s.set_cell_value(1U, 1U, Value::number(45100.0));
+  const Value xnpv = EvalSourceIn("=XNPV(0.1,A1:A3,B1:B3)", wb, s);
+  ASSERT_TRUE(xnpv.is_error());
+  EXPECT_EQ(xnpv.as_error(), ErrorCode::Value);
+  const Value xirr = EvalSourceIn("=XIRR(A1:A3,B1:B3)", wb, s);
+  ASSERT_TRUE(xirr.is_number()) << xirr.debug_to_string();
+  EXPECT_EQ(xirr.as_number(), 0.0014733701944351196);
+}
+
 TEST(BuiltinsXnpvXirr, AScheduleWithoutADateIsAnError) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0U, 0U, Value::number(-100.0));
