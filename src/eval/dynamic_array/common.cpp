@@ -265,6 +265,7 @@ bool resolve_sort_order_arg(const parser::AstNode& node, Arena& arena, const Fun
   if (!eval_number_arg(node, arena, registry, ctx, n, error_out)) {
     return false;
   }
+  n = std::floor(n);
   if (n == 1.0) {
     descending = false;
     return true;
