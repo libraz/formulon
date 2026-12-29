@@ -775,19 +775,9 @@ Value eval_transpose_lazy(const parser::AstNode& call, Arena& arena, const Funct
   if (arg.kind() == parser::NodeKind::ArrayLiteral) {
     ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(arg, arena, registry, ctx), Value::error);
     const RangeResult& values = resolved;
-    const std::uint32_t in_rows = values.rows;
-    const std::uint32_t in_cols = values.cols;
-    const std::uint32_t out_rows = in_cols;
-    const std::uint32_t out_cols = in_rows;
-    return build_derived_array_value(out_rows, out_cols, arena, [&](Value* buffer) {
-      for (std::uint32_t r = 0; r < in_rows; ++r) {
-        for (std::uint32_t c = 0; c < in_cols; ++c) {
-          const Value cell = values.cells[static_cast<std::size_t>(r) * in_cols + c];
-          // Per-cell error pass-through: errors land at their transposed
-          // position rather than short-circuiting the whole call.
-          buffer[static_cast<std::size_t>(c) * in_rows + r] = cell;
-        }
-      }
+    // Errors land at their transposed position rather than short-circuiting the whole call.
+    return array_by_cell(values.cols, values.rows, arena, [&](std::uint32_t r, std::uint32_t c) {
+      return values.cells[static_cast<std::size_t>(c) * values.cols + r];
     });
   }
 
@@ -818,13 +808,7 @@ Value eval_transpose_lazy(const parser::AstNode& call, Arena& arena, const Funct
     return Value::array(arr);
   }
   const ArrayValue* src = v.as_array();
-  const std::uint32_t out_rows = src->cols;
-  const std::uint32_t out_cols = src->rows;
-  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* buffer) {
-    // Row-major fill: dst[c * src->rows + r] = src[r * src->cols + c]. The
-    // scalar 1x1 case is degenerate (both dimensions are 1) so the loop runs
-    // once and yields the same single cell back, consistent with Mac Excel.
-    //
+  return array_by_cell(src->cols, src->rows, arena, [&](std::uint32_t r, std::uint32_t c) {
     // This is the copy that lands a worksheet cell in a derived array, so it
     // is where a blank's provenance changes: a blank read out of a range is
     // excluded from COUNTA, and a blank owned by a value array is an occupied
@@ -832,12 +816,7 @@ Value eval_transpose_lazy(const parser::AstNode& call, Arena& arena, const Funct
     // `COUNTA(TRANSPOSE(A1:D1))` and `COUNTA(FILTER(A1:D1, ...))` disagree
     // about the same empty source range. The call is idempotent and a no-op
     // for every non-blank cell.
-    for (std::uint32_t r = 0; r < src->rows; ++r) {
-      for (std::uint32_t c = 0; c < src->cols; ++c) {
-        buffer[static_cast<std::size_t>(c) * src->rows + r] =
-            src->cells[static_cast<std::size_t>(r) * src->cols + c].promote_reference_blank_to_value_array();
-      }
-    }
+    return src->cells[static_cast<std::size_t>(c) * src->cols + r].promote_reference_blank_to_value_array();
   });
 }
 

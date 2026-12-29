@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "eval/array_alloc.h"
 #include "eval/array_context.h"
 #include "eval/collation.h"
 #include "eval/error_origin.h"
@@ -81,45 +82,19 @@ Value materialise_selected_lanes(const ArrayValue& src, const std::vector<std::u
                                  Arena& arena) {
   const std::uint32_t out_rows = by_col ? src.rows : static_cast<std::uint32_t>(indices.size());
   const std::uint32_t out_cols = by_col ? static_cast<std::uint32_t>(indices.size()) : src.cols;
-  Value* buffer = nullptr;
-  ArrayValue* out = allocate_derived_array_value(out_rows, out_cols, arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  // `lane` walks the gathered axis, `across` the other one.
-  const std::uint32_t lanes = by_col ? out_cols : out_rows;
-  const std::uint32_t across = by_col ? out_rows : out_cols;
-  for (std::uint32_t i = 0; i < lanes; ++i) {
-    for (std::uint32_t j = 0; j < across; ++j) {
-      const std::uint32_t src_r = by_col ? j : indices[i];
-      const std::uint32_t src_c = by_col ? indices[i] : j;
-      const std::uint32_t dst_r = by_col ? j : i;
-      const std::uint32_t dst_c = by_col ? i : j;
-      buffer[static_cast<std::size_t>(dst_r) * out_cols + dst_c] =
-          src.cells[static_cast<std::size_t>(src_r) * src.cols + src_c].promote_reference_blank_to_value_array();
-    }
-  }
-
-  return Value::array(out);
+  return array_by_cell(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) {
+    const std::uint32_t src_r = by_col ? r : indices[r];
+    const std::uint32_t src_c = by_col ? indices[c] : c;
+    return src.cells[static_cast<std::size_t>(src_r) * src.cols + src_c].promote_reference_blank_to_value_array();
+  });
 }
 
 Value materialise_slice(const ArrayValue& src, std::uint32_t row_lo, std::uint32_t row_hi, std::uint32_t col_lo,
                         std::uint32_t col_hi, Arena& arena) {
-  const std::uint32_t out_rows = row_hi - row_lo;
-  const std::uint32_t out_cols = col_hi - col_lo;
-  Value* buffer = nullptr;
-  ArrayValue* out = allocate_derived_array_value(out_rows, out_cols, arena, buffer);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  for (std::uint32_t r = 0; r < out_rows; ++r) {
-    for (std::uint32_t c = 0; c < out_cols; ++c) {
-      buffer[static_cast<std::size_t>(r) * out_cols + c] =
-          src.cells[static_cast<std::size_t>(row_lo + r) * src.cols + (col_lo + c)]
-              .promote_reference_blank_to_value_array();
-    }
-  }
-  return Value::array(out);
+  return array_by_cell(row_hi - row_lo, col_hi - col_lo, arena, [&](std::uint32_t r, std::uint32_t c) {
+    return src.cells[static_cast<std::size_t>(row_lo + r) * src.cols + (col_lo + c)]
+        .promote_reference_blank_to_value_array();
+  });
 }
 
 Value materialise_vector(std::vector<Value>&& cells, bool as_column, Arena& arena) {

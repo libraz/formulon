@@ -195,17 +195,12 @@ Value eval_wrap(const parser::AstNode& call, Arena& arena, const FunctionRegistr
       static_cast<std::uint32_t>((count + static_cast<std::size_t>(effective_wrap) - 1) / effective_wrap);
   const std::uint32_t out_rows = by_row ? wrapped : effective_wrap;
   const std::uint32_t out_cols = by_row ? effective_wrap : wrapped;
-  return build_derived_array_value(out_rows, out_cols, arena, [&](Value* buffer) {
-    for (std::uint32_t r = 0; r < out_rows; ++r) {
-      for (std::uint32_t c = 0; c < out_cols; ++c) {
-        // WRAPCOLS fills down each column first, so the source index walks the
-        // output in column-major order.
-        const std::size_t flat =
-            by_row ? static_cast<std::size_t>(r) * out_cols + c : static_cast<std::size_t>(c) * out_rows + r;
-        buffer[static_cast<std::size_t>(r) * out_cols + c] =
-            (flat < count) ? vector_arr->cells[flat].promote_reference_blank_to_value_array() : pad_cell;
-      }
-    }
+  return array_by_cell(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) {
+    // WRAPCOLS fills down each column first, so the source index walks the
+    // output in column-major order.
+    const std::size_t flat =
+        by_row ? static_cast<std::size_t>(r) * out_cols + c : static_cast<std::size_t>(c) * out_rows + r;
+    return flat < count ? vector_arr->cells[flat].promote_reference_blank_to_value_array() : pad_cell;
   });
 }
 

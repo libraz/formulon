@@ -894,14 +894,8 @@ Value rows_to_array_value(const std::vector<std::vector<Value>>& rows, std::uint
     note_unknown_error_origin();
     return Value::error(ErrorCode::Calc);
   }
-  const std::uint32_t out_rows_n = static_cast<std::uint32_t>(rows.size());
-  return build_derived_array_value(out_rows_n, out_cols, arena, [&](Value* buffer) {
-    for (std::uint32_t r = 0; r < out_rows_n; ++r) {
-      for (std::uint32_t c = 0; c < out_cols; ++c) {
-        buffer[static_cast<std::size_t>(r) * out_cols + c] = rows[r][c];
-      }
-    }
-  });
+  return array_by_cell(static_cast<std::uint32_t>(rows.size()), out_cols, arena,
+                       [&](std::uint32_t r, std::uint32_t c) { return rows[r][c]; });
 }
 
 }  // namespace eval
