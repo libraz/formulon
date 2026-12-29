@@ -644,13 +644,7 @@ extern "C" fm_status_t fm_sheet_add_chart_series(fm_workbook_t* wb, size_t sheet
   if (auto rc = check_wb_pointers(wb, {out_series_id}); rc != 0) {
     return rc;
   }
-  if (auto rc = edit_entry(patch, "patch"); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheetOrChartsheet); rc != 0) {
-    return rc;
-  }
-  if (auto rc = check_record_size(*patch); rc != 0) {
+  if (auto rc = patch_entry(wb, sheet_index, patch); rc != 0) {
     return rc;
   }
   PatchReader r;

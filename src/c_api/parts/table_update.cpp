@@ -26,6 +26,7 @@ using formulon::c_api::parts::check_entered_cell_formula;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_patch_op;
+using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
@@ -418,13 +419,12 @@ extern "C" fm_status_t fm_sheet_update_table(fm_workbook_t* wb, size_t sheet_ind
     return rc;
   }
   // The whole patch is checked before anything changes; no field is clearable.
-  for (const auto& [op, field] : {std::pair<fm_patch_op_t, const char*>{patch->range_op, "range"},
-                                  {patch->header_row_op, "header_row"},
-                                  {patch->totals_row_op, "totals_row"},
-                                  {patch->columns_op, "columns"}}) {
-    if (auto rc = check_patch_op(op, field, false); rc != 0) {
-      return rc;
-    }
+  if (auto rc = check_patch_ops({{patch->range_op, "range", false},
+                                 {patch->header_row_op, "header_row", false},
+                                 {patch->totals_row_op, "totals_row", false},
+                                 {patch->columns_op, "columns", false}});
+      rc != 0) {
+    return rc;
   }
   for (const auto& [op, value, field] :
        {std::tuple<fm_patch_op_t, int32_t, const char*>{patch->header_row_op, patch->header_row, "header_row"},

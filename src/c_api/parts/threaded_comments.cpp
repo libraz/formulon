@@ -66,12 +66,10 @@ fm_status_t mentions_from_fm(const fm_mention_t* mentions, uint32_t count, const
       return rc;
     }
     if (mentions[i].person_id != nullptr && mentions[i].person_id[0] == '\0') {
-      const std::string field = member_path(element_path(path, i), "person_id");
-      return invalid_argument_at(field, " must not be empty", "field=" + field);
+      return empty_field(member_path(element_path(path, i), "person_id"));
     }
     if (mentions[i].mention_id != nullptr && mentions[i].mention_id[0] == '\0') {
-      const std::string field = member_path(element_path(path, i), "mention_id");
-      return invalid_argument_at(field, " must not be empty", "field=" + field);
+      return empty_field(member_path(element_path(path, i), "mention_id"));
     }
     const std::uint32_t start = by_code_point ? mentions[i].start_cp : mentions[i].start;
     const std::uint32_t end = by_code_point ? mentions[i].end_cp : mentions[i].end;

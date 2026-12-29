@@ -1005,7 +1005,12 @@ std::string element_path(std::string_view path, std::size_t index) {
 }
 
 fm_status_t empty_field(const char* field) {
-  return invalid_argument_at(std::string(field), " must not be empty", std::string("field=") + field);
+  return empty_field(std::string_view(field));
+}
+
+fm_status_t empty_field(std::string_view field) {
+  const std::string name(field);
+  return invalid_argument_at(name, " must not be empty", "field=" + name);
 }
 
 fm_status_t check_no_empty_text(std::initializer_list<OptionalText> texts) {

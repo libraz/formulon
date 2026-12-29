@@ -109,8 +109,7 @@ fm_status_t check_cfvos(const fm_cfvo_t* thresholds, std::uint32_t count, const 
   for (std::uint32_t i = 0; i < count; ++i) {
     const std::string at = indexed ? element_path(path, i) : path;
     if (thresholds[i].value != nullptr && thresholds[i].value[0] == '\0') {
-      const std::string value_path = member_path(at, "value");
-      return invalid_argument_at(value_path, " must not be empty", "field=" + value_path);
+      return empty_field(member_path(at, "value"));
     }
     if (auto rc = check_enum_domain(thresholds[i].type, 0, static_cast<std::int64_t>(max_type), at, "type"); rc != 0) {
       return rc;

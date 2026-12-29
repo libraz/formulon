@@ -197,14 +197,16 @@ fm_status_t set_fragment(fm_workbook_t* wb, std::size_t sheet_index, const Fragm
   clear_last_error();
   const std::string_view fragment(xml != nullptr ? xml : "");
   std::string stored;
+  const auto too_large = [&slot](std::size_t size) {
+    return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit, "XML fragment exceeds the size limit",
+                             formulon::limit_context(slot.part, size, slot.limit_bytes));
+  };
   if (xml != nullptr) {
     // Size before structure: the parser is the part a hostile fragment
     // would exercise, so it must not see one the engine would reject
     // anyway.
     if (!fragment_within_size_limit(fragment, slot.limit_bytes)) {
-      return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit,
-                               "XML fragment exceeds the size limit",
-                               formulon::limit_context(slot.part, fragment.size(), slot.limit_bytes));
+      return too_large(fragment.size());
     }
     if (auto rc = check_utf8(fragment, "element", slot.element); rc != 0) {
       return rc;
@@ -216,9 +218,7 @@ fm_status_t set_fragment(fm_workbook_t* wb, std::size_t sheet_index, const Fragm
     }
     // Respelling a prefix can lengthen the text.
     if (!fragment_within_size_limit(validation.canonical, slot.limit_bytes)) {
-      return set_binding_error(formulon::FormulonErrorCode::kSecurityResourceLimit,
-                               "XML fragment exceeds the size limit",
-                               formulon::limit_context(slot.part, validation.canonical.size(), slot.limit_bytes));
+      return too_large(validation.canonical.size());
     }
     stored = std::move(validation.canonical);
   }

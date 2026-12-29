@@ -747,6 +747,15 @@ fm_status_t copy_payloads(const fm_cf_rule_t& rule, formulon::cf::CFRule* out) {
   return 0;
 }
 
+// Checks the rule formula `text` at `field` into `*out`; NULL leaves `*out` as it is.
+fm_status_t check_rule_formula(const fm_workbook_t* wb, const char* text, const std::string& field,
+                               std::optional<std::string>* out) {
+  if (text == nullptr) {
+    return 0;
+  }
+  return check_stored_formula(wb, text, "field=" + field, &out->emplace());
+}
+
 // Builds the model rule a validated record states, over `sqref`, except for
 // its id and priority, which the callers assign. The formulas `kept` names
 // come from its rule unchecked; the others are checked, and the callers store
@@ -770,19 +779,15 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::s
   }
   if (kept.formula1) {
     out_rule->formula1 = kept.rule->formula1;
-  } else if (rule.formula1 != nullptr) {
-    const std::string context = "field=" + member_path(path, "formula1");
-    if (auto rc = check_stored_formula(wb, rule.formula1, context, &out_rule->formula1.emplace()); rc != 0) {
-      return rc;
-    }
+  } else if (auto rc = check_rule_formula(wb, rule.formula1, member_path(path, "formula1"), &out_rule->formula1);
+             rc != 0) {
+    return rc;
   }
   if (kept.formula2) {
     out_rule->formula2 = kept.rule->formula2;
-  } else if (rule.formula2 != nullptr) {
-    const std::string context = "field=" + member_path(path, "formula2");
-    if (auto rc = check_stored_formula(wb, rule.formula2, context, &out_rule->formula2.emplace()); rc != 0) {
-      return rc;
-    }
+  } else if (auto rc = check_rule_formula(wb, rule.formula2, member_path(path, "formula2"), &out_rule->formula2);
+             rc != 0) {
+    return rc;
   }
   if (rule.has_op != 0) {
     out_rule->op = cf_operator_from_c(rule.op);

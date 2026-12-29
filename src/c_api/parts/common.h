@@ -141,6 +141,8 @@ std::string element_path(std::string_view path, std::size_t index);
 // kInvalidArgument binding error "<field> must not be empty" (context
 // "field=<field>"): a required string field is the empty string.
 fm_status_t empty_field(const char* field);
+/// `empty_field` for a field name held in a string.
+fm_status_t empty_field(std::string_view field);
 
 // A nullable text and the field name `check_no_empty_text` reports it under.
 struct OptionalText {

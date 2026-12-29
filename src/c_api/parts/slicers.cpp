@@ -24,6 +24,7 @@ using formulon::c_api::parts::AnchorPlan;
 using formulon::c_api::parts::apply_placement_extras;
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::check_enum_domain;
+using formulon::c_api::parts::check_finite_non_negative;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_placement_name;
 using formulon::c_api::parts::check_record_size;
@@ -32,7 +33,6 @@ using formulon::c_api::parts::check_tristate;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
-using formulon::c_api::parts::context_number;
 using formulon::c_api::parts::drawing_patch_from_c;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
@@ -98,9 +98,8 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, const std::string& path, bool ad
     spec.column_count = p.column_count;
   }
   if (patch_op_is_set(p.row_height_pt_op)) {
-    if (!std::isfinite(p.row_height_pt) || p.row_height_pt < 0.0) {
-      return invalid_argument_at(at("row_height_pt"), " must be finite and not negative",
-                                 at("row_height_pt") + "=" + context_number(p.row_height_pt));
+    if (auto rc = check_finite_non_negative(p.row_height_pt, path, "row_height_pt"); rc != 0) {
+      return rc;
     }
     spec.fields |= field::kRowHeight;
     spec.row_height = std::llround(p.row_height_pt * static_cast<double>(formulon::kEmuPerPoint));
