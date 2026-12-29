@@ -586,6 +586,34 @@ TEST(WholeAxisArgumentShape, XlookupOverUnevenColumns) {
   ExpectNumber(UnevenValue("=XLOOKUP(20,B:B,A:A)"), 2.0, "XLOOKUP(20,B:B,A:A)");
 }
 
+// A whole column's rows past its last value are blank keys, as a bounded range's are.
+TEST(WholeAxisArgumentShape, TheBlankTailOfAWholeColumnIsAKey) {
+  ExpectNumber(UnevenValue("=XMATCH(100,A:A,1)"), 6.0, "next larger");
+  ExpectNumber(UnevenValue("=XMATCH(100,A1:A10,1)"), 6.0, "next larger, bounded");
+  ExpectNumber(UnevenValue("=XMATCH(Y1,A:A)"), 6.0, "blank");
+  ExpectNumber(UnevenValue("=XMATCH(100,A:A,1,-1)"), 1048576.0, "next larger from the end");
+  ExpectNumber(UnevenValue("=XMATCH(Y1,A:A,0,-1)"), 1048576.0, "blank from the end");
+  ExpectNumber(UnevenValue("=XMATCH(5,A:A,0,-1)"), 5.0, "a value from the end");
+
+  // XLOOKUP answers from the return column at that row, however far the column is filled.
+  Workbook wb = UnevenColumns();
+  const auto lookup = [&wb](const char* formula) {
+    Arena arena;
+    const Value v = evaluate_formula_text_array(wb, wb.sheet(0), 0U, 25U, formula, arena, default_registry());
+    EXPECT_FALSE(v.is_array() || v.is_text()) << formula;
+    return v.is_number() ? v.as_number() : v.is_blank() ? 0.0 : -1.0;
+  };
+  EXPECT_EQ(lookup("=XLOOKUP(100,A:A,B:B,\"none\",1)"), 0.0);
+  EXPECT_EQ(lookup("=XLOOKUP(Y1,A:A,B:B,\"none\")"), 0.0);
+  EXPECT_EQ(lookup("=INDEX(XLOOKUP({100,2},A:A,B:B,\"none\",1),1)"), 0.0);
+  for (std::uint32_t r = 3U; r < 8U; ++r) {
+    SeedNumber(wb, r, 1U, 10.0 * static_cast<double>(r + 1U));
+  }
+  EXPECT_EQ(lookup("=XLOOKUP(100,A:A,B:B,\"none\",1)"), 60.0);
+  EXPECT_EQ(lookup("=XLOOKUP(Y1,A:A,B:B,\"none\")"), 60.0);
+  EXPECT_EQ(lookup("=INDEX(XLOOKUP({100,2},A:A,B:B,\"none\",1),1)"), 60.0);
+}
+
 TEST(WholeAxisArgumentShape, NamesOfUnevenColumnsReadAsTheColumns) {
   Workbook wb = UnevenColumns();
   const std::string sheet = wb.sheet(0).name();

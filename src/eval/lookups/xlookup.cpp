@@ -19,7 +19,6 @@
 #include "eval/coerce.h"
 #include "eval/collation.h"
 #include "eval/declared_rect.h"
-#include "eval/dynamic_array/common.h"
 #include "eval/error_origin.h"
 #include "eval/error_type_code.h"
 #include "eval/eval_context.h"
@@ -342,9 +341,20 @@ struct XlookupPlan {
   bool horizontal_lookup = false;
   // The width of the slice returned per match.
   std::uint32_t slice_extent = 0U;
+  // Lanes the lookup_array declares; past `lookup_cells` they are blank.
+  std::size_t declared_len = 0U;
   XMatchMode match_mode = XMatchMode::Exact;
   XSearchMode search_mode = XSearchMode::FirstToLast;
 };
+
+// A linear scan sees the blank lanes past a whole column's or row's walked cells as one blank, which
+// `match_declared` places. A binary search probes the walked cells only.
+void append_blank_tail(std::vector<Value>* cells, std::size_t declared_len, XSearchMode search_mode) {
+  if (cells->size() < declared_len &&
+      (search_mode == XSearchMode::FirstToLast || search_mode == XSearchMode::LastToFirst)) {
+    cells->push_back(Value::blank());
+  }
+}
 
 // True with `*table` walked when `arg` is a static same-workbook reference
 // whose expansion is not empty; its cells are then those `expand_range`
@@ -448,6 +458,11 @@ Expected<XlookupPlan, Value> plan_xlookup(const parser::AstNode& call, Arena& ar
           parse_xmatch_modes(call, 4U, 5U, arena, registry, ctx, &plan.match_mode, &plan.search_mode)) {
     return *mode_err;
   }
+  plan.declared_len = lookup_len;
+  if (lookup_declared && plan.return_by_reference) {
+    plan.declared_len = plan.horizontal_lookup ? l_cols : l_rows;
+    append_blank_tail(&plan.lookup_cells, plan.declared_len, plan.search_mode);
+  }
   return plan;
 }
 
@@ -518,6 +533,18 @@ MatchOutcome match_query(const std::vector<Value>& cells, const Value& query, XM
   return {MatchOutcomeKind::Hit, offset, Value::blank()};
 }
 
+// `match_query` over cells `append_blank_tail` may have extended: searched from the end, the blank tail is hit at
+// the last declared lane.
+MatchOutcome match_declared(const std::vector<Value>& cells, std::size_t declared_len, const Value& query,
+                            XMatchMode match_mode, XSearchMode search_mode, ExcelProfile profile) {
+  MatchOutcome match = match_query(cells, query, match_mode, search_mode, profile);
+  if (match.kind == MatchOutcomeKind::Hit && search_mode == XSearchMode::LastToFirst && cells.size() < declared_len &&
+      match.offset + 1U == cells.size() && cells.back().is_blank()) {
+    match.offset = declared_len - 1U;
+  }
+  return match;
+}
+
 // The row (vertical lookup) or column (horizontal lookup) `offset` of the one-area reference `ref`, keeping its
 // dynamic mark.
 Value matched_slice(const Value& ref, bool horizontal, std::uint32_t offset, Arena& arena) {
@@ -568,20 +595,21 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
   const Value& lookup = plan.lookup;
   const std::uint32_t r_cols = plan.r_cols;
   const bool horizontal_lookup = plan.horizontal_lookup;
-  // The return_array cell at row-major `flat` index of its r_rows x r_cols extent.
-  const auto return_cell = [&](std::size_t flat) -> Value {
+  // Cell `across` of the slice matched at `off`; a reference is read past its walked cells too.
+  const auto slice_cell = [&](std::size_t off, std::uint32_t across) -> Value {
+    const auto row = horizontal_lookup ? across : static_cast<std::uint32_t>(off);
+    const auto col = horizontal_lookup ? static_cast<std::uint32_t>(off) : across;
     if (!plan.return_by_reference) {
-      return plan.return_cells[flat];
+      return plan.return_cells[static_cast<std::size_t>(row) * r_cols + col];
     }
     const ReferenceTable& table = plan.return_table;
-    const auto row = static_cast<std::uint32_t>(flat / r_cols);
-    const auto col = static_cast<std::uint32_t>(flat % r_cols);
     return read_table_cell(table, table.walked.row_first - table.declared.row_first + row,
                            table.walked.col_first - table.declared.col_first + col, arena, registry, ctx);
   };
 
   const auto match_one = [&](const Value& query) {
-    return match_query(plan.lookup_cells, query, plan.match_mode, plan.search_mode, ctx.excel_profile());
+    return match_declared(plan.lookup_cells, plan.declared_len, query, plan.match_mode, plan.search_mode,
+                          ctx.excel_profile());
   };
 
   // Evaluate if_not_found at most once, and only after the first true miss.
@@ -604,13 +632,6 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
     return array_lane && fallback->is_array() ? fallback->as_array()->cells[0] : *fallback;
   };
 
-  const auto first_cell_of_slice = [&](std::size_t offset) -> Value {
-    // For an array-valued lookup_value, XLOOKUP returns one scalar per query
-    // lane. A vertical lookup selects the first column of the matched row;
-    // a horizontal lookup selects the first row of the matched column.
-    return return_cell(horizontal_lookup ? offset : offset * r_cols);
-  };
-
   if (lookup.is_array()) {
     return map_query_lanes(lookup, arena, [&](const Value& query) {
       const MatchOutcome match = match_one(query);
@@ -623,7 +644,8 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
           output_value = value_for_miss(/*array_lane=*/true);
           break;
         case MatchOutcomeKind::Hit:
-          output_value = first_cell_of_slice(match.offset);
+          // One scalar per query lane: the first cell of the matched slice.
+          output_value = slice_cell(match.offset, 0U);
           break;
       }
       return output_value;
@@ -650,20 +672,13 @@ Value eval_xlookup_lazy(const parser::AstNode& call, Arena& arena, const Functio
     }
   }
   if (plan.slice_extent == 1U) {
-    // Single-cell result. `off` indexes the match axis; with a 1-lane
-    // return_array the flat index is `off` regardless of orientation.
-    return read_whole_element(return_cell(off));
+    return read_whole_element(slice_cell(off, 0U));
   }
-  // Gather the matched slice with one stride: column `off` is `r_rows` cells
-  // `r_cols` apart (an r_rows x 1 array); row `off` is `r_cols` adjacent cells
-  // (a 1 x r_cols array).
   const std::uint32_t count = plan.slice_extent;
-  const std::size_t start = horizontal_lookup ? off : off * r_cols;
-  const std::size_t stride = horizontal_lookup ? r_cols : 1U;
   return build_derived_array_value(horizontal_lookup ? count : 1U, horizontal_lookup ? 1U : count, arena,
                                    [&](Value* buffer) {
                                      for (std::uint32_t i = 0; i < count; ++i) {
-                                       buffer[i] = return_cell(start + i * stride);
+                                       buffer[i] = slice_cell(off, i);
                                      }
                                    });
 }
@@ -687,14 +702,12 @@ Value eval_xmatch_lazy(const parser::AstNode& call, Arena& arena, const Function
   }
 
   ASSIGN_OR_RETURN_WITH(auto resolved, resolve_range_arg(call.as_call_arg(1), arena, registry, ctx), Value::error);
-  const std::uint32_t rows = std::max(resolved.rows, resolved.declared_rows);
-  const std::uint32_t cols = std::max(resolved.cols, resolved.declared_cols);
+  std::uint32_t rows = std::max(resolved.rows, resolved.declared_rows);
+  std::uint32_t cols = std::max(resolved.cols, resolved.declared_cols);
   std::vector<Value> cells = std::move(resolved.cells);
-  if (!dynamic_array::is_declared_vector(call.as_call_arg(1), ctx, rows, cols)) {
+  (void)static_reference_shape(call.as_call_arg(1), ctx, &rows, &cols);
+  if (rows != 1U && cols != 1U) {
     return Value::error(ErrorCode::Value);
-  }
-  if (cells.empty()) {
-    return Value::error(ErrorCode::NA);
   }
 
   XMatchMode match_mode = XMatchMode::Exact;
@@ -703,9 +716,14 @@ Value eval_xmatch_lazy(const parser::AstNode& call, Arena& arena, const Function
           parse_xmatch_modes(call, 2U, 3U, arena, registry, ctx, &match_mode, &search_mode)) {
     return *mode_err;
   }
+  const std::size_t declared_len = std::max(rows, cols);
+  append_blank_tail(&cells, declared_len, search_mode);
+  if (cells.empty()) {
+    return Value::error(ErrorCode::NA);
+  }
 
   const auto match_position = [&](const Value& query) -> Value {
-    const MatchOutcome match = match_query(cells, query, match_mode, search_mode, ctx.excel_profile());
+    const MatchOutcome match = match_declared(cells, declared_len, query, match_mode, search_mode, ctx.excel_profile());
     if (match.kind == MatchOutcomeKind::Error) {
       return match.error;
     }
