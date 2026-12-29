@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "eval/dep_graph.h"
+#include "utils/index_sort.h"
 #include "value.h"
 
 namespace formulon::eval {
@@ -119,15 +120,15 @@ double abs_delta(const ConvergenceSnapshot& prev, const ConvergenceSnapshot& cur
 
 // Kahn's topological order over `successors`, breaking ties by the lowest
 // `position`; `pending` holds each node's unmet predecessor count and is
-// consumed. Nodes flagged in `skipped` (when given) are left out.
+// consumed. Nodes flagged in `skipped` are left out.
 std::vector<std::size_t> order_by_position(const std::vector<std::vector<std::size_t>>& successors,
                                            std::vector<std::size_t>& pending, const std::vector<std::size_t>& position,
-                                           const std::vector<bool>* skipped) {
+                                           const std::vector<bool>& skipped) {
   const auto later = [&](std::size_t a, std::size_t b) { return position[a] > position[b]; };
   std::priority_queue<std::size_t, std::vector<std::size_t>, decltype(later)> ready(later);
   std::size_t kept = 0U;
   for (std::size_t node = 0; node < successors.size(); ++node) {
-    if (skipped != nullptr && (*skipped)[node]) {
+    if (skipped[node]) {
       continue;
     }
     ++kept;
@@ -283,10 +284,8 @@ void fuse_cyclic_components(ComponentList* components, const DepGraph& graph) {
     return;
   }
 
-  // Rebuild in dependency order (Kahn, ties by original position).
   ComponentList merged;
   merged.reserve(comps.size(), comps.member_count());
-  std::vector<std::size_t> position;
   std::vector<CellNodeId> fused_cells;
   std::size_t fused_position = comps.size();
   // `comps` is in dependency order and the fused set holds every dependent of its members, so taking its
@@ -303,12 +302,10 @@ void fuse_cyclic_components(ComponentList* components, const DepGraph& graph) {
     if (fused.count(i) != 0U) {
       if (i == fused_position) {
         merged.push_back(fused_cells);
-        position.push_back(i);
       }
       continue;
     }
     merged.push_back(comps[i]);
-    position.push_back(i);
   }
   std::unordered_map<CellNodeId, std::size_t, CellNodeIdHash> new_comp_of;
   for (std::size_t i = 0; i < merged.size(); ++i) {
@@ -332,8 +329,26 @@ void fuse_cyclic_components(ComponentList* components, const DepGraph& graph) {
   }
   ComponentList ordered;
   ordered.reserve(merged.size(), merged.member_count());
-  for (const std::size_t i : order_by_position(successors, pending, position, nullptr)) {
-    ordered.push_back(merged[i]);
+  // Layer by layer, as the parallel scheduler walks the graph, each in the original order.
+  std::vector<std::size_t> layer;
+  for (std::size_t i = 0; i < merged.size(); ++i) {
+    if (pending[i] == 0U) {
+      layer.push_back(i);
+    }
+  }
+  std::vector<std::size_t> next_layer;
+  while (!layer.empty()) {
+    sort_by_index(layer, std::less<std::size_t>{});
+    next_layer.clear();
+    for (const std::size_t i : layer) {
+      ordered.push_back(merged[i]);
+      for (const std::size_t reader : successors[i]) {
+        if (--pending[reader] == 0U) {
+          next_layer.push_back(reader);
+        }
+      }
+    }
+    layer.swap(next_layer);
   }
   *components = std::move(ordered);
 }
@@ -466,7 +481,7 @@ std::vector<std::size_t> order_non_members(const SettleOutcome& outcome) {
     }
   }
 
-  return order_by_position(readers, pending, position, &is_member);
+  return order_by_position(readers, pending, position, is_member);
 }
 
 SettleOutcome settle_cycle_by_reads(

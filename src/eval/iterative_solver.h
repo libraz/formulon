@@ -150,7 +150,8 @@ IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, co
 /// Fuses every cyclic component and every component downstream of one into a
 /// single component, so one solve sweeps them all under one max-change test,
 /// as Excel's iterative calculation does. `components` is in dependency order
-/// (precedents first) and keeps that order; inside the fused component the
+/// (precedents first) and leaves in the layer order the parallel scheduler
+/// walks, so both routes commit spills alike; inside the fused component the
 /// fused components keep that order and each one's cells go by sheet, row and
 /// column.
 void fuse_cyclic_components(ComponentList* components, const DepGraph& graph);

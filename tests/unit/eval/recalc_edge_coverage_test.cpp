@@ -962,5 +962,30 @@ TEST(RecalcEdgeCoverage, AReaderOfARenamedTableFollowsARowInsertedIntoIt) {
   }
 }
 
+// Of two spills that collide, the same one is refused by both routes when an iterated cycle feeds the other.
+TEST(RecalcEdgeCoverage, ASpillBehindAnIteratedCycleCollidesAlikeOnBothRoutes) {
+  std::vector<bool> refused;
+  for (const bool parallel : {false, true}) {
+    SCOPED_TRACE(parallel);
+    Workbook wb = Workbook::create();
+    wb.set_calc_mode(CalcMode::kManual);
+    IterativeOptions options;
+    options.enabled = true;
+    wb.set_iterative_options(options);
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kA, "=A1*0+1")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 1U, "=1+1")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, kD, "=SEQUENCE(1+B1,1,A1)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, kA, "=SEQUENCE(1,5)")));
+    if (parallel) {
+      ASSERT_TRUE(static_cast<bool>(wb.recalc_parallel(eval::default_registry(), eval::SchedulerConfig{}, nullptr)));
+    } else {
+      ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    }
+    EXPECT_NE(wb.sheet(0).resolve_cell_value(0U, kD).is_error(), wb.sheet(0).resolve_cell_value(2U, kA).is_error());
+    refused.push_back(wb.sheet(0).resolve_cell_value(0U, kD).is_error());
+  }
+  EXPECT_EQ(refused.front(), refused.back());
+}
+
 }  // namespace
 }  // namespace formulon
