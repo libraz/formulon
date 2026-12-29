@@ -516,7 +516,8 @@ TEST(NumberFormatJaJpFullWidth, EscapesQuotesAndMultibytePayloads) {
   EXPECT_EQ(Render(5.0, "\\円0"), "円5");
   EXPECT_EQ(Render(5.0, "＼０"), "０");
   EXPECT_EQ(Render(5.0, "＿円0"), " 5");
-  // A wide fill character is no valid TEXT() format.
+  // A wide fill character is no valid ja-JP TEXT() format.
+  const eval::ScopedEvalProfile profile_scope(mac_365_ja_jp_profile());
   std::string wide_fill;
   EXPECT_EQ(apply_format(5.0, "＊円0", wide_fill), FormatStatus::kValueError);
 }
@@ -611,6 +612,39 @@ TEST(NumberFormatSections, WideFillCharacterIsInvalidInTextButNotInStoredDisplay
   out.clear();
   EXPECT_EQ(apply_format(5.0, "0*\xE3\x81\x82", out, false, FormatDialect::kStored), FormatStatus::kOk);
   EXPECT_EQ(out, "5");
+}
+
+// Outside ja-JP, ko-KR, zh-CN and zh-TW, TEXT drops a wide fill as it drops any other.
+TEST(NumberFormatSections, TextDropsAWideFillOutsideTheEastAsianLocales) {
+  for (const ExcelLocale locale : {ExcelLocale::kEsMX, ExcelLocale::kDeDE}) {
+    const eval::ScopedEvalProfile profile_scope(ExcelProfile{ExcelHost::kMac365, locale});
+    std::string out;
+    EXPECT_EQ(apply_text_format("ab", "@*\xE3\x81\x82", out), FormatStatus::kOk);
+    EXPECT_EQ(out, "ab");
+    for (const char* format : {"0*\xE3\x81\x82",
+                               "*\xE3\x81\x82"
+                               "0",
+                               "\xEF\xBC\x8A\xE5\x86\x86"
+                               "0"}) {
+      out.clear();
+      EXPECT_EQ(apply_format(5.0, format, out), FormatStatus::kOk) << format;
+      EXPECT_EQ(out, "5") << format;
+    }
+    out.clear();
+    EXPECT_EQ(apply_format(-5.0, "0;-0*\xE3\x81\x82", out), FormatStatus::kOk);
+    EXPECT_EQ(out, "-5");
+  }
+}
+
+TEST(NumberFormatSections, KoreanTextRefusesAWideFill) {
+  const eval::ScopedEvalProfile profile_scope(ExcelProfile{ExcelHost::kMac365, ExcelLocale::kKoKR});
+  std::string out;
+  EXPECT_EQ(apply_text_format("ab", "@*\xE3\x81\x82", out), FormatStatus::kValueError);
+  EXPECT_EQ(apply_format(5.0,
+                         "\xEF\xBC\x8A\xE5\x86\x86"
+                         "0",
+                         out),
+            FormatStatus::kValueError);
 }
 
 TEST(NumberFormatSections, EmptyTextTakesTheTextSection) {

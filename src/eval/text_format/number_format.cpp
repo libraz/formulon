@@ -175,7 +175,8 @@ bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
       return false;
     }
     const Section& section = parsed.sections[i];
-    if (section.has_invalid_bracket || section.mixes_date_and_digits || (section.has_wide_fill && localized) ||
+    if (section.has_invalid_bracket || section.mixes_date_and_digits ||
+        (section.has_wide_fill && localized && facts.wide_fill_refuses_text) ||
         (i >= 2U && section.cond_op != CondOp::kNone) || (localized && text_refuses_section(section, facts))) {
       return false;
     }

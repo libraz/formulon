@@ -226,6 +226,8 @@ struct LocaleFacts {
   bool meridiem_spells_code;
   /// TEXT refuses a section that holds an elapsed hour (`[h]`) beside an `AM/PM` marker.
   bool elapsed_hour_refuses_meridiem;
+  /// TEXT refuses a section whose `*` fill takes a wide character; otherwise that fill is dropped like any other.
+  bool wide_fill_refuses_text;
   DbcsCodepage dbcs_codepage;
   bool halfwidth_kana_single_byte;
   /// Numeric and date text fold the full-width ASCII forms and read U+3000 as a blank.

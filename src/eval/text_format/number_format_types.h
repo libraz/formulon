@@ -158,7 +158,8 @@ struct Section {
   // Set when a date or time token, AM/PM included, shares the section with a digit placeholder. TEXT() and cell
   // display reject such a section; a code typed into a cell is judged by its own grammar.
   bool mixes_date_and_digits = false;
-  // Set when an `*X` fill uses a wide character. TEXT() rejects such a format; cell display ignores it.
+  // Set when an `*X` fill uses a wide character. TEXT() rejects such a format where the locale refuses it
+  // (`LocaleFacts::wide_fill_refuses_text`); cell display ignores it.
   bool has_wide_fill = false;
 
   // Set when the section carries a colour qualifier in the parse dialect.
