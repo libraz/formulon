@@ -215,6 +215,10 @@ std::vector<CellNodeId> RecalcEngine::dependents_of_names(const std::vector<Name
   return dependents_of_names_locked(names);
 }
 
+void RecalcEngine::LockedMutator::rename_table_readers(const std::string& from, const std::string& to) const {
+  engine_.formula_tags_.table_readers.rename_key(0, from, to);
+}
+
 std::vector<CellNodeId> RecalcEngine::dependents_of_tables(const std::vector<std::string>& tables) const {
   std::lock_guard<std::mutex> guard(mutex_);
   return dependents_of_tables_locked(tables);

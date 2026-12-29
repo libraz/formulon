@@ -20,6 +20,7 @@
 #include "io/ooxml_writer.h"
 #include "merge_range.h"
 #include "sheet.h"
+#include "table.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -921,6 +922,44 @@ TEST(RecalcEdgeCoverage, ASpillGrowingIntoAnAbandonedReadIsNoCycle) {
   EXPECT_EQ(SpilledNumber(wb, 0U, 4U), 4.0);
   EXPECT_EQ(SpilledNumber(wb, 0U, kC), 2.0);
   EXPECT_TRUE(wb.recalc_engine().unresolved_cycle_cells(0U).empty());
+}
+
+// A renamed table keeps its readers: a row put inside it is theirs, and so is a second rename.
+TEST(RecalcEdgeCoverage, AReaderOfARenamedTableFollowsARowInsertedIntoIt) {
+  Workbook wb = Workbook::create();
+  const std::size_t other = wb.add_sheet("Other");
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, kA, Value::text("Qty"))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, kA, Value::number(1.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, kA, Value::number(2.0))));
+  TableMetadata table;
+  table.sheet_index = 0U;
+  table.name = "Sales";
+  table.display_name = "Sales";
+  table.ref = "A1:A3";
+  TableColumn column;
+  column.id = 1U;
+  column.name = "Qty";
+  table.columns.push_back(column);
+  ASSERT_TRUE(static_cast<bool>(wb.add_table(table)));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Total", "=SUM(Sales[Qty])")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(other, 0U, kA, "=SUM(Sales[Qty])")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(other, 0U, kC, "=Total*1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  double want = 3.0;
+  for (const char* name : {"Rev", "Turnover"}) {
+    SCOPED_TRACE(name);
+    ASSERT_TRUE(static_cast<bool>(wb.rename_table(0U, name, name)));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0U, 2U, 1U)));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 2U, kA, Value::number(100.0))));
+    ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+    want += 100.0;
+    for (const std::uint32_t col : {kA, kC}) {
+      const Value got = wb.sheet(other).resolve_cell_value(0U, col);
+      ASSERT_TRUE(got.is_number()) << Describe(got);
+      EXPECT_EQ(got.as_number(), want) << col;
+    }
+  }
 }
 
 }  // namespace

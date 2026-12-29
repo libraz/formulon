@@ -17,6 +17,7 @@
 #include "data_table.h"
 #include "defined_name.h"
 #include "defined_name_table.h"
+#include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
 #include "eval/recalc_engine.h"
 #include "eval/text_format/display_text.h"
@@ -689,8 +690,10 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
       source.name = display_name;
     }
   }
+  const std::string old_key = eval::name_record_key(tables_[index].name);
   tables_[index].name = std::move(name);
   tables_[index].display_name = std::move(display_name);
+  mutator.rename_table_readers(old_key, eval::name_record_key(tables_[index].name));
   reindex_formulas_referencing_table(sheets_, mutator, *this, new_table_names, FormulaRebind::kRespell,
                                      &newly_resolved);
   return Expected<void, Error>::Ok();

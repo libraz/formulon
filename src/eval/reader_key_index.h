@@ -34,6 +34,9 @@ class ReaderKeyIndex {
   /// Moves every reader `relocation` relocates and drops every reader it removes.
   void rekey(const CellRelocation& relocation);
 
+  /// Files every reader recorded for (`scope`, `from`) under (`scope`, `to`) instead.
+  void rename_key(std::int32_t scope, const std::string& from, const std::string& to);
+
   /// Appends the readers recorded for (`scope`, `key`) and for (`kAnyScope`, `key`) to `out`, unsorted and
   /// possibly repeated.
   void append_readers(std::int32_t scope, std::string_view key, std::vector<CellNodeId>& out) const;

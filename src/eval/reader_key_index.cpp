@@ -1,7 +1,9 @@
 #include "eval/reader_key_index.h"
 
+#include <algorithm>
 #include <cassert>
 #include <utility>
+#include <vector>
 
 namespace formulon::eval {
 
@@ -70,6 +72,26 @@ void ReaderKeyIndex::rekey(const CellRelocation& relocation) {
     }
   }
   (void)relocate_keys(keys_by_reader_, relocation);
+}
+
+void ReaderKeyIndex::rename_key(std::int32_t scope, const std::string& from, const std::string& to) {
+  const auto pooled = pool_.find(from);
+  if (pooled == pool_.end() || from == to) {
+    return;
+  }
+  const std::uint64_t packed = pack(scope, pooled->second);
+  const auto list = readers_by_key_.find(packed);
+  if (list == readers_by_key_.end()) {
+    return;
+  }
+  const std::vector<CellNodeId> readers = std::move(list->second);
+  readers_by_key_.erase(list);
+  for (const CellNodeId reader : readers) {
+    std::vector<Slot>& slots = keys_by_reader_[reader];
+    slots.erase(std::remove_if(slots.begin(), slots.end(), [packed](const Slot& slot) { return slot.key == packed; }),
+                slots.end());
+    add(reader, scope, to);
+  }
 }
 
 void ReaderKeyIndex::append_key_readers(std::uint64_t key, std::vector<CellNodeId>& out) const {

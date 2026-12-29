@@ -328,6 +328,10 @@ class RecalcEngine {
     /// The formulas whose registration named any of `tables` (`name_record_key` spellings), in
     /// `CellNodeIdOrder`.
     std::vector<CellNodeId> dependents_of_tables(const std::vector<std::string>& tables) const;
+
+    /// Files the formulas registered under table `from` under `to` (`name_record_key` spellings), for a rename that
+    /// only respells them.
+    void rename_table_readers(const std::string& from, const std::string& to) const;
     /// After the physical move and the caller's registrations: queues the owners of every kept rectangle the edit
     /// moved cells inside for a cycle check.
     void finish_structural_edit(const Workbook& workbook) const;
