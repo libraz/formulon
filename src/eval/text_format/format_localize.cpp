@@ -55,8 +55,8 @@ char alias_at(std::string_view s, std::size_t i, const LocaleFacts& facts, std::
   return '\0';
 }
 
-// Lower-cased letter of a body made of one repeated alias letter; '\0' otherwise.
-char alias_run(std::string_view body, const LocaleFacts& facts) noexcept {
+// Lower-cased letter of a body made of one repeated alias letter, with its count; '\0' otherwise.
+char alias_run(std::string_view body, const LocaleFacts& facts, std::size_t* count) noexcept {
   char unit = '\0';
   std::size_t i = 0;
   while (i < body.size()) {
@@ -67,6 +67,7 @@ char alias_run(std::string_view body, const LocaleFacts& facts) noexcept {
     }
     unit = letter;
     i += len;
+    ++*count;
   }
   return unit;
 }
@@ -84,14 +85,15 @@ bool localize_bracket(std::string_view body, const LocaleFacts& facts, const Loc
     out.append(body);
     return false;
   }
-  if (const char unit = aliased ? alias_run(body, facts) : ascii_unit; unit != '\0') {
+  std::size_t count = aliased ? 0U : body.size();
+  if (const char unit = aliased ? alias_run(body, facts, &count) : ascii_unit; unit != '\0') {
     const FormatLetters& letters = facts.format_letters;
     const char stored = unit == strings::ascii_to_lower(letters.hour)     ? 'h'
                         : unit == strings::ascii_to_lower(letters.minute) ? 'm'
                         : unit == strings::ascii_to_lower(letters.second) ? 's'
                                                                           : '\0';
     if (stored != '\0') {
-      out.append(body.size(), stored);
+      out.append(count, stored);
       return true;
     }
     if (unit == 'h' || unit == 'm' || unit == 's') {

@@ -260,6 +260,14 @@ TEST(FormatLocalizeRender, TextRefusesADecimalPointAheadOfTheFirstDateToken) {
   EXPECT_EQ(Render(45356.0, "TT.MM.JJJJ", {ExcelHost::kMac365, ExcelLocale::kEsES}).text, "TT.03.JJJJ");
 }
 
+// An elapsed-time unit spelled with a multi-byte letter is as wide as its letters, not its bytes.
+TEST(FormatLocalize, ElapsedUnitWidthCountsLetters) {
+  constexpr ExcelProfile kRu{ExcelHost::kMac365, ExcelLocale::kRuRU};
+  EXPECT_EQ(Localize("[\xD1\x87]", kRu).text, "[h]");                              // [ч]
+  EXPECT_EQ(Localize("[\xD1\x87\xD1\x87]", kRu).text, "[hh]");                     // [чч]
+  EXPECT_EQ(Render(5.0 / 24.0, "[\xD1\x87]:\xD0\xBC\xD0\xBC", kRu).text, "5:00");  // [ч]:мм
+}
+
 }  // namespace
 }  // namespace text_format
 }  // namespace formulon
