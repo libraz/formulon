@@ -125,6 +125,16 @@ TEST(AstFormatR1C1, ExternalWholeColumn) {
   EXPECT_EQ(format_formula_r1c1(*node, 4, 2), "[1]Sheet1!C[-2]");
 }
 
+// A trim operator stays an operator over every area it is written on.
+TEST(AstFormatR1C1, TrimOperatorOverEveryArea) {
+  EXPECT_EQ(R1C1("SUM(A1:.B2)", 4, 2), "SUM(R[-4]C[-2]:.R[-3]C[-1])");
+  EXPECT_EQ(R1C1("SUM(A:.A)", 4, 2), "SUM(C[-2]:.C[-2])");
+  EXPECT_EQ(R1C1("SUM($1.:.$1)", 4, 2), "SUM(R1.:.R1)");
+  EXPECT_EQ(R1C1("SUM('a!b'!$A.:$A)", 4, 2), "SUM('a!b'!C1.:C1)");
+  EXPECT_EQ(R1C1("SUM([1]Sheet1!$A$1:.$A$10)", 4, 2), "SUM([1]Sheet1!R1C1:.R10C1)");
+  EXPECT_EQ(R1C1("SUM([1]Sheet1!$A:.$A)", 4, 2), "SUM([1]Sheet1!C1:.C1)");
+}
+
 TEST(AstFormatR1C1, HostCellIsRC) {
   EXPECT_EQ(R1C1("C5", 4, 2), "RC");
   EXPECT_EQ(R1C1("B2*(A1+C3)", 1, 1), "RC*(R[-1]C[-1]+R[1]C[1])");

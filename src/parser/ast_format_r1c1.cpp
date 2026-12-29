@@ -186,6 +186,17 @@ struct Emitter {
     out.append(text);
   }
 
+  // One area token under a trim operator; a whole column or row, one axis here, prints on both sides (`C1:.C1`).
+  void emit_trim_token(const AstNode& area, TrimRefMode mode, std::string& out) const {
+    std::string text;
+    emit(area, text);
+    const std::size_t cells = text.rfind('!') + 1U;  // 0 without a qualifier
+    const std::size_t colon = text.find(':', cells);
+    out.append(text, 0, colon);
+    out.append(trim_ref_operator(mode));
+    out.append(text, colon == std::string::npos ? cells : colon + 1U, std::string::npos);
+  }
+
   // Only reached with `display` set; a payload that does not parse prints as stored.
   void emit_structured_ref(const AstNode& node, std::string& out) const {
     const std::string_view table = node.as_structured_ref_table();
@@ -245,11 +256,15 @@ struct Emitter {
         emit(node.as_implicit_intersection_operand(), out);
         return;
       case NodeKind::Call:
-        if (const TrimRefMode mode = trim_ref_call_mode(node);
-            mode != TrimRefMode::None && trim_ref_operator_form(node) &&
-            node.as_call_arg(0).kind() == NodeKind::RangeOp && detail::ParenCount(parens, node.as_call_arg(0)) == 0U) {
-          // The chain's last `:` takes the operator.
+        if (const TrimRefMode mode = trim_ref_call_mode(node); mode != TrimRefMode::None &&
+                                                               trim_ref_operator_form(node) &&
+                                                               detail::ParenCount(parens, node.as_call_arg(0)) == 0U) {
           const AstNode& range = node.as_call_arg(0);
+          if (range.kind() != NodeKind::RangeOp) {
+            emit_trim_token(range, mode, out);
+            return;
+          }
+          // The chain's last `:` takes the operator.
           for (std::uint32_t i = 0; i < range.as_range_arity(); ++i) {
             if (i > 0U) {
               out.append(i + 1U == range.as_range_arity() ? trim_ref_operator(mode) : ":");
