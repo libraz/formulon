@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime
 import unittest
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -359,6 +360,17 @@ class CountedEditBatchTests(unittest.TestCase):
                 self.assertIs(sheet, self.wb.sheet(index))
                 self.assertIs(sheet, self.wb.sheet(sheet.name))
                 self.assertEqual(sheet.index, index)
+
+    def test_edit_calc_formats_a_date_whose_serial_was_applied(self) -> None:
+        with self._inject_failure_after_raw_success("fm_sheet_set_number", lambda args: True):
+            error = self._expect_error(
+                lambda: self.ws.set_value("B2", datetime.date(2024, 1, 31)), StatusCode.GRAPH_SCHEDULE_FAILED
+            )
+
+        self._assert_applied_error(error, "Sheet.set_value")
+        self.assertEqual(self.ws.get_value("B2"), 45322)
+        xf = self.wb.ooxml.get_cell_xf(self.ws.ooxml.get_cell_xf_index("B2"))
+        self.assertEqual(xf.num_fmt_id, 14)
 
     def test_edit_calc_tracks_a_default_named_sheet_after_an_applied_error(self) -> None:
         first = self.wb.sheet(0)

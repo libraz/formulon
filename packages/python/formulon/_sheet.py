@@ -264,6 +264,7 @@ from ._workbook import (
     _decode_optional_color,
     _decode_sparkline,
     _decode_sparkline_date_axis,
+    _edit_was_applied,
     _encode_chart_insert,
     _enum,
     _enum_or_none,
@@ -1838,15 +1839,25 @@ class Sheet(_NoCopy):
         """Store the serial of ``value`` and give a General cell the built-in date format of its kind."""
         workbook = self._workbook
         serial, code = date_serial(value, date1904=workbook.get_date1904())
-        self.set_number(row, col, serial)
-        ooxml = workbook.ooxml
-        if ooxml.get_cell_xf(self.ooxml.get_effective_style(row, col).xf_index).num_fmt_id != 0:
-            return
-        rect = CellRect(first_row=row, first_col=col, last_row=row, last_col=col)
-        bases = self.ooxml.get_range_xf_bases(rect)
-        num_fmt_id = _BUILTIN_DATE_NUM_FMT_IDS[code]
-        xfs = [ooxml.add_cell_xf(_num_fmt_xf(ooxml.get_cell_xf(base), num_fmt_id)) for base in bases]
-        self.ooxml.remap_range_xfs(rect, dict(zip(bases, xfs)))
+
+        def format_as_date() -> None:
+            ooxml = workbook.ooxml
+            if ooxml.get_cell_xf(self.ooxml.get_effective_style(row, col).xf_index).num_fmt_id != 0:
+                return
+            rect = CellRect(first_row=row, first_col=col, last_row=row, last_col=col)
+            bases = self.ooxml.get_range_xf_bases(rect)
+            num_fmt_id = _BUILTIN_DATE_NUM_FMT_IDS[code]
+            xfs = [ooxml.add_cell_xf(_num_fmt_xf(ooxml.get_cell_xf(base), num_fmt_id)) for base in bases]
+            self.ooxml.remap_range_xfs(rect, dict(zip(bases, xfs)))
+
+        # The format follows a serial the write applied, also when the calculation after it failed.
+        try:
+            self.set_number(row, col, serial)
+        except FormulonError as error:
+            if _edit_was_applied(error):
+                format_as_date()
+            raise
+        format_as_date()
 
     @overload
     @_coordinate_form
