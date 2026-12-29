@@ -5,6 +5,7 @@
 #include "eval/wildcard.h"
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 
 #include "eval/collated_wildcard.h"
@@ -61,6 +62,17 @@ TEST(WildcardMatchCodepoint, SupplementaryCharacterTakesTwoQuestionMarks) {
                              "a"
                              "\xF0\x9F\x98\x80"
                              "b"));
+}
+
+// A part that has no place after a `*` has none from any later start either, so one pass over the text decides.
+TEST(CollatedWildcardFind, AFailedStarIsNotRetriedFromEveryStart) {
+  const ExcelProfile profile{};
+  const std::string text(32767U, 'a');
+  EXPECT_EQ(collated_wildcard_find("*" + std::string(1000U, 'a') + "b", text, 0U, profile, false),
+            std::string_view::npos);
+  EXPECT_EQ(collated_wildcard_find("b*a", "aab-a", 0U, profile, false), 2U);
+  EXPECT_EQ(collated_wildcard_find("a*c", "ab ac", 0U, profile, false), 0U);
+  EXPECT_EQ(collated_wildcard_find("ab*c", "axab", 0U, profile, false), std::string_view::npos);
 }
 
 TEST(WildcardMatchCodepoint, LoneSurrogateIsOneQuestionMark) {

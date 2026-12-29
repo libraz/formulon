@@ -102,9 +102,10 @@ void tokenize(std::string_view text, std::size_t start_byte, CharClasses& classe
 
 // Whether `pattern` matches `text` from `start`: a prefix of it, or under
 // `whole` all of it. Under `sbcs_question`, `?` takes only a single-byte
-// character.
+// character. `*exhausted` is set when the part after a `*` found no place up to
+// the end of the text, so that no later start matches either.
 bool match_at(const std::vector<PatternItem>& pattern, const std::vector<TextToken>& text, std::size_t start,
-              bool sbcs_question, bool whole) {
+              bool sbcs_question, bool whole, bool* exhausted) {
   std::size_t pi = 0;
   std::size_t ti = start;
   std::size_t star_pi = std::string::npos;
@@ -128,6 +129,7 @@ bool match_at(const std::vector<PatternItem>& pattern, const std::vector<TextTok
       }
     }
     if (star_pi == std::string::npos || star_ti >= text.size()) {
+      *exhausted = star_pi != std::string::npos;
       return false;
     }
     pi = star_pi + 1;
@@ -156,17 +158,19 @@ CollatedWildcard& CollatedWildcard::operator=(CollatedWildcard&&) noexcept = def
 bool CollatedWildcard::match(std::string_view text) const {
   Impl& m = *impl_;
   tokenize(text, 0, m.classes, m.tokens);
-  return match_at(m.items, m.tokens, 0, /*sbcs_question=*/false, /*whole=*/true);
+  bool exhausted = false;
+  return match_at(m.items, m.tokens, 0, /*sbcs_question=*/false, /*whole=*/true, &exhausted);
 }
 
 std::size_t CollatedWildcard::find(std::string_view text, std::size_t start_byte, bool sbcs_question) const {
   Impl& m = *impl_;
   tokenize(text, start_byte, m.classes, m.tokens);
-  for (std::size_t start = 0; start <= m.tokens.size(); ++start) {
+  bool exhausted = false;
+  for (std::size_t start = 0; start <= m.tokens.size() && !exhausted; ++start) {
     if (start < m.tokens.size() && m.tokens[start].id == kSecondUnitId) {
       continue;  // a match never begins inside a character
     }
-    if (match_at(m.items, m.tokens, start, sbcs_question, /*whole=*/false)) {
+    if (match_at(m.items, m.tokens, start, sbcs_question, /*whole=*/false, &exhausted)) {
       return start < m.tokens.size() ? m.tokens[start].byte : text.size();
     }
   }
