@@ -224,6 +224,7 @@ set(FORMULON_CORE_SOURCES
   src/io/vml_anchor_edit.cpp
   src/io/future_functions.cpp
   src/io/ooxml_reader.cpp
+  src/io/ooxml_reader_sheet.cpp
   src/io/ooxml/external_link_reader.cpp
   src/io/ooxml/package_rels_reader.cpp
   src/io/ooxml/package_validator.cpp
