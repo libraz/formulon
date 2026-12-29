@@ -61,7 +61,7 @@ jobs:
       # binary, not emsdk's broken shim. cmake still needs an explicit
       # CMAKE=/usr/bin/cmake override (emsdk owns its own cmake binary that
       # actions/setup-node cannot displace).
-      - uses: mymindstorm/setup-emsdk@v16
+      - uses: emscripten-core/setup-emsdk@v16
         with:
           version: ${{ steps.emsdk-pin.outputs.version }}
           actions-cache-folder: emsdk-cache
@@ -195,7 +195,7 @@ jobs:
         # Single source of truth: tools/wasm/emsdk-version.txt.
         run: echo "version=$(tools/wasm/emsdk_pin.sh)" >> "$GITHUB_OUTPUT"
 
-      - uses: mymindstorm/setup-emsdk@v16
+      - uses: emscripten-core/setup-emsdk@v16
         with:
           version: ${{ steps.emsdk-pin.outputs.version }}
           actions-cache-folder: emsdk-cache

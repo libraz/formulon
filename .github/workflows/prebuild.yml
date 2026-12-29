@@ -148,7 +148,7 @@ jobs:
         # Single source of truth: tools/wasm/emsdk-version.txt.
         run: echo "version=$(tools/wasm/emsdk_pin.sh)" >> "$GITHUB_OUTPUT"
 
-      - uses: mymindstorm/setup-emsdk@v16
+      - uses: emscripten-core/setup-emsdk@v16
         with:
           version: ${{ steps.emsdk-pin.outputs.version }}
           actions-cache-folder: emsdk-cache
@@ -170,7 +170,7 @@ jobs:
 
       - name: Build capi WASM, stage, and smoke-test Python binding
         # CMAKE override mirrors wasm.yml and release.yml's
-        # python-wheel job: mymindstorm/setup-emsdk@v16 prepends a
+        # python-wheel job: emscripten-core/setup-emsdk@v16 prepends a
         # non-executable bundled cmake to PATH ahead of the system one
         # (see wasm.yml's "Diagnose cmake before WASM build" step).
         #

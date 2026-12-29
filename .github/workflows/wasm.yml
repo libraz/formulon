@@ -36,7 +36,7 @@ jobs:
         run: echo "version=$(tools/wasm/emsdk_pin.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Emscripten
-        uses: mymindstorm/setup-emsdk@v16
+        uses: emscripten-core/setup-emsdk@v16
         with:
           # Pinned so the size gate always judges the same compiler: a
           # different emcc emits a different code section. Size deltas after a
@@ -50,7 +50,7 @@ jobs:
           node-version: 22
 
       - name: Diagnose cmake before WASM build
-        # mymindstorm/setup-emsdk@v16 prepends emsdk paths to PATH and
+        # emscripten-core/setup-emsdk@v16 prepends emsdk paths to PATH and
         # historically leaks a non-executable bundled `cmake` into PATH
         # ahead of the system one. The `emcmake cmake` configure step
         # masks this (it resolves cmake itself), but plain `cmake --build`
