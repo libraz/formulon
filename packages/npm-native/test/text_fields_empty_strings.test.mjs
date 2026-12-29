@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { getModule } from './smoke_support.mjs';
+import { rewritePackage } from './zip_rewrite.mjs';
 
 async function withBook(fn) {
   const f = await getModule();
@@ -262,5 +263,35 @@ test('addDxf: numberFormat "" is the absent value', async () => {
     const omitted = wb.ooxml.addDxf({ font: { bold: true } });
     assert.equal(wb.ooxml.getDxf(empty).numberFormat, wb.ooxml.getDxf(omitted).numberFormat);
     assert.equal(wb.ooxml.getDxf(empty).numberFormat, null);
+  });
+});
+
+test('a loaded dxf whose number format code is empty reads numberFormat null', async () => {
+  await withBook((wb, ws, f) => {
+    // A dxf no rule uses is not saved, so a conditional-format rule carries it.
+    ws.addCfRule({
+      type: f.CfRuleType.Expression,
+      ranges: 'B2',
+      formula1: 'TRUE',
+      format: { font: { bold: true }, numberFormat: '0.000' },
+    });
+    ws.updateCellFormat('A1', { numberFormat: '0.000' });
+    let emptied = 0;
+    const bytes = rewritePackage(wb.save(), {
+      'xl/styles.xml': (xml) => {
+        const out = xml.replaceAll('formatCode="0.000"', 'formatCode=""');
+        emptied = out === xml ? 0 : 1;
+        return out;
+      },
+    });
+    assert.equal(emptied, 1);
+    const reloaded = f.Workbook.load(bytes);
+    try {
+      const bold = reloaded.ooxml.listDxfs().filter((d) => d.font?.bold);
+      assert.equal(bold.length, 1);
+      assert.equal(bold[0].numberFormat, null);
+    } finally {
+      reloaded.dispose();
+    }
   });
 });

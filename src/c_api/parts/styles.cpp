@@ -361,7 +361,8 @@ extern "C" fm_status_t fm_workbook_get_dxf_at(const fm_workbook_t* wb, uint32_t 
     // A code read from a file reads as stored; one the API set reads back as its id does.
     if (dxf.num_fmt_loaded && !dxf.num_fmt_code.empty()) {
       out->number_format = dxf.num_fmt_code.c_str();
-    } else if (auto resolved = resolve_num_fmt_code(wb->workbook(), dxf.num_fmt_id); resolved.has_value()) {
+    } else if (auto resolved = resolve_num_fmt_code(wb->workbook(), dxf.num_fmt_id);
+               resolved.has_value() && !resolved->empty()) {
       out->number_format = resolved->data();
     } else if (!dxf.num_fmt_code.empty()) {
       out->number_format = dxf.num_fmt_code.c_str();

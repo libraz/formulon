@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import unittest
+import zipfile
 
 import formulon
 from formulon import (
     AutoFilter,
     AutoFilterColumn,
     CellRect,
+    CfExpressionRuleInput,
     DxfInput,
     FilterKind,
     Font,
@@ -45,6 +48,31 @@ class DxfSaveTests(unittest.TestCase):
                 sheet.set_auto_filter(color(count))
             self.assertEqual(ctx.exception.code, formulon.StatusCode.INDEX_OUT_OF_RANGE)
             self.assertIsNone(sheet.get_auto_filter())
+
+    def test_loaded_dxf_with_empty_format_code_reads_number_format_none(self) -> None:
+        with Workbook.create_default() as wb:
+            # A dxf no rule uses is not saved, so a conditional-format rule carries it.
+            wb.sheet(0).add_cf_rule(
+                CfExpressionRuleInput(
+                    ranges="B2", formula1="TRUE", format=DxfInput(font=Font(bold=True), number_format="0.000")
+                )
+            )
+            wb.sheet(0).update_cell_format("A1", number_format="0.000")
+            saved = wb.save()
+        src = zipfile.ZipFile(io.BytesIO(saved))
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as dst:
+            for info in src.infolist():
+                data = src.read(info.filename)
+                if info.filename == "xl/styles.xml":
+                    edited = data.replace(b'formatCode="0.000"', b'formatCode=""')
+                    self.assertNotEqual(edited, data)
+                    data = edited
+                dst.writestr(info, data)
+        with Workbook.load(out.getvalue()) as reloaded:
+            bold = [d for d in reloaded.ooxml.list_dxfs() if d.font is not None and d.font.bold]
+        self.assertEqual(len(bold), 1)
+        self.assertIsNone(bold[0].number_format)
 
 
 if __name__ == "__main__":
