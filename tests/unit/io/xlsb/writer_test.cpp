@@ -422,7 +422,8 @@ TEST(XlsbWriter, EncodesWorksheetFormatDefaultsAndPresenceFlags) {
   ASSERT_TRUE(read_u16(zero_cursor));
   auto zero_flags_or = read_u32(zero_cursor);
   ASSERT_TRUE(zero_flags_or);
-  EXPECT_EQ(zero_flags_or.value(), 2U);
+  // A zero height that is not a custom height does not hide rows.
+  EXPECT_EQ(zero_flags_or.value(), 0U);
 
   defaults.default_col_width = 1.5 + 1.0 / 512.0;
   defaults.default_row_height = 0.001;
@@ -443,7 +444,7 @@ TEST(XlsbWriter, EncodesWorksheetFormatDefaultsAndPresenceFlags) {
   EXPECT_EQ(quantized_miy_or.value(), 0U);  // floor(0.02 twip)
   auto quantized_flags_or = read_u32(quantized_cursor);
   ASSERT_TRUE(quantized_flags_or);
-  EXPECT_EQ(quantized_flags_or.value(), 2U);
+  EXPECT_EQ(quantized_flags_or.value(), 0U);
 }
 
 TEST(XlsbWriter, InvalidWorksheetFormatDefaultsUseSafeFallbacksAndAreDeferred) {

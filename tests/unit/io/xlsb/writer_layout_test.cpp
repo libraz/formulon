@@ -598,6 +598,24 @@ TEST(XlsbWriter, PreservesRawStylesPartFromExistingXlsb) {
   EXPECT_EQ(styles_or.value(), raw_bytes);
 }
 
+// A zero default height hides rows only as a custom height, the rule the xlsx reader applies.
+TEST(XlsbWriter, AZeroDefaultHeightHidesRowsOnlyAsACustomHeight) {
+  for (const bool custom : {false, true}) {
+    SCOPED_TRACE(custom);
+    Workbook wb = Workbook::create();
+    SheetFormatDefaults& src = wb.sheet(0).mutable_format_defaults();
+    src.has_default_row_height = true;
+    src.default_row_height = 0.0;
+    src.custom_height = custom;
+    src.zero_height = false;
+    auto bytes_or = write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(bytes_or)) << bytes_or.error().message;
+    auto read_or = read_xlsb(SpanOf(bytes_or.value()));
+    ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+    EXPECT_EQ(read_or.value().workbook.sheet(0).format_defaults().zero_height, custom);
+  }
+}
+
 TEST(XlsbWriter, SheetFormatPrFlagsSurviveRoundTrip) {
   Workbook wb = Workbook::create();
   SheetFormatDefaults& src = wb.sheet(0).mutable_format_defaults();

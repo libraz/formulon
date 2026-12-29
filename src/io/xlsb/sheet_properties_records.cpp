@@ -439,9 +439,9 @@ Expected<void, Error> emit_ws_fmt_info(std::vector<std::uint8_t>& dst, const She
           : kAbsentDefaultColumnWidth;
   const std::uint16_t miy_default_row_height = default_row_height_twips(defaults);
   std::uint32_t format_flags = 0U;
-  if (defaults.has_default_row_height && IsValidDefaultRowHeight(defaults.default_row_height) &&
-      miy_default_row_height == 0U) {
-    format_flags |= kWsFmtDyZero;  // An explicit zero height hides rows by default.
+  if (defaults.custom_height && defaults.has_default_row_height &&
+      IsValidDefaultRowHeight(defaults.default_row_height) && miy_default_row_height == 0U) {
+    format_flags |= kWsFmtDyZero;  // A custom zero height hides rows by default, as the xlsx reader reads it.
   }
   if (defaults.custom_height) {
     format_flags |= kWsFmtUnsynced;
