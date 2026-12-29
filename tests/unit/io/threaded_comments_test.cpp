@@ -249,12 +249,44 @@ TEST(ThreadedComments, ACommentWithoutACellIsSkippedWithItsReplies) {
   ASSERT_NE(at, std::string::npos);
   xml.replace(at, 8U, "ref=\"\"");
   std::vector<std::uint8_t> bytes(xml.begin(), xml.end());
-  std::uint32_t skipped = 99U;
+  std::vector<std::string> skipped = {"stale"};
   auto decoded = io::read_threaded_comments(bytes, &skipped);
   ASSERT_TRUE(static_cast<bool>(decoded)) << decoded.error().message;
   ASSERT_EQ(decoded.value().size(), 1U);
   EXPECT_EQ(decoded.value()[0].id, kOther);
-  EXPECT_EQ(skipped, 2U);
+  EXPECT_EQ(skipped, (std::vector<std::string>{std::string(kThread), std::string(kReply)}));
+}
+
+// The legacy stub of a thread skipped for its cell goes with the thread, and the
+// save regenerates the drawing without the stub's shape.
+TEST(ThreadedComments, AStubGoesWithAThreadSkippedForItsCell) {
+  std::string threaded(kThreadedXml);
+  const std::size_t at = threaded.find("ref=\"B2\"");
+  ASSERT_NE(at, std::string::npos);
+  threaded.replace(at, 8U, "ref=\"\"");
+  const std::vector<std::uint8_t> bytes = BuildZip({{"[Content_Types].xml", kContentTypes},
+                                                    {"_rels/.rels", kPackageRels},
+                                                    {"xl/workbook.xml", kWorkbookXml},
+                                                    {"xl/_rels/workbook.xml.rels", kWorkbookRels},
+                                                    {"xl/worksheets/sheet1.xml", kSheetXml},
+                                                    {"xl/worksheets/_rels/sheet1.xml.rels", kSheetRels},
+                                                    {"xl/comments1.xml", kCommentsXml},
+                                                    {"xl/threadedComments/threadedComment1.xml", threaded},
+                                                    {"xl/persons/person.xml", kPersonsXml},
+                                                    {"xl/drawings/vmlDrawing1.vml", kVml}});
+  auto read = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  EXPECT_EQ(read.value().diagnostics.skipped_feature_count, 2U);
+  const Workbook& wb = read.value().workbook;
+  EXPECT_TRUE(wb.sheet(0).threaded_comments().empty());
+  ASSERT_EQ(wb.sheet(0).comments().size(), 1U);
+  EXPECT_EQ(wb.sheet(0).comments()[0].author, "Carol");
+
+  const std::vector<std::uint8_t> saved = Save(wb);
+  EXPECT_EQ(Part(saved, "xl/comments1.xml").find("tc="), std::string::npos);
+  const std::string vml = Part(saved, "xl/drawings/vmlDrawing1.vml");
+  EXPECT_EQ(Count(vml, "ObjectType=\"Note\""), 1U);
+  EXPECT_EQ(vml.find("<x:Row>1</x:Row>"), std::string::npos);
 }
 
 TEST(ThreadedComments, AddedCommentWithNoTimeIsStamped) {
@@ -302,11 +334,15 @@ TEST(ThreadedComments, StubNotListedAsNote) {
 
 TEST(ThreadedComments, TcAuthorWithoutThreadStaysNote) {
   std::vector<CellComment> notes = {CellComment(1, 1, "tc=" + std::string(kThread), "orphan stub")};
-  io::drop_thread_stubs(notes, {});
+  EXPECT_EQ(io::drop_thread_stubs(notes, {}, {}), 0U);
   EXPECT_EQ(notes.size(), 1U);
   std::vector<ThreadedComment> elsewhere = {Comment(kThread, 5, 5, kAlice, "x")};
-  io::drop_thread_stubs(notes, elsewhere);
+  EXPECT_EQ(io::drop_thread_stubs(notes, elsewhere, {std::string(kThread)}), 0U);
   EXPECT_EQ(notes.size(), 1U);
+  EXPECT_EQ(io::drop_thread_stubs(notes, {}, {"{other}"}), 0U);
+  EXPECT_EQ(notes.size(), 1U);
+  EXPECT_EQ(io::drop_thread_stubs(notes, {}, {std::string(kThread)}), 1U);
+  EXPECT_TRUE(notes.empty());
 }
 
 TEST(ThreadedComments, BatchStubIndexesPreserveFirstMatchesAndSourceOrder) {
@@ -356,7 +392,7 @@ TEST(ThreadedComments, BatchStubIndexesPreserveFirstMatchesAndSourceOrder) {
                                     CellComment(9U, 9U, "tc=reply-a", "reply is not a root"),
                                     CellComment(4U, 4U, "tc=missing", "unknown stub"),
                                     CellComment(5U, 5U, "Carol", "plain note")};
-  io::drop_thread_stubs(notes, threads);
+  EXPECT_EQ(io::drop_thread_stubs(notes, threads, {}), 0U);
   ASSERT_EQ(notes.size(), 4U);
   EXPECT_EQ(notes[0].text, "duplicate id at later root");
   EXPECT_EQ(notes[1].text, "reply is not a root");

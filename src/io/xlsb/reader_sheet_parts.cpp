@@ -186,11 +186,11 @@ Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, cons
     StructuredLog("xlsb.reader.notes_retained").field("sheet_index", static_cast<std::int64_t>(sheet_index)).warn();
     return {};
   }
+  std::vector<std::string> skipped_thread_ids;
   if (threads != nullptr) {
     ASSIGN_OR_RETURN(auto thread_bytes, zip.read_entry(threads->target));
-    std::uint32_t skipped_threads = 0;
-    ASSIGN_OR_RETURN(sheet.mutable_threaded_comments(), read_threaded_comments(thread_bytes, &skipped_threads));
-    diagnostics.skipped_feature_count += skipped_threads;
+    ASSIGN_OR_RETURN(sheet.mutable_threaded_comments(), read_threaded_comments(thread_bytes, &skipped_thread_ids));
+    diagnostics.skipped_feature_count += static_cast<std::uint32_t>(skipped_thread_ids.size());
     consumed_parts.insert(threads->target);
   }
   ASSIGN_OR_RETURN(auto vml_bytes, zip.read_entry(vml->target));
@@ -202,7 +202,7 @@ Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, cons
   ASSIGN_OR_RETURN(auto notes, read_comments_bin(ByteSpan{comment_bytes.data(), comment_bytes.size()}, fonts, &authors,
                                                  &skipped_notes));
   diagnostics.skipped_feature_count += skipped_notes;
-  drop_thread_stubs(notes, sheet.threaded_comments());
+  const std::uint32_t orphaned_stubs = drop_thread_stubs(notes, sheet.threaded_comments(), skipped_thread_ids);
   apply_vml_note_shapes(vml_text, notes);
   sheet.mutable_comments() = std::move(notes);
   authors.erase(
@@ -210,7 +210,7 @@ Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, cons
       authors.end());
   sheet.set_comment_authors(std::move(authors));
   sheet.set_comment_vml_path(vml->target);
-  sheet.set_comment_vml_shapes(comment_shapes_read_with(sheet, skipped_notes));
+  sheet.set_comment_vml_shapes(comment_shapes_read_with(sheet, skipped_notes + orphaned_stubs));
   consumed_parts.insert(comments->target);
 
   XlsbSheetTail tail = sheet.xlsb_tail();

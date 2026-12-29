@@ -115,12 +115,12 @@ Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std::size_
 
   // Threaded comments load before the legacy comments part so the
   // thread stubs in it can be told apart from notes.
+  std::vector<std::string> skipped_thread_ids;
   if (ooxml::has_part(zip, aux.threaded_comments)) {
     ASSIGN_OR_RETURN(auto tb, zip.read_entry(aux.threaded_comments.path));
-    std::uint32_t skipped_threads = 0;
-    ASSIGN_OR_RETURN(auto threads, read_threaded_comments(tb, &skipped_threads));
+    ASSIGN_OR_RETURN(auto threads, read_threaded_comments(tb, &skipped_thread_ids));
     if (diagnostics != nullptr) {
-      diagnostics->skipped_feature_count += skipped_threads;
+      diagnostics->skipped_feature_count += static_cast<std::uint32_t>(skipped_thread_ids.size());
     }
     wb.sheet(i).mutable_threaded_comments() = std::move(threads);
     consumed_parts.insert(aux.threaded_comments.path);
@@ -147,7 +147,8 @@ Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std::size_
     if (diagnostics != nullptr) {
       diagnostics->skipped_feature_count += skipped_notes;
     }
-    drop_thread_stubs(comments, wb.sheet(i).threaded_comments());
+    const std::uint32_t orphaned_stubs =
+        drop_thread_stubs(comments, wb.sheet(i).threaded_comments(), skipped_thread_ids);
     if (!vml_bytes.empty()) {
       apply_vml_note_shapes(std::string_view(reinterpret_cast<const char*>(vml_bytes.data()), vml_bytes.size()),
                             comments);
@@ -158,7 +159,7 @@ Expected<void, Error> ReadSheetRelParts(ZipReader& zip, Workbook& wb, std::size_
         authors.end());
     wb.sheet(i).set_comment_authors(std::move(authors));
     wb.sheet(i).set_comment_vml_path(vml_path);
-    wb.sheet(i).set_comment_vml_shapes(comment_shapes_read_with(wb.sheet(i), skipped_notes));
+    wb.sheet(i).set_comment_vml_shapes(comment_shapes_read_with(wb.sheet(i), skipped_notes + orphaned_stubs));
     consumed_parts.insert(aux.comments.path);
   } else if (!wb.sheet(i).comment_vml_extra_xml().empty()) {
     // Form controls without notes: the drawing is still the sheet's

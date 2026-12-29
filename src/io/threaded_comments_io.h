@@ -25,10 +25,10 @@ namespace formulon::io {
 
 /// Parses a threadedComments part. Fails with `kIoSheetCorrupt` on a missing
 /// root. A comment whose `ref` is absent or not an A1 cell is skipped and
-/// logged, with the replies to it; `skipped`, when non-null, receives how many
-/// comments were.
+/// logged, with the replies to it; `skipped_ids`, when non-null, receives the
+/// id of every comment skipped, replies included.
 Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::vector<std::uint8_t>& bytes,
-                                                                     std::uint32_t* skipped = nullptr);
+                                                                     std::vector<std::string>* skipped_ids = nullptr);
 
 /// Parses a persons part. Fails with `kIoSheetCorrupt` on a missing root.
 Expected<std::vector<Person>, Error> read_persons(const std::vector<std::uint8_t>& bytes);
@@ -42,9 +42,12 @@ std::string write_threaded_comments(const std::vector<ThreadedComment>& comments
 std::string write_persons(const std::vector<Person>& persons);
 
 /// Removes from `notes` every legacy stub of a thread in `threads`: a note
-/// whose author is `tc=` + the id of a thread anchored at the same cell.
-/// A `tc=` note without its thread stays a note.
-void drop_thread_stubs(std::vector<CellComment>& notes, const std::vector<ThreadedComment>& threads);
+/// whose author is `tc=` + the id of a thread anchored at the same cell, and
+/// every stub of a thread in `skipped_ids`, which goes with its thread. Any
+/// other `tc=` note stays a note. Returns how many stubs of skipped threads
+/// were removed.
+std::uint32_t drop_thread_stubs(std::vector<CellComment>& notes, const std::vector<ThreadedComment>& threads,
+                                const std::vector<std::string>& skipped_ids);
 
 /// True for the `tc=<thread id>` author a thread's legacy stub note carries.
 bool is_thread_stub_author(std::string_view author);

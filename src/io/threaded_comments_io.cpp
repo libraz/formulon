@@ -148,9 +148,9 @@ std::uint32_t ModelOffset(std::string_view text, std::uint32_t offset) {
 }  // namespace
 
 Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::vector<std::uint8_t>& bytes,
-                                                                     std::uint32_t* skipped) {
-  if (skipped != nullptr) {
-    *skipped = 0;
+                                                                     std::vector<std::string>* skipped_ids) {
+  if (skipped_ids != nullptr) {
+    skipped_ids->clear();
   }
   pugi::xml_document doc;
   RETURN_IF_ERROR(load_xml_part(doc, bytes, "threaded_comments_reader", "threadedComments part", kThreadedNs));
@@ -171,7 +171,9 @@ Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::
           .field("ref", std::string_view(node.attribute("ref").value()))
           .error_code(FormulonErrorCode::kIoSheetCorrupt)
           .warn();
-      dropped_ids.insert(node.attribute("id").value());
+      if (dropped_ids.insert(node.attribute("id").value()).second && skipped_ids != nullptr) {
+        skipped_ids->emplace_back(node.attribute("id").value());
+      }
       continue;
     }
     ThreadedComment c;
@@ -201,18 +203,16 @@ Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::
     }
     out.push_back(std::move(c));
   }
-  std::size_t dropped = dropped_ids.size();
   if (!dropped_ids.empty()) {
-    const std::size_t before = out.size();
-    out.erase(std::remove_if(out.begin(), out.end(),
-                             [&dropped_ids](const ThreadedComment& c) {
-                               return !c.parent_id.empty() && dropped_ids.count(c.parent_id) != 0U;
-                             }),
-              out.end());
-    dropped += before - out.size();
-  }
-  if (skipped != nullptr) {
-    *skipped = static_cast<std::uint32_t>(dropped);
+    const auto replies = std::stable_partition(out.begin(), out.end(), [&dropped_ids](const ThreadedComment& c) {
+      return c.parent_id.empty() || dropped_ids.count(c.parent_id) == 0U;
+    });
+    if (skipped_ids != nullptr) {
+      for (auto it = replies; it != out.end(); ++it) {
+        skipped_ids->push_back(std::move(it->id));
+      }
+    }
+    out.erase(replies, out.end());
   }
   return out;
 }
@@ -307,9 +307,10 @@ bool is_thread_stub_author(std::string_view author) {
   return author.substr(0, kStubAuthorPrefix.size()) == kStubAuthorPrefix;
 }
 
-void drop_thread_stubs(std::vector<CellComment>& notes, const std::vector<ThreadedComment>& threads) {
-  if (threads.empty()) {
-    return;
+std::uint32_t drop_thread_stubs(std::vector<CellComment>& notes, const std::vector<ThreadedComment>& threads,
+                                const std::vector<std::string>& skipped_ids) {
+  if (threads.empty() && skipped_ids.empty()) {
+    return 0;
   }
   std::vector<CellComment> kept;
   kept.reserve(notes.size());
@@ -318,14 +319,20 @@ void drop_thread_stubs(std::vector<CellComment>& notes, const std::vector<Thread
   for (std::size_t i = 0; i < threads.size(); ++i) {
     first_index_by_id.try_emplace(std::string_view(threads[i].id), i);
   }
+  const std::unordered_set<std::string_view> skipped(skipped_ids.begin(), skipped_ids.end());
+  std::uint32_t orphaned = 0;
   for (CellComment& note : notes) {
     const std::string_view author(note.author);
     bool stub = false;
     if (is_thread_stub_author(author)) {
-      const auto found = first_index_by_id.find(author.substr(kStubAuthorPrefix.size()));
+      const std::string_view id = author.substr(kStubAuthorPrefix.size());
+      const auto found = first_index_by_id.find(id);
       if (found != first_index_by_id.end()) {
         const ThreadedComment& root = threads[found->second];
         stub = root.parent_id.empty() && root.row == note.row && root.col == note.col;
+      } else if (skipped.count(id) != 0U) {
+        stub = true;
+        ++orphaned;
       }
     }
     if (!stub) {
@@ -333,6 +340,7 @@ void drop_thread_stubs(std::vector<CellComment>& notes, const std::vector<Thread
     }
   }
   notes = std::move(kept);
+  return orphaned;
 }
 
 std::vector<CellComment> legacy_comments_with_stubs(const Sheet& sheet, ExcelLocale locale) {
