@@ -152,7 +152,7 @@ class PivotCache(_NoCopy):
 
         Raises:
           TypeError: when ``source`` is neither a source record nor ``None``.
-          InvalidArgumentError: when the range's sheet disagrees with ``sheet``.
+          InvalidArgumentError: when the range's sheet disagrees with ``sheet``, or neither names one.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """

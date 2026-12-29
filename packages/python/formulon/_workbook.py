@@ -1610,6 +1610,12 @@ def _pack_pivot_worksheet_source(
         ref = workbook.format_reference(parsed.range)
         if parsed.sheet_name is not None:
             sheet_name = parsed.sheet_name
+        if sheet_name is None:
+            raise FormulonError(
+                StatusCode.INVALID_ARGUMENT,
+                _argument_message("source.range", "must name a sheet"),
+                _member_context("source.range", value),
+            )
     elif value is not None:
         raise TypeError(_argument_message("source.range", "must be a SheetRect, an A1 string or None"))
     # A name the workbook resolves is written in its stored spelling; one it does not stays verbatim.

@@ -180,6 +180,16 @@ class PivotInputTests(unittest.TestCase):
                 cache.set_worksheet_source(given)
                 self.assertEqual(cache.get_worksheet_source().range, expected)
 
+    def test_worksheet_source_range_without_a_sheet_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            cache = _pivot_cache(wb)
+            before = cache.get_worksheet_source()
+            with self.assertRaises(formulon.InvalidArgumentError) as caught:
+                cache.set_worksheet_source(formulon.PivotWorksheetSourceInput(range="A1:C10"))
+            self.assertEqual(caught.exception.message, "PivotCache.set_worksheet_source source.range must name a sheet")
+            self.assertEqual(caught.exception.context, 'source.range="A1:C10"')
+            self.assertEqual(cache.get_worksheet_source(), before)
+
     def test_worksheet_source_range_follows_a_name_and_reads_none_once_it_is_deleted(self) -> None:
         with Workbook.create_default() as wb:
             cache = _pivot_cache(wb)
