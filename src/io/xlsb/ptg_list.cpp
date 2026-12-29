@@ -213,6 +213,26 @@ Expected<void, Error> EmitExtraName(std::vector<std::uint8_t>& extra, std::strin
   return Expected<void, Error>::Ok();
 }
 
+struct PtgListHead {
+  std::uint16_t flags;
+  std::uint32_t list_index;
+  std::uint16_t col_first;
+  std::uint16_t col_last;
+};
+
+// The fixed PtgList operand: two reserved bytes, ixti, flags, listIndex, colFirst and colLast. The ixti is not kept: a
+// table of this book needs none, and an external one's names the link's file-stem sheet entry, which the formula text
+// does not spell.
+Expected<PtgListHead, Error> ReadPtgListHead(ByteSpan& cursor) {
+  if (cursor.size < kPtgListSize) {
+    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "PtgList payload truncated", "context=xlsb_ptg_list");
+  }
+  const std::uint8_t* p = cursor.data;
+  cursor.data += kPtgListSize;
+  cursor.size -= kPtgListSize;
+  return PtgListHead{load_u16(p + 4), load_u32(p + 6), load_u16(p + 10), load_u16(p + 12)};
+}
+
 std::optional<std::uint16_t> ColumnIndex(const TableMetadata& table, const std::string& name) {
   const std::size_t found = sheet_names::resolve_named(table.columns, name);
   if (found == sheet_names::kNotFound) {
@@ -243,17 +263,11 @@ bool structured_payload_is_single_cell(std::string_view structured) {
 
 Expected<parser::AstNode*, Error> decode_ptg_list(ByteSpan& cursor, Arena& arena,
                                                   const std::vector<TableMetadata>* tables) {
-  if (cursor.size < kPtgListSize) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "PtgList payload truncated", "context=xlsb_ptg_list");
-  }
-  cursor.data += 2;
-  cursor.size -= 2;
-  ASSIGN_OR_RETURN(const std::uint16_t ixti, read_u16(cursor));
-  ASSIGN_OR_RETURN(const std::uint16_t flags, read_u16(cursor));
-  ASSIGN_OR_RETURN(const std::uint32_t list_index, read_u32(cursor));
-  ASSIGN_OR_RETURN(const std::uint16_t col_first, read_u16(cursor));
-  ASSIGN_OR_RETURN(const std::uint16_t col_last, read_u16(cursor));
-  (void)ixti;
+  ASSIGN_OR_RETURN(const PtgListHead head, ReadPtgListHead(cursor));
+  const std::uint16_t flags = head.flags;
+  const std::uint32_t list_index = head.list_index;
+  const std::uint16_t col_first = head.col_first;
+  const std::uint16_t col_last = head.col_last;
   if ((flags & (kInvalidBit | kNonresidentBit)) != 0U) {
     return Unsupported("PtgList is invalid or names another workbook's table");
   }
@@ -332,23 +346,13 @@ bool ptg_list_is_nonresident(const ByteSpan& cursor) {
 
 Expected<parser::AstNode*, Error> decode_external_ptg_list(ByteSpan& cursor, ByteSpan& extra, std::uint32_t book,
                                                            Arena& arena) {
-  if (cursor.size < kPtgListSize) {
-    return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "PtgList payload truncated", "context=xlsb_ptg_list");
-  }
-  cursor.data += 2;
-  cursor.size -= 2;
-  // The ixti names the link's file-stem sheet entry, which the formula text does not spell.
-  ASSIGN_OR_RETURN(const std::uint16_t ixti, read_u16(cursor));
-  (void)ixti;
-  ASSIGN_OR_RETURN(const std::uint16_t flags, read_u16(cursor));
-  ASSIGN_OR_RETURN(const std::uint32_t list_index, read_u32(cursor));
-  ASSIGN_OR_RETURN(const std::uint16_t col_first, read_u16(cursor));
-  ASSIGN_OR_RETURN(const std::uint16_t col_last, read_u16(cursor));
+  ASSIGN_OR_RETURN(const PtgListHead head, ReadPtgListHead(cursor));
+  const std::uint16_t flags = head.flags;
   const std::uint8_t row_type = static_cast<std::uint8_t>((flags >> kRowTypeShift) & kRowTypeMask);
   const std::optional<std::uint8_t> specifiers = ExternalSpecifiers(row_type);
   const std::uint16_t column_bits = flags & kColumnsMask;
   if ((flags & kInvalidBit) != 0U || (column_bits != 0U && column_bits != kExternalRangeColumns) ||
-      list_index != kExternalListIndex || col_first != 0U || col_last != 0U || !specifiers) {
+      head.list_index != kExternalListIndex || head.col_first != 0U || head.col_last != 0U || !specifiers) {
     return Unsupported("external PtgList has no readable form");
   }
   ASSIGN_OR_RETURN(const std::uint8_t has_columns, read_u8(extra));

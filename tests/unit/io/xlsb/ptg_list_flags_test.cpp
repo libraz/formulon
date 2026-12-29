@@ -241,6 +241,35 @@ std::vector<std::vector<std::uint8_t>> PtgListTokens(const std::vector<std::uint
   return out;
 }
 
+// Excel's PtgList token cut at every length refuses as truncated on both decoders; the whole token is consumed.
+TEST(XlsbPtgListFlags, ACutTokenIsTruncatedAndAWholeOneIsConsumed) {
+  const std::vector<std::vector<std::uint8_t>> excel =
+      PtgListTokens(ReadFile(Fixture("table_data_specifier.xlsb")), "xl/worksheets/sheet1.bin");
+  ASSERT_FALSE(excel.empty());
+  const std::vector<std::uint8_t>& token = excel.front();
+  for (std::size_t size = 0; size <= token.size(); ++size) {
+    SCOPED_TRACE(size);
+    Arena arena;
+    ByteSpan cursor{token.data(), size};
+    auto local = decode_ptg_list(cursor, arena, nullptr);
+    ByteSpan external_cursor{token.data(), size};
+    ByteSpan extra{};
+    auto external = decode_external_ptg_list(external_cursor, extra, 1U, arena);
+    ASSERT_FALSE(static_cast<bool>(local));
+    ASSERT_FALSE(static_cast<bool>(external));
+    if (size == token.size()) {
+      EXPECT_EQ(local.error().code, FormulonErrorCode::kIoXlsbUnsupportedPtg);
+      EXPECT_EQ(cursor.size, 0U);
+      EXPECT_EQ(external_cursor.size, 0U);
+      continue;
+    }
+    EXPECT_EQ(local.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+    EXPECT_EQ(local.error().message, "PtgList payload truncated");
+    EXPECT_EQ(external.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+    EXPECT_EQ(external.error().message, "PtgList payload truncated");
+  }
+}
+
 // Excel stores `Table1[#Data]` as row type 4 (B2:B4 of the fixture hold `=ROWS(Table1[#Data])`): the specifier
 // survives the read, the xlsx text and the xlsb save, and an entered `#Data` saves as the same token.
 TEST(XlsbPtgListFlags, ExplicitDataSpecifierKeepsExcelRowType) {
