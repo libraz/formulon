@@ -1,6 +1,5 @@
 #include "io/threaded_comments_io.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -204,15 +203,21 @@ Expected<std::vector<ThreadedComment>, Error> read_threaded_comments(const std::
     out.push_back(std::move(c));
   }
   if (!dropped_ids.empty()) {
-    const auto replies = std::stable_partition(out.begin(), out.end(), [&dropped_ids](const ThreadedComment& c) {
-      return c.parent_id.empty() || dropped_ids.count(c.parent_id) == 0U;
-    });
-    if (skipped_ids != nullptr) {
-      for (auto it = replies; it != out.end(); ++it) {
-        skipped_ids->push_back(std::move(it->id));
+    // Compact in place: a reply to a dropped thread goes with it, every other comment keeps its order.
+    auto keep = out.begin();
+    for (ThreadedComment& c : out) {
+      if (!c.parent_id.empty() && dropped_ids.count(c.parent_id) != 0U) {
+        if (skipped_ids != nullptr) {
+          skipped_ids->push_back(std::move(c.id));
+        }
+        continue;
       }
+      if (&*keep != &c) {
+        *keep = std::move(c);
+      }
+      ++keep;
     }
-    out.erase(replies, out.end());
+    out.erase(keep, out.end());
   }
   return out;
 }
@@ -314,12 +319,16 @@ std::uint32_t drop_thread_stubs(std::vector<CellComment>& notes, const std::vect
   }
   std::vector<CellComment> kept;
   kept.reserve(notes.size());
+  // A loaded thread's index, or `skipped_index` for an id only a skipped comment carried; a loaded id wins.
+  const std::size_t skipped_index = threads.size();
   std::unordered_map<std::string_view, std::size_t> first_index_by_id;
-  first_index_by_id.reserve(threads.size());
+  first_index_by_id.reserve(threads.size() + skipped_ids.size());
   for (std::size_t i = 0; i < threads.size(); ++i) {
     first_index_by_id.try_emplace(std::string_view(threads[i].id), i);
   }
-  const std::unordered_set<std::string_view> skipped(skipped_ids.begin(), skipped_ids.end());
+  for (const std::string& id : skipped_ids) {
+    first_index_by_id.try_emplace(std::string_view(id), skipped_index);
+  }
   std::uint32_t orphaned = 0;
   for (CellComment& note : notes) {
     const std::string_view author(note.author);
@@ -327,12 +336,12 @@ std::uint32_t drop_thread_stubs(std::vector<CellComment>& notes, const std::vect
     if (is_thread_stub_author(author)) {
       const std::string_view id = author.substr(kStubAuthorPrefix.size());
       const auto found = first_index_by_id.find(id);
-      if (found != first_index_by_id.end()) {
-        const ThreadedComment& root = threads[found->second];
-        stub = root.parent_id.empty() && root.row == note.row && root.col == note.col;
-      } else if (skipped.count(id) != 0U) {
+      if (found != first_index_by_id.end() && found->second == skipped_index) {
         stub = true;
         ++orphaned;
+      } else if (found != first_index_by_id.end()) {
+        const ThreadedComment& root = threads[found->second];
+        stub = root.parent_id.empty() && root.row == note.row && root.col == note.col;
       }
     }
     if (!stub) {
