@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -50,6 +51,7 @@
 #include "parser/ast_shift.h"
 #include "parser/ref_transforms.h"
 #include "sheet.h"
+#include "utils/error.h"
 #include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -1139,6 +1141,39 @@ TEST(CfSqrefExcelGapFixture, ALongReachRuleIsCutWhereItsReferencesCross) {
   EXPECT_EQ(now[1].sqref[0].last.row, 150000U);
   EXPECT_EQ(now[1].rules.front().priority, 4);
   EXPECT_EQ(now[1].rules.front().formula1, std::optional<std::string>("$A50001>$A150002"));
+}
+
+// The re-created rule would need a priority past the int32 maximum, so the whole insert is refused.
+TEST(CfSqrefExcelGapFixture, AnEditWhosePiecesWouldPassTheHighestPriorityIsRefused) {
+  constexpr std::int32_t kHighest = std::numeric_limits<std::int32_t>::max();
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back(cf::CFCellRange{CellAddress{0U, 0U}, CellAddress{199999U, 0U}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::Expression;
+  rule.priority = 1;
+  rule.formula1 = "$A1>$A100001";
+  format.rules.push_back(rule);
+  wb.sheet(0).mutable_conditional_formats().push_back(format);
+  cf::ConditionalFormat highest = format;
+  highest.sqref = {cf::CFCellRange{CellAddress{0U, 1U}, CellAddress{0U, 1U}}};
+  highest.rules.front().priority = kHighest;
+  highest.rules.front().formula1 = "$B1>0";
+  wb.sheet(0).mutable_conditional_formats().push_back(highest);
+  const auto inserted = wb.insert_rows(0, 150000U, 1U);
+  ASSERT_FALSE(static_cast<bool>(inserted));
+  EXPECT_EQ(inserted.error().code, FormulonErrorCode::kPreconditionFailed);
+  const std::vector<cf::ConditionalFormat>& now = wb.sheet(0).conditional_formats();
+  ASSERT_EQ(now.size(), 2U);
+  ASSERT_EQ(now[0].sqref.size(), 1U);
+  EXPECT_EQ(now[0].sqref[0].first.row, 0U);
+  EXPECT_EQ(now[0].sqref[0].last.row, 199999U);
+  EXPECT_EQ(now[0].rules.front().priority, 1);
+  EXPECT_EQ(now[0].rules.front().formula1, std::optional<std::string>("$A1>$A100001"));
+  ASSERT_EQ(now[1].sqref.size(), 1U);
+  EXPECT_EQ(now[1].sqref[0].first.col, 1U);
+  EXPECT_EQ(now[1].sqref[0].last.row, 0U);
+  EXPECT_EQ(now[1].rules.front().priority, kHighest);
 }
 
 // Span ends, one-line areas, spans with relative references beside them, inserts at span ends and multi-range cuts

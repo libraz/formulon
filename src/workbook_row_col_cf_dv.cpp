@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -21,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/cf_overlay.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
@@ -30,6 +32,7 @@
 #include "utils/arena.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
+#include "workbook.h"
 
 namespace formulon {
 
@@ -1015,34 +1018,40 @@ void take_pieced(std::vector<T>& items, const PieceEdit<T>& plan) {
   items = std::move(rest);
 }
 
+// `floor` raised to the highest priority a modelled rule of `sheet` holds.
+std::int32_t cf_highest_priority(const Sheet& sheet, std::int32_t floor) noexcept {
+  for (const cf::ConditionalFormat& format : sheet.conditional_formats()) {
+    for (const cf::CFRule& rule : format.rules) {
+      floor = std::max(floor, rule.priority);
+    }
+  }
+  return floor;
+}
+
 // The priorities re-created rules take, from one past the book's highest and `floor`; read from the book on first
 // use.
 class CfPriorities {
  public:
   CfPriorities(const std::vector<Sheet>& sheets, std::int32_t floor) noexcept : sheets_(sheets), floor_(floor) {}
 
-  // The first of `count` consecutive priorities.
+  // The first of `count` consecutive priorities; `check_cf_piece_priorities` keeps them within int32.
   std::int32_t take(std::size_t count) {
     if (!next_.has_value()) {
       std::int32_t highest = floor_;
       for (const Sheet& sheet : sheets_) {
-        for (const cf::ConditionalFormat& format : sheet.conditional_formats()) {
-          for (const cf::CFRule& rule : format.rules) {
-            highest = std::max(highest, rule.priority);
-          }
-        }
+        highest = cf_highest_priority(sheet, highest);
       }
-      next_ = highest + 1;
+      next_ = std::int64_t{highest} + 1;
     }
-    const std::int32_t first = *next_;
-    *next_ += static_cast<std::int32_t>(count);
-    return first;
+    const std::int64_t first = *next_;
+    *next_ += static_cast<std::int64_t>(count);
+    return static_cast<std::int32_t>(first);
   }
 
  private:
   const std::vector<Sheet>& sheets_;
   std::int32_t floor_;
-  std::optional<std::int32_t> next_;
+  std::optional<std::int64_t> next_;
 };
 
 // The rule lists of item `source` after the edit: its own first, then those re-created from it. The first range
@@ -1181,6 +1190,38 @@ std::optional<std::vector<std::string>> cf_written_texts(const CfRuleOutcome& r,
 }
 
 }  // namespace
+
+Expected<void, Error> check_cf_piece_priorities(const Workbook& wb, std::size_t sheet_index,
+                                                const StructuralEdit& edit) {
+  if (edit.band.has_value()) {
+    return Expected<void, Error>::Ok();
+  }
+  const CfLineEdit e = cf_line_edit(edit);
+  const std::vector<cf::ConditionalFormat>& formats = wb.sheet(sheet_index).conditional_formats();
+  std::vector<std::optional<CfTakenFormat>> taken;
+  for (const cf::ConditionalFormat& format : formats) {
+    taken.push_back(cf_taken_format(format, e));
+  }
+  std::int64_t needed = 0;
+  for (const CfRuleOutcome& r : cf_outcomes(taken, e)) {
+    if (r.recreated) {
+      needed += static_cast<std::int64_t>(formats[r.source].rules.size());
+    }
+  }
+  if (needed == 0) {
+    return Expected<void, Error>::Ok();
+  }
+  std::int32_t highest = io::retained_cf_priority(wb, sheet_index);
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    highest = cf_highest_priority(wb.sheet(i), highest);
+  }
+  if (highest + needed > std::numeric_limits<std::int32_t>::max()) {
+    return make_error(FormulonErrorCode::kPreconditionFailed,
+                      "Cannot assign a conditional-format priority past the maximum",
+                      "max_existing_priority=" + std::to_string(highest));
+  }
+  return Expected<void, Error>::Ok();
+}
 
 CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_index, const StructuralEdit& edit,
                                std::int32_t retained_priority) {

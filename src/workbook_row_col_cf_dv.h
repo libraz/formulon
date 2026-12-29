@@ -7,14 +7,19 @@
 
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "sheet.h"
 #include "sheet_metadata.h"
+#include "utils/error.h"
+#include "utils/expected.h"
 
 namespace formulon {
+
+class Workbook;
 
 // The edited sheet's conditional formats or validations this path re-adjusts,
 // taken out of the sheet before the edit and put back after it.
@@ -33,6 +38,10 @@ using DvPieceEdit = PieceEdit<DataValidation>;
 // and past `retained_priority`, the highest a rule of the sheet holds outside the model.
 CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_index, const StructuralEdit& edit,
                                std::int32_t retained_priority);
+
+// Refuses `edit` when the rules `take_cf_piece_edit` would re-create need priorities past the int32 maximum.
+Expected<void, Error> check_cf_piece_priorities(const Workbook& wb, std::size_t sheet_index,
+                                                const StructuralEdit& edit);
 
 // Takes the validations of `sheet` that `edit` re-adjusts; a band edit takes none.
 DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit);
