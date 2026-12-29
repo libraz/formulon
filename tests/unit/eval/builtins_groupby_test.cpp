@@ -2044,6 +2044,16 @@ TEST(GroupBy, ErrorInTheSecondKeySortsWithinTheFirstKey) {
   }
 }
 
+TEST(GroupBy, ASubtotalAggregatesItsRowsInDataOrder) {
+  const Value v = EvalSrc("=GROUPBY({\"x\",\"a\";\"x\",\"b\";\"x\",\"a\"},{1;2;3},ARRAYTOTEXT,0,2)");
+  ASSERT_TRUE(v.is_array());
+  ASSERT_EQ(v.as_array_rows(), 4U);
+  EXPECT_EQ(Cell(v, 0, 2).as_text(), "1, 3");
+  EXPECT_EQ(Cell(v, 1, 2).as_text(), "2");
+  EXPECT_EQ(Cell(v, 2, 2).as_text(), "1, 2, 3");
+  EXPECT_EQ(Cell(v, 3, 2).as_text(), "1, 2, 3");
+}
+
 // A sort by the aggregate ranks a group with an error key by its value, within its outer key.
 TEST(GroupBy, ValueSortRanksAnErrorKeyByItsValue) {
   constexpr const char* kKeys = "{\"x\",\"a\";\"x\",#N/A;\"y\",\"b\";\"y\",\"c\"}";

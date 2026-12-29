@@ -121,6 +121,8 @@ OuterGrouping build_prefix_grouping(const ArrayValue& keys, const std::vector<st
   out.outer_of_group.resize(group_repr.size(), 0U);
   const std::uint32_t key_cols = keys.cols;
   std::unordered_map<std::string, std::size_t> outer_index;
+  constexpr std::size_t kNoOuter = static_cast<std::size_t>(-1);
+  std::vector<std::size_t> outer_of_row(keys.rows, kNoOuter);
   std::string key;
   for (std::size_t g = 0; g < group_repr.size(); ++g) {
     key.clear();
@@ -135,7 +137,14 @@ OuterGrouping build_prefix_grouping(const ArrayValue& keys, const std::vector<st
       out.rows_of_outer.emplace_back();
     }
     out.outer_of_group[g] = outer;
-    out.rows_of_outer[outer].insert(out.rows_of_outer[outer].end(), group_rows[g].begin(), group_rows[g].end());
+    for (const std::uint32_t row : group_rows[g]) {
+      outer_of_row[row] = outer;
+    }
+  }
+  for (std::uint32_t row = 0; row < keys.rows; ++row) {
+    if (outer_of_row[row] != kNoOuter) {
+      out.rows_of_outer[outer_of_row[row]].push_back(row);
+    }
   }
   return out;
 }

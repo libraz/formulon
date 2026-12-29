@@ -68,8 +68,8 @@ std::string_view grand_total_label(const EvalContext& ctx);
 struct OuterGrouping {
   /// Prefix-group ordinal of each flat group, indexed by flat-group index.
   std::vector<std::size_t> outer_of_group;
-  /// Every data row belonging to each prefix group, for the subtotal
-  /// aggregation.
+  /// Every data row belonging to each prefix group in data order, for the
+  /// subtotal aggregation.
   std::vector<std::vector<std::uint32_t>> rows_of_outer;
   /// A representative source row per prefix group, for reading its key cells.
   std::vector<std::uint32_t> repr_of_outer;
