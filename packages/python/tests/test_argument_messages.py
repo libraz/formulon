@@ -27,6 +27,7 @@ from formulon import (
     CfColorScaleInput,
     CfColorScaleRuleInput,
     CfDataBarRuleInput,
+    CfExpressionRuleInput,
     CfIconSetRuleInput,
     CfValueObject,
     CfValueObjectType,
@@ -341,6 +342,35 @@ class ArgumentMessageTests(_MessageCase):
                     message = _raised(expected_class, call)
                     self.assertEqual(message, expected)
                     self.assert_public_words(message)
+
+    def test_a_comparison_operator_is_named_by_its_keyword(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            ws.add_cf_rule(CfExpressionRuleInput(ranges="A1:A5", formula1="A1>1"))
+            ws.add_validation(
+                DataValidationInput(ranges="A1:A3", type=ValidationType.WHOLE, formula1="1", formula2="5")
+            )
+            cases = (
+                (
+                    lambda: ws.update_cf_rule(0, operator=ComparisonOperator.GREATER_THAN),
+                    "Sheet.update_cf_rule operator is not used by the rule type",
+                    "field=operator",
+                ),
+                (
+                    lambda: ws.update_validation(0, operator=99),  # type: ignore[arg-type]
+                    "Sheet.update_validation operator 99 is out of range",
+                    "operator=99 min=0 max=7",
+                ),
+            )
+            for call, expected, context in cases:
+                with self.subTest(expected=expected):
+                    with self.assertRaises(InvalidArgumentError) as caught:
+                        call()
+                    self.assertEqual(caught.exception.message, expected)
+                    self.assertEqual(caught.exception.context, context)
+            with self.assertRaises(TypeError) as caught_type:
+                ws.update_validation(0, operator=1.5)  # type: ignore[arg-type]
+            self.assertEqual(str(caught_type.exception), "Sheet.update_validation operator must be an integer")
 
     def test_range_that_is_neither_rect_nor_a1_string(self) -> None:
         with Workbook.create_default() as wb:

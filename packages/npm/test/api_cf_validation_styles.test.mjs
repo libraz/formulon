@@ -170,6 +170,18 @@ describe('a data-validation rule has an id', () => {
 });
 
 describe('updateValidation changes the named keys and keeps the rest', () => {
+  it('an operator outside its domain is refused by its public name', () => {
+    withSheet((ws) => {
+      ws.addValidation(whole('A1:A3'));
+      assert.throws(() => ws.updateValidation(0, { operator: 99 }), {
+        name: 'FormulonError',
+        code: StatusCode.InvalidArgument,
+        message: 'Sheet.updateValidation patch.operator 99 is out of range',
+        context: 'patch.operator=99 min=0 max=7',
+      });
+    });
+  });
+
   it('a patch with one key leaves every other key as it was', () => {
     withSheet((ws) => {
       const id = ws.addValidation(whole('A1:A3', { errorMessage: 'old', promptTitle: 'P', allowBlank: false }));
@@ -392,11 +404,24 @@ describe('updateCfRule changes the named keys of one rule', () => {
     });
   });
 
-  it('a key the rule type has no use for and an unknown key are TypeErrors', () => {
+  it('a key the rule type has no use for is InvalidArgument and an unknown key a TypeError', () => {
     withSheet((ws) => {
       ws.addCfRule(expression);
-      expectTypeError(() => ws.updateCfRule(0, { operator: f.ComparisonOperator.GreaterThan }));
+      const before = ws.listCfRules()[0];
+      assert.throws(() => ws.updateCfRule(0, { rank: 3 }), {
+        name: 'FormulonError',
+        code: StatusCode.InvalidArgument,
+        message: 'Sheet.updateCfRule patch.rank is not used by the rule type',
+        context: 'field=patch.rank',
+      });
+      assert.throws(() => ws.updateCfRule(0, { operator: f.ComparisonOperator.GreaterThan }), {
+        name: 'FormulonError',
+        code: StatusCode.InvalidArgument,
+        message: 'Sheet.updateCfRule patch.operator is not used by the rule type',
+        context: 'field=patch.operator',
+      });
       expectTypeError(() => ws.updateCfRule(0, { bogus: 1 }));
+      assert.deepEqual(ws.listCfRules()[0], before);
     });
   });
 

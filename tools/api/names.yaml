@@ -20895,6 +20895,13 @@ entries:
     c: icon_set_icons
     path: { js: iconSet.icons, py: icon_set.icons }
     surfaces: [c, wasm, native, py]
+  field.cf_rule_patch_op:
+    kind: field
+    record: record.cf_rule_patch
+    c: op
+    js: operator
+    py: operator
+    surfaces: [c, wasm, native, py]
   field.cf_data_bar_min:
     kind: field
     record: record.cf_data_bar

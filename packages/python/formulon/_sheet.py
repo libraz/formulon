@@ -4010,7 +4010,7 @@ class Sheet(_NoCopy):
             for key in ("type", "op", "error_style"):
                 if key in given:
                     values[key + "_op"] = _PATCH_SET
-                    values[key] = _sint(given[key], key)
+                    values[key] = _sint(given[key], _PUBLIC_OPERATOR.get(key, key))
             for key in _VALIDATION_FLAGS:
                 if key in given:
                     values[key + "_op"] = _PATCH_SET
@@ -7680,7 +7680,7 @@ class Sheet(_NoCopy):
             for key in ("op", "rank", "time_period"):
                 if key in given:
                     values[key + "_op"] = _PATCH_SET
-                    values[key] = _sint(given[key], key)
+                    values[key] = _sint(given[key], _PUBLIC_OPERATOR.get(key, key))
             if "std_dev" in given:
                 values["std_dev_op"] = _PATCH_SET
                 values["std_dev"] = _finite(given["std_dev"], "std_dev")

@@ -4885,6 +4885,7 @@ const C_FIELD_NAMES = Object.freeze({
   icon_set_show_value: { js: 'iconSet.showValue', py: 'icon_set.show_value' },
   icon_set_thresholds: { js: 'iconSet.thresholds', py: 'icon_set.thresholds' },
   items: { js: 'sparklines', py: 'sparklines' },
+  op: { js: 'operator', py: 'operator' },
   top_val: { js: 'topValue', py: 'top_value' },
 });
 // </c-field-names>
@@ -8780,8 +8781,8 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       return raw.addCfRule(sheet, input);
     }
 
-    // A key the rule's kind does not use, `format` included (a patch sets `dxfIndex`), is refused before anything
-    // is applied.
+    // Before anything is applied, the engine refuses a key the rule's kind does not use and the patch check a key
+    // the patch lacks, `format` included (a patch sets `dxfIndex`).
     updateCfRule(cfRule, patch) {
       const where = 'Sheet.updateCfRule';
       const raw = rawOf(this.#workbook);
@@ -8797,9 +8798,6 @@ function makeFacade(Raw, registry, runtime, logSettings) {
         const specified = {};
         for (const [key, value] of Object.entries(patch)) {
           if (value === undefined || (value === null && !used.includes(key))) continue;
-          if (!READ_ONLY_KEYS[where].includes(key) && !used.includes(key)) {
-            throw new TypeError(`${argLabel(where, 1)} has no field ${key}`);
-          }
           if (sameValue(value, current[key])) continue;
           specified[key] = value;
         }

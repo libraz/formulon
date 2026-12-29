@@ -258,6 +258,7 @@ C_FIELD_NAMES = {
     "icon_set_show_value": "icon_set.show_value",
     "icon_set_thresholds": "icon_set.thresholds",
     "items": "sparklines",
+    "op": "operator",
     "top_val": "top_value",
 }
 REF_ARGS = {
