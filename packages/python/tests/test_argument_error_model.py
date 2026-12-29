@@ -141,6 +141,14 @@ class ErrorContextTests(unittest.TestCase):
         self.assertEqual(caught.exception.message, "Sheet.update_page_margins left_in must be finite and not negative")
         self.assertEqual(caught.exception.context, "left_in=NaN")
 
+    def test_a_non_finite_font_size_patch_is_refused_by_the_engine(self) -> None:
+        with Workbook.create_default() as wb:
+            for value, spelled in ((float("nan"), "NaN"), (float("inf"), "Infinity")):
+                with self.subTest(value=value), self.assertRaises(InvalidArgumentError) as caught:
+                    wb.sheet(0).update_cell_format("A1", font={"size_pt": value})
+                self.assertEqual(caught.exception.message, "Sheet.update_cell_format font.size_pt must be finite")
+                self.assertEqual(caught.exception.context, f"font.size_pt={spelled}")
+
     def test_a_nan_value_is_an_invalid_argument(self) -> None:
         value = formulon.Value(kind=formulon.ValueKind.NUMBER, number=float("nan"))
         with Workbook.create_default() as wb:

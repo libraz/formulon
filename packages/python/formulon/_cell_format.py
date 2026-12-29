@@ -134,7 +134,7 @@ def _format_value(spec: Tuple[str, bool, Any], value: Any, label: str) -> Any:
     if kind == "side":
         return _format_group("side", value, label)
     if kind == "size":
-        return _require_number(value, label)
+        return _require_number(value, label, finite=False)
     if kind == "enum":
         number = _format_count(value, label)
         if number > max(arg):
