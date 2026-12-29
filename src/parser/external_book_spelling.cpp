@@ -302,6 +302,19 @@ std::string percent_encode_target(std::string_view s) {
   return out;
 }
 
+namespace {
+
+// Counts the open brackets past `c`.
+void TrackBracket(char c, int& depth) {
+  if (c == '[') {
+    ++depth;
+  } else if (c == ']' && depth > 0) {
+    --depth;
+  }
+}
+
+}  // namespace
+
 std::string spell_external_books(std::string_view stored, const ExternalBookResolver& resolver) {
   if (stored.find('[') == std::string_view::npos) {
     return std::string(stored);
@@ -314,10 +327,6 @@ std::string spell_external_books(std::string_view stored, const ExternalBookReso
   std::size_t i = 0;
   while (i < stored.size()) {
     const char c = stored[i];
-    if (c == '"') {
-      i = CopyQuotedRun(stored, i, '"', out);
-      continue;
-    }
     if (c == '\'' && depth == 0) {
       Qualifier q;
       const std::size_t next = ParseQuotedQualifier(stored, i, &content, &q);
@@ -327,8 +336,9 @@ std::string spell_external_books(std::string_view stored, const ExternalBookReso
         i = next;
         continue;
       }
-      // Copy the quoted name whole so brackets inside it are not scanned.
-      i = CopyQuotedRun(stored, i, '\'', out);
+    }
+    // Copy a quoted name whole so brackets inside it are not scanned.
+    if (copy_quoted_or_escaped(stored, depth > 0, i, out)) {
       continue;
     }
     if (c == '[') {
@@ -343,10 +353,8 @@ std::string spell_external_books(std::string_view stored, const ExternalBookReso
           continue;
         }
       }
-      ++depth;
-    } else if (c == ']' && depth > 0) {
-      --depth;
     }
+    TrackBracket(c, depth);
     out.push_back(c);
     ++i;
   }
@@ -362,20 +370,21 @@ std::string spell_self_book_names(std::string_view text, std::string_view file_n
   append_sheet_name_quoted_if(file_name, self_book_name_needs_quoting(file_name), book);
   std::string out;
   out.reserve(text.size() + book.size());
+  int depth = 0;
   std::size_t i = 0;
   while (i < text.size()) {
-    const char c = text[i];
-    if (c == '"' || c == '\'') {
-      i = CopyQuotedRun(text, i, c, out);
+    if (copy_quoted_or_escaped(text, depth > 0, i, out)) {
       continue;
     }
-    if (text.compare(i, kQualifierLen, detail::kSelfBookQualifier) == 0 && (i == 0 || !ContinuesOperand(text[i - 1])) &&
-        NameStartsAt(text, i + kQualifierLen)) {
+    const char c = text[i];
+    if (depth == 0 && text.compare(i, kQualifierLen, detail::kSelfBookQualifier) == 0 &&
+        (i == 0 || !ContinuesOperand(text[i - 1])) && NameStartsAt(text, i + kQualifierLen)) {
       out.append(book);
       out.push_back('!');
       i += kQualifierLen;
       continue;
     }
+    TrackBracket(c, depth);
     out.push_back(c);
     ++i;
   }
@@ -452,14 +461,11 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
   std::string content;
   // Where the operand after the last sheet qualifier of another book starts in `out`.
   std::size_t external_left = std::string::npos;
+  int depth = 0;
   std::size_t i = 0;
   while (i < text.size()) {
     const char c = text[i];
-    if (c == '"') {
-      i = CopyQuotedRun(text, i, c, out);
-      continue;
-    }
-    if (c == '\'') {
+    if (depth == 0 && c == '\'') {
       const std::size_t close = quoted_run_close(text, i, '\'');
       if (close != std::string_view::npos && close + 1U < text.size() && text[close + 1U] == '!') {
         content.clear();
@@ -491,10 +497,11 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
           continue;
         }
       }
-      i = CopyQuotedRun(text, i, c, out);
+    }
+    if (copy_quoted_or_escaped(text, depth > 0, i, out)) {
       continue;
     }
-    if (c == '[' && (i == 0 || !ContinuesOperand(text[i - 1]))) {
+    if (depth == 0 && c == '[' && (i == 0 || !ContinuesOperand(text[i - 1]))) {
       const std::size_t close = text.find(']', i + 1U);
       if (close != std::string_view::npos && text.find('[', i + 1U) > close) {
         std::size_t j = ident_run_end(text, close + 1U);
@@ -513,7 +520,7 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
       }
     }
     // A bare book-scope `Book!Name`.
-    if (formula_prefix_is_ident_byte(c) && (i == 0 || !ContinuesOperand(text[i - 1]))) {
+    if (depth == 0 && formula_prefix_is_ident_byte(c) && (i == 0 || !ContinuesOperand(text[i - 1]))) {
       const std::size_t j = ident_run_end(text, i);
       if (j < text.size() && text[j] == '!' && NameStartsAt(text, j + 1U) &&
           AppendDisplayedBook({}, text.substr(i, j - i), {}, rule, out)) {
@@ -521,6 +528,7 @@ std::string display_external_books(std::string_view text, const BookQualifierRul
         continue;
       }
     }
+    TrackBracket(c, depth);
     out.push_back(c);
     ++i;
   }
@@ -538,10 +546,6 @@ std::string bind_self_book_names(std::string_view text, std::string_view file_na
   std::size_t i = 0;
   while (i < text.size()) {
     const char c = text[i];
-    if (c == '"') {
-      i = CopyQuotedRun(text, i, '"', out);
-      continue;
-    }
     if (c == '\'' && depth == 0) {
       const std::size_t j = quoted_run_end(text, i, '\'');
       const bool closed = j - i >= 2 && text[j - 1] == '\'';
@@ -564,6 +568,9 @@ std::string bind_self_book_names(std::string_view text, std::string_view file_na
       }
       out.append(text.substr(i, j - i));
       i = j;
+      continue;
+    }
+    if (copy_quoted_or_escaped(text, depth > 0, i, out)) {
       continue;
     }
     if (depth == 0 && c == '[' && (i == 0 || !ContinuesOperand(text[i - 1]))) {
@@ -593,11 +600,7 @@ std::string bind_self_book_names(std::string_view text, std::string_view file_na
       i = end;
       continue;
     }
-    if (c == '[') {
-      ++depth;
-    } else if (c == ']' && depth > 0) {
-      --depth;
-    }
+    TrackBracket(c, depth);
     out.push_back(c);
     ++i;
   }

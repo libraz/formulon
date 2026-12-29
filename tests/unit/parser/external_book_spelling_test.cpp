@@ -346,6 +346,13 @@ TEST(SelfBook, BindingLeavesTheRestByteIdentical) {
   EXPECT_EQ(bind_self_book_names("M5.xlsx!LN", ""), "M5.xlsx!LN");
 }
 
+TEST(ExternalBookSpellingRewrite, AQuotationMarkInAColumnNameOpensNoString) {
+  EXPECT_EQ(Spell("SUM(T[5\"])+[2]Data!A1"), "SUM(T[5\"])+[ExtSource.xlsx]Data!A1");
+  EXPECT_EQ(Spell("SUM(T['[a])+[2]Data!A1"), "SUM(T['[a])+[ExtSource.xlsx]Data!A1");
+  EXPECT_EQ(bind_self_book_names("SUM(T[5\"])+M5.xlsx!LN", "M5.xlsx"), "SUM(T[5\"])+[0]!LN");
+  EXPECT_EQ(spell_self_book_names("SUM(T[5\"],T['#a])+[0]!LN", "M5.xlsx"), "SUM(T[5\"],T['#a])+M5.xlsx!LN");
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

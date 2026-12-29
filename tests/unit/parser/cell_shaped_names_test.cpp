@@ -341,6 +341,14 @@ TEST(CellShapedNames, R1C1PrintsBareNames) {
   EXPECT_EQ(format_formula_r1c1(*lambda, 20, 4), "LAMBDA(B1,B1+R1C1)(4)");
 }
 
+// A quoted sheet name keeps text that spells a prefix, and a `"` in a column name opens no string.
+TEST(CellShapedNames, StripReadsQuotedNamesAndBracketsWhole) {
+  EXPECT_EQ(strip_storage_prefixes("='_xlpm.data'!A1+_xlpm.x"), "='_xlpm.data'!A1+x");
+  EXPECT_EQ(strip_storage_prefixes("=T[5\"]&_xlfn.IFNA(A1,\"\")"), "=T[5\"]&IFNA(A1,\"\")");
+  EXPECT_EQ(strip_storage_prefixes("=T['\"a]&_xlfn.IFNA(A1,1)"), "=T['\"a]&IFNA(A1,1)");
+  EXPECT_EQ(spell_names_for_display("=SUM(T[5\"],_xlpm.x)"), "=SUM(T[5\"],x)");
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

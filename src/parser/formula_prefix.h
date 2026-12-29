@@ -64,6 +64,22 @@ inline std::size_t CopyQuotedRun(std::string_view s, std::size_t pos, char quote
   return end;
 }
 
+/// Copies the string or quoted name opened at `s[pos]` or, between brackets, a `'` escape pair, where `"` is a name
+/// character; false when `s[pos]` starts neither.
+inline bool copy_quoted_or_escaped(std::string_view s, bool in_brackets, std::size_t& pos, std::string& out) {
+  const char c = s[pos];
+  if (in_brackets ? c != '\'' : c != '"' && c != '\'') {
+    return false;
+  }
+  if (in_brackets) {
+    out.append(s.substr(pos, 2U));
+    pos += 2U;
+  } else {
+    pos = CopyQuotedRun(s, pos, c, out);
+  }
+  return true;
+}
+
 /// Appends `inner`, the text between a quoted run's delimiters, with each
 /// doubled `quote` collapsed to one.
 inline void append_unquoted(std::string_view inner, char quote, std::string& out) {

@@ -183,16 +183,10 @@ class OperatorRespeller {
 // Copies one structured-reference escape, quoted run or bracket, tracking
 // `bracket_depth`; false when `formula[i]` starts none of them.
 bool CopyOpaqueRun(std::string_view formula, std::size_t& i, std::size_t& bracket_depth, std::string& out) {
+  if (copy_quoted_or_escaped(formula, bracket_depth > 0U, i, out)) {
+    return true;
+  }
   const char c = formula[i];
-  if (c == '\'' && bracket_depth > 0U) {
-    out.append(formula.substr(i, 2));
-    i += 2;
-    return true;
-  }
-  if (c == '"' || c == '\'') {
-    i = CopyQuotedRun(formula, i, c, out);
-    return true;
-  }
   if (c == '[') {
     ++bracket_depth;
   } else if (c == ']' && bracket_depth > 0U) {
@@ -319,14 +313,12 @@ std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::
   const bool keep_params = spells_bound_name_bare(formula, builtin_call);
   std::string out;
   out.reserve(formula.size());
+  std::size_t bracket_depth = 0;
   for (std::size_t i = 0; i < formula.size();) {
-    const char c = formula[i];
-    if (c == '"') {
-      const std::size_t end = quoted_run_end(formula, i, '"');
-      out.append(formula.substr(i, end - i));
-      i = end;
+    if (CopyOpaqueRun(formula, i, bracket_depth, out)) {
       continue;
     }
+    const char c = formula[i];
     if (c == '_') {
       const bool at_boundary = out.empty() || !formula_prefix_is_ident_byte(out.back());
       if (at_boundary && strings::case_insensitive_starts_with(formula.substr(i), kOptionalParamPrefix)) {
