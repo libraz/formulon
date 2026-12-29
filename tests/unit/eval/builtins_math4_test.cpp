@@ -40,7 +40,7 @@ constexpr double kPi = 3.14159265358979323846;
 // ---------------------------------------------------------------------------
 
 TEST(BuiltinsBaseDecimalRadix, BaseMinLengthOutOfRangeIsNum) {
-  for (const char* src : {"=BASE(7, 2, 256)", "=BASE(7, 2, -1)"}) {
+  for (const char* src : {"=BASE(7, 2, 256)", "=BASE(7, 2, -1)", "=BASE(5,2,-0.5)"}) {
     const Value v = EvalSource(src);
     ASSERT_TRUE(v.is_error()) << src;
     EXPECT_EQ(v.as_error(), ErrorCode::Num) << src;

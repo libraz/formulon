@@ -563,7 +563,7 @@ Value Base(const Value* args, std::uint32_t arity, Arena& arena) {
   if (arity >= 3) {
     ASSIGN_OR_RETURN_WITH(auto len_v, coerce_to_number(args[2]), Value::error);
     const double lf = std::trunc(len_v);
-    if (lf < 0.0 || lf > kMaxBaseMinLength) {
+    if (len_v < 0.0 || lf > kMaxBaseMinLength) {
       return Value::error(ErrorCode::Num);
     }
     min_len = static_cast<int>(lf);
