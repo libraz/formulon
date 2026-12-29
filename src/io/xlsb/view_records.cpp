@@ -322,15 +322,24 @@ Expected<void, Error> emit_extra_ws_views(std::vector<std::uint8_t>& dst, const 
   return Expected<void, Error>::Ok();
 }
 
+namespace {
+
+// A view mode the record cannot name, and a header colour index past icvHdr's byte.
+std::size_t UnwrittenViewFields(const SheetView& view) {
+  return (names_view_mode(view) ? 0U : 1U) + (view.color_id > 0xFFU ? 1U : 0U);
+}
+
+}  // namespace
+
 std::size_t unwritten_sheet_view_count(const SheetView& view) {
-  std::size_t renamed_modes = names_view_mode(view) ? 0U : 1U;
+  std::size_t changed = UnwrittenViewFields(view);
   const std::size_t left_out = for_each_written_extra_view(
       view.extra_views_xml,
       [](void* self, const SheetView& extra, std::uint32_t) {
-        *static_cast<std::size_t*>(self) += names_view_mode(extra) ? 0U : 1U;
+        *static_cast<std::size_t*>(self) += UnwrittenViewFields(extra);
       },
-      &renamed_modes);
-  return renamed_modes + left_out;
+      &changed);
+  return changed + left_out;
 }
 
 bool append_extra_view(SheetView& main, std::uint32_t& main_workbook_view, const SheetView& extra,

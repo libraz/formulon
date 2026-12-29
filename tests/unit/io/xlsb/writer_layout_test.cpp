@@ -598,6 +598,49 @@ TEST(XlsbWriter, PreservesRawStylesPartFromExistingXlsb) {
   EXPECT_EQ(styles_or.value(), raw_bytes);
 }
 
+/// The deferred count of an .xlsb save of `wb`.
+std::uint32_t DeferredCount(const Workbook& wb) {
+  auto written = write_xlsb_with_result(wb);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  return written ? written.value().diagnostics.deferred_feature_count : 0U;
+}
+
+// A value the records hold only clamped is counted as deferred; the clamped value is still written.
+TEST(XlsbWriter, ClampedLayoutViewAndFontValuesAreCountedAsDeferred) {
+  ASSERT_EQ(DeferredCount(Workbook::create()), 0U);
+  {
+    Workbook wb = Workbook::create();
+    RowLayout row;
+    row.row = 3;
+    row.outline_level = 8;
+    wb.sheet(0).mutable_layout().row_overrides.push_back(row);
+    ColumnLayout col;
+    col.first = 1;
+    col.last = 1;
+    col.width = 300.0;
+    col.has_width = true;
+    col.custom_width = true;
+    wb.sheet(0).mutable_layout().columns.push_back(col);
+    EXPECT_EQ(DeferredCount(wb), 2U);
+  }
+  {
+    Workbook wb = Workbook::create();
+    // A sheet outline summary past 7 is written as 7 by the .xlsx save too, so it is not counted.
+    wb.sheet(0).mutable_format_defaults().outline_level_col = 9;
+    EXPECT_EQ(DeferredCount(wb), 0U);
+  }
+  {
+    Workbook wb = Workbook::create();
+    wb.sheet(0).mutable_view().color_id = 300;
+    EXPECT_EQ(DeferredCount(wb), 1U);
+  }
+  {
+    Workbook wb = Workbook::create();
+    wb.mutable_styles().fonts.front().size = 500.0;
+    EXPECT_EQ(DeferredCount(wb), 1U);
+  }
+}
+
 // A zero default height hides rows only as a custom height, the rule the xlsx reader applies.
 TEST(XlsbWriter, AZeroDefaultHeightHidesRowsOnlyAsACustomHeight) {
   for (const bool custom : {false, true}) {

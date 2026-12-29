@@ -55,12 +55,23 @@ constexpr std::uint16_t kBrtEndFmts = 616;
 constexpr std::uint16_t kBrtBeginStyles = 619;
 constexpr std::uint16_t kBrtEndStyles = 620;
 
+// @limit: excel
+constexpr double kMinFontTwips = 20.0;
+// @limit: excel
+constexpr double kMaxFontTwips = 8191.0;
+
 std::uint16_t FontHeightTwips(double points) {
   const double twips = std::round(points * kTwipsPerPoint);
   if (!std::isfinite(twips)) {
     return 220U;
   }
-  return static_cast<std::uint16_t>(std::clamp(twips, 20.0, 8191.0));
+  return static_cast<std::uint16_t>(std::clamp(twips, kMinFontTwips, kMaxFontTwips));
+}
+
+/// True when `FontHeightTwips` writes `points` as it is, not a stand-in or a clamped size.
+bool FontHeightIsWritten(double points) {
+  const double twips = std::round(points * kTwipsPerPoint);
+  return std::isfinite(twips) && twips >= kMinFontTwips && twips <= kMaxFontTwips;
 }
 
 void EmitColor(std::vector<std::uint8_t>& payload, std::uint32_t argb, const ColorSpec& spec) {
@@ -599,6 +610,9 @@ bool BorderHasUnwrittenFields(const BorderRecord& border) {
 /// children, a built-in style id or level past its byte, and the unmodelled attributes of the table styles.
 std::size_t UnwrittenStyleFields(const StylesTable& table) {
   std::size_t count = 0;
+  for (const FontRecord& font : table.fonts) {
+    count += FontHeightIsWritten(font.size) ? 0U : 1U;
+  }
   for (const BorderRecord& border : table.borders) {
     count += BorderHasUnwrittenFields(border) ? 1U : 0U;
   }
@@ -606,6 +620,7 @@ std::size_t UnwrittenStyleFields(const StylesTable& table) {
     count += dxf.has_border && BorderHasUnwrittenFields(dxf.border) ? 1U : 0U;
     count += !dxf.alignment_xml.empty() || !dxf.protection_xml.empty() ? 1U : 0U;
     count += dxf.has_font && (dxf.font.has_family || dxf.font.has_charset || dxf.font.scheme != 0U) ? 1U : 0U;
+    count += dxf.has_font && dxf.font.has_size && !FontHeightIsWritten(dxf.font.size) ? 1U : 0U;
   }
   for (const std::vector<CellXf>* xfs : {&table.cell_xfs, &table.cell_style_xfs}) {
     for (const CellXf& xf : *xfs) {

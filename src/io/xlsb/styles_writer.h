@@ -57,7 +57,7 @@ Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& t
 /// place for (a border's `<start>` / `<end>` / `<vertical>` / `<horizontal>`, a
 /// dxf font's family, charset or scheme, an xf's relative indent or trailing
 /// children, a built-in style id or level past a byte, unmodelled table-style
-/// attributes).
+/// attributes, a font size outside 1 to 409.55 points).
 std::size_t unwritten_styles(const StylesTable& table);
 
 /// Appends `font` as one BrtFont record.

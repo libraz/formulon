@@ -135,6 +135,7 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     ReportDeferred(&count, "custom_sheet_views", custom_views.orphan_sheet_views[i], i);
     ReportDeferred(&count, "format_defaults", unwritable_format_default_count(sheet.format_defaults()), i);
     ReportDeferred(&count, "sheet_view", unwritten_sheet_view_count(sheet.view()), i);
+    ReportDeferred(&count, "row_column_layout", unwritten_layout_count(sheet.layout()), i);
     ReportDeferred(&count, "sheet_protection", unwritten_sheet_protection(sheet.protection()), i);
     ReportDeferred(&count, "protected_ranges", unwritten_range_passwords(read_protected_ranges(sheet.raw_extensions())),
                    i);

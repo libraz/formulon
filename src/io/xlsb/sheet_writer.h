@@ -60,6 +60,10 @@ namespace xlsb {
 /// relationships; fresh ids avoid every retained id.
 std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet);
 
+/// The row and column overrides `emit_sheet` writes clamped, which the save reports as deferred
+/// `row_column_layout`: an outline level past 7, a row height past 65535 twips, a column width past 65535/256.
+std::size_t unwritten_layout_count(const SheetLayout& layout);
+
 /// The retained `<worksheet>` children `emit_sheet` has no record for, which
 /// the save reports as deferred `worksheet_children` (`dataConsolidate`,
 /// `webPublishItems`, `oleObjects`, ...). Children it converts are not

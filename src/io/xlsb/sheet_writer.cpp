@@ -72,6 +72,13 @@ namespace io {
 namespace xlsb {
 namespace {
 
+// BrtRowHdr miyRw is a u16 of twips.
+// @limit: format
+constexpr double kMaxRowHeightTwips = 65535.0;
+// BrtColInfo coldx in 1/256 characters, held to Excel's 255.99-character column.
+// @limit: excel
+constexpr double kMaxColumnWidth256 = 65535.0;
+
 /// True when the stored cell at `(row, col)` writes no record: the .xlsx
 /// writer's `CellIsEmitted` rule under the same style plan and merges, so an
 /// explicit default is a `BrtCellBlank` only where it overrides a row or
@@ -148,8 +155,8 @@ void EmitRowHeader(std::vector<std::uint8_t>& dst, std::uint32_t row, const RowL
   const bool hidden = layout != nullptr ? layout->hidden : default_hidden;
   // A hidden row without its own height also states the sheet default, as Excel writes it.
   const double twips = has_height ? std::round(layout->height * 20.0) : default_twips;
-  emit_u16(p, static_cast<std::uint16_t>(std::clamp(twips, 0.0, 65535.0)));  // miyRw
-  emit_u8(p, 0);                                                             // flags1
+  emit_u16(p, static_cast<std::uint16_t>(std::clamp(twips, 0.0, kMaxRowHeightTwips)));  // miyRw
+  emit_u8(p, 0);                                                                        // flags1
   std::uint8_t flags2 = layout == nullptr ? 0U : std::min(layout->outline_level, kMaxOutlineLevel);
   // Every header states visibility, so a row without an override carries the sheet default.
   if (hidden) {
@@ -196,7 +203,7 @@ void EmitColumnInfos(std::vector<std::uint8_t>& dst, const Sheet& sheet, const C
     // A zero coldx is a zero-width column, so one with no width of its own takes the sheet default.
     const bool has_width = HasExplicitColumnWidth(column);
     const double width256 = std::floor(std::max(0.0, has_width ? column.width : unsized_width) * 256.0);
-    emit_u32(p, static_cast<std::uint32_t>(std::clamp(width256, 0.0, 65535.0)));
+    emit_u32(p, static_cast<std::uint32_t>(std::clamp(width256, 0.0, kMaxColumnWidth256)));
     // BrtColInfo has no style-presence bit; ixfe is mandatory. OOXML spans
     // without a style therefore canonicalize to style 0 on an XLSB reload.
     std::uint32_t ixfe = column.has_style ? saved_cell_xf(style_plan, column.style_xf) : 0U;
@@ -386,6 +393,19 @@ bool HoldsActiveXControl(std::string_view xml, const std::vector<UnknownRelation
 }
 
 }  // namespace
+
+std::size_t unwritten_layout_count(const SheetLayout& layout) {
+  std::size_t count = 0;
+  for (const RowLayout& row : layout.row_overrides) {
+    count += row.outline_level > kMaxOutlineLevel ? 1U : 0U;
+    count += std::round(row.height * 20.0) > kMaxRowHeightTwips ? 1U : 0U;
+  }
+  for (const ColumnLayout& column : layout.columns) {
+    count += column.outline_level > kMaxOutlineLevel ? 1U : 0U;
+    count += HasExplicitColumnWidth(column) && std::floor(column.width * 256.0) > kMaxColumnWidth256 ? 1U : 0U;
+  }
+  return count;
+}
 
 std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children,
                                          const std::vector<UnknownRelationship>& relationships) {
