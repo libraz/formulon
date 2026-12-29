@@ -1356,8 +1356,9 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
       pass_error(v);
       continue;
     }
+    const bool one_cell = arg_node.kind() == parser::NodeKind::Ref || is_external_cell(arg_node);
     // A cell reference in the array slot holds its error until the last value has coerced.
-    if (v.is_error() && defers_cell_errors && arg_node.kind() == parser::NodeKind::Ref) {
+    if (v.is_error() && defers_cell_errors && one_cell) {
       values.push_back(v);
       continue;
     }
@@ -1424,7 +1425,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     // a blank mixed with a numeric literal or reference cannot become zero
     // inside the callee. Range-shaped blanks are handled above and remain
     // zero, preserving the range form's semantics.
-    if (arg_node.kind() == parser::NodeKind::Ref && v.is_blank()) {
+    if (one_cell && v.is_blank()) {
       if (def->blank_scalar_policy == FunctionDef::BlankScalarPolicy::RejectAllScalarsBlank) {
         saw_blank_scalar_ref = true;
         continue;
@@ -1439,7 +1440,7 @@ Value dispatch_call_impl(const parser::AstNode& node, Arena& arena, const Functi
     // skipped for `range_filter_numeric_only`, coerced for the A-family,
     // etc. Direct scalar literals (numbers, bool literals, text literals)
     // still use strict coercion in the impl.
-    if (def->accepts_ranges && arg_node.kind() == parser::NodeKind::Ref) {
+    if (def->accepts_ranges && one_cell) {
       Value range_err = Value::blank();
       if (!append_range_sourced_value(*def, v, &values, &range_err)) {
         return range_err;

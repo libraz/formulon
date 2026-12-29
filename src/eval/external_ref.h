@@ -115,6 +115,10 @@ bool is_grouped_ref3d(const parser::AstNode& node) noexcept;
 /// `#NAME?` for a grouped one.
 ErrorCode three_d_reference_error(const parser::AstNode& node) noexcept;
 
+/// True for one cell of another workbook (`[Book]Sheet!A1`), a range of that
+/// cell to an aggregator as a local `A1` is.
+bool is_external_cell(const parser::AstNode& node) noexcept;
+
 /// Evaluates `arm`, the argument `IF` or `CHOOSE` selected. A 3-D reference
 /// there is `#VALUE!` rather than the `#REF!` it reads as on its own, as in
 /// Excel's dynamic-array entry of `=IF(TRUE,Sa:Sb!A1)`.

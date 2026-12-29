@@ -295,6 +295,12 @@ bool is_three_d_reference(const parser::AstNode& node) noexcept {
          (node.kind() == parser::NodeKind::ExternalRef && !node.as_external_ref_sheet_end().empty());
 }
 
+bool is_external_cell(const parser::AstNode& node) noexcept {
+  return node.kind() == parser::NodeKind::ExternalRef && !node.as_external_ref_is_range() &&
+         node.as_external_ref_name().empty() && node.as_external_ref_sheet_end().empty() &&
+         !node.as_external_ref_cell().is_full_col && !node.as_external_ref_cell().is_full_row;
+}
+
 bool is_grouped_ref3d(const parser::AstNode& node) noexcept {
   return node.kind() == parser::NodeKind::Ref3D && node.paren_depth() != 0U;
 }

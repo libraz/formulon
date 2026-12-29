@@ -388,6 +388,29 @@ TEST_F(ExternalRefEval, ThreeDScalarErrorConsumers) {
   ExpectNumber("=ERROR.TYPE([Src.xlsx]Data:Mid!A1)", 4.0);
 }
 
+// One cell of another workbook is a range to an aggregator, as a local cell is: text and logicals in it are skipped.
+TEST_F(ExternalRefEval, OneCellIsARangeToAnAggregator) {
+  std::vector<ExternalLinkRecord> links;
+  links.push_back(SourceLink());
+  const auto cache = [&](std::uint32_t row, const Value& value) {
+    ExternalCell cell;
+    cell.value = value;
+    cell.text = value.is_text() ? "5" : "";
+    links[0].book.cells.emplace(ExternalBook::cell_key(0U, row, 3U), std::move(cell));
+  };
+  cache(0U, Value::text("5"));
+  cache(1U, Value::boolean(true));
+  wb_.set_external_links(std::move(links));
+  ExpectNumber("=SUM([Src.xlsx]Data!D1,1)", 1.0);
+  ExpectNumber("=SUM([Src.xlsx]Data!D2,1)", 1.0);
+  ExpectNumber("=MAX([Src.xlsx]Data!D1,-1)", -1.0);
+  ExpectNumber("=COUNT([Src.xlsx]Data!D1)", 0.0);
+  ExpectNumber("=COUNT([Src.xlsx]Data!D2)", 0.0);
+  ExpectNumber("=COUNT([Src.xlsx]Data!A1)", 1.0);
+  ExpectNumber("=COUNTA([Src.xlsx]Data!Z99)", 0.0);
+  ExpectError("=AND([Src.xlsx]Data!D1)", ErrorCode::Value);
+}
+
 TEST_F(ExternalRefEval, WholeColumnsAndRowsClipToTheCachedExtent) {
   ExpectNumber("=SUM([Src.xlsx]Data!A:A)", 40.0);
   ExpectNumber("=SUM([Src.xlsx]Data!A:B)", 45.0);

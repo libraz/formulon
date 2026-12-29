@@ -332,10 +332,11 @@ bool resolve_range_arg_into(const parser::AstNode& raw_arg, Arena& arena, const 
   }
   // Scalar value (Number / Bool / Text / Blank / Lambda): treat as a 1x1
   // range so single-argument aggregators (`=SUM(7)`, `=AVERAGE(A1+1)`)
-  // behave as Excel does instead of failing. An `@` over a reference is the
-  // reference's one cell, not a lone value (`MATCH(1,@A1:A5,0)` matches).
+  // behave as Excel does instead of failing. An `@` over a reference and one
+  // cell of another workbook are a reference's one cell, not a lone value
+  // (`MATCH(1,@A1:A5,0)` matches).
   if (out_scalar != nullptr) {
-    *out_scalar = !IsIntersectedReference(arg_node);
+    *out_scalar = !IsIntersectedReference(arg_node) && !is_external_cell(arg_node);
   }
   out_cells->clear();
   out_cells->push_back(result);
