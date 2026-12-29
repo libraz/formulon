@@ -302,7 +302,12 @@ Expected<FilterColumn, Error> ReadFilterColumn(ByteSpan& cursor, ByteSpan begin)
   bool in_custom = false;
   for (;;) {
     ASSIGN_OR_RETURN(const XlsbRecord rec, read_record(cursor));
-    const bool criterion_free = col.kind == FilterKind::kNone;
+    const bool criterion = rec.type == kBrtBeginFilters || rec.type == kFrtBegin ||
+                           rec.type == kBrtBeginCustomFilters || rec.type == kBrtTop10Filter ||
+                           rec.type == kBrtDynamicFilter || rec.type == kBrtColorFilter || rec.type == kBrtIconFilter;
+    if (criterion && col.kind != FilterKind::kNone) {
+      return Corrupt("xlsb filter column carries two criteria");
+    }
     switch (rec.type) {
       case kBrtEndFilterColumn:
         if (in_filters || in_custom) {
@@ -310,9 +315,6 @@ Expected<FilterColumn, Error> ReadFilterColumn(ByteSpan& cursor, ByteSpan begin)
         }
         return col;
       case kBrtBeginFilters: {
-        if (!criterion_free) {
-          return Corrupt("xlsb filter column carries two criteria");
-        }
         ByteSpan payload = rec.payload;
         ASSIGN_OR_RETURN(const std::uint32_t blank, read_u32(payload));
         ASSIGN_OR_RETURN(const std::uint32_t calendar, read_u32(payload));
@@ -348,16 +350,10 @@ Expected<FilterColumn, Error> ReadFilterColumn(ByteSpan& cursor, ByteSpan begin)
         in_filters = false;
         break;
       case kFrtBegin:
-        if (!criterion_free) {
-          return Corrupt("xlsb filter column carries two criteria");
-        }
         col.kind = FilterKind::kValues;
         RETURN_IF_ERROR(ReadRichFilters(cursor, rec.payload, &col.values));
         break;
       case kBrtBeginCustomFilters: {
-        if (!criterion_free) {
-          return Corrupt("xlsb filter column carries two criteria");
-        }
         ByteSpan payload = rec.payload;
         ASSIGN_OR_RETURN(const std::uint32_t f_and, read_u32(payload));
         col.kind = FilterKind::kCustom;
@@ -380,23 +376,14 @@ Expected<FilterColumn, Error> ReadFilterColumn(ByteSpan& cursor, ByteSpan begin)
         in_custom = false;
         break;
       case kBrtTop10Filter:
-        if (!criterion_free) {
-          return Corrupt("xlsb filter column carries two criteria");
-        }
         col.kind = FilterKind::kTop10;
         RETURN_IF_ERROR(ReadTop10(rec.payload, &col.top10));
         break;
       case kBrtDynamicFilter:
-        if (!criterion_free) {
-          return Corrupt("xlsb filter column carries two criteria");
-        }
         col.kind = FilterKind::kDynamic;
         RETURN_IF_ERROR(ReadDynamic(rec.payload, &col.dynamic));
         break;
       case kBrtColorFilter: {
-        if (!criterion_free) {
-          return Corrupt("xlsb filter column carries two criteria");
-        }
         ByteSpan payload = rec.payload;
         ASSIGN_OR_RETURN(const std::uint32_t dxf, read_u32(payload));
         ASSIGN_OR_RETURN(const std::uint32_t cell_color, read_u32(payload));
@@ -406,9 +393,6 @@ Expected<FilterColumn, Error> ReadFilterColumn(ByteSpan& cursor, ByteSpan begin)
         break;
       }
       case kBrtIconFilter: {
-        if (!criterion_free) {
-          return Corrupt("xlsb filter column carries two criteria");
-        }
         ByteSpan payload = rec.payload;
         ASSIGN_OR_RETURN(const std::uint32_t set, read_u32(payload));
         ASSIGN_OR_RETURN(const std::uint32_t icon, read_u32(payload));
