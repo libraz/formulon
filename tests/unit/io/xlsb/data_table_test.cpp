@@ -369,7 +369,9 @@ TEST(XlsbDataTable, ATableRecordThatDoesNotDecodeIsCountedAsSkipped) {
   auto read = read_xlsb(SpanOf(archive));
   ASSERT_TRUE(static_cast<bool>(read)) << read.error().message << " | " << read.error().context;
   EXPECT_TRUE(read.value().workbook.sheet(0).data_tables().empty());
+  // Counted once, as a skipped feature, not again as a dropped record.
   EXPECT_EQ(read.value().skipped_feature_count, 1U);
+  EXPECT_EQ(read.value().dropped_record_count, 0U);
 }
 
 }  // namespace

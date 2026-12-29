@@ -760,7 +760,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
             .field("kind", std::string_view("data_table"))
             .field("row", static_cast<std::int64_t>(state.current_row))
             .warn();
-        return RecordDisposition::kAccounted;
+        return RecordDisposition::kModelled;
       }
       // TABLECELL: the anchor's plain value record follows and carries its cached result.
       wb.sheet(sheet_index).mutable_data_tables().push_back(table);
