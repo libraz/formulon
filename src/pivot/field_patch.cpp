@@ -58,7 +58,7 @@ bool caption_clears(const Workbook& wb, const PivotTable& table, std::size_t fie
 
 // The label `item` shows: its caption (an empty one included), else its own label.
 std::string shown_label(const Workbook& wb, const PivotTable& table, std::size_t field_index, const PivotItem& item) {
-  return !item.caption.empty() || item.blank_caption ? item.caption : value_label(wb, table, field_index, item);
+  return item_has_caption(item) ? item.caption : value_label(wb, table, field_index, item);
 }
 
 }  // namespace

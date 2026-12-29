@@ -31,6 +31,15 @@
 namespace formulon::pivot {
 namespace {
 
+// Removes the format and chart-format areas of `table` naming pivot field `field`.
+void drop_formats_on_field(PivotTable& table, std::size_t field) {
+  std::vector<bool> gone(table.fields().size(), false);
+  if (field < gone.size()) {
+    gone[field] = true;
+  }
+  drop_formats_on_fields(table, gone);
+}
+
 using detail::group_error;
 using detail::group_run;
 using detail::GroupRun;
@@ -216,9 +225,7 @@ void relist_base_items(Workbook& wb, const PivotCache& cache, std::size_t base, 
         page.item_index.reset();
       }
     }
-    std::vector<bool> gone(table.fields().size(), false);
-    gone[base] = true;
-    drop_formats_on_fields(table, gone);
+    drop_formats_on_field(table, base);
     if (listed) {
       keep_field_items(field, cache.fields()[base]);
     }
@@ -449,13 +456,7 @@ Expected<void, Error> clear_numeric_group(Workbook& wb, std::size_t sheet, std::
     return Expected<void, Error>::Ok();
   }
   // A range group sits on its field, so the field's own formats go with the grouping.
-  for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) {
-    std::vector<bool> gone(table.fields().size(), false);
-    if (target.base < gone.size()) {
-      gone[target.base] = true;
-    }
-    drop_formats_on_fields(table, gone);
-  });
+  for_each_cache_table(wb, cache.cache_id(), [&](PivotTable& table) { drop_formats_on_field(table, target.base); });
   remove_group(wb, cache, target.base, run);
   share_cache_axis_fields(wb, cache);
   invalidate_tables(wb, cache.cache_id());

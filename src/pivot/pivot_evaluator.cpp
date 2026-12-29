@@ -41,6 +41,7 @@
 #include "pivot/calculated.h"
 #include "pivot/field_grouping.h"
 #include "pivot/field_lookup.h"
+#include "pivot/field_patch.h"
 #include "pivot/filter_engine.h"
 #include "pivot/hierarchy_builder.h"
 #include "pivot/pivot_cache.h"
@@ -329,12 +330,7 @@ class LevelBuilder {
     std::map<ItemIdentity, bool, ItemIdentityLess> details;
     if (fi < table_.fields().size()) {
       const PivotField& field = table_.fields()[fi];
-      const auto collapsed_item = [](const PivotItem& item) { return !item.show_detail; };
-      const auto collapsed_marker = [](const PivotMarkerItem& marker) {
-        return marker.type == "default" && !marker.show_detail;
-      };
-      if (std::any_of(field.items.begin(), field.items.end(), collapsed_item) ||
-          std::any_of(field.marker_items.begin(), field.marker_items.end(), collapsed_marker)) {
+      if (!field_show_detail(field)) {
         for (const PivotItem& item : field.items) {
           if (const std::optional<ItemIdentity> key = item_identity_for_detail(cache_, fi, item)) {
             details.emplace(*key, item.show_detail);

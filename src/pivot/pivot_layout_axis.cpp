@@ -64,14 +64,6 @@ std::size_t count_axis_leaves(const std::vector<AxisHierarchyNode>& roots, std::
   return count;
 }
 
-namespace {
-
-bool labels_equal(const std::vector<std::string>& a, const std::vector<std::string>& b) {
-  return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin());
-}
-
-}  // namespace
-
 std::vector<std::size_t> subtotal_counts_for_axis(const PivotTable& table,
                                                   const std::vector<std::uint32_t>& field_order) {
   std::vector<std::size_t> counts(field_order.size(), 0);
@@ -149,7 +141,7 @@ Expected<void, Error> check_axis_impl(const AxisHierarchyNode& node, std::vector
   }
   for (std::size_t offset = 0; offset < expected_count; ++offset) {
     const SubtotalView& subtotal = subtotals[subtotal_cursor + offset];
-    if (subtotal.depth != depth || !labels_equal(*subtotal.labels, path)) {
+    if (subtotal.depth != depth || *subtotal.labels != path) {
       path.pop_back();
       return make_error(FormulonErrorCode::kEvalPivotInvalid,
                         "pivot layout: " + axis + " subtotal metadata does not match sorted hierarchy projection",

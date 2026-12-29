@@ -277,9 +277,7 @@ void CalculatedPlan::fill_field_slots(PivotResult& result) const {
     return;
   }
   for_each_slot_vector(result, [&](std::vector<Value>& slots) { fill_field_slots(slots, result); });
-  if (!result.grand_totals.empty()) {
-    result.grand_total = result.grand_totals[0];
-  }
+  sync_grand_total(result);
 }
 
 Value CalculatedPlan::item_sort_key(std::size_t field_index, const ItemIdentity& key,
