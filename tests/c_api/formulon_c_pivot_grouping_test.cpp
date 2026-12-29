@@ -1228,3 +1228,114 @@ TEST(FormulonCApiPivot, RecordDateEditMovesItsGroupFieldCellsWithIt) {
       << fm_get_last_error_message();
   EXPECT_EQ(months_cell(1U), january);
 }
+
+namespace {
+
+// The package with a days group kept in place on its first cache field (a shape only a file holds)
+// and no refresh on load.
+std::vector<std::uint8_t> GroupFirstCacheFieldInPlace(const std::vector<std::uint8_t>& package) {
+  std::vector<std::pair<std::string, std::string>> entries;
+  mz_zip_archive reader{};
+  EXPECT_NE(mz_zip_reader_init_mem(&reader, package.data(), package.size(), 0), MZ_FALSE);
+  for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&reader); ++i) {
+    char name[256] = {};
+    mz_zip_reader_get_filename(&reader, i, name, static_cast<mz_uint>(sizeof(name)));
+    entries.emplace_back(name, ExtractZipEntry(package, name));
+  }
+  mz_zip_reader_end(&reader);
+  std::vector<PartFile> parts;
+  for (auto& [path, body] : entries) {
+    if (path == "xl/pivotCache/pivotCacheDefinition1.xml") {
+      constexpr std::string_view kRefresh = " refreshOnLoad=\"1\"";
+      if (const std::size_t at = body.find(kRefresh); at != std::string::npos) {
+        body.erase(at, kRefresh.size());
+      }
+      const std::size_t at = body.find("</sharedItems>");
+      EXPECT_NE(at, std::string::npos) << body;
+      if (at != std::string::npos) {
+        body.insert(at + std::string_view("</sharedItems>").size(),
+                    "<fieldGroup base=\"0\"><rangePr groupBy=\"days\" startDate=\"2024-01-15T00:00:00\" "
+                    "endDate=\"2024-01-22T00:00:00\" groupInterval=\"7\"/><groupItems count=\"3\">"
+                    "<s v=\"&lt;2024/1/15\"/><s v=\"2024/1/15 - 2024/1/22\"/><s v=\"&gt;2024/1/22\"/>"
+                    "</groupItems></fieldGroup>");
+      }
+    }
+    parts.push_back(PartFile{path.c_str(), body});
+  }
+  return BuildZip(parts);
+}
+
+}  // namespace
+
+// Mac ru_RU orders Cyrillic before Latin; the default profile orders it after.
+TEST(FormulonCApiPivot, ClearingADateGroupOrdersItsItemsUnderTheWorkbookProfile) {
+  const std::string kCyrillic = "\xD1\x8F";  // я
+  WorkbookGuard built;
+  ASSERT_EQ(fm_workbook_create_default(&built.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_workbook_add_pivot_cache(built.handle, 0U, &cache_id), 0);
+  ASSERT_EQ(SetPivotCacheWorksheetSource(built.handle, cache_id, /*present=*/1, "A1:B4", "Sheet1", nullptr), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(built.handle, cache_id, "When", ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(built.handle, cache_id, "Amount", ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field_shared_item_date(built.handle, cache_id, 0U, 45306.0, ignored_index()),
+            0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field_shared_item_text(built.handle, cache_id, 0U, "a", ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field_shared_item_text(built.handle, cache_id, 0U, kCyrillic.c_str(),
+                                                               ignored_index()),
+            0);
+  for (std::size_t i = 0; i < 3U; ++i) {
+    std::size_t record = 0;
+    ASSERT_EQ(fm_workbook_add_pivot_cache_record(built.handle, cache_id, &record), 0);
+    ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(built.handle, cache_id, record, 0U, static_cast<double>(i)), 0);
+    ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(built.handle, cache_id, record, 1U, 1.0), 0);
+  }
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(AddPivot(built.handle, 0U, "PT", cache_id, /*anchor_row=*/0U, /*anchor_col=*/3U, &pivot_index), 0);
+  ASSERT_EQ(fm_sheet_set_pivot_field_axis(built.handle, 0U, pivot_index, 0U, FM_PIVOT_AXIS_ROW), 0);
+  ASSERT_EQ(fm_sheet_set_pivot_field_axis(built.handle, 0U, pivot_index, 1U, FM_PIVOT_AXIS_VALUE), 0);
+  fm_pivot_data_field_t sum = FM_STRUCT_INIT(fm_pivot_data_field_t);
+  sum.name = "Sum of Amount";
+  sum.field_index = 1U;
+  sum.aggregation = FM_PIVOT_AGGREGATION_SUM;
+  sum.number_format = "";
+  sum.show_as = FM_PIVOT_SHOW_VALUES_AS_NORMAL;
+  ASSERT_EQ(fm_sheet_add_pivot_data_field(built.handle, 0U, pivot_index, &sum, ignored_index()), 0)
+      << fm_get_last_error_message();
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(built.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0)
+      << fm_get_last_error_message();
+  const std::vector<std::uint8_t> package =
+      GroupFirstCacheFieldInPlace(std::vector<std::uint8_t>(saved.data, saved.data + saved.len));
+
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &wb.handle), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_set_profile_id(wb.handle, "mac-365-ru_RU"), 0);
+  std::int32_t present = 0;
+  fm_pivot_date_group_t state = FM_STRUCT_INIT(fm_pivot_date_group_t);
+  ASSERT_EQ(fm_sheet_get_pivot_field_date_group(wb.handle, 0U, 0U, 0U, &present, &state), 0);
+  ASSERT_EQ(present, 1);
+  fm_pivot_field_patch_t patch = FM_STRUCT_INIT(fm_pivot_field_patch_t);
+  patch.sort_order_op = FM_PATCH_OP_SET;
+  patch.sort_order = FM_PIVOT_SORT_ORDER_ASCENDING;
+  ASSERT_EQ(fm_sheet_update_pivot_field(wb.handle, 0U, 0U, 0U, &patch), 0) << fm_get_last_error_message();
+
+  ASSERT_EQ(fm_sheet_set_pivot_field_date_group(wb.handle, 0U, 0U, 0U, nullptr), 0) << fm_get_last_error_message();
+  std::size_t item_count = 0;
+  ASSERT_EQ(fm_sheet_get_pivot_field_item_count(wb.handle, 0U, 0U, 0U, &item_count), 0);
+  ASSERT_EQ(item_count, 3U);
+  std::vector<std::string> names;
+  for (std::size_t i = 0; i < item_count; ++i) {
+    fm_pivot_item_info_t item = FM_STRUCT_INIT(fm_pivot_item_info_t);
+    ASSERT_EQ(fm_sheet_get_pivot_field_item_at(wb.handle, 0U, 0U, 0U, i, &item), 0);
+    names.emplace_back(item.name != nullptr ? item.name : "");
+  }
+  const auto position = [&names](const std::string& name) {
+    std::size_t at = 0;
+    while (at < names.size() && names[at] != name) {
+      ++at;
+    }
+    return at;
+  };
+  ASSERT_LT(position("a"), names.size());
+  EXPECT_LT(position(kCyrillic), position("a"));
+}

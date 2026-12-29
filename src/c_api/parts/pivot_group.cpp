@@ -43,8 +43,8 @@ namespace {
 // right away, each as an edited pivot is. A report that cannot be placed is
 // withheld with `#SPILL!` at its anchor and the grouping succeeds; a
 // projection failure of another kind leaves that report pending.
-fm_status_t apply_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
-                                 const formulon::Expected<void, formulon::Error>& grouped) {
+fm_status_t project_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index,
+                                   const formulon::Expected<void, formulon::Error>& grouped) {
   if (grouped) {
     formulon::Workbook& book = wb->workbook();
     const std::uint32_t cache_id = book.sheet(sheet_index).pivot_tables()[pivot_index]->pivot_cache_id();
@@ -59,6 +59,14 @@ fm_status_t apply_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std
     }
   }
   return finish_status(grouped);
+}
+
+// Runs `edit`, a grouping change to the pivot's shared cache, and projects its pivots, both under the workbook's
+// profile, which relisting the field's items collates by.
+template <typename Edit>
+fm_status_t apply_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index, Edit&& edit) {
+  const formulon::eval::ScopedEvalProfile scope(wb->workbook().excel_profile(), wb->workbook().text_index_unit());
+  return project_cache_grouping(wb, sheet_index, pivot_index, edit());
 }
 
 // Checks the `auto_start` / `auto_end` pair of a grouping record, then reads
@@ -129,9 +137,9 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_date_group(fm_workbook_t* wb, st
     if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
       return gate;
     }
-    const fm_status_t applied =
-        apply_cache_grouping(wb, sheet_index, pivot_index,
-                             formulon::pivot::clear_date_group(wb->workbook(), sheet_index, pivot_index, field_index));
+    const fm_status_t applied = apply_cache_grouping(wb, sheet_index, pivot_index, [&] {
+      return formulon::pivot::clear_date_group(wb->workbook(), sheet_index, pivot_index, field_index);
+    });
     return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
   }
   if (auto rc = check_record_size(*group); rc != 0) {
@@ -157,10 +165,10 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_date_group(fm_workbook_t* wb, st
       gate != 0) {
     return gate;
   }
-  const fm_status_t applied =
-      apply_cache_grouping(wb, sheet_index, pivot_index,
-                           formulon::pivot::set_date_group(wb->workbook(), sheet_index, pivot_index, field_index,
-                                                           group->periods, calendar, group->interval_days, start, end));
+  const fm_status_t applied = apply_cache_grouping(wb, sheet_index, pivot_index, [&] {
+    return formulon::pivot::set_date_group(wb->workbook(), sheet_index, pivot_index, field_index, group->periods,
+                                           calendar, group->interval_days, start, end);
+  });
   return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
 }
 
@@ -180,11 +188,9 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb,
     if (fm_status_t gate = formulon::c_api::parts::begin_counted_edit(wb, settle); gate != 0) {
       return gate;
     }
-    // Relisting the field's items collates under the workbook's profile.
-    const formulon::eval::ScopedEvalProfile scope(wb->workbook().excel_profile(), wb->workbook().text_index_unit());
-    const fm_status_t applied = apply_cache_grouping(
-        wb, sheet_index, pivot_index,
-        formulon::pivot::clear_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index));
+    const fm_status_t applied = apply_cache_grouping(wb, sheet_index, pivot_index, [&] {
+      return formulon::pivot::clear_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index);
+    });
     return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
   }
   if (auto rc = check_record_size(*group); rc != 0) {
@@ -208,12 +214,10 @@ extern "C" fm_status_t fm_sheet_set_pivot_field_numeric_group(fm_workbook_t* wb,
       gate != 0) {
     return gate;
   }
-  // Relisting the field's items collates under the workbook's profile.
-  const formulon::eval::ScopedEvalProfile scope(wb->workbook().excel_profile(), wb->workbook().text_index_unit());
-  const fm_status_t applied =
-      apply_cache_grouping(wb, sheet_index, pivot_index,
-                           formulon::pivot::set_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index,
-                                                              start, end, group->interval));
+  const fm_status_t applied = apply_cache_grouping(wb, sheet_index, pivot_index, [&] {
+    return formulon::pivot::set_numeric_group(wb->workbook(), sheet_index, pivot_index, field_index, start, end,
+                                              group->interval);
+  });
   return formulon::c_api::parts::finish_counted_edit(wb, applied, formulon::EditPasses{1, true});
 }
 
