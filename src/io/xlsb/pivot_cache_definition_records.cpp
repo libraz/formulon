@@ -94,6 +94,8 @@ constexpr std::uint8_t kRichInfoIgnoreInvalidCache = 0x01U;
 /// BrtBeginPCD14 payload of an `x14:pivotCacheDefinition` with no attributes.
 constexpr std::size_t kPcd14Bytes = 9;
 
+/// BrtBeginPivotCacheDef's refreshedVersion, minRefreshableVersion, createdVersion and flag bytes.
+constexpr std::size_t kCacheHeadBytes = 4;
 /// BrtBeginPivotCacheDef byte 16: the records relationship id follows, preceded by refreshedBy when that bit is set.
 constexpr std::uint8_t kCacheRecordsRelPresent = 0x02U;
 constexpr std::uint8_t kCacheRefreshedByPresent = 0x01U;
@@ -112,7 +114,13 @@ constexpr std::uint8_t kSRangeName = 0x01U;
 constexpr std::uint8_t kSRangeSheet = 0x02U;
 
 /// BrtBeginPCDField: flag byte, zero byte, numFmtId (u16), 16 zero bytes, then the name.
+constexpr std::size_t kFieldHeadBytes = 4;
 constexpr std::size_t kFieldReservedBytes = 16;
+
+/// A date as a shared item or run element: year and month (u16 each), then day, hour, minute and second (u8 each).
+constexpr std::size_t kDateBytes = 8;
+/// BrtBeginPCDIRun's element type (u16) and count (u32).
+constexpr std::size_t kRunHeadBytes = 6;
 
 constexpr std::uint16_t kAtblKnownFlags = pcd::kAtblSemiMixedTypesString | pcd::kAtblNonDate | pcd::kAtblDate |
                                           pcd::kAtblBlank | pcd::kAtblMixedTypes | pcd::kAtblNumber |
@@ -195,14 +203,21 @@ Expected<void, Error> ExpectConsumed(ByteSpan payload, std::uint16_t type) {
   return Expected<void, Error>::Ok();
 }
 
+/// Reads an 8-byte date; a short one refuses with the read error of the first field it cuts.
 Expected<pcd::Date, Error> ReadDate(ByteSpan& payload) {
+  if (payload.size < kDateBytes) {
+    return read_out_of_range(payload.size < 4U ? 2U : 1U);
+  }
+  const std::uint8_t* const d = payload.data;
   pcd::Date date;
-  ASSIGN_OR_RETURN(date.year, read_u16(payload));
-  ASSIGN_OR_RETURN(date.month, read_u16(payload));
-  ASSIGN_OR_RETURN(date.day, read_u8(payload));
-  ASSIGN_OR_RETURN(date.hour, read_u8(payload));
-  ASSIGN_OR_RETURN(date.minute, read_u8(payload));
-  ASSIGN_OR_RETURN(date.second, read_u8(payload));
+  date.year = load_u16(d);
+  date.month = load_u16(d + 2);
+  date.day = d[4];
+  date.hour = d[5];
+  date.minute = d[6];
+  date.second = d[7];
+  payload.data += kDateBytes;
+  payload.size -= kDateBytes;
   return date;
 }
 
@@ -222,10 +237,15 @@ Expected<std::uint8_t, Error> ReadItemAttributes(ByteSpan payload, std::uint16_t
 // missingItemsLimit (u32), refreshedDate (double), presence byte, recordCount (u32), refreshedBy and the
 // records relationship id (XLWideString each).
 Expected<void, Error> DecodeHeader(ByteSpan p, pcd::Document* doc) {
-  ASSIGN_OR_RETURN(doc->refreshed_version, read_u8(p));
-  ASSIGN_OR_RETURN(doc->min_refreshable_version, read_u8(p));
-  ASSIGN_OR_RETURN(doc->created_version, read_u8(p));
-  ASSIGN_OR_RETURN(doc->flags, read_u8(p));
+  if (p.size < kCacheHeadBytes) {
+    return read_out_of_range(1U);
+  }
+  doc->refreshed_version = p.data[0];
+  doc->min_refreshable_version = p.data[1];
+  doc->created_version = p.data[2];
+  doc->flags = p.data[3];
+  p.data += kCacheHeadBytes;
+  p.size -= kCacheHeadBytes;
   if ((doc->flags & ~kCacheKnownFlags) != 0 || (doc->flags & pcd::kCacheEnableRefresh) == 0U) {
     return Unmeasured("cache definition flag bits", kBeginPivotCacheDef);
   }
@@ -302,8 +322,13 @@ Expected<void, Error> DecodeSource(Records& recs, pcd::WorksheetSource* source) 
 // BrtBeginPCDIRun: element type (u16), count (u32), then `count` doubles, XLWideStrings or 8-byte dates.
 Expected<pcd::ItemRun, Error> DecodeRun(ByteSpan p) {
   pcd::ItemRun run;
-  ASSIGN_OR_RETURN(const std::uint16_t type, read_u16(p));
-  ASSIGN_OR_RETURN(const std::uint32_t count, read_u32(p));
+  if (p.size < kRunHeadBytes) {
+    return read_out_of_range(p.size < 2U ? 2U : 4U);
+  }
+  const std::uint16_t type = load_u16(p.data);
+  const std::uint32_t count = load_u32(p.data + 2);
+  p.data += kRunHeadBytes;
+  p.size -= kRunHeadBytes;
   // Every element takes at least four bytes; reject a count the payload cannot hold before reserving.
   if (count > p.size / 4U) {
     return Corrupt("xlsb pivot cache item run count exceeds its payload", kBeginPCDIRun);
@@ -466,9 +491,14 @@ bool IsCalcItemRecord(std::uint16_t type) {
 Expected<pcd::Field, Error> DecodeField(Records& recs) {
   pcd::Field field;
   ASSIGN_OR_RETURN(ByteSpan p, recs.expect(kBeginPCDField));
-  ASSIGN_OR_RETURN(field.flags, read_u8(p));
-  ASSIGN_OR_RETURN(const std::uint8_t formula, read_u8(p));
-  ASSIGN_OR_RETURN(field.num_fmt_id, read_u16(p));
+  if (p.size < kFieldHeadBytes) {
+    return read_out_of_range(p.size < 2U ? 1U : 2U);
+  }
+  field.flags = p.data[0];
+  const std::uint8_t formula = p.data[1];
+  field.num_fmt_id = load_u16(p.data + 2);
+  p.data += kFieldHeadBytes;
+  p.size -= kFieldHeadBytes;
   if (p.size < kFieldReservedBytes) {
     return Corrupt("xlsb pivot cache field header truncated", kBeginPCDField);
   }

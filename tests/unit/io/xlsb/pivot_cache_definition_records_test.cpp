@@ -541,6 +541,70 @@ TEST(XlsbPivotCacheDefinitionRecords, UnknownRecordInsideAFieldIsRefused) {
   }
 }
 
+/// `part` with the first record of `type` cut to its first `size` payload bytes.
+std::vector<std::uint8_t> CutFirst(const std::vector<std::uint8_t>& part, std::uint16_t type, std::size_t size) {
+  std::vector<std::uint8_t> out;
+  bool cut = false;
+  for (const FramedRecord& rec : split_records(part)) {
+    const bool here = !cut && rec.type == type;
+    cut = cut || here;
+    emit_record(out, rec.type, ByteSpan{rec.payload.data, here ? size : rec.payload.size});
+  }
+  EXPECT_TRUE(cut) << "no record " << type;
+  return out;
+}
+
+/// The payload size of the first record of `type` in `part`.
+std::size_t FirstSize(const std::vector<std::uint8_t>& part, std::uint16_t type) {
+  for (const FramedRecord& rec : split_records(part)) {
+    if (rec.type == type) {
+      return rec.payload.size;
+    }
+  }
+  ADD_FAILURE() << "no record " << type;
+  return 0U;
+}
+
+const char* FieldReadMessage(std::size_t width) {
+  return width == 1U   ? "xlsb u8 read out of range"
+         : width == 2U ? "xlsb u16 read out of range"
+                       : "xlsb u32 read out of range";
+}
+
+// A cache header, field header or item run head cut short, or a run's last date, refuses with the read error of the
+// first field the cut lands in.
+TEST(XlsbPivotCacheDefinitionRecords, AShortFixedLayoutGivesItsFirstCutFieldsError) {
+  const auto days =
+      PartNamed(Fixture("win/pivot_days_end/pivot_days_end.xlsb"), "xl/pivotCache/pivotCacheDefinition1.bin");
+  ASSERT_TRUE(decode_pivot_cache_definition(SpanOf(days)));
+  struct Case {
+    std::uint16_t type;
+    std::size_t from;
+    std::vector<std::size_t> widths;
+  };
+  const std::size_t run_size = FirstSize(days, pivot_records::kBeginPCDIRun);
+  ASSERT_GT(run_size, 8U);
+  const Case cases[] = {
+      {pivot_records::kBeginPivotCacheDef, 0U, {1, 1, 1, 1}},
+      {pivot_records::kBeginPCDField, 0U, {1, 1, 2}},
+      {pivot_records::kBeginPCDIRun, 0U, {2, 4}},
+      {pivot_records::kBeginPCDIRun, run_size - 8U, {2, 2, 1, 1, 1, 1}},
+  };
+  for (const Case& c : cases) {
+    std::size_t end = c.from;
+    for (const std::size_t width : c.widths) {
+      for (std::size_t size = end; size < end + width; ++size) {
+        SCOPED_TRACE(testing::Message() << c.type << " cut to " << size);
+        auto decoded = decode_pivot_cache_definition(SpanOf(CutFirst(days, c.type, size)));
+        ASSERT_FALSE(decoded);
+        EXPECT_EQ(decoded.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+        EXPECT_EQ(decoded.error().message, FieldReadMessage(width));
+      }
+      end += width;
+    }
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io
