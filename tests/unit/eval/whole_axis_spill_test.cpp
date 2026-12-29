@@ -641,6 +641,13 @@ TEST(WholeAxisArgumentShape, ConditionalAggregatesOverUnevenColumns) {
   ExpectNumber(UnevenValue("=SUMPRODUCT((A:A>1)*B:B)"), 50.0, "SUMPRODUCT((A:A>1)*B:B)");
 }
 
+TEST(WholeAxisArgumentShape, ABinarySearchRunsOverTheDeclaredColumn) {
+  ExpectNumber(UnevenValue("=XMATCH(100,A:A,1,2)"), 6.0, "XMATCH(100,A:A,1,2)");
+  ExpectNumber(UnevenValue("=XMATCH(3,A:A,0,2)"), 3.0, "XMATCH(3,A:A,0,2)");
+  ExpectNumber(UnevenValue("=XMATCH(Y1,A:A,0,2)"), 6.0, "XMATCH(Y1,A:A,0,2)");
+  EXPECT_EQ(UnevenValue("=XMATCH(0,A:A,-1,-2)"), Value::error(ErrorCode::NA));
+}
+
 TEST(WholeAxisArgumentShape, AColumnPairsWithACallMappedOverOne) {
   ExpectNumber(UnevenValue("=SUM(FILTER(A:A,ISNUMBER(B:B)))"), 6.0, "FILTER(A:A,ISNUMBER(B:B))");
   ExpectNumber(UnevenValue("=SUM(FILTER(A:B,LEN(A:A)>0))"), 75.0, "FILTER(A:B,LEN(A:A)>0)");

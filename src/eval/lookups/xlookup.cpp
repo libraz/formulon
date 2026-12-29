@@ -154,10 +154,11 @@ bool xlookup_exact_eq(const Value& cell, const Value& lookup, ExcelProfile profi
 // follow Excel 365's kind-rank ordering (see `xlookup_cmp`): Number < Text <
 // Bool < Error < Blank. Wildcards are only honoured when `match_mode ==
 // XMatchMode::Wildcard`; in every other mode `*` / `?` in the pattern are
-// treated as literal characters.
-std::size_t xlookup_scan(const std::vector<Value>& cells, const Value& lookup_value, XMatchMode match_mode,
-                         XSearchMode search_mode, ExcelProfile profile) {
-  const std::size_t n = cells.size();
+// treated as literal characters. A binary search runs over `declared_len` lanes, those past `cells` being blank.
+std::size_t xlookup_scan(const std::vector<Value>& cells, std::size_t declared_len, const Value& lookup_value,
+                         XMatchMode match_mode, XSearchMode search_mode, ExcelProfile profile) {
+  const bool linear = search_mode == XSearchMode::FirstToLast || search_mode == XSearchMode::LastToFirst;
+  const std::size_t n = linear ? cells.size() : std::max(cells.size(), declared_len);
   if (n == 0) {
     return SIZE_MAX;
   }
@@ -173,7 +174,7 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, const Value& lookup_va
   // first hit; for Smaller / Larger we track the closest candidate across
   // the entire scan (Excel does not require the caller's array to be
   // sorted) and still short-circuit on an exact hit.
-  if (search_mode == XSearchMode::FirstToLast || search_mode == XSearchMode::LastToFirst) {
+  if (linear) {
     const bool reverse = search_mode == XSearchMode::LastToFirst;
     auto idx_at = [&](std::size_t k) -> std::size_t { return reverse ? (n - 1U - k) : k; };
 
@@ -245,9 +246,10 @@ std::size_t xlookup_scan(const std::vector<Value>& cells, const Value& lookup_va
   // order. A cell incomparable with the lookup (Array / Ref / Lambda)
   // counts as greater.
   const bool descending = search_mode == XSearchMode::BinaryDesc;
+  const Value blank = Value::blank();
   const auto probe = [&](std::size_t i) -> int {
     int cmp = 0;
-    return xlookup_cmp(cells[i], lookup_value, profile, &cmp, text_query) ? cmp : 1;
+    return xlookup_cmp(i < cells.size() ? cells[i] : blank, lookup_value, profile, &cmp, text_query) ? cmp : 1;
   };
   const SortedSearchResult r = sorted_search(n, descending, /*prefer_last=*/descending, probe);
   if (r.found != SIZE_MAX) {
@@ -348,7 +350,7 @@ struct XlookupPlan {
 };
 
 // A linear scan sees the blank lanes past a whole column's or row's walked cells as one blank, which
-// `match_declared` places. A binary search probes the walked cells only.
+// `match_declared` places. A binary search probes the declared lanes itself.
 void append_blank_tail(std::vector<Value>* cells, std::size_t declared_len, XSearchMode search_mode) {
   if (cells->size() < declared_len &&
       (search_mode == XSearchMode::FirstToLast || search_mode == XSearchMode::LastToFirst)) {
@@ -518,15 +520,15 @@ MatchOutcome regex_match_query(const std::vector<Value>& cells, const Value& que
   return {MatchOutcomeKind::Miss, SIZE_MAX, Value::blank()};
 }
 
-MatchOutcome match_query(const std::vector<Value>& cells, const Value& query, XMatchMode match_mode,
-                         XSearchMode search_mode, ExcelProfile profile) {
+MatchOutcome match_query(const std::vector<Value>& cells, std::size_t declared_len, const Value& query,
+                         XMatchMode match_mode, XSearchMode search_mode, ExcelProfile profile) {
   if (query.is_error()) {
     return {MatchOutcomeKind::Error, SIZE_MAX, query};
   }
   if (match_mode == XMatchMode::Regex) {
     return regex_match_query(cells, query, search_mode);
   }
-  const std::size_t offset = xlookup_scan(cells, query, match_mode, search_mode, profile);
+  const std::size_t offset = xlookup_scan(cells, declared_len, query, match_mode, search_mode, profile);
   if (offset == SIZE_MAX) {
     return {MatchOutcomeKind::Miss, SIZE_MAX, Value::blank()};
   }
@@ -537,7 +539,7 @@ MatchOutcome match_query(const std::vector<Value>& cells, const Value& query, XM
 // the last declared lane.
 MatchOutcome match_declared(const std::vector<Value>& cells, std::size_t declared_len, const Value& query,
                             XMatchMode match_mode, XSearchMode search_mode, ExcelProfile profile) {
-  MatchOutcome match = match_query(cells, query, match_mode, search_mode, profile);
+  MatchOutcome match = match_query(cells, declared_len, query, match_mode, search_mode, profile);
   if (match.kind == MatchOutcomeKind::Hit && search_mode == XSearchMode::LastToFirst && cells.size() < declared_len &&
       match.offset + 1U == cells.size() && cells.back().is_blank()) {
     match.offset = declared_len - 1U;
@@ -718,7 +720,7 @@ Value eval_xmatch_lazy(const parser::AstNode& call, Arena& arena, const Function
   }
   const std::size_t declared_len = std::max(rows, cols);
   append_blank_tail(&cells, declared_len, search_mode);
-  if (cells.empty()) {
+  if (declared_len == 0U) {
     return Value::error(ErrorCode::NA);
   }
 
