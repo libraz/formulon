@@ -56,6 +56,47 @@ TEST(WorkbookAutoCalc, ManualModeLeavesPendingCellsUntouched) {
   EXPECT_EQ(CachedAt(wb, 1U, 0U).as_number(), 20.0);
 }
 
+// A1 = SEQUENCE(1,3) spilled over A1:C1 and C3 = SUM(A1:C1), calculated, in manual mode.
+Workbook ManualSpill() {
+  Workbook wb = Workbook::create();
+  wb.set_calc_mode(CalcMode::kManual);
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(1,3)")));
+  EXPECT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 2U, 2U, "=SUM(A1:C1)")));
+  EXPECT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(CachedAt(wb, 2U, 2U), Value::number(6.0));
+  return wb;
+}
+
+void ExpectBlockedBeforeAndAfterCalculation(Workbook& wb) {
+  EXPECT_EQ(CachedAt(wb, 0U, 0U), Value::error(ErrorCode::Spill));
+  EXPECT_TRUE(wb.sheet(0).resolve_cell_value(0U, 2U).is_blank());
+  EXPECT_EQ(CachedAt(wb, 2U, 2U), Value::number(6.0));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(CachedAt(wb, 0U, 0U), Value::error(ErrorCode::Spill));
+  EXPECT_EQ(CachedAt(wb, 2U, 2U), Value::error(ErrorCode::Spill));
+}
+
+TEST(WorkbookAutoCalc, AnEntryIntoASpillBlocksItWithoutACalculation) {
+  Workbook number = ManualSpill();
+  ASSERT_TRUE(static_cast<bool>(number.set_cell_value(0U, 0U, 1U, Value::number(9.0))));
+  ExpectBlockedBeforeAndAfterCalculation(number);
+  Workbook text = ManualSpill();
+  ASSERT_TRUE(static_cast<bool>(text.set_cell_text(0U, 0U, 1U, "x")));
+  ExpectBlockedBeforeAndAfterCalculation(text);
+  Workbook formula = ManualSpill();
+  ASSERT_TRUE(static_cast<bool>(formula.set_cell_formula(0U, 0U, 1U, "=4+5")));
+  ExpectBlockedBeforeAndAfterCalculation(formula);
+}
+
+TEST(WorkbookAutoCalc, RemovingTheEntryLetsTheSpillBackOnCalculation) {
+  Workbook wb = ManualSpill();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::number(9.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::blank())));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(wb.sheet(0).resolve_cell_value(0U, 1U), Value::number(2.0));
+  EXPECT_EQ(CachedAt(wb, 2U, 2U), Value::number(6.0));
+}
+
 TEST(WorkbookAutoCalc, CleanWorkbookIsNotRecalculated) {
   Workbook wb = PendingProduct(CalcMode::kAuto);
   ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));

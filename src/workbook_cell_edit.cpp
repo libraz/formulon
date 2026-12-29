@@ -98,23 +98,39 @@ using detail::check_cell_writable;
 
 // When `(row, col)` is a *phantom* of a committed spill region (i.e. a
 // spill target that is not the anchor), a write here clears the region via
-// `Sheet::set_cell_value` / `set_cell_formula` but leaves the anchor's
-// cached value untouched. The anchor is not a dep-graph dependent of the
-// phantom, so nothing else dirties it; mark it dirty so the next recalc
-// re-evaluates it — re-spilling if the write vacated the cell, or surfacing
-// `#SPILL!` if it now blocks the footprint. Must be called BEFORE the sheet
+// `Sheet::set_cell_value` / `set_cell_formula`. The anchor is not a dep-graph
+// dependent of the phantom, so nothing else dirties it; mark it dirty so the
+// next recalc re-evaluates it — re-spilling if the write vacated the cell, or
+// surfacing `#SPILL!` if it now blocks the footprint. Returns the region's
+// rectangle for `block_displaced_spill`. Must be called BEFORE the sheet
 // write, while the region still covers the cell. Precondition: caller holds
 // the engine mutex for the lifetime of the `LockedMutator&`.
-void mark_spill_anchor_dirty_if_covered(const eval::RecalcEngine::LockedMutator& mutator, std::size_t sheet_index,
-                                        const std::vector<Sheet>& sheets, std::uint32_t row, std::uint32_t col) {
+std::optional<SpillFootprint> mark_spill_anchor_dirty_if_covered(const eval::RecalcEngine::LockedMutator& mutator,
+                                                                 std::size_t sheet_index,
+                                                                 const std::vector<Sheet>& sheets, std::uint32_t row,
+                                                                 std::uint32_t col) {
   const SpillRegion* covering = sheets[sheet_index].spill_region_covering(row, col);
   if (covering == nullptr) {
-    return;
+    return std::nullopt;
   }
   if (covering->anchor_row == row && covering->anchor_col == col) {
-    return;  // Writing the anchor itself is already handled by the caller.
+    return std::nullopt;  // Writing the anchor itself is already handled by the caller.
   }
   mutator.mark_dirty(make_node(sheet_index, covering->anchor_row, covering->anchor_col));
+  return SpillFootprint{covering->anchor_row, covering->anchor_col, covering->rows, covering->cols};
+}
+
+// After the write: the anchor of the spill it displaced shows `#SPILL!` at
+// once, without waiting for a calculation, when the written cell blocks it.
+void block_displaced_spill(Sheet& sheet, const std::optional<SpillFootprint>& displaced) {
+  if (!displaced.has_value()) {
+    return;
+  }
+  const auto& [row, col, rows, cols] = *displaced;
+  const Sheet::SpillProbe probe = sheet.probe_spill_footprint(row, col, rows, cols);
+  if (probe.admission == Sheet::SpillAdmission::kBlocked) {
+    sheet.reject_spill_footprint(row, col, rows, cols, probe.cause);
+  }
 }
 
 void mark_blocked_spill_anchors_released_by_cell(const eval::RecalcEngine::LockedMutator& mutator,
@@ -130,10 +146,12 @@ void mark_blocked_spill_anchors_released_by_cell(const eval::RecalcEngine::Locke
 }
 
 // Dirties the cell, its dependents and every spill anchor the write wakes,
-// drops the cell's outgoing edges and its error detail. Precondition: caller
-// holds the engine mutex; call before the sheet write.
-void prepare_cell_overwrite(const eval::RecalcEngine::LockedMutator& mutator, std::size_t sheet_index,
-                            std::vector<Sheet>& sheets, std::uint32_t row, std::uint32_t col) {
+// drops the cell's outgoing edges and its error detail. Returns the spill the
+// write displaces. Precondition: caller holds the engine mutex; call before
+// the sheet write.
+std::optional<SpillFootprint> prepare_cell_overwrite(const eval::RecalcEngine::LockedMutator& mutator,
+                                                     std::size_t sheet_index, std::vector<Sheet>& sheets,
+                                                     std::uint32_t row, std::uint32_t col) {
   const Cell* previous = sheets[sheet_index].cell_at(row, col);
   const bool removed_formula = previous != nullptr && !previous->formula_text.empty();
   sheets[sheet_index].clear_error_detail(row, col);
@@ -142,7 +160,7 @@ void prepare_cell_overwrite(const eval::RecalcEngine::LockedMutator& mutator, st
   detail::mark_dependents_dirty(mutator, node);
   mark_blocked_spill_anchors_released_by_cell(mutator, sheet_index, sheets, row, col);
   mutator.clear_cell_dependencies(node, removed_formula, eval::FormulaText::kRemoved, sheets[sheet_index]);
-  mark_spill_anchor_dirty_if_covered(mutator, sheet_index, sheets, row, col);
+  return mark_spill_anchor_dirty_if_covered(mutator, sheet_index, sheets, row, col);
 }
 
 }  // namespace
@@ -194,8 +212,9 @@ void Workbook::put_cell_value(std::size_t sheet_index, std::uint32_t row, std::u
 
 void Workbook::put_cell_value_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col, Value value) {
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  prepare_cell_overwrite(mutator, sheet_index, sheets_, row, col);
+  const std::optional<SpillFootprint> displaced = prepare_cell_overwrite(mutator, sheet_index, sheets_, row, col);
   sheets_[sheet_index].set_cell_value(row, col, value);
+  block_displaced_spill(sheets_[sheet_index], displaced);
 }
 
 Expected<void, Error> Workbook::set_cell_text(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
@@ -213,8 +232,9 @@ void Workbook::put_cell_text(std::size_t sheet_index, std::uint32_t row, std::ui
 void Workbook::put_cell_text_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
                                     std::string_view text) {
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  prepare_cell_overwrite(mutator, sheet_index, sheets_, row, col);
+  const std::optional<SpillFootprint> displaced = prepare_cell_overwrite(mutator, sheet_index, sheets_, row, col);
   sheets_[sheet_index].set_cell_text(row, col, text);
+  block_displaced_spill(sheets_[sheet_index], displaced);
 }
 
 void Workbook::erase_cells_in(std::size_t sheet_index, const MergeRange& rect) {
@@ -467,7 +487,8 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
     const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
     // Query the covering spill BEFORE the sheet write clears it, so a write
     // into a live spill's phantom re-dirties the anchor.
-    mark_spill_anchor_dirty_if_covered(mutator, sheet_index, sheets_, row, col);
+    const std::optional<SpillFootprint> displaced =
+        mark_spill_anchor_dirty_if_covered(mutator, sheet_index, sheets_, row, col);
     mark_blocked_spill_anchors_released_by_cell(mutator, sheet_index, sheets_, row, col);
     sheets_[sheet_index].clear_error_detail(row, col);
     // The registration below wakes the readers of the new block; those of a replaced one are found before it goes.
@@ -481,6 +502,7 @@ void Workbook::put_cell_formula_locked(std::size_t sheet_index, std::uint32_t ro
     // arena moves with its nodes in place, so `root` stays valid below.
     sheets_[sheet_index].set_cell_formula(row, col, std::move(formula.text),
                                           keep_formula_tree(formula, kept_tree_bytes_));
+    block_displaced_spill(sheets_[sheet_index], displaced);
     // Marked as Excel 365 marks a typed formula; a reader sets the file's own mark at the end of the sheet.
     const bool reader_marks = mark == DynamicArrayMark::kSetByReader;
     sheets_[sheet_index].set_cell_dynamic_array(row, col,
