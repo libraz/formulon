@@ -1105,18 +1105,12 @@ class RecalcEngine {
   /// Drops `cell`'s range, 3-D span, volatile and spill-producer registrations
   /// once its graph edges have been handled.
   void drop_cell_registrations_locked(CellNodeId cell);
-  struct RegisteredThreeDSpan {
-    CellNodeId owner;
-    ThreeDSheetSpanDependency span;
-  };
   /// The per-formula tags a registration records from `ExtractedDeps`, keyed by the formula cell.
   struct FormulaTags {
     // Ref3D metadata is kept separately from cell/range edges so structural
     // edits can wake every owner whose shared coordinates read the edited
     // sheet, including spans reached through defined-name expansion.
-    std::vector<RegisteredThreeDSpan> three_d_span_dependencies;
-    // Owners present in `three_d_span_dependencies`, so a rewrite skips the scan.
-    std::unordered_set<CellNodeId, CellNodeIdHash> three_d_span_owners;
+    std::unordered_map<CellNodeId, std::vector<ThreeDSheetSpanDependency>, CellNodeIdHash> three_d_spans;
     // Formula cells with `ExtractedDeps::calls_external_name`.
     std::unordered_set<CellNodeId, CellNodeIdHash> external_name_callers;
     // Formula cells with `ExtractedDeps::calls_getpivotdata`.

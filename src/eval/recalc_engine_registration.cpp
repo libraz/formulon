@@ -11,7 +11,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <unordered_set>
 #include <vector>
 
 #include "cell.h"
@@ -46,10 +45,8 @@ ExtractedDeps RecalcEngine::registered_static_dependencies_locked(CellNodeId cel
   }
   range_dependencies_.for_each_range_of_owner(
       cell, [&deps](const CellRangeDependency& range) { deps.range_deps.push_back(range); });
-  for (const RegisteredThreeDSpan& entry : formula_tags_.three_d_span_dependencies) {
-    if (entry.owner == cell) {
-      deps.three_d_spans.push_back(entry.span);
-    }
+  if (const auto spans = formula_tags_.three_d_spans.find(cell); spans != formula_tags_.three_d_spans.end()) {
+    deps.three_d_spans = spans->second;
   }
   return deps;
 }
@@ -57,15 +54,11 @@ ExtractedDeps RecalcEngine::registered_static_dependencies_locked(CellNodeId cel
 std::vector<CellNodeId> RecalcEngine::LockedMutator::three_d_span_owners_covering_sheet(
     std::uint16_t edited_sheet) const {
   std::vector<CellNodeId> owners;
-  owners.reserve(engine_.formula_tags_.three_d_span_dependencies.size());
-  std::unordered_set<CellNodeId, CellNodeIdHash> seen;
-  seen.reserve(engine_.formula_tags_.three_d_span_dependencies.size());
-  for (const RegisteredThreeDSpan& entry : engine_.formula_tags_.three_d_span_dependencies) {
-    if (edited_sheet < entry.span.sheet_first || edited_sheet > entry.span.sheet_last) {
-      continue;
-    }
-    if (seen.insert(entry.owner).second) {
-      owners.push_back(entry.owner);
+  for (const auto& [owner, spans] : engine_.formula_tags_.three_d_spans) {
+    if (std::any_of(spans.begin(), spans.end(), [edited_sheet](const ThreeDSheetSpanDependency& span) {
+          return edited_sheet >= span.sheet_first && edited_sheet <= span.sheet_last;
+        })) {
+      owners.push_back(owner);
     }
   }
   sort_cell_ids(owners);
@@ -73,9 +66,9 @@ std::vector<CellNodeId> RecalcEngine::LockedMutator::three_d_span_owners_coverin
 }
 
 void RecalcEngine::FormulaTags::add(CellNodeId cell, const ExtractedDeps& deps) {
-  for (const ThreeDSheetSpanDependency span : deps.three_d_spans) {
-    three_d_span_dependencies.push_back(RegisteredThreeDSpan{cell, span});
-    three_d_span_owners.insert(cell);
+  if (!deps.three_d_spans.empty()) {
+    std::vector<ThreeDSheetSpanDependency>& spans = three_d_spans[cell];
+    spans.insert(spans.end(), deps.three_d_spans.begin(), deps.three_d_spans.end());
   }
   if (deps.calls_external_name) {
     external_name_callers.insert(cell);
@@ -98,12 +91,7 @@ void RecalcEngine::FormulaTags::add(CellNodeId cell, const ExtractedDeps& deps) 
 }
 
 void RecalcEngine::FormulaTags::erase(CellNodeId cell) {
-  if (three_d_span_owners.erase(cell) != 0U) {
-    three_d_span_dependencies.erase(
-        std::remove_if(three_d_span_dependencies.begin(), three_d_span_dependencies.end(),
-                       [cell](const RegisteredThreeDSpan& entry) { return entry.owner == cell; }),
-        three_d_span_dependencies.end());
-  }
+  three_d_spans.erase(cell);
   external_name_callers.erase(cell);
   pivot_data_readers.erase(cell);
   host_thread_affine_cells.erase(cell);
@@ -113,8 +101,7 @@ void RecalcEngine::FormulaTags::erase(CellNodeId cell) {
 }
 
 void RecalcEngine::FormulaTags::clear() {
-  three_d_span_dependencies.clear();
-  three_d_span_owners.clear();
+  three_d_spans.clear();
   external_name_callers.clear();
   pivot_data_readers.clear();
   host_thread_affine_cells.clear();

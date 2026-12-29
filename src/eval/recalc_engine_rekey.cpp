@@ -163,16 +163,16 @@ void RecalcEngine::FormulaTags::append_digest(std::vector<std::string>& lines) c
   for (const CellNodeId cell : this_row_readers) {
     lines.push_back("this-row " + cell_text(cell));
   }
-  for (const RegisteredThreeDSpan& entry : three_d_span_dependencies) {
-    lines.push_back("span " + cell_text(entry.owner) + ' ' + std::to_string(entry.span.sheet_first) + ':' +
-                    std::to_string(entry.span.sheet_last));
+  for (const auto& [owner, spans] : three_d_spans) {
+    for (const ThreeDSheetSpanDependency& span : spans) {
+      lines.push_back("span " + cell_text(owner) + ' ' + std::to_string(span.sheet_first) + ':' +
+                      std::to_string(span.sheet_last));
+    }
   }
 }
 
 std::vector<CellNodeId> RecalcEngine::FormulaTags::rekey(const CellRelocation& relocation) {
-  move_and_compact(three_d_span_dependencies,
-                   [&relocation](RegisteredThreeDSpan& entry) { return relocation.relocate(entry.owner); });
-  (void)relocate_keys(three_d_span_owners, relocation);
+  (void)relocate_keys(three_d_spans, relocation);
   (void)relocate_keys(external_name_callers, relocation);
   (void)relocate_keys(pivot_data_readers, relocation);
   (void)relocate_keys(host_thread_affine_cells, relocation);
