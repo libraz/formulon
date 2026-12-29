@@ -18,6 +18,7 @@
 #include "parser/token.h"
 #include "utils/a1_ref.h"
 #include "utils/strings.h"
+#include "utils/text_ops.h"
 
 namespace formulon {
 class Arena;
@@ -129,8 +130,8 @@ inline std::uint32_t DecodeColumnLetters(std::string_view letters) noexcept {
 }
 
 // Byte length of the bare qualifier run starting at `pos` of `text`: ASCII
-// letters, digits, `.`, `_` and non-ASCII characters other than U+3000 and
-// U+FEFF. It is the shape of an unquoted local sheet qualifier and of the
+// letters, digits, `.`, `_` and well-formed non-ASCII characters other than
+// U+3000 and U+FEFF. It is the shape of an unquoted local sheet qualifier and of the
 // book and sheet parts of an unquoted cross-workbook qualifier.
 inline std::size_t BareQualifierRunLength(std::string_view text, std::size_t pos) noexcept {
   std::size_t i = pos;
@@ -148,7 +149,12 @@ inline std::size_t BareQualifierRunLength(std::string_view text, std::size_t pos
     if (rest.substr(0, kIdeographicSpace.size()) == kIdeographicSpace || rest.substr(0, kUtf8Bom.size()) == kUtf8Bom) {
       break;
     }
-    ++i;
+    // A malformed sequence ends the run, as it ends an identifier.
+    const Utf8DecodeResult cp = decode_first_utf8_codepoint(rest);
+    if (!cp.valid) {
+      break;
+    }
+    i += cp.byte_len;
   }
   return i - pos;
 }
