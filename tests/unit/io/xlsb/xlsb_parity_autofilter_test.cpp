@@ -542,6 +542,55 @@ TEST(XlsbParityAutoFilterDateGroups, EveryPlainGroupingMatchesExcel) {
   }
 }
 
+/// The field-read error a record cut to `size` bytes gives: the one for the width of the field the cut lands in.
+std::string CutFieldMessage(const std::vector<std::size_t>& widths, std::size_t size) {
+  std::size_t end = 0;
+  for (const std::size_t width : widths) {
+    end += width;
+    if (size < end) {
+      return width == 1U   ? "xlsb u8 read out of range"
+             : width == 2U ? "xlsb u16 read out of range"
+             : width == 4U ? "xlsb u32 read out of range"
+                           : "xlsb double read out of range";
+    }
+  }
+  return "";
+}
+
+// A short date-group item or dynamic filter refuses with the read error of the first field it cuts.
+TEST(XlsbParityAutoFilterTruncation, AShortFixedRecordGivesItsFirstCutFieldsError) {
+  struct Case {
+    const char* fixture;
+    std::uint16_t type;
+    std::vector<std::size_t> widths;
+  };
+  const Case cases[] = {
+      {"date_group_plain", kBrtAFilterDateGroupItem, {2, 2, 4, 2, 2, 2, 2, 4, 4}},
+      {"dynamic", kBrtDynamicFilter, {4, 1, 8, 8}},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.fixture);
+    const Records excel = ExcelBlock(c.fixture);
+    const auto at = std::find_if(excel.begin(), excel.end(), [&c](const auto& rec) { return rec.first == c.type; });
+    ASSERT_NE(at, excel.end());
+    const std::size_t full = static_cast<std::size_t>(at - excel.begin());
+    ASSERT_TRUE(static_cast<bool>(ReadBlock(excel)));
+    for (std::size_t size = 0; size < excel[full].second.size(); ++size) {
+      SCOPED_TRACE(size);
+      const std::string expected = CutFieldMessage(c.widths, size);
+      if (expected.empty()) {
+        break;
+      }
+      Records cut = excel;
+      cut[full].second.resize(size);
+      auto filter = ReadBlock(cut);
+      ASSERT_FALSE(static_cast<bool>(filter));
+      EXPECT_EQ(filter.error().code, FormulonErrorCode::kIoXlsbRecordTruncated);
+      EXPECT_EQ(filter.error().message, expected);
+    }
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

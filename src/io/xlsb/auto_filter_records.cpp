@@ -37,6 +37,8 @@ constexpr std::uint32_t kKpiNil = 0xFFFFFFFFU;
 // word, then a text value's zero byte and nil word before its string, or a date group's body before its nil word.
 constexpr std::size_t kRichFiltersBeginSize = 12;
 constexpr std::size_t kDateGroupBodySize = 24;
+// A `BrtDynamicFilter`'s cft, flag byte and two doubles.
+constexpr std::size_t kDynamicFilterSize = 21;
 constexpr std::uint32_t kRichItemNil = 0xFFFFFFFFU;
 // BrtBeginFilters calendarType: the ST_CalendarType values in schema order; index 0 is `none`.
 constexpr std::string_view kCalendarNames[] = {"",
@@ -161,20 +163,19 @@ Expected<void, Error> ReadCustomFilter(ByteSpan payload, CustomFilter* out) {
   }
 }
 
+/// Reads the date-group body: year, month, the u32 day, hour, minute, second, two unused fields, then the grouping.
 Expected<void, Error> ReadDateGroup(ByteSpan payload, DateGroupItem* out) {
-  ASSIGN_OR_RETURN(const std::uint16_t yr, read_u16(payload));
-  ASSIGN_OR_RETURN(const std::uint16_t mon, read_u16(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t dom, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint16_t hour, read_u16(payload));
-  ASSIGN_OR_RETURN(const std::uint16_t min, read_u16(payload));
-  ASSIGN_OR_RETURN(const std::uint16_t sec, read_u16(payload));
-  ASSIGN_OR_RETURN(const std::uint16_t unused1, read_u16(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t unused2, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint32_t dnt, read_u32(payload));
-  (void)unused1;
-  (void)unused2;
+  if (payload.size < kDateGroupBodySize) {
+    // The error is the read error of the first field the record cuts.
+    const std::size_t at = payload.size;
+    return read_out_of_range(at < 4U ? 2U : at < 8U ? 4U : at < 16U ? 2U : 4U);
+  }
+  const std::uint8_t* const p = payload.data;
   // Fields finer than the grouping are kept as stored: Excel's own year items carry month 1 and day 1 there.
-  if (make_date_group_item(dnt, {yr, mon, dom, hour, min, sec}, out) != nullptr) {
+  if (make_date_group_item(
+          load_u32(p + 20),
+          {load_u16(p), load_u16(p + 2), load_u32(p + 4), load_u16(p + 8), load_u16(p + 10), load_u16(p + 12)},
+          out) != nullptr) {
     return Corrupt("xlsb BrtAFilterDateGroupItem is out of range");
   }
   return Expected<void, Error>::Ok();
@@ -267,11 +268,16 @@ Expected<void, Error> ReadTop10(ByteSpan payload, Top10Filter* out) {
   return Expected<void, Error>::Ok();
 }
 
+/// Reads a `BrtDynamicFilter`: the u32 cft, a flag byte, then the value and maximum doubles.
 Expected<void, Error> ReadDynamic(ByteSpan payload, DynamicFilter* out) {
-  ASSIGN_OR_RETURN(const std::uint32_t cft, read_u32(payload));
-  ASSIGN_OR_RETURN(const std::uint8_t flags, read_u8(payload));
-  ASSIGN_OR_RETURN(const double value, read_double(payload));
-  ASSIGN_OR_RETURN(const double value_max, read_double(payload));
+  if (payload.size < kDynamicFilterSize) {
+    // The error is the read error of the first field the record cuts.
+    return read_out_of_range(payload.size < 4U ? 4U : payload.size == 4U ? 1U : sizeof(double));
+  }
+  const std::uint32_t cft = load_u32(payload.data);
+  const std::uint8_t flags = payload.data[4];
+  const double value = load_f64(payload.data + 5);
+  const double value_max = load_f64(payload.data + 13);
   std::uint32_t index = 0;
   if (cft <= 2U) {
     index = cft;
