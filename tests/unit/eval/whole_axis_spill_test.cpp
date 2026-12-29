@@ -641,6 +641,15 @@ TEST(WholeAxisArgumentShape, ConditionalAggregatesOverUnevenColumns) {
   ExpectNumber(UnevenValue("=SUMPRODUCT((A:A>1)*B:B)"), 50.0, "SUMPRODUCT((A:A>1)*B:B)");
 }
 
+TEST(WholeAxisArgumentShape, AColumnPairsWithACallMappedOverOne) {
+  ExpectNumber(UnevenValue("=SUM(FILTER(A:A,ISNUMBER(B:B)))"), 6.0, "FILTER(A:A,ISNUMBER(B:B))");
+  ExpectNumber(UnevenValue("=SUM(FILTER(A:B,LEN(A:A)>0))"), 75.0, "FILTER(A:B,LEN(A:A)>0)");
+  ExpectNumber(UnevenValue("=SUM(FILTER(ABS(A:A),B:B>10))"), 5.0, "FILTER(ABS(A:A),B:B>10)");
+  ExpectNumber(UnevenValue("=INDEX(SORTBY(A:A,LEN(B:B),-1),1,1)"), 1.0, "SORTBY(A:A,LEN(B:B),-1)");
+  ExpectNumber(UnevenValue("=INDEX(HSTACK(A:A,LEN(B:B)),1048576,1)+7"), 7.0, "HSTACK(A:A,LEN(B:B))");
+  ExpectNumber(UnevenValue("=SUM(FILTER(A:A,ISNUMBER(TRIM(B:B)*1)))"), 6.0, "FILTER(A:A,ISNUMBER(TRIM(B:B)*1))");
+}
+
 TEST(WholeAxisArgumentShape, FilterOverUnevenColumns) {
   const Workbook wb = UnevenColumns();
   Arena arena;

@@ -29,6 +29,8 @@
 #include "eval/reference/ref_value.h"
 #include "eval/spill_anchor.h"
 #include "eval/structured_ref_project.h"
+#include "eval/tree_walker/dispatch.h"
+#include "eval/tree_walker_lazy_table.h"
 #include "parser/ast.h"
 #include "parser/reference.h"
 #include "sheet.h"
@@ -703,10 +705,35 @@ struct AxisSpan {
   bool whole_axis = false;
 };
 
+void collect_axis_spans(const parser::AstNode& node, Arena& arena, const EvalContext& ctx, std::uint32_t depth,
+                        std::vector<AxisSpan>* out);
+
+// The spans of a call that lifts over them (`LEN(A:A)`): its result has an element for every declared cell, so each
+// span counts as one that covers its axis.
+void collect_lifted_axis_spans(const parser::AstNode& call, Arena& arena, const EvalContext& ctx, std::uint32_t depth,
+                               std::vector<AxisSpan>* out) {
+  const std::string_view name = strip_future_prefix(call.as_call_name());
+  const LazyEntry* lazy = find_lazy_entry(name);
+  const FunctionDef* builtin = lazy == nullptr ? lookup_on_current_host(default_registry(), name) : nullptr;
+  if (lazy == nullptr && builtin == nullptr) {
+    return;
+  }
+  const std::size_t first = out->size();
+  for (std::uint32_t i = 0; i < call.as_call_arity(); ++i) {
+    if (lazy != nullptr ? lifts_array_at(*lazy, i) : lifts_array_at(*builtin, i)) {
+      collect_axis_spans(call.as_call_arg(i), arena, ctx, depth + 1U, out);
+    }
+  }
+  for (std::size_t i = first; i < out->size(); ++i) {
+    (*out)[i].whole_axis = false;
+  }
+}
+
 // Collects the axis-spanning static references `node` reads without a call
 // dispatch of its own: operands of operators, LET-bound names, and the
-// reference-shaped calls `resolve_range_arg` expands in place. Any other call
-// is dispatched, and so computes its own shared extent.
+// reference-shaped calls `resolve_range_arg` expands in place, plus those a
+// lifting call maps cell by cell. Any other call is dispatched, and so
+// computes its own shared extent.
 void collect_axis_spans(const parser::AstNode& node, Arena& arena, const EvalContext& ctx, std::uint32_t depth,
                         std::vector<AxisSpan>* out) {
   constexpr std::uint32_t kMaxDepth = 32U;
@@ -750,7 +777,9 @@ void collect_axis_spans(const parser::AstNode& node, Arena& arena, const EvalCon
         for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
           collect_axis_spans(node.as_call_arg(i), arena, ctx, depth + 1U, out);
         }
+        return;
       }
+      collect_lifted_axis_spans(node, arena, ctx, depth, out);
       return;
     default:
       return;
