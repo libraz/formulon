@@ -2304,13 +2304,15 @@ TEST(FormulonCApiTable, ColumnPatchOnATableWithoutDataRowsSetsTheMarkOnly) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   const char* columns[] = {"a", "b", "c"};
-  for (std::uint32_t col = 0; col < 3; ++col) {
-    ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 1, col, columns[col]), 0);
-  }
-  const fm_cell_rect_t ref{1, 0, 2, 2};  // header row and totals row only
+  // An add keeps a data row, so a header and totals row alone come from showing the header over a lone totals row.
+  const fm_cell_rect_t ref{2, 0, 2, 2};
   std::size_t index = 99U;
-  ASSERT_EQ(AddTable(wb.handle, 0, &ref, "Tbl", columns, 3, "TableStyleMedium2", 1, 1, &index), 0)
+  ASSERT_EQ(AddTable(wb.handle, 0, &ref, "Tbl", columns, 3, "TableStyleMedium2", 0, 1, &index), 0)
       << fm_get_last_error_message();
+  fm_table_patch_t show = TablePatch();
+  show.header_row_op = FM_PATCH_OP_SET;
+  show.header_row = 1;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &show), 0) << fm_get_last_error_message();
   ASSERT_EQ(SetTableColumnCalculatedFormula(wb.handle, 0, 0, 2, "=A3*10"), 0) << fm_get_last_error_message();
   const ColumnRead read = ReadColumn(wb.handle, 2);
   EXPECT_TRUE(read.has_calc);

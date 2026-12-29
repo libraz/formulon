@@ -1014,9 +1014,13 @@ TEST(WorkbookTableChecks, TheTotalsRowCheckAnswersAsTheToggle) {
   {
     SCOPED_TRACE("hide with no data row");
     Workbook wb = Book();
-    TableMetadata table = MakeTable("Sales", "A1:B2", {"P", "Q"});
+    // An add keeps a data row, so the table shows its header over a lone totals row.
+    TableMetadata table = MakeTable("Sales", "A2:B2", {"P", "Q"});
+    table.header_row = false;
     table.totals_row = true;
     AddTable(wb, std::move(table));
+    ASSERT_TRUE(wb.set_table_header_row(0, true).has_value());
+    ASSERT_EQ(wb.tables()[0].ref, "A1:B2");
     ExpectTotalsCheckAgrees(wb, false, std::nullopt);
   }
 }

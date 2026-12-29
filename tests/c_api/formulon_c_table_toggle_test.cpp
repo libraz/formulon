@@ -19,11 +19,15 @@ constexpr fm_status_t kInvalidArgument = static_cast<fm_status_t>(formulon::Form
 constexpr std::uint32_t kLastRow = 1048575U;
 
 /// Sheet1 with table `Sales` over `ref` (two columns, B:C by default): Product / Amount headers on its first row, then
-/// R1 / 10, R2 / 20, ... on the data rows, and a totals row on the last row when `totals`.
+/// R1 / 10, R2 / 20, ... on the data rows, and a totals row on the last row when `totals`. An add keeps a data row, so
+/// a header and totals row alone come from showing the header over a lone totals row.
 void Create(WorkbookGuard& wb, fm_cell_rect_t ref = {2, 1, 4, 2}, std::int32_t totals = 0) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
-  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, ref.first_row, ref.first_col, "Product"), 0);
-  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, ref.first_row, ref.first_col + 1U, "Amount"), 0);
+  const bool bare = totals != 0 && ref.last_row == ref.first_row + 1U;
+  if (!bare) {
+    ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, ref.first_row, ref.first_col, "Product"), 0);
+    ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, ref.first_row, ref.first_col + 1U, "Amount"), 0);
+  }
   const std::uint32_t data_end = ref.last_row - (totals != 0 ? 1U : 0U);
   for (std::uint32_t row = ref.first_row + 1U; row <= data_end; ++row) {
     const std::uint32_t n = row - ref.first_row;
@@ -32,8 +36,16 @@ void Create(WorkbookGuard& wb, fm_cell_rect_t ref = {2, 1, 4, 2}, std::int32_t t
   }
   const char* columns[] = {"Product", "Amount"};
   std::size_t index = 99U;
-  ASSERT_EQ(AddTable(wb.handle, 0, &ref, "Sales", columns, 2, "TableStyleMedium2", 1, totals, &index), 0)
+  fm_cell_rect_t added = ref;
+  added.first_row = bare ? ref.last_row : ref.first_row;
+  ASSERT_EQ(AddTable(wb.handle, 0, &added, "Sales", columns, 2, "TableStyleMedium2", bare ? 0 : 1, totals, &index), 0)
       << fm_get_last_error_message();
+  if (bare) {
+    fm_table_patch_t show = FM_STRUCT_INIT(fm_table_patch_t);
+    show.header_row_op = FM_PATCH_OP_SET;
+    show.header_row = 1;
+    ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &show), 0) << fm_get_last_error_message();
+  }
 }
 
 /// A second table `name` over the two-column `ref`, headers K / L.

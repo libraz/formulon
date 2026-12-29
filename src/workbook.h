@@ -1374,9 +1374,13 @@ class Workbook {
   /// (`insert_cells`, `insert_row_shift`); every check runs before the shift.
   /// Such a range on the grid's last row is `kPreconditionFailed`, the shift
   /// is refused as `insert_cells` refuses it, and a one-row range with both a
-  /// header and a totals row is `kInvalidArgument`. A table created without a
-  /// totals row is marked as never having shown one. One created with it
-  /// reads each column's settings from its own totals cell
+  /// header and a totals row is `kInvalidArgument`. A two-row range with both a
+  /// header and a totals row becomes the header, one blank data row and the
+  /// totals row; an occupied second row or row below moves down within the
+  /// table's columns, as for a header-only range and with the same refusals,
+  /// and such a range ending on the grid's last row is `kPreconditionFailed`.
+  /// A table created without a totals row is marked as never having shown one.
+  /// One created with it reads each column's settings from its own totals cell
   /// (`sync_table_totals_cell`) when any totals-row cell holds content,
   /// keeps the columns' given settings when the row is blank, and takes the
   /// totals defaults `set_table_totals_row` writes only when the row is blank
@@ -1384,7 +1388,7 @@ class Workbook {
   Expected<std::size_t, Error> add_table(TableMetadata table);
 
   /// Checks a new table's range, column count, row flags, name, `style_name` when given, and room for
-  /// the blank row a header-only range takes, in `add_table`'s order.
+  /// the blank data row a header-only or header-and-totals range takes, in `add_table`'s order.
   Expected<void, Error> check_add_table(std::size_t sheet_index, std::string_view ref,
                                         const std::optional<MergeRange>& rect, std::string_view name,
                                         std::string_view display_name, std::size_t column_count, bool header_row,

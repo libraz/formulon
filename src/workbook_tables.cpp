@@ -142,6 +142,11 @@ Expected<void, Error> Workbook::check_add_table(std::size_t sheet_index, std::st
     return make_error(FormulonErrorCode::kPreconditionFailed,
                       "range cannot be a header row on the last row of the grid", "ref=" + std::string(ref));
   }
+  const bool totals_add = header_row && totals_row && rect->last_row == rect->first_row + 1U;
+  if (totals_add && rect->last_row + 1U >= Sheet::kMaxRows) {
+    return make_error(FormulonErrorCode::kPreconditionFailed,
+                      "table range has no room for a data row on the last row of the grid", "ref=" + std::string(ref));
+  }
   return Expected<void, Error>::Ok();
 }
 
@@ -242,8 +247,9 @@ Expected<std::size_t, Error> Workbook::add_table(TableMetadata table) {
       table.sheet_index, table.ref, rect, table.name, table.display_name, table.columns.size(), table.header_row,
       table.totals_row,
       table.style_info.present ? std::optional<std::string_view>(table.style_info.name) : std::nullopt));
-  // A header-only range takes a blank data row below it.
+  // A header-only range takes a blank data row below it; a header and totals row alone take one between them.
   const bool header_only = table.header_row && rect->first_row == rect->last_row;
+  const bool totals_add = table.header_row && table.totals_row && rect->last_row == rect->first_row + 1U;
   MergeRange extent = *rect;
   std::vector<PendingShift> shifts;
   if (header_only) {
@@ -255,10 +261,22 @@ Expected<std::size_t, Error> Workbook::add_table(TableMetadata table) {
       }
     }
     extent.last_row = placeholder.last_row;
+  } else if (totals_add) {
+    const MergeRange placeholder{rect->last_row, rect->first_col, rect->last_row, rect->last_col};
+    // Content on the second row or the one below moves down from the second row.
+    for (std::uint32_t row = rect->last_row; row <= rect->last_row + 1U && shifts.empty(); ++row) {
+      for (std::uint32_t col = rect->first_col; col <= rect->last_col && shifts.empty(); ++col) {
+        if (detail::cell_is_occupied(sheets_[table.sheet_index], row, col)) {
+          RETURN_IF_ERROR(check_band_edit(table.sheet_index, placeholder, CellShift::kDown));
+          shifts.push_back(PendingShift{table.sheet_index, placeholder, CellShift::kDown});
+        }
+      }
+    }
+    extent.last_row = rect->last_row + 1U;
   }
   RETURN_IF_ERROR(
       detail::check_table_range_free(*this, table.sheet_index, extent, std::nullopt, /*unmerge_inside=*/true, shifts));
-  // An occupied row under a header-only range moves down within the table's columns.
+  // Occupied rows move down within the table's columns.
   if (!shifts.empty()) {
     const Expected<void, Error> shifted = insert_cells(table.sheet_index, shifts.front().range, CellShift::kDown);
     assert(shifted.has_value());
@@ -268,6 +286,8 @@ Expected<std::size_t, Error> Workbook::add_table(TableMetadata table) {
     detail::set_table_ref(table, extent);
     table.insert_row = true;
     table.insert_row_shift = !shifts.empty();
+  } else if (totals_add) {
+    detail::set_table_ref(table, extent);
   }
   table.id = next_free_table_id(0);
   std::vector<std::string> names;

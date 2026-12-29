@@ -315,9 +315,13 @@ TEST(TableCalcColumnSet, RefusalsChangeNothing) {
 }
 
 TEST(TableCalcColumnSet, ZeroDataRowsSetsOnlyTheMark) {
-  // Header and totals row only: no data row to fill.
-  Workbook wb = PatternBook("");
-  AddTable(wb, "A2:C3", /*totals=*/true);
+  // Header and totals row only: no data row to fill. An add keeps one, so the header goes over a lone totals row.
+  Workbook wb = Workbook::create();
+  TableMetadata table = MakeTable("A3:C3", /*totals=*/true);
+  table.header_row = false;
+  ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+  ASSERT_TRUE(wb.set_table_header_row(0U, true).has_value());
+  ASSERT_EQ(wb.tables()[0].ref, "A2:C3");
   ASSERT_TRUE(wb.set_table_calculated_column(0U, 0U, 2U, "=A3*10").has_value());
   EXPECT_EQ(Mark(wb, 2U), "A3*10");
   // C3 keeps the default totals function of a column with no data, not the formula.

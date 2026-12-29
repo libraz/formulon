@@ -681,14 +681,101 @@ TEST(WorkbookTableTotalsRow, HidingShrinksTheTableAndClearsTheRow) {
 
 TEST(WorkbookTableTotalsRow, HidingKeepsADataRowUnderTheHeader) {
   Workbook wb = Workbook::create();
-  TableMetadata table = make_table("Thin", "A1:B2", 2);
+  // An add keeps a data row, so the table shows its header over a lone totals row.
+  TableMetadata table = make_table("Thin", "A2:B2", 2);
+  table.header_row = false;
   table.totals_row = true;
   ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+  ASSERT_TRUE(wb.set_table_header_row(0, true).has_value());
+  ASSERT_EQ(wb.tables()[0].ref, "A1:B2");
   const auto hidden = wb.set_table_totals_row(0, false);
   ASSERT_FALSE(hidden.has_value());
   EXPECT_EQ(hidden.error().code, FormulonErrorCode::kPreconditionFailed);
   EXPECT_EQ(wb.tables()[0].ref, "A1:B2");
   EXPECT_TRUE(wb.tables()[0].totals_row);
+}
+
+Expected<std::size_t, Error> AddWithTotals(Workbook& wb, const std::string& ref) {
+  TableMetadata table = make_table("Sales", ref, 2);
+  table.totals_row = true;
+  return wb.add_table(std::move(table));
+}
+
+TEST(WorkbookTableTotalsAdd, AHeaderAndATotalsRowTakeABlankDataRowBetweenThem) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(AddWithTotals(wb, "A1:B2").has_value());
+  const TableMetadata& table = wb.tables()[0];
+  EXPECT_EQ(table.ref, "A1:B3");
+  EXPECT_FALSE(table.insert_row);
+  EXPECT_FALSE(table.insert_row_shift);
+  EXPECT_TRUE(At(wb, 1U, 0U).is_blank());
+  EXPECT_TRUE(At(wb, 1U, 1U).is_blank());
+  EXPECT_FALSE(table.columns[0].totals_label.empty());
+  EXPECT_EQ(table.columns[1].totals_function, "count");
+}
+
+TEST(WorkbookTableTotalsAdd, ContentOnTheSecondRowEndsOnTheTotalsRow) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_value(0, 1U, 1U, Value::number(7.0)).has_value());
+  ASSERT_TRUE(wb.set_cell_value(0, 2U, 1U, Value::number(9.0)).has_value());
+  ASSERT_TRUE(AddWithTotals(wb, "A1:B2").has_value());
+  EXPECT_EQ(wb.tables()[0].ref, "A1:B3");
+  EXPECT_TRUE(At(wb, 1U, 1U).is_blank());
+  EXPECT_EQ(At(wb, 2U, 1U), Value::text("7"));
+  EXPECT_EQ(wb.tables()[0].columns[1].totals_label, "7");
+  EXPECT_EQ(At(wb, 3U, 1U), Value::number(9.0));
+}
+
+TEST(WorkbookTableTotalsAdd, ContentOnTheRowBelowMovesDown) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_value(0, 2U, 1U, Value::number(9.0)).has_value());
+  ASSERT_TRUE(AddWithTotals(wb, "A1:B2").has_value());
+  EXPECT_EQ(wb.tables()[0].ref, "A1:B3");
+  EXPECT_TRUE(At(wb, 1U, 1U).is_blank());
+  EXPECT_EQ(wb.tables()[0].columns[1].totals_function, "count");
+  EXPECT_EQ(At(wb, 3U, 1U), Value::number(9.0));
+}
+
+TEST(WorkbookTableTotalsAdd, ContentFurtherBelowStays) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.set_cell_value(0, 4U, 0U, Value::number(9.0)).has_value());
+  ASSERT_TRUE(AddWithTotals(wb, "A1:B2").has_value());
+  EXPECT_EQ(wb.tables()[0].ref, "A1:B3");
+  EXPECT_EQ(At(wb, 4U, 0U), Value::number(9.0));
+}
+
+TEST(WorkbookTableTotalsAdd, AMergeAcrossTheColumnEdgeBelowIsRefused) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.add_merge(0, MergeRange{2U, 1U, 2U, 2U}).has_value());  // B3:C3
+  const auto added = AddWithTotals(wb, "A1:B2");
+  ASSERT_FALSE(added.has_value());
+  EXPECT_EQ(added.error().code, FormulonErrorCode::kPreconditionFailed);
+  EXPECT_EQ(added.error().message, "table range cuts through merged cells");
+  EXPECT_TRUE(wb.tables().empty());
+  ASSERT_EQ(wb.sheet(0).merges().size(), 1U);
+  EXPECT_EQ(wb.sheet(0).merges()[0], (MergeRange{2U, 1U, 2U, 2U}));
+}
+
+TEST(WorkbookTableTotalsAdd, AShiftThatWouldSplitATableIsRefused) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.add_table(make_table("Other", "B5:C7", 2)).has_value());
+  ASSERT_TRUE(wb.set_cell_value(0, 1U, 0U, Value::number(1.0)).has_value());
+  const auto added = AddWithTotals(wb, "A1:B2");
+  ASSERT_FALSE(added.has_value());
+  EXPECT_EQ(added.error().code, FormulonErrorCode::kPreconditionFailed);
+  EXPECT_EQ(added.error().message, "Cannot change part of a table");
+  ASSERT_EQ(wb.tables().size(), 1U);
+  EXPECT_EQ(wb.tables()[0].ref, "B5:C7");
+  EXPECT_EQ(At(wb, 1U, 0U), Value::number(1.0));
+}
+
+TEST(WorkbookTableTotalsAdd, ARangeEndingOnTheLastGridRowHasNoRoom) {
+  Workbook wb = Workbook::create();
+  const auto added = AddWithTotals(wb, "A1048575:B1048576");
+  ASSERT_FALSE(added.has_value());
+  EXPECT_EQ(added.error().code, FormulonErrorCode::kPreconditionFailed);
+  EXPECT_EQ(added.error().message, "table range has no room for a data row on the last row of the grid");
+  EXPECT_TRUE(wb.tables().empty());
 }
 
 TEST(WorkbookTableTotalsRow, AnOutOfRangeIndexIsAnInvalidArgument) {
