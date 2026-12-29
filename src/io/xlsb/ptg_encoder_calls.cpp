@@ -39,7 +39,9 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
   // The arguments take the call's array evaluation unless its result is a reference or an array.
   const FlagScope args_array(call_args_array_,
                              std::exchange(call_array_, false) && !parser::xlsb_result_ends_array_context(name));
-  const bool reference_result = reference_slot && eval::builtin_returns_reference(name);
+  // Excel stores REDUCE as a call that may return a reference too, though the engine gives its accumulator's value.
+  const bool reference_result =
+      reference_slot && (eval::builtin_returns_reference(name) || strings::case_insensitive_eq(name, "REDUCE"));
   // A call spelled as a built-in of the host binds the built-in, not a LET / LAMBDA name.
   if (in_let_scope(node.as_call_name()) && !call_binds_builtin(host_, name)) {
     return emit_name_call(node, name_call_class, node.as_call_name());
@@ -160,8 +162,13 @@ std::string_view Encoder::callee_record_name(std::string_view raw_name) const {
 }
 
 Expected<void, Error> Encoder::emit_call_arg(const parser::AstNode& node, std::string_view name, std::uint32_t i) {
-  next_slot_ = Slot{parser::xlsb_parameter_class(name, i), false,
-                    rule_ && (call_args_array_ || parser::xlsb_argument_array_context(name, i))};
+  const char letter = parser::xlsb_parameter_class(name, i);
+  // In a name's body a value parameter of a call returning a reference or an array stays value class
+  // (`SEQUENCE(A1)` -> 0x5A, `ABS(A1)` -> 0x7A).
+  const bool one_value =
+      name_body_ && letter == 'V' && (parser::xlsb_sets_calc_exp(name) || parser::xlsb_result_ends_array_context(name));
+  const FlagScope scope(in_array_operand_, in_array_operand_ && !one_value);
+  next_slot_ = Slot{letter, false, rule_ && (call_args_array_ || parser::xlsb_argument_array_context(name, i))};
   RETURN_IF_ERROR(emit(node.as_call_arg(i)));
   if (i + 1U == node.as_call_arity()) {
     emit_space(node, parser::WhitespaceSlot::kBeforeClose);

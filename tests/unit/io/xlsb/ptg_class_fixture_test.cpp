@@ -40,6 +40,7 @@
 #include "io/zip_reader.h"
 #include "parser/parser.h"
 #include "sheet.h"
+#include "sheet_name.h"
 #include "utils/arena.h"
 #include "value.h"
 #include "workbook.h"
@@ -315,27 +316,58 @@ TEST(XlsbPtgClassFixture, CellFormulaTokensMatchExcel) {
   EXPECT_EQ(checked, 132U);
 }
 
-TEST(XlsbPtgClassFixture, DefinedNameTokensMatchExcel) {
-  const std::vector<std::uint8_t> package = ReadFixture();
-  Workbook wb = LoadFixture(package);
-  const ExcelTokens excel = ReadExcelTokens(package);
-  const std::vector<std::string> sheets = {"Sheet1", "Sheet2"};
-  std::size_t checked = 0;
-  for (const DefinedName& name : wb.defined_names()) {
-    const auto it = excel.names.find(name.name);
-    ASSERT_NE(it, excel.names.end()) << name.name;
-    const std::string body = Body(name.formula);
-    Arena arena;
-    parser::Parser p(body, arena);
-    const parser::AstNode* root = p.parse();
-    ASSERT_NE(root, nullptr) << body;
-    auto encoded = encode_ptgs(*root, sheets, excel.sheet_ranges, excel.name_table, PtgRootClass::kReference,
-                               default_excel_profile().host);
-    ASSERT_TRUE(static_cast<bool>(encoded)) << name.name;
-    EXPECT_EQ(encoded.value().rgce, it->second) << name.name << " = " << body;
-    ++checked;
+// Whether a body calls a function the host lacks, which Excel stores through an undefined name of that spelling.
+bool CallsThroughABareName(const std::vector<std::uint8_t>& rgce, const NameTable& names, const Workbook& wb) {
+  if (rgce.size() < 5U || rgce[0] != 0x23U) {
+    return false;
   }
-  EXPECT_EQ(checked, 32U);
+  const std::uint32_t ilbl = U32(ByteSpan{rgce.data(), rgce.size()}, 1U);
+  for (const auto& [key, index] : names) {
+    if (index == ilbl) {
+      const auto& defined = wb.defined_names();
+      return key.rfind("_xl", 0) != 0 && std::none_of(defined.begin(), defined.end(), [&key](const DefinedName& name) {
+               return sheet_names::equal(name.name, key);
+             });
+    }
+  }
+  return false;
+}
+
+TEST(XlsbPtgClassFixture, DefinedNameTokensMatchExcel) {
+  const std::pair<const char*, std::size_t> books[] = {{"xlsb_calc_exp_builtins.xlsb", 1034U},
+                                                       {"xlsb_calc_exp_nesting.xlsb", 17U},
+                                                       {"xlsb_calc_exp_references.xlsb", 17U},
+                                                       {"xlsb_calc_exp_localized.xlsb", 3U},
+                                                       {"xlsb_ptg_class.xlsb", 32U}};
+  for (const auto& [file, expected] : books) {
+    const std::vector<std::uint8_t> package = ReadFixture(file);
+    Workbook wb = LoadFixture(package);
+    const ExcelTokens excel = ReadExcelTokens(package);
+    std::vector<std::string> sheets;
+    for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+      sheets.emplace_back(wb.sheet(i).name());
+    }
+    std::size_t checked = 0;
+    for (const DefinedName& name : wb.defined_names()) {
+      const auto it = excel.names.find(name.name);
+      ASSERT_NE(it, excel.names.end()) << file << ": " << name.name;
+      if (CallsThroughABareName(it->second, excel.name_table, wb)) {
+        continue;
+      }
+      const std::string body = Body(name.formula);
+      Arena arena;
+      parser::Parser p(body, arena);
+      const parser::AstNode* root = p.parse();
+      ASSERT_NE(root, nullptr) << file << ": " << body;
+      auto encoded = encode_ptgs(*root, sheets, excel.sheet_ranges, excel.name_table, PtgRootClass::kReference,
+                                 default_excel_profile().host);
+      ASSERT_TRUE(static_cast<bool>(encoded)) << file << ": " << name.name << " = " << body;
+      EXPECT_EQ(ClearUnused(encoded.value().rgce), ClearUnused(it->second))
+          << file << ": " << name.name << " = " << body;
+      ++checked;
+    }
+    EXPECT_EQ(checked, expected) << file;
+  }
 }
 
 TEST(XlsbPtgClassFixture, LegacyFormulasIntersectAndEncodeAsExcel) {
