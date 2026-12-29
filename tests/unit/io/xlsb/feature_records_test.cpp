@@ -67,6 +67,7 @@
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
+#include "io/xlsb/record_writer.h"
 #include "io/xlsb/styles_reader.h"
 #include "io/xlsb/styles_writer.h"
 #include "io/xlsb/writer.h"
@@ -77,6 +78,7 @@
 #include "sheet.h"
 #include "utils/arena.h"
 #include "workbook.h"
+#include "zip_repack_helpers.h"
 
 #ifndef FORMULON_FIXTURES_DIR
 #error "FORMULON_FIXTURES_DIR must be defined by the build"
@@ -1614,6 +1616,49 @@ TEST(XlsbDv14, UnadoptableRecordSurvivesASave) {
   auto again = io::xlsb::write_xlsb(back);
   ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
   EXPECT_EQ(RecordPayloads(again.value(), kM7Sheet3, kDVal14), (std::vector<std::string>{excel[0], patched}));
+}
+
+// A BrtDVal covering no cells has no anchor for its formulas, so it stays out of the model and is kept as read.
+TEST(XlsbFeatureRecords, ValidationWithAnEmptySqrefSurvivesASave) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+  DataValidation dv;
+  dv.ranges.push_back(MergeRange{1, 4, 6, 4});
+  dv.type = 1;  // whole
+  dv.formula1 = "1";
+  dv.formula2 = "10";
+  sheet.mutable_validations().push_back(dv);
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+
+  const char* const part = "xl/worksheets/sheet1.bin";
+  io::ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
+  auto body = zip.read_entry(part);
+  ASSERT_TRUE(static_cast<bool>(body));
+  std::vector<std::uint8_t> patched;
+  std::string patched_payload;
+  for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(body.value())) {
+    if (r.type != kDVal) {
+      io::xlsb::append_record(patched, body.value(), r);
+      continue;
+    }
+    // Flags, then the sqref: a count and one 16-byte range.
+    std::vector<std::uint8_t> payload(r.payload.data, r.payload.data + r.payload.size);
+    ASSERT_EQ(io::xlsb::load_u32(payload.data() + 4), 1U);
+    io::xlsb::store_u32(payload.data() + 4, 0U);
+    payload.erase(payload.begin() + 8, payload.begin() + 24);
+    patched_payload = Hex(SpanOf(payload));
+    io::xlsb::emit_record(patched, kDVal, payload);
+  }
+  ASSERT_FALSE(patched_payload.empty());
+
+  const Workbook back = ReadXlsbBytes(io::xlsb::RepackWithEntries(written.value(), {{part, patched}}));
+  EXPECT_TRUE(back.sheet(0).validations().empty());
+  auto again = io::xlsb::write_xlsb(back);
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  EXPECT_EQ(RecordPayloads(again.value(), part, kDVal), std::vector<std::string>{patched_payload});
+  EXPECT_EQ(RecordPayloads(again.value(), part, kBeginDVals), RecordPayloads(written.value(), part, kBeginDVals));
 }
 
 // An empty formula is written with no formula bytes (cb 0), which reads back as an absent formula. The rules differ
