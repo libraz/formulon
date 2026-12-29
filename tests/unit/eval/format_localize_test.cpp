@@ -236,7 +236,10 @@ TEST(FormatLocalizeRender, SpanishTextRefusesAnElapsedHourBesideAMarker) {
   for (const ExcelProfile profile :
        {ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsES}, ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsMX}}) {
     EXPECT_EQ(Render(0.75, "[h]:mm AM/PM", profile).status, FormatStatus::kValueError);
-    EXPECT_EQ(Render(0.75, "[h]:mm 上午/下午", profile).status, FormatStatus::kValueError);
+    // The Chinese marker is not the AM/PM marker; that section renders as before.
+    const Rendered chinese = Render(0.75, "[h]:mm 上午/下午", profile);
+    EXPECT_EQ(chinese.status, FormatStatus::kOk);
+    EXPECT_EQ(chinese.text, "18:00 下午");
     const Rendered letters = Render(0.75, "[h]:mm a/p", profile);
     EXPECT_EQ(letters.status, FormatStatus::kOk);
     EXPECT_EQ(letters.text, "18:00 00/p");

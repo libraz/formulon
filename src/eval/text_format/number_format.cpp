@@ -150,7 +150,7 @@ bool text_refuses_section(const Section& section, const LocaleFacts& facts) noex
   for (const Token& tk : section.tokens) {
     if (tk.kind == Tok::Point) {
       point_before_date = point_before_date || !date;
-    } else if (tk.kind == Tok::AmPm || tk.kind == Tok::AmPmChinese) {
+    } else if (tk.kind == Tok::AmPm) {
       marker = true;
     } else if (tk.kind == Tok::FracSecDigits || number_format_detail::is_date_tok(tk.kind)) {
       date = true;
