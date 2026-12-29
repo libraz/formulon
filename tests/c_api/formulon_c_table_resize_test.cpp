@@ -310,6 +310,27 @@ TEST(FormulonCApiTableResize, DroppingDataRowsWhileTheAutoFilterHidesRowsIsRefus
   EXPECT_EQ(Resize(wb.handle, kOriginal), 0) << "the current range is a no-op";
 }
 
+TEST(FormulonCApiTableResize, DroppingADataRowAboveATotalsRowWhileTheAutoFilterHidesRowsIsRefused) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  fm_table_patch_t totals = FM_STRUCT_INIT(fm_table_patch_t);
+  totals.totals_row_op = FM_PATCH_OP_SET;
+  totals.totals_row = 1;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &totals), 0) << fm_get_last_error_message();
+  FilterAboveTwo(wb.handle);
+  const fm_cell_rect_t with_totals{0, 0, 5, 2};
+  ASSERT_TRUE(RangeIs(wb.handle, with_totals));
+  const std::vector<std::tuple<std::string, std::string>> before = {{Text(wb.handle, 5, 0), Formula(wb.handle, 5, 0)},
+                                                                    {Text(wb.handle, 5, 1), Formula(wb.handle, 5, 1)}};
+  EXPECT_EQ(Resize(wb.handle, {0, 0, 4, 2}), FM_STATUS_PRECONDITION_FAILED);
+  EXPECT_TRUE(RangeIs(wb.handle, with_totals));
+  const std::vector<std::tuple<std::string, std::string>> after = {{Text(wb.handle, 5, 0), Formula(wb.handle, 5, 0)},
+                                                                   {Text(wb.handle, 5, 1), Formula(wb.handle, 5, 1)}};
+  EXPECT_EQ(after, before);
+  EXPECT_EQ(Value(wb.handle, 4, 0).u.number, 4.0);
+  EXPECT_EQ(Value(wb.handle, 4, 1).u.number, 8.0);
+}
+
 TEST(FormulonCApiTableResize, TurningTheHeaderRowOffDropsTheFilterBeforeTheRangeIsChecked) {
   WorkbookGuard wb;
   BuildTable(wb);
