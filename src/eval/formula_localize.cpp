@@ -198,7 +198,8 @@ void record_span(std::vector<FormulaSourceSpan>* spans, std::string_view f, std:
 
 // Rewrites the bracket group opening at `begin` (a `[`) into `out` and returns
 // the offset past its closing `]`. A `'` escapes the next byte; the separator
-// is only the one that directly follows a closing `]`, so `t[a,b]` is kept.
+// is only the one that follows a closing `]`, blanks between them allowed, so
+// `t[a,b]` is kept.
 std::size_t rewrite_structured_group(std::string_view f, std::size_t begin, ExcelProfile profile, bool to_locale,
                                      const LocaleFacts& facts, std::string& out,
                                      std::vector<FormulaSourceSpan>* spans) {
@@ -206,6 +207,7 @@ std::size_t rewrite_structured_group(std::string_view f, std::size_t begin, Exce
   int depth = 0;
   std::size_t i = begin;
   bool closed = false;
+  bool after_item = false;
   while (i < f.size() && !closed) {
     const std::size_t in_begin = i;
     const std::size_t out_begin = out.size();
@@ -215,6 +217,8 @@ std::size_t rewrite_structured_group(std::string_view f, std::size_t begin, Exce
     if (c == '#' && depth > 0) {
       close = f.find_first_of("[]", i + 1);
       if (close != std::string_view::npos && f[close] == ']') {
+        // Blanks after the word stay as written.
+        close = f.find_last_not_of(" \t", close - 1) + 1;
         word = translate_specifier(f.substr(i + 1, close - i - 1), profile.locale, to_locale);
       }
     }
@@ -225,7 +229,7 @@ std::size_t rewrite_structured_group(std::string_view f, std::size_t begin, Exce
       out.push_back('#');
       out.append(word);
       i = close;
-    } else if (c == from && depth == 1 && f[i - 1] == ']') {
+    } else if (c == from && depth == 1 && after_item) {
       out.push_back(to_locale ? facts.list_separator : ',');
       ++i;
     } else {
@@ -237,6 +241,7 @@ std::size_t rewrite_structured_group(std::string_view f, std::size_t begin, Exce
         closed = true;
       }
     }
+    after_item = (c == ']' && i == in_begin + 1) || (after_item && (c == ' ' || c == '\t'));
     record_span(spans, f, in_begin, i, out, out_begin);
   }
   return i;

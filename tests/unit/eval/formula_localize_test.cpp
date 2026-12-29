@@ -206,8 +206,10 @@ TEST(FormulaLocalize, QualifiedCallableNamesRemainVerbatim) {
 
 TEST(FormulaLocalize, CanonicalizeRoundTripsLocalize) {
   const char* const formulas[] = {
-      "=SUM(1.5,2)",       "=IF(TRUE,1.5,FALSE)",          "=SUM({1,2.5;3,4})", "=IFERROR(#N/A,\"x;y\")",
-      "=SUM('a;b'!A1,B2)", "=SUM(T[[#Headers],[a]],0.25)", "SUM(1,2)",          "= XLOOKUP( 1 , A:A , B:B )"};
+      "=SUM(1.5,2)", "=IF(TRUE,1.5,FALSE)", "=SUM({1,2.5;3,4})", "=IFERROR(#N/A,\"x;y\")", "=SUM('a;b'!A1,B2)",
+      "=SUM(T[[#Headers],[a]],0.25)", "SUM(1,2)", "= XLOOKUP( 1 , A:A , B:B )",
+      // Braces in a column name open no array constant; blanks around an item and its separator are part of the text.
+      "=SUM(T[A{B],1)", "=SUM(T[A}B],{1,2;3,4})", "=SUM(T[#Data ],1)", "=SUM(T[[#Headers] ,[a]],1)"};
   for (const auto& entry : detail::kExcelProfileIds) {
     for (const char* formula : formulas) {
       const std::string shown = localize_formula_text(formula, entry.profile);
@@ -221,6 +223,9 @@ TEST(FormulaLocalize, KeepsUnlocalizedTextVerbatim) {
   EXPECT_EQ(localize_in(ExcelLocale::kDeDE, "= sum( 1 , LOG10(A1) )"), "= SUMME( 1 ; LOG10(A1) )");
   // Structured-reference items take the locale's specifier words and list separator.
   EXPECT_EQ(localize_in(ExcelLocale::kDeDE, "=SUM(T[[#Headers],[A]],1)"), "=SUMME(T[[#Kopfzeilen];[A]];1)");
+  EXPECT_EQ(localize_in(ExcelLocale::kDeDE, "=SUM(T[[#Headers ] ,[A]],1)"), "=SUMME(T[[#Kopfzeilen ] ;[A]];1)");
+  // An escaped `]` belongs to the column name, and so does the comma after it.
+  EXPECT_EQ(localize_in(ExcelLocale::kDeDE, "=SUM(T[a'],b],1)"), "=SUMME(T[a'],b];1)");
   // A name that is not a call keeps its spelling.
   EXPECT_EQ(localize_in(ExcelLocale::kDeDE, "=SUM+1"), "=SUM+1");
   EXPECT_EQ(localize_in(ExcelLocale::kDeDE, "='a,b'!A1"), "='a,b'!A1");

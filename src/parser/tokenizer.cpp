@@ -346,11 +346,14 @@ const std::vector<Token>& Tokenizer::tokens() {
         continue;
       case '{':
         emit_single_char(TokenKind::LBrace);
-        ++brace_depth_;
+        // Inside a bracket a brace is a column-name character.
+        if (bracket_depth_ == 0) {
+          ++brace_depth_;
+        }
         continue;
       case '}':
         emit_single_char(TokenKind::RBrace);
-        if (brace_depth_ > 0) {
+        if (bracket_depth_ == 0 && brace_depth_ > 0) {
           --brace_depth_;
         }
         continue;
