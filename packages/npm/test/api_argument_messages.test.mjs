@@ -584,6 +584,16 @@ test('a negative integer in a record is InvalidArgument', async () => {
   });
 });
 
+test('a relativeIndent outside int32 is RangeError', async () => {
+  await withWorkbook((wb) => {
+    const ws = wb.sheet(0);
+    const path = 'Sheet.updateCellFormat patch.alignment.relativeIndent';
+    const update = (relativeIndent) => () => ws.updateCellFormat('A1', { alignment: { relativeIndent } });
+    refusesWith(update(2 ** 31), RangeError, `${path} is too large`);
+    refusesWith(update(-(2 ** 31) - 1), RangeError, `${path} is too small`);
+  });
+});
+
 test('a fractional integer in a record is RangeError', async () => {
   await withWorkbook((wb, f) => {
     const { ws, pivot, chart } = makeHandles(f, wb);
