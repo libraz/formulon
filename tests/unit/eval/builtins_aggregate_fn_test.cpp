@@ -409,6 +409,15 @@ TEST(BuiltinsAggregateFn, QuartileIncBadQuart) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
+TEST(BuiltinsAggregateFn, QuartileIncRefusesANegativeFractionAsQuartileDoes) {
+  Workbook wb = MakeOneToFive();
+  for (const char* formula : {"=AGGREGATE(17,6,A1:A5,-0.5)", "=QUARTILE.INC(A1:A5,-0.5)"}) {
+    const Value v = EvalSourceIn(formula, wb, wb.sheet(0));
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
+  }
+}
+
 TEST(BuiltinsAggregateFn, QuartileExcQuartZeroRejected) {
   Workbook wb = MakeOneToFive();
   const Value v = EvalSourceIn("=AGGREGATE(19,0,A1:A5,0)", wb, wb.sheet(0));

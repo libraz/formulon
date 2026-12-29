@@ -608,15 +608,14 @@ Value run_percentile(std::vector<double> xs, double p, bool exclusive) {
                 : numeric_aggregate_kernels::percentile_sorted_inc(xs, p));
 }
 
-// Shared body of QUARTILE.INC / QUARTILE.EXC: `quart` is truncated, must lie
-// in [lo, hi], and selects the percentile `quart / 4` (exact in binary).
-// INC accepts [0, 4]; EXC accepts [1, 3].
+// Shared body of QUARTILE.INC / QUARTILE.EXC: `quart` must lie in [lo, hi) and,
+// truncated, selects the percentile `quart / 4` (exact in binary).
+// INC accepts [0, 5); EXC accepts [1, 4).
 Value run_quartile(std::vector<double> xs, double quart_raw, double lo, double hi, bool exclusive) {
-  const double q_trunc = std::trunc(quart_raw);
-  if (!std::isfinite(q_trunc) || q_trunc < lo || q_trunc > hi) {
+  if (!(quart_raw >= lo && quart_raw < hi)) {
     return Value::error(ErrorCode::Num);
   }
-  const double p = q_trunc / 4.0;
+  const double p = std::trunc(quart_raw) / 4.0;
   return run_percentile(std::move(xs), p, exclusive);
 }
 
@@ -800,11 +799,11 @@ Value eval_aggregate_lazy(const parser::AstNode& call, Arena& arena, const Funct
         case kCodePercentileInc:
           return run_percentile(data(), k_raw, /*exclusive=*/false);
         case kCodeQuartileInc:
-          return run_quartile(data(), k_raw, 0.0, 4.0, /*exclusive=*/false);
+          return run_quartile(data(), k_raw, 0.0, 5.0, /*exclusive=*/false);
         case kCodePercentileExc:
           return run_percentile(data(), k_raw, /*exclusive=*/true);
         case kCodeQuartileExc:
-          return run_quartile(data(), k_raw, 1.0, 3.0, /*exclusive=*/true);
+          return run_quartile(data(), k_raw, 1.0, 4.0, /*exclusive=*/true);
         default:
           // Unreachable: code is constrained to [14, 19] in this branch.
           return Value::error(ErrorCode::Value);

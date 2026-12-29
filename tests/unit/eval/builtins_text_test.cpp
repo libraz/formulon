@@ -519,6 +519,16 @@ TEST(TextMid, NumCharsNegativeIsValueError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+// A count is refused below zero before it is truncated.
+TEST(TextCounts, ACountBetweenMinusOneAndZeroIsValueError) {
+  for (const char* formula :
+       {"=REPT(\"a\",-0.5)", "=MID(\"abc\",1,-0.5)", "=REPLACE(\"abc\",1,-0.5,\"x\")", "=LEFT(\"abc\",-0.5)"}) {
+    const Value v = EvalSource(formula);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << formula;
+  }
+}
+
 TEST(TextMid, NumCharsZeroReturnsEmpty) {
   const Value v = EvalSource("=MID(\"abc\", 1, 0)");
   ASSERT_TRUE(v.is_text());

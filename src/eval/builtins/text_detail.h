@@ -95,7 +95,7 @@ struct TextWindowArgs {
 };
 
 // Coerces the arguments left to right (`new_text` only when `arity > 3`),
-// then rejects `start < 1` or `count < 0` with `#VALUE!`. `snap_start`
+// then rejects `start < 1` or `count < 0`, before truncation, with `#VALUE!`. `snap_start`
 // reads `start` through `read_snapped_int_arg`.
 Expected<TextWindowArgs, ErrorCode> read_text_window_args(const Value* args, std::uint32_t arity, bool snap_start);
 

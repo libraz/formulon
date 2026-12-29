@@ -140,17 +140,18 @@ Value Right(const Value* args, std::uint32_t arity, Arena& arena) {
   return text_detail::right_in(in.text, in.count, TextIndexUnit::kCodePoints, arena);
 }
 
-// REPT(text, n) - repeat. n<0 -> `#VALUE!`. Excel caps the result length at
+// REPT(text, n) - repeat. n<0, before truncation, -> `#VALUE!`. Excel caps the result length at
 // 32,767 UTF-16 units; exceeding the cap also surfaces as `#VALUE!`.
 Value Rept(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   auto text = coerce_to_text(args[0]);
   if (!text) {
     return Value::error(text.error());
   }
-  ASSIGN_OR_RETURN_WITH(auto count, coerce_to_truncated_int(args[1]), Value::error);
-  if (count < 0) {
+  ASSIGN_OR_RETURN_WITH(auto raw_count, coerce_to_number(args[1]), Value::error);
+  if (raw_count < 0.0) {
     return Value::error(ErrorCode::Value);
   }
+  const int count = truncate_saturated_int(raw_count);
   if (count == 0 || text.value().empty()) {
     return Value::text({});
   }

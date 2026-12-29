@@ -145,6 +145,15 @@ TEST(BuiltinsMath4FactDouble, MinusOneIsOne) {
   EXPECT_EQ(v.as_number(), 1.0);
 }
 
+// The sign is judged before the fraction is dropped.
+TEST(BuiltinsMath4FactDouble, AFractionBelowTheLowestArgumentIsNum) {
+  for (const char* formula : {"=FACTDOUBLE(-1.5)", "=FACT(-0.5)", "=BASE(-0.5,2)"}) {
+    const Value v = EvalSource(formula);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
+  }
+}
+
 TEST(BuiltinsMath4FactDouble, SevenDoubleFactorial) {
   // 7!! = 7 * 5 * 3 * 1 = 105.
   const Value v = EvalSource("=FACTDOUBLE(7)");

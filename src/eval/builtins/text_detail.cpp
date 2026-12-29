@@ -168,16 +168,16 @@ Value find_utf16_folded(const SearchArgs& args) {
 Expected<TextWindowArgs, ErrorCode> read_text_window_args(const Value* args, std::uint32_t arity, bool snap_start) {
   ASSIGN_OR_RETURN(auto text, coerce_to_text(args[0]));
   ASSIGN_OR_RETURN(auto start, snap_start ? read_snapped_int_arg(args[1], 1.0) : coerce_to_truncated_int(args[1]));
-  ASSIGN_OR_RETURN(auto count, coerce_to_truncated_int(args[2]));
+  ASSIGN_OR_RETURN(auto count, coerce_to_number(args[2]));
   std::string new_text;
   if (arity > 3) {
     ASSIGN_OR_RETURN(auto coerced, coerce_to_text(args[3]));
     new_text = std::move(coerced);
   }
-  if (start < 1 || count < 0) {
+  if (start < 1 || count < 0.0) {
     return ErrorCode::Value;
   }
-  return TextWindowArgs{std::move(text), start, count, std::move(new_text)};
+  return TextWindowArgs{std::move(text), start, truncate_saturated_int(count), std::move(new_text)};
 }
 
 bool uses_dbcs_profile() noexcept {

@@ -145,11 +145,11 @@ Value Fact(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 
 // FACTDOUBLE(n) - double factorial n!! = n*(n-2)*(n-4)*...*1 or *2. By
 // Excel convention, `FACTDOUBLE(0) = 1` and `FACTDOUBLE(-1) = 1`; every
-// other negative value yields #NUM!. Overflow to +Inf yields #NUM!.
+// value below -1 yields #NUM!. Overflow to +Inf yields #NUM!.
 Value FactDouble(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
   ASSIGN_OR_RETURN_WITH(auto x, read_required_number(args, 0), Value::error);
   const double t = std::trunc(x);
-  if (t < -1.0) {
+  if (x < -1.0) {
     return Value::error(ErrorCode::Num);
   }
   if (t <= 0.0) {
@@ -574,7 +574,7 @@ Value Base(const Value* args, std::uint32_t arity, Arena& arena) {
   }
   const int radix = static_cast<int>(rf);
   const double nf = std::trunc(pair.first);
-  if (nf < 0.0) {
+  if (pair.first < 0.0) {
     return Value::error(ErrorCode::Num);
   }
   if (nf > kMaxBaseNumber) {
