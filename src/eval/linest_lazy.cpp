@@ -125,8 +125,8 @@ double div0(double a, double b) {
 
 /// Householder-QR least squares on the design [x_1..x_k, ones?] with the
 /// right-hand side appended as a last column. With a constant, x and y are
-/// centred by their means and a ones column is kept. Rows are rebuilt from the
-/// raw data at every step by replaying the earlier multipliers.
+/// centred by their means and a ones column is kept. Each step reduces the rows
+/// below its pivot in place.
 void fit_least_squares(const DesignMatrix& dm, bool want_se, LinFit* out) {
   const std::size_t m = dm.m;
   const std::size_t nx = dm.k;
@@ -176,8 +176,7 @@ void fit_least_squares(const DesignMatrix& dm, bool want_se, LinFit* out) {
   }
 
   std::vector<double> remaining = orig;
-  std::vector<std::vector<std::pair<std::size_t, double>>> mult;  // per step: (column, multiplier)
-  std::vector<std::vector<double>> rmat;                          // per step: R row over all columns
+  std::vector<std::vector<double>> rmat;  // per step: R row over all columns
   std::vector<std::size_t> order;
   std::vector<std::size_t> avail(ncol);
   std::vector<std::size_t> phys(ncol);
@@ -185,17 +184,6 @@ void fit_least_squares(const DesignMatrix& dm, bool want_se, LinFit* out) {
     avail[c] = c;
     phys[c] = c;
   }
-
-  const auto build_row = [&](std::size_t r, std::size_t upto) {
-    std::vector<double> a = raw[r];
-    for (std::size_t i = 0; i < upto; ++i) {
-      const double ai = a[order[i]];
-      for (const auto& jm : mult[i]) {
-        a[jm.first] = a[jm.first] + -(ai * jm.second);
-      }
-    }
-    return a;
-  };
 
   std::size_t k = 0;
   while (!avail.empty() && k < m) {
@@ -224,20 +212,16 @@ void fit_least_squares(const DesignMatrix& dm, bool want_se, LinFit* out) {
     avail.erase(std::find(avail.begin(), avail.end(), piv));
     order.push_back(piv);
 
-    std::vector<std::vector<double>> rows;
-    for (std::size_t r = k; r < m; ++r) {
-      rows.push_back(build_row(r, k));
-    }
     double ssq = 0.0;
     double tail = 0.0;
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-      const double v = rows[i][piv];
+    for (std::size_t r = k; r < m; ++r) {
+      const double v = raw[r][piv];
       ssq = ssq + v * v;
-      if (i != 0U) {
+      if (r != k) {
         tail = tail + v * v;
       }
     }
-    const double akk = rows[0][piv];
+    const double akk = raw[k][piv];
     const double nrm = std::sqrt(ssq);
     const double beta = akk > 0.0 ? -nrm : nrm;
     const double vk = -beta + akk;
@@ -249,19 +233,24 @@ void fit_least_squares(const DesignMatrix& dm, bool want_se, LinFit* out) {
     std::vector<double> rrow(width, 0.0);
     rrow[piv] = beta;
     for (const std::size_t j : others) {
-      double w = vk * rows[0][j];
-      for (std::size_t i = 1; i < rows.size(); ++i) {
-        w = w + rows[i][piv] * rows[i][j];
+      double w = vk * raw[k][j];
+      for (std::size_t r = k + 1U; r < m; ++r) {
+        w = w + raw[r][piv] * raw[r][j];
       }
       const double mj = div0(2.0 * w, vn);
       mk.emplace_back(j, mj);
-      const double rkj = rows[0][j] + -(mj * vk);
+      const double rkj = raw[k][j] + -(mj * vk);
       rrow[j] = rkj;
       if (j != ycol) {
         remaining[j] = remaining[j] + -(rkj * rkj);
       }
     }
-    mult.push_back(std::move(mk));
+    for (std::size_t r = k + 1U; r < m; ++r) {
+      const double pivot_cell = raw[r][piv];
+      for (const auto& [column, multiplier] : mk) {
+        raw[r][column] = raw[r][column] + -(pivot_cell * multiplier);
+      }
+    }
     rmat.push_back(std::move(rrow));
     ++k;
   }
@@ -279,7 +268,7 @@ void fit_least_squares(const DesignMatrix& dm, bool want_se, LinFit* out) {
 
   double ssr = 0.0;
   for (std::size_t r = steps; r < m; ++r) {
-    const double v = build_row(r, steps)[ycol];
+    const double v = raw[r][ycol];
     ssr = ssr + v * v;
   }
 
