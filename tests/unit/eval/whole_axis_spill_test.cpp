@@ -641,6 +641,20 @@ TEST(WholeAxisArgumentShape, ConditionalAggregatesOverUnevenColumns) {
   ExpectNumber(UnevenValue("=SUMPRODUCT((A:A>1)*B:B)"), 50.0, "SUMPRODUCT((A:A>1)*B:B)");
 }
 
+TEST(WholeAxisArgumentShape, ChisqTestCountsDegreesOfFreedomOverTheDeclaredColumns) {
+  Workbook wb = Workbook::create();
+  const double cells[2][4] = {{58.0, 11.0, 45.35, 23.65}, {35.0, 25.0, 47.65, 24.85}};
+  for (std::uint32_t r = 0; r < 2U; ++r) {
+    for (std::uint32_t c = 0; c < 4U; ++c) {
+      SeedNumber(wb, r, c, cells[r][c]);
+    }
+  }
+  Arena arena;
+  for (const char* src : {"=CHISQ.TEST(A:B,C:D)", "=CHISQ.TEST(A:A,C:C)"}) {
+    ExpectNumber(evaluate_formula_text_array(wb, wb.sheet(0), 0U, 25U, src, arena, default_registry()), 1.0, src);
+  }
+}
+
 TEST(WholeAxisArgumentShape, TextJoinTakesDelimitersFromTheDeclaredColumn) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(0U, 0U, Value::text("-"));

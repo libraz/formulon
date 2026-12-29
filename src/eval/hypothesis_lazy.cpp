@@ -202,7 +202,7 @@ Value eval_chisq_test_lazy(const parser::AstNode& call, Arena& arena, const Func
   // test to run (`#N/A`, distinct from the `#DIV/0!` of a zero expected count).
   double df = 0.0;
   if (pairs.first_rows > 1U && pairs.first_cols > 1U) {
-    df = static_cast<double>((pairs.first_rows - 1U) * (pairs.first_cols - 1U));
+    df = (static_cast<double>(pairs.first_rows) - 1.0) * (static_cast<double>(pairs.first_cols) - 1.0);
   } else {
     df = static_cast<double>(pairs.first_rows) * pairs.first_cols - 1.0;
   }

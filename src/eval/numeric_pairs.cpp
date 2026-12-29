@@ -111,6 +111,8 @@ std::variant<Value, NumericPairs> collect_numeric_pairs(const parser::AstNode& f
   NumericPairs pairs;
   pairs.first_rows = args[0].rows;
   pairs.first_cols = args[0].cols;
+  // A whole column or row counts at its declared size, not the size walked.
+  (void)static_reference_shape(first_arg, ctx, &pairs.first_rows, &pairs.first_cols);
   pairs.first.reserve(count);
   pairs.second.reserve(count);
   for (std::size_t i = 0; i < count; ++i) {
