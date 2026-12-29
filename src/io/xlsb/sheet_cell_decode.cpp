@@ -1,5 +1,6 @@
 // MS-XLSB worksheet cell-record decoding: the common cell header, literal
-// value records, and Ptg-stream-to-formula-text conversion for formula cells.
+// value records, Ptg-stream-to-formula-text conversion for formula cells, a
+// macro sheet's stored values, and the shared-string indices a sheet holds.
 
 #include <cmath>
 #include <cstddef>
@@ -331,6 +332,129 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
 }
 
 }  // namespace detail
+
+using detail::ChargeLoad;
+using detail::CommitCell;
+using detail::DecodeLiteralCell;
+using detail::DecodeStoredNumber;
+using detail::ReadCellHeader;
+using detail::RecordDisposition;
+
+namespace {
+
+/// One record of a macro sheet's stored values: a row header, a literal cell, or a formula cell's cached result
+/// stored as its value. Any other record is not a stored value and is passed over.
+Expected<void, Error> DecodeMacroSheetValueRecord(const XlsbRecord& rec, XlsbRecordType type, SheetDecodeState& state,
+                                                  std::size_t sheet_index, Workbook& wb, const SharedStringTable& sst,
+                                                  std::deque<std::string>& text_storage) {
+  switch (type) {
+    case XlsbRecordType::BrtRowHdr: {
+      ByteSpan p = rec.payload;
+      state.row_seen = false;
+      ASSIGN_OR_RETURN(const std::uint32_t row, read_u32(p));
+      if (row >= Sheet::kMaxRows) {
+        return make_error(FormulonErrorCode::kIoXlsbRecordCorrupt, "xlsb BrtRowHdr row out of range", kReadXlsbContext);
+      }
+      state.current_row = row;
+      state.row_seen = true;
+      return Expected<void, Error>::Ok();
+    }
+    case XlsbRecordType::BrtCellBlank:
+    case XlsbRecordType::BrtCellRk:
+    case XlsbRecordType::BrtCellReal:
+    case XlsbRecordType::BrtCellBool:
+    case XlsbRecordType::BrtCellError:
+    case XlsbRecordType::BrtCellSt:
+    case XlsbRecordType::BrtCellRString:
+    case XlsbRecordType::BrtCellIsst: {
+      ASSIGN_OR_RETURN(const RecordDisposition disposition,
+                       DecodeLiteralCell(rec, type, state, sheet_index, wb, sst, text_storage));
+      (void)disposition;
+      return Expected<void, Error>::Ok();
+    }
+    case XlsbRecordType::BrtFmlaNum:
+    case XlsbRecordType::BrtFmlaString:
+    case XlsbRecordType::BrtFmlaBool:
+    case XlsbRecordType::BrtFmlaError:
+      break;
+    default:
+      return Expected<void, Error>::Ok();
+  }
+  if (!state.row_seen) {
+    return Expected<void, Error>::Ok();
+  }
+  ByteSpan p = rec.payload;
+  ASSIGN_OR_RETURN(auto col, ReadCellHeader(p));
+  Value cached = Value::blank();
+  if (type == XlsbRecordType::BrtFmlaNum) {
+    if (p.size < 8U) {
+      return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "xlsb BrtFmlaNum value truncated", kReadXlsbContext);
+    }
+    cached = DecodeStoredNumber(p.data, state);
+  } else if (type == XlsbRecordType::BrtFmlaString) {
+    ASSIGN_OR_RETURN(auto text, read_xlwidestring(p));
+    text_storage.push_back(std::move(text));
+    cached = Value::text(text_storage.back());
+  } else {
+    ASSIGN_OR_RETURN(const std::uint8_t b, read_u8(p));
+    cached = type == XlsbRecordType::BrtFmlaBool ? Value::boolean(b != 0U)
+                                                 : Value::error(error_from_ooxml_code(static_cast<std::int32_t>(b)));
+  }
+  Sheet& sheet = wb.sheet(sheet_index);
+  RETURN_IF_ERROR(ChargeLoad(state, sheet_index,
+                             sheet_load_write_bytes(sheet, state.current_row, col.col, !cached.is_blank()), col.col));
+  if (!cached.is_blank()) {
+    sheet.set_cell_cached_value_borrowed(state.current_row, col.col, std::move(cached));
+  }
+  // Excel drops a formula cell's phonetic flag on load.
+  col.show_phonetic = false;
+  return CommitCell(wb, sheet_index, state, col, /*explicit_xf=*/false);
+}
+
+}  // namespace
+
+SheetDecodeState DecodeMacroSheetValues(const std::vector<std::uint8_t>& body, std::size_t sheet_index, Workbook& wb,
+                                        const SharedStringTable& sst, std::deque<std::string>& text_storage,
+                                        std::uint64_t max_cell_bytes) {
+  SheetDecodeState state(max_cell_bytes);
+  ByteSpan cursor{body.data(), body.size()};
+  while (cursor.size > 0) {
+    auto rec = read_record(cursor);
+    if (!rec || static_cast<XlsbRecordType>(rec.value().type) == XlsbRecordType::BrtEndSheetData) {
+      break;
+    }
+    const auto type = static_cast<XlsbRecordType>(rec.value().type);
+    if (!DecodeMacroSheetValueRecord(rec.value(), type, state, sheet_index, wb, sst, text_storage)) {
+      ++state.dropped_records;
+    }
+  }
+  return state;
+}
+
+std::vector<PassthroughSharedString> RecordSheetSharedStrings(const std::vector<std::uint8_t>& body,
+                                                              const SharedStringTable& sst) {
+  PassthroughSharedStringRecorder recorder(sst.entries, sst.phonetic_for_entries, sst.phonetic_props_for_entries,
+                                           sst.phonetic_pr_present_for_entries);
+  ByteSpan cursor{body.data(), body.size()};
+  while (cursor.size > 0) {
+    auto rec = read_record(cursor);
+    if (!rec || static_cast<XlsbRecordType>(rec.value().type) == XlsbRecordType::BrtEndSheetData) {
+      break;
+    }
+    if (static_cast<XlsbRecordType>(rec.value().type) != XlsbRecordType::BrtCellIsst) {
+      continue;
+    }
+    ByteSpan p = rec.value().payload;
+    if (!ReadCellHeader(p)) {
+      continue;
+    }
+    if (const auto isst = read_u32(p)) {
+      recorder.note(isst.value());
+    }
+  }
+  return recorder.take();
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon
