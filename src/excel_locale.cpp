@@ -608,7 +608,6 @@ constexpr LocaleFacts kJapaneseFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {},
-    {},
     true,   // text_format.text_time_a_p
     true,   // AM / PM marker spells the code's letters
     false,  // TEXT refuses an elapsed hour beside AM / PM
@@ -684,7 +683,6 @@ constexpr LocaleFacts kEnglishFacts{
     true,  // datevalue_timevalue.timevalue_space_dot
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
-    {},
     {},
     true,   // text_format.text_time_a_p
     false,  // AM / PM marker spells the code's letters
@@ -764,7 +762,6 @@ constexpr LocaleFacts kGermanFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {},
-    {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
     false,                // TEXT refuses an elapsed hour beside AM / PM
@@ -843,7 +840,6 @@ constexpr LocaleFacts kFrenchFacts{
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
     {},
-    {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
     false,                // TEXT refuses an elapsed hour beside AM / PM
@@ -920,7 +916,6 @@ constexpr LocaleFacts kChineseFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {"上午", "下午"},
-    {},
     true,                   // text_format.text_time_a_p
     true,                   // AM / PM marker spells the code's letters
     false,                  // TEXT refuses an elapsed hour beside AM / PM
@@ -997,7 +992,6 @@ constexpr LocaleFacts kKoreanFacts{
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
     {},
-    {},
     true,                    // text_format.text_time_a_p
     true,                    // AM / PM marker spells the code's letters
     false,                   // TEXT refuses an elapsed hour beside AM / PM
@@ -1073,7 +1067,6 @@ constexpr LocaleFacts kThaiFacts{
     true,   // datevalue_timevalue.timevalue_space_dot
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
-    {},
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
@@ -1154,7 +1147,6 @@ constexpr LocaleFacts kRussianFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {},
-    {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
     false,                // TEXT refuses an elapsed hour beside AM / PM
@@ -1233,7 +1225,6 @@ constexpr LocaleFacts kTraditionalChineseFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {"上午", "下午"},
-    {},
     true,                             // text_format.text_time_a_p
     true,                             // AM / PM marker spells the code's letters
     false,                            // TEXT refuses an elapsed hour beside AM / PM
@@ -1313,7 +1304,6 @@ constexpr LocaleFacts kItalianFacts{
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
     {},
-    {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
     false,                // TEXT refuses an elapsed hour beside AM / PM
@@ -1391,7 +1381,6 @@ constexpr LocaleFacts kDutchFacts{
     false,  // datevalue_timevalue.timevalue_space_dot
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
-    {},
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
@@ -1474,7 +1463,6 @@ constexpr LocaleFacts kSpanishFacts{
     "a.\u202Fm.",  // text_format.text_time_am
     "p.\u202Fm.",  // text_format.text_time_pm
     {},
-    {},
     false,                // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
     true,                 // TEXT refuses an elapsed hour beside AM / PM
@@ -1549,13 +1537,12 @@ constexpr LocaleFacts kMexicanSpanishFacts{
     MonthNameText::kLocalPrefix,
     {},
     false,
-    true,    // datevalue_timevalue.timevalue_fractional_seconds
-    true,    // datevalue_timevalue.timevalue_trailing_dot
-    true,    // datevalue_timevalue.timevalue_space_dot
-    "a.m.",  // text_format.text_time_am
-    "p.m.",  // text_format.text_time_pm
+    true,  // datevalue_timevalue.timevalue_fractional_seconds
+    true,  // datevalue_timevalue.timevalue_trailing_dot
+    true,  // datevalue_timevalue.timevalue_space_dot
+    "am",  // text_format.text_time_am
+    "pm",  // text_format.text_time_pm
     {},
-    {"am", "pm"},         // built-in 18 / 19
     false,                // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
     true,                 // TEXT refuses an elapsed hour beside AM / PM
@@ -1633,7 +1620,6 @@ constexpr LocaleFacts kPortugueseFacts{
     false,  // datevalue_timevalue.timevalue_space_dot
     "AM",   // text_format.text_time_am
     "PM",   // text_format.text_time_pm
-    {},
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters

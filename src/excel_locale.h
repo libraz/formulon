@@ -220,9 +220,6 @@ struct LocaleFacts {
   std::string_view pm_name;
   /// Further AM / PM marker spellings time text accepts, AM first; empty when none.
   std::array<std::string_view, 2> meridiem_text_names;
-  /// AM / PM names TEXT and the built-in time ids 18 and 19 write, AM first; both or neither, neither when they
-  /// write `am_name` / `pm_name`.
-  std::array<std::string_view, 2> meridiem_format_names;
   /// `A/P` is the short AM / PM marker rather than letters of the format dialect.
   bool short_meridiem;
   /// The `AM/PM` marker writes its own letters, each in the case the code types it, rather than the names.

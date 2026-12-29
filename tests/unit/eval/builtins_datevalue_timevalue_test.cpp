@@ -764,6 +764,23 @@ TEST(TimeTextMeridiem, RejectedForms) {
   }
 }
 
+// es-MX time text takes its undotted am / pm; the dotted spelling is no marker.
+TEST(TimeTextMeridiem, MexicanSpanishTakesItsUndottedNames) {
+  const ExcelProfile es_mx{ExcelHost::kMac365, ExcelLocale::kEsMX};
+  for (const char* text : {"6 a.m.", "6 p.m.", "1 p.m.", "1:30 P.M."}) {
+    const std::string formula = std::string("=VALUE(\"") + text + "\")";
+    const Value v = EvalSourceWithProfile(formula, es_mx);
+    ASSERT_TRUE(v.is_error()) << formula;
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << formula;
+  }
+  const Value pm = EvalSourceWithProfile("=TIMEVALUE(\"6 pm\")", es_mx);
+  ASSERT_TRUE(pm.is_number());
+  EXPECT_EQ(pm.as_number(), 0.75);
+  const Value am = EvalSourceWithProfile("=TIMEVALUE(\"6 AM\")", es_mx);
+  ASSERT_TRUE(am.is_number());
+  EXPECT_EQ(am.as_number(), 0.25);
+}
+
 TEST(TimeTextMeridiem, MonthWordAfterTimeIsNotAMarker) {
   const Value v = EvalSource("=TIMEVALUE(\"10:00 Apr 5, 2024\")");
   ASSERT_TRUE(v.is_number());

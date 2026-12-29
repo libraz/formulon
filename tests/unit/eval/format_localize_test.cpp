@@ -232,6 +232,12 @@ TEST(FormatLocalizeRender, MexicanSpanishTextWritesLowerCaseMarkers) {
   EXPECT_EQ(Render(0.25, "am/pm", es_mx).text, "am");
 }
 
+TEST(FormatLocalizeRender, MexicanSpanishStoredCodeWritesLowerCaseMarkers) {
+  const ExcelProfile es_mx{ExcelHost::kMac365, ExcelLocale::kEsMX};
+  EXPECT_EQ(Render(0.75, "h:mm AM/PM", es_mx, FormatDialect::kStored).text, "6:00 pm");
+  EXPECT_EQ(Render(0.25, "h:mm AM/PM", es_mx, FormatDialect::kStored).text, "6:00 am");
+}
+
 TEST(FormatLocalizeRender, SpanishTextRefusesAnElapsedHourBesideAMarker) {
   for (const ExcelProfile profile :
        {ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsES}, ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsMX}}) {
