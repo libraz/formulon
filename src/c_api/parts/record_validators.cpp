@@ -133,8 +133,8 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
   if (auto rc = check_rect_list(rule.ranges, rule.range_count, path); rc != 0) {
     return rc;
   }
-  if (auto rc =
-          check_enum_domain(rule.type, 0, static_cast<std::int64_t>(cf::RuleType::UniqueValues), at("type").c_str());
+  if (auto rc = check_enum_domain(rule.type, 0, static_cast<std::int64_t>(cf::RuleType::UniqueValues), path, "type",
+                                  cf_rule_member);
       rc != 0) {
     return rc;
   }
@@ -150,41 +150,44 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
                                                         {rule.has_data_bar, "has_data_bar"},
                                                         {rule.has_icon_set, "has_icon_set"}};
   for (const auto& [value, member] : flags) {
-    if (auto rc = check_flag(value, at(member).c_str()); rc != 0) {
+    if (auto rc = check_flag(value, path, member, cf_rule_member); rc != 0) {
       return rc;
     }
   }
   if (rule.has_op != 0) {
-    if (auto rc = check_enum_domain(rule.op, 0, FM_COMPARISON_OPERATOR_GREATER_THAN_OR_EQUAL, at("op").c_str());
+    if (auto rc =
+            check_enum_domain(rule.op, 0, FM_COMPARISON_OPERATOR_GREATER_THAN_OR_EQUAL, path, "op", cf_rule_member);
         rc != 0) {
       return rc;
     }
   }
   if (rule.has_time_period != 0) {
-    if (auto rc = check_enum_domain(rule.time_period, 0, FM_DATE_PERIOD_NEXT_WEEK, at("time_period").c_str());
+    if (auto rc = check_enum_domain(rule.time_period, 0, FM_DATE_PERIOD_NEXT_WEEK, path, "time_period", cf_rule_member);
         rc != 0) {
       return rc;
     }
   }
-  if (auto rc = check_tristate(rule.above_average, at("above_average").c_str()); rc != 0) {
+  if (auto rc = check_tristate(rule.above_average, path, "above_average", cf_rule_member); rc != 0) {
     return rc;
   }
   if (rule.has_std_dev != 0) {
-    if (auto rc = check_finite(rule.std_dev, at("std_dev").c_str()); rc != 0) {
+    if (auto rc = check_finite(rule.std_dev, path, "std_dev", cf_rule_member); rc != 0) {
       return rc;
     }
   }
   if (rule.has_data_bar != 0) {
-    if (auto rc = check_flag(rule.has_data_bar_min_length_pct, at("has_data_bar_min_length_pct").c_str()); rc != 0) {
+    if (auto rc = check_flag(rule.has_data_bar_min_length_pct, path, "has_data_bar_min_length_pct", cf_rule_member);
+        rc != 0) {
       return rc;
     }
-    if (auto rc = check_flag(rule.has_data_bar_max_length_pct, at("has_data_bar_max_length_pct").c_str()); rc != 0) {
+    if (auto rc = check_flag(rule.has_data_bar_max_length_pct, path, "has_data_bar_max_length_pct", cf_rule_member);
+        rc != 0) {
       return rc;
     }
-    if (auto rc = check_tristate(rule.data_bar_show_value, at("data_bar_show_value").c_str()); rc != 0) {
+    if (auto rc = check_tristate(rule.data_bar_show_value, path, "data_bar_show_value", cf_rule_member); rc != 0) {
       return rc;
     }
-    if (auto rc = check_tristate(rule.data_bar_gradient, at("data_bar_gradient").c_str()); rc != 0) {
+    if (auto rc = check_tristate(rule.data_bar_gradient, path, "data_bar_gradient", cf_rule_member); rc != 0) {
       return rc;
     }
     if (auto rc = check_cfvos(&rule.data_bar_min, 1U, at("data_bar_min"), false); rc != 0) {
@@ -204,13 +207,13 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
     if (rule.data_bar_max.type == FM_CF_VALUE_OBJECT_TYPE_AUTO_MIN) {
       return crossed("data_bar_max", "minimum");
     }
-    if (auto rc = check_enum_domain(rule.data_bar_axis_position, 0, FM_CF_DATA_BAR_AXIS_POSITION_NONE,
-                                    at("data_bar_axis_position").c_str());
+    if (auto rc = check_enum_domain(rule.data_bar_axis_position, 0, FM_CF_DATA_BAR_AXIS_POSITION_NONE, path,
+                                    "data_bar_axis_position", cf_rule_member);
         rc != 0) {
       return rc;
     }
-    if (auto rc = check_enum_domain(rule.data_bar_direction, 0, FM_CF_DATA_BAR_DIRECTION_RIGHT_TO_LEFT,
-                                    at("data_bar_direction").c_str());
+    if (auto rc = check_enum_domain(rule.data_bar_direction, 0, FM_CF_DATA_BAR_DIRECTION_RIGHT_TO_LEFT, path,
+                                    "data_bar_direction", cf_rule_member);
         rc != 0) {
       return rc;
     }
@@ -227,20 +230,20 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
   }
   // AutoMin and AutoMax have no icon-set threshold form in either file format.
   if (rule.has_icon_set != 0) {
-    if (auto rc = check_flag(rule.icon_set_reverse, at("icon_set_reverse").c_str()); rc != 0) {
+    if (auto rc = check_flag(rule.icon_set_reverse, path, "icon_set_reverse", cf_rule_member); rc != 0) {
       return rc;
     }
-    if (auto rc = check_flag(rule.has_icon_set_floor, at("has_icon_set_floor").c_str()); rc != 0) {
+    if (auto rc = check_flag(rule.has_icon_set_floor, path, "has_icon_set_floor", cf_rule_member); rc != 0) {
       return rc;
     }
-    if (auto rc = check_tristate(rule.icon_set_show_value, at("icon_set_show_value").c_str()); rc != 0) {
+    if (auto rc = check_tristate(rule.icon_set_show_value, path, "icon_set_show_value", cf_rule_member); rc != 0) {
       return rc;
     }
-    if (auto rc = check_tristate(rule.icon_set_percent, at("icon_set_percent").c_str()); rc != 0) {
+    if (auto rc = check_tristate(rule.icon_set_percent, path, "icon_set_percent", cf_rule_member); rc != 0) {
       return rc;
     }
-    if (auto rc = check_enum_domain(rule.icon_set, 0, static_cast<std::int64_t>(cf::IconSetName::Five_Boxes),
-                                    at("icon_set").c_str());
+    if (auto rc = check_enum_domain(rule.icon_set, 0, static_cast<std::int64_t>(cf::IconSetName::Five_Boxes), path,
+                                    "icon_set", cf_rule_member);
         rc != 0) {
       return rc;
     }

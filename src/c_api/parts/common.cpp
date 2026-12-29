@@ -626,11 +626,11 @@ fm_status_t check_finite_non_negative(double value, const char* field) {
                           std::string(field) + "=" + context_number(value));
 }
 
-fm_status_t check_finite_non_negative(double value, const std::string& path, const char* member) {
+fm_status_t check_finite_non_negative(double value, const std::string& path, const char* member, MemberNamer namer) {
   if (std::isfinite(value) && value >= 0.0) {
     return 0;
   }
-  return check_finite_non_negative(value, member_path(path, member).c_str());
+  return check_finite_non_negative(value, namer(path, member).c_str());
 }
 
 fm_status_t check_finite(double value, const char* field) {
@@ -641,11 +641,11 @@ fm_status_t check_finite(double value, const char* field) {
                           std::string(field) + "=" + context_number(value));
 }
 
-fm_status_t check_finite(double value, const std::string& path, const char* member) {
+fm_status_t check_finite(double value, const std::string& path, const char* member, MemberNamer namer) {
   if (std::isfinite(value)) {
     return 0;
   }
-  return check_finite(value, member_path(path, member).c_str());
+  return check_finite(value, namer(path, member).c_str());
 }
 
 fm_status_t check_top_amount(double* amount, const TopAmountBounds& bounds, std::optional<double> held,
@@ -713,11 +713,11 @@ fm_status_t check_enum_domain(std::int64_t value, std::int64_t min, std::int64_t
 }
 
 fm_status_t check_enum_domain(std::int64_t value, std::int64_t min, std::int64_t max, const std::string& path,
-                              const char* member) {
+                              const char* member, MemberNamer namer) {
   if (value >= min && value <= max) {
     return 0;
   }
-  return check_enum_domain(value, min, max, member_path(path, member).c_str());
+  return check_enum_domain(value, min, max, namer(path, member).c_str());
 }
 
 fm_status_t check_color(const fm_color_t& color, const std::string& path) {
@@ -728,6 +728,13 @@ fm_status_t check_color(const fm_color_t& color, const std::string& path) {
   return check_color_tint(color, path);
 }
 
+fm_status_t check_color(const fm_color_t& color, const std::string& path, const char* member, MemberNamer namer) {
+  if (color.kind >= FM_COLOR_KIND_NONE && color.kind <= FM_COLOR_KIND_AUTO && std::isfinite(color.tint)) {
+    return 0;
+  }
+  return check_color(color, namer(path, member));
+}
+
 fm_status_t check_color_tint(const fm_color_t& color, const std::string& path) {
   return check_finite(color.tint, path, "tint");
 }
@@ -736,16 +743,16 @@ fm_status_t check_flag(std::int32_t value, const char* field) {
   return check_enum_domain(value, 0, 1, field);
 }
 
-fm_status_t check_flag(std::int32_t value, const std::string& path, const char* member) {
-  return check_enum_domain(value, 0, 1, path, member);
+fm_status_t check_flag(std::int32_t value, const std::string& path, const char* member, MemberNamer namer) {
+  return check_enum_domain(value, 0, 1, path, member, namer);
 }
 
 fm_status_t check_tristate(std::int32_t value, const char* field) {
   return check_enum_domain(value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, field);
 }
 
-fm_status_t check_tristate(std::int32_t value, const std::string& path, const char* member) {
-  return check_enum_domain(value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, path, member);
+fm_status_t check_tristate(std::int32_t value, const std::string& path, const char* member, MemberNamer namer) {
+  return check_enum_domain(value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, path, member, namer);
 }
 
 bool is_held_setting(std::int32_t value, std::optional<std::uint32_t> held) {
@@ -941,11 +948,12 @@ fm_status_t check_index(std::size_t index, std::size_t size, const char* field) 
   return set_binding_error(err.code, err.message.c_str(), err.context);
 }
 
-fm_status_t check_index(std::size_t index, std::size_t size, const std::string& path, const char* member) {
+fm_status_t check_index(std::size_t index, std::size_t size, const std::string& path, const char* member,
+                        MemberNamer namer) {
   if (index < size) {
     return 0;
   }
-  return check_index(index, size, member_path(path, member).c_str());
+  return check_index(index, size, namer(path, member).c_str());
 }
 
 fm_status_t check_limit(std::size_t value, std::size_t bound, const char* field) {

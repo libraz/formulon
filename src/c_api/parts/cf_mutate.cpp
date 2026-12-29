@@ -380,7 +380,7 @@ fm_status_t check_payload_colors(const fm_cf_rule_t& rule, const std::string& pa
       {&rule.data_bar_negative_border, "data_bar_negative_border"},
       {&rule.data_bar_axis_color, "data_bar_axis_color"}};
   for (const auto& [color, member] : colors) {
-    if (auto rc = check_color(*color, cf_rule_member(path, member)); rc != 0) {
+    if (auto rc = check_color(*color, path, member, cf_rule_member); rc != 0) {
       return rc;
     }
   }
