@@ -134,6 +134,12 @@ TEST(BuiltinsTrimRange, ModeZeroPreservesAllRowsAndCols) {
   EXPECT_EQ(v.as_array_cols(), 5U);
 }
 
+TEST(BuiltinsTrimRange, ModeZeroKeepsABlankRange) {
+  Workbook wb = Workbook::create();
+  EXPECT_EQ(EvalIn("=ROWS(TRIMRANGE(A1:A3,0,0))", wb, wb.sheet(0)), Value::number(3.0));
+  EXPECT_EQ(EvalIn("=ROWS(TRIMRANGE(A1:A3))", wb, wb.sheet(0)), Value::error(ErrorCode::Ref));
+}
+
 TEST(BuiltinsTrimRange, ModeZeroRowsWithDefaultColumnTrimKeepsAllRows) {
   Workbook wb = Workbook::create();
   wb.sheet(0).set_cell_value(1, 1, Value::number(1));

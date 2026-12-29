@@ -208,6 +208,9 @@ bool trim_resolved_rect(const parser::AstNode& call, Arena& arena, const Functio
     *out_err = ErrorCode::Ref;
     return false;
   }
+  if (trim_rows == 0 && trim_cols == 0) {
+    return true;
+  }
   // Blankness is whether a cell holds anything, a formula included, so no
   // cell is evaluated to find the edges: a formula inside its own range
   // (`=COLUMNS(1:.1)` in row 1) is no circular read.
