@@ -320,7 +320,7 @@ bool find_cf_rule_position(fm_workbook_t* handle, uint32_t sheet, const std::str
     }
   }
   const std::string context = id.empty() ? std::string("id=") : "id=\"" + id + "\"";
-  record_binding_failure(FM_STATUS_NOT_FOUND, "no conditional-format rule has that id", context.c_str());
+  record_binding_failure(FM_STATUS_NOT_FOUND, "cfRule names no conditional-format rule", context.c_str());
   return false;
 }
 

@@ -288,7 +288,7 @@ bool FindCfRulePosition(Napi::Env env, const fm_workbook_t* handle, uint32_t she
       return true;
     }
   }
-  ThrowBindingStatus(env, FM_STATUS_NOT_FOUND, "no conditional-format rule has that id",
+  ThrowBindingStatus(env, FM_STATUS_NOT_FOUND, "cfRule names no conditional-format rule",
                      id.empty() ? std::string("id=") : "id=\"" + id + "\"");
   return false;
 }
