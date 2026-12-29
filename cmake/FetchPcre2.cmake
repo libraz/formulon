@@ -1,11 +1,11 @@
 # FetchPcre2.cmake
 #
-# Downloads and configures PCRE2 10.49 via FetchContent.
+# Downloads and configures PCRE2 10.50 via FetchContent.
 # PCRE2 backs Formulon's `REGEXTEST`, `REGEXEXTRACT`, and `REGEXREPLACE`
 # Excel functions. Upstream: https://github.com/PCRE2Project/pcre2.
 #
-# We pin to 10.49 (released 2026-09-28, the latest stable line as of
-# 2026-09) and link the 8-bit static library only. JIT is intentionally
+# We pin to 10.50 (released 2026-12-15, the latest stable line as of
+# 2026-12) and link the 8-bit static library only. JIT is intentionally
 # disabled to keep the WASM artifact small and to avoid generating
 # executable pages at runtime (Emscripten does not support JIT). UTF and
 # UCP are enabled so Excel's `\d`, `\w`, `\s`, and Unicode property
@@ -19,7 +19,7 @@
 # formulon::eval, so they cannot fire.
 #
 # Resource limits (PCRE2_HEAP_LIMIT, PCRE2_MATCH_LIMIT) are documented
-# upstream as cache options, but in 10.49 they are *defaults* compiled
+# upstream as cache options, but in 10.50 they are *defaults* compiled
 # into the library and can be overridden at runtime via
 # pcre2_match_context_set_match_limit / set_depth_limit / set_heap_limit.
 # The Formulon REGEX impl sets these at runtime (match_limit = 1_000_000,
@@ -70,7 +70,7 @@ set(PCRE2_MATCH_LIMIT         10000000 CACHE STRING "" FORCE)
 FetchContent_Declare(
   pcre2
   GIT_REPOSITORY https://github.com/PCRE2Project/pcre2.git
-  GIT_TAG pcre2-10.49
+  GIT_TAG pcre2-10.50
   GIT_SHALLOW TRUE
 )
 
@@ -85,7 +85,7 @@ if(EMSCRIPTEN AND TARGET pcre2-8-static)
   target_compile_options(pcre2-8-static PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-Oz>")
 endif()
 
-# Upstream target layout (10.49): the static 8-bit library is exposed as
+# Upstream target layout (10.50): the static 8-bit library is exposed as
 # `pcre2-8-static`. We alias it under the `formulon::pcre2` namespace so
 # downstream targets can link without caring about the upstream name.
 if(NOT TARGET formulon::pcre2)
