@@ -252,15 +252,17 @@ void append_era_year(const DateRenderCtx& ctx, Tok kind) {
   }
 }
 
-// Renders fractional seconds at the requested precision.
+// Renders fractional seconds at the requested precision; a group narrower than the section's widest is cut.
 void append_fraction_seconds(std::string& out, const DbnumStyle* dbnum, char decimal_separator, std::size_t digits,
                              const DateParts& parts) {
   if (digits > 0) {
     out.push_back(decimal_separator);
-    const std::string fraction = std::to_string(parts.fraction_ticks);
-    append_zero_pad_dbnum(out, dbnum, fraction.size(), parts.meaningful_fraction_digits);
+    const std::size_t written = std::min(digits, parts.meaningful_fraction_digits);
+    const std::string fraction = std::to_string(
+        parts.fraction_ticks / pow10_capped(static_cast<int>(parts.meaningful_fraction_digits - written)));
+    append_zero_pad_dbnum(out, dbnum, fraction.size(), written);
     append_chars_dbnum(out, dbnum, fraction);
-    for (std::size_t k = parts.meaningful_fraction_digits; k < digits; ++k) {
+    for (std::size_t k = written; k < digits; ++k) {
       append_digit_dbnum(out, dbnum, '0');
     }
   }

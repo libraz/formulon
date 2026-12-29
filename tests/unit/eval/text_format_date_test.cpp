@@ -291,6 +291,8 @@ TEST(DateFormatElapsed, RoundedComponentsCarryTogether) {
 TEST(DateFormatTime, TextBuiltinUsesTheSameRounding) {
   for (const auto& row :
        {std::pair{"=TEXT(0.3/86400,\"ss.00\")", "00.30"}, std::pair{"=TEXT(3599.6/86400,\"[h]:mm:ss\")", "1:00:00"},
+        std::pair{"=TEXT(30.5/86400,\"ss.00 ss.00\")", "30.50 30.50"},
+        std::pair{"=TEXT(30.5/86400,\"ss. ss.00\")", "30. 30.50"},
         std::pair{"=TEXT(DATE(9999,12,31)+0.5,\"yyyy/mm/dd hh:mm:ss\")", "9999/12/31 12:00:00"}}) {
     const Value value = test::EvalSource(row.first);
     ASSERT_TRUE(value.is_text()) << row.first;

@@ -14,6 +14,7 @@
 
 #include "eval/text_format/number_format_section.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -478,7 +479,8 @@ void classify(Section& section, std::string_view fmt) noexcept {
   //
   // The simple rule: if the tokens contain any date token AND a
   // `DateS/DateSS/DateElapsedS` followed by `Point` then digit tokens,
-  // treat that group as fractional seconds.
+  // treat that group as fractional seconds. Every such group counts; the
+  // widest sets the precision the second rounds at.
   if (any_date) {
     for (std::size_t i = 0; i + 1 < section.tokens.size(); ++i) {
       if ((section.tokens[i].kind == Tok::DateS || section.tokens[i].kind == Tok::DateSS ||
@@ -491,7 +493,7 @@ void classify(Section& section, std::string_view fmt) noexcept {
           ++j;
         }
         if (digits > 0) {
-          section.frac_sec_digits = digits;
+          section.frac_sec_digits = std::max(section.frac_sec_digits, digits);
           // Convert the point + digits into a FracSecDigits token so the
           // renderer skips them when emitting the regular date sequence.
           Token marker;
@@ -510,7 +512,6 @@ void classify(Section& section, std::string_view fmt) noexcept {
           frac_opt = 0;
           frac_pad = 0;
         }
-        break;
       }
     }
   }
