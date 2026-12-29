@@ -403,7 +403,7 @@ describe('name, description and hidden are read and set the same way on every ki
     withSheet((ws) => {
       const { slicer } = everyKind(ws);
       const before = slicer.name;
-      expectCode(() => slicer.update({ name: 'Other' }), StatusCode.PreconditionFailed);
+      expectTypeError(() => slicer.update({ name: 'Other' }));
       assert.equal(slicer.name, before);
       assert.equal(slicer.getDrawingProperties().name, before);
     });
