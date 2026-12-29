@@ -231,6 +231,10 @@ static Value MinA(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
 
 }  // namespace stats_detail
 
+constexpr OmittedArgDefault kBinomDistRangeOmitted[] = {
+    {3u, OmittedArgDefault::Kind::kAbsent, 0.0},
+};
+
 void register_stats_builtins(FunctionRegistry& registry) {
   static constexpr builtins_detail::BuiltinRegistration range_stats[] = {
       builtins_detail::nested({"MEDIAN", 1u, kVariadic, &stats_detail::Median, true, true, true}, NestedElement::kNA),
@@ -354,7 +358,8 @@ void register_stats_builtins(FunctionRegistry& registry) {
       {"CONFIDENCE.T", 3u, 3u, &stats_detail::ConfidenceT},
       {"BINOM.INV", 3u, 3u, &stats_detail::BinomInv},
       {"CRITBINOM", 3u, 3u, &stats_detail::BinomInv},
-      {"BINOM.DIST.RANGE", 3u, 4u, &stats_detail::BinomDistRange},
+      builtins_detail::with_omitted_defaults({"BINOM.DIST.RANGE", 3u, 4u, &stats_detail::BinomDistRange},
+                                             kBinomDistRangeOmitted),
       {"FISHER", 1u, 1u, &stats_detail::Fisher},
       {"FISHERINV", 1u, 1u, &stats_detail::FisherInv},
       {"GAUSS", 1u, 1u, &stats_detail::Gauss},

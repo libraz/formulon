@@ -17,6 +17,13 @@ void ExpectNum(const char* formula) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num) << formula;
 }
 
+TEST(BinomDistRange, AnEmptyLastArgumentIsAnAbsentOne) {
+  const Value empty = test::EvalSource("=BINOM.DIST.RANGE(10,0.5,3,)");
+  ASSERT_TRUE(empty.is_number());
+  EXPECT_EQ(empty.as_number(), 0.11718750000000003);
+  EXPECT_EQ(test::EvalSource("=BINOM.DIST.RANGE(10,0.5,3)").as_number(), 0.11718750000000003);
+}
+
 TEST(BinomInvTrialsRange, TrialsPastTheLimitAreNum) {
   for (const char* formula :
        {"=BINOM.INV(2147483647,0.5,0.5)", "=BINOM.INV(2147483648,0.5,0.5)", "=BINOM.INV(2147483647,1E-9,0.9)",
