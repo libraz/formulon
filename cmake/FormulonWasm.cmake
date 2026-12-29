@@ -267,6 +267,7 @@ else()
     "^src/parser/parse_error\\.cpp$"
     "^src/parser/ref_transforms\\.cpp$"
     "^src/parser/structured_ref_spelling\\.cpp$"
+    "^src/parser/token_walk\\.cpp$"
     "^src/cf/cf_authoring\\.cpp$"
     "^src/cf/cf_rule_traits\\.cpp$"
     "^src/cf/cf_x14_id\\.cpp$"
