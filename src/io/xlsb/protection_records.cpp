@@ -12,6 +12,7 @@
 #include "io/protection_xml.h"
 #include "io/sqref_text.h"
 #include "io/xlsb/cf_x14_link.h"
+#include "io/xlsb/feature_formula.h"
 #include "io/xlsb/frt_formula.h"
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/record.h"
@@ -556,25 +557,6 @@ Expected<bool, Error> emit_file_sharing(std::vector<std::uint8_t>& dst, const st
 
 namespace {
 
-bool ReadSqRfx(ByteSpan& p, std::vector<MergeRange>& out, std::size_t max_count) {
-  auto count = read_u32(p);
-  if (!count || count.value() == 0U || count.value() > max_count || p.size / 16U < count.value()) {
-    return false;
-  }
-  for (std::uint32_t i = 0; i < count.value(); ++i) {
-    auto rfx = read_rfx(p);
-    if (!rfx) {
-      return false;
-    }
-    const MergeRange& r = rfx.value();
-    if (r.first_row > r.last_row || r.first_col > r.last_col || !Sheet::coord_in_grid(r.last_row, r.last_col)) {
-      return false;
-    }
-    out.push_back(r);
-  }
-  return true;
-}
-
 /// Reads RangeProtectionTitleSDRel; `descriptor` receives the dwsdRel bytes.
 bool ReadTitle(ByteSpan& p, std::string& title, ByteSpan& descriptor) {
   auto name = read_xlwidestring(p);
@@ -589,14 +571,7 @@ bool ReadTitle(ByteSpan& p, std::string& title, ByteSpan& descriptor) {
 
 /// Reads sqRfX and RangeProtectionTitleSDRel.
 bool ReadRangeAndTitle(ByteSpan& p, std::vector<MergeRange>& ranges, std::string& title, ByteSpan& descriptor) {
-  return ReadSqRfx(p, ranges, kMaxProtectedRangeRects) && ReadTitle(p, title, descriptor);
-}
-
-void EmitRects(std::vector<std::uint8_t>& dst, const std::vector<MergeRange>& ranges) {
-  emit_u32(dst, static_cast<std::uint32_t>(ranges.size()));
-  for (const MergeRange& range : ranges) {
-    emit_rfx(dst, range);
-  }
+  return read_sqref(p, ranges) && ranges.size() <= kMaxProtectedRangeRects && ReadTitle(p, title, descriptor);
 }
 
 void EmitTitle(std::vector<std::uint8_t>& dst, const std::string& title, const std::vector<std::uint8_t>& descriptor) {
@@ -607,7 +582,7 @@ void EmitTitle(std::vector<std::uint8_t>& dst, const std::string& title, const s
 
 void EmitRangeAndTitle(std::vector<std::uint8_t>& dst, const std::vector<MergeRange>& ranges, const std::string& title,
                        const std::vector<std::uint8_t>& descriptor) {
-  EmitRects(dst, ranges);
+  emit_sqref(dst, ranges);
   EmitTitle(dst, title, descriptor);
 }
 
@@ -632,7 +607,7 @@ RangeProtectionRead DecodeRangeProtection14(ByteSpan payload, ProtectedRange& ou
   std::vector<MergeRange> ranges;
   std::string title;
   ByteSpan descriptor{};
-  if (!ReadSqRfx(p, ranges, p.size / 16U)) {
+  if (!read_sqref(p, ranges)) {
     return RangeProtectionRead::kUndecodable;
   }
   auto pwd = read_u16(p);
@@ -783,7 +758,7 @@ Expected<void, Error> add_range_protections14(std::vector<std::uint8_t>& records
     emit_u32(payload, kFrtHeaderSqrefs);
     emit_u32(payload, 1U);
     emit_u32(payload, kFrtItemFlags);
-    EmitRects(payload, fields.rects);
+    emit_sqref(payload, fields.rects);
     emit_u16(payload, fields.pwd);
     EmitTitle(payload, range.name, fields.descriptor);
     emit_record(body, kBrtRangeProtection14, payload);

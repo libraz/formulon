@@ -13,6 +13,7 @@
 
 #include "io/sheet_view_xml.h"
 #include "io/sqref_text.h"
+#include "io/xlsb/feature_formula.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_utils.h"
@@ -36,10 +37,6 @@ constexpr std::uint32_t kTopLeftPane = 3U;
 constexpr std::uint8_t kPaneFrozen = 0x01U;
 constexpr std::uint8_t kPaneFrozenNoSplit = 0x02U;
 
-// BrtSel payload: pnn, rwAct, colAct, the active range's index and the range
-// count, then that many four-u32 RfX ranges.
-constexpr std::size_t kRfxBytes = 16U;
-
 // `kPaneNames.size()` for a name that is not a pane.
 std::uint32_t pane_index(std::string_view pane) {
   for (std::size_t i = 0; i < kPaneNames.size(); ++i) {
@@ -56,10 +53,7 @@ void emit_selection(std::vector<std::uint8_t>& dst, const ResolvedSelection& sel
   emit_u32(payload, selection.active_row);
   emit_u32(payload, selection.active_col);
   emit_u32(payload, selection.active_cell_id);  // dwRfxAct
-  emit_u32(payload, static_cast<std::uint32_t>(selection.ranges.size()));
-  for (const MergeRange& range : selection.ranges) {
-    emit_rfx(payload, range);
-  }
+  emit_sqref(payload, selection.ranges);
   emit_record(dst, static_cast<std::uint16_t>(XlsbRecordType::BrtSel), payload);
 }
 
@@ -176,26 +170,11 @@ bool decode_selection(const XlsbRecord& rec, SheetView& view) {
   auto row_or = read_u32(p);
   auto col_or = read_u32(p);
   auto active_range_or = read_u32(p);
-  auto count_or = read_u32(p);
-  // Sized by division so a huge count cannot wrap a 32-bit size_t.
-  if (!pane_or || !row_or || !col_or || !active_range_or || !count_or || count_or.value() == 0U ||
-      pane_or.value() >= kPaneNames.size() || !Sheet::coord_in_grid(row_or.value(), col_or.value()) ||
-      p.size % kRfxBytes != 0U || p.size / kRfxBytes != count_or.value()) {
-    return false;
-  }
+  // pnn, rwAct, colAct, the active range's index, then an Sqrfx filling the rest.
   std::vector<MergeRange> ranges;
-  for (std::uint32_t i = 0; i < count_or.value(); ++i) {
-    MergeRange range;
-    range.first_row = read_u32(p).value();
-    range.last_row = read_u32(p).value();
-    range.first_col = read_u32(p).value();
-    range.last_col = read_u32(p).value();
-    if (!Sheet::coord_in_grid(range.first_row, range.first_col) ||
-        !Sheet::coord_in_grid(range.last_row, range.last_col) || range.first_row > range.last_row ||
-        range.first_col > range.last_col) {
-      return false;
-    }
-    ranges.push_back(range);
+  if (!pane_or || !row_or || !col_or || !active_range_or || pane_or.value() >= kPaneNames.size() ||
+      !Sheet::coord_in_grid(row_or.value(), col_or.value()) || !read_sqref(p, ranges) || p.size != 0U) {
+    return false;
   }
   // Excel's XLSX omits an A1 active cell and an A1 sqref, and the top-left
   // pane's selection when both are A1; the model keeps that spelling.
