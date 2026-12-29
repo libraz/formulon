@@ -314,5 +314,34 @@ TEST(CycleReaders, CellJoiningACycleDuringASubstitutionKeepsThePreComputationVal
   EXPECT_TRUE(marks.empty());
 }
 
+// A partial recalculation leaves the tables alone, and the next full pass computes them although no cell is dirty.
+TEST(WorkbookDataTable, AFullPassAfterAPartialOneComputesTheTable) {
+  for (const bool by_read : {false, true}) {
+    Workbook wb = OneSheet();
+    ASSERT_TRUE(wb.set_cell_value(0U, 0U, 0U, Value::number(2.0)));
+    ASSERT_TRUE(wb.set_cell_formula(0U, 2U, 1U, "=A1*10"));
+    ASSERT_TRUE(wb.set_cell_value(0U, 3U, 0U, Value::number(1.0)));
+    ASSERT_TRUE(wb.set_cell_value(0U, 4U, 0U, Value::number(2.0)));
+    ASSERT_TRUE(wb.add_data_table(0U, MergeRange{3U, 1U, 4U, 1U}, DataTableInput{}, InputAt(0U, 0U)));
+    ASSERT_TRUE(wb.recalc(eval::default_registry()));
+    ASSERT_EQ(NumberAt(wb, 3U, 1U), 10.0);
+
+    ASSERT_TRUE(wb.set_cell_value(0U, 3U, 0U, Value::number(7.0)));
+    eval::SheetCellRange viewport;
+    viewport.sheet_id = 0U;
+    viewport.last_row = 4U;
+    viewport.last_col = 1U;
+    ASSERT_TRUE(wb.partial_recalc(eval::default_registry(), viewport));
+    EXPECT_EQ(NumberAt(wb, 3U, 1U), 10.0);
+    if (by_read) {
+      ASSERT_TRUE(wb.ensure_calculated(eval::default_registry()));
+    } else {
+      ASSERT_TRUE(wb.recalc(eval::default_registry()));
+    }
+    EXPECT_EQ(NumberAt(wb, 3U, 1U), 70.0) << by_read;
+    EXPECT_EQ(NumberAt(wb, 4U, 1U), 20.0) << by_read;
+  }
+}
+
 }  // namespace
 }  // namespace formulon

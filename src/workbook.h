@@ -3100,7 +3100,7 @@ class Workbook {
   CalcMode calc_mode_ = CalcMode::kAuto;
   CalcOptions calc_options_;
   std::vector<std::string> calc_features_;
-  // A data table was created or skipped since the last table pass.
+  // A data table was created or skipped since the last table pass, or a partial recalculation ran.
   bool data_tables_pending_ = false;
   // 1904 date system flag parsed from `<workbookPr date1904>`. Default
   // false (1900 system).

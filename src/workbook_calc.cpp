@@ -376,7 +376,7 @@ Expected<void, Error> Workbook::ensure_calculated(const eval::FunctionRegistry& 
   if (auto batch = edit_batch_error("ensure_calculated")) {
     return *batch;
   }
-  if (!has_dirty_cells()) {
+  if (!has_dirty_cells() && (!data_tables_pending_ || calc_mode_ == CalcMode::kAutoNoTable)) {
     return {};
   }
   return calculate(registry, {"ensure_calculated", false, CyclePass::kSkip});
@@ -519,7 +519,13 @@ Expected<eval::RecalcStats, Error> Workbook::partial_recalc(const eval::Function
   const eval::RecalcEngine::HostFailureLog::Scope failures(this);
   const HostRecalcExit exit{*this};
   drain_host_results();
-  return engine_->partial_recalc(*this, registry, viewport);
+  const bool had_dirty = has_dirty_cells();
+  auto result = engine_->partial_recalc(*this, registry, viewport);
+  // The pass unmarks cells a data table reads, so the next full pass is told the tables are owed.
+  if ((had_dirty || (result && result.value().cells_evaluated != 0U)) && has_data_tables()) {
+    data_tables_pending_ = true;
+  }
+  return result;
 }
 
 void Workbook::set_iterative_progress(eval::IterativeProgressCb cb, void* user_data) noexcept {
