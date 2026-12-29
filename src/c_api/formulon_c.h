@@ -1320,6 +1320,11 @@ FM_API fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t* wb,
  * reports it. An insert also does not copy the formatting of the row or
  * column before it onto the new one, which Excel does -- a sparkline
  * included.
+ *
+ * A table of an `.xlsb` file whose part the reader does not model is kept as
+ * that part, and an edit that would move or resize it is refused with
+ * `FM_STATUS_PRECONDITION_FAILED` (9); so is such an insert or delete of
+ * cells.
  */
 
 /**
@@ -1429,6 +1434,8 @@ typedef enum {
  *
  *   * a table, multi-cell array formula or data table intersecting the
  *     moving area whose perpendicular extent the band does not cover;
+ *   * a table of an `.xlsb` file kept as its unmodelled part, when the edit
+ *     would move or resize it;
  *   * a PivotTable intersecting the moving area, unless the deleted rectangle
  *     contains it, or the band covers its whole perpendicular extent and the
  *     range does not lie inside it;

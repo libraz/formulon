@@ -469,6 +469,10 @@ export interface Sheet {
    * also kept verbatim: it keeps its pre-edit cell, and nothing reports it.
    * An insert also does not copy the formatting of the row or column before
    * it onto the new one, which Excel does — a sparkline included.
+   *
+   * A table of an `.xlsb` file whose part the reader does not model is kept as
+   * that part; these edits, and `insertCells` / `deleteCells`, fail with
+   * `StatusCode.PreconditionFailed` when they would move or resize it.
    */
 
   /** Inserts the rows `first` to `last` (closed, so `last - first + 1` rows) on the sheet and rewrites

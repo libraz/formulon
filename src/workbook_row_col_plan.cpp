@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "cell.h"
+#include "io/xlsb/table_records.h"
 #include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
@@ -263,6 +264,17 @@ Expected<void, Error> check_structure_edit(const Workbook& wb, std::size_t sheet
       return make_error(FormulonErrorCode::kPreconditionFailed,
                         "Cannot delete a table's header row without the whole table",
                         "origin=" + std::to_string(edit.index) + " count=" + std::to_string(edit.count));
+    }
+  }
+  // A table kept as its .xlsb part is written byte for byte, so no edit may move or resize it.
+  for (const io::xlsb::XlsbRetainedTable& kept : io::xlsb::xlsb_retained_tables(wb)) {
+    const std::optional<MergeRange> ref = parse_a1_rectangle(kept.ref);
+    if (kept.sheet_index != sheet_index || !ref.has_value()) {
+      continue;
+    }
+    const std::uint32_t last = edit.row_axis ? ref->last_row : ref->last_col;
+    if (edit.index <= last && fit_of(*ref) != BandFit::kOutside) {
+      return refuse(StructureEditCut::kSplits, "a table");
     }
   }
   if (const char* blocker = insert_pushes_content_off(sheet, wb.styles(), edit); blocker != nullptr) {
