@@ -78,6 +78,9 @@ void JsWorkbook::setCellPhoneticRuns(uint32_t sheet, uint32_t row, uint32_t col,
   for (uint32_t i = 0; i < count && reader.ok(); ++i) {
     const std::string run_path = binding::element_path("runs", i);
     const emscripten::val run = reader.present_element(runs, i, run_path.c_str());
+    if (!reader.require_object(run, run_path.c_str())) {
+      break;
+    }
     const std::string start_path = binding::field_path(run_path, "start");
     const std::string end_path = binding::field_path(run_path, "end");
     const std::string text_path = binding::field_path(run_path, "text");
@@ -149,6 +152,9 @@ void JsWorkbook::setCellBlock(uint32_t sheet, emscripten::val range, emscripten:
   for (uint32_t i = 0; i < count && reader.ok(); ++i) {
     const std::string cell_path = binding::element_path("cells", i);
     const emscripten::val cell = reader.present_element(cells, i, cell_path.c_str());
+    if (!reader.require_object(cell, cell_path.c_str())) {
+      break;
+    }
     const std::string formula_path = binding::field_path(cell_path, "formula");
     const emscripten::val formula = reader.value(cell, "formula", formula_path.c_str());
     const emscripten::val value = reader.value(cell, "value", binding::field_path(cell_path, "value").c_str());

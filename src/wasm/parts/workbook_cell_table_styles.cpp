@@ -159,6 +159,9 @@ void JsWorkbook::setTableStyle(emscripten::val style) {
       const std::string size_field = binding::field_path(path, "size");
       const std::string dxf_field = binding::field_path(path, "dxfIndex");
       const emscripten::val element = reader.present_element(elements, i, path.c_str());
+      if (!reader.require_object(element, path.c_str())) {
+        break;
+      }
       fm_table_style_element_t record{};
       record.type = reader.required_i32(element, "type", type_field.c_str());
       record.size = reader.u32(element, "size", 1U, size_field.c_str());

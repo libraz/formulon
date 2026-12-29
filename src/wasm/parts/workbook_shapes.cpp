@@ -332,6 +332,9 @@ bool pull_sparklines(JsNarrowNumericReader& reader, const emscripten::val& array
     const std::string formula_path = binding::field_path(element, "formula");
     const std::string location_path = binding::field_path(element, "location");
     const emscripten::val item = reader.present_element(array, i, element.c_str());
+    if (!reader.require_object(item, element.c_str())) {
+      break;
+    }
     const emscripten::val formula = reader.value(item, "formula", formula_path.c_str());
     has_formula.push_back(reader.ok() && js_value_present(formula));
     texts.push_back(has_formula.back() ? reader.string_value(formula, formula_path.c_str()) : std::string());
