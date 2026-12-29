@@ -367,24 +367,31 @@ void apply_vml_note_shapes(std::string_view source, std::vector<CellComment>& co
       comment.vml_shape = std::string(vml.substr(shape_at, end + kShapeClose.size() - shape_at));
       comment.visible = shape.substr(0, tag_end).find("visibility:visible") != std::string_view::npos ||
                         find_vml_element(client, "x:Visible") != std::string_view::npos;
-      // Eight comma-separated integers; anything else leaves the default box.
+      // Eight comma-separated integers, held relative to the cell; anything else, or a
+      // value the int32 box cannot hold, leaves the default box.
       std::string_view anchor = ElementText(client, "x:Anchor");
-      std::array<std::int32_t, 8> box{};
+      std::array<std::int64_t, 8> wide{};
       bool ok = !anchor.empty();
-      for (std::size_t k = 0; k < box.size() && ok; ++k) {
+      for (std::size_t k = 0; k < wide.size() && ok; ++k) {
         const std::size_t comma = anchor.find(',');
-        std::int64_t value = 0;
-        ok = ParseInt(anchor.substr(0, comma), value) && (k + 1U == box.size() || comma != std::string_view::npos);
-        box[k] = static_cast<std::int32_t>(value);
+        ok = ParseInt(anchor.substr(0, comma), wide[k]) && (k + 1U == wide.size() || comma != std::string_view::npos);
         anchor = comma == std::string_view::npos ? std::string_view() : anchor.substr(comma + 1U);
       }
       if (ok) {
-        box[0] -= static_cast<std::int32_t>(comment.col);
-        box[2] -= static_cast<std::int32_t>(comment.row);
-        box[4] -= static_cast<std::int32_t>(comment.col);
-        box[6] -= static_cast<std::int32_t>(comment.row);
-        comment.has_box = true;
-        comment.box = box;
+        wide[0] -= static_cast<std::int64_t>(comment.col);
+        wide[2] -= static_cast<std::int64_t>(comment.row);
+        wide[4] -= static_cast<std::int64_t>(comment.col);
+        wide[6] -= static_cast<std::int64_t>(comment.row);
+        std::array<std::int32_t, 8> box{};
+        for (std::size_t k = 0; k < wide.size() && ok; ++k) {
+          ok = wide[k] >= std::numeric_limits<std::int32_t>::min() &&
+               wide[k] <= std::numeric_limits<std::int32_t>::max();
+          box[k] = static_cast<std::int32_t>(wide[k]);
+        }
+        if (ok) {
+          comment.has_box = true;
+          comment.box = box;
+        }
       }
     }
   }

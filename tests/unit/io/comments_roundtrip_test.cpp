@@ -58,6 +58,26 @@ TEST(CommentsRoundTrip, VmlNoteShapesMatchTheirCommentsOnce) {
   EXPECT_TRUE(comments[2].vml_shape.empty());
 }
 
+// An anchor value the cell-relative int32 box cannot hold leaves the default box instead of wrapping.
+TEST(CommentsRoundTrip, AnAnchorPastTheInt32RangeLeavesTheDefaultBox) {
+  const auto box_of = [](const char* anchor_text, std::uint32_t col) {
+    std::vector<CellComment> comments(1);
+    comments[0].col = col;
+    const std::string vml = std::string("<xml><v:shape id=\"s\"><x:ClientData ObjectType=\"Note\"><x:Anchor>") +
+                            anchor_text + "</x:Anchor><x:Row>0</x:Row><x:Column>" + std::to_string(col) +
+                            "</x:Column></x:ClientData></v:shape></xml>";
+    apply_vml_note_shapes(vml, comments);
+    return comments[0];
+  };
+  EXPECT_FALSE(box_of("9999999999, 15, 0, 10, 3, 15, 4, 4", 0U).has_box);
+  EXPECT_FALSE(box_of("1, 15, 0, 10, 3, -9999999999, 4, 4", 0U).has_box);
+  EXPECT_FALSE(box_of("-2147483648, 15, 0, 10, 3, 15, 4, 4", 5U).has_box);
+  const CellComment kept = box_of("2147483647, 15, 0, 10, 3, 15, 4, 4", 0U);
+  ASSERT_TRUE(kept.has_box);
+  EXPECT_EQ(kept.box[0], 2147483647);
+  EXPECT_EQ(kept.box[5], 15);
+}
+
 TEST(CommentsRoundTrip, VmlRunOfUnclosedShapeOpensIsScannedOnce) {
   // ~10 MB of opens ahead of one closed note; a rescan per open is quadratic.
   std::string vml;
