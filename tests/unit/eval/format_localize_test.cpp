@@ -206,6 +206,57 @@ TEST(FormatLocalizeRender, ADecimalCommaBesideTheTextPlaceholderRefusesTheFormat
   }
 }
 
+TEST(FormatLocalizeRender, AmPmMarkerSpellsTheCodeLettersInEastAsianLocales) {
+  const ExcelProfile profiles[] = {
+      mac_365_ja_jp_profile(), {ExcelHost::kMac365, ExcelLocale::kKoKR}, kZh, {ExcelHost::kMac365, ExcelLocale::kZhTW}};
+  for (const ExcelProfile profile : profiles) {
+    for (const FormatDialect dialect : {FormatDialect::kLocalized, FormatDialect::kStored}) {
+      EXPECT_EQ(Render(0.25, "h:mm am/pm", profile, dialect).text, "6:00 am");
+      EXPECT_EQ(Render(0.25, "h:mm AM/PM", profile, dialect).text, "6:00 AM");
+      EXPECT_EQ(Render(0.25, "Am/Pm", profile, dialect).text, "Am");
+      EXPECT_EQ(Render(0.75, "Am/Pm", profile, dialect).text, "Pm");
+      EXPECT_EQ(Render(0.25, "am/PM", profile, dialect).text, "am");
+      EXPECT_EQ(Render(0.75, "am/PM", profile, dialect).text, "PM");
+      EXPECT_EQ(Render(0.25, "aM/pM", profile, dialect).text, "aM");
+      EXPECT_EQ(Render(0.75, "aM/pM", profile, dialect).text, "pM");
+    }
+  }
+  EXPECT_EQ(Render(0.25, "h:mm ａｍ/ＰＭ", mac_365_ja_jp_profile()).text, "6:00 am");
+  EXPECT_EQ(Render(0.25, "h:mm am/pm", mac_365_en_us_profile()).text, "6:00 AM");
+}
+
+TEST(FormatLocalizeRender, MexicanSpanishTextWritesLowerCaseMarkers) {
+  const ExcelProfile es_mx{ExcelHost::kMac365, ExcelLocale::kEsMX};
+  EXPECT_EQ(Render(0.75, "h:mm AM/PM", es_mx).text, "6:00 pm");
+  EXPECT_EQ(Render(0.25, "AM/PM", es_mx).text, "am");
+  EXPECT_EQ(Render(0.25, "am/pm", es_mx).text, "am");
+}
+
+TEST(FormatLocalizeRender, SpanishTextRefusesAnElapsedHourBesideAMarker) {
+  for (const ExcelProfile profile :
+       {ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsES}, ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsMX}}) {
+    EXPECT_EQ(Render(0.75, "[h]:mm AM/PM", profile).status, FormatStatus::kValueError);
+    EXPECT_EQ(Render(0.75, "[h]:mm 上午/下午", profile).status, FormatStatus::kValueError);
+    const Rendered letters = Render(0.75, "[h]:mm a/p", profile);
+    EXPECT_EQ(letters.status, FormatStatus::kOk);
+    EXPECT_EQ(letters.text, "18:00 00/p");
+    // A stored code is not TEXT's to refuse.
+    EXPECT_EQ(Render(0.75, "[h]:mm AM/PM", profile, FormatDialect::kStored).status, FormatStatus::kOk);
+  }
+}
+
+TEST(FormatLocalizeRender, TextRefusesADecimalPointAheadOfTheFirstDateToken) {
+  const ExcelProfile es_mx{ExcelHost::kMac365, ExcelLocale::kEsMX};
+  for (const ExcelProfile profile : {mac_365_en_us_profile(), mac_365_ja_jp_profile(), es_mx}) {
+    EXPECT_EQ(Render(45356.0, "TT.MM.JJJJ", profile).status, FormatStatus::kValueError);
+  }
+  EXPECT_EQ(Render(45356.0, "dd.mm.yyyy", mac_365_en_us_profile()).text, "05.03.2024");
+  EXPECT_EQ(Render(45356.0, "dd.mm.aaaa", es_mx).text, "05.03.2024");
+  // Where `.` is not the decimal point it stays a literal.
+  EXPECT_EQ(Render(45356.0, "TT.MM.JJJJ", kDe).text, "05.03.2024");
+  EXPECT_EQ(Render(45356.0, "TT.MM.JJJJ", {ExcelHost::kMac365, ExcelLocale::kEsES}).text, "TT.03.JJJJ");
+}
+
 }  // namespace
 }  // namespace text_format
 }  // namespace formulon

@@ -140,13 +140,34 @@ int format_decimal_places(std::string_view format) {
   return most;
 }
 
+// Whether TEXT refuses a section: a decimal point ahead of a date section's first date or time token, as entry
+// does, and where the locale says so an elapsed hour beside an AM/PM marker.
+bool text_refuses_section(const Section& section, const LocaleFacts& facts) noexcept {
+  bool date = false;
+  bool point_before_date = false;
+  bool elapsed_hour = false;
+  bool marker = false;
+  for (const Token& tk : section.tokens) {
+    if (tk.kind == Tok::Point) {
+      point_before_date = point_before_date || !date;
+    } else if (tk.kind == Tok::AmPm || tk.kind == Tok::AmPmChinese) {
+      marker = true;
+    } else if (tk.kind == Tok::FracSecDigits || number_format_detail::is_date_tok(tk.kind)) {
+      date = true;
+      elapsed_hour = elapsed_hour || tk.kind == Tok::DateElapsedH;
+    }
+  }
+  return (date && point_before_date) || (facts.elapsed_hour_refuses_meridiem && elapsed_hour && marker);
+}
+
 bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
   if (!parsed.spelling_valid || parsed.sections.size() > 4U) {
     return false;
   }
+  const LocaleFacts& facts = locale_facts(eval::current_eval_profile());
+  const bool localized = dialect == FormatDialect::kLocalized;
   // A decimal comma beside `@` refuses the format.
-  const bool comma_decimal =
-      dialect == FormatDialect::kLocalized && locale_facts(eval::current_eval_profile()).decimal_separator == ',';
+  const bool comma_decimal = localized && facts.decimal_separator == ',';
   for (std::size_t i = 0; i < parsed.sections.size(); ++i) {
     if (comma_decimal && parsed.sections[i].is_text &&
         std::any_of(parsed.sections[i].tokens.begin(), parsed.sections[i].tokens.end(),
@@ -154,9 +175,8 @@ bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
       return false;
     }
     const Section& section = parsed.sections[i];
-    if (section.has_invalid_bracket || section.mixes_date_and_digits ||
-        (section.has_wide_fill && dialect == FormatDialect::kLocalized) ||
-        (i >= 2U && section.cond_op != CondOp::kNone)) {
+    if (section.has_invalid_bracket || section.mixes_date_and_digits || (section.has_wide_fill && localized) ||
+        (i >= 2U && section.cond_op != CondOp::kNone) || (localized && text_refuses_section(section, facts))) {
       return false;
     }
   }

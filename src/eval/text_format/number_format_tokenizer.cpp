@@ -419,7 +419,13 @@ TokenStep rule_am_pm(TokenizeCursor& cur, char c) {
       return strings::case_insensitive_starts_with(fmt.substr(start), std::string_view(a, n));
     };
     if (match_ci(i, "AM/PM")) {
-      push_plain_token(toks, Tok::AmPm);
+      // The width notes which of the letters `A`, `M`, `P`, `M` are typed in lower case, one bit each.
+      std::size_t lower = 0;
+      for (std::size_t bit = 0; bit < 4U; ++bit) {
+        const char letter = fmt[i + bit + (bit >= 2U ? 1U : 0U)];
+        lower |= letter >= 'a' && letter <= 'z' ? std::size_t{1} << bit : 0U;
+      }
+      push_plain_token(toks, Tok::AmPm, lower);
       i += 5;
       return TokenStep::kTaken;
     }

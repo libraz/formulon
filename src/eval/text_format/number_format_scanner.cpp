@@ -281,16 +281,20 @@ std::string normalize_fullwidth_format_syntax(std::string_view fmt, std::string_
       // AM/PM and A/P are multi-scalar markers. Match before considering a
       // lone full-width A as syntax; Excel treats that lone A as literal text.
       std::size_t marker_end = i;
+      // The letters keep the case they are typed in.
+      const auto letter = [](std::uint32_t letter_cp) {
+        return letter_cp < 0x80U ? static_cast<char>(letter_cp) : eval::fullwidth_ascii_to_ascii(letter_cp);
+      };
       if (match_marker(fmt, i, "AM/PM", &marker_end)) {
-        out.append("AM/PM");
+        for (std::size_t at = i; at < marker_end;) {
+          const Utf8Scalar marker = decode_utf8(fmt, at);
+          out.push_back(letter(marker.codepoint));
+          at += marker.width;
+        }
         i = marker_end;
         continue;
       }
       if (match_marker(fmt, i, "A/P", &marker_end)) {
-        // The letters keep the case they are typed in.
-        const auto letter = [](std::uint32_t letter_cp) {
-          return letter_cp < 0x80U ? static_cast<char>(letter_cp) : eval::fullwidth_ascii_to_ascii(letter_cp);
-        };
         const Utf8Scalar first = decode_utf8(fmt, i);
         const Utf8Scalar slash = decode_utf8(fmt, i + first.width);
         out.push_back(letter(first.codepoint));
