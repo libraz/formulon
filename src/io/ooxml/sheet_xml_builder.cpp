@@ -212,6 +212,49 @@ std::string PageMarginsWithRequiredAttributes(std::string page_margins_xml) {
   return page_margins_xml;
 }
 
+/// `<pageSetup>` as Excel saves it: a stated Letter (`paperSize="1"`, the
+/// default) is dropped and an unstated orientation is written as portrait,
+/// placed where the schema orders it.
+std::string PageSetupAsExcelSaves(std::string page_setup_xml) {
+  if (page_setup_xml.empty()) {
+    return page_setup_xml;
+  }
+  constexpr std::string_view kLetter = " paperSize=\"1\"";
+  if (const std::size_t pos = page_setup_xml.find(kLetter); pos != std::string::npos) {
+    page_setup_xml.erase(pos, kLetter.size());
+  }
+  if (page_setup_xml.find(" orientation=\"") != std::string::npos) {
+    return page_setup_xml;
+  }
+  // The attributes the schema puts after `orientation`.
+  constexpr std::string_view kLater[] = {" usePrinterDefaults=\"",
+                                         " blackAndWhite=\"",
+                                         " draft=\"",
+                                         " cellComments=\"",
+                                         " useFirstPageNumber=\"",
+                                         " errors=\"",
+                                         " horizontalDpi=\"",
+                                         " verticalDpi=\"",
+                                         " copies=\"",
+                                         " r:id=\"",
+                                         " id=\""};
+  std::size_t pos = std::string::npos;
+  for (const std::string_view later : kLater) {
+    pos = std::min(pos, page_setup_xml.find(later));
+  }
+  if (pos == std::string::npos) {
+    pos = page_setup_xml.rfind("/>");
+  }
+  if (pos == std::string::npos) {
+    pos = page_setup_xml.find('>');
+  }
+  if (pos == std::string::npos) {
+    return page_setup_xml;
+  }
+  page_setup_xml.insert(pos, " orientation=\"portrait\"");
+  return page_setup_xml;
+}
+
 /// Points `<pageSetup>`'s relationship id at `rid`, or removes the
 /// attribute entirely when `rid` is empty.
 ///
@@ -481,7 +524,8 @@ std::string BuildWorksheetXml(const Sheet& sheet, xlsb::HostFunctionRecalc host,
   const std::string cols_xml = BuildColsXml(saved_columns(sheet, style_plan), style_plan, unsized_column_width);
   const SheetPrintSettings& print = sheet.print_settings();
   const WorksheetRawExtensions& raw_extensions = sheet.raw_extensions();
-  const std::string page_setup_xml = PageSetupWithRelationshipId(print.page_setup_xml, printer_settings_rid);
+  const std::string page_setup_xml =
+      PageSetupWithRelationshipId(PageSetupAsExcelSaves(print.page_setup_xml), printer_settings_rid);
   const std::string sheet_pr_xml = BuildNormalizedSheetPrXml(print.sheet_pr_xml);
   std::string out;
   out.reserve(192U + sheet_view_xml.size() + sheet_format_xml.size() + cols_xml.size() + sheet_pr_xml.size() +

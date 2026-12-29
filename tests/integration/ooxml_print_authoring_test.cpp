@@ -408,18 +408,10 @@ TEST(OoxmlPrintAuthoring, FitToPageOnATemplateKeepsTabColorAndCodeName) {
   EXPECT_STREQ(sheet_pr.child("pageSetUpPr").attribute("fitToPage").value(), "1");
 }
 
-TEST(OoxmlPrintAuthoring, AutomaticBreaksAreNotWrittenBack) {
-  // Excel saves only the breaks the user placed: an automatic one read from a file is left out on save.
-  constexpr std::string_view sheet =
-      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
-      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n"
-      "  <sheetData/>\n"
-      "  <rowBreaks count=\"3\" manualBreakCount=\"3\">\n"
-      "    <brk id=\"10\" max=\"16383\" man=\"1\"/>\n"
-      "    <brk id=\"20\" max=\"16383\"/>\n"
-      "    <brk id=\"30\" max=\"16383\" man=\"1\"/>\n"
-      "  </rowBreaks>\n"
-      "</worksheet>\n";
+namespace {
+
+/// Loads a one-sheet package whose worksheet part is `sheet`, saves it as .xlsx and returns the saved worksheet part.
+std::string SavedSheetXml(std::string_view sheet) {
   const std::string_view content_types =
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\n"
@@ -459,15 +451,38 @@ TEST(OoxmlPrintAuthoring, AutomaticBreaksAreNotWrittenBack) {
   });
 
   auto load_or = io::read_ooxml(SpanOf(source));
-  ASSERT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  EXPECT_TRUE(static_cast<bool>(load_or)) << load_or.error().message;
+  if (!load_or) {
+    return {};
+  }
   auto save_or = load_or.value().workbook.save();
-  ASSERT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
-
+  EXPECT_TRUE(static_cast<bool>(save_or)) << save_or.error().message;
+  if (!save_or) {
+    return {};
+  }
   io::ZipReader zip;
-  ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
+  EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(save_or.value()))));
   const std::vector<std::uint8_t> sheet_bytes = ReadPart(zip, "xl/worksheets/sheet1.xml");
+  return std::string(sheet_bytes.begin(), sheet_bytes.end());
+}
+
+}  // namespace
+
+TEST(OoxmlPrintAuthoring, AutomaticBreaksAreNotWrittenBack) {
+  // Excel saves only the breaks the user placed: an automatic one read from a file is left out on save.
+  constexpr std::string_view sheet =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n"
+      "  <sheetData/>\n"
+      "  <rowBreaks count=\"3\" manualBreakCount=\"3\">\n"
+      "    <brk id=\"10\" max=\"16383\" man=\"1\"/>\n"
+      "    <brk id=\"20\" max=\"16383\"/>\n"
+      "    <brk id=\"30\" max=\"16383\" man=\"1\"/>\n"
+      "  </rowBreaks>\n"
+      "</worksheet>\n";
+  const std::string saved = SavedSheetXml(sheet);
   pugi::xml_document doc;
-  ASSERT_TRUE(doc.load_buffer(sheet_bytes.data(), sheet_bytes.size()));
+  ASSERT_TRUE(doc.load_buffer(saved.data(), saved.size()));
   const pugi::xml_node row_breaks = doc.child("worksheet").child("rowBreaks");
   ASSERT_TRUE(row_breaks);
   EXPECT_STREQ(row_breaks.attribute("count").value(), "2");
@@ -478,6 +493,32 @@ TEST(OoxmlPrintAuthoring, AutomaticBreaksAreNotWrittenBack) {
     EXPECT_STREQ(brk.attribute("man").value(), "1");
   }
   EXPECT_EQ(ids, (std::vector<std::string>{"10", "30"}));
+}
+
+TEST(OoxmlPrintAuthoring, PageSetupIsSavedAsExcelSavesIt) {
+  // Excel's save drops a stated Letter and writes an unstated orientation as portrait.
+  struct Case {
+    std::string_view read;
+    std::string_view saved;
+  };
+  constexpr Case kCases[] = {
+      {"<pageSetup paperSize=\"1\"/>", "<pageSetup orientation=\"portrait\"/>"},
+      {"<pageSetup paperSize=\"9\"/>", "<pageSetup paperSize=\"9\" orientation=\"portrait\"/>"},
+      {"<pageSetup paperSize=\"15\"/>", "<pageSetup paperSize=\"15\" orientation=\"portrait\"/>"},
+      {"<pageSetup paperSize=\"29\"/>", "<pageSetup paperSize=\"29\" orientation=\"portrait\"/>"},
+      {"<pageSetup paperSize=\"66\"/>", "<pageSetup paperSize=\"66\" orientation=\"portrait\"/>"},
+      {"<pageSetup paperSize=\"999\"/>", "<pageSetup paperSize=\"999\" orientation=\"portrait\"/>"},
+      {"<pageSetup orientation=\"portrait\"/>", "<pageSetup orientation=\"portrait\"/>"},
+  };
+  for (const Case& c : kCases) {
+    const std::string sheet = std::string(
+                                  "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                                  "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n"
+                                  "  <sheetData/>\n  ") +
+                              std::string(c.read) + "\n</worksheet>\n";
+    const std::string saved = SavedSheetXml(sheet);
+    EXPECT_NE(saved.find(c.saved), std::string::npos) << c.read << "\n" << saved;
+  }
 }
 
 }  // namespace formulon
