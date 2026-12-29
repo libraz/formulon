@@ -1608,8 +1608,9 @@ def _pack_pivot_worksheet_source(
     ref: Optional[str] = None
     sheet_name = given_name
     if isinstance(value, SheetRect):
+        _cell_rect_fields(value.rect, "source.range.rect")
         ref = workbook.format_reference(value.rect)
-        sheet_name = workbook._sheet_name(value.sheet)
+        sheet_name = workbook._sheet_name(_uint(value.sheet, "source.range.sheet", role="sheet"))
     elif isinstance(value, str):
         parsed = workbook.parse_reference(value)
         ref = workbook.format_reference(parsed.range)

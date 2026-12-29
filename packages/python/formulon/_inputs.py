@@ -12,7 +12,8 @@ from __future__ import annotations
 import dataclasses
 from typing import Any, Dict, Optional, Tuple
 
-from ._c import FormulonError, _argument_message, _member_context, _require_record, _require_sequence
+from ._c import FormulonError, _argument_message, _member_context, _require_record, _require_sequence, _uint
+from ._marshal import _cell_rect_fields
 from ._scalar_inputs import (  # noqa: F401 -- re-exported: the facade and the handle modules import them from here
     _invalid,
     civil_datetime,
@@ -112,6 +113,8 @@ def sheet_rect(workbook: Workbook, value: Any, sheet: Optional[int], label: str)
     """
     if isinstance(_require_present(value, label), SheetRect):
         _require_record(value, SheetRect, label, "SheetRect")
+        _cell_rect_fields(value.rect, f"{label}.rect")
+        _uint(value.sheet, f"{label}.sheet", role="sheet")
         return value
     if not isinstance(value, str):
         raise TypeError(_argument_message(label, "must be a SheetRect or an A1 string"))
