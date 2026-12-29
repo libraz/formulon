@@ -1,6 +1,7 @@
 // Declarations shared between the XLSB reader's package pipeline
-// (`reader.cpp`), its external-link loading (`reader_external_links.cpp`) and
-// its pivot-part loading (`reader_pivot_parts.cpp`).
+// (`reader.cpp`), its per-sheet related parts (`reader_sheet_parts.cpp`), its
+// external-link loading (`reader_external_links.cpp`) and its pivot-part
+// loading (`reader_pivot_parts.cpp`).
 
 #ifndef FORMULON_IO_XLSB_READER_INTERNAL_H_
 #define FORMULON_IO_XLSB_READER_INTERNAL_H_
@@ -24,6 +25,10 @@
 namespace formulon {
 namespace io {
 namespace xlsb {
+namespace detail {
+struct ContentTypesView;
+}  // namespace detail
+
 namespace reader_detail {
 
 /// Renumbers the external books by first appearance in the `BrtExternSheet` list; books no entry
@@ -75,6 +80,29 @@ struct RetainedPartOrigins {
 void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelationship>& book_rels,
                     std::unordered_set<std::string>& consumed_parts, RetainedPartOrigins& origins,
                     const std::vector<DeferredSpillAnchor>& deferred_spill_anchors, ReadDiagnostics* diagnostics);
+
+/// Moves a sheet's drawing from the retained tail record and its unknown
+/// relationship onto `Sheet::drawing_rel_target`, which makes it editable as
+/// an OOXML drawing is. A drawing that does not meet every condition stays
+/// retained as before and is logged; the drawing part and everything it
+/// reaches stay passthrough either way.
+void LiftSheetDrawing(Sheet& sheet, std::size_t sheet_index, const detail::ContentTypesView& ct_view,
+                      const ZipReader& zip);
+
+/// Moves a sheet's notes, their VML drawing and its threads from the retained
+/// BrtLegacyDrawing record and relationships into the model, as the xlsx
+/// reader holds them. The VML part stays passthrough, as it does for xlsx. A
+/// sheet whose parts do not resolve one to one stays retained and is logged.
+Expected<void, Error> LiftSheetNotes(Sheet& sheet, std::size_t sheet_index, const ZipReader& zip,
+                                     const std::vector<FontRecord>& fonts,
+                                     std::unordered_set<std::string>& consumed_parts);
+
+/// Applies a chartsheet part's drawing, tab colour and protection to its sheet.
+Expected<void, Error> LoadChartsheetPart(const ZipReader& zip, const std::string& sheet_path, Sheet& sheet);
+
+/// Loads a sheet's relationships, resolves its hyperlinks and keeps the relationships on the sheet.
+Expected<void, Error> LoadSheetRels(const ZipReader& zip, const std::string& sheet_path, Sheet& sheet,
+                                    std::unordered_set<std::string>& consumed_parts);
 
 }  // namespace reader_detail
 }  // namespace xlsb
