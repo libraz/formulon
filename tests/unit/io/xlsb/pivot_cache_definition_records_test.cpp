@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "field_read_message.h"
 #include "gtest/gtest.h"
 #include "io/xlsb/guid_text.h"
 #include "io/xlsb/record.h"
@@ -563,12 +564,6 @@ std::size_t FirstSize(const std::vector<std::uint8_t>& part, std::uint16_t type)
   }
   ADD_FAILURE() << "no record " << type;
   return 0U;
-}
-
-const char* FieldReadMessage(std::size_t width) {
-  return width == 1U   ? "xlsb u8 read out of range"
-         : width == 2U ? "xlsb u16 read out of range"
-                       : "xlsb u32 read out of range";
 }
 
 // A cache header, field header or item run head cut short, or a run's last date, refuses with the read error of the
