@@ -388,11 +388,12 @@ Expected<ValidationOutcome, Error> validate_value(const Workbook& wb, const Shee
     // recalculated with it.
     const eval::CellValueOverlay overlay(sheet, row, col, &proposed);
     ev.eval_ctx = ev.eval_ctx.with_cell_value_overlay(&overlay);
-    // With ignore blank on, a rule other than a list that reads an empty cell skips its comparison; the entry must
-    // still be of the rule's type.
+    // With ignore blank on, a rule other than a list that reads an empty cell, or has no formula in a bound it
+    // uses, skips its comparison; the entry must still be of the rule's type.
     const bool two_bounds = dv.type != kTypeCustom && (dv.op == kOpBetween || dv.op == kOpNotBetween);
+    const auto empty_bound = [&ev](const std::string& source) { return source.empty() || ev.reads_empty_cell(source); };
     const bool skip_bounds = dv.allow_blank && dv.type != kTypeList &&
-                             (ev.reads_empty_cell(dv.formula1) || (two_bounds && ev.reads_empty_cell(dv.formula2)));
+                             (empty_bound(dv.formula1) || (two_bounds && empty_bound(dv.formula2)));
     switch (dv.type) {
       case kTypeWhole:
       case kTypeDecimal:

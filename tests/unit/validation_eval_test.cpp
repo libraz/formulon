@@ -669,6 +669,23 @@ TEST(ValidationEval, IgnoreBlankEmptyBoundStillChecksTheEntryType) {
   EXPECT_FALSE(decimal.Check(Text("abc")).valid);
 }
 
+// With ignore blank on, a bound with no formula acts as a reference to an empty cell: the other bound does not
+// apply, and a custom rule with no formula accepts the entry.
+TEST(ValidationEval, IgnoreBlankRuleWithAMissingFormulaSkipsTheComparison) {
+  Fixture no_lower;
+  no_lower.AddRule(Ty::kWhole, Op::kBetween, true, "", "10");
+  EXPECT_TRUE(no_lower.Check(Value::number(5.0)).valid);
+  EXPECT_TRUE(no_lower.Check(Value::number(20.0)).valid);
+  Fixture no_upper;
+  no_upper.AddRule(Ty::kWhole, Op::kBetween, true, "2", "");
+  EXPECT_TRUE(no_upper.Check(Value::number(3.0)).valid);
+  EXPECT_TRUE(no_upper.Check(Value::number(9.0)).valid);
+  Fixture custom;
+  custom.AddRule(Ty::kCustom, Op::kNone, true, "");
+  EXPECT_TRUE(custom.Check(Value::number(3.0)).valid);
+  EXPECT_TRUE(custom.Check(Value::number(9.0)).valid);
+}
+
 // A relative name body is read from the cell under test: RNext = S!B1 names D3 at C3 and F7 at E7.
 TEST(ValidationEval, RelativeNameReadsFromTheCellUnderTest) {
   Fixture f;
