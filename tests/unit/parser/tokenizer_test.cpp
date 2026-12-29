@@ -1329,6 +1329,16 @@ TEST(TokenizerExcessiveLength, SurrogatePairNeverStraddlesTheCap) {
   }
 }
 
+TEST(TokenizerLocale, LocalizedLiteralsFoldCase) {
+  const TokenizerOptions opts = LocaleOptions(ExcelLocale::kRuRU);
+  Tokenizer truth("\xD0\xB8\xD1\x81\xD1\x82\xD0\xB8\xD0\xBD\xD0\xB0", opts);  // истина
+  EXPECT_EQ(truth.tokens()[0].kind, TokenKind::Bool);
+  EXPECT_TRUE(truth.tokens()[0].boolean);
+  Tokenizer error("#\xD1\x81\xD1\x81\xD1\x8B\xD0\xBB\xD0\xBA\xD0\xB0!", opts);  // #ссылка!
+  EXPECT_EQ(error.tokens()[0].kind, TokenKind::ErrorLiteral);
+  EXPECT_EQ(error.tokens()[0].error_code, ErrorCode::Ref);
+}
+
 }  // namespace
 }  // namespace parser
 }  // namespace formulon

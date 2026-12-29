@@ -28,6 +28,7 @@
 #include "excel_locale.h"
 #include "parser/parser_detail.h"
 #include "parser/tokenizer_cursor.h"
+#include "sheet_name.h"
 #include "utils/strings.h"
 
 namespace formulon {
@@ -123,11 +124,11 @@ bool Tokenizer::is_bool_name(std::string_view word, bool* out) const noexcept {
     return false;
   }
   const LocaleFacts& f = *opts_.locale;
-  if (strings::case_insensitive_eq(word, f.true_name)) {
+  if (sheet_names::equal(word, f.true_name)) {
     *out = true;
     return true;
   }
-  if (strings::case_insensitive_eq(word, f.false_name)) {
+  if (sheet_names::equal(word, f.false_name)) {
     *out = false;
     return true;
   }
@@ -140,7 +141,7 @@ bool Tokenizer::match_locale_error(std::string_view run, ErrorCode* out, std::si
   }
   for (std::size_t i = 0; i < opts_.locale->error_names.size(); ++i) {
     const std::string_view name = opts_.locale->error_names[i];
-    if (name != kErrorTable[i].display_name && strings::case_insensitive_starts_with(run, name)) {
+    if (name != kErrorTable[i].display_name && sheet_names::equal(run.substr(0, name.size()), name)) {
       *out = static_cast<ErrorCode>(i);
       *match_len = name.size();
       return true;
