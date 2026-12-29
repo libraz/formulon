@@ -1143,9 +1143,9 @@ class ReadDiagnostics:
     #: whose function mark is dropped, one per table part dropped whole because its header slots could not be
     #: cleared, and one each for a file version record and a calculation feature block that cannot be read. Both: one
     #: per table column whose header dxf or header cell style was dropped, which Excel refuses to open, one per
-    #: pivot table part or pivot cache left unmodelled (its parts are kept as read), and one per note or threaded
-    #: comment whose cell is missing or not an A1 cell (XLSB: also a note outside the grid), each reply dropped with its
-    #: thread counted too.
+    #: pivot table part or pivot cache left unmodelled (its parts are kept as read), one per note or threaded comment
+    #: whose cell is missing or not an A1 cell (XLSB: also a note outside the grid), each reply dropped with its thread
+    #: counted too, and one per defined name whose name is missing or empty.
     skipped_feature_count: int
     #: The number of workbook parts whose content type was unrecognised; at most 1. XLSX only.
     unknown_content_type_count: int
