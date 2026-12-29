@@ -153,22 +153,6 @@ TEST(BuiltinsFrequency, NonNumericBinCellsAreSkipped) {
   EXPECT_EQ(c[2].as_number(), 1.0);
 }
 
-TEST(BuiltinsFrequency, EmptyBinsArrayReturnsTotalCount) {
-  // bins entirely non-numeric -> a 1x1 array containing total numeric
-  // data count.
-  Workbook wb = Workbook::create();
-  Sheet& sheet = wb.sheet(0);
-  EvalState state;
-  const EvalContext ctx(wb, sheet, state);
-  Arena parse_arena;
-  Arena eval_arena;
-  const Value v = EvalUnder("=FREQUENCY({1;2;3}, {\"x\"})", &parse_arena, &eval_arena, ctx);
-  ASSERT_TRUE(v.is_array());
-  ASSERT_EQ(v.as_array_rows(), 1U);
-  ASSERT_EQ(v.as_array_cols(), 1U);
-  EXPECT_EQ(v.as_array_cells()[0].as_number(), 3.0);
-}
-
 TEST(BuiltinsFrequency, AllNonNumericDataReturnsAllZeros) {
   // No numeric data -> every output slot is 0.
   Workbook wb = Workbook::create();
@@ -306,6 +290,26 @@ TEST(BuiltinsFrequency, OutputIsAlwaysColumnEvenForRowVectorBins) {
   ASSERT_TRUE(v.is_array());
   EXPECT_EQ(v.as_array_rows(), 4U);
   EXPECT_EQ(v.as_array_cols(), 1U);
+}
+
+TEST(BuiltinsFrequency, BinsWithoutANumberLeaveAnEmptyFirstRowAheadOfTheTotal) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  EvalState state;
+  const EvalContext ctx(wb, sheet, state);
+  sheet.set_cell_value(0, 2, Value::text("x"));
+  sheet.set_cell_value(2, 2, Value::boolean(true));
+  for (const char* src : {"=FREQUENCY({1;2;3},B:B)", "=FREQUENCY({1;2;3},B1:B3)", "=FREQUENCY({1;2;3},{\"x\"})",
+                          "=FREQUENCY({1;2;3},C1:C3)", "=FREQUENCY({1;2;3},C1:C2)", "=FREQUENCY({1;2;3},{TRUE})"}) {
+    Arena parse_arena;
+    Arena eval_arena;
+    const Value v = EvalUnder(src, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_array()) << src;
+    ASSERT_EQ(v.as_array_rows(), 2U) << src;
+    ASSERT_EQ(v.as_array_cols(), 1U) << src;
+    EXPECT_EQ(v.as_array_cells()[0], Value::number(0.0)) << src;
+    EXPECT_EQ(v.as_array_cells()[1], Value::number(3.0)) << src;
+  }
 }
 
 }  // namespace

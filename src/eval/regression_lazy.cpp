@@ -376,28 +376,9 @@ Value eval_frequency_lazy(const parser::AstNode& call, Arena& arena, const Funct
   const auto bin_less = [&bins](std::uint32_t lhs, std::uint32_t rhs) { return bins[lhs] < bins[rhs]; };
   sorted_index_order(by_value, static_cast<std::uint32_t>(n_bins), make_index_less(bin_less));
 
-  // A bins_array cell holding an error leaves an empty first slot
-  // ahead of the total.
-  if (n_bins == 0U && !bins_arr.cells.empty() &&
-      std::all_of(bins_arr.cells.begin(), bins_arr.cells.end(), [](const Value& v) { return v.is_error(); })) {
-    std::size_t total = 0;
-    for (const Value& v : data_arr.cells) {
-      total += v.is_number() ? 1U : 0U;
-    }
-    return build_derived_array_value(2U, 1U, arena, [&](Value* two) {
-      two[0] = Value::number(0.0);
-      two[1] = Value::number(static_cast<double>(total));
-    });
-  }
-
-  if (bins_arr.cells.empty()) {
-    return Value::blank();
-  }
-
-  // Allocate the count buffer. Even with zero numeric bins the result is
-  // a 1x1 array containing the total numeric data count (matches Mac
-  // Excel's documented degenerate case for empty bins).
-  std::vector<std::uint64_t> counts(n_bins + 1U, 0U);
+  // Bins holding no number, an empty whole column included, count as one bin no value reaches.
+  const std::size_t overflow_slot = std::max<std::size_t>(n_bins, 1U);
+  std::vector<std::uint64_t> counts(overflow_slot + 1U, 0U);
 
   // Each numeric value counts at the position of the smallest bin >= it (the
   // first given of equal bins), whatever the bins' order; a NaN or a value
@@ -411,12 +392,10 @@ Value eval_frequency_lazy(const parser::AstNode& call, Arena& arena, const Funct
                         ? by_value.end()
                         : std::lower_bound(by_value.begin(), by_value.end(), x,
                                            [&bins](std::uint32_t i, double value) { return bins[i] < value; });
-    counts[it == by_value.end() ? n_bins : *it] += 1U;
+    counts[it == by_value.end() ? overflow_slot : *it] += 1U;
   }
 
-  // Materialise as a column ArrayValue. With zero numeric bins, this is
-  // a 1x1 array; otherwise (n_bins + 1) x 1.
-  const std::uint32_t out_rows = static_cast<std::uint32_t>(n_bins + 1U);
+  const std::uint32_t out_rows = static_cast<std::uint32_t>(counts.size());
   return build_derived_array_value(out_rows, 1U, arena, [&](Value* buffer) {
     for (std::uint32_t i = 0; i < out_rows; ++i) {
       buffer[i] = Value::number(static_cast<double>(counts[i]));
