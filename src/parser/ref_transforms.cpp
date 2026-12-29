@@ -392,10 +392,19 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> RowColShiftTransform::shi
   const std::uint64_t delete_begin = index_;
   const std::uint64_t delete_end = delete_begin + count_;
 
-  // An insert, or an interval wholly before or wholly after a deletion, has no
+  // An insert keeps a range while its near end stays on the grid: the far end stops at the last line.
+  if (edit_ == RowColEdit::kInsert) {
+    const std::optional<std::uint32_t> near = shift_axis(low, bound);
+    if (!near.has_value()) {
+      return std::nullopt;
+    }
+    const std::uint32_t far = shift_axis(high, bound).value_or(bound - 1U);
+    return first <= last ? std::make_pair(*near, far) : std::make_pair(far, *near);
+  }
+
+  // An interval wholly before or wholly after a deletion, has no
   // surviving gap to clamp; endpoint mapping gives the ordinary structural shift.
-  if (edit_ == RowColEdit::kInsert || count_ == 0 || static_cast<std::uint64_t>(high) < delete_begin ||
-      static_cast<std::uint64_t>(low) >= delete_end) {
+  if (count_ == 0 || static_cast<std::uint64_t>(high) < delete_begin || static_cast<std::uint64_t>(low) >= delete_end) {
     const std::optional<std::uint32_t> shifted_first = shift_axis(first, bound);
     if (!shifted_first.has_value()) {
       return std::nullopt;
@@ -499,8 +508,7 @@ std::optional<std::pair<Reference, Reference>> RowColShiftTransform::apply_range
   // A whole-column range is independent of row edits, and a whole-row range
   // is independent of column edits. Endpoint application is equivalent and
   // keeps this hook conservative for malformed mixed ranges.
-  if ((axis_ == RowColAxis::kRow && lhs.is_full_col) || (axis_ == RowColAxis::kCol && lhs.is_full_row) ||
-      edit_ == RowColEdit::kInsert) {
+  if ((axis_ == RowColAxis::kRow && lhs.is_full_col) || (axis_ == RowColAxis::kCol && lhs.is_full_row)) {
     return RefTransform::apply_range(lhs, rhs);
   }
 

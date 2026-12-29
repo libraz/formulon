@@ -183,6 +183,21 @@ TEST(RowColShiftTransform, RowInsertOverflowCollapsesToRef) {
   EXPECT_FALSE(overflowed.has_value());
 }
 
+TEST(RowColShiftTransform, RowInsertStopsARangeAtTheLastRow) {
+  RowColShiftTransform t("Sheet1", RowColAxis::kRow, RowColEdit::kInsert, /*index=*/2, /*count=*/3);
+  const Reference top = MakeRef("Sheet1", 4, 0);
+  const Reference bottom = MakeRef("Sheet1", Sheet::kMaxRows - 1U, 1);
+  const auto down = t.apply_range(top, bottom);
+  ASSERT_TRUE(down.has_value());
+  EXPECT_EQ(down->first.row, 7U);
+  EXPECT_EQ(down->second.row, Sheet::kMaxRows - 1U);
+  const auto reversed = t.apply_range(bottom, top);
+  ASSERT_TRUE(reversed.has_value());
+  EXPECT_EQ(reversed->first.row, Sheet::kMaxRows - 1U);
+  EXPECT_EQ(reversed->second.row, 7U);
+  EXPECT_FALSE(t.apply_range(bottom, bottom).has_value());
+}
+
 TEST(RowColShiftTransform, RowDeleteCollapsesInsideInterval) {
   RowColShiftTransform t("Sheet1", RowColAxis::kRow, RowColEdit::kDelete, /*index=*/4, /*count=*/3);
   // Row 5 inside [4,7) collapses.
