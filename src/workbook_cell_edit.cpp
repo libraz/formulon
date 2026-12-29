@@ -121,16 +121,13 @@ std::optional<SpillFootprint> mark_spill_anchor_dirty_if_covered(const eval::Rec
 }
 
 // After the write: the anchor of the spill it displaced shows `#SPILL!` at
-// once, without waiting for a calculation, when the written cell blocks it.
+// once, without waiting for a calculation, even when the write cleared the cell.
 void block_displaced_spill(Sheet& sheet, const std::optional<SpillFootprint>& displaced) {
   if (!displaced.has_value()) {
     return;
   }
   const auto& [row, col, rows, cols] = *displaced;
-  const Sheet::SpillProbe probe = sheet.probe_spill_footprint(row, col, rows, cols);
-  if (probe.admission == Sheet::SpillAdmission::kBlocked) {
-    sheet.reject_spill_footprint(row, col, rows, cols, probe.cause);
-  }
+  sheet.reject_spill_footprint(row, col, rows, cols, sheet.probe_spill_footprint(row, col, rows, cols).cause);
 }
 
 void mark_blocked_spill_anchors_released_by_cell(const eval::RecalcEngine::LockedMutator& mutator,

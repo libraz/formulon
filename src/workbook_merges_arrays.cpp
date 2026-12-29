@@ -265,6 +265,16 @@ void Workbook::put_merge_locked(std::size_t sheet_index, const MergeRange& merge
   // records the resulting #SPILL! state under the normal commit contract.
   mark_spill_anchors_intersecting_merge(mutator, sheet_index, sheets_, merge,
                                         &Sheet::committed_spill_anchors_intersecting);
+  // The anchors show `#SPILL!` at once, without waiting for a calculation.
+  Sheet& sheet = sheets_[sheet_index];
+  for (const auto& [row, col, rows, cols] :
+       sheet.committed_spill_footprints_in(merge.first_row, merge.first_col, merge.last_row, merge.last_col)) {
+    const Sheet::SpillProbe probe = sheet.probe_spill_footprint(row, col, rows, cols);
+    if (probe.admission == Sheet::SpillAdmission::kBlocked) {
+      sheet.clear_spill(row, col);
+      sheet.reject_spill_footprint(row, col, rows, cols, probe.cause);
+    }
+  }
 }
 
 Expected<void, Error> Workbook::check_remove_merges_intersecting(std::size_t sheet_index, MergeRange merge) const {

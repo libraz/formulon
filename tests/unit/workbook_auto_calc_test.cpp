@@ -97,6 +97,39 @@ TEST(WorkbookAutoCalc, RemovingTheEntryLetsTheSpillBackOnCalculation) {
   EXPECT_EQ(CachedAt(wb, 2U, 2U), Value::number(6.0));
 }
 
+// The spill and its readers after clearing B1, or merging B1:B2 when `merge`; F1 reads the untouched cell C1.
+void ExpectASpillLostToAnEdit(CalcMode mode, bool merge) {
+  Workbook wb = ManualSpill();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 5U, "=C1")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  ASSERT_EQ(CachedAt(wb, 0U, 5U), Value::number(3.0));
+  wb.set_calc_mode(mode);
+  if (merge) {
+    ASSERT_TRUE(static_cast<bool>(wb.add_merge(0U, MergeRange{0U, 1U, 1U, 1U})));
+  } else {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 0U, 1U, Value::blank())));
+  }
+  EXPECT_EQ(CachedAt(wb, 0U, 0U), Value::error(ErrorCode::Spill));
+  EXPECT_TRUE(wb.sheet(0).resolve_cell_value(0U, 1U).is_blank());
+  EXPECT_TRUE(wb.sheet(0).resolve_cell_value(0U, 2U).is_blank());
+  EXPECT_EQ(CachedAt(wb, 2U, 2U), Value::number(6.0));
+  EXPECT_EQ(CachedAt(wb, 0U, 5U), Value::number(3.0));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(CachedAt(wb, 0U, 0U), merge ? Value::error(ErrorCode::Spill) : Value::number(1.0));
+  EXPECT_EQ(CachedAt(wb, 2U, 2U), merge ? Value::error(ErrorCode::Spill) : Value::number(6.0));
+  EXPECT_EQ(CachedAt(wb, 0U, 5U), Value::number(merge ? 0.0 : 3.0));
+}
+
+TEST(WorkbookAutoCalc, ClearingACellOfASpillBlocksItUntilACalculation) {
+  ExpectASpillLostToAnEdit(CalcMode::kManual, false);
+  ExpectASpillLostToAnEdit(CalcMode::kAuto, false);
+}
+
+TEST(WorkbookAutoCalc, MergingCellsOfASpillBlocksItWithoutACalculation) {
+  ExpectASpillLostToAnEdit(CalcMode::kManual, true);
+  ExpectASpillLostToAnEdit(CalcMode::kAuto, true);
+}
+
 TEST(WorkbookAutoCalc, CleanWorkbookIsNotRecalculated) {
   Workbook wb = PendingProduct(CalcMode::kAuto);
   ASSERT_TRUE(static_cast<bool>(wb.ensure_calculated(eval::default_registry())));
