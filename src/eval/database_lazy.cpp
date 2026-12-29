@@ -13,6 +13,7 @@
 
 #include "eval/database_lazy.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -289,6 +290,39 @@ bool moves_beside_database(const parser::AstNode& node, const Sheet* sheet, cons
       node, [&](const parser::AstNode& child) { return moves_beside_database(child, sheet, db, db_cols, workbook); });
 }
 
+// Notes the cells the references of a criterion that move with the record reach over records 1 to `last_shift` + 1.
+void note_moving_reads(const parser::AstNode& node, const Sheet* sheet, std::uint32_t last_shift,
+                       const EvalContext& ctx) {
+  const auto note = [&](const parser::Reference& lhs, const parser::Reference& rhs) {
+    const Sheet* target =
+        lhs.sheet.empty() || ctx.workbook() == nullptr ? sheet : ctx.workbook()->sheet_by_name(lhs.sheet);
+    if (target == nullptr || lhs.is_full_col || lhs.is_full_row || rhs.is_full_col || rhs.is_full_row ||
+        (lhs.row_abs && rhs.row_abs)) {
+      return;
+    }
+    const auto last_row = [last_shift](const parser::Reference& ref) {
+      return std::min(ref.row + (ref.row_abs ? 0U : last_shift), Sheet::kMaxRows - 1U);
+    };
+    ctx.note_dynamic_read(target->name(),
+                          DeclaredRect{std::min(lhs.row, rhs.row), std::max(last_row(lhs), last_row(rhs)),
+                                       std::min(lhs.col, rhs.col), std::max(lhs.col, rhs.col)});
+  };
+  if (node.kind() == parser::NodeKind::Ref) {
+    note(node.as_ref(), node.as_ref());
+    return;
+  }
+  if (node.kind() == parser::NodeKind::RangeOp && node.as_range_arity() == 2U &&
+      node.as_range_operand(0).kind() == parser::NodeKind::Ref &&
+      node.as_range_operand(1).kind() == parser::NodeKind::Ref) {
+    note(node.as_range_operand(0).as_ref(), node.as_range_operand(1).as_ref());
+    return;
+  }
+  parser::any_child_node(node, [&](const parser::AstNode& child) {
+    note_moving_reads(child, sheet, last_shift, ctx);
+    return false;
+  });
+}
+
 // Collects the header labels `node` names. A label hides a defined name of
 // the same spelling.
 void collect_labels(const parser::AstNode& node, const FoldedHeaders& headers, bool jp_fold, bool fold_halfwidth_kana,
@@ -392,6 +426,7 @@ std::vector<CompiledCriterionRow> compile_criteria(const DTables& t, Arena& aren
           row.impossible = true;
           break;
         }
+        note_moving_reads(*computed.formula, anchor.sheet, t.db_rows - 2U, ctx);
         collect_labels(*computed.formula, headers, jp_fold, fold_halfwidth_kana, db_cols, &computed);
         row.computed.push_back(std::move(computed));
         continue;

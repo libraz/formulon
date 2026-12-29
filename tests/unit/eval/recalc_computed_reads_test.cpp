@@ -74,5 +74,26 @@ TEST(RecalcComputedReads, AFunctionCalledByAnotherName) {
   ExpectFollows("=LET(f,MAP,SUM(f(A1:A3,LAMBDA(x,x*D1))))", cells, 6.0, {0, 0, 3, 2}, 12.0);
 }
 
+// The criterion `=B3>B2` tests the last record against the cell below the database.
+TEST(RecalcComputedReads, AComputedDatabaseCriterionReadsBelowTheDatabase) {
+  Workbook wb = Workbook::create();
+  const auto text = [&wb](std::uint32_t row, std::uint32_t col, const char* s) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, row, col, s)));
+  };
+  text(0U, 0U, "n");
+  text(0U, 1U, "v");
+  text(0U, 5U, "x");
+  for (std::uint32_t row = 1U; row < 4U; ++row) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, row, 1U, Value::number(row))));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 1U, 5U, "=B3>B2")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, kReaderRow, kReaderCol, "=DSUM(A1:B4,\"v\",F1:F2)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(ReaderValue(wb), 3.0);
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 4U, 1U, Value::number(10.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
+  EXPECT_EQ(ReaderValue(wb), 6.0);
+}
+
 }  // namespace
 }  // namespace formulon

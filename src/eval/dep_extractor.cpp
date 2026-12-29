@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -867,6 +868,14 @@ bool resizes_value_range(const parser::AstNode& call) {
   return call.as_call_arity() == 3U && resizes_value_range(call.as_call_name());
 }
 
+// The database functions: a formula criterion moves with the record, past the cells the arguments name.
+bool is_database_function(std::string_view call_name) {
+  constexpr std::string_view kNames[] = {"DSUM", "DCOUNT",   "DCOUNTA", "DAVERAGE", "DMAX", "DMIN",
+                                         "DGET", "DPRODUCT", "DSTDEV",  "DSTDEVP",  "DVAR", "DVARP"};
+  return std::any_of(std::begin(kNames), std::end(kNames),
+                     [&](std::string_view name) { return strings::case_insensitive_eq(call_name, name); });
+}
+
 // The lambda helpers whose last argument is a callback fed element by element
 // from source arguments, grouped by how their sources map to callback parameters.
 enum class CallbackHelper { None, Map, ByRowOrCol, Fold };
@@ -897,7 +906,7 @@ void invoke_refused_arguments(const DeferredArgs* args, WalkState& state, void* 
 // A function that calls its lambda argument, or reads cells its arguments do not name, does so under any name.
 void invoke_built_in(std::string_view name, const DeferredArgs* args, WalkState& state, void* /*context*/) {
   invoke_argument_lambdas(args, state);
-  if (resizes_value_range(name) || callback_helper_kind(name) != CallbackHelper::None) {
+  if (resizes_value_range(name) || is_database_function(name) || callback_helper_kind(name) != CallbackHelper::None) {
     state.out->has_dynamic_reference = true;
   }
 }
@@ -1786,6 +1795,9 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
     note_builtin_flags(node.as_call_name(), &node, state);
     if (resizes_value_range(node)) {
       emit_resized_value_range(node, state);
+    }
+    if (is_database_function(node.as_call_name())) {
+      state.out->has_dynamic_reference = true;
     }
   }
   bool bound = false;
