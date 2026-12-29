@@ -332,6 +332,8 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
   std::string formula2;
   std::string text;
   const bool has_id = reader.String(v, "id", &id);
+  // `type` decides which later fields are required, so it is read before them.
+  const int32_t type = reader.RequiredI32(v, "type");
   const Napi::Value formula1_value = reader.Get(v, "formula1");
   const bool has_formula1 = reader.String(formula1_value, "formula1", &formula1);
   const bool has_formula2 = reader.String(v, "formula2", &formula2);
@@ -340,7 +342,7 @@ Napi::Value Workbook::AddConditionalFormat(const Napi::CallbackInfo& info) {
 
   fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
   rule.id = has_id ? id.c_str() : nullptr;
-  rule.type = reader.RequiredI32(v, "type");
+  rule.type = type;
   // The input a rule's kind is evaluated from is required of that kind: absent or null is refused at its path.
   if (CfRuleRequires(rule.type, "formula1") && IsNullish(formula1_value)) {
     reader.FailRequired("formula1");
