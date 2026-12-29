@@ -638,6 +638,17 @@ TEST(FunctionValueParse, StoragePrefixIsDroppedOnIngestion) {
   EXPECT_EQ(strip_storage_prefixes("=\"_xleta.SUM\""), "=\"_xleta.SUM\"");
 }
 
+// A storage prefix with no name after it is an ordinary identifier and is kept,
+// so the formula still reads it as an unknown name.
+TEST(FunctionValueParse, PrefixWithNoNameAfterItIsKept) {
+  EXPECT_EQ(strip_storage_prefixes("=_xlpm.+1"), "=_xlpm.+1");
+  EXPECT_EQ(strip_storage_prefixes("=_xleta.+1"), "=_xleta.+1");
+  EXPECT_EQ(strip_storage_prefixes("=_xlop.+1"), "=_xlop.+1");
+  EXPECT_EQ(strip_storage_prefixes("=_xlfn."), "=_xlfn.");
+  EXPECT_EQ(strip_storage_prefixes("=_xlfn._xlws."), "=_xlfn._xlws.");
+  EXPECT_EQ(strip_storage_prefixes("=_xleta.SUM+_xlpm."), "=SUM+_xlpm.");
+}
+
 TEST(FunctionValueParse, CallOfAComputedFunctionValueParsesAndPrintsBack) {
   for (const char* text : {"=CHOOSE(1,SUM,ABS)(5)", "=IF(TRUE,ABS,SUM)(-3)"}) {
     Arena arena;

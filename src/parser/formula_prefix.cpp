@@ -321,7 +321,9 @@ std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::
     const char c = formula[i];
     if (c == '_') {
       const bool at_boundary = out.empty() || !formula_prefix_is_ident_byte(out.back());
-      if (at_boundary && strings::case_insensitive_starts_with(formula.substr(i), kOptionalParamPrefix)) {
+      // A prefix with no name after it is an ordinary identifier, not a storage prefix.
+      if (at_boundary && strings::case_insensitive_starts_with(formula.substr(i), kOptionalParamPrefix) &&
+          ident_run_end(formula, i + kOptionalParamPrefix.size()) > i + kOptionalParamPrefix.size()) {
         const std::size_t end = ident_run_end(formula, i + kOptionalParamPrefix.size());
         const std::string_view name =
             formula.substr(i + kOptionalParamPrefix.size(), end - i - kOptionalParamPrefix.size());
@@ -340,6 +342,9 @@ std::string strip_storage_prefixes(std::string_view formula, bool (*known)(std::
           if (strings::case_insensitive_starts_with(formula.substr(i), prefix)) {
             const std::size_t end = ident_run_end(formula, i + prefix.size());
             const std::string_view name = formula.substr(i + prefix.size(), end - i - prefix.size());
+            if (name.empty()) {
+              break;
+            }
             if (prefix == kParamPrefix && (keep_params || is_a1_cell_shaped(name))) {
               break;
             }
