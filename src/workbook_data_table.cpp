@@ -394,21 +394,21 @@ Expected<void, Error> Workbook::check_add_data_table(std::size_t sheet_index, co
       return make_error(FormulonErrorCode::kDataTableInvalid, "ref overlaps another data table");
     }
   }
-  // Excel refuses a selection (ref with its formula row and input column) lying within a table's header and data
-  // rows, and a merge lying within the result cells; a partial crossing of either is accepted as before.
+  // Excel refuses a selection (ref with its formula row and input column) meeting a table's header or data rows,
+  // and a merge meeting the result cells; a merge only in the formula row or input column is accepted.
   const MergeRange selection{ref.first_row - 1U, ref.first_col - 1U, ref.last_row, ref.last_col};
   for (const TableMetadata& table : tables_) {
     std::optional<MergeRange> body = detail::table_rect_on_sheet(table, sheet_index);
     if (body && table.totals_row && body->last_row > body->first_row) {
       --body->last_row;
     }
-    if (body && contains(*body, selection)) {
-      return make_error(FormulonErrorCode::kDataTableInvalid, "ref lies inside a table", "table=" + table.name);
+    if (body && intersects(*body, selection)) {
+      return make_error(FormulonErrorCode::kDataTableInvalid, "ref overlaps a table", "table=" + table.name);
     }
   }
   for (const MergeRange& merge : sheets_[sheet_index].merges()) {
-    if (contains(ref, merge)) {
-      return make_error(FormulonErrorCode::kDataTableInvalid, "ref holds a merged range");
+    if (intersects(ref, merge)) {
+      return make_error(FormulonErrorCode::kDataTableInvalid, "ref overlaps a merged range");
     }
   }
   return Expected<void, Error>::Ok();

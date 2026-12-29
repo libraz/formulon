@@ -434,8 +434,8 @@ TEST(FormulonCApiDataTableAdd, OverlapIsDataTableInvalid) {
   ExpectZeroCell(cell);
 }
 
-// Headers a/b/c over A1:C5, the table "Data".
-void BuildTable(WorkbookGuard& wb) {
+// Headers a/b/c over A1:C5, the table "Data"; with `totals` its row 5 is the totals row.
+void BuildTable(WorkbookGuard& wb, bool totals = false) {
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 0, "a"), 0);
   ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, 1, "b"), 0);
@@ -443,6 +443,9 @@ void BuildTable(WorkbookGuard& wb) {
   fm_table_spec_t spec = FM_STRUCT_INIT(fm_table_spec_t);
   spec.range = fm_cell_rect_t{0U, 0U, 4U, 2U};
   spec.name = "Data";
+  if (totals) {
+    spec.totals_row = FM_TRISTATE_TRUE;
+  }
   std::size_t index = 0;
   ASSERT_EQ(fm_sheet_add_table(wb.handle, 0, &spec, &index), 0) << fm_get_last_error_message();
 }
@@ -489,6 +492,50 @@ TEST(FormulonCApiDataTableAdd, MergeInsideTheResultsIsDataTableInvalid) {
   fm_cell_address_t cell{9U, 9U};
   EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, &cell), kDataTableInvalid);
   ExpectZeroCell(cell);
+}
+
+TEST(FormulonCApiDataTableAdd, SelectionCrossingATableEdgeIsDataTableInvalid) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  // Selection B4:C7 crosses the bottom edge; C1:D4 crosses the right edge, header cell C1 included.
+  const fm_data_table_t bottom = ColumnInputSpec(fm_cell_rect_t{4U, 2U, 6U, 2U});
+  EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &bottom, nullptr), kDataTableInvalid);
+  const fm_data_table_t right = ColumnInputSpec(fm_cell_rect_t{1U, 3U, 3U, 3U});
+  EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &right, nullptr), kDataTableInvalid);
+}
+
+// Engine scope: the table overlap test covers header and data rows only, so a selection meeting only a totals row
+// stays outside it.
+TEST(FormulonCApiDataTableAdd, OverlapTestLeavesATotalsRowOnlySelectionAlone) {
+  WorkbookGuard wb;
+  BuildTable(wb, /*totals=*/true);
+  // Selection B5:C6: the formula row is the totals row, the results lie below the table.
+  const fm_data_table_t spec = ColumnInputSpec(fm_cell_rect_t{5U, 2U, 5U, 2U});
+  EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, nullptr), 0) << fm_get_last_error_message();
+}
+
+TEST(FormulonCApiDataTableAdd, MergeCrossingTheResultsIsDataTableInvalid) {
+  // B6:B7 crosses the bottom edge of the results B2:C6; A3:B3 spans the input column and the results.
+  for (const fm_cell_rect_t merge : {fm_cell_rect_t{5U, 1U, 6U, 1U}, fm_cell_rect_t{2U, 0U, 2U, 1U}}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    ASSERT_EQ(fm_sheet_add_merge(wb.handle, 0, &merge, nullptr), 0) << fm_get_last_error_message();
+    const fm_data_table_t spec = ColumnInputSpec(fm_cell_rect_t{1U, 1U, 5U, 2U});
+    EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, nullptr), kDataTableInvalid) << merge.first_col;
+  }
+}
+
+// Engine scope: the merge overlap test covers the results only. B1:C1 is the formula row; A3:A4 is the input
+// column. Neither meets the results B2:C6.
+TEST(FormulonCApiDataTableAdd, OverlapTestLeavesAMergeOutsideTheResultsAlone) {
+  for (const fm_cell_rect_t merge : {fm_cell_rect_t{0U, 1U, 0U, 2U}, fm_cell_rect_t{2U, 0U, 3U, 0U}}) {
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    ASSERT_EQ(fm_sheet_add_merge(wb.handle, 0, &merge, nullptr), 0) << fm_get_last_error_message();
+    const fm_data_table_t spec = ColumnInputSpec(fm_cell_rect_t{1U, 1U, 5U, 2U});
+    EXPECT_EQ(fm_sheet_add_data_table(wb.handle, 0, &spec, nullptr), 0)
+        << merge.first_row << ": " << fm_get_last_error_message();
+  }
 }
 
 TEST(FormulonCApiDataTableAdd, InputFlagOutsideZeroOrOneIsInvalidArgument) {

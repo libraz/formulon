@@ -852,13 +852,13 @@ class Workbook {
   /// or input outside the grid, and `kDataTableInvalid` when no input is given, `ref`
   /// has no row above or column left of it, an input lies inside `ref`,
   /// `ref` overlaps another data table, `ref` with its formula row and input
-  /// column lies within a table's header and data rows, or a merged range lies
-  /// within `ref`.
+  /// column overlaps a table's header or data rows, or a merged range overlaps
+  /// `ref`.
   Expected<void, Error> add_data_table(std::size_t sheet_index, MergeRange ref, DataTableInput row_input,
                                        DataTableInput col_input);
 
   /// Checks the sheet, the bounds of a normalized data-table range, the inputs, the result cell budget, overlap
-  /// with another data table, and a table or merged range enclosing or inside it, in `add_data_table`'s order.
+  /// with another data table, a table or a merged range, in `add_data_table`'s order.
   Expected<void, Error> check_add_data_table(std::size_t sheet_index, const MergeRange& ref, DataTableInput row_input,
                                              DataTableInput col_input) const;
 
