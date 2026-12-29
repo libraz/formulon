@@ -392,7 +392,9 @@ std::vector<std::vector<MergeRange>> InheritedCells(const std::vector<MergeRange
     if (!on_line || lo > hi) {
       continue;
     }
-    const std::uint32_t last_line = edit.index + edit.count - 1U;
+    // An insert may reach past the grid; the inherited cells stop at its last line.
+    const std::uint32_t axis_last = (edit.row_axis ? Sheet::kMaxRows : Sheet::kMaxCols) - 1U;
+    const auto last_line = static_cast<std::uint32_t>(std::min<std::uint64_t>(edit.end() - 1U, axis_last));
     std::vector<MergeRange> cells{edit.row_axis ? MergeRange{edit.index, lo, last_line, hi}
                                                 : MergeRange{lo, edit.index, hi, last_line}};
     for (const MergeRange& hole : taken) {

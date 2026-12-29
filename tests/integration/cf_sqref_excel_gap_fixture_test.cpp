@@ -1681,5 +1681,48 @@ TEST(CfSqrefExcelGapFixture, AnInsertKeepsARangeReachingTheLastRow) {
   EXPECT_EQ(now[1].rules.front().formula1, std::optional<std::string>("SUM($A$11:$A$1048576)>0"));
 }
 
+// An insert reaching past the grid edge covers inserted cells up to the last row or column only, in a rule's range
+// and a validation's alike.
+TEST(CfSqrefExcelGapFixture, InheritedCellsStopAtTheGridEdge) {
+  for (const bool row_axis : {true, false}) {
+    for (const std::uint32_t count : {5U, 0xFFFFFFFFU}) {
+      SCOPED_TRACE(std::string(row_axis ? "rows " : "columns ") + std::to_string(count));
+      const std::uint32_t last = (row_axis ? Sheet::kMaxRows : Sheet::kMaxCols) - 1U;
+      const CellAddress cell = row_axis ? CellAddress{last - 1U, 0U} : CellAddress{0U, last - 1U};
+      Workbook wb = Workbook::create();
+      cf::ConditionalFormat format;
+      format.sqref.push_back(cf::CFCellRange{cell, cell});
+      cf::CFRule rule;
+      rule.type = cf::RuleType::Top10;
+      rule.priority = 1;
+      format.rules.push_back(rule);
+      wb.sheet(0).mutable_conditional_formats().push_back(format);
+      DataValidation validation;
+      validation.ranges.push_back(MergeRange{cell.row, cell.col, cell.row, cell.col});
+      wb.sheet(0).mutable_validations().push_back(validation);
+      if (row_axis) {
+        ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, last, count)));
+      } else {
+        ASSERT_TRUE(static_cast<bool>(wb.insert_cols(0, last, count)));
+      }
+      const MergeRange want{cell.row, cell.col, row_axis ? last : 0U, row_axis ? 0U : last};
+      const auto expect_want = [&want](const MergeRange& got) {
+        EXPECT_EQ(got.first_row, want.first_row);
+        EXPECT_EQ(got.first_col, want.first_col);
+        EXPECT_EQ(got.last_row, want.last_row);
+        EXPECT_EQ(got.last_col, want.last_col);
+      };
+      const std::vector<cf::ConditionalFormat>& formats = wb.sheet(0).conditional_formats();
+      ASSERT_EQ(formats.size(), 1U);
+      ASSERT_EQ(formats[0].sqref.size(), 1U);
+      expect_want(cf::merge_range_of(formats[0].sqref[0]));
+      const std::vector<DataValidation>& validations = wb.sheet(0).validations();
+      ASSERT_EQ(validations.size(), 1U);
+      ASSERT_EQ(validations[0].ranges.size(), 1U);
+      expect_want(validations[0].ranges[0]);
+    }
+  }
+}
+
 }  // namespace
 }  // namespace formulon
