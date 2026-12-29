@@ -4,12 +4,14 @@
 #include <utility>
 #include <vector>
 
+#include "auto_filter.h"
 #include "data_table.h"
 #include "defined_name.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "excel_profile.h"
 #include "gtest/gtest.h"
+#include "io/auto_filter_xml.h"
 #include "merge_range.h"
 #include "pivot/pivot_table.h"
 #include "table.h"
@@ -172,6 +174,38 @@ TEST(WorkbookTables, AddTableWithoutHeaderRowWritesNoHeaderCell) {
   ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
   EXPECT_EQ(column_names(wb.tables()[0]), (std::vector<std::string>{"Column1", "Column2"}));
   EXPECT_TRUE(text_at(wb, 0, 0).empty());
+}
+
+TEST(WorkbookTables, AddTableWithoutHeaderRowHasNoAutoFilter) {
+  Workbook wb = Workbook::create();
+  TableMetadata table = make_table("Sales", "A1:B5", 2);
+  table.header_row = false;
+  ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+  EXPECT_TRUE(wb.tables()[0].auto_filter_xml.empty());
+}
+
+TEST(WorkbookTables, AddTableAutoFilterStopsAboveTheTotalsRow) {
+  Workbook wb = Workbook::create();
+  TableMetadata table = make_table("Sales", "A1:B5", 2);
+  table.totals_row = true;
+  ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+  const AutoFilter* filter = wb.tables()[0].auto_filter_xml.get();
+  ASSERT_NE(filter, nullptr);
+  EXPECT_EQ(filter->range.first_row, 0U);
+  EXPECT_EQ(filter->range.last_row, 3U);
+}
+
+TEST(WorkbookTables, AnOpaqueAutoFilterRefFollowsAnInsertedTableRow) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.add_table(make_table("Sales", "A1:B5", 2)).has_value());
+  wb.mutable_tables()[0].auto_filter_xml.set(
+      io::auto_filter_from_xml("<autoFilter ref=\"A1:B5\"><filterColumn colId=\"x\"/></autoFilter>"));
+  ASSERT_TRUE(wb.tables()[0].auto_filter_xml.get()->is_opaque());
+  ASSERT_TRUE(wb.insert_table_rows(0, 0, 0U, 0U).has_value());
+  EXPECT_EQ(wb.tables()[0].ref, "A1:B6");
+  const AutoFilter* filter = wb.tables()[0].auto_filter_xml.get();
+  ASSERT_NE(filter, nullptr);
+  EXPECT_EQ(filter->opaque_xml, "<autoFilter ref=\"A1:B6\"><filterColumn colId=\"x\"/></autoFilter>");
 }
 
 TEST(WorkbookTables, NextDefaultTableNameFillsGaps) {

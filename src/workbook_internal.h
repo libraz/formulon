@@ -186,7 +186,7 @@ bool table_named(const Existing& existing, std::string_view name) {
   return sheet_names::write_collides(existing.name, name) || sheet_names::write_collides(existing.display_name, name);
 }
 
-/// Rebuilds `table`'s AutoFilter element over its current `ref`.
+/// Rebuilds `table`'s AutoFilter element over its current `ref`, less a totals row.
 void reset_table_auto_filter(TableMetadata& table);
 
 /// Index of the cache with `cache_id` in `caches`, or `caches.size()` when none has it.

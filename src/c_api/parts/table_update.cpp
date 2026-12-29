@@ -11,15 +11,11 @@
 #include <utility>
 #include <vector>
 
-#include "auto_filter.h"
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
 #include "c_api/parts/enum_map.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "c_api/parts/tables_internal.h"
-#include "io/auto_filter_xml.h"
-#include "io/xml_escape.h"
-#include "io/xml_utils.h"
 #include "table.h"
 #include "utils/error.h"
 #include "utils/formula_text.h"
@@ -49,124 +45,6 @@ using formulon::c_api::parts::to_merge_range;
 using formulon::c_api::parts::token_of;
 
 namespace {
-
-std::string xml_attr_escape(std::string_view value) {
-  std::string out;
-  out.reserve(value.size());
-  formulon::io::AppendXmlAttrEscaped(out, value);
-  return out;
-}
-
-// Changes only the opening element's ref attribute of an AutoFilter the
-// model could not parse, which is retained verbatim.
-std::string table_auto_filter_xml(std::string_view raw_xml, std::string_view ref) {
-  const std::string escaped_ref = xml_attr_escape(ref);
-  if (raw_xml.empty()) {
-    return "<autoFilter ref=\"" + escaped_ref + "\"/>";
-  }
-
-  const std::size_t name_start = raw_xml.find("<autoFilter");
-  if (name_start == std::string_view::npos) {
-    return std::string(raw_xml);
-  }
-  const std::size_t name_end = name_start + std::string_view("<autoFilter").size();
-  if (name_end < raw_xml.size() && !formulon::io::is_xml_space(raw_xml[name_end]) && raw_xml[name_end] != '/' &&
-      raw_xml[name_end] != '>') {
-    return std::string(raw_xml);
-  }
-
-  bool in_quote = false;
-  char quote = '\0';
-  std::size_t opening_end = std::string_view::npos;
-  for (std::size_t i = name_end; i < raw_xml.size(); ++i) {
-    const char ch = raw_xml[i];
-    if (in_quote) {
-      if (ch == quote) {
-        in_quote = false;
-      }
-    } else if (ch == '\'' || ch == '"') {
-      in_quote = true;
-      quote = ch;
-    } else if (ch == '>') {
-      opening_end = i;
-      break;
-    }
-  }
-  if (opening_end == std::string_view::npos || in_quote) {
-    return std::string(raw_xml);
-  }
-
-  // Locate a ref attribute in the opening element. This intentionally edits
-  // only the attribute value, retaining its original quoting and whitespace.
-  char attribute_quote = '\0';
-  for (std::size_t i = name_end; i + 3U <= opening_end; ++i) {
-    const char ch = raw_xml[i];
-    if (attribute_quote != '\0') {
-      if (ch == attribute_quote) {
-        attribute_quote = '\0';
-      }
-      continue;
-    }
-    if (ch == '\'' || ch == '"') {
-      attribute_quote = ch;
-      continue;
-    }
-    if (raw_xml.substr(i, 3U) != "ref") {
-      continue;
-    }
-    const char before = i == name_end ? ' ' : raw_xml[i - 1U];
-    const char after = i + 3U < opening_end ? raw_xml[i + 3U] : ' ';
-    const bool before_is_space = formulon::io::is_xml_space(before);
-    const bool after_is_space = formulon::io::is_xml_space(after) || after == '=';
-    if (!before_is_space || !after_is_space) {
-      continue;
-    }
-    std::size_t equal = i + 3U;
-    while (equal < opening_end && formulon::io::is_xml_space(raw_xml[equal])) {
-      ++equal;
-    }
-    if (equal >= opening_end || raw_xml[equal] != '=') {
-      continue;
-    }
-    ++equal;
-    while (equal < opening_end && formulon::io::is_xml_space(raw_xml[equal])) {
-      ++equal;
-    }
-    if (equal >= opening_end) {
-      continue;
-    }
-    const char value_quote = raw_xml[equal];
-    const bool quoted = value_quote == '\'' || value_quote == '"';
-    const std::size_t value_start = quoted ? equal + 1U : equal;
-    std::size_t value_end = value_start;
-    if (quoted) {
-      value_end = raw_xml.find(value_quote, value_start);
-      if (value_end == std::string_view::npos || value_end > opening_end) {
-        continue;
-      }
-    } else {
-      while (value_end < opening_end && !formulon::io::is_xml_space(raw_xml[value_end]) && raw_xml[value_end] != '/') {
-        ++value_end;
-      }
-    }
-    std::string out(raw_xml);
-    out.replace(value_start, value_end - value_start, escaped_ref);
-    return out;
-  }
-
-  // No ref attribute: insert it immediately before the closing `>` (or the
-  // self-closing slash) without touching any existing attributes.
-  std::size_t insert_at = opening_end;
-  while (insert_at > name_end && formulon::io::is_xml_space(raw_xml[insert_at - 1U])) {
-    --insert_at;
-  }
-  if (insert_at > name_end && raw_xml[insert_at - 1U] == '/') {
-    --insert_at;
-  }
-  std::string out(raw_xml);
-  out.insert(insert_at, " ref=\"" + escaped_ref + "\"");
-  return out;
-}
 
 /// One column patch after its checks: what `fm_sheet_update_table` merges into the column's settings once the table's
 /// shape is settled and any totals defaults are written.
@@ -509,20 +387,8 @@ fm_status_t apply_update_table(fm_workbook_t* wb, std::size_t index, const fm_ta
     if (auto rc = finish_status(resized); rc != 0) {
       return rc;
     }
-    // An AutoFilter the model could not parse keeps its text; only its ref follows the header and data rows.
-    formulon::TableMetadata& shaped = book.mutable_tables()[index];
-    if (const formulon::AutoFilter* filter = shaped.auto_filter_xml.get(); filter != nullptr && filter->is_opaque()) {
-      formulon::MergeRange filter_rect = *range;
-      if (shaped.totals_row && filter_rect.last_row > filter_rect.first_row) {
-        filter_rect.last_row -= 1U;
-      }
-      std::string filter_ref;
-      formulon::append_a1_rectangle(filter_ref, filter_rect);
-      shaped.auto_filter_xml.set(
-          formulon::io::auto_filter_from_xml(table_auto_filter_xml(formulon::io::auto_filter_xml(filter), filter_ref)));
-    }
     const formulon::Expected<void, formulon::Error> inferred =
-        book.infer_table_calculated_columns(shaped.sheet_index, index, first_new_row);
+        book.infer_table_calculated_columns(book.tables()[index].sheet_index, index, first_new_row);
     assert(inferred.has_value());
     if (auto rc = finish_status(inferred); rc != 0) {
       return rc;

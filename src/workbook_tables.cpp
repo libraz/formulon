@@ -23,7 +23,7 @@
 #include "excel_locale.h"
 #include "io/auto_filter_xml.h"
 #include "io/xlsb/table_records.h"
-#include "io/xml_escape.h"
+#include "io/xml_utils.h"
 #include "merge_range.h"
 #include "new_workbook_defaults.h"
 #include "parser/ast.h"
@@ -285,7 +285,11 @@ Expected<std::size_t, Error> Workbook::add_table(TableMetadata table) {
   }
   // Excel unmerges the merges a new table covers.
   RETURN_IF_ERROR(remove_merges_intersecting(table.sheet_index, extent));
-  detail::reset_table_auto_filter(table);
+  if (table.header_row) {
+    detail::reset_table_auto_filter(table);
+  } else {
+    table.auto_filter_xml.reset();
+  }
   // A column already holding one formula becomes a calculated column; its cells stay as they are.
   for (std::size_t i = 0; i < table.columns.size(); ++i) {
     TableColumn& column = table.columns[i];
@@ -694,10 +698,128 @@ Expected<void, Error> Workbook::rename_table(std::size_t index, std::string name
 
 namespace detail {
 
+namespace {
+
+// Changes only the opening element's ref attribute of an AutoFilter the model
+// could not parse; `ref` is A1 text, so it needs no escaping.
+std::string opaque_filter_with_ref(std::string_view raw_xml, std::string_view ref) {
+  const std::size_t name_start = raw_xml.find("<autoFilter");
+  if (name_start == std::string_view::npos) {
+    return std::string(raw_xml);
+  }
+  const std::size_t name_end = name_start + std::string_view("<autoFilter").size();
+  if (name_end < raw_xml.size() && !io::is_xml_space(raw_xml[name_end]) && raw_xml[name_end] != '/' &&
+      raw_xml[name_end] != '>') {
+    return std::string(raw_xml);
+  }
+
+  bool in_quote = false;
+  char quote = '\0';
+  std::size_t opening_end = std::string_view::npos;
+  for (std::size_t i = name_end; i < raw_xml.size(); ++i) {
+    const char ch = raw_xml[i];
+    if (in_quote) {
+      if (ch == quote) {
+        in_quote = false;
+      }
+    } else if (ch == '\'' || ch == '"') {
+      in_quote = true;
+      quote = ch;
+    } else if (ch == '>') {
+      opening_end = i;
+      break;
+    }
+  }
+  if (opening_end == std::string_view::npos || in_quote) {
+    return std::string(raw_xml);
+  }
+
+  // Locate a ref attribute in the opening element. This intentionally edits
+  // only the attribute value, retaining its original quoting and whitespace.
+  char attribute_quote = '\0';
+  for (std::size_t i = name_end; i + 3U <= opening_end; ++i) {
+    const char ch = raw_xml[i];
+    if (attribute_quote != '\0') {
+      if (ch == attribute_quote) {
+        attribute_quote = '\0';
+      }
+      continue;
+    }
+    if (ch == '\'' || ch == '"') {
+      attribute_quote = ch;
+      continue;
+    }
+    if (raw_xml.substr(i, 3U) != "ref") {
+      continue;
+    }
+    const char before = i == name_end ? ' ' : raw_xml[i - 1U];
+    const char after = i + 3U < opening_end ? raw_xml[i + 3U] : ' ';
+    const bool before_is_space = io::is_xml_space(before);
+    const bool after_is_space = io::is_xml_space(after) || after == '=';
+    if (!before_is_space || !after_is_space) {
+      continue;
+    }
+    std::size_t equal = i + 3U;
+    while (equal < opening_end && io::is_xml_space(raw_xml[equal])) {
+      ++equal;
+    }
+    if (equal >= opening_end || raw_xml[equal] != '=') {
+      continue;
+    }
+    ++equal;
+    while (equal < opening_end && io::is_xml_space(raw_xml[equal])) {
+      ++equal;
+    }
+    if (equal >= opening_end) {
+      continue;
+    }
+    const char value_quote = raw_xml[equal];
+    const bool quoted = value_quote == '\'' || value_quote == '"';
+    const std::size_t value_start = quoted ? equal + 1U : equal;
+    std::size_t value_end = value_start;
+    if (quoted) {
+      value_end = raw_xml.find(value_quote, value_start);
+      if (value_end == std::string_view::npos || value_end > opening_end) {
+        continue;
+      }
+    } else {
+      while (value_end < opening_end && !io::is_xml_space(raw_xml[value_end]) && raw_xml[value_end] != '/') {
+        ++value_end;
+      }
+    }
+    std::string out(raw_xml);
+    out.replace(value_start, value_end - value_start, ref);
+    return out;
+  }
+
+  // No ref attribute: insert it immediately before the closing `>` (or the
+  // self-closing slash) without touching any existing attributes.
+  std::size_t insert_at = opening_end;
+  while (insert_at > name_end && io::is_xml_space(raw_xml[insert_at - 1U])) {
+    --insert_at;
+  }
+  if (insert_at > name_end && raw_xml[insert_at - 1U] == '/') {
+    --insert_at;
+  }
+  std::string out(raw_xml);
+  out.insert(insert_at, " ref=\"" + std::string(ref) + "\"");
+  return out;
+}
+
+// The range the AutoFilter of `table` spans when the table covers `rect`: the totals row stays outside it.
+MergeRange table_filter_range(const TableMetadata& table, MergeRange rect) {
+  if (table.totals_row && rect.last_row > rect.first_row) {
+    rect.last_row -= 1U;
+  }
+  return rect;
+}
+
+}  // namespace
+
 void reset_table_auto_filter(TableMetadata& table) {
-  std::string escaped_ref;
-  io::AppendXmlAttrEscaped(escaped_ref, table.ref);
-  table.auto_filter_xml.set(io::auto_filter_from_xml("<autoFilter ref=\"" + escaped_ref + "\"/>"));
+  std::string ref;
+  append_a1_rectangle(ref, table_filter_range(table, parse_a1_rectangle(table.ref).value()));
+  table.auto_filter_xml.set(io::auto_filter_from_xml("<autoFilter ref=\"" + ref + "\"/>"));
 }
 
 std::string totals_subtotal_formula(const TableMetadata& table, std::size_t column, int code) {
@@ -757,11 +879,16 @@ void finish_table_extent_change_locked(Workbook& wb, std::vector<Sheet>& sheets,
   table.insert_row = false;
   table.insert_row_shift = false;
   const std::optional<MergeRange> rect = parse_a1_rectangle(table.ref);
-  if (AutoFilter* filter = table.auto_filter_xml.get(); filter != nullptr && !filter->is_opaque() && rect) {
-    retarget_table_filter_columns(*filter, rect->first_col, rect->last_col);
-    filter->range = *rect;
-    if (table.totals_row && rect->last_row > rect->first_row) {
-      filter->range.last_row = rect->last_row - 1U;
+  if (AutoFilter* filter = table.auto_filter_xml.get(); filter != nullptr && rect) {
+    const MergeRange range = table_filter_range(table, *rect);
+    if (filter->is_opaque()) {
+      // An opaque filter keeps its text; only its ref follows the table.
+      std::string ref;
+      append_a1_rectangle(ref, range);
+      table.auto_filter_xml.set(io::auto_filter_from_xml(opaque_filter_with_ref(filter->opaque_xml, ref)));
+    } else {
+      retarget_table_filter_columns(*filter, rect->first_col, rect->last_col);
+      filter->range = range;
     }
   }
   if (rect && !table.sort_state_xml.empty()) {
