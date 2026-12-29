@@ -430,6 +430,9 @@ def _data_source_spec(value: object, key: str, scope: _ArgScope) -> Dict[str, ob
         if not isinstance(value.formula, str):
             raise TypeError(_argument_message(f"{key}.formula", "must be a string"))
         return {"kind": int(kind), "formula": scope.cstr(value.formula, path=f"{key}.formula")}
+    # An unknown kind is the engine's refusal.
+    if kind != ChartSourceKind.LITERAL:
+        return {"kind": kind}
     if value.literal is None:
         raise TypeError(_argument_message(f"{key}.literal", "is required"))
     _require_sequence(value.literal, f"{key}.literal")

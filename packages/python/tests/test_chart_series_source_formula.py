@@ -14,6 +14,7 @@ from formulon import (
     ChartSeriesInput,
     ChartSourceKind,
     DrawingAnchorInput,
+    InvalidArgumentError,
     Workbook,
 )
 
@@ -70,6 +71,20 @@ class ChartSeriesSourceFormulaTests(unittest.TestCase):
             chart = wb.sheet(0).chart(oid)
             source = ChartDataSourceFieldsInput(kind=ChartSourceKind.LITERAL, literal="12")
             self._refused(chart, source, "Chart.update_series values.literal must be a sequence")
+
+    def test_an_unknown_kind_is_refused_by_the_engine(self) -> None:
+        wb, oid = _chart_book()
+        with wb:
+            chart = wb.sheet(0).chart(oid)
+            source = ChartDataSourceFieldsInput(kind=7)  # type: ignore[arg-type]
+            before = chart.get_properties().plots[0].series
+            with self.assertRaises(InvalidArgumentError) as caught:
+                chart.update_series(0, 0, values=source)
+            self.assertEqual(caught.exception.message, "Chart.update_series values.kind 7 is out of range")
+            with self.assertRaises(InvalidArgumentError) as caught:
+                chart.add_series(0, ChartSeriesInput(values=source))
+            self.assertEqual(caught.exception.message, "Chart.add_series input.values.kind 7 is out of range")
+            self.assertEqual(chart.get_properties().plots[0].series, before)
 
     def test_a_source_without_a_kind_is_refused(self) -> None:
         wb, oid = _chart_book()
