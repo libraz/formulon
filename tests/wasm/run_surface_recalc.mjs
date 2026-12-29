@@ -50,6 +50,12 @@ function staleCacheBook(Module, fullCalcOnLoad) {
 }
 
 export function registerSurfaceRecalc(Module, test, threadsBuild) {
+  test('every tabulated power of ten is the correctly rounded value', () => {
+    for (let n = 0; n <= 308; ++n) {
+      assert.equal(scalar(Module.evaluateFormula(`=10^${n}`)).number, Number(`1e${n}`), `10^${n}`);
+    }
+  });
+
   test('a workbook saved under the current calculation engine opens with its stored values until recalcFull', () => {
     // 0 is automatic calculation, 1 manual.
     for (const mode of [0, 1]) {
