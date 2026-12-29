@@ -29,6 +29,7 @@ namespace {
 constexpr fm_status_t kInvalidArgument = static_cast<fm_status_t>(formulon::FormulonErrorCode::kInvalidArgument);
 constexpr fm_status_t kBindingNullPointer = static_cast<fm_status_t>(formulon::FormulonErrorCode::kBindingNullPointer);
 constexpr fm_status_t kAlreadyExists = static_cast<fm_status_t>(formulon::FormulonErrorCode::kAlreadyExists);
+constexpr fm_status_t kPreconditionFailed = static_cast<fm_status_t>(formulon::FormulonErrorCode::kPreconditionFailed);
 
 std::vector<std::uint8_t> Save(fm_workbook_t* wb) {
   BufferGuard saved;
@@ -1740,6 +1741,22 @@ TEST(FormulonCApiTable, AddRefusesATakenNameWithAlreadyExists) {
   EXPECT_EQ(count_of(fm_sheet_get_table_count, wb.handle, other), 0U);
   EXPECT_EQ(AddTable(wb.handle, 99, record_arg(fm_cell_rect_t{0, 0, 1, 0}), "Fine", columns, 1, nullptr, 1, 0, &index),
             FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
+}
+
+TEST(FormulonCApiTable, ARefusedAddLeavesTheHeaderCellsUnchanged) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t index = 99;
+  ASSERT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 2, 2, 3}), "First", nullptr, 2, nullptr, 1, 0, &index),
+            0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, 2024.0), 0);
+  EXPECT_EQ(AddTable(wb.handle, 0, record_arg(fm_cell_rect_t{0, 0, 2, 2}), "Second", nullptr, 3, nullptr, 1, 0, &index),
+            kPreconditionFailed);
+  EXPECT_EQ(count_of(fm_sheet_get_table_count, wb.handle, std::size_t{0}), 1U);
+  const fm_value_t header = Value(wb.handle, 0, 0);
+  ASSERT_EQ(header.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(header.u.number, 2024.0);
 }
 
 TEST(FormulonCApiTable, RuntimeIdFollowsTheTableAcrossListRebuilds) {

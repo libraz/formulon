@@ -155,22 +155,18 @@ bool has_header_formula(const formulon::Workbook& book, std::size_t sheet_index,
   return false;
 }
 
-/// Replaces each header formula or non-text constant of a new table over `rect` with its displayed text as a text
-/// cell, keeping the cell's number format, as Excel does.
-fm_status_t freeze_header_values(formulon::Workbook& book, std::size_t sheet_index, const fm_cell_rect_t& rect) {
-  for (std::uint32_t col = rect.first_col; col <= rect.last_col; ++col) {
-    const formulon::Cell* cell = book.sheet(sheet_index).cell_at(rect.first_row, col);
-    if (cell == nullptr ||
-        (cell->formula_text.empty() && (cell->cached_value.is_blank() || cell->cached_value.is_text()))) {
-      continue;
-    }
-    const std::string text =
-        formulon::text_format::format_cell_for_display(book, book.sheet(sheet_index), rect.first_row, col).text;
-    if (auto rc = finish_status(book.set_cell_text(sheet_index, rect.first_row, col, text)); rc != 0) {
-      return rc;
+/// Marks in `*rewrite` each header cell of a new table over `rect` holding a formula or non-text constant; once the
+/// table exists it takes its column's name as a text cell, keeping its number format, as Excel does.
+void mark_header_values(const formulon::Workbook& book, std::size_t sheet_index, const fm_cell_rect_t& rect,
+                        std::vector<bool>* rewrite) {
+  const formulon::Sheet& sheet = book.sheet(sheet_index);
+  for (std::size_t i = 0; i < rewrite->size(); ++i) {
+    const formulon::Cell* cell = sheet.cell_at(rect.first_row, rect.first_col + static_cast<std::uint32_t>(i));
+    if (cell != nullptr &&
+        (!cell->formula_text.empty() || (!cell->cached_value.is_blank() && !cell->cached_value.is_text()))) {
+      (*rewrite)[i] = true;
     }
   }
-  return 0;
 }
 
 }  // namespace
@@ -303,10 +299,10 @@ static fm_status_t apply_add_table(formulon::Workbook& book, size_t sheet_index,
       return rc;
     }
   }
+  // Header cells are only written once `add_table` has accepted the range, so a refusal leaves them as they were.
+  std::vector<bool> rewrite_headers = std::move(blank_headers);
   if (header_row) {
-    if (auto rc = freeze_header_values(book, sheet_index, rect); rc != 0) {
-      return rc;
-    }
+    mark_header_values(book, sheet_index, rect, &rewrite_headers);
   }
   formulon::TableMetadata table;
   table.sheet_index = sheet_index;
@@ -346,8 +342,8 @@ static fm_status_t apply_add_table(formulon::Workbook& book, size_t sheet_index,
   if (!added) {
     return formulon::c_api::parts::set_last_error(added.error());
   }
-  for (std::size_t i = 0; i < blank_headers.size(); ++i) {
-    if (!blank_headers[i]) {
+  for (std::size_t i = 0; i < rewrite_headers.size(); ++i) {
+    if (!rewrite_headers[i]) {
       continue;
     }
     const std::string& name = book.tables()[added.value()].columns[i].name;
