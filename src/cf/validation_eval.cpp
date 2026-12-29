@@ -250,13 +250,7 @@ bool check_text_length(Evaluator& ev, const DataValidation& dv, const Value& pro
 
 /// Parses an inline list body (`"a,b,c"`, with `""` as an escaped quote) into its items.
 std::vector<std::string> inline_items(const std::string& formula) {
-  std::string body;
-  for (std::size_t i = 1; i + 1 < formula.size(); ++i) {
-    body.push_back(formula[i]);
-    if (formula[i] == '"' && formula[i + 1] == '"') {
-      ++i;
-    }
-  }
+  const std::string body = cf::helpers::unquote_text_literal(formula);
   std::vector<std::string> items;
   std::size_t start = 0;
   for (;;) {
@@ -268,10 +262,6 @@ std::vector<std::string> inline_items(const std::string& formula) {
     start = comma + 1;
   }
   return items;
-}
-
-bool is_inline_list(const std::string& f) {
-  return cf::helpers::is_quoted_text_literal(f);
 }
 
 /// VALUE's numeric phase; the active eval profile selects separators and full-width folding.
@@ -337,7 +327,7 @@ std::optional<Value> match_operand_of(const Value& proposed, std::string* storag
 constexpr char kProposedName[] = "_fm_proposed";
 
 bool check_list(Evaluator& ev, const DataValidation& dv, const Value& proposed, std::uint32_t row, std::uint32_t col) {
-  if (is_inline_list(dv.formula1)) {
+  if (cf::helpers::is_quoted_text_literal(dv.formula1)) {
     if (proposed.is_blank()) {
       return false;
     }

@@ -86,6 +86,18 @@ bool is_quoted_text_literal(std::string_view source) {
   return true;
 }
 
+std::string unquote_text_literal(std::string_view source) {
+  std::string out;
+  out.reserve(source.size() - 2);
+  for (std::size_t i = 1; i + 1 < source.size(); ++i) {
+    out.push_back(source[i]);
+    if (source[i] == '"') {
+      ++i;
+    }
+  }
+  return out;
+}
+
 std::optional<LiteralOperand> parse_literal(const std::string& source) {
   if (source.empty()) {
     return std::nullopt;
@@ -93,15 +105,7 @@ std::optional<LiteralOperand> parse_literal(const std::string& source) {
 
   // Quoted text literal with `""` -> `"` unescape.
   if (is_quoted_text_literal(source)) {
-    std::string out;
-    out.reserve(source.size() - 2);
-    for (std::size_t i = 1; i + 1 < source.size(); ++i) {
-      out.push_back(source[i]);
-      if (source[i] == '"') {
-        ++i;
-      }
-    }
-    return LiteralOperand::text(std::move(out));
+    return LiteralOperand::text(unquote_text_literal(source));
   }
 
   // Boolean keywords (case-insensitive, matching Excel's tolerance).

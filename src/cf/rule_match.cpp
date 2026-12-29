@@ -31,7 +31,7 @@ namespace formulon::cf {
 namespace {
 
 // ---------------------------------------------------------------------------
-// CellIs — literal-only fast path (value-only overload).
+// CellIs.
 // ---------------------------------------------------------------------------
 
 // Shared cellIs comparison; formula1 / formula2 text resolves through the
@@ -90,10 +90,6 @@ bool match_cell_is_with(const CFRule& rule, const Value& cell_value, const CFEva
       return false;  // Already handled above; here only for switch coverage.
   }
   return false;
-}
-
-bool match_cell_is(const CFRule& rule, const Value& cell_value) {
-  return match_cell_is_with(rule, cell_value, nullptr);
 }
 
 // ---------------------------------------------------------------------------
@@ -184,17 +180,6 @@ bool match_text_rule(const CFRule& rule, const Value& cell_value) {
     default:
       return false;
   }
-}
-
-// ---------------------------------------------------------------------------
-// CellIs — formula-evaluator fallback (context-aware overload).
-// ---------------------------------------------------------------------------
-
-// Same shape as `match_cell_is`, but resolves non-literal formula1 /
-// formula2 through the formula evaluator so cellIs rules with
-// references or arithmetic operands work end-to-end.
-bool match_cell_is_via_evaluator(const CFRule& rule, const Value& cell_value, const CFEvalContext& ctx) {
-  return match_cell_is_with(rule, cell_value, &ctx);
 }
 
 // ---------------------------------------------------------------------------
@@ -423,7 +408,7 @@ bool match_rule(const CFRule& rule, const Value& cell_value) {
     case RuleType::NotContainsErrors:
       return !cell_value.is_error();
     case RuleType::CellIs:
-      return match_cell_is(rule, cell_value);
+      return match_cell_is_with(rule, cell_value, nullptr);
     case RuleType::ContainsText:
     case RuleType::NotContainsText:
     case RuleType::BeginsWith:
@@ -450,7 +435,7 @@ bool match_rule(const CFRule& rule, const Value& cell_value, const CFEvalContext
     case RuleType::Expression:
       return match_expression(rule, ctx);
     case RuleType::CellIs:
-      return match_cell_is_via_evaluator(rule, cell_value, ctx);
+      return match_cell_is_with(rule, cell_value, &ctx);
     case RuleType::TimePeriod:
       return match_time_period(rule, cell_value, ctx);
     case RuleType::DuplicateValues:

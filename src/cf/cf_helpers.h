@@ -125,6 +125,10 @@ struct LiteralOperand {
 /// and every quote between is half of a `""` pair. `"a"&"b"` is a formula.
 bool is_quoted_text_literal(std::string_view source);
 
+/// The text a quoted text literal stands for: the outer quotes dropped and each `""` read as one `"`.
+/// Precondition: `is_quoted_text_literal(source)`.
+std::string unquote_text_literal(std::string_view source);
+
 /// Parses a `cellIs` formula source as a literal. Excel emits cellIs
 /// `formula1` / `formula2` as either a bare number (`10`, `-3.5`), a
 /// boolean keyword (`TRUE` / `FALSE`), or a quoted string with `""`
