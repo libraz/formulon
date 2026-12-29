@@ -115,6 +115,23 @@ TEST(BuiltinsText3ReplaceB, HeadPadWhenStartMidChar) {
   EXPECT_EQ(v.as_text(), " X ");
 }
 
+TEST(BuiltinsText3ReplaceB, AnInsertionInsideACharacterEndsTheText) {
+  const struct {
+    const char* formula;
+    const char* expected;
+  } kCases[] = {
+      {"=REPLACEB(\"あいう\",2,0,\"x\")", " x"},    {"=REPLACEB(\"あいう\",4,0,\"x\")", "あ x"},
+      {"=REPLACEB(\"aあい\",3,0,\"x\")", "a x"},    {"=REPLACEB(\"あいう\",2,0,\"\")", " "},
+      {"=REPLACEB(\"あabc\",2,0,\"x\")", " x"},     {"=REPLACEB(\"あいう\",2,1,\"x\")", " xいう"},
+      {"=REPLACEB(\"あいう\",2,2,\"x\")", " x う"}, {"=REPLACEB(\"あいう\",3,0,\"x\")", "あxいう"},
+  };
+  for (const auto& c : kCases) {
+    const Value v = EvalSource(c.formula);
+    ASSERT_TRUE(v.is_text()) << c.formula;
+    EXPECT_EQ(v.as_text(), c.expected) << c.formula;
+  }
+}
+
 TEST(BuiltinsText3ReplaceB, AsciiRoundTripsAsReplace) {
   // ASCII-only input should behave identically to REPLACE.
   const Value v = EvalSource("=REPLACEB(\"abcdef\", 2, 3, \"XYZ\")");

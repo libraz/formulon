@@ -416,7 +416,9 @@ Value ReplaceB_(const Value* args, std::uint32_t arity, Arena& arena) {
       prefix.push_back(' ');
       i += step.byte_len;
       const std::uint64_t consumed = char_end - start_byte + 1;
-      if (consumed < budget) {
+      if (budget == 0U) {
+        i = src.size();  // nothing after the split character is kept
+      } else if (consumed < budget) {
         consume_budget(budget - consumed);
       }
     }
