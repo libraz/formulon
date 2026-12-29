@@ -148,19 +148,17 @@ std::string default_data_field_name(const formulon::pivot::PivotTable& table, co
 fm_status_t fill_data_field(const formulon::Workbook& workbook, const formulon::pivot::PivotTable& table,
                             const fm_pivot_data_field_t& spec, const std::string& path,
                             std::optional<std::size_t> exclude, formulon::pivot::PivotDataField* out) {
-  const auto at = [&path](const char* member) { return member_path(path, member); };
-  if (auto rc = check_index(spec.field_index, table.fields().size(), at("field_index").c_str()); rc != 0) {
+  if (auto rc = check_index(spec.field_index, table.fields().size(), path, "field_index"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(spec.has_show_as_base_field, at("has_show_as_base_field").c_str()); rc != 0) {
+  if (auto rc = check_flag(spec.has_show_as_base_field, path, "has_show_as_base_field"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(spec.has_show_as_base_item, at("has_show_as_base_item").c_str()); rc != 0) {
+  if (auto rc = check_flag(spec.has_show_as_base_item, path, "has_show_as_base_item"); rc != 0) {
     return rc;
   }
   if (spec.has_show_as_base_field != 0) {
-    if (auto rc = check_index(spec.show_as_base_field, table.fields().size(), at("show_as_base_field").c_str());
-        rc != 0) {
+    if (auto rc = check_index(spec.show_as_base_field, table.fields().size(), path, "show_as_base_field"); rc != 0) {
       return rc;
     }
   }

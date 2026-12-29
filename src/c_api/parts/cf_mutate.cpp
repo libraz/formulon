@@ -762,7 +762,7 @@ fm_status_t build_rule(fm_workbook_t* wb, const fm_cf_rule_t& rule, const std::s
     // unresolvable `dxfId`, but rejecting it here tells the caller at set
     // time which index was wrong instead of silently losing the format.
     const std::size_t dxf_count = wb->workbook().styles().dxfs.size();
-    if (auto rc = check_index(rule.dxf_index, dxf_count, member_path(path, "dxf_index").c_str()); rc != 0) {
+    if (auto rc = check_index(rule.dxf_index, dxf_count, path, "dxf_index"); rc != 0) {
       return rc;
     }
     out_rule->dxf_id = rule.dxf_index;

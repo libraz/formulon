@@ -256,14 +256,14 @@ fm_status_t check_text(const char* text, const std::string& field) {
 fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path, std::size_t dxf_count,
                            const formulon::FilterColumn* was, formulon::FilterColumn* out) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
-  if (auto rc = check_enum_domain(in.kind, 0, static_cast<int64_t>(formulon::FilterKind::kIcon), at("kind").c_str());
+  if (auto rc = check_enum_domain(in.kind, 0, static_cast<int64_t>(formulon::FilterKind::kIcon), path, "kind");
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(in.hidden_button, at("hidden_button").c_str()); rc != 0) {
+  if (auto rc = check_flag(in.hidden_button, path, "hidden_button"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(in.show_button, at("show_button").c_str()); rc != 0) {
+  if (auto rc = check_flag(in.show_button, path, "show_button"); rc != 0) {
     return rc;
   }
   out->col_id = in.column_offset;
@@ -278,7 +278,7 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       if (auto rc = check_array(in.date_groups, in.date_group_count, at("date_groups")); rc != 0) {
         return rc;
       }
-      if (auto rc = check_flag(in.filter_blank, at("filter_blank").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.filter_blank, path, "filter_blank"); rc != 0) {
         return rc;
       }
       out->values.blank = in.filter_blank != 0;
@@ -312,7 +312,7 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       // A condition always states a relational operator; the range members are not one.
       constexpr int64_t kFirstOp = FM_COMPARISON_OPERATOR_EQUAL;
       constexpr int64_t kLastOp = FM_COMPARISON_OPERATOR_GREATER_THAN_OR_EQUAL;
-      if (auto rc = check_flag(in.custom_and, at("custom_and").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.custom_and, path, "custom_and"); rc != 0) {
         return rc;
       }
       out->custom.and_join = in.custom_and != 0;
@@ -334,16 +334,16 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       return 0;
     }
     case formulon::FilterKind::kTop10: {
-      if (auto rc = check_flag(in.top, at("top").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.top, path, "top"); rc != 0) {
         return rc;
       }
-      if (auto rc = check_flag(in.percent, at("percent").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.percent, path, "percent"); rc != 0) {
         return rc;
       }
-      if (auto rc = check_flag(in.has_filter_val, at("has_filter_val").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.has_filter_val, path, "has_filter_val"); rc != 0) {
         return rc;
       }
-      if (auto rc = check_finite(in.top_val, at("top_val").c_str()); rc != 0) {
+      if (auto rc = check_finite(in.top_val, path, "top_val"); rc != 0) {
         return rc;
       }
       // Excel's top 10 entry keeps 1..500 items or at least 1 percent, truncating the amount it stores.
@@ -358,7 +358,7 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
         return rc;
       }
       if (in.has_filter_val != 0) {
-        if (auto rc = check_finite(in.filter_val, at("filter_val").c_str()); rc != 0) {
+        if (auto rc = check_finite(in.filter_val, path, "filter_val"); rc != 0) {
           return rc;
         }
       }
@@ -371,24 +371,24 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       return 0;
     }
     case formulon::FilterKind::kDynamic:
-      if (auto rc = check_enum_domain(in.dynamic_type, 0, static_cast<int64_t>(formulon::DynamicFilterType::kM12),
-                                      at("dynamic_type").c_str());
+      if (auto rc = check_enum_domain(in.dynamic_type, 0, static_cast<int64_t>(formulon::DynamicFilterType::kM12), path,
+                                      "dynamic_type");
           rc != 0) {
         return rc;
       }
-      if (auto rc = check_flag(in.has_dyn_val, at("has_dyn_val").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.has_dyn_val, path, "has_dyn_val"); rc != 0) {
         return rc;
       }
-      if (auto rc = check_flag(in.has_dyn_max_val, at("has_dyn_max_val").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.has_dyn_max_val, path, "has_dyn_max_val"); rc != 0) {
         return rc;
       }
       if (in.has_dyn_val != 0) {
-        if (auto rc = check_finite(in.dyn_val, at("dyn_val").c_str()); rc != 0) {
+        if (auto rc = check_finite(in.dyn_val, path, "dyn_val"); rc != 0) {
           return rc;
         }
       }
       if (in.has_dyn_max_val != 0) {
-        if (auto rc = check_finite(in.dyn_max_val, at("dyn_max_val").c_str()); rc != 0) {
+        if (auto rc = check_finite(in.dyn_max_val, path, "dyn_max_val"); rc != 0) {
           return rc;
         }
       }
@@ -409,14 +409,14 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       out->dynamic.max_val_iso = text_or_empty(in.max_val_iso);
       return 0;
     case formulon::FilterKind::kColor:
-      if (auto rc = check_flag(in.has_dxf_index, at("has_dxf_index").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.has_dxf_index, path, "has_dxf_index"); rc != 0) {
         return rc;
       }
-      if (auto rc = check_flag(in.cell_color, at("cell_color").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.cell_color, path, "cell_color"); rc != 0) {
         return rc;
       }
       if (in.has_dxf_index != 0) {
-        if (auto rc = check_index(in.dxf_index, dxf_count, at("dxf_index").c_str()); rc != 0) {
+        if (auto rc = check_index(in.dxf_index, dxf_count, path, "dxf_index"); rc != 0) {
           return rc;
         }
         out->color.dxf_id = in.dxf_index;
@@ -425,17 +425,16 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
       return 0;
     case formulon::FilterKind::kIcon:
       if (auto rc = check_enum_domain(in.icon_set, 0, static_cast<int64_t>(formulon::cf::IconSetName::Five_Quarters),
-                                      at("icon_set").c_str());
+                                      path, "icon_set");
           rc != 0) {
         return rc;
       }
-      if (auto rc = check_flag(in.has_icon_index, at("has_icon_index").c_str()); rc != 0) {
+      if (auto rc = check_flag(in.has_icon_index, path, "has_icon_index"); rc != 0) {
         return rc;
       }
       out->icon.icon_set = static_cast<formulon::cf::IconSetName>(in.icon_set);
       if (in.has_icon_index != 0) {
-        if (auto rc =
-                check_enum_domain(in.icon_index, 0, std::numeric_limits<int32_t>::max(), at("icon_index").c_str());
+        if (auto rc = check_enum_domain(in.icon_index, 0, std::numeric_limits<int32_t>::max(), path, "icon_index");
             rc != 0) {
           return rc;
         }
@@ -451,26 +450,26 @@ fm_status_t column_from_fm(const fm_filter_column_t& in, const std::string& path
 fm_status_t sort_condition_from_fm(const fm_sort_condition_t& in, const std::string& path, std::size_t dxf_count,
                                    formulon::SortCondition* out) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
-  if (auto rc = check_enum_domain(in.sort_by, 0, static_cast<int64_t>(formulon::SortBy::kIcon), at("sort_by").c_str());
+  if (auto rc = check_enum_domain(in.sort_by, 0, static_cast<int64_t>(formulon::SortBy::kIcon), path, "sort_by");
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(in.icon_set, 0, static_cast<int64_t>(formulon::cf::IconSetName::Five_Quarters),
-                                  at("icon_set").c_str());
+  if (auto rc = check_enum_domain(in.icon_set, 0, static_cast<int64_t>(formulon::cf::IconSetName::Five_Quarters), path,
+                                  "icon_set");
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(in.descending, at("descending").c_str()); rc != 0) {
+  if (auto rc = check_flag(in.descending, path, "descending"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(in.has_dxf_index, at("has_dxf_index").c_str()); rc != 0) {
+  if (auto rc = check_flag(in.has_dxf_index, path, "has_dxf_index"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(in.has_icon_index, at("has_icon_index").c_str()); rc != 0) {
+  if (auto rc = check_flag(in.has_icon_index, path, "has_icon_index"); rc != 0) {
     return rc;
   }
   if (in.has_dxf_index != 0) {
-    if (auto rc = check_index(in.dxf_index, dxf_count, at("dxf_index").c_str()); rc != 0) {
+    if (auto rc = check_index(in.dxf_index, dxf_count, path, "dxf_index"); rc != 0) {
       return rc;
     }
   }
@@ -486,7 +485,7 @@ fm_status_t sort_condition_from_fm(const fm_sort_condition_t& in, const std::str
   }
   out->icon_set = static_cast<formulon::cf::IconSetName>(in.icon_set);
   if (in.has_icon_index != 0) {
-    if (auto rc = check_enum_domain(in.icon_index, 0, std::numeric_limits<int32_t>::max(), at("icon_index").c_str());
+    if (auto rc = check_enum_domain(in.icon_index, 0, std::numeric_limits<int32_t>::max(), path, "icon_index");
         rc != 0) {
       return rc;
     }
@@ -519,7 +518,7 @@ fm_status_t filter_from_fm(const fm_auto_filter_t& in, const std::string& path, 
     }
     out->columns.push_back(std::move(column));
   }
-  if (auto rc = check_flag(in.has_sort, at("has_sort").c_str()); rc != 0) {
+  if (auto rc = check_flag(in.has_sort, path, "has_sort"); rc != 0) {
     return rc;
   }
   if (in.has_sort == 0) {
@@ -528,15 +527,15 @@ fm_status_t filter_from_fm(const fm_auto_filter_t& in, const std::string& path, 
   if (auto rc = check_array(in.conditions, in.condition_count, at("conditions")); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(in.sort_method, 0, static_cast<int64_t>(formulon::SortMethod::kStroke),
-                                  at("sort_method").c_str());
+  if (auto rc = check_enum_domain(in.sort_method, 0, static_cast<int64_t>(formulon::SortMethod::kStroke), path,
+                                  "sort_method");
       rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(in.column_sort, at("column_sort").c_str()); rc != 0) {
+  if (auto rc = check_flag(in.column_sort, path, "column_sort"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(in.case_sensitive, at("case_sensitive").c_str()); rc != 0) {
+  if (auto rc = check_flag(in.case_sensitive, path, "case_sensitive"); rc != 0) {
     return rc;
   }
   formulon::SortState sort;

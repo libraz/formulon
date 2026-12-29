@@ -164,12 +164,10 @@ namespace parts {
 fm_status_t plan_add_anchor(const Workbook& wb, std::size_t sheet, const fm_drawing_anchor_t& a,
                             const std::string& path, AnchorKind default_kind, bool size_required, AnchorPlan* out) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
-  if (auto rc = check_enum_domain(a.kind, FM_ANCHOR_KIND_DEFAULT, FM_ANCHOR_KIND_ABSOLUTE, at("kind").c_str());
-      rc != 0) {
+  if (auto rc = check_enum_domain(a.kind, FM_ANCHOR_KIND_DEFAULT, FM_ANCHOR_KIND_ABSOLUTE, path, "kind"); rc != 0) {
     return rc;
   }
-  if (auto rc =
-          check_enum_domain(a.edit_as, FM_ANCHOR_EDIT_AS_DEFAULT, FM_ANCHOR_EDIT_AS_ABSOLUTE, at("edit_as").c_str());
+  if (auto rc = check_enum_domain(a.edit_as, FM_ANCHOR_EDIT_AS_DEFAULT, FM_ANCHOR_EDIT_AS_ABSOLUTE, path, "edit_as");
       rc != 0) {
     return rc;
   }

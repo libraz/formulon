@@ -511,6 +511,10 @@ fm_status_t check_row_span(std::uint32_t first, std::uint32_t last);
 // legitimate metric of a zero-width column or zero-height row.
 fm_status_t check_finite_non_negative(double value, const char* field);
 
+// The `path` / `member` form of each primitive below names the record member `member_path(path, member)`, building
+// that text only for a refusal.
+fm_status_t check_finite_non_negative(double value, const std::string& path, const char* member);
+
 // Rejects a value that is not a finite double. A Number-kind `Value` is
 // otherwise the engine's own invariant everywhere else -- every arithmetic
 // result that would be NaN/Inf is converted to `#NUM!` before it can be
@@ -519,6 +523,7 @@ fm_status_t check_finite_non_negative(double value, const char* field);
 // setter that skipped this check would let ISNUMBER and arithmetic
 // disagree about the cell right up until the first save.
 fm_status_t check_finite(double value, const char* field);
+fm_status_t check_finite(double value, const std::string& path, const char* member);
 
 // The amounts a top / bottom filter setter accepts. AutoFilter and pivot filters take different bounds on purpose:
 // each family's are what its own Excel surface accepts, so the two are not to be unified.
@@ -551,6 +556,8 @@ fm_status_t value_from_fm(const fm_value_t& in, formulon::Value* out, const char
 // as its default, which the caller observes as a silently different rule
 // rather than as a rejected one.
 fm_status_t check_enum_domain(std::int64_t value, std::int64_t min, std::int64_t max, const char* field);
+fm_status_t check_enum_domain(std::int64_t value, std::int64_t min, std::int64_t max, const std::string& path,
+                              const char* member);
 
 // Rejects a colour whose `kind` names no `fm_color_kind_t` or whose `tint` is
 // not finite. `path` names the colour as the caller states it, for example
@@ -562,9 +569,11 @@ fm_status_t check_color_tint(const fm_color_t& color, const std::string& path);
 
 // A 0 / 1 flag: `check_enum_domain(value, 0, 1, field)`.
 fm_status_t check_flag(std::int32_t value, const char* field);
+fm_status_t check_flag(std::int32_t value, const std::string& path, const char* member);
 
 // A tristate field: `check_enum_domain(value, FM_TRISTATE_DEFAULT, FM_TRISTATE_TRUE, field)`.
 fm_status_t check_tristate(std::int32_t value, const char* field);
+fm_status_t check_tristate(std::int32_t value, const std::string& path, const char* member);
 
 // The tristate a read reports for `value`: never DEFAULT.
 inline std::int32_t tristate_of(bool value) {
@@ -800,6 +809,7 @@ fm_status_t read_notation(const fm_reference_notation_spec_t* spec, const std::s
 // `"<field> <index> is out of range (<size> items)"` and an
 // `<field>=<index> count=<size>` context, and returns the error status.
 fm_status_t check_index(std::size_t index, std::size_t size, const char* field);
+fm_status_t check_index(std::size_t index, std::size_t size, const std::string& path, const char* member);
 
 // Global index (into `Workbook::tables()`) of table `table_index` among the tables of `sheet_index`,
 // after checking both indices: SHEET_INDEX_OUT_OF_RANGE, then INDEX_OUT_OF_RANGE.

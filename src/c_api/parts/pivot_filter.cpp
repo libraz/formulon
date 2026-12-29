@@ -117,12 +117,11 @@ fm_status_t prepare_pivot_filter(fm_workbook_t* wb, std::size_t sheet_index, std
     return invalid_argument(what.c_str(), "kind=" + std::to_string(static_cast<int>(spec->kind)));
   }
   if (formulon::pivot::is_value_filter_type(type)) {
-    if (auto rc = check_index(spec->data_field_index, table->data_fields().size(), at("data_field_index").c_str());
-        rc != 0) {
+    if (auto rc = check_index(spec->data_field_index, table->data_fields().size(), path, "data_field_index"); rc != 0) {
       return rc;
     }
   }
-  if (auto rc = check_index(spec->field_index, table->fields().size(), at("field_index").c_str()); rc != 0) {
+  if (auto rc = check_index(spec->field_index, table->fields().size(), path, "field_index"); rc != 0) {
     return rc;
   }
   // The filter takes its field's axis; a field on no axis would leave it a silent no-op.

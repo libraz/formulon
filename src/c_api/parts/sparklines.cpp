@@ -98,8 +98,7 @@ constexpr const char* kColorFields[] = {"color_series", "color_negative", "color
 
 // The enum, flag and colour domains. A group always states how it draws empty cells, so `ABSENT` is not a value here.
 fm_status_t check_group_enums(const fm_sparkline_group_t& g, const std::string& path) {
-  if (auto rc = check_enum_domain(g.empty_cells_as, FM_BLANKS_AS_ZERO, FM_BLANKS_AS_SPAN,
-                                  member_path(path, "empty_cells_as").c_str());
+  if (auto rc = check_enum_domain(g.empty_cells_as, FM_BLANKS_AS_ZERO, FM_BLANKS_AS_SPAN, path, "empty_cells_as");
       rc != 0) {
     return rc;
   }

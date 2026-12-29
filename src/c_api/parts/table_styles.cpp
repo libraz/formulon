@@ -221,7 +221,7 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
     const fm_table_style_element_t& in = style->elements[i];
     const std::string at = element_path("style.elements", i);
     if (auto rc = check_enum_domain(in.type, FM_TABLE_STYLE_ELEMENT_TYPE_WHOLE_TABLE,
-                                    FM_TABLE_STYLE_ELEMENT_TYPE_PAGE_FIELD_VALUES, member_path(at, "type").c_str());
+                                    FM_TABLE_STYLE_ELEMENT_TYPE_PAGE_FIELD_VALUES, at, "type");
         rc != 0) {
       return rc;
     }
@@ -235,7 +235,7 @@ extern "C" fm_status_t fm_workbook_set_table_style(fm_workbook_t* wb, const fm_t
     if (in.size == 0U) {
       return invalid_argument((member_path(at, "size") + " must be at least 1").c_str(), context);
     }
-    if (auto rc = check_flag(in.has_dxf_index, member_path(at, "has_dxf_index").c_str()); rc != 0) {
+    if (auto rc = check_flag(in.has_dxf_index, at, "has_dxf_index"); rc != 0) {
       return rc;
     }
     if (in.has_dxf_index != 0) {

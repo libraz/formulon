@@ -95,13 +95,13 @@ static_assert(std::is_nothrow_move_assignable_v<formulon::StylesTable>,
 fm_status_t validate_xf_references(const formulon::StylesTable& styles, const fm_cell_xf_t& record,
                                    const std::string& path) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
-  if (auto rc = check_index(record.font_index, styles.fonts.size(), at("font_index").c_str()); rc != 0) {
+  if (auto rc = check_index(record.font_index, styles.fonts.size(), path, "font_index"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_index(record.fill_index, styles.fills.size(), at("fill_index").c_str()); rc != 0) {
+  if (auto rc = check_index(record.fill_index, styles.fills.size(), path, "fill_index"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_index(record.border_index, styles.borders.size(), at("border_index").c_str()); rc != 0) {
+  if (auto rc = check_index(record.border_index, styles.borders.size(), path, "border_index"); rc != 0) {
     return rc;
   }
   // Stored ids are 16-bit (XLSB writes a 2-byte ifmt), so a wider id is refused rather than truncated.
@@ -406,8 +406,7 @@ fm_status_t build_cell_xf(const formulon::StylesTable& styles, const fm_cell_xf_
   // emitted attribute dangles. Zero stays legal with an empty table, which is
   // what a record that names no parent style looks like.
   if (record.style_xf_index != 0) {
-    if (fm_status_t rc = check_index(record.style_xf_index, styles.cell_style_xfs.size(),
-                                     member_path(path, "style_xf_index").c_str());
+    if (fm_status_t rc = check_index(record.style_xf_index, styles.cell_style_xfs.size(), path, "style_xf_index");
         rc != 0) {
       return rc;
     }
@@ -752,8 +751,7 @@ extern "C" fm_status_t fm_workbook_add_batch(fm_workbook_t* wb, const fm_styles_
     // staged as given so a batch may point at a named style added earlier,
     // and is rejected when it would dangle.
     if (record.style_xf_index != 0) {
-      if (fm_status_t rc = check_index(record.style_xf_index, staged.cell_style_xfs.size(),
-                                       member_path(path, "style_xf_index").c_str());
+      if (fm_status_t rc = check_index(record.style_xf_index, staged.cell_style_xfs.size(), path, "style_xf_index");
           rc != 0) {
         return rc;
       }
@@ -801,8 +799,7 @@ fm_status_t prepare_dxf(const formulon::Workbook& workbook, const fm_dxf_t* reco
     }
   }
   if (record->has_font != 0 && record->font.has_size_pt != 0) {
-    if (fm_status_t rc = check_finite_non_negative(record->font.size_pt, member_path(path, "font.size_pt").c_str());
-        rc != 0) {
+    if (fm_status_t rc = check_finite_non_negative(record->font.size_pt, path, "font.size_pt"); rc != 0) {
       return rc;
     }
     if (fm_status_t rc = check_font_size_pt(record->font.size_pt, member_path(path, "font")); rc != 0) {

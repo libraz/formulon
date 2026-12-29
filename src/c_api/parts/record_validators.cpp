@@ -112,12 +112,10 @@ fm_status_t check_cfvos(const fm_cfvo_t* thresholds, std::uint32_t count, const 
       const std::string value_path = member_path(at, "value");
       return invalid_argument((value_path + " must not be empty").c_str(), "field=" + value_path);
     }
-    if (auto rc = check_enum_domain(thresholds[i].type, 0, static_cast<std::int64_t>(max_type),
-                                    member_path(at, "type").c_str());
-        rc != 0) {
+    if (auto rc = check_enum_domain(thresholds[i].type, 0, static_cast<std::int64_t>(max_type), at, "type"); rc != 0) {
       return rc;
     }
-    if (auto rc = check_tristate(thresholds[i].gte, member_path(at, "gte").c_str()); rc != 0) {
+    if (auto rc = check_tristate(thresholds[i].gte, at, "gte"); rc != 0) {
       return rc;
     }
   }
@@ -300,39 +298,38 @@ fm_status_t validate(const fm_cf_rule_t& rule, const std::string& path) {
 }
 
 fm_status_t validate(const fm_data_validation_t& v, const std::string& path) {
-  const auto at = [&path](const char* member) { return member_path(path, member); };
   if (auto rc = check_rect_list(v.ranges, v.range_count, path); rc != 0) {
     return rc;
   }
   // The three domains the writer's attribute tables spell out
   // (`sheet_xml_builder.cpp`): a value past them is emitted as an absent
   // attribute, so a mistyped `type` saves as "no validation at all".
-  if (auto rc = check_enum_domain(v.type, 0, 7, at("type").c_str()); rc != 0) {
+  if (auto rc = check_enum_domain(v.type, 0, 7, path, "type"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(v.op, 0, FM_COMPARISON_OPERATOR_GREATER_THAN_OR_EQUAL, at("op").c_str()); rc != 0) {
+  if (auto rc = check_enum_domain(v.op, 0, FM_COMPARISON_OPERATOR_GREATER_THAN_OR_EQUAL, path, "op"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_enum_domain(v.error_style, 0, 2, at("error_style").c_str()); rc != 0) {
+  if (auto rc = check_enum_domain(v.error_style, 0, 2, path, "error_style"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(v.allow_blank, at("allow_blank").c_str()); rc != 0) {
+  if (auto rc = check_tristate(v.allow_blank, path, "allow_blank"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(v.show_input_message, at("show_input_message").c_str()); rc != 0) {
+  if (auto rc = check_tristate(v.show_input_message, path, "show_input_message"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(v.show_error_message, at("show_error_message").c_str()); rc != 0) {
+  if (auto rc = check_tristate(v.show_error_message, path, "show_error_message"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(v.show_in_cell_dropdown, at("show_in_cell_dropdown").c_str()); rc != 0) {
+  if (auto rc = check_tristate(v.show_in_cell_dropdown, path, "show_in_cell_dropdown"); rc != 0) {
     return rc;
   }
   return check_utf8({v.error_title, v.error_message, v.prompt_title, v.prompt_message});
 }
 
 fm_status_t validate(const fm_font_t& font, const std::string& path) {
-  if (fm_status_t rc = check_finite_non_negative(font.size_pt, member_path(path, "size_pt").c_str()); rc != 0) {
+  if (fm_status_t rc = check_finite_non_negative(font.size_pt, path, "size_pt"); rc != 0) {
     return rc;
   }
   if (fm_status_t rc = check_font_enums(font, path); rc != 0) {
@@ -366,25 +363,23 @@ fm_status_t check_font_enums(const fm_font_t& font, const std::string& path) {
       return rc;
     }
   }
-  if (fm_status_t rc =
-          check_enum_domain(font.underline, 0, FM_UNDERLINE_STYLE_DOUBLE_ACCOUNTING, at("underline").c_str());
+  if (fm_status_t rc = check_enum_domain(font.underline, 0, FM_UNDERLINE_STYLE_DOUBLE_ACCOUNTING, path, "underline");
       rc != 0) {
     return rc;
   }
-  if (fm_status_t rc =
-          check_enum_domain(font.vert_align, 0, FM_FONT_VERTICAL_ALIGN_SUBSCRIPT, at("vert_align").c_str());
+  if (fm_status_t rc = check_enum_domain(font.vert_align, 0, FM_FONT_VERTICAL_ALIGN_SUBSCRIPT, path, "vert_align");
       rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = check_enum_domain(font.family, 0, FM_FONT_FAMILY_DECORATIVE, at("family").c_str()); rc != 0) {
+  if (fm_status_t rc = check_enum_domain(font.family, 0, FM_FONT_FAMILY_DECORATIVE, path, "family"); rc != 0) {
     return rc;
   }
   if (font.has_charset != 0) {
-    if (fm_status_t rc = check_enum_domain(font.charset, 0, kMaxFontCharset, at("charset").c_str()); rc != 0) {
+    if (fm_status_t rc = check_enum_domain(font.charset, 0, kMaxFontCharset, path, "charset"); rc != 0) {
       return rc;
     }
   }
-  if (fm_status_t rc = check_enum_domain(font.scheme, 0, FM_FONT_SCHEME_MINOR, at("scheme").c_str()); rc != 0) {
+  if (fm_status_t rc = check_enum_domain(font.scheme, 0, FM_FONT_SCHEME_MINOR, path, "scheme"); rc != 0) {
     return rc;
   }
   return check_color(font.color, at("color"));
@@ -392,14 +387,14 @@ fm_status_t check_font_enums(const fm_font_t& font, const std::string& path) {
 
 fm_status_t validate(const fm_fill_t& fill, const std::string& path, const HeldFills& held) {
   const auto at = [&path](const char* member) { return member_path(path, member); };
-  if (fm_status_t rc = check_enum_domain(fill.pattern, 0, FM_FILL_PATTERN_GRAY0625, at("pattern").c_str()); rc != 0) {
+  if (fm_status_t rc = check_enum_domain(fill.pattern, 0, FM_FILL_PATTERN_GRAY0625, path, "pattern"); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = check_enum_domain(fill.gradient_type, 0, FM_GRADIENT_TYPE_PATH, at("gradient_type").c_str());
+  if (fm_status_t rc = check_enum_domain(fill.gradient_type, 0, FM_GRADIENT_TYPE_PATH, path, "gradient_type");
       rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = check_flag(fill.has_gradient, at("has_gradient").c_str()); rc != 0) {
+  if (fm_status_t rc = check_flag(fill.has_gradient, path, "has_gradient"); rc != 0) {
     return rc;
   }
   // A gradient fill carries its colours in the stops; the pattern colours do not exist on it.
@@ -459,19 +454,17 @@ fm_status_t validate(const fm_border_t& border, const std::string& path) {
                                                                    {&border.diagonal, "diagonal"}};
   for (const auto& [side, name] : sides) {
     const std::string at = member_path(path, name);
-    if (fm_status_t rc =
-            check_enum_domain(side->style, 0, FM_BORDER_STYLE_SLANT_DASH_DOT, member_path(at, "style").c_str());
-        rc != 0) {
+    if (fm_status_t rc = check_enum_domain(side->style, 0, FM_BORDER_STYLE_SLANT_DASH_DOT, at, "style"); rc != 0) {
       return rc;
     }
     if (fm_status_t rc = check_color(side->color, member_path(at, "color")); rc != 0) {
       return rc;
     }
   }
-  if (fm_status_t rc = check_flag(border.diagonal_up, member_path(path, "diagonal_up").c_str()); rc != 0) {
+  if (fm_status_t rc = check_flag(border.diagonal_up, path, "diagonal_up"); rc != 0) {
     return rc;
   }
-  return check_flag(border.diagonal_down, member_path(path, "diagonal_down").c_str());
+  return check_flag(border.diagonal_down, path, "diagonal_down");
 }
 
 fm_status_t validate(const fm_alignment_t& alignment, const std::string& path,
@@ -522,7 +515,7 @@ fm_status_t validate(const fm_alignment_t& alignment, const std::string& path,
                             "text_rotation=" + std::to_string(alignment.text_rotation));
   }
   if (alignment.has_indent != 0) {
-    if (fm_status_t rc = check_enum_domain(alignment.indent, 0, kMaxIndent, at("indent").c_str()); rc != 0) {
+    if (fm_status_t rc = check_enum_domain(alignment.indent, 0, kMaxIndent, path, "indent"); rc != 0) {
       return rc;
     }
   }
@@ -535,38 +528,35 @@ fm_status_t validate(const fm_alignment_t& alignment, const std::string& path,
 }
 
 fm_status_t validate(const fm_cell_protection_t& protection, const std::string& path) {
-  if (fm_status_t rc = check_flag(protection.has_locked, member_path(path, "has_locked").c_str()); rc != 0) {
+  if (fm_status_t rc = check_flag(protection.has_locked, path, "has_locked"); rc != 0) {
     return rc;
   }
-  if (fm_status_t rc = check_flag(protection.has_hidden, member_path(path, "has_hidden").c_str()); rc != 0) {
+  if (fm_status_t rc = check_flag(protection.has_hidden, path, "has_hidden"); rc != 0) {
     return rc;
   }
   if (protection.has_locked != 0) {
-    if (fm_status_t rc = check_flag(protection.locked, member_path(path, "locked").c_str()); rc != 0) {
+    if (fm_status_t rc = check_flag(protection.locked, path, "locked"); rc != 0) {
       return rc;
     }
   }
-  return protection.has_hidden != 0 ? check_flag(protection.hidden, member_path(path, "hidden").c_str()) : 0;
+  return protection.has_hidden != 0 ? check_flag(protection.hidden, path, "hidden") : 0;
 }
 
 fm_status_t validate(const fm_pivot_data_field_t& spec, const std::string& path) {
   if (auto rc = check_utf8({spec.name}); rc != 0) {
     return rc;
   }
-  if (auto rc =
-          check_enum_domain(spec.aggregation, 0, FM_PIVOT_AGGREGATION_VARP, member_path(path, "aggregation").c_str());
-      rc != 0) {
+  if (auto rc = check_enum_domain(spec.aggregation, 0, FM_PIVOT_AGGREGATION_VARP, path, "aggregation"); rc != 0) {
     return rc;
   }
-  return check_enum_domain(spec.show_as, 0, FM_PIVOT_SHOW_VALUES_AS_RANK_DESCENDING,
-                           member_path(path, "show_as").c_str());
+  return check_enum_domain(spec.show_as, 0, FM_PIVOT_SHOW_VALUES_AS_RANK_DESCENDING, path, "show_as");
 }
 
 fm_status_t validate(const fm_pivot_filter_t& spec, const std::string& path) {
   if (auto rc = check_utf8({spec.value_text, spec.value_high_text}); rc != 0) {
     return rc;
   }
-  return check_enum_domain(spec.kind, 0, FM_PIVOT_FILTER_KIND_M12, member_path(path, "kind").c_str());
+  return check_enum_domain(spec.kind, 0, FM_PIVOT_FILTER_KIND_M12, path, "kind");
 }
 
 }  // namespace parts

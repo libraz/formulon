@@ -265,7 +265,7 @@ fm_status_t to_spec(const fm_shape_patch_t& p, const std::string& path, formulon
     spec.text = p.text;
   }
   if (patch_op_is_set(p.text_box_op)) {
-    if (auto rc = check_flag(p.text_box, at("text_box").c_str()); rc != 0) {
+    if (auto rc = check_flag(p.text_box, path, "text_box"); rc != 0) {
       return rc;
     }
     spec.fields |= field::kTextBox;
@@ -278,14 +278,14 @@ fm_status_t to_spec(const fm_shape_patch_t& p, const std::string& path, formulon
     spec.fields |= field::kRotation;
   }
   if (patch_op_is_set(p.flip_h_op)) {
-    if (auto rc = check_flag(p.flip_h, at("flip_h").c_str()); rc != 0) {
+    if (auto rc = check_flag(p.flip_h, path, "flip_h"); rc != 0) {
       return rc;
     }
     spec.fields |= field::kFlipH;
     spec.flip_h = p.flip_h != 0;
   }
   if (patch_op_is_set(p.flip_v_op)) {
-    if (auto rc = check_flag(p.flip_v, at("flip_v").c_str()); rc != 0) {
+    if (auto rc = check_flag(p.flip_v, path, "flip_v"); rc != 0) {
       return rc;
     }
     spec.fields |= field::kFlipV;
@@ -300,10 +300,10 @@ fm_status_t fill_patch_of(const fm_chart_fill_t& f, const std::string& path, fm_
   if (f.other != 0) {
     return invalid_argument((at("other") + " must be 0").c_str(), at("other") + "=" + std::to_string(f.other));
   }
-  if (auto rc = check_flag(f.has_transparency_pct, at("has_transparency_pct").c_str()); rc != 0) {
+  if (auto rc = check_flag(f.has_transparency_pct, path, "has_transparency_pct"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_flag(f.none, at("none").c_str()); rc != 0) {
+  if (auto rc = check_flag(f.none, path, "none"); rc != 0) {
     return rc;
   }
   // An omitted colour is not read below, so its tint is checked here.

@@ -74,21 +74,20 @@ fm_status_t apply_cache_grouping(fm_workbook_t* wb, std::size_t sheet_index, std
 // the data stays empty and its value is not read.
 fm_status_t read_group_bounds(std::int32_t auto_start, double start_value, std::int32_t auto_end, double end_value,
                               const std::string& path, std::optional<double>* start, std::optional<double>* end) {
-  const auto at = [&path](const char* member) { return member_path(path, member); };
-  if (auto rc = check_tristate(auto_start, at("auto_start").c_str()); rc != 0) {
+  if (auto rc = check_tristate(auto_start, path, "auto_start"); rc != 0) {
     return rc;
   }
-  if (auto rc = check_tristate(auto_end, at("auto_end").c_str()); rc != 0) {
+  if (auto rc = check_tristate(auto_end, path, "auto_end"); rc != 0) {
     return rc;
   }
   if (auto_start == FM_TRISTATE_FALSE) {
-    if (auto rc = check_finite(start_value, at("start").c_str()); rc != 0) {
+    if (auto rc = check_finite(start_value, path, "start"); rc != 0) {
       return rc;
     }
     *start = start_value;
   }
   if (auto_end == FM_TRISTATE_FALSE) {
-    if (auto rc = check_finite(end_value, at("end").c_str()); rc != 0) {
+    if (auto rc = check_finite(end_value, path, "end"); rc != 0) {
       return rc;
     }
     *end = end_value;

@@ -105,8 +105,8 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, const std::string& path, bool ad
     spec.row_height = std::llround(p.row_height_pt * static_cast<double>(formulon::kEmuPerPoint));
   }
   if (patch_op_is_set(p.sort_order_op)) {
-    if (auto rc = check_enum_domain(p.sort_order, FM_SLICER_SORT_ORDER_ASCENDING, FM_SLICER_SORT_ORDER_DESCENDING,
-                                    at("sort_order").c_str());
+    if (auto rc = check_enum_domain(p.sort_order, FM_SLICER_SORT_ORDER_ASCENDING, FM_SLICER_SORT_ORDER_DESCENDING, path,
+                                    "sort_order");
         rc != 0) {
       return rc;
     }
@@ -114,8 +114,7 @@ fm_status_t to_spec(const fm_slicer_patch_t& p, const std::string& path, bool ad
     spec.sort_order = slicer_sort_order_from_c(p.sort_order);
   }
   if (patch_op_is_set(p.cross_filter_op)) {
-    if (auto rc = check_enum_domain(p.cross_filter, 0, FM_SLICER_CROSS_FILTER_NONE, at("cross_filter").c_str());
-        rc != 0) {
+    if (auto rc = check_enum_domain(p.cross_filter, 0, FM_SLICER_CROSS_FILTER_NONE, path, "cross_filter"); rc != 0) {
       return rc;
     }
     spec.fields |= field::kCrossFilter;
