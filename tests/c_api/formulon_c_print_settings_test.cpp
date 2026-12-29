@@ -2929,3 +2929,22 @@ TEST(FormulonCApiPrintSettings, HeaderFooterGetterJoinsTextAndCdata) {
   ASSERT_NE(read.odd_footer, nullptr);
   EXPECT_STREQ(read.odd_footer, "a<b>c");
 }
+
+TEST(FormulonCApiPrintSettings, HeaderFooterSetterReplacesEveryTextAndCdataPart) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  ASSERT_EQ(fm_sheet_set_header_footer_xml(wb.handle, 0,
+                                           "<headerFooter><oddFooter>a<![CDATA[<b>]]>c</oddFooter></headerFooter>"),
+            0)
+      << fm_get_last_error_message();
+  fm_header_footer_patch_t patch = FM_STRUCT_INIT(fm_header_footer_patch_t);
+  patch.odd_footer_op = FM_PATCH_OP_SET;
+  patch.odd_footer = "x";
+  ASSERT_EQ(fm_sheet_update_header_footer(wb.handle, 0, &patch), 0) << fm_get_last_error_message();
+  fm_header_footer_t read = FM_STRUCT_INIT(fm_header_footer_t);
+  ASSERT_EQ(fm_sheet_get_header_footer(wb.handle, 0, &read), 0);
+  ASSERT_NE(read.odd_footer, nullptr);
+  EXPECT_STREQ(read.odd_footer, "x");
+  EXPECT_EQ(Fragment(fm_sheet_get_header_footer_xml, wb.handle),
+            "<headerFooter><oddFooter>x</oddFooter></headerFooter>");
+}

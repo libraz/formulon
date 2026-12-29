@@ -535,10 +535,18 @@ void set_header_footer_section(pugi::xml_node root, std::size_t section_index, s
     node = after ? root.insert_child_after(pugi::node_element, after) : root.prepend_child(pugi::node_element);
     node.set_name(name.c_str());
   }
+  // The section's text is every text and CDATA child, as the getter reads it; all of them give way to the new text.
+  for (pugi::xml_node child = node.first_child(); child;) {
+    const pugi::xml_node next = child.next_sibling();
+    if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata) {
+      node.remove_child(child);
+    }
+    child = next;
+  }
   // pugixml escapes PCDATA on output, so the decoded text handed in here
   // reaches the file as `&amp;C...` - which is exactly the form Excel
   // writes for a header formatting code.
-  node.text().set(std::string(text).c_str());
+  node.append_child(pugi::node_pcdata).set_value(std::string(text).c_str());
 }
 
 /// Loads a `<headerFooter>` fragment with every text child kept, all-space ones included.
