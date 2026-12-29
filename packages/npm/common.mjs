@@ -7209,14 +7209,16 @@ const CHART_SOURCE_KEYS = new Set(['name', 'categories', 'values', 'x', 'y', 'si
 
 /**
  * A `ChartDataSourceFieldsInput` record as the raw layer reads it: the reference text of a `Ref` one, which needs its
- * `formula`, `null` for a `None` one on a clearable patch key or an `addSeries` input, and the record itself otherwise.
+ * `formula`; for a `None` one, `undefined` on `addSeries` (whose `null` clears), the record itself on a required
+ * `updateSeries` key and `null` elsewhere; the record itself otherwise.
  * A field the kind does not use is not read; `path` names the record in the refusal.
  */
 function chartSourceInput(source, path) {
   if (source.kind === ChartSourceKind.Ref) return requireString(source.formula, `${path}.formula`);
   if (source.kind !== ChartSourceKind.None) return source;
+  if (path.startsWith('Chart.addSeries ')) return undefined;
   const key = path.slice(path.lastIndexOf('.') + 1);
-  const omittable = path.startsWith('Chart.addSeries ') || Object.hasOwn(PATCH_NULLABLE['Chart.updateSeries'], key);
+  const omittable = !path.startsWith('Chart.updateSeries ') || Object.hasOwn(PATCH_NULLABLE['Chart.updateSeries'], key);
   return omittable ? null : source;
 }
 

@@ -274,8 +274,11 @@ describe('a pivot worksheet source is a range and a name', () => {
     try {
       cache.addField('Region');
       cache.setWorksheetSource({ range: 'A1:C9', sheet: 'Data' });
+      // A cache no report uses is not saved.
+      wb.sheet(0).addPivot({ name: 'Source', cacheId: cache.cacheId, anchor: 'E1' });
       const bytes = rewritePackage(wb.save(), {
-        'xl/pivotCache/pivotCacheDefinition1.xml': (xml) => xml.replace('ref="A1:C9" sheet="Data"', attributes),
+        'xl/pivotCache/pivotCacheDefinition1.xml': (xml) =>
+          xml.replace(/<worksheetSource\b[^>]*\/>/, `<worksheetSource ${attributes}/>`),
       });
       loaded = f.Workbook.load(bytes);
       return plain(loaded.pivotCache(cache.cacheId).getWorksheetSource());
