@@ -172,7 +172,8 @@ std::optional<std::uint16_t> IndexAttr(const pugi::xml_node& node, const char* n
 }
 
 bool EncodeInputCell(const pugi::xml_node& cell, std::vector<std::uint8_t>& out) {
-  if (!has_only_attrs(cell, {"r", "deleted", "undone", "val", "numFmtId"}) || !cell.attribute("val")) {
+  static constexpr std::string_view kInputCellAttrs[] = {"r", "deleted", "undone", "val", "numFmtId"};
+  if (!has_only_attrs(cell, kInputCellAttrs) || !cell.attribute("val")) {
     return false;
   }
   std::uint32_t row = 0;
@@ -202,8 +203,8 @@ bool EncodeInputCell(const pugi::xml_node& cell, std::vector<std::uint8_t>& out)
 }
 
 bool EncodeScenario(const pugi::xml_node& scenario, std::vector<std::uint8_t>& out) {
-  if (!has_only_attrs(scenario, {"name", "locked", "hidden", "count", "user", "comment"}) ||
-      !scenario.attribute("name")) {
+  static constexpr std::string_view kScenarioAttrs[] = {"name", "locked", "hidden", "count", "user", "comment"};
+  if (!has_only_attrs(scenario, kScenarioAttrs) || !scenario.attribute("name")) {
     return false;
   }
   const bool locked = read_xsd_bool(scenario, "locked", false);
@@ -240,7 +241,8 @@ bool EncodeScenario(const pugi::xml_node& scenario, std::vector<std::uint8_t>& o
 }
 
 bool EncodeScenarios(const pugi::xml_node& root, std::vector<std::uint8_t>& out) {
-  if (!has_only_attrs(root, {"current", "show", "sqref"})) {
+  static constexpr std::string_view kScenariosAttrs[] = {"current", "show", "sqref"};
+  if (!has_only_attrs(root, kScenariosAttrs)) {
     return false;
   }
   const std::optional<std::uint16_t> current = IndexAttr(root, "current");

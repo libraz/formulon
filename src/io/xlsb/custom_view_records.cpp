@@ -157,13 +157,15 @@ bool ParseGuidAttr(const pugi::xml_node& node, std::array<std::uint8_t, kGuidByt
 /// The pane and selections of a `<customSheetView>`, as Excel holds them: a pane split on both axes and at most one
 /// selection per pane, each naming a pane the view has.
 bool ReadPaneAndSelections(const pugi::xml_node& view, SheetView* scratch) {
+  static constexpr std::string_view kPaneAttrs[] = {"xSplit", "ySplit", "topLeftCell", "activePane", "state"};
+  static constexpr std::string_view kSelectionAttrs[] = {"pane", "activeCell", "activeCellId", "sqref"};
   const pugi::xml_node pane = view.child("pane");
-  if (pane && (!has_only_attrs(pane, {"xSplit", "ySplit", "topLeftCell", "activePane", "state"}) ||
-               std::string_view(pane.attribute("state").value()) == "frozenSplit")) {
+  if (pane &&
+      (!has_only_attrs(pane, kPaneAttrs) || std::string_view(pane.attribute("state").value()) == "frozenSplit")) {
     return false;
   }
   for (const pugi::xml_node& selection : view.children("selection")) {
-    if (!has_only_attrs(selection, {"pane", "activeCell", "activeCellId", "sqref"})) {
+    if (!has_only_attrs(selection, kSelectionAttrs)) {
       return false;
     }
   }
@@ -183,6 +185,17 @@ bool ReadPaneAndSelections(const pugi::xml_node& view, SheetView* scratch) {
 
 /// The view's print settings from its print children, the default margins when it states none.
 bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::uint32_t* print_flags) {
+  static constexpr std::string_view kMarginAttrs[] = {"left", "right", "top", "bottom", "header", "footer"};
+  static constexpr std::string_view kPrintOptionAttrs[] = {"horizontalCentered", "verticalCentered", "headings",
+                                                           "gridLines"};
+  static constexpr std::string_view kPageSetupAttrs[] = {
+      "paperSize",          "scale",       "firstPageNumber", "fitToWidth",  "fitToHeight",
+      "pageOrder",          "orientation", "blackAndWhite",   "draft",       "cellComments",
+      "useFirstPageNumber", "errors",      "horizontalDpi",   "verticalDpi", "copies"};
+  static constexpr std::string_view kHeaderFooterAttrs[] = {"differentOddEven", "differentFirst", "scaleWithDoc",
+                                                            "alignWithMargins"};
+  static constexpr std::string_view kBreaksAttrs[] = {"count", "manualBreakCount"};
+  static constexpr std::string_view kBreakAttrs[] = {"id", "min", "max", "man", "pt"};
   const pugi::xml_node margins = view.child("pageMargins");
   if (margins) {
     for (const ooxml::PageMarginSide& side : ooxml::kPageMarginSides) {
@@ -190,7 +203,7 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
         return false;
       }
     }
-    if (!has_only_attrs(margins, {"left", "right", "top", "bottom", "header", "footer"})) {
+    if (!has_only_attrs(margins, kMarginAttrs)) {
       return false;
     }
     print->page_margins_xml = raw_xml(margins);
@@ -198,22 +211,20 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
     print->page_margins_xml = std::string(kDefaultViewMargins);
   }
   if (const pugi::xml_node options = view.child("printOptions")) {
-    if (!has_only_attrs(options, {"horizontalCentered", "verticalCentered", "headings", "gridLines"})) {
+    if (!has_only_attrs(options, kPrintOptionAttrs)) {
       return false;
     }
     AddFlags(options, kSheetPrintFlags.data(), kSheetPrintFlags.size(), print_flags);
     print->print_options_xml = raw_xml(options);
   }
   if (const pugi::xml_node setup = view.child("pageSetup")) {
-    if (!has_only_attrs(setup, {"paperSize", "scale", "firstPageNumber", "fitToWidth", "fitToHeight", "pageOrder",
-                                "orientation", "blackAndWhite", "draft", "cellComments", "useFirstPageNumber", "errors",
-                                "horizontalDpi", "verticalDpi", "copies"})) {
+    if (!has_only_attrs(setup, kPageSetupAttrs)) {
       return false;
     }
     print->page_setup_xml = raw_xml(setup);
   }
   if (const pugi::xml_node header_footer = view.child("headerFooter")) {
-    if (!has_only_attrs(header_footer, {"differentOddEven", "differentFirst", "scaleWithDoc", "alignWithMargins"})) {
+    if (!has_only_attrs(header_footer, kHeaderFooterAttrs)) {
       return false;
     }
     for (const pugi::xml_node& part : header_footer.children()) {
@@ -230,11 +241,11 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
     if (!breaks) {
       continue;
     }
-    if (!has_only_attrs(breaks, {"count", "manualBreakCount"})) {
+    if (!has_only_attrs(breaks, kBreaksAttrs)) {
       return false;
     }
     for (const pugi::xml_node& brk : breaks.children()) {
-      if (std::string_view(brk.name()) != "brk" || !has_only_attrs(brk, {"id", "min", "max", "man", "pt"}) ||
+      if (std::string_view(brk.name()) != "brk" || !has_only_attrs(brk, kBreakAttrs) ||
           !read_xsd_bool(brk, "man", false)) {
         return false;
       }
@@ -251,30 +262,31 @@ bool ReadViewPrint(const pugi::xml_node& view, SheetPrintSettings* print, std::u
 }  // namespace
 
 bool encode_book_view(const pugi::xml_node& view, std::vector<std::uint8_t>& dst) {
-  if (!has_only_attrs(view, {"name",
-                             "guid",
-                             "autoUpdate",
-                             "mergeInterval",
-                             "changesSavedWin",
-                             "onlySync",
-                             "personalView",
-                             "includePrintSettings",
-                             "includeHiddenRowCol",
-                             "maximized",
-                             "minimized",
-                             "showHorizontalScroll",
-                             "showVerticalScroll",
-                             "showSheetTabs",
-                             "xWindow",
-                             "yWindow",
-                             "windowWidth",
-                             "windowHeight",
-                             "tabRatio",
-                             "activeSheetId",
-                             "showFormulaBar",
-                             "showStatusbar",
-                             "showComments",
-                             "showObjects"})) {
+  static constexpr std::string_view kBookViewAttrs[] = {"name",
+                                                        "guid",
+                                                        "autoUpdate",
+                                                        "mergeInterval",
+                                                        "changesSavedWin",
+                                                        "onlySync",
+                                                        "personalView",
+                                                        "includePrintSettings",
+                                                        "includeHiddenRowCol",
+                                                        "maximized",
+                                                        "minimized",
+                                                        "showHorizontalScroll",
+                                                        "showVerticalScroll",
+                                                        "showSheetTabs",
+                                                        "xWindow",
+                                                        "yWindow",
+                                                        "windowWidth",
+                                                        "windowHeight",
+                                                        "tabRatio",
+                                                        "activeSheetId",
+                                                        "showFormulaBar",
+                                                        "showStatusbar",
+                                                        "showComments",
+                                                        "showObjects"};
+  if (!has_only_attrs(view, kBookViewAttrs)) {
     return false;
   }
   std::array<std::uint8_t, kGuidBytes> guid{};
@@ -326,10 +338,11 @@ bool encode_book_view(const pugi::xml_node& view, std::vector<std::uint8_t>& dst
 }
 
 bool encode_sheet_view(const pugi::xml_node& view, bool print_settings, std::vector<std::uint8_t>& dst) {
-  if (!has_only_attrs(view, {"guid",          "scale",        "colorId",        "showPageBreaks", "showFormulas",
-                             "showGridLines", "showRowCol",   "outlineSymbols", "zeroValues",     "fitToPage",
-                             "printArea",     "filter",       "showAutoFilter", "hiddenRows",     "hiddenColumns",
-                             "state",         "filterUnique", "view",           "showRuler",      "topLeftCell"})) {
+  static constexpr std::string_view kSheetViewAttrs[] = {
+      "guid",           "scale",      "colorId",      "showPageBreaks", "showFormulas", "showGridLines",  "showRowCol",
+      "outlineSymbols", "zeroValues", "fitToPage",    "printArea",      "filter",       "showAutoFilter", "hiddenRows",
+      "hiddenColumns",  "state",      "filterUnique", "view",           "showRuler",    "topLeftCell"};
+  if (!has_only_attrs(view, kSheetViewAttrs)) {
     return false;
   }
   std::vector<std::string_view> children;

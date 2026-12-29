@@ -293,7 +293,8 @@ bool WriteItems(const pivot::PivotField& field, const std::vector<pivot::PivotIt
 
 /// Appends the `v` of a bare `<x>` to `out`; false for any other node.
 bool AppendXIndex(const pugi::xml_node& x, std::vector<std::uint32_t>& out) {
-  if (std::string_view(x.name()) != "x" || !has_only_attrs(x, {"v"}) || x.first_child()) {
+  static constexpr std::string_view kXAttrs[] = {"v"};
+  if (std::string_view(x.name()) != "x" || !has_only_attrs(x, kXAttrs) || x.first_child()) {
     return false;
   }
   out.push_back(attr_u32(x, "v", 0U));
@@ -325,6 +326,9 @@ pugi::xml_node LoadOne(pugi::xml_document& doc, std::string_view xml, std::strin
 }
 
 bool WriteAutoSortScope(std::string_view xml, RawRecords& out) {
+  static constexpr std::string_view kAreaAttrs[] = {"dataOnly", "outline", "fieldPosition"};
+  static constexpr std::string_view kReferencesAttrs[] = {"count"};
+  static constexpr std::string_view kReferenceAttrs[] = {"field", "count", "selected"};
   if (xml.empty()) {
     return true;
   }
@@ -336,9 +340,9 @@ bool WriteAutoSortScope(std::string_view xml, RawRecords& out) {
   }
   const pugi::xml_node area_node = areas->front();
   const std::optional<std::vector<pugi::xml_node>> refs_nodes = Elements(area_node);
-  if (std::string_view(area_node.name()) != "pivotArea" ||
-      !has_only_attrs(area_node, {"dataOnly", "outline", "fieldPosition"}) || !area_node.attribute("outline") ||
-      read_xsd_bool(area_node, "outline", true) || attr_str(area_node, "fieldPosition") != "0" ||
+  if (std::string_view(area_node.name()) != "pivotArea" || !has_only_attrs(area_node, kAreaAttrs) ||
+      !area_node.attribute("outline") || read_xsd_bool(area_node, "outline", true) ||
+      attr_str(area_node, "fieldPosition") != "0" ||
       (area_node.attribute("dataOnly") && read_xsd_bool(area_node, "dataOnly", true)) || !refs_nodes ||
       refs_nodes->size() != 1U || std::string_view(refs_nodes->front().name()) != "references") {
     return false;
@@ -347,7 +351,7 @@ bool WriteAutoSortScope(std::string_view xml, RawRecords& out) {
   area.flags = area_node.attribute("dataOnly") ? 0U : pivot_area::kAreaDataOnly;
   const pugi::xml_node refs = refs_nodes->front();
   const std::optional<std::vector<pugi::xml_node>> ref_nodes = Elements(refs);
-  if (!has_only_attrs(refs, {"count"}) || !ref_nodes || ref_nodes->empty() ||
+  if (!has_only_attrs(refs, kReferencesAttrs) || !ref_nodes || ref_nodes->empty() ||
       attr_u32(refs, "count", 0U) != ref_nodes->size()) {
     return false;
   }
@@ -355,8 +359,8 @@ bool WriteAutoSortScope(std::string_view xml, RawRecords& out) {
   for (const pugi::xml_node& ref : *ref_nodes) {
     const std::optional<std::vector<pugi::xml_node>> xs = Elements(ref);
     const std::optional<std::uint32_t> field = parse_xml_u32_attr_strict(ref.attribute("field"));
-    if (std::string_view(ref.name()) != "reference" || !has_only_attrs(ref, {"field", "count", "selected"}) || !field ||
-        !xs || attr_u32(ref, "count", 0U) != xs->size() ||
+    if (std::string_view(ref.name()) != "reference" || !has_only_attrs(ref, kReferenceAttrs) || !field || !xs ||
+        attr_u32(ref, "count", 0U) != xs->size() ||
         (ref.attribute("selected") && read_xsd_bool(ref, "selected", true))) {
       return false;
     }
@@ -636,18 +640,20 @@ bool WriteFieldOrder(const std::vector<std::uint32_t>& order, std::optional<std:
 }
 
 bool WriteLineItems(std::string_view xml, std::string_view tag, SxLineItems& out) {
+  static constexpr std::string_view kLineItemsAttrs[] = {"count"};
+  static constexpr std::string_view kLineItemAttrs[] = {"t", "r", "i"};
   if (xml.empty()) {
     return true;
   }
   pugi::xml_document doc;
   const pugi::xml_node root = LoadOne(doc, xml, tag);
   const std::optional<std::vector<pugi::xml_node>> lines = root ? Elements(root) : std::nullopt;
-  if (!lines || !has_only_attrs(root, {"count"}) || attr_u32(root, "count", 0U) != lines->size()) {
+  if (!lines || !has_only_attrs(root, kLineItemsAttrs) || attr_u32(root, "count", 0U) != lines->size()) {
     return false;
   }
   for (const pugi::xml_node& node : *lines) {
     const std::optional<std::vector<pugi::xml_node>> xs = Elements(node);
-    if (std::string_view(node.name()) != "i" || !has_only_attrs(node, {"t", "r", "i"}) || !xs) {
+    if (std::string_view(node.name()) != "i" || !has_only_attrs(node, kLineItemAttrs) || !xs) {
       return false;
     }
     SxLineItem line;
@@ -755,15 +761,17 @@ bool SplitRecords(const std::vector<std::uint8_t>& bytes, RawRecords& out) {
 
 /// One `<filter>` as its SXFILTER block.
 bool WriteFilter(const pugi::xml_node& node, RawRecords& out) {
+  static constexpr std::string_view kFilterAttrs[] = {"fld",         "mpFld",        "type",        "evalOrder",
+                                                      "id",          "iMeasureHier", "iMeasureFld", "name",
+                                                      "description", "stringValue1", "stringValue2"};
   const std::optional<std::vector<pugi::xml_node>> children = Elements(node);
   const std::optional<std::uint32_t> fld = parse_xml_u32_attr_strict(node.attribute("fld"));
   const std::optional<std::uint32_t> id = parse_xml_u32_attr_strict(node.attribute("id"));
   const auto* type = std::find(std::begin(kPivotFilterTypes) + 1, std::end(kPivotFilterTypes),
                                std::string_view(attr_str(node, "type")));
   if (std::string_view(node.name()) != "filter" || !fld || !id || type == std::end(kPivotFilterTypes) ||
-      !has_only_attrs(node, {"fld", "mpFld", "type", "evalOrder", "id", "iMeasureHier", "iMeasureFld", "name",
-                             "description", "stringValue1", "stringValue2"}) ||
-      !children || children->size() != 1U || std::string_view(children->front().name()) != "autoFilter") {
+      !has_only_attrs(node, kFilterAttrs) || !children || children->size() != 1U ||
+      std::string_view(children->front().name()) != "autoFilter") {
     return false;
   }
   const auto index_attr = [&node](const char* name) {

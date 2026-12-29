@@ -371,8 +371,14 @@ inline double attr_f64(const pugi::xml_node& n, const char* name, double def = 0
 void capture_unknown_attrs(const pugi::xml_node& node, std::initializer_list<std::string_view> known,
                            std::vector<std::pair<std::string, std::string>>& out);
 
-/// True when every attribute of `node` is named in `known`.
-bool has_only_attrs(const pugi::xml_node& node, std::initializer_list<std::string_view> known);
+/// True when every attribute of `node` is one of the `count` names at `known`.
+bool has_only_attrs(const pugi::xml_node& node, const std::string_view* known, std::size_t count);
+
+/// The same check against a whitelist held in a static array.
+template <std::size_t N>
+bool has_only_attrs(const pugi::xml_node& node, const std::string_view (&known)[N]) {
+  return has_only_attrs(node, known, N);
+}
 
 /// Appends ` name="value"` for each captured attribute, escaping the value
 /// for XML attribute context. Inverse of `capture_unknown_attrs`.
