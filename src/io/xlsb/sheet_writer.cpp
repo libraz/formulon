@@ -420,9 +420,7 @@ std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children,
   std::size_t lost = 0U;
   for (const WorksheetRawChild& child : children) {
     const std::string_view xml = child.xml;
-    const std::size_t open = xml.find('<');
-    const std::size_t start = open == std::string_view::npos ? xml.size() : open + 1U;
-    const std::string_view name = xml.substr(start, xml.find_first_of(" \t\r\n/>", start) - start);
+    const std::string_view name = raw_child_name(child);
     const bool controls =
         name == "controls" || (name == "mc:AlternateContent" && xml.find("<controls") != std::string_view::npos);
     if (controls) {

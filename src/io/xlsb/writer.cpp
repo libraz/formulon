@@ -111,10 +111,7 @@ void ReportDeferred(std::uint32_t* count, std::string_view kind, std::size_t ite
 std::size_t UnwrittenWorkbookChildren(const WorksheetRawExtensions& children) {
   std::size_t lost = 0U;
   for (const WorksheetRawChild& child : children) {
-    const std::string_view xml = child.xml;
-    const std::size_t open = xml.find('<');
-    const std::size_t start = open == std::string_view::npos ? xml.size() : open + 1U;
-    const std::string_view name = xml.substr(start, xml.find_first_of(" \t\r\n/>", start) - start);
+    const std::string_view name = raw_child_name(child);
     const bool in_schema = ooxml::workbook_child::slot_of(name) != ooxml::workbook_child::kCount;
     lost += in_schema && name != "customWorkbookViews" ? 1U : 0U;
   }

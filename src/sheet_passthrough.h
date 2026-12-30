@@ -118,9 +118,17 @@ inline void insert_raw_child(WorksheetRawExtensions& children, WorksheetRawChild
   children.insert(children.begin() + static_cast<std::ptrdiff_t>(at), std::move(child));
 }
 
+/// The element name of `child`'s opening tag, prefix included.
+inline std::string_view raw_child_name(const WorksheetRawChild& child) {
+  const std::string_view xml = child.xml;
+  const std::size_t open = xml.find('<');
+  const std::size_t start = open == std::string_view::npos ? xml.size() : open + 1U;
+  return xml.substr(start, xml.find_first_of(" \t\r\n/>", start) - start);
+}
+
 /// Whether `child` is a `<name ...>` element.
 inline bool is_raw_child(const WorksheetRawChild& child, std::string_view name) {
-  return child.xml.size() > name.size() && child.xml[0] == '<' && child.xml.compare(1, name.size(), name) == 0;
+  return raw_child_name(child) == name;
 }
 
 /// Drops every `<name>` child and, when `xml` is not empty, inserts it at the slot of `name`.
