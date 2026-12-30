@@ -10241,7 +10241,7 @@ FM_API fm_status_t fm_workbook_add_pivot_cache_field(fm_workbook_t* wb, uint32_t
                                                      size_t* out_field_index);
 
 /**
- * @brief Drops every field (and every record) from the cache.
+ * @brief Drops every field (with every record and calculated item) from the cache.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -10372,6 +10372,8 @@ FM_API fm_status_t fm_workbook_add_pivot_cache_field_shared_item_error(fm_workbo
 
 /**
  * @brief Drops every shared item from cache field `field_index`.
+ *
+ * The field's calculated items go too, and later calculated items move up in solve order.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

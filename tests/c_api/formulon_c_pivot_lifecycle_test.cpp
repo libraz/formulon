@@ -866,3 +866,48 @@ TEST(FormulonCApiPivot, AnEditedLoadedCacheFieldStatesTheHintsOfItsValues) {
                                                  "xl/pivotCache/pivotCacheDefinition1.xml");
   EXPECT_NE(definition.find("containsMixedTypes=\"1\""), std::string::npos) << definition;
 }
+
+// A calculated item is a shared item of its field, so its formula goes with the items.
+TEST(FormulonCApiPivot, ClearingTheItemsOfACacheFieldDropsItsCalculatedItems) {
+  for (const bool whole_cache : {false, true}) {
+    SCOPED_TRACE(whole_cache);
+    WorkbookGuard wb;
+    LoadScratchPivot(wb);
+    std::uint32_t cache_id = 0;
+    ASSERT_EQ(fm_workbook_get_pivot_cache_id_at(wb.handle, 0, &cache_id), 0);
+    ASSERT_EQ(
+        fm_workbook_add_pivot_cache_calculated_item(wb.handle, cache_id, 0U, "Extra", "North+South", ignored_index()),
+        0)
+        << fm_get_last_error_message();
+    ASSERT_EQ(whole_cache ? fm_workbook_clear_pivot_cache_fields(wb.handle, cache_id)
+                          : fm_workbook_clear_pivot_cache_field_shared_items(wb.handle, cache_id, 0U),
+              0)
+        << fm_get_last_error_message();
+    std::size_t count = 99;
+    ASSERT_EQ(fm_workbook_get_pivot_cache_calculated_item_count(wb.handle, cache_id, &count), 0);
+    EXPECT_EQ(count, 0U);
+    if (!whole_cache) {
+      EXPECT_FALSE(wb.handle->workbook().pivot_caches()[0]->fields()[0].shared_items_hints.present);
+    }
+  }
+}
+
+// A formula of one field's item may be for items of another; that field losing its items leaves the formula.
+TEST(FormulonCApiPivot, ClearingAnotherFieldsItemsKeepsACalculatedItemsFormula) {
+  WorkbookGuard wb;
+  LoadScratchPivot(wb);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_workbook_get_pivot_cache_id_at(wb.handle, 0, &cache_id), 0);
+  ASSERT_EQ(
+      fm_workbook_add_pivot_cache_calculated_item(wb.handle, cache_id, 0U, "Extra", "North+South", ignored_index()), 0)
+      << fm_get_last_error_message();
+  formulon::pivot::PivotCache& cache = *wb.handle->workbook().mutable_pivot_caches()[0];
+  formulon::pivot::PivotAreaReference& amounts = cache.mutable_calculated_items()[0].area.references.emplace_back();
+  amounts.field = 1U;
+  amounts.items.push_back(0U);
+  ASSERT_EQ(fm_workbook_clear_pivot_cache_field_shared_items(wb.handle, cache_id, 1U), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(cache.calculated_items().size(), 1U);
+  EXPECT_EQ(cache.calculated_items()[0].area.references.back().field, 1U);
+  EXPECT_TRUE(cache.calculated_items()[0].area.references.back().items.empty());
+}

@@ -590,7 +590,7 @@ export interface PivotCache {
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
   addField(name: string): number;
-  /** Drops every field (and every record) from the cache.
+  /** Drops every field (with every record and calculated item) from the cache.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -657,6 +657,8 @@ export interface PivotCache {
    *  (`StatusCode.GraphRecalcReentrant`). */
   addFieldSharedItem(field: PivotFieldRef, value: number | string | boolean | null | Date | ErrorValue): number;
   /** Drops every shared item from cache field `field`.
+   *
+   *  The field's calculated items go too, and later calculated items move up in solve order.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

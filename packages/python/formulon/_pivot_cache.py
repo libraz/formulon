@@ -312,7 +312,7 @@ class PivotCache(_NoCopy):
             return LIB.read_u32(out)
 
     def clear_fields(self) -> None:
-        """Drop every field (and record) from the cache.
+        """Drop every field (with every record and calculated item) from the cache.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -583,6 +583,8 @@ class PivotCache(_NoCopy):
 
     def clear_field_shared_items(self, field: PivotFieldRef) -> None:
         """Drop every shared item from cache field ``field``.
+
+        The field's calculated items go too, and later calculated items move up in solve order.
 
         In automatic calculation mode, this edit can calculate before returning.
 

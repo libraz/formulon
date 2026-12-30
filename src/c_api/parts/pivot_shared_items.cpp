@@ -3,11 +3,13 @@
 // typed `add_shared_item_*` entries and the clear entry. Shared helpers come
 // from `pivot_internal.h`.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
@@ -208,10 +210,26 @@ fm_status_t apply_add_shared_item_text(fm_workbook_t* wb, std::uint32_t cache_id
 }
 
 fm_status_t apply_clear_shared_items(fm_workbook_t* wb, std::uint32_t cache_id, std::size_t field_index) {
+  formulon::pivot::PivotCache* cache = nullptr;
   fm_status_t status = 0;
-  auto* field = lookup_cache_field_mut(wb, cache_id, field_index, &status);
+  auto* field = lookup_cache_field_mut(wb, cache_id, field_index, &status, &cache);
   if (field == nullptr) {
     return status;
+  }
+  std::vector<formulon::pivot::PivotCalculatedItem>& entries = cache->mutable_calculated_items();
+  entries.erase(std::remove_if(entries.begin(), entries.end(),
+                               [field_index](const formulon::pivot::PivotCalculatedItem& entry) {
+                                 return entry.cache_field_index == field_index;
+                               }),
+                entries.end());
+  // A formula of another field's item for some of these items keeps the field and no items, as after a refresh that
+  // leaves the field without shared items.
+  for (formulon::pivot::PivotCalculatedItem& entry : entries) {
+    for (formulon::pivot::PivotAreaReference& reference : entry.area.references) {
+      if (reference.field == field_index) {
+        reference.items.clear();
+      }
+    }
   }
   field->shared_items.clear();
   field->shared_item_is_date.clear();
@@ -219,6 +237,8 @@ fm_status_t apply_clear_shared_items(fm_workbook_t* wb, std::uint32_t cache_id, 
   field->shared_item_is_missing.clear();
   field->shared_item_picture.clear();
   field->items_follow_values = false;
+  // The calculated item that held them is gone.
+  formulon::pivot::forget_stated_hints(*field);
   return 0;
 }
 

@@ -466,6 +466,7 @@ extern "C" fm_status_t fm_workbook_clear_pivot_cache_fields(fm_workbook_t* wb, s
   if (applied == 0) {
     mutable_cache->mutable_fields().clear();
     mutable_cache->mutable_records().clear();
+    mutable_cache->mutable_calculated_items().clear();
     invalidate_pivot_results_for_cache(wb->workbook(), cache_id);
   }
   return finish_counted_edit(wb, applied, {1U, true});
