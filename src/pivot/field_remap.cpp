@@ -288,6 +288,15 @@ void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& r
     if (i < remap.items.size() && !remap.items[i].empty()) {
       remap_items(field, remap.items[i], cache.fields()[target], positions[i]);
     }
+    // A group's boundary labels move with its bounds, whether or not its items were renumbered.
+    if (has_group_items(cache.fields()[target])) {
+      const std::vector<Value>& group_items = cache.fields()[target].field_group->group_items;
+      for (PivotItem& item : field.items) {
+        if (item.has_cache_index && item.cache_index < group_items.size() && !item.name.empty()) {
+          item.name = display_string(group_items[item.cache_index]);
+        }
+      }
+    }
     // A field left with no shared items lists no items, its subtotal marker included.
     if (cache.fields()[target].shared_items.empty() && !has_group_items(cache.fields()[target])) {
       field.items.clear();

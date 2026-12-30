@@ -1283,6 +1283,27 @@ TEST(PivotRefresh, InPlaceDateGroupKeepsItsItemsWhenTheDatesChange) {
   }
 }
 
+TEST(PivotRefresh, RemapNamesGroupItemsAfterTheirNewLabels) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotCache old = RangeGroupedDateCache(pivot::GroupBy::Months, 1.0, {"<2025/1/1", "1月", ">2025/1/2"});
+  PivotTable table;
+  table.mutable_fields() = {Field("Date"), Field("Months", PivotAxis::Row)};
+  for (std::uint32_t n = 0; n < 3U; ++n) {
+    PivotItem item = Item(n);
+    item.name = old.fields()[1].field_group->group_items[n].as_text();
+    table.mutable_fields()[1].items.push_back(std::move(item));
+  }
+  const RefreshPlan plan =
+      Build(old, Source({"Date"}, {{Value::number(kJan1)}, {Value::number(kMar1)}}, {{true}, {true}}),
+            Context({false, true}));
+  pivot::remap_table(table, plan.cache, plan.remap);
+  const std::vector<PivotItem>& items = table.fields()[1].items;
+  ASSERT_EQ(items.size(), 3U);
+  EXPECT_EQ(items[0].name, "<2026/1/1");
+  EXPECT_EQ(items[1].name, "1月");
+  EXPECT_EQ(items[2].name, ">2026/3/2");
+}
+
 // Excel rebuilds a years group's items as creation does; old items keep only a surviving label.
 TEST(PivotRefresh, RemapYearsGroupRebuildsItsItemsWhenTheBoundsMove) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
