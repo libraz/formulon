@@ -411,37 +411,34 @@ Band rotation_band(const MergeRange& current, const MergeRange& rect) noexcept {
 // a merge, a PivotTable, or part of a multi-cell array formula or data table.
 Expected<void, Error> check_rotation_window(const Workbook& wb, const TableMetadata& table, const MergeRange& window,
                                             const std::vector<PendingShift>& pending) {
-  const std::size_t sheet_index = table.sheet_index;
-  const auto meets = [&](const MergeRange& at, bool straddle_drops) {
-    const std::optional<MergeRange> moved = detail::rect_after_shifts(at, sheet_index, pending, straddle_drops);
-    return moved.has_value() && intersects(window, *moved);
-  };
-  const auto refuse = [&] {
-    return make_error(FormulonErrorCode::kPreconditionFailed,
-                      "table range cannot change while the cells it moves hold merged cells, a PivotTable, or part of "
-                      "a multi-cell array formula or data table",
-                      "ref=" + table.ref);
-  };
-  const Sheet& sheet = wb.sheet(sheet_index);
-  for (const MergeRange& merge : sheet.merges()) {
-    if (meets(normalized(merge), /*straddle_drops=*/true)) {
-      return refuse();
-    }
-  }
+  const Sheet& sheet = wb.sheet(table.sheet_index);
+  std::vector<MergeRange> held;
   for (const std::unique_ptr<pivot::PivotTable>& pivot : sheet.pivot_tables()) {
-    if (pivot != nullptr && meets(detail::pivot_occupied_extent(*pivot), /*straddle_drops=*/false)) {
-      return refuse();
+    if (pivot != nullptr) {
+      held.push_back(detail::pivot_occupied_extent(*pivot));
     }
   }
   for (const DataTable& data_table : sheet.data_tables()) {
-    if (meets(normalized(data_table.ref), /*straddle_drops=*/false)) {
-      return refuse();
-    }
+    held.push_back(normalized(data_table.ref));
   }
   for (const MergeRange& block : sheet.array_blocks()) {
-    if ((block.first_row != block.last_row || block.first_col != block.last_col) &&
-        meets(block, /*straddle_drops=*/false)) {
-      return refuse();
+    if (block.first_row != block.last_row || block.first_col != block.last_col) {
+      held.push_back(block);
+    }
+  }
+  const std::size_t first_merge = held.size();
+  for (const MergeRange& merge : sheet.merges()) {
+    held.push_back(normalized(merge));
+  }
+  for (std::size_t i = 0; i < held.size(); ++i) {
+    // A shift unmerges a merge straddling its band.
+    const std::optional<MergeRange> moved =
+        detail::rect_after_shifts(held[i], table.sheet_index, pending, /*straddle_drops=*/i >= first_merge);
+    if (moved.has_value() && intersects(window, *moved)) {
+      return make_error(FormulonErrorCode::kPreconditionFailed,
+                        "table range cannot change while the cells it moves hold merged cells, a PivotTable, or part "
+                        "of a multi-cell array formula or data table",
+                        "ref=" + table.ref);
     }
   }
   return Expected<void, Error>::Ok();
