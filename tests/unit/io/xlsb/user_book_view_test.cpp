@@ -431,6 +431,20 @@ TEST(XlsbUserBookView, ViewAutoFilterIsNotTheSheetsAndStaysInTheView) {
   EXPECT_EQ(outside.find("<autoFilter"), std::string::npos);
 }
 
+TEST(XlsbUserBookView, ViewKeepsItsFilterOnASheetWithAFilterOfItsOwn) {
+  const std::vector<std::uint8_t> package = CustomViewsFixture("filtercriteria_view.xlsb");
+  auto read = read_xlsb(SpanOf(package));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  ASSERT_NE(read.value().workbook.sheet(0).auto_filter(), nullptr);
+  auto written = write_xlsb_with_result(read.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const SplitBlock expected = SplitAtBlock(Entry(package, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
+  const SplitBlock saved =
+      SplitAtBlock(Entry(written.value().bytes, kSheetBin), kBrtBeginUserShViews, kBrtEndUserShViews);
+  EXPECT_EQ(saved.inside, expected.inside);
+  EXPECT_EQ(RecordsOf(saved.outside, kBeginAFilter), RecordsOf(expected.outside, kBeginAFilter));
+}
+
 TEST(XlsbUserBookView, XlsxViewAutoFilterIsWrittenToTheXlsbViewOnly) {
   const SplitBlock expected = SplitAtBlock(Entry(CustomViewsFixture("autofilter_view.xlsb"), kSheetBin),
                                            kBrtBeginUserShViews, kBrtEndUserShViews);

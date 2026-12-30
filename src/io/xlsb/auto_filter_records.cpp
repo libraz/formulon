@@ -837,8 +837,11 @@ void splice_auto_filter(std::vector<std::uint8_t>& before_merges, const Sheet& s
   std::vector<std::uint8_t> out;
   std::size_t insert_at = 0;
   bool in_filter = false;
+  bool in_views = false;
   for (const FramedRecord& rec : recs) {
-    const bool retained_filter = filter != nullptr && (in_filter || rec.type == kBeginAFilter);
+    // A custom view's filter is the view's own.
+    in_views = (in_views || rec.type == kBrtBeginUserShViews) && rec.type != kBrtEndUserShViews;
+    const bool retained_filter = filter != nullptr && !in_views && (in_filter || rec.type == kBeginAFilter);
     in_filter = retained_filter && rec.type != kBrtEndAFilter;
     if (retained_filter) {
       continue;
