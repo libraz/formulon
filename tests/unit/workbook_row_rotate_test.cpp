@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -578,6 +579,51 @@ TEST(WorkbookRowRotate, ElementsOfDifferentRulesStayApart) {
     }
   }
   EXPECT_EQ(priorities.size(), rules);
+}
+
+// The sheet's rules in evaluation order: each rule's format and cells, by priority.
+std::vector<std::pair<std::uint32_t, CellSet>> RulesByPriority(const Workbook& wb,
+                                                               std::vector<std::int32_t>* priorities) {
+  std::vector<std::pair<std::int32_t, std::pair<std::uint32_t, CellSet>>> rules;
+  for (const cf::ConditionalFormat& format : wb.sheet(0).conditional_formats()) {
+    for (const cf::CFRule& rule : format.rules) {
+      rules.push_back({rule.priority, {rule.dxf_id.value_or(0U), Cells(cf::merge_ranges_of(format.sqref))}});
+    }
+  }
+  std::sort(rules.begin(), rules.end());
+  std::vector<std::pair<std::uint32_t, CellSet>> out;
+  for (auto& [priority, rule] : rules) {
+    priorities->push_back(priority);
+    out.push_back(std::move(rule));
+  }
+  return out;
+}
+
+// Split copies that would number past the int32 maximum renumber the sheet densely in the same order instead.
+TEST(WorkbookRowRotate, SplitPrioritiesPastTheMaximumRenumberDenselyInTheSameOrder) {
+  const auto resized = [](std::int32_t first, std::int32_t step, std::vector<std::int32_t>* priorities) {
+    Workbook wb = Workbook::create();
+    AddRsTable(wb);
+    AddCf(wb, 0, {"B2:B5"}, {ExpressionRule("B4>0", 0U, first)});
+    AddCf(wb, 0, {"B3:B5"}, {ExpressionRule("B5>0", 1U, first + step)});
+    AddCf(wb, 0, {"D1"}, {ExpressionRule("1=1", 2U, first + 2 * step)});
+    Resize(wb, "A1:B5");
+    return RulesByPriority(wb, priorities);
+  };
+  std::vector<std::int32_t> far;
+  const auto far_order = resized(10, 10, &far);
+  std::vector<std::int32_t> near;
+  const auto near_order = resized(std::numeric_limits<std::int32_t>::max() - 20, 10, &near);
+
+  ASSERT_GT(far.size(), 3U);
+  EXPECT_EQ(near_order, far_order);
+  // Away from the limit a rule keeps its number, moved down by the copies added before it.
+  EXPECT_EQ(far.back(), 30 + static_cast<std::int32_t>(far.size()) - 3);
+  std::vector<std::int32_t> dense(near.size());
+  for (std::size_t i = 0; i < dense.size(); ++i) {
+    dense[i] = static_cast<std::int32_t>(i) + 1;
+  }
+  EXPECT_EQ(near, dense);
 }
 
 TEST(WorkbookRowRotate, PrioritiesOnOtherSheetsStay) {

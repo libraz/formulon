@@ -11,6 +11,8 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -478,7 +480,8 @@ bool cf_splits(const cf::ConditionalFormat& format, std::string_view own_sheet,
 
 // Renumbers the priorities of `formats`, element `i` being copy `sources[i].second` of original element
 // `sources[i].first`, which split into `copies[e]` elements: the copies of a rule number on from its own priority,
-// and every rule after it on the sheet moves down by the copies added before it.
+// and every rule after it on the sheet moves down by the copies added before it. When that would pass the int32
+// maximum, the same order is numbered densely from 1 instead.
 void renumber_priorities(std::vector<cf::ConditionalFormat>& formats,
                          const std::vector<std::pair<std::size_t, std::size_t>>& sources,
                          const std::vector<std::size_t>& copies) {
@@ -515,10 +518,25 @@ void renumber_priorities(std::vector<cf::ConditionalFormat>& formats,
   if (added == 0) {
     return;
   }
+  std::vector<std::int64_t> wanted;
   for (std::size_t i = 0; i < formats.size(); ++i) {
     const auto [element, copy] = sources[i];
     for (std::size_t j = 0; j < formats[i].rules.size(); ++j) {
-      formats[i].rules[j].priority = static_cast<std::int32_t>(base[element][j] + static_cast<std::int64_t>(copy));
+      wanted.push_back(base[element][j] + static_cast<std::int64_t>(copy));
+    }
+  }
+  std::vector<std::int64_t> ranks;
+  if (*std::max_element(wanted.begin(), wanted.end()) > std::numeric_limits<std::int32_t>::max()) {
+    ranks = wanted;
+    sort_by_index(ranks, std::less<std::int64_t>());
+    ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
+  }
+  std::size_t next = 0;
+  for (cf::ConditionalFormat& format : formats) {
+    for (cf::CFRule& rule : format.rules) {
+      const std::int64_t priority = wanted[next++];
+      rule.priority = static_cast<std::int32_t>(
+          ranks.empty() ? priority : std::lower_bound(ranks.begin(), ranks.end(), priority) - ranks.begin() + 1);
     }
   }
 }
