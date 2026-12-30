@@ -121,17 +121,24 @@ std::uint32_t ErrorsOrdinal(std::string_view errors) {
   return 0U;
 }
 
-/// True for a `<pageSetup usePrinterDefaults="0"/>` stating nothing else, which Excel saves without a BrtPageSetup.
-bool OnlyDeclinesPrinterDefaults(const pugi::xml_node& node) {
-  const pugi::xml_attribute first = node.first_attribute();
-  return first && !first.next_attribute() && std::string_view(first.name()) == "usePrinterDefaults" &&
-         !read_xsd_bool(first, true);
+/// True for a `<pageSetup usePrinterDefaults="0">` stating at most a paper, orientation, dpi and copies beside it,
+/// which Excel saves without a BrtPageSetup. Another attribute beside it is unmeasured and keeps the record.
+bool DeclinesPrinterDefaults(const pugi::xml_node& node) {
+  static constexpr std::array<std::string_view, 6> kDropped = {"usePrinterDefaults", "paperSize",   "orientation",
+                                                               "horizontalDpi",      "verticalDpi", "copies"};
+  for (const pugi::xml_attribute& attr : node.attributes()) {
+    const std::string_view name = attr.name();
+    if (name.substr(0, 5) != "xmlns" && std::find(kDropped.begin(), kDropped.end(), name) == kDropped.end()) {
+      return false;
+    }
+  }
+  return !read_xsd_bool(node, "usePrinterDefaults", true);
 }
 
 void EmitPageSetup(std::vector<std::uint8_t>& dst, const std::string& xml) {
   pugi::xml_document doc;
   const pugi::xml_node node = ParseRoot(doc, xml, "pageSetup");
-  if (OnlyDeclinesPrinterDefaults(node)) {
+  if (DeclinesPrinterDefaults(node)) {
     return;
   }
   const auto bit = [&node](const char* name, std::uint32_t mask) {

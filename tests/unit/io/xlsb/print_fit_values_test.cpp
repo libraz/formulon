@@ -137,6 +137,38 @@ TEST(XlsbPrintFitValues, ModelBuiltSheetWritesTheValues) {
   }
 }
 
+// Excel stores no page setup for a worksheet that declines the printer defaults.
+TEST(XlsbPrintFitValues, DeclinedPrinterDefaultsStoreNoPageSetup) {
+  const struct {
+    const char* attributes;
+    bool stored;
+  } cases[] = {
+      {"usePrinterDefaults=\"0\"", false},
+      {"paperSize=\"9\" orientation=\"landscape\" usePrinterDefaults=\"0\"", false},
+      {"paperSize=\"9\" orientation=\"landscape\" usePrinterDefaults=\"0\" horizontalDpi=\"300\" verticalDpi=\"300\" "
+       "copies=\"2\"",
+       false},
+      {"paperSize=\"9\" orientation=\"landscape\" usePrinterDefaults=\"1\"", true},
+      {"paperSize=\"9\" orientation=\"landscape\" copies=\"0\"", true},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.attributes);
+    Workbook wb = Workbook::create();
+    wb.sheet(0).mutable_print_settings().page_setup_xml = "<pageSetup " + std::string(c.attributes) + "/>";
+    auto saved = write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    ZipReader zip;
+    ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(saved.value().bytes))));
+    auto part = zip.read_entry("xl/worksheets/sheet1.bin");
+    ASSERT_TRUE(static_cast<bool>(part));
+    bool stored = false;
+    for (const FramedRecord& rec : split_records(part.value())) {
+      stored = stored || rec.type == kBrtPageSetup;
+    }
+    EXPECT_EQ(stored, c.stored);
+  }
+}
+
 TEST(XlsbPrintFitValues, ExcelXlsxReadsIntoTheModelAndSavesExcelsBytes) {
   for (const FitCase& c : kCases) {
     SCOPED_TRACE(c.name);

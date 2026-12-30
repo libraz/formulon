@@ -81,9 +81,9 @@ bool has_deferred_print_settings(const SheetPrintSettings& print);
 /// `print` unless its records hold more and the model is unchanged, the
 /// others keep their retained records, and BrtPrintOptions is
 /// written with its defaults when neither holds one. A `<pageSetup>` stating
-/// only `usePrinterDefaults="0"` and a break list without manual breaks write
-/// nothing. A non-empty buffer that does not split into records is left
-/// untouched.
+/// `usePrinterDefaults="0"` with at most a paper, orientation, dpi and copies
+/// writes nothing, nor does a break list without manual breaks. A non-empty
+/// buffer that does not split into records is left untouched.
 void splice_print_records(std::vector<std::uint8_t>& after_hyperlinks, const SheetPrintSettings& print);
 
 }  // namespace xlsb
