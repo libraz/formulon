@@ -311,7 +311,11 @@ FormatStatus render_date(const Section& section, std::string_view fmt, double se
   const ExcelProfile profile = eval::current_eval_profile();
   const LocaleFacts& facts = locale_facts(profile);
   const FormatTag& tag = section.tag;
-  const DateNames names = date_names(tag, facts, profile);
+  DateNames names = date_names(tag, facts, profile);
+  if (section.stored_separators && origin != CodeOrigin::kBuiltinTime && tag.language == nullptr) {
+    names.am = "AM";
+    names.pm = "PM";
+  }
   // `e`, `g` and `r` write the era under the Japanese calendar or a Japanese
   // language; any other tag language or calendar turns them into the year.
   const bool tag_era = tag.language_set ? tag.language != nullptr && tag.language->japanese_era : facts.japanese_era;

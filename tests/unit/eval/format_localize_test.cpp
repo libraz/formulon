@@ -238,6 +238,38 @@ TEST(FormatLocalizeRender, MexicanSpanishStoredCodeWritesLowerCaseMarkers) {
   EXPECT_EQ(Render(0.25, "h:mm AM/PM", es_mx, FormatDialect::kStored).text, "6:00 am");
 }
 
+// A cell writes the locale's marker names only for the whole codes of ids 18 and 19; TEXT writes them for every code.
+TEST(FormatLocalizeRender, SpanishStoredCodeWritesTheLetterMarkerOutsideTheTimeIdCodes) {
+  struct Row {
+    std::string_view code;
+    std::string_view es_es;
+    std::string_view es_mx;
+  };
+  const Row rows[] = {
+      {"h:mm AM/PM", "6:00 p.\u202Fm.", "6:00 pm"},
+      {"h:mm\\ am/pm", "6:00 p.\u202Fm.", "6:00 pm"},
+      {"h:mm:ss AM/PM", "6:00:00 p.\u202Fm.", "6:00:00 pm"},
+      {"h:mm AM/PM;@", "6:00 PM", "6:00 PM"},
+      {"AM/PM h:mm", "PM 6:00", "PM 6:00"},
+      {"hh:mm AM/PM", "06:00 PM", "06:00 PM"},
+      {"h AM/PM", "6 PM", "6 PM"},
+      {"AM/PM", "PM", "PM"},
+      {"h:ss AM/PM", "6:00 PM", "6:00 PM"},
+      {"h:mm AM/PM ss", "6:00 PM 00", "6:00 PM 00"},
+      {"h:mm \"x\" AM/PM", "6:00 x PM", "6:00 x PM"},
+      {"h:mm:ss.0 AM/PM", "6:00:00,0 PM", "6:00:00.0 PM"},
+      {"[$-409]h:mm AM/PM", "6:00 PM", "6:00 PM"},
+  };
+  const ExcelProfile es_es{ExcelHost::kMac365, ExcelLocale::kEsES};
+  const ExcelProfile es_mx{ExcelHost::kMac365, ExcelLocale::kEsMX};
+  for (const Row& row : rows) {
+    EXPECT_EQ(Render(0.75, row.code, es_es, FormatDialect::kStored).text, row.es_es) << row.code;
+    EXPECT_EQ(Render(0.75, row.code, es_mx, FormatDialect::kStored).text, row.es_mx) << row.code;
+  }
+  EXPECT_EQ(Render(0.75, "AM/PM h:mm", es_es).text, "p.\u202Fm. 6:00");
+  EXPECT_EQ(Render(0.75, "hh:mm AM/PM", es_mx).text, "06:00 pm");
+}
+
 TEST(FormatLocalizeRender, SpanishTextRefusesAnElapsedHourBesideAMarker) {
   for (const ExcelProfile profile :
        {ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsES}, ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsMX}}) {
