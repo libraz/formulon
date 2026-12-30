@@ -505,6 +505,22 @@ TEST(DxfCompactionXlsb, ANegativeCfPriorityRegistersFirst) {
   EXPECT_EQ(SavedTags(Save(wb)), (std::vector<std::string>{Tag(0), Tag(1)}));
 }
 
+// Priorities below 1 rank by value, not by the rules' order in the block.
+TEST(DxfCompactionXlsb, NegativeCfPrioritiesRegisterByValue) {
+  for (const bool lowest_first : {false, true}) {
+    SCOPED_TRACE(lowest_first);
+    Workbook wb = BookWithDxfs(2);
+    AddRule(wb, 0, lowest_first ? -5 : -3, 0U, "$A$1>0");
+    AddRule(wb, 0, lowest_first ? -3 : -5, 1U, "$A$1>1");
+    auto& formats = wb.sheet(0).mutable_conditional_formats();
+    formats[0].rules.push_back(formats[1].rules[0]);
+    formats.pop_back();
+    const std::vector<std::string> want =
+        lowest_first ? std::vector<std::string>{Tag(1), Tag(0)} : std::vector<std::string>{Tag(0), Tag(1)};
+    EXPECT_EQ(SavedTags(Save(wb)), want);
+  }
+}
+
 // Two blocks of one sqref save as one block with its rules by priority
 // (Excel's re-save of tie_same_sqref_two_blocks_rev), so the lower priority
 // registers first though its block comes later in the model.
