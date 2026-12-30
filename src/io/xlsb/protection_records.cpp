@@ -515,6 +515,9 @@ Expected<bool, Error> emit_file_sharing(std::vector<std::uint8_t>& dst, const st
     return make_error(FormulonErrorCode::kInvalidArgument, "File sharing is not a <fileSharing> element",
                       kWriteXlsbContext);
   }
+  if (file_sharing_says_nothing(node)) {
+    return true;
+  }
   const std::uint16_t read_only = read_xsd_bool(node, "readOnlyRecommended", false) ? 1U : 0U;
   std::uint16_t reservation = legacy_password_verifier(attr_str(node, "reservationPassword"));
   const std::string algorithm(attr_str(node, "algorithmName"));

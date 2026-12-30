@@ -124,15 +124,28 @@ std::uint16_t legacy_password_verifier(std::string_view text) {
 std::string saved_legacy_password(std::string_view text) {
   const bool well_formed =
       !text.empty() && text.size() <= 4U && text.find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos;
-  if (well_formed) {
-    return std::string(text);
-  }
   const std::uint16_t verifier = legacy_password_verifier(text);
-  return verifier != 0U ? xlsb::legacy_hex(verifier) : std::string();
+  if (verifier == 0U) {
+    return std::string();
+  }
+  return well_formed ? std::string(text) : xlsb::legacy_hex(verifier);
 }
 
 bool file_sharing_reserved(std::string_view algorithm_name, std::string_view reservation_password) {
   return !algorithm_name.empty() || legacy_password_verifier(reservation_password) != 0U;
+}
+
+bool file_sharing_says_nothing(const pugi::xml_node& node) {
+  for (const pugi::xml_attribute& attr : node.attributes()) {
+    const std::string_view name = attr.name();
+    const bool silent = name == "userName" ||
+                        (name == "readOnlyRecommended" && !read_xsd_bool(node, "readOnlyRecommended", false)) ||
+                        (name == "reservationPassword" && legacy_password_verifier(attr.value()) == 0U);
+    if (!silent) {
+      return false;
+    }
+  }
+  return true;
 }
 
 std::string saved_protection_xml(const std::string& xml) {
@@ -172,6 +185,9 @@ std::string saved_protection_xml(const std::string& xml) {
                                                              root.attribute("reservationPassword").value())) {
       root.remove_attribute("userName");
       changed = true;
+    }
+    if (file_sharing_says_nothing(root)) {
+      return std::string();
     }
   } else {
     for (pugi::xml_node range : root.children("protectedRange")) {

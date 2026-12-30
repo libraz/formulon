@@ -1527,7 +1527,8 @@ TEST(XlsbFeatureRecords, UnlockedSheetProtectionSurvivesAnXlsbRoundTrip) {
 }
 
 // Mac Excel 16.118 saves a legacy password as the value of its leading hex digits, none when there are none or the
-// text is over four characters, the protection kept: ZZZZ, 12345 and 01234 save with no password, 12G4 as 0012.
+// text is over four characters, the protection kept: ZZZZ, 12345, 01234 and 0000 save with no password, 12G4 as
+// 0012.
 TEST(XlsbFeatureRecords, LegacyPasswordSavesAsItsLeadingHexValue) {
   EXPECT_EQ(io::legacy_password_verifier("ZZZZ"), 0U);
   EXPECT_EQ(io::legacy_password_verifier("12G4"), 0x12U);
@@ -1539,11 +1540,12 @@ TEST(XlsbFeatureRecords, LegacyPasswordSavesAsItsLeadingHexValue) {
   EXPECT_EQ(io::saved_legacy_password("ZZZZ"), "");
   EXPECT_EQ(io::saved_legacy_password("12345"), "");
   EXPECT_EQ(io::saved_legacy_password("01234"), "");
+  EXPECT_EQ(io::saved_legacy_password("0000"), "");
   struct Row {
     const char* typed;
     const char* saved;
   };
-  for (const Row& row : {Row{"ZZZZ", ""}, Row{"12G4", "0012"}, Row{"12345", ""}, Row{"01234", ""}}) {
+  for (const Row& row : {Row{"ZZZZ", ""}, Row{"12G4", "0012"}, Row{"12345", ""}, Row{"01234", ""}, Row{"0000", ""}}) {
     SCOPED_TRACE(row.typed);
     Workbook wb = Workbook::create();
     SheetProtection& p = wb.sheet(0).mutable_protection();
@@ -1588,7 +1590,7 @@ TEST(XlsbFeatureRecords, LegacyPasswordSavesAsItsLeadingHexValue) {
 }
 
 // Mac Excel saves a file-sharing user name only beside a reservation password, in both formats; the reservation
-// password saves by the legacy password rule.
+// password saves by the legacy password rule. An element left with nothing to say is not saved.
 TEST(XlsbFeatureRecords, FileSharingUserNameIsSavedOnlyWithAReservation) {
   struct Row {
     const char* set;
@@ -1602,6 +1604,7 @@ TEST(XlsbFeatureRecords, FileSharingUserNameIsSavedOnlyWithAReservation) {
        "<fileSharing readOnlyRecommended=\"1\" userName=\"user\" reservationPassword=\"0012\"/>"},
       {"<fileSharing readOnlyRecommended=\"1\" userName=\"user\" reservationPassword=\"ZZZZ\"/>",
        "<fileSharing readOnlyRecommended=\"1\"/>"},
+      {"<fileSharing userName=\"user\" reservationPassword=\"0000\"/>", ""},
   };
   for (const Row& row : rows) {
     SCOPED_TRACE(row.set);

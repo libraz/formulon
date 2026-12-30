@@ -679,7 +679,9 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
   }
   flush_raw_before("fileSharing");
   if (!wb.file_sharing_xml().empty()) {
-    emit_line(saved_protection_xml(wb.file_sharing_xml()));
+    if (const std::string sharing = saved_protection_xml(wb.file_sharing_xml()); !sharing.empty()) {
+      emit_line(sharing);
+    }
   }
   flush_raw_before("workbookPr");
   const std::string workbook_pr_xml = SynchronizedWorkbookPr(wb);

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "protection.h"
+#include "pugixml.hpp"
 #include "sheet_passthrough.h"
 #include "sheet_view.h"
 
@@ -55,16 +56,23 @@ void append_password_hash_attrs(std::string& out, const std::string& algorithm_n
 std::uint16_t legacy_password_verifier(std::string_view text);
 
 /// The legacy password text a save writes: `text` when it is one to four hex
-/// digits, else its verifier as four upper-case hex digits, empty when that is 0.
+/// digits, else its verifier as four upper-case hex digits; empty when the
+/// verifier is 0, which is no password.
 std::string saved_legacy_password(std::string_view text);
 
 /// Whether a `<fileSharing>` element reserves the file: a modern hash, or a
 /// legacy password whose verifier is not 0. Excel saves the user name only then.
 bool file_sharing_reserved(std::string_view algorithm_name, std::string_view reservation_password);
 
+/// Whether a `<fileSharing>` element neither reserves the file nor recommends
+/// read-only, so that a save leaves it out: at most a user name, a false
+/// `readOnlyRecommended` and a legacy password whose verifier is 0.
+bool file_sharing_says_nothing(const pugi::xml_node& node);
+
 /// `xml`, a `<workbookProtection>`, `<fileSharing>` or `<protectedRanges>`
 /// element, with each legacy password as a save writes it and a file-sharing
-/// user name left out when nothing is reserved; any other element is returned as is.
+/// user name left out when nothing is reserved, empty for a `<fileSharing>`
+/// that says nothing; any other element is returned as is.
 std::string saved_protection_xml(const std::string& xml);
 
 /// Decodes a `<workbookProtection>` element; empty or unparseable XML yields
