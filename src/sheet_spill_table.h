@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -148,9 +149,17 @@ struct SpillTable {
   // `[row_begin, row_end) x [col_begin, col_end)`, in no particular order.
   template <typename Fn>
   void for_each_region_in(std::uint64_t row_begin, std::uint64_t row_end, std::uint64_t col_begin,
-                          std::uint64_t col_end, Fn&& fn) const;
+                          std::uint64_t col_end, Fn&& fn) const {
+    visit_regions_in(
+        row_begin, row_end, col_begin, col_end,
+        [](void* ctx, const SpillRegion& region) { (*static_cast<std::remove_reference_t<Fn>*>(ctx))(region); }, &fn);
+  }
 
  private:
+  // The walk behind `for_each_region_in`, compiled once for every caller.
+  void visit_regions_in(std::uint64_t row_begin, std::uint64_t row_end, std::uint64_t col_begin, std::uint64_t col_end,
+                        void (*fn)(void* ctx, const SpillRegion& region), void* ctx) const;
+
   static std::uint32_t first_band_of(const SpillRegion& region) noexcept { return region.anchor_row / kBandRows; }
   static std::uint32_t last_band_of(const SpillRegion& region) noexcept {
     return static_cast<std::uint32_t>((static_cast<std::uint64_t>(region.anchor_row) + region.rows - 1U) / kBandRows);
@@ -178,46 +187,6 @@ bool RectIntersectsSpan(const Rect& rect, std::uint64_t row_begin, std::uint64_t
   return RectsIntersect(row_begin, row_end, col_begin, col_end, rect.anchor_row,
                         static_cast<std::uint64_t>(rect.anchor_row) + rect.rows, rect.anchor_col,
                         static_cast<std::uint64_t>(rect.anchor_col) + rect.cols);
-}
-
-template <typename Fn>
-void SpillTable::for_each_region_in(std::uint64_t row_begin, std::uint64_t row_end, std::uint64_t col_begin,
-                                    std::uint64_t col_end, Fn&& fn) const {
-  if (row_end <= row_begin || col_end <= col_begin) {
-    return;
-  }
-  const auto visit = [&](const SpillRegion& region) {
-    if (RectIntersectsSpan(region, row_begin, row_end, col_begin, col_end)) {
-      fn(region);
-    }
-  };
-  for (const SpillRegion* region : tall_regions) {
-    visit(*region);
-  }
-  const auto first_band = static_cast<std::uint32_t>(row_begin / kBandRows);
-  const auto last_band = static_cast<std::uint32_t>((row_end - 1U) / kBandRows);
-  // A region listed in several bands is taken only at its first band inside the query.
-  const auto visit_band = [&](std::uint32_t band, const std::vector<const SpillRegion*>& regions) {
-    for (const SpillRegion* region : regions) {
-      if (std::max(first_band_of(*region), first_band) == band) {
-        visit(*region);
-      }
-    }
-  };
-  if (static_cast<std::uint64_t>(last_band) - first_band + 1U <= regions_by_band.size()) {
-    for (std::uint32_t band = first_band; band <= last_band; ++band) {
-      if (const auto bucket = regions_by_band.find(band); bucket != regions_by_band.end()) {
-        visit_band(band, bucket->second);
-      }
-    }
-    return;
-  }
-  // A query spanning more bands than are populated walks the populated ones instead.
-  for (const auto& [band, regions] : regions_by_band) {
-    if (band >= first_band && band <= last_band) {
-      visit_band(band, regions);
-    }
-  }
 }
 
 /// `RectsIntersect` for a merged range, whose ends are inclusive.
