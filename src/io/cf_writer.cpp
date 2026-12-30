@@ -204,15 +204,17 @@ bool NeedsX14DataBarPayload(const cf::DataBarSpec& d) {
          cf::data_bar_bounds_need_x14(d);
 }
 
+/// True when the rule holds settings only the x14 extension can carry.
+bool HasX14Payload(const cf::CFRule& r) {
+  return (r.data_bar.has_value() && NeedsX14DataBarPayload(r.data_bar.value())) ||
+         (r.icon_set.has_value() && !r.icon_set->custom_icons.empty());
+}
+
 /// True when the rule both needs an x14 counterpart and has an id to
 /// link it by. An id is required: the link and the payload find each
 /// other by that GUID and nothing else.
 bool RuleNeedsX14Payload(const cf::CFRule& r) {
-  if (r.id.empty()) {
-    return false;
-  }
-  return (r.data_bar.has_value() && NeedsX14DataBarPayload(r.data_bar.value())) ||
-         (r.icon_set.has_value() && !r.icon_set->custom_icons.empty());
+  return !r.id.empty() && HasX14Payload(r);
 }
 
 /// True when the rule's captured `<extLst>` already carries an x14 link,
@@ -681,8 +683,8 @@ bool data_bar_needs_x14(const cf::DataBarSpec& bar) {
   return NeedsX14DataBarPayload(bar);
 }
 
-void assign_x14_data_bar_ids(std::vector<cf::ConditionalFormat>& formats, std::size_t sheet_index,
-                             const std::unordered_set<std::string>& reserved) {
+void assign_x14_link_ids(std::vector<cf::ConditionalFormat>& formats, std::size_t sheet_index,
+                         const std::unordered_set<std::string>& reserved) {
   std::unordered_set<std::string> used = reserved;
   for (const cf::ConditionalFormat& block : formats) {
     for (const cf::CFRule& rule : block.rules) {
@@ -693,7 +695,7 @@ void assign_x14_data_bar_ids(std::vector<cf::ConditionalFormat>& formats, std::s
   }
   for (cf::ConditionalFormat& block : formats) {
     for (cf::CFRule& rule : block.rules) {
-      if (rule.id.empty() && rule.data_bar.has_value() && NeedsX14DataBarPayload(*rule.data_bar)) {
+      if (rule.id.empty() && HasX14Payload(rule)) {
         const std::uint32_t ordinal = rule.priority > 0 ? static_cast<std::uint32_t>(rule.priority) : 0U;
         rule.id = cf::x14_rule_id(sheet_index, ordinal, used);
         used.insert(rule.id);

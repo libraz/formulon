@@ -899,7 +899,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     collect_x14_rule_ids(*slot, retained14_ids);
   }
-  assign_x14_data_bar_ids(cf_formats, own_index, retained14_ids);
+  assign_x14_link_ids(cf_formats, own_index, retained14_ids);
   std::unordered_set<std::string> x14_linked;
   for (std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {

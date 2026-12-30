@@ -139,12 +139,12 @@ std::string build_x14_cf_overlay_entries(const std::vector<cf::ConditionalFormat
 /// counterpart, as Excel saves it.
 bool data_bar_needs_x14(const cf::DataBarSpec& bar);
 
-/// Gives each data-bar rule of `formats` that needs an x14 counterpart
-/// (`data_bar_needs_x14`) and has no id one, `cf::x14_rule_id(sheet_index, priority, ...)`, distinct
+/// Gives each rule of `formats` that needs an x14 counterpart (a data bar by `data_bar_needs_x14`, an icon set
+/// with custom icons) and has no id one, `cf::x14_rule_id(sheet_index, priority, ...)`, distinct
 /// from every id in `formats` and `reserved`, so a save can link it as
 /// Excel does. Run on a save's copy of the rules.
-void assign_x14_data_bar_ids(std::vector<cf::ConditionalFormat>& formats, std::size_t sheet_index,
-                             const std::unordered_set<std::string>& reserved);
+void assign_x14_link_ids(std::vector<cf::ConditionalFormat>& formats, std::size_t sheet_index,
+                         const std::unordered_set<std::string>& reserved);
 
 /// `bar`'s `<x14:dataBar>` element, as `build_x14_cf_overlay_entries`
 /// writes it, with its external books spelled by name: only its attributes

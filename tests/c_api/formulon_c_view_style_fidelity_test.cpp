@@ -665,6 +665,32 @@ TEST(FormulonCApiCustomIcons, RoundTripThroughSaveAndLoad) {
   EXPECT_EQ(back.icon_set_icons[2].icon_index, 4);
 }
 
+// A plain icon set read from a file holds no link id; icons given to it later are saved all the same.
+TEST(FormulonCApiCustomIcons, IconsSetOnALoadedPlainIconSetAreSaved) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  fm_cell_rect_t sqref{0, 0, 9, 0};
+  fm_cfvo_t thresholds[2]{};
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, record_arg(IconRule(&sqref, thresholds, nullptr, 0)), ignored_id()), 0);
+  WorkbookGuard loaded;
+  std::string xml;
+  RoundTrip(wb, &loaded, &xml);
+  ASSERT_FALSE(Has(xml, "<x14:id>")) << xml;
+  const fm_cf_icon_t icons[3] = {
+      {FM_ICON_SET_NAME_THREE_TRIANGLES, 0}, {FM_ICON_SET_NAME_NO_ICONS, 0}, {FM_ICON_SET_NAME_FIVE_BOXES, 4}};
+  fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  patch.icon_set.icons_op = FM_PATCH_OP_SET;
+  patch.icon_set.icons = icons;
+  patch.icon_set.icons_count = 3;
+  ASSERT_EQ(fm_sheet_update_cf_rule_at(loaded.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+  WorkbookGuard reloaded;
+  RoundTrip(loaded, &reloaded, &xml);
+  fm_cf_rule_t back = FM_STRUCT_INIT(fm_cf_rule_t);
+  ASSERT_EQ(fm_sheet_get_cf_rule_at(reloaded.handle, 0, 0, &back), 0);
+  ASSERT_EQ(back.icon_set_icon_count, 3U);
+  EXPECT_EQ(back.icon_set_icons[2].icon_set, FM_ICON_SET_NAME_FIVE_BOXES);
+}
+
 TEST(FormulonCApiCustomIcons, RulesWithoutIconsReportNone) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
