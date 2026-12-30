@@ -372,6 +372,19 @@ void InsertX14Blocks(std::vector<std::uint8_t>& records, const std::vector<std::
   records.insert(records.begin() + static_cast<std::ptrdiff_t>(at), block.begin(), block.end());
 }
 
+bool SameSqref(const std::vector<cf::CFCellRange>& a, const std::vector<MergeRange>& b) {
+  if (a.size() != b.size()) {
+    return false;
+  }
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    if (a[i].first.row != b[i].first_row || a[i].first.col != b[i].first_col || a[i].last.row != b[i].last_row ||
+        a[i].last.col != b[i].last_col) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// BrtBeginConditionalFormatting14 for `ranges` holding `rules` rules.
 void EmitBlockHead(std::vector<std::uint8_t>& dst, const std::vector<MergeRange>& ranges, std::uint32_t rules,
                    bool pivot) {
@@ -387,16 +400,24 @@ void EmitBlockHead(std::vector<std::uint8_t>& dst, const std::vector<MergeRange>
 void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vector<cf::ConditionalFormat>& formats,
                              std::unordered_set<std::string>& linked, std::string_view own_sheet,
                              const std::vector<std::string>* sheet_list) {
-  std::unordered_map<std::string, const cf::DataBarSpec*> model;
+  std::unordered_map<std::string, std::pair<const cf::ConditionalFormat*, const cf::DataBarSpec*>> model;
+  // The payloads of bars whose ranges changed: one block over the new ranges per legacy block, as Excel writes them.
+  struct MovedBlock {
+    const cf::ConditionalFormat* format;
+    bool pivot;
+    std::uint32_t rules;
+    std::vector<std::uint8_t> bytes;
+  };
+  std::vector<MovedBlock> moved;
   for (const cf::ConditionalFormat& format : formats) {
     for (const cf::CFRule& rule : format.rules) {
       if (!rule.id.empty() && rule.data_bar && !is_x14_only_rule(rule, own_sheet, sheet_list)) {
-        model.emplace(rule.id, &*rule.data_bar);
+        model.emplace(rule.id, std::make_pair(&format, &*rule.data_bar));
       }
     }
   }
   auto visit = [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
-                   const std::vector<MergeRange>&, std::size_t) {
+                   const std::vector<MergeRange>& ranges, std::size_t block) {
     RuleOutcome outcome;
     if (!IsMeasuredDataBarRule14(recs[first])) {
       return outcome;
@@ -407,12 +428,35 @@ void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vect
       outcome.kind = RuleOutcome::Kind::kDrop;
       return outcome;
     }
-    outcome.kind = RuleOutcome::Kind::kReplace;
-    outcome.bytes = RewriteRule14(records, recs, first, last, *it->second);
+    const cf::ConditionalFormat* const format = it->second.first;
+    outcome.bytes = RewriteRule14(records, recs, first, last, *it->second.second);
     linked.insert(id);
+    if (ranges.empty() || SameSqref(format->sqref, ranges)) {
+      outcome.kind = RuleOutcome::Kind::kReplace;
+      return outcome;
+    }
+    outcome.kind = RuleOutcome::Kind::kDrop;
+    const bool pivot = BlockHeadPivot(recs[block]);
+    auto target = std::find_if(moved.begin(), moved.end(), [&](const MovedBlock& candidate) {
+      return candidate.format == format && candidate.pivot == pivot;
+    });
+    if (target == moved.end()) {
+      target = moved.insert(moved.end(), MovedBlock{format, pivot, 0U, {}});
+    }
+    ++target->rules;
+    target->bytes.insert(target->bytes.end(), outcome.bytes.begin(), outcome.bytes.end());
     return outcome;
   };
   RewriteX14Rules(records, &CallX14RuleVisit<decltype(visit)>, &visit);
+  std::vector<std::uint8_t> groups;
+  for (const MovedBlock& block : moved) {
+    EmitBlockHead(groups, cf::merge_ranges_of(block.format->sqref), block.rules, block.pivot);
+    groups.insert(groups.end(), block.bytes.begin(), block.bytes.end());
+    emit_empty_record(groups, kEndCondFmt14);
+  }
+  if (!groups.empty()) {
+    InsertX14Blocks(records, groups);
+  }
 }
 
 Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
@@ -467,19 +511,6 @@ Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
 }
 
 namespace {
-
-bool SameSqref(const std::vector<cf::CFCellRange>& a, const std::vector<MergeRange>& b) {
-  if (a.size() != b.size()) {
-    return false;
-  }
-  for (std::size_t i = 0; i < a.size(); ++i) {
-    if (a[i].first.row != b[i].first_row || a[i].first.col != b[i].first_col || a[i].last.row != b[i].last_row ||
-        a[i].last.col != b[i].last_col) {
-      return false;
-    }
-  }
-  return true;
-}
 
 bool IsVisualRule(cf::RuleType type) {
   return type == cf::RuleType::ColorScale || type == cf::RuleType::DataBar || type == cf::RuleType::IconSet;

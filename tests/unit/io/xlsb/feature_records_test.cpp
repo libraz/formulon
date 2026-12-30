@@ -1768,6 +1768,50 @@ std::vector<std::string> RecordPayloads(const std::vector<std::uint8_t>& xlsb, c
   return out;
 }
 
+// The x14 halves of the data bars of one block stay in one block when the block moves.
+TEST(XlsbFeatureRecords, MovedDataBarsOfOneBlockShareAnX14Block) {
+  constexpr const char* kPart = "xl/worksheets/sheet1.bin";
+  Workbook wb = ReadXlsbBytes(ReadFileBytes(FixturePath("x14bars", "xlsb")));
+  std::vector<cf::ConditionalFormat>& formats = wb.sheet(0).mutable_conditional_formats();
+  ASSERT_EQ(formats.size(), 5U);
+  formats[0].rules.push_back(formats[1].rules.at(0));
+  formats.erase(formats.begin() + 1);
+  auto joined = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(joined)) << joined.error().message;
+  Workbook back = ReadXlsbBytes(joined.value());
+  std::vector<cf::ConditionalFormat>& loaded = back.sheet(0).mutable_conditional_formats();
+  std::rotate(loaded.begin(), loaded.begin() + 1, loaded.end());
+  loaded.back().sqref = {{{20, 7}, {24, 7}}};
+  auto moved = io::xlsb::write_xlsb(back);
+  ASSERT_TRUE(static_cast<bool>(moved)) << moved.error().message;
+  EXPECT_EQ(CountRecords(moved.value(), kPart, 1048), 5U);
+  EXPECT_EQ(CountRecords(moved.value(), kPart, 1046), 4U);
+  EXPECT_EQ(DescribeFeatures(ReadXlsbBytes(moved.value())), DescribeFeatures(back));
+}
+
+// The x14 half of a data bar covers the cells its legacy half does.
+TEST(XlsbFeatureRecords, AMovedDataBarTakesItsX14HalfAlong) {
+  constexpr const char* kPart = "xl/worksheets/sheet1.bin";
+  Workbook wb = ReadXlsbBytes(ReadFileBytes(FixturePath("x14bars", "xlsb")));
+  std::vector<cf::ConditionalFormat>& formats = wb.sheet(0).mutable_conditional_formats();
+  ASSERT_EQ(formats.size(), 5U);
+  // Blocks are written by their first cell, so the moved one comes last.
+  std::rotate(formats.begin() + 1, formats.begin() + 2, formats.end());
+  formats.back().sqref = {{{20, 7}, {24, 7}}};
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  EXPECT_EQ(CountRecords(written.value(), kPart, 1048), 5U);
+  EXPECT_EQ(CountRecords(written.value(), kPart, 1046), 5U);
+  const Workbook back = ReadXlsbBytes(written.value());
+  EXPECT_EQ(DescribeFeatures(back), DescribeFeatures(wb));
+  // The head of an x14 block holds each range as its first and last row, then its first and last column.
+  std::size_t over_new_ranges = 0;
+  for (const std::string& head : RecordPayloads(written.value(), kPart, 1046)) {
+    over_new_ranges += head.find("14 00 00 00 18 00 00 00 07 00 00 00 07 00 00 00 ") != std::string::npos ? 1U : 0U;
+  }
+  EXPECT_EQ(over_new_ranges, 1U);
+}
+
 /// The validation records of `part` that the model owns, one list per kind.
 std::vector<std::vector<std::string>> ValidationRecords(const std::vector<std::uint8_t>& xlsb,
                                                         const std::string& part) {
