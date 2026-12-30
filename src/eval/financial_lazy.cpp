@@ -249,27 +249,40 @@ bool read_rate_value(const parser::AstNode& arg, const Value& v, bool analysis_t
 
 // Evaluates `rate_args` scalar rate arguments of `call` starting at `first` and
 // runs `cell` on their numbers, element by element when one is an array. An
-// omitted slot reads `defaults[i]`.
-template <std::uint32_t kCount, typename Cell>
-Value lift_rates(const parser::AstNode& call, std::uint32_t first, const double (&defaults)[kCount],
-                 bool analysis_toolpak, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                 const Cell& cell) {
-  std::vector<Value> args(kCount, Value::blank());
-  for (std::uint32_t i = 0; i < kCount; ++i) {
+// omitted slot reads `defaults[i]`. At most `kMaxRates` rates.
+// @limit: internal
+constexpr std::uint32_t kMaxRates = 2;
+Value lift_rate_cells(const parser::AstNode& call, std::uint32_t first, const double* defaults, std::uint32_t count,
+                      bool analysis_toolpak, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                      Value (*cell)(const double* rates, const void* cell_ctx), const void* cell_ctx) {
+  std::vector<Value> args(count, Value::blank());
+  for (std::uint32_t i = 0; i < count; ++i) {
     args[i] = call_arg_supplied(call, first + i) ? eval_node(call.as_call_arg(first + i), arena, registry, ctx)
                                                  : Value::number(defaults[i]);
   }
-  return lift_over_array_args(args.data(), kCount, arena, [&](const Value* vals, std::uint32_t) {
-    double rates[kCount];
-    for (std::uint32_t i = 0; i < kCount; ++i) {
+  return lift_over_array_args(args.data(), count, arena, [&](const Value* vals, std::uint32_t) {
+    double rates[kMaxRates];
+    for (std::uint32_t i = 0; i < count; ++i) {
       Value err = Value::blank();
       const parser::AstNode& arg = call.as_call_arity() > first + i ? call.as_call_arg(first + i) : call;
       if (!read_rate_value(arg, vals[i], analysis_toolpak, &rates[i], &err)) {
         return err;
       }
     }
-    return cell(rates);
+    return cell(rates, cell_ctx);
   });
+}
+
+// `lift_rate_cells` for a const callable `cell(const double* rates)`.
+template <std::uint32_t kCount, typename Cell>
+Value lift_rates(const parser::AstNode& call, std::uint32_t first, const double (&defaults)[kCount],
+                 bool analysis_toolpak, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
+                 const Cell& cell) {
+  static_assert(kCount <= kMaxRates);
+  return lift_rate_cells(
+      call, first, defaults, kCount, analysis_toolpak, arena, registry, ctx,
+      [](const double* rates, const void* cell_ctx) -> Value { return (*static_cast<const Cell*>(cell_ctx))(rates); },
+      &cell);
 }
 
 }  // namespace
