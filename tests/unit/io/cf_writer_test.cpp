@@ -815,6 +815,29 @@ TEST(CFWriter, AutomaticAxisDataBarNeedsTheExtension) {
             std::string::npos);
 }
 
+// As Excel spells the element: a negative fill of the positive colour is the flag alone, another one the colour alone,
+// and the colour of an axis is always stated.
+TEST(CFWriter, DataBarExtensionStatesNegativeFillAndAxisAsExcelDoes) {
+  cf::ConditionalFormat cf = LegacyShapedDataBar();
+  cf::DataBarSpec& bar = *cf.rules[0].data_bar;
+  bar.axis_position = cf::DataBarAxisPosition::Automatic;
+  std::string entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host);
+  EXPECT_NE(entries.find("<x14:dataBar negativeBarColorSameAsPositive=\"1\">"), std::string::npos) << entries;
+  EXPECT_EQ(entries.find("negativeFillColor"), std::string::npos) << entries;
+  EXPECT_NE(entries.find("<x14:axisColor rgb=\"FF000000\"/>"), std::string::npos) << entries;
+
+  bar.negative_fill = cf::Color{0xFF, 0x00, 0x00, 255};
+  entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host);
+  EXPECT_NE(entries.find("<x14:dataBar>"), std::string::npos) << entries;
+  EXPECT_NE(entries.find("<x14:negativeFillColor rgb=\"FFFF0000\"/><x14:axisColor rgb=\"FF000000\"/>"),
+            std::string::npos)
+      << entries;
+
+  bar.axis_position = cf::DataBarAxisPosition::None;
+  entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host);
+  EXPECT_EQ(entries.find("axisColor"), std::string::npos) << entries;
+}
+
 // The legacy element has no automatic bound, so it carries min / max and the x14 counterpart the bound itself.
 TEST(CFWriter, AutomaticBoundsAreWrittenAsLegacyMinMaxWithTheirExtension) {
   cf::ConditionalFormat format = LegacyShapedDataBar();
