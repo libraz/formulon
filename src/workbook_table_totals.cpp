@@ -414,8 +414,9 @@ Expected<void, Error> Workbook::write_table_totals_cell_locked(std::size_t index
     put_cell_formula_locked(table.sheet_index, row, cell_col, detail::totals_subtotal_formula(table, column, code),
                             FormulaSource::kEntered, 0U, 0U);
   } else if (col.totals_function == "custom" && !col.totals_row_formula.empty()) {
+    const std::uint32_t block = col.totals_row_formula_array ? 1U : 0U;
     put_cell_formula_locked(table.sheet_index, row, cell_col, "=" + col.totals_row_formula, FormulaSource::kRendered,
-                            0U, 0U);
+                            block, block);
   } else if (!col.totals_label.empty()) {
     put_cell_text_locked(table.sheet_index, row, cell_col, col.totals_label);
   } else {

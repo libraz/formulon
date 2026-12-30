@@ -565,6 +565,40 @@ TEST(FormulonCApiTable, CustomTotalsFormulaRoundTrips) {
   EXPECT_EQ(v.u.number, 60.0);
 }
 
+// An array totals formula stays one when the totals row is hidden and shown; a formula given to the column is plain.
+TEST(FormulonCApiTable, AnArrayTotalsFormulaKeepsItsFormUntilReplaced) {
+  WorkbookGuard wb;
+  CreateSalesTable(wb, "TableStyleMedium2", 1, {0, 0, 3, 1});
+  const fm_cell_rect_t cell{3, 1, 3, 1};
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &cell, "=SUM(B2:B3*B2:B3)"), 0) << fm_get_last_error_message();
+  const auto is_array = [&wb] {
+    std::int32_t present = 0;
+    fm_array_formula_info_t info = FM_STRUCT_INIT(fm_array_formula_info_t);
+    EXPECT_EQ(fm_sheet_get_array_formula(wb.handle, 0, 3, 1, &present, &info), 0);
+    return present != 0;
+  };
+  ASSERT_TRUE(is_array());
+  fm_table_patch_t toggle = TablePatch();
+  toggle.totals_row_op = FM_PATCH_OP_SET;
+  toggle.totals_row = 0;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &toggle), 0) << fm_get_last_error_message();
+  toggle.totals_row = 1;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &toggle), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(is_array());
+  EXPECT_NE(ExtractZipEntry(Save(wb.handle), "xl/tables/table1.xml").find("<totalsRowFormula array=\"1\">"),
+            std::string::npos);
+
+  ASSERT_EQ(SetTableColumnTotals(wb.handle, 0, 0, 1, FM_TABLE_TOTALS_ROW_FUNCTION_CUSTOM, nullptr, "=SUM(B2:B3*B2:B3)"),
+            0)
+      << fm_get_last_error_message();
+  EXPECT_TRUE(is_array());
+
+  ASSERT_EQ(SetTableColumnTotals(wb.handle, 0, 0, 1, FM_TABLE_TOTALS_ROW_FUNCTION_CUSTOM, nullptr, "=SUM(B2:B3)*2"), 0)
+      << fm_get_last_error_message();
+  EXPECT_FALSE(is_array());
+  EXPECT_EQ(ExtractZipEntry(Save(wb.handle), "xl/tables/table1.xml").find("array=\"1\""), std::string::npos);
+}
+
 TEST(FormulonCApiTable, TurningTheTotalsRowOnRestoresItsCells) {
   // A file whose totals row was shown, then hidden, keeps the column
   // settings; showing it again, with the range it then has, writes the

@@ -249,11 +249,15 @@ fm_status_t apply_column_plans(fm_workbook_t* wb, std::size_t index, const std::
       book.bind_external_books(std::string_view(stored_formula));
       stored_formula = std::string(formulon::strip_formula_prefix(stored_formula));
     }
+    // A new formula is a plain one; the column's own formula, kept or given again, stays an array formula.
+    const bool array = col.totals_row_formula_array && totals_function == "custom" &&
+                       (plan.formula_op == FM_PATCH_OP_KEEP || stored_formula == col.totals_row_formula);
     if (col.totals_function != totals_function || col.totals_label != totals_label ||
-        col.totals_row_formula != stored_formula) {
+        col.totals_row_formula != stored_formula || col.totals_row_formula_array != array) {
       col.totals_function = totals_function;
       col.totals_label = totals_label;
       col.totals_row_formula = std::move(stored_formula);
+      col.totals_row_formula_array = array;
       if (table.totals_row) {
         if (auto rc = finish_status(book.write_table_totals_cell(index, plan.column)); rc != 0) {
           return rc;
