@@ -39,6 +39,7 @@
 #include "num_fmt_locale.h"
 #include "pivot/aggregator.h"
 #include "pivot/calculated.h"
+#include "pivot/calculated_internal.h"
 #include "pivot/field_grouping.h"
 #include "pivot/field_lookup.h"
 #include "pivot/field_patch.h"
@@ -444,7 +445,8 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
         const bool calculated =
             k < cache_field.shared_item_is_calculated.size() && cache_field.shared_item_is_calculated[k];
         const ItemIdentity key = shared_item_identity(cache, fi, k);
-        if ((!calculated && !field.show_all) || hidden.count(key) != 0 ||
+        // A calculated item left without a formula stays in the cache and out of the report, as in Excel.
+        if ((calculated ? !detail::item_has_formula(cache, fi, k) : !field.show_all) || hidden.count(key) != 0 ||
             (!calculated && !passes_own_filters(fi, k, probe))) {
           continue;
         }
@@ -469,7 +471,8 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
         const bool calculated =
             k < cache_field.shared_item_is_calculated.size() && cache_field.shared_item_is_calculated[k];
         const ItemIdentity key = shared_item_identity(cache, fi, k);
-        if ((missing && !table.fields()[fi].show_all) || hidden.count(key) != 0) {
+        if ((missing && !table.fields()[fi].show_all) || hidden.count(key) != 0 ||
+            (calculated && !detail::item_has_formula(cache, fi, k))) {
           continue;
         }
         listed.push_back(RecordlessItem{key, calculated});

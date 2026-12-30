@@ -713,6 +713,20 @@ TEST_F(PivotCalculated, RemovingOneFormulaOfAnItemKeepsTheItemForTheOther) {
   }
 }
 
+// Measured: an item whose last formula a refresh dropped stays in the cache and its rows leave the report.
+TEST_F(PivotCalculated, AnItemWithoutAFormulaIsNotInTheReport) {
+  PivotTable table = BuildTable();
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "X", "North+South", host_)));
+  cache_.mutable_calculated_items().clear();
+  for (const bool show_all : {false, true}) {
+    SCOPED_TRACE(show_all);
+    table.mutable_fields()[kRegion].show_all = show_all;
+    const PivotResult result = Evaluate(table, cache_);
+    EXPECT_EQ(RowLabels(result), (std::vector<std::string>{"East", "North", "South"}));
+    ExpectNumbers(Column(result, 0), {70, 210, 350, 630});
+  }
+}
+
 TEST_F(PivotCalculated, ItemsNamingEachOtherFromAFileAreRefErrorsAndEvaluationEnds) {
   PivotTable table = BuildTable();
   for (const char* name : {"A", "B", "C"}) {

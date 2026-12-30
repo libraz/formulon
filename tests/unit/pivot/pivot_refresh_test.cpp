@@ -1066,6 +1066,36 @@ TEST(PivotRefresh, RemapDropsAPartFormulaWithTheItemOrFieldItIsFor) {
   EXPECT_EQ(purged.cache.calculated_items()[0].formula, "Region[North]");
 }
 
+// Measured: an item whose only formula is for a purged item or a renamed field loses it and stays in the cache.
+TEST(PivotRefresh, RemapDropsTheOnlyFormulaOfAnItemWithThePartItIsFor) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotCache old = RegionCache({Value::text("North"), Value::text("RX")});
+  old.mutable_fields()[0].shared_item_is_calculated = {false, true};
+  old.mutable_fields().push_back(PivotCacheField{"Product", {Value::text("A"), Value::text("B")}});
+  pivot::PivotCalculatedItem entry;
+  entry.has_area = true;
+  entry.cache_field_index = 0U;
+  entry.formula = "Region[North]";
+  pivot::PivotAreaReference reference;
+  reference.field = 0U;
+  reference.items = {1U};
+  entry.area.references.push_back(reference);
+  reference.field = 1U;
+  entry.area.references.push_back(reference);
+  old.mutable_calculated_items().push_back(entry);
+  old.set_missing_items_limit(0U);
+
+  const std::vector<std::vector<Value>> rows = {{Value::text("North"), Value::text("A")},
+                                                {Value::text("North"), Value::text("C")}};
+  for (const char* header : {"Product", "Kind"}) {
+    SCOPED_TRACE(header);
+    const RefreshPlan plan = Build(old, Source({"Region", header}, rows), Context({true, true}));
+    EXPECT_TRUE(plan.cache.calculated_items().empty());
+    EXPECT_EQ(ItemTexts(plan.cache.fields()[0]), (std::vector<std::string>{"North", "RX"}));
+    EXPECT_EQ(plan.cache.fields()[0].shared_item_is_calculated, (std::vector<bool>{false, true}));
+  }
+}
+
 TEST(PivotRefresh, RemapKeepsTheDataPseudoFieldReferenceOfACalculatedItem) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   PivotCache old = RegionCache({Value::text("North"), Value::text("South"), Value::text("NS")});

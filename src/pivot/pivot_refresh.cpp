@@ -19,7 +19,6 @@
 #include <vector>
 
 #include "excel_profile.h"
-#include "pivot/calculated_internal.h"
 #include "pivot/date_serial.h"
 #include "pivot/field_grouping.h"
 #include "pivot/field_grouping_internal.h"
@@ -651,11 +650,9 @@ Expected<void, Error> refresh_groups(RefreshPlan& plan, const IndexMap& field_ma
 }
 
 // Calculated items follow their field, and their area references follow the field and item maps. A formula for part of
-// the report goes with the field or the last item it is for, as in Excel, while another formula defines its item.
+// the report goes with the field or the last item it is for, as in Excel, even when its item has no other.
 void remap_calculated_items(const PivotCache& old, RefreshPlan& plan) {
   const IndexMap& field_map = plan.remap.fields;
-  std::vector<PivotCalculatedItem> entries;
-  std::vector<bool> lost_part;
   for (const PivotCalculatedItem& entry : old.calculated_items()) {
     const std::optional<std::uint32_t> field = mapped(field_map, entry.cache_field_index);
     if (!field.has_value()) {
@@ -691,19 +688,8 @@ void remap_calculated_items(const PivotCache& old, RefreshPlan& plan) {
       references.push_back(std::move(reference));
     }
     moved.area.references = std::move(references);
-    entries.push_back(std::move(moved));
-    lost_part.push_back(lost);
-  }
-  for (std::size_t e = 0; e < entries.size(); ++e) {
-    const std::optional<std::uint32_t> item = detail::entry_item(entries[e]);
-    bool defined_elsewhere = false;
-    for (std::size_t other = 0; other < entries.size() && item.has_value(); ++other) {
-      defined_elsewhere =
-          defined_elsewhere || (!lost_part[other] && entries[other].cache_field_index == entries[e].cache_field_index &&
-                                detail::entry_item(entries[other]) == item);
-    }
-    if (!lost_part[e] || !defined_elsewhere) {
-      plan.cache.mutable_calculated_items().push_back(entries[e]);
+    if (!lost) {
+      plan.cache.mutable_calculated_items().push_back(std::move(moved));
     }
   }
 }
