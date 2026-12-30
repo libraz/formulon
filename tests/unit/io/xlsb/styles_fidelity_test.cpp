@@ -256,8 +256,9 @@ TEST(XlsbStylesFidelity, GradientBrtFillLayout) {
   EXPECT_EQ(second_position, 0.5);
 }
 
-// An unset fill or border colour is written as Excel writes it, and reads back unset.
-TEST(XlsbStylesFidelity, UnsetFillAndBorderColoursStayUnset) {
+// An unset fill or border colour is written as Excel writes it. A fill's reads back unset; a line's reads back
+// automatic, the colour Excel's .xlsx states for every line it saves.
+TEST(XlsbStylesFidelity, UnsetFillColoursStayUnsetAndLinesReadBackAutomatic) {
   const std::vector<std::uint8_t> excel_package =
       test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/xlsb_parity/globals/bookview_extlst.xlsb");
   std::string excel_styles;
@@ -298,7 +299,9 @@ TEST(XlsbStylesFidelity, UnsetFillAndBorderColoursStayUnset) {
   ASSERT_EQ(back.value().borders.size(), 2U);
   const BorderRecord& border = back.value().borders[1];
   EXPECT_EQ(border.left.style, 1U);
-  EXPECT_EQ(border.left.color.kind, ColorSpec::Kind::kNone);
+  EXPECT_EQ(border.left.color.kind, ColorSpec::Kind::kAuto);
+  EXPECT_EQ(border.left.color.tint, 0.0);
+  EXPECT_EQ(border.right.color.kind, ColorSpec::Kind::kNone);
   EXPECT_EQ(border.bottom.color.kind, ColorSpec::Kind::kTheme);
   EXPECT_EQ(border.bottom.color.theme, 1U);
 }
@@ -869,7 +872,8 @@ TEST(ColorTint, ExcelTintedSelectorsDrawAsExcelDoes) {
   }
 }
 
-// Both containers carry the tint on every selector; Excel's xlsb spells an automatic colour as an absent one.
+// Both containers carry the tint on every selector, a tinted automatic fill or line colour included; Excel's .xlsx
+// states no colour for an automatic font.
 TEST(ColorTint, XlsxAndXlsbLoadTheSameTints) {
   const Workbook xlsx = LoadColorTint("colors.xlsx");
   const Workbook xlsb = LoadColorTint("colors.xlsb");
@@ -880,10 +884,8 @@ TEST(ColorTint, XlsxAndXlsbLoadTheSameTints) {
   EXPECT_EQ(a.fonts[5].color.tint, -16383.0 / kTintScale);
   EXPECT_EQ(a.fills[10].fg.kind, ColorSpec::Kind::kAuto);
   EXPECT_EQ(a.fills[10].fg.tint, -16383.0 / kTintScale);
+  EXPECT_EQ(a.borders[9].left.color.kind, ColorSpec::Kind::kAuto);
   for (std::size_t c = 0; c < 11U; ++c) {
-    if (c == 8U) {
-      continue;  // column I, automatic
-    }
     const std::string where = std::string("column ") + static_cast<char>('A' + c);
     ExpectSameColor(a.fonts[c + 1U].color, b.fonts[c + 1U].color, where + " font");
     ExpectSameColor(a.fills[c + 2U].fg, b.fills[c + 2U].fg, where + " fill");

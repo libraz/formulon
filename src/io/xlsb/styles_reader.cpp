@@ -217,16 +217,24 @@ Expected<void, Error> DecodeFont(ByteSpan payload, StylesTable& table) {
   return Expected<void, Error>::Ok();
 }
 
-/// Decodes a property colour. Unlike a table entry, a property exists only
-/// because the dxf states it, so the automatic selector is a real `auto`
-/// colour rather than the absent-element idiom.
+/// Decodes a colour whose presence is known from elsewhere: a dxf property, a gradient stop, or the colour of a border
+/// side that draws a line. The automatic selector is a real `auto` colour there, with its tint, rather than the
+/// absent-element idiom.
 Expected<void, Error> DecodeStatedColor(ByteSpan& p, std::uint32_t unset_argb, std::uint32_t& argb, ColorSpec& spec) {
-  const bool automatic = p.size > 0U && (p.data[0] >> 1U) == 0U;
+  const bool automatic = p.size >= kBrtColorSize && (p.data[0] >> 1U) == 0U;
+  const double tint = automatic ? decode_brt_tint(load_u16(p.data + 2)) : 0.0;
   RETURN_IF_ERROR(DecodeColor(p, unset_argb, argb, spec));
-  if (automatic && spec.kind == ColorSpec::Kind::kNone) {
+  if (automatic) {
     spec.kind = ColorSpec::Kind::kAuto;
+    spec.tint = tint;
   }
   return Expected<void, Error>::Ok();
+}
+
+/// Decodes a colour of a pattern fill: automatic is the absent element unless it carries a tint.
+Expected<void, Error> DecodePatternColor(ByteSpan& p, std::uint32_t& argb, ColorSpec& spec) {
+  const bool tinted = p.size >= kBrtColorSize && load_u16(p.data + 2) != 0U;
+  return tinted ? DecodeStatedColor(p, /*unset_argb=*/0U, argb, spec) : DecodeColor(p, /*unset_argb=*/0U, argb, spec);
 }
 
 /// Reads the gradient type and its degree, left, right, top, bottom Xnums,
@@ -308,8 +316,8 @@ Expected<void, Error> DecodeFill(ByteSpan payload, StylesTable& table) {
   // but no `<fgColor>` / `<bgColor>` in OOXML. Leaving the colours unset
   // keeps the converted `<fill>` identical to the one Excel writes.
   if (rec.pattern != 0U) {
-    RETURN_IF_ERROR(DecodeColor(p, /*unset_argb=*/0U, rec.fg_argb, rec.fg));
-    RETURN_IF_ERROR(DecodeColor(p, /*unset_argb=*/0U, rec.bg_argb, rec.bg));
+    RETURN_IF_ERROR(DecodePatternColor(p, rec.fg_argb, rec.fg));
+    RETURN_IF_ERROR(DecodePatternColor(p, rec.bg_argb, rec.bg));
     // The system-foreground / system-background palette pair is how a
     // patterned fill says it chose neither colour; Excel writes no
     // `<fgColor>` / `<bgColor>` for it. A fill the user did colour keeps
@@ -340,7 +348,7 @@ Expected<void, Error> DecodeBorderSide(ByteSpan& p, BorderSide& side) {
   side.style = style <= 13U ? style : std::uint8_t{0};
   std::uint32_t argb = 0;
   ColorSpec spec;
-  RETURN_IF_ERROR(DecodeColor(p, /*unset_argb=*/0U, argb, spec));
+  RETURN_IF_ERROR(DecodeStatedColor(p, /*unset_argb=*/0U, argb, spec));
   // A `none` side has no `<color>` child in OOXML; the wire always carries
   // one, so drop it rather than emit a colour Excel never wrote.
   if (side.style != 0U) {

@@ -79,7 +79,7 @@ void EmitColor(std::vector<std::uint8_t>& payload, std::uint32_t argb, const Col
   payload.insert(payload.end(), bytes.begin(), bytes.end());
 }
 
-/// An unset colour as the automatic colour, which reads back unset.
+/// An unset colour as the automatic colour, which reads back unset in a fill and as `auto` on a line.
 void EmitColorOrAutomatic(std::vector<std::uint8_t>& payload, std::uint32_t argb, const ColorSpec& spec) {
   if (spec.kind != ColorSpec::Kind::kNone) {
     EmitColor(payload, argb, spec);

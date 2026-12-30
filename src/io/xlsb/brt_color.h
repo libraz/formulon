@@ -38,6 +38,11 @@ inline std::int16_t encode_brt_tint(double tint) {
   return static_cast<std::int16_t>(std::clamp(std::trunc(tint * kTintScale), -kTintScale, kTintScale));
 }
 
+/// The tint a stored i16 fraction stands for.
+inline double decode_brt_tint(std::uint16_t raw) {
+  return static_cast<double>(static_cast<std::int16_t>(raw)) / kTintScale;
+}
+
 /// Decodes the indexed (1), literal-RGB (2) and theme (3) `XColorType`
 /// selectors of a BrtColor, with the stored tint `tint_raw`, into `spec`;
 /// `argb` is the literal RGBA word. Returns false, leaving `spec` untouched,
@@ -61,7 +66,7 @@ inline bool decode_brt_color_selector(std::uint8_t type, std::uint8_t index, std
     default:
       return false;
   }
-  spec.tint = static_cast<double>(static_cast<std::int16_t>(tint_raw)) / kTintScale;
+  spec.tint = decode_brt_tint(tint_raw);
   return true;
 }
 
