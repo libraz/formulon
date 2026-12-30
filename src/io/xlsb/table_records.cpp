@@ -487,10 +487,7 @@ std::optional<std::vector<std::uint8_t>> EncodeListFormula(const std::string& te
   }
   std::vector<std::uint8_t> out;
   emit_u8(out, 0U);
-  emit_u32(out, static_cast<std::uint32_t>(encoded.value().rgce.size()));
-  out.insert(out.end(), encoded.value().rgce.begin(), encoded.value().rgce.end());
-  emit_u32(out, static_cast<std::uint32_t>(encoded.value().rgcb.size()));
-  out.insert(out.end(), encoded.value().rgcb.begin(), encoded.value().rgcb.end());
+  emit_cell_parsed_formula(out, encoded.value().rgce, encoded.value().rgcb);
   return out;
 }
 

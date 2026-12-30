@@ -271,10 +271,7 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
     // A defined-name body's root reference stays reference class.
     ASSIGN_OR_RETURN(const EncodedFormula encoded,
                      encode_ptgs(*root, sheet_names, sheet_ranges, name_table, PtgRootClass::kReference, host));
-    emit_u32(p, static_cast<std::uint32_t>(encoded.rgce.size()));
-    p.insert(p.end(), encoded.rgce.begin(), encoded.rgce.end());
-    emit_u32(p, static_cast<std::uint32_t>(encoded.rgcb.size()));
-    p.insert(p.end(), encoded.rgcb.begin(), encoded.rgcb.end());
+    emit_cell_parsed_formula(p, encoded.rgce, encoded.rgcb);
   }
   // Trailing BrtName strings ([MS-XLSB] §2.4.649). Excel rejects a
   // BrtName that stops after the formula. A plain defined name carries

@@ -163,12 +163,15 @@ void emit_double(std::vector<std::uint8_t>& dst, double value) {
   emit_u32(dst, static_cast<std::uint32_t>((bits >> 32) & 0xFFFFFFFFU));
 }
 
+void emit_blob(std::vector<std::uint8_t>& dst, const std::vector<std::uint8_t>& blob) {
+  emit_u32(dst, static_cast<std::uint32_t>(blob.size()));
+  dst.insert(dst.end(), blob.begin(), blob.end());
+}
+
 void emit_cell_parsed_formula(std::vector<std::uint8_t>& dst, const std::vector<std::uint8_t>& rgce,
                               const std::vector<std::uint8_t>& rgcb) {
-  emit_u32(dst, static_cast<std::uint32_t>(rgce.size()));
-  dst.insert(dst.end(), rgce.begin(), rgce.end());
-  emit_u32(dst, static_cast<std::uint32_t>(rgcb.size()));
-  dst.insert(dst.end(), rgcb.begin(), rgcb.end());
+  emit_blob(dst, rgce);
+  emit_blob(dst, rgcb);
 }
 
 std::size_t emit_utf16_units(std::vector<std::uint8_t>& dst, std::string_view text) {

@@ -132,11 +132,7 @@ Expected<EncodedFeatureFormula, Error> encode_feature_formula(std::string_view t
   const std::vector<std::uint8_t>& rgce = encoded.rgce;
   out.cb_fmla =
       legacy_cf_formula_size_field(rgce.data(), rgce.size()).value_or(static_cast<std::uint32_t>(rgce.size()));
-  const std::vector<std::uint8_t>& rgcb = encoded.rgcb;
-  emit_u32(out.bytes, static_cast<std::uint32_t>(rgce.size()));
-  out.bytes.insert(out.bytes.end(), rgce.begin(), rgce.end());
-  emit_u32(out.bytes, static_cast<std::uint32_t>(rgcb.size()));
-  out.bytes.insert(out.bytes.end(), rgcb.begin(), rgcb.end());
+  emit_cell_parsed_formula(out.bytes, rgce, encoded.rgcb);
   return out;
 }
 

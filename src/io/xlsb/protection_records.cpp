@@ -112,11 +112,6 @@ bool read_blob(ByteSpan& p, std::vector<std::uint8_t>& out) {
   return true;
 }
 
-void emit_blob(std::vector<std::uint8_t>& dst, const std::vector<std::uint8_t>& blob) {
-  emit_u32(dst, static_cast<std::uint32_t>(blob.size()));
-  dst.insert(dst.end(), blob.begin(), blob.end());
-}
-
 std::string legacy_hex(std::uint16_t pwd) {
   char buf[5];
   format_hex(buf, sizeof(buf), pwd, 4, true);
@@ -576,8 +571,7 @@ bool ReadRangeAndTitle(ByteSpan& p, std::vector<MergeRange>& ranges, std::string
 
 void EmitTitle(std::vector<std::uint8_t>& dst, const std::string& title, const std::vector<std::uint8_t>& descriptor) {
   emit_xlwidestring(dst, title);
-  emit_u32(dst, static_cast<std::uint32_t>(descriptor.size()));
-  dst.insert(dst.end(), descriptor.begin(), descriptor.end());
+  emit_blob(dst, descriptor);
 }
 
 void EmitRangeAndTitle(std::vector<std::uint8_t>& dst, const std::vector<MergeRange>& ranges, const std::string& title,
