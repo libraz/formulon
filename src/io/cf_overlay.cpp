@@ -357,7 +357,10 @@ std::string merge_x14_cf_entries(const std::string& ext_lst_xml, const std::vect
       if (it == model_bars.end() || !bar) {
         continue;
       }
-      cf::DataBarSpec decoded = *it->second;
+      // An element without a gradient flag or a colour states its default, so decoding starts from those.
+      cf::DataBarSpec decoded;
+      decoded.fill = it->second->fill;
+      decoded.negative_fill = decoded.fill;
       apply_x14_data_bar_overlay(bar, &decoded);
       if (!SameX14BarSettings(decoded, *it->second)) {
         PatchX14DataBar(bar, *it->second, host);

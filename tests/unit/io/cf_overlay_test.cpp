@@ -157,6 +157,36 @@ TEST(CfOverlay, AChangedDataBarThresholdIsRewrittenInTheCapturedBar) {
   EXPECT_TRUE(Contains(lowest, "<x14:cfvo type=\"min\"/><x14:cfvo type=\"autoMax\"/>")) << lowest;
 }
 
+// A captured bar states a gradient or a colour only away from its default, so a setting changed from the default is
+// one the captured element does not mention.
+TEST(CfOverlay, ADataBarSettingChangedFromItsDefaultIsWrittenIntoTheCapturedBar) {
+  std::vector<cf::ConditionalFormat> model = ModelWithIds({kIdA});
+  cf::DataBarSpec& bar = *model[0].rules[0].data_bar;
+  bar.fill = cf::Color{0x63, 0x8E, 0xC6, 0xFF};
+  bar.negative_fill = bar.fill;
+  const std::string overlay = merge_x14_cf_entries("", model, default_excel_profile().host);
+  ASSERT_TRUE(Contains(overlay, "<x14:dataBar")) << overlay;
+  EXPECT_EQ(merge_x14_cf_entries(overlay, model, default_excel_profile().host), overlay);
+
+  const cf::Color red{0xFF, 0x00, 0x00, 0xFF};
+  const cf::DataBarSpec original = bar;
+  const auto saved_with = [&](void (*edit)(cf::DataBarSpec&, const cf::Color&)) {
+    bar = original;
+    edit(bar, red);
+    return merge_x14_cf_entries(overlay, model, default_excel_profile().host);
+  };
+  const std::string solid = saved_with([](cf::DataBarSpec& b, const cf::Color&) { b.gradient = false; });
+  EXPECT_TRUE(Contains(solid, "gradient=\"0\"")) << solid;
+  const std::string border = saved_with([](cf::DataBarSpec& b, const cf::Color& c) { b.border = c; });
+  EXPECT_TRUE(Contains(border, "<x14:borderColor")) << border;
+  const std::string negative = saved_with([](cf::DataBarSpec& b, const cf::Color& c) { b.negative_fill = c; });
+  EXPECT_TRUE(Contains(negative, "<x14:negativeFillColor")) << negative;
+  const std::string negative_border = saved_with([](cf::DataBarSpec& b, const cf::Color& c) { b.negative_border = c; });
+  EXPECT_TRUE(Contains(negative_border, "<x14:negativeBorderColor")) << negative_border;
+  const std::string axis = saved_with([](cf::DataBarSpec& b, const cf::Color& c) { b.axis_color = c; });
+  EXPECT_TRUE(Contains(axis, "<x14:axisColor")) << axis;
+}
+
 /// One linked custom icon set over 3Arrows (id A): percent 0 / 33 / 67, flag icons.
 std::string IconSetOverlay() {
   return "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" "
