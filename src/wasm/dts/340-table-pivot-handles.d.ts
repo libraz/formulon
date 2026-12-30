@@ -291,11 +291,12 @@ export interface Pivot {
   listFields(): readonly PivotField[];
   /** Reads pivot field `fieldIndex`; an index past the last field fails with `StatusCode.IndexOutOfRange`. */
   getField(fieldIndex: PivotFieldRef): PivotField;
-  /** Updates pivot field `fieldIndex` with the keys `patch` names. A `customName` may be the field's own source
-   *  name, not another field's source or custom name or a data field's name. The whole patch is checked first
-   *  and applied atomically: when any key is rejected, nothing changes. An empty patch changes nothing. A
-   *  `numberFormat` `Workbook.ooxml.addNumberFormat` refuses fails as it does there: `StatusCode.InvalidArgument`
-   *  for a new code Excel does not accept, `StatusCode.PreconditionFailed` at a full table.
+  /** Updates pivot field `fieldIndex` with the keys `patch` names. A `customName` may be the field's own source name,
+   *  not another field's source or custom name or a data field's name; the name the field already holds is taken back
+   *  as it is. The whole patch is checked first and applied atomically: when any key is rejected, nothing changes. An
+   *  empty patch changes nothing. A `numberFormat` `Workbook.ooxml.addNumberFormat` refuses fails as it does there:
+   *  `StatusCode.InvalidArgument` for a new code Excel does not accept, `StatusCode.PreconditionFailed` at a full
+   *  table.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

@@ -328,8 +328,8 @@ export interface PivotWorksheetSource {
 export interface PivotDataFieldInput {
   /** The display name of the data field, the key GETPIVOTDATA looks it up by. `""` is an empty caption, as Excel stores
    *  it. A given name that is another data field's, an empty or blank one included, or a
-   *  field's name fails with `StatusCode.AlreadyExists`; a data field may keep its own caption. A given name longer
-   *  than 255 UTF-16 code units fails with `StatusCode.InvalidArgument` unless the data field already holds it. When
+   *  field's name fails with `StatusCode.AlreadyExists`, and one longer than 255 UTF-16 code units with
+   *  `StatusCode.InvalidArgument`; the name the data field already holds is taken back as it is. When
    *  omitted the engine names it from the workbook profile's pivot wording, such as `Sum of Sales` (en-US) or
    *  `合計 / Sales` (ja-JP), numbered 2, 3, ... while the name repeats another data field's or a field's display name;
    *  that needs `fieldIndex` to be in range. */
@@ -522,7 +522,8 @@ export interface PivotField {
 /** Argument of `Pivot.updateField`. `numberFormat` is a number format code, read as `addNumberFormat`
  *  reads it; a code a file holds with a character Excel narrows on entry but keeps on open reads back as stored,
  *  and is narrowed when passed back. `customName` and `numberFormat` clear with `null`
- *  or `""`, since Excel reverts an empty name to the source name and drops an empty format code;
+ *  or `""`, since Excel reverts an empty name to the source name and drops an empty format code; the
+ *  `customName` the field already holds is taken back as it is;
  *  `sortByField: null` sorts by label; the flags and `sortOrder` have no cleared form.
  *  `PivotSortOrder.Manual` with a `sortByField` fails with `StatusCode.InvalidArgument`. An empty patch
  *  changes nothing. */
@@ -560,7 +561,8 @@ export interface PivotItem {
 }
 
 /** Argument of `Pivot.updateFieldItem`. `caption: null` clears the caption, and `caption: ""` renames the item to an
- *  empty label, as Excel stores it; `visible` and `showDetail` have no cleared form. */
+ *  empty label, as Excel stores it; the caption the item already holds is left as it is. `visible` and `showDetail` have
+ *  no cleared form. */
 export type PivotItemPatch = Patch<Pick<PivotItem, 'visible' | 'showDetail' | 'caption'>, 'caption'>;
 
 /** Argument of `Sheet.addPivot`: a new pivot named `name`, drawing from cache `cacheId` (a {@link PivotCacheRef}), with

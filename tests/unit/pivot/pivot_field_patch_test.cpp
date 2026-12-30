@@ -217,6 +217,40 @@ TEST_F(PivotFieldPatchTest, RefusedItemPatchWritesNoKey) {
   ExpectInvalid(pivot::check_item_patch(wb_, table_, 9U, 0U, PivotItemPatch{}));
 }
 
+// What a reader stored, a patch takes back unchanged, though it could not be entered.
+TEST_F(PivotFieldPatchTest, NamesAlreadyHeldAreTakenBackAsTheyAre) {
+  const std::string over(256U, 'n');
+  for (const std::string& held : {over, std::string("Product"), std::string("Sum of Amt")}) {
+    SCOPED_TRACE(held);
+    table_.mutable_fields()[kRegion].custom_name = held;
+    PivotFieldPatch patch;
+    patch.custom_name = held;
+    patch.show_all = true;
+    EXPECT_TRUE(static_cast<bool>(pivot::apply_field_patch(wb_, table_, kRegion, patch)));
+    EXPECT_EQ(Field(kRegion).custom_name, held);
+  }
+  table_.mutable_fields()[kRegion].custom_name.clear();
+
+  // Too long, shown by another item, and the item's own value, which entered anew removes the caption.
+  for (const std::string& held : {over, std::string("South"), std::string("North")}) {
+    SCOPED_TRACE(held);
+    table_.mutable_fields()[kRegion].items[0].caption = held;
+    PivotItemPatch patch;
+    patch.caption = held;
+    EXPECT_TRUE(static_cast<bool>(pivot::apply_item_patch(wb_, table_, kRegion, 0U, patch)));
+    EXPECT_EQ(Field(kRegion).items[0].caption, held);
+  }
+
+  pivot::PivotDataField twin;
+  twin.name = "Region";
+  twin.field_index = static_cast<std::uint32_t>(kAmt);
+  table_.mutable_data_fields().push_back(twin);
+  table_.mutable_data_fields().push_back(twin);
+  EXPECT_TRUE(static_cast<bool>(pivot::check_data_field_name(wb_, table_, "Region", 1U)));
+  ExpectTaken(pivot::check_data_field_name(wb_, table_, "region", 1U));
+  ExpectTaken(pivot::check_data_field_name(wb_, table_, "Region", 0U));
+}
+
 // A workbook with cache 1 over Region / Product / Amt and no pivots yet.
 class PivotAuthoringTest : public ::testing::Test {
  protected:

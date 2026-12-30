@@ -835,7 +835,8 @@ class Pivot(_NoCopy):
 
         ``custom_name`` renames the field in the report; ``None`` or ``""``
         restores its source name. It may be the field's own source name, not another
-        field's source or custom name or a data field's name.
+        field's source or custom name or a data field's name; the name the
+        field already holds is taken back as it is.
         ``number_format`` is the number format code of the field's items, read
         as :meth:`WorkbookOoxml.add_number_format` reads it (a code a file
         holds with a character Excel narrows on entry but keeps on open reads
@@ -1193,7 +1194,8 @@ class Pivot(_NoCopy):
         ``caption`` is shown instead of the item's value; ``None`` clears it,
         and ``""`` renames the item to an empty label.
         A caption longer than 255 UTF-16 code units, or one matching the label
-        another item of the field shows, is rejected. The whole update is
+        another item of the field shows, is rejected; the caption the item
+        already holds is left as it is. The whole update is
         checked first and applied at once: a rejected argument leaves the
         item as it was.
 

@@ -9515,12 +9515,11 @@ typedef struct {
   uint32_t struct_size;
   /** The display name of the data field, the key GETPIVOTDATA looks it up by. An empty string is an empty caption, as
    *  Excel stores it. A given name that is another data field's, an empty or blank one
-   *  included, or a field's name fails with `FM_STATUS_ALREADY_EXISTS`; a data field may keep its own caption. A
-   *  given name longer than 255 UTF-16 code units fails with `FM_STATUS_INVALID_ARGUMENT` unless the data field
-   *  already holds it. When `NULL` the engine names it from the workbook profile's pivot wording, such as
-   *  `Sum of Sales` (en-US) or
-   *  `合計 / Sales` (ja-JP), numbered 2, 3, ... while the name repeats another data field's or a field's display name;
-   *  that needs `field_index` to be in range. */
+   *  included, or a field's name fails with `FM_STATUS_ALREADY_EXISTS`, and one longer than 255 UTF-16 code units
+   *  with `FM_STATUS_INVALID_ARGUMENT`; the name the data field already holds is taken back as it is. When `NULL` the
+   *  engine names it from the workbook profile's pivot wording, such as `Sum of Sales` (en-US) or
+   *  `合計 / Sales` (ja-JP), numbered 2, 3, ... while the name repeats another data field's or a field's display
+   *  name; that needs `field_index` to be in range. */
   const char* name;
   /** The index of the source pivot field the data field aggregates; it must be in range. */
   uint32_t field_index;
@@ -10977,8 +10976,9 @@ typedef struct {
   fm_patch_op_t custom_name_op;
   /** The report name to write; it is non-`NULL`, at most 255 UTF-16 code units, and must not equal another field's
    *  source or custom name or a data field's name under the profile's collation (the field's own source name is
-   *  allowed). `FM_PATCH_OP_CLEAR` restores the source name, and so does an empty string, since Excel reverts to the
-   *  source name. Read when `custom_name_op` is `FM_PATCH_OP_SET`. */
+   *  allowed). The name the field already holds is taken back as it is. `FM_PATCH_OP_CLEAR` restores the source name,
+   *  and so does an empty string, since Excel reverts to the source name. Read when `custom_name_op` is
+   *  `FM_PATCH_OP_SET`. */
   const char* custom_name;
   /** How `number_format` is patched: `FM_PATCH_OP_KEEP` leaves it, `FM_PATCH_OP_SET` writes it, `FM_PATCH_OP_CLEAR`
    *  clears it. */
@@ -11051,12 +11051,12 @@ typedef struct {
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) for malformed UTF-8;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `pivot_index` or `field_index` is out
  *           of range;
- *         `FM_STATUS_ALREADY_EXISTS` (7) when a `SET` `custom_name` equals another field's
- *           name or a data field's name (rules above);
+ *         `FM_STATUS_ALREADY_EXISTS` (7) when a `SET` `custom_name` other than the one the
+ *           field already holds equals another field's name or a data field's name (rules above);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range, `CLEAR` hits a field that does not accept it, a
  *           flag is not 0 / 1, `sort_order` is not an `fm_pivot_sort_order_t`, `MANUAL`
- *           meets a by-field key, `custom_name` is longer
- *           than 255 UTF-16 code units, or a `SET` `number_format` is a new code Excel refuses
+ *           meets a by-field key, a `custom_name` other than the one the field already holds is
+ *           longer than 255 UTF-16 code units, or a `SET` `number_format` is a new code Excel refuses
  *           (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when a `SET` `number_format` would append a custom number
  *           format that `fm_workbook_add_number_format` refuses (a full table or no id left).
@@ -11086,8 +11086,8 @@ typedef struct {
   fm_patch_op_t caption_op;
   /** The caption to show instead of the item's value, at most 255 UTF-16 code units and distinct from the label another
    *  item of the field shows under the profile's text collation; a caption equal to the item's own value removes it.
-   *  An empty string is an empty label, as Excel stores it. Read when `caption_op` is
-   * `FM_PATCH_OP_SET`. */
+   *  The caption the item already holds is left as it is. An empty string is an empty label, as Excel stores it. Read
+   *  when `caption_op` is `FM_PATCH_OP_SET`. */
   const char* caption;
 } fm_pivot_item_patch_t;
 
@@ -11099,12 +11099,12 @@ typedef struct {
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
- *         `FM_STATUS_ALREADY_EXISTS` (7) when a `SET` caption matches the label another
- *           item of the field shows;
+ *         `FM_STATUS_ALREADY_EXISTS` (7) when a `SET` caption other than the one the item
+ *           already holds matches the label another item of the field shows;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `SET` carries a `NULL` `caption`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when an op is out of range, `CLEAR` hits a
- *           field other than `caption`, a flag is not 0 / 1, or the caption is longer than 255 UTF-16 code
- *           units.
+ *           field other than `caption`, a flag is not 0 / 1, or a caption other than the one the item already
+ *           holds is longer than 255 UTF-16 code units.
  */
 FM_API fm_status_t fm_sheet_update_pivot_field_item(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                     size_t field_index, size_t item_index,
@@ -11436,7 +11436,8 @@ FM_API fm_status_t fm_sheet_get_pivot_data_field_count(const fm_workbook_t* wb, 
  *           `spec->number_format` would append a custom number format that
  *           `fm_workbook_add_number_format` refuses (a full table or no id left);
  *         `FM_STATUS_ALREADY_EXISTS` (7) when a non-NULL `spec->name` is another
- *           data field's name, an empty or blank one included, or a field's name.
+ *           data field's name, an empty or blank one included, or a field's name, and not
+ *           the name the replaced entry holds.
  */
 FM_API fm_status_t fm_sheet_add_pivot_data_field(fm_workbook_t* wb, size_t sheet_index, size_t pivot_index,
                                                  const fm_pivot_data_field_t* spec, size_t* out_data_field_index);

@@ -50,6 +50,11 @@ std::string value_label(const Workbook& wb, const PivotTable& table, std::size_t
   return item.name;
 }
 
+// True when `caption` is the one `item` already holds, which a patch leaves as it is.
+bool holds_caption(const PivotItem& item, std::string_view caption) {
+  return item_has_caption(item) && item.caption == caption;
+}
+
 // True when a caption equal to the item's own label removes the caption instead.
 bool caption_clears(const Workbook& wb, const PivotTable& table, std::size_t field_index, const PivotItem& item,
                     std::string_view caption) {
@@ -83,7 +88,7 @@ Expected<void, Error> check_field_patch(const Workbook& wb, const PivotTable& ta
     return invalid("field_index is out of range");
   }
   const PivotField& field = table.fields()[field_index];
-  if (patch.custom_name.has_value() && !patch.custom_name->empty()) {
+  if (patch.custom_name.has_value() && !patch.custom_name->empty() && *patch.custom_name != field.custom_name) {
     const std::string& name = *patch.custom_name;
     if (utf16_units_in(name) > kMaxPivotNameUnits) {
       return invalid("patch.custom_name is longer than 255 UTF-16 code units");
@@ -111,8 +116,10 @@ Expected<void, Error> check_field_patch(const Workbook& wb, const PivotTable& ta
 
 Expected<void, Error> check_data_field_name(const Workbook& wb, const PivotTable& table, std::string_view name,
                                             std::size_t self) {
-  const bool kept = self < table.data_fields().size() && name == table.data_fields()[self].name;
-  if (!kept && utf16_units_in(name) > kMaxPivotNameUnits) {
+  if (self < table.data_fields().size() && name == table.data_fields()[self].name) {
+    return ok();
+  }
+  if (utf16_units_in(name) > kMaxPivotNameUnits) {
     return invalid("spec.name is longer than 255 UTF-16 code units");
   }
   for (std::size_t i = 0; i < table.data_fields().size(); ++i) {
@@ -190,6 +197,9 @@ Expected<void, Error> check_item_patch(const Workbook& wb, const PivotTable& tab
     return ok();
   }
   const std::string& caption = *patch.caption;
+  if (holds_caption(field.items[item_index], caption)) {
+    return ok();
+  }
   if (utf16_units_in(caption) > kMaxPivotNameUnits) {
     return invalid("patch.caption is longer than 255 UTF-16 code units");
   }
@@ -218,7 +228,7 @@ Expected<void, Error> apply_item_patch(const Workbook& wb, PivotTable& table, st
   if (patch.clear_caption) {
     item.caption.clear();
     item.blank_caption = false;
-  } else if (patch.caption.has_value()) {
+  } else if (patch.caption.has_value() && !holds_caption(item, *patch.caption)) {
     const bool clears = caption_clears(wb, table, field_index, item, *patch.caption);
     item.caption = clears ? std::string() : *patch.caption;
     item.blank_caption = !clears && patch.caption->empty();
