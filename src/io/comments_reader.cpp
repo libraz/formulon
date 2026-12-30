@@ -301,18 +301,8 @@ std::string_view ElementText(std::string_view block, std::string_view qname) {
   return block.substr(start + 1U, end - start - 1U);
 }
 
-std::string_view Trim(std::string_view text) {
-  while (!text.empty() && is_xml_space(text.front())) {
-    text.remove_prefix(1U);
-  }
-  while (!text.empty() && is_xml_space(text.back())) {
-    text.remove_suffix(1U);
-  }
-  return text;
-}
-
 bool ParseInt(std::string_view text, std::int64_t& out) {
-  text = Trim(text);
+  text = trim_xml_space(text);
   if (text.empty() || text.size() > 10U) {
     return false;
   }

@@ -71,14 +71,8 @@ std::optional<std::string> ValueText(const pugi::xml_node& v) {
     }
     preserve = true;
   }
-  std::string_view text = v.text().get();
-  while (!preserve && !text.empty() && is_xml_space(text.front())) {
-    text.remove_prefix(1);
-  }
-  while (!preserve && !text.empty() && is_xml_space(text.back())) {
-    text.remove_suffix(1);
-  }
-  return std::string(text);
+  const std::string_view text = v.text().get();
+  return std::string(preserve ? text : trim_xml_space(text));
 }
 
 // Key types whose values are self-contained text: decimal (absent or `d`),

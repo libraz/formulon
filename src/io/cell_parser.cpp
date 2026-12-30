@@ -75,16 +75,6 @@ Error CellRefError(const char* message, std::string_view ref) {
   return make_error(FormulonErrorCode::kIoSheetCorrupt, message, std::move(ctx));
 }
 
-std::string_view TrimXmlSpace(std::string_view text) {
-  while (!text.empty() && is_xml_space(text.front())) {
-    text.remove_prefix(1);
-  }
-  while (!text.empty() && is_xml_space(text.back())) {
-    text.remove_suffix(1);
-  }
-  return text;
-}
-
 }  // namespace
 
 Expected<std::pair<std::uint32_t, std::uint32_t>, Error> parse_a1(std::string_view ref) {
@@ -165,11 +155,11 @@ bool next_sqref_token(std::string_view sqref, std::size_t* pos, std::string_view
 }
 
 std::optional<bool> parse_cell_bool(std::string_view v_text) {
-  return parse_xsd_bool(TrimXmlSpace(v_text));
+  return parse_xsd_bool(trim_xml_space(v_text));
 }
 
 std::optional<Value> parse_cell_number(std::string_view v_text) {
-  const std::string_view text = TrimXmlSpace(v_text);
+  const std::string_view text = trim_xml_space(v_text);
   if (text.empty() || text.front() == '+') {
     return std::nullopt;
   }
