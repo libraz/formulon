@@ -28,6 +28,7 @@
 
 namespace formulon {
 
+using detail::CloseUpRanges;
 using detail::ShiftAxisRange;
 using detail::ShiftKeepingWholeAxis;
 using detail::ShiftRangeList;
@@ -431,9 +432,7 @@ void shift_validation_ranges(std::vector<MergeRange>& ranges, const StructuralEd
     shift_validation_sqref_ranges(ranges, edit);
     return;
   }
-  ShiftKeepingWholeAxis(ranges, edit, [&edit](std::vector<MergeRange>& moved) {
-    ShiftRangeList(moved, edit.index, edit.count, edit.is_delete, edit.row_axis);
-  });
+  ShiftKeepingWholeAxis(ranges, edit, [&edit](std::vector<MergeRange>& moved) { CloseUpRanges(moved, edit); });
 }
 
 StructureEditCut structure_edit_cut(std::uint32_t first, std::uint32_t last, const StructuralEdit& edit) noexcept {

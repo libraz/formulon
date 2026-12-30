@@ -1,7 +1,9 @@
-// Conditional format ranges over the sheet's last row through row deletes. Expected values are Excel measurements.
+// Conditional format and validation ranges at the sheet's last row or column through deletes and table resizes.
+// Expected values are Excel measurements.
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,6 +14,7 @@
 #include "merge_range.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
+#include "table.h"
 #include "utils/a1_ref.h"
 #include "workbook.h"
 
@@ -44,17 +47,21 @@ void AddCf(Workbook& wb, std::string_view range) {
   wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
 }
 
-// The sheet's one conditional format's ranges, sorted and space-separated.
-std::string CfSqref(const Workbook& wb) {
-  const std::vector<cf::ConditionalFormat>& formats = wb.sheet(0).conditional_formats();
-  if (formats.size() != 1U) {
-    return "<" + std::to_string(formats.size()) + " formats>";
-  }
+void AddDv(Workbook& wb, std::string_view range, std::string source = "\"a,b\"") {
+  DataValidation dv;
+  dv.type = 3;  // list
+  dv.ranges = {Rect(range)};
+  dv.formula1 = std::move(source);
+  wb.sheet(0).mutable_validations().push_back(std::move(dv));
+}
+
+// `ranges` as A1 text, sorted and space-separated.
+std::string Joined(const std::vector<MergeRange>& ranges) {
   std::vector<std::string> parts;
-  for (const cf::CFCellRange& r : formats.front().sqref) {
-    std::string part = a1::encode_a1(r.first.row, r.first.col);
-    if (r.first.row != r.last.row || r.first.col != r.last.col) {
-      part += ":" + a1::encode_a1(r.last.row, r.last.col);
+  for (const MergeRange& r : ranges) {
+    std::string part = a1::encode_a1(r.first_row, r.first_col);
+    if (r.first_row != r.last_row || r.first_col != r.last_col) {
+      part += ":" + a1::encode_a1(r.last_row, r.last_col);
     }
     parts.push_back(std::move(part));
   }
@@ -64,6 +71,50 @@ std::string CfSqref(const Workbook& wb) {
     out += out.empty() ? part : " " + part;
   }
   return out;
+}
+
+// The sheet's one conditional format's ranges, sorted and space-separated.
+std::string CfSqref(const Workbook& wb) {
+  const std::vector<cf::ConditionalFormat>& formats = wb.sheet(0).conditional_formats();
+  if (formats.size() != 1U) {
+    return "<" + std::to_string(formats.size()) + " formats>";
+  }
+  return Joined(cf::merge_ranges_of(formats.front().sqref));
+}
+
+// The sheet's one validation's ranges, sorted and space-separated.
+std::string DvSqref(const Workbook& wb) {
+  const std::vector<DataValidation>& validations = wb.sheet(0).validations();
+  if (validations.size() != 1U) {
+    return "<" + std::to_string(validations.size()) + " validations>";
+  }
+  return Joined(validations.front().ranges);
+}
+
+// Table1 over columns A:B with its header on row `header` (1-based), four data rows and a totals row, and a second
+// sheet after the first.
+void AddTotalsTable(Workbook& wb, std::uint32_t header) {
+  const std::string top = std::to_string(header);
+  ASSERT_TRUE(wb.set_cell_text(0, header - 1U, 0, "h1").has_value());
+  ASSERT_TRUE(wb.set_cell_text(0, header - 1U, 1, "h2").has_value());
+  for (std::uint32_t i = 1; i <= 4U; ++i) {
+    ASSERT_TRUE(wb.set_cell_value(0, header - 1U + i, 0, Value::number(static_cast<double>(i))).has_value());
+    ASSERT_TRUE(wb.set_cell_value(0, header - 1U + i, 1, Value::number(10.0 * i)).has_value());
+  }
+  wb.add_sheet("Sheet2");
+  TableMetadata table;
+  table.name = "Table1";
+  table.display_name = "Table1";
+  table.ref = "A" + top + ":B" + std::to_string(header + 5U);
+  table.header_row = true;
+  table.totals_row = true;
+  for (const char* name : {"h1", "h2"}) {
+    TableColumn column;
+    column.name = name;
+    table.columns.push_back(std::move(column));
+  }
+  const Expected<std::size_t, Error> added = wb.add_table(std::move(table));
+  ASSERT_TRUE(added.has_value()) << added.error().message;
 }
 
 struct DeleteCase {
@@ -86,6 +137,150 @@ TEST(WorkbookCfGridEnd, ARowDeleteKeepsARuleOverTheLastRowThere) {
     ASSERT_TRUE(wb.delete_cells(0U, Rect(c.deleted), CellShift::kUp).has_value());
     EXPECT_EQ(CfSqref(wb), c.excel);
   }
+}
+
+// Deleting the only row a rule covers drops it; a rule reaching the last row from above is refilled to it, and a
+// rule ending above the deleted cells stays.
+TEST(WorkbookCfGridEnd, DeletesThroughTheLastRow) {
+  struct Case {
+    const char* sqref;
+    const char* deleted;
+    bool whole_rows;
+    const char* excel;
+  };
+  const Case cases[] = {
+      {"B1048576", "A1048576:XFD1048576", true, "<0 formats>"},
+      {"B1048575:B1048576", "A1048576:XFD1048576", true, "B1048575:B1048576"},
+      {"A1048575:C1048576", "B1048574", false, "A1048575:A1048576 B1048574:B1048576 C1048575:C1048576"},
+      {"A2:A1048576", "A1048571:A1048576", false, "A2:A1048576"},
+      {"A2:A1048576", "A1048571:XFD1048576", true, "A2:A1048576"},
+      {"A2:C1048576", "A1048571:A1048576", false, "A2:C1048576"},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(std::string(c.sqref) + " / " + c.deleted);
+    Workbook wb = Workbook::create();
+    AddCf(wb, c.sqref);
+    const MergeRange r = Rect(c.deleted);
+    ASSERT_TRUE((c.whole_rows ? wb.delete_rows(0U, r.first_row, r.last_row - r.first_row + 1U)
+                              : wb.delete_cells(0U, r, CellShift::kUp))
+                    .has_value());
+    EXPECT_EQ(CfSqref(wb), c.excel);
+  }
+}
+
+// A rule over the last column is refilled to it when the cells or columns to its left close up.
+TEST(WorkbookCfGridEnd, DeletesLeftOfTheLastColumn) {
+  struct Case {
+    const char* sqref;
+    const char* deleted;
+    bool whole_columns;
+    const char* excel;
+  };
+  const Case cases[] = {
+      {"XFD2", "XFB2", false, "XFC2:XFD2"},
+      {"XFC2:XFD2", "XEZ2", false, "XFB2:XFD2"},
+      {"XFD5", "XFA1:XFA1048576", true, "XFC5:XFD5"},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(std::string(c.sqref) + " / " + c.deleted);
+    Workbook wb = Workbook::create();
+    AddCf(wb, c.sqref);
+    const MergeRange r = Rect(c.deleted);
+    ASSERT_TRUE((c.whole_columns ? wb.delete_cols(0U, r.first_col, r.last_col - r.first_col + 1U)
+                                 : wb.delete_cells(0U, r, CellShift::kLeft))
+                    .has_value());
+    EXPECT_EQ(CfSqref(wb), c.excel);
+  }
+}
+
+// A validation over the last row is refilled to it as a rule is.
+TEST(WorkbookCfGridEnd, ValidationDeletesThroughTheLastRow) {
+  struct Case {
+    const char* sqref;
+    const char* deleted;
+    bool whole_rows;
+    const char* excel;
+  };
+  const Case cases[] = {
+      {"B1048576", "B1048574", false, "B1048575:B1048576"},
+      {"B1048575:B1048576", "A1048570:XFD1048570", true, "B1048574:B1048576"},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(std::string(c.sqref) + " / " + c.deleted);
+    Workbook wb = Workbook::create();
+    AddDv(wb, c.sqref);
+    const MergeRange r = Rect(c.deleted);
+    ASSERT_TRUE((c.whole_rows ? wb.delete_rows(0U, r.first_row, r.last_row - r.first_row + 1U)
+                              : wb.delete_cells(0U, r, CellShift::kUp))
+                    .has_value());
+    EXPECT_EQ(DvSqref(wb), c.excel);
+  }
+}
+
+// Unmeasured in Excel: a list read from another sheet, whose rule keeps its form whole, takes the last line as the
+// measured literal list does.
+TEST(WorkbookCfGridEnd, AValidationOverAnotherSheetKeepsTheLastLine) {
+  for (const bool rows : {true, false}) {
+    SCOPED_TRACE(rows ? "rows" : "columns");
+    Workbook wb = Workbook::create();
+    wb.add_sheet("Sheet2");
+    AddDv(wb, rows ? "B1048575:B1048576" : "XFC2:XFD2", "Sheet2!$A$1:$A$5");
+    ASSERT_TRUE((rows ? wb.delete_rows(0U, 1048569U, 1U) : wb.delete_cols(0U, 16379U, 1U)).has_value());
+    EXPECT_EQ(DvSqref(wb), rows ? "B1048574:B1048576" : "XFB2:XFD2");
+  }
+}
+
+// A totals-row table shrunk at the bottom of the sheet: the dropped rows move below the totals row, and a range they
+// carry to the last row is refilled to it.
+TEST(WorkbookCfGridEnd, TableShrinksAtTheBottomOfTheSheet) {
+  struct Case {
+    std::uint32_t header;
+    const char* range;
+    bool validation;
+    const char* resized;
+    const char* excel_ref;
+    const char* excel;
+  };
+  const Case cases[] = {
+      {1048569U, "B1048570:B1048573", false, "A1048569:B1048572", "A1048569:B1048572",
+       "B1048570:B1048571 B1048573:B1048576"},
+      {1048568U, "B1048569:B1048572", false, "A1048568:B1048571", "A1048568:B1048571",
+       "B1048569:B1048570 B1048572:B1048573"},
+      {1048570U, "B1048571:B1048574", true, "A1048570:B1048574", "A1048570:B1048574",
+       "B1048571:B1048573 B1048575:B1048576"},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(std::string(c.range) + " / " + c.resized);
+    Workbook wb = Workbook::create();
+    AddTotalsTable(wb, c.header);
+    if (c.validation) {
+      AddDv(wb, c.range);
+    } else {
+      AddCf(wb, c.range);
+    }
+    const Expected<void, Error> resized = wb.resize_table(0, Rect(c.resized));
+    ASSERT_TRUE(resized.has_value()) << resized.error().message;
+    EXPECT_EQ(wb.tables()[0].ref, c.excel_ref);
+    EXPECT_EQ(c.validation ? DvSqref(wb) : CfSqref(wb), c.excel);
+  }
+}
+
+// A validation kept in the extension list takes the grid's last rows on a table shrink as a modelled one does.
+TEST(WorkbookCfGridEnd, ARetainedValidationKeepsTheGridEndRows) {
+  Workbook wb = Workbook::create();
+  AddTotalsTable(wb, 1048570U);
+  wb.sheet(0).set_ext_lst_xml(
+      "<extLst><ext uri=\"{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}\" "
+      "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\" "
+      "xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\">"
+      "<x14:dataValidations count=\"1\"><x14:dataValidation type=\"list\" allowBlank=\"1\">"
+      "<x14:formula1><xm:f>Sheet2!$A$1:$A$2</xm:f></x14:formula1>"
+      "<xm:sqref>B1048571:B1048574</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>");
+  const Expected<void, Error> resized = wb.resize_table(0, Rect("A1048570:B1048574"));
+  ASSERT_TRUE(resized.has_value()) << resized.error().message;
+  EXPECT_NE(wb.sheet(0).ext_lst_xml().find("<xm:sqref>B1048571:B1048573 B1048575:B1048576</xm:sqref>"),
+            std::string::npos)
+      << wb.sheet(0).ext_lst_xml();
 }
 
 }  // namespace

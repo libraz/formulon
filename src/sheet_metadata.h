@@ -185,12 +185,13 @@ void shift_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit& e
 /// rectangle they now tile, unless they tiled it before the edit. An insert,
 /// band or whole rows/columns, also covers each inserted cell whose cell on
 /// the line before the insert, in its column (row), was covered. With `far_edge_whole`, a band delete that takes
-/// cells only from a range's last line along the axis, short of that whole line, leaves the range unchanged.
+/// cells only from a range's last line along the axis, short of that whole line, leaves the range unchanged. A delete
+/// leaves a range over the sheet's last row (column) covering it, unless it took the whole range.
 void shift_cf_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit& edit, SqrefOrder order,
                            bool far_edge_whole = false);
 
 /// `shift_sqref_ranges` under `kValidation` for a data validation's ranges,
-/// covering inserted cells as `shift_cf_sqref_ranges` does.
+/// covering inserted cells and keeping the sheet's last line as `shift_cf_sqref_ranges` does.
 void shift_validation_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit& edit);
 
 /// The row that window row `row` (`first_row <= row <= last_row`) moves to when rows `first_row`..`last_row` rotate

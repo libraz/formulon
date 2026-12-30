@@ -64,11 +64,42 @@ void shift_sqref_ranges(std::vector<MergeRange>& ranges, std::uint32_t index, st
 
 namespace {
 
-// Whether a conditional format range keeps covering the sheet's last row through `edit`: a row delete closes the
-// rows up under a rule over that row and leaves the rule there.
-bool KeepsLastRow(const MergeRange& range, const StructuralEdit& edit) noexcept {
-  return edit.is_delete && edit.row_axis && range.last_row == Sheet::kMaxRows - 1U;
+// Whether a conditional format or validation range keeps covering the sheet's last row or column through `edit`: a
+// delete closes the lines up under a range over that line and leaves the range there.
+bool KeepsLastLine(const MergeRange& range, const StructuralEdit& edit) noexcept {
+  return edit.is_delete &&
+         (edit.row_axis ? range.last_row == Sheet::kMaxRows - 1U : range.last_col == Sheet::kMaxCols - 1U);
 }
+
+// `range` run on to the sheet's last line along the edit's axis.
+void RunToLastLine(MergeRange& range, bool row_axis) noexcept {
+  (row_axis ? range.last_row : range.last_col) = (row_axis ? Sheet::kMaxRows : Sheet::kMaxCols) - 1U;
+}
+
+}  // namespace
+
+namespace detail {
+
+void CloseUpRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit) {
+  std::vector<MergeRange> out;
+  for (MergeRange range : ranges) {
+    const bool keeps_last_line = KeepsLastLine(range, edit);
+    bool drop = false;
+    ShiftAxisRange(range, edit.index, edit.count, /*is_delete=*/true, edit.row_axis, &drop);
+    if (drop) {
+      continue;
+    }
+    if (keeps_last_line) {
+      RunToLastLine(range, edit.row_axis);
+    }
+    out.push_back(range);
+  }
+  ranges = std::move(out);
+}
+
+}  // namespace detail
+
+namespace {
 
 // The smallest rectangle covering both `a` and `b`.
 MergeRange BoundingBox(const MergeRange& a, const MergeRange& b) {
@@ -446,6 +477,8 @@ bool DeleteTouchesFarLineOnly(const MergeRange& range, const StructuralEdit& edi
   return edit.band->first > cross_first || edit.band->last < cross_last;
 }
 
+// With `grow`, the ranges of a conditional format or validation: inserted cells they border join them, and a delete
+// leaves one over the sheet's last line covering it.
 void EditSqrefRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit, SqrefMode mode, SqrefOrder order,
                      bool grow, bool far_edge_whole = false) {
   if (!edit.band.has_value()) {
@@ -481,22 +514,9 @@ void EditSqrefRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit
         out.insert(out.begin() + static_cast<std::ptrdiff_t>(ends[i]), rest.begin(), rest.end());
       }
       ranges = std::move(out);
-    } else if (mode == SqrefMode::kCf && edit.is_delete && edit.row_axis) {
-      std::vector<MergeRange> out;
-      for (MergeRange range : ranges) {
-        const bool keeps_last_row = KeepsLastRow(range, edit);
-        bool drop = false;
-        ShiftAxisRange(range, edit.index, edit.count, /*is_delete=*/true, /*row_axis=*/true, &drop);
-        if (drop) {
-          continue;
-        }
-        if (keeps_last_row) {
-          range.last_row = Sheet::kMaxRows - 1U;
-        }
-        out.push_back(range);
-      }
-      ranges = std::move(out);
-      JoinDeleteSeams(ranges, edit.index, /*row_axis=*/true);
+    } else if (grow && edit.is_delete) {
+      detail::CloseUpRanges(ranges, edit);
+      JoinDeleteSeams(ranges, edit.index, edit.row_axis);
     } else {
       shift_sqref_ranges(ranges, edit.index, edit.count, edit.is_delete, edit.row_axis);
     }
@@ -549,8 +569,16 @@ void EditSqrefRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit
     const bool cuts = edit.is_delete && axial_first < edit.index + edit.count;
     bool drop = false;
     ShiftAxisRange(moving, edit.index, edit.count, edit.is_delete, edit.row_axis, &drop);
-    if (mode == SqrefMode::kCf && !drop && KeepsLastRow(source, edit)) {
-      moving.last_row = Sheet::kMaxRows - 1U;
+    if (grow && KeepsLastLine(source, edit)) {
+      if (drop && (edit.row_axis ? range.first_row : range.first_col) < edit.index) {
+        // The line above the delete runs on over all of it: the range covers what it did.
+        out.push_back(range);
+        close_whole_range();
+        continue;
+      }
+      if (!drop) {
+        RunToLastLine(moving, edit.row_axis);
+      }
     }
     // An insert inside the element leaves the inserted cells covered: inside
     // the range, or on its edge when the line before is covered too.

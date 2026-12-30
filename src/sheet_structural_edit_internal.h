@@ -29,6 +29,10 @@ void ShiftAxisRange(MergeRange& range, std::uint32_t index, std::uint32_t count,
 void ShiftRangeList(std::vector<MergeRange>& ranges, std::uint32_t index, std::uint32_t count, bool is_delete,
                     bool row_axis);
 
+// Moves the ranges of a conditional format or validation for the whole-row or whole-column delete `edit`: each closes
+// up, one with no cell left goes, and one over the sheet's last row (column) keeps covering it.
+void CloseUpRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit);
+
 // Applies `shift` to `ranges` for a whole-row or whole-column edit, except that
 // a range over every line of the edit's axis (a whole column under a row edit)
 // stays as it is, as Excel keeps it.
