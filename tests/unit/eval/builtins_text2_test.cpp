@@ -377,10 +377,10 @@ TEST(BuiltinsText2Unichar, SupplementaryEmoji) {
 }
 
 TEST(BuiltinsText2Unichar, MaxValidCodepoint) {
-  // U+10FFFF -> 4-byte UTF-8 0xF4 0x8F 0xBF 0xBF.
-  const Value v = EvalSource("=UNICHAR(1114111)");
+  // U+10FFFD, the last code point that is not a noncharacter -> 4-byte UTF-8 0xF4 0x8F 0xBF 0xBD.
+  const Value v = EvalSource("=UNICHAR(1114109)");
   ASSERT_TRUE(v.is_text());
-  EXPECT_EQ(v.as_text(), "\xF4\x8F\xBF\xBF");
+  EXPECT_EQ(v.as_text(), "\xF4\x8F\xBF\xBD");
 }
 
 TEST(BuiltinsText2Unichar, ZeroIsValueError) {
@@ -402,25 +402,14 @@ TEST(BuiltinsText2Unichar, AboveMaxIsValueError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
-TEST(BuiltinsText2Unichar, SurrogateLowEndIsValueError) {
-  // 0xD800 - first UTF-16 surrogate half.
-  const Value v = EvalSource("=UNICHAR(55296)");
-  ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.as_error(), ErrorCode::Value);
-}
-
-TEST(BuiltinsText2Unichar, SurrogateHighEndIsValueError) {
-  // 0xDFFF - last UTF-16 surrogate half.
-  const Value v = EvalSource("=UNICHAR(57343)");
-  ASSERT_TRUE(v.is_error());
-  EXPECT_EQ(v.as_error(), ErrorCode::Value);
-}
-
-TEST(BuiltinsText2Unichar, NoncharactersOfTheBasicPlaneAreErrors) {
-  for (const char* n : {"64976", "65007", "65534", "65535"}) {
-    EXPECT_TRUE(EvalSource("=UNICHAR(" + std::string(n) + ")").is_error()) << n;
+TEST(BuiltinsText2Unichar, SurrogatesAndNoncharactersAreNotAvailable) {
+  for (const char* n :
+       {"55296", "57343", "64976", "65007", "65534", "65535", "131070", "131071", "1114110", "1114111"}) {
+    const Value v = EvalSource("=UNICHAR(" + std::string(n) + ")");
+    ASSERT_TRUE(v.is_error()) << n;
+    EXPECT_EQ(v.as_error(), ErrorCode::NA) << n;
   }
-  for (const char* n : {"64975", "65008", "65533"}) {
+  for (const char* n : {"55295", "57344", "64975", "65008", "65533"}) {
     EXPECT_TRUE(EvalSource("=UNICHAR(" + std::string(n) + ")").is_text()) << n;
   }
 }
