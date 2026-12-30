@@ -53,6 +53,40 @@ TEST(SheetReadRange, SurfacesSpillPhantomValues) {
   EXPECT_EQ(bulk[1], Value::number(2.0));
   EXPECT_EQ(bulk[2], Value::number(3.0));
 }
+// Regions that start and end on different rows, side by side and one below another, read as cell by cell.
+TEST(SheetReadRange, MatchesResolveCellValueOverStaggeredSpills) {
+  Sheet s("Sheet1");
+  double next = 1.0;
+  const auto spill = [&](std::uint32_t row, std::uint32_t col, std::uint32_t rows, std::uint32_t cols) {
+    std::vector<Value> cells;
+    for (std::uint32_t i = 0; i < rows * cols; ++i) {
+      cells.push_back(Value::number(next++));
+    }
+    ASSERT_TRUE(s.commit_spill(row, col, rows, cols, std::move(cells)));
+  };
+  spill(0U, 4U, 5U, 2U);
+  spill(1U, 0U, 1U, 3U);
+  spill(2U, 0U, 2U, 2U);
+  spill(3U, 2U, 3U, 2U);
+  spill(6U, 0U, 1U, 7U);
+  s.set_cell_value(5U, 1U, Value::number(-1.0));
+  for (std::uint32_t first_row = 0; first_row < 4U; ++first_row) {
+    for (std::uint32_t first_col = 0; first_col < 5U; ++first_col) {
+      Arena arena;
+      std::vector<Value> bulk;
+      std::vector<std::size_t> formula_indices;
+      s.read_range(first_row, 7U, first_col, 7U, arena, bulk, formula_indices);
+      std::size_t index = 0;
+      for (std::uint32_t row = first_row; row <= 7U; ++row) {
+        for (std::uint32_t col = first_col; col <= 7U; ++col, ++index) {
+          EXPECT_EQ(bulk[index], s.resolve_cell_value(row, col))
+              << first_row << "," << first_col << ": " << row << "," << col;
+        }
+      }
+      EXPECT_EQ(bulk.size(), index);
+    }
+  }
+}
 TEST(SheetReadRange, ReportsFormulaCoordinatesInsteadOfEvaluatingThem) {
   Sheet s("Sheet1");
   s.set_cell_value(0U, 0U, Value::number(5.0));

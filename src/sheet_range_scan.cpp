@@ -45,6 +45,43 @@ void for_each_stored_row_in(const Rows& rows, std::uint64_t row_begin, std::uint
   }
 }
 
+// The regions of a scan that meet the current row, left to right, while the rows are visited downwards. Committed
+// regions do not overlap, so their column spans in one row are disjoint.
+class RowRegions {
+ public:
+  void add(const SpillRegion& region) { regions_.push_back(&region); }
+  bool empty() const noexcept { return regions_.empty(); }
+  /// Orders the added regions; call once before the first `at_row`.
+  void start() {
+    sort_by_index(regions_, [](const SpillRegion* lhs, const SpillRegion* rhs) {
+      return lhs->anchor_row != rhs->anchor_row ? lhs->anchor_row < rhs->anchor_row : lhs->anchor_col < rhs->anchor_col;
+    });
+  }
+  /// The regions covering a cell of `row`, which is past every row asked for before.
+  const std::vector<const SpillRegion*>& at_row(std::uint32_t row) {
+    const auto ended = [row](const SpillRegion* region) {
+      return static_cast<std::uint64_t>(region->anchor_row) + region->rows <= row;
+    };
+    active_.erase(std::remove_if(active_.begin(), active_.end(), ended), active_.end());
+    const std::size_t kept = active_.size();
+    for (; next_ < regions_.size() && regions_[next_]->anchor_row <= row; ++next_) {
+      if (!ended(regions_[next_])) {
+        active_.push_back(regions_[next_]);
+      }
+    }
+    if (active_.size() != kept) {
+      sort_by_index(active_,
+                    [](const SpillRegion* lhs, const SpillRegion* rhs) { return lhs->anchor_col < rhs->anchor_col; });
+    }
+    return active_;
+  }
+
+ private:
+  std::vector<const SpillRegion*> regions_;
+  std::vector<const SpillRegion*> active_;
+  std::size_t next_ = 0;
+};
+
 }  // namespace
 
 std::size_t Sheet::materialised_cells_in_rect_locked(std::uint32_t row_begin, std::uint64_t row_end,
@@ -217,11 +254,12 @@ std::uint64_t Sheet::cells_in_range(std::uint32_t first_row, std::uint32_t first
   }
 
   const ReadLock guard(*this);
-  std::vector<const SpillRegion*> regions;
+  RowRegions regions;
   if (spill_table_ != nullptr) {
     spill_table_->for_each_region_in(start_row, static_cast<std::uint64_t>(last_row) + 1U, first_col,
                                      static_cast<std::uint64_t>(last_col) + 1U,
-                                     [&regions](const SpillRegion& region) { regions.push_back(&region); });
+                                     [&regions](const SpillRegion& region) { regions.add(region); });
+    regions.start();
   }
 
   // Phantom-free rectangles taller than the stored row count walk the sorted
@@ -253,10 +291,7 @@ std::uint64_t Sheet::cells_in_range(std::uint32_t first_row, std::uint32_t first
       }
     }
     bool phantom_cols = false;
-    for (const SpillRegion* region : regions) {
-      if (row < region->anchor_row || row - region->anchor_row >= region->rows) {
-        continue;
-      }
+    for (const SpillRegion* region : regions.at_row(row)) {
       const std::uint32_t span_first = std::max(col_begin, region->anchor_col);
       const std::uint32_t span_last = std::min(last_col, region->anchor_col + region->cols - 1U);
       for (std::uint32_t col = span_first; col <= span_last; ++col) {
@@ -318,27 +353,30 @@ void Sheet::read_range(std::uint32_t first_row, std::uint32_t last_row, std::uin
   const ReadLock guard(*this);
 
   // Narrow the spill table to the regions this rectangle can actually reach,
-  // once, so the per-coordinate test scans only those instead of paying a
-  // banded-index lookup per cell.
-  std::vector<const SpillRegion*> regions;
+  // once, instead of paying a banded-index lookup per cell.
+  RowRegions regions;
   if (spill_table_ != nullptr) {
     spill_table_->for_each_region_in(first_row, static_cast<std::uint64_t>(last_row) + 1U, first_col,
                                      static_cast<std::uint64_t>(last_col) + 1U,
-                                     [&regions](const SpillRegion& region) { regions.push_back(&region); });
+                                     [&regions](const SpillRegion& region) { regions.add(region); });
+    regions.start();
   }
-  const auto covering = [&regions](std::uint32_t row, std::uint32_t col) noexcept -> const SpillRegion* {
-    for (const SpillRegion* region : regions) {
-      if (!RectIntersectsSpan(*region, row, static_cast<std::uint64_t>(row) + 1U, col,
-                              static_cast<std::uint64_t>(col) + 1U)) {
-        continue;
-      }
-      // The anchor reads as its own stored cell, matching the scalar path.
-      return (row == region->anchor_row && col == region->anchor_col) ? nullptr : region;
-    }
-    return nullptr;
-  };
 
   for (std::uint32_t row = first_row; row <= last_row; ++row) {
+    const std::vector<const SpillRegion*>& in_row = regions.at_row(row);
+    std::size_t region_at = 0;  // The first region of the row ending past `col`.
+    const auto covering = [&](std::uint32_t col) noexcept -> const SpillRegion* {
+      while (region_at < in_row.size() &&
+             static_cast<std::uint64_t>(in_row[region_at]->anchor_col) + in_row[region_at]->cols <= col) {
+        ++region_at;
+      }
+      if (region_at == in_row.size() || in_row[region_at]->anchor_col > col) {
+        return nullptr;
+      }
+      // The anchor reads as its own stored cell, matching the scalar path.
+      const SpillRegion* region = in_row[region_at];
+      return row == region->anchor_row && col == region->anchor_col ? nullptr : region;
+    };
     const auto row_it = rows_.find(row);
     RowCells::const_iterator next;
     RowCells::const_iterator stop;
@@ -362,7 +400,7 @@ void Sheet::read_range(std::uint32_t first_row, std::uint32_t last_row, std::uin
         out.push_back(adopt_text_into(text_arena, cell->cached_value));
         continue;
       }
-      if (const SpillRegion* region = covering(row, col); region != nullptr) {
+      if (const SpillRegion* region = covering(col); region != nullptr) {
         out.push_back(adopt_text_into(text_arena, region->cells[SpillCellIndex(*region, row, col)]));
         continue;
       }
