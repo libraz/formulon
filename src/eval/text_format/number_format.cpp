@@ -140,32 +140,21 @@ int format_decimal_places(std::string_view format) {
   return most;
 }
 
-// Whether a section holds an elapsed hour (`[h]`) beside an `AM/PM` or Chinese AM/PM marker.
-bool elapsed_hour_beside_marker(const Section& section) noexcept {
-  bool elapsed_hour = false;
-  bool marker = false;
-  for (const Token& tk : section.tokens) {
-    elapsed_hour = elapsed_hour || tk.kind == Tok::DateElapsedH;
-    marker = marker || tk.kind == Tok::AmPm || tk.kind == Tok::AmPmChinese;
-  }
-  return elapsed_hour && marker;
-}
-
-// Whether a section holds an elapsed unit (`[h]`, `[m]`, `[s]`) beside an `AM/PM`, `A/P` or Chinese AM/PM
-// marker.
-bool elapsed_time_beside_marker(const Section& section) noexcept {
+// Whether a section holds an elapsed unit (`[h]`, `[m]`, `[s]`) beside an `AM/PM` or Chinese AM/PM
+// marker, or with `letters` an `A/P` one.
+bool elapsed_time_beside_marker(const Section& section, bool letters) noexcept {
   bool elapsed = false;
   bool marker = false;
   for (const Token& tk : section.tokens) {
     elapsed = elapsed || tk.kind == Tok::DateElapsedH || tk.kind == Tok::DateElapsedM || tk.kind == Tok::DateElapsedS;
-    marker = marker || tk.kind == Tok::AmPm || tk.kind == Tok::AP || tk.kind == Tok::AmPmChinese;
+    marker = marker || tk.kind == Tok::AmPm || tk.kind == Tok::AmPmChinese || (letters && tk.kind == Tok::AP);
   }
   return elapsed && marker;
 }
 
 // Whether TEXT refuses a section: a decimal point ahead of a date section's first date or time token, as entry
-// does, and where the locale says so an elapsed hour beside an AM/PM marker.
-bool text_refuses_section(const Section& section, const LocaleFacts& facts) noexcept {
+// does, or an elapsed unit beside an AM/PM or Chinese AM/PM marker.
+bool text_refuses_section(const Section& section) noexcept {
   bool date = false;
   bool point_before_date = false;
   for (const Token& tk : section.tokens) {
@@ -175,7 +164,7 @@ bool text_refuses_section(const Section& section, const LocaleFacts& facts) noex
       date = true;
     }
   }
-  return (date && point_before_date) || (facts.elapsed_hour_refuses_meridiem && elapsed_hour_beside_marker(section));
+  return (date && point_before_date) || elapsed_time_beside_marker(section, /*letters=*/false);
 }
 
 bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
@@ -197,7 +186,7 @@ bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
         (section.has_wide_fill && localized && facts.wide_fill_refuses_text) ||
         (i >= 2U && section.cond_op != CondOp::kNone) ||
         // Excel refuses a file with such a pair, so a cell under a kept record draws as General.
-        (localized ? text_refuses_section(section, facts) : elapsed_time_beside_marker(section))) {
+        (localized ? text_refuses_section(section) : elapsed_time_beside_marker(section, /*letters=*/true))) {
       return false;
     }
   }
@@ -1061,7 +1050,8 @@ bool entry_accepts_format(std::string_view format) {
   for (std::size_t i = 0; i < parsed.sections.size(); ++i) {
     const Section& section = parsed.sections[i];
     if (section.has_invalid_bracket || (i >= 2U && section.cond_op != CondOp::kNone) ||
-        elapsed_time_beside_marker(section) || !entry_accepts_section(section, parsed.raw[i], i, facts)) {
+        elapsed_time_beside_marker(section, /*letters=*/true) ||
+        !entry_accepts_section(section, parsed.raw[i], i, facts)) {
       return false;
     }
   }

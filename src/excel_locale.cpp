@@ -608,10 +608,9 @@ constexpr LocaleFacts kJapaneseFacts{
     "AM",  // text_format.text_time_am
     "PM",  // text_format.text_time_pm
     {},
-    true,   // text_format.text_time_a_p
-    true,   // AM / PM marker spells the code's letters
-    false,  // TEXT refuses an elapsed hour beside AM / PM
-    true,   // TEXT refuses a wide fill
+    true,  // text_format.text_time_a_p
+    true,  // AM / PM marker spells the code's letters
+    true,  // TEXT refuses a wide fill
     DbcsCodepage::kJis0208,
     true,                   // code_char_jp_probes.char_halfwidth_kata_177
     true,                   // value_numbervalue.value_fullwidth_digits
@@ -687,7 +686,6 @@ constexpr LocaleFacts kEnglishFacts{
     {},
     true,   // text_format.text_time_a_p
     false,  // AM / PM marker spells the code's letters
-    false,  // TEXT refuses an elapsed hour beside AM / PM
     false,  // TEXT refuses a wide fill
     DbcsCodepage::kNone,
     false,
@@ -766,7 +764,6 @@ constexpr LocaleFacts kGermanFacts{
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
-    false,                // TEXT refuses an elapsed hour beside AM / PM
     false,                // TEXT refuses a wide fill
     DbcsCodepage::kNone,  // lenb_hangul
     false,
@@ -845,7 +842,6 @@ constexpr LocaleFacts kFrenchFacts{
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
-    false,                // TEXT refuses an elapsed hour beside AM / PM
     false,                // TEXT refuses a wide fill
     DbcsCodepage::kNone,  // lenb_hangul
     false,
@@ -922,7 +918,6 @@ constexpr LocaleFacts kChineseFacts{
     {"上午", "下午"},
     true,                   // text_format.text_time_a_p
     true,                   // AM / PM marker spells the code's letters
-    false,                  // TEXT refuses an elapsed hour beside AM / PM
     true,                   // TEXT refuses a wide fill
     DbcsCodepage::kGb2312,  // lenb_kanji_not_in_gb2312
     false,                  // code_char_jp_probes.char_halfwidth_kata_177
@@ -999,7 +994,6 @@ constexpr LocaleFacts kKoreanFacts{
     {},
     true,                    // text_format.text_time_a_p
     true,                    // AM / PM marker spells the code's letters
-    false,                   // TEXT refuses an elapsed hour beside AM / PM
     true,                    // TEXT refuses a wide fill
     DbcsCodepage::kKsX1001,  // code_hangul
     false,                   // code_char_jp_probes.char_halfwidth_kata_177
@@ -1076,7 +1070,6 @@ constexpr LocaleFacts kThaiFacts{
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
-    false,                // TEXT refuses an elapsed hour beside AM / PM
     false,                // TEXT refuses a wide fill
     DbcsCodepage::kNone,  // lenb_hangul
     false,
@@ -1156,7 +1149,6 @@ constexpr LocaleFacts kRussianFacts{
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
-    false,                // TEXT refuses an elapsed hour beside AM / PM
     false,                // TEXT refuses a wide fill
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177
@@ -1235,7 +1227,6 @@ constexpr LocaleFacts kTraditionalChineseFacts{
     {"上午", "下午"},
     true,                             // text_format.text_time_a_p
     true,                             // AM / PM marker spells the code's letters
-    false,                            // TEXT refuses an elapsed hour beside AM / PM
     true,                             // TEXT refuses a wide fill
     DbcsCodepage::kBig5,              // code_char_jp_probes (Big5, no ETEN rows), lenb_kanji_not_in_gb2312
     false,                            // code_char_jp_probes.char_halfwidth_kata_177
@@ -1315,7 +1306,6 @@ constexpr LocaleFacts kItalianFacts{
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
-    false,                // TEXT refuses an elapsed hour beside AM / PM
     false,                // TEXT refuses a wide fill
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177
@@ -1394,7 +1384,6 @@ constexpr LocaleFacts kDutchFacts{
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
-    false,                // TEXT refuses an elapsed hour beside AM / PM
     false,                // TEXT refuses a wide fill
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177
@@ -1476,7 +1465,6 @@ constexpr LocaleFacts kSpanishFacts{
     {},
     false,                // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
-    true,                 // TEXT refuses an elapsed hour beside AM / PM
     false,                // TEXT refuses a wide fill
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177
@@ -1557,7 +1545,6 @@ constexpr LocaleFacts kMexicanSpanishFacts{
     {},
     false,                // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
-    true,                 // TEXT refuses an elapsed hour beside AM / PM
     false,                // TEXT refuses a wide fill
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177
@@ -1636,7 +1623,6 @@ constexpr LocaleFacts kPortugueseFacts{
     {},
     true,                 // text_format.text_time_a_p
     false,                // AM / PM marker spells the code's letters
-    false,                // TEXT refuses an elapsed hour beside AM / PM
     false,                // TEXT refuses a wide fill
     DbcsCodepage::kNone,  // lenb_hangul
     false,                // code_char_jp_probes.char_halfwidth_kata_177

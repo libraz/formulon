@@ -1,6 +1,7 @@
 #include "eval/text_format/format_localize.h"
 
 #include <cmath>
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -265,12 +266,28 @@ TEST(FormatLocalizeRender, SpanishStoredCodeWritesTheLetterMarker) {
   EXPECT_EQ(Render(0.75, "hh:mm AM/PM", es_mx).text, "06:00 pm");
 }
 
-TEST(FormatLocalizeRender, SpanishTextRefusesAnElapsedHourBesideAMarker) {
-  for (const ExcelProfile profile :
-       {ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsES}, ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsMX}}) {
-    EXPECT_EQ(Render(0.75, "[h]:mm AM/PM", profile).status, FormatStatus::kValueError);
-    EXPECT_EQ(Render(0.75, "[h]:mm 上午/下午", profile).status, FormatStatus::kValueError);
-    const Rendered letters = Render(0.75, "[h]:mm a/p", profile);
+TEST(FormatLocalizeRender, TextRefusesAnElapsedTimeBesideAMarker) {
+  for (std::size_t i = 0; i < 14U; ++i) {
+    const ExcelProfile profile{ExcelHost::kMac365, static_cast<ExcelLocale>(i)};
+    SCOPED_TRACE(i);
+    // Dutch and Russian spell the hour, and Russian the minute, in letters of their own.
+    const std::string code = profile.locale == ExcelLocale::kNlNL   ? "[u]:mm"
+                             : profile.locale == ExcelLocale::kRuRU ? "[ч]:мм"
+                                                                    : "[h]:mm";
+    EXPECT_EQ(Render(0.75, code, profile).text, "18:00");
+    EXPECT_EQ(Render(0.75, code + " AM/PM", profile).status, FormatStatus::kValueError);
+    EXPECT_EQ(Render(0.75, code + " 上午/下午", profile).status, FormatStatus::kValueError);
+  }
+  for (const ExcelLocale locale : {ExcelLocale::kJaJP, ExcelLocale::kEsES}) {
+    const ExcelProfile profile{ExcelHost::kMac365, locale};
+    for (const std::string code : {"[m]:ss", "[s]"}) {
+      EXPECT_EQ(Render(1.75, code, profile).text, code == "[s]" ? "151200" : "2520:00");
+      EXPECT_EQ(Render(1.75, code + " AM/PM", profile).status, FormatStatus::kValueError) << code;
+      EXPECT_EQ(Render(1.75, code + " 上午/下午", profile).status, FormatStatus::kValueError) << code;
+    }
+  }
+  for (const ExcelLocale locale : {ExcelLocale::kEsES, ExcelLocale::kEsMX}) {
+    const Rendered letters = Render(0.75, "[h]:mm a/p", ExcelProfile{ExcelHost::kMac365, locale});
     EXPECT_EQ(letters.status, FormatStatus::kOk);
     EXPECT_EQ(letters.text, "18:00 00/p");
   }

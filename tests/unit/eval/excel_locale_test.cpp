@@ -115,7 +115,6 @@ void ExpectFactsEqual(const LocaleFacts& lhs, const LocaleFacts& rhs) {
   EXPECT_EQ(lhs.meridiem_text_names, rhs.meridiem_text_names);
   EXPECT_EQ(lhs.short_meridiem, rhs.short_meridiem);
   EXPECT_EQ(lhs.meridiem_spells_code, rhs.meridiem_spells_code);
-  EXPECT_EQ(lhs.elapsed_hour_refuses_meridiem, rhs.elapsed_hour_refuses_meridiem);
   EXPECT_EQ(lhs.wide_fill_refuses_text, rhs.wide_fill_refuses_text);
   EXPECT_EQ(lhs.dbcs_codepage, rhs.dbcs_codepage);
   EXPECT_EQ(lhs.halfwidth_kana_single_byte, rhs.halfwidth_kana_single_byte);
