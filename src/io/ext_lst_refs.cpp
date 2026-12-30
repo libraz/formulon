@@ -1,6 +1,7 @@
 #include "io/ext_lst_refs.h"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -219,6 +220,42 @@ bool remap_ext_lst_formulas(std::string& xml, const FormulaRemap& remap) {
   for (const pugi::xml_node& node : formulas) {
     if (const std::optional<std::string> text = remap(node.text().get())) {
       node.text().set(text->c_str());
+      changed = true;
+    }
+  }
+  if (changed) {
+    store_root_xml(xml, doc);
+  }
+  return changed;
+}
+
+bool remap_ext_lst_rule_formulas(std::string& xml, const RuleFormulaRemap& rule_remap,
+                                 const FormulaRemap& other_remap) {
+  if (xml.find("xm:f") == std::string::npos) {
+    return false;
+  }
+  pugi::xml_document doc;
+  if (!Load(doc, xml)) {
+    return false;
+  }
+  std::vector<pugi::xml_node> formulas;
+  Collect(doc.document_element(), "xm:f", formulas);
+  bool changed = false;
+  const auto is_rule_owner = [](const pugi::xml_node& element) {
+    const std::string_view name = element.name();
+    return name == "x14:conditionalFormatting" || name == "x14:dataValidation";
+  };
+  for (const pugi::xml_node& node : formulas) {
+    pugi::xml_node owner = node.parent();
+    while (owner.type() == pugi::node_element && !is_rule_owner(owner)) {
+      owner = owner.parent();
+    }
+    std::vector<MergeRange> sqref;
+    const bool ruled =
+        owner.type() == pugi::node_element && parse_sqref_text(owner.child("xm:sqref").text().get(), sqref);
+    const std::string_view text = node.text().get();
+    if (const std::optional<std::string> rewritten = ruled ? rule_remap(sqref, text) : other_remap(text)) {
+      node.text().set(rewritten->c_str());
       changed = true;
     }
   }

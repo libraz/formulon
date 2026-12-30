@@ -1,7 +1,7 @@
 //
-// C ABI tests for `fm_sheet_update_table` changing a table's width, as Excel's Resize Table does: added columns named
-// from their header cells, dropped columns left as plain cells, and structured references to a dropped column sent
-// to #REF!.
+// C ABI tests for `fm_sheet_update_table` changing a table's range, as Excel's Resize Table does: added columns named
+// from their header cells, dropped columns left as plain cells, structured references to a dropped column sent to
+// #REF!, and a totals row moved to the new last row with the rows between rotating past it.
 
 #include <cstddef>
 #include <cstdint>
@@ -401,6 +401,317 @@ TEST(FormulonCApiTableResize, DroppingTheFirstColumnPatchesTheKeptColumnsByTheir
   ASSERT_EQ(fm_sheet_get_table_column_at(wb.handle, 0, 0, 0, &first), 0);
   EXPECT_STREQ(first.name, "b");
   EXPECT_STREQ(first.totals_row_label, "first");
+}
+
+// --- Row changes with a totals row ----------------------------------------------------------------------------------
+
+/// T with its totals row on: A1:C6, the totals on row 6.
+void BuildTotalsTable(WorkbookGuard& wb) {
+  BuildTable(wb);
+  fm_table_patch_t totals = FM_STRUCT_INIT(fm_table_patch_t);
+  totals.totals_row_op = FM_PATCH_OP_SET;
+  totals.totals_row = 1;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &totals), 0) << fm_get_last_error_message();
+  ASSERT_TRUE(RangeIs(wb.handle, {0, 0, 5, 2}));
+}
+
+std::string Num(double number) {
+  return "n:" + std::to_string(number);
+}
+
+/// A cell's formula, else its text, else its number as `Num` spells it; empty for a blank cell.
+std::string Content(fm_workbook_t* wb, std::uint32_t row, std::uint32_t col) {
+  std::string formula = Formula(wb, row, col);
+  if (!formula.empty()) {
+    return formula;
+  }
+  const fm_value_t v = Value(wb, row, col);
+  if (v.kind == FM_VALUE_KIND_TEXT) {
+    return v.u.text;
+  }
+  return v.kind == FM_VALUE_KIND_NUMBER ? Num(v.u.number) : "";
+}
+
+/// Columns A:C of one row.
+std::vector<std::string> Row(fm_workbook_t* wb, std::uint32_t row) {
+  return {Content(wb, row, 0), Content(wb, row, 1), Content(wb, row, 2)};
+}
+
+TEST(FormulonCApiTableResize, AShrinkMovesTheTotalsRowUpAndTheDroppedRowBelowIt) {
+  WorkbookGuard wb;
+  BuildTotalsTable(wb);
+  const std::vector<std::string> totals = Row(wb.handle, 5);
+  ASSERT_FALSE(totals[2].empty());
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 5, 4, 9.0), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 7, 0, 7.0), 0);
+  ASSERT_EQ(Resize(wb.handle, {0, 0, 4, 2}), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, {0, 0, 4, 2}));
+  EXPECT_EQ(Row(wb.handle, 3), (std::vector<std::string>{Num(3.0), Num(7.0), ""}));
+  EXPECT_EQ(Row(wb.handle, 4), totals);
+  EXPECT_EQ(Row(wb.handle, 5), (std::vector<std::string>{Num(4.0), Num(8.0), ""}));
+  EXPECT_EQ(Content(wb.handle, 5, 4), Num(9.0));
+  EXPECT_EQ(Content(wb.handle, 7, 0), Num(7.0));
+}
+
+TEST(FormulonCApiTableResize, ATwoRowShrinkKeepsTheDroppedRowsInOrder) {
+  WorkbookGuard wb;
+  BuildTotalsTable(wb);
+  const std::vector<std::string> totals = Row(wb.handle, 5);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 4, "=B6"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 4, "=B5"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 4, "=SUM(B2:B6)"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 3, 4, "=SUM(B4:B6)"), 0);
+  ASSERT_EQ(Resize(wb.handle, {0, 0, 3, 2}), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Row(wb.handle, 3), totals);
+  EXPECT_EQ(Row(wb.handle, 4), (std::vector<std::string>{Num(3.0), Num(7.0), ""}));
+  EXPECT_EQ(Row(wb.handle, 5), (std::vector<std::string>{Num(4.0), Num(8.0), ""}));
+  EXPECT_EQ(Formula(wb.handle, 0, 4), "=B4");
+  EXPECT_EQ(Formula(wb.handle, 1, 4), "=B6");
+  EXPECT_EQ(Formula(wb.handle, 2, 4), "=SUM(B2:B4)");
+  EXPECT_EQ(Formula(wb.handle, 3, 4), "=SUM(B4:B4)");
+}
+
+TEST(FormulonCApiTableResize, AGrowMovesTheTotalsRowDownAndTheAbsorbedRowUp) {
+  WorkbookGuard wb;
+  BuildTotalsTable(wb);
+  const std::vector<std::string> totals = Row(wb.handle, 5);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 6, 0, 9.0), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 6, 1, 10.0), 0);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 7, 0, 11.0), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 4, "=B6"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 1, 4, "=B7"), 0);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 2, 4, "=B5"), 0);
+  ASSERT_EQ(Resize(wb.handle, {0, 0, 6, 2}), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(RangeIs(wb.handle, {0, 0, 6, 2}));
+  EXPECT_EQ(Row(wb.handle, 4), (std::vector<std::string>{Num(4.0), Num(8.0), ""}));
+  EXPECT_EQ(Row(wb.handle, 5), (std::vector<std::string>{Num(9.0), Num(10.0), ""}));
+  EXPECT_EQ(Row(wb.handle, 6), totals);
+  EXPECT_EQ(Content(wb.handle, 7, 0), Num(11.0));
+  EXPECT_EQ(Formula(wb.handle, 0, 4), "=B7");
+  EXPECT_EQ(Formula(wb.handle, 1, 4), "=B6");
+  EXPECT_EQ(Formula(wb.handle, 2, 4), "=B5");
+}
+
+/// `formula` with its structured reference to column c sent to #REF!.
+std::string DroppedC(std::string formula) {
+  const std::size_t at = formula.find("[c]");
+  EXPECT_NE(at, std::string::npos) << formula;
+  return at == std::string::npos ? formula : formula.replace(at, 3U, "#REF!");
+}
+
+TEST(FormulonCApiTableResize, ADroppedRightColumnStaysWhileTheKeptColumnsRotate) {
+  WorkbookGuard wb;
+  BuildTotalsTable(wb);
+  const std::vector<std::string> totals = Row(wb.handle, 5);
+  ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 4, 2, 9.0), 0);
+  ASSERT_EQ(Resize(wb.handle, {0, 0, 4, 1}), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Row(wb.handle, 4), (std::vector<std::string>{totals[0], totals[1], Num(9.0)}));
+  EXPECT_EQ(Row(wb.handle, 5), (std::vector<std::string>{Num(4.0), Num(8.0), DroppedC(totals[2])}));
+}
+
+TEST(FormulonCApiTableResize, ADroppedLeftColumnRotatesUnlessARightColumnDropsToo) {
+  {
+    WorkbookGuard wb;
+    BuildTotalsTable(wb);
+    const std::vector<std::string> totals = Row(wb.handle, 5);
+    ASSERT_EQ(Value(wb.handle, 5, 0).kind, FM_VALUE_KIND_TEXT);
+    ASSERT_EQ(Resize(wb.handle, {0, 1, 4, 2}), 0) << fm_get_last_error_message();
+    EXPECT_TRUE(RangeIs(wb.handle, {0, 1, 4, 2}));
+    EXPECT_EQ(Row(wb.handle, 4), totals);
+    EXPECT_EQ(Row(wb.handle, 5), (std::vector<std::string>{Num(4.0), Num(8.0), ""}));
+  }
+  {
+    WorkbookGuard wb;
+    BuildTotalsTable(wb);
+    const std::vector<std::string> totals = Row(wb.handle, 5);
+    ASSERT_EQ(Value(wb.handle, 5, 0).kind, FM_VALUE_KIND_TEXT);
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 4, 2, 9.0), 0);
+    ASSERT_EQ(Resize(wb.handle, {0, 1, 4, 1}), 0) << fm_get_last_error_message();
+    EXPECT_TRUE(RangeIs(wb.handle, {0, 1, 4, 1}));
+    EXPECT_EQ(Row(wb.handle, 4), (std::vector<std::string>{Num(4.0), totals[1], Num(9.0)}));
+    EXPECT_EQ(Row(wb.handle, 5), (std::vector<std::string>{totals[0], Num(8.0), DroppedC(totals[2])}));
+  }
+}
+
+/// Table T over A1:<last>5 with columns h1.. and row r of column c holding r * 10^c; its totals row is then turned on
+/// (label in the first column, SUBTOTAL in the last) and column `function_column`, when set, given `function`.
+void BuildPowersTable(WorkbookGuard& wb, std::uint32_t width, int function_column, std::int32_t function) {
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::vector<std::string> names;
+  for (std::uint32_t c = 0; c < width; ++c) {
+    names.push_back("h" + std::to_string(c + 1U));
+    ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 0, c, names.back().c_str()), 0);
+  }
+  for (std::uint32_t r = 1; r <= 4U; ++r) {
+    double value = static_cast<double>(r);
+    for (std::uint32_t c = 0; c < width; ++c, value *= 10.0) {
+      ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, r, c, value), 0);
+    }
+  }
+  std::vector<const char*> columns;
+  for (const std::string& name : names) {
+    columns.push_back(name.c_str());
+  }
+  const fm_cell_rect_t ref{0, 0, 4, width - 1U};
+  std::size_t index = 99U;
+  ASSERT_EQ(AddTable(wb.handle, 0, &ref, "T", columns.data(), width, "TableStyleMedium2", 1, 0, &index), 0)
+      << fm_get_last_error_message();
+  fm_table_patch_t totals = FM_STRUCT_INIT(fm_table_patch_t);
+  totals.totals_row_op = FM_PATCH_OP_SET;
+  totals.totals_row = 1;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &totals), 0) << fm_get_last_error_message();
+  ASSERT_EQ(Value(wb.handle, 5, 0).kind, FM_VALUE_KIND_TEXT);
+  ASSERT_FALSE(Formula(wb.handle, 5, width - 1U).empty());
+  if (function_column >= 0) {
+    ASSERT_EQ(
+        UpdateTableColumns(wb.handle, 0, 0,
+                           TableColumnsAt(static_cast<std::size_t>(function_column), TableColumnTotals(function))),
+        0)
+        << fm_get_last_error_message();
+  }
+}
+
+struct LeftColumnCase {
+  const char* label;
+  std::uint32_t width;
+  int function_column;
+  std::int32_t function;
+  fm_cell_rect_t range;
+  /// Rows 1..6 of A:E after the resize: a cell named where its content came from, `-` empty, `#` the totals formula
+  /// of a dropped column with its reference sent to #REF!. Left columns rotate only when no right column drops.
+  const char* rows[6];
+};
+
+TEST(FormulonCApiTableResize, ADroppedLeftColumnFollowsTheRightEdgeRule) {
+  constexpr std::int32_t kSum = FM_TABLE_TOTALS_ROW_FUNCTION_SUM;
+  const LeftColumnCase cases[] = {
+      {"B1:D4",
+       4U,
+       -1,
+       0,
+       {0, 1, 4, 3},
+       {"A1 B1 C1 D1 -", "A2 B2 C2 D2 -", "A3 B3 C3 D3 -", "A4 B4 C4 D4 -", "A6 - - D6 -", "A5 B5 C5 D5 -"}},
+      {"C1:D3",
+       4U,
+       2,
+       kSum,
+       {0, 2, 3, 3},
+       {"A1 B1 C1 D1 -", "A2 B2 C2 D2 -", "A3 B3 C3 D3 -", "A6 - C6 D6 -", "A4 B4 C4 D4 -", "A5 B5 C5 D5 -"}},
+      {"B1:C4",
+       4U,
+       1,
+       kSum,
+       {0, 1, 4, 2},
+       {"A1 B1 C1 D1 -", "A2 B2 C2 D2 -", "A3 B3 C3 D3 -", "A4 B4 C4 D4 -", "A5 B6 - D5 -", "A6 B5 C5 # -"}},
+      {"C1:C3",
+       4U,
+       -1,
+       0,
+       {0, 2, 3, 2},
+       {"A1 B1 C1 D1 -", "A2 B2 C2 D2 -", "A3 B3 C3 D3 -", "A4 B4 - D4 -", "A5 B5 C4 D5 -", "A6 - C5 # -"}},
+      {"A1:B3 of three",
+       3U,
+       1,
+       kSum,
+       {0, 0, 3, 1},
+       {"A1 B1 C1 - -", "A2 B2 C2 - -", "A3 B3 C3 - -", "A6 B6 C4 - -", "A4 B4 C5 - -", "A5 B5 # - -"}},
+      {"B1:B3 of three",
+       3U,
+       -1,
+       0,
+       {0, 1, 3, 1},
+       {"A1 B1 C1 - -", "A2 B2 C2 - -", "A3 B3 C3 - -", "A4 - C4 - -", "A5 B4 C5 - -", "A6 B5 # - -"}},
+      {"B1:B4 of two",
+       2U,
+       -1,
+       0,
+       {0, 1, 4, 1},
+       {"A1 B1 - - -", "A2 B2 - - -", "A3 B3 - - -", "A4 B4 - - -", "A6 B6 - - -", "A5 B5 - - -"}},
+      {"B1:B4 of two, its totals cell empty",
+       2U,
+       1,
+       FM_TABLE_TOTALS_ROW_FUNCTION_NONE,
+       {0, 1, 4, 1},
+       {"A1 B1 - - -", "A2 B2 - - -", "A3 B3 - - -", "A4 B4 - - -", "A6 - - - -", "A5 B5 - - -"}},
+      {"B1:B4 of three, its totals cell summed",
+       3U,
+       1,
+       kSum,
+       {0, 1, 4, 1},
+       {"A1 B1 C1 - -", "A2 B2 C2 - -", "A3 B3 C3 - -", "A4 B4 C4 - -", "A5 B6 C5 - -", "A6 B5 # - -"}},
+      {"C1:C4 of three",
+       3U,
+       -1,
+       0,
+       {0, 2, 4, 2},
+       {"A1 B1 C1 - -", "A2 B2 C2 - -", "A3 B3 C3 - -", "A4 B4 C4 - -", "A6 B6 C6 - -", "A5 B5 C5 - -"}},
+  };
+  for (const LeftColumnCase& tc : cases) {
+    SCOPED_TRACE(tc.label);
+    WorkbookGuard wb;
+    BuildPowersTable(wb, tc.width, tc.function_column, tc.function);
+    std::vector<std::vector<std::string>> before;
+    for (std::uint32_t row = 0; row < 8U; ++row) {
+      std::vector<std::string> cells;
+      for (std::uint32_t col = 0; col < 5U; ++col) {
+        cells.push_back(Content(wb.handle, row, col));
+      }
+      before.push_back(cells);
+    }
+    ASSERT_EQ(Resize(wb.handle, tc.range), 0) << fm_get_last_error_message();
+    EXPECT_TRUE(RangeIs(wb.handle, tc.range));
+    for (std::uint32_t row = 0; row < 8U; ++row) {
+      std::vector<std::string> tokens(5U, "-");
+      if (row < 6U) {
+        std::size_t at = 0U;
+        for (std::string& token : tokens) {
+          const std::size_t end = std::string(tc.rows[row]).find(' ', at);
+          token = std::string(tc.rows[row]).substr(at, end == std::string::npos ? std::string::npos : end - at);
+          at = end + 1U;
+        }
+      }
+      for (std::uint32_t col = 0; col < 5U; ++col) {
+        const std::string& token = tokens[col];
+        std::string want;
+        if (token == "#") {
+          want = "=SUBTOTAL(109,#REF!)";
+        } else if (token != "-") {
+          want = before[static_cast<std::size_t>(token[1] - '1')][static_cast<std::size_t>(token[0] - 'A')];
+        }
+        EXPECT_EQ(Content(wb.handle, row, col), want) << "row " << row + 1U << " column " << col;
+      }
+    }
+  }
+}
+
+TEST(FormulonCApiTableResize, RangesKeepingTheTotalsRowMoveNothing) {
+  {
+    WorkbookGuard wb;
+    BuildTotalsTable(wb);
+    const std::vector<std::string> totals = Row(wb.handle, 5);
+    ASSERT_EQ(Resize(wb.handle, {0, 0, 5, 2}), 0) << fm_get_last_error_message();
+    EXPECT_EQ(Row(wb.handle, 4), (std::vector<std::string>{Num(4.0), Num(8.0), ""}));
+    EXPECT_EQ(Row(wb.handle, 5), totals);
+  }
+  {
+    WorkbookGuard wb;
+    BuildTotalsTable(wb);
+    const std::vector<std::string> totals = Row(wb.handle, 5);
+    ASSERT_EQ(Resize(wb.handle, {0, 0, 5, 3}), 0) << fm_get_last_error_message();
+    EXPECT_EQ(Row(wb.handle, 4), (std::vector<std::string>{Num(4.0), Num(8.0), ""}));
+    EXPECT_EQ(Row(wb.handle, 5), totals);
+    for (std::uint32_t row = 1; row <= 5U; ++row) {
+      EXPECT_EQ(Content(wb.handle, row, 3), "") << row;
+    }
+  }
+}
+
+TEST(FormulonCApiTableResize, AShrinkWithoutATotalsRowMovesNothing) {
+  WorkbookGuard wb;
+  BuildTable(wb);
+  ASSERT_EQ(Resize(wb.handle, {0, 0, 3, 2}), 0) << fm_get_last_error_message();
+  EXPECT_EQ(Row(wb.handle, 3), (std::vector<std::string>{Num(3.0), Num(7.0), ""}));
+  EXPECT_EQ(Row(wb.handle, 4), (std::vector<std::string>{Num(4.0), Num(8.0), ""}));
 }
 
 }  // namespace

@@ -8,8 +8,10 @@
 #ifndef FORMULON_WORKBOOK_REF_REWRITE_H_
 #define FORMULON_WORKBOOK_REF_REWRITE_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -82,14 +84,16 @@ std::vector<std::string_view> sheet_name_views(const std::vector<Sheet>& sheets)
 // bumps `owner`'s reference epoch; `sheets`, `tables` and `pivot_caches` are
 // `owner`'s own.
 //
-// `per_sheet` holds one non-null slot per sheet.
+// `per_sheet` holds one non-null slot per sheet. On the sheet at
+// `skip_rules_on` the conditional-format rule formulas, the validation
+// formulas and the formulas of the retained `<extLst>` are left to the caller.
 void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets,
                                      const std::vector<const parser::RefTransform*>& per_sheet,
                                      std::vector<TableMetadata>& tables,
                                      std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                      std::string_view direct_sheet_old, std::string_view direct_sheet_new,
-                                     std::string_view removed_sheet_name,
-                                     const parser::RefTransform& unowned_transform);
+                                     std::string_view removed_sheet_name, const parser::RefTransform& unowned_transform,
+                                     std::optional<std::size_t> skip_rules_on = std::nullopt);
 
 // Applies one AST transform to every formula-bearing holder in the workbook.
 // The caller supplies the transform policy, so rename and removal share the

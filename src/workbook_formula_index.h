@@ -72,6 +72,13 @@ TakenCycleState take_cycle_state(const std::vector<Sheet>& sheets, const eval::R
                                  const Workbook& workbook, Arena& arena,
                                  const std::vector<std::uint32_t>* new_to_old_sheet = nullptr);
 
+/// The spill array committed at `cell` of `sheet`, copied into `arena`; nullopt when `cell` anchors no committed
+/// spill.
+std::optional<FrozenBlock> read_committed_spill(const Sheet& sheet, eval::CellNodeId cell, Arena& arena);
+
+/// Recommits `block` on `sheet` at the block's cell: its blocked footprint, or its array through the spill committer.
+void commit_frozen_block(Sheet& sheet, const FrozenBlock& block);
+
 /// Commits every committed spill of the sheet at `from_sheet` at the same anchors on the sheet at `to_sheet`.
 void mirror_committed_spills(std::vector<Sheet>& sheets, std::size_t from_sheet, std::size_t to_sheet);
 
@@ -79,8 +86,13 @@ void mirror_committed_spills(std::vector<Sheet>& sheets, std::size_t from_sheet,
 void restore_cycle_state(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
                          TakenCycleState state);
 
+/// Drops the dependency graph and every spill, then registers and dirties every formula at its current cell. Cycle
+/// registrations and their spill state are carried to their cells: through `new_to_old_sheet` (each current sheet
+/// index to its index before a sheet permutation; null when no sheet was renumbered), then through a non-null
+/// `relocation`, which drops a cell it removes.
 void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
-                          const Workbook& workbook, const std::vector<std::uint32_t>* new_to_old_sheet);
+                          const Workbook& workbook, const std::vector<std::uint32_t>* new_to_old_sheet,
+                          const eval::CellRelocation* relocation = nullptr);
 bool references_any_name(const parser::AstNode& root, const std::vector<std::string>& candidates);
 std::vector<std::string> close_affected_names(const DefinedNameTable& defined_names, std::vector<std::string> affected);
 #ifndef NDEBUG

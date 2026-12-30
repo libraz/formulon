@@ -95,9 +95,6 @@ void rewrite_cell_formula_text(Sheet& sheet, std::uint32_t row, std::uint32_t co
   sheet.set_cell_formula_text(row, col, std::move(prepared.text), std::move(tree));
 }
 
-namespace {
-
-// The spill array committed at `cell`, copied into `arena`; nullopt when `cell` anchors no committed spill.
 std::optional<FrozenBlock> read_committed_spill(const Sheet& sheet, eval::CellNodeId cell, Arena& arena) {
   std::vector<Value> cells;
   std::uint32_t rows = 0U;
@@ -112,7 +109,6 @@ std::optional<FrozenBlock> read_committed_spill(const Sheet& sheet, eval::CellNo
   return FrozenBlock{cell, value, std::nullopt};
 }
 
-// Recommits `block` on `sheet` at the block's anchor.
 void commit_frozen_block(Sheet& sheet, const FrozenBlock& block) {
   if (block.blocked.has_value()) {
     BlockedSpillFootprint footprint = *block.blocked;
@@ -124,8 +120,6 @@ void commit_frozen_block(Sheet& sheet, const FrozenBlock& block) {
   eval::SpillCommitter committer(&sheet, block.cell.row, block.cell.col);
   sheet.set_cell_cached_value(block.cell.row, block.cell.col, committer.commit(block.value));
 }
-
-}  // namespace
 
 void mirror_committed_spills(std::vector<Sheet>& sheets, std::size_t from_sheet, std::size_t to_sheet) {
   Arena arena;
@@ -254,11 +248,23 @@ void carry_host_touches_across_sheet_reorder(const std::vector<Sheet>& sheets, c
 // Precondition: the caller holds the engine mutex for the lifetime of the
 // `LockedMutator&`, and `sheets` is already in its final post-permutation
 // order. `new_to_old_sheet` maps each current sheet index to its index before
-// the permutation; null means no sheet was renumbered.
+// the permutation; null means no sheet was renumbered. A non-null
+// `relocation` moves the cycle registrations and their spill state of cells a
+// move inside one sheet relocated; the spill state is read at the cells
+// before the move, so the caller leaves the sheet's spill table in place.
 void reindex_all_formulas(std::vector<Sheet>& sheets, const eval::RecalcEngine::LockedMutator& mutator,
-                          const Workbook& workbook, const std::vector<std::uint32_t>* new_to_old_sheet) {
+                          const Workbook& workbook, const std::vector<std::uint32_t>* new_to_old_sheet,
+                          const eval::CellRelocation* relocation) {
   Arena cycle_arena;
   TakenCycleState cycle_state = take_cycle_state(sheets, mutator, workbook, cycle_arena, new_to_old_sheet);
+  if (relocation != nullptr) {
+    const auto removed_cell = [relocation](eval::CycleCellState& entry) { return !relocation->relocate(entry.cell); };
+    const auto removed_block = [relocation](FrozenBlock& block) { return !relocation->relocate(block.cell); };
+    cycle_state.cells.erase(std::remove_if(cycle_state.cells.begin(), cycle_state.cells.end(), removed_cell),
+                            cycle_state.cells.end());
+    cycle_state.blocks.erase(std::remove_if(cycle_state.blocks.begin(), cycle_state.blocks.end(), removed_block),
+                             cycle_state.blocks.end());
+  }
   if (new_to_old_sheet != nullptr) {
     carry_host_touches_across_sheet_reorder(sheets, workbook, *new_to_old_sheet);
   }

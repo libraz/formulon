@@ -238,6 +238,7 @@ _FACADE_FILES = frozenset(
         "workbook_row_col_edit.cpp",
         "workbook_row_col_plan.cpp",
         "workbook_range_move.cpp",
+        "workbook_row_rotate.cpp",
         "workbook_tables.cpp",
         "workbook_table_totals.cpp",
         "workbook_table_styles.cpp",

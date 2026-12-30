@@ -253,8 +253,8 @@ void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets
                                      std::vector<TableMetadata>& tables,
                                      std::vector<std::unique_ptr<pivot::PivotCache>>& pivot_caches,
                                      std::string_view direct_sheet_old, std::string_view direct_sheet_new,
-                                     std::string_view removed_sheet_name,
-                                     const parser::RefTransform& unowned_transform) {
+                                     std::string_view removed_sheet_name, const parser::RefTransform& unowned_transform,
+                                     std::optional<std::size_t> skip_rules_on) {
   assert(per_sheet.size() == sheets.size());
   if (per_sheet.empty()) {
     return;
@@ -267,24 +267,28 @@ void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets
   for (std::size_t sheet_idx = 0; sheet_idx < sheets.size(); ++sheet_idx) {
     Sheet& sheet = sheets[sheet_idx];
     const parser::RefTransform& transform = transform_for(sheet_idx);
-    for (cf::ConditionalFormat& conditional_format : sheet.mutable_conditional_formats()) {
-      for (cf::CFRule& rule : conditional_format.rules) {
-        cf::for_each_rule_formula(rule, [&transform](std::string& text) { rewrite_formula_in_place(text, transform); });
+    // The caller regroups the rules of the sheet at `skip_rules_on` itself.
+    if (skip_rules_on != sheet_idx) {
+      for (cf::ConditionalFormat& conditional_format : sheet.mutable_conditional_formats()) {
+        for (cf::CFRule& rule : conditional_format.rules) {
+          cf::for_each_rule_formula(rule,
+                                    [&transform](std::string& text) { rewrite_formula_in_place(text, transform); });
+        }
       }
-    }
 
-    // Internal hyperlink locations are left alone: Excel keeps their text through every edit and rename.
-    for (DataValidation& validation : sheet.mutable_validations()) {
-      rewrite_formula_in_place(validation.formula1, transform);
-      rewrite_formula_in_place(validation.formula2, transform);
-    }
+      // Internal hyperlink locations are left alone: Excel keeps their text through every edit and rename.
+      for (DataValidation& validation : sheet.mutable_validations()) {
+        rewrite_formula_in_place(validation.formula1, transform);
+        rewrite_formula_in_place(validation.formula2, transform);
+      }
 
-    // Formulas inside retained extensions: sparkline sources, x14 rule and
-    // validation formulas.
-    std::string ext_lst = sheet.ext_lst_xml();
-    if (io::remap_ext_lst_formulas(
-            ext_lst, [&transform](std::string_view text) { return rewritten_formula(text, transform); })) {
-      sheet.set_ext_lst_xml(std::move(ext_lst));
+      // Formulas inside retained extensions: sparkline sources, x14 rule and
+      // validation formulas.
+      std::string ext_lst = sheet.ext_lst_xml();
+      if (io::remap_ext_lst_formulas(
+              ext_lst, [&transform](std::string_view text) { return rewritten_formula(text, transform); })) {
+        sheet.set_ext_lst_xml(std::move(ext_lst));
+      }
     }
     if (!sheet.xlsb_tail().empty()) {
       XlsbSheetTail tail = sheet.xlsb_tail();

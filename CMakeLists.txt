@@ -186,6 +186,7 @@ set(FORMULON_CORE_SOURCES
   src/workbook_row_col_cf_dv.cpp
   src/workbook_row_col_edit.cpp
   src/workbook_row_col_plan.cpp
+  src/workbook_row_rotate.cpp
   src/workbook_range_move.cpp
   src/workbook_table_loss.cpp
   src/workbook_external_links.cpp

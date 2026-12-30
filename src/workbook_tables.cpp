@@ -42,6 +42,7 @@
 #include "styles.h"
 #include "table.h"
 #include "table_calc_column.h"
+#include "utils/band.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/name_syntax.h"
@@ -380,6 +381,12 @@ bool row_hidden_in(const Sheet& sheet, std::uint32_t first, std::uint32_t last) 
   return sheet.format_defaults().zero_height && overridden < std::size_t{last - first} + 1U;
 }
 
+// Whether resizing a table whose range is `current` (none when unparsable) to `rect` moves its totals row: it shows
+// one and `rect` ends on another row.
+bool resize_rotates(const MergeRange* current, const MergeRange& rect, bool totals_row) noexcept {
+  return totals_row && current != nullptr && rect.last_row != current->last_row;
+}
+
 // `Workbook::check_table_resize` for table `index` whose range is `current`
 // (none when unparsable) and which shows a header row when `header_row` and a
 // totals row when `totals_row`.
@@ -461,6 +468,20 @@ Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange
     const std::size_t dropped_right = current->last_col > rect.last_col ? current->last_col - rect.last_col : 0U;
     if (dropped_left + dropped_right > 0U) {
       drop_table_columns_locked(index, dropped_left, dropped_right);
+    }
+  }
+  if (resize_rotates(current ? &*current : nullptr, rect, tables_[index].totals_row)) {
+    // The kept columns rotate, and a dropped left column with them unless a right column drops too.
+    const Band band{
+        rect.last_col < current->last_col ? std::max(rect.first_col, current->first_col) : current->first_col,
+        std::min(current->last_col, rect.last_col)};
+    const parser::RotatedTable rotated{current->first_row, tables_[index].header_row};
+    if (rect.last_row < current->last_row) {
+      rotate_table_rows_locked(tables_[index].sheet_index, rect.last_row, current->last_row, band,
+                               RowRotation::kLastToFirst, rotated);
+    } else {
+      rotate_table_rows_locked(tables_[index].sheet_index, current->last_row, rect.last_row, band,
+                               RowRotation::kFirstToLast, rotated);
     }
   }
   detail::set_table_ref(tables_[index], rect);

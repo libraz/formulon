@@ -38,6 +38,7 @@
 #include "theme.h"
 #include "unknown_relationship.h"
 #include "utils/arena.h"
+#include "utils/band.h"
 #include "utils/date_time.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -84,6 +85,7 @@ struct ParsedCacheFormulas;
 namespace parser {
 class AstNode;
 struct ExternalBookIndexer;
+struct RotatedTable;
 }  // namespace parser
 namespace detail {
 struct PivotReportPlan;
@@ -1404,7 +1406,9 @@ class Workbook {
   /// `kPreconditionFailed` for an overlap, spill output or hidden filtered
   /// rows, or for any other range while the table's creation shifted cells
   /// (`insert_row_shift`), and `kInvalidArgument` for any other refusal or an
-  /// out-of-range `index`.
+  /// out-of-range `index`. A range that ends a table with a totals row on
+  /// another row is checked as any other; `resize_table` then moves the
+  /// totals row.
   Expected<void, Error> check_table_resize(std::size_t index, const MergeRange& rect) const;
 
   /// `check_table_resize` for table `index` taken to have shape `assumed`
@@ -1437,6 +1441,18 @@ class Workbook {
   /// re-indexed. An opaque AutoFilter the caller holds is not touched yet;
   /// its text stays the caller's to rewrite. Errors as
   /// `check_table_resize`, leaving the table as it was.
+  ///
+  /// With a totals row, a range ending on another row moves the totals row
+  /// there, as Excel does: shrinking by k rows rotates the rows from the new
+  /// last row to the old one so the totals row lands on the new last row and
+  /// the k dropped data rows follow below it in order; growing rotates the
+  /// other way, so the totals row lands on the new last row and the absorbed
+  /// rows move up into the data. Only the cells of the kept columns move
+  /// (with a dropped left column too, unless a right column also drops); the
+  /// cells' formats, notes, comments and hyperlinks go with them, references
+  /// anywhere in the workbook follow the moved cells, and the sheet's
+  /// conditional format and validation rules are rebuilt cell by cell.
+  /// Everything outside those rows and columns stays.
   Expected<void, Error> resize_table(std::size_t index, const MergeRange& rect);
 
   /// The growth Excel's table auto-expand gives a value or formula entry over
@@ -2865,6 +2881,12 @@ class Workbook {
   void drop_table_columns_locked(std::size_t index, std::size_t left, std::size_t right);
   // `resize_table`'s widening: adds the columns of `rect` from `first_col` on, named from their header cells.
   void add_resized_table_columns_locked(std::size_t index, std::uint32_t first_col, const MergeRange& rect);
+  // `resize_table`'s move of a totals row, under the engine mutex: rotates rows `first_row`..`last_row` of sheet
+  // `sheet_index` inside the columns of `band` (`Sheet::rotate_rows_in_band`), rewrites every reference and maps
+  // the sheet's hyperlinks by `parser::RowRotationTransform`, rebuilds the sheet's conditional format and validation
+  // rules cell by cell, and re-keys the engine, carrying spills, cycle state and host subscriptions to the moved cells.
+  void rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t first_row, std::uint32_t last_row, Band band,
+                                RowRotation rotation, parser::RotatedTable table);
   // `set_table_header_row` after its argument checks, without the row visibility the filter left behind.
   Expected<void, Error> set_table_header_row_cells(std::size_t index, bool shown, const MergeRange& rect);
   std::string prepare_cell_formula(std::string formula, FormulaSource source, PrefixFilter strips_prefix) const;

@@ -63,6 +63,20 @@ using FormulaRemap = std::function<std::optional<std::string>(std::string_view)>
 /// when `xml` changed.
 bool remap_ext_lst_formulas(std::string& xml, const FormulaRemap& remap);
 
+/// Returns the rewritten text of one formula (no leading `=`) of the x14
+/// conditional format or data validation whose ranges are `sqref`, or nothing
+/// when it is unchanged.
+using RuleFormulaRemap =
+    std::function<std::optional<std::string>(const std::vector<MergeRange>& sqref, std::string_view)>;
+
+/// Maps the text of every `<xm:f>` in `xml` exactly once. One inside an
+/// `<x14:conditionalFormatting>` (a rule's own formula and the formula of each
+/// of its `<x14:cfvo>` thresholds) or an `<x14:dataValidation>` goes through
+/// `rule_remap` with that element's `<xm:sqref>` as it reads now; every other
+/// one (a sparkline source, or a formula whose element's sqref does not parse)
+/// through `other_remap`. Returns true when `xml` changed.
+bool remap_ext_lst_rule_formulas(std::string& xml, const RuleFormulaRemap& rule_remap, const FormulaRemap& other_remap);
+
 /// The sparklines an insert copies: those hosted in row (or, with `row_axis`
 /// false, column) `source`, the cell next to the inserted band. The k-th of
 /// `count` copies is hosted k rows (columns) further on, with its source
