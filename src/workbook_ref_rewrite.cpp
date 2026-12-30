@@ -505,7 +505,12 @@ void shift_retained_extension_ranges(Sheet& sheet, const StructuralEdit& edit) {
   io::remap_worksheet_children(sheet.mutable_raw_extensions(), edit);
   if (!sheet.xlsb_tail().empty()) {
     XlsbSheetTail tail = sheet.xlsb_tail();
-    io::xlsb::remap_tail_sqrefs(tail, remap, &cf_remap);
+    const io::xlsb::CfBlockSqrefRemap cf_block_remap = [&edit, &sheet](std::vector<MergeRange>& ranges,
+                                                                       cf::ConditionalFormat format) {
+      format.sqref = cf::sqref_of(ranges);
+      ranges = cf_sqref_after_edit(format, edit, sheet.name());
+    };
+    io::xlsb::remap_tail_sqrefs(tail, remap, cf_remap, cf_block_remap, dv_remap);
     io::xlsb::remap_tail_child_refs(tail, edit);
     if (clones) {
       io::xlsb::clone_tail_sparklines(tail, clone);

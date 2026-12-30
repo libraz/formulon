@@ -805,6 +805,59 @@ std::optional<cf::ConditionalFormat> decode_cf_block(ByteSpan block, const Featu
   return std::nullopt;
 }
 
+std::optional<cf::ConditionalFormat> read_cf_block_kinds(const std::vector<FramedRecord>& recs, std::size_t first,
+                                                         std::size_t last) {
+  constexpr std::size_t kRuleParamOffset = 16U;
+  constexpr std::size_t kRuleFlagsOffset = 28U;
+  constexpr std::size_t kCfvoFormulaSizeOffset = 20U;
+  cf::ConditionalFormat out;
+  bool floor_read = false;
+  for (std::size_t i = first; i <= last && i < recs.size(); ++i) {
+    const ByteSpan p = recs[i].payload;
+    if (recs[i].type == kBrtBeginCFRule) {
+      cf::CFRule rule;
+      if (p.size < kRuleFlagsOffset + 2U ||
+          !decode_cf_rule_fields(CfRuleFields{load_u32(p.data), load_u32(p.data + 4),
+                                              load_u32(p.data + kRuleParamOffset), load_u16(p.data + kRuleFlagsOffset)},
+                                 std::nullopt, rule)) {
+        return std::nullopt;
+      }
+      if (rule.type == cf::RuleType::IconSet) {
+        rule.icon_set.emplace();
+      }
+      floor_read = false;
+      out.rules.push_back(std::move(rule));
+    } else if (recs[i].type == kCfRuleExt && p.size == 4U + kGuidBytes && !out.rules.empty()) {
+      out.rules.back().id = FormatGuid(p.data + 4);
+    } else if (recs[i].type == kBrtCFVO && !out.rules.empty()) {
+      if (p.size < kCfvoFormulaSizeOffset + 4U) {
+        return std::nullopt;
+      }
+      const std::uint32_t itype = load_u32(p.data);
+      const auto kind = std::find(kCfvoTypes.begin(), kCfvoTypes.end(), itype);
+      if (itype == 0U || kind == kCfvoTypes.end()) {
+        return std::nullopt;
+      }
+      cf::CfValueObject threshold;
+      threshold.type = static_cast<cf::CfvoType>(kind - kCfvoTypes.begin());
+      threshold.value = load_u32(p.data + kCfvoFormulaSizeOffset) != 0U ? "=" : "";
+      cf::CFRule& rule = out.rules.back();
+      if (!rule.icon_set.has_value()) {
+        if (!rule.color_scale.has_value()) {
+          rule.color_scale.emplace();
+        }
+        rule.color_scale->thresholds.push_back(std::move(threshold));
+      } else if (!floor_read) {
+        rule.icon_set->floor = std::move(threshold);
+        floor_read = true;
+      } else {
+        rule.icon_set->thresholds.push_back(std::move(threshold));
+      }
+    }
+  }
+  return out;
+}
+
 Expected<void, Error> emit_cf_block(std::vector<std::uint8_t>& dst, const CfBlockView& view,
                                     const FeatureFormulaWriteContext& ctx,
                                     const std::unordered_set<std::string>& linked,

@@ -47,6 +47,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -76,11 +77,13 @@
 #include "io/xlsb/styles_writer.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
+#include "merge_range.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
 #include "sheet.h"
 #include "sheet_passthrough.h"
+#include "table.h"
 #include "utils/arena.h"
 #include "workbook.h"
 #include "zip_repack_helpers.h"
@@ -2310,6 +2313,259 @@ TEST(XlsbFeatureRecords, EmptyRuleFormulaIsWrittenAndReadAsAbsent) {
   for (std::size_t i = 1; i < 3U; ++i) {
     EXPECT_FALSE(rules[i].formula2.has_value()) << i;
   }
+}
+
+/// The `type` records of `part` after `xlsb` is loaded, `edit` applied and the book saved.
+std::vector<std::string> PayloadsAfterEdit(const std::vector<std::uint8_t>& xlsb, const char* part, std::uint16_t type,
+                                           const std::function<bool(Workbook&)>& edit) {
+  Workbook wb = ReadXlsbBytes(xlsb);
+  EXPECT_TRUE(edit(wb));
+  auto written = io::xlsb::write_xlsb(wb);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  return written ? RecordPayloads(written.value(), part, type) : std::vector<std::string>{};
+}
+
+/// Checks that record `ordinal` (1-based) of `type`, made unreadable by or-ing its byte `offset` with `mask`, is moved
+/// by `edit` as the readable record of the same book is. A save may write the records in another order.
+void ExpectKeptRecordMovesWithTheModel(const std::vector<std::uint8_t>& xlsb, const char* part, std::uint16_t type,
+                                       std::size_t ordinal, std::size_t offset, std::uint8_t mask,
+                                       const std::function<bool(Workbook&)>& edit) {
+  const std::vector<std::uint8_t> unread = WithPayloadBits(xlsb, part, type, ordinal, offset, mask);
+  // `Hex` prints three characters a byte.
+  const std::string readable = RecordPayloads(xlsb, part, type).at(ordinal - 1U).substr(3U * offset, 2U);
+  const std::string tampered = RecordPayloads(unread, part, type).at(ordinal - 1U).substr(3U * offset, 2U);
+  ASSERT_NE(readable, tampered);
+  std::vector<std::string> model = PayloadsAfterEdit(xlsb, part, type, edit);
+  std::vector<std::string> kept = PayloadsAfterEdit(unread, part, type, edit);
+  std::size_t still_unread = 0;
+  for (std::string& payload : kept) {
+    if (payload.substr(3U * offset, 2U) == tampered) {
+      payload.replace(3U * offset, 2U, readable);
+      ++still_unread;
+    }
+  }
+  EXPECT_EQ(still_unread, 1U) << "the record was not kept";
+  std::sort(model.begin(), model.end());
+  std::sort(kept.begin(), kept.end());
+  EXPECT_EQ(kept, model);
+}
+
+bool InsertTwoTopRows(Workbook& wb) {
+  return static_cast<bool>(wb.insert_rows(0, 0, 2));
+}
+
+// A kept BrtDVal follows a row insert above it: its range and the absolute and relative references of its formulas.
+TEST(XlsbFeatureRecords, KeptValidationRecordMovesWithARowInsert) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+  sheet.mutable_validations().push_back(WholeValidation(2, "1", "10"));
+  sheet.mutable_validations().push_back(WholeValidation(3, "$A$5", "A6"));
+  sheet.mutable_validations().push_back(WholeValidation(4, "3", "30"));
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  ExpectKeptRecordMovesWithTheModel(written.value(), kS1, kDVal, 2, 0, 0x0FU, InsertTwoTopRows);
+}
+
+// So does a kept BrtDVal14, for an insert on its own sheet and for one on the sheet its formula names.
+TEST(XlsbDv14, KeptX14ValidationRecordMovesWithARowInsert) {
+  const std::vector<std::uint8_t> bytes = ReadFileBytes(M7Path("xlsb"));
+  for (const std::size_t sheet : {std::size_t{0}, std::size_t{1}}) {
+    SCOPED_TRACE(sheet);
+    // G5's flag word is at payload offset 61.
+    ExpectKeptRecordMovesWithTheModel(bytes, kM7Sheet3, kDVal14, 2, 61, 0x0FU,
+                                      [sheet](Workbook& wb) { return static_cast<bool>(wb.insert_rows(sheet, 0, 2)); });
+  }
+}
+
+// So does a kept legacy conditional-format block: the ranges of its head and the formulas of its rule.
+TEST(XlsbFeatureRecords, KeptLegacyFormatBlockMovesWithARowInsert) {
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back({{2, 1}, {6, 1}});
+  format.rules.push_back(BetweenRule("$A$5", "A6"));
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  // An unknown iType in the rule keeps the whole block.
+  ExpectKeptRecordMovesWithTheModel(written.value(), kS1, io::xlsb::kBrtBeginCFRule, 1, 0, 0x40U, InsertTwoTopRows);
+  const std::vector<std::uint8_t> unread =
+      WithPayloadBits(written.value(), kS1, io::xlsb::kBrtBeginCFRule, 1, 0, 0x40U);
+  EXPECT_EQ(PayloadsAfterEdit(unread, kS1, io::xlsb::kBrtBeginConditionalFormatting, InsertTwoTopRows),
+            PayloadsAfterEdit(written.value(), kS1, io::xlsb::kBrtBeginConditionalFormatting, InsertTwoTopRows));
+}
+
+// Every edit moves a kept validation's ranges as it moves a modelled one's: columns, cells, and lines closing up under
+// a range that reaches the sheet's last row or column.
+TEST(XlsbFeatureRecords, KeptValidationRangesFollowEveryEdit) {
+  struct Case {
+    const char* name;
+    MergeRange range;
+    std::function<bool(Workbook&)> edit;
+  };
+  const MergeRange block{4, 3, 9, 5};
+  const Case cases[] = {
+      {"insert columns", block, [](Workbook& wb) { return static_cast<bool>(wb.insert_cols(0, 0, 2)); }},
+      {"insert rows inside", block, [](Workbook& wb) { return static_cast<bool>(wb.insert_rows(0, 6, 1)); }},
+      {"shift cells down", block,
+       [](Workbook& wb) { return static_cast<bool>(wb.insert_cells(0, MergeRange{6, 4, 7, 4}, CellShift::kDown)); }},
+      {"shift cells up", block,
+       [](Workbook& wb) { return static_cast<bool>(wb.delete_cells(0, MergeRange{2, 4, 3, 4}, CellShift::kUp)); }},
+      {"last row", MergeRange{4, 3, Sheet::kMaxRows - 1U, 3},
+       [](Workbook& wb) { return static_cast<bool>(wb.delete_rows(0, 1, 2)); }},
+      {"last column", MergeRange{4, 3, 4, Sheet::kMaxCols - 1U},
+       [](Workbook& wb) { return static_cast<bool>(wb.delete_cols(0, 1, 1)); }},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    Workbook wb = Workbook::create_empty();
+    Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+    DataValidation dv = WholeValidation(0, "1", "10");
+    dv.ranges = {c.range};
+    sheet.mutable_validations().push_back(dv);
+    auto written = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    ExpectKeptRecordMovesWithTheModel(written.value(), kS1, kDVal, 1, 0, 0x0FU, c.edit);
+  }
+}
+
+// A kept validation on deleted rows goes with its revision uid; the container keeps the ones left, and goes with the
+// last of them.
+TEST(XlsbFeatureRecords, KeptValidationOnDeletedRowsGoes) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+  for (const std::uint32_t row : {2U, 5U, 8U}) {
+    DataValidation dv = WholeValidation(2, "1", "10");
+    dv.ranges = {MergeRange{row, 2, row, 2}};
+    sheet.mutable_validations().push_back(dv);
+  }
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  std::vector<std::uint8_t> bytes = written.value();
+  for (const std::size_t ordinal : {std::size_t{1}, std::size_t{2}, std::size_t{3}}) {
+    bytes = WithPayloadBits(bytes, kS1, kDVal, ordinal, 0, 0x0FU);
+    bytes = WithUidWrapper(bytes, kS1, kDVal, ordinal, static_cast<std::uint8_t>(0x10U + ordinal));
+  }
+  const auto after = [&bytes](std::uint16_t type, std::uint32_t row, std::uint32_t count) {
+    return PayloadsAfterEdit(
+        bytes, kS1, type, [row, count](Workbook& book) { return static_cast<bool>(book.delete_rows(0, row, count)); });
+  };
+  const std::vector<std::string> left = after(kDVal, 5, 1);
+  ASSERT_EQ(left.size(), 2U);
+  EXPECT_EQ(left[0].substr(24, 24), "02 00 00 00 02 00 00 00 ");
+  EXPECT_EQ(left[1].substr(24, 24), "07 00 00 00 07 00 00 00 ");
+  const std::vector<std::string> uids = after(io::xlsb::kUid, 5, 1);
+  const auto uid = [](std::uint8_t id) { return Hex(SpanOf(std::vector<std::uint8_t>(16, id))); };
+  EXPECT_EQ(std::count(uids.begin(), uids.end(), uid(0x11)), 1);
+  EXPECT_EQ(std::count(uids.begin(), uids.end(), uid(0x12)), 0);
+  EXPECT_EQ(std::count(uids.begin(), uids.end(), uid(0x13)), 1);
+  const std::vector<std::string> head = after(kBeginDVals, 5, 1);
+  ASSERT_EQ(head.size(), 1U);
+  EXPECT_EQ(head[0].substr(42, 12), "02 00 00 00 ");
+  EXPECT_TRUE(after(kDVal, 2, 7).empty());
+  EXPECT_TRUE(after(kBeginDVals, 2, 7).empty());
+}
+
+// A kept legacy conditional-format block takes the ranges the model gives one with its rules, whose kind decides
+// where a cell shift puts the pieces, and its threshold formulas follow too.
+TEST(XlsbFeatureRecords, KeptLegacyFormatBlockFollowsACellShiftAsItsRulesDo) {
+  cf::CFRule rank;
+  rank.type = cf::RuleType::Top10;
+  rank.rank = 3;
+  cf::CFRule scale;
+  scale.type = cf::RuleType::ColorScale;
+  scale.color_scale = cf::ColorScaleSpec{{cf::CfValueObject{cf::CfvoType::Percentile, "10", true},
+                                          cf::CfValueObject{cf::CfvoType::Formula, "$A$20", true}},
+                                         {cf::Color{}, cf::Color{}}};
+  const std::pair<const char*, cf::CFRule> rules[] = {
+      {"value", BetweenRule("1", "5")}, {"rank", rank}, {"colour scale", scale}};
+  const std::pair<const char*, std::function<bool(Workbook&)>> edits[] = {
+      {"down",
+       [](Workbook& wb) { return static_cast<bool>(wb.insert_cells(0, MergeRange{4, 2, 5, 2}, CellShift::kDown)); }},
+      {"up",
+       [](Workbook& wb) { return static_cast<bool>(wb.delete_cells(0, MergeRange{4, 2, 5, 2}, CellShift::kUp)); }},
+      {"far edge",
+       [](Workbook& wb) { return static_cast<bool>(wb.delete_cells(0, MergeRange{9, 2, 9, 2}, CellShift::kUp)); }},
+      {"rows", [](Workbook& wb) { return static_cast<bool>(wb.insert_rows(0, 0, 2)); }},
+  };
+  for (const auto& [rule_name, rule] : rules) {
+    Workbook wb = Workbook::create();
+    cf::ConditionalFormat format;
+    format.sqref.push_back(cf::CFCellRange{{2, 1}, {9, 3}});
+    format.sqref.push_back(cf::CFCellRange{{12, 2}, {14, 2}});
+    format.rules.push_back(rule);
+    wb.sheet(0).mutable_conditional_formats().push_back(format);
+    auto written = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    // A set reserved field keeps the block and leaves its rule kind readable.
+    const std::vector<std::uint8_t> unread =
+        WithPayloadBits(written.value(), kS1, io::xlsb::kBrtBeginCFRule, 1, 20, 0x01U);
+    ASSERT_TRUE(ReadXlsbBytes(unread).sheet(0).conditional_formats().empty());
+    for (const auto& [edit_name, edit] : edits) {
+      SCOPED_TRACE(std::string(rule_name) + ", " + edit_name);
+      for (const std::uint16_t type : {io::xlsb::kBrtBeginConditionalFormatting, io::xlsb::kBrtCFVO}) {
+        EXPECT_EQ(PayloadsAfterEdit(unread, kS1, type, edit), PayloadsAfterEdit(written.value(), kS1, type, edit));
+      }
+    }
+    EXPECT_TRUE(PayloadsAfterEdit(unread, kS1, io::xlsb::kBrtBeginCFRule, [](Workbook& book) {
+                  return static_cast<bool>(book.delete_rows(0, 2, 13));
+                }).empty());
+  }
+}
+
+// A formula with a token the walk does not know stays as stored while its record's range moves.
+TEST(XlsbFeatureRecords, KeptValidationWithAnUnknownTokenMovesItsRangeOnly) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+  sheet.mutable_validations().push_back(WholeValidation(2, "$A$5", "A6"));
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  // The first token of formula1 is at payload offset 44.
+  const std::vector<std::uint8_t> bytes = WithPayloadBits(written.value(), kS1, kDVal, 1, 44, 0x3FU);
+  const std::string before = RecordPayloads(bytes, kS1, kDVal).at(0);
+  const std::string after = PayloadsAfterEdit(bytes, kS1, kDVal, InsertTwoTopRows).at(0);
+  EXPECT_EQ(after.substr(24, 24), "02 00 00 00 02 00 00 00 ");
+  EXPECT_EQ(after.substr(72), before.substr(72));
+}
+
+// A table resize that moves its totals row takes the kept validations and legacy formats of those rows along.
+TEST(XlsbFeatureRecords, KeptRecordsFollowARowATableResizeMoves) {
+  Workbook wb = Workbook::create();
+  for (std::uint32_t row = 0; row < 6U; ++row) {
+    for (std::uint32_t col = 0; col < 2U; ++col) {
+      ASSERT_TRUE(row == 0U ? wb.set_cell_text(0, row, col, col == 0U ? "h1" : "h2").has_value()
+                            : wb.set_cell_value(0, row, col, Value::number(row)).has_value());
+    }
+  }
+  TableMetadata table;
+  table.name = "Table1";
+  table.display_name = "Table1";
+  table.ref = "A1:B6";
+  table.header_row = true;
+  table.totals_row = true;
+  for (const char* name : {"h1", "h2"}) {
+    TableColumn column;
+    column.name = name;
+    table.columns.push_back(std::move(column));
+  }
+  ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+  DataValidation dv = WholeValidation(0, "1", "10");
+  dv.ranges = {MergeRange{4, 0, 4, 0}};
+  wb.sheet(0).mutable_validations().push_back(dv);
+  cf::ConditionalFormat format;
+  format.sqref.push_back(cf::CFCellRange{{4, 1}, {4, 1}});
+  format.rules.push_back(BetweenRule("1", "5"));
+  wb.sheet(0).mutable_conditional_formats().push_back(format);
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const auto shrink = [](Workbook& book) { return static_cast<bool>(book.resize_table(0, MergeRange{0, 0, 4, 1})); };
+  ExpectKeptRecordMovesWithTheModel(written.value(), kS1, kDVal, 1, 0, 0x0FU, shrink);
+  const std::vector<std::uint8_t> unread =
+      WithPayloadBits(written.value(), kS1, io::xlsb::kBrtBeginCFRule, 1, 0, 0x40U);
+  const std::vector<std::string> heads =
+      PayloadsAfterEdit(unread, kS1, io::xlsb::kBrtBeginConditionalFormatting, shrink);
+  EXPECT_EQ(heads, PayloadsAfterEdit(written.value(), kS1, io::xlsb::kBrtBeginConditionalFormatting, shrink));
+  ASSERT_EQ(heads.size(), 1U);
+  EXPECT_EQ(heads[0].substr(36, 24), "05 00 00 00 05 00 00 00 ");
 }
 
 // A rule above or below the average by any whole number of deviations the record can hold is written and read back

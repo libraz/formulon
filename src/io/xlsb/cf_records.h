@@ -25,6 +25,7 @@
 #include "cf/cf_types.h"
 #include "io/cf_layout.h"
 #include "io/xlsb/feature_formula.h"
+#include "io/xlsb/record.h"
 #include "io/zip_reader.h"
 #include "sheet_passthrough.h"
 #include "utils/error.h"
@@ -76,6 +77,12 @@ bool cf_rule_has_formulas(cf::RuleType type);
 /// Decodes one framed block, starting at its BrtBeginConditionalFormatting
 /// and ending with its BrtEndConditionalFormatting.
 std::optional<cf::ConditionalFormat> decode_cf_block(ByteSpan block, const FeatureFormulaReadContext& ctx);
+
+/// The block `recs[first..last]` by what an edit moves its ranges by: each rule's type and id and its thresholds'
+/// types, with "=" standing for a threshold formula. Nothing when a rule or threshold kind is outside the supported
+/// set. Unlike `decode_cf_block`, no other field is read or checked.
+std::optional<cf::ConditionalFormat> read_cf_block_kinds(const std::vector<FramedRecord>& recs, std::size_t first,
+                                                         std::size_t last);
 
 /// Folds the x14 data-bar settings the legacy records cannot carry
 /// (negative fill and border, axis position and colour, border, gradient,

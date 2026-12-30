@@ -11,7 +11,9 @@
 
 #include "auto_filter.h"
 #include "cf/cf_rule_traits.h"
+#include "io/xlsb/cf_records.h"
 #include "io/xlsb/cf_x14_records_internal.h"
+#include "io/xlsb/dv_records.h"
 #include "io/xlsb/feature_formula.h"
 #include "io/xlsb/frt_formula.h"
 #include "io/xlsb/frt_records.h"
@@ -31,18 +33,38 @@ namespace {
 
 // BrtBeginWebPubItem source type of a range item.
 constexpr std::uint32_t kWebSourceRange = 4U;
+// The record count of a BrtBeginDVals header follows its window fields; BrtBeginDVals14 has a FRTHeader ahead.
+constexpr std::size_t kDValsCountOffset = 14U;
+constexpr std::size_t kFrtHeaderBytes = 4U;
 
-constexpr std::size_t kSqrefOffset = 12U;
+/// Where the Sqrfx of a record starts: after a future record's header holding one range list and no other content
+/// than the type allows, or after the fixed fields of a legacy record. Nothing for any other record or shape.
+std::optional<std::size_t> SqrefOffset(const FramedRecord& rec) {
+  constexpr std::size_t kFutureOffset = 12U;
+  constexpr std::uint32_t kBoth = kFrtHeaderSqrefs | kFrtHeaderFormulas;
+  if (rec.type == kBrtDVal) {
+    return 4U;
+  }
+  if (rec.type == kBrtBeginConditionalFormatting) {
+    return 8U;
+  }
+  if (rec.payload.size < kFutureOffset || load_u32(rec.payload.data + 4) != 1U) {
+    return std::nullopt;
+  }
+  const std::uint32_t header = load_u32(rec.payload.data);
+  const bool supported = (rec.type == kBeginCondFmt14 && header == kFrtHeaderSqrefs) ||
+                         (rec.type == kSparkline && header == kBoth) ||
+                         (rec.type == kDVal14 && (header == kFrtHeaderSqrefs || header == kBoth));
+  return supported ? std::optional<std::size_t>(kFutureOffset) : std::nullopt;
+}
 
-/// The range list of a 1046 / 1043 record in the supported shape; `rest` is
-/// the offset of whatever follows the Sqrfx.
+/// The ranges of a record `SqrefOffset` knows; `rest` is the offset of whatever follows the Sqrfx.
 bool ParseRanges(const FramedRecord& rec, std::vector<MergeRange>& ranges, std::size_t& rest) {
-  const std::uint32_t want = rec.type == kBeginCondFmt14 ? kFrtHeaderSqrefs : kFrtHeaderSqrefs | kFrtHeaderFormulas;
-  if ((rec.type != kBeginCondFmt14 && rec.type != kSparkline) || rec.payload.size < kSqrefOffset ||
-      load_u32(rec.payload.data) != want || load_u32(rec.payload.data + 4) != 1U) {
+  const std::optional<std::size_t> offset = SqrefOffset(rec);
+  if (!offset || rec.payload.size < *offset) {
     return false;
   }
-  ByteSpan cursor{rec.payload.data + kSqrefOffset, rec.payload.size - kSqrefOffset};
+  ByteSpan cursor{rec.payload.data + *offset, rec.payload.size - *offset};
   if (!read_sqref(cursor, ranges)) {
     return false;
   }
@@ -146,7 +168,52 @@ X14CfRuleRef Rule14Ref(const Edit& edit, std::size_t rule, std::size_t limit) {
   return ref;
 }
 
-void RemapSlotSqrefs(std::vector<std::uint8_t>& buf, const SqrefRemap& remap, const CfSqrefRemap* cf_remap) {
+std::vector<std::uint8_t> CurrentPayload(const Edit& edit, std::size_t i) {
+  const ByteSpan p = edit.recs[i].payload;
+  return edit.payload[i] ? *edit.payload[i] : std::vector<std::uint8_t>(p.data, p.data + p.size);
+}
+
+std::size_t CountKept(const Edit& edit, std::size_t from, std::size_t until, std::uint16_t type) {
+  std::size_t n = 0;
+  for (std::size_t i = from; i < until; ++i) {
+    n += edit.keep[i] && edit.recs[i].type == type ? 1U : 0U;
+  }
+  return n;
+}
+
+std::size_t CountAll(const Edit& edit, std::size_t from, std::size_t until, std::uint16_t type) {
+  std::size_t n = 0;
+  for (std::size_t i = from; i < until; ++i) {
+    n += edit.recs[i].type == type ? 1U : 0U;
+  }
+  return n;
+}
+
+/// The first record of the validation at `record`: its revision-uid wrapper, or itself when it has none.
+std::size_t ValidationStart(const Edit& edit, std::size_t record) {
+  const auto at = [&edit](std::size_t i) { return XlsbRecord{edit.recs[i].type, edit.recs[i].payload}; };
+  return record >= 3U && is_acuid_wrapper(at(record - 3U), at(record - 2U), at(record - 1U)) ? record - 3U : record;
+}
+
+/// Settles the validation containers of kind `begin`..`end` after records were dropped: an emptied one goes, the
+/// record count of another, at `count_offset` of its header, follows.
+void SettleValidations(Edit& edit, std::uint16_t begin, std::uint16_t end, std::uint16_t item,
+                       std::size_t count_offset) {
+  edit.DropEmpty(begin, end, item);
+  for (std::size_t i = edit.Find(0, begin); i < edit.recs.size(); i = edit.Find(i + 1U, begin)) {
+    const std::size_t close = edit.Find(i, end);
+    const std::size_t kept = CountKept(edit, i, close, item);
+    if (!edit.keep[i] || kept == CountAll(edit, i, close, item) || edit.recs[i].payload.size < count_offset + 4U) {
+      continue;
+    }
+    std::vector<std::uint8_t> out = CurrentPayload(edit, i);
+    store_u32(out.data() + count_offset, static_cast<std::uint32_t>(kept));
+    edit.payload[i] = std::move(out);
+  }
+}
+
+void RemapSlotSqrefs(std::vector<std::uint8_t>& buf, const SqrefRemap& remap, const CfSqrefRemap& cf_remap,
+                     const CfBlockSqrefRemap& cf_block_remap, const SqrefRemap& dv_remap) {
   Edit edit = Open(buf);
   bool changed = false;
   for (std::size_t i = 0; i < edit.recs.size(); ++i) {
@@ -157,27 +224,40 @@ void RemapSlotSqrefs(std::vector<std::uint8_t>& buf, const SqrefRemap& remap, co
       continue;
     }
     const std::vector<MergeRange> before = ranges;
-    if (rec.type == kBeginCondFmt14 && cf_remap != nullptr) {
+    std::size_t first = i;
+    std::size_t last = i;
+    if (rec.type == kBeginCondFmt14) {
       std::vector<X14CfRuleRef> rules;
-      const std::size_t close = edit.Find(i, kEndCondFmt14);
-      for (std::size_t k = i + 1U; k < close; ++k) {
+      last = edit.Find(i, kEndCondFmt14);
+      for (std::size_t k = i + 1U; k < last; ++k) {
         if (edit.recs[k].type == kBeginCfRule14) {
-          rules.push_back(Rule14Ref(edit, k, close));
+          rules.push_back(Rule14Ref(edit, k, last));
         }
       }
-      (*cf_remap)(ranges, rules);
+      cf_remap(ranges, rules);
+    } else if (rec.type == kBrtBeginConditionalFormatting) {
+      last = edit.Find(i, kBrtEndConditionalFormatting);
+      if (const std::optional<cf::ConditionalFormat> kinds = read_cf_block_kinds(edit.recs, i, last)) {
+        cf_block_remap(ranges, *kinds);
+      } else {
+        // A rule outside the supported set moves its block as it does an x14 one.
+        cf_remap(ranges, {X14CfRuleRef{}});
+      }
+    } else if (rec.type == kBrtDVal || rec.type == kDVal14) {
+      first = ValidationStart(edit, i);
+      dv_remap(ranges);
     } else {
       remap(ranges);
     }
     if (ranges.empty()) {
-      edit.Drop(i, rec.type == kBeginCondFmt14 ? edit.Find(i, kEndCondFmt14) : i);
+      edit.Drop(first, last);
       changed = true;
       continue;
     }
     if (before == ranges) {
       continue;
     }
-    std::vector<std::uint8_t> out(rec.payload.data, rec.payload.data + kSqrefOffset);
+    std::vector<std::uint8_t> out(rec.payload.data, rec.payload.data + *SqrefOffset(rec));
     emit_sqref(out, ranges);
     out.insert(out.end(), rec.payload.data + rest, rec.payload.data + rec.payload.size);
     edit.payload[i] = std::move(out);
@@ -215,7 +295,56 @@ void RemapSlotSqrefs(std::vector<std::uint8_t>& buf, const SqrefRemap& remap, co
   }
   edit.DropEmpty(kBeginSparklineGroups, kEndSparklineGroups, kBeginSparklineGroup);
   edit.DropEmpty(kBeginCfs14, kEndCfs14, kBeginCondFmt14);
+  SettleValidations(edit, kBrtBeginDVals, kBrtEndDVals, kBrtDVal, kDValsCountOffset);
+  SettleValidations(edit, kBeginDVals14, kEndDVals14, kDVal14, kFrtHeaderBytes + kDValsCountOffset);
   edit.Write(buf);
+}
+
+/// Offset and length of each rgce of a legacy record, whose formulas are each cce, rgce, cb and rgcb: the two of a
+/// BrtDVal, and those of a BrtBeginCFRule or BrtCFVO with a non-zero cbFmla. False when the record is cut short.
+bool LegacyFormulaSpans(const FramedRecord& rec, std::vector<std::pair<std::size_t, std::size_t>>& spans) {
+  constexpr std::size_t kRuleSizesOffset = 30U;
+  constexpr std::size_t kCfvoSizeOffset = 20U;
+  spans.clear();
+  const ByteSpan p = rec.payload;
+  ByteSpan cursor = p;
+  std::size_t count = 2U;
+  std::size_t strings = 4U;
+  if (rec.type == kBrtDVal) {
+    std::vector<MergeRange> ranges;
+    if (!read_u32(cursor) || !read_sqref(cursor, ranges)) {
+      return false;
+    }
+  } else {
+    const bool rule = rec.type == kBrtBeginCFRule;
+    const std::size_t sizes = rule ? kRuleSizesOffset : kCfvoSizeOffset;
+    const std::size_t slots = rule ? 3U : 1U;
+    if (p.size < sizes + 4U * slots) {
+      return false;
+    }
+    count = 0;
+    for (std::size_t i = 0; i < slots; ++i) {
+      count += load_u32(p.data + sizes + 4U * i) != 0U ? 1U : 0U;
+    }
+    strings = rule ? 1U : 0U;
+    cursor = ByteSpan{p.data + sizes + 4U * slots, p.size - sizes - 4U * slots};
+  }
+  for (std::size_t i = 0; i < strings; ++i) {
+    if (!read_xlnullablewidestring(cursor)) {
+      return false;
+    }
+  }
+  for (std::size_t i = 0; i < count; ++i) {
+    ByteSpan rgce;
+    ByteSpan rgcb;
+    if (!take_feature_formula(cursor, &rgce, &rgcb)) {
+      return false;
+    }
+    if (rgce.size != 0U) {
+      spans.emplace_back(static_cast<std::size_t>(rgce.data - p.data), rgce.size);
+    }
+  }
+  return true;
 }
 
 /// Offset and length of each rgce in a future record: the header flags, the
@@ -394,21 +523,26 @@ void RemapSlotFormulas(std::vector<std::uint8_t>& buf, const std::vector<XlsbExt
   RefContext ctx{sheets, transform, std::nullopt, std::nullopt};
   for (std::size_t i = 0; i < edit.recs.size(); ++i) {
     const FramedRecord& rec = edit.recs[i];
-    if (rec.type == kBeginCondFmt14 || rec.type == kEndCondFmt14) {
-      // Formulas inside a block are anchored to its range's top-left cell.
+    const bool block = rec.type == kBeginCondFmt14 || rec.type == kBrtBeginConditionalFormatting;
+    const bool validation = rec.type == kBrtDVal || rec.type == kDVal14;
+    if (block || validation || rec.type == kEndCondFmt14 || rec.type == kBrtEndConditionalFormatting) {
+      // Formulas inside a block, or in a validation, are anchored to its range's top-left cell.
       std::vector<MergeRange> ranges;
       std::size_t rest = 0;
-      const bool anchored = rec.type == kBeginCondFmt14 && ParseRanges(rec, ranges, rest);
+      const bool anchored = (block || validation) && ParseRanges(rec, ranges, rest);
       const MergeRange base = sqref_base(ranges);
       ctx.old_base = anchored ? std::optional<PtgBaseCell>(PtgBaseCell{base.first_row, base.first_col}) : std::nullopt;
       ctx.new_base = anchored ? MovedBase(ranges, transform) : std::nullopt;
-      continue;
+      if (!validation) {
+        continue;
+      }
     }
-    if (rec.type != kSparkline && rec.type != kBeginCfRule14 && rec.type != kCfvo14) {
+    const bool legacy = rec.type == kBrtDVal || rec.type == kBrtBeginCFRule || rec.type == kBrtCFVO;
+    if (!legacy && rec.type != kDVal14 && rec.type != kSparkline && rec.type != kBeginCfRule14 && rec.type != kCfvo14) {
       continue;
     }
     std::vector<std::pair<std::size_t, std::size_t>> spans;
-    if (!FormulaSpans(rec.payload, spans) || spans.empty()) {
+    if (!(legacy ? LegacyFormulaSpans(rec, spans) : FormulaSpans(rec.payload, spans)) || spans.empty()) {
       continue;
     }
     RefContext record_ctx = ctx;
@@ -448,7 +582,7 @@ void CloneSlotSparklines(std::vector<std::uint8_t>& buf, const std::vector<XlsbE
       if (!moved) {
         break;
       }
-      std::vector<std::uint8_t> payload(rec.payload.data, rec.payload.data + kSqrefOffset);
+      std::vector<std::uint8_t> payload(rec.payload.data, rec.payload.data + *SqrefOffset(rec));
       emit_sqref(payload, {*moved});
       payload.insert(payload.end(), rec.payload.data + rest, rec.payload.data + rec.payload.size);
       std::vector<std::pair<std::size_t, std::size_t>> spans;
@@ -470,11 +604,6 @@ void CloneSlotSparklines(std::vector<std::uint8_t>& buf, const std::vector<XlsbE
 }
 
 enum class Outcome { kUnchanged, kChanged, kEmptied };
-
-std::vector<std::uint8_t> CurrentPayload(const Edit& edit, std::size_t i) {
-  const ByteSpan p = edit.recs[i].payload;
-  return edit.payload[i] ? *edit.payload[i] : std::vector<std::uint8_t>(p.data, p.data + p.size);
-}
 
 /// Maps the Sqrfx at `offset` of record `i` through `remap`.
 Outcome RemapSqrfxAt(Edit& edit, std::size_t i, std::size_t offset, const SqrefRemap& remap) {
@@ -539,22 +668,6 @@ Outcome RemapRectAt(Edit& edit, std::size_t i, std::size_t offset, bool cell, co
   }
   edit.payload[i] = std::move(out);
   return Outcome::kChanged;
-}
-
-std::size_t CountKept(const Edit& edit, std::size_t from, std::size_t until, std::uint16_t type) {
-  std::size_t n = 0;
-  for (std::size_t i = from; i < until; ++i) {
-    n += edit.keep[i] && edit.recs[i].type == type ? 1U : 0U;
-  }
-  return n;
-}
-
-std::size_t CountAll(const Edit& edit, std::size_t from, std::size_t until, std::uint16_t type) {
-  std::size_t n = 0;
-  for (std::size_t i = from; i < until; ++i) {
-    n += edit.recs[i].type == type ? 1U : 0U;
-  }
-  return n;
 }
 
 /// After input cells were dropped: a scenario left without one goes, the
@@ -838,10 +951,11 @@ void RemapSlotChildRefs(std::vector<std::uint8_t>& buf, const StructuralEdit& e)
 
 }  // namespace
 
-void remap_tail_sqrefs(XlsbSheetTail& tail, const SqrefRemap& remap, const CfSqrefRemap* cf_remap) {
+void remap_tail_sqrefs(XlsbSheetTail& tail, const SqrefRemap& remap, const CfSqrefRemap& cf_remap,
+                       const CfBlockSqrefRemap& cf_block_remap, const SqrefRemap& dv_remap) {
   for (std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
-    RemapSlotSqrefs(*slot, remap, cf_remap);
+    RemapSlotSqrefs(*slot, remap, cf_remap, cf_block_remap, dv_remap);
   }
 }
 

@@ -85,20 +85,25 @@ MergeRange sqref_base(const std::vector<MergeRange>& ranges) {
   return base;
 }
 
-Expected<std::string, Error> read_feature_formula(ByteSpan& cursor, std::uint32_t base_row, std::uint32_t base_col,
-                                                  const FeatureFormulaReadContext& ctx) {
+Expected<void, Error> take_feature_formula(ByteSpan& cursor, ByteSpan* rgce, ByteSpan* rgcb) {
   ASSIGN_OR_RETURN(const std::uint32_t cce, read_u32(cursor));
-  ByteSpan rgce;
-  if (!take_span(cursor, cce, &rgce)) {
+  if (!take_span(cursor, cce, rgce)) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "feature formula rgce truncated",
                       "context=xlsb_feature_formula");
   }
   ASSIGN_OR_RETURN(const std::uint32_t cb, read_u32(cursor));
-  ByteSpan rgcb;
-  if (!take_span(cursor, cb, &rgcb)) {
+  if (!take_span(cursor, cb, rgcb)) {
     return make_error(FormulonErrorCode::kIoXlsbRecordTruncated, "feature formula rgcb truncated",
                       "context=xlsb_feature_formula");
   }
+  return Expected<void, Error>::Ok();
+}
+
+Expected<std::string, Error> read_feature_formula(ByteSpan& cursor, std::uint32_t base_row, std::uint32_t base_col,
+                                                  const FeatureFormulaReadContext& ctx) {
+  ByteSpan rgce;
+  ByteSpan rgcb;
+  RETURN_IF_ERROR(take_feature_formula(cursor, &rgce, &rgcb));
   if (rgce.size == 0U) {
     return std::string();
   }

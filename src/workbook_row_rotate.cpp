@@ -779,7 +779,11 @@ void Workbook::rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t f
   }
   if (!target.xlsb_tail().empty()) {
     XlsbSheetTail tail = target.xlsb_tail();
-    io::xlsb::remap_tail_sqrefs(tail, remap, &cf_remap);
+    const io::xlsb::CfBlockSqrefRemap cf_block_remap = [&window](std::vector<MergeRange>& ranges,
+                                                                 const cf::ConditionalFormat& /*format*/) {
+      ranges = rotated_rule_ranges(ranges, window);
+    };
+    io::xlsb::remap_tail_sqrefs(tail, remap, cf_remap, cf_block_remap, dv_remap);
     target.set_xlsb_tail(std::move(tail));
   }
 

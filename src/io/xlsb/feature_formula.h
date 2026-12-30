@@ -84,6 +84,9 @@ void emit_sqref(std::vector<std::uint8_t>& dst, const std::vector<MergeRange>& r
 /// relative to.
 MergeRange sqref_base(const std::vector<MergeRange>& ranges);
 
+/// Takes one `cce` / `rgce` / `cb` / `rgcb` off `cursor`.
+Expected<void, Error> take_feature_formula(ByteSpan& cursor, ByteSpan* rgce, ByteSpan* rgcb);
+
 /// Reads `cce` / `rgce` / `cb` / `rgcb` from `cursor` and decodes the
 /// formula anchored at (`base_row`, `base_col`) to its text, without a
 /// leading `=`.
