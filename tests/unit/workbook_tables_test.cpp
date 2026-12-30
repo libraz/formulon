@@ -894,6 +894,30 @@ TEST(WorkbookTables, AGrowDroppingTheLeftColumnRefusesWhatItsMovedCellsHold) {
   }
 }
 
+// The cells of that column below the old totals row can belong to another table, whose range the move would not follow.
+TEST(WorkbookTables, AGrowDroppingTheLeftColumnRefusesAnotherTableBelowIt) {
+  const auto place = [](Workbook& wb) {
+    ASSERT_TRUE(wb.set_cell_value(0, 7U, 0U, Value::number(8.0)));
+    ASSERT_TRUE(wb.add_table(make_table("Below", "A7:A9", 1)).has_value());
+  };
+  Workbook wb = TableWithContent(/*totals_row=*/true, place);
+  const auto resized = wb.resize_table(0, MergeRange{0U, 1U, 7U, 1U});  // B1:B8
+  ASSERT_FALSE(resized.has_value());
+  EXPECT_EQ(resized.error().code, FormulonErrorCode::kPreconditionFailed);
+  EXPECT_EQ(resized.error().message, "table range cannot change while the cells it moves hold another table");
+  EXPECT_EQ(wb.tables()[0].ref, "A1:B6");
+  EXPECT_EQ(wb.tables()[1].ref, "A7:A9");
+  ASSERT_NE(wb.sheet(0).cell_at(7U, 0U), nullptr);
+  EXPECT_EQ(wb.sheet(0).cell_at(7U, 0U)->cached_value.as_number(), 8.0);
+
+  // Below the rows the grow takes in, the other table is out of the move.
+  Workbook clear = TableWithContent(
+      /*totals_row=*/true, [](Workbook& w) { ASSERT_TRUE(w.add_table(make_table("Below", "A9:A11", 1)).has_value()); });
+  ASSERT_TRUE(clear.resize_table(0, MergeRange{0U, 1U, 7U, 1U}).has_value());
+  EXPECT_EQ(clear.tables()[0].ref, "B1:B8");
+  EXPECT_EQ(clear.tables()[1].ref, "A9:A11");
+}
+
 TEST(WorkbookTables, AShrinkWithoutATotalsRowOverAMergeStaysAccepted) {
   Workbook wb =
       TableWithContent(/*totals_row=*/false, [](Workbook& w) { w.sheet(0).add_merge(MergeRange{5U, 0U, 5U, 1U}); });

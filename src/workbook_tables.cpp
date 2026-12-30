@@ -111,6 +111,28 @@ Expected<void, Error> check_table_name_available(const Workbook& wb, std::string
   return Expected<void, Error>::Ok();
 }
 
+// Whether a table of sheet `sheet_index` other than table `self`, one the .xlsb reader kept as read included, lies over
+// `rect` once `pending` has moved it.
+bool other_table_meets(const Workbook& wb, std::size_t sheet_index, const MergeRange& rect,
+                       std::optional<std::size_t> self, const std::vector<PendingShift>& pending) {
+  const auto meets = [&](const std::optional<MergeRange>& at) {
+    const std::optional<MergeRange> moved =
+        at ? detail::rect_after_shifts(*at, sheet_index, pending, /*straddle_drops=*/false) : std::nullopt;
+    return moved.has_value() && intersects(rect, *moved);
+  };
+  for (std::size_t i = 0; i < wb.tables().size(); ++i) {
+    if (i != self && meets(detail::table_rect_on_sheet(wb.tables()[i], sheet_index))) {
+      return true;
+    }
+  }
+  for (const io::xlsb::XlsbRetainedTable& kept : io::xlsb::xlsb_retained_tables(wb)) {
+    if (kept.sheet_index == sheet_index && meets(parse_a1_rectangle(kept.ref))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 Expected<void, Error> Workbook::check_add_table(std::size_t sheet_index, std::string_view ref,
@@ -195,17 +217,8 @@ Expected<void, Error> check_table_range_free(const Workbook& wb, std::size_t she
     const std::optional<MergeRange> moved = rect_after_shifts(at, sheet_index, pending, /*straddle_drops=*/false);
     return moved.has_value() && intersects(rect, *moved);
   };
-  for (std::size_t i = 0; i < wb.tables().size(); ++i) {
-    const std::optional<MergeRange> other_rect = table_rect_on_sheet(wb.tables()[i], sheet_index);
-    if (i != self && other_rect && meets(*other_rect)) {
-      return refuse("table range overlaps another table");
-    }
-  }
-  for (const io::xlsb::XlsbRetainedTable& kept : io::xlsb::xlsb_retained_tables(wb)) {
-    const std::optional<MergeRange> kept_rect = parse_a1_rectangle(kept.ref);
-    if (kept.sheet_index == sheet_index && kept_rect && meets(*kept_rect)) {
-      return refuse("table range overlaps another table");
-    }
+  if (other_table_meets(wb, sheet_index, rect, self, pending)) {
+    return refuse("table range overlaps another table");
   }
   const Sheet& sheet = wb.sheet(sheet_index);
   for (const std::unique_ptr<pivot::PivotTable>& pivot : sheet.pivot_tables()) {
@@ -501,8 +514,12 @@ Expected<void, Error> check_resize(const Workbook& wb, std::size_t index, const 
   if (resize_rotates(current, rect, totals_row) && rect.last_row > current->last_row) {
     const Band band = rotation_band(*current, rect);
     if (band.first < rect.first_col) {
-      RETURN_IF_ERROR(check_rotation_window(
-          wb, table, MergeRange{current->last_row, band.first, rect.last_row, rect.first_col - 1U}, pending));
+      const MergeRange left{current->last_row, band.first, rect.last_row, rect.first_col - 1U};
+      if (other_table_meets(wb, table.sheet_index, left, index, pending)) {
+        return make_error(FormulonErrorCode::kPreconditionFailed,
+                          "table range cannot change while the cells it moves hold another table", "ref=" + table.ref);
+      }
+      RETURN_IF_ERROR(check_rotation_window(wb, table, left, pending));
     }
   }
   return Expected<void, Error>::Ok();
