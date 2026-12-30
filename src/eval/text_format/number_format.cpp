@@ -366,17 +366,6 @@ bool renders_magnitude(const std::vector<Section>& sections, const SectionChoice
   return false;
 }
 
-// Whether a stored code is, up to escaped blanks and letter case, the whole code of built-in time id 18 or 19.
-bool is_time_id_code(std::string_view format) {
-  std::string plain;
-  for (const char c : format) {
-    if (c != '\\') {
-      plain.push_back(c);
-    }
-  }
-  return strings::case_insensitive_eq(plain, "h:mm AM/PM") || strings::case_insensitive_eq(plain, "h:mm:ss AM/PM");
-}
-
 }  // namespace
 
 FormatStatus apply_format(double value, std::string_view format, std::string& out, bool date1904, FormatDialect dialect,
@@ -439,9 +428,6 @@ FormatStatus apply_format(double value, std::string_view format, std::string& ou
         date1904 ? std::fabs(render_value) >= max_serial + 1.0 : render_value < 0.0 || render_value >= max_serial + 1.0;
     if (out_of_range) {
       return FormatStatus::kOverflow;
-    }
-    if (dialect == FormatDialect::kStored && origin == CodeOrigin::kRecord && is_time_id_code(format)) {
-      origin = CodeOrigin::kBuiltinTime;
     }
     const std::size_t out_size = out.size();
     if (render_value < 0.0) {

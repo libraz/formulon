@@ -232,23 +232,18 @@ TEST(FormatLocalizeRender, MexicanSpanishTextWritesLowerCaseMarkers) {
   EXPECT_EQ(Render(0.25, "am/pm", es_mx).text, "am");
 }
 
-TEST(FormatLocalizeRender, MexicanSpanishStoredCodeWritesLowerCaseMarkers) {
-  const ExcelProfile es_mx{ExcelHost::kMac365, ExcelLocale::kEsMX};
-  EXPECT_EQ(Render(0.75, "h:mm AM/PM", es_mx, FormatDialect::kStored).text, "6:00 pm");
-  EXPECT_EQ(Render(0.25, "h:mm AM/PM", es_mx, FormatDialect::kStored).text, "6:00 am");
-}
-
-// A cell writes the locale's marker names only for the whole codes of ids 18 and 19; TEXT writes them for every code.
-TEST(FormatLocalizeRender, SpanishStoredCodeWritesTheLetterMarkerOutsideTheTimeIdCodes) {
+// A cell writes the locale's marker names only under ids 18 and 19, not under a record with their code; TEXT writes
+// them for every code.
+TEST(FormatLocalizeRender, SpanishStoredCodeWritesTheLetterMarker) {
   struct Row {
     std::string_view code;
     std::string_view es_es;
     std::string_view es_mx;
   };
   const Row rows[] = {
-      {"h:mm AM/PM", "6:00 p.\u202Fm.", "6:00 pm"},
-      {"h:mm\\ am/pm", "6:00 p.\u202Fm.", "6:00 pm"},
-      {"h:mm:ss AM/PM", "6:00:00 p.\u202Fm.", "6:00:00 pm"},
+      {"h:mm AM/PM", "6:00 PM", "6:00 PM"},
+      {"h:mm\\ AM/PM", "6:00 PM", "6:00 PM"},
+      {"h:mm:ss AM/PM", "6:00:00 PM", "6:00:00 PM"},
       {"h:mm AM/PM;@", "6:00 PM", "6:00 PM"},
       {"AM/PM h:mm", "PM 6:00", "PM 6:00"},
       {"hh:mm AM/PM", "06:00 PM", "06:00 PM"},

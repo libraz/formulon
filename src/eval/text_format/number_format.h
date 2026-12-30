@@ -57,7 +57,7 @@ enum class CodeOrigin : int {
   kRecord,
   /// A built-in id's own code in the locale, drawn as written.
   kBuiltin,
-  /// The code of built-in time id 18 or 19: the only cell codes whose AM/PM draws the locale's names, not the letters.
+  /// Built-in time id 18 or 19: the only cell formats whose AM/PM draws the locale's names, not the letters.
   kBuiltinTime,
 };
 
