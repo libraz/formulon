@@ -1080,6 +1080,17 @@ TEST(FieldGrouping, JapaneseCalendarGroupsYearsByEraYear) {
   EXPECT_EQ(date_group_calendar(cache, kDateField, false), CalendarSystem::Japanese);
 }
 
+TEST(FieldGrouping, DerivingGroupCellsKeepsARefreshedCacheRefreshed) {
+  PivotCache cache = DateCache(MeasuredDates(), /*as_saved=*/true);
+  ASSERT_TRUE(static_cast<bool>(
+      group_cache_by_date(cache, kDateField, Periods(kMonths | kYears), false, mac_365_ja_jp_profile())));
+  materialize_group_fields(cache, false);
+  EXPECT_FALSE(cache.records_from_source());
+  cache.mark_records_from_source();
+  materialize_group_fields(cache, false);
+  EXPECT_TRUE(cache.records_from_source());
+}
+
 TEST(FieldGrouping, UngroupRemovesOnlyTrailingGroupFields) {
   PivotCache cache = DateCache(MeasuredDates(), /*as_saved=*/true);
   ASSERT_TRUE(static_cast<bool>(

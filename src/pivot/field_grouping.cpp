@@ -282,6 +282,8 @@ std::optional<std::uint32_t> discrete_group_item_number(const FieldGroup& group,
 }
 
 void materialize_group_fields(PivotCache& cache, bool date1904) {
+  // Group cells follow from the base's, so records a refresh read stay the source's.
+  const bool from_source = cache.records_from_source();
   const std::size_t field_count = cache.fields().size();
   for (std::size_t fi = 0; fi < field_count; ++fi) {
     const PivotCacheField& field = cache.fields()[fi];
@@ -307,6 +309,9 @@ void materialize_group_fields(PivotCache& cache, bool date1904) {
       }
       store_group_cell(record, fi, field_count, number);
     }
+  }
+  if (from_source) {
+    cache.mark_records_from_source();
   }
 }
 
