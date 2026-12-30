@@ -393,6 +393,29 @@ TEST(FormulonCApiPivot, ClearAllRemovesEveryFormat) {
   EXPECT_EQ(table.chart_formats().size(), 1U);
 }
 
+// The mark goes with a value filter that names its field by the display name of a data field.
+TEST(FormulonCApiPivot, ClearAllDropsTheMeasureFilterOfAFieldNamedByItsDataField) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  formulon::pivot::PivotTable& table = *wb.handle->workbook().sheet(0).mutable_pivot_tables()[pivot_index];
+  ASSERT_FALSE(table.data_fields().empty());
+  formulon::pivot::PivotField& field = table.mutable_fields()[table.data_fields()[0].field_index];
+  field.passthrough_attrs.emplace_back("measureFilter", "1");
+  formulon::pivot::PivotFilter filter;
+  filter.type = formulon::pivot::FilterType::ValueTop10;
+  filter.field_name = table.data_fields()[0].name;
+  filter.value = 2;
+  table.mutable_active_filters().push_back(filter);
+  ASSERT_EQ(fm_sheet_clear_pivot_fields(wb.handle, 0, pivot_index), 0);
+  EXPECT_TRUE(table.active_filters().empty());
+  for (const auto& attr : table.fields()[1].passthrough_attrs) {
+    EXPECT_NE(attr.first, "measureFilter");
+  }
+}
+
 namespace {
 
 constexpr fm_status_t kNotFound = FM_STATUS_NOT_FOUND;
