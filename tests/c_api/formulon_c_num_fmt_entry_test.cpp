@@ -196,6 +196,17 @@ TEST(FormulonCApiNumFmtEntry, LowerCaseExponentFollowsTheLocale) {
   }
 }
 
+// Mac Excel 365 keeps the cell's format when it is set to an elapsed unit beside an AM/PM or A/P marker.
+TEST(FormulonCApiNumFmtEntry, AnElapsedUnitBesideAMarkerIsRefused) {
+  for (const char* profile : {"mac-365-ja_JP", "mac-365-en_US", "mac-365-es_ES"}) {
+    for (const char* code : {"[h]:mm AM/PM", "[h]:mm:ss AM/PM", "[m]:ss AM/PM", "[s] AM/PM", "[h]:mm A/P"}) {
+      ExpectVerdict(profile, code, kRefuse);
+    }
+    ExpectVerdict(profile, "[h]:mm", kTake);
+    ExpectVerdict(profile, "h:mm AM/PM", kTake);
+  }
+}
+
 // it-IT's `x`, a date letter TEXT renders as nothing, is text at entry: Mac Excel 365 it-IT takes `0X` and `0x`.
 TEST(FormulonCApiNumFmtEntry, ItalianBlankDateLetterIsTextAtEntry) {
   for (const char* code : {"0X", "0x"}) {

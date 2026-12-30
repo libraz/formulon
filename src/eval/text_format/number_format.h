@@ -141,7 +141,8 @@ bool positive_section_has_parenthesis(std::string_view format, FormatDialect dia
 /// time token with a number token, an exponent missing a digit placeholder on
 /// either side, `General` beside a digit, `@` beside either, a bare `.` ahead
 /// of a section's first date or time token or in the text section, a date or
-/// number token in the text section, and a format letter that forms no token.
+/// number token in the text section, an elapsed unit beside an AM/PM or A/P
+/// marker, and a format letter that forms no token.
 /// A bare glyph entry reads as ASCII is judged as that character: the
 /// full-width forms of refused syntax and letters, accented and letterlike
 /// forms of refused format letters and the Thai date letters. A bare

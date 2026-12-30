@@ -713,6 +713,17 @@ char bare_byte(const Token& tk, std::string_view raw) noexcept {
   return raw[tk.lit_begin];
 }
 
+// Whether a section holds an elapsed unit (`[h]`, `[m]`, `[s]`) beside an `AM/PM` or `A/P` marker.
+bool elapsed_time_beside_marker(const Section& section) noexcept {
+  bool elapsed = false;
+  bool marker = false;
+  for (const Token& tk : section.tokens) {
+    elapsed = elapsed || tk.kind == Tok::DateElapsedH || tk.kind == Tok::DateElapsedM || tk.kind == Tok::DateElapsedS;
+    marker = marker || tk.kind == Tok::AmPm || tk.kind == Tok::AP;
+  }
+  return elapsed && marker;
+}
+
 // Whether Excel's entry takes one section; `index` is its position, `raw` its text.
 bool entry_accepts_section(const Section& section, std::string_view raw, std::size_t index, const LocaleFacts& facts) {
   const std::vector<Token>& toks = section.tokens;
@@ -1049,7 +1060,7 @@ bool entry_accepts_format(std::string_view format) {
   for (std::size_t i = 0; i < parsed.sections.size(); ++i) {
     const Section& section = parsed.sections[i];
     if (section.has_invalid_bracket || (i >= 2U && section.cond_op != CondOp::kNone) ||
-        !entry_accepts_section(section, parsed.raw[i], i, facts)) {
+        elapsed_time_beside_marker(section) || !entry_accepts_section(section, parsed.raw[i], i, facts)) {
       return false;
     }
   }
