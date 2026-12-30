@@ -220,12 +220,15 @@ void cap_integer_significant_digits(std::string* digits) {
 // DateS tokens during tokenisation and lost their positional info. Walking
 // the raw format bytes avoids that pitfall while still honouring `"..."`
 // quoted literals, `\x` (and the ja-JP `!x`) escapes, and `[...]` bracketed discards
-// (e.g. colour markers).
+// (e.g. colour markers). Every `@` repeats the text, so the walk stops once the output is past what a cell holds.
 void render_text_section(std::string_view fmt, std::string_view original, bool stored_separators, std::string& out) {
   const LocaleFacts& facts = locale_facts(eval::current_eval_profile());
   const bool bang_escape = facts.bang_escape;
+  // More UTF-8 bytes than the 32767 UTF-16 units of a cell text can take.
+  // @limit: internal
+  constexpr std::size_t kMaxTextSectionBytes = std::size_t{32767} * 3U;
   std::size_t i = 0;
-  while (i < fmt.size()) {
+  while (i < fmt.size() && out.size() <= kMaxTextSectionBytes) {
     const char c = fmt[i];
     if (c == '"') {
       std::size_t j = i + 1;

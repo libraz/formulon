@@ -579,6 +579,13 @@ TEST(TextRept, ExceedsExcelCapIsValueError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+// Each `@` of the format repeats the text: 32767 * 32767 characters are refused without being built.
+TEST(TextFormatText, ARepeatedTextPlaceholderPastTheCapIsValueError) {
+  const Value v = EvalSource("=TEXT(REPT(UNICHAR(12354),32767),REPT(\"@\",32767))");
+  ASSERT_TRUE(v.is_error());
+  EXPECT_EQ(v.as_error(), ErrorCode::Value);
+}
+
 TEST(TextRept, EmptyTextIsEmpty) {
   const Value v = EvalSource("=REPT(\"\", 5)");
   ASSERT_TRUE(v.is_text());
