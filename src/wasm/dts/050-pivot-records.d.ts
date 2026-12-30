@@ -499,7 +499,8 @@ export interface PivotField {
   readonly cacheFieldIndex: number | null;
   /** How the field's items are ordered. */
   readonly sortOrder: PivotSortOrder;
-  /** The data field the items sort by; `null` sorts by label. */
+  /** The data field the items sort by; `null` sorts by label. A data field with an empty caption is named by its source
+   *  field; the value follows a rename of the data field. */
   readonly sortByField: string | null;
   /** For a group field, the index of the field it groups; `null` otherwise. */
   readonly groupBaseIndex: number | null;

@@ -9587,7 +9587,8 @@ typedef struct {
   uint32_t cache_field_index;
   /** How the field's items are ordered, an `fm_pivot_sort_order_t`. */
   int32_t sort_order;
-  /** The key of the data field the items sort by; `NULL` sorts by label. */
+  /** The key of the data field the items sort by; `NULL` sorts by label. A data field with an empty caption is named
+   *  by its source field; the value follows a rename of the data field. */
   const char* sort_by_field;
   /** 1 when `group_base_index` is set; 0 means the field is not a group field. */
   int32_t has_group_base_index;

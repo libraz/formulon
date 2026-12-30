@@ -16,6 +16,7 @@
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml_defs.h"
 #include "io/package_diagnostics.h"
+#include "io/pivot_sort_scope.h"
 #include "io/pivot_table_reader.h"
 #include "io/rich_value_errors.h"
 #include "io/xlsb/package_loader.h"
@@ -292,6 +293,7 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
   // Backfills each field's source-column name and each item's label from
   // the bound cache; without it GETPIVOTDATA cannot match a field by name.
   pivot::resolve_all_pivot_names(wb);
+  lift_pivot_sort_scopes(wb);
   // A pivot saved blocked is recognised by its anchor's rich value; one whose
   // anchor has none (an older file, or rich parts left passthrough) by its shape.
   restore_deferred_spill_anchors(wb, deferred_spill_anchors);

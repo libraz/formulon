@@ -1,11 +1,14 @@
 #include "io/pivot_sort_scope.h"
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 
 #include "pivot/field_lookup.h"
+#include "sheet.h"
 #include "utils/strings.h"
+#include "workbook.h"
 
 namespace formulon {
 namespace io {
@@ -28,13 +31,25 @@ void lift_pivot_sort_scopes(pivot::PivotTable& table) {
     }
     for (std::size_t i = 0; i < table.data_fields().size(); ++i) {
       const std::string scope = ScopeXml(i);
-      const std::string& name = table.data_fields()[i].name;
+      const pivot::PivotDataField& data_field = table.data_fields()[i];
+      const bool by_source = data_field.name.empty() && data_field.field_index < table.fields().size();
+      const std::string& name = by_source ? table.fields()[data_field.field_index].source_name : data_field.name;
       // Kept as read unless the name leads back to this data field when the scope is written.
       if (!name.empty() && strings::starts_with(field.raw_children_xml, scope) &&
           pivot::find_value_sort_data_field(table, name) == i) {
         field.sort.by_field = name;
         field.raw_children_xml.erase(0, scope.size());
         break;
+      }
+    }
+  }
+}
+
+void lift_pivot_sort_scopes(Workbook& wb) {
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    for (const std::unique_ptr<pivot::PivotTable>& table : wb.sheet(i).mutable_pivot_tables()) {
+      if (table != nullptr) {
+        lift_pivot_sort_scopes(*table);
       }
     }
   }

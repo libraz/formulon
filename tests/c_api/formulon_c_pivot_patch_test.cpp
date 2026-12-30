@@ -453,6 +453,31 @@ TEST(FormulonCApiPivotPatch, AValueSortEndsWhenNothingNamesItsDataField) {
   EXPECT_EQ(Field(wb.handle).sort_by_field, "");
 }
 
+// A sort by a data field without a caption is read back under its source field's name.
+TEST(FormulonCApiPivotPatch, AValueSortByAnUncaptionedDataFieldSurvivesASave) {
+  for (const fm_workbook_format_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    SCOPED_TRACE(format);
+    WorkbookGuard wb;
+    LoadScratchPivot(wb);
+    const fm_pivot_data_field_t unnamed = SumOfAmount("");
+    ASSERT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, 0, &unnamed), FM_STATUS_OK)
+        << fm_get_last_error_message();
+    fm_pivot_field_patch_t patch = FM_STRUCT_INIT(fm_pivot_field_patch_t);
+    patch.sort_by_field_op = FM_PATCH_OP_SET;
+    patch.sort_by_field = "Amount";
+    ASSERT_EQ(fm_sheet_update_pivot_field(wb.handle, 0, kPivot, kRegionField, &patch), FM_STATUS_OK)
+        << fm_get_last_error_message();
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, format, &saved.data, &saved.len), FM_STATUS_OK)
+        << fm_get_last_error_message();
+    WorkbookGuard back;
+    ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &back.handle), FM_STATUS_OK)
+        << fm_get_last_error_message();
+    EXPECT_EQ(DataFieldName(back.handle, 0), "");
+    EXPECT_EQ(Field(back.handle).sort_by_field, "Amount");
+  }
+}
+
 TEST(FormulonCApiPivotPatch, ADataFieldNameHolds255UnitsAndNoMore) {
   WorkbookGuard wb;
   LoadScratchPivot(wb);

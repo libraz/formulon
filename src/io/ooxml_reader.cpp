@@ -50,6 +50,7 @@
 #include "io/ooxml_defs.h"
 #include "io/ooxml_reader_internal.h"
 #include "io/package_reader_common.h"
+#include "io/pivot_sort_scope.h"
 #include "io/rich_value_errors.h"
 #include "io/rich_values.h"
 #include "io/shared_formula_groups.h"
@@ -750,6 +751,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   // name (the pivot-table part links to the cache only by index). The
   // loop body lives in the pivot layer to keep this reader hook minimal.
   pivot::resolve_all_pivot_names(wb);
+  lift_pivot_sort_scopes(wb);
   // A pivot saved blocked is recognised by its anchor's rich value; one whose
   // anchor has none (an older file, or rich parts left passthrough) by its shape.
   restore_deferred_spill_anchors(wb, deferred_spill_anchors);
