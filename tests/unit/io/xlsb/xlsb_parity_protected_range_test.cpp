@@ -227,6 +227,15 @@ TEST(XlsbParityProtectedRange, KeptChildNamedAfterProtectedRangesStaysOnAnEdit) 
   write_protected_ranges(raw, {});
   ASSERT_EQ(raw.size(), 1U);
   EXPECT_EQ(raw[0].xml, kept);
+
+  // An edit leaves the ranges ahead of a kept child that followed them in the source.
+  const auto slot = static_cast<std::uint32_t>(worksheet_child::slot_of("protectedRanges"));
+  WorksheetRawExtensions ordered{{slot, "<protectedRanges><protectedRange sqref=\"B2\" name=\"s\"/></protectedRanges>"},
+                                 {slot, kept}};
+  write_protected_ranges(ordered, {range});
+  ASSERT_EQ(ordered.size(), 2U);
+  EXPECT_EQ(raw_child_name(ordered[0]), "protectedRanges");
+  EXPECT_EQ(ordered[1].xml, kept);
 }
 
 TEST(XlsbParityProtectedRange, SddlOutsideTheEncodedFormIsNotWritable) {

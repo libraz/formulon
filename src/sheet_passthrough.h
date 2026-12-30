@@ -131,16 +131,26 @@ inline bool is_raw_child(const WorksheetRawChild& child, std::string_view name) 
   return raw_child_name(child) == name;
 }
 
-/// Drops every `<name>` child and, when `xml` is not empty, inserts it at the slot of `name`.
+/// Drops every `<name>` child and, when `xml` is not empty, puts it where the first one stood, or at the slot of
+/// `name` when there was none.
 inline void replace_raw_child(WorksheetRawExtensions& children, std::string_view name, std::string xml) {
+  bool found = false;
+  std::size_t first = 0;
   for (std::size_t i = children.size(); i-- > 0;) {
     if (is_raw_child(children[i], name)) {
       children.erase(children.begin() + static_cast<std::ptrdiff_t>(i));
+      found = true;
+      first = i;
     }
   }
-  if (!xml.empty()) {
-    insert_raw_child(children,
-                     WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of(name)), std::move(xml)});
+  if (xml.empty()) {
+    return;
+  }
+  WorksheetRawChild child{static_cast<std::uint32_t>(worksheet_child::slot_of(name)), std::move(xml)};
+  if (found) {
+    children.insert(children.begin() + static_cast<std::ptrdiff_t>(first), std::move(child));
+  } else {
+    insert_raw_child(children, std::move(child));
   }
 }
 
