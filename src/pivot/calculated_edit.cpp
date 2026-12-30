@@ -410,7 +410,12 @@ Expected<std::size_t, Error> add_calculated_item(PivotCache& cache, const std::v
   const std::vector<const PivotTable*> check_tables = read_only_tables(tables);
   ASSIGN_OR_RETURN(CalculatedItemCheck checked,
                    check_add_calculated_item(cache, check_tables, field_index, name, formula, host));
+  // A calculated item leaves the records what the source gave them, so a refreshed cache stays refreshed.
+  const bool from_source = cache.records_from_source();
   PivotCacheField& field = cache.mutable_fields()[field_index];
+  if (from_source) {
+    cache.mark_records_from_source();
+  }
   const auto item = static_cast<std::uint32_t>(field.shared_items.size());
   field.shared_items.push_back(intern_text(cache.mutable_text_storage(), name));
   field.shared_item_is_calculated.resize(item, false);
@@ -554,6 +559,7 @@ Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vecto
     return Expected<void, Error>::Ok();
   }
   const std::uint32_t removed = *item;
+  const bool from_source = cache.records_from_source();
   PivotCacheField& cache_field = cache.mutable_fields()[field];
   erase_at(cache_field.shared_items, removed);
   erase_at(cache_field.shared_item_is_calculated, removed);
@@ -569,6 +575,9 @@ Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vecto
     if (index_value > static_cast<double>(removed)) {
       record.cells[field] = Value::number(index_value - 1.0);
     }
+  }
+  if (from_source) {
+    cache.mark_records_from_source();
   }
   for (PivotCalculatedItem& entry : entries) {
     for (PivotAreaReference& reference : entry.area.references) {

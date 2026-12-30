@@ -630,6 +630,22 @@ TEST_F(PivotCalculated, SetItemFormulaRejectsACycle) {
   ExpectNumbers(Column(Evaluate(table, cache_), 0), {70, 210, 350, 630, 1260, 2520});
 }
 
+TEST_F(PivotCalculated, AddingAndRemovingAnItemKeepsARefreshedCacheRefreshed) {
+  PivotTable table = BuildTable();
+  cache_.mark_records_from_source();
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "X", "North+South", host_)));
+  EXPECT_TRUE(cache_.records_from_source());
+  ASSERT_TRUE(static_cast<bool>(remove_calculated_item(cache_, {&table}, 0, host_)));
+  EXPECT_TRUE(cache_.records_from_source());
+
+  // A hand-filled cache stays hand-filled.
+  cache_.mutable_records();
+  ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "X", "North+South", host_)));
+  EXPECT_FALSE(cache_.records_from_source());
+  ASSERT_TRUE(static_cast<bool>(remove_calculated_item(cache_, {&table}, 0, host_)));
+  EXPECT_FALSE(cache_.records_from_source());
+}
+
 TEST_F(PivotCalculated, RemovingAnItemRenumbersTheSharedItemsAfterIt) {
   PivotTable table = BuildTable();
   ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache_, {&table}, kRegion, "X", "North+South", host_)));
