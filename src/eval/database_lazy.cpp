@@ -674,8 +674,7 @@ double sum_of(const std::vector<double>& nums) {
 }
 
 // The matched numbers handed to `reduce`, or the first matched error.
-template <typename Reduce>
-Value with_numbers(const std::vector<Value>& vals, Reduce reduce) {
+Value with_numbers(const std::vector<Value>& vals, Value (*reduce)(const std::vector<double>& nums)) {
   std::vector<double> nums;
   Value err = Value::blank();
   if (!matching_numbers(vals, &nums, &err)) {
