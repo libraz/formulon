@@ -43,6 +43,7 @@
 
 #include "cf/cf_types.h"
 #include "gtest/gtest.h"
+#include "io/cf_overlay.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/record.h"
@@ -1143,9 +1144,8 @@ TEST(CfSqrefExcelGapFixture, ALongReachRuleIsCutWhereItsReferencesCross) {
   EXPECT_EQ(now[1].rules.front().formula1, std::optional<std::string>("$A50001>$A150002"));
 }
 
-// The re-created rule would need a priority past the int32 maximum, so the whole insert is refused.
-TEST(CfSqrefExcelGapFixture, AnEditWhosePiecesWouldPassTheHighestPriorityIsRefused) {
-  constexpr std::int32_t kHighest = std::numeric_limits<std::int32_t>::max();
+// Re-created rules that would number past the int32 maximum renumber the sheet densely in the same order first.
+TEST(CfSqrefExcelGapFixture, AnEditWhosePiecesWouldPassTheHighestPriorityRenumbersTheSheet) {
   Workbook wb = Workbook::create();
   cf::ConditionalFormat format;
   format.sqref.push_back(cf::CFCellRange{CellAddress{0U, 0U}, CellAddress{199999U, 0U}});
@@ -1157,23 +1157,54 @@ TEST(CfSqrefExcelGapFixture, AnEditWhosePiecesWouldPassTheHighestPriorityIsRefus
   wb.sheet(0).mutable_conditional_formats().push_back(format);
   cf::ConditionalFormat highest = format;
   highest.sqref = {cf::CFCellRange{CellAddress{0U, 1U}, CellAddress{0U, 1U}}};
-  highest.rules.front().priority = kHighest;
+  highest.rules.front().priority = std::numeric_limits<std::int32_t>::max();
   highest.rules.front().formula1 = "$B1>0";
   wb.sheet(0).mutable_conditional_formats().push_back(highest);
-  const auto inserted = wb.insert_rows(0, 150000U, 1U);
-  ASSERT_FALSE(static_cast<bool>(inserted));
-  EXPECT_EQ(inserted.error().code, FormulonErrorCode::kPreconditionFailed);
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 150000U, 1U)));
   const std::vector<cf::ConditionalFormat>& now = wb.sheet(0).conditional_formats();
-  ASSERT_EQ(now.size(), 2U);
-  ASSERT_EQ(now[0].sqref.size(), 1U);
-  EXPECT_EQ(now[0].sqref[0].first.row, 0U);
-  EXPECT_EQ(now[0].sqref[0].last.row, 199999U);
+  ASSERT_EQ(now.size(), 3U);
+  ASSERT_EQ(now[0].sqref.size(), 2U);
+  EXPECT_EQ(now[0].sqref[0].last.row, 49999U);
+  EXPECT_EQ(now[0].sqref[1].first.row, 150001U);
   EXPECT_EQ(now[0].rules.front().priority, 1);
-  EXPECT_EQ(now[0].rules.front().formula1, std::optional<std::string>("$A1>$A100001"));
   ASSERT_EQ(now[1].sqref.size(), 1U);
   EXPECT_EQ(now[1].sqref[0].first.col, 1U);
-  EXPECT_EQ(now[1].sqref[0].last.row, 0U);
-  EXPECT_EQ(now[1].rules.front().priority, kHighest);
+  EXPECT_EQ(now[1].sqref[0].first.row, 0U);
+  EXPECT_EQ(now[1].rules.front().priority, 2);
+  ASSERT_EQ(now[2].sqref.size(), 1U);
+  EXPECT_EQ(now[2].sqref[0].first.row, 50000U);
+  EXPECT_EQ(now[2].sqref[0].last.row, 150000U);
+  EXPECT_EQ(now[2].rules.front().priority, 5);
+  EXPECT_EQ(now[2].rules.front().formula1, std::optional<std::string>("$A50001>$A150002"));
+}
+
+// A rule held outside the model takes its place in the dense renumbering too.
+TEST(CfSqrefExcelGapFixture, ARetainedRuleAtTheHighestPriorityIsRenumberedWithTheSheet) {
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back(cf::CFCellRange{CellAddress{0U, 0U}, CellAddress{199999U, 0U}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::Expression;
+  rule.priority = 1;
+  rule.formula1 = "$A1>$A100001";
+  format.rules.push_back(rule);
+  wb.sheet(0).mutable_conditional_formats().push_back(format);
+  wb.sheet(0).set_ext_lst_xml(
+      "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" "
+      "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\" "
+      "xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"><x14:conditionalFormattings>"
+      "<x14:conditionalFormatting><x14:cfRule type=\"iconSet\" priority=\"" +
+      std::to_string(std::numeric_limits<std::int32_t>::max()) +
+      "\" id=\"{00000000-0000-0000-0000-000000000001}\"><x14:iconSet iconSet=\"3Arrows\">"
+      "<x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type=\"percent\"><xm:f>33</xm:f></x14:cfvo>"
+      "<x14:cfvo type=\"percent\"><xm:f>67</xm:f></x14:cfvo></x14:iconSet></x14:cfRule><xm:sqref>B1</xm:sqref>"
+      "</x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>");
+  ASSERT_TRUE(static_cast<bool>(wb.insert_rows(0, 150000U, 1U)));
+  const std::vector<cf::ConditionalFormat>& now = wb.sheet(0).conditional_formats();
+  ASSERT_EQ(now.size(), 2U);
+  EXPECT_EQ(now[0].rules.front().priority, 1);
+  EXPECT_EQ(now[1].rules.front().priority, 5);
+  EXPECT_EQ(io::x14_cf_priorities(wb.sheet(0).ext_lst_xml()), std::optional<std::vector<std::int64_t>>({2}));
 }
 
 // Span ends, one-line areas, spans with relative references beside them, inserts at span ends and multi-range cuts

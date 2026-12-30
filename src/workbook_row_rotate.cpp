@@ -12,7 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <limits>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -49,6 +49,7 @@
 #include "workbook_formula_index.h"
 #include "workbook_internal.h"
 #include "workbook_ref_rewrite.h"
+#include "workbook_row_col_cf_dv.h"
 
 namespace formulon {
 
@@ -473,13 +474,14 @@ bool cf_splits(const cf::ConditionalFormat& format, std::string_view own_sheet,
   });
 }
 
-// Renumbers the priorities of `formats`, element `i` being copy `sources[i].second` of original element
+// Renumbers the priorities of sheet `sheet_index`, format `i` being copy `sources[i].second` of original element
 // `sources[i].first`, which split into `copies[e]` elements: the copies of a rule number on from its own priority,
-// and every rule after it on the sheet moves down by the copies added before it. When that would pass the int32
-// maximum, the same order is numbered densely from 1 instead.
-void renumber_priorities(std::vector<cf::ConditionalFormat>& formats,
+// and every rule after it on the sheet, one held outside the model included, moves down by the copies added before
+// it (see `renumber_cf_priorities`).
+void renumber_priorities(Workbook& wb, std::size_t sheet_index,
                          const std::vector<std::pair<std::size_t, std::size_t>>& sources,
                          const std::vector<std::size_t>& copies) {
+  const std::vector<cf::ConditionalFormat>& formats = wb.sheet(sheet_index).conditional_formats();
   struct Slot {
     std::int32_t priority;
     std::size_t element;
@@ -501,6 +503,8 @@ void renumber_priorities(std::vector<cf::ConditionalFormat>& formats,
     return lhs.element != rhs.element ? lhs.element < rhs.element : lhs.rule < rhs.rule;
   });
   std::vector<std::vector<std::int64_t>> base(copies.size());
+  // Each slot's priority and the copies added up to and including it.
+  std::vector<std::pair<std::int64_t, std::int64_t>> steps;
   std::int64_t added = 0;
   for (const Slot& slot : slots) {
     std::vector<std::int64_t>& rules = base[slot.element];
@@ -509,6 +513,7 @@ void renumber_priorities(std::vector<cf::ConditionalFormat>& formats,
     }
     rules[slot.rule] = std::int64_t{slot.priority} + added;
     added += static_cast<std::int64_t>(copies[slot.element]) - 1;
+    steps.emplace_back(slot.priority, added);
   }
   if (added == 0) {
     return;
@@ -520,25 +525,19 @@ void renumber_priorities(std::vector<cf::ConditionalFormat>& formats,
       wanted.push_back(base[element][j] + static_cast<std::int64_t>(copy));
     }
   }
-  std::vector<std::int64_t> ranks;
-  if (*std::max_element(wanted.begin(), wanted.end()) > std::numeric_limits<std::int32_t>::max()) {
-    ranks = wanted;
-    sort_by_index(ranks, std::less<std::int64_t>());
-    ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
-  }
-  std::size_t next = 0;
-  for (cf::ConditionalFormat& format : formats) {
-    for (cf::CFRule& rule : format.rules) {
-      const std::int64_t priority = wanted[next++];
-      rule.priority = static_cast<std::int32_t>(
-          ranks.empty() ? priority : std::lower_bound(ranks.begin(), ranks.end(), priority) - ranks.begin() + 1);
-    }
-  }
+  const auto retained = [&steps](std::int64_t priority) {
+    const auto after = std::lower_bound(
+        steps.begin(), steps.end(), priority,
+        [](const std::pair<std::int64_t, std::int64_t>& step, std::int64_t p) { return step.first < p; });
+    return after == steps.begin() ? priority : priority + std::prev(after)->second;
+  };
+  renumber_cf_priorities(wb, sheet_index, wanted, retained, 0);
 }
 
 // Rebuilds the conditional formats of `sheet` cell by cell for the rotation, before the cells move.
-void rebuild_conditional_formats(Sheet& sheet, const RuleRotation& rotation,
+void rebuild_conditional_formats(Workbook& wb, std::size_t sheet_index, const RuleRotation& rotation,
                                  const std::vector<std::string>& sheet_texts) {
+  Sheet& sheet = wb.sheet(sheet_index);
   std::vector<cf::ConditionalFormat>& formats = sheet.mutable_conditional_formats();
   std::vector<cf::ConditionalFormat> rebuilt;
   std::vector<std::pair<std::size_t, std::size_t>> sources;
@@ -569,8 +568,8 @@ void rebuild_conditional_formats(Sheet& sheet, const RuleRotation& rotation,
     rebuilt.push_back(std::move(format));
     sources.emplace_back(e, 0U);
   }
-  renumber_priorities(rebuilt, sources, copies);
   formats = std::move(rebuilt);
+  renumber_priorities(wb, sheet_index, sources, copies);
 }
 
 // The formulas of `validation`, `formula1` then `formula2`, each when set.
@@ -738,7 +737,7 @@ void Workbook::rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t f
   for (const Sheet& sheet : sheets_) {
     sheet_texts.push_back(sheet.name());
   }
-  rebuild_conditional_formats(target, rules, sheet_texts);
+  rebuild_conditional_formats(*this, sheet_index, rules, sheet_texts);
   rebuild_validations(target, rules);
 
   target.rotate_rows_in_band(first_row, last_row, band, rotation);

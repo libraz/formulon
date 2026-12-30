@@ -8,14 +8,13 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "sheet.h"
 #include "sheet_metadata.h"
-#include "utils/error.h"
-#include "utils/expected.h"
 
 namespace formulon {
 
@@ -33,15 +32,17 @@ struct PieceEdit {
 using CfPieceEdit = PieceEdit<cf::ConditionalFormat>;
 using DvPieceEdit = PieceEdit<DataValidation>;
 
-// Takes the edited sheet's conditional formats that `edit` re-adjusts out of
-// `sheets[sheet_index]`; a band edit takes none. Re-created rules take priorities past the book's modelled rules
-// and past `retained_priority`, the highest a rule of the sheet holds outside the model.
-CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_index, const StructuralEdit& edit,
-                               std::int32_t retained_priority);
+// Renumbers the conditional format priorities of sheet `sheet_index`: its modelled rules, in format order, take
+// `wanted`, and a rule it holds outside the model takes `retained(p)` for its priority `p`. When a value is below 1 or
+// passes the int32 maximum less `headroom`, the same order is numbered densely from 1 instead. Returns the sheet's
+// highest priority afterwards.
+std::int64_t renumber_cf_priorities(Workbook& wb, std::size_t sheet_index, const std::vector<std::int64_t>& wanted,
+                                    const std::function<std::int64_t(std::int64_t)>& retained, std::int64_t headroom);
 
-// Refuses `edit` when the rules `take_cf_piece_edit` would re-create need priorities past the int32 maximum.
-Expected<void, Error> check_cf_piece_priorities(const Workbook& wb, std::size_t sheet_index,
-                                                const StructuralEdit& edit);
+// Takes the edited sheet's conditional formats that `edit` re-adjusts out of sheet `sheet_index`; a band edit takes
+// none. Re-created rules take priorities past the book's highest, the rules held outside the model included; when
+// that would pass the int32 maximum, past the sheet's highest, the sheet renumbered densely first when needed.
+CfPieceEdit take_cf_piece_edit(Workbook& wb, std::size_t sheet_index, const StructuralEdit& edit);
 
 // Takes the validations of `sheet` that `edit` re-adjusts; a band edit takes none.
 DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit);

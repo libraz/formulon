@@ -25,7 +25,6 @@
 #include "utils/status_macros.h"
 #include "workbook.h"
 #include "workbook_internal.h"
-#include "workbook_row_col_cf_dv.h"
 #include "workbook_sheet_mutation.h"
 
 namespace formulon {
@@ -341,8 +340,7 @@ Expected<void, Error> check_edit_arguments(const Workbook& wb, std::size_t sheet
 
 Expected<void, Error> apply_row_col_edit(const Workbook& wb, std::size_t sheet_index, const StructuralEdit& edit) {
   RETURN_IF_ERROR(check_edit_arguments(wb, sheet_index, edit));
-  RETURN_IF_ERROR(detail::check_structure_edit(wb, sheet_index, edit));
-  return check_cf_piece_priorities(wb, sheet_index, edit);
+  return detail::check_structure_edit(wb, sheet_index, edit);
 }
 
 // The ids of the tables with a header row whose every data row a row-axis

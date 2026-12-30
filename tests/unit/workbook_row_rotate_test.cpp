@@ -20,6 +20,7 @@
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
+#include "io/cf_overlay.h"
 #include "merge_range.h"
 #include "parser/ast_shift.h"
 #include "parser/ref_transforms.h"
@@ -624,6 +625,45 @@ TEST(WorkbookRowRotate, SplitPrioritiesPastTheMaximumRenumberDenselyInTheSameOrd
     dense[i] = static_cast<std::int32_t>(i) + 1;
   }
   EXPECT_EQ(near, dense);
+}
+
+// An extension list holding two rules the model does not hold, on D1 at priority `first` and on D2 at `second`.
+std::string RetainedIconSets(std::int32_t first, std::int32_t second) {
+  std::string xml =
+      "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" "
+      "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\" "
+      "xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"><x14:conditionalFormattings>";
+  const std::pair<std::int32_t, std::string_view> rules[] = {{first, "D1"}, {second, "D2"}};
+  for (const auto& [priority, sqref] : rules) {
+    xml += "<x14:conditionalFormatting><x14:cfRule type=\"iconSet\" priority=\"" + std::to_string(priority) +
+           "\" id=\"{00000000-0000-0000-0000-00000000000" + std::string(sqref.substr(1)) +
+           "}\"><x14:iconSet iconSet=\"3Arrows\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
+           "<x14:cfvo type=\"percent\"><xm:f>33</xm:f></x14:cfvo><x14:cfvo type=\"percent\"><xm:f>67</xm:f>"
+           "</x14:cfvo></x14:iconSet></x14:cfRule><xm:sqref>" +
+           std::string(sqref) + "</xm:sqref></x14:conditionalFormatting>";
+  }
+  return xml + "</x14:conditionalFormattings></ext></extLst>";
+}
+
+// A rule split between two rules the model does not hold keeps its place between them, near the maximum and below 1.
+TEST(WorkbookRowRotate, ASplitRuleKeepsItsPlaceBetweenRetainedRules) {
+  for (const std::int32_t first : {1, std::numeric_limits<std::int32_t>::max() - 2, -5}) {
+    Workbook wb = Workbook::create();
+    AddRsTable(wb);
+    AddCf(wb, 0, {"B2:B5"}, {ExpressionRule("B4>0", 0U, first + 1)});
+    wb.sheet(0).set_ext_lst_xml(RetainedIconSets(first, first + 2));
+
+    Resize(wb, "A1:B5");
+
+    std::vector<std::int32_t> modelled;
+    RulesByPriority(wb, &modelled);
+    ASSERT_GT(modelled.size(), 1U) << first;
+    const std::optional<std::vector<std::int64_t>> retained = io::x14_cf_priorities(wb.sheet(0).ext_lst_xml());
+    ASSERT_TRUE(retained.has_value()) << first;
+    ASSERT_EQ(retained->size(), 2U) << first;
+    EXPECT_LT((*retained)[0], modelled.front()) << first;
+    EXPECT_GT((*retained)[1], modelled.back()) << first;
+  }
 }
 
 TEST(WorkbookRowRotate, PrioritiesOnOtherSheetsStay) {

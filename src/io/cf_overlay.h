@@ -27,6 +27,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -119,10 +120,13 @@ std::string upper_x14_cf_rule_ids(const std::string& ext_lst_xml);
 std::string separate_shared_x14_links(std::vector<cf::ConditionalFormat>& formats, const std::string& ext_lst_xml,
                                       std::size_t sheet_index);
 
-/// Largest `priority` of the `<x14:cfRule>` elements of `ext_lst_xml` that carry
-/// one (the rules the model cannot hold; a legacy rule's payload has none), or
-/// 0 when there is none. Nothing when the XML does not parse as one `<extLst>`
-/// or a priority is not an integer.
+/// The `priority` of every `<x14:cfRule>` of `ext_lst_xml` that carries one (the
+/// rules the model cannot hold; a legacy rule's payload has none), in document
+/// order. Nothing when the XML does not parse as one `<extLst>` or a priority is
+/// not an integer.
+std::optional<std::vector<std::int64_t>> x14_cf_priorities(const std::string& ext_lst_xml);
+
+/// Largest of `x14_cf_priorities`, or 0 when there is none.
 std::optional<std::int32_t> max_x14_cf_priority(const std::string& ext_lst_xml);
 
 /// Largest priority a rule of sheet `sheet_index` holds outside the model: a retained x14 rule of its extension list
@@ -133,10 +137,14 @@ std::int32_t retained_cf_priority(const Workbook& wb, std::size_t sheet_index);
 /// for an empty or unparseable list.
 std::unordered_set<std::string> x14_cf_rule_ids(const std::string& ext_lst_xml);
 
-/// Returns `ext_lst_xml` with every `<x14:cfRule>` priority >= `from` raised by
-/// one. Returns the input byte-for-byte when nothing shifts, and nothing when
-/// it does not parse, a priority is not an integer or one >= `from` is
-/// INT32_MAX.
+/// Returns `ext_lst_xml` with every `<x14:cfRule>` priority `p` replaced by
+/// `map(p)`. Returns the input byte-for-byte when nothing changes, and nothing,
+/// with no priority changed, when it does not parse, a priority is not an
+/// integer or a changed one falls outside 1..INT32_MAX.
+std::optional<std::string> remap_x14_cf_priorities(const std::string& ext_lst_xml,
+                                                   const std::function<std::int64_t(std::int64_t)>& map);
+
+/// `remap_x14_cf_priorities` raising every priority >= `from` by one.
 std::optional<std::string> shift_x14_cf_priorities(const std::string& ext_lst_xml, std::int32_t from);
 
 }  // namespace formulon::io

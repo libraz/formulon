@@ -12,6 +12,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <string>
@@ -480,9 +481,10 @@ std::unordered_set<std::string> x14_cf_rule_ids(const std::string& ext_lst_xml) 
   return ids;
 }
 
-std::optional<std::int32_t> max_x14_cf_priority(const std::string& ext_lst_xml) {
+std::optional<std::vector<std::int64_t>> x14_cf_priorities(const std::string& ext_lst_xml) {
+  std::vector<std::int64_t> out;
   if (ext_lst_xml.empty()) {
-    return 0;
+    return out;
   }
   pugi::xml_document doc;
   const pugi::xml_parse_result rc = doc.load_string(ext_lst_xml.c_str());
@@ -490,7 +492,6 @@ std::optional<std::int32_t> max_x14_cf_priority(const std::string& ext_lst_xml) 
   if (!rc || !ext_lst) {
     return std::nullopt;
   }
-  std::int32_t max = 0;
   bool ok = true;
   ForEachX14Block(ext_lst, [&](const pugi::xml_node& block) {
     for (pugi::xml_node rule = block.child("x14:cfRule"); rule; rule = rule.next_sibling("x14:cfRule")) {
@@ -503,13 +504,25 @@ std::optional<std::int32_t> max_x14_cf_priority(const std::string& ext_lst_xml) 
         ok = false;
         continue;
       }
-      max = std::max(max, priority);
+      out.push_back(priority);
     }
   });
   if (!ok) {
     return std::nullopt;
   }
-  return max;
+  return out;
+}
+
+std::optional<std::int32_t> max_x14_cf_priority(const std::string& ext_lst_xml) {
+  const std::optional<std::vector<std::int64_t>> priorities = x14_cf_priorities(ext_lst_xml);
+  if (!priorities.has_value()) {
+    return std::nullopt;
+  }
+  std::int64_t max = 0;
+  for (const std::int64_t priority : *priorities) {
+    max = std::max(max, priority);
+  }
+  return static_cast<std::int32_t>(max);
 }
 
 std::int32_t retained_cf_priority(const Workbook& wb, std::size_t sheet_index) {
@@ -521,7 +534,8 @@ std::int32_t retained_cf_priority(const Workbook& wb, std::size_t sheet_index) {
   return highest;
 }
 
-std::optional<std::string> shift_x14_cf_priorities(const std::string& ext_lst_xml, std::int32_t from) {
+std::optional<std::string> remap_x14_cf_priorities(const std::string& ext_lst_xml,
+                                                   const std::function<std::int64_t(std::int64_t)>& map) {
   if (ext_lst_xml.empty()) {
     return ext_lst_xml;
   }
@@ -531,30 +545,46 @@ std::optional<std::string> shift_x14_cf_priorities(const std::string& ext_lst_xm
   if (!rc || !ext_lst) {
     return std::nullopt;
   }
-  bool changed = false;
+  // Every changed priority is checked before any is written.
+  std::vector<std::pair<pugi::xml_attribute, std::int64_t>> changes;
   bool ok = true;
   ForEachX14Block(ext_lst, [&](const pugi::xml_node& block) {
     for (pugi::xml_node rule = block.child("x14:cfRule"); rule; rule = rule.next_sibling("x14:cfRule")) {
-      pugi::xml_attribute attr = rule.attribute("priority");
+      const pugi::xml_attribute attr = rule.attribute("priority");
       std::int32_t priority = 0;
       if (!attr) {
         continue;
       }
-      if (!ReadX14Priority(attr, &priority) ||
-          (priority >= from && priority == std::numeric_limits<std::int32_t>::max())) {
+      if (!ReadX14Priority(attr, &priority)) {
         ok = false;
         continue;
       }
-      if (priority >= from) {
-        attr.set_value(std::to_string(priority + 1).c_str());
-        changed = true;
+      const std::int64_t mapped = map(priority);
+      if (mapped == priority) {
+        continue;
       }
+      if (mapped < 1 || mapped > std::numeric_limits<std::int32_t>::max()) {
+        ok = false;
+        continue;
+      }
+      changes.emplace_back(attr, mapped);
     }
   });
   if (!ok) {
     return std::nullopt;
   }
-  return changed ? raw_xml(ext_lst) : ext_lst_xml;
+  if (changes.empty()) {
+    return ext_lst_xml;
+  }
+  for (auto& [attr, mapped] : changes) {
+    attr.set_value(std::to_string(mapped).c_str());
+  }
+  return raw_xml(ext_lst);
+}
+
+std::optional<std::string> shift_x14_cf_priorities(const std::string& ext_lst_xml, std::int32_t from) {
+  return remap_x14_cf_priorities(ext_lst_xml,
+                                 [from](std::int64_t priority) { return priority >= from ? priority + 1 : priority; });
 }
 
 std::string upper_x14_cf_rule_ids(const std::string& ext_lst_xml) {

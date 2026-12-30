@@ -10,6 +10,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -23,6 +24,7 @@
 #include <vector>
 
 #include "io/cf_overlay.h"
+#include "io/xlsb/cf_records.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
@@ -1031,31 +1033,26 @@ std::int32_t cf_highest_priority(const Sheet& sheet, std::int32_t floor) noexcep
   return floor;
 }
 
-// The priorities re-created rules take, from one past the book's highest and `floor`; read from the book on first
-// use.
-class CfPriorities {
- public:
-  CfPriorities(const std::vector<Sheet>& sheets, std::int32_t floor) noexcept : sheets_(sheets), floor_(floor) {}
-
-  // The first of `count` consecutive priorities; `check_cf_piece_priorities` keeps them within int32.
-  std::int32_t take(std::size_t count) {
-    if (!next_.has_value()) {
-      std::int32_t highest = floor_;
-      for (const Sheet& sheet : sheets_) {
-        highest = cf_highest_priority(sheet, highest);
-      }
-      next_ = std::int64_t{highest} + 1;
-    }
-    const std::int64_t first = *next_;
-    *next_ += static_cast<std::int64_t>(count);
-    return static_cast<std::int32_t>(first);
+// The first of `count` consecutive priorities for re-created rules of sheet `sheet_index`: past the book's highest,
+// or past the sheet's own, renumbered densely when even that would pass the int32 maximum.
+std::int32_t cf_first_new_priority(Workbook& wb, std::size_t sheet_index, std::int64_t count) {
+  std::int32_t highest = io::retained_cf_priority(wb, sheet_index);
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    highest = cf_highest_priority(wb.sheet(i), highest);
   }
-
- private:
-  const std::vector<Sheet>& sheets_;
-  std::int32_t floor_;
-  std::optional<std::int64_t> next_;
-};
+  if (std::int64_t{highest} + count <= std::numeric_limits<std::int32_t>::max()) {
+    return highest + 1;
+  }
+  std::vector<std::int64_t> own;
+  for (const cf::ConditionalFormat& format : wb.sheet(sheet_index).conditional_formats()) {
+    for (const cf::CFRule& rule : format.rules) {
+      own.push_back(rule.priority);
+    }
+  }
+  const std::int64_t sheet_highest =
+      renumber_cf_priorities(wb, sheet_index, own, [](std::int64_t priority) { return priority; }, count);
+  return static_cast<std::int32_t>(sheet_highest + 1);
+}
 
 // The rule lists of item `source` after the edit: its own first, then those re-created from it. The first range
 // with a changed formula starts a second list, re-created after the rule's other ranges; a third formula is
@@ -1194,52 +1191,72 @@ std::optional<std::vector<std::string>> cf_written_texts(const CfRuleOutcome& r,
 
 }  // namespace
 
-Expected<void, Error> check_cf_piece_priorities(const Workbook& wb, std::size_t sheet_index,
-                                                const StructuralEdit& edit) {
-  if (edit.band.has_value()) {
-    return Expected<void, Error>::Ok();
-  }
-  const CfLineEdit e = cf_line_edit(edit);
-  const std::vector<cf::ConditionalFormat>& formats = wb.sheet(sheet_index).conditional_formats();
-  std::vector<std::optional<CfTakenFormat>> taken;
-  for (const cf::ConditionalFormat& format : formats) {
-    taken.push_back(cf_taken_format(format, e));
-  }
-  std::int64_t needed = 0;
-  for (const CfRuleOutcome& r : cf_outcomes(taken, e)) {
-    if (r.recreated) {
-      needed += static_cast<std::int64_t>(formats[r.source].rules.size());
+std::int64_t renumber_cf_priorities(Workbook& wb, std::size_t sheet_index, const std::vector<std::int64_t>& wanted,
+                                    const std::function<std::int64_t(std::int64_t)>& retained, std::int64_t headroom) {
+  Sheet& sheet = wb.sheet(sheet_index);
+  // A retained list that cannot be read holds no priority the edit can move, as `io::retained_cf_priority` reads it.
+  const std::optional<std::vector<std::int64_t>> x14 = io::x14_cf_priorities(sheet.ext_lst_xml());
+  std::vector<std::int64_t> tail;
+  const bool has_tail = io::xlsb::retained_cf_priorities(wb, sheet_index, &tail);
+  std::vector<std::int64_t> values = wanted;
+  const std::vector<std::int64_t>* const lists[] = {x14.has_value() ? &*x14 : nullptr, has_tail ? &tail : nullptr};
+  for (const std::vector<std::int64_t>* list : lists) {
+    if (list != nullptr) {
+      for (const std::int64_t priority : *list) {
+        values.push_back(retained(priority));
+      }
     }
   }
-  if (needed == 0) {
-    return Expected<void, Error>::Ok();
+  std::vector<std::int64_t> ranks;
+  // A loaded file can hold a priority below 1, which the retained lists do not take as a new number.
+  if (std::any_of(values.begin(), values.end(), [headroom](std::int64_t value) {
+        return value < 1 || value > std::numeric_limits<std::int32_t>::max() - headroom;
+      })) {
+    ranks = values;
+    sort_by_index(ranks, std::less<std::int64_t>());
+    ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
   }
-  std::int32_t highest = io::retained_cf_priority(wb, sheet_index);
-  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-    highest = cf_highest_priority(wb.sheet(i), highest);
+  const auto number = [&](std::int64_t priority) -> std::int64_t {
+    return ranks.empty() ? priority : std::lower_bound(ranks.begin(), ranks.end(), priority) - ranks.begin() + 1;
+  };
+  const auto retained_number = [&](std::int64_t priority) { return number(retained(priority)); };
+  if (x14.has_value()) {
+    std::optional<std::string> xml = io::remap_x14_cf_priorities(sheet.ext_lst_xml(), retained_number);
+    assert(xml.has_value());
+    if (*xml != sheet.ext_lst_xml()) {
+      sheet.set_ext_lst_xml(std::move(*xml));
+    }
   }
-  if (highest + needed > std::numeric_limits<std::int32_t>::max()) {
-    return make_error(FormulonErrorCode::kPreconditionFailed,
-                      "Cannot assign a conditional-format priority past the maximum",
-                      "max_existing_priority=" + std::to_string(highest));
+  if (has_tail) {
+    [[maybe_unused]] const bool remapped = io::xlsb::remap_retained_cf_priorities(wb, sheet_index, retained_number);
+    assert(remapped);
   }
-  return Expected<void, Error>::Ok();
+  std::int64_t highest = 0;
+  std::size_t next = 0;
+  for (cf::ConditionalFormat& format : sheet.mutable_conditional_formats()) {
+    for (cf::CFRule& rule : format.rules) {
+      rule.priority = static_cast<std::int32_t>(number(wanted[next++]));
+    }
+  }
+  for (const std::int64_t value : values) {
+    highest = std::max(highest, number(value));
+  }
+  return highest;
 }
 
-CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_index, const StructuralEdit& edit,
-                               std::int32_t retained_priority) {
+CfPieceEdit take_cf_piece_edit(Workbook& wb, std::size_t sheet_index, const StructuralEdit& edit) {
   CfPieceEdit plan;
   if (edit.band.has_value()) {
     return plan;
   }
   const CfLineEdit e = cf_line_edit(edit);
-  std::vector<cf::ConditionalFormat>& formats = sheets[sheet_index].mutable_conditional_formats();
+  Sheet& sheet = wb.sheet(sheet_index);
+  std::vector<cf::ConditionalFormat>& formats = sheet.mutable_conditional_formats();
   std::vector<std::optional<CfTakenFormat>> taken;
   for (const cf::ConditionalFormat& format : formats) {
     taken.push_back(cf_taken_format(format, e));
     plan.taken.push_back(taken.back().has_value());
-    plan.survives.push_back(!taken.back().has_value() &&
-                            !cf_sqref_after_edit(format, edit, sheets[sheet_index].name()).empty());
+    plan.survives.push_back(!taken.back().has_value() && !cf_sqref_after_edit(format, edit, sheet.name()).empty());
     plan.kept.emplace_back();
   }
   std::vector<CfRuleOutcome> outcomes = cf_outcomes(taken, e);
@@ -1247,10 +1264,19 @@ CfPieceEdit take_cf_piece_edit(std::vector<Sheet>& sheets, std::size_t sheet_ind
     return CfPieceEdit{};
   }
   // Re-created rule lists take priorities in the order they are made, joined ones included.
-  CfPriorities priorities(sheets, retained_priority);
-  for (CfRuleOutcome& r : outcomes) {
+  std::int64_t needed = 0;
+  for (const CfRuleOutcome& r : outcomes) {
     if (r.recreated) {
-      r.priority = priorities.take(formats[r.source].rules.size());
+      needed += static_cast<std::int64_t>(formats[r.source].rules.size());
+    }
+  }
+  if (needed != 0) {
+    std::int32_t next = cf_first_new_priority(wb, sheet_index, needed);
+    for (CfRuleOutcome& r : outcomes) {
+      if (r.recreated) {
+        r.priority = next;
+        next += static_cast<std::int32_t>(formats[r.source].rules.size());
+      }
     }
   }
   // Each rule list written at its new anchor; a format's own keeps its place, re-created ones follow in order. A rule
