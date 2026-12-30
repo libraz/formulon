@@ -1025,6 +1025,47 @@ TEST(PivotRefresh, RemapCalculatedItemFieldAndAreaReferences) {
   EXPECT_EQ(moved.area.references[0].items, (std::vector<std::uint32_t>{2U}));  // South, North(u), NS(f)
 }
 
+// Measured: a second formula of an item, for one item of another field, goes when a refresh purges that item or renames
+// the field's header, and stays on the item while the cache keeps it as missing.
+TEST(PivotRefresh, RemapDropsAPartFormulaWithTheItemOrFieldItIsFor) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotCache old = RegionCache({Value::text("North"), Value::text("RX")});
+  old.mutable_fields()[0].shared_item_is_calculated = {false, true};
+  old.mutable_fields().push_back(PivotCacheField{"Product", {Value::text("A"), Value::text("B")}});
+  pivot::PivotCalculatedItem entry;
+  entry.has_area = true;
+  entry.cache_field_index = 0U;
+  entry.formula = "Region[North]";
+  pivot::PivotAreaReference reference;
+  reference.field = 0U;
+  reference.items = {1U};
+  entry.area.references.push_back(reference);
+  old.mutable_calculated_items().push_back(entry);
+  entry.formula = "Region[North]*10";
+  reference.field = 1U;
+  reference.items = {1U};
+  entry.area.references.push_back(reference);
+  old.mutable_calculated_items().push_back(entry);
+
+  const std::vector<std::vector<Value>> rows = {{Value::text("North"), Value::text("A")},
+                                                {Value::text("North"), Value::text("C")}};
+  const RefreshPlan missing = Build(old, Source({"Region", "Product"}, rows), Context({true, true}));
+  ASSERT_EQ(missing.cache.calculated_items().size(), 2U);
+  EXPECT_EQ(ItemTexts(missing.cache.fields()[1]), (std::vector<std::string>{"A", "C", "B"}));
+  ASSERT_EQ(missing.cache.calculated_items()[1].area.references.size(), 2U);
+  EXPECT_EQ(missing.cache.calculated_items()[1].area.references[1].items, (std::vector<std::uint32_t>{2U}));
+
+  const RefreshPlan renamed = Build(old, Source({"Region", "Kind"}, rows), Context({true, true}));
+  ASSERT_EQ(renamed.cache.calculated_items().size(), 1U);
+  EXPECT_EQ(renamed.cache.calculated_items()[0].formula, "Region[North]");
+
+  old.set_missing_items_limit(0U);
+  const RefreshPlan purged = Build(old, Source({"Region", "Product"}, rows), Context({true, true}));
+  EXPECT_EQ(ItemTexts(purged.cache.fields()[1]), (std::vector<std::string>{"A", "C"}));
+  ASSERT_EQ(purged.cache.calculated_items().size(), 1U);
+  EXPECT_EQ(purged.cache.calculated_items()[0].formula, "Region[North]");
+}
+
 TEST(PivotRefresh, RemapKeepsTheDataPseudoFieldReferenceOfACalculatedItem) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   PivotCache old = RegionCache({Value::text("North"), Value::text("South"), Value::text("NS")});

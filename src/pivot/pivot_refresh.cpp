@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "excel_profile.h"
+#include "pivot/calculated_internal.h"
 #include "pivot/date_serial.h"
 #include "pivot/field_grouping.h"
 #include "pivot/field_grouping_internal.h"
@@ -649,9 +650,12 @@ Expected<void, Error> refresh_groups(RefreshPlan& plan, const IndexMap& field_ma
   return Expected<void, Error>::Ok();
 }
 
-// Calculated items follow their field, and their area references follow the field and item maps.
+// Calculated items follow their field, and their area references follow the field and item maps. A formula for part of
+// the report goes with the field or the last item it is for, as in Excel, while another formula defines its item.
 void remap_calculated_items(const PivotCache& old, RefreshPlan& plan) {
   const IndexMap& field_map = plan.remap.fields;
+  std::vector<PivotCalculatedItem> entries;
+  std::vector<bool> lost_part;
   for (const PivotCalculatedItem& entry : old.calculated_items()) {
     const std::optional<std::uint32_t> field = mapped(field_map, entry.cache_field_index);
     if (!field.has_value()) {
@@ -660,12 +664,14 @@ void remap_calculated_items(const PivotCache& old, RefreshPlan& plan) {
     PivotCalculatedItem moved = entry;
     moved.cache_field_index = *field;
     std::vector<PivotAreaReference> references;
+    bool lost = false;
     for (PivotAreaReference reference : moved.area.references) {
       if (reference.field.has_value()) {
         const std::size_t old_field = *reference.field;
         if (old_field != kValuesField) {
           reference.field = mapped(field_map, old_field);
           if (!reference.field.has_value()) {
+            lost = true;
             continue;
           }
         }
@@ -676,13 +682,29 @@ void remap_calculated_items(const PivotCache& old, RefreshPlan& plan) {
               items.push_back(*item);
             }
           }
+          // A field off the report stores no items; its references keep the field.
+          lost = lost || (items.empty() && !reference.items.empty() &&
+                          !plan.cache.fields()[*reference.field].shared_items.empty());
           reference.items = std::move(items);
         }
       }
       references.push_back(std::move(reference));
     }
     moved.area.references = std::move(references);
-    plan.cache.mutable_calculated_items().push_back(std::move(moved));
+    entries.push_back(std::move(moved));
+    lost_part.push_back(lost);
+  }
+  for (std::size_t e = 0; e < entries.size(); ++e) {
+    const std::optional<std::uint32_t> item = detail::entry_item(entries[e]);
+    bool defined_elsewhere = false;
+    for (std::size_t other = 0; other < entries.size() && item.has_value(); ++other) {
+      defined_elsewhere =
+          defined_elsewhere || (!lost_part[other] && entries[other].cache_field_index == entries[e].cache_field_index &&
+                                detail::entry_item(entries[other]) == item);
+    }
+    if (!lost_part[e] || !defined_elsewhere) {
+      plan.cache.mutable_calculated_items().push_back(entries[e]);
+    }
   }
 }
 
