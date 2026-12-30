@@ -109,6 +109,13 @@ std::optional<FrozenBlock> read_committed_spill(const Sheet& sheet, eval::CellNo
   return FrozenBlock{cell, value, std::nullopt};
 }
 
+std::optional<FrozenBlock> freeze_spill(const Sheet& sheet, eval::CellNodeId cell, Arena& arena) {
+  if (std::optional<BlockedSpillFootprint> blocked = sheet.blocked_spill_footprint_at(cell.row, cell.col)) {
+    return FrozenBlock{cell, Value::blank(), blocked};
+  }
+  return read_committed_spill(sheet, cell, arena);
+}
+
 void commit_frozen_block(Sheet& sheet, const FrozenBlock& block) {
   if (block.blocked.has_value()) {
     BlockedSpillFootprint footprint = *block.blocked;
@@ -171,11 +178,7 @@ TakenCycleState take_cycle_state(const std::vector<Sheet>& sheets, const eval::R
     const eval::CellNodeId cell = cell_state.cell;
     assert(cell.sheet_id < sheets.size());
     const Sheet& sheet = sheets[cell.sheet_id];
-    if (std::optional<BlockedSpillFootprint> blocked = sheet.blocked_spill_footprint_at(cell.row, cell.col)) {
-      state.blocks.push_back(FrozenBlock{cell, Value::blank(), blocked});
-      continue;
-    }
-    if (std::optional<FrozenBlock> block = read_committed_spill(sheet, cell, arena)) {
+    if (std::optional<FrozenBlock> block = freeze_spill(sheet, cell, arena)) {
       state.blocks.push_back(std::move(*block));
     }
   }

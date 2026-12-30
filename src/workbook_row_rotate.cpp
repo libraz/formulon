@@ -686,25 +686,21 @@ void Workbook::rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t f
 
   // Every spill kept across the re-index; one anchored in the window respills from its new place.
   Arena spill_arena;
-  std::vector<std::vector<BlockedSpillFootprint>> blocked(sheets_.size());
-  std::vector<FrozenBlock> committed;
+  std::vector<FrozenBlock> spills;
   for (std::size_t s = 0; s < sheets_.size(); ++s) {
-    const auto stays = [&](std::uint32_t row, std::uint32_t col) {
-      return s != sheet_index || !window.holds(row, col);
+    const auto keep = [&](std::uint32_t row, std::uint32_t col) {
+      if (s == sheet_index && window.holds(row, col)) {
+        return;
+      }
+      if (std::optional<FrozenBlock> block = freeze_spill(sheets_[s], make_node(s, row, col), spill_arena)) {
+        spills.push_back(std::move(*block));
+      }
     };
     for (const BlockedSpillFootprint& footprint : sheets_[s].blocked_spill_footprints()) {
-      if (stays(footprint.anchor_row, footprint.anchor_col)) {
-        blocked[s].push_back(footprint);
-      }
+      keep(footprint.anchor_row, footprint.anchor_col);
     }
     for (const SpillFootprint& footprint : sheets_[s].committed_spill_footprints()) {
-      if (!stays(footprint.anchor_row, footprint.anchor_col)) {
-        continue;
-      }
-      if (std::optional<FrozenBlock> block =
-              read_committed_spill(sheets_[s], make_node(s, footprint.anchor_row, footprint.anchor_col), spill_arena)) {
-        committed.push_back(std::move(*block));
-      }
+      keep(footprint.anchor_row, footprint.anchor_col);
     }
   }
 
@@ -807,18 +803,7 @@ void Workbook::rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t f
   const eval::CellRelocation relocation{static_cast<std::uint16_t>(sheet_index), &relocate_in_window, &window};
   reindex_all_formulas(sheets_, mutator, *this, nullptr, &relocation);
   // A spill the cycle state put back is its own; the rest come back from the snapshot.
-  for (std::size_t s = 0; s < sheets_.size(); ++s) {
-    std::vector<BlockedSpillFootprint> restored;
-    for (const BlockedSpillFootprint& footprint : blocked[s]) {
-      if (!anchors_spill(sheets_[s], footprint.anchor_row, footprint.anchor_col)) {
-        restored.push_back(footprint);
-      }
-    }
-    if (!restored.empty()) {
-      sheets_[s].restore_blocked_spill_footprints(std::move(restored));
-    }
-  }
-  for (const FrozenBlock& block : committed) {
+  for (const FrozenBlock& block : spills) {
     Sheet& sheet = sheets_[block.cell.sheet_id];
     if (!anchors_spill(sheet, block.cell.row, block.cell.col)) {
       commit_frozen_block(sheet, block);

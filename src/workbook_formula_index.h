@@ -76,6 +76,10 @@ TakenCycleState take_cycle_state(const std::vector<Sheet>& sheets, const eval::R
 /// spill.
 std::optional<FrozenBlock> read_committed_spill(const Sheet& sheet, eval::CellNodeId cell, Arena& arena);
 
+/// The spill state at `cell` of `sheet`: its blocked footprint, else its committed array copied into `arena`; nullopt
+/// when `cell` anchors neither.
+std::optional<FrozenBlock> freeze_spill(const Sheet& sheet, eval::CellNodeId cell, Arena& arena);
+
 /// Recommits `block` on `sheet` at the block's cell: its blocked footprint, or its array through the spill committer.
 void commit_frozen_block(Sheet& sheet, const FrozenBlock& block);
 
