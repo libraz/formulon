@@ -157,6 +157,11 @@ void remove_group_pivot_fields(PivotTable& table, std::size_t base, std::size_t 
   for (std::size_t f = fields.size(); f > first; --f) {
     drop_field_aggregates(table, f - 1U);
   }
+  IndexMap kept_fields(fields.size());
+  for (std::size_t i = 0; i < first; ++i) {
+    kept_fields[i] = static_cast<std::uint32_t>(i);
+  }
+  remap_retained_filter_fields(table, kept_fields);
   std::vector<bool> gone(fields.size(), false);
   std::fill(gone.begin() + static_cast<std::ptrdiff_t>(first), gone.end(), true);
   drop_formats_on_fields(table, gone);

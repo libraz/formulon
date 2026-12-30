@@ -416,6 +416,22 @@ TEST(FormulonCApiPivot, ClearAllDropsTheMeasureFilterOfAFieldNamedByItsDataField
   }
 }
 
+// A filter kept as read goes with the listed ones.
+TEST(FormulonCApiPivot, ClearAllRemovesTheRetainedFilters) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  formulon::pivot::PivotTable& table = *wb.handle->workbook().sheet(0).mutable_pivot_tables()[pivot_index];
+  formulon::pivot::RetainedPivotFilter entry;
+  entry.xml = "<filter fld=\"0\" type=\"other\" id=\"1\" iMeasureFld=\"0\"/>";
+  entry.field_index = 0U;
+  table.mutable_retained_filters().push_back(entry);
+  ASSERT_EQ(fm_sheet_clear_pivot_fields(wb.handle, 0, pivot_index), 0);
+  EXPECT_TRUE(table.retained_filters().empty());
+}
+
 namespace {
 
 constexpr fm_status_t kNotFound = FM_STATUS_NOT_FOUND;

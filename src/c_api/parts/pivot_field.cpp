@@ -136,7 +136,8 @@ fm_status_t apply_clear_pivot_fields(fm_workbook_t* wb, std::size_t sheet_index,
   for (std::uint32_t i = 0; i < table->fields().size(); ++i) {
     table->set_field_axis(i, formulon::pivot::PivotAxis::None);
   }
-  // The filters go before the data fields, whose names can designate the filtered field.
+  // The filters go before the data fields, whose names can designate the filtered field; those kept as read go too.
+  table->mutable_retained_filters().clear();
   auto drop = [](const formulon::pivot::PivotFilter&) { return true; };
   table->erase_active_filters_if(&formulon::pivot::call_filter_removal<decltype(drop)>, &drop);
   // Clear All removes every format with the fields; chart formats are left as they are.

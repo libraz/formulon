@@ -78,6 +78,10 @@ void drop_field_aggregates(PivotTable& table, std::size_t field_index);
 /// data field and every format and chart format whose area names one.
 void clear_data_fields(PivotTable& table);
 
+/// Points the retained filters of `table` at `new_index[old]` of the fields they name, in their XML too. One naming a
+/// field with no new index is removed; an index past the old fields is left as it is.
+void remap_retained_filter_fields(PivotTable& table, const std::vector<std::optional<std::uint32_t>>& new_index);
+
 /// True for the caption types, matched against an item's label.
 inline bool is_caption_filter_type(FilterType type) {
   return type == FilterType::LabelContains || type == FilterType::LabelBeginsWith ||

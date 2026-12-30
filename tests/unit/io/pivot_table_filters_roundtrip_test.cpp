@@ -431,6 +431,30 @@ TEST(PivotFiltersRoundTrip, RemovingTheScoredDataFieldDropsTheFieldsMeasureFilte
   EXPECT_EQ(CountOccurrences(written, "measureFilter"), 1U) << written;
 }
 
+// An entry kept as read follows the data field it scores by, and goes with it.
+TEST(PivotFiltersRoundTrip, ARetainedEntryFollowsItsDataField) {
+  pivot::PivotTable source = FilterTable();
+  source.mutable_data_fields()[0].field_index = 1U;
+  source.mutable_active_filters().push_back(MakeFilter(pivot::FilterType::ValueTop10, "Region", 2, {}, 1U));
+  std::string xml = write_pivot_table_definition(source);
+  const std::string known = "type=\"count\"";
+  ASSERT_NE(xml.find(known), std::string::npos);
+  xml.replace(xml.find(known), known.size(), "type=\"other\"");
+  for (const std::size_t removed : {1U, 2U}) {
+    auto table_or = read_pivot_table_definition(Bytes(xml));
+    ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+    pivot::PivotTable& table = table_or.value();
+    ASSERT_EQ(table.retained_filters().size(), 1U);
+    pivot::drop_field_aggregates(table, removed);
+    const std::string block = FiltersBlock(write_pivot_table_definition(table));
+    if (removed == 2U) {
+      EXPECT_EQ(block, "");
+    } else {
+      EXPECT_NE(block.find("iMeasureFld=\"0\""), std::string::npos) << block;
+    }
+  }
+}
+
 // A decoded entry whose field moved is re-serialised against the new index
 // instead of re-emitting a stale `fld`.
 TEST(PivotFiltersRoundTrip, DecodedEntryFollowsItsFieldWhenTheIndexChanges) {

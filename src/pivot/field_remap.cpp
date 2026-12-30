@@ -231,6 +231,7 @@ void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& r
       drop_field_aggregates(table, i);
     }
   }
+  remap_retained_filter_fields(table, fields);
   // Name-keyed state takes the new spelling of the field it names.
   const auto renamed = [&](const std::string& name) -> std::optional<std::string> {
     if (remap.names.empty()) {

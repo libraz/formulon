@@ -1238,6 +1238,22 @@ TEST(FieldGrouping, ClearDateGroupRemovesTheFormatsOnItsGroupFields) {
   EXPECT_EQ(table.formats()[0].area.references[0].field, std::optional<std::uint32_t>(0U));
 }
 
+TEST(FieldGrouping, ClearDateGroupRemovesTheRetainedFiltersOnItsGroupFields) {
+  Workbook wb = DateWorkbook(1U);
+  ASSERT_TRUE(static_cast<bool>(set_date_group(wb, 0U, 0U, kDateField, kMonths | kYears, CalendarSystem::Gregorian, 1U,
+                                               std::nullopt, std::nullopt)));
+  PivotTable& table = *wb.sheet(0).mutable_pivot_tables()[0];
+  for (const std::uint32_t field : {5U, 0U, 4U}) {
+    pivot::RetainedPivotFilter entry;
+    entry.xml = "<filter fld=\"" + std::to_string(field) + "\" type=\"other\"/>";
+    entry.field_index = field;
+    table.mutable_retained_filters().push_back(entry);
+  }
+  ASSERT_TRUE(static_cast<bool>(clear_date_group(wb, 0U, 0U, 5U)));
+  ASSERT_EQ(table.retained_filters().size(), 1U);
+  EXPECT_EQ(table.retained_filters()[0].xml, "<filter fld=\"0\" type=\"other\"/>");
+}
+
 TEST(FieldGrouping, RegroupingReplacesTheGroupFields) {
   Workbook wb = DateWorkbook(1U);
   ASSERT_TRUE(static_cast<bool>(set_date_group(wb, 0U, 0U, kDateField, kMonths | kYears, CalendarSystem::Gregorian, 1U,

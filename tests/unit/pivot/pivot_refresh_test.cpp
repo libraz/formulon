@@ -788,6 +788,34 @@ TEST(PivotRefresh, RemapPageFieldAndItsSelectedItem) {
   EXPECT_EQ(table.page_fields()[0].item_index, std::optional<std::uint32_t>(0U));
 }
 
+// A filter kept as read follows the fields it names, in its XML too, and goes with one that is dropped.
+TEST(PivotRefresh, RemapMovesTheRetainedFiltersToTheirFields) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  PivotTable table;
+  table.mutable_fields() = {Field("A"), Field("B"), Field("C")};
+  const auto retained = [](std::uint32_t field, std::optional<std::uint32_t> member) {
+    pivot::RetainedPivotFilter entry;
+    entry.xml = "<filter fld=\"" + std::to_string(field) + "\" type=\"other\"";
+    if (member.has_value()) {
+      entry.xml += " mpFld=\"" + std::to_string(*member) + "\"";
+    }
+    entry.xml += "/>";
+    entry.field_index = field;
+    entry.member_field_index = member;
+    return entry;
+  };
+  table.mutable_retained_filters() = {retained(2U, std::nullopt), retained(0U, std::nullopt), retained(1U, 2U),
+                                      retained(1U, 0U), retained(9U, std::nullopt)};
+  FieldRemap remap;
+  remap.fields = {std::nullopt, At(1U), At(0U)};
+  pivot::remap_table(table, NamedCache({"C", "B"}), remap);
+  ASSERT_EQ(table.retained_filters().size(), 3U);
+  EXPECT_EQ(table.retained_filters()[0].xml, "<filter fld=\"0\" type=\"other\"/>");
+  EXPECT_EQ(table.retained_filters()[0].field_index, std::optional<std::uint32_t>(0U));
+  EXPECT_EQ(table.retained_filters()[1].xml, "<filter fld=\"1\" type=\"other\" mpFld=\"0\"/>");
+  EXPECT_EQ(table.retained_filters()[2].xml, "<filter fld=\"9\" type=\"other\"/>");
+}
+
 TEST(PivotRefresh, RemapDataFieldsAndDroppedFieldAggregates) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   PivotTable table;

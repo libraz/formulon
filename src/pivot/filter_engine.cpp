@@ -213,12 +213,59 @@ bool remap_value_filter(PivotFilter& filter, const std::vector<std::size_t>& new
   return moved == gone;
 }
 
+// Moves `index`, held by attribute `name` of the entry's start tag, to `new_index`; false when it has no new index.
+bool remap_retained_index(RetainedPivotFilter& entry, std::optional<std::uint32_t>& index, std::string_view name,
+                          const std::vector<std::optional<std::uint32_t>>& new_index) {
+  if (!index.has_value() || *index >= new_index.size() || new_index[*index] == index) {
+    return true;
+  }
+  index = new_index[*index];
+  if (!index.has_value()) {
+    return false;
+  }
+  const std::string open = " " + std::string(name) + "=\"";
+  const std::size_t at = entry.xml.find(open);
+  const std::size_t begin = at == std::string::npos ? at : at + open.size();
+  const std::size_t end = begin == std::string::npos ? begin : entry.xml.find('"', begin);
+  if (end != std::string::npos) {
+    entry.xml.replace(begin, end - begin, std::to_string(*index));
+  }
+  return true;
+}
+
+// Moves the data field each retained filter scores by, and removes one whose data field is mapped to `gone`.
+void remap_retained_data_fields(PivotTable& table, const std::vector<std::size_t>& new_index, std::size_t gone) {
+  std::vector<std::optional<std::uint32_t>> map(new_index.size());
+  for (std::size_t i = 0; i < new_index.size(); ++i) {
+    if (new_index[i] != gone) {
+      map[i] = static_cast<std::uint32_t>(new_index[i]);
+    }
+  }
+  std::vector<RetainedPivotFilter>& retained = table.mutable_retained_filters();
+  retained.erase(std::remove_if(retained.begin(), retained.end(),
+                                [&](RetainedPivotFilter& entry) {
+                                  return !remap_retained_index(entry, entry.data_field_index, "iMeasureFld", map);
+                                }),
+                 retained.end());
+}
+
 }  // namespace
+
+void remap_retained_filter_fields(PivotTable& table, const std::vector<std::optional<std::uint32_t>>& new_index) {
+  std::vector<RetainedPivotFilter>& retained = table.mutable_retained_filters();
+  retained.erase(std::remove_if(retained.begin(), retained.end(),
+                                [&](RetainedPivotFilter& entry) {
+                                  return !remap_retained_index(entry, entry.field_index, "fld", new_index) ||
+                                         !remap_retained_index(entry, entry.member_field_index, "mpFld", new_index);
+                                }),
+                 retained.end());
+}
 
 void clear_data_fields(PivotTable& table) {
   const std::size_t count = table.data_fields().size();
   const std::vector<std::size_t> new_index(count, count);
   remap_data_field_formats(table, new_index, count);
+  remap_retained_data_fields(table, new_index, count);
   auto drop = [&](PivotFilter& filter) { return remap_value_filter(filter, new_index, count); };
   table.erase_active_filters_if(&call_filter_removal<decltype(drop)>, &drop);
   table.mutable_data_fields().clear();
@@ -232,6 +279,7 @@ void drop_field_aggregates(PivotTable& table, std::size_t field_index) {
     new_index[i] = data_fields[i].field_index == field_index ? data_fields.size() : kept++;
   }
   remap_data_field_formats(table, new_index, data_fields.size());
+  remap_retained_data_fields(table, new_index, data_fields.size());
   const PivotField& field = table.fields()[field_index];
   auto drop = [&](PivotFilter& filter) {
     return pivot_field_has_name(field, filter.field_name) || remap_value_filter(filter, new_index, data_fields.size());
