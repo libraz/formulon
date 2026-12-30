@@ -488,6 +488,12 @@ Expected<void, Error> check_resize(const Workbook& wb, std::size_t index, const 
     const Band band = rotation_band(*current, rect);
     RETURN_IF_ERROR(
         check_rotation_window(wb, table, MergeRange{rect.last_row, band.first, current->last_row, band.last}, pending));
+    // Excel answers a shrink whose dropped rows do not fit below the totals row with a silent no-op; the engine
+    // refuses it instead.
+    if (std::uint64_t{current->last_row} + (current->last_row - rect.last_row) >= Sheet::kMaxRows) {
+      return make_error(FormulonErrorCode::kPreconditionFailed,
+                        "table range cannot drop more rows than fit below its totals row", "ref=" + table.ref);
+    }
   }
   return detail::check_table_range_free(wb, table.sheet_index, rect, index, /*unmerge_inside=*/false, pending);
 }

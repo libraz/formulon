@@ -680,6 +680,47 @@ TEST(WorkbookRowRotate, RuleInstancesAtTheGridEndWrapOrBecomeRefErrors) {
   EXPECT_EQ(CfAt(wb, 0, "B1048572"), Texts{"B1048574>0"});
   EXPECT_EQ(CfAt(wb, 0, "B1048573"), Texts{"#REF!>0"});
   EXPECT_EQ(CfAt(wb, 0, "B1048575"), Texts{"B1>0"});
+  EXPECT_EQ(CfAt(wb, 0, "B1048576"), Texts{"B2>0"});
+}
+
+struct GridEndCase {
+  std::vector<std::string_view> sqref;
+  std::vector<std::string_view> excel;
+};
+
+// The last dropped row is cut into the grid's last row before the rows close up, so its rule keeps that row too.
+TEST(WorkbookRowRotate, ARuleOnTheLastDroppedRowKeepsTheGridEndRows) {
+  const GridEndCase cases[] = {
+      {{"B1048571:B1048574"}, {"B1048571:B1048573", "B1048575:B1048576"}},
+      {{"B1048574"}, {"B1048575:B1048576"}},
+  };
+  for (const GridEndCase& c : cases) {
+    SCOPED_TRACE(std::string(c.sqref.front()));
+    Workbook wb = Workbook::create();
+    AddTotalsTable(wb, 1048570U, 4U);
+    AddCf(wb, 0, c.sqref, {ExpressionRule("1=1", 0U, 1)});
+
+    Resize(wb, "A1048570:B1048574");
+
+    const std::vector<cf::ConditionalFormat>& formats = wb.sheet(0).conditional_formats();
+    ASSERT_EQ(formats.size(), 1U);
+    EXPECT_EQ(Cells(cf::merge_ranges_of(formats[0].sqref)), Cells(Rects(c.excel)));
+  }
+}
+
+TEST(WorkbookRowRotate, AShrinkWhoseDroppedRowsPassTheGridEndIsRefused) {
+  Workbook wb = Workbook::create();
+  AddTotalsTable(wb, 1048570U, 4U);
+  AddCf(wb, 0, {"B1048571:B1048574"}, {ExpressionRule("1=1", 0U, 1)});
+
+  const Expected<void, Error> resized = wb.resize_table(0, Rect("A1048570:B1048573"));
+
+  ASSERT_FALSE(resized.has_value());
+  EXPECT_EQ(resized.error().code, FormulonErrorCode::kPreconditionFailed);
+  EXPECT_EQ(resized.error().message, "table range cannot drop more rows than fit below its totals row");
+  EXPECT_EQ(wb.tables()[0].ref, "A1048570:B1048575");
+  EXPECT_EQ(Cells(cf::merge_ranges_of(wb.sheet(0).conditional_formats()[0].sqref)),
+            Cells(Rects({"B1048571:B1048574"})));
 }
 
 // --- Engine state ---------------------------------------------------------------------------------------------------

@@ -1410,7 +1410,8 @@ class Workbook {
   /// another row moves the totals row (see `resize_table`); one ending it
   /// higher is refused with `kPreconditionFailed` while the cells that move
   /// hold a merge, a PivotTable, or part of a multi-cell array formula or
-  /// data table, which the engine does not move.
+  /// data table, which the engine does not move, or when the rows it drops
+  /// would not fit between the totals row and the grid's last row.
   Expected<void, Error> check_table_resize(std::size_t index, const MergeRange& rect) const;
 
   /// `check_table_resize` for table `index` taken to have shape `assumed`

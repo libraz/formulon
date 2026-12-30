@@ -69,7 +69,41 @@ struct RotationWindow {
   std::uint32_t moved_row(std::uint32_t row, std::uint32_t col) const noexcept {
     return holds(row, col) ? rotated_window_row(row, first_row, last_row, rotation) : row;
   }
+  // Whether a shrink cuts its last dropped row into the grid's last row before the rows close up, so a conditional
+  // format over that row keeps the grid's last rows too.
+  bool fills_grid_end() const noexcept {
+    return rotation == RowRotation::kLastToFirst &&
+           std::uint64_t{last_row} + (last_row - first_row) == std::uint64_t{a1::kLastRow};
+  }
+  // The rows below the window that the cells of `range` on the last dropped row also cover; none unless
+  // `fills_grid_end`.
+  std::optional<MergeRange> grid_end_rows(const MergeRange& range) const noexcept {
+    const std::uint32_t dropped = last_row - 1U;
+    const std::uint32_t left = std::max(range.first_col, band.first);
+    const std::uint32_t right = std::min(range.last_col, band.last);
+    if (!fills_grid_end() || range.first_row > dropped || range.last_row < dropped || left > right) {
+      return std::nullopt;
+    }
+    return MergeRange{last_row + 1U, left, a1::kLastRow, right};
+  }
 };
+
+// A conditional format's ranges after the rotation of `window`, with the grid's last rows it keeps.
+std::vector<MergeRange> rotated_cf_ranges(const std::vector<MergeRange>& ranges, const RotationWindow& window) {
+  std::vector<MergeRange> moved =
+      rotate_sqref_ranges(ranges, window.first_row, window.last_row, window.band, window.rotation);
+  std::vector<MergeRange> added;
+  for (const MergeRange& range : ranges) {
+    if (const std::optional<MergeRange> rows = window.grid_end_rows(range)) {
+      added.push_back(*rows);
+    }
+  }
+  if (added.empty()) {
+    return moved;
+  }
+  moved.insert(moved.end(), added.begin(), added.end());
+  return ranges_from_rects(moved);
+}
 
 // `eval::CellRelocation::apply` for a `RotationWindow`; every cell is kept.
 bool relocate_in_window(const void* context, std::uint32_t& row, std::uint32_t& col) noexcept {
@@ -278,12 +312,15 @@ std::vector<std::string> key_at(const ElementKeys& element, std::uint32_t row, s
   return key;
 }
 
+// `conditional_format` when the element is one, whose cells on the last dropped row keep the grid's last rows.
 ElementKeys element_keys(const std::vector<MergeRange>& sqref, const std::vector<std::string_view>& texts,
-                         const RuleRotation& rotation) {
+                         const RuleRotation& rotation, bool conditional_format) {
   const RotationWindow& window = rotation.window;
   ElementKeys out;
   out.anchor = top_left(sqref);
-  out.moved = rotate_sqref_ranges(sqref, window.first_row, window.last_row, window.band, window.rotation);
+  out.moved = conditional_format
+                  ? rotated_cf_ranges(sqref, window)
+                  : rotate_sqref_ranges(sqref, window.first_row, window.last_row, window.band, window.rotation);
   out.origin = top_left(out.moved);
   const OffsetRecorder offsets(out.anchor);
   for (const std::string_view text : texts) {
@@ -313,6 +350,12 @@ ElementKeys element_keys(const std::vector<MergeRange>& sqref, const std::vector
     const std::uint32_t to_row = window.moved_row(from.first_row, from.first_col);
     const MergeRange to = to_row == from.first_row ? from : MergeRange{to_row, from.first_col, to_row, from.last_col};
     out.pieces.push_back(KeyedPiece{from, to, found->second});
+    if (!conditional_format) {
+      return;
+    }
+    if (const std::optional<MergeRange> rows = window.grid_end_rows(from)) {
+      out.pieces.push_back(KeyedPiece{from, *rows, found->second});
+    }
   };
   for (const MergeRange& range : sqref) {
     for_each_run(range.first_row, range.last_row, row_cuts, [&](std::uint32_t top, std::uint32_t bottom) {
@@ -489,7 +532,8 @@ void rebuild_conditional_formats(Sheet& sheet, const RuleRotation& rotation,
   std::vector<std::size_t> copies(formats.size(), 1U);
   for (std::size_t e = 0; e < formats.size(); ++e) {
     cf::ConditionalFormat& format = formats[e];
-    const ElementKeys element = element_keys(cf::merge_ranges_of(format.sqref), rule_texts(format), rotation);
+    const ElementKeys element =
+        element_keys(cf::merge_ranges_of(format.sqref), rule_texts(format), rotation, /*conditional_format=*/true);
     if (element.keys.size() > 1U && all_parsed(element) && cf_splits(format, sheet.name(), sheet_texts)) {
       std::vector<KeyGroup> groups = split_groups(element);
       copies[e] = groups.size();
@@ -543,7 +587,8 @@ void rebuild_validations(Sheet& sheet, const RuleRotation& rotation) {
   std::vector<DataValidation>& validations = sheet.mutable_validations();
   std::vector<DataValidation> rebuilt;
   for (DataValidation& validation : validations) {
-    const ElementKeys element = element_keys(validation.ranges, validation_texts(validation), rotation);
+    const ElementKeys element =
+        element_keys(validation.ranges, validation_texts(validation), rotation, /*conditional_format=*/false);
     if (element.keys.size() > 1U && all_parsed(element)) {
       for (const KeyGroup& group : split_groups(element)) {
         DataValidation copy = validation;
@@ -669,7 +714,7 @@ void Workbook::rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t f
   // The sheet's retained x14 rule formulas are read per cell like the modelled ones, but never split.
   const io::RuleFormulaRemap rule_remap = [&rules](const std::vector<MergeRange>& sqref,
                                                    std::string_view text) -> std::optional<std::string> {
-    const ElementKeys element = element_keys(sqref, {text}, rules);
+    const ElementKeys element = element_keys(sqref, {text}, rules, /*conditional_format=*/true);
     std::string out = whole_texts(element, rules).front();
     return out == text ? std::nullopt : std::optional<std::string>(std::move(out));
   };
@@ -718,8 +763,10 @@ void Workbook::rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t f
   const io::SqrefRemap remap = [&window](std::vector<MergeRange>& ranges) {
     ranges = rotate_sqref_ranges(ranges, window.first_row, window.last_row, window.band, window.rotation);
   };
-  const io::CfSqrefRemap cf_remap = [&remap](std::vector<MergeRange>& ranges,
-                                             const std::vector<io::X14CfRuleRef>& /*rules*/) { remap(ranges); };
+  const io::CfSqrefRemap cf_remap = [&window](std::vector<MergeRange>& ranges,
+                                              const std::vector<io::X14CfRuleRef>& /*rules*/) {
+    ranges = rotated_cf_ranges(ranges, window);
+  };
   std::string moved_ext_lst = target.ext_lst_xml();
   if (io::remap_ext_lst_sqrefs(moved_ext_lst, remap, /*clone=*/nullptr, /*translate=*/nullptr,
                                /*removed_groups=*/nullptr, &cf_remap, &remap)) {
