@@ -21,16 +21,12 @@ namespace {
 constexpr std::string_view kCellWatches = "cellWatches";
 constexpr std::size_t kCellWatchSize = 8U;
 
-bool IsCellWatches(const WorksheetRawChild& child) {
-  return child.xml.compare(0, kCellWatches.size() + 1U, "<cellWatches") == 0;
-}
-
 /// Appends a BrtCellWatch per watch of the retained `<cellWatches>` children; returns the watches it cannot write, an
 /// unparsable child counting as one.
 std::size_t EncodeCellWatches(const WorksheetRawExtensions& children, std::vector<std::uint8_t>& block) {
   std::size_t dropped = 0U;
   for (const WorksheetRawChild& child : children) {
-    if (!IsCellWatches(child)) {
+    if (!is_raw_child(child, kCellWatches)) {
       continue;
     }
     pugi::xml_document doc;
@@ -88,23 +84,17 @@ std::optional<std::string> decode_cell_watch(ByteSpan payload) {
 }
 
 void write_cell_watches(WorksheetRawExtensions& children, const std::vector<std::string>& refs) {
-  for (std::size_t i = children.size(); i-- > 0;) {
-    if (IsCellWatches(children[i])) {
-      children.erase(children.begin() + static_cast<std::ptrdiff_t>(i));
+  std::string xml;
+  if (!refs.empty()) {
+    xml = "<cellWatches>";
+    for (const std::string& ref : refs) {
+      xml.append("<cellWatch");
+      append_xml_attr(xml, "r", ref);
+      xml.append("/>");
     }
+    xml.append("</cellWatches>");
   }
-  if (refs.empty()) {
-    return;
-  }
-  std::string xml = "<cellWatches>";
-  for (const std::string& ref : refs) {
-    xml.append("<cellWatch");
-    append_xml_attr(xml, "r", ref);
-    xml.append("/>");
-  }
-  xml.append("</cellWatches>");
-  insert_raw_child(
-      children, WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of(kCellWatches)), std::move(xml)});
+  replace_raw_child(children, kCellWatches, std::move(xml));
 }
 
 std::size_t unwritten_cell_watches(const WorksheetRawExtensions& children) {

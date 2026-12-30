@@ -81,10 +81,6 @@ void SetUintAttr(pugi::xml_node node, const char* name, std::uint32_t value) {
   }
 }
 
-bool IsProtectedRanges(const WorksheetRawChild& child) {
-  return child.xml.compare(0, kProtectedRanges.size() + 1U, "<protectedRanges") == 0;
-}
-
 }  // namespace
 
 WorkbookProtection parse_workbook_protection(std::string_view xml) {
@@ -216,7 +212,7 @@ std::string apply_workbook_protection(std::string_view existing, const WorkbookP
 std::vector<ProtectedRange> read_protected_ranges(const WorksheetRawExtensions& children) {
   std::vector<ProtectedRange> out;
   for (const WorksheetRawChild& child : children) {
-    if (!IsProtectedRanges(child)) {
+    if (!is_raw_child(child, kProtectedRanges)) {
       continue;
     }
     pugi::xml_document doc;
@@ -265,7 +261,7 @@ void write_protected_ranges(WorksheetRawExtensions& children, const std::vector<
   std::unordered_map<std::string, std::string> kept_children;
   for (const WorksheetRawChild& child : children) {
     pugi::xml_document doc;
-    if (!IsProtectedRanges(child) || !doc.load_buffer(child.xml.data(), child.xml.size())) {
+    if (!is_raw_child(child, kProtectedRanges) || !doc.load_buffer(child.xml.data(), child.xml.size())) {
       continue;
     }
     for (pugi::xml_node node : doc.child(kProtectedRanges.data()).children("protectedRange")) {
@@ -280,37 +276,31 @@ void write_protected_ranges(WorksheetRawExtensions& children, const std::vector<
       }
     }
   }
-  for (std::size_t i = children.size(); i-- > 0;) {
-    if (IsProtectedRanges(children[i])) {
-      children.erase(children.begin() + static_cast<std::ptrdiff_t>(i));
+  std::string xml;
+  if (!ranges.empty()) {
+    xml = "<protectedRanges>";
+    for (const ProtectedRange& range : ranges) {
+      xml.append("<protectedRange");
+      if (!range.password.empty()) {
+        append_xml_attr(xml, "password", range.password);
+      }
+      append_password_hash_attrs(xml, range.algorithm_name, range.hash_value, range.salt_value, range.spin_count);
+      append_xml_attr(xml, "sqref", range.sqref);
+      append_xml_attr(xml, "name", range.name);
+      // The descriptor is kept in the spelling Excel keeps, and dropped where Excel drops it.
+      if (const std::string descriptor = xlsb::canonical_security_descriptor(range.security_descriptor);
+          !descriptor.empty()) {
+        append_xml_attr(xml, "securityDescriptor", descriptor);
+      }
+      if (const auto it = kept_children.find(range.name); it != kept_children.end()) {
+        xml.append(">").append(it->second).append("</protectedRange>");
+      } else {
+        xml.append("/>");
+      }
     }
+    xml.append("</protectedRanges>");
   }
-  if (ranges.empty()) {
-    return;
-  }
-  std::string xml = "<protectedRanges>";
-  for (const ProtectedRange& range : ranges) {
-    xml.append("<protectedRange");
-    if (!range.password.empty()) {
-      append_xml_attr(xml, "password", range.password);
-    }
-    append_password_hash_attrs(xml, range.algorithm_name, range.hash_value, range.salt_value, range.spin_count);
-    append_xml_attr(xml, "sqref", range.sqref);
-    append_xml_attr(xml, "name", range.name);
-    // The descriptor is kept in the spelling Excel keeps, and dropped where Excel drops it.
-    if (const std::string descriptor = xlsb::canonical_security_descriptor(range.security_descriptor);
-        !descriptor.empty()) {
-      append_xml_attr(xml, "securityDescriptor", descriptor);
-    }
-    if (const auto it = kept_children.find(range.name); it != kept_children.end()) {
-      xml.append(">").append(it->second).append("</protectedRange>");
-    } else {
-      xml.append("/>");
-    }
-  }
-  xml.append("</protectedRanges>");
-  insert_raw_child(children, WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of(kProtectedRanges)),
-                                               std::move(xml)});
+  replace_raw_child(children, kProtectedRanges, std::move(xml));
 }
 
 void canonicalize_protected_ranges(WorksheetRawExtensions& children) {

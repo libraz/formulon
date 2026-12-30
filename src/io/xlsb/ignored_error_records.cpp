@@ -43,10 +43,6 @@ constexpr std::array<IgnoredErrorFlag, 9> kFlags{{
 }};
 constexpr std::uint32_t kMappedBits = 0x1FFU;
 
-bool IsIgnoredErrors(const WorksheetRawChild& child) {
-  return child.xml.compare(0, kIgnoredErrors.size() + 1U, "<ignoredErrors") == 0;
-}
-
 bool PrecedesIgnoredErrors(std::uint16_t type) {
   return precedes_cell_watches(type) || type == kBrtBeginCellWatches || type == kBrtCellWatch ||
          type == kBrtEndCellWatches;
@@ -91,7 +87,7 @@ std::optional<std::vector<std::uint8_t>> EncodeIgnoredError(const pugi::xml_node
 std::size_t EncodeIgnoredErrors(const WorksheetRawExtensions& children, std::vector<std::uint8_t>& block) {
   std::size_t dropped = 0U;
   for (const WorksheetRawChild& child : children) {
-    if (!IsIgnoredErrors(child)) {
+    if (!is_raw_child(child, kIgnoredErrors)) {
       continue;
     }
     pugi::xml_document doc;
@@ -138,21 +134,15 @@ std::optional<std::string> decode_ignored_error(ByteSpan payload) {
 }
 
 void write_ignored_errors(WorksheetRawExtensions& children, const std::vector<std::string>& elements) {
-  for (std::size_t i = children.size(); i-- > 0;) {
-    if (IsIgnoredErrors(children[i])) {
-      children.erase(children.begin() + static_cast<std::ptrdiff_t>(i));
+  std::string xml;
+  if (!elements.empty()) {
+    xml = "<ignoredErrors>";
+    for (const std::string& element : elements) {
+      xml.append(element);
     }
+    xml.append("</ignoredErrors>");
   }
-  if (elements.empty()) {
-    return;
-  }
-  std::string xml = "<ignoredErrors>";
-  for (const std::string& element : elements) {
-    xml.append(element);
-  }
-  xml.append("</ignoredErrors>");
-  insert_raw_child(children, WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of(kIgnoredErrors)),
-                                               std::move(xml)});
+  replace_raw_child(children, kIgnoredErrors, std::move(xml));
 }
 
 std::size_t unwritten_ignored_errors(const WorksheetRawExtensions& children) {

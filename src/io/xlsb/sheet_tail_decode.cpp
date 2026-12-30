@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -36,6 +37,25 @@ namespace formulon {
 namespace io {
 namespace xlsb {
 namespace detail {
+namespace {
+
+/// Keeps the feature block `framed` .. `end` as read.
+void RetainFeature(SheetDecodeState& state, XlsbRecordType type, const std::uint8_t* framed, const std::uint8_t* end) {
+  StructuredLog("xlsb.feature.retained_raw").field("record_type", static_cast<std::int64_t>(type)).warn();
+  RetainTailRecord(state, type, framed, static_cast<std::size_t>(end - framed));
+}
+
+/// Moves `cursor` past the next `end_type` record.
+Expected<void, Error> SkipThrough(ByteSpan& cursor, std::uint16_t end_type) {
+  for (;;) {
+    ASSIGN_OR_RETURN(auto next, read_record(cursor));
+    if (next.type == end_type) {
+      return Expected<void, Error>::Ok();
+    }
+  }
+}
+
+}  // namespace
 
 Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* framed, const XlsbRecord& rec,
                                         SheetDecodeState& state, Sheet& sheet, const FeatureFormulaReadContext& ctx) {
@@ -96,62 +116,38 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
     if (xml) {
       state.scenarios = std::move(*xml);
     } else {
-      StructuredLog("xlsb.feature.retained_raw").field("record_type", static_cast<std::int64_t>(rec.type)).warn();
-      RetainTailRecord(state, type, framed, static_cast<std::size_t>(cursor.data - framed));
+      RetainFeature(state, type, framed, cursor.data);
     }
     return true;
   }
-  if (rec.type == kBrtBeginCellWatches) {
-    // A block whose every record decodes becomes the `<cellWatches>` child; any other is kept as read.
-    std::vector<std::string> refs;
+  if (rec.type == kBrtBeginCellWatches || rec.type == kBrtBeginCellIgnoreECs) {
+    // A block whose every record decodes becomes the `<cellWatches>` or `<ignoredErrors>` child; any other is kept as
+    // read.
+    const bool watches = rec.type == kBrtBeginCellWatches;
+    const std::uint16_t end_type = watches ? kBrtEndCellWatches : kBrtEndCellIgnoreECs;
+    const std::uint16_t item_type = watches ? kBrtCellWatch : kBrtCellIgnoreEC;
+    std::vector<std::string> texts;
     bool decoded = true;
     for (;;) {
       ASSIGN_OR_RETURN(auto next, read_record(cursor));
-      if (next.type == kBrtEndCellWatches) {
+      if (next.type == end_type) {
         break;
       }
-      std::optional<std::string> ref;
-      if (next.type == kBrtCellWatch) {
-        ref = decode_cell_watch(next.payload);
+      std::optional<std::string> text;
+      if (next.type == item_type) {
+        text = watches ? decode_cell_watch(next.payload) : decode_ignored_error(next.payload);
       }
-      if (ref) {
-        refs.push_back(std::move(*ref));
+      if (text) {
+        texts.push_back(std::move(*text));
       } else {
         decoded = false;
       }
     }
+    std::vector<std::string>& dst = watches ? state.cell_watches : state.ignored_errors;
     if (decoded) {
-      state.cell_watches.insert(state.cell_watches.end(), refs.begin(), refs.end());
+      dst.insert(dst.end(), texts.begin(), texts.end());
     } else {
-      StructuredLog("xlsb.feature.retained_raw").field("record_type", static_cast<std::int64_t>(rec.type)).warn();
-      RetainTailRecord(state, type, framed, static_cast<std::size_t>(cursor.data - framed));
-    }
-    return true;
-  }
-  if (rec.type == kBrtBeginCellIgnoreECs) {
-    // A block whose every record decodes becomes the `<ignoredErrors>` child; any other is kept as read.
-    std::vector<std::string> elements;
-    bool decoded = true;
-    for (;;) {
-      ASSIGN_OR_RETURN(auto next, read_record(cursor));
-      if (next.type == kBrtEndCellIgnoreECs) {
-        break;
-      }
-      std::optional<std::string> element;
-      if (next.type == kBrtCellIgnoreEC) {
-        element = decode_ignored_error(next.payload);
-      }
-      if (element) {
-        elements.push_back(std::move(*element));
-      } else {
-        decoded = false;
-      }
-    }
-    if (decoded) {
-      state.ignored_errors.insert(state.ignored_errors.end(), elements.begin(), elements.end());
-    } else {
-      StructuredLog("xlsb.feature.retained_raw").field("record_type", static_cast<std::int64_t>(rec.type)).warn();
-      RetainTailRecord(state, type, framed, static_cast<std::size_t>(cursor.data - framed));
+      RetainFeature(state, type, framed, cursor.data);
     }
     return true;
   }
@@ -165,14 +161,8 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
       return true;
     }
     // A block the model would not write back whole is kept, through its BrtEndAFilter.
-    for (;;) {
-      ASSIGN_OR_RETURN(auto next, read_record(cursor));
-      if (next.type == kBrtEndAFilter) {
-        break;
-      }
-    }
-    StructuredLog("xlsb.feature.retained_raw").field("record_type", static_cast<std::int64_t>(rec.type)).warn();
-    RetainTailRecord(state, type, framed, static_cast<std::size_t>(cursor.data - framed));
+    RETURN_IF_ERROR(SkipThrough(cursor, kBrtEndAFilter));
+    RetainFeature(state, type, framed, cursor.data);
     return true;
   }
   if (rec.type == kBrtPhoneticInfo) {
@@ -204,13 +194,7 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
   if (!is_cf && rec.type != kBrtBeginDVals) {
     return false;
   }
-  const std::uint16_t end_type = is_cf ? kBrtEndConditionalFormatting : kBrtEndDVals;
-  for (;;) {
-    ASSIGN_OR_RETURN(auto next, read_record(cursor));
-    if (next.type == end_type) {
-      break;
-    }
-  }
+  RETURN_IF_ERROR(SkipThrough(cursor, is_cf ? kBrtEndConditionalFormatting : kBrtEndDVals));
   const ByteSpan block{framed, static_cast<std::size_t>(cursor.data - framed)};
   // Both block kinds sit after the merged cells; later records follow them.
   state.merges_seen = true;
@@ -229,8 +213,7 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
     decoded = true;
   }
   if (!decoded) {
-    StructuredLog("xlsb.feature.retained_raw").field("record_type", static_cast<std::int64_t>(rec.type)).warn();
-    RetainTailRecord(state, type, block.data, block.size);
+    RetainFeature(state, type, framed, cursor.data);
   }
   return true;
 }

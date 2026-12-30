@@ -118,6 +118,24 @@ inline void insert_raw_child(WorksheetRawExtensions& children, WorksheetRawChild
   children.insert(children.begin() + static_cast<std::ptrdiff_t>(at), std::move(child));
 }
 
+/// Whether `child` is a `<name ...>` element.
+inline bool is_raw_child(const WorksheetRawChild& child, std::string_view name) {
+  return child.xml.size() > name.size() && child.xml[0] == '<' && child.xml.compare(1, name.size(), name) == 0;
+}
+
+/// Drops every `<name>` child and, when `xml` is not empty, inserts it at the slot of `name`.
+inline void replace_raw_child(WorksheetRawExtensions& children, std::string_view name, std::string xml) {
+  for (std::size_t i = children.size(); i-- > 0;) {
+    if (is_raw_child(children[i], name)) {
+      children.erase(children.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+  }
+  if (!xml.empty()) {
+    insert_raw_child(children,
+                     WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of(name)), std::move(xml)});
+  }
+}
+
 /// One entry of a source `.xlsb` workbook's `BrtExternSheet` table, by
 /// sheet name so it survives sheet reordering.
 struct XlsbExternSheetEntry {

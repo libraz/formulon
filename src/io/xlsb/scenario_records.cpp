@@ -31,10 +31,6 @@ constexpr std::size_t kSctLocked = 2U;
 constexpr std::size_t kSctHidden = 6U;
 constexpr std::size_t kSlcHead = 18U;
 
-bool IsScenarios(const WorksheetRawChild& child) {
-  return child.xml.compare(0, kScenarios.size() + 1U, "<scenarios") == 0;
-}
-
 /// A u32 that holds 0 or 1, as the record's flag fields do.
 std::optional<bool> FlagU32(const std::uint8_t* p) {
   const std::uint32_t v = load_u32(p);
@@ -280,7 +276,7 @@ std::size_t EncodeScenarioChildren(const WorksheetRawExtensions& children, std::
   std::size_t scenarios = 0U;
   bool refused = false;
   for (const WorksheetRawChild& child : children) {
-    if (!IsScenarios(child)) {
+    if (!is_raw_child(child, kScenarios)) {
       continue;
     }
     pugi::xml_document doc;
@@ -330,13 +326,7 @@ std::optional<std::string> decode_scenarios(const std::vector<XlsbRecord>& recor
 }
 
 void write_scenarios(WorksheetRawExtensions& children, std::string xml) {
-  for (std::size_t i = children.size(); i-- > 0;) {
-    if (IsScenarios(children[i])) {
-      children.erase(children.begin() + static_cast<std::ptrdiff_t>(i));
-    }
-  }
-  insert_raw_child(children,
-                   WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of(kScenarios)), std::move(xml)});
+  replace_raw_child(children, kScenarios, std::move(xml));
 }
 
 std::size_t unwritten_scenarios(const WorksheetRawExtensions& children) {
