@@ -460,6 +460,29 @@ TEST(ImplicitIntersectionEvaluation, AValueReturningOperandIsEvaluatedOnce) {
   }
 }
 
+// ROWS and COLUMNS size a one-cell generator from its arguments, which they evaluate once.
+TEST(ArrayShape, AOneCellGeneratorEvaluatesItsArgumentsOnce) {
+  Workbook wb = Workbook::create();
+  CountedResult counted;
+  HostFunctionSpec spec;
+  spec.name = "COUNTED";
+  spec.callback = &Counted;
+  spec.user_data = &counted;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state);
+  for (const char* src : {"=ROWS(SEQUENCE(COUNTED()))", "=COLUMNS(RANDARRAY(1,COUNTED()))",
+                          "=ROWS(SEQUENCE(ROWS(SEQUENCE(ROWS(SEQUENCE(COUNTED()))))))"}) {
+    counted = CountedResult{};
+    Arena parse_arena;
+    Arena eval_arena;
+    const Value v = EvalUnder(src, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_number()) << src << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 1.0) << src;
+    EXPECT_EQ(counted.calls, 1) << src;
+  }
+}
+
 // A lambda helper evaluates a computed area once, so an element's value and its coordinates come from one area.
 TEST(LambdaHelperSources, AComputedAreaIsEvaluatedOnce) {
   Workbook wb = Workbook::create();

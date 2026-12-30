@@ -344,7 +344,10 @@ bool resolve_shape(const parser::AstNode& arg_node, Arena& arena, const Function
     std::uint32_t cols = 0;
     switch (operation_shape(arg_node, arena, registry, ctx, &rows, &cols, out_err)) {
       case OperationShape::kSized:
-        if (static_cast<std::uint64_t>(rows) * cols > 1U) {
+        // A SEQUENCE or RANDARRAY with valid arguments holds no error, so one of a single cell is sized too.
+        if (static_cast<std::uint64_t>(rows) * cols > 1U ||
+            (k == parser::NodeKind::Call &&
+             !strings::case_insensitive_eq(strip_future_prefix(arg_node.as_call_name()), "MAKEARRAY"))) {
           // An operator sized over an array operand lifts, though only its shape is read.
           if (k != parser::NodeKind::Call) {
             note_operator_lift(/*array_operand=*/true, arg_node, nullptr, ctx);
