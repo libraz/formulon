@@ -482,31 +482,11 @@ std::unordered_set<std::string> x14_cf_rule_ids(const std::string& ext_lst_xml) 
 
 std::optional<std::vector<std::int64_t>> x14_cf_priorities(const std::string& ext_lst_xml) {
   std::vector<std::int64_t> out;
-  if (ext_lst_xml.empty()) {
-    return out;
-  }
-  pugi::xml_document doc;
-  const pugi::xml_parse_result rc = doc.load_string(ext_lst_xml.c_str());
-  const pugi::xml_node ext_lst = doc.child("extLst");
-  if (!rc || !ext_lst) {
-    return std::nullopt;
-  }
-  bool ok = true;
-  ForEachX14Block(ext_lst, [&](const pugi::xml_node& block) {
-    for (pugi::xml_node rule = block.child("x14:cfRule"); rule; rule = rule.next_sibling("x14:cfRule")) {
-      const pugi::xml_attribute attr = rule.attribute("priority");
-      std::int32_t priority = 0;
-      if (!attr) {
-        continue;
-      }
-      if (!ReadX14Priority(attr, &priority)) {
-        ok = false;
-        continue;
-      }
-      out.push_back(priority);
-    }
-  });
-  if (!ok) {
+  const auto record = [&out](std::int64_t priority) {
+    out.push_back(priority);
+    return priority;
+  };
+  if (!remap_x14_cf_priorities(ext_lst_xml, record).has_value()) {
     return std::nullopt;
   }
   return out;
