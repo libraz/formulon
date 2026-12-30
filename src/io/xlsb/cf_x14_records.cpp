@@ -529,15 +529,11 @@ std::optional<Rule14Head> ParseRule14Head(ByteSpan p, cf::CFRule& rule) {
       return std::nullopt;
     }
     for (std::uint32_t i = 0; i < count.value(); ++i) {
-      if (p.size < 12U) {
+      const auto extent = frt_formula_extent(p);
+      if (!extent) {
         return std::nullopt;
       }
-      const std::size_t cce = load_u32(p.data + 4);
-      const std::size_t cb = load_u32(p.data + 8);
-      if (p.size - 12U < cce || p.size - 12U - cce < cb) {
-        return std::nullopt;
-      }
-      const std::size_t size = 12U + cce + cb;
+      const std::size_t size = extent->size();
       head.formulas.push_back(ByteSpan{p.data, size});
       p.data += size;
       p.size -= size;
