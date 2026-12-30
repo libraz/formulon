@@ -54,6 +54,18 @@ struct CfRuleFields {
   std::uint16_t flags = 0;
 };
 
+/// The fixed fields of BrtBeginCFRule, which BrtBeginCFRule14 repeats after its FRT header: iType to cbFmla3.
+struct CfRuleHead {
+  CfRuleFields fields;
+  std::uint32_t dxf = 0;
+  std::int32_t priority = 0;  // signed, as the writer stores it
+  bool reserved_zero = false;
+  std::uint32_t formula_bytes[3] = {0, 0, 0};
+};
+
+/// Reads a `CfRuleHead` off the front of `p`; empty when `p` is too short.
+std::optional<CfRuleHead> read_cf_rule_head(ByteSpan& p);
+
 /// Sets `rule`'s type, its type-specific fields, stopIfTrue and the text of
 /// a text rule from `fields` and `text` (`nullopt` for a null string, kept
 /// distinct from an empty one). False for a combination outside the

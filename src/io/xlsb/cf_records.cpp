@@ -390,19 +390,8 @@ bool DecodeRuleBody(BlockCursor& blocks, cf::CFRule& rule, const MergeRange& bas
 }
 
 std::optional<cf::CFRule> DecodeRuleHeader(ByteSpan p, const MergeRange& base, const FeatureFormulaReadContext& ctx) {
-  auto itype = read_u32(p);
-  auto tmpl = read_u32(p);
-  auto dxf = read_u32(p);
-  auto pri = read_u32(p);
-  auto param = read_u32(p);
-  auto reserved1 = read_u32(p);
-  auto reserved2 = read_u32(p);
-  auto flags = read_u16(p);
-  auto cb1 = read_u32(p);
-  auto cb2 = read_u32(p);
-  auto cb3 = read_u32(p);
-  if (!itype || !tmpl || !dxf || !pri || !param || !reserved1 || !reserved2 || !flags || !cb1 || !cb2 || !cb3 ||
-      reserved1.value() != 0U || reserved2.value() != 0U || cb3.value() != 0U || (flags.value() & ~kKnownFlags) != 0U) {
+  const std::optional<CfRuleHead> head = read_cf_rule_head(p);
+  if (!head || !head->reserved_zero || head->formula_bytes[2] != 0U || (head->fields.flags & ~kKnownFlags) != 0U) {
     return std::nullopt;
   }
   // A null string (length 0xFFFFFFFF) is an absent text attribute, which
@@ -413,21 +402,21 @@ std::optional<cf::CFRule> DecodeRuleHeader(ByteSpan p, const MergeRange& base, c
     return std::nullopt;
   }
   cf::CFRule rule;
-  if (!decode_cf_rule_fields(CfRuleFields{itype.value(), tmpl.value(), param.value(), flags.value()},
+  if (!decode_cf_rule_fields(head->fields,
                              text_is_null ? std::nullopt : std::optional<std::string>(std::move(text).value()), rule)) {
     return std::nullopt;
   }
-  // The priority is the signed value the writer stores, as the xlsx reader keeps a negative one.
-  rule.priority = static_cast<std::int32_t>(pri.value());
-  if (dxf.value() != kNoDxf) {
-    rule.dxf_id = dxf.value();
+  // A negative priority is kept, as the xlsx reader does.
+  rule.priority = head->priority;
+  if (head->dxf != kNoDxf) {
+    rule.dxf_id = head->dxf;
   }
-  if (!cf_rule_has_formulas(rule.type) && (cb1.value() != 0U || cb2.value() != 0U)) {
+  if (!cf_rule_has_formulas(rule.type) && (head->formula_bytes[0] != 0U || head->formula_bytes[1] != 0U)) {
     return std::nullopt;
   }
   // Each formula keeps its slot: an absent first one (cbFmla1 = 0, or an empty token list) leaves the second in place.
   std::optional<std::string>* slots[2] = {&rule.formula1, &rule.formula2};
-  const std::uint32_t cbs[2] = {cb1.value(), cb2.value()};
+  const std::uint32_t cbs[2] = {head->formula_bytes[0], head->formula_bytes[1]};
   for (std::size_t i = 0; i < 2U; ++i) {
     if (cbs[i] == 0U) {
       continue;
@@ -646,6 +635,28 @@ bool cf_rule_has_formulas(cf::RuleType type) {
     default:
       return true;
   }
+}
+
+std::optional<CfRuleHead> read_cf_rule_head(ByteSpan& p) {
+  auto itype = read_u32(p);
+  auto tmpl = read_u32(p);
+  auto dxf = read_u32(p);
+  auto pri = read_u32(p);
+  auto param = read_u32(p);
+  auto reserved1 = read_u32(p);
+  auto reserved2 = read_u32(p);
+  auto flags = read_u16(p);
+  auto cb1 = read_u32(p);
+  auto cb2 = read_u32(p);
+  auto cb3 = read_u32(p);
+  if (!itype || !tmpl || !dxf || !pri || !param || !reserved1 || !reserved2 || !flags || !cb1 || !cb2 || !cb3) {
+    return std::nullopt;
+  }
+  return CfRuleHead{CfRuleFields{itype.value(), tmpl.value(), param.value(), flags.value()},
+                    dxf.value(),
+                    static_cast<std::int32_t>(pri.value()),
+                    reserved1.value() == 0U && reserved2.value() == 0U,
+                    {cb1.value(), cb2.value(), cb3.value()}};
 }
 
 bool decode_cf_rule_fields(const CfRuleFields& fields, std::optional<std::string> text, cf::CFRule& rule) {

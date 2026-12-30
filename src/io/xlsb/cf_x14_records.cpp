@@ -571,39 +571,25 @@ std::optional<Rule14Head> ParseRule14Head(ByteSpan p, cf::CFRule& rule) {
       p.size -= size;
     }
   }
-  auto itype = read_u32(p);
-  auto tmpl = read_u32(p);
-  auto dxf = read_u32(p);
-  auto pri = read_u32(p);
-  auto param = read_u32(p);
-  auto reserved1 = read_u32(p);
-  auto reserved2 = read_u32(p);
-  auto flags = read_u16(p);
-  auto cb1 = read_u32(p);
-  auto cb2 = read_u32(p);
-  auto cb3 = read_u32(p);
-  if (!itype || !tmpl || !dxf || !pri || !param || !reserved1 || !reserved2 || !flags || !cb1 || !cb2 || !cb3 ||
-      reserved1.value() != 0U || reserved2.value() != 0U || cb3.value() != 0U ||
-      static_cast<std::int32_t>(pri.value()) <= 0) {
+  const std::optional<CfRuleHead> fixed = read_cf_rule_head(p);
+  if (!fixed || !fixed->reserved_zero || fixed->formula_bytes[2] != 0U || fixed->priority <= 0) {
     return std::nullopt;
   }
   auto text = read_xlnullablewidestring(p);
   if (!text || p.size != kRule14TailBytes || load_u32(p.data + kGuidBytes) != 1U) {
     return std::nullopt;
   }
-  if (!decode_cf_rule_fields(CfRuleFields{itype.value(), tmpl.value(), param.value(), flags.value()},
-                             std::move(text).value(), rule) ||
-      IsVisualRule(rule.type)) {
+  if (!decode_cf_rule_fields(fixed->fields, std::move(text).value(), rule) || IsVisualRule(rule.type)) {
     return std::nullopt;
   }
-  head.slot1 = cb1.value() != 0U;
-  head.slot2 = cb2.value() != 0U;
+  head.slot1 = fixed->formula_bytes[0] != 0U;
+  head.slot2 = fixed->formula_bytes[1] != 0U;
   const std::size_t slots = static_cast<std::size_t>(head.slot1) + static_cast<std::size_t>(head.slot2);
   if (slots != head.formulas.size() || (slots != 0U && !cf_rule_has_formulas(rule.type))) {
     return std::nullopt;
   }
-  head.dxf = dxf.value();
-  head.priority = static_cast<std::int32_t>(pri.value());
+  head.dxf = fixed->dxf;
+  head.priority = fixed->priority;
   head.id = FormatGuid(p.data);
   return head;
 }
@@ -1167,23 +1153,12 @@ Rule14Kind ReadRule14Kind(ByteSpan head) {
   if (!skip_frt_formula_header(head)) {
     return kind;
   }
-  auto itype = read_u32(head);
-  auto tmpl = read_u32(head);
-  auto dxf = read_u32(head);
-  auto pri = read_u32(head);
-  auto param = read_u32(head);
-  auto reserved1 = read_u32(head);
-  auto reserved2 = read_u32(head);
-  auto flags = read_u16(head);
-  auto cb1 = read_u32(head);
-  auto cb2 = read_u32(head);
-  auto cb3 = read_u32(head);
-  if (!itype || !tmpl || !dxf || !pri || !param || !reserved1 || !reserved2 || !flags || !cb1 || !cb2 || !cb3) {
+  const std::optional<CfRuleHead> fixed = read_cf_rule_head(head);
+  if (!fixed) {
     return kind;
   }
   cf::CFRule rule;
-  if (decode_cf_rule_fields(CfRuleFields{itype.value(), tmpl.value(), param.value(), flags.value()}, std::nullopt,
-                            rule)) {
+  if (decode_cf_rule_fields(fixed->fields, std::nullopt, rule)) {
     kind.type = rule.type;
   }
   // strParam, then the rule GUID and fGuid close the record.
