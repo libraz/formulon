@@ -151,6 +151,17 @@ bool elapsed_hour_beside_marker(const Section& section) noexcept {
   return elapsed_hour && marker;
 }
 
+// Whether a section holds an elapsed unit (`[h]`, `[m]`, `[s]`) beside an `AM/PM` or `A/P` marker.
+bool elapsed_time_beside_marker(const Section& section) noexcept {
+  bool elapsed = false;
+  bool marker = false;
+  for (const Token& tk : section.tokens) {
+    elapsed = elapsed || tk.kind == Tok::DateElapsedH || tk.kind == Tok::DateElapsedM || tk.kind == Tok::DateElapsedS;
+    marker = marker || tk.kind == Tok::AmPm || tk.kind == Tok::AP;
+  }
+  return elapsed && marker;
+}
+
 // Whether TEXT refuses a section: a decimal point ahead of a date section's first date or time token, as entry
 // does, and where the locale says so an elapsed hour beside an AM/PM marker.
 bool text_refuses_section(const Section& section, const LocaleFacts& facts) noexcept {
@@ -184,8 +195,8 @@ bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
     if (section.has_invalid_bracket || section.mixes_date_and_digits ||
         (section.has_wide_fill && localized && facts.wide_fill_refuses_text) ||
         (i >= 2U && section.cond_op != CondOp::kNone) ||
-        // Excel refuses a file with this pair, so a cell under a kept record draws as General.
-        (localized ? text_refuses_section(section, facts) : elapsed_hour_beside_marker(section))) {
+        // Excel refuses a file with such a pair, so a cell under a kept record draws as General.
+        (localized ? text_refuses_section(section, facts) : elapsed_time_beside_marker(section))) {
       return false;
     }
   }
@@ -711,17 +722,6 @@ char bare_byte(const Token& tk, std::string_view raw) noexcept {
     return '\0';
   }
   return raw[tk.lit_begin];
-}
-
-// Whether a section holds an elapsed unit (`[h]`, `[m]`, `[s]`) beside an `AM/PM` or `A/P` marker.
-bool elapsed_time_beside_marker(const Section& section) noexcept {
-  bool elapsed = false;
-  bool marker = false;
-  for (const Token& tk : section.tokens) {
-    elapsed = elapsed || tk.kind == Tok::DateElapsedH || tk.kind == Tok::DateElapsedM || tk.kind == Tok::DateElapsedS;
-    marker = marker || tk.kind == Tok::AmPm || tk.kind == Tok::AP;
-  }
-  return elapsed && marker;
 }
 
 // Whether Excel's entry takes one section; `index` is its position, `raw` its text.
