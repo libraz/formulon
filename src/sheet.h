@@ -1644,6 +1644,14 @@ class Sheet {
   /// an inserted cell takes the XF of the cell above (row axis) or to the left.
   void edit_cells_in_band(const StructuralEdit& edit);
 
+  /// Rotates the cells of rows `first_row`..`last_row` (`first_row < last_row`) inside the columns of `band`, in the
+  /// direction `rotation`: one end row moves to the other end and every other window row steps one row towards the
+  /// end it leaves. Cells, style runs, notes, threaded comments, rich values, error details and data-table input
+  /// cells follow their cells. Nothing outside the window moves; hyperlinks, conditional format and validation
+  /// rules, row and column layout, merges, PivotTables, data-table blocks, shared-formula groups and the spill
+  /// tables stay, and the workbook maps the links, rebuilds the rules and keeps the rest out of the window.
+  void rotate_rows_in_band(std::uint32_t first_row, std::uint32_t last_row, Band band, RowRotation rotation);
+
   /// Pooled recalc layers. The calling thread holds the lock of every sheet
   /// of the workbook, in ascending sheet order, for the layer `layer` while
   /// its workers run: a worker inside a `PooledLayerScope` for that layer

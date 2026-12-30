@@ -4,6 +4,7 @@
 // range-list records, and the order a band edit leaves their pieces in.
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -621,6 +622,116 @@ void shift_validation_sqref_ranges(std::vector<MergeRange>& ranges, const Struct
   ShiftKeepingWholeAxis(ranges, edit, [&edit](std::vector<MergeRange>& moved) {
     EditSqrefRanges(moved, edit, SqrefMode::kShift, SqrefOrder::kValidation, /*grow=*/true);
   });
+}
+
+std::uint32_t rotated_window_row(std::uint32_t row, std::uint32_t first_row, std::uint32_t last_row,
+                                 RowRotation rotation) noexcept {
+  if (rotation == RowRotation::kLastToFirst) {
+    return row == last_row ? first_row : row + 1U;
+  }
+  return row == first_row ? last_row : row - 1U;
+}
+
+std::vector<MergeRange> ranges_from_rects(const std::vector<MergeRange>& rects) {
+  // Every rectangle starts and ends on a cut, so the cells of each row run between two cuts are alike.
+  std::vector<std::uint32_t> cuts;
+  cuts.reserve(rects.size() * 2U);
+  for (const MergeRange& rect : rects) {
+    cuts.push_back(rect.first_row);
+    cuts.push_back(rect.last_row + 1U);
+  }
+  sort_ascending(cuts);
+  cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+  using Run = std::pair<std::uint32_t, std::uint32_t>;
+  std::vector<MergeRange> out;
+  std::vector<Run> open_runs;
+  std::vector<std::size_t> open_rects;
+  std::vector<Run> runs;
+  for (std::size_t i = 0; i + 1U < cuts.size(); ++i) {
+    const std::uint32_t top = cuts[i];
+    const std::uint32_t bottom = cuts[i + 1U] - 1U;
+    runs.clear();
+    for (const MergeRange& rect : rects) {
+      if (rect.first_row <= top && top <= rect.last_row) {
+        runs.emplace_back(rect.first_col, rect.last_col);
+      }
+    }
+    sort_by_index(runs, [](const Run& lhs, const Run& rhs) { return lhs < rhs; });
+    std::size_t kept = 0;
+    for (const Run& run : runs) {
+      if (kept != 0U && run.first <= runs[kept - 1U].second + 1U) {
+        runs[kept - 1U].second = std::max(runs[kept - 1U].second, run.second);
+      } else {
+        runs[kept++] = run;
+      }
+    }
+    runs.resize(kept);
+    if (!runs.empty() && runs == open_runs) {
+      for (const std::size_t index : open_rects) {
+        out[index].last_row = bottom;
+      }
+      continue;
+    }
+    open_runs = runs;
+    open_rects.clear();
+    for (const Run& run : runs) {
+      open_rects.push_back(out.size());
+      out.push_back(MergeRange{top, run.first, bottom, run.second});
+    }
+  }
+  return out;
+}
+
+std::vector<MergeRange> rotate_sqref_ranges(const std::vector<MergeRange>& ranges, std::uint32_t first_row,
+                                            std::uint32_t last_row, Band band, RowRotation rotation) {
+  assert(first_row < last_row && band.first <= band.last);
+  const auto meets_window = [&](const MergeRange& range) {
+    return range.first_row <= last_row && first_row <= range.last_row && range.first_col <= band.last &&
+           band.first <= range.last_col;
+  };
+  if (std::none_of(ranges.begin(), ranges.end(), meets_window)) {
+    return ranges;
+  }
+  std::vector<MergeRange> rects;
+  for (const MergeRange& range : ranges) {
+    if (!meets_window(range)) {
+      rects.push_back(range);
+      continue;
+    }
+    const std::uint32_t lo_col = std::max(range.first_col, band.first);
+    const std::uint32_t hi_col = std::min(range.last_col, band.last);
+    if (range.first_col < lo_col) {
+      rects.push_back(MergeRange{range.first_row, range.first_col, range.last_row, lo_col - 1U});
+    }
+    if (hi_col < range.last_col) {
+      rects.push_back(MergeRange{range.first_row, hi_col + 1U, range.last_row, range.last_col});
+    }
+    if (range.first_row < first_row) {
+      rects.push_back(MergeRange{range.first_row, lo_col, first_row - 1U, hi_col});
+    }
+    if (last_row < range.last_row) {
+      rects.push_back(MergeRange{last_row + 1U, lo_col, range.last_row, hi_col});
+    }
+    // Inside the window the rows shift by one and the end row that leaves goes to the other end.
+    const std::uint32_t top = std::max(range.first_row, first_row);
+    const std::uint32_t bottom = std::min(range.last_row, last_row);
+    if (rotation == RowRotation::kLastToFirst) {
+      if (top < last_row) {
+        rects.push_back(MergeRange{top + 1U, lo_col, std::min(bottom, last_row - 1U) + 1U, hi_col});
+      }
+      if (bottom == last_row) {
+        rects.push_back(MergeRange{first_row, lo_col, first_row, hi_col});
+      }
+    } else {
+      if (first_row < bottom) {
+        rects.push_back(MergeRange{std::max(top, first_row + 1U) - 1U, lo_col, bottom - 1U, hi_col});
+      }
+      if (top == first_row) {
+        rects.push_back(MergeRange{last_row, lo_col, last_row, hi_col});
+      }
+    }
+  }
+  return ranges_from_rects(rects);
 }
 
 SqrefOrder cf_sqref_order(const cf::ConditionalFormat& format, std::string_view own_sheet,

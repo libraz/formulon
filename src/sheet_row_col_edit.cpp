@@ -398,6 +398,23 @@ std::vector<std::uint32_t> SortedRowKeys(const std::unordered_map<std::uint32_t,
   return keys;
 }
 
+// Whether `(row, col)` lies in the rotation window of rows `first`..`last` across `band`.
+bool InRotationWindow(std::uint32_t row, std::uint32_t col, std::uint32_t first, std::uint32_t last,
+                      const Band& band) noexcept {
+  return first <= row && row <= last && band.first <= col && col <= band.last;
+}
+
+// A note, threaded comment or rich value moves with its cell; the list keeps its order.
+template <typename Anchor>
+void RotateCellAnchored(std::vector<Anchor>& items, std::uint32_t first, std::uint32_t last, const Band& band,
+                        RowRotation rotation) {
+  for (Anchor& item : items) {
+    if (InRotationWindow(item.row, item.col, first, last, band)) {
+      item.row = rotated_window_row(item.row, first, last, rotation);
+    }
+  }
+}
+
 }  // namespace
 
 std::vector<MergeRange> cf_sqref_after_edit(const cf::ConditionalFormat& format, const StructuralEdit& edit,
@@ -886,6 +903,66 @@ void Sheet::edit_cells_in_band(const StructuralEdit& edit) {
     apply_style_runs_locked(row, col, static_cast<std::uint64_t>(col) + 1U, XfMap::all_to(xf_index));
   }
   finalize_structural_edit_locked(edit);
+}
+
+void Sheet::rotate_rows_in_band(std::uint32_t first_row, std::uint32_t last_row, Band band, RowRotation rotation) {
+  assert(first_row < last_row && last_row < kMaxRows && band.first <= band.last && band.last < kMaxCols);
+  const WriteLock guard(*this);
+  const std::uint64_t band_end = static_cast<std::uint64_t>(band.last) + 1U;
+  // Moves the band's columns of `source` into row `to`, replacing what that row held there.
+  const auto move_band = [&](RowCells& source, std::uint32_t to) {
+    const auto dest = rows_.find(to);
+    const bool dest_holds = dest != rows_.end() && dest->second.any_in(band.first, band_end);
+    if (dest_holds || source.any_in(band.first, band_end)) {
+      source.move_in_to(band.first, band_end, rows_[to]);
+    }
+  };
+  const bool up = rotation == RowRotation::kLastToFirst;
+  const std::uint32_t leaving = up ? last_row : first_row;
+  RowCells scratch;
+  RowCells vacant;
+  if (const auto it = rows_.find(leaving); it != rows_.end()) {
+    it->second.move_in_to(band.first, band_end, scratch);
+  }
+  // Each remaining row steps one row towards the vacated end, nearest first.
+  for (std::uint32_t step = 1U; step <= last_row - first_row; ++step) {
+    const std::uint32_t from = up ? last_row - step : first_row + step;
+    const auto it = rows_.find(from);
+    move_band(it != rows_.end() ? it->second : vacant, up ? from + 1U : from - 1U);
+  }
+  move_band(scratch, up ? first_row : last_row);
+  for (std::uint32_t row = first_row; row <= last_row; ++row) {
+    erase_row_if_empty_locked(row);
+  }
+
+  using DetailEntry = std::pair<CellAddress, CellErrorDetail>;
+  for (DetailEntry& entry : error_details_) {
+    if (InRotationWindow(entry.first.row, entry.first.col, first_row, last_row, band)) {
+      entry.first.row = rotated_window_row(entry.first.row, first_row, last_row, rotation);
+    }
+  }
+  sort_by_index(error_details_, [](const DetailEntry& a, const DetailEntry& b) {
+    return a.first.row != b.first.row ? a.first.row < b.first.row : a.first.col < b.first.col;
+  });
+  RotateCellAnchored(rich_values_, first_row, last_row, band, rotation);
+  sort_by_index(rich_values_, [](const CellRichValue& a, const CellRichValue& b) {
+    return a.row != b.row ? a.row < b.row : a.col < b.col;
+  });
+  RotateCellAnchored(comments_, first_row, last_row, band, rotation);
+  RotateCellAnchored(threaded_comments_, first_row, last_row, band, rotation);
+
+  for (DataTable& data_table : data_tables_) {
+    for (DataTableInput* input : {&data_table.r1, &data_table.r2}) {
+      if (input->present && !input->deleted && InRotationWindow(input->row, input->col, first_row, last_row, band)) {
+        input->row = rotated_window_row(input->row, first_row, last_row, rotation);
+      }
+    }
+  }
+
+  // Mention postings are keyed by position; the next lookup rebuilds them.
+  formula_mentions_.reset();
+  rebuild_formula_index_locked();
+  cell_enumeration_revision_.bump();
 }
 
 void Sheet::delete_cols(std::uint32_t col, std::uint32_t count) {

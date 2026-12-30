@@ -339,13 +339,6 @@ class RowColShiftTransform final : public RefTransform {
   bool name_body_ = false;
 };
 
-/// Which end row of a `RowRotationTransform` window moves to the other end; every other window row steps one
-/// row towards the end it leaves.
-enum class RowRotation : std::uint8_t {
-  kLastToFirst,  ///< `last_row` moves up to `first_row`; the rows above it move down one.
-  kFirstToLast,  ///< `first_row` moves down to `last_row`; the rows below it move up one.
-};
-
 /// The table whose totals row a `RowRotationTransform` moves, as it is before the move: `top_row` is its header
 /// row when `has_header`, else its first data row. Its totals row is the window end row that moves.
 struct RotatedTable {

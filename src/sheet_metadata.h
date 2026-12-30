@@ -193,6 +193,21 @@ void shift_cf_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit
 /// covering inserted cells as `shift_cf_sqref_ranges` does.
 void shift_validation_sqref_ranges(std::vector<MergeRange>& ranges, const StructuralEdit& edit);
 
+/// The row that window row `row` (`first_row <= row <= last_row`) moves to when rows `first_row`..`last_row` rotate
+/// in the direction `rotation`.
+std::uint32_t rotated_window_row(std::uint32_t row, std::uint32_t first_row, std::uint32_t last_row,
+                                 RowRotation rotation) noexcept;
+
+/// An sqref's ranges after rows `first_row`..`last_row` (`first_row < last_row`) rotate inside the columns of `band`
+/// in the direction `rotation`: each cell goes where its cell goes. Ranges that miss the window come back as given,
+/// in their order; otherwise the cells are rearranged by `ranges_from_rects`.
+std::vector<MergeRange> rotate_sqref_ranges(const std::vector<MergeRange>& ranges, std::uint32_t first_row,
+                                            std::uint32_t last_row, Band band, RowRotation rotation);
+
+/// The cells of `rects` (which may overlap) as rectangles: rows whose cells cover the same column runs join into
+/// one rectangle per run, ordered by top row, then left column.
+std::vector<MergeRange> ranges_from_rects(const std::vector<MergeRange>& rects);
+
 /// A conditional format's sqref ranges after a row/column edit of its own sheet `own_sheet`, as the sheet moves them;
 /// empty when the edit leaves the format no cell.
 std::vector<MergeRange> cf_sqref_after_edit(const cf::ConditionalFormat& format, const StructuralEdit& edit,
