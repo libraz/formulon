@@ -20,6 +20,7 @@
 #include "defined_name_table.h"
 #include "eval/recalc_engine.h"
 #include "formula_tree.h"
+#include "io/ext_lst_refs.h"
 #include "parser/ast_shift.h"
 #include "pivot/pivot_cache.h"
 #include "sheet.h"
@@ -50,6 +51,10 @@ struct FormulaCellUpdate {
   std::uint32_t col = 0;
   std::string formula;
 };
+
+/// A formula remap that rewrites each text under `transform` and gives nothing for a text it leaves unchanged; it
+/// holds `transform` by reference.
+io::FormulaRemap formula_remap(const parser::RefTransform& transform);
 
 /// The formula cells of `sheet` that `transform` rewrites, with their rewritten text: in (row, col) order for a
 /// transform that names the defined-name spellings it requires (`required_name_references`), else in the cell

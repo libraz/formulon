@@ -270,7 +270,7 @@ void for_each_run(std::uint32_t first, std::uint32_t last, const std::vector<std
 // Sorted, distinct `offsets` with zero, the cell itself, among them.
 std::vector<std::int64_t> with_own_cell(std::vector<std::int64_t> offsets) {
   offsets.push_back(0);
-  sort_by_index(offsets, [](std::int64_t lhs, std::int64_t rhs) { return lhs < rhs; });
+  sort_by_index(offsets, std::less<std::int64_t>());
   offsets.erase(std::unique(offsets.begin(), offsets.end()), offsets.end());
   return offsets;
 }
@@ -446,7 +446,7 @@ std::vector<KeyGroup> split_groups(const ElementKeys& element) {
 std::vector<std::string_view> rule_texts(const cf::ConditionalFormat& format) {
   std::vector<std::string_view> texts;
   for (const cf::CFRule& rule : format.rules) {
-    cf::for_each_rule_formula(rule, [&texts](const std::string& text) { texts.emplace_back(text); });
+    cf::for_each_rule_formula(rule, [&texts](const std::string& text) { texts.push_back(text); });
   }
   return texts;
 }
@@ -578,7 +578,7 @@ std::vector<std::string_view> validation_texts(const DataValidation& validation)
   std::vector<std::string_view> texts;
   for (const std::string* formula : {&validation.formula1, &validation.formula2}) {
     if (!formula->empty()) {
-      texts.emplace_back(*formula);
+      texts.push_back(*formula);
     }
   }
   return texts;
@@ -725,12 +725,8 @@ void Workbook::rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t f
     std::string out = whole_texts(element, rules).front();
     return out == text ? std::nullopt : std::optional<std::string>(std::move(out));
   };
-  const io::FormulaRemap other_remap = [&local_transform](std::string_view text) -> std::optional<std::string> {
-    parser::FormulaRewriteResult result = parser::rewrite_formula(text, local_transform);
-    return result.changed ? std::optional<std::string>(std::move(result.text)) : std::nullopt;
-  };
   std::string ext_lst = target.ext_lst_xml();
-  if (io::remap_ext_lst_rule_formulas(ext_lst, rule_remap, other_remap)) {
+  if (io::remap_ext_lst_rule_formulas(ext_lst, rule_remap, formula_remap(local_transform))) {
     target.set_ext_lst_xml(std::move(ext_lst));
   }
   // Chart refs are always sheet-qualified, so the unowned policy is the right one.

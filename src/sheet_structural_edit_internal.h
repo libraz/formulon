@@ -61,6 +61,9 @@ void ShiftKeepingWholeAxis(std::vector<MergeRange>& ranges, const StructuralEdit
   ranges = std::move(moved);
 }
 
+// Sorts `entries` by cell address, row then column, keeping the order of equal addresses.
+void sort_error_details(std::vector<std::pair<CellAddress, CellErrorDetail>>& entries);
+
 }  // namespace detail
 }  // namespace formulon
 

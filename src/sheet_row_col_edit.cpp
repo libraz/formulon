@@ -416,6 +416,13 @@ void RotateCellAnchored(std::vector<Anchor>& items, std::uint32_t first, std::ui
   }
 }
 
+// Sorts rich values by cell address, row then column.
+void SortByAddress(std::vector<CellRichValue>& values) {
+  sort_by_index(values, [](const CellRichValue& a, const CellRichValue& b) {
+    return a.row != b.row ? a.row < b.row : a.col < b.col;
+  });
+}
+
 }  // namespace
 
 std::vector<MergeRange> cf_sqref_after_edit(const cf::ConditionalFormat& format, const StructuralEdit& edit,
@@ -618,9 +625,7 @@ void Sheet::shift_sheet_metadata(const StructuralEdit& edit) {
   ShiftCellAnchored(threaded_comments_, edit);
   // A band edit moves only part of a row, so the address order is rebuilt.
   ShiftCellAnchored(rich_values_, edit);
-  sort_by_index(rich_values_, [](const CellRichValue& a, const CellRichValue& b) {
-    return a.row != b.row ? a.row < b.row : a.col < b.col;
-  });
+  SortByAddress(rich_values_);
   rich_value_count_.set(rich_values_.size());
   ShiftMerges(merges_, edit);
   ShiftDataTables(data_tables_, edit);
@@ -940,13 +945,9 @@ void Sheet::rotate_rows_in_band(std::uint32_t first_row, std::uint32_t last_row,
       entry.first.row = rotated_window_row(entry.first.row, first_row, last_row, rotation);
     }
   }
-  sort_by_index(error_details_, [](const DetailEntry& a, const DetailEntry& b) {
-    return a.first.row != b.first.row ? a.first.row < b.first.row : a.first.col < b.first.col;
-  });
+  detail::sort_error_details(error_details_);
   RotateCellAnchored(rich_values_, first_row, last_row, band, rotation);
-  sort_by_index(rich_values_, [](const CellRichValue& a, const CellRichValue& b) {
-    return a.row != b.row ? a.row < b.row : a.col < b.col;
-  });
+  SortByAddress(rich_values_);
   RotateCellAnchored(comments_, first_row, last_row, band, rotation);
   RotateCellAnchored(threaded_comments_, first_row, last_row, band, rotation);
 

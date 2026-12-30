@@ -12,6 +12,7 @@
 
 #include "sheet.h"
 #include "sheet_spill_table.h"
+#include "sheet_structural_edit_internal.h"
 #include "utils/index_sort.h"
 
 namespace formulon {
@@ -164,12 +165,20 @@ std::vector<std::pair<CellAddress, CellErrorDetail>> Sheet::error_details() cons
   return error_details_;
 }
 
-void Sheet::replace_error_details(std::vector<std::pair<CellAddress, CellErrorDetail>> entries) {
-  // Stable order by address; of duplicate addresses the last entry wins.
+namespace detail {
+
+void sort_error_details(std::vector<std::pair<CellAddress, CellErrorDetail>>& entries) {
   sort_by_index(entries, [](const std::pair<CellAddress, CellErrorDetail>& lhs,
                             const std::pair<CellAddress, CellErrorDetail>& rhs) {
     return error_detail_key_less(lhs, rhs.first);
   });
+}
+
+}  // namespace detail
+
+void Sheet::replace_error_details(std::vector<std::pair<CellAddress, CellErrorDetail>> entries) {
+  // Stable order by address; of duplicate addresses the last entry wins.
+  detail::sort_error_details(entries);
   std::size_t kept = 0U;
   for (std::size_t i = 0U; i < entries.size(); ++i) {
     if (kept != 0U && entries[kept - 1U].first == entries[i].first) {

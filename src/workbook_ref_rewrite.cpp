@@ -172,6 +172,10 @@ std::vector<FormulaCellUpdate> rewritten_formula_cells_by_scan(const Sheet& shee
 
 }  // namespace
 
+io::FormulaRemap formula_remap(const parser::RefTransform& transform) {
+  return [&transform](std::string_view text) { return rewritten_formula(text, transform); };
+}
+
 std::vector<FormulaCellUpdate> rewritten_formula_cells(Sheet& sheet, const parser::RefTransform& transform) {
   const std::vector<std::string>* names =
       transform.filters_parsed_trees() ? transform.required_name_references() : nullptr;
@@ -285,8 +289,7 @@ void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets
       // Formulas inside retained extensions: sparkline sources, x14 rule and
       // validation formulas.
       std::string ext_lst = sheet.ext_lst_xml();
-      if (io::remap_ext_lst_formulas(
-              ext_lst, [&transform](std::string_view text) { return rewritten_formula(text, transform); })) {
+      if (io::remap_ext_lst_formulas(ext_lst, formula_remap(transform))) {
         sheet.set_ext_lst_xml(std::move(ext_lst));
       }
     }
