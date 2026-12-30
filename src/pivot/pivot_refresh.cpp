@@ -203,11 +203,13 @@ bool is_date_range(const FieldGroup& group) {
 
 // Moves a date range group's bounds and boundary labels to the base's current dates. A years or
 // multi-day group whose items differ from what creation lists for its bounds rebuilds them; `items`
-// then maps each old item to the new one of the same label.
+// then maps each old item to the new one of the same label, and is otherwise empty: the items stay.
 Expected<void, Error> refresh_date_bounds(PivotCache& cache, FieldGroup& group, const std::vector<Value>& base,
                                           const std::vector<bool>& base_is_date, const RefreshContext& context,
                                           IndexMap& items) {
   RangeGroup& range = group.range;
+  // An in-place group's pivot items are its group items, so its shared-item map does not apply to them.
+  items.clear();
   // Fixed bounds stay unless one is missing or unreadable, which refresh recomputes.
   const std::optional<double> stated_start =
       range.auto_start ? std::nullopt : group_date_serial(range.start_date, context.date1904);

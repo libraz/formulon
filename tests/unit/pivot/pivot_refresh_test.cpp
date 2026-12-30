@@ -1195,6 +1195,53 @@ std::vector<std::string> Labels(const pivot::FieldGroup& group) {
   return out;
 }
 
+// The group sits on the date field itself, so the field's shared dates and its pivot items are numbered apart.
+TEST(PivotRefresh, InPlaceDateGroupKeepsItsItemsWhenTheDatesChange) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  struct Case {
+    pivot::GroupBy by;
+    double interval;
+    std::vector<const char*> labels;
+  };
+  for (const Case& c : {Case{pivot::GroupBy::Months,
+                             1.0,
+                             {"<2024/1/15", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月",
+                              "11月", "12月", ">2024/7/23"}},
+                        Case{pivot::GroupBy::Days,
+                             100.0,
+                             {"<2024/1/15", "2024/1/15 - 2024/4/23", "2024/4/24 - 2024/7/23", ">2024/7/23"}}}) {
+    SCOPED_TRACE(static_cast<int>(c.by));
+    PivotCache old = RangeGroupedDateCache(c.by, c.interval, c.labels);
+    PivotCacheField date{"Date", {}};
+    date.shared_items = {Value::number(45306.0), Value::number(45361.0), Value::number(45495.0)};
+    date.shared_item_is_date = {true, true, true};
+    date.field_group = old.fields()[1].field_group;
+    date.field_group->range.auto_start = false;
+    date.field_group->range.auto_end = false;
+    old.mutable_fields().clear();
+    old.mutable_fields().push_back(std::move(date));
+    PivotTable table;
+    table.mutable_fields() = {Field("Date", PivotAxis::Row)};
+    for (std::uint32_t n = 0; n < c.labels.size(); ++n) {
+      table.mutable_fields()[0].items.push_back(Item(n));
+    }
+    table.mutable_fields()[0].items[2].visible = false;
+
+    // 2024-01-15 is gone, 2024-03-10 comes first.
+    const RefreshPlan plan = Build(
+        old, Source({"Date"}, {{Value::number(45361.0)}, {Value::number(45495.0)}}, {{true}, {true}}), Context({true}));
+    ASSERT_EQ(plan.cache.fields().size(), 1U);
+    EXPECT_EQ(plan.cache.fields()[0].field_group->group_items.size(), c.labels.size());
+    pivot::remap_table(table, plan.cache, plan.remap);
+    const std::vector<PivotItem>& items = table.fields()[0].items;
+    ASSERT_EQ(items.size(), c.labels.size());
+    for (std::uint32_t n = 0; n < items.size(); ++n) {
+      EXPECT_EQ(items[n].cache_index, n);
+      EXPECT_EQ(items[n].visible, n != 2U) << n;
+    }
+  }
+}
+
 // Excel rebuilds a years group's items as creation does; old items keep only a surviving label.
 TEST(PivotRefresh, RemapYearsGroupRebuildsItsItemsWhenTheBoundsMove) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
