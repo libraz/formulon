@@ -333,62 +333,61 @@ void append_bucket_span(const RecordBuckets& buckets, std::size_t row_leaf, std:
   spans.push_back(RecordIndexSpan{records.data(), records.size(), total_count});
 }
 
-}  // namespace
-
-RecordIndexView make_leaf_set_record_view(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
-                                          const std::vector<std::size_t>& col_leaves,
-                                          std::vector<RecordIndexSpan>& spans) {
+/// The view over the buckets at every (row, col) leaf pair, columns outer.
+RecordIndexView leaf_set_view(const RecordBuckets& buckets, const std::size_t* rows, std::size_t row_count,
+                              const std::size_t* cols, std::size_t col_count, std::vector<RecordIndexSpan>& spans) {
   spans.clear();
   std::size_t total_count = 0U;
-  for (const std::size_t col_leaf : col_leaves) {
-    for (const std::size_t row_leaf : row_leaves) {
-      append_bucket_span(buckets, row_leaf, col_leaf, spans, total_count);
+  for (std::size_t c = 0; c < col_count; ++c) {
+    for (std::size_t r = 0; r < row_count; ++r) {
+      append_bucket_span(buckets, rows[r], cols[c], spans, total_count);
     }
   }
   return RecordIndexView::from_spans(spans.data(), spans.size(), total_count);
 }
 
+/// One view per leaf of the column axis (`by_col`) or the row axis, each over every leaf of the other axis.
+LeafRecordViews per_leaf_record_views(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
+                                      const std::vector<std::size_t>& col_leaves, bool by_col) {
+  const std::vector<std::size_t>& leaves = by_col ? col_leaves : row_leaves;
+  LeafRecordViews out;
+  out.spans.resize(leaves.size());
+  out.views.reserve(leaves.size());
+  for (std::size_t i = 0; i < leaves.size(); ++i) {
+    out.views.push_back(
+        by_col ? leaf_set_view(buckets, row_leaves.data(), row_leaves.size(), &col_leaves[i], 1U, out.spans[i])
+               : leaf_set_view(buckets, &row_leaves[i], 1U, col_leaves.data(), col_leaves.size(), out.spans[i]));
+  }
+  return out;
+}
+
+}  // namespace
+
+RecordIndexView make_leaf_set_record_view(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
+                                          const std::vector<std::size_t>& col_leaves,
+                                          std::vector<RecordIndexSpan>& spans) {
+  return leaf_set_view(buckets, row_leaves.data(), row_leaves.size(), col_leaves.data(), col_leaves.size(), spans);
+}
+
 RecordIndexView make_leaf_set_record_view(const RecordBuckets& buckets, std::size_t row_leaf,
                                           const std::vector<std::size_t>& col_leaves,
                                           std::vector<RecordIndexSpan>& spans) {
-  spans.clear();
-  std::size_t total_count = 0U;
-  for (const std::size_t col_leaf : col_leaves) {
-    append_bucket_span(buckets, row_leaf, col_leaf, spans, total_count);
-  }
-  return RecordIndexView::from_spans(spans.data(), spans.size(), total_count);
+  return leaf_set_view(buckets, &row_leaf, 1U, col_leaves.data(), col_leaves.size(), spans);
 }
 
 RecordIndexView make_leaf_set_record_view(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
                                           std::size_t col_leaf, std::vector<RecordIndexSpan>& spans) {
-  spans.clear();
-  std::size_t total_count = 0U;
-  for (const std::size_t row_leaf : row_leaves) {
-    append_bucket_span(buckets, row_leaf, col_leaf, spans, total_count);
-  }
-  return RecordIndexView::from_spans(spans.data(), spans.size(), total_count);
+  return leaf_set_view(buckets, row_leaves.data(), row_leaves.size(), &col_leaf, 1U, spans);
 }
 
 LeafRecordViews per_col_leaf_record_views(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
                                           const std::vector<std::size_t>& col_leaves) {
-  LeafRecordViews out;
-  out.spans.resize(col_leaves.size());
-  out.views.reserve(col_leaves.size());
-  for (std::size_t c = 0; c < col_leaves.size(); ++c) {
-    out.views.push_back(make_leaf_set_record_view(buckets, row_leaves, col_leaves[c], out.spans[c]));
-  }
-  return out;
+  return per_leaf_record_views(buckets, row_leaves, col_leaves, /*by_col=*/true);
 }
 
 LeafRecordViews per_row_leaf_record_views(const RecordBuckets& buckets, const std::vector<std::size_t>& row_leaves,
                                           const std::vector<std::size_t>& col_leaves) {
-  LeafRecordViews out;
-  out.spans.resize(row_leaves.size());
-  out.views.reserve(row_leaves.size());
-  for (std::size_t r = 0; r < row_leaves.size(); ++r) {
-    out.views.push_back(make_leaf_set_record_view(buckets, row_leaves[r], col_leaves, out.spans[r]));
-  }
-  return out;
+  return per_leaf_record_views(buckets, row_leaves, col_leaves, /*by_col=*/false);
 }
 
 Value aggregate_records_or_blank(Aggregation aggregation, const PivotCache& cache, const RecordIndexView& records,

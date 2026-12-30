@@ -299,26 +299,30 @@ bool apply_value_filters(const PivotTable& table, const PivotCache& cache, const
   return true;
 }
 
+namespace {
+
+// Each data field's aggregate over `records` into its slot of `out`, by `subtotal` or else the field's own function.
+void fill_record_slots(const PivotTable& table, const PivotCache& cache, const RecordIndexView& records,
+                       const std::optional<Aggregation>& subtotal, std::vector<Value>& out, PivotResult& result) {
+  for (std::size_t df_idx = 0; df_idx < table.data_fields().size() && df_idx < out.size(); ++df_idx) {
+    const PivotDataField& df = table.data_fields()[df_idx];
+    out[df_idx] = aggregate_records_or_blank(aggregation_for(subtotal, df), cache, records, df.field_index, result);
+  }
+}
+
+}  // namespace
+
 void fill_leaf_totals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
                       const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& col_leaves,
                       PivotResult& result) {
-  const std::size_t data_field_count = table.data_fields().size();
   std::vector<RecordIndexSpan> spans;
   for (std::size_t r = 0; r < result.row_leaf_totals.size() && r < row_leaves.size(); ++r) {
-    const RecordIndexView records = make_leaf_set_record_view(buckets, row_leaves[r], col_leaves, spans);
-    for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < result.row_leaf_totals[r].size(); ++df_idx) {
-      const PivotDataField& df = table.data_fields()[df_idx];
-      result.row_leaf_totals[r][df_idx] =
-          aggregate_records_or_blank(df.aggregation, cache, records, df.field_index, result);
-    }
+    fill_record_slots(table, cache, make_leaf_set_record_view(buckets, row_leaves[r], col_leaves, spans), std::nullopt,
+                      result.row_leaf_totals[r], result);
   }
   for (std::size_t c = 0; c < result.col_leaf_totals.size() && c < col_leaves.size(); ++c) {
-    const RecordIndexView records = make_leaf_set_record_view(buckets, row_leaves, col_leaves[c], spans);
-    for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < result.col_leaf_totals[c].size(); ++df_idx) {
-      const PivotDataField& df = table.data_fields()[df_idx];
-      result.col_leaf_totals[c][df_idx] =
-          aggregate_records_or_blank(df.aggregation, cache, records, df.field_index, result);
-    }
+    fill_record_slots(table, cache, make_leaf_set_record_view(buckets, row_leaves, col_leaves[c], spans), std::nullopt,
+                      result.col_leaf_totals[c], result);
   }
 }
 
@@ -336,11 +340,7 @@ void fill_row_subtotal(const PivotTable& table, const PivotCache& cache, const R
                                                        col_leaves, df.field_index, result, missing);
   }
   for (std::size_t c = 0; c < subtotal.col_values.size() && c < col_records.views.size(); ++c) {
-    for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < subtotal.col_values[c].size(); ++df_idx) {
-      const PivotDataField& df = table.data_fields()[df_idx];
-      subtotal.col_values[c][df_idx] = aggregate_records_or_blank(aggregation_for(subtotal.aggregation, df), cache,
-                                                                  col_records.views[c], df.field_index, result);
-    }
+    fill_record_slots(table, cache, col_records.views[c], subtotal.aggregation, subtotal.col_values[c], result);
   }
 }
 
@@ -350,11 +350,7 @@ void fill_col_subtotal(const PivotTable& table, const PivotCache& cache, const R
                        PivotResult& result) {
   const std::size_t data_field_count = table.data_fields().size();
   for (std::size_t r = 0; r < subtotal.values.size() && r < row_records.views.size(); ++r) {
-    for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < subtotal.values[r].size(); ++df_idx) {
-      const PivotDataField& df = table.data_fields()[df_idx];
-      subtotal.values[r][df_idx] = aggregate_records_or_blank(aggregation_for(subtotal.aggregation, df), cache,
-                                                              row_records.views[r], df.field_index, result);
-    }
+    fill_record_slots(table, cache, row_records.views[r], subtotal.aggregation, subtotal.values[r], result);
   }
   // Re-aggregated, never summed from `subtotal.values`, which would be wrong for a non-additive function.
   for (std::size_t df_idx = 0; df_idx < data_field_count && df_idx < subtotal.total.size(); ++df_idx) {
