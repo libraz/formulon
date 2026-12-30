@@ -96,8 +96,8 @@ Value eval_dvarp_lazy(const parser::AstNode& call, Arena& arena, const FunctionR
                       const EvalContext& ctx);
 
 /// `DGET(database, field, criteria)` — the single field-column value
-/// from the uniquely matching record. Zero matches returns `#VALUE!`;
-/// more than one match returns `#NUM!`.
+/// from the uniquely matching record. A record whose field is blank is no
+/// match. Zero matches returns `#VALUE!`; more than one returns `#NUM!`.
 Value eval_dget_lazy(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                      const EvalContext& ctx);
 

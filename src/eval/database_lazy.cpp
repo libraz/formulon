@@ -748,15 +748,18 @@ Value reduce_variance(const std::vector<Value>& vals) {
 }
 
 Value reduce_get(const std::vector<Value>& vals) {
-  if (vals.empty()) {
-    return Value::error(ErrorCode::Value);
+  // A matching record whose field is blank counts as no match.
+  const Value* found = nullptr;
+  for (const Value& v : vals) {
+    if (v.is_blank()) {
+      continue;
+    }
+    if (found != nullptr) {
+      return Value::error(ErrorCode::Num);
+    }
+    found = &v;
   }
-  // Among several matching records those whose field is blank are left out.
-  const auto blanks = std::count_if(vals.begin(), vals.end(), [](const Value& v) { return v.is_blank(); });
-  if (vals.size() > 1U && vals.size() - static_cast<std::size_t>(blanks) != 1U) {
-    return Value::error(ErrorCode::Num);
-  }
-  return *std::find_if(vals.begin(), std::prev(vals.end()), [](const Value& v) { return !v.is_blank(); });
+  return found != nullptr ? *found : Value::error(ErrorCode::Value);
 }
 
 }  // namespace

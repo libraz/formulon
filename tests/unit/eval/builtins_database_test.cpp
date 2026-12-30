@@ -677,6 +677,15 @@ TEST(BuiltinsDatabase, DGetLeavesOutMatchingRecordsWithABlankField) {
   const Value v = EvalIn("=DGET(A1:B5,2,D1:D2)", wb, sheet);
   ASSERT_TRUE(v.is_error()) << v.debug_to_string();
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
+  // Without a filled field among the matches there is no match.
+  sheet.set_cell_value(1, 1, Value::blank());
+  sheet.set_cell_value(3, 1, Value::blank());
+  for (const char* criterion : {"a", "<>x"}) {
+    sheet.set_cell_value(1, 3, Value::text(criterion));
+    const Value none = EvalIn("=DGET(A1:B5,2,D1:D2)", wb, sheet);
+    ASSERT_TRUE(none.is_error()) << criterion << " " << none.debug_to_string();
+    EXPECT_EQ(none.as_error(), ErrorCode::Value) << criterion;
+  }
 }
 
 TEST(BuiltinsDatabase, DGetReturnsTextValue) {
