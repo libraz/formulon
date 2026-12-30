@@ -218,6 +218,26 @@ TEST(BuiltinsDatabase, HeaderOnlyDatabaseReturnsValueError) {
   }
 }
 
+TEST(BuiltinsDatabase, AWholeColumnWithHeadersAloneHasNoRecords) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(0, 0, Value::text("k"));
+  sheet.set_cell_value(0, 1, Value::text("v"));
+  sheet.set_cell_value(0, 3, Value::text("k"));
+  sheet.set_cell_value(1, 3, Value::text("<>x"));
+  for (const char* src : {"=DSUM(A:B,2,D1:D2)", "=DSUM(A1:B1048576,2,D1:D2)"}) {
+    const Value v = EvalIn(src, wb, sheet);
+    ASSERT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 0.0) << src;
+  }
+  // A criterion formula has no record to move to.
+  sheet.set_cell_value(0, 3, Value::blank());
+  sheet.set_cell_formula(1, 3, "=B2>1");
+  const Value v = EvalIn("=DSUM(A:B,2,D1:D2)", wb, sheet);
+  ASSERT_TRUE(v.is_number()) << v.debug_to_string();
+  EXPECT_EQ(v.as_number(), 0.0);
+}
+
 TEST(BuiltinsDatabase, DSumFieldOutOfRangeReturnsValueError) {
   Workbook wb = MakeFruitWorkbook();
   SetSingleFruitCriterion(wb, "Apple");

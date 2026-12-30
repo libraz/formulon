@@ -426,7 +426,7 @@ std::vector<CompiledCriterionRow> compile_criteria(const DTables& t, Arena& aren
           row.impossible = true;
           break;
         }
-        note_moving_reads(*computed.formula, anchor.sheet, t.db_rows - 2U, ctx);
+        note_moving_reads(*computed.formula, anchor.sheet, t.db_rows - std::min(t.db_rows, 2U), ctx);
         collect_labels(*computed.formula, headers, jp_fold, fold_halfwidth_kana, db_cols, &computed);
         row.computed.push_back(std::move(computed));
         continue;
@@ -474,7 +474,7 @@ bool record_matches(std::uint32_t r, const std::vector<Value>& db_cells, std::ui
   return false;
 }
 
-// Resolves `database` (at least one data row beneath the header row) into
+// Resolves `database` (a header row with room for a record beneath it) into
 // `*out`. Returns `false` with the error in `*out_err`.
 bool resolve_database(const parser::AstNode& call, Arena& arena, const FunctionRegistry& registry,
                       const EvalContext& ctx, DTables* out, Value* out_err) {
@@ -488,7 +488,8 @@ bool resolve_database(const parser::AstNode& call, Arena& arena, const FunctionR
                          out_err)) {
     return false;
   }
-  if (out->db_rows < 2U) {
+  // A whole column holding its headers alone is a database without records.
+  if (std::max(out->db_rows, declared_rows) < 2U) {
     *out_err = Value::error(ErrorCode::Value);
     return false;
   }
