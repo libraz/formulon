@@ -145,8 +145,14 @@ partial_recalc_next_wave:
     return SpillProducerIndex::admissible(workbook, registry, producer, static_potential, potential_arena);
   };
 
+  // Classifying parses the formula, so each producer is classified once.
+  std::unordered_set<CellNodeId, CellNodeIdHash> refused_producers;
   const auto enqueue_potential_producer = [&](CellNodeId producer, SpillPotential static_potential) {
+    if (closure.seen.count(producer) != 0U || refused_producers.count(producer) != 0U) {
+      return;
+    }
     if (!is_admissible_potential_producer(producer, static_potential)) {
+      refused_producers.insert(producer);
       return;
     }
     if (closure.push(producer)) {
