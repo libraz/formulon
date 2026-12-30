@@ -565,9 +565,13 @@ Expected<const parser::AstNode*, Value> select_index_area(const parser::AstNode&
   if (area_idx > areas.size()) {
     return Value::error(ErrorCode::Ref);
   }
-  // A lone first argument keeps its own node so a LET binding reaches the
-  // lookup seams through their usual name look-through.
-  return areas.size() == 1U ? &call.as_call_arg(0) : areas[area_idx - 1U];
+  if (areas.size() != 1U) {
+    return areas[area_idx - 1U];
+  }
+  // A workbook name keeps the reference it was read as; any other lone first argument keeps its own node, so a LET
+  // binding reaches the lookup seams through their usual name look-through.
+  const parser::AstNode* read = source_ref.is_ref() ? parser::make_literal(arena, source_ref) : nullptr;
+  return read != nullptr ? read : &call.as_call_arg(0);
 }
 
 // INDEX(array, row_num, [column_num])

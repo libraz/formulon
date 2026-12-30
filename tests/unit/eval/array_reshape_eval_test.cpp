@@ -1382,6 +1382,41 @@ TEST(LookupTableEvaluation, ACriteriaArgumentIsEvaluatedOnce) {
   EXPECT_EQ(counted.calls, 1);
 }
 
+// INDEX reads the name it picks from once.
+TEST(IndexEvaluation, ANameIsEvaluatedOnce) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    sheet.set_cell_value(r, 0, Value::number(r + 1.0));
+    sheet.set_cell_value(r, 1, Value::number(r + 11.0));
+  }
+  CountedResult counted;
+  HostFunctionSpec spec;
+  spec.name = "COUNTED";
+  spec.callback = &Counted;
+  spec.user_data = &counted;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Picked", "=IF(COUNTED(),Sheet1!$A$1:$A$3)")));
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state).with_formula_cell(4U, 4U);
+  struct Case {
+    const char* src;
+    double expected;
+  };
+  for (const Case& c : {
+           Case{"=INDEX(Picked,2)", 2.0},
+           Case{"=SUM(INDEX(Picked,0))", 6.0},
+       }) {
+    counted = CountedResult{};
+    Arena parse_arena;
+    Arena eval_arena;
+    const Value v = EvalUnder(c.src, &parse_arena, &eval_arena, ctx);
+    ASSERT_TRUE(v.is_number()) << c.src << ": " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), c.expected) << c.src;
+    EXPECT_EQ(counted.calls, 1) << c.src;
+  }
+}
+
 // A range argument refused for holding an array leaves the criteria read before it as they are.
 TEST(ConditionalAggregateEvaluation, ACriterionIsEvaluatedOnceWhenALaterRangeIsRefused) {
   Workbook wb = Workbook::create();
