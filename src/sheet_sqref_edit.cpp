@@ -25,13 +25,12 @@ using detail::ShiftAxisRange;
 using detail::ShiftKeepingWholeAxis;
 using detail::ShiftRangeList;
 
-// Beyond the per-range rules, a delete joins the two ranges it brings edge to
-// edge across the removed band when they share the other axis's span, as
-// Excel does: deleting column B turns `A1:A6 C1:C6` into `A1:B6`.
-void shift_sqref_ranges(std::vector<MergeRange>& ranges, std::uint32_t index, std::uint32_t count, bool is_delete,
-                        bool row_axis) {
-  ShiftRangeList(ranges, index, count, is_delete, row_axis);
-  if (!is_delete || index == 0U) {
+namespace {
+
+// Joins the two ranges a delete at `index` brings edge to edge across the removed band when they share the other
+// axis's span, as Excel does: deleting column B turns `A1:A6 C1:C6` into `A1:B6`.
+void JoinDeleteSeams(std::vector<MergeRange>& ranges, std::uint32_t index, bool row_axis) {
+  if (index == 0U) {
     return;
   }
   const auto seam = [index, row_axis](const MergeRange& before, const MergeRange& after) {
@@ -53,7 +52,23 @@ void shift_sqref_ranges(std::vector<MergeRange>& ranges, std::uint32_t index, st
   }
 }
 
+}  // namespace
+
+void shift_sqref_ranges(std::vector<MergeRange>& ranges, std::uint32_t index, std::uint32_t count, bool is_delete,
+                        bool row_axis) {
+  ShiftRangeList(ranges, index, count, is_delete, row_axis);
+  if (is_delete) {
+    JoinDeleteSeams(ranges, index, row_axis);
+  }
+}
+
 namespace {
+
+// Whether a conditional format range keeps covering the sheet's last row through `edit`: a row delete closes the
+// rows up under a rule over that row and leaves the rule there.
+bool KeepsLastRow(const MergeRange& range, const StructuralEdit& edit) noexcept {
+  return edit.is_delete && edit.row_axis && range.last_row == Sheet::kMaxRows - 1U;
+}
 
 // The smallest rectangle covering both `a` and `b`.
 MergeRange BoundingBox(const MergeRange& a, const MergeRange& b) {
@@ -466,6 +481,22 @@ void EditSqrefRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit
         out.insert(out.begin() + static_cast<std::ptrdiff_t>(ends[i]), rest.begin(), rest.end());
       }
       ranges = std::move(out);
+    } else if (mode == SqrefMode::kCf && edit.is_delete && edit.row_axis) {
+      std::vector<MergeRange> out;
+      for (MergeRange range : ranges) {
+        const bool keeps_last_row = KeepsLastRow(range, edit);
+        bool drop = false;
+        ShiftAxisRange(range, edit.index, edit.count, /*is_delete=*/true, /*row_axis=*/true, &drop);
+        if (drop) {
+          continue;
+        }
+        if (keeps_last_row) {
+          range.last_row = Sheet::kMaxRows - 1U;
+        }
+        out.push_back(range);
+      }
+      ranges = std::move(out);
+      JoinDeleteSeams(ranges, edit.index, /*row_axis=*/true);
     } else {
       shift_sqref_ranges(ranges, edit.index, edit.count, edit.is_delete, edit.row_axis);
     }
@@ -518,6 +549,9 @@ void EditSqrefRanges(std::vector<MergeRange>& ranges, const StructuralEdit& edit
     const bool cuts = edit.is_delete && axial_first < edit.index + edit.count;
     bool drop = false;
     ShiftAxisRange(moving, edit.index, edit.count, edit.is_delete, edit.row_axis, &drop);
+    if (mode == SqrefMode::kCf && !drop && KeepsLastRow(source, edit)) {
+      moving.last_row = Sheet::kMaxRows - 1U;
+    }
     // An insert inside the element leaves the inserted cells covered: inside
     // the range, or on its edge when the line before is covered too.
     if (!edit.is_delete) {
