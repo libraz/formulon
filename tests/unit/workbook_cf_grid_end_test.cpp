@@ -217,8 +217,38 @@ TEST(WorkbookCfGridEnd, ValidationDeletesThroughTheLastRow) {
   }
 }
 
-// Unmeasured in Excel: a list read from another sheet, whose rule keeps its form whole, takes the last line as the
-// measured literal list does.
+// A range that a delete through the last row leaves as it is keeps its place in a list of several.
+TEST(WorkbookCfGridEnd, ADeleteThroughTheLastRowKeepsTheOrderOfSeveralRanges) {
+  const std::vector<MergeRange> list = {Rect("A2:A1048576"), Rect("C5:C6")};
+  for (const cf::RuleType type : {cf::RuleType::Expression, cf::RuleType::Top10}) {
+    SCOPED_TRACE(static_cast<int>(type));
+    Workbook wb = Workbook::create();
+    AddCf(wb, "A2:A1048576");
+    cf::ConditionalFormat& format = wb.sheet(0).mutable_conditional_formats().front();
+    format.sqref.push_back(cf::CFCellRange{CellAddress{4U, 2U}, CellAddress{5U, 2U}});
+    format.rules.front().type = type;
+    format.rules.front().formula1 = "A2>0";
+    if (type == cf::RuleType::Top10) {
+      format.rules.front().formula1.reset();
+      format.rules.front().rank = 10;
+    }
+    ASSERT_TRUE(wb.delete_cells(0U, Rect("A1048571:A1048576"), CellShift::kUp).has_value());
+    ASSERT_EQ(wb.sheet(0).conditional_formats().size(), 1U);
+    EXPECT_TRUE(cf::merge_ranges_of(wb.sheet(0).conditional_formats().front().sqref) == list) << CfSqref(wb);
+    ASSERT_EQ(wb.sheet(0).conditional_formats().front().rules.size(), 1U);
+    if (type == cf::RuleType::Expression) {
+      EXPECT_EQ(wb.sheet(0).conditional_formats().front().rules.front().formula1, "A2>0");
+    }
+  }
+  Workbook wb = Workbook::create();
+  AddDv(wb, "A2:A1048576");
+  wb.sheet(0).mutable_validations().front().ranges = list;
+  ASSERT_TRUE(wb.delete_cells(0U, Rect("A1048571:A1048576"), CellShift::kUp).has_value());
+  ASSERT_EQ(wb.sheet(0).validations().size(), 1U);
+  EXPECT_TRUE(wb.sheet(0).validations().front().ranges == list) << DvSqref(wb);
+}
+
+// A validation whose list is read from another sheet keeps the last line as one with a literal list does.
 TEST(WorkbookCfGridEnd, AValidationOverAnotherSheetKeepsTheLastLine) {
   for (const bool rows : {true, false}) {
     SCOPED_TRACE(rows ? "rows" : "columns");
