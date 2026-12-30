@@ -45,9 +45,8 @@ std::optional<cf::Color> DecodeColor14(std::uint16_t type, ByteSpan p) {
   return DecodeColor(ByteSpan{p.data + 4, 8U});
 }
 
-/// BrtBeginDataBar14 and the BrtColor14 run for `bar` after the fill. `show_value` is the record's showValue byte.
-void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& colors, const cf::DataBarSpec& bar,
-                   std::uint8_t show_value) {
+/// BrtBeginDataBar14 and the BrtColor14 run for `bar` after the fill.
+void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& colors, const cf::DataBarSpec& bar) {
   const bool border = bar.border.has_value();
   const bool negative_fill = bar.negative_fill != bar.fill;
   const bool negative_border = border && bar.negative_border.has_value();
@@ -57,7 +56,7 @@ void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& c
   std::vector<std::uint8_t> p(4U, 0U);
   p.push_back(bar.min_length_pct);
   p.push_back(bar.max_length_pct);
-  p.push_back(show_value);
+  p.push_back(bar.show_value ? 1U : 0U);
   p.push_back(static_cast<std::uint8_t>(bar.direction));
   p.push_back(static_cast<std::uint8_t>(bar.axis_position));
   emit_u16(p, flags);
@@ -95,7 +94,7 @@ Expected<void, Error> EmitDataBarRule14(std::vector<std::uint8_t>& dst, const cf
   ASSIGN_OR_RETURN(const auto guid, detail::VisualRule14Guid(rule, id));
   detail::EmitRule14Head(dst, detail::kRule14TypeDataBar, detail::kRule14TemplateDataBar, rule.priority, guid);
   std::vector<std::uint8_t> colors;
-  EmitDataBar14(dst, colors, bar, static_cast<std::uint8_t>(bar.show_value ? 1U : 0U));
+  EmitDataBar14(dst, colors, bar);
   for (const cf::CfValueObject* v : {&bar.min, &bar.max}) {
     if (auto s = detail::EmitCfvo14(dst, *v, /*icon=*/false, base, ctx); !s) {
       return s;

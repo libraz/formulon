@@ -87,9 +87,8 @@ Expected<void, Error> EmitIconRule14(std::vector<std::uint8_t>& dst, const cf::C
 /// The colour of a record read as a BrtColor14, or nothing for any other type or shape.
 std::optional<cf::Color> DecodeColor14(std::uint16_t type, ByteSpan payload);
 
-/// BrtBeginDataBar14 and the BrtColor14 run for `bar` after the fill. `show_value` is the record's showValue byte.
-void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& colors, const cf::DataBarSpec& bar,
-                   std::uint8_t show_value);
+/// BrtBeginDataBar14 and the BrtColor14 run for `bar` after the fill.
+void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& colors, const cf::DataBarSpec& bar);
 
 /// `rule` as a standalone data bar: BrtBeginCFRule14, BrtBeginDataBar14, two BrtCFVO14, the BrtColor14 run (fill
 /// first) and BrtEndDataBar14.

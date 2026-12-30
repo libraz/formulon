@@ -903,7 +903,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   std::unordered_set<std::string> x14_linked;
   for (std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
-    reconcile_x14_data_bars(*slot, cf_formats, x14_linked, sheet.name(), &frt_ctx.sheet_names);
+    RETURN_IF_ERROR(reconcile_x14_data_bars(*slot, cf_formats, x14_linked, sheet.name(), frt_ctx, tail.extern_sheets));
   }
   RETURN_IF_ERROR(add_x14_data_bars(tail.after_hyperlinks, cf_formats, x14_linked, sheet.name(), frt_ctx));
   // Standalone x14 CF rules (visual rules with a custom icon set or a threshold naming another sheet, formula rules

@@ -106,14 +106,16 @@ void apply_x14_data_bar_overlays(ByteSpan records, std::vector<cf::ConditionalFo
 
 /// Brings the x14 data-bar rules in a sheet's retained tail `records` in
 /// line with the model: a rule linked to a model data bar has its
-/// model-owned settings rewritten (thresholds are kept), a
+/// settings and changed thresholds rewritten, a
 /// data-bar rule whose model rule is gone, or is now `is_x14_only_rule` and
 /// so written as a standalone rule, is dropped, along with any block or
 /// container that leaves empty. Every data-bar id still present is added to
 /// `linked`. Records this does not recognise pass through.
-void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vector<cf::ConditionalFormat>& formats,
-                             std::unordered_set<std::string>& linked, std::string_view own_sheet,
-                             const std::vector<std::string>* sheet_list);
+Expected<void, Error> reconcile_x14_data_bars(std::vector<std::uint8_t>& records,
+                                              const std::vector<cf::ConditionalFormat>& formats,
+                                              std::unordered_set<std::string>& linked, std::string_view own_sheet,
+                                              const FeatureFormulaWriteContext& ctx,
+                                              const std::vector<XlsbExternSheetEntry>& extern_sheets);
 
 /// Adds an x14 data-bar rule to `records` (the tail slot after the
 /// hyperlinks) for every model data bar that needs one and is not in

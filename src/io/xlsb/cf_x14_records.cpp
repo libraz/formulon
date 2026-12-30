@@ -187,14 +187,30 @@ bool IsMeasuredDataBarRule14(const FramedRecord& rec) {
   return rec.type == kBeginCfRule14 && IsLinkedDataBarHead(rec.payload);
 }
 
+/// True when the retained BrtCFVO14 `payload` states `v`; one whose value cannot be read is compared by type.
+bool StatesThreshold14(ByteSpan payload, const cf::CfValueObject& v, const MergeRange& base,
+                       const FeatureFormulaReadContext& ctx) {
+  if (detail::Cfvo14Type(payload) != std::optional<cf::CfvoType>(v.type)) {
+    return false;
+  }
+  const std::optional<cf::CfValueObject> held = detail::DecodeCfvo14(payload, /*icon=*/false, base, ctx);
+  return !held || held->value == v.value;
+}
+
 /// A retained x14 data-bar rule (`recs[first..last]`, BrtBeginCFRule14 to
-/// BrtEndCFRule14) rewritten from `bar`, or the source bytes when its
-/// BrtBeginDataBar14 is not the supported shape.
-std::vector<std::uint8_t> RewriteRule14(const std::vector<std::uint8_t>& buf, const std::vector<FramedRecord>& recs,
-                                        std::size_t first, std::size_t last, const cf::DataBarSpec& bar) {
+/// BrtEndCFRule14) rewritten from `bar`, whose block starts at `base`, or the
+/// source bytes when its BrtBeginDataBar14 is not the supported shape. A
+/// threshold that already states `bar`'s keeps its record.
+Expected<std::vector<std::uint8_t>, Error> RewriteRule14(const std::vector<std::uint8_t>& buf,
+                                                         const std::vector<FramedRecord>& recs, std::size_t first,
+                                                         std::size_t last, const cf::DataBarSpec& bar,
+                                                         const MergeRange& base, const FeatureFormulaReadContext& read,
+                                                         const FeatureFormulaWriteContext& write) {
   std::vector<std::uint8_t> out;
   std::vector<std::uint8_t> colors;
   bool colors_pending = false;
+  const std::array<const cf::CfValueObject*, 2> bounds = {&bar.min, &bar.max};
+  std::size_t bound = 0;
   for (std::size_t i = first; i <= last; ++i) {
     const FramedRecord& rec = recs[i];
     if (rec.type == kBeginDataBar14) {
@@ -205,11 +221,15 @@ std::vector<std::uint8_t> RewriteRule14(const std::vector<std::uint8_t>& buf, co
         }
         return raw;
       }
-      EmitDataBar14(out, colors, bar, rec.payload.data[6]);
+      EmitDataBar14(out, colors, bar);
       colors_pending = true;
     } else if (rec.type == kColor14) {
       continue;
+    } else if (rec.type == kCfvo14 && bound < bounds.size() &&
+               !StatesThreshold14(rec.payload, *bounds[bound], base, read)) {
+      RETURN_IF_ERROR(detail::EmitCfvo14(out, *bounds[bound++], /*icon=*/false, base, write));
     } else {
+      bound += rec.type == kCfvo14 ? 1U : 0U;
       if (colors_pending && rec.type != kCfvo14) {
         out.insert(out.end(), colors.begin(), colors.end());
         colors_pending = false;
@@ -397,9 +417,11 @@ void EmitBlockHead(std::vector<std::uint8_t>& dst, const std::vector<MergeRange>
 
 }  // namespace
 
-void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vector<cf::ConditionalFormat>& formats,
-                             std::unordered_set<std::string>& linked, std::string_view own_sheet,
-                             const std::vector<std::string>* sheet_list) {
+Expected<void, Error> reconcile_x14_data_bars(std::vector<std::uint8_t>& records,
+                                              const std::vector<cf::ConditionalFormat>& formats,
+                                              std::unordered_set<std::string>& linked, std::string_view own_sheet,
+                                              const FeatureFormulaWriteContext& ctx,
+                                              const std::vector<XlsbExternSheetEntry>& extern_sheets) {
   std::unordered_map<std::string, std::pair<const cf::ConditionalFormat*, const cf::DataBarSpec*>> model;
   // The payloads of bars whose ranges changed: one block over the new ranges per legacy block, as Excel writes them.
   struct MovedBlock {
@@ -411,15 +433,17 @@ void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vect
   std::vector<MovedBlock> moved;
   for (const cf::ConditionalFormat& format : formats) {
     for (const cf::CFRule& rule : format.rules) {
-      if (!rule.id.empty() && rule.data_bar && !is_x14_only_rule(rule, own_sheet, sheet_list)) {
+      if (!rule.id.empty() && rule.data_bar && !is_x14_only_rule(rule, own_sheet, &ctx.sheet_names)) {
         model.emplace(rule.id, std::make_pair(&format, &*rule.data_bar));
       }
     }
   }
+  const FeatureFormulaLoadView load_view(ctx, extern_sheets, own_sheet);
+  Expected<void, Error> status = Expected<void, Error>::Ok();
   auto visit = [&](const std::vector<FramedRecord>& recs, std::size_t first, std::size_t last,
                    const std::vector<MergeRange>& ranges, std::size_t block) {
     RuleOutcome outcome;
-    if (!IsMeasuredDataBarRule14(recs[first])) {
+    if (!status || !IsMeasuredDataBarRule14(recs[first])) {
       return outcome;
     }
     const std::string id = FormatGuid(recs[first].payload.data + kRule14GuidOffset);
@@ -429,7 +453,13 @@ void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vect
       return outcome;
     }
     const cf::ConditionalFormat* const format = it->second.first;
-    outcome.bytes = RewriteRule14(records, recs, first, last, *it->second.second);
+    auto rewritten = RewriteRule14(records, recs, first, last, *it->second.second,
+                                   sqref_base(cf::merge_ranges_of(format->sqref)), load_view.context(), ctx);
+    if (!rewritten) {
+      status = rewritten.error();
+      return outcome;
+    }
+    outcome.bytes = std::move(rewritten).value();
     linked.insert(id);
     if (ranges.empty() || SameSqref(format->sqref, ranges)) {
       outcome.kind = RuleOutcome::Kind::kReplace;
@@ -448,6 +478,7 @@ void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vect
     return outcome;
   };
   RewriteX14Rules(records, &CallX14RuleVisit<decltype(visit)>, &visit);
+  RETURN_IF_ERROR(status);
   std::vector<std::uint8_t> groups;
   for (const MovedBlock& block : moved) {
     EmitBlockHead(groups, cf::merge_ranges_of(block.format->sqref), block.rules, block.pivot);
@@ -457,6 +488,7 @@ void reconcile_x14_data_bars(std::vector<std::uint8_t>& records, const std::vect
   if (!groups.empty()) {
     InsertX14Blocks(records, groups);
   }
+  return Expected<void, Error>::Ok();
 }
 
 Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
@@ -494,7 +526,7 @@ Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
       rule14[66] = 1U;
       emit_record(groups, kBeginCfRule14, rule14);
       std::vector<std::uint8_t> colors;
-      EmitDataBar14(groups, colors, bar, static_cast<std::uint8_t>(bar.show_value ? 1U : 0U));
+      EmitDataBar14(groups, colors, bar);
       for (const cf::CfValueObject* v : {&bar.min, &bar.max}) {
         RETURN_IF_ERROR(detail::EmitCfvo14(groups, *v, /*icon=*/false, base, ctx));
       }

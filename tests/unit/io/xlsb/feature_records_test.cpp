@@ -1787,6 +1787,29 @@ TEST(XlsbFeatureRecords, TheX14HalfOfAPivotDataBarIsPivotScoped) {
   }
 }
 
+// Both halves of a loaded data bar state an edited threshold or show-value, so the bar reads back as edited.
+TEST(XlsbFeatureRecords, EditedDataBarThresholdsAndShowValueReachTheX14Half) {
+  Workbook wb = ReadXlsbBytes(ReadFileBytes(FixturePath("x14bars", "xlsb")));
+  std::vector<cf::ConditionalFormat>& formats = wb.sheet(0).mutable_conditional_formats();
+  ASSERT_EQ(formats.size(), 5U);
+  formats[0].rules[0].data_bar->min = {cf::CfvoType::Number, "3", true};
+  formats[1].rules[0].data_bar->min = {cf::CfvoType::Min, "", true};
+  formats[2].rules[0].data_bar->max = {cf::CfvoType::Formula, "$K$1", true};
+  formats[3].rules[0].data_bar->show_value = !formats[3].rules[0].data_bar->show_value;
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const Workbook back = ReadXlsbBytes(written.value());
+  EXPECT_EQ(DescribeFeatures(back), DescribeFeatures(wb));
+  const std::vector<cf::ConditionalFormat>& read = back.sheet(0).conditional_formats();
+  ASSERT_EQ(read.size(), 5U);
+  EXPECT_EQ(read[1].rules[0].data_bar->min.type, cf::CfvoType::Min);
+  EXPECT_EQ(read[3].rules[0].data_bar->border, formats[3].rules[0].data_bar->border);
+  // The first bar's x14 threshold is the number 3, not the automatic bound it was loaded with.
+  const std::vector<std::string> thresholds = RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", 1050);
+  ASSERT_FALSE(thresholds.empty());
+  EXPECT_EQ(thresholds[0].substr(0, 48), "00 00 00 00 01 00 00 00 00 00 00 00 00 00 08 40 ");
+}
+
 // The x14 halves of the data bars of one block stay in one block when the block moves.
 TEST(XlsbFeatureRecords, MovedDataBarsOfOneBlockShareAnX14Block) {
   constexpr const char* kPart = "xl/worksheets/sheet1.bin";
