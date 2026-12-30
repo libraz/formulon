@@ -461,13 +461,8 @@ void classify(Section& section, std::string_view fmt) noexcept {
       if (is_digit_placeholder(tk.kind)) {
         seen_digit = true;
       } else if (tk.kind == Tok::Comma && seen_digit) {
-        // Peek forward to confirm another digit follows.
-        for (std::size_t j = i + 1; j <= static_cast<std::size_t>(last_integer_digit_index); ++j) {
-          if (is_digit_placeholder(section.tokens[j].kind)) {
-            has_digit_after_comma = true;
-            break;
-          }
-        }
+        // The last token of the walk is a digit, so one follows.
+        has_digit_after_comma = true;
       }
     }
   }
