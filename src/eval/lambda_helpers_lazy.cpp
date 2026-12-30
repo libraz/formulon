@@ -55,14 +55,16 @@ Value unwrap_1x1_array(const Value& v) {
 // Stores a lambda result into one output slot: an error lands verbatim, a 1x1
 // Array is anchor-unwrapped, and a lambda value is a #CALC! (subType 24) element.
 // False when the result is a multi-cell Array, which has no single-cell slot;
-// the caller surfaces #CALC! for the whole call.
-bool store_scalar_result(const Value& res, Value* slot) {
+// the caller surfaces #CALC! for the whole call, subType 2 when the array was
+// read from a reference (`res_is_ref`), else 1.
+bool store_scalar_result(const Value& res, bool res_is_ref, Value* slot) {
   if (res.is_error()) {
     *slot = res;
     return true;
   }
   const Value scalar_res = unwrap_1x1_array(res);
   if (scalar_res.is_array()) {
+    note_calc_sub_type(res_is_ref ? 2U : 1U);
     return false;
   }
   if (scalar_res.is_lambda()) {
@@ -315,10 +317,8 @@ Value byrow_or_bycol(const parser::AstNode& call, bool by_row, Arena& arena, con
     // Each row / column is reduced independently, so an error lands in that
     // slice's output cell only. Short-circuiting the whole call would hide
     // the other slices' results, which Excel still spills. A 1x1 Array is
-    // anchor-unwrapped; a multi-cell Array has no slot (#CALC!):
-    // subType 2 for a multi-cell reference, 1 for a multi-cell array.
-    if (!store_scalar_result(res, &out_cells[i])) {
-      note_calc_sub_type(res_is_ref ? 2U : 1U);
+    // anchor-unwrapped; a multi-cell Array has no slot (#CALC!).
+    if (!store_scalar_result(res, res_is_ref, &out_cells[i])) {
       return Value::error(ErrorCode::Calc);
     }
   }
@@ -458,8 +458,7 @@ Value eval_map_lazy(const parser::AstNode& call, Arena& arena, const FunctionReg
     bool res_is_ref = false;
     const Value res = invoke_lambda_values_with_ast(lv, array_count, args, arg_asts, arena, registry, ctx, &res_is_ref,
                                                     LambdaParams::kHelperElements);
-    if (!store_scalar_result(res, &out_cells[idx])) {
-      note_calc_sub_type(res_is_ref ? 2U : 1U);
+    if (!store_scalar_result(res, res_is_ref, &out_cells[idx])) {
       return Value::error(ErrorCode::Calc);
     }
   }
@@ -536,8 +535,7 @@ Value eval_scan_lazy(const parser::AstNode& call, Arena& arena, const FunctionRe
     bool res_is_ref = false;
     const Value res = fold_step(fi, i, acc, arena, registry, ctx, &res_is_ref);
     // A single output slot per cell: a multi-cell lambda return would need nested spilling.
-    if (!store_scalar_result(res, &out_cells[i])) {
-      note_calc_sub_type(res_is_ref ? 2U : 1U);
+    if (!store_scalar_result(res, res_is_ref, &out_cells[i])) {
       return Value::error(ErrorCode::Calc);
     }
     acc = out_cells[i];
@@ -592,8 +590,8 @@ Value fill_makearray(const LambdaValue* lv, std::uint32_t rows, std::uint32_t co
       bool res_is_ref = false;
       const Value res = invoke_lambda_values_with_ast(lv, 2U, args, /*ast_args=*/nullptr, arena, registry, ctx,
                                                       &res_is_ref, LambdaParams::kHelperElements);
-      if (!store_scalar_result(res, &out_cells[static_cast<std::size_t>(r) * static_cast<std::size_t>(cols) + c])) {
-        note_calc_sub_type(res_is_ref ? 2U : 1U);
+      if (!store_scalar_result(res, res_is_ref,
+                               &out_cells[static_cast<std::size_t>(r) * static_cast<std::size_t>(cols) + c])) {
         return Value::error(ErrorCode::Calc);
       }
     }
