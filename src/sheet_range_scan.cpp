@@ -4,6 +4,7 @@
 // spill table under the sheet's one lock; see `sheet.h` for the contracts.
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -231,15 +232,36 @@ std::optional<Sheet::PopulatedExtent> Sheet::populated_extent(std::uint32_t firs
   return extent;
 }
 
-std::optional<std::uint32_t> Sheet::last_row_used_without_content() const noexcept {
-  const ReadLock guard(*this);
-  std::optional<std::uint32_t> last;
-  const auto use = [&last](std::uint32_t row) { last = last ? std::max(*last, row) : row; };
-  for (const auto& [row, cells] : rows_) {
-    if (!cells.runs().empty()) {
-      use(row);
-    }
+void Sheet::raise_used_row(std::uint32_t row) {
+  const WriteLock guard(*this);
+  raise_used_row_locked(row);
+}
+
+void Sheet::raise_used_row_locked(std::uint32_t row) noexcept {
+  assert(row < kMaxRows);
+  used_rows_ = std::max(used_rows_, row + 1U);
+}
+
+void Sheet::keep_used_rows() {
+  const WriteLock guard(*this);
+  keep_used_rows_locked();
+}
+
+void Sheet::keep_used_rows_locked() noexcept {
+  if (const std::uint32_t rows = rows_used_without_cells_locked(); rows != 0U) {
+    raise_used_row_locked(rows - 1U);
   }
+}
+
+std::optional<std::uint32_t> Sheet::last_used_row() const noexcept {
+  const ReadLock guard(*this);
+  const std::uint32_t rows = std::max(used_rows_, rows_used_without_cells_locked());
+  return rows == 0U ? std::nullopt : std::optional<std::uint32_t>(rows - 1U);
+}
+
+std::uint32_t Sheet::rows_used_without_cells_locked() const noexcept {
+  std::uint32_t rows = 0;
+  const auto use = [&rows](std::uint32_t row) { rows = std::max(rows, row + 1U); };
   for (const RowLayout& row : layout_.row_overrides) {
     if (row.has_style || row.custom_height || row.hidden) {
       use(row.row);
@@ -259,7 +281,7 @@ std::optional<std::uint32_t> Sheet::last_row_used_without_content() const noexce
   for (const ThreadedComment& thread : threaded_comments_) {
     use(thread.row);
   }
-  return last;
+  return rows;
 }
 
 std::uint64_t Sheet::cells_in_range(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,

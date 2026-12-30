@@ -176,6 +176,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/threaded_comments_test.cpp
   unit/io/sax_shared_formula_test.cpp
   unit/io/xlsx_shared_formula_group_test.cpp
+  unit/io/loaded_row_used_test.cpp
   unit/io/shared_formula_groups_test.cpp
   unit/io/sax_xml_reader_test.cpp
   unit/io/sheet_name_validation_test.cpp

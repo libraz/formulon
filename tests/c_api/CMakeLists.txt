@@ -143,6 +143,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_data_table_test.cpp
   formulon_c_slicers_test.cpp
   formulon_c_trace_test.cpp
+  formulon_c_used_row_test.cpp
   formulon_c_utf8_input_test.cpp
   formulon_c_zip_budget_test.cpp
   empty_load_test.cpp

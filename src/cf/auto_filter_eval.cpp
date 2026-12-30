@@ -592,6 +592,7 @@ Expected<void, Error> apply_auto_filter(Workbook& wb, std::size_t sheet_index, c
   }
   Sheet& sheet = wb.sheet(sheet_index);
   ASSIGN_OR_RETURN(auto visible, evaluate_auto_filter(wb, sheet, filter, deps, top10_values));
+  sheet.keep_used_rows();
   const std::uint32_t first = filter.range.first_row + 1U;
   SheetLayout& layout = sheet.mutable_layout();
   const bool default_hidden = sheet.format_defaults().zero_height;

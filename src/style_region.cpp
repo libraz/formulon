@@ -848,6 +848,7 @@ Expected<void, Error> restore_range_style(Sheet& sheet, const std::uint8_t* byte
     return make_error(FormulonErrorCode::kInvalidArgument, "bytes is not a valid range style capture");
   }
 
+  sheet.keep_used_rows();
   SheetLayout& layout = sheet.mutable_layout();
   if ((flags & kCapturesColumns) != 0U) {
     set_column_style_span(layout, rect.first_col, rect.last_col, false, 0U);

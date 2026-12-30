@@ -315,6 +315,7 @@ namespace {
 // Applies `clear` to the existing overrides of `[first, last]` and drops each
 // one once it carries nothing else. Rows without an override are left alone.
 void clear_row_flags(formulon::Sheet& sheet, uint32_t first, uint32_t last, void (*clear)(formulon::RowLayout&)) {
+  sheet.keep_used_rows();
   formulon::SheetLayout& layout = sheet.mutable_layout();
   const bool default_hidden = sheet.format_defaults().zero_height;
   const auto begin = formulon::row_override_lower_bound(layout, first);
@@ -335,6 +336,7 @@ void clear_row_flags(formulon::Sheet& sheet, uint32_t first, uint32_t last, void
 void overlay_row_span(formulon::Sheet& sheet, uint32_t first, uint32_t last, void (*apply)(formulon::RowLayout&, void*),
                       void* arg) {
   const bool default_hidden = sheet.format_defaults().zero_height;
+  sheet.keep_used_rows();
   formulon::SheetLayout& layout = sheet.mutable_layout();
   std::vector<formulon::RowLayout>& rows = layout.row_overrides;
   const auto begin = formulon::row_override_lower_bound(layout, first);
@@ -532,6 +534,7 @@ extern "C" fm_status_t fm_sheet_reset_row_xf_index(fm_workbook_t* wb, size_t she
     return rc;
   }
   formulon::Sheet& sheet = wb->workbook().sheet(sheet_index);
+  sheet.keep_used_rows();
   formulon::clear_row_style_span(sheet.mutable_layout(), first, last, sheet.format_defaults().zero_height);
   return 0;
 }

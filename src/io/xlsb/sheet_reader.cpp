@@ -392,6 +392,7 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
         CountSkippedFeature(state, "row_layout", sheet_index);
         return RecordDisposition::kModelled;
       }
+      wb.sheet(sheet_index).raise_used_row(row_or);
       if (p.size >= 9U) {
         auto row_style_xf_or = read_u32(p);
         auto height_or = read_u16(p);

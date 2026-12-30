@@ -143,6 +143,7 @@ extern "C" fm_status_t fm_sheet_set_comment(fm_workbook_t* wb, std::size_t sheet
   formulon::CellComment* existing = FindNote(wb, sheet_index, row, col);
   if (comment == nullptr) {
     if (existing != nullptr) {
+      wb->workbook().sheet(sheet_index).keep_used_rows();
       list.erase(list.begin() + (existing - list.data()));
     }
     return 0;

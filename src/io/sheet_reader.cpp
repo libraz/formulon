@@ -504,6 +504,10 @@ Expected<void, Error> read_sheet_data(const pugi::xml_document& sheet_doc, std::
   ResourceBudget cell_budget(max_cell_bytes, "sheet_load_bytes");
 
   for (pugi::xml_node row = sheet_data.child("row"); row; row = row.next_sibling("row")) {
+    std::uint32_t row_1based = 0;
+    if (parse_xsd_nonneg_int(row.attribute("r").value(), &row_1based) && layout_row_in_grid(row_1based)) {
+      workbook.sheet(sheet_index).raise_used_row(row_1based - 1U);
+    }
     for (pugi::xml_node c = row.child("c"); c; c = c.next_sibling("c")) {
       ASSIGN_OR_RETURN(auto parsed_or, parse_cell_element(c, text_storage));
       // Take a const reference rather than moving so the `string_view`
@@ -739,6 +743,9 @@ Expected<void, Error> SaxOnSheetFormatTrampoline(void* user_data, std::string_vi
 // row contributes, as a visible entry.
 Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& rec) {
   auto* st = static_cast<SaxApplyState*>(user_data);
+  if (layout_row_in_grid(rec.row_1based)) {
+    st->workbook->sheet(st->sheet_index).raise_used_row(rec.row_1based - 1U);
+  }
   const bool custom_format = !rec.custom_format.empty() && parse_xsd_bool(rec.custom_format, false);
   double height = 0.0;
   const bool has_height = parse_xsd_nonneg_double(rec.ht, &height);

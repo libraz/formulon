@@ -736,11 +736,24 @@ class Sheet {
   std::optional<PopulatedExtent> populated_extent(std::uint32_t first_row, std::uint32_t first_col,
                                                   std::uint32_t last_row, std::uint32_t last_col) const noexcept;
 
-  /// The last row Excel counts as used for something other than cell content: a
-  /// blank cell with its own format, a row format, a custom height, a hidden
-  /// row, a merge that is not of whole columns, a note or a thread. An outlined
-  /// row counts the row after it too. `std::nullopt` when there is none.
-  std::optional<std::uint32_t> last_row_used_without_content() const noexcept;
+  /// The last row used since the sheet was created or loaded, which is where
+  /// Excel ends a whole-column database: a row stays used when what used it
+  /// goes. A row is used by a cell with content or its own format, a row
+  /// format, a custom height, a hidden flag, a merge that is not of whole
+  /// columns, a note, a thread, or its record in a loaded file. An outlined row
+  /// uses the row after it too. `std::nullopt` when no row was. A spill's
+  /// phantom cells are not counted.
+  std::optional<std::uint32_t> last_used_row() const noexcept;
+
+  /// Counts `row` as used from here on. Loaders call it for every row record.
+  void raise_used_row(std::uint32_t row);
+
+  /// Counts the rows the layout, merges, notes and threads use now as used from
+  /// here on. Call before an edit through a mutable accessor that can take a
+  /// row format, height, hidden flag, outline level, note or thread away.
+  /// Setting a row format or remapping formats needs no call: every row either
+  /// one touches stays formatted.
+  void keep_used_rows();
 
   /// Returns the coordinates of every cell with formula text inside
   /// `[first_row..last_row] x [first_col..last_col]`, in column-major order.
@@ -1746,6 +1759,17 @@ class Sheet {
   void drop_unobservable_default_runs_locked(std::uint32_t row, RowCells& cells, std::uint32_t first,
                                              std::uint64_t end);
 
+  /// `raise_used_row` body, the one writer of `used_rows_` besides a row
+  /// insert. Assumes `spill_mutex_` is held.
+  void raise_used_row_locked(std::uint32_t row) noexcept;
+
+  /// `keep_used_rows` body. Assumes `spill_mutex_` is held.
+  void keep_used_rows_locked() noexcept;
+
+  /// The rows the layout, merges, notes and threads use now, counted from the
+  /// first row. Assumes `spill_mutex_` is held.
+  std::uint32_t rows_used_without_cells_locked() const noexcept;
+
   /// Removes the stored cell at `(row, col)` when it has no content, writing
   /// the format it owned back as a run. Call after the last use of any
   /// `Cell&` of the row. Assumes `spill_mutex_` is held.
@@ -1875,6 +1899,10 @@ class Sheet {
   std::set<std::uint64_t> formula_cells_;
   // Name mentions of the cells in `formula_cells_`, null until the first lookup. Guarded by `spill_mutex_`.
   sheet_copy::MentionIndexPtr formula_mentions_;
+  // Rows from the first through the last one used so far, never lowered. Cell
+  // writes raise it at once, other uses when they go (`keep_used_rows`).
+  // Guarded by `spill_mutex_`.
+  std::uint32_t used_rows_ = 0;
   // Bumped by every mutator while `spill_mutex_` is held, but read without
   // it (see `cell_enumeration_revision()`), so the type carries the
   // synchronisation the accessor cannot.

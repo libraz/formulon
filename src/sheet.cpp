@@ -268,6 +268,8 @@ void Sheet::set_cell_value(std::uint32_t row, std::uint32_t col, Value v) {
   cell_enumeration_revision_.bump();
   if (v.is_blank()) {
     demote_locked(row, col);
+  } else {
+    raise_used_row_locked(row);
   }
 }
 
@@ -280,6 +282,7 @@ void Sheet::set_cell_text(std::uint32_t row, std::uint32_t col, std::string_view
   set_cell_cached_value_locked(slot, Value::text(text));
   index_formula_cell_locked(row, col, false);
   cell_enumeration_revision_.bump();
+  raise_used_row_locked(row);
 }
 
 void Sheet::set_cell_formula(std::uint32_t row, std::uint32_t col, std::string formula,
@@ -299,6 +302,8 @@ void Sheet::set_cell_formula(std::uint32_t row, std::uint32_t col, std::string f
   cell_enumeration_revision_.bump();
   if (!has_formula) {
     demote_locked(row, col);
+  } else {
+    raise_used_row_locked(row);
   }
 }
 
@@ -405,6 +410,8 @@ void Sheet::write_cached_value(std::uint32_t row, std::uint32_t col, Value v, bo
   cell_enumeration_revision_.bump();
   if (blank) {
     demote_locked(row, col);
+  } else {
+    raise_used_row_locked(row);
   }
 }
 
@@ -425,6 +432,8 @@ void Sheet::set_cell_cached_value_borrowed(std::uint32_t row, std::uint32_t col,
   cell_enumeration_revision_.bump();
   if (v.is_blank()) {
     demote_locked(row, col);
+  } else {
+    raise_used_row_locked(row);
   }
 }
 
@@ -475,6 +484,7 @@ bool Sheet::load_literal_cell(std::uint32_t row, std::uint32_t col, Value v, std
     slot.has_explicit_xf = true;
   }
   cell_enumeration_revision_.bump();
+  raise_used_row_locked(row);
   return true;
 }
 
@@ -622,6 +632,7 @@ void Sheet::add_merge(MergeRange merge) {
 
 std::vector<MergeRange> Sheet::remove_merges_intersecting(MergeRange range) {
   const WriteLock guard(*this);
+  keep_used_rows_locked();
   return extract_matching(merges_, [&range](const MergeRange& merge) { return intersects(merge, range); });
 }
 
@@ -657,6 +668,7 @@ bool Sheet::remove_merge_at(std::size_t index, MergeRange* removed) {
   if (index >= merges_.size()) {
     return false;
   }
+  keep_used_rows_locked();
   if (removed != nullptr) {
     *removed = merges_[index];
   }
@@ -666,6 +678,7 @@ bool Sheet::remove_merge_at(std::size_t index, MergeRange* removed) {
 
 std::size_t Sheet::clear_merges() {
   const WriteLock guard(*this);
+  keep_used_rows_locked();
   const std::size_t removed = merges_.size();
   merges_.clear();
   return removed;

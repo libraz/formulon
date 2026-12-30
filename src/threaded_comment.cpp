@@ -455,6 +455,7 @@ Expected<void, Error> Workbook::remove_threaded_comment(std::size_t sheet_index,
   if (index == list.size()) {
     return Refuse(FormulonErrorCode::kNotFound, "no such comment", "id", id);
   }
+  target->keep_used_rows();
   if (!list[index].parent_id.empty()) {
     list.erase(list.begin() + static_cast<std::ptrdiff_t>(index));
     return Expected<void, Error>::Ok();

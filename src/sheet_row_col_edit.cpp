@@ -620,6 +620,11 @@ void Sheet::shift_sheet_metadata(const StructuralEdit& edit) {
   const std::uint32_t count = edit.count;
   const bool is_delete = edit.is_delete;
   const bool row_axis = edit.row_axis;
+  keep_used_rows_locked();
+  // Excel moves the last used row down with an insert at most one row below it, and never up with a delete.
+  if (row_axis && !is_delete && !edit.band.has_value() && used_rows_ != 0U && index <= used_rows_) {
+    used_rows_ = static_cast<std::uint32_t>(std::min<std::uint64_t>(std::uint64_t{used_rows_} + count, kMaxRows));
+  }
   ShiftHyperlinkList(hyperlinks_, edit);
   ShiftCellAnchored(comments_, edit);
   ShiftCellAnchored(threaded_comments_, edit);
@@ -889,6 +894,7 @@ void Sheet::edit_cells_in_band(const StructuralEdit& edit) {
         return;
       }
       source.move_in_to(band.first, band_end, rows_[static_cast<std::uint32_t>(to)]);
+      raise_used_row_locked(static_cast<std::uint32_t>(to));
     };
     const std::vector<std::uint32_t> keys = SortedRowKeys(rows_, edit.index);
     if (edit.is_delete) {
@@ -912,6 +918,7 @@ void Sheet::edit_cells_in_band(const StructuralEdit& edit) {
 void Sheet::rotate_rows_in_band(std::uint32_t first_row, std::uint32_t last_row, Band band, RowRotation rotation) {
   assert(first_row < last_row && last_row < kMaxRows && band.first <= band.last && band.last < kMaxCols);
   const WriteLock guard(*this);
+  keep_used_rows_locked();
   const std::uint64_t band_end = static_cast<std::uint64_t>(band.last) + 1U;
   // Moves the band's columns of `source` into row `to`, replacing what that row held there.
   const auto move_band = [&](RowCells& source, std::uint32_t to) {
@@ -919,6 +926,7 @@ void Sheet::rotate_rows_in_band(std::uint32_t first_row, std::uint32_t last_row,
     const bool dest_holds = dest != rows_.end() && dest->second.any_in(band.first, band_end);
     if (dest_holds || source.any_in(band.first, band_end)) {
       source.move_in_to(band.first, band_end, rows_[to]);
+      raise_used_row_locked(to);
     }
   };
   const bool up = rotation == RowRotation::kLastToFirst;

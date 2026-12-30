@@ -181,6 +181,7 @@ std::size_t Sheet::load_style_run(std::uint32_t row, std::uint32_t col, std::uin
   const std::size_t before = cells.runs().size();
   cells.set_runs(col, static_cast<std::uint64_t>(col) + 1U, xf);
   cell_enumeration_revision_.bump();
+  raise_used_row_locked(row);
   const std::size_t after = cells.runs().size();
   return after > before ? after - before : 0U;
 }
@@ -226,6 +227,9 @@ std::size_t Sheet::apply_style_runs_locked(std::uint32_t row, std::uint32_t firs
   }
   cell_enumeration_revision_.bump();
   const std::size_t after = it == rows_.end() ? 0U : it->second.runs().size();
+  if (after != 0U) {
+    raise_used_row_locked(row);
+  }
   return after > before ? after - before : 0U;
 }
 
