@@ -416,6 +416,15 @@ TEST(BuiltinsText2Unichar, SurrogateHighEndIsValueError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Value);
 }
 
+TEST(BuiltinsText2Unichar, NoncharactersOfTheBasicPlaneAreErrors) {
+  for (const char* n : {"64976", "65007", "65534", "65535"}) {
+    EXPECT_TRUE(EvalSource("=UNICHAR(" + std::string(n) + ")").is_error()) << n;
+  }
+  for (const char* n : {"64975", "65008", "65533"}) {
+    EXPECT_TRUE(EvalSource("=UNICHAR(" + std::string(n) + ")").is_text()) << n;
+  }
+}
+
 TEST(BuiltinsText2Unichar, FractionalArgTruncates) {
   // 65.9 -> truncate -> 65 -> "A".
   const Value v = EvalSource("=UNICHAR(65.9)");

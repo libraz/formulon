@@ -287,12 +287,14 @@ Value Exact(const Value* args, std::uint32_t /*arity*/, Arena& /*arena*/) {
 // is, which an eager FunctionDef registration cannot express.
 
 // UNICHAR(number) - returns the Unicode character whose codepoint is
-// `number`. Truncates the input to an integer. Out-of-range and surrogate
-// codepoints surface `#VALUE!`. Result is encoded as UTF-8 bytes.
+// `number`. Truncates the input to an integer. Out-of-range codepoints,
+// surrogates and the noncharacters of the basic plane surface `#VALUE!`.
+// Result is encoded as UTF-8 bytes.
 Value Unichar(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
   ASSIGN_OR_RETURN_WITH(auto parsed, coerce_to_truncated_int(args[0]), Value::error);
   const int n = parsed;
-  if (n < 1 || n > 0x10FFFF) {
+  const bool noncharacter = (n >= 0xFDD0 && n <= 0xFDEF) || n == 0xFFFE || n == 0xFFFF;
+  if (n < 1 || n > 0x10FFFF || noncharacter) {
     return Value::error(ErrorCode::Value);
   }
   const std::string encoded = encode_utf8_scalar(static_cast<std::uint32_t>(n));
