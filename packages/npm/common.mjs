@@ -5169,22 +5169,22 @@ function encodeSparklineGroup(raw, sheet, group, where, storedDateAxis = null) {
   return out;
 }
 
-/** The public `SparklineGroup` of a raw group record: sources and the date range as `SheetRect`, locations as cells. */
-function decodeSparklineGroup(raw, group) {
+/**
+ * The public `SparklineGroup` of a raw group record on `sheet`: sources and the date range as `SheetRect` (unqualified
+ * text on `sheet`), locations as cells.
+ */
+function decodeSparklineGroup(raw, group, sheet) {
   const { dateAxisRef, sparklines, ...rest } = group;
   const withoutEquals = (text) => (typeof text === 'string' && text.startsWith('=') ? text.slice(1) : text);
-  const dateAxisRange = parseSheetRect(raw, withoutEquals(dateAxisRef));
+  const dateAxisRange = parseSheetRectOn(raw, withoutEquals(dateAxisRef), sheet);
   const out = {
     ...rest,
     dateAxisRange,
     sparklines: sparklines.map(({ formula, location }) => {
       const text = withoutEquals(formula);
-      const source = parseSheetRect(raw, text);
-      const cell = parseReferenceOrNull(raw, location);
-      const sparkline = {
-        source,
-        location: cell === null ? { row: 0, col: 0 } : { row: cell.rect.firstRow, col: cell.rect.firstCol },
-      };
+      const source = parseSheetRectOn(raw, text, sheet);
+      const { rect } = raw.parseReference(location);
+      const sparkline = { source, location: { row: rect.firstRow, col: rect.firstCol } };
       if (source === null && text !== '') Object.defineProperty(sparkline, STORED_SOURCE, { value: formula });
       return sparkline;
     }),
@@ -6218,6 +6218,15 @@ function parseSheetRect(raw, text) {
   if (ref === null || ref.sheetName === null) return null;
   const sheet = raw.getSheetIndex(ref.sheetName);
   return sheet === null || sheet === undefined ? null : { sheet, rect: ref.rect };
+}
+
+/** The `SheetRect` a stored reference text names, unqualified text on `sheet`; `null` when it does not resolve. */
+function parseSheetRectOn(raw, text, sheet) {
+  const ref = parseReferenceOrNull(raw, text);
+  if (ref === null) return null;
+  if (ref.sheetName === null) return { sheet, rect: ref.rect };
+  const at = raw.getSheetIndex(ref.sheetName);
+  return at === null || at === undefined ? null : { sheet: at, rect: ref.rect };
 }
 
 /**
@@ -9268,15 +9277,16 @@ function makeFacade(Raw, registry, runtime, logSettings) {
       const sheet = this.#current();
       const n = raw.getSparklineGroupCount(sheet);
       const groups = [];
-      for (let i = 0; i < n; i++) groups.push(decodeSparklineGroup(raw, raw.getSparklineGroup(sheet, i)));
+      for (let i = 0; i < n; i++) groups.push(decodeSparklineGroup(raw, raw.getSparklineGroup(sheet, i), sheet));
       return groups;
     }
 
     getSparklineGroup(sparklineGroup) {
       const raw = rawOf(this.#workbook);
       const id = this.#idOf(sparklineGroup, 'Sheet.getSparklineGroup', 'sparklineGroup');
-      const group = raw.getSparklineGroup(this.#current(), id);
-      return group === null ? null : decodeSparklineGroup(raw, group);
+      const sheet = this.#current();
+      const group = raw.getSparklineGroup(sheet, id);
+      return group === null ? null : decodeSparklineGroup(raw, group, sheet);
     }
 
     removeSparklineGroup(sparklineGroup) {

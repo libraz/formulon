@@ -1,6 +1,8 @@
 /** One sparkline: the data `source` range and the `location` cell that shows it. */
 export interface Sparkline {
-  /** The data range the sparkline plots; `null` when the stored range text does not parse. */
+  /** The data range the sparkline plots, stored text without a sheet name on the group's sheet; `null` when the source
+   *  was deleted or the stored range text does not resolve, in which case that text is kept so the sparkline is
+   *  written back unchanged. */
   readonly source: SheetRect | null;
   /** The single cell that shows the sparkline. */
   readonly location: CellAddress;
@@ -68,7 +70,8 @@ export interface SparklineGroup {
   readonly manualMax: number | null;
   /** `true` to space points by a date axis. */
   readonly dateAxis: boolean;
-  /** The group's date range; `null` when absent or when its stored text does not parse. */
+  /** The group's date range, stored text without a sheet name on the group's sheet; `null` when absent or when its
+   *  stored text does not resolve. */
   readonly dateAxisRange: SheetRect | null;
   /** Line width in points; 0.75 for a new group. */
   readonly lineWidthPt: number;

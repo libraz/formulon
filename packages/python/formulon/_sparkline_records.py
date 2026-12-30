@@ -17,8 +17,9 @@ from ._style_records import Color, ColorInput
 class Sparkline:
     """One sparkline: the data ``source`` and its single ``location`` cell."""
 
-    #: The data range the sparkline plots; ``None`` when the source was deleted or the stored range text does not parse,
-    #: in which case that text is kept so the sparkline is written back unchanged.
+    #: The data range the sparkline plots, stored text without a sheet name on the group's sheet; ``None`` when the
+    #: source was deleted or the stored range text does not resolve, in which case that text is kept so the sparkline is
+    #: written back unchanged.
     source: Optional[SheetRect]
     #: The single cell that shows the sparkline.
     location: CellAddress
@@ -89,8 +90,8 @@ class SparklineGroup:
     manual_max: Optional[float] = None
     #: ``True`` to space points by a date axis.
     date_axis: bool = False
-    #: The group's date range; ``None`` when absent or when its stored text does not parse. ``""`` is an
-    #: ``InvalidArgumentError``.
+    #: The group's date range, stored text without a sheet name on the group's sheet; ``None`` when absent or when its
+    #: stored text does not resolve. ``""`` is an ``InvalidArgumentError``.
     date_axis_range: Optional[SheetRect] = None
     #: Line width in points; 0.75 for a new group.
     line_width_pt: float = 0.75
