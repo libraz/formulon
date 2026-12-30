@@ -362,6 +362,19 @@ std::vector<std::pair<CellAddress, CellErrorDetail>> remap_error_details(
   return mapped;
 }
 
+// The entries [first, last) of `table`'s columns that the column delete `edit` takes from its range `before`.
+std::pair<std::size_t, std::size_t> deleted_table_columns(const TableMetadata& table, const MergeRange& before,
+                                                          const StructuralEdit& edit) {
+  const std::uint64_t lo = std::max<std::uint64_t>(edit.index, before.first_col);
+  const std::uint64_t hi = std::min<std::uint64_t>(edit.end(), before.last_col + 1ULL);
+  const std::size_t size = table.columns.size();
+  if (lo >= hi || lo - before.first_col >= size) {
+    return {0U, 0U};
+  }
+  return {static_cast<std::size_t>(lo - before.first_col),
+          static_cast<std::size_t>(std::min<std::uint64_t>(hi - before.first_col, size))};
+}
+
 // Gives a table the column entries its rewritten `ref` spans: a column delete
 // removes the deleted columns' entries, and an insert inside the table adds
 // entries named from their left neighbour (`detail::add_table_columns_locked`).
@@ -369,17 +382,10 @@ std::vector<std::pair<CellAddress, CellErrorDetail>> remap_error_details(
 void update_table_columns(TableMetadata& table, const MergeRange& before, const MergeRange& after, Sheet& sheet,
                           std::size_t sheet_index, const eval::RecalcEngine::LockedMutator& mutator,
                           const StructuralEdit& edit, std::string_view column_word) {
-  const std::uint64_t edit_end = edit.end();
   if (edit.is_delete) {
-    // The deleted columns inside the table, as offsets from its first column.
-    const std::uint64_t lo = std::max<std::uint64_t>(edit.index, before.first_col);
-    const std::uint64_t hi = std::min<std::uint64_t>(edit_end, before.last_col + 1ULL);
-    const std::size_t size = table.columns.size();
-    if (lo < hi && lo - before.first_col < size) {
-      table.columns.erase(
-          table.columns.begin() + static_cast<std::ptrdiff_t>(lo - before.first_col),
-          table.columns.begin() + static_cast<std::ptrdiff_t>(std::min<std::uint64_t>(hi - before.first_col, size)));
-    }
+    const auto [first, last] = deleted_table_columns(table, before, edit);
+    table.columns.erase(table.columns.begin() + static_cast<std::ptrdiff_t>(first),
+                        table.columns.begin() + static_cast<std::ptrdiff_t>(last));
     return;
   }
   if (edit.index <= before.first_col || edit.index > before.last_col) {
@@ -1239,14 +1245,25 @@ struct PreEditSnapshot {
   const std::vector<std::pair<CellAddress, CellErrorDetail>>& details_before = snapshot.details_before;
   const std::vector<SpillFootprint>& committed_before = snapshot.committed_before;
   const std::vector<eval::CellNodeId>& three_d_owners = snapshot.three_d_owners;
-  // A table the edit deleted whole takes its slicers and their caches with it.
+  // A table the edit deleted whole takes its slicers and their caches with it, and so does a deleted column.
   for (std::size_t i = 0; i < wb.tables().size(); ++i) {
     const TableMetadata& table = wb.tables()[i];
-    if (table.sheet_index == sheet_index && table.ref != table_refs_before[i] &&
-        !parse_a1_rectangle(table.ref).has_value() &&
-        erase_slicer_cache_names(defined_names, remove_table_slicers_locked(wb, table.id))) {
-      names_changed = true;
+    if (table.sheet_index != sheet_index || table.ref == table_refs_before[i]) {
+      continue;
     }
+    std::vector<std::string> dropped;
+    if (!parse_a1_rectangle(table.ref).has_value()) {
+      dropped = remove_table_slicers_locked(wb, table.id);
+    } else if (const std::optional<MergeRange> before = parse_a1_rectangle(table_refs_before[i]);
+               before.has_value() && edit.is_delete && !edit.row_axis) {
+      std::vector<std::uint32_t> ids;
+      const auto [first, last] = deleted_table_columns(table, *before, edit);
+      for (std::size_t column = first; column < last; ++column) {
+        ids.push_back(table.columns[column].id);
+      }
+      dropped = remove_column_slicers_locked(wb, table.id, ids);
+    }
+    names_changed = erase_slicer_cache_names(defined_names, dropped) || names_changed;
   }
   const std::vector<std::string> changed_tables =
       update_tables_for_row_col_edit(wb, wb.mutable_tables(), target, sheet_index, table_refs_before, mutator, edit,

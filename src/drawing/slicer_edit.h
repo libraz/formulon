@@ -135,6 +135,11 @@ void remove_table_slicers(Workbook& wb, std::uint32_t table_id);
 /// defined names to the caller.
 std::vector<std::string> remove_table_slicers_locked(Workbook& wb, std::uint32_t table_id);
 
+/// `remove_table_slicers_locked` for the slicers on the table's columns
+/// `column_ids` only. Call before a later column can take one of the ids.
+std::vector<std::string> remove_column_slicers_locked(Workbook& wb, std::uint32_t table_id,
+                                                      const std::vector<std::uint32_t>& column_ids);
+
 /// Removes the slicers hosted on `sheet` and those bound to its tables, and
 /// returns the names of the caches that went with them. It leaves their
 /// `Slicer_*` defined names to the caller, which already holds the workbook

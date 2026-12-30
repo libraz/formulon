@@ -267,6 +267,32 @@ TEST(FormulonCApiSlicers, RemovingTheTableRemovesItsSlicers) {
   EXPECT_FALSE(Has(types, "slicer")) << types;
 }
 
+// A column that leaves its table takes its slicer along, so a column added later does not inherit it.
+TEST(FormulonCApiSlicers, RemovingAColumnRemovesItsSlicerOnly) {
+  for (const bool resize : {true, false}) {
+    SCOPED_TRACE(resize ? "resize" : "delete the sheet column");
+    WorkbookGuard wb;
+    CreateSalesTable(wb);
+    fm_slicer_spec_t spec = Anchored();
+    uint32_t kept = 0;
+    uint32_t gone = 0;
+    ASSERT_EQ(fm_sheet_add_slicer(wb.handle, 0, 0, 0, 0, &spec, &kept), 0);
+    ASSERT_EQ(fm_sheet_add_slicer(wb.handle, 0, 0, 0, 1, &spec, &gone), 0);
+    if (resize) {
+      ASSERT_EQ(UpdateTableRange(wb.handle, 0, 0, {0, 0, 1, 0}), 0) << fm_get_last_error_message();
+    } else {
+      ASSERT_EQ(fm_sheet_delete_columns(wb.handle, 0, 1, 1), 0) << fm_get_last_error_message();
+    }
+    EXPECT_EQ(SlicerCount(wb.handle, 0), 1U);
+    EXPECT_STREQ(Read(wb.handle, kept).column_name, "Product");
+    ASSERT_EQ(UpdateTableRange(wb.handle, 0, 0, {0, 0, 1, 1}), 0) << fm_get_last_error_message();
+    EXPECT_EQ(SlicerCount(wb.handle, 0), 1U);
+    const std::vector<std::uint8_t> saved = Save(wb.handle);
+    EXPECT_FALSE(HasEntry(saved, "xl/slicerCaches/slicerCache2.xml"));
+    EXPECT_FALSE(Has(ExtractZipEntry(saved, "xl/workbook.xml"), "Slicer_Amount"));
+  }
+}
+
 TEST(FormulonCApiSlicers, RemovingATableKeepsAnotherTablesSlicersOnTheSameSheet) {
   WorkbookGuard wb;
   CreateSalesTable(wb);

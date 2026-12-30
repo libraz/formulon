@@ -17,6 +17,7 @@
 #include "data_table.h"
 #include "defined_name.h"
 #include "defined_name_table.h"
+#include "drawing/slicer_edit.h"
 #include "eval/dep_extractor.h"
 #include "eval/dep_graph.h"
 #include "eval/recalc_engine.h"
@@ -54,6 +55,7 @@
 #include "workbook_formula_index.h"
 #include "workbook_internal.h"
 #include "workbook_ref_rewrite.h"
+#include "workbook_sheet_mutation.h"
 #include "workbook_table_loss.h"
 
 namespace formulon {
@@ -576,10 +578,12 @@ void Workbook::drop_table_columns_locked(std::size_t index, std::size_t left, st
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
   TableMetadata& table = tables_[index];
   TableLoss loss{table.name, table.display_name, false, {}, {}};
+  std::vector<std::uint32_t> dropped_ids;
   for (std::size_t i = 0; i < table.columns.size(); ++i) {
     loss.all_columns.push_back(table.columns[i].name);
     if (i < left || i + right >= table.columns.size()) {
       loss.columns.push_back(table.columns[i].name);
+      dropped_ids.push_back(table.columns[i].id);
     }
   }
   // Excel rewrites a structured reference to a dropped column to #REF!; the dropped cells stay as plain cells.
@@ -587,9 +591,13 @@ void Workbook::drop_table_columns_locked(std::size_t index, std::size_t left, st
   const sheet_names::NameList table_list = sheet_names::table_name_list(tables_);
   const parser::IdentityTransform identity;
   const TableLossTransform transform(identity, losses, &table_list);
-  const bool defined_names_changed = rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_,
-                                                                 transform, mutator, kept_tree_bytes_, {}, {}, {});
+  bool defined_names_changed = rewrite_workbook_references(*this, sheets_, defined_names_, tables_, pivot_caches_,
+                                                           transform, mutator, kept_tree_bytes_, {}, {}, {});
   chart_ref::rewrite_all(*this, transform);
+  // A dropped column takes its slicers and their caches with it.
+  if (erase_slicer_cache_names(defined_names_, remove_column_slicers_locked(*this, tables_[index].id, dropped_ids))) {
+    defined_names_changed = true;
+  }
   std::vector<TableColumn>& columns = tables_[index].columns;
   columns.erase(columns.end() - static_cast<std::ptrdiff_t>(right), columns.end());
   columns.erase(columns.begin(), columns.begin() + static_cast<std::ptrdiff_t>(left));

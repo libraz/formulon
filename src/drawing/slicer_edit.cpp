@@ -154,6 +154,7 @@ std::unordered_map<std::string, pugi::xml_node> frames_by_name(const pugi::xml_d
 struct Slot {
   SlicerInfo info;
   std::uint32_t table_id = 0;
+  std::uint32_t column_id = 0;
   std::string slicers_part;
   std::string cache_part;
 };
@@ -209,6 +210,7 @@ Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t wa
       info.row_height = io::parse_xml_u32_attr(node.attribute("rowHeight"), 0);
       const pugi::xml_node table_cache = table_cache_of(cache);
       slot.table_id = io::parse_xml_u32_attr(table_cache.attribute("tableId"), 0);
+      slot.column_id = io::parse_xml_u32_attr(table_cache.attribute("column"), 0);
       info.column_name = cache.document_element().attribute("sourceName").value();
       for (const TableMetadata& table : wb.tables()) {
         if (table.id != slot.table_id) {
@@ -216,7 +218,7 @@ Expected<bool, Error> scan(const Workbook& wb, std::size_t sheet, std::size_t wa
         }
         info.table_name = table.name;
         for (const TableColumn& column : table.columns) {
-          if (column.id == io::parse_xml_u32_attr(table_cache.attribute("column"), 0)) {
+          if (column.id == slot.column_id) {
             info.column_name = column.name;
           }
         }
@@ -761,17 +763,23 @@ Expected<void, Error> remove_slicer_at(Workbook& wb, std::size_t sheet, std::siz
   return Expected<void, Error>::Ok();
 }
 
-// Which slicers a cascade removes: those of a table, those that lost the frame they had (`framed` lists the
-// slicers that had one), or every slicer of the sheet.
+// Which slicers a cascade removes: those of a table (only those on `columns` when given), those that lost the frame
+// they had (`framed` lists the slicers that had one), or every slicer of the sheet.
 struct Match {
   bool by_table = false;
   std::uint32_t table_id = 0;
   const std::vector<std::string>* framed = nullptr;
+  const std::vector<std::uint32_t>* columns = nullptr;
 };
+
+// Whether `columns`, null for every column of the table, holds `id`.
+bool names_column(const std::vector<std::uint32_t>* columns, std::uint32_t id) {
+  return columns == nullptr || std::find(columns->begin(), columns->end(), id) != columns->end();
+}
 
 bool matches(const Match& match, const Slot& slot) {
   if (match.by_table) {
-    return slot.table_id == match.table_id;
+    return slot.table_id == match.table_id && names_column(match.columns, slot.column_id);
   }
   return match.framed == nullptr ||
          (slot.info.object.object_id == 0 &&
@@ -797,14 +805,16 @@ void remove_matching(Workbook& wb, std::size_t sheet, const Match& match, std::v
   }
 }
 
-void remove_table_slicers_at(Workbook& wb, std::uint32_t table_id, std::vector<std::string>& dropped) {
+void remove_table_slicers_at(Workbook& wb, std::uint32_t table_id, const std::vector<std::uint32_t>* columns,
+                             std::vector<std::string>& dropped) {
   for (std::size_t sheet = 0; sheet < wb.sheet_count(); ++sheet) {
-    remove_matching(wb, sheet, Match{true, table_id, nullptr}, dropped);
+    remove_matching(wb, sheet, Match{true, table_id, nullptr, columns}, dropped);
   }
   for (const UnknownRelationship& rel : std::vector<UnknownRelationship>(wb.unknown_workbook_rels())) {
     pugi::xml_document doc;
     if (rel.type == kRelCache && io::ooxml::load_part_dom(wb, rel.target, "slicer", doc) &&
-        io::parse_xml_u32_attr(table_cache_of(doc).attribute("tableId"), 0) == table_id) {
+        io::parse_xml_u32_attr(table_cache_of(doc).attribute("tableId"), 0) == table_id &&
+        names_column(columns, io::parse_xml_u32_attr(table_cache_of(doc).attribute("column"), 0))) {
       const std::string name = doc.document_element().attribute("name").value();
       if (!cache_in_use(wb, name)) {
         dropped.push_back(name);
@@ -841,7 +851,16 @@ void remove_table_slicers(Workbook& wb, std::uint32_t table_id) {
 
 std::vector<std::string> remove_table_slicers_locked(Workbook& wb, std::uint32_t table_id) {
   std::vector<std::string> dropped;
-  remove_table_slicers_at(wb, table_id, dropped);
+  remove_table_slicers_at(wb, table_id, nullptr, dropped);
+  return dropped;
+}
+
+std::vector<std::string> remove_column_slicers_locked(Workbook& wb, std::uint32_t table_id,
+                                                      const std::vector<std::uint32_t>& column_ids) {
+  std::vector<std::string> dropped;
+  if (!column_ids.empty()) {
+    remove_table_slicers_at(wb, table_id, &column_ids, dropped);
+  }
   return dropped;
 }
 
@@ -849,7 +868,7 @@ std::vector<std::string> remove_sheet_slicers(Workbook& wb, std::size_t sheet) {
   std::vector<std::string> dropped;
   for (const TableMetadata& table : wb.tables()) {
     if (table.sheet_index == sheet) {
-      remove_table_slicers_at(wb, table.id, dropped);
+      remove_table_slicers_at(wb, table.id, nullptr, dropped);
     }
   }
   remove_matching(wb, sheet, Match{}, dropped);
@@ -871,7 +890,7 @@ std::vector<std::string> remove_unframed_slicers(Workbook& wb, std::size_t sheet
                                                  const std::vector<std::string>& framed) {
   std::vector<std::string> dropped;
   if (!framed.empty()) {
-    remove_matching(wb, sheet, Match{false, 0, &framed}, dropped);
+    remove_matching(wb, sheet, Match{false, 0, &framed, nullptr}, dropped);
   }
   return dropped;
 }

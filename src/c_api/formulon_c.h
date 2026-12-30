@@ -16792,8 +16792,9 @@ FM_API fm_status_t fm_sheet_add_picture(fm_workbook_t* wb, size_t sheet_index, c
  *        when no other slicer uses it, and the sheet's drawing when it held
  *        nothing else.
  *
- * Removing a table or a sheet, or deleting the rows or columns under a
- * slicer's frame, removes the slicers bound to it the same way.
+ * Removing a table or a sheet, taking a column out of its table (by a
+ * delete or a resize), or deleting the rows or columns under a slicer's
+ * frame, removes the slicers bound to it the same way.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
