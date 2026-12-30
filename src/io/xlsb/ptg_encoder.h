@@ -44,7 +44,7 @@ class Encoder {
   Encoder(const parser::AstNode& root, const std::vector<std::string>& sheet_names, const SheetRangeTable& sheet_ranges,
           const NameTable& name_table, PtgRootClass root_class, ExcelHost host, std::optional<PtgBaseCell> base,
           PtgEvaluation evaluation, const NameShapes& names, parser::FormulaWhitespace whitespace,
-          const NameOperandHook& name_operand, std::int32_t host_itab);
+          NameOperandHook name_operand, std::int32_t host_itab);
 
   /// Emits `node`, then `PtgParen` wherever the formula text parenthesises
   /// it: Excel renders a formula from its tokens, and without `PtgParen`
@@ -346,7 +346,7 @@ class Encoder {
 
   Expected<void, Error> emit_array(const parser::AstNode& node, std::uint8_t cls);
 
-  const NameOperandHook& name_operand_;
+  const NameOperandHook name_operand_;
   /// The sheet holding the formula, -1 when it has none.
   const std::int32_t host_itab_;
   const ExcelHost host_;

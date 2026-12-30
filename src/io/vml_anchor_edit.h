@@ -14,24 +14,24 @@
 #define FORMULON_IO_VML_ANCHOR_EDIT_H_
 
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "sheet_metadata.h"
+#include "utils/function_ref.h"
 
 namespace formulon::io {
 
 /// Distance in points from the sheet's top (row axis) or left edge to the
 /// start of `line`, on the sheet as it stands after the edit.
-using LineOffsetPt = std::function<double(bool row_axis, std::uint32_t line)>;
+using LineOffsetPt = FunctionRef<double(bool row_axis, std::uint32_t line)>;
 
 /// Moves the anchor of every non-note shape in `shapes` (the retained VML
 /// shape text, see `vml_non_note_shapes`) for a whole row/column `edit`, and
 /// re-derives the moved shapes' `style` geometry through `offset_pt`. Returns
 /// whether any shape changed.
-bool remap_vml_anchors(std::string& shapes, const StructuralEdit& edit, const LineOffsetPt& offset_pt);
+bool remap_vml_anchors(std::string& shapes, const StructuralEdit& edit, LineOffsetPt offset_pt);
 
 /// Removes the shapes of `shapes` whose id is `_x0000_s<N>` for an `N` in
 /// `shape_ids`. Returns the `o:relid` of each removed shape's image (an OLE

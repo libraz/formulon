@@ -15,7 +15,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,6 +29,7 @@
 #include "sheet_passthrough.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/function_ref.h"
 
 namespace formulon {
 
@@ -147,8 +147,7 @@ bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::
 /// kept as stored. `map` must be defined on every value. False, with the sheet
 /// unchanged, when a priority cannot be located or a changed one falls outside
 /// 1..INT32_MAX.
-bool remap_retained_cf_priorities(Workbook& wb, std::size_t sheet_index,
-                                  const std::function<std::int64_t(std::int64_t)>& map);
+bool remap_retained_cf_priorities(Workbook& wb, std::size_t sheet_index, FunctionRef<std::int64_t(std::int64_t)> map);
 
 /// Adds the id of every BrtBeginCFRule14 of `records` that ends with a GUID
 /// and fGuid = 1 to `ids`.

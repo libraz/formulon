@@ -43,7 +43,7 @@ TEST(XlsbPtgCodec, SxNameHooksEncodeAndDecodePivotNameOperands) {
   parser::Parser p("Alpha+Beta", parse_arena);
   const parser::AstNode* root = p.parse();
   ASSERT_NE(root, nullptr);
-  const NameOperandHook encode_hook = [](const parser::AstNode& node) -> std::optional<std::uint32_t> {
+  const auto encode_hook = [](const parser::AstNode& node) -> std::optional<std::uint32_t> {
     return node.as_name() == "Beta" ? std::optional<std::uint32_t>(7U) : std::nullopt;
   };
   // Without a hook the names resolve through the (empty) name table and the encode fails.
@@ -63,7 +63,7 @@ TEST(XlsbPtgCodec, SxNameHooksEncodeAndDecodePivotNameOperands) {
   const ByteSpan span{stream.data(), stream.size()};
   Arena arena;
   EXPECT_FALSE(decode_ptgs(span, {}, arena, {}, {}, {}, {}).has_value());
-  const SxNameOperandHook decode_hook = [](std::uint32_t index, Arena& a) -> Expected<parser::AstNode*, Error> {
+  const auto decode_hook = [](std::uint32_t index, Arena& a) -> Expected<parser::AstNode*, Error> {
     return parser::make_name_ref(a, a.intern(index == 0U ? "First" : "Third"));
   };
   auto decoded = decode_ptgs(span, {}, arena, {}, {}, {}, {}, -1, std::nullopt, nullptr, nullptr, decode_hook);

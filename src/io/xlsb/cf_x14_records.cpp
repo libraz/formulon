@@ -960,8 +960,7 @@ bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::
   return true;
 }
 
-bool remap_retained_cf_priorities(Workbook& wb, std::size_t sheet_index,
-                                  const std::function<std::int64_t(std::int64_t)>& map) {
+bool remap_retained_cf_priorities(Workbook& wb, std::size_t sheet_index, FunctionRef<std::int64_t(std::int64_t)> map) {
   Sheet& sheet = wb.sheet(sheet_index);
   const std::unordered_set<std::string> model_ids = CollectRuleIds(sheet.conditional_formats());
   XlsbSheetTail tail = sheet.xlsb_tail();

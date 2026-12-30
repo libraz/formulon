@@ -31,7 +31,7 @@ struct ChildRefRemap {
 
 // Maps the A1 text of `attr` through `remap`; an attribute that does not parse
 // is left alone.
-Outcome RemapAttr(pugi::xml_attribute attr, const SqrefRemap& remap) {
+Outcome RemapAttr(pugi::xml_attribute attr, SqrefRemap remap) {
   std::vector<MergeRange> ranges;
   if (!attr || !parse_sqref_text(attr.value(), ranges)) {
     return Outcome::kUnchanged;
@@ -61,8 +61,8 @@ void SyncCount(pugi::xml_node node, const char* item) {
 // Remaps `attr` on each `item` child of `root` that `selected` accepts,
 // removing the ones the edit empties. Returns how many it removed.
 template <typename Selected>
-std::size_t RemapEach(pugi::xml_node root, const char* item, const char* attr, const SqrefRemap& remap,
-                      Selected selected, bool& changed) {
+std::size_t RemapEach(pugi::xml_node root, const char* item, const char* attr, SqrefRemap remap, Selected selected,
+                      bool& changed) {
   std::size_t removed = 0;
   for (pugi::xml_node node = root.child(item); node;) {
     const pugi::xml_node next = node.next_sibling(item);
@@ -433,8 +433,9 @@ std::vector<std::uint32_t> deleted_cell_objects(const WorksheetRawExtensions& ch
 }
 
 void remap_worksheet_children(WorksheetRawExtensions& children, const StructuralEdit& edit) {
-  const ChildRefRemap remap{[&edit](std::vector<MergeRange>& ranges) { shift_reference_ranges(ranges, edit); },
-                            [&edit](std::vector<MergeRange>& ranges) { cut_sqref_ranges(ranges, edit); }, edit};
+  const auto move = [&edit](std::vector<MergeRange>& ranges) { shift_reference_ranges(ranges, edit); };
+  const auto cut = [&edit](std::vector<MergeRange>& ranges) { cut_sqref_ranges(ranges, edit); };
+  const ChildRefRemap remap{move, cut, edit};
   for (auto it = children.begin(); it != children.end();) {
     // The slot names the element unless it was an unknown one parked there.
     const bool named_rule = it->slot < worksheet_child::kCount && RuleFor(worksheet_child::kOrder[it->slot]) != nullptr;

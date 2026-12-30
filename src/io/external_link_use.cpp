@@ -251,9 +251,8 @@ void ScanHolders(LinkUse& use, const Workbook& wb, std::uint32_t last, Purpose p
         use.scan_formula(text, /*verbatim=*/false);
       }
     });
-    if (renumber && !use.done() && !chart_ref::for_each_sheet_chart_site(wb, i, [&use](std::string_view text) {
-          use.scan_formula(text, /*verbatim=*/false);
-        })) {
+    const auto scan_site = [&use](std::string_view text) { use.scan_formula(text, /*verbatim=*/false); };
+    if (renumber && !use.done() && !chart_ref::for_each_sheet_chart_site(wb, i, scan_site)) {
       use.mark_verbatim(last);
     }
   }

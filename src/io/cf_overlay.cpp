@@ -12,7 +12,6 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <limits>
 #include <optional>
 #include <string>
@@ -535,7 +534,7 @@ std::int32_t retained_cf_priority(const Workbook& wb, std::size_t sheet_index) {
 }
 
 std::optional<std::string> remap_x14_cf_priorities(const std::string& ext_lst_xml,
-                                                   const std::function<std::int64_t(std::int64_t)>& map) {
+                                                   FunctionRef<std::int64_t(std::int64_t)> map) {
   if (ext_lst_xml.empty()) {
     return ext_lst_xml;
   }
@@ -583,8 +582,8 @@ std::optional<std::string> remap_x14_cf_priorities(const std::string& ext_lst_xm
 }
 
 std::optional<std::string> shift_x14_cf_priorities(const std::string& ext_lst_xml, std::int32_t from) {
-  return remap_x14_cf_priorities(ext_lst_xml,
-                                 [from](std::int64_t priority) { return priority >= from ? priority + 1 : priority; });
+  const auto raised = [from](std::int64_t priority) { return priority >= from ? priority + 1 : priority; };
+  return remap_x14_cf_priorities(ext_lst_xml, raised);
 }
 
 std::string upper_x14_cf_rule_ids(const std::string& ext_lst_xml) {

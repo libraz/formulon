@@ -112,8 +112,8 @@ bool FarEdgeSplits(const pugi::xml_node& rule, cf::RuleType type) {
   return false;
 }
 
-bool RemapSqrefs(const pugi::xml_document& doc, const SqrefRemap& remap, const CfSqrefRemap* cf_remap,
-                 const SqrefRemap* dv_remap, std::vector<std::size_t>* removed_groups) {
+bool RemapSqrefs(const pugi::xml_document& doc, SqrefRemap remap, CfSqrefRemap cf_remap, SqrefRemap dv_remap,
+                 std::vector<std::size_t>* removed_groups) {
   std::vector<pugi::xml_node> sqrefs;
   Collect(doc.document_element(), "xm:sqref", sqrefs);
   bool changed = false;
@@ -124,7 +124,7 @@ bool RemapSqrefs(const pugi::xml_document& doc, const SqrefRemap& remap, const C
     }
     const std::vector<MergeRange> before = ranges;
     const std::string_view owner = node.parent().name();
-    if (cf_remap != nullptr && owner == "x14:conditionalFormatting") {
+    if (cf_remap && owner == "x14:conditionalFormatting") {
       std::vector<X14CfRuleRef> rules;
       for (const pugi::xml_node rule : node.parent().children("x14:cfRule")) {
         const cf::RuleType type =
@@ -133,9 +133,9 @@ bool RemapSqrefs(const pugi::xml_document& doc, const SqrefRemap& remap, const C
                                      x14_cf_rule_class(type, type == cf::RuleType::IconSet && HasFormulaCfvo(rule)),
                                      FarEdgeSplits(rule, type)});
       }
-      (*cf_remap)(ranges, rules);
+      cf_remap(ranges, rules);
     } else {
-      (dv_remap != nullptr && owner == "x14:dataValidation" ? *dv_remap : remap)(ranges);
+      (dv_remap && owner == "x14:dataValidation" ? dv_remap : remap)(ranges);
     }
     if (ranges.empty()) {
       RemoveOwner(node, removed_groups);
@@ -186,9 +186,8 @@ X14CfRuleClass x14_cf_rule_class(cf::RuleType type, bool formula_cfvo) noexcept 
   return type == cf::RuleType::IconSet && formula_cfvo ? X14CfRuleClass::kFormulaIconSet : X14CfRuleClass::kOther;
 }
 
-bool remap_ext_lst_sqrefs(std::string& xml, const SqrefRemap& remap, const SparklineClone* clone,
-                          FormulaTranslate translate, std::vector<std::size_t>* removed_groups,
-                          const CfSqrefRemap* cf_remap, const SqrefRemap* dv_remap) {
+bool remap_ext_lst_sqrefs(std::string& xml, SqrefRemap remap, const SparklineClone* clone, FormulaTranslate translate,
+                          std::vector<std::size_t>* removed_groups, CfSqrefRemap cf_remap, SqrefRemap dv_remap) {
   if (xml.find("xm:sqref") == std::string::npos) {
     return false;
   }
@@ -206,7 +205,7 @@ bool remap_ext_lst_sqrefs(std::string& xml, const SqrefRemap& remap, const Spark
   return changed;
 }
 
-bool remap_ext_lst_formulas(std::string& xml, const FormulaRemap& remap) {
+bool remap_ext_lst_formulas(std::string& xml, FormulaRemap remap) {
   if (xml.find("xm:f") == std::string::npos) {
     return false;
   }
@@ -229,8 +228,7 @@ bool remap_ext_lst_formulas(std::string& xml, const FormulaRemap& remap) {
   return changed;
 }
 
-bool remap_ext_lst_rule_formulas(std::string& xml, const RuleFormulaRemap& rule_remap,
-                                 const FormulaRemap& other_remap) {
+bool remap_ext_lst_rule_formulas(std::string& xml, RuleFormulaRemap rule_remap, FormulaRemap other_remap) {
   if (xml.find("xm:f") == std::string::npos) {
     return false;
   }

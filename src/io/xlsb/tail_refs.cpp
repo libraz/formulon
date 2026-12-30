@@ -212,8 +212,8 @@ void SettleValidations(Edit& edit, std::uint16_t begin, std::uint16_t end, std::
   }
 }
 
-void RemapSlotSqrefs(std::vector<std::uint8_t>& buf, const SqrefRemap& remap, const CfSqrefRemap& cf_remap,
-                     const CfBlockSqrefRemap& cf_block_remap, const SqrefRemap& dv_remap) {
+void RemapSlotSqrefs(std::vector<std::uint8_t>& buf, SqrefRemap remap, CfSqrefRemap cf_remap,
+                     CfBlockSqrefRemap cf_block_remap, SqrefRemap dv_remap) {
   Edit edit = Open(buf);
   bool changed = false;
   for (std::size_t i = 0; i < edit.recs.size(); ++i) {
@@ -606,7 +606,7 @@ void CloneSlotSparklines(std::vector<std::uint8_t>& buf, const std::vector<XlsbE
 enum class Outcome { kUnchanged, kChanged, kEmptied };
 
 /// Maps the Sqrfx at `offset` of record `i` through `remap`.
-Outcome RemapSqrfxAt(Edit& edit, std::size_t i, std::size_t offset, const SqrefRemap& remap) {
+Outcome RemapSqrfxAt(Edit& edit, std::size_t i, std::size_t offset, SqrefRemap remap) {
   const ByteSpan p = edit.recs[i].payload;
   if (p.size < offset) {
     return Outcome::kUnchanged;
@@ -633,7 +633,7 @@ Outcome RemapSqrfxAt(Edit& edit, std::size_t i, std::size_t offset, const SqrefR
 
 /// Maps the RfX at `offset` of record `i`, or with `cell` the u32 row / col
 /// pair there, through `remap`.
-Outcome RemapRectAt(Edit& edit, std::size_t i, std::size_t offset, bool cell, const SqrefRemap& remap) {
+Outcome RemapRectAt(Edit& edit, std::size_t i, std::size_t offset, bool cell, SqrefRemap remap) {
   const ByteSpan p = edit.recs[i].payload;
   if (p.size < offset + (cell ? 8U : 16U)) {
     return Outcome::kUnchanged;
@@ -855,8 +855,8 @@ bool RemapBreaks(Edit& edit, std::size_t begin, std::uint16_t end_type, const St
 }
 
 void RemapSlotChildRefs(std::vector<std::uint8_t>& buf, const StructuralEdit& e) {
-  const SqrefRemap move = [&e](std::vector<MergeRange>& ranges) { shift_reference_ranges(ranges, e); };
-  const SqrefRemap cut = [&e](std::vector<MergeRange>& ranges) { cut_sqref_ranges(ranges, e); };
+  const auto move = [&e](std::vector<MergeRange>& ranges) { shift_reference_ranges(ranges, e); };
+  const auto cut = [&e](std::vector<MergeRange>& ranges) { cut_sqref_ranges(ranges, e); };
   Edit edit = Open(buf);
   bool changed = false;
   bool cells_dropped = false;
@@ -951,8 +951,8 @@ void RemapSlotChildRefs(std::vector<std::uint8_t>& buf, const StructuralEdit& e)
 
 }  // namespace
 
-void remap_tail_sqrefs(XlsbSheetTail& tail, const SqrefRemap& remap, const CfSqrefRemap& cf_remap,
-                       const CfBlockSqrefRemap& cf_block_remap, const SqrefRemap& dv_remap) {
+void remap_tail_sqrefs(XlsbSheetTail& tail, SqrefRemap remap, CfSqrefRemap cf_remap, CfBlockSqrefRemap cf_block_remap,
+                       SqrefRemap dv_remap) {
   for (std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     RemapSlotSqrefs(*slot, remap, cf_remap, cf_block_remap, dv_remap);

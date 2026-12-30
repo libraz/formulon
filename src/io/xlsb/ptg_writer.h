@@ -40,6 +40,7 @@
 #include "sheet_name.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/function_ref.h"
 
 namespace formulon {
 
@@ -269,7 +270,7 @@ enum class PtgEvaluation : std::uint8_t {
 };
 
 /// Maps a `NameRef` node to a `PtgSxName` index, or nullopt to resolve it as a defined name.
-using NameOperandHook = std::function<std::optional<std::uint32_t>(const parser::AstNode&)>;
+using NameOperandHook = FunctionRef<std::optional<std::uint32_t>(const parser::AstNode&)>;
 
 /// Result of `encode_ptgs`: the main token stream plus the array-
 /// constant extra-data area a `CellParsedFormula` appends after it.
@@ -504,7 +505,7 @@ Expected<EncodedFormula, Error> encode_ptgs(const parser::AstNode& node, const s
                                             std::optional<PtgBaseCell> base = std::nullopt,
                                             PtgEvaluation evaluation = PtgEvaluation::kDynamicArray,
                                             const NameShapes& names = NameShapes(), std::string_view source = {},
-                                            const NameOperandHook& name_operand = nullptr, std::int32_t host_itab = -1);
+                                            NameOperandHook name_operand = nullptr, std::int32_t host_itab = -1);
 
 }  // namespace xlsb
 }  // namespace io

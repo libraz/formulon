@@ -19,7 +19,6 @@
 #ifndef FORMULON_IO_XLSB_TAIL_REFS_H_
 #define FORMULON_IO_XLSB_TAIL_REFS_H_
 
-#include <functional>
 #include <vector>
 
 #include "cf/cf_types.h"
@@ -28,12 +27,13 @@
 #include "io/xlsb/rgce_walk.h"
 #include "parser/ast_shift.h"
 #include "sheet_passthrough.h"
+#include "utils/function_ref.h"
 
 namespace formulon::io::xlsb {
 
 /// Edits the sqref of a retained legacy CF block; `kinds` is the block as `read_cf_block_kinds` reads it, without
 /// ranges.
-using CfBlockSqrefRemap = std::function<void(std::vector<MergeRange>&, const cf::ConditionalFormat& kinds)>;
+using CfBlockSqrefRemap = FunctionRef<void(std::vector<MergeRange>&, const cf::ConditionalFormat& kinds)>;
 
 /// Maps the ranges of every retained sparkline through `remap`, of every x14
 /// CF block through `cf_remap`, given its rules, of every legacy CF block
@@ -43,8 +43,8 @@ using CfBlockSqrefRemap = std::function<void(std::vector<MergeRange>&, const cf:
 /// its block, sparkline or validation (with its revision uid), then a
 /// sparkline group left without sparklines, then a container left empty; a
 /// validation container's record count follows.
-void remap_tail_sqrefs(XlsbSheetTail& tail, const SqrefRemap& remap, const CfSqrefRemap& cf_remap,
-                       const CfBlockSqrefRemap& cf_block_remap, const SqrefRemap& dv_remap);
+void remap_tail_sqrefs(XlsbSheetTail& tail, SqrefRemap remap, CfSqrefRemap cf_remap, CfBlockSqrefRemap cf_block_remap,
+                       SqrefRemap dv_remap);
 
 /// Moves the coordinates of the other retained records that name cells for
 /// `edit`: the AutoFilter block and the manual breaks by the rules the model

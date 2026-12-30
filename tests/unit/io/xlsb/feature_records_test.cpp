@@ -2754,16 +2754,20 @@ TEST(XlsbFeatureRecords, RetainedCfPrioritiesReadAndRemapTogether) {
   ASSERT_TRUE(io::xlsb::retained_cf_priority_max(wb, 0, &max));
   EXPECT_EQ(max, 7);
 
-  ASSERT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p + 10; }));
+  const auto raised = [](std::int64_t p) { return p + 10; };
+  ASSERT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, raised));
   EXPECT_EQ(RetainedPriorities(wb), (std::vector<std::int64_t>{15, 17}));
   const std::vector<std::uint8_t>& last = wb.sheet(0).xlsb_tail().after_hyperlinks;
   ASSERT_GE(last.size(), 4U);
   EXPECT_EQ(io::xlsb::load_u32(last.data() + last.size() - 4U), 0xFFFFFFFFU);
 
   const XlsbSheetTail before = wb.sheet(0).xlsb_tail();
-  EXPECT_FALSE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p == 17 ? 0 : p + 1; }));
-  EXPECT_FALSE(io::xlsb::remap_retained_cf_priorities(
-      wb, 0, [](std::int64_t p) { return p == 17 ? std::int64_t{std::numeric_limits<std::int32_t>::max()} + 1 : p; }));
+  const auto one_zero = [](std::int64_t p) { return p == 17 ? 0 : p + 1; };
+  EXPECT_FALSE(io::xlsb::remap_retained_cf_priorities(wb, 0, one_zero));
+  const auto one_past = [](std::int64_t p) {
+    return p == 17 ? std::int64_t{std::numeric_limits<std::int32_t>::max()} + 1 : p;
+  };
+  EXPECT_FALSE(io::xlsb::remap_retained_cf_priorities(wb, 0, one_past));
   EXPECT_EQ(wb.sheet(0).xlsb_tail().before_merges, before.before_merges);
   EXPECT_EQ(wb.sheet(0).xlsb_tail().after_hyperlinks, before.after_hyperlinks);
 
@@ -2772,7 +2776,8 @@ TEST(XlsbFeatureRecords, RetainedCfPrioritiesReadAndRemapTogether) {
   io::xlsb::emit_record(zero.before_merges, io::xlsb::kBrtBeginCFRule, RuleHeadPayload(false, 0U));
   io::xlsb::emit_record(zero.before_merges, io::xlsb::kBrtBeginCFRule, RuleHeadPayload(false, 3U));
   wb.sheet(0).set_xlsb_tail(zero);
-  ASSERT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p == 3 ? 4 : p; }));
+  const auto three_raised = [](std::int64_t p) { return p == 3 ? 4 : p; };
+  ASSERT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, three_raised));
   EXPECT_EQ(RetainedPriorities(wb), (std::vector<std::int64_t>{0, 4}));
 }
 
@@ -2793,9 +2798,11 @@ TEST(XlsbFeatureRecords, RetainedCfPrioritiesAreSigned) {
   EXPECT_TRUE(io::xlsb::retained_cf_priority_max(wb, 0, &max));
   EXPECT_EQ(max, 3);
 
-  EXPECT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p; }));
+  const auto unchanged = [](std::int64_t p) { return p; };
+  EXPECT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, unchanged));
   EXPECT_EQ(wb.sheet(0).xlsb_tail().before_merges, tail.before_merges);
-  EXPECT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p + 10; }));
+  const auto raised = [](std::int64_t p) { return p + 10; };
+  EXPECT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, raised));
   EXPECT_EQ(RetainedPriorities(wb), (std::vector<std::int64_t>{5, 13}));
 }
 

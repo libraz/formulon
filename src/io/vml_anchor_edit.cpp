@@ -90,7 +90,7 @@ void SetStyleLength(std::string& style, std::string_view name, double points) {
 
 // Re-derives `margin-left`, `margin-top`, `width` and `height` in the shape
 // open tag `tag` from `fields`.
-void SetStyleGeometry(std::string& tag, const AnchorFields& fields, const LineOffsetPt& offset_pt) {
+void SetStyleGeometry(std::string& tag, const AnchorFields& fields, LineOffsetPt offset_pt) {
   std::size_t at = tag.find(" style=");
   if (at == std::string::npos || at + 8U >= tag.size()) {
     return;
@@ -116,7 +116,7 @@ void SetStyleGeometry(std::string& tag, const AnchorFields& fields, const LineOf
 }
 
 // Moves one shape's anchor; returns false when the shape is left as it was.
-bool RemapShape(std::string& shape, const VmlTags& tags, const StructuralEdit& edit, const LineOffsetPt& offset_pt) {
+bool RemapShape(std::string& shape, const VmlTags& tags, const StructuralEdit& edit, LineOffsetPt offset_pt) {
   const std::size_t data = shape.find(tags.client_data);
   if (data == std::string::npos || shape.find("ObjectType=\"Note\"", data) != std::string::npos ||
       shape.find(tags.move_with_cells, data) != std::string::npos) {
@@ -201,7 +201,7 @@ bool vml_has_shapes(std::string_view shapes) {
   return shapes.find(VmlTags(shapes).shape_open) != std::string_view::npos;
 }
 
-bool remap_vml_anchors(std::string& shapes, const StructuralEdit& edit, const LineOffsetPt& offset_pt) {
+bool remap_vml_anchors(std::string& shapes, const StructuralEdit& edit, LineOffsetPt offset_pt) {
   if (edit.band.has_value() || edit.count == 0U) {
     return false;
   }

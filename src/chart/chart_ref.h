@@ -10,13 +10,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "parser/ast_shift.h"
 #include "pugixml.hpp"
+#include "utils/function_ref.h"
 
 namespace formulon {
 
@@ -43,8 +43,7 @@ std::vector<std::string> chart_part_paths(const Workbook& wb);
 
 /// Passes `visit` the text of every site except `c15:sqref` of each chart on sheet `sheet`: the charts in drawing
 /// anchor order, the sites of one chart in document order. Returns false when a chart part could not be loaded.
-bool for_each_sheet_chart_site(const Workbook& wb, std::size_t sheet,
-                               const std::function<void(std::string_view)>& visit);
+bool for_each_sheet_chart_site(const Workbook& wb, std::size_t sheet, FunctionRef<void(std::string_view)> visit);
 
 /// `text` with the book prefix `[n]` of each reference replaced by `[remap[n]]`, an `n` past `remap` kept. Only a
 /// prefix outside structured brackets and string literals counts; in a quoted sheet name it must open the name.

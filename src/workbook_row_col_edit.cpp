@@ -663,7 +663,7 @@ void remap_vml_shape_anchors(Workbook& wb, Sheet& target, const StructuralEdit& 
   // rule. Shapes the sheet models are written afresh once moved; a drawing it
   // only retains (an `.xlsb` sheet without notes) is rewritten in place.
   std::optional<Geometry> geo;
-  const io::LineOffsetPt offset_pt = [&](bool row_axis, std::uint32_t line) {
+  const auto offset_pt = [&](bool row_axis, std::uint32_t line) {
     if (!geo) {
       geo.emplace(wb, target);
     }

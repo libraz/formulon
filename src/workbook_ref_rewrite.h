@@ -52,9 +52,8 @@ struct FormulaCellUpdate {
   std::string formula;
 };
 
-/// A formula remap that rewrites each text under `transform` and gives nothing for a text it leaves unchanged; it
-/// holds `transform` by reference.
-io::FormulaRemap formula_remap(const parser::RefTransform& transform);
+/// The text of `text` rewritten under `transform`, or nothing when it leaves the text unchanged.
+std::optional<std::string> rewritten_formula(std::string_view text, const parser::RefTransform& transform);
 
 /// The formula cells of `sheet` that `transform` rewrites, with their rewritten text: in (row, col) order for a
 /// transform that names the defined-name spellings it requires (`required_name_references`), else in the cell

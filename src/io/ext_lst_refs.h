@@ -18,7 +18,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -27,12 +26,13 @@
 #include "cf/cf_types.h"
 #include "parser/ast_shift.h"
 #include "sheet.h"
+#include "utils/function_ref.h"
 
 namespace formulon::io {
 
 /// Edits one sqref's rectangles in place; leaving it empty removes the
 /// element that owns the sqref.
-using SqrefRemap = std::function<void(std::vector<MergeRange>&)>;
+using SqrefRemap = FunctionRef<void(std::vector<MergeRange>&)>;
 
 /// The order class of one x14 conditional-format rule, read from its own markup.
 enum class X14CfRuleClass : std::uint8_t {
@@ -53,21 +53,21 @@ X14CfRuleClass x14_cf_rule_class(cf::RuleType type, bool formula_cfvo) noexcept;
 
 /// Edits the sqref of an x14 conditional format; `rules` are the x14 rules of the format that owns the sqref,
 /// in document order.
-using CfSqrefRemap = std::function<void(std::vector<MergeRange>&, const std::vector<X14CfRuleRef>& rules)>;
+using CfSqrefRemap = FunctionRef<void(std::vector<MergeRange>&, const std::vector<X14CfRuleRef>& rules)>;
 
 /// Returns the rewritten text of one formula (no leading `=`), or nothing
 /// when it is unchanged.
-using FormulaRemap = std::function<std::optional<std::string>(std::string_view)>;
+using FormulaRemap = FunctionRef<std::optional<std::string>(std::string_view)>;
 
 /// Maps the text of every `<xm:f>` in `xml` through `remap`. Returns true
 /// when `xml` changed.
-bool remap_ext_lst_formulas(std::string& xml, const FormulaRemap& remap);
+bool remap_ext_lst_formulas(std::string& xml, FormulaRemap remap);
 
 /// Returns the rewritten text of one formula (no leading `=`) of the x14
 /// conditional format or data validation whose ranges are `sqref`, or nothing
 /// when it is unchanged.
 using RuleFormulaRemap =
-    std::function<std::optional<std::string>(const std::vector<MergeRange>& sqref, std::string_view)>;
+    FunctionRef<std::optional<std::string>(const std::vector<MergeRange>& sqref, std::string_view)>;
 
 /// Maps the text of every `<xm:f>` in `xml` exactly once. One inside an
 /// `<x14:conditionalFormatting>` (a rule's own formula and the formula of each
@@ -75,7 +75,7 @@ using RuleFormulaRemap =
 /// `rule_remap` with that element's `<xm:sqref>` as it reads now; every other
 /// one (a sparkline source, or a formula whose element's sqref does not parse)
 /// through `other_remap`. Returns true when `xml` changed.
-bool remap_ext_lst_rule_formulas(std::string& xml, const RuleFormulaRemap& rule_remap, const FormulaRemap& other_remap);
+bool remap_ext_lst_rule_formulas(std::string& xml, RuleFormulaRemap rule_remap, FormulaRemap other_remap);
 
 /// The sparklines an insert copies: those hosted in row (or, with `row_axis`
 /// false, column) `source`, the cell next to the inserted band. The k-th of
@@ -141,13 +141,13 @@ using FormulaTranslate = std::optional<std::string> (*)(std::string_view, const 
 /// each sparkline copy it describes, its source translated with `translate`
 /// (required in that case). Each sparkline group removed appends its
 /// position to a non-null `removed_groups`, counted in the list as it stood
-/// just before that removal. A non-null `cf_remap` maps the sqref of each
+/// just before that removal. A given `cf_remap` maps the sqref of each
 /// `<x14:conditionalFormatting>` instead of `remap`, given its rules so it
-/// can follow the linked legacy format's order or the order their own kinds take; a non-null `dv_remap` does the
+/// can follow the linked legacy format's order or the order their own kinds take; a given `dv_remap` does the
 /// same for each `<x14:dataValidation>`. Returns true when `xml` changed.
-bool remap_ext_lst_sqrefs(std::string& xml, const SqrefRemap& remap, const SparklineClone* clone = nullptr,
+bool remap_ext_lst_sqrefs(std::string& xml, SqrefRemap remap, const SparklineClone* clone = nullptr,
                           FormulaTranslate translate = nullptr, std::vector<std::size_t>* removed_groups = nullptr,
-                          const CfSqrefRemap* cf_remap = nullptr, const SqrefRemap* dv_remap = nullptr);
+                          CfSqrefRemap cf_remap = nullptr, SqrefRemap dv_remap = nullptr);
 
 }  // namespace formulon::io
 

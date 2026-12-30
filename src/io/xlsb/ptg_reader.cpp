@@ -383,7 +383,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
     ByteSpan ptgs, ByteSpan rgcb, Arena& arena, const std::vector<std::string>& sheet_names,
     const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
     const XlsbExternalBooks& external_books, std::int32_t host_itab, std::optional<PtgBaseCell> base,
-    parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, const SxNameOperandHook& sx_name,
+    parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, SxNameOperandHook sx_name,
     const std::vector<std::size_t>* host_local_names, bool order_areas, bool keep_params, bool* binds) {
   std::vector<parser::AstNode*> stack;
   // Add-in PtgNameX operands awaiting their PtgFuncVar(255) callee; any left over refuses the formula.
@@ -1563,12 +1563,14 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
 
 }  // namespace
 
-Expected<parser::AstNode*, Error> decode_ptgs(
-    ByteSpan ptgs, ByteSpan rgcb, Arena& arena, const std::vector<std::string>& sheet_names,
-    const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
-    const XlsbExternalBooks& external_books, std::int32_t host_itab, std::optional<PtgBaseCell> base,
-    parser::FormulaWhitespace* whitespace, const std::vector<TableMetadata>* tables, const SxNameOperandHook& sx_name,
-    const std::vector<std::size_t>* host_local_names, bool keep_area_order) {
+Expected<parser::AstNode*, Error> decode_ptgs(ByteSpan ptgs, ByteSpan rgcb, Arena& arena,
+                                              const std::vector<std::string>& sheet_names,
+                                              const std::vector<XlsbName>& name_table,
+                                              const std::vector<XlsbSheetRange>& sheet_ranges,
+                                              const XlsbExternalBooks& external_books, std::int32_t host_itab,
+                                              std::optional<PtgBaseCell> base, parser::FormulaWhitespace* whitespace,
+                                              const std::vector<TableMetadata>* tables, SxNameOperandHook sx_name,
+                                              const std::vector<std::size_t>* host_local_names, bool keep_area_order) {
   // A formula that also spells one of its LET / LAMBDA names bare (`LET(_xlpm.LE,5,LE:NA())`, where `LE:NA` is a
   // column area) keeps every stored `_xlpm.`, as its text form does; any other drops them. A formula without such
   // names decodes the same either way.

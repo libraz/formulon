@@ -24,7 +24,6 @@
 #define FORMULON_IO_XLSB_PTG_READER_H_
 
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -38,6 +37,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/function_ref.h"
 
 namespace formulon {
 namespace io {
@@ -111,7 +111,7 @@ struct XlsbExternalBook {
 using XlsbExternalBooks = std::vector<XlsbExternalBook>;
 
 /// Builds the operand node for a `PtgSxName` name index.
-using SxNameOperandHook = std::function<Expected<parser::AstNode*, Error>(std::uint32_t, Arena&)>;
+using SxNameOperandHook = FunctionRef<Expected<parser::AstNode*, Error>(std::uint32_t, Arena&)>;
 
 /// Decodes the `rgce` Ptg byte stream `ptgs` into a `parser::AstNode`
 /// tree allocated in `arena`. The returned node is the formula root
@@ -219,7 +219,7 @@ Expected<parser::AstNode*, Error> decode_ptgs(
     const std::vector<XlsbName>& name_table, const std::vector<XlsbSheetRange>& sheet_ranges,
     const XlsbExternalBooks& external_books, std::int32_t host_itab = -1,
     std::optional<PtgBaseCell> base = std::nullopt, parser::FormulaWhitespace* whitespace = nullptr,
-    const std::vector<TableMetadata>* tables = nullptr, const SxNameOperandHook& sx_name = nullptr,
+    const std::vector<TableMetadata>* tables = nullptr, SxNameOperandHook sx_name = nullptr,
     const std::vector<std::size_t>* host_local_names = nullptr, bool keep_area_order = false);
 
 /// Positions in `name_table` of the entries local to sheet `itab`, in table order.

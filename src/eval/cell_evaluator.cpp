@@ -548,15 +548,15 @@ CyclicComponentEvaluator::SolveOutcome CyclicComponentEvaluator::solve(const std
 
 SettleOutcome settle_component_by_reads(const std::vector<CellNodeId>& cells, CyclicComponentEvaluator& evaluator) {
   ComponentReadRecorder recorder(evaluator.workbook(), cells);
-  return settle_cycle_by_reads(
-      cells.size(),
-      [&](std::size_t i, std::vector<std::size_t>* reads, std::vector<ObservedReadRegion>* regions) {
-        const Value value = recorder.evaluate(i, evaluator);
-        *reads = recorder.trace().local_reads[i];
-        *regions = recorder.trace().regions[i];
-        return value;
-      },
-      [&](std::size_t i, Value value) { evaluator.commit(cells[i], value, false); });
+  const auto evaluate_one = [&](std::size_t i, std::vector<std::size_t>* reads,
+                                std::vector<ObservedReadRegion>* regions) {
+    const Value value = recorder.evaluate(i, evaluator);
+    *reads = recorder.trace().local_reads[i];
+    *regions = recorder.trace().regions[i];
+    return value;
+  };
+  const auto commit = [&](std::size_t i, Value value) { evaluator.commit(cells[i], value, false); };
+  return settle_cycle_by_reads(cells.size(), evaluate_one, commit);
 }
 
 }  // namespace eval

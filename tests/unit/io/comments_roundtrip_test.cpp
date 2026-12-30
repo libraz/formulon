@@ -389,7 +389,8 @@ TEST(VmlPrefixes, ARetainedRespelledDrawingIsEditedInItsOwnSpelling) {
   edit.index = 0;
   edit.count = 2;
   edit.row_axis = true;
-  ASSERT_TRUE(remap_vml_anchors(vml, edit, [](bool, std::uint32_t line) { return line * 15.0; }));
+  const auto offset_pt = [](bool, std::uint32_t line) { return line * 15.0; };
+  ASSERT_TRUE(remap_vml_anchors(vml, edit, offset_pt));
   EXPECT_NE(vml.find("<xx:Anchor>0, 0, 5, 0, 1, 0, 7, 0</xx:Anchor>"), std::string::npos) << vml;
   EXPECT_EQ(vml.find("<x:"), std::string::npos) << vml;
   EXPECT_EQ(remove_vml_shapes(vml, {1025U}), std::vector<std::string>{"rId3"});

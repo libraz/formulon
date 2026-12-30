@@ -546,8 +546,7 @@ std::vector<std::string> chart_part_paths(const Workbook& wb) {
   return out;
 }
 
-bool for_each_sheet_chart_site(const Workbook& wb, std::size_t sheet,
-                               const std::function<void(std::string_view)>& visit) {
+bool for_each_sheet_chart_site(const Workbook& wb, std::size_t sheet, FunctionRef<void(std::string_view)> visit) {
   const auto charts = list_chart_parts(wb, sheet);
   if (!charts) {
     return true;

@@ -69,7 +69,7 @@ Expected<void, Error> emit_ptg_string_body(std::vector<std::uint8_t>& dst, std::
 Encoder::Encoder(const parser::AstNode& root, const std::vector<std::string>& sheet_names,
                  const SheetRangeTable& sheet_ranges, const NameTable& name_table, PtgRootClass root_class,
                  ExcelHost host, std::optional<PtgBaseCell> base, PtgEvaluation evaluation, const NameShapes& names,
-                 parser::FormulaWhitespace whitespace, const NameOperandHook& name_operand, std::int32_t host_itab)
+                 parser::FormulaWhitespace whitespace, NameOperandHook name_operand, std::int32_t host_itab)
     : name_operand_(name_operand),
       host_itab_(host_itab),
       host_(host),
@@ -488,7 +488,7 @@ Expected<EncodedFormula, Error> encode_ptgs(const parser::AstNode& node, const s
                                             const SheetRangeTable& sheet_ranges, const NameTable& name_table,
                                             PtgRootClass root_class, ExcelHost host, std::optional<PtgBaseCell> base,
                                             PtgEvaluation evaluation, const NameShapes& names, std::string_view source,
-                                            const NameOperandHook& name_operand, std::int32_t host_itab) {
+                                            NameOperandHook name_operand, std::int32_t host_itab) {
   parser::FormulaWhitespace whitespace;
   if (source.find_first_of(" \n") != std::string_view::npos) {
     SourceWhitespace(source, whitespace).collect(node);

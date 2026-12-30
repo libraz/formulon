@@ -22,13 +22,12 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
-#include <utility>
 #include <vector>
 
 #include "calc_settings.h"
 #include "eval/dep_graph.h"
 #include "eval/eval_state.h"
+#include "utils/function_ref.h"
 #include "value.h"
 
 namespace formulon {
@@ -142,10 +141,10 @@ inline IterativeProgressCb effective_iterative_progress(IterativeProgressCb host
 /// store retains whatever the last executed iteration produced; the three
 /// outcomes differ only in the flags `IterativeOutcome` reports.
 IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, const IterativeOptions& opts,
-                                          const std::function<Value(CellNodeId)>& held,
-                                          const std::function<Value(CellNodeId)>& evaluate_one,
-                                          const std::function<void(CellNodeId, Value)>& commit,
-                                          IterativeProgressCb progress, void* progress_user_data);
+                                          FunctionRef<Value(CellNodeId)> held,
+                                          FunctionRef<Value(CellNodeId)> evaluate_one,
+                                          FunctionRef<void(CellNodeId, Value)> commit, IterativeProgressCb progress,
+                                          void* progress_user_data);
 
 /// Fuses every cyclic component and every component downstream of one into a
 /// single component, so one solve sweeps them all under one max-change test,
@@ -167,19 +166,17 @@ void fuse_cyclic_components(ComponentList* components, const DepGraph& graph);
 /// marks every member as unresolved.
 SettleOutcome settle_cycle_by_reads(
     std::size_t count,
-    const std::function<Value(std::size_t, std::vector<std::size_t>*, std::vector<ObservedReadRegion>*)>& evaluate_one,
-    const std::function<void(std::size_t, Value)>& commit);
+    FunctionRef<Value(std::size_t, std::vector<std::size_t>*, std::vector<ObservedReadRegion>*)> evaluate_one,
+    FunctionRef<void(std::size_t, Value)> commit);
 
 /// Runs the iterative solver on a single SCC. See
 /// `run_iterative_solve_impl` for the contract. The template wrapper
 /// exists purely so callers can pass any callable (lambdas, function
-/// pointers, etc.) without manually constructing `std::function`.
+/// pointers, etc.) without naming each first, as `FunctionRef` asks.
 template <typename Held, typename Eval, typename Commit>
 IterativeOutcome run_iterative_solve(const std::vector<CellNodeId>& scc, const IterativeOptions& opts, Held&& held,
                                      Eval&& evaluate_one, Commit&& commit) {
-  return run_iterative_solve_impl(scc, opts, std::function<Value(CellNodeId)>(std::forward<Held>(held)),
-                                  std::function<Value(CellNodeId)>(std::forward<Eval>(evaluate_one)),
-                                  std::function<void(CellNodeId, Value)>(std::forward<Commit>(commit)),
+  return run_iterative_solve_impl(scc, opts, held, evaluate_one, commit,
                                   /*progress=*/nullptr, /*progress_user_data=*/nullptr);
 }
 
@@ -192,10 +189,7 @@ template <typename Held, typename Eval, typename Commit>
 IterativeOutcome run_iterative_solve(const std::vector<CellNodeId>& scc, const IterativeOptions& opts, Held&& held,
                                      Eval&& evaluate_one, Commit&& commit, IterativeProgressCb progress,
                                      void* progress_user_data) {
-  return run_iterative_solve_impl(scc, opts, std::function<Value(CellNodeId)>(std::forward<Held>(held)),
-                                  std::function<Value(CellNodeId)>(std::forward<Eval>(evaluate_one)),
-                                  std::function<void(CellNodeId, Value)>(std::forward<Commit>(commit)), progress,
-                                  progress_user_data);
+  return run_iterative_solve_impl(scc, opts, held, evaluate_one, commit, progress, progress_user_data);
 }
 
 }  // namespace formulon::eval

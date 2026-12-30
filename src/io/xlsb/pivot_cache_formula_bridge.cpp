@@ -96,7 +96,7 @@ Expected<std::string, Error> RenderFormula(const std::vector<std::uint8_t>& rgce
   Arena arena;
   parser::FormulaWhitespace whitespace;
   std::size_t next_new = 0;
-  const SxNameOperandHook name_operand = [&](std::uint32_t index, Arena& a) -> Expected<parser::AstNode*, Error> {
+  const auto name_operand = [&](std::uint32_t index, Arena& a) -> Expected<parser::AstNode*, Error> {
     if (index >= names.size()) {
       return Corrupt(what + " names an entry past its names table");
     }
@@ -318,7 +318,7 @@ bool LowerFormula(const std::string& text, std::optional<pivot::ParsedFormula>* 
   if (root == nullptr) {
     return false;
   }
-  const NameOperandHook name_operand = [&parsed](const parser::AstNode& node) -> std::optional<std::uint32_t> {
+  const auto name_operand = [&parsed](const parser::AstNode& node) -> std::optional<std::uint32_t> {
     const std::optional<std::size_t> slot = pivot::formula_ref_slot(node.as_name(), parsed.refs.size());
     return slot ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(*slot)) : std::nullopt;
   };

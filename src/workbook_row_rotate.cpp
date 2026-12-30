@@ -718,14 +718,17 @@ void Workbook::rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t f
                                   sheet_index);
   const RuleRotation rules{window, local_transform, rotation == RowRotation::kLastToFirst ? last_row - first_row : 0U};
   // The sheet's retained x14 rule formulas are read per cell like the modelled ones, but never split.
-  const io::RuleFormulaRemap rule_remap = [&rules](const std::vector<MergeRange>& sqref,
-                                                   std::string_view text) -> std::optional<std::string> {
+  const auto rule_remap = [&rules](const std::vector<MergeRange>& sqref,
+                                   std::string_view text) -> std::optional<std::string> {
     const ElementKeys element = element_keys(sqref, {text}, rules);
     std::string out = whole_texts(element, rules).front();
     return out == text ? std::nullopt : std::optional<std::string>(std::move(out));
   };
+  const auto other_remap = [&local_transform](std::string_view text) {
+    return rewritten_formula(text, local_transform);
+  };
   std::string ext_lst = target.ext_lst_xml();
-  if (io::remap_ext_lst_rule_formulas(ext_lst, rule_remap, formula_remap(local_transform))) {
+  if (io::remap_ext_lst_rule_formulas(ext_lst, rule_remap, other_remap)) {
     target.set_ext_lst_xml(std::move(ext_lst));
   }
   // Chart refs are always sheet-qualified, so the unowned policy is the right one.
@@ -762,25 +765,21 @@ void Workbook::rotate_table_rows_locked(std::size_t sheet_index, std::uint32_t f
   }
 
   // The retained ranges move cell by cell, as the modelled sqrefs do.
-  const io::SqrefRemap remap = [&window](std::vector<MergeRange>& ranges) {
+  const auto remap = [&window](std::vector<MergeRange>& ranges) {
     ranges = rotate_sqref_ranges(ranges, window.first_row, window.last_row, window.band, window.rotation);
   };
-  const io::CfSqrefRemap cf_remap = [&window](std::vector<MergeRange>& ranges,
-                                              const std::vector<io::X14CfRuleRef>& /*rules*/) {
+  const auto cf_remap = [&window](std::vector<MergeRange>& ranges, const std::vector<io::X14CfRuleRef>& /*rules*/) {
     ranges = rotated_rule_ranges(ranges, window);
   };
-  const io::SqrefRemap dv_remap = [&window](std::vector<MergeRange>& ranges) {
-    ranges = rotated_rule_ranges(ranges, window);
-  };
+  const auto dv_remap = [&window](std::vector<MergeRange>& ranges) { ranges = rotated_rule_ranges(ranges, window); };
   std::string moved_ext_lst = target.ext_lst_xml();
   if (io::remap_ext_lst_sqrefs(moved_ext_lst, remap, /*clone=*/nullptr, /*translate=*/nullptr,
-                               /*removed_groups=*/nullptr, &cf_remap, &dv_remap)) {
+                               /*removed_groups=*/nullptr, cf_remap, dv_remap)) {
     target.set_ext_lst_xml(std::move(moved_ext_lst));
   }
   if (!target.xlsb_tail().empty()) {
     XlsbSheetTail tail = target.xlsb_tail();
-    const io::xlsb::CfBlockSqrefRemap cf_block_remap = [&window](std::vector<MergeRange>& ranges,
-                                                                 const cf::ConditionalFormat& /*format*/) {
+    const auto cf_block_remap = [&window](std::vector<MergeRange>& ranges, const cf::ConditionalFormat& /*format*/) {
       ranges = rotated_rule_ranges(ranges, window);
     };
     io::xlsb::remap_tail_sqrefs(tail, remap, cf_remap, cf_block_remap, dv_remap);

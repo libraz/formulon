@@ -1049,8 +1049,8 @@ std::int32_t cf_first_new_priority(Workbook& wb, std::size_t sheet_index, std::i
       own.push_back(rule.priority);
     }
   }
-  const std::int64_t sheet_highest =
-      renumber_cf_priorities(wb, sheet_index, own, [](std::int64_t priority) { return priority; }, count);
+  const auto unchanged = [](std::int64_t priority) { return priority; };
+  const std::int64_t sheet_highest = renumber_cf_priorities(wb, sheet_index, own, unchanged, count);
   return static_cast<std::int32_t>(sheet_highest + 1);
 }
 
@@ -1192,7 +1192,7 @@ std::optional<std::vector<std::string>> cf_written_texts(const CfRuleOutcome& r,
 }  // namespace
 
 std::int64_t renumber_cf_priorities(Workbook& wb, std::size_t sheet_index, const std::vector<std::int64_t>& wanted,
-                                    const std::function<std::int64_t(std::int64_t)>& retained, std::int64_t headroom) {
+                                    FunctionRef<std::int64_t(std::int64_t)> retained, std::int64_t headroom) {
   Sheet& sheet = wb.sheet(sheet_index);
   // A retained list that cannot be read holds no priority the edit can move, as `io::retained_cf_priority` reads it.
   const std::optional<std::vector<std::int64_t>> x14 = io::x14_cf_priorities(sheet.ext_lst_xml());

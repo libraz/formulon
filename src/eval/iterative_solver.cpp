@@ -154,10 +154,10 @@ std::vector<std::size_t> order_by_position(const std::vector<std::vector<std::si
 }  // namespace
 
 IterativeOutcome run_iterative_solve_impl(const std::vector<CellNodeId>& scc, const IterativeOptions& opts,
-                                          const std::function<Value(CellNodeId)>& held,
-                                          const std::function<Value(CellNodeId)>& evaluate_one,
-                                          const std::function<void(CellNodeId, Value)>& commit,
-                                          IterativeProgressCb progress, void* progress_user_data) {
+                                          FunctionRef<Value(CellNodeId)> held,
+                                          FunctionRef<Value(CellNodeId)> evaluate_one,
+                                          FunctionRef<void(CellNodeId, Value)> commit, IterativeProgressCb progress,
+                                          void* progress_user_data) {
   IterativeOutcome out;
   if (scc.empty()) {
     // Defensive: an empty component is degenerate. Treat as immediate
@@ -486,8 +486,8 @@ std::vector<std::size_t> order_non_members(const SettleOutcome& outcome) {
 
 SettleOutcome settle_cycle_by_reads(
     std::size_t count,
-    const std::function<Value(std::size_t, std::vector<std::size_t>*, std::vector<ObservedReadRegion>*)>& evaluate_one,
-    const std::function<void(std::size_t, Value)>& commit) {
+    FunctionRef<Value(std::size_t, std::vector<std::size_t>*, std::vector<ObservedReadRegion>*)> evaluate_one,
+    FunctionRef<void(std::size_t, Value)> commit) {
   // Branch-dependent reads can change after a reordering. A component that
   // still changes its read order at the pass limit remains unresolved.
   constexpr int kMaxPasses = 4;

@@ -27,7 +27,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -36,6 +35,7 @@
 
 #include "cf/cf_types.h"
 #include "io/cf_writer.h"
+#include "utils/function_ref.h"
 
 namespace formulon::parser {
 struct ExternalBookIndexer;
@@ -142,7 +142,7 @@ std::unordered_set<std::string> x14_cf_rule_ids(const std::string& ext_lst_xml);
 /// with no priority changed, when it does not parse, a priority is not an
 /// integer or a changed one falls outside 1..INT32_MAX.
 std::optional<std::string> remap_x14_cf_priorities(const std::string& ext_lst_xml,
-                                                   const std::function<std::int64_t(std::int64_t)>& map);
+                                                   FunctionRef<std::int64_t(std::int64_t)> map);
 
 /// `remap_x14_cf_priorities` raising every priority >= `from` by one.
 std::optional<std::string> shift_x14_cf_priorities(const std::string& ext_lst_xml, std::int32_t from);

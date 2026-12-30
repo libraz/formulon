@@ -480,8 +480,8 @@ TEST(SettleCycleByReads, ReversedChainSettlesInBoundedTime) {
     return Value::number(values[i + 1U] + 1.0);
   };
   const auto start = std::chrono::steady_clock::now();
-  const SettleOutcome out =
-      settle_cycle_by_reads(kCount, evaluate, [&](std::size_t i, Value v) { values[i] = v.as_number(); });
+  const auto commit = [&](std::size_t i, Value v) { values[i] = v.as_number(); };
+  const SettleOutcome out = settle_cycle_by_reads(kCount, evaluate, commit);
   const auto elapsed = std::chrono::steady_clock::now() - start;
   EXPECT_TRUE(out.settled);
   EXPECT_EQ(values[0], static_cast<double>(kCount));
@@ -492,13 +492,12 @@ TEST(SettleCycleByReads, ReversedChainSettlesInBoundedTime) {
 TEST(SettleCycleByReads, KeepsThePreviousOrderAmongMembersReadyTogether) {
   // 0 reads 3, 2 reads 1, 4 reads 3.
   const std::vector<std::vector<std::size_t>> edges{{3U}, {}, {1U}, {}, {3U}};
-  const SettleOutcome out = settle_cycle_by_reads(
-      edges.size(),
-      [&](std::size_t i, std::vector<std::size_t>* reads, std::vector<ObservedReadRegion>*) {
-        *reads = edges[i];
-        return Value::number(0.0);
-      },
-      [](std::size_t, Value) {});
+  const auto evaluate = [&](std::size_t i, std::vector<std::size_t>* reads, std::vector<ObservedReadRegion>*) {
+    *reads = edges[i];
+    return Value::number(0.0);
+  };
+  const auto commit = [](std::size_t, Value) {};
+  const SettleOutcome out = settle_cycle_by_reads(edges.size(), evaluate, commit);
   EXPECT_TRUE(out.settled);
   EXPECT_EQ(out.last_order, (std::vector<std::size_t>{1U, 2U, 3U, 4U, 0U}));
 }

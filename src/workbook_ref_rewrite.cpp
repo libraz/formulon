@@ -107,12 +107,6 @@ pugi::xml_node first_workbook_view(const pugi::xml_document& document) {
   return root.child("workbookView");
 }
 
-// `text` rewritten under `transform`, or nothing when it is unchanged.
-std::optional<std::string> rewritten_formula(std::string_view text, const parser::RefTransform& transform) {
-  FormulaRewriteResult result = rewrite_formula(text, transform);
-  return result.changed ? std::optional<std::string>(std::move(result.text)) : std::nullopt;
-}
-
 // The order an x14 conditional format with no linked legacy format takes from its own rules. Formula-threshold icon
 // sets take the value order as measured for a cross-sheet threshold under inserts and deletes on both axes; one
 // measured delete keeps the pre-edit order instead (RawX14FormulaIconSetDeleteOrderGap). The rest stay in place.
@@ -172,8 +166,9 @@ std::vector<FormulaCellUpdate> rewritten_formula_cells_by_scan(const Sheet& shee
 
 }  // namespace
 
-io::FormulaRemap formula_remap(const parser::RefTransform& transform) {
-  return [&transform](std::string_view text) { return rewritten_formula(text, transform); };
+std::optional<std::string> rewritten_formula(std::string_view text, const parser::RefTransform& transform) {
+  FormulaRewriteResult result = rewrite_formula(text, transform);
+  return result.changed ? std::optional<std::string>(std::move(result.text)) : std::nullopt;
 }
 
 std::vector<FormulaCellUpdate> rewritten_formula_cells(Sheet& sheet, const parser::RefTransform& transform) {
@@ -289,7 +284,8 @@ void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets
       // Formulas inside retained extensions: sparkline sources, x14 rule and
       // validation formulas.
       std::string ext_lst = sheet.ext_lst_xml();
-      if (io::remap_ext_lst_formulas(ext_lst, formula_remap(transform))) {
+      const auto remap = [&transform](std::string_view text) { return rewritten_formula(text, transform); };
+      if (io::remap_ext_lst_formulas(ext_lst, remap)) {
         sheet.set_ext_lst_xml(std::move(ext_lst));
       }
     }
@@ -457,13 +453,12 @@ bool rewrite_defined_names(DefinedNameTable& names, const std::vector<const pars
 }
 
 void shift_retained_extension_ranges(Sheet& sheet, const StructuralEdit& edit) {
-  const io::SqrefRemap remap = [&edit](std::vector<MergeRange>& ranges) {
+  const auto remap = [&edit](std::vector<MergeRange>& ranges) {
     shift_sqref_ranges(ranges, edit, SqrefOrder::kInPlace);
   };
   // An x14 conditional format follows the order of the legacy format its rule ids link to;
   // an unlinked one takes the order of its own rules.
-  const io::CfSqrefRemap cf_remap = [&edit, &sheet](std::vector<MergeRange>& ranges,
-                                                    const std::vector<io::X14CfRuleRef>& rules) {
+  const auto cf_remap = [&edit, &sheet](std::vector<MergeRange>& ranges, const std::vector<io::X14CfRuleRef>& rules) {
     SqrefOrder order = UnlinkedX14CfSqrefOrder(rules);
     bool far_edge_whole = !rules.empty() && std::none_of(rules.begin(), rules.end(), [](const io::X14CfRuleRef& rule) {
       return rule.far_edge_splits;
@@ -483,16 +478,14 @@ void shift_retained_extension_ranges(Sheet& sheet, const StructuralEdit& edit) {
     }
     shift_cf_sqref_ranges(ranges, edit, order, far_edge_whole);
   };
-  const io::SqrefRemap dv_remap = [&edit](std::vector<MergeRange>& ranges) {
-    shift_validation_sqref_ranges(ranges, edit);
-  };
+  const auto dv_remap = [&edit](std::vector<MergeRange>& ranges) { shift_validation_sqref_ranges(ranges, edit); };
   // A row/column insert gives the new band a copy of each sparkline hosted next to it.
   const bool clones = !edit.band.has_value() && !edit.is_delete && edit.index > 0U;
   const io::SparklineClone clone{edit.row_axis, edit.index - 1U, edit.count};
   std::string ext_lst = sheet.ext_lst_xml();
   std::vector<std::size_t> removed_groups;
-  if (io::remap_ext_lst_sqrefs(ext_lst, remap, clones ? &clone : nullptr, rewritten_formula, &removed_groups, &cf_remap,
-                               &dv_remap)) {
+  if (io::remap_ext_lst_sqrefs(ext_lst, remap, clones ? &clone : nullptr, rewritten_formula, &removed_groups, cf_remap,
+                               dv_remap)) {
     sheet.set_ext_lst_xml(std::move(ext_lst));
   }
   // A dropped group takes its session id along; the ids of the groups after it stay theirs.
@@ -505,8 +498,7 @@ void shift_retained_extension_ranges(Sheet& sheet, const StructuralEdit& edit) {
   io::remap_worksheet_children(sheet.mutable_raw_extensions(), edit);
   if (!sheet.xlsb_tail().empty()) {
     XlsbSheetTail tail = sheet.xlsb_tail();
-    const io::xlsb::CfBlockSqrefRemap cf_block_remap = [&edit, &sheet](std::vector<MergeRange>& ranges,
-                                                                       cf::ConditionalFormat format) {
+    const auto cf_block_remap = [&edit, &sheet](std::vector<MergeRange>& ranges, cf::ConditionalFormat format) {
       format.sqref = cf::sqref_of(ranges);
       ranges = cf_sqref_after_edit(format, edit, sheet.name());
     };

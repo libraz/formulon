@@ -8,13 +8,13 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "sheet.h"
 #include "sheet_metadata.h"
+#include "utils/function_ref.h"
 
 namespace formulon {
 
@@ -37,7 +37,7 @@ using DvPieceEdit = PieceEdit<DataValidation>;
 // passes the int32 maximum less `headroom`, the same order is numbered densely from 1 instead. Returns the sheet's
 // highest priority afterwards.
 std::int64_t renumber_cf_priorities(Workbook& wb, std::size_t sheet_index, const std::vector<std::int64_t>& wanted,
-                                    const std::function<std::int64_t(std::int64_t)>& retained, std::int64_t headroom);
+                                    FunctionRef<std::int64_t(std::int64_t)> retained, std::int64_t headroom);
 
 // Takes the edited sheet's conditional formats that `edit` re-adjusts out of sheet `sheet_index`; a band edit takes
 // none. Re-created rules take priorities past the book's highest, the rules held outside the model included; when
