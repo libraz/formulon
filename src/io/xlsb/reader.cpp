@@ -29,6 +29,7 @@
 #include <utility>
 #include <vector>
 
+#include "chart/chart_ref.h"
 #include "default_content_type.h"
 #include "defined_name.h"
 #include "io/cf_merge.h"
@@ -566,7 +567,7 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   ASSIGN_OR_RETURN(std::vector<XlsbSupBook> sup_books, DecodeSupBooks(wb_bytes));
   ASSIGN_OR_RETURN(auto sheet_ranges_or, DecodeExternSheet(wb_bytes, sup_books));
   std::vector<XlsbSheetRange>& sheet_ranges = sheet_ranges_or;
-  NumberExternalBooksByFirstUse(sup_books, sheet_ranges);
+  const std::vector<std::uint32_t> book_remap = NumberExternalBooksByFirstUse(sup_books, sheet_ranges);
 
   // 5. Build the workbook bottom-up.
   Workbook wb = Workbook::create_empty();
@@ -732,6 +733,10 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   wb.set_unknown_workbook_rels(std::move(wb_rels_or.unknown_rels));
   // The parts only a dropped table part's rels referenced go with it, once every model root is in place.
   RemoveDroppedTableOrphans(zip, wb, dropped_tables);
+  // Chart parts spell a link by its stored number.
+  if (!book_remap.empty()) {
+    chart_ref::respell_all_book_indices(wb, book_remap);
+  }
 
   // Last, once nothing else dirties formulas: the stale set Excel opens with follows fAlwaysCalc.
   finish_loaded_workbook(wb, options, recalc_marked, arrays_without_aca);

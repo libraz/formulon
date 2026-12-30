@@ -94,7 +94,8 @@ std::uint16_t ExternalLinkSbt(ByteSpan part) {
 
 /// Renumbers the external books by first appearance in the `BrtExternSheet` list; books no entry
 /// names follow in stored order. `books` and `ranges` are rewritten to the same new numbers.
-void NumberExternalBooksByFirstUse(std::vector<XlsbSupBook>& books, std::vector<XlsbSheetRange>& ranges) {
+std::vector<std::uint32_t> NumberExternalBooksByFirstUse(std::vector<XlsbSupBook>& books,
+                                                         std::vector<XlsbSheetRange>& ranges) {
   std::map<std::uint32_t, std::uint32_t> renumber;
   std::uint32_t next = 1;
   const auto assign = [&](std::uint32_t old_number) {
@@ -121,6 +122,16 @@ void NumberExternalBooksByFirstUse(std::vector<XlsbSupBook>& books, std::vector<
       range.external_book = it->second;
     }
   }
+  std::vector<std::uint32_t> remap;
+  bool identity = true;
+  for (const auto& [old_number, new_number] : renumber) {
+    while (remap.size() < old_number) {
+      remap.push_back(static_cast<std::uint32_t>(remap.size()));
+    }
+    remap.push_back(new_number);
+    identity = identity && old_number == new_number;
+  }
+  return identity ? std::vector<std::uint32_t>{} : remap;
 }
 
 /// Loads every external link part the supporting-book list names, in

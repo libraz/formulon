@@ -772,6 +772,43 @@ TEST(ExternalLinkRenumber, ARenumberedLinkIsRespelledInTheSavedChart) {
   }
 }
 
+/// `ChartFormulas` with each `[n]` replaced by the base name of the link it selects.
+std::vector<std::string> ChartFormulasByBook(const Workbook& wb) {
+  const std::vector<std::string> targets = LinkTargets(wb);
+  std::vector<std::string> out = ChartFormulas(wb);
+  for (std::string& text : out) {
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+      const std::string prefix = "[" + std::to_string(i + 1U) + "]";
+      if (const std::size_t at = text.find(prefix); at != std::string::npos) {
+        text.replace(at, prefix.size(), "[" + targets[i] + "]");
+        break;
+      }
+    }
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+// An .xlsb load numbers the links by first use in the XTI list; a chart's formulas follow the link they name.
+TEST(ExternalLinkRenumber, AChartKeepsItsBooksThroughAnXlsbSave) {
+  for (const char* book :
+       {"chart_cf", "chart_cf_swapped", "chart_sheet2_cf_sheet3", "chart_sheet2_cf_sheet3_swapped", "chart_x14",
+        "chart_x14_swapped", "chartsheet_cf", "chartsheet_cf_swapped", "table_chart", "table_chart_swapped"}) {
+    SCOPED_TRACE(book);
+    const Workbook input = LoadFixture(std::string("link_holder_order/") + book, ".xlsx");
+    const std::vector<std::string> expected = ChartFormulasByBook(input);
+    ASSERT_FALSE(expected.empty());
+    ASSERT_NE(expected, ChartFormulas(input));
+    auto xlsb = io::xlsb::write_xlsb(input);
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    const Workbook reopened = LoadXlsbBytes(xlsb.value());
+    EXPECT_EQ(ChartFormulasByBook(reopened), expected);
+    auto xlsx = io::write_ooxml(reopened);
+    ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+    EXPECT_EQ(ChartFormulasByBook(LoadBytes(xlsx.value())), expected);
+  }
+}
+
 /// `formulas` with each quoted book path cut to its file name: the fixtures' link directories differ.
 std::vector<std::string> WithoutBookDirectories(std::vector<std::string> formulas) {
   for (std::string& text : formulas) {

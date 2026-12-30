@@ -32,8 +32,10 @@ struct ContentTypesView;
 namespace reader_detail {
 
 /// Renumbers the external books by first appearance in the `BrtExternSheet` list; books no entry
-/// names follow in stored order. `books` and `ranges` are rewritten to the same new numbers.
-void NumberExternalBooksByFirstUse(std::vector<XlsbSupBook>& books, std::vector<XlsbSheetRange>& ranges);
+/// names follow in stored order. `books` and `ranges` are rewritten to the same new numbers. Returns the new number of
+/// each old one, indexed by the old number, or an empty list when no number changes.
+std::vector<std::uint32_t> NumberExternalBooksByFirstUse(std::vector<XlsbSupBook>& books,
+                                                         std::vector<XlsbSheetRange>& ranges);
 
 /// Loads every external link part the supporting-book list names, in `[N]` order, into `wb`.
 void LoadExternalLinkParts(const ZipReader& zip, Workbook& wb, const std::vector<XlsbSupBook>& books);
