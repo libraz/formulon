@@ -43,6 +43,7 @@
 #include "styles.h"
 #include "table.h"
 #include "table_calc_column.h"
+#include "table_totals_sync.h"
 #include "utils/band.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -632,6 +633,8 @@ void Workbook::add_resized_table_columns_locked(std::size_t index, std::uint32_t
       put_cell_text_locked(table.sheet_index, rect.first_row, col, names[i]);
       detail::mark_dependents_dirty(mutator, make_node(table.sheet_index, rect.first_row, col));
     }
+    // Content already on the totals row under the column becomes its totals setting, as when a table is created.
+    apply_totals_cell_locked(*this, mutator, index, i);
   }
 }
 

@@ -19,11 +19,13 @@ export interface Table {
    *  apply, or the update fails with `StatusCode.InvalidArgument`; it may change the table's width, as Excel's Resize
    *  Table does. Columns added on the right are named from their header cells' displayed text (a repeated name
    *  takes `<name>2` on), a blank header cell or a table without a header row taking the next default name; the name
-   *  is written into the header cell as text. Columns dropped from either side leave their cells, formulas and totals
-   *  cells as plain cells, the calculated-column mark going with the column, and every structured reference naming a
-   *  dropped column becomes `#REF!`. A range that adds columns on the left fails with `StatusCode.InvalidArgument`,
-   *  one that adds a column over spill output with `StatusCode.PreconditionFailed`. So does a range that overlaps
-   *  another table, a PivotTable, a data table, a multi-cell array formula or a merged range.
+   *  is written into the header cell as text. Content already on the totals row under an added column becomes its
+   *  totals setting (a number or a boolean its label, as text), unless the patch gives the column one. Columns dropped
+   *  from either side leave their cells, formulas and totals cells as plain cells, the calculated-column mark going
+   *  with the column, and every structured reference naming a dropped column becomes `#REF!`. A range that adds
+   *  columns on the left fails with `StatusCode.InvalidArgument`, one that adds a column over spill output with
+   *  `StatusCode.PreconditionFailed`. So does a range that overlaps another table, a PivotTable, a data table, a
+   *  multi-cell array formula or a merged range.
    *  A range that leaves no data row between the header and totals rows fails with `StatusCode.InvalidArgument`; one
    *  that drops data rows while the table's AutoFilter has criteria hiding a data row fails with
    *  `StatusCode.PreconditionFailed` (a patch that turns the header row off drops the filter first and is not refused).

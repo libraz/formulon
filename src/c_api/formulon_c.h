@@ -3107,7 +3107,10 @@ typedef struct {
  * from their header cells' displayed text (a repeated name takes `<name>2`
  * on), a blank header cell or a table without a header row taking the next
  * default name as `fm_sheet_add_table` names a blank header; the name is
- * written into the header cell as text. Columns dropped from either side
+ * written into the header cell as text. Content already on the totals row
+ * under an added column becomes its totals setting (a number or a boolean
+ * its label, as text), unless the patch gives the column one.
+ * Columns dropped from either side
  * leave their cells, formulas and totals cells as plain cells, the
  * calculated-column mark going with the column, and every structured
  * reference naming a dropped column becomes `#REF!`, in cell formulas,

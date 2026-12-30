@@ -3,6 +3,7 @@
 // from their header cells, dropped columns left as plain cells, structured references to a dropped column sent to
 // #REF!, and a totals row moved to the new last row with the rows between rotating past it.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -124,6 +125,56 @@ TEST(FormulonCApiTableResize, WideningKeepsTheAddedDataCells) {
   BuildTable(wb, [](fm_workbook_t* book) { ASSERT_EQ(fm_sheet_set_number(book, 0, 2, 3, 7.0), 0); });
   ASSERT_EQ(Resize(wb.handle, {0, 0, 4, 3}), 0);
   EXPECT_EQ(Value(wb.handle, 2, 3).u.number, 7.0);
+}
+
+TEST(FormulonCApiTableResize, WideningReadsTheTotalsRowContentUnderTheAddedColumn) {
+  WorkbookGuard wb;
+  BuildTable(wb, [](fm_workbook_t* book) { ASSERT_EQ(fm_sheet_set_text(book, 0, 5, 3, "x"), 0); });
+  fm_table_patch_t totals = FM_STRUCT_INIT(fm_table_patch_t);
+  totals.totals_row_op = FM_PATCH_OP_SET;
+  totals.totals_row = 1;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &totals), 0);
+  ASSERT_EQ(Text(wb.handle, 5, 3), "x");
+  ASSERT_EQ(Resize(wb.handle, {0, 0, 5, 3}), 0) << fm_get_last_error_message();
+  fm_table_column_info_t column = FM_STRUCT_INIT(fm_table_column_info_t);
+  ASSERT_EQ(fm_sheet_get_table_column_at(wb.handle, 0, 0, 3, &column), 0);
+  ASSERT_NE(column.totals_row_label, nullptr);
+  EXPECT_STREQ(column.totals_row_label, "x");
+}
+
+// A totals setting given with the range replaces what the added column's totals cell held.
+TEST(FormulonCApiTableResize, WideningWithATotalsSettingReplacesTheTotalsRowContent) {
+  for (const bool label : {true, false}) {
+    SCOPED_TRACE(label ? "label" : "formula alone");
+    WorkbookGuard wb;
+    BuildTable(wb, [](fm_workbook_t* book) { ASSERT_EQ(fm_sheet_set_formula(book, 0, 5, 3, "=1+1"), 0); });
+    fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
+    patch.totals_row_op = FM_PATCH_OP_SET;
+    patch.totals_row = 1;
+    ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &patch), 0);
+    patch = FM_STRUCT_INIT(fm_table_patch_t);
+    patch.range_op = FM_PATCH_OP_SET;
+    patch.range = {0, 0, 5, 3};
+    std::array<fm_table_column_patch_t, 4> columns{};
+    if (label) {
+      columns[3].totals_row_label_op = FM_PATCH_OP_SET;
+      columns[3].totals_row_label = "Sum";
+    } else {
+      columns[3].totals_row_formula_op = FM_PATCH_OP_SET;
+      columns[3].totals_row_formula = "SUM(";
+    }
+    patch.columns_op = FM_PATCH_OP_SET;
+    patch.columns = columns.data();
+    patch.columns_count = columns.size();
+    ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+    fm_table_column_info_t column = FM_STRUCT_INIT(fm_table_column_info_t);
+    ASSERT_EQ(fm_sheet_get_table_column_at(wb.handle, 0, 0, 3, &column), 0);
+    EXPECT_EQ(column.totals_row_function, FM_TABLE_TOTALS_ROW_FUNCTION_NONE);
+    if (label) {
+      ASSERT_NE(column.totals_row_label, nullptr);
+      EXPECT_STREQ(column.totals_row_label, "Sum");
+    }
+  }
 }
 
 TEST(FormulonCApiTableResize, WideningByTwoColumnsAndRows) {

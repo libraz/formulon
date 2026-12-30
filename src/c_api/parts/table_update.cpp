@@ -64,6 +64,8 @@ struct ColumnPlan {
   std::string calculated_formula;
   /// The mark `calculated_formula` gives the column, as the engine stores it.
   std::string calculated_mark;
+  /// Whether the patch's range adds the column.
+  bool added = false;
 };
 
 /// The table's range and header / totals rows once the rest of the patch is applied.
@@ -126,6 +128,7 @@ fm_status_t plan_column_patches(const fm_workbook_t* wb, std::size_t index, cons
     }
     ColumnPlan plan;
     plan.column = i;
+    plan.added = is_added;
     plan.function_op = entry.totals_row_function_op;
     plan.label_op = entry.totals_row_label_op;
     plan.formula_op = entry.totals_row_formula_op;
@@ -226,11 +229,15 @@ fm_status_t apply_column_plans(fm_workbook_t* wb, std::size_t index, const std::
   for (const ColumnPlan& plan : plans) {
     formulon::TableMetadata& table = book.mutable_tables()[index];
     formulon::TableColumn& col = table.columns[plan.column];
-    const std::string totals_function = merged(plan.function_op, plan.totals_function, col.totals_function);
-    const std::string totals_label = merged(plan.label_op, plan.totals_label, col.totals_label);
+    // An added column given a totals setting starts from none, as planned, not from what its totals cell held.
+    const bool totals_given = plan.function_op != FM_PATCH_OP_KEEP || plan.label_op != FM_PATCH_OP_KEEP ||
+                              plan.formula_op != FM_PATCH_OP_KEEP;
+    const formulon::TableColumn from = plan.added && totals_given ? formulon::TableColumn() : col;
+    const std::string totals_function = merged(plan.function_op, plan.totals_function, from.totals_function);
+    const std::string totals_label = merged(plan.label_op, plan.totals_label, from.totals_label);
     // A function other than `custom` keeps no formula.
     std::string stored_formula =
-        totals_function == "custom" ? merged(plan.formula_op, plan.totals_formula, col.totals_row_formula) : "";
+        totals_function == "custom" ? merged(plan.formula_op, plan.totals_formula, from.totals_row_formula) : "";
     if (totals_function == "custom" && plan.formula_op == FM_PATCH_OP_SET) {
       // Entered at the column's cell on the table's last row, so `[Qty]` and `[@Qty]` bind to this table.
       const std::optional<formulon::MergeRange> rect = formulon::parse_a1_rectangle(table.ref);
@@ -250,8 +257,8 @@ fm_status_t apply_column_plans(fm_workbook_t* wb, std::size_t index, const std::
       stored_formula = std::string(formulon::strip_formula_prefix(stored_formula));
     }
     // A new formula is a plain one; the column's own formula, kept or given again, stays an array formula.
-    const bool array = col.totals_row_formula_array && totals_function == "custom" &&
-                       (plan.formula_op == FM_PATCH_OP_KEEP || stored_formula == col.totals_row_formula);
+    const bool array = from.totals_row_formula_array && totals_function == "custom" &&
+                       (plan.formula_op == FM_PATCH_OP_KEEP || stored_formula == from.totals_row_formula);
     if (col.totals_function != totals_function || col.totals_label != totals_label ||
         col.totals_row_formula != stored_formula || col.totals_row_formula_array != array) {
       col.totals_function = totals_function;

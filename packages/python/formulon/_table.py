@@ -203,7 +203,9 @@ class Table(_NoCopy):
         added on the right are named from their header cells' displayed text
         (a repeated name takes ``<name>2`` on), a blank header cell or a table
         without a header row taking the next default name, written into the
-        header cell as text; columns dropped from either side leave their
+        header cell as text; content already on the totals row under an added
+        column becomes its totals setting (a number or a boolean its label, as
+        text), unless ``columns`` gives the column one; columns dropped from either side leave their
         cells, formulas and totals cells as plain cells, the calculated-column
         mark going with the column, and every structured reference naming a
         dropped column becomes ``#REF!``. A range adding columns on the left
