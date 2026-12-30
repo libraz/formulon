@@ -1,8 +1,8 @@
 // A stored `<phoneticPr>` keeps the attributes it had on an xlsx save, from a
 // shared string and from an inline string alike, while the values it reads as
-// stay the schema defaults; a guide set in code, or one that went through
-// xlsb, spells all three attributes out. An element stored with no `<rPh>`
-// run is kept too, in both formats.
+// stay the schema defaults; a guide set in code spells all three attributes
+// out, and one that went through xlsb leaves out a type or alignment at its
+// default. An element stored with no `<rPh>` run is kept too, in both formats.
 
 #include <cstdint>
 #include <string>
@@ -128,8 +128,8 @@ TEST(PhoneticPrAttributes, SharedStringsKeepEachSpellingApart) {
   EXPECT_NE(again.find(kFullSaved), std::string::npos) << again;
 }
 
-// xlsb stores the whole triple, so a bare guide that went through it comes back with every attribute.
-TEST(PhoneticPrAttributes, BareElementThroughXlsbSpellsEveryAttribute) {
+// xlsb stores the whole triple, and a type or alignment at its default comes back unstated, as in Excel's own .xlsx.
+TEST(PhoneticPrAttributes, BareElementThroughXlsbStaysBare) {
   auto loaded = read_ooxml(test::span_of(BareGuideBook(true)));
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
   auto xlsb_bytes = xlsb::write_xlsb(loaded.value().workbook);
@@ -140,7 +140,7 @@ TEST(PhoneticPrAttributes, BareElementThroughXlsbSpellsEveryAttribute) {
   auto saved = back.value().workbook.save();
   ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
   const std::string parts = GuideParts(saved.value());
-  EXPECT_NE(parts.find(kFullSaved), std::string::npos) << parts;
+  EXPECT_NE(parts.find(kBareSaved), std::string::npos) << parts;
 }
 
 constexpr std::string_view kNoRunGuide = "<phoneticPr fontId=\"1\" type=\"noConversion\"/>";
@@ -249,9 +249,8 @@ TEST(PhoneticPrAttributes, ElementWithoutRunsThroughXlsb) {
   ExpectNoRunGuide(back.value().workbook, "xlsb");
   auto saved = back.value().workbook.save();
   ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
-  EXPECT_NE(
-      GuideParts(saved.value()).find("abc</t><phoneticPr fontId=\"1\" type=\"noConversion\" alignment=\"left\"/>"),
-      std::string::npos)
+  EXPECT_NE(GuideParts(saved.value()).find("abc</t><phoneticPr fontId=\"1\" type=\"noConversion\"/>"),
+            std::string::npos)
       << GuideParts(saved.value());
   auto again = xlsb::write_xlsb(back.value().workbook);
   ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;

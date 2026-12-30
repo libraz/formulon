@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/phonetic_pr.h"
 #include "io/xlsb/record_writer.h"
 #include "utils/status_macros.h"
 #include "utils/text_ops.h"
@@ -104,6 +105,9 @@ class Utf16SliceIndex {
 /// rather than failing the load. The runs have already been decoded by
 /// then, and a guide missing only its rendering hints is still the
 /// reading the user typed.
+///
+/// The type and alignment an `<phoneticPr>` attribute defaults to count as left out of the element: Excel states
+/// neither in the .xlsx of the same book.
 void DecodePhoneticProperties(ByteSpan& cursor, PhoneticProperties& out) {
   auto font_or = read_u16(cursor);
   if (!font_or) {
@@ -116,6 +120,8 @@ void DecodePhoneticProperties(ByteSpan& cursor, PhoneticProperties& out) {
   out.font_id = font_or.value();
   out.type = static_cast<std::uint8_t>(flags_or.value() & 0x03U);
   out.set_alignment(static_cast<std::uint8_t>((flags_or.value() >> 2U) & 0x03U));
+  out.type_present = out.type != parse_phonetic_type({}) ? 1U : 0U;
+  out.alignment_present = out.alignment != parse_phonetic_alignment({}) ? 1U : 0U;
 }
 
 Expected<void, Error> DecodePhoneticTail(ByteSpan& cursor, std::string_view surface, std::vector<PhoneticRun>& out,
