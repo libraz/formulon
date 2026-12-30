@@ -2935,8 +2935,8 @@ typedef struct {
  * R1C1 reference in the profile locale's R1C1 letters (`R2D2` in en, `Z1S1` in
  * de)) and may not be used by another table or by a
  * defined name of any scope (case-insensitive). The range may not overlap
- * another table, a PivotTable, a data table, an array formula or a merged
- * range on the sheet.
+ * another table, a PivotTable, a data table, a multi-cell array formula or
+ * a merged range on the sheet.
  *
  * `style_name` `NULL` applies the workbook's table-style default
  * (`fm_workbook_get_table_style_defaults`), else `TableStyleMedium2`; a styled
@@ -3032,7 +3032,8 @@ typedef struct {
   /** The operation applied to `range`: keep it, or set it; it cannot be cleared. */
   fm_patch_op_t range_op;
   /** The table's new range; it is checked as for `fm_sheet_add_table`, resizes the table, may not overlap the objects
-   *  `fm_sheet_add_table` lists, and may change the table's width (see `fm_sheet_update_table`). */
+   *  `fm_sheet_add_table` lists, may change the table's width and moves a totals row to its last row (see
+   *  `fm_sheet_update_table`). */
   fm_cell_rect_t range;
   /** The operation applied to `header_row`: keep it, or set it; it cannot be cleared. */
   fm_patch_op_t header_row_op;
@@ -3114,6 +3115,14 @@ typedef struct {
  * A range that leaves no data row between the header and totals rows is refused, and so is one that drops data rows
  * while the table's AutoFilter has criteria hiding a data row; a patch that turns the header row off drops the filter
  * first and is not refused.
+ * A new range is also refused on a table whose creation shifted cells down to make room for its data row, while the
+ * table still records that shift.
+ * With a totals row, a range ending on another row moves the totals row to its last row: a shrink moves the dropped
+ * data rows below it and a grow moves the rows it takes in up into the data, references to the moved cells following
+ * them. Such a resize is refused while the cells it moves hold a merged range, a PivotTable, another table or part of
+ * a multi-cell array formula or data table (a column dropped on the left moves with the kept ones unless a column also
+ * drops on the right, so on a grow the moved cells include its cells below the old totals row), and a shrink also when
+ * the rows it drops do not fit below the old totals row.
  *
  * Column patches apply after the range, header and totals rows, so a column's
  * totals settings take effect on the totals row the patch leaves. They are
@@ -3139,8 +3148,11 @@ typedef struct {
  *         a parser status (1000-1014; `fm_get_last_parse_error` gives the code and position) when a totals or
  *         calculated-column formula does not parse;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `range` overlaps another table, a
- *         PivotTable, a data table, an array formula or a merged range, or adds a column over spill output,
+ *         PivotTable, a data table, a multi-cell array formula or a merged range, or adds a column over spill output,
  *         or drops data rows while the table's AutoFilter has criteria hiding a data row,
+ *         or changes the range of a table that still records the cells its creation shifted down,
+ *         or moves a totals row while the cells it moves hold a merged range, a PivotTable, another table or
+ *         part of a multi-cell array formula or data table, or drops more rows than fit below the old totals row,
  *         or when turning the header row on or off cannot shift or has no data row to keep,
  *         or when turning the totals row on finds the row below occupied (a
  *         non-blank cell in the table's columns, or a merged range, table,

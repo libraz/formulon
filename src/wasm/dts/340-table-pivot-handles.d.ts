@@ -22,10 +22,19 @@ export interface Table {
    *  is written into the header cell as text. Columns dropped from either side leave their cells, formulas and totals
    *  cells as plain cells, the calculated-column mark going with the column, and every structured reference naming a
    *  dropped column becomes `#REF!`. A range that adds columns on the left fails with `StatusCode.InvalidArgument`,
-   *  one that adds a column over spill output with `StatusCode.PreconditionFailed`.
+   *  one that adds a column over spill output with `StatusCode.PreconditionFailed`. So does a range that overlaps
+   *  another table, a PivotTable, a data table, a multi-cell array formula or a merged range.
    *  A range that leaves no data row between the header and totals rows fails with `StatusCode.InvalidArgument`; one
    *  that drops data rows while the table's AutoFilter has criteria hiding a data row fails with
    *  `StatusCode.PreconditionFailed` (a patch that turns the header row off drops the filter first and is not refused).
+   *  A new range on a table whose creation shifted cells down to make room for its data row also fails with
+   *  `StatusCode.PreconditionFailed` while the table still records that shift.
+   *  With a totals row, a range ending on another row moves the totals row to its last row: a shrink moves the dropped
+   *  data rows below it and a grow moves the rows it takes in up into the data, references to the moved cells
+   *  following them. Such a resize fails with `StatusCode.PreconditionFailed` while the cells it moves hold a merged
+   *  range, a PivotTable, another table or part of a multi-cell array formula or data table (a column dropped on the
+   *  left moves with the kept ones unless a column also drops on the right, so on a grow the moved cells include its
+   *  cells below the old totals row), and a shrink also when the rows it drops do not fit below the old totals row.
    *
    *  A cell write beside the table can also grow it (see `Sheet.setValue` and `Sheet.setValues`). Only a table with a
    *  header row grows; one with a totals row grows only by columns. It does not grow when a cell the grown range newly

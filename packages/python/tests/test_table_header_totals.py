@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import unittest
+import zipfile
 from typing import Callable, Tuple
 
 from formulon import (
@@ -39,6 +41,30 @@ def sales_sheet(wb: Workbook) -> Table:
 def rect_of(table: Table) -> Tuple[int, int, int, int]:
     rect = table.get_properties().range.rect
     return (rect.first_row, rect.first_col, rect.last_row, rect.last_col)
+
+
+def with_merge(package: bytes, ref: str) -> bytes:
+    """``package`` with ``ref`` merged on the first sheet, which the API refuses to do inside a table."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                text = data.decode("utf-8")
+                assert text.count("</sheetData>") == 1, text
+                merge = f'<mergeCells count="1"><mergeCell ref="{ref}"/></mergeCells>'
+                data = text.replace("</sheetData>", "</sheetData>" + merge).encode("utf-8")
+            target.writestr(item, data)
+    return out.getvalue()
+
+
+def tail_table(wb: Workbook) -> Table:
+    """A1048570:B1048575 as the table ``Tail``: a header, four data rows and a totals row one above the last row."""
+    ws = wb.sheet(0)
+    ws.set_values("A1048570", [["Item", "Qty"], ["a", 1], ["b", 2], ["c", 3], ["d", 4]])
+    table = ws.add_table(TableInput(range="A1048570:B1048574", name="Tail"))
+    table.update(totals_row=True)
+    return table
 
 
 class HeaderRowToggleTests(unittest.TestCase):
@@ -318,6 +344,74 @@ class RangeWidthTests(unittest.TestCase):
             self.assertEqual(rect_of(table), (0, 0, 3, 2))
             table.update(header_row=False, range="A2:C3")
             self.assertEqual(rect_of(table), (1, 0, 2, 2))
+
+    def test_a_range_moving_the_totals_row_up_over_a_merged_range_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            ws.set_text("A4", "z")
+            ws.set_number("B4", 30)
+            table.update(totals_row=True)
+            self.assertEqual(rect_of(table), (0, 0, 4, 1))
+            package = wb.save()
+            table.update(range="A1:B4")
+            self.assertTrue(table.get_properties().totals_row)
+            self.assertEqual(rect_of(table), (0, 0, 3, 1))
+            self.assertEqual((ws.get_value("A5"), ws.get_value("B5")), ("z", 30))
+            table.update(range="A1:B5")
+            self.assertEqual(rect_of(table), (0, 0, 4, 1))
+            self.assertEqual((ws.get_value("A4"), ws.get_value("B4")), ("z", 30))
+        with Workbook.load(with_merge(package, "A4:B4")) as wb:
+            self.assertEqual(wb.sheet(0).list_merges(), [CellRect(3, 0, 3, 1)])
+            table = wb.table("Sales")
+            with self.assertRaises(FormulonError) as caught:
+                table.update(range="A1:B4")
+            self.assertEqual(caught.exception.code, StatusCode.PRECONDITION_FAILED)
+            self.assertIn(
+                "table range cannot change while the cells it moves hold merged cells, a PivotTable, "
+                "or part of a multi-cell array formula or data table",
+                str(caught.exception),
+            )
+            self.assertEqual(rect_of(table), (0, 0, 4, 1))
+
+    def test_a_range_dropping_more_rows_than_fit_below_the_totals_row_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            table = tail_table(wb)
+            self.assertEqual(rect_of(table), (1048569, 0, 1048574, 1))
+            table.update(range="A1048570:B1048574")
+            self.assertEqual(rect_of(table), (1048569, 0, 1048573, 1))
+        with Workbook.create_default() as wb:
+            table = tail_table(wb)
+            with self.assertRaises(FormulonError) as caught:
+                table.update(range="A1048570:B1048573")
+            self.assertEqual(caught.exception.code, StatusCode.PRECONDITION_FAILED)
+            self.assertIn("table range cannot drop more rows than fit below its totals row", str(caught.exception))
+            self.assertEqual(rect_of(table), (1048569, 0, 1048574, 1))
+
+    def test_a_grow_past_the_totals_row_dropping_the_left_column_over_a_merged_range_is_refused(self) -> None:
+        with Workbook.create_default() as wb:
+            ws = wb.sheet(0)
+            table = sales_sheet(wb)
+            ws.set_text("A4", "z")
+            ws.set_number("B4", 30)
+            table.update(totals_row=True)
+            self.assertEqual(rect_of(table), (0, 0, 4, 1))
+            package = wb.save()
+            table.update(range="B1:B7")
+            self.assertTrue(table.get_properties().totals_row)
+            self.assertEqual(rect_of(table), (0, 1, 6, 1))
+        with Workbook.load(with_merge(package, "A6:A7")) as wb:
+            self.assertEqual(wb.sheet(0).list_merges(), [CellRect(5, 0, 6, 0)])
+            table = wb.table("Sales")
+            with self.assertRaises(FormulonError) as caught:
+                table.update(range="B1:B7")
+            self.assertEqual(caught.exception.code, StatusCode.PRECONDITION_FAILED)
+            self.assertIn(
+                "table range cannot change while the cells it moves hold merged cells, a PivotTable, "
+                "or part of a multi-cell array formula or data table",
+                str(caught.exception),
+            )
+            self.assertEqual(rect_of(table), (0, 0, 4, 1))
 
 
 class AutoExpandTests(unittest.TestCase):

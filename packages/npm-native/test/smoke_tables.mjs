@@ -855,6 +855,149 @@ test('a range leaving no data row beside the totals row, or dropping rows while 
   }
 });
 
+/** A1048570:B1048575 as the table `Tail`: a header, four data rows and a totals row one above the last row. */
+function tailWorkbook(mod) {
+  const wb = mod.Workbook.createDefault();
+  const ws = wb.sheet(0);
+  ws.setValues('A1048570', [
+    ['Item', 'Qty'],
+    ['a', 1],
+    ['b', 2],
+    ['c', 3],
+    ['d', 4],
+  ]);
+  ws.addTable({ range: 'A1048570:B1048574', name: 'Tail' }).update({ totalsRow: true });
+  return wb;
+}
+
+test('a range moving the totals row up over a merged range is refused', async () => {
+  const mod = await getModule();
+  const wb = headerWorkbook(mod);
+  let saved;
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    ws.setText('A4', 'z');
+    ws.setNumber('B4', 30);
+    table.update({ totalsRow: true });
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 4, 1));
+    saved = wb.save();
+    table.update({ range: 'A1:B4' });
+    assert.equal(table.getProperties().totalsRow, true);
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 3, 1));
+    assert.deepEqual([ws.getValue('A5'), ws.getValue('B5')], ['z', 30]);
+    table.update({ range: 'A1:B5' });
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 4, 1));
+    assert.deepEqual([ws.getValue('A4'), ws.getValue('B4')], ['z', 30]);
+  } finally {
+    release(wb);
+  }
+  const merged = rewritePackage(saved, {
+    'xl/worksheets/sheet1.xml': (xml) => {
+      assert.equal(xml.split('</sheetData>').length, 2);
+      return xml.replace('</sheetData>', '</sheetData><mergeCells count="1"><mergeCell ref="A4:B4"/></mergeCells>');
+    },
+  });
+  const loaded = mod.Workbook.load(merged);
+  try {
+    assert.deepEqual(
+      loaded
+        .sheet(0)
+        .listMerges()
+        .map((r) => ({ ...r })),
+      [rectLike(3, 0, 3, 1)],
+    );
+    const table = loaded.table('Sales');
+    assert.throws(
+      () => table.update({ range: 'A1:B4' }),
+      (e) =>
+        e.code === mod.StatusCode.PreconditionFailed &&
+        e.message.includes(
+          'table range cannot change while the cells it moves hold merged cells, a PivotTable, ' +
+            'or part of a multi-cell array formula or data table',
+        ),
+    );
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 4, 1));
+  } finally {
+    release(loaded);
+  }
+});
+
+test('a range dropping more rows than fit below the totals row is refused', async () => {
+  const mod = await getModule();
+  const fits = tailWorkbook(mod);
+  try {
+    const table = fits.sheet(0).table(0);
+    assert.deepEqual(rectOf(table), rectLike(1048569, 0, 1048574, 1));
+    table.update({ range: 'A1048570:B1048574' });
+    assert.deepEqual(rectOf(table), rectLike(1048569, 0, 1048573, 1));
+  } finally {
+    release(fits);
+  }
+  const wb = tailWorkbook(mod);
+  try {
+    const table = wb.sheet(0).table(0);
+    assert.throws(
+      () => table.update({ range: 'A1048570:B1048573' }),
+      (e) =>
+        e.code === mod.StatusCode.PreconditionFailed &&
+        e.message.includes('table range cannot drop more rows than fit below its totals row'),
+    );
+    assert.deepEqual(rectOf(table), rectLike(1048569, 0, 1048574, 1));
+  } finally {
+    release(wb);
+  }
+});
+
+test('a grow past the totals row dropping the left column over a merged range is refused', async () => {
+  const mod = await getModule();
+  const wb = headerWorkbook(mod);
+  let saved;
+  try {
+    const ws = wb.sheet(0);
+    const table = ws.table(0);
+    ws.setText('A4', 'z');
+    ws.setNumber('B4', 30);
+    table.update({ totalsRow: true });
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 4, 1));
+    saved = wb.save();
+    table.update({ range: 'B1:B7' });
+    assert.equal(table.getProperties().totalsRow, true);
+    assert.deepEqual(rectOf(table), rectLike(0, 1, 6, 1));
+  } finally {
+    release(wb);
+  }
+  const merged = rewritePackage(saved, {
+    'xl/worksheets/sheet1.xml': (xml) => {
+      assert.equal(xml.split('</sheetData>').length, 2);
+      return xml.replace('</sheetData>', '</sheetData><mergeCells count="1"><mergeCell ref="A6:A7"/></mergeCells>');
+    },
+  });
+  const loaded = mod.Workbook.load(merged);
+  try {
+    assert.deepEqual(
+      loaded
+        .sheet(0)
+        .listMerges()
+        .map((r) => ({ ...r })),
+      [rectLike(5, 0, 6, 0)],
+    );
+    const table = loaded.table('Sales');
+    assert.throws(
+      () => table.update({ range: 'B1:B7' }),
+      (e) =>
+        e.code === mod.StatusCode.PreconditionFailed &&
+        e.message.includes(
+          'table range cannot change while the cells it moves hold merged cells, a PivotTable, ' +
+            'or part of a multi-cell array formula or data table',
+        ),
+    );
+    assert.deepEqual(rectOf(table), rectLike(0, 0, 4, 1));
+  } finally {
+    release(loaded);
+  }
+});
+
 test('a range with a toggle applies the toggle first and refuses a first row that disagrees', async () => {
   const mod = await getModule();
   const wb = headerWorkbook(mod);

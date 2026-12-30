@@ -208,11 +208,21 @@ class Table(_NoCopy):
         mark going with the column, and every structured reference naming a
         dropped column becomes ``#REF!``. A range adding columns on the left
         raises ``InvalidArgumentError``, one adding a column over spill output
-        :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED``. A range that leaves no data row between the
-        header and totals rows raises ``InvalidArgumentError``; one that drops data rows while the table's AutoFilter
-        has criteria hiding a data row raises :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED`` (an
-        update that turns ``header_row`` off drops the filter first and is not refused). The update is
-        all-or-nothing. Rename with :meth:`rename` and change the style with :meth:`update_style_options`.
+        :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED``. So does a range that overlaps another table,
+        a PivotTable, a data table, a multi-cell array formula or a merged range. A range that leaves no data row
+        between the header and totals rows raises ``InvalidArgumentError``; one that drops data rows while the table's
+        AutoFilter has criteria hiding a data row raises :class:`FormulonError` with
+        ``StatusCode.PRECONDITION_FAILED`` (an update that turns ``header_row`` off drops the filter first and is not
+        refused). A new range on a table whose creation shifted cells down to make room for its data row also raises
+        :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED`` while the table still records that shift.
+        With a totals row, a range ending on another row moves the totals row to its last row: a shrink moves the
+        dropped data rows below it and a grow moves the rows it takes in up into the data, references to the moved cells
+        following them. Such a resize raises :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED`` while the
+        cells it moves hold a merged range, a PivotTable, another table or part of a multi-cell array formula or data
+        table (a column dropped on the left moves with the kept ones unless a column also drops on the right, so on a
+        grow the moved cells include its cells below the old totals row), and a shrink also when the rows it drops do
+        not fit below the old totals row. The update is all-or-nothing. Rename with :meth:`rename` and change the style
+        with :meth:`update_style_options`.
 
         A cell write beside the table can also grow it (see
         :meth:`Sheet.set_value` and :meth:`Sheet.set_values`). Only a table
@@ -279,8 +289,12 @@ class Table(_NoCopy):
             when turning the totals row on finds the row below occupied while something
             straddles the table's columns, or the table on the last grid row; or when
             turning it off finds a formula or defined name referencing the totals row;
-            or when ``range`` adds a column over spill output, or drops data rows while the table's
-            AutoFilter has criteria hiding a data row.
+            or when ``range`` overlaps another table, a PivotTable, a data table, a multi-cell array formula or a
+            merged range, adds a column over spill output, drops data rows while the table's
+            AutoFilter has criteria hiding a data row, is given for a table that still records the cells its creation
+            shifted down, moves a totals row while the cells it moves hold a merged range,
+            a PivotTable, another table or part of a multi-cell array formula or data table, or drops more rows than fit
+            below the old totals row.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
