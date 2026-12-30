@@ -14,6 +14,7 @@
 #include "gtest/gtest.h"
 #include "io/auto_filter_xml.h"
 #include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
 #include "io/xlsb/auto_filter_records.h"
 #include "io/xlsb/frt_records.h"
 #include "io/xlsb/reader.h"
@@ -92,6 +93,43 @@ Records ExcelBlock(const std::string& name) {
   return out;
 }
 
+Bytes PartOf(const Bytes& package, const std::string& path) {
+  ZipReader zip;
+  EXPECT_TRUE(static_cast<bool>(zip.open(SpanOf(package))));
+  auto part = zip.read_entry(path);
+  EXPECT_TRUE(static_cast<bool>(part)) << path;
+  return part ? std::move(part.value()) : Bytes{};
+}
+
+/// The three records right before the sheet's BrtBeginAFilter, and every revision-uid record of the sheet.
+struct FilterUid {
+  Records before;
+  Records uids;
+};
+
+FilterUid FilterUidOf(const Bytes& package, const std::string& path) {
+  FilterUid out;
+  const Records records = AsRecords(PartOf(package, path));
+  for (std::size_t i = 0; i < records.size(); ++i) {
+    if (records[i].first == kUid) {
+      out.uids.push_back(records[i]);
+    }
+    if (records[i].first == kBeginAFilter && out.before.empty() && i >= 3U) {
+      out.before.assign(records.begin() + static_cast<std::ptrdiff_t>(i - 3U),
+                        records.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+  }
+  return out;
+}
+
+/// The start tag of the sheet's `<autoFilter>`.
+std::string FilterTag(const Bytes& package, const std::string& path) {
+  const Bytes part = PartOf(package, path);
+  const std::string xml(part.begin(), part.end());
+  const std::size_t at = xml.find("<autoFilter ");
+  return at == std::string::npos ? std::string() : xml.substr(at, xml.find_first_of("/>", at) - at);
+}
+
 /// The source each case is saved from. Excel computes a top-ten threshold and an above-average bound from the data
 /// when it applies the filter, so those two cases start from its own `.xlsx` save, which carries them.
 std::string SourceFile(const std::string& name) {
@@ -118,6 +156,33 @@ TEST(XlsbParityAutoFilterTwins, BlockFromTheSourceMatchesExcel) {
     Bytes out;
     EXPECT_EQ(emit_auto_filter_block(out, SourceFilter(name)), 0U);
     EXPECT_EQ(AsRecords(out), ExcelBlock(name));
+  }
+}
+
+TEST(XlsbParityAutoFilterTwins, FilterKeepsItsRevisionUidBothWays) {
+  const std::string stem = std::string(FORMULON_FIXTURES_DIR) + "/excel/auto_filter_kinds";
+  const Bytes xlsb = ReadFile(stem + ".xlsb");
+  const Bytes xlsx = ReadFile(stem + ".xlsx");
+  auto from_xlsb = read_xlsb(SpanOf(xlsb));
+  auto from_xlsx = read_ooxml(SpanOf(xlsx));
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  auto xlsb_again = write_xlsb_with_result(from_xlsb.value().workbook);
+  auto xlsb_crossed = write_xlsb_with_result(from_xlsx.value().workbook);
+  auto xlsx_crossed = write_ooxml_with_result(from_xlsb.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(xlsb_again) && static_cast<bool>(xlsb_crossed) && static_cast<bool>(xlsx_crossed));
+  for (const char* sheet : {"sheet1", "sheet2", "sheet3"}) {
+    SCOPED_TRACE(sheet);
+    const std::string bin = std::string("xl/worksheets/") + sheet + ".bin";
+    const std::string xml = std::string("xl/worksheets/") + sheet + ".xml";
+    const FilterUid expected = FilterUidOf(xlsb, bin);
+    ASSERT_EQ(expected.before.size(), 3U);
+    ASSERT_EQ(expected.before[1].first, kUid);
+    EXPECT_EQ(FilterUidOf(xlsb_again.value().bytes, bin).before, expected.before);
+    EXPECT_EQ(FilterUidOf(xlsb_again.value().bytes, bin).uids, expected.uids);
+    EXPECT_EQ(FilterUidOf(xlsb_crossed.value().bytes, bin).before, expected.before);
+    EXPECT_NE(FilterTag(xlsx, xml).find("xr:uid="), std::string::npos);
+    EXPECT_EQ(FilterTag(xlsx_crossed.value().bytes, xml), FilterTag(xlsx, xml));
   }
 }
 
@@ -546,7 +611,10 @@ TEST(XlsbParityAutoFilterDateGroups, EveryPlainGroupingMatchesExcel) {
     ASSERT_NE(begin, std::string::npos);
     ASSERT_NE(end, std::string::npos);
     EXPECT_EQ(serialize_auto_filter(*from_xlsx), text.substr(begin, end + 13U - begin));
-    EXPECT_EQ(serialize_auto_filter(*from_xlsb), serialize_auto_filter(*book.sheet(i).auto_filter()));
+    // The authored source carries no revision uid.
+    AutoFilter without_uid = *from_xlsb;
+    without_uid.extra_attrs.clear();
+    EXPECT_EQ(serialize_auto_filter(without_uid), serialize_auto_filter(*book.sheet(i).auto_filter()));
   }
 }
 

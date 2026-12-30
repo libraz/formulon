@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "auto_filter.h"
 #include "io/array_anchor_budget.h"
 #include "io/package_reader_common.h"
 #include "io/protection_xml.h"
@@ -898,6 +899,14 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
   }
   drop_modelled_print_records(state.tail.after_hyperlinks, wb.sheet(sheet_index).print_settings());
   wb.sheet(sheet_index).apply_blank_slot_rule();
+  // The attribute needs the prefix, which the sheet's own revision uid declares.
+  if (const AutoFilter* filter = wb.sheet(sheet_index).auto_filter();
+      filter != nullptr && !state.auto_filter_uid.empty() &&
+      wb.sheet(sheet_index).root_extra_ns_attrs().find(" xmlns:xr=") != std::string::npos) {
+    AutoFilter with_uid = *filter;
+    with_uid.extra_attrs.emplace_back("xr:uid", std::move(state.auto_filter_uid));
+    wb.sheet(sheet_index).set_auto_filter(std::move(with_uid));
+  }
   take_range_protections14(state.tail.after_hyperlinks, state.protected_ranges);
   if (!state.protected_ranges.empty()) {
     write_protected_ranges(wb.sheet(sheet_index).mutable_raw_extensions(), state.protected_ranges);

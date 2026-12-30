@@ -1,6 +1,8 @@
 #include "io/xlsb/auto_filter_records.h"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -9,6 +11,7 @@
 #include "io/auto_filter_xml.h"
 #include "io/xlsb/dxf_props.h"
 #include "io/xlsb/frt_records.h"
+#include "io/xlsb/guid_text.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "sheet.h"
@@ -514,7 +517,7 @@ bool DynamicNeedsBounds(std::uint32_t cft) {
 enum class ColumnFate : std::uint8_t { kWritten, kDropped, kDeferred };
 
 /// 1 when `attrs` holds an attribute the records have no field for. Namespace declarations carry nothing, and the
-/// revision uid is written as its own wrapper in a table and is cosmetic on a sheet.
+/// revision uid is written as its own wrapper.
 std::uint32_t UnwrittenAttrs(const RawAttributes& attrs) {
   return std::any_of(
              attrs.begin(), attrs.end(),
@@ -803,10 +806,24 @@ const std::string* SheetSortStateXml(const Sheet& sheet) {
   return sort_xml;
 }
 
+/// Appends the revision-uid wrapper Excel puts right before a filter that has one.
+void EmitFilterUid(std::vector<std::uint8_t>& out, const AutoFilter& filter) {
+  for (const auto& [name, value] : filter.extra_attrs) {
+    std::array<std::uint8_t, kGuidBytes> guid{};
+    if (name == "xr:uid" && ParseGuid(value, guid)) {
+      emit_acuid(out, kAcUidBeginPayload, guid);
+      return;
+    }
+  }
+}
+
 /// Appends the sheet's AutoFilter and sort-state blocks; returns the settings they cannot hold.
 std::uint32_t EmitSheetFilterBlocks(std::vector<std::uint8_t>& out, const Sheet& sheet) {
   std::uint32_t lost = 0;
   if (const AutoFilter* filter = sheet.auto_filter(); filter != nullptr) {
+    if (!filter->is_opaque()) {
+      EmitFilterUid(out, *filter);
+    }
     lost += emit_auto_filter_block(out, *filter);
   }
   if (const std::string* sort_xml = SheetSortStateXml(sheet); sort_xml != nullptr) {
@@ -838,10 +855,12 @@ void splice_auto_filter(std::vector<std::uint8_t>& before_merges, const Sheet& s
   std::size_t insert_at = 0;
   bool in_filter = false;
   bool in_views = false;
-  for (const FramedRecord& rec : recs) {
+  for (std::size_t i = 0; i < recs.size(); ++i) {
+    const FramedRecord& rec = recs[i];
     // A custom view's filter is the view's own.
     in_views = (in_views || rec.type == kBrtBeginUserShViews) && rec.type != kBrtEndUserShViews;
-    const bool retained_filter = filter != nullptr && !in_views && (in_filter || rec.type == kBeginAFilter);
+    const bool wrapper = rec.type == kAcBegin && i + 3U < recs.size() && recs[i + 3U].type == kBeginAFilter;
+    const bool retained_filter = filter != nullptr && !in_views && (in_filter || wrapper || rec.type == kBeginAFilter);
     in_filter = retained_filter && rec.type != kBrtEndAFilter;
     if (retained_filter) {
       continue;

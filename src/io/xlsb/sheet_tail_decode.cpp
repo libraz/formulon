@@ -56,6 +56,24 @@ Expected<void, Error> SkipThrough(ByteSpan& cursor, std::uint16_t end_type) {
   }
 }
 
+/// Decodes the AutoFilter block whose BrtBeginAFilter is `begin`; `framed` starts the block with its revision-uid
+/// wrapper. A block the model would not write back whole is kept as read, through its BrtEndAFilter.
+Expected<void, Error> DecodeAutoFilter(ByteSpan& cursor, const std::uint8_t* framed, const XlsbRecord& begin,
+                                       std::string uid, SheetDecodeState& state, Sheet& sheet) {
+  ByteSpan after = cursor;
+  auto filter = read_auto_filter_block(after, begin.payload);
+  std::vector<std::uint8_t> rewritten;
+  if (filter && emit_auto_filter_block(rewritten, filter.value()) == 0U) {
+    sheet.set_auto_filter(std::move(filter.value()));
+    state.auto_filter_uid = std::move(uid);
+    cursor = after;
+    return Expected<void, Error>::Ok();
+  }
+  RETURN_IF_ERROR(SkipThrough(cursor, kBrtEndAFilter));
+  RetainFeature(state, static_cast<XlsbRecordType>(begin.type), framed, cursor.data);
+  return Expected<void, Error>::Ok();
+}
+
 }  // namespace
 
 Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* framed, const XlsbRecord& rec,
@@ -153,17 +171,7 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
     return true;
   }
   if (rec.type == kBeginAFilter) {
-    ByteSpan after = cursor;
-    auto filter = read_auto_filter_block(after, rec.payload);
-    std::vector<std::uint8_t> rewritten;
-    if (filter && emit_auto_filter_block(rewritten, filter.value()) == 0U) {
-      sheet.set_auto_filter(std::move(filter.value()));
-      cursor = after;
-      return true;
-    }
-    // A block the model would not write back whole is kept, through its BrtEndAFilter.
-    RETURN_IF_ERROR(SkipThrough(cursor, kBrtEndAFilter));
-    RetainFeature(state, type, framed, cursor.data);
+    RETURN_IF_ERROR(DecodeAutoFilter(cursor, framed, rec, std::string(), state, sheet));
     return true;
   }
   if (rec.type == kBrtBeginSortState) {
@@ -188,18 +196,25 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
     return true;
   }
   if (rec.type == kAcBegin && is_acuid_begin(rec.payload)) {
-    // The sheet's own wrapper is the one BrtEndSheet follows.
+    // The sheet's own wrapper is the one BrtEndSheet follows; the AutoFilter's comes right before it.
     ByteSpan after = cursor;
     auto uid = read_record(after);
     auto end = read_record(after);
     ByteSpan peek = after;
     auto next = read_record(peek);
     if (uid && uid.value().type == kUid && uid.value().payload.size == kGuidBytes && end &&
-        end.value().type == kAcEnd && next &&
-        next.value().type == static_cast<std::uint16_t>(XlsbRecordType::BrtEndSheet)) {
-      set_sheet_uid(sheet, uid.value().payload.data);
-      cursor = after;
-      return true;
+        end.value().type == kAcEnd && next) {
+      if (next.value().type == static_cast<std::uint16_t>(XlsbRecordType::BrtEndSheet)) {
+        set_sheet_uid(sheet, uid.value().payload.data);
+        cursor = after;
+        return true;
+      }
+      if (next.value().type == kBeginAFilter) {
+        cursor = peek;
+        RETURN_IF_ERROR(
+            DecodeAutoFilter(cursor, framed, next.value(), FormatGuid(uid.value().payload.data), state, sheet));
+        return true;
+      }
     }
   }
   const bool is_cf = rec.type == kBrtBeginConditionalFormatting;
