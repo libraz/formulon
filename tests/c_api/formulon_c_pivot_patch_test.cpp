@@ -362,6 +362,47 @@ fm_pivot_data_field_t SumOfAmount(const char* name) {
   return spec;
 }
 
+// A value sort is saved as the position of its data field, so renaming that data field, or the caption the sort was
+// given by, leaves it in place.
+TEST(FormulonCApiPivotPatch, AValueSortFollowsARenameOfItsDataField) {
+  WorkbookGuard wb;
+  LoadScratchPivot(wb);
+  fm_pivot_field_patch_t patch = FM_STRUCT_INIT(fm_pivot_field_patch_t);
+  patch.sort_by_field_op = FM_PATCH_OP_SET;
+  patch.sort_by_field = "Sum of Amount";
+  ASSERT_EQ(fm_sheet_update_pivot_field(wb.handle, 0, kPivot, kRegionField, &patch), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  const fm_pivot_data_field_t renamed = SumOfAmount("Total sales");
+  ASSERT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, 0, &renamed), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(Field(wb.handle).sort_by_field, "Total sales");
+  // A data field left without a caption is named by its source field.
+  const fm_pivot_data_field_t unnamed = SumOfAmount("");
+  ASSERT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, 0, &unnamed), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(Field(wb.handle).sort_by_field, "Amount");
+  ASSERT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, 0, &renamed), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(Field(wb.handle).sort_by_field, "Amount");
+  patch.sort_by_field = "Total sales";
+  ASSERT_EQ(fm_sheet_update_pivot_field(wb.handle, 0, kPivot, kRegionField, &patch), FM_STATUS_OK)
+      << fm_get_last_error_message();
+
+  const auto caption = [&](const char* name) {
+    fm_pivot_field_patch_t p = FM_STRUCT_INIT(fm_pivot_field_patch_t);
+    p.custom_name_op = FM_PATCH_OP_SET;
+    p.custom_name = name;
+    ASSERT_EQ(fm_sheet_update_pivot_field(wb.handle, 0, kPivot, kAmountField, &p), FM_STATUS_OK)
+        << fm_get_last_error_message();
+  };
+  caption("Sales");
+  patch.sort_by_field = "Sales";
+  ASSERT_EQ(fm_sheet_update_pivot_field(wb.handle, 0, kPivot, kRegionField, &patch), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  caption("Revenue");
+  EXPECT_EQ(Field(wb.handle).sort_by_field, "Total sales");
+}
+
 TEST(FormulonCApiPivotPatch, ADataFieldNameHolds255UnitsAndNoMore) {
   WorkbookGuard wb;
   LoadScratchPivot(wb);

@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "c_api/formulon_c.h"
 #include "c_api/parts/common.h"
@@ -103,7 +104,9 @@ fm_status_t apply_set_pivot_data_field(fm_workbook_t* wb, std::size_t sheet_inde
     return rc;
   }
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
+  const std::vector<std::optional<std::size_t>> sorted = formulon::pivot::value_sort_data_fields(*table);
   table->mutable_data_fields()[data_field_index] = std::move(df);
+  formulon::pivot::respell_value_sorts(*table, sorted);
   return edit.commit();
 }
 

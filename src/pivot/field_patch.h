@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -61,6 +62,13 @@ struct PivotItemPatch {
 
 /// True when every item and the default marker of `field` are expanded (a field without items is).
 bool field_show_detail(const PivotField& field) noexcept;
+
+/// The data field each field's value sort orders by, in field order; empty entries sort by label or manually.
+std::vector<std::optional<std::size_t>> value_sort_data_fields(const PivotTable& table);
+
+/// Names the data field of each value sort again after a rename: `sorted` is what `value_sort_data_fields` gave
+/// before it. The sort is saved as a data field position, so it follows the position.
+void respell_value_sorts(PivotTable& table, const std::vector<std::optional<std::size_t>>& sorted);
 
 /// Checks `patch` against field `field_index` of `table` without changing it. `kInvalidArgument` for a field
 /// index out of range, a name too long, or a manual order with a by-field; `kAlreadyExists` for a name taken. The

@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "eval/collation.h"
 #include "pivot/field_lookup.h"
@@ -133,13 +134,36 @@ Expected<void, Error> check_data_field_name(const Workbook& wb, const PivotTable
   return ok();
 }
 
+std::vector<std::optional<std::size_t>> value_sort_data_fields(const PivotTable& table) {
+  std::vector<std::optional<std::size_t>> sorted;
+  sorted.reserve(table.fields().size());
+  for (const PivotField& field : table.fields()) {
+    const std::string& name = field.sort.by_field;
+    sorted.push_back(name.empty() ? std::nullopt : find_value_sort_data_field(table, name));
+  }
+  return sorted;
+}
+
+void respell_value_sorts(PivotTable& table, const std::vector<std::optional<std::size_t>>& sorted) {
+  for (std::size_t i = 0; i < sorted.size() && i < table.fields().size(); ++i) {
+    if (!sorted[i].has_value() || *sorted[i] >= table.data_fields().size() ||
+        find_value_sort_data_field(table, table.fields()[i].sort.by_field) == sorted[i]) {
+      continue;
+    }
+    // A data field without a caption is named by its source field.
+    const PivotDataField& data_field = table.data_fields()[*sorted[i]];
+    const std::string& name =
+        data_field.name.empty() ? table.fields()[data_field.field_index].source_name : data_field.name;
+    if (find_value_sort_data_field(table, name) == sorted[i]) {
+      table.mutable_fields()[i].sort.by_field = name;
+    }
+  }
+}
+
 Expected<void, Error> apply_field_patch(const Workbook& wb, PivotTable& table, std::size_t field_index,
                                         const PivotFieldPatch& patch) {
   RETURN_IF_ERROR(check_field_patch(wb, table, field_index, patch));
   PivotField& field = table.mutable_fields()[field_index];
-  if (patch.custom_name.has_value()) {
-    field.custom_name = *patch.custom_name;
-  }
   if (patch.number_format.has_value()) {
     field.number_format = *patch.number_format;
   }
@@ -180,6 +204,11 @@ Expected<void, Error> apply_field_patch(const Workbook& wb, PivotTable& table, s
         marker.show_detail = *patch.show_detail;
       }
     }
+  }
+  if (patch.custom_name.has_value()) {
+    const std::vector<std::optional<std::size_t>> sorted = value_sort_data_fields(table);
+    field.custom_name = *patch.custom_name;
+    respell_value_sorts(table, sorted);
   }
   return ok();
 }
