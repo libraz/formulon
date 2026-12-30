@@ -60,7 +60,7 @@ bool AddUses(const std::vector<std::uint8_t>& bytes, const DxfPartKey& part, Dxf
     use.part = part;
     use.position = position++;
     if (slot.priority.has_value()) {
-      use.priority = *slot.priority;
+      use.priority = cf_dxf_rank(*slot.priority);
     }
     use.block = slot.block;
     out.uses.push_back(use);

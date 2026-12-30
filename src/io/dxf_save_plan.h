@@ -53,13 +53,18 @@ struct DxfPartKey {
   }
 };
 
+/// The `DxfUse::priority` of a CF rule: its priority, a negative one as 0.
+inline std::uint32_t cf_dxf_rank(std::int32_t priority) {
+  return priority > 0 ? static_cast<std::uint32_t>(priority) : 0U;
+}
+
 /// One reference to a model dxf that a save will write.
 struct DxfUse {
   std::uint32_t model_index = 0;
   DxfUseKind kind = DxfUseKind::kConditionalFormat;
   DxfPartKey part;
   std::uint32_t position = 0;  ///< Document position within the part.
-  /// A CF rule's priority; unset ranks after every set one.
+  /// A CF rule's rank by priority (`cf_dxf_rank`); unset ranks after every set one.
   std::uint32_t priority = std::numeric_limits<std::uint32_t>::max();
   /// False for a use that takes a record but has no index in the written part
   /// (an xlsx x14-only CF rule's inline dxf).

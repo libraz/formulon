@@ -136,9 +136,6 @@ void CollectAutoFilter(Collector& c, const AutoFilter& filter) {
 /// so it is a user with no index in the part.
 void CollectConditionalFormats(Collector& c, const Sheet& sheet, const std::vector<std::string>& sheet_names,
                                const std::vector<DifferentialFormat>& dxfs) {
-  const auto priority_of = [](const cf::CFRule& rule) {
-    return static_cast<std::uint32_t>(rule.priority > 0 ? rule.priority : 0);
-  };
   std::uint32_t ordinal = 0;
   const std::vector<cf::ConditionalFormat> formats = saved_conditional_formats(sheet, dxfs);
   for (const CfBlockView& view : cf_saved_layout(formats)) {
@@ -149,7 +146,7 @@ void CollectConditionalFormats(Collector& c, const Sheet& sheet, const std::vect
         continue;
       }
       any_legacy = true;
-      c.add(rule->dxf_id, DxfUseKind::kConditionalFormat, priority_of(*rule), true);
+      c.add(rule->dxf_id, DxfUseKind::kConditionalFormat, cf_dxf_rank(rule->priority), true);
       if (rule->ext_lst_raw.has_value()) {
         c.xml(*rule->ext_lst_raw, DxfUseKind::kConditionalFormat);
       }
@@ -162,7 +159,7 @@ void CollectConditionalFormats(Collector& c, const Sheet& sheet, const std::vect
     for (const cf::CFRule& rule : block.rules) {
       if (cf::rule_is_x14_only(rule, sheet.name(), &sheet_names)) {
         c.cf_block(ordinal++);
-        c.add(rule.dxf_id, DxfUseKind::kConditionalFormat, priority_of(rule), false);
+        c.add(rule.dxf_id, DxfUseKind::kConditionalFormat, cf_dxf_rank(rule.priority), false);
       }
     }
   }

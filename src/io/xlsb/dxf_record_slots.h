@@ -31,8 +31,8 @@ struct DxfRecordSlot {
   std::size_t slot = 0;          ///< Ordinal of the slot within the record's slot list.
   std::size_t offset = 0;        ///< Byte offset of the u32 within the stream.
   std::uint32_t value = 0;
-  std::optional<std::uint32_t> priority;  ///< A CF rule's priority.
-  std::uint32_t block = 0;                ///< A CF rule's block ordinal in the stream.
+  std::optional<std::int32_t> priority;  ///< A CF rule's priority.
+  std::uint32_t block = 0;               ///< A CF rule's block ordinal in the stream.
 };
 
 /// What a stream holds that bears on the dxf table.

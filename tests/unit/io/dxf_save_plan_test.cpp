@@ -581,9 +581,9 @@ TEST(XlsbDxfRecordSlots, CfRuleSlotCarriesItsPriority) {
   auto scan = scan_dxf_slots(s);
   ASSERT_TRUE(scan);
   ASSERT_EQ(scan.value().slots.size(), 3U);
-  EXPECT_EQ(scan.value().slots[0].priority, 7U);
+  EXPECT_EQ(scan.value().slots[0].priority, 7);
   EXPECT_EQ(scan.value().slots[1].value, 5U);
-  EXPECT_EQ(scan.value().slots[1].priority, 9U);
+  EXPECT_EQ(scan.value().slots[1].priority, 9);
   EXPECT_EQ(scan.value().slots[2].priority, std::nullopt);
 }
 

@@ -192,7 +192,7 @@ Expected<DxfSlotScan, Error> scan_dxf_slots(const std::vector<std::uint8_t>& str
         if (rec.payload.size < offsets.at[s] + 8U) {
           return Corrupt("xlsb CF rule has no priority", rec.type);
         }
-        slot.priority = load_u32(rec.payload.data + offsets.at[s] + 4U);
+        slot.priority = static_cast<std::int32_t>(load_u32(rec.payload.data + offsets.at[s] + 4U));
       }
       scan.slots.push_back(slot);
     }

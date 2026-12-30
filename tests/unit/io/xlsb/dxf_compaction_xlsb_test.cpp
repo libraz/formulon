@@ -494,6 +494,17 @@ TEST(DxfCompactionXlsb, CfRulesOfOneBlockRegisterByPriority) {
   ExpectNoDanglingSlot(package);
 }
 
+// A negative priority ranks ahead of every positive one, as in an xlsx save.
+TEST(DxfCompactionXlsb, ANegativeCfPriorityRegistersFirst) {
+  Workbook wb = BookWithDxfs(2);
+  AddRule(wb, 0, 3, 0U, "$A$1>0");
+  AddRule(wb, 0, -5, 1U, "$A$1>1");
+  auto& formats = wb.sheet(0).mutable_conditional_formats();
+  formats[0].rules.push_back(formats[1].rules[0]);
+  formats.pop_back();
+  EXPECT_EQ(SavedTags(Save(wb)), (std::vector<std::string>{Tag(0), Tag(1)}));
+}
+
 // Two blocks of one sqref save as one block with its rules by priority
 // (Excel's re-save of tie_same_sqref_two_blocks_rev), so the lower priority
 // registers first though its block comes later in the model.
