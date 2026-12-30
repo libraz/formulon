@@ -43,6 +43,7 @@
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
 #include "utils/band.h"
+#include "utils/derived_guid.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
 #include "workbook.h"
@@ -606,6 +607,8 @@ void rebuild_validations(Sheet& sheet, const RuleRotation& rotation) {
         put_validation_texts(copy, group.texts);
         if (group.anchor) {
           copy.runtime_id.assign(validation.runtime_id.value());
+        } else {
+          drop_attr(copy.extra_attrs, "xr:uid");
         }
         rebuilt.push_back(std::move(copy));
       }

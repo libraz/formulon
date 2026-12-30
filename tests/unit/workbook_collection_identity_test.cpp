@@ -177,6 +177,20 @@ TEST(CollectionIdentity, ACutValidationKeepsItsIdOnTheKeptPieces) {
   EXPECT_NE(split, id);
 }
 
+// The saved id is one per validation, so only the pieces kept as the validation itself carry it.
+TEST(CollectionIdentity, ACutValidationKeepsItsSavedIdOnTheKeptPiecesOnly) {
+  Workbook wb = Workbook::create();
+  DataValidation dv = ColumnValidation(7, "A1>0");
+  dv.extra_attrs = " imeMode=\"off\" xr:uid=\"{6B4D1F2A-0C3E-4A5B-9D8E-7F6A5B4C3D2E}\"";
+  const std::string attrs = dv.extra_attrs;
+  wb.sheet(0).mutable_validations().push_back(std::move(dv));
+  ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 2, 1)));
+  const std::vector<DataValidation>& dvs = wb.sheet(0).validations();
+  ASSERT_EQ(dvs.size(), 2U);
+  EXPECT_EQ(dvs[0].extra_attrs, attrs);
+  EXPECT_EQ(dvs[1].extra_attrs, " imeMode=\"off\"");
+}
+
 TEST(CollectionIdentity, ACutValidationKeepsItsIdAfterTheUntouchedOnes) {
   Workbook wb = Workbook::create();
   wb.sheet(0).mutable_validations().push_back(ColumnValidation(7, "A1>0"));

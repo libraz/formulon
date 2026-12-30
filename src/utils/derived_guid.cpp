@@ -86,4 +86,16 @@ void rederive_attr_guid(std::string& attrs, std::string_view key, std::string_vi
   attrs.replace(begin, end - begin, derived_guid(std::string_view(attrs).substr(begin, end - begin), salt));
 }
 
+void drop_attr(std::string& attrs, std::string_view key) {
+  const std::string needle = " " + std::string(key) + "=\"";
+  const std::size_t at = attrs.find(needle);
+  if (at == std::string::npos) {
+    return;
+  }
+  const std::size_t end = attrs.find('"', at + needle.size());
+  if (end != std::string::npos) {
+    attrs.erase(at, end + 1U - at);
+  }
+}
+
 }  // namespace formulon

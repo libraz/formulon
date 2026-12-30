@@ -28,6 +28,7 @@
 #include "sheet.h"
 #include "sheet_metadata.h"
 #include "utils/arena.h"
+#include "utils/derived_guid.h"
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
 #include "workbook.h"
@@ -1258,9 +1259,9 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit) {
   if (outcomes.empty()) {
     return DvPieceEdit{};
   }
-  // The validation over rule list `r`'s ranges, written at its anchor; a copy is a new identity. Nothing when a
-  // formula cannot be written there.
-  const auto validation_over = [&](const CfRuleOutcome& r) -> std::optional<DataValidation> {
+  // The validation over rule list `r`'s ranges, written at its anchor: the source itself with `same`, else a new
+  // identity. Nothing when a formula cannot be written there.
+  const auto validation_over = [&](const CfRuleOutcome& r, bool same) -> std::optional<DataValidation> {
     std::optional<std::vector<std::string>> texts = cf_written_texts(r, *taken[r.source], e);
     if (!texts.has_value()) {
       return std::nullopt;
@@ -1270,6 +1271,11 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit) {
     out.formula1 = std::move((*texts)[0]);
     if (texts->size() > 1U) {
       out.formula2 = std::move((*texts)[1]);
+    }
+    if (same) {
+      out.runtime_id.assign(validations[r.source].runtime_id.value());
+    } else {
+      drop_attr(out.extra_attrs, "xr:uid");
     }
     return out;
   };
@@ -1291,10 +1297,7 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit) {
                                                    [](const CfRuleOutcome& r) { return !r.ranges.empty(); });
     std::optional<DataValidation> own_dv;
     if (!own.ranges.empty()) {
-      own_dv = validation_over(own);
-      if (own_dv.has_value() && same_form) {
-        own_dv->runtime_id.assign(validations[own.source].runtime_id.value());
-      }
+      own_dv = validation_over(own, same_form);
     }
     if (!changed) {
       plan.kept[own.source] = std::move(own_dv);
@@ -1307,7 +1310,7 @@ DvPieceEdit take_dv_piece_edit(Sheet& sheet, const StructuralEdit& edit) {
       if (outcomes[r].ranges.empty()) {
         continue;
       }
-      if (std::optional<DataValidation> added = validation_over(outcomes[r])) {
+      if (std::optional<DataValidation> added = validation_over(outcomes[r], /*same=*/false)) {
         plan.added.push_back(std::move(*added));
       }
     }

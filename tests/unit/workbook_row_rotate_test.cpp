@@ -840,6 +840,21 @@ TEST(WorkbookRowRotate, ASplitElementKeepsItsSessionIdOnTheGroupHoldingItsFirstC
   }
 }
 
+TEST(WorkbookRowRotate, ASplitValidationKeepsItsSavedIdOnTheGroupHoldingItsFirstCell) {
+  Workbook wb = Workbook::create();
+  AddRsTable(wb);
+  AddCustomDv(wb, 0, {"B2:B5"}, "B4>0");
+  wb.sheet(0).mutable_validations()[0].extra_attrs = " xr:uid=\"{6B4D1F2A-0C3E-4A5B-9D8E-7F6A5B4C3D2E}\"";
+
+  Resize(wb, "A1:B5");
+
+  const std::vector<DataValidation>& validations = wb.sheet(0).validations();
+  ASSERT_GT(validations.size(), 1U);
+  for (const DataValidation& dv : validations) {
+    EXPECT_EQ(dv.extra_attrs.empty(), !Covers(dv.ranges, Addr("B2")));
+  }
+}
+
 TEST(WorkbookRowRotate, MovedPrecedentsRecalculateTheirReaders) {
   Workbook wb = Workbook::create();
   AddRsTable(wb);
