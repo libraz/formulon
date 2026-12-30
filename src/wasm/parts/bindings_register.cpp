@@ -413,11 +413,15 @@ EMSCRIPTEN_BINDINGS(formulon) {
       .function("projectPivot", &JsWorkbook::pivotProject)
       .function("isPivotProjectionPending", &JsWorkbook::pivotProjectionPending)
       .function("getPivotSpill", &JsWorkbook::getPivotSpill)
-      .function("getPivotDataFieldDefaultName",
-                emscripten::optional_override([](const JsWorkbook& self, uint32_t sheet, uint32_t pivotIndex,
-                                                 uint32_t fieldIndex, int32_t aggregation, uint32_t excludeDataField) {
-                  return self.pivotDataFieldDefaultName(sheet, pivotIndex, fieldIndex, aggregation, excludeDataField);
-                }))
+      .function(
+          "getPivotDataFieldDefaultName",
+          emscripten::optional_override([](const JsWorkbook& self, uint32_t sheet, uint32_t pivotIndex,
+                                           uint32_t fieldIndex, int32_t aggregation, emscripten::val excludeDataField) {
+            // The argument guard leaves a number or `undefined`, which reads as omitted.
+            return self.pivotDataFieldDefaultName(
+                sheet, pivotIndex, fieldIndex, aggregation,
+                excludeDataField.isUndefined() ? FM_PIVOT_DATA_FIELD_NONE : excludeDataField.as<uint32_t>());
+          }))
       // Without `excludeDataField`, no data field is left out of the numbering.
       .function("getPivotDataFieldDefaultName",
                 emscripten::optional_override([](const JsWorkbook& self, uint32_t sheet, uint32_t pivotIndex,

@@ -1584,6 +1584,7 @@ test('pivotDataFieldDefaultName numbers a repeated source field and rejects bad 
     assert.equal(wb.sheet(0).pivot(pivot).listDataFields()[added].name, first);
     // The same source field again gets the numbered name.
     assert.equal(wb.sheet(0).pivot(pivot).getDataFieldDefaultName(amount, 0), '\u5408\u8a08 / Amount2');
+    assert.equal(wb.sheet(0).pivot(pivot).getDataFieldDefaultName(amount, 0, undefined), '\u5408\u8a08 / Amount2');
     // Leaving out the entry that holds the name frees it, as a replacement would.
     assert.equal(wb.sheet(0).pivot(pivot).getDataFieldDefaultName(amount, 0, added), first);
     expectFailure(() => wb.sheet(0).pivot(pivot).getDataFieldDefaultName(99, 0));
