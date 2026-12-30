@@ -139,6 +139,27 @@ cf::CfValueObject ReadCfvo(const pugi::xml_node& cfvo) {
   return out;
 }
 
+/// The most `<cfvo>` a list is cut from: Excel raises the repair prompt on a longer icon set.
+constexpr std::size_t kTrimmableCfvos = 5U;
+
+/// Cuts a loaded colour scale to the stops Excel saves: its colours up to three, with as many thresholds. One with
+/// fewer thresholds than that, which Excel opens and refuses to save, stays as read.
+void TrimColorScale(cf::ColorScaleSpec* scale) {
+  const std::size_t stops = std::min<std::size_t>(scale->colors.size(), 3U);
+  if (stops >= 2U && scale->thresholds.size() >= stops && scale->thresholds.size() <= kTrimmableCfvos) {
+    scale->thresholds.resize(stops);
+    scale->colors.resize(stops);
+  }
+}
+
+/// Cuts a loaded icon set to the one threshold per icon Excel saves; the floor counts as the first.
+void TrimIconSet(cf::IconSetSpec* set) {
+  const std::size_t boundaries = cf::icon_count(set->name) - 1U;
+  if (set->thresholds.size() > boundaries && set->thresholds.size() < kTrimmableCfvos) {
+    set->thresholds.resize(boundaries);
+  }
+}
+
 void ReadColorScale(const pugi::xml_node& scale, cf::ColorScaleSpec* out) {
   for (pugi::xml_node child = scale.first_child(); child; child = child.next_sibling()) {
     const std::string_view name = child.name();
@@ -148,14 +169,7 @@ void ReadColorScale(const pugi::xml_node& scale, cf::ColorScaleSpec* out) {
       out->colors.push_back(ReadColor(child));
     }
   }
-  // Excel saves four thresholds with four colours as the first three stops, and three thresholds with two colours
-  // as the first two; any other count stays as read.
-  const std::size_t thresholds = out->thresholds.size();
-  const std::size_t colors = out->colors.size();
-  if ((thresholds == 4U && colors == 4U) || (thresholds == 3U && colors == 2U)) {
-    out->thresholds.resize(thresholds - 1U);
-    out->colors.resize(std::min<std::size_t>(colors, 3U));
-  }
+  TrimColorScale(out);
 }
 
 /// An unsigned attribute held in an int32 field; a value past int32 reads as absent, like malformed text.
@@ -379,10 +393,7 @@ void ReadIconSet(const pugi::xml_node& iset, cf::IconSetSpec* out) {
     }
     out->thresholds.push_back(ReadCfvo(cfvo));
   }
-  // A three-icon set with one boundary too many saves without the last one; any other surplus stays as read.
-  if (cf::icon_count(out->name) == 3U && out->thresholds.size() == 3U) {
-    out->thresholds.resize(2U);
-  }
+  TrimIconSet(out);
 }
 
 /// Reads the attributes `<cfRule>` and `<x14:cfRule>` share: type,
@@ -570,6 +581,7 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
         spec.colors.push_back(ReadColor(child));
       }
     }
+    TrimColorScale(&spec);
     out.color_scale = std::move(spec);
     return std::optional<cf::CFRule>(std::move(out));
   }
@@ -599,6 +611,9 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
       return std::optional<cf::CFRule>();
     }
     out.icon_set = read_x14_icon_set(iset);
+    if (out.icon_set->custom_icons.empty()) {
+      TrimIconSet(&*out.icon_set);
+    }
     return std::optional<cf::CFRule>(std::move(out));
   }
   RuleFormulaSlots formulas;

@@ -915,6 +915,32 @@ TEST(CFWriter, LoadedOverlayMatchingTheModelStaysByteIdentical) {
   EXPECT_EQ(merge_x14_cf_entries(loaded, {input}, default_excel_profile().host), loaded);
 }
 
+TEST(CFWriter, ALoadedExtensionIconSetSavesOneThresholdPerIcon) {
+  const std::string loaded =
+      "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" "
+      "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">"
+      "<x14:conditionalFormattings><x14:conditionalFormatting "
+      "xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\">"
+      "<x14:cfRule type=\"iconSet\" priority=\"1\" id=\"{5A9D8B1C-3E4F-4A2B-9C1D-1234567890AB}\">"
+      "<x14:iconSet iconSet=\"3Triangles\"><x14:cfvo type=\"percent\"><xm:f>0</xm:f></x14:cfvo>"
+      "<x14:cfvo type=\"percent\"><xm:f>25</xm:f></x14:cfvo><x14:cfvo type=\"percent\"><xm:f>50</xm:f></x14:cfvo>"
+      "<x14:cfvo type=\"percent\"><xm:f>75</xm:f></x14:cfvo></x14:iconSet></x14:cfRule>"
+      "<xm:sqref>A1:A10</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>";
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_string(("<worksheet>" + loaded + "</worksheet>").c_str()));
+  auto formats = read_conditional_formats(doc.child("worksheet"));
+  ASSERT_TRUE(static_cast<bool>(formats));
+  ASSERT_EQ(formats.value().size(), 1U);
+  // The rule is in the model alone now: loading a sheet strips it from the captured element.
+  const std::string saved = merge_x14_cf_entries(std::string(), formats.value(), default_excel_profile().host);
+  std::size_t thresholds = 0;
+  for (std::size_t at = saved.find("<x14:cfvo "); at != std::string::npos; at = saved.find("<x14:cfvo ", at + 1U)) {
+    ++thresholds;
+  }
+  EXPECT_EQ(thresholds, 3U) << saved;
+  EXPECT_EQ(saved.find("<xm:f>75</xm:f>"), std::string::npos) << saved;
+}
+
 TEST(CFWriter, LoadedOverlaySpellsWholeColumnsAndRowsByTheirCorners) {
   auto input = DataBarWithExtensionSettings("{5A9D8B1C-3E4F-4A2B-9C1D-1234567890AB}");
   cf::DataBarSpec& d = *input.rules[0].data_bar;
