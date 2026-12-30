@@ -757,21 +757,20 @@ void resolve_called_lambda(const parser::AstNode& lambda, LambdaResolution& run)
   close_lambda(outer, state);
 }
 
-// What a call binds to each parameter, read in the caller's scope.
-template <typename ArgAt>
-DeferredArgs argument_footprints(std::uint32_t arity, ArgAt arg_at, WalkState& state) {
+// What `call`, a call of a name or of a value, binds to each parameter, read in the caller's scope.
+DeferredArgs argument_footprints(const parser::AstNode& call, WalkState& state) {
+  const bool lambda_call = call.kind() == parser::NodeKind::LambdaCall;
+  const std::uint32_t arity = lambda_call ? call.as_lambda_call_arity() : call.as_call_arity();
   DeferredArgs out;
   out.reserve(arity);
   for (std::uint32_t i = 0; i < arity; ++i) {
-    out.push_back(bind_arg(arg_at(i), state));
+    out.push_back(bind_arg(lambda_call ? call.as_lambda_call_arg(i) : call.as_call_arg(i), state));
   }
   return out;
 }
 
-// The arguments of `call`, whose `arg_at` gives each, bound in the current environment.
-template <typename ArgAt>
-const DeferredArgs& call_arg_list(const parser::AstNode& call, std::uint32_t arity, ArgAt arg_at,
-                                  LambdaResolution& run) {
+// The arguments of `call` bound in the current environment.
+const DeferredArgs& call_arg_list(const parser::AstNode& call, LambdaResolution& run) {
   WalkState& state = run.state;
   for (const LambdaResolution::ArgList& list : run.arg_lists) {
     if (list.call == &call && list.env == state.env && list.scope == state.name_scope_sheet_id) {
@@ -780,16 +779,31 @@ const DeferredArgs& call_arg_list(const parser::AstNode& call, std::uint32_t ari
   }
   LambdaResolution::ArgList& list =
       run.arg_lists.emplace_back(LambdaResolution::ArgList{&call, state.env, state.name_scope_sheet_id, {}});
-  list.args = argument_footprints(arity, arg_at, state);
+  list.args = argument_footprints(call, state);
   return list.args;
 }
 
-// Runs `resolve` with `call` applied, whose arguments `arg_at` gives.
-template <typename ArgAt, typename Resolve>
-void resolve_call_result(const parser::AstNode& call, std::uint32_t arity, ArgAt arg_at, LambdaResolution& run,
-                         Resolve resolve) {
-  run.calls.push_back(&call_arg_list(call, arity, arg_at, run));
-  resolve();
+// Where a search for lambdas starts: the first of a name's value, a definition and an expression that is set.
+struct LambdaStart {
+  const WalkState::Producer* producer = nullptr;
+  const DefinedName* defined = nullptr;
+  const parser::AstNode* node = nullptr;
+};
+
+void resolve_start(const LambdaStart& start, LambdaResolution& run) {
+  if (start.producer != nullptr) {
+    resolve_producer(*start.producer, run);
+  } else if (start.defined != nullptr) {
+    resolve_named_lambdas(*start.defined, run);
+  } else {
+    resolve_lambdas(*start.node, run);
+  }
+}
+
+// Resolves `callee` with the arguments of `call` applied.
+void resolve_call_result(const parser::AstNode& call, const LambdaStart& callee, LambdaResolution& run) {
+  run.calls.push_back(&call_arg_list(call, run));
+  resolve_start(callee, run);
   run.calls.pop_back();
 }
 
@@ -831,23 +845,19 @@ void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run) {
       if (parser::is_external_name_call(node)) {
         return;
       }
-      const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_lambda_call_arg(i); };
-      resolve_call_result(node, node.as_lambda_call_arity(), arg_at, run,
-                          [&node, &run] { resolve_lambdas(node.as_lambda_call_callee(), run); });
+      resolve_call_result(node, LambdaStart{nullptr, nullptr, &node.as_lambda_call_callee()}, run);
       return;
     }
     case parser::NodeKind::Call: {
       const std::string_view name = node.as_call_name();
-      const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_call_arg(i); };
       const CallNameTarget target = call_name_target(name, state);
       if (target.lexical != nullptr) {
         const WalkState::Producer producer = target.lexical->producer;
-        resolve_call_result(node, node.as_call_arity(), arg_at, run,
-                            [&producer, &run] { resolve_producer(producer, run); });
+        resolve_call_result(node, LambdaStart{&producer, nullptr, nullptr}, run);
         return;
       }
       if (const DefinedName* def = target.defined; def != nullptr) {
-        resolve_call_result(node, node.as_call_arity(), arg_at, run, [def, &run] { resolve_named_lambdas(*def, run); });
+        resolve_call_result(node, LambdaStart{nullptr, def, nullptr}, run);
         return;
       }
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
@@ -861,10 +871,9 @@ void resolve_lambdas(const parser::AstNode& node, LambdaResolution& run) {
 }
 
 // Runs `visitor` on each lambda that calling `start` with `args` invokes; true when lambdas alone bind `args`.
-template <typename Start>
-bool for_each_lambda(const DeferredArgs* args, WalkState& state, LambdaVisitor visitor, Start start) {
+bool for_each_lambda(const DeferredArgs* args, WalkState& state, LambdaVisitor visitor, const LambdaStart& start) {
   LambdaResolution run{state, visitor, {args}, {}, {}, false, false, {}};
-  start(run);
+  resolve_start(start, run);
   return run.site_bound && !run.site_read;
 }
 
@@ -931,8 +940,7 @@ void invoke_argument_lambdas(const DeferredArgs* args, WalkState& state) {
   }
   for (const BoundArg& arg : *args) {
     if (arg.producer.node != nullptr) {
-      for_each_lambda(nullptr, state, kInvokeLambda,
-                      [&arg](LambdaResolution& run) { resolve_producer(arg.producer, run); });
+      for_each_lambda(nullptr, state, kInvokeLambda, LambdaStart{&arg.producer, nullptr, nullptr});
     }
   }
 }
@@ -967,7 +975,7 @@ bool walk_callable_arg(const parser::AstNode& arg, WalkState& state, const Defer
   if (arg.kind() != parser::NodeKind::Lambda) {
     walk(arg, state);
   }
-  if (!for_each_lambda(args, state, kInvokeLambda, [&arg](LambdaResolution& run) { resolve_lambdas(arg, run); })) {
+  if (!for_each_lambda(args, state, kInvokeLambda, LambdaStart{nullptr, nullptr, &arg})) {
     walk_deferred_args(args, 0U, state);
   }
   return true;
@@ -1166,8 +1174,7 @@ void fold_lambda_footprint(const parser::AstNode& lambda, const DeferredArgs* ar
 }
 
 // The footprint of what a call of the value `start` resolves to returns, given `params`.
-template <typename Start>
-std::optional<Footprint> called_footprint(const DeferredArgs& params, WalkState& state, Start start) {
+std::optional<Footprint> called_footprint(const DeferredArgs& params, WalkState& state, const LambdaStart& start) {
   FootprintFold fold;
   for_each_lambda(&params, state,
                   LambdaVisitor{&fold_lambda_footprint, &note_footprint_reentry, &fold_built_in_footprint, &fold},
@@ -1192,15 +1199,12 @@ std::optional<Footprint> call_footprint(const parser::AstNode& node, WalkState& 
   const std::string_view name = node.as_call_name();
   const std::uint32_t arity = node.as_call_arity();
   const CallNameTarget target = call_name_target(name, state);
-  const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_call_arg(i); };
   if (target.lexical != nullptr) {
     const WalkState::Producer producer = target.lexical->producer;
-    return called_footprint(argument_footprints(arity, arg_at, state), state,
-                            [&producer](LambdaResolution& run) { resolve_producer(producer, run); });
+    return called_footprint(argument_footprints(node, state), state, LambdaStart{&producer, nullptr, nullptr});
   }
   if (const DefinedName* def = target.defined; def != nullptr) {
-    return called_footprint(argument_footprints(arity, arg_at, state), state,
-                            [def](LambdaResolution& run) { resolve_named_lambdas(*def, run); });
+    return called_footprint(argument_footprints(node, state), state, LambdaStart{nullptr, def, nullptr});
   }
   if (VolatileTracker::is_dynamic_reference_function(name) || !is_reference_call_name(name)) {
     return std::nullopt;
@@ -1319,9 +1323,7 @@ std::optional<Footprint> reference_footprint(const parser::AstNode& node, WalkSt
       if (parser::is_external_name_call(node)) {
         return std::nullopt;
       }
-      const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_lambda_call_arg(i); };
-      return called_footprint(argument_footprints(node.as_lambda_call_arity(), arg_at, state), state,
-                              [&callee](LambdaResolution& run) { resolve_lambdas(callee, run); });
+      return called_footprint(argument_footprints(node, state), state, LambdaStart{nullptr, nullptr, &callee});
     }
 
     default:
@@ -1814,14 +1816,12 @@ void walk_call(const parser::AstNode& node, WalkState& state) {
   if (lexical != nullptr) {
     // The binding's own expression was walked where it was bound.
     const WalkState::Producer producer = lexical->producer;
-    bound = for_each_lambda(&deferred, state, kInvokeLambda,
-                            [&producer](LambdaResolution& run) { resolve_producer(producer, run); });
+    bound = for_each_lambda(&deferred, state, kInvokeLambda, LambdaStart{&producer, nullptr, nullptr});
   } else if (defined != nullptr) {
     // `Name(args)` evaluates the definition, then invokes each lambda it yields; recursive re-entry is blocked by
     // `name_stack`.
     expand_defined_name(*defined, state);
-    bound = for_each_lambda(&deferred, state, kInvokeLambda,
-                            [defined](LambdaResolution& run) { resolve_named_lambdas(*defined, run); });
+    bound = for_each_lambda(&deferred, state, kInvokeLambda, LambdaStart{nullptr, defined, nullptr});
   }
   if (!builtin && !bound) {
     walk_deferred_args(&deferred, 0U, state);
@@ -1862,16 +1862,14 @@ void walk_lambda_call(const parser::AstNode& node, WalkState& state) {
     }
     return;
   }
-  const auto arg_at = [&node](std::uint32_t i) -> const parser::AstNode& { return node.as_lambda_call_arg(i); };
-  const DeferredArgs deferred = argument_footprints(arity, arg_at, state);
+  const DeferredArgs deferred = argument_footprints(node, state);
   // A directly-invoked LAMBDA's body is walked as invoked below; any other callee is evaluated first: a name, a
   // nested call (currying, `LAMBDA(x, LAMBDA(y, x+y))(3)(4)`) or a LET. `(f)(5)` calls what the name denotes, a
   // LET or LAMBDA binding first, as `f(5)` does.
   if (callee.kind() != parser::NodeKind::Lambda) {
     walk(callee, state);
   }
-  const bool bound = for_each_lambda(&deferred, state, kInvokeLambda,
-                                     [&callee](LambdaResolution& run) { resolve_lambdas(callee, run); });
+  const bool bound = for_each_lambda(&deferred, state, kInvokeLambda, LambdaStart{nullptr, nullptr, &callee});
   for (std::uint32_t i = 0; i < arity; ++i) {
     if (deferred[i].deferred == nullptr) {
       walk(node.as_lambda_call_arg(i), state);
