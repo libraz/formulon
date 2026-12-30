@@ -130,6 +130,8 @@ struct SheetDecodeState {
   std::vector<std::string> cell_watches;
   /// Decoded BrtCellIgnoreEC elements, stored as `<ignoredErrors>` once the sheet is read.
   std::vector<std::string> ignored_errors;
+  /// The `<sortState>` element of a decoded sheet-level sort block, stored once the sheet is read.
+  std::string sort_state;
   /// The `<scenarios>` element a decoded scenario-manager block describes, stored once the sheet is read.
   std::optional<std::string> scenarios;
   /// Source records this sheet could not carry whole (see

@@ -31,8 +31,11 @@
 #include "io/worksheet_child_refs.h"
 #include "io/xlsb/cf_records.h"
 #include "io/xlsb/dv_records.h"
+#include "io/xlsb/frt_records.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/record_ids.h"
+#include "io/xlsb/record_writer.h"
 #include "io/xlsb/sheet_writer.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
@@ -681,6 +684,57 @@ TEST(RetainedChildrenEditFixture, XlsxSaveCountsEachRetainedRecordBlockItCannotW
     ASSERT_TRUE(static_cast<bool>(saved));
     EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, blocks);
   }
+}
+
+/// The `<sortState>` element of `package`'s first sheet, without the namespace Excel declares on it.
+std::string SortStateElement(const std::vector<std::uint8_t>& package) {
+  std::string text = ReadEntry(package, "xl/worksheets/sheet1.xml");
+  constexpr std::string_view kNamespace =
+      " xmlns:xlrd2=\"http://schemas.microsoft.com/office/spreadsheetml/2017/richdata2\"";
+  const std::size_t from = text.find("<sortState");
+  const std::size_t to = text.find("</sortState>");
+  if (from == std::string::npos || to == std::string::npos) {
+    return {};
+  }
+  text = text.substr(from, to - from);
+  if (const std::size_t at = text.find(kNamespace); at != std::string::npos) {
+    text.erase(at, kNamespace.size());
+  }
+  return text;
+}
+
+// Excel's .xlsb and .xlsx saves of a book hold the same sheet-level sort state, and so do the two loads.
+TEST(RetainedChildrenEditFixture, XlsbSortStateSavesAsExcelsXlsxElement) {
+  for (const char* book : {"children_0_base", "children_1_insert_row4", "children_6_insert_colC",
+                           "children_7_delete_colB", "children_8_delete_colsB_D"}) {
+    SCOPED_TRACE(book);
+    const std::string excel = SortStateElement(ReadFixture(std::string(book) + ".xlsx"));
+    EXPECT_EQ(excel.empty(), std::string_view(book) == "children_8_delete_colsB_D");
+    const Workbook wb = Load(ReadFixture(std::string(book) + ".xlsb"), true);
+    EXPECT_EQ(SortStateElement(Save(wb, false)), excel);
+  }
+}
+
+// A filter or sort block the reader kept as records counts once in an .xlsx save, a sort state inside a filter with
+// the filter; the filter of a custom view is not the sheet's.
+TEST(RetainedChildrenEditFixture, XlsxSaveCountsAFilterOrSortBlockKeptAsRecords) {
+  const auto deferred = [](const std::vector<std::uint16_t>& types) {
+    Workbook wb = Workbook::create();
+    XlsbSheetTail tail;
+    for (const std::uint16_t type : types) {
+      xlsb::emit_empty_record(tail.before_merges, type);
+    }
+    wb.sheet(0).set_xlsb_tail(std::move(tail));
+    auto saved = write_ooxml_with_result(wb);
+    EXPECT_TRUE(static_cast<bool>(saved));
+    return saved ? saved.value().diagnostics.deferred_feature_count : 0U;
+  };
+  const std::uint32_t none = deferred({});
+  EXPECT_EQ(deferred({xlsb::kBrtBeginSortState, xlsb::kBrtEndSortState}), none + 1U);
+  EXPECT_EQ(deferred({xlsb::kBeginAFilter, xlsb::kBrtBeginSortState, xlsb::kBrtEndSortState, xlsb::kBrtEndAFilter}),
+            none + 1U);
+  EXPECT_EQ(deferred({xlsb::kBrtBeginUserShViews, xlsb::kBeginAFilter, xlsb::kBrtEndAFilter, xlsb::kBrtEndUserShViews}),
+            none);
 }
 
 // The deletion rule reads a control's worksheet anchor as well as its drawing

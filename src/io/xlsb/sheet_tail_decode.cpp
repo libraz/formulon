@@ -1,6 +1,6 @@
 // MS-XLSB worksheet tail features the model owns and the writer re-emits from `Sheet`: sheet and range
-// protection, scenarios, cell watches, ignored errors, the AutoFilter, the phonetic settings, the
-// conditional-formatting and data-validation blocks and the sheet's closing revision uid.
+// protection, scenarios, cell watches, ignored errors, the AutoFilter, the sheet's sort state, the phonetic settings,
+// the conditional-formatting and data-validation blocks and the sheet's closing revision uid.
 
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/auto_filter_xml.h"
 #include "io/sheet_phonetic.h"
 #include "io/xlsb/auto_filter_records.h"
 #include "io/xlsb/cell_watch_records.h"
@@ -162,6 +163,17 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
     }
     // A block the model would not write back whole is kept, through its BrtEndAFilter.
     RETURN_IF_ERROR(SkipThrough(cursor, kBrtEndAFilter));
+    RetainFeature(state, type, framed, cursor.data);
+    return true;
+  }
+  if (rec.type == kBrtBeginSortState) {
+    ByteSpan after = cursor;
+    if (auto sort = read_sort_state_block(after, rec.payload)) {
+      state.sort_state = serialize_sort_state(sort.value());
+      cursor = after;
+      return true;
+    }
+    RETURN_IF_ERROR(SkipThrough(cursor, kBrtEndSortState));
     RetainFeature(state, type, framed, cursor.data);
     return true;
   }

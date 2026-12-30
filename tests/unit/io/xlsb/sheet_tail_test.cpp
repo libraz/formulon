@@ -436,8 +436,8 @@ TEST(XlsbSheetTail, XlsxSaveCountsRetainedFormatAndValidationBlocks) {
   wb.sheet(0).set_xlsb_tail({});
   auto cleared = io::write_ooxml_with_result(wb);
   ASSERT_TRUE(static_cast<bool>(cleared)) << cleared.error().message;
-  // The raw conditional-format block and the raw data-validation block have no .xlsx form.
-  EXPECT_EQ(kept.value().diagnostics.deferred_feature_count, cleared.value().diagnostics.deferred_feature_count + 2U);
+  // The raw AutoFilter, conditional-format and data-validation blocks have no .xlsx form.
+  EXPECT_EQ(kept.value().diagnostics.deferred_feature_count, cleared.value().diagnostics.deferred_feature_count + 3U);
 }
 
 TEST(XlsbSheetTail, RoundTripKeepsEverySheetLevelFeature) {

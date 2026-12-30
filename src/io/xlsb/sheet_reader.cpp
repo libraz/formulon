@@ -43,6 +43,7 @@
 #include "phonetic.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
+#include "sheet_passthrough.h"
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -906,6 +907,9 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
   }
   if (state.scenarios) {
     write_scenarios(wb.sheet(sheet_index).mutable_raw_extensions(), std::move(*state.scenarios));
+  }
+  if (!state.sort_state.empty()) {
+    replace_raw_child(wb.sheet(sheet_index).mutable_raw_extensions(), "sortState", std::move(state.sort_state));
   }
   if (!state.ignored_errors.empty()) {
     write_ignored_errors(wb.sheet(sheet_index).mutable_raw_extensions(), state.ignored_errors);
