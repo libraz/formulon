@@ -216,6 +216,7 @@ struct DTables {
   std::vector<Value> db;
   std::uint32_t db_rows = 0;
   std::uint32_t db_cols = 0;
+  std::uint32_t db_declared_rows = 0;  // More than `db_rows` when rows of a whole column were left unread.
   std::vector<Value> crit;
   std::uint32_t crit_rows = 0;
   std::uint32_t crit_cols = 0;
@@ -483,14 +484,13 @@ bool resolve_database(const parser::AstNode& call, Arena& arena, const FunctionR
     *out_err = Value::error(ErrorCode::Value);
     return false;
   }
-  std::uint32_t declared_rows = 0;
   out->db_arg = &evaluated_reference_node(call.as_call_arg(0), arena, registry, ctx);
-  if (!resolve_table_arg(*out->db_arg, arena, registry, ctx, &out->db, &out->db_rows, &out->db_cols, &declared_rows,
-                         out_err)) {
+  if (!resolve_table_arg(*out->db_arg, arena, registry, ctx, &out->db, &out->db_rows, &out->db_cols,
+                         &out->db_declared_rows, out_err)) {
     return false;
   }
   // A whole column holding its headers alone is a database without records.
-  if (std::max(out->db_rows, declared_rows) < 2U) {
+  if (std::max(out->db_rows, out->db_declared_rows) < 2U) {
     *out_err = Value::error(ErrorCode::Value);
     return false;
   }
@@ -517,6 +517,18 @@ bool resolve_criteria(const parser::AstNode& call, Arena& arena, const FunctionR
     return false;
   }
   return true;
+}
+
+// Ends a database read from a sheet at the last used row of that sheet, whichever column it is used in.
+void end_database_at_used_rows(DTables* t, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
+  const TableAnchor anchor = table_anchor(*t->db_arg, arena, registry, ctx);
+  if (anchor.sheet == nullptr) {
+    return;
+  }
+  const auto used = ctx.populated_extent(*anchor.sheet, anchor.row, 0U, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U);
+  const std::uint32_t used_rows = used ? used->last_row - anchor.row + 1U : 1U;
+  t->db_rows = std::min(std::max(t->db_rows, t->db_declared_rows), used_rows);
+  t->db.resize(static_cast<std::size_t>(t->db_rows) * t->db_cols, Value::blank());
 }
 
 // The `field` argument's value, with `*from_reference` telling whether it was
@@ -588,6 +600,7 @@ Value eval_dfunction(const parser::AstNode& call, Arena& arena, const FunctionRe
     if (!resolve_criteria(call, arena, registry, ctx, &t, &err)) {
       return err;
     }
+    end_database_at_used_rows(&t, arena, registry, ctx);
     const std::vector<CompiledCriterionRow> criteria = compile_criteria(t, arena, registry, ctx);
     return Value::number(static_cast<double>(matching_records(t, criteria, arena, registry, ctx).size()));
   }

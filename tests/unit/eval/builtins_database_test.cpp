@@ -1115,6 +1115,30 @@ TEST(BuiltinsDatabase, AnOmittedFieldCountsTheMatchingRecords) {
   }
 }
 
+TEST(BuiltinsDatabase, AnOmittedFieldCountsRecordsToTheLastUsedRow) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.add_sheet("Sheet2"));
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(0, 0, Value::text("k"));
+  sheet.set_cell_value(0, 1, Value::text("v"));
+  sheet.set_cell_value(1, 0, Value::text("a"));
+  sheet.set_cell_value(1, 1, Value::number(5.0));
+  sheet.set_cell_value(0, 3, Value::text("k"));
+  const auto count = [&](const char* src, const Sheet& home) {
+    const Value v = EvalIn(src, wb, home);
+    EXPECT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
+    return v.is_number() ? v.as_number() : -1.0;
+  };
+  EXPECT_EQ(count("=DCOUNT(Sheet1!A1:B5,,Sheet1!D1:D2)", wb.sheet(1)), 1.0);
+  sheet.set_cell_formula(40, 7, "=1");
+  EXPECT_EQ(count("=DCOUNT(A1:B5,,D1:D2)", sheet), 4.0);
+  EXPECT_EQ(count("=DCOUNTA(A1:B5,,D1:D2)", sheet), 4.0);
+  EXPECT_EQ(count("=DCOUNTA(A1:B5,1,D1:D2)", sheet), 1.0);
+  for (const char* src : {"=DCOUNT(A:B,,D1:D2)", "=DCOUNT(A1:B1048576,,D1:D2)", "=DCOUNTA(A:B,,D1:D2)"}) {
+    EXPECT_EQ(count(src, sheet), 40.0) << src;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Computed criteria: a formula under a header naming no database column
 // ---------------------------------------------------------------------------
