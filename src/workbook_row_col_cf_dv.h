@@ -14,7 +14,6 @@
 
 #include "sheet.h"
 #include "sheet_metadata.h"
-#include "utils/function_ref.h"
 
 namespace formulon {
 
@@ -31,13 +30,6 @@ struct PieceEdit {
 };
 using CfPieceEdit = PieceEdit<cf::ConditionalFormat>;
 using DvPieceEdit = PieceEdit<DataValidation>;
-
-// Renumbers the conditional format priorities of sheet `sheet_index`: its modelled rules, in format order, take
-// `wanted`, and a rule it holds outside the model takes `retained(p)` for its priority `p`. When a value is below 1 or
-// passes the int32 maximum less `headroom`, the same order is numbered densely from 1 instead. Returns the sheet's
-// highest priority afterwards.
-std::int64_t renumber_cf_priorities(Workbook& wb, std::size_t sheet_index, const std::vector<std::int64_t>& wanted,
-                                    FunctionRef<std::int64_t(std::int64_t)> retained, std::int64_t headroom);
 
 // Takes the edited sheet's conditional formats that `edit` re-adjusts out of sheet `sheet_index`; a band edit takes
 // none. Re-created rules take priorities past the book's highest, the rules held outside the model included; when

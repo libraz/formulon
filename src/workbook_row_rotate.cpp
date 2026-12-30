@@ -46,10 +46,10 @@
 #include "utils/formula_text.h"
 #include "utils/index_sort.h"
 #include "workbook.h"
+#include "workbook_cf_priority.h"
 #include "workbook_formula_index.h"
 #include "workbook_internal.h"
 #include "workbook_ref_rewrite.h"
-#include "workbook_row_col_cf_dv.h"
 
 namespace formulon {
 

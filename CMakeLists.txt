@@ -183,6 +183,7 @@ set(FORMULON_CORE_SOURCES
   src/workbook_formula_index.cpp
   src/workbook_ref_rewrite.cpp
   src/workbook_data_table.cpp
+  src/workbook_cf_priority.cpp
   src/workbook_row_col_cf_dv.cpp
   src/workbook_row_col_edit.cpp
   src/workbook_row_col_plan.cpp
