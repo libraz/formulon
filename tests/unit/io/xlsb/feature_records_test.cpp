@@ -48,6 +48,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -79,6 +80,7 @@
 #include "parser/ast_format.h"
 #include "parser/parser.h"
 #include "sheet.h"
+#include "sheet_passthrough.h"
 #include "utils/arena.h"
 #include "workbook.h"
 #include "zip_repack_helpers.h"
@@ -2336,6 +2338,84 @@ TEST(XlsbFeatureRecords, AboveAverageDeviationsRoundTrip) {
   }
   auto again = io::xlsb::write_xlsb(back);
   EXPECT_TRUE(static_cast<bool>(again)) << again.error().message;
+}
+
+/// A rule head with `priority` as iPri: iType, iTemplate and dxfId first, behind an empty FRT header for x14.
+std::vector<std::uint8_t> RuleHeadPayload(bool x14, std::uint32_t priority) {
+  std::vector<std::uint8_t> out;
+  if (x14) {
+    io::xlsb::emit_u32(out, 0U);
+  }
+  for (int i = 0; i < 3; ++i) {
+    io::xlsb::emit_u32(out, 0U);
+  }
+  io::xlsb::emit_u32(out, priority);
+  return out;
+}
+
+std::vector<std::int64_t> RetainedPriorities(const Workbook& wb) {
+  std::vector<std::int64_t> out;
+  EXPECT_TRUE(io::xlsb::retained_cf_priorities(wb, 0, &out));
+  return out;
+}
+
+// The retained rules' priorities read in record order across the tail slots, a linked data bar's absent priority
+// excluded; a remap rewrites them all or, when one mapped value is out of range, none.
+TEST(XlsbFeatureRecords, RetainedCfPrioritiesReadAndRemapTogether) {
+  Workbook wb = Workbook::create();
+  XlsbSheetTail tail;
+  io::xlsb::emit_record(tail.before_merges, io::xlsb::kBrtBeginCFRule, RuleHeadPayload(false, 5U));
+  io::xlsb::emit_record(tail.after_hyperlinks, io::xlsb::kBeginCfRule14, RuleHeadPayload(true, 7U));
+  io::xlsb::emit_record(tail.after_hyperlinks, io::xlsb::kBeginCfRule14, RuleHeadPayload(true, 0xFFFFFFFFU));
+  wb.sheet(0).set_xlsb_tail(tail);
+  EXPECT_EQ(RetainedPriorities(wb), (std::vector<std::int64_t>{5, 7}));
+  std::int64_t max = 0;
+  ASSERT_TRUE(io::xlsb::retained_cf_priority_max(wb, 0, &max));
+  EXPECT_EQ(max, 7);
+
+  ASSERT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p + 10; }));
+  EXPECT_EQ(RetainedPriorities(wb), (std::vector<std::int64_t>{15, 17}));
+  const std::vector<std::uint8_t>& last = wb.sheet(0).xlsb_tail().after_hyperlinks;
+  ASSERT_GE(last.size(), 4U);
+  EXPECT_EQ(io::xlsb::load_u32(last.data() + last.size() - 4U), 0xFFFFFFFFU);
+
+  const XlsbSheetTail before = wb.sheet(0).xlsb_tail();
+  EXPECT_FALSE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p == 17 ? 0 : p + 1; }));
+  EXPECT_FALSE(io::xlsb::remap_retained_cf_priorities(
+      wb, 0, [](std::int64_t p) { return p == 17 ? std::int64_t{std::numeric_limits<std::int32_t>::max()} + 1 : p; }));
+  EXPECT_EQ(wb.sheet(0).xlsb_tail().before_merges, before.before_merges);
+  EXPECT_EQ(wb.sheet(0).xlsb_tail().after_hyperlinks, before.after_hyperlinks);
+
+  // A stored priority the map leaves as it is stays, even outside the range a changed one must fall in.
+  XlsbSheetTail zero;
+  io::xlsb::emit_record(zero.before_merges, io::xlsb::kBrtBeginCFRule, RuleHeadPayload(false, 0U));
+  io::xlsb::emit_record(zero.before_merges, io::xlsb::kBrtBeginCFRule, RuleHeadPayload(false, 3U));
+  wb.sheet(0).set_xlsb_tail(zero);
+  ASSERT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p == 3 ? 4 : p; }));
+  EXPECT_EQ(RetainedPriorities(wb), (std::vector<std::int64_t>{0, 4}));
+}
+
+// A legacy record's priority is signed: a negative one ranks below every positive one and never raises the maximum.
+TEST(XlsbFeatureRecords, RetainedCfPrioritiesAreSigned) {
+  const auto priority_bytes = static_cast<std::uint32_t>(-5);
+  Workbook wb = Workbook::create();
+  XlsbSheetTail tail;
+  io::xlsb::emit_record(tail.before_merges, io::xlsb::kBrtBeginCFRule, RuleHeadPayload(false, priority_bytes));
+  wb.sheet(0).set_xlsb_tail(tail);
+  std::int64_t max = -1;
+  EXPECT_TRUE(io::xlsb::retained_cf_priority_max(wb, 0, &max));
+  EXPECT_EQ(max, 0);
+
+  io::xlsb::emit_record(tail.before_merges, io::xlsb::kBrtBeginCFRule, RuleHeadPayload(false, 3U));
+  wb.sheet(0).set_xlsb_tail(tail);
+  EXPECT_EQ(RetainedPriorities(wb), (std::vector<std::int64_t>{-5, 3}));
+  EXPECT_TRUE(io::xlsb::retained_cf_priority_max(wb, 0, &max));
+  EXPECT_EQ(max, 3);
+
+  EXPECT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p; }));
+  EXPECT_EQ(wb.sheet(0).xlsb_tail().before_merges, tail.before_merges);
+  EXPECT_TRUE(io::xlsb::remap_retained_cf_priorities(wb, 0, [](std::int64_t p) { return p + 10; }));
+  EXPECT_EQ(RetainedPriorities(wb), (std::vector<std::int64_t>{5, 13}));
 }
 
 }  // namespace

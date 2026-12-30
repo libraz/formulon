@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <optional>
@@ -828,16 +829,57 @@ bool tail_holds_unmodelled_cf(const XlsbSheetTail& tail, const std::vector<cf::C
 
 namespace {
 
-/// iPri of a BrtBeginCFRule14 payload `p`, past its optional FRTFormula list; false when the head does not frame.
-bool Rule14Priority(ByteSpan p, std::uint32_t& out) {
+/// The iPri field of a BrtBeginCFRule14 payload `p`, past its optional FRTFormula list; null when the head does not
+/// frame.
+const std::uint8_t* Rule14PriorityField(ByteSpan p) {
   if (!skip_frt_formula_header(p)) {
-    return false;
+    return nullptr;
   }
   // iType, iTemplate and dxfId precede iPri.
   if (p.size < 16U) {
-    return false;
+    return nullptr;
   }
-  out = load_u32(p.data + 12);
+  return p.data + 12;
+}
+
+/// Appends to `out` the offset in `bytes` of every rule priority a save writes back as stored: each BrtBeginCFRule's,
+/// and each positive one of a BrtBeginCFRule14 whose rule `model_ids` does not hold. False when one cannot be located.
+bool RetainedPriorityOffsets(const std::vector<std::uint8_t>& bytes, const std::unordered_set<std::string>& model_ids,
+                             std::vector<std::size_t>& out) {
+  ByteSpan cursor{bytes.data(), bytes.size()};
+  while (cursor.size != 0U) {
+    auto rec = read_record(cursor);
+    if (!rec) {
+      return false;
+    }
+    const ByteSpan p = rec.value().payload;
+    const std::uint8_t* field = nullptr;
+    if (rec.value().type == kBrtBeginCFRule) {
+      // iType, iTemplate, dxfId, then iPri.
+      if (p.size < 16U) {
+        return false;
+      }
+      field = p.data + 12;
+    } else if (rec.value().type == kBeginCfRule14) {
+      cf::CFRule scratch;
+      const std::optional<Rule14Head> head = ParseRule14Head(p, scratch);
+      if (head && model_ids.count(head->id) != 0U) {
+        // Rewritten from the model on save.
+        continue;
+      }
+      field = Rule14PriorityField(p);
+      if (field == nullptr) {
+        return false;
+      }
+      // A linked data-bar payload carries no priority (iPri 0xFFFFFFFF).
+      if (static_cast<std::int32_t>(load_u32(field)) <= 0) {
+        continue;
+      }
+    } else {
+      continue;
+    }
+    out.push_back(static_cast<std::size_t>(field - bytes.data()));
+  }
   return true;
 }
 
@@ -852,7 +894,7 @@ bool IsAdoptedFormulaRule14(const std::vector<FramedRecord>& recs, std::size_t f
 
 }  // namespace
 
-bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::int64_t* out_max) {
+bool retained_cf_priorities(const Workbook& wb, std::size_t sheet_index, std::vector<std::int64_t>* out) {
   const Sheet& sheet = wb.sheet(sheet_index);
   const XlsbSheetTail& tail = sheet.xlsb_tail();
   const std::vector<cf::ConditionalFormat>& formats = sheet.conditional_formats();
@@ -864,7 +906,7 @@ bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::
   SheetRangeTable no_ranges;
   std::optional<FeatureFormulaWriteContext> write_ctx;
   std::optional<FeatureFormulaLoadView> load_view;
-  std::int64_t max = 0;
+  std::vector<std::int64_t> priorities;
   for (const std::vector<std::uint8_t>* tail_slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     // Without the records `reconcile_x14_rules` drops.
@@ -892,39 +934,56 @@ bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::
       return outcome;
     };
     RewriteX14Rules(pruned, &CallX14RuleVisit<decltype(visit)>, &visit);
-    const std::vector<std::uint8_t>* slot = &pruned;
-    ByteSpan cursor{slot->data(), slot->size()};
-    while (cursor.size != 0U) {
-      auto rec = read_record(cursor);
-      if (!rec) {
-        return false;
-      }
-      const ByteSpan p = rec.value().payload;
-      if (rec.value().type == kBrtBeginCFRule) {
-        // iType, iTemplate, dxfId, then iPri.
-        if (p.size < 16U) {
-          return false;
-        }
-        max = std::max<std::int64_t>(max, load_u32(p.data + 12));
-      } else if (rec.value().type == kBeginCfRule14) {
-        cf::CFRule scratch;
-        const std::optional<Rule14Head> head = ParseRule14Head(p, scratch);
-        if (head && model_ids.count(head->id) != 0U) {
-          // Rewritten from the model on save.
-          continue;
-        }
-        std::uint32_t pri = 0;
-        if (!Rule14Priority(p, pri)) {
-          return false;
-        }
-        // A linked data-bar payload carries no priority (iPri 0xFFFFFFFF).
-        if (static_cast<std::int32_t>(pri) > 0) {
-          max = std::max<std::int64_t>(max, pri);
-        }
-      }
+    std::vector<std::size_t> offsets;
+    if (!RetainedPriorityOffsets(pruned, model_ids, offsets)) {
+      return false;
+    }
+    for (const std::size_t at : offsets) {
+      // Signed, as the model reads and writes the field.
+      priorities.push_back(static_cast<std::int32_t>(load_u32(pruned.data() + at)));
     }
   }
+  *out = std::move(priorities);
+  return true;
+}
+
+bool retained_cf_priority_max(const Workbook& wb, std::size_t sheet_index, std::int64_t* out_max) {
+  std::vector<std::int64_t> priorities;
+  if (!retained_cf_priorities(wb, sheet_index, &priorities)) {
+    return false;
+  }
+  std::int64_t max = 0;
+  for (const std::int64_t priority : priorities) {
+    max = std::max(max, priority);
+  }
   *out_max = max;
+  return true;
+}
+
+bool remap_retained_cf_priorities(Workbook& wb, std::size_t sheet_index,
+                                  const std::function<std::int64_t(std::int64_t)>& map) {
+  Sheet& sheet = wb.sheet(sheet_index);
+  const std::unordered_set<std::string> model_ids = CollectRuleIds(sheet.conditional_formats());
+  XlsbSheetTail tail = sheet.xlsb_tail();
+  for (std::vector<std::uint8_t>* slot :
+       {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
+    std::vector<std::size_t> offsets;
+    if (!RetainedPriorityOffsets(*slot, model_ids, offsets)) {
+      return false;
+    }
+    for (const std::size_t at : offsets) {
+      const std::int64_t stored = static_cast<std::int32_t>(load_u32(slot->data() + at));
+      const std::int64_t mapped = map(stored);
+      if (mapped == stored) {
+        continue;
+      }
+      if (mapped < 1 || mapped > std::numeric_limits<std::int32_t>::max()) {
+        return false;
+      }
+      store_u32(slot->data() + at, static_cast<std::uint32_t>(mapped));
+    }
+  }
+  sheet.set_xlsb_tail(std::move(tail));
   return true;
 }
 
