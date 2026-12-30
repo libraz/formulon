@@ -5,7 +5,6 @@
 
 #include "eval/builtins/text_detail.h"
 
-#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -23,27 +22,14 @@ namespace formulon {
 namespace eval {
 namespace text_detail {
 
-namespace {
-
-// SEARCHB's `?` spans one SBCS character in ja and ko but any character in zh
-// (locale_tokens.searchb_question_kanji).
-bool question_spans_sbcs_only(DbcsCodepage codepage) noexcept {
-  return codepage != DbcsCodepage::kGb2312;
-}
-
-}  // namespace
-
 int dbcs_char_bytes(std::uint32_t codepoint, DbcsCodepage codepage) noexcept {
   // A lone surrogate (as a file can store one) costs one byte, as in Mac Excel ja-JP.
   if (codepoint <= 0x7Fu || (codepoint >= 0xD800u && codepoint <= 0xDFFFu)) {
     return 1;
   }
   if (codepoint <= 0xFFFFu) {
-    const DbcsWidthToggles toggles = dbcs_width_toggles(codepage);
-    if (toggles.count != 0) {
-      const std::uint16_t* end = toggles.points + toggles.count;
-      const auto flips = static_cast<std::size_t>(std::upper_bound(toggles.points, end, codepoint) - toggles.points);
-      return 1 + static_cast<int>(flips & 1u);
+    if (const DbcsToggles toggles = dbcs_width_toggles(codepage); toggles.count != 0) {
+      return toggles.set_at(codepoint) ? 2 : 1;
     }
   }
   return 2;
@@ -135,9 +121,9 @@ bool read_search_args(const Value* args, std::uint32_t arity, SearchUnit unit, S
 std::size_t find_folded(const std::string& haystack, const std::string& needle, std::size_t start_byte,
                         SearchUnit unit) {
   const ExcelProfile profile = current_eval_profile();
-  const bool sbcs_question =
-      unit == SearchUnit::DbcsByte && question_spans_sbcs_only(locale_facts(profile).dbcs_codepage);
-  return collated_wildcard_find(needle, haystack, start_byte, profile, sbcs_question);
+  const DbcsCodepage question_in =
+      unit == SearchUnit::DbcsByte ? locale_facts(profile).dbcs_codepage : DbcsCodepage::kNone;
+  return collated_wildcard_find(needle, haystack, start_byte, profile, question_in);
 }
 
 namespace {

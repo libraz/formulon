@@ -86,8 +86,8 @@ Value SearchB_(const Value* args, std::uint32_t arity, Arena& /*arena*/) {
       break;
     }
   }
-  // In ja / ko SEARCHB's `?` matches only SBCS codepoints, so
-  // `=SEARCHB("?","漢ABC")` skips the kanji and lands on the 'A'.
+  // SEARCHB's `?` skips the characters of the locale's code page, so in ja
+  // `=SEARCHB("?","漢ABC")` lands on the 'A'.
   const std::size_t match_byte = find_folded(sargs.haystack, sargs.needle, start_byte, SearchUnit::DbcsByte);
   if (match_byte == std::string::npos) {
     return Value::error(ErrorCode::Value);

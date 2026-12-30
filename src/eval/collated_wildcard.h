@@ -14,6 +14,7 @@
 #include <memory>
 #include <string_view>
 
+#include "excel_locale.h"
 #include "excel_profile.h"
 
 namespace formulon {
@@ -35,7 +36,7 @@ class CollatedWildcard {
   bool match(std::string_view text) const;
 
   /// Same contract as `collated_wildcard_find`.
-  std::size_t find(std::string_view text, std::size_t start_byte, bool sbcs_question) const;
+  std::size_t find(std::string_view text, std::size_t start_byte, DbcsCodepage question_in) const;
 
  private:
   struct Impl;
@@ -47,10 +48,10 @@ bool collated_wildcard_match(std::string_view pattern, std::string_view text, Ex
 
 /// Byte offset of the first position at or after `start_byte` where
 /// `pattern` matches a prefix of the rest of `text`, or
-/// `std::string_view::npos`. Under `sbcs_question`, `?` takes only a
-/// single-byte character.
+/// `std::string_view::npos`. `?` takes the characters
+/// `searchb_question_takes` gives for `question_in`, all of them for `kNone`.
 std::size_t collated_wildcard_find(std::string_view pattern, std::string_view text, std::size_t start_byte,
-                                   ExcelProfile profile, bool sbcs_question);
+                                   ExcelProfile profile, DbcsCodepage question_in);
 
 }  // namespace eval
 }  // namespace formulon

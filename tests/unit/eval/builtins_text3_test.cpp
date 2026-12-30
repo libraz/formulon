@@ -221,16 +221,16 @@ TEST(BuiltinsText3SearchB, QuestionMarkWildcard) {
   EXPECT_EQ(v.as_number(), 2.0);
 }
 
-// ja-JP SEARCHB `?` takes only a single-byte character (ASCII, half-width
-// katakana); a double-byte one is skipped or left to `*`.
-TEST(BuiltinsText3SearchB, QuestionTakesOnlySingleByteCharacters) {
+// ja-JP SEARCHB `?` takes no character of the ja-JP code page beyond ASCII and
+// half-width katakana; such a character is skipped or left to `*`.
+TEST(BuiltinsText3SearchB, QuestionSkipsCodePageCharacters) {
   const struct {
     const char* formula;
     double position;  // 0 = #VALUE!
   } kCases[] = {
       {"=SEARCHB(\"?\",\"漢ABC\")", 3.0},    {"=SEARCHB(\"?\",\"abc\")", 1.0},  {"=SEARCHB(\"?\",\"漢\")", 0.0},
       {"=SEARCHB(\"?abc\",\"漢abc\")", 0.0}, {"=SEARCHB(\"*?\",\"漢A\")", 1.0}, {"=SEARCHB(\"~?\",\"x?y\")", 2.0},
-      {"=SEARCHB(\"?\",\"ｱABC\")", 1.0},
+      {"=SEARCHB(\"?\",\"ｱABC\")", 1.0},     {"=SEARCHB(\"?\",\"é\")", 1.0},    {"=SEARCHB(\"?\",\"漢가\")", 3.0},
   };
   for (const auto& c : kCases) {
     const Value v = EvalSource(c.formula);

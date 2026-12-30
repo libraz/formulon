@@ -609,7 +609,7 @@ constexpr std::uint8_t kEncoded[] = {
 
 const DbcsGrid& gb2312_grid() noexcept {
   static const DbcsCells<kSlots> cells(kEncoded, sizeof(kEncoded));
-  static const DbcsGrid grid = {kShape, cells.unicode};
+  static const DbcsGrid grid = {kShape, cells.unicode, cells.mapped};
   return grid;
 }
 

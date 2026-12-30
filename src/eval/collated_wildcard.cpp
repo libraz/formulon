@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "eval/collation.h"
+#include "eval/dbcs_table.h"
 #include "utils/text_ops.h"
-#include "utils/utf8_length.h"
 
 namespace formulon {
 namespace eval {
@@ -101,11 +101,11 @@ void tokenize(std::string_view text, std::size_t start_byte, CharClasses& classe
 }
 
 // Whether `pattern` matches `text` from `start`: a prefix of it, or under
-// `whole` all of it. Under `sbcs_question`, `?` takes only a single-byte
-// character. `*exhausted` is set when the part after a `*` found no place up to
+// `whole` all of it. `?` takes a character as `searchb_question_takes` says for
+// `question_in`. `*exhausted` is set when the part after a `*` found no place up to
 // the end of the text, so that no later start matches either.
 bool match_at(const std::vector<PatternItem>& pattern, const std::vector<TextToken>& text, std::size_t start,
-              bool sbcs_question, bool whole, bool* exhausted) {
+              DbcsCodepage question_in, bool whole, bool* exhausted) {
   std::size_t pi = 0;
   std::size_t ti = start;
   std::size_t star_pi = std::string::npos;
@@ -120,7 +120,7 @@ bool match_at(const std::vector<PatternItem>& pattern, const std::vector<TextTok
       }
       if (ti < text.size()) {
         const bool hit = item.kind == PatternKind::kLiteral ? item.id == text[ti].id
-                                                            : !sbcs_question || byte_count_jajp(text[ti].cp) == 1;
+                                                            : searchb_question_takes(question_in, text[ti].cp);
         if (hit) {
           ++pi;
           ++ti;
@@ -159,10 +159,10 @@ bool CollatedWildcard::match(std::string_view text) const {
   Impl& m = *impl_;
   tokenize(text, 0, m.classes, m.tokens);
   bool exhausted = false;
-  return match_at(m.items, m.tokens, 0, /*sbcs_question=*/false, /*whole=*/true, &exhausted);
+  return match_at(m.items, m.tokens, 0, DbcsCodepage::kNone, /*whole=*/true, &exhausted);
 }
 
-std::size_t CollatedWildcard::find(std::string_view text, std::size_t start_byte, bool sbcs_question) const {
+std::size_t CollatedWildcard::find(std::string_view text, std::size_t start_byte, DbcsCodepage question_in) const {
   Impl& m = *impl_;
   tokenize(text, start_byte, m.classes, m.tokens);
   bool exhausted = false;
@@ -170,7 +170,7 @@ std::size_t CollatedWildcard::find(std::string_view text, std::size_t start_byte
     if (start < m.tokens.size() && m.tokens[start].id == kSecondUnitId) {
       continue;  // a match never begins inside a character
     }
-    if (match_at(m.items, m.tokens, start, sbcs_question, /*whole=*/false, &exhausted)) {
+    if (match_at(m.items, m.tokens, start, question_in, /*whole=*/false, &exhausted)) {
       return start < m.tokens.size() ? m.tokens[start].byte : text.size();
     }
   }
@@ -182,8 +182,8 @@ bool collated_wildcard_match(std::string_view pattern, std::string_view text, Ex
 }
 
 std::size_t collated_wildcard_find(std::string_view pattern, std::string_view text, std::size_t start_byte,
-                                   ExcelProfile profile, bool sbcs_question) {
-  return CollatedWildcard(pattern, profile).find(text, start_byte, sbcs_question);
+                                   ExcelProfile profile, DbcsCodepage question_in) {
+  return CollatedWildcard(pattern, profile).find(text, start_byte, question_in);
 }
 
 }  // namespace eval

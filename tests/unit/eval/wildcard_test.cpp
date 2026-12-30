@@ -68,11 +68,11 @@ TEST(WildcardMatchCodepoint, SupplementaryCharacterTakesTwoQuestionMarks) {
 TEST(CollatedWildcardFind, AFailedStarIsNotRetriedFromEveryStart) {
   const ExcelProfile profile{};
   const std::string text(32767U, 'a');
-  EXPECT_EQ(collated_wildcard_find("*" + std::string(1000U, 'a') + "b", text, 0U, profile, false),
+  EXPECT_EQ(collated_wildcard_find("*" + std::string(1000U, 'a') + "b", text, 0U, profile, DbcsCodepage::kNone),
             std::string_view::npos);
-  EXPECT_EQ(collated_wildcard_find("b*a", "aab-a", 0U, profile, false), 2U);
-  EXPECT_EQ(collated_wildcard_find("a*c", "ab ac", 0U, profile, false), 0U);
-  EXPECT_EQ(collated_wildcard_find("ab*c", "axab", 0U, profile, false), std::string_view::npos);
+  EXPECT_EQ(collated_wildcard_find("b*a", "aab-a", 0U, profile, DbcsCodepage::kNone), 2U);
+  EXPECT_EQ(collated_wildcard_find("a*c", "ab ac", 0U, profile, DbcsCodepage::kNone), 0U);
+  EXPECT_EQ(collated_wildcard_find("ab*c", "axab", 0U, profile, DbcsCodepage::kNone), std::string_view::npos);
 }
 
 TEST(WildcardMatchCodepoint, LoneSurrogateIsOneQuestionMark) {

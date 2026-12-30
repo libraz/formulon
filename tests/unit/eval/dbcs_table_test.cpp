@@ -101,6 +101,38 @@ TEST(DbcsTable, Big5EveryMappedCellRoundTrips) {
   EXPECT_EQ(mapped, 13457);
 }
 
+// SEARCHB("?", character) on Mac Excel: the count is of the BMP characters `?` does not take.
+TEST(DbcsTable, SearchbQuestionSkipsTheCharactersOfTheCodePage) {
+  const struct {
+    DbcsCodepage codepage;
+    int skipped;
+    bool alpha, e_acute, hiragana, traditional, hangul;  // α é あ 漢 가
+  } kCases[] = {
+      {DbcsCodepage::kJis0208, 9585, false, true, false, false, true},
+      {DbcsCodepage::kKsX1001, 8717, false, true, false, false, false},
+      {DbcsCodepage::kBig5, 13469, false, true, true, false, true},
+      {DbcsCodepage::kGb2312, 7477, false, false, false, true, true},
+  };
+  for (const auto& c : kCases) {
+    SCOPED_TRACE(static_cast<int>(c.codepage));
+    EXPECT_EQ(searchb_question_takes(c.codepage, 0x03B1U), c.alpha);
+    EXPECT_EQ(searchb_question_takes(c.codepage, 0x00E9U), c.e_acute);
+    EXPECT_EQ(searchb_question_takes(c.codepage, 0x3042U), c.hiragana);
+    EXPECT_EQ(searchb_question_takes(c.codepage, 0x6F22U), c.traditional);
+    EXPECT_EQ(searchb_question_takes(c.codepage, 0xAC00U), c.hangul);
+    EXPECT_TRUE(searchb_question_takes(c.codepage, 'A'));
+    EXPECT_TRUE(searchb_question_takes(c.codepage, 0xFF71U));  // ｱ
+    EXPECT_TRUE(searchb_question_takes(c.codepage, 0x1F600U));
+    EXPECT_TRUE(searchb_question_takes(c.codepage, 0x20000U));
+    int skipped = 0;
+    for (std::uint32_t cp = 0; cp <= 0xFFFFU; ++cp) {
+      skipped += searchb_question_takes(c.codepage, cp) ? 0 : 1;
+    }
+    EXPECT_EQ(skipped, c.skipped);
+  }
+  EXPECT_TRUE(searchb_question_takes(DbcsCodepage::kNone, 0x6F22U));
+}
+
 TEST(DbcsTable, CodeBias) {
   EXPECT_EQ(dbcs_code_bias(DbcsCodepage::kJis0208), 0x2020u);
   EXPECT_EQ(dbcs_code_bias(DbcsCodepage::kGb2312), 0xA0A0u);

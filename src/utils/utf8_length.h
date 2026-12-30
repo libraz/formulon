@@ -26,19 +26,6 @@ constexpr std::uint32_t utf16_width(std::uint32_t codepoint) noexcept {
 ///   tokenizer's `peek_codepoint` treats them.
 std::uint32_t utf16_units_in(std::string_view s) noexcept;
 
-/// Returns the Excel DBCS byte count that Mac Excel 365 (ja-JP) assigns to a
-/// single Unicode codepoint for the LENB / LEFTB / RIGHTB / MIDB family.
-///
-/// * ASCII (U+0000..U+007F) -> 1 byte.
-/// * Half-width katakana (U+FF61..U+FF9F) -> 1 byte.
-/// * All other codepoints (BMP and supplementary plane) -> 2 bytes.
-///
-/// This classification matches Mac Excel ja-JP's observed behaviour:
-/// supplementary-plane emoji such as "😀" count as 2 bytes, not 4
-/// (oracle-verified 2026-04-23). Any future deviation must be captured in
-/// `tests/divergence.yaml`.
-int byte_count_jajp(std::uint32_t codepoint) noexcept;
-
 }  // namespace formulon
 
 #endif  // FORMULON_UTILS_UTF8_LENGTH_H_

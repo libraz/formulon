@@ -33,14 +33,23 @@ std::uint16_t lookup_dbcs_to_unicode(DbcsCodepage codepage, std::uint8_t row, st
 /// form plus 0x8080), 0 for Big5 (its packed value is the raw code) and `kNone`.
 std::uint16_t dbcs_code_bias(DbcsCodepage codepage) noexcept;
 
-/// Sorted BMP code points where a character's LENB width flips between 1 and 2,
-/// starting at width 1 from U+0000; empty when the code page has no known
-/// widths. Defined in the generated dbcs_lenb_table.cpp.
-struct DbcsWidthToggles {
+/// Sorted BMP code points where a property flips, starting unset from U+0000.
+struct DbcsToggles {
   const std::uint16_t* points;
   std::size_t count;
+  /// Whether the property is set at BMP `codepoint`.
+  bool set_at(std::uint32_t codepoint) const noexcept;
 };
-DbcsWidthToggles dbcs_width_toggles(DbcsCodepage codepage) noexcept;
+/// The characters with LENB width 2; empty when the code page has no known
+/// widths. Defined in the generated dbcs_lenb_table.cpp.
+DbcsToggles dbcs_width_toggles(DbcsCodepage codepage) noexcept;
+/// The characters where SEARCHB's `?` departs from the code page table; same TU.
+DbcsToggles dbcs_question_toggles(DbcsCodepage codepage) noexcept;
+
+/// Whether SEARCHB's `?` takes `codepoint` under `codepage`: it takes a
+/// character the table lacks and no character it holds, but for
+/// `dbcs_question_toggles`.
+bool searchb_question_takes(DbcsCodepage codepage, std::uint32_t codepoint) noexcept;
 
 namespace dbcs_detail {
 
@@ -56,20 +65,24 @@ struct DbcsShape {
 };
 
 /// Decodes a generated bit stream into `slots` dense row-major slots (lead,
-/// then trail in range order), 0 where unassigned.
-void decode_dbcs_cells(const std::uint8_t* encoded, std::size_t size, std::uint16_t* out, std::size_t slots) noexcept;
+/// then trail in range order), 0 where unassigned, and sets the bit of each
+/// mapped code point in `mapped`.
+void decode_dbcs_cells(const std::uint8_t* encoded, std::size_t size, std::uint16_t* out, std::size_t slots,
+                       std::uint32_t* mapped) noexcept;
 
 template <std::size_t Slots>
 struct DbcsCells {
-  DbcsCells(const std::uint8_t* encoded, std::size_t size) noexcept : unicode{} {
-    decode_dbcs_cells(encoded, size, unicode, Slots);
+  DbcsCells(const std::uint8_t* encoded, std::size_t size) noexcept : unicode{}, mapped{} {
+    decode_dbcs_cells(encoded, size, unicode, Slots, mapped);
   }
   std::uint16_t unicode[Slots];
+  std::uint32_t mapped[0x10000 / 32];
 };
 
 struct DbcsGrid {
   DbcsShape shape;
   const std::uint16_t* unicode;
+  const std::uint32_t* mapped;  // One bit per BMP code point.
 };
 
 // Defined in the generated dbcs_<codepage>_table.cpp TUs.

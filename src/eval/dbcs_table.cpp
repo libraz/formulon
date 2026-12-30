@@ -2,6 +2,10 @@
 
 #include "eval/dbcs_table.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+
 namespace formulon {
 namespace eval {
 namespace dbcs_detail {
@@ -63,7 +67,8 @@ unsigned bit_length(std::uint32_t v) noexcept {
 
 }  // namespace
 
-void decode_dbcs_cells(const std::uint8_t* encoded, std::size_t size, std::uint16_t* out, std::size_t slots) noexcept {
+void decode_dbcs_cells(const std::uint8_t* encoded, std::size_t size, std::uint16_t* out, std::size_t slots,
+                       std::uint32_t* mapped) noexcept {
   BitReader reader(encoded, size);
   std::size_t slot = 0;
   std::uint32_t prev = 0;
@@ -78,7 +83,9 @@ void decode_dbcs_cells(const std::uint8_t* encoded, std::size_t size, std::uint1
     }
     // Zigzag: even values are positive deltas, odd ones negative.
     prev = (v & 1u) != 0 ? prev - ((v + 1u) >> 1) : prev + (v >> 1);
-    out[slot++] = static_cast<std::uint16_t>(prev);
+    const auto codepoint = static_cast<std::uint16_t>(prev);
+    out[slot++] = codepoint;
+    mapped[codepoint >> 5] |= 1u << (codepoint & 31u);
     acc += v - (acc >> kAccShift);
   }
 }
@@ -107,6 +114,11 @@ std::size_t trail_total(const dbcs_detail::DbcsShape& shape) noexcept {
   return static_cast<std::size_t>(shape.trails[0].count) + shape.trails[1].count;
 }
 
+// Whether `grid` holds the BMP code point `codepoint`.
+bool holds(const dbcs_detail::DbcsGrid& grid, std::uint32_t codepoint) noexcept {
+  return ((grid.mapped[codepoint >> 5] >> (codepoint & 31u)) & 1u) != 0u;
+}
+
 // Offset of `trail` within the shape's trail ranges, or trail_total when outside.
 std::size_t trail_index(const dbcs_detail::DbcsShape& shape, std::uint32_t trail) noexcept {
   std::size_t before = 0;
@@ -127,7 +139,7 @@ std::uint16_t lookup_unicode_to_dbcs(DbcsCodepage codepage, std::uint32_t codepo
     return 0u;
   }
   const dbcs_detail::DbcsGrid* grid = grid_for(codepage);
-  if (grid == nullptr) {
+  if (grid == nullptr || !holds(*grid, codepoint)) {
     return 0u;
   }
   const dbcs_detail::DbcsShape& shape = grid->shape;
@@ -150,6 +162,18 @@ std::uint16_t lookup_unicode_to_dbcs(DbcsCodepage codepage, std::uint32_t codepo
     return static_cast<std::uint16_t>((lead << 8) | trail);
   }
   return 0u;
+}
+
+bool DbcsToggles::set_at(std::uint32_t codepoint) const noexcept {
+  return ((std::upper_bound(points, points + count, codepoint) - points) & 1) != 0;
+}
+
+bool searchb_question_takes(DbcsCodepage codepage, std::uint32_t codepoint) noexcept {
+  const dbcs_detail::DbcsGrid* grid = grid_for(codepage);
+  if (grid == nullptr || codepoint > 0xFFFFu) {
+    return true;
+  }
+  return holds(*grid, codepoint) == dbcs_question_toggles(codepage).set_at(codepoint);
 }
 
 std::uint16_t lookup_dbcs_to_unicode(DbcsCodepage codepage, std::uint8_t lead, std::uint8_t trail) noexcept {

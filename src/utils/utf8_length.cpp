@@ -11,19 +11,6 @@
 
 namespace formulon {
 
-int byte_count_jajp(std::uint32_t codepoint) noexcept {
-  if (codepoint <= 0x7Fu) {
-    return 1;
-  }
-  if (codepoint >= 0xFF61u && codepoint <= 0xFF9Fu) {
-    // Half-width katakana block (single-byte region in Shift-JIS / CP932).
-    return 1;
-  }
-  // All other codepoints (BMP and supplementary plane) count as 2 bytes.
-  // Oracle-verified on Mac Excel ja-JP: LENB("\U0001F600") == 2.
-  return 2;
-}
-
 std::uint32_t utf16_units_in(std::string_view s) noexcept {
   std::uint32_t units = 0;
   std::size_t i = 0;

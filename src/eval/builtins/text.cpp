@@ -345,8 +345,7 @@ Value Clean(const Value* args, std::uint32_t /*arity*/, Arena& arena) {
 // Excel ja-JP counts "byte" length against the Shift-JIS (CP932) single-
 // byte region: ASCII and half-width katakana are 1 byte, and every other
 // character -- including supplementary-plane codepoints such as emoji --
-// counts as 2 bytes (matching observed Mac Excel ja-JP behaviour). See
-// `src/eval/utf8_length.h::byte_count_jajp` for the classifier.
+// counts as 2 bytes (matching observed Mac Excel ja-JP behaviour).
 //
 // The byte-oriented slicing family (LENB / LEFTB / RIGHTB / MIDB /
 // REPLACEB / FINDB / SEARCHB) lives in `text_dbcs.cpp`.
