@@ -2,6 +2,7 @@
 // writes for a threshold naming another sheet, read into the model and written back byte for byte, and the shapes the
 // writer refuses.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -591,6 +592,47 @@ TEST(XlsbX14Visual, LinkedAndStandaloneDataBarsOnOneSheetAreBothKept) {
   EXPECT_EQ(RunBetween(resaved, kBrtBeginCondFmtId, kBrtEndCondFmtId),
             RunBetween(part, kBrtBeginCondFmtId, kBrtEndCondFmtId));
   EXPECT_EQ(RunBetween(resaved, kBeginCfs14Id, kEndCfs14Id), RunBetween(part, kBeginCfs14Id, kEndCfs14Id));
+}
+
+// Moving the rows of a table splits a rule stored in the extension alone into rules over different cells under one id.
+TEST(XlsbX14Visual, FormulaRulesSharingAnIdAreAllKept) {
+  cf::CFRule rule;
+  rule.type = cf::RuleType::Expression;
+  rule.id = "{00000000-0000-0000-0000-000000000002}";
+  rule.priority = 1;
+  rule.formula1 = "Sheet2!$A1>0";
+  Workbook wb = BookWith(rule);
+  for (const std::uint32_t col : {2U, 4U}) {
+    cf::ConditionalFormat piece;
+    piece.sqref = {cf::CFCellRange{{0, col}, {9, col}}};
+    rule.formula1 = "Sheet2!$A" + std::to_string(col + 1U) + ">0";
+    piece.rules.push_back(rule);
+    wb.sheet(0).mutable_conditional_formats().push_back(std::move(piece));
+  }
+  const auto pieces = [](const Workbook& book) {
+    std::vector<std::pair<std::uint32_t, std::string>> out;
+    for (const cf::ConditionalFormat& f : book.sheet(0).conditional_formats()) {
+      for (const cf::CFRule& r : f.rules) {
+        out.emplace_back(f.sqref.at(0).first.col, r.id + r.formula1.value_or(""));
+      }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+  };
+  const auto expected = pieces(wb);
+  ASSERT_EQ(expected.size(), 3U);
+  const std::vector<std::uint8_t> first = SaveXlsb(wb);
+  Workbook back = LoadXlsb(first);
+  ASSERT_EQ(pieces(back), expected);
+  const std::vector<std::uint8_t> second = SaveXlsb(back);
+  EXPECT_EQ(X14CfRun(second), X14CfRun(first));
+  EXPECT_EQ(pieces(LoadXlsb(second)), expected);
+
+  // Moving one piece leaves the others as they are.
+  back.sheet(0).mutable_conditional_formats()[1].sqref = {cf::CFCellRange{{0, 6}, {9, 6}}};
+  const std::vector<std::uint8_t> moved = SaveXlsb(back);
+  EXPECT_EQ(CountRecords(SheetPart(moved), kBeginCfRule14Id), 3U);
+  EXPECT_EQ(pieces(LoadXlsb(moved)), pieces(back));
 }
 
 /// The GUID bytes of every BrtBeginCFRule14 of `part` whose iPri (+16) is positive, and the count of the others.

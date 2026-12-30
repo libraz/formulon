@@ -719,7 +719,8 @@ cf::ConditionalFormat NewBlockFormat(const std::vector<MergeRange>& ranges, bool
 
 void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaReadContext& ctx,
                     std::vector<cf::ConditionalFormat>& formats) {
-  std::unordered_set<std::string> model_ids = CollectRuleIds(formats);
+  // x14 rules may share an id with each other; one a legacy rule holds is that rule's own copy.
+  const std::unordered_set<std::string> legacy_ids = CollectRuleIds(formats);
   // The model block the current x14 block's formula rules join.
   std::size_t open_block = std::numeric_limits<std::size_t>::max();
   std::size_t open_format = 0;
@@ -740,10 +741,9 @@ void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaRead
     }
     if (!rule) {
       std::optional<cf::CFRule> formula_rule = DecodeFormulaRule14(recs, first, last, base, ctx);
-      if (!formula_rule || model_ids.count(formula_rule->id) != 0U) {
+      if (!formula_rule || legacy_ids.count(formula_rule->id) != 0U) {
         return outcome;
       }
-      model_ids.insert(formula_rule->id);
       if (block != open_block) {
         formats.push_back(NewBlockFormat(ranges, pivot));
         open_block = block;
@@ -1005,12 +1005,12 @@ Expected<void, Error> reconcile_x14_rules(std::vector<std::uint8_t>& records,
                                           const std::vector<cf::ConditionalFormat>& formats,
                                           const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
                                           const std::vector<XlsbExternSheetEntry>& extern_sheets,
-                                          std::unordered_set<std::string>& linked) {
-  std::unordered_map<std::string, std::pair<const cf::ConditionalFormat*, const cf::CFRule*>> model;
+                                          std::unordered_set<const cf::CFRule*>& linked) {
+  std::unordered_map<std::string, std::vector<std::pair<const cf::ConditionalFormat*, const cf::CFRule*>>> model;
   for (const cf::ConditionalFormat& format : formats) {
     for (const cf::CFRule& rule : format.rules) {
       if (!rule.id.empty() && !IsVisualRule(rule.type) && is_x14_only_rule(rule, own_sheet, &ctx.sheet_names)) {
-        model.emplace(rule.id, std::make_pair(&format, &rule));
+        model[rule.id].emplace_back(&format, &rule);
       }
     }
   }
@@ -1035,12 +1035,16 @@ Expected<void, Error> reconcile_x14_rules(std::vector<std::uint8_t>& records,
       }
       return outcome;
     }
-    // Ranges or scope moved apart from this block's: `add_x14_rules` writes it afresh.
+    // No rule of the id has this block's ranges and scope: `add_x14_rules` writes those left over afresh.
     outcome.kind = RuleOutcome::Kind::kDrop;
-    if (!SameSqref(it->second.first->sqref, ranges) || it->second.first->pivot_scope != BlockHeadPivot(recs[block])) {
+    const auto match = std::find_if(it->second.begin(), it->second.end(), [&](const auto& entry) {
+      return linked.count(entry.second) == 0U && entry.first->pivot_scope == BlockHeadPivot(recs[block]) &&
+             SameSqref(entry.first->sqref, ranges);
+    });
+    if (match == it->second.end()) {
       return outcome;
     }
-    const cf::CFRule& rule = *it->second.second;
+    const cf::CFRule& rule = *match->second;
     std::vector<std::uint8_t> dxf_copy;
     if (rule.dxf_id.value_or(kNoDxf) == head->dxf) {
       for (std::size_t i = first + 1U; i < last; ++i) {
@@ -1055,7 +1059,7 @@ Expected<void, Error> reconcile_x14_rules(std::vector<std::uint8_t>& records,
     }
     outcome.kind = RuleOutcome::Kind::kReplace;
     outcome.bytes = std::move(bytes);
-    linked.insert(head->id);
+    linked.insert(&rule);
     return outcome;
   };
   RewriteX14Rules(records, &CallX14RuleVisit<decltype(visit)>, &visit);
@@ -1065,7 +1069,7 @@ Expected<void, Error> reconcile_x14_rules(std::vector<std::uint8_t>& records,
 Expected<void, Error> add_x14_rules(std::vector<std::uint8_t>& records,
                                     const std::vector<cf::ConditionalFormat>& formats,
                                     const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
-                                    std::size_t sheet_index, const std::unordered_set<std::string>& linked,
+                                    std::size_t sheet_index, const std::unordered_set<const cf::CFRule*>& linked,
                                     const std::unordered_set<std::string>& retained_ids) {
   std::unordered_set<std::string> used_ids = CollectRuleIds(formats, retained_ids);
   // The rule's own id, else a generated one that is then taken.
@@ -1107,8 +1111,7 @@ Expected<void, Error> add_x14_rules(std::vector<std::uint8_t>& records,
       emit_empty_record(groups, kEndCondFmt14);
     }
     for (const cf::CFRule& rule : format.rules) {
-      if (is_visual(rule) || !is_x14_only_rule(rule, own_sheet, &ctx.sheet_names) ||
-          (!rule.id.empty() && linked.count(rule.id) != 0U)) {
+      if (is_visual(rule) || !is_x14_only_rule(rule, own_sheet, &ctx.sheet_names) || linked.count(&rule) != 0U) {
         continue;
       }
       const std::string id = rule_id(rule);

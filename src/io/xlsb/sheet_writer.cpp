@@ -909,7 +909,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   // Standalone x14 CF rules (visual rules with a custom icon set or a threshold naming another sheet, formula rules
   // naming another sheet) and sparkline groups are model-owned future records; retained rules are
   // rewritten in place, missing ones are added.
-  std::unordered_set<std::string> rules14_linked;
+  std::unordered_set<const cf::CFRule*> rules14_linked;
   for (std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     RETURN_IF_ERROR(reconcile_x14_rules(*slot, cf_formats, frt_ctx, sheet.name(), tail.extern_sheets, rules14_linked));

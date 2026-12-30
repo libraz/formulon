@@ -172,9 +172,9 @@ void take_x14_rules(std::vector<std::uint8_t>& records, const FeatureFormulaRead
 bool tail_holds_unmodelled_cf(const XlsbSheetTail& tail, const std::vector<cf::ConditionalFormat>& formats);
 
 /// Rewrites, in place, every retained standalone formula rule of `records`
-/// from the model rule with its id, keeping Excel's dxf copy while the dxf is
-/// unchanged, and adds the id to `linked`. A rule whose model ranges differ
-/// from its block's is dropped, as is one gone from the model that
+/// from the model rule with its id and its block's ranges, keeping Excel's dxf copy while the dxf is
+/// unchanged, and adds that rule of `formats` to `linked`. A rule of an id the model holds over other
+/// ranges only is dropped, as is one gone from the model that
 /// `take_x14_rules` could adopt (decoded against the source
 /// `extern_sheets`); one it could not adopt stays verbatim. A block or
 /// container left empty goes. Fails for a formula the records cannot carry.
@@ -182,7 +182,7 @@ Expected<void, Error> reconcile_x14_rules(std::vector<std::uint8_t>& records,
                                           const std::vector<cf::ConditionalFormat>& formats,
                                           const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
                                           const std::vector<XlsbExternSheetEntry>& extern_sheets,
-                                          std::unordered_set<std::string>& linked);
+                                          std::unordered_set<const cf::CFRule*>& linked);
 
 /// Adds every `is_x14_only_rule` rule of `formats` not in `linked` to the
 /// tail slot `records`: visual rules one x14 block per model block, any
@@ -195,7 +195,7 @@ Expected<void, Error> reconcile_x14_rules(std::vector<std::uint8_t>& records,
 Expected<void, Error> add_x14_rules(std::vector<std::uint8_t>& records,
                                     const std::vector<cf::ConditionalFormat>& formats,
                                     const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
-                                    std::size_t sheet_index, const std::unordered_set<std::string>& linked,
+                                    std::size_t sheet_index, const std::unordered_set<const cf::CFRule*>& linked,
                                     const std::unordered_set<std::string>& retained_ids);
 
 /// Emits `view` as one framed block, leaving out the rules
