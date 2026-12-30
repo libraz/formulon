@@ -249,5 +249,22 @@ TEST(XlsbScenarioLoss, EveryScenarioIsWrittenOrCountedAsDeferred) {
   EXPECT_EQ(RawChild(SaveAndReload(wb, base + 1U), "<scenarios"), "");
 }
 
+// A kept child whose name only begins with `scenarios` is not the scenario manager: the save writes no block for it,
+// and replacing the scenarios leaves it in place.
+TEST(XlsbScenarioEdit, KeptChildNamedAfterScenariosIsNotTheManager) {
+  Workbook wb = Workbook::create();
+  const std::string kept = "<scenariosExt/>";
+  wb.sheet(0).mutable_raw_extensions().push_back(
+      WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of("scenarios")), kept});
+  auto written = write_xlsb_with_result(wb);
+  ASSERT_TRUE(written.has_value());
+  EXPECT_TRUE(ScenariosOf(tc::Bytes(written.value().bytes.begin(), written.value().bytes.end())).records.empty());
+
+  WorksheetRawExtensions& raw = wb.sheet(0).mutable_raw_extensions();
+  write_scenarios(raw, "");
+  ASSERT_EQ(raw.size(), 1U);
+  EXPECT_EQ(raw[0].xml, kept);
+}
+
 }  // namespace
 }  // namespace formulon::io::xlsb

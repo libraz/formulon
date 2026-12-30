@@ -23,6 +23,7 @@
 #include "io/zip_reader.h"
 #include "protection.h"
 #include "sheet.h"
+#include "sheet_passthrough.h"
 #include "utils/error.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
@@ -206,6 +207,26 @@ TEST(XlsbParityProtectedRange, ChildDescriptorReadsAsExcel) {
   }
   EXPECT_NE(xml.find("securityDescriptor=\"O:WDG:WDD:(A;;CC;;;WD)\""), std::string::npos) << xml;
   EXPECT_EQ(xml.find("<securityDescriptor>"), std::string::npos) << xml;
+}
+
+// A kept child whose name only begins with `protectedRanges` is not the protected ranges: an edit writes them beside it
+// and clearing them leaves it.
+TEST(XlsbParityProtectedRange, KeptChildNamedAfterProtectedRangesStaysOnAnEdit) {
+  const std::string kept = "<protectedRangesEx/>";
+  WorksheetRawExtensions raw;
+  raw.push_back(WorksheetRawChild{static_cast<std::uint32_t>(worksheet_child::slot_of("protectedRanges")), kept});
+  EXPECT_TRUE(read_protected_ranges(raw).empty());
+  ProtectedRange range;
+  range.name = "r";
+  range.sqref = "A1";
+  write_protected_ranges(raw, {range});
+  ASSERT_EQ(raw.size(), 2U);
+  EXPECT_EQ(
+      std::count_if(raw.begin(), raw.end(), [&kept](const WorksheetRawChild& child) { return child.xml == kept; }), 1);
+  EXPECT_EQ(read_protected_ranges(raw).size(), 1U);
+  write_protected_ranges(raw, {});
+  ASSERT_EQ(raw.size(), 1U);
+  EXPECT_EQ(raw[0].xml, kept);
 }
 
 TEST(XlsbParityProtectedRange, SddlOutsideTheEncodedFormIsNotWritable) {
