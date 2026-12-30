@@ -837,12 +837,23 @@ Value eval_index_call(const parser::AstNode& call, Arena& arena, const FunctionR
     return index_in_area(call, &area_num, arena, registry, ctx, lifts);
   }
   lifts->index_args = true;
-  // An array area_num lifts the call: each element picks from its area, and the picks are read as values.
+  // An array area_num lifts the call: each element picks from its area by one row and column, read once for the call,
+  // and the picks are read as values.
+  const parser::AstNode* args[4] = {&call.as_call_arg(0), &call.as_call_arg(1), &call.as_call_arg(2),
+                                    &call.as_call_arg(3)};
+  for (const std::uint32_t i : {1U, 2U}) {
+    const parser::AstNode* read = parser::make_literal(arena, eval_node(*args[i], arena, registry, ctx));
+    note_element_argument(*args[i], ctx);
+    args[i] = read != nullptr ? read : args[i];
+  }
+  take_element_lift();
+  const parser::AstNode* made = parser::make_call(arena, call.as_call_name(), args, 4U);
+  const parser::AstNode& per_area = made != nullptr ? *made : call;
   const ArrayValue* areas = area_num.as_array();
   const Value picks = build_derived_array_value(areas->rows, areas->cols, arena, [&](Value* cells) {
     const std::size_t n = static_cast<std::size_t>(areas->rows) * areas->cols;
     for (std::size_t i = 0; i < n; ++i) {
-      const Value pick = index_in_area(call, &areas->cells[i], arena, registry, ctx, lifts);
+      const Value pick = index_in_area(per_area, &areas->cells[i], arena, registry, ctx, lifts);
       const Value read = pick.is_ref() ? deref_shaped(pick, arena, registry, ctx, ReadCount::kCounted).value : pick;
       cells[i] = read.is_array() ? read.as_array()->cells[0] : read;
     }
