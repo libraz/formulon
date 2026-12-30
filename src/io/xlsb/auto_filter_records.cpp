@@ -796,7 +796,7 @@ namespace {
 const std::string* SheetSortStateXml(const Sheet& sheet) {
   const std::string* sort_xml = nullptr;
   for (const WorksheetRawChild& child : sheet.raw_extensions()) {
-    if (child.slot == worksheet_child::slot_of("sortState") && strings::starts_with(child.xml, "<sortState")) {
+    if (is_raw_child(child, "sortState")) {
       sort_xml = &child.xml;
     }
   }

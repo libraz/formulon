@@ -25,6 +25,7 @@
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "sheet.h"
+#include "sheet_passthrough.h"
 #include "utils/error.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
@@ -622,6 +623,25 @@ TEST(XlsbAutoFilterForms, SheetFilterWithANaNCriterionIsKeptAsStored) {
     }
   }
   EXPECT_EQ(kept, 1U);
+}
+
+// The worksheet sort state is the kept child of that exact name: one whose name only begins with it, in the same
+// slot, neither replaces it nor counts against it.
+TEST(XlsbAutoFilterForms, SortStateIsTheKeptChildOfThatExactName) {
+  Workbook wb = Workbook::create();
+  const auto slot = static_cast<std::uint32_t>(worksheet_child::slot_of("sortState"));
+  wb.sheet(0).mutable_raw_extensions().push_back(
+      WorksheetRawChild{slot, "<sortState ref=\"A1:A3\"><sortCondition ref=\"A1:A3\"/></sortState>"});
+  EXPECT_EQ(unwritten_auto_filter_settings(wb.sheet(0)), 0U);
+  std::vector<std::uint8_t> alone;
+  splice_auto_filter(alone, wb.sheet(0));
+  ASSERT_FALSE(alone.empty());
+
+  wb.sheet(0).mutable_raw_extensions().push_back(WorksheetRawChild{slot, "<sortStateExt/>"});
+  EXPECT_EQ(unwritten_auto_filter_settings(wb.sheet(0)), 0U);
+  std::vector<std::uint8_t> beside;
+  splice_auto_filter(beside, wb.sheet(0));
+  EXPECT_EQ(beside, alone);
 }
 
 }  // namespace
