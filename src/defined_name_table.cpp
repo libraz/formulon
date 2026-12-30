@@ -185,16 +185,19 @@ bool DefinedNameIndex::has_narrow(std::string_view name, NameScope scopes) const
   return hit;
 }
 
+std::size_t DefinedNameIndex::first_wide(std::string_view name, NameScope scopes) const {
+  std::size_t found = kNotFound;
+  if (const std::optional<std::string> wide = sheet_names::wide_key(name); wide.has_value()) {
+    for_each_scope(scopes, [&](std::int32_t scope) { found = std::min(found, first_in(wide_, scope, *wide)); });
+  }
+  return found;
+}
+
 bool DefinedNameIndex::collides(std::string_view name, NameScope scopes) const {
   if (has_narrow(name, scopes)) {
     return true;
   }
-  const std::optional<std::string> wide = sheet_names::wide_key(name);
-  bool hit = false;
-  if (wide.has_value()) {
-    for_each_scope(scopes, [&](std::int32_t scope) { hit = hit || count_in(wide_, scope, *wide) != 0U; });
-  }
-  return hit;
+  return first_wide(name, scopes) != kNotFound;
 }
 
 DefinedNameTable::DefinedNameTable(const DefinedNameTable& other) : entries_(other.entries_) {}

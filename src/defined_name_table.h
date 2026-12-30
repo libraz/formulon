@@ -73,6 +73,8 @@ class DefinedNameIndex {
   std::size_t resolve_self_book(std::string_view name, std::size_t sheet_count) const;
   /// Whether an entry in `scopes` matches `name` under the narrow fold (`sheet_names::Fold::kNarrow`).
   bool has_narrow(std::string_view name, NameScope scopes) const;
+  /// The first entry in `scopes` that `sheet_names::wide_equal` takes for `name`.
+  std::size_t first_wide(std::string_view name, NameScope scopes) const;
   /// Whether writing `name` collides (`sheet_names::write_collides`) with an entry in `scopes`.
   bool collides(std::string_view name, NameScope scopes) const;
   /// Adds `entry` at position `index`, which is past every position already indexed.

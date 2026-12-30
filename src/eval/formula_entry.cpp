@@ -89,18 +89,17 @@ const LoadedNameFold* folded_name(const std::vector<LoadedNameFold>* folds, std:
 // for workbook scope) under the `=` collation fold the name table keys by, or
 // with `builtin` the `_xlnm.` name.
 const DefinedName* scoped_name(const Workbook& book, std::string_view typed, std::int32_t local, bool builtin) {
+  if (!builtin) {
+    const std::size_t found =
+        book.defined_name_table().index().first_wide(typed, local < 0 ? NameScope::book() : NameScope::only(local));
+    return found != DefinedNameIndex::kNotFound ? &book.defined_names()[found] : nullptr;
+  }
   for (const DefinedName& name : book.defined_names()) {
-    if (!in_scope(name.local_sheet_id, local)) {
+    if (!in_scope(name.local_sheet_id, local) ||
+        !strings::case_insensitive_starts_with(name.name, parser::kNamePrefix)) {
       continue;
     }
-    std::string_view stored = name.name;
-    if (builtin) {
-      if (!strings::case_insensitive_starts_with(stored, parser::kNamePrefix)) {
-        continue;
-      }
-      stored.remove_prefix(parser::kNamePrefix.size());
-    }
-    if (sheet_names::wide_equal(stored, typed)) {
+    if (sheet_names::wide_equal(std::string_view(name.name).substr(parser::kNamePrefix.size()), typed)) {
       return &name;
     }
   }
