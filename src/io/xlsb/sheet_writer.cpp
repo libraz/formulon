@@ -308,14 +308,13 @@ Expected<void, Error> EmitHyperlinks(std::vector<std::uint8_t>& dst, const Sheet
 /// Emits the model's phonetic settings, the retained records between the
 /// merge and hyperlink blocks (any block the reader could not decode), and
 /// the model's conditional formats and validations in grammar order:
-/// phonetic info, CF blocks, then the single DVals container.
-Expected<void, Error> EmitFormattingAndValidation(std::vector<std::uint8_t>& body, const Sheet& sheet,
-                                                  const std::vector<cf::ConditionalFormat>& cf_formats,
-                                                  const std::vector<std::uint8_t>& retained,
-                                                  const FeatureFormulaWriteContext& ctx,
-                                                  const std::unordered_set<std::string>& x14_linked,
-                                                  const std::unordered_set<std::string>& x14_payload_ids,
-                                                  const std::optional<PhoneticProperties>& absent_phonetic) {
+/// phonetic info, CF blocks, then the single DVals container. With
+/// `dvals_placed` the retained container already holds the validations.
+Expected<void, Error> EmitFormattingAndValidation(
+    std::vector<std::uint8_t>& body, const Sheet& sheet, const std::vector<cf::ConditionalFormat>& cf_formats,
+    const std::vector<std::uint8_t>& retained, const FeatureFormulaWriteContext& ctx,
+    const std::unordered_set<std::string>& x14_linked, const std::unordered_set<std::string>& x14_payload_ids,
+    const std::optional<PhoneticProperties>& absent_phonetic, bool dvals_placed) {
   const auto raw_dvals = static_cast<std::ptrdiff_t>(find_record_offset(retained, kBrtBeginDVals));
   emit_phonetic_info(body, sheet, absent_phonetic);
   body.insert(body.end(), retained.begin(), retained.begin() + raw_dvals);
@@ -324,15 +323,18 @@ Expected<void, Error> EmitFormattingAndValidation(std::vector<std::uint8_t>& bod
       return s;
     }
   }
-  const bool listed_dvals =
-      std::any_of(sheet.validations().begin(), sheet.validations().end(),
-                  [&](const DataValidation& v) { return !data_validation_in_x14(v, sheet.name(), &ctx.sheet_names); });
-  if (raw_dvals != static_cast<std::ptrdiff_t>(retained.size()) && listed_dvals) {
-    return make_error(FormulonErrorCode::kIoXlsbRetainedPartStale,
-                      "retained XLSB data validations cannot be merged with model validations", kWriteXlsbContext);
-  }
-  if (auto s = emit_dv_block(body, sheet.validations(), ctx, sheet.name(), sheet.validations_extra_attrs()); !s) {
-    return s;
+  if (!dvals_placed) {
+    // A retained container whose framing the reader could not follow has no slots to fill.
+    const bool listed_dvals = std::any_of(
+        sheet.validations().begin(), sheet.validations().end(),
+        [&](const DataValidation& v) { return !data_validation_in_x14(v, sheet.name(), &ctx.sheet_names); });
+    if (raw_dvals != static_cast<std::ptrdiff_t>(retained.size()) && listed_dvals) {
+      return make_error(FormulonErrorCode::kIoXlsbRetainedPartStale,
+                        "retained XLSB data validations cannot be merged with model validations", kWriteXlsbContext);
+    }
+    if (auto s = emit_dv_block(body, sheet.validations(), ctx, sheet.name(), sheet.validations_extra_attrs()); !s) {
+      return s;
+    }
   }
   body.insert(body.end(), retained.begin() + raw_dvals, retained.end());
   return Expected<void, Error>::Ok();
@@ -953,8 +955,12 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     collect_x14_rule_ids(*slot, x14_payload_ids);
   }
+  // A retained BrtBeginDVals container (one holding records outside the model) takes the main validations in place.
+  ASSIGN_OR_RETURN(const bool dvals_placed, place_listed_validations(tail.after_merges_before_hyperlinks,
+                                                                     tail.extern_sheets, sheet.validations(), frt_ctx,
+                                                                     sheet.name(), sheet.validations_extra_attrs()));
   RETURN_IF_ERROR(EmitFormattingAndValidation(body, sheet, cf_formats, tail.after_merges_before_hyperlinks, frt_ctx,
-                                              x14_linked, x14_payload_ids, absent_phonetic));
+                                              x14_linked, x14_payload_ids, absent_phonetic, dvals_placed));
   RETURN_IF_ERROR(EmitHyperlinks(body, sheet, hyperlink_ids, book_directory));
   body.insert(body.end(), tail.after_hyperlinks.begin(), tail.after_hyperlinks.end());
   emit_sheet_uid(body, sheet, own_index);

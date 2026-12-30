@@ -1985,6 +1985,131 @@ TEST(XlsbFeatureRecords, ValidationWithAnEmptySqrefSurvivesASave) {
   EXPECT_EQ(RecordPayloads(again.value(), part, kBeginDVals), RecordPayloads(written.value(), part, kBeginDVals));
 }
 
+/// Whole-number validation over S1 row 0 at `col`, between `low` and `high`.
+DataValidation WholeValidation(std::uint32_t col, const char* low, const char* high) {
+  DataValidation dv;
+  dv.ranges.push_back(MergeRange{0, col, 0, col});
+  dv.type = 1;  // whole
+  dv.formula1 = low;
+  dv.formula2 = high;
+  return dv;
+}
+
+/// A saved book whose sheet S1 holds three BrtDVal, the middle one with type 15 (outside the model), and the
+/// three payloads in stream order.
+struct UnreadValidationBook {
+  std::vector<std::uint8_t> bytes;
+  std::vector<std::string> payloads;
+};
+
+UnreadValidationBook BookWithAnUnreadValidation() {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+  sheet.mutable_validations().push_back(WholeValidation(2, "1", "10"));
+  sheet.mutable_validations().push_back(WholeValidation(3, "2", "20"));
+  sheet.mutable_validations().push_back(WholeValidation(4, "3", "30"));
+  UnreadValidationBook out;
+  auto written = io::xlsb::write_xlsb(wb);
+  if (!written) {
+    ADD_FAILURE() << written.error().message;
+    return out;
+  }
+  const char* const part = "xl/worksheets/sheet1.bin";
+  io::ZipReader zip;
+  if (!zip.open(SpanOf(written.value()))) {
+    ADD_FAILURE() << "zip open failed";
+    return out;
+  }
+  auto body = zip.read_entry(part);
+  if (!body) {
+    ADD_FAILURE() << "missing part " << part;
+    return out;
+  }
+  std::vector<std::uint8_t> patched;
+  for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(body.value())) {
+    if (r.type != kDVal) {
+      io::xlsb::append_record(patched, body.value(), r);
+      continue;
+    }
+    std::vector<std::uint8_t> payload(r.payload.data, r.payload.data + r.payload.size);
+    if (out.payloads.size() == 1U) {
+      payload[0] |= 0x0FU;
+    }
+    out.payloads.push_back(Hex(SpanOf(payload)));
+    io::xlsb::emit_record(patched, kDVal, payload);
+  }
+  EXPECT_EQ(out.payloads.size(), 3U);
+  out.bytes = io::xlsb::RepackWithEntries(written.value(), {{part, patched}});
+  return out;
+}
+
+/// The record count of the single BrtBeginDVals header of S1.
+std::uint32_t ListedValidationCount(const std::vector<std::uint8_t>& xlsb) {
+  const std::vector<std::string> heads = RecordPayloads(xlsb, "xl/worksheets/sheet1.bin", kBeginDVals);
+  if (heads.size() != 1U) {
+    ADD_FAILURE() << "BrtBeginDVals records: " << heads.size();
+    return 0;
+  }
+  return LoadU32(heads[0], 14U);
+}
+
+// A BrtDVal outside the model is skipped and counted; the validations around it load.
+TEST(XlsbFeatureRecords, UnreadValidationIsSkippedAndItsNeighboursLoad) {
+  const UnreadValidationBook book = BookWithAnUnreadValidation();
+  auto result = io::xlsb::read_xlsb(SpanOf(book.bytes));
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  const std::vector<DataValidation>& dvs = result.value().workbook.sheet(0).validations();
+  ASSERT_EQ(dvs.size(), 2U);
+  EXPECT_EQ(dvs[0].ranges.at(0).first_col, 2U);
+  EXPECT_EQ(dvs[0].formula2, "10");
+  EXPECT_EQ(dvs[1].ranges.at(0).first_col, 4U);
+  EXPECT_EQ(dvs[1].formula2, "30");
+  EXPECT_EQ(result.value().skipped_feature_count, 1U);
+}
+
+// An unedited save writes the container back as read: the skipped record in its place and a count of three.
+TEST(XlsbFeatureRecords, UnreadValidationKeepsItsPlaceOnSave) {
+  const UnreadValidationBook book = BookWithAnUnreadValidation();
+  auto written = io::xlsb::write_xlsb(ReadXlsbBytes(book.bytes));
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  EXPECT_EQ(RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal), book.payloads);
+  EXPECT_EQ(ListedValidationCount(written.value()), 3U);
+}
+
+// A validation added beside a skipped record goes to the end of the container.
+TEST(XlsbFeatureRecords, ValidationAddedBesideAnUnreadOneSaves) {
+  const UnreadValidationBook book = BookWithAnUnreadValidation();
+  Workbook wb = ReadXlsbBytes(book.bytes);
+  wb.sheet(0).mutable_validations().push_back(WholeValidation(5, "4", "40"));
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const std::vector<std::string> payloads = RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal);
+  ASSERT_EQ(payloads.size(), 4U);
+  EXPECT_EQ(std::vector<std::string>(payloads.begin(), payloads.begin() + 3), book.payloads);
+  EXPECT_EQ(ListedValidationCount(written.value()), 4U);
+  auto back = io::xlsb::read_xlsb(SpanOf(written.value()));
+  ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+  const std::vector<DataValidation>& dvs = back.value().workbook.sheet(0).validations();
+  ASSERT_EQ(dvs.size(), 3U);
+  EXPECT_EQ(dvs[2].ranges.at(0).first_col, 5U);
+  EXPECT_EQ(dvs[2].formula2, "40");
+  EXPECT_EQ(back.value().skipped_feature_count, 1U);
+}
+
+// Deleting a loaded validation drops a slot: the remaining one takes the first, the skipped record stays.
+TEST(XlsbFeatureRecords, DeletedValidationBesideAnUnreadOneDropsItsSlot) {
+  const UnreadValidationBook book = BookWithAnUnreadValidation();
+  Workbook wb = ReadXlsbBytes(book.bytes);
+  std::vector<DataValidation>& dvs = wb.sheet(0).mutable_validations();
+  ASSERT_EQ(dvs.size(), 2U);
+  dvs.erase(dvs.begin());
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  EXPECT_EQ(RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal),
+            (std::vector<std::string>{book.payloads[2], book.payloads[1]}));
+  EXPECT_EQ(ListedValidationCount(written.value()), 2U);
+}
+
 // An empty formula is written with no formula bytes (cb 0), which reads back as an absent formula. The rules differ
 // in formula1 so the load-time merge of identical rules keeps all three.
 TEST(XlsbFeatureRecords, EmptyRuleFormulaIsWrittenAndReadAsAbsent) {

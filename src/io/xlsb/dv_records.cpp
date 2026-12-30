@@ -354,63 +354,177 @@ bool IsUidWrapper(const std::vector<FramedRecord>& recs, std::size_t i) {
                           XlsbRecord{recs[i + 2U].type, recs[i + 2U].payload});
 }
 
-/// One BrtDVal14 of a container: `first` is its uid wrapper, or `record`
-/// itself when it has none.
-struct Dv14Item {
+/// One validation record of a container: `first` is its uid wrapper, or `record` itself when it has none.
+struct DvItem {
   std::size_t first = 0;
   std::size_t record = 0;
 };
 
-/// The DVals14 container opening at `recs[open]` (BrtFRTBegin) and closing at
-/// `recs[close]` (BrtFRTEnd).
-struct Dv14Container {
+/// The record ids of one container kind; the x14 one is wrapped in BrtFRTBegin .. BrtFRTEnd and its header opens
+/// with a zero FRTHeader.
+struct DvContainerKind {
+  std::uint16_t head;
+  std::uint16_t item;
+  std::uint16_t end;
+  bool frt;
+};
+
+constexpr DvContainerKind kListedKind{kBrtBeginDVals, kBrtDVal, kBrtEndDVals, false};
+constexpr DvContainerKind kX14Kind{kBeginDVals14, kDVal14, kEndDVals14, true};
+
+/// A container spanning `recs[open..close]`: its header at `head`, its end record at `end`.
+struct DvContainer {
   std::size_t open = 0;
+  std::size_t head = 0;
+  std::size_t end = 0;
   std::size_t close = 0;
-  std::vector<Dv14Item> items;
+  std::vector<DvItem> items;
   std::string attrs;  // the header's container attributes
 };
 
-/// The container at `recs[i]`, or nothing when it is not one of the shape
-/// in `dv_records.h` with a matching record count.
-std::optional<Dv14Container> ParseContainer(const std::vector<FramedRecord>& recs, std::size_t i) {
+/// The `kind` container at `recs[i]`, or nothing when it is not one of the shape in `dv_records.h` with a matching
+/// record count.
+std::optional<DvContainer> ParseContainer(const std::vector<FramedRecord>& recs, std::size_t i,
+                                          const DvContainerKind& kind) {
   const std::size_t n = recs.size();
-  if (recs[i].type != kFrtBegin || i + 1U >= n || recs[i + 1U].type != kBeginDVals14) {
+  DvContainer c;
+  c.open = i;
+  c.head = kind.frt ? i + 1U : i;
+  if ((kind.frt && recs[i].type != kFrtBegin) || c.head >= n || recs[c.head].type != kind.head) {
     return std::nullopt;
   }
-  Dv14Container c;
-  c.open = i;
-  std::size_t k = i + 2U;
-  while (k < n && recs[k].type != kEndDVals14) {
-    Dv14Item item{k, IsUidWrapper(recs, k) ? k + 3U : k};
-    if (item.record >= n || recs[item.record].type != kDVal14) {
+  std::size_t k = c.head + 1U;
+  while (k < n && recs[k].type != kind.end) {
+    const bool wrapped = IsUidWrapper(recs, k);
+    // A uid wrapper no BrtDVal follows is dropped.
+    if (wrapped && !kind.frt && (k + 3U >= n || recs[k + 3U].type != kind.item)) {
+      k += 3U;
+      continue;
+    }
+    DvItem item{k, wrapped ? k + 3U : k};
+    if (item.record >= n || recs[item.record].type != kind.item) {
       return std::nullopt;
     }
     c.items.push_back(item);
     k = item.record + 1U;
   }
-  if (k + 1U >= n || recs[k].payload.size != 0U || recs[k + 1U].type != kFrtEnd) {
+  c.end = k;
+  c.close = kind.frt ? k + 1U : k;
+  if (c.close >= n || recs[k].payload.size != 0U || (kind.frt && recs[c.close].type != kFrtEnd)) {
     return std::nullopt;
   }
-  const ByteSpan head = recs[i + 1U].payload;
-  if (head.size != kFrtHeaderBytes + kHeaderZeroBytes + 4U ||
-      std::any_of(head.data, head.data + kFrtHeaderBytes, [](std::uint8_t b) { return b != 0U; })) {
+  const ByteSpan head = recs[c.head].payload;
+  const std::size_t frt_bytes = kind.frt ? kFrtHeaderBytes : 0U;
+  if (head.size != frt_bytes + kHeaderZeroBytes + 4U ||
+      std::any_of(head.data, head.data + frt_bytes, [](std::uint8_t b) { return b != 0U; })) {
     return std::nullopt;
   }
-  const std::uint8_t* fields = head.data + kFrtHeaderBytes;
+  const std::uint8_t* fields = head.data + frt_bytes;
   std::optional<std::string> attrs = ReadDValsHead(fields);
   if (!attrs || load_u32(fields + kHeaderZeroBytes) != c.items.size()) {
     return std::nullopt;
   }
   c.attrs = std::move(*attrs);
-  c.close = k + 1U;
   return c;
 }
 
-void EmitDVals14Head(std::vector<std::uint8_t>& dst, std::uint32_t count, std::string_view attrs) {
-  std::vector<std::uint8_t> head(kFrtHeaderBytes, 0U);
+void EmitContainerHead(std::vector<std::uint8_t>& dst, const DvContainerKind& kind, std::uint32_t count,
+                       std::string_view attrs) {
+  std::vector<std::uint8_t> head(kind.frt ? kFrtHeaderBytes : 0U, 0U);
   EmitDValsHead(head, attrs);
   emit_u32(head, count);
-  emit_record(dst, kBeginDVals14, head);
+  emit_record(dst, kind.head, head);
+}
+
+/// Rebuilds every `kind` container of `records` from the model: a record `adopt` takes is a slot for
+/// `pending[next]`, written by `emit`, while the first container is open; a record it does not take stays with its
+/// uid wrapper; the validations still pending go to the end of the first container; the count is recomputed and a
+/// container left empty goes. True when a container was found.
+template <typename Adopt, typename Emit>
+Expected<bool, Error> RefillContainers(std::vector<std::uint8_t>& records, const DvContainerKind& kind,
+                                       const std::vector<const DataValidation*>& pending, std::size_t& next,
+                                       bool& filled, std::string_view head_attrs, const Adopt& adopt,
+                                       const Emit& emit) {
+  const std::vector<FramedRecord> recs = split_records(records);
+  std::vector<std::uint8_t> out;
+  bool found = false;
+  for (std::size_t i = 0; i < recs.size();) {
+    const std::optional<DvContainer> c = ParseContainer(recs, i, kind);
+    if (!c) {
+      append_record(out, records, recs[i]);
+      ++i;
+      continue;
+    }
+    found = true;
+    std::vector<std::uint8_t> items;
+    std::uint32_t count = 0;
+    for (const DvItem& item : c->items) {
+      if (adopt(recs[item.record].payload)) {
+        if (!filled && next < pending.size()) {
+          RETURN_IF_ERROR(emit(items, *pending[next++]));
+          ++count;
+        }
+        continue;
+      }
+      for (std::size_t m = item.first; m <= item.record; ++m) {
+        append_record(items, records, recs[m]);
+      }
+      ++count;
+    }
+    if (!filled) {
+      for (; next < pending.size(); ++next) {
+        RETURN_IF_ERROR(emit(items, *pending[next]));
+        ++count;
+      }
+      filled = true;
+    }
+    if (count != 0U) {
+      for (std::size_t m = c->open; m < c->head; ++m) {
+        append_record(out, records, recs[m]);
+      }
+      EmitContainerHead(out, kind, count, head_attrs);
+      out.insert(out.end(), items.begin(), items.end());
+      for (std::size_t m = c->end; m <= c->close; ++m) {
+        append_record(out, records, recs[m]);
+      }
+    }
+    i = c->close + 1U;
+  }
+  if (found) {
+    records = std::move(out);
+  }
+  return found;
+}
+
+Expected<void, Error> EmitDVal(std::vector<std::uint8_t>& dst, const DataValidation& dv,
+                               const FeatureFormulaWriteContext& ctx) {
+  RETURN_IF_ERROR(CheckWritable(dv));
+  std::vector<std::uint8_t> p;
+  emit_u32(p, EncodeFlags(dv));
+  emit_sqref(p, dv.ranges);
+  EmitStrings(p, dv);
+  const MergeRange base = sqref_base(dv.ranges);
+  ASSIGN_OR_RETURN(const PtgEvaluation evaluation, SaveEvaluation(dv, base, ctx));
+  for (const std::string* f : {&dv.formula1, &dv.formula2}) {
+    ASSIGN_OR_RETURN(auto encoded,
+                     encode_feature_formula(*f, base.first_row, base.first_col, RootClass(dv.type), ctx, evaluation));
+    p.insert(p.end(), encoded.bytes.begin(), encoded.bytes.end());
+  }
+  emit_record(dst, kBrtDVal, p);
+  return Expected<void, Error>::Ok();
+}
+
+/// The validations of `validations` written in `kind`'s container, in model order.
+std::vector<const DataValidation*> ContainerValidations(const std::vector<DataValidation>& validations,
+                                                        const DvContainerKind& kind, std::string_view own_sheet,
+                                                        const std::vector<std::string>& sheet_names) {
+  std::vector<const DataValidation*> out;
+  for (const DataValidation& dv : validations) {
+    if (!dv.ranges.empty() && data_validation_in_x14(dv, own_sheet, &sheet_names) == kind.frt) {
+      out.push_back(&dv);
+    }
+  }
+  return out;
 }
 
 /// Where a new DVals14 container goes: after the x14 CF container, ahead of
@@ -441,54 +555,27 @@ std::size_t NewContainerAt(const std::vector<FramedRecord>& recs, std::size_t si
 
 }  // namespace
 
-std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const FeatureFormulaReadContext& ctx,
-                                                           std::string* container_attrs) {
-  ByteSpan cursor = block;
-  auto head = read_record(cursor);
-  if (!head || head.value().type != kBrtBeginDVals || head.value().payload.size != kHeaderZeroBytes + 4U) {
+std::optional<DvBlock> decode_dv_block(ByteSpan block, const FeatureFormulaReadContext& ctx,
+                                       std::string* container_attrs) {
+  const std::vector<std::uint8_t> bytes(block.data, block.data + block.size);
+  const std::vector<FramedRecord> recs = split_records(bytes);
+  if (recs.empty()) {
     return std::nullopt;
   }
-  const std::uint8_t* hp = head.value().payload.data;
-  std::optional<std::string> attrs = ReadDValsHead(hp);
-  if (!attrs) {
+  std::optional<DvContainer> c = ParseContainer(recs, 0, kListedKind);
+  if (!c || c->close + 1U != recs.size()) {
     return std::nullopt;
   }
-  const std::uint32_t count = load_u32(hp + kHeaderZeroBytes);
-  std::vector<DataValidation> out;
-  while (cursor.size != 0U) {
-    auto rec = read_record(cursor);
-    if (!rec) {
-      return std::nullopt;
+  DvBlock out;
+  for (const DvItem& item : c->items) {
+    if (std::optional<DataValidation> dv = DecodeDVal(recs[item.record].payload, ctx)) {
+      out.validations.push_back(std::move(*dv));
+    } else {
+      ++out.undecoded;
     }
-    const XlsbRecord& r = rec.value();
-    if (r.type == kBrtEndDVals) {
-      if (r.payload.size != 0U || cursor.size != 0U || out.size() != count) {
-        return std::nullopt;
-      }
-      *container_attrs = std::move(*attrs);
-      return out;
-    }
-    if (r.type == kAcBegin) {
-      auto uid = read_record(cursor);
-      if (!uid) {
-        return std::nullopt;
-      }
-      auto end = read_record(cursor);
-      if (!end || !is_acuid_wrapper(r, uid.value(), end.value())) {
-        return std::nullopt;
-      }
-      continue;
-    }
-    if (r.type != kBrtDVal) {
-      return std::nullopt;
-    }
-    auto dv = DecodeDVal(r.payload, ctx);
-    if (!dv) {
-      return std::nullopt;
-    }
-    out.push_back(std::move(*dv));
   }
-  return std::nullopt;
+  *container_attrs = std::move(c->attrs);
+  return out;
 }
 
 Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::vector<DataValidation>& validations,
@@ -496,45 +583,44 @@ Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::v
                                     std::string_view container_attrs) {
   // A validation covering no cells has no Sqrfx to carry; like an .xlsx
   // entry without `sqref`, it is left out.
-  std::vector<const DataValidation*> listed;
-  for (const DataValidation& dv : validations) {
-    if (!dv.ranges.empty() && !data_validation_in_x14(dv, own_sheet, &ctx.sheet_names)) {
-      listed.push_back(&dv);
-    }
-  }
+  const std::vector<const DataValidation*> listed =
+      ContainerValidations(validations, kListedKind, own_sheet, ctx.sheet_names);
   if (listed.empty()) {
     return Expected<void, Error>::Ok();
   }
   std::vector<std::uint8_t> body;
-  std::vector<std::uint8_t> head;
-  EmitDValsHead(head, container_attrs);
-  emit_u32(head, static_cast<std::uint32_t>(listed.size()));
-  emit_record(body, kBrtBeginDVals, head);
+  EmitContainerHead(body, kListedKind, static_cast<std::uint32_t>(listed.size()), container_attrs);
   for (const DataValidation* dv : listed) {
-    RETURN_IF_ERROR(CheckWritable(*dv));
-    std::vector<std::uint8_t> p;
-    emit_u32(p, EncodeFlags(*dv));
-    emit_sqref(p, dv->ranges);
-    EmitStrings(p, *dv);
-    const MergeRange base = sqref_base(dv->ranges);
-    ASSIGN_OR_RETURN(const PtgEvaluation evaluation, SaveEvaluation(*dv, base, ctx));
-    for (const std::string* f : {&dv->formula1, &dv->formula2}) {
-      ASSIGN_OR_RETURN(auto encoded, encode_feature_formula(*f, base.first_row, base.first_col, RootClass(dv->type),
-                                                            ctx, evaluation));
-      p.insert(p.end(), encoded.bytes.begin(), encoded.bytes.end());
-    }
-    emit_record(body, kBrtDVal, p);
+    RETURN_IF_ERROR(EmitDVal(body, *dv, ctx));
   }
   emit_empty_record(body, kBrtEndDVals);
   dst.insert(dst.end(), body.begin(), body.end());
   return Expected<void, Error>::Ok();
 }
 
+Expected<bool, Error> place_listed_validations(std::vector<std::uint8_t>& records,
+                                               const std::vector<XlsbExternSheetEntry>& extern_sheets,
+                                               const std::vector<DataValidation>& validations,
+                                               const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
+                                               std::string_view container_attrs) {
+  const std::vector<const DataValidation*> pending =
+      ContainerValidations(validations, kListedKind, own_sheet, ctx.sheet_names);
+  const FeatureFormulaLoadView load_view(ctx, extern_sheets, own_sheet);
+  const FeatureFormulaReadContext& read_ctx = load_view.context();
+  std::size_t next = 0;
+  bool filled = false;
+  return RefillContainers(
+      records, kListedKind, pending, next, filled, container_attrs,
+      [&](ByteSpan payload) { return DecodeDVal(payload, read_ctx).has_value(); },
+      [&](std::vector<std::uint8_t>& dst, const DataValidation& dv) { return EmitDVal(dst, dv, ctx); });
+}
+
 void take_x14_validations(const std::vector<std::uint8_t>& records, const FeatureFormulaReadContext& ctx,
-                          std::vector<DataValidation>& validations, std::string* container_attrs) {
+                          std::vector<DataValidation>& validations, std::string* container_attrs,
+                          std::uint32_t* skipped) {
   const std::vector<FramedRecord> recs = split_records(records);
   for (std::size_t i = 0; i < recs.size();) {
-    const std::optional<Dv14Container> c = ParseContainer(recs, i);
+    const std::optional<DvContainer> c = ParseContainer(recs, i, kX14Kind);
     if (!c) {
       ++i;
       continue;
@@ -542,11 +628,12 @@ void take_x14_validations(const std::vector<std::uint8_t>& records, const Featur
     if (container_attrs->empty()) {
       *container_attrs = c->attrs;
     }
-    for (const Dv14Item& item : c->items) {
+    for (const DvItem& item : c->items) {
       if (std::optional<DataValidation> dv = DecodeDVal14(recs[item.record].payload, ctx)) {
         validations.push_back(std::move(*dv));
       } else {
         StructuredLog("xlsb.dv14.retained_raw").warn();
+        ++*skipped;
       }
     }
     i = c->close + 1U;
@@ -556,72 +643,20 @@ void take_x14_validations(const std::vector<std::uint8_t>& records, const Featur
 Expected<void, Error> place_x14_validations(XlsbSheetTail& tail, const std::vector<DataValidation>& validations,
                                             const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
                                             std::string_view container_attrs) {
-  std::vector<const DataValidation*> pending;
-  bool listed = false;
-  for (const DataValidation& dv : validations) {
-    if (dv.ranges.empty()) {
-      continue;
-    }
-    if (data_validation_in_x14(dv, own_sheet, &ctx.sheet_names)) {
-      pending.push_back(&dv);
-    } else {
-      listed = true;
-    }
-  }
+  const std::vector<const DataValidation*> pending =
+      ContainerValidations(validations, kX14Kind, own_sheet, ctx.sheet_names);
+  const bool listed = !ContainerValidations(validations, kListedKind, own_sheet, ctx.sheet_names).empty();
   // The attributes go on the x14 container only when no BrtBeginDVals container is written.
   const std::string_view head_attrs = listed ? std::string_view() : container_attrs;
   const FeatureFormulaLoadView load_view(ctx, tail.extern_sheets, own_sheet);
   const FeatureFormulaReadContext& read_ctx = load_view.context();
   std::size_t next = 0;
   bool filled = false;
+  const auto adopt = [&](ByteSpan payload) { return DecodeDVal14(payload, read_ctx).has_value(); };
+  const auto emit = [&](std::vector<std::uint8_t>& dst, const DataValidation& dv) { return EmitDVal14(dst, dv, ctx); };
   for (std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
-    const std::vector<FramedRecord> recs = split_records(*slot);
-    std::vector<std::uint8_t> out;
-    bool changed = false;
-    for (std::size_t i = 0; i < recs.size();) {
-      const std::optional<Dv14Container> c = ParseContainer(recs, i);
-      if (!c) {
-        append_record(out, *slot, recs[i]);
-        ++i;
-        continue;
-      }
-      changed = true;
-      std::vector<std::uint8_t> items;
-      std::uint32_t count = 0;
-      for (const Dv14Item& item : c->items) {
-        // An adopted record is a slot for the model's next validation.
-        if (DecodeDVal14(recs[item.record].payload, read_ctx).has_value()) {
-          if (!filled && next < pending.size()) {
-            RETURN_IF_ERROR(EmitDVal14(items, *pending[next++], ctx));
-            ++count;
-          }
-          continue;
-        }
-        for (std::size_t m = item.first; m <= item.record; ++m) {
-          append_record(items, *slot, recs[m]);
-        }
-        ++count;
-      }
-      if (!filled) {
-        for (; next < pending.size(); ++next) {
-          RETURN_IF_ERROR(EmitDVal14(items, *pending[next], ctx));
-          ++count;
-        }
-        filled = true;
-      }
-      if (count != 0U) {
-        append_record(out, *slot, recs[c->open]);
-        EmitDVals14Head(out, count, head_attrs);
-        out.insert(out.end(), items.begin(), items.end());
-        append_record(out, *slot, recs[c->close - 1U]);
-        append_record(out, *slot, recs[c->close]);
-      }
-      i = c->close + 1U;
-    }
-    if (changed) {
-      *slot = std::move(out);
-    }
+    RETURN_IF_ERROR(RefillContainers(*slot, kX14Kind, pending, next, filled, head_attrs, adopt, emit));
   }
   if (next == pending.size()) {
     return Expected<void, Error>::Ok();
@@ -638,7 +673,7 @@ Expected<void, Error> place_x14_validations(XlsbSheetTail& tail, const std::vect
   for (const FramedRecord& r : split_records(block)) {
     if (r.type == kBeginDVals14) {
       std::vector<std::uint8_t> head;
-      EmitDVals14Head(head, static_cast<std::uint32_t>(pending.size() - next), head_attrs);
+      EmitContainerHead(head, kX14Kind, static_cast<std::uint32_t>(pending.size() - next), head_attrs);
       block.erase(block.begin() + static_cast<std::ptrdiff_t>(r.begin),
                   block.begin() + static_cast<std::ptrdiff_t>(r.end));
       block.insert(block.begin() + static_cast<std::ptrdiff_t>(r.begin), head.begin(), head.end());

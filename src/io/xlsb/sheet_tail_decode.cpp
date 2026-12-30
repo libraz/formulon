@@ -204,13 +204,16 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
       sheet.mutable_conditional_formats().push_back(std::move(*format));
       decoded = true;
     }
-  } else if (std::string attrs; auto validations = decode_dv_block(block, ctx, &attrs)) {
+  } else if (std::string attrs; auto dvs = decode_dv_block(block, ctx, &attrs)) {
     if (sheet.validations_extra_attrs().empty()) {
       sheet.set_validations_extra_attrs(std::move(attrs));
     }
     std::vector<DataValidation>& dst = sheet.mutable_validations();
-    dst.insert(dst.end(), std::make_move_iterator(validations->begin()), std::make_move_iterator(validations->end()));
-    decoded = true;
+    dst.insert(dst.end(), std::make_move_iterator(dvs->validations.begin()),
+               std::make_move_iterator(dvs->validations.end()));
+    // A container holding records outside the model is also kept, as the slots the save rewrites.
+    state.skipped_features += dvs->undecoded;
+    decoded = dvs->undecoded == 0U;
   }
   if (!decoded) {
     RetainFeature(state, type, framed, cursor.data);

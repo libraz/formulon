@@ -53,12 +53,18 @@ namespace xlsb {
 inline constexpr std::uint16_t kBrtBeginDVals = 573;
 inline constexpr std::uint16_t kBrtEndDVals = 574;
 
-/// Decodes one framed container. Returns nothing when any validation in it
-/// holds content outside the supported set; the caller then keeps the bytes.
-/// On success `container_attrs` receives the header's `<dataValidations>`
-/// attributes (disablePrompts, xWindow, yWindow) in escaped XML form.
-std::optional<std::vector<DataValidation>> decode_dv_block(ByteSpan block, const FeatureFormulaReadContext& ctx,
-                                                           std::string* container_attrs);
+/// The validations one BrtBeginDVals container holds, and the number of its BrtDVal records outside the supported
+/// set. A container with any such record is kept as read; `place_listed_validations` rewrites it on save.
+struct DvBlock {
+  std::vector<DataValidation> validations;
+  std::uint32_t undecoded = 0;
+};
+
+/// Decodes one framed container. Returns nothing when its framing, header or record count does not hold; the caller
+/// then keeps the bytes. Otherwise `container_attrs` receives the header's `<dataValidations>` attributes
+/// (disablePrompts, xWindow, yWindow) in escaped XML form.
+std::optional<DvBlock> decode_dv_block(ByteSpan block, const FeatureFormulaReadContext& ctx,
+                                       std::string* container_attrs);
 
 /// Emits the validations of `validations` that `data_validation_in_x14`
 /// leaves in the main records as one framed container; nothing when none
@@ -68,19 +74,31 @@ Expected<void, Error> emit_dv_block(std::vector<std::uint8_t>& dst, const std::v
                                     const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
                                     std::string_view container_attrs);
 
+/// Writes the validations `emit_dv_block` would write into the retained BrtBeginDVals container of `records`, as
+/// `place_x14_validations` writes BrtDVal14 ones: its adoptable records are rewritten from them in order and the
+/// rest appended; a record `decode_dv_block` could not adopt stays verbatim; a container left empty goes. False,
+/// with `records` unchanged, when it holds no such container.
+Expected<bool, Error> place_listed_validations(std::vector<std::uint8_t>& records,
+                                               const std::vector<XlsbExternSheetEntry>& extern_sheets,
+                                               const std::vector<DataValidation>& validations,
+                                               const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
+                                               std::string_view container_attrs);
+
 /// The validations of `validations` whose unmodelled attributes BrtDVal cannot carry, which the save reports as
 /// deferred `data_validations`: any attribute besides `imeMode` and the cosmetic `xr:uid`, or an `imeMode` value
 /// outside mdImeMode.
 std::size_t unwritten_validation_attributes(const std::vector<DataValidation>& validations);
 
 /// Appends every BrtDVal14 of the retained tail `records` to `validations`,
-/// and the first container's header attributes to an empty `container_attrs`.
+/// and the first container's header attributes to an empty `container_attrs`;
+/// each record it cannot adopt is counted in `skipped`.
 /// The records stay in the tail as the slots
 /// `place_x14_validations` rewrites: a retained future record is what keeps
 /// the source BrtExternSheet table seeding the written one, which the 3-D
 /// references of a record it cannot adopt index.
 void take_x14_validations(const std::vector<std::uint8_t>& records, const FeatureFormulaReadContext& ctx,
-                          std::vector<DataValidation>& validations, std::string* container_attrs);
+                          std::vector<DataValidation>& validations, std::string* container_attrs,
+                          std::uint32_t* skipped);
 
 /// Writes the validations `data_validation_in_x14` selects into `tail`'s
 /// BrtDVal14 records: the first retained container's adoptable records are
