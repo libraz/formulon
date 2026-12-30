@@ -448,6 +448,9 @@ TEST(ImplicitIntersectionEvaluation, AValueReturningOperandIsEvaluatedOnce) {
            "=LET(f,LAMBDA(x,x),@f(@f(@f(COUNTED()))))",
            "=SHEETS(IF(TRUE,COUNTED()))",
            "=SHEETS(CHOOSE(1,IFNA(SHEETS(CHOOSE(1,COUNTED())),1)))",
+           "=SHEETS(LET(x,COUNTED(),x))",
+           "=SHEETS(LAMBDA(x,x)(COUNTED()))",
+           "=SHEETS(LET(x,IFNA(SHEETS(LET(y,COUNTED(),y)),1),x))",
        }) {
     counted = CountedResult{};
     Arena parse_arena;

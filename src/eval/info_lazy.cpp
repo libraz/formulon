@@ -690,32 +690,22 @@ Value eval_sheets_lazy(const parser::AstNode& call, Arena& arena, const Function
     return eval_reference_sheet(arg, arena, registry, ctx.without_area_reads(), &sheet, &err) ? Value::number(1.0)
                                                                                               : err;
   }
-  // A call is evaluated once: a reference it gives is measured as below, a value is the argument.
-  if (arg.kind() == parser::NodeKind::Call && is_reference_producer(arg)) {
-    const Value given = eval_node_ref(arg, arena, registry, ctx);
-    if (!given.is_ref()) {
-      return given.is_error() ? given : Value::error(ErrorCode::NA);
-    }
-    std::string_view sheet;
-    RefArea area{};
-    if (one_area_of(given, ctx.without_area_reads(), &sheet, &area)) {
-      return Value::number(1.0);
-    }
-  }
+  // Evaluated once: `given` stands for the reference, value or error a name, LET, call or `X#` gives.
+  const parser::AstNode& given = evaluated_reference_node(arg, arena, registry, ctx);
   // A name, LET binding, spill reference, reference-returning call, intersection or union that evaluates to a
   // reference on one sheet, one area or several, counts that sheet; anything else is read below.
   if (is_reference_producer(arg) || arg.kind() == parser::NodeKind::IntersectOp ||
       arg.kind() == parser::NodeKind::UnionOp) {
     std::string_view sheet;
     Value err = Value::blank();
-    if (eval_reference_sheet(arg, arena, registry, ctx.without_area_reads(), &sheet, &err)) {
+    if (eval_reference_sheet(given, arena, registry, ctx.without_area_reads(), &sheet, &err)) {
       return Value::number(1.0);
     }
   }
   // Fall through: evaluate to surface errors, then reject non-references.
   // Mac Excel 365 surfaces `#N/A` here (not `#VALUE!`), matching Excel's
   // treatment of SHEETS("not a ref") as a missing-sheet lookup.
-  const Value v = eval_node(arg, arena, registry, ctx);
+  const Value v = eval_node(given, arena, registry, ctx);
   if (v.is_error()) {
     return v;
   }
