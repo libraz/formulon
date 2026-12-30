@@ -236,6 +236,15 @@ TEST(PivotSaveItems, UneditedXlsxTableSavesTheItemsItWasReadWith) {
   EXPECT_FALSE(Contains(saved.cache, "refreshOnLoad=\"1\"")) << saved.cache;
 }
 
+// Excel's file names the one cell of a report that has a page field alone.
+TEST(PivotSaveItems, OneCellReportSavesItsCellAsTheLocation) {
+  constexpr std::string_view kLocation = "<location ref=\"A3\" firstHeaderRow=\"0\"";
+  const std::string from_xlsx = SaveXlsx(LoadXlsx("pivot_line_shapes/M6a_page_field_only.xlsx")).table;
+  EXPECT_TRUE(Contains(from_xlsx, kLocation)) << from_xlsx;
+  const std::string from_xlsb = SaveXlsx(LoadXlsb("pivot_line_shapes/M6a_page_field_only.xlsb")).table;
+  EXPECT_TRUE(Contains(from_xlsb, kLocation)) << from_xlsb;
+}
+
 // Only a field on some table's axis carries shared items; Excel saves an off-axis text field with a bare
 // `<sharedItems/>` and its values inline in the records, and a save keeps that shape.
 TEST(PivotSaveItems, OffAxisTextFieldKeepsABareSharedItemsAndInlineRecords) {

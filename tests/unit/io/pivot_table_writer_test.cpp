@@ -60,7 +60,7 @@ TEST(PivotTableWriter, EmptyTableRoundTrips) {
   EXPECT_TRUE(parsed.col_field_order().empty());
   EXPECT_TRUE(parsed.data_fields().empty());
   // Default-constructed PivotTable has spans 0/0; the writer's
-  // EncodeA1Range zero-span guard collapses that to A1:A1, which the
+  // EncodeA1Range zero-span guard collapses that to A1, which the
   // reader interprets as a 1x1 anchor at (0,0).
   EXPECT_EQ(parsed.anchor_row(), 0U);
   EXPECT_EQ(parsed.anchor_col(), 0U);
@@ -69,7 +69,7 @@ TEST(PivotTableWriter, EmptyTableRoundTrips) {
 TEST(PivotTableWriter, LocationRequiredAttrsDefaultIndependentlyAndPreserveZero) {
   pivot::PivotTable defaults;
   const std::string default_xml = write_pivot_table_definition(defaults);
-  EXPECT_NE(default_xml.find("<location ref=\"A1:A1\" firstHeaderRow=\"1\" firstDataRow=\"1\" firstDataCol=\"0\"/>"),
+  EXPECT_NE(default_xml.find("<location ref=\"A1\" firstHeaderRow=\"1\" firstDataRow=\"1\" firstDataCol=\"0\"/>"),
             std::string::npos)
       << "xml=" << default_xml;
   EXPECT_EQ(default_xml.find("rowPageCount"), std::string::npos) << "xml=" << default_xml;
@@ -79,7 +79,7 @@ TEST(PivotTableWriter, LocationRequiredAttrsDefaultIndependentlyAndPreserveZero)
   partial.set_location_attributes(std::optional<std::uint32_t>(0U), std::nullopt, std::nullopt, std::nullopt,
                                   std::nullopt);
   const std::string partial_xml = write_pivot_table_definition(partial);
-  EXPECT_NE(partial_xml.find("<location ref=\"A1:A1\" firstHeaderRow=\"0\" firstDataRow=\"1\" firstDataCol=\"0\"/>"),
+  EXPECT_NE(partial_xml.find("<location ref=\"A1\" firstHeaderRow=\"0\" firstDataRow=\"1\" firstDataCol=\"0\"/>"),
             std::string::npos)
       << "xml=" << partial_xml;
 }

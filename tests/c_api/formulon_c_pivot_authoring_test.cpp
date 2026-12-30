@@ -147,7 +147,7 @@ TEST(FormulonCApiPivot, SavedPivotLocationRefCoversTheProjectedGrid) {
 
   // Anchored at D1, projected 4 rows x 2 cols -> D1:E4.
   EXPECT_NE(pivot_xml.find("<location ref=\"D1:E4\""), std::string::npos) << "xml=" << pivot_xml;
-  EXPECT_EQ(pivot_xml.find("<location ref=\"D1:D1\""), std::string::npos) << "xml=" << pivot_xml;
+  EXPECT_EQ(pivot_xml.find("<location ref=\"D1\""), std::string::npos) << "xml=" << pivot_xml;
 }
 
 TEST(FormulonCApiPivot, PivotCacheMutationInvalidatesMemoisedLayout) {

@@ -50,19 +50,20 @@ using detail::ReEmitsSource;
 using detail::SavedColValuesPosition;
 using detail::WithStartTagAttr;
 
-/// Emits an A1 range string `"<topLeft>:<bottomRight>"` for the pivot's
-/// rectangular anchor. The reader accepts both single-cell and range
-/// forms; the writer always emits the range form for simplicity (and so
-/// the bytes mirror what real Excel files contain).
+/// The A1 text of the pivot's rectangular anchor: `"<topLeft>:<bottomRight>"`,
+/// or the cell alone for a one-cell report, as Excel writes both.
 std::string EncodeA1Range(std::uint32_t row, std::uint32_t col, std::uint32_t span_rows, std::uint32_t span_cols) {
   // Guard against zero spans on a default-constructed table: an empty
-  // pivot anchor (0,0,0,0) becomes "A1:A1" rather than emitting an
+  // pivot anchor (0,0,0,0) becomes "A1" rather than emitting an
   // invalid one-past-the-end address. The reader treats single-cell
   // refs as a 1x1 anchor, which matches the empty-table semantics on
   // the round trip.
   const std::uint32_t bot = span_rows == 0U ? row : row + span_rows - 1U;
   const std::uint32_t right = span_cols == 0U ? col : col + span_cols - 1U;
   std::string out = a1::encode_a1(row, col);
+  if (bot == row && right == col) {
+    return out;
+  }
   out.push_back(':');
   out.append(a1::encode_a1(bot, right));
   return out;
@@ -605,9 +606,8 @@ std::string write_pivot_table_definition(const pivot::PivotTable& table, std::op
   const LocationDefaults loc_defaults = ComputeLocationDefaults(table);
 
   out.append("<location ref=\"");
-  // Anchor is unconditionally emitted as a range; an empty table
-  // (span_rows == span_cols == 0) round-trips through the single-cell
-  // form via EncodeA1Range's zero-span guard.
+  // An empty table (span_rows == span_cols == 0) round-trips through the
+  // single-cell form via EncodeA1Range's zero-span guard.
   //
   // A span the reader decoded is Excel's own and is re-emitted verbatim.
   //
