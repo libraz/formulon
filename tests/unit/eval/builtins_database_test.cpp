@@ -1167,6 +1167,75 @@ TEST(BuiltinsDatabase, ABlankFormattedCellIsUsedByAnOmittedField) {
   expect_count("=DCOUNTA(A:B,,D1:D2)", 39.0);
 }
 
+TEST(BuiltinsDatabase, ARowWithNoContentIsUsedByAnOmittedField) {
+  const auto count = [](const auto& change) {
+    Workbook wb = Workbook::create();
+    Sheet& sheet = wb.sheet(0);
+    for (std::uint32_t r = 0; r < 3U; ++r) {
+      sheet.set_cell_value(r, 0, r == 0U ? Value::text("n") : Value::number(r));
+      sheet.set_cell_value(r, 1, r == 0U ? Value::text("v") : Value::number(r * 10.0));
+    }
+    sheet.set_cell_value(0, 3, Value::text("n"));
+    change(sheet);
+    const Value v = EvalIn("=DCOUNT(A:B,,D1:D2)", wb, sheet);
+    return v.is_number() ? v.as_number() : -1.0;
+  };
+  RowLayout row;
+  row.row = 39;
+  RowLayout styled = row;
+  styled.has_style = true;
+  styled.style_xf = 1U;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_layout().row_overrides.push_back(styled); }), 39.0);
+  RowLayout tall = row;
+  tall.has_height = true;
+  tall.custom_height = true;
+  tall.height = 30.0;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_layout().row_overrides.push_back(tall); }), 39.0);
+  RowLayout default_style = row;
+  default_style.has_style = true;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_layout().row_overrides.push_back(default_style); }), 39.0);
+  RowLayout hidden = row;
+  hidden.hidden = true;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_layout().row_overrides.push_back(hidden); }), 39.0);
+  for (const MergeRange& merge :
+       {MergeRange{38, 0, 39, 1}, MergeRange{38, 3, 39, 4}, MergeRange{38, 0, 39, Sheet::kMaxCols - 1U}}) {
+    EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_merges().push_back(merge); }), 39.0);
+  }
+  CellComment note;
+  note.row = 39;
+  note.col = 25;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_comments().push_back(note); }), 39.0);
+  ThreadedComment thread;
+  thread.row = 39;
+  thread.col = 25;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_threaded_comments().push_back(thread); }), 39.0);
+  // An outlined row runs the database on to the row after it, up to the sheet's last row.
+  RowLayout outlined = row;
+  outlined.outline_level = 1;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_layout().row_overrides.push_back(outlined); }), 40.0);
+  outlined.outline_level = 2;
+  outlined.hidden = true;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_layout().row_overrides.push_back(outlined); }), 40.0);
+  outlined.row = Sheet::kMaxRows - 1U;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_layout().row_overrides.push_back(outlined); }),
+            static_cast<double>(Sheet::kMaxRows - 1U));
+  // A validation, a merge of whole columns, a column format and an outlined column do not extend the database.
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_merges().push_back(MergeRange{0, 3, Sheet::kMaxRows - 1U, 4}); }),
+            2.0);
+  DataValidation validation;
+  validation.ranges = {MergeRange{39, 0, 39, 0}};
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_validations().push_back(validation); }), 2.0);
+  ColumnLayout column;
+  column.has_style = true;
+  column.style_xf = 1U;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_layout().columns.push_back(column); }), 2.0);
+  ColumnLayout outlined_column;
+  outlined_column.first = 3;
+  outlined_column.last = 3;
+  outlined_column.outline_level = 1;
+  EXPECT_EQ(count([&](Sheet& sheet) { sheet.mutable_layout().columns.push_back(outlined_column); }), 2.0);
+}
+
 TEST(BuiltinsDatabase, ADatabaseWithNoRecordCountsNothing) {
   Workbook wb = Workbook::create();
   ASSERT_TRUE(wb.add_sheet("Head"));

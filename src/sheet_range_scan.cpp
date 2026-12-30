@@ -231,13 +231,33 @@ std::optional<Sheet::PopulatedExtent> Sheet::populated_extent(std::uint32_t firs
   return extent;
 }
 
-std::optional<std::uint32_t> Sheet::last_blank_styled_row() const noexcept {
+std::optional<std::uint32_t> Sheet::last_row_used_without_content() const noexcept {
   const ReadLock guard(*this);
   std::optional<std::uint32_t> last;
+  const auto use = [&last](std::uint32_t row) { last = last ? std::max(*last, row) : row; };
   for (const auto& [row, cells] : rows_) {
-    if (!cells.runs().empty() && (!last || row > *last)) {
-      last = row;
+    if (!cells.runs().empty()) {
+      use(row);
     }
+  }
+  for (const RowLayout& row : layout_.row_overrides) {
+    if (row.has_style || row.custom_height || row.hidden) {
+      use(row.row);
+    }
+    if (row.outline_level != 0U) {
+      use(std::min(row.row + 1U, kMaxRows - 1U));
+    }
+  }
+  for (const MergeRange& merge : merges_) {
+    if (merge.first_row != 0U || merge.last_row != kMaxRows - 1U) {
+      use(merge.last_row);
+    }
+  }
+  for (const CellComment& note : comments_) {
+    use(note.row);
+  }
+  for (const ThreadedComment& thread : threaded_comments_) {
+    use(thread.row);
   }
   return last;
 }

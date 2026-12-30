@@ -736,9 +736,11 @@ class Sheet {
   std::optional<PopulatedExtent> populated_extent(std::uint32_t first_row, std::uint32_t first_col,
                                                   std::uint32_t last_row, std::uint32_t last_col) const noexcept;
 
-  /// The last row holding a blank cell with its own format, or `std::nullopt`
-  /// when no blank cell has one.
-  std::optional<std::uint32_t> last_blank_styled_row() const noexcept;
+  /// The last row Excel counts as used for something other than cell content: a
+  /// blank cell with its own format, a row format, a custom height, a hidden
+  /// row, a merge that is not of whole columns, a note or a thread. An outlined
+  /// row counts the row after it too. `std::nullopt` when there is none.
+  std::optional<std::uint32_t> last_row_used_without_content() const noexcept;
 
   /// Returns the coordinates of every cell with formula text inside
   /// `[first_row..last_row] x [first_col..last_col]`, in column-major order.

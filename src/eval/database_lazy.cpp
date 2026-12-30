@@ -519,16 +519,16 @@ bool resolve_criteria(const parser::AstNode& call, Arena& arena, const FunctionR
   return true;
 }
 
-// Ends a database read from a sheet at the last used row of that sheet, whichever column it is used in. A blank cell
-// with its own format is used.
+// Ends a database read from a sheet at the last used row of that sheet, whichever column it is used in. A row can be
+// used without content (`last_row_used_without_content`).
 void end_database_at_used_rows(DTables* t, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx) {
   const TableAnchor anchor = table_anchor(*t->db_arg, arena, registry, ctx);
   if (anchor.sheet == nullptr) {
     return;
   }
   const auto used = ctx.populated_extent(*anchor.sheet, anchor.row, 0U, Sheet::kMaxRows - 1U, Sheet::kMaxCols - 1U);
-  const std::uint32_t styled_row = anchor.sheet->last_blank_styled_row().value_or(0U);
-  const std::uint32_t used_rows = std::max({anchor.row, used ? used->last_row : 0U, styled_row}) - anchor.row + 1U;
+  const std::uint32_t blank_row = anchor.sheet->last_row_used_without_content().value_or(0U);
+  const std::uint32_t used_rows = std::max({anchor.row, used ? used->last_row : 0U, blank_row}) - anchor.row + 1U;
   t->db_rows = std::min(std::max(t->db_rows, t->db_declared_rows), used_rows);
   t->db.resize(static_cast<std::size_t>(t->db_rows) * t->db_cols, Value::blank());
 }
