@@ -140,24 +140,30 @@ int format_decimal_places(std::string_view format) {
   return most;
 }
 
+// Whether a section holds an elapsed hour (`[h]`) beside an `AM/PM` marker.
+bool elapsed_hour_beside_marker(const Section& section) noexcept {
+  bool elapsed_hour = false;
+  bool marker = false;
+  for (const Token& tk : section.tokens) {
+    elapsed_hour = elapsed_hour || tk.kind == Tok::DateElapsedH;
+    marker = marker || tk.kind == Tok::AmPm;
+  }
+  return elapsed_hour && marker;
+}
+
 // Whether TEXT refuses a section: a decimal point ahead of a date section's first date or time token, as entry
 // does, and where the locale says so an elapsed hour beside an AM/PM marker.
 bool text_refuses_section(const Section& section, const LocaleFacts& facts) noexcept {
   bool date = false;
   bool point_before_date = false;
-  bool elapsed_hour = false;
-  bool marker = false;
   for (const Token& tk : section.tokens) {
     if (tk.kind == Tok::Point) {
       point_before_date = point_before_date || !date;
-    } else if (tk.kind == Tok::AmPm) {
-      marker = true;
     } else if (tk.kind == Tok::FracSecDigits || number_format_detail::is_date_tok(tk.kind)) {
       date = true;
-      elapsed_hour = elapsed_hour || tk.kind == Tok::DateElapsedH;
     }
   }
-  return (date && point_before_date) || (facts.elapsed_hour_refuses_meridiem && elapsed_hour && marker);
+  return (date && point_before_date) || (facts.elapsed_hour_refuses_meridiem && elapsed_hour_beside_marker(section));
 }
 
 bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
@@ -177,7 +183,9 @@ bool valid_format(const ParsedFormat& parsed, FormatDialect dialect) noexcept {
     const Section& section = parsed.sections[i];
     if (section.has_invalid_bracket || section.mixes_date_and_digits ||
         (section.has_wide_fill && localized && facts.wide_fill_refuses_text) ||
-        (i >= 2U && section.cond_op != CondOp::kNone) || (localized && text_refuses_section(section, facts))) {
+        (i >= 2U && section.cond_op != CondOp::kNone) ||
+        // Excel refuses a file with this pair, so a cell under a kept record draws as General.
+        (localized ? text_refuses_section(section, facts) : elapsed_hour_beside_marker(section))) {
       return false;
     }
   }

@@ -281,8 +281,17 @@ TEST(FormatLocalizeRender, SpanishTextRefusesAnElapsedHourBesideAMarker) {
     const Rendered letters = Render(0.75, "[h]:mm a/p", profile);
     EXPECT_EQ(letters.status, FormatStatus::kOk);
     EXPECT_EQ(letters.text, "18:00 00/p");
-    // A stored code is not TEXT's to refuse.
-    EXPECT_EQ(Render(0.75, "[h]:mm AM/PM", profile, FormatDialect::kStored).status, FormatStatus::kOk);
+  }
+}
+
+// Excel refuses a file whose number format holds the pair, so a kept record draws its cell as General.
+TEST(FormatLocalizeRender, StoredCodeRefusesAnElapsedHourBesideAMarker) {
+  for (const ExcelProfile profile : {mac_365_en_us_profile(), ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsES},
+                                     ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsMX}}) {
+    for (const char* code : {"[h]:mm AM/PM", "[h]:mm:ss AM/PM"}) {
+      EXPECT_EQ(Render(0.75, code, profile, FormatDialect::kStored).status, FormatStatus::kValueError) << code;
+    }
+    EXPECT_EQ(Render(1.75, "[h]:mm:ss", profile, FormatDialect::kStored).text, "42:00:00");
   }
 }
 
