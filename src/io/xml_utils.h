@@ -74,6 +74,18 @@ inline std::string_view trim_xml_space(std::string_view text) noexcept {
   return text;
 }
 
+/// The attribute Excel states on an element whose text starts or ends with XML whitespace, and only there: it drops
+/// that whitespace on load without it. Empty for any other text.
+inline std::string_view xml_space_attr(std::string_view text) noexcept {
+  // A carriage return is spelled `_x000D_`, which needs no mark.
+  const auto edge = [](char c) { return c != '\r' && is_xml_space(c); };
+  const bool edged = !text.empty() && (edge(text.front()) || edge(text.back()));
+  return edged ? std::string_view(" xml:space=\"preserve\"") : std::string_view();
+}
+
+/// Appends `<tag>` with `xml_space_attr`, `text` escaped as element content, and `</tag>`.
+void append_xml_text_element(std::string& out, std::string_view tag, std::string_view text);
+
 /// Namespace prefix of the qualified name `name` (before the first `:`,
 /// colon excluded); empty when `name` is unprefixed.
 inline std::string_view qname_prefix(std::string_view name) {

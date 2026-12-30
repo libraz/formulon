@@ -36,7 +36,7 @@
 #include <string_view>
 #include <vector>
 
-#include "io/xml_escape.h"
+#include "io/xml_utils.h"
 #include "phonetic.h"
 
 namespace formulon {
@@ -138,9 +138,9 @@ inline void append_phonetic_runs(std::string& out, const std::vector<PhoneticRun
     out.append(std::to_string(run.sb));
     out.append("\" eb=\"");
     out.append(std::to_string(run.eb));
-    out.append("\"><t xml:space=\"preserve\">");
-    AppendXmlEscaped(out, run.text);
-    out.append("</t></rPh>");
+    out.append("\">");
+    append_xml_text_element(out, "t", run.text);
+    out.append("</rPh>");
   }
   if (!runs.empty() || present) {
     append_phonetic_pr(out, props);

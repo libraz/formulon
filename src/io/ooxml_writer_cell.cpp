@@ -416,6 +416,7 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
     } else {
       out.append(calculate_on_open ? "<f ca=\"1\">" : "<f>");
     }
+    out.insert(out.size() - 1U, xml_space_attr(formula));
     // Re-apply Excel's hidden storage prefixes (`_xlfn.` / `_xlfn._xlws.`
     // on the enumerated future functions, `_xlpm.` on LET / LAMBDA
     // parameters) so a real Excel reading this file resolves the modern

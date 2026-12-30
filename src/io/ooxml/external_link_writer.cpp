@@ -131,9 +131,12 @@ void AppendCachedCell(std::string& out, const ExternalBook& book, std::uint32_t 
     return;
   }
   if (value.is_text()) {
-    out.append(" t=\"str\"><v xml:space=\"preserve\">");
-    AppendXmlEscaped(out, value.as_text());
-  } else if (value.is_boolean()) {
+    out.append(" t=\"str\">");
+    append_xml_text_element(out, "v", value.as_text());
+    out.append("</cell>");
+    return;
+  }
+  if (value.is_boolean()) {
     out.append(" t=\"b\"><v>");
     out.push_back(value.as_boolean() ? '1' : '0');
   } else if (value.is_error() || (value.is_number() && !std::isfinite(value.as_number()))) {

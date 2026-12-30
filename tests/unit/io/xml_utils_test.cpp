@@ -27,6 +27,19 @@ pugi::xml_document Load(const char* xml) {
   return doc;
 }
 
+TEST(XmlUtilsText, SpaceMarkStandsOnlyOnTextWithLiteralWhitespaceAtAnEdge) {
+  const auto element = [](std::string_view text) {
+    std::string out;
+    append_xml_text_element(out, "t", text);
+    return out;
+  };
+  EXPECT_EQ(element("a b"), "<t>a b</t>");
+  EXPECT_EQ(element(""), "<t></t>");
+  EXPECT_EQ(element(" a"), "<t xml:space=\"preserve\"> a</t>");
+  EXPECT_EQ(element("a\n"), "<t xml:space=\"preserve\">a\n</t>");
+  EXPECT_EQ(element("a\r"), "<t>a_x000D_</t>");
+}
+
 TEST(XmlUtilsAttr, StrPresentReturnsAttributeValue) {
   pugi::xml_document doc = Load(R"(<r name="hello"/>)");
   EXPECT_EQ(attr_str(doc.child("r"), "name"), std::string_view("hello"));

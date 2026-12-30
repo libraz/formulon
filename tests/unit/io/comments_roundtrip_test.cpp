@@ -434,8 +434,7 @@ TEST(CommentRuns, RunsWriteBackWithExcelsRunProperties) {
   auto read = read_comments(AsBytes(RunsFontsCommentsXml()));
   ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
   const std::string xml = write_comments(read.value());
-  EXPECT_NE(xml.find(std::string("<r>") + kTahomaBold + "<t xml:space=\"preserve\">Alice:</t></r>"), std::string::npos)
-      << xml;
+  EXPECT_NE(xml.find(std::string("<r>") + kTahomaBold + "<t>Alice:</t></r>"), std::string::npos) << xml;
   EXPECT_NE(xml.find(std::string("<r>") + kArialItalicRed + "<t xml:space=\"preserve\"> red italic note</t></r>"),
             std::string::npos)
       << xml;
@@ -461,7 +460,7 @@ TEST(CommentRuns, SettingTheTextThroughTheApiClearsTheRuns) {
   std::string xml;
   ASSERT_TRUE(test::extract_part(test::span_of(package), "xl/comments1.xml", &xml));
   EXPECT_EQ(xml.find("Tahoma"), std::string::npos) << xml;
-  EXPECT_NE(xml.find("<r><t xml:space=\"preserve\">plain</t></r>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<r><t>plain</t></r>"), std::string::npos) << xml;
 }
 
 // A `<text>` with a direct `<t>` ahead of its runs keeps that text as an unformatted first run, so the save writes

@@ -107,6 +107,12 @@ std::string text_children(const pugi::xml_node& node) {
   return text;
 }
 
+void append_xml_text_element(std::string& out, std::string_view tag, std::string_view text) {
+  out.append("<").append(tag).append(xml_space_attr(text)).append(">");
+  AppendXmlEscaped(out, text);
+  out.append("</").append(tag).append(">");
+}
+
 void append_xml_attr_uint(std::string& out, std::string_view name, std::uint64_t value) {
   AppendAttrOpen(out, name);
   out.append(std::to_string(value));

@@ -90,9 +90,9 @@ std::string write_comments(const std::vector<CellComment>& comments, const std::
       AppendXmlEscapedCrlf(out, c.text);
       out.append("</t></text>\n");
     } else if (c.runs.empty()) {
-      out.append("      <text><r><t xml:space=\"preserve\">");
-      AppendXmlEscaped(out, c.text);
-      out.append("</t></r></text>\n");
+      out.append("      <text><r>");
+      append_xml_text_element(out, "t", c.text);
+      out.append("</r></text>\n");
     } else {
       out.append("      <text>");
       for (const TextRun& run : c.runs) {
@@ -100,9 +100,8 @@ std::string write_comments(const std::vector<CellComment>& comments, const std::
         if (run.font) {
           append_run_properties(out, *run.font);
         }
-        out.append("<t xml:space=\"preserve\">");
-        AppendXmlEscaped(out, run.text);
-        out.append("</t></r>");
+        append_xml_text_element(out, "t", run.text);
+        out.append("</r>");
       }
       out.append("</text>\n");
     }

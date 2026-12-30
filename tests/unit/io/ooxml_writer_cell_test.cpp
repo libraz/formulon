@@ -121,6 +121,15 @@ TEST(BuildSheetDataXml, TextCellPreservesWhitespace) {
   EXPECT_NE(xml.find("<t xml:space=\"preserve\"> 100</t>"), std::string::npos) << xml;
 }
 
+TEST(BuildSheetDataXml, FormulaKeepsItsLeadingSpace) {
+  Sheet s("Sheet1");
+  s.set_cell_formula(0U, 0U, "= NORM.DIST(1.5, 0, 1, TRUE)");
+  s.set_cell_formula(0U, 1U, "=A2 + 1");
+  const std::string xml = SheetDataXml(s);
+  EXPECT_NE(xml.find("<f xml:space=\"preserve\"> _xlfn.NORM.DIST(1.5, 0, 1, TRUE)</f>"), std::string::npos) << xml;
+  EXPECT_NE(xml.find("<f>A2 + 1</f>"), std::string::npos) << xml;
+}
+
 TEST(BuildSheetDataXml, WhitespaceOnlyTextCellPreservesBody) {
   Sheet s("Sheet1");
   s.set_cell_value(0U, 0U, Value::text("   "));
