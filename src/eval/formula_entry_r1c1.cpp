@@ -638,7 +638,7 @@ void for_each_unbound_name(const AstNode& root, void (*visit)(void* ctx, const A
   walk_scoped(
       root, scope,
       [](void* raw, const AstNode& node, const Scope& bound) {
-        if (node.kind() == NodeKind::NameRef && node.as_name_sheet().empty() && !binds(bound, node.as_name())) {
+        if (node.kind() == NodeKind::NameRef && (!node.as_name_sheet().empty() || !binds(bound, node.as_name()))) {
           const Target& t = *static_cast<const Target*>(raw);
           t.visit(t.ctx, node);
         }

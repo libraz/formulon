@@ -92,8 +92,8 @@ Expected<MappedFormulaText, parser::ParseFailure> rewrite_r1c1_text(std::string_
 /// `root` is the parse of `text` after its `=`.
 void respell_unbound_cell_names(const parser::AstNode& root, std::string& text);
 
-/// Calls `visit(ctx, node)` for every unqualified name reference of `root`
-/// that no enclosing LET / LAMBDA binds.
+/// Calls `visit(ctx, node)` for every name reference of `root` that no
+/// enclosing LET / LAMBDA binds; a sheet-qualified name is never bound.
 void for_each_unbound_name(const parser::AstNode& root, void (*visit)(void* ctx, const parser::AstNode& node),
                            void* ctx);
 

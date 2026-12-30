@@ -433,11 +433,17 @@ TEST(FormulaLocalizeR1C1, NamesCollidingWithLocaleLetters) {
     const char* stored;
     const char* local;
   } kQuoted[] = {
-      {ExcelLocale::kDeDE, "=z+1", "='z'+1"},     {ExcelLocale::kDeDE, "=s+1", "='s'+1"},
-      {ExcelLocale::kDeDE, "=zs+1", "='zs'+1"},   {ExcelLocale::kEsES, "=f+1", "='f'+1"},
-      {ExcelLocale::kNlNL, "=k+1", "='k'+1"},     {ExcelLocale::kDeDE, "=f+1", "=f+1"},
-      {ExcelLocale::kDeDE, "=r+1", "=r+1"},       {ExcelLocale::kEsES, "=z+1", "=z+1"},
+      {ExcelLocale::kDeDE, "=z+1", "='z'+1"},
+      {ExcelLocale::kDeDE, "=s+1", "='s'+1"},
+      {ExcelLocale::kDeDE, "=zs+1", "='zs'+1"},
+      {ExcelLocale::kEsES, "=f+1", "='f'+1"},
+      {ExcelLocale::kNlNL, "=k+1", "='k'+1"},
+      {ExcelLocale::kDeDE, "=f+1", "=f+1"},
+      {ExcelLocale::kDeDE, "=r+1", "=r+1"},
+      {ExcelLocale::kEsES, "=z+1", "=z+1"},
       {ExcelLocale::kDeDE, "=(z)+1", "=('z')+1"},
+      {ExcelLocale::kDeDE, "=Tabelle1!z+1", "=Tabelle1!'z'+1"},
+      {ExcelLocale::kEnUS, "=Tabelle1!z+1", "=Tabelle1!z+1"},
   };
   for (const auto& row : kQuoted) {
     SCOPED_TRACE(row.stored);
@@ -470,6 +476,7 @@ TEST(FormulaLocalizeR1C1, NamesCollidingWithLocaleLetters) {
       {ExcelLocale::kDeDE, "=LET(s;LAMBDA(x;x+1);s(Z(-13)S(-3)))"},
       {ExcelLocale::kEsES, "=LET(f;LAMBDA(x;x+1);f(F[-14]C[-3]))"},
       {ExcelLocale::kDeDE, "='z'+1"},
+      {ExcelLocale::kDeDE, "=Tabelle1!'z'+1"},
       {ExcelLocale::kEsES, "=SUMA(F[Col])"},
   };
   for (const auto& row : kRefused) {

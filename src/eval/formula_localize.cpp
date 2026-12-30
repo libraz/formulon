@@ -591,9 +591,11 @@ class ReferenceCollector {
             return;
           }
           const auto [begin, end] = self.written_span(node);
+          const std::size_t bang = self.formula_.substr(begin, end - begin).rfind('!');
           std::string text;
           append_sheet_qualifier(text, name, {}, true);
-          self.rewrites_.push_back(ReferenceRewrite{begin, end, std::move(text)});
+          self.rewrites_.push_back(
+              ReferenceRewrite{bang == std::string_view::npos ? begin : begin + bang + 1U, end, std::move(text)});
         },
         this);
   }
