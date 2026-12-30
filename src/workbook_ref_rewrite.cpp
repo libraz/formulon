@@ -291,7 +291,8 @@ void rewrite_sheet_metadata_formulas(Workbook& owner, std::vector<Sheet>& sheets
     }
     if (!sheet.xlsb_tail().empty()) {
       XlsbSheetTail tail = sheet.xlsb_tail();
-      io::xlsb::remap_tail_formulas(tail, transform);
+      // Such a caller moves cells out of ranges that stay, so a kept rule follows its anchor cell.
+      io::xlsb::remap_tail_formulas(tail, transform, /*anchor_moves=*/skip_rules_on == sheet_idx);
       sheet.set_xlsb_tail(std::move(tail));
     }
   }

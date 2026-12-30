@@ -517,7 +517,7 @@ std::optional<PtgBaseCell> MovedBase(const std::vector<MergeRange>& ranges, cons
 }
 
 void RemapSlotFormulas(std::vector<std::uint8_t>& buf, const std::vector<XlsbExternSheetEntry>& sheets,
-                       const parser::RefTransform& transform) {
+                       const parser::RefTransform& transform, bool anchor_moves) {
   Edit edit = Open(buf);
   bool changed = false;
   RefContext ctx{sheets, transform, std::nullopt, std::nullopt};
@@ -532,6 +532,9 @@ void RemapSlotFormulas(std::vector<std::uint8_t>& buf, const std::vector<XlsbExt
       const bool anchored = (block || validation) && ParseRanges(rec, ranges, rest);
       const MergeRange base = sqref_base(ranges);
       ctx.old_base = anchored ? std::optional<PtgBaseCell>(PtgBaseCell{base.first_row, base.first_col}) : std::nullopt;
+      if (anchor_moves && anchored) {
+        ranges = {MergeRange{base.first_row, base.first_col, base.first_row, base.first_col}};
+      }
       ctx.new_base = anchored ? MovedBase(ranges, transform) : std::nullopt;
       if (!validation) {
         continue;
@@ -966,10 +969,10 @@ void remap_tail_child_refs(XlsbSheetTail& tail, const StructuralEdit& edit) {
   }
 }
 
-void remap_tail_formulas(XlsbSheetTail& tail, const parser::RefTransform& transform) {
+void remap_tail_formulas(XlsbSheetTail& tail, const parser::RefTransform& transform, bool anchor_moves) {
   for (std::vector<std::uint8_t>* slot :
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
-    RemapSlotFormulas(*slot, tail.extern_sheets, transform);
+    RemapSlotFormulas(*slot, tail.extern_sheets, transform, anchor_moves);
   }
 }
 

@@ -59,10 +59,12 @@ void remap_tail_child_refs(XlsbSheetTail& tail, const StructuralEdit& edit);
 /// Maps every reference in the retained sparkline, CF rule, CF threshold and
 /// validation formulas, legacy or x14, through `transform`, naming 3-D sheets through
 /// `tail.extern_sheets` and re-anchoring relative ones to their block's
-/// or validation's moved range. A reference the transform removes becomes the error form of
+/// or validation's moved range, or with `anchor_moves` to where the top-left
+/// cell of that range lands, for a transform that moves cells inside ranges
+/// that stay. A reference the transform removes becomes the error form of
 /// the same Ptg, as a cell formula's does. A formula holding a token this
 /// walk cannot step over is left as it is.
-void remap_tail_formulas(XlsbSheetTail& tail, const parser::RefTransform& transform);
+void remap_tail_formulas(XlsbSheetTail& tail, const parser::RefTransform& transform, bool anchor_moves);
 
 /// Appends the copies `clone` describes after each retained BrtSparkline
 /// hosted next to an inserted band, translating the source formula as the

@@ -2610,9 +2610,8 @@ TEST(XlsbFeatureRecords, KeptValidationWithAnUnknownTokenMovesItsRangeOnly) {
   EXPECT_EQ(after.substr(72), before.substr(72));
 }
 
-// A table resize that moves its totals row takes the kept validations and legacy formats of those rows along.
-TEST(XlsbFeatureRecords, KeptRecordsFollowARowATableResizeMoves) {
-  Workbook wb = Workbook::create();
+// Table1 over A1:B6 of the first sheet, with a header and a totals row.
+void AddTotalsTable(Workbook& wb) {
   for (std::uint32_t row = 0; row < 6U; ++row) {
     for (std::uint32_t col = 0; col < 2U; ++col) {
       ASSERT_TRUE(row == 0U ? wb.set_cell_text(0, row, col, col == 0U ? "h1" : "h2").has_value()
@@ -2631,6 +2630,12 @@ TEST(XlsbFeatureRecords, KeptRecordsFollowARowATableResizeMoves) {
     table.columns.push_back(std::move(column));
   }
   ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+}
+
+// A table resize that moves its totals row takes the kept validations and legacy formats of those rows along.
+TEST(XlsbFeatureRecords, KeptRecordsFollowARowATableResizeMoves) {
+  Workbook wb = Workbook::create();
+  AddTotalsTable(wb);
   DataValidation dv = WholeValidation(0, "1", "10");
   dv.ranges = {MergeRange{4, 0, 4, 0}};
   wb.sheet(0).mutable_validations().push_back(dv);
@@ -2649,6 +2654,29 @@ TEST(XlsbFeatureRecords, KeptRecordsFollowARowATableResizeMoves) {
   EXPECT_EQ(heads, PayloadsAfterEdit(written.value(), kS1, io::xlsb::kBrtBeginConditionalFormatting, shrink));
   ASSERT_EQ(heads.size(), 1U);
   EXPECT_EQ(heads[0].substr(36, 24), "05 00 00 00 05 00 00 00 ");
+}
+
+// Rules over all the rows such a resize moves keep their range, and their formulas keep reading each cell's own row.
+TEST(XlsbFeatureRecords, KeptRuleFormulasReadTheirOwnRowAfterATableResize) {
+  Workbook wb = Workbook::create();
+  AddTotalsTable(wb);
+  DataValidation dv = WholeValidation(0, "$B5", "$B5+9");
+  dv.ranges = {MergeRange{4, 0, 5, 0}};
+  wb.sheet(0).mutable_validations().push_back(dv);
+  cf::ConditionalFormat format;
+  format.sqref.push_back(cf::CFCellRange{{4, 1}, {5, 1}});
+  format.rules.push_back(BetweenRule("A5", "$B5"));
+  wb.sheet(0).mutable_conditional_formats().push_back(format);
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const auto shrink = [](Workbook& book) { return static_cast<bool>(book.resize_table(0, MergeRange{0, 0, 4, 1})); };
+  const auto untouched = [](Workbook&) { return true; };
+  ExpectKeptRecordMovesWithTheModel(written.value(), kS1, kDVal, 1, 0, 0x0FU, shrink);
+  ExpectKeptRecordMovesWithTheModel(written.value(), kS1, io::xlsb::kBrtBeginCFRule, 1, 0, 0x40U, shrink);
+  const std::vector<std::uint8_t> kept_cf =
+      WithPayloadBits(written.value(), kS1, io::xlsb::kBrtBeginCFRule, 1, 0, 0x40U);
+  EXPECT_EQ(PayloadsAfterEdit(kept_cf, kS1, io::xlsb::kBrtBeginCFRule, shrink),
+            PayloadsAfterEdit(kept_cf, kS1, io::xlsb::kBrtBeginCFRule, untouched));
 }
 
 // A rule above or below the average by any whole number of deviations the record can hold is written and read back
