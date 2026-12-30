@@ -380,6 +380,31 @@ TEST(RecalcEngine, PhantomOnlySpillRangeWatcherWorksProducerFirst) {
   AssertPhantomOnlySpillSequence(wb, true);
 }
 
+// An anchor inside a watched rectangle needs no edge of its own: every watcher shares the rectangle's node.
+TEST(RecalcEngine, ASpillAnchoredInsideAWatchedRangeAddsNoEdges) {
+  Workbook wb = Workbook::create();
+  wb.set_excel_profile(mac_365_ja_jp_profile());
+  constexpr std::uint32_t kRows = 4U;
+  for (std::uint32_t r = 0; r < kRows; ++r) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, r, 3U, "=SUM(A:B)")));
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, r, 0U, "=SEQUENCE(1,2)")));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellValue(wb, 0U, 3U, 3U).as_number(), 12.0);
+  EXPECT_EQ(wb.recalc_engine().dep_graph().source_edge_count(DepGraph::DependencySource::kSpillFootprint), 0U);
+
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(0U, 0U, 0U, "=SEQUENCE(1,2,10)")));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellValue(wb, 0U, 0U, 3U).as_number(), 30.0);
+  EXPECT_EQ(CellValue(wb, 0U, 3U, 3U).as_number(), 30.0);
+
+  // A literal in the way leaves the anchor #SPILL! and the readers follow it.
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 1U, Value::number(5.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.recalc(default_registry())));
+  EXPECT_EQ(CellValue(wb, 0U, 3U, 3U).as_error(), ErrorCode::Spill);
+}
+
 TEST(RecalcEngine, CrossSheetPhantomOnlySpillRangeWatcherUpdates) {
   Workbook wb = Workbook::create();
   wb.set_excel_profile(mac_365_ja_jp_profile());

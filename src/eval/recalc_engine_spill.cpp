@@ -143,12 +143,13 @@ DepGraph::DependencyDelta RecalcEngine::reconcile_spill_dependencies_locked(cons
           return;
         }
         for (const SpillFootprint& footprint : spills_in_range(workbook, range)) {
+          // The range node already reads an anchor inside its rectangle, the owner itself included.
+          if (footprint.anchor_row >= range.row_first && footprint.anchor_row <= range.row_last &&
+              footprint.anchor_col >= range.col_first && footprint.anchor_col <= range.col_last) {
+            continue;
+          }
           const CellNodeId producer{range.sheet_id, footprint.anchor_row, footprint.anchor_col};
           for (const CellNodeId owner : owners) {
-            // A self edge is retained: when a formula's compact range really
-            // reads its own committed spill, that is a genuine circular
-            // dependency and must reach the SCC/cycle handling path rather
-            // than being silently treated as an ordering artefact.
             desired.emplace_back(owner, producer);
           }
         }
