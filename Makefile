@@ -105,7 +105,8 @@ test-all: build-type
 
 # `format` is the single auto-fix entry point and must cover every tree
 # with editable source. Current coverage:
-#   src/ tests/            -> clang-format (Google style, .clang-format)
+#   src/ tests/            -> clang-format over *.cpp, *.h, *.cc and *.c
+#                             (Google style, .clang-format)
 #   packages/python        -> ruff format + ruff check --fix
 #                             (config: packages/python/pyproject.toml)
 #   packages/npm           -> biome check --write over the .mjs scripts/tests
@@ -147,7 +148,7 @@ FORMAT_REPORT = printf '\n== %s summary ==\n%b' "$@" "$$summary"; exit $$fail
 
 format:
 	@$(FORMAT_STEP); \
-	step 'clang-format ($(SRC_DIRS))' sh -c "find $(SRC_DIRS) -type f \( -name '*.cpp' -o -name '*.h' \) -print0 | xargs -0 -r $(CLANG_FORMAT) -i"; \
+	step 'clang-format ($(SRC_DIRS))' sh -c "find $(SRC_DIRS) -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.cc' -o -name '*.c' \) -print0 | xargs -0 -r $(CLANG_FORMAT) -i"; \
 	step 'ruff format (packages/python)' $(RUFF) format packages/python; \
 	step 'ruff check --fix (packages/python)' $(RUFF) check --fix packages/python; \
 	step 'ruff format ($(RUFF_TOOL_PATHS))' $(RUFF) format $(RUFF_TOOL_PATHS); \
@@ -157,7 +158,7 @@ format:
 
 format-check:
 	@$(FORMAT_STEP); \
-	step 'clang-format ($(SRC_DIRS))' sh -c "find $(SRC_DIRS) -type f \( -name '*.cpp' -o -name '*.h' \) -print0 | xargs -0 -r $(CLANG_FORMAT) --dry-run --Werror"; \
+	step 'clang-format ($(SRC_DIRS))' sh -c "find $(SRC_DIRS) -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.cc' -o -name '*.c' \) -print0 | xargs -0 -r $(CLANG_FORMAT) --dry-run --Werror"; \
 	step 'ruff format --check (packages/python)' $(RUFF) format --check packages/python; \
 	step 'ruff format --check ($(RUFF_TOOL_PATHS))' $(RUFF) format --check $(RUFF_TOOL_PATHS); \
 	step 'biome check' $(BIOME) check $(BIOME_PATHS); \
