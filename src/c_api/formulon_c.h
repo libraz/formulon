@@ -10191,7 +10191,10 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_field_index(const fm_workbook_t* 
  * They are effective values: a flag the file omits reads as its schema default
  * (`contains_string`, `contains_semi_mixed_types` and `contains_non_date` are
  * `1`, the rest `0`), and a field with no flags of its own reads as the flags
- * derived from the values it holds.
+ * derived from the values it holds. Adding or clearing records discards the
+ * flags read from the file on every field, and writing a record cell or
+ * changing shared items discards them on that field; a field with a calculated
+ * item keeps them.
  */
 typedef struct {
   uint32_t struct_size;

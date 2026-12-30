@@ -14,6 +14,7 @@
 #include "c_api/parts/pivot_internal.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_refresh.h"
+#include "pivot/shared_items_hints.h"
 #include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
@@ -119,7 +120,9 @@ formulon::pivot::PivotCacheField* lookup_cache_field_mut(fm_workbook_t* wb, std:
   if (out_cache != nullptr) {
     *out_cache = cache;
   }
-  return &cache->mutable_fields()[field_index];
+  formulon::pivot::PivotCacheField& field = cache->mutable_fields()[field_index];
+  formulon::pivot::forget_stated_hints(field);
+  return &field;
 }
 
 class UnheldItem;

@@ -168,6 +168,13 @@ void take(MixedSlot& slot, double value, bool is_date, bool date1904) {
 
 }  // namespace
 
+void forget_stated_hints(PivotCacheField& field) {
+  const std::vector<bool>& calculated = field.shared_item_is_calculated;
+  if (std::find(calculated.begin(), calculated.end(), true) == calculated.end()) {
+    field.shared_items_hints = SharedItemsHints{};
+  }
+}
+
 SharedItemsHints derive_shared_items_hints(const std::vector<Value>& values, const std::vector<bool>& is_date,
                                            bool date1904) {
   std::size_t dates = 0;

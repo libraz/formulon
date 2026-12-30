@@ -32,6 +32,10 @@ namespace formulon::pivot {
 SharedItemsHints derive_shared_items_hints(const std::vector<Value>& values, const std::vector<bool>& is_date,
                                            bool date1904);
 
+/// Forgets the hints `field` was read with, once a value it holds changed, so they are derived from what it holds. A
+/// field with a calculated item keeps them, as its hints are only ever written as stated.
+void forget_stated_hints(PivotCacheField& field);
+
 /// The `minDate` / `maxDate` text of a slot holding `number` in a field that
 /// mixes dates and numbers. The number's IEEE-754 bytes, little-endian, read
 /// as `{s16 year, u16 month, u8 day, u8 hour, u8 minute, u8 second}`: a year

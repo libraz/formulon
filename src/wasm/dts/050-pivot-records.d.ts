@@ -594,7 +594,11 @@ export interface PivotProperties {
   readonly styleOptions: PivotStyleOptions | null;
 }
 
-/** One element of `PivotCache.listFields()`; its position is the cache field's index. */
+/** One element of `PivotCache.listFields()`; its position is the cache field's index. The `contains*` flags are
+ *  effective values: a flag the file omits reads as its schema default, and a field with none of its own reads as the
+ *  flags derived from its values. Adding or clearing records discards the flags read from the file on every field, and
+ *  writing a record cell or changing shared items discards them on that field; a field with a calculated item keeps
+ *  them. */
 export interface PivotCacheField {
   /** The name of the field. */
   readonly name: string;

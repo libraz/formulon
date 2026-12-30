@@ -73,6 +73,13 @@ using formulon::c_api::parts::with_formula_prefix;
 
 namespace {
 
+// Forgets the hints every field was read with, once the record list changed.
+void forget_all_hints(formulon::pivot::PivotCache& cache) {
+  for (formulon::pivot::PivotCacheField& field : cache.mutable_fields()) {
+    formulon::pivot::forget_stated_hints(field);
+  }
+}
+
 // The flag `has` marks as written, else the schema default `fallback`.
 std::int32_t effective_flag(bool has, bool value, bool fallback) {
   return (has ? value : fallback) ? 1 : 0;
@@ -589,6 +596,7 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache_record(fm_workbook_t* wb, std
   fm_status_t applied = resolve_cache_mut(wb, cache_id, &cache);
   if (applied == 0) {
     cache->mutable_records().emplace_back();
+    forget_all_hints(*cache);
     *out_record_index = cache->records().size() - 1U;
     invalidate_pivot_results_for_cache(wb->workbook(), cache_id);
   }
@@ -611,6 +619,7 @@ extern "C" fm_status_t fm_workbook_clear_pivot_cache_records(fm_workbook_t* wb, 
   fm_status_t applied = resolve_cache_mut(wb, cache_id, &cache);
   if (applied == 0) {
     cache->mutable_records().clear();
+    forget_all_hints(*cache);
     invalidate_pivot_results_for_cache(wb->workbook(), cache_id);
   }
   return finish_counted_edit(wb, applied, {1U, true});
@@ -642,6 +651,7 @@ formulon::pivot::PivotCacheRecord* lookup_record_mut(fm_workbook_t* wb, std::uin
   }
   formulon::pivot::PivotCacheRecord* rec = &cache->mutable_records()[record_index];
   grow_record_cells(*rec, field_index);
+  formulon::pivot::forget_stated_hints(cache->mutable_fields()[field_index]);
   if (out_cache != nullptr) {
     *out_cache = cache;
   }

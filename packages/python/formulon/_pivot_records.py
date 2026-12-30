@@ -192,6 +192,8 @@ class PivotCacheField:
 
     The ``contains_*`` flags are the field's ``<sharedItems>`` content flags, read-only: an attribute the file
     omits reads as its schema default, and a field with none of its own reads as the flags derived from its values.
+    Adding or clearing records discards the flags read from the file on every field, and writing a record cell or
+    changing shared items discards them on that field; a field with a calculated item keeps them.
     """
 
     #: The name of the field.

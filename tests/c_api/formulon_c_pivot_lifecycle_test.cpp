@@ -840,3 +840,29 @@ TEST(FormulonCApiPivot, ClearingSharedItemsDropsTheirPerItemFlags) {
   EXPECT_FALSE(formulon::pivot::flag_at(field.shared_item_is_missing, 0));
   EXPECT_FALSE(formulon::pivot::flag_at(field.shared_item_is_calculated, 1));
 }
+
+// The content hints of a loaded cache field describe the values it was saved with; an edited field states its own.
+TEST(FormulonCApiPivot, AnEditedLoadedCacheFieldStatesTheHintsOfItsValues) {
+  WorkbookGuard wb;
+  LoadScratchPivot(wb);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_workbook_get_pivot_cache_id_at(wb.handle, 0, &cache_id), 0);
+  const auto types = [&]() {
+    fm_pivot_cache_field_types_info_t info = FM_STRUCT_INIT(fm_pivot_cache_field_types_info_t);
+    EXPECT_EQ(fm_workbook_get_pivot_cache_field_types(wb.handle, cache_id, 1U, &info), 0)
+        << fm_get_last_error_message();
+    return info;
+  };
+  ASSERT_EQ(types().contains_number, 1);
+  ASSERT_EQ(types().contains_string, 0);
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_text(wb.handle, cache_id, 0U, 1U, "n/a"), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(types().contains_string, 1);
+  EXPECT_EQ(types().contains_mixed_types, 1);
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0)
+      << fm_get_last_error_message();
+  const std::string definition = ExtractZipEntry(std::vector<std::uint8_t>(saved.data, saved.data + saved.len),
+                                                 "xl/pivotCache/pivotCacheDefinition1.xml");
+  EXPECT_NE(definition.find("containsMixedTypes=\"1\""), std::string::npos) << definition;
+}
