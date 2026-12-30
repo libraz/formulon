@@ -368,6 +368,29 @@ bool pull_protected_range(const emscripten::val& range, const char* operation, s
   return reader.ok();
 }
 
+// A `ProtectedRangeRef`: a name, or a position in the sheet's list.
+struct ProtectedRangeRef {
+  bool is_name = false;
+  std::string name;
+  uint32_t index = 0;
+};
+
+// Reads `ref` (a string or a number) for `reader`'s operation; a bad type or number is left on `reader`.
+ProtectedRangeRef read_protected_range_ref(JsNarrowNumericReader& reader, const emscripten::val& ref) {
+  ProtectedRangeRef out;
+  if (ref.isString()) {
+    out.is_name = true;
+    out.name = ref.as<std::string>();
+    return out;
+  }
+  if (!ref.isNumber()) {
+    reader.fail_type("protectedRange", "a number or a string");
+    return out;
+  }
+  out.index = reader.u32_value(ref, 0U, "protectedRange");
+  return out;
+}
+
 }  // namespace
 
 emscripten::val JsWorkbook::addProtectedRange(uint32_t sheet, emscripten::val range) {
@@ -387,11 +410,12 @@ emscripten::val JsWorkbook::addProtectedRange(uint32_t sheet, emscripten::val ra
   return emscripten::val(string_from_cstr(name));
 }
 
-void JsWorkbook::updateProtectedRange(uint32_t sheet, const std::string& name, emscripten::val range) {
+void JsWorkbook::updateProtectedRange(uint32_t sheet, emscripten::val protectedRange, emscripten::val range) {
   if (!live()) {
     return;
   }
   JsNarrowNumericReader reader("Sheet.updateProtectedRange");
+  const ProtectedRangeRef ref = read_protected_range_ref(reader, protectedRange);
   std::string text[6];
   std::vector<fm_cell_rect_t> ranges;
   fm_protected_range_patch_t p = FM_STRUCT_INIT(fm_protected_range_patch_t);
@@ -416,11 +440,21 @@ void JsWorkbook::updateProtectedRange(uint32_t sheet, const std::string& name, e
   if (!reader.ok()) {
     return;
   }
-  succeeded(fm_sheet_update_protected_range(handle_, sheet, name.c_str(), &p));
+  succeeded(ref.is_name ? fm_sheet_update_protected_range(handle_, sheet, ref.name.c_str(), &p)
+                        : fm_sheet_update_protected_range_at(handle_, sheet, ref.index, &p));
 }
 
-void JsWorkbook::removeProtectedRange(uint32_t sheet, const std::string& name) {
-  succeeded(handle_ != nullptr ? fm_sheet_remove_protected_range(handle_, sheet, name.c_str()) : kBindingInvalidHandle);
+void JsWorkbook::removeProtectedRange(uint32_t sheet, emscripten::val protectedRange) {
+  if (!live()) {
+    return;
+  }
+  JsNarrowNumericReader reader("Sheet.removeProtectedRange");
+  const ProtectedRangeRef ref = read_protected_range_ref(reader, protectedRange);
+  if (!reader.ok()) {
+    return;
+  }
+  succeeded(ref.is_name ? fm_sheet_remove_protected_range(handle_, sheet, ref.name.c_str())
+                        : fm_sheet_remove_protected_range_at(handle_, sheet, ref.index));
 }
 
 // ---- Hyperlinks --------------------------------------------------------

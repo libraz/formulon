@@ -3977,7 +3977,10 @@ typedef struct {
   uint32_t struct_size;
   /** The number of hash iterations; 0 when absent. */
   uint32_t spin_count;
-  /** The range's name, 1..255 UTF-16 units, unique among the sheet's protected ranges. */
+  /**
+   * The range's name, 1..255 UTF-16 units, unique among the sheet's protected ranges except in a loaded file that
+   * repeats one.
+   */
   const char* name;
   /** The rectangles the protected range covers; a stored range that does not parse is left out. */
   const fm_cell_rect_t* ranges;
@@ -4079,7 +4082,8 @@ FM_API fm_status_t fm_sheet_get_protected_range_at(const fm_workbook_t* wb, size
 
 /**
  * @brief Reads the protected range named `name` (Unicode simple case folding)
- *        on `sheet_index`. `*out_present` is `1` and `*out` filled the way
+ *        on `sheet_index`. A file can hold ranges that share one name; a name names the first of them in list
+ *        order, and a later one is addressed by its position. `*out_present` is `1` and `*out` filled the way
  *        `fm_sheet_get_protected_range_at` fills it when there is one, else
  *        `0` and `*out` zeroed (still `FM_STATUS_OK` (0)).
  *
@@ -4125,7 +4129,8 @@ FM_API fm_status_t fm_sheet_add_protected_range(fm_workbook_t* wb, size_t sheet_
 
 /**
  * @brief Merges `patch` into the protected range named `name`. The whole
- *        patch is checked before anything changes.
+ *        patch is checked before anything changes. A file can hold ranges that share one name; a name names the
+ *        first of them in list order, and a later one is addressed by its position.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb`, `name` or `patch` is `NULL`, or a `SET`
@@ -4141,15 +4146,16 @@ FM_API fm_status_t fm_sheet_add_protected_range(fm_workbook_t* wb, size_t sheet_
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when a `SET` `ranges` is past the
  *           per-call range cap of 16,384 (context `part=ranges requested=<n> limit=16384`);
  *         `FM_STATUS_NOT_FOUND` (6) when no range of the sheet has `name`;
- *         `FM_STATUS_ALREADY_EXISTS` (7) when a `SET` name already names another
- *           range of the sheet;
+ *         `FM_STATUS_ALREADY_EXISTS` (7) when a `SET` name that changes the range's name to one another range
+ *           of the sheet has;
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `name` or a `SET` string is not valid UTF-8.
  */
 FM_API fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t sheet_index, const char* name,
                                                    const fm_protected_range_patch_t* patch);
 
 /**
- * @brief Removes the protected range named `name` on `sheet_index`.
+ * @brief Removes the protected range named `name` on `sheet_index`. A file can hold ranges that share one name; a
+ *        name names the first of them in list order, and a later one is addressed by its position.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `name` is `NULL`;
@@ -4158,6 +4164,35 @@ FM_API fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t she
  *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when `name` is not valid UTF-8.
  */
 FM_API fm_status_t fm_sheet_remove_protected_range(fm_workbook_t* wb, size_t sheet_index, const char* name);
+
+/**
+ * @brief `fm_sheet_update_protected_range` for the `protected_range_index`-th protected range, in the order
+ *        `fm_sheet_get_protected_range_at` lists. It reaches a range whose name another range shares.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` or `patch` is `NULL`, or a `SET` `ranges` is `NULL`
+ *           while `range_count > 0`;
+ *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `protected_range_index` is out of range;
+ *         `FM_STATUS_INVALID_ARGUMENT` (2), `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) and
+ *           `FM_STATUS_ALREADY_EXISTS` (7) as `fm_sheet_update_protected_range`;
+ *         `FM_STATUS_BINDING_UTF8ENCODING_ERROR` (7002) when a `SET` string is not valid UTF-8.
+ */
+FM_API fm_status_t fm_sheet_update_protected_range_at(fm_workbook_t* wb, size_t sheet_index,
+                                                      size_t protected_range_index,
+                                                      const fm_protected_range_patch_t* patch);
+
+/**
+ * @brief `fm_sheet_remove_protected_range` for the `protected_range_index`-th protected range, in the order
+ *        `fm_sheet_get_protected_range_at` lists. It reaches a range whose name another range shares.
+ *
+ * @return `FM_STATUS_OK` (0) on success;
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`;
+ *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
+ *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `protected_range_index` is out of range.
+ */
+FM_API fm_status_t fm_sheet_remove_protected_range_at(fm_workbook_t* wb, size_t sheet_index,
+                                                      size_t protected_range_index);
 
 /** @brief Data-validation error style (`fm_data_validation_t::error_style`,
  * `fm_validation_outcome_info_t::error_style`). */

@@ -548,8 +548,8 @@ class JsWorkbook {
   emscripten::val getProtectedRange(uint32_t sheet, emscripten::val protectedRange) const;
   /// Adds the range and returns its name, the key the other calls take.
   emscripten::val addProtectedRange(uint32_t sheet, emscripten::val range);
-  void updateProtectedRange(uint32_t sheet, const std::string& name, emscripten::val range);
-  void removeProtectedRange(uint32_t sheet, const std::string& name);
+  void updateProtectedRange(uint32_t sheet, emscripten::val protectedRange, emscripten::val range);
+  void removeProtectedRange(uint32_t sheet, emscripten::val protectedRange);
 
   /// Sets the hyperlink `{ target, location?, display?, tooltip?, range }`; `range` is required.
   void setHyperlink(uint32_t sheet, emscripten::val link);

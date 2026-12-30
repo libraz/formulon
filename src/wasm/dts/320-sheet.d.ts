@@ -1162,7 +1162,8 @@ export interface Sheet {
   /** Lists the sheet's protected ranges; a range's position, or its name, is the `protectedRange` argument of the other
    *  protected-range methods. */
   listProtectedRanges(): readonly ProtectedRange[];
-  /** Reads the protected range `protectedRange`; `null` when the sheet has none. */
+  /** Reads the protected range `protectedRange`; `null` when the sheet has none. A file can hold ranges that share one
+   *  name; a position addresses that range even when names repeat, and a name names the first match in list order. */
   getProtectedRange(protectedRange: ProtectedRangeRef): ProtectedRange | null;
   /** Appends a protected range and returns its name. `name` must be 1..255 UTF-16 units (`StatusCode.InvalidArgument`) and unique
    *  on the sheet (`StatusCode.AlreadyExists`); `ranges` must hold at least one rectangle. More than 8191 ranges fail with
@@ -1170,9 +1171,12 @@ export interface Sheet {
   addProtectedRange(input: ProtectedRangeInput): string;
   /** Updates the protected range `protectedRange` with the keys `patch` names; the others keep their value.
    *  Leaving `ranges` out keeps the stored ranges. See {@link ProtectedRangePatch}. A `name` outside 1..255 UTF-16 units or more than 8191 ranges fail with
-   *  `StatusCode.InvalidArgument`; above 16384 ranges the call fails with `StatusCode.SecurityResourceLimit`. */
+   *  `StatusCode.InvalidArgument`; above 16384 ranges the call fails with `StatusCode.SecurityResourceLimit`. A `name`
+   *  that changes the range's name to one another range has fails with `StatusCode.AlreadyExists`. A position
+   *  addresses that range even when names repeat; a name names the first match in list order. */
   updateProtectedRange(protectedRange: ProtectedRangeRef, patch: ProtectedRangePatch): void;
-  /** Removes the protected range `protectedRange`. */
+  /** Removes the protected range `protectedRange`. A position addresses that range even when names repeat; a name
+   *  names the first match in list order. */
   removeProtectedRange(protectedRange: ProtectedRangeRef): void;
 
   /** Sets the hyperlink covering exactly `link.range`: a link on that same range is replaced in place, otherwise

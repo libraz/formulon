@@ -5362,7 +5362,8 @@ function tableRange(raw, sheet, range, where) {
 // names an element.
 // A `keyed` kind reaches the raw call as its key: a string passes through for the engine to match (an unknown
 // one is `NotFound`), a position is read as the key stored there. A keyed kind without `key` takes the position
-// itself: the raw call addresses the element there, which an id shared with another element cannot do.
+// itself: the raw call addresses the element there, which a key shared with another element cannot do. `count`,
+// when given, refuses a position past the last element first.
 // A name kind (no `keyed`) resolves a string through `find(raw, sheet, name)`: the element index, or null.
 const REF_KINDS = Object.freeze({
   table: {
@@ -5386,7 +5387,6 @@ const REF_KINDS = Object.freeze({
     keyed: true,
     noun: 'protected range name',
     count: (raw, sheet) => raw.getProtectedRangeCount(sheet),
-    key: (raw, sheet, i) => raw.getProtectedRange(sheet, i).name,
   },
   validation: {
     keyed: true,
@@ -6373,7 +6373,7 @@ function resolveRef(raw, sheet, where, [at, kind], args, handleIndex) {
     if (typeof value === 'string') return args;
     if (typeof value !== 'number') throw new TypeError(`${label} must be a position or a ${spec.noun}`);
     requireIndex(value, label, 'position');
-    if (spec.key === undefined) return args;
+    if (spec.count === undefined) return args;
     const count = spec.count(raw, sheet);
     if (value >= count) {
       throw new FormulonError(
@@ -6382,6 +6382,7 @@ function resolveRef(raw, sheet, where, [at, kind], args, handleIndex) {
         `${labelPath(label)}=${value} count=${count}`,
       );
     }
+    if (spec.key === undefined) return args;
     const out = [...args];
     out[at] = spec.key(raw, sheet, value);
     return out;
@@ -8884,8 +8885,10 @@ function makeFacade(Raw, registry, runtime, logSettings) {
     }
 
     getProtectedRange(protectedRange) {
-      const name = this.#idOf(protectedRange, 'Sheet.getProtectedRange', 'protectedRange');
-      return rawOf(this.#workbook).getProtectedRange(this.#current(), name);
+      const raw = rawOf(this.#workbook);
+      const sheet = this.#current();
+      const [ref] = resolveRef(raw, sheet, 'Sheet.getProtectedRange', [0, 'protectedRange'], [protectedRange]);
+      return raw.getProtectedRange(sheet, ref);
     }
 
     removeValidation(validation) {

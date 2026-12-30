@@ -65,7 +65,7 @@ export interface WorkbookProtectionInput {
  *  more than 8191 rectangles; it reads back as stored, the add and update setters refuse those values, and an `.xlsb`
  *  save of it fails with `StatusCode.IoFeatureNotWritable`. */
 export interface ProtectedRange {
-  /** The range's name, unique among the sheet's protected ranges. */
+  /** The range's name, unique among the sheet's protected ranges except in a loaded file that repeats one. */
   readonly name: string;
   /** The rectangles the protected range covers. */
   readonly ranges: readonly CellRect[];

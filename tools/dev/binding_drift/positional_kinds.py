@@ -94,6 +94,9 @@ C_ONLY_PATCH_FUNCTIONS: Dict[str, str] = {
     "fm_sheet_update_cf_rule_at": (
         "the bindings update by position through update<X>(index); only the C name carries `_at`"
     ),
+    "fm_sheet_update_protected_range_at": (
+        "the bindings update by position through update<X>(index); only the C name carries `_at`"
+    ),
 }
 
 _PATCH_PARAM = re.compile(r"\bconst\s+fm_\w+_patch_t\s*\*")

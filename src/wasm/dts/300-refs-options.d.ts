@@ -237,5 +237,6 @@ export type SparklineGroupId = string;
 export type SparklineGroupRef = number | SparklineGroupId;
 /** A protected range passed by its position (in `listProtectedRanges()`) or its name; a string is always a name.
  *  A position past the end fails with `StatusCode.IndexOutOfRange`, a name no range of the sheet has with
- *  `StatusCode.NotFound`. */
+ *  `StatusCode.NotFound`. A position addresses that range even when names repeat (possible only in a loaded file); a
+ *  name names the first match in list order. */
 export type ProtectedRangeRef = number | string;

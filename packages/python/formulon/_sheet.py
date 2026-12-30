@@ -3580,6 +3580,9 @@ class Sheet(_NoCopy):
     def get_protected_range(self, protected_range: ProtectedRangeRef) -> Optional[ProtectedRange]:
         """Return ``protected_range`` (a name or a position in :meth:`list_protected_ranges`), or ``None`` when absent.
 
+        A file can hold ranges that share one name; a name names the first of them in list order, and a later one is
+        addressed by its position.
+
         A range loaded from a file can carry a name longer than 255 UTF-16 units or more than 8191 rectangles; it
         reads back as stored, the add and update setters refuse those values, and an ``.xlsb`` save of it fails
         with ``StatusCode.IO_FEATURE_NOT_WRITABLE``.
@@ -3587,7 +3590,9 @@ class Sheet(_NoCopy):
         Raises:
           IndexOutOfRangeError: when ``protected_range`` is a position past the last range.
         """
-        name = self._protected_range_name(protected_range)
+        ref = self._protected_range_ref(protected_range)
+        if not isinstance(ref, str):
+            return self._protected_range_at(ref)
         sheet = self._index()
         h = self._workbook._require()
         with _ArgScope() as scope:
@@ -3595,7 +3600,7 @@ class Sheet(_NoCopy):
             ptr = scope.struct(S.PROTECTED_RANGE)
             _check(
                 LIB.fm_sheet_get_protected_range(
-                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(name, path="protected_range"), present, ptr
+                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(ref, path="protected_range"), present, ptr
                 )
             )
             if not LIB.read_u32(present):
@@ -3679,14 +3684,14 @@ class Sheet(_NoCopy):
             input,
         )
 
-    def _protected_range_name(self, protected_range: ProtectedRangeRef) -> str:
-        """The name ``protected_range`` addresses: a name as it is, a position through its range."""
+    def _protected_range_ref(self, protected_range: ProtectedRangeRef) -> Union[str, int]:
+        """``protected_range`` checked: a name as it is, a position below the range count."""
         if isinstance(protected_range, str):
             return protected_range
         if isinstance(protected_range, bool):
             raise TypeError(_argument_message("protected_range", "must be an integer or a string"))
         index = _uint(protected_range, "protected_range", role="position")
-        return self._protected_range_at(_position_below(index, "protected_range", self._protected_range_count())).name
+        return _position_below(index, "protected_range", self._protected_range_count())
 
     def update_protected_range(
         self,
@@ -3705,6 +3710,7 @@ class Sheet(_NoCopy):
 
         The arguments are the :class:`ProtectedRangeInput` fields (``ranges`` also
         takes A1 text); a security descriptor is stored as documented there; ``None`` clears a text field and an empty string is refused.
+        A position addresses that range even when names repeat; a name names the first match in list order.
         Omitting ``ranges`` keeps the stored rectangles, including any the reader could not parse.
 
         Raises:
@@ -3712,6 +3718,7 @@ class Sheet(_NoCopy):
             sequence nor one A1 string (a set or generator included).
           NotFoundError: when no protected range has the name ``protected_range``.
           IndexOutOfRangeError: when ``protected_range`` is an index past the last one.
+          AlreadyExistsError: when ``name`` changes the range's name to one another range of the sheet has.
           InvalidArgumentError: when ``ranges`` is empty, ``name`` is empty or longer than 255 UTF-16 units, a text
             field is an empty string, or more than 8191 ranges are given.
           SecurityError: when more than 16384 ranges are given.
@@ -3731,7 +3738,7 @@ class Sheet(_NoCopy):
             if value is not UNCHANGED
         }
         _refuse_none_keys(given, _CLEARABLE_PROTECTED_RANGE_NAMES)
-        range_name = self._protected_range_name(protected_range)
+        ref = self._protected_range_ref(protected_range)
         sheet = self._index()
         h = self._workbook._require()
         values: Dict[str, object] = {}
@@ -3755,26 +3762,36 @@ class Sheet(_NoCopy):
                     values[key + "_op"] = _PATCH_SET
                     values[key] = scope.cstr(given[key], path=key)
             S.PROTECTED_RANGE_PATCH.pack(LIB, ptr, values)
-            _check(
-                LIB.fm_sheet_update_protected_range(
-                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(range_name, path="protected_range"), ptr
+            sheet_arg = _uint(sheet, "sheet", role="sheet")
+            if isinstance(ref, str):
+                _check(LIB.fm_sheet_update_protected_range(h, sheet_arg, scope.cstr(ref, path="protected_range"), ptr))
+            else:
+                _check(
+                    LIB.fm_sheet_update_protected_range_at(
+                        h, sheet_arg, _uint(ref, "protected_range_index", role="position"), ptr
+                    )
                 )
-            )
 
     def remove_protected_range(self, protected_range: ProtectedRangeRef) -> None:
         """Remove ``protected_range``, an index or a protected range's name.
+
+        A position addresses that range even when names repeat; a name names the first match in list order.
 
         Raises:
           NotFoundError: when no protected range has the name ``protected_range``.
           IndexOutOfRangeError: when ``protected_range`` is an index past the last one.
         """
-        range_name = self._protected_range_name(protected_range)
+        ref = self._protected_range_ref(protected_range)
         sheet = self._index()
         h = self._workbook._require()
-        with _ArgScope() as scope:
+        sheet_arg = _uint(sheet, "sheet", role="sheet")
+        if isinstance(ref, str):
+            with _ArgScope() as scope:
+                _check(LIB.fm_sheet_remove_protected_range(h, sheet_arg, scope.cstr(ref, path="protected_range")))
+        else:
             _check(
-                LIB.fm_sheet_remove_protected_range(
-                    h, _uint(sheet, "sheet", role="sheet"), scope.cstr(range_name, path="protected_range")
+                LIB.fm_sheet_remove_protected_range_at(
+                    h, sheet_arg, _uint(ref, "protected_range_index", role="position")
                 )
             )
 

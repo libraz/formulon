@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 #include "io/protection_xml.h"
 #include "sheet.h"
+#include "support/roundtrip_symmetry.h"
 #include "utils/error.h"
 #include "workbook.h"
 
@@ -305,6 +306,74 @@ TEST(FormulonCApiProtectedRanges, RangesAreReadUpdatedAndRemovedByName) {
   EXPECT_EQ(RangeCount(wb), 1U);
   ASSERT_EQ(fm_sheet_get_protected_range_at(wb.handle, 0, 0, &out), 0);
   EXPECT_STREQ(out.name, "Budget");
+}
+
+// A loaded file can repeat a name: the name names the first range, a position names that range.
+TEST(FormulonCApiProtectedRanges, ADuplicatedNameIsAddressedByPosition) {
+  WorkbookGuard wb;
+  Create(&wb);
+  const fm_cell_rect_t a1{0, 0, 0, 0};
+  const fm_cell_rect_t c3{2, 2, 2, 2};
+  const fm_cell_rect_t e5{4, 4, 4, 4};
+  const fm_protected_range_t first = Range("A", &a1, 1);
+  const fm_protected_range_t second = Range("B", &c3, 1);
+  ASSERT_EQ(fm_sheet_add_protected_range(wb.handle, 0, &first, nullptr), 0);
+  ASSERT_EQ(fm_sheet_add_protected_range(wb.handle, 0, &second, nullptr), 0);
+
+  BufferGuard saved;
+  ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0);
+  const formulon::io::ByteSpan package{saved.data, saved.len};
+  const char* const part = "xl/worksheets/sheet1.xml";
+  std::string xml;
+  ASSERT_TRUE(formulon::test::extract_part(package, part, &xml));
+  const std::size_t at = xml.find("name=\"B\"");
+  ASSERT_NE(at, std::string::npos);
+  xml.replace(at, 8, "name=\"A\"");
+  const std::vector<std::uint8_t> bytes = formulon::test::replace_part(package, part, xml);
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &loaded.handle), 0) << fm_get_last_error_message();
+  ASSERT_EQ(RangeCount(loaded), 2U);
+
+  fm_protected_range_t out = FM_STRUCT_INIT(fm_protected_range_t);
+  int32_t present = 0;
+  ASSERT_EQ(fm_sheet_get_protected_range(loaded.handle, 0, "A", &present, &out), 0);
+  ASSERT_EQ(present, 1);
+  EXPECT_EQ(RangesText(loaded, out), "A1");
+
+  fm_protected_range_patch_t moved = Patch();
+  moved.ranges_op = FM_PATCH_OP_SET;
+  moved.ranges = &e5;
+  moved.range_count = 1;
+  ASSERT_EQ(fm_sheet_update_protected_range_at(loaded.handle, 0, 1, &moved), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_get_protected_range_at(loaded.handle, 0, 1, &out), 0);
+  EXPECT_EQ(RangesText(loaded, out), "E5");
+  ASSERT_EQ(fm_sheet_get_protected_range_at(loaded.handle, 0, 0, &out), 0);
+  EXPECT_EQ(RangesText(loaded, out), "A1");
+
+  // Setting the shared name back is no rename.
+  fm_protected_range_patch_t own = Patch();
+  own.name_op = FM_PATCH_OP_SET;
+  own.name = "A";
+  EXPECT_EQ(fm_sheet_update_protected_range_at(loaded.handle, 0, 1, &own), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_sheet_update_protected_range(loaded.handle, 0, "A", &own), 0) << fm_get_last_error_message();
+  fm_protected_range_patch_t renamed = Patch();
+  renamed.name_op = FM_PATCH_OP_SET;
+  renamed.name = "Z";
+  ASSERT_EQ(fm_sheet_update_protected_range_at(loaded.handle, 0, 1, &renamed), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_get_protected_range(loaded.handle, 0, "Z", &present, &out), 0);
+  ASSERT_EQ(present, 1);
+  EXPECT_EQ(RangesText(loaded, out), "E5");
+  EXPECT_EQ(fm_sheet_update_protected_range_at(loaded.handle, 0, 1, &own), kAlreadyExists);
+
+  EXPECT_EQ(fm_sheet_update_protected_range_at(loaded.handle, 0, 2, &own), FM_STATUS_INDEX_OUT_OF_RANGE);
+  EXPECT_EQ(fm_sheet_remove_protected_range_at(loaded.handle, 0, 2), FM_STATUS_INDEX_OUT_OF_RANGE);
+  EXPECT_EQ(fm_sheet_update_protected_range_at(loaded.handle, 9, 0, &own), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
+  EXPECT_EQ(fm_sheet_remove_protected_range_at(loaded.handle, 9, 0), FM_STATUS_SHEET_INDEX_OUT_OF_RANGE);
+
+  ASSERT_EQ(fm_sheet_remove_protected_range_at(loaded.handle, 0, 1), 0) << fm_get_last_error_message();
+  ASSERT_EQ(RangeCount(loaded), 1U);
+  ASSERT_EQ(fm_sheet_get_protected_range_at(loaded.handle, 0, 0, &out), 0);
+  EXPECT_EQ(RangesText(loaded, out), "A1");
 }
 
 TEST(FormulonCApiProtectedRanges, UnknownNameReadsAbsentAndWritesNotFound) {

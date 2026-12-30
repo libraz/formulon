@@ -5,6 +5,7 @@
 
 #include "protection.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -149,6 +150,95 @@ struct StringPatch {
   bool clearable;
   const char* name;
 };
+
+std::array<StringPatch, 6> StringPatches(const fm_protected_range_patch_t& patch) {
+  using formulon::ProtectedRange;
+  return {{
+      {patch.name_op, patch.name, &ProtectedRange::name, false, "name"},
+      {patch.legacy_password_hash_op, patch.legacy_password_hash, &ProtectedRange::password, true,
+       "legacy_password_hash"},
+      {patch.algorithm_name_op, patch.algorithm_name, &ProtectedRange::algorithm_name, true, "algorithm_name"},
+      {patch.hash_value_op, patch.hash_value, &ProtectedRange::hash_value, true, "hash_value"},
+      {patch.salt_value_op, patch.salt_value, &ProtectedRange::salt_value, true, "salt_value"},
+      {patch.security_descriptor_op, patch.security_descriptor, &ProtectedRange::security_descriptor, true,
+       "security_descriptor"},
+  }};
+}
+
+// The checks of a patch that do not depend on which range it updates.
+fm_status_t CheckPatch(const fm_protected_range_patch_t& patch) {
+  for (const StringPatch& f : StringPatches(patch)) {
+    if (auto rc = check_patch_op(f.op, f.name, f.clearable); rc != 0) {
+      return rc;
+    }
+    if (f.op == FM_PATCH_OP_SET) {
+      if (f.value == nullptr) {
+        return null_field(f.name);
+      }
+      if (f.clearable && f.value[0] == '\0') {
+        return empty_field(f.name);
+      }
+      if (auto rc = check_utf8({f.value}); rc != 0) {
+        return rc;
+      }
+    }
+  }
+  if (patch.name_op == FM_PATCH_OP_SET) {
+    if (auto rc = CheckRangeName(patch.name, "name"); rc != 0) {
+      return rc;
+    }
+  }
+  if (auto rc = check_patch_ops({{patch.spin_count_op, "spin_count", false}, {patch.ranges_op, "ranges", false}});
+      rc != 0) {
+    return rc;
+  }
+  if (patch.ranges_op == FM_PATCH_OP_SET) {
+    if (auto rc = check_rect_list(patch.ranges, patch.range_count, ""); rc != 0) {
+      return rc;
+    }
+    if (auto rc = CheckRangeCount(patch.range_count, "range_count"); rc != 0) {
+      return rc;
+    }
+  }
+  return 0;
+}
+
+// Merges a checked `patch` into `ranges[index]` and stores the list.
+fm_status_t ApplyPatch(formulon::WorksheetRawExtensions& raw, std::vector<formulon::ProtectedRange>& ranges,
+                       std::size_t index, const fm_protected_range_patch_t& patch) {
+  formulon::ProtectedRange updated = ranges[index];
+  for (const StringPatch& f : StringPatches(patch)) {
+    if (f.op == FM_PATCH_OP_SET) {
+      updated.*f.member = f.value;
+    } else if (f.op == FM_PATCH_OP_CLEAR) {
+      (updated.*f.member).clear();
+    }
+  }
+  if (patch.spin_count_op == FM_PATCH_OP_SET) {
+    updated.spin_count = patch.spin_count;
+  }
+  if (patch.ranges_op == FM_PATCH_OP_SET) {
+    updated.sqref = formulon::io::format_sqref_text(merge_ranges_from_c(patch.ranges, patch.range_count));
+  }
+  // A range keeping its name may share it with others, as a loaded file can hold them.
+  if (patch.name_op == FM_PATCH_OP_SET && !formulon::sheet_names::write_collides(ranges[index].name, updated.name)) {
+    for (std::size_t i = 0; i < ranges.size(); ++i) {
+      if (i != index && formulon::sheet_names::write_collides(ranges[i].name, updated.name)) {
+        return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use",
+                                 quoted_context("name", updated.name));
+      }
+    }
+  }
+  ranges[index] = std::move(updated);
+  formulon::io::write_protected_ranges(raw, ranges);
+  return 0;
+}
+
+void EraseRange(formulon::WorksheetRawExtensions& raw, std::vector<formulon::ProtectedRange>& ranges,
+                std::size_t index) {
+  ranges.erase(ranges.begin() + static_cast<std::ptrdiff_t>(index));
+  formulon::io::write_protected_ranges(raw, ranges);
+}
 
 }  // namespace
 
@@ -380,49 +470,8 @@ extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t
   if (auto rc = check_record_size(*patch); rc != 0) {
     return rc;
   }
-  using formulon::ProtectedRange;
-  const StringPatch strings[] = {
-      {patch->name_op, patch->name, &ProtectedRange::name, false, "name"},
-      {patch->legacy_password_hash_op, patch->legacy_password_hash, &ProtectedRange::password, true,
-       "legacy_password_hash"},
-      {patch->algorithm_name_op, patch->algorithm_name, &ProtectedRange::algorithm_name, true, "algorithm_name"},
-      {patch->hash_value_op, patch->hash_value, &ProtectedRange::hash_value, true, "hash_value"},
-      {patch->salt_value_op, patch->salt_value, &ProtectedRange::salt_value, true, "salt_value"},
-      {patch->security_descriptor_op, patch->security_descriptor, &ProtectedRange::security_descriptor, true,
-       "security_descriptor"},
-  };
-  for (const StringPatch& f : strings) {
-    if (auto rc = check_patch_op(f.op, f.name, f.clearable); rc != 0) {
-      return rc;
-    }
-    if (f.op == FM_PATCH_OP_SET) {
-      if (f.value == nullptr) {
-        return null_field(f.name);
-      }
-      if (f.clearable && f.value[0] == '\0') {
-        return empty_field(f.name);
-      }
-      if (auto rc = check_utf8({f.value}); rc != 0) {
-        return rc;
-      }
-    }
-  }
-  if (patch->name_op == FM_PATCH_OP_SET) {
-    if (auto rc = CheckRangeName(patch->name, "name"); rc != 0) {
-      return rc;
-    }
-  }
-  if (auto rc = check_patch_ops({{patch->spin_count_op, "spin_count", false}, {patch->ranges_op, "ranges", false}});
-      rc != 0) {
+  if (auto rc = CheckPatch(*patch); rc != 0) {
     return rc;
-  }
-  if (patch->ranges_op == FM_PATCH_OP_SET) {
-    if (auto rc = check_rect_list(patch->ranges, patch->range_count, ""); rc != 0) {
-      return rc;
-    }
-    if (auto rc = CheckRangeCount(patch->range_count, "range_count"); rc != 0) {
-      return rc;
-    }
   }
   formulon::WorksheetRawExtensions& raw = wb->workbook().sheet(sheet_index).mutable_raw_extensions();
   auto ranges = formulon::io::read_protected_ranges(raw);
@@ -433,31 +482,34 @@ extern "C" fm_status_t fm_sheet_update_protected_range(fm_workbook_t* wb, size_t
   if (protected_range_index == ranges.size()) {
     return RangeNotFound(name);
   }
-  ProtectedRange updated = ranges[protected_range_index];
-  for (const StringPatch& f : strings) {
-    if (f.op == FM_PATCH_OP_SET) {
-      updated.*f.member = f.value;
-    } else if (f.op == FM_PATCH_OP_CLEAR) {
-      (updated.*f.member).clear();
-    }
+  return ApplyPatch(raw, ranges, protected_range_index, *patch);
+}
+
+extern "C" fm_status_t fm_sheet_update_protected_range_at(fm_workbook_t* wb, size_t sheet_index,
+                                                          size_t protected_range_index,
+                                                          const fm_protected_range_patch_t* patch) {
+  clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
   }
-  if (patch->spin_count_op == FM_PATCH_OP_SET) {
-    updated.spin_count = patch->spin_count;
+  if (patch == nullptr) {
+    return null_argument("patch");
   }
-  if (patch->ranges_op == FM_PATCH_OP_SET) {
-    updated.sqref = formulon::io::format_sqref_text(merge_ranges_from_c(patch->ranges, patch->range_count));
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
   }
-  if (patch->name_op == FM_PATCH_OP_SET) {
-    for (std::size_t i = 0; i < ranges.size(); ++i) {
-      if (i != protected_range_index && formulon::sheet_names::write_collides(ranges[i].name, updated.name)) {
-        return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "name already in use",
-                                 quoted_context("name", updated.name));
-      }
-    }
+  if (auto rc = check_record_size(*patch); rc != 0) {
+    return rc;
   }
-  ranges[protected_range_index] = std::move(updated);
-  formulon::io::write_protected_ranges(raw, ranges);
-  return 0;
+  if (auto rc = CheckPatch(*patch); rc != 0) {
+    return rc;
+  }
+  formulon::WorksheetRawExtensions& raw = wb->workbook().sheet(sheet_index).mutable_raw_extensions();
+  auto ranges = formulon::io::read_protected_ranges(raw);
+  if (auto rc = check_index(protected_range_index, ranges.size(), "protected_range_index"); rc != 0) {
+    return rc;
+  }
+  return ApplyPatch(raw, ranges, protected_range_index, *patch);
 }
 
 extern "C" fm_status_t fm_sheet_remove_protected_range(fm_workbook_t* wb, size_t sheet_index, const char* name) {
@@ -480,8 +532,25 @@ extern "C" fm_status_t fm_sheet_remove_protected_range(fm_workbook_t* wb, size_t
   if (protected_range_index == ranges.size()) {
     return RangeNotFound(name);
   }
-  ranges.erase(ranges.begin() + static_cast<std::ptrdiff_t>(protected_range_index));
-  formulon::io::write_protected_ranges(raw, ranges);
+  EraseRange(raw, ranges, protected_range_index);
+  return 0;
+}
+
+extern "C" fm_status_t fm_sheet_remove_protected_range_at(fm_workbook_t* wb, size_t sheet_index,
+                                                          size_t protected_range_index) {
+  clear_last_error();
+  if (auto rc = check_wb_pointers(wb, {}); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_sheet(wb, sheet_index, SheetUse::kWorksheet); rc != 0) {
+    return rc;
+  }
+  formulon::WorksheetRawExtensions& raw = wb->workbook().sheet(sheet_index).mutable_raw_extensions();
+  auto ranges = formulon::io::read_protected_ranges(raw);
+  if (auto rc = check_index(protected_range_index, ranges.size(), "protected_range_index"); rc != 0) {
+    return rc;
+  }
+  EraseRange(raw, ranges, protected_range_index);
   return 0;
 }
 

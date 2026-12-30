@@ -57,7 +57,7 @@ collections:
   pivot_cache_calculated_item: { key: index, access: list, plural: pivot_cache_calculated_items, ops: [pivot_cache_calculated_item.add, pivot_cache_calculated_item.get, pivot_cache_calculated_item.get_count, pivot_cache_calculated_item.move, pivot_cache_calculated_item.remove] }
   cf_rule: { key: natural, by: id, plural: cf_rules, ops: [cf_rule.add, cf_rule.clear, cf_rule.get, cf_rule.get_at, cf_rule.get_count, cf_rule.remove, cf_rule.remove_at, cf_rule.set_priority_at, cf_rule.update, cf_rule.update_at] }
   validation: { key: natural, by: id, plural: validations, ops: [validation.add, validation.get, validation.get_at, validation.get_count, validation.remove, validation.update] }
-  protected_range: { key: natural, by: name, plural: protected_ranges, ops: [protected_range.add, protected_range.get, protected_range.get_at, protected_range.get_count, protected_range.remove, protected_range.update] }
+  protected_range: { key: natural, by: name, plural: protected_ranges, ops: [protected_range.add, protected_range.get, protected_range.get_at, protected_range.get_count, protected_range.remove, protected_range.remove_at, protected_range.update, protected_range.update_at] }
   sparkline_group: { key: natural, by: id, plural: sparkline_groups, ops: [sparkline_group.add, sparkline_group.get, sparkline_group.get_at, sparkline_group.get_count, sparkline_group.remove, sparkline_group.update] }
   table_column: { key: index, access: exempt, plural: table_columns, exempt: "C-only getter; the bindings read columns as a Table field", ops: [table_column.get] }
   sparkline: { key: index, access: exempt, plural: sparklines, exempt: "C-only getter; the bindings read sparklines as a SparklineGroup field", ops: [sparkline.get] }
@@ -6396,6 +6396,24 @@ entries:
     ref_args: [0, protectedRange]
     surfaces: [c, wasm, native, py]
     was: { c: fm_sheet_remove_protected_range, js: removeProtectedRange, py: remove_protected_range }
+  protected_range.update_at:
+    kind: op
+    scope: sheet
+    sheet_kinds: worksheet
+    noun: protected_range
+    c: fm_sheet_update_protected_range_at
+    patch: true
+    patch_record: ProtectedRange
+    surfaces: [c]
+    exception: "the bindings update by position through update<X>(index); only the C name carries `_at`"
+  protected_range.remove_at:
+    kind: op
+    scope: sheet
+    sheet_kinds: worksheet
+    noun: protected_range
+    c: fm_sheet_remove_protected_range_at
+    surfaces: [c]
+    exception: "the bindings remove by position through remove<X>(index); only the C name carries `_at`"
   validation.get_count:
     kind: op
     scope: sheet

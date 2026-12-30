@@ -23,7 +23,7 @@
     {"raw": "updatePivotOptions", "call": "Pivot.updateOptions", "param": "patch", "position": 2, "before": ["number", "number"]},
     {"raw": "updatePivotStyleOptions", "call": "Pivot.updateStyleOptions", "param": "patch", "position": 2, "before": ["number", "number"]},
     {"raw": "updatePrintOptions", "call": "Sheet.updatePrintOptions", "param": "patch", "position": 1, "before": ["number"]},
-    {"raw": "updateProtectedRange", "call": "Sheet.updateProtectedRange", "param": "patch", "position": 2, "before": ["number", "string"]},
+    {"raw": "updateProtectedRange", "call": "Sheet.updateProtectedRange", "param": "patch", "position": 2, "before": ["number", "number"]},
     {"raw": "updateShape", "call": "Shape.update", "param": "patch", "position": 2, "before": ["number", "number"]},
     {"raw": "updateSheetProtection", "call": "Sheet.updateSheetProtection", "param": "patch", "position": 1, "before": ["number"]},
     {"raw": "updateSlicer", "call": "Slicer.update", "param": "patch", "position": 2, "before": ["number", "number"]},

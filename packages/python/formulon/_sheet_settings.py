@@ -18,7 +18,7 @@ from ._enums import PageOrder, PageOrientation, SheetViewMode, WidthPlatform, _e
 class ProtectedRange:
     """A sheet ``<protectedRange>`` covering the rectangles of ``ranges``."""
 
-    #: The range's name, unique among the sheet's protected ranges.
+    #: The range's name, unique among the sheet's protected ranges except in a loaded file that repeats one.
     name: str
     #: The rectangles the protected range covers.
     ranges: Union[Sequence[Union[CellRect, str]], str]

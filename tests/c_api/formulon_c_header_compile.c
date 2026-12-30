@@ -52,9 +52,8 @@ EXPECT_HAS_FLAG(fm_cf_rule_t, has_data_bar_max_length_pct);
 EXPECT_HAS_FLAG(fm_chart_spec_t, has_legend);
 
 // A flag sits directly before the field it announces.
-#define EXPECT_FLAG_BEFORE(T, field)                                               \
-  _Static_assert(offsetof(T, field) == offsetof(T, has_##field) + sizeof(int32_t), \
-                 #T "." #field " follows has_" #field)
+#define EXPECT_FLAG_BEFORE(T, field) \
+  _Static_assert(offsetof(T, field) == offsetof(T, has_##field) + sizeof(int32_t), #T "." #field " after its flag")
 EXPECT_FLAG_BEFORE(fm_cf_rule_t, op);
 EXPECT_FLAG_BEFORE(fm_alignment_t, horizontal);
 EXPECT_FLAG_BEFORE(fm_alignment_t, vertical);
@@ -408,6 +407,9 @@ int main(void) {
   fm_status_t (*update_protected_range)(fm_workbook_t*, size_t, const char*, const fm_protected_range_patch_t*) =
       fm_sheet_update_protected_range;
   fm_status_t (*remove_protected_range)(fm_workbook_t*, size_t, const char*) = fm_sheet_remove_protected_range;
+  fm_status_t (*update_protected_range_at)(fm_workbook_t*, size_t, size_t, const fm_protected_range_patch_t*) =
+      fm_sheet_update_protected_range_at;
+  fm_status_t (*remove_protected_range_at)(fm_workbook_t*, size_t, size_t) = fm_sheet_remove_protected_range_at;
   fm_threaded_comment_patch_t comment_patch = FM_STRUCT_INIT(fm_threaded_comment_patch_t);
   comment_patch.done_op = FM_PATCH_OP_SET;
   comment_patch.done = 1;
@@ -773,6 +775,8 @@ int main(void) {
   (void)add_protected_range;
   (void)update_protected_range;
   (void)remove_protected_range;
+  (void)update_protected_range_at;
+  (void)remove_protected_range_at;
   (void)comment_patch;
   (void)person_at;
   (void)insert_image;

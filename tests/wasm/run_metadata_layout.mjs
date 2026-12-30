@@ -33,6 +33,11 @@ export function registerMetadataLayout(Module, test) {
       assert.equal(wb.getProtectedRange(0, 0).name, 'Entries');
       expectFailure(() => wb.updateProtectedRange(0, 'Inputs', {}), StatusCode.NotFound);
       expectFailure(() => wb.removeProtectedRange(0, 'Inputs'), StatusCode.NotFound);
+      wb.addProtectedRange(0, { name: 'Totals', ranges: [rect] });
+      wb.updateProtectedRange(0, 1, { name: 'Sums' });
+      assert.equal(wb.getProtectedRange(0, 1).name, 'Sums');
+      wb.removeProtectedRange(0, 1);
+      expectFailure(() => wb.removeProtectedRange(0, 1), StatusCode.IndexOutOfRange);
       wb.removeProtectedRange(0, 'Entries');
       assert.equal(wb.getProtectedRangeCount(0), 0);
     } finally {

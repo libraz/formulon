@@ -208,6 +208,8 @@ LEDGER = SimpleNamespace(
         "cf_rule.update_at": {"kind": "op", "c": "fm_sheet_update_cf_rule_at", "surfaces": ["c"]},
     }
 )
+# The C-only patch functions the header above declares.
+C_ONLY = {"fm_sheet_update_cf_rule_at": C_ONLY_PATCH_FUNCTIONS["fm_sheet_update_cf_rule_at"]}
 # Generated parameter names of the raw calls above; the raw grand-totals call has no name at its patch position.
 NAMES = {
     "Sheet.updateView": ["patch"],
@@ -235,9 +237,7 @@ ROWS: List[Dict[str, Any]] = [
 ]
 
 
-def patch_run(
-    entries=None, table=None, ledger=None, header=HEADER, exemption=PATCH_EXEMPTION, c_only=C_ONLY_PATCH_FUNCTIONS
-):
+def patch_run(entries=None, table=None, ledger=None, header=HEADER, exemption=PATCH_EXEMPTION, c_only=C_ONLY):
     return check_patch_guards(
         parse_header(header)[0],
         ledger or LEDGER,

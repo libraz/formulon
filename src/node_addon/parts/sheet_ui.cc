@@ -304,6 +304,30 @@ Napi::Value EditProtectedRange(fm_workbook_t* const& handle, const Napi::Callbac
   return edit(handle, r);
 }
 
+// A `ProtectedRangeRef` argument: a name, or a position in the sheet's list.
+struct ProtectedRangeRef {
+  bool is_name = false;
+  std::string name;
+  uint32_t index = 0;
+};
+
+// Reads `info[at]` as a `ProtectedRangeRef`; a bad type or number is left on `reader`.
+bool ReadProtectedRangeRef(CheckedSpecReader& reader, const Napi::CallbackInfo& info, std::size_t at,
+                           ProtectedRangeRef* out) {
+  const Napi::Value value = info[at];
+  if (value.IsString()) {
+    out->is_name = true;
+    out->name = Workbook::ArgString(info, at);
+    return true;
+  }
+  if (!value.IsNumber()) {
+    reader.FailType("protectedRange", "a number or a string");
+    return false;
+  }
+  out->index = reader.U32(value, "protectedRange", 0U);
+  return reader.ok();
+}
+
 }  // namespace
 
 Napi::Value Workbook::GetProtectedRangeCount(const Napi::CallbackInfo& info) {
@@ -330,6 +354,8 @@ Napi::Value Workbook::UpdateProtectedRange(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   const Napi::Object in = ArgObject(info, 2);
   CheckedSpecReader reader(env);
+  ProtectedRangeRef ref;
+  ReadProtectedRangeRef(reader, info, 1, &ref);
   std::string text[6];
   std::vector<fm_cell_rect_t> ranges;
   fm_protected_range_patch_t patch = FM_STRUCT_INIT(fm_protected_range_patch_t);
@@ -346,16 +372,22 @@ Napi::Value Workbook::UpdateProtectedRange(const Napi::CallbackInfo& info) {
   if (!reader.ok()) {
     return env.Undefined();
   }
-  const std::string name = ArgString(info, 1);
-  return ValueOrThrow(env, fm_sheet_update_protected_range(handle_, ArgU32(info, 0), name.c_str(), &patch),
-                      env.Undefined());
+  const fm_status_t rc = ref.is_name
+                             ? fm_sheet_update_protected_range(handle_, ArgU32(info, 0), ref.name.c_str(), &patch)
+                             : fm_sheet_update_protected_range_at(handle_, ArgU32(info, 0), ref.index, &patch);
+  return ValueOrThrow(env, rc, env.Undefined());
 }
 
 Napi::Value Workbook::RemoveProtectedRange(const Napi::CallbackInfo& info) {
-  return StatusCall(info, [&](fm_workbook_t* handle) {
-    const std::string name = ArgString(info, 1);
-    return fm_sheet_remove_protected_range(handle, ArgU32(info, 0), name.c_str());
-  });
+  Napi::Env env = info.Env();
+  CheckedSpecReader reader(env);
+  ProtectedRangeRef ref;
+  if (!ReadProtectedRangeRef(reader, info, 1, &ref)) {
+    return env.Undefined();
+  }
+  const fm_status_t rc = ref.is_name ? fm_sheet_remove_protected_range(handle_, ArgU32(info, 0), ref.name.c_str())
+                                     : fm_sheet_remove_protected_range_at(handle_, ArgU32(info, 0), ref.index);
+  return ValueOrThrow(env, rc, env.Undefined());
 }
 
 // ---- Hyperlinks -----------------------------------------------------
