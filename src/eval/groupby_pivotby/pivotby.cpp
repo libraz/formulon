@@ -366,8 +366,11 @@ const Aggregator* PivotCalc::cell_agg(AxisEntity row, AxisEntity col) {
   const std::vector<std::uint32_t>& col_rows = axis_entity_rows(col_hierarchy, col_members, all_rows, col_total);
   std::vector<std::uint32_t> rows;
   if (row_total.level != 0U) {
-    for (const std::uint32_t r : col_rows) {
-      if (in_row_entity(r, row_total)) {
+    // Both lists are in data order, so filtering the shorter one gives the same rows.
+    const std::vector<std::uint32_t>& row_rows = axis_entity_rows(row_hierarchy, row_members, all_rows, row_total);
+    const bool from_row = row_rows.size() <= col_rows.size();
+    for (const std::uint32_t r : from_row ? row_rows : col_rows) {
+      if (from_row ? in_col_entity(r, col_total) : in_row_entity(r, row_total)) {
         rows.push_back(r);
       }
     }
