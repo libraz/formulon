@@ -188,14 +188,16 @@ Expected<ConditionalRange, ErrorCode> resolve_conditional_range(const parser::As
   return out;
 }
 
-/// The extent the criteria of `call` lift it over: every argument from `first_criterion`, stepping by two.
-void criteria_extent(const parser::AstNode& call, std::uint32_t first_criterion, Arena& arena,
-                     const FunctionRegistry& registry, const EvalContext& ctx, std::uint32_t* rows,
+/// The extent the criteria of `call` lift it over: every argument from `first_criterion`, stepping by two. The leading
+/// ones already evaluated are in `read`.
+void criteria_extent(const parser::AstNode& call, std::uint32_t first_criterion, const std::vector<Value>& read,
+                     Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, std::uint32_t* rows,
                      std::uint32_t* cols) {
   *rows = 1U;
   *cols = 1U;
   for (std::uint32_t i = first_criterion; i < call.as_call_arity(); i += 2U) {
-    const Value v = eval_node(call.as_call_arg(i), arena, registry, ctx);
+    const std::size_t k = (i - first_criterion) / 2U;
+    const Value v = k < read.size() ? read[k] : eval_node(call.as_call_arg(i), arena, registry, ctx);
     if (v.is_array()) {
       *rows = std::max(*rows, v.as_array_rows());
       *cols = std::max(*cols, v.as_array_cols());
@@ -204,24 +206,19 @@ void criteria_extent(const parser::AstNode& call, std::uint32_t first_criterion,
 }
 
 /// `value_array_refusal` for a range parameter holding a `rows` x `cols` array no reference produced, broadcast with
-/// the criteria of `call` from `first_criterion`. False, `*out` untouched, when `value_array` is false.
-bool refuses_value_array(bool value_array, std::uint32_t rows, std::uint32_t cols, const parser::AstNode& call,
-                         std::uint32_t first_criterion, Arena& arena, const FunctionRegistry& registry,
+/// the criteria of `call` from `first_criterion`, of which `criteria` holds the leading ones already evaluated. False,
+/// `*out` untouched, for any other range.
+bool refuses_value_array(const ConditionalRange& range, const parser::AstNode& call, std::uint32_t first_criterion,
+                         const std::vector<Value>& criteria, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, Value* out) {
-  if (!value_array) {
+  if (!range.range.value_array) {
     return false;
   }
   std::uint32_t lift_rows = 1U;
   std::uint32_t lift_cols = 1U;
-  criteria_extent(call, first_criterion, arena, registry, ctx, &lift_rows, &lift_cols);
-  *out = value_array_refusal(rows, cols, lift_rows, lift_cols, arena);
+  criteria_extent(call, first_criterion, criteria, arena, registry, ctx, &lift_rows, &lift_cols);
+  *out = value_array_refusal(range.range.rows, range.range.cols, lift_rows, lift_cols, arena);
   return true;
-}
-
-bool refuses_value_array(const ConditionalRange& read, const parser::AstNode& call, std::uint32_t first_criterion,
-                         Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx, Value* out) {
-  return refuses_value_array(read.range.value_array, read.range.rows, read.range.cols, call, first_criterion, arena,
-                             registry, ctx, out);
 }
 
 /// True when any argument of `call` in `[first, arity)`, stepping by `step`,
@@ -278,7 +275,8 @@ bool resolve_criteria_pairs(const parser::AstNode& call, std::uint32_t first_pai
       *out_err_value = Value::error(resolved.error());
       return false;
     }
-    if (refuses_value_array(resolved.value(), call, first_criterion, arena, registry, ctx, out_err_value)) {
+    if (refuses_value_array(resolved.value(), call, first_criterion, *out_criteria, arena, registry, ctx,
+                            out_err_value)) {
       return false;
     }
     if (!CriteriaShape::of(resolved.value()).agrees_with(expected)) {
@@ -430,8 +428,8 @@ bool read_anchored_value_range(std::string_view sheet, std::uint32_t row, std::u
   return true;
 }
 
-bool resolve_optional_value_range(const parser::AstNode& call, IfCriteriaRange* criteria, Arena& arena,
-                                  const FunctionRegistry& registry, const EvalContext& ctx,
+bool resolve_optional_value_range(const parser::AstNode& call, const Value& criterion, IfCriteriaRange* criteria,
+                                  Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
                                   std::vector<Value>* out_cells, Value* out_err_value) {
   const parser::AstNode& arg = call.as_call_arg(2);
   // A static reference value range, of any size, is anchored at its top-left
@@ -483,7 +481,7 @@ bool resolve_optional_value_range(const parser::AstNode& call, IfCriteriaRange* 
     *out_err_value = Value::error(resolved.error());
     return false;
   }
-  if (refuses_value_array(resolved.value(), call, 1U, arena, registry, ctx, out_err_value)) {
+  if (refuses_value_array(resolved.value(), call, 1U, {criterion}, arena, registry, ctx, out_err_value)) {
     return false;
   }
   *out_cells = std::move(resolved.value().range.cells);
@@ -503,7 +501,7 @@ bool resolve_ifs_inputs(const parser::AstNode& call, Arena& arena, const Functio
     *out_err_value = Value::error(value_resolved.error());
     return false;
   }
-  if (refuses_value_array(value_resolved.value(), call, 2U, arena, registry, ctx, out_err_value)) {
+  if (refuses_value_array(value_resolved.value(), call, 2U, {}, arena, registry, ctx, out_err_value)) {
     return false;
   }
   const CriteriaShape expected = CriteriaShape::of(value_resolved.value());
@@ -626,7 +624,7 @@ bool resolve_if_inputs(const parser::AstNode& call, std::uint32_t arity, Arena& 
     *out_err = Value::error(crit_resolved.error());
     return false;
   }
-  if (refuses_value_array(crit_resolved.value(), call, 1U, arena, registry, ctx, out_err)) {
+  if (refuses_value_array(crit_resolved.value(), call, 1U, {}, arena, registry, ctx, out_err)) {
     return false;
   }
   ConditionalRange& crit = crit_resolved.value();
@@ -647,8 +645,8 @@ bool resolve_if_inputs(const parser::AstNode& call, std::uint32_t arity, Arena& 
   out->criteria.blank_matches = std::any_of(criteria.cells, criteria.cells + count, [&ctx](const Value& criterion) {
     return matches_criterion(Value::blank(), parse_criterion(criterion), ctx.excel_profile());
   });
-  return !out->has_value_range ||
-         resolve_optional_value_range(call, &out->criteria, arena, registry, ctx, &out->explicit_value_cells, out_err);
+  return !out->has_value_range || resolve_optional_value_range(call, out->criterion, &out->criteria, arena, registry,
+                                                               ctx, &out->explicit_value_cells, out_err);
 }
 
 /// Shared body of SUMIF / AVERAGEIF: sums the matching numeric cells of the
@@ -822,7 +820,7 @@ Value eval_countifs_lazy(const parser::AstNode& call, Arena& arena, const Functi
   ASSIGN_OR_RETURN_WITH(auto first_resolved, resolve_conditional_range(call.as_call_arg(0), arena, registry, ctx),
                         Value::error);
   Value refused = Value::blank();
-  if (refuses_value_array(first_resolved, call, 1U, arena, registry, ctx, &refused)) {
+  if (refuses_value_array(first_resolved, call, 1U, {}, arena, registry, ctx, &refused)) {
     return refused;
   }
   const CriteriaShape expected = CriteriaShape::of(first_resolved);

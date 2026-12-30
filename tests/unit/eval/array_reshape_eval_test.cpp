@@ -1382,6 +1382,32 @@ TEST(LookupTableEvaluation, ACriteriaArgumentIsEvaluatedOnce) {
   EXPECT_EQ(counted.calls, 1);
 }
 
+// A range argument refused for holding an array leaves the criteria read before it as they are.
+TEST(ConditionalAggregateEvaluation, ACriterionIsEvaluatedOnceWhenALaterRangeIsRefused) {
+  Workbook wb = Workbook::create();
+  CountedResult counted;
+  HostFunctionSpec spec;
+  spec.name = "COUNTED";
+  spec.callback = &Counted;
+  spec.user_data = &counted;
+  ASSERT_TRUE(static_cast<bool>(wb.add_host_function(std::move(spec))));
+  EvalState state;
+  const EvalContext ctx = test::mac_context(wb, wb.sheet(0), state).with_formula_cell(4U, 4U);
+  for (const char* src : {
+           "=SUMIF(A1:A3,COUNTED(),A1:A3*1)",
+           "=AVERAGEIF(A1:A3,COUNTED(),A1:A3*1)",
+           "=COUNTIFS(A1:A3,COUNTED(),A1:A3*1,1)",
+           "=SUMIFS(B1:B3,A1:A3,COUNTED(),A1:A3*1,1)",
+           "=SUMIFS(B1:B3,A1:A3,1,A1:A3*1,COUNTED())",
+       }) {
+    counted = CountedResult{};
+    Arena parse_arena;
+    Arena eval_arena;
+    (void)EvalUnder(src, &parse_arena, &eval_arena, ctx);
+    EXPECT_EQ(counted.calls, 1) << src;
+  }
+}
+
 // An array or a reference of several cells in pad_with calls WRAPROWS / WRAPCOLS once per element, each call giving its
 // top-left value.
 TEST(BuiltinsWrap, AnArrayPadLiftsTheCall) {
