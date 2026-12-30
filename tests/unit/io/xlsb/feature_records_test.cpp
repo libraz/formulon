@@ -2796,6 +2796,34 @@ TEST(XlsbFeatureRecords, AboveAverageDeviationsRoundTrip) {
   EXPECT_TRUE(static_cast<bool>(again)) << again.error().message;
 }
 
+// A deviation of 0 is written as none, and equalAverage beside a deviation is left out, as neither changes the rule.
+TEST(XlsbFeatureRecords, AboveAverageSettingsWithoutEffectAreLeftOut) {
+  Workbook wb = Workbook::create();
+  cf::ConditionalFormat format;
+  format.sqref.push_back({{0, 0}, {4, 0}});
+  cf::CFRule zero;
+  zero.type = cf::RuleType::AboveAverage;
+  zero.priority = 1;
+  zero.above_average = true;
+  zero.equal_average = true;
+  zero.std_dev = 0.0;
+  format.rules.push_back(zero);
+  cf::CFRule both = zero;
+  both.priority = 2;
+  both.std_dev = 2.0;
+  format.rules.push_back(both);
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const Workbook back = ReadXlsbBytes(written.value());
+  const auto& rules = back.sheet(0).conditional_formats().at(0).rules;
+  ASSERT_EQ(rules.size(), 2U);
+  EXPECT_FALSE(rules[0].std_dev.has_value());
+  EXPECT_TRUE(rules[0].equal_average);
+  EXPECT_EQ(rules[1].std_dev, std::optional<double>(2.0));
+  EXPECT_FALSE(rules[1].equal_average);
+}
+
 // A main container kept for BrtDVal records outside the model carries the container attributes, so the x14
 // container writes none, as when the model's own validations fill the main container.
 TEST(XlsbDv14, ContainerAttributesStayOnAKeptMainContainer) {

@@ -761,16 +761,17 @@ Expected<CfRuleFields, Error> encode_cf_rule_fields(const cf::CFRule& rule) {
       out.param = static_cast<std::uint32_t>(rule.rank.value_or(10));
       out.flags |= (rule.bottom ? kFlagBottom : 0U) | (rule.percent ? kFlagPercent : 0U);
     } else if (rule.type == cf::RuleType::AboveAverage) {
-      out.tmpl = rule.above_average ? (rule.equal_average ? kTmplAboveEqual : kTmplAbove)
-                                    : (rule.equal_average ? kTmplBelowEqual : kTmplBelow);
+      // As the rule is applied: a deviation of 0 is none, and a deviation rule ignores equalAverage.
+      const bool deviates = rule.std_dev.has_value() && *rule.std_dev > 0.0;
+      const bool equal = rule.equal_average && !deviates;
+      out.tmpl = rule.above_average ? (equal ? kTmplAboveEqual : kTmplAbove) : (equal ? kTmplBelowEqual : kTmplBelow);
       if (rule.above_average) {
         out.flags |= kFlagAbove;
       }
-      if (rule.std_dev.has_value()) {
+      if (deviates) {
         const double sd = *rule.std_dev;
         // The record holds a whole count of deviations, as the reader takes it.
-        if (rule.equal_average || !(sd >= 1.0 && sd <= std::numeric_limits<std::uint32_t>::max()) ||
-            sd != std::floor(sd)) {
+        if (!(sd >= 1.0 && sd <= std::numeric_limits<std::uint32_t>::max()) || sd != std::floor(sd)) {
           return refuse_write("XLSB aboveAverage standard deviation is not representable");
         }
         out.param = static_cast<std::uint32_t>(sd);
