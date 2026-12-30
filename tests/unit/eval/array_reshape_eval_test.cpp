@@ -1325,6 +1325,8 @@ TEST(LookupTableEvaluation, AFailingArgumentIsEvaluatedOnce) {
   for (const char* src : {
            "=VLOOKUP(1,IF(COUNTED(),\"a\"+1),1,FALSE)",
            "=HLOOKUP(1,IF(COUNTED(),\"a\"+1),1,FALSE)",
+           "=VLOOKUP(1,\"a\"+COUNTED(),1,FALSE)",
+           "=HLOOKUP(1,VLOOKUP(1,\"a\"+COUNTED(),1,FALSE)+0,1,FALSE)",
            "=TRIMRANGE(IF(COUNTED(),\"a\"+1))",
            "=CELL(\"address\",IF(COUNTED(),\"a\"+1))",
            "=CELL(\"address\",IF(COUNTED(),1))",
