@@ -2,6 +2,7 @@
 // Readers whose text does not name every cell they read: an edit of one of
 // those cells has to reach them through what their last run read.
 
+#include <array>
 #include <cstdint>
 #include <initializer_list>
 
@@ -93,6 +94,50 @@ TEST(RecalcComputedReads, AComputedDatabaseCriterionReadsBelowTheDatabase) {
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 4U, 1U, Value::number(10.0))));
   ASSERT_TRUE(static_cast<bool>(wb.recalc(eval::default_registry())));
   EXPECT_EQ(ReaderValue(wb), 6.0);
+}
+
+// Six formulas in H11, H21, ... H61 over a database of one record in A1:B2 with the field name k in D1.
+void ExpectDatabaseValues(bool on_own_sheet, const char* criterion, const std::array<const char*, 6>& formulas,
+                          const std::array<double, 6>& want) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.add_sheet("Sheet2"));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "k")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 1U, "v")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 1U, 0U, "a")));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 1U, 1U, Value::number(5.0))));
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 3U, "k")));
+  if (criterion != nullptr) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 1U, 3U, criterion)));
+  }
+  const std::size_t home = on_own_sheet ? 0U : 1U;
+  if (!on_own_sheet) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_value(0U, 19U, 25U, Value::number(1.0))));  // Z20
+  }
+  for (std::uint32_t i = 0; i < 6U; ++i) {
+    ASSERT_TRUE(static_cast<bool>(wb.set_cell_formula(home, 10U + 10U * i, 7U, formulas[i])));
+  }
+  ASSERT_TRUE(static_cast<bool>(wb.recalc_full(eval::default_registry())));
+  for (std::uint32_t i = 0; i < 6U; ++i) {
+    const Value v = wb.sheet(home).resolve_cell_value(10U + 10U * i, 7U);
+    ASSERT_TRUE(v.is_number()) << formulas[i] << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), want[i]) << formulas[i];
+  }
+}
+
+TEST(RecalcComputedReads, ADatabaseEndsAtTheLastUsedRowOfItsSheet) {
+  ExpectDatabaseValues(true, "<>x",
+                       {"=DGET(A1:B2,2,D1:D2)", "=DGET(A1:B5,2,D1:D2)", "=DCOUNTA(A1:B5,1,D1:D2)",
+                        "=DCOUNT(A1:B5,,D1:D2)", "=DCOUNT(A:B,,D1:D2)", "=DCOUNT(A1:B1048576,,D1:D2)"},
+                       {5.0, 5.0, 1.0, 4.0, 60.0, 60.0});
+  ExpectDatabaseValues(true, nullptr,
+                       {"=DGET(A1:B5,2,D1:D2)", "=DCOUNT(A1:B5,,D1:D2)", "=DCOUNTA(A1:B5,,D1:D2)",
+                        "=DCOUNT(A:B,,D1:D2)", "=DCOUNTA(A:B,,D1:D2)", "=DCOUNT(A1:B1048576,,D1:D2)"},
+                       {5.0, 4.0, 4.0, 60.0, 60.0, 60.0});
+  ExpectDatabaseValues(false, nullptr,
+                       {"=DGET(Sheet1!A1:B5,2,Sheet1!D1:D2)", "=DCOUNT(Sheet1!A1:B5,,Sheet1!D1:D2)",
+                        "=DCOUNTA(Sheet1!A1:B5,,Sheet1!D1:D2)", "=DCOUNT(Sheet1!A:B,,Sheet1!D1:D2)",
+                        "=DCOUNTA(Sheet1!A:B,,Sheet1!D1:D2)", "=DCOUNT(Sheet1!A1:B1048576,,Sheet1!D1:D2)"},
+                       {5.0, 4.0, 4.0, 19.0, 19.0, 19.0});
 }
 
 }  // namespace
