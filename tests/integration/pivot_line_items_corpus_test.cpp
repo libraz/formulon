@@ -329,6 +329,35 @@ std::string Pinnable(const std::set<std::string>& keys) {
   return out;
 }
 
+// Excel leaves the one body cell of a report with a page field alone blank.
+TEST(PivotLineItemsCorpus, PageFieldAloneLaysOutOneBlankBodyCell) {
+  const std::vector<std::uint8_t> bytes = ReadFileBytes(std::filesystem::path(FORMULON_FIXTURES_DIR) / "excel" /
+                                                        "pivot_line_shapes" / "M6a_page_field_only.xlsx");
+  auto read_or = io::read_ooxml(io::ByteSpan{bytes.data(), bytes.size()});
+  ASSERT_TRUE(static_cast<bool>(read_or)) << read_or.error().message;
+  Workbook& wb = read_or.value().workbook;
+  const ExcelProfile profile = FixtureProfile("");
+  wb.set_excel_profile(profile);
+  const eval::ScopedEvalProfile scope(profile);
+  const Sheet& sheet = wb.sheet(0);
+  ASSERT_EQ(sheet.pivot_tables().size(), 1U);
+  const pivot::PivotTable& table = *sheet.pivot_tables().front();
+  const pivot::PivotCache* cache = wb.find_pivot_cache(table.pivot_cache_id());
+  ASSERT_NE(cache, nullptr);
+  const pivot::PivotLayoutOptions options = pivot::pivot_layout_options_for(profile, TextIndexUnit::kCodePoints);
+  auto result_or =
+      pivot::evaluate(table, *cache, options, pivot::PivotFilterEnv{wb.pinned_now(), wb.date1904(), &wb.styles()});
+  ASSERT_TRUE(static_cast<bool>(result_or)) << result_or.error().message;
+  auto cells_or = pivot::layout(table, result_or.value(), options);
+  ASSERT_TRUE(static_cast<bool>(cells_or)) << cells_or.error().message;
+  const pivot::PivotCells& cells = cells_or.value();
+  EXPECT_EQ(cells.body_top, 2U);
+  EXPECT_EQ(cells.body_rows, 1U);
+  EXPECT_EQ(cells.body_cols, 1U);
+  EXPECT_EQ(cells.rows, 3U);
+  EXPECT_EQ(FirstDivergence(cells, sheet), "");
+}
+
 TEST(PivotLineItemsCorpus, EveryExcelPivotEncodesRefusesOrDiverges) {
   Buckets buckets;
   for (const auto& [relative, path] : CorpusFiles()) {

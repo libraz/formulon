@@ -468,6 +468,12 @@ LocationDefaults ComputeLocationDefaults(const pivot::PivotTable& table) {
   } else if (col_entries > 0) {
     d.first_data_col = 0;
   }
+  if (row_entries == 0 && col_entries == 0 && table.data_fields().empty() && !table.grid_drop_zones()) {
+    // Page fields alone: the one-cell body has no header.
+    d.first_header_row = 0;
+    d.first_data_row = 0;
+    d.first_data_col = 0;
+  }
   // Page fields fold into lines of `pageWrap` (0 is one line), down then over
   // unless `pageOverThenDown`.
   const std::size_t pages = table.page_field_order().size();

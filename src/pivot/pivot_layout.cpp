@@ -145,6 +145,12 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   if (valueless && !legacy && row_levels == 0) {
     row_entries.clear();
   }
+  // Page fields alone leave one blank body cell under the page block.
+  const bool pages_only = !legacy && !table.grid_drop_zones() && data_field_count == 0 && row_levels == 0 &&
+                          col_levels == 0 && !table.page_field_order().empty();
+  if (pages_only) {
+    row_entries.clear();
+  }
   // `gridDropZones` keeps the row-label column of a report without row fields.
   const bool grid_without_rows = !legacy && table.grid_drop_zones() && row_levels == 0 && data_field_count > 0;
 
@@ -243,6 +249,7 @@ Expected<LayoutPlan, Error> build_layout_plan(const PivotTable& table, const Piv
   plan.col_depth = col_depth;
   plan.data_field_count = data_field_count;
   plan.valueless = valueless;
+  plan.pages_only = pages_only;
   plan.tabular = tabular;
   plan.outline = outline;
   plan.multi_col_layout = multi_col_layout;

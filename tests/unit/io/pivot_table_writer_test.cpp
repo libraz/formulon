@@ -1281,6 +1281,23 @@ TEST(PivotTableWriter, ColumnFieldWithoutRowOrDataFieldsStartsDataAtTheAnchorCol
   EXPECT_NE(xml.find("firstHeaderRow=\"1\" firstDataRow=\"2\" firstDataCol=\"0\""), std::string::npos) << xml;
 }
 
+TEST(PivotTableWriter, PageFieldAloneHasNoHeaderOrDataOffset) {
+  pivot::PivotTable table;
+  table.set_name("PT");
+  table.set_anchor(2U, 0U, 1U, 1U);
+  pivot::PivotField product;
+  product.axis = pivot::PivotAxis::Page;
+  table.mutable_fields().push_back(std::move(product));
+  pivot::PivotPageField page;
+  page.field_index = 0U;
+  table.mutable_page_fields().push_back(page);
+  const std::string xml = write_pivot_table_definition(table);
+  EXPECT_NE(
+      xml.find("firstHeaderRow=\"0\" firstDataRow=\"0\" firstDataCol=\"0\" rowPageCount=\"1\" colPageCount=\"1\""),
+      std::string::npos)
+      << xml;
+}
+
 TEST(PivotTableWriter, GridDropZonesKeepTheRowLabelColumnOfAColumnFieldReport) {
   pivot::PivotTable table = TableWithoutRowFields(1U, true);
   table.set_grid_drop_zones(true);

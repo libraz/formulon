@@ -506,6 +506,8 @@ void emit_header_compact(const LayoutPlan& plan, PivotCells& cells) {
     // fields under `gridDropZones` the placeholder gives way to the corner.
     if (plan.grid_without_rows) {
       emit_corner(plan, cells);
+    } else if (plan.pages_only) {
+      append_blank(cells, top, left);
     } else if (row_header_cols > 0) {
       emit_text_or_blank(cells, top, left, field_caption(plan, options.row_labels_label), PivotCellKind::Header,
                          PivotCellRole::FieldHeader, 0);

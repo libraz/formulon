@@ -93,6 +93,8 @@ struct LayoutPlan {
   std::size_t data_field_count = 0;
   /// Column fields without a data field: items and totals lay out over empty value cells.
   bool valueless = false;
+  /// Page fields alone: the body is one blank cell.
+  bool pages_only = false;
 
   bool tabular = false;
   bool outline = false;
