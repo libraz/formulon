@@ -1,10 +1,8 @@
 #include "io/sheet_phonetic.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <utility>
 
 #include "io/phonetic_pr.h"
 #include "io/xml_utils.h"
@@ -40,13 +38,7 @@ std::string sheet_phonetic_xml(const PhoneticProperties& props) {
 }
 
 void set_sheet_phonetic_properties(Sheet& sheet, const PhoneticProperties& props) {
-  std::string xml = sheet_phonetic_xml(props);
-  WorksheetRawExtensions& children = sheet.mutable_raw_extensions();
-  const auto slot = static_cast<std::uint32_t>(worksheet_child::slot_of("phoneticPr"));
-  children.erase(std::remove_if(children.begin(), children.end(),
-                                [slot](const WorksheetRawChild& child) { return child.slot == slot; }),
-                 children.end());
-  insert_raw_child(children, WorksheetRawChild{slot, std::move(xml)});
+  replace_raw_child(sheet.mutable_raw_extensions(), "phoneticPr", sheet_phonetic_xml(props));
 }
 
 void clamp_sheet_phonetic_fonts(Workbook& wb) {

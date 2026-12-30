@@ -16,6 +16,7 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
+#include "sheet_passthrough.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
 
@@ -154,6 +155,19 @@ TEST(XlsbParitySheetRecords, OutOfRangeFontClampsAtLoad) {
   EXPECT_EQ(props->font_id, 0U);
   EXPECT_EQ(props->type, 2U);
   EXPECT_EQ(props->alignment, 3U);
+}
+
+// Setting the phonetic properties replaces only the phoneticPr child; a kept child sharing its slot stays.
+TEST(XlsbParitySheetRecords, PhoneticSetKeepsAChildSharingItsSlot) {
+  Workbook wb = Workbook::create();
+  const auto slot = static_cast<std::uint32_t>(worksheet_child::slot_of("phoneticPr"));
+  WorksheetRawExtensions& raw = wb.sheet(0).mutable_raw_extensions();
+  raw.push_back(WorksheetRawChild{slot, "<phoneticPr fontId=\"1\"/>"});
+  raw.push_back(WorksheetRawChild{slot, "<phoneticPrExt/>"});
+  set_sheet_phonetic_properties(wb.sheet(0), PhoneticProperties{0U, 2U, 1U});
+  ASSERT_EQ(raw.size(), 2U);
+  EXPECT_EQ(raw[0].xml, "<phoneticPr fontId=\"0\" type=\"Hiragana\"/>");
+  EXPECT_EQ(raw[1].xml, "<phoneticPrExt/>");
 }
 
 // A stated uid is written as stated; a sheet without one gets the uid Excel assigns from its position.
