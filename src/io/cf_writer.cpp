@@ -23,6 +23,7 @@
 #include "io/future_functions.h"
 #include "io/ooxml/external_link_writer.h"
 #include "io/ooxml_defs.h"
+#include "io/sqref_text.h"
 #include "io/styles_writer.h"
 #include "io/xlsb/ptg_writer.h"
 #include "io/xml_escape.h"
@@ -30,7 +31,6 @@
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
-#include "utils/a1_column.h"
 #include "utils/a1_ref.h"
 #include "utils/arena.h"
 #include "utils/error.h"
@@ -50,55 +50,23 @@ std::string_view IconSetNameToString(cf::IconSetName n) {
   return cf::kIconSetNames[static_cast<std::size_t>(n)];
 }
 
-/// Appends one `CFCellRange` as A1 (single cell) or A1:B5 (range). The
-/// reader accepts both `A1:A1` and `A1` for a single cell; the writer
-/// prefers the shorter `A1` form so the round-trip output matches what
-/// Excel emits. Whole-column / whole-row ranges are spelled by their corners
+/// The ranges as an sqref list (`A1` for a single cell, `A1:B5` otherwise).
+/// Whole-column / whole-row ranges are spelled by their corners
 /// (`A1:A1048576`), as Excel saves both the legacy `sqref` attribute and the
-/// x14 `xm:sqref`.
-///
-/// Returns `false` and leaves `out` untouched for an inverted range or
-/// one reaching outside the grid, which has no A1 spelling. The mutation
-/// API rejects such a rectangle at set time; this is the defensive half,
-/// so a model assembled in-process still cannot make the writer emit a
-/// reference Excel reads as a broken block.
-bool AppendA1Range(std::string& out, const cf::CFCellRange& r) {
-  if (r.first.row > r.last.row || r.first.col > r.last.col || r.last.row >= cf::kCfMaxRows ||
-      r.last.col >= cf::kCfMaxCols) {
-    return false;
-  }
-  const std::size_t mark = out.size();
-  const auto fail = [&out, mark]() {
-    out.resize(mark);
-    return false;
-  };
-  if (!a1::append_column_letters(out, r.first.col)) {
-    return fail();
-  }
-  out.append(std::to_string(r.first.row + 1U));
-  if (r.first != r.last) {
-    out.push_back(':');
-    if (!a1::append_column_letters(out, r.last.col)) {
-      return fail();
-    }
-    out.append(std::to_string(r.last.row + 1U));
-  }
-  return true;
-}
-
+/// x14 `xm:sqref`. An inverted range or one reaching outside the grid has no
+/// A1 spelling and is skipped: the mutation API rejects such a rectangle at
+/// set time, and this keeps a model assembled in-process from making the
+/// writer emit a reference Excel reads as a broken block.
 std::string EncodeSqref(const std::vector<cf::CFCellRange>& ranges) {
-  std::string out;
-  out.reserve(ranges.size() * 12);
-  for (const auto& range : ranges) {
-    const std::size_t mark = out.size();
-    if (!out.empty()) {
-      out.push_back(' ');
-    }
-    if (!AppendA1Range(out, range)) {
-      out.resize(mark);
+  std::vector<MergeRange> valid;
+  valid.reserve(ranges.size());
+  for (const cf::CFCellRange& r : ranges) {
+    if (r.first.row <= r.last.row && r.first.col <= r.last.col && r.last.row < cf::kCfMaxRows &&
+        r.last.col < cf::kCfMaxCols) {
+      valid.push_back(cf::merge_range_of(r));
     }
   }
-  return out;
+  return format_sqref_text(valid);
 }
 
 /// Emits the colour attributes: `theme` / `indexed` / `auto` as written, else
