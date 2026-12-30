@@ -25,6 +25,7 @@
 #include "sheet.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/function_ref.h"
 #include "utils/status_macros.h"
 #include "workbook.h"
 
@@ -311,11 +312,15 @@ Expected<NumericGroupEditCheck, Error> prepare_numeric_group(const Workbook& wb,
   return NumericGroupEditCheck{target, run, state};
 }
 
-Expected<ClearGroupEditCheck, Error> prepare_clear_date_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
-                                                              std::size_t field) {
+namespace {
+
+// Resolves the field to ungroup; `is_grouped(cache, base)` tells whether it carries the kind of group to clear.
+Expected<ClearGroupEditCheck, Error> prepare_clear_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
+                                                         std::size_t field,
+                                                         FunctionRef<bool(const PivotCache&, std::size_t)> is_grouped) {
   ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
   const PivotCache& cache = *wb.pivot_caches()[target.cache];
-  const bool grouped = date_group_periods(cache, target.base, wb.date1904()) != 0U;
+  const bool grouped = is_grouped(cache, target.base);
   GroupRun run;
   if (grouped) {
     ASSIGN_OR_RETURN(run, group_run(cache, target.base));
@@ -323,16 +328,22 @@ Expected<ClearGroupEditCheck, Error> prepare_clear_date_group(const Workbook& wb
   return ClearGroupEditCheck{target, run, grouped};
 }
 
+}  // namespace
+
+Expected<ClearGroupEditCheck, Error> prepare_clear_date_group(const Workbook& wb, std::size_t sheet, std::size_t pivot,
+                                                              std::size_t field) {
+  const auto is_grouped = [&wb](const PivotCache& cache, std::size_t base) {
+    return date_group_periods(cache, base, wb.date1904()) != 0U;
+  };
+  return prepare_clear_group(wb, sheet, pivot, field, is_grouped);
+}
+
 Expected<ClearGroupEditCheck, Error> prepare_clear_numeric_group(const Workbook& wb, std::size_t sheet,
                                                                  std::size_t pivot, std::size_t field) {
-  ASSIGN_OR_RETURN(GroupTarget target, resolve_group_target(wb, sheet, pivot, field));
-  const PivotCache& cache = *wb.pivot_caches()[target.cache];
-  const bool grouped = numeric_group_state(cache, target.base).has_value();
-  GroupRun run;
-  if (grouped) {
-    ASSIGN_OR_RETURN(run, group_run(cache, target.base));
-  }
-  return ClearGroupEditCheck{target, run, grouped};
+  const auto is_grouped = [](const PivotCache& cache, std::size_t base) {
+    return numeric_group_state(cache, base).has_value();
+  };
+  return prepare_clear_group(wb, sheet, pivot, field, is_grouped);
 }
 
 // A data field shown against an item of `base` or of a group field from `first` on goes back to Normal, as
