@@ -231,6 +231,17 @@ std::optional<Sheet::PopulatedExtent> Sheet::populated_extent(std::uint32_t firs
   return extent;
 }
 
+std::optional<std::uint32_t> Sheet::last_blank_styled_row() const noexcept {
+  const ReadLock guard(*this);
+  std::optional<std::uint32_t> last;
+  for (const auto& [row, cells] : rows_) {
+    if (!cells.runs().empty() && (!last || row > *last)) {
+      last = row;
+    }
+  }
+  return last;
+}
+
 std::uint64_t Sheet::cells_in_range(std::uint32_t first_row, std::uint32_t first_col, std::uint32_t last_row,
                                     std::uint32_t last_col, std::uint64_t cursor, std::uint32_t limit,
                                     void (*visit)(const RangeCell& cell, void* ctx), void* ctx) const {

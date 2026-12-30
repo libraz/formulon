@@ -1148,6 +1148,49 @@ TEST(BuiltinsDatabase, AnOmittedFieldCountsRecordsToTheLastUsedRow) {
   }
 }
 
+TEST(BuiltinsDatabase, ABlankFormattedCellIsUsedByAnOmittedField) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  for (std::uint32_t r = 0; r < 3U; ++r) {
+    sheet.set_cell_value(r, 0, r == 0U ? Value::text("n") : Value::number(r));
+    sheet.set_cell_value(r, 1, r == 0U ? Value::text("v") : Value::number(r * 10.0));
+  }
+  sheet.set_cell_value(0, 3, Value::text("n"));
+  const auto expect_count = [&](const char* src, double want) {
+    const Value v = EvalIn(src, wb, sheet);
+    ASSERT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), want) << src;
+  };
+  expect_count("=DCOUNT(A:B,,D1:D2)", 2.0);
+  sheet.set_cell_xf_index(39, 0, 1U);
+  expect_count("=DCOUNT(A:B,,D1:D2)", 39.0);
+  expect_count("=DCOUNTA(A:B,,D1:D2)", 39.0);
+}
+
+TEST(BuiltinsDatabase, ADatabaseWithNoRecordCountsNothing) {
+  Workbook wb = Workbook::create();
+  ASSERT_TRUE(wb.add_sheet("Head"));
+  ASSERT_TRUE(wb.add_sheet("Empty"));
+  Sheet& crit = wb.sheet(0);
+  crit.set_cell_value(0, 0, Value::text("n"));
+  crit.set_cell_value(0, 1, Value::text("n"));
+  crit.set_cell_value(1, 1, Value::text(">0"));
+  wb.sheet(1).set_cell_value(0, 0, Value::text("n"));
+  wb.sheet(1).set_cell_value(0, 1, Value::text("v"));
+  for (const char* src : {"=DSUM(Empty!A:B,1,A1:A2)", "=DCOUNT(Empty!A:B,,A1:A2)", "=DCOUNTA(Empty!A:B,1,A1:A2)",
+                          "=DSUM(Head!A:B,2,A1:A2)", "=DCOUNT(Head!A:B,,A1:A2)", "=DCOUNTA(Head!A:B,,A1:A2)",
+                          "=DCOUNT(Head!A:B,,B1:B2)"}) {
+    const Value v = EvalIn(src, wb, crit);
+    ASSERT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_number(), 0.0) << src;
+  }
+  for (const char* src : {"=DGET(Empty!A:B,1,A1:A2)", "=DGET(Head!A:B,2,A1:A2)"}) {
+    const Value v = EvalIn(src, wb, crit);
+    ASSERT_TRUE(v.is_error()) << src << " " << v.debug_to_string();
+    EXPECT_EQ(v.as_error(), ErrorCode::Value) << src;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Computed criteria: a formula under a header naming no database column
 // ---------------------------------------------------------------------------
