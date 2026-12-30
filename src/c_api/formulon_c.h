@@ -9515,8 +9515,10 @@ typedef struct {
   uint32_t struct_size;
   /** The display name of the data field, the key GETPIVOTDATA looks it up by. An empty string is an empty caption, as
    *  Excel stores it. A given name that is another data field's, an empty or blank one
-   *  included, or a field's name fails with `FM_STATUS_ALREADY_EXISTS`; a data field may keep its own caption. When
-   *  `NULL` the engine names it from the workbook profile's pivot wording, such as `Sum of Sales` (en-US) or
+   *  included, or a field's name fails with `FM_STATUS_ALREADY_EXISTS`; a data field may keep its own caption. A
+   *  given name longer than 255 UTF-16 code units fails with `FM_STATUS_INVALID_ARGUMENT` unless the data field
+   *  already holds it. When `NULL` the engine names it from the workbook profile's pivot wording, such as
+   *  `Sum of Sales` (en-US) or
    *  `合計 / Sales` (ja-JP), numbered 2, 3, ... while the name repeats another data field's or a field's display name;
    *  that needs `field_index` to be in range. */
   const char* name;
@@ -11425,7 +11427,9 @@ FM_API fm_status_t fm_sheet_get_pivot_data_field_count(const fm_workbook_t* wb, 
  *           `spec->show_as_base_field` is not an index into the pivot's fields
  *           (the pivot is left unchanged);
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `spec->aggregation` / `spec->show_as`
- *           names no declared enumerator, or `spec->number_format` is a new code Excel refuses
+ *           names no declared enumerator, a non-NULL `spec->name` is longer than 255
+ *           UTF-16 code units and not the name the replaced entry holds, or
+ *           `spec->number_format` is a new code Excel refuses
  *           (`fm_workbook_add_number_format` step 3);
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when the cache has calculated items and
  *           `spec->aggregation` is Average, StdDev, StdDevP, Var or VarP, or when
@@ -11466,7 +11470,8 @@ FM_API fm_status_t fm_sheet_set_pivot_data_field(fm_workbook_t* wb, size_t sheet
  *        `spec->name`, without changing anything. `exclude_data_field` is the
  *        entry `fm_sheet_set_pivot_data_field` would replace, whose name is
  *        not counted as taken; `FM_PIVOT_DATA_FIELD_NONE` for none (the add case). The string
- *        is a read-scratch-backed view.
+ *        is a read-scratch-backed view. A default name can pass 255 UTF-16
+ *        code units, which a given `spec->name` may not.
  *
  * Lifetime: transient.
  *

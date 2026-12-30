@@ -466,7 +466,8 @@ export interface Pivot {
   getDataField(dataFieldIndex: number): PivotDataField;
   /** Appends a new data-field entry. An omitted or `null` `spec.name` is derived from the Excel profile, `""` is an
    *  empty caption; see {@link PivotDataFieldInput}. A given name that another data field or a field already holds
-   *  fails with `StatusCode.AlreadyExists` and changes nothing. A `spec.numberFormat` `Workbook.ooxml.addNumberFormat`
+   *  fails with `StatusCode.AlreadyExists` and changes nothing, and one longer than 255 UTF-16 code units with
+   *  `StatusCode.InvalidArgument`. A `spec.numberFormat` `Workbook.ooxml.addNumberFormat`
    *  refuses fails as it does there: `StatusCode.InvalidArgument` for a new code Excel does not accept,
    *  `StatusCode.PreconditionFailed` at a full table.
    *
@@ -475,7 +476,7 @@ export interface Pivot {
    *  (`StatusCode.GraphRecalcReentrant`). */
   addDataField(spec: PivotDataFieldInput): number;
   /** Replaces the data-field entry at `dataFieldIndex` in place. An omitted or `null` `spec.name` is derived as in
-   *  `addDataField`, and a given one is checked as there; the entry may keep the caption it already shows. A
+   *  `addDataField`, and a given one is checked as there; the entry may keep the name it already holds. A
    *  `spec.numberFormat` `Workbook.ooxml.addNumberFormat` refuses fails as it does there:
    *  `StatusCode.InvalidArgument` for a new code Excel does not accept, `StatusCode.PreconditionFailed` at a full
    *  table.
@@ -486,7 +487,7 @@ export interface Pivot {
   setDataField(dataFieldIndex: number, spec: PivotDataFieldInput): void;
   /** Reads the name a new data field would get for `fieldIndex` and `aggregation`, without adding one.
    *  `excludeDataField` leaves that data field out of the numbering (as `setDataField` does); omit it
-   *  for a new data field. */
+   *  for a new data field. A default name can pass 255 UTF-16 code units, which a given `spec.name` may not. */
   getDataFieldDefaultName(fieldIndex: PivotFieldRef, aggregation: PivotAggregation, excludeDataField?: number): string;
   /** Drops every data-field entry from the pivot.
    *

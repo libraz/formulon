@@ -139,6 +139,27 @@ class DataFieldTests(unittest.TestCase):
 
                 _reloaded(wb, fmt, check)
 
+    def test_a_given_name_holds_255_units_and_a_longer_default_goes_back_to_its_own_entry(self) -> None:
+        with Workbook.create_default() as wb:
+            pivot, _ = _build(wb)
+            over = PivotDataFieldInput(name="n" * 256, field_index="Amount")
+            with self.assertRaises(InvalidArgumentError):
+                pivot.add_data_field(over)
+            with self.assertRaises(InvalidArgumentError):
+                pivot.set_data_field(0, over)
+            self.assertEqual(pivot.get_data_field(0).name, "Total")
+            pivot.set_data_field(0, PivotDataFieldInput(name="n" * 255, field_index="Amount"))
+            self.assertEqual(pivot.get_data_field(0).name, "n" * 255)
+
+            pivot.update_field("Amount", custom_name="a" * 255)
+            added = pivot.add_data_field(PivotDataFieldInput(field_index=1))
+            name = pivot.get_data_field(added).name
+            self.assertGreater(len(name), 255)
+            pivot.set_data_field(added, PivotDataFieldInput(name=name, field_index=1, aggregation=PivotAggregation.MAX))
+            self.assertEqual(pivot.get_data_field(added).name, name)
+            with self.assertRaises(InvalidArgumentError):
+                pivot.add_data_field(PivotDataFieldInput(name=name, field_index=1))
+
     def test_number_format_empty_and_none_mean_none(self) -> None:
         for none in ("", None):
             with self.subTest(none=none), Workbook.create_default() as wb:

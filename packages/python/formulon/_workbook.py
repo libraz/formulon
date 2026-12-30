@@ -1501,9 +1501,10 @@ class PivotDataFieldInput:
     #: The index of the source pivot field the data field aggregates; it must be in range.
     field_index: PivotFieldRef
     #: The display name of the data field, the key GETPIVOTDATA looks it up by. ``""`` is an empty caption, as Excel
-    #: stores it. When ``None`` the engine names it from the workbook profile's pivot
-    #: wording, such as ``Sum of Sales`` (en-US) or ``合計 / Sales`` (ja-JP), numbered 2, 3, ... while the name repeats
-    #: another data field's or a field's display name; that needs ``field_index`` to be in range.
+    #: stores it. A given name is at most 255 UTF-16 code units, unless the data field already holds it. When ``None``
+    #: the engine names it from the workbook profile's pivot wording, such as ``Sum of Sales`` (en-US) or ``合計 / Sales``
+    #: (ja-JP), numbered 2, 3, ... while the name repeats another data field's or a field's display name; that needs
+    #: ``field_index`` to be in range.
     name: Optional[str] = None
     #: The aggregation function applied to the source field; ``PivotAggregation.SUM`` by default.
     aggregation: PivotAggregation = PivotAggregation.SUM

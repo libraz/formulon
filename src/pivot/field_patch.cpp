@@ -111,6 +111,10 @@ Expected<void, Error> check_field_patch(const Workbook& wb, const PivotTable& ta
 
 Expected<void, Error> check_data_field_name(const Workbook& wb, const PivotTable& table, std::string_view name,
                                             std::size_t self) {
+  const bool kept = self < table.data_fields().size() && name == table.data_fields()[self].name;
+  if (!kept && utf16_units_in(name) > kMaxPivotNameUnits) {
+    return invalid("spec.name is longer than 255 UTF-16 code units");
+  }
   for (std::size_t i = 0; i < table.data_fields().size(); ++i) {
     if (i != self && same_label(wb, name, table.data_fields()[i].name)) {
       return name_taken("data field name matches another data field", "data_field_index=" + std::to_string(i));

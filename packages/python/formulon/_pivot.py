@@ -1555,8 +1555,9 @@ class Pivot(_NoCopy):
           TypeError: when ``spec`` is not a :class:`PivotDataFieldInput`.
           AlreadyExistsError: when a given ``spec.name`` is another data field's
             name, an empty or blank one included, or a field's name; nothing changes.
-            ``set_data_field`` lets an entry keep the caption it already shows.
-          InvalidArgumentError: for a new ``spec.number_format`` Excel does not accept
+            ``set_data_field`` lets an entry keep the name it already holds.
+          InvalidArgumentError: when a given ``spec.name`` is longer than 255 UTF-16 code units, unless the entry
+            :meth:`set_data_field` replaces holds it, or for a new ``spec.number_format`` Excel does not accept
             (see :meth:`WorkbookOoxml.add_number_format`).
           FormulonError: if calculation fails, with ``StatusCode.PRECONDITION_FAILED`` for a
             ``spec.number_format`` :meth:`WorkbookOoxml.add_number_format` refuses at a full table, or with
@@ -1589,6 +1590,7 @@ class Pivot(_NoCopy):
         Raises:
           TypeError: as in :meth:`add_data_field`.
           AlreadyExistsError: as in :meth:`add_data_field`.
+          InvalidArgumentError: as in :meth:`add_data_field`.
           FormulonError: as in :meth:`add_data_field`.
         """
         _require_record(spec, (PivotDataFieldInput, PivotDataField), "spec", "PivotDataFieldInput")
@@ -1616,7 +1618,8 @@ class Pivot(_NoCopy):
 
         ``exclude_data_field`` is the entry :meth:`set_data_field` would
         replace, whose name is not counted as taken; ``None`` for a new data
-        field.
+        field. A default name can pass 255 UTF-16 code units, which a given
+        ``spec.name`` may not.
         """
         field_index = self._field_index(field_index)
         h, sheet, pivot_index = self._locate()

@@ -27,7 +27,7 @@ class Workbook;
 
 namespace formulon::pivot {
 
-/// Longest field custom name or item caption Excel accepts, in UTF-16 code units.
+/// Longest field custom name, item caption or data field name Excel accepts, in UTF-16 code units.
 // @limit: excel
 inline constexpr std::uint32_t kMaxPivotNameUnits = 255U;
 
@@ -69,6 +69,8 @@ Expected<void, Error> check_field_patch(const Workbook& wb, const PivotTable& ta
 
 /// Whether `name` may caption data field `self` of `table` (`data_fields().size()` for a new one): no other data
 /// field may show it, an empty or blank caption included, and no field may hold it as its source or custom name.
+/// `kInvalidArgument` for a name too long, unless it is the one data field `self` holds; `kAlreadyExists` for a name
+/// taken.
 Expected<void, Error> check_data_field_name(const Workbook& wb, const PivotTable& table, std::string_view name,
                                             std::size_t self);
 

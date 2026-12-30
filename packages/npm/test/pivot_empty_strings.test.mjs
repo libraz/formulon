@@ -165,6 +165,25 @@ describe('data field name: "" is an empty caption, null derives', () => {
     });
   }
 
+  it('a given name holds 255 units, and a longer default name goes back to its own entry only', () => {
+    withPivot((_wb, pivot) => {
+      const over = { name: 'n'.repeat(256), fieldIndex: 'Amount' };
+      expectCode(() => pivot.addDataField(over), StatusCode.InvalidArgument);
+      expectCode(() => pivot.setDataField(0, over), StatusCode.InvalidArgument);
+      assert.equal(pivot.getDataField(0).name, 'Total');
+      pivot.setDataField(0, { name: 'n'.repeat(255), fieldIndex: 'Amount' });
+      assert.equal(pivot.getDataField(0).name.length, 255);
+
+      pivot.updateField('Amount', { customName: 'a'.repeat(255) });
+      const added = pivot.addDataField({ fieldIndex: 1 });
+      const { name } = pivot.getDataField(added);
+      assert.ok(name.length > 255);
+      pivot.setDataField(added, { name, fieldIndex: 1, aggregation: PivotAggregation.Max });
+      assert.equal(pivot.getDataField(added).name, name);
+      expectCode(() => pivot.addDataField({ name, fieldIndex: 1 }), StatusCode.InvalidArgument);
+    });
+  });
+
   it('numberFormat "" and null both mean none', () => {
     withPivot((_wb, pivot) => {
       for (const none of ['', null]) {

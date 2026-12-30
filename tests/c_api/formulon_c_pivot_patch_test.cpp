@@ -348,6 +348,81 @@ TEST(FormulonCApiPivotPatch, FieldPatchSortAndShowDetailRoundTrip) {
   EXPECT_EQ(Item(wb.handle, 1).show_detail, 1);
 }
 
+std::string DataFieldName(const fm_workbook_t* wb, std::size_t index) {
+  fm_pivot_data_field_t data = FM_STRUCT_INIT(fm_pivot_data_field_t);
+  EXPECT_EQ(fm_sheet_get_pivot_data_field_at(wb, 0, kPivot, index, &data), FM_STATUS_OK);
+  return data.name != nullptr ? data.name : "";
+}
+
+fm_pivot_data_field_t SumOfAmount(const char* name) {
+  fm_pivot_data_field_t spec = FM_STRUCT_INIT(fm_pivot_data_field_t);
+  spec.name = name;
+  spec.field_index = static_cast<std::uint32_t>(kAmountField);
+  spec.aggregation = FM_PIVOT_AGGREGATION_SUM;
+  return spec;
+}
+
+TEST(FormulonCApiPivotPatch, ADataFieldNameHolds255UnitsAndNoMore) {
+  WorkbookGuard wb;
+  LoadScratchPivot(wb);
+  const std::string longest(255U, 'n');
+  const std::string over(256U, 'n');
+  // Each character is a surrogate pair, two of the units the engine counts.
+  std::string pairs;
+  for (int i = 0; i < 128; ++i) {
+    pairs += "\xF0\x9F\x98\x80";
+  }
+  const std::string before = DataFieldName(wb.handle, 0);
+  for (const std::string& name : {over, pairs}) {
+    const fm_pivot_data_field_t spec = SumOfAmount(name.c_str());
+    EXPECT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, kPivot, &spec, ignored_index()), FM_STATUS_INVALID_ARGUMENT);
+    EXPECT_STREQ(fm_get_last_error_message(), "spec.name is longer than 255 UTF-16 code units");
+    EXPECT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, 0, &spec), FM_STATUS_INVALID_ARGUMENT);
+  }
+  std::size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_pivot_data_field_count(wb.handle, 0, kPivot, &count), FM_STATUS_OK);
+  EXPECT_EQ(count, 1U);
+  EXPECT_EQ(DataFieldName(wb.handle, 0), before);
+
+  fm_pivot_data_field_t spec = SumOfAmount(longest.c_str());
+  ASSERT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, 0, &spec), FM_STATUS_OK) << fm_get_last_error_message();
+  EXPECT_EQ(DataFieldName(wb.handle, 0), longest);
+  const std::string other(255U, 'm');
+  spec = SumOfAmount(other.c_str());
+  std::size_t added = 0;
+  ASSERT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, kPivot, &spec, &added), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(DataFieldName(wb.handle, added), other);
+}
+
+// A default name is not cut, so an entry can hold one no caller may enter; it still takes its own name back.
+TEST(FormulonCApiPivotPatch, ADataFieldKeepsALongerNameItAlreadyHolds) {
+  WorkbookGuard wb;
+  LoadScratchPivot(wb);
+  ASSERT_EQ(SetPivotFieldCustomName(wb.handle, 0, kPivot, kAmountField, std::string(255U, 'a').c_str()), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  fm_pivot_data_field_t spec = SumOfAmount(nullptr);
+  std::size_t added = 0;
+  ASSERT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, kPivot, &spec, &added), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  const std::string held = DataFieldName(wb.handle, added);
+  ASSERT_GT(held.size(), 255U);
+
+  spec = SumOfAmount(held.c_str());
+  spec.aggregation = FM_PIVOT_AGGREGATION_MAX;
+  EXPECT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, added, &spec), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(DataFieldName(wb.handle, added), held);
+  // Another entry, a new one, and a change of case are names given anew.
+  EXPECT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, 0, &spec), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, kPivot, &spec, ignored_index()), FM_STATUS_INVALID_ARGUMENT);
+  std::string recased = held;
+  recased.back() = 'A';
+  spec.name = recased.c_str();
+  EXPECT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, added, &spec), FM_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(DataFieldName(wb.handle, added), held);
+}
+
 TEST(FormulonCApiPivotPatch, AllKeepFieldPatchChangesNothingAndNullIsRefused) {
   WorkbookGuard wb;
   LoadScratchPivot(wb);

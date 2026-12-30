@@ -328,10 +328,11 @@ export interface PivotWorksheetSource {
 export interface PivotDataFieldInput {
   /** The display name of the data field, the key GETPIVOTDATA looks it up by. `""` is an empty caption, as Excel stores
    *  it. A given name that is another data field's, an empty or blank one included, or a
-   *  field's name fails with `StatusCode.AlreadyExists`; a data field may keep its own caption. When omitted the engine
-   *  names it from the workbook profile's pivot wording, such as `Sum of Sales` (en-US) or `合計 / Sales` (ja-JP),
-   *  numbered 2, 3, ... while the name repeats another data field's or a field's display name; that needs `fieldIndex`
-   *  to be in range. */
+   *  field's name fails with `StatusCode.AlreadyExists`; a data field may keep its own caption. A given name longer
+   *  than 255 UTF-16 code units fails with `StatusCode.InvalidArgument` unless the data field already holds it. When
+   *  omitted the engine names it from the workbook profile's pivot wording, such as `Sum of Sales` (en-US) or
+   *  `合計 / Sales` (ja-JP), numbered 2, 3, ... while the name repeats another data field's or a field's display name;
+   *  that needs `fieldIndex` to be in range. */
   name?: string;
   /** The index of the source pivot field the data field aggregates; it must be in range. */
   fieldIndex: PivotFieldRef;
