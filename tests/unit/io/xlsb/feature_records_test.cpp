@@ -1995,14 +1995,14 @@ DataValidation WholeValidation(std::uint32_t col, const char* low, const char* h
   return dv;
 }
 
-/// A saved book whose sheet S1 holds three BrtDVal, the middle one with type 15 (outside the model), and the
-/// three payloads in stream order.
+/// A saved book whose sheet S1 holds three BrtDVal, `mask` ORed into the middle one's flag word, and the three
+/// payloads in stream order.
 struct UnreadValidationBook {
   std::vector<std::uint8_t> bytes;
   std::vector<std::string> payloads;
 };
 
-UnreadValidationBook BookWithAnUnreadValidation() {
+UnreadValidationBook BookWithMiddleValidationFlags(std::uint32_t mask) {
   Workbook wb = Workbook::create_empty();
   Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
   sheet.mutable_validations().push_back(WholeValidation(2, "1", "10"));
@@ -2033,7 +2033,7 @@ UnreadValidationBook BookWithAnUnreadValidation() {
     }
     std::vector<std::uint8_t> payload(r.payload.data, r.payload.data + r.payload.size);
     if (out.payloads.size() == 1U) {
-      payload[0] |= 0x0FU;
+      io::xlsb::store_u32(payload.data(), io::xlsb::load_u32(payload.data()) | mask);
     }
     out.payloads.push_back(Hex(SpanOf(payload)));
     io::xlsb::emit_record(patched, kDVal, payload);
@@ -2041,6 +2041,11 @@ UnreadValidationBook BookWithAnUnreadValidation() {
   EXPECT_EQ(out.payloads.size(), 3U);
   out.bytes = io::xlsb::RepackWithEntries(written.value(), {{part, patched}});
   return out;
+}
+
+/// The book above with the middle record's type set to 15, outside the model.
+UnreadValidationBook BookWithAnUnreadValidation() {
+  return BookWithMiddleValidationFlags(0x0FU);
 }
 
 /// The record count of the single BrtBeginDVals header of S1.
@@ -2108,6 +2113,30 @@ TEST(XlsbFeatureRecords, DeletedValidationBesideAnUnreadOneDropsItsSlot) {
   EXPECT_EQ(RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal),
             (std::vector<std::string>{book.payloads[2], book.payloads[1]}));
   EXPECT_EQ(ListedValidationCount(written.value()), 2U);
+}
+
+// Bit 31, and the string-lookup bit on a rule that is not a list, are read as clear and saved clear, as Mac Excel
+// 365 reads and saves them.
+TEST(XlsbFeatureRecords, ValidationFlagBitsExcelIgnoresLoadAndSaveClear) {
+  for (const std::uint32_t mask : {0x80000000U, 0x80U}) {
+    SCOPED_TRACE(mask);
+    const UnreadValidationBook book = BookWithMiddleValidationFlags(mask);
+    auto result = io::xlsb::read_xlsb(SpanOf(book.bytes));
+    ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+    const std::vector<DataValidation>& dvs = result.value().workbook.sheet(0).validations();
+    ASSERT_EQ(dvs.size(), 3U);
+    EXPECT_EQ(dvs[1].type, 1U);
+    EXPECT_EQ(dvs[1].ranges.at(0).first_col, 3U);
+    EXPECT_EQ(dvs[1].formula1, "2");
+    EXPECT_EQ(dvs[1].formula2, "20");
+    EXPECT_EQ(result.value().skipped_feature_count, 0U);
+    auto written = io::xlsb::write_xlsb(result.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    const std::vector<std::string> payloads = RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal);
+    ASSERT_EQ(payloads.size(), 3U);
+    EXPECT_EQ(LoadU32(payloads[1], 0U), LoadU32(payloads[0], 0U));
+    EXPECT_EQ(LoadU32(payloads[1], 0U) & mask, 0U);
+  }
 }
 
 // An empty formula is written with no formula bytes (cb 0), which reads back as an absent formula. The rules differ

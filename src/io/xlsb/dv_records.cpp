@@ -94,6 +94,8 @@ constexpr std::uint32_t kImeModeMask = 0xFFU;
 constexpr std::uint32_t kShowInput = 1U << 18U;
 constexpr std::uint32_t kShowError = 1U << 19U;
 constexpr std::uint32_t kHighBits = 0xFFU << 24U;
+// BrtDVal bit Mac Excel 365 reads as clear and saves clear.
+constexpr std::uint32_t kDValIgnoredBit = 1U << 31U;
 // BrtDVal14 flag bits naming the FRTFormulas present.
 constexpr std::uint32_t kFormula1Present = 1U << 24U;
 constexpr std::uint32_t kFormula2Present = 1U << 25U;
@@ -223,7 +225,8 @@ Expected<void, Error> CheckWritable(const DataValidation& dv) {
 std::optional<DataValidation> DecodeDVal(ByteSpan p, const FeatureFormulaReadContext& ctx) {
   auto flags = read_u32(p);
   DataValidation dv;
-  if (!flags || !DecodeFlags(flags.value(), dv) || !read_sqref(p, dv.ranges) || !ReadStrings(p, dv)) {
+  if (!flags || !DecodeFlags(flags.value() & ~kDValIgnoredBit, dv) || !read_sqref(p, dv.ranges) ||
+      !ReadStrings(p, dv)) {
     return std::nullopt;
   }
   const MergeRange base = sqref_base(dv.ranges);
@@ -240,7 +243,8 @@ std::optional<DataValidation> DecodeDVal(ByteSpan p, const FeatureFormulaReadCon
       AppendClasses(classes, at.data + 4, load_u32(at.data));
     }
   }
-  if (p.size != 0U || ((flags.value() & kStrLookup) != 0U) != IsInlineList(dv)) {
+  // Outside a list the string-lookup bit is read as clear, as Mac Excel 365 reads it.
+  if (p.size != 0U || (dv.type == kTypeList && ((flags.value() & kStrLookup) != 0U) != IsInlineList(dv))) {
     return std::nullopt;
   }
   dv.loaded = true;
