@@ -74,8 +74,8 @@ inline bool is_value_filter_type(FilterType type) {
 /// field is removed whole.
 void drop_field_aggregates(PivotTable& table, std::size_t field_index);
 
-/// Empties the values area of `table`, removing every format and chart format
-/// whose area names a data field.
+/// Empties the values area of `table`, removing the value filters scoring a
+/// data field and every format and chart format whose area names one.
 void clear_data_fields(PivotTable& table);
 
 /// True for the caption types, matched against an item's label.

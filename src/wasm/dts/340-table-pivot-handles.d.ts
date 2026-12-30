@@ -490,6 +490,8 @@ export interface Pivot {
   getDataFieldDefaultName(fieldIndex: PivotFieldRef, aggregation: PivotAggregation, excludeDataField?: number): string;
   /** Drops every data-field entry from the pivot.
    *
+   *  The value filters scoring a removed data field are removed too.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */

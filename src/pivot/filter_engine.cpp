@@ -202,11 +202,25 @@ void remap_data_field_formats(PivotTable& table, const std::vector<std::size_t>&
   remap_data_field_areas(table.mutable_chart_formats(), new_index, gone);
 }
 
+// Moves a value filter to `new_index` of the data field it scores by; true when that data field is mapped to `gone`.
+// A filter scoring no old data field is left as it is.
+bool remap_value_filter(PivotFilter& filter, const std::vector<std::size_t>& new_index, std::size_t gone) {
+  if (!is_value_filter_type(filter.type) || filter.data_field_index >= new_index.size()) {
+    return false;
+  }
+  const std::size_t moved = new_index[filter.data_field_index];
+  filter.data_field_index = static_cast<decltype(filter.data_field_index)>(moved);
+  return moved == gone;
+}
+
 }  // namespace
 
 void clear_data_fields(PivotTable& table) {
   const std::size_t count = table.data_fields().size();
-  remap_data_field_formats(table, std::vector<std::size_t>(count, count), count);
+  const std::vector<std::size_t> new_index(count, count);
+  remap_data_field_formats(table, new_index, count);
+  auto drop = [&](PivotFilter& filter) { return remap_value_filter(filter, new_index, count); };
+  table.erase_active_filters_if(&call_filter_removal<decltype(drop)>, &drop);
   table.mutable_data_fields().clear();
 }
 
@@ -220,15 +234,7 @@ void drop_field_aggregates(PivotTable& table, std::size_t field_index) {
   remap_data_field_formats(table, new_index, data_fields.size());
   const PivotField& field = table.fields()[field_index];
   auto drop = [&](PivotFilter& filter) {
-    if (pivot_field_has_name(field, filter.field_name)) {
-      return true;
-    }
-    if (!is_value_filter_type(filter.type) || filter.data_field_index >= new_index.size()) {
-      return false;
-    }
-    const std::size_t moved = new_index[filter.data_field_index];
-    filter.data_field_index = static_cast<decltype(filter.data_field_index)>(moved);
-    return moved == data_fields.size();
+    return pivot_field_has_name(field, filter.field_name) || remap_value_filter(filter, new_index, data_fields.size());
   };
   table.erase_active_filters_if(&call_filter_removal<decltype(drop)>, &drop);
   data_fields.erase(std::remove_if(data_fields.begin(), data_fields.end(),

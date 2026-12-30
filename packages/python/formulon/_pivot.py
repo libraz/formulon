@@ -1636,6 +1636,8 @@ class Pivot(_NoCopy):
     def clear_data_fields(self) -> None:
         """Drop every data-field entry from the pivot.
 
+        The value filters scoring a removed data field are removed too.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:

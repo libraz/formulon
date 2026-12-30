@@ -11440,6 +11440,8 @@ FM_API fm_status_t fm_sheet_add_pivot_data_field(fm_workbook_t* wb, size_t sheet
 /**
  * @brief Drops every data-field entry from the pivot.
  *
+ * The value filters scoring a removed data field are removed too.
+ *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.

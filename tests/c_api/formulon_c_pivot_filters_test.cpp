@@ -753,6 +753,38 @@ TEST(FormulonCApiPivot, RemovingADataFieldRepointsOrDropsEveryValueFilterType) {
   EXPECT_EQ(kept.data_field_index, 0U);
 }
 
+TEST(FormulonCApiPivot, ClearingTheDataFieldsDropsEveryValueFilter) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot), 0) << fm_get_last_error_message();
+  fm_pivot_data_field_t max = FM_STRUCT_INIT(fm_pivot_data_field_t);
+  max.field_index = 1;
+  max.aggregation = FM_PIVOT_AGGREGATION_MAX;
+  ASSERT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, pivot, &max, ignored_index()), 0)
+      << fm_get_last_error_message();
+  // One value filter per data field, and a label filter, which scores none.
+  for (const std::uint32_t data_field : {0U, 1U}) {
+    fm_pivot_filter_t top = FilterSpecFor(FM_PIVOT_FILTER_KIND_VALUE_TOP_COUNT);
+    top.data_field_index = data_field;
+    ASSERT_EQ(fm_sheet_add_pivot_filter(wb.handle, 0, pivot, &top, ignored_index()), 0) << fm_get_last_error_message();
+  }
+  const fm_pivot_filter_t label = FilterSpecFor(FM_PIVOT_FILTER_KIND_LABEL_CONTAINS);
+  ASSERT_EQ(fm_sheet_add_pivot_filter(wb.handle, 0, pivot, &label, ignored_index()), 0) << fm_get_last_error_message();
+
+  ASSERT_EQ(fm_sheet_clear_pivot_data_fields(wb.handle, 0, pivot), 0) << fm_get_last_error_message();
+  // A data field added afterwards brings none of them back.
+  ASSERT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, pivot, &max, ignored_index()), 0)
+      << fm_get_last_error_message();
+  std::size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_pivot_filter_count(wb.handle, 0, pivot, &count), 0);
+  ASSERT_EQ(count, 1U);
+  fm_pivot_filter_t kept = FM_STRUCT_INIT(fm_pivot_filter_t);
+  ASSERT_EQ(fm_sheet_get_pivot_filter_at(wb.handle, 0, pivot, 0, &kept), 0);
+  EXPECT_EQ(kept.kind, FM_PIVOT_FILTER_KIND_LABEL_CONTAINS);
+}
+
 TEST(FormulonCApiPivot, MutateShowValuesAs) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
