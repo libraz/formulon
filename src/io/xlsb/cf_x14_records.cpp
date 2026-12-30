@@ -480,7 +480,7 @@ Expected<void, Error> add_x14_data_bars(std::vector<std::uint8_t>& records,
     if (pending.empty()) {
       continue;
     }
-    EmitBlockHead(groups, ranges, static_cast<std::uint32_t>(pending.size()), /*pivot=*/false);
+    EmitBlockHead(groups, ranges, static_cast<std::uint32_t>(pending.size()), format.pivot_scope);
     for (const cf::CFRule* rule : pending) {
       std::array<std::uint8_t, kGuidBytes> guid{};
       if (!ParseGuid(rule->id, guid)) {

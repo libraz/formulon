@@ -1768,6 +1768,25 @@ std::vector<std::string> RecordPayloads(const std::vector<std::uint8_t>& xlsb, c
   return out;
 }
 
+// Measured: Excel marks both halves of a pivot table's data bar as pivot-scoped.
+TEST(XlsbFeatureRecords, TheX14HalfOfAPivotDataBarIsPivotScoped) {
+  for (const bool pivot : {false, true}) {
+    SCOPED_TRACE(pivot);
+    Workbook wb = ReadXlsx("x14bars");
+    for (cf::ConditionalFormat& format : wb.sheet(0).mutable_conditional_formats()) {
+      format.pivot_scope = pivot;
+    }
+    auto written = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    const std::vector<std::string> heads = RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", 1046);
+    ASSERT_FALSE(heads.empty());
+    for (const std::string& head : heads) {
+      ASSERT_GE(head.size(), 12U);
+      EXPECT_EQ(head.substr(head.size() - 12U), pivot ? "01 00 00 00 " : "00 00 00 00 ");
+    }
+  }
+}
+
 // The x14 halves of the data bars of one block stay in one block when the block moves.
 TEST(XlsbFeatureRecords, MovedDataBarsOfOneBlockShareAnX14Block) {
   constexpr const char* kPart = "xl/worksheets/sheet1.bin";
