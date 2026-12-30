@@ -1,0 +1,19 @@
+suite: database_blank_records
+description: >
+  Database functions over records with blank fields, a database holding only its
+  headers, and an omitted field; CHISQ.TEST over bounded ranges with blank rows.
+tolerance: { abs: 0, rel: 0 }
+locale: ja-JP
+cases:
+  - { id: dget_one_filled_record, setup: { A1: k, B1: v, A2: a, B2: 5, D1: k, D2: "<>x" }, formula: '=DGET(A1:B5,2,D1:D2)' }
+  - { id: dget_one_filled_record_blank_criterion, setup: { A1: k, B1: v, A2: a, B2: 5, D1: k }, formula: '=DGET(A1:B5,2,D1:D2)' }
+  - { id: dget_two_filled_records, setup: { A1: k, B1: v, A2: a, B2: 5, A4: b, B4: 6, D1: k, D2: "<>x" }, formula: '=DGET(A1:B5,2,D1:D2)' }
+  - { id: dget_single_match_blank_field, setup: { A1: k, B1: v, A2: a, A3: b, B3: 6, D1: k, D2: a }, formula: '=DGET(A1:B3,2,D1:D2)' }
+  - { id: dget_every_match_blank_field, setup: { A1: k, B1: v, A2: a, A3: a, A4: b, B4: 6, D1: k, D2: a }, formula: '=DGET(A1:B4,2,D1:D2)' }
+  - { id: dsum_whole_column_headers_only, setup: { A1: k, B1: v, D1: k, D2: "<>x" }, formula: '=DSUM(A:B,2,D1:D2)' }
+  - { id: dsum_bounded_headers_only, setup: { A1: k, B1: v, D1: k, D2: "<>x" }, formula: '=DSUM(A1:B1,2,D1:D2)' }
+  - { id: dcount_omitted_field_blank_records, setup: { A1: k, B1: v, A2: a, B2: 5, D1: k, H9: 1 }, formula: '=DCOUNT(A1:B5,,D1:D2)' }
+  - { id: dcounta_omitted_field_blank_records, setup: { A1: k, B1: v, A2: a, B2: 5, D1: k, H9: 1 }, formula: '=DCOUNTA(A1:B5,,D1:D2)' }
+  - { id: dcounta_field_blank_records, setup: { A1: k, B1: v, A2: a, B2: 5, D1: k, H9: 1 }, formula: '=DCOUNTA(A1:B5,1,D1:D2)' }
+  - { id: chisq_test_ten_rows, setup: { A1: 10, B1: 20, A2: 30, B2: 40, A3: 50, B3: 60, C1: 12, D1: 18, C2: 28, D2: 42, C3: 52, D3: 58 }, formula: '=CHISQ.TEST(A1:B10,C1:D10)' }
+  - { id: chisq_test_three_rows, setup: { A1: 10, B1: 20, A2: 30, B2: 40, A3: 50, B3: 60, C1: 12, D1: 18, C2: 28, D2: 42, C3: 52, D3: 58 }, formula: '=CHISQ.TEST(A1:B3,C1:D3)' }

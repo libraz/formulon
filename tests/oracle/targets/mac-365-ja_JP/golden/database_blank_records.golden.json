@@ -1,0 +1,473 @@
+{
+  "suite": "database_blank_records",
+  "description": "Database functions over records with blank fields, a database holding only its headers, and an omitted field; CHISQ.TEST over bounded ranges with blank rows.\n",
+  "environment": {
+    "excel_version": "16.118.1",
+    "excel_locale": "ja-JP",
+    "date1904": false,
+    "iterative": false,
+    "generated_at": "2026-12-30T02:18:55Z"
+  },
+  "tolerance": {
+    "abs": 0.0,
+    "rel": 0.0
+  },
+  "cases": [
+    {
+      "id": "dget_one_filled_record",
+      "formula": "=DGET(A1:B5,2,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "a"
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "D2": {
+          "kind": "text",
+          "value": "<>x"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "dget_one_filled_record_blank_criterion",
+      "formula": "=DGET(A1:B5,2,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "a"
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 5.0
+      }
+    },
+    {
+      "id": "dget_two_filled_records",
+      "formula": "=DGET(A1:B5,2,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "a"
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "A4": {
+          "kind": "text",
+          "value": "b"
+        },
+        "B4": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "D2": {
+          "kind": "text",
+          "value": "<>x"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#NUM!"
+      }
+    },
+    {
+      "id": "dget_single_match_blank_field",
+      "formula": "=DGET(A1:B3,2,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "a"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "b"
+        },
+        "B3": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "D2": {
+          "kind": "text",
+          "value": "a"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "dget_every_match_blank_field",
+      "formula": "=DGET(A1:B4,2,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "a"
+        },
+        "A3": {
+          "kind": "text",
+          "value": "a"
+        },
+        "A4": {
+          "kind": "text",
+          "value": "b"
+        },
+        "B4": {
+          "kind": "number",
+          "value": 6.0
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "D2": {
+          "kind": "text",
+          "value": "a"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "dsum_whole_column_headers_only",
+      "formula": "=DSUM(A:B,2,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "D2": {
+          "kind": "text",
+          "value": "<>x"
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.0
+      }
+    },
+    {
+      "id": "dsum_bounded_headers_only",
+      "formula": "=DSUM(A1:B1,2,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "D2": {
+          "kind": "text",
+          "value": "<>x"
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "#VALUE!"
+      }
+    },
+    {
+      "id": "dcount_omitted_field_blank_records",
+      "formula": "=DCOUNT(A1:B5,,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "a"
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "H9": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "dcounta_omitted_field_blank_records",
+      "formula": "=DCOUNTA(A1:B5,,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "a"
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "H9": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 4.0
+      }
+    },
+    {
+      "id": "dcounta_field_blank_records",
+      "formula": "=DCOUNTA(A1:B5,1,D1:D2)",
+      "setup": {
+        "A1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "B1": {
+          "kind": "text",
+          "value": "v"
+        },
+        "A2": {
+          "kind": "text",
+          "value": "a"
+        },
+        "B2": {
+          "kind": "number",
+          "value": 5.0
+        },
+        "D1": {
+          "kind": "text",
+          "value": "k"
+        },
+        "H9": {
+          "kind": "number",
+          "value": 1.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 1.0
+      }
+    },
+    {
+      "id": "chisq_test_ten_rows",
+      "formula": "=CHISQ.TEST(A1:B10,C1:D10)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 50.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 60.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 12.0
+        },
+        "D1": {
+          "kind": "number",
+          "value": 18.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 28.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 42.0
+        },
+        "C3": {
+          "kind": "number",
+          "value": 52.0
+        },
+        "D3": {
+          "kind": "number",
+          "value": 58.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.9995646606899795
+      }
+    },
+    {
+      "id": "chisq_test_three_rows",
+      "formula": "=CHISQ.TEST(A1:B3,C1:D3)",
+      "setup": {
+        "A1": {
+          "kind": "number",
+          "value": 10.0
+        },
+        "B1": {
+          "kind": "number",
+          "value": 20.0
+        },
+        "A2": {
+          "kind": "number",
+          "value": 30.0
+        },
+        "B2": {
+          "kind": "number",
+          "value": 40.0
+        },
+        "A3": {
+          "kind": "number",
+          "value": 50.0
+        },
+        "B3": {
+          "kind": "number",
+          "value": 60.0
+        },
+        "C1": {
+          "kind": "number",
+          "value": 12.0
+        },
+        "D1": {
+          "kind": "number",
+          "value": 18.0
+        },
+        "C2": {
+          "kind": "number",
+          "value": 28.0
+        },
+        "D2": {
+          "kind": "number",
+          "value": 42.0
+        },
+        "C3": {
+          "kind": "number",
+          "value": 52.0
+        },
+        "D3": {
+          "kind": "number",
+          "value": 58.0
+        }
+      },
+      "expect": {
+        "kind": "number",
+        "value": 0.6251462266894473
+      }
+    }
+  ]
+}
