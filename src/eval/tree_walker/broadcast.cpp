@@ -170,24 +170,6 @@ Value broadcast_binop_cell(parser::BinOp op, const ArrayView& la, const ArrayVie
   return apply_binop_per_cell(op, lifted_cell_value(*lv), lifted_cell_value(*rv), arena);
 }
 
-// Builds a dense `rows` x `cols` array whose position (r, c) is `f(r, c)`;
-// `#NUM!` when the arena cannot hold it.
-template <class F>
-Value build_dense_result(std::uint32_t rows, std::uint32_t cols, Arena& arena, F&& f) {
-  Value* buf = nullptr;
-  ArrayValue* out = allocate_derived_array_value(rows, cols, arena, buf);
-  if (out == nullptr) {
-    return Value::error(ErrorCode::Num);
-  }
-  std::size_t i = 0;
-  for (std::uint32_t r = 0; r < rows; ++r) {
-    for (std::uint32_t c = 0; c < cols; ++c, ++i) {
-      buf[i] = f(r, c);
-    }
-  }
-  return Value::array(out);
-}
-
 }  // namespace
 
 Value broadcast_binop(parser::BinOp op, const Value& lhs, const Value& rhs, Arena& arena) {
@@ -198,9 +180,8 @@ Value broadcast_binop(parser::BinOp op, const Value& lhs, const Value& rhs, Aren
   std::uint32_t out_rows = 0;
   std::uint32_t out_cols = 0;
   broadcast_shape(la, ra, &out_rows, &out_cols);
-  return build_dense_result(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) {
-    return broadcast_binop_cell(op, la, ra, r, c, arena);
-  });
+  return array_by_cell(out_rows, out_cols, arena,
+                       [&](std::uint32_t r, std::uint32_t c) { return broadcast_binop_cell(op, la, ra, r, c, arena); });
 }
 
 Value broadcast_unary(parser::UnaryOp op, const Value& operand, Arena& arena) {
@@ -208,7 +189,7 @@ Value broadcast_unary(parser::UnaryOp op, const Value& operand, Arena& arena) {
     return apply_unary(op, operand);
   }
   const ArrayValue* in = operand.as_array();
-  return build_dense_result(in->rows, in->cols, arena, [&](std::uint32_t r, std::uint32_t c) {
+  return array_by_cell(in->rows, in->cols, arena, [&](std::uint32_t r, std::uint32_t c) {
     const Value cell = lifted_cell_value(in->cells[static_cast<std::size_t>(r) * in->cols + c]);
     return cell.is_error() ? cell : apply_unary(op, cell);
   });
@@ -220,43 +201,59 @@ std::uint32_t axis_extent(const ArrayView& v, TailAxis axis) {
   return axis == TailAxis::kRows ? v.rows : v.cols;
 }
 
-// Builds a result of declared size `rows` x `cols` whose position (r, c) is
-// `f(r, c)`, computing `head` dense positions along `axis` and the tail
-// row / column once at index `head`. A head reaching the full extent yields a
-// plain dense array. Positions at and past `head` must all evaluate alike.
-template <class F>
-Shaped build_tail_result(std::uint32_t rows, std::uint32_t cols, std::uint32_t head, TailAxis axis, Arena& arena,
-                         F&& f) {
+// The whole column / row of declared size `rows` x `cols` whose position (r, c) is `at(r, c, ctx)`: `head` dense
+// positions along `axis` and the tail row / column computed once. Positions at and past `head` must evaluate alike.
+Shaped tail_result(std::uint32_t rows, std::uint32_t cols, std::uint32_t head, TailAxis axis, Arena& arena,
+                   Value (*at)(std::uint32_t row, std::uint32_t col, const void* ctx), const void* ctx) {
   const bool by_rows = axis == TailAxis::kRows;
-  if (head >= (by_rows ? rows : cols)) {
-    return Shaped{build_dense_result(rows, cols, arena, f), nullptr};
-  }
-  const std::uint64_t head_cells = static_cast<std::uint64_t>(head) * (by_rows ? cols : rows);
-  const std::size_t tail_len = by_rows ? cols : rows;
+  const std::uint32_t line = by_rows ? cols : rows;
+  const std::uint64_t head_cells = static_cast<std::uint64_t>(head) * line;
   if (head_cells > kMaxDerivedArrayCells) {
     return Shaped{Value::error(ErrorCode::Num), nullptr};
   }
-  Value* cells = head_cells == 0 ? nullptr : arena.create_array<Value>(static_cast<std::size_t>(head_cells));
-  Value* tail = arena.create_array<Value>(tail_len);
-  if ((head_cells != 0 && cells == nullptr) || tail == nullptr) {
+  Value* cells = head_cells == 0U ? nullptr : arena.create_array<Value>(static_cast<std::size_t>(head_cells));
+  Value* tail = arena.create_array<Value>(line);
+  if ((head_cells != 0U && cells == nullptr) || tail == nullptr) {
     return Shaped{Value::error(ErrorCode::Num), nullptr};
   }
   std::size_t i = 0;
   for (std::uint32_t r = 0; r < (by_rows ? head : rows); ++r) {
     for (std::uint32_t c = 0; c < (by_rows ? cols : head); ++c, ++i) {
-      cells[i] = f(r, c);
+      cells[i] = at(r, c, ctx);
     }
   }
-  for (std::size_t k = 0; k < tail_len; ++k) {
-    tail[k] = by_rows ? f(head, static_cast<std::uint32_t>(k)) : f(static_cast<std::uint32_t>(k), head);
+  const std::uint32_t tail_at = std::min(head, (by_rows ? rows : cols) - 1U);
+  for (std::uint32_t k = 0; k < line; ++k) {
+    tail[k] = by_rows ? at(tail_at, k, ctx) : at(k, tail_at, ctx);
   }
-  const TailArray* ta = make_tail_array(arena, rows, cols, head, axis, cells, tail, false);
-  if (ta == nullptr) {
+  Shaped out;
+  out.tail_array = make_tail_array(arena, rows, cols, head, axis, cells, tail, /*from_reference=*/false);
+  if (out.tail_array == nullptr) {
     return Shaped{Value::error(ErrorCode::Num), nullptr};
   }
-  Shaped s;
-  s.tail_array = ta;
-  return s;
+  return out;
+}
+
+// `tail_result` for a const callable `f(row, col)`.
+template <class F>
+Shaped tail_result_with(std::uint32_t rows, std::uint32_t cols, std::uint32_t head, TailAxis axis, Arena& arena,
+                        const F& f) {
+  return tail_result(
+      rows, cols, head, axis, arena,
+      [](std::uint32_t row, std::uint32_t col, const void* ctx) -> Value {
+        return (*static_cast<const F*>(ctx))(row, col);
+      },
+      &f);
+}
+
+// `tail_result_with`, or a plain dense array when `head` reaches the full extent.
+template <class F>
+Shaped build_tail_result(std::uint32_t rows, std::uint32_t cols, std::uint32_t head, TailAxis axis, Arena& arena,
+                         const F& f) {
+  if (head >= (axis == TailAxis::kRows ? rows : cols)) {
+    return Shaped{array_by_cell(rows, cols, arena, f), nullptr};
+  }
+  return tail_result_with(rows, cols, head, axis, arena, f);
 }
 
 }  // namespace
@@ -381,7 +378,7 @@ Value broadcast_scalar_call(const FunctionDef& def, const std::vector<Value>& ar
     views.push_back(v.is_array() ? array_broadcast_arg(*v.as_array()) : scalar_broadcast_arg(v));
   }
   std::vector<Value> cell_args(views.size(), Value::blank());
-  return build_dense_result(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) {
+  return array_by_cell(out_rows, out_cols, arena, [&](std::uint32_t r, std::uint32_t c) {
     return eval_broadcast_cell(def, views, cell_args, r, c, arena);
   });
 }
@@ -435,20 +432,17 @@ Shaped broadcast_scalar_call_shaped(const FunctionDef& def, const std::vector<Va
     }
   }
   std::vector<Value> cell_args(views.size(), Value::blank());
-  const auto eval_cell = [&](std::vector<Value>& args_buf, std::uint32_t r, std::uint32_t c) {
-    return eval_broadcast_cell(def, views, args_buf, r, c, arena);
+  const auto eval_cell = [&](std::uint32_t r, std::uint32_t c) {
+    return eval_broadcast_cell(def, views, cell_args, r, c, arena);
   };
   if (mixed) {
-    return Shaped{build_dense_result(out_rows, out_cols, arena,
-                                     [&](std::uint32_t r, std::uint32_t c) { return eval_cell(cell_args, r, c); }),
-                  nullptr};
+    return Shaped{array_by_cell(out_rows, out_cols, arena, eval_cell), nullptr};
   }
 
   // Positions past `head` read a constant from every argument: a tail, a
   // stretched size-1 axis, or the `#N/A` beyond a shorter dense array.
   const TailAxis axis = by_rows ? TailAxis::kRows : TailAxis::kCols;
-  const bool along_rows = axis == TailAxis::kRows;
-  const std::uint32_t extent = along_rows ? out_rows : out_cols;
+  const std::uint32_t extent = by_rows ? out_rows : out_cols;
   std::uint32_t head = 0;
   for (const BroadcastArg& v : views) {
     if (v.view.tail != nullptr) {
@@ -460,33 +454,7 @@ Shaped broadcast_scalar_call_shaped(const FunctionDef& def, const std::vector<Va
       }
     }
   }
-  head = std::min(head, extent);
-  const std::size_t line = along_rows ? out_cols : out_rows;
-  const std::uint64_t head_cells = static_cast<std::uint64_t>(head) * line;
-  if (head_cells > kMaxDerivedArrayCells) {
-    return Shaped{Value::error(ErrorCode::Num), nullptr};
-  }
-  Value* cells = head_cells == 0U ? nullptr : arena.create_array<Value>(static_cast<std::size_t>(head_cells));
-  Value* tail = arena.create_array<Value>(line);
-  if ((head_cells != 0U && cells == nullptr) || tail == nullptr) {
-    return Shaped{Value::error(ErrorCode::Num), nullptr};
-  }
-  std::size_t idx = 0;
-  for (std::uint32_t r = 0; r < (along_rows ? head : out_rows); ++r) {
-    for (std::uint32_t c = 0; c < (along_rows ? out_cols : head); ++c, ++idx) {
-      cells[idx] = eval_cell(cell_args, r, c);
-    }
-  }
-  const std::uint32_t tail_at = std::min(head, extent - 1U);
-  for (std::uint32_t k = 0; k < line; ++k) {
-    tail[k] = along_rows ? eval_cell(cell_args, tail_at, k) : eval_cell(cell_args, k, tail_at);
-  }
-  Shaped out;
-  out.tail_array = make_tail_array(arena, out_rows, out_cols, head, axis, cells, tail, /*from_reference=*/false);
-  if (out.tail_array == nullptr) {
-    return Shaped{Value::error(ErrorCode::Num), nullptr};
-  }
-  return out;
+  return tail_result_with(out_rows, out_cols, std::min(head, extent), axis, arena, eval_cell);
 }
 
 }  // namespace eval
