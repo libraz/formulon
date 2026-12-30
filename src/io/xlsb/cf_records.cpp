@@ -285,6 +285,7 @@ bool DecodeRuleBody(BlockCursor& blocks, cf::CFRule& rule, const MergeRange& bas
             return false;
           }
         }
+        cf::trim_color_scale(spec);
         if (rec.type != kBrtEndColorScale || spec.colors.size() != spec.thresholds.size() || spec.colors.size() < 2U ||
             spec.colors.size() > 3U) {
           return false;

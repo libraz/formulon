@@ -73,6 +73,14 @@ bool far_edge_edit_splits_type(RuleType type);
 /// True when a threshold of `type` splits a rule on such an edit: min, max, percent, autoMin or autoMax.
 bool far_edge_edit_splits_threshold(CfvoType type);
 
+/// Cuts a loaded colour scale to the stops Excel saves: its colours up to three, with as many thresholds. One with
+/// fewer thresholds than that, which Excel opens and refuses to save, or with more than five stays as it is.
+void trim_color_scale(ColorScaleSpec& scale);
+
+/// Cuts a loaded icon set of up to five thresholds, the floor included, to the one per icon Excel saves. A longer
+/// list, on which Excel raises the repair prompt, stays as it is.
+void trim_icon_set(IconSetSpec& set);
+
 /// Settles the lengths of a data bar read with both elements, as Excel keeps them: `bar` holds the x14 element's
 /// (absent attributes 10/90), `legacy_min` / `legacy_max` the legacy element's. The legacy pair wins unless it is
 /// 10/90; then 0/100 is kept only when the x14 element states exactly that, and any other x14 pair reads as 10/90.

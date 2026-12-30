@@ -139,27 +139,6 @@ cf::CfValueObject ReadCfvo(const pugi::xml_node& cfvo) {
   return out;
 }
 
-/// The most `<cfvo>` a list is cut from: Excel raises the repair prompt on a longer icon set.
-constexpr std::size_t kTrimmableCfvos = 5U;
-
-/// Cuts a loaded colour scale to the stops Excel saves: its colours up to three, with as many thresholds. One with
-/// fewer thresholds than that, which Excel opens and refuses to save, stays as read.
-void TrimColorScale(cf::ColorScaleSpec* scale) {
-  const std::size_t stops = std::min<std::size_t>(scale->colors.size(), 3U);
-  if (stops >= 2U && scale->thresholds.size() >= stops && scale->thresholds.size() <= kTrimmableCfvos) {
-    scale->thresholds.resize(stops);
-    scale->colors.resize(stops);
-  }
-}
-
-/// Cuts a loaded icon set to the one threshold per icon Excel saves; the floor counts as the first.
-void TrimIconSet(cf::IconSetSpec* set) {
-  const std::size_t boundaries = cf::icon_count(set->name) - 1U;
-  if (set->thresholds.size() > boundaries && set->thresholds.size() < kTrimmableCfvos) {
-    set->thresholds.resize(boundaries);
-  }
-}
-
 void ReadColorScale(const pugi::xml_node& scale, cf::ColorScaleSpec* out) {
   for (pugi::xml_node child = scale.first_child(); child; child = child.next_sibling()) {
     const std::string_view name = child.name();
@@ -169,7 +148,7 @@ void ReadColorScale(const pugi::xml_node& scale, cf::ColorScaleSpec* out) {
       out->colors.push_back(ReadColor(child));
     }
   }
-  TrimColorScale(out);
+  cf::trim_color_scale(*out);
 }
 
 /// An unsigned attribute held in an int32 field; a value past int32 reads as absent, like malformed text.
@@ -393,7 +372,7 @@ void ReadIconSet(const pugi::xml_node& iset, cf::IconSetSpec* out) {
     }
     out->thresholds.push_back(ReadCfvo(cfvo));
   }
-  TrimIconSet(out);
+  cf::trim_icon_set(*out);
 }
 
 /// Reads the attributes `<cfRule>` and `<x14:cfRule>` share: type,
@@ -581,7 +560,7 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
         spec.colors.push_back(ReadColor(child));
       }
     }
-    TrimColorScale(&spec);
+    cf::trim_color_scale(spec);
     out.color_scale = std::move(spec);
     return std::optional<cf::CFRule>(std::move(out));
   }
@@ -612,7 +591,7 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
     }
     out.icon_set = read_x14_icon_set(iset);
     if (out.icon_set->custom_icons.empty()) {
-      TrimIconSet(&*out.icon_set);
+      cf::trim_icon_set(*out.icon_set);
     }
     return std::optional<cf::CFRule>(std::move(out));
   }

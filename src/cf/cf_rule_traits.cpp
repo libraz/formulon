@@ -3,6 +3,8 @@
 
 #include "cf/cf_rule_traits.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -140,6 +142,28 @@ bool far_edge_edit_splits_threshold(CfvoType type) {
 bool far_edge_edit_splits_rule(const CFRule& rule) {
   return far_edge_edit_splits_type(rule.type) ||
          any_threshold(rule, [](const CfValueObject& v) { return far_edge_edit_splits_threshold(v.type); });
+}
+
+namespace {
+
+// The most thresholds a surplus is cut from, an icon set's floor included.
+constexpr std::size_t kTrimmableCfvos = 5U;
+
+}  // namespace
+
+void trim_color_scale(ColorScaleSpec& scale) {
+  const std::size_t stops = std::min<std::size_t>(scale.colors.size(), 3U);
+  if (stops >= 2U && scale.thresholds.size() >= stops && scale.thresholds.size() <= kTrimmableCfvos) {
+    scale.thresholds.resize(stops);
+    scale.colors.resize(stops);
+  }
+}
+
+void trim_icon_set(IconSetSpec& set) {
+  const std::size_t boundaries = icon_count(set.name) - 1U;
+  if (set.thresholds.size() > boundaries && set.thresholds.size() < kTrimmableCfvos) {
+    set.thresholds.resize(boundaries);
+  }
 }
 
 void settle_data_bar_lengths(DataBarSpec& bar, std::uint8_t legacy_min, std::uint8_t legacy_max) {

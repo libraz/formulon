@@ -620,6 +620,89 @@ std::vector<std::uint8_t> RuleWithEmptyFormula(cf::CFRule rule, bool x14, std::s
   return io::xlsb::RepackWithEntries(written.value(), {{"xl/worksheets/sheet1.bin", stream}});
 }
 
+/// Sheet S1 with a three-stop colour scale (min, percentile 50, max) and an expression rule over A1:A6, saved as
+/// .xlsb with `add_stops` copies of the scale's first threshold and `add_colors` of its first colour after its own,
+/// or that many of its last ones left out when negative.
+std::vector<std::uint8_t> ScaleWithCounts(int add_stops, int add_colors) {
+  Workbook wb = Workbook::create_empty();
+  wb.add_sheet("S1");
+  cf::ConditionalFormat format;
+  format.sqref.push_back({{0, 0}, {5, 0}});
+  cf::CFRule scale;
+  scale.type = cf::RuleType::ColorScale;
+  scale.priority = 1;
+  cf::ColorScaleSpec spec;
+  spec.thresholds = {cf::CfValueObject{cf::CfvoType::Min, "", true},
+                     cf::CfValueObject{cf::CfvoType::Percentile, "50", true},
+                     cf::CfValueObject{cf::CfvoType::Max, "", true}};
+  spec.colors = {cf::Color{1, 1, 1, 255}, cf::Color{2, 2, 2, 255}, cf::Color{3, 3, 3, 255}};
+  scale.color_scale = std::move(spec);
+  cf::CFRule expression;
+  expression.type = cf::RuleType::Expression;
+  expression.priority = 2;
+  expression.formula1 = "A1>0";
+  format.rules = {std::move(scale), std::move(expression)};
+  wb.sheet(0).mutable_conditional_formats().push_back(std::move(format));
+  auto written = io::xlsb::write_xlsb(wb);
+  EXPECT_TRUE(static_cast<bool>(written)) << (written ? "" : written.error().message);
+  io::ZipReader zip;
+  if (!written || !zip.open(SpanOf(written.value()))) {
+    return {};
+  }
+  auto part = zip.read_entry("xl/worksheets/sheet1.bin");
+  if (!part) {
+    return {};
+  }
+  std::vector<std::uint8_t> stream;
+  const std::vector<io::xlsb::FramedRecord> records = io::xlsb::split_records(part.value());
+  for (std::size_t i = 0; i < records.size(); ++i) {
+    const std::uint16_t type = records[i].type;
+    const int add = type == io::xlsb::kBrtCFVO ? add_stops : type == io::xlsb::kBrtColor ? add_colors : 0;
+    if (i < 2U || add == 0 || i + 1U == records.size() || records[i + 1U].type == type) {
+      io::xlsb::emit_record(stream, type, records[i].payload);
+      continue;
+    }
+    // The last of three records of one type.
+    if (add > 0) {
+      io::xlsb::emit_record(stream, type, records[i].payload);
+    }
+    for (int k = 0; k < add; ++k) {
+      io::xlsb::emit_record(stream, type, records[i - 2U].payload);
+    }
+  }
+  return io::xlsb::RepackWithEntries(written.value(), {{"xl/worksheets/sheet1.bin", stream}});
+}
+
+// A colour scale whose stop counts do not fit loads as Excel saves it, and the other rules of its block with it.
+TEST(XlsbFeatureRecords, AColorScaleWithSurplusStopsLoadsWithTheStopsExcelKeeps) {
+  struct Case {
+    int add_stops;
+    int add_colors;
+    std::size_t stops;
+  };
+  for (const Case& c : {Case{1, 1, 3U}, Case{0, -1, 2U}, Case{0, 0, 3U}}) {
+    SCOPED_TRACE(std::to_string(c.add_stops) + "/" + std::to_string(c.add_colors));
+    const std::vector<std::uint8_t> package = ScaleWithCounts(c.add_stops, c.add_colors);
+    ASSERT_FALSE(package.empty());
+    const Workbook back = ReadXlsbBytes(package);
+    const auto& formats = back.sheet(0).conditional_formats();
+    ASSERT_EQ(formats.size(), 1U);
+    ASSERT_EQ(formats[0].rules.size(), 2U);
+    const cf::ColorScaleSpec& scale = *formats[0].rules[0].color_scale;
+    ASSERT_EQ(scale.thresholds.size(), c.stops);
+    ASSERT_EQ(scale.colors.size(), c.stops);
+    EXPECT_EQ(scale.thresholds[0].type, cf::CfvoType::Min);
+    EXPECT_EQ(scale.thresholds[1].value, "50");
+    EXPECT_EQ(scale.colors[1].r, 2U);
+    if (c.stops == 3U) {
+      EXPECT_EQ(scale.thresholds[2].type, cf::CfvoType::Max);
+      EXPECT_EQ(scale.colors[2].r, 3U);
+    }
+  }
+  // Fewer thresholds than colours: the block stays outside the model.
+  EXPECT_TRUE(ReadXlsbBytes(ScaleWithCounts(-1, 0)).sheet(0).conditional_formats().empty());
+}
+
 cf::CFRule BetweenRule(const std::string& low, const std::string& high) {
   cf::CFRule rule;
   rule.type = cf::RuleType::CellIs;
