@@ -431,7 +431,13 @@ TEST(AstFormat, CellReferenceCallee) {
   ExpectRoundTripsToSame("=(A1:A2)(1)");
   ExpectRoundTripsToSame("=A1:A2(1)");
   ExpectRoundTripsToSame("=A1:B2:C3(1)");
-  ExpectRoundTripsToSame("=A1:.B2(1)");
+  for (const char* trimmed : {"A1:.B2(1)", "A1.:B2(1)", "A1.:.B2(1)", "Sheet1!A1.:B2(1)", "(A1.:B2)(1)"}) {
+    ExpectRoundTripsToSame(std::string("=") + trimmed);
+    Arena arena;
+    const AstNode* root = parse_strict(trimmed, arena);
+    ASSERT_NE(root, nullptr) << trimmed;
+    EXPECT_EQ(format_formula(*root), trimmed);
+  }
   ExpectRoundTripsToSame("=(A1,B1)(1)");
   ExpectRoundTripsToSame("=(A1:B2 B1:B3)(1)");
   ExpectRoundTripsToSame("=1:1(1)");

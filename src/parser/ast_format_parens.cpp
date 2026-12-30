@@ -215,9 +215,14 @@ bool CalleePrintsBare(const AstNode& callee) {
     case NodeKind::LetBinding:
     case NodeKind::UnionOp:  // prints its own parentheses
       return true;
-    case NodeKind::Call:
-      // `CHOOSE(1,SUM,ABS)(5)`; a trim reference prints as a range.
-      return !trim_ref_operator_form(callee);
+    case NodeKind::Call: {
+      // `CHOOSE(1,SUM,ABS)(5)`; a trim reference prints as a range, bare over two cells (`A1:.B2(1)`).
+      if (!trim_ref_operator_form(callee)) {
+        return true;
+      }
+      const AstNode& area = callee.as_call_arg(0);
+      return area.kind() == NodeKind::RangeOp && !area.as_range_spliced(0) && CalleePrintsBare(area);
+    }
     case NodeKind::Ref:
       return !callee.as_ref().sheet.empty() || !is_cellref_shaped_function_name(format_a1(callee.as_ref()));
     case NodeKind::RangeOp: {

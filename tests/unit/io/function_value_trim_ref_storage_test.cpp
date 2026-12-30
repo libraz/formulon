@@ -152,7 +152,7 @@ std::map<std::string, std::string> FormulaTexts(const std::string& sheet_xml) {
 }
 
 TEST(FunctionValueTrimRefStorage, XlsxSaveStoresExcelsFormulaText) {
-  for (const char* file : {"function_value_storage.xlsx", "trim_ref_storage.xlsx"}) {
+  for (const char* file : {"function_value_storage.xlsx", "trim_ref_storage.xlsx", "whole_axis_callee.xlsx"}) {
     const std::vector<std::uint8_t> excel = test::read_file_bytes(Fixture(file));
     ASSERT_FALSE(excel.empty());
     std::vector<std::uint8_t> ours;

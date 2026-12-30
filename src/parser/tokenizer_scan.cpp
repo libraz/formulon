@@ -13,6 +13,7 @@
 #include <string_view>
 
 #include "excel_locale.h"
+#include "parser/ast.h"
 #include "parser/formula_prefix.h"
 #include "parser/parser_detail.h"
 #include "parser/structured_ref_payload.h"
@@ -333,7 +334,7 @@ void Tokenizer::scan_ident_or_cellref_or_bool() {
       }
       ++end;
     }
-    if (end == pos || (end < source_.size() && (source_[end] == '!' || source_[end] == '(' || source_[end] == '['))) {
+    if (end == pos || (end < source_.size() && (source_[end] == '!' || source_[end] == '['))) {
       return true;
     }
     const std::string_view run = source_.substr(pos, end - pos);
@@ -341,6 +342,10 @@ void Tokenizer::scan_ident_or_cellref_or_bool() {
     bool run_letters = false;
     bool anchored_letters = false;
     const bool right_cell = looks_like_cellref(run, &run_letters);
+    // Before a `(` only a cell is the range's end, the range then being the callee (`A1.:B2(1)`).
+    if (end < source_.size() && source_[end] == '(' && (!right_cell || is_cellref_shaped_function_name(run))) {
+      return true;
+    }
     if (run.size() >= 2 && run.front() == '$') {
       (void)looks_like_cellref(run.substr(1), &anchored_letters);
     }

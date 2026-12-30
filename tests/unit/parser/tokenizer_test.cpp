@@ -1170,6 +1170,8 @@ TEST(Tokenizer, UnformedLeadingDotJoinsTheEndpointAsAName) {
 
 TEST(Tokenizer, FormedAndUnjoinableLeadingDotKeepTheOperator) {
   EXPECT_EQ(TokenSummary("A1.:A10"), "R:A1 L:.: R:A10 ");
+  EXPECT_EQ(TokenSummary("A1.:B2(").rfind("R:A1 L:.: R:B2 ", 0), 0U);
+  EXPECT_EQ(TokenSummary("A1.:LOG10(").rfind("I:A1. C:: ", 0), 0U);
   EXPECT_EQ(TokenSummary("$A$1.:nmend"), "R:$A$1 L:.: I:nmend ");
   EXPECT_EQ(TokenSummary("1.:nmend"), "N:1 L:.: I:nmend ");
 }
