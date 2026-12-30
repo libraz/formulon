@@ -657,6 +657,28 @@ TEST(BuiltinsDatabase, DGetMultipleMatchesIsNumError) {
   EXPECT_EQ(v.as_error(), ErrorCode::Num);
 }
 
+TEST(BuiltinsDatabase, DGetLeavesOutMatchingRecordsWithABlankField) {
+  Workbook wb = Workbook::create();
+  Sheet& sheet = wb.sheet(0);
+  sheet.set_cell_value(0, 0, Value::text("k"));
+  sheet.set_cell_value(0, 1, Value::text("v"));
+  sheet.set_cell_value(1, 0, Value::text("a"));
+  sheet.set_cell_value(1, 1, Value::number(5.0));
+  sheet.set_cell_value(0, 3, Value::text("k"));
+  for (const Value& criterion : {Value::text("<>x"), Value::blank()}) {
+    sheet.set_cell_value(1, 3, criterion);
+    for (const char* src : {"=DGET(A1:B5,2,D1:D2)", "=DGET(A:B,2,D1:D2)", "=DGET(A1:B1048576,2,D1:D2)"}) {
+      const Value v = EvalIn(src, wb, sheet);
+      ASSERT_TRUE(v.is_number()) << src << " " << v.debug_to_string();
+      EXPECT_EQ(v.as_number(), 5.0) << src;
+    }
+  }
+  sheet.set_cell_value(3, 1, Value::number(6.0));
+  const Value v = EvalIn("=DGET(A1:B5,2,D1:D2)", wb, sheet);
+  ASSERT_TRUE(v.is_error()) << v.debug_to_string();
+  EXPECT_EQ(v.as_error(), ErrorCode::Num);
+}
+
 TEST(BuiltinsDatabase, DGetReturnsTextValue) {
   Workbook wb = MakeFruitWorkbook();
   SetSingleFruitCriterion(wb, "Pear");

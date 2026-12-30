@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -738,10 +739,12 @@ Value reduce_get(const std::vector<Value>& vals) {
   if (vals.empty()) {
     return Value::error(ErrorCode::Value);
   }
-  if (vals.size() > 1U) {
+  // Among several matching records those whose field is blank are left out.
+  const auto blanks = std::count_if(vals.begin(), vals.end(), [](const Value& v) { return v.is_blank(); });
+  if (vals.size() > 1U && vals.size() - static_cast<std::size_t>(blanks) != 1U) {
     return Value::error(ErrorCode::Num);
   }
-  return vals[0];
+  return *std::find_if(vals.begin(), std::prev(vals.end()), [](const Value& v) { return !v.is_blank(); });
 }
 
 }  // namespace
