@@ -16,7 +16,8 @@
 //     typOperator number their values as `DataValidation` does.
 //   * Each BrtDVal may be preceded by an alternate-content wrapper holding
 //     its revision uid (BrtACBegin, BrtUid, BrtACEnd); the wrapper is
-//     consumed, and an .xlsx `xr:uid` is not written into one.
+//     consumed, and an .xlsx `xr:uid` is not written into one. A wrapper
+//     no validation record directly follows is dropped.
 //   * A validation naming another sheet is stored only in the future-record
 //     container BrtFRTBegin, BrtBeginDVals14 (1054: a zero FRTHeader, then
 //     BrtBeginDVals's fields), BrtDVal14 (1053) records, BrtEndDVals14

@@ -400,8 +400,8 @@ std::optional<DvContainer> ParseContainer(const std::vector<FramedRecord>& recs,
   std::size_t k = c.head + 1U;
   while (k < n && recs[k].type != kind.end) {
     const bool wrapped = IsUidWrapper(recs, k);
-    // A uid wrapper no BrtDVal follows is dropped.
-    if (wrapped && !kind.frt && (k + 3U >= n || recs[k + 3U].type != kind.item)) {
+    // A uid wrapper no validation record follows is dropped, as Mac Excel 365 drops it.
+    if (wrapped && (k + 3U >= n || recs[k + 3U].type != kind.item)) {
       k += 3U;
       continue;
     }

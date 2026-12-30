@@ -1629,6 +1629,7 @@ TEST(XlsbFeatureRecords, BareSheetProtectionIsCountedAsDeferred) {
 
 constexpr std::uint16_t kDVal = 64;
 constexpr std::uint16_t kBeginDVals = 573;
+constexpr std::uint16_t kEndDVals = 574;
 constexpr std::uint16_t kDVal14 = 1053;
 constexpr std::uint16_t kBeginDVals14 = 1054;
 constexpr std::uint16_t kEndDVals14 = 1154;
@@ -2113,6 +2114,136 @@ TEST(XlsbFeatureRecords, DeletedValidationBesideAnUnreadOneDropsItsSlot) {
   EXPECT_EQ(RecordPayloads(written.value(), "xl/worksheets/sheet1.bin", kDVal),
             (std::vector<std::string>{book.payloads[2], book.payloads[1]}));
   EXPECT_EQ(ListedValidationCount(written.value()), 2U);
+}
+
+/// `xlsb` with one revision-uid wrapper, its uid sixteen `id` bytes, inserted into `part` ahead of the `ordinal`-th
+/// (1-based) record of `type`.
+std::vector<std::uint8_t> WithUidWrapper(const std::vector<std::uint8_t>& xlsb, const char* part, std::uint16_t type,
+                                         std::size_t ordinal, std::uint8_t id) {
+  io::ZipReader zip;
+  if (!zip.open(SpanOf(xlsb))) {
+    ADD_FAILURE() << "zip open failed";
+    return xlsb;
+  }
+  auto body = zip.read_entry(part);
+  if (!body) {
+    ADD_FAILURE() << "missing part " << part;
+    return xlsb;
+  }
+  std::vector<std::uint8_t> patched;
+  std::size_t seen = 0;
+  for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(body.value())) {
+    if (r.type == type && ++seen == ordinal) {
+      io::xlsb::emit_record(
+          patched, io::xlsb::kAcBegin,
+          std::vector<std::uint8_t>(io::xlsb::kAcUidBeginPayload.begin(), io::xlsb::kAcUidBeginPayload.end()));
+      io::xlsb::emit_record(patched, io::xlsb::kUid, std::vector<std::uint8_t>(16, id));
+      io::xlsb::emit_record(patched, io::xlsb::kAcEnd, io::ByteSpan{});
+    }
+    io::xlsb::append_record(patched, body.value(), r);
+  }
+  EXPECT_GE(seen, ordinal);
+  return io::xlsb::RepackWithEntries(xlsb, {{part, patched}});
+}
+
+const char* const kS1 = "xl/worksheets/sheet1.bin";
+
+// A uid wrapper in the validation container that no BrtDVal directly follows is dropped, as Mac Excel 365 drops it:
+// one ahead of the end record, and the first of two ahead of one record. Every validation loads.
+TEST(XlsbFeatureRecords, StrayUidWrapperInTheValidationContainerIsDropped) {
+  std::vector<std::uint8_t> bytes = BookWithMiddleValidationFlags(0U).bytes;
+  bytes = WithUidWrapper(bytes, kS1, kDVal, 2, 0x11);
+  bytes = WithUidWrapper(bytes, kS1, kDVal, 2, 0x22);
+  bytes = WithUidWrapper(bytes, kS1, kEndDVals, 1, 0x33);
+  auto result = io::xlsb::read_xlsb(SpanOf(bytes));
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().workbook.sheet(0).validations().size(), 3U);
+  EXPECT_EQ(result.value().skipped_feature_count, 0U);
+}
+
+// In a container kept for a record outside the model, that record keeps the wrapper directly ahead of it on save and
+// the stray ones go.
+TEST(XlsbFeatureRecords, KeptValidationRecordKeepsOnlyItsOwnUidWrapper) {
+  std::vector<std::uint8_t> bytes = BookWithAnUnreadValidation().bytes;
+  bytes = WithUidWrapper(bytes, kS1, kDVal, 2, 0x11);
+  bytes = WithUidWrapper(bytes, kS1, kDVal, 2, 0x22);
+  bytes = WithUidWrapper(bytes, kS1, kEndDVals, 1, 0x33);
+  auto result = io::xlsb::read_xlsb(SpanOf(bytes));
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().workbook.sheet(0).validations().size(), 2U);
+  EXPECT_EQ(result.value().skipped_feature_count, 1U);
+  auto written = io::xlsb::write_xlsb(result.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  // The sheet's own closing wrapper also carries a uid.
+  const std::vector<std::string> uids = RecordPayloads(written.value(), kS1, io::xlsb::kUid);
+  for (const int id : {0x11, 0x22, 0x33}) {
+    const std::string uid = Hex(SpanOf(std::vector<std::uint8_t>(16, static_cast<std::uint8_t>(id))));
+    EXPECT_EQ(std::count(uids.begin(), uids.end(), uid), id == 0x22 ? 1 : 0) << id;
+  }
+  EXPECT_EQ(RecordPayloads(written.value(), kS1, kDVal).size(), 3U);
+  EXPECT_EQ(ListedValidationCount(written.value()), 3U);
+}
+
+/// `xlsb` with byte `offset` of the `ordinal`-th (1-based) `type` record of `part` or-ed with `mask`.
+std::vector<std::uint8_t> WithPayloadBits(const std::vector<std::uint8_t>& xlsb, const char* part, std::uint16_t type,
+                                          std::size_t ordinal, std::size_t offset, std::uint8_t mask) {
+  io::ZipReader zip;
+  if (!zip.open(SpanOf(xlsb))) {
+    ADD_FAILURE() << "zip open failed";
+    return xlsb;
+  }
+  auto body = zip.read_entry(part);
+  if (!body) {
+    ADD_FAILURE() << "missing part " << part;
+    return xlsb;
+  }
+  std::vector<std::uint8_t> patched;
+  std::size_t seen = 0;
+  for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(body.value())) {
+    if (r.type == type && ++seen == ordinal && offset < r.payload.size) {
+      std::vector<std::uint8_t> payload(r.payload.data, r.payload.data + r.payload.size);
+      payload[offset] |= mask;
+      io::xlsb::emit_record(patched, r.type, payload);
+      continue;
+    }
+    io::xlsb::append_record(patched, body.value(), r);
+  }
+  EXPECT_GE(seen, ordinal);
+  return io::xlsb::RepackWithEntries(xlsb, {{part, patched}});
+}
+
+// The BrtDVals14 container takes the same rule: a wrapper ahead of its end record and the first of two ahead of G5's
+// record are dropped, and every validation loads.
+TEST(XlsbDv14, StrayUidWrapperInTheX14ContainerIsDropped) {
+  std::vector<std::uint8_t> bytes = ReadFileBytes(M7Path("xlsb"));
+  bytes = WithUidWrapper(bytes, kM7Sheet3, kDVal14, 2, 0x22);
+  bytes = WithUidWrapper(bytes, kM7Sheet3, kEndDVals14, 1, 0x33);
+  auto result = io::xlsb::read_xlsb(SpanOf(bytes));
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().workbook.sheet(1).validations().size(), 5U);
+  EXPECT_EQ(result.value().skipped_feature_count, 0U);
+}
+
+// G5's BrtDVal14 with a validation type outside the model is kept with the wrapper directly ahead of it; the record's
+// earlier wrapper and the one ahead of the end record go.
+TEST(XlsbDv14, KeptX14ValidationRecordKeepsOnlyItsOwnUidWrapper) {
+  std::vector<std::uint8_t> bytes = ReadFileBytes(M7Path("xlsb"));
+  // G5's flag word is at payload offset 61; its low bits hold the validation type.
+  bytes = WithPayloadBits(bytes, kM7Sheet3, kDVal14, 2, 61, 0x0FU);
+  bytes = WithUidWrapper(bytes, kM7Sheet3, kDVal14, 2, 0x22);
+  bytes = WithUidWrapper(bytes, kM7Sheet3, kEndDVals14, 1, 0x33);
+  auto result = io::xlsb::read_xlsb(SpanOf(bytes));
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  EXPECT_EQ(result.value().workbook.sheet(1).validations().size(), 4U);
+  EXPECT_EQ(result.value().skipped_feature_count, 1U);
+  auto written = io::xlsb::write_xlsb(result.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const std::vector<std::string> uids = RecordPayloads(written.value(), kM7Sheet3, io::xlsb::kUid);
+  for (const int id : {0x22, 0x33}) {
+    const std::string uid = Hex(SpanOf(std::vector<std::uint8_t>(16, static_cast<std::uint8_t>(id))));
+    EXPECT_EQ(std::count(uids.begin(), uids.end(), uid), id == 0x22 ? 1 : 0) << id;
+  }
+  EXPECT_EQ(RecordPayloads(written.value(), kM7Sheet3, kDVal14).size(), 2U);
 }
 
 // Bit 31, and the string-lookup bit on a rule that is not a list, are read as clear and saved clear, as Mac Excel
