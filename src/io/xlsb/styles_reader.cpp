@@ -318,16 +318,15 @@ Expected<void, Error> DecodeFill(ByteSpan payload, StylesTable& table) {
   if (rec.pattern != 0U) {
     RETURN_IF_ERROR(DecodePatternColor(p, rec.fg_argb, rec.fg));
     RETURN_IF_ERROR(DecodePatternColor(p, rec.bg_argb, rec.bg));
-    // The system-foreground / system-background palette pair is how a
-    // patterned fill says it chose neither colour; Excel writes no
-    // `<fgColor>` / `<bgColor>` for it. A fill the user did colour keeps
-    // its own foreground, so the pair is unambiguous.
-    if (rec.fg.kind == ColorSpec::Kind::kIndexed && rec.fg.indexed == kBrtColorAutoIndex &&
-        rec.bg.kind == ColorSpec::Kind::kIndexed && rec.bg.indexed == kBrtColorBackgroundIndex) {
-      rec.fg = ColorSpec{};
+    // The system background is how the record says the fill chose no background. Excel's .xlsx states it only beside
+    // a tinted foreground, and states no foreground either when that is the system one.
+    if (rec.bg.kind == ColorSpec::Kind::kIndexed && rec.bg.indexed == kBrtColorBackgroundIndex && rec.fg.tint == 0.0) {
       rec.bg = ColorSpec{};
-      rec.fg_argb = 0U;
       rec.bg_argb = 0U;
+      if (rec.fg.kind == ColorSpec::Kind::kIndexed && rec.fg.indexed == kBrtColorAutoIndex) {
+        rec.fg = ColorSpec{};
+        rec.fg_argb = 0U;
+      }
     }
   }
   table.fills.push_back(std::move(rec));

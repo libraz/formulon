@@ -493,6 +493,30 @@ TEST(XlsbFidelity, FillTableMatchesTheXlsxTwin) {
   EXPECT_TRUE(saw_yellow_solid) << "the yellow solid fill behind D4 did not survive the load";
 }
 
+// Excel's .xlsx states the system background of a solid fill beside a tinted foreground and nowhere else; the .xlsb
+// record always holds it.
+TEST(XlsbFidelity, SystemBackgroundIsStatedOnlyBesideATint) {
+  const std::string stem = std::string(FORMULON_FIXTURES_DIR) + "/excel/chartsheet_twins/cs_code_name";
+  const std::vector<std::uint8_t> binary_bytes = ReadFileBytes(stem + ".xlsb");
+  const std::vector<std::uint8_t> xml_bytes = ReadFileBytes(stem + ".xlsx");
+  auto from_binary = io::xlsb::read_xlsb(SpanOf(binary_bytes));
+  auto from_xml = io::read_ooxml(SpanOf(xml_bytes));
+  ASSERT_TRUE(static_cast<bool>(from_binary)) << from_binary.error().message;
+  ASSERT_TRUE(static_cast<bool>(from_xml)) << from_xml.error().message;
+  const std::vector<FillRecord>& binary = from_binary.value().workbook.styles().fills;
+  const std::vector<FillRecord>& xml = from_xml.value().workbook.styles().fills;
+  ASSERT_EQ(binary.size(), xml.size());
+  std::size_t stated = 0;
+  for (std::size_t i = 0; i < binary.size(); ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_EQ(static_cast<int>(binary[i].bg.kind), static_cast<int>(xml[i].bg.kind));
+    EXPECT_EQ(binary[i].bg.indexed, xml[i].bg.indexed);
+    stated += xml[i].bg.kind == ColorSpec::Kind::kIndexed ? 1U : 0U;
+  }
+  EXPECT_GT(stated, 0U);
+  EXPECT_LT(stated, xml.size() - 2U);
+}
+
 TEST(XlsbFidelity, BorderTableMatchesTheXlsxTwin) {
   const Workbook from_binary = LoadFixture();
   const Workbook from_xml = LoadXlsxTwin();
