@@ -232,7 +232,7 @@ std::optional<std::string> page_setup_xml(ByteSpan payload) {
   const std::uint32_t copies = load_u32(payload.data + 12);
   const std::uint16_t first = load_u16(payload.data + 16);
   const std::uint16_t flags = load_u16(payload.data + 18);
-  if ((flags & ~kPageKnownFlags) != 0U || copies == 0U || ((flags & kPageUseFirstPage) == 0U && first != 1U)) {
+  if ((flags & ~kPageKnownFlags) != 0U || copies == 0U) {
     return std::nullopt;
   }
   std::string xml = "<pageSetup";
@@ -240,7 +240,8 @@ std::optional<std::string> page_setup_xml(ByteSpan payload) {
   if (paper != 1U) {
     append_xml_attr_uint(xml, "paperSize", paper);
   }
-  if ((flags & kPageUseFirstPage) != 0U) {
+  // A number the flag leaves unused is stated too, as in a worksheet's page setup.
+  if ((flags & kPageUseFirstPage) != 0U || first != 1U) {
     append_xml_attr_uint(xml, "firstPageNumber", first);
   }
   xml.append((flags & kPageLandscape) != 0U ? " orientation=\"landscape\"" : " orientation=\"portrait\"");
@@ -269,6 +270,17 @@ std::optional<std::string> page_setup_xml(ByteSpan payload) {
   return xml;
 }
 
+// The BrtCsPageSetup bit of a boolean `<pageSetup>` attribute; 0 for any other attribute.
+std::uint16_t page_setup_bit(std::string_view name) {
+  if (name == "blackAndWhite") {
+    return kPageBlackAndWhite;
+  }
+  if (name == "draft") {
+    return kPageDraft;
+  }
+  return name == "useFirstPageNumber" ? kPageUseFirstPage : std::uint16_t{0};
+}
+
 // BrtCsPageSetup for `<pageSetup>`; nullopt when it states something without a measured record form.
 std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_node& page_setup) {
   std::uint32_t paper = 1;
@@ -280,7 +292,11 @@ std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_no
   std::uint16_t flags = 0;
   for (const pugi::xml_attribute attr : page_setup.attributes()) {
     const std::string_view name = attr.name();
-    if (name == "paperSize") {
+    if (const std::uint16_t bit = page_setup_bit(name); bit != 0U) {
+      if (read_xsd_bool(attr, false)) {
+        flags |= bit;
+      }
+    } else if (name == "paperSize") {
       paper = parse_xml_u32_attr(attr, paper);
     } else if (name == "horizontalDpi") {
       h_dpi = parse_xml_u32_attr(attr, h_dpi);
@@ -296,14 +312,11 @@ std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_no
       copies = parse_xml_u32_attr(attr, copies);
     } else if (name == "orientation" && std::string_view(attr.value()) == "landscape") {
       flags |= kPageLandscape;
-    } else if (name == "orientation" && std::string_view(attr.value()) == "portrait") {
+    } else if (name == "orientation" &&
+               (std::string_view(attr.value()) == "portrait" || std::string_view(attr.value()) == "default")) {
       // Portrait is the clear bit.
-    } else if (name == "blackAndWhite" && read_xsd_bool(attr, false)) {
-      flags |= kPageBlackAndWhite;
-    } else if (name == "draft" && read_xsd_bool(attr, false)) {
-      flags |= kPageDraft;
-    } else if (name == "useFirstPageNumber" && read_xsd_bool(attr, false)) {
-      flags |= kPageUseFirstPage;
+    } else if (name == "usePrinterDefaults" || name == "xmlns" || strings::starts_with(name, "xmlns:")) {
+      // The record has no field for these, nor has a worksheet's.
     } else if (local_name(attr.name()) == "id" && *attr.value() != '\0') {
       rid = attr.value();
     } else {
