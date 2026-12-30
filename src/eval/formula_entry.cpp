@@ -223,6 +223,10 @@ parser::OwnName folded_entry_name(const void* ctx, parser::EnteredNameKind kind,
     }
     local = static_cast<std::int32_t>(qualifier);
   }
+  // Few entries are renamed; any other mention keeps its spelling without a walk over the names.
+  if (folded_name(entry.folds, typed, local) == nullptr && folded_name(entry.folds, typed, -1) == nullptr) {
+    return {};
+  }
   for (const std::int32_t scope : {local, -1}) {
     if (listed_name(*entry.names, typed, scope) != nullptr) {
       return {};
