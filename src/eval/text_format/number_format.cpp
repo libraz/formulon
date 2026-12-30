@@ -140,24 +140,25 @@ int format_decimal_places(std::string_view format) {
   return most;
 }
 
-// Whether a section holds an elapsed hour (`[h]`) beside an `AM/PM` marker.
+// Whether a section holds an elapsed hour (`[h]`) beside an `AM/PM` or Chinese AM/PM marker.
 bool elapsed_hour_beside_marker(const Section& section) noexcept {
   bool elapsed_hour = false;
   bool marker = false;
   for (const Token& tk : section.tokens) {
     elapsed_hour = elapsed_hour || tk.kind == Tok::DateElapsedH;
-    marker = marker || tk.kind == Tok::AmPm;
+    marker = marker || tk.kind == Tok::AmPm || tk.kind == Tok::AmPmChinese;
   }
   return elapsed_hour && marker;
 }
 
-// Whether a section holds an elapsed unit (`[h]`, `[m]`, `[s]`) beside an `AM/PM` or `A/P` marker.
+// Whether a section holds an elapsed unit (`[h]`, `[m]`, `[s]`) beside an `AM/PM`, `A/P` or Chinese AM/PM
+// marker.
 bool elapsed_time_beside_marker(const Section& section) noexcept {
   bool elapsed = false;
   bool marker = false;
   for (const Token& tk : section.tokens) {
     elapsed = elapsed || tk.kind == Tok::DateElapsedH || tk.kind == Tok::DateElapsedM || tk.kind == Tok::DateElapsedS;
-    marker = marker || tk.kind == Tok::AmPm || tk.kind == Tok::AP;
+    marker = marker || tk.kind == Tok::AmPm || tk.kind == Tok::AP || tk.kind == Tok::AmPmChinese;
   }
   return elapsed && marker;
 }

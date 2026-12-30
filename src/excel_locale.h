@@ -224,7 +224,7 @@ struct LocaleFacts {
   bool short_meridiem;
   /// The `AM/PM` marker writes its own letters, each in the case the code types it, rather than the names.
   bool meridiem_spells_code;
-  /// TEXT refuses a section that holds an elapsed hour (`[h]`) beside an `AM/PM` marker.
+  /// TEXT refuses a section that holds an elapsed hour (`[h]`) beside an `AM/PM` or Chinese AM/PM marker.
   bool elapsed_hour_refuses_meridiem;
   /// TEXT refuses a section whose `*` fill takes a wide character; otherwise that fill is dropped like any other.
   bool wide_fill_refuses_text;

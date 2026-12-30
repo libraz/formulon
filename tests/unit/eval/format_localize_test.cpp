@@ -269,10 +269,7 @@ TEST(FormatLocalizeRender, SpanishTextRefusesAnElapsedHourBesideAMarker) {
   for (const ExcelProfile profile :
        {ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsES}, ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsMX}}) {
     EXPECT_EQ(Render(0.75, "[h]:mm AM/PM", profile).status, FormatStatus::kValueError);
-    // The Chinese marker is not the AM/PM marker; that section renders as before.
-    const Rendered chinese = Render(0.75, "[h]:mm 上午/下午", profile);
-    EXPECT_EQ(chinese.status, FormatStatus::kOk);
-    EXPECT_EQ(chinese.text, "18:00 下午");
+    EXPECT_EQ(Render(0.75, "[h]:mm 上午/下午", profile).status, FormatStatus::kValueError);
     const Rendered letters = Render(0.75, "[h]:mm a/p", profile);
     EXPECT_EQ(letters.status, FormatStatus::kOk);
     EXPECT_EQ(letters.text, "18:00 00/p");
@@ -283,14 +280,23 @@ TEST(FormatLocalizeRender, SpanishTextRefusesAnElapsedHourBesideAMarker) {
 TEST(FormatLocalizeRender, StoredCodeRefusesAnElapsedTimeBesideAMarker) {
   for (const ExcelProfile profile : {mac_365_en_us_profile(), ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsES},
                                      ExcelProfile{ExcelHost::kMac365, ExcelLocale::kEsMX}}) {
-    for (const char* code :
-         {"[h]:mm AM/PM", "[h]:mm:ss AM/PM", "[m]:ss AM/PM", "[s] AM/PM", "[h]:mm A/P", "[m]:ss A/P", "[s] A/P"}) {
+    for (const char* code : {"[h]:mm AM/PM", "[h]:mm:ss AM/PM", "[m]:ss AM/PM", "[s] AM/PM", "[h]:mm A/P", "[m]:ss A/P",
+                             "[s] A/P", "[h]:mm 上午/下午", "[m]:ss 上午/下午", "[s] 上午/下午"}) {
       EXPECT_EQ(Render(0.75, code, profile, FormatDialect::kStored).status, FormatStatus::kValueError) << code;
     }
     EXPECT_EQ(Render(1.75, "[h]:mm:ss", profile, FormatDialect::kStored).text, "42:00:00");
     // Each section is judged on its own.
     EXPECT_EQ(Render(1.75, "[h]:mm;h:mm AM/PM", profile, FormatDialect::kStored).text, "42:00");
   }
+}
+
+// Excel does not store the code: the cell keeps its earlier format.
+TEST(FormatLocalizeRender, EntryRefusesAnElapsedTimeBesideAChineseMarker) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  for (const char* code : {"[h]:mm 上午/下午", "[m]:ss 上午/下午", "[s] 上午/下午"}) {
+    EXPECT_FALSE(text_format::entry_accepts_format(code)) << code;
+  }
+  EXPECT_TRUE(text_format::entry_accepts_format("h:mm 上午/下午"));
 }
 
 TEST(FormatLocalizeRender, TextRefusesADecimalPointAheadOfTheFirstDateToken) {
