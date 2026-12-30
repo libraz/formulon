@@ -921,10 +921,14 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   }
   RETURN_IF_ERROR(add_x14_rules(tail.after_hyperlinks, cf_formats, frt_ctx, sheet.name(), own_index, rules14_linked,
                                 retained14_ids));
+  // A retained BrtBeginDVals container (one holding records outside the model) takes the main validations in place.
+  ASSIGN_OR_RETURN(const bool dvals_placed, place_listed_validations(tail.after_merges_before_hyperlinks,
+                                                                     tail.extern_sheets, sheet.validations(), frt_ctx,
+                                                                     sheet.name(), sheet.validations_extra_attrs()));
   // Validations naming another sheet are model-owned BrtDVal14 records,
   // rewritten in place like the x14 CF rules.
-  RETURN_IF_ERROR(
-      place_x14_validations(tail, sheet.validations(), frt_ctx, sheet.name(), sheet.validations_extra_attrs()));
+  RETURN_IF_ERROR(place_x14_validations(tail, sheet.validations(), frt_ctx, sheet.name(),
+                                        sheet.validations_extra_attrs(), dvals_placed));
   RETURN_IF_ERROR(add_sparkline_groups(tail.after_hyperlinks, sheet.ext_lst_xml(), frt_ctx, sheet.name(), own_index));
   // A model-owned drawing replaces any retained BrtDrawing record.
   if (owns_drawing) {
@@ -953,10 +957,6 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
        {&tail.before_merges, &tail.after_merges_before_hyperlinks, &tail.after_hyperlinks}) {
     collect_x14_rule_ids(*slot, x14_payload_ids);
   }
-  // A retained BrtBeginDVals container (one holding records outside the model) takes the main validations in place.
-  ASSIGN_OR_RETURN(const bool dvals_placed, place_listed_validations(tail.after_merges_before_hyperlinks,
-                                                                     tail.extern_sheets, sheet.validations(), frt_ctx,
-                                                                     sheet.name(), sheet.validations_extra_attrs()));
   RETURN_IF_ERROR(EmitFormattingAndValidation(body, sheet, cf_formats, tail.after_merges_before_hyperlinks, frt_ctx,
                                               x14_linked, x14_payload_ids, absent_phonetic, dvals_placed));
   RETURN_IF_ERROR(EmitHyperlinks(body, sheet, hyperlink_ids, book_directory));

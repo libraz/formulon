@@ -646,10 +646,11 @@ void take_x14_validations(const std::vector<std::uint8_t>& records, const Featur
 
 Expected<void, Error> place_x14_validations(XlsbSheetTail& tail, const std::vector<DataValidation>& validations,
                                             const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
-                                            std::string_view container_attrs) {
+                                            std::string_view container_attrs, bool listed_kept) {
   const std::vector<const DataValidation*> pending =
       ContainerValidations(validations, kX14Kind, own_sheet, ctx.sheet_names);
-  const bool listed = !ContainerValidations(validations, kListedKind, own_sheet, ctx.sheet_names).empty();
+  const bool listed =
+      listed_kept || !ContainerValidations(validations, kListedKind, own_sheet, ctx.sheet_names).empty();
   // The attributes go on the x14 container only when no BrtBeginDVals container is written.
   const std::string_view head_attrs = listed ? std::string_view() : container_attrs;
   const FeatureFormulaLoadView load_view(ctx, tail.extern_sheets, own_sheet);

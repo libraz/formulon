@@ -2340,6 +2340,45 @@ TEST(XlsbFeatureRecords, AboveAverageDeviationsRoundTrip) {
   EXPECT_TRUE(static_cast<bool>(again)) << again.error().message;
 }
 
+// A main container kept for BrtDVal records outside the model carries the container attributes, so the x14
+// container writes none, as when the model's own validations fill the main container.
+TEST(XlsbDv14, ContainerAttributesStayOnAKeptMainContainer) {
+  Workbook wb = ReadXlsbBytes(ReadFileBytes(M7Path("xlsb")));
+  wb.sheet(1).set_validations_extra_attrs(" disablePrompts=\"1\"");
+  auto written = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+  const std::vector<std::string> heads14 = RecordPayloads(written.value(), kM7Sheet3, kBeginDVals14);
+  ASSERT_EQ(heads14.size(), 1U);
+
+  io::ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
+  auto body = zip.read_entry(kM7Sheet3);
+  ASSERT_TRUE(static_cast<bool>(body));
+  // Every main validation loses its ranges, so the reader keeps the main container as read.
+  std::vector<std::uint8_t> patched;
+  for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(body.value())) {
+    if (r.type != kDVal) {
+      io::xlsb::append_record(patched, body.value(), r);
+      continue;
+    }
+    // Flags, then the sqref: a count and 16 bytes per range.
+    std::vector<std::uint8_t> payload(r.payload.data, r.payload.data + r.payload.size);
+    const std::uint32_t ranges = io::xlsb::load_u32(payload.data() + 4);
+    io::xlsb::store_u32(payload.data() + 4, 0U);
+    payload.erase(payload.begin() + 8, payload.begin() + 8 + static_cast<std::ptrdiff_t>(16U * ranges));
+    io::xlsb::emit_record(patched, kDVal, payload);
+  }
+
+  const Workbook back = ReadXlsbBytes(io::xlsb::RepackWithEntries(written.value(), {{kM7Sheet3, patched}}));
+  EXPECT_EQ(back.sheet(1).validations().size(), 2U);
+  EXPECT_EQ(back.sheet(1).validations_extra_attrs(), " disablePrompts=\"1\"");
+  auto again = io::xlsb::write_xlsb(back);
+  ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+  EXPECT_EQ(RecordPayloads(again.value(), kM7Sheet3, kBeginDVals),
+            RecordPayloads(written.value(), kM7Sheet3, kBeginDVals));
+  EXPECT_EQ(RecordPayloads(again.value(), kM7Sheet3, kBeginDVals14), heads14);
+}
+
 /// A rule head with `priority` as iPri: iType, iTemplate and dxfId first, behind an empty FRT header for x14.
 std::vector<std::uint8_t> RuleHeadPayload(bool x14, std::uint32_t priority) {
   std::vector<std::uint8_t> out;

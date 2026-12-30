@@ -106,10 +106,12 @@ void take_x14_validations(const std::vector<std::uint8_t>& records, const Featur
 /// rewritten from them in order and the rest appended to it, or to a new
 /// container after the x14 CF one. A record `take_x14_validations` could not
 /// adopt stays verbatim; a container left empty goes. The container header
-/// carries `container_attrs` when no validation is left for BrtBeginDVals.
+/// carries `container_attrs` only when no BrtBeginDVals container is written:
+/// `listed_kept` is false (`place_listed_validations` placed no retained one)
+/// and no validation is left for one.
 Expected<void, Error> place_x14_validations(XlsbSheetTail& tail, const std::vector<DataValidation>& validations,
                                             const FeatureFormulaWriteContext& ctx, std::string_view own_sheet,
-                                            std::string_view container_attrs);
+                                            std::string_view container_attrs, bool listed_kept);
 
 }  // namespace xlsb
 }  // namespace io
