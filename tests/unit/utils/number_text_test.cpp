@@ -396,12 +396,8 @@ TEST(AppendXmlNumber, NonFiniteWritesNothing) {
   EXPECT_EQ(out, "0.5");
 }
 
-// The fixed-notation spelling picks 15 digits only when they round-trip, and
-// that check must not read the process locale. Under a comma-decimal
-// LC_NUMERIC a locale-reading strtod stops at the '.', fails the round-trip
-// and the writer falls back to 17 digits ("0.10000000000000001"); the locale
-// branch below is the one that fails without the fix. Where no such locale is
-// installed the same assertions still pin the 15-digit form.
+// The spelling must not read the process locale: the decimal point stays '.'
+// under a comma-decimal LC_NUMERIC.
 TEST(AppendXmlNumber, UnaffectedByCommaDecimalHostLocale) {
   locale_t comma_locale = static_cast<locale_t>(0);
   for (const char* name : {"de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "fr_FR.utf8", "de_DE", "fr_FR"}) {

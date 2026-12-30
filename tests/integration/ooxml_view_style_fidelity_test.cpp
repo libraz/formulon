@@ -561,6 +561,16 @@ TEST(CalcPrFidelity, EveryAttributeSurvivesAResave) {
   }
 }
 
+TEST(CalcPrFidelity, IterateDeltaIsSpelledAsAnyOtherNumber) {
+  for (const char* delta : {"1E-4", "0.1", "0.05", "1.2345678901234499E-4"}) {
+    const std::string attr = std::string("iterateDelta=\"") + delta + "\"";
+    Workbook loaded =
+        LoadOrDie(BuildPackage(Worksheet("<sheetData/>"), "<calcPr calcId=\"191029\" iterate=\"1\" " + attr + "/>"));
+    const std::string xml = ReadPart(SaveOrDie(loaded), "xl/workbook.xml");
+    EXPECT_TRUE(Has(xml, attr)) << attr << "\n" << xml;
+  }
+}
+
 TEST(CalcPrFidelity, DefaultsEmitNoElement) {
   Workbook wb = Workbook::create();
   wb.mutable_calc_options() = CalcOptions{};

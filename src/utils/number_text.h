@@ -61,8 +61,10 @@ void append_excel_exponent(std::string& out, int exp, int min_digits);
 /// chart `c:v` (the two are byte-identical).
 ///
 ///   * Zero and denormals are `0`.
-///   * Leading-digit decimal exponent in [-1, 15]: fixed notation with 15
-///     significant digits when that round-trips, else 17.
+///   * A count of hundredths that fits a compact (RK) record, read back
+///     exactly by dividing it by 100: at most two decimals (`0.05`, `1.4`).
+///   * Leading-digit decimal exponent in [-1, 15]: fixed notation with 17
+///     significant digits (`1.1000000000000001`).
 ///   * Otherwise: 17 significant digits in exponential form, `E` plus an
 ///     explicit sign, no exponent padding (`1.23E-2`, `1E+16`).
 ///   * Trailing zeros (and a bare `.`) are stripped in both forms.

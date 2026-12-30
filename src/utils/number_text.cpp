@@ -20,7 +20,6 @@
 #include <string_view>
 
 #include "double-conversion/double-conversion.h"
-#include "utils/double_parse.h"
 
 namespace formulon {
 namespace {
@@ -466,6 +465,9 @@ Sci ParseSci(const char* buf, int len) {
   return r;
 }
 
+/// Count of hundredths an RK record's 30-bit signed integer holds, exclusive.
+constexpr double kRkHundredthsLimit = 536870912.0;
+
 }  // namespace
 
 bool append_xml_number(std::string& out, double value) {
@@ -482,8 +484,25 @@ bool append_xml_number(std::string& out, double value) {
   }
   const double mag = std::fabs(value);
   char buf[48];
-  int buf_len = format_exponential(buf, sizeof(buf), mag, 16);
-  Sci s = ParseSci(buf, buf_len);
+  const double scaled = mag * 100.0;
+  if (scaled < kRkHundredthsLimit) {
+    const auto hundredths = static_cast<std::uint32_t>(scaled);
+    if (static_cast<double>(hundredths) == scaled && scaled / 100.0 == mag) {
+      format_unsigned(buf, sizeof(buf), hundredths / 100U);
+      out.append(buf);
+      const std::uint32_t decimals = hundredths % 100U;
+      if (decimals != 0U) {
+        out.push_back('.');
+        out.push_back(static_cast<char>('0' + decimals / 10U));
+        if (decimals % 10U != 0U) {
+          out.push_back(static_cast<char>('0' + decimals % 10U));
+        }
+      }
+      return true;
+    }
+  }
+  const int buf_len = format_exponential(buf, sizeof(buf), mag, 16);
+  const Sci s = ParseSci(buf, buf_len);
   if (s.exp10 < -1 || s.exp10 > 15) {
     out.push_back(s.digits[0]);
     if (s.n > 1) {
@@ -492,16 +511,6 @@ bool append_xml_number(std::string& out, double value) {
     }
     append_excel_exponent(out, s.exp10, 0);
     return true;
-  }
-  // Fixed notation: 15 significant digits when they round-trip, else 17. Seventeen digits that trim to 15 or fewer
-  // already are the 15-digit rounding, and it round-trips.
-  if (s.n > 15) {
-    buf_len = format_exponential(buf, sizeof(buf), mag, 14);
-    double round_trip = 0.0;
-    if (parse_double_exact(std::string_view(buf, static_cast<std::size_t>(buf_len)), &round_trip) &&
-        round_trip == mag) {
-      s = ParseSci(buf, buf_len);
-    }
   }
   if (s.exp10 < 0) {
     out.append("0.");

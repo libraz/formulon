@@ -69,11 +69,10 @@ std::optional<std::string> XmlElementText(std::string_view text) {
   return std::string(doc.first_child().text().get());
 }
 
-/// Excel spells `refreshedDate` with 17 significant digits, not the shorter cell-value form.
 std::string RefreshedDateText(double value) {
-  char text[32];
-  const int length = format_general(text, sizeof(text), value, 17);
-  return std::string(text, static_cast<std::size_t>(length));
+  std::string text;
+  append_xml_number(text, value);
+  return text;
 }
 
 void ReadRoot(const pcd::Document& doc, pivot::PivotCache& cache) {

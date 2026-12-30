@@ -16,8 +16,8 @@
 #include "parser/structured_ref_payload.h"
 #include "sheet.h"
 #include "utils/arena.h"
+#include "utils/double_format.h"
 #include "utils/formula_text.h"
-#include "utils/number_text.h"
 #include "value.h"
 #include "workbook.h"
 #include "workbook_formula_index.h"
@@ -38,7 +38,7 @@ std::string value_label(const Value& value) {
   }
   if (value.is_number()) {
     std::string out;
-    append_xml_number(out, value.as_number());
+    format_double(out, value.as_number());
     return out;
   }
   if (value.is_boolean()) {

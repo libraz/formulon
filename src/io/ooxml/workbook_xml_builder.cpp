@@ -47,7 +47,6 @@
 #include "pugixml.hpp"
 #include "unknown_relationship.h"
 #include "utils/arena.h"
-#include "utils/double_format.h"
 #include "utils/structured_log.h"
 #include "utils/xsd_bool.h"
 #include "workbook.h"
@@ -790,9 +789,7 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
         append_xml_attr_uint(out, "iterateCount", iter.max_iterations);
       }
       if (iter.max_change != kDefaultMaxChange) {
-        out.append(" iterateDelta=\"");
-        format_double(out, iter.max_change);
-        out.push_back('"');
+        append_xml_attr_number(out, "iterateDelta", iter.max_change);
       }
       if (!calc.full_precision) {
         emit_xsd_bool_attr(out, "fullPrecision", false);
