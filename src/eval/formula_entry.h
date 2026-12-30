@@ -13,9 +13,9 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -54,7 +54,7 @@ class EnteredSpellings {
   static std::string_view record(const void* self, std::string_view typed);
 
   // Written through the `const void*` the spelling callbacks take.
-  mutable std::deque<std::pair<std::string, std::string>> spellings_;
+  mutable std::unordered_map<std::string, std::string> spellings_;
   bool seeded_ = false;
 };
 

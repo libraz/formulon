@@ -734,14 +734,7 @@ EntryResult enter_outside_cell(const Workbook& book, EnteredSpellings& spellings
 
 std::string_view EnteredSpellings::record(const void* self, std::string_view typed) {
   auto& spellings = static_cast<const EnteredSpellings*>(self)->spellings_;
-  std::string key = sheet_names::wide_key(typed).value_or(std::string(typed));
-  for (const auto& [seen_key, spelling] : spellings) {
-    if (seen_key == key) {
-      return spelling;
-    }
-  }
-  spellings.emplace_back(std::move(key), std::string(typed));
-  return spellings.back().second;
+  return spellings.emplace(sheet_names::wide_key(typed).value_or(std::string(typed)), typed).first->second;
 }
 
 std::string_view EnteredSpellings::spelling(const Workbook& book, std::string_view typed) {
@@ -770,14 +763,9 @@ std::string_view EnteredSpellings::spelling(const Workbook& book, std::string_vi
 
 std::string_view EnteredSpellings::adopt(const Workbook& book, std::string_view name) {
   (void)spelling(book, name);
-  const std::string key = sheet_names::wide_key(name).value_or(std::string(name));
-  for (auto& [seen_key, seen] : spellings_) {
-    if (seen_key == key) {
-      seen.assign(name.data(), name.size());
-      return seen;
-    }
-  }
-  return spelling(book, name);
+  std::string& seen = spellings_[sheet_names::wide_key(name).value_or(std::string(name))];
+  seen.assign(name.data(), name.size());
+  return seen;
 }
 
 EntryResult enter_cell_formula(const Workbook& book, EnteredSpellings& spellings, std::size_t sheet, std::uint32_t row,
