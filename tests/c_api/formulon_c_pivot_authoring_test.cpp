@@ -6,7 +6,9 @@
 
 #include "formulon_c_out_index.h"
 #include "formulon_c_pivot_test_helpers.h"
+#include "pivot/pivot_types.h"
 #include "utils/date_time.h"
+#include "workbook.h"
 
 namespace {
 
@@ -787,6 +789,41 @@ TEST(FormulonCApiPivot, ItemsAddedAfterClearingSetTheLayoutOrder) {
   ASSERT_EQ(fm_sheet_add_pivot_field_item(wb.handle, 0, pivot_index, 0, "South", 1, ignored_index()), 0);
   ASSERT_EQ(fm_sheet_add_pivot_field_item(wb.handle, 0, pivot_index, 0, "North", 1, ignored_index()), 0);
   EXPECT_EQ(RowLabels(wb.handle, pivot_index), (std::vector<std::string>{"North", "South"}));
+}
+
+// Items are addressed by position, so a page selection, a show-as base item or a format over the cleared items would
+// mean other items once the list is filled in another order.
+TEST(FormulonCApiPivot, ClearingItemsDropsWhatAddressesThemByPosition) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  formulon::pivot::PivotTable& table = *wb.handle->workbook().sheet(0).mutable_pivot_tables()[pivot_index];
+  formulon::pivot::PivotPageField page;
+  page.field_index = 0U;
+  page.item_index = 1U;
+  table.mutable_page_fields().push_back(page);
+  formulon::pivot::PivotDataField& data_field = table.mutable_data_fields()[0];
+  data_field.show_as = formulon::pivot::ShowValuesAs::PercentOf;
+  data_field.show_as_base_field = 0U;
+  data_field.show_as_base_item = 1U;
+  formulon::pivot::PivotTableAreaReference reference;
+  reference.field = 0U;
+  formulon::pivot::PivotFormat whole_field;
+  whole_field.area.references.push_back(reference);
+  reference.items = {1U};
+  formulon::pivot::PivotFormat one_item;
+  one_item.area.references.push_back(reference);
+  table.mutable_formats().push_back(whole_field);
+  table.mutable_formats().push_back(one_item);
+
+  ASSERT_EQ(fm_sheet_clear_pivot_field_items(wb.handle, 0, pivot_index, 0), 0) << fm_get_last_error_message();
+  EXPECT_FALSE(table.page_fields()[0].item_index.has_value());
+  EXPECT_EQ(table.data_fields()[0].show_as_base_field, 0U);
+  EXPECT_FALSE(table.data_fields()[0].show_as_base_item.has_value());
+  ASSERT_EQ(table.formats().size(), 1U);
+  EXPECT_TRUE(table.formats()[0].area.references[0].items.empty());
 }
 
 TEST(FormulonCApiPivot, ListedItemsRefuseDuplicatesAndClearingAllowsACustomOrder) {

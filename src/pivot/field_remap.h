@@ -68,6 +68,10 @@ void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& r
 /// `gone` marks; the field list itself is left as it is.
 void drop_formats_on_fields(PivotTable& table, const std::vector<bool>& gone);
 
+/// Empties the item list of field `field_index`, with what addresses its positions: a page selection and a show-as
+/// base item are cleared, and the formats and chart formats naming its items are removed.
+void clear_field_items(PivotTable& table, std::size_t field_index);
+
 /// Removes the date filters of `table` on a cache field that does not hold nothing but dates (a mixed or
 /// numeric field, whose filter Excel drops at refresh). Filters on group fields stay.
 void discard_date_filters_on_non_date_fields(PivotTable& table, const PivotCache& cache);

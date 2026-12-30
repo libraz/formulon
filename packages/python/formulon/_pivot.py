@@ -1298,6 +1298,9 @@ class Pivot(_NoCopy):
     def clear_field_items(self, field_index: PivotFieldRef) -> None:
         """Drop every manual-filter item from pivot field ``field_index``.
 
+        What addresses an item by its position goes too: the field's page selection, the base
+        item of a data field shown against it, and the formats on its items.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:

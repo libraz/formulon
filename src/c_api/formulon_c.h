@@ -11188,6 +11188,9 @@ FM_API fm_status_t fm_sheet_add_pivot_field_item_by_cache_index(fm_workbook_t* w
 /**
  * @brief Drops every manual-filter item from pivot field `field_index`.
  *
+ * What addresses an item by its position goes too: the field's page selection, the base item of a data field shown
+ * against it, and the formats on its items.
+ *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.

@@ -221,17 +221,11 @@ void relist_base_items(Workbook& wb, const PivotCache& cache, std::size_t base, 
     }
     PivotField& field = table.mutable_fields()[base];
     const bool listed = is_item_axis(field.axis) || !field.items.empty();
-    field.items.clear();
-    field.marker_items.clear();
+    clear_field_items(table, base);
+    drop_formats_on_field(table, base);
     if (grouped) {
       field.sort.manual = true;
     }
-    for (PivotPageField& page : table.mutable_page_fields()) {
-      if (page.field_index == base) {
-        page.item_index.reset();
-      }
-    }
-    drop_formats_on_field(table, base);
     if (listed) {
       keep_field_items(field, cache.fields()[base]);
     }

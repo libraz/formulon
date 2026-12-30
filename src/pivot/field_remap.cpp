@@ -212,6 +212,20 @@ void remap_areas(std::vector<Entry>& entries, const IndexMap& fields, const Fiel
                 entries.end());
 }
 
+// Removes the entries whose area names an item of field `field`.
+template <typename Entry>
+void drop_item_areas(std::vector<Entry>& entries, std::size_t field) {
+  entries.erase(std::remove_if(entries.begin(), entries.end(),
+                               [field](const Entry& entry) {
+                                 const std::vector<PivotTableAreaReference>& refs = entry.area.references;
+                                 return std::any_of(refs.begin(), refs.end(),
+                                                    [field](const PivotTableAreaReference& ref) {
+                                                      return ref.field == field && !ref.items.empty();
+                                                    });
+                               }),
+                entries.end());
+}
+
 }  // namespace
 
 void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& remap) {
@@ -336,6 +350,26 @@ void drop_formats_on_fields(PivotTable& table, const std::vector<bool>& gone) {
   const std::vector<PositionMap> positions;
   remap_areas(table.mutable_formats(), fields, keep_items, positions);
   remap_areas(table.mutable_chart_formats(), fields, keep_items, positions);
+}
+
+void clear_field_items(PivotTable& table, std::size_t field_index) {
+  PivotField& field = table.mutable_fields()[field_index];
+  field.items.clear();
+  field.marker_items.clear();
+  for (PivotPageField& page : table.mutable_page_fields()) {
+    if (page.field_index == field_index) {
+      page.item_index.reset();
+    }
+  }
+  for (PivotDataField& data_field : table.mutable_data_fields()) {
+    if (data_field.show_as != ShowValuesAs::Normal && data_field.show_as_base_field == field_index &&
+        data_field.show_as_base_item.has_value() && *data_field.show_as_base_item != kShowAsBasePrev &&
+        *data_field.show_as_base_item != kShowAsBaseNext) {
+      data_field.show_as_base_item.reset();
+    }
+  }
+  drop_item_areas(table.mutable_formats(), field_index);
+  drop_item_areas(table.mutable_chart_formats(), field_index);
 }
 
 void discard_date_filters_on_non_date_fields(PivotTable& table, const PivotCache& cache) {

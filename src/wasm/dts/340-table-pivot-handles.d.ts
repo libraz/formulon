@@ -370,6 +370,9 @@ export interface Pivot {
   ): number;
   /** Drops every manual-filter item from pivot field `fieldIndex`.
    *
+   *  What addresses an item by its position goes too: the field's page selection, the base item of a data field
+   *  shown against it, and the formats on its items.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */

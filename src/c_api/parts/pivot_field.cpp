@@ -17,6 +17,7 @@
 #include "c_api/parts/struct_v1_sizes.h"
 #include "pivot/field_grouping.h"
 #include "pivot/field_patch.h"
+#include "pivot/field_remap.h"
 #include "pivot/filter_engine.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_table.h"
@@ -295,8 +296,7 @@ fm_status_t apply_clear_pivot_field_items(fm_workbook_t* wb, std::size_t sheet_i
     return rc;
   }
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
-  field->items.clear();
-  field->marker_items.clear();
+  formulon::pivot::clear_field_items(*table, field_index);
   return edit.commit();
 }
 
