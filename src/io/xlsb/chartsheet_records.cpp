@@ -77,10 +77,13 @@ constexpr std::uint32_t kNullWideString = 0xFFFFFFFFU;
 // The dpi an absent horizontalDpi or verticalDpi states.
 constexpr std::uint32_t kDefaultDpi = 600;
 constexpr std::uint16_t kPageLandscape = 0x0001U;
+// usePrinterDefaults="0". Excel stores it with a zero paper, dpi and copies and a clear orientation.
+constexpr std::uint16_t kPageNoPrinterDefaults = 0x0002U;
 constexpr std::uint16_t kPageBlackAndWhite = 0x0004U;
 constexpr std::uint16_t kPageUseFirstPage = 0x0010U;
 constexpr std::uint16_t kPageDraft = 0x0020U;
-constexpr std::uint16_t kPageKnownFlags = kPageLandscape | kPageBlackAndWhite | kPageUseFirstPage | kPageDraft;
+constexpr std::uint16_t kPageKnownFlags =
+    kPageLandscape | kPageNoPrinterDefaults | kPageBlackAndWhite | kPageUseFirstPage | kPageDraft;
 
 // `text` as a hex number; nullopt unless it is exactly `digits` hex digits (eight for AARRGGBB).
 std::optional<std::uint32_t> parse_hex(std::string_view text, std::size_t digits) {
@@ -232,7 +235,7 @@ std::optional<std::string> page_setup_xml(ByteSpan payload) {
   const std::uint32_t copies = load_u32(payload.data + 12);
   const std::uint16_t first = load_u16(payload.data + 16);
   const std::uint16_t flags = load_u16(payload.data + 18);
-  if ((flags & ~kPageKnownFlags) != 0U || copies == 0U) {
+  if ((flags & ~kPageKnownFlags) != 0U) {
     return std::nullopt;
   }
   std::string xml = "<pageSetup";
@@ -245,6 +248,9 @@ std::optional<std::string> page_setup_xml(ByteSpan payload) {
     append_xml_attr_uint(xml, "firstPageNumber", first);
   }
   xml.append((flags & kPageLandscape) != 0U ? " orientation=\"landscape\"" : " orientation=\"portrait\"");
+  if ((flags & kPageNoPrinterDefaults) != 0U) {
+    xml.append(" usePrinterDefaults=\"0\"");
+  }
   if ((flags & kPageBlackAndWhite) != 0U) {
     xml.append(" blackAndWhite=\"1\"");
   }
@@ -290,6 +296,7 @@ std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_no
   std::string_view rid;
   std::uint16_t first = 1;
   std::uint16_t flags = 0;
+  bool no_defaults = false;
   for (const pugi::xml_attribute attr : page_setup.attributes()) {
     const std::string_view name = attr.name();
     if (const std::uint16_t bit = page_setup_bit(name); bit != 0U) {
@@ -308,7 +315,7 @@ std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_no
         return std::nullopt;
       }
       first = static_cast<std::uint16_t>(value);
-    } else if (name == "copies" && parse_xml_u32_attr(attr, 0U) != 0U) {
+    } else if (name == "copies") {
       copies = parse_xml_u32_attr(attr, copies);
     } else if (name == "orientation" && std::string_view(attr.value()) == "landscape") {
       flags |= kPageLandscape;
@@ -316,12 +323,17 @@ std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_no
                (std::string_view(attr.value()) == "portrait" || std::string_view(attr.value()) == "default")) {
       // Portrait is the clear bit.
     } else if (name == "usePrinterDefaults" || name == "xmlns" || strings::starts_with(name, "xmlns:")) {
-      // The record has no field for these, nor has a worksheet's.
+      no_defaults = no_defaults || (name == "usePrinterDefaults" && !read_xsd_bool(attr, true));
     } else if (local_name(attr.name()) == "id" && *attr.value() != '\0') {
       rid = attr.value();
     } else {
       return std::nullopt;
     }
+  }
+  if (no_defaults) {
+    // Excel keeps none of the paper, orientation, dpi and copies stated beside it.
+    paper = h_dpi = v_dpi = copies = 0U;
+    flags = static_cast<std::uint16_t>((flags & ~kPageLandscape) | kPageNoPrinterDefaults);
   }
   std::vector<std::uint8_t> payload;
   emit_u32(payload, paper);

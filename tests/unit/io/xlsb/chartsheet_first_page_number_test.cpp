@@ -2,8 +2,11 @@
 // number, which past its field is not converted rather than written wrapped, and
 // attributes stated at their defaults.
 
+#include <algorithm>
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "io/xlsb/chartsheet_records.h"
@@ -58,7 +61,7 @@ TEST(XlsbChartsheetPageSetup, AttributesAtTheirDefaultsKeepTheOthers) {
       {"paperSize=\"9\" orientation=\"landscape\" blackAndWhite=\"0\"", kLandscape},
       {"paperSize=\"9\" orientation=\"landscape\" draft=\"false\"", kLandscape},
       {"paperSize=\"9\" firstPageNumber=\"1\" orientation=\"landscape\" useFirstPageNumber=\"0\"", kLandscape},
-      {"paperSize=\"9\" orientation=\"landscape\" usePrinterDefaults=\"0\"", kLandscape},
+      {"paperSize=\"9\" orientation=\"landscape\" usePrinterDefaults=\"1\"", kLandscape},
       {"xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" paperSize=\"9\" "
        "orientation=\"landscape\"",
        kLandscape},
@@ -80,6 +83,42 @@ TEST(XlsbChartsheetPageSetup, AnUnusedFirstPageNumberKeepsThePageSetup) {
   EXPECT_EQ(bin.value().unconverted, 0U);
   EXPECT_NE(RoundTrip(bin.value()).find("<pageSetup firstPageNumber=\"5\" orientation=\"landscape\"/>"),
             std::string::npos);
+}
+
+// The payloads and the elements are Excel's own; the last is the element of the others saved again.
+TEST(XlsbChartsheetPageSetup, ZeroCopiesAndNoPrinterDefaultsHaveTheirRecordForm) {
+  constexpr const char* kNoDefaults =
+      "<pageSetup paperSize=\"0\" orientation=\"portrait\" usePrinterDefaults=\"0\" horizontalDpi=\"0\" "
+      "verticalDpi=\"0\" copies=\"0\"/>";
+  const std::vector<std::uint8_t> no_defaults = {0, 0, 0, 0, 0, 0, 0, 0, 0,    0,    0,    0,
+                                                 0, 0, 0, 0, 1, 0, 2, 0, 0xFF, 0xFF, 0xFF, 0xFF};
+  const struct {
+    const char* attributes;
+    std::vector<std::uint8_t> payload;
+    const char* saved;
+  } cases[] = {
+      {"paperSize=\"9\" orientation=\"landscape\" copies=\"0\"",
+       {9, 0, 0, 0, 0x58, 2, 0, 0, 0x58, 2, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0xFF, 0xFF, 0xFF, 0xFF},
+       "<pageSetup paperSize=\"9\" orientation=\"landscape\" copies=\"0\"/>"},
+      {"usePrinterDefaults=\"0\"", no_defaults, kNoDefaults},
+      {"paperSize=\"9\" orientation=\"landscape\" usePrinterDefaults=\"0\"", no_defaults, kNoDefaults},
+      {"orientation=\"landscape\" usePrinterDefaults=\"0\" copies=\"2\"", no_defaults, kNoDefaults},
+      {"orientation=\"landscape\" usePrinterDefaults=\"0\" horizontalDpi=\"300\" verticalDpi=\"300\"", no_defaults,
+       kNoDefaults},
+      {"orientation=\"landscape\" usePrinterDefaults=\"0\"", no_defaults, kNoDefaults},
+      {"paperSize=\"0\" orientation=\"portrait\" usePrinterDefaults=\"0\" horizontalDpi=\"0\" verticalDpi=\"0\" "
+       "copies=\"0\"",
+       no_defaults, kNoDefaults},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.attributes);
+    auto bin = chartsheet_records_from_xml(ChartsheetWithPageSetup(c.attributes), default_theme());
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    EXPECT_EQ(bin.value().unconverted, 0U);
+    const std::vector<std::uint8_t>& bytes = bin.value().bytes;
+    EXPECT_NE(std::search(bytes.begin(), bytes.end(), c.payload.begin(), c.payload.end()), bytes.end());
+    EXPECT_NE(RoundTrip(bin.value()).find(c.saved), std::string::npos);
+  }
 }
 
 }  // namespace
