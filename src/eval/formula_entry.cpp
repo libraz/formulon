@@ -529,47 +529,36 @@ std::optional<ParseFailure> refused_typed_r1c1_name(std::string_view formula, co
                              prefix_units(formula, body));
 }
 
-// The refusal of typed `formula` text naming a chartsheet of `book` as the
-// sheet of a cell reference: Excel stores no formula that reads one. `root` as
+// The refusal of typed `formula` text whose first reference to a sheet `refused(book, sheet)` holds for. `root` as
 // `refused_typed_table_reference`.
-std::optional<ParseFailure> refused_chartsheet_reference(std::string_view formula, const AstNode* root,
-                                                         const Workbook& book) {
-  const std::string_view body = strip_formula_prefix(formula);
-  const AstNode* ref = root != nullptr
-                           ? find_reference_to_sheet(
-                                 *root,
-                                 [](const void* ctx, std::string_view sheet) {
-                                   const Sheet* found = static_cast<const Workbook*>(ctx)->sheet_by_name(sheet);
-                                   return found != nullptr && found->kind() == SheetKind::kChartsheet;
-                                 },
-                                 &book)
-                           : nullptr;
+std::optional<ParseFailure> refused_sheet_reference(std::string_view formula, const AstNode* root, const Workbook& book,
+                                                    bool (*refused)(const void* book, std::string_view sheet)) {
+  const AstNode* ref = root != nullptr ? find_reference_to_sheet(*root, refused, &book) : nullptr;
   if (ref == nullptr) {
     return std::nullopt;
   }
-  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, ref->range()), prefix_units(formula, body));
+  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, ref->range()),
+                             prefix_units(formula, strip_formula_prefix(formula)));
 }
 
-// The refusal of typed `formula` text whose local sheet qualifier names no
-// sheet of `book` and holds `?` or `*`, which no sheet name can: Excel refuses
+// A chartsheet named as the sheet of a cell reference: Excel stores no formula that reads one.
+std::optional<ParseFailure> refused_chartsheet_reference(std::string_view formula, const AstNode* root,
+                                                         const Workbook& book) {
+  return refused_sheet_reference(formula, root, book, [](const void* ctx, std::string_view sheet) {
+    const Sheet* found = static_cast<const Workbook*>(ctx)->sheet_by_name(sheet);
+    return found != nullptr && found->kind() == SheetKind::kChartsheet;
+  });
+}
+
+// A local sheet qualifier that names no sheet of `book` and holds `?` or `*`, which no sheet name can: Excel refuses
 // the entry. A path qualifier (`\`, `/`, `[`) is not a local sheet and passes.
 std::optional<ParseFailure> refused_wildcard_sheet_reference(std::string_view formula, const AstNode* root,
                                                              const Workbook& book) {
-  const std::string_view body = strip_formula_prefix(formula);
-  const AstNode* ref = root != nullptr
-                           ? find_reference_to_sheet(
-                                 *root,
-                                 [](const void* ctx, std::string_view sheet) {
-                                   return sheet.find_first_of("?*") != std::string_view::npos &&
-                                          sheet.find_first_of("[\\/") == std::string_view::npos &&
-                                          static_cast<const Workbook*>(ctx)->sheet_by_name(sheet) == nullptr;
-                                 },
-                                 &book)
-                           : nullptr;
-  if (ref == nullptr) {
-    return std::nullopt;
-  }
-  return shift_parse_failure(failure_at(ParseErrorCode::InvalidReference, ref->range()), prefix_units(formula, body));
+  return refused_sheet_reference(formula, root, book, [](const void* ctx, std::string_view sheet) {
+    return sheet.find_first_of("?*") != std::string_view::npos &&
+           sheet.find_first_of("[\\/") == std::string_view::npos &&
+           static_cast<const Workbook*>(ctx)->sheet_by_name(sheet) == nullptr;
+  });
 }
 
 // The refusal of typed `formula` text using a built-in's name as a `:` endpoint
