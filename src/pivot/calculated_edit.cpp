@@ -499,13 +499,28 @@ Expected<void, Error> move_calculated_item(PivotCache& cache, std::size_t index,
   return Expected<void, Error>::Ok();
 }
 
+namespace {
+
+// True when an entry other than `index` gives a formula to `item` of `field`, as one formula per area of the report.
+bool other_entry_defines(const PivotCache& cache, std::size_t index, std::size_t field, std::uint32_t item) {
+  const std::vector<PivotCalculatedItem>& entries = cache.calculated_items();
+  for (std::size_t e = 0; e < entries.size(); ++e) {
+    if (e != index && entries[e].cache_field_index == field && entry_item(entries[e]) == item) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 Expected<void, Error> check_remove_calculated_item(const PivotCache& cache, std::size_t index, PivotFormulaHost& host) {
   if (index >= cache.calculated_items().size()) {
     return index_out_of_range("index", index, cache.calculated_items().size());
   }
   const std::size_t field = cache.calculated_items()[index].cache_field_index;
   const std::optional<std::uint32_t> item = entry_item(cache.calculated_items()[index]);
-  if (item.has_value()) {
+  if (item.has_value() && !other_entry_defines(cache, index, field, *item)) {
     for (std::size_t e = 0; e < cache.calculated_items().size(); ++e) {
       const PivotCalculatedItem& other = cache.calculated_items()[e];
       if (e == index || other.cache_field_index != field) {
@@ -531,9 +546,11 @@ Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vecto
   const PivotCalculatedItem& removed_entry = cache.calculated_items()[index];
   const std::size_t field = removed_entry.cache_field_index;
   const std::optional<std::uint32_t> item = entry_item(removed_entry);
+  // The item stays while another formula still gives it values.
+  const bool item_goes = item.has_value() && !other_entry_defines(cache, index, field, *item);
   std::vector<PivotCalculatedItem>& entries = cache.mutable_calculated_items();
   erase_at(entries, index);
-  if (!item.has_value() || field >= cache.fields().size()) {
+  if (!item_goes || field >= cache.fields().size()) {
     return Expected<void, Error>::Ok();
   }
   const std::uint32_t removed = *item;

@@ -119,9 +119,8 @@ Expected<void, Error> move_calculated_item(PivotCache& cache, std::size_t index,
 /// Validates a calculated-item move without changing the cache.
 Expected<void, Error> check_move_calculated_item(const PivotCache& cache, std::size_t index, std::size_t new_index);
 
-/// Removes entry `index`, its shared item and its item in every table, and
-/// renumbers the shared items after it. `kPreconditionFailed` while another
-/// calculated item names it.
+/// Removes entry `index`. An item's last entry takes its shared item and its item in every table along, renumbering
+/// the shared items after it, and fails with `kPreconditionFailed` while another calculated item names the item.
 Expected<void, Error> remove_calculated_item(PivotCache& cache, const std::vector<PivotTable*>& tables,
                                              std::size_t index, PivotFormulaHost& host);
 

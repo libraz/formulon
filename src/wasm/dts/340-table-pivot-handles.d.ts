@@ -633,7 +633,9 @@ export interface PivotCache {
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
   moveCalculatedItem(calculatedItemIndex: number, newIndex: number): void;
-  /** Removes calculated item `calculatedItemIndex`, its item in the cache field and in every pivot.
+  /** Removes calculated item `calculatedItemIndex`. A file can give one item of a cache field several formulas, each
+   *  its own calculated item; the last one takes the item along, in the cache field and in every pivot, and fails
+   *  with `StatusCode.PreconditionFailed` while another calculated item names the item.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

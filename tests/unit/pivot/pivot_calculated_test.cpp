@@ -658,6 +658,45 @@ TEST_F(PivotCalculated, RemovingAnItemRenumbersTheSharedItemsAfterIt) {
   ExpectNumbers(Column(result, 0), {70, 210, 350, 140, 770});
 }
 
+// A file may give one item a formula for the whole report and another for part of it.
+TEST_F(PivotCalculated, RemovingOneFormulaOfAnItemKeepsTheItemForTheOther) {
+  for (const std::size_t removed : {0U, 1U}) {
+    SCOPED_TRACE(removed);
+    PivotCache cache = BuildCache();
+    PivotTable table = BuildTable(/*product_on_columns=*/true);
+    ASSERT_TRUE(static_cast<bool>(add_calculated_item(cache, {&table}, kRegion, "X", "North+South", host_)));
+    PivotCalculatedItem only_b = cache.calculated_items()[0];
+    only_b.formula = "Region[North]*10";
+    PivotAreaReference product;
+    product.field = kProduct;
+    product.items = {1U};
+    only_b.area.references.push_back(product);
+    cache.mutable_calculated_items().push_back(only_b);
+    {
+      const PivotResult result = Evaluate(table, cache);
+      ASSERT_EQ(RowLabels(result), (std::vector<std::string>{"East", "North", "South", "X"}));
+      EXPECT_EQ(result.values[3][0][0].as_number(), 420);
+      EXPECT_EQ(result.values[3][1][0].as_number(), 900);
+    }
+
+    ASSERT_TRUE(static_cast<bool>(remove_calculated_item(cache, {&table}, removed, host_)));
+    ASSERT_EQ(cache.calculated_items().size(), 1U);
+    EXPECT_EQ(cache.calculated_items()[0].area.references[0].items, (std::vector<std::uint32_t>{3U}));
+    EXPECT_EQ(cache.fields()[kRegion].shared_items.size(), 4U);
+    EXPECT_EQ(table.fields()[kRegion].items.size(), 4U);
+    const PivotResult result = Evaluate(table, cache);
+    ASSERT_EQ(RowLabels(result), (std::vector<std::string>{"East", "North", "South", "X"}));
+    EXPECT_EQ(result.values[1][0][0].as_number(), 120);
+    EXPECT_EQ(result.values[1][1][0].as_number(), 90);
+    EXPECT_EQ(result.values[3][1][0].as_number(), removed == 0U ? 900 : 140);
+
+    // The last formula takes the item with it.
+    ASSERT_TRUE(static_cast<bool>(remove_calculated_item(cache, {&table}, 0, host_)));
+    EXPECT_EQ(cache.fields()[kRegion].shared_items.size(), 3U);
+    EXPECT_EQ(table.fields()[kRegion].items.size(), 3U);
+  }
+}
+
 TEST_F(PivotCalculated, ItemsNamingEachOtherFromAFileAreRefErrorsAndEvaluationEnds) {
   PivotTable table = BuildTable();
   for (const char* name : {"A", "B", "C"}) {

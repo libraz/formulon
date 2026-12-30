@@ -10680,13 +10680,15 @@ FM_API fm_status_t fm_workbook_move_pivot_cache_calculated_item(fm_workbook_t* w
                                                                 size_t new_index);
 
 /**
- * @brief Removes calculated item `item_index`, its item in the cache field and in
- *        every pivot table.
+ * @brief Removes calculated item `item_index`. A file can give one item of a cache field several
+ *        formulas, each its own calculated item; the last one takes the item along, in the cache
+ *        field and in every pivot table.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
- *         `FM_STATUS_PRECONDITION_FAILED` (9) while another calculated item names it.
+ *         `FM_STATUS_PRECONDITION_FAILED` (9) for an item's last formula while another calculated
+ *         item names the item.
  */
 FM_API fm_status_t fm_workbook_remove_pivot_cache_calculated_item(fm_workbook_t* wb, uint32_t cache_id,
                                                                   size_t item_index);

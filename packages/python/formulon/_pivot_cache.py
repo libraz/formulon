@@ -470,12 +470,16 @@ class PivotCache(_NoCopy):
         )
 
     def remove_calculated_item(self, calculated_item_index: int) -> None:
-        """Remove calculated item ``calculated_item_index``, its item in the cache field and in every pivot table.
+        """Remove calculated item ``calculated_item_index``.
+
+        A file can give one item of a cache field several formulas, each its own calculated item; the last one
+        takes the item along, in the cache field and in every pivot table.
 
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
-          FormulonError: if calculation fails, or with
+          FormulonError: if calculation fails, with ``StatusCode.PRECONDITION_FAILED`` for an item's last formula
+            while another calculated item names the item, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """
         h, cache_id = self._call()
