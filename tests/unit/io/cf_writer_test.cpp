@@ -1204,6 +1204,19 @@ TEST(CFWriter, PivotScopedCrossSheetRuleCarriesPivot) {
             std::string::npos);
 }
 
+// The extension half of a linked rule states the pivot scope of its block too.
+TEST(CFWriter, PivotScopedLinkedDataBarCarriesPivot) {
+  cf::ConditionalFormat cf = LegacyShapedDataBar();
+  cf.rules[0].id = "{00000000-000E-0000-0100-000001000000}";
+  cf.rules[0].data_bar->axis_position = cf::DataBarAxisPosition::Automatic;
+  cf.pivot_scope = true;
+  const std::string entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host);
+  EXPECT_NE(entries.find(std::string("<x14:conditionalFormatting xmlns:xm=\"") + kXmNs +
+                         "\" pivot=\"1\"><x14:cfRule type=\"dataBar\""),
+            std::string::npos)
+      << entries;
+}
+
 TEST(CFWriter, X14OnlyRulesReadBackIntoTheModel) {
   DifferentialFormat dxf;
   dxf.has_font = true;

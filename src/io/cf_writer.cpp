@@ -387,13 +387,16 @@ void AppendX14IconSet(std::string& out, const cf::IconSetSpec& i, ExcelHost host
 }
 
 /// Emits the `<x14:conditionalFormatting>` entry holding `r`'s extension
-/// payload (data bar or custom icon set), scoped to `sqref` (the enclosing
-/// block's range union, restated because the entry is a sibling of the legacy
-/// block rather than a child of it).
-void AppendX14CfRuleEntry(std::string& out, const cf::CFRule& r, const std::vector<cf::CFCellRange>& sqref,
-                          ExcelHost host, const parser::ExternalBookIndexer* indexer) {
+/// payload (data bar or custom icon set), with the range union and pivot
+/// scope of `block`, restated because the entry is a sibling of the legacy
+/// block rather than a child of it.
+void AppendX14CfRuleEntry(std::string& out, const cf::CFRule& r, const cf::ConditionalFormat& block, ExcelHost host,
+                          const parser::ExternalBookIndexer* indexer) {
   out.append("<x14:conditionalFormatting xmlns:xm=\"");
   out.append(kNsExcelMain);
+  if (block.pivot_scope) {
+    out.append("\" pivot=\"1");
+  }
   const bool icon_set = r.icon_set.has_value() && !r.icon_set->custom_icons.empty();
   out.append(icon_set ? "\"><x14:cfRule type=\"iconSet\" priority=\"" : "\"><x14:cfRule type=\"dataBar\" id=\"");
   if (icon_set) {
@@ -408,7 +411,7 @@ void AppendX14CfRuleEntry(std::string& out, const cf::CFRule& r, const std::vect
     AppendX14DataBar(out, r.data_bar.value(), host, indexer, /*standalone=*/false);
   }
   out.append("</x14:cfRule><xm:sqref>");
-  AppendXmlEscaped(out, EncodeSqref(sqref));
+  AppendXmlEscaped(out, EncodeSqref(block.sqref));
   out.append("</xm:sqref></x14:conditionalFormatting>");
 }
 
@@ -740,7 +743,7 @@ std::string build_x14_cf_overlay_entries(const std::vector<cf::ConditionalFormat
         }
         AppendX14OnlyRuleEntry(out, rule, id, block, sheet, host, indexer);
       } else if (RuleNeedsX14Payload(rule)) {
-        AppendX14CfRuleEntry(out, rule, block.sqref, host, indexer);
+        AppendX14CfRuleEntry(out, rule, block, host, indexer);
       }
     }
   }
