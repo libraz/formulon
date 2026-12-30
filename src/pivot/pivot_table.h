@@ -362,7 +362,9 @@ class PivotTable {
 
   /// Removes every active filter `remove(ctx, filter)` returns true for (it
   /// may also edit the ones it keeps), re-anchoring each retained entry after
-  /// the same surviving active entries so document order holds.
+  /// the same surviving active entries so document order holds. A field losing
+  /// its last value filter loses the `measureFilter` mark it was read with,
+  /// unless a retained entry names it.
   /// Appending needs no such care and goes through `mutable_active_filters`.
   void erase_active_filters_if(FilterRemoval remove, void* ctx);
 

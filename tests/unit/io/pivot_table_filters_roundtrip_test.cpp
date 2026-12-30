@@ -343,9 +343,9 @@ TEST(PivotFiltersRoundTrip, EditingTheListKeepsRetainedEntriesInPlace) {
   EXPECT_LT(block.find("Q2"), block.find("captionBeginsWith"));
 }
 
-// Removing a field's value filters keeps its `measureFilter` as read; the
-// flag on a field with no value filter is a form found in Excel-saved files.
-TEST(PivotFiltersRoundTrip, RemovingValueFiltersKeepsTheFieldsMeasureFilterAsRead) {
+// A field keeps its `measureFilter` until its last value filter is removed; a retained entry on another field does not
+// hold it.
+TEST(PivotFiltersRoundTrip, RemovingAFieldsLastValueFilterDropsItsMeasureFilter) {
   std::string source = MixedFiltersDefinition();
   const std::string plain = "<pivotField axis=\"axisRow\" showAll=\"0\"/>";
   const std::size_t at = source.find(plain);
@@ -354,14 +354,80 @@ TEST(PivotFiltersRoundTrip, RemovingValueFiltersKeepsTheFieldsMeasureFilterAsRea
   auto table_or = read_pivot_table_definition(Bytes(source));
   ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
   pivot::PivotTable& table = table_or.value();
-  auto drop = [](const pivot::PivotFilter& f) { return pivot::is_value_filter_type(f.type); };
-  table.erase_active_filters_if(&pivot::call_filter_removal<decltype(drop)>, &drop);
-  const std::string written = write_pivot_table_definition(table);
-  const std::string block = FiltersBlock(written);
-  EXPECT_EQ(block.find("type=\"count\""), std::string::npos) << block;
-  EXPECT_EQ(block.find("type=\"percent\""), std::string::npos) << block;
-  EXPECT_NE(written.find("<pivotField axis=\"axisRow\" showAll=\"0\" measureFilter=\"1\""), std::string::npos)
-      << written;
+  const auto remove = [&](pivot::FilterType type) {
+    auto drop = [type](const pivot::PivotFilter& f) { return f.type == type; };
+    table.erase_active_filters_if(&pivot::call_filter_removal<decltype(drop)>, &drop);
+    return write_pivot_table_definition(table);
+  };
+  std::string written = remove(pivot::FilterType::ValueTop10);
+  EXPECT_EQ(CountOccurrences(written, "measureFilter"), 1U) << written;
+  written = remove(pivot::FilterType::ValueTopPercent);
+  EXPECT_EQ(CountOccurrences(written, "measureFilter"), 0U) << written;
+}
+
+// Excel opens and saves the mark on a field with no filter, and an entry the model cannot read may be a value filter.
+TEST(PivotFiltersRoundTrip, AMeasureFilterNoRemovalConcernsStaysAsRead) {
+  const std::string marked = "<pivotField axis=\"axisRow\" showAll=\"0\" measureFilter=\"1\"/>";
+  std::string source = MixedFiltersDefinition();
+  const std::string plain = "<pivotField axis=\"axisRow\" showAll=\"0\"/>";
+  ASSERT_NE(source.find(plain), std::string::npos);
+  source.replace(source.find(plain), plain.size(), marked);
+  std::string alone = source;
+  const std::size_t begin = alone.find("<filters count=\"5\">");
+  const std::size_t end = alone.rfind("</filters>") + std::string_view("</filters>").size();
+  ASSERT_NE(begin, std::string::npos);
+  alone.erase(begin, end - begin);
+  std::string retained = source;
+  const std::string other_field = "<filter fld=\"1\" type=\"someFutureFamily\"";
+  ASSERT_NE(retained.find(other_field), std::string::npos);
+  retained.replace(retained.find(other_field), other_field.size(), "<filter fld=\"0\" type=\"someFutureFamily\"");
+  for (const std::string& xml : {alone, retained}) {
+    auto table_or = read_pivot_table_definition(Bytes(xml));
+    ASSERT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+    pivot::PivotTable& table = table_or.value();
+    auto drop = [](const pivot::PivotFilter&) { return true; };
+    table.erase_active_filters_if(&pivot::call_filter_removal<decltype(drop)>, &drop);
+    const std::string written = write_pivot_table_definition(table);
+    EXPECT_EQ(CountOccurrences(written, "measureFilter"), 1U) << written;
+  }
+}
+
+// Region under a Top 2 by Max of Amount, as read from a file that marks the field `measureFilter`.
+pivot::PivotTable LoadedValueFilterTable() {
+  pivot::PivotTable source = FilterTable();
+  source.mutable_data_fields()[0].field_index = 1U;
+  source.mutable_active_filters().push_back(MakeFilter(pivot::FilterType::ValueTop10, "Region", 2, {}, 1U));
+  auto table_or = read_pivot_table_definition(Bytes(write_pivot_table_definition(source)));
+  EXPECT_TRUE(static_cast<bool>(table_or)) << table_or.error().message;
+  pivot::PivotTable table = std::move(table_or.value());
+  const char* const names[] = {"Region", "Date", "Amount"};
+  for (std::size_t i = 0; i < table.fields().size(); ++i) {
+    table.mutable_fields()[i].source_name = names[i];
+  }
+  table.mutable_active_filters()[0].field_name = "Region";
+  return table;
+}
+
+// The mark leaves the field with the value filter whose data field was removed.
+TEST(PivotFiltersRoundTrip, RemovingTheScoredDataFieldDropsTheFieldsMeasureFilter) {
+  pivot::PivotTable cleared = LoadedValueFilterTable();
+  ASSERT_EQ(CountOccurrences(write_pivot_table_definition(cleared), "measureFilter"), 1U);
+  pivot::clear_data_fields(cleared);
+  std::string written = write_pivot_table_definition(cleared);
+  EXPECT_EQ(FiltersBlock(written), "");
+  EXPECT_EQ(written.find("measureFilter"), std::string::npos) << written;
+
+  pivot::PivotTable scored = LoadedValueFilterTable();
+  pivot::drop_field_aggregates(scored, 2U);
+  written = write_pivot_table_definition(scored);
+  EXPECT_EQ(FiltersBlock(written), "");
+  EXPECT_EQ(written.find("measureFilter"), std::string::npos) << written;
+
+  // The filter follows its data field when another one goes, and the mark stays with it.
+  pivot::PivotTable other = LoadedValueFilterTable();
+  pivot::drop_field_aggregates(other, 1U);
+  written = write_pivot_table_definition(other);
+  EXPECT_NE(FiltersBlock(written).find("type=\"count\""), std::string::npos) << written;
   EXPECT_EQ(CountOccurrences(written, "measureFilter"), 1U) << written;
 }
 

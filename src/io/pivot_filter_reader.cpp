@@ -346,7 +346,8 @@ void parse_pivot_filters(const pugi::xml_node& parent, pivot::PivotTable* out) {
       continue;
     }
     out->mutable_retained_filters().push_back(
-        pivot::RetainedPivotFilter{raw_xml(node), out->active_filters().size(), attr_u32(node, "id")});
+        pivot::RetainedPivotFilter{raw_xml(node), out->active_filters().size(), attr_u32(node, "id"),
+                                   parse_xml_u32_attr_strict(node.attribute("fld"))});
   }
 }
 

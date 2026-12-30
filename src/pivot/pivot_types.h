@@ -363,6 +363,8 @@ struct RetainedPivotFilter {
   std::size_t active_before = 0;
   /// Source `id`, kept so generated siblings never reuse it.
   std::uint32_t id = 0;
+  /// Source `fld`; `nullopt` when it does not parse.
+  std::optional<std::uint32_t> field_index{};
 };
 
 /// Sort directive for a pivot field.
