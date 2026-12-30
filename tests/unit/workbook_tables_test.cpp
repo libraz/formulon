@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -816,6 +817,59 @@ TEST(WorkbookMerges, AMergeOverATablePivotArrayFormulaOrDataTableIsPreconditionF
   }
   EXPECT_TRUE(wb.sheet(0).merges().empty());
   EXPECT_TRUE(wb.add_merge(0, MergeRange{4U, 0U, 5U, 1U}).has_value());  // A5:B6, below the table
+}
+
+constexpr const char* kRotationHeldMessage =
+    "table range cannot change while the cells it moves hold merged cells, a PivotTable, or part of a multi-cell "
+    "array formula or data table";
+
+// T over A1:B6 with a header row and, when `totals_row`, its totals on row 6; `place` then puts content on the sheet
+// as a loaded file can, past the checks a setter makes.
+template <typename Place>
+Workbook TableWithContent(bool totals_row, const Place& place) {
+  Workbook wb = Workbook::create();
+  TableMetadata table = make_table("T", "A1:B6", 2);
+  table.totals_row = totals_row;
+  EXPECT_TRUE(wb.add_table(std::move(table)).has_value());
+  place(wb);
+  return wb;
+}
+
+TEST(WorkbookTables, AShrinkMovingTheTotalsRowRefusesWhatTheMovedCellsHold) {
+  const auto merge = [](Workbook& wb) { wb.sheet(0).add_merge(MergeRange{5U, 0U, 5U, 1U}); };  // A6:B6
+  const auto pivot = [](Workbook& wb) {
+    auto table = std::make_unique<pivot::PivotTable>();
+    table->set_anchor(/*row=*/4U, /*col=*/0U, /*rows=*/2U, /*cols=*/2U);  // A5:B6
+    wb.sheet(0).add_pivot_table(std::move(table));
+  };
+  const auto data_table = [](Workbook& wb) {
+    DataTable table;
+    table.ref = MergeRange{4U, 1U, 5U, 1U};  // B5:B6
+    wb.sheet(0).mutable_data_tables().push_back(table);
+  };
+  const auto array = [](Workbook& wb) {
+    ASSERT_TRUE(wb.set_cell_formula(0, 4U, 0U, "=1"));
+    wb.sheet(0).set_cell_array_block(4U, 0U, 1U, 2U);  // A5:B5
+  };
+  const std::vector<std::pair<const char*, std::function<void(Workbook&)>>> cases = {
+      {"merge", merge}, {"PivotTable", pivot}, {"data table", data_table}, {"array", array}};
+  for (const auto& [label, place] : cases) {
+    SCOPED_TRACE(label);
+    Workbook wb = TableWithContent(/*totals_row=*/true, place);
+    const auto resized = wb.resize_table(0, MergeRange{0U, 0U, 4U, 1U});
+    ASSERT_FALSE(resized.has_value());
+    EXPECT_EQ(resized.error().code, FormulonErrorCode::kPreconditionFailed);
+    EXPECT_EQ(resized.error().message, kRotationHeldMessage);
+    EXPECT_EQ(wb.tables()[0].ref, "A1:B6");
+  }
+}
+
+TEST(WorkbookTables, AShrinkWithoutATotalsRowOverAMergeStaysAccepted) {
+  Workbook wb =
+      TableWithContent(/*totals_row=*/false, [](Workbook& w) { w.sheet(0).add_merge(MergeRange{5U, 0U, 5U, 1U}); });
+  ASSERT_TRUE(wb.resize_table(0, MergeRange{0U, 0U, 4U, 1U}).has_value());
+  EXPECT_EQ(wb.tables()[0].ref, "A1:B5");
+  EXPECT_EQ(wb.sheet(0).merges().size(), 1U);
 }
 
 // A rename that gives a waiting name its table binds the cells that read the name as well as those that spell the

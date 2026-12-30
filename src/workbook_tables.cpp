@@ -387,6 +387,53 @@ bool resize_rotates(const MergeRange* current, const MergeRange& rect, bool tota
   return totals_row && current != nullptr && rect.last_row != current->last_row;
 }
 
+// The columns that rotate when a table over `current` is resized to `rect`: the kept ones, and a dropped left column
+// with them unless a right column drops too.
+Band rotation_band(const MergeRange& current, const MergeRange& rect) noexcept {
+  return Band{rect.last_col < current.last_col ? std::max(rect.first_col, current.first_col) : current.first_col,
+              std::min(current.last_col, rect.last_col)};
+}
+
+// Refuses a shrink whose rotating cells, `window` once `pending` has moved them, hold content the rotation does not
+// move: a merge, a PivotTable, or part of a multi-cell array formula or data table.
+Expected<void, Error> check_rotation_window(const Workbook& wb, const TableMetadata& table, const MergeRange& window,
+                                            const std::vector<PendingShift>& pending) {
+  const std::size_t sheet_index = table.sheet_index;
+  const auto meets = [&](const MergeRange& at, bool straddle_drops) {
+    const std::optional<MergeRange> moved = detail::rect_after_shifts(at, sheet_index, pending, straddle_drops);
+    return moved.has_value() && intersects(window, *moved);
+  };
+  const auto refuse = [&] {
+    return make_error(FormulonErrorCode::kPreconditionFailed,
+                      "table range cannot change while the cells it moves hold merged cells, a PivotTable, or part of "
+                      "a multi-cell array formula or data table",
+                      "ref=" + table.ref);
+  };
+  const Sheet& sheet = wb.sheet(sheet_index);
+  for (const MergeRange& merge : sheet.merges()) {
+    if (meets(normalized(merge), /*straddle_drops=*/true)) {
+      return refuse();
+    }
+  }
+  for (const std::unique_ptr<pivot::PivotTable>& pivot : sheet.pivot_tables()) {
+    if (pivot != nullptr && meets(detail::pivot_occupied_extent(*pivot), /*straddle_drops=*/false)) {
+      return refuse();
+    }
+  }
+  for (const DataTable& data_table : sheet.data_tables()) {
+    if (meets(normalized(data_table.ref), /*straddle_drops=*/false)) {
+      return refuse();
+    }
+  }
+  for (const MergeRange& block : sheet.array_blocks()) {
+    if ((block.first_row != block.last_row || block.first_col != block.last_col) &&
+        meets(block, /*straddle_drops=*/false)) {
+      return refuse();
+    }
+  }
+  return Expected<void, Error>::Ok();
+}
+
 // `Workbook::check_table_resize` for table `index` whose range is `current`
 // (none when unparsable) and which shows a header row when `header_row` and a
 // totals row when `totals_row`.
@@ -437,6 +484,11 @@ Expected<void, Error> check_resize(const Workbook& wb, std::size_t index, const 
     return make_error(FormulonErrorCode::kPreconditionFailed,
                       "table range cannot change while its AutoFilter hides rows", "ref=" + table.ref);
   }
+  if (resize_rotates(current, rect, totals_row) && rect.last_row < current->last_row) {
+    const Band band = rotation_band(*current, rect);
+    RETURN_IF_ERROR(
+        check_rotation_window(wb, table, MergeRange{rect.last_row, band.first, current->last_row, band.last}, pending));
+  }
   return detail::check_table_range_free(wb, table.sheet_index, rect, index, /*unmerge_inside=*/false, pending);
 }
 
@@ -471,10 +523,7 @@ Expected<void, Error> Workbook::resize_table(std::size_t index, const MergeRange
     }
   }
   if (resize_rotates(current ? &*current : nullptr, rect, tables_[index].totals_row)) {
-    // The kept columns rotate, and a dropped left column with them unless a right column drops too.
-    const Band band{
-        rect.last_col < current->last_col ? std::max(rect.first_col, current->first_col) : current->first_col,
-        std::min(current->last_col, rect.last_col)};
+    const Band band = rotation_band(*current, rect);
     const parser::RotatedTable rotated{current->first_row, tables_[index].header_row};
     if (rect.last_row < current->last_row) {
       rotate_table_rows_locked(tables_[index].sheet_index, rect.last_row, current->last_row, band,

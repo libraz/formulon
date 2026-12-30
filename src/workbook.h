@@ -1407,8 +1407,10 @@ class Workbook {
   /// rows, or for any other range while the table's creation shifted cells
   /// (`insert_row_shift`), and `kInvalidArgument` for any other refusal or an
   /// out-of-range `index`. A range that ends a table with a totals row on
-  /// another row is checked as any other; `resize_table` then moves the
-  /// totals row.
+  /// another row moves the totals row (see `resize_table`); one ending it
+  /// higher is refused with `kPreconditionFailed` while the cells that move
+  /// hold a merge, a PivotTable, or part of a multi-cell array formula or
+  /// data table, which the engine does not move.
   Expected<void, Error> check_table_resize(std::size_t index, const MergeRange& rect) const;
 
   /// `check_table_resize` for table `index` taken to have shape `assumed`
