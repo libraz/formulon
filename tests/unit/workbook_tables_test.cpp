@@ -864,6 +864,36 @@ TEST(WorkbookTables, AShrinkMovingTheTotalsRowRefusesWhatTheMovedCellsHold) {
   }
 }
 
+// A grow that drops the left column rotates that column's cells below the old totals row too, outside the new range.
+TEST(WorkbookTables, AGrowDroppingTheLeftColumnRefusesWhatItsMovedCellsHold) {
+  const auto merge = [](Workbook& wb) { wb.sheet(0).add_merge(MergeRange{6U, 0U, 7U, 0U}); };  // A7:A8
+  const auto pivot = [](Workbook& wb) {
+    auto table = std::make_unique<pivot::PivotTable>();
+    table->set_anchor(/*row=*/6U, /*col=*/0U, /*rows=*/2U, /*cols=*/1U);  // A7:A8
+    wb.sheet(0).add_pivot_table(std::move(table));
+  };
+  const auto data_table = [](Workbook& wb) {
+    DataTable table;
+    table.ref = MergeRange{6U, 0U, 7U, 0U};  // A7:A8
+    wb.sheet(0).mutable_data_tables().push_back(table);
+  };
+  const auto array = [](Workbook& wb) {
+    ASSERT_TRUE(wb.set_cell_formula(0, 6U, 0U, "=1"));
+    wb.sheet(0).set_cell_array_block(6U, 0U, 2U, 1U);  // A7:A8
+  };
+  const std::vector<std::pair<const char*, std::function<void(Workbook&)>>> cases = {
+      {"merge", merge}, {"PivotTable", pivot}, {"data table", data_table}, {"array", array}};
+  for (const auto& [label, place] : cases) {
+    SCOPED_TRACE(label);
+    Workbook wb = TableWithContent(/*totals_row=*/true, place);
+    const auto resized = wb.resize_table(0, MergeRange{0U, 1U, 7U, 1U});  // B1:B8
+    ASSERT_FALSE(resized.has_value());
+    EXPECT_EQ(resized.error().code, FormulonErrorCode::kPreconditionFailed);
+    EXPECT_EQ(resized.error().message, kRotationHeldMessage);
+    EXPECT_EQ(wb.tables()[0].ref, "A1:B6");
+  }
+}
+
 TEST(WorkbookTables, AShrinkWithoutATotalsRowOverAMergeStaysAccepted) {
   Workbook wb =
       TableWithContent(/*totals_row=*/false, [](Workbook& w) { w.sheet(0).add_merge(MergeRange{5U, 0U, 5U, 1U}); });

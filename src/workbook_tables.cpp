@@ -394,8 +394,8 @@ Band rotation_band(const MergeRange& current, const MergeRange& rect) noexcept {
               std::min(current.last_col, rect.last_col)};
 }
 
-// Refuses a shrink whose rotating cells, `window` once `pending` has moved them, hold content the rotation does not
-// move: a merge, a PivotTable, or part of a multi-cell array formula or data table.
+// Refuses a rotation whose cells in `window`, once `pending` has moved them, hold content the rotation does not move:
+// a merge, a PivotTable, or part of a multi-cell array formula or data table.
 Expected<void, Error> check_rotation_window(const Workbook& wb, const TableMetadata& table, const MergeRange& window,
                                             const std::vector<PendingShift>& pending) {
   const std::size_t sheet_index = table.sheet_index;
@@ -495,7 +495,17 @@ Expected<void, Error> check_resize(const Workbook& wb, std::size_t index, const 
                         "table range cannot drop more rows than fit below its totals row", "ref=" + table.ref);
     }
   }
-  return detail::check_table_range_free(wb, table.sheet_index, rect, index, /*unmerge_inside=*/false, pending);
+  RETURN_IF_ERROR(
+      detail::check_table_range_free(wb, table.sheet_index, rect, index, /*unmerge_inside=*/false, pending));
+  // A grow also rotates the dropped left columns' cells below the old totals row, which lie outside `rect`.
+  if (resize_rotates(current, rect, totals_row) && rect.last_row > current->last_row) {
+    const Band band = rotation_band(*current, rect);
+    if (band.first < rect.first_col) {
+      RETURN_IF_ERROR(check_rotation_window(
+          wb, table, MergeRange{current->last_row, band.first, rect.last_row, rect.first_col - 1U}, pending));
+    }
+  }
+  return Expected<void, Error>::Ok();
 }
 
 }  // namespace
