@@ -142,6 +142,9 @@ fm_status_t apply_clear_pivot_fields(fm_workbook_t* wb, std::size_t sheet_index,
   auto drop = [](const formulon::pivot::PivotFilter&) { return true; };
   table->erase_active_filters_if(&formulon::pivot::call_filter_removal<decltype(drop)>, &drop);
   // Clear All removes every format with the fields; chart formats are left as they are.
+  const std::size_t data_field_count = table->data_fields().size();
+  formulon::pivot::drop_value_sorts(*table, std::vector<std::size_t>(data_field_count, data_field_count),
+                                    data_field_count);
   table->mutable_data_fields().clear();
   table->mutable_formats().clear();
   table->mutable_row_field_order().clear();

@@ -245,6 +245,25 @@ TEST(PivotFormatRemap, DataFieldLeavingTheValuesAreaRemovesItsFormatsAndShiftsLa
   EXPECT_EQ(ItemsOf(table.formats()[1].area, 0).at(0), 0U);
 }
 
+// A sort scope kept as read (here one over a single column item) follows its data field too, and goes with it.
+TEST(PivotFormatRemap, AKeptSortScopeFollowsItsDataField) {
+  const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
+  const auto kept = [](const std::string& index) {
+    return "<autoSortScope><pivotArea><references count=\"2\"><reference field=\"4294967294\" count=\"1\"><x v=\"" +
+           index + "\"/></reference><reference field=\"2\" count=\"1\"><x v=\"1\"/></reference></references>" +
+           "</pivotArea></autoSortScope>";
+  };
+  PivotTable moved = Table();
+  moved.mutable_fields()[kItemField].sort.ascending = false;
+  moved.mutable_fields()[kItemField].raw_children_xml = kept("1");
+  pivot::drop_field_aggregates(moved, 1U);
+  EXPECT_EQ(moved.fields()[kItemField].raw_children_xml, kept("0"));
+  EXPECT_FALSE(moved.fields()[kItemField].sort.manual);
+  pivot::clear_data_fields(moved);
+  EXPECT_EQ(moved.fields()[kItemField].raw_children_xml, "");
+  EXPECT_TRUE(moved.fields()[kItemField].sort.manual);
+}
+
 TEST(PivotFormatRemap, ClearingTheValuesAreaRemovesEveryDataFieldFormat) {
   const eval::ScopedEvalProfile scope(mac_365_ja_jp_profile());
   PivotTable table = Table();

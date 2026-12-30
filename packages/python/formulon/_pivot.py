@@ -906,6 +906,8 @@ class Pivot(_NoCopy):
     def clear_fields(self) -> None:
         """Drop every field from the pivot, emptying the row and column orders.
 
+        A field sorted by a data field goes back to manual order.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -926,7 +928,8 @@ class Pivot(_NoCopy):
         order; moving off removes it from the order it was in. ``None`` takes
         the field off every axis, as unchecking it in a field list does: its
         data fields are removed (later data-field indices shift down), as are
-        filters naming it and value filters scoring a removed data field; its
+        filters naming it and value filters scoring a removed data field; a
+        field sorted by a removed data field goes back to manual order. Its
         item visibility is kept.
 
         In automatic calculation mode, this edit can calculate before returning.
@@ -1589,6 +1592,9 @@ class Pivot(_NoCopy):
         """Replace the data-field entry at ``data_field_index`` in place.
 
         An omitted or ``None`` ``spec.name`` is derived as in :meth:`add_data_field`.
+        A field sorted by this entry stays sorted by it. If the entry has no
+        caption and an earlier entry has the same source field, no name
+        reaches it and the field goes back to manual order.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -1644,7 +1650,8 @@ class Pivot(_NoCopy):
     def clear_data_fields(self) -> None:
         """Drop every data-field entry from the pivot.
 
-        The value filters scoring a removed data field are removed too.
+        The value filters scoring a removed data field are removed too, and a
+        field sorted by one goes back to manual order.
 
         In automatic calculation mode, this edit can calculate before returning.
 

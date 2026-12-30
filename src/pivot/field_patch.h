@@ -67,8 +67,13 @@ bool field_show_detail(const PivotField& field) noexcept;
 std::vector<std::optional<std::size_t>> value_sort_data_fields(const PivotTable& table);
 
 /// Names the data field of each value sort again after a rename: `sorted` is what `value_sort_data_fields` gave
-/// before it. The sort is saved as a data field position, so it follows the position.
+/// before it. The sort is saved as a data field position, so it follows the position. One whose data field
+/// no name reaches any more ends in manual order.
 void respell_value_sorts(PivotTable& table, const std::vector<std::optional<std::size_t>>& sorted);
+
+/// Puts each field sorted by a data field that is about to be removed (`new_index[i] == gone`) in manual order, as
+/// Excel does, and moves the data field a scope kept as read names. Called while the data fields are still in place.
+void drop_value_sorts(PivotTable& table, const std::vector<std::size_t>& new_index, std::size_t gone);
 
 /// Checks `patch` against field `field_index` of `table` without changing it. `kInvalidArgument` for a field
 /// index out of range, a name too long, or a manual order with a by-field; `kAlreadyExists` for a name taken. The

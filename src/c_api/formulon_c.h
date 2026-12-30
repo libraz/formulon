@@ -10954,6 +10954,8 @@ FM_API fm_status_t fm_sheet_get_pivot_field_count(const fm_workbook_t* wb, size_
  * @brief Moves every field off every axis, empties the values area and drops
  *        the active pivot filters.
  *
+ * A field sorted by a data field goes back to manual order.
+ *
  * The fields themselves stay, one per cache field, each reading
  * `FM_PIVOT_AXIS_ABSENT` afterwards; `fm_sheet_get_pivot_field_count` is
  * unchanged, and a field is placed again with `fm_sheet_set_pivot_field_axis`.
@@ -10974,8 +10976,8 @@ FM_API fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, size_t sheet_i
  * `FM_PIVOT_AXIS_ABSENT` takes the field off every axis, as unchecking it in
  * a field list does. The data fields aggregating it are removed (later data-field
  * indices shift down), as are the filters naming the field and the
- * value filters scoring a removed data field; the field's item visibility
- * is kept.
+ * value filters scoring a removed data field; a field sorted by a removed
+ * data field goes back to manual order. The field's item visibility is kept.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -11470,7 +11472,8 @@ FM_API fm_status_t fm_sheet_add_pivot_data_field(fm_workbook_t* wb, size_t sheet
 /**
  * @brief Drops every data-field entry from the pivot.
  *
- * The value filters scoring a removed data field are removed too.
+ * The value filters scoring a removed data field are removed too, and a
+ * field sorted by one goes back to manual order.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -11482,6 +11485,10 @@ FM_API fm_status_t fm_sheet_clear_pivot_data_fields(fm_workbook_t* wb, size_t sh
  * @brief Replaces the data-field entry at `data_field_index` in place. A
  *        `NULL` `spec->name` is derived, and an empty one kept, as in
  *        `fm_sheet_add_pivot_data_field`.
+ *
+ * A field sorted by this entry stays sorted by it. If the entry has no caption
+ * and an earlier entry has the same source field, no name reaches it and the
+ * field goes back to manual order.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

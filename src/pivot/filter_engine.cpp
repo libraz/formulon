@@ -20,6 +20,7 @@
 #include "pivot/date_serial.h"
 #include "pivot/field_grouping.h"
 #include "pivot/field_lookup.h"
+#include "pivot/field_patch.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_result.h"
@@ -266,6 +267,7 @@ void clear_data_fields(PivotTable& table) {
   const std::vector<std::size_t> new_index(count, count);
   remap_data_field_formats(table, new_index, count);
   remap_retained_data_fields(table, new_index, count);
+  drop_value_sorts(table, new_index, count);
   auto drop = [&](PivotFilter& filter) { return remap_value_filter(filter, new_index, count); };
   table.erase_active_filters_if(&call_filter_removal<decltype(drop)>, &drop);
   table.mutable_data_fields().clear();
@@ -280,6 +282,7 @@ void drop_field_aggregates(PivotTable& table, std::size_t field_index) {
   }
   remap_data_field_formats(table, new_index, data_fields.size());
   remap_retained_data_fields(table, new_index, data_fields.size());
+  drop_value_sorts(table, new_index, data_fields.size());
   const PivotField& field = table.fields()[field_index];
   auto drop = [&](PivotFilter& filter) {
     return pivot_field_has_name(field, filter.field_name) || remap_value_filter(filter, new_index, data_fields.size());

@@ -71,11 +71,13 @@ inline bool is_value_filter_type(FilterType type) {
 /// filters scoring a removed data field go, as do filters naming the field
 /// itself; the rest follow their data field's new position. So do format and
 /// chart-format areas on the data pseudo-field: one naming a removed data
-/// field is removed whole.
+/// field is removed whole. A field sorted by a removed data field goes back
+/// to manual order.
 void drop_field_aggregates(PivotTable& table, std::size_t field_index);
 
 /// Empties the values area of `table`, removing the value filters scoring a
-/// data field and every format and chart format whose area names one.
+/// data field, every format and chart format whose area names one, and every
+/// sort by one.
 void clear_data_fields(PivotTable& table);
 
 /// Points the retained filters of `table` at `new_index[old]` of the fields they name, in their XML too. One naming a

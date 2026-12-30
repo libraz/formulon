@@ -315,7 +315,7 @@ export interface Pivot {
    *  An empty patch performs no calculation. */
   updateField(fieldIndex: PivotFieldRef, patch: PivotFieldPatch): void;
   /** Moves every field off its axis, emptying the row, column and page field orders; the fields themselves
-   *  stay, one per cache field.
+   *  stay, one per cache field. A field sorted by a data field goes back to manual order.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -326,7 +326,8 @@ export interface Pivot {
    *  `null` takes the field off every axis, as unchecking it in a field list
    *  does: its data fields are removed (later data-field indices shift
    *  down), as are filters naming it and value filters scoring a
-   *  removed data field; its item visibility is kept.
+   *  removed data field; a field sorted by a removed data field goes back to
+   *  manual order. Its item visibility is kept.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -494,7 +495,8 @@ export interface Pivot {
    *  `addDataField`, and a given one is checked as there; the entry may keep the name it already holds. A
    *  `spec.numberFormat` `Workbook.ooxml.addNumberFormat` refuses fails as it does there:
    *  `StatusCode.InvalidArgument` for a new code Excel does not accept, `StatusCode.PreconditionFailed` at a full
-   *  table.
+   *  table. A field sorted by this entry stays sorted by it. If the entry has no caption and an earlier entry has the
+   *  same source field, no name reaches it and the field goes back to manual order.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -506,7 +508,8 @@ export interface Pivot {
   getDataFieldDefaultName(fieldIndex: PivotFieldRef, aggregation: PivotAggregation, excludeDataField?: number): string;
   /** Drops every data-field entry from the pivot.
    *
-   *  The value filters scoring a removed data field are removed too.
+   *  The value filters scoring a removed data field are removed too, and a field sorted by one goes back to manual
+   *  order.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

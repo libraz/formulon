@@ -403,6 +403,56 @@ TEST(FormulonCApiPivotPatch, AValueSortFollowsARenameOfItsDataField) {
   EXPECT_EQ(Field(wb.handle).sort_by_field, "Total sales");
 }
 
+// Removing the data field a field is sorted by ends the sort; adding it again under its old
+// name does not bring the sort back.
+TEST(FormulonCApiPivotPatch, AValueSortEndsWithItsDataField) {
+  for (const bool off_the_report : {false, true}) {
+    SCOPED_TRACE(off_the_report ? "field taken off the report" : "data fields cleared");
+    WorkbookGuard wb;
+    LoadScratchPivot(wb);
+    fm_pivot_field_patch_t patch = FM_STRUCT_INIT(fm_pivot_field_patch_t);
+    patch.sort_order_op = FM_PATCH_OP_SET;
+    patch.sort_order = FM_PIVOT_SORT_ORDER_DESCENDING;
+    patch.sort_by_field_op = FM_PATCH_OP_SET;
+    patch.sort_by_field = "Sum of Amount";
+    ASSERT_EQ(fm_sheet_update_pivot_field(wb.handle, 0, kPivot, kRegionField, &patch), FM_STATUS_OK)
+        << fm_get_last_error_message();
+    if (off_the_report) {
+      ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb.handle, 0, kPivot, kAmountField, FM_PIVOT_AXIS_ABSENT), FM_STATUS_OK);
+    } else {
+      ASSERT_EQ(fm_sheet_clear_pivot_data_fields(wb.handle, 0, kPivot), FM_STATUS_OK);
+    }
+    const fm_pivot_data_field_t again = SumOfAmount("Sum of Amount");
+    std::size_t index = 0;
+    ASSERT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, kPivot, &again, &index), FM_STATUS_OK)
+        << fm_get_last_error_message();
+    EXPECT_EQ(Field(wb.handle).sort_order, FM_PIVOT_SORT_ORDER_MANUAL);
+    EXPECT_EQ(Field(wb.handle).sort_by_field, "");
+  }
+}
+
+// A second data field over one source field, left without a caption, has no name of its own: the sort by it ends rather
+// than naming nothing or the first one.
+TEST(FormulonCApiPivotPatch, AValueSortEndsWhenNothingNamesItsDataField) {
+  WorkbookGuard wb;
+  LoadScratchPivot(wb);
+  fm_pivot_data_field_t count = SumOfAmount("Count of Amount");
+  count.aggregation = FM_PIVOT_AGGREGATION_COUNT;
+  std::size_t index = 0;
+  ASSERT_EQ(fm_sheet_add_pivot_data_field(wb.handle, 0, kPivot, &count, &index), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  fm_pivot_field_patch_t patch = FM_STRUCT_INIT(fm_pivot_field_patch_t);
+  patch.sort_by_field_op = FM_PATCH_OP_SET;
+  patch.sort_by_field = "Count of Amount";
+  ASSERT_EQ(fm_sheet_update_pivot_field(wb.handle, 0, kPivot, kRegionField, &patch), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  count.name = "";
+  ASSERT_EQ(fm_sheet_set_pivot_data_field(wb.handle, 0, kPivot, index, &count), FM_STATUS_OK)
+      << fm_get_last_error_message();
+  EXPECT_EQ(Field(wb.handle).sort_order, FM_PIVOT_SORT_ORDER_MANUAL);
+  EXPECT_EQ(Field(wb.handle).sort_by_field, "");
+}
+
 TEST(FormulonCApiPivotPatch, ADataFieldNameHolds255UnitsAndNoMore) {
   WorkbookGuard wb;
   LoadScratchPivot(wb);
