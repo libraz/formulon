@@ -40,7 +40,7 @@ bool remap_kept_sort_scope(PivotField& field, const std::vector<std::size_t>& ne
 /// Puts `field`, sorted by values the report no longer shows, in manual order.
 void end_value_sort(PivotField& field);
 
-/// Ends every sort by an item of field `field_index`, as Excel does when that field leaves the report.
+/// Ends every sort by an item of field `field_index`, as Excel does when that field leaves its axis.
 void end_item_sorts_by(PivotTable& table, std::size_t field_index);
 
 }  // namespace formulon::pivot

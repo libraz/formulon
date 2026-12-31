@@ -328,8 +328,8 @@ export interface Pivot {
    *  axis appends the field to that axis's order; moving off removes it. A
    *  value filter on the field moves with it between the row and column axes;
    *  moving the field onto the page axis removes its value filters. Moving it to
-   *  `PivotAxis.Value` puts a field sorted by the values of one of its items back
-   *  to manual order.
+   *  another axis puts a field sorted by the values of one of its items back to
+   *  manual order.
    *  `null` takes the field off every axis, as unchecking it in a field list
    *  does: its data fields are removed (later data-field indices shift
    *  down), as are label and date filters naming it and value filters scoring
@@ -476,8 +476,8 @@ export interface Pivot {
    *  left out come off it. Pass an empty array to clear.
    *
    *  A value filter moves with its field between the row and column axes. A field left out keeps its data fields and
-   *  filters, its value filters filtering nothing until it is back on the row or column axis; a field sorted by the
-   *  values of one of its items goes back to manual order.
+   *  filters, its value filters filtering nothing until it is back on the row or column axis. A field sorted by the
+   *  values of one item of a field that this call moves onto or takes off the axis goes back to manual order.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -496,7 +496,8 @@ export interface Pivot {
   /** Replaces the page-axis field order. Same contract as rows, except that {@link PIVOT_VALUES_FIELD} fails with
    *  `StatusCode.InvalidArgument`: the Values level is never a page field.
    *
-   *  The value filters of a field this call newly puts on the page axis are removed.
+   *  The value filters of a field this call newly puts on the page axis are removed, and a field sorted by the
+   *  values of one of its items goes back to manual order.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

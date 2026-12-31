@@ -244,6 +244,51 @@ TEST(PivotItemSort, TheSortEndsWhenTheColumnFieldLeavesTheReport) {
   }
 }
 
+TEST(PivotItemSort, TheSortEndsWhenTheColumnFieldMovesToAnotherAxis) {
+  const std::uint32_t kind = static_cast<std::uint32_t>(kKindField);
+  const std::uint32_t rows[] = {static_cast<std::uint32_t>(kRegionField), kind};
+  for (const bool page : {true, false}) {
+    for (const bool by_order : {false, true}) {
+      SCOPED_TRACE(std::string(page ? "page" : "row") + (by_order ? " field order" : " field axis"));
+      Book book;
+      ASSERT_NO_FATAL_FAILURE(BuildSortedByR(book));
+      fm_workbook_t* const wb = book.wb.handle;
+      if (!by_order) {
+        ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb, book.sheet, kPivot, kKindField,
+                                                page ? FM_PIVOT_AXIS_PAGE : FM_PIVOT_AXIS_ROW),
+                  0)
+            << fm_get_last_error_message();
+      } else if (page) {
+        ASSERT_EQ(fm_sheet_set_pivot_page_field_order(wb, book.sheet, kPivot, &kind, 1U), 0)
+            << fm_get_last_error_message();
+      } else {
+        ASSERT_EQ(fm_sheet_set_pivot_row_field_order(wb, book.sheet, kPivot, rows, 2U), 0)
+            << fm_get_last_error_message();
+      }
+      EXPECT_TRUE(book.table().fields()[kRegionField].sort.manual);
+      if (page) {
+        ExpectRegions(book, kListed, false);
+      }
+      ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb, book.sheet, kPivot, kKindField, FM_PIVOT_AXIS_COLUMN), 0)
+          << fm_get_last_error_message();
+      EXPECT_EQ(Kinds(book), (Texts{"P", "Q", "R"}));
+      ExpectRegions(book, kListed, false);
+    }
+  }
+}
+
+// Naming the column field again for the axis it is on moves nothing.
+TEST(PivotItemSort, TheSortStaysWhenTheColumnFieldKeepsItsAxis) {
+  Book book;
+  ASSERT_NO_FATAL_FAILURE(BuildSortedByR(book));
+  const std::uint32_t kind = static_cast<std::uint32_t>(kKindField);
+  ASSERT_EQ(fm_sheet_set_pivot_field_axis(book.wb.handle, book.sheet, kPivot, kKindField, FM_PIVOT_AXIS_COLUMN), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(fm_sheet_set_pivot_column_field_order(book.wb.handle, book.sheet, kPivot, &kind, 1U), 0)
+      << fm_get_last_error_message();
+  ExpectRegions(book, kByR, true);
+}
+
 TEST(PivotItemSort, TheSortEndsWhenARefreshLosesTheColumnField) {
   Book book;
   ASSERT_NO_FATAL_FAILURE(BuildSortedByR(book));

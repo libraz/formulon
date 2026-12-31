@@ -928,7 +928,7 @@ class Pivot(_NoCopy):
         order; moving off removes it from the order it was in. A value filter
         on the field moves with it between the row and column axes; moving the
         field onto the page axis removes its value filters. Moving it to
-        ``PivotAxis.VALUE`` puts a field sorted by the values of one of its
+        another axis puts a field sorted by the values of one of its
         items back to manual order. ``None`` takes the field off every axis,
         as unchecking it in a field list does: its data fields are removed
         (later data-field indices shift down), as are label and date filters
@@ -1436,8 +1436,9 @@ class Pivot(_NoCopy):
 
         A value filter moves with its field between the row and column axes. A
         field left out keeps its data fields and filters, its value filters
-        filtering nothing until it is back on the row or column axis; a field
-        sorted by the values of one of its items goes back to manual order.
+        filtering nothing until it is back on the row or column axis. A field
+        sorted by the values of one item of a field that this call moves onto
+        or takes off the axis goes back to manual order.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -1481,7 +1482,8 @@ class Pivot(_NoCopy):
         clear. ``PIVOT_VALUES_FIELD`` is never a page field and raises
         ``InvalidArgumentError``.
 
-        The value filters of a field this call newly puts on the page axis are removed.
+        The value filters of a field this call newly puts on the page axis are removed, and a field
+        sorted by the values of one of its items goes back to manual order.
 
         In automatic calculation mode, this edit can calculate before returning.
 

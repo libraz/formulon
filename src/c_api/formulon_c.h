@@ -11032,8 +11032,8 @@ FM_API fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, size_t sheet_i
  * to that axis's field order (a field already there keeps its place);
  * moving it off removes it from the order it was in. A value filter on the
  * field moves with it between the row and column axes; moving the field onto
- * the page axis removes its value filters. Moving it to `FM_PIVOT_AXIS_VALUE`
- * puts a field sorted by the values of one of its items back to manual order.
+ * the page axis removes its value filters. Moving it to another axis puts a
+ * field sorted by the values of one of its items back to manual order.
  *
  * `FM_PIVOT_AXIS_ABSENT` takes the field off every axis, as unchecking it in
  * a field list does. The data fields aggregating it are removed (later data-field
@@ -11477,8 +11477,8 @@ FM_API fm_status_t fm_sheet_get_pivot_field_numeric_group(const fm_workbook_t* w
  * end, until it is moved.
  *
  * A value filter moves with its field between the row and column axes. A field left out keeps its data fields
- * and filters, its value filters filtering nothing until it is back on the row or column axis; a field sorted
- * by the values of one of its items goes back to manual order.
+ * and filters, its value filters filtering nothing until it is back on the row or column axis. A field sorted
+ * by the values of one item of a field that this call moves onto or takes off the axis goes back to manual order.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -11504,7 +11504,8 @@ FM_API fm_status_t fm_sheet_set_pivot_column_field_order(fm_workbook_t* wb, size
  *        `FM_STATUS_INVALID_ARGUMENT` (2): the Values level is never a page
  *        field. The saved `<pageFields>` follow this order.
  *
- * The value filters of a field this call newly puts on the page axis are removed.
+ * The value filters of a field this call newly puts on the page axis are removed, and a field sorted by the
+ * values of one of its items goes back to manual order.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
