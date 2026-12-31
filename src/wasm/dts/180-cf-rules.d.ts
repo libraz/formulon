@@ -74,7 +74,11 @@ export interface CfColorScale {
   readonly colors: readonly Color[];
 }
 
-/** The payload of a `DataBar` rule, as a read returns it. */
+/**
+ * The payload of a `DataBar` rule, as a read returns it. In a loaded bar, the extension's border, negative
+ * fill, negative border and axis colours go in file order to those it asks for (a negative border only on a bar with
+ * a border); one left without a colour reads the automatic colour.
+ */
 export interface CfDataBar {
   /** The threshold at which the bar is shortest. */
   readonly min: CfValueObject;
@@ -99,8 +103,8 @@ export interface CfDataBar {
   readonly border: Color | null;
   /** The border colour of negative bars; `null` when the rule states none, which means no negative border. */
   readonly negativeBorder: Color | null;
-  /** The colour of the axis line; opaque black when the rule states none, except that a loaded bar whose extension has
-   *  an axis and names no colour for it reads the automatic colour. */
+  /** The colour of the axis line; opaque black when the rule states none. A loaded bar whose extension has an axis but
+   *  no colour left for it reads the automatic colour. */
   readonly axisColor: Color;
   /** The edge the bar grows from. */
   readonly direction: CfDataBarDirection;

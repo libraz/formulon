@@ -133,7 +133,9 @@ class CfDataBar:
     """``<dataBar>`` payload of a conditional-format rule as read.
 
     The fields after ``max_length_pct`` live in the ``x14`` extension rather than the legacy element;
-    ``None`` marks a negative fill or a border the rule does not state.
+    ``None`` marks a negative fill or a border the rule does not state. In a loaded bar, the extension's
+    border, negative fill, negative border and axis colours go in file order to those it asks for (a negative
+    border only on a bar with a border); one left without a colour reads the automatic colour.
     """
 
     #: The threshold at which the bar is shortest.
@@ -159,8 +161,8 @@ class CfDataBar:
     border: Optional[Color] = None
     #: The border colour of negative bars; ``None`` when the rule states none, which means no negative border.
     negative_border: Optional[Color] = None
-    #: The colour of the axis line; opaque black when the rule states none, except that a loaded bar whose extension has
-    #: an axis and names no colour for it reads the automatic colour.
+    #: The colour of the axis line; opaque black when the rule states none. A loaded bar whose extension has an axis
+    #: but no colour left for it reads the automatic colour.
     axis_color: Color = field(default_factory=_no_color)
     #: The edge the bar grows from.
     direction: CfDataBarDirection = CfDataBarDirection.CONTEXT

@@ -8513,9 +8513,11 @@ typedef struct {
   uint32_t color_scale_count;
 
   /* DataBar payload: the legacy `<dataBar>` attributes and the `x14` extension. A read always returns a colour for the
-   * fill and the axis; the negative fill and the two borders read `FM_COLOR_KIND_NONE` when the rule states none. On
-   * input NONE means "not specified": negative bars share the positive fill, the axis is black, and there is no border
-   * and no negative border. */
+   * fill and the axis; the negative fill and the two borders read `FM_COLOR_KIND_NONE` when the rule states none. In a
+   * loaded bar, the extension's border, negative fill, negative border and axis colours go in file order to those it
+   * asks for (a negative border only on a bar with a border); one left without a colour reads `FM_COLOR_KIND_AUTO`.
+   * On input NONE means "not specified": negative bars share the positive fill, the axis is black, and there is no
+   * border and no negative border. */
   /** 1 when the data-bar fields are set; 0 means the rule has no data-bar payload. */
   int32_t has_data_bar;
   /** The threshold at which the data bar is shortest. */
@@ -8552,8 +8554,8 @@ typedef struct {
    *  no negative border. */
   fm_color_t data_bar_negative_border;
   /** The colour of the axis line; on input kind `NONE` draws a black axis. A read returns the colour in force: opaque
-   *  black when the rule states none, and `FM_COLOR_KIND_AUTO` for a loaded bar whose extension has an axis and names
-   *  no colour for it. */
+   *  black when the rule states none, and `FM_COLOR_KIND_AUTO` for a loaded bar whose extension has an axis but no
+   *  colour left for it. */
   fm_color_t data_bar_axis_color;
   /** The edge the data bar grows from, an `fm_cf_data_bar_direction_t`; 0 follows the sheet's reading direction, the
    *  default. */
