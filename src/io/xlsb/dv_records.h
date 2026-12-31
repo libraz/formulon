@@ -86,8 +86,8 @@ Expected<bool, Error> place_listed_validations(std::vector<std::uint8_t>& record
                                                std::string_view container_attrs);
 
 /// The validations of `validations` whose unmodelled attributes BrtDVal cannot carry, which the save reports as
-/// deferred `data_validations`: any attribute besides `imeMode` and the cosmetic `xr:uid`, or an `imeMode` value
-/// outside mdImeMode.
+/// deferred `data_validations`: any attribute besides `imeMode`, the cosmetic `xr:uid` and a namespace declaration, or
+/// an `imeMode` value outside mdImeMode.
 std::size_t unwritten_validation_attributes(const std::vector<DataValidation>& validations);
 
 /// Appends every BrtDVal14 of the retained tail `records` to `validations`,

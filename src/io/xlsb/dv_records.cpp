@@ -724,7 +724,7 @@ std::size_t unwritten_validation_attributes(const std::vector<DataValidation>& v
       if (name == "imeMode") {
         lost = lost || std::find(std::begin(kImeModes), std::end(kImeModes), std::string_view(attr.value())) ==
                            std::end(kImeModes);
-      } else if (name != "xr:uid") {
+      } else if (name != "xr:uid" && !is_namespace_declaration(name)) {
         lost = true;
       }
     }

@@ -37,6 +37,7 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/sheet_writer.h"
+#include "io/xlsb/workbook_bin_writer.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "workbook.h"
@@ -655,6 +656,24 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsValidationAttributesItCannotWrit
   const std::uint32_t plain = DeferredOnXlsbSave(wb);
   wb.sheet(0).mutable_validations() = validations;
   EXPECT_EQ(DeferredOnXlsbSave(wb), plain + 2U);
+}
+
+// The namespace declaration a loaded attribute keeps beside it is not an attribute of its own.
+TEST(RetainedChildrenEditFixture, XlsbSaveDoesNotCountANamespaceDeclaration) {
+  const Workbook wb = Load(ReadFixture("../xlsb_parity/externsheet/dv_const_list.xlsx"), false);
+  std::size_t with_uid = 0U;
+  for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
+    for (const DataValidation& dv : wb.sheet(i).validations()) {
+      with_uid += dv.extra_attrs.find("xr:uid") != std::string::npos ? 1U : 0U;
+    }
+    EXPECT_EQ(xlsb::unwritten_validation_attributes(wb.sheet(i).validations()), 0U);
+  }
+  EXPECT_GT(with_uid, 0U);
+  EXPECT_EQ(DeferredOnXlsbSave(wb), 0U);
+
+  DefinedName name;
+  name.extra_attrs = " xmlns:f=\"urn:f\" f:future=\"1\"";
+  EXPECT_EQ(xlsb::unwritten_name_attrs(name), 1U);
 }
 
 // A data table's `aca`, which BrtTable has no bit for, counts once per table.

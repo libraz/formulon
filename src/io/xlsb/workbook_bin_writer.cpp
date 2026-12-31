@@ -199,7 +199,7 @@ NameRecordAttrs ParseNameRecordAttrs(std::string_view extra_attrs) {
     } else if (key == "shortcutKey" && value.size() == 1U && static_cast<unsigned char>(value[0]) < 0x80U) {
       // chKey is one byte; a key outside ASCII has no encoding in it.
       out.ch_key = static_cast<std::uint8_t>(value[0]);
-    } else {
+    } else if (!is_namespace_declaration(key)) {
       ++out.unwritten;
     }
   }
