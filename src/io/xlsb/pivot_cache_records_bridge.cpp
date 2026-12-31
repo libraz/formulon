@@ -90,7 +90,17 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
         out->kind = CellKind::kMissing;
         return true;
       }
-      return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kText, as_date, date1904, out);
+      return WriteRecordCell(cache, record, pos,
+                             is_date                                         ? CellKind::kDate
+                             : kind == CellKind::kTextMixed && v.is_number() ? CellKind::kNumber
+                                                                             : CellKind::kText,
+                             as_date, date1904, out);
+    case CellKind::kDateMixedBlank:
+      if (!is_index && v.is_blank()) {
+        out->kind = CellKind::kMissing;
+        return true;
+      }
+      [[fallthrough]];
     case CellKind::kDateMixed:
       return WriteRecordCell(cache, record, pos, is_date ? CellKind::kDate : CellKind::kNumber, as_date, date1904, out);
     case CellKind::kBlankOnly:
@@ -204,6 +214,7 @@ Expected<void, Error> ReadRecords(const cache_records::PivotCacheRecordsDoc& doc
         case CellKind::kTextMixedBlank:
         case CellKind::kDateOrBlank:
         case CellKind::kDateMixed:
+        case CellKind::kDateMixedBlank:
         case CellKind::kBlankOnly:
           return Corrupt("record cell carries a field-only kind");
         case CellKind::kText:

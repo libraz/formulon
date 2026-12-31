@@ -34,8 +34,8 @@ constexpr std::uint8_t kPCDFieldDatabase = 0x04U;
 /// text or errors set the whole low byte to kAtblNumbersMixedFraction (fractional numbers among them) or, with
 /// fIntField (integral numbers only), kAtblNumbersMixed; each has a blank twin (kAtblNumbersMixedFractionBlank,
 /// kAtblNumbersMixedBlank) with fHasBlank. Text beside dates (errors beside either) sets kAtblTextMixed, with the
-/// blank twin kAtblTextMixedBlank. Dates beside numbers set kAtblDatesMixed; blanks alone kAtblBlankOnly. Other
-/// mixed-type inline cells are refused.
+/// blank twin kAtblTextMixedBlank. Dates beside numbers set kAtblDatesMixed, with blanks kAtblDatesMixedBlank; blanks
+/// alone kAtblBlankOnly. Other mixed-type inline cells are refused.
 constexpr std::uint16_t kAtblSemiMixedTypes = 0x0001U;
 constexpr std::uint16_t kAtblNonDates = 0x0002U;
 constexpr std::uint16_t kAtblDateInField = 0x0004U;
@@ -58,6 +58,8 @@ constexpr std::uint16_t kAtblTextMixed =
 constexpr std::uint16_t kAtblTextMixedBlank = kAtblTextMixed | kAtblHasBlank;
 /// `containsSemiMixedTypes="0" containsDate="1" containsString="0" containsMixedTypes="1"`.
 constexpr std::uint16_t kAtblDatesMixed = kAtblNonDates | kAtblDateInField | kAtblMixedTypes;
+/// `containsDate="1" containsString="0" containsBlank="1" containsMixedTypes="1"`.
+constexpr std::uint16_t kAtblDatesMixedBlank = kAtblDatesMixed | kAtblSemiMixedTypes | kAtblHasBlank;
 /// `containsNonDate="0" containsString="0" containsBlank="1"`.
 constexpr std::uint16_t kAtblBlankOnly = kAtblSemiMixedTypes | kAtblHasBlank;
 /// u16 flags then u32 citems, the part of BrtBeginPCDFAtbl the kind needs.
@@ -95,6 +97,7 @@ CellKind ValueKindOf(CellKind field) {
       return CellKind::kText;
     case CellKind::kDateOrBlank:
     case CellKind::kDateMixed:
+    case CellKind::kDateMixedBlank:
       return CellKind::kDate;
     default:
       return field;
@@ -104,7 +107,7 @@ CellKind ValueKindOf(CellKind field) {
 bool AdmitsBlank(CellKind field) {
   return field == CellKind::kNumberOrBlank || field == CellKind::kTextOrBlank || field == CellKind::kDateOrBlank ||
          field == CellKind::kNumberMixedBlank || field == CellKind::kNumberMixedFractionBlank ||
-         field == CellKind::kTextMixedBlank || field == CellKind::kBlankOnly;
+         field == CellKind::kTextMixedBlank || field == CellKind::kDateMixedBlank || field == CellKind::kBlankOnly;
 }
 
 bool IsNumberMixed(CellKind field) {
@@ -127,7 +130,8 @@ bool FitsField(CellKind cell, CellKind field) {
   if (cell == CellKind::kText && IsNumberMixed(field)) {
     return true;
   }
-  if (cell == CellKind::kNumber && field == CellKind::kDateMixed) {
+  if (cell == CellKind::kNumber &&
+      (field == CellKind::kDateMixed || field == CellKind::kDateMixedBlank || field == CellKind::kTextMixed)) {
     return true;
   }
   if (cell == CellKind::kMissing) {
@@ -171,6 +175,9 @@ Expected<CellKind, Error> KindOfAtbl(ByteSpan payload) {
   }
   if ((flags & kAtblShapeBits) == kAtblDatesMixed) {
     return CellKind::kDateMixed;
+  }
+  if ((flags & kAtblShapeBits) == kAtblDatesMixedBlank) {
+    return CellKind::kDateMixedBlank;
   }
   if ((flags & kAtblShapeBits) == kAtblBlankOnly) {
     return CellKind::kBlankOnly;
@@ -220,6 +227,7 @@ Expected<RecordCell, Error> DecodeCell(ByteSpan& cursor, CellKind field) {
     case CellKind::kTextMixedBlank:
     case CellKind::kDateOrBlank:
     case CellKind::kDateMixed:
+    case CellKind::kDateMixedBlank:
     case CellKind::kBlankOnly:
     case CellKind::kError:
     case CellKind::kBoolean:
@@ -291,6 +299,7 @@ Expected<void, Error> EncodeCell(std::vector<std::uint8_t>& dst, const RecordCel
     case CellKind::kTextMixedBlank:
     case CellKind::kDateOrBlank:
     case CellKind::kDateMixed:
+    case CellKind::kDateMixedBlank:
     case CellKind::kBlankOnly:
     case CellKind::kError:
     case CellKind::kBoolean:

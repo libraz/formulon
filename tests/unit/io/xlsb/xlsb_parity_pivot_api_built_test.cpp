@@ -787,10 +787,11 @@ void AppendRecord(std::string_view record, void* log) {
 }
 
 /// A pivot on PV over Sheet1!K1:L4 whose Amt column holds `second` in row 2 (blank when empty), `third` (a date when
-/// `third_is_date`) and `fourth_text` (the number 2 when null) below it. Returns the xlsb save's deferred count and the
-/// warn log written while saving.
+/// `third_is_date`) and `fourth_text` (the number 2 when null) below it, then a blank row 5 when `fifth_is_blank`.
+/// Returns the xlsb save's deferred count and the warn log written while saving.
 std::pair<std::size_t, std::string> SaveRefreshedOver(const char* second, double third = 1.0,
-                                                      bool third_is_date = false, const char* fourth_text = nullptr) {
+                                                      bool third_is_date = false, const char* fourth_text = nullptr,
+                                                      bool fifth_is_blank = false) {
   fm_workbook_t* wb = nullptr;
   EXPECT_EQ(fm_workbook_create_for_profile(kProfile, &wb), 0);
   EXPECT_EQ(fm_sheet_set_text(wb, 0U, 0U, 10U, "Item"), 0);
@@ -816,9 +817,13 @@ std::pair<std::size_t, std::string> SaveRefreshedOver(const char* second, double
   } else {
     EXPECT_EQ(fm_sheet_set_number(wb, 0U, 3U, 11U, 2.0), 0);
   }
+  if (fifth_is_blank) {
+    EXPECT_EQ(fm_sheet_set_text(wb, 0U, 4U, 10U, "D"), 0);
+  }
   std::uint32_t cache_id = 0;
   EXPECT_EQ(fm_workbook_add_pivot_cache(wb, 0U, &cache_id), 0) << fm_get_last_error_message();
-  fm_pivot_worksheet_source_t source{sizeof(fm_pivot_worksheet_source_t), "K1:L4", "Sheet1", nullptr};
+  fm_pivot_worksheet_source_t source{sizeof(fm_pivot_worksheet_source_t), fifth_is_blank ? "K1:L5" : "K1:L4", "Sheet1",
+                                     nullptr};
   EXPECT_EQ(fm_workbook_set_pivot_cache_worksheet_source(wb, cache_id, &source), 0) << fm_get_last_error_message();
   EXPECT_EQ(fm_workbook_refresh_pivot_cache(wb, cache_id), 0) << fm_get_last_error_message();
   const Placed p = AddPivot(wb, "PV", cache_id, "PivotS");
@@ -864,10 +869,17 @@ TEST(XlsbParityPivotApiBuiltMixed, TextBesideADateInAnInlineFieldIsWritten) {
   EXPECT_EQ(deferred, 0U) << log;
 }
 
-// A date beside a number in a field with no shared items has no measured spelling: the group is left out, counted,
-// and logged.
+// A date beside a number, with text or a blank cell too, in a field with no shared items is written as Excel writes it.
+TEST(XlsbParityPivotApiBuiltMixed, ADateBesideANumberAndTextOrABlankInAnInlineFieldIsWritten) {
+  for (const char* second : {"x", ""}) {
+    const auto [deferred, log] = SaveRefreshedOver(second, 45292.0, true);
+    EXPECT_EQ(deferred, 0U) << second << log;
+  }
+}
+
+// A date beside a number, text and a blank cell has no known spelling: the pivot is left out, counted, and logged.
 TEST(XlsbParityPivotApiBuiltDeferred, MixedTypesInAnInlineFieldAreLeftOutWithTheirReason) {
-  const auto [deferred, log] = SaveRefreshedOver("x", 45292.0, true);
+  const auto [deferred, log] = SaveRefreshedOver("x", 45292.0, true, nullptr, true);
   EXPECT_EQ(deferred, 1U);
   EXPECT_NE(log.find("\"event\":\"xlsb.writer.pivot_deferred\""), std::string::npos) << log;
 }

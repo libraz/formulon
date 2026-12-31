@@ -526,6 +526,52 @@ TEST(XlsbPivotCacheRecords, DateAndNumberFieldRowsAreDynamic) {
   EXPECT_EQ(split_records(bytes.value())[1].type, pivot_records::kPCRRecord);
 }
 
+// Dates beside numbers and blanks compact to the date spelling; dates and numbers beside text compact to the text one.
+// Any other cell expands its row.
+TEST(XlsbPivotCacheRecords, ANumberBesideDatesAndBlanksOrTextExpandsItsRow) {
+  RecordCell date;
+  date.kind = kD;
+  date.date = {2024U, 1U, 1U, 0U, 0U, 0U};
+  RecordCell number;
+  number.kind = kN;
+  number.number = 7.0;
+  RecordCell text;
+  text.kind = kS;
+  text.text = "word";
+  RecordCell missing;
+  missing.kind = CellKind::kMissing;
+  const struct {
+    CellKind field;
+    std::vector<RecordCell> cells;  ///< The first takes the fixed row.
+  } kCases[] = {
+      {CellKind::kDateMixedBlank, {date, number, missing}},
+      {kTM, {text, date, number}},
+  };
+  for (const auto& c : kCases) {
+    SCOPED_TRACE(static_cast<int>(c.field));
+    PivotCacheRecordsDoc doc;
+    for (const RecordCell& cell : c.cells) {
+      doc.rows.push_back({cell});
+    }
+    auto bytes = encode_pivot_cache_records(doc, {c.field});
+    ASSERT_TRUE(bytes) << bytes.error().message;
+    std::vector<std::uint16_t> rows;
+    for (const auto& rec : split_records(bytes.value())) {
+      if (rec.type == pivot_records::kPCRRecord || rec.type == pivot_records::kPCRRecordDt) {
+        rows.push_back(rec.type);
+      }
+    }
+    EXPECT_EQ(rows, (std::vector<std::uint16_t>{pivot_records::kPCRRecord, pivot_records::kPCRRecordDt,
+                                                pivot_records::kPCRRecordDt}));
+    auto back = decode_pivot_cache_records(SpanOf(bytes.value()), {c.field});
+    ASSERT_TRUE(back) << back.error().message;
+    ASSERT_EQ(back.value().rows.size(), 3U);
+    for (std::size_t i = 0; i < 3U; ++i) {
+      EXPECT_EQ(back.value().rows[i][0].kind, c.cells[i].kind) << i;
+    }
+  }
+}
+
 // A field without shared items whose source cells are all blank: every row is dynamic, with a missing item for it.
 TEST(XlsbPivotCacheRecords, BlankOnlyFieldTakesAMissingCell) {
   const Decoded d = DecodeFirst("x2_source_header_only");
