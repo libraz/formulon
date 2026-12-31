@@ -778,10 +778,10 @@ const CF_DATA_BAR = {
     maxLengthPct: k(80, { clear: true, cleared: 90 }),
     gradient: k(FLIP, { clear: true, cleared: true }),
     axisPosition: k(f.CfDataBarAxisPosition.Middle, { clear: true, cleared: f.CfDataBarAxisPosition.Automatic }),
-    // An unstated negative fill reads as the bar's own fill, an unstated axis colour as black.
-    negativeFill: k('#FF0000', { get: argbOf('negativeFill'), want: 0xffff0000, clear: true, cleared: 0xff0000ff }),
+    negativeFill: k('#FF0000', { get: argbOf('negativeFill'), want: 0xffff0000, clear: true }),
     border: k('#00FF00', { get: argbOf('border'), want: 0xff00ff00, clear: true }),
     negativeBorder: k('#010101', { get: argbOf('negativeBorder'), want: 0xff010101, clear: true }),
+    // An unstated axis colour reads as black.
     axisColor: k('#090909', { get: argbOf('axisColor'), want: 0xff090909, clear: true, cleared: 0xff000000 }),
     direction: k(f.CfDataBarDirection.RightToLeft, { clear: true, cleared: f.CfDataBarDirection.Context }),
   },

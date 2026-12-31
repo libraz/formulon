@@ -349,7 +349,8 @@ struct DataBarSpec {
   CfValueObject max{};
   Color fill{};
   std::optional<Color> border;
-  Color negative_fill{};
+  /// The colour negative bars state for themselves, which can equal `fill`; empty when they share `fill`.
+  std::optional<Color> negative_fill;
   std::optional<Color> negative_border;
   DataBarAxisPosition axis_position = DataBarAxisPosition::Automatic;
   DataBarDirection direction = DataBarDirection::Context;

@@ -587,15 +587,14 @@ export function registerCellsIo(Module, test) {
         type: 3,
         dataBar: { min: { type: 3 }, max: { type: 4 }, fill: rgbColor(0xff0000ff) },
       });
-      // The getter engages all six, so they read back as the defaults
-      // rather than as absent keys.
+      // An omitted setting reads as its default, an unstated negative fill as null.
       const bar = readAll(
         () => wb.getCfRuleCount(0),
         (i) => wb.getCfRule(0, i),
       )[0].dataBar;
       assert.equal(bar.gradient, true);
       assert.equal(bar.axisPosition, 0);
-      assert.deepEqual(bar.negativeFill, rgbColor(0xff0000ff));
+      assert.equal(bar.negativeFill, null);
     } finally {
       wb.delete();
     }

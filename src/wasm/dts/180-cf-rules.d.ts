@@ -92,8 +92,9 @@ export interface CfDataBar {
   readonly gradient: boolean;
   /** Where the axis between negative and positive bars sits. */
   readonly axisPosition: CfDataBarAxisPosition;
-  /** The fill colour of negative bars; the same as `fill` when the rule states no other. */
-  readonly negativeFill: Color;
+  /** The fill colour of negative bars; `null` when the rule states none, which means they use `fill`. A stated colour
+   *  reads as itself, even when it equals `fill`. */
+  readonly negativeFill: Color | null;
   /** The border colour of positive bars; `null` when the rule states none, which means no border. */
   readonly border: Color | null;
   /** The border colour of negative bars; `null` when the rule states none, which means no negative border. */
@@ -220,7 +221,8 @@ export interface CfDataBarInput {
   gradient?: boolean | null;
   /** Where the axis between negative and positive bars sits; omitted or `null` keeps the default, automatic. */
   axisPosition?: CfDataBarAxisPosition | null;
-  /** The fill colour of negative bars; omitted or `null` keeps the default, the same as `fill`. */
+  /** The fill colour of negative bars; omitted or `null` states none, and they use `fill`. A stated colour is kept when
+   *  `fill` changes, even one equal to it. */
   negativeFill?: ColorInput | null;
   /** The border colour of positive bars; omitted or `null` keeps the default, no border. */
   border?: ColorInput | null;

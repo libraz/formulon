@@ -216,7 +216,7 @@ test('addCfRule and updateCfRule: an icon-set AutoMin or AutoMax threshold or fl
   });
 });
 
-test('a data bar that states no negative fill or axis colour reads the fill and opaque black', async () => {
+test('a data bar that states no negative fill or axis colour reads null and opaque black', async () => {
   await withBook((wb, ws, f) => {
     const id = ws.addCfRule({
       type: f.CfRuleType.DataBar,
@@ -225,7 +225,7 @@ test('a data bar that states no negative fill or axis colour reads the fill and 
     });
     const check = (bar) => {
       assert.equal(bar.fill.argb >>> 0, 0xff638ec6);
-      assert.equal(bar.negativeFill.argb >>> 0, 0xff638ec6);
+      assert.equal(bar.negativeFill, null);
       assert.equal(bar.axisColor.argb >>> 0, 0xff000000);
       assert.equal(bar.border, null);
       assert.equal(bar.negativeBorder, null);

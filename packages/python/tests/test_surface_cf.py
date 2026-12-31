@@ -254,11 +254,10 @@ class ConditionalFormatTests(unittest.TestCase):
                 ),
             )
             got = wb.sheet(0).list_cf_rules()[0].data_bar
-            # The getter engages all six, so they read back as the defaults
-            # rather than as `None`.
+            # An omitted setting reads as its default, an unstated negative fill as `None`.
             self.assertIs(got.gradient, True)
             self.assertEqual(got.axis_position, 0)
-            self.assertEqual(got.negative_fill, _rgb(0, 0, 255))
+            self.assertIsNone(got.negative_fill)
 
     def test_omitted_and_none_optionals_read_as_excel_defaults(self) -> None:
         for given in ("omitted", "none"):
@@ -320,6 +319,19 @@ class ConditionalFormatTests(unittest.TestCase):
             axis_color=_rgb(9, 9, 9),
             direction=2,
         )
+
+    def test_a_shared_negative_fill_reads_none_and_a_stated_one_reads_as_itself(self) -> None:
+        fill = _rgb(0, 0, 255)
+        for negative_fill in (None, fill):
+            with self.subTest(negative_fill=negative_fill), Workbook.create_default() as wb:
+                ws = wb.sheet(0)
+                bar = CfDataBarInput(CfValueObject(3), CfValueObject(4), fill, negative_fill=negative_fill)
+                ws.add_cf_rule(CfDataBarRuleInput(ranges="A1:A3", data_bar=bar))
+                self.assertEqual(ws.get_cf_rule(0).data_bar.negative_fill, negative_fill)
+                ws.update_cf_rule(0, data_bar={"fill": _rgb(1, 2, 3)})
+                self.assertEqual(ws.get_cf_rule(0).data_bar.negative_fill, negative_fill)
+                ws.update_cf_rule(0, data_bar={"negative_fill": None})
+                self.assertIsNone(ws.get_cf_rule(0).data_bar.negative_fill)
 
     def test_update_data_bar_omitted_keys_keep_the_stored_value(self) -> None:
         with Workbook.create_default() as wb:

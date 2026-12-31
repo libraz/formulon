@@ -198,7 +198,7 @@ constexpr cf::Color kDefaultAxisColor{0, 0, 0, 255};
 /// needs an x14 counterpart, as Excel saves it. False for a legacy-shaped
 /// bar, which keeps a legacy-only file legacy-only across a round trip.
 bool NeedsX14DataBarPayload(const cf::DataBarSpec& d) {
-  return d.border.has_value() || d.negative_border.has_value() || d.negative_fill != d.fill ||
+  return d.border.has_value() || d.negative_border.has_value() || d.negative_fill.has_value() ||
          d.axis_position != cf::DataBarAxisPosition::None || !d.gradient || d.axis_color != kDefaultAxisColor ||
          d.direction != cf::DataBarDirection::Context || cf::data_bar_lengths_need_x14(d) ||
          cf::data_bar_bounds_need_x14(d);
@@ -314,7 +314,7 @@ void AppendX14DataBar(std::string& out, const cf::DataBarSpec& d, ExcelHost host
     out.append(" border=\"1\"");
   }
   // Off is the attribute's default, and the negative fill colour is stated instead.
-  if (d.negative_fill == d.fill) {
+  if (!d.negative_fill.has_value()) {
     out.append(" negativeBarColorSameAsPositive=\"1\"");
   }
   if (d.negative_border.has_value()) {
@@ -341,8 +341,8 @@ void AppendX14DataBar(std::string& out, const cf::DataBarSpec& d, ExcelHost host
   if (d.border.has_value()) {
     AppendX14Color(out, "x14:borderColor", d.border.value());
   }
-  if (d.negative_fill != d.fill) {
-    AppendX14Color(out, "x14:negativeFillColor", d.negative_fill);
+  if (d.negative_fill.has_value()) {
+    AppendX14Color(out, "x14:negativeFillColor", d.negative_fill.value());
   }
   if (d.negative_border.has_value()) {
     AppendX14Color(out, "x14:negativeBorderColor", d.negative_border.value());

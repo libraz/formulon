@@ -198,10 +198,10 @@ Napi::Object CfRuleToJs(Napi::Env env, const fm_cf_rule_t& rule) {
     data_bar.Set("showValue", JsTristate(env, rule.data_bar_show_value));
     data_bar.Set("minLengthPct", Napi::Number::New(env, static_cast<uint32_t>(rule.data_bar_min_length_pct)));
     data_bar.Set("maxLengthPct", Napi::Number::New(env, static_cast<uint32_t>(rule.data_bar_max_length_pct)));
-    // The borders read `null` when the rule states none; the other keys read the value in force.
+    // The negative fill and the borders read `null` when the rule states none; the other keys read the value in force.
     data_bar.Set("gradient", JsTristate(env, rule.data_bar_gradient));
     data_bar.Set("axisPosition", Napi::Number::New(env, static_cast<uint32_t>(rule.data_bar_axis_position)));
-    data_bar.Set("negativeFill", ColorSpecToJs(env, rule.data_bar_negative_fill));
+    data_bar.Set("negativeFill", ColorSpecOrNull(env, rule.data_bar_negative_fill));
     data_bar.Set("border", ColorSpecOrNull(env, rule.data_bar_border));
     data_bar.Set("negativeBorder", ColorSpecOrNull(env, rule.data_bar_negative_border));
     data_bar.Set("axisColor", ColorSpecToJs(env, rule.data_bar_axis_color));

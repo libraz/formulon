@@ -156,7 +156,11 @@ void apply_x14_data_bar_overlays(ByteSpan records, std::vector<cf::ConditionalFo
           if (border) {
             out.border = rule14.colors[next++];
           }
-          out.negative_fill = negative_fill ? rule14.colors[next++] : out.fill;
+          if (negative_fill) {
+            out.negative_fill = rule14.colors[next++];
+          } else {
+            out.negative_fill.reset();
+          }
           if (negative_border) {
             out.negative_border = rule14.colors[next++];
           }

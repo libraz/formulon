@@ -706,6 +706,20 @@ describe('updateCfRule null restores the default of a clearable payload key', ()
     });
   });
 
+  it('negative bars that share the fill read null, a colour stated for them reads as itself', () => {
+    for (const negativeFill of [undefined, dataBar.fill]) {
+      withSheet((ws) => {
+        ws.addCfRule({ type: CfRuleType.DataBar, ranges, dataBar: { ...dataBar, negativeFill } });
+        const before = ws.listCfRules()[0].dataBar;
+        assert.deepEqual(before.negativeFill, negativeFill === undefined ? null : before.fill);
+        ws.updateCfRule(0, { dataBar: { ...before, fill: '#010203' } });
+        assert.deepEqual(ws.listCfRules()[0].dataBar.negativeFill, before.negativeFill);
+        ws.updateCfRule(0, { dataBar: { negativeFill: null } });
+        assert.equal(ws.listCfRules()[0].dataBar.negativeFill, null);
+      });
+    }
+  });
+
   it("an iconSet patch without name keeps the rule's icon set", () => {
     withSheet((ws) => {
       ws.addCfRule({ type: CfRuleType.IconSet, ranges, iconSet: { ...iconSet, name: IconSetName.ThreeFlags } });

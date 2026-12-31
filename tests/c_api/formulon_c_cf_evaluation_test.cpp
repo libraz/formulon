@@ -555,7 +555,6 @@ WorkbookGuard ThemeColorWorkbook() {
     bar_spec.min = {formulon::cf::CfvoType::Min, "", true};
     bar_spec.max = {formulon::cf::CfvoType::Max, "", true};
     bar_spec.fill = ThemeColor(8, 0.59999389629810485);
-    bar_spec.negative_fill = bar_spec.fill;
     bar.data_bar = std::move(bar_spec);
     bar_block.rules.push_back(std::move(bar));
     sheet.mutable_conditional_formats().push_back(std::move(bar_block));

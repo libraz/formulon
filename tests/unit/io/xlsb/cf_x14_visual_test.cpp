@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <utility>
@@ -224,9 +225,50 @@ TEST(XlsbX14Visual, ExcelSavedDataBarWithOnlyTheAxisColourReadsAsAModelRule) {
   const cf::DataBarSpec& bar = *rule->data_bar;
   EXPECT_EQ(bar.axis_position, cf::DataBarAxisPosition::Automatic);
   EXPECT_FALSE(bar.border.has_value());
-  EXPECT_EQ(bar.negative_fill, bar.fill);
+  EXPECT_FALSE(bar.negative_fill.has_value());
   EXPECT_FALSE(bar.negative_border.has_value());
   EXPECT_EQ(bar.axis_color, (cf::Color{0, 0, 0, 255}));
+}
+
+// Excel keeps a colour stated for negative bars, equal to the fill or not, apart from bars that share the fill.
+TEST(XlsbX14Visual, ExcelSavedNegativeFillsReadAndSaveAsStated) {
+  struct Case {
+    const char* name;
+    std::optional<cf::Color> negative_fill;
+  };
+  const Case cases[] = {{"fd1", std::nullopt},
+                        {"fd2", cf::Color{0xFF, 0x00, 0x00, 255}},
+                        {"fd3", cf::Color{0x63, 0x8E, 0xC6, 255}},
+                        {"fd6", cf::Color{0x15, 0x60, 0x82, 255}}};
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    const std::string base = std::string("data_bar_negative_fill/") + c.name;
+    const std::vector<std::uint8_t> excel_xlsb = ReadFixture(base + ".xlsb");
+    const Workbook from_xlsx = LoadXlsx(ReadFixture(base + ".xlsx"));
+    const Workbook from_xlsb = LoadXlsb(excel_xlsb);
+    for (const Workbook* wb : {&from_xlsx, &from_xlsb}) {
+      auto xlsx = write_ooxml(*wb);
+      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+      const Workbook resaved_xlsx = LoadXlsx(xlsx.value());
+      const Workbook resaved_xlsb = LoadXlsb(SaveXlsb(*wb));
+      for (const Workbook* read : std::initializer_list<const Workbook*>{wb, &resaved_xlsx, &resaved_xlsb}) {
+        const cf::CFRule* rule = FindRule(*read, cf::RuleType::DataBar);
+        ASSERT_NE(rule, nullptr);
+        EXPECT_EQ(rule->data_bar->negative_fill, c.negative_fill);
+      }
+    }
+    EXPECT_EQ(X14CfRun(SaveXlsb(from_xlsb)), X14CfRun(excel_xlsb));
+  }
+}
+
+// Excel's own save of a file that stated neither the flag nor a colour for negative bars.
+TEST(XlsbX14Visual, ExcelSavedAutomaticNegativeFillReadsAsStated) {
+  for (const Workbook& wb : {LoadXlsx(ReadFixture("data_bar_negative_fill/fd5.xlsx")),
+                             LoadXlsb(ReadFixture("data_bar_negative_fill/fd5.xlsb"))}) {
+    const cf::CFRule* rule = FindRule(wb, cf::RuleType::DataBar);
+    ASSERT_NE(rule, nullptr);
+    EXPECT_TRUE(rule->data_bar->negative_fill.has_value());
+  }
 }
 
 TEST(XlsbX14Visual, ExcelSavedStockIconSetsReadAsModelRules) {
@@ -300,7 +342,6 @@ cf::CFRule CrossDataBar() {
   bar.min = {cf::CfvoType::Formula, kCrossRef, true};
   bar.max = {cf::CfvoType::Max, "", true};
   bar.fill = kFill;
-  bar.negative_fill = kFill;
   bar.axis_position = cf::DataBarAxisPosition::None;
   rule.data_bar = bar;
   return rule;

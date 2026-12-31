@@ -239,7 +239,7 @@ emscripten::val cf_rule_to_val(const fm_cf_rule_t& rule) {
     data_bar.set("maxLengthPct", static_cast<uint32_t>(rule.data_bar_max_length_pct));
     data_bar.set("gradient", rule.data_bar_gradient == FM_TRISTATE_TRUE);
     data_bar.set("axisPosition", static_cast<uint32_t>(rule.data_bar_axis_position));
-    data_bar.set("negativeFill", js_color_spec(rule.data_bar_negative_fill));
+    data_bar.set("negativeFill", js_color_spec_or_null(rule.data_bar_negative_fill));
     data_bar.set("border", js_color_spec_or_null(rule.data_bar_border));
     data_bar.set("negativeBorder", js_color_spec_or_null(rule.data_bar_negative_border));
     data_bar.set("axisColor", js_color_spec(rule.data_bar_axis_color));

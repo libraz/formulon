@@ -163,7 +163,7 @@ TEST(CfOverlay, ADataBarSettingChangedFromItsDefaultIsWrittenIntoTheCapturedBar)
   std::vector<cf::ConditionalFormat> model = ModelWithIds({kIdA});
   cf::DataBarSpec& bar = *model[0].rules[0].data_bar;
   bar.fill = cf::Color{0x63, 0x8E, 0xC6, 0xFF};
-  bar.negative_fill = bar.fill;
+  bar.negative_fill.reset();
   const std::string overlay = merge_x14_cf_entries("", model, default_excel_profile().host);
   ASSERT_TRUE(Contains(overlay, "<x14:dataBar")) << overlay;
   EXPECT_EQ(merge_x14_cf_entries(overlay, model, default_excel_profile().host), overlay);

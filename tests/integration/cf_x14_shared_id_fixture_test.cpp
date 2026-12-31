@@ -165,9 +165,7 @@ void ExpectBarsShowLastPayload(const Workbook& wb, const char* kept_id) {
     EXPECT_EQ(spec.fill.r, 0x63);
     EXPECT_EQ(spec.fill.g, 0x8E);
     EXPECT_EQ(spec.fill.b, 0xC6);
-    EXPECT_EQ(spec.negative_fill.r, 0x00);
-    EXPECT_EQ(spec.negative_fill.g, 0xB0);
-    EXPECT_EQ(spec.negative_fill.b, 0x50);
+    EXPECT_EQ(spec.negative_fill, (cf::Color{0x00, 0xB0, 0x50, 255}));
   }
 }
 

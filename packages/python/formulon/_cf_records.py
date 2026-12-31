@@ -133,7 +133,7 @@ class CfDataBar:
     """``<dataBar>`` payload of a conditional-format rule as read.
 
     The fields after ``max_length_pct`` live in the ``x14`` extension rather than the legacy element;
-    ``None`` marks a border the rule does not state.
+    ``None`` marks a negative fill or a border the rule does not state.
     """
 
     #: The threshold at which the bar is shortest.
@@ -152,8 +152,9 @@ class CfDataBar:
     gradient: bool = True
     #: Where the axis between negative and positive bars sits; automatic by default.
     axis_position: CfDataBarAxisPosition = CfDataBarAxisPosition.AUTOMATIC
-    #: The fill colour of negative bars; the same as ``fill`` when the rule states no other.
-    negative_fill: Color = field(default_factory=_no_color)
+    #: The fill colour of negative bars; ``None`` when the rule states none, which means they use ``fill``. A stated
+    #: colour reads as itself, even when it equals ``fill``.
+    negative_fill: Optional[Color] = None
     #: The border colour of positive bars; ``None`` when the rule states none, which means no border.
     border: Optional[Color] = None
     #: The border colour of negative bars; ``None`` when the rule states none, which means no negative border.
@@ -185,7 +186,8 @@ class CfDataBarInput:
     gradient: Optional[bool] = None
     #: Where the axis between negative and positive bars sits; omitted or ``None`` keeps the default, automatic.
     axis_position: Optional[CfDataBarAxisPosition] = None
-    #: The fill colour of negative bars; omitted or ``None`` keeps the default, the same as ``fill``.
+    #: The fill colour of negative bars; omitted or ``None`` states none, and they use ``fill``. A stated colour is kept
+    #: when ``fill`` changes, even one equal to it.
     negative_fill: Optional[ColorInput] = None
     #: The border colour of positive bars; omitted or ``None`` keeps the default, no border.
     border: Optional[ColorInput] = None
@@ -307,7 +309,7 @@ class CfDataBarPatch(TypedDict, total=False):
     #: Where the axis between negative and positive bars sits. Omitted keeps it, ``None`` restores the default,
     #: automatic.
     axis_position: Optional[CfDataBarAxisPosition]
-    #: The fill colour of negative bars. Omitted keeps it, ``None`` restores the default, the same as ``fill``.
+    #: The fill colour of negative bars. Omitted keeps it, ``None`` restores the default, the bar's ``fill``.
     negative_fill: Optional[ColorInput]
     #: The border colour of positive bars. Omitted keeps it, ``None`` restores the default, no border.
     border: Optional[ColorInput]

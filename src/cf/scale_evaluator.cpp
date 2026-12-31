@@ -236,8 +236,8 @@ DataBarRender make_data_bar_render(const DataBarSpec& spec, double length_pct, d
   DataBarRender render;
   render.length_pct = length_pct;
   render.is_negative = cell < 0.0;
-  render.fill =
-      effective_color(render.is_negative ? spec.negative_fill : spec.fill, ctx, ColorContext::kFillForeground);
+  render.fill = effective_color(render.is_negative ? spec.negative_fill.value_or(spec.fill) : spec.fill, ctx,
+                                ColorContext::kFillForeground);
   const std::optional<Color>& border = render.is_negative ? spec.negative_border : spec.border;
   if (border.has_value()) {
     render.border = effective_color(*border, ctx, ColorContext::kBorder);

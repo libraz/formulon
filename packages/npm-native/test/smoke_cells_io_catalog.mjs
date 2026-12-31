@@ -354,11 +354,10 @@ test('omitted data bar x14 fields keep the model defaults', async () => {
     dataBar: { min: { type: 3 }, max: { type: 4 }, fill: '#0000FF' },
   });
   const bar = wb.sheet(0).listCfRules()[0].dataBar;
-  // The getter engages all six, so they read back as the defaults rather
-  // than as absent keys.
+  // An omitted setting reads as its default, an unstated negative fill as null.
   assert.equal(bar.gradient, true);
   assert.equal(bar.axisPosition, 0);
-  assert.equal(bar.negativeFill.argb, 0xff0000ff);
+  assert.equal(bar.negativeFill, null);
   wb.dispose();
 });
 

@@ -553,14 +553,14 @@ const ROWS = {
     make: DATA_BAR,
     update: ({ ws, id }, patch) => ws.updateCfRule(id, { dataBar: patch }),
     read: ({ ws, id }) => ws.getCfRule(id).dataBar,
-    // A cleared key reads Excel's default; an unstated negative fill reads as the bar's own fill.
+    // A cleared key reads Excel's default.
     clear: {
       showValue: k(FLIP, { cleared: true }),
       minLengthPct: k(20, { cleared: 10 }),
       maxLengthPct: k(80, { cleared: 90 }),
       gradient: k(FLIP, { cleared: true }),
       axisPosition: k(f.CfDataBarAxisPosition.Middle, { cleared: f.CfDataBarAxisPosition.Automatic }),
-      negativeFill: k('#FF0000', { get: argbOf('negativeFill'), want: 0xffff0000, cleared: 0xff0000ff }),
+      negativeFill: k('#FF0000', { get: argbOf('negativeFill'), want: 0xffff0000 }),
       border: k('#00FF00', { get: argbOf('border'), want: 0xff00ff00 }),
       negativeBorder: k('#010101', { get: argbOf('negativeBorder'), want: 0xff010101 }),
       axisColor: k('#090909', { get: argbOf('axisColor'), want: 0xff090909, cleared: 0xff000000 }),

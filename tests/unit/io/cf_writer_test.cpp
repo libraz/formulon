@@ -761,7 +761,6 @@ cf::ConditionalFormat LegacyShapedDataBar() {
   d.min = {cf::CfvoType::Min, "", true};
   d.max = {cf::CfvoType::Max, "", true};
   d.fill = {0x63, 0x8E, 0xC6, 255};
-  d.negative_fill = d.fill;
   d.axis_position = cf::DataBarAxisPosition::None;
   r.data_bar = std::move(d);
   cf.rules.push_back(std::move(r));
@@ -801,6 +800,16 @@ TEST(CFWriter, DataBarWritesEachLengthOffItsDefault) {
   xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
   EXPECT_NE(xml.find("<dataBar>"), std::string::npos) << xml;
   EXPECT_EQ(xml.find("Length="), std::string::npos) << xml;
+}
+
+// A colour stated for negative bars stays one of their own, even when it is the fill.
+TEST(CFWriter, AStatedNegativeFillEqualToTheFillStaysStated) {
+  cf::ConditionalFormat cf = LegacyShapedDataBar();
+  EXPECT_FALSE(RoundTrip({cf})[0].rules[0].data_bar->negative_fill.has_value());
+  cf.rules[0].data_bar->negative_fill = cf.rules[0].data_bar->fill;
+  const std::string entries = build_x14_cf_overlay_entries({cf}, default_excel_profile().host);
+  EXPECT_EQ(entries.find("negativeBarColorSameAsPositive"), std::string::npos) << entries;
+  EXPECT_NE(entries.find("<x14:negativeFillColor rgb=\"FF638EC6\"/>"), std::string::npos) << entries;
 }
 
 TEST(CFWriter, AutomaticAxisDataBarNeedsTheExtension) {
@@ -923,7 +932,7 @@ TEST(CFWriter, LoadedOverlayMatchingTheModelStaysByteIdentical) {
   cf::DataBarSpec& d = *input.rules[0].data_bar;
   d.border.reset();
   d.negative_border.reset();
-  d.negative_fill = d.fill;
+  d.negative_fill.reset();
   d.axis_position = cf::DataBarAxisPosition::Automatic;
   d.axis_color = cf::Color{0, 0, 0, 255};
   d.gradient = true;
@@ -969,7 +978,7 @@ TEST(CFWriter, LoadedOverlaySpellsWholeColumnsAndRowsByTheirCorners) {
   cf::DataBarSpec& d = *input.rules[0].data_bar;
   d.border.reset();
   d.negative_border.reset();
-  d.negative_fill = d.fill;
+  d.negative_fill.reset();
   d.axis_position = cf::DataBarAxisPosition::Automatic;
   d.axis_color = cf::Color{0, 0, 0, 255};
   d.gradient = true;

@@ -708,7 +708,7 @@ ROWS: Dict[str, Row] = {
         make=_DATA_BAR,
         update=lambda t, p: t.ws.update_cf_rule(t.id, data_bar=p),
         read=lambda t: t.ws.get_cf_rule(t.id).data_bar,
-        # A cleared key reads Excel's default; an unstated negative fill reads as the bar's own fill.
+        # A cleared key reads Excel's default.
         clear={
             "show_value": Case(FLIP, cleared=True),
             "min_length_pct": Case(20, cleared=10),
@@ -717,7 +717,7 @@ ROWS: Dict[str, Row] = {
             "axis_position": Case(
                 formulon.CfDataBarAxisPosition.MIDDLE, cleared=formulon.CfDataBarAxisPosition.AUTOMATIC
             ),
-            "negative_fill": Case(_rgb(0xFFFF0000), cleared=_CF_BAR_FILL),
+            "negative_fill": Case(_rgb(0xFFFF0000)),
             "border": Case(_rgb(0xFF00FF00)),
             "negative_border": Case(_rgb(0xFF010101)),
             "axis_color": Case(_rgb(0xFF090909), cleared=_rgb(0xFF000000)),

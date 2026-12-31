@@ -196,8 +196,10 @@ std::string DescribeCf(const Sheet& sheet) {
         os << " len=" << static_cast<int>(b.min_length_pct) << "-" << static_cast<int>(b.max_length_pct)
            << " show=" << b.show_value << " grad=" << b.gradient << " axis=" << static_cast<int>(b.axis_position)
            << " dir=" << static_cast<int>(b.direction);
-        os << " neg";
-        DescribeColor(os, b.negative_fill);
+        if (b.negative_fill) {
+          os << " neg";
+          DescribeColor(os, *b.negative_fill);
+        }
         os << " axiscol";
         DescribeColor(os, b.axis_color);
         if (b.border) {
@@ -822,7 +824,6 @@ TEST(XlsbFeatureRecords, DataBarAxisFollowsTheX14Half) {
     bar.min = {cf::CfvoType::Min, "", true};
     bar.max = {cf::CfvoType::Max, "", true};
     bar.fill = cf::Color{0x63, 0xBE, 0x7B, 255};
-    bar.negative_fill = bar.fill;
     bar.axis_position = axis;
     rule.data_bar = bar;
     format.rules.push_back(std::move(rule));
@@ -850,7 +851,6 @@ TEST(XlsbFeatureRecords, X14DataBarWithAFormulaThresholdIsWritten) {
   bar.min = {cf::CfvoType::Formula, "$B$1", true};
   bar.max = {cf::CfvoType::Max, "", true};
   bar.fill = cf::Color{0x63, 0xBE, 0x7B, 255};
-  bar.negative_fill = bar.fill;
   bar.axis_position = cf::DataBarAxisPosition::Automatic;
   rule.data_bar = bar;
   cf::ConditionalFormat format;
@@ -877,7 +877,6 @@ TEST(XlsbFeatureRecords, VisualRuleWithAThresholdNamingAnotherSheetIsWrittenAsAS
   bar.min = other_sheet;
   bar.max = {cf::CfvoType::Max, "", true};
   bar.fill = cf::Color{0x63, 0xBE, 0x7B, 255};
-  bar.negative_fill = bar.fill;
   bar.axis_position = cf::DataBarAxisPosition::None;
   bar_rule.data_bar = bar;
   cf::CFRule scale_rule;

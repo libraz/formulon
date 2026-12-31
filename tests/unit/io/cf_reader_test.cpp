@@ -641,7 +641,32 @@ TEST(CFReader, DataBarX14OverlayNegativeSameAsPositiveOverridesExplicitColor) {
   ASSERT_TRUE(r.data_bar.has_value());
   // `negativeBarColorSameAsPositive="1"` wins over the explicit
   // `<x14:negativeFillColor>` sibling, per the CT_DataBar schema.
-  EXPECT_EQ(r.data_bar->negative_fill, r.data_bar->fill);
+  EXPECT_FALSE(r.data_bar->negative_fill.has_value());
+}
+
+// Unmeasured: how Excel reads a bar with neither the flag, a negative colour nor an axis colour.
+TEST(CFReader, ADataBarWithNeitherTheFlagNorANegativeColourSharesTheFill) {
+  for (const char* negative : {"", "<x14:negativeFillColor rgb=\"FF638EC6\"/>"}) {
+    SCOPED_TRACE(negative);
+    const std::string xml =
+        std::string(R"(<worksheet><conditionalFormatting sqref="A1:A5"><cfRule type="dataBar" priority="1"><dataBar>)"
+                    R"(<cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar><extLst>)"
+                    R"(<ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}">)"
+                    R"(<x14:id>{DA7ABA51-AAAA-BBBB-0001-000000000005}</x14:id></ext></extLst></cfRule>)"
+                    R"(</conditionalFormatting><extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}">)"
+                    R"(<x14:conditionalFormattings><x14:conditionalFormatting>)"
+                    R"(<x14:cfRule type="dataBar" id="{DA7ABA51-AAAA-BBBB-0001-000000000005}"><x14:dataBar>)"
+                    R"(<x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/>)") +
+        negative +
+        "</x14:dataBar></x14:cfRule></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"
+        "</worksheet>";
+    pugi::xml_document doc = Load(xml.c_str());
+    auto cfs = read_conditional_formats(doc.child("worksheet"));
+    ASSERT_TRUE(cfs);
+    const cf::DataBarSpec& bar = *cfs.value()[0].rules[0].data_bar;
+    EXPECT_EQ(bar.axis_position, cf::DataBarAxisPosition::Automatic);
+    EXPECT_EQ(bar.negative_fill.has_value(), negative[0] != '\0');
+  }
 }
 
 TEST(CFReader, DataBarWithoutX14OverlayKeepsLegacyDefaults) {
@@ -663,7 +688,7 @@ TEST(CFReader, DataBarWithoutX14OverlayKeepsLegacyDefaults) {
   ASSERT_TRUE(cfs);
   const auto& r = cfs.value()[0].rules[0];
   ASSERT_TRUE(r.data_bar.has_value());
-  EXPECT_EQ(r.data_bar->negative_fill, r.data_bar->fill);
+  EXPECT_FALSE(r.data_bar->negative_fill.has_value());
   EXPECT_EQ(r.data_bar->axis_position, cf::DataBarAxisPosition::None);
   EXPECT_TRUE(r.data_bar->gradient);
 }

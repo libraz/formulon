@@ -8498,8 +8498,8 @@ typedef struct {
   uint32_t color_scale_count;
 
   /* DataBar payload: the legacy `<dataBar>` attributes and the `x14` extension. A read always returns a colour for the
-   * fill, the negative fill and the axis; the two borders read `FM_COLOR_KIND_NONE` when the rule states none. On input
-   * NONE means "not specified": the negative fill reuses the positive fill, the axis is black, and there is no border
+   * fill and the axis; the negative fill and the two borders read `FM_COLOR_KIND_NONE` when the rule states none. On
+   * input NONE means "not specified": negative bars share the positive fill, the axis is black, and there is no border
    * and no negative border. */
   /** 1 when the data-bar fields are set; 0 means the rule has no data-bar payload. */
   int32_t has_data_bar;
@@ -8528,8 +8528,8 @@ typedef struct {
   /** Where the axis between negative and positive bars sits, an `fm_cf_data_bar_axis_position_t`; 0 is automatic,
    *  the default. */
   int32_t data_bar_axis_position;
-  /** The fill colour of negative bars; on input kind `NONE` reuses the positive fill. A read returns the colour in
-   *  force, the positive fill when the rule states no other. */
+  /** The fill colour of negative bars; kind `NONE` states none, and negative bars share `data_bar_fill`. A stated
+   *  colour stays a colour of its own, even when it equals `data_bar_fill`. */
   fm_color_t data_bar_negative_fill;
   /** The border colour of positive bars; kind `NONE` draws no border. */
   fm_color_t data_bar_border;
@@ -8797,7 +8797,7 @@ typedef struct {
   fm_patch_op_t axis_position_op;
   /** Where the axis between negative and positive bars sits, an `fm_cf_data_bar_axis_position_t`. */
   int32_t axis_position;
-  /** Operation on `negative_fill`; `CLEAR` reuses the positive fill. */
+  /** Operation on `negative_fill`; `CLEAR` makes negative bars share the positive fill. */
   fm_patch_op_t negative_fill_op;
   /** The fill colour of negative bars. */
   fm_color_t negative_fill;

@@ -198,7 +198,7 @@ class ThresholdValueTests(_Base):
         self.assertEqual([t.type for t in stored.thresholds], [CfValueObjectType.PERCENT, CfValueObjectType.PERCENT])
         self.assertEqual(stored.floor.type, CfValueObjectType.PERCENT)
 
-    def test_a_data_bar_that_states_no_negative_fill_or_axis_colour_reads_the_fill_and_opaque_black(self) -> None:
+    def test_a_data_bar_that_states_no_negative_fill_or_axis_colour_reads_none_and_opaque_black(self) -> None:
         rule_id = self.ws.add_cf_rule(
             CfDataBarRuleInput(
                 ranges=RANGE,
@@ -211,7 +211,7 @@ class ThresholdValueTests(_Base):
         def check(bar: Optional[CfDataBar]) -> None:
             assert bar is not None
             self.assertEqual(bar.fill.argb, 0xFF638EC6)
-            self.assertEqual(bar.negative_fill.argb, 0xFF638EC6)
+            self.assertIsNone(bar.negative_fill)
             self.assertEqual(bar.axis_color.argb, 0xFF000000)
             self.assertIsNone(bar.border)
             self.assertIsNone(bar.negative_border)

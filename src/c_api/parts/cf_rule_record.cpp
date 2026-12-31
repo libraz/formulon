@@ -130,8 +130,9 @@ bool copy_data_bar_payload(const fm_cf_rule_t& rule, formulon::cf::CFRule* out_r
   spec.min = to_cfvo(rule.data_bar_min);
   spec.max = to_cfvo(rule.data_bar_max);
   spec.fill = cf_color_from_c(rule.data_bar_fill);
-  spec.negative_fill =
-      rule.data_bar_negative_fill.kind != FM_COLOR_KIND_NONE ? cf_color_from_c(rule.data_bar_negative_fill) : spec.fill;
+  if (rule.data_bar_negative_fill.kind != FM_COLOR_KIND_NONE) {
+    spec.negative_fill = cf_color_from_c(rule.data_bar_negative_fill);
+  }
   if (rule.data_bar_border.kind != FM_COLOR_KIND_NONE) {
     spec.border = cf_color_from_c(rule.data_bar_border);
   }
@@ -357,7 +358,9 @@ void fill_rule(const formulon::Workbook& wb, const formulon::cf::ConditionalForm
     out->data_bar_max_length_pct = spec.max_length_pct;
     out->data_bar_gradient = tristate_of(spec.gradient);
     out->data_bar_axis_position = to_c(spec.axis_position);
-    out->data_bar_negative_fill = cf_color_to_c(spec.negative_fill);
+    if (spec.negative_fill.has_value()) {
+      out->data_bar_negative_fill = cf_color_to_c(*spec.negative_fill);
+    }
     if (spec.border.has_value()) {
       out->data_bar_border = cf_color_to_c(*spec.border);
     }

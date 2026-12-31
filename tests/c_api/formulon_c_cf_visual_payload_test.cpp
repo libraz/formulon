@@ -32,11 +32,7 @@ TEST(FormulonCApiCfMutate, ZeroInitializedDataBarExtensionKeepsTheModelDefaults)
   const formulon::cf::DataBarSpec& spec = OnlyDataBarSpec(wb.handle);
   EXPECT_TRUE(spec.gradient);
   EXPECT_EQ(spec.axis_position, formulon::cf::DataBarAxisPosition::Automatic);
-  // Unengaged negative fill still mirrors the positive fill.
-  EXPECT_EQ(spec.negative_fill.r, spec.fill.r);
-  EXPECT_EQ(spec.negative_fill.g, spec.fill.g);
-  EXPECT_EQ(spec.negative_fill.b, spec.fill.b);
-  EXPECT_EQ(spec.negative_fill.a, spec.fill.a);
+  EXPECT_FALSE(spec.negative_fill.has_value());
   EXPECT_FALSE(spec.border.has_value());
   EXPECT_FALSE(spec.negative_border.has_value());
   EXPECT_EQ(spec.axis_color.r, 0U);
@@ -77,8 +73,9 @@ TEST(FormulonCApiCfMutate, DataBarExtensionFieldsReachTheModelWhenEngaged) {
   const formulon::cf::DataBarSpec& spec = OnlyDataBarSpec(wb.handle);
   EXPECT_FALSE(spec.gradient);
   EXPECT_EQ(spec.axis_position, formulon::cf::DataBarAxisPosition::Middle);
-  EXPECT_EQ(spec.negative_fill.r, 255U);
-  EXPECT_EQ(spec.negative_fill.g, 0U);
+  ASSERT_TRUE(spec.negative_fill.has_value());
+  EXPECT_EQ(spec.negative_fill->r, 255U);
+  EXPECT_EQ(spec.negative_fill->g, 0U);
   ASSERT_TRUE(spec.border.has_value());
   EXPECT_EQ(spec.border->r, 1U);
   EXPECT_EQ(spec.border->b, 3U);
@@ -132,8 +129,9 @@ TEST(FormulonCApiCfMutate, DataBarRuleSurvivesGetAtFedBackIntoAddRule) {
   const formulon::cf::DataBarSpec& spec = OnlyDataBarSpec(wb.handle);
   EXPECT_FALSE(spec.gradient);
   EXPECT_EQ(spec.axis_position, formulon::cf::DataBarAxisPosition::Middle);
-  EXPECT_EQ(spec.negative_fill.r, 200U);
-  EXPECT_EQ(spec.negative_fill.g, 30U);
+  ASSERT_TRUE(spec.negative_fill.has_value());
+  EXPECT_EQ(spec.negative_fill->r, 200U);
+  EXPECT_EQ(spec.negative_fill->g, 30U);
   ASSERT_TRUE(spec.border.has_value());
   EXPECT_EQ(spec.border->b, 33U);
   EXPECT_FALSE(spec.negative_border.has_value());

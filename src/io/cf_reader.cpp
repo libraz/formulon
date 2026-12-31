@@ -180,7 +180,6 @@ void ReadDataBar(const pugi::xml_node& bar, cf::DataBarSpec* out) {
       // as the positive fill for every bar, negative ones included.
       if (color_idx == 0) {
         out->fill = ReadColor(child);
-        out->negative_fill = out->fill;
       }
       ++color_idx;
     }
@@ -204,7 +203,7 @@ void ReadDataBar(const pugi::xml_node& bar, cf::DataBarSpec* out) {
 /// The x14 extension is the only place negative-fill / negative-border /
 /// axis colour+position / gradient-vs-solid are expressed; the legacy
 /// schema has no attributes for them, so the pre-overlay `DataBarSpec`
-/// carries only the pre-2010 rendering (`negative_fill == fill`,
+/// carries only the pre-2010 rendering (no `negative_fill`,
 /// `axis_position == None`, `gradient == true`).
 void ApplyX14DataBarOverlay(const pugi::xml_node& x14_bar, cf::DataBarSpec* out) {
   if (const pugi::xml_attribute gradient = x14_bar.attribute("gradient"); gradient) {
@@ -240,7 +239,7 @@ void ApplyX14DataBarOverlay(const pugi::xml_node& x14_bar, cf::DataBarSpec* out)
   // `<x14:negativeFillColor>` sibling (Excel does not emit both, but a
   // hand-edited file could; the flag wins per the CT_DataBar schema).
   if (read_xsd_bool(x14_bar, "negativeBarColorSameAsPositive", false)) {
-    out->negative_fill = out->fill;
+    out->negative_fill.reset();
   }
   // The element's own lengths; an absent or malformed one is the default 10/90. A linked bar settles them against
   // its legacy element (`cf::settle_data_bar_lengths`).
@@ -578,7 +577,6 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
     if (const pugi::xml_node fill = bar.child("x14:fillColor"); fill) {
       spec.fill = ReadColor(fill);
     }
-    spec.negative_fill = spec.fill;
     spec.show_value = read_xsd_bool(bar, "showValue", spec.show_value);
     ApplyX14DataBarOverlay(bar, &spec);
     out.data_bar = std::move(spec);

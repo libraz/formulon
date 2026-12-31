@@ -48,7 +48,7 @@ std::optional<cf::Color> DecodeColor14(std::uint16_t type, ByteSpan p) {
 /// BrtBeginDataBar14 and the BrtColor14 run for `bar` after the fill.
 void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& colors, const cf::DataBarSpec& bar) {
   const bool border = bar.border.has_value();
-  const bool negative_fill = bar.negative_fill != bar.fill;
+  const bool negative_fill = bar.negative_fill.has_value();
   const bool negative_border = border && bar.negative_border.has_value();
   const std::uint16_t flags = static_cast<std::uint16_t>(
       (border ? kBar14Border : 0U) | (bar.gradient ? kBar14Gradient : 0U) | (negative_fill ? kBar14NegativeFill : 0U) |
@@ -65,7 +65,7 @@ void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& c
     EmitColor14(colors, *bar.border);
   }
   if (negative_fill) {
-    EmitColor14(colors, bar.negative_fill);
+    EmitColor14(colors, *bar.negative_fill);
   }
   if (negative_border) {
     EmitColor14(colors, *bar.negative_border);
@@ -196,7 +196,9 @@ std::optional<cf::CFRule> DecodeDataBarRule14(const std::vector<FramedRecord>& r
   if (border) {
     bar.border = run[next++];
   }
-  bar.negative_fill = negative_fill ? run[next++] : bar.fill;
+  if (negative_fill) {
+    bar.negative_fill = run[next++];
+  }
   if (negative_border) {
     bar.negative_border = run[next++];
   }

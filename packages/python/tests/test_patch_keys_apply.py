@@ -597,10 +597,10 @@ CF_DATA_BAR = PatchType(
         "axis_position": Case(
             formulon.CfDataBarAxisPosition.MIDDLE, clear=True, cleared=formulon.CfDataBarAxisPosition.AUTOMATIC
         ),
-        # An unstated negative fill reads as the bar's own fill, an unstated axis colour as black.
-        "negative_fill": Case(_rgb(0xFFFF0000), clear=True, cleared=_CF_BAR_FILL),
+        "negative_fill": Case(_rgb(0xFFFF0000), clear=True),
         "border": Case(_rgb(0xFF00FF00), clear=True),
         "negative_border": Case(_rgb(0xFF010101), clear=True),
+        # An unstated axis colour reads as black.
         "axis_color": Case(_rgb(0xFF090909), clear=True, cleared=_rgb(0xFF000000)),
         "direction": Case(
             formulon.CfDataBarDirection.RIGHT_TO_LEFT, clear=True, cleared=formulon.CfDataBarDirection.CONTEXT

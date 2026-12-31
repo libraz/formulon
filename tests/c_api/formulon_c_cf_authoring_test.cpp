@@ -1504,6 +1504,67 @@ TEST(FormulonCApiCfMutate, ClearRestoresEveryClearableDataBarSetting) {
   EXPECT_EQ(after.data_bar_fill.argb, before.data_bar_fill.argb);
 }
 
+// Negative bars that share the fill read NONE; a colour stated for them reads as itself, even when it is the fill. A
+// save, a record fed back and a change of the fill alone each keep the two apart.
+TEST(FormulonCApiCfMutate, ASharedNegativeFillStaysApartFromAStatedOneOfTheSameColour) {
+  constexpr std::uint32_t kFill = 0xFF638EC6U;
+  constexpr std::uint32_t kNewFill = 0xFF010203U;
+  const fm_cell_rect_t range{0, 0, 1, 0};
+  for (const bool stated : {false, true}) {
+    SCOPED_TRACE(stated ? "stated" : "shared");
+    const auto expect_state = [&](const fm_workbook_t* book) {
+      fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+      ASSERT_EQ(fm_sheet_get_cf_rule_at(book, 0, 0, &rule), 0) << fm_get_last_error_message();
+      EXPECT_EQ(rule.data_bar_negative_fill.kind, stated ? FM_COLOR_KIND_RGB : FM_COLOR_KIND_NONE);
+      EXPECT_EQ(rule.data_bar_negative_fill.argb, stated ? kFill : 0U);
+    };
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 0, 0, -5.0), 0);
+    ASSERT_EQ(fm_sheet_set_number(wb.handle, 0, 1, 0, 5.0), 0);
+    fm_cf_rule_t added = MakeDataBarRule(&range);
+    if (stated) {
+      added.data_bar_negative_fill = added.data_bar_fill;
+    }
+    const char* id = nullptr;
+    ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &added, &id), 0) << fm_get_last_error_message();
+    expect_state(wb.handle);
+
+    for (const std::int32_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+      SCOPED_TRACE(format);
+      BufferGuard saved;
+      ASSERT_EQ(fm_workbook_save(wb.handle, format, &saved.data, &saved.len), 0) << fm_get_last_error_message();
+      WorkbookGuard loaded;
+      ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0) << fm_get_last_error_message();
+      expect_state(loaded.handle);
+    }
+
+    fm_cf_rule_t back = FM_STRUCT_INIT(fm_cf_rule_t);
+    ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 0, &back), 0);
+    ASSERT_EQ(fm_sheet_remove_cf_rule(wb.handle, 0, back.id), 0);
+    ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, &back, &id), 0) << fm_get_last_error_message();
+    expect_state(wb.handle);
+
+    fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    patch.data_bar.fill_op = FM_PATCH_OP_SET;
+    patch.data_bar.fill = CfRgb(1, 2, 3);
+    ASSERT_EQ(fm_sheet_update_cf_rule_at(wb.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+    expect_state(wb.handle);
+    CfResultsGuard results;
+    ASSERT_EQ(fm_sheet_evaluate_cf_range(wb.handle, 0, &range, nullptr, &results.handle), 0);
+    fm_cf_match_info_t match = FM_STRUCT_INIT(fm_cf_match_info_t);
+    ASSERT_EQ(fm_cf_results_get_match_at(results.handle, 0, 0, &match), 0);
+    EXPECT_EQ(match.bar_is_negative, 1);
+    EXPECT_EQ(match.bar_fill.argb, stated ? kFill : kNewFill);
+
+    fm_cf_rule_patch_t clear = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    clear.data_bar.negative_fill_op = FM_PATCH_OP_CLEAR;
+    ASSERT_EQ(fm_sheet_update_cf_rule_at(wb.handle, 0, 0, &clear), 0) << fm_get_last_error_message();
+    ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 0, &back), 0);
+    EXPECT_EQ(back.data_bar_negative_fill.kind, FM_COLOR_KIND_NONE);
+  }
+}
+
 TEST(FormulonCApiCfMutate, ClearRestoresEveryClearableIconSetSetting) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
