@@ -85,8 +85,8 @@ TEST(WorkbookDataTableInputRestore, TheFuriganaOfTheInputCellIsKept) {
 
   const Cell* restored = wb.sheet(0).cell_at(0, 0);
   ASSERT_NE(restored, nullptr);
-  ASSERT_EQ(restored->phonetic_runs.size(), 1U);
-  EXPECT_EQ(restored->phonetic_runs[0].text, reading);
+  ASSERT_EQ(restored->phonetic_runs().size(), 1U);
+  EXPECT_EQ(restored->phonetic_runs()[0].text, reading);
   EXPECT_EQ(restored->phonetic_props.font_id, 3U);
   EXPECT_TRUE(restored->phonetic_present);
   const Cell* formula = wb.sheet(0).cell_at(0, 3);

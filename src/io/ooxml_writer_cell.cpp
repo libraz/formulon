@@ -329,7 +329,7 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
   if (!has_formula && cell.cached_value.is_number() && !std::isfinite(cell.cached_value.as_number())) {
     out.append("<c r=\"");
     out.append(addr);
-    AppendLiteralCellBody(out, Value::error(ErrorCode::Num), cell.phonetic_runs, cell.phonetic_props,
+    AppendLiteralCellBody(out, Value::error(ErrorCode::Num), cell.phonetic_runs(), cell.phonetic_props,
                           cell.phonetic_present, shared_strings, xf, cell.show_phonetic, 0U);
     return true;
   }
@@ -463,7 +463,7 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
   // through the inline-string block, spans intact.
   out.append("<c r=\"");
   out.append(addr);
-  AppendLiteralCellBody(out, cell.cached_value, cell.phonetic_runs, cell.phonetic_props, cell.phonetic_present,
+  AppendLiteralCellBody(out, cell.cached_value, cell.phonetic_runs(), cell.phonetic_props, cell.phonetic_present,
                         shared_strings, xf, cell.show_phonetic, vm);
   return true;
 }

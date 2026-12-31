@@ -3,7 +3,7 @@
 // OOXML `<rPh>` annotation attached to the source cell (either via the
 // shared-strings entry the cell points at or via the cell's own inline-
 // string block). Formulon plumbs that annotation through to the cell's
-// `phonetic_runs` field; PHONETIC's lazy impl looks it up directly off
+// `phonetic_runs()`; PHONETIC's lazy impl looks it up directly off
 // the un-evaluated argument's `Reference` AST so the eager dispatcher
 // cannot flatten the cell to a Value before the kana is read.
 //

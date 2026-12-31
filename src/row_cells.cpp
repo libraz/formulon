@@ -23,7 +23,7 @@ namespace {
 /// A stored cell's content (anything beyond its format).
 bool HasContent(const Cell& cell) noexcept {
   return !cell.formula_text.empty() || !cell.cached_value.is_blank() || cell.show_phonetic || cell.phonetic_present ||
-         !cell.phonetic_runs.empty() || cell.array_block_rows != 0U || cell.dynamic_array;
+         !cell.phonetic_runs().empty() || cell.array_block_rows != 0U || cell.dynamic_array;
 }
 
 /// `end` clamped to the grid.

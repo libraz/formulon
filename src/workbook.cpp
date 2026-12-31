@@ -398,9 +398,11 @@ std::size_t Workbook::approximate_memory_bytes() const noexcept {
       for (const auto& [col, cell] : cells) {
         (void)col;
         total += cell.formula_text.capacity();
-        total += cell.phonetic_runs.capacity() * sizeof(PhoneticRun);
-        for (const PhoneticRun& run : cell.phonetic_runs) {
-          total += run.text.capacity();
+        if (cell.text_runs != nullptr) {
+          total += sizeof(CellTextRuns) + cell.text_runs->phonetic.capacity() * sizeof(PhoneticRun);
+          for (const PhoneticRun& run : cell.text_runs->phonetic) {
+            total += run.text.capacity();
+          }
         }
         if (cell.cached_text_owned != nullptr) {
           total += sizeof(std::string) + cell.cached_text_owned->capacity();

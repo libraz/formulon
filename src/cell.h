@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "formula_tree.h"
@@ -32,6 +33,21 @@ struct CellAddress {
 
   friend bool operator==(CellAddress a, CellAddress b) noexcept { return a.row == b.row && a.col == b.col; }
   friend bool operator!=(CellAddress a, CellAddress b) noexcept { return !(a == b); }
+};
+
+/// The annotation runs of a text cell. Few cells carry any, so a cell holds them behind one pointer.
+struct CellTextRuns {
+  /// Kana runs from the OOXML `<rPh>` markers attached to the cell's source
+  /// `<si>` (SST entry) or `<is>` (inline string).
+  ///
+  /// Each run keeps the surface-text span it covers, because `PHONETIC`
+  /// replaces only the annotated spans and passes the rest of the string
+  /// through: a partially annotated cell surfaces kana and original
+  /// characters side by side, so the boundaries cannot be flattened away.
+  /// `PHONETIC` reads this field directly via the lazy dispatch path, and
+  /// the writer emits one `<rPh sb eb>` block per run so the annotation
+  /// round-trips unchanged.
+  std::vector<PhoneticRun> phonetic;
 };
 
 /// A single cell's persisted state.
@@ -77,18 +93,8 @@ struct Cell {
   /// the text it was parsed from, and dropped by every other text write, so
   /// it never describes different bytes. Null for value cells.
   std::unique_ptr<FormulaTree> tree;
-  /// Kana annotation associated with a Text cell, populated from the OOXML
-  /// `<rPh>` markers attached to the cell's source `<si>` (SST entry) or
-  /// `<is>` (inline string). Empty when the cell carries no annotation.
-  ///
-  /// Each run keeps the surface-text span it covers, because `PHONETIC`
-  /// replaces only the annotated spans and passes the rest of the string
-  /// through: a partially annotated cell surfaces kana and original
-  /// characters side by side, so the boundaries cannot be flattened away.
-  /// `PHONETIC` reads this field directly via the lazy dispatch path, and
-  /// the writer emits one `<rPh sb eb>` block per run so the annotation
-  /// round-trips unchanged.
-  std::vector<PhoneticRun> phonetic_runs;
+  /// The annotation runs of the cell's text; null when it carries none.
+  std::unique_ptr<CellTextRuns> text_runs;
   /// Index into the workbook's `StylesTable::cell_xfs` describing this
   /// cell's visual format (number-format id, font/fill/border indices,
   /// alignment). `0` is the default xf and is the value Excel writes when
@@ -99,7 +105,7 @@ struct Cell {
   /// entries; we leave headroom for future widening).
   std::uint32_t xf_index = 0;
   /// The `<phoneticPr>` block attached to the same string item as
-  /// `phonetic_runs`. Meaningful only when that vector is non-empty; the
+  /// `phonetic_runs()`. Meaningful only when that list is non-empty; the
   /// writer emits no element for a cell with no runs. Sits here rather
   /// than beside the runs because it fits the tail padding `xf_index`
   /// leaves, so carrying it costs the cell store nothing.
@@ -143,6 +149,24 @@ struct Cell {
         phonetic_present(false),
         shared_formula_member(false),
         uncalculated_since_entry(false) {}
+
+  /// Kana annotation of the cell's text; empty when it carries none.
+  const std::vector<PhoneticRun>& phonetic_runs() const noexcept {
+    static const std::vector<PhoneticRun> kNone;
+    return text_runs == nullptr ? kNone : text_runs->phonetic;
+  }
+
+  /// Replaces the kana annotation; an empty list removes it.
+  void set_phonetic_runs(std::vector<PhoneticRun> runs) {
+    if (runs.empty()) {
+      text_runs.reset();
+      return;
+    }
+    if (text_runs == nullptr) {
+      text_runs = std::make_unique<CellTextRuns>();
+    }
+    text_runs->phonetic = std::move(runs);
+  }
 };
 
 /// A stored cell is content when it has a formula or a non-blank value.

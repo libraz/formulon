@@ -35,7 +35,9 @@ void clone_cell(const Cell& src, Cell& dst) {
       dst.cached_value = Value::text(*dst.cached_text_owned);
     }
   }
-  dst.phonetic_runs = src.phonetic_runs;
+  if (src.text_runs != nullptr) {
+    dst.text_runs = std::make_unique<CellTextRuns>(*src.text_runs);
+  }
   dst.xf_index = src.xf_index;
   dst.phonetic_props = src.phonetic_props;
   dst.dynamic_array = src.dynamic_array;

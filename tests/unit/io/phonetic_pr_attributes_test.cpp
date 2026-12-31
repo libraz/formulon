@@ -166,7 +166,7 @@ std::vector<std::uint8_t> TextBook(bool shared, std::string_view si_tail) {
 void ExpectNoRunGuide(const Workbook& wb, std::string_view where) {
   const Cell* a1 = wb.sheet(0).cell_at(0U, 0U);
   ASSERT_NE(a1, nullptr) << where;
-  EXPECT_TRUE(a1->phonetic_runs.empty()) << where;
+  EXPECT_TRUE(a1->phonetic_runs().empty()) << where;
   EXPECT_TRUE(a1->phonetic_present) << where;
   EXPECT_EQ(a1->phonetic_props.font_id, 1U) << where;
   EXPECT_EQ(a1->phonetic_props.type, 3U) << where;
@@ -275,10 +275,10 @@ TEST(PhoneticPrAttributes, WholeTextReadingThroughXlsbHasNoRuns) {
     ASSERT_TRUE(static_cast<bool>(back)) << whole << ": " << back.error().message;
     const Cell* a1 = back.value().workbook.sheet(0).cell_at(0U, 0U);
     ASSERT_NE(a1, nullptr) << whole;
-    ASSERT_EQ(a1->phonetic_runs.size(), 1U) << whole;
-    EXPECT_EQ(a1->phonetic_runs[0].sb, 0U) << whole;
-    EXPECT_EQ(a1->phonetic_runs[0].eb, whole ? 3U : 1U) << whole;
-    EXPECT_EQ(a1->phonetic_runs[0].text, "エイ") << whole;
+    ASSERT_EQ(a1->phonetic_runs().size(), 1U) << whole;
+    EXPECT_EQ(a1->phonetic_runs()[0].sb, 0U) << whole;
+    EXPECT_EQ(a1->phonetic_runs()[0].eb, whole ? 3U : 1U) << whole;
+    EXPECT_EQ(a1->phonetic_runs()[0].text, "エイ") << whole;
     auto again = xlsb::write_xlsb(back.value().workbook);
     ASSERT_TRUE(static_cast<bool>(again)) << whole << ": " << again.error().message;
     EXPECT_EQ(SstItemShapes(again.value()), shape) << whole;

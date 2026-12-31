@@ -84,7 +84,7 @@ std::string DescribeRuns(const Workbook& wb, std::uint32_t row) {
     return "<absent>";
   }
   std::string out;
-  for (const PhoneticRun& run : cell->phonetic_runs) {
+  for (const PhoneticRun& run : cell->phonetic_runs()) {
     out.append("[").append(std::to_string(run.sb)).append(",").append(std::to_string(run.eb)).append(")=");
     out.append(run.text).append(" ");
   }

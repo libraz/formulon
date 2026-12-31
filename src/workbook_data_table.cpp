@@ -106,7 +106,7 @@ class InputCell {
       formula_ = cell->formula_text;
       dynamic_ = cell->dynamic_array;
       original_ = OwnedValue::literal(cell->cached_value);
-      phonetic_runs_ = cell->phonetic_runs;
+      phonetic_runs_ = cell->phonetic_runs();
       phonetic_props_ = cell->phonetic_props;
       phonetic_present_ = cell->phonetic_present;
       rich_value_ = wb.sheet(sheet_index).rich_value_at(row_, col_);

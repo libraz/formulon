@@ -55,9 +55,9 @@ Value apply_passthrough_surface(const Value& v, Arena& arena) {
 Value cell_phonetic(const Sheet& target, const parser::Reference& r, const EvalContext& text_ctx, Arena& arena) {
   const Cell* cell = target.cell_at(r.row, r.col);
   const Value surface = text_ctx.resolve_ref(r);
-  if (cell != nullptr && !cell->phonetic_runs.empty()) {
+  if (cell != nullptr && !cell->phonetic_runs().empty()) {
     const std::string composed =
-        compose_phonetic(surface.is_text() ? surface.as_text() : std::string_view{}, cell->phonetic_runs);
+        compose_phonetic(surface.is_text() ? surface.as_text() : std::string_view{}, cell->phonetic_runs());
     return Value::text(arena.intern(composed));
   }
   if (surface.is_number() || surface.is_error() || surface.is_boolean()) {

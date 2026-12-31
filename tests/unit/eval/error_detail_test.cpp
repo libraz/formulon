@@ -2299,7 +2299,7 @@ struct CellLayoutMirror {
   Value cached_value = Value::blank();
   std::unique_ptr<std::string> cached_text_owned;
   std::unique_ptr<FormulaTree> tree;
-  std::vector<PhoneticRun> phonetic_runs;
+  std::unique_ptr<CellTextRuns> text_runs;
   std::uint32_t xf_index = 0;
   PhoneticProperties phonetic_props;
   bool dynamic_array : 1;
@@ -2310,6 +2310,12 @@ struct CellLayoutMirror {
   std::uint32_t array_block_rows = 0;
 };
 static_assert(sizeof(Cell) == sizeof(CellLayoutMirror), "Cell gained a member");
+
+/// The cell as it was with its annotation runs stored in place.
+struct CellWithRunsInPlace : CellLayoutMirror {
+  std::vector<PhoneticRun> phonetic_runs;
+};
+static_assert(sizeof(Cell) < sizeof(CellWithRunsInPlace), "Annotation runs moved back into the cell");
 static_assert(sizeof(Value) <= 24U, "Value grew");
 
 }  // namespace

@@ -333,13 +333,13 @@ extern "C" fm_status_t fm_sheet_get_cell_phonetic(const fm_workbook_t* wb, size_
   }
   *out_present = 0;
   *out_text = nullptr;
-  if (cell == nullptr || cell->phonetic_runs.empty()) {
+  if (cell == nullptr || cell->phonetic_runs().empty()) {
     return 0;
   }
   // The ABI surfaces a bare reading, so the runs' kana concatenate: the
   // span each covers is `PHONETIC`'s business, not a furigana field's.
   *out_present = 1;
-  *out_text = publish_scratch(wb, formulon::flatten_phonetic(cell->phonetic_runs));
+  *out_text = publish_scratch(wb, formulon::flatten_phonetic(cell->phonetic_runs()));
   return 0;
 }
 
@@ -356,7 +356,7 @@ extern "C" fm_status_t fm_sheet_get_cell_phonetic_run_count(const fm_workbook_t*
   if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, &cell); rc != 0) {
     return rc;
   }
-  *out_count = cell == nullptr ? 0U : cell->phonetic_runs.size();
+  *out_count = cell == nullptr ? 0U : cell->phonetic_runs().size();
   return 0;
 }
 
@@ -373,11 +373,11 @@ extern "C" fm_status_t fm_sheet_get_cell_phonetic_run_at(const fm_workbook_t* wb
   if (auto rc = lookup_phonetic_cell(wb, sheet_index, row, col, &cell); rc != 0) {
     return rc;
   }
-  const size_t run_count = cell == nullptr ? 0U : cell->phonetic_runs.size();
+  const size_t run_count = cell == nullptr ? 0U : cell->phonetic_runs().size();
   if (auto rc = check_index(run_index, run_count, "run_index"); rc != 0) {
     return rc;
   }
-  const formulon::PhoneticRun& run = cell->phonetic_runs[run_index];
+  const formulon::PhoneticRun& run = cell->phonetic_runs()[run_index];
   const std::string_view surface = cell->cached_value.is_text() ? cell->cached_value.as_text() : std::string_view();
   out->start = run.sb;
   out->end = run.eb;

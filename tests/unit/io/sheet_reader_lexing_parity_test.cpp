@@ -89,7 +89,7 @@ void SnapshotSheet(const Sheet& sheet, LoadResult* out) {
         snap.error = cell.cached_value.as_error();
       }
       snap.xf_index = cell.xf_index;
-      snap.phonetic_runs = cell.phonetic_runs;
+      snap.phonetic_runs = cell.phonetic_runs();
       snap.phonetic_props = cell.phonetic_props;
       out->cells.push_back(std::move(snap));
     }

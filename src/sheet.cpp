@@ -53,7 +53,7 @@ std::optional<CellAddress> spill_displaced_by_write(const SpillTable* table, std
 
 /// Drops the furigana the previous value carried.
 void clear_phonetics(Cell& slot) {
-  slot.phonetic_runs.clear();
+  slot.set_phonetic_runs({});
   slot.phonetic_props = PhoneticProperties{};
   slot.phonetic_present = false;
 }
@@ -502,15 +502,16 @@ void Sheet::set_cell_phonetic(std::uint32_t row, std::uint32_t col, std::string_
   const WriteLock guard(*this);
   RowCells& row_cells = rows_[row];
   Cell& slot = row_cells.ensure(col);
-  slot.phonetic_runs.clear();
-  if (!phonetic.empty()) {
+  if (phonetic.empty()) {
+    slot.set_phonetic_runs({});
+  } else {
     // A caller supplying a bare kana string is annotating the whole cell:
     // there is no span vocabulary on this entry point, so the run covers
     // the surface text end to end. The span is computed now rather than
     // at write time because every value-mutating setter clears the
     // annotation, so the text it describes cannot change underneath it.
     const std::string_view surface = slot.cached_value.is_text() ? slot.cached_value.as_text() : std::string_view{};
-    slot.phonetic_runs.push_back(PhoneticRun{0U, utf16_units_in(surface), std::string(phonetic)});
+    slot.set_phonetic_runs({PhoneticRun{0U, utf16_units_in(surface), std::string(phonetic)}});
   }
   cell_enumeration_revision_.bump();
   if (phonetic.empty()) {
@@ -525,7 +526,7 @@ void Sheet::set_cell_phonetic_runs(std::uint32_t row, std::uint32_t col, std::ve
   const bool cleared = runs.empty();
   RowCells& row_cells = rows_[row];
   Cell& slot = row_cells.ensure(col);
-  slot.phonetic_runs = std::move(runs);
+  slot.set_phonetic_runs(std::move(runs));
   cell_enumeration_revision_.bump();
   if (cleared) {
     demote_locked(row, col);

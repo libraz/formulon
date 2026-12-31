@@ -297,7 +297,7 @@ Expected<void, Error> emit_cell(std::vector<std::uint8_t>& dst, std::vector<std:
       if (downgraded_formula_count != nullptr) {
         ++*downgraded_formula_count;
       }
-      EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), cell.cached_value, cell.phonetic_runs,
+      EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), cell.cached_value, cell.phonetic_runs(),
                             cell.phonetic_props, cell.phonetic_present, sst);
       return Expected<void, Error>::Ok();
     }
@@ -306,7 +306,7 @@ Expected<void, Error> emit_cell(std::vector<std::uint8_t>& dst, std::vector<std:
     return Expected<void, Error>::Ok();
   }
 
-  EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), cell.cached_value, cell.phonetic_runs,
+  EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), cell.cached_value, cell.phonetic_runs(),
                         cell.phonetic_props, cell.phonetic_present, sst);
   return Expected<void, Error>::Ok();
 }
@@ -358,7 +358,7 @@ Expected<void, Error> emit_array_anchor(std::vector<std::uint8_t>& dst, std::vec
     if (downgraded_to_literal != nullptr) {
       *downgraded_to_literal = true;
     }
-    EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), anchor_value, cell.phonetic_runs,
+    EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), anchor_value, cell.phonetic_runs(),
                           cell.phonetic_props, cell.phonetic_present, sst);
     return Expected<void, Error>::Ok();
   }
@@ -398,7 +398,7 @@ void emit_data_table_anchor(std::vector<std::uint8_t>& dst, std::vector<std::uin
   }
   // A blank result reads as 0 in a data table, and the grammar has no blank anchor.
   const Value scalar = v.is_number() || v.is_boolean() || v.is_error() ? v : Value::number(0.0);
-  EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), scalar, cell.phonetic_runs, cell.phonetic_props,
+  EmitLiteralCellRecord(dst, scratch, col, StyleWord(cell, xf_index), scalar, cell.phonetic_runs(), cell.phonetic_props,
                         cell.phonetic_present, sst);
 }
 

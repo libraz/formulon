@@ -677,7 +677,7 @@ Expected<std::vector<SourceCell>, Error> ReadSource(const Sheet& sheet, const Me
     }
     for (const RowCells::Entry stored : entry.second.entries_in(src.first_col, end_col)) {
       const Cell& cell = stored.cell;
-      if (!cell.phonetic_runs.empty() || cell.show_phonetic) {
+      if (!cell.phonetic_runs().empty() || cell.show_phonetic) {
         return Unsupported(op, "cells that carry phonetic text");
       }
       if (cell.array_block_rows != 0U) {

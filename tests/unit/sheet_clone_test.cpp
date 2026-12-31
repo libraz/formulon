@@ -205,8 +205,8 @@ TEST(SheetClone, CloneIsIndependent) {
   ASSERT_NE(b1, nullptr);
   EXPECT_EQ(b1->cached_value.as_text(), "literal");
   EXPECT_NE(b1->cached_value.as_text().data(), src.cell_at(0, 1)->cached_value.as_text().data());
-  ASSERT_EQ(b1->phonetic_runs.size(), 1U);
-  EXPECT_EQ(b1->phonetic_runs[0].text, "リテラル");
+  ASSERT_EQ(b1->phonetic_runs().size(), 1U);
+  EXPECT_EQ(b1->phonetic_runs()[0].text, "リテラル");
   EXPECT_EQ(b1->phonetic_props.type, 1U);
   EXPECT_TRUE(b1->phonetic_present);
   EXPECT_TRUE(b1->show_phonetic);
@@ -302,7 +302,7 @@ TEST(SheetClone, CloneIsIndependent) {
 
   EXPECT_EQ(src.cell_at(0, 0)->cached_value.as_text(), "abcd");
   EXPECT_EQ(src.cell_at(0, 1)->cached_value.as_text(), "literal");
-  ASSERT_EQ(src.cell_at(0, 1)->phonetic_runs.size(), 1U);
+  ASSERT_EQ(src.cell_at(0, 1)->phonetic_runs().size(), 1U);
   EXPECT_EQ(src.cell_at(0, 2)->xf_index, 3U);
   EXPECT_EQ(src.formula_cells_in(0, 0, 100, 10), src_formulas);
   EXPECT_NE(copy.formula_cells_in(0, 0, 100, 10), src_formulas);

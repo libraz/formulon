@@ -145,10 +145,10 @@ TEST(OoxmlPhoneticRoundTrip, ReaderSstAnnotationLandsOnCell) {
   ASSERT_NE(cell, nullptr);
   ASSERT_TRUE(cell->cached_value.is_text());
   EXPECT_EQ(cell->cached_value.as_text(), "kanji");
-  ASSERT_EQ(cell->phonetic_runs.size(), 1U);
-  EXPECT_EQ(cell->phonetic_runs[0].sb, 0U);
-  EXPECT_EQ(cell->phonetic_runs[0].eb, 2U);
-  EXPECT_EQ(cell->phonetic_runs[0].text, "furigana");
+  ASSERT_EQ(cell->phonetic_runs().size(), 1U);
+  EXPECT_EQ(cell->phonetic_runs()[0].sb, 0U);
+  EXPECT_EQ(cell->phonetic_runs()[0].eb, 2U);
+  EXPECT_EQ(cell->phonetic_runs()[0].text, "furigana");
 }
 
 // ---------------------------------------------------------------------------
@@ -218,10 +218,10 @@ TEST(OoxmlPhoneticRoundTrip, ReaderInlineStringAnnotationLandsOnCell) {
   ASSERT_NE(cell, nullptr);
   ASSERT_TRUE(cell->cached_value.is_text());
   EXPECT_EQ(cell->cached_value.as_text(), "kanji");
-  ASSERT_EQ(cell->phonetic_runs.size(), 1U);
-  EXPECT_EQ(cell->phonetic_runs[0].sb, 0U);
-  EXPECT_EQ(cell->phonetic_runs[0].eb, 2U);
-  EXPECT_EQ(cell->phonetic_runs[0].text, "furigana");
+  ASSERT_EQ(cell->phonetic_runs().size(), 1U);
+  EXPECT_EQ(cell->phonetic_runs()[0].sb, 0U);
+  EXPECT_EQ(cell->phonetic_runs()[0].eb, 2U);
+  EXPECT_EQ(cell->phonetic_runs()[0].text, "furigana");
 }
 
 // ---------------------------------------------------------------------------
@@ -349,10 +349,10 @@ TEST(OoxmlPhoneticRoundTrip, WriterEmitsAnnotationAndReaderReadsItBack) {
   // `set_cell_phonetic` records a whole-string run, so the span covers
   // all five characters of "kanji" rather than the two the reader test
   // above supplies.
-  ASSERT_EQ(cell->phonetic_runs.size(), 1U);
-  EXPECT_EQ(cell->phonetic_runs[0].sb, 0U);
-  EXPECT_EQ(cell->phonetic_runs[0].eb, 5U);
-  EXPECT_EQ(cell->phonetic_runs[0].text, "furigana");
+  ASSERT_EQ(cell->phonetic_runs().size(), 1U);
+  EXPECT_EQ(cell->phonetic_runs()[0].sb, 0U);
+  EXPECT_EQ(cell->phonetic_runs()[0].eb, 5U);
+  EXPECT_EQ(cell->phonetic_runs()[0].text, "furigana");
 }
 
 TEST(OoxmlPhoneticRoundTrip, WriterPreservesUnicodeAnnotation) {
@@ -374,10 +374,10 @@ TEST(OoxmlPhoneticRoundTrip, WriterPreservesUnicodeAnnotation) {
   const Cell* cell = dst.sheet(0).cell_at(0, 0);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->cached_value.as_text(), "\xE5\xB1\xB1\xE7\x94\xB0");
-  ASSERT_EQ(cell->phonetic_runs.size(), 1U);
-  EXPECT_EQ(cell->phonetic_runs[0].sb, 0U);
-  EXPECT_EQ(cell->phonetic_runs[0].eb, 2U);
-  EXPECT_EQ(cell->phonetic_runs[0].text, "\xE3\x82\x84\xE3\x81\xBE\xE3\x81\xA0");
+  ASSERT_EQ(cell->phonetic_runs().size(), 1U);
+  EXPECT_EQ(cell->phonetic_runs()[0].sb, 0U);
+  EXPECT_EQ(cell->phonetic_runs()[0].eb, 2U);
+  EXPECT_EQ(cell->phonetic_runs()[0].text, "\xE3\x82\x84\xE3\x81\xBE\xE3\x81\xA0");
 }
 
 TEST(OoxmlPhoneticRoundTrip, PartialAnnotationSurvivesWithItsSpan) {
@@ -399,10 +399,10 @@ TEST(OoxmlPhoneticRoundTrip, PartialAnnotationSurvivesWithItsSpan) {
   const Cell* cell = result_or.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->cached_value.as_text(), "\xE6\x9D\xB1\xE4\xBA\xAC\xE9\x83\xBD");
-  ASSERT_EQ(cell->phonetic_runs.size(), 1U);
-  EXPECT_EQ(cell->phonetic_runs[0].sb, 0U);
-  EXPECT_EQ(cell->phonetic_runs[0].eb, 2U);
-  EXPECT_EQ(cell->phonetic_runs[0].text, "\xE3\x83\x88\xE3\x82\xA6\xE3\x82\xAD\xE3\x83\xA7\xE3\x82\xA6");
+  ASSERT_EQ(cell->phonetic_runs().size(), 1U);
+  EXPECT_EQ(cell->phonetic_runs()[0].sb, 0U);
+  EXPECT_EQ(cell->phonetic_runs()[0].eb, 2U);
+  EXPECT_EQ(cell->phonetic_runs()[0].text, "\xE3\x83\x88\xE3\x82\xA6\xE3\x82\xAD\xE3\x83\xA7\xE3\x82\xA6");
 }
 
 TEST(OoxmlPhoneticRoundTrip, MultipleSpansStayDistinctAcrossSave) {
@@ -422,13 +422,13 @@ TEST(OoxmlPhoneticRoundTrip, MultipleSpansStayDistinctAcrossSave) {
 
   const Cell* cell = result_or.value().workbook.sheet(0).cell_at(0, 0);
   ASSERT_NE(cell, nullptr);
-  ASSERT_EQ(cell->phonetic_runs.size(), 2U);
-  EXPECT_EQ(cell->phonetic_runs[0].sb, 0U);
-  EXPECT_EQ(cell->phonetic_runs[0].eb, 2U);
-  EXPECT_EQ(cell->phonetic_runs[0].text, "\xE3\x82\x84\xE3\x81\xBE\xE3\x81\xA0");
-  EXPECT_EQ(cell->phonetic_runs[1].sb, 2U);
-  EXPECT_EQ(cell->phonetic_runs[1].eb, 4U);
-  EXPECT_EQ(cell->phonetic_runs[1].text, "\xE3\x81\x9F\xE3\x82\x8D\xE3\x81\x86");
+  ASSERT_EQ(cell->phonetic_runs().size(), 2U);
+  EXPECT_EQ(cell->phonetic_runs()[0].sb, 0U);
+  EXPECT_EQ(cell->phonetic_runs()[0].eb, 2U);
+  EXPECT_EQ(cell->phonetic_runs()[0].text, "\xE3\x82\x84\xE3\x81\xBE\xE3\x81\xA0");
+  EXPECT_EQ(cell->phonetic_runs()[1].sb, 2U);
+  EXPECT_EQ(cell->phonetic_runs()[1].eb, 4U);
+  EXPECT_EQ(cell->phonetic_runs()[1].text, "\xE3\x81\x9F\xE3\x82\x8D\xE3\x81\x86");
 }
 
 TEST(OoxmlPhoneticRoundTrip, DistinctAnnotationsOnEqualTextDoNotShareAnEntry) {
@@ -452,10 +452,10 @@ TEST(OoxmlPhoneticRoundTrip, DistinctAnnotationsOnEqualTextDoNotShareAnEntry) {
   const Cell* second = sheet.cell_at(1, 0);
   ASSERT_NE(first, nullptr);
   ASSERT_NE(second, nullptr);
-  ASSERT_EQ(first->phonetic_runs.size(), 1U);
-  ASSERT_EQ(second->phonetic_runs.size(), 1U);
-  EXPECT_EQ(first->phonetic_runs[0].eb, 2U);
-  EXPECT_EQ(second->phonetic_runs[0].eb, 3U);
+  ASSERT_EQ(first->phonetic_runs().size(), 1U);
+  ASSERT_EQ(second->phonetic_runs().size(), 1U);
+  EXPECT_EQ(first->phonetic_runs()[0].eb, 2U);
+  EXPECT_EQ(second->phonetic_runs()[0].eb, 3U);
 }
 
 TEST(OoxmlPhoneticRoundTrip, WriterSkipsAnnotationOnUnannotatedCells) {
@@ -475,7 +475,7 @@ TEST(OoxmlPhoneticRoundTrip, WriterSkipsAnnotationOnUnannotatedCells) {
   const Cell* cell = dst.sheet(0).cell_at(0, 0);
   ASSERT_NE(cell, nullptr);
   EXPECT_EQ(cell->cached_value.as_text(), "plain");
-  EXPECT_TRUE(cell->phonetic_runs.empty());
+  EXPECT_TRUE(cell->phonetic_runs().empty());
 }
 
 }  // namespace
