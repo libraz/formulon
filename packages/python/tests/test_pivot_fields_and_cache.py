@@ -160,6 +160,15 @@ class PivotCacheTests(unittest.TestCase):
             cache.set_record_value(record, "Region", 2)
             self.assertIsNone(cache.get_record_value(record, "Region").value)
 
+    def test_a_record_position_is_a_whole_number_from_zero(self) -> None:
+        with Workbook.create_default() as wb:
+            cache = _cache(wb)
+            with self.assertRaises(formulon.InvalidArgumentError):
+                cache.set_record_value(0, "Region", 1.5)
+            self.assertEqual(cache.get_record_value(0, "Region").value, "East")
+            cache.set_record_value(0, "Region", 2)
+            self.assertIsNone(cache.get_record_value(0, "Region").value)
+
     def test_field_name_refs(self) -> None:
         with Workbook.create_default() as wb:
             cache = _cache(wb)

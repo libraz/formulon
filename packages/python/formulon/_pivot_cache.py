@@ -666,16 +666,22 @@ class PivotCache(_NoCopy):
         """Set cache cell ``(record_index, field_index)``; ``value`` as in :meth:`add_field_shared_item`.
 
         On a field that lists shared items, a number is the position of an item, a whole number counted from
-        0; a position past the last item reads as ``None``. On a field without shared items, and on one
-        whose items the engine built from the record values (a refresh, an axis placement or a numeric
-        grouping; a field read from a file lists its items), a number is the value itself. Add a field's
-        items before writing its records: a number written earlier can turn into a position. Writing a
-        number read from a field that lists numeric items back does not copy the cell.
+        0; a position past the last item reads as ``None``. A negative number, a fraction and a number above
+        4294967295 are refused there. A :class:`PivotCacheValue` read back is accepted, except a number that
+        is refused as a position. While a record holds a position past the last item, layout edits, new
+        reports and Show Details on the cache raise :class:`FormulonError` with
+        ``StatusCode.PRECONDITION_FAILED``; writing the cell again clears it. On a field without shared
+        items, and on one whose items the engine built from the record values (a refresh, an axis placement
+        or a numeric grouping; a field read from a file lists its items), a number is the value itself. Add
+        a field's items before writing its records: a number written earlier can turn into a position.
+        Writing a number read from a field that lists numeric items back does not copy the cell, as it names
+        a position.
 
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
           TypeError: when ``value`` is not an accepted kind.
+          InvalidArgumentError: when a number that is a position is negative, fractional or above 4294967295.
           FormulonError: if calculation fails, or with
             ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a calculation callback.
         """

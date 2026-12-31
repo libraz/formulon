@@ -6,6 +6,7 @@
 
 #include "pivot/pivot_cache.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -48,6 +49,7 @@ using formulon::c_api::parts::check_record_size;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::context_number;
 using formulon::c_api::parts::display_formula_text;
 using formulon::c_api::parts::empty_field;
 using formulon::c_api::parts::find_cache;
@@ -56,6 +58,7 @@ using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::fresh_read_scratch;
 using formulon::c_api::parts::grow_record_cells;
 using formulon::c_api::parts::invalid_argument;
+using formulon::c_api::parts::invalid_argument_at;
 using formulon::c_api::parts::invalid_error_code;
 using formulon::c_api::parts::invalidate_pivot_results_for_cache;
 using formulon::c_api::parts::is_valid_error_code;
@@ -607,6 +610,21 @@ extern "C" fm_status_t fm_workbook_clear_pivot_cache_records(fm_workbook_t* wb, 
 
 namespace {
 
+// A number on a field that lists its own shared items is an item position, held in the file formats as an unsigned
+// 32-bit integer. A position past the last item is one; a negative or fractional number is not.
+fm_status_t check_record_position(const formulon::pivot::PivotCacheField& field, std::size_t field_index,
+                                  double value) {
+  if (field.shared_items.empty() || field.items_follow_values) {
+    return 0;
+  }
+  if (value >= 0.0 && value <= static_cast<double>(std::numeric_limits<std::uint32_t>::max()) &&
+      value == std::floor(value)) {
+    return 0;
+  }
+  return invalid_argument_at("value", " must be a whole number from 0 to 4294967295 on a field that lists shared items",
+                             "value=" + context_number(value) + " field_index=" + std::to_string(field_index));
+}
+
 // Resolves a record cell pointer for the `record_set_*` family. Returns
 // the cell to overwrite on success, or NULL after writing the binding
 // error and reporting the matching status through `out_status`, so the
@@ -729,9 +747,13 @@ extern "C" fm_status_t fm_workbook_set_pivot_cache_record_number(fm_workbook_t* 
   if (const fm_status_t st = check_finite(value, "value")) {
     return st;
   }
+  const formulon::pivot::PivotCache* cache = nullptr;
   fm_status_t status = 0;
-  if (lookup_record(wb, cache_id, record_index, field_index, nullptr, &status) == nullptr) {
+  if (lookup_record(wb, cache_id, record_index, field_index, &cache, &status) == nullptr) {
     return status;
+  }
+  if (const fm_status_t st = check_record_position(cache->fields()[field_index], field_index, value)) {
+    return st;
   }
   if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
     return gate;

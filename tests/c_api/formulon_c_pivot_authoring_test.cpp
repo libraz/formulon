@@ -440,10 +440,11 @@ TEST(FormulonCApiPivot, PivotCacheSharedItemValueRejectsBadArguments) {
 
 TEST(FormulonCApiPivot, PivotCacheSharedItemIndexToleratesOutOfDomainNumbers) {
   // `BuildScratchPivot` leaves `cell_is_index` empty, so "Region" (field 0)
-  // reads its numeric cells as indices into its two shared items. The record
-  // setter accepts any finite double, so the layout below is the point where
-  // an out-of-domain index would be narrowed. It must resolve to a blank label
-  // rather than reading past the shared items or trapping the instance.
+  // reads its numeric cells as indices into its two shared items. A number
+  // written before the items were added can be any finite double, so the layout
+  // below is the point where an out-of-domain index would be narrowed. It must
+  // resolve to a blank label rather than reading past the shared items or
+  // trapping the instance.
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   std::uint32_t cache_id = 0;
@@ -456,8 +457,8 @@ TEST(FormulonCApiPivot, PivotCacheSharedItemIndexToleratesOutOfDomainNumbers) {
       2.0,    // One past the last shared item.
   };
   for (const double bad : bad_indices) {
-    ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, bad), 0)
-        << fm_get_last_error_message();
+    // The setter refuses the first three.
+    wb.handle->workbook().mutable_pivot_caches()[0]->mutable_records()[0].cells[0] = formulon::Value::number(bad);
     PivotCellsGuard projected;
     ASSERT_EQ(fm_sheet_get_pivot_layout(wb.handle, 0, pivot_index, &projected.handle), 0)
         << fm_get_last_error_message();
@@ -1499,15 +1500,12 @@ TEST(FormulonCApiPivot, CacheRecordPositionsReadAsTheItemsTheyName) {
     EXPECT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 0, &value), 0);
     EXPECT_EQ(fm_workbook_is_pivot_cache_record_value_date(wb.handle, cache_id, 0, 0, &is_date), 0);
   };
-  for (const double position : {1.0, 1.9}) {
-    SCOPED_TRACE(position);
-    ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, position), 0);
-    read();
-    ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-    EXPECT_EQ(value.u.number, 45658.0);
-    EXPECT_EQ(is_date, 1);
-  }
-  for (const double position : {2.0, -1.0, -0.5}) {
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, 1.0), 0);
+  read();
+  ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(value.u.number, 45658.0);
+  EXPECT_EQ(is_date, 1);
+  for (const double position : {2.0, 4294967295.0}) {
     SCOPED_TRACE(position);
     ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, position), 0);
     read();
@@ -1533,6 +1531,47 @@ TEST(FormulonCApiPivot, CacheRecordPositionsReadAsTheItemsTheyName) {
   read();
   EXPECT_EQ(value.kind, FM_VALUE_KIND_BLANK);
   EXPECT_EQ(is_date, 0);
+}
+
+// The file formats hold a position as an unsigned 32-bit integer, so a number that is none is refused.
+TEST(FormulonCApiPivot, ARecordPositionIsAWholeNumberFromZero) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0, &cache_id), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(wb.handle, cache_id, "Region", ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(wb.handle, cache_id, "Amount", ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field_shared_item_text(wb.handle, cache_id, 0, "East", ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_record(wb.handle, cache_id, ignored_index()), 0);
+  fm_value_t value{};
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, -0.0), 0);
+  for (const double number : {-1.0, -0.5, 1.9, 4294967296.0}) {
+    SCOPED_TRACE(number);
+    EXPECT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, number), FM_STATUS_INVALID_ARGUMENT);
+    ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 0, &value), 0);
+    ASSERT_EQ(value.kind, FM_VALUE_KIND_TEXT);
+    EXPECT_STREQ(value.u.text, "East");
+    // Without shared items the number is the value itself.
+    EXPECT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 1, number), 0);
+  }
+  for (const double number : {1.0, 4294967295.0}) {
+    SCOPED_TRACE(number);
+    EXPECT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, number), 0);
+    ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 0, &value), 0);
+    EXPECT_EQ(value.kind, FM_VALUE_KIND_BLANK);
+  }
+}
+
+TEST(FormulonCApiPivot, ARecordPositionPastTheItemsHoldsBackNewReportsUntilRewritten) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), 0) << fm_get_last_error_message();
+  std::size_t other = 99;
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, 2.0), 0);
+  EXPECT_EQ(AddPivot(wb.handle, 0, "Other", cache_id, 10U, 10U, &other), FM_STATUS_PRECONDITION_FAILED);
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, 0.0), 0);
+  EXPECT_EQ(AddPivot(wb.handle, 0, "Other", cache_id, 10U, 10U, &other), 0) << fm_get_last_error_message();
 }
 
 TEST(FormulonCApiPivot, PivotNamesAreUniquePerSheetIgnoringCase) {

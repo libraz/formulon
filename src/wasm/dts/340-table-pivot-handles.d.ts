@@ -697,14 +697,18 @@ export interface PivotCache {
    *  `StatusCode.IndexOutOfRange`. */
   getRecordValue(recordIndex: number, field: PivotFieldRef): PivotCacheValue;
   /** Sets cell `(recordIndex, field)` to `value`; `null` is Blank and a `Date` is read as in
-   *  `addFieldSharedItem`. A {@link PivotCacheValue} read back from `getRecordValue` is accepted.
+   *  `addFieldSharedItem`. A {@link PivotCacheValue} read back from `getRecordValue` is accepted, except a number
+   *  that is refused as a position (below).
    *
    *  On a field that lists shared items, a number is the position of an item, a whole number counted from 0; a
-   *  position past the last item reads as `null`. On a field without shared items, and on one whose items the
-   *  engine built from the record values (a refresh, an axis placement or a numeric grouping; a field read from
-   *  a file lists its items), a number is the value itself. Add a field's items before writing its records: a
-   *  number written earlier can turn into a position. Writing a number read from a field that lists numeric
-   *  items back does not copy the cell, as it names a position.
+   *  position past the last item reads as `null`. A negative number, a fraction and a number above 4294967295
+   *  are refused there with `StatusCode.InvalidArgument`. While a record holds a position past the last item,
+   *  layout edits, new reports and Show Details on the cache fail with `StatusCode.PreconditionFailed`; writing
+   *  the cell again clears it. On a field without shared items, and on one whose items the engine built from the
+   *  record values (a refresh, an axis placement or a numeric grouping; a field read from a file lists its
+   *  items), a number is the value itself. Add a field's items before writing its records: a number written
+   *  earlier can turn into a position. Writing a number read from a field that lists numeric items back does not
+   *  copy the cell, as it names a position.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

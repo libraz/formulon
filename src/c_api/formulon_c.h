@@ -10465,7 +10465,10 @@ FM_API fm_status_t fm_workbook_clear_pivot_cache_records(fm_workbook_t* wb, uint
  * @brief Sets cell `(record_index, field_index)` to a number.
  *
  * On a field that lists shared items, `value` is the position of an item, a whole number counted from 0, and the
- * cell reads as that item; a position past the last item reads as Blank.
+ * cell reads as that item; a position past the last item reads as Blank. A negative number, a fraction and a
+ * number above 4294967295 are refused. While a record holds a position past the last item, layout edits, new
+ * reports and Show Details on the cache fail with `FM_STATUS_PRECONDITION_FAILED` (9); writing the cell again
+ * clears it.
  * On a field without shared items, and on one whose items the engine built from the record values (a refresh,
  * an axis placement or a numeric grouping; a field read from a file lists its items), `value` is the number itself.
  * Add a field's items before writing its records: a number written earlier can turn into a position. Writing
@@ -10474,7 +10477,8 @@ FM_API fm_status_t fm_workbook_clear_pivot_cache_records(fm_workbook_t* wb, uint
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
- *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value` is NaN or infinite.
+ *         `FM_STATUS_INVALID_ARGUMENT` (2) when `value` is NaN or infinite, or, where it is a position, when it is
+ *         not a whole number from 0 to 4294967295.
  */
 FM_API fm_status_t fm_workbook_set_pivot_cache_record_number(fm_workbook_t* wb, uint32_t cache_id, size_t record_index,
                                                              size_t field_index, double value);

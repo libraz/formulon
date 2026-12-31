@@ -330,6 +330,16 @@ describe('pivot cache records are read back', () => {
     });
   });
 
+  it('a record position is a whole number from 0', () => {
+    withSheet((ws, wb) => {
+      const cache = addCache(ws, wb);
+      expectCode(() => cache.setRecordValue(0, 0, -1), StatusCode.InvalidArgument);
+      assert.equal(cache.getRecordValue(0, 0).value, 'East');
+      cache.setRecordValue(0, 0, 2);
+      assert.equal(cache.getRecordValue(0, 0).value, null);
+    });
+  });
+
   it('a number on a field that lists shared items reads as the item at that position', () => {
     withSheet((ws, wb) => {
       const cache = addCache(ws, wb);

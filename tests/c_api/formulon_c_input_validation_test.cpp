@@ -179,7 +179,9 @@ TEST(CApiPivotCacheNumbers, RejectNonFiniteValues) {
   EXPECT_EQ(count, 0U);
   EXPECT_EQ(fm_workbook_add_pivot_cache_field_shared_item_number(g.handle, cache_id, field_index, 1.5, ignored_index()),
             0);
-  EXPECT_EQ(fm_workbook_set_pivot_cache_record_number(g.handle, cache_id, record_index, field_index, 1.5), 0);
+  // The field lists an item now, so a number names a position.
+  EXPECT_EQ(fm_workbook_set_pivot_cache_record_number(g.handle, cache_id, record_index, field_index, 1.5),
+            kInvalidArgument);
 }
 
 TEST(CApiCreateForProfile, UnknownProfileNullsOutPointer) {
