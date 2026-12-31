@@ -129,8 +129,9 @@ struct WriteDiagnostics {
   /// hold one). Rich values kept verbatim count once, and only when a rich
   /// error is saved plain or their metadata part is dropped: each cell
   /// otherwise keeps its vm. Both: each unmodelled pivot group left out
-  /// whole once an edit has moved references, unless the save to the other
-  /// format leaves it out anyway. A table naming a removed sheet fails the
+  /// whole once an edit has moved references or when a calculated formula
+  /// names a workbook record, unless the save to the other format leaves it
+  /// out anyway. A table naming a removed sheet fails the
   /// save with `kIoWriteFailed` before any count is made.
   /// Fed by: `xlsb.writer.deferred`, `xlsb.writer.rich_values_kept_verbatim`,
   /// `ooxml_writer.rich_values_kept_verbatim`,

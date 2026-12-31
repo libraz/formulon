@@ -283,6 +283,7 @@ Expected<void, Error> CapturePassthroughParts(
     part.origin_sheet_index = tag.sheet_index;
     part.origin_pivot_index = tag.pivot_index;
     part.origin_cache_id = tag.cache_id;
+    part.names_workbook_records = tag.names_workbook_records;
     part.model_fingerprint = current_retained_part_fingerprint(wb, part);
     if (tag.origin == PassthroughPart::RetainedOrigin::kStyles) {
       part.dxf_reference_fingerprint = current_dxf_reference_fingerprint(wb);

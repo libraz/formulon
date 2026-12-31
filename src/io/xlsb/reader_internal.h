@@ -55,6 +55,7 @@ struct RetainedPartOriginTag {
   std::size_t sheet_index = 0;
   std::size_t pivot_index = 0;
   std::uint32_t cache_id = 0;
+  bool names_workbook_records = false;
 };
 
 /// Package path -> `RetainedPartOriginTag`. The path index rides on the

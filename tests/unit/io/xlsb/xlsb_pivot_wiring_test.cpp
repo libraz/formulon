@@ -90,12 +90,12 @@ std::map<std::string, tc::Bytes> Parts(const std::vector<std::uint8_t>& package,
   return out;
 }
 
-/// An Excel save whose cache the reader refuses: its first cache field header carries a reserved byte Excel never
+/// `source` with a cache the reader refuses: its first cache field header carries a reserved byte Excel never
 /// sets, so the cache and its table stay an unmodelled group.
-tc::Bytes UnmodelledGroup() {
+tc::Bytes UnmodelledGroup(
+    const tc::Bytes& source = tc::ReadBytes(Fixture("pivot_line_shapes/M6a_page_field_only.xlsb"))) {
   constexpr std::uint16_t kBeginPCDField = 183;
   constexpr std::size_t kFirstReservedByte = 4;
-  const tc::Bytes source = tc::ReadBytes(Fixture("pivot_line_shapes/M6a_page_field_only.xlsb"));
   const std::string name = "xl/pivotCache/pivotCacheDefinition1.bin";
   tc::Bytes part = tc::ReadPart(source, name).value_or(tc::Bytes{});
   std::size_t at = 0;
@@ -775,6 +775,18 @@ TEST(XlsbPivotWiring, AKeptNameTokenTheWriterCannotEncodeIsCounted) {
   ASSERT_TRUE(saved.has_value()) << saved.error().message;
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, PivotCount(wb));
   EXPECT_TRUE(Parts(saved.value().bytes, "xl/pivotCache/").empty());
+}
+
+// A cache the reader refuses is not written back when its formula names a record by its number; the group is counted.
+TEST(XlsbPivotWiring, AnUnreadCacheThatNamesARecordIsLeftOutAndCounted) {
+  const tc::Bytes source = UnmodelledGroup(LaterFunctionField());
+  const Workbook wb = LoadXlsb(source);
+  ASSERT_EQ(wb.pivot_caches().size(), 0U);
+  auto saved = write_xlsb_with_result(wb);
+  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
+  EXPECT_TRUE(Parts(saved.value().bytes, "xl/pivot").empty());
+  ExpectValidXlsb(saved.value().bytes);
 }
 
 // Three groups in one book, one of them edited: the generated parts are numbered clear of the retained ones.

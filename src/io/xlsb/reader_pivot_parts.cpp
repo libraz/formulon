@@ -272,23 +272,35 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, const std::vector<XlsbNa
     }
   }
   unmodelled.erase(std::string());
-  const auto tag_group_part = [&origins](const std::string& path) {
+  // Groups with a calculated formula that names a workbook record.
+  std::unordered_set<std::string> named;
+  for (const std::string& definition : unmodelled) {
+    const std::optional<std::vector<std::uint8_t>> bytes = ReadPart(zip, definition);
+    if (bytes && names_workbook_records(*bytes)) {
+      named.insert(definition);
+    }
+  }
+  const auto tag_group_part = [&origins, &named](const std::string& definition, const std::string& path) {
     if (path.empty()) {
       return;
     }
-    const RetainedPartOriginTag tag{PassthroughPart::RetainedOrigin::kUnmodelledPivot, 0, 0, 0};
+    const RetainedPartOriginTag tag{PassthroughPart::RetainedOrigin::kUnmodelledPivot, 0, 0, 0,
+                                    named.count(definition) != 0U};
     origins.set(path, tag);
     origins.set(ooxml::rels_path_for_part(path), tag);
   };
   for (const std::string& definition : unmodelled) {
-    tag_group_part(definition);
-    tag_group_part(RelatedPart(zip, definition, kRelPivotCacheRecords));
+    tag_group_part(definition, definition);
+    tag_group_part(definition, RelatedPart(zip, definition, kRelPivotCacheRecords));
   }
   for (std::size_t i = 0; i < wb.sheet_count() && !unmodelled.empty(); ++i) {
     for (const UnknownRelationship& rel : wb.sheet(i).unknown_relationships()) {
-      if (rel.type == kRelPivotTable && !rel.target_external && !rel.target.empty() &&
-          unmodelled.count(RelatedPart(zip, rel.target, kRelPivotCacheDefinition)) != 0U) {
-        tag_group_part(rel.target);
+      if (rel.type != kRelPivotTable || rel.target_external || rel.target.empty()) {
+        continue;
+      }
+      if (const std::string definition = RelatedPart(zip, rel.target, kRelPivotCacheDefinition);
+          unmodelled.count(definition) != 0U) {
+        tag_group_part(definition, rel.target);
       }
     }
   }

@@ -156,8 +156,9 @@ struct PassthroughPart {
     /// A part of a pivot group the reader could not model (cache definition,
     /// records, the tables drawing from the cache, and their relationships).
     /// Published as a passthrough and written verbatim until a reference edit
-    /// (`Workbook::reference_epoch()`) makes its stored references stale; the
-    /// writers then leave the whole group out.
+    /// (`Workbook::reference_epoch()`) makes its stored references stale, or not
+    /// at all with `names_workbook_records`; the writers then leave the whole
+    /// group out.
     kUnmodelledPivot,
   };
   RetainedOrigin retained_origin = RetainedOrigin::kNone;
@@ -175,6 +176,9 @@ struct PassthroughPart {
   /// `PivotCache::cache_id()` of the owning cache. Valid only for
   /// `kPivotCacheDefinition` / `kPivotCacheRecords`.
   std::uint32_t origin_cache_id = 0;
+  /// The group's calculated formulas name workbook records by number, which a save may renumber: the writers leave the
+  /// group out at once. Valid only for `kUnmodelledPivot`.
+  bool names_workbook_records = false;
   /// FNV-1a 64-bit fingerprint of the model state named by `retained_origin`
   /// as it stood right after load. `nullopt` when `retained_origin` is
   /// `kNone` or `kUnmodelledPivot`.

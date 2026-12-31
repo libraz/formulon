@@ -114,9 +114,10 @@ void RecordDroppedPart(std::string_view event, std::string_view path, std::strin
 /// Counts `path` in `diagnostics` (when non-null) as a dropped part.
 void CountDroppedPart(std::string_view path, WriteDiagnostics* diagnostics);
 
-/// The paths of every part of a pivot group the reader left unmodelled, once a
-/// reference edit (`Workbook::reference_epoch()` non-zero) has made the group's
-/// stored references stale; empty otherwise. Each such group whose cache
+/// The paths of every part of a pivot group the reader left unmodelled whose
+/// stored references may be stale: each group once a reference edit has moved
+/// them (`Workbook::reference_epoch()` non-zero), and always one that names
+/// workbook records by number (`names_workbook_records`). Each such group whose cache
 /// definition is not in `left_out` (parts the `format` save leaves out anyway)
 /// is logged as `pivot.skipped` against that definition and counted once in
 /// `diagnostics->deferred_feature_count` (when non-null).

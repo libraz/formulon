@@ -870,10 +870,11 @@ typedef struct {
    * macro or dialog sheet of a source in the other format, written as a worksheet of its stored values; rich
    * values kept as stored, once, when a rich error in the book is saved as a plain error or their metadata part is
    * dropped (otherwise each cell keeps its rich value); each pivot group the reader could not model (its cache, records
-   * and the PivotTables drawing from it), left out whole once an edit has moved references, unless the save to the
-   * other format leaves it out anyway; each drawing adjust guide left out because its preset does not define it or it
-   * repeats one (a file Excel refuses to open); a guide of a preset without adjust guides is left out uncounted, as
-   * Excel leaves it out. */
+   * and the PivotTables drawing from it), left out whole once an edit has moved references or when one of its
+   * calculated formulas calls a function the file stores by name (such as `IFS`) or cannot be decoded, unless the save
+   * to the other format leaves it out anyway; each drawing adjust guide left out because its preset does not define it
+   * or it repeats one (a file Excel refuses to open); a guide of a preset without adjust guides is left out uncounted,
+   * as Excel leaves it out. */
   uint32_t deferred_feature_count;
   /** The number of passthrough parts dropped for colliding with a generated path, for two entries claiming one path, or
    *  because the target format cannot hold them (rich-value metadata kept as stored that does not convert). Applies to

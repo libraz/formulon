@@ -172,11 +172,9 @@ std::unordered_set<std::string> StaleUnmodelledPivotParts(const Workbook& wb, st
                                                           const std::unordered_set<std::string>& left_out,
                                                           WriteDiagnostics* diagnostics) {
   std::unordered_set<std::string> stale;
-  if (wb.reference_epoch() == 0U) {
-    return stale;
-  }
   for (const PassthroughPart& part : wb.passthrough_parts()) {
-    if (part.retained_origin == PassthroughPart::RetainedOrigin::kUnmodelledPivot) {
+    if (part.retained_origin == PassthroughPart::RetainedOrigin::kUnmodelledPivot &&
+        (part.names_workbook_records || wb.reference_epoch() != 0U)) {
       stale.insert(part.path);
     }
   }
@@ -187,7 +185,11 @@ std::unordered_set<std::string> StaleUnmodelledPivotParts(const Workbook& wb, st
         left_out.count(rel.target) != 0U || !counted.insert(rel.target).second) {
       continue;
     }
-    log_pivot_part_skipped(format, rel.target, "dropped at save after a reference edit", nullptr);
+    log_pivot_part_skipped(format, rel.target,
+                           wb.reference_epoch() != 0U
+                               ? std::string_view("dropped at save after a reference edit")
+                               : std::string_view("a calculated formula names a workbook record"),
+                           nullptr);
     if (diagnostics != nullptr) {
       ++diagnostics->deferred_feature_count;
     }
