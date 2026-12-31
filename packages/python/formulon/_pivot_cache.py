@@ -176,9 +176,11 @@ class PivotCache(_NoCopy):
         The slicers over a field the source no longer has are removed, as in
         Excel, except those held in an ``.xlsb`` book's binary parts.
 
-        A sort by the values of one item names the item by its place in the
-        item list, which a refresh keeps. The sorted field goes back to manual
-        order when that item is kept as missing or its field leaves the source.
+        A sort by the values of one item names it by its position in the item
+        list. A refresh keeps the position, not the item, so when the list
+        changes the sort can follow another item. The sorted field goes back to
+        manual order when the item at that position is kept as missing, or when
+        the field sorted by leaves the source.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -650,8 +652,8 @@ class PivotCache(_NoCopy):
         """Read cache cell ``(record_index, field_index)`` as a native value.
 
         A cell that indexes a shared item reads the item's value, as the report does, and ``None`` when its
-        position has no item. A cell its record does not reach reads ``None``, and a date reads as its serial
-        number with ``is_date`` set, as a shared item does.
+        position has no item. A picture item reads its caption text. A cell its record does not reach reads
+        ``None``, and a date reads as its serial number with ``is_date`` set, as a shared item does.
 
         Raises:
           IndexOutOfRangeError: when ``record_index`` is not below the record count or ``field`` not
@@ -682,8 +684,7 @@ class PivotCache(_NoCopy):
         items, and on one whose items the engine built from the record values (a refresh, an axis placement
         or a numeric grouping; a field read from a file lists its items), a number is the value itself. Add
         a field's items before writing its records: a number written earlier can turn into a position.
-        Writing a number read from a field that lists numeric items back does not copy the cell, as it names
-        a position.
+        Where a number is a position, writing back the number read from a cell does not copy that cell.
 
         In automatic calculation mode, this edit can calculate before returning.
 

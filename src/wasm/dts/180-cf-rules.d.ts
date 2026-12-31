@@ -99,7 +99,8 @@ export interface CfDataBar {
   readonly border: Color | null;
   /** The border colour of negative bars; `null` when the rule states none, which means no negative border. */
   readonly negativeBorder: Color | null;
-  /** The colour of the axis line; opaque black when the rule states none. */
+  /** The colour of the axis line; opaque black when the rule states none, except that a loaded bar whose extension has
+   *  an axis and names no colour for it reads the automatic colour. */
   readonly axisColor: Color;
   /** The edge the bar grows from. */
   readonly direction: CfDataBarDirection;
@@ -226,7 +227,8 @@ export interface CfDataBarInput {
   negativeFill?: ColorInput | null;
   /** The border colour of positive bars; omitted or `null` keeps the default, no border. */
   border?: ColorInput | null;
-  /** The border colour of negative bars; omitted or `null` keeps the default, no negative border. */
+  /** The border colour of negative bars; omitted or `null` keeps the default, no negative border. A bar with no border
+   *  of its own saves no negative border. */
   negativeBorder?: ColorInput | null;
   /** The colour of the axis line; omitted or `null` keeps the default, black. */
   axisColor?: ColorInput | null;

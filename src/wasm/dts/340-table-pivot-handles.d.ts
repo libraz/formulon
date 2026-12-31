@@ -182,7 +182,8 @@ export interface Table {
 /** One PivotTable. Get it from `Sheet.pivot(ref)`, `listPivots()` or `addPivot`; the sheet keeps one handle per
  *  pivot, so every lookup of the same pivot returns the same object. The handle follows its pivot when pivots are
  *  added or removed, rows or columns are edited, or the pivot is renamed, and survives an edit that fails. Once
- *  the pivot is removed (directly, by a row or column delete over it, or with its sheet), every member but `sheet` fails with `StatusCode.NotFound`. Remove a pivot with `Sheet.removePivot`.
+ *  the pivot is removed (directly, by a row or column delete over it, or with its sheet), every member but `sheet`
+ *  fails with `StatusCode.NotFound`. Remove a pivot with `Sheet.removePivot`.
  *  The definition read-backs work for pivots created in-session and loaded from a package alike.
  *
  *  Every edit writes the report into the sheet cells, replacing their values and formats. The report's range is
@@ -313,8 +314,9 @@ export interface Pivot {
    *  (`StatusCode.GraphRecalcReentrant`).
    *  An empty patch performs no calculation. */
   updateField(fieldIndex: PivotFieldRef, patch: PivotFieldPatch): void;
-  /** Moves every field off its axis, emptying the row, column and page field orders, and drops the pivot's filters;
-   *  the fields themselves stay, one per cache field. A field sorted by a data field goes back to manual order.
+  /** Moves every field off its axis, emptying the row, column and page field orders, and drops the pivot's data
+   *  fields, filters and formats; the fields themselves stay, one per cache field. A field sorted by a data field goes
+   *  back to manual order.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -605,8 +607,9 @@ export interface PivotCache {
    *  The slicers over a field the source no longer has are removed, as in Excel, except those held in an `.xlsb`
    *  book's binary parts.
    *
-   *  A sort by the values of one item names the item by its place in the item list, which a refresh keeps. The sorted
-   *  field goes back to manual order when that item is kept as missing or its field leaves the source.
+   *  A sort by the values of one item names it by its position in the item list. A refresh keeps the position, not the
+   *  item, so when the list changes the sort can follow another item. The sorted field goes back to manual order when
+   *  the item at that position is kept as missing, or when the field sorted by leaves the source.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -720,8 +723,8 @@ export interface PivotCache {
    *  (`StatusCode.GraphRecalcReentrant`). */
   clearRecords(): void;
   /** Reads cell `(recordIndex, field)`; see {@link PivotCacheValue}. A cell that indexes a shared item reads
-   *  the item, as the report does, and `null` when its position has no item. An index past the end fails with
-   *  `StatusCode.IndexOutOfRange`. */
+   *  the item, as the report does, and `null` when its position has no item. A picture item reads its caption text.
+   *  An index past the end fails with `StatusCode.IndexOutOfRange`. */
   getRecordValue(recordIndex: number, field: PivotFieldRef): PivotCacheValue;
   /** Sets cell `(recordIndex, field)` to `value`; `null` is Blank and a `Date` is read as in
    *  `addFieldSharedItem`. A {@link PivotCacheValue} read back from `getRecordValue` is accepted, except a number
@@ -734,8 +737,8 @@ export interface PivotCache {
    *  the cell again clears it. On a field without shared items, and on one whose items the engine built from the
    *  record values (a refresh, an axis placement or a numeric grouping; a field read from a file lists its
    *  items), a number is the value itself. Add a field's items before writing its records: a number written
-   *  earlier can turn into a position. Writing a number read from a field that lists numeric items back does not
-   *  copy the cell, as it names a position.
+   *  earlier can turn into a position. Where a number is a position, writing back the number read from a cell does
+   *  not copy that cell.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

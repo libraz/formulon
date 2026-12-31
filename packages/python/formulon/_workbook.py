@@ -3234,8 +3234,13 @@ class Workbook(_NoCopy):
     def remove_sheet(self, sheet: SheetRef) -> None:
         """Remove ``sheet``; its handle raises :class:`NotFoundError` from then on.
 
-        Slicers connected to a pivot table this removes lose that connection and stay over its
-        pivot cache.
+        A pivot cache whose worksheet source was on the sheet is kept with its records, as are the
+        pivot tables on other sheets that draw from it; refreshing it then raises
+        :class:`FormulonError` with ``StatusCode.PRECONDITION_FAILED``.
+
+        The slicers on the removed sheet go with it. A slicer on another sheet connected to a pivot
+        table on the removed sheet loses that connection and stays over its pivot cache; one held in
+        an ``.xlsb`` book's binary parts is left as read.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -4698,6 +4703,8 @@ class Workbook(_NoCopy):
 
         Raises:
           InvalidArgumentError: when ``requested_id`` is 0.
+          AlreadyExistsError: when a cache holds ``requested_id``, including one a loaded file
+            keeps that the workbook does not list.
         """
         h = self._require()
         if requested_id is None:

@@ -2749,7 +2749,7 @@ class Sheet(_NoCopy):
         A span covering the whole table removes it.
 
         Slicers connected to a pivot table this removes lose that connection and stay over its
-        pivot cache.
+        pivot cache; those held in an ``.xlsb`` book's binary parts are left as read.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2833,7 +2833,7 @@ class Sheet(_NoCopy):
         the reader cannot follow to its end, every such edit of the workbook is.
 
         Slicers connected to a pivot table this removes lose that connection and stay over its
-        pivot cache.
+        pivot cache; those held in an ``.xlsb`` book's binary parts are left as read.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2903,6 +2903,9 @@ class Sheet(_NoCopy):
         table or PivotTable the deleted rectangle contains is removed. A band covering a table's columns
         follows the table rules of :meth:`delete_rows` (header row refused, all data rows keep the first,
         a totals-row delete turns totals off).
+
+        Slicers connected to a pivot table this removes lose that connection and stay over its
+        pivot cache; those held in an ``.xlsb`` book's binary parts are left as read.
 
         Raises as :meth:`insert_cells`, with the direction rule reversed (``DOWN`` and ``RIGHT`` are
         refused with ``InvalidArgumentError``) and no push-off refusal; a delete over part of a table or
@@ -8080,7 +8083,8 @@ class Sheet(_NoCopy):
     def remove_pivot(self, pivot: PivotRef) -> None:
         """Remove the pivot table ``pivot``; its handle raises :class:`NotFoundError` from then on.
 
-        Slicers connected to it lose that connection and stay over its pivot cache.
+        Slicers connected to it lose that connection and stay over its pivot cache; those held in an
+        ``.xlsb`` book's binary parts are left as read.
 
         In automatic calculation mode, this edit can calculate before returning.
 

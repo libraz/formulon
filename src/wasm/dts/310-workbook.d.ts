@@ -162,7 +162,9 @@ export interface Workbook {
    *  `StatusCode.PreconditionFailed` when only one sheet remains or the sheet is the only visible one, and leaves
    *  the workbook unchanged.
    *
-   *  Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache.
+   *  The slicers on the removed sheet go with it. A slicer on another sheet connected to a pivot table on the removed
+   *  sheet loses that connection and stays over its pivot cache; one held in an `.xlsb` book's binary parts is left as
+   *  read.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

@@ -1138,7 +1138,9 @@ FM_API fm_status_t fm_workbook_set_active_sheet(fm_workbook_t* wb, size_t sheet_
  * sheet, so the only visible sheet cannot be removed while hidden ones
  * remain.
  *
- * Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache.
+ * The slicers on the removed sheet go with it. A slicer on another sheet connected to a pivot table on the removed
+ * sheet loses that connection and stays over its pivot cache; one held in an `.xlsb` book's binary parts is left as
+ * read.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -1371,7 +1373,8 @@ FM_API fm_status_t fm_sheet_insert_rows(fm_workbook_t* wb, size_t sheet_index, u
  *        totals row turns the table's totals off and clears every column's
  *        totals settings. A span covering the whole table removes it.
  *
- * Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache.
+ * Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache; those held in
+ * an `.xlsb` book's binary parts are left as read.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -1486,6 +1489,9 @@ FM_API fm_status_t fm_sheet_insert_cells(fm_workbook_t* wb, size_t sheet_index, 
  * A band covering a table's columns follows the table rules of
  * `fm_sheet_delete_rows` (header row refused, all data rows keep the first,
  * totals row delete turns totals off).
+ *
+ * Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache; those held in
+ * an `.xlsb` book's binary parts are left as read.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -8539,10 +8545,12 @@ typedef struct {
   fm_color_t data_bar_negative_fill;
   /** The border colour of positive bars; kind `NONE` draws no border. */
   fm_color_t data_bar_border;
-  /** The border colour of negative bars; kind `NONE` draws no negative border. */
+  /** The border colour of negative bars; kind `NONE` draws no negative border. A bar with no border of its own saves
+   *  no negative border. */
   fm_color_t data_bar_negative_border;
-  /** The colour of the axis line; on input kind `NONE` draws a black axis. A read returns the colour in force, opaque
-   *  black when the rule states none. */
+  /** The colour of the axis line; on input kind `NONE` draws a black axis. A read returns the colour in force: opaque
+   *  black when the rule states none, and `FM_COLOR_KIND_AUTO` for a loaded bar whose extension has an axis and names
+   *  no colour for it. */
   fm_color_t data_bar_axis_color;
   /** The edge the data bar grows from, an `fm_cf_data_bar_direction_t`; 0 follows the sheet's reading direction, the
    *  default. */
@@ -10014,8 +10022,9 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_id_at(const fm_workbook_t* wb, si
  *
  * A cache id is never `0`; `requested_id` `0` asks the engine to assign one,
  * `max(existing_ids) + 1` (or `1` if no caches exist). When non-zero,
- * `requested_id` must not collide with an existing cache. The assigned
- * id is written to `*out_cache_id`.
+ * `requested_id` must not be held by a cache, including one a loaded file
+ * keeps that the workbook does not list (`FM_STATUS_ALREADY_EXISTS`). The
+ * assigned id is written to `*out_cache_id`.
  *
  * A new cache has no worksheet source. A cache no pivot table draws from and
  * no slicer is over is not written, so `fm_workbook_save` succeeds and the saved package carries
@@ -10145,9 +10154,11 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_worksheet_source_range(const fm_w
  * are removed, as in Excel, except those held in an `.xlsb` book's binary
  * parts.
  *
- * A sort by the values of one item names the item by its place in the item list,
- * which a refresh keeps. The sorted field goes back to manual order when that
- * item is kept as missing or its field leaves the source.
+ * A sort by the values of one item names it by its position in the item list. A
+ * refresh keeps the position, not the item, so when the list changes the sort
+ * can follow another item. The sorted field goes back to manual order when the
+ * item at that position is kept as missing, or when the field sorted by leaves
+ * the source.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -10491,8 +10502,8 @@ FM_API fm_status_t fm_workbook_clear_pivot_cache_records(fm_workbook_t* wb, uint
  * clears it.
  * On a field without shared items, and on one whose items the engine built from the record values (a refresh,
  * an axis placement or a numeric grouping; a field read from a file lists its items), `value` is the number itself.
- * Add a field's items before writing its records: a number written earlier can turn into a position. Writing
- * a number read from a field that lists numeric items back does not copy the cell, as it names a position.
+ * Add a field's items before writing its records: a number written earlier can turn into a position. Where a
+ * number is a position, writing back the number read from a cell does not copy that cell.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -10821,7 +10832,8 @@ FM_API fm_status_t fm_sheet_add_pivot(fm_workbook_t* wb, size_t sheet_index, con
  * @brief Removes the pivot table at `pivot_index` from `sheet_index`, clearing
  *        the cells and merges its report was last written to.
  *
- * Slicers connected to it lose that connection and stay over its pivot cache.
+ * Slicers connected to it lose that connection and stay over its pivot cache; those held in an `.xlsb` book's binary
+ * parts are left as read.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -10994,7 +11006,7 @@ FM_API fm_status_t fm_sheet_get_pivot_field_count(const fm_workbook_t* wb, size_
 
 /**
  * @brief Moves every field off every axis, empties the values area and drops
- *        the active pivot filters.
+ *        the pivot's filters and formats.
  *
  * A field sorted by a data field goes back to manual order.
  *

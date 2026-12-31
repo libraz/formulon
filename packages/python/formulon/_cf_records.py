@@ -159,7 +159,8 @@ class CfDataBar:
     border: Optional[Color] = None
     #: The border colour of negative bars; ``None`` when the rule states none, which means no negative border.
     negative_border: Optional[Color] = None
-    #: The colour of the axis line; opaque black when the rule states none.
+    #: The colour of the axis line; opaque black when the rule states none, except that a loaded bar whose extension has
+    #: an axis and names no colour for it reads the automatic colour.
     axis_color: Color = field(default_factory=_no_color)
     #: The edge the bar grows from.
     direction: CfDataBarDirection = CfDataBarDirection.CONTEXT
@@ -191,7 +192,8 @@ class CfDataBarInput:
     negative_fill: Optional[ColorInput] = None
     #: The border colour of positive bars; omitted or ``None`` keeps the default, no border.
     border: Optional[ColorInput] = None
-    #: The border colour of negative bars; omitted or ``None`` keeps the default, no negative border.
+    #: The border colour of negative bars; omitted or ``None`` keeps the default, no negative border. A bar with no
+    #: border of its own saves no negative border.
     negative_border: Optional[ColorInput] = None
     #: The colour of the axis line; omitted or ``None`` keeps the default, black.
     axis_color: Optional[ColorInput] = None

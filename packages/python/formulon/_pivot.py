@@ -904,7 +904,7 @@ class Pivot(_NoCopy):
             )
 
     def clear_fields(self) -> None:
-        """Drop every field from the pivot, emptying the row and column orders, and drop its filters.
+        """Take every field off its axis and drop the pivot's data fields, filters and formats.
 
         A field sorted by a data field goes back to manual order.
 
