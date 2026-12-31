@@ -39,6 +39,8 @@ constexpr std::uint32_t kGridLinesSet = 0x10U;
 // BrtPageSetup flag bits, and the values Excel writes for an absent attribute.
 constexpr std::uint32_t kOverThenDown = 0x0001U;
 constexpr std::uint32_t kLandscape = 0x0002U;
+// usePrinterDefaults="0". Excel stores it with a zero paper, scale, dpi and copies and a clear orientation.
+constexpr std::uint32_t kNoPrinterDefaults = 0x0004U;
 constexpr std::uint32_t kBlackAndWhite = 0x0008U;
 constexpr std::uint32_t kDraft = 0x0010U;
 constexpr std::uint32_t kCellComments = 0x0020U;
@@ -121,26 +123,9 @@ std::uint32_t ErrorsOrdinal(std::string_view errors) {
   return 0U;
 }
 
-/// True for a `<pageSetup usePrinterDefaults="0">` stating at most a paper, orientation, dpi and copies beside it,
-/// which Excel saves without a BrtPageSetup. Another attribute beside it is unmeasured and keeps the record.
-bool DeclinesPrinterDefaults(const pugi::xml_node& node) {
-  static constexpr std::array<std::string_view, 6> kDropped = {"usePrinterDefaults", "paperSize",   "orientation",
-                                                               "horizontalDpi",      "verticalDpi", "copies"};
-  for (const pugi::xml_attribute& attr : node.attributes()) {
-    const std::string_view name = attr.name();
-    if (name.substr(0, 5) != "xmlns" && std::find(kDropped.begin(), kDropped.end(), name) == kDropped.end()) {
-      return false;
-    }
-  }
-  return !read_xsd_bool(node, "usePrinterDefaults", true);
-}
-
 void EmitPageSetup(std::vector<std::uint8_t>& dst, const std::string& xml) {
   pugi::xml_document doc;
   const pugi::xml_node node = ParseRoot(doc, xml, "pageSetup");
-  if (DeclinesPrinterDefaults(node)) {
-    return;
-  }
   const auto bit = [&node](const char* name, std::uint32_t mask) {
     return read_xsd_bool(node, name, false) ? mask : 0U;
   };
@@ -159,16 +144,30 @@ void EmitPageSetup(std::vector<std::uint8_t>& dst, const std::string& xml) {
   } else if (comments == "atEnd") {
     flags |= kCellComments | kCommentsAtEnd;
   }
+  const std::uint32_t first_page = attr_u32(node, "firstPageNumber", 1U);
+  const std::uint32_t fit_width = attr_u32(node, "fitToWidth", 1U);
+  const std::uint32_t fit_height = attr_u32(node, "fitToHeight", 1U);
+  const bool no_defaults = !read_xsd_bool(node, "usePrinterDefaults", true);
+  if (no_defaults) {
+    flags &= ~kLandscape;
+    if (flags == 0U && first_page == 1U && fit_width == 1U && fit_height == 1U) {
+      return;  // Nothing Excel keeps beside it.
+    }
+    flags |= kNoPrinterDefaults;
+  }
+  const auto printer_field = [&](const char* name, std::uint32_t fallback) {
+    return no_defaults ? 0U : attr_u32(node, name, fallback);
+  };
   std::vector<std::uint8_t> payload;
-  emit_u32(payload, attr_u32(node, "paperSize", ooxml_defaults::kPaperSize));
-  emit_u32(payload, attr_u32(node, "scale", kDefaultScale));
-  emit_u32(payload, attr_u32(node, "horizontalDpi", kDefaultDpi));
-  emit_u32(payload, attr_u32(node, "verticalDpi", kDefaultDpi));
-  emit_u32(payload, attr_u32(node, "copies", 1U));
-  emit_u32(payload, attr_u32(node, "firstPageNumber", 1U));
-  emit_u32(payload, attr_u32(node, "fitToWidth", 1U));
-  emit_u32(payload, attr_u32(node, "fitToHeight", 1U));
-  // Eight flag bits and the two-bit errors ordinal, within u16.
+  emit_u32(payload, printer_field("paperSize", ooxml_defaults::kPaperSize));
+  emit_u32(payload, printer_field("scale", kDefaultScale));
+  emit_u32(payload, printer_field("horizontalDpi", kDefaultDpi));
+  emit_u32(payload, printer_field("verticalDpi", kDefaultDpi));
+  emit_u32(payload, printer_field("copies", 1U));
+  emit_u32(payload, first_page);
+  emit_u32(payload, fit_width);
+  emit_u32(payload, fit_height);
+  // Nine flag bits and the two-bit errors ordinal, within u16.
   emit_u16(payload, static_cast<std::uint16_t>(flags));
   emit_xlnullablewidestring(payload, std::nullopt);
   emit_record(dst, kBrtPageSetup, payload);
@@ -196,8 +195,9 @@ bool PageSetupWritesAll(const std::string& xml) {
 }
 
 /// The BrtPageSetup bits the reader states in `<pageSetup>`; a record carrying another bit stays retained.
-constexpr std::uint32_t kDecodedPageSetupFlags = kOverThenDown | kLandscape | kBlackAndWhite | kDraft | kCellComments |
-                                                 kUseFirstPageNumber | kCommentsAtEnd | (3U << kErrorsShift);
+constexpr std::uint32_t kDecodedPageSetupFlags = kOverThenDown | kLandscape | kNoPrinterDefaults | kBlackAndWhite |
+                                                 kDraft | kCellComments | kUseFirstPageNumber | kCommentsAtEnd |
+                                                 (3U << kErrorsShift);
 /// Eight u32 fields and the u16 flags, then a null `szRelID` (no printer settings part).
 constexpr std::size_t kPageSetupFieldsSize = 34U;
 constexpr std::size_t kPageSetupSize = kPageSetupFieldsSize + 4U;
@@ -230,6 +230,9 @@ std::string DecodePageSetup(ByteSpan payload, bool& partial) {
     xml.append(" pageOrder=\"overThenDown\"");
   }
   xml.append((flags & kLandscape) != 0U ? " orientation=\"landscape\"" : " orientation=\"portrait\"");
+  if ((flags & kNoPrinterDefaults) != 0U) {
+    xml.append(" usePrinterDefaults=\"0\"");
+  }
   if ((flags & kBlackAndWhite) != 0U) {
     xml.append(" blackAndWhite=\"1\"");
   }

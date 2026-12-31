@@ -121,6 +121,44 @@ TEST(XlsbChartsheetPageSetup, ZeroCopiesAndNoPrinterDefaultsHaveTheirRecordForm)
   }
 }
 
+// Beside it Excel keeps the first page number, black and white and draft, and drops the printer settings link.
+TEST(XlsbChartsheetPageSetup, NoPrinterDefaultsKeepsTheOtherAttributes) {
+  const struct {
+    const char* attributes;
+    std::uint8_t first_page;
+    std::uint8_t flags;
+    const char* leading;
+    const char* trailing;
+  } cases[] = {
+      {"blackAndWhite=\"1\"", 1U, 0x06U, "", " blackAndWhite=\"1\""},
+      {"draft=\"1\"", 1U, 0x22U, "", " draft=\"1\""},
+      {"firstPageNumber=\"3\" useFirstPageNumber=\"1\"", 3U, 0x12U, " firstPageNumber=\"3\"",
+       " useFirstPageNumber=\"1\""},
+      {"firstPageNumber=\"3\"", 3U, 0x02U, " firstPageNumber=\"3\"", ""},
+      {"paperSize=\"9\" orientation=\"landscape\" blackAndWhite=\"1\" draft=\"1\" firstPageNumber=\"3\" "
+       "useFirstPageNumber=\"1\"",
+       3U, 0x36U, " firstPageNumber=\"3\"", " blackAndWhite=\"1\" draft=\"1\" useFirstPageNumber=\"1\""},
+      {"xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\"rId1\"", 1U, 0x02U, "",
+       ""},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.attributes);
+    auto bin = chartsheet_records_from_xml(
+        ChartsheetWithPageSetup("usePrinterDefaults=\"0\" " + std::string(c.attributes)), default_theme());
+    ASSERT_TRUE(static_cast<bool>(bin)) << bin.error().message;
+    EXPECT_EQ(bin.value().unconverted, 0U);
+    std::vector<std::uint8_t> payload(16U, 0U);
+    payload.insert(payload.end(), {c.first_page, 0U, c.flags, 0U, 0xFFU, 0xFFU, 0xFFU, 0xFFU});
+    const std::vector<std::uint8_t>& bytes = bin.value().bytes;
+    EXPECT_NE(std::search(bytes.begin(), bytes.end(), payload.begin(), payload.end()), bytes.end());
+    EXPECT_NE(RoundTrip(bin.value())
+                  .find("<pageSetup paperSize=\"0\"" + std::string(c.leading) +
+                        " orientation=\"portrait\" usePrinterDefaults=\"0\"" + c.trailing +
+                        " horizontalDpi=\"0\" verticalDpi=\"0\" copies=\"0\"/>"),
+              std::string::npos);
+  }
+}
+
 }  // namespace
 }  // namespace xlsb
 }  // namespace io

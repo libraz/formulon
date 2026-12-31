@@ -148,6 +148,10 @@ TEST(XlsbPrintFitValues, DeclinedPrinterDefaultsStoreNoPageSetup) {
       {"paperSize=\"9\" orientation=\"landscape\" usePrinterDefaults=\"0\" horizontalDpi=\"300\" verticalDpi=\"300\" "
        "copies=\"2\"",
        false},
+      {"usePrinterDefaults=\"0\" scale=\"70\"", false},
+      {"usePrinterDefaults=\"0\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" "
+       "r:id=\"rId1\"",
+       false},
       {"paperSize=\"9\" orientation=\"landscape\" usePrinterDefaults=\"1\"", true},
       {"paperSize=\"9\" orientation=\"landscape\" copies=\"0\"", true},
   };
@@ -166,6 +170,56 @@ TEST(XlsbPrintFitValues, DeclinedPrinterDefaultsStoreNoPageSetup) {
       stored = stored || rec.type == kBrtPageSetup;
     }
     EXPECT_EQ(stored, c.stored);
+  }
+}
+
+// The payloads and the elements are Mac Excel 365's: an attribute it keeps beside a declined default stores the page
+// setup, without the paper, orientation and scale.
+TEST(XlsbPrintFitValues, DeclinedPrinterDefaultsKeepTheOtherAttributes) {
+  const struct {
+    const char* attributes;
+    std::uint32_t first_page;
+    std::uint32_t width;
+    std::uint32_t height;
+    std::uint8_t flags_low;
+    std::uint8_t flags_high;
+    const char* leading;
+    const char* trailing;
+  } cases[] = {
+      {"blackAndWhite=\"1\"", 1U, 1U, 1U, 0x0CU, 0U, "", " blackAndWhite=\"1\""},
+      {"draft=\"1\"", 1U, 1U, 1U, 0x14U, 0U, "", " draft=\"1\""},
+      {"firstPageNumber=\"3\" useFirstPageNumber=\"1\"", 3U, 1U, 1U, 0x84U, 0U, " firstPageNumber=\"3\"",
+       " useFirstPageNumber=\"1\""},
+      {"fitToWidth=\"2\"", 1U, 2U, 1U, 0x04U, 0U, " fitToWidth=\"2\"", ""},
+      {"fitToHeight=\"0\"", 1U, 1U, 0U, 0x04U, 0U, " fitToHeight=\"0\"", ""},
+      {"cellComments=\"atEnd\"", 1U, 1U, 1U, 0x24U, 1U, "", " cellComments=\"atEnd\""},
+      {"errors=\"blank\"", 1U, 1U, 1U, 0x04U, 2U, "", " errors=\"blank\""},
+      {"pageOrder=\"overThenDown\"", 1U, 1U, 1U, 0x05U, 0U, " pageOrder=\"overThenDown\"", ""},
+      {"paperSize=\"9\" orientation=\"landscape\" scale=\"70\" blackAndWhite=\"1\"", 1U, 1U, 1U, 0x0CU, 0U, "",
+       " blackAndWhite=\"1\""},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.attributes);
+    Workbook wb = Workbook::create();
+    wb.sheet(0).mutable_print_settings().page_setup_xml =
+        "<pageSetup usePrinterDefaults=\"0\" " + std::string(c.attributes) + "/>";
+    Bytes expected(20U, 0U);
+    for (const std::uint32_t field : {c.first_page, c.width, c.height}) {
+      expected.insert(expected.end(), {static_cast<std::uint8_t>(field), 0U, 0U, 0U});
+    }
+    expected.insert(expected.end(), {c.flags_low, c.flags_high, 0xFFU, 0xFFU, 0xFFU, 0xFFU});
+    auto saved = write_xlsb_with_result(wb);
+    ASSERT_TRUE(static_cast<bool>(saved)) << saved.error().message;
+    EXPECT_EQ(FirstRecord(saved.value().bytes, kBrtPageSetup), expected);
+    auto loaded = read_xlsb(SpanOf(saved.value().bytes));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    EXPECT_EQ(loaded.value().workbook.sheet(0).print_settings().page_setup_xml,
+              "<pageSetup paperSize=\"0\" scale=\"0\"" + std::string(c.leading) +
+                  " orientation=\"portrait\" usePrinterDefaults=\"0\"" + c.trailing +
+                  " horizontalDpi=\"0\" verticalDpi=\"0\" copies=\"0\"/>");
+    auto resaved = write_xlsb_with_result(loaded.value().workbook);
+    ASSERT_TRUE(static_cast<bool>(resaved)) << resaved.error().message;
+    EXPECT_EQ(FirstRecord(resaved.value().bytes, kBrtPageSetup), expected);
   }
 }
 

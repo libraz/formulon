@@ -77,7 +77,7 @@ constexpr std::uint32_t kNullWideString = 0xFFFFFFFFU;
 // The dpi an absent horizontalDpi or verticalDpi states.
 constexpr std::uint32_t kDefaultDpi = 600;
 constexpr std::uint16_t kPageLandscape = 0x0001U;
-// usePrinterDefaults="0". Excel stores it with a zero paper, dpi and copies and a clear orientation.
+// usePrinterDefaults="0". Excel stores it with a zero paper, dpi and copies, a clear orientation and no link.
 constexpr std::uint16_t kPageNoPrinterDefaults = 0x0002U;
 constexpr std::uint16_t kPageBlackAndWhite = 0x0004U;
 constexpr std::uint16_t kPageUseFirstPage = 0x0010U;
@@ -331,8 +331,9 @@ std::optional<std::vector<std::uint8_t>> cs_page_setup_record(const pugi::xml_no
     }
   }
   if (no_defaults) {
-    // Excel keeps none of the paper, orientation, dpi and copies stated beside it.
+    // Excel keeps none of the paper, orientation, dpi, copies and printer settings part stated beside it.
     paper = h_dpi = v_dpi = copies = 0U;
+    rid = std::string_view();
     flags = static_cast<std::uint16_t>((flags & ~kPageLandscape) | kPageNoPrinterDefaults);
   }
   std::vector<std::uint8_t> payload;
