@@ -747,8 +747,8 @@ Expected<void, Error> SaxOnSheetFormatTrampoline(void* user_data, std::string_vi
 
 // Captures per-row overrides on the SAX path, mirroring the DOM
 // `ApplyRowOverrides`: a row contributes a `RowLayout` when it carries
-// `ht`, `customHeight`, `hidden`, `outlineLevel`, `ph`, `collapsed`, or
-// effective `customFormat=1` style metadata. Under `zeroHeight` every present
+// `ht`, `customHeight`, `hidden`, `outlineLevel`, `ph`, `collapsed`,
+// `thickTop`, `thickBot`, or effective `customFormat=1` style metadata. Under `zeroHeight` every present
 // row contributes, as a visible entry.
 Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& rec) {
   auto* st = static_cast<SaxApplyState*>(user_data);
@@ -760,10 +760,12 @@ Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& 
   const bool has_height = parse_xsd_nonneg_double(rec.ht, &height);
   const bool show_phonetic = parse_xsd_bool(rec.ph, false);
   const bool collapsed = parse_xsd_bool(rec.collapsed, false);
+  const bool thick_top = parse_xsd_bool(rec.thick_top, false);
+  const bool thick_bottom = parse_xsd_bool(rec.thick_bottom, false);
   const bool custom_height = parse_xsd_bool(rec.custom_height, false);
   const bool default_hidden = st->workbook->sheet(st->sheet_index).format_defaults().zero_height;
   if (!has_height && !custom_height && rec.hidden.empty() && rec.outline_level.empty() && !custom_format &&
-      !show_phonetic && !collapsed && !default_hidden) {
+      !show_phonetic && !collapsed && !thick_top && !thick_bottom && !default_hidden) {
     return Expected<void, Error>::Ok();
   }
   if (!layout_row_in_grid(rec.row_1based)) {
@@ -774,6 +776,8 @@ Expected<void, Error> SaxOnRowStartTrampoline(void* user_data, const RowRecord& 
   entry.row = rec.row_1based - 1U;
   entry.show_phonetic = show_phonetic;
   entry.collapsed = collapsed;
+  entry.thick_top = thick_top;
+  entry.thick_bottom = thick_bottom;
   entry.custom_height = custom_height;
   if (has_height) {
     entry.height = height;

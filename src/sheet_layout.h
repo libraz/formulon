@@ -78,6 +78,9 @@ struct RowLayout {
   bool show_phonetic = false;
   /// OOXML `<row collapsed="1">`: the outline group this row summarises is collapsed.
   bool collapsed = false;
+  /// OOXML `<row thickTop="1">` / `<row thickBot="1">`: the automatic height has room for a heavy border there.
+  bool thick_top = false;
+  bool thick_bottom = false;
 };
 
 /// Aggregate of per-sheet layout overrides (column spans + row overrides).

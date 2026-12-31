@@ -1,5 +1,6 @@
 // XLSB writer round-trip tests: layout, hyperlinks, and styles.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -12,6 +13,8 @@
 #include "cell.h"
 #include "gtest/gtest.h"
 #include "io/auto_filter_xml.h"
+#include "io/ooxml_reader.h"
+#include "io/ooxml_writer.h"
 #include "io/xlsb/brt_color.h"
 #include "io/xlsb/protection_records.h"
 #include "io/xlsb/reader.h"
@@ -784,6 +787,57 @@ TEST(XlsbWriter, RowWithOnlyThePhoneticFlagKeepsItForItsCell) {
   EXPECT_EQ(back[0].row, 2U);
   EXPECT_TRUE(back[0].show_phonetic);
   EXPECT_FALSE(back[0].has_height);
+}
+
+// Rows beside a heavy border state it next to their automatic height: `thickTop`, `thickBot` or both.
+TEST(XlsbWriter, RowThickBorderFlagsSurviveBothFormats) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  const std::array<std::pair<bool, bool>, 3> flags = {{{false, true}, {true, false}, {true, true}}};
+  for (std::uint32_t i = 0; i < flags.size(); ++i) {
+    RowLayout row;
+    row.row = 1U + i;
+    row.height = 21.0;
+    row.has_height = true;
+    row.thick_top = flags[i].first;
+    row.thick_bottom = flags[i].second;
+    sheet.mutable_layout().row_overrides.push_back(row);
+  }
+  const auto check = [&](const Workbook& read, const char* what) {
+    const std::vector<RowLayout>& back = read.sheet(0).layout().row_overrides;
+    ASSERT_EQ(back.size(), flags.size()) << what;
+    for (std::size_t i = 0; i < flags.size(); ++i) {
+      EXPECT_EQ(back[i].thick_top, flags[i].first) << what << " row " << i;
+      EXPECT_EQ(back[i].thick_bottom, flags[i].second) << what << " row " << i;
+      EXPECT_EQ(back[i].height, 21.0) << what << " row " << i;
+      EXPECT_FALSE(back[i].custom_height) << what << " row " << i;
+    }
+  };
+  auto xlsb = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  ZipReader zip;
+  ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(xlsb.value()))));
+  auto part = zip.read_entry("xl/worksheets/sheet1.bin");
+  ASSERT_TRUE(static_cast<bool>(part));
+  std::vector<std::uint8_t> stated;
+  for (ByteSpan cursor = SpanOf(part.value()); cursor.size > 0U;) {
+    auto rec = read_record(cursor);
+    ASSERT_TRUE(static_cast<bool>(rec));
+    if (rec.value().type == static_cast<std::uint16_t>(XlsbRecordType::BrtRowHdr)) {
+      // The byte after the row, the style and the height.
+      ASSERT_GT(rec.value().payload.size, 10U);
+      stated.push_back(rec.value().payload.data[10]);
+    }
+  }
+  EXPECT_EQ(stated, (std::vector<std::uint8_t>{0x02U, 0x01U, 0x03U}));
+  auto from_xlsb = read_xlsb(SpanOf(xlsb.value()));
+  ASSERT_TRUE(static_cast<bool>(from_xlsb)) << from_xlsb.error().message;
+  check(from_xlsb.value().workbook, "xlsb");
+  auto xlsx = write_ooxml(from_xlsb.value().workbook);
+  ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+  auto from_xlsx = read_ooxml(SpanOf(xlsx.value()));
+  ASSERT_TRUE(static_cast<bool>(from_xlsx)) << from_xlsx.error().message;
+  check(from_xlsx.value().workbook, "xlsx");
 }
 
 TEST(XlsbWriter, FileSharingSurvivesRoundTrip) {

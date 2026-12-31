@@ -225,8 +225,10 @@ std::size_t ApplyRowOverrides(const pugi::xml_node& worksheet, const Workbook& w
     const bool show_phonetic = read_xsd_bool(row, "ph", false);
     const bool collapsed = read_xsd_bool(row, "collapsed", false);
     const bool custom_height = read_xsd_bool(row, "customHeight", false);
+    const bool thick_top = read_xsd_bool(row, "thickTop", false);
+    const bool thick_bottom = read_xsd_bool(row, "thickBot", false);
     if (!has_height && !custom_height && !hidden_attr && !outline_attr && !custom_format && !show_phonetic &&
-        !collapsed && !default_hidden) {
+        !collapsed && !thick_top && !thick_bottom && !default_hidden) {
       continue;
     }
     // A row number outside the shared non-negative-integer lexical space
@@ -243,6 +245,8 @@ std::size_t ApplyRowOverrides(const pugi::xml_node& worksheet, const Workbook& w
     entry.show_phonetic = show_phonetic;
     entry.collapsed = collapsed;
     entry.custom_height = custom_height;
+    entry.thick_top = thick_top;
+    entry.thick_bottom = thick_bottom;
     if (has_height) {
       entry.height = height;
       entry.has_height = true;

@@ -157,6 +157,8 @@ struct RowRecord {
   std::string_view style;          ///< Decoded `s=` (row style xf index).
   std::string_view ph;             ///< Decoded `ph=` (XSD boolean, show phonetic).
   std::string_view collapsed;      ///< Decoded `collapsed=` (XSD boolean).
+  std::string_view thick_top;      ///< Decoded `thickTop=` (XSD boolean).
+  std::string_view thick_bottom;   ///< Decoded `thickBot=` (XSD boolean).
 };
 
 /// Callback bundle handed to `scan_sheet_data`. Each callback returns

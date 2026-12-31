@@ -24,6 +24,9 @@ constexpr std::uint16_t kFmlaAlwaysCalc = 0x0002U;
 /// `BrtArrFmla` flag byte: fAlwaysCalc, the `aca="1"` of .xlsx.
 constexpr std::uint8_t kArrFmlaAlwaysCalc = 0x01U;
 
+/// `BrtRowHdr` first flag byte, the one after `miyRw`.
+constexpr std::uint8_t kRowThickTop = 0x01U;     ///< `thickTop`.
+constexpr std::uint8_t kRowThickBottom = 0x02U;  ///< `thickBot`.
 /// `BrtRowHdr` second flag byte.
 constexpr std::uint8_t kRowOutlineLevelMask = 0x07U;
 constexpr std::uint8_t kRowCollapsed = 0x08U;

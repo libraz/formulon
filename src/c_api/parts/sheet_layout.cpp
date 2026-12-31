@@ -716,6 +716,8 @@ extern "C" fm_status_t fm_sheet_reset_row_height(fm_workbook_t* wb, size_t sheet
     entry.height = 0.0;
     entry.has_height = false;
     entry.custom_height = false;
+    entry.thick_top = false;
+    entry.thick_bottom = false;
   });
   return 0;
 }

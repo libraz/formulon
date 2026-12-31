@@ -89,7 +89,7 @@ inline void drop_stateless_columns(SheetLayout& layout) {
 
 inline bool row_override_is_empty(const RowLayout& entry) {
   return !entry.has_height && !entry.custom_height && !entry.hidden && entry.outline_level == 0U && !entry.collapsed &&
-         !entry.has_style && !entry.show_phonetic;
+         !entry.has_style && !entry.show_phonetic && !entry.thick_top && !entry.thick_bottom;
 }
 
 // Intrinsic emptiness does not account for zeroHeight: an existing empty row

@@ -500,6 +500,12 @@ void AppendRowOverrideAttrs(std::string& out, const RowLayout& layout, const Cel
   if (layout.collapsed) {
     emit_xsd_bool_attr(out, "collapsed", true);
   }
+  if (layout.thick_top) {
+    emit_xsd_bool_attr(out, "thickTop", true);
+  }
+  if (layout.thick_bottom) {
+    emit_xsd_bool_attr(out, "thickBot", true);
+  }
   if (layout.show_phonetic) {
     emit_xsd_bool_attr(out, "ph", true);
   }
@@ -652,8 +658,8 @@ bool RowStyleIsWritten(const RowLayout& layout, const CellStyleSavePlan* style_p
 bool RowWrittenWithoutCells(const RowLayout& layout, const CellStyleSavePlan* style_plan, bool styled_column_crosses,
                             bool zero_height) {
   return layout.has_height || layout.height > 0.0 || layout.custom_height || layout.hidden ||
-         layout.outline_level != 0U || layout.collapsed || (zero_height && !layout.hidden) ||
-         RowStyleIsWritten(layout, style_plan, styled_column_crosses, zero_height);
+         layout.outline_level != 0U || layout.collapsed || layout.thick_top || layout.thick_bottom ||
+         (zero_height && !layout.hidden) || RowStyleIsWritten(layout, style_plan, styled_column_crosses, zero_height);
 }
 
 bool CellIsEmitted(const Sheet& sheet, std::uint32_t row, std::uint32_t col, const Cell& cell,

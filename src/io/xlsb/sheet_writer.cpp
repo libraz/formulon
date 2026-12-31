@@ -132,7 +132,7 @@ void AddColToSpans(std::vector<ColSpan>& spans, std::uint32_t col) {
 ///                  carries `default_twips`, the sheet default as BrtWsFmtInfo
 ///                  stores it, as Excel writes it: Excel opens a file whose
 ///                  leading rows say 0 scrolled past them)
-///   * flags1     : u8
+///   * flags1     : u8  (thickTop / thickBot bits)
 ///   * flags2     : u8  (outline / hidden / customHeight / fGhostDirty bits)
 ///   * fPhShow    : u8  (phonetic-guide default)
 ///   * ccolspan   : u32 (number of following BrtColSpan records)
@@ -158,7 +158,14 @@ void EmitRowHeader(std::vector<std::uint8_t>& dst, std::uint32_t row, const RowL
   // A hidden row without its own height also states the sheet default, as Excel writes it.
   const double twips = has_height ? std::round(layout->height * 20.0) : default_twips;
   emit_u16(p, static_cast<std::uint16_t>(std::clamp(twips, 0.0, kMaxRowHeightTwips)));  // miyRw
-  emit_u8(p, 0);                                                                        // flags1
+  std::uint8_t flags1 = 0U;
+  if (layout != nullptr && layout->thick_top) {
+    flags1 |= kRowThickTop;
+  }
+  if (layout != nullptr && layout->thick_bottom) {
+    flags1 |= kRowThickBottom;
+  }
+  emit_u8(p, flags1);
   std::uint8_t flags2 = layout == nullptr ? 0U : std::min(layout->outline_level, kMaxOutlineLevel);
   // Every header states visibility, so a row without an override carries the sheet default.
   if (hidden) {

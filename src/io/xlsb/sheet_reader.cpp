@@ -422,15 +422,17 @@ Expected<RecordDisposition, Error> DispatchSheetRecord(const XlsbRecord& rec, Xl
         layout.outline_level = static_cast<std::uint8_t>(flags & kRowOutlineLevelMask);
         layout.collapsed = (flags & kRowCollapsed) != 0U;
         layout.show_phonetic = (phonetic_show_or.value() & kRowPhoneticShow) != 0U;
+        layout.thick_top = (flags1_or.value() & kRowThickTop) != 0U;
+        layout.thick_bottom = (flags1_or.value() & kRowThickBottom) != 0U;
         layout.has_style = has_style;
         layout.style_xf = has_style ? loaded_cell_xf(wb, row_style_xf_or.value()) : 0U;
         // Buffered until the record loop ends, so every header is charged.
         RETURN_IF_ERROR(ChargeLoad(state, sheet_index, sizeof(SheetDecodeState::DecodedRowHeader), 0U));
-        state.row_headers.push_back(
-            SheetDecodeState::DecodedRowHeader{layout,
-                                               has_height || layout.hidden || layout.outline_level != 0U ||
-                                                   layout.collapsed || layout.show_phonetic || has_style,
-                                               has_height ? std::uint16_t{0U} : height_or.value()});
+        state.row_headers.push_back(SheetDecodeState::DecodedRowHeader{
+            layout,
+            has_height || layout.hidden || layout.outline_level != 0U || layout.collapsed || layout.show_phonetic ||
+                layout.thick_top || layout.thick_bottom || has_style,
+            has_height ? std::uint16_t{0U} : height_or.value()});
       }
       return RecordDisposition::kModelled;
     }

@@ -920,6 +920,8 @@ struct CellScratch {
   std::string row_attr_outline_level;
   std::string row_attr_ph;
   std::string row_attr_collapsed;
+  std::string row_attr_thick_top;
+  std::string row_attr_thick_bottom;
   std::string row_attr_custom_format;
   std::string row_attr_style;
 };
@@ -1249,7 +1251,8 @@ bool ScanRow(const char* begin, const char* end, const char** p, const TagHeader
   // row number reads here exactly as it does on the DOM path: 0, meaning
   // "no usable row number", which the consumer skips.
   static constexpr std::string_view kRowAttrNames[] = {
-      "r", "ht", "hidden", "customHeight", "outlineLevel", "customFormat", "s", "ph", "collapsed"};
+      "r", "ht", "hidden",    "customHeight", "outlineLevel", "customFormat",
+      "s", "ph", "collapsed", "thickTop",     "thickBot"};
   std::string_view row_attrs[std::size(kRowAttrNames)];
   AttrsOfRaw(row_header, kRowAttrNames, row_attrs);
   std::uint32_t row_1based = 0;
@@ -1273,6 +1276,8 @@ bool ScanRow(const char* begin, const char* end, const char** p, const TagHeader
     rec.style = DecodeAttr(row_attrs[6], &scratch->row_attr_style);
     rec.ph = DecodeAttr(row_attrs[7], &scratch->row_attr_ph);
     rec.collapsed = DecodeAttr(row_attrs[8], &scratch->row_attr_collapsed);
+    rec.thick_top = DecodeAttr(row_attrs[9], &scratch->row_attr_thick_top);
+    rec.thick_bottom = DecodeAttr(row_attrs[10], &scratch->row_attr_thick_bottom);
     auto rs = cb.on_row_start(cb.user_data, rec);
     if (!rs) {
       *err = std::move(rs.error());
