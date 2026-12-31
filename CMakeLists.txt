@@ -374,6 +374,7 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/tail_refs.cpp
   src/io/xlsb/custom_view_records.cpp
   src/io/xlsb/user_book_views.cpp
+  src/io/xlsb/web_publish_records.cpp
   src/io/xlsb/workbook_bin_reader.cpp
   src/io/xlsb/workbook_bin_writer.cpp
   src/io/xlsb/name_xti_tables.cpp

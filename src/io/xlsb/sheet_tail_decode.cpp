@@ -1,6 +1,7 @@
 // MS-XLSB worksheet tail features the model owns and the writer re-emits from `Sheet`: sheet and range
-// protection, scenarios, the data consolidation, cell watches, ignored errors, the AutoFilter, the sheet's sort state,
-// the phonetic settings, the conditional-formatting and data-validation blocks and the sheet's closing revision uid.
+// protection, scenarios, the data consolidation, cell watches, ignored errors, web-publish items, the AutoFilter, the
+// sheet's sort state, the phonetic settings, the conditional-formatting and data-validation blocks and the sheet's
+// closing revision uid.
 
 #include <cstddef>
 #include <cstdint>
@@ -29,6 +30,7 @@
 #include "io/xlsb/sheet_properties_records.h"
 #include "io/xlsb/sheet_reader.h"
 #include "io/xlsb/sheet_reader_internal.h"
+#include "io/xlsb/web_publish_records.h"
 #include "sheet.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -46,6 +48,20 @@ void RetainFeature(SheetDecodeState& state, XlsbRecordType type, const std::uint
   StructuredLog("xlsb.feature.retained_raw").field("record_type", static_cast<std::int64_t>(type)).warn();
   RetainTailRecord(state, type, framed, static_cast<std::size_t>(end - framed));
 }
+
+/// A record block that becomes one retained worksheet child when it decodes whole.
+struct ChildBlock {
+  std::uint16_t begin;
+  std::uint16_t end;
+  std::optional<std::string> (*decode)(const std::vector<XlsbRecord>&);
+  std::optional<std::string> SheetDecodeState::*element;
+};
+
+constexpr ChildBlock kChildBlocks[] = {
+    {kBrtBeginScenMan, kBrtEndScenMan, decode_scenarios, &SheetDecodeState::scenarios},
+    {kBrtBeginDCon, kBrtEndDCon, decode_data_consolidate, &SheetDecodeState::data_consolidate},
+    {kBrtBeginWebPubItems, kBrtEndWebPubItems, decode_web_publish_items, &SheetDecodeState::web_publish_items},
+};
 
 /// Moves `cursor` past the next `end_type` record.
 Expected<void, Error> SkipThrough(ByteSpan& cursor, std::uint16_t end_type) {
@@ -122,21 +138,20 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
     }
     return true;
   }
-  if (rec.type == kBrtBeginScenMan || rec.type == kBrtBeginDCon) {
-    // A block that decodes whole becomes the `<scenarios>` or `<dataConsolidate>` child; any other is kept as read.
-    const bool scenarios = rec.type == kBrtBeginScenMan;
-    const std::uint16_t end_type = scenarios ? kBrtEndScenMan : kBrtEndDCon;
+  for (const ChildBlock& block : kChildBlocks) {
+    if (rec.type != block.begin) {
+      continue;
+    }
     std::vector<XlsbRecord> records{rec};
     for (;;) {
       ASSIGN_OR_RETURN(auto next, read_record(cursor));
-      if (next.type == end_type) {
+      if (next.type == block.end) {
         break;
       }
       records.push_back(next);
     }
-    std::optional<std::string> xml = scenarios ? decode_scenarios(records) : decode_data_consolidate(records);
-    if (xml) {
-      (scenarios ? state.scenarios : state.data_consolidate) = std::move(*xml);
+    if (std::optional<std::string> xml = block.decode(records)) {
+      state.*block.element = std::move(xml);
     } else {
       RetainFeature(state, type, framed, cursor.data);
     }

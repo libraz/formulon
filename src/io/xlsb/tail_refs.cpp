@@ -22,6 +22,7 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/rgce_walk.h"
+#include "io/xlsb/web_publish_records.h"
 #include "parser/reference.h"
 #include "sheet.h"
 
@@ -31,8 +32,6 @@ using detail::RgceCursor;
 
 namespace {
 
-// BrtBeginWebPubItem source type of a range item.
-constexpr std::uint32_t kWebSourceRange = 4U;
 // The record count of a BrtBeginDVals header follows its window fields; BrtBeginDVals14 has a FRTHeader ahead.
 constexpr std::size_t kDValsCountOffset = 14U;
 constexpr std::size_t kFrtHeaderBytes = 4U;
@@ -921,7 +920,7 @@ void RemapSlotChildRefs(std::vector<std::uint8_t>& buf, const StructuralEdit& e)
         }
         break;
       case kBrtBeginWebPubItem:
-        if (edit.recs[i].payload.size >= 4U && load_u32(edit.recs[i].payload.data) == kWebSourceRange &&
+        if (edit.recs[i].payload.size != 0U && edit.recs[i].payload.data[0] == kWebPublishRange &&
             note(RemapRectAt(edit, i, 9U, false, move))) {
           edit.Drop(i, edit.Find(i, kBrtEndWebPubItem));
         }

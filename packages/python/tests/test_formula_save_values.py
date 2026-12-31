@@ -33,6 +33,7 @@ _SHEET_CHILDREN = (
     '<scenarios unknownAttr="1"><scenario name="a"><inputCells r="A1" val="1"/></scenario>'
     '<scenario name="b"><inputCells r="A1" val="2"/></scenario></scenarios>'
     '<dataConsolidate function="median"/><oleObjects/>'
+    '<webPublishItems><webPublishItem id="1" divId="a" sourceType="query" destinationFile="b"/></webPublishItems>'
     '<cellWatches><cellWatch r="A1:B2"/></cellWatches><ignoredErrors><ignoredError sqref="C3"/></ignoredErrors>'
 )
 _MRU_COLORS = '<colors><mruColors><color rgb="FF112233"/></mruColors></colors>'
@@ -102,12 +103,13 @@ class DeferredKindTests(unittest.TestCase):
         event = "xlsb.writer.deferred"
         base, _ = _save_with_records(plain, WorkbookFormat.XLSB, event)
         saved, records = _save_with_records(_with_unwritable_content(plain), WorkbookFormat.XLSB, event)
-        self.assertEqual(saved.deferred_feature_count, base.deferred_feature_count + 7)
+        self.assertEqual(saved.deferred_feature_count, base.deferred_feature_count + 8)
         for kind, count in (
             ("cell_watches", 1),
             ("ignored_errors", 1),
             ("scenarios", 2),
             ("data_consolidation", 1),
+            ("web_publish_items", 1),
             ("worksheet_children", 1),
             ("styles", 1),
         ):
@@ -115,12 +117,12 @@ class DeferredKindTests(unittest.TestCase):
                 self.assertEqual([r["count"] for r in records if r["kind"] == kind], [count])
 
     def test_xlsb_save_defers_retained_worksheet_children(self) -> None:
-        package = (CHILDREN / "children_0_base.xlsx").read_bytes()
+        package = (CHILDREN / "ole_move_0_base.xlsx").read_bytes()
         _, records = _save_with_records(package, WorkbookFormat.XLSB, "xlsb.writer.deferred")
         self.assertEqual([r["count"] for r in records if r["kind"] == "worksheet_children"], [1])
 
     def test_xlsx_save_defers_retained_record_blocks(self) -> None:
-        package = (CHILDREN / "children_0_base.xlsb").read_bytes()
+        package = (CHILDREN / "ole_move_0_base.xlsb").read_bytes()
         saved, records = _save_with_records(package, WorkbookFormat.XLSX, "ooxml_writer.tail_records_left_out")
         self.assertEqual(saved.deferred_feature_count, 1)
         self.assertEqual([r["blocks"] for r in records], [1])

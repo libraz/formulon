@@ -53,6 +53,7 @@
 #include "io/xlsb/sst_writer.h"
 #include "io/xlsb/table_records.h"
 #include "io/xlsb/view_records.h"
+#include "io/xlsb/web_publish_records.h"
 #include "io/xml_utils.h"
 #include "parser/ast.h"
 #include "parser/reference.h"
@@ -414,9 +415,9 @@ std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children,
                                          const std::vector<UnknownRelationship>& relationships) {
   // Converted by the splices and emitters in `emit_sheet`, or not saved by Excel (`sheetCalcPr`, and form controls,
   // which Excel's .xlsb keeps in the VML drawing alone). ActiveX controls have no record here and count.
-  static constexpr std::array<std::string_view, 9> kWritten = {
+  static constexpr std::array<std::string_view, 10> kWritten = {
       "sheetCalcPr",      "protectedRanges", "scenarios",   "sortState",     "dataConsolidate",
-      "customSheetViews", "phoneticPr",      "cellWatches", "ignoredErrors",
+      "customSheetViews", "phoneticPr",      "cellWatches", "ignoredErrors", "webPublishItems",
   };
   std::size_t lost = 0U;
   for (const WorksheetRawChild& child : children) {
@@ -889,6 +890,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   splice_print_records(tail.after_hyperlinks, sheet.print_settings());
   splice_cell_watches(tail.after_hyperlinks, sheet.raw_extensions());
   splice_ignored_errors(tail.after_hyperlinks, sheet.raw_extensions());
+  splice_web_publish_items(tail.after_hyperlinks, sheet.raw_extensions());
   splice_scenarios(tail.before_merges, sheet.raw_extensions());
   splice_auto_filter(tail.before_merges, sheet);
   splice_data_consolidate(tail.before_merges, sheet.raw_extensions());

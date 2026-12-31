@@ -90,6 +90,8 @@ test('an xlsb save names each deferred kind', async () => {
         '</sheetData><scenarios unknownAttr="1"><scenario name="a"><inputCells r="A1" val="1"/></scenario>' +
           '<scenario name="b"><inputCells r="A1" val="2"/></scenario></scenarios>' +
           '<dataConsolidate function="median"/><oleObjects/>' +
+          '<webPublishItems><webPublishItem id="1" divId="a" sourceType="query" destinationFile="b"/>' +
+          '</webPublishItems>' +
           '<cellWatches><cellWatch r="A1:B2"/></cellWatches>' +
           '<ignoredErrors><ignoredError sqref="C3"/></ignoredErrors>',
       ),
@@ -99,13 +101,14 @@ test('an xlsb save names each deferred kind', async () => {
 
   const event = 'xlsb.writer.deferred';
   const base = await saveWithRecords(f, plain, f.WorkbookFormat.Xlsb, event, () => true);
-  const { saved, records } = await saveWithRecords(f, lossy, f.WorkbookFormat.Xlsb, event, (r) => r.length >= 6);
-  assert.equal(saved.deferredFeatureCount, base.saved.deferredFeatureCount + 7);
+  const { saved, records } = await saveWithRecords(f, lossy, f.WorkbookFormat.Xlsb, event, (r) => r.length >= 7);
+  assert.equal(saved.deferredFeatureCount, base.saved.deferredFeatureCount + 8);
   for (const [kind, count] of [
     ['cell_watches', 1],
     ['ignored_errors', 1],
     ['scenarios', 2],
     ['data_consolidation', 1],
+    ['web_publish_items', 1],
     ['worksheet_children', 1],
     ['styles', 1],
   ]) {
@@ -119,7 +122,7 @@ test('an xlsb save names each deferred kind', async () => {
 
 test('an xlsb save defers retained worksheet children and an xlsx save retained record blocks', async () => {
   const f = await getModule();
-  const xlsx = new Uint8Array(readFileSync(path.join(childrenDir, 'children_0_base.xlsx')));
+  const xlsx = new Uint8Array(readFileSync(path.join(childrenDir, 'ole_move_0_base.xlsx')));
   const toXlsb = await saveWithRecords(f, xlsx, f.WorkbookFormat.Xlsb, 'xlsb.writer.deferred', (r) =>
     r.some((record) => record.kind === 'worksheet_children'),
   );
@@ -128,7 +131,7 @@ test('an xlsb save defers retained worksheet children and an xlsx save retained 
     [1],
   );
 
-  const xlsb = new Uint8Array(readFileSync(path.join(childrenDir, 'children_0_base.xlsb')));
+  const xlsb = new Uint8Array(readFileSync(path.join(childrenDir, 'ole_move_0_base.xlsb')));
   const toXlsx = await saveWithRecords(
     f,
     xlsb,

@@ -138,6 +138,8 @@ struct SheetDecodeState {
   std::optional<std::string> scenarios;
   /// The `<dataConsolidate>` element a decoded consolidation block describes, stored once the sheet is read.
   std::optional<std::string> data_consolidate;
+  /// The `<webPublishItems>` element a decoded web-publish block describes, stored once the sheet is read.
+  std::optional<std::string> web_publish_items;
   /// Source records this sheet could not carry whole (see
   /// `RecordDisposition::kAccounted`).
   std::uint32_t dropped_records = 0;
