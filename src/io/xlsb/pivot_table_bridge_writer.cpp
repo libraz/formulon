@@ -904,10 +904,7 @@ bool WriteLocation(const pivot::PivotTable& table, std::optional<PivotRenderedSp
 bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<PivotRenderedSpan> rendered_span,
                 const PivotCacheWritePlan* plan, const PivotItemsXml* items,
                 std::optional<pivot::PivotLeafCounts> leaves, PivotTableDoc& doc) {
-  if ((table.layout_dirty() && items == nullptr) || !OptionsFitTheHeader(table) || !table.style_info() ||
-      static_cast<int>(table.grand_total_caption().has_value()) + static_cast<int>(table.error_caption().has_value()) +
-              static_cast<int>(table.missing_caption().has_value()) >
-          1) {
+  if ((table.layout_dirty() && items == nullptr) || !OptionsFitTheHeader(table) || !table.style_info()) {
     return false;
   }
   // Untyped `<formats>` and its siblings have no records here; the table

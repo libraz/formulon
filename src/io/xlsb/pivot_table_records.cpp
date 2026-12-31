@@ -270,16 +270,19 @@ Expected<SxView, Error> DecodeView(ByteSpan payload) {
   const bool missing = (view.flags8 & kSxViewNoMissingCaption) == 0U;
   const bool tag = (view.flags7 & kSxViewHasTag) != 0U;
   view.flags7 = static_cast<std::uint8_t>(view.flags7 & ~kSxViewHasTag);
-  if (static_cast<int>(grand) + static_cast<int>(error) + static_cast<int>(missing) + static_cast<int>(tag) > 1) {
-    return Corrupt("xlsb pivot table view carries several captions whose order is uncharacterised");
+  if (tag && (grand || error || missing)) {
+    return Corrupt("xlsb pivot table view carries a tag beside a caption, whose order is uncharacterised");
   }
   if (grand) {
     ASSIGN_OR_RETURN(view.grand_total_caption, read_xlwidestring(rest));
-  } else if (error) {
+  }
+  if (error) {
     ASSIGN_OR_RETURN(view.error_caption, read_xlwidestring(rest));
-  } else if (missing) {
+  }
+  if (missing) {
     ASSIGN_OR_RETURN(view.missing_caption, read_xlwidestring(rest));
-  } else if (tag) {
+  }
+  if (tag) {
     ASSIGN_OR_RETURN(view.tag, read_xlwidestring(rest));
   }
   if (rest.size != 0U) {
@@ -725,10 +728,8 @@ Expected<PivotTableDoc, Error> decode_pivot_table(ByteSpan part) {
 
 Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDoc& doc) {
   const SxView& view = doc.view;
-  if (static_cast<int>(view.grand_total_caption.has_value()) + static_cast<int>(view.error_caption.has_value()) +
-          static_cast<int>(view.missing_caption.has_value()) + static_cast<int>(view.tag.has_value()) >
-      1) {
-    return refuse_write("XLSB pivot table view sets several captions whose order is uncharacterised");
+  if (view.tag && (view.grand_total_caption || view.error_caption || view.missing_caption)) {
+    return refuse_write("XLSB pivot table view sets a tag beside a caption, whose order is uncharacterised");
   }
   if (!doc.formats.empty() && !doc.chart_formats.empty()) {
     return refuse_write("XLSB pivot table holds both formats and chart formats, whose order is unmeasured");

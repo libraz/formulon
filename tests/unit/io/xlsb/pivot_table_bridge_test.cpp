@@ -825,6 +825,20 @@ TEST(PivotTableBridge, DisplayOptionsAreHeaderBits) {
   check(cases);
 }
 
+TEST(PivotTableBridge, SeveralCaptionsReadBack) {
+  auto read = pivot_table_from_xlsb(SpanOf(TablePart("B01_base")));
+  ASSERT_TRUE(read.has_value()) << read.error().message;
+  pivot::PivotTable table = std::move(read.value());
+  table.set_grand_total_caption(std::string("GT"));
+  table.set_error_caption(std::string("ERR"));
+  table.set_missing_caption(std::string("NA"));
+  auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
+  ASSERT_TRUE(written.has_value()) << written.error().message;
+  auto back = pivot_table_from_xlsb(SpanOf(written.value()));
+  ASSERT_TRUE(back.has_value()) << back.error().message;
+  EXPECT_EQ(TableLines(back.value()), TableLines(table));
+}
+
 // The table's alternative text sits in SXView14 as two nullable strings, absent ones null.
 TEST(PivotTableBridge, AlternativeTextReadsAndWritesInSXView14) {
   const std::vector<std::uint8_t> part = TablePart("op_alttext");

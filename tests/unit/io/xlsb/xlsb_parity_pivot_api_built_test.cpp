@@ -1082,13 +1082,11 @@ TEST(XlsbParityPivotApiBuiltDeferred, ARefusedTableLeavesTheOthersOfItsCache) {
     fm_workbook_t* wb = nullptr;
     ASSERT_EQ(fm_workbook_create_for_profile(kProfile, &wb), 0) << fm_get_last_error_message();
     BuildCase("e_shared_cache", wb);
-    // The writer holds one of the two captions, not both.
+    // Hidden drop-down buttons have no known place in the records.
     fm_pivot_options_patch_t patch{};
     patch.struct_size = sizeof(patch);
-    patch.error_caption_op = FM_PATCH_OP_SET;
-    patch.error_caption = "bad";
-    patch.missing_caption_op = FM_PATCH_OP_SET;
-    patch.missing_caption = "none";
+    patch.show_data_drop_down_op = FM_PATCH_OP_SET;
+    patch.show_data_drop_down = 0;
     EXPECT_EQ(fm_sheet_update_pivot_options(wb, refused + 1U, 0U, &patch), 0) << fm_get_last_error_message();
     const std::vector<std::string> names = PivotNames(Report(wb));
     ASSERT_EQ(names.size(), 2U);

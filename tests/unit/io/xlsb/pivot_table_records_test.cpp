@@ -347,13 +347,39 @@ TEST(XlsbPivotTableRecords, AxisFieldsStyleFiltersAndFrt) {
   EXPECT_EQ(filtered.filters.back().type, pivot_records::kEndSXFilters);
 }
 
-TEST(XlsbPivotTableRecords, EncodeRefusesSeveralViewCaptions) {
-  PivotTableDoc doc = Decode("B01_base");
-  doc.view.error_caption = "ERR";
-  doc.view.missing_caption = "n/a";
-  auto bytes = encode_pivot_table(doc);
-  ASSERT_FALSE(bytes.has_value());
-  EXPECT_EQ(bytes.error().code, FormulonErrorCode::kInvalidArgument);
+// Excel writes the captions a table sets after the data caption: grand total, error, missing.
+TEST(XlsbPivotTableRecords, SeveralViewCaptionsFollowTheDataCaptionInOrder) {
+  const auto text = [](const std::string& ascii) {
+    std::vector<std::uint8_t> out = {static_cast<std::uint8_t>(ascii.size()), 0U, 0U, 0U};
+    for (const char c : ascii) {
+      out.push_back(static_cast<std::uint8_t>(c));
+      out.push_back(0U);
+    }
+    return out;
+  };
+  for (unsigned mask = 0; mask < 8U; ++mask) {
+    SCOPED_TRACE(mask);
+    PivotTableDoc doc = Decode("B01_base");
+    std::vector<std::uint8_t> want = text(doc.view.data_caption);
+    const auto add = [&](unsigned bit, const char* caption, std::optional<std::string>& slot) {
+      if ((mask & bit) != 0U) {
+        slot = caption;
+        const std::vector<std::uint8_t> bytes = text(caption);
+        want.insert(want.end(), bytes.begin(), bytes.end());
+      }
+    };
+    add(1U, "GT", doc.view.grand_total_caption);
+    add(2U, "ERR", doc.view.error_caption);
+    add(4U, "NA", doc.view.missing_caption);
+    auto bytes = encode_pivot_table(doc);
+    ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
+    EXPECT_NE(std::search(bytes.value().begin(), bytes.value().end(), want.begin(), want.end()), bytes.value().end());
+    auto back = decode_pivot_table(SpanOf(bytes.value()));
+    ASSERT_TRUE(back.has_value()) << back.error().message;
+    EXPECT_EQ(back.value().view.grand_total_caption, doc.view.grand_total_caption);
+    EXPECT_EQ(back.value().view.error_caption, doc.view.error_caption);
+    EXPECT_EQ(back.value().view.missing_caption, doc.view.missing_caption);
+  }
 }
 
 TEST(XlsbPivotTableRecords, DecodeRefusesTrailingRecord) {
