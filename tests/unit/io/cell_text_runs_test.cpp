@@ -20,6 +20,7 @@
 #include "sheet.h"
 #include "support/roundtrip_symmetry.h"
 #include "text_run.h"
+#include "utils/error.h"
 #include "workbook.h"
 #include "xlsb/zip_repack_helpers.h"
 
@@ -188,6 +189,33 @@ TEST(CellTextRuns, BothSheetReadersReadInlineRunsAlike) {
             std::string::npos)
       << dom;
   EXPECT_NE(dom.find("<si><t xml:space=\"preserve\">plain</t></si>"), std::string::npos) << dom;
+}
+
+// Each cell copies the runs of the one item it names, so a small file could hold far more than the load limit.
+TEST(CellTextRuns, CopiesOfOneItemsRunsReachTheSheetLoadLimit) {
+  constexpr std::uint32_t kCells = 10000U;
+  // Letters without a pattern, which the package's compression-ratio check accepts.
+  std::string letters;
+  std::uint32_t state = 1U;
+  for (std::size_t i = 0; i < 30000U; ++i) {
+    state = state * 1103515245U + 12345U;
+    letters += static_cast<char>('a' + ((state >> 16U) % 26U));
+  }
+  Workbook wb = Workbook::create();
+  for (std::uint32_t row = 0; row < kCells; ++row) {
+    wb.sheet(0).set_cell_text(row, 0U, "x");
+  }
+  const Bytes saved = Save(wb);
+  for (const std::string& item : {"<r><t>a</t></r><r><rPr><b/></rPr><t>" + letters + "</t></r>",
+                                  "<t>a</t><rPh sb=\"0\" eb=\"1\"><t>" + letters + "</t></rPh>"}) {
+    const std::string sst = std::string(kSstHead) + "<si>" + item + "</si></sst>";
+    const Bytes package = xlsb::RepackWithEntries(saved, {{"xl/sharedStrings.xml", Bytes(sst.begin(), sst.end())}});
+    ASSERT_LT(package.size(), 200000U);
+    auto read = read_ooxml(ByteSpan{package.data(), package.size()});
+    ASSERT_FALSE(static_cast<bool>(read)) << item.substr(0, 20);
+    EXPECT_EQ(read.error().code, FormulonErrorCode::kSecurityResourceLimit);
+    EXPECT_EQ(read.error().context.rfind("part=sheet_load_bytes requested=", 0), 0U) << read.error().context;
+  }
 }
 
 TEST(CellTextRuns, RunsLastAsLongAsTheText) {

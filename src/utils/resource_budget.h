@@ -184,8 +184,8 @@ inline constexpr std::size_t kMaxLoadArenaBytes = 64U * 1024U * 1024U;  // 64 Mi
 
 /// Per-sheet load ceiling, charged the same way by the OOXML and XLSB readers:
 /// a new cell with content costs `sizeof(Cell) + sizeof(std::uint16_t)`
-/// (90 B, about 2.98M cells), a new row node 112 B, and each style run a
-/// write adds 16 B.
+/// (90 B, about 2.98M cells), a new row node 112 B, each style run a write
+/// adds 16 B, and a cell's copy of its text's runs what the copy holds.
 /// Reuses `zip_reader.h`'s `kMaxTotalExtractedBytes` archive-layer cap.
 // @limit: engine
 inline constexpr std::uint64_t kMaxSheetLoadCellBytes = 256ULL * 1024ULL * 1024ULL;  // 256 MiB

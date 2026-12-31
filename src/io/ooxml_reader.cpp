@@ -354,11 +354,12 @@ static Expected<std::vector<PassthroughPart>, Error> CollectUnknownParts(
 /// view into its SST entry. `Sheet::set_cell_cached_value_borrowed` is used
 /// directly: these cells are pure data and the workbook has no live
 /// dep-graph state to dirty. An index past the table, which Excel refuses,
-/// leaves a blank cell. `*resolved` receives the number of cells set.
-static void ResolveSharedStrings(Workbook& wb, const std::vector<SheetReadContext>& sheet_contexts,
-                                 const SharedStringTable& sst, std::uint32_t* resolved) {
+/// leaves a blank cell. Each cell's copy of the item's runs is charged to its
+/// sheet's load budget. `*resolved` receives the number of cells set.
+static Expected<void, Error> ResolveSharedStrings(Workbook& wb, std::vector<SheetReadContext>& sheet_contexts,
+                                                  const SharedStringTable& sst, std::uint32_t* resolved) {
   for (std::size_t i = 0; i < sheet_contexts.size(); ++i) {
-    const SheetReadContext& sctx = sheet_contexts[i];
+    SheetReadContext& sctx = sheet_contexts[i];
     Sheet& sheet = wb.sheet(i);
     for (const auto& triple : sctx.pending_sst_cells) {
       const std::uint32_t row = std::get<0>(triple);
@@ -369,6 +370,11 @@ static void ResolveSharedStrings(Workbook& wb, const std::vector<SheetReadContex
         continue;
       }
       sheet.set_cell_cached_value_borrowed(row, col, Value::text(sst.entries[idx]));
+      const Cell* cell = sheet.cell_at(row, col);
+      std::vector<TextRun> format =
+          cell_format_runs(sst.format_for_entries[idx], wb, cell == nullptr ? 0U : cell->xf_index);
+      RETURN_IF_ERROR(charge_sheet_load(sctx.load_budget, text_run_load_bytes(&sst.phonetic_for_entries[idx], format),
+                                        "context=sheet_reader", row, col));
       // Propagate any <rPh> annotation from the SST entry onto the cell
       // so PHONETIC() can surface the kana over the characters it
       // covers, and the entry's `<phoneticPr>` even without runs. The SST
@@ -376,20 +382,20 @@ static void ResolveSharedStrings(Workbook& wb, const std::vector<SheetReadContex
       // with neither leaves the cell's phonetic state untouched. Several
       // cells may share one `<si>`, so the runs are copied rather than
       // moved out.
-      if (idx < sst.phonetic_for_entries.size() &&
-          (!sst.phonetic_for_entries[idx].empty() || sst.phonetic_pr_present_for_entries[idx])) {
+      if (!sst.phonetic_for_entries[idx].empty() || sst.phonetic_pr_present_for_entries[idx]) {
         if (!sst.phonetic_for_entries[idx].empty()) {
           sheet.set_cell_phonetic_runs(row, col, sst.phonetic_for_entries[idx]);
         }
         sheet.set_cell_phonetic_props(row, col, sst.phonetic_props_for_entries[idx],
                                       sst.phonetic_pr_present_for_entries[idx]);
       }
-      if (const Cell* cell = sheet.cell_at(row, col); !sst.format_for_entries[idx].empty() && cell != nullptr) {
-        sheet.set_cell_format_runs(row, col, cell_format_runs(sst.format_for_entries[idx], wb, cell->xf_index));
+      if (!format.empty()) {
+        sheet.set_cell_format_runs(row, col, std::move(format));
       }
       ++*resolved;
     }
   }
+  return {};
 }
 
 /// Consumes `xl/metadata.xml` and the rich values into `*set` when every part
@@ -697,7 +703,7 @@ static Expected<OoxmlReadResult, Error> ReadOoxmlWithThreshold(ByteSpan bytes, s
   // (no formula text to disturb) and (b) the workbook is freshly built
   // from disk, so there is no live dep-graph state to dirty.
   std::uint32_t pending_sst_count = 0;
-  ResolveSharedStrings(wb, sheet_contexts, sst, &pending_sst_count);
+  RETURN_IF_ERROR(ResolveSharedStrings(wb, sheet_contexts, sst, &pending_sst_count));
 
   // 6a. Restore the rich values the file saved, before the spill regions are
   // registered: a blocked anchor keeps its footprint rather than a one-cell

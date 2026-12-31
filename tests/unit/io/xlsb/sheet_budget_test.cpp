@@ -5,17 +5,23 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "cell.h"
 #include "gtest/gtest.h"
 #include "io/sheet_reader.h"
+#include "io/sst_reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/sheet_reader.h"
 #include "io/xlsb/sheet_writer.h"
 #include "io/xlsb/sst_writer.h"
 #include "io/xlsb/writer.h"
+#include "phonetic.h"
 #include "sheet.h"
+#include "styles.h"
+#include "text_run.h"
 #include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
@@ -45,10 +51,10 @@ std::vector<std::uint8_t> EmitBody(const Sheet& sheet) {
 }
 
 Expected<SheetDecodeState, Error> Decode(const std::vector<std::uint8_t>& body, Workbook& wb,
-                                         std::uint64_t max_cell_bytes) {
+                                         std::uint64_t max_cell_bytes, const SharedStringTable& sst = {}) {
   std::deque<std::string> text_storage;
   std::uint32_t undecoded = 0;
-  return DecodeSheetBin(body, 0, wb, {}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
+  return DecodeSheetBin(body, 0, wb, sst, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
                         /*rich_errors=*/nullptr, /*deferred=*/nullptr, /*verbatim_value_entries=*/std::nullopt,
                         max_cell_bytes);
 }
@@ -73,6 +79,41 @@ TEST(XlsbSheetBudget, ValueCellsChargeTheRowNodeAndEachCell) {
   EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
   EXPECT_EQ(refused.error().context.rfind("part=sheet_load_bytes requested=", 0), 0U) << refused.error().context;
   EXPECT_NE(refused.error().context.find(" context=xlsb_reader sheet_index=0 row=0 col=10"), std::string::npos)
+      << refused.error().context;
+}
+
+// Every cell that names a string item holds its own copy of the item's kana and formatted runs, so each is charged.
+TEST(XlsbSheetBudget, EachCopyOfASharedItemsRunsIsCharged) {
+  Workbook source = StyledWorkbook();
+  for (std::uint32_t col = 0; col < 3U; ++col) {
+    source.sheet(0).set_cell_text(0U, col, "ab");
+  }
+  const std::vector<std::uint8_t> body = EmitBody(source.sheet(0));
+  FontRecord arial;
+  arial.name = "Arial";
+  SharedStringTable sst;
+  sst.entries = {"ab"};
+  sst.phonetic_for_entries = {{PhoneticRun{0U, 1U, "kana"}}};
+  sst.phonetic_props_for_entries.resize(1U);
+  sst.phonetic_pr_present_for_entries = {false};
+  sst.format_for_entries = {{TextRun{"a", std::nullopt}, TextRun{"b", arial}}};
+  const std::uint64_t runs = sizeof(CellTextRuns) + sizeof(PhoneticRun) + std::string("kana").size() +
+                             2U * sizeof(TextRun) + std::string("ab").size() + arial.name.size();
+  const std::uint64_t exact = kRowHeaderBytes + kSheetLoadRowBytes + 3U * (kSheetLoadCellBytes + runs);
+
+  Workbook fits = StyledWorkbook();
+  auto ok = Decode(body, fits, exact, sst);
+  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().message;
+  const Cell* last = fits.sheet(0).cell_at(0U, 2U);
+  ASSERT_NE(last, nullptr);
+  EXPECT_EQ(last->phonetic_runs().size(), 1U);
+  EXPECT_EQ(last->format_runs().size(), 2U);
+
+  Workbook over = StyledWorkbook();
+  auto refused = Decode(body, over, exact - 1U, sst);
+  ASSERT_FALSE(static_cast<bool>(refused));
+  EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
+  EXPECT_NE(refused.error().context.find(" context=xlsb_reader sheet_index=0 row=0 col=2"), std::string::npos)
       << refused.error().context;
 }
 

@@ -29,6 +29,7 @@
 #include <utility>
 #include <vector>
 
+#include "cell.h"
 #include "io/array_anchor_budget.h"
 #include "io/cell_parser.h"
 #include "io/cf_reader.h"
@@ -51,6 +52,7 @@
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
+#include "text_run.h"
 #include "utils/arena.h"
 #include "utils/date_time.h"
 #include "utils/error.h"
@@ -330,15 +332,16 @@ void ResolveFormula(const pugi::xml_node& c_node, std::unordered_map<std::uint32
   *group_out = &it->second;
 }
 
-/// Stores one parsed `<c>` and charges `budget` for what it adds (see
-/// `sheet_load_write_bytes`); `context_prefix` opens the error context of an
+/// Stores one parsed `<c>` and charges `ctx.load_budget` for what it adds (see
+/// `sheet_load_write_bytes`, `text_run_load_bytes`); `context_prefix` opens the error context of an
 /// exceeded budget. A blank, formula-less, non-phonetic `<c>` is a style run,
 /// written for every xf including 0 (`Sheet::load_style_run`); the
 /// explicit-default rule runs once the layout is applied.
 Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view formula_text, std::uint32_t xf_index,
                                       const std::vector<PhoneticRun>* phonetic_runs, PhoneticProperties phonetic_props,
                                       std::size_t sheet_index, Workbook& workbook, SheetReadContext& ctx,
-                                      ResourceBudget& budget, std::string_view context_prefix) {
+                                      std::string_view context_prefix) {
+  ResourceBudget& budget = ctx.load_budget;
   // `decode_cell_payload` deliberately produces all ISO dates on the
   // canonical 1900 serial axis so DOM and SAX share one pure decoder. The
   // workbook epoch is applied exactly once at this shared storage boundary,
@@ -379,7 +382,12 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
     const std::size_t added = target.load_style_run(parsed.row, parsed.col, xf_index);
     return charge_sheet_load(budget, added * kSheetLoadRunBytes, context_prefix, parsed.row, parsed.col);
   }
-  RETURN_IF_ERROR(charge_sheet_load(budget, sheet_load_write_bytes(target, parsed.row, parsed.col, content),
+  // The runs of a shared item are charged when the string table resolves.
+  const bool inline_runs = !parsed.is_sst_index && phonetic_runs != nullptr && !phonetic_runs->empty();
+  std::vector<TextRun> format_runs = cell_format_runs(parsed.format_runs, workbook, xf_index);
+  RETURN_IF_ERROR(charge_sheet_load(budget,
+                                    sheet_load_write_bytes(target, parsed.row, parsed.col, content) +
+                                        text_run_load_bytes(inline_runs ? phonetic_runs : nullptr, format_runs),
                                     context_prefix, parsed.row, parsed.col));
   if (!formula_text.empty()) {
     // `Workbook::set_cell_formula` accepts both spellings, but to
@@ -444,7 +452,6 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
     }
   }
 
-  const bool inline_runs = phonetic_runs != nullptr && !phonetic_runs->empty();
   if (!parsed.is_sst_index && (inline_runs || parsed.phonetic_pr_present)) {
     if (inline_runs) {
       workbook.sheet(sheet_index).set_cell_phonetic_runs(parsed.row, parsed.col, *phonetic_runs);
@@ -452,9 +459,8 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
     workbook.sheet(sheet_index)
         .set_cell_phonetic_props(parsed.row, parsed.col, phonetic_props, parsed.phonetic_pr_present);
   }
-  if (!parsed.format_runs.empty()) {
-    workbook.sheet(sheet_index)
-        .set_cell_format_runs(parsed.row, parsed.col, cell_format_runs(parsed.format_runs, workbook, xf_index));
+  if (!format_runs.empty()) {
+    workbook.sheet(sheet_index).set_cell_format_runs(parsed.row, parsed.col, std::move(format_runs));
   }
   return Expected<void, Error>::Ok();
 }
@@ -467,6 +473,22 @@ std::uint64_t sheet_load_write_bytes(const Sheet& sheet, std::uint32_t row, std:
     return kSheetLoadRowBytes + (stores_cell ? kSheetLoadCellBytes : 0U);
   }
   return stores_cell && it->second.find(col) == nullptr ? kSheetLoadCellBytes : 0U;
+}
+
+std::uint64_t text_run_load_bytes(const std::vector<PhoneticRun>* phonetic, const std::vector<TextRun>& format) {
+  static const std::vector<PhoneticRun> kNone;
+  const std::vector<PhoneticRun>& guide = phonetic == nullptr ? kNone : *phonetic;
+  if (guide.empty() && format.empty()) {
+    return 0U;
+  }
+  std::uint64_t bytes = sizeof(CellTextRuns);
+  for (const PhoneticRun& run : guide) {
+    bytes += sizeof(PhoneticRun) + run.text.size();
+  }
+  for (const TextRun& run : format) {
+    bytes += sizeof(TextRun) + run.text.size() + (run.font ? run.font->name.size() : 0U);
+  }
+  return bytes;
 }
 
 Expected<void, Error> charge_sheet_load(ResourceBudget& budget, std::uint64_t bytes, std::string_view context_prefix,
@@ -507,7 +529,7 @@ Expected<void, Error> read_sheet_data(const pugi::xml_document& sheet_doc, std::
 
   std::unordered_map<std::uint32_t, SharedFormulaMaster> shared_formulas;
   // Per-sheet load ceiling, charged by `ApplyParsedCell`.
-  ResourceBudget cell_budget(max_cell_bytes, "sheet_load_bytes");
+  ctx.load_budget = ResourceBudget(max_cell_bytes, "sheet_load_bytes");
 
   for (pugi::xml_node row = sheet_data.child("row"); row; row = row.next_sibling("row")) {
     std::uint32_t row_1based = 0;
@@ -530,9 +552,8 @@ Expected<void, Error> read_sheet_data(const pugi::xml_document& sheet_doc, std::
         ResolveFormula(c, shared_formulas, parsed.row, parsed.col, formula_text, &shared_group, diagnostics);
       }
 
-      auto applied =
-          ApplyParsedCell(parsed, formula_text, parsed.xf_index, &parsed.phonetic_runs, parsed.phonetic_props,
-                          sheet_index, workbook, ctx, cell_budget, "context=sheet_reader");
+      auto applied = ApplyParsedCell(parsed, formula_text, parsed.xf_index, &parsed.phonetic_runs,
+                                     parsed.phonetic_props, sheet_index, workbook, ctx, "context=sheet_reader");
       if (!applied) {
         return std::move(applied.error());
       }
@@ -606,9 +627,6 @@ struct SaxApplyState {
   // map (see `ResolveFormula`).
   std::unordered_map<std::uint32_t, SharedFormulaMaster> shared_formulas;
   ReadDiagnostics* diagnostics;
-  // Mirrors the DOM path's per-sheet cell-materialisation budget (see
-  // `read_sheet_data`), so the two loaders enforce the same ceiling.
-  ResourceBudget cell_budget;
 };
 
 /// Resolves a SAX `CellRecord`'s `<f>` into the effective formula text
@@ -658,7 +676,7 @@ std::string ResolveSharedFromRecord(const CellRecord& rec,
 Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_index, Workbook& workbook,
                                       SheetReadContext& ctx, std::deque<std::string>& text_storage,
                                       std::unordered_map<std::uint32_t, SharedFormulaMaster>& shared,
-                                      ReadDiagnostics* diagnostics, ResourceBudget& cell_budget) {
+                                      ReadDiagnostics* diagnostics) {
   // A `<v>` present but empty is a value, as on the DOM path: `t="str"` reads it as "".
   const bool value_present = rec.is_inline_string || rec.has_value_element;
   ASSIGN_OR_RETURN(auto payload,
@@ -692,7 +710,7 @@ Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_i
   // construction) route their phonetic through the post-loop SST
   // resolution pass instead — same contract the DOM path uses.
   auto applied = ApplyParsedCell(cell, formula_text, xf, rec.phonetic, rec.phonetic_props, sheet_index, workbook, ctx,
-                                 cell_budget, "context=sheet_reader_sax");
+                                 "context=sheet_reader_sax");
   if (!applied) {
     return std::move(applied.error());
   }
@@ -728,7 +746,7 @@ Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_i
 Expected<void, Error> SaxOnCellTrampoline(void* user_data, const CellRecord& rec) {
   auto* st = static_cast<SaxApplyState*>(user_data);
   return ApplyCellRecord(rec, st->sheet_index, *st->workbook, *st->ctx, *st->text_storage, st->shared_formulas,
-                         st->diagnostics, st->cell_budget);
+                         st->diagnostics);
 }
 
 // Applies the zeroHeight `<sheetFormatPr>` states before the rows stream, which row visibility needs.
@@ -810,8 +828,8 @@ Expected<void, Error> read_sheet_data_sax(ByteSpan sheet_xml, std::size_t sheet_
   if (sheet_index >= workbook.sheet_count()) {
     return SheetIndexOutOfRange("read_sheet_data_sax", "sheet_reader_sax", sheet_index, workbook.sheet_count());
   }
-  SaxApplyState state{
-      sheet_index, &workbook, &ctx, &text_storage, {}, diagnostics, ResourceBudget(max_cell_bytes, "sheet_load_bytes")};
+  ctx.load_budget = ResourceBudget(max_cell_bytes, "sheet_load_bytes");
+  SaxApplyState state{sheet_index, &workbook, &ctx, &text_storage, {}, diagnostics};
   SheetSaxCallbacks cb;
   cb.user_data = &state;
   cb.on_row_start = &SaxOnRowStartTrampoline;

@@ -19,9 +19,13 @@
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "io/sheet_layout_reader.h"
+#include "io/zip_reader.h"
+#include "phonetic.h"
 #include "pugixml.hpp"
 #include "sheet.h"
 #include "styles.h"
+#include "text_run.h"
+#include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -693,6 +697,41 @@ TEST(SheetReader, RowNodeAndCellsChargeTheBudgetExactly) {
   EXPECT_EQ(rs.error().code, FormulonErrorCode::kSecurityResourceLimit);
   EXPECT_EQ(rs.error().context.rfind("part=sheet_load_bytes requested=", 0), 0U) << rs.error().context;
   EXPECT_NE(rs.error().context.find(" context=sheet_reader row=0 col=10"), std::string::npos) << rs.error().context;
+}
+
+// An inline string's kana and formatted runs are charged with the cell that holds them, on both parse paths.
+TEST(SheetReader, InlineStringRunsAreCharged) {
+  const std::string xml =
+      "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><r><t>a</t></r>"
+      "<r><rPr><b/><sz val=\"11\"/><rFont val=\"Arial\"/></rPr><t>b</t></r>"
+      "<rPh sb=\"0\" eb=\"1\"><t>kana</t></rPh></is></c></row></sheetData></worksheet>";
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_string(xml.c_str()));
+  const std::uint64_t runs = sizeof(CellTextRuns) + sizeof(PhoneticRun) + std::string("kana").size() +
+                             2U * sizeof(TextRun) + std::string("ab").size() + std::string("Arial").size();
+  const std::uint64_t exact = kSheetLoadRowBytes + kSheetLoadCellBytes + runs;
+  for (const bool sax : {false, true}) {
+    SCOPED_TRACE(sax ? "sax" : "dom");
+    const auto read = [&](Workbook& wb, std::uint64_t max_cell_bytes) {
+      SheetReadContext ctx;
+      if (sax) {
+        const ByteSpan bytes{reinterpret_cast<const std::uint8_t*>(xml.data()), xml.size()};
+        return read_sheet_data_sax(bytes, 0U, wb, ctx, wb.mutable_text_storage(), nullptr, max_cell_bytes);
+      }
+      return read_sheet_data(doc, 0U, wb, ctx, wb.mutable_text_storage(), nullptr, max_cell_bytes);
+    };
+    Workbook fits = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(read(fits, exact)));
+    const Cell* cell = fits.sheet(0).cell_at(0U, 0U);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_EQ(cell->phonetic_runs().size(), 1U);
+    EXPECT_EQ(cell->format_runs().size(), 2U);
+
+    Workbook over = Workbook::create();
+    auto refused = read(over, exact - 1U);
+    ASSERT_FALSE(static_cast<bool>(refused));
+    EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
+  }
 }
 
 // Formatted blanks are style runs, never cells: two non-adjacent ones cost the

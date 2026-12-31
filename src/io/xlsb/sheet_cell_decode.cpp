@@ -312,9 +312,12 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
       return RecordDisposition::kModelled;
     }
   }
-  RETURN_IF_ERROR(ChargeLoad(
-      state, sheet_index,
-      sheet_load_write_bytes(sheet, state.current_row, col.col, !value.is_blank() || col.show_phonetic), col.col));
+  format = cell_format_runs(std::move(format), wb, loaded_cell_xf(wb, col.xf_index));
+  RETURN_IF_ERROR(
+      ChargeLoad(state, sheet_index,
+                 sheet_load_write_bytes(sheet, state.current_row, col.col, !value.is_blank() || col.show_phonetic) +
+                     text_run_load_bytes(sst_guide ? &sst.phonetic_for_entries[sst_index] : nullptr, format),
+                 col.col));
   // A blank record onto a stored cell replaces its content; onto an absent
   // phonetic coordinate there is nothing to clear.
   if (!blank_record || sheet.has_cell(state.current_row, col.col)) {
@@ -334,8 +337,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
   RETURN_IF_ERROR(CommitCell(wb, sheet_index, state, col, /*explicit_xf=*/type == XlsbRecordType::BrtCellBlank));
   // After the xf, whose write would otherwise edit the fonts of the runs.
   if (!format.empty()) {
-    sheet.set_cell_format_runs(state.current_row, col.col,
-                               cell_format_runs(std::move(format), wb, loaded_cell_xf(wb, col.xf_index)));
+    sheet.set_cell_format_runs(state.current_row, col.col, std::move(format));
   }
   return RecordDisposition::kModelled;
 }

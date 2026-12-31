@@ -22,8 +22,10 @@
 #include "io/package_diagnostics.h"
 #include "io/rich_value_errors.h"
 #include "io/zip_reader.h"
+#include "phonetic.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "text_run.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "utils/resource_budget.h"
@@ -47,6 +49,8 @@ struct SheetReadContext {
   /// Bundle 2.3 will iterate this list and replace the placeholder
   /// `Text("")` cells with the resolved string from the SST.
   std::vector<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> pending_sst_cells;
+  /// The sheet's load ceiling, set by the reader and charged on while `pending_sst_cells` resolves.
+  ResourceBudget load_budget{kMaxSheetLoadCellBytes, "sheet_load_bytes"};
   /// Row reserve for the literal cells `Sheet::load_literal_cell` stores.
   Sheet::LoadRowReserve row_reserve;
   /// Dynamic-array anchors (`<f t="array" ref=...>`) discovered while
@@ -130,8 +134,8 @@ Expected<void, Error> RegisterArraySpills(Sheet& sheet, const std::vector<ArrayA
 /// must be `< workbook.sheet_count()`. Returns `kIoSheetCorrupt` on any
 /// malformed cell or on bookkeeping inconsistencies (a slave shared
 /// formula that references an unknown `si` is a hard error). Returns
-/// `kSecurityResourceLimit` once the charges of `sheet_load_write_bytes`
-/// and the style runs the walk adds exceed `max_cell_bytes` (default
+/// `kSecurityResourceLimit` once the charges of `sheet_load_write_bytes` and
+/// `text_run_load_bytes` and the style runs the walk adds exceed `max_cell_bytes` (default
 /// `kMaxSheetLoadCellBytes`; tests inject a smaller value, the same pattern
 /// `zip_reader.h`'s `open()` uses for its own budget).
 ///
@@ -158,6 +162,10 @@ inline constexpr std::uint64_t kSheetLoadRunBytes = 16U;
 /// the column holds none. Style runs are charged after the write from what it
 /// added.
 std::uint64_t sheet_load_write_bytes(const Sheet& sheet, std::uint32_t row, std::uint32_t col, bool stores_cell);
+
+/// Bytes a cell holds for the runs of its text, `phonetic` null for none. Every cell that names a string item has its
+/// own copy.
+std::uint64_t text_run_load_bytes(const std::vector<PhoneticRun>* phonetic, const std::vector<TextRun>& format);
 
 /// Charges `bytes` to a sheet's load budget. An exceeded budget returns
 /// `kSecurityResourceLimit` whose context is `context_prefix` followed by
