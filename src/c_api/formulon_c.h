@@ -10247,6 +10247,8 @@ FM_API fm_status_t fm_workbook_add_pivot_cache_field(fm_workbook_t* wb, uint32_t
 /**
  * @brief Drops every field (with every record and calculated item) from the cache.
  *
+ * Every pivot table on the cache loses its fields too, with its data fields, filters and the formats on them.
+ *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.

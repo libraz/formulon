@@ -286,8 +286,9 @@ const PIVOT_MUTATORS = [
       act: (b) => b.wb.pivotCache(b.cacheId).clearFields(),
       expect: (b) => {
         assert.equal(b.wb.pivotCache(b.cacheId).listFields().length, 0);
-        // The data field now names a cache field that no longer exists.
-        expectFailure(() => b.wb.sheet(0).pivot(b.pivot).getLayout());
+        // The pivot's own fields go with them, which leaves an empty report.
+        assert.deepEqual(b.wb.sheet(0).pivot(b.pivot).listFields(), []);
+        assert.deepEqual(b.wb.sheet(0).pivot(b.pivot).getLayout().cells, []);
       },
     },
   ],

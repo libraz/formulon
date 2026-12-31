@@ -892,6 +892,35 @@ TEST(FormulonCApiPivot, ClearingTheItemsOfACacheFieldDropsItsCalculatedItems) {
   }
 }
 
+// A pivot carries one field per cache field, also when the cache loses its fields and gets new ones.
+TEST(FormulonCApiPivot, ClearingTheCacheFieldsEmptiesItsPivots) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  fm_pivot_filter_t filter = FM_STRUCT_INIT(fm_pivot_filter_t);
+  filter.field_index = 0;
+  filter.kind = FM_PIVOT_FILTER_KIND_LABEL_BEGINS_WITH;
+  filter.value_kind = FM_PIVOT_FILTER_OPERAND_KIND_TEXT;
+  filter.value_text = "N";
+  ASSERT_EQ(fm_sheet_add_pivot_filter(wb.handle, 0, pivot_index, &filter, ignored_index()), 0)
+      << fm_get_last_error_message();
+
+  ASSERT_EQ(fm_workbook_clear_pivot_cache_fields(wb.handle, cache_id), 0) << fm_get_last_error_message();
+  const formulon::pivot::PivotTable& table = *wb.handle->workbook().sheet(0).pivot_tables()[pivot_index];
+  EXPECT_TRUE(table.fields().empty());
+  EXPECT_TRUE(table.data_fields().empty());
+  EXPECT_TRUE(table.row_field_order().empty());
+  EXPECT_TRUE(table.active_filters().empty());
+
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(wb.handle, cache_id, "Fresh", ignored_index()), 0)
+      << fm_get_last_error_message();
+  ASSERT_EQ(table.fields().size(), 1U);
+  EXPECT_EQ(table.fields()[0].source_name, "Fresh");
+  EXPECT_EQ(table.fields()[0].axis, formulon::pivot::PivotAxis::None);
+}
+
 // A formula of one field's item may be for items of another; that field losing its items leaves the formula.
 TEST(FormulonCApiPivot, ClearingAnotherFieldsItemsKeepsACalculatedItemsFormula) {
   WorkbookGuard wb;

@@ -406,9 +406,9 @@ class PivotMutatorTableTests(unittest.TestCase):
 
         def cache_field_clear(t: Any, f: _PivotFixture, r: None) -> None:
             eq(len(f.wb.pivot_cache(f.cache).list_fields()), 0)
-            # The data field now names a cache field that no longer exists.
-            with self.assertRaises(FormulonError):
-                f.wb.sheet(0).pivot(f.pivot).get_layout()
+            # The pivot's own fields go with them, which leaves an empty report.
+            eq(f.wb.sheet(0).pivot(f.pivot).list_fields(), [])
+            eq(f.grid(), [])
 
         def record_add(t: Any, f: _PivotFixture, r: int) -> None:
             eq(r, 4)

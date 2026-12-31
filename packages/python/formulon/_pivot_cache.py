@@ -314,6 +314,8 @@ class PivotCache(_NoCopy):
     def clear_fields(self) -> None:
         """Drop every field (with every record and calculated item) from the cache.
 
+        Every pivot table on the cache loses its fields too, with its data fields, filters and the formats on them.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:

@@ -22,6 +22,7 @@
 #include "c_api/parts/struct_v1_sizes.h"
 #include "eval/a1_parse.h"
 #include "eval/function_registry.h"
+#include "pivot/field_remap.h"
 #include "pivot/pivot_refresh.h"
 #include "pivot/pivot_source.h"
 #include "pivot/record_access.h"
@@ -37,6 +38,7 @@ using formulon::c_api::parts::begin_counted_edit;
 using formulon::c_api::parts::begin_record;
 using formulon::c_api::parts::c_str_or_null;
 using formulon::c_api::parts::cache_not_found;
+using formulon::c_api::parts::cache_tables;
 using formulon::c_api::parts::check_date_serial;
 using formulon::c_api::parts::check_finite;
 using formulon::c_api::parts::check_flag;
@@ -467,6 +469,10 @@ extern "C" fm_status_t fm_workbook_clear_pivot_cache_fields(fm_workbook_t* wb, s
     mutable_cache->mutable_fields().clear();
     mutable_cache->mutable_records().clear();
     mutable_cache->mutable_calculated_items().clear();
+    // A pivot carries one field per cache field, so its own go too, with the placement, filters and formats on them.
+    for (formulon::pivot::PivotTable* table : cache_tables(wb->workbook(), cache_id)) {
+      formulon::pivot::remap_table(*table, *mutable_cache, formulon::pivot::FieldRemap{});
+    }
     invalidate_pivot_results_for_cache(wb->workbook(), cache_id);
   }
   return finish_counted_edit(wb, applied, {1U, true});

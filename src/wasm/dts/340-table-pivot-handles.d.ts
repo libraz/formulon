@@ -600,6 +600,8 @@ export interface PivotCache {
   addField(name: string): number;
   /** Drops every field (with every record and calculated item) from the cache.
    *
+   *  Every pivot table on the cache loses its fields too, with its data fields, filters and the formats on them.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
