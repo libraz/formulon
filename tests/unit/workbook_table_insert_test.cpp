@@ -243,6 +243,40 @@ TEST(WorkbookTableInsert, HeaderRowOffStartsTheBandAtTheFirstDataRow) {
   EXPECT_EQ(Show(wb, "A4"), "");
 }
 
+// Excel keeps the column's formula as it is and gives it to the new row; the old rows are moved cells.
+TEST(WorkbookTableInsert, AnInsertBeforeTheFirstRowKeepsTheCalculatedColumnsFormula) {
+  struct Case {
+    const char* formula;
+    const char* moved;
+    const char* added;
+  };
+  constexpr Case kCases[] = {
+      {"A10*2", "=A11*2", "=A14*2"},
+      {"A10*D10", "=A11*D10", "=A14*D14"},
+      {"A10*$D$10", "=A11*$D$10", "=A14*$D$10"},
+      {"A10*$A$12", "=A11*$A$13", "=A14*$A$12"},
+  };
+  for (const bool header : {false, true}) {
+    for (const Case& c : kCases) {
+      SCOPED_TRACE(std::string(c.formula) + (header ? " with a header row" : " without a header row"));
+      Workbook wb = Workbook::create();
+      TableMetadata table = MakeTable("tbl", header ? "A9:B12" : "A10:B12", {"Qty", "Double"}, false);
+      table.header_row = header;
+      table.columns[1].calculated_column_formula = c.formula;
+      AddTable(wb, std::move(table));
+      ASSERT_TRUE(wb.set_cell_formula(0U, 9U, 1U, std::string("=") + c.formula).has_value());
+      ASSERT_TRUE(wb.insert_table_rows(0U, 0U, 0U, 0U).has_value());
+      EXPECT_EQ(wb.tables()[0].ref, header ? "A9:B13" : "A10:B13");
+      EXPECT_EQ(wb.tables()[0].columns[1].calculated_column_formula, c.formula);
+      EXPECT_EQ(FormulaAt(wb, "B10"), std::string("=") + c.formula);
+      EXPECT_EQ(FormulaAt(wb, "B11"), c.moved);
+      ASSERT_TRUE(wb.insert_table_rows(0U, 0U, 4U, 4U).has_value());
+      EXPECT_EQ(FormulaAt(wb, "B14"), c.added);
+      EXPECT_EQ(wb.tables()[0].columns[1].calculated_column_formula, c.formula);
+    }
+  }
+}
+
 TEST(WorkbookTableInsert, RowInsertRefusesAPivotTableBelowInTheTableColumns) {
   Workbook wb = SalesBook();
   auto pivot = std::make_unique<pivot::PivotTable>();

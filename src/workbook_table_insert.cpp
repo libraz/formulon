@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "auto_filter.h"
 #include "eval/recalc_engine.h"
@@ -75,6 +76,12 @@ Expected<void, Error> Workbook::insert_table_rows(std::size_t sheet_index, std::
   const std::uint64_t start = first_data + first;
   const std::uint32_t count = static_cast<std::uint32_t>(static_cast<std::uint64_t>(last) - first + 1U);
   const std::uint32_t band_first = static_cast<std::uint32_t>(start);
+  std::vector<std::string> formulas;
+  if (first == 0U) {
+    for (const TableColumn& column : tables_[table_index].columns) {
+      formulas.push_back(column.calculated_column_formula);
+    }
+  }
   RETURN_IF_ERROR(apply_band_edit_locked(
       sheet_index, MergeRange{band_first, rect.first_col, band_first + count - 1U, rect.last_col}, CellShift::kDown,
       /*is_delete=*/false));
@@ -84,9 +91,13 @@ Expected<void, Error> Workbook::insert_table_rows(std::size_t sheet_index, std::
   const std::optional<MergeRange> rewritten = parse_a1_rectangle(table.ref);
   const bool filled =
       rewritten.has_value() && rewritten->first_row == rect.first_row && rewritten->last_row > rect.last_row;
+  // Excel leaves the calculated columns' formulas as they are when rows go in before the first one.
+  for (std::size_t i = 0; i < formulas.size() && i < table.columns.size(); ++i) {
+    table.columns[i].calculated_column_formula = std::move(formulas[i]);
+  }
   detail::set_table_ref(table, MergeRange{rect.first_row, rect.first_col, rect.last_row + count, rect.last_col});
   const eval::RecalcEngine::LockedMutator mutator = engine_->locked_mutator();
-  if (!filled) {
+  if (!filled || first == 0U) {
     detail::fill_calculated_columns_locked(*this, sheets_[sheet_index], mutator, table, band_first,
                                            band_first + count - 1U, 0U, table.columns.size() - 1U);
   }
