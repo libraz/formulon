@@ -101,9 +101,10 @@ Expected<pivot::PivotCalculatedItem, Error> ReadCalcItem(const pivot_calc::CalcI
 /// The formula text of the calculated field `in`, resolved against `cache`, whose fields are all read.
 Expected<std::string, Error> ReadFieldFormula(const pcd::Field& in, const pivot::PivotCache& cache);
 
-/// Sets `out`'s formula and names table from a calculated field's formula; false when the records cannot hold it.
-bool WriteFieldFormula(const std::string& text, std::optional<pivot::ParsedFormula>* parsed,
-                       const pivot::PivotCache& cache, ExcelHost host, pcd::Field* out);
+/// Sets `out`'s formula and names table from a calculated field's parsed formula; false when the records cannot hold
+/// it.
+bool WriteFieldFormula(std::optional<pivot::ParsedFormula>* parsed, const pivot::PivotCache& cache, ExcelHost host,
+                       pcd::Field* out);
 
 /// Encodes a calculated item into `out`; false when the records cannot hold it.
 bool WriteCalcItem(const pivot::PivotCalculatedItem& in, std::optional<pivot::ParsedFormula>* parsed,

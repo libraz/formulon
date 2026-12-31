@@ -159,9 +159,10 @@ void BuildCase(const std::string& name, fm_workbook_t* wb) {
     EXPECT_EQ(fm_sheet_set_pivot_field_date_group(wb, p.sheet, p.pivot, 2U, &group), 0) << fm_get_last_error_message();
     SumOf(wb, p, 3U);
     Project(wb, p);
-  } else if (name == "d_calc_field") {
+  } else if (name == "d_calc_field" || name == "d_calc_field_spaced") {
     std::size_t margin = 0;
-    EXPECT_EQ(fm_workbook_add_pivot_cache_calculated_field(wb, cache, "Margin", "=Amt*0.1", &margin), 0)
+    const char* formula = name == "d_calc_field" ? "=Amt*0.1" : "= amt * 0.10";
+    EXPECT_EQ(fm_workbook_add_pivot_cache_calculated_field(wb, cache, "Margin", formula, &margin), 0)
         << fm_get_last_error_message();
     const Placed p = AddPivot(wb, "PD", cache, "PivotD");
     Axis(wb, p, 0U, FM_PIVOT_AXIS_ROW);
@@ -769,6 +770,22 @@ TEST(XlsbParityPivotApiBuiltCalcField, WritesExcelsCalculatedFieldRecord) {
   ASSERT_EQ(theirs.count(part), 1U);
   ASSERT_EQ(ours.at(part).size(), theirs.at(part).size());
   EXPECT_EQ(ours.at(part).back().payload, theirs.at(part).back().payload);
+}
+
+// Whitespace, letter case and trailing zeros in a calculated field's formula do not leave its pivot out of the save.
+TEST(XlsbParityPivotApiBuiltCalcField, AFormulaWithSpacesKeepsItsPivot) {
+  const Saved plain = SaveCase("d_calc_field");
+  const Saved spaced = SaveCase("d_calc_field_spaced");
+  ASSERT_FALSE(spaced.bytes.empty());
+  EXPECT_EQ(spaced.deferred, 0U);
+  ExpectValid(spaced.bytes);
+  EXPECT_EQ(ReloadedReport(spaced.bytes), plain.report);
+  const std::string part = "xl/pivotCache/pivotCacheDefinition1.bin";
+  const tc::RecordSet expected = tc::ExtractRecords(plain.bytes, {pivot_records::kBeginPCDField});
+  const tc::RecordSet written = tc::ExtractRecords(spaced.bytes, {pivot_records::kBeginPCDField});
+  ASSERT_EQ(expected.count(part), 1U);
+  ASSERT_EQ(written.count(part), 1U);
+  EXPECT_EQ(written.at(part).back().payload, expected.at(part).back().payload);
 }
 
 void AppendRecord(std::string_view record, void* log) {

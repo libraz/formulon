@@ -826,14 +826,36 @@ TEST(XlsbPivotCacheBridge, CalculatedItemNumbersWriteAsPtgNum) {
   }
 }
 
-TEST(XlsbPivotCacheBridge, RefusesFormulaTextWithoutATokenSpelling) {
+TEST(XlsbPivotCacheBridge, RefusesAFormulaNestedTooDeeplyToParse) {
   pivot::PivotCache cache = FirstCache("C13_calc_item");
-  const std::string deep = std::string(300, '(') + "Region[East]" + std::string(300, ')');
-  for (const std::string& formula :
-       {std::string("Region[East]*02"), std::string("Region[East] + Region[West]"), deep}) {
-    cache.mutable_calculated_items()[0].formula = formula;
-    SCOPED_TRACE(formula.substr(0, 40));
-    ExpectNotWritable(cache);
+  cache.mutable_calculated_items()[0].formula = std::string(300, '(') + "Region[East]" + std::string(300, ')');
+  ExpectNotWritable(cache);
+}
+
+// A calculated formula keeps its meaning, not its spelling, so another spelling of it writes the same tokens.
+TEST(XlsbPivotCacheBridge, AFormulaIsWrittenHoweverItIsSpelled) {
+  struct Spelling {
+    const char* formula;
+    const char* plain;
+  };
+  constexpr Spelling kSpellings[] = {
+      {"Region[East] + Region[West]", "Region[East]+Region[West]"},
+      {" Region[East]+\nRegion[West] ", "Region[East]+Region[West]"},
+      {"Region[ East ]+Region['West']", "Region[East]+Region[West]"},
+      {"region[east]+REGION[WEST]", "Region[East]+Region[West]"},
+      {"Region[East]*02", "Region[East]*2"},
+      {"Region[East]*1.50", "Region[East]*1.5"},
+      {"abs( Region[East] )", "ABS(Region[East])"},
+      {"LEN( \"a b\" )", "LEN(\"a b\")"},
+  };
+  pivot::PivotCache cache = FirstCache("C13_calc_item");
+  for (const Spelling& s : kSpellings) {
+    SCOPED_TRACE(s.formula);
+    cache.mutable_calculated_items()[0].formula = s.plain;
+    const std::vector<std::uint8_t> plain = WrittenFormula(cache);
+    ASSERT_FALSE(plain.empty());
+    cache.mutable_calculated_items()[0].formula = s.formula;
+    EXPECT_EQ(WrittenFormula(cache), plain);
   }
 }
 

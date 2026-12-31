@@ -266,31 +266,24 @@ bool HasTextItem(const pivot::PivotCache& cache, std::size_t field, std::string_
   return false;
 }
 
-/// Lowers a calculated field's or calculated item's formula, `text` as `parsed` holds it (null or empty when it does
-/// not parse), to rgce and its PNames entries; false when the text is not one Excel stores the same way, so that it
-/// does not read back as written.
-bool LowerFormula(const std::string& text, std::optional<pivot::ParsedFormula>* parsed_slot,
-                  const pivot::PivotCache& cache, ExcelHost host, std::vector<std::uint8_t>* rgce,
-                  std::vector<pivot_calc::PName>* names) {
+/// Lowers a calculated field's or calculated item's formula, as `parsed_slot` holds it (null or empty when it does not
+/// parse), to rgce and its PNames entries; false when the tokens cannot hold it. Only the meaning is kept: whitespace,
+/// letter case, quotes around a name and the spelling of a number are not.
+bool LowerFormula(std::optional<pivot::ParsedFormula>* parsed_slot, const pivot::PivotCache& cache, ExcelHost host,
+                  std::vector<std::uint8_t>* rgce, std::vector<pivot_calc::PName>* names) {
   if (parsed_slot == nullptr || !parsed_slot->has_value()) {
     return false;
   }
   pivot::ParsedFormula& parsed = **parsed_slot;
-  std::vector<std::string> texts;
   for (const pivot::FormulaRef& ref : parsed.refs) {
-    const pivot::PivotCacheField& field = cache.fields()[ref.field];
     pivot_calc::PName name;
     name.flags = kPNameFlags;
-    std::string name_text;
-    pivot::append_formula_name(name_text, field.name);
     if (ref.kind == pivot::FormulaRef::Kind::Field) {
       name.field = static_cast<std::uint32_t>(ref.field);
     } else {
       pivot_calc::PNPair pair{kPNPairByIndex, static_cast<std::uint32_t>(ref.field), 0U};
-      std::string item_text;
       if (ref.kind == pivot::FormulaRef::Kind::Item) {
         pair.item = static_cast<std::uint32_t>(ref.item);
-        item_text = std::string(field.shared_items[ref.item].as_text());
       } else {
         if (ref.kind == pivot::FormulaRef::Kind::ItemAt) {
           pair.flags = kPNPairAbsolute;
@@ -301,18 +294,15 @@ bool LowerFormula(const std::string& text, std::optional<pivot::ParsedFormula>* 
         } else {
           return false;
         }
-        item_text = PositionText(pair.flags, pair.item);
         // A position spelled the same as an item has no Excel-saved sample.
-        if (HasTextItem(cache, ref.field, item_text)) {
+        if (HasTextItem(cache, ref.field, PositionText(pair.flags, pair.item))) {
           return false;
         }
       }
       name.field = pivot_calc::kNoField;
       name.pairs = std::vector<pivot_calc::PNPair>{pair};
-      name_text.append("[").append(item_text).append("]");
     }
     names->push_back(std::move(name));
-    texts.push_back(std::move(name_text));
   }
   const parser::AstNode* root = MoveLiteralSigns(parsed.arena, *parsed.root, /*fold=*/true);
   if (root == nullptr) {
@@ -328,10 +318,6 @@ bool LowerFormula(const std::string& text, std::optional<pivot::ParsedFormula>* 
   auto encoded = encode_ptgs(*root, no_sheets, no_ranges, no_names, PtgRootClass::kValue, host, std::nullopt,
                              PtgEvaluation::kDynamicArray, NameShapes(), {}, name_operand);
   if (!encoded || !encoded.value().rgcb.empty()) {
-    return false;
-  }
-  auto rendered = RenderFormula(encoded.value().rgce, {}, texts, "calculated formula");
-  if (!rendered || rendered.value() != text) {
     return false;
   }
   *rgce = std::move(encoded.value().rgce);
@@ -472,11 +458,11 @@ Expected<std::string, Error> ReadFieldFormula(const pcd::Field& in, const pivot:
   return RenderFormula(*in.formula_rgce, in.formula_rgcb, texts, "calculated field");
 }
 
-bool WriteFieldFormula(const std::string& text, std::optional<pivot::ParsedFormula>* parsed,
-                       const pivot::PivotCache& cache, ExcelHost host, pcd::Field* out) {
+bool WriteFieldFormula(std::optional<pivot::ParsedFormula>* parsed, const pivot::PivotCache& cache, ExcelHost host,
+                       pcd::Field* out) {
   std::vector<pivot_calc::PName> names;
   std::vector<std::uint8_t> rgce;
-  if (!LowerFormula(text, parsed, cache, host, &rgce, &names)) {
+  if (!LowerFormula(parsed, cache, host, &rgce, &names)) {
     return false;
   }
   out->formula_rgce = std::move(rgce);
@@ -497,7 +483,7 @@ bool WriteCalcItem(const pivot::PivotCalculatedItem& in, std::optional<pivot::Pa
   }
   std::vector<pivot_calc::PName> names;
   std::vector<std::uint8_t> rgce;
-  if (!LowerFormula(in.formula, parsed, cache, host, &rgce, &names)) {
+  if (!LowerFormula(parsed, cache, host, &rgce, &names)) {
     return false;
   }
   out->field = pivot_calc::kNoField;

@@ -632,7 +632,7 @@ Expected<void, Error> WriteField(const pivot::PivotCacheField& in, const PivotCa
     return NotWritable();
   }
   if (in.formula && (in.is_database_field || in.caption || !in.shared_items.empty() || in.shared_items_hints.present ||
-                     in.field_group || !WriteFieldFormula(*in.formula, parsed, cache, host, out))) {
+                     in.field_group || !WriteFieldFormula(parsed, cache, host, out))) {
     return NotWritable();
   }
   out->flags = static_cast<std::uint8_t>((in.is_database_field ? pcd::kFieldDatabase : 0U) |
