@@ -108,11 +108,12 @@ Expected<std::string, Error> read_feature_formula(ByteSpan& cursor, std::uint32_
     return std::string();
   }
   Arena arena(kDefaultArenaChunkBytes, kMaxLoadArenaBytes);
-  ASSIGN_OR_RETURN(const auto ast,
-                   decode_ptgs(rgce, rgcb, arena, ctx.sheet_names, ctx.name_table, ctx.sheet_ranges, ctx.external_books,
-                               static_cast<std::int32_t>(ctx.sheet_index), PtgBaseCell{base_row, base_col}));
+  parser::FormulaWhitespace whitespace;
+  ASSIGN_OR_RETURN(const auto ast, decode_ptgs(rgce, rgcb, arena, ctx.sheet_names, ctx.name_table, ctx.sheet_ranges,
+                                               ctx.external_books, static_cast<std::int32_t>(ctx.sheet_index),
+                                               PtgBaseCell{base_row, base_col}, &whitespace));
   // A token rendering, as for a cell: a bare call in it is the stored call, never a user-defined function.
-  return parser::format_formula(*ast);
+  return parser::format_formula(*ast, &whitespace);
 }
 
 Expected<EncodedFeatureFormula, Error> encode_feature_formula(std::string_view text, std::uint32_t base_row,
@@ -132,8 +133,9 @@ Expected<EncodedFeatureFormula, Error> encode_feature_formula(std::string_view t
     return make_error(FormulonErrorCode::kIoXlsbUnsupportedPtg, "feature formula failed to parse",
                       "context=xlsb_feature_formula formula=" + std::string(text));
   }
-  ASSIGN_OR_RETURN(const auto encoded, encode_ptgs(*root, ctx.sheet_names, ctx.sheet_ranges, ctx.name_table, root_class,
-                                                   ctx.host, PtgBaseCell{base_row, base_col}, evaluation));
+  ASSIGN_OR_RETURN(const auto encoded,
+                   encode_ptgs(*root, ctx.sheet_names, ctx.sheet_ranges, ctx.name_table, root_class, ctx.host,
+                               PtgBaseCell{base_row, base_col}, evaluation, NameShapes(), text));
   const std::vector<std::uint8_t>& rgce = encoded.rgce;
   out.cb_fmla =
       legacy_cf_formula_size_field(rgce.data(), rgce.size()).value_or(static_cast<std::uint32_t>(rgce.size()));

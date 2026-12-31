@@ -466,10 +466,11 @@ Expected<std::string, Error> DecodeListFormula(const std::vector<std::uint8_t>& 
     return Corrupt("xlsb table formula rgcb is truncated");
   }
   Arena arena(kDefaultArenaChunkBytes, kMaxLoadArenaBytes);
+  parser::FormulaWhitespace whitespace;
   ASSIGN_OR_RETURN(parser::AstNode * ast,
                    decode_ptgs(rgce, rgcb, arena, ctx.sheet_names, ctx.name_table, ctx.sheet_ranges, ctx.external_books,
-                               static_cast<std::int32_t>(ctx.sheet_index), std::nullopt, nullptr, tables));
-  return parser::format_formula(*ast);
+                               static_cast<std::int32_t>(ctx.sheet_index), std::nullopt, &whitespace, tables));
+  return parser::format_formula(*ast, &whitespace);
 }
 
 /// Encodes `text` as a ListParsedFormula, or nullopt when it cannot be.
@@ -481,7 +482,8 @@ std::optional<std::vector<std::uint8_t>> EncodeListFormula(const std::string& te
   if (root == nullptr || !parser.errors().empty()) {
     return std::nullopt;
   }
-  auto encoded = encode_ptgs(*root, ctx.sheet_names, ctx.sheet_ranges, ctx.name_table, PtgRootClass::kValue, ctx.host);
+  auto encoded = encode_ptgs(*root, ctx.sheet_names, ctx.sheet_ranges, ctx.name_table, PtgRootClass::kValue, ctx.host,
+                             std::nullopt, PtgEvaluation::kDynamicArray, NameShapes(), text);
   if (!encoded || encoded.value().rgce.empty()) {
     return std::nullopt;
   }

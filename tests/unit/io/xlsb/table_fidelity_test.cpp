@@ -293,6 +293,15 @@ TEST(XlsxFormulaSpace, LeadingSpaceSurvivesOutsideCells) {
   EXPECT_EQ(back.sheet(0).conditional_formats()[0].rules[0].icon_set->thresholds[1].value, " SUM(Other!$A$1,1)");
 }
 
+// Mac Excel 16.118 keeps the space of a calculated column's formula in the table part.
+TEST(XlsbTableFidelity, SpacesOfAColumnFormulaAreKept) {
+  Workbook wb = AuthoredBook();
+  wb.mutable_tables()[0].columns[2].calculated_column_formula = "1+ SUM(C3,1)";
+  const Workbook back = LoadXlsb(SaveXlsb(wb));
+  ASSERT_EQ(back.tables().size(), 1U);
+  EXPECT_EQ(back.tables()[0].columns[2].calculated_column_formula, "1+ SUM(C3,1)");
+}
+
 TEST(XlsbTableFidelity, WrittenPartDecodes) {
   const std::vector<std::uint8_t> package = SaveXlsb(AuthoredBook());
   const std::vector<std::uint8_t> part = Entry(package, "xl/tables/table3.bin");

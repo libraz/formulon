@@ -1411,6 +1411,48 @@ TEST(XlsbFeatureRecords, ValidationLetTokensMatchExcel) {
   }
 }
 
+// A rule's formula keeps its spaces, with the tokens and the size field Mac Excel 16.118 saves.
+TEST(XlsbFeatureRecords, SpacesOfARuleFormulaAreKept) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+  cf::ConditionalFormat format;
+  format.sqref.push_back({{0, 1}, {2, 1}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::Expression;
+  rule.priority = 1;
+  rule.formula1 = "1+ SUM(A1,1)>2";
+  format.rules.push_back(std::move(rule));
+  sheet.mutable_conditional_formats().push_back(std::move(format));
+  DataValidation custom;
+  custom.ranges.push_back(MergeRange{0, 3, 2, 3});
+  custom.type = 7;  // custom
+  custom.formula1 = "1+ SUM(A1,1)>2";
+  DataValidation whole;
+  whole.ranges.push_back(MergeRange{0, 4, 2, 4});
+  whole.type = 1;
+  whole.formula1 = " SUM(A1,1)";
+  whole.formula2 = "10+ SUM(A1,1)";
+  sheet.mutable_validations() = {custom, whole};
+
+  auto xlsb = io::xlsb::write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+  const std::string cf_rule = RecordPayload(xlsb.value(), "xl/worksheets/sheet1.bin", io::xlsb::kBrtBeginCFRule);
+  EXPECT_NE(cf_rule.find("1c 00 00 00 00 00 00 00 00 00 00 00 ff ff ff ff 1a 00 00 00 1e 01 00 2c 00 00 00 00 ff ff "
+                         "1e 01 00 19 40 00 01 42 02 04 00 03 1e 02 00 0d "),
+            std::string::npos)
+      << cf_rule;
+  EXPECT_EQ(ValidationFormulaTokens(xlsb.value()),
+            (std::vector<std::string>{"1e01002c00000000fdff1e01001940000142020400031e02000d",
+                                      "2c00000000fcff1e01001940000142020400"}));
+
+  const Workbook back = ReadXlsbBytes(xlsb.value());
+  EXPECT_EQ(back.sheet(0).conditional_formats().at(0).rules.at(0).formula1.value(), "1+ SUM(A1,1)>2");
+  ASSERT_EQ(back.sheet(0).validations().size(), 2U);
+  EXPECT_EQ(back.sheet(0).validations()[0].formula1, "1+ SUM(A1,1)>2");
+  EXPECT_EQ(back.sheet(0).validations()[1].formula1, " SUM(A1,1)");
+  EXPECT_EQ(back.sheet(0).validations()[1].formula2, "10+ SUM(A1,1)");
+}
+
 // Mac Excel 16.118 saves a custom validation it opened from a file with a cell formula's classes (the area under `*`
 // inside SUM is intersected, 0x45) and one added through the object model with a rule's (0x65).
 TEST(XlsbFeatureRecords, CustomValidationClassesFollowHowTheRuleCame) {
