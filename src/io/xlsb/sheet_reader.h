@@ -56,7 +56,7 @@ struct SheetDecodeState {
   /// Per-sheet load ceiling, charged like the OOXML reader's
   /// (`io::sheet_load_write_bytes`, `io::text_run_load_bytes`): new cells, new
   /// row nodes, the style runs blank cells add, each cell's copy of its text's
-  /// runs, and each buffered row header.
+  /// runs, each shared-formula follower's own text, and each buffered row header.
   ResourceBudget load_budget;
   std::uint32_t current_row = 0;
   bool row_seen = false;

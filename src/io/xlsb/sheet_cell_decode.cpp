@@ -153,13 +153,18 @@ namespace detail {
 /// default xf (`0`); blank and formula records store it explicitly.
 Expected<void, Error> ChargeLoad(SheetDecodeState& state, std::size_t sheet_index, std::uint64_t bytes,
                                  std::uint32_t col) {
+  return ChargeLoadAt(state, sheet_index, bytes, state.current_row, col);
+}
+
+Expected<void, Error> ChargeLoadAt(SheetDecodeState& state, std::size_t sheet_index, std::uint64_t bytes,
+                                   std::uint32_t row, std::uint32_t col) {
   if (!state.load_budget.would_exceed(bytes)) {
     return state.load_budget.consume(bytes);
   }
   std::string prefix(kReadXlsbContext);
   prefix.append(" sheet_index=");
   prefix.append(std::to_string(sheet_index));
-  return charge_sheet_load(state.load_budget, bytes, prefix, state.current_row, col);
+  return charge_sheet_load(state.load_budget, bytes, prefix, row, col);
 }
 
 Expected<void, Error> CommitCell(Workbook& wb, std::size_t sheet_index, SheetDecodeState& state,

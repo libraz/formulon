@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <iterator>
 #include <map>
@@ -19,8 +20,11 @@
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
+#include "io/sheet_reader.h"
+#include "io/sst_reader.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/sheet_reader.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
 #include "merge_range.h"
@@ -28,6 +32,7 @@
 #include "sheet.h"
 #include "support/roundtrip_symmetry.h"
 #include "table.h"
+#include "utils/error.h"
 #include "value.h"
 #include "workbook.h"
 #include "zip_repack_helpers.h"
@@ -894,6 +899,36 @@ TEST(XlsbSharedFormula, RecordAfterTheMembersStillResolvesThem) {
   EXPECT_EQ(wb.sheet(0).cell_at(0, 2)->formula_text, "=A1*10");
   EXPECT_EQ(wb.sheet(0).cell_at(1, 2)->formula_text, "=A2*10");
   EXPECT_EQ(wb.sheet(0).cell_at(1, 2)->cached_value.as_number(), 20.0);
+}
+
+// A follower's text is not in the file, so each copy is charged to the sheet's load budget; the master's is not.
+TEST(XlsbSharedFormula, FollowerTextIsCharged) {
+  std::vector<std::uint8_t> body;
+  AppendRecord(body, 129, {});  // BrtBeginSheet
+  AppendRecord(body, 145, {});  // BrtBeginSheetData
+  const std::vector<std::uint8_t> rows = TwoRowGroup(true, /*late=*/false);
+  body.insert(body.end(), rows.begin(), rows.end());
+  AppendRecord(body, 146, {});  // BrtEndSheetData
+  AppendRecord(body, 130, {});  // BrtEndSheet
+  const auto decode = [&body](Workbook& wb, std::uint64_t max_cell_bytes) {
+    std::deque<std::string> text_storage;
+    std::uint32_t undecoded = 0;
+    return DecodeSheetBin(body, 0, wb, SharedStringTable{}, text_storage, {wb.sheet(0).name()}, {}, {}, {}, &undecoded,
+                          /*rich_values=*/nullptr, /*deferred=*/nullptr, /*verbatim_value_entries=*/std::nullopt,
+                          max_cell_bytes);
+  };
+  // These row headers state a row number only, so none is buffered or charged.
+  const std::uint64_t exact = 2U * kSheetLoadRowBytes + 4U * kSheetLoadCellBytes + std::string("=A2*10").size();
+  Workbook fits = Workbook::create();
+  auto ok = decode(fits, exact);
+  ASSERT_TRUE(static_cast<bool>(ok)) << ok.error().context;
+  EXPECT_EQ(fits.sheet(0).cell_at(1, 2)->formula_text, "=A2*10");
+
+  Workbook over = Workbook::create();
+  auto refused = decode(over, exact - 1U);
+  ASSERT_FALSE(static_cast<bool>(refused));
+  EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
+  EXPECT_NE(refused.error().context.find(" sheet_index=0 row=1 col=2"), std::string::npos) << refused.error().context;
 }
 
 TEST(XlsbSharedFormula, MemberWithoutItsRecordKeepsTheCachedValue) {

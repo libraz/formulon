@@ -135,7 +135,8 @@ Expected<void, Error> RegisterArraySpills(Sheet& sheet, const std::vector<ArrayA
 /// malformed cell or on bookkeeping inconsistencies (a slave shared
 /// formula that references an unknown `si` is a hard error). Returns
 /// `kSecurityResourceLimit` once the charges of `sheet_load_write_bytes` and
-/// `text_run_load_bytes` and the style runs the walk adds exceed `max_cell_bytes` (default
+/// `text_run_load_bytes`, the style runs the walk adds and each shared-formula
+/// follower's own text exceed `max_cell_bytes` (default
 /// `kMaxSheetLoadCellBytes`; tests inject a smaller value, the same pattern
 /// `zip_reader.h`'s `open()` uses for its own budget).
 ///

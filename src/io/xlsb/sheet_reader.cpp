@@ -64,6 +64,7 @@ namespace {
 
 using detail::CellHeaderInfo;
 using detail::ChargeLoad;
+using detail::ChargeLoadAt;
 using detail::CommitCell;
 using detail::DecodeFormulaText;
 using detail::DecodeLiteralCell;
@@ -280,12 +281,15 @@ Expected<void, Error> ResolveSharedFormulas(Workbook& wb, std::size_t sheet_inde
     if (formula_text.empty()) {
       continue;
     }
+    std::string stored = wb.ingest_stored_formula(formula_text, Workbook::FormulaSource::kRendered);
+    if (cell.row != shared->master_row || cell.col != shared->master_col) {
+      RETURN_IF_ERROR(ChargeLoadAt(state, sheet_index, stored.size(), cell.row, cell.col));
+    }
     const Cell* shell = sheet.cell_at(cell.row, cell.col);
     Value cached = shell != nullptr ? shell->cached_value : Value::blank();
     const std::string cached_text = cached.is_text() ? std::string(cached.as_text()) : std::string();
-    RETURN_IF_ERROR(wb.set_loaded_cell_formula(
-        sheet_index, cell.row, cell.col, wb.ingest_stored_formula(formula_text, Workbook::FormulaSource::kRendered),
-        Workbook::FormulaSource::kRendered));
+    RETURN_IF_ERROR(wb.set_loaded_cell_formula(sheet_index, cell.row, cell.col, std::move(stored),
+                                               Workbook::FormulaSource::kRendered));
     if (cached.is_text()) {
       cached = Value::text(cached_text);  // the cell's own copy went with the shell
     }

@@ -100,6 +100,10 @@ Value DecodeStoredNumber(const std::uint8_t* p, SheetDecodeState& state);
 Expected<void, Error> ChargeLoad(SheetDecodeState& state, std::size_t sheet_index, std::uint64_t bytes,
                                  std::uint32_t col);
 
+/// `ChargeLoad` for a cell of an earlier row.
+Expected<void, Error> ChargeLoadAt(SheetDecodeState& state, std::size_t sheet_index, std::uint64_t bytes,
+                                   std::uint32_t row, std::uint32_t col);
+
 /// Stores the cell's xf and counts it as decoded.
 Expected<void, Error> CommitCell(Workbook& wb, std::size_t sheet_index, SheetDecodeState& state,
                                  const CellHeaderInfo& header, bool explicit_xf);

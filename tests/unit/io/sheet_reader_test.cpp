@@ -734,6 +734,41 @@ TEST(SheetReader, InlineStringRunsAreCharged) {
   }
 }
 
+// A shared-formula follower's text is not in the file, so each copy is charged; the master's is not.
+TEST(SheetReader, SharedFormulaFollowerTextIsCharged) {
+  const std::string xml =
+      "<worksheet><sheetData>"
+      "<row r=\"1\"><c r=\"B1\"><f t=\"shared\" ref=\"B1:B3\" si=\"0\">SUM(D1:F1)</f></c></row>"
+      "<row r=\"2\"><c r=\"B2\"><f t=\"shared\" si=\"0\"/></c></row>"
+      "<row r=\"3\"><c r=\"B3\"><f t=\"shared\" si=\"0\"/></c></row>"
+      "</sheetData></worksheet>";
+  pugi::xml_document doc;
+  ASSERT_TRUE(doc.load_string(xml.c_str()));
+  const std::uint64_t exact = 3U * (kSheetLoadRowBytes + kSheetLoadCellBytes) + 2U * std::string("=SUM(D2:F2)").size();
+  for (const bool sax : {false, true}) {
+    SCOPED_TRACE(sax ? "sax" : "dom");
+    const auto read = [&](Workbook& wb, std::uint64_t max_cell_bytes) {
+      SheetReadContext ctx;
+      if (sax) {
+        const ByteSpan bytes{reinterpret_cast<const std::uint8_t*>(xml.data()), xml.size()};
+        return read_sheet_data_sax(bytes, 0U, wb, ctx, wb.mutable_text_storage(), nullptr, max_cell_bytes);
+      }
+      return read_sheet_data(doc, 0U, wb, ctx, wb.mutable_text_storage(), nullptr, max_cell_bytes);
+    };
+    Workbook fits = Workbook::create();
+    ASSERT_TRUE(static_cast<bool>(read(fits, exact)));
+    const Cell* cell = fits.sheet(0).cell_at(2U, 1U);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_EQ(cell->formula_text, "=SUM(D3:F3)");
+
+    Workbook over = Workbook::create();
+    auto refused = read(over, exact - 1U);
+    ASSERT_FALSE(static_cast<bool>(refused));
+    EXPECT_EQ(refused.error().code, FormulonErrorCode::kSecurityResourceLimit);
+    EXPECT_NE(refused.error().context.find(" row=2 col=1"), std::string::npos) << refused.error().context;
+  }
+}
+
 // Formatted blanks are style runs, never cells: two non-adjacent ones cost the
 // row node and two runs.
 TEST(SheetReader, FormattedBlanksChargeTheRowNodeAndEachRun) {

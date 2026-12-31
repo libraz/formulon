@@ -334,10 +334,12 @@ void ResolveFormula(const pugi::xml_node& c_node, std::unordered_map<std::uint32
 
 /// Stores one parsed `<c>` and charges `ctx.load_budget` for what it adds (see
 /// `sheet_load_write_bytes`, `text_run_load_bytes`); `context_prefix` opens the error context of an
-/// exceeded budget. A blank, formula-less, non-phonetic `<c>` is a style run,
+/// exceeded budget. `shared_group` is the cell's shared-formula group, null for none: a follower's text is not in
+/// the file, so it is charged too. A blank, formula-less, non-phonetic `<c>` is a style run,
 /// written for every xf including 0 (`Sheet::load_style_run`); the
 /// explicit-default rule runs once the layout is applied.
-Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view formula_text, std::uint32_t xf_index,
+Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view formula_text,
+                                      const SharedFormulaMaster* shared_group, std::uint32_t xf_index,
                                       const std::vector<PhoneticRun>* phonetic_runs, PhoneticProperties phonetic_props,
                                       std::size_t sheet_index, Workbook& workbook, SheetReadContext& ctx,
                                       std::string_view context_prefix) {
@@ -396,11 +398,13 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
     // '=' here.
     std::string with_eq("=");
     with_eq.append(formula_text);
-    auto wf = workbook.set_loaded_cell_formula(
-        sheet_index, parsed.row, parsed.col,
-        workbook.ingest_stored_formula(with_eq, Workbook::FormulaSource::kEntered,
-                                       Workbook::UnknownQualifierBinding::kBind, ctx.host),
-        Workbook::FormulaSource::kRendered, loaded_prefix_filter(ctx.host));
+    std::string stored = workbook.ingest_stored_formula(with_eq, Workbook::FormulaSource::kEntered,
+                                                        Workbook::UnknownQualifierBinding::kBind, ctx.host);
+    if (shared_group != nullptr && (parsed.row != shared_group->row || parsed.col != shared_group->col)) {
+      RETURN_IF_ERROR(charge_sheet_load(budget, stored.size(), context_prefix, parsed.row, parsed.col));
+    }
+    auto wf = workbook.set_loaded_cell_formula(sheet_index, parsed.row, parsed.col, std::move(stored),
+                                               Workbook::FormulaSource::kRendered, loaded_prefix_filter(ctx.host));
     if (!wf) {
       return std::move(wf.error());
     }
@@ -552,7 +556,7 @@ Expected<void, Error> read_sheet_data(const pugi::xml_document& sheet_doc, std::
         ResolveFormula(c, shared_formulas, parsed.row, parsed.col, formula_text, &shared_group, diagnostics);
       }
 
-      auto applied = ApplyParsedCell(parsed, formula_text, parsed.xf_index, &parsed.phonetic_runs,
+      auto applied = ApplyParsedCell(parsed, formula_text, shared_group, parsed.xf_index, &parsed.phonetic_runs,
                                      parsed.phonetic_props, sheet_index, workbook, ctx, "context=sheet_reader");
       if (!applied) {
         return std::move(applied.error());
@@ -709,8 +713,8 @@ Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_i
   // SAX record. SST-referenced cells (rec.phonetic stays null by
   // construction) route their phonetic through the post-loop SST
   // resolution pass instead — same contract the DOM path uses.
-  auto applied = ApplyParsedCell(cell, formula_text, xf, rec.phonetic, rec.phonetic_props, sheet_index, workbook, ctx,
-                                 "context=sheet_reader_sax");
+  auto applied = ApplyParsedCell(cell, formula_text, shared_group, xf, rec.phonetic, rec.phonetic_props, sheet_index,
+                                 workbook, ctx, "context=sheet_reader_sax");
   if (!applied) {
     return std::move(applied.error());
   }
