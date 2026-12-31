@@ -21,6 +21,7 @@
 namespace formulon {
 
 class Workbook;
+struct PassthroughPart;
 
 namespace chart_ref {
 
@@ -51,6 +52,11 @@ std::string respell_book_indices(std::string_view text, const std::vector<std::u
 
 /// Runs `respell_book_indices` over every site of every chart and stores each part whose text changed.
 void respell_all_book_indices(Workbook& wb, const std::vector<std::uint32_t>& remap);
+
+/// Runs `respell_book_indices` over every site of every chart as a save writes it, without changing `wb`: a chart
+/// already in `saved` is respelled there, and one whose text changes is added to it.
+void respell_saved_book_indices(const Workbook& wb, const std::vector<std::uint32_t>& remap,
+                                std::vector<PassthroughPart>& saved);
 
 /// Runs `rewrite_sites` over every chart of every sheet (chartsheets included)
 /// and stores each part whose text changed.

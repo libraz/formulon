@@ -24,6 +24,7 @@
 #include "cell.h"
 #include "cell_style_save_plan.h"
 #include "chart/chart_cache.h"
+#include "chart/chart_ref.h"
 #include "column_width.h"
 #include "external_link.h"
 #include "io/comments_writer.h"
@@ -775,7 +776,10 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   }
   // 7. Passthrough parts. Chart caches are refreshed into replacement bytes;
   // the model is untouched.
-  const std::vector<PassthroughPart> refreshed = refreshed_chart_parts(workbook);
+  std::vector<PassthroughPart> refreshed = refreshed_chart_parts(workbook);
+  if (!links.empty()) {
+    chart_ref::respell_saved_book_indices(workbook, chart_book_places(sheet_ranges), refreshed);
+  }
   const io::PassthroughPartIndex refreshed_index(refreshed);
   const std::vector<PassthroughPart> restated = restated_chartsheet_parts(workbook);
   const io::PassthroughPartIndex restated_index(restated);

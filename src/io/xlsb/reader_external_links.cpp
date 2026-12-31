@@ -94,8 +94,7 @@ std::uint16_t ExternalLinkSbt(ByteSpan part) {
 
 /// Renumbers the external books by first appearance in the `BrtExternSheet` list; books no entry
 /// names follow in stored order. `books` and `ranges` are rewritten to the same new numbers.
-std::vector<std::uint32_t> NumberExternalBooksByFirstUse(std::vector<XlsbSupBook>& books,
-                                                         std::vector<XlsbSheetRange>& ranges) {
+void NumberExternalBooksByFirstUse(std::vector<XlsbSupBook>& books, std::vector<XlsbSheetRange>& ranges) {
   std::map<std::uint32_t, std::uint32_t> renumber;
   std::uint32_t next = 1;
   const auto assign = [&](std::uint32_t old_number) {
@@ -122,16 +121,16 @@ std::vector<std::uint32_t> NumberExternalBooksByFirstUse(std::vector<XlsbSupBook
       range.external_book = it->second;
     }
   }
-  std::vector<std::uint32_t> remap;
+}
+
+std::vector<std::uint32_t> ChartBookNumbers(const std::vector<XlsbSupBook>& books) {
+  std::vector<std::uint32_t> numbers{0U};
   bool identity = true;
-  for (const auto& [old_number, new_number] : renumber) {
-    while (remap.size() < old_number) {
-      remap.push_back(static_cast<std::uint32_t>(remap.size()));
-    }
-    remap.push_back(new_number);
-    identity = identity && old_number == new_number;
+  for (const XlsbSupBook& book : books) {
+    identity = identity && book.external_book == numbers.size();
+    numbers.push_back(book.external_book);
   }
-  return identity ? std::vector<std::uint32_t>{} : remap;
+  return identity ? std::vector<std::uint32_t>{} : numbers;
 }
 
 /// Loads every external link part the supporting-book list names, in

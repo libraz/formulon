@@ -68,6 +68,10 @@ Expected<std::vector<std::uint8_t>, Error> BuildWorkbookBin(const Workbook& wb,
                                                             const std::vector<std::string>& sheet_names,
                                                             const std::vector<std::string>& link_rel_ids);
 
+/// The `[N]` a chart part of the saved `.xlsb` spells for each link number, indexed by it: the 1-based place of the
+/// book in the list `BuildWorkbookBin` writes, this workbook's own entry (link number 0) included.
+std::vector<std::uint32_t> chart_book_places(const SheetRangeTable& sheet_ranges);
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

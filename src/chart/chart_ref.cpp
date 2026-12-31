@@ -1,5 +1,6 @@
 #include "chart/chart_ref.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <iterator>
@@ -15,6 +16,7 @@
 #include "parser/ast.h"
 #include "parser/ast_format.h"
 #include "parser/parser.h"
+#include "passthrough_part.h"
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -621,21 +623,52 @@ std::string respell_book_indices(std::string_view text, const std::vector<std::u
   return out;
 }
 
+namespace {
+
+/// Respells every site of `doc`; whether any text changed.
+bool respell_sites(pugi::xml_document& doc, const std::vector<std::uint32_t>& remap) {
+  bool changed = false;
+  for (pugi::xml_node site : enumerate_sites(doc)) {
+    const std::string text = site.child_value();
+    const std::string respelled = respell_book_indices(text, remap);
+    if (respelled != text) {
+      site.text().set(respelled.c_str());
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+}  // namespace
+
 void respell_all_book_indices(Workbook& wb, const std::vector<std::uint32_t>& remap) {
   for_each_chart_doc(wb, keep_every_part, [&](const std::string& path, pugi::xml_document& doc) {
-    bool changed = false;
-    for (pugi::xml_node site : enumerate_sites(doc)) {
-      const std::string text = site.child_value();
-      const std::string respelled = respell_book_indices(text, remap);
-      if (respelled != text) {
-        site.text().set(respelled.c_str());
-        changed = true;
-      }
-    }
-    if (changed) {
+    if (respell_sites(doc, remap)) {
       static_cast<void>(io::ooxml::store_part_dom(wb, path, doc));
     }
   });
+}
+
+void respell_saved_book_indices(const Workbook& wb, const std::vector<std::uint32_t>& remap,
+                                std::vector<PassthroughPart>& saved) {
+  for (const std::string& path : chart_part_paths(wb)) {
+    const auto held =
+        std::find_if(saved.begin(), saved.end(), [&path](const PassthroughPart& part) { return part.path == path; });
+    const PassthroughPart* source = held != saved.end() ? &*held : io::ooxml::find_passthrough_part(wb, path);
+    pugi::xml_document doc;
+    if (source == nullptr || !io::load_xml_buffer(doc, source->bytes, "chart_ref", path) ||
+        !respell_sites(doc, remap)) {
+      continue;
+    }
+    std::string xml(io::kXmlDecl);
+    io::append_raw_xml(xml, doc.document_element());
+    if (held != saved.end()) {
+      held->bytes.assign(xml.begin(), xml.end());
+    } else {
+      saved.push_back(*source);
+      saved.back().bytes.assign(xml.begin(), xml.end());
+    }
+  }
 }
 
 void rewrite_all(Workbook& wb, const parser::RefTransform& transform) {

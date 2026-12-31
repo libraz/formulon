@@ -112,6 +112,23 @@ std::uint32_t SupBookOrdinal(const std::optional<std::size_t>& self_slot, std::u
   return book - 1U + (self_slot && book - 1U >= *self_slot ? 1U : 0U);
 }
 
+}  // namespace
+
+std::vector<std::uint32_t> chart_book_places(const SheetRangeTable& sheet_ranges) {
+  const std::optional<std::size_t> self_slot = SelfSupBookSlot(sheet_ranges);
+  std::vector<std::uint32_t> places{self_slot ? SupBookOrdinal(self_slot, 0U) + 1U : 0U};
+  for (std::size_t k = 0; k < sheet_ranges.links.size(); ++k) {
+    const std::uint32_t index = sheet_ranges.links[k].index;
+    while (places.size() <= index) {
+      places.push_back(static_cast<std::uint32_t>(places.size()));
+    }
+    places[index] = SupBookOrdinal(self_slot, static_cast<std::uint32_t>(k + 1U)) + 1U;
+  }
+  return places;
+}
+
+namespace {
+
 /// Emits one `BrtExternSheet` record. Byte layout verified against a
 /// real Excel-365-produced `xl/workbook.bin` (see `workbook_bin_reader.cpp`'s
 /// `DecodeExternSheet`, the decoder counterpart): `count(u32)` followed

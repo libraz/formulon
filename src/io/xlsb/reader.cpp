@@ -88,6 +88,7 @@ using detail::LoadContentTypes;
 using detail::LoadSheetRelationships;
 using detail::LoadWorkbookRels;
 using detail::WorkbookRels;
+using reader_detail::ChartBookNumbers;
 using reader_detail::CollectExternalBookTables;
 using reader_detail::LiftSheetDrawing;
 using reader_detail::LiftSheetNotes;
@@ -567,7 +568,8 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   ASSIGN_OR_RETURN(std::vector<XlsbSupBook> sup_books, DecodeSupBooks(wb_bytes));
   ASSIGN_OR_RETURN(auto sheet_ranges_or, DecodeExternSheet(wb_bytes, sup_books));
   std::vector<XlsbSheetRange>& sheet_ranges = sheet_ranges_or;
-  const std::vector<std::uint32_t> book_remap = NumberExternalBooksByFirstUse(sup_books, sheet_ranges);
+  NumberExternalBooksByFirstUse(sup_books, sheet_ranges);
+  const std::vector<std::uint32_t> chart_books = ChartBookNumbers(sup_books);
 
   // 5. Build the workbook bottom-up.
   Workbook wb = Workbook::create_empty();
@@ -733,9 +735,9 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   wb.set_unknown_workbook_rels(std::move(wb_rels_or.unknown_rels));
   // The parts only a dropped table part's rels referenced go with it, once every model root is in place.
   RemoveDroppedTableOrphans(zip, wb, dropped_tables);
-  // Chart parts spell a link by its stored number.
-  if (!book_remap.empty()) {
-    chart_ref::respell_all_book_indices(wb, book_remap);
+  // Chart parts spell a link by its place in the supporting-book list.
+  if (!chart_books.empty()) {
+    chart_ref::respell_all_book_indices(wb, chart_books);
   }
 
   // Last, once nothing else dirties formulas: the stale set Excel opens with follows fAlwaysCalc.
