@@ -271,6 +271,8 @@ class Encoder {
   ///     its value is taken (`value_taken`: the root or a value slot),
   ///     `PtgMemErr` when that is an error (#VALUE! for several areas,
   ///     #NULL! for an empty intersection);
+  ///   * a cell formula over anything else (a call, a name, another sheet)
+  ///     takes `PtgMemFunc`, of the class `PtgMemArea` has there;
   ///   * in a defined-name body, at the root or in a reference-class slot
   ///     (`value_taken`), it takes `PtgMemFunc`.
   /// Other positions and operands stay unwrapped, which Excel also reads.

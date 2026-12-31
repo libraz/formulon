@@ -109,7 +109,7 @@ struct Rect {
 };
 
 /// Fills `out` with the rectangles `node` denotes when it is built from
-/// plain same-sheet cell and area references by `,` and single-area ` `
+/// same-sheet cell, area and whole-line references by `,` and single-area ` `
 /// alone, so they can be computed without evaluation; an empty
 /// intersection leaves no rectangle. False for anything else.
 bool StaticRects(const parser::AstNode& node, std::vector<Rect>& out) {
@@ -117,27 +117,33 @@ bool StaticRects(const parser::AstNode& node, std::vector<Rect>& out) {
     return n.kind() == parser::NodeKind::Ref && n.as_ref().sheet.empty() && !n.as_ref().is_full_col &&
            !n.as_ref().is_full_row;
   };
+  // A whole column spans every row and a whole row every column.
+  auto rect_of = [](const parser::Reference& ref) {
+    return Rect{ref.is_full_col ? 0U : ref.row, ref.is_full_col ? a1::kMaxRows - 1U : ref.row,
+                ref.is_full_row ? 0U : ref.col, ref.is_full_row ? a1::kMaxCols - 1U : ref.col};
+  };
   switch (node.kind()) {
     case parser::NodeKind::Ref:
-      if (!plain(node)) {
+      if (!node.as_ref().sheet.empty()) {
         return false;
       }
-      out.push_back(Rect{node.as_ref().row, node.as_ref().row, node.as_ref().col, node.as_ref().col});
+      out.push_back(rect_of(node.as_ref()));
       return true;
     case parser::NodeKind::RangeOp: {
-      // One area token keeps the cell-only rule; a longer chain names the
-      // bounding box of its endpoints, where a whole column spans every row
-      // and a whole row every column.
-      const bool area = node.as_range_arity() == 2U && parser::range_token_width(node, 0) == 2U;
+      // One area token keeps the cell-only rule unless both ends are whole
+      // columns or whole rows; a longer chain names the bounding box of its endpoints.
+      const auto whole = [&node](bool parser::Reference::*axis) {
+        return node.as_range_operand(0).as_ref().*axis && node.as_range_operand(1).as_ref().*axis;
+      };
+      const bool area = node.as_range_arity() == 2U && parser::range_token_width(node, 0) == 2U &&
+                        !whole(&parser::Reference::is_full_col) && !whole(&parser::Reference::is_full_row);
       bool seen = false;
       Rect box{};
       for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
         const parser::AstNode& operand = node.as_range_operand(i);
         Rect r{};
         if (operand.kind() == parser::NodeKind::Ref && (plain(operand) || (!area && operand.as_ref().sheet.empty()))) {
-          const parser::Reference& ref = operand.as_ref();
-          r = Rect{ref.is_full_col ? 0U : ref.row, ref.is_full_col ? a1::kMaxRows - 1U : ref.row,
-                   ref.is_full_row ? 0U : ref.col, ref.is_full_row ? a1::kMaxCols - 1U : ref.col};
+          r = rect_of(operand.as_ref());
         } else if (operand.kind() == parser::NodeKind::RangeOp && !area) {
           std::vector<Rect> inner;
           if (!StaticRects(operand, inner) || inner.size() != 1U) {
@@ -553,7 +559,9 @@ Expected<void, Error> Encoder::emit_reference_operation(const parser::AstNode& n
   }
   std::vector<Rect> rects;
   // A formula with a base cell (CF / DV) is evaluated per cell, so it has no single result to cache.
-  if (promote_root_ && !base_ && StaticRects(node, rects)) {
+  const bool cached = promote_root_ && !base_;
+  const bool is_static = cached && StaticRects(node, rects);
+  if (is_static) {
     if (value_taken && rects.size() != 1U) {
       mem_err_at_ = out_.size();
       emit_u8(out_, ValueClassPtg(kPtgMemErr));  // PtgMemErr
@@ -575,8 +583,8 @@ Expected<void, Error> Encoder::emit_reference_operation(const parser::AstNode& n
       return emit_wrapped(node);
     }
   }
-  if (!promote_root_ && value_taken) {
-    emit_u8(out_, kPtgMemFunc);  // PtgMemFunc
+  if (cached ? !is_static : !promote_root_ && value_taken) {
+    emit_u8(out_, cached && value_taken ? ValueClassPtg(kPtgMemFunc) : kPtgMemFunc);  // PtgMemFunc
     return emit_wrapped(node);
   }
   return emit_union_or_intersect(node);

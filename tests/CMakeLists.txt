@@ -258,6 +258,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xlsb/path_missing_link_records_test.cpp
   unit/io/prefixed_package_rels_test.cpp
   unit/io/xlsb/writer_external_link_test.cpp
+  unit/io/xlsb/reference_operation_wrap_test.cpp
   unit/io/xlsb/chart_link_number_test.cpp
   unit/io/xlsb/ptg_class_fixture_test.cpp
   unit/io/xlsb/ptg_list_flags_test.cpp
