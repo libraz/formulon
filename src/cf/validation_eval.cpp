@@ -29,6 +29,7 @@
 #include "style_resolve.h"
 #include "styles.h"
 #include "utils/arena.h"
+#include "utils/formula_text.h"
 #include "utils/resource_budget.h"
 #include "utils/strings.h"
 #include "utils/utf8_length.h"
@@ -250,7 +251,7 @@ bool check_text_length(Evaluator& ev, const DataValidation& dv, const Value& pro
 
 /// Parses an inline list body (`"a,b,c"`, with `""` as an escaped quote) into its items.
 std::vector<std::string> inline_items(const std::string& formula) {
-  const std::string body = cf::helpers::unquote_text_literal(formula);
+  const std::string body = unquote_text_literal(formula);
   std::vector<std::string> items;
   std::size_t start = 0;
   for (;;) {
@@ -327,7 +328,7 @@ std::optional<Value> match_operand_of(const Value& proposed, std::string* storag
 constexpr char kProposedName[] = "_fm_proposed";
 
 bool check_list(Evaluator& ev, const DataValidation& dv, const Value& proposed, std::uint32_t row, std::uint32_t col) {
-  if (cf::helpers::is_quoted_text_literal(dv.formula1)) {
+  if (is_quoted_text_literal(dv.formula1)) {
     if (proposed.is_blank()) {
       return false;
     }

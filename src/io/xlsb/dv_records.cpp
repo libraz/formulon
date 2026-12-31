@@ -9,7 +9,6 @@
 #include <string_view>
 #include <utility>
 
-#include "cf/cf_helpers.h"
 #include "io/dv_overlay.h"
 #include "io/xlsb/cf_x14_link.h"
 #include "io/xlsb/frt_formula.h"
@@ -20,6 +19,7 @@
 #include "io/xlsb/rgce_walk.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
+#include "utils/formula_text.h"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
 #include "utils/xsd_bool.h"
@@ -121,7 +121,7 @@ std::uint32_t ImeModeIndex(const DataValidation& dv) {
 
 /// Whether a list's whole source is one text, whitespace around it aside: what Excel's string-lookup bit says.
 bool IsTextList(const DataValidation& dv) {
-  return dv.type == kTypeList && cf::helpers::is_quoted_text_literal(trim_xml_space(dv.formula1));
+  return dv.type == kTypeList && is_quoted_text_literal(trim_xml_space(dv.formula1));
 }
 
 /// Whether the string-lookup bit of `flags` fits `dv`. Earlier versions set it for every source that starts with a
