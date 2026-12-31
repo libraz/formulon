@@ -114,8 +114,8 @@ Expected<cache_records::PivotCacheRecordsDoc, Error> decode_pivot_cache_records(
 
 /// Encodes `doc`; every row must hold exactly one cell of the matching kind
 /// per entry of `kinds` (kNumber, kText or kError for kNumberMixed and kNumberMixedFraction, plus
-/// kMissing for their Blank twins; kText, kDate, kNumber or kError for kTextMixed; kText, kDate, kError or
-/// kMissing for kTextMixedBlank; kDate or kNumber for kDateMixed, plus kMissing for kDateMixedBlank; kMissing for
+/// kMissing for their Blank twins; kText, kDate, kNumber or kError for kTextMixed, plus kMissing for
+/// kTextMixedBlank; kDate or kNumber for kDateMixed, plus kMissing for kDateMixedBlank; kMissing for
 /// kBlankOnly; kText or kError for kText; kBoolean wherever kError may sit). Inverse of `decode_pivot_cache_records`
 /// byte for byte.
 Expected<std::vector<std::uint8_t>, Error> encode_pivot_cache_records(

@@ -130,8 +130,8 @@ bool FitsField(CellKind cell, CellKind field) {
   if (cell == CellKind::kText && IsNumberMixed(field)) {
     return true;
   }
-  if (cell == CellKind::kNumber &&
-      (field == CellKind::kDateMixed || field == CellKind::kDateMixedBlank || field == CellKind::kTextMixed)) {
+  if (cell == CellKind::kNumber && (field == CellKind::kDateMixed || field == CellKind::kDateMixedBlank ||
+                                    field == CellKind::kTextMixed || field == CellKind::kTextMixedBlank)) {
     return true;
   }
   if (cell == CellKind::kMissing) {

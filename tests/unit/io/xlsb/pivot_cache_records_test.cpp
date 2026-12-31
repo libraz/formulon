@@ -546,6 +546,7 @@ TEST(XlsbPivotCacheRecords, ANumberBesideDatesAndBlanksOrTextExpandsItsRow) {
   } kCases[] = {
       {CellKind::kDateMixedBlank, {date, number, missing}},
       {kTM, {text, date, number}},
+      {CellKind::kTextMixedBlank, {text, date, number, missing}},
   };
   for (const auto& c : kCases) {
     SCOPED_TRACE(static_cast<int>(c.field));
@@ -561,12 +562,13 @@ TEST(XlsbPivotCacheRecords, ANumberBesideDatesAndBlanksOrTextExpandsItsRow) {
         rows.push_back(rec.type);
       }
     }
-    EXPECT_EQ(rows, (std::vector<std::uint16_t>{pivot_records::kPCRRecord, pivot_records::kPCRRecordDt,
-                                                pivot_records::kPCRRecordDt}));
+    std::vector<std::uint16_t> want(c.cells.size(), pivot_records::kPCRRecordDt);
+    want.front() = pivot_records::kPCRRecord;
+    EXPECT_EQ(rows, want);
     auto back = decode_pivot_cache_records(SpanOf(bytes.value()), {c.field});
     ASSERT_TRUE(back) << back.error().message;
-    ASSERT_EQ(back.value().rows.size(), 3U);
-    for (std::size_t i = 0; i < 3U; ++i) {
+    ASSERT_EQ(back.value().rows.size(), c.cells.size());
+    for (std::size_t i = 0; i < c.cells.size(); ++i) {
       EXPECT_EQ(back.value().rows[i][0].kind, c.cells[i].kind) << i;
     }
   }

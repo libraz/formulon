@@ -91,9 +91,9 @@ bool WriteRecordCell(const pivot::PivotCache& cache, const pivot::PivotCacheReco
         return true;
       }
       return WriteRecordCell(cache, record, pos,
-                             is_date                                         ? CellKind::kDate
-                             : kind == CellKind::kTextMixed && v.is_number() ? CellKind::kNumber
-                                                                             : CellKind::kText,
+                             is_date         ? CellKind::kDate
+                             : v.is_number() ? CellKind::kNumber
+                                             : CellKind::kText,
                              as_date, date1904, out);
     case CellKind::kDateMixedBlank:
       if (!is_index && v.is_blank()) {

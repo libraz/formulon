@@ -12,6 +12,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include "styles.h"
 #include "support/xlsb_package_validator.h"
 #include "support/xlsx_package_validator.h"
+#include "utils/structured_log.h"
 #include "value.h"
 #include "workbook.h"
 #include "writer_test_helpers.h"
@@ -709,15 +711,22 @@ TEST(XlsbPivotWiring, AnUnchangedCacheWithoutTablesIsKept) {
   EXPECT_EQ(reopened.pivot_caches().size(), 1U);
 }
 
-// A cache no table draws from that the bridge refuses is left out and counted.
+// A cache no table draws from that the bridge refuses is left out, counted, and logged.
 TEST(XlsbPivotWiring, ARefusedCacheWithoutTablesIsCounted) {
   Workbook wb = LoadXlsx("xlsb_pivot_twins/B01_base.xlsx");
   auto cache = std::make_unique<pivot::PivotCache>();
   cache->set_cache_id(9999U);
   wb.add_pivot_cache(std::move(cache));
+  std::string log;
+  set_structured_log_sink([](std::string_view record, void* out) { static_cast<std::string*>(out)->append(record); },
+                          &log);
+  set_structured_log_min_level(StructuredLogLevel::kWarn);
   auto saved = write_xlsb_with_result(wb);
+  set_structured_log_min_level(StructuredLogLevel::kOff);
+  set_structured_log_sink(nullptr);
   ASSERT_TRUE(saved.has_value()) << saved.error().message;
   EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
+  EXPECT_NE(log.find("\"event\":\"xlsb.writer.pivot_deferred\""), std::string::npos) << log;
   EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition").size(), 1U);
   ExpectValidXlsb(saved.value().bytes);
 }

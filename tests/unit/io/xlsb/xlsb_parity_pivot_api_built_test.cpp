@@ -869,19 +869,15 @@ TEST(XlsbParityPivotApiBuiltMixed, TextBesideADateInAnInlineFieldIsWritten) {
   EXPECT_EQ(deferred, 0U) << log;
 }
 
-// A date beside a number, with text or a blank cell too, in a field with no shared items is written as Excel writes it.
+// A date beside a number, with text, a blank cell or both too, in a field with no shared items is written as Excel
+// writes it.
 TEST(XlsbParityPivotApiBuiltMixed, ADateBesideANumberAndTextOrABlankInAnInlineFieldIsWritten) {
   for (const char* second : {"x", ""}) {
-    const auto [deferred, log] = SaveRefreshedOver(second, 45292.0, true);
-    EXPECT_EQ(deferred, 0U) << second << log;
+    for (const bool blank_row : {false, true}) {
+      const auto [deferred, log] = SaveRefreshedOver(second, 45292.0, true, nullptr, blank_row);
+      EXPECT_EQ(deferred, 0U) << second << blank_row << log;
+    }
   }
-}
-
-// A date beside a number, text and a blank cell has no known spelling: the pivot is left out, counted, and logged.
-TEST(XlsbParityPivotApiBuiltDeferred, MixedTypesInAnInlineFieldAreLeftOutWithTheirReason) {
-  const auto [deferred, log] = SaveRefreshedOver("x", 45292.0, true, nullptr, true);
-  EXPECT_EQ(deferred, 1U);
-  EXPECT_NE(log.find("\"event\":\"xlsb.writer.pivot_deferred\""), std::string::npos) << log;
 }
 
 /// The xlsx cache definition of `wb`'s first cache.
