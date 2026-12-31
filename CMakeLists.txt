@@ -135,6 +135,7 @@ set(FORMULON_CORE_SOURCES
   src/num_fmt_locale.cpp
   src/threaded_comment.cpp
   src/style_region.cpp
+  src/cell_run_fonts.cpp
   src/sheet_layout_edit.cpp
   src/style_resolve.cpp
   src/theme.cpp

@@ -331,11 +331,12 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
     sheet.set_cell_phonetic_props(state.current_row, col.col, sst.phonetic_props_for_entries[sst_index],
                                   sst.phonetic_pr_present_for_entries[sst_index]);
   }
+  RETURN_IF_ERROR(CommitCell(wb, sheet_index, state, col, /*explicit_xf=*/type == XlsbRecordType::BrtCellBlank));
+  // After the xf, whose write would otherwise edit the fonts of the runs.
   if (!format.empty()) {
     sheet.set_cell_format_runs(state.current_row, col.col,
                                cell_format_runs(std::move(format), wb, loaded_cell_xf(wb, col.xf_index)));
   }
-  RETURN_IF_ERROR(CommitCell(wb, sheet_index, state, col, /*explicit_xf=*/type == XlsbRecordType::BrtCellBlank));
   return RecordDisposition::kModelled;
 }
 

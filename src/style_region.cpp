@@ -13,6 +13,7 @@
 #include "cell.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
+#include "style_capture_bytes.h"
 #include "style_resolve.h"
 #include "utils/index_sort.h"
 #include "utils/resource_budget.h"
@@ -240,46 +241,6 @@ void rewrite_row_styles(SheetLayout& layout, std::uint32_t first, std::uint32_t 
                         RowDecide decide, void* ctx) {
   rewrite_sparse_row_styles(layout, first, last, default_hidden, decide, ctx, nullptr, true);
 }
-
-void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-  for (int shift = 0; shift < 32; shift += 8) {
-    out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
-  }
-}
-
-void put_u32_at(std::vector<std::uint8_t>& out, std::size_t pos, std::uint32_t value) {
-  for (int shift = 0; shift < 32; shift += 8) {
-    out[pos++] = static_cast<std::uint8_t>((value >> shift) & 0xFFU);
-  }
-}
-
-class ByteReader {
- public:
-  ByteReader(const std::uint8_t* bytes, std::size_t len) : bytes_(bytes), len_(len) {}
-  bool u8(std::uint8_t& out) {
-    if (pos_ + 1U > len_) {
-      return false;
-    }
-    out = bytes_[pos_++];
-    return true;
-  }
-  bool u32(std::uint32_t& out) {
-    if (pos_ + 4U > len_) {
-      return false;
-    }
-    out = 0U;
-    for (int shift = 0; shift < 32; shift += 8) {
-      out |= static_cast<std::uint32_t>(bytes_[pos_++]) << shift;
-    }
-    return true;
-  }
-  bool at_end() const { return pos_ == len_; }
-
- private:
-  const std::uint8_t* bytes_;
-  std::size_t len_;
-  std::size_t pos_ = 0;
-};
 
 struct RemapRows {
   const XfMap* map;

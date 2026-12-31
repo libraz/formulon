@@ -9,7 +9,9 @@
 // gets its own format only where the surviving axis precedence (row over
 // column) would otherwise resolve to something else. Blank coordinates take
 // it as style runs, never as stored cells. Only style state is touched;
-// values, formulas, phonetic runs, comments and spill state are not.
+// values, formulas, phonetic runs, comments and spill state are not. The
+// workbook's entry points carry the edit into formatted text runs
+// (cell_run_fonts.h); the functions here change the xfs alone.
 //
 // @size-budget: 4 KB
 

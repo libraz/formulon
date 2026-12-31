@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "cell_run_fonts.h"
 #include "eval/recalc_engine.h"
 #include "row_cells.h"
 #include "sheet.h"
@@ -40,13 +41,17 @@ Expected<void, Error> Workbook::set_cell_xf_index(std::size_t sheet_index, std::
 
 void Workbook::set_cell_xf_index_locked(std::size_t sheet_index, std::uint32_t row, std::uint32_t col,
                                         std::uint32_t xf_index) {
+  const CellRunFontEdit runs(sheets_[sheet_index], styles_, StyleRect{row, col, row, col});
   sheets_[sheet_index].set_cell_xf_index(row, col, xf_index);
+  runs.apply(excel_profile_.locale);
 }
 
 Expected<void, Error> Workbook::clear_cell_xf_index(std::size_t sheet_index, std::uint32_t row, std::uint32_t col) {
   RETURN_IF_ERROR(check_cell_target(sheet_index, sheets_.size(), row, col));
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
+  const CellRunFontEdit runs(sheets_[sheet_index], styles_, StyleRect{row, col, row, col});
   sheets_[sheet_index].clear_cell_xf_index(row, col);
+  runs.apply(excel_profile_.locale);
   return Expected<void, Error>::Ok();
 }
 
@@ -103,7 +108,10 @@ Expected<void, Error> Workbook::remap_range_style(std::size_t sheet_index, const
   table.pairs = map.data();
   table.count = map.size();
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  return formulon::remap_range_style(sheets_[sheet_index], rect, table);
+  const CellRunFontEdit runs(sheets_[sheet_index], styles_, rect);
+  RETURN_IF_ERROR(formulon::remap_range_style(sheets_[sheet_index], rect, table));
+  runs.apply(excel_profile_.locale);
+  return Expected<void, Error>::Ok();
 }
 
 Expected<void, Error> Workbook::set_range_xf_index(std::size_t sheet_index, const StyleRect& rect,
@@ -114,7 +122,10 @@ Expected<void, Error> Workbook::set_range_xf_index(std::size_t sheet_index, cons
                       "xf_index=" + std::to_string(xf_index) + " count=" + std::to_string(styles_.cell_xfs.size()));
   }
   std::lock_guard<std::mutex> guard(engine_->mutex_for_compound_mutation());
-  return formulon::set_range_xf_index(sheets_[sheet_index], rect, xf_index);
+  const CellRunFontEdit runs(sheets_[sheet_index], styles_, rect);
+  RETURN_IF_ERROR(formulon::set_range_xf_index(sheets_[sheet_index], rect, xf_index));
+  runs.apply(excel_profile_.locale);
+  return Expected<void, Error>::Ok();
 }
 
 Expected<std::vector<std::uint8_t>, Error> Workbook::snapshot_range_style(std::size_t sheet_index,
