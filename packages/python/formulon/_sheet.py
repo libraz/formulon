@@ -2694,8 +2694,8 @@ class Sheet(_NoCopy):
     def insert_rows(self, *args: Any, **kwargs: Any) -> None:
         """Insert the rows ``first`` to ``last`` (inclusive) on the sheet, or the A1 span ``"3:5"``.
 
-        The anchor of an embedded OLE object or form control is not
-        remapped; see the note above this method group. An edit that would
+        An embedded OLE object or form control moves and sizes with the
+        cells as its placement setting says. An edit that would
         move or resize a table of an ``.xlsb`` file kept as its unmodelled
         part, or move cells its formulas name on any sheet, is refused with
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
@@ -2736,8 +2736,9 @@ class Sheet(_NoCopy):
     def delete_rows(self, *args: Any, **kwargs: Any) -> None:
         """Delete the rows ``first`` to ``last`` (inclusive) on the sheet, or the A1 span ``"3:5"``.
 
-        The anchor of an embedded OLE object or form control is not
-        remapped; see the note above this method group. An edit that would
+        An embedded OLE object or form control moves and sizes with the
+        cells as its placement setting says; one set to move and size is
+        removed when all the rows under it are deleted. An edit that would
         move or resize a table of an ``.xlsb`` file kept as its unmodelled
         part, or move cells its formulas name on any sheet, is refused with
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
@@ -2785,8 +2786,8 @@ class Sheet(_NoCopy):
     def insert_columns(self, *args: Any, **kwargs: Any) -> None:
         """Insert the columns ``first`` to ``last`` (inclusive) on the sheet, or the A1 span ``"C:D"``.
 
-        The anchor of an embedded OLE object or form control is not
-        remapped; see the note above this method group. An edit that would
+        An embedded OLE object or form control moves and sizes with the
+        cells as its placement setting says. An edit that would
         move or resize a table of an ``.xlsb`` file kept as its unmodelled
         part, or move cells its formulas name on any sheet, is refused with
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
@@ -2827,8 +2828,9 @@ class Sheet(_NoCopy):
     def delete_columns(self, *args: Any, **kwargs: Any) -> None:
         """Delete the columns ``first`` to ``last`` (inclusive) on the sheet, or the A1 span ``"C:D"``.
 
-        The anchor of an embedded OLE object or form control is not
-        remapped; see the note above this method group. An edit that would
+        An embedded OLE object or form control moves and sizes with the
+        cells as its placement setting says; one set to move and size is
+        removed when all the columns under it are deleted. An edit that would
         move or resize a table of an ``.xlsb`` file kept as its unmodelled
         part, or move cells its formulas name on any sheet, is refused with
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula

@@ -1325,11 +1325,11 @@ FM_API fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t* wb,
  * protected ranges, scenarios, a sheet sort state, cell watches,
  * ignored-error ranges and web-publish ranges.
  *
- * What they do not move is the anchor of an embedded OLE object or form
- * control, also kept verbatim: it keeps its pre-edit cell, and nothing
- * reports it. An insert also does not copy the formatting of the row or
- * column before it onto the new one, which Excel does -- a sparkline
- * included.
+ * An embedded OLE object or form control moves and sizes with the cells as
+ * its placement setting says; one set to move and size is removed when all
+ * the rows or columns under it are deleted. An insert does not copy the
+ * formatting of the row or column before it onto the new one, which Excel
+ * does -- a sparkline included.
  *
  * A table of an `.xlsb` file whose part the reader does not model is kept as
  * that part, and an edit that would move or resize it, or move cells its

@@ -3385,10 +3385,11 @@ class Workbook(_NoCopy):
     # ranges, scenarios, a sheet sort state, cell watches, ignored-error
     # ranges and web-publish ranges.
     #
-    # They do not move the anchor of an embedded OLE object or form control,
-    # also kept verbatim: it keeps its pre-edit cell, and nothing reports it.
-    # An insert also does not copy the formatting of the row or column before
-    # it onto the new one, which Excel does -- a sparkline included.
+    # An embedded OLE object or form control moves and sizes with the cells as
+    # its placement setting says; one set to move and size is removed when all
+    # the rows or columns under it are deleted. An insert does not copy the
+    # formatting of the row or column before it onto the new one, which Excel
+    # does -- a sparkline included.
     def get_defined_name(self, name: str, scope: Optional[SheetRef] = None) -> Optional[DefinedName]:
         """Return the defined name ``name`` (resolved by name identity, see :class:`Workbook`) in ``scope``, or ``None``.
 
