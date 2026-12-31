@@ -912,7 +912,7 @@ struct CellScratch {
   std::string f_attr_t;
   std::string f_attr_si;
   std::string f_attr_ref;
-  std::string f_attr_dt[8];
+  std::string f_attr_dt[9];
   std::string row_attr_r;
   std::string row_attr_ht;
   std::string row_attr_hidden;
@@ -1176,8 +1176,8 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
       // exposing the record. A shared-formula follower is self-closing with
       // no body, but its `si` still has to reach the consumer so the group
       // master can be shifted into place.
-      static constexpr std::string_view kFormulaAttrNames[] = {"t",    "si",  "ref",  "ca",   "r1", "r2",
-                                                               "dt2D", "dtr", "del1", "del2", "aca"};
+      static constexpr std::string_view kFormulaAttrNames[] = {"t",    "si",  "ref",  "ca",   "r1",  "r2",
+                                                               "dt2D", "dtr", "del1", "del2", "aca", "xml:space"};
       std::string_view f_attrs[std::size(kFormulaAttrNames)];
       AttrsOfRaw(child, kFormulaAttrNames, f_attrs);
       record->has_formula = true;
@@ -1200,6 +1200,9 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
       std::string_view body;
       if (!ReadElementText(begin, end, p, child.qname, &scratch->decoded_formula, &body, err)) {
         return false;
+      }
+      if (DecodeAttr(f_attrs[11], &scratch->f_attr_dt[8]) != "preserve") {
+        body = trim_xml_space(body);
       }
       DecodeOoxmlTextIfPresent(&body, &scratch->ooxml_formula);
       // Strip '=' only after both decodings, so `&#61;1+1` and `_x003D_1+1` match.

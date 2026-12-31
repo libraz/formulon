@@ -16,6 +16,7 @@
 
 #include "auto_filter.h"
 #include "cell.h"
+#include "cf/cf_types.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
 #include "excel_profile.h"
@@ -252,6 +253,44 @@ TEST(XlsbTableFidelity, ModelTableRoundTripsThroughXlsb) {
     EXPECT_NE(rec.type, kBrtBeginListParts);
     EXPECT_NE(rec.type, kBrtListPart);
   }
+}
+
+// Mac Excel 16.118 keeps the leading space of a rule, validation, table or name formula through an .xlsx save, under
+// xml:space="preserve"; an icon set threshold takes the same form.
+TEST(XlsxFormulaSpace, LeadingSpaceSurvivesOutsideCells) {
+  Workbook wb = AuthoredBook();
+  wb.add_sheet("Other");
+  TableMetadata& table = wb.mutable_tables()[0];
+  table.columns[2].calculated_column_formula = " SUM(C3,1)";
+  table.columns[2].totals_row_formula = " SUM(D3:D6)";
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Spaced", " SUM(Other!$A$1,1)")));
+  DataValidation x14;
+  x14.type = 7U;  // custom
+  x14.ranges.push_back(MergeRange{0U, 6U, 2U, 6U});
+  x14.formula1 = " SUM(Other!A1,1)>2";
+  wb.sheet(0).mutable_validations().push_back(x14);
+  cf::ConditionalFormat icons;
+  icons.sqref.push_back({{0U, 7U}, {2U, 7U}});
+  cf::CFRule rule;
+  rule.type = cf::RuleType::IconSet;
+  rule.priority = 1;
+  rule.icon_set.emplace();
+  rule.icon_set->name = cf::IconSetName::Three_Stars;
+  rule.icon_set->thresholds = {{cf::CfvoType::Percent, "33", true},
+                               {cf::CfvoType::Formula, " SUM(Other!$A$1,1)", true}};
+  icons.rules.push_back(rule);
+  wb.sheet(0).mutable_conditional_formats().push_back(icons);
+  auto bytes = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  auto read = read_ooxml(ByteSpan{bytes.value().data(), bytes.value().size()});
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  const Workbook& back = read.value().workbook;
+  EXPECT_EQ(back.tables().at(0).columns.at(2).calculated_column_formula, " SUM(C3,1)");
+  EXPECT_EQ(back.tables().at(0).columns.at(2).totals_row_formula, " SUM(D3:D6)");
+  EXPECT_EQ(back.defined_names().at(0).formula, " SUM(Other!$A$1,1)");
+  EXPECT_EQ(back.sheet(0).validations().back().formula1, " SUM(Other!A1,1)>2");
+  ASSERT_EQ(back.sheet(0).conditional_formats().size(), 1U);
+  EXPECT_EQ(back.sheet(0).conditional_formats()[0].rules[0].icon_set->thresholds[1].value, " SUM(Other!$A$1,1)");
 }
 
 TEST(XlsbTableFidelity, WrittenPartDecodes) {

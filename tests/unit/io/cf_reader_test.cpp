@@ -89,6 +89,25 @@ TEST(CFReader, CellIsBetweenCarriesTwoFormulas) {
   EXPECT_EQ(r.formula2.value(), "20");
 }
 
+// Mac Excel 365 loses the leading space of a formula that does not state xml:space="preserve".
+TEST(CFReader, LeadingSpaceNeedsXmlSpace) {
+  pugi::xml_document doc = Load(R"(
+    <worksheet>
+      <conditionalFormatting sqref="A1:A3">
+        <cfRule type="cellIs" priority="1" operator="between" dxfId="0">
+          <formula> SUM(A1,1)</formula>
+          <formula xml:space="preserve"> SUM(A1,1)</formula>
+        </cfRule>
+      </conditionalFormatting>
+    </worksheet>)");
+  auto cfs = read_conditional_formats(doc.child("worksheet"));
+  ASSERT_TRUE(cfs);
+  ASSERT_EQ(cfs.value().size(), 1u);
+  const auto& r = cfs.value()[0].rules[0];
+  EXPECT_EQ(r.formula1.value(), "SUM(A1,1)");
+  EXPECT_EQ(r.formula2.value(), " SUM(A1,1)");
+}
+
 // Mac Excel 365 reads an empty formula as an absent one and saves it back absent.
 TEST(CFReader, EmptyFormulaReadsAsAbsent) {
   pugi::xml_document doc = Load(R"(

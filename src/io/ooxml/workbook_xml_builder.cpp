@@ -368,7 +368,6 @@ void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table, Ex
       append_xml_attr_text(out, "comment", n.comment);
     }
     out.append(n.extra_attrs);
-    out.push_back('>');
     // Re-apply Excel's hidden storage prefixes (`_xlfn.` / `_xlfn._xlws.`
     // on the enumerated future functions, `_xlpm.` on LET / LAMBDA
     // parameters), mirroring the cell <f> writer: `n.formula` was
@@ -380,7 +379,7 @@ void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table, Ex
     Arena formula_arena;
     parser::Parser formula_parser(n.formula, formula_arena, parser::name_body_options());
     parser::AstNode* formula_root = formula_parser.parse();
-    bool storage_emitted = false;
+    std::string text = n.formula;
     if (formula_root != nullptr && formula_parser.errors().empty()) {
       // A name resolves among `n`'s own scope's names, then the workbook-scope ones.
       const xlsb::NameShapes defined = [&table, &n](const parser::AstNode& node) {
@@ -400,13 +399,11 @@ void AppendDefinedNamesBlock(std::string& out, const DefinedNameTable& table, Ex
       // the text's own whitespace; a classic formula is emitted verbatim
       // below to preserve its exact spelling.
       if (NeedsStorageSpelling(*formula_root, storage)) {
-        AppendXmlEscaped(out, parser::respell_storage_over_source(n.formula, storage));
-        storage_emitted = true;
+        text = parser::respell_storage_over_source(n.formula, storage);
       }
     }
-    if (!storage_emitted) {
-      AppendXmlEscaped(out, n.formula);
-    }
+    out.append(xml_space_attr(text)).append(">");
+    AppendXmlEscaped(out, text);
     out.append("</definedName>\n");
   }
   if (opened) {

@@ -93,18 +93,7 @@ Expected<std::vector<DefinedName>, Error> read_defined_names(const pugi::xml_doc
       append_raw_attrs(entry.extra_attrs, extra);
     }
 
-    // Element text payload — pugixml exposes child text nodes via
-    // `.child_value()` for the first text child, which is what writers
-    // emit for `<definedName>...</definedName>`. `child_value()` has
-    // already undergone XML entity decoding; `AppendOoxmlTextUnescaped`
-    // additionally decodes the OOXML `_xHHHH_` control-character escapes
-    // the writer emits for this slot, matching every other element-text
-    // reader. Strip framing whitespace after that, then one leading '=';
-    // interior whitespace stays put so round-tripping a formula that
-    // genuinely contains spaces is faithful.
-    entry.formula.clear();
-    AppendOoxmlTextUnescaped(entry.formula, dn.child_value());
-    entry.formula = std::string(strip_formula_prefix(strings::trim(entry.formula)));
+    ReadFormulaElementText(entry.formula, dn);
     // Canonicalise the storage prefixes Excel tags post-2007 / LET-LAMBDA
     // constructs with (`_xlfn.`, `_xlfn._xlws.`, `_xlws.`, `_xlpm.`) so a
     // defined name holding `_xlfn.LAMBDA(_xlpm.x, ...)` is stored and

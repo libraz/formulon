@@ -118,6 +118,22 @@ void append_xml_text_element(std::string& out, std::string_view tag, std::string
   out.append("</").append(tag).append(">");
 }
 
+void append_xml_formula_element(std::string& out, std::string_view tag, std::string_view text) {
+  out.append("<").append(tag).append(xml_space_attr(text)).append(">");
+  AppendXmlFormulaEscaped(out, text);
+  out.append("</").append(tag).append(">");
+}
+
+void ReadFormulaElementText(std::string& out, const pugi::xml_node& node) {
+  const std::string_view text = node.text().get();
+  const bool preserved = std::string_view(node.attribute("xml:space").value()) == "preserve";
+  out.clear();
+  AppendOoxmlTextUnescaped(out, preserved ? text : trim_xml_space(text));
+  if (!out.empty() && out.front() == '=') {
+    out.erase(0, 1);
+  }
+}
+
 void append_xml_attr_uint(std::string& out, std::string_view name, std::uint64_t value) {
   AppendAttrOpen(out, name);
   out.append(std::to_string(value));

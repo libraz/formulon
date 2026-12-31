@@ -185,17 +185,13 @@ Expected<TableMetadata, Error> read_table(const std::vector<std::uint8_t>& table
       }
       // Preserve <calculatedColumnFormula> verbatim. Children come
       // after attributes per the OOXML schema, so this lookup runs
-      // last for the column. pugixml's `text().as_string()` already
-      // decodes ordinary XML entities; `AppendOoxmlTextUnescaped`
-      // additionally decodes the OOXML `_xHHHH_` control-character
-      // escapes the writer emits for this slot (`AppendXmlEscaped` in
-      // ooxml_writer.cpp).
+      // last for the column.
       if (pugi::xml_node fn_node = col.child("calculatedColumnFormula"); fn_node) {
-        AppendOoxmlTextUnescaped(entry.calculated_column_formula, fn_node.text().as_string());
+        ReadFormulaElementText(entry.calculated_column_formula, fn_node);
         entry.calculated_column_formula_array = read_xsd_bool(fn_node, "array", false);
       }
       if (pugi::xml_node totals_node = col.child("totalsRowFormula"); totals_node) {
-        AppendOoxmlTextUnescaped(entry.totals_row_formula, totals_node.text().as_string());
+        ReadFormulaElementText(entry.totals_row_formula, totals_node);
         entry.totals_row_formula_array = read_xsd_bool(totals_node, "array", false);
       }
       for (const char* tail : {"xmlColumnPr", "extLst"}) {

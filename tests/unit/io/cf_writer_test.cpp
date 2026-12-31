@@ -113,6 +113,27 @@ TEST(CFWriter, SecondFormulaWithoutAFirstIsNotWritten) {
   EXPECT_FALSE(out[0].rules[0].formula2.has_value());
 }
 
+// Mac Excel 365 states xml:space on a rule's formula that starts with a space, and drops the space without it.
+TEST(CFWriter, LeadingSpaceOfAFormulaIsKept) {
+  cf::ConditionalFormat cf{};
+  cf.sqref.push_back({{0, 0}, {5, 0}});
+  cf::CFRule r;
+  r.type = cf::RuleType::CellIs;
+  r.op = cf::CellIsOperator::Between;
+  r.formula1 = " SUM(A1,1)";
+  r.formula2 = "10+ SUM(A1,1)";
+  r.dxf_id = 0u;
+  cf.rules.push_back(std::move(r));
+
+  const std::string xml = write_conditional_formattings({cf}, kDxfCount, default_excel_profile().host);
+  EXPECT_NE(xml.find("<formula xml:space=\"preserve\"> SUM(A1,1)</formula><formula>10+ SUM(A1,1)</formula>"),
+            std::string::npos)
+      << xml;
+  auto out = RoundTrip({cf});
+  EXPECT_EQ(out[0].rules[0].formula1.value(), " SUM(A1,1)");
+  EXPECT_EQ(out[0].rules[0].formula2.value(), "10+ SUM(A1,1)");
+}
+
 TEST(CFWriter, FirstFormulaWithoutASecondIsWritten) {
   cf::ConditionalFormat cf{};
   cf.sqref.push_back({{0, 0}, {5, 0}});

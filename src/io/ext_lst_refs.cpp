@@ -88,7 +88,7 @@ bool HasFormulaCfvo(const pugi::xml_node& rule) {
   for (const pugi::xml_node cfvo : rule.child("x14:iconSet").children("x14:cfvo")) {
     cf::CfValueObject v;
     v.type = enum_from_name(kCfvoTypeNames, cfvo.attribute("type").value(), cf::CfvoType::Number);
-    AppendOoxmlTextUnescaped(v.value, cfvo.child("xm:f").text().get());
+    ReadFormulaElementText(v.value, cfvo.child("xm:f"));
     if (cf::cfvo_holds_formula(v)) {
       return true;
     }

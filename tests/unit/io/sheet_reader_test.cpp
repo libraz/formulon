@@ -90,6 +90,29 @@ TEST(SheetReader, LoadedAreaTokensAreStoredTopLeftFirst) {
   EXPECT_EQ(sheet.cell_at(2U, 1U)->formula_text, "=SUM(D3:F$2)");
 }
 
+// Mac Excel 365 keeps the leading space of a formula only under xml:space="preserve".
+TEST(SheetReader, LeadingSpaceOfAFormulaNeedsXmlSpace) {
+  const std::string xml =
+      "<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><f> SUM(B1,1)</f></c>"
+      "<c r=\"C1\"><f xml:space=\"preserve\"> SUM(B1,1)</f></c></row></sheetData></worksheet>";
+  for (const bool sax : {false, true}) {
+    SCOPED_TRACE(sax ? "sax" : "dom");
+    Workbook wb = Workbook::create();
+    SheetReadContext ctx;
+    std::deque<std::string> text_storage;
+    if (sax) {
+      const ByteSpan span{reinterpret_cast<const std::uint8_t*>(xml.data()), xml.size()};
+      ASSERT_TRUE(static_cast<bool>(read_sheet_data_sax(span, 0U, wb, ctx, text_storage)));
+    } else {
+      pugi::xml_document doc;
+      ASSERT_TRUE(doc.load_string(xml.c_str()));
+      ASSERT_TRUE(static_cast<bool>(read_sheet_data(doc, 0U, wb, ctx, text_storage)));
+    }
+    EXPECT_EQ(StoredFormula(wb, 0U, 0U, 0U), "=SUM(B1,1)");
+    EXPECT_EQ(StoredFormula(wb, 0U, 0U, 2U), "= SUM(B1,1)");
+  }
+}
+
 TEST(SheetReader, SimpleLiteralsAndFormulaRecalc) {
   // A1=1, A2=2, A3==A1+A2 ; after recalc, A3=3.
   const char* xml =

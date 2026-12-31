@@ -86,6 +86,9 @@ inline std::string_view xml_space_attr(std::string_view text) noexcept {
 /// Appends `<tag>` with `xml_space_attr`, `text` escaped as element content, and `</tag>`.
 void append_xml_text_element(std::string& out, std::string_view tag, std::string_view text);
 
+/// `append_xml_text_element` for the text of a formula.
+void append_xml_formula_element(std::string& out, std::string_view tag, std::string_view text);
+
 /// Namespace prefix of the qualified name `name` (before the first `:`,
 /// colon excluded); empty when `name` is unprefixed.
 inline std::string_view qname_prefix(std::string_view name) {
@@ -538,14 +541,9 @@ void append_phonetic_runs(const pugi::xml_node& node, std::vector<PhoneticRun>& 
 PhoneticProperties read_phonetic_properties(const pugi::xml_node& node);
 
 /// Replaces `out` with the unescaped text of a formula element, minus a
-/// single leading `=`.
-inline void ReadFormulaElementText(std::string& out, const pugi::xml_node& node) {
-  out.clear();
-  AppendOoxmlTextUnescaped(out, node.text().get());
-  if (!out.empty() && out.front() == '=') {
-    out.erase(0, 1);
-  }
-}
+/// single leading `=`. Whitespace at either end counts only under
+/// xml:space="preserve"; Excel drops an unmarked leading space.
+void ReadFormulaElementText(std::string& out, const pugi::xml_node& node);
 
 }  // namespace io
 }  // namespace formulon

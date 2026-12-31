@@ -355,7 +355,7 @@ std::vector<cf::CfIcon> ReadX14CfIcons(const pugi::xml_node& x14_icon_set) {
 cf::CfValueObject ReadX14Cfvo(const pugi::xml_node& cfvo) {
   cf::CfValueObject out{};
   out.type = enum_from_name(kCfvoTypeNames, attr_str(cfvo, "type"), cf::CfvoType::Number);
-  AppendOoxmlTextUnescaped(out.value, cfvo.child("xm:f").text().get());
+  ReadFormulaElementText(out.value, cfvo.child("xm:f"));
   if (cf::cfvo_holds_formula(out)) {
     out.value = canonical_feature_formula(out.value);
   }
@@ -610,7 +610,7 @@ Expected<std::optional<cf::CFRule>, Error> ReadX14OnlyRule(const pugi::xml_node&
   RuleFormulaSlots formulas;
   for (pugi::xml_node f : rule.children("xm:f")) {
     std::string body;
-    AppendOoxmlTextUnescaped(body, f.text().get());
+    ReadFormulaElementText(body, f);
     formulas.add(body, &out);
   }
   formulas.finish(&out);

@@ -77,6 +77,38 @@ TEST(DataValidationRoundTrip, BetweenWholeNumberOperator) {
   EXPECT_EQ(out.value()[0].formula2, "100");
 }
 
+// Mac Excel 365 keeps the leading space of a formula only under xml:space="preserve", and writes the attribute.
+TEST(DataValidationRoundTrip, LeadingSpaceOfAFormulaNeedsXmlSpace) {
+  pugi::xml_document doc;
+  auto ws =
+      ParseWorksheet(doc,
+                     "<dataValidations>"
+                     "<dataValidation type=\"whole\" operator=\"between\" sqref=\"B1\">"
+                     "<formula1> SUM(A1,1)</formula1><formula2>9</formula2></dataValidation>"
+                     "<dataValidation type=\"whole\" operator=\"between\" sqref=\"B2\">"
+                     "<formula1 xml:space=\"preserve\"> SUM(A1,1)</formula1><formula2>9</formula2></dataValidation>"
+                     "</dataValidations>");
+  auto out = read_data_validations(ws);
+  ASSERT_TRUE(static_cast<bool>(out));
+  ASSERT_EQ(out.value().size(), 2U);
+  EXPECT_EQ(out.value()[0].formula1, "SUM(A1,1)");
+  EXPECT_EQ(out.value()[1].formula1, " SUM(A1,1)");
+
+  Workbook wb = Workbook::create();
+  DataValidation v;
+  v.type = 1U;  // whole
+  v.ranges.push_back(MergeRange{0U, 0U, 0U, 0U});
+  v.formula1 = " SUM(B1,1)";
+  v.formula2 = "9";
+  wb.sheet(0).mutable_validations().push_back(v);
+  auto bytes = write_ooxml(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes));
+  auto back = read_ooxml(ByteSpan{bytes.value().data(), bytes.value().size()});
+  ASSERT_TRUE(static_cast<bool>(back));
+  ASSERT_EQ(back.value().workbook.sheet(0).validations().size(), 1U);
+  EXPECT_EQ(back.value().workbook.sheet(0).validations()[0].formula1, " SUM(B1,1)");
+}
+
 // `_x0001_` is the OOXML notation for a control character XML 1.0 cannot
 // carry literally (ooxml/sheet_xml_builder.cpp's AppendXmlEscaped emits
 // it for such a byte inside formula1/formula2 text); the reader must

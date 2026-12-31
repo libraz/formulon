@@ -232,17 +232,17 @@ std::string BuildTableXml(const TableMetadata& t, std::uint32_t numeric_id, cons
       out.append("/>\n");
     } else {
       out.append(">\n");
-      if (!col.calculated_column_formula.empty()) {
-        out.append(col.calculated_column_formula_array ? "      <calculatedColumnFormula array=\"1\">"
-                                                       : "      <calculatedColumnFormula>");
-        AppendXmlEscaped(out, storage_feature_formula(col.calculated_column_formula, host, &indexer));
-        out.append("</calculatedColumnFormula>\n");
-      }
-      if (!col.totals_row_formula.empty()) {
-        out.append(col.totals_row_formula_array ? "      <totalsRowFormula array=\"1\">" : "      <totalsRowFormula>");
-        AppendXmlEscaped(out, storage_feature_formula(col.totals_row_formula, host, &indexer));
-        out.append("</totalsRowFormula>\n");
-      }
+      const auto append_formula = [&](const char* tag, const std::string& formula, bool array) {
+        if (formula.empty()) {
+          return;
+        }
+        const std::string text = storage_feature_formula(formula, host, &indexer);
+        out.append("      <").append(tag).append(array ? " array=\"1\"" : "").append(xml_space_attr(text)).append(">");
+        AppendXmlEscaped(out, text);
+        out.append("</").append(tag).append(">\n");
+      };
+      append_formula("calculatedColumnFormula", col.calculated_column_formula, col.calculated_column_formula_array);
+      append_formula("totalsRowFormula", col.totals_row_formula, col.totals_row_formula_array);
       if (!col.trailing_children_xml.empty()) {
         out.append("      ");
         out.append(col.trailing_children_xml);

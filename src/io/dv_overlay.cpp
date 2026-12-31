@@ -36,9 +36,9 @@ void AppendX14Entry(std::string& out, const DataValidation& v, ExcelHost host,
     if (formula.empty()) {
       return;
     }
-    out.append("<").append(tag).append("><xm:f>");
-    AppendXmlEscaped(out, storage_feature_formula(formula, host, x14_indexer.get()));
-    out.append("</xm:f></").append(tag).append(">");
+    out.append("<").append(tag).append(">");
+    append_xml_text_element(out, "xm:f", storage_feature_formula(formula, host, x14_indexer.get()));
+    out.append("</").append(tag).append(">");
   };
   append_formula("x14:formula1", v.formula1);
   append_formula("x14:formula2", v.formula2);

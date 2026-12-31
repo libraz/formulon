@@ -118,9 +118,7 @@ std::string BuildDataValidationsBlock(const Sheet& sheet, ExcelHost excel_host,
     if (formula.empty()) {
       return;
     }
-    out.append("<").append(tag).append(">");
-    AppendXmlFormulaEscaped(out, storage_feature_formula(formula, excel_host, legacy_indexer.get()));
-    out.append("</").append(tag).append(">");
+    append_xml_formula_element(out, tag, storage_feature_formula(formula, excel_host, legacy_indexer.get()));
   };
   for (const DataValidation* dv : main_dvs) {
     const DataValidation& v = *dv;
