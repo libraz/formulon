@@ -225,7 +225,7 @@ pivot::PivotArea ReadPivotArea(const pugi::xml_node& node) {
 /// Decodes one `<calculatedItem>`.
 pivot::PivotCalculatedItem ReadCalculatedItem(const pugi::xml_node& node) {
   pivot::PivotCalculatedItem item;
-  item.formula = node.attribute("formula").as_string();
+  item.formula = attr_text(node, "formula");
   item.has_area = static_cast<bool>(node.child("pivotArea"));
   item.area = ReadPivotArea(node.child("pivotArea"));
   if (const std::optional<std::uint32_t> field = parse_xml_u32_attr_strict(node.attribute("field")); field) {
@@ -306,8 +306,8 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
         field.caption = caption.value();
       }
       field.num_fmt_id = parse_xml_u32_attr_strict(f.attribute("numFmtId"));
-      if (pugi::xml_attribute formula = f.attribute("formula"); formula) {
-        field.formula = formula.value();
+      if (f.attribute("formula")) {
+        field.formula = attr_text(f, "formula");
       }
       capture_unknown_attrs(f, {"name", "caption", "databaseField", "numFmtId", "formula"}, field.extra_attrs);
       capture_unknown_children(f, {"sharedItems", "fieldGroup"}, field.trailing_children_xml);

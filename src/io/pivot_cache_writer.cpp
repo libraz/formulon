@@ -411,7 +411,7 @@ void AppendCalculatedItems(std::string& out, const std::vector<pivot::PivotCalcu
     if (item.has_field_attr) {
       append_xml_attr_uint(out, "field", item.cache_field_index);
     }
-    append_xml_attr(out, "formula", item.formula);
+    append_xml_attr_text(out, "formula", item.formula);
     if (!item.has_area && item.extra_children_xml.empty()) {
       out.append("/>");
       continue;
@@ -680,7 +680,7 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
       append_xml_attr_uint(out, "numFmtId", *field.num_fmt_id);
     }
     if (field.formula.has_value()) {
-      append_xml_attr(out, "formula", *field.formula);
+      append_xml_attr_text(out, "formula", *field.formula);
     }
     // `databaseField` defaults to true; emit `="0"` only for a
     // grouping-derived field so it is excluded from record output on read.

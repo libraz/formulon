@@ -57,8 +57,9 @@ bool xml_attribute_text_is_lossless(std::string_view in) noexcept;
 // Escapes `in` for a string attribute Excel decodes OOXML `_xHHHH_` notation
 // in, read back through `attr_text`. Measured on Mac Excel for sheet @name,
 // definedName @name / @comment, table @name / @displayName, tableColumn @name,
-// data-validation @promptTitle / @prompt / @errorTitle / @error and
-// threaded-comment persons @displayName. `& < "` become named entities and
+// data-validation @promptTitle / @prompt / @errorTitle / @error, pivot
+// cacheField and calculatedItem @formula, and threaded-comment persons
+// @displayName. `& < "` become named entities and
 // `>` `'` stay raw; every C0 control (TAB / LF / CR and NUL included), U+FFFE,
 // U+FFFF and a lone surrogate take lower-case `_xhhhh_`, and a
 // literal `_xHHHH_` spelling is protected as `_x005f_xHHHH_`, as Excel writes.

@@ -1118,6 +1118,28 @@ TEST(PivotCacheCalculated, CalculatedFieldRoundTripsAsMeasured) {
   EXPECT_EQ(write_pivot_cache_definition(ReadCache(out)), out);
 }
 
+constexpr std::string_view kCalcItemFields =
+    "<cacheField name=\"Region\" numFmtId=\"0\"><sharedItems count=\"4\"><s v=\"East\"/><s v=\"North\"/>"
+    "<s v=\"South\"/><s v=\"X\" f=\"1\"/></sharedItems></cacheField>"
+    "<cacheField name=\"Amt\" numFmtId=\"0\"><sharedItems containsNumber=\"1\"/></cacheField>";
+
+// Excel spells a line feed in a calculated formula `_x000a_`; a literal `_x000a_` in a text constant is escaped.
+TEST(PivotCacheCalculated, AControlCharacterInAFormulaIsReadAndWrittenAsExcelSpellsIt) {
+  const std::string field =
+      "<cacheField name=\"Price\" numFmtId=\"0\" formula=\"Amt+_x000a_LEN(&quot;a_x0009_b_x005f_x000a_&quot;)\" "
+      "databaseField=\"0\"/>";
+  const std::string items =
+      "<calculatedItems count=\"1\"><calculatedItem formula=\"Region[North]+_x000a_Region[South]\"/></calculatedItems>";
+  const pivot::PivotCache cache = ReadCache(DefinitionXml("", std::string(kCalcItemFields) + field, items));
+  ASSERT_EQ(cache.fields().size(), 3U);
+  EXPECT_EQ(cache.fields()[2].formula, std::optional<std::string>("Amt+\nLEN(\"a\tb_x000a_\")"));
+  ASSERT_EQ(cache.calculated_items().size(), 1U);
+  EXPECT_EQ(cache.calculated_items()[0].formula, "Region[North]+\nRegion[South]");
+  const std::string out = write_pivot_cache_definition(cache);
+  EXPECT_TRUE(Has(out, field)) << out;
+  EXPECT_TRUE(Has(out, items)) << out;
+}
+
 TEST(PivotCacheCalculated, AuthoredCalculatedFieldWritesNoChildren) {
   pivot::PivotCache cache;
   pivot::PivotCacheField calc;
@@ -1134,11 +1156,6 @@ constexpr std::string_view kCalcItemsXml =
     "<pivotArea cacheIndex=\"1\" outline=\"0\" fieldPosition=\"0\"><references count=\"1\">"
     "<reference field=\"0\" count=\"1\"><x v=\"3\"/></reference></references></pivotArea>"
     "</calculatedItem></calculatedItems>";
-
-constexpr std::string_view kCalcItemFields =
-    "<cacheField name=\"Region\" numFmtId=\"0\"><sharedItems count=\"4\"><s v=\"East\"/><s v=\"North\"/>"
-    "<s v=\"South\"/><s v=\"X\" f=\"1\"/></sharedItems></cacheField>"
-    "<cacheField name=\"Amt\" numFmtId=\"0\"><sharedItems containsNumber=\"1\"/></cacheField>";
 
 TEST(PivotCacheCalculated, CalculatedItemRoundTripsAsMeasured) {
   const std::string input = DefinitionXml(" refreshedBy=\"libraz\"", kCalcItemFields, kCalcItemsXml);
