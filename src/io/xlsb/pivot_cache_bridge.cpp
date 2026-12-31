@@ -339,7 +339,7 @@ bool WriteExtLst(const pivot::PivotCache& cache, pcd::Document* doc) {
 /// `pivot_cache_from_xlsb`, or with `keep_records_unread` the cache without reading `records_part`: it is kept as
 /// read, with the records invalid and the definition's record count.
 Expected<pivot::PivotCache, Error> CacheFromXlsb(ByteSpan definition_part, ByteSpan records_part, bool date1904,
-                                                 bool keep_records_unread) {
+                                                 bool keep_records_unread, const std::vector<XlsbName>& names) {
   ASSIGN_OR_RETURN(const pcd::Document doc, decode_pivot_cache_definition(definition_part));
   // The records of an invalid cache are not the cache, so a part its header names is not read.
   const bool holds_records =
@@ -361,7 +361,7 @@ Expected<pivot::PivotCache, Error> CacheFromXlsb(ByteSpan definition_part, ByteS
   // A calculated field may name any field, so formulas resolve once every field is read.
   for (std::size_t i = 0; i < doc.fields.size(); ++i) {
     if (doc.fields[i].formula_rgce) {
-      ASSIGN_OR_RETURN(std::string formula, ReadFieldFormula(doc.fields[i], cache));
+      ASSIGN_OR_RETURN(std::string formula, ReadFieldFormula(doc.fields[i], cache, names));
       cache.mutable_fields()[i].formula = std::move(formula);
     }
   }
@@ -373,7 +373,7 @@ Expected<pivot::PivotCache, Error> CacheFromXlsb(ByteSpan definition_part, ByteS
       return Corrupt("calculated items are followed by records outside their block");
     }
     for (const pivot_calc::CalcItem& in : items) {
-      ASSIGN_OR_RETURN(pivot::PivotCalculatedItem item, ReadCalcItem(in, cache));
+      ASSIGN_OR_RETURN(pivot::PivotCalculatedItem item, ReadCalcItem(in, cache, names));
       cache.mutable_calculated_items().push_back(std::move(item));
     }
   }
@@ -389,14 +389,15 @@ Expected<pivot::PivotCache, Error> CacheFromXlsb(ByteSpan definition_part, ByteS
 
 }  // namespace
 
-Expected<pivot::PivotCache, Error> pivot_cache_from_xlsb(ByteSpan definition_part, ByteSpan records_part,
-                                                         bool date1904) {
-  return CacheFromXlsb(definition_part, records_part, date1904, /*keep_records_unread=*/false);
+Expected<pivot::PivotCache, Error> pivot_cache_from_xlsb(ByteSpan definition_part, ByteSpan records_part, bool date1904,
+                                                         const std::vector<XlsbName>& names) {
+  return CacheFromXlsb(definition_part, records_part, date1904, /*keep_records_unread=*/false, names);
 }
 
 Expected<pivot::PivotCache, Error> pivot_cache_keeping_unread_records(ByteSpan definition_part, ByteSpan records_part,
-                                                                      bool date1904) {
-  return CacheFromXlsb(definition_part, records_part, date1904, /*keep_records_unread=*/true);
+                                                                      bool date1904,
+                                                                      const std::vector<XlsbName>& names) {
+  return CacheFromXlsb(definition_part, records_part, date1904, /*keep_records_unread=*/true, names);
 }
 
 std::vector<std::uint8_t> with_saved_version_info(const std::vector<std::uint8_t>& definition) {
@@ -435,7 +436,7 @@ std::vector<std::uint8_t> with_saved_version_info(const std::vector<std::uint8_t
 Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache& cache,
                                                          pivot::ParsedCacheFormulas formulas, bool date1904,
                                                          ExcelHost host, std::string_view records_rel_id,
-                                                         const PivotCacheWritePlan* plan) {
+                                                         const PivotCacheWritePlan* plan, const NameTable& names) {
   const auto slot = [](std::vector<std::optional<pivot::ParsedFormula>>& parsed,
                        std::size_t index) -> std::optional<pivot::ParsedFormula>* {
     return index < parsed.size() ? &parsed[index] : nullptr;
@@ -470,14 +471,15 @@ Expected<XlsbPivotCacheParts, Error> pivot_cache_to_xlsb(const pivot::PivotCache
   for (std::size_t i = 0; i < cache.fields().size(); ++i) {
     pcd::Field field;
     const PivotCacheFieldWritePlan* field_plan = field_write_plan(plan, i);
-    RETURN_IF_ERROR(WriteField(cache.fields()[i], field_plan, slot(formulas.fields, i), cache, date1904, host, &field));
+    RETURN_IF_ERROR(
+        WriteField(cache.fields()[i], field_plan, slot(formulas.fields, i), cache, date1904, host, names, &field));
     doc.fields.push_back(std::move(field));
   }
   if (!cache.calculated_items().empty()) {
     std::vector<pivot_calc::CalcItem> items;
     for (std::size_t i = 0; i < cache.calculated_items().size(); ++i) {
       pivot_calc::CalcItem item;
-      if (!WriteCalcItem(cache.calculated_items()[i], slot(formulas.items, i), cache, host, &item)) {
+      if (!WriteCalcItem(cache.calculated_items()[i], slot(formulas.items, i), cache, host, names, &item)) {
         return NotWritable();
       }
       items.push_back(std::move(item));

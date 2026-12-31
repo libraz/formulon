@@ -106,9 +106,10 @@ std::string RelatedPart(const ZipReader& zip, const std::string& part_path, std:
 /// with the model object each fingerprints against, for the writer to keep
 /// while the group is unchanged; its relationships are consumed, since the
 /// writer relates whichever parts it writes.
-void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelationship>& book_rels,
-                    std::unordered_set<std::string>& consumed_parts, RetainedPartOrigins& origins,
-                    const std::vector<DeferredSpillAnchor>& deferred_spill_anchors, ReadDiagnostics* diagnostics) {
+void LoadPivotParts(const ZipReader& zip, Workbook& wb, const std::vector<XlsbName>& names,
+                    std::vector<UnknownRelationship>& book_rels, std::unordered_set<std::string>& consumed_parts,
+                    RetainedPartOrigins& origins, const std::vector<DeferredSpillAnchor>& deferred_spill_anchors,
+                    ReadDiagnostics* diagnostics) {
   struct TableRead {
     std::size_t sheet = 0;
     std::string rel_id;
@@ -158,6 +159,7 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
     }
   }
   std::unordered_map<std::string, std::uint32_t> modelled;
+  const std::vector<XlsbName> function_names = later_function_names(names);
   for (const BookPivotCache& entry : BookPivotCaches(wb.xlsb_pivot_cache_ids(), book_rels)) {
     const std::string& definition = entry.definition_path;
     if (modelled.count(definition) != 0U || wb.find_pivot_cache(entry.id) != nullptr) {
@@ -201,10 +203,10 @@ void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelat
     }
     const ByteSpan definition_span{definition_bytes->data(), definition_bytes->size()};
     const ByteSpan records_span{records_bytes->data(), records_bytes->size()};
-    auto cache = pivot_cache_from_xlsb(definition_span, records_span, wb.date1904());
+    auto cache = pivot_cache_from_xlsb(definition_span, records_span, wb.date1904(), function_names);
     // Records that do not read leave the cache modelled from its definition, with the stream kept as read.
     if (!cache && holds_records && cache.error().code != FormulonErrorCode::kSecurityResourceLimit) {
-      auto kept = pivot_cache_keeping_unread_records(definition_span, records_span, wb.date1904());
+      auto kept = pivot_cache_keeping_unread_records(definition_span, records_span, wb.date1904(), function_names);
       if (kept) {
         log_pivot_part_skipped(kXlsbFormat, records_path, cache.error().message, diagnostics);
         cache = std::move(kept);

@@ -16,6 +16,8 @@
 #include "io/xlsb/pivot_cache_definition_records.h"
 #include "io/xlsb/pivot_cache_records.h"
 #include "io/xlsb/pivot_calc_item_records.h"
+#include "io/xlsb/ptg_reader.h"
+#include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/record_writer.h"
 #include "io/zip_reader.h"
 #include "pivot/pivot_cache.h"
@@ -95,20 +97,22 @@ inline bool CodeOfError(ErrorCode error, std::uint8_t* out) {
 }
 
 /// The calculated item `in` holds, resolved against `cache`, whose fields are all read.
-Expected<pivot::PivotCalculatedItem, Error> ReadCalcItem(const pivot_calc::CalcItem& in,
-                                                         const pivot::PivotCache& cache);
+Expected<pivot::PivotCalculatedItem, Error> ReadCalcItem(const pivot_calc::CalcItem& in, const pivot::PivotCache& cache,
+                                                         const std::vector<XlsbName>& book_names);
 
 /// The formula text of the calculated field `in`, resolved against `cache`, whose fields are all read.
-Expected<std::string, Error> ReadFieldFormula(const pcd::Field& in, const pivot::PivotCache& cache);
+Expected<std::string, Error> ReadFieldFormula(const pcd::Field& in, const pivot::PivotCache& cache,
+                                              const std::vector<XlsbName>& book_names);
 
 /// Sets `out`'s formula and names table from a calculated field's parsed formula; false when the records cannot hold
 /// it.
 bool WriteFieldFormula(std::optional<pivot::ParsedFormula>* parsed, const pivot::PivotCache& cache, ExcelHost host,
-                       pcd::Field* out);
+                       const NameTable& book_names, pcd::Field* out);
 
 /// Encodes a calculated item into `out`; false when the records cannot hold it.
 bool WriteCalcItem(const pivot::PivotCalculatedItem& in, std::optional<pivot::ParsedFormula>* parsed,
-                   const pivot::PivotCache& cache, ExcelHost host, pivot_calc::CalcItem* out);
+                   const pivot::PivotCache& cache, ExcelHost host, const NameTable& book_names,
+                   pivot_calc::CalcItem* out);
 
 /// The cache field `in` holds, without a calculated field's formula.
 Expected<pivot::PivotCacheField, Error> ReadField(const pcd::Field& in, pivot::PivotCache& cache, bool date1904);
@@ -116,7 +120,7 @@ Expected<pivot::PivotCacheField, Error> ReadField(const pcd::Field& in, pivot::P
 /// Encodes a cache field into `out`; an error when the records cannot hold it.
 Expected<void, Error> WriteField(const pivot::PivotCacheField& in, const PivotCacheFieldWritePlan* plan,
                                  std::optional<pivot::ParsedFormula>* parsed, const pivot::PivotCache& cache,
-                                 bool date1904, ExcelHost host, pcd::Field* out);
+                                 bool date1904, ExcelHost host, const NameTable& book_names, pcd::Field* out);
 
 /// Fills `cache`'s records from the decoded stream; its fields are all read.
 Expected<void, Error> ReadRecords(const cache_records::PivotCacheRecordsDoc& doc, pivot::PivotCache& cache,

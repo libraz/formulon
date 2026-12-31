@@ -13,11 +13,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
 
 #include "io/xlsb/emission_plan.h"
+#include "io/xlsb/ptg_writer.h"
 #include "passthrough_part.h"
 
 namespace formulon {
@@ -39,8 +41,15 @@ struct PivotPartOutcome {
 
 /// Fills `plan.pivot_caches` and `plan.sheet_pivots`. The retained parts the plan keeps are held in `numbers`, and
 /// generated parts are claimed there clear of them. A cache no table draws from is planned like any other group:
-/// kept while unchanged, else encoded, else left out.
-PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbers, EmissionPlan& plan);
+/// kept while unchanged, else encoded, else left out. A cache with a calculated formula that names a later function is
+/// always encoded, through `names` (`BuildLaterFunctionTable`): the record its kept token names may have moved.
+PivotPartOutcome plan_pivot_parts(const Workbook& wb, const NameTable& names, PartNumberAllocator& numbers,
+                                  EmissionPlan& plan);
+
+/// Appends to `names` the `_xlfn.` records the calculated formulas of the book's pivot caches name, each not yet in
+/// `seen`, with their marks.
+void collect_pivot_formula_names(const Workbook& wb, std::vector<std::string>& names, NameSet& seen,
+                                 PlaceholderMarks& marks);
 
 /// True for a retained pivot part whose group the pivot plan writes, or not;
 /// such a part never goes through the passthrough list. A group whose table

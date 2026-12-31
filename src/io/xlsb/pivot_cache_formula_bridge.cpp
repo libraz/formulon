@@ -8,18 +8,27 @@
 #include <utility>
 #include <vector>
 
+#include "io/future_functions.h"
 #include "io/xlsb/pivot_area_records.h"
+#include "io/xlsb/pivot_cache_bridge.h"
 #include "io/xlsb/pivot_cache_bridge_internal.h"
+#include "io/xlsb/pivot_cache_definition_records.h"
+#include "io/xlsb/pivot_calc_item_records.h"
+#include "io/xlsb/pivot_records_common.h"
 #include "io/xlsb/ptg_reader.h"
+#include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/ptg_writer.h"
+#include "io/xlsb/record.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
+#include "parser/formula_prefix.h"
 #include "pivot/pivot_formula_names.h"
 #include "utils/arena.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "utils/xsd_bool.h"
 #include "value.h"
+#include "workbook.h"
 
 namespace formulon {
 namespace io {
@@ -91,9 +100,10 @@ const parser::AstNode* MoveLiteralSigns(Arena& arena, const parser::AstNode& nod
                                         parser::FormulaWhitespace* whitespace = nullptr);
 
 /// Infix text of an rgce whose PtgSxName operands are the entries of `names` (the text of each PNames entry), each
-/// listed once, in order of first use.
+/// listed once, in order of first use, and whose later functions are named by `book_names`; they are spelled as shown.
 Expected<std::string, Error> RenderFormula(const std::vector<std::uint8_t>& rgce, const std::vector<std::uint8_t>& rgcb,
-                                           const std::vector<std::string>& names, const std::string& what) {
+                                           const std::vector<std::string>& names,
+                                           const std::vector<XlsbName>& book_names, const std::string& what) {
   Arena arena;
   parser::FormulaWhitespace whitespace;
   std::size_t next_new = 0;
@@ -110,12 +120,11 @@ Expected<std::string, Error> RenderFormula(const std::vector<std::uint8_t>& rgce
     return parser::make_name_ref(a, a.intern(names[index]));
   };
   const std::vector<std::string> no_sheets;
-  const std::vector<XlsbName> no_names;
   const std::vector<XlsbSheetRange> no_ranges;
   const XlsbExternalBooks no_books;
   ASSIGN_OR_RETURN(parser::AstNode * root,
                    decode_ptgs(ByteSpan{rgce.data(), rgce.size()}, ByteSpan{rgcb.data(), rgcb.size()}, arena, no_sheets,
-                               no_names, no_ranges, no_books, -1, std::nullopt, &whitespace, nullptr, name_operand));
+                               book_names, no_ranges, no_books, -1, std::nullopt, &whitespace, nullptr, name_operand));
   if (next_new != names.size()) {
     return Unmeasured(what + " names table with an unused entry");
   }
@@ -123,7 +132,8 @@ Expected<std::string, Error> RenderFormula(const std::vector<std::uint8_t>& rgce
   if (printed == nullptr) {
     return Corrupt(what + " is too large");
   }
-  return parser::format_formula(*printed, &whitespace);
+  return parser::strip_storage_prefixes(parser::format_formula(*printed, &whitespace), &stored_prefix_strips_on_read,
+                                        &stored_call_is_builtin);
 }
 
 parser::AstNode* Mutable(const parser::AstNode* node) {
@@ -276,9 +286,10 @@ bool HasTextItem(const pivot::PivotCache& cache, std::size_t field, std::string_
 
 /// Lowers a calculated field's or calculated item's formula, as `parsed_slot` holds it (null or empty when it does not
 /// parse), to rgce and its PNames entries; false when the tokens cannot hold it. Spaces and line feeds between tokens
-/// are kept; letter case, quotes around a name and the spelling of a number are not.
+/// are kept; letter case, quotes around a name and the spelling of a number are not. A later function is a token naming
+/// its record in `book_names`.
 bool LowerFormula(std::optional<pivot::ParsedFormula>* parsed_slot, const pivot::PivotCache& cache, ExcelHost host,
-                  std::vector<std::uint8_t>* rgce, std::vector<pivot_calc::PName>* names) {
+                  const NameTable& book_names, std::vector<std::uint8_t>* rgce, std::vector<pivot_calc::PName>* names) {
   if (parsed_slot == nullptr || !parsed_slot->has_value()) {
     return false;
   }
@@ -322,8 +333,7 @@ bool LowerFormula(std::optional<pivot::ParsedFormula>* parsed_slot, const pivot:
   };
   const std::vector<std::string> no_sheets;
   const SheetRangeTable no_ranges;
-  const NameTable no_names;
-  auto encoded = encode_ptgs(*root, no_sheets, no_ranges, no_names, PtgRootClass::kValue, host, std::nullopt,
+  auto encoded = encode_ptgs(*root, no_sheets, no_ranges, book_names, PtgRootClass::kValue, host, std::nullopt,
                              PtgEvaluation::kDynamicArray, NameShapes(), parsed.source, name_operand);
   if (!encoded || !encoded.value().rgcb.empty()) {
     return false;
@@ -379,8 +389,8 @@ bool WriteArea(const pivot::PivotArea& in, pivot_area::PivotArea* out) {
 
 namespace pivot_cache_bridge_detail {
 
-Expected<pivot::PivotCalculatedItem, Error> ReadCalcItem(const pivot_calc::CalcItem& in,
-                                                         const pivot::PivotCache& cache) {
+Expected<pivot::PivotCalculatedItem, Error> ReadCalcItem(const pivot_calc::CalcItem& in, const pivot::PivotCache& cache,
+                                                         const std::vector<XlsbName>& book_names) {
   if (in.field != pivot_calc::kNoField || !in.rgcb.empty()) {
     return Unmeasured("calculated item with a field index or formula extra data");
   }
@@ -429,7 +439,7 @@ Expected<pivot::PivotCalculatedItem, Error> ReadCalcItem(const pivot_calc::CalcI
     texts.push_back(std::move(text));
   }
   pivot::PivotCalculatedItem item;
-  ASSIGN_OR_RETURN(item.formula, RenderFormula(in.rgce, in.rgcb, texts, "calculated item"));
+  ASSIGN_OR_RETURN(item.formula, RenderFormula(in.rgce, in.rgcb, texts, book_names, "calculated item"));
   item.has_area = in.area.has_value();
   if (in.area) {
     ASSIGN_OR_RETURN(item.area, ReadArea(*in.area, cache));
@@ -442,7 +452,8 @@ Expected<pivot::PivotCalculatedItem, Error> ReadCalcItem(const pivot_calc::CalcI
 
 /// A calculated field's formula text: its PNames name cache fields (any field, a calculated one included) by
 /// index, each spelled as the formula spells a field name.
-Expected<std::string, Error> ReadFieldFormula(const pcd::Field& in, const pivot::PivotCache& cache) {
+Expected<std::string, Error> ReadFieldFormula(const pcd::Field& in, const pivot::PivotCache& cache,
+                                              const std::vector<XlsbName>& book_names) {
   if (!in.formula_rgcb.empty()) {
     return Unmeasured("calculated field formula extra data");
   }
@@ -468,14 +479,14 @@ Expected<std::string, Error> ReadFieldFormula(const pcd::Field& in, const pivot:
     pivot::append_formula_name(text, cache.fields()[name.field].name);
     texts.push_back(std::move(text));
   }
-  return RenderFormula(*in.formula_rgce, in.formula_rgcb, texts, "calculated field");
+  return RenderFormula(*in.formula_rgce, in.formula_rgcb, texts, book_names, "calculated field");
 }
 
 bool WriteFieldFormula(std::optional<pivot::ParsedFormula>* parsed, const pivot::PivotCache& cache, ExcelHost host,
-                       pcd::Field* out) {
+                       const NameTable& book_names, pcd::Field* out) {
   std::vector<pivot_calc::PName> names;
   std::vector<std::uint8_t> rgce;
-  if (!LowerFormula(parsed, cache, host, &rgce, &names)) {
+  if (!LowerFormula(parsed, cache, host, book_names, &rgce, &names)) {
     return false;
   }
   out->formula_rgce = std::move(rgce);
@@ -487,7 +498,8 @@ bool WriteFieldFormula(std::optional<pivot::ParsedFormula>* parsed, const pivot:
 }
 
 bool WriteCalcItem(const pivot::PivotCalculatedItem& in, std::optional<pivot::ParsedFormula>* parsed,
-                   const pivot::PivotCache& cache, ExcelHost host, pivot_calc::CalcItem* out) {
+                   const pivot::PivotCache& cache, ExcelHost host, const NameTable& book_names,
+                   pivot_calc::CalcItem* out) {
   if (in.has_field_attr || !in.extra_children_xml.empty()) {
     return false;
   }
@@ -496,7 +508,7 @@ bool WriteCalcItem(const pivot::PivotCalculatedItem& in, std::optional<pivot::Pa
   }
   std::vector<pivot_calc::PName> names;
   std::vector<std::uint8_t> rgce;
-  if (!LowerFormula(parsed, cache, host, &rgce, &names)) {
+  if (!LowerFormula(parsed, cache, host, book_names, &rgce, &names)) {
     return false;
   }
   out->field = pivot_calc::kNoField;
@@ -515,6 +527,83 @@ bool WriteCalcItem(const pivot::PivotCalculatedItem& in, std::optional<pivot::Pa
 }
 
 }  // namespace pivot_cache_bridge_detail
+
+std::vector<XlsbName> later_function_names(std::vector<XlsbName> names) {
+  for (XlsbName& name : names) {
+    if (!strings::case_insensitive_starts_with(name.name, parser::kFnPrefix)) {
+      name.name.clear();
+    }
+  }
+  return names;
+}
+
+bool names_workbook_records(const std::vector<std::uint8_t>& definition) {
+  constexpr std::size_t kFieldNameAt = 20;
+  const auto take_counted = [](ByteSpan& p, ByteSpan* out) {
+    const auto size = read_u32(p);
+    if (!size || p.size < size.value()) {
+      return false;
+    }
+    *out = ByteSpan{p.data, size.value()};
+    p = ByteSpan{p.data + size.value(), p.size - size.value()};
+    return true;
+  };
+  const auto any_operand = [](std::uint32_t, Arena& a) -> Expected<parser::AstNode*, Error> {
+    return parser::make_name_ref(a, "x");
+  };
+  for (const FramedRecord& record : split_records(definition)) {
+    ByteSpan p = record.payload;
+    if (record.type == pivot_records::kBeginPCDField) {
+      if (p.size < kFieldNameAt || (p.data[1] & pcd::kFieldFormula) == 0U) {
+        continue;
+      }
+      const bool captioned = (p.data[0] & pcd::kFieldCaption) != 0U;
+      p = ByteSpan{p.data + kFieldNameAt, p.size - kFieldNameAt};
+      if (!read_xlwidestring(p) || (captioned && !read_xlwidestring(p))) {
+        return true;
+      }
+    } else if (record.type != pivot_records::kBeginPCDCalcItem) {
+      continue;
+    } else if (!read_u32(p)) {
+      return true;
+    }
+    ByteSpan rgce;
+    ByteSpan rgcb;
+    Arena arena;
+    if (!take_counted(p, &rgce) || !take_counted(p, &rgcb) ||
+        !decode_ptgs(rgce, rgcb, arena, {}, {}, {}, {}, -1, std::nullopt, nullptr, nullptr, any_operand)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void collect_calculated_formula_names(const pivot::PivotCache& cache, std::vector<std::string>& names, NameSet& seen,
+                                      PlaceholderMarks& marks) {
+  pivot::ParsedCacheFormulas formulas;
+  Workbook::parse_pivot_cache_formulas(cache, &formulas);
+  for (const auto* parsed_formulas : {&formulas.fields, &formulas.items}) {
+    for (const std::optional<pivot::ParsedFormula>& parsed : *parsed_formulas) {
+      if (!parsed) {
+        continue;
+      }
+      std::vector<std::string> found;
+      std::vector<std::string> user_functions;
+      NameSet found_seen;
+      collect_ptg_names(*parsed->root, found, found_seen, nullptr, user_functions, marks);
+      for (std::string& name : found) {
+        // The others stand for the formula's fields and items; IFERROR is called by its id, and its record is not
+        // needed.
+        if (strings::case_insensitive_starts_with(name, parser::kFnPrefix) &&
+            !DeclaresHiddenNameOnly(std::string_view(name).substr(parser::kFnPrefix.size())) &&
+            seen.insert(name).second) {
+          names.push_back(std::move(name));
+        }
+      }
+    }
+  }
+}
+
 }  // namespace xlsb
 }  // namespace io
 }  // namespace formulon

@@ -821,7 +821,7 @@ TEST(RichValuePreserve, PicturesCrossBetweenXlsxAndXlsb) {
 std::vector<std::vector<bool>> WrittenPivots(const Workbook& wb) {
   PartNumberAllocator numbers;
   xlsb::EmissionPlan plan;
-  return xlsb::plan_pivot_parts(wb, numbers, plan).written;
+  return xlsb::plan_pivot_parts(wb, {}, numbers, plan).written;
 }
 
 TEST(RichValuePreserve, XlsbErrorOnlyBooksWriteTheErrorTable) {

@@ -409,7 +409,8 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   io::HoldVerbatimParts(workbook, left_out, part_numbers);
   // The pivot plan decides which blocked pivots keep their anchor's rich value, so it precedes the metadata plan.
   EmissionPlan pivots;
-  const PivotPartOutcome pivot_outcome = plan_pivot_parts(workbook, part_numbers, pivots);
+  const PivotPartOutcome pivot_outcome =
+      plan_pivot_parts(workbook, BuildLaterFunctionTable(ordered_names), part_numbers, pivots);
   ASSIGN_OR_RETURN(const VerbatimMetadataConversion metadata_conversion,
                    convert_verbatim_metadata(workbook, WorkbookFormat::Xlsb));
   const MetadataPlan metadata = BuildMetadataPlan(workbook, pivot_outcome.written,

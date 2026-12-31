@@ -21,6 +21,7 @@
 #include "io/sheet_formula_sites.h"
 #include "io/xlsb/external_link_writer.h"
 #include "io/xlsb/frt_records.h"
+#include "io/xlsb/pivot_part_plan.h"
 #include "io/xlsb/ptg_targets.h"
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/record.h"
@@ -176,8 +177,8 @@ void WalkSheetFormulas(const Workbook& wb, Collectors&... collectors) {
   }
 }
 
-/// The `BrtName` slots of a save: defined names on construction, then each sheet formula, then the table formulas
-/// and the ordering in `finish`.
+/// The `BrtName` slots of a save: defined names on construction, then each sheet formula, then the table formulas,
+/// the calculated formulas of the pivot caches and the ordering in `finish`.
 struct NameCollector {
   explicit NameCollector(const Workbook& book);
   void begin_sheet(std::size_t sheet_index);
@@ -244,6 +245,7 @@ void NameCollector::finish(std::vector<OrderedName>& ordered_names) {
     CollectNamesFromFormula(formula, static_cast<std::int32_t>(sheet_index), defined_scopes, names, seen, invisible,
                             invisible_seen, qualified, {}, user_function_names, marks);
   });
+  collect_pivot_formula_names(wb, names, seen, marks);
   // Cell spellings come first; each candidate keeps its scope for the visibility test.
   const std::size_t defined_count = wb.defined_names().size();
   std::vector<std::string> user_function_stubs;
@@ -498,6 +500,16 @@ NameTable BuildNameTableForScope(const Workbook& wb, const std::vector<OrderedNa
     name_table.emplace(sheet_scoped_name_key(defined[k].local_sheet_id, defined[k].name), defined_ilbl[k]);
   }
   return name_table;
+}
+
+NameTable BuildLaterFunctionTable(const std::vector<OrderedName>& ordered_names) {
+  NameTable table;
+  for (std::size_t i = 0; i < ordered_names.size(); ++i) {
+    if (strings::case_insensitive_starts_with(ordered_names[i].name, parser::kFnPrefix)) {
+      table.emplace(ordered_names[i].name, static_cast<std::uint32_t>(i + 1));
+    }
+  }
+  return table;
 }
 
 // ---------------------------------------------------------------------------

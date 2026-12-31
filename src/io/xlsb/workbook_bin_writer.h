@@ -46,6 +46,10 @@ void BuildOrderedNames(const Workbook& wb, std::vector<OrderedName>& ordered_nam
 NameTable BuildNameTableForScope(const Workbook& wb, const std::vector<OrderedName>& ordered_names,
                                  std::int32_t scope_sheet_id);
 
+/// The `name -> ilbl` map of the `_xlfn.` records alone, for a calculated formula of a pivot cache: its other names are
+/// the cache's own fields and items.
+NameTable BuildLaterFunctionTable(const std::vector<OrderedName>& ordered_names);
+
 /// Builds the `BrtExternSheet` table for the whole workbook, with the
 /// external links its entries can name, and fills `ordered_names` as
 /// `BuildOrderedNames` does, over one walk of the sheet formulas.

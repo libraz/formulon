@@ -510,7 +510,8 @@ Expected<std::vector<std::string>, Error> LoadSheetDependentParts(
   // Pivot caches and tables, reached through the sheet relationships the
   // loop above stored. Runs after every sheet is decoded because a table
   // is attached to its sheet and its cache is workbook-level.
-  LoadPivotParts(zip, wb, book_rels, consumed_parts, retained_part_origins, deferred_spill_anchors, &table_diagnostics);
+  LoadPivotParts(zip, wb, name_table, book_rels, consumed_parts, retained_part_origins, deferred_spill_anchors,
+                 &table_diagnostics);
 
   return dropped_tables;
 }

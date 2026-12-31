@@ -926,6 +926,31 @@ TEST(XlsbPivotCacheBridge, IfErrorInAFormulaKeepsItsJumps) {
                                        0x03, 0x00, 0x1E, 0x01, 0x00, 0x19, 0x08, 0x02, 0x00, 0x41, 0xE0, 0x01}));
 }
 
+// A function without an id is a token naming its `_xlfn.` record of the workbook; no other record is one.
+TEST(XlsbPivotCacheBridge, ALaterFunctionIsNamedThroughTheWorkbook) {
+  pivot::PivotCache cache = FirstCache("C13_calc_item");
+  const std::string formula = "IFS(Region[East]>0,1,TRUE,0)";
+  cache.mutable_calculated_items()[0].formula = formula;
+  EXPECT_FALSE(ToXlsb(cache, false, "rId1").has_value());
+  pivot::ParsedCacheFormulas formulas;
+  Workbook::parse_pivot_cache_formulas(cache, &formulas);
+  auto parts = pivot_cache_to_xlsb(cache, std::move(formulas), false, default_excel_profile().host, "rId1", nullptr,
+                                   NameTable{{"_xlfn.IFS", 2U}});
+  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  const auto read = [&](std::string_view second) {
+    std::vector<XlsbName> names(2U);
+    names[0].name = "Amt";
+    names[1].name = second;
+    return pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false,
+                                 later_function_names(std::move(names)));
+  };
+  auto back = read("_xlfn.IFS");
+  ASSERT_TRUE(back.has_value()) << back.error().message;
+  ASSERT_EQ(back.value().calculated_items().size(), 1U);
+  EXPECT_EQ(back.value().calculated_items()[0].formula, formula);
+  EXPECT_FALSE(read("Rate").has_value());
+}
+
 // The records name an item by index; one that is not a plain word, or that reads as a position, is quoted in the text.
 TEST(XlsbPivotCacheBridge, AnItemNameThatNeedsQuotesIsReadQuoted) {
   for (const auto& [item, formula] :

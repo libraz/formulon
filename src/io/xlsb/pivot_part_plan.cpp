@@ -145,6 +145,16 @@ std::unordered_set<std::uint32_t> passthrough_pivot_cache_ids(const Workbook& wb
   return out;
 }
 
+void collect_pivot_formula_names(const Workbook& wb, std::vector<std::string>& names, NameSet& seen,
+                                 PlaceholderMarks& marks) {
+  const eval::ScopedEvalProfile profile_scope(wb.excel_profile(), wb.text_index_unit());
+  for (const auto& cache : wb.pivot_caches()) {
+    if (cache != nullptr) {
+      collect_calculated_formula_names(*cache, names, seen, marks);
+    }
+  }
+}
+
 bool is_retained_pivot_part(const Workbook& wb, const PassthroughPart& part) {
   if (part.retained_origin == PassthroughPart::RetainedOrigin::kPivotCacheDefinition ||
       part.retained_origin == PassthroughPart::RetainedOrigin::kPivotCacheRecords) {
@@ -164,7 +174,8 @@ bool is_retained_pivot_part(const Workbook& wb, const PassthroughPart& part) {
   return !PassthroughOnlyGroup(wb, cache_id, GroupOf(wb, cache_id));
 }
 
-PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbers, EmissionPlan& plan) {
+PivotPartOutcome plan_pivot_parts(const Workbook& wb, const NameTable& names, PartNumberAllocator& numbers,
+                                  EmissionPlan& plan) {
   plan.sheet_pivots.assign(wb.sheet_count(), {});
   PivotPartOutcome outcome;
   outcome.lost_tables.assign(wb.sheet_count(), 0U);
@@ -182,6 +193,9 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbe
     GroupFacts& group_facts = facts_of(cache_id);
     if (!group_facts.kept) {
       group_facts.kept = KeptParts(wb, cache_id, group_facts.group);
+      if (!group_facts.kept->empty() && names_workbook_records(group_facts.kept->front()->bytes)) {
+        group_facts.kept->clear();
+      }
     }
     return *group_facts.kept;
   };
@@ -267,7 +281,7 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbe
       }
       const PivotCacheWritePlan write_plan = build_pivot_cache_write_plan(*cache, users, wb.date1904());
       auto parts = id_free ? pivot_cache_to_xlsb(*cache, std::move(formulas), wb.date1904(), wb.excel_profile().host,
-                                                 kPivotCacheRecordsRelId, &write_plan)
+                                                 kPivotCacheRecordsRelId, &write_plan, names)
                            : Expected<XlsbPivotCacheParts, Error>(not_writable("pivot_cache", 0));
       for (std::size_t m = 0; parts && m < group.size(); ++m) {
         // The lines address each field's items as the cache part lists them.

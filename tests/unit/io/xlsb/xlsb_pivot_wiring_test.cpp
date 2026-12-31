@@ -23,9 +23,11 @@
 #include "io/ooxml_reader.h"
 #include "io/ooxml_writer.h"
 #include "io/xlsb/pivot_cache_bridge.h"
+#include "io/xlsb/pivot_cache_definition_records.h"
 #include "io/xlsb/pivot_records_common.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
+#include "io/xlsb/record_writer.h"
 #include "io/xlsb/writer.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
@@ -118,6 +120,56 @@ tc::Bytes UnmodelledGroup() {
   }
   ADD_FAILURE() << "no cache field in " << name;
   return source;
+}
+
+constexpr const char* kFirstDefinition = "xl/pivotCache/pivotCacheDefinition1.bin";
+
+/// An Excel save whose calculated field is `rgce`, by default `XOR(TRUE,TRUE)` as Excel stores a function without an
+/// id: a token naming the workbook's one hidden name `_xlfn.XOR`, then the call counting that name as an argument.
+tc::Bytes LaterFunctionField(const tc::Bytes& rgce = {0x23, 0x01, 0x00, 0x00, 0x00, 0x1D, 0x01, 0x1D, 0x01, 0x42, 0x03,
+                                                      0xFF, 0x00}) {
+  const tc::Bytes source = tc::ReadBytes(Fixture("xlsb_pivot_twins/c4_calcfield_ref_renamed.xlsb"));
+  const tc::Bytes part = tc::ReadPart(source, kFirstDefinition).value_or(tc::Bytes{});
+  auto doc = decode_pivot_cache_definition(SpanOf(part));
+  if (!doc || !doc.value().fields.back().formula_rgce) {
+    ADD_FAILURE() << "no calculated field in " << kFirstDefinition;
+    return source;
+  }
+  doc.value().fields.back().formula_rgce = rgce;
+
+  tc::Bytes name = {0x0B, 0x00, 0x02, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF};
+  emit_xlwidestring(name, "_xlfn.XOR");
+  const tc::Bytes formula = {0x02, 0x00, 0x00, 0x00, 0x1C, 0x1D, 0x00, 0x00, 0x00, 0x00};
+  name.insert(name.end(), formula.begin(), formula.end());
+  name.insert(name.end(), 16U, 0xFF);
+  const tc::Bytes book = tc::ReadPart(source, "xl/workbook.bin").value_or(tc::Bytes{});
+  tc::Bytes named;
+  for (const FramedRecord& record : split_records(book)) {
+    emit_record(named, record.type, record.payload);
+    if (record.type == static_cast<std::uint16_t>(XlsbRecordType::BrtEndExternals)) {
+      emit_record(named, static_cast<std::uint16_t>(XlsbRecordType::BrtName), name);
+    }
+  }
+  return RepackWithEntries(
+      source, {{"xl/workbook.bin", named}, {kFirstDefinition, encode_pivot_cache_definition(doc.value())}});
+}
+
+/// The name text of each BrtName of `package`, in order; ASCII names only.
+std::vector<std::string> BookNames(const std::vector<std::uint8_t>& package) {
+  constexpr std::size_t kNameAt = 9;
+  std::vector<std::string> out;
+  const tc::Bytes book = tc::ReadPart(package, "xl/workbook.bin").value_or(tc::Bytes{});
+  for (const FramedRecord& record : split_records(book)) {
+    if (record.type != static_cast<std::uint16_t>(XlsbRecordType::BrtName)) {
+      continue;
+    }
+    std::string text;
+    for (std::size_t i = 0; i < record.payload.data[kNameAt]; ++i) {
+      text.push_back(static_cast<char>(record.payload.data[kNameAt + 4U + 2U * i]));
+    }
+    out.push_back(std::move(text));
+  }
+  return out;
 }
 
 void ExpectValidXlsb(const std::vector<std::uint8_t>& bytes) {
@@ -666,6 +718,63 @@ TEST(XlsbPivotWiring, ARefusedTableLeavesTheOtherOnItsCache) {
       }
     }
   }
+}
+
+// The name token of a function without an id still names that function after a save, whatever names the book gained,
+// and so does the one of a book read from .xlsx, which holds no such name.
+TEST(XlsbPivotWiring, ALaterFunctionOfACalculatedFieldKeepsItsName) {
+  const tc::Bytes source = LaterFunctionField();
+  ASSERT_EQ(BookNames(source), std::vector<std::string>{"_xlfn.XOR"});
+  auto xlsx = write_ooxml(LoadXlsb(source));
+  ASSERT_TRUE(xlsx.has_value()) << xlsx.error().message;
+  for (const auto& [from_xlsx, named] : {std::pair{false, false}, std::pair{false, true}, std::pair{true, true}}) {
+    SCOPED_TRACE(::testing::Message() << from_xlsx << named);
+    Workbook wb = Workbook::create();
+    if (from_xlsx) {
+      auto read = read_ooxml(SpanOf(xlsx.value()));
+      ASSERT_TRUE(read.has_value()) << read.error().message;
+      wb = std::move(read.value().workbook);
+    } else {
+      wb = LoadXlsb(source);
+    }
+    ASSERT_EQ(wb.pivot_caches().size(), 1U);
+    EXPECT_EQ(wb.pivot_caches()[0]->fields().back().formula, std::optional<std::string>("XOR(TRUE,TRUE)"));
+    if (named) {
+      ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("Another", "Sheet1!$A$1")));
+    }
+    auto saved = write_xlsb_with_result(wb);
+    ASSERT_TRUE(saved.has_value()) << saved.error().message;
+    EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 0U);
+    const auto definitions = Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition");
+    ASSERT_EQ(definitions.size(), 1U);
+    auto doc = decode_pivot_cache_definition(SpanOf(definitions.begin()->second));
+    ASSERT_TRUE(static_cast<bool>(doc)) << doc.error().message;
+    const auto& rgce = doc.value().fields.back().formula_rgce;
+    ASSERT_TRUE(rgce.has_value());
+    ASSERT_GE(rgce->size(), 5U);
+    ASSERT_EQ(rgce->front(), 0x23U);
+    const std::vector<std::string> names = BookNames(saved.value().bytes);
+    const std::size_t index = (*rgce)[1];
+    ASSERT_GE(index, 1U);
+    ASSERT_LE(index, names.size()) << ::testing::PrintToString(names);
+    EXPECT_EQ(names[index - 1U], "_xlfn.XOR") << ::testing::PrintToString(names);
+    ExpectValidXlsb(saved.value().bytes);
+    EXPECT_EQ(PivotCount(LoadXlsb(saved.value().bytes)), PivotCount(wb));
+  }
+}
+
+// A cache whose formula names a record by its number is never written back as kept: one whose formula the pivot formula
+// parser refuses, here for its MAX, is left out and counted.
+TEST(XlsbPivotWiring, AKeptNameTokenTheWriterCannotEncodeIsCounted) {
+  const Workbook wb = LoadXlsb(LaterFunctionField(
+      {0x23, 0x01, 0x00, 0x00, 0x00, 0x1E, 0x01, 0x00, 0x42, 0x01, 0x07, 0x00, 0x42, 0x02, 0xFF, 0x00}));
+  ASSERT_EQ(wb.pivot_caches().size(), 1U);
+  ASSERT_GT(PivotCount(wb), 0U);
+  EXPECT_EQ(wb.pivot_caches()[0]->fields().back().formula, std::optional<std::string>("XOR(MAX(1))"));
+  auto saved = write_xlsb_with_result(wb);
+  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, PivotCount(wb));
+  EXPECT_TRUE(Parts(saved.value().bytes, "xl/pivotCache/").empty());
 }
 
 // Three groups in one book, one of them edited: the generated parts are numbered clear of the retained ones.

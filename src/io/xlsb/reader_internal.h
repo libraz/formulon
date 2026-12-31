@@ -80,10 +80,11 @@ struct RetainedPartOrigins {
 };
 
 /// Decodes every pivot cache and table into `wb`, consuming the relationships of the modelled groups and
-/// recording in `origins` what each retained pivot part fingerprints against.
-void LoadPivotParts(const ZipReader& zip, Workbook& wb, std::vector<UnknownRelationship>& book_rels,
-                    std::unordered_set<std::string>& consumed_parts, RetainedPartOrigins& origins,
-                    const std::vector<DeferredSpillAnchor>& deferred_spill_anchors, ReadDiagnostics* diagnostics);
+/// recording in `origins` what each retained pivot part fingerprints against. `names` is the workbook's name table.
+void LoadPivotParts(const ZipReader& zip, Workbook& wb, const std::vector<XlsbName>& names,
+                    std::vector<UnknownRelationship>& book_rels, std::unordered_set<std::string>& consumed_parts,
+                    RetainedPartOrigins& origins, const std::vector<DeferredSpillAnchor>& deferred_spill_anchors,
+                    ReadDiagnostics* diagnostics);
 
 /// Moves a sheet's drawing from the retained tail record and its unknown
 /// relationship onto `Sheet::drawing_rel_target`, which makes it editable as
