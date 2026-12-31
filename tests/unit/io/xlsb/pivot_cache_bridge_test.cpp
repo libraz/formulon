@@ -917,6 +917,24 @@ TEST(XlsbPivotCacheBridge, WhitespaceInAFormulaIsKept) {
   }
 }
 
+// The records name an item by index; one that is not a plain word, or that reads as a position, is quoted in the text.
+TEST(XlsbPivotCacheBridge, AnItemNameThatNeedsQuotesIsReadQuoted) {
+  for (const auto& [item, formula] :
+       {std::pair{"North East", "Region['North East']+Region[West]"}, std::pair{"2024", "Region['2024']+Region[West]"},
+        std::pair{"O'Hara", "Region['O''Hara']+Region[West]"}}) {
+    SCOPED_TRACE(formula);
+    pivot::PivotCache cache = FirstCache("C13_calc_item");
+    cache.mutable_fields()[0].shared_items[0] = Value::text(item);
+    cache.mutable_calculated_items()[0].formula = formula;
+    auto parts = ToXlsb(cache, false, "rId1");
+    ASSERT_TRUE(parts.has_value()) << parts.error().message;
+    auto back = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
+    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_EQ(back.value().calculated_items().size(), 1U);
+    EXPECT_EQ(back.value().calculated_items()[0].formula, formula);
+  }
+}
+
 TEST(XlsbPivotCacheBridge, RefusesANamedRangeSource) {
   pivot::PivotCache cache = FirstCache("B01_base");
   cache.mutable_worksheet_source().name = "Data";

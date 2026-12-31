@@ -55,22 +55,27 @@ inline std::optional<std::size_t> formula_ref_slot(std::string_view name, std::s
   return index < ref_count ? std::optional<std::size_t>(index) : std::nullopt;
 }
 
-/// Appends a field name as the formula text writes it: bare when it reads back
-/// as one identifier run, else `'...'` with quotes doubled.
-inline void append_formula_name(std::string& out, std::string_view name) {
-  bool quote = name.empty() || strings::case_insensitive_starts_with(name, kFormulaRefPrefix);
-  for (std::size_t i = 0; !quote && i < name.size(); ++i) {
-    quote = !is_formula_name_byte(static_cast<unsigned char>(name[i]));
-  }
-  if (!quote) {
-    out.append(name);
-    return;
-  }
+/// Appends `name` as `'...'` with quotes doubled.
+inline void append_quoted_formula_name(std::string& out, std::string_view name) {
   out.push_back('\'');
   for (const char ch : name) {
     out.append(ch == '\'' ? 2U : 1U, ch);
   }
   out.push_back('\'');
+}
+
+/// Appends a field name as the formula text writes it: bare when it reads back
+/// as one identifier run, else quoted.
+inline void append_formula_name(std::string& out, std::string_view name) {
+  bool quote = name.empty() || strings::case_insensitive_starts_with(name, kFormulaRefPrefix);
+  for (std::size_t i = 0; !quote && i < name.size(); ++i) {
+    quote = !is_formula_name_byte(static_cast<unsigned char>(name[i]));
+  }
+  if (quote) {
+    append_quoted_formula_name(out, name);
+  } else {
+    out.append(name);
+  }
 }
 
 }  // namespace formulon::pivot

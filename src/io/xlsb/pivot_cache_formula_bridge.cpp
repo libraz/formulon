@@ -413,10 +413,15 @@ Expected<pivot::PivotCalculatedItem, Error> ReadCalcItem(const pivot_calc::CalcI
       item_text = PositionText(pair.flags, pair.item);
     } else {
       const Value& item = field.shared_items[pair.item];
-      if (!item.is_text() || !IsPlainItem(item.as_text()) || PositionOf(item.as_text())) {
-        return Unmeasured("calculated item name that is not a plain Field[Item]");
+      if (!item.is_text() || item.as_text().empty()) {
+        return Unmeasured("calculated item name over an item that is not text");
       }
-      item_text = std::string(item.as_text());
+      // Quotes keep a word with other characters whole, and a number from reading as a position.
+      if (IsPlainItem(item.as_text()) && !PositionOf(item.as_text())) {
+        item_text = std::string(item.as_text());
+      } else {
+        pivot::append_quoted_formula_name(item_text, item.as_text());
+      }
     }
     std::string text;
     pivot::append_formula_name(text, field.name);
