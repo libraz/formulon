@@ -316,7 +316,7 @@ Expected<ParsedCell, Error> parse_cell_element(const pugi::xml_node& node, std::
     }
     return e;
   }
-  ParsedCell out = payload_or.value();
+  ParsedCell out = std::move(payload_or.value());
   out.row = row;
   out.col = col;
   out.formula = std::move(formula);
