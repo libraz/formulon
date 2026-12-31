@@ -1140,6 +1140,26 @@ TEST(PivotCacheCalculated, AControlCharacterInAFormulaIsReadAndWrittenAsExcelSpe
   EXPECT_TRUE(Has(out, items)) << out;
 }
 
+// Excel stores a later function of a calculated formula under its prefix, as in a cell; the model holds the shown name.
+TEST(PivotCacheCalculated, ALaterFunctionIsStoredWithItsPrefix) {
+  const std::string field =
+      "<cacheField name=\"Price\" numFmtId=\"0\" formula=\"_xlfn.IFS(Amt>100,1,TRUE,0)\" databaseField=\"0\"/>";
+  const std::string items =
+      "<calculatedItems count=\"1\"><calculatedItem formula=\"_xlfn.XOR(Region[North]>1,TRUE)\"/></calculatedItems>";
+  pivot::PivotCache cache = ReadCache(DefinitionXml("", std::string(kCalcItemFields) + field, items));
+  ASSERT_EQ(cache.fields().size(), 3U);
+  EXPECT_EQ(cache.fields()[2].formula, std::optional<std::string>("IFS(Amt>100,1,TRUE,0)"));
+  ASSERT_EQ(cache.calculated_items().size(), 1U);
+  EXPECT_EQ(cache.calculated_items()[0].formula, "XOR(Region[North]>1,TRUE)");
+  std::string out = write_pivot_cache_definition(cache);
+  EXPECT_TRUE(Has(out, field)) << out;
+  EXPECT_TRUE(Has(out, items)) << out;
+  // A name in quotes, a text constant and an earlier function stay as written.
+  cache.mutable_fields()[2].formula = "SUM('IFS(a)',LEN(\"XOR(\"))";
+  out = write_pivot_cache_definition(cache);
+  EXPECT_TRUE(Has(out, "formula=\"SUM('IFS(a)',LEN(&quot;XOR(&quot;))\"")) << out;
+}
+
 TEST(PivotCacheCalculated, AuthoredCalculatedFieldWritesNoChildren) {
   pivot::PivotCache cache;
   pivot::PivotCacheField calc;

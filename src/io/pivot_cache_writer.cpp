@@ -17,13 +17,17 @@
 #include <string_view>
 #include <vector>
 
+#include "excel_profile.h"
+#include "io/future_functions.h"
 #include "io/ooxml_defs.h"
 #include "io/pivot_attr_names.h"
 #include "io/pivot_built_defaults.h"
 #include "io/xml_utils.h"
+#include "parser/formula_prefix.h"
 #include "pivot/date_serial.h"
 #include "pivot/field_grouping.h"
 #include "pivot/pivot_cache.h"
+#include "pivot/pivot_formula_names.h"
 #include "pivot/pivot_table.h"
 #include "pivot/record_access.h"
 #include "pivot/shared_items_hints.h"
@@ -400,6 +404,31 @@ void AppendFieldGroup(std::string& out, const pivot::FieldGroup& group, const pi
   out.append("</fieldGroup>");
 }
 
+/// Emits the `formula` attribute of a calculated field or item, a call to a later function under its storage prefix.
+void AppendCalculatedFormula(std::string& out, std::string_view formula) {
+  // The spelling without a host: a call Mac Excel lacks stays as the model holds it, as the reader leaves it.
+  const parser::StorageFunctionNameSpeller spell = storage_call_speller(ExcelHost::kMac365);
+  std::string stored;
+  for (std::size_t i = 0; i < formula.size();) {
+    if (formula[i] == '"' || formula[i] == '\'') {
+      i = parser::CopyQuotedRun(formula, i, formula[i], stored);
+      continue;
+    }
+    std::size_t end = i;
+    while (end < formula.size() && pivot::is_formula_name_byte(static_cast<unsigned char>(formula[end]))) {
+      ++end;
+    }
+    if (end == i) {
+      stored.push_back(formula[i++]);
+      continue;
+    }
+    const std::string_view run = formula.substr(i, end - i);
+    stored.append(end < formula.size() && formula[end] == '(' ? spell(run) : std::string(run));
+    i = end;
+  }
+  append_xml_attr_text(out, "formula", stored);
+}
+
 /// Emits `<calculatedItems>`; nothing when the cache has none.
 void AppendCalculatedItems(std::string& out, const std::vector<pivot::PivotCalculatedItem>& items) {
   if (items.empty()) {
@@ -411,7 +440,7 @@ void AppendCalculatedItems(std::string& out, const std::vector<pivot::PivotCalcu
     if (item.has_field_attr) {
       append_xml_attr_uint(out, "field", item.cache_field_index);
     }
-    append_xml_attr_text(out, "formula", item.formula);
+    AppendCalculatedFormula(out, item.formula);
     if (!item.has_area && item.extra_children_xml.empty()) {
       out.append("/>");
       continue;
@@ -680,7 +709,7 @@ std::string write_pivot_cache_definition(const pivot::PivotCache& cache, const P
       append_xml_attr_uint(out, "numFmtId", *field.num_fmt_id);
     }
     if (field.formula.has_value()) {
-      append_xml_attr_text(out, "formula", *field.formula);
+      AppendCalculatedFormula(out, *field.formula);
     }
     // `databaseField` defaults to true; emit `="0"` only for a
     // grouping-derived field so it is excluded from record output on read.

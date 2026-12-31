@@ -16,11 +16,13 @@
 #include <utility>
 #include <vector>
 
+#include "io/future_functions.h"
 #include "io/ooxml_defs.h"
 #include "io/pivot_attr_names.h"
 #include "io/pivot_built_defaults.h"
 #include "io/xml_utils.h"
 #include "io/xsd_double.h"
+#include "parser/formula_prefix.h"
 #include "pivot/field_grouping.h"
 #include "pivot/pivot_cache.h"
 #include "pugixml.hpp"
@@ -222,10 +224,16 @@ pivot::PivotArea ReadPivotArea(const pugi::xml_node& node) {
   return area;
 }
 
+/// The `formula` attribute of a calculated field or item, without the storage prefix of a later function.
+std::string CalculatedFormula(const pugi::xml_node& node) {
+  return parser::strip_storage_prefixes(attr_text(node, "formula"), &stored_prefix_strips_on_read,
+                                        &stored_call_is_builtin);
+}
+
 /// Decodes one `<calculatedItem>`.
 pivot::PivotCalculatedItem ReadCalculatedItem(const pugi::xml_node& node) {
   pivot::PivotCalculatedItem item;
-  item.formula = attr_text(node, "formula");
+  item.formula = CalculatedFormula(node);
   item.has_area = static_cast<bool>(node.child("pivotArea"));
   item.area = ReadPivotArea(node.child("pivotArea"));
   if (const std::optional<std::uint32_t> field = parse_xml_u32_attr_strict(node.attribute("field")); field) {
@@ -307,7 +315,7 @@ Expected<pivot::PivotCache, Error> read_pivot_cache_definition(const std::vector
       }
       field.num_fmt_id = parse_xml_u32_attr_strict(f.attribute("numFmtId"));
       if (f.attribute("formula")) {
-        field.formula = attr_text(f, "formula");
+        field.formula = CalculatedFormula(f);
       }
       capture_unknown_attrs(f, {"name", "caption", "databaseField", "numFmtId", "formula"}, field.extra_attrs);
       capture_unknown_children(f, {"sharedItems", "fieldGroup"}, field.trailing_children_xml);
