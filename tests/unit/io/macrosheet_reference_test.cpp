@@ -469,6 +469,34 @@ TEST(MacroSheetReference, AnXlsxSaveWritesAnXlsbDialogSheetAsAnEmptyWorksheet) {
   EXPECT_EQ(back.value().workbook.sheet(1).cell_at(0U, 0U), nullptr);
 }
 
+// A save to the other format turns the sheet into a worksheet and reports it once; a save to its own keeps it.
+TEST(MacroSheetReference, ASaveThatLosesTheSheetKindCountsTheSheet) {
+  const auto deferred = [](const Workbook& wb, bool xlsb) {
+    if (xlsb) {
+      auto saved = io::xlsb::write_xlsb_with_result(wb);
+      EXPECT_TRUE(static_cast<bool>(saved));
+      return saved ? saved.value().diagnostics.deferred_feature_count : 99U;
+    }
+    auto saved = io::write_ooxml_with_result(wb);
+    EXPECT_TRUE(static_cast<bool>(saved));
+    return saved ? saved.value().diagnostics.deferred_feature_count : 99U;
+  };
+  const Workbook from_xlsx = LoadAndRecalc();
+  EXPECT_EQ(deferred(from_xlsx, true), 1U);
+  EXPECT_EQ(deferred(from_xlsx, false), 0U);
+
+  const std::vector<std::uint8_t> body = ExcelMacroSheetBin();
+  const std::string_view rel_types[] = {
+      kMacroRel, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet"};
+  for (const std::string_view rel_type : rel_types) {
+    SCOPED_TRACE(rel_type);
+    auto loaded = io::xlsb::read_xlsb(test::span_of(XlsbWithSecondSheetAs(rel_type, &body)));
+    ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
+    EXPECT_EQ(deferred(loaded.value().workbook, false), 1U);
+    EXPECT_EQ(deferred(loaded.value().workbook, true), 0U);
+  }
+}
+
 // An .xlsb save copies an .xlsb macro sheet's part as read and builds no body for it, so its loaded values add no
 // shared string: the table matches the one written for the same part under a dialog-sheet relationship, which loads
 // no cells.

@@ -568,9 +568,16 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
     for (const std::size_t orphans : plan.custom_views.orphan_sheet_views) {
       diagnostics->deferred_feature_count += static_cast<std::uint32_t>(orphans);
     }
-    // An xlsb sheet's print records the reader could not state exactly stay retained for an xlsb save only.
     for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
       const Sheet& sheet = wb.sheet(s);
+      // A macro or dialog sheet of an .xlsb is written as a worksheet of its stored values.
+      if (sheet.is_opaque_ooxml_sheet() && !IsKeptOpaqueSheet(sheet)) {
+        StructuredLog("ooxml_writer.sheet_written_as_worksheet")
+            .field("sheet_index", static_cast<std::int64_t>(s))
+            .warn();
+        ++diagnostics->deferred_feature_count;
+      }
+      // An xlsb sheet's print records the reader could not state exactly stay retained for an xlsb save only.
       if (const std::uint32_t lost =
               xlsb::unwritten_print_families(sheet.xlsb_tail().after_hyperlinks, sheet.print_settings());
           lost != 0U) {

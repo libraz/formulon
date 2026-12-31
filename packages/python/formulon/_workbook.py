@@ -1101,7 +1101,8 @@ class SaveDiagnostics:
     #: slicers), a workbook setting (protection, properties, book views), a custom table style, and each custom view and
     #: each custom sheet view without its workbook view. XLSX: each PivotTable of an XLSB source the reader could not
     #: model, each custom view of an XLSB source with no XLSX form (one holding an automatic page break), and each print
-    #: record family of an XLSB sheet the model cannot state exactly, which is kept for an XLSB save only. Both: rich
+    #: record family of an XLSB sheet the model cannot state exactly, which is kept for an XLSB save only. Both: each
+    #: macro or dialog sheet of a source in the other format, written as a worksheet of its stored values; rich
     #: values kept as stored, once, when a rich error in the book is saved as a plain error or their metadata part is
     #: dropped (otherwise each cell keeps its rich value); each pivot group the reader could not model (its cache,
     #: records and the PivotTables drawing from it), left out whole once an edit has moved references, unless the save

@@ -126,6 +126,10 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
   std::uint32_t count = 0U;
   for (std::size_t i = 0; i < workbook.sheet_count(); ++i) {
     const Sheet& sheet = workbook.sheet(i);
+    // A macro or dialog sheet of an .xlsx is written as a worksheet of its stored values.
+    const bool kind_lost =
+        sheet.is_opaque_ooxml_sheet() && !is_retained_binary_sheet(sheet) && !is_converted_chartsheet(sheet);
+    ReportDeferred(&count, "sheet_kind", kind_lost ? 1U : 0U, i);
     ReportDeferred(&count, "auto_filter", unwritten_auto_filter_settings(sheet), i);
     // A chartsheet's print settings travel in its own part.
     const bool print_deferred =
