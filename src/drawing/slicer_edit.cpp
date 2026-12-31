@@ -776,6 +776,39 @@ Expected<void, Error> remove_slicer_at(Workbook& wb, std::size_t sheet, std::siz
   return remove_slot(wb, sheet, slot, dropped);
 }
 
+// Renames the pivot table `name` of `sheet` in every slicer and timeline cache connected to it, or takes it out of the
+// slicer caches when `new_name` is null.
+void edit_connected_pivot(Workbook& wb, std::size_t sheet, std::string_view name, const std::string* new_name) {
+  const std::uint32_t sheet_id = wb.sheet(sheet).source_sheet_id();
+  for (const UnknownRelationship& rel : wb.unknown_workbook_rels()) {
+    pugi::xml_document doc;
+    if ((rel.type != kRelCache && (new_name == nullptr || rel.type != kRelTimelineCache)) || rel.target_external ||
+        !io::ooxml::load_part_dom(wb, rel.target, "slicer", doc)) {
+      continue;
+    }
+    pugi::xml_node connected = child_local(doc.document_element(), "pivotTables");
+    bool changed = false;
+    for (const pugi::xml_node& table : children_local(connected, "pivotTable")) {
+      if (io::parse_xml_u32_attr(table.attribute("tabId"), 0) != sheet_id || name != table.attribute("name").value()) {
+        continue;
+      }
+      if (new_name != nullptr) {
+        io::set_attr(table, "name", *new_name);
+      } else {
+        connected.remove_child(table);
+      }
+      changed = true;
+    }
+    if (!changed) {
+      continue;
+    }
+    if (!io::has_element_child(connected)) {
+      doc.document_element().remove_child(connected);
+    }
+    static_cast<void>(io::ooxml::store_part_dom(wb, rel.target, doc));
+  }
+}
+
 // A slicer cache of the workbook, over a table or a pivot cache.
 struct CachePart {
   std::string name;
@@ -946,50 +979,11 @@ std::vector<std::string> remove_column_slicers_locked(Workbook& wb, std::uint32_
 }
 
 void disconnect_pivot_from_slicers(Workbook& wb, std::size_t sheet, std::string_view name) {
-  const std::uint32_t sheet_id = wb.sheet(sheet).source_sheet_id();
-  for (const UnknownRelationship& rel : wb.unknown_workbook_rels()) {
-    pugi::xml_document doc;
-    if (rel.type != kRelCache || rel.target_external || !io::ooxml::load_part_dom(wb, rel.target, "slicer", doc)) {
-      continue;
-    }
-    pugi::xml_node connected = child_local(doc.document_element(), "pivotTables");
-    bool removed = false;
-    for (const pugi::xml_node& table : children_local(connected, "pivotTable")) {
-      if (io::parse_xml_u32_attr(table.attribute("tabId"), 0) == sheet_id && name == table.attribute("name").value()) {
-        removed = connected.remove_child(table) || removed;
-      }
-    }
-    if (!removed) {
-      continue;
-    }
-    if (!io::has_element_child(connected)) {
-      doc.document_element().remove_child(connected);
-    }
-    static_cast<void>(io::ooxml::store_part_dom(wb, rel.target, doc));
-  }
+  edit_connected_pivot(wb, sheet, name, nullptr);
 }
 
 void rename_pivot_in_slicers(Workbook& wb, std::size_t sheet, std::string_view old_name, const std::string& new_name) {
-  const std::uint32_t sheet_id = wb.sheet(sheet).source_sheet_id();
-  for (const UnknownRelationship& rel : wb.unknown_workbook_rels()) {
-    pugi::xml_document doc;
-    if ((rel.type != kRelCache && rel.type != kRelTimelineCache) || rel.target_external ||
-        !io::ooxml::load_part_dom(wb, rel.target, "slicer", doc)) {
-      continue;
-    }
-    bool renamed = false;
-    const pugi::xml_node connected = child_local(doc.document_element(), "pivotTables");
-    for (const pugi::xml_node& table : children_local(connected, "pivotTable")) {
-      if (io::parse_xml_u32_attr(table.attribute("tabId"), 0) == sheet_id &&
-          old_name == table.attribute("name").value()) {
-        io::set_attr(table, "name", new_name);
-        renamed = true;
-      }
-    }
-    if (renamed) {
-      static_cast<void>(io::ooxml::store_part_dom(wb, rel.target, doc));
-    }
-  }
+  edit_connected_pivot(wb, sheet, old_name, &new_name);
 }
 
 std::vector<std::string> remove_sheet_slicers(Workbook& wb, std::size_t sheet) {
