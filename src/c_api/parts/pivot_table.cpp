@@ -19,6 +19,7 @@
 #include "c_api/parts/pivot_internal.h"
 #include "c_api/parts/struct_v1_sizes.h"
 #include "c_api/parts/table_style_defaults.h"
+#include "drawing/slicer_edit.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_locale.h"
@@ -65,9 +66,14 @@ fm_status_t apply_rename_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::
   if (fm_status_t rc = resolve_pivot_mut(wb, sheet_index, pivot_index, &table); rc != 0) {
     return rc;
   }
+  const std::string old_name = table->name();
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
   RETURN_IF_ERROR_WITH(wb->workbook().rename_pivot(sheet_index, pivot_index, utf8_name), set_last_error);
-  return edit.commit();
+  if (const fm_status_t rc = edit.commit(); rc != 0) {
+    return rc;
+  }
+  formulon::rename_pivot_in_slicers(wb->workbook(), sheet_index, old_name, utf8_name);
+  return 0;
 }
 
 fm_status_t apply_project_pivot(fm_workbook_t* wb, std::size_t sheet_index, std::size_t pivot_index) {

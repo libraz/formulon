@@ -11,7 +11,8 @@
 // not carry survive. The table AutoFilter a slicer drives is not part of this
 // model; use the table AutoFilter API for the selection.
 //
-// Slicers over a pivot cache are neither listed nor edited. A slicer is
+// Slicers over a pivot cache are neither listed nor edited, apart from the name
+// of a pivot table they are connected to. A slicer is
 // addressed by its position in `list_slicers`, which follows the order of the
 // sheet's slicer parts.
 
@@ -21,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "drawing/drawing_edit.h"
@@ -145,6 +147,10 @@ std::vector<std::string> remove_column_slicers_locked(Workbook& wb, std::uint32_
 /// `Slicer_*` defined names to the caller, which already holds the workbook
 /// lock. Call before the sheet leaves the workbook.
 std::vector<std::string> remove_sheet_slicers(Workbook& wb, std::size_t sheet);
+
+/// Renames the pivot table `old_name` of sheet `sheet` to `new_name` in every slicer and timeline cache connected to
+/// it, which name it by sheet id and name.
+void rename_pivot_in_slicers(Workbook& wb, std::size_t sheet, std::string_view old_name, const std::string& new_name);
 
 /// Names of the slicers of `sheet` that have a drawing frame; pass them to `remove_unframed_slicers` after an
 /// edit that may delete frames.

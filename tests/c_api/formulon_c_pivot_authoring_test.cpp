@@ -3,6 +3,8 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <string>
+#include <vector>
 
 #include "formulon_c_out_index.h"
 #include "formulon_c_pivot_test_helpers.h"
@@ -1494,6 +1496,52 @@ TEST(FormulonCApiPivot, PivotNamesAreUniquePerSheetIgnoringCase) {
   EXPECT_EQ(fm_sheet_rename_pivot(wb.handle, 0, other, "Pt"), FM_STATUS_ALREADY_EXISTS);
   // A pivot may be renamed to a case variant of its own name.
   EXPECT_EQ(fm_sheet_rename_pivot(wb.handle, 0, other, "OTHER"), 0) << fm_get_last_error_message();
+}
+
+// A slicer or timeline cache names its pivot tables by sheet id and name, so a rename reaches it.
+TEST(FormulonCApiPivot, RenamingAPivotRenamesItInItsSlicersAndTimelines) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();  // "PT"
+  formulon::Workbook& book = wb.handle->workbook();
+  book.sheet(0).set_source_sheet_id(2U);
+  struct CachePart {
+    std::string path;
+    std::string rel_type;
+    std::string root;
+  };
+  const std::string relationships = "http://schemas.microsoft.com/office/";
+  const std::vector<CachePart> parts = {
+      {"xl/slicerCaches/slicerCache1.xml", relationships + "2007/relationships/slicerCache", "slicerCacheDefinition"},
+      {"xl/timelineCaches/timelineCache1.xml", relationships + "2011/relationships/timelineCache",
+       "timelineCacheDefinition"}};
+  std::vector<formulon::UnknownRelationship> rels;
+  for (const CachePart& part : parts) {
+    // The second table is one of the same name on another sheet.
+    const std::string xml = "<" + part.root +
+                            " name=\"C\" sourceName=\"Region\"><pivotTables><pivotTable tabId=\"2\" name=\"PT\"/>"
+                            "<pivotTable tabId=\"3\" name=\"PT\"/></pivotTables></" +
+                            part.root + ">";
+    ASSERT_TRUE(book.add_passthrough_part(
+        formulon::PassthroughPart(part.path, "application/xml", std::vector<std::uint8_t>(xml.begin(), xml.end()))));
+    rels.push_back({"rId" + std::to_string(90U + rels.size()), part.rel_type, part.path, false});
+  }
+  book.set_unknown_workbook_rels(rels);
+
+  ASSERT_EQ(fm_sheet_rename_pivot(wb.handle, 0, pivot_index, "Sales"), 0) << fm_get_last_error_message();
+  for (const CachePart& expected : parts) {
+    SCOPED_TRACE(expected.path);
+    std::string bytes;
+    for (const formulon::PassthroughPart& part : book.passthrough_parts()) {
+      if (part.path == expected.path) {
+        bytes.assign(part.bytes.begin(), part.bytes.end());
+      }
+    }
+    EXPECT_NE(bytes.find("tabId=\"2\" name=\"Sales\""), std::string::npos) << bytes;
+    EXPECT_NE(bytes.find("tabId=\"3\" name=\"PT\""), std::string::npos) << bytes;
+  }
 }
 
 TEST(FormulonCApiPivotFieldsFromCache, FieldCountEqualsCacheFieldCount) {
