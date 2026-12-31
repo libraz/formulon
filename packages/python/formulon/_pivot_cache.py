@@ -61,7 +61,7 @@ class PivotCache(_NoCopy):
     :meth:`Workbook.list_pivot_caches`, :meth:`Workbook.add_pivot_cache` or
     :meth:`Pivot.cache`. A workbook hands out one handle per cache id, so
     every lookup of the same cache returns the same object. Once the cache is
-    removed (directly, or with its source sheet), every operation except
+    removed, every operation except
     reading :attr:`workbook` and :attr:`cache_id` raises
     :class:`NotFoundError`; a cache added again with the same id is addressed
     again. Remove a cache with :meth:`Workbook.remove_pivot_cache`.

@@ -126,8 +126,8 @@ class Pivot(_NoCopy):
     lookup of the same pivot returns the same object. The handle follows its
     pivot when pivots are added or removed, rows or columns are edited, or the
     pivot is renamed, and survives an edit that fails. Once the pivot is
-    removed (directly, by a row or column delete over it, with its sheet, or
-    with its cache's source sheet), every operation but reading :attr:`sheet`
+    removed (directly, by a row or column delete over it, or with its
+    sheet), every operation but reading :attr:`sheet`
     raises :class:`NotFoundError`. Remove a pivot with :meth:`Sheet.remove_pivot`.
     The definition read-backs work for pivots created in-session and loaded
     from a package alike.

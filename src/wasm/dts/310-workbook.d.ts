@@ -157,7 +157,8 @@ export interface Workbook {
   /** Removes `sheet`; its handle then throws `StatusCode.NotFound`, and the handles after it move down one place.
    *  References to it are rewritten to `#REF!` at the affected subexpression (cell formulas, defined names,
    *  conditional-format, validation and table formulas); sheet-scoped names and tables owned by the sheet are
-   *  dropped, as are pivot caches sourced from it and their pivot tables. Fails with
+   *  dropped. A pivot cache sourced from the sheet is kept with its records, as are the pivot tables on other sheets
+   *  that draw from it; its `refresh()` then fails with `StatusCode.PreconditionFailed`. Fails with
    *  `StatusCode.PreconditionFailed` when only one sheet remains or the sheet is the only visible one, and leaves
    *  the workbook unchanged.
    *

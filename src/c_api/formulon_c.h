@@ -1128,8 +1128,10 @@ FM_API fm_status_t fm_workbook_set_active_sheet(fm_workbook_t* wb, size_t sheet_
  * workbook-scoped names are retained with their `#REF!` definitions, and
  * names scoped to a later sheet follow their owner as the sheet list closes
  * the gap. Tables owned by the removed sheet are dropped and surviving
- * table sheet indices are remapped; pivot caches whose worksheet source was
- * removed, and the pivot tables bound to them, are dropped. The recalc
+ * table sheet indices are remapped. A pivot cache whose worksheet source was
+ * on the removed sheet is kept with its records, as are the pivot tables on
+ * other sheets that draw from it; refreshing it then fails with
+ * `FM_STATUS_PRECONDITION_FAILED` (9). The recalc
  * engine's dep-graph entries for cells on the removed sheet are
  * unregistered. Removing the active sheet activates its visible successor
  * (`fm_workbook_get_active_sheet`). A workbook keeps at least one visible

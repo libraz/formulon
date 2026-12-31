@@ -410,9 +410,9 @@ class Workbook {
   /// References to the removed sheet are rewritten to `#REF!` at the
   /// affected AST subtree, preserving partial expressions and literals.
   /// Sheet-scoped names and tables owned by the removed sheet are dropped;
-  /// surviving scopes and table indices are remapped. Pivot caches whose
-  /// real worksheet source was removed, and pivot tables bound to those
-  /// caches, are dropped. One final dependency-graph rebuild runs against
+  /// surviving scopes and table indices are remapped. A pivot cache
+  /// whose worksheet source was on the removed sheet is kept with its records,
+  /// as are the pivot tables on other sheets that draw from it. One final dependency-graph rebuild runs against
   /// the final workbook topology.
   ///
   /// Errors:

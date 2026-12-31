@@ -182,8 +182,7 @@ export interface Table {
 /** One PivotTable. Get it from `Sheet.pivot(ref)`, `listPivots()` or `addPivot`; the sheet keeps one handle per
  *  pivot, so every lookup of the same pivot returns the same object. The handle follows its pivot when pivots are
  *  added or removed, rows or columns are edited, or the pivot is renamed, and survives an edit that fails. Once
- *  the pivot is removed (directly, by a row or column delete over it, with its sheet, or with its cache's source
- *  sheet), every member but `sheet` fails with `StatusCode.NotFound`. Remove a pivot with `Sheet.removePivot`.
+ *  the pivot is removed (directly, by a row or column delete over it, or with its sheet), every member but `sheet` fails with `StatusCode.NotFound`. Remove a pivot with `Sheet.removePivot`.
  *  The definition read-backs work for pivots created in-session and loaded from a package alike.
  *
  *  Every edit writes the report into the sheet cells, replacing their values and formats. The report's range is
@@ -548,7 +547,7 @@ export interface Pivot {
 
 /** One pivot cache, named by its `cacheId`. Get it from `Workbook.pivotCache(cacheId)`, `listPivotCaches()`,
  *  `addPivotCache` or `Pivot.cache()`; the workbook keeps one handle per cache id, so every lookup returns the
- *  same object. Once the cache is removed (directly, or with its source sheet), every member but `workbook` and
+ *  same object. Once the cache is removed, every member but `workbook` and
  *  `cacheId` fails with `StatusCode.NotFound`; a cache added again with the same id is addressed again. Remove a
  *  cache with `Workbook.removePivotCache`. */
 export interface PivotCache {
