@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "io/xlsb/cell_watch_records.h"
+#include "io/xlsb/raw_child_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
@@ -18,34 +19,23 @@
 namespace formulon::io::xlsb {
 namespace {
 
-constexpr std::string_view kCustomProperties = "customProperties";
+constexpr const char* kCustomProperties = "customProperties";
 
 /// Appends a BrtBigName per property of the retained child; returns the properties it cannot write.
 std::size_t EncodeCustomProperties(const WorksheetRawExtensions& children, std::vector<std::uint8_t>& block) {
   static constexpr std::string_view kAttrs[] = {"name", "r:id"};
-  std::size_t dropped = 0U;
-  for (const WorksheetRawChild& child : children) {
-    if (!is_raw_child(child, kCustomProperties)) {
-      continue;
+  const auto encode = [&block](const pugi::xml_node& property) {
+    if (std::string_view(property.name()) != "customPr" || !has_only_attrs(property, kAttrs) ||
+        !property.attribute("name") || !property.attribute("r:id")) {
+      return false;
     }
-    pugi::xml_document doc;
-    if (!doc.load_buffer(child.xml.data(), child.xml.size())) {
-      ++dropped;
-      continue;
-    }
-    for (const pugi::xml_node property : doc.child(kCustomProperties.data()).children()) {
-      if (std::string_view(property.name()) != "customPr" || !has_only_attrs(property, kAttrs) ||
-          !property.attribute("name") || !property.attribute("r:id")) {
-        ++dropped;
-        continue;
-      }
-      std::vector<std::uint8_t> payload;
-      emit_xlwidestring(payload, attr_str(property, "name"));
-      emit_xlwidestring(payload, attr_str(property, "r:id"));
-      emit_record(block, kBrtBigName, payload);
-    }
-  }
-  return dropped;
+    std::vector<std::uint8_t> payload;
+    emit_xlwidestring(payload, attr_str(property, "name"));
+    emit_xlwidestring(payload, attr_str(property, "r:id"));
+    emit_record(block, kBrtBigName, payload);
+    return true;
+  };
+  return encode_raw_children(children, kCustomProperties, encode);
 }
 
 }  // namespace

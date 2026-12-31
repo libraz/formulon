@@ -12,6 +12,7 @@
 #include "io/sqref_text.h"
 #include "io/xlsb/cell_watch_records.h"
 #include "io/xlsb/feature_formula.h"
+#include "io/xlsb/raw_child_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
@@ -22,7 +23,7 @@
 namespace formulon::io::xlsb {
 namespace {
 
-constexpr std::string_view kIgnoredErrors = "ignoredErrors";
+constexpr const char* kIgnoredErrors = "ignoredErrors";
 
 struct IgnoredErrorFlag {
   const char* attr;
@@ -85,26 +86,18 @@ std::optional<std::vector<std::uint8_t>> EncodeIgnoredError(const pugi::xml_node
 /// Appends a BrtCellIgnoreEC per `<ignoredError>` of the retained `<ignoredErrors>` children; returns the elements it
 /// cannot write, an unparsable child counting as one.
 std::size_t EncodeIgnoredErrors(const WorksheetRawExtensions& children, std::vector<std::uint8_t>& block) {
-  std::size_t dropped = 0U;
-  for (const WorksheetRawChild& child : children) {
-    if (!is_raw_child(child, kIgnoredErrors)) {
-      continue;
+  const auto encode = [&block](const pugi::xml_node& element) {
+    if (std::string_view(element.name()) != "ignoredError") {
+      return true;
     }
-    pugi::xml_document doc;
-    if (!doc.load_buffer(child.xml.data(), child.xml.size())) {
-      ++dropped;
-      continue;
+    const std::optional<std::vector<std::uint8_t>> payload = EncodeIgnoredError(element);
+    if (!payload) {
+      return false;
     }
-    for (const pugi::xml_node element : doc.child(kIgnoredErrors.data()).children("ignoredError")) {
-      const std::optional<std::vector<std::uint8_t>> payload = EncodeIgnoredError(element);
-      if (!payload) {
-        ++dropped;
-        continue;
-      }
-      emit_record(block, kBrtCellIgnoreEC, *payload);
-    }
-  }
-  return dropped;
+    emit_record(block, kBrtCellIgnoreEC, *payload);
+    return true;
+  };
+  return encode_raw_children(children, kIgnoredErrors, encode);
 }
 
 }  // namespace

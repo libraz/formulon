@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "io/sqref_text.h"
+#include "io/xlsb/raw_child_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
@@ -21,7 +22,7 @@
 namespace formulon::io::xlsb {
 namespace {
 
-constexpr std::string_view kWebPublishItems = "webPublishItems";
+constexpr const char* kWebPublishItems = "webPublishItems";
 
 /// The `sourceType` names by their BrtBeginWebPubItem code; code 0 is not one of them.
 constexpr std::array<std::string_view, 5> kSourceTypes = {"", "sheet", "printArea", "autoFilter", "range"};
@@ -137,28 +138,16 @@ bool EncodeItem(const pugi::xml_node& item, ItemsBySource& by_source) {
 std::size_t EncodeWebPublishItems(const WorksheetRawExtensions& children, std::vector<std::uint8_t>& block) {
   ItemsBySource items;
   std::size_t written = 0U;
-  std::size_t dropped = 0U;
-  for (const WorksheetRawChild& child : children) {
-    if (!is_raw_child(child, kWebPublishItems)) {
-      continue;
+  const auto encode = [&](const pugi::xml_node& item) {
+    const std::string_view source = attr_str(item, "sourceType");
+    if (source == "chart" || source == "pivotTable") {
+      return true;
     }
-    pugi::xml_document doc;
-    if (!doc.load_buffer(child.xml.data(), child.xml.size())) {
-      ++dropped;
-      continue;
-    }
-    for (const pugi::xml_node item : doc.child(kWebPublishItems.data()).children()) {
-      const std::string_view source = attr_str(item, "sourceType");
-      if (source == "chart" || source == "pivotTable") {
-        continue;
-      }
-      if (EncodeItem(item, items)) {
-        ++written;
-      } else {
-        ++dropped;
-      }
-    }
-  }
+    const bool encoded = EncodeItem(item, items);
+    written += encoded ? 1U : 0U;
+    return encoded;
+  };
+  const std::size_t dropped = encode_raw_children(children, kWebPublishItems, encode);
   if (written != 0U) {
     emit_count_record(block, kBrtBeginWebPubItems, written);
     // Excel saves the items by the kind of their source, those of one kind in stated order.

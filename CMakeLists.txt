@@ -359,6 +359,7 @@ set(FORMULON_CORE_SOURCES
   src/io/xlsb/rich_str.cpp
   src/io/xlsb/run_fonts.cpp
   src/io/xlsb/custom_property_records.cpp
+  src/io/xlsb/raw_child_records.cpp
   src/io/xlsb/data_consolidate_records.cpp
   src/io/xlsb/scenario_records.cpp
   src/io/xlsb/sheet_properties_records.cpp

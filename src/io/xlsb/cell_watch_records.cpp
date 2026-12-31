@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/xlsb/raw_child_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
@@ -18,36 +19,28 @@
 namespace formulon::io::xlsb {
 namespace {
 
-constexpr std::string_view kCellWatches = "cellWatches";
+constexpr const char* kCellWatches = "cellWatches";
 constexpr std::size_t kCellWatchSize = 8U;
 
 /// Appends a BrtCellWatch per watch of the retained `<cellWatches>` children; returns the watches it cannot write, an
 /// unparsable child counting as one.
 std::size_t EncodeCellWatches(const WorksheetRawExtensions& children, std::vector<std::uint8_t>& block) {
-  std::size_t dropped = 0U;
-  for (const WorksheetRawChild& child : children) {
-    if (!is_raw_child(child, kCellWatches)) {
-      continue;
+  const auto encode = [&block](const pugi::xml_node& watch) {
+    if (std::string_view(watch.name()) != "cellWatch") {
+      return true;
     }
-    pugi::xml_document doc;
-    if (!doc.load_buffer(child.xml.data(), child.xml.size())) {
-      ++dropped;
-      continue;
+    std::uint32_t row = 0;
+    std::uint32_t col = 0;
+    if (!a1::parse_a1_ref(attr_str(watch, "r"), &row, &col)) {
+      return false;
     }
-    for (const pugi::xml_node watch : doc.child(kCellWatches.data()).children("cellWatch")) {
-      std::uint32_t row = 0;
-      std::uint32_t col = 0;
-      if (!a1::parse_a1_ref(attr_str(watch, "r"), &row, &col)) {
-        ++dropped;
-        continue;
-      }
-      std::vector<std::uint8_t> payload;
-      emit_u32(payload, row);
-      emit_u32(payload, col);
-      emit_record(block, kBrtCellWatch, payload);
-    }
-  }
-  return dropped;
+    std::vector<std::uint8_t> payload;
+    emit_u32(payload, row);
+    emit_u32(payload, col);
+    emit_record(block, kBrtCellWatch, payload);
+    return true;
+  };
+  return encode_raw_children(children, kCellWatches, encode);
 }
 
 }  // namespace
