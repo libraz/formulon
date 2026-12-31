@@ -13,14 +13,17 @@
 #include <cmath>
 #include <string_view>
 
+#include "eval/eval_context.h"
 #include "eval/function_registry.h"
 #include "eval/tree_walker.h"
 #include "gtest/gtest.h"
 #include "parser/ast.h"
 #include "parser/parser.h"
 #include "sheet.h"
+#include "util/test_arena.h"
 #include "util/test_eval_helpers.h"
 #include "utils/arena.h"
+#include "utils/date_time.h"
 #include "value.h"
 #include "workbook.h"
 
@@ -783,16 +786,31 @@ TEST(ComplexRules, NumbersMatchExcelValues) {
     double expected;
   };
   const Case cases[] = {
-      {"=IMABS(\"3 + 4i\")", 5.0},     {"=IMABS(\"1e3+2e-2i\")", 1000.0000002},
-      {"=IMABS(\"1E+300i\")", 1e+300}, {"=IMABS(\"1/2+i\")", 46024.0000108639},
-      {"=IMABS(\"+3+4i\")", 5.0},      {"=IMABS(\"3+-4i\")", 5.0},
-      {"=IMABS(\"3--4i\")", 5.0},      {"=IMARGUMENT(\" 3+4i\")", 0.9272952180016122},
+      {"=IMABS(\"3 + 4i\")", 5.0},
+      {"=IMABS(\"1e3+2e-2i\")", 1000.0000002},
+      {"=IMABS(\"1E+300i\")", 1e+300},
+      {"=IMABS(\"+3+4i\")", 5.0},
+      {"=IMABS(\"3+-4i\")", 5.0},
+      {"=IMABS(\"3--4i\")", 5.0},
+      {"=IMARGUMENT(\" 3+4i\")", 0.9272952180016122},
   };
   for (const Case& c : cases) {
     const Value v = EvalSource(c.formula);
     ASSERT_TRUE(v.is_number()) << c.formula;
     EXPECT_EQ(v.as_number(), c.expected) << c.formula;
   }
+}
+
+// A real part that reads as a date without a year takes the current one, so the clock is pinned to the measured year.
+TEST(ComplexRules, ADateAsTheRealPartIsInTheCurrentYear) {
+  Arena& arena = formulon::test::test_eval_arena();
+  parser::Parser parser("=IMABS(\"1/2+i\")", formulon::test::test_parse_arena());
+  const parser::AstNode* root = parser.parse();
+  ASSERT_NE(root, nullptr);
+  constexpr date_time::CivilTime kNow{{2026, 10U, 15U}, {12U, 0U, 0U}};
+  const Value v = evaluate(*root, arena, default_registry(), EvalContext().with_pinned_now(kNow));
+  ASSERT_TRUE(v.is_number());
+  EXPECT_EQ(v.as_number(), 46024.0000108639);
 }
 
 TEST(ComplexRules, ErrorsMatchExcel) {
