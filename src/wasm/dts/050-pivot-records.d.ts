@@ -499,7 +499,9 @@ export interface PivotField {
   readonly cacheFieldIndex: number | null;
   /** How the field's items are ordered. */
   readonly sortOrder: PivotSortOrder;
-  /** The data field the items sort by; `null` sorts by label. A data field with an empty caption is named by its source
+  /** The data field the items sort by; `null` without one. The items then sort by label, except on a loaded field
+   *  sorted by the values of one item of a field on the other axis, which `sortOrder` gives the direction of; patching
+   *  `sortOrder` or `sortByField` replaces that sort. A data field with an empty caption is named by its source
    *  field; the value follows a rename of the data field. */
   readonly sortByField: string | null;
   /** For a group field, the index of the field it groups; `null` otherwise. */
@@ -746,7 +748,9 @@ export interface PivotFilterInput {
  *  the engine enumerates appears here, and `Pivot.clearFilters` /
  *  `Pivot.removeFilter` remove it. Only entries the model cannot express (an unknown kind, a member-property or
  *  OLAP measure filter, criteria that do not decode) are not listed; they filter nothing and are saved verbatim in
- *  their original position. */
+ *  their original position.
+ *
+ *  A value filter on a field that is not on the row or column axis is listed and saved but filters nothing. */
 export interface PivotFilter {
   /** The index of the filtered pivot field. */
   readonly fieldIndex: number;

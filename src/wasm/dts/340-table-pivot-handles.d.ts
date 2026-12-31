@@ -313,8 +313,8 @@ export interface Pivot {
    *  (`StatusCode.GraphRecalcReentrant`).
    *  An empty patch performs no calculation. */
   updateField(fieldIndex: PivotFieldRef, patch: PivotFieldPatch): void;
-  /** Moves every field off its axis, emptying the row, column and page field orders; the fields themselves
-   *  stay, one per cache field. A field sorted by a data field goes back to manual order.
+  /** Moves every field off its axis, emptying the row, column and page field orders, and drops the pivot's filters;
+   *  the fields themselves stay, one per cache field. A field sorted by a data field goes back to manual order.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -323,13 +323,16 @@ export interface Pivot {
   /** Sets the axis of pivot field `fieldIndex`. Moving onto the row or column
    *  axis appends the field to that axis's order; moving off removes it. A
    *  value filter on the field moves with it between the row and column axes;
-   *  moving the field onto the page axis removes its value filters.
+   *  moving the field onto the page axis removes its value filters. Moving it to
+   *  `PivotAxis.Value` puts a field sorted by the values of one of its items back
+   *  to manual order.
    *  `null` takes the field off every axis, as unchecking it in a field list
    *  does: its data fields are removed (later data-field indices shift
    *  down), as are label and date filters naming it and value filters scoring
    *  a removed data field; a field sorted by a removed data field, or by the
-   *  values of one item of this field, goes back to manual order. Its item visibility is kept, as are its value filters,
-   *  which apply again once it is back on the row or column axis.
+   *  values of one item of this field, goes back to manual order. Its item
+   *  visibility is kept, as are its other value filters, which apply again once
+   *  it is back on the row or column axis.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -378,6 +381,8 @@ export interface Pivot {
    *  What addresses an item by its position goes too: the field's page selection, the base item of a data field
    *  shown against it, and the formats on its items.
    *
+   *  A field sorted by the values of one of these items goes back to manual order.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
@@ -420,6 +425,9 @@ export interface Pivot {
    *
    *  The slicers over a group field this call removes go with it, except those held in an `.xlsb` book's binary parts.
    *
+   *  A field sorted by the values of one item of the grouped field, when this call replaces its items or takes it off
+   *  its axis, or of a group field this call removes, goes back to manual order.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
@@ -447,6 +455,9 @@ export interface Pivot {
    *
    *  The slicers over a group field this call removes go with it, except those held in an `.xlsb` book's binary parts.
    *
+   *  A field sorted by the values of one item of the grouped field, when this call replaces its items or takes it off
+   *  its axis, or of a group field this call removes, goes back to manual order.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
@@ -459,6 +470,10 @@ export interface Pivot {
   /** Replaces the row-axis field order with `fields` (each a {@link PivotFieldRef} or {@link PIVOT_VALUES_FIELD},
    *  appearing once). The list is the axis's whole membership: listed fields move onto the row axis and fields
    *  left out come off it. Pass an empty array to clear.
+   *
+   *  A value filter moves with its field between the row and column axes. A field left out keeps its data fields and
+   *  filters, its value filters filtering nothing until it is back on the row or column axis; a field sorted by the
+   *  values of one of its items goes back to manual order.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -476,6 +491,8 @@ export interface Pivot {
   getPageFieldOrder(): readonly number[];
   /** Replaces the page-axis field order. Same contract as rows, except that {@link PIVOT_VALUES_FIELD} fails with
    *  `StatusCode.InvalidArgument`: the Values level is never a page field.
+   *
+   *  The value filters of a field this call newly puts on the page axis are removed.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -587,6 +604,9 @@ export interface PivotCache {
    *
    *  The slicers over a field the source no longer has are removed, as in Excel, except those held in an `.xlsb`
    *  book's binary parts.
+   *
+   *  A sort by the values of one item names the item by its place in the item list, which a refresh keeps. The sorted
+   *  field goes back to manual order when that item is kept as missing or its field leaves the source.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

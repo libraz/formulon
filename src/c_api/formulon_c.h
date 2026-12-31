@@ -9593,8 +9593,10 @@ typedef struct {
   uint32_t cache_field_index;
   /** How the field's items are ordered, an `fm_pivot_sort_order_t`. */
   int32_t sort_order;
-  /** The key of the data field the items sort by; `NULL` sorts by label. A data field with an empty caption is named
-   *  by its source field; the value follows a rename of the data field. */
+  /** The key of the data field the items sort by; `NULL` without one. The items then sort by label, except on a loaded
+   *  field sorted by the values of one item of a field on the other axis, which `sort_order` gives the direction of;
+   *  patching `sort_order` or `sort_by_field` replaces that sort. A data field with an empty caption is named by its
+   *  source field; the value follows a rename of the data field. */
   const char* sort_by_field;
   /** 1 when `group_base_index` is set; 0 means the field is not a group field. */
   int32_t has_group_base_index;
@@ -10142,6 +10144,10 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_worksheet_source_range(const fm_w
  * created first renders. The slicers over a field the source no longer has
  * are removed, as in Excel, except those held in an `.xlsb` book's binary
  * parts.
+ *
+ * A sort by the values of one item names the item by its place in the item list,
+ * which a refresh keeps. The sorted field goes back to manual order when that
+ * item is kept as missing or its field leaves the source.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -11009,15 +11015,16 @@ FM_API fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, size_t sheet_i
  * to that axis's field order (a field already there keeps its place);
  * moving it off removes it from the order it was in. A value filter on the
  * field moves with it between the row and column axes; moving the field onto
- * the page axis removes its value filters.
+ * the page axis removes its value filters. Moving it to `FM_PIVOT_AXIS_VALUE`
+ * puts a field sorted by the values of one of its items back to manual order.
  *
  * `FM_PIVOT_AXIS_ABSENT` takes the field off every axis, as unchecking it in
  * a field list does. The data fields aggregating it are removed (later data-field
  * indices shift down), as are the label and date filters naming the field and the
  * value filters scoring a removed data field; a field sorted by a removed
  * data field, or by the values of one item of this field, goes back to manual
- * order. The field's item visibility is kept, as are its value filters, which
- * apply again once it is back on the row or column axis.
+ * order. The field's item visibility is kept, as are its other value filters,
+ * which apply again once it is back on the row or column axis.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -11241,6 +11248,8 @@ FM_API fm_status_t fm_sheet_add_pivot_field_item_by_cache_index(fm_workbook_t* w
  * What addresses an item by its position goes too: the field's page selection, the base item of a data field shown
  * against it, and the formats on its items.
  *
+ * A field sorted by the values of one of these items goes back to manual order.
+ *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.
@@ -11313,6 +11322,9 @@ typedef struct {
  * cache and the field returns to the axis position its group fields held;
  * a field that is not grouped is left as it is.
  * The slicers over a group field this call removes go with it, except those held in an `.xlsb` book's binary parts.
+ *
+ * A field sorted by the values of one item of the grouped field, when this call replaces its items or takes it off
+ * its axis, or of a group field this call removes, goes back to manual order.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -11392,6 +11404,9 @@ typedef struct {
  * grouped is left as it is.
  * The slicers over a group field this call removes go with it, except those held in an `.xlsb` book's binary parts.
  *
+ * A field sorted by the values of one item of the grouped field, when this call replaces its items or takes it off
+ * its axis, or of a group field this call removes, goes back to manual order.
+ *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, also when a report on the cache cannot be placed (an
@@ -11444,6 +11459,10 @@ FM_API fm_status_t fm_sheet_get_pivot_field_numeric_group(const fm_workbook_t* w
  * include it (`FM_STATUS_INVALID_ARGUMENT` (2) otherwise); the column axis holds it, at the
  * end, until it is moved.
  *
+ * A value filter moves with its field between the row and column axes. A field left out keeps its data fields
+ * and filters, its value filters filtering nothing until it is back on the row or column axis; a field sorted
+ * by the values of one of its items goes back to manual order.
+ *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure; `FM_STATUS_INVALID_ARGUMENT`
@@ -11467,6 +11486,8 @@ FM_API fm_status_t fm_sheet_set_pivot_column_field_order(fm_workbook_t* wb, size
  *        rows, except that `FM_PIVOT_VALUES_FIELD` is
  *        `FM_STATUS_INVALID_ARGUMENT` (2): the Values level is never a page
  *        field. The saved `<pageFields>` follow this order.
+ *
+ * The value filters of a field this call newly puts on the page axis are removed.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -11868,6 +11889,7 @@ FM_API fm_status_t fm_sheet_get_pivot_page_field_order(const fm_workbook_t* wb, 
  * position. A loaded entry is saved byte-for-byte while it still applies to
  * the field and data field it was read with. An entry whose field no longer
  * resolves filters nothing and is not saved.
+ * A value filter on a field that is not on the row or column axis is listed and saved but filters nothing.
  */
 
 /**

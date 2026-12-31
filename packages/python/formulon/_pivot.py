@@ -904,7 +904,7 @@ class Pivot(_NoCopy):
             )
 
     def clear_fields(self) -> None:
-        """Drop every field from the pivot, emptying the row and column orders.
+        """Drop every field from the pivot, emptying the row and column orders, and drop its filters.
 
         A field sorted by a data field goes back to manual order.
 
@@ -927,13 +927,16 @@ class Pivot(_NoCopy):
         Moving onto the row or column axis appends the field to that axis's
         order; moving off removes it from the order it was in. A value filter
         on the field moves with it between the row and column axes; moving the
-        field onto the page axis removes its value filters. ``None`` takes
-        the field off every axis, as unchecking it in a field list does: its
-        data fields are removed (later data-field indices shift down), as are
-        label and date filters naming it and value filters scoring a removed
-        data field; a field sorted by a removed data field, or by the values
-        of one item of this field, goes back to manual order. Its item visibility is kept, as are its value filters, which
-        apply again once it is back on the row or column axis.
+        field onto the page axis removes its value filters. Moving it to
+        ``PivotAxis.VALUE`` puts a field sorted by the values of one of its
+        items back to manual order. ``None`` takes the field off every axis,
+        as unchecking it in a field list does: its data fields are removed
+        (later data-field indices shift down), as are label and date filters
+        naming it and value filters scoring a removed data field; a field
+        sorted by a removed data field, or by the values of one item of this
+        field, goes back to manual order. Its item visibility is kept, as are
+        its other value filters, which apply again once it is back on the row
+        or column axis.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -986,6 +989,10 @@ class Pivot(_NoCopy):
 
         The slicers over a group field this call removes go with it, except
         those held in an ``.xlsb`` book's binary parts.
+
+        A field sorted by the values of one item of the grouped field, when
+        this call replaces its items or takes it off its axis, or of a group
+        field this call removes, goes back to manual order.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -1112,6 +1119,10 @@ class Pivot(_NoCopy):
 
         The slicers over a group field this call removes go with it, except
         those held in an ``.xlsb`` book's binary parts.
+
+        A field sorted by the values of one item of the grouped field, when
+        this call replaces its items or takes it off its axis, or of a group
+        field this call removes, goes back to manual order.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -1313,6 +1324,8 @@ class Pivot(_NoCopy):
         What addresses an item by its position goes too: the field's page selection, the base
         item of a data field shown against it, and the formats on its items.
 
+        A field sorted by the values of one of these items goes back to manual order.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -1421,6 +1434,11 @@ class Pivot(_NoCopy):
         the pivot's field count and may appear once; pass an empty list to
         clear. ``PIVOT_VALUES_FIELD`` (``-2``) places the Σ Values level.
 
+        A value filter moves with its field between the row and column axes. A
+        field left out keeps its data fields and filters, its value filters
+        filtering nothing until it is back on the row or column axis; a field
+        sorted by the values of one of its items goes back to manual order.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -1462,6 +1480,8 @@ class Pivot(_NoCopy):
         the pivot's field count and may appear once; pass an empty list to
         clear. ``PIVOT_VALUES_FIELD`` is never a page field and raises
         ``InvalidArgumentError``.
+
+        The value filters of a field this call newly puts on the page axis are removed.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -1686,6 +1706,9 @@ class Pivot(_NoCopy):
         (an unknown type, a member-property or OLAP measure filter, criteria
         that do not decode) are not listed; they filter nothing and are saved
         verbatim in their original position.
+
+        A value filter on a field that is not on the row or column axis is
+        listed and saved but filters nothing.
         """
         h, sheet, pivot_index = self._locate()
         count = _read_count(

@@ -252,8 +252,10 @@ class PivotField:
     cache_field_index: Optional[int]
     #: How the field's items are ordered.
     sort_order: PivotSortOrder
-    #: The data field the items sort by; ``None`` sorts by label. A data field with an empty caption is named by its
-    #: source field; the value follows a rename of the data field.
+    #: The data field the items sort by; ``None`` without one. The items then sort by label, except on a loaded field
+    #: sorted by the values of one item of a field on the other axis, which ``sort_order`` gives the direction of;
+    #: patching ``sort_order`` or ``sort_by_field`` replaces that sort. A data field with an empty caption is named by
+    #: its source field; the value follows a rename of the data field.
     sort_by_field: Optional[str]
     #: For a group field, the index of the field it groups; ``None`` otherwise.
     group_base_index: Optional[int]

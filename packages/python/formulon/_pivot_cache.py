@@ -176,6 +176,10 @@ class PivotCache(_NoCopy):
         The slicers over a field the source no longer has are removed, as in
         Excel, except those held in an ``.xlsb`` book's binary parts.
 
+        A sort by the values of one item names the item by its place in the
+        item list, which a refresh keeps. The sorted field goes back to manual
+        order when that item is kept as missing or its field leaves the source.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
