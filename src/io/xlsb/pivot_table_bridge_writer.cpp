@@ -189,11 +189,6 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
   return bookkeeping == (doc.uid ? kUidBookkeeping : 0U);
 }
 
-/// Whether the options with no known header bit are at their defaults and `pageWrap` fits its byte.
-bool OptionsFitTheHeader(const pivot::PivotTable& t) {
-  return !t.print_drill() && t.show_data_drop_down() && t.page_wrap() <= 0xFFU;
-}
-
 /// The field's `compact` / `outline`: its own override, else the table's form.
 bool FieldForm(const pivot::PivotField& field, pivot::PivotLayout layout, bool& compact, bool& outline) {
   std::optional<bool> own_compact;
@@ -904,7 +899,7 @@ bool WriteLocation(const pivot::PivotTable& table, std::optional<PivotRenderedSp
 bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<PivotRenderedSpan> rendered_span,
                 const PivotCacheWritePlan* plan, const PivotItemsXml* items,
                 std::optional<pivot::PivotLeafCounts> leaves, PivotTableDoc& doc) {
-  if ((table.layout_dirty() && items == nullptr) || !OptionsFitTheHeader(table) || !table.style_info()) {
+  if ((table.layout_dirty() && items == nullptr) || table.page_wrap() > 0xFFU || !table.style_info()) {
     return false;
   }
   // Untyped `<formats>` and its siblings have no records here; the table

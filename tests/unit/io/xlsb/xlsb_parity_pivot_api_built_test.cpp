@@ -1087,37 +1087,6 @@ TEST(XlsbParityPivotApiBuiltGroups, WritesTheNumericGroupOnItsOwnField) {
   EXPECT_EQ(amt.shared_items.size(), static_cast<std::size_t>(kRows));
 }
 
-// A pivot table the records cannot hold is left out alone; the other table on its cache is saved.
-TEST(XlsbParityPivotApiBuiltDeferred, ARefusedTableLeavesTheOthersOfItsCache) {
-  for (const std::size_t refused : {std::size_t{0}, std::size_t{1}}) {
-    SCOPED_TRACE(refused);
-    fm_workbook_t* wb = nullptr;
-    ASSERT_EQ(fm_workbook_create_for_profile(kProfile, &wb), 0) << fm_get_last_error_message();
-    BuildCase("e_shared_cache", wb);
-    // Hidden drop-down buttons have no known place in the records.
-    fm_pivot_options_patch_t patch{};
-    patch.struct_size = sizeof(patch);
-    patch.show_data_drop_down_op = FM_PATCH_OP_SET;
-    patch.show_data_drop_down = 0;
-    EXPECT_EQ(fm_sheet_update_pivot_options(wb, refused + 1U, 0U, &patch), 0) << fm_get_last_error_message();
-    const std::vector<std::string> names = PivotNames(Report(wb));
-    ASSERT_EQ(names.size(), 2U);
-    std::uint8_t* data = nullptr;
-    std::size_t len = 0;
-    fm_save_diagnostics_info_t info{};
-    info.struct_size = sizeof(info);
-    ASSERT_EQ(fm_workbook_save_with_diagnostics(wb, FM_WORKBOOK_FORMAT_XLSB, &data, &len, &info), 0)
-        << fm_get_last_error_message();
-    fm_workbook_destroy(wb);
-    const std::vector<std::uint8_t> bytes(data, data + len);
-    fm_buffer_destroy(data);
-    EXPECT_EQ(info.deferred_feature_count, 1U);
-    ExpectValid(bytes);
-    EXPECT_EQ(PivotTableParts(bytes), 1U);
-    EXPECT_EQ(PivotNames(ReloadedReport(bytes)), (std::vector<std::string>{names[1U - refused]}));
-  }
-}
-
 // Every pivot the model holds is either written or counted as left out.
 TEST(XlsbParityPivotApiBuiltCount, EveryPivotIsWrittenOrCounted) {
   for (const char* name : {"a_plain", "b_page_filter", "c_date_group", "d_calc_field", "e_shared_cache",

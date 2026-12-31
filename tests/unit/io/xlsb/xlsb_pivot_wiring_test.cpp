@@ -634,23 +634,36 @@ TEST(XlsbPivotWiring, TablesOnOneCacheAcrossSheetsAreWrittenAsOneGroup) {
 
 // The bridge refusing one table leaves that table out alone: the other table and the cache are written.
 TEST(XlsbPivotWiring, ARefusedTableLeavesTheOtherOnItsCache) {
-  Workbook wb = TwoTablesOnOneCache();
-  for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
-    if (!wb.sheet(s).pivot_tables().empty()) {
-      // No Excel-saved table carries a dataPosition, so the table bridge refuses it.
-      wb.sheet(s).mutable_pivot_tables()[0]->mutable_passthrough_attrs().emplace_back("dataPosition", "0");
-      break;
+  for (const std::size_t refused : {std::size_t{0}, std::size_t{1}}) {
+    SCOPED_TRACE(refused);
+    Workbook wb = TwoTablesOnOneCache();
+    std::string kept_name;
+    std::size_t seen = 0;
+    for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
+      for (auto& table : wb.sheet(s).mutable_pivot_tables()) {
+        if (seen++ == refused) {
+          // No Excel-saved table carries a dataPosition, so the table bridge refuses it.
+          table->mutable_passthrough_attrs().emplace_back("dataPosition", "0");
+        } else {
+          kept_name = table->name();
+        }
+      }
+    }
+    auto saved = write_xlsb_with_result(wb);
+    ASSERT_TRUE(saved.has_value()) << saved.error().message;
+    EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
+    EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotTables/").size(), 1U);
+    EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition").size(), 1U);
+    ExpectValidXlsb(saved.value().bytes);
+    const Workbook reopened = LoadXlsb(saved.value().bytes);
+    ASSERT_EQ(PivotCount(reopened), 1U);
+    EXPECT_EQ(reopened.pivot_caches().size(), 1U);
+    for (std::size_t s = 0; s < reopened.sheet_count(); ++s) {
+      for (const auto& table : reopened.sheet(s).pivot_tables()) {
+        EXPECT_EQ(table->name(), kept_name);
+      }
     }
   }
-  auto saved = write_xlsb_with_result(wb);
-  ASSERT_TRUE(saved.has_value()) << saved.error().message;
-  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
-  EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotTables/").size(), 1U);
-  EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition").size(), 1U);
-  ExpectValidXlsb(saved.value().bytes);
-  const Workbook reopened = LoadXlsb(saved.value().bytes);
-  EXPECT_EQ(PivotCount(reopened), 1U);
-  EXPECT_EQ(reopened.pivot_caches().size(), 1U);
 }
 
 // Three groups in one book, one of them edited: the generated parts are numbered clear of the retained ones.

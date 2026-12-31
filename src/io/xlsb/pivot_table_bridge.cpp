@@ -65,8 +65,7 @@ Expected<void, Error> CheckView(const PivotTableDoc& doc) {
     const std::uint8_t bits = static_cast<std::uint8_t>(v.flags8 & pair);
     return bits == 0U || bits == pair;
   };
-  if ((v.flags1 & ~(kViewFlags1 | kViewNoFieldList)) != 0U ||
-      (v.flags2 & ~(kViewFlags2 | kViewNoDrillButtons | kViewNoDataTips)) != 0U ||
+  if ((v.flags1 & ~(kViewFlags1 | kViewNoFieldList)) != 0U || (v.flags2 & ~kViewFlags2Named) != 0U ||
       (v.flags4 & ~kViewFlags4Named) != kViewFlags4 || (v.flags7 & ~kViewApplyWidthHeight) != 0U ||
       (v.flags6 & ~kViewFlags6Named) != kViewFlags6Fixed || (v.flags8 & ~kViewFlags8Named) != 0U ||
       (v.flags9 & ~(kSxViewSingleFieldFilter | kViewNoCustomListSort)) != 0U || v.flags10 != 0U || v.flags11 != 0U ||

@@ -768,6 +768,8 @@ TEST(PivotTableBridge, DisplayOptionsAreHeaderBits) {
   const std::vector<Case> cases = {
       {"disableFieldList", [](auto& t) { t.mutable_passthrough_attrs().emplace_back("disableFieldList", "1"); }, 1U,
        0x41, 0x45},
+      {"showDataDropDown", [](auto& t) { t.set_show_data_drop_down(false); }, 2U, 0x40, 0x41},
+      {"printDrill", [](auto& t) { t.set_print_drill(true); }, 2U, 0x40, 0x60},
       {"showDrill", [](auto& t) { t.set_show_drill(false); }, 2U, 0x40, 0x50},
       {"showDataTips", [](auto& t) { t.set_show_data_tips(false); }, 2U, 0x40, 0xC0},
       {"enableDrill", [](auto& t) { t.set_enable_drill(false); }, 4U, 0xF0, 0xD0},

@@ -49,9 +49,13 @@ constexpr std::uint8_t kViewShowMultipleLabel = 0x40;
 constexpr std::uint8_t kViewNoFieldList = 0x04;
 /// Byte 2: `showMemberPropertyTips`, set at Excel's default.
 constexpr std::uint8_t kViewShowMemberPropertyTips = 0x40;
-/// Byte 2: set for `showDrill="0"` and `showDataTips="0"`.
+/// Byte 2: set for `showDataDropDown="0"`, `showDrill="0"` and `showDataTips="0"`; `printDrill`.
+constexpr std::uint8_t kViewNoDropDowns = 0x01;
 constexpr std::uint8_t kViewNoDrillButtons = 0x10;
+constexpr std::uint8_t kViewPrintDrill = 0x20;
 constexpr std::uint8_t kViewNoDataTips = 0x80;
+constexpr std::uint8_t kViewFlags2Named =
+    kViewShowMemberPropertyTips | kViewNoDropDowns | kViewNoDrillButtons | kViewPrintDrill | kViewNoDataTips;
 /// Byte 4: set for `showDropZones="0"`.
 constexpr std::uint8_t kViewNoDropZoneStencil = 0x01;
 /// Byte 4: `asteriskTotals`, which Excel sets on a table whose cache stops saving its data.
@@ -96,6 +100,9 @@ struct ViewOption {
   void (pivot::PivotTable::*set)(bool);
 };
 inline constexpr ViewOption kViewOptions[] = {
+    {&SxView::flags2, kViewNoDropDowns, false, &pivot::PivotTable::show_data_drop_down,
+     &pivot::PivotTable::set_show_data_drop_down},
+    {&SxView::flags2, kViewPrintDrill, true, &pivot::PivotTable::print_drill, &pivot::PivotTable::set_print_drill},
     {&SxView::flags2, kViewNoDrillButtons, false, &pivot::PivotTable::show_drill, &pivot::PivotTable::set_show_drill},
     {&SxView::flags2, kViewNoDataTips, false, &pivot::PivotTable::show_data_tips,
      &pivot::PivotTable::set_show_data_tips},
