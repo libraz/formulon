@@ -645,20 +645,43 @@ TEST(XlsbPivotCacheBridge, RefusesUnmeasuredDiscreteGroupShapes) {
     EXPECT_EQ(parts.error().code, FormulonErrorCode::kIoFeatureNotWritable);
     EXPECT_NE(parts.error().message.find(reason), std::string::npos) << parts.error().message;
   };
-  expect_refused([](pivot::PivotCache& c) { c.mutable_fields()[4].field_group->par = 5U; },
-                 "a discrete group that a further group field groups");
   expect_refused([](pivot::PivotCache& c) { c.mutable_fields()[0].field_group->kind = pivot::GroupKind::Range; },
                  "a discrete group over a field that is itself a group");
-  expect_refused(
-      [](pivot::PivotCache& c) {
-        std::vector<Value>& items = c.mutable_fields()[4].field_group->group_items;
-        items.resize(4U, Value::text("Extra"));
-      },
-      "a discrete group listing four or more group items");
   expect_refused([](pivot::PivotCache& c) { c.mutable_fields()[4].field_group->discrete_map = {0U, 1U}; },
                  "a discrete group whose map does not cover its base field's items");
   expect_refused([](pivot::PivotCache& c) { c.mutable_fields()[4].field_group->discrete_map = {0U, 1U, 2U}; },
                  "a discrete group mapping a base item to a group item it does not list");
+}
+
+// Excel writes four group items or more as one run, and gives a group of groups the first field as its base.
+TEST(XlsbPivotCacheBridge, AGroupOfGroupsAndALongGroupListAreWrittenAndRead) {
+  pivot::PivotCache cache = FirstCache("G1_discrete_group");
+  ASSERT_EQ(cache.fields().size(), 5U);
+  pivot::PivotCacheField outer = cache.fields()[4];
+  outer.name = "Region3";
+  outer.field_group->discrete_map = {1U, 0U, 1U};
+  std::vector<Value>& items = cache.mutable_fields()[4].field_group->group_items;
+  items.push_back(Value::text("c"));
+  items.push_back(Value::text("d"));
+  cache.mutable_fields()[4].field_group->par = 5U;
+  cache.mutable_fields().push_back(outer);
+
+  auto parts = ToXlsb(cache, false, "rId1");
+  ASSERT_TRUE(parts.has_value()) << parts.error().message;
+  auto read = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
+  ASSERT_TRUE(read.has_value()) << read.error().message;
+  ASSERT_EQ(read.value().fields().size(), 6U);
+  const pivot::FieldGroup& inner = *read.value().fields()[4].field_group;
+  EXPECT_EQ(inner.par, std::optional<std::uint32_t>(5U));
+  EXPECT_EQ(inner.base, std::optional<std::uint32_t>(0U));
+  ASSERT_EQ(inner.group_items.size(), 4U);
+  EXPECT_EQ(inner.group_items[3], Value::text("d"));
+  EXPECT_EQ(inner.discrete_map, cache.fields()[4].field_group->discrete_map);
+  const pivot::FieldGroup& top = *read.value().fields()[5].field_group;
+  EXPECT_EQ(top.par, std::nullopt);
+  EXPECT_EQ(top.base, std::optional<std::uint32_t>(0U));
+  EXPECT_EQ(top.group_items.size(), 2U);
+  EXPECT_EQ(top.discrete_map, (std::vector<std::uint32_t>{1U, 0U, 1U}));
 }
 
 TEST(XlsbPivotCacheBridge, CalculatedItemAndItsFlaggedSharedItem) {

@@ -531,22 +531,16 @@ bool WriteItems(const pivot::PivotCacheField& field, bool date1904, pcd::ItemTab
   return true;
 }
 
-/// The measured discrete group: a group field directly over a database field that is not itself grouped, listing
-/// fewer than pivot_records::kMinItemRunLength group items, with each base item mapped to one of them.
+/// The measured discrete group: a group field directly over a database field that is not itself grouped, with each
+/// base item mapped to one of its group items. A group of groups names the same base field, and its parent.
 Expected<void, Error> WriteDiscrete(const pivot::FieldGroup& in, const pivot::PivotCache& cache,
                                     pivot_group::FieldGroup* group) {
-  if (in.par) {
-    return NotWritableBecause("a discrete group that a further group field groups");
-  }
   if (!in.base || *in.base >= cache.fields().size()) {
     return NotWritableBecause("a discrete group with no base field");
   }
   const pivot::PivotCacheField& base = cache.fields()[*in.base];
   if (!base.is_database_field || (base.field_group && base.field_group->kind != pivot::GroupKind::None)) {
     return NotWritableBecause("a discrete group over a field that is itself a group");
-  }
-  if (in.group_items.size() >= pivot_records::kMinItemRunLength) {
-    return NotWritableBecause("a discrete group listing four or more group items");
   }
   if (in.discrete_map.size() != base.shared_items.size()) {
     return NotWritableBecause("a discrete group whose map does not cover its base field's items");

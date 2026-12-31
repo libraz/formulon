@@ -68,8 +68,7 @@ struct FieldGroup {
 /// advances `*pos` past its BrtEndPCDFGroup.
 Expected<FieldGroup, Error> decode_field_group(const std::vector<pivot_records::RawRecord>& records, std::size_t* pos);
 
-/// Appends the records of `group` to `*out`. `group.discrete` holds fewer than
-/// pivot_records::kMinItemRunLength entries.
+/// Appends the records of `group` to `*out`.
 void encode_field_group(const FieldGroup& group, std::vector<pivot_records::RawRecord>* out);
 
 }  // namespace pivot_group
