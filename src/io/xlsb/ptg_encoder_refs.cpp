@@ -479,6 +479,7 @@ Expected<void, Error> Encoder::emit_range_tokens(const parser::AstNode& node) {
       }
     }
     if (i > 0U) {
+      emit_space(node, parser::WhitespaceSlot::kBeforeOperator, static_cast<std::uint16_t>(i - 1U));
       emit_u8(out_, kPtgRange);  // PtgRange
     }
     i += width;

@@ -43,6 +43,7 @@ class SourceWhitespace {
   void before_operator(const parser::AstNode& node, const parser::AstNode& lhs, parser::TokenKind op,
                        std::uint16_t index = 0);
   void intersection(const parser::AstNode& node);
+  bool range_call(const parser::AstNode& node, std::uint32_t operand);
   void close_run(std::size_t rparen, const parser::AstNode& node, std::uint8_t index);
   void paren_opens(const parser::AstNode& node, bool lead_allowed);
   void paren_closes(const parser::AstNode& node);

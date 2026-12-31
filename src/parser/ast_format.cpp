@@ -467,8 +467,11 @@ std::size_t EmitRangeChain(const AstNode& node, bool storage, std::string& out, 
 }
 
 void FormatRangeOp(const AstNode& node, std::string& out, const Layout& layout) {
-  EmitRangeChain(node, /*storage=*/false, out,
-                 [&](const AstNode& operand, std::string& dst) { FormatNode(operand, dst, layout); });
+  std::uint16_t position = 0;
+  EmitRangeChain(node, /*storage=*/false, out, [&](const AstNode& operand, std::string& dst) {
+    FormatNode(operand, dst, layout);
+    AppendWhitespace(layout, node, WhitespaceSlot::kBeforeOperator, position++, dst);
+  });
 }
 
 void FormatIntersect(const AstNode& node, std::string& out, const Layout& layout) {

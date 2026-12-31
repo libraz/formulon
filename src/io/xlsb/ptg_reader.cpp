@@ -857,9 +857,10 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
       case PtgKind::Gt:
       case PtgKind::Ne:
       case PtgKind::Isect:
+      case PtgKind::Range:
       case PtgKind::Percent:
         slot = parser::WhitespaceSlot::kBeforeOperator;
-        // A binary operator's run is keyed by its position in the chain.
+        // A chained operator's run is keyed by its position in the chain.
         if (const std::uint32_t* mark = find_open_chain(node); mark != nullptr) {
           index = static_cast<std::uint16_t>(chains.op_count(*mark) - 1U);
         }

@@ -495,10 +495,10 @@ std::vector<const parser::AstNode*> legacy_intersections(const parser::AstNode& 
 /// places (written after the arguments), before a binary operator or `%`,
 /// before a `)` that follows an operand, and inside an empty call. A run of
 /// spaces: before the `(` of a parenthesised operand, and beyond the one
-/// space of an intersection. Whitespace around `:`, before a `,`, at the
+/// space of an intersection; and between a `:` and a function name, stored
+/// before the `:` as well. Other whitespace around `:`, before a `,`, at the
 /// end and inside an array constant is dropped as Excel drops it; so is
-/// whitespace in any other position (before a LET name, inside LAMBDA, before
-/// a function name after `:`). A volatile formula
+/// whitespace in any other position (before a LET name, inside LAMBDA). A volatile formula
 /// opening with a whitespace attr stores it as `PtgAttrSpaceSemi`.
 Expected<EncodedFormula, Error> encode_ptgs(const parser::AstNode& node, const std::vector<std::string>& sheet_names,
                                             const SheetRangeTable& sheet_ranges, const NameTable& name_table,

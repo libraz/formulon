@@ -449,6 +449,8 @@ constexpr FunctionSpace kFunctionSpaces[] = {
     {"1+ NORM.DIST(1.5,0,1,TRUE )", "1e010023030000001f000000000000f83f1e00001e01001d0119400401194000014205ff0003"},
     {"SUM(A1:A3  INDEX(A1:A3,1))",
      "29260025000000000200000000c000c025000000000200000000c000c01e010022021d00194000010f19100000"},
+    {"SUM(A1 : INDEX(A1:A3,2))",
+     "292400240000000000c025000000000200000000c000c01e02001940000122021d00194000011119100000"},
     {"SUM((A1, INDEX(A1:A3,2)))", "292000240000000000c025000000000200000000c000c01e02001940000122021d00101519100000"},
     {"1+ NOSUCH(1)", "1e01001940000123050000001e01004202ff0003", true},
     {"1+  NOSUCH(1)", "1e01001940000223050000001e01004202ff0003", true},
@@ -472,6 +474,11 @@ TEST(XlsbFormulaWhitespace, SpaceBeforeAFunctionNameIsStoredAsExcelStoresIt) {
     ASSERT_TRUE(static_cast<bool>(encoded)) << c.text << ": " << encoded.error().message;
     EXPECT_EQ(HexOf(encoded.value().rgce), c.rgce) << c.text;
   }
+}
+
+// Mac Excel 16.118 stores and shows the space after a `:` and before a call on both sides of the colon.
+TEST(XlsbFormulaWhitespace, SpaceBetweenAColonAndACallStandsOnBothSides) {
+  EXPECT_EQ(HexOf(Encode("SUM(A1: INDEX(A1:A3,2))")), HexOf(Encode("SUM(A1 : INDEX(A1:A3,2))")));
 }
 
 TEST(XlsbFormulaWhitespace, SpaceBeforeAFunctionNameReadsBack) {

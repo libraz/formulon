@@ -42,8 +42,8 @@ namespace parser {
 enum class WhitespaceSlot : std::uint8_t {
   /// Before the node's own text, inside any parentheses around it.
   kBeforeText,
-  /// Before the operator of a binary operation (`index` is the operator's
-  /// position in the chain) or `%`; for an intersection, the spaces beyond
+  /// Before the operator of a binary operation or a `:` (`index` is the
+  /// operator's position in the chain) or `%`; for an intersection, the spaces beyond
   /// the one that is the operator.
   kBeforeOperator,
   /// Before a `)`: `index` 0 is a call's own, `index` i >= 1 the i-th pair

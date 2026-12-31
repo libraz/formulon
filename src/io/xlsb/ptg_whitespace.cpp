@@ -55,7 +55,7 @@ void SourceWhitespace::visit(const parser::AstNode& node, bool lead_allowed) {
       break;
     case parser::NodeKind::RangeOp:
       for (std::uint32_t i = 0; i < node.as_range_arity(); ++i) {
-        visit(node.as_range_operand(i), i == 0U ? inside : false);
+        visit(node.as_range_operand(i), i == 0U ? inside : range_call(node, i));
       }
       break;
     case parser::NodeKind::IntersectOp:
@@ -197,6 +197,20 @@ void SourceWhitespace::intersection(const parser::AstNode& node) {
     return;
   }
   record(i, node, parser::WhitespaceSlot::kBeforeOperator, 0, false, /*skip=*/1);
+}
+
+// Records the spaces between a `:` and the call after it as standing before the `:` too: Excel stores and shows the
+// run on both sides of the colon. Returns whether there are any.
+bool SourceWhitespace::range_call(const parser::AstNode& node, std::uint32_t operand) {
+  const parser::AstNode& call = node.as_range_operand(operand);
+  const std::size_t name = token_at(call.range().start);
+  if (call.kind() != parser::NodeKind::Call || call.paren_depth() != 0U || name == 0U ||
+      parser::trim_ref_call_mode(call) != parser::TrimRefMode::None || !is(name - 1U, parser::TokenKind::Whitespace) ||
+      (*tokens_)[name - 1U].lexeme.find_first_not_of(' ') != std::string_view::npos) {
+    return false;
+  }
+  record(name - 1U, node, parser::WhitespaceSlot::kBeforeOperator, static_cast<std::uint16_t>(operand - 1U), false);
+  return true;
 }
 
 // A run before a `)` closing after an operand, not after `(` or `,`.
