@@ -139,6 +139,8 @@ struct CountedMutationProbe {
   fm_status_t host_add_status = FM_STATUS_INTERNAL_ERROR;
   fm_status_t host_remove_status = FM_STATUS_INTERNAL_ERROR;
   fm_status_t host_clear_status = FM_STATUS_INTERNAL_ERROR;
+  std::uint32_t cache_id = 0U;  // A pivot cache no pivot table uses, when the test added one.
+  fm_status_t cache_remove_status = FM_STATUS_INTERNAL_ERROR;
 };
 
 fm_status_t NoopHostFunction(fm_host_call_t*, void*) {
@@ -157,6 +159,7 @@ fm_status_t TryCountedMutation(fm_workbook_t* wb, CountedMutationProbe* probe) {
   probe->host_add_status = fm_workbook_add_host_function(wb, &nested, &registered_name);
   probe->host_remove_status = fm_workbook_remove_host_function(wb, "EDIT_PROBE");
   probe->host_clear_status = fm_workbook_clear_host_functions(wb);
+  probe->cache_remove_status = fm_workbook_remove_pivot_cache(wb, probe->cache_id);
   return FM_STATUS_OK;
 }
 
@@ -371,6 +374,7 @@ TEST(FormulonCApiEditCalc, InvalidEditInsideCallbackReportsTheArgumentError) {
   ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
   CountedMutationProbe probe;
   probe.workbook = wb.handle;
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0U, &probe.cache_id), FM_STATUS_OK);
   fm_host_function_spec_t spec = FM_STRUCT_INIT(fm_host_function_spec_t);
   spec.name = "EDIT_PROBE";
   spec.callback = &CountedMutationFromHost;
@@ -379,6 +383,7 @@ TEST(FormulonCApiEditCalc, InvalidEditInsideCallbackReportsTheArgumentError) {
   ASSERT_EQ(fm_workbook_add_host_function(wb.handle, &spec, &registered), FM_STATUS_OK);
   ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0U, 0U, 2U, "=EDIT_PROBE()"), FM_STATUS_OK) << fm_get_last_error_message();
   ASSERT_TRUE(probe.called);
+  EXPECT_EQ(probe.cache_remove_status, kReentrant);
   EXPECT_EQ(probe.valid_status, kReentrant);
   EXPECT_EQ(probe.invalid_status, FM_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(probe.invalid_context.find("edit=applied"), std::string::npos);
@@ -604,6 +609,16 @@ TEST(FormulonCApiEditCalc, CalcSettingsCountTransitionsAndSameValueSets) {
   ExpectEditPasses(wb.handle, "update_iterative KEEP", 0U, [&] { return SetIterative(wb.handle, -1, -1, -1.0); });
   ExpectEditPasses(wb.handle, "set_date1904", 1U, [&] { return fm_workbook_set_date1904(wb.handle, 0); });
   ExpectEditPasses(wb.handle, "set_full_precision", 1U, [&] { return fm_workbook_set_full_precision(wb.handle, 1); });
+}
+
+TEST(FormulonCApiEditCalc, RemovingAPivotCacheWithoutSlicersDoesNotAdvance) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0U, &cache_id), FM_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(StartCounter(wb.handle));
+  ExpectEditPasses(wb.handle, "remove_pivot_cache", 0U,
+                   [&] { return fm_workbook_remove_pivot_cache(wb.handle, cache_id); });
 }
 
 TEST(FormulonCApiEditCalc, HyperlinkWritesAndBulkClearAdvance) {
@@ -1833,6 +1848,19 @@ TEST(FormulonCApiEditCalcRule, EmptyCellPictureIsRefusedBeforeSettling) {
   picture.len = 0U;
   ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_IO_IMAGE_UNSUPPORTED,
                              [&] { return fm_sheet_set_cell_picture(wb.handle, 0U, 4U, 3U, &picture); });
+}
+
+TEST(FormulonCApiEditCalcRule, PivotCacheRemovalIsRefusedBeforeSettling) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
+  std::uint32_t cache_id = 0U;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), FM_STATUS_OK) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_NOT_FOUND,
+                             [&] { return fm_workbook_remove_pivot_cache(wb.handle, cache_id + 1U); });
+  ASSERT_NO_FATAL_FAILURE(MakeDirtyCycle(wb.handle));
+  ExpectRefusedWithoutSettle(wb.handle, FM_STATUS_PRECONDITION_FAILED,
+                             [&] { return fm_workbook_remove_pivot_cache(wb.handle, cache_id); });
 }
 
 TEST(FormulonCApiEditCalcRule, UnknownDrawingRemovalIsRefusedBeforeSettling) {

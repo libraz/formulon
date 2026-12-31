@@ -4742,11 +4742,17 @@ class Workbook(_NoCopy):
         """Remove the pivot cache ``cache_id``.
 
         Its handle raises :class:`NotFoundError` until a cache with the same id
-        is added.
+        is added. The slicers over the cache go with it, with their
+        ``Slicer_*`` defined names, except those held in an ``.xlsb`` book's
+        binary parts.
+
+        In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
           InvalidArgumentError: when ``cache_id`` is a :class:`PivotCache` of another workbook.
           FormulonError: with ``StatusCode.PRECONDITION_FAILED`` while a pivot table still references the cache.
+            Also raised if calculation fails, or with ``StatusCode.GRAPH_RECALC_REENTRANT`` when called from a
+            calculation callback.
         """
         wanted = _uint(self._pivot_cache_id(cache_id), "cache_id")
         h = self._require()

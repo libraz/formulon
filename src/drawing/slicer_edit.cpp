@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -20,10 +21,12 @@
 #include "io/ooxml_defs.h"
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
+#include "pivot/pivot_cache.h"
 #include "sheet.h"
 #include "sheet_index_error.h"
 #include "sheet_name.h"
 #include "unknown_relationship.h"
+#include "utils/function_ref.h"
 #include "utils/name_syntax.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
@@ -726,11 +729,9 @@ void drop_linked_part(Workbook& wb, const std::size_t* sheet, const std::string&
   io::ooxml::remove_orphans(wb, {path});
 }
 
-// Loads what removing slicer `index` reads: its slot, the drawing, the slicers part and the slicer's element.
-Expected<void, Error> prepare_remove_slicer_at(const Workbook& wb, std::size_t sheet, std::size_t index, Slot& slot,
-                                               pugi::xml_document& drawing, pugi::xml_document& doc,
-                                               pugi::xml_node& node) {
-  RETURN_IF_ERROR(slot_at(wb, sheet, index, slot));
+// Loads what removing the slicer of `slot` reads: the drawing, the slicers part and the slicer's element.
+Expected<void, Error> prepare_remove_slot(const Workbook& wb, std::size_t sheet, const Slot& slot,
+                                          pugi::xml_document& drawing, pugi::xml_document& doc, pugi::xml_node& node) {
   RETURN_IF_ERROR(load_drawing(wb, sheet, drawing));
   ASSIGN_OR_RETURN(node, load_slicer_node(wb, slot, doc));
   if (find_frame(drawing, slot.info.name)) {
@@ -739,14 +740,13 @@ Expected<void, Error> prepare_remove_slicer_at(const Workbook& wb, std::size_t s
   return Expected<void, Error>::Ok();
 }
 
-// Removes slicer `index`; the `Slicer_*` names of caches that went with it are appended to `dropped`.
-Expected<void, Error> remove_slicer_at(Workbook& wb, std::size_t sheet, std::size_t index,
-                                       std::vector<std::string>& dropped) {
-  Slot slot;
+// Removes the slicer of `slot`; the `Slicer_*` names of caches that went with it are appended to `dropped`.
+Expected<void, Error> remove_slot(Workbook& wb, std::size_t sheet, const Slot& slot,
+                                  std::vector<std::string>& dropped) {
   pugi::xml_document drawing;
   pugi::xml_document doc;
   pugi::xml_node node;
-  RETURN_IF_ERROR(prepare_remove_slicer_at(wb, sheet, index, slot, drawing, doc, node));
+  RETURN_IF_ERROR(prepare_remove_slot(wb, sheet, slot, drawing, doc, node));
   if (const pugi::xml_node frame = find_frame(drawing, slot.info.name)) {
     const pugi::xml_node top = drawing_edit::top_of(drawing.document_element(), frame);
     RETURN_IF_ERROR(drawing_edit::drop_objects(wb, sheet, wb.sheet(sheet).drawing_rel_target(), drawing, {top}));
@@ -764,8 +764,98 @@ Expected<void, Error> remove_slicer_at(Workbook& wb, std::size_t sheet, std::siz
   return Expected<void, Error>::Ok();
 }
 
-// Which slicers a cascade removes: those of a table (only those on `columns` when given), those that lost the frame
-// they had (`framed` lists the slicers that had one), or every slicer of the sheet.
+// Removes slicer `index` as `remove_slot` does.
+Expected<void, Error> remove_slicer_at(Workbook& wb, std::size_t sheet, std::size_t index,
+                                       std::vector<std::string>& dropped) {
+  Slot slot;
+  RETURN_IF_ERROR(slot_at(wb, sheet, index, slot));
+  return remove_slot(wb, sheet, slot, dropped);
+}
+
+// A slicer cache of the workbook, over a table or a pivot cache.
+struct CachePart {
+  std::string name;
+  std::string path;
+};
+
+// The loadable slicer caches whose part `wanted` accepts, in relationship order.
+std::vector<CachePart> caches_where(const Workbook& wb, FunctionRef<bool(const pugi::xml_document&)> wanted) {
+  std::vector<CachePart> caches;
+  for (const UnknownRelationship& rel : wb.unknown_workbook_rels()) {
+    pugi::xml_document doc;
+    if (rel.type == kRelCache && !rel.target_external && io::ooxml::load_part_dom(wb, rel.target, "slicer", doc) &&
+        wanted(doc)) {
+      caches.push_back({doc.document_element().attribute("name").value(), rel.target});
+    }
+  }
+  return caches;
+}
+
+// Removes the slicers of `sheet` that use one of `caches`, each cache with its last slicer.
+void remove_cache_slots(Workbook& wb, std::size_t sheet, const std::vector<CachePart>& caches,
+                        std::vector<std::string>& dropped) {
+  std::vector<Slot> slots;
+  for (const UnknownRelationship& rel : wb.sheet(sheet).unknown_relationships()) {
+    pugi::xml_document doc;
+    if (rel.type != kRelSlicer || rel.target_external || !io::ooxml::load_part_dom(wb, rel.target, "slicer", doc)) {
+      continue;
+    }
+    for (const pugi::xml_node& node : children_local(doc.document_element(), "slicer")) {
+      for (const CachePart& cache : caches) {
+        if (cache.name == node.attribute("cache").value()) {
+          Slot slot;
+          slot.info.name = node.attribute("name").value();
+          slot.info.cache_name = cache.name;
+          slot.slicers_part = rel.target;
+          slot.cache_part = cache.path;
+          slots.push_back(std::move(slot));
+          break;
+        }
+      }
+    }
+  }
+  for (const Slot& slot : slots) {
+    static_cast<void>(remove_slot(wb, sheet, slot, dropped));
+  }
+}
+
+// Removes `caches` with every slicer using them and their `Slicer_*` defined names.
+void remove_caches(Workbook& wb, const std::vector<CachePart>& caches) {
+  if (caches.empty()) {
+    return;
+  }
+  std::vector<std::string> dropped;
+  for (std::size_t sheet = 0; sheet < wb.sheet_count(); ++sheet) {
+    remove_cache_slots(wb, sheet, caches, dropped);
+  }
+  for (const CachePart& cache : caches) {
+    // A cache no slicer uses has not gone with one.
+    if (std::find(dropped.begin(), dropped.end(), cache.name) == dropped.end() && !cache_in_use(wb, cache.name)) {
+      dropped.push_back(cache.name);
+      drop_linked_part(wb, nullptr, cache.path);
+    }
+  }
+  for (const std::string& name : dropped) {
+    static_cast<void>(wb.set_defined_name(name, ""));
+  }
+}
+
+// The id slicer caches name `cache` by, which its definition's extension list states; none when it states none.
+std::optional<std::uint32_t> slicer_id_of(const pivot::PivotCache& cache) {
+  pugi::xml_document doc;
+  if (!doc.load_string(cache.trailing_children_after_calculated_xml().c_str())) {
+    return std::nullopt;
+  }
+  return io::parse_xml_u32_attr_strict(find_descendant(doc, "pivotCacheDefinition").attribute("pivotCacheId"));
+}
+
+// True when the slicer cache `doc` is over the pivot cache slicers name by `id`.
+bool is_over_pivot_cache(const pugi::xml_document& doc, std::uint32_t id) {
+  return io::parse_xml_u32_attr_strict(find_descendant(doc, "tabular").attribute("pivotCacheId")) == id;
+}
+
+// Which slicers a cascade removes: those of a table (only those on `columns` when given), or those that lost the
+// frame they had (`framed` lists the slicers that had one).
 struct Match {
   bool by_table = false;
   std::uint32_t table_id = 0;
@@ -782,9 +872,8 @@ bool matches(const Match& match, const Slot& slot) {
   if (match.by_table) {
     return slot.table_id == match.table_id && names_column(match.columns, slot.column_id);
   }
-  return match.framed == nullptr ||
-         (slot.info.object.object_id == 0 &&
-          std::find(match.framed->begin(), match.framed->end(), slot.info.name) != match.framed->end());
+  return slot.info.object.object_id == 0 &&
+         std::find(match.framed->begin(), match.framed->end(), slot.info.name) != match.framed->end();
 }
 
 void remove_matching(Workbook& wb, std::size_t sheet, const Match& match, std::vector<std::string>& dropped) {
@@ -832,7 +921,8 @@ Expected<void, Error> check_remove_slicer_at(const Workbook& wb, std::size_t she
   pugi::xml_document drawing;
   pugi::xml_document doc;
   pugi::xml_node node;
-  return prepare_remove_slicer_at(wb, sheet, index, slot, drawing, doc, node);
+  RETURN_IF_ERROR(slot_at(wb, sheet, index, slot));
+  return prepare_remove_slot(wb, sheet, slot, drawing, doc, node);
 }
 
 Expected<void, Error> remove_slicer(Workbook& wb, std::size_t sheet, std::size_t index) {
@@ -895,8 +985,35 @@ std::vector<std::string> remove_sheet_slicers(Workbook& wb, std::size_t sheet) {
       remove_table_slicers_at(wb, table.id, nullptr, dropped);
     }
   }
-  remove_matching(wb, sheet, Match{}, dropped);
+  const auto any = [](const pugi::xml_document&) { return true; };
+  remove_cache_slots(wb, sheet, caches_where(wb, any), dropped);
   return dropped;
+}
+
+void remove_pivot_cache_slicers(Workbook& wb, const pivot::PivotCache& cache) {
+  if (const std::optional<std::uint32_t> id = slicer_id_of(cache)) {
+    const auto over_cache = [&id](const pugi::xml_document& doc) { return is_over_pivot_cache(doc, *id); };
+    remove_caches(wb, caches_where(wb, over_cache));
+  }
+}
+
+void remove_lost_field_slicers(Workbook& wb, const pivot::PivotCache& cache,
+                               const std::vector<std::string>& old_fields) {
+  const std::optional<std::uint32_t> id = slicer_id_of(cache);
+  if (!id.has_value()) {
+    return;
+  }
+  const auto over_lost_field = [&](const pugi::xml_document& doc) {
+    const std::string_view source = doc.document_element().attribute("sourceName").value();
+    // The identity a refresh matches headers by.
+    const auto is_source = [source](std::string_view name) {
+      return name == source || sheet_names::wide_equal(name, source);
+    };
+    return is_over_pivot_cache(doc, *id) && std::any_of(old_fields.begin(), old_fields.end(), is_source) &&
+           std::none_of(cache.fields().begin(), cache.fields().end(),
+                        [&](const pivot::PivotCacheField& field) { return is_source(field.name); });
+  };
+  remove_caches(wb, caches_where(wb, over_lost_field));
 }
 
 std::vector<std::string> framed_slicers(const Workbook& wb, std::size_t sheet) {

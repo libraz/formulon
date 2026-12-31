@@ -380,6 +380,15 @@ bool same_header(std::string_view a, std::string_view b) {
   return header_key(a) == header_key(b);
 }
 
+std::vector<std::string> cache_field_names(const PivotCache& cache) {
+  std::vector<std::string> names;
+  names.reserve(cache.fields().size());
+  for (const PivotCacheField& field : cache.fields()) {
+    names.push_back(field.name);
+  }
+  return names;
+}
+
 std::vector<std::string> refreshed_field_names(const std::vector<std::string>& headers, std::string_view blank_word) {
   std::vector<std::string> names(headers.size());
   std::unordered_set<std::string> taken;

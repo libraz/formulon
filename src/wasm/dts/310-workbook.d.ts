@@ -621,7 +621,13 @@ export interface Workbook {
    *  without a worksheet source. A cache no pivot or slicer uses is not written. */
   addPivotCache(requestedId?: number | null): PivotCache;
   /** Removes the pivot cache `cacheId`; its handle then fails with `StatusCode.NotFound` until a cache with the
-   *  same id is added. Fails with `StatusCode.PreconditionFailed` if any pivot table still references it. */
+   *  same id is added. The slicers over the cache go with it, with their `Slicer_*` defined names, except those held
+   *  in an `.xlsb` book's binary parts. Fails with `StatusCode.PreconditionFailed` if any pivot table still
+   *  references it.
+   *
+   *  In automatic calculation mode, this edit can calculate before returning and throws
+   *  `FormulonError` if calculation fails. A calculation callback cannot call this method
+   *  (`StatusCode.GraphRecalcReentrant`). */
   removePivotCache(cacheId: PivotCacheRef): void;
 
   /** Declares the workbook's default font: font 0, the record an unstyled

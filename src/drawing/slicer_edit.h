@@ -12,9 +12,9 @@
 // model; use the table AutoFilter API for the selection.
 //
 // Slicers over a pivot cache are neither listed nor edited, apart from the name
-// of a pivot table they are connected to. A slicer is
-// addressed by its position in `list_slicers`, which follows the order of the
-// sheet's slicer parts.
+// of a pivot table they are connected to; they leave with their sheet, their
+// pivot cache or their field. A slicer is addressed by its position in
+// `list_slicers`, which follows the order of the sheet's slicer parts.
 
 #ifndef FORMULON_DRAWING_SLICER_EDIT_H_
 #define FORMULON_DRAWING_SLICER_EDIT_H_
@@ -33,6 +33,10 @@
 namespace formulon {
 
 class Workbook;
+
+namespace pivot {
+class PivotCache;
+}  // namespace pivot
 
 /// `tableSlicerCache/@sortOrder`.
 enum class SlicerSortOrder : std::int32_t { kAscending = 0, kDescending = 1 };
@@ -142,7 +146,7 @@ std::vector<std::string> remove_table_slicers_locked(Workbook& wb, std::uint32_t
 std::vector<std::string> remove_column_slicers_locked(Workbook& wb, std::uint32_t table_id,
                                                       const std::vector<std::uint32_t>& column_ids);
 
-/// Removes the slicers hosted on `sheet` and those bound to its tables, and
+/// Removes the slicers hosted on `sheet`, over a table or a pivot cache, and those bound to its tables, and
 /// returns the names of the caches that went with them. It leaves their
 /// `Slicer_*` defined names to the caller, which already holds the workbook
 /// lock. Call before the sheet leaves the workbook.
@@ -151,6 +155,14 @@ std::vector<std::string> remove_sheet_slicers(Workbook& wb, std::size_t sheet);
 /// Renames the pivot table `old_name` of sheet `sheet` to `new_name` in every slicer and timeline cache connected to
 /// it, which name it by sheet id and name.
 void rename_pivot_in_slicers(Workbook& wb, std::size_t sheet, std::string_view old_name, const std::string& new_name);
+
+/// Removes every slicer over `cache` with its slicer caches. Call before the pivot cache leaves the workbook.
+void remove_pivot_cache_slicers(Workbook& wb, const pivot::PivotCache& cache);
+
+/// Removes the slicers over a field of `cache` that `old_fields`, its field names before an edit, holds and `cache` no
+/// longer has.
+void remove_lost_field_slicers(Workbook& wb, const pivot::PivotCache& cache,
+                               const std::vector<std::string>& old_fields);
 
 /// Names of the slicers of `sheet` that have a drawing frame; pass them to `remove_unframed_slicers` after an
 /// edit that may delete frames.

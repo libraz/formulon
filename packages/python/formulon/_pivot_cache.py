@@ -173,6 +173,9 @@ class PivotCache(_NoCopy):
         the one growing into the other's current report is blocked, and of two
         whose new ranges alone overlap, the one created first renders.
 
+        The slicers over a field the source no longer has are removed, as in
+        Excel, except those held in an ``.xlsb`` book's binary parts.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -315,6 +318,7 @@ class PivotCache(_NoCopy):
         """Drop every field (with every record and calculated item) from the cache.
 
         Every pivot table on the cache loses its fields too, with its data fields, filters and the formats on them.
+        The slicers over the fields go as well, except those held in an ``.xlsb`` book's binary parts.
 
         In automatic calculation mode, this edit can calculate before returning.
 

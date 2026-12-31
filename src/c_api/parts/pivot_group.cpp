@@ -12,8 +12,11 @@
 #include "c_api/parts/common.h"
 #include "c_api/parts/pivot_internal.h"
 #include "c_api/parts/struct_v1_sizes.h"
+#include "drawing/slicer_edit.h"
 #include "eval/eval_profile_scope.h"
 #include "pivot/field_grouping.h"
+#include "pivot/pivot_cache.h"
+#include "pivot/pivot_refresh.h"
 #include "pivot/pivot_table.h"
 #include "utils/error.h"
 #include "utils/status_macros.h"
@@ -97,10 +100,16 @@ fm_status_t apply_group_edit(fm_workbook_t* wb, std::size_t sheet_index, std::si
                              std::size_t field_index, const GroupEdit& edit) {
   formulon::Workbook& book = wb->workbook();
   const formulon::eval::ScopedEvalProfile scope(book.excel_profile(), book.text_index_unit());
+  const std::uint32_t cache_id = book.sheet(sheet_index).pivot_tables()[pivot_index]->pivot_cache_id();
+  const formulon::pivot::PivotCache* const cache = find_cache(book, cache_id);
+  const std::vector<std::string> old_fields =
+      cache != nullptr ? formulon::pivot::cache_field_names(*cache) : std::vector<std::string>();
   const formulon::Expected<void, formulon::Error> grouped =
       edit_cache_grouping(book, sheet_index, pivot_index, field_index, edit);
   if (grouped) {
-    const std::uint32_t cache_id = book.sheet(sheet_index).pivot_tables()[pivot_index]->pivot_cache_id();
+    if (cache != nullptr) {
+      formulon::remove_lost_field_slicers(book, *cache, old_fields);
+    }
     mark_cache_pivots_pending(book, cache_id);
     for (std::size_t si = 0; si < book.sheet_count(); ++si) {
       for (std::size_t pi = 0; pi < book.sheet(si).pivot_tables().size(); ++pi) {

@@ -704,6 +704,31 @@ TEST(FormulonCApiPivot, DateGroupingProjectsEveryPivotOnTheCache) {
   EXPECT_FALSE(ProjectionPending(wb.handle, other));
 }
 
+TEST(FormulonCApiPivot, ClearingADateGroupRemovesTheSlicersOverItsField) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildDaysGroupedPivot(wb.handle, std::numeric_limits<double>::quiet_NaN(), &pivot_index), 0)
+      << fm_get_last_error_message();
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_sheet_get_pivot_cache_id(wb.handle, 0U, pivot_index, &cache_id), 0);
+  const formulon::Workbook& book = wb.handle->workbook();
+  std::vector<std::string> fields;
+  for (const auto& cache : book.pivot_caches()) {
+    if (cache->cache_id() == cache_id) {
+      for (const formulon::pivot::PivotCacheField& field : cache->fields()) {
+        fields.push_back(field.name);
+      }
+    }
+  }
+  ASSERT_EQ(fields.size(), 3U);
+  ASSERT_NO_FATAL_FAILURE(AddPivotSlicers(wb.handle->workbook(), cache_id, {fields[0], fields[2]}));
+
+  ASSERT_EQ(fm_sheet_set_pivot_field_date_group(wb.handle, 0U, pivot_index, 2U, nullptr), 0)
+      << fm_get_last_error_message();
+  EXPECT_EQ(PivotSlicerCaches(book), (std::vector<std::string>{"Slicer_" + fields[0]}));
+}
+
 TEST(FormulonCApiPivot, NumericGroupingProjectsTheGroupedPivot) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

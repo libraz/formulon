@@ -87,6 +87,9 @@ std::vector<std::string> refreshed_field_names(const std::vector<std::string>& h
 /// kana-type folding, spaces significant.
 bool same_header(std::string_view a, std::string_view b);
 
+/// The names of `cache`'s fields, in field order.
+std::vector<std::string> cache_field_names(const PivotCache& cache);
+
 /// Rebuilds `old` from `source`.
 ///
 /// A numeric range group regenerates its items as `set_numeric_group` does,

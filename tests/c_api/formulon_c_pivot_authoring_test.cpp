@@ -1636,6 +1636,56 @@ TEST(FormulonCApiPivot, RenamingAPivotRenamesItInItsSlicersAndTimelines) {
   }
 }
 
+TEST(FormulonCApiPivot, RemovingAPivotCacheRemovesTheSlicersOverIt) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  std::size_t pivot_index = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+  const formulon::Workbook& book = wb.handle->workbook();
+  ASSERT_NO_FATAL_FAILURE(AddPivotSlicers(wb.handle->workbook(), cache_id, {"Region", "Amount"}));
+  std::uint32_t other_cache = 0;
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0U, &other_cache), 0);
+
+  // Neither a refused removal nor another cache's removal touches them.
+  EXPECT_NE(fm_workbook_remove_pivot_cache(wb.handle, cache_id), 0);
+  ASSERT_EQ(fm_workbook_remove_pivot_cache(wb.handle, other_cache), 0);
+  EXPECT_EQ(PivotSlicerCaches(book), (std::vector<std::string>{"Slicer_Region", "Slicer_Amount"}));
+
+  ASSERT_EQ(fm_sheet_remove_pivot(wb.handle, 0U, pivot_index), 0) << fm_get_last_error_message();
+  ASSERT_EQ(fm_workbook_remove_pivot_cache(wb.handle, cache_id), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(PivotSlicerCaches(book).empty());
+}
+
+TEST(FormulonCApiPivot, ClearingACachesFieldsRemovesTheSlicersOverThem) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), 0) << fm_get_last_error_message();
+  ASSERT_NO_FATAL_FAILURE(AddPivotSlicers(wb.handle->workbook(), cache_id, {"Region", "Amount"}));
+  ASSERT_EQ(fm_workbook_clear_pivot_cache_fields(wb.handle, cache_id), 0) << fm_get_last_error_message();
+  EXPECT_TRUE(PivotSlicerCaches(wb.handle->workbook()).empty());
+}
+
+TEST(FormulonCApiPivot, ARefreshThatLosesAFieldRemovesTheSlicersOverIt) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, nullptr), 0) << fm_get_last_error_message();
+  FillScratchSource(wb.handle);
+  const formulon::Workbook& book = wb.handle->workbook();
+  ASSERT_NO_FATAL_FAILURE(AddPivotSlicers(wb.handle->workbook(), cache_id, {"Region", "Amount"}));
+
+  // A header of another case still names the field.
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0U, 0U, 0U, "REGION"), 0);
+  ASSERT_EQ(fm_workbook_refresh_pivot_cache(wb.handle, cache_id), 0) << fm_get_last_error_message();
+  EXPECT_EQ(PivotSlicerCaches(book), (std::vector<std::string>{"Slicer_Region", "Slicer_Amount"}));
+
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0U, 0U, 0U, "Area"), 0);
+  ASSERT_EQ(fm_workbook_refresh_pivot_cache(wb.handle, cache_id), 0) << fm_get_last_error_message();
+  EXPECT_EQ(PivotSlicerCaches(book), (std::vector<std::string>{"Slicer_Amount"}));
+}
+
 TEST(FormulonCApiPivotFieldsFromCache, FieldCountEqualsCacheFieldCount) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

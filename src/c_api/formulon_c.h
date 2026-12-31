@@ -10028,6 +10028,11 @@ FM_API fm_status_t fm_workbook_add_pivot_cache(fm_workbook_t* wb, uint32_t reque
 /**
  * @brief Removes the pivot cache with id `cache_id`.
  *
+ * The slicers over the cache go with it, with their `Slicer_*` defined names, except those held in an `.xlsb` book's
+ * binary parts.
+ *
+ * Counted edit: see "Counted edits" under Status rules.
+ *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb == NULL`;
  *         `FM_STATUS_NOT_FOUND` (6) when no cache matches `cache_id`;
@@ -10128,7 +10133,9 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_worksheet_source_range(const fm_w
  * occupied or runs past the sheet edge is blocked (Pivot tables, below).
  * When two refreshed reports meet, the one growing into the other's current
  * report is blocked, and of two whose new ranges alone overlap, the one
- * created first renders.
+ * created first renders. The slicers over a field the source no longer has
+ * are removed, as in Excel, except those held in an `.xlsb` book's binary
+ * parts.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -10247,7 +10254,8 @@ FM_API fm_status_t fm_workbook_add_pivot_cache_field(fm_workbook_t* wb, uint32_t
 /**
  * @brief Drops every field (with every record and calculated item) from the cache.
  *
- * Every pivot table on the cache loses its fields too, with its data fields, filters and the formats on them.
+ * Every pivot table on the cache loses its fields too, with its data fields, filters and the formats on them. The
+ * slicers over the fields go as well, except those held in an `.xlsb` book's binary parts.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -11295,6 +11303,7 @@ typedef struct {
  * With `group == NULL` the grouping is removed from every pivot on the
  * cache and the field returns to the axis position its group fields held;
  * a field that is not grouped is left as it is.
+ * The slicers over a group field this call removes go with it, except those held in an `.xlsb` book's binary parts.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -11372,6 +11381,7 @@ typedef struct {
  * itself, and every pivot on the cache shows it at once. With `group == NULL`
  * the grouping is removed from every pivot on the cache; a field that is not
  * grouped is left as it is.
+ * The slicers over a group field this call removes go with it, except those held in an `.xlsb` book's binary parts.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

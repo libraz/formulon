@@ -581,6 +581,20 @@ TEST(SlicerFidelity, RemovingTheHostSheetRemovesItsSlicers) {
   EXPECT_FALSE(Has(ReadPart(saved, "xl/workbook.xml"), "Slicer_Region"));
 }
 
+TEST(SlicerFidelity, RemovingTheHostSheetRemovesItsPivotSlicers) {
+  Workbook wb = LoadOrDie(SlicerPackage({true, true}));
+  wb.add_sheet("Other");
+  ASSERT_TRUE(static_cast<bool>(wb.remove_sheet(0)));
+  const auto saved = SaveOrDie(wb);
+  ExpectSelfConsistent(saved);
+  EXPECT_FALSE(HasPart(saved, "xl/slicerCaches/slicerCache1.xml"));
+  EXPECT_FALSE(HasPart(saved, "xl/slicerCaches/slicerCache2.xml"));
+  EXPECT_FALSE(HasPart(saved, "xl/slicers/slicer1.xml"));
+  const std::string book = ReadPart(saved, "xl/workbook.xml");
+  EXPECT_FALSE(Has(book, "Slicer_")) << book;
+  EXPECT_FALSE(Has(book, "slicerCache")) << book;
+}
+
 // ---------------------------------------------------------------------------
 // Typed edits
 // ---------------------------------------------------------------------------

@@ -419,6 +419,8 @@ export interface Pivot {
    *  grouped is left as it is. `StatusCode.PreconditionFailed` when the group fields are not the last fields of the
    *  cache.
    *
+   *  The slicers over a group field this call removes go with it, except those held in an `.xlsb` book's binary parts.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
@@ -443,6 +445,8 @@ export interface Pivot {
    *
    *  A `group` of `null` removes the numeric grouping of the field from every pivot on its cache; a field that is not
    *  grouped is left as it is.
+   *
+   *  The slicers over a group field this call removes go with it, except those held in an `.xlsb` book's binary parts.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -582,6 +586,9 @@ export interface PivotCache {
    *  `StatusCode.PreconditionFailed` also when a numeric or multi-day date group would hold more items than a field
    *  does.
    *
+   *  The slicers over a field the source no longer has are removed, as in Excel, except those held in an `.xlsb`
+   *  book's binary parts.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
@@ -600,7 +607,8 @@ export interface PivotCache {
   addField(name: string): number;
   /** Drops every field (with every record and calculated item) from the cache.
    *
-   *  Every pivot table on the cache loses its fields too, with its data fields, filters and the formats on them.
+   *  Every pivot table on the cache loses its fields too, with its data fields, filters and the formats on them. The
+   *  slicers over the fields go as well, except those held in an `.xlsb` book's binary parts.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -14,8 +15,12 @@
 #include "formulon_c_setters.h"
 #include "gtest/gtest.h"
 #include "miniz.h"
+#include "passthrough_part.h"
+#include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
+#include "unknown_relationship.h"
 #include "utils/error.h"
+#include "workbook.h"
 
 namespace {
 
@@ -276,6 +281,77 @@ template <typename Enum>
     *out_pivot_index = pivot_index;
   }
   return 0;
+}
+
+// Adds one slicer on sheet 0 over each named field of pivot cache `cache_id`, as the parts of a loaded book: the
+// slicers part, a slicer cache "Slicer_<field>" per field and its defined name.
+[[maybe_unused]] inline void AddPivotSlicers(formulon::Workbook& book, std::uint32_t cache_id,
+                                             const std::vector<std::string>& fields) {
+  for (const auto& cache : book.mutable_pivot_caches()) {
+    if (cache->cache_id() == cache_id) {
+      cache->mutable_trailing_children_after_calculated_xml() =
+          "<extLst><ext uri=\"{725AE2AE-9491-48be-B2B4-4EB974FC3084}\" "
+          "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">"
+          "<x14:pivotCacheDefinition pivotCacheId=\"77\"/></ext></extLst>";
+    }
+  }
+  const std::string relationships = "http://schemas.microsoft.com/office/2007/relationships/";
+  const auto add_part = [&book](const std::string& path, const std::string& xml) {
+    ASSERT_TRUE(book.add_passthrough_part(
+        formulon::PassthroughPart(path, "application/xml", std::vector<std::uint8_t>(xml.begin(), xml.end()))));
+  };
+  std::string slicers = "<slicers>";
+  std::vector<formulon::UnknownRelationship> rels;
+  for (const std::string& field : fields) {
+    const std::string number = std::to_string(rels.size() + 1U);
+    const std::string path = "xl/slicerCaches/slicerCache" + number + ".xml";
+    std::string cache_name = "Slicer_" + field;
+    std::replace_if(cache_name.begin(), cache_name.end(), [](char c) { return c == ' ' || c == '(' || c == ')'; }, '_');
+    add_part(path, "<slicerCacheDefinition name=\"" + cache_name + "\" sourceName=\"" + field +
+                       "\"><data><tabular pivotCacheId=\"77\"/></data></slicerCacheDefinition>");
+    rels.push_back({"rId9" + number, relationships + "slicerCache", path, false});
+    slicers += "<slicer name=\"" + field + "\" cache=\"" + cache_name + "\"/>";
+    ASSERT_TRUE(static_cast<bool>(book.set_defined_name(cache_name, "#N/A")));
+  }
+  book.set_unknown_workbook_rels(rels);
+  add_part("xl/slicers/slicer1.xml", slicers + "</slicers>");
+  book.sheet(0).set_unknown_relationships({{"rId90", relationships + "slicer", "xl/slicers/slicer1.xml", false}});
+}
+
+// The slicer caches the slicers of `book` name, in slicer order. Each must have its part, its relationship and its
+// defined name, and nothing else may.
+[[maybe_unused]] inline std::vector<std::string> PivotSlicerCaches(const formulon::Workbook& book) {
+  std::vector<std::string> names;
+  std::size_t cache_parts = 0;
+  std::size_t slicer_parts = 0;
+  for (const formulon::PassthroughPart& part : book.passthrough_parts()) {
+    cache_parts += part.path.rfind("xl/slicerCaches/", 0) == 0U ? 1U : 0U;
+    if (part.path.rfind("xl/slicers/", 0) != 0U) {
+      continue;
+    }
+    ++slicer_parts;
+    const std::string xml(part.bytes.begin(), part.bytes.end());
+    const std::string tag = "cache=\"";
+    for (std::size_t at = xml.find(tag); at != std::string::npos; at = xml.find(tag, at + 1U)) {
+      const std::size_t begin = at + tag.size();
+      names.push_back(xml.substr(begin, xml.find('"', begin) - begin));
+    }
+  }
+  EXPECT_EQ(cache_parts, names.size());
+  EXPECT_EQ(book.unknown_workbook_rels().size(), names.size());
+  EXPECT_EQ(book.sheet(0).unknown_relationships().size(), slicer_parts);
+  EXPECT_EQ(slicer_parts, names.empty() ? 0U : 1U);
+  std::vector<std::string> defined;
+  for (const formulon::DefinedName& name : book.defined_names()) {
+    if (name.name.rfind("Slicer_", 0) == 0U) {
+      defined.push_back(name.name);
+    }
+  }
+  std::vector<std::string> sorted_names = names;
+  std::sort(sorted_names.begin(), sorted_names.end());
+  std::sort(defined.begin(), defined.end());
+  EXPECT_EQ(defined, sorted_names);
+  return names;
 }
 
 // `BuildScratchPivot` saved and loaded again, so its table starts layout-clean: Region (row field,

@@ -6,6 +6,7 @@
 
 #include "pivot/pivot_cache.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +22,7 @@
 #include "c_api/parts/common.h"
 #include "c_api/parts/pivot_internal.h"
 #include "c_api/parts/struct_v1_sizes.h"
+#include "drawing/slicer_edit.h"
 #include "eval/a1_parse.h"
 #include "eval/function_registry.h"
 #include "pivot/field_remap.h"
@@ -217,14 +219,22 @@ extern "C" fm_status_t fm_workbook_remove_pivot_cache(fm_workbook_t* wb, std::ui
       }
     }
   }
-  auto& caches = book.mutable_pivot_caches();
-  for (auto it = caches.begin(); it != caches.end(); ++it) {
-    if (*it != nullptr && (*it)->cache_id() == cache_id) {
-      caches.erase(it);
-      return 0;
-    }
+  if (find_cache(book, cache_id) == nullptr) {
+    return cache_not_found(cache_id);
   }
-  return cache_not_found(cache_id);
+  if (const fm_status_t gate = begin_counted_edit(wb, formulon::EditSettle::kWhenCounting); gate != 0) {
+    return gate;
+  }
+  auto& caches = book.mutable_pivot_caches();
+  const auto it = std::find_if(caches.begin(), caches.end(), [cache_id](const auto& cache) {
+    return cache != nullptr && cache->cache_id() == cache_id;
+  });
+  if (it == caches.end()) {
+    return finish_counted_edit(wb, cache_not_found(cache_id), {1U, true});
+  }
+  formulon::remove_pivot_cache_slicers(book, **it);
+  caches.erase(it);
+  return finish_counted_edit(wb, 0, {1U, true});
 }
 
 extern "C" fm_status_t fm_workbook_get_pivot_cache_worksheet_source(const fm_workbook_t* wb, std::uint32_t cache_id,
@@ -469,6 +479,7 @@ extern "C" fm_status_t fm_workbook_clear_pivot_cache_fields(fm_workbook_t* wb, s
   formulon::pivot::PivotCache* mutable_cache = nullptr;
   fm_status_t applied = resolve_cache_mut(wb, cache_id, &mutable_cache);
   if (applied == 0) {
+    const std::vector<std::string> old_fields = formulon::pivot::cache_field_names(*mutable_cache);
     mutable_cache->mutable_fields().clear();
     mutable_cache->mutable_records().clear();
     mutable_cache->mutable_calculated_items().clear();
@@ -476,6 +487,7 @@ extern "C" fm_status_t fm_workbook_clear_pivot_cache_fields(fm_workbook_t* wb, s
     for (formulon::pivot::PivotTable* table : cache_tables(wb->workbook(), cache_id)) {
       formulon::pivot::remap_table(*table, *mutable_cache, formulon::pivot::FieldRemap{});
     }
+    formulon::remove_lost_field_slicers(wb->workbook(), *mutable_cache, old_fields);
     invalidate_pivot_results_for_cache(wb->workbook(), cache_id);
   }
   return finish_counted_edit(wb, applied, {1U, true});

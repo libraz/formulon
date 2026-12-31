@@ -7707,6 +7707,7 @@ entries:
     py: remove_pivot_cache
     ref_args: [0, pivotCache]
     surfaces: [c, wasm, native, py]
+    calculates: true
     was: { c: fm_workbook_pivot_cache_remove, js: pivotCacheRemove, py: pivot_cache_remove }
   pivot_cache_worksheet_source.get:
     kind: op

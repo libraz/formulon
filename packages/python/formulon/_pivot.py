@@ -984,6 +984,9 @@ class Pivot(_NoCopy):
         fields, which must be the last fields of the cache, are removed from the
         cache. A field that is not grouped is left as it is.
 
+        The slicers over a group field this call removes go with it, except
+        those held in an ``.xlsb`` book's binary parts.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -1106,6 +1109,9 @@ class Pivot(_NoCopy):
         ``None`` removes the grouping from every pivot on the cache; a field that is not grouped is left as it is.
         A report on the cache that cannot be placed (occupied range, sheet edge) is blocked with ``#SPILL!`` at its
         anchor and the call succeeds; a refusal changes nothing.
+
+        The slicers over a group field this call removes go with it, except
+        those held in an ``.xlsb`` book's binary parts.
 
         In automatic calculation mode, this edit can calculate before returning.
 

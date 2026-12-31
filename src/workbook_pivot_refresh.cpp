@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "drawing/slicer_edit.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/pivot_formula.h"
 #include "eval/recalc_engine.h"
@@ -279,6 +280,7 @@ Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, cons
 
   // Phase 2: swap the cache and the definitions in, then project every report. A report whose new range meets
   // another pivot's current range or any other occupant is blocked; which one blocks depends on position only.
+  const std::vector<std::string> old_fields = pivot::cache_field_names(old);
   pivot_caches_[slot] = std::make_unique<pivot::PivotCache>(std::move(plan.cache));
   pivot_caches_[slot]->mark_records_from_source();
   const bool reuse_plans = detail::cache_can_reevaluate(*pivot_caches_[slot]);
@@ -322,6 +324,7 @@ Expected<void, Error> Workbook::refresh_pivot_cache(std::uint32_t cache_id, cons
     }
   }
   (void)settle_blocked_pivots();
+  remove_lost_field_slicers(*this, *pivot_caches_[slot], old_fields);
   // At open as on a command, only the readers recompute: a formula that reads nothing of the report keeps its value.
   mark_pivot_data_readers_dirty();
   return Expected<void, Error>::Ok();
