@@ -11,6 +11,7 @@
 #include "eval/formula_entry.h"
 #include "eval/function_registry.h"
 #include "eval/recalc_engine.h"
+#include "excel_profile.h"
 #include "gtest/gtest.h"
 #include "io/ooxml_reader.h"
 #include "parser/parse_error.h"
@@ -389,6 +390,18 @@ TEST(EntryRefusalNumber, AStoredFormulaKeepsAFiniteNumberPastTheEntryRange) {
   ASSERT_TRUE(wb.sheet(0).resolve_cell_value(9U, 5U).is_number());
   EXPECT_DOUBLE_EQ(wb.sheet(0).resolve_cell_value(9U, 5U).as_number(), 1.79769313486231e308);
   EXPECT_EQ(wb.sheet(0).cell_at(9U, 3U)->formula_text, "=(1.5E+308)");
+}
+
+// WEBSERVICE is a built-in of Windows Excel only, so the space before its bracket is judged by the workbook's host.
+TEST(EntryRefusalWhitespace, ASpaceBeforeABracketIsJudgedOnTheHostOfTheWorkbook) {
+  Workbook wb = EntryBook();
+  for (const ExcelHost host : {ExcelHost::kWin365, ExcelHost::kMac365}) {
+    wb.set_excel_profile(ExcelProfile{host, ExcelLocale::kEnUS});
+    EXPECT_TRUE(eval::refused_entry_whitespace(wb, "=ABS (A1)").has_value());
+    EXPECT_TRUE(eval::refused_entry_whitespace(wb, "=ABS(\tA1)").has_value());
+    EXPECT_FALSE(eval::refused_entry_whitespace(wb, "=ABS(A1)").has_value());
+    EXPECT_EQ(eval::refused_entry_whitespace(wb, "=WEBSERVICE (A1)").has_value(), host == ExcelHost::kWin365);
+  }
 }
 
 }  // namespace

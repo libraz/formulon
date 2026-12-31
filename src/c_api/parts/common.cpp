@@ -220,9 +220,10 @@ fm_status_t formula_parse_failed(std::string_view text, const formulon::parser::
   return set_last_error(err);
 }
 
-fm_status_t check_reference_whitespace(std::string_view text, const std::string& path,
+fm_status_t check_reference_whitespace(const fm_workbook_t* wb, std::string_view text, const std::string& path,
                                        formulon::FormulonErrorCode code) {
-  const std::optional<formulon::parser::ParseFailure> failure = formulon::eval::refused_entry_whitespace(text);
+  const std::optional<formulon::parser::ParseFailure> failure =
+      formulon::eval::refused_entry_whitespace(wb->workbook(), text);
   return failure.has_value() ? set_binding_error(code, std::string(failure->message).c_str(), "field=" + path) : 0;
 }
 

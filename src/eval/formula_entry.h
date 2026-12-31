@@ -85,8 +85,9 @@ EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, s
                             std::string* stored, parser::ParseFailure* failure);
 
 /// Why entry refuses the whitespace of `text`, over the whole of it (see `parser::has_refused_whitespace`); nullopt
-/// when it does not. For a reference or formula that is entered without the parses above.
-std::optional<parser::ParseFailure> refused_entry_whitespace(std::string_view text);
+/// when it does not. Built-in names are those of `book`'s host. For a reference or formula that is entered without the
+/// parses above.
+std::optional<parser::ParseFailure> refused_entry_whitespace(const Workbook& book, std::string_view text);
 
 /// `formula`, a cell formula read from a file onto `sheet` of `book` opened
 /// under `profile`, with the name and reference spelling entry stores; an

@@ -656,13 +656,15 @@ TEST(FormulonCApiPivotCalc, CalculatedFormulaWithWhitespaceExcelRefusesIsASyntax
   ASSERT_EQ(add("P", "=Amt+\nABS(Qty)"), 0) << fm_get_last_error_message();
   EXPECT_EQ(fm_workbook_set_pivot_cache_calculated_field_formula(wb.handle, cache, field, "=Amt+\tQty"),
             kParserUnexpectedToken);
+  EXPECT_EQ(fm_workbook_set_pivot_cache_calculated_field_formula(wb.handle, cache, field, "=ABS (Qty)"),
+            kParserUnexpectedToken);
   std::int32_t present = 0;
   const char* stored = nullptr;
   ASSERT_EQ(fm_workbook_get_pivot_cache_field_formula(wb.handle, cache, field, &present, &stored), 0);
   EXPECT_STREQ(stored, "=Amt+\nABS(Qty)");
 }
 
-TEST(FormulonCApiPivotCalc, CalculatedItemFormulaWithATabIsASyntaxError) {
+TEST(FormulonCApiPivotCalc, CalculatedItemFormulaWithWhitespaceExcelRefusesIsASyntaxError) {
   WorkbookGuard wb;
   std::uint32_t cache = 0;
   BuildSales(wb, &cache);
@@ -671,11 +673,14 @@ TEST(FormulonCApiPivotCalc, CalculatedItemFormulaWithATabIsASyntaxError) {
     return fm_workbook_add_pivot_cache_calculated_item(wb.handle, cache, kRegion, "X", formula, &item);
   };
   EXPECT_EQ(add("=North+\tABS(South)"), kParserUnexpectedToken);
+  EXPECT_EQ(add("=North+ABS (South)"), kParserUnexpectedToken);
   std::size_t count = 99;
   ASSERT_EQ(fm_workbook_get_pivot_cache_calculated_item_count(wb.handle, cache, &count), 0);
   EXPECT_EQ(count, 0U);
   ASSERT_EQ(add("=North+\nABS(South)"), 0) << fm_get_last_error_message();
   EXPECT_EQ(fm_workbook_set_pivot_cache_calculated_item_formula(wb.handle, cache, item, "=North+\tSouth"),
+            kParserUnexpectedToken);
+  EXPECT_EQ(fm_workbook_set_pivot_cache_calculated_item_formula(wb.handle, cache, item, "=ABS (South)"),
             kParserUnexpectedToken);
 }
 

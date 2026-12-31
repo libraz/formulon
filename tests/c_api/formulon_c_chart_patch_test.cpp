@@ -315,7 +315,7 @@ TEST(FormulonCApiChartPatch, AddedSeriesTakesALiteralValuesInput) {
 // Axis, labels, display, legend
 // ---------------------------------------------------------------------------
 
-TEST(FormulonCApiChartPatch, SeriesReferenceWithATabIsRefusedAndALineFeedIsTaken) {
+TEST(FormulonCApiChartPatch, SeriesReferenceWithRefusedWhitespaceIsRefusedAndALineFeedIsTaken) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
   FillGrid(wb.handle);
@@ -323,7 +323,8 @@ TEST(FormulonCApiChartPatch, SeriesReferenceWithATabIsRefusedAndALineFeedIsTaken
   ChartGuard chart;
   fm_chart_series_patch_t patch = FM_STRUCT_INIT(fm_chart_series_patch_t);
   patch.values_op = FM_PATCH_OP_SET;
-  for (const char* formula : {"=Sheet1!$C$2:\t$C$5", "=\tSheet1!$C$2:$C$5", "=OFFSET(\tSheet1!$C$2,0,0,4,1)"}) {
+  for (const char* formula : {"=Sheet1!$C$2:\t$C$5", "=\tSheet1!$C$2:$C$5", "=OFFSET(\tSheet1!$C$2,0,0,4,1)",
+                              "=OFFSET (Sheet1!$C$2,0,0,4,1)"}) {
     SCOPED_TRACE(formula);
     patch.values = Ref(formula);
     EXPECT_EQ(fm_sheet_update_chart_series(wb.handle, 0, id, 0, 0, &patch), FM_STATUS_IO_CHART_INVALID_REFERENCE);
@@ -346,7 +347,7 @@ TEST(FormulonCApiChartPatch, SeriesReferenceWithATabIsRefusedAndALineFeedIsTaken
   EXPECT_STREQ(Series(chart, 0, 0).values.formula, "=Sheet1!$C$2:$C$5");
 }
 
-TEST(FormulonCApiChartPatch, TitleReferenceWithATabIsRefused) {
+TEST(FormulonCApiChartPatch, TitleReferenceWithRefusedWhitespaceIsRefused) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), FM_STATUS_OK);
   FillGrid(wb.handle);
@@ -357,20 +358,24 @@ TEST(FormulonCApiChartPatch, TitleReferenceWithATabIsRefused) {
   const std::int32_t title_kind = Info(chart).title.kind;
   const std::int32_t axis_title_kind = Axis(chart, value_axis).title.kind;
 
-  fm_chart_title_t title{FM_CHART_TITLE_KIND_REF, nullptr, "=Sheet1!\t$B$1"};
-  EXPECT_EQ(fm_sheet_set_chart_title(wb.handle, 0, id, &title), FM_STATUS_IO_CHART_INVALID_REFERENCE);
-  EXPECT_STREQ(fm_get_last_error_context(), "field=title.formula");
-  fm_chart_axis_patch_t axis = FM_STRUCT_INIT(fm_chart_axis_patch_t);
-  axis.title_op = FM_PATCH_OP_SET;
-  axis.title = title;
-  EXPECT_EQ(fm_sheet_update_chart_axis(wb.handle, 0, id, value_axis, &axis), FM_STATUS_IO_CHART_INVALID_REFERENCE);
-  EXPECT_STREQ(fm_get_last_error_context(), "field=title.formula");
-  fm_chart_spec_t spec = InsertOptions(FM_CHART_PLOT_TYPE_BAR, FM_CHART_BAR_DIRECTION_COLUMN);
-  spec.has_title = 1;
-  spec.title = title;
-  std::uint32_t added = 0;
-  EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &spec, &added), FM_STATUS_IO_CHART_INVALID_REFERENCE);
-  EXPECT_STREQ(fm_get_last_error_context(), "field=spec.title.formula");
+  fm_chart_title_t title{FM_CHART_TITLE_KIND_REF, nullptr, nullptr};
+  for (const char* formula : {"=Sheet1!\t$B$1", "=INDEX (Sheet1!$B$1,1)"}) {
+    SCOPED_TRACE(formula);
+    title.formula = formula;
+    EXPECT_EQ(fm_sheet_set_chart_title(wb.handle, 0, id, &title), FM_STATUS_IO_CHART_INVALID_REFERENCE);
+    EXPECT_STREQ(fm_get_last_error_context(), "field=title.formula");
+    fm_chart_axis_patch_t axis = FM_STRUCT_INIT(fm_chart_axis_patch_t);
+    axis.title_op = FM_PATCH_OP_SET;
+    axis.title = title;
+    EXPECT_EQ(fm_sheet_update_chart_axis(wb.handle, 0, id, value_axis, &axis), FM_STATUS_IO_CHART_INVALID_REFERENCE);
+    EXPECT_STREQ(fm_get_last_error_context(), "field=title.formula");
+    fm_chart_spec_t spec = InsertOptions(FM_CHART_PLOT_TYPE_BAR, FM_CHART_BAR_DIRECTION_COLUMN);
+    spec.has_title = 1;
+    spec.title = title;
+    std::uint32_t added = 0;
+    EXPECT_EQ(fm_sheet_add_chart(wb.handle, 0, &spec, &added), FM_STATUS_IO_CHART_INVALID_REFERENCE);
+    EXPECT_STREQ(fm_get_last_error_context(), "field=spec.title.formula");
+  }
   OpenChart(wb.handle, id, &chart);
   EXPECT_EQ(Info(chart).title.kind, title_kind);
   EXPECT_EQ(Axis(chart, value_axis).title.kind, axis_title_kind);
@@ -393,7 +398,7 @@ TEST(FormulonCApiChartPatch, ChartSourceTakesALineFeedAndRefusesATab) {
   };
   ASSERT_EQ(set_source("Sheet1!$A$1:$C$5"), FM_STATUS_OK) << fm_get_last_error_message();
   ChartGuard chart;
-  for (const char* source : {"Sheet1!$A$1:\t$D$5", "\tSheet1!$A$1:$D$5"}) {
+  for (const char* source : {"Sheet1!$A$1:\t$D$5", "\tSheet1!$A$1:$D$5", "INDEX (Sheet1!$A$1:$D$5,0)"}) {
     SCOPED_TRACE(source);
     EXPECT_EQ(set_source(source), FM_STATUS_IO_CHART_INVALID_REFERENCE);
     OpenChart(wb.handle, id, &chart);

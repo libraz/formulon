@@ -167,7 +167,7 @@ fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_i
     return rc;
   }
   if (entered != nullptr) {
-    if (const auto failure = formulon::eval::refused_entry_whitespace(entered); failure.has_value()) {
+    if (const auto failure = formulon::eval::refused_entry_whitespace(wb->workbook(), entered); failure.has_value()) {
       return formula_parse_failed(entered, *failure, "field=formula");
     }
   }

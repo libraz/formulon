@@ -484,7 +484,8 @@ Expected<ChartSplit, Error> split_chart_source(const Workbook& wb, std::size_t h
                                                ChartInsertKind kind, ChartSeriesDirection direction,
                                                ChartHeaderMode header_row, ChartHeaderMode header_column) {
   RectRef rr;
-  if (eval::refused_entry_whitespace(source).has_value() || !parse_rect(parser::drop_unkept_whitespace(source), &rr)) {
+  if (eval::refused_entry_whitespace(wb, source).has_value() ||
+      !parse_rect(parser::drop_unkept_whitespace(source), &rr)) {
     return invalid_ref("chart source is not a rectangle reference");
   }
   const std::size_t si = rect_sheet(wb, host_sheet, rr);

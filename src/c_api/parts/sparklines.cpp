@@ -135,7 +135,8 @@ fm_status_t check_group_enums(const fm_sparkline_group_t& g, const std::string& 
 
 // Rejects a sparkline whose formula or location is malformed UTF-8, or whose formula is empty or holds whitespace entry
 // refuses.
-fm_status_t check_items_utf8(const fm_sparkline_t* items, size_t count, const std::string& path) {
+fm_status_t check_items_utf8(const fm_workbook_t* wb, const fm_sparkline_t* items, size_t count,
+                             const std::string& path) {
   for (size_t i = 0; i < count; ++i) {
     if (auto rc = check_utf8({items[i].formula, items[i].location}); rc != 0) {
       return rc;
@@ -144,9 +145,9 @@ fm_status_t check_items_utf8(const fm_sparkline_t* items, size_t count, const st
       const std::string formula = member_path(element_path(path, i), "formula");
       return invalid_argument_at(formula, " must not be empty", formula + "=");
     }
-    if (auto rc =
-            check_reference_whitespace(text_or_empty(items[i].formula), member_path(element_path(path, i), "formula"),
-                                       formulon::FormulonErrorCode::kInvalidArgument);
+    if (auto rc = check_reference_whitespace(wb, text_or_empty(items[i].formula),
+                                             member_path(element_path(path, i), "formula"),
+                                             formulon::FormulonErrorCode::kInvalidArgument);
         rc != 0) {
       return rc;
     }
@@ -165,7 +166,7 @@ std::vector<io::SparklineItem> items_from_c(const fm_sparkline_t* items, size_t 
 }
 
 // Merges the SET and CLEAR fields of `p` into `g`, checking every op first.
-fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup& g) {
+fm_status_t apply_patch(const fm_workbook_t* wb, const fm_sparkline_group_patch_t& p, io::SparklineGroup& g) {
   if (auto rc = check_patch_ops({{p.color_series_op, "color_series", true},
                                  {p.color_negative_op, "color_negative", true},
                                  {p.color_axis_op, "color_axis", true},
@@ -299,8 +300,8 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
     if (p.date_axis_ref[0] == '\0') {
       return invalid_argument("date_axis_ref must not be empty", "date_axis_ref=");
     }
-    if (auto rc =
-            check_reference_whitespace(p.date_axis_ref, "date_axis_ref", formulon::FormulonErrorCode::kInvalidArgument);
+    if (auto rc = check_reference_whitespace(wb, p.date_axis_ref, "date_axis_ref",
+                                             formulon::FormulonErrorCode::kInvalidArgument);
         rc != 0) {
       return rc;
     }
@@ -501,7 +502,7 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
   if (group->date_axis_ref != nullptr && group->date_axis_ref[0] == '\0') {
     return invalid_argument("group.date_axis_ref must not be empty", "group.date_axis_ref=");
   }
-  if (auto rc = check_reference_whitespace(text_or_empty(group->date_axis_ref), "group.date_axis_ref",
+  if (auto rc = check_reference_whitespace(wb, text_or_empty(group->date_axis_ref), "group.date_axis_ref",
                                            formulon::FormulonErrorCode::kInvalidArgument);
       rc != 0) {
     return rc;
@@ -521,7 +522,7 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
   if (count == 0U) {
     return invalid_argument("items needs at least one sparkline", "items=[] count=0");
   }
-  if (auto rc = check_items_utf8(items, count, "items"); rc != 0) {
+  if (auto rc = check_items_utf8(wb, items, count, "items"); rc != 0) {
     return rc;
   }
   io::SparklineGroup model = group_from_c(*group);
@@ -548,7 +549,7 @@ extern "C" fm_status_t fm_sheet_update_sparkline_group(fm_workbook_t* wb, size_t
     return rc;
   }
   io::SparklineGroup model = io::sheet_sparkline_groups(wb->workbook().sheet(sheet_index))[group_index];
-  if (auto rc = apply_patch(*patch, model); rc != 0) {
+  if (auto rc = apply_patch(wb, *patch, model); rc != 0) {
     return rc;
   }
   const bool replace_items = patch->items_op == FM_PATCH_OP_SET;
@@ -560,7 +561,7 @@ extern "C" fm_status_t fm_sheet_update_sparkline_group(fm_workbook_t* wb, size_t
     if (patch->items_count == 0U) {
       return invalid_argument("items needs at least one sparkline", "items=[] count=0");
     }
-    if (auto rc = check_items_utf8(patch->items, patch->items_count, "items"); rc != 0) {
+    if (auto rc = check_items_utf8(wb, patch->items, patch->items_count, "items"); rc != 0) {
       return rc;
     }
     replacement = items_from_c(patch->items, patch->items_count);

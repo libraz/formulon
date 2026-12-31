@@ -280,34 +280,38 @@ TEST(ApiEdge, SparklineDateAxisShape) {
   EXPECT_STREQ(out.date_axis_ref, "=Sheet1!A1:D1");
 }
 
-TEST(ApiEdge, SparklineReferenceWithATabIsRefused) {
+TEST(ApiEdge, SparklineReferenceWithRefusedWhitespaceIsRefused) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
   const std::string id = AddGroup(wb.handle);
   const fm_sparkline_t good[] = {{"Sheet1!E1:E6", "G2"}};
-  const fm_sparkline_t tabbed[] = {{"Sheet1!E1:\tE6", "G2"}};
-  fm_sparkline_group_t g = LineGroup();
-  EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, tabbed, 1, ignored_id()), kInvalidArgument);
-  EXPECT_STREQ(fm_get_last_error_context(), "field=items[0].formula");
-  g.date_axis_ref = "Sheet1!A1:\tD1";
-  EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, good, 1, ignored_id()), kInvalidArgument);
-  EXPECT_STREQ(fm_get_last_error_context(), "field=group.date_axis_ref");
-  EXPECT_EQ(GroupCount(wb.handle), 1U);
+  for (const char* formula : {"Sheet1!E1:\tE6", "OFFSET (Sheet1!E1,0,0,6,1)"}) {
+    SCOPED_TRACE(formula);
+    const fm_sparkline_t refused[] = {{formula, "G2"}};
+    fm_sparkline_group_t g = LineGroup();
+    EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, refused, 1, ignored_id()), kInvalidArgument);
+    EXPECT_STREQ(fm_get_last_error_context(), "field=items[0].formula");
+    g.date_axis_ref = formula;
+    EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, good, 1, ignored_id()), kInvalidArgument);
+    EXPECT_STREQ(fm_get_last_error_context(), "field=group.date_axis_ref");
+    EXPECT_EQ(GroupCount(wb.handle), 1U);
 
-  fm_sparkline_group_patch_t patch = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
-  patch.items_op = FM_PATCH_OP_SET;
-  patch.items = tabbed;
-  patch.items_count = 1;
-  EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
-  patch = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
-  patch.date_axis_ref_op = FM_PATCH_OP_SET;
-  patch.date_axis_ref = "Sheet1!A1:\tD1";
-  EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
-  EXPECT_STREQ(fm_get_last_error_context(), "field=date_axis_ref");
-  EXPECT_EQ(FormulaAt(wb.handle, 0, 0), "=Sheet1!E1:E6");
+    fm_sparkline_group_patch_t patch = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
+    patch.items_op = FM_PATCH_OP_SET;
+    patch.items = refused;
+    patch.items_count = 1;
+    EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+    EXPECT_STREQ(fm_get_last_error_context(), "field=items[0].formula");
+    patch = FM_STRUCT_INIT(fm_sparkline_group_patch_t);
+    patch.date_axis_ref_op = FM_PATCH_OP_SET;
+    patch.date_axis_ref = formula;
+    EXPECT_EQ(fm_sheet_update_sparkline_group(wb.handle, 0, id.c_str(), &patch), kInvalidArgument);
+    EXPECT_STREQ(fm_get_last_error_context(), "field=date_axis_ref");
+    EXPECT_EQ(FormulaAt(wb.handle, 0, 0), "=Sheet1!E1:E6");
+  }
 
   const fm_sparkline_t line_feed[] = {{"Sheet1!E1:\nE6", "G2"}};
-  g = LineGroup();
+  fm_sparkline_group_t g = LineGroup();
   EXPECT_EQ(fm_sheet_add_sparkline_group(wb.handle, 0, &g, line_feed, 1, ignored_id()), 0)
       << fm_get_last_error_message();
 }

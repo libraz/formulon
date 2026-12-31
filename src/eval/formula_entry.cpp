@@ -660,7 +660,7 @@ const AstNode* parse_entered_formula(std::string_view caller, std::string_view f
                                      PreparedFormula* typed = nullptr) {
   *parsed = PreparedFormula(Workbook::normalize_formula_text(std::string(formula), Workbook::FormulaSource::kEntered));
   const std::string* stored = &parsed->text;
-  if (refused_entry_whitespace(formula).has_value()) {
+  if (parser::has_refused_whitespace(formula, &is_builtin_function_name)) {
     *failure = whole_text_failure(ParseErrorCode::EntryRefusedWhitespace, caller);
     return nullptr;
   }
@@ -854,7 +854,8 @@ EntryResult enter_stored_formula(const Workbook& book, EnteredSpellings& spellin
                             /*refuse_lambda=*/true);
 }
 
-std::optional<ParseFailure> refused_entry_whitespace(std::string_view text) {
+std::optional<ParseFailure> refused_entry_whitespace(const Workbook& book, std::string_view text) {
+  const ScopedEvalProfile profile_scope(book.excel_profile(), book.text_index_unit());
   if (!parser::has_refused_whitespace(text, &is_builtin_function_name)) {
     return std::nullopt;
   }

@@ -380,8 +380,9 @@ fm_status_t formula_parse_failed(std::string_view text, const formulon::parser::
                                  std::string context);
 
 // Fails with `code` (context `field=<path>`) when reference `text` holds
-// whitespace `eval::refused_entry_whitespace` refuses; returns 0 otherwise.
-fm_status_t check_reference_whitespace(std::string_view text, const std::string& path,
+// whitespace `eval::refused_entry_whitespace` refuses in `wb`; returns 0
+// otherwise.
+fm_status_t check_reference_whitespace(const fm_workbook_t* wb, std::string_view text, const std::string& path,
                                        formulon::FormulonErrorCode code);
 
 // Code points in the first `units` UTF-16 units of `text`; a position past the
