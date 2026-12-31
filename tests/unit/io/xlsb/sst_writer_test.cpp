@@ -20,6 +20,7 @@
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/rich_str.h"
+#include "io/xlsb/run_fonts.h"
 #include "io/xlsb/sst_reader.h"
 #include "io/zip_reader.h"
 #include "phonetic.h"
@@ -50,7 +51,7 @@ struct DecodedSstItem {
 // non-owning views returned by `DecodeSharedStringsBin`.
 std::vector<DecodedSstItem> DecodeSstItems(const std::vector<std::uint8_t>& body) {
   std::deque<std::string> text_storage;
-  auto table = DecodeSharedStringsBin(body, text_storage);
+  auto table = DecodeSharedStringsBin(body, {}, text_storage);
   if (!table) {
     ADD_FAILURE() << "DecodeSharedStringsBin failed: " << table.error().message;
     return {};
@@ -115,7 +116,7 @@ std::vector<std::uint8_t> BuildSstItemWithRichRuns(std::uint8_t flags, std::uint
 
 Expected<std::vector<std::string>, Error> DecodeSharedStringRecords(const std::vector<std::uint8_t>& body) {
   std::deque<std::string> text_storage;
-  auto table = DecodeSharedStringsBin(body, text_storage);
+  auto table = DecodeSharedStringsBin(body, {}, text_storage);
   if (!table) {
     return std::move(table.error());
   }
@@ -131,7 +132,7 @@ TEST(XlsbSstWriter, EmptyTableEmitsBeginEndFraming) {
   SharedStrings sst;
   EXPECT_TRUE(sst.empty());
   EXPECT_EQ(sst.entries().size(), 0U);
-  auto body_or = emit_sst(sst);
+  auto body_or = emit_sst(sst, RunFonts({}, {}));
   ASSERT_TRUE(static_cast<bool>(body_or));
 
   // Just begin + end records, no items.
@@ -161,7 +162,7 @@ TEST(XlsbSstWriter, EmittedStreamRoundTripsThroughReader) {
   sst.intern("alpha", kNoPhonetic, kDefaultProps, false);
   sst.intern("gamma", kNoPhonetic, kDefaultProps, false);
 
-  auto body_or = emit_sst(sst);
+  auto body_or = emit_sst(sst, RunFonts({}, {}));
   ASSERT_TRUE(static_cast<bool>(body_or));
   const std::vector<std::string> items = DecodeSstStream(body_or.value());
   ASSERT_EQ(items.size(), 3U);
@@ -180,7 +181,7 @@ TEST(XlsbSstWriter, InternHandlesBmpAndSurrogatePairStrings) {
                        kNoPhonetic, kDefaultProps, false),
             1U);
 
-  auto body_or = emit_sst(sst);
+  auto body_or = emit_sst(sst, RunFonts({}, {}));
   ASSERT_TRUE(static_cast<bool>(body_or));
   const std::vector<std::string> items = DecodeSstStream(body_or.value());
   ASSERT_EQ(items.size(), 2U);
@@ -202,7 +203,7 @@ TEST(XlsbSstWriter, PhoneticGuideKeepsItsSpansAndSplitsTheInternKey) {
   EXPECT_EQ(sst.intern("東京都", kNoPhonetic, kDefaultProps, false), 2U);
   EXPECT_EQ(sst.entries().size(), 3U);
 
-  auto body_or = emit_sst(sst);
+  auto body_or = emit_sst(sst, RunFonts({}, {}));
   ASSERT_TRUE(static_cast<bool>(body_or));
   const std::vector<DecodedSstItem> items = DecodeSstItems(body_or.value());
   ASSERT_EQ(items.size(), 3U);
@@ -298,7 +299,7 @@ TEST(XlsbSstWriter, BeginRecordCarriesCountFields) {
   SharedStrings sst;
   sst.intern("a", kNoPhonetic, kDefaultProps, false);
   sst.intern("b", kNoPhonetic, kDefaultProps, false);
-  auto body_or = emit_sst(sst);
+  auto body_or = emit_sst(sst, RunFonts({}, {}));
   ASSERT_TRUE(static_cast<bool>(body_or));
   const std::vector<std::uint8_t>& body = body_or.value();
 
@@ -323,7 +324,7 @@ TEST(XlsbSstWriter, BeginRecordSeparatesRepeatedReferencesFromUniqueEntries) {
   EXPECT_EQ(sst.total_count(), 3U);
   EXPECT_EQ(sst.entries().size(), 2U);
 
-  auto body_or = emit_sst(sst);
+  auto body_or = emit_sst(sst, RunFonts({}, {}));
   ASSERT_TRUE(static_cast<bool>(body_or));
   ByteSpan cursor = SpanOf(body_or.value());
   auto rec = read_record(cursor);

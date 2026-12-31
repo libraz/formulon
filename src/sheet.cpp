@@ -542,8 +542,52 @@ void Sheet::set_cell_format_runs(std::uint32_t row, std::uint32_t col, std::vect
   if (slot == nullptr || !slot->cached_value.is_text() || !slot->formula_text.empty()) {
     return;
   }
+  may_have_format_runs_ = may_have_format_runs_ || !runs.empty();
   slot->set_format_runs(std::move(runs));
   cell_enumeration_revision_.bump();
+}
+
+std::vector<const std::vector<TextRun>*> Sheet::cell_format_runs() const {
+  std::vector<const std::vector<TextRun>*> out;
+  if (!may_have_format_runs_) {
+    return out;
+  }
+  const ReadLock guard(*this);
+  std::vector<std::pair<std::uint64_t, const std::vector<TextRun>*>> found;
+  for (const auto& [row, cells] : rows_) {
+    for (const auto& [col, cell] : cells) {
+      if (!cell.format_runs().empty()) {
+        found.emplace_back((static_cast<std::uint64_t>(row) << 32U) | col, &cell.format_runs());
+      }
+    }
+  }
+  sort_by_index(found, [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
+  for (const auto& [at, runs] : found) {
+    (void)at;
+    out.push_back(runs);
+  }
+  return out;
+}
+
+void Sheet::edit_cell_run_fonts(const std::function<void(FontRecord&)>& edit) {
+  if (!may_have_format_runs_) {
+    return;
+  }
+  const WriteLock guard(*this);
+  for (const auto& [row, cells] : rows_) {
+    (void)row;
+    for (const auto& [col, cell] : cells) {
+      (void)col;
+      if (cell.text_runs == nullptr) {
+        continue;
+      }
+      for (TextRun& run : cell.text_runs->format) {
+        if (run.font) {
+          edit(*run.font);
+        }
+      }
+    }
+  }
 }
 
 void Sheet::set_cell_phonetic_props(std::uint32_t row, std::uint32_t col, PhoneticProperties props, bool explicit_pr) {

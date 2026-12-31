@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <memory>
@@ -569,6 +570,15 @@ class Sheet {
   /// removes them, and so does every later value or formula write. A coordinate that stores no text has no runs, so
   /// the call changes nothing there.
   void set_cell_format_runs(std::uint32_t row, std::uint32_t col, std::vector<TextRun> runs);
+
+  /// Whether any cell was ever given formatted runs, so a walk that only looks for them can skip the sheet.
+  bool may_have_format_runs() const noexcept { return may_have_format_runs_; }
+
+  /// The formatted runs of every cell that has some, in row-major order.
+  std::vector<const std::vector<TextRun>*> cell_format_runs() const;
+
+  /// Calls `edit` with every formatted run that states a font, to change that font in place.
+  void edit_cell_run_fonts(const std::function<void(FontRecord&)>& edit);
 
   /// Stores the `<phoneticPr>` block that belongs with those runs.
   ///
@@ -1899,6 +1909,7 @@ class Sheet {
   std::string opaque_ooxml_part_path_;
   std::string opaque_ooxml_relationship_type_;
   sheet_copy::RowStore rows_;
+  bool may_have_format_runs_ = false;
   // Every coordinate of `rows_` whose cell has formula text, keyed
   // `(col << 32) | row` so a rectangle query walks one ordered row interval
   // per column. Guarded by `spill_mutex_` together with `rows_`.

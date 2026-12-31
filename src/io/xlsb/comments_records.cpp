@@ -7,7 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -21,26 +21,15 @@
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/rich_str.h"
-#include "io/xlsb/styles_writer.h"
+#include "io/xlsb/run_fonts.h"
 #include "sheet.h"
 #include "utils/index_sort.h"
 #include "utils/status_macros.h"
 #include "utils/structured_log.h"
-#include "utils/text_ops.h"
-#include "utils/utf8_length.h"
 
 namespace formulon {
 namespace io {
 namespace xlsb {
-namespace {
-
-std::string FontKey(const FontRecord& font) {
-  std::vector<std::uint8_t> bytes;
-  emit_font_record(bytes, font);
-  return std::string(bytes.begin(), bytes.end());
-}
-
-}  // namespace
 
 Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const std::vector<FontRecord>& fonts,
                                                             std::vector<std::string>* authors_out,
@@ -83,15 +72,7 @@ Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const
     } else if (rec.type == kBrtCommentText && !out.empty() && !skipping) {
       ASSIGN_OR_RETURN(RichStr text, read_rich_str(p));
       CellComment& note = out.back();
-      for (std::size_t i = 0; i < text.runs.size(); ++i) {
-        const std::uint32_t start = text.runs[i].ich;
-        const std::uint32_t end = i + 1U < text.runs.size() ? text.runs[i + 1U].ich : utf16_units_in(text.text);
-        TextRun& run = note.runs.emplace_back();
-        run.text = utf16_substring(text.text, start, end > start ? end - start : 0U);
-        if (text.runs[i].ifnt < fonts.size()) {
-          run.font = fonts[text.runs[i].ifnt];
-        }
-      }
+      note.runs = text_runs_of(text, fonts);
       note.text = std::move(text.text);
     }
   }
@@ -104,35 +85,8 @@ Expected<std::vector<CellComment>, Error> read_comments_bin(ByteSpan part, const
   return out;
 }
 
-NoteRunFonts::NoteRunFonts(const std::vector<FontRecord>& table,
-                           const std::vector<const std::vector<CellComment>*>& notes) {
-  for (std::size_t i = 0; i < table.size(); ++i) {
-    index_.emplace(FontKey(table[i]), i);
-  }
-  for (const std::vector<CellComment>* list : notes) {
-    for (const CellComment& note : *list) {
-      for (const TextRun& run : note.runs) {
-        if (!run.font) {
-          continue;
-        }
-        if (index_.emplace(FontKey(*run.font), table.size() + appended_.size()).second) {
-          appended_.push_back(*run.font);
-        }
-      }
-    }
-  }
-}
-
-std::size_t NoteRunFonts::index_of(const std::optional<FontRecord>& font) const {
-  if (!font) {
-    return 0U;
-  }
-  const auto found = index_.find(FontKey(*font));
-  return found == index_.end() ? 0U : found->second;
-}
-
 Expected<std::vector<std::uint8_t>, Error> write_comments_bin(std::vector<CellComment> notes, std::size_t sheet_index,
-                                                              const NoteRunFonts& fonts) {
+                                                              const RunFonts& fonts) {
   sort_by_index(
       notes, [](const CellComment& a, const CellComment& b) { return a.row != b.row ? a.row < b.row : a.col < b.col; });
   std::vector<std::string> authors;
@@ -174,15 +128,11 @@ Expected<std::vector<std::uint8_t>, Error> write_comments_bin(std::vector<CellCo
     // A thread's stub is plain text; a note is one run per formatted stretch, a plain note one run in font 0.
     std::vector<StrRun> runs;
     if (!is_thread_stub_author(note.author)) {
-      std::uint32_t at = 0;
-      for (const TextRun& run : note.runs) {
-        const std::size_t font = fonts.index_of(run.font);
-        if (at > std::numeric_limits<std::uint16_t>::max() || font > std::numeric_limits<std::uint16_t>::max()) {
-          return not_writable("comment_rich_text", sheet_index);
-        }
-        runs.push_back(StrRun{static_cast<std::uint16_t>(at), static_cast<std::uint16_t>(font)});
-        at += utf16_units_in(run.text);
+      std::optional<std::vector<StrRun>> entries = fonts.entries_of(note.runs);
+      if (!entries) {
+        return not_writable("comment_rich_text", sheet_index);
       }
+      runs = std::move(*entries);
       if (runs.empty()) {
         runs.push_back(StrRun{});
       }

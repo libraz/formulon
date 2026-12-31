@@ -304,7 +304,7 @@ void resolve_scheme_font_name(FontRecord& font, const Workbook& wb) {
 }
 
 void resolve_scheme_font_names(Workbook& wb) {
-  // The style table's fonts and the copies note runs carry, so a run still matches its table entry.
+  // The style table's fonts and the copies note and cell runs carry, so a run still matches its table entry.
   std::vector<FontRecord*> fonts;
   for (FontRecord& font : wb.mutable_styles().fonts) {
     if (is_scheme_font(font)) {
@@ -319,6 +319,11 @@ void resolve_scheme_font_names(Workbook& wb) {
         }
       }
     }
+    wb.sheet(i).edit_cell_run_fonts([&fonts](FontRecord& font) {
+      if (is_scheme_font(font)) {
+        fonts.push_back(&font);
+      }
+    });
   }
   if (fonts.empty()) {
     return;

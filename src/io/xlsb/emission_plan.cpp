@@ -22,12 +22,12 @@
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/relationship_writer.h"
 #include "io/ooxml_defs.h"
-#include "io/xlsb/comments_records.h"
 #include "io/xlsb/external_link_writer.h"
 #include "io/xlsb/part_paths.h"
 #include "io/xlsb/pivot_part_plan.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xlsb/retained_part_fingerprint.h"
+#include "io/xlsb/run_fonts.h"
 #include "io/xlsb/slicer_records.h"
 #include "io/xlsb/table_records.h"
 #include "io/xml_utils.h"
@@ -234,12 +234,8 @@ bool xlsb_styles_regenerated(const Workbook& wb) {
   const PassthroughPart* raw_styles = FindRawStylesPart(wb);
   const bool raw_styles_fresh = raw_styles != nullptr && static_cast<bool>(CheckRetainedPartFreshness(wb, *raw_styles));
   if (raw_styles_fresh) {
-    // A note run in a font the stored table lacks needs the table written with that font appended.
-    std::vector<const std::vector<CellComment>*> notes;
-    for (std::size_t i = 0; i < wb.sheet_count(); ++i) {
-      notes.push_back(&wb.sheet(i).comments());
-    }
-    return !NoteRunFonts(wb.styles().fonts, notes).appended().empty();
+    // A note or cell run in a font the stored table lacks needs the table written with that font appended.
+    return !RunFonts(wb.styles().fonts, workbook_text_runs(wb)).appended().empty();
   }
   return raw_styles != nullptr || HasModelledStyles(wb);
 }

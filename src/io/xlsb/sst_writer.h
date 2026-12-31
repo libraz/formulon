@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "io/ooxml/shared_strings_writer.h"
+#include "io/xlsb/run_fonts.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
@@ -37,7 +38,9 @@ namespace xlsb {
 ///     counts every cell reference passed through `intern`, while
 ///     `cstUnique` is the number of distinct entries in `sst`.
 ///   * One `BrtSSTItem` per entry: `(u8 flags, XLWideString)`, followed
-///     by the phonetic tail when the entry carries a guide.
+///     by its formatted runs and by the phonetic tail when the entry
+///     carries them. A run names its font by its index in `fonts`; Excel
+///     stores no entry for a first run without a font.
 ///   * `BrtEndSst` (empty payload).
 ///
 /// The phonetic tail stores the kana once, concatenated across every
@@ -52,10 +55,9 @@ namespace xlsb {
 /// `<phoneticPr>` beside non-empty run lists.
 ///
 /// The returned bytes are a complete XLSB part body ready to be
-/// stored as `xl/sharedStrings.bin`. Returns no errors today; the
-/// `Expected` shape is preserved for forward compatibility (rich-text
-/// emission may surface allocation failures in the future).
-Expected<std::vector<std::uint8_t>, Error> emit_sst(const SharedStrings& sst);
+/// stored as `xl/sharedStrings.bin`. Fails with `kIoFeatureNotWritable`
+/// when a run starts, or its font sits, past the u16 field of a StrRun.
+Expected<std::vector<std::uint8_t>, Error> emit_sst(const SharedStrings& sst, const RunFonts& fonts);
 
 }  // namespace xlsb
 }  // namespace io

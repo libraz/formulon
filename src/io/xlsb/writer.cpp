@@ -461,7 +461,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
                          : stored_cell_style_save_plan(workbook.styles(), workbook.excel_profile());
   num_fmt_plan.declare_records(workbook, &style_plan);
   const FontSavePlan font_plan = build_font_save_plan(workbook);
-  // Notes, their VML drawing and threads, planned as the xlsx writer plans them; their run fonts join the table.
+  // Notes, their VML drawing and threads, planned as the xlsx writer plans them.
   std::vector<const PassthroughPart*> source_passthrough;
   for (const PassthroughPart& part : workbook.passthrough_parts()) {
     source_passthrough.push_back(&part);
@@ -471,11 +471,6 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   std::vector<std::string> sheet_paths = claim_sheet_paths(workbook, part_numbers);
   std::vector<io::EmissionPlan::CommentsPlan> comment_parts =
       plan_comment_parts(workbook, source_passthrough, source_passthrough_index, ".bin", part_numbers);
-  std::vector<const std::vector<CellComment>*> sheet_notes;
-  for (std::size_t i = 0; i < sheet_count; ++i) {
-    sheet_notes.push_back(&workbook.sheet(i).comments());
-  }
-  const NoteRunFonts note_fonts(styles_regenerated ? font_plan.fonts() : workbook.styles().fonts, sheet_notes);
   std::vector<EmissionPlan::CommentRelIds> comment_rids(sheet_count);
   std::vector<std::vector<CellComment>> written_notes(sheet_count);
   const CellStyleSavePlan* sheet_style_plan = styles_regenerated ? &style_plan : nullptr;
@@ -552,6 +547,12 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     sheet_bodies.push_back(std::move(sheet_body_or));
   }
   const bool emit_sst_part = !sst.empty();
+  // The fonts of note and cell runs join the table, and so do those of the items a sheet kept as read names.
+  std::vector<const std::vector<TextRun>*> text_runs = workbook_text_runs(workbook);
+  for (const SharedStringEntry& entry : sst.entries()) {
+    text_runs.push_back(&entry.format);
+  }
+  const RunFonts run_fonts(styles_regenerated ? font_plan.fonts() : workbook.styles().fonts, text_runs);
 
   auto plan_or = BuildEmissionPlan(workbook, emit_sst_part, metadata.generate_part, !metadata.rich.empty(),
                                    sheet_ranges.links.size(), std::move(comment_parts), std::move(sheet_paths),
@@ -643,7 +644,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   if (plan.has_generated_styles) {
     ASSIGN_OR_RETURN(
         const std::vector<std::uint8_t> styles_bytes,
-        write_styles_bin(workbook.styles(), &dxf_plan, &style_plan, &font_plan, &note_fonts.appended(), &num_fmt_plan));
+        write_styles_bin(workbook.styles(), &dxf_plan, &style_plan, &font_plan, &run_fonts.appended(), &num_fmt_plan));
     RETURN_IF_ERROR(AddPartBytes(writer.get(), kStylesBinPath, styles_bytes, &written_paths));
   }
   // 4c. xl/metadata.bin for dynamic-array spill anchors and rich values, with
@@ -734,7 +735,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
     const Sheet& sheet = workbook.sheet(i);
     if (!notes.comments_path.empty()) {
       ASSIGN_OR_RETURN(const std::vector<std::uint8_t> comments_bytes,
-                       write_comments_bin(std::move(written_notes[i]), i, note_fonts));
+                       write_comments_bin(std::move(written_notes[i]), i, run_fonts));
       RETURN_IF_ERROR(AddPartBytes(writer.get(), notes.comments_path, comments_bytes, &written_paths));
     }
     if (notes.vml_source != nullptr) {
@@ -775,7 +776,7 @@ Expected<XlsbWriteResult, Error> write_xlsb_with_result(const Workbook& workbook
   }
   // 6. xl/sharedStrings.bin (conditional)
   if (emit_sst_part) {
-    ASSIGN_OR_RETURN(auto sst_body, emit_sst(sst));
+    ASSIGN_OR_RETURN(auto sst_body, emit_sst(sst, run_fonts));
     RETURN_IF_ERROR(AddPartBytes(writer.get(), kSharedStringsBinPath, sst_body, &written_paths));
   }
   // 7. Passthrough parts. Chart caches are refreshed into replacement bytes;

@@ -16,10 +16,12 @@
 #include "io/package_reader_common.h"
 #include "io/sheet_reader.h"
 #include "io/sst_reader.h"
+#include "io/text_runs.h"
 #include "io/xlsb/ptg_reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/rich_str.h"
+#include "io/xlsb/run_fonts.h"
 #include "io/xlsb/sheet_reader.h"
 #include "io/xlsb/sheet_reader_internal.h"
 #include "parser/ast.h"
@@ -226,6 +228,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
   }
   Value value = Value::blank();
   std::uint32_t sst_index = 0;
+  std::vector<TextRun> format;
   switch (type) {
     case XlsbRecordType::BrtCellRk: {
       ASSIGN_OR_RETURN(auto rk, read_u32(p));
@@ -261,8 +264,8 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
       break;
     }
     case XlsbRecordType::BrtCellRString: {
-      // The runs and phonetic guide are dropped, as for a rich inline string in .xlsx.
       ASSIGN_OR_RETURN(RichStr str, read_rich_str(p));
+      format = normalized_item_runs(text_runs_of(str, wb.styles().fonts));
       text_storage.push_back(std::move(str.text));
       value = Value::text(text_storage.back());
       break;
@@ -272,6 +275,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
       // An index past the table reads as a blank record: the coordinate keeps only its style.
       if (sst_index < sst.entries.size()) {
         value = Value::text(sst.entries[sst_index]);
+        format = sst.format_for_entries[sst_index];
       }
       break;
     }
@@ -295,7 +299,7 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
   const bool sst_guide =
       type == XlsbRecordType::BrtCellIsst && sst_index < sst.phonetic_for_entries.size() &&
       (!sst.phonetic_for_entries[sst_index].empty() || sst.phonetic_pr_present_for_entries[sst_index]);
-  if (!blank_record && !value.is_blank() && !col.show_phonetic && !sst_guide) {
+  if (!blank_record && !value.is_blank() && !col.show_phonetic && !sst_guide && format.empty()) {
     // A plain literal onto an absent coordinate: value and xf in one write, charged once it is known to be new.
     const std::uint32_t xf_index = loaded_cell_xf(wb, col.xf_index);
     bool row_created = false;
@@ -326,6 +330,10 @@ Expected<RecordDisposition, Error> DecodeLiteralCell(const XlsbRecord& rec, Xlsb
     }
     sheet.set_cell_phonetic_props(state.current_row, col.col, sst.phonetic_props_for_entries[sst_index],
                                   sst.phonetic_pr_present_for_entries[sst_index]);
+  }
+  if (!format.empty()) {
+    sheet.set_cell_format_runs(state.current_row, col.col,
+                               cell_format_runs(std::move(format), wb, loaded_cell_xf(wb, col.xf_index)));
   }
   RETURN_IF_ERROR(CommitCell(wb, sheet_index, state, col, /*explicit_xf=*/type == XlsbRecordType::BrtCellBlank));
   return RecordDisposition::kModelled;

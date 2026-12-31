@@ -396,10 +396,11 @@ void RemoveDroppedTableOrphans(const ZipReader& zip, Workbook& wb, const std::ve
 
 /// Decodes `xl/sharedStrings.bin`, when the package has it, into `sst`.
 Expected<void, Error> ReadSharedStrings(const ZipReader& zip, const WorkbookRels& wb_rels,
-                                        std::deque<std::string>& text_storage, SharedStringTable& sst) {
+                                        const std::vector<FontRecord>& fonts, std::deque<std::string>& text_storage,
+                                        SharedStringTable& sst) {
   if (ooxml::has_part(zip, wb_rels.sst)) {
     ASSIGN_OR_RETURN(auto sst_bytes, zip.read_entry(wb_rels.sst.path));
-    ASSIGN_OR_RETURN(sst, DecodeSharedStringsBin(sst_bytes, text_storage));
+    ASSIGN_OR_RETURN(sst, DecodeSharedStringsBin(sst_bytes, fonts, text_storage));
   }
   return {};
 }
@@ -626,20 +627,12 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   // The Compatibility Version stamp: absent unless the part carries one.
   ReadCompatibilityStamp(wb_bytes, wb);
 
-  // 6. xl/sharedStrings.bin — load before the per-sheet decode loop so
-  // BrtCellIsst can resolve indices in-pipeline. The text deque is
-  // owned by the workbook itself so `Value::text` views remain valid
-  // after the caller moves the workbook out of the read result.
-  std::deque<std::string>& text_storage = wb.mutable_text_storage();
-  SharedStringTable sst;
-  RETURN_IF_ERROR(ReadSharedStrings(zip, wb_rels, text_storage, sst));
-
   // Links each retained pivot / styles part's package path to the model
   // object its `PassthroughPart::model_fingerprint` must track, so step 8
   // below can tag the `PassthroughPart` it captures for that path.
   RetainedPartOrigins retained_part_origins;
 
-  // 6b. xl/styles.bin — numFmt + cellXfs/cellStyleXfs (see
+  // 6. xl/styles.bin — numFmt + cellXfs/cellStyleXfs (see
   // `io/xlsb/styles_reader.h`). Deliberately NOT added to
   // `consumed_parts` below: leaving it out lets step 8's passthrough
   // loop capture the raw bytes (with the correct `[Content_Types].xml`
@@ -647,6 +640,15 @@ Expected<XlsbReadResult, Error> read_xlsb(ByteSpan bytes, const ReadOptions& opt
   // read-modify-write cycle keeps the original font/fill/border detail
   // this reader does not model in-memory.
   RETURN_IF_ERROR(LoadStylesPart(zip, wb_rels, wb, options, retained_part_origins));
+
+  // 6b. xl/sharedStrings.bin — load after the styles, whose fonts its runs
+  // name, and before the per-sheet decode loop so BrtCellIsst can resolve
+  // indices in-pipeline. The text deque is owned by the workbook itself so
+  // `Value::text` views remain valid after the caller moves the workbook
+  // out of the read result.
+  std::deque<std::string>& text_storage = wb.mutable_text_storage();
+  SharedStringTable sst;
+  RETURN_IF_ERROR(ReadSharedStrings(zip, wb_rels, wb.styles().fonts, text_storage, sst));
 
   // 7. Each sheet binary.
   std::uint32_t cells_read = 0;
