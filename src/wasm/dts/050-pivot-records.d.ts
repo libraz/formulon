@@ -475,7 +475,7 @@ export interface PivotCalculatedItem {
   readonly fieldIndex: number;
   /** The item's name. */
   readonly name: string;
-  /** The formula text, leading `=` included. */
+  /** The formula text, leading `=` included, spelled as the sheet formula getter spells formulas. */
   readonly formula: string;
   /** Whether the entry was read from a file and applies its formula only where the item meets items of other fields. */
   readonly scoped: boolean;

@@ -10014,7 +10014,7 @@ typedef struct {
   uint32_t field_index;
   /** The item's name; `NULL` for an entry read from a file whose item is not a text item of the field. */
   const char* name;
-  /** The formula text, leading `=` included. */
+  /** The formula text, leading `=` included, spelled as `fm_sheet_get_formula` spells formulas. */
   const char* formula;
   /** Whether the entry was read from a file and applies its formula only where the item meets items of other fields. */
   int32_t scoped;

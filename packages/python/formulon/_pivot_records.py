@@ -398,7 +398,7 @@ class PivotCalculatedItem:
     field_index: int
     #: The item's name.
     name: str
-    #: The formula text, leading ``=`` included.
+    #: The formula text, leading ``=`` included, spelled as the sheet formula getter spells formulas.
     formula: str
     #: Whether the entry was read from a file and applies its formula only where the item meets items of other fields.
     scoped: bool
