@@ -51,7 +51,7 @@ Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& t
 
 /// The `<styleSheet>` content of `table` that `write_styles_bin` leaves out,
 /// which the save reports as deferred `styles`: each `<colors>` child besides
-/// the indexed palette (`mruColors`), each `<extLst>` entry other than a bare
+/// the indexed palette and the recently used colours, each `<extLst>` entry other than a bare
 /// built-in default slicer or timeline style, each unrecognised top-level
 /// element, and each style record carrying a field the binary records have no
 /// place for (a border's `<start>` / `<end>` / `<vertical>` / `<horizontal>`, a

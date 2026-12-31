@@ -95,8 +95,7 @@ test('an xlsb save names each deferred kind', async () => {
           '<cellWatches><cellWatch r="A1:B2"/></cellWatches>' +
           '<ignoredErrors><ignoredError sqref="C3"/></ignoredErrors>',
       ),
-    'xl/styles.xml': (xml) =>
-      xml.replace('</styleSheet>', '<colors><mruColors><color rgb="FF112233"/></mruColors></colors></styleSheet>'),
+    'xl/styles.xml': (xml) => xml.replace('</styleSheet>', '<colors><other/></colors></styleSheet>'),
   });
 
   const event = 'xlsb.writer.deferred';

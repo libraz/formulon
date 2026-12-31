@@ -146,6 +146,10 @@ inline constexpr std::uint16_t kBrtEndColorPalette = 474;
 inline constexpr std::uint16_t kBrtIndexedColor = 475;
 inline constexpr std::uint16_t kBrtBeginIndexedColors = 565;
 inline constexpr std::uint16_t kBrtEndIndexedColors = 566;
+// The recently used colours, inside the palette block. BrtMRUColor: a BrtColor.
+inline constexpr std::uint16_t kBrtBeginMRUColors = 569;
+inline constexpr std::uint16_t kBrtEndMRUColors = 570;
+inline constexpr std::uint16_t kBrtMRUColor = 572;
 
 /// A workbook's cell style (BrtStyle).
 inline constexpr std::uint16_t kBrtStyle = 48;

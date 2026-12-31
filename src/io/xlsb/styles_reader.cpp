@@ -47,6 +47,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/color_spec_xml.h"
 #include "io/num_fmt_astral.h"
 #include "io/styles_reader.h"
 #include "io/xlsb/brt_color.h"
@@ -750,10 +751,25 @@ Expected<void, Error> DecodeTableStyleRecord(const XlsbRecord& rec, StylesTable&
   return Expected<void, Error>::Ok();
 }
 
+/// Appends the `<color>` element a BrtMRUColor describes to `out`.
+Expected<void, Error> DecodeRecentColor(ByteSpan payload, std::string& out) {
+  std::uint32_t argb = 0U;
+  ColorSpec spec;
+  RETURN_IF_ERROR(DecodeColor(payload, /*unset_argb=*/0xFF000000U, argb, spec));
+  if (spec.kind == ColorSpec::Kind::kNone) {
+    spec.kind = ColorSpec::Kind::kAuto;
+  }
+  out.append("<color");
+  append_color_spec_attrs(out, spec, argb);
+  out.append("/>");
+  return Expected<void, Error>::Ok();
+}
+
 }  // namespace
 
 Expected<StylesTable, Error> read_styles_bin(ByteSpan bytes) {
   StylesTable table;
+  std::string recent_colors;
   XfTarget xf_target = XfTarget::kNone;
   ByteSpan cursor = bytes;
   while (cursor.size > 0) {
@@ -769,6 +785,10 @@ Expected<StylesTable, Error> read_styles_bin(ByteSpan bytes) {
     }
     if (rec.type == kBrtStyle) {
       RETURN_IF_ERROR(DecodeStyle(rec.payload, table));
+      continue;
+    }
+    if (rec.type == kBrtMRUColor) {
+      RETURN_IF_ERROR(DecodeRecentColor(rec.payload, recent_colors));
       continue;
     }
     if (rec.type == kBrtIndexedColor) {
@@ -815,6 +835,9 @@ Expected<StylesTable, Error> read_styles_bin(ByteSpan bytes) {
       default:
         break;
     }
+  }
+  if (!recent_colors.empty()) {
+    table.colors_xml = "<colors><mruColors>" + recent_colors + "</mruColors></colors>";
   }
   // Empty-document contract mirrors `io::read_styles`: every consumer
   // indexes `cell_xfs[xf_index]` / `fonts[font_index]` / etc. without a

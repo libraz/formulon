@@ -10,6 +10,7 @@
 #include <iterator>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -28,6 +29,7 @@
 #include "io/xlsb/reader.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
+#include "io/xlsb/record_writer.h"
 #include "io/xlsb/styles_reader.h"
 #include "io/xlsb/styles_writer.h"
 #include "io/xlsb/writer.h"
@@ -682,8 +684,8 @@ std::uint32_t DeferredOnXlsbSave(const Workbook& wb) {
   return saved ? saved.value().diagnostics.deferred_feature_count : 0U;
 }
 
-// styles.bin carries neither MRU colours nor style extensions beyond the built-in default slicer and timeline styles
-// Excel's own .xlsx declares; an .xlsb save counts each one left out.
+// styles.bin carries no style extension beyond the built-in default slicer and timeline styles Excel's own .xlsx
+// declares, and no colour list but the palette and the recently used colours; an .xlsb save counts each one left out.
 TEST(XlsbStylesFidelity, StyleSheetContentTheBinaryPartLeavesOutIsCountedAsDeferred) {
   auto loaded = read_ooxml(SpanOf(PackageEntryFile("C05_sort_asc.xlsx")));
   ASSERT_TRUE(static_cast<bool>(loaded)) << loaded.error().message;
@@ -693,7 +695,7 @@ TEST(XlsbStylesFidelity, StyleSheetContentTheBinaryPartLeavesOutIsCountedAsDefer
   const std::uint32_t base = DeferredOnXlsbSave(wb);
 
   StylesTable& styles = wb.mutable_styles();
-  styles.colors_xml = "<colors><mruColors><color rgb=\"FF112233\"/></mruColors></colors>";
+  styles.colors_xml = "<colors><mruColors><color rgb=\"FF112233\"/></mruColors><other/></colors>";
   EXPECT_EQ(DeferredOnXlsbSave(wb), base + 1U);
   const std::string builtin = styles.ext_lst_xml;
   const std::string::size_type at = builtin.find("SlicerStyleLight1");
@@ -703,6 +705,51 @@ TEST(XlsbStylesFidelity, StyleSheetContentTheBinaryPartLeavesOutIsCountedAsDefer
   styles.ext_lst_xml = builtin;
   styles.unknown_top_level_xml.push_back("<futureSection/>");
   EXPECT_EQ(DeferredOnXlsbSave(wb), base + 2U);
+}
+
+// The recently used colours are the records Excel saves after the table styles: 473, 569, one 572 per colour, 570, 474.
+TEST(XlsbStylesFidelity, RecentColorsAreRecordsInThePaletteBlock) {
+  constexpr std::string_view kRecent =
+      "<colors><mruColors><color rgb=\"FF808080\"/><color rgb=\"FFF2F2F2\"/></mruColors></colors>";
+  StylesTable table = ParseXlsxStyles();
+  const std::size_t base = unwritten_styles(table);
+  table.colors_xml = std::string(kRecent);
+  EXPECT_EQ(unwritten_styles(table), base);
+  auto bytes = write_styles_bin(table);
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  std::vector<std::pair<std::uint16_t, std::vector<std::uint8_t>>> palette;
+  bool inside = false;
+  for (const FramedRecord& rec : split_records(bytes.value())) {
+    inside = inside || rec.type == 473U;
+    if (inside) {
+      palette.emplace_back(rec.type, std::vector<std::uint8_t>(rec.payload.data, rec.payload.data + rec.payload.size));
+    }
+    inside = inside && rec.type != 474U;
+  }
+  const std::vector<std::pair<std::uint16_t, std::vector<std::uint8_t>>> expected = {
+      {473U, {}},
+      {569U, {}},
+      {572U, {0x05U, 0xFFU, 0U, 0U, 0x80U, 0x80U, 0x80U, 0xFFU}},
+      {572U, {0x05U, 0xFFU, 0U, 0U, 0xF2U, 0xF2U, 0xF2U, 0xFFU}},
+      {570U, {}},
+      {474U, {}},
+  };
+  EXPECT_EQ(palette, expected);
+  auto read = read_styles_bin(SpanOf(bytes.value()));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  EXPECT_EQ(read.value().colors_xml, kRecent);
+
+  // Beside a palette both lists read back; a colour with no value has no record.
+  table.indexed_colors = {0xFF010203U, 0xFF040506U};
+  table.colors_xml = "<colors><mruColors><color/><color theme=\"4\" tint=\"-0.5\"/></mruColors></colors>";
+  EXPECT_EQ(unwritten_styles(table), base + 1U);
+  bytes = write_styles_bin(table);
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  read = read_styles_bin(SpanOf(bytes.value()));
+  ASSERT_TRUE(static_cast<bool>(read)) << read.error().message;
+  EXPECT_EQ(read.value().indexed_colors, table.indexed_colors);
+  EXPECT_NE(read.value().colors_xml.find("<mruColors><color theme=\"4\" tint=\"-0.4"), std::string::npos)
+      << read.value().colors_xml;
 }
 
 // A style record field the binary records have no place for counts once per record that carries it.

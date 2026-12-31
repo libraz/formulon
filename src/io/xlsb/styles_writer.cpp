@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "cell_style_save_plan.h"
+#include "io/color_spec_xml.h"
 #include "io/dxf_save_plan.h"
 #include "io/num_fmt_astral.h"
 #include "io/num_fmt_save_plan.h"
@@ -567,6 +568,38 @@ bool table_style_is_written(const CustomTableStyle& style) {
 
 namespace {
 
+/// Appends a BrtMRUColor per `<mruColors>` colour of the retained `<colors>`; returns the elements of `colors_xml`
+/// that have no record, an unparsable fragment counting as one.
+std::size_t EncodeRecentColors(const std::string& colors_xml, std::vector<std::uint8_t>& block) {
+  if (colors_xml.empty()) {
+    return 0U;
+  }
+  pugi::xml_document doc;
+  const pugi::xml_node colors =
+      doc.load_buffer(colors_xml.data(), colors_xml.size()) ? doc.child("colors") : pugi::xml_node();
+  if (!colors) {
+    return 1U;
+  }
+  constexpr std::uint32_t kIndexMax = std::numeric_limits<std::uint8_t>::max();
+  std::size_t dropped = 0U;
+  for (const pugi::xml_node list : colors.children()) {
+    if (std::string_view(list.name()) != "mruColors") {
+      dropped += list.type() == pugi::node_element ? 1U : 0U;
+      continue;
+    }
+    for (const pugi::xml_node color : list.children("color")) {
+      const ColorSpec spec = read_color_spec(color);
+      if (spec.kind == ColorSpec::Kind::kNone || spec.theme > kIndexMax || spec.indexed > kIndexMax) {
+        ++dropped;
+        continue;
+      }
+      const auto bytes = encode_brt_color(spec.kind == ColorSpec::Kind::kRgb ? spec.rgb : 0xFF000000U, spec);
+      emit_record(block, kBrtMRUColor, ByteSpan{bytes.data(), bytes.size()});
+    }
+  }
+  return dropped;
+}
+
 /// The element children of the root of `xml`; an unparsable fragment counts as one.
 std::size_t ElementChildren(const std::string& xml, const char* root, bool (*kept)(const pugi::xml_node&)) {
   if (xml.empty()) {
@@ -653,8 +686,8 @@ std::size_t UnwrittenStyleFields(const StylesTable& table) {
 }  // namespace
 
 std::size_t unwritten_styles(const StylesTable& table) {
-  const auto none = [](const pugi::xml_node&) { return false; };
-  return table.unknown_top_level_xml.size() + ElementChildren(table.colors_xml, "colors", none) +
+  std::vector<std::uint8_t> scratch;
+  return table.unknown_top_level_xml.size() + EncodeRecentColors(table.colors_xml, scratch) +
          ElementChildren(table.ext_lst_xml, "extLst", DeclaresBuiltinDefaultStyle) + UnwrittenStyleFields(table);
 }
 
@@ -780,8 +813,13 @@ Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& t
   }
   emit_record(out, kBrtEndDxfs, empty);
   EmitTableStyles(out, table, plan);
-  if (!table.indexed_colors.empty()) {
+  std::vector<std::uint8_t> recent;
+  EncodeRecentColors(table.colors_xml, recent);
+  const bool has_palette = !table.indexed_colors.empty() || !recent.empty();
+  if (has_palette) {
     emit_record(out, kBrtBeginColorPalette, empty);
+  }
+  if (!table.indexed_colors.empty()) {
     emit_record(out, kBrtBeginIndexedColors, empty);
     for (const std::uint32_t argb : table.indexed_colors) {
       const std::uint8_t rgba[4] = {static_cast<std::uint8_t>(argb >> 16U), static_cast<std::uint8_t>(argb >> 8U),
@@ -789,6 +827,13 @@ Expected<std::vector<std::uint8_t>, Error> write_styles_bin(const StylesTable& t
       emit_record(out, kBrtIndexedColor, ByteSpan{rgba, sizeof(rgba)});
     }
     emit_record(out, kBrtEndIndexedColors, empty);
+  }
+  if (!recent.empty()) {
+    emit_record(out, kBrtBeginMRUColors, empty);
+    out.insert(out.end(), recent.begin(), recent.end());
+    emit_record(out, kBrtEndMRUColors, empty);
+  }
+  if (has_palette) {
     emit_record(out, kBrtEndColorPalette, empty);
   }
   emit_record(out, kBrtEndStyleSheet, empty);

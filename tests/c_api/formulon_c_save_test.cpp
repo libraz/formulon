@@ -761,7 +761,7 @@ std::vector<std::uint8_t> DeferredKindsPackage(bool lossy) {
         "</webPublishItems>"
         "<cellWatches><cellWatch r=\"A1:B2\"/></cellWatches>"
         "<ignoredErrors><ignoredError sqref=\"C3\"/></ignoredErrors>";
-    styles += "<colors><mruColors><color rgb=\"FF112233\"/></mruColors></colors>";
+    styles += "<colors><other/></colors>";
   }
   sheet += "</worksheet>";
   styles += "</styleSheet>";

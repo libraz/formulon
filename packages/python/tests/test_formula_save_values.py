@@ -36,13 +36,13 @@ _SHEET_CHILDREN = (
     '<webPublishItems><webPublishItem id="1" divId="a" sourceType="query" destinationFile="b"/></webPublishItems>'
     '<cellWatches><cellWatch r="A1:B2"/></cellWatches><ignoredErrors><ignoredError sqref="C3"/></ignoredErrors>'
 )
-_MRU_COLORS = '<colors><mruColors><color rgb="FF112233"/></mruColors></colors>'
+_OTHER_COLORS = "<colors><other/></colors>"
 
 
 def _with_unwritable_content(package: bytes) -> bytes:
     edits = {
         "xl/worksheets/sheet1.xml": ("</sheetData>", "</sheetData>" + _SHEET_CHILDREN),
-        "xl/styles.xml": ("</styleSheet>", _MRU_COLORS + "</styleSheet>"),
+        "xl/styles.xml": ("</styleSheet>", _OTHER_COLORS + "</styleSheet>"),
     }
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(package)) as source, zipfile.ZipFile(out, "w") as target:
