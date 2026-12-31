@@ -10622,7 +10622,8 @@ FM_API fm_status_t fm_workbook_update_pivot_cache_options(fm_workbook_t* wb, uin
  *         `FM_STATUS_ALREADY_EXISTS` (7) when the name equals an existing field name
  *           under the profile's collation;
  *         a parser status (1000-1014; `fm_get_last_parse_error` gives the code and position)
- *           when the formula does not parse;
+ *           when the formula does not parse, or holds a tab or carriage return outside quoted text or
+ *           whitespace between a built-in's name and its `(`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the name is empty, longer than 255 UTF-16 code
  *           units, `All` or `Blank`, or contains `[` or `]`, or the formula is empty, longer than
  *           8192 UTF-16 code units, names something other than a cache field, refers to a cell,
@@ -10691,7 +10692,8 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_field_formula(const fm_workbook_t
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_ALREADY_EXISTS` (7) when the name equals an item of the field;
  *         a parser status (1000-1014; `fm_get_last_parse_error` gives the code and position)
- *           when the formula does not parse;
+ *           when the formula does not parse or holds whitespace
+ *           `fm_workbook_add_pivot_cache_calculated_field` refuses;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) for a name as `fm_workbook_add_pivot_cache_calculated_field`
  *           refuses it, or for a formula it refuses or that names another field;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when the field is grouped, calculated or on
@@ -18239,8 +18241,8 @@ FM_API fm_status_t fm_sheet_get_sparkline_at(const fm_workbook_t* wb, size_t she
  *         a structured reference, an expression, a sheet-qualified `#REF!`;
  *         context `formula=<text>` or `date_axis_ref=<text>`), a formula or
  *         `date_axis_ref` whose cell or rectangle names no sheet, a non-finite
- *         number, a negative line weight, an enumeration out of range, a flag that is not 0 or 1, or an empty
- *         formula or `date_axis_ref`.
+ *         number, a negative line weight, an enumeration out of range, a flag that is not 0 or 1, or a
+ *         formula or `date_axis_ref` that is empty or holds a tab or carriage return.
  *         A `NULL` formula is not refused: it is stored as a deleted (`#REF!`) source;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when `count` is above 65536
  *         (context `part=sparkline_items requested=<n> limit=65536`).
@@ -18509,7 +18511,8 @@ typedef struct {
   const char* text;
   /** The reference of a reference title, leading `=` included on read and optional on input; `NULL` for another
    *  kind. On input every A1 area names its sheet, and is stored `$`-absolute as `fm_chart_data_source_spec_t`
-   *  stores one. */
+   *  stores one, and the whitespace that record refuses is refused with `FM_STATUS_IO_CHART_INVALID_REFERENCE`
+   *  (5026). */
   const char* formula;
 } fm_chart_title_t;
 
@@ -18771,7 +18774,9 @@ typedef struct {
    *  refuses `NULL` with `FM_STATUS_BINDING_NULL_POINTER` and empty text with `FM_STATUS_INVALID_ARGUMENT`. A
    *  reference made only of A1 areas is stored sheet-qualified and `$`-absolute (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B`
    *  for a whole column), an unqualified area taking the chart's sheet and refused on a chartsheet; a chart reference
-   *  is not anchored to a cell, so unlike a rule range it keeps no relative form. Other text is stored as given. */
+   *  is not anchored to a cell, so unlike a rule range it keeps no relative form. A tab or carriage return outside
+   *  quoted text, or whitespace between a built-in's name and its `(`, is refused with
+   *  `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026). Other text is stored as given. */
   const char* formula;
   /** The literal points to write; read for a literal input only. */
   const fm_chart_literal_info_t* literal;
@@ -19284,7 +19289,8 @@ typedef struct {
   int32_t bar_direction;
   /** How the series are stacked or grouped, an `fm_chart_grouping_t`; applies to bar, line and area plots. */
   int32_t grouping;
-  /** One A1 rectangle, sheet-qualified or on the target sheet. */
+  /** One A1 rectangle, sheet-qualified or on the target sheet. Whitespace beside its `:` or at its end is dropped; a
+   *  tab or carriage return is refused with `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026). */
   const char* source;
   /** Whether the series run along rows or columns of the source range, an `fm_chart_series_direction_t`; automatic when
    *  omitted. */
@@ -19646,7 +19652,7 @@ typedef struct {
  *         `fm_sheet_add_picture`), a source that does not yield a series, or a
  *         title `fm_sheet_set_chart_title` refuses;
  *         `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026) when `source` does not resolve to
- *         one rectangle, or a `REF` title's `formula` does not resolve or has an A1 area without its sheet;
+ *         one rectangle, or for a `REF` title's `formula` `fm_sheet_set_chart_title` refuses;
  *         `FM_STATUS_IO_DRAWING_UNPARSEABLE` (5024) when the drawing part does not parse
  *         or is an `.xlsb` drawing the reader could not lift;
  *         `FM_STATUS_SECURITY_RESOURCE_LIMIT` (6005) when the package would exceed the
@@ -19682,8 +19688,8 @@ FM_API fm_status_t fm_sheet_set_chart_type(fm_workbook_t* wb, size_t sheet_index
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `title` is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when `kind` is outside
  *         `fm_chart_title_kind_t`, `TEXT` has empty text or `REF` no formula;
- *         `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026) when `formula` does not resolve or has an A1
- *         area without its sheet.
+ *         `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026) when `formula` does not resolve, has an A1
+ *         area without its sheet or holds whitespace `fm_chart_data_source_spec_t` refuses.
  */
 FM_API fm_status_t fm_sheet_set_chart_title(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                             const fm_chart_title_t* title);
@@ -19716,7 +19722,8 @@ FM_API fm_status_t fm_sheet_update_chart_legend(fm_workbook_t* wb, size_t sheet_
  * @brief Patches axis `axis_id`.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common chart failure;
- *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `patch` is `NULL`.
+ *         `FM_STATUS_BINDING_NULL_POINTER` (7001) when `patch` is `NULL`;
+ *         `FM_STATUS_IO_CHART_INVALID_REFERENCE` (5026) for a title `formula` `fm_sheet_set_chart_title` refuses.
  */
 FM_API fm_status_t fm_sheet_update_chart_axis(fm_workbook_t* wb, size_t sheet_index, uint32_t object_id,
                                               uint32_t axis_id, const fm_chart_axis_patch_t* patch);
@@ -19810,7 +19817,7 @@ FM_API fm_status_t fm_sheet_remove_chart_series(fm_workbook_t* wb, size_t sheet_
                                                 size_t plot_index, uint32_t series_id);
 
 /**
- * @brief Rebuilds every series from `source` by the insert splitting rules,
+ * @brief Rebuilds every series from `source` (text as in `fm_chart_spec_t`) by the insert splitting rules,
  *        keeping the chart kind and each series' formatting by idx, and
  *        clears the filter. `direction` is an `fm_chart_series_direction_t`,
  *        `header_row` / `header_column` `fm_tristate_t`s as in

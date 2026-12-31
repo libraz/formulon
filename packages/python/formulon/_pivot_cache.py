@@ -341,6 +341,8 @@ class PivotCache(_NoCopy):
 
         The formula is in English canonical form and names cache fields only,
         quoting a name with spaces as ``'Amt Net'``. A leading ``=`` is optional.
+        A tab or carriage return outside quoted text, or whitespace between a
+        built-in's name and its ``(``, is a syntax error.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -358,6 +360,8 @@ class PivotCache(_NoCopy):
 
     def set_calculated_field_formula(self, field: PivotFieldRef, formula: str) -> None:
         """Replace the formula of calculated field ``field``.
+
+        The formula refuses the whitespace :meth:`add_calculated_field` refuses.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -419,7 +423,8 @@ class PivotCache(_NoCopy):
         """Add calculated item ``name`` to cache field ``field``; return its position, last in solve order.
 
         The formula names items of the same field, as ``North``, ``'North East'``,
-        ``Region[North]``, ``Region[2]`` or ``Region[-1]``.
+        ``Region[North]``, ``Region[2]`` or ``Region[-1]``. It refuses the
+        whitespace :meth:`add_calculated_field` refuses.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -446,6 +451,8 @@ class PivotCache(_NoCopy):
 
     def set_calculated_item_formula(self, calculated_item_index: int, formula: str) -> None:
         """Replace the formula of calculated item ``calculated_item_index``.
+
+        The formula refuses the whitespace :meth:`add_calculated_field` refuses.
 
         In automatic calculation mode, this edit can calculate before returning.
 

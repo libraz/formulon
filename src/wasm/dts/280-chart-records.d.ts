@@ -50,7 +50,9 @@ export interface ChartDataSourceFieldsInput {
  *  `=` or none. A reference made only of A1 areas is stored sheet-qualified and `$`-absolute
  *  (`Sheet1!$B$2:$B$5`, `Sheet1!$B:$B` for a whole column), an unqualified area taking the chart's sheet and
  *  refused on a chartsheet; a chart reference is not anchored to a cell, so unlike a rule range it keeps no relative
- *  form. Other text is stored as given. An empty string is `StatusCode.InvalidArgument`. */
+ *  form. A tab or carriage return outside quoted text, or whitespace between a built-in's name and its `(`, is
+ *  `StatusCode.IoChartInvalidReference`. Other text is stored as given. An empty string is
+ *  `StatusCode.InvalidArgument`. */
 export type ChartDataSourceInput = ChartDataSourceFieldsInput | string;
 
 /** One transform child of a DrawingML colour (`a:lumMod`, `a:shade`, `a:alpha`, ...). */
@@ -249,7 +251,8 @@ export interface ChartTitle {
   readonly text: string | null;
   /** The reference of a reference title, leading `=` included on read and optional on input; `null` for another
    *  kind. On input every A1 area names its sheet (an area without one is refused with
-   *  `StatusCode.IoChartInvalidReference`), and is stored `$`-absolute as a series reference is. */
+   *  `StatusCode.IoChartInvalidReference`), and is stored `$`-absolute as a series reference is; the whitespace a
+   *  series reference refuses is refused here too. */
   readonly formula: string | null;
 }
 
@@ -551,7 +554,8 @@ export interface ChartInput extends DrawingPlacementInput {
   barDirection?: ChartBarDirection;
   /** How the series are stacked or grouped; applies to bar, line and area plots. */
   grouping?: ChartGrouping;
-  /** The source range, a rectangle or an A1 range (an unqualified one resolves on the receiving sheet). */
+  /** The source range, a rectangle or an A1 range (an unqualified one resolves on the receiving sheet). Whitespace
+   *  beside its `:` or at its end is dropped; a tab or carriage return is `StatusCode.IoChartInvalidReference`. */
   range: SheetRect | string;
   /** Whether the series run along rows or columns of the source range; automatic when omitted. */
   direction?: ChartSeriesDirection;
@@ -568,7 +572,8 @@ export interface ChartInput extends DrawingPlacementInput {
 
 /** Argument of `Chart.setSource`. The {@link ChartSource} a read returns passes as is. */
 export interface ChartSourceInput {
-  /** The source range, a rectangle or an A1 range (an unqualified one resolves on the chart's sheet). */
+  /** The source range, a rectangle or an A1 range (an unqualified one resolves on the chart's sheet), whose text is
+   *  taken as in {@link ChartInput}. */
   range: SheetRect | string;
   /** Whether the series run along rows or columns of the range; automatic when omitted. */
   direction?: ChartSeriesDirection | null;
@@ -900,7 +905,8 @@ export type ChartDisplayPatch = Patch<
 /** Overrides `Chart.getPreview` applies to a copy of the chart; an omitted field keeps the chart's own value.
  *  `range` is a {@link SheetRect} or an A1 range on the chart's sheet. */
 export interface ChartPreviewOverridesInput {
-  /** The source range to preview, a rectangle or an A1 range on the chart's sheet; omitted keeps the chart's own. */
+  /** The source range to preview, a rectangle or an A1 range on the chart's sheet, whose text is taken as in
+   *  {@link ChartInput}; omitted keeps the chart's own. */
   range?: SheetRect | string;
   /** Whether the series run along rows or columns; omitted keeps the chart's own. */
   direction?: ChartSeriesDirection;

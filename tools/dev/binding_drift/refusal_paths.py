@@ -56,6 +56,7 @@ _EXCEPTIONS: Dict[str, str] = {
     "break_at": "every caller's argument is `index`",
     "break_entry": "every caller's argument is `index`",
     "check_adhoc_cell": "every caller's arguments are `row` and `col`",
+    "check_calculated_edit": "every caller's argument is `formula`",
     "check_cell_cursor": "every caller's argument is `cursor`",
     "check_cell_edit": "its one caller, `cell_shift_edit`, serves entries whose arguments are `range` and `shift`",
     "check_cell_xf_index": "every caller's argument is `xf_index`",

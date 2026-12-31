@@ -80,7 +80,8 @@ class ChartTitle:
     text: Optional[str] = None
     #: The reference of a reference title, leading ``=`` included on read and optional on input; ``None`` for
     #: another kind. On input every A1 area names its sheet (an area without one is refused with
-    #: ``StatusCode.IO_CHART_INVALID_REFERENCE``), and is stored ``$``-absolute as a series reference is.
+    #: ``StatusCode.IO_CHART_INVALID_REFERENCE``), and is stored ``$``-absolute as a series reference is;
+    #: the whitespace a series reference refuses is refused here too.
     formula: Optional[str] = None
 
 
@@ -313,7 +314,8 @@ class ChartSourceInput:
     place. ``None`` on ``direction`` takes its default.
     """
 
-    #: The source range, a rectangle or an A1 range (an unqualified one resolves on the chart's sheet).
+    #: The source range, a rectangle or an A1 range (an unqualified one resolves on the chart's sheet), whose text is
+    #: taken as in :class:`ChartInput`.
     range: Union[SheetRect, str]
     #: Whether the series run along rows or columns of the range; automatic when omitted.
     direction: ChartSeriesDirection = ChartSeriesDirection.AUTO
@@ -345,7 +347,9 @@ class ChartInput(DrawingPlacementInput):
 
     #: The plot type of the new chart: bar, line, area, pie, doughnut or scatter.
     type: ChartPlotType = field(kw_only=True)
-    #: The source range, a rectangle or an A1 range (an unqualified one resolves on the receiving sheet).
+    #: The source range, a rectangle or an A1 range (an unqualified one resolves on the receiving sheet). Whitespace
+    #: beside its ``:`` or at its end is dropped; a tab or carriage return is
+    #: ``StatusCode.IO_CHART_INVALID_REFERENCE``.
     range: Union[SheetRect, str] = field(kw_only=True)
     #: Whether bars run vertically (column) or horizontally; applies to bar plots only, column when omitted.
     bar_direction: Optional[ChartBarDirection] = None
@@ -576,8 +580,9 @@ class ChartSeriesPatch(TypedDict, total=False):
 
     A reference made only of A1 areas is stored sheet-qualified and ``$``-absolute (``Sheet1!$B$2:$B$5``,
     ``Sheet1!$B:$B`` for a whole column), an unqualified area taking the chart's sheet and refused on a chartsheet;
-    a chart reference is not anchored to a cell, so unlike a rule range it keeps no relative form. Other text is
-    stored as given.
+    a chart reference is not anchored to a cell, so unlike a rule range it keeps no relative form. A tab or carriage
+    return outside quoted text, or whitespace between a built-in's name and its ``(``, is
+    ``StatusCode.IO_CHART_INVALID_REFERENCE``. Other text is stored as given.
     """
 
     #: The series name input, a reference or a data source; ``None`` removes it and an empty reference is rejected.

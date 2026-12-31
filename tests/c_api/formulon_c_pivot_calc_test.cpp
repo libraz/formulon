@@ -638,6 +638,47 @@ TEST(FormulonCApiPivotCalc, CalculatedFieldArgumentBoundaries) {
 // Calculated items
 // ---------------------------------------------------------------------------
 
+TEST(FormulonCApiPivotCalc, CalculatedFormulaWithWhitespaceExcelRefusesIsASyntaxError) {
+  WorkbookGuard wb;
+  std::uint32_t cache = 0;
+  BuildSales(wb, &cache);
+  std::size_t field = 99;
+  const auto add = [&](const char* name, const char* formula) {
+    return fm_workbook_add_pivot_cache_calculated_field(wb.handle, cache, name, formula, &field);
+  };
+  for (const char* formula : {"=Amt+\tABS(Qty)", "=\tAmt", "=Amt+ABS (Qty)"}) {
+    SCOPED_TRACE(formula);
+    EXPECT_EQ(add("P", formula), kParserUnexpectedToken);
+    EXPECT_STREQ(fm_get_last_error_context(), "field=formula");
+  }
+  // Inside a text constant the tab is text; a line feed is taken anywhere.
+  EXPECT_EQ(add("Text", "=Amt+LEN(\"a\tb\")"), 0) << fm_get_last_error_message();
+  ASSERT_EQ(add("P", "=Amt+\nABS(Qty)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_workbook_set_pivot_cache_calculated_field_formula(wb.handle, cache, field, "=Amt+\tQty"),
+            kParserUnexpectedToken);
+  std::int32_t present = 0;
+  const char* stored = nullptr;
+  ASSERT_EQ(fm_workbook_get_pivot_cache_field_formula(wb.handle, cache, field, &present, &stored), 0);
+  EXPECT_STREQ(stored, "=Amt+\nABS(Qty)");
+}
+
+TEST(FormulonCApiPivotCalc, CalculatedItemFormulaWithATabIsASyntaxError) {
+  WorkbookGuard wb;
+  std::uint32_t cache = 0;
+  BuildSales(wb, &cache);
+  std::size_t item = 99;
+  const auto add = [&](const char* formula) {
+    return fm_workbook_add_pivot_cache_calculated_item(wb.handle, cache, kRegion, "X", formula, &item);
+  };
+  EXPECT_EQ(add("=North+\tABS(South)"), kParserUnexpectedToken);
+  std::size_t count = 99;
+  ASSERT_EQ(fm_workbook_get_pivot_cache_calculated_item_count(wb.handle, cache, &count), 0);
+  EXPECT_EQ(count, 0U);
+  ASSERT_EQ(add("=North+\nABS(South)"), 0) << fm_get_last_error_message();
+  EXPECT_EQ(fm_workbook_set_pivot_cache_calculated_item_formula(wb.handle, cache, item, "=North+\tSouth"),
+            kParserUnexpectedToken);
+}
+
 TEST(FormulonCApiPivotCalc, CalculatedItemGridAndSavedStringsMatchExcel) {
   WorkbookGuard wb;
   std::uint32_t cache = 0;

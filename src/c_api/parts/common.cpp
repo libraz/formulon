@@ -220,6 +220,12 @@ fm_status_t formula_parse_failed(std::string_view text, const formulon::parser::
   return set_last_error(err);
 }
 
+fm_status_t check_reference_whitespace(std::string_view text, const std::string& path,
+                                       formulon::FormulonErrorCode code) {
+  const std::optional<formulon::parser::ParseFailure> failure = formulon::eval::refused_entry_whitespace(text);
+  return failure.has_value() ? set_binding_error(code, std::string(failure->message).c_str(), "field=" + path) : 0;
+}
+
 fm_status_t check_struct_size(std::uint32_t got, std::size_t v1_size, const char* type_name) {
   if (got >= v1_size) {
     return 0;

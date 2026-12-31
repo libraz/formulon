@@ -5595,7 +5595,8 @@ class Sheet(_NoCopy):
           InvalidArgumentError: when ``spec.sparklines`` is empty, a ``location``
             is not one cell, or a ``source`` or ``date_axis_range`` is not one
             reference or defined name (a union, a structured reference, an
-            expression), or an empty ``source``, ``date_axis_range`` or ``location``. ``#REF!`` or a ``None``
+            expression) or holds a tab or carriage return, or an empty ``source``, ``date_axis_range`` or
+            ``location``. ``#REF!`` or a ``None``
             ``source`` is accepted and stored without a source.
           SecurityError: when ``spec.sparklines`` holds more than 65536 sparklines.
         """

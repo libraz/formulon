@@ -16,6 +16,7 @@
 #include "c_api/parts/struct_v1_sizes.h"
 #include "eval/builtin_names.h"
 #include "eval/eval_profile_scope.h"
+#include "eval/formula_entry.h"
 #include "eval/pivot_formula.h"
 #include "parser/parse_status.h"
 #include "pivot/calculated.h"
@@ -153,8 +154,9 @@ fm_status_t calculated_edit_failed(const EntryHost& host, const char* entered, c
 // workbook's profile. The edit changes the cache, so the tables are left
 // pending rather than projected. When the edit refuses `entered` (non-NULL
 // for the edits taking a formula) and the text is malformed as a plain
-// formula too, the failure is the parser's. Pivot names the plain parser
-// cannot read are left to the host, which accepts them.
+// formula too, or holds whitespace entry refuses, the failure is the
+// parser's. Pivot names the plain parser cannot read are left to the host,
+// which accepts them.
 fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_id, const char* entered,
                                   CalculatedCheck check, void* ctx) {
   if (wb == nullptr) {
@@ -163,6 +165,11 @@ fm_status_t check_calculated_edit(const fm_workbook_t* wb, std::uint32_t cache_i
   const formulon::pivot::PivotCache* cache = nullptr;
   if (fm_status_t rc = resolve_cache(wb, cache_id, &cache); rc != 0) {
     return rc;
+  }
+  if (entered != nullptr) {
+    if (const auto failure = formulon::eval::refused_entry_whitespace(entered); failure.has_value()) {
+      return formula_parse_failed(entered, *failure, "field=formula");
+    }
   }
   const formulon::eval::ScopedEvalProfile profile_scope(wb->workbook().excel_profile(),
                                                         wb->workbook().text_index_unit());

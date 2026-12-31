@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -82,6 +83,10 @@ EntryResult enter_stored_formula(const Workbook& book, EnteredSpellings& spellin
 /// comma list of references (`Sheet1!$A$1,Sheet1!$B$1`).
 EntryResult enter_name_body(const Workbook& book, EnteredSpellings& spellings, std::string_view formula,
                             std::string* stored, parser::ParseFailure* failure);
+
+/// Why entry refuses the whitespace of `text`, over the whole of it (see `parser::has_refused_whitespace`); nullopt
+/// when it does not. For a reference or formula that is entered without the parses above.
+std::optional<parser::ParseFailure> refused_entry_whitespace(std::string_view text);
 
 /// `formula`, a cell formula read from a file onto `sheet` of `book` opened
 /// under `profile`, with the name and reference spelling entry stores; an

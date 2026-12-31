@@ -29,6 +29,7 @@ using formulon::c_api::parts::check_flag;
 using formulon::c_api::parts::check_index;
 using formulon::c_api::parts::check_patch_ops;
 using formulon::c_api::parts::check_record_size;
+using formulon::c_api::parts::check_reference_whitespace;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
@@ -132,7 +133,8 @@ fm_status_t check_group_enums(const fm_sparkline_group_t& g, const std::string& 
   return 0;
 }
 
-// Rejects a sparkline whose formula or location is malformed UTF-8, or whose formula is empty.
+// Rejects a sparkline whose formula or location is malformed UTF-8, or whose formula is empty or holds whitespace entry
+// refuses.
 fm_status_t check_items_utf8(const fm_sparkline_t* items, size_t count, const std::string& path) {
   for (size_t i = 0; i < count; ++i) {
     if (auto rc = check_utf8({items[i].formula, items[i].location}); rc != 0) {
@@ -141,6 +143,12 @@ fm_status_t check_items_utf8(const fm_sparkline_t* items, size_t count, const st
     if (items[i].formula != nullptr && items[i].formula[0] == '\0') {
       const std::string formula = member_path(element_path(path, i), "formula");
       return invalid_argument_at(formula, " must not be empty", formula + "=");
+    }
+    if (auto rc =
+            check_reference_whitespace(text_or_empty(items[i].formula), member_path(element_path(path, i), "formula"),
+                                       formulon::FormulonErrorCode::kInvalidArgument);
+        rc != 0) {
+      return rc;
     }
   }
   return 0;
@@ -290,6 +298,11 @@ fm_status_t apply_patch(const fm_sparkline_group_patch_t& p, io::SparklineGroup&
     }
     if (p.date_axis_ref[0] == '\0') {
       return invalid_argument("date_axis_ref must not be empty", "date_axis_ref=");
+    }
+    if (auto rc =
+            check_reference_whitespace(p.date_axis_ref, "date_axis_ref", formulon::FormulonErrorCode::kInvalidArgument);
+        rc != 0) {
+      return rc;
     }
     g.date_axis_ref = std::string(formulon::strip_formula_prefix(p.date_axis_ref));
   } else if (p.date_axis_ref_op == FM_PATCH_OP_CLEAR) {
@@ -487,6 +500,11 @@ extern "C" fm_status_t fm_sheet_add_sparkline_group(fm_workbook_t* wb, size_t sh
   }
   if (group->date_axis_ref != nullptr && group->date_axis_ref[0] == '\0') {
     return invalid_argument("group.date_axis_ref must not be empty", "group.date_axis_ref=");
+  }
+  if (auto rc = check_reference_whitespace(text_or_empty(group->date_axis_ref), "group.date_axis_ref",
+                                           formulon::FormulonErrorCode::kInvalidArgument);
+      rc != 0) {
+    return rc;
   }
   if (auto rc = check_group_enums(*group, "group"); rc != 0) {
     return rc;

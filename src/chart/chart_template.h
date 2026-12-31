@@ -41,7 +41,7 @@ struct ChartSplit {
 };
 
 /// Splits `source` (a single rectangle; unqualified means `host_sheet`) into
-/// series for `kind`. Fails with `kIoChartInvalidReference` for a bad source.
+/// series for `kind`, without the whitespace entry drops. Fails with `kIoChartInvalidReference` for a bad source.
 Expected<ChartSplit, Error> split_chart_source(const Workbook& wb, std::size_t host_sheet, std::string_view source,
                                                ChartInsertKind kind, ChartSeriesDirection direction,
                                                ChartHeaderMode header_row, ChartHeaderMode header_column);

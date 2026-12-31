@@ -13,10 +13,12 @@
 #include "chart/chart_ns.h"
 #include "chart/chart_source.h"
 #include "eval/a1_parse.h"
+#include "eval/formula_entry.h"
 #include "excel_profile.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "parser/ast_format.h"
+#include "parser/literal_spelling.h"
 #include "parser/reference.h"
 #include "sheet.h"
 #include "style_resolve.h"
@@ -482,7 +484,7 @@ Expected<ChartSplit, Error> split_chart_source(const Workbook& wb, std::size_t h
                                                ChartInsertKind kind, ChartSeriesDirection direction,
                                                ChartHeaderMode header_row, ChartHeaderMode header_column) {
   RectRef rr;
-  if (!parse_rect(source, &rr)) {
+  if (eval::refused_entry_whitespace(source).has_value() || !parse_rect(parser::drop_unkept_whitespace(source), &rr)) {
     return invalid_ref("chart source is not a rectangle reference");
   }
   const std::size_t si = rect_sheet(wb, host_sheet, rr);

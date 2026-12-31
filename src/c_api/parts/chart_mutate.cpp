@@ -35,6 +35,7 @@ using formulon::c_api::parts::chart_legend_position_from_c;
 using formulon::c_api::parts::chart_title_kind_from_c;
 using formulon::c_api::parts::check_enum_domain;
 using formulon::c_api::parts::check_record_size;
+using formulon::c_api::parts::check_reference_whitespace;
 using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
@@ -91,6 +92,14 @@ formulon::ChartLabelsPatch read_labels(PatchReader& r, const fm_chart_labels_pat
   return out;
 }
 
+/// Refuses a `REF` title at `path` whose formula holds whitespace entry refuses.
+fm_status_t check_title_whitespace(const fm_chart_title_t& title, const std::string& path) {
+  return title.kind == FM_CHART_TITLE_KIND_REF
+             ? check_reference_whitespace(text_or_empty(title.formula), path + ".formula",
+                                          formulon::FormulonErrorCode::kIoChartInvalidReference)
+             : 0;
+}
+
 /// Reads one series input: `KEEP` leaves `out` unset, `CLEAR` (where `clearable`) and a `NONE` source remove the input.
 /// `path` is the input's patch member.
 void read_source(PatchReader& r, std::int32_t op, const fm_chart_data_source_spec_t& spec,
@@ -123,7 +132,10 @@ void read_source(PatchReader& r, std::int32_t op, const fm_chart_data_source_spe
         r.fail(formula_path.c_str(), "must not be empty");
         return;
       }
-      out = formulon::ChartSeriesSource::Ref(text_or_empty(spec.formula));
+      if (r.check(check_reference_whitespace(spec.formula, r.rooted(formula_path),
+                                             formulon::FormulonErrorCode::kIoChartInvalidReference))) {
+        out = formulon::ChartSeriesSource::Ref(text_or_empty(spec.formula));
+      }
     }
     return;
   }
@@ -310,6 +322,9 @@ extern "C" fm_status_t fm_sheet_add_chart(fm_workbook_t* wb, size_t sheet_index,
   }
   std::optional<formulon::ChartTitle> ref_title;
   if (opts->has_title != 0 && opts->title.kind == FM_CHART_TITLE_KIND_REF) {
+    if (auto rc = check_title_whitespace(opts->title, "spec.title"); rc != 0) {
+      return rc;
+    }
     ref_title = title_of(opts->title);
     ingest_title_ref(wb, *ref_title);
     if (ref_title->ref_formula.empty()) {
@@ -400,6 +415,9 @@ extern "C" fm_status_t fm_sheet_set_chart_title(fm_workbook_t* wb, size_t sheet_
     return rc;
   }
   if (auto rc = check_utf8({title->text, title->formula}); rc != 0) {
+    return rc;
+  }
+  if (auto rc = check_title_whitespace(*title, "title"); rc != 0) {
     return rc;
   }
   formulon::ChartTitle model = title_of(*title);
@@ -493,7 +511,9 @@ extern "C" fm_status_t fm_sheet_update_chart_axis(fm_workbook_t* wb, size_t shee
   if (patch->title_op == FM_PATCH_OP_SET) {
     r.enum_ok(patch->title.kind, FM_CHART_TITLE_KIND_AUTO, "title.kind");
     r.text_ok(patch->title.text, "title.text");
-    r.text_ok(patch->title.formula, "title.formula");
+    if (r.text_ok(patch->title.formula, "title.formula")) {
+      r.check(check_title_whitespace(patch->title, "title"));
+    }
   }
   r.field(patch->title_op, title_of(patch->title), model.title, "title_op");
   r.field(patch->min_op, patch->min, model.min, "min_op");

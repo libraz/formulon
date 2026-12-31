@@ -640,13 +640,14 @@ export interface PivotCache {
    *  (`StatusCode.GraphRecalcReentrant`). */
   clearFields(): void;
   /** Adds calculated field `name` with `formula` (English canonical form, naming cache fields only) as the last
-   *  cache field. Returns the new field's index.
+   *  cache field. Returns the new field's index. A tab or carriage return outside quoted text, or whitespace between a
+   *  built-in's name and its `(`, is a syntax error.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
   addCalculatedField(name: string, formula: string): number;
-  /** Replaces the formula of calculated field `field`.
+  /** Replaces the formula of calculated field `field`, which refuses the whitespace `addCalculatedField` refuses.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -661,13 +662,14 @@ export interface PivotCache {
   /** Lists the cache's calculated items in solve order; an item's position is its `calculatedItemIndex`. */
   listCalculatedItems(): readonly PivotCalculatedItem[];
   /** Adds calculated item `name` with `formula` to cache field `field`; `index` is its position in solve
-   *  order.
+   *  order. The formula refuses the whitespace `addCalculatedField` refuses.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
   addCalculatedItem(field: PivotFieldRef, name: string, formula: string): number;
-  /** Replaces the formula of calculated item `calculatedItemIndex`.
+  /** Replaces the formula of calculated item `calculatedItemIndex`, which refuses the whitespace `addCalculatedField`
+   *  refuses.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

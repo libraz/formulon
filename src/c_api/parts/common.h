@@ -379,6 +379,11 @@ const ParseErrorRecord* last_parse_error();
 fm_status_t formula_parse_failed(std::string_view text, const formulon::parser::ParseFailure& failure,
                                  std::string context);
 
+// Fails with `code` (context `field=<path>`) when reference `text` holds
+// whitespace `eval::refused_entry_whitespace` refuses; returns 0 otherwise.
+fm_status_t check_reference_whitespace(std::string_view text, const std::string& path,
+                                       formulon::FormulonErrorCode code);
+
 // Code points in the first `units` UTF-16 units of `text`; a position past the
 // end counts one code point per unit.
 std::uint32_t utf16_units_to_code_points(std::string_view text, std::uint32_t units);
