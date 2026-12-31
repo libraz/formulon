@@ -23,6 +23,7 @@
 #include "io/sheet_reader.h"
 #include "io/xlsb/cell_watch_records.h"
 #include "io/xlsb/cf_records.h"
+#include "io/xlsb/custom_property_records.h"
 #include "io/xlsb/dv_records.h"
 #include "io/xlsb/feature_formula.h"
 #include "io/xlsb/hyperlink_records.h"
@@ -912,6 +913,9 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
   take_range_protections14(state.tail.after_hyperlinks, state.protected_ranges);
   if (!state.protected_ranges.empty()) {
     write_protected_ranges(wb.sheet(sheet_index).mutable_raw_extensions(), state.protected_ranges);
+  }
+  if (!state.custom_properties.empty()) {
+    write_custom_properties(wb.sheet(sheet_index).mutable_raw_extensions(), state.custom_properties);
   }
   if (!state.cell_watches.empty()) {
     write_cell_watches(wb.sheet(sheet_index).mutable_raw_extensions(), state.cell_watches);

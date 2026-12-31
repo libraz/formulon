@@ -126,6 +126,8 @@ struct SheetDecodeState {
   /// Decoded BrtRangeProtection records, stored as `<protectedRanges>` once
   /// the sheet is read.
   std::vector<ProtectedRange> protected_ranges;
+  /// Decoded BrtBigName elements, stored as `<customProperties>` once the sheet is read.
+  std::vector<std::string> custom_properties;
   /// Decoded BrtCellWatch references, stored as `<cellWatches>` once the sheet is read.
   std::vector<std::string> cell_watches;
   /// Decoded BrtCellIgnoreEC elements, stored as `<ignoredErrors>` once the sheet is read.

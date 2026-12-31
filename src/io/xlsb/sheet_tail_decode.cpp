@@ -1,7 +1,7 @@
 // MS-XLSB worksheet tail features the model owns and the writer re-emits from `Sheet`: sheet and range
-// protection, scenarios, the data consolidation, cell watches, ignored errors, web-publish items, the AutoFilter, the
-// sheet's sort state, the phonetic settings, the conditional-formatting and data-validation blocks and the sheet's
-// closing revision uid.
+// protection, scenarios, the data consolidation, custom properties, cell watches, ignored errors, web-publish items,
+// the AutoFilter, the sheet's sort state, the phonetic settings, the conditional-formatting and data-validation blocks
+// and the sheet's closing revision uid.
 
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +17,7 @@
 #include "io/xlsb/auto_filter_records.h"
 #include "io/xlsb/cell_watch_records.h"
 #include "io/xlsb/cf_records.h"
+#include "io/xlsb/custom_property_records.h"
 #include "io/xlsb/data_consolidate_records.h"
 #include "io/xlsb/dv_records.h"
 #include "io/xlsb/feature_formula.h"
@@ -152,6 +153,14 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
     }
     if (std::optional<std::string> xml = block.decode(records)) {
       state.*block.element = std::move(xml);
+    } else {
+      RetainFeature(state, type, framed, cursor.data);
+    }
+    return true;
+  }
+  if (rec.type == kBrtBigName) {
+    if (std::optional<std::string> property = decode_custom_property(rec.payload)) {
+      state.custom_properties.push_back(std::move(*property));
     } else {
       RetainFeature(state, type, framed, cursor.data);
     }

@@ -35,6 +35,7 @@
 #include "io/xlsb/cell_watch_records.h"
 #include "io/xlsb/cell_writer.h"
 #include "io/xlsb/cf_records.h"
+#include "io/xlsb/custom_property_records.h"
 #include "io/xlsb/data_consolidate_records.h"
 #include "io/xlsb/drawing_record.h"
 #include "io/xlsb/dv_records.h"
@@ -422,9 +423,9 @@ std::size_t unwritten_worksheet_children(const WorksheetRawExtensions& children,
                                          const std::vector<UnknownRelationship>& relationships) {
   // Converted by the splices and emitters in `emit_sheet`, or not saved by Excel (`sheetCalcPr`, and form controls,
   // which Excel's .xlsb keeps in the VML drawing alone). ActiveX controls have no record here and count.
-  static constexpr std::array<std::string_view, 10> kWritten = {
-      "sheetCalcPr",      "protectedRanges", "scenarios",   "sortState",     "dataConsolidate",
-      "customSheetViews", "phoneticPr",      "cellWatches", "ignoredErrors", "webPublishItems",
+  static constexpr std::array<std::string_view, 11> kWritten = {
+      "sheetCalcPr", "protectedRanges",  "scenarios",   "sortState",     "dataConsolidate", "customSheetViews",
+      "phoneticPr",  "customProperties", "cellWatches", "ignoredErrors", "webPublishItems",
   };
   std::size_t lost = 0U;
   for (const WorksheetRawChild& child : children) {
@@ -895,6 +896,7 @@ Expected<std::vector<std::uint8_t>, Error> emit_sheet(
   XlsbSheetTail tail = sheet.xlsb_tail();
   // Print options and margins come from the model ahead of the FRT splices below.
   splice_print_records(tail.after_hyperlinks, sheet.print_settings());
+  splice_custom_properties(tail.after_hyperlinks, sheet.raw_extensions());
   splice_cell_watches(tail.after_hyperlinks, sheet.raw_extensions());
   splice_ignored_errors(tail.after_hyperlinks, sheet.raw_extensions());
   splice_web_publish_items(tail.after_hyperlinks, sheet.raw_extensions());

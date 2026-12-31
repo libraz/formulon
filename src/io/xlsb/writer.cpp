@@ -50,6 +50,7 @@
 #include "io/xlsb/cf_records.h"
 #include "io/xlsb/chartsheet_records.h"
 #include "io/xlsb/comments_records.h"
+#include "io/xlsb/custom_property_records.h"
 #include "io/xlsb/data_consolidate_records.h"
 #include "io/xlsb/drawing_record.h"
 #include "io/xlsb/dv_records.h"
@@ -139,6 +140,7 @@ std::uint32_t ReportDeferredSheetFeatures(const Workbook& workbook, const XmlCus
     ReportDeferred(&count, "sheet_protection", unwritten_sheet_protection(sheet.protection()), i);
     ReportDeferred(&count, "protected_ranges", unwritten_range_passwords(read_protected_ranges(sheet.raw_extensions())),
                    i);
+    ReportDeferred(&count, "custom_properties", unwritten_custom_properties(sheet.raw_extensions()), i);
     ReportDeferred(&count, "cell_watches", unwritten_cell_watches(sheet.raw_extensions()), i);
     ReportDeferred(&count, "ignored_errors", unwritten_ignored_errors(sheet.raw_extensions()), i);
     ReportDeferred(&count, "scenarios", unwritten_scenarios(sheet.raw_extensions()), i);

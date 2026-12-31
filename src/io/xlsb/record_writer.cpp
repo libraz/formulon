@@ -282,8 +282,8 @@ void emit_frt_begin(std::vector<std::uint8_t>& dst, std::uint32_t version) {
   emit_record(dst, kFrtBegin, payload);
 }
 
-void insert_framed_block(std::vector<std::uint8_t>& buf, const std::vector<std::uint8_t>& block,
-                         bool (*precedes)(std::uint16_t), std::uint16_t begin_type, std::uint16_t end_type) {
+void insert_block(std::vector<std::uint8_t>& buf, const std::vector<std::uint8_t>& block,
+                  bool (*precedes)(std::uint16_t)) {
   if (block.empty()) {
     return;
   }
@@ -297,11 +297,19 @@ void insert_framed_block(std::vector<std::uint8_t>& buf, const std::vector<std::
       insert_at = rec.end;
     }
   }
+  buf.insert(buf.begin() + static_cast<std::ptrdiff_t>(insert_at), block.begin(), block.end());
+}
+
+void insert_framed_block(std::vector<std::uint8_t>& buf, const std::vector<std::uint8_t>& block,
+                         bool (*precedes)(std::uint16_t), std::uint16_t begin_type, std::uint16_t end_type) {
+  if (block.empty()) {
+    return;
+  }
   std::vector<std::uint8_t> framed;
   emit_record(framed, begin_type, ByteSpan{});
   framed.insert(framed.end(), block.begin(), block.end());
   emit_record(framed, end_type, ByteSpan{});
-  buf.insert(buf.begin() + static_cast<std::ptrdiff_t>(insert_at), framed.begin(), framed.end());
+  insert_block(buf, framed, precedes);
 }
 
 }  // namespace xlsb
