@@ -834,6 +834,7 @@ TEST(PivotTableBridge, SeveralCaptionsReadBack) {
   table.set_grand_total_caption(std::string("GT"));
   table.set_error_caption(std::string("ERR"));
   table.set_missing_caption(std::string("NA"));
+  table.mutable_passthrough_attrs().emplace_back("tag", "TAG");
   auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
   ASSERT_TRUE(written.has_value()) << written.error().message;
   auto back = pivot_table_from_xlsb(SpanOf(written.value()));

@@ -154,7 +154,12 @@ TEST(XlsbPivotTableRecords, TagFollowsTheDataCaption) {
 
   PivotTableDoc both = doc.value();
   both.view.missing_caption = "n/a";
-  EXPECT_FALSE(encode_pivot_table(both).has_value());
+  auto beside = encode_pivot_table(both);
+  ASSERT_TRUE(beside.has_value()) << beside.error().message;
+  again = decode_pivot_table(SpanOf(beside.value()));
+  ASSERT_TRUE(again.has_value()) << again.error().message;
+  EXPECT_EQ(again.value().view.tag, both.view.tag);
+  EXPECT_EQ(again.value().view.missing_caption, both.view.missing_caption);
 }
 
 TEST(XlsbPivotTableRecords, UidIsTheMixedEndianGuid) {
@@ -347,7 +352,7 @@ TEST(XlsbPivotTableRecords, AxisFieldsStyleFiltersAndFrt) {
   EXPECT_EQ(filtered.filters.back().type, pivot_records::kEndSXFilters);
 }
 
-// Excel writes the captions a table sets after the data caption: grand total, error, missing.
+// Excel writes the captions a table sets after the data caption: grand total, error, missing, then the tag.
 TEST(XlsbPivotTableRecords, SeveralViewCaptionsFollowTheDataCaptionInOrder) {
   const auto text = [](const std::string& ascii) {
     std::vector<std::uint8_t> out = {static_cast<std::uint8_t>(ascii.size()), 0U, 0U, 0U};
@@ -357,7 +362,7 @@ TEST(XlsbPivotTableRecords, SeveralViewCaptionsFollowTheDataCaptionInOrder) {
     }
     return out;
   };
-  for (unsigned mask = 0; mask < 8U; ++mask) {
+  for (unsigned mask = 0; mask < 16U; ++mask) {
     SCOPED_TRACE(mask);
     PivotTableDoc doc = Decode("B01_base");
     std::vector<std::uint8_t> want = text(doc.view.data_caption);
@@ -371,6 +376,7 @@ TEST(XlsbPivotTableRecords, SeveralViewCaptionsFollowTheDataCaptionInOrder) {
     add(1U, "GT", doc.view.grand_total_caption);
     add(2U, "ERR", doc.view.error_caption);
     add(4U, "NA", doc.view.missing_caption);
+    add(8U, "TAG", doc.view.tag);
     auto bytes = encode_pivot_table(doc);
     ASSERT_TRUE(bytes.has_value()) << bytes.error().message;
     EXPECT_NE(std::search(bytes.value().begin(), bytes.value().end(), want.begin(), want.end()), bytes.value().end());
@@ -379,6 +385,7 @@ TEST(XlsbPivotTableRecords, SeveralViewCaptionsFollowTheDataCaptionInOrder) {
     EXPECT_EQ(back.value().view.grand_total_caption, doc.view.grand_total_caption);
     EXPECT_EQ(back.value().view.error_caption, doc.view.error_caption);
     EXPECT_EQ(back.value().view.missing_caption, doc.view.missing_caption);
+    EXPECT_EQ(back.value().view.tag, doc.view.tag);
   }
 }
 

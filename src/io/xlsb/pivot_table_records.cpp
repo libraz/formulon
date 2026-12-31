@@ -270,9 +270,6 @@ Expected<SxView, Error> DecodeView(ByteSpan payload) {
   const bool missing = (view.flags8 & kSxViewNoMissingCaption) == 0U;
   const bool tag = (view.flags7 & kSxViewHasTag) != 0U;
   view.flags7 = static_cast<std::uint8_t>(view.flags7 & ~kSxViewHasTag);
-  if (tag && (grand || error || missing)) {
-    return Corrupt("xlsb pivot table view carries a tag beside a caption, whose order is uncharacterised");
-  }
   if (grand) {
     ASSIGN_OR_RETURN(view.grand_total_caption, read_xlwidestring(rest));
   }
@@ -727,10 +724,6 @@ Expected<PivotTableDoc, Error> decode_pivot_table(ByteSpan part) {
 }
 
 Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDoc& doc) {
-  const SxView& view = doc.view;
-  if (view.tag && (view.grand_total_caption || view.error_caption || view.missing_caption)) {
-    return refuse_write("XLSB pivot table view sets a tag beside a caption, whose order is uncharacterised");
-  }
   if (!doc.formats.empty() && !doc.chart_formats.empty()) {
     return refuse_write("XLSB pivot table holds both formats and chart formats, whose order is unmeasured");
   }
@@ -758,7 +751,7 @@ Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDo
   if (doc.uid) {
     emit_acuid(out, kAcUidBeginPayload, *doc.uid);
   }
-  EmitView(out, view);
+  EmitView(out, doc.view);
   EmitLocation(out, doc.location);
   emit_count_record(out, ids::kBeginSXVDs, doc.fields.size());
   for (const SxField& field : doc.fields) {

@@ -70,11 +70,10 @@ struct SxView {
   std::uint32_t cache_id = 0;                 ///< bytes 28-31 (`cacheId`)
   std::string name;
   std::string data_caption;
-  /// The captions present follow `data_caption` in this order.
+  /// The captions and `tag` present follow `data_caption` in this order.
   std::optional<std::string> grand_total_caption;
   std::optional<std::string> error_caption;
   std::optional<std::string> missing_caption;
-  /// `tag`; its order beside a caption is unmeasured, so it is held only without one.
   std::optional<std::string> tag;
 };
 
@@ -231,8 +230,8 @@ Expected<PivotTableDoc, Error> decode_pivot_table(ByteSpan part);
 /// Encodes `doc` as a pivot table part. Counts are derived from the vectors and
 /// optional-string presence bits from the optionals.
 ///
-/// Errors: `kInvalidArgument` when `doc` sets a tag beside a view caption, or
-/// holds a format, chart format, pivot area or x14 state no Excel-saved part shows.
+/// Errors: `kInvalidArgument` when `doc` holds a format, chart format, pivot area or x14 state no Excel-saved part
+/// shows.
 Expected<std::vector<std::uint8_t>, Error> encode_pivot_table(const PivotTableDoc& doc);
 
 }  // namespace xlsb
