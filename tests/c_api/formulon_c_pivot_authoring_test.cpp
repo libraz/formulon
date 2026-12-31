@@ -1636,6 +1636,28 @@ TEST(FormulonCApiPivot, RenamingAPivotRenamesItInItsSlicersAndTimelines) {
   }
 }
 
+TEST(FormulonCApiPivot, ANewCacheTakesNoIdOfACacheKeptOutsideTheModel) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  formulon::Workbook& book = wb.handle->workbook();
+  std::uint32_t cache_id = 0;
+  book.set_unmodelled_pivot_caches({{4U, "rId7"}});
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0U, &cache_id), 0);
+  EXPECT_EQ(cache_id, 5U);
+
+  book.set_workbook_ext_lst_xml(
+      "<extLst><ext uri=\"{876F7934-8845-4945-9796-88D515C7AA90}\" "
+      "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:pivotCaches>"
+      "<pivotCache cacheId=\"9\" r:id=\"rId3\"/></x14:pivotCaches></ext></extLst>");
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0U, &cache_id), 0);
+  EXPECT_EQ(cache_id, 10U);
+  for (const std::uint32_t kept : {4U, 9U}) {
+    EXPECT_EQ(fm_workbook_add_pivot_cache(wb.handle, kept, &cache_id), FM_STATUS_ALREADY_EXISTS) << kept;
+  }
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 7U, &cache_id), 0);
+  EXPECT_EQ(cache_id, 7U);
+}
+
 TEST(FormulonCApiPivot, RemovingAPivotCacheRemovesTheSlicersOverIt) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

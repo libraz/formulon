@@ -130,8 +130,9 @@ struct GroupFacts {
   std::optional<std::vector<const PassthroughPart*>> kept;
 };
 
-/// The ids of the retained PIVOTCACHEIDS entries whose cache is still a passthrough part.
-std::unordered_set<std::uint32_t> PassthroughCacheIds(const Workbook& wb) {
+}  // namespace
+
+std::unordered_set<std::uint32_t> passthrough_pivot_cache_ids(const Workbook& wb) {
   std::unordered_set<std::uint32_t> out;
   for (const BookPivotCacheId& entry : list_book_pivot_cache_ids(wb.xlsb_pivot_cache_ids()).entries) {
     for (const UnknownRelationship& rel : wb.unknown_workbook_rels()) {
@@ -142,8 +143,6 @@ std::unordered_set<std::uint32_t> PassthroughCacheIds(const Workbook& wb) {
   }
   return out;
 }
-
-}  // namespace
 
 bool is_retained_pivot_part(const Workbook& wb, const PassthroughPart& part) {
   if (part.retained_origin == PassthroughPart::RetainedOrigin::kPivotCacheDefinition ||
@@ -202,7 +201,7 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbe
     EmissionPlan::PivotTablePart part;
   };
   std::vector<std::vector<Planned>> planned(wb.sheet_count());
-  const std::unordered_set<std::uint32_t> passthrough_ids = PassthroughCacheIds(wb);
+  const std::unordered_set<std::uint32_t> passthrough_ids = passthrough_pivot_cache_ids(wb);
   // A retained original no group reuses is not written, so its path is free for the group regenerated in its place.
   std::unordered_set<std::string> reused;
   for (const auto& cache : wb.pivot_caches()) {

@@ -19,6 +19,9 @@
 #include "eval/eval_profile_scope.h"
 #include "eval/pivot_formula.h"
 #include "eval/recalc_engine.h"
+#include "io/ooxml_defs.h"
+#include "io/xlsb/pivot_part_plan.h"
+#include "io/xml_utils.h"
 #include "new_workbook_defaults.h"
 #include "pivot/calculated.h"
 #include "pivot/field_grouping.h"
@@ -34,6 +37,7 @@
 #include "pivot/pivot_table.h"
 #include "pivot/record_access.h"
 #include "pivot/value_order.h"
+#include "pugixml.hpp"
 #include "sheet.h"
 #include "sheet_index_error.h"
 #include "sheet_name.h"
@@ -503,6 +507,31 @@ Expected<void, Error> Workbook::rename_pivot(std::size_t sheet, std::size_t pivo
   RETURN_IF_ERROR(check_pivot_name(target, name, pivot));
   target.mutable_pivot_tables()[pivot]->set_name(std::string(name));
   return Expected<void, Error>::Ok();
+}
+
+std::vector<std::uint32_t> Workbook::kept_pivot_cache_ids() const {
+  std::vector<std::uint32_t> ids;
+  for (const UnmodelledPivotCache& cache : unmodelled_pivot_caches_) {
+    ids.push_back(cache.cache_id);
+  }
+  for (const std::uint32_t id : io::xlsb::passthrough_pivot_cache_ids(*this)) {
+    ids.push_back(id);
+  }
+  pugi::xml_document doc;
+  if (workbook_ext_lst_xml_.empty() || !doc.load_string(workbook_ext_lst_xml_.c_str())) {
+    return ids;
+  }
+  for (const pugi::xml_node& ext : doc.document_element().children()) {
+    if (io::kPivotCachesExtUri != ext.attribute("uri").value()) {
+      continue;
+    }
+    for (const pugi::xml_node& cache : io::first_element_child(ext).children()) {
+      if (const pugi::xml_attribute id = cache.attribute("cacheId")) {
+        ids.push_back(io::parse_xml_u32_attr(id, 0));
+      }
+    }
+  }
+  return ids;
 }
 
 Expected<void, Error> Workbook::remove_pivot(std::size_t sheet, std::size_t pivot) {

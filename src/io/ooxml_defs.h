@@ -45,6 +45,8 @@ inline constexpr std::string_view kCompatibilityVersionExtUri = "{D14903EA-33C4-
 inline constexpr std::string_view kNsCalcFeatures =
     "http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures";
 inline constexpr std::string_view kCalcFeaturesExtUri = "{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}";
+// The workbook <extLst> ext listing the pivot caches only slicers and timelines use.
+inline constexpr std::string_view kPivotCachesExtUri = "{876F7934-8845-4945-9796-88D515C7AA90}";
 inline constexpr std::string_view kNsExcelMain = "http://schemas.microsoft.com/office/excel/2006/main";
 inline constexpr std::string_view kNsContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
 inline constexpr std::string_view kNsXr = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision";

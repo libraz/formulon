@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "io/xlsb/emission_plan.h"
@@ -44,6 +45,9 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbe
 /// such a part never goes through the passthrough list. A group whose table
 /// parts are retained without its cache parts stays passthrough while fresh.
 bool is_retained_pivot_part(const Workbook& wb, const PassthroughPart& part);
+
+/// The ids of the retained PIVOTCACHEIDS entries whose cache is still a passthrough part.
+std::unordered_set<std::uint32_t> passthrough_pivot_cache_ids(const Workbook& wb);
 
 /// The PIVOTCACHEIDS block to splice: `retained`'s entries, then one per
 /// planned cache under the `pivot_cache_rel_key` the workbook rels map.

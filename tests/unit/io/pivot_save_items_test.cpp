@@ -1349,6 +1349,7 @@ TEST(PivotSaveItems, UnmodelledPivotGroupIsKeptVerbatimAcrossNonReferenceEdits) 
 TEST(PivotSaveItems, UnmodelledXlsbPivotGroupIsKeptVerbatimAcrossNonReferenceEdits) {
   const std::map<std::string, std::string> source = UnmodelledXlsbGroupSource();
   Workbook wb = ReadXlsbEntries(source);
+  EXPECT_EQ(wb.kept_pivot_cache_ids().size(), 1U);
   ASSERT_TRUE(wb.set_cell_value(1, 30, 10, Value::number(999)).has_value());
   ASSERT_TRUE(wb.set_cell_xf_index(1, 30, 10, 0).has_value());
   ASSERT_TRUE(wb.recalc(eval::default_registry()).has_value());

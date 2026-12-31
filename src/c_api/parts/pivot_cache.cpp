@@ -173,9 +173,10 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache(fm_workbook_t* wb, std::uint3
     return rc;
   }
   std::uint32_t assigned = requested_id;
+  const std::vector<std::uint32_t> kept_ids = wb->workbook().kept_pivot_cache_ids();
   if (requested_id == 0U) {
-    std::uint32_t max_id = 0U;
-    bool any = false;
+    std::uint32_t max_id = kept_ids.empty() ? 0U : *std::max_element(kept_ids.begin(), kept_ids.end());
+    bool any = !kept_ids.empty();
     for (const auto& c : wb->workbook().pivot_caches()) {
       if (c == nullptr) {
         continue;
@@ -191,7 +192,8 @@ extern "C" fm_status_t fm_workbook_add_pivot_cache(fm_workbook_t* wb, std::uint3
     }
     assigned = any ? (max_id + 1U) : 1U;
   } else {
-    if (find_cache(wb->workbook(), requested_id) != nullptr) {
+    if (find_cache(wb->workbook(), requested_id) != nullptr ||
+        std::find(kept_ids.begin(), kept_ids.end(), requested_id) != kept_ids.end()) {
       return set_binding_error(formulon::FormulonErrorCode::kAlreadyExists, "requested_id already in use",
                                "requested_id=" + std::to_string(requested_id));
     }

@@ -2492,6 +2492,9 @@ class Workbook {
   void set_unmodelled_pivot_caches(std::vector<UnmodelledPivotCache> caches) {
     unmodelled_pivot_caches_ = std::move(caches);
   }
+  /// The ids of the caches the source book keeps outside the model: the unmodelled entries, and in an `.xlsx` source
+  /// also the ones only the workbook extension list names. A new cache must take none of them.
+  std::vector<std::uint32_t> kept_pivot_cache_ids() const;
   /// Count of edits that moved or respelled references (rows or cells
   /// inserted or deleted, a range moved, a sheet, table or name renamed or
   /// removed, a pivot placed or removed). 0 on construction and after a load;
