@@ -632,8 +632,8 @@ TEST(XlsbPivotWiring, TablesOnOneCacheAcrossSheetsAreWrittenAsOneGroup) {
   EXPECT_EQ(reopened.pivot_caches().size(), 1U);
 }
 
-// The bridge refusing one table leaves its whole group out: the other table and the cache go with it.
-TEST(XlsbPivotWiring, ARefusedTableLeavesItsWholeGroupOut) {
+// The bridge refusing one table leaves that table out alone: the other table and the cache are written.
+TEST(XlsbPivotWiring, ARefusedTableLeavesTheOtherOnItsCache) {
   Workbook wb = TwoTablesOnOneCache();
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
     if (!wb.sheet(s).pivot_tables().empty()) {
@@ -644,9 +644,13 @@ TEST(XlsbPivotWiring, ARefusedTableLeavesItsWholeGroupOut) {
   }
   auto saved = write_xlsb_with_result(wb);
   ASSERT_TRUE(saved.has_value()) << saved.error().message;
-  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 2U);
-  EXPECT_TRUE(Parts(saved.value().bytes, "xl/pivot").empty());
+  EXPECT_EQ(saved.value().diagnostics.deferred_feature_count, 1U);
+  EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotTables/").size(), 1U);
+  EXPECT_EQ(Parts(saved.value().bytes, "xl/pivotCache/pivotCacheDefinition").size(), 1U);
   ExpectValidXlsb(saved.value().bytes);
+  const Workbook reopened = LoadXlsb(saved.value().bytes);
+  EXPECT_EQ(PivotCount(reopened), 1U);
+  EXPECT_EQ(reopened.pivot_caches().size(), 1U);
 }
 
 // Three groups in one book, one of them edited: the generated parts are numbered clear of the retained ones.

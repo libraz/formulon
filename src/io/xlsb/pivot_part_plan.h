@@ -3,8 +3,9 @@
 // cache with every table drawing from it. A group read from an `.xlsb` and
 // unchanged since (every retained part still fingerprints as loaded, no table
 // edited) is written from its retained bytes. Any other group is encoded from
-// the model through the bridges with the workbook profile's host, and a group
-// the bridges refuse is left out whole and counted by the caller as deferred.
+// the model through the bridges with the workbook profile's host. A table the
+// bridge refuses is left out alone; a cache it refuses, or one left without a
+// table, takes its whole group. The caller counts what is left out as deferred.
 // Internal to `src/io/xlsb/`.
 
 #ifndef FORMULON_IO_XLSB_PIVOT_PART_PLAN_H_

@@ -1,5 +1,6 @@
 #include "io/xlsb/pivot_part_plan.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -237,7 +238,8 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbe
     const std::vector<Member>& group = group_facts.group;
     EmissionPlan::PivotCachePart part;
     part.cache_id = cache->cache_id();
-    std::vector<std::vector<std::uint8_t>> tables;
+    // By member; nullopt for a table the bridge refuses, which is left out without the rest of its group.
+    std::vector<std::optional<std::vector<std::uint8_t>>> tables;
     std::vector<std::string> table_paths;
     // A cache id an unmodelled cache of the package already holds would name two caches.
     const bool id_free = passthrough_ids.count(cache->cache_id()) == 0U;
@@ -275,18 +277,22 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbe
                                 projection.items ? &*projection.items : nullptr, projection.leaves);
         if (!bytes) {
           StructuredLog("xlsb.writer.pivot_deferred").field("reason", bytes.error().message).warn();
-          break;
+          ++lost[group[m].sheet];
+          tables.emplace_back(std::nullopt);
+          continue;
         }
-        tables.push_back(std::move(bytes.value()));
+        tables.emplace_back(std::move(bytes.value()));
       }
-      if (!parts || tables.size() != group.size()) {
-        if (!parts) {
-          StructuredLog("xlsb.writer.pivot_deferred").field("reason", parts.error().message).warn();
-        }
+      if (!parts) {
+        StructuredLog("xlsb.writer.pivot_deferred").field("reason", parts.error().message).warn();
         for (const Member& member : group) {
           ++lost[member.sheet];
         }
         outcome.lost_caches += group.empty() ? 1U : 0U;
+        continue;
+      }
+      // A cache whose tables are all left out goes with them.
+      if (!group.empty() && std::none_of(tables.begin(), tables.end(), [](const auto& t) { return t.has_value(); })) {
         continue;
       }
       const std::uint32_t k = numbers.claim(next_cache, [](std::uint32_t n) {
@@ -306,13 +312,16 @@ PivotPartOutcome plan_pivot_parts(const Workbook& wb, PartNumberAllocator& numbe
       part.records = std::move(parts.value().records);
     }
     for (std::size_t m = 0; m < group.size(); ++m) {
+      if (!tables[m]) {
+        continue;
+      }
       Planned entry;
       entry.creation_order = group[m].table->creation_order();
       entry.part.cache = plan.pivot_caches.size();
       entry.part.index = group[m].index;
       entry.part.verbatim = !kept.empty();
       entry.part.path = kept.empty() ? std::string() : table_paths[m];
-      entry.part.bytes = std::move(tables[m]);
+      entry.part.bytes = std::move(*tables[m]);
       planned[group[m].sheet].push_back(std::move(entry));
     }
     plan.pivot_caches.push_back(std::move(part));
