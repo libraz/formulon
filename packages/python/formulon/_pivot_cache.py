@@ -588,6 +588,10 @@ class PivotCache(_NoCopy):
 
         The field's calculated items go too, and later calculated items move up in solve order.
 
+        A record that stores an item's position keeps it, so add the items again in the same order: in
+        another order the record means a different item. While its item is missing, such a record reads
+        as blank or as the bare position number.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:

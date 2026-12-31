@@ -10381,6 +10381,10 @@ FM_API fm_status_t fm_workbook_add_pivot_cache_field_shared_item_error(fm_workbo
  *
  * The field's calculated items go too, and later calculated items move up in solve order.
  *
+ * A record that stores an item's position keeps it, so add the items again in the same order: in
+ * another order the record means a different item. While its item is missing, such a record reads
+ * as blank or as the bare position number.
+ *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure.
