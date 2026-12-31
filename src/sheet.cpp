@@ -51,9 +51,9 @@ std::optional<CellAddress> spill_displaced_by_write(const SpillTable* table, std
   return std::nullopt;
 }
 
-/// Drops the furigana the previous value carried.
-void clear_phonetics(Cell& slot) {
-  slot.set_phonetic_runs({});
+/// Drops the furigana and the formatted runs the previous value carried.
+void clear_text_annotations(Cell& slot) {
+  slot.text_runs.reset();
   slot.phonetic_props = PhoneticProperties{};
   slot.phonetic_present = false;
 }
@@ -66,7 +66,7 @@ void reset_to_literal(Cell& slot) {
   slot.dynamic_array = false;
   slot.array_block_cols = 0U;
   slot.array_block_rows = 0U;
-  clear_phonetics(slot);
+  clear_text_annotations(slot);
 }
 
 /// The stored cell at `(row, col)` when it holds a formula, else null.
@@ -294,7 +294,7 @@ void Sheet::set_cell_formula(std::uint32_t row, std::uint32_t col, std::string f
   Cell& slot = ensure_overwritten_cell_locked(row, col);
   slot.formula_text = std::move(formula);
   slot.tree = slot.formula_text.empty() ? nullptr : std::move(tree);
-  clear_phonetics(slot);
+  clear_text_annotations(slot);
   slot.cached_value = Value::blank();
   slot.cached_text_owned.reset();
   const bool has_formula = !slot.formula_text.empty();
@@ -531,6 +531,19 @@ void Sheet::set_cell_phonetic_runs(std::uint32_t row, std::uint32_t col, std::ve
   if (cleared) {
     demote_locked(row, col);
   }
+}
+
+void Sheet::set_cell_format_runs(std::uint32_t row, std::uint32_t col, std::vector<TextRun> runs) {
+  assert(row < kMaxRows && col < kMaxCols);
+
+  const WriteLock guard(*this);
+  const auto cells = rows_.find(row);
+  Cell* slot = cells == rows_.end() ? nullptr : cells->second.find(col);
+  if (slot == nullptr || !slot->cached_value.is_text() || !slot->formula_text.empty()) {
+    return;
+  }
+  slot->set_format_runs(std::move(runs));
+  cell_enumeration_revision_.bump();
 }
 
 void Sheet::set_cell_phonetic_props(std::uint32_t row, std::uint32_t col, PhoneticProperties props, bool explicit_pr) {

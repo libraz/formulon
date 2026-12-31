@@ -30,6 +30,7 @@
 #include <utility>
 #include <vector>
 
+#include "io/text_runs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "io/xsd_int.h"
@@ -334,6 +335,7 @@ Expected<ParsedCell, Error> parse_cell_element(const pugi::xml_node& node, std::
     append_phonetic_runs(is_node, out.phonetic_runs);
     out.phonetic_props = read_phonetic_properties(is_node);
     out.phonetic_pr_present = static_cast<bool>(is_node.child("phoneticPr"));
+    out.format_runs = read_item_runs(is_node);
   }
   return out;
 }

@@ -281,6 +281,7 @@ set(FORMULON_CORE_SOURCES
   src/io/sheet_overlay_reader.cpp
   src/io/sheet_reader.cpp
   src/io/sst_reader.cpp
+  src/io/text_runs.cpp
   src/io/styles_reader.cpp
   src/io/styles_writer.cpp
   src/io/tables_reader.cpp

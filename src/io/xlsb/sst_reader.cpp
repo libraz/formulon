@@ -34,6 +34,7 @@ Expected<SharedStringTable, Error> DecodeSharedStringsBin(const std::vector<std:
     table.phonetic_for_entries.push_back(std::move(item.phonetic));
     table.phonetic_props_for_entries.push_back(item.phonetic_props);
     table.phonetic_pr_present_for_entries.push_back(item.phonetic_present);
+    table.format_for_entries.emplace_back();
   }
   return table;
 }

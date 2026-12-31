@@ -13,6 +13,7 @@
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml_defs.h"
 #include "io/phonetic_pr.h"
+#include "io/text_runs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
@@ -26,7 +27,8 @@ namespace formulon {
 namespace io {
 
 std::string SharedStringKey(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                            PhoneticProperties phonetic_props, bool phonetic_present) {
+                            PhoneticProperties phonetic_props, bool phonetic_present,
+                            const std::vector<TextRun>& format) {
   std::string key;
   key.reserve(text.size() + 32U + phonetic.size() * 16U);
   key.append(std::to_string(text.size()));
@@ -57,13 +59,31 @@ std::string SharedStringKey(std::string_view text, const std::vector<PhoneticRun
     key.append(std::to_string((phonetic_props.font_id_present << 2U) | (phonetic_props.type_present << 1U) |
                               phonetic_props.alignment_present));
   }
+  if (!format.empty()) {
+    key.push_back('#');
+    append_text_runs(key, format);
+  }
   return key;
 }
 
+void AppendStringItemBody(std::string& out, std::string_view text, const std::vector<PhoneticRun>& phonetic,
+                          PhoneticProperties phonetic_props, bool phonetic_present,
+                          const std::vector<TextRun>& format) {
+  if (format.empty()) {
+    out.append("<t xml:space=\"preserve\">");
+    AppendXmlEscaped(out, text);
+    out.append("</t>");
+  } else {
+    append_text_runs(out, format);
+  }
+  append_phonetic_runs(out, phonetic, phonetic_props, phonetic_present);
+}
+
 std::uint32_t SharedStrings::intern(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                                    PhoneticProperties phonetic_props, bool phonetic_present) {
+                                    PhoneticProperties phonetic_props, bool phonetic_present,
+                                    const std::vector<TextRun>& format) {
   ++total_count_;
-  std::string key = SharedStringKey(text, phonetic, phonetic_props, phonetic_present);
+  std::string key = SharedStringKey(text, phonetic, phonetic_props, phonetic_present, format);
   const auto found = index_.find(key);
   if (found != index_.end()) {
     return found->second;
@@ -72,14 +92,15 @@ std::uint32_t SharedStrings::intern(std::string_view text, const std::vector<Pho
     entries_.emplace_back();
   }
   const std::uint32_t index = static_cast<std::uint32_t>(entries_.size());
-  entries_.push_back(SharedStringEntry{std::string(text), phonetic, phonetic_props, phonetic_present});
+  entries_.push_back(SharedStringEntry{std::string(text), phonetic, phonetic_props, phonetic_present, format});
   index_.emplace(std::move(key), index);
   return index;
 }
 
 std::uint32_t SharedStrings::index_of(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                                      PhoneticProperties phonetic_props, bool phonetic_present) const {
-  const auto found = index_.find(SharedStringKey(text, phonetic, phonetic_props, phonetic_present));
+                                      PhoneticProperties phonetic_props, bool phonetic_present,
+                                      const std::vector<TextRun>& format) const {
+  const auto found = index_.find(SharedStringKey(text, phonetic, phonetic_props, phonetic_present, format));
   // `BuildSharedStrings` visits the same literal-cell set before any
   // worksheet is written, so this fallback is unreachable in normal use.
   // Keep the writer exception-free even if a future caller violates that
@@ -93,7 +114,7 @@ void SharedStrings::reserve(std::uint32_t index) {
 }
 
 void SharedStrings::pin(std::uint32_t index, std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                        PhoneticProperties phonetic_props, bool phonetic_present) {
+                        PhoneticProperties phonetic_props, bool phonetic_present, const std::vector<TextRun>& format) {
   ++total_count_;
   if (index < entries_.size() && !entries_[index].text.empty()) {
     return;
@@ -101,8 +122,8 @@ void SharedStrings::pin(std::uint32_t index, std::string_view text, const std::v
   if (index >= entries_.size()) {
     entries_.resize(static_cast<std::size_t>(index) + 1U);
   }
-  entries_[index] = SharedStringEntry{std::string(text), phonetic, phonetic_props, phonetic_present};
-  index_.emplace(SharedStringKey(text, phonetic, phonetic_props, phonetic_present), index);
+  entries_[index] = SharedStringEntry{std::string(text), phonetic, phonetic_props, phonetic_present, format};
+  index_.emplace(SharedStringKey(text, phonetic, phonetic_props, phonetic_present, format), index);
 }
 
 void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedStrings& table) {
@@ -113,7 +134,7 @@ void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedS
   for (const PassthroughSharedString& named : part->shared_strings) {
     for (std::uint32_t k = 0; k < named.references; ++k) {
       if (named.resolved) {
-        table.pin(named.index, named.text, named.phonetic, named.phonetic_props, named.phonetic_present);
+        table.pin(named.index, named.text, named.phonetic, named.phonetic_props, named.phonetic_present, named.format);
       } else {
         table.reserve(named.index);
       }
@@ -149,7 +170,8 @@ SharedStrings BuildSharedStrings(const Workbook& workbook) {
       for (const auto& [col, cell] : cells) {
         (void)col;
         if (cell.formula_text.empty() && cell.cached_value.is_text()) {
-          strings.intern(cell.cached_value.as_text(), cell.phonetic_runs(), cell.phonetic_props, cell.phonetic_present);
+          strings.intern(cell.cached_value.as_text(), cell.phonetic_runs(), cell.phonetic_props, cell.phonetic_present,
+                         cell.format_runs());
         }
       }
     }
@@ -169,10 +191,8 @@ std::string WriteSharedStrings(const SharedStrings& strings) {
   out.append(std::to_string(strings.entries().size()));
   out.append("\">");
   for (const SharedStringEntry& entry : strings.entries()) {
-    out.append("<si><t xml:space=\"preserve\">");
-    AppendXmlEscaped(out, entry.text);
-    out.append("</t>");
-    append_phonetic_runs(out, entry.phonetic, entry.phonetic_props, entry.phonetic_present);
+    out.append("<si>");
+    AppendStringItemBody(out, entry.text, entry.phonetic, entry.phonetic_props, entry.phonetic_present, entry.format);
     out.append("</si>");
   }
   out.append("</sst>\n");

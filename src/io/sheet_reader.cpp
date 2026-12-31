@@ -37,6 +37,7 @@
 #include "io/package_reader_common.h"
 #include "io/sax_xml_reader.h"
 #include "io/sheet_layout_reader.h"
+#include "io/text_runs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "io/xsd_double.h"
@@ -359,7 +360,8 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
   xf_index = loaded_cell_xf(workbook, xf_index);
   Sheet& target = workbook.sheet(sheet_index);
   if (formula_text.empty() && !parsed.is_sst_index && !parsed.show_phonetic && !stored_value.is_blank() &&
-      (phonetic_runs == nullptr || phonetic_runs->empty()) && !parsed.phonetic_pr_present) {
+      (phonetic_runs == nullptr || phonetic_runs->empty()) && !parsed.phonetic_pr_present &&
+      parsed.format_runs.empty()) {
     // A plain literal onto an absent coordinate: value and xf in one write, charged once it is known to be new.
     const bool styled = xf_index != 0U || parsed.has_explicit_xf;
     bool row_created = false;
@@ -449,6 +451,10 @@ Expected<void, Error> ApplyParsedCell(const ParsedCell& parsed, std::string_view
     }
     workbook.sheet(sheet_index)
         .set_cell_phonetic_props(parsed.row, parsed.col, phonetic_props, parsed.phonetic_pr_present);
+  }
+  if (!parsed.format_runs.empty()) {
+    workbook.sheet(sheet_index)
+        .set_cell_format_runs(parsed.row, parsed.col, cell_format_runs(parsed.format_runs, workbook, xf_index));
   }
   return Expected<void, Error>::Ok();
 }
@@ -662,6 +668,9 @@ Expected<void, Error> ApplyCellRecord(const CellRecord& rec, std::size_t sheet_i
   cell.col = rec.col;
   cell.has_explicit_xf = !rec.s.empty();
   cell.phonetic_pr_present = rec.phonetic_pr_present;
+  if (rec.format_runs != nullptr) {
+    cell.format_runs = *rec.format_runs;
+  }
   // Excel drops a formula cell's phonetic flag on load.
   cell.show_phonetic = parse_xsd_bool(rec.ph, false) && !rec.has_formula;
 

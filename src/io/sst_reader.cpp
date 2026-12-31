@@ -5,9 +5,8 @@
 // The walker is intentionally conservative: it concatenates every `<t>`
 // descendant of a given `<si>` (whether direct or under `<r>`) into the
 // surface text and reports `kIoSheetCorrupt` when a `<si>` carries
-// neither a direct `<t>` nor any `<r><t>` payload. Rich-text formatting
-// attributes on `<r>`/`<rPr>` are not preserved (this layer is plain-
-// text only, by design). Phonetic-guide subtrees (`<rPh>`) are walked
+// neither a direct `<t>` nor any `<r><t>` payload. The formatted runs land
+// in `format_for_entries[i]`. Phonetic-guide subtrees (`<rPh>`) are walked
 // separately and land in `phonetic_for_entries[i]` as one run per block,
 // span offsets included, so PHONETIC() can surface the kana over the
 // characters it actually covers.
@@ -21,6 +20,7 @@
 #include <vector>
 
 #include "io/ooxml_defs.h"
+#include "io/text_runs.h"
 #include "io/xml_utils.h"
 #include "phonetic.h"
 #include "pugixml.hpp"
@@ -74,6 +74,7 @@ Expected<SharedStringTable, Error> read_shared_strings(std::vector<std::uint8_t>
     append_phonetic_runs(si, table.phonetic_for_entries.back());
     table.phonetic_props_for_entries.push_back(read_phonetic_properties(si));
     table.phonetic_pr_present_for_entries.push_back(static_cast<bool>(si.child("phoneticPr")));
+    table.format_for_entries.push_back(read_item_runs(si));
   }
 
   return table;

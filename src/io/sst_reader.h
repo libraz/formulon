@@ -9,8 +9,7 @@
 // caller-supplied `text_storage` so the resulting strings share lifetime
 // with the rest of the OOXML reader's owned text payloads (the same
 // `OoxmlReadResult::text_storage` deque used for inline strings). Rich-
-// text formatting (`<r><rPr>`) is intentionally dropped: this layer is
-// plain-text only. Phonetic guides (`<rPh>`) ARE preserved through a
+// text runs go to the parallel `format_for_entries`. Phonetic guides (`<rPh>`) ARE preserved through a
 // parallel `phonetic_for_entries` vector so PHONETIC() can surface the
 // kana attached to a cell's source `<si>` entry, span offsets included.
 
@@ -24,6 +23,7 @@
 #include <vector>
 
 #include "phonetic.h"
+#include "text_run.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
@@ -57,6 +57,10 @@ struct SharedStringTable {
   /// carried an explicit `<phoneticPr>`, with or without `<rPh>` runs.
   /// Parallel to `entries`.
   std::vector<bool> phonetic_pr_present_for_entries;
+  /// `format_for_entries[i]` holds the formatted runs of the `i`-th item
+  /// (`read_item_runs`), empty for a text in one font. Parallel to
+  /// `entries`.
+  std::vector<std::vector<TextRun>> format_for_entries;
 };
 
 /// Parses an OOXML shared-strings part.
@@ -67,7 +71,8 @@ struct SharedStringTable {
 ///   * Each `<si>` is reduced to a single plain-text string by
 ///     concatenating all descendant `<t>` payloads in document order.
 ///     Rich-text runs (`<r><t>...</t></r>`) are walked transparently and
-///     their `<t>` payloads are appended to `entries[i]`.
+///     their `<t>` payloads are appended to `entries[i]`; the runs with
+///     their fonts go to `format_for_entries[i]`.
 ///   * Phonetic guides (`<rPh>`) are NOT folded into `entries`. Instead,
 ///     each `<rPh>` block becomes one run in `phonetic_for_entries[i]`,
 ///     carrying its `sb`/`eb` span and the concatenation of its `<t>`

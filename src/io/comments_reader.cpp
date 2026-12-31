@@ -19,7 +19,7 @@
 
 #include "io/cell_parser.h"
 #include "io/ooxml_defs.h"
-#include "io/styles_reader.h"
+#include "io/text_runs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
@@ -94,20 +94,7 @@ Expected<std::vector<CellComment>, Error> read_comments(const std::vector<std::u
       // guides only attach to shared-string entries), so the unified
       // walker's rPh-skip is a no-op for this path.
       (void)append_rich_text(text, cc.text);
-      // A direct `<t>` ahead of the runs is unformatted text the runs alone would lose.
-      if (pugi::xml_node t = text.child("t"); t && text.child("r")) {
-        TextRun& lead = cc.runs.emplace_back();
-        for (; t; t = t.next_sibling("t")) {
-          AppendOoxmlTextUnescaped(lead.text, t.text().get());
-        }
-      }
-      for (pugi::xml_node r = text.child("r"); r; r = r.next_sibling("r")) {
-        TextRun& run = cc.runs.emplace_back();
-        (void)append_rich_text(r, run.text);
-        if (const pugi::xml_node props = r.child("rPr")) {
-          ASSIGN_OR_RETURN(run.font, read_font(props));
-        }
-      }
+      ASSIGN_OR_RETURN(cc.runs, read_text_runs(text));
     }
     out.push_back(std::move(cc));
   }

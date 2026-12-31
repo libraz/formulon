@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -42,11 +43,15 @@
 
 #include "io/ooxml_defs.h"
 #include "io/phonetic_pr.h"
+#include "io/styles_reader.h"
+#include "io/text_runs.h"
 #include "io/xml_escape.h"
 #include "io/xml_utils.h"
 #include "io/xsd_int.h"
 #include "io/zip_reader.h"
 #include "phonetic.h"
+#include "pugixml.hpp"
+#include "text_run.h"
 #include "utils/a1_ref.h"
 #include "utils/error.h"
 #include "utils/expected.h"
@@ -891,6 +896,8 @@ struct CellScratch {
   std::vector<PhoneticRun> inline_string_phonetic;
   PhoneticProperties inline_string_phonetic_props;
   bool inline_string_phonetic_pr_present = false;
+  /// The `<r>` runs of the `<is>`; cleared with the phonetic runs.
+  std::vector<TextRun> inline_string_format;
   /// Scratch buffers for entity-decoded / normalized semantic attributes.
   /// Every simultaneously exposed view has a distinct backing string: the
   /// three `<c>` attributes, the three `<f>` attributes, and the four row
@@ -964,6 +971,67 @@ bool ScanPhoneticRun(const char* begin, const char* end, const char** p, const T
          ScanInlineTextChildren(begin, end, p, header, &scratch->inline_string_phonetic.back().text, scratch, err);
 }
 
+/// Reads the `<rPr>` whose header is `parent` with the DOM font decoder, over a copy of its elements. `*readable`
+/// turns false when the decoder refuses it.
+bool ScanRunProperties(const char* begin, const char* end, const char** p, const TagHeader& parent, TextRun* run,
+                       bool* readable, CellScratch* scratch, Error* err) {
+  static constexpr const char* kFontAttrNames[] = {"val", "rgb", "theme", "indexed", "auto", "tint"};
+  pugi::xml_document doc;
+  pugi::xml_node props = doc.append_child("rPr");
+  bool closed = parent.self_closing;
+  while (!closed) {
+    TagHeader child;
+    if (!ReadChildOrClose(begin, end, p, parent, scratch->ns, err, &child, &closed)) {
+      return false;
+    }
+    if (closed) {
+      break;
+    }
+    pugi::xml_node copy = props.append_child(std::string(child.name).c_str());
+    for (const char* name : kFontAttrNames) {
+      if (HasAttr(child, name)) {
+        const std::string value(AttrOfDecoded(child, name, &scratch->inline_decoded_attr));
+        copy.append_attribute(name).set_value(value.c_str());
+      }
+    }
+    if (!SkipChildElement(begin, end, p, child, err)) {
+      return false;
+    }
+  }
+  if (Expected<FontRecord, Error> font = read_font(props)) {
+    run->font = std::move(font.value());
+  } else {
+    *readable = false;
+  }
+  return true;
+}
+
+/// Reads the `<r>` whose header is `parent` into `*run`; `*readable` as in `ScanRunProperties`.
+bool ScanInlineRun(const char* begin, const char* end, const char** p, const TagHeader& parent, TextRun* run,
+                   bool* readable, CellScratch* scratch, Error* err) {
+  while (true) {
+    TagHeader child;
+    bool closed = false;
+    if (!ReadChildOrClose(begin, end, p, parent, scratch->ns, err, &child, &closed)) {
+      return false;
+    }
+    if (closed) {
+      return true;
+    }
+    if (child.name == "t") {
+      if (!child.self_closing && !AppendInlineText(begin, end, p, child, &run->text, scratch, err)) {
+        return false;
+      }
+    } else if (child.name == "rPr" && !run->font) {
+      if (!ScanRunProperties(begin, end, p, child, run, readable, scratch, err)) {
+        return false;
+      }
+    } else if (!SkipChildElement(begin, end, p, child, err)) {
+      return false;
+    }
+  }
+}
+
 void ReadPhoneticProperties(const TagHeader& header, CellScratch* scratch) {
   PhoneticProperties& props = scratch->inline_string_phonetic_props;
   props.font_id = parse_phonetic_font_id(AttrUintOrDecoded(header, "fontId", 0U, &scratch->inline_decoded_attr));
@@ -987,7 +1055,9 @@ bool ScanInlineString(const char* begin, const char* end, const char** p, const 
   scratch->inline_string_phonetic.clear();
   scratch->inline_string_phonetic_props = PhoneticProperties{};
   scratch->inline_string_phonetic_pr_present = false;
+  scratch->inline_string_format.clear();
   bool phonetic_props_read = false;
+  bool fonts_readable = true;
   while (*p < end) {
     TagHeader header;
     bool closed = false;
@@ -995,6 +1065,13 @@ bool ScanInlineString(const char* begin, const char* end, const char** p, const 
       return false;
     }
     if (closed) {
+      std::vector<TextRun>& runs = scratch->inline_string_format;
+      if (!fonts_readable) {
+        runs.clear();
+      } else if (!runs.empty()) {
+        runs.insert(runs.begin(), TextRun{scratch->inline_string, std::nullopt});
+        runs = normalized_item_runs(std::move(runs));
+      }
       scratch->inline_string.append(scratch->inline_string_runs);
       return true;
     }
@@ -1003,10 +1080,14 @@ bool ScanInlineString(const char* begin, const char* end, const char** p, const 
         return false;
       }
     } else if (header.name == "r") {
-      if (!header.self_closing &&
-          !ScanInlineTextChildren(begin, end, p, header, &scratch->inline_string_runs, scratch, err)) {
+      if (header.self_closing) {
+        continue;
+      }
+      TextRun& run = scratch->inline_string_format.emplace_back();
+      if (!ScanInlineRun(begin, end, p, header, &run, &fonts_readable, scratch, err)) {
         return false;
       }
+      scratch->inline_string_runs.append(run.text);
     } else if (header.name == "rPh") {
       if (!ScanPhoneticRun(begin, end, p, header, scratch, err)) {
         return false;
@@ -1072,6 +1153,7 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
   record->phonetic = nullptr;
   record->phonetic_props = PhoneticProperties{};
   record->phonetic_pr_present = false;
+  record->format_runs = nullptr;
 
   if (cell_header.self_closing) {
     return true;
@@ -1148,6 +1230,7 @@ bool ScanCell(const char* begin, const char* end, const char** p, const TagHeade
       record->phonetic = &scratch->inline_string_phonetic;
       record->phonetic_props = scratch->inline_string_phonetic_props;
       record->phonetic_pr_present = scratch->inline_string_phonetic_pr_present;
+      record->format_runs = &scratch->inline_string_format;
     } else if (!SkipChildElement(begin, end, p, child, err)) {
       // Unrecognised child of <c>: skip it.
       return false;

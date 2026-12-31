@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "phonetic.h"
+#include "text_run.h"
 
 namespace formulon {
 class Sheet;
@@ -28,18 +29,22 @@ struct SharedStringEntry {
   PhoneticProperties phonetic_props;
   /// The source stored `phonetic_props` as an element; written even with no runs.
   bool phonetic_present = false;
+  /// The formatted runs, written as `<r>` elements in place of the `<t>`. Empty for a text in one font.
+  std::vector<TextRun> format;
 };
 
 class SharedStrings {
  public:
   std::uint32_t intern(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                       PhoneticProperties phonetic_props, bool phonetic_present);
+                       PhoneticProperties phonetic_props, bool phonetic_present,
+                       const std::vector<TextRun>& format = {});
   std::uint32_t index_of(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                         PhoneticProperties phonetic_props, bool phonetic_present) const;
+                         PhoneticProperties phonetic_props, bool phonetic_present,
+                         const std::vector<TextRun>& format = {}) const;
   /// Places an entry at `index`, a slot a part written back verbatim already names; slots below it no entry holds
   /// yet become empty strings. Called before any `intern`.
   void pin(std::uint32_t index, std::string_view text, const std::vector<PhoneticRun>& phonetic,
-           PhoneticProperties phonetic_props, bool phonetic_present);
+           PhoneticProperties phonetic_props, bool phonetic_present, const std::vector<TextRun>& format = {});
   /// Counts a `t="s"` reference a verbatim part holds past the source table, which read as blank. The slot stays
   /// empty: an append that would take it writes an empty entry there first. Called before any `intern`.
   void reserve(std::uint32_t index);
@@ -66,9 +71,15 @@ void PinOpaqueSheetStrings(const Workbook& workbook, const Sheet& sheet, SharedS
 /// `[0,2)` and the same text annotated over `[0,3)` are different string
 /// items. The `<phoneticPr>` block joins the key for the same reason: one
 /// reading rendered as hiragana and the other as katakana are two items,
-/// and so are an item with the element and the same text without it.
+/// and so are an item with the element and the same text without it, or
+/// two items whose formatted runs differ.
 std::string SharedStringKey(std::string_view text, const std::vector<PhoneticRun>& phonetic,
-                            PhoneticProperties phonetic_props, bool phonetic_present);
+                            PhoneticProperties phonetic_props, bool phonetic_present,
+                            const std::vector<TextRun>& format = {});
+
+/// Appends the children of an `<si>` or `<is>`: the `<t>`, or the `<r>` runs, then the phonetic guide.
+void AppendStringItemBody(std::string& out, std::string_view text, const std::vector<PhoneticRun>& phonetic,
+                          PhoneticProperties phonetic_props, bool phonetic_present, const std::vector<TextRun>& format);
 
 SharedStrings BuildSharedStrings(const Workbook& workbook);
 std::string WriteSharedStrings(const SharedStrings& strings);

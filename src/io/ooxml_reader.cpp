@@ -58,6 +58,7 @@
 #include "io/sheet_reader.h"
 #include "io/sst_reader.h"
 #include "io/styles_reader.h"
+#include "io/text_runs.h"
 #include "io/workbook_kind_ooxml.h"
 #include "io/xml_utils.h"
 #include "io/xsd_int.h"
@@ -383,6 +384,9 @@ static void ResolveSharedStrings(Workbook& wb, const std::vector<SheetReadContex
         sheet.set_cell_phonetic_props(row, col, sst.phonetic_props_for_entries[idx],
                                       sst.phonetic_pr_present_for_entries[idx]);
       }
+      if (const Cell* cell = sheet.cell_at(row, col); !sst.format_for_entries[idx].empty() && cell != nullptr) {
+        sheet.set_cell_format_runs(row, col, cell_format_runs(sst.format_for_entries[idx], wb, cell->xf_index));
+      }
       ++*resolved;
     }
   }
@@ -459,7 +463,7 @@ static void RecordOpaqueSheetStrings(const Workbook& wb, const SharedStringTable
       continue;
     }
     PassthroughSharedStringRecorder recorder(sst.entries, sst.phonetic_for_entries, sst.phonetic_props_for_entries,
-                                             sst.phonetic_pr_present_for_entries);
+                                             sst.phonetic_pr_present_for_entries, sst.format_for_entries);
     for (const pugi::xml_node row : doc.document_element().child("sheetData").children("row")) {
       for (const pugi::xml_node c : row.children("c")) {
         std::uint32_t index = 0;

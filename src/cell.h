@@ -19,6 +19,7 @@
 
 #include "formula_tree.h"
 #include "phonetic.h"
+#include "text_run.h"
 #include "value.h"
 
 namespace formulon {
@@ -48,6 +49,8 @@ struct CellTextRuns {
   /// the writer emits one `<rPh sb eb>` block per run so the annotation
   /// round-trips unchanged.
   std::vector<PhoneticRun> phonetic;
+  /// The text's formatted runs, whose texts joined are the cell's text; empty for a text in one font.
+  std::vector<TextRun> format;
 };
 
 /// A single cell's persisted state.
@@ -157,15 +160,30 @@ struct Cell {
   }
 
   /// Replaces the kana annotation; an empty list removes it.
-  void set_phonetic_runs(std::vector<PhoneticRun> runs) {
-    if (runs.empty()) {
-      text_runs.reset();
-      return;
-    }
+  void set_phonetic_runs(std::vector<PhoneticRun> runs) { set_runs(&CellTextRuns::phonetic, std::move(runs)); }
+
+  /// Formatted runs of the cell's text; empty for a text in one font.
+  const std::vector<TextRun>& format_runs() const noexcept {
+    static const std::vector<TextRun> kNone;
+    return text_runs == nullptr ? kNone : text_runs->format;
+  }
+
+  /// Replaces the formatted runs; an empty list removes them.
+  void set_format_runs(std::vector<TextRun> runs) { set_runs(&CellTextRuns::format, std::move(runs)); }
+
+  /// Replaces one list of `text_runs`, which exists only while one of its lists is non-empty.
+  template <typename Run>
+  void set_runs(std::vector<Run> CellTextRuns::*list, std::vector<Run> runs) {
     if (text_runs == nullptr) {
+      if (runs.empty()) {
+        return;
+      }
       text_runs = std::make_unique<CellTextRuns>();
     }
-    text_runs->phonetic = std::move(runs);
+    (*text_runs).*list = std::move(runs);
+    if (text_runs->phonetic.empty() && text_runs->format.empty()) {
+      text_runs.reset();
+    }
   }
 };
 

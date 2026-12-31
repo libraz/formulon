@@ -43,6 +43,7 @@
 #include "sheet_metadata.h"
 #include "sheet_passthrough.h"
 #include "sheet_view.h"
+#include "text_run.h"
 #include "threaded_comment.h"
 #include "unknown_relationship.h"
 #include "utils/a1_ref.h"
@@ -563,6 +564,11 @@ class Sheet {
   /// Cell creation, bounds and spill semantics match
   /// `set_cell_phonetic`; passing an empty vector clears the annotation.
   void set_cell_phonetic_runs(std::uint32_t row, std::uint32_t col, std::vector<PhoneticRun> runs);
+
+  /// Replaces the formatted runs of the text the cell holds; their texts joined are that text. An empty list
+  /// removes them, and so does every later value or formula write. A coordinate that stores no text has no runs, so
+  /// the call changes nothing there.
+  void set_cell_format_runs(std::uint32_t row, std::uint32_t col, std::vector<TextRun> runs);
 
   /// Stores the `<phoneticPr>` block that belongs with those runs.
   ///

@@ -109,6 +109,7 @@ class InputCell {
       phonetic_runs_ = cell->phonetic_runs();
       phonetic_props_ = cell->phonetic_props;
       phonetic_present_ = cell->phonetic_present;
+      format_runs_ = cell->format_runs();
       rich_value_ = wb.sheet(sheet_index).rich_value_at(row_, col_);
     }
   }
@@ -125,6 +126,9 @@ class InputCell {
       if (!phonetic_runs_.empty() || phonetic_present_) {
         sheet.set_cell_phonetic_runs(row_, col_, phonetic_runs_);
         sheet.set_cell_phonetic_props(row_, col_, phonetic_props_, phonetic_present_);
+      }
+      if (!format_runs_.empty()) {
+        sheet.set_cell_format_runs(row_, col_, format_runs_);
       }
       if (rich_value_.has_value()) {
         sheet.set_rich_value(row_, col_, *rich_value_);
@@ -152,6 +156,7 @@ class InputCell {
   std::vector<PhoneticRun> phonetic_runs_;
   PhoneticProperties phonetic_props_;
   bool phonetic_present_ = false;
+  std::vector<TextRun> format_runs_;
   std::optional<OpaqueRichValue> rich_value_;
 };
 

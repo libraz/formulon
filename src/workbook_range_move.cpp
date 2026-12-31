@@ -83,6 +83,8 @@ struct SourceCell {
   bool is_text = false;
   // Formula text for a formula, the string for a text value.
   std::string text;
+  // A text value's formatted runs.
+  std::vector<TextRun> format_runs;
   // A value cell's value, or a formula's cached value (text in `cached_text`).
   Value value = Value::blank();
   std::string cached_text;
@@ -708,6 +710,7 @@ Expected<std::vector<SourceCell>, Error> ReadSource(const Sheet& sheet, const Me
       } else if (cell.cached_value.is_text()) {
         out.is_text = true;
         out.text = std::string(cell.cached_value.as_text());
+        out.format_runs = cell.format_runs();
       } else if (cell.cached_value.is_number() || cell.cached_value.is_boolean() || cell.cached_value.is_error()) {
         out.value = cell.cached_value;
         if (sheet.has_rich_values()) {
@@ -838,6 +841,7 @@ Expected<void, Error> Workbook::move_cells(std::size_t sheet_index, const MergeR
       sheet.set_cell_uncalculated_since_entry(cell.dest_row, cell.dest_col, cell.uncalculated_since_entry);
     } else if (cell.is_text) {
       put_cell_text_locked(sheet_index, cell.dest_row, cell.dest_col, cell.text);
+      sheet.set_cell_format_runs(cell.dest_row, cell.dest_col, cell.format_runs);
     } else {
       put_cell_value_locked(sheet_index, cell.dest_row, cell.dest_col, cell.value);
     }
@@ -879,6 +883,7 @@ Expected<void, Error> Workbook::copy_cells(std::size_t sheet_index, const MergeR
       put_cell_formula_locked(sheet_index, cell.dest_row, cell.dest_col, cell.text, FormulaSource::kRendered, 0U, 0U);
     } else if (cell.is_text) {
       put_cell_text_locked(sheet_index, cell.dest_row, cell.dest_col, cell.text);
+      sheets_[sheet_index].set_cell_format_runs(cell.dest_row, cell.dest_col, cell.format_runs);
     } else {
       put_cell_value_locked(sheet_index, cell.dest_row, cell.dest_col, cell.value);
       if (cell.rich) {

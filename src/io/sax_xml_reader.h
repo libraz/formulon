@@ -58,6 +58,7 @@
 
 #include "io/zip_reader.h"
 #include "phonetic.h"
+#include "text_run.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 
@@ -103,7 +104,7 @@ struct CellRecord {
   std::string_view f_r1, f_r2, f_dt2d, f_dtr, f_del1, f_del2, f_aca;
   /// Decoded text content of the cell:
   ///   * For `t="inlineStr"`: concatenation of all `<is><t>` and
-  ///     `<is><r><t>` text nodes (rich-text formatting dropped). Any
+  ///     `<is><r><t>` text nodes (their fonts are in `format_runs`). Any
   ///     `<is><rPh><t>` payloads are excluded — they are surfaced
   ///     separately via `phonetic`. The `is_inline_string` flag is
   ///     set in this branch.
@@ -128,6 +129,8 @@ struct CellRecord {
   PhoneticProperties phonetic_props;
   /// True when `phonetic_props` came from an explicit `<phoneticPr>`.
   bool phonetic_pr_present = false;
+  /// The formatted runs of the `<is>`, as `read_item_runs` gives them; null without an `<is>`. Lives as `phonetic`.
+  const std::vector<TextRun>* format_runs = nullptr;
   /// Decoded `ph=` attribute of the `<c>`, or empty.
   std::string_view ph;
   /// Decoded `vm=` attribute (1-based value-metadata index of a rich value),

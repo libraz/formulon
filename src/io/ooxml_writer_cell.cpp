@@ -40,7 +40,6 @@
 #include "io/ooxml/cell_ref_writer.h"
 #include "io/ooxml/external_link_writer.h"
 #include "io/ooxml/shared_strings_writer.h"
-#include "io/phonetic_pr.h"
 #include "io/stored_cell_error.h"
 #include "io/xlsb/ptg_writer.h"
 #include "io/xlsb/sheet_properties_records.h"
@@ -48,7 +47,6 @@
 #include "io/xml_utils.h"
 #include "parser/ast.h"
 #include "parser/ast_format.h"
-#include "phonetic.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
 #include "style_resolve.h"
@@ -131,22 +129,21 @@ void AppendVmAttr(std::string& out, std::uint32_t vm) {
 // than through the caller is what keeps the type attribute and the
 // `<v>`/`<is>` encoding identical for styled and unstyled cells.
 //
-// `phonetic` is the kana annotation associated with a Text-valued cell
-// (empty when none). When non-empty AND `value` is Text, the `<is>`
+// `cell` supplies the annotations of its text: the formatted runs, written
+// as `<r>` in place of the `<t>`, and the kana annotation. When that is
+// non-empty AND `value` is Text, the `<is>`
 // block expands from `<is><t>{text}</t></is>` to
 // `<is><t>{text}</t><rPh sb="S" eb="E"><t>{kana}</t></rPh>...<phoneticPr .../></is>`,
 // one block per run in the order the run list holds them. The spans are
 // emitted as stored rather than merged into one whole-string block:
 // PHONETIC leaves the text outside every span in place, so a merged
 // block would read kana over characters it does not cover.
-// `phonetic_present` writes `<phoneticPr>` even when there is no run.
-void AppendLiteralCellBody(std::string& out, const Value& literal, const std::vector<PhoneticRun>& phonetic,
-                           PhoneticProperties phonetic_props, bool phonetic_present,
-                           const SharedStrings* shared_strings, std::uint32_t xf_index, bool show_phonetic,
-                           std::uint32_t vm) {
+// `Cell::phonetic_present` writes `<phoneticPr>` even when there is no run.
+void AppendLiteralCellBody(std::string& out, const Value& literal, const Cell& cell,
+                           const SharedStrings* shared_strings, std::uint32_t xf_index, std::uint32_t vm) {
   const Value value = stored_cell_value(literal);
   out.push_back('"');
-  AppendStyleAttr(out, xf_index, false, show_phonetic);
+  AppendStyleAttr(out, xf_index, false, cell.show_phonetic);
   if (value.is_number()) {
     out.append("><v>");
     append_xml_number(out, value.as_number());
@@ -162,14 +159,14 @@ void AppendLiteralCellBody(std::string& out, const Value& literal, const std::ve
   if (value.is_text()) {
     if (shared_strings != nullptr) {
       out.append(" t=\"s\"><v>");
-      out.append(std::to_string(shared_strings->index_of(value.as_text(), phonetic, phonetic_props, phonetic_present)));
+      out.append(std::to_string(shared_strings->index_of(value.as_text(), cell.phonetic_runs(), cell.phonetic_props,
+                                                         cell.phonetic_present, cell.format_runs())));
       out.append("</v></c>");
       return;
     }
-    out.append(" t=\"inlineStr\"><is><t xml:space=\"preserve\">");
-    AppendXmlEscaped(out, value.as_text());
-    out.append("</t>");
-    append_phonetic_runs(out, phonetic, phonetic_props, phonetic_present);
+    out.append(" t=\"inlineStr\"><is>");
+    AppendStringItemBody(out, value.as_text(), cell.phonetic_runs(), cell.phonetic_props, cell.phonetic_present,
+                         cell.format_runs());
     out.append("</is></c>");
     return;
   }
@@ -329,8 +326,7 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
   if (!has_formula && cell.cached_value.is_number() && !std::isfinite(cell.cached_value.as_number())) {
     out.append("<c r=\"");
     out.append(addr);
-    AppendLiteralCellBody(out, Value::error(ErrorCode::Num), cell.phonetic_runs(), cell.phonetic_props,
-                          cell.phonetic_present, shared_strings, xf, cell.show_phonetic, 0U);
+    AppendLiteralCellBody(out, Value::error(ErrorCode::Num), cell, shared_strings, xf, 0U);
     return true;
   }
 
@@ -458,13 +454,12 @@ bool AppendCellXml(std::string& out, const Sheet& sheet, std::uint32_t row, std:
 
   // Literal-value cell. AppendLiteralCellBody completes the opening tag
   // (closing quote + optional `s=` + optional type attribute), writes the
-  // body, and closes the </c>. The cell's `phonetic_runs` are forwarded
-  // so any <rPh> annotation captured at read time round-trips back
+  // body, and closes the </c>. The cell itself is forwarded
+  // so its formatted runs and any <rPh> annotation captured at read time round-trips back
   // through the inline-string block, spans intact.
   out.append("<c r=\"");
   out.append(addr);
-  AppendLiteralCellBody(out, cell.cached_value, cell.phonetic_runs(), cell.phonetic_props, cell.phonetic_present,
-                        shared_strings, xf, cell.show_phonetic, vm);
+  AppendLiteralCellBody(out, cell.cached_value, cell, shared_strings, xf, vm);
   return true;
 }
 

@@ -403,6 +403,10 @@ std::size_t Workbook::approximate_memory_bytes() const noexcept {
           for (const PhoneticRun& run : cell.text_runs->phonetic) {
             total += run.text.capacity();
           }
+          total += cell.text_runs->format.capacity() * sizeof(TextRun);
+          for (const TextRun& run : cell.text_runs->format) {
+            total += run.text.capacity() + (run.font ? run.font->name.capacity() : 0U);
+          }
         }
         if (cell.cached_text_owned != nullptr) {
           total += sizeof(std::string) + cell.cached_text_owned->capacity();

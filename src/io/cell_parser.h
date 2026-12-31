@@ -28,6 +28,7 @@
 #include "merge_range.h"
 #include "phonetic.h"
 #include "pugixml.hpp"
+#include "text_run.h"
 #include "utils/error.h"
 #include "utils/expected.h"
 #include "value.h"
@@ -62,8 +63,8 @@ struct ParsedCell {
   ///   * `Number` — parsed by `parse_cell_number` (default or `t="n"`)
   ///   * `Text`  — concatenation of all `<t>` text nodes inside `<is>` when
   ///               `t="inlineStr"` (rich-text `<r>` children are walked in
-  ///               document order; formatting is dropped). Backed by an
-  ///               entry appended into the caller's `text_storage`.
+  ///               document order; their fonts are in `format_runs`). Backed
+  ///               by an entry appended into the caller's `text_storage`.
   ///   * `Text("")` — placeholder when `t="s"`; the SST index is in
   ///                  `sst_index`, with `is_sst_index = true`
   ///   * `Blank` — when `<v>` and `<is>` are both absent, or the payload is one
@@ -93,6 +94,9 @@ struct ParsedCell {
   PhoneticProperties phonetic_props;
   /// True when `phonetic_props` came from an explicit `<phoneticPr>`.
   bool phonetic_pr_present = false;
+  /// The formatted runs of the `<is>` block (`read_item_runs`). An SST cell takes them from
+  /// `SharedStringTable::format_for_entries`.
+  std::vector<TextRun> format_runs;
   /// `<c ph="1">`: the cell shows its phonetic guide.
   bool show_phonetic = false;
   /// Index into the workbook's `StylesTable::cell_xfs`, sourced from the

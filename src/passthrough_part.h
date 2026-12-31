@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "phonetic.h"
+#include "text_run.h"
 #include "utils/index_sort.h"
 
 namespace formulon {
@@ -51,17 +52,24 @@ struct PassthroughSharedString {
   PhoneticProperties phonetic_props;
   /// The item stored its phonetic properties (`<phoneticPr>`, or the xlsb phonetic flag).
   bool phonetic_present = false;
+  /// The item's formatted runs, as `Cell::format_runs`.
+  std::vector<TextRun> format;
 };
 
 /// Collects the `PassthroughSharedString` list of one verbatim sheet part from the indices its cells store, each
-/// resolved against the source table the reader loaded (`texts`, with its parallel phonetic tables).
+/// resolved against the source table the reader loaded (`texts`, with its parallel phonetic and run tables).
 class PassthroughSharedStringRecorder {
  public:
   PassthroughSharedStringRecorder(const std::vector<std::string_view>& texts,
                                   const std::vector<std::vector<PhoneticRun>>& phonetic,
                                   const std::vector<PhoneticProperties>& phonetic_props,
-                                  const std::vector<bool>& phonetic_present)
-      : texts_(texts), phonetic_(phonetic), phonetic_props_(phonetic_props), phonetic_present_(phonetic_present) {}
+                                  const std::vector<bool>& phonetic_present,
+                                  const std::vector<std::vector<TextRun>>& format)
+      : texts_(texts),
+        phonetic_(phonetic),
+        phonetic_props_(phonetic_props),
+        phonetic_present_(phonetic_present),
+        format_(format) {}
 
   /// Counts one cell storing `index`.
   void note(std::uint32_t index) {
@@ -84,6 +92,9 @@ class PassthroughSharedStringRecorder {
       if (index < phonetic_present_.size()) {
         entry.phonetic_present = phonetic_present_[index];
       }
+      if (index < format_.size()) {
+        entry.format = format_[index];
+      }
     }
   }
 
@@ -103,6 +114,7 @@ class PassthroughSharedStringRecorder {
   const std::vector<std::vector<PhoneticRun>>& phonetic_;
   const std::vector<PhoneticProperties>& phonetic_props_;
   const std::vector<bool>& phonetic_present_;
+  const std::vector<std::vector<TextRun>>& format_;
   std::map<std::uint32_t, PassthroughSharedString> named_;
 };
 

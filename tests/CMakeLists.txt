@@ -189,6 +189,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/column_span_normalize_test.cpp
   unit/io/sheet_rels_reuse_test.cpp
   unit/io/sst_reader_test.cpp
+  unit/io/cell_text_runs_test.cpp
   unit/io/storage_prefix_container_test.cpp
   unit/io/function_value_trim_ref_storage_test.cpp
   unit/io/styles_reader_test.cpp
