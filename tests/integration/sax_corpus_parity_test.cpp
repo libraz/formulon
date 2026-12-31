@@ -149,9 +149,9 @@ std::string describe(std::uint32_t book_id, const AxisValues& a) {
 // Workbook construction (mirrors the primary corpus' helpers).
 // ---------------------------------------------------------------------------
 
-std::vector<std::string>& text_pool() {
-  static std::vector<std::string> pool;
-  pool.reserve(1U << 14U);
+// The cells hold views of these texts, and a deque does not move them as it grows.
+std::deque<std::string>& text_pool() {
+  static std::deque<std::string> pool;
   return pool;
 }
 

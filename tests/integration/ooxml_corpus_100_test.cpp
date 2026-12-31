@@ -38,6 +38,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -185,9 +186,8 @@ io::ByteSpan span_of(const std::vector<std::uint8_t>& bytes) {
 /// Per-test-process pool for owning text-value strings. Stable element
 /// addresses are guaranteed because the pool only ever appends and is
 /// not destroyed until program teardown.
-std::vector<std::string>& text_pool() {
-  static std::vector<std::string> pool;
-  pool.reserve(1U << 14U);
+std::deque<std::string>& text_pool() {
+  static std::deque<std::string> pool;
   return pool;
 }
 

@@ -52,6 +52,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -172,9 +173,8 @@ io::ByteSpan span_of(const std::vector<std::uint8_t>& bytes) {
 /// 100-book corpus: stable element addresses across the test program's
 /// lifetime so `Value::text` (a non-owning view) stays valid through the
 /// round-trip pipeline.
-std::vector<std::string>& text_pool() {
-  static std::vector<std::string> pool;
-  pool.reserve(1U << 12U);
+std::deque<std::string>& text_pool() {
+  static std::deque<std::string> pool;
   return pool;
 }
 
