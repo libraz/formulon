@@ -538,19 +538,7 @@ extern "C" fm_status_t fm_workbook_get_pivot_cache_record_value(const fm_workboo
   if (found == nullptr) {
     return status;
   }
-  const formulon::pivot::PivotCacheRecord& record = *found;
-  formulon::Value value = formulon::Value::blank();
-  if (field_index < record.cells.size()) {
-    value = record.cells[field_index];
-    const bool indexed = field_index < record.cell_is_index.size() && record.cell_is_index[field_index];
-    if (indexed && value.is_number()) {
-      const std::vector<formulon::Value>& shared = cache->fields()[field_index].shared_items;
-      const double slot = value.as_number();
-      value = slot >= 0.0 && slot < static_cast<double>(shared.size()) ? shared[static_cast<std::size_t>(slot)]
-                                                                       : formulon::Value::blank();
-    }
-  }
-  value_to_fm(value, fresh_read_scratch(wb), out);
+  value_to_fm(formulon::pivot::cell_value(*cache, *found, field_index), fresh_read_scratch(wb), out);
   return 0;
 }
 
@@ -567,22 +555,7 @@ extern "C" fm_status_t fm_workbook_is_pivot_cache_record_value_date(const fm_wor
   if (found == nullptr) {
     return status;
   }
-  const formulon::pivot::PivotCacheRecord& record = *found;
-  bool is_date = false;
-  if (field_index < record.cells.size()) {
-    const formulon::Value& value = record.cells[field_index];
-    const bool indexed = field_index < record.cell_is_index.size() && record.cell_is_index[field_index];
-    if (indexed && value.is_number()) {
-      const formulon::pivot::PivotCacheField& field = cache->fields()[field_index];
-      const double slot = value.as_number();
-      is_date = slot >= 0.0 && slot < static_cast<double>(field.shared_items.size()) &&
-                static_cast<std::size_t>(slot) < field.shared_item_is_date.size() &&
-                field.shared_item_is_date[static_cast<std::size_t>(slot)];
-    } else if (!indexed) {
-      is_date = field_index < record.cell_is_date.size() && record.cell_is_date[field_index];
-    }
-  }
-  *out_is_date = is_date ? 1 : 0;
+  *out_is_date = formulon::pivot::cell_is_date_value(*cache, *found, field_index) ? 1 : 0;
   return 0;
 }
 

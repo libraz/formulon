@@ -148,6 +148,18 @@ class PivotCacheTests(unittest.TestCase):
             shared = cache.list_field_shared_items(0)
             self.assertTrue(all(isinstance(item, PivotCacheValue) for item in shared))
 
+    def test_a_number_on_a_field_that_lists_items_reads_as_the_item(self) -> None:
+        with Workbook.create_default() as wb:
+            cache = wb.add_pivot_cache()
+            cache.add_field("Region")
+            for item in ("East", "West"):
+                cache.add_field_shared_item("Region", item)
+            record = cache.add_record()
+            cache.set_record_value(record, "Region", 1)
+            self.assertEqual(cache.get_record_value(record, "Region").value, "West")
+            cache.set_record_value(record, "Region", 2)
+            self.assertIsNone(cache.get_record_value(record, "Region").value)
+
     def test_field_name_refs(self) -> None:
         with Workbook.create_default() as wb:
             cache = _cache(wb)

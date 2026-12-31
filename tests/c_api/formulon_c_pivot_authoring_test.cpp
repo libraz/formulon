@@ -8,6 +8,7 @@
 
 #include "formulon_c_out_index.h"
 #include "formulon_c_pivot_test_helpers.h"
+#include "pivot/pivot_cache.h"
 #include "pivot/pivot_types.h"
 #include "utils/date_time.h"
 #include "workbook.h"
@@ -1456,14 +1457,14 @@ TEST(FormulonCApiPivot, CacheRecordValueReadsWhatTheSettersWrite) {
   ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
 
   fm_value_t value{};
-  // The number setter writes an inline value, so the cell reads back as written.
-  ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 1, 0, &value), 0);
-  ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
-  EXPECT_EQ(value.u.number, 1.0);
-  ASSERT_EQ(fm_workbook_set_pivot_cache_record_text(wb.handle, cache_id, 1, 0, "South"), 0);
+  // Region lists its items, so the number written is a position and reads as the item there.
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 1, 0, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_TEXT);
   EXPECT_STREQ(value.u.text, "South");
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_text(wb.handle, cache_id, 1, 0, "North"), 0);
+  ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 1, 0, &value), 0);
+  ASSERT_EQ(value.kind, FM_VALUE_KIND_TEXT);
+  EXPECT_STREQ(value.u.text, "North");
   ASSERT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 1, &value), 0);
   ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
   EXPECT_EQ(value.u.number, 100.0);
@@ -1480,6 +1481,58 @@ TEST(FormulonCApiPivot, CacheRecordValueReadsWhatTheSettersWrite) {
 
   EXPECT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 4, 0, &value), FM_STATUS_INDEX_OUT_OF_RANGE);
   EXPECT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 2, &value), FM_STATUS_INDEX_OUT_OF_RANGE);
+}
+
+// A record cell reads as the report reads it: the item at its position, Blank where no item is.
+TEST(FormulonCApiPivot, CacheRecordPositionsReadAsTheItemsTheyName) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::uint32_t cache_id = 0;
+  ASSERT_EQ(fm_workbook_add_pivot_cache(wb.handle, 0, &cache_id), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field(wb.handle, cache_id, "When", ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field_shared_item_text(wb.handle, cache_id, 0, "none", ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_field_shared_item_date(wb.handle, cache_id, 0, 45658.0, ignored_index()), 0);
+  ASSERT_EQ(fm_workbook_add_pivot_cache_record(wb.handle, cache_id, ignored_index()), 0);
+  fm_value_t value{};
+  std::int32_t is_date = 9;
+  const auto read = [&] {
+    EXPECT_EQ(fm_workbook_get_pivot_cache_record_value(wb.handle, cache_id, 0, 0, &value), 0);
+    EXPECT_EQ(fm_workbook_is_pivot_cache_record_value_date(wb.handle, cache_id, 0, 0, &is_date), 0);
+  };
+  for (const double position : {1.0, 1.9}) {
+    SCOPED_TRACE(position);
+    ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, position), 0);
+    read();
+    ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+    EXPECT_EQ(value.u.number, 45658.0);
+    EXPECT_EQ(is_date, 1);
+  }
+  for (const double position : {2.0, -1.0, -0.5}) {
+    SCOPED_TRACE(position);
+    ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, position), 0);
+    read();
+    EXPECT_EQ(value.kind, FM_VALUE_KIND_BLANK);
+    EXPECT_EQ(is_date, 0);
+  }
+  // A date is a value, not a position.
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_date(wb.handle, cache_id, 0, 0, 1.0), 0);
+  read();
+  ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(value.u.number, 1.0);
+  EXPECT_EQ(is_date, 1);
+
+  // Without its items a cell written by number reads as the number, and a position read from a file as Blank.
+  ASSERT_EQ(fm_workbook_set_pivot_cache_record_number(wb.handle, cache_id, 0, 0, 1.0), 0);
+  std::vector<bool>& flags = wb.handle->workbook().mutable_pivot_caches()[0]->mutable_records()[0].cell_is_index;
+  flags.clear();
+  ASSERT_EQ(fm_workbook_clear_pivot_cache_field_shared_items(wb.handle, cache_id, 0), 0);
+  read();
+  EXPECT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(is_date, 0);
+  flags.assign(1U, true);
+  read();
+  EXPECT_EQ(value.kind, FM_VALUE_KIND_BLANK);
+  EXPECT_EQ(is_date, 0);
 }
 
 TEST(FormulonCApiPivot, PivotNamesAreUniquePerSheetIgnoringCase) {

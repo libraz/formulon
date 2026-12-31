@@ -692,11 +692,19 @@ export interface PivotCache {
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
   clearRecords(): void;
-  /** Reads cell `(recordIndex, field)`; see {@link PivotCacheValue}. An index past the end fails with
+  /** Reads cell `(recordIndex, field)`; see {@link PivotCacheValue}. A cell that indexes a shared item reads
+   *  the item, as the report does, and `null` when its position has no item. An index past the end fails with
    *  `StatusCode.IndexOutOfRange`. */
   getRecordValue(recordIndex: number, field: PivotFieldRef): PivotCacheValue;
   /** Sets cell `(recordIndex, field)` to `value`; `null` is Blank and a `Date` is read as in
-   *  `addFieldSharedItem`. A {@link PivotCacheValue} read back from `getRecordValue` is accepted as is.
+   *  `addFieldSharedItem`. A {@link PivotCacheValue} read back from `getRecordValue` is accepted.
+   *
+   *  On a field that lists shared items, a number is the position of an item, a whole number counted from 0; a
+   *  position past the last item reads as `null`. On a field without shared items, and on one whose items the
+   *  engine built from the record values (a refresh, an axis placement or a numeric grouping; a field read from
+   *  a file lists its items), a number is the value itself. Add a field's items before writing its records: a
+   *  number written earlier can turn into a position. Writing a number read from a field that lists numeric
+   *  items back does not copy the cell, as it names a position.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

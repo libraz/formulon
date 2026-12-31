@@ -332,11 +332,11 @@ describe('pivot cache records are read back', () => {
     });
   });
 
-  it('a field backed by shared items reads the shared item index', () => {
+  it('a number on a field that lists shared items reads as the item at that position', () => {
     withSheet((ws, wb) => {
       const cache = addCache(ws, wb);
-      assert.equal(cache.getRecordValue(0, 0).value, 0);
-      assert.equal(cache.getRecordValue(1, 0).value, 1);
+      assert.equal(cache.getRecordValue(0, 0).value, 'East');
+      assert.equal(cache.getRecordValue(1, 0).value, 'West');
       assert.equal(cache.getRecordValue(2, 2).value, 45658);
     });
   });

@@ -10403,7 +10403,9 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_record_count(const fm_workbook_t*
 /**
  * @brief Reads cell `(record_index, field_index)` of the cache into `out`.
  *
- * A cell that indexes a shared item reads the item's value. A cell the
+ * A cell that indexes a shared item reads that item's value, as the report does, and Blank when its position
+ * has no item; a picture item reads its caption text. A number written on a field that lists its own shared
+ * items is such a position (see `fm_workbook_set_pivot_cache_record_number`). A cell the
  * record does not reach (its cell vector is shorter) reads Blank. A date
  * reads as its serial number (`FM_VALUE_KIND_NUMBER`), as shared items do;
  * `fm_workbook_is_pivot_cache_record_value_date` tells it apart. Text is
@@ -10422,8 +10424,8 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_record_value(const fm_workbook_t*
 /**
  * @brief Tells whether cell `(record_index, field_index)` of the cache holds a
  *        date: `*out_is_date` is `1` for an inline date or a cell indexing a
- *        date shared item, else `0` (a blank cell or one past the record's
- *        end reads `0`).
+ *        date shared item, else `0` (a blank cell, a position with no item, or
+ *        a cell past the record's end reads `0`).
  *
  * @return `FM_STATUS_OK` (0) on success, or a common pivot failure;
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `record_index` is not below the record count or
@@ -10460,7 +10462,14 @@ FM_API fm_status_t fm_workbook_clear_pivot_cache_records(fm_workbook_t* wb, uint
  */
 
 /**
- * @brief Sets cell `(record_index, field_index)` to a numeric value.
+ * @brief Sets cell `(record_index, field_index)` to a number.
+ *
+ * On a field that lists shared items, `value` is the position of an item, a whole number counted from 0, and the
+ * cell reads as that item; a position past the last item reads as Blank.
+ * On a field without shared items, and on one whose items the engine built from the record values (a refresh,
+ * an axis placement or a numeric grouping; a field read from a file lists its items), `value` is the number itself.
+ * Add a field's items before writing its records: a number written earlier can turn into a position. Writing
+ * a number read from a field that lists numeric items back does not copy the cell, as it names a position.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

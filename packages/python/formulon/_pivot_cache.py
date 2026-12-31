@@ -641,8 +641,9 @@ class PivotCache(_NoCopy):
     def get_record_value(self, record_index: int, field: PivotFieldRef) -> PivotCacheValue:
         """Read cache cell ``(record_index, field_index)`` as a native value.
 
-        A cell that indexes a shared item reads the item's value, a cell its record does not reach reads
-        ``None``, and a date reads as its serial number with ``is_date`` set, as a shared item does.
+        A cell that indexes a shared item reads the item's value, as the report does, and ``None`` when its
+        position has no item. A cell its record does not reach reads ``None``, and a date reads as its serial
+        number with ``is_date`` set, as a shared item does.
 
         Raises:
           IndexOutOfRangeError: when ``record_index`` is not below the record count or ``field`` not
@@ -663,6 +664,13 @@ class PivotCache(_NoCopy):
         self, record_index: int, field: PivotFieldRef, value: Union[_PivotCacheValue, PivotCacheValue]
     ) -> None:
         """Set cache cell ``(record_index, field_index)``; ``value`` as in :meth:`add_field_shared_item`.
+
+        On a field that lists shared items, a number is the position of an item, a whole number counted from
+        0; a position past the last item reads as ``None``. On a field without shared items, and on one
+        whose items the engine built from the record values (a refresh, an axis placement or a numeric
+        grouping; a field read from a file lists its items), a number is the value itself. Add a field's
+        items before writing its records: a number written earlier can turn into a position. Writing a
+        number read from a field that lists numeric items back does not copy the cell.
 
         In automatic calculation mode, this edit can calculate before returning.
 
