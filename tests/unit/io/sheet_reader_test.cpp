@@ -113,6 +113,32 @@ TEST(SheetReader, LeadingSpaceOfAFormulaNeedsXmlSpace) {
   }
 }
 
+// Mac Excel 365 drops a space or line feed at the end of a cell formula, marked xml:space="preserve" or not.
+TEST(SheetReader, TrailingSpaceOfAFormulaIsDropped) {
+  const std::string xml =
+      "<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><f>1+2 </f></c>"
+      "<c r=\"B1\"><f xml:space=\"preserve\">1+2 </f></c><c r=\"C1\"><f xml:space=\"preserve\">1+2\n</f></c>"
+      "<c r=\"D1\"><f xml:space=\"preserve\">\n1+2</f></c></row></sheetData></worksheet>";
+  for (const bool sax : {false, true}) {
+    SCOPED_TRACE(sax ? "sax" : "dom");
+    Workbook wb = Workbook::create();
+    SheetReadContext ctx;
+    std::deque<std::string> text_storage;
+    if (sax) {
+      const ByteSpan span{reinterpret_cast<const std::uint8_t*>(xml.data()), xml.size()};
+      ASSERT_TRUE(static_cast<bool>(read_sheet_data_sax(span, 0U, wb, ctx, text_storage)));
+    } else {
+      pugi::xml_document doc;
+      ASSERT_TRUE(doc.load_string(xml.c_str()));
+      ASSERT_TRUE(static_cast<bool>(read_sheet_data(doc, 0U, wb, ctx, text_storage)));
+    }
+    EXPECT_EQ(StoredFormula(wb, 0U, 0U, 0U), "=1+2");
+    EXPECT_EQ(StoredFormula(wb, 0U, 0U, 1U), "=1+2");
+    EXPECT_EQ(StoredFormula(wb, 0U, 0U, 2U), "=1+2");
+    EXPECT_EQ(StoredFormula(wb, 0U, 0U, 3U), "=\n1+2");
+  }
+}
+
 TEST(SheetReader, SimpleLiteralsAndFormulaRecalc) {
   // A1=1, A2=2, A3==A1+A2 ; after recalc, A3=3.
   const char* xml =
