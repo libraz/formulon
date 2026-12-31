@@ -424,9 +424,12 @@ void rebase_calculated_columns_for_row_delete(std::vector<TableMetadata>& tables
 // into the inserted data rows. `refs_before` holds each table's `ref` before
 // the edit, by index. Returns the names of every table whose extent changed,
 // for the re-index of the structured references that resolve through it.
+// `formulas_before` holds the calculated columns' formulas of a table that
+// takes the inserted rows in at its first data row, by index, else nothing.
 std::vector<std::string> update_tables_for_row_col_edit(const Workbook& wb, std::vector<TableMetadata>& tables,
                                                         Sheet& sheet, std::size_t sheet_index,
                                                         const std::vector<std::string>& refs_before,
+                                                        const std::vector<std::vector<std::string>>& formulas_before,
                                                         const eval::RecalcEngine::LockedMutator& mutator,
                                                         const StructuralEdit& edit, std::string_view column_word) {
   struct Fill {
@@ -476,9 +479,9 @@ std::vector<std::string> update_tables_for_row_col_edit(const Workbook& wb, std:
       const std::uint64_t last =
           std::min<std::uint64_t>(edit.index + static_cast<std::uint64_t>(edit.count) - 1U,
                                   static_cast<std::uint64_t>(after->last_row) - (table.totals_row ? 1U : 0U));
-      // Rows inserted at the first data row moved the formulas' anchor cell down; the anchor stays put.
-      if (table.header_row && edit.index == after->first_row + 1U) {
-        detail::shift_calculated_column_anchor(table, -static_cast<std::int32_t>(edit.count), wb.held_prefix_filter());
+      // Rows inserted at the first data row leave the columns' formulas as they are, absolute references too.
+      for (std::size_t c = 0; c < formulas_before[i].size() && c < table.columns.size(); ++c) {
+        table.columns[c].calculated_column_formula = formulas_before[i][c];
       }
       if (first <= last) {
         fills.push_back(Fill{retained.size(), static_cast<std::uint32_t>(first), static_cast<std::uint32_t>(last)});
@@ -1214,6 +1217,9 @@ struct PreEditSnapshot {
   std::vector<std::string> table_refs_before;
   // Table ids in the order of `table_refs_before`; the edit may remove tables, so later lookups go by id.
   std::vector<std::uint32_t> table_ids_before;
+  // The calculated columns' formulas, in the same order, of a table with a header row whose first data row the
+  // inserted rows take; empty for every other table.
+  std::vector<std::vector<std::string>> table_formulas_before;
   std::vector<std::pair<std::uint32_t, std::string>> placeholders;
   bool had_sheet_filter = false;
   std::vector<std::string> filters_before;
@@ -1265,9 +1271,9 @@ struct PreEditSnapshot {
     }
     names_changed = erase_slicer_cache_names(defined_names, dropped) || names_changed;
   }
-  const std::vector<std::string> changed_tables =
-      update_tables_for_row_col_edit(wb, wb.mutable_tables(), target, sheet_index, table_refs_before, mutator, edit,
-                                     new_workbook_defaults(wb.excel_profile().locale).column_word);
+  const std::vector<std::string> changed_tables = update_tables_for_row_col_edit(
+      wb, wb.mutable_tables(), target, sheet_index, table_refs_before, snapshot.table_formulas_before, mutator, edit,
+      new_workbook_defaults(wb.excel_profile().locale).column_word);
   for (TableMetadata& table : wb.mutable_tables()) {
     if (const std::string* ref = find_placeholder_ref(placeholders, table.id); ref != nullptr) {
       table.ref = *ref;
@@ -1434,6 +1440,14 @@ struct PreEditSnapshot {
   for (const TableMetadata& table : wb.tables()) {
     table_refs_before.push_back(table.ref);
     snapshot.table_ids_before.push_back(table.id);
+    std::vector<std::string>& formulas_before = snapshot.table_formulas_before.emplace_back();
+    if (const std::optional<MergeRange> rect = parse_a1_rectangle(table.ref);
+        rect.has_value() && table.sheet_index == sheet_index && table.header_row && edit.row_axis && !edit.is_delete &&
+        edit.index == rect->first_row + 1U) {
+      for (const TableColumn& column : table.columns) {
+        formulas_before.push_back(column.calculated_column_formula);
+      }
+    }
     if (eval::table_reshaped(table, sheet_index, edit)) {
       snapshot.reshaped_tables.push_back(eval::name_record_key(table.name));
     }

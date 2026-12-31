@@ -1563,6 +1563,36 @@ TEST(InsertDeleteCells, AWholeRowInsertAtTheFirstDataRowKeepsTheFormulasAnchored
   EXPECT_EQ(FormulaAt(wb, "D2"), "=B2+1");
 }
 
+// Excel leaves the column's formula as it is when the table takes the row in, absolute references too; a table without
+// a header row moves as a whole, and the formula moves with it.
+TEST(InsertDeleteCells, AnInsertAtTheFirstDataRowKeepsAnAbsoluteReferenceOfTheColumnsFormula) {
+  struct Case {
+    const char* formula;
+    const char* moved;
+  };
+  constexpr Case kCases[] = {{"A10*2", "A11*2"}, {"A10*$A$12", "A11*$A$13"}, {"A10*$A$11", "A11*$A$12"}};
+  for (const bool whole_rows : {true, false}) {
+    for (const bool header : {true, false}) {
+      for (const Case& c : kCases) {
+        SCOPED_TRACE(std::string(c.formula) + (whole_rows ? " rows" : " cells") + (header ? " with a header row" : ""));
+        Workbook wb = Workbook::create();
+        TableMetadata table = MakeTable("T", header ? "A9:B11" : "A10:B11");
+        table.header_row = header;
+        table.columns[1].calculated_column_formula = c.formula;
+        ASSERT_TRUE(wb.add_table(std::move(table)).has_value());
+        SetFormula(wb, "B10", std::string("=") + c.formula);
+        ExpectOk(whole_rows ? wb.insert_rows(0U, 9U, 1U) : Edit(wb, "A10:B10", CellShift::kDown));
+        EXPECT_EQ(TableRef(wb, "T"), header ? "A9:B12" : "A11:B12");
+        EXPECT_EQ(wb.tables()[0].columns[1].calculated_column_formula, header ? c.formula : c.moved);
+        if (header) {
+          EXPECT_EQ(FormulaAt(wb, "B10"), std::string("=") + c.formula);
+        }
+        EXPECT_EQ(FormulaAt(wb, "B11"), std::string("=") + c.moved);
+      }
+    }
+  }
+}
+
 TEST(InsertDeleteCells, AnInsertOverhangingATableIsRefused) {
   struct Case {
     const char* range;
