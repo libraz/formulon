@@ -18,10 +18,12 @@
 #include "drawing/drawing_xml.h"
 #include "io/ooxml/part_dom.h"
 #include "io/ooxml/part_graph.h"
+#include "io/ooxml/slicer_cache_part.h"
 #include "io/ooxml_defs.h"
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
 #include "pivot/pivot_cache.h"
+#include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "sheet_index_error.h"
 #include "sheet_name.h"
@@ -36,7 +38,7 @@ namespace formulon {
 namespace {
 
 constexpr std::string_view kRelSlicer = "http://schemas.microsoft.com/office/2007/relationships/slicer";
-constexpr std::string_view kRelCache = "http://schemas.microsoft.com/office/2007/relationships/slicerCache";
+constexpr std::string_view kRelCache = io::ooxml::kSlicerCacheRelType;
 constexpr std::string_view kRelTimelineCache = "http://schemas.microsoft.com/office/2011/relationships/timelineCache";
 constexpr std::int64_t kDefaultRowHeight = 241300;
 // @limit: excel Excel's slicer column-count bound (1..20000).
@@ -68,6 +70,8 @@ constexpr const char* kBookExt =
 using drawing_edit::anchor_point_in_range;
 using drawing_edit::invalid;
 using drawing_edit::kEmuLimit;
+using io::ooxml::is_over_pivot_cache;
+using io::ooxml::slicer_id_of;
 
 Error unparseable(const char* message) {
   return make_error(FormulonErrorCode::kIoDrawingUnparseable, message);
@@ -840,20 +844,6 @@ void remove_caches(Workbook& wb, const std::vector<CachePart>& caches) {
   }
 }
 
-// The id slicer caches name `cache` by, which its definition's extension list states; none when it states none.
-std::optional<std::uint32_t> slicer_id_of(const pivot::PivotCache& cache) {
-  pugi::xml_document doc;
-  if (!doc.load_string(cache.trailing_children_after_calculated_xml().c_str())) {
-    return std::nullopt;
-  }
-  return io::parse_xml_u32_attr_strict(find_descendant(doc, "pivotCacheDefinition").attribute("pivotCacheId"));
-}
-
-// True when the slicer cache `doc` is over the pivot cache slicers name by `id`.
-bool is_over_pivot_cache(const pugi::xml_document& doc, std::uint32_t id) {
-  return io::parse_xml_u32_attr_strict(find_descendant(doc, "tabular").attribute("pivotCacheId")) == id;
-}
-
 // Which slicers a cascade removes: those of a table (only those on `columns` when given), or those that lost the
 // frame they had (`framed` lists the slicers that had one).
 struct Match {
@@ -955,6 +945,30 @@ std::vector<std::string> remove_column_slicers_locked(Workbook& wb, std::uint32_
   return dropped;
 }
 
+void disconnect_pivot_from_slicers(Workbook& wb, std::size_t sheet, std::string_view name) {
+  const std::uint32_t sheet_id = wb.sheet(sheet).source_sheet_id();
+  for (const UnknownRelationship& rel : wb.unknown_workbook_rels()) {
+    pugi::xml_document doc;
+    if (rel.type != kRelCache || rel.target_external || !io::ooxml::load_part_dom(wb, rel.target, "slicer", doc)) {
+      continue;
+    }
+    pugi::xml_node connected = child_local(doc.document_element(), "pivotTables");
+    bool removed = false;
+    for (const pugi::xml_node& table : children_local(connected, "pivotTable")) {
+      if (io::parse_xml_u32_attr(table.attribute("tabId"), 0) == sheet_id && name == table.attribute("name").value()) {
+        removed = connected.remove_child(table) || removed;
+      }
+    }
+    if (!removed) {
+      continue;
+    }
+    if (!io::has_element_child(connected)) {
+      doc.document_element().remove_child(connected);
+    }
+    static_cast<void>(io::ooxml::store_part_dom(wb, rel.target, doc));
+  }
+}
+
 void rename_pivot_in_slicers(Workbook& wb, std::size_t sheet, std::string_view old_name, const std::string& new_name) {
   const std::uint32_t sheet_id = wb.sheet(sheet).source_sheet_id();
   for (const UnknownRelationship& rel : wb.unknown_workbook_rels()) {
@@ -987,6 +1001,11 @@ std::vector<std::string> remove_sheet_slicers(Workbook& wb, std::size_t sheet) {
   }
   const auto any = [](const pugi::xml_document&) { return true; };
   remove_cache_slots(wb, sheet, caches_where(wb, any), dropped);
+  for (const std::unique_ptr<pivot::PivotTable>& table : wb.sheet(sheet).pivot_tables()) {
+    if (table != nullptr) {
+      disconnect_pivot_from_slicers(wb, sheet, table->name());
+    }
+  }
   return dropped;
 }
 

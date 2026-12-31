@@ -147,10 +147,14 @@ std::vector<std::string> remove_column_slicers_locked(Workbook& wb, std::uint32_
                                                       const std::vector<std::uint32_t>& column_ids);
 
 /// Removes the slicers hosted on `sheet`, over a table or a pivot cache, and those bound to its tables, and
-/// returns the names of the caches that went with them. It leaves their
-/// `Slicer_*` defined names to the caller, which already holds the workbook
-/// lock. Call before the sheet leaves the workbook.
+/// returns the names of the caches that went with them. Slicers elsewhere lose the pivot tables of `sheet`. It leaves
+/// their `Slicer_*` defined names to the caller, which already holds the workbook lock. Call before the sheet leaves
+/// the workbook.
 std::vector<std::string> remove_sheet_slicers(Workbook& wb, std::size_t sheet);
+
+/// Takes the pivot table `name` of sheet `sheet` out of every slicer cache connected to it. The slicers stay, over the
+/// pivot cache alone once no table is left.
+void disconnect_pivot_from_slicers(Workbook& wb, std::size_t sheet, std::string_view name);
 
 /// Renames the pivot table `old_name` of sheet `sheet` to `new_name` in every slicer and timeline cache connected to
 /// it, which name it by sheet id and name.

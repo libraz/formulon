@@ -113,6 +113,9 @@ pugi::xml_node child_local(const pugi::xml_node& parent, std::string_view name);
 /// Every element child of `parent` whose local name is `name`, in document order.
 std::vector<pugi::xml_node> children_local(const pugi::xml_node& parent, std::string_view name);
 
+/// The first element below `node`, in document order, whose local name is `name`; null when none.
+pugi::xml_node find_descendant(const pugi::xml_node& node, std::string_view name);
+
 /// Every text and CDATA child of `node` joined in document order.
 std::string text_children(const pugi::xml_node& node);
 

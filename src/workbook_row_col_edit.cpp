@@ -49,6 +49,7 @@
 #include "parser/ref_transforms.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_source.h"
+#include "pivot/pivot_table.h"
 #include "sheet.h"
 #include "sheet_metadata.h"
 #include "sheet_name.h"
@@ -698,12 +699,24 @@ void remap_vml_shape_anchors(Workbook& wb, Sheet& target, const StructuralEdit& 
   }
 }
 
+// The name of every pivot table of `sheet`.
+std::vector<std::string> pivot_names(const Sheet& sheet) {
+  std::vector<std::string> names;
+  for (const std::unique_ptr<pivot::PivotTable>& table : sheet.pivot_tables()) {
+    if (table != nullptr) {
+      names.push_back(table->name());
+    }
+  }
+  return names;
+}
+
 // Moves the cells and the line geometry of `target` through `edit`, with what hangs off them: extension ranges,
 // drawing anchors, form controls, OLE objects and slicers.
 void apply_physical_move(Workbook& wb, Sheet& target, DefinedNameTable& defined_names, std::size_t sheet_index,
                          const StructuralEdit& edit, bool& names_changed) {
   const std::uint32_t origin = edit.index;
   const std::uint32_t count = edit.count;
+  const std::vector<std::string> pivots_before = pivot_names(target);
   if (edit.band.has_value()) {
     target.edit_cells_in_band(edit);
     shift_retained_extension_ranges(target, edit);
@@ -740,6 +753,12 @@ void apply_physical_move(Workbook& wb, Sheet& target, DefinedNameTable& defined_
     // A slicer whose frame the edit deleted goes with its cache; their `Slicer_*` names leave here, under the lock.
     if (erase_slicer_cache_names(defined_names, remove_unframed_slicers(wb, sheet_index, framed_slicers_before))) {
       names_changed = true;
+    }
+  }
+  const std::vector<std::string> pivots_after = pivot_names(target);
+  for (const std::string& name : pivots_before) {
+    if (std::find(pivots_after.begin(), pivots_after.end(), name) == pivots_after.end()) {
+      disconnect_pivot_from_slicers(wb, sheet_index, name);
     }
   }
 }

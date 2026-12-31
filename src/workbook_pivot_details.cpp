@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "drawing/slicer_edit.h"
 #include "eval/eval_profile_scope.h"
 #include "eval/pivot_formula.h"
 #include "eval/recalc_engine.h"
@@ -537,6 +538,7 @@ std::vector<std::uint32_t> Workbook::kept_pivot_cache_ids() const {
 Expected<void, Error> Workbook::remove_pivot(std::size_t sheet, std::size_t pivot) {
   RETURN_IF_ERROR(clear_pivot_projection(sheet, pivot));
   auto& pivots = this->sheet(sheet).mutable_pivot_tables();
+  disconnect_pivot_from_slicers(*this, sheet, pivots[pivot]->name());
   // The removed table's part points at no pivot afterwards, so it reads as stale.
   for (PassthroughPart& part : passthrough_parts_) {
     if (part.retained_origin != PassthroughPart::RetainedOrigin::kPivotTable || part.origin_sheet_index != sheet ||

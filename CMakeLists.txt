@@ -238,6 +238,7 @@ set(FORMULON_CORE_SOURCES
   src/io/ooxml/pivot_parts_reader.cpp
   src/io/ooxml/part_dom.cpp
   src/io/ooxml/part_graph.cpp
+  src/io/ooxml/slicer_cache_part.cpp
   src/io/ooxml/print_settings_parse.cpp
   src/io/ooxml/raw_child_sweep.cpp
   src/io/ooxml/sheet_aux_rels_reader.cpp

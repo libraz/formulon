@@ -27,6 +27,7 @@
 #include "io/ooxml/package_validator.h"
 #include "io/ooxml/relationship_writer.h"
 #include "io/ooxml/sheet_xml_builder.h"
+#include "io/ooxml/slicer_cache_part.h"
 #include "io/ooxml_defs.h"
 #include "io/pivot_built_defaults.h"
 #include "io/rich_values.h"
@@ -737,9 +738,10 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
   // occupy rId1..rId(N), styles uses rId(N+1), pivot caches use
   // rId(N+2)+. The numeric_id drives the package-relative path.
   //
-  // A cache no pivot table draws from is not written: the desktop
-  // spreadsheet drops it on save, and removing a pivot leaves its cache in
-  // the model so an undo can recreate the pivot against the same cache id.
+  // A cache no pivot table draws from and no slicer is over is not written:
+  // the desktop spreadsheet drops it on save, and removing a pivot leaves its
+  // cache in the model so an undo can recreate the pivot against the same
+  // cache id.
   plan.pivot_caches.reserve(wb.pivot_caches().size());
   std::unordered_set<std::uint32_t> used_cache_ids;
   for (std::size_t s = 0; s < wb.sheet_count(); ++s) {
@@ -752,7 +754,11 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
   std::uint32_t next_cache_number = 1;
   for (std::size_t source = 0; source < wb.pivot_caches().size(); ++source) {
     const pivot::PivotCache* cache = wb.pivot_caches()[source].get();
-    if (cache == nullptr || used_cache_ids.count(cache->cache_id()) == 0U) {
+    if (cache == nullptr) {
+      continue;
+    }
+    const bool slicers_only = used_cache_ids.count(cache->cache_id()) == 0U;
+    if (slicers_only && !ooxml::pivot_cache_has_slicers(wb, *cache)) {
       continue;
     }
     const std::size_t i = plan.pivot_caches.size();
@@ -766,6 +772,7 @@ EmissionPlan BuildEmissionPlan(const Workbook& wb, bool generated_shared_strings
     });
     next_cache_number = entry.numeric_id + 1U;
     entry.cache_id = cache->cache_id();
+    entry.slicers_only = slicers_only;
     entry.definition_path = NumberedPartPath("xl/pivotCache/pivotCacheDefinition", entry.numeric_id, ".xml");
     // saveData=0 or invalid records write neither the records part nor the rels file naming it; an unread records
     // part is written back as read.

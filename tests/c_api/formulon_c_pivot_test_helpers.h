@@ -300,6 +300,7 @@ template <typename Enum>
     ASSERT_TRUE(book.add_passthrough_part(
         formulon::PassthroughPart(path, "application/xml", std::vector<std::uint8_t>(xml.begin(), xml.end()))));
   };
+  book.sheet(0).set_source_sheet_id(1U);
   std::string slicers = "<slicers>";
   std::vector<formulon::UnknownRelationship> rels;
   for (const std::string& field : fields) {
@@ -308,7 +309,8 @@ template <typename Enum>
     std::string cache_name = "Slicer_" + field;
     std::replace_if(cache_name.begin(), cache_name.end(), [](char c) { return c == ' ' || c == '(' || c == ')'; }, '_');
     add_part(path, "<slicerCacheDefinition name=\"" + cache_name + "\" sourceName=\"" + field +
-                       "\"><data><tabular pivotCacheId=\"77\"/></data></slicerCacheDefinition>");
+                       "\"><pivotTables><pivotTable tabId=\"1\" name=\"PT\"/></pivotTables><data><tabular "
+                       "pivotCacheId=\"77\"/></data></slicerCacheDefinition>");
     rels.push_back({"rId9" + number, relationships + "slicerCache", path, false});
     slicers += "<slicer name=\"" + field + "\" cache=\"" + cache_name + "\"/>";
     ASSERT_TRUE(static_cast<bool>(book.set_defined_name(cache_name, "#N/A")));

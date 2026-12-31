@@ -117,10 +117,8 @@ Expected<void, Error> parse_drawing_part(const std::vector<std::uint8_t>& bytes,
 // Local-name helpers shared with the io readers.
 using io::child_local;
 using io::children_local;
+using io::find_descendant;
 using io::local_name;
-
-/// The first element below `node`, in document order, whose local name is `name`; null when none.
-pugi::xml_node find_descendant(const pugi::xml_node& node, std::string_view name);
 
 /// The anchor elements of `root` in document order. `include_fallback`
 /// adds the `mc:Fallback` anchors of `mc:AlternateContent` wrappers, which a

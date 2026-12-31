@@ -171,6 +171,7 @@ struct EmissionPlan {
     std::string definition_rels_path;  // "xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels"; empty when saveData=0
     std::uint32_t workbook_rid = 0;    // workbook-rels rId number for this cache definition
     std::uint32_t cache_id = 0;        // PivotCache::cache_id(); used by <pivotCaches> entry
+    bool slicers_only = false;         // no pivot table draws from it; listed in the workbook extension list
   };
   std::vector<PivotCachePlan> pivot_caches;
   // Pivot tables grouped by owning sheet. Each `numeric_id` is a

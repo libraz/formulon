@@ -1138,6 +1138,8 @@ FM_API fm_status_t fm_workbook_set_active_sheet(fm_workbook_t* wb, size_t sheet_
  * sheet, so the only visible sheet cannot be removed while hidden ones
  * remain.
  *
+ * Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache.
+ *
  * Counted edit: see "Counted edits" under Status rules.
  *
  * @return `FM_STATUS_OK` (0) on success;
@@ -1368,6 +1370,8 @@ FM_API fm_status_t fm_sheet_insert_rows(fm_workbook_t* wb, size_t sheet_index, u
  *        every data row keeps the first data row, emptied; one covering the
  *        totals row turns the table's totals off and clears every column's
  *        totals settings. A span covering the whole table removes it.
+ *
+ * Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -10011,8 +10015,8 @@ FM_API fm_status_t fm_workbook_get_pivot_cache_id_at(const fm_workbook_t* wb, si
  * `requested_id` must not collide with an existing cache. The assigned
  * id is written to `*out_cache_id`.
  *
- * A new cache has no worksheet source. A cache no pivot table draws from is
- * not written, so `fm_workbook_save` succeeds and the saved package carries
+ * A new cache has no worksheet source. A cache no pivot table draws from and
+ * no slicer is over is not written, so `fm_workbook_save` succeeds and the saved package carries
  * no trace of it. Once a pivot table draws from a cache without a source, an
  * xlsx save returns `FM_STATUS_IO_WRITE_FAILED` (5016) rather than write a
  * package Excel offers to repair on open; name one with
@@ -10810,6 +10814,8 @@ FM_API fm_status_t fm_sheet_add_pivot(fm_workbook_t* wb, size_t sheet_index, con
 /**
  * @brief Removes the pivot table at `pivot_index` from `sheet_index`, clearing
  *        the cells and merges its report was last written to.
+ *
+ * Slicers connected to it lose that connection and stay over its pivot cache.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

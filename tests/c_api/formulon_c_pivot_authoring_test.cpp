@@ -1679,6 +1679,45 @@ TEST(FormulonCApiPivot, RemovingAPivotCacheRemovesTheSlicersOverIt) {
   EXPECT_TRUE(PivotSlicerCaches(book).empty());
 }
 
+TEST(FormulonCApiPivot, SlicersKeepTheirCacheWhenThePivotLeaves) {
+  for (const bool by_column_delete : {false, true}) {
+    SCOPED_TRACE(by_column_delete);
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    std::uint32_t cache_id = 0;
+    std::size_t pivot_index = 0;
+    ASSERT_EQ(BuildScratchPivot(wb.handle, &cache_id, &pivot_index), 0) << fm_get_last_error_message();
+    FillScratchSource(wb.handle);
+    ASSERT_NO_FATAL_FAILURE(AddPivotSlicers(wb.handle->workbook(), cache_id, {"Region"}));
+    ASSERT_EQ(by_column_delete ? fm_sheet_delete_columns(wb.handle, 0U, 3U, 6U)
+                               : fm_sheet_remove_pivot(wb.handle, 0U, pivot_index),
+              0)
+        << fm_get_last_error_message();
+    EXPECT_EQ(PivotSlicerCaches(wb.handle->workbook()), (std::vector<std::string>{"Slicer_Region"}));
+
+    // The saved book lists the cache in the workbook extension alone, and so does a save of the reloaded one.
+    WorkbookGuard reloaded;
+    for (WorkbookGuard* const source : {&wb, &reloaded}) {
+      BufferGuard saved;
+      ASSERT_EQ(fm_workbook_save(source->handle, FM_WORKBOOK_FORMAT_XLSX, &saved.data, &saved.len), 0)
+          << fm_get_last_error_message();
+      const std::vector<std::uint8_t> package(saved.data, saved.data + saved.len);
+      const std::string workbook_xml = ExtractZipEntry(package, "xl/workbook.xml");
+      EXPECT_NE(workbook_xml.find("<extLst><ext uri=\"{876F7934-8845-4945-9796-88D515C7AA90}\""), std::string::npos)
+          << workbook_xml;
+      EXPECT_EQ(CountOccurrences(workbook_xml, "<pivotCache "), 1U) << workbook_xml;
+      EXPECT_EQ(CountOccurrences(workbook_xml, "<pivotCaches>"), 0U) << workbook_xml;
+      EXPECT_FALSE(ExtractZipEntry(package, "xl/pivotCache/pivotCacheDefinition1.xml").empty());
+      const std::string cache_xml = ExtractZipEntry(package, "xl/slicerCaches/slicerCache1.xml");
+      EXPECT_NE(cache_xml.find("Slicer_Region"), std::string::npos) << cache_xml;
+      EXPECT_EQ(cache_xml.find("pivotTable"), std::string::npos) << cache_xml;
+      if (source == &wb) {
+        ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &reloaded.handle), 0) << fm_get_last_error_message();
+      }
+    }
+  }
+}
+
 TEST(FormulonCApiPivot, ClearingACachesFieldsRemovesTheSlicersOverThem) {
   WorkbookGuard wb;
   ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);

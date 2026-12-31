@@ -2748,6 +2748,9 @@ class Sheet(_NoCopy):
         off and clears every column's totals settings (the next ``totals_row=True`` writes fresh defaults).
         A span covering the whole table removes it.
 
+        Slicers connected to a pivot table this removes lose that connection and stay over its
+        pivot cache.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:
@@ -2828,6 +2831,9 @@ class Sheet(_NoCopy):
         part, or move cells its formulas name on any sheet, is refused with
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
         the reader cannot follow to its end, every such edit of the workbook is.
+
+        Slicers connected to a pivot table this removes lose that connection and stay over its
+        pivot cache.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -8073,6 +8079,8 @@ class Sheet(_NoCopy):
 
     def remove_pivot(self, pivot: PivotRef) -> None:
         """Remove the pivot table ``pivot``; its handle raises :class:`NotFoundError` from then on.
+
+        Slicers connected to it lose that connection and stay over its pivot cache.
 
         In automatic calculation mode, this edit can calculate before returning.
 

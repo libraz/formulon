@@ -615,6 +615,44 @@ bool RemapRelationshipIdsUnder(pugi::xml_node node, const std::vector<std::pair<
   return removed;
 }
 
+// `ext_lst` (a raw <extLst>, possibly empty) with the caches only slicers use listed in its pivot cache extension,
+// which goes first, as Excel writes it.
+std::string WithSlicerOnlyCaches(std::string ext_lst, const EmissionPlan& plan) {
+  if (std::none_of(plan.pivot_caches.begin(), plan.pivot_caches.end(),
+                   [](const EmissionPlan::PivotCachePlan& c) { return c.slicers_only; })) {
+    return ext_lst;
+  }
+  pugi::xml_document doc;
+  if (ext_lst.empty() || !doc.load_string(ext_lst.c_str())) {
+    doc.load_string("<extLst/>");
+  }
+  pugi::xml_node root = doc.document_element();
+  const std::string prefix(qname_prefix_colon(root.name()));
+  pugi::xml_node ext;
+  for (const pugi::xml_node& child : root.children()) {
+    if (local_name(child) == "ext" && kPivotCachesExtUri == child.attribute("uri").value()) {
+      ext = child;
+    }
+  }
+  if (!ext) {
+    ext = root.prepend_child((prefix + "ext").c_str());
+    set_attr(ext, "uri", kPivotCachesExtUri);
+    set_attr(ext, "xmlns:x14", kNsX14);
+  }
+  pugi::xml_node list = first_element_child(ext);
+  if (!list) {
+    list = ext.append_child("x14:pivotCaches");
+  }
+  for (const EmissionPlan::PivotCachePlan& c : plan.pivot_caches) {
+    if (c.slicers_only) {
+      pugi::xml_node cache = list.append_child((prefix + "pivotCache").c_str());
+      set_attr(cache, "cacheId", c.cache_id);
+      set_attr(cache, "r:id", rel_id_text(c.workbook_rid));
+    }
+  }
+  return raw_xml(root);
+}
+
 // Rewrites each `r:id` in a raw workbook fragment from its source
 // relationship id to the id the writer assigns; an element naming a
 // relationship that is not written is dropped rather than left pointing at
@@ -836,7 +874,9 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
     }
   }
   // <pivotCaches> follows <calcPr> in the ECMA-376 schema element order.
-  if (!plan.pivot_caches.empty() || !unmodelled_caches.empty()) {
+  const bool lists_modelled = std::any_of(plan.pivot_caches.begin(), plan.pivot_caches.end(),
+                                          [](const EmissionPlan::PivotCachePlan& c) { return !c.slicers_only; });
+  if (lists_modelled || !unmodelled_caches.empty()) {
     out.append("  <pivotCaches>\n");
     const auto append_pivot_cache = [&out](std::uint32_t cache_id, std::string_view rid) {
       out.append("    <pivotCache");
@@ -845,7 +885,9 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
       out.append("/>\n");
     };
     for (const EmissionPlan::PivotCachePlan& c : plan.pivot_caches) {
-      append_pivot_cache(c.cache_id, rel_id_text(c.workbook_rid));
+      if (!c.slicers_only) {
+        append_pivot_cache(c.cache_id, rel_id_text(c.workbook_rid));
+      }
     }
     for (const auto& [cache_id, rid] : unmodelled_caches) {
       append_pivot_cache(cache_id, rid);
@@ -853,8 +895,8 @@ std::string BuildWorkbookXml(const Workbook& wb, const EmissionPlan& plan, Write
     out.append("  </pivotCaches>\n");
   }
   flush_raw_before("extLst");
-  if (const std::string ext_lst =
-          WithGeneratedWorkbookExts(RemapRelationshipIds(wb, plan, wb.workbook_ext_lst_xml()), wb);
+  if (const std::string ext_lst = WithGeneratedWorkbookExts(
+          WithSlicerOnlyCaches(RemapRelationshipIds(wb, plan, wb.workbook_ext_lst_xml()), plan), wb);
       !ext_lst.empty()) {
     emit_line(ext_lst);
   }

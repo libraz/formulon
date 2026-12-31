@@ -503,6 +503,8 @@ export interface Sheet {
    *  off and clears every column's totals settings; the next `totalsRow: true` writes fresh defaults. A span covering
    *  the whole table removes it.
    *
+   *  Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache.
+   *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
    *  (`StatusCode.GraphRecalcReentrant`). */
@@ -528,6 +530,8 @@ export interface Sheet {
    *  Fails with `StatusCode.PreconditionFailed` when the edit cuts into a data table, legacy
    *  array block or PivotTable, or would push one of them or a table past
    *  the sheet bound; the workbook is unchanged.
+   *
+   *  Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -783,6 +787,7 @@ export interface Sheet {
    *  ``` */
   addPivot(input: PivotInput): Pivot;
   /** Removes the pivot table `pivot`; its handle then fails with `StatusCode.NotFound`.
+   *  Slicers connected to it lose that connection and stay over its pivot cache.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

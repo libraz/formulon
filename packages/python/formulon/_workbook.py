@@ -3234,6 +3234,9 @@ class Workbook(_NoCopy):
     def remove_sheet(self, sheet: SheetRef) -> None:
         """Remove ``sheet``; its handle raises :class:`NotFoundError` from then on.
 
+        Slicers connected to a pivot table this removes lose that connection and stay over its
+        pivot cache.
+
         In automatic calculation mode, this edit can calculate before returning.
 
         Raises:

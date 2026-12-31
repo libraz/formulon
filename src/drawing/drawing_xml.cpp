@@ -93,11 +93,6 @@ pugi::xml_node frame_chart(const pugi::xml_node& content) {
 
 }  // namespace
 
-pugi::xml_node find_descendant(const pugi::xml_node& node, std::string_view name) {
-  return node.find_node(
-      [name](const pugi::xml_node& child) { return child.type() == pugi::node_element && local_name(child) == name; });
-}
-
 Expected<void, Error> parse_drawing_part(const std::vector<std::uint8_t>& bytes, pugi::xml_document& doc) {
   if (!io::load_xml_buffer(doc, bytes, "drawing", "drawing")) {
     return unparseable("Drawing part is not well-formed XML", {});

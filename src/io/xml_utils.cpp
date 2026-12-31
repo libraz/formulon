@@ -87,6 +87,11 @@ pugi::xml_node child_local(const pugi::xml_node& parent, std::string_view name) 
   return {};
 }
 
+pugi::xml_node find_descendant(const pugi::xml_node& node, std::string_view name) {
+  return node.find_node(
+      [name](const pugi::xml_node& child) { return child.type() == pugi::node_element && local_name(child) == name; });
+}
+
 std::vector<pugi::xml_node> children_local(const pugi::xml_node& parent, std::string_view name) {
   std::vector<pugi::xml_node> out;
   for (pugi::xml_node child = parent.first_child(); child; child = child.next_sibling()) {
