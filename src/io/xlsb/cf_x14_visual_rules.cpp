@@ -52,7 +52,7 @@ void EmitDataBar14(std::vector<std::uint8_t>& head, std::vector<std::uint8_t>& c
   const bool negative_border = border && bar.negative_border.has_value();
   const std::uint16_t flags = static_cast<std::uint16_t>(
       (border ? kBar14Border : 0U) | (bar.gradient ? kBar14Gradient : 0U) | (negative_fill ? kBar14NegativeFill : 0U) |
-      (negative_border ? kBar14NegativeBorder : 0U));
+      (negative_border || (!border && bar.borderless_negative_border) ? kBar14NegativeBorder : 0U));
   std::vector<std::uint8_t> p(4U, 0U);
   p.push_back(bar.min_length_pct);
   p.push_back(bar.max_length_pct);
@@ -156,11 +156,8 @@ std::optional<cf::CFRule> DecodeDataBarRule14(const std::vector<FramedRecord>& r
   }
   const bool border = (d[9] & kBar14Border) != 0U;
   const bool negative_fill = (d[9] & kBar14NegativeFill) != 0U;
-  const bool negative_border = (d[9] & kBar14NegativeBorder) != 0U;
+  const bool negative_border = border && (d[9] & kBar14NegativeBorder) != 0U;
   const bool axis = d[8] != static_cast<std::uint8_t>(cf::DataBarAxisPosition::None);
-  if (negative_border && !border) {
-    return std::nullopt;
-  }
   const std::size_t colors = 1U + static_cast<std::size_t>(border) + static_cast<std::size_t>(negative_fill) +
                              static_cast<std::size_t>(negative_border) + static_cast<std::size_t>(axis);
   if (last != first + 5U + colors || recs[last - 1U].type != kEndDataBar14 || recs[last - 1U].payload.size != 0U ||
@@ -174,6 +171,7 @@ std::optional<cf::CFRule> DecodeDataBarRule14(const std::vector<FramedRecord>& r
   bar.direction = static_cast<cf::DataBarDirection>(d[7]);
   bar.axis_position = static_cast<cf::DataBarAxisPosition>(d[8]);
   bar.gradient = (d[9] & kBar14Gradient) != 0U;
+  bar.borderless_negative_border = !border && (d[9] & kBar14NegativeBorder) != 0U;
   for (std::size_t i = 0; i < 2U; ++i) {
     const FramedRecord& rec = recs[first + 2U + i];
     std::optional<cf::CfValueObject> v =

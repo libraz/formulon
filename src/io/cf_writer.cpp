@@ -317,7 +317,9 @@ void AppendX14DataBar(std::string& out, const cf::DataBarSpec& d, ExcelHost host
   if (!d.negative_fill.has_value()) {
     out.append(" negativeBarColorSameAsPositive=\"1\"");
   }
-  if (d.negative_border.has_value()) {
+  // As in the .xlsb records, only a bar with a border has a border colour for its negative bars.
+  const bool negative_border = d.border.has_value() && d.negative_border.has_value();
+  if (negative_border) {
     out.append(" negativeBarBorderColorSameAsPositive=\"0\"");
   }
   if (d.axis_position == cf::DataBarAxisPosition::Middle) {
@@ -344,7 +346,7 @@ void AppendX14DataBar(std::string& out, const cf::DataBarSpec& d, ExcelHost host
   if (d.negative_fill.has_value()) {
     AppendX14Color(out, "x14:negativeFillColor", d.negative_fill.value());
   }
-  if (d.negative_border.has_value()) {
+  if (negative_border) {
     AppendX14Color(out, "x14:negativeBorderColor", d.negative_border.value());
   }
   // Excel states the colour of every axis, a black one too, and keeps none on a bar without an axis.

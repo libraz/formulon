@@ -127,4 +127,33 @@ TEST(CfUpdateRangesX14, RuleMovedOutOfASharedBlockTakesOnlyItsOwnEntry) {
   EXPECT_EQ(saved.at(kSecondId), "E2:E6 G2:G6");
 }
 
+// The bar asks for a negative border of its own and has no border, which only an .xlsb save keeps. An edit of another
+// setting leaves the request; a patch of the negative border replaces it.
+TEST(CfUpdateX14DataBar, ARequestForANegativeBorderWithoutABorderOutlivesAnEdit) {
+  const std::vector<std::uint8_t> bytes = ReadFixture("data_bar_negative_fill/cp7.xlsx");
+  ASSERT_FALSE(bytes.empty());
+  for (const bool clear : {false, true}) {
+    SCOPED_TRACE(clear ? "negative border cleared" : "fill set");
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_load(bytes.data(), bytes.size(), nullptr, &wb.handle), 0) << fm_get_last_error_message();
+    fm_cf_rule_patch_t patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+    if (clear) {
+      patch.data_bar.negative_border_op = FM_PATCH_OP_CLEAR;
+    } else {
+      patch.data_bar.fill_op = FM_PATCH_OP_SET;
+      patch.data_bar.fill = CfRgb(1, 2, 3);
+    }
+    ASSERT_EQ(fm_sheet_update_cf_rule_at(wb.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb.handle, FM_WORKBOOK_FORMAT_XLSB, &saved.data, &saved.len), 0)
+        << fm_get_last_error_message();
+    WorkbookGuard loaded;
+    ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0) << fm_get_last_error_message();
+    const auto& blocks = loaded.handle->workbook().sheet(0).conditional_formats();
+    ASSERT_EQ(blocks.size(), 1U);
+    ASSERT_TRUE(blocks[0].rules[0].data_bar.has_value());
+    EXPECT_EQ(blocks[0].rules[0].data_bar->borderless_negative_border, !clear);
+  }
+}
+
 }  // namespace

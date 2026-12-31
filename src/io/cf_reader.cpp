@@ -223,23 +223,37 @@ void ApplyX14DataBarOverlay(const pugi::xml_node& x14_bar, cf::DataBarSpec* out)
     // schema default.
     out->axis_position = cf::DataBarAxisPosition::Automatic;
   }
+  // Excel hands the border, negative fill, negative border and axis colours out in file order to the ones the flags ask
+  // for, whatever the elements are called; one left without a colour is automatic and a surplus colour is dropped.
+  std::vector<cf::Color> run;
   for (pugi::xml_node child = x14_bar.first_child(); child; child = child.next_sibling()) {
     const std::string_view name = child.name();
-    if (name == "x14:negativeFillColor") {
-      out->negative_fill = ReadColor(child);
-    } else if (name == "x14:negativeBorderColor") {
-      out->negative_border = ReadColor(child);
-    } else if (name == "x14:axisColor") {
-      out->axis_color = ReadColor(child);
-    } else if (name == "x14:borderColor") {
-      out->border = ReadColor(child);
+    if (name == "x14:borderColor" || name == "x14:negativeFillColor" || name == "x14:negativeBorderColor" ||
+        name == "x14:axisColor") {
+      run.push_back(ReadColor(child));
     }
   }
-  // `negativeBarColorSameAsPositive="1"` overrides any explicit
-  // `<x14:negativeFillColor>` sibling (Excel does not emit both, but a
-  // hand-edited file could; the flag wins per the CT_DataBar schema).
-  if (read_xsd_bool(x14_bar, "negativeBarColorSameAsPositive", false)) {
-    out->negative_fill.reset();
+  std::size_t next = 0;
+  const auto take = [&run, &next]() {
+    cf::Color automatic{};
+    automatic.spec.kind = ColorSpec::Kind::kAuto;
+    return next < run.size() ? run[next++] : automatic;
+  };
+  const bool border = read_xsd_bool(x14_bar, "border", false);
+  if (border) {
+    out->border = take();
+  }
+  if (!read_xsd_bool(x14_bar, "negativeBarColorSameAsPositive", false)) {
+    out->negative_fill = take();
+  }
+  const bool negative_border = !read_xsd_bool(x14_bar, "negativeBarBorderColorSameAsPositive", true);
+  if (border && negative_border) {
+    out->negative_border = take();
+  }
+  out->borderless_negative_border = negative_border && !border;
+  // A surplus colour of a bar without an axis stays in the model; the writers state none.
+  if (out->axis_position != cf::DataBarAxisPosition::None || next < run.size()) {
+    out->axis_color = take();
   }
   // The element's own lengths; an absent or malformed one is the default 10/90. A linked bar settles them against
   // its legacy element (`cf::settle_data_bar_lengths`).

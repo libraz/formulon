@@ -271,6 +271,27 @@ TEST(XlsbX14Visual, ExcelSavedAutomaticNegativeFillReadsAsStated) {
   }
 }
 
+// A bar without a border can still ask for a negative border of its own. That opens no place for a colour, but Excel
+// keeps the request in the record; the expected bytes are its save of the same book.
+TEST(XlsbX14Visual, ANegativeBorderAskedForWithoutABorderKeepsItsFlag) {
+  constexpr std::uint16_t kBeginDataBar14Id = 1051;
+  const RecordRun expected = {{kBeginDataBar14Id, {0, 0, 0, 0, 0, 0x64, 1, 0, 0, 0x0E, 0}},
+                              {kColor14Id, {0, 0, 0, 0, 0x05, 0xFF, 0, 0, 0xFF, 0, 0, 0xFF}},
+                              {kColor14Id, {0, 0, 0, 0, 0x05, 0xFF, 0, 0, 0xFF, 0xC0, 0, 0xFF}}};
+  const auto bar_records = [](const std::vector<std::uint8_t>& package) {
+    RecordRun out;
+    for (const auto& rec : X14CfRun(package)) {
+      if (rec.first == kBeginDataBar14Id || rec.first == kColor14Id) {
+        out.push_back(rec);
+      }
+    }
+    return out;
+  };
+  const std::vector<std::uint8_t> saved = SaveXlsb(LoadXlsx(ReadFixture("data_bar_negative_fill/cp7.xlsx")));
+  EXPECT_EQ(bar_records(saved), expected);
+  EXPECT_EQ(bar_records(SaveXlsb(LoadXlsb(saved))), expected);
+}
+
 TEST(XlsbX14Visual, ExcelSavedStockIconSetsReadAsModelRules) {
   {
     const Workbook wb = LoadXlsb(ReadFixture(VisualFixture(9, "_sit.xlsb")));

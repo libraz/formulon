@@ -941,8 +941,8 @@ TEST(CFWriter, LoadedOverlayMatchingTheModelStaysByteIdentical) {
       "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">"
       "<x14:conditionalFormattings><x14:conditionalFormatting>"
       "<x14:cfRule type=\"dataBar\" id=\"{5A9D8B1C-3E4F-4A2B-9C1D-1234567890AB}\">"
-      "<x14:dataBar minLength=\"0\" maxLength=\"100\"><x14:cfvo type=\"autoMin\"/>"
-      "<x14:cfvo type=\"autoMax\"/></x14:dataBar></x14:cfRule>"
+      "<x14:dataBar minLength=\"0\" maxLength=\"100\" negativeBarColorSameAsPositive=\"1\"><x14:cfvo type=\"autoMin\"/>"
+      "<x14:cfvo type=\"autoMax\"/><x14:axisColor rgb=\"FF000000\"/></x14:dataBar></x14:cfRule>"
       "<xm:sqref>A1:A5</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>";
   EXPECT_EQ(merge_x14_cf_entries(loaded, {input}, default_excel_profile().host), loaded);
 }

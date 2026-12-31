@@ -352,6 +352,9 @@ struct DataBarSpec {
   /// The colour negative bars state for themselves, which can equal `fill`; empty when they share `fill`.
   std::optional<Color> negative_fill;
   std::optional<Color> negative_border;
+  /// The file asks for a negative border of its own on a bar without a border: it has no colour, and only `.xlsb`
+  /// keeps the request.
+  bool borderless_negative_border = false;
   DataBarAxisPosition axis_position = DataBarAxisPosition::Automatic;
   DataBarDirection direction = DataBarDirection::Context;
   Color axis_color{0, 0, 0, 255};

@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -369,13 +370,14 @@ TEST(CFReader, DataBarX14OverlayAppliesNegativeAxisAndGradient) {
           <x14:conditionalFormattings>
             <x14:conditionalFormatting>
               <x14:cfRule type="dataBar" id="{DA7ABA51-AAAA-BBBB-0001-000000000001}">
-                <x14:dataBar minLength="0" maxLength="100" gradient="0" axisPosition="middle">
+                <x14:dataBar minLength="0" maxLength="100" gradient="0" axisPosition="middle" border="1"
+                    negativeBarBorderColorSameAsPositive="0">
                   <x14:cfvo type="autoMin"/>
                   <x14:cfvo type="autoMax"/>
+                  <x14:borderColor rgb="FF000000"/>
                   <x14:negativeFillColor rgb="FFFF0000"/>
                   <x14:negativeBorderColor rgb="FFAA0000"/>
                   <x14:axisColor rgb="FF808080"/>
-                  <x14:borderColor rgb="FF000000"/>
                 </x14:dataBar>
               </x14:cfRule>
             </x14:conditionalFormatting>
@@ -639,15 +641,46 @@ TEST(CFReader, DataBarX14OverlayNegativeSameAsPositiveOverridesExplicitColor) {
   ASSERT_TRUE(cfs);
   const auto& r = cfs.value()[0].rules[0];
   ASSERT_TRUE(r.data_bar.has_value());
-  // `negativeBarColorSameAsPositive="1"` wins over the explicit
-  // `<x14:negativeFillColor>` sibling, per the CT_DataBar schema.
+  // The flag leaves no negative fill to state.
   EXPECT_FALSE(r.data_bar->negative_fill.has_value());
 }
 
-// Unmeasured: how Excel reads a bar with neither the flag, a negative colour nor an axis colour.
-TEST(CFReader, ADataBarWithNeitherTheFlagNorANegativeColourSharesTheFill) {
-  for (const char* negative : {"", "<x14:negativeFillColor rgb=\"FF638EC6\"/>"}) {
-    SCOPED_TRACE(negative);
+// Excel gives the colours out in file order to the slots the flags open, and fills the rest with the automatic colour.
+TEST(CFReader, ADataBarsColoursFillTheSlotsItsFlagsOpen) {
+  cf::Color automatic{};
+  automatic.spec.kind = ColorSpec::Kind::kAuto;
+  const cf::Color green{0x00, 0xB0, 0x50, 255};
+  const cf::Color red{0xFF, 0x00, 0x00, 255};
+  const cf::Color black{0x00, 0x00, 0x00, 255};
+  const std::string flag = " negativeBarColorSameAsPositive=\"1\"";
+  const std::string own_border = " border=\"1\" negativeBarBorderColorSameAsPositive=\"0\"";
+  const auto color = [](const char* name, const char* rgb) {
+    return "<x14:" + std::string(name) + " rgb=\"" + rgb + "\"/>";
+  };
+  const std::string negative = color("negativeFillColor", "FF00B050");
+  const std::string axis = color("axisColor", "FFFF0000");
+  const std::string border = color("borderColor", "FF00B050");
+  struct Case {
+    const char* what;
+    std::string attributes;
+    std::string colors;
+    std::optional<cf::Color> negative_fill;
+    std::optional<cf::Color> negative_border;
+    cf::Color axis;
+  };
+  const Case cases[] = {
+      {"both stated", "", negative + axis, green, std::nullopt, red},
+      {"no axis colour", "", negative, green, std::nullopt, automatic},
+      {"no negative colour", "", axis, red, std::nullopt, automatic},
+      {"no colour", "", "", automatic, std::nullopt, automatic},
+      {"the flag and a negative colour", flag, negative + axis, std::nullopt, std::nullopt, green},
+      {"an axis position of none", flag + " axisPosition=\"none\"", "", std::nullopt, std::nullopt, black},
+      {"a negative border colour", flag + own_border, border + color("negativeBorderColor", "FF00B050") + axis,
+       std::nullopt, green, red},
+      {"no negative border colour", flag + own_border, border + axis, std::nullopt, red, automatic},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.what);
     const std::string xml =
         std::string(R"(<worksheet><conditionalFormatting sqref="A1:A5"><cfRule type="dataBar" priority="1"><dataBar>)"
                     R"(<cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar><extLst>)"
@@ -655,17 +688,18 @@ TEST(CFReader, ADataBarWithNeitherTheFlagNorANegativeColourSharesTheFill) {
                     R"(<x14:id>{DA7ABA51-AAAA-BBBB-0001-000000000005}</x14:id></ext></extLst></cfRule>)"
                     R"(</conditionalFormatting><extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}">)"
                     R"(<x14:conditionalFormattings><x14:conditionalFormatting>)"
-                    R"(<x14:cfRule type="dataBar" id="{DA7ABA51-AAAA-BBBB-0001-000000000005}"><x14:dataBar>)"
-                    R"(<x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/>)") +
-        negative +
+                    R"(<x14:cfRule type="dataBar" id="{DA7ABA51-AAAA-BBBB-0001-000000000005}"><x14:dataBar)") +
+        c.attributes + R"(><x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/>)" + c.colors +
         "</x14:dataBar></x14:cfRule></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"
         "</worksheet>";
     pugi::xml_document doc = Load(xml.c_str());
     auto cfs = read_conditional_formats(doc.child("worksheet"));
     ASSERT_TRUE(cfs);
     const cf::DataBarSpec& bar = *cfs.value()[0].rules[0].data_bar;
-    EXPECT_EQ(bar.axis_position, cf::DataBarAxisPosition::Automatic);
-    EXPECT_EQ(bar.negative_fill.has_value(), negative[0] != '\0');
+    EXPECT_EQ(bar.fill, cf::Color({0x63, 0x8E, 0xC6, 255}));
+    EXPECT_EQ(bar.negative_fill, c.negative_fill);
+    EXPECT_EQ(bar.negative_border, c.negative_border);
+    EXPECT_EQ(bar.axis_color, c.axis);
   }
 }
 

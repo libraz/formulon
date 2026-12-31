@@ -170,6 +170,7 @@ void apply_x14_data_bar_overlays(ByteSpan records, std::vector<cf::ConditionalFo
           out.axis_position = rule14.bar.axis_position;
           out.direction = rule14.bar.direction;
           out.gradient = rule14.bar.gradient;
+          out.borderless_negative_border = !border && (rule14.flags & kBar14NegativeBorder) != 0U;
           const std::uint8_t legacy_min = out.min_length_pct;
           const std::uint8_t legacy_max = out.max_length_pct;
           out.min_length_pct = rule14.bar.min_length_pct;

@@ -491,6 +491,11 @@ fm_status_t update_resolved(fm_workbook_t* wb, std::size_t sheet_index, std::siz
   if (patch->dxf_index_op == FM_PATCH_OP_KEEP) {
     updated.dxf_id = current.dxf_id;
   }
+  // The record has no member for this request; it stays until the negative border itself is patched.
+  if (updated.data_bar.has_value() && current.data_bar.has_value() &&
+      patch->data_bar.negative_border_op == FM_PATCH_OP_KEEP) {
+    updated.data_bar->borderless_negative_border = current.data_bar->borderless_negative_border;
+  }
 
   // Every check passed; nothing below can fail.
   place_updated_rule(sheet, block_index, rule_pos, sqref, std::move(updated));

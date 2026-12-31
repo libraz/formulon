@@ -181,7 +181,10 @@ TEST(CfOverlay, ADataBarSettingChangedFromItsDefaultIsWrittenIntoTheCapturedBar)
   EXPECT_TRUE(Contains(border, "<x14:borderColor")) << border;
   const std::string negative = saved_with([](cf::DataBarSpec& b, const cf::Color& c) { b.negative_fill = c; });
   EXPECT_TRUE(Contains(negative, "<x14:negativeFillColor")) << negative;
-  const std::string negative_border = saved_with([](cf::DataBarSpec& b, const cf::Color& c) { b.negative_border = c; });
+  const std::string negative_border = saved_with([](cf::DataBarSpec& b, const cf::Color& c) {
+    b.border = c;
+    b.negative_border = c;
+  });
   EXPECT_TRUE(Contains(negative_border, "<x14:negativeBorderColor")) << negative_border;
   const std::string axis = saved_with([](cf::DataBarSpec& b, const cf::Color& c) { b.axis_color = c; });
   EXPECT_TRUE(Contains(axis, "<x14:axisColor")) << axis;
