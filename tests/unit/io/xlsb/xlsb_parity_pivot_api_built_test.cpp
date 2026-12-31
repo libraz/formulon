@@ -780,12 +780,6 @@ TEST(XlsbParityPivotApiBuiltCalcField, AFormulaWithSpacesKeepsItsPivot) {
   EXPECT_EQ(spaced.deferred, 0U);
   ExpectValid(spaced.bytes);
   EXPECT_EQ(ReloadedReport(spaced.bytes), plain.report);
-  const std::string part = "xl/pivotCache/pivotCacheDefinition1.bin";
-  const tc::RecordSet expected = tc::ExtractRecords(plain.bytes, {pivot_records::kBeginPCDField});
-  const tc::RecordSet written = tc::ExtractRecords(spaced.bytes, {pivot_records::kBeginPCDField});
-  ASSERT_EQ(expected.count(part), 1U);
-  ASSERT_EQ(written.count(part), 1U);
-  EXPECT_EQ(written.at(part).back().payload, expected.at(part).back().payload);
 }
 
 void AppendRecord(std::string_view record, void* log) {

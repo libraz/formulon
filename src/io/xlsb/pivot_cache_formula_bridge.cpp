@@ -87,7 +87,8 @@ std::string PositionText(std::uint8_t kind, std::uint32_t value) {
   return (v < 0 ? "-" : "+") + std::to_string(v < 0 ? -static_cast<std::int64_t>(v) : static_cast<std::int64_t>(v));
 }
 
-const parser::AstNode* MoveLiteralSigns(Arena& arena, const parser::AstNode& node, bool fold);
+const parser::AstNode* MoveLiteralSigns(Arena& arena, const parser::AstNode& node, bool fold,
+                                        parser::FormulaWhitespace* whitespace = nullptr);
 
 /// Infix text of an rgce whose PtgSxName operands are the entries of `names` (the text of each PNames entry), each
 /// listed once, in order of first use.
@@ -118,7 +119,7 @@ Expected<std::string, Error> RenderFormula(const std::vector<std::uint8_t>& rgce
   if (next_new != names.size()) {
     return Unmeasured(what + " names table with an unused entry");
   }
-  const parser::AstNode* printed = MoveLiteralSigns(arena, *root, /*fold=*/false);
+  const parser::AstNode* printed = MoveLiteralSigns(arena, *root, /*fold=*/false, &whitespace);
   if (printed == nullptr) {
     return Corrupt(what + " is too large");
   }
@@ -132,15 +133,16 @@ parser::AstNode* Mutable(const parser::AstNode* node) {
 
 /// `node` with the sign of number literals moved between the two spellings: `fold` turns a `-` written against a
 /// number into a negative literal, the form a calculated formula stores; otherwise a negative literal becomes a `-`
-/// over its magnitude, the form the formula text uses. Untouched subtrees are shared. Null when the arena is
-/// exhausted.
-const parser::AstNode* MoveLiteralSigns(Arena& arena, const parser::AstNode& node, bool fold) {
-  const auto rewrite_all = [&arena, fold](std::uint32_t arity, auto operand_at,
-                                          std::vector<const parser::AstNode*>* out) {
+/// over its magnitude, the form the formula text uses. Untouched subtrees are shared; a rewritten node keeps its range
+/// and takes over its runs in `whitespace`. Null when the arena is exhausted.
+const parser::AstNode* MoveLiteralSigns(Arena& arena, const parser::AstNode& node, bool fold,
+                                        parser::FormulaWhitespace* whitespace) {
+  const auto rewrite_all = [&arena, fold, whitespace](std::uint32_t arity, auto operand_at,
+                                                      std::vector<const parser::AstNode*>* out) {
     bool changed = false;
     for (std::uint32_t i = 0; i < arity; ++i) {
       const parser::AstNode& operand = operand_at(i);
-      const parser::AstNode* moved = MoveLiteralSigns(arena, operand, fold);
+      const parser::AstNode* moved = MoveLiteralSigns(arena, operand, fold, whitespace);
       if (moved == nullptr) {
         return std::optional<bool>();
       }
@@ -166,7 +168,7 @@ const parser::AstNode* MoveLiteralSigns(Arena& arena, const parser::AstNode& nod
         copy = parser::make_literal(arena, Value::number(-operand.as_literal().as_number()));
         break;
       }
-      const parser::AstNode* moved = MoveLiteralSigns(arena, operand, fold);
+      const parser::AstNode* moved = MoveLiteralSigns(arena, operand, fold, whitespace);
       if (moved == &operand) {
         return &node;
       }
@@ -175,7 +177,7 @@ const parser::AstNode* MoveLiteralSigns(Arena& arena, const parser::AstNode& nod
     }
     case parser::NodeKind::ImplicitIntersection: {
       const parser::AstNode& operand = node.as_implicit_intersection_operand();
-      const parser::AstNode* moved = MoveLiteralSigns(arena, operand, fold);
+      const parser::AstNode* moved = MoveLiteralSigns(arena, operand, fold, whitespace);
       if (moved == &operand) {
         return &node;
       }
@@ -209,6 +211,12 @@ const parser::AstNode* MoveLiteralSigns(Arena& arena, const parser::AstNode& nod
   }
   if (copy != nullptr) {
     copy->set_paren_depth(node.paren_depth());
+    copy->set_range(node.range());
+    if (whitespace != nullptr) {
+      for (parser::WhitespaceRun& run : *whitespace) {
+        run.node = run.node == &node ? copy : run.node;
+      }
+    }
   }
   return copy;
 }
@@ -267,8 +275,8 @@ bool HasTextItem(const pivot::PivotCache& cache, std::size_t field, std::string_
 }
 
 /// Lowers a calculated field's or calculated item's formula, as `parsed_slot` holds it (null or empty when it does not
-/// parse), to rgce and its PNames entries; false when the tokens cannot hold it. Only the meaning is kept: whitespace,
-/// letter case, quotes around a name and the spelling of a number are not.
+/// parse), to rgce and its PNames entries; false when the tokens cannot hold it. Spaces and line feeds between tokens
+/// are kept; letter case, quotes around a name and the spelling of a number are not.
 bool LowerFormula(std::optional<pivot::ParsedFormula>* parsed_slot, const pivot::PivotCache& cache, ExcelHost host,
                   std::vector<std::uint8_t>* rgce, std::vector<pivot_calc::PName>* names) {
   if (parsed_slot == nullptr || !parsed_slot->has_value()) {
@@ -316,7 +324,7 @@ bool LowerFormula(std::optional<pivot::ParsedFormula>* parsed_slot, const pivot:
   const SheetRangeTable no_ranges;
   const NameTable no_names;
   auto encoded = encode_ptgs(*root, no_sheets, no_ranges, no_names, PtgRootClass::kValue, host, std::nullopt,
-                             PtgEvaluation::kDynamicArray, NameShapes(), {}, name_operand);
+                             PtgEvaluation::kDynamicArray, NameShapes(), parsed.source, name_operand);
   if (!encoded || !encoded.value().rgcb.empty()) {
     return false;
   }

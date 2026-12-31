@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -832,21 +833,18 @@ TEST(XlsbPivotCacheBridge, RefusesAFormulaNestedTooDeeplyToParse) {
   ExpectNotWritable(cache);
 }
 
-// A calculated formula keeps its meaning, not its spelling, so another spelling of it writes the same tokens.
+// Another spelling of a name, function or number writes the same tokens.
 TEST(XlsbPivotCacheBridge, AFormulaIsWrittenHoweverItIsSpelled) {
   struct Spelling {
     const char* formula;
     const char* plain;
   };
   constexpr Spelling kSpellings[] = {
-      {"Region[East] + Region[West]", "Region[East]+Region[West]"},
-      {" Region[East]+\nRegion[West] ", "Region[East]+Region[West]"},
       {"Region[ East ]+Region['West']", "Region[East]+Region[West]"},
       {"region[east]+REGION[WEST]", "Region[East]+Region[West]"},
       {"Region[East]*02", "Region[East]*2"},
       {"Region[East]*1.50", "Region[East]*1.5"},
-      {"abs( Region[East] )", "ABS(Region[East])"},
-      {"LEN( \"a b\" )", "LEN(\"a b\")"},
+      {"abs(Region[East])", "ABS(Region[East])"},
   };
   pivot::PivotCache cache = FirstCache("C13_calc_item");
   for (const Spelling& s : kSpellings) {
@@ -856,6 +854,43 @@ TEST(XlsbPivotCacheBridge, AFormulaIsWrittenHoweverItIsSpelled) {
     ASSERT_FALSE(plain.empty());
     cache.mutable_calculated_items()[0].formula = s.formula;
     EXPECT_EQ(WrittenFormula(cache), plain);
+  }
+}
+
+// Spaces and line feeds between tokens are written as a cell formula's are, in the order Excel reads back.
+TEST(XlsbPivotCacheBridge, WhitespaceInAFormulaIsKept) {
+  pivot::PivotCache cache = FirstCache("C13_calc_item");
+  using Bytes = std::vector<std::uint8_t>;
+  const Bytes east = {0x18, 0x1D, 0, 0, 0, 0};
+  const Bytes west = {0x18, 0x1D, 1, 0, 0, 0};
+  const Bytes abs = {0x41, 0x18, 0x00};
+  const Bytes add = {0x03};
+  const Bytes space = {0x19, 0x40, 0x00, 0x01};
+  const Bytes space_before_close = {0x19, 0x40, 0x04, 0x01};
+  const Bytes line_feed = {0x19, 0x40, 0x01, 0x01};
+  const auto join = [](std::initializer_list<Bytes> parts) {
+    Bytes out;
+    for (const Bytes& part : parts) {
+      out.insert(out.end(), part.begin(), part.end());
+    }
+    return out;
+  };
+  cache.mutable_calculated_items()[0].formula = "Region[East] + ABS( Region[West] )";
+  EXPECT_EQ(WrittenFormula(cache), join({east, space, west, space_before_close, space, abs, space, add}));
+  cache.mutable_calculated_items()[0].formula = "Region[East]+\nABS(Region[West])";
+  EXPECT_EQ(WrittenFormula(cache), join({east, west, line_feed, abs, add}));
+
+  for (const char* formula :
+       {"Region[East] + ABS( Region[West] )", "Region[East]+\nABS(Region[West])", "Region[East] * -2",
+        "Region[East]  *  -2 + Region[West]", "( Region[East] + -1 ) * 2", "LEN( \"a b\" ) + ABS( -3 )"}) {
+    SCOPED_TRACE(formula);
+    cache.mutable_calculated_items()[0].formula = formula;
+    auto parts = ToXlsb(cache, false, "rId1");
+    ASSERT_TRUE(parts.has_value()) << parts.error().message;
+    auto back = pivot_cache_from_xlsb(SpanOf(parts.value().definition), SpanOf(parts.value().records), false);
+    ASSERT_TRUE(back.has_value()) << back.error().message;
+    ASSERT_EQ(back.value().calculated_items().size(), 1U);
+    EXPECT_EQ(back.value().calculated_items()[0].formula, formula);
   }
 }
 

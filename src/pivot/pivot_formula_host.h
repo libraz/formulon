@@ -45,6 +45,7 @@ struct FormulaScope {
 struct ParsedFormula {
   Arena arena;
   const parser::AstNode* root = nullptr;
+  std::string source;  ///< The text `root` was parsed from, its names replaced by those identifiers.
   std::vector<FormulaRef> refs;
   std::string canonical;
 };

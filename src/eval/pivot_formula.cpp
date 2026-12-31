@@ -421,6 +421,7 @@ Expected<void, Error> parse_pivot_formula(std::string_view formula, const pivot:
   if (auto st = check_node(*out->root, out->refs.size()); !st) {
     return st.error();
   }
+  out->source = std::move(text.value());
   out->canonical = std::move(rewriter.canonical());
   return {};
 }
