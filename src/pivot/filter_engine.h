@@ -71,8 +71,8 @@ inline bool is_value_filter_type(FilterType type) {
 /// filters scoring a removed data field go, as do filters naming the field
 /// itself; the rest follow their data field's new position. So do format and
 /// chart-format areas on the data pseudo-field: one naming a removed data
-/// field is removed whole. A field sorted by a removed data field goes back
-/// to manual order.
+/// field is removed whole. A field sorted by a removed data field, or by the
+/// values of one item of the field itself, goes back to manual order.
 void drop_field_aggregates(PivotTable& table, std::size_t field_index);
 
 /// As `drop_field_aggregates`, for a field that leaves the report but stays in `table`: the value filters on it stay.

@@ -15,6 +15,7 @@
 #include "pivot/field_grouping_internal.h"
 #include "pivot/field_remap.h"
 #include "pivot/filter_engine.h"
+#include "pivot/kept_sort_scope.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_refresh.h"
@@ -122,6 +123,7 @@ void add_group_pivot_fields(PivotTable& table, const PivotCache& cache, std::siz
     entries.insert(pos, groups.begin(), groups.end());
     if (replace_base) {
       fields[base].axis = PivotAxis::None;
+      end_item_sorts_by(table, base);
     }
     set_axis_entries(table, row, entries);
   }

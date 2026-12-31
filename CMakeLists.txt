@@ -426,6 +426,7 @@ set(FORMULON_CORE_SOURCES
   src/parser/structured_ref_spelling.cpp
   src/pivot/aggregator.cpp
   src/pivot/field_patch.cpp
+  src/pivot/kept_sort_scope.cpp
   src/pivot/filter_engine.cpp
   src/pivot/hierarchy_builder.cpp
   src/pivot/pivot_table.cpp

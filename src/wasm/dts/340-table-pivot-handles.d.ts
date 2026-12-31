@@ -327,8 +327,8 @@ export interface Pivot {
    *  `null` takes the field off every axis, as unchecking it in a field list
    *  does: its data fields are removed (later data-field indices shift
    *  down), as are label and date filters naming it and value filters scoring
-   *  a removed data field; a field sorted by a removed data field goes back to
-   *  manual order. Its item visibility is kept, as are its value filters,
+   *  a removed data field; a field sorted by a removed data field, or by the
+   *  values of one item of this field, goes back to manual order. Its item visibility is kept, as are its value filters,
    *  which apply again once it is back on the row or column axis.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws

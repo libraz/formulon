@@ -11015,8 +11015,9 @@ FM_API fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, size_t sheet_i
  * a field list does. The data fields aggregating it are removed (later data-field
  * indices shift down), as are the label and date filters naming the field and the
  * value filters scoring a removed data field; a field sorted by a removed
- * data field goes back to manual order. The field's item visibility is kept, as
- * are its value filters, which apply again once it is back on the row or column axis.
+ * data field, or by the values of one item of this field, goes back to manual
+ * order. The field's item visibility is kept, as are its value filters, which
+ * apply again once it is back on the row or column axis.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

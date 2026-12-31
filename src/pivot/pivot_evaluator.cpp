@@ -45,6 +45,7 @@
 #include "pivot/field_patch.h"
 #include "pivot/filter_engine.h"
 #include "pivot/hierarchy_builder.h"
+#include "pivot/kept_sort_scope.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_locale.h"
@@ -272,6 +273,9 @@ class LevelBuilder {
     const bool manual = fi < table_.fields().size() && table_.fields()[fi].sort.manual;
     const bool ascending = fi >= table_.fields().size() || table_.fields()[fi].sort.ascending;
     HierLevel level{fi, ascending, resolve_value_sort(source_, fi), manual ? manual_order_for(fi) : nullptr};
+    if (!level.value_sort_slot.has_value()) {
+      set_item_sort(level, fi);
+    }
     level.captions = captions_for(fi);
     level.show_detail = details_for(fi);
     if (fi < cache_.fields().size() && has_group_items(cache_.fields()[fi])) {
@@ -284,6 +288,30 @@ class LevelBuilder {
   }
 
  private:
+  // Orders `level` by its field's sort by one item, when that item still names records on the other axis.
+  void set_item_sort(HierLevel& level, std::uint32_t fi) const {
+    const std::optional<ItemSort> sort =
+        fi < source_.fields().size() ? kept_item_sort(source_.fields()[fi]) : std::nullopt;
+    if (!sort.has_value() || sort->data_field >= source_.data_fields().size() ||
+        sort->field >= source_.fields().size() || sort->field >= cache_.fields().size()) {
+      return;
+    }
+    const bool on_rows = field_position_in_order(source_.row_field_order(), fi).has_value();
+    const std::vector<std::uint32_t>& across = on_rows ? source_.col_field_order() : source_.row_field_order();
+    const std::vector<PivotItem>& items = source_.fields()[sort->field].items;
+    if (!field_position_in_order(across, sort->field).has_value() || sort->item >= items.size()) {
+      return;
+    }
+    const PivotItem& item = items[sort->item];
+    if (item.has_cache_index && flag_at(cache_.fields()[sort->field].shared_item_is_calculated, item.cache_index)) {
+      return;
+    }
+    if (std::optional<ItemIdentity> identity = item_identity_for_detail(cache_, sort->field, item)) {
+      level.value_sort_slot = sort->data_field;
+      level.value_sort_item.emplace(sort->field, *identity);
+    }
+  }
+
   const ManualOrder* manual_order_for(std::uint32_t fi) {
     if (auto it = manual_order_cache_.find(fi); it != manual_order_cache_.end()) {
       return &it->second;
@@ -488,10 +516,12 @@ void add_recordless_items(const PivotTable& table, const PivotCache& cache, cons
 
 /// Populates the value-sort keys of both hierarchies.
 void assign_hierarchy_value_sort_keys(const PivotTable& table, const PivotCache& cache, const CalculatedPlan& plan,
-                                      HierNode& row_tree, const std::vector<HierLevel>& row_levels, HierNode& col_tree,
-                                      const std::vector<HierLevel>& col_levels, PivotResult& result) {
-  // A non-empty SortSpec::by_field orders siblings by the aggregate of the
-  // named value field rather than by their display labels. Populate those
+                                      bool date1904, HierNode& row_tree, const std::vector<HierLevel>& row_levels,
+                                      HierNode& col_tree, const std::vector<HierLevel>& col_levels,
+                                      PivotResult& result) {
+  // A value sort orders siblings by the aggregate of the named value field,
+  // over all their records or those of one item across, rather than by their
+  // display labels. Populate those
   // keys before finalising either hierarchy so leaf indices, values, and the
   // rendered axis all receive the same permutation.
   auto assign_value_sort_keys = [&](auto&& self, HierNode& node, const std::vector<HierLevel>& levels,
@@ -503,13 +533,25 @@ void assign_hierarchy_value_sort_keys(const PivotTable& table, const PivotCache&
     const std::optional<std::size_t> slot = level.value_sort_slot;
     const bool by_value = slot.has_value();
     std::map<ItemIdentity, Value, ItemIdentityLess> real_keys;
+    std::vector<std::size_t> across;
     for (auto& [key, child] : node.children) {
       if (by_value && !child.calculated) {
         // An item sorts by the value its row or column shows, a calculated field's included.
-        const std::vector<std::size_t>& records = child.record_indices;
+        if (level.value_sort_item.has_value()) {
+          across.clear();
+          for (const std::size_t r : child.record_indices) {
+            if (same_identity(axis_cell_identity(cache, cache.records()[r], level.value_sort_item->first, date1904),
+                              level.value_sort_item->second)) {
+              across.push_back(r);
+            }
+          }
+        }
+        const std::vector<std::size_t>& records = level.value_sort_item.has_value() ? across : child.record_indices;
         child.value_sort_key = group_slot_value(table, plan, *slot, result, [&](std::size_t j) {
           const PivotDataField& df = table.data_fields()[j];
-          return apply_record_aggregation(df.aggregation, cache, records, df.field_index);
+          return records.empty() && level.value_sort_item.has_value()
+                     ? Value::blank()
+                     : apply_record_aggregation(df.aggregation, cache, records, df.field_index);
         });
         real_keys.emplace(key, *child.value_sort_key);
       }
@@ -824,7 +866,8 @@ Expected<PivotResult, Error> evaluate_table(const PivotTable& table, const Pivot
   add_recordless_items(table, cache, options, resolved_env, record_filter, surviving, row_tree, row_levels, col_tree,
                        col_levels);
   PivotResult result;
-  assign_hierarchy_value_sort_keys(table, cache, plan, row_tree, row_levels, col_tree, col_levels, result);
+  assign_hierarchy_value_sort_keys(table, cache, plan, resolved_env.date1904, row_tree, row_levels, col_tree,
+                                   col_levels, result);
 
   std::vector<HierNode*> row_leaves;
   std::vector<HierNode*> col_leaves;

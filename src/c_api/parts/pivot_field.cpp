@@ -19,6 +19,7 @@
 #include "pivot/field_patch.h"
 #include "pivot/field_remap.h"
 #include "pivot/filter_engine.h"
+#include "pivot/kept_sort_scope.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -106,6 +107,7 @@ fm_status_t apply_set_pivot_page_field_order(fm_workbook_t* wb, std::size_t shee
   for (const std::uint32_t field : table->page_field_order()) {
     if (std::find(requested_order.begin(), requested_order.end(), field) == requested_order.end()) {
       table->set_field_axis(field, formulon::pivot::PivotAxis::None);
+      formulon::pivot::end_item_sorts_by(*table, field);
     }
   }
   std::vector<formulon::pivot::PivotPageField> pages;
@@ -173,6 +175,8 @@ fm_status_t apply_set_pivot_field_axis(fm_workbook_t* wb, std::size_t sheet_inde
   } else {
     if (axis == FM_PIVOT_AXIS_PAGE && table->fields()[field_index].axis != formulon::pivot::PivotAxis::Page) {
       formulon::pivot::drop_value_filters_on_field(*table, field_index);
+    } else if (axis == FM_PIVOT_AXIS_VALUE) {
+      formulon::pivot::end_item_sorts_by(*table, field_index);
     }
     table->set_field_axis(static_cast<std::uint32_t>(field_index),
                           pivot_axis_from_fm(static_cast<fm_pivot_axis_t>(axis)));

@@ -140,6 +140,8 @@ struct HierLevel {
   std::array<std::string, 3> part_number_formats{};
   /// True when the field holds date items: its number items that are not dates draw General.
   bool numbers_draw_general = false;
+  /// Set beside `value_sort_slot` when the slot's value is taken within one item of a field on the other axis.
+  std::optional<std::pair<std::uint32_t, ItemIdentity>> value_sort_item{};
 };
 
 struct OrderedHierarchyChild {

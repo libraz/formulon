@@ -66,6 +66,7 @@ set(FORMULON_C_API_TEST_SOURCES
   formulon_c_pivot_authoring_test.cpp
   formulon_c_pivot_options_test.cpp
   formulon_c_pivot_patch_test.cpp
+  pivot_item_sort_test.cpp
   pivot_empty_strings_test.cpp
   drawing_empty_strings_test.cpp
   cf_empty_strings_test.cpp

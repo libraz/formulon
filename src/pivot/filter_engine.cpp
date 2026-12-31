@@ -21,6 +21,7 @@
 #include "pivot/field_grouping.h"
 #include "pivot/field_lookup.h"
 #include "pivot/field_patch.h"
+#include "pivot/kept_sort_scope.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_result.h"
@@ -261,6 +262,7 @@ void drop_aggregates(PivotTable& table, std::size_t field_index, bool keep_value
   remap_data_field_formats(table, new_index, data_fields.size());
   remap_retained_data_fields(table, new_index, data_fields.size());
   drop_value_sorts(table, new_index, data_fields.size());
+  end_item_sorts_by(table, field_index);
   const PivotField& field = table.fields()[field_index];
   auto drop = [&](PivotFilter& filter) {
     const bool kept_on_field = keep_value_filters && is_value_filter_type(filter.type);

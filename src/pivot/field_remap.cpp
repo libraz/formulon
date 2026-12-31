@@ -17,6 +17,7 @@
 #include "pivot/field_grouping.h"
 #include "pivot/field_lookup.h"
 #include "pivot/filter_engine.h"
+#include "pivot/kept_sort_scope.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
@@ -99,7 +100,8 @@ void remap_items(PivotField& field, const IndexMap& map, const PivotCacheField& 
     kept.push_back(std::move(added));
   }
 
-  if ((!grouped || in_place) && !field.sort.manual && field.sort.stated && field.sort.by_field.empty()) {
+  if ((!grouped || in_place) && !field.sort.manual && field.sort.stated && field.sort.by_field.empty() &&
+      !kept_item_sort(field).has_value()) {
     const bool ascending = field.sort.ascending;
     const auto less = [&](std::uint32_t a, std::uint32_t b) {
       if (in_place) {
@@ -327,6 +329,22 @@ void remap_table(PivotTable& table, const PivotCache& cache, const FieldRemap& r
     }
   }
 
+  // A sort by one item keeps its item number on the field's new index, and ends when that item is one the source lost.
+  for (PivotField& field : table.mutable_fields()) {
+    const std::optional<ItemSort> sort = kept_item_sort(field);
+    const std::optional<std::uint32_t> by = sort.has_value() ? mapped(fields, sort->field) : std::nullopt;
+    if (!by.has_value()) {
+      continue;
+    }
+    const std::vector<PivotItem>& by_items = table.fields()[*by].items;
+    if (sort->item < by_items.size() && by_items[sort->item].has_cache_index && !is_group_field(cache.fields()[*by]) &&
+        flag_at(cache.fields()[*by].shared_item_is_missing, by_items[sort->item].cache_index)) {
+      end_value_sort(field);
+    } else {
+      set_kept_item_sort_field(field, *by);
+    }
+  }
+
   table.set_row_values_position(remap_order(table.mutable_row_field_order(), fields, table.row_values_position()));
   table.set_col_values_position(remap_order(table.mutable_col_field_order(), fields, table.col_values_position()));
 
@@ -365,6 +383,7 @@ void clear_field_items(PivotTable& table, std::size_t field_index) {
   PivotField& field = table.mutable_fields()[field_index];
   field.items.clear();
   field.marker_items.clear();
+  end_item_sorts_by(table, field_index);
   for (PivotPageField& page : table.mutable_page_fields()) {
     if (page.field_index == field_index) {
       page.item_index.reset();

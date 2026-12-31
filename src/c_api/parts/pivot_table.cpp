@@ -20,6 +20,7 @@
 #include "c_api/parts/struct_v1_sizes.h"
 #include "c_api/parts/table_style_defaults.h"
 #include "drawing/slicer_edit.h"
+#include "pivot/kept_sort_scope.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_locale.h"
@@ -360,6 +361,7 @@ fm_status_t apply_field_order(fm_workbook_t* wb, std::size_t sheet_index, std::s
   for (const std::uint32_t field : target) {
     if (field < field_count && requested_field[field] == kNotRequested) {
       table->set_field_axis(field, formulon::pivot::PivotAxis::None);
+      formulon::pivot::end_item_sorts_by(*table, field);
     }
   }
   for (const std::uint32_t field : requested_order) {

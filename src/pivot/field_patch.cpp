@@ -10,6 +10,7 @@
 
 #include "eval/collation.h"
 #include "pivot/field_lookup.h"
+#include "pivot/kept_sort_scope.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_errors.h"
 #include "pivot/pivot_index.h"
@@ -22,51 +23,6 @@ namespace {
 
 Expected<void, Error> ok() {
   return Expected<void, Error>::Ok();
-}
-
-constexpr std::string_view kSortScopeOpen = "<autoSortScope";
-constexpr std::string_view kSortScopeClose = "</autoSortScope>";
-
-// Removes the sort scope `field` keeps as read.
-void erase_kept_sort_scope(PivotField& field) {
-  const std::size_t scope = field.raw_children_xml.find(kSortScopeOpen);
-  const std::size_t scope_end = field.raw_children_xml.find(kSortScopeClose, scope);
-  if (scope != std::string::npos && scope_end != std::string::npos) {
-    field.raw_children_xml.erase(scope, scope_end + kSortScopeClose.size() - scope);
-  }
-}
-
-// Points the sort scope `field` keeps as read at `new_index` of the data field it names; true when that is `gone`.
-bool remap_kept_sort_scope(PivotField& field, const std::vector<std::size_t>& new_index, std::size_t gone) {
-  constexpr std::string_view kValuesReference = "field=\"4294967294\"";
-  constexpr std::string_view kIndexOpen = " v=\"";
-  std::string& xml = field.raw_children_xml;
-  const std::size_t scope = xml.find(kSortScopeOpen);
-  const std::size_t reference = xml.find(kValuesReference, scope);
-  const std::size_t open = xml.find(kIndexOpen, reference);
-  const std::size_t begin = open == std::string::npos ? open : open + kIndexOpen.size();
-  const std::size_t end = xml.find('"', begin);
-  if (scope == std::string::npos || reference == std::string::npos || end == std::string::npos ||
-      end > xml.find(kSortScopeClose, scope)) {
-    return false;
-  }
-  for (std::size_t i = 0; i < new_index.size(); ++i) {
-    if (std::string_view(xml).substr(begin, end - begin) == std::to_string(i)) {
-      if (new_index[i] == gone) {
-        return true;
-      }
-      xml.replace(begin, end - begin, std::to_string(new_index[i]));
-      return false;
-    }
-  }
-  return false;
-}
-
-// Puts `field`, sorted by a data field nothing names any more, in manual order.
-void end_value_sort(PivotField& field) {
-  field.sort = SortSpec{};
-  field.sort.manual = true;
-  erase_kept_sort_scope(field);
 }
 
 // True when `a` and `b` are one item under the profile's pivot collation.
