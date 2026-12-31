@@ -16,7 +16,6 @@
 #include "io/xlsb/sheet_reader.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
-#include "utils/a1_ref.h"
 #include "utils/xsd_bool.h"
 
 namespace formulon::io::xlsb {
@@ -31,9 +30,6 @@ constexpr std::uint8_t kAutoRepublish = 0x02U;
 constexpr std::uint8_t kNoTitle = 0x05U;
 constexpr std::uint8_t kWithTitle = 0x0DU;
 constexpr std::size_t kItemHead = 5U;
-
-/// The rectangle an item without a range holds.
-constexpr MergeRange kNoRange{a1::kMaxRows, a1::kMaxCols, a1::kMaxRows, a1::kMaxCols};
 
 bool DecodeItem(ByteSpan payload, std::string& xml) {
   ByteSpan head;
@@ -50,8 +46,8 @@ bool DecodeItem(ByteSpan payload, std::string& xml) {
   if (!id) {
     return false;
   }
-  auto rect = read_rfx(payload);
-  if (!rect || (source == kWebPublishRange ? !in_grid(rect.value()) : !(rect.value() == kNoRange))) {
+  const std::optional<MergeRange> rect = read_range_or_none(payload, source == kWebPublishRange);
+  if (!rect) {
     return false;
   }
   auto strings = read_u8(payload);
@@ -71,7 +67,7 @@ bool DecodeItem(ByteSpan payload, std::string& xml) {
   append_xml_attr(xml, "divId", div_id.value());
   append_xml_attr(xml, "sourceType", kSourceTypes[source]);
   if (source == kWebPublishRange) {
-    append_xml_attr(xml, "sourceRef", format_sqref_text({rect.value()}));
+    append_xml_attr(xml, "sourceRef", format_sqref_text({*rect}));
   }
   append_xml_attr(xml, "destinationFile", file.value());
   if (strings.value() == kWithTitle) {
@@ -107,13 +103,9 @@ bool EncodeItem(const pugi::xml_node& item, ItemsBySource& by_source) {
       by_range != static_cast<bool>(item.attribute("sourceRef"))) {
     return false;
   }
-  MergeRange rect = kNoRange;
-  if (by_range) {
-    std::vector<MergeRange> ranges;
-    if (!parse_sqref_text(attr_str(item, "sourceRef"), ranges) || ranges.size() != 1U) {
-      return false;
-    }
-    rect = ranges.front();
+  const std::optional<MergeRange> rect = parse_range_or_none(item, "sourceRef");
+  if (!rect) {
+    return false;
   }
   // An empty title is saved as none.
   const std::string_view title = attr_str(item, "title");
@@ -121,7 +113,7 @@ bool EncodeItem(const pugi::xml_node& item, ItemsBySource& by_source) {
                                        read_xsd_bool(item, "autoRepublish", false) ? kAutoRepublish : std::uint8_t{0},
                                        0U, 0U, 0U};
   emit_u32(payload, *id);
-  emit_rfx(payload, rect);
+  emit_rfx(payload, *rect);
   emit_u8(payload, title.empty() ? kNoTitle : kWithTitle);
   emit_xlwidestring(payload, attr_str(item, "divId"));
   emit_xlwidestring(payload, attr_str(item, "destinationFile"));

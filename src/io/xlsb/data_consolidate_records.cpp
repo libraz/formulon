@@ -11,12 +11,12 @@
 
 #include "io/sqref_text.h"
 #include "io/xlsb/protection_records.h"
+#include "io/xlsb/raw_child_records.h"
 #include "io/xlsb/record.h"
 #include "io/xlsb/record_ids.h"
 #include "io/xlsb/record_writer.h"
 #include "io/xml_utils.h"
 #include "pugixml.hpp"
-#include "utils/a1_ref.h"
 #include "utils/xsd_bool.h"
 
 namespace formulon::io::xlsb {
@@ -36,20 +36,18 @@ constexpr std::uint8_t kLink = 0x04U;
 constexpr std::uint16_t kRangeRef = 0U;
 constexpr std::uint16_t kNameRef = 1U;
 
-/// The rectangle a reference by name holds.
-constexpr MergeRange kNoRange{a1::kMaxRows, a1::kMaxCols, a1::kMaxRows, a1::kMaxCols};
-
 bool DecodeRef(ByteSpan payload, std::string& xml) {
   auto kind = read_u16(payload);
-  if (!kind) {
+  if (!kind || kind.value() > kNameRef) {
     return false;
   }
-  auto rect = read_rfx(payload);
+  const bool by_range = kind.value() == kRangeRef;
+  const std::optional<MergeRange> rect = read_range_or_none(payload, by_range);
   if (!rect) {
     return false;
   }
   auto name = read_xlwidestring(payload);
-  if (!name) {
+  if (!name || name.value().empty() != by_range) {
     return false;
   }
   auto sheet = read_xlwidestring(payload);
@@ -60,14 +58,9 @@ bool DecodeRef(ByteSpan payload, std::string& xml) {
   if (!rel_id || payload.size != 0U) {
     return false;
   }
-  const bool by_range = kind.value() == kRangeRef && in_grid(rect.value()) && name.value().empty();
-  const bool by_name = kind.value() == kNameRef && rect.value() == kNoRange && !name.value().empty();
-  if (!by_range && !by_name) {
-    return false;
-  }
   xml.append("<dataRef");
   if (by_range) {
-    append_xml_attr(xml, "ref", format_sqref_text({rect.value()}));
+    append_xml_attr(xml, "ref", format_sqref_text({*rect}));
   } else {
     append_xml_attr(xml, "name", name.value());
   }
@@ -89,17 +82,13 @@ bool EncodeRef(const pugi::xml_node& node, std::vector<std::uint8_t>& out) {
       by_range == static_cast<bool>(node.attribute("name")) || (!by_range && name.empty())) {
     return false;
   }
-  MergeRange rect = kNoRange;
-  if (by_range) {
-    std::vector<MergeRange> ranges;
-    if (!parse_sqref_text(attr_str(node, "ref"), ranges) || ranges.size() != 1U) {
-      return false;
-    }
-    rect = ranges.front();
+  const std::optional<MergeRange> rect = parse_range_or_none(node, "ref");
+  if (!rect) {
+    return false;
   }
   std::vector<std::uint8_t> payload;
   emit_u16(payload, by_range ? kRangeRef : kNameRef);
-  emit_rfx(payload, rect);
+  emit_rfx(payload, *rect);
   emit_xlwidestring(payload, name);
   emit_xlwidestring(payload, attr_str(node, "sheet"));
   emit_xlwidestring(payload, attr_str(node, "r:id"));
