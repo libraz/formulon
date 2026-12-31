@@ -1,6 +1,7 @@
 //
 // C ABI - updating a workbook table: range, header and totals rows, and per-column settings.
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -32,6 +33,7 @@ using formulon::c_api::parts::check_sheet;
 using formulon::c_api::parts::check_utf8;
 using formulon::c_api::parts::check_wb_pointers;
 using formulon::c_api::parts::clear_last_error;
+using formulon::c_api::parts::display_formula_text;
 using formulon::c_api::parts::finish_counted_edit;
 using formulon::c_api::parts::finish_status;
 using formulon::c_api::parts::invalid_argument;
@@ -173,6 +175,15 @@ fm_status_t plan_column_patches(const fm_workbook_t* wb, std::size_t index, cons
         rc != 0) {
       return rc;
     }
+    // The column's own formula as it reads back changes nothing, so one from a file stays though entry refuses it.
+    const auto is_own = [&](const std::string& entered, const std::string& stored) {
+      const std::string own = stored.empty() ? stored : display_formula_text(book, stored, table.display_name);
+      return !own.empty() && formulon::strip_formula_prefix(entered) == formulon::strip_formula_prefix(own);
+    };
+    if (plan.formula_op == FM_PATCH_OP_SET && !next.totals_defaults &&
+        is_own(plan.totals_formula, current.totals_row_formula)) {
+      plan.formula_op = FM_PATCH_OP_KEEP;
+    }
     // The defaults set no custom function and no formula, so under them the settings read as empty.
     bool custom = !next.totals_defaults && current.totals_function == "custom";
     bool has_formula = !next.totals_defaults && !current.totals_row_formula.empty();
@@ -202,11 +213,40 @@ fm_status_t plan_column_patches(const fm_workbook_t* wb, std::size_t index, cons
         rc != 0) {
       return rc;
     }
-    if (entry.calculated_formula_op == FM_PATCH_OP_SET) {
+    if (plan.calculated_formula_op == FM_PATCH_OP_SET && is_own(calculated, current.calculated_column_formula)) {
+      plan.calculated_formula_op = FM_PATCH_OP_KEEP;
+    }
+    if (plan.calculated_formula_op == FM_PATCH_OP_SET) {
       if (is_added) {
         return invalid_argument_at(at, "calculated_formula cannot be set on a column the range adds",
                                    "column=" + std::to_string(i));
       }
+      // Entered in the first data row the patch leaves, on a row of the table as it stands, which the binding looks up.
+      const std::optional<formulon::MergeRange> rect = formulon::parse_a1_rectangle(table.ref);
+      if (!rect) {
+        return invalid_argument("The table ref is not a range", "ref=" + table.ref);
+      }
+      const std::uint32_t entry_row = std::clamp(first_data_row, rect->first_row, rect->last_row);
+      std::string entered;
+      if (auto rc = check_entered_cell_formula(wb, table.sheet_index, entry_row,
+                                               rect->first_col + static_cast<std::uint32_t>(source), calculated,
+                                               "field=" + at + "calculated_formula", &entered);
+          rc != 0) {
+        return rc;
+      }
+      if (entry_row != first_data_row) {
+        // R1C1 counts from the row the patch leaves; the names are bound on the current table first.
+        const std::string named = book.bind_entered_structured_refs(
+            "=" + std::string(formulon::strip_formula_prefix(calculated)), table.sheet_index, entry_row,
+            rect->first_col + static_cast<std::uint32_t>(source));
+        if (auto rc = check_entered_cell_formula(wb, table.sheet_index, first_data_row,
+                                                 rect->first_col + static_cast<std::uint32_t>(source), named,
+                                                 "field=" + at + "calculated_formula", &entered);
+            rc != 0) {
+          return rc;
+        }
+      }
+      calculated = std::move(entered);
       ASSIGN_OR_RETURN_WITH(
           auto mark,
           book.check_table_calculated_formula(table.sheet_index, index, source, calculated, span_first, span_last),

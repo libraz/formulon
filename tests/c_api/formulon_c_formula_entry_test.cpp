@@ -387,6 +387,20 @@ void MakeTableWorkbook(WorkbookGuard* wb, const char* profile, const char* table
   ASSERT_EQ(fm_workbook_set_profile_id(wb->handle, profile), 0) << fm_get_last_error_message();
 }
 
+// Excel takes a calculated column's formula through an entry in one of its cells.
+TEST(FormulonCApiFormulaEntry, CalculatedColumnRejectsUnparseableTextAndKeepsState) {
+  WorkbookGuard wb;
+  MakeTableWorkbook(&wb, "win-365-en_US", "Sales");
+  ASSERT_EQ(SetTableColumnCalculatedFormula(wb.handle, 0, 0, 0, "=1+2"), 0) << fm_get_last_error_message();
+  for (const std::string& formula : RejectedFormulas()) {
+    SCOPED_TRACE(formula);
+    ExpectParseRefusal(SetTableColumnCalculatedFormula(wb.handle, 0, 0, 0, formula.c_str()), formula);
+    EXPECT_NE(std::string(fm_get_last_error_context()).find("columns[0].calculated_formula"), std::string::npos);
+    EXPECT_EQ(GetFormula(wb.handle, 1, 0), "=1+2");
+    EXPECT_EQ(wb.handle->workbook().tables()[0].columns[0].calculated_column_formula, "1+2");
+  }
+}
+
 TEST(FormulonCApiFormulaEntry, TableMayBeRenamedByCaseUnderProfileWhoseR1C1LettersItOpensWith) {
   WorkbookGuard wb;
   MakeTableWorkbook(&wb, "win-365-de_DE", "Z1S1T");
@@ -1930,6 +1944,74 @@ TEST(FormulonCApiFormulaEntry, LoadedCalculatedColumnSpanIsReadInTabOrder) {
   const std::string table_xml = ReadPart(SaveXlsx(loaded.handle).first, "xl/tables/table1.xml");
   EXPECT_NE(table_xml.find("<calculatedColumnFormula>SUM(Data:Mid!$A$1)</calculatedColumnFormula>"), std::string::npos)
       << table_xml;
+}
+
+// Only the setter refuses: a loaded column formula with a wrong argument count stays, also through another patch.
+TEST(FormulonCApiFormulaEntry, LoadedCalculatedColumnThatEntryRefusesIsKept) {
+  WorkbookGuard source;
+  MakeTableWorkbook(&source, "win-365-en_US", "Sales");
+  formulon::Workbook& book = source.handle->workbook();
+  for (const std::uint32_t row : {1U, 2U}) {
+    ASSERT_TRUE(book.set_cell_formula(0, row, 0, "=ABS(1,2)"));
+  }
+  formulon::TableMetadata& table = book.mutable_tables()[0];
+  table.columns[0].calculated_column_formula = "ABS(1,2)";
+  table.columns[0].totals_function = "custom";
+  table.columns[0].totals_row_formula = "ABS(1,3)";
+  table.totals_row_shown = true;
+  const auto package = SaveXlsx(source.handle).first;
+
+  WorkbookGuard loaded;
+  ASSERT_EQ(fm_workbook_load(package.data(), package.size(), nullptr, &loaded.handle), 0)
+      << fm_get_last_error_message();
+  const auto mark = [&] { return loaded.handle->workbook().tables()[0].columns[0].calculated_column_formula; };
+  EXPECT_EQ(mark(), "ABS(1,2)");
+  EXPECT_EQ(GetFormula(loaded.handle, 1, 0), "=ABS(1,2)");
+  ExpectParseRefusal(SetTableColumnCalculatedFormula(loaded.handle, 0, 0, 0, "=ABS(1,4)"), "=ABS(1,4)");
+
+  // The settings as read are accepted back.
+  fm_table_column_info_t read = FM_STRUCT_INIT(fm_table_column_info_t);
+  ASSERT_EQ(fm_sheet_get_table_column_at(loaded.handle, 0, 0, 0, &read), 0);
+  ASSERT_STREQ(read.calculated_formula, "=ABS(1,2)");
+  ASSERT_STREQ(read.totals_row_formula, "=ABS(1,3)");
+  const std::string calculated = read.calculated_formula;
+  const std::string totals = read.totals_row_formula;
+  TableColumnElement same{};
+  same.calculated_formula_op = FM_PATCH_OP_SET;
+  same.calculated_formula = calculated.c_str();
+  same.totals_row_function_op = FM_PATCH_OP_SET;
+  same.totals_row_function = FM_TABLE_TOTALS_ROW_FUNCTION_CUSTOM;
+  same.totals_row_formula_op = FM_PATCH_OP_SET;
+  same.totals_row_formula = totals.c_str();
+  ASSERT_EQ(UpdateTableColumns(loaded.handle, 0, 0, {same}), 0) << fm_get_last_error_message();
+  EXPECT_EQ(mark(), "ABS(1,2)");
+  EXPECT_EQ(loaded.handle->workbook().tables()[0].columns[0].totals_row_formula, "ABS(1,3)");
+}
+
+// An R1C1 formula is read from the first data row the whole patch leaves.
+TEST(FormulonCApiFormulaEntry, CalculatedColumnR1C1IsReadFromTheRowThePatchLeaves) {
+  for (const std::uint32_t last_row : {2U, 1U}) {  // two data rows, then one
+    for (const std::string tail : {"", "+[@Col]"}) {
+      SCOPED_TRACE(std::to_string(last_row) + tail);
+      WorkbookGuard wb;
+      MakeTableWorkbook(&wb, "win-365-en_US", "Sales");
+      ASSERT_EQ(SetTableColumnCalculatedFormula(wb.handle, 0, 0, 0, "=RC[1]"), 0) << fm_get_last_error_message();
+      EXPECT_EQ(GetFormula(wb.handle, 1, 0), "=B2");
+      ASSERT_EQ(UpdateTableRange(wb.handle, 0, 0, fm_cell_rect_t{0, 0, last_row, 0}), 0) << fm_get_last_error_message();
+      fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
+      patch.header_row_op = FM_PATCH_OP_SET;
+      ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+      patch.header_row = 1;
+      const std::string formula = "=RC[2]" + tail;
+      ASSERT_EQ(UpdateTableColumns(wb.handle, 0, 0, {TableColumnCalculated(formula.c_str())}, patch), 0)
+          << fm_get_last_error_message();
+      const std::optional<formulon::MergeRange> rect =
+          formulon::parse_a1_rectangle(wb.handle->workbook().tables()[0].ref);
+      ASSERT_TRUE(rect.has_value());
+      const std::uint32_t first = rect->first_row + 1U;
+      EXPECT_EQ(GetFormula(wb.handle, first, 0), "=C" + std::to_string(first + 1U) + tail);
+    }
+  }
 }
 
 // A loaded table column's calculated and totals formulas store their area tokens top-left corner first, as the

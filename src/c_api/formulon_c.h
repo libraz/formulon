@@ -3017,15 +3017,16 @@ typedef struct {
   const char* totals_row_label;
   /** The operation applied to the formula of the custom totals-row function. */
   fm_patch_op_t totals_row_formula_op;
-  /** The formula to set, with or without one leading `=`; structured references bind as `fm_sheet_set_formula` binds
-   *  them at the column's totals cell (`SUBTOTAL(109,[Qty])` stores `SUBTOTAL(109,Table[Qty])`). Applies only while
-   *  the function is `FM_TABLE_TOTALS_ROW_FUNCTION_CUSTOM`. */
+  /** The formula to set, with or without one leading `=`, checked and bound as `fm_sheet_set_formula` enters it in the
+   *  column's totals cell (`SUBTOTAL(109,[Qty])` stores `SUBTOTAL(109,Table[Qty])`); the column's own formula as read
+   *  is kept unchecked. Applies only while the function is `FM_TABLE_TOTALS_ROW_FUNCTION_CUSTOM`. */
   const char* totals_row_formula;
   /** The operation applied to the calculated-column formula: keep it, set `calculated_formula`, or clear the mark
    *  (the cells keep what they hold). */
   fm_patch_op_t calculated_formula_op;
-  /** The calculated-column formula to set, with or without one leading `=`, as entered in the column's first data row
-   *  (`[@Qty]` binds to this table). The mark is the state: a formula that differs from the column's mark (after
+  /** The calculated-column formula to set, with or without one leading `=`, checked and bound as
+   *  `fm_sheet_set_formula` enters it in the column's first data row (`[@Qty]` binds to this table); the column's own
+   *  formula as read is kept unchecked. The mark is the state: a formula that differs from the column's mark (after
    *  binding and normalizing) marks the column and fills every data cell, constants included, with it moved to its
    *  row; the same formula changes nothing and refills nothing. A table with no data row only takes the mark. */
   const char* calculated_formula;
@@ -3162,6 +3163,8 @@ typedef struct {
  *         `FM_STATUS_INDEX_OUT_OF_RANGE` (13) when `columns_count` exceeds the table's column count after `range`;
  *         a parser status (1000-1014; `fm_get_last_parse_error` gives the code and position) when a totals or
  *         calculated-column formula does not parse;
+ *         `FM_STATUS_PARSER_INVALID_STRUCT_REF` (1010) when one names a column its table lacks, a column that `range`
+ *           adds included;
  *         `FM_STATUS_PRECONDITION_FAILED` (9) when `range` overlaps another table, a
  *         PivotTable, a data table, a multi-cell array formula or a merged range, or adds a column over spill output,
  *         or drops data rows while the table's AutoFilter has criteria hiding a data row,

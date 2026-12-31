@@ -79,8 +79,10 @@ export interface Table {
    *  with `StatusCode.InvalidArgument`; an empty label, formula or `calculatedFormula`, the custom
    *  function without a formula, or a `calculatedFormula` that is an array or dynamic-array formula or whose
    *  references would leave the grid in the last data row fails with `StatusCode.InvalidArgument`, and a formula that
-   *  does not parse with its parser status. A resize first gives each unmarked column the calculated-column mark its
-   *  cells imply, and fills the blank cells of a marked one in the added rows.
+   *  does not parse with its parser status; one naming a column its table lacks, a column `range` adds included, fails
+   *  with `StatusCode.ParserInvalidStructRef`. A column's own formula as read is kept unchecked. A resize first gives
+   *  each unmarked column the calculated-column mark its cells imply, and fills the blank cells of a marked one in the
+   *  added rows.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

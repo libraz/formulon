@@ -270,7 +270,9 @@ class Table(_NoCopy):
         changes:
         an empty label, formula or ``calculated_formula``, the custom function without a formula, or a
         ``calculated_formula`` that is an array or dynamic-array formula or whose references would leave the grid in
-        the last data row raises ``InvalidArgumentError``, and a formula that does not parse raises its parser error.
+        the last data row raises ``InvalidArgumentError``, and a formula that does not parse raises its parser error;
+        one naming a column its table lacks, a column ``range`` adds included, fails with
+        ``StatusCode.PARSER_INVALID_STRUCT_REF``. A column's own formula as read is kept unchecked.
         A resize first gives each unmarked column the calculated-column mark its cells imply and fills the blank
         cells of a marked one in the added rows.
 
