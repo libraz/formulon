@@ -603,8 +603,9 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
                         "workbook.bin: BrtName formula rgcb length exceeds payload", kReadXlsbContext);
     }
     Arena arena(kDefaultArenaChunkBytes, kMaxLoadArenaBytes);
+    parser::FormulaWhitespace whitespace;
     auto ast_or = decode_ptgs(rgce, rgcb, arena, sheet_names, name_table, sheet_ranges, external_books,
-                              /*host_itab=*/-1, std::nullopt, nullptr, &wb.tables());
+                              /*host_itab=*/-1, std::nullopt, &whitespace, &wb.tables());
     if (!ast_or) {
       StructuredLog("xlsb.defined_name.not_decoded")
           .field("name", entry.name)
@@ -627,7 +628,8 @@ Expected<void, Error> RegisterDefinedNames(const std::vector<std::uint8_t>& body
     // The decoder names a hidden-name callee with its storage prefix and a
     // book by its link index; the text reads back in formula-bar spelling,
     // like a cell's.
-    dn.formula = wb.ingest_stored_formula(parser::format_formula(*ast_or.value()), Workbook::FormulaSource::kRendered);
+    dn.formula = wb.ingest_stored_formula(parser::format_formula(*ast_or.value(), &whitespace),
+                                          Workbook::FormulaSource::kRendered);
     dn.local_sheet_id = entry.itab;
     dn.hidden = entry.hidden;
     dn.comment = std::move(comment);

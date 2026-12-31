@@ -38,6 +38,7 @@
 #include "utils/arena.h"
 #include "utils/error.h"
 #include "utils/expected.h"
+#include "utils/formula_text.h"
 #include "utils/status_macros.h"
 #include "utils/strings.h"
 #include "utils/xsd_bool.h"
@@ -286,8 +287,10 @@ Expected<void, Error> EmitName(std::vector<std::uint8_t>& body, const std::strin
       p[0] |= static_cast<std::uint8_t>(kBrtNameFlagCalcExp);
     }
     // A defined-name body's root reference stays reference class.
-    ASSIGN_OR_RETURN(const EncodedFormula encoded,
-                     encode_ptgs(*root, sheet_names, sheet_ranges, name_table, PtgRootClass::kReference, host));
+    ASSIGN_OR_RETURN(
+        const EncodedFormula encoded,
+        encode_ptgs(*root, sheet_names, sheet_ranges, name_table, PtgRootClass::kReference, host, std::nullopt,
+                    PtgEvaluation::kDynamicArray, NameShapes(), strip_formula_prefix(formula)));
     emit_cell_parsed_formula(p, encoded.rgce, encoded.rgcb);
   }
   // Trailing BrtName strings ([MS-XLSB] §2.4.649). Excel rejects a

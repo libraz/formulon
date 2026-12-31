@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "defined_name.h"
 #include "gtest/gtest.h"
 #include "io/xlsb/reader.h"
 #include "io/xlsb/writer.h"
@@ -115,6 +116,24 @@ TEST(XlsbReferenceOperationWrap, SeveralWholeColumnsAreOneArea) {
   EXPECT_TRUE(Stores(saved.value(), "xl/worksheets/sheet1.bin",
                      "26000000001b002500000000ffff0f00004001402500000000ffff0f0003400440101519100000",
                      "0200000000000000ffff0f00000000000100000000000000ffff0f000300000004000000"));
+}
+
+// A name body keeps its whitespace in the tokens and in the text read back.
+TEST(XlsbReferenceOperationWrap, ANameBodyKeepsItsSpaces) {
+  Workbook wb = Book();
+  ASSERT_TRUE(static_cast<bool>(wb.set_defined_name("spc", "=1+ SUM(1,2)")));
+  auto saved = write_xlsb(wb);
+  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  EXPECT_TRUE(Stores(saved.value(), "xl/workbook.bin", "1e01001e01001e0200194000016202040003"));
+  auto loaded = read_xlsb(ByteSpan{saved.value().data(), saved.value().size()});
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  std::string text;
+  for (const DefinedName& name : loaded.value().workbook.defined_names()) {
+    if (name.name == "spc") {
+      text = name.formula;
+    }
+  }
+  EXPECT_NE(text.find("1+ SUM(1,2)"), std::string::npos) << text;
 }
 
 }  // namespace
