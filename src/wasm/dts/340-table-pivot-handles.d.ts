@@ -322,12 +322,15 @@ export interface Pivot {
    *  (`StatusCode.GraphRecalcReentrant`). */
   clearFields(): void;
   /** Sets the axis of pivot field `fieldIndex`. Moving onto the row or column
-   *  axis appends the field to that axis's order; moving off removes it.
+   *  axis appends the field to that axis's order; moving off removes it. A
+   *  value filter on the field moves with it between the row and column axes;
+   *  moving the field onto the page axis removes its value filters.
    *  `null` takes the field off every axis, as unchecking it in a field list
    *  does: its data fields are removed (later data-field indices shift
-   *  down), as are filters naming it and value filters scoring a
-   *  removed data field; a field sorted by a removed data field goes back to
-   *  manual order. Its item visibility is kept.
+   *  down), as are label and date filters naming it and value filters scoring
+   *  a removed data field; a field sorted by a removed data field goes back to
+   *  manual order. Its item visibility is kept, as are its value filters,
+   *  which apply again once it is back on the row or column axis.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

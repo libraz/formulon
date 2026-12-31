@@ -250,6 +250,29 @@ void remap_retained_data_fields(PivotTable& table, const std::vector<std::size_t
                  retained.end());
 }
 
+// Removes the data fields aggregating `field_index` with what scores or names them, and the filters on the field.
+void drop_aggregates(PivotTable& table, std::size_t field_index, bool keep_value_filters) {
+  std::vector<PivotDataField>& data_fields = table.mutable_data_fields();
+  std::vector<std::size_t> new_index(data_fields.size());
+  std::size_t kept = 0;
+  for (std::size_t i = 0; i < data_fields.size(); ++i) {
+    new_index[i] = data_fields[i].field_index == field_index ? data_fields.size() : kept++;
+  }
+  remap_data_field_formats(table, new_index, data_fields.size());
+  remap_retained_data_fields(table, new_index, data_fields.size());
+  drop_value_sorts(table, new_index, data_fields.size());
+  const PivotField& field = table.fields()[field_index];
+  auto drop = [&](PivotFilter& filter) {
+    const bool kept_on_field = keep_value_filters && is_value_filter_type(filter.type);
+    return (!kept_on_field && pivot_field_has_name(field, filter.field_name)) ||
+           remap_value_filter(filter, new_index, data_fields.size());
+  };
+  table.erase_active_filters_if(&call_filter_removal<decltype(drop)>, &drop);
+  data_fields.erase(std::remove_if(data_fields.begin(), data_fields.end(),
+                                   [field_index](const PivotDataField& df) { return df.field_index == field_index; }),
+                    data_fields.end());
+}
+
 }  // namespace
 
 void remap_retained_filter_fields(PivotTable& table, const std::vector<std::optional<std::uint32_t>>& new_index) {
@@ -274,23 +297,26 @@ void clear_data_fields(PivotTable& table) {
 }
 
 void drop_field_aggregates(PivotTable& table, std::size_t field_index) {
-  std::vector<PivotDataField>& data_fields = table.mutable_data_fields();
-  std::vector<std::size_t> new_index(data_fields.size());
-  std::size_t kept = 0;
-  for (std::size_t i = 0; i < data_fields.size(); ++i) {
-    new_index[i] = data_fields[i].field_index == field_index ? data_fields.size() : kept++;
-  }
-  remap_data_field_formats(table, new_index, data_fields.size());
-  remap_retained_data_fields(table, new_index, data_fields.size());
-  drop_value_sorts(table, new_index, data_fields.size());
+  drop_aggregates(table, field_index, false);
+}
+
+void drop_unplaced_field_aggregates(PivotTable& table, std::size_t field_index) {
+  drop_aggregates(table, field_index, true);
+}
+
+void drop_value_filters_on_field(PivotTable& table, std::size_t field_index) {
+  // The entries kept as read go first: one left on the field would hold its `measureFilter` mark.
+  std::vector<RetainedPivotFilter>& retained = table.mutable_retained_filters();
+  retained.erase(std::remove_if(retained.begin(), retained.end(),
+                                [&](const RetainedPivotFilter& entry) {
+                                  return entry.field_index == field_index && entry.data_field_index.has_value();
+                                }),
+                 retained.end());
   const PivotField& field = table.fields()[field_index];
-  auto drop = [&](PivotFilter& filter) {
-    return pivot_field_has_name(field, filter.field_name) || remap_value_filter(filter, new_index, data_fields.size());
+  auto drop = [&](const PivotFilter& filter) {
+    return is_value_filter_type(filter.type) && pivot_field_has_name(field, filter.field_name);
   };
   table.erase_active_filters_if(&call_filter_removal<decltype(drop)>, &drop);
-  data_fields.erase(std::remove_if(data_fields.begin(), data_fields.end(),
-                                   [field_index](const PivotDataField& df) { return df.field_index == field_index; }),
-                    data_fields.end());
 }
 
 // Pulls the numeric payload of a filter when one is expected. The

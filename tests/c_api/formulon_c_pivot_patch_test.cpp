@@ -1,6 +1,7 @@
 // C ABI pivot patch records: the style options patch, the field and item
 // patches (validated as a whole, applied together), and the date-group spec.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1053,6 +1054,131 @@ TEST(FormulonCApiPivotPatch, CollapsedItemDropsTheInnerRowsBeneathIt) {
   ASSERT_EQ(fm_sheet_update_pivot_field_item(wb.handle, sheet, kPivot, kRegionField, 0, &patch), FM_STATUS_OK)
       << fm_get_last_error_message();
   EXPECT_EQ(ReadReport(wb.handle, sheet).rows, expanded.rows);
+}
+
+// The report's cells, row by row, as "text" or a number.
+std::vector<std::string> ReportCells(const fm_workbook_t* wb, std::size_t sheet) {
+  std::vector<std::string> out;
+  PivotCellsGuard report;
+  EXPECT_EQ(fm_sheet_get_pivot_layout(wb, sheet, kPivot, &report.handle), 0) << fm_get_last_error_message();
+  for (const fm_pivot_cell_info_t& cell : CollectCells(report.handle)) {
+    if (cell.value.kind == FM_VALUE_KIND_TEXT && cell.value.u.text != nullptr) {
+      out.emplace_back(cell.value.u.text);
+    } else if (cell.value.kind == FM_VALUE_KIND_NUMBER) {
+      out.push_back(std::to_string(static_cast<int>(cell.value.u.number)));
+    }
+  }
+  return out;
+}
+
+bool Shows(const std::vector<std::string>& cells, const char* text) {
+  return std::find(cells.begin(), cells.end(), text) != cells.end();
+}
+
+// The Region / Product pivot with the regions kept whose amount is greater than 2.
+void BuildFilteredRegionPivot(fm_workbook_t* wb, std::size_t* sheet) {
+  BuildRegionProductPivot(wb, sheet);
+  fm_pivot_filter_t filter = FM_STRUCT_INIT(fm_pivot_filter_t);
+  filter.field_index = kRegionField;
+  filter.kind = FM_PIVOT_FILTER_KIND_VALUE_GREATER_THAN;
+  filter.value_kind = FM_PIVOT_FILTER_OPERAND_KIND_DOUBLE;
+  filter.value_double = 2.0;
+  std::size_t index = 0;
+  ASSERT_EQ(fm_sheet_add_pivot_filter(wb, *sheet, kPivot, &filter, &index), 0) << fm_get_last_error_message();
+  ASSERT_EQ(ReadReport(wb, *sheet).rows, (std::vector<std::string>{"North|5", "A|2", "B|3", "Grand Total|5"}));
+}
+
+void MoveRegion(fm_workbook_t* wb, std::size_t sheet, std::int32_t axis) {
+  ASSERT_EQ(fm_sheet_set_pivot_field_axis(wb, sheet, kPivot, kRegionField, axis), 0) << fm_get_last_error_message();
+}
+
+// The number of filters `wb` holds, all on Region, and the same after a save and load in either format.
+void ExpectRegionFilters(fm_workbook_t* wb, std::size_t sheet, std::size_t expected) {
+  const auto check = [&](const fm_workbook_t* book) {
+    std::size_t count = 99;
+    ASSERT_EQ(fm_sheet_get_pivot_filter_count(book, sheet, kPivot, &count), 0) << fm_get_last_error_message();
+    ASSERT_EQ(count, expected);
+    for (std::size_t i = 0; i < count; ++i) {
+      fm_pivot_filter_t read = FM_STRUCT_INIT(fm_pivot_filter_t);
+      ASSERT_EQ(fm_sheet_get_pivot_filter_at(book, sheet, kPivot, i, &read), 0) << fm_get_last_error_message();
+      EXPECT_EQ(read.field_index, kRegionField);
+      EXPECT_EQ(read.kind, FM_PIVOT_FILTER_KIND_VALUE_GREATER_THAN);
+    }
+  };
+  check(wb);
+  const std::vector<std::string> cells = ReportCells(wb, sheet);
+  for (const fm_workbook_format_t format : {FM_WORKBOOK_FORMAT_XLSX, FM_WORKBOOK_FORMAT_XLSB}) {
+    SCOPED_TRACE(format == FM_WORKBOOK_FORMAT_XLSX ? "xlsx" : "xlsb");
+    BufferGuard saved;
+    ASSERT_EQ(fm_workbook_save(wb, format, &saved.data, &saved.len), 0) << fm_get_last_error_message();
+    WorkbookGuard loaded;
+    ASSERT_EQ(fm_workbook_load(saved.data, saved.len, nullptr, &loaded.handle), 0) << fm_get_last_error_message();
+    check(loaded.handle);
+    EXPECT_EQ(ReportCells(loaded.handle, sheet), cells);
+  }
+}
+
+// The rows of the pivot once Region is back on the row axis, behind Product: each region compares within its product.
+const std::vector<std::string> kFilteredBehindProduct = {"B|3", "North|3", "Grand Total|3"};
+
+// A value filter filters the field it was added for, on whichever axis that field is moved to, and is saved for it.
+TEST(FormulonCApiPivotPatch, AValueFilterFollowsItsFieldToTheOtherAxis) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t sheet = 0;
+  ASSERT_NO_FATAL_FAILURE(BuildFilteredRegionPivot(wb.handle, &sheet));
+  ASSERT_NO_FATAL_FAILURE(MoveRegion(wb.handle, sheet, FM_PIVOT_AXIS_COLUMN));
+  // East's total is 1, so it goes; both products stay under North.
+  const std::vector<std::string> cells = ReportCells(wb.handle, sheet);
+  for (const char* const kept : {"North", "A", "B", "2", "3", "5"}) {
+    EXPECT_TRUE(Shows(cells, kept)) << kept;
+  }
+  EXPECT_FALSE(Shows(cells, "East"));
+  ExpectRegionFilters(wb.handle, sheet, 1U);
+
+  ASSERT_NO_FATAL_FAILURE(MoveRegion(wb.handle, sheet, FM_PIVOT_AXIS_ROW));
+  EXPECT_EQ(ReadReport(wb.handle, sheet).rows, kFilteredBehindProduct);
+  ExpectRegionFilters(wb.handle, sheet, 1U);
+}
+
+// A field moved to the page area loses its value filter, and does not get it back on the row axis.
+TEST(FormulonCApiPivotPatch, AValueFilterEndsWhenItsFieldMovesToThePageArea) {
+  for (const bool by_order : {false, true}) {
+    SCOPED_TRACE(by_order ? "page field order" : "field axis");
+    WorkbookGuard wb;
+    ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+    std::size_t sheet = 0;
+    ASSERT_NO_FATAL_FAILURE(BuildFilteredRegionPivot(wb.handle, &sheet));
+    if (by_order) {
+      const std::uint32_t order[] = {kRegionField};
+      ASSERT_EQ(fm_sheet_set_pivot_page_field_order(wb.handle, sheet, kPivot, order, 1U), 0)
+          << fm_get_last_error_message();
+    } else {
+      ASSERT_NO_FATAL_FAILURE(MoveRegion(wb.handle, sheet, FM_PIVOT_AXIS_PAGE));
+    }
+    EXPECT_TRUE(Shows(ReportCells(wb.handle, sheet), "6"));
+    ExpectRegionFilters(wb.handle, sheet, 0U);
+
+    ASSERT_NO_FATAL_FAILURE(MoveRegion(wb.handle, sheet, FM_PIVOT_AXIS_ROW));
+    EXPECT_EQ(ReadReport(wb.handle, sheet).rows,
+              (std::vector<std::string>{"A|3", "East|1", "North|2", "B|3", "North|3", "Grand Total|6"}));
+    ExpectRegionFilters(wb.handle, sheet, 0U);
+  }
+}
+
+// A field off the report keeps its value filter, which filters nothing until the field is back.
+TEST(FormulonCApiPivotPatch, AValueFilterWaitsWhileItsFieldIsOffTheReport) {
+  WorkbookGuard wb;
+  ASSERT_EQ(fm_workbook_create_default(&wb.handle), 0);
+  std::size_t sheet = 0;
+  ASSERT_NO_FATAL_FAILURE(BuildFilteredRegionPivot(wb.handle, &sheet));
+  ASSERT_NO_FATAL_FAILURE(MoveRegion(wb.handle, sheet, FM_PIVOT_AXIS_ABSENT));
+  EXPECT_EQ(ReadReport(wb.handle, sheet).rows, (std::vector<std::string>{"A|3", "B|3", "Grand Total|6"}));
+  ExpectRegionFilters(wb.handle, sheet, 1U);
+
+  ASSERT_NO_FATAL_FAILURE(MoveRegion(wb.handle, sheet, FM_PIVOT_AXIS_ROW));
+  EXPECT_EQ(ReadReport(wb.handle, sheet).rows, kFilteredBehindProduct);
+  ExpectRegionFilters(wb.handle, sheet, 1U);
 }
 
 }  // namespace

@@ -117,6 +117,7 @@ fm_status_t apply_set_pivot_page_field_order(fm_workbook_t* wb, std::size_t shee
       formulon::pivot::PivotPageField added;
       added.field_index = field;
       pages.push_back(added);
+      formulon::pivot::drop_value_filters_on_field(*table, field);
     }
     table->set_field_axis(field, formulon::pivot::PivotAxis::Page);
     remove_from_field_order(*table, true, field);
@@ -168,8 +169,11 @@ fm_status_t apply_set_pivot_field_axis(fm_workbook_t* wb, std::size_t sheet_inde
   PivotEdit edit(wb->workbook(), sheet_index, pivot_index, *table);
   if (axis == FM_PIVOT_AXIS_ABSENT) {
     table->set_field_axis(static_cast<std::uint32_t>(field_index), formulon::pivot::PivotAxis::None);
-    formulon::pivot::drop_field_aggregates(*table, field_index);
+    formulon::pivot::drop_unplaced_field_aggregates(*table, field_index);
   } else {
+    if (axis == FM_PIVOT_AXIS_PAGE && table->fields()[field_index].axis != formulon::pivot::PivotAxis::Page) {
+      formulon::pivot::drop_value_filters_on_field(*table, field_index);
+    }
     table->set_field_axis(static_cast<std::uint32_t>(field_index),
                           pivot_axis_from_fm(static_cast<fm_pivot_axis_t>(axis)));
   }

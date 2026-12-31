@@ -29,30 +29,15 @@ namespace detail {
 /// The `<pivotFields>` index a public filter is written against, or
 /// `nullopt` when it designates nothing a file can name.
 ///
-/// A value filter prunes the leaves of its axis: the named field when it sits
-/// on that axis, otherwise the axis's innermost field, which is how the value
-/// pass reads an entry added through the API. A decoded entry and the caption
-/// and date filters apply to the field they name.
+/// A filter is written against the field it names, on whichever axis that
+/// field is; a value filter also needs the data field it scores by.
 std::optional<std::uint32_t> FilterFieldIndex(const pivot::PivotTable& table, const pivot::PivotFilter& filter) {
   const std::optional<std::size_t> named = pivot::resolve_field_by_any_name(table, filter.field_name);
-  if (!named.has_value()) {
+  if (!named.has_value() ||
+      (pivot::is_value_filter_type(filter.type) && filter.data_field_index >= table.data_fields().size())) {
     return std::nullopt;
   }
-  if (!pivot::is_value_filter_type(filter.type)) {
-    return static_cast<std::uint32_t>(*named);
-  }
-  if (filter.data_field_index >= table.data_fields().size()) {
-    return std::nullopt;
-  }
-  const std::vector<std::uint32_t>& order =
-      filter.axis == pivot::PivotAxis::Row ? table.row_field_order() : table.col_field_order();
-  if (order.empty() && !filter.source.has_value()) {
-    return std::nullopt;
-  }
-  if (filter.source.has_value() || std::find(order.begin(), order.end(), *named) != order.end()) {
-    return static_cast<std::uint32_t>(*named);
-  }
-  return order.back();
+  return static_cast<std::uint32_t>(*named);
 }
 
 /// True when a decoded filter is written back as its source bytes: it still

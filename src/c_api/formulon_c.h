@@ -10972,13 +10972,16 @@ FM_API fm_status_t fm_sheet_clear_pivot_fields(fm_workbook_t* wb, size_t sheet_i
  *
  * `axis` is a raw signed 32-bit ordinal. Moving a field onto the row or column axis appends it
  * to that axis's field order (a field already there keeps its place);
- * moving it off removes it from the order it was in.
+ * moving it off removes it from the order it was in. A value filter on the
+ * field moves with it between the row and column axes; moving the field onto
+ * the page axis removes its value filters.
  *
  * `FM_PIVOT_AXIS_ABSENT` takes the field off every axis, as unchecking it in
  * a field list does. The data fields aggregating it are removed (later data-field
- * indices shift down), as are the filters naming the field and the
+ * indices shift down), as are the label and date filters naming the field and the
  * value filters scoring a removed data field; a field sorted by a removed
- * data field goes back to manual order. The field's item visibility is kept.
+ * data field goes back to manual order. The field's item visibility is kept, as
+ * are its value filters, which apply again once it is back on the row or column axis.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

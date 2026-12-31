@@ -251,12 +251,11 @@ TEST(PivotFiltersRoundTrip, AValueFilterMarksItsFieldAsMeasureFiltered) {
   EXPECT_EQ(write_pivot_table_definition(caption).find("measureFilter"), std::string::npos);
 }
 
-// A value filter naming something off its axis prunes the axis's innermost
-// field, so that is the field the file names.
-TEST(PivotFiltersRoundTrip, ValueFilterOffItsAxisIsWrittenAgainstTheInnermostField) {
+// A value filter on a field off the row and column axes filters nothing, and the file keeps it for that field.
+TEST(PivotFiltersRoundTrip, AValueFilterOffTheAxesIsWrittenAgainstItsOwnField) {
   pivot::PivotTable table = FilterTable();
-  table.mutable_active_filters().push_back(MakeFilter(pivot::FilterType::ValueTop10, "Sum of Amount", 3));
-  EXPECT_NE(write_pivot_table_definition(table).find("<filter fld=\"0\" type=\"count\""), std::string::npos);
+  table.mutable_active_filters().push_back(MakeFilter(pivot::FilterType::ValueTop10, "Date", 3));
+  EXPECT_NE(write_pivot_table_definition(table).find("<filter fld=\"1\" type=\"count\""), std::string::npos);
 }
 
 // An entry that filters nothing and has no file spelling is not written.

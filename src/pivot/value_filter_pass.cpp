@@ -235,32 +235,18 @@ void apply_value_filter(ValueFilterState& state, const PivotFilter& f, PivotAxis
   state.any_applied = true;
 }
 
-// The axis and depth `f` prunes. The field's own position when it sits on a
-// report axis; otherwise an entry added through the API falls back to the
-// innermost field of its stated axis, while a decoded one filters nothing.
-std::optional<std::pair<PivotAxis, std::size_t>> value_filter_target(const PivotTable& table, const PivotFilter& f,
-                                                                     std::size_t field_index) {
-  const std::vector<std::uint32_t>& stated =
-      f.axis == PivotAxis::Col ? table.col_field_order() : table.row_field_order();
-  const PivotAxis stated_axis = f.axis == PivotAxis::Col ? PivotAxis::Col : PivotAxis::Row;
-  if (const auto depth = field_position_in_order(stated, field_index)) {
-    return std::pair<PivotAxis, std::size_t>{stated_axis, *depth};
-  }
-  if (!f.source.has_value()) {
-    if (stated.empty()) {
-      return std::nullopt;  // An axis with no fields has nothing to prune.
+}  // namespace
+
+std::optional<std::pair<PivotAxis, std::size_t>> value_filter_target(const PivotTable& table, std::size_t field_index) {
+  for (const PivotAxis axis : {PivotAxis::Row, PivotAxis::Col}) {
+    const std::vector<std::uint32_t>& order =
+        axis == PivotAxis::Col ? table.col_field_order() : table.row_field_order();
+    if (const auto depth = field_position_in_order(order, field_index)) {
+      return std::pair<PivotAxis, std::size_t>{axis, *depth};
     }
-    return std::pair<PivotAxis, std::size_t>{stated_axis, stated.size() - 1U};
-  }
-  const PivotAxis other_axis = stated_axis == PivotAxis::Row ? PivotAxis::Col : PivotAxis::Row;
-  if (const auto depth = field_position_in_order(
-          other_axis == PivotAxis::Col ? table.col_field_order() : table.row_field_order(), field_index)) {
-    return std::pair<PivotAxis, std::size_t>{other_axis, *depth};
   }
   return std::nullopt;
 }
-
-}  // namespace
 
 bool apply_value_filters(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets,
                          std::size_t row_leaf_count, std::size_t col_leaf_count, PivotResult& result,
@@ -285,7 +271,7 @@ bool apply_value_filters(const PivotTable& table, const PivotCache& cache, const
       if (!field_index.has_value()) {
         continue;
       }
-      if (const auto target = value_filter_target(table, f, *field_index)) {
+      if (const auto target = value_filter_target(table, *field_index)) {
         apply_value_filter(state, f, target->first, target->second);
       }
     }

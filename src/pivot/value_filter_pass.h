@@ -7,6 +7,8 @@
 #define FORMULON_PIVOT_VALUE_FILTER_PASS_H_
 
 #include <cstddef>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "pivot/aggregator.h"
@@ -14,6 +16,7 @@
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_result.h"
 #include "pivot/pivot_table.h"
+#include "pivot/pivot_types.h"
 #include "value.h"
 
 namespace formulon::pivot {
@@ -71,6 +74,10 @@ void fill_subtotal_intersection(const PivotTable& table, const PivotCache& cache
 void fill_grand_totals(const PivotTable& table, const PivotCache& cache, const RecordBuckets& buckets, bool both_axes,
                        const std::vector<std::size_t>& row_leaves, const std::vector<std::size_t>& col_leaves,
                        PivotResult& result);
+
+/// The axis and depth a value filter on field `field_index` prunes: the field's own place on the row or column axis,
+/// wherever the field was when the filter was added. On a field on neither, a value filter is kept and prunes nothing.
+std::optional<std::pair<PivotAxis, std::size_t>> value_filter_target(const PivotTable& table, std::size_t field_index);
 
 /// Applies every value-axis filter of `table` to `result`.
 ///

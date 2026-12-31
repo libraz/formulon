@@ -75,6 +75,12 @@ inline bool is_value_filter_type(FilterType type) {
 /// to manual order.
 void drop_field_aggregates(PivotTable& table, std::size_t field_index);
 
+/// As `drop_field_aggregates`, for a field that leaves the report but stays in `table`: the value filters on it stay.
+void drop_unplaced_field_aggregates(PivotTable& table, std::size_t field_index);
+
+/// Removes the value filters on field `field_index`, those kept as read included.
+void drop_value_filters_on_field(PivotTable& table, std::size_t field_index);
+
 /// Empties the values area of `table`, removing the value filters scoring a
 /// data field, every format and chart format whose area names one, and every
 /// sort by one.
