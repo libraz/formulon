@@ -917,6 +917,15 @@ TEST(XlsbPivotCacheBridge, WhitespaceInAFormulaIsKept) {
   }
 }
 
+// IFERROR carries the jump attributes Excel writes in a calculated formula.
+TEST(XlsbPivotCacheBridge, IfErrorInAFormulaKeepsItsJumps) {
+  pivot::PivotCache cache = FirstCache("C13_calc_item");
+  cache.mutable_calculated_items()[0].formula = "IFERROR(Region[East]/0,1)";
+  EXPECT_EQ(WrittenFormula(cache),
+            (std::vector<std::uint8_t>{0x18, 0x1D, 0,    0,    0,    0,    0x1E, 0,    0,    0x06, 0x19, 0x80,
+                                       0x03, 0x00, 0x1E, 0x01, 0x00, 0x19, 0x08, 0x02, 0x00, 0x41, 0xE0, 0x01}));
+}
+
 // The records name an item by index; one that is not a plain word, or that reads as a position, is quoted in the text.
 TEST(XlsbPivotCacheBridge, AnItemNameThatNeedsQuotesIsReadQuoted) {
   for (const auto& [item, formula] :
