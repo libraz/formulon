@@ -2962,6 +2962,10 @@ class Workbook(_NoCopy):
 
         Saving does not schedule a pass for clean iterative cycles.
 
+        A save can leave out a feature its container or this writer has no form
+        for, such as a PivotTable the ``.xlsb`` records cannot hold, and still
+        succeed; :meth:`save_with_diagnostics` counts it in ``deferred_feature_count``.
+
         Args:
           dest: where to write. Omitted or ``None``, the archive is returned
             as ``bytes``. A ``str`` or :class:`os.PathLike` names a file to
@@ -2985,7 +2989,7 @@ class Workbook(_NoCopy):
           IoError: when the write fails, including while a pivot uses a cache
             without a worksheet source (see :meth:`add_pivot_cache`); a cache
             no pivot or slicer uses is not written. An ``.xlsb`` save of a
-            workbook holding a feature this writer cannot write to xlsb, or a
+            workbook holding a feature that is refused rather than left out, or a
             save to the other format of rich-value metadata kept as stored that
             does not convert while a cell names it, raises it with code
             ``StatusCode.IO_FEATURE_NOT_WRITABLE`` and writes nothing; the

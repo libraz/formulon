@@ -105,9 +105,11 @@ export interface Workbook {
    *  cached values. Saving does not schedule a pass for clean iterative cycles. An archive or writer failure
    *  throws with one of the `StatusCode.Io*` codes; an unknown `format` value with `StatusCode.InvalidArgument`.
    *  Saving fails with `StatusCode.IoWriteFailed` while a pivot uses a
-   *  cache without a worksheet source (see `addPivotCache`); a cache no pivot or slicer uses is not written. An
-   *  `.xlsb` save of a workbook holding a feature this writer cannot write to xlsb, or a save to the other format of
-   *  rich-value metadata kept as stored that does not convert while a cell names it, fails with
+   *  cache without a worksheet source (see `addPivotCache`); a cache no pivot or slicer uses is not written.
+   *  A save can leave out a feature its container or this writer has no form for, such as a PivotTable the `.xlsb`
+   *  records cannot hold, and still succeed; `saveWithDiagnostics` counts it in `deferredFeatureCount`. An
+   *  `.xlsb` save of a workbook holding a feature that is refused rather than left out, or a save to the other format
+   *  of rich-value metadata kept as stored that does not convert while a cell names it, fails with
    *  `StatusCode.IoFeatureNotWritable` and writes nothing; the error context's `kind=` names the feature and, for a
    *  sheet-scoped one, `sheet_index=` the sheet. A save of an icon set with an `AutoMin` / `AutoMax` threshold or
    *  floor, or an `.xlsb` save of a colour scale with one (only a loaded file holds either), fails with

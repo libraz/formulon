@@ -819,6 +819,10 @@ typedef enum {
  * retry starts from the same state and writes the same bytes.
  * Saving does not schedule a pass for clean iterative cycles.
  *
+ * A save can leave out a feature its container or this writer has no form
+ * for, such as a PivotTable the `.xlsb` records cannot hold, and still succeed;
+ * `fm_workbook_save_with_diagnostics` counts it in `deferred_feature_count`.
+ *
  * If the save recalculates, it includes every host result whose post was
  * accepted before that recalculation started, even if the post has not
  * returned yet because its listener is still running. A save without
@@ -834,11 +838,11 @@ typedef enum {
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `format` is outside `fm_workbook_format_t`;
  *         `FM_STATUS_IO_FEATURE_NOT_WRITABLE` (5028) when the workbook holds a
- *         feature this writer cannot write to xlsb, or, for a save to the other
- *         format, rich-value metadata kept as stored that does not convert while
- *         a cell names it, with nothing written: the error context's `kind=`
- *         names the feature and, for a sheet-scoped one, `sheet_index=` the
- *         sheet;
+ *         feature an xlsb save refuses instead of leaving out, or, for a save to
+ *         the other format, rich-value metadata kept as stored that does not
+ *         convert while a cell names it, with nothing written: the error
+ *         context's `kind=` names the feature and, for a sheet-scoped one,
+ *         `sheet_index=` the sheet;
  *         another `FM_STATUS_IO_*` code on archive / writer failure.
  */
 FM_API fm_status_t fm_workbook_save(fm_workbook_t* wb, int32_t format, uint8_t** out_bytes, size_t* out_len);
@@ -901,11 +905,11 @@ typedef struct {
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if any pointer argument is `NULL`;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) if `format` is outside `fm_workbook_format_t`;
  *         `FM_STATUS_IO_FEATURE_NOT_WRITABLE` (5028) when the workbook holds a
- *         feature this writer cannot write to xlsb, or, for a save to the other
- *         format, rich-value metadata kept as stored that does not convert while
- *         a cell names it, with nothing written: the error context's `kind=`
- *         names the feature and, for a sheet-scoped one, `sheet_index=` the
- *         sheet;
+ *         feature an xlsb save refuses instead of leaving out, or, for a save to
+ *         the other format, rich-value metadata kept as stored that does not
+ *         convert while a cell names it, with nothing written: the error
+ *         context's `kind=` names the feature and, for a sheet-scoped one,
+ *         `sheet_index=` the sheet;
  *         another `FM_STATUS_IO_*` code on archive / writer failure.
  */
 FM_API fm_status_t fm_workbook_save_with_diagnostics(fm_workbook_t* wb, int32_t format, uint8_t** out_bytes,
