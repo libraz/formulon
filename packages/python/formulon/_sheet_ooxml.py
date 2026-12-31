@@ -402,10 +402,10 @@ class SheetOoxml(_NoCopy):
         """Capture the style state of a selection as opaque bytes for :meth:`restore_range_xfs`.
 
         The capture holds the covered column styles (column selection), row
-        styles (row selection) and the XF and explicit mark of every cell
-        with its own format. Take it before :meth:`remap_range_xfs` to be able
-        to undo the edit. There is no cell ceiling on the capture or the
-        restore.
+        styles (row selection), the XF and explicit mark of every cell with
+        its own format, and the fonts inside each text formatted in parts.
+        Take it before :meth:`remap_range_xfs` to be able to undo the edit.
+        There is no cell ceiling on the capture or the restore.
         """
         rect = cell_rect(self._sheet._workbook, range, "range")
         sheet = self._sheet._index()
@@ -438,13 +438,17 @@ class SheetOoxml(_NoCopy):
         Captured axis styles and cell XFs are restored exactly; a cell of the
         captured rectangle that was not captured loses its own format. A captured default
         format on a blank cell comes back only where it overrides a row or
-        column format after the restore. Captures of earlier versions are
-        accepted. Values and formulas are untouched. An invalid capture (an
-        unknown version, a row outside the captured rectangle or out of order,
+        column format after the restore. The fonts inside a text formatted in
+        parts come back while the cell still holds that text formatted in
+        parts. Captures of earlier versions are accepted. Values and formulas
+        are untouched. An invalid capture (an unknown version, bytes cut short
+        or left over, a row outside the captured rectangle or out of order,
         entries out of order or overlapping, a column outside the rectangle, a
         span whose first column is past its last, a flag or tag with an unknown
-        value, or an XF past the cell-XF table) raises
-        :class:`InvalidArgumentError` and changes nothing.
+        value, an XF past the cell-XF table, a list of texts formatted in parts
+        that is empty, out of order or outside the rectangle, or a text whose
+        parts no cell can hold) raises :class:`InvalidArgumentError` and
+        changes nothing.
 
         Raises:
           TypeError: when ``bytes`` is not bytes-like.

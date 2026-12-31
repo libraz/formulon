@@ -13880,9 +13880,11 @@ FM_API fm_status_t fm_sheet_remap_range_xfs(fm_workbook_t* wb, size_t sheet_inde
  *        styles (row selection), and the XF and explicit-assignment mark of
  *        every cell with its own format.
  *
- * The capture is versioned (currently version 2); a capture of an earlier
- * version is still accepted by `fm_sheet_restore_range_xfs`. Neither this call
- * nor the restore has a cell ceiling.
+ * The capture is versioned: version 2, or version 3 when a cell of the
+ * selection holds text formatted in parts, whose fonts it then carries too. A
+ * capture of an earlier version is still accepted by
+ * `fm_sheet_restore_range_xfs`. Neither this call nor the restore has a cell
+ * ceiling.
  *
  * On success `*out_bytes` is a heap-allocated buffer of `*out_len` bytes
  * that MUST be released with `fm_buffer_destroy`. Both are zeroed before
@@ -13905,17 +13907,20 @@ FM_API fm_status_t fm_sheet_snapshot_range_xfs(const fm_workbook_t* wb, size_t s
  * Captured axis styles and cell XFs are restored exactly; a cell of the
  * captured rect that was not captured loses its own format. A captured default
  * format on a blank cell comes back only where it overrides a row or column
- * format after the restore. Values, formulas, phonetic runs and comments are
- * not touched.
+ * format after the restore. The fonts inside a text formatted in parts come
+ * back while the cell still holds that text formatted in parts. Values,
+ * formulas, phonetic runs and comments are not touched.
  *
  * @return `FM_STATUS_OK` (0) on success;
  *         `FM_STATUS_BINDING_NULL_POINTER` (7001) if `wb` is `NULL`, or `bytes` is `NULL`
  *         while `len > 0`;
  *         `FM_STATUS_SHEET_INDEX_OUT_OF_RANGE` (10) when `sheet_index` is out of range;
  *         `FM_STATUS_INVALID_ARGUMENT` (2) when the bytes are not a valid capture: an unknown
- *         version, a row outside the captured rectangle or out of order, entries out of order or
- *         overlapping, a column outside the rectangle, a span whose first column is past its last,
- *         a flag or tag with an unknown value, or an XF past the cell-XF table.
+ *         version, bytes cut short or left over, a row outside the captured rectangle or out of
+ *         order, entries out of order or overlapping, a column outside the rectangle, a span whose
+ *         first column is past its last, a flag or tag with an unknown value, an XF past the
+ *         cell-XF table, a list of texts formatted in parts that is empty, out of order or outside
+ *         the rectangle, or a text whose parts no cell can hold.
  *         Nothing changes on failure.
  */
 FM_API fm_status_t fm_sheet_restore_range_xfs(fm_workbook_t* wb, size_t sheet_index, const uint8_t* bytes, size_t len);

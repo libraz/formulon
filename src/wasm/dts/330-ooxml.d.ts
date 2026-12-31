@@ -266,18 +266,20 @@ export interface SheetOoxml {
    * not a whole row or column selection (the engine's own ceiling, not an Excel limit).
    */
   remapRangeXfs(range: CellRect | string, mapping: ReadonlyMap<number, number>): void;
-  /** Captures the XF state of a selection (covered column or row XFs and the XF of every cell with its own format)
-   *  as opaque, versioned bytes for `restoreRangeXfs`; use it to undo a `remapRangeXfs`. Neither call has a cell
-   *  ceiling. */
+  /** Captures the XF state of a selection (covered column or row XFs and the XF of every cell with its own format),
+   *  and the fonts inside each text formatted in parts, as opaque, versioned bytes for `restoreRangeXfs`; use it to
+   *  undo a `remapRangeXfs`. Neither call has a cell ceiling. */
   snapshotRangeXfs(range: CellRect | string): Uint8Array<ArrayBuffer>;
   /** Puts a `snapshotRangeXfs` capture back; captures of earlier versions are accepted. Captured axis styles and cell
    *  XFs are restored exactly; a cell of the captured range that was not captured loses its own format. A captured
    *  default format on a blank cell comes back only where it overrides a row or column format after the restore.
-   *  Values, formulas,
-   *  phonetic runs and comments are not touched. Bytes that are not a valid capture (an unknown version, a row
-   *  outside the captured rectangle or out of order, entries out of order or overlapping, a column outside the
-   *  rectangle, a span whose first column is past its last, a flag or tag with an unknown value, or an XF past the
-   *  cell-XF table) fail with `StatusCode.InvalidArgument`; nothing changes when it throws. */
+   *  The fonts inside a text formatted in parts come back while the cell still holds that text formatted in parts.
+   *  Values, formulas, phonetic runs and comments are not touched. Bytes that are not a valid capture (an unknown
+   *  version, bytes cut short or left over, a row outside the captured rectangle or out of order, entries out of
+   *  order or overlapping, a column outside the rectangle, a span whose first column is past its last, a flag or tag
+   *  with an unknown value, an XF past the cell-XF table, a list of texts formatted in parts that is empty, out of
+   *  order or outside the rectangle, or a text whose parts no cell can hold) fail with `StatusCode.InvalidArgument`;
+   *  nothing changes when it throws. */
   restoreRangeXfs(bytes: Uint8Array): void;
   /** The formatting a cell shows: the XF chosen from cell, row, column or the default, with its colours
    *  resolved. Conditional formatting is not applied. */

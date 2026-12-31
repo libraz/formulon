@@ -21,6 +21,7 @@
 #include "io/zip_reader.h"
 #include "row_cells.h"
 #include "sheet.h"
+#include "style_capture_bytes.h"
 #include "style_region.h"
 #include "styles.h"
 #include "support/roundtrip_symmetry.h"
@@ -35,6 +36,8 @@ namespace formulon {
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
+
+constexpr StyleRect kA1{0U, 0U, 0U, 0U};
 
 Workbook Load(const std::string& name) {
   const Bytes source = test::read_file_bytes(std::string(FORMULON_FIXTURES_DIR) + "/excel/cell_text_runs/" + name);
@@ -113,6 +116,16 @@ TEST_P(CellRunFonts, ARangeOrColumnEditDoesTheSame) {
   }
 }
 
+TEST_P(CellRunFonts, ACaptureBringsTheRunsBack) {
+  const std::string original = Items(*before_);
+  auto capture = before_->snapshot_range_style(0U, kA1);
+  ASSERT_TRUE(static_cast<bool>(capture));
+  ASSERT_TRUE(static_cast<bool>(before_->set_range_xf_index(0U, kA1, XfOfA1(*after_))));
+  ASSERT_TRUE(static_cast<bool>(before_->restore_range_style(0U, capture.value().data(), capture.value().size())));
+  EXPECT_EQ(Items(*before_), original);
+  EXPECT_EQ(XfOfA1(*before_), 0U);
+}
+
 INSTANTIATE_TEST_SUITE_P(
     Edits, CellRunFonts,
     ::testing::Values(
@@ -149,6 +162,61 @@ TEST(CellRunFontEdits, AStyleWithoutAFontKeepsTheRuns) {
   const std::uint32_t xf = intern_cell_xf(styles, cell);
   ASSERT_TRUE(static_cast<bool>(wb.set_cell_xf_index(0U, 0U, 0U, xf)));
   EXPECT_EQ(Items(wb), original);
+}
+
+TEST(CellRunFontEdits, ACaptureLeavesAnotherTextAlone) {
+  Workbook wb = Load("runs.xlsx");
+  auto capture = wb.snapshot_range_style(0U, kA1);
+  ASSERT_TRUE(static_cast<bool>(capture));
+  const std::vector<std::uint8_t> bytes = std::move(capture.value());
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, "alpha beta gamma")));
+  ASSERT_TRUE(static_cast<bool>(wb.restore_range_style(0U, bytes.data(), bytes.size())));
+  EXPECT_TRUE(wb.sheet(0).cell_at(0U, 0U)->format_runs().empty());
+
+  TextRun bold;
+  bold.text = "other";
+  bold.font = wb.styles().fonts.front();
+  ASSERT_TRUE(static_cast<bool>(wb.set_cell_text(0U, 0U, 0U, bold.text)));
+  wb.sheet(0).set_cell_format_runs(0U, 0U, {bold});
+  ASSERT_TRUE(static_cast<bool>(wb.restore_range_style(0U, bytes.data(), bytes.size())));
+  ASSERT_EQ(wb.sheet(0).cell_at(0U, 0U)->format_runs().size(), 1U);
+  EXPECT_EQ(wb.sheet(0).cell_at(0U, 0U)->format_runs().front().text, "other");
+}
+
+TEST(CellRunFontEdits, ACutShortCaptureIsRefused) {
+  Workbook wb = Load("runs.xlsx");
+  const std::string original = Items(wb);
+  auto capture = wb.snapshot_range_style(0U, kA1);
+  ASSERT_TRUE(static_cast<bool>(capture));
+  const std::vector<std::uint8_t>& bytes = capture.value();
+  for (std::size_t size = 0; size < bytes.size(); ++size) {
+    EXPECT_FALSE(static_cast<bool>(wb.restore_range_style(0U, bytes.data(), size))) << size;
+  }
+  EXPECT_EQ(Items(wb), original);
+  EXPECT_TRUE(static_cast<bool>(wb.restore_range_style(0U, bytes.data(), bytes.size())));
+}
+
+TEST(CellRunFontEdits, ARunListNoCellHoldsIsRefused) {
+  const auto accepted = [](std::vector<TextRun> runs, std::uint32_t row = 0U) {
+    std::vector<std::uint8_t> bytes;
+    append_cell_runs(bytes, {CellRuns{row, 0U, std::move(runs)}});
+    ByteReader in(bytes.data(), bytes.size());
+    std::vector<CellRuns> out;
+    return read_cell_runs(in, kA1, out) && in.at_end();
+  };
+  FontRecord font;
+  font.name = "Arial";
+  font.scheme = 2U;
+  const TextRun plain{"a", std::nullopt};
+  EXPECT_TRUE(accepted({plain, TextRun{"b", font}}));
+  EXPECT_FALSE(accepted({plain, TextRun{"b", font}}, 1U));
+  EXPECT_FALSE(accepted({}));
+  EXPECT_FALSE(accepted({plain}));
+  EXPECT_FALSE(accepted({TextRun{"b", font}, plain}));
+  EXPECT_FALSE(accepted({TextRun{"", font}}));
+  EXPECT_FALSE(accepted({TextRun{"\x81", font}}));
+  font.scheme = 3U;
+  EXPECT_FALSE(accepted({TextRun{"b", font}}));
 }
 
 TEST(CellRunFontEdits, LoadingAFormattedCellIsNotAnEdit) {

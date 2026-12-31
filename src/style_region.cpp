@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "cell.h"
+#include "cell_run_fonts.h"
 #include "sheet.h"
 #include "sheet_layout_edit.h"
 #include "style_capture_bytes.h"
@@ -25,6 +26,8 @@ namespace {
 constexpr std::uint8_t kSnapshotMagic[4] = {'F', 'M', 'R', 'S'};
 constexpr std::uint8_t kSnapshotVersionCells = 1U;
 constexpr std::uint8_t kSnapshotVersion = 2U;
+// Version 2 followed by the formatted text runs, written only when the rectangle has some.
+constexpr std::uint8_t kSnapshotVersionRuns = 3U;
 constexpr std::uint8_t kEntryCell = 0U;
 constexpr std::uint8_t kEntryRun = 1U;
 constexpr std::uint8_t kCapturesColumns = 1U;
@@ -598,7 +601,8 @@ Expected<void, Error> set_range_xf_index(Sheet& sheet, const StyleRect& rect, st
 
 std::vector<std::uint8_t> snapshot_range_style(const Sheet& sheet, const StyleRect& rect) {
   std::vector<std::uint8_t> out(std::begin(kSnapshotMagic), std::end(kSnapshotMagic));
-  out.push_back(kSnapshotVersion);
+  const std::vector<CellRuns> text_runs = capture_cell_runs(sheet, rect);
+  out.push_back(text_runs.empty() ? kSnapshotVersion : kSnapshotVersionRuns);
   append_u32(out, rect.first_row);
   append_u32(out, rect.first_col);
   append_u32(out, rect.last_row);
@@ -670,6 +674,9 @@ std::vector<std::uint8_t> snapshot_range_style(const Sheet& sheet, const StyleRe
     ++groups;
   }
   put_u32_at(out, group_count_at, groups);
+  if (!text_runs.empty()) {
+    append_cell_runs(out, text_runs);
+  }
   return out;
 }
 
@@ -745,18 +752,18 @@ bool parse_rows_v2(ByteReader& in, const StyleRect& rect, std::size_t xf_count, 
   return true;
 }
 
-// Decodes a `snapshot_range_style` capture of either version; false on any
+// Decodes a `snapshot_range_style` capture of any version; false on any
 // malformed field.
 bool parse_capture(const std::uint8_t* bytes, std::size_t len, std::size_t xf_count, StyleRect& rect,
                    std::uint8_t& flags, std::vector<ColumnSegment>& cols, std::vector<RowStyle>& rows,
-                   std::vector<CapturedCell>& cells, std::vector<CapturedRun>& runs) {
+                   std::vector<CapturedCell>& cells, std::vector<CapturedRun>& runs, std::vector<CellRuns>& text_runs) {
   if (bytes == nullptr || len < sizeof(kSnapshotMagic) ||
       !std::equal(std::begin(kSnapshotMagic), std::end(kSnapshotMagic), bytes)) {
     return false;
   }
   ByteReader in(bytes + sizeof(kSnapshotMagic), len - sizeof(kSnapshotMagic));
   std::uint8_t version = 0;
-  if (!in.u8(version) || (version != kSnapshotVersionCells && version != kSnapshotVersion) || !in.u32(rect.first_row) ||
+  if (!in.u8(version) || version < kSnapshotVersionCells || version > kSnapshotVersionRuns || !in.u32(rect.first_row) ||
       !in.u32(rect.first_col) || !in.u32(rect.last_row) || !in.u32(rect.last_col) || !in.u8(flags) ||
       rect.first_row > rect.last_row || rect.first_col > rect.last_col || rect.last_row >= Sheet::kMaxRows ||
       rect.last_col >= Sheet::kMaxCols ||
@@ -792,7 +799,8 @@ bool parse_capture(const std::uint8_t* bytes, std::size_t len, std::size_t xf_co
   }
   const bool entries_ok = version == kSnapshotVersionCells ? parse_cells_v1(in, rect, xf_count, cells)
                                                            : parse_rows_v2(in, rect, xf_count, cells, runs);
-  return entries_ok && in.at_end();
+  const bool runs_ok = version != kSnapshotVersionRuns || read_cell_runs(in, rect, text_runs);
+  return entries_ok && runs_ok && in.at_end();
 }
 
 }  // namespace
@@ -805,7 +813,8 @@ Expected<void, Error> restore_range_style(Sheet& sheet, const std::uint8_t* byte
   std::vector<RowStyle> rows;
   std::vector<CapturedCell> cells;
   std::vector<CapturedRun> runs;
-  if (!parse_capture(bytes, len, xf_count, rect, flags, cols, rows, cells, runs)) {
+  std::vector<CellRuns> text_runs;
+  if (!parse_capture(bytes, len, xf_count, rect, flags, cols, rows, cells, runs, text_runs)) {
     return make_error(FormulonErrorCode::kInvalidArgument, "bytes is not a valid range style capture");
   }
 
@@ -853,6 +862,7 @@ Expected<void, Error> restore_range_style(Sheet& sheet, const std::uint8_t* byte
     }
     sheet.set_style_runs(run.row, run.first, static_cast<std::uint64_t>(run.last) + 1U, run.xf);
   }
+  restore_cell_runs(sheet, std::move(text_runs));
   return Expected<void, Error>::Ok();
 }
 

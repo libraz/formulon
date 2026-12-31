@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace formulon {
@@ -40,6 +41,15 @@ class ByteReader {
     for (int shift = 0; shift < 32; shift += 8) {
       out |= static_cast<std::uint32_t>(bytes_[pos_++]) << shift;
     }
+    return true;
+  }
+  /// The next `count` bytes as text.
+  bool text(std::uint32_t count, std::string& out) {
+    if (count > len_ - pos_) {
+      return false;
+    }
+    out.assign(reinterpret_cast<const char*>(bytes_ + pos_), count);
+    pos_ += count;
     return true;
   }
   bool at_end() const { return pos_ == len_; }

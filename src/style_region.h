@@ -105,11 +105,13 @@ Expected<void, Error> set_range_xf_index(Sheet& sheet, const StyleRect& rect, st
 
 /// Captures the style state `remap_range_style` and the axis / cell style
 /// setters can change inside `rect` as opaque, versioned bytes: the axis
-/// records, then per row the formatted cells and the style runs, clipped.
+/// records, then per row the formatted cells and the style runs, clipped,
+/// then the formatted text runs of the cells that have some.
 std::vector<std::uint8_t> snapshot_range_style(const Sheet& sheet, const StyleRect& rect);
 
-/// Puts a `snapshot_range_style` capture back, of this or the earlier
-/// per-cell version. Runs and stored cells in the captured rect that were not
+/// Puts a `snapshot_range_style` capture back, of this or an earlier
+/// version. A cell's captured text runs come back while it still has runs over
+/// the same text. Runs and stored cells in the captured rect that were not
 /// captured lose their style; a captured explicit default comes back only
 /// where an axis format still makes it observable. Fails with
 /// `kInvalidArgument`, changing nothing, on malformed bytes (rows or entries

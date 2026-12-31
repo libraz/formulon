@@ -162,6 +162,14 @@ TEST(FormulonCApiRangeStyleRuns, HyperlinkOverTenThousandRowsGrowsMemoryByLessTh
   EXPECT_LT(MemoryBytes(wb) - before, kTwoMiB);
 }
 
+TEST(FormulonCApiRangeStyleRuns, ATextInOneFontIsCapturedAsVersionTwo) {
+  WorkbookGuard wb;
+  MakeWorkbook(wb);
+  ASSERT_EQ(fm_sheet_set_text(wb.handle, 0, 1U, 0U, "x"), 0);
+  ASSERT_EQ(fm_sheet_set_cell_xf_index(wb.handle, 0, 1U, 0U, 2U), 0);
+  EXPECT_EQ(Snapshot(wb, {0U, 0U, 4U, 4U}), Blob::Header(2U).u32(1U).u32(1U).u32(1U).cell(0U, 2U, 1U).bytes);
+}
+
 TEST(FormulonCApiRangeStyleRuns, AreaGuardBoundaries) {
   {
     // A1:LCB16384 is exactly 2^27 cells.
@@ -636,6 +644,8 @@ INSTANTIATE_TEST_SUITE_P(
         RefusalCase{"xf_past_table", Blob::Header(2U).u32(1U).u32(1U).u32(1U).run(0U, 0U, 10U)},
         RefusalCase{"unknown_tag", Blob::Header(2U).u32(1U).u32(1U).u32(1U).u8(2U).u32(0U).u32(0U).u32(3U)},
         RefusalCase{"explicit_flag_out_of_range", Blob::Header(2U).u32(1U).u32(1U).u32(1U).cell(0U, 3U, 2U)},
-        RefusalCase{"unknown_version", Blob::Header(3U).u32(0U)},
+        RefusalCase{"unknown_version", Blob::Header(4U).u32(0U)},
+        RefusalCase{"text_runs_missing", Blob::Header(3U).u32(0U)},
+        RefusalCase{"text_runs_empty", Blob::Header(3U).u32(0U).u32(0U)},
         RefusalCase{"trailing_bytes", Blob::Header(2U).u32(0U).u8(0U)}),
     [](const ::testing::TestParamInfo<RefusalCase>& param_info) { return std::string(param_info.param.name); });

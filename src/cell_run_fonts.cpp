@@ -3,6 +3,7 @@
 
 #include "cell_run_fonts.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <string>
@@ -19,7 +20,7 @@
 namespace formulon {
 namespace {
 
-// Every field of a font. `visit` returns false to stop.
+// Every field of a font, in capture order. `visit` returns false to stop.
 template <typename Font, typename Visit>
 bool visit_font(Font& font, Visit&& visit) {
   return visit(font.name) && visit(font.size) && visit(font.has_size) && visit(font.has_bold) && visit(font.bold) &&
@@ -61,6 +62,39 @@ struct FieldWriter {
   }
   bool operator()(const bool& value) const { return (*this)(static_cast<std::uint8_t>(value ? 1U : 0U)); }
   bool operator()(const ColorSpec::Kind& value) const { return (*this)(static_cast<std::uint8_t>(value)); }
+};
+
+struct FieldReader {
+  ByteReader& in;
+
+  bool operator()(std::string& value) const {
+    std::uint32_t size = 0;
+    return in.u32(size) && in.text(size, value);
+  }
+  bool operator()(double& value) const {
+    std::uint32_t low = 0;
+    std::uint32_t high = 0;
+    if (!in.u32(low) || !in.u32(high)) {
+      return false;
+    }
+    const std::uint64_t bits = (static_cast<std::uint64_t>(high) << 32U) | low;
+    std::memcpy(&value, &bits, sizeof(value));
+    return std::isfinite(value);
+  }
+  bool operator()(std::uint32_t& value) const { return in.u32(value); }
+  bool operator()(std::uint8_t& value) const { return in.u8(value); }
+  bool operator()(bool& value) const {
+    std::uint8_t byte = 0;
+    const bool ok = in.u8(byte) && byte <= 1U;
+    value = byte != 0U;
+    return ok;
+  }
+  bool operator()(ColorSpec::Kind& value) const {
+    std::uint8_t byte = 0;
+    const bool ok = in.u8(byte) && byte <= static_cast<std::uint8_t>(ColorSpec::Kind::kAuto);
+    value = ok ? static_cast<ColorSpec::Kind>(byte) : ColorSpec::Kind::kNone;
+    return ok;
+  }
 };
 
 std::vector<std::uint8_t> font_bytes(const FontRecord& font) {
@@ -179,6 +213,15 @@ std::vector<StyleCell> cells_with_runs(const Sheet& sheet, const StyleRect& rect
   return out;
 }
 
+// Whether the font's enumerated fields hold values of their `FontRecord` tables.
+bool has_known_codes(const FontRecord& font) {
+  return font.underline <= 4U && font.vert_align <= 2U && font.scheme <= 2U;
+}
+
+bool is_continuation_byte(char c) {
+  return (static_cast<unsigned char>(c) & 0xC0U) == 0x80U;
+}
+
 }  // namespace
 
 CellRunFontEdit::CellRunFontEdit(Sheet& sheet, const StylesTable& styles, const StyleRect& rect)
@@ -218,6 +261,77 @@ void CellRunFontEdit::apply(ExcelLocale locale) const {
       }
     }
     sheet_.set_cell_format_runs(edited.at.row, edited.at.col, joined_equal_neighbours(std::move(runs)));
+  }
+}
+
+std::vector<CellRuns> capture_cell_runs(const Sheet& sheet, const StyleRect& rect) {
+  std::vector<CellRuns> out;
+  for (const StyleCell& at : cells_with_runs(sheet, rect)) {
+    out.push_back(CellRuns{at.row, at.col, sheet.cell_at(at.row, at.col)->format_runs()});
+  }
+  return out;
+}
+
+void append_cell_runs(std::vector<std::uint8_t>& out, const std::vector<CellRuns>& cells) {
+  append_u32(out, static_cast<std::uint32_t>(cells.size()));
+  for (const CellRuns& cell : cells) {
+    append_u32(out, cell.row);
+    append_u32(out, cell.col);
+    append_u32(out, static_cast<std::uint32_t>(cell.runs.size()));
+    for (const TextRun& run : cell.runs) {
+      append_text(out, run.text);
+      out.push_back(run.font ? 1U : 0U);
+      if (run.font) {
+        (void)visit_font(*run.font, FieldWriter{out});
+      }
+    }
+  }
+}
+
+bool read_cell_runs(ByteReader& in, const StyleRect& rect, std::vector<CellRuns>& out) {
+  const FieldReader read{in};
+  std::uint32_t count = 0;
+  if (!in.u32(count) || count == 0U) {
+    return false;
+  }
+  for (std::uint32_t i = 0; i < count; ++i) {
+    CellRuns cell;
+    std::uint32_t runs = 0;
+    if (!in.u32(cell.row) || !in.u32(cell.col) || !in.u32(runs) || runs == 0U || cell.row < rect.first_row ||
+        cell.row > rect.last_row || cell.col < rect.first_col || cell.col > rect.last_col ||
+        (!out.empty() && (cell.row < out.back().row || (cell.row == out.back().row && cell.col <= out.back().col)))) {
+      return false;
+    }
+    for (std::uint32_t r = 0; r < runs; ++r) {
+      TextRun run;
+      bool has_font = false;
+      if (!read(run.text) || run.text.empty() || is_continuation_byte(run.text.front()) || !read(has_font) ||
+          (!has_font && (r != 0U || runs == 1U))) {
+        return false;
+      }
+      if (has_font && (!visit_font(run.font.emplace(), read) || !has_known_codes(*run.font))) {
+        return false;
+      }
+      cell.runs.push_back(std::move(run));
+    }
+    out.push_back(std::move(cell));
+  }
+  return true;
+}
+
+void restore_cell_runs(Sheet& sheet, std::vector<CellRuns> cells) {
+  for (CellRuns& captured : cells) {
+    const Cell* cell = sheet.cell_at(captured.row, captured.col);
+    if (cell == nullptr || cell->format_runs().empty()) {
+      continue;
+    }
+    std::string text;
+    for (const TextRun& run : captured.runs) {
+      text += run.text;
+    }
+    if (cell->cached_value.as_text() == text) {
+      sheet.set_cell_format_runs(captured.row, captured.col, std::move(captured.runs));
+    }
   }
 }
 
