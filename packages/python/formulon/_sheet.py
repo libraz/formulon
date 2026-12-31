@@ -2748,8 +2748,10 @@ class Sheet(_NoCopy):
         off and clears every column's totals settings (the next ``totals_row=True`` writes fresh defaults).
         A span covering the whole table removes it.
 
-        Slicers connected to a pivot table this removes lose that connection and stay over its
-        pivot cache; those held in an ``.xlsb`` book's binary parts are left as read.
+        A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed
+        when all the rows or columns under the frame are deleted; otherwise it stays. A slicer that
+        stays, connected to a pivot table this removes, loses that connection and stays over its
+        pivot cache. Slicers held in an ``.xlsb`` book's binary parts are left as read.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2832,8 +2834,10 @@ class Sheet(_NoCopy):
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
         the reader cannot follow to its end, every such edit of the workbook is.
 
-        Slicers connected to a pivot table this removes lose that connection and stay over its
-        pivot cache; those held in an ``.xlsb`` book's binary parts are left as read.
+        A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed
+        when all the rows or columns under the frame are deleted; otherwise it stays. A slicer that
+        stays, connected to a pivot table this removes, loses that connection and stays over its
+        pivot cache. Slicers held in an ``.xlsb`` book's binary parts are left as read.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2904,8 +2908,10 @@ class Sheet(_NoCopy):
         follows the table rules of :meth:`delete_rows` (header row refused, all data rows keep the first,
         a totals-row delete turns totals off).
 
-        Slicers connected to a pivot table this removes lose that connection and stay over its
-        pivot cache; those held in an ``.xlsb`` book's binary parts are left as read.
+        A range covering every column (``UP``) or every row (``LEFT``) removes slicers as
+        :meth:`delete_rows` / :meth:`delete_columns` do; a narrower band moves no slicer frame. A
+        slicer that stays, connected to a pivot table this removes, loses that connection and stays
+        over its pivot cache. Slicers held in an ``.xlsb`` book's binary parts are left as read.
 
         Raises as :meth:`insert_cells`, with the direction rule reversed (``DOWN`` and ``RIGHT`` are
         refused with ``InvalidArgumentError``) and no push-off refusal; a delete over part of a table or

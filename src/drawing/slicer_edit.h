@@ -168,8 +168,8 @@ void remove_pivot_cache_slicers(Workbook& wb, const pivot::PivotCache& cache);
 void remove_lost_field_slicers(Workbook& wb, const pivot::PivotCache& cache,
                                const std::vector<std::string>& old_fields);
 
-/// Names of the slicers of `sheet` that have a drawing frame; pass them to `remove_unframed_slicers` after an
-/// edit that may delete frames.
+/// Names of the slicers of `sheet`, over a table or a pivot cache, that have a drawing frame; pass them to
+/// `remove_unframed_slicers` after an edit that may delete frames.
 std::vector<std::string> framed_slicers(const Workbook& wb, std::size_t sheet);
 
 /// Removes the slicers named in `framed` that no longer have a frame, with their caches when unused, and returns

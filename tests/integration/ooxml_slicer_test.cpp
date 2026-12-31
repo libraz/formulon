@@ -104,7 +104,8 @@ std::string TableXml() {
          "name=\"Amount\"/></tableColumns></table>";
 }
 
-std::string DrawingXml(int from_row = 1, const char* edit_as = "oneCell", bool extra_shape = false) {
+std::string DrawingXml(int from_row = 1, const char* edit_as = "oneCell", bool extra_shape = false,
+                       const std::string& slicer = "Region") {
   const std::string row = std::to_string(from_row);
   const std::string to_row = std::to_string(from_row + 10);
   return std::string(kDecl) +
@@ -120,10 +121,14 @@ std::string DrawingXml(int from_row = 1, const char* edit_as = "oneCell", bool e
          "</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><mc:AlternateContent "
          "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice "
          "xmlns:sle15=\"http://schemas.microsoft.com/office/drawing/2012/slicer\" Requires=\"sle15\">"
-         "<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"2\" name=\"Region\"/>"
+         "<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"2\" name=\"" +
+         slicer +
+         "\"/>"
          "<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>"
          "</xdr:xfrm><a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/drawing/2010/slicer\">"
-         "<sle:slicer xmlns:sle=\"http://schemas.microsoft.com/office/drawing/2010/slicer\" name=\"Region\"/>"
+         "<sle:slicer xmlns:sle=\"http://schemas.microsoft.com/office/drawing/2010/slicer\" name=\"" +
+         slicer +
+         "\"/>"
          "</a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice><mc:Fallback><xdr:sp macro=\"\" textlink=\"\">"
          "<xdr:nvSpPr><xdr:cNvPr id=\"0\" name=\"\"/><xdr:cNvSpPr><a:spLocks noTextEdit=\"1\"/></xdr:cNvSpPr>"
          "</xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1828800\" cy=\"2438400\"/></a:xfrm>"
@@ -157,6 +162,10 @@ struct Options {
   /// `editAs` of the slicer frame, and whether the drawing also holds an unrelated shape.
   const char* edit_as = "oneCell";
   bool extra_shape = false;
+  /// Name of the slicer the frame shows; the pivot slicer is "Product".
+  const char* framed = "Region";
+  /// First row of the frame, counted from zero.
+  int from_row = 1;
 };
 
 /// Workbook + sheet with one table and, by default, one table slicer as a desktop spreadsheet writes it.
@@ -201,7 +210,8 @@ std::vector<std::uint8_t> SlicerPackage(const Options& opt = {}) {
       parts.push_back({"xl/slicerCaches/slicerCache2.xml", PivotCacheXml(), {}});
     }
     book_ext += "</extLst>";
-    parts.push_back({"xl/drawings/drawing1.xml", DrawingXml(1, opt.edit_as, opt.extra_shape), {}});
+    parts.push_back(
+        {"xl/drawings/drawing1.xml", DrawingXml(opt.from_row, opt.edit_as, opt.extra_shape, opt.framed), {}});
     parts.push_back({"xl/slicers/slicer1.xml", SlicerXml(opt.pivot), {}});
     parts.push_back({"xl/slicerCaches/slicerCache1.xml", CacheXml(), {}});
   }
@@ -852,6 +862,46 @@ TEST(SlicerFidelity, DeletingTheLastFramesCellsLeavesNoSlicerState) {
   }
   EXPECT_FALSE(Has(ReadPart(saved, "xl/workbook.xml"), "Slicer_"));
   EXPECT_FALSE(Has(ReadPart(saved, "xl/worksheets/sheet1.xml"), "extLst"));
+}
+
+TEST(SlicerFidelity, DeletingAPivotSlicersFrameRemovesTheSlicerAndItsCache) {
+  for (const bool rows : {false, true}) {
+    SCOPED_TRACE(rows ? "rows" : "columns");
+    Workbook wb = LoadOrDie(SlicerPackage({true, true, "rId3", "twoCell", false, "Product", 9}));
+    if (rows) {
+      ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 9, 11)));
+    } else {
+      ASSERT_TRUE(static_cast<bool>(wb.delete_cols(0, 4, 3)));
+    }
+    const auto saved = SaveOrDie(wb);
+    ExpectSelfConsistent(saved);
+    EXPECT_FALSE(HasPart(saved, "xl/slicerCaches/slicerCache2.xml"));
+    EXPECT_FALSE(HasPart(saved, "xl/drawings/drawing1.xml"));
+    const std::string book = ReadPart(saved, "xl/workbook.xml");
+    EXPECT_FALSE(Has(book, "Slicer_Pivot")) << book;
+    EXPECT_FALSE(Has(book, "{BBE1A952-AA13-448e-AADC-164F8A28A991}")) << book;
+    // The table slicer had no frame before the edit, so the edit does not remove it.
+    EXPECT_TRUE(Has(book, "\"Slicer_Region\"")) << book;
+    const std::string slicers = ReadPart(saved, "xl/slicers/slicer1.xml");
+    EXPECT_FALSE(Has(slicers, "Slicer_Pivot")) << slicers;
+    EXPECT_TRUE(Has(slicers, "name=\"Region\"")) << slicers;
+  }
+}
+
+// One row of the frame left, or a frame that only moves with cells, keeps the slicer.
+TEST(SlicerFidelity, APivotSlicerStaysWhileItsFrameDoes) {
+  for (const bool moves_only : {false, true}) {
+    SCOPED_TRACE(moves_only ? "move" : "move and size");
+    Workbook wb =
+        LoadOrDie(SlicerPackage({true, true, "rId3", moves_only ? "oneCell" : "twoCell", false, "Product", 9}));
+    ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 9, moves_only ? 11 : 9)));
+    const auto saved = SaveOrDie(wb);
+    ExpectSelfConsistent(saved);
+    EXPECT_TRUE(HasPart(saved, "xl/slicerCaches/slicerCache2.xml"));
+    EXPECT_TRUE(Has(ReadPart(saved, "xl/slicers/slicer1.xml"), "Slicer_Pivot"));
+    EXPECT_TRUE(Has(ReadPart(saved, "xl/drawings/drawing1.xml"), "sle:slicer"));
+    EXPECT_TRUE(Has(ReadPart(saved, "xl/workbook.xml"), "\"Slicer_Pivot\""));
+  }
 }
 
 }  // namespace

@@ -503,8 +503,10 @@ export interface Sheet {
    *  off and clears every column's totals settings; the next `totalsRow: true` writes fresh defaults. A span covering
    *  the whole table removes it.
    *
-   *  Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache; those held in
-   *  an `.xlsb` book's binary parts are left as read.
+   *  A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed when all the rows or
+   *  columns under the frame are deleted; otherwise it stays. A slicer that stays, connected to a pivot table this
+   *  removes, loses that connection and stays over its pivot cache. Slicers held in an `.xlsb` book's binary parts are
+   *  left as read.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -532,8 +534,10 @@ export interface Sheet {
    *  array block or PivotTable, or would push one of them or a table past
    *  the sheet bound; the workbook is unchanged.
    *
-   *  Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache; those held in
-   *  an `.xlsb` book's binary parts are left as read.
+   *  A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed when all the rows or
+   *  columns under the frame are deleted; otherwise it stays. A slicer that stays, connected to a pivot table this
+   *  removes, loses that connection and stays over its pivot cache. Slicers held in an `.xlsb` book's binary parts are
+   *  left as read.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -583,8 +587,9 @@ export interface Sheet {
    *  the table rules of `deleteRows` (header row refused, all data rows keep the first, totals row delete turns
    *  totals off). These refusals leave the workbook unchanged.
    *
-   *  Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache; those held in
-   *  an `.xlsb` book's binary parts are left as read.
+   *  A range covering every column (`Up`) or every row (`Left`) removes slicers as `deleteRows` / `deleteColumns` do;
+   *  a narrower band moves no slicer frame. A slicer that stays, connected to a pivot table this removes, loses that
+   *  connection and stays over its pivot cache. Slicers held in an `.xlsb` book's binary parts are left as read.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

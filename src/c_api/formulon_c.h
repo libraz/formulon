@@ -1374,8 +1374,10 @@ FM_API fm_status_t fm_sheet_insert_rows(fm_workbook_t* wb, size_t sheet_index, u
  *        totals row turns the table's totals off and clears every column's
  *        totals settings. A span covering the whole table removes it.
  *
- * Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache; those held in
- * an `.xlsb` book's binary parts are left as read.
+ * A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed when all the rows or
+ * columns under the frame are deleted (see `fm_sheet_remove_drawing`); otherwise it stays. A slicer that stays,
+ * connected to a pivot table this removes, loses that connection and stays over its pivot cache. Slicers held in an
+ * `.xlsb` book's binary parts are left as read.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -1491,8 +1493,10 @@ FM_API fm_status_t fm_sheet_insert_cells(fm_workbook_t* wb, size_t sheet_index, 
  * `fm_sheet_delete_rows` (header row refused, all data rows keep the first,
  * totals row delete turns totals off).
  *
- * Slicers connected to a pivot table this removes lose that connection and stay over its pivot cache; those held in
- * an `.xlsb` book's binary parts are left as read.
+ * A range covering every column (`UP`) or every row (`LEFT`) removes slicers as `fm_sheet_delete_rows` /
+ * `fm_sheet_delete_columns` do; a narrower band moves no slicer frame. A slicer that stays, connected to a pivot
+ * table this removes, loses that connection and stays over its pivot cache. Slicers held in an `.xlsb` book's binary
+ * parts are left as read.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -16892,9 +16896,10 @@ FM_API fm_status_t fm_sheet_add_picture(fm_workbook_t* wb, size_t sheet_index, c
  *        when no other slicer uses it, and the sheet's drawing when it held
  *        nothing else.
  *
- * Removing a table or a sheet, taking a column out of its table (by a
- * delete or a resize), or deleting the rows or columns under a slicer's
- * frame, removes the slicers bound to it the same way.
+ * Removing a table or a sheet, or taking a column out of its table (by a
+ * delete or a resize), removes the slicers bound to it the same way. Deleting
+ * all the rows or columns under a slicer whose frame moves and sizes with
+ * cells also removes it that way, a slicer on a pivot table included.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

@@ -828,9 +828,8 @@ std::vector<CachePart> caches_where(const Workbook& wb, FunctionRef<bool(const p
   return caches;
 }
 
-// Removes the slicers of `sheet` that use one of `caches`, each cache with its last slicer.
-void remove_cache_slots(Workbook& wb, std::size_t sheet, const std::vector<CachePart>& caches,
-                        std::vector<std::string>& dropped) {
+// The slicers of `sheet` that use one of `caches`, in list order, with their names and parts only.
+std::vector<Slot> cache_slots(const Workbook& wb, std::size_t sheet, const std::vector<CachePart>& caches) {
   std::vector<Slot> slots;
   for (const UnknownRelationship& rel : wb.sheet(sheet).unknown_relationships()) {
     pugi::xml_document doc;
@@ -851,6 +850,21 @@ void remove_cache_slots(Workbook& wb, std::size_t sheet, const std::vector<Cache
       }
     }
   }
+  return slots;
+}
+
+// The slicers of `sheet` over a table or a pivot cache, as `cache_slots` gives them.
+std::vector<Slot> every_slot(const Workbook& wb, std::size_t sheet) {
+  const std::vector<UnknownRelationship>& rels = wb.sheet(sheet).unknown_relationships();
+  if (std::none_of(rels.begin(), rels.end(), [](const UnknownRelationship& rel) { return rel.type == kRelSlicer; })) {
+    return {};
+  }
+  const auto any = [](const pugi::xml_document&) { return true; };
+  return cache_slots(wb, sheet, caches_where(wb, any));
+}
+
+// Removes `slots` of `sheet`, each cache with its last slicer.
+void remove_slots(Workbook& wb, std::size_t sheet, const std::vector<Slot>& slots, std::vector<std::string>& dropped) {
   for (const Slot& slot : slots) {
     static_cast<void>(remove_slot(wb, sheet, slot, dropped));
   }
@@ -863,7 +877,7 @@ void remove_caches(Workbook& wb, const std::vector<CachePart>& caches) {
   }
   std::vector<std::string> dropped;
   for (std::size_t sheet = 0; sheet < wb.sheet_count(); ++sheet) {
-    remove_cache_slots(wb, sheet, caches, dropped);
+    remove_slots(wb, sheet, cache_slots(wb, sheet, caches), dropped);
   }
   for (const CachePart& cache : caches) {
     // A cache no slicer uses has not gone with one.
@@ -877,51 +891,30 @@ void remove_caches(Workbook& wb, const std::vector<CachePart>& caches) {
   }
 }
 
-// Which slicers a cascade removes: those of a table (only those on `columns` when given), or those that lost the
-// frame they had (`framed` lists the slicers that had one).
-struct Match {
-  bool by_table = false;
-  std::uint32_t table_id = 0;
-  const std::vector<std::string>* framed = nullptr;
-  const std::vector<std::uint32_t>* columns = nullptr;
-};
-
 // Whether `columns`, null for every column of the table, holds `id`.
 bool names_column(const std::vector<std::uint32_t>* columns, std::uint32_t id) {
   return columns == nullptr || std::find(columns->begin(), columns->end(), id) != columns->end();
 }
 
-bool matches(const Match& match, const Slot& slot) {
-  if (match.by_table) {
-    return slot.table_id == match.table_id && names_column(match.columns, slot.column_id);
-  }
-  return slot.info.object.object_id == 0 &&
-         std::find(match.framed->begin(), match.framed->end(), slot.info.name) != match.framed->end();
-}
-
-void remove_matching(Workbook& wb, std::size_t sheet, const Match& match, std::vector<std::string>& dropped) {
-  // One listing pass decides whether anything matches; removal re-walks, since each removal rewrites the parts.
+// Removes the slicers of `sheet` on the table `table_id`, only those on `columns` when given.
+void remove_table_slots(Workbook& wb, std::size_t sheet, std::uint32_t table_id,
+                        const std::vector<std::uint32_t>* columns, std::vector<std::string>& dropped) {
   std::vector<Slot> slots;
-  if (!scan(wb, sheet, 0, nullptr, &slots) ||
-      std::none_of(slots.begin(), slots.end(), [&match](const Slot& slot) { return matches(match, slot); })) {
+  if (!scan(wb, sheet, 0, nullptr, &slots)) {
     return;
   }
-  Slot slot;
-  for (std::size_t i = 0;;) {
-    auto found = scan(wb, sheet, i, &slot, nullptr);
-    if (!found || !found.value()) {
-      return;
-    }
-    if (!matches(match, slot) || !remove_slicer_at(wb, sheet, i, dropped)) {
-      ++i;
-    }
-  }
+  slots.erase(std::remove_if(slots.begin(), slots.end(),
+                             [&](const Slot& slot) {
+                               return slot.table_id != table_id || !names_column(columns, slot.column_id);
+                             }),
+              slots.end());
+  remove_slots(wb, sheet, slots, dropped);
 }
 
 void remove_table_slicers_at(Workbook& wb, std::uint32_t table_id, const std::vector<std::uint32_t>* columns,
                              std::vector<std::string>& dropped) {
   for (std::size_t sheet = 0; sheet < wb.sheet_count(); ++sheet) {
-    remove_matching(wb, sheet, Match{true, table_id, nullptr, columns}, dropped);
+    remove_table_slots(wb, sheet, table_id, columns, dropped);
   }
   for (const UnknownRelationship& rel : std::vector<UnknownRelationship>(wb.unknown_workbook_rels())) {
     pugi::xml_document doc;
@@ -993,8 +986,7 @@ std::vector<std::string> remove_sheet_slicers(Workbook& wb, std::size_t sheet) {
       remove_table_slicers_at(wb, table.id, nullptr, dropped);
     }
   }
-  const auto any = [](const pugi::xml_document&) { return true; };
-  remove_cache_slots(wb, sheet, caches_where(wb, any), dropped);
+  remove_slots(wb, sheet, every_slot(wb, sheet), dropped);
   for (const std::unique_ptr<pivot::PivotTable>& table : wb.sheet(sheet).pivot_tables()) {
     if (table != nullptr) {
       disconnect_pivot_from_slicers(wb, sheet, table->name());
@@ -1031,10 +1023,14 @@ void remove_lost_field_slicers(Workbook& wb, const pivot::PivotCache& cache,
 
 std::vector<std::string> framed_slicers(const Workbook& wb, std::size_t sheet) {
   std::vector<std::string> names;
-  auto infos = list_slicers(wb, sheet);
-  for (const SlicerInfo& info : infos ? infos.value() : std::vector<SlicerInfo>()) {
-    if (info.object.object_id != 0) {
-      names.push_back(info.name);
+  const std::vector<Slot> slots = every_slot(wb, sheet);
+  pugi::xml_document drawing;
+  if (slots.empty() || !load_drawing(wb, sheet, drawing)) {
+    return names;
+  }
+  for (const Slot& slot : slots) {
+    if (find_frame(drawing, slot.info.name)) {
+      names.push_back(slot.info.name);
     }
   }
   return names;
@@ -1043,9 +1039,19 @@ std::vector<std::string> framed_slicers(const Workbook& wb, std::size_t sheet) {
 std::vector<std::string> remove_unframed_slicers(Workbook& wb, std::size_t sheet,
                                                  const std::vector<std::string>& framed) {
   std::vector<std::string> dropped;
-  if (!framed.empty()) {
-    remove_matching(wb, sheet, Match{false, 0, &framed, nullptr}, dropped);
+  if (framed.empty()) {
+    return dropped;
   }
+  const std::vector<std::string> left = framed_slicers(wb, sheet);
+  std::vector<Slot> slots = every_slot(wb, sheet);
+  const auto holds = [](const std::vector<std::string>& names, const std::string& name) {
+    return std::find(names.begin(), names.end(), name) != names.end();
+  };
+  slots.erase(
+      std::remove_if(slots.begin(), slots.end(),
+                     [&](const Slot& slot) { return !holds(framed, slot.info.name) || holds(left, slot.info.name); }),
+      slots.end());
+  remove_slots(wb, sheet, slots, dropped);
   return dropped;
 }
 
