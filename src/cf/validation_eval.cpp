@@ -250,7 +250,7 @@ bool check_text_length(Evaluator& ev, const DataValidation& dv, const Value& pro
 }
 
 /// Parses an inline list body (`"a,b,c"`, with `""` as an escaped quote) into its items.
-std::vector<std::string> inline_items(const std::string& formula) {
+std::vector<std::string> inline_items(std::string_view formula) {
   const std::string body = unquote_text_literal(formula);
   std::vector<std::string> items;
   std::size_t start = 0;
@@ -328,12 +328,13 @@ std::optional<Value> match_operand_of(const Value& proposed, std::string* storag
 constexpr char kProposedName[] = "_fm_proposed";
 
 bool check_list(Evaluator& ev, const DataValidation& dv, const Value& proposed, std::uint32_t row, std::uint32_t col) {
-  if (is_quoted_text_literal(dv.formula1)) {
+  // Excel reads a text source stored with a space ahead of it as that text's items.
+  if (const std::string_view source = strings::trim(dv.formula1); is_quoted_text_literal(source)) {
     if (proposed.is_blank()) {
       return false;
     }
     eval::ScopedEvalProfile profile_scope(ev.wb.excel_profile(), ev.wb.text_index_unit());
-    return inline_list_matches(inline_items(dv.formula1), displayed_text(ev.wb, ev.sheet, row, col, proposed));
+    return inline_list_matches(inline_items(source), displayed_text(ev.wb, ev.sheet, row, col, proposed));
   }
   // A range source is tested with an exact MATCH: a spilled range read at the target cell
   // would be blocked by the cells below it, and MATCH gives Excel's case-insensitive,

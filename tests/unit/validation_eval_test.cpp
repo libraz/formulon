@@ -1375,6 +1375,15 @@ TEST(ValidationEvalInline, QuotedSourceIsAnInlineListOnlyWhenItsInnerQuotesPairU
   EXPECT_TRUE(doubled.Check(Text("b")).valid);
 }
 
+// Mac Excel 16.118 reads a list stored as ` "a,b"` as the items a and b.
+TEST(ValidationEvalInline, SpaceAheadOfTheTextIsNotPartOfTheList) {
+  Fixture f;
+  f.AddRule(Ty::kList, Op::kNone, false, " \"a,b\"");
+  EXPECT_TRUE(f.Check(Text("a")).valid);
+  EXPECT_TRUE(f.Check(Text("b")).valid);
+  EXPECT_FALSE(f.Check(Text("a,b")).valid);
+}
+
 TEST(ValidationEvalInline, BooleanAndBlank) {
   EXPECT_TRUE(InlineValid("TRUE,FALSE", Value::boolean(true)));
   EXPECT_FALSE(InlineValid("TRUE,FALSE", Text("true")));
