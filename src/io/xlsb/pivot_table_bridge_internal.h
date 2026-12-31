@@ -20,6 +20,7 @@
 #include "io/xlsb/pivot_line_item_records.h"
 #include "io/xlsb/pivot_records_common.h"
 #include "io/xlsb/pivot_table_records.h"
+#include "pivot/pivot_table.h"
 #include "pivot/pivot_types.h"
 #include "utils/error.h"
 #include "utils/strings.h"
@@ -37,15 +38,20 @@ constexpr const char* kContext = "context=xlsb_pivot_table_bridge";
 constexpr const char* kNotWritableKind = "pivot_table";
 
 /// BrtBeginSXView bytes no Excel-saved part varies: 7 whole, the bits of 1, 2,
-/// 4, 5, 6, 8 and 9 the bridge or codec leaves unnamed, and bytes 10, 11, 13.
+/// 4, 6, 8 and 9 the bridge or codec leaves unnamed, and bytes 10 and 11.
 constexpr std::uint8_t kViewFlags1 = 0x41;
 constexpr std::uint8_t kViewFlags2 = 0x40;
-constexpr std::uint8_t kViewFlags4 = 0xF0;
+constexpr std::uint8_t kViewFlags4 = 0x50;
 /// Byte 1: `showItems` and `showMultipleLabel`, both set at Excel's default.
 constexpr std::uint8_t kViewShowItems = 0x01;
 constexpr std::uint8_t kViewShowMultipleLabel = 0x40;
+/// Byte 1: `disableFieldList`.
+constexpr std::uint8_t kViewNoFieldList = 0x04;
 /// Byte 2: `showMemberPropertyTips`, set at Excel's default.
 constexpr std::uint8_t kViewShowMemberPropertyTips = 0x40;
+/// Byte 2: set for `showDrill="0"` and `showDataTips="0"`.
+constexpr std::uint8_t kViewNoDrillButtons = 0x10;
+constexpr std::uint8_t kViewNoDataTips = 0x80;
 /// Byte 4: set for `showDropZones="0"`.
 constexpr std::uint8_t kViewNoDropZoneStencil = 0x01;
 /// Byte 4: `asteriskTotals`, which Excel sets on a table whose cache stops saving its data.
@@ -53,25 +59,58 @@ constexpr std::uint8_t kViewAsteriskTotals = 0x02;
 /// Byte 4: `showEmptyRow` and `showEmptyCol`.
 constexpr std::uint8_t kViewShowEmptyRow = 0x04;
 constexpr std::uint8_t kViewShowEmptyCol = 0x08;
-constexpr std::uint8_t kViewFlags4Named =
-    kViewAsteriskTotals | kViewShowEmptyRow | kViewShowEmptyCol | kViewNoDropZoneStencil;
+/// Byte 4: `enableDrill` and `preserveFormatting`, both set at Excel's default.
+constexpr std::uint8_t kViewEnableDrill = 0x20;
+constexpr std::uint8_t kViewPreserveFormatting = 0x80;
+constexpr std::uint8_t kViewFlags4Named = kViewAsteriskTotals | kViewShowEmptyRow | kViewShowEmptyCol |
+                                          kViewNoDropZoneStencil | kViewEnableDrill | kViewPreserveFormatting;
 /// Byte 5: `pageOverThenDown` and `subtotalHiddenItems`; byte 13 is `pageWrap`.
 constexpr std::uint8_t kViewPageOverThenDown = 0x08;
 constexpr std::uint8_t kViewSubtotalHiddenItems = 0x10;
+/// Byte 5: `showMissing`, set at Excel's default, and `fieldPrintTitles`.
+constexpr std::uint8_t kViewShowMissing = 0x04;
+constexpr std::uint8_t kViewFieldPrintTitles = 0x80;
 /// Byte 7: `applyWidthHeightFormats`; every other bit is clear.
 constexpr std::uint8_t kViewApplyWidthHeight = 0x20;
-constexpr std::uint8_t kViewFlags5Named = kSxViewAutoFormat | kSxViewShowError | kSxViewRowGrand | kSxViewColGrand |
-                                          kViewPageOverThenDown | kViewSubtotalHiddenItems;
-constexpr std::uint8_t kViewFlags5Fixed = 0x04;
 /// Byte 6 bit 0: the first row field is in outline form; clear without row fields.
 constexpr std::uint8_t kViewRowOutline = 0x01;
-constexpr std::uint8_t kViewFlags6Named = kViewRowOutline | kSxViewMergeItem | kSxViewHasGrandCaption;
-constexpr std::uint8_t kViewFlags6Fixed = 0x0A;
+/// Byte 6: `itemPrintTitles`.
+constexpr std::uint8_t kViewItemPrintTitles = 0x02;
+constexpr std::uint8_t kViewFlags6Named =
+    kViewRowOutline | kViewItemPrintTitles | kSxViewMergeItem | kSxViewHasGrandCaption;
+constexpr std::uint8_t kViewFlags6Fixed = 0x08;
 /// Byte 8: `compact` with `compactData`, `outline` with `outlineData`; Excel sets each pair together.
 constexpr std::uint8_t kViewCompactPair = 0x09;
 constexpr std::uint8_t kViewOutlinePair = 0x06;
 constexpr std::uint8_t kViewFlags8Named =
     kViewCompactPair | kViewOutlinePair | kSxViewNoDropZones | kSxViewNoErrorCaption | kSxViewNoMissingCaption;
+/// Byte 9: set for `customListSort="0"`.
+constexpr std::uint8_t kViewNoCustomListSort = 0x40;
+
+/// A display option the table model holds as one bit of the view header, which stands for `value`.
+struct ViewOption {
+  std::uint8_t SxView::*byte;
+  std::uint8_t bit;
+  bool value;
+  bool (pivot::PivotTable::*get)() const;
+  void (pivot::PivotTable::*set)(bool);
+};
+inline constexpr ViewOption kViewOptions[] = {
+    {&SxView::flags2, kViewNoDrillButtons, false, &pivot::PivotTable::show_drill, &pivot::PivotTable::set_show_drill},
+    {&SxView::flags2, kViewNoDataTips, false, &pivot::PivotTable::show_data_tips,
+     &pivot::PivotTable::set_show_data_tips},
+    {&SxView::flags4, kViewEnableDrill, true, &pivot::PivotTable::enable_drill, &pivot::PivotTable::set_enable_drill},
+    {&SxView::flags4, kViewPreserveFormatting, true, &pivot::PivotTable::preserve_formatting,
+     &pivot::PivotTable::set_preserve_formatting},
+    {&SxView::flags5, kViewShowMissing, true, &pivot::PivotTable::show_missing, &pivot::PivotTable::set_show_missing},
+    {&SxView::flags5, kViewFieldPrintTitles, true, &pivot::PivotTable::field_print_titles,
+     &pivot::PivotTable::set_field_print_titles},
+    {&SxView::flags6, kViewItemPrintTitles, true, &pivot::PivotTable::item_print_titles,
+     &pivot::PivotTable::set_item_print_titles},
+    {&SxView::flags9, kViewNoCustomListSort, false, &pivot::PivotTable::custom_list_sort,
+     &pivot::PivotTable::set_custom_list_sort},
+};
+
 constexpr std::uint32_t kViewReserved20 = 1;
 constexpr std::uint8_t kDataOnRows = 1;
 constexpr std::uint8_t kDataOnCols = 2;

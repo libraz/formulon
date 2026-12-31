@@ -65,11 +65,12 @@ Expected<void, Error> CheckView(const PivotTableDoc& doc) {
     const std::uint8_t bits = static_cast<std::uint8_t>(v.flags8 & pair);
     return bits == 0U || bits == pair;
   };
-  if ((v.flags1 & ~kViewFlags1) != 0U || (v.flags2 & ~kViewFlags2) != 0U ||
+  if ((v.flags1 & ~(kViewFlags1 | kViewNoFieldList)) != 0U ||
+      (v.flags2 & ~(kViewFlags2 | kViewNoDrillButtons | kViewNoDataTips)) != 0U ||
       (v.flags4 & ~kViewFlags4Named) != kViewFlags4 || (v.flags7 & ~kViewApplyWidthHeight) != 0U ||
-      (v.flags5 & ~kViewFlags5Named) != kViewFlags5Fixed || (v.flags6 & ~kViewFlags6Named) != kViewFlags6Fixed ||
-      (v.flags8 & ~kViewFlags8Named) != 0U || (v.flags9 & ~kSxViewSingleFieldFilter) != 0U || v.flags10 != 0U ||
-      v.flags11 != 0U || v.reserved20 != kViewReserved20 || !paired(kViewCompactPair) || !paired(kViewOutlinePair)) {
+      (v.flags6 & ~kViewFlags6Named) != kViewFlags6Fixed || (v.flags8 & ~kViewFlags8Named) != 0U ||
+      (v.flags9 & ~(kSxViewSingleFieldFilter | kViewNoCustomListSort)) != 0U || v.flags10 != 0U || v.flags11 != 0U ||
+      v.reserved20 != kViewReserved20 || !paired(kViewCompactPair) || !paired(kViewOutlinePair)) {
     return Unmeasured("view header bits");
   }
   if (v.data_position != kNoDataPosition || (v.data_axis != kDataOnRows && v.data_axis != kDataOnCols)) {
@@ -141,9 +142,12 @@ void ReadRootAttrs(const PivotTableDoc& doc, AttrList& attrs) {
   if ((doc.view.flags4 & kViewAsteriskTotals) != 0U) {
     attrs.emplace_back("asteriskTotals", "1");
   }
-  // Excel leaves out each of these at its default, 1.
+  // Excel leaves out each of these at its default.
   if ((doc.view.flags1 & kViewShowItems) == 0U) {
     attrs.emplace_back("showItems", "0");
+  }
+  if ((doc.view.flags1 & kViewNoFieldList) != 0U) {
+    attrs.emplace_back("disableFieldList", "1");
   }
   if ((doc.view.flags1 & kViewShowMultipleLabel) == 0U) {
     attrs.emplace_back("showMultipleLabel", "0");
@@ -655,7 +659,9 @@ Expected<pivot::PivotTable, Error> pivot_table_from_xlsb(ByteSpan part) {
   table.set_missing_caption(view.missing_caption);
   table.set_show_headers((view.flags3 & kSxViewNoHeaders) == 0U);
   table.set_grid_drop_zones((view.flags8 & kSxViewNoDropZones) == 0U);
-  table.set_item_print_titles(true);
+  for (const ViewOption& option : kViewOptions) {
+    (table.*option.set)(((view.*option.byte & option.bit) != 0U) == option.value);
+  }
   table.set_multiple_field_filters((view.flags9 & kSxViewSingleFieldFilter) == 0U);
   table.set_merge_item((view.flags6 & kSxViewMergeItem) != 0U);
   table.set_show_empty_row((view.flags4 & kViewShowEmptyRow) != 0U);

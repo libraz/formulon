@@ -80,6 +80,7 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
     kShowMultipleLabel = 1U << 15U,
     kShowMemberPropertyTips = 1U << 16U,
     kShowDropZones = 1U << 17U,
+    kDisableFieldList = 1U << 18U,
     kUidBookkeeping = kNsMc | kNsXrDecl | kIgnorable | kUidSeen,
   };
   unsigned seen = 0;
@@ -141,6 +142,10 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
       // Excel omits these four at 1.
       ok = take(kShowItems) && !parse_xsd_bool(value, true);
       doc.view.flags1 &= static_cast<std::uint8_t>(~kViewShowItems);
+    } else if (name == "disableFieldList") {
+      // Excel omits it at 0.
+      ok = take(kDisableFieldList) && parse_xsd_bool(value, false);
+      doc.view.flags1 |= kViewNoFieldList;
     } else if (name == "showMultipleLabel") {
       ok = take(kShowMultipleLabel) && !parse_xsd_bool(value, true);
       doc.view.flags1 &= static_cast<std::uint8_t>(~kViewShowMultipleLabel);
@@ -184,11 +189,9 @@ bool WriteRootAttrs(const pivot::PivotTable& table, PivotTableDoc& doc, FormOver
   return bookkeeping == (doc.uid ? kUidBookkeeping : 0U);
 }
 
-/// The Excel defaults the header bytes this bridge does not name stand for.
-bool HasExcelDefaults(const pivot::PivotTable& t) {
-  return t.enable_drill() && t.show_missing() && t.show_drill() && !t.print_drill() && t.show_data_tips() &&
-         !t.field_print_titles() && t.item_print_titles() && t.show_data_drop_down() && t.preserve_formatting() &&
-         t.page_wrap() <= 0xFFU && t.custom_list_sort();
+/// Whether the options with no known header bit are at their defaults and `pageWrap` fits its byte.
+bool OptionsFitTheHeader(const pivot::PivotTable& t) {
+  return !t.print_drill() && t.show_data_drop_down() && t.page_wrap() <= 0xFFU;
 }
 
 /// The field's `compact` / `outline`: its own override, else the table's form.
@@ -901,7 +904,7 @@ bool WriteLocation(const pivot::PivotTable& table, std::optional<PivotRenderedSp
 bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<PivotRenderedSpan> rendered_span,
                 const PivotCacheWritePlan* plan, const PivotItemsXml* items,
                 std::optional<pivot::PivotLeafCounts> leaves, PivotTableDoc& doc) {
-  if ((table.layout_dirty() && items == nullptr) || !HasExcelDefaults(table) || !table.style_info() ||
+  if ((table.layout_dirty() && items == nullptr) || !OptionsFitTheHeader(table) || !table.style_info() ||
       static_cast<int>(table.grand_total_caption().has_value()) + static_cast<int>(table.error_caption().has_value()) +
               static_cast<int>(table.missing_caption().has_value()) >
           1) {
@@ -957,9 +960,9 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
                                        (table.show_empty_row() ? kViewShowEmptyRow : 0U) |
                                        (table.show_empty_col() ? kViewShowEmptyCol : 0U));
   v.flags5 = static_cast<std::uint8_t>(
-      kViewFlags5Fixed | (table.auto_formatting() ? kSxViewAutoFormat : 0U) |
-      (table.show_error() ? kSxViewShowError : 0U) | (table.grand_totals_cols() ? kSxViewRowGrand : 0U) |
-      (table.grand_totals_rows() ? kSxViewColGrand : 0U) | (table.page_over_then_down() ? kViewPageOverThenDown : 0U) |
+      (table.auto_formatting() ? kSxViewAutoFormat : 0U) | (table.show_error() ? kSxViewShowError : 0U) |
+      (table.grand_totals_cols() ? kSxViewRowGrand : 0U) | (table.grand_totals_rows() ? kSxViewColGrand : 0U) |
+      (table.page_over_then_down() ? kViewPageOverThenDown : 0U) |
       (table.subtotal_hidden_items() ? kViewSubtotalHiddenItems : 0U));
   v.flags13 = static_cast<std::uint8_t>(table.page_wrap());
   v.flags6 = static_cast<std::uint8_t>(kViewFlags6Fixed | (table.merge_item() ? kSxViewMergeItem : 0U) |
@@ -967,6 +970,11 @@ bool WriteTable(const pivot::PivotTable& table, ExcelHost host, std::optional<Pi
   v.flags8 = static_cast<std::uint8_t>((compact ? kViewCompactPair : 0U) | (outline ? kViewOutlinePair : 0U) |
                                        (table.grid_drop_zones() ? 0U : kSxViewNoDropZones));
   v.flags9 = static_cast<std::uint8_t>(table.multiple_field_filters() ? 0U : kSxViewSingleFieldFilter);
+  for (const ViewOption& option : kViewOptions) {
+    if ((table.*option.get)() == option.value) {
+      v.*option.byte = static_cast<std::uint8_t>(v.*option.byte | option.bit);
+    }
+  }
   if (table.row_values_position()) {
     v.data_axis = kDataOnRows;
   }

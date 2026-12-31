@@ -756,6 +756,75 @@ TEST(PivotTableBridge, ReadsADataColumnOnePastATableWithoutValues) {
   EXPECT_EQ(read.value().location_first_data_col(), std::optional<std::uint32_t>(1U));
 }
 
+// Each display option is one bit of the view header, as Excel saves it, and reads back.
+TEST(PivotTableBridge, DisplayOptionsAreHeaderBits) {
+  struct Case {
+    const char* name;
+    std::function<void(pivot::PivotTable&)> set;
+    std::size_t byte;
+    std::uint8_t from;
+    std::uint8_t to;
+  };
+  const std::vector<Case> cases = {
+      {"disableFieldList", [](auto& t) { t.mutable_passthrough_attrs().emplace_back("disableFieldList", "1"); }, 1U,
+       0x41, 0x45},
+      {"showDrill", [](auto& t) { t.set_show_drill(false); }, 2U, 0x40, 0x50},
+      {"showDataTips", [](auto& t) { t.set_show_data_tips(false); }, 2U, 0x40, 0xC0},
+      {"enableDrill", [](auto& t) { t.set_enable_drill(false); }, 4U, 0xF0, 0xD0},
+      {"preserveFormatting", [](auto& t) { t.set_preserve_formatting(false); }, 4U, 0xF0, 0x70},
+      {"showMissing", [](auto& t) { t.set_show_missing(false); }, 5U, 0x65, 0x61},
+      {"fieldPrintTitles", [](auto& t) { t.set_field_print_titles(true); }, 5U, 0x65, 0xE5},
+      {"itemPrintTitles", [](auto& t) { t.set_item_print_titles(false); }, 6U, 0x0B, 0x09},
+      {"customListSort", [](auto& t) { t.set_custom_list_sort(false); }, 9U, 0x02, 0x42},
+  };
+  const auto header = [](const SxView& v) {
+    return std::vector<std::uint8_t>{0U,       v.flags1, v.flags2, v.flags3, v.flags4,
+                                     v.flags5, v.flags6, v.flags7, v.flags8, v.flags9};
+  };
+  const std::vector<std::uint8_t> part = TablePart("B01_base");
+  const auto edited = [&part](const std::vector<Case>& edits) {
+    auto read = pivot_table_from_xlsb(SpanOf(part));
+    EXPECT_TRUE(read.has_value());
+    pivot::PivotTable table = std::move(read.value());
+    for (const Case& edit : edits) {
+      edit.set(table);
+    }
+    return table;
+  };
+  const auto check = [&](const std::vector<Case>& edits) {
+    const pivot::PivotTable table = edited(edits);
+    auto base = decode_pivot_table(SpanOf(part));
+    ASSERT_TRUE(base.has_value());
+    std::vector<std::uint8_t> want = header(base.value().view);
+    for (const Case& edit : edits) {
+      want[edit.byte] ^= static_cast<std::uint8_t>(edit.from ^ edit.to);
+    }
+    auto written = pivot_table_to_xlsb(table, ExcelHost::kMac365, 0);
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+    auto doc = decode_pivot_table(SpanOf(written.value()));
+    ASSERT_TRUE(doc.has_value()) << doc.error().message;
+    EXPECT_EQ(header(doc.value().view), want);
+    auto back = pivot_table_from_xlsb(SpanOf(written.value()));
+    ASSERT_TRUE(back.has_value()) << back.error().message;
+    std::vector<std::string> got_lines = TableLines(back.value());
+    std::vector<std::string> want_lines = TableLines(table);
+    // The attribute order of the read is Excel's; the edit appends.
+    const auto unordered = [](const std::string& line) { return line.find("attrs in order") != std::string::npos; };
+    got_lines.erase(std::remove_if(got_lines.begin(), got_lines.end(), unordered), got_lines.end());
+    want_lines.erase(std::remove_if(want_lines.begin(), want_lines.end(), unordered), want_lines.end());
+    EXPECT_EQ(got_lines, want_lines);
+  };
+  auto base = decode_pivot_table(SpanOf(part));
+  ASSERT_TRUE(base.has_value());
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    EXPECT_EQ(header(base.value().view)[c.byte], c.from);
+    check({c});
+  }
+  SCOPED_TRACE("all");
+  check(cases);
+}
+
 // The table's alternative text sits in SXView14 as two nullable strings, absent ones null.
 TEST(PivotTableBridge, AlternativeTextReadsAndWritesInSXView14) {
   const std::vector<std::uint8_t> part = TablePart("op_alttext");
