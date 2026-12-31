@@ -10,6 +10,8 @@
 #include <utility>
 
 #include "cell.h"
+#include "eval/function_registry.h"
+#include "eval/recalc_engine.h"
 #include "formula_tree.h"
 #include "gtest/gtest.h"
 #include "merge_range.h"
@@ -70,6 +72,46 @@ TEST(WorkbookKeptTreeLedger, RemovingASheetReleasesItsTrees) {
   ASSERT_TRUE(wb.remove_sheet(1U).has_value());
   ExpectLedgerMatchesCells(wb);
   EXPECT_GT(Ledger(wb), 0U);
+}
+
+// Past 1 GiB of trees a formula keeps its text only and calculates as one that keeps its tree.
+TEST(WorkbookKeptTreeLedger, ASpentBudgetKeepsNoTreeAndTheSameResults) {
+  constexpr std::size_t kSpent = std::size_t{1} << 30U;
+  Workbook kept = Workbook::create();
+  EnterFormulas(kept, 0);
+  ASSERT_GT(LiveTreeBytes(kept), 0U);
+
+  Workbook spent = Workbook::create();
+  spent.kept_tree_ledger()->fetch_add(kSpent);
+  EnterFormulas(spent, 0);
+  EXPECT_EQ(LiveTreeBytes(spent), 0U);
+  EXPECT_EQ(Ledger(spent), kSpent);
+
+  ASSERT_TRUE(kept.recalc(eval::default_registry()).has_value());
+  ASSERT_TRUE(spent.recalc(eval::default_registry()).has_value());
+  for (std::uint32_t r = 0; r < 4U; ++r) {
+    for (std::uint32_t c = 1U; c < 4U; ++c) {
+      SCOPED_TRACE(std::to_string(r) + "," + std::to_string(c));
+      const Cell* a = kept.sheet(0).cell_at(r, c);
+      const Cell* b = spent.sheet(0).cell_at(r, c);
+      ASSERT_NE(a, nullptr);
+      ASSERT_NE(b, nullptr);
+      EXPECT_EQ(a->formula_text, b->formula_text);
+      ASSERT_EQ(a->cached_value.kind(), b->cached_value.kind());
+      if (c == 3U) {
+        ASSERT_TRUE(a->cached_value.is_text());
+        EXPECT_EQ(a->cached_value.as_text(), b->cached_value.as_text());
+      } else {
+        ASSERT_TRUE(a->cached_value.is_number());
+        EXPECT_EQ(a->cached_value.as_number(), b->cached_value.as_number());
+      }
+    }
+  }
+
+  spent.kept_tree_ledger()->fetch_sub(kSpent);
+  ASSERT_TRUE(spent.set_cell_formula(0, 0U, 1U, "=A1*2").has_value());
+  EXPECT_GT(LiveTreeBytes(spent), 0U);
+  ExpectLedgerMatchesCells(spent);
 }
 
 TEST(WorkbookKeptTreeLedger, ClearingFormulaCellsReleasesTheirTrees) {

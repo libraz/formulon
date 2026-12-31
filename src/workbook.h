@@ -270,11 +270,12 @@ class Workbook {
   // @limit: engine
   static constexpr std::size_t kMaxSheets = 0xFFFFU;
   /// Bytes of parsed formula trees the cells may keep; past it a cell keeps only its text.
-  /// WASM: a quarter of the 2 GiB heap, leaving the rest to values and spills.
 #ifdef __EMSCRIPTEN__
+  /// An eighth of the 2 GiB heap, leaving the rest to cells, values and spills.
   static constexpr std::size_t kKeptTreeBudget = std::size_t{256} << 20U;  // @limit: internal
 #else
-  static constexpr std::size_t kKeptTreeBudget = SIZE_MAX;  // @limit: internal
+  /// Bounds what one file can make a host hold: about 600,000 formulas of ordinary length.
+  static constexpr std::size_t kKeptTreeBudget = std::size_t{1} << 30U;  // @limit: internal
 #endif
 
   /// The ledger of `kKeptTreeBudget`: arena bytes of the formula trees the cells keep.
