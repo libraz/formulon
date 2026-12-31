@@ -549,8 +549,9 @@ void assign_hierarchy_value_sort_keys(const PivotTable& table, const PivotCache&
         const std::vector<std::size_t>& records = level.value_sort_item.has_value() ? across : child.record_indices;
         child.value_sort_key = group_slot_value(table, plan, *slot, result, [&](std::size_t j) {
           const PivotDataField& df = table.data_fields()[j];
+          // No record for the item counts as zero.
           return records.empty() && level.value_sort_item.has_value()
-                     ? Value::blank()
+                     ? Value::number(0.0)
                      : apply_record_aggregation(df.aggregation, cache, records, df.field_index);
         });
         real_keys.emplace(key, *child.value_sort_key);

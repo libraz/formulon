@@ -1,8 +1,10 @@
 // A pivot field sorted by the values of one item of the field on the other axis (one column of the report): the order
 // it gives, the item a refresh leaves it on, and the edits that end it.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <string>
@@ -67,11 +69,11 @@ void WriteSource(const Book& book, const std::vector<SourceRow>& rows, const cha
       << fm_get_last_error_message();
 }
 
-// Sorts Region descending by the first data field within item `item` of field `by`, as a loaded file states it.
-void SortRegionByItem(const Book& book, std::size_t by, std::size_t item) {
+// Sorts Region by the first data field within item `item` of field `by`, as a loaded file states it.
+void SortRegionByItem(const Book& book, std::size_t by, std::size_t item, bool ascending = false) {
   formulon::pivot::PivotField& region = book.table().mutable_fields()[kRegionField];
   region.sort = formulon::pivot::SortSpec{};
-  region.sort.ascending = false;
+  region.sort.ascending = ascending;
   region.sort.stated = true;
   region.raw_children_xml =
       "<autoSortScope><pivotArea dataOnly=\"0\" outline=\"0\" fieldPosition=\"0\"><references count=\"2\"><reference "
@@ -105,11 +107,11 @@ void AddReport(Book& book, std::size_t by, std::size_t amount) {
       << fm_get_last_error_message();
 }
 
-// Region by Kind over `kRows`, sorted by the amounts of the item at position 1: Q.
-void BuildSortedByQ(Book& book) {
+// Region by Kind over `rows`, sorted by the amounts of the item at position 1: Q.
+void BuildSortedByQ(Book& book, const std::vector<SourceRow>& rows = kRows) {
   ASSERT_EQ(fm_workbook_create_default(&book.wb.handle), 0);
   ASSERT_EQ(fm_workbook_add_pivot_cache(book.wb.handle, 0U, &book.cache), 0) << fm_get_last_error_message();
-  ASSERT_NO_FATAL_FAILURE(WriteSource(book, kRows, "Kind"));
+  ASSERT_NO_FATAL_FAILURE(WriteSource(book, rows, "Kind"));
   ASSERT_EQ(fm_workbook_refresh_pivot_cache(book.wb.handle, book.cache), 0) << fm_get_last_error_message();
   ASSERT_NO_FATAL_FAILURE(AddReport(book, kKindField, 2U));
   SortRegionByItem(book, kKindField, 1U);
@@ -180,6 +182,50 @@ TEST(PivotItemSort, AFieldIsOrderedByTheValuesOfOneColumn) {
   ExpectRegions(book, kByQ, true);
   SortRegionByItem(book, kKindField, 2U);
   ExpectRegions(book, kByR, true);
+}
+
+// Region listing its items as `listed`, sorted by Q, where East and Lake have no row; returns the regions shown.
+Texts RegionsByQ(const Texts& listed, bool ascending) {
+  std::vector<SourceRow> rows;
+  for (const std::string& region : listed) {
+    rows.push_back({region.c_str(), "P", 1.0 + static_cast<double>(rows.size())});
+  }
+  const SourceRow by_q[] = {{"North", "Q", 10}, {"South", "Q", 20}, {"West", "Q", 0}, {"Central", "Q", -5}};
+  rows.insert(rows.end(), std::begin(by_q), std::end(by_q));
+  if (std::find(listed.begin(), listed.end(), "Port") != listed.end()) {
+    rows.push_back({"Port", "Q", 0});
+  }
+  Book book;
+  BuildSortedByQ(book, rows);
+  if (testing::Test::HasFatalFailure()) {
+    return {};
+  }
+  SortRegionByItem(book, kKindField, 1U, ascending);
+  return Labels(book.wb.handle, book.sheet, FM_PIVOT_CELL_KIND_ROW_LABEL);
+}
+
+// A region without a row counts as zero: it stands with the regions at zero, between the positive and the negative
+// amounts, in both directions.
+TEST(PivotItemSort, ARowWithoutAValueInTheColumnCountsAsZero) {
+  const std::vector<Texts> lists = {{"North", "South", "West", "East", "Central"},
+                                    {"North", "South", "East", "West", "Central"},
+                                    {"North", "South", "East", "West", "Central", "Port", "Lake"}};
+  for (const Texts& listed : lists) {
+    for (const bool ascending : {false, true}) {
+      SCOPED_TRACE(std::to_string(listed.size()) + (ascending ? " ascending" : " descending"));
+      Texts regions = RegionsByQ(listed, ascending);
+      ASSERT_EQ(regions.size(), listed.size());
+      const std::ptrdiff_t first = ascending ? 1 : 2;
+      const std::ptrdiff_t zeros = static_cast<std::ptrdiff_t>(listed.size()) - 3;
+      std::sort(regions.begin() + first, regions.begin() + first + zeros);
+      Texts expected = ascending ? Texts{"Central"} : Texts{"South", "North"};
+      const Texts at_zero = zeros == 2 ? Texts{"East", "West"} : Texts{"East", "Lake", "Port", "West"};
+      expected.insert(expected.end(), at_zero.begin(), at_zero.end());
+      const Texts last = ascending ? Texts{"North", "South"} : Texts{"Central"};
+      expected.insert(expected.end(), last.begin(), last.end());
+      EXPECT_EQ(regions, expected);
+    }
+  }
 }
 
 TEST(PivotItemSort, ANewItemLeavesTheSortOnItsColumn) {
