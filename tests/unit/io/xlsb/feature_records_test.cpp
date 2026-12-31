@@ -1453,6 +1453,32 @@ TEST(XlsbFeatureRecords, SpacesOfARuleFormulaAreKept) {
   EXPECT_EQ(back.sheet(0).validations()[1].formula2, "10+ SUM(A1,1)");
 }
 
+// The space and the line feed ahead of a rule's operand, with the tokens Mac Excel 16.118 saves for a rule over C1:C3.
+TEST(XlsbFeatureRecords, WhitespaceAheadOfARuleOperandMatchesExcel) {
+  const std::vector<std::pair<std::string, std::string>> cases = {
+      {"A1>1", "4c 00 00 00 00 fe ff 1e 01 00 0d "},
+      {"A1> 1", "4c 00 00 00 00 fe ff 19 40 00 01 1e 01 00 0d "},
+      {"A1>\n1", "4c 00 00 00 00 fe ff 19 40 01 01 1e 01 00 0d "}};
+  for (const auto& [formula, tokens] : cases) {
+    SCOPED_TRACE(formula);
+    Workbook wb = Workbook::create_empty();
+    Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+    cf::ConditionalFormat format;
+    format.sqref.push_back({{0, 2}, {2, 2}});
+    cf::CFRule rule;
+    rule.type = cf::RuleType::Expression;
+    rule.priority = 1;
+    rule.formula1 = formula;
+    format.rules.push_back(std::move(rule));
+    sheet.mutable_conditional_formats().push_back(std::move(format));
+    auto xlsb = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(xlsb)) << xlsb.error().message;
+    const std::string record = RecordPayload(xlsb.value(), "xl/worksheets/sheet1.bin", io::xlsb::kBrtBeginCFRule);
+    EXPECT_NE(record.find(tokens), std::string::npos) << record;
+    EXPECT_EQ(ReadXlsbBytes(xlsb.value()).sheet(0).conditional_formats().at(0).rules.at(0).formula1.value(), formula);
+  }
+}
+
 // Mac Excel 16.118 saves a custom validation it opened from a file with a cell formula's classes (the area under `*`
 // inside SUM is intersected, 0x45) and one added through the object model with a rule's (0x65).
 TEST(XlsbFeatureRecords, CustomValidationClassesFollowHowTheRuleCame) {
@@ -2485,6 +2511,66 @@ TEST(XlsbFeatureRecords, ValidationFlagBitsExcelIgnoresLoadAndSaveClear) {
     ASSERT_EQ(payloads.size(), 3U);
     EXPECT_EQ(LoadU32(payloads[1], 0U), LoadU32(payloads[0], 0U));
     EXPECT_EQ(LoadU32(payloads[1], 0U) & mask, 0U);
+  }
+}
+
+// A list over D1 is saved with the string-lookup bit when its whole source is one text, without a space ahead of that
+// text, as Mac Excel 16.118 saves it. The same record with the other bit is read too.
+TEST(XlsbFeatureRecords, ListSourceOpeningWithATextMatchesExcel) {
+  struct Case {
+    std::string source;
+    bool lookup;
+    std::string tokens;
+    std::string read;
+  };
+  const std::vector<Case> cases = {{"\"a,b\"", true, "17030061002c006200", "\"a,b\""},
+                                   {" \"a,b\"", true, "17030061002c006200", "\"a,b\""},
+                                   {"\"a\"&B1", false, "17010061004c00000000feff08", "\"a\"&B1"},
+                                   {"\"a\"&\"b\"", false, "1701006100170100620008", "\"a\"&\"b\""}};
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.source);
+    Workbook wb = Workbook::create_empty();
+    Sheet& sheet = wb.sheet(wb.add_sheet("S1"));
+    DataValidation list;
+    list.ranges.push_back(MergeRange{0, 3, 0, 3});
+    list.type = 3;
+    list.formula1 = c.source;
+    sheet.mutable_validations().push_back(list);
+    auto written = io::xlsb::write_xlsb(wb);
+    ASSERT_TRUE(static_cast<bool>(written)) << written.error().message;
+    const std::string part = "xl/worksheets/sheet1.bin";
+    const std::vector<std::string> payloads = RecordPayloads(written.value(), part, kDVal);
+    ASSERT_EQ(payloads.size(), 1U);
+    EXPECT_EQ((LoadU32(payloads[0], 0U) & 0x80U) != 0U, c.lookup);
+    EXPECT_EQ(ValidationFormulaTokens(written.value()), std::vector<std::string>{c.tokens});
+
+    io::ZipReader zip;
+    ASSERT_TRUE(static_cast<bool>(zip.open(SpanOf(written.value()))));
+    auto body = zip.read_entry(part);
+    ASSERT_TRUE(static_cast<bool>(body));
+    std::vector<std::uint8_t> flipped;
+    for (const io::xlsb::FramedRecord& r : io::xlsb::split_records(body.value())) {
+      if (r.type != kDVal) {
+        io::xlsb::append_record(flipped, body.value(), r);
+        continue;
+      }
+      std::vector<std::uint8_t> payload(r.payload.data, r.payload.data + r.payload.size);
+      payload[0] = static_cast<std::uint8_t>(payload[0] ^ 0x80U);
+      io::xlsb::emit_record(flipped, kDVal, payload);
+    }
+    for (const std::vector<std::uint8_t>& bytes :
+         {written.value(), io::xlsb::RepackWithEntries(written.value(), {{part, flipped}})}) {
+      auto back = io::xlsb::read_xlsb(SpanOf(bytes));
+      ASSERT_TRUE(static_cast<bool>(back)) << back.error().message;
+      EXPECT_EQ(back.value().skipped_feature_count, 0U);
+      ASSERT_EQ(back.value().workbook.sheet(0).validations().size(), 1U);
+      EXPECT_EQ(back.value().workbook.sheet(0).validations()[0].formula1, c.read);
+      auto xlsx = io::write_ooxml(back.value().workbook);
+      ASSERT_TRUE(static_cast<bool>(xlsx)) << xlsx.error().message;
+      auto again = io::read_ooxml(SpanOf(xlsx.value()));
+      ASSERT_TRUE(static_cast<bool>(again)) << again.error().message;
+      EXPECT_EQ(again.value().workbook.sheet(0).validations().size(), 1U);
+    }
   }
 }
 

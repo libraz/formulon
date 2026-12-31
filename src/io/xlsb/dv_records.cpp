@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 
+#include "cf/cf_helpers.h"
 #include "io/dv_overlay.h"
 #include "io/xlsb/cf_x14_link.h"
 #include "io/xlsb/frt_formula.h"
@@ -118,8 +119,21 @@ std::uint32_t ImeModeIndex(const DataValidation& dv) {
   return found == std::end(kImeModes) ? 0U : static_cast<std::uint32_t>(found - std::begin(kImeModes));
 }
 
-bool IsInlineList(const DataValidation& dv) {
-  return dv.type == kTypeList && !dv.formula1.empty() && dv.formula1[0] == '"';
+/// Whether a list's whole source is one text, whitespace around it aside: what Excel's string-lookup bit says.
+bool IsTextList(const DataValidation& dv) {
+  return dv.type == kTypeList && cf::helpers::is_quoted_text_literal(trim_xml_space(dv.formula1));
+}
+
+/// Whether the string-lookup bit of `flags` fits `dv`. Earlier versions set it for every source that starts with a
+/// text and left it clear for a text after a space, so both are read.
+bool LookupBitFits(std::uint32_t flags, const DataValidation& dv) {
+  const std::string_view source = trim_xml_space(dv.formula1);
+  return (flags & kStrLookup) == 0U || (dv.type == kTypeList && !source.empty() && source.front() == '"');
+}
+
+/// `formula` of `dv` as saved: Excel stores a list's text without the whitespace around it.
+std::string_view SavedFormula(const DataValidation& dv, const std::string& formula) {
+  return IsTextList(dv) ? trim_xml_space(formula) : std::string_view(formula);
 }
 
 PtgRootClass RootClass(std::uint8_t type) {
@@ -158,7 +172,8 @@ Expected<PtgEvaluation, Error> SaveEvaluation(const DataValidation& dv, const Me
         continue;
       }
       ASSIGN_OR_RETURN(EncodedFeatureFormula encoded,
-                       encode_feature_formula(*f, base.first_row, base.first_col, RootClass(dv.type), ctx, evaluation));
+                       encode_feature_formula(SavedFormula(dv, *f), base.first_row, base.first_col, RootClass(dv.type),
+                                              ctx, evaluation));
       AppendClasses(classes, encoded.bytes.data() + 4, load_u32(encoded.bytes.data()));
     }
     if (classes == dv.read_classes) {
@@ -191,7 +206,7 @@ bool DecodeFlags(std::uint32_t flags, DataValidation& dv) {
 std::uint32_t EncodeFlags(const DataValidation& dv) {
   std::uint32_t flags =
       dv.type | (static_cast<std::uint32_t>(dv.error_style) << 4U) | (static_cast<std::uint32_t>(dv.op) << 20U);
-  flags |= (IsInlineList(dv) ? kStrLookup : 0U) | (dv.allow_blank ? kAllowBlank : 0U) |
+  flags |= (IsTextList(dv) ? kStrLookup : 0U) | (dv.allow_blank ? kAllowBlank : 0U) |
            (dv.show_dropdown ? 0U : kSuppressCombo) | (dv.show_input_message ? kShowInput : 0U) |
            (dv.show_error_message ? kShowError : 0U) | (ImeModeIndex(dv) << kImeModeShift);
   return flags;
@@ -244,7 +259,7 @@ std::optional<DataValidation> DecodeDVal(ByteSpan p, const FeatureFormulaReadCon
     }
   }
   // Outside a list the string-lookup bit is read as clear, as Mac Excel 365 reads it.
-  if (p.size != 0U || (dv.type == kTypeList && ((flags.value() & kStrLookup) != 0U) != IsInlineList(dv))) {
+  if (p.size != 0U || (dv.type == kTypeList && !LookupBitFits(flags.value(), dv))) {
     return std::nullopt;
   }
   dv.loaded = true;
@@ -305,7 +320,7 @@ std::optional<DataValidation> DecodeDVal14(ByteSpan p, const FeatureFormulaReadC
   if (has2) {
     dv.formula2 = std::move(formulas[next++]);
   }
-  if (((flags.value() & kStrLookup) != 0U) != IsInlineList(dv)) {
+  if (!LookupBitFits(flags.value(), dv)) {
     return std::nullopt;
   }
   dv.loaded = true;
@@ -327,8 +342,9 @@ Expected<void, Error> EmitDVal14(std::vector<std::uint8_t>& dst, const DataValid
     if (sources[i]->empty()) {
       continue;
     }
-    ASSIGN_OR_RETURN(EncodedFeatureFormula f, encode_feature_formula(*sources[i], base.first_row, base.first_col,
-                                                                     RootClass(dv.type), ctx, evaluation));
+    ASSIGN_OR_RETURN(EncodedFeatureFormula f,
+                     encode_feature_formula(SavedFormula(dv, *sources[i]), base.first_row, base.first_col,
+                                            RootClass(dv.type), ctx, evaluation));
     emit_frt_formula(list, f);
     present |= bits[i];
     ++count;
@@ -510,8 +526,8 @@ Expected<void, Error> EmitDVal(std::vector<std::uint8_t>& dst, const DataValidat
   const MergeRange base = sqref_base(dv.ranges);
   ASSIGN_OR_RETURN(const PtgEvaluation evaluation, SaveEvaluation(dv, base, ctx));
   for (const std::string* f : {&dv.formula1, &dv.formula2}) {
-    ASSIGN_OR_RETURN(auto encoded,
-                     encode_feature_formula(*f, base.first_row, base.first_col, RootClass(dv.type), ctx, evaluation));
+    ASSIGN_OR_RETURN(auto encoded, encode_feature_formula(SavedFormula(dv, *f), base.first_row, base.first_col,
+                                                          RootClass(dv.type), ctx, evaluation));
     p.insert(p.end(), encoded.bytes.begin(), encoded.bytes.end());
   }
   emit_record(dst, kBrtDVal, p);
