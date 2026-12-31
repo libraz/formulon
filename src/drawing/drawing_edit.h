@@ -247,10 +247,13 @@ Expected<void, Error> check_remove_drawing(const Workbook& wb, std::size_t sheet
 /// What a row (`row_axis`) or column edit of `count` lines at `index` needs
 /// measured before the lines move: the extent of each move-only slicer frame
 /// (which stores no size) by `cNvPr/@id`, and the span of the lines a delete
-/// removes, which moves a group's own frame.
+/// removes, which moves a group's own frame. For a delete covering a
+/// move-and-size object, also the first line of the sheet's used range on the
+/// other axis (`io::cell_anchor_deleted`).
 struct DrawingLineMeasure {
   std::vector<std::pair<std::uint32_t, std::int64_t>> slicer_extents;
   std::int64_t deleted_extent = 0;
+  std::uint32_t used_across = 0;
 };
 
 /// Takes the `DrawingLineMeasure` of sheet `sheet` before the edit.
@@ -260,7 +263,8 @@ DrawingLineMeasure measure_drawing_lines(const Workbook& wb, std::size_t sheet, 
 /// Moves sheet `sheet`'s anchors for a row (`row_axis`) or column edit of
 /// `count` lines at `index`, after the sheet's own cells and layout moved. A
 /// delete covering every line of a move-and-size object removes it with the
-/// parts only it used, and the drawing part once it is empty. A move-only
+/// parts only it used, and the drawing part once it is empty; one starting
+/// before the used range on the other axis stays without a size. A move-only
 /// slicer frame keeps its measured size, and a group moved by the edit moves
 /// its own frame by the lines inserted or deleted (`before`, taken by
 /// `measure_drawing_lines`). Returns the `cNvPr/@id` of each removed object.

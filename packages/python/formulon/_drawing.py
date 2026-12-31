@@ -1244,7 +1244,8 @@ class Slicer(_ZOrdered):
     Add one with :meth:`Sheet.add_slicer`.
     Removing its table or sheet, taking its column out of the table (by a
     delete or a resize) or deleting all the rows or columns under a frame that
-    moves and sizes with cells removes the slicer.
+    moves and sizes with cells removes the slicer, unless
+    :meth:`Sheet.delete_rows` / :meth:`Sheet.delete_columns` keep the frame.
 
     A slicer has no ``snapshot``: a snapshot would have to capture parts
     outside the drawing (the slicer part, its cache and extension data), and

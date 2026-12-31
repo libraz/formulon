@@ -1325,11 +1325,17 @@ FM_API fm_status_t fm_workbook_resolve_defined_name_key(const fm_workbook_t* wb,
  * protected ranges, scenarios, a sheet sort state, cell watches,
  * ignored-error ranges and web-publish ranges.
  *
- * An embedded OLE object or form control moves and sizes with the cells as
- * its placement setting says; one set to move and size is removed when all
- * the rows or columns under it are deleted. An insert does not copy the
- * formatting of the row or column before it onto the new one, which Excel
- * does -- a sparkline included.
+ * A picture, chart, shape, connector, group, embedded OLE object or form
+ * control moves and sizes with the cells as its placement setting says; one
+ * set to move and size is removed when all the rows or columns under it are
+ * deleted, unless it starts above (columns deleted) or left of (rows
+ * deleted) the sheet's saved used range: it then stays without a width or
+ * height. The saved used range is the one a save of the sheet would declare
+ * before the delete. It counts formats, row heights, merges and notes as well
+ * as values and formulas; a column width alone does not count.
+ *
+ * An insert does not copy the formatting of the row or column before it onto
+ * the new one, which Excel does -- a sparkline included.
  *
  * A table of an `.xlsb` file whose part the reader does not model is kept as
  * that part, and an edit that would move or resize it, or move cells its
@@ -1375,9 +1381,10 @@ FM_API fm_status_t fm_sheet_insert_rows(fm_workbook_t* wb, size_t sheet_index, u
  *        totals settings. A span covering the whole table removes it.
  *
  * A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed when all the rows or
- * columns under the frame are deleted (see `fm_sheet_remove_drawing`); otherwise it stays. A slicer that stays,
- * connected to a pivot table this removes, loses that connection and stays over its pivot cache. Slicers held in an
- * `.xlsb` book's binary parts are left as read.
+ * columns under the frame are deleted (see `fm_sheet_remove_drawing`), unless the frame starts above (columns
+ * deleted) or left of (rows deleted) the sheet's saved used range: it then stays without a width or height. A slicer
+ * that stays, connected to a pivot table this removes, loses that connection and stays over its pivot cache. Slicers
+ * held in an `.xlsb` book's binary parts are left as read.
  *
  * Counted edit: see "Counted edits" under Status rules.
  *
@@ -16899,7 +16906,8 @@ FM_API fm_status_t fm_sheet_add_picture(fm_workbook_t* wb, size_t sheet_index, c
  * Removing a table or a sheet, or taking a column out of its table (by a
  * delete or a resize), removes the slicers bound to it the same way. Deleting
  * all the rows or columns under a slicer whose frame moves and sizes with
- * cells also removes it that way, a slicer on a pivot table included.
+ * cells also removes it that way, a slicer on a pivot table included, unless
+ * the frame stays without a width or height (see `fm_sheet_delete_rows`).
  *
  * Counted edit: see "Counted edits" under Status rules.
  *

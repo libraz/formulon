@@ -1,6 +1,7 @@
 #include "drawing/drawing_edit.h"
 
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <string>
 #include <utility>
@@ -21,6 +22,8 @@
 #include "passthrough_part.h"
 #include "pugixml.hpp"
 #include "sheet.h"
+#include "sheet_layout.h"
+#include "styles.h"
 #include "unknown_relationship.h"
 #include "value.h"
 #include "workbook.h"
@@ -705,6 +708,98 @@ TEST(DrawingEdit, DeleteCoveringAMoveAndSizeShapeRemovesIt) {
   EXPECT_TRUE(shift_drawing_anchors(lower, 0, 5, 2, true, true).empty());
   ASSERT_EQ(List(lower).size(), 1U);
   ExpectAnchor(List(lower)[0], {4, 3, 0, 0}, {5, 5, 0, 0});
+}
+
+// A covered move-and-size rectangle stays without a size when the sheet's used range starts past the frame's first line
+// on the other axis. The kept cases are Mac Excel's saves; those of a format, a height or a merge in the frame's first
+// row follow from the rule.
+TEST(DrawingEdit, CoveredShapeStartingBeforeTheUsedRangeStaysWithoutASize) {
+  const auto fill = [](std::uint32_t row, std::uint32_t col) {
+    return [row, col](Workbook& wb) { wb.sheet(0).set_cell_value(row, col, Value::number(1.0)); };
+  };
+  const auto blank = [](Workbook&) {};
+  const auto format = [](std::uint32_t row) {
+    return [row](Workbook& wb) {
+      CellXf xf = wb.styles().cell_xfs.front();
+      xf.num_fmt_id = 2U;
+      ASSERT_TRUE(static_cast<bool>(wb.set_cell_xf_index(0, row, 0, intern_cell_xf(wb.mutable_styles(), xf))));
+    };
+  };
+  const auto height = [](std::uint32_t row) {
+    return [row](Workbook& wb) {
+      RowLayout layout;
+      layout.row = row;
+      layout.height = 30.0;
+      layout.has_height = true;
+      layout.custom_height = true;
+      wb.sheet(0).mutable_layout().row_overrides.push_back(layout);
+    };
+  };
+  const auto merge = [](std::uint32_t row) {
+    return [row](Workbook& wb) { wb.sheet(0).add_merge(MergeRange{row, 0, row, 1}); };
+  };
+  const auto width = [](Workbook& wb) {
+    ColumnLayout column;
+    column.first = 0;
+    column.last = 0;
+    column.width = 20.0;
+    column.has_width = true;
+    column.custom_width = true;
+    wb.sheet(0).mutable_layout().columns.push_back(column);
+    wb.sheet(0).set_cell_value(0, 3, Value::number(1.0));
+  };
+  struct Case {
+    const char* name;
+    std::function<void(Workbook&)> setup;
+    std::uint32_t frame_row;  // The frame's first row.
+    bool row_axis;
+    bool kept;
+  };
+  const Case cases[] = {
+      {"columns, cells from row 3", fill(2, 0), 0, false, true},
+      {"columns, cells below the frame", fill(39, 0), 0, false, true},
+      {"columns, the only cells among those deleted", fill(2, 3), 0, false, true},
+      {"columns, a formatted empty cell in row 3", format(2), 0, false, true},
+      {"columns, only a height, of row 3", height(2), 0, false, true},
+      {"columns, only a merge, in row 3", merge(2), 0, false, true},
+      {"columns, a formatted empty cell in row 1", format(0), 0, false, false},
+      {"columns, only a height, of row 1", height(0), 0, false, false},
+      {"columns, only a merge, in row 1", merge(0), 0, false, false},
+      {"columns, cells from row 1", fill(0, 0), 0, false, false},
+      {"columns, cells from the frame's first row", fill(2, 0), 2, false, false},
+      {"columns, an empty sheet", blank, 0, false, false},
+      {"rows, cells from column D", fill(0, 3), 9, true, true},
+      {"rows, cells from column M", fill(0, 12), 9, true, true},
+      {"rows, column A with a width only", width, 9, true, true},
+      {"rows, cells from column A", fill(0, 0), 9, true, false},
+  };
+  const std::string rels = std::string(kRelsOpen) + "</Relationships>";
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    const std::uint32_t col = c.row_axis ? 1U : 2U;
+    const std::int64_t col_off = c.row_axis ? 76200 : 0;
+    const std::string drawing =
+        std::string(kWsDrOpen) + "<xdr:twoCellAnchor>" + Marker("from", col, col_off, c.frame_row, 76201) +
+        Marker("to", col + 5U, 495300, c.frame_row + 5U, 47625) +
+        "<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"2\" name=\"Rectangle 1\"/><xdr:cNvSpPr/>"
+        "</xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"381000\" cy=\"762000\"/></a:xfrm>"
+        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp><xdr:clientData/>"
+        "</xdr:twoCellAnchor></xdr:wsDr>";
+    Workbook wb = WithDrawing(drawing, rels, {});
+    c.setup(wb);
+    ASSERT_TRUE(static_cast<bool>(c.row_axis ? wb.delete_rows(0, 9, 7) : wb.delete_cols(0, 2, 7)));
+    if (!c.kept) {
+      EXPECT_EQ(Part(wb, kDrawingPath), nullptr);
+      continue;
+    }
+    const std::vector<DrawingObject> objects = List(wb);
+    ASSERT_EQ(objects.size(), 1U);
+    if (c.row_axis) {
+      ExpectAnchor(objects[0], {9, 1, 0, 76200}, {9, 6, 0, 495300});
+    } else {
+      ExpectAnchor(objects[0], {0, 2, 76201, 0}, {5, 2, 47625, 0});
+    }
+  }
 }
 
 TEST(DrawingEdit, EditAfterEveryObjectKeepsBytes) {

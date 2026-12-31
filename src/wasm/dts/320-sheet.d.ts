@@ -465,11 +465,17 @@ export interface Sheet {
    * protected ranges, scenarios, a sheet sort state, cell watches,
    * ignored-error ranges and web-publish ranges.
    *
-   * An embedded OLE object or form control moves and sizes with the cells as
-   * its placement setting says; one set to move and size is removed when all
-   * the rows or columns under it are deleted. An insert does not copy the
-   * formatting of the row or column before it onto the new one, which Excel
-   * does — a sparkline included.
+   * A picture, chart, shape, connector, group, embedded OLE object or form
+   * control moves and sizes with the cells as its placement setting says; one
+   * set to move and size is removed when all the rows or columns under it are
+   * deleted, unless it starts above (columns deleted) or left of (rows
+   * deleted) the sheet's saved used range: it then stays without a width or
+   * height. The saved used range is the one a save of the sheet would declare
+   * before the delete. Unlike `getUsedRange`, it counts formats, row
+   * heights, merges and notes; a column width alone does not count.
+   *
+   * An insert does not copy the formatting of the row or column before it onto
+   * the new one, which Excel does — a sparkline included.
    *
    * A table of an `.xlsb` file whose part the reader does not model is kept as
    * that part; these edits, and `insertCells` / `deleteCells`, fail with
@@ -504,10 +510,10 @@ export interface Sheet {
    *  off and clears every column's totals settings; the next `totalsRow: true` writes fresh defaults. A span covering
    *  the whole table removes it.
    *
-   *  A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed when all the rows or
-   *  columns under the frame are deleted; otherwise it stays. A slicer that stays, connected to a pivot table this
-   *  removes, loses that connection and stays over its pivot cache. Slicers held in an `.xlsb` book's binary parts are
-   *  left as read.
+   *  A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed when all the rows
+   *  under the frame are deleted, unless the frame starts left of the sheet's saved used range: it then stays
+   *  without a height. A slicer that stays, connected to a pivot table this removes, loses that connection and stays
+   *  over its pivot cache. Slicers held in an `.xlsb` book's binary parts are left as read.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method
@@ -535,10 +541,10 @@ export interface Sheet {
    *  array block or PivotTable, or would push one of them or a table past
    *  the sheet bound; the workbook is unchanged.
    *
-   *  A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed when all the rows or
-   *  columns under the frame are deleted; otherwise it stays. A slicer that stays, connected to a pivot table this
-   *  removes, loses that connection and stays over its pivot cache. Slicers held in an `.xlsb` book's binary parts are
-   *  left as read.
+   *  A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed when all the
+   *  columns under the frame are deleted, unless the frame starts above the sheet's saved used range: it then stays
+   *  without a width. A slicer that stays, connected to a pivot table this removes, loses that connection and stays
+   *  over its pivot cache. Slicers held in an `.xlsb` book's binary parts are left as read.
    *
    *  In automatic calculation mode, this edit can calculate before returning and throws
    *  `FormulonError` if calculation fails. A calculation callback cannot call this method

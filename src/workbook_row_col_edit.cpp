@@ -737,7 +737,8 @@ void apply_physical_move(Workbook& wb, Sheet& target, DefinedNameTable& defined_
     }
     // A delete removes a covered form control or OLE object by its worksheet
     // anchor as well as by its drawing frame, so one missing either still goes.
-    std::vector<std::uint32_t> removed_objects = io::deleted_cell_objects(target.raw_extensions(), edit);
+    std::vector<std::uint32_t> removed_objects =
+        io::deleted_cell_objects(target.raw_extensions(), edit, drawing_lines.used_across);
     shift_retained_extension_ranges(target, edit);
     const std::vector<std::string> framed_slicers_before = framed_slicers(wb, sheet_index);
     for (const std::uint32_t id :

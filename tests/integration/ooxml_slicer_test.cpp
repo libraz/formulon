@@ -888,6 +888,26 @@ TEST(SlicerFidelity, DeletingAPivotSlicersFrameRemovesTheSlicerAndItsCache) {
   }
 }
 
+// Excel keeps a covered frame, without a width, when the sheet's used range starts below the frame's first row; its
+// slicer, cache and name stay with it.
+TEST(SlicerFidelity, APivotSlicerStartingAboveTheUsedRangeStaysWithItsCache) {
+  for (const std::uint32_t moved_down : {1U, 0U}) {
+    SCOPED_TRACE(moved_down);
+    Workbook wb = LoadOrDie(SlicerPackage({true, true, "rId3", "twoCell", false, "Product", 0}));
+    if (moved_down != 0U) {
+      ASSERT_TRUE(static_cast<bool>(wb.insert_cells(0, MergeRange{0, 0, moved_down - 1U, 1}, CellShift::kDown)));
+    }
+    ASSERT_TRUE(static_cast<bool>(wb.delete_cols(0, 4, 3)));
+    const auto saved = SaveOrDie(wb);
+    ExpectSelfConsistent(saved);
+    const bool kept = moved_down != 0U;
+    EXPECT_EQ(HasPart(saved, "xl/slicerCaches/slicerCache2.xml"), kept);
+    EXPECT_EQ(HasPart(saved, "xl/drawings/drawing1.xml"), kept);
+    EXPECT_EQ(Has(ReadPart(saved, "xl/workbook.xml"), "\"Slicer_Pivot\""), kept);
+    EXPECT_EQ(Has(ReadPart(saved, "xl/slicers/slicer1.xml"), "Slicer_Pivot"), kept);
+  }
+}
+
 // One row of the frame left, or a frame that only moves with cells, keeps the slicer.
 TEST(SlicerFidelity, APivotSlicerStaysWhileItsFrameDoes) {
   for (const bool moves_only : {false, true}) {

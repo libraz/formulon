@@ -130,7 +130,8 @@ export interface Shape extends Drawing {
 
 /** A table slicer, through its drawing frame; also has the members of {@link Drawing}. Add one with
  *  `Sheet.addSlicer`. Removing its table or sheet, taking its column out of the table (by a delete or a resize) or
- *  deleting all the rows or columns under a frame that moves and sizes with cells removes the slicer.
+ *  deleting all the rows or columns under a frame that moves and sizes with cells removes the slicer, unless
+ *  `Sheet.deleteRows` / `Sheet.deleteColumns` keep the frame.
  *
  *  Unlike {@link Shape}, a slicer cannot be renamed and has no `snapshot`. Its name is the key that ties the
  *  drawing frame to the slicer part and cannot change, and a snapshot would have to capture the slicer cache and

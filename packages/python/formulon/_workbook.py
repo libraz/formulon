@@ -3385,11 +3385,17 @@ class Workbook(_NoCopy):
     # ranges, scenarios, a sheet sort state, cell watches, ignored-error
     # ranges and web-publish ranges.
     #
-    # An embedded OLE object or form control moves and sizes with the cells as
-    # its placement setting says; one set to move and size is removed when all
-    # the rows or columns under it are deleted. An insert does not copy the
-    # formatting of the row or column before it onto the new one, which Excel
-    # does -- a sparkline included.
+    # A picture, chart, shape, connector, group, embedded OLE object or form
+    # control moves and sizes with the cells as its placement setting says; one
+    # set to move and size is removed when all the rows or columns under it are
+    # deleted, unless it starts above (columns deleted) or left of (rows
+    # deleted) the sheet's saved used range: it then stays without a width or
+    # height. The saved used range is the one a save of the sheet would declare
+    # before the delete. It counts formats, row heights, merges and notes as well
+    # as values and formulas; a column width alone does not count.
+    #
+    # An insert does not copy the formatting of the row or column before it onto
+    # the new one, which Excel does -- a sparkline included.
     def get_defined_name(self, name: str, scope: Optional[SheetRef] = None) -> Optional[DefinedName]:
         """Return the defined name ``name`` (resolved by name identity, see :class:`Workbook`) in ``scope``, or ``None``.
 

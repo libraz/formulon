@@ -2694,10 +2694,10 @@ class Sheet(_NoCopy):
     def insert_rows(self, *args: Any, **kwargs: Any) -> None:
         """Insert the rows ``first`` to ``last`` (inclusive) on the sheet, or the A1 span ``"3:5"``.
 
-        An embedded OLE object or form control moves and sizes with the
-        cells as its placement setting says. An edit that would
-        move or resize a table of an ``.xlsb`` file kept as its unmodelled
-        part, or move cells its formulas name on any sheet, is refused with
+        A picture, chart, shape, connector, group, embedded OLE object or form
+        control moves and sizes with the cells as its placement setting says.
+        An edit that would move or resize a table of an ``.xlsb`` file kept as its
+        unmodelled part, or move cells its formulas name on any sheet, is refused with
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
         the reader cannot follow to its end, every such edit of the workbook is.
 
@@ -2736,11 +2736,16 @@ class Sheet(_NoCopy):
     def delete_rows(self, *args: Any, **kwargs: Any) -> None:
         """Delete the rows ``first`` to ``last`` (inclusive) on the sheet, or the A1 span ``"3:5"``.
 
-        An embedded OLE object or form control moves and sizes with the
-        cells as its placement setting says; one set to move and size is
-        removed when all the rows under it are deleted. An edit that would
-        move or resize a table of an ``.xlsb`` file kept as its unmodelled
-        part, or move cells its formulas name on any sheet, is refused with
+        A picture, chart, shape, connector, group, embedded OLE object or form
+        control moves and sizes with the cells as its placement setting says; one
+        set to move and size is removed when all the rows under it are deleted,
+        unless it starts left of the sheet's saved used range: it then stays
+        without a height. The saved used range is the one a save would declare
+        before the delete; unlike :meth:`get_used_range`, it counts formats, row
+        heights, merges and notes, not a column width alone.
+
+        An edit that would move or resize a table of an ``.xlsb`` file kept as its
+        unmodelled part, or move cells its formulas name on any sheet, is refused with
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
         the reader cannot follow to its end, every such edit of the workbook is.
 
@@ -2750,9 +2755,10 @@ class Sheet(_NoCopy):
         A span covering the whole table removes it.
 
         A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed
-        when all the rows or columns under the frame are deleted; otherwise it stays. A slicer that
-        stays, connected to a pivot table this removes, loses that connection and stays over its
-        pivot cache. Slicers held in an ``.xlsb`` book's binary parts are left as read.
+        when all the rows under the frame are deleted, unless the frame starts left of the sheet's
+        saved used range: it then stays without a height. A slicer that stays, connected
+        to a pivot table this removes, loses that connection and stays over its pivot cache.
+        Slicers held in an ``.xlsb`` book's binary parts are left as read.
 
         In automatic calculation mode, this edit can calculate before returning.
 
@@ -2786,10 +2792,10 @@ class Sheet(_NoCopy):
     def insert_columns(self, *args: Any, **kwargs: Any) -> None:
         """Insert the columns ``first`` to ``last`` (inclusive) on the sheet, or the A1 span ``"C:D"``.
 
-        An embedded OLE object or form control moves and sizes with the
-        cells as its placement setting says. An edit that would
-        move or resize a table of an ``.xlsb`` file kept as its unmodelled
-        part, or move cells its formulas name on any sheet, is refused with
+        A picture, chart, shape, connector, group, embedded OLE object or form
+        control moves and sizes with the cells as its placement setting says.
+        An edit that would move or resize a table of an ``.xlsb`` file kept as its
+        unmodelled part, or move cells its formulas name on any sheet, is refused with
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
         the reader cannot follow to its end, every such edit of the workbook is.
 
@@ -2828,18 +2834,24 @@ class Sheet(_NoCopy):
     def delete_columns(self, *args: Any, **kwargs: Any) -> None:
         """Delete the columns ``first`` to ``last`` (inclusive) on the sheet, or the A1 span ``"C:D"``.
 
-        An embedded OLE object or form control moves and sizes with the
-        cells as its placement setting says; one set to move and size is
-        removed when all the columns under it are deleted. An edit that would
-        move or resize a table of an ``.xlsb`` file kept as its unmodelled
-        part, or move cells its formulas name on any sheet, is refused with
+        A picture, chart, shape, connector, group, embedded OLE object or form
+        control moves and sizes with the cells as its placement setting says; one
+        set to move and size is removed when all the columns under it are deleted,
+        unless it starts above the sheet's saved used range: it then stays
+        without a width. The saved used range is the one a save would declare
+        before the delete; unlike :meth:`get_used_range`, it counts formats, row
+        heights, merges and notes, not a column width alone.
+
+        An edit that would move or resize a table of an ``.xlsb`` file kept as its
+        unmodelled part, or move cells its formulas name on any sheet, is refused with
         ``StatusCode.PRECONDITION_FAILED``; while such a part holds a formula
         the reader cannot follow to its end, every such edit of the workbook is.
 
         A slicer, over a table or a pivot cache, whose frame moves and sizes with cells is removed
-        when all the rows or columns under the frame are deleted; otherwise it stays. A slicer that
-        stays, connected to a pivot table this removes, loses that connection and stays over its
-        pivot cache. Slicers held in an ``.xlsb`` book's binary parts are left as read.
+        when all the columns under the frame are deleted, unless the frame starts above the sheet's
+        saved used range: it then stays without a width. A slicer that stays, connected
+        to a pivot table this removes, loses that connection and stays over its pivot cache.
+        Slicers held in an ``.xlsb`` book's binary parts are left as read.
 
         In automatic calculation mode, this edit can calculate before returning.
 

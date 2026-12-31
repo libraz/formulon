@@ -58,14 +58,18 @@ void move_cell_anchor(AnchorLine& from, AnchorLine& to, bool size_with_cells, co
 
 /// Whether a whole-line delete removes a move-and-size object anchored from
 /// `from` to `to`: every line it covers is deleted, a `to` at offset 0 on the
-/// line after the span included. Excel removes such an object rather than
-/// shrinking it; one that only moves is never removed.
-bool cell_anchor_deleted(const AnchorLine& from, const AnchorLine& to, const StructuralEdit& edit);
+/// line after the span included, and it does not start before the sheet's used
+/// range on the other axis (`across`, its first line there; `used_across`, the
+/// range's before the edit). Excel keeps one that does without a width or
+/// height; one that only moves is never removed.
+bool cell_anchor_deleted(const AnchorLine& from, const AnchorLine& to, const StructuralEdit& edit, std::uint32_t across,
+                         std::uint32_t used_across);
 
 /// The `shapeId`s of the form controls and OLE objects in `children` whose
 /// anchor moves and sizes with cells and that `edit` deletes by
-/// `cell_anchor_deleted`.
-std::vector<std::uint32_t> deleted_cell_objects(const WorksheetRawExtensions& children, const StructuralEdit& edit);
+/// `cell_anchor_deleted`; with `used_across` 0, all those it covers.
+std::vector<std::uint32_t> deleted_cell_objects(const WorksheetRawExtensions& children, const StructuralEdit& edit,
+                                                std::uint32_t used_across = 0U);
 
 /// Rewrites the cell coordinates of every child in `children` for `edit` by
 /// the rules above. A child the edit leaves without content is erased, as

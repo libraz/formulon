@@ -393,8 +393,9 @@ void move_cell_anchor(AnchorLine& from, AnchorLine& to, bool size_with_cells, co
   from = moved_from;
 }
 
-bool cell_anchor_deleted(const AnchorLine& from, const AnchorLine& to, const StructuralEdit& edit) {
-  if (!edit.is_delete || edit.band.has_value() || edit.count == 0U) {
+bool cell_anchor_deleted(const AnchorLine& from, const AnchorLine& to, const StructuralEdit& edit, std::uint32_t across,
+                         std::uint32_t used_across) {
+  if (!edit.is_delete || edit.band.has_value() || edit.count == 0U || across < used_across) {
     return false;
   }
   const auto deleted = [&edit](std::uint32_t line) { return line >= edit.index && line - edit.index < edit.count; };
@@ -403,7 +404,8 @@ bool cell_anchor_deleted(const AnchorLine& from, const AnchorLine& to, const Str
   return deleted(from.line) && (deleted(to.line) || (to.line == edit.index + edit.count && to.offset == 0));
 }
 
-std::vector<std::uint32_t> deleted_cell_objects(const WorksheetRawExtensions& children, const StructuralEdit& edit) {
+std::vector<std::uint32_t> deleted_cell_objects(const WorksheetRawExtensions& children, const StructuralEdit& edit,
+                                                std::uint32_t used_across) {
   std::vector<std::uint32_t> shape_ids;
   if (!edit.is_delete) {
     return shape_ids;
@@ -418,8 +420,8 @@ std::vector<std::uint32_t> deleted_cell_objects(const WorksheetRawExtensions& ch
       const pugi::xml_node to_node = child_local(anchor, "to");
       if (!from_node || !to_node || !read_xsd_bool(anchor.attribute("moveWithCells"), false) ||
           !read_xsd_bool(anchor.attribute("sizeWithCells"), false) ||
-          !cell_anchor_deleted(ReadMarkerLine(from_node, edit.row_axis), ReadMarkerLine(to_node, edit.row_axis),
-                               edit)) {
+          !cell_anchor_deleted(ReadMarkerLine(from_node, edit.row_axis), ReadMarkerLine(to_node, edit.row_axis), edit,
+                               ReadMarkerLine(from_node, !edit.row_axis).line, used_across)) {
         continue;
       }
       // anchor -> controlPr / objectPr -> control / oleObject

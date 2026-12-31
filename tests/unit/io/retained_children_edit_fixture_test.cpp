@@ -16,6 +16,7 @@
 // of a move-and-size object removes it with the parts only it used.
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
@@ -40,6 +41,7 @@
 #include "io/xlsb/workbook_bin_writer.h"
 #include "io/xlsb/writer.h"
 #include "io/zip_reader.h"
+#include "value.h"
 #include "workbook.h"
 
 #ifndef FORMULON_FIXTURES_DIR
@@ -766,6 +768,9 @@ TEST(RetainedChildrenEditFixture, CoveredControlGoesWithoutItsDrawingFrame) {
   EXPECT_TRUE(deleted_cell_objects(children, StructuralEdit{9U, 2U, true, true}).empty());
   EXPECT_TRUE(deleted_cell_objects(children, StructuralEdit{4U, 2U, true, true}).empty());
   EXPECT_TRUE(deleted_cell_objects(children, StructuralEdit{9U, 3U, false, true}).empty());
+  // Button 2 starts in column G; it stays when the used range starts past that.
+  EXPECT_EQ(deleted_cell_objects(children, StructuralEdit{9U, 3U, true, true}, 6U), std::vector<std::uint32_t>{1026U});
+  EXPECT_TRUE(deleted_cell_objects(children, StructuralEdit{9U, 3U, true, true}, 7U).empty());
 
   wb.sheet(0).set_drawing_rel_target({});
   ASSERT_TRUE(static_cast<bool>(wb.delete_rows(0, 9, 3)));
@@ -776,6 +781,30 @@ TEST(RetainedChildrenEditFixture, CoveredControlGoesWithoutItsDrawingFrame) {
   };
   EXPECT_FALSE(holds("shapeId=\"1026\""));
   EXPECT_TRUE(holds("shapeId=\"1025\""));
+
+  // With the sheet's only cell in column I, the button stays without a height in every place that holds its anchor.
+  struct Case {
+    const char* name;
+    bool xlsb;
+    bool drawing;
+    std::ptrdiff_t anchors;
+  };
+  for (const Case& c :
+       {Case{"xlsx", false, true, 3}, Case{"xlsx without its drawing", false, false, 2}, Case{"xlsb", true, true, 2}}) {
+    SCOPED_TRACE(c.name);
+    Workbook far = Load(ReadFixture(c.xlsb ? "controls_0_base.xlsb" : "controls_0_base.xlsx"), c.xlsb);
+    if (!c.drawing) {
+      far.sheet(0).set_drawing_rel_target({});
+    }
+    far.sheet(0).set_cell_value(0, 8, Value::number(1.0));
+    ASSERT_TRUE(static_cast<bool>(far.delete_rows(0, 9, 3)));
+    const std::vector<std::string> anchors = ObjectAnchors(Save(far, c.xlsb), c.xlsb);
+    EXPECT_EQ(
+        std::count_if(anchors.begin(), anchors.end(),
+                      [](const std::string& anchor) { return anchor.find(" 6,0,9,0,8,0,9,0") != std::string::npos; }),
+        c.anchors)
+        << ::testing::PrintToString(anchors);
+  }
 }
 
 TEST(RetainedChildrenEditFixture, IgnoredErrorsCutAndWatchesStay) {

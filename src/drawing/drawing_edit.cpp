@@ -19,6 +19,7 @@
 #include "io/ooxml/part_graph.h"
 #include "io/ooxml/relationship_writer.h"
 #include "io/ooxml_defs.h"
+#include "io/ooxml_writer_cell.h"
 #include "io/worksheet_child_refs.h"
 #include "io/xml_utils.h"
 #include "passthrough_part.h"
@@ -311,9 +312,18 @@ Expected<void, Error> remove_drawing(Workbook& wb, std::size_t sheet, std::uint3
 DrawingLineMeasure measure_drawing_lines(const Workbook& wb, std::size_t sheet, std::uint32_t index,
                                          std::uint32_t count, bool is_delete, bool row_axis) {
   DrawingLineMeasure measure;
-  const std::string path = wb.sheet(sheet).drawing_rel_target();
+  const Sheet& target = wb.sheet(sheet);
+  const StructuralEdit edit{index, count, is_delete, row_axis};
+  bool covers = !io::deleted_cell_objects(target.raw_extensions(), edit).empty();
+  const auto measure_used = [&]() {
+    if (const std::optional<io::SheetDimension> used = covers ? io::sheet_dimension(target, nullptr) : std::nullopt) {
+      measure.used_across = row_axis ? used->first_col : used->first_row;
+    }
+  };
+  const std::string path = target.drawing_rel_target();
   pugi::xml_document doc;
   if (path.empty() || !load_drawing_part(wb, path, doc)) {
+    measure_used();
     return measure;
   }
   std::optional<Geometry> geo;  // built at the first use
@@ -331,7 +341,12 @@ DrawingLineMeasure measure_drawing_lines(const Workbook& wb, std::size_t sheet, 
       measure.slicer_extents.emplace_back(
           obj.object_id, geometry().point_offset(row_axis, obj.to) - geometry().point_offset(row_axis, obj.from));
     }
+    if (obj.anchor_kind == AnchorKind::kTwoCell && obj.edit_as == EditAs::kTwoCell) {
+      covers =
+          covers || io::cell_anchor_deleted(axis_line(obj.from, row_axis), axis_line(obj.to, row_axis), edit, 0U, 0U);
+    }
   }
+  measure_used();
   if (is_delete && group) {
     measure.deleted_extent = geometry().offset(row_axis, index + count) - geometry().offset(row_axis, index);
   }
@@ -366,7 +381,8 @@ std::vector<std::uint32_t> shift_drawing_anchors(Workbook& wb, std::size_t sheet
     }
     io::AnchorLine from_line = axis_line(obj.from, row_axis);
     io::AnchorLine to_line_at = axis_line(obj.to, row_axis);
-    if (two_cell && obj.edit_as == EditAs::kTwoCell && io::cell_anchor_deleted(from_line, to_line_at, edit)) {
+    if (two_cell && obj.edit_as == EditAs::kTwoCell &&
+        io::cell_anchor_deleted(from_line, to_line_at, edit, axis_line(obj.from, !row_axis).line, before.used_across)) {
       const pugi::xml_node top = top_of(root, anchor);
       if (std::find(removed.begin(), removed.end(), top) == removed.end()) {
         removed.push_back(top);
