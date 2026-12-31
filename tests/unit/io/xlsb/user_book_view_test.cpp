@@ -169,13 +169,12 @@ TEST(XlsbUserBookView, XlsxSourceWritesBothSidesAsExcelDoes) {
     ASSERT_LT(end + 1U, sheet_types.size());
     ASSERT_LT(twin_end + 1U, twin_types.size());
     EXPECT_EQ(sheet_types[end + 1U], twin_types[twin_end + 1U]);
-    // Excel's twin keeps the consolidation source and the web-publish items as records the save has none for, so
-    // each counts as deferred.
+    // Excel's twin keeps the web-publish items as records the save has none for, so they count as deferred.
     const std::vector<std::uint8_t> source_xml =
         Entry(Fixture(std::string(name) + ".xlsx"), "xl/worksheets/sheet1.xml");
     const std::string source(source_xml.begin(), source_xml.end());
     std::uint32_t unwritten = 0U;
-    for (const char* child : {"<dataConsolidate", "<webPublishItems"}) {
+    for (const char* child : {"<webPublishItems"}) {
       unwritten += source.find(child) != std::string::npos ? 1U : 0U;
     }
     EXPECT_EQ(written.value().diagnostics.deferred_feature_count, unwritten);

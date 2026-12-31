@@ -461,11 +461,10 @@ void PlanExternalLinks(const Workbook& wb, const std::vector<const PassthroughPa
 }
 
 /// Record blocks an .xlsb sheet keeps in its tail that the .xlsx save has no converter for, though Excel's .xlsx keeps
-/// them: a consolidation source, web-publish items, OLE objects, ActiveX controls, a background picture, a
-/// header/footer drawing, and an AutoFilter, sort-state, conditional-format or data-validation block the reader could
-/// not take apart. A sort state nested in an AutoFilter goes with it, and a custom view's records are not the sheet's.
+/// them: web-publish items, OLE objects, ActiveX controls, a background picture, a header/footer drawing, and an
+/// AutoFilter, sort-state, consolidation, conditional-format or data-validation block the reader could not take apart.
+/// A sort state nested in an AutoFilter goes with it, and a custom view's records are not the sheet's.
 std::size_t UnwrittenTailBlocks(const XlsbSheetTail& tail) {
-  constexpr std::uint16_t kBrtBeginDCon = 495;
   std::size_t lost = 0U;
   std::uint16_t skip_to = 0U;
   for (const std::vector<std::uint8_t>* slot :
@@ -483,7 +482,7 @@ std::size_t UnwrittenTailBlocks(const XlsbSheetTail& tail) {
           skip_to = xlsb::kBrtEndAFilter;
           ++lost;
           break;
-        case kBrtBeginDCon:
+        case xlsb::kBrtBeginDCon:
         case xlsb::kBrtBeginSortState:
         case xlsb::kBrtBeginConditionalFormatting:
         case xlsb::kBrtBeginDVals:

@@ -52,6 +52,13 @@ inline constexpr std::uint16_t kBrtBeginSct = 502;  // u16 input-cell count
 inline constexpr std::uint16_t kBrtEndSct = 503;
 inline constexpr std::uint16_t kBrtSlc = 504;  // u32 row, u32 col
 
+// Data consolidation.
+inline constexpr std::uint16_t kBrtBeginDCon = 495;  // u8 function, u8 flags
+inline constexpr std::uint16_t kBrtEndDCon = 496;
+inline constexpr std::uint16_t kBrtBeginDRefs = 497;  // u32 reference count
+inline constexpr std::uint16_t kBrtEndDRefs = 498;
+inline constexpr std::uint16_t kBrtDRef = 499;  // u16 kind, RfX at 2
+
 // Sort state and range protection.
 inline constexpr std::uint16_t kBrtBeginSortState = 530;  // RfX at 2
 inline constexpr std::uint16_t kBrtEndSortState = 531;

@@ -88,7 +88,8 @@ test('an xlsb save names each deferred kind', async () => {
       xml.replace(
         '</sheetData>',
         '</sheetData><scenarios unknownAttr="1"><scenario name="a"><inputCells r="A1" val="1"/></scenario>' +
-          '<scenario name="b"><inputCells r="A1" val="2"/></scenario></scenarios><dataConsolidate/>' +
+          '<scenario name="b"><inputCells r="A1" val="2"/></scenario></scenarios>' +
+          '<dataConsolidate function="median"/><oleObjects/>' +
           '<cellWatches><cellWatch r="A1:B2"/></cellWatches>' +
           '<ignoredErrors><ignoredError sqref="C3"/></ignoredErrors>',
       ),
@@ -98,12 +99,13 @@ test('an xlsb save names each deferred kind', async () => {
 
   const event = 'xlsb.writer.deferred';
   const base = await saveWithRecords(f, plain, f.WorkbookFormat.Xlsb, event, () => true);
-  const { saved, records } = await saveWithRecords(f, lossy, f.WorkbookFormat.Xlsb, event, (r) => r.length >= 5);
-  assert.equal(saved.deferredFeatureCount, base.saved.deferredFeatureCount + 6);
+  const { saved, records } = await saveWithRecords(f, lossy, f.WorkbookFormat.Xlsb, event, (r) => r.length >= 6);
+  assert.equal(saved.deferredFeatureCount, base.saved.deferredFeatureCount + 7);
   for (const [kind, count] of [
     ['cell_watches', 1],
     ['ignored_errors', 1],
     ['scenarios', 2],
+    ['data_consolidation', 1],
     ['worksheet_children', 1],
     ['styles', 1],
   ]) {
@@ -123,7 +125,7 @@ test('an xlsb save defers retained worksheet children and an xlsx save retained 
   );
   assert.deepEqual(
     toXlsb.records.filter((r) => r.kind === 'worksheet_children').map((r) => r.count),
-    [2],
+    [1],
   );
 
   const xlsb = new Uint8Array(readFileSync(path.join(childrenDir, 'children_0_base.xlsb')));
@@ -134,10 +136,10 @@ test('an xlsb save defers retained worksheet children and an xlsx save retained 
     'ooxml_writer.tail_records_left_out',
     (r) => r.length > 0,
   );
-  assert.equal(toXlsx.saved.deferredFeatureCount, 2);
+  assert.equal(toXlsx.saved.deferredFeatureCount, 1);
   assert.deepEqual(
     toXlsx.records.map((r) => r.blocks),
-    [2],
+    [1],
   );
 });
 

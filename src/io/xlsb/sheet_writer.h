@@ -65,8 +65,8 @@ std::vector<std::string> hyperlink_relationship_ids(const Sheet& sheet);
 std::size_t unwritten_layout_count(const SheetLayout& layout);
 
 /// The retained `<worksheet>` children `emit_sheet` has no record for, which
-/// the save reports as deferred `worksheet_children` (`dataConsolidate`,
-/// `webPublishItems`, `oleObjects`, ...). Children it converts are not
+/// the save reports as deferred `worksheet_children` (`webPublishItems`,
+/// `oleObjects`, ...). Children it converts are not
 /// counted, nor are `sheetCalcPr` and form `controls`, bare or wrapped, which
 /// Excel does not save in .xlsb either. A `controls` child with a member whose
 /// `r:id` is one of `relationships` of the ActiveX `control` type counts once.

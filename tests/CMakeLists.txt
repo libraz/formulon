@@ -261,6 +261,7 @@ set(FORMULON_UNIT_TEST_SOURCES
   unit/io/xlsb/xlsb_twin_compare.cpp
   unit/io/xlsb/xlsb_twin_compare_test.cpp
   unit/io/xlsb/cell_watch_conversion_test.cpp
+  unit/io/xlsb/data_consolidate_conversion_test.cpp
   unit/io/xlsb/ignored_error_conversion_test.cpp
   unit/io/xlsb/builtin_num_fmt_save_test.cpp
   unit/io/xlsb/styles_field_limit_test.cpp

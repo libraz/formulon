@@ -515,7 +515,7 @@ std::uint32_t DeferredOnXlsbSave(const Workbook& wb) {
   return saved ? saved.value().diagnostics.deferred_feature_count : 0U;
 }
 
-// Excel's .xlsb saves of these books keep the consolidation source, the web-publish item and the OLE object as records;
+// Excel's .xlsb saves of these books keep the web-publish item and the OLE object as records;
 // the form controls it keeps in the VML drawing alone. An .xlsb save of the .xlsx counts each retained child it has no
 // record for as deferred, and none it converts or Excel leaves out.
 TEST(RetainedChildrenEditFixture, XlsbSaveCountsEachRetainedChildItCannotWrite) {
@@ -524,7 +524,7 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsEachRetainedChildItCannotWrite) 
     std::vector<std::string> unwritten;
   };
   const Case cases[] = {
-      {"children_0_base", {"<dataConsolidate", "<webPublishItems"}},
+      {"children_0_base", {"<webPublishItems"}},
       {"controls_0_base", {}},
       {"ole_move_0_base", {"<oleObjects"}},
   };
@@ -669,11 +669,11 @@ TEST(RetainedChildrenEditFixture, XlsbSaveCountsDataTableFlagsItCannotWrite) {
 }
 
 // The other direction: an .xlsx save of Excel's .xlsb books counts each record block the sheet keeps in its tail with
-// no .xlsx converter (the consolidation source, the web-publish items, the OLE objects), all of which Excel's .xlsx of
-// the same book states. The form-control book has no such block.
+// no .xlsx converter (the web-publish items, the OLE objects), all of which Excel's .xlsx of the same book states.
+// The form-control book has no such block.
 TEST(RetainedChildrenEditFixture, XlsxSaveCountsEachRetainedRecordBlockItCannotWrite) {
   const std::pair<const char*, std::uint32_t> cases[] = {
-      {"children_0_base", 2U},
+      {"children_0_base", 1U},
       {"controls_0_base", 0U},
       {"ole_move_0_base", 1U},
   };

@@ -756,7 +756,7 @@ std::vector<std::uint8_t> DeferredKindsPackage(bool lossy) {
     sheet +=
         "<scenarios unknownAttr=\"1\"><scenario name=\"a\"><inputCells r=\"A1\" val=\"1\"/></scenario>"
         "<scenario name=\"b\"><inputCells r=\"A1\" val=\"2\"/></scenario></scenarios>"
-        "<dataConsolidate/>"
+        "<dataConsolidate function=\"median\"/><oleObjects/>"
         "<cellWatches><cellWatch r=\"A1:B2\"/></cellWatches>"
         "<ignoredErrors><ignoredError sqref=\"C3\"/></ignoredErrors>";
     styles += "<colors><mruColors><color rgb=\"FF112233\"/></mruColors></colors>";
@@ -789,10 +789,10 @@ std::vector<std::uint8_t> RetainedChildrenFixture(const std::string& file) {
 TEST(FormulonCApi, XlsbSaveNamesEachDeferredKindInItsLogRecord) {
   const std::uint32_t base = DeferredOnSave(DeferredKindsPackage(false), FM_WORKBOOK_FORMAT_XLSB);
   LogCapture log;
-  EXPECT_EQ(DeferredOnSave(DeferredKindsPackage(true), FM_WORKBOOK_FORMAT_XLSB), base + 6U);
+  EXPECT_EQ(DeferredOnSave(DeferredKindsPackage(true), FM_WORKBOOK_FORMAT_XLSB), base + 7U);
   for (const char* record : {"\"kind\":\"cell_watches\",\"count\":1", "\"kind\":\"ignored_errors\",\"count\":1",
-                             "\"kind\":\"scenarios\",\"count\":2", "\"kind\":\"worksheet_children\",\"count\":1",
-                             "\"kind\":\"styles\",\"count\":1"}) {
+                             "\"kind\":\"scenarios\",\"count\":2", "\"kind\":\"data_consolidation\",\"count\":1",
+                             "\"kind\":\"worksheet_children\",\"count\":1", "\"kind\":\"styles\",\"count\":1"}) {
     EXPECT_EQ(log.Count(record), 1U) << record;
   }
 }
@@ -800,14 +800,14 @@ TEST(FormulonCApi, XlsbSaveNamesEachDeferredKindInItsLogRecord) {
 TEST(FormulonCApi, XlsbSaveDefersRetainedWorksheetChildren) {
   const std::vector<std::uint8_t> bytes = RetainedChildrenFixture("children_0_base.xlsx");
   LogCapture log;
-  EXPECT_GE(DeferredOnSave(bytes, FM_WORKBOOK_FORMAT_XLSB), 2U);
-  EXPECT_EQ(log.Count("\"kind\":\"worksheet_children\",\"count\":2"), 1U);
+  EXPECT_GE(DeferredOnSave(bytes, FM_WORKBOOK_FORMAT_XLSB), 1U);
+  EXPECT_EQ(log.Count("\"kind\":\"worksheet_children\",\"count\":1"), 1U);
 }
 
 TEST(FormulonCApi, XlsxSaveDefersRetainedRecordBlocks) {
   const std::vector<std::uint8_t> bytes = RetainedChildrenFixture("children_0_base.xlsb");
   LogCapture log;
-  EXPECT_EQ(DeferredOnSave(bytes, FM_WORKBOOK_FORMAT_XLSX), 2U);
+  EXPECT_EQ(DeferredOnSave(bytes, FM_WORKBOOK_FORMAT_XLSX), 1U);
   EXPECT_EQ(log.Count("\"event\":\"ooxml_writer.tail_records_left_out\""), 1U);
-  EXPECT_EQ(log.Count("\"blocks\":2"), 1U);
+  EXPECT_EQ(log.Count("\"blocks\":1"), 1U);
 }

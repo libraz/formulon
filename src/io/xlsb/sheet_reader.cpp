@@ -917,6 +917,10 @@ Expected<SheetDecodeState, Error> DecodeSheetBin(
   if (state.scenarios) {
     write_scenarios(wb.sheet(sheet_index).mutable_raw_extensions(), std::move(*state.scenarios));
   }
+  if (state.data_consolidate) {
+    replace_raw_child(wb.sheet(sheet_index).mutable_raw_extensions(), "dataConsolidate",
+                      std::move(*state.data_consolidate));
+  }
   if (!state.sort_state.empty()) {
     replace_raw_child(wb.sheet(sheet_index).mutable_raw_extensions(), "sortState", std::move(state.sort_state));
   }

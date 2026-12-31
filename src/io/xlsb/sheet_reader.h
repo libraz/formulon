@@ -136,6 +136,8 @@ struct SheetDecodeState {
   std::string sort_state;
   /// The `<scenarios>` element a decoded scenario-manager block describes, stored once the sheet is read.
   std::optional<std::string> scenarios;
+  /// The `<dataConsolidate>` element a decoded consolidation block describes, stored once the sheet is read.
+  std::optional<std::string> data_consolidate;
   /// Source records this sheet could not carry whole (see
   /// `RecordDisposition::kAccounted`).
   std::uint32_t dropped_records = 0;

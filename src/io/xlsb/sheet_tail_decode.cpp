@@ -1,6 +1,6 @@
 // MS-XLSB worksheet tail features the model owns and the writer re-emits from `Sheet`: sheet and range
-// protection, scenarios, cell watches, ignored errors, the AutoFilter, the sheet's sort state, the phonetic settings,
-// the conditional-formatting and data-validation blocks and the sheet's closing revision uid.
+// protection, scenarios, the data consolidation, cell watches, ignored errors, the AutoFilter, the sheet's sort state,
+// the phonetic settings, the conditional-formatting and data-validation blocks and the sheet's closing revision uid.
 
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +16,7 @@
 #include "io/xlsb/auto_filter_records.h"
 #include "io/xlsb/cell_watch_records.h"
 #include "io/xlsb/cf_records.h"
+#include "io/xlsb/data_consolidate_records.h"
 #include "io/xlsb/dv_records.h"
 #include "io/xlsb/feature_formula.h"
 #include "io/xlsb/frt_records.h"
@@ -121,19 +122,21 @@ Expected<bool, Error> DecodeTailFeature(ByteSpan& cursor, const std::uint8_t* fr
     }
     return true;
   }
-  if (rec.type == kBrtBeginScenMan) {
-    // A block that decodes whole becomes the `<scenarios>` child; any other is kept as read.
+  if (rec.type == kBrtBeginScenMan || rec.type == kBrtBeginDCon) {
+    // A block that decodes whole becomes the `<scenarios>` or `<dataConsolidate>` child; any other is kept as read.
+    const bool scenarios = rec.type == kBrtBeginScenMan;
+    const std::uint16_t end_type = scenarios ? kBrtEndScenMan : kBrtEndDCon;
     std::vector<XlsbRecord> records{rec};
     for (;;) {
       ASSIGN_OR_RETURN(auto next, read_record(cursor));
-      if (next.type == kBrtEndScenMan) {
+      if (next.type == end_type) {
         break;
       }
       records.push_back(next);
     }
-    std::optional<std::string> xml = decode_scenarios(records);
+    std::optional<std::string> xml = scenarios ? decode_scenarios(records) : decode_data_consolidate(records);
     if (xml) {
-      state.scenarios = std::move(*xml);
+      (scenarios ? state.scenarios : state.data_consolidate) = std::move(*xml);
     } else {
       RetainFeature(state, type, framed, cursor.data);
     }
