@@ -6,6 +6,7 @@
 // the same registration topology. Comparison/setup/provider helpers live in
 // oracle_test_support.h.
 
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -19,6 +20,7 @@
 #include "eval/recalc_engine.h"
 #include "gtest/gtest.h"
 #include "tests/oracle/oracle_test_support.h"
+#include "utils/date_time.h"
 
 #ifndef FORMULON_ORACLE_PRIMARY_PROFILE_ID
 #define FORMULON_ORACLE_PRIMARY_PROFILE_ID "mac-365-ja_JP"
@@ -98,6 +100,16 @@ TEST_P(OracleTest, Matches) {
   if (const JsonValue* date1904_v = param.environment.find("date1904");
       date1904_v != nullptr && date1904_v->is_bool()) {
     wb.set_date1904(date1904_v->as_bool());
+  }
+  // A date text without a year takes the current one, so the comparison runs under the clock of the capture.
+  if (const JsonValue* captured_v = param.environment.find("generated_at");
+      captured_v != nullptr && captured_v->is_string()) {
+    date_time::CivilTime captured{};
+    ASSERT_EQ(std::sscanf(captured_v->as_string().c_str(), "%d-%u-%uT%u:%u:%u", &captured.date.y, &captured.date.m,
+                          &captured.date.d, &captured.time.h, &captured.time.m, &captured.time.s),
+              6)
+        << param.source_file << ": generated_at " << captured_v->as_string();
+    wb.set_pinned_now(captured);
   }
   // Honour the suite-level iterative-calc flag. The Python generator stamps
   // `environment.iterative` from the suite's `options.iterative`; when true
@@ -274,6 +286,7 @@ TEST_P(OracleTest, Matches) {
     eval::EvalContext setup_ctx = eval::EvalContext(wb, setup_sheet, setup_state)
                                       .with_excel_profile(wb.excel_profile())
                                       .with_date1904(wb.date1904())
+                                      .with_pinned_now(wb.pinned_now())
                                       .with_mutable_sheet(setup_sheet)
                                       .with_formula_cell(setup_formula.row, setup_formula.col);
     // Each setup cell is committed as a recalc commits it, its error saved with the detail its evaluation noted.
@@ -304,8 +317,10 @@ TEST_P(OracleTest, Matches) {
   // detection, and the default function registry all kick in — matching
   // what a real Formulon calc would do.
   eval::EvalState state;
-  eval::EvalContext ctx =
-      eval::EvalContext(wb, wb.sheet(0), state).with_excel_profile(wb.excel_profile()).with_date1904(wb.date1904());
+  eval::EvalContext ctx = eval::EvalContext(wb, wb.sheet(0), state)
+                              .with_excel_profile(wb.excel_profile())
+                              .with_date1904(wb.date1904())
+                              .with_pinned_now(wb.pinned_now());
   // Anchor the formula at its own cell (resolved above) so zero-arg ROW() /
   // COLUMN() return the case's row / column. The anchor is what
   // differentiates spill (top-left) from implicit intersection (row/col
