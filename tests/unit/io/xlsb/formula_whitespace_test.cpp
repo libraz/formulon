@@ -303,8 +303,7 @@ TEST(XlsbFormulaWhitespace, DropsWhitespaceExcelDoesNotStore) {
   const std::pair<const char*, const char*> cases[] = {
       {"SUM(1 ,2)", "SUM(1,2)"},   {"1+2 ", "1+2"},   {"1+2\n", "1+2"},
       {"1+\n(2)", "1+(2)"},        {"1+\t2", "1+2"},  {"1+ \n2", "1+2"},
-      {"SUM(1,2 ,)", "SUM(1,2,)"}, {"1 \n+2", "1+2"}, {"1+ SUM(2)", "1+SUM(2)"},
-      {"A1: (B1)", "A1:(B1)"},
+      {"SUM(1,2 ,)", "SUM(1,2,)"}, {"1 \n+2", "1+2"}, {"A1: (B1)", "A1:(B1)"},
   };
   for (const auto& [spaced, bare] : cases) {
     const std::vector<std::uint8_t> rgce = Encode(spaced);
@@ -405,6 +404,93 @@ TEST(XlsbFormulaWhitespace, WriteReadKeepsPlacements) {
   const Workbook back = Load(bytes.value());
   for (const auto& [row, text] : kPlacementText) {
     EXPECT_EQ(FormulaAt(back, row, 2U), text) << "row " << row + 1U;
+  }
+}
+
+std::string HexOf(const std::vector<std::uint8_t>& bytes) {
+  static constexpr char kDigits[] = "0123456789abcdef";
+  std::string out;
+  for (const std::uint8_t b : bytes) {
+    out.push_back(kDigits[b >> 4U]);
+    out.push_back(kDigits[b & 0x0FU]);
+  }
+  return out;
+}
+
+struct FunctionSpace {
+  const char* text;
+  const char* rgce;
+  bool array = false;  // stored as an array formula
+};
+
+// Mac Excel 16.118 stores the run before a function name after the arguments and after a run before the `)`, ahead of
+// the call token or of the last jump to it; before a name that is no built-in it stands ahead of the name token.
+constexpr FunctionSpace kFunctionSpaces[] = {
+    {" SUM( 1, 2 )", "194000011e0100194000011e0200194004011940000142020400"},
+    {"1+ SUM(1,2 )", "1e01001e01001e020019400401194000014202040003"},
+    {"1+ SUM(A1)", "1e0100240000000000c0194000011910000003"},
+    {"1+ SUM(A1 )", "1e0100240000000000c019400401194000011910000003"},
+    {"1+ IF(A1,1,2)", "1e0100440000000000c0190207001e010019080e001e020019400001190803004203010003"},
+    {"1+ IF(A1,1,2 )", "1e0100440000000000c0190207001e0100190812001e02001940040119400001190803004203010003"},
+    {"1+ CHOOSE(1,2,3)", "1e01001e01001904020006000d0018001e020019080e001e030019400001190803004203640003"},
+    {"1+ PI()", "1e01001940000141130003"},
+    {"1+ PI( )", "1e0100194004011940000141130003"},
+    {" NOW()", "19410001414a00"},
+    {"1+ NOW()", "190100001e010019400001414a0003"},
+    {"1+\nSUM(1,2)", "1e01001e01001e0200194001014202040003"},
+    {"1+\n SUM(1,2)", "1e01001e01001e020019400101194000014202040003"},
+    {"1+ (SUM(1,2))", "1e01001e01001e020042020400194002011503"},
+    {"1+( SUM(1,2))", "1e01001e01001e020019400001420204001503"},
+    {"SUM( MAX(1,2), MIN(3,4))", "1e01001e020019400001420207001e03001e0400194000014202060042020400"},
+    {"- SUM(1,2)", "1e01001e0200194000014202040013"},
+    {" -SUM(1,2)", "1e01001e0200420204001940000113"},
+    {"1+ LET(x,1,x)", "1e0100230200000023040000001e01002304000000194000014204ff0003"},
+    {"1+ LAMBDA(x,x)(1)", "1e0100230100000023040000002304000000194000014203ff001e01004202ff0003", true},
+    {"1+ NORM.DIST(1.5,0,1,TRUE )", "1e010023030000001f000000000000f83f1e00001e01001d0119400401194000014205ff0003"},
+    {"SUM(A1:A3  INDEX(A1:A3,1))",
+     "29260025000000000200000000c000c025000000000200000000c000c01e010022021d00194000010f19100000"},
+    {"SUM((A1, INDEX(A1:A3,2)))", "292000240000000000c025000000000200000000c000c01e02001940000122021d00101519100000"},
+    {"1+ NOSUCH(1)", "1e01001940000123050000001e01004202ff0003", true},
+    {"1+  NOSUCH(1)", "1e01001940000223050000001e01004202ff0003", true},
+    {" IF(A1,1,2)", "440000000000c0190207001e010019080e001e0200194000011908030042030100"},
+    {" SUM(A1)", "240000000000c01940000119100000"},
+    {"1+  SUM(1,2)", "1e01001e01001e0200194000024202040003"},
+};
+
+TEST(XlsbFormulaWhitespace, SpaceBeforeAFunctionNameIsStoredAsExcelStoresIt) {
+  // The measured book's own name indices.
+  const NameTable names = {
+      {"_xlfn.LAMBDA", 1U}, {"_xlfn.LET", 2U}, {"_xlfn.NORM.DIST", 3U}, {"_xlpm.x", 4U}, {"NOSUCH", 5U}};
+  for (const FunctionSpace& c : kFunctionSpaces) {
+    Arena arena;
+    parser::Parser p(c.text, arena);
+    const parser::AstNode* root = p.parse();
+    ASSERT_NE(root, nullptr) << c.text;
+    auto encoded = encode_ptgs(*root, {}, SheetRangeTable{}, names, PtgRootClass::kValue, default_excel_profile().host,
+                               std::nullopt, c.array ? PtgEvaluation::kDynamicArray : PtgEvaluation::kLegacy,
+                               NameShapes(), c.text);
+    ASSERT_TRUE(static_cast<bool>(encoded)) << c.text << ": " << encoded.error().message;
+    EXPECT_EQ(HexOf(encoded.value().rgce), c.rgce) << c.text;
+  }
+}
+
+TEST(XlsbFormulaWhitespace, SpaceBeforeAFunctionNameReadsBack) {
+  Workbook wb = Workbook::create_empty();
+  Sheet& sheet = wb.sheet(wb.add_sheet("Sheet1"));
+  std::uint32_t row = 0;
+  for (const FunctionSpace& c : kFunctionSpaces) {
+    sheet.set_cell_formula(row, 1U, std::string("=") + c.text);
+    if (c.array) {
+      sheet.set_cell_dynamic_array(row, 1U, true);
+    }
+    ++row;
+  }
+  auto bytes = write_xlsb(wb);
+  ASSERT_TRUE(static_cast<bool>(bytes)) << bytes.error().message;
+  const Workbook back = Load(bytes.value());
+  row = 0;
+  for (const FunctionSpace& c : kFunctionSpaces) {
+    EXPECT_EQ(FormulaAt(back, row++, 1U), std::string("=") + c.text);
   }
 }
 

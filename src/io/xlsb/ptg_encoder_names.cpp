@@ -153,6 +153,8 @@ Expected<void, Error> Encoder::emit_lambda_call(const parser::AstNode& node, std
 
 Expected<void, Error> Encoder::emit_name_call(const parser::AstNode& node, std::uint8_t cls,
                                               std::string_view callee_name) {
+  // Unlike a built-in's, the run before a name's call stands ahead of the name token.
+  emit_space(node, parser::WhitespaceSlot::kBeforeText);
   RETURN_IF_ERROR(emit_name_ref(callee_name));
   const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && cls == kPtgArrayClass));
   const std::uint32_t arity = node.as_call_arity();
@@ -171,6 +173,7 @@ Expected<void, Error> Encoder::emit_addin_call(const parser::AstNode& node, std:
                       std::string(kCtx) + std::string(" fn=") + std::string(name));
   }
   const auto book = static_cast<std::uint32_t>(sheet_ranges_.links.size() + index->first + 1U);
+  emit_space(node, parser::WhitespaceSlot::kBeforeText);
   RETURN_IF_ERROR(emit_name_x(static_cast<std::uint32_t>(index->second + 1U), kPtgReferenceClass, book));
   const FlagScope scope(in_array_operand_, in_array_operand_ || (measured_calls_ && cls == kPtgArrayClass));
   const std::uint32_t arity = node.as_call_arity();
@@ -214,6 +217,7 @@ Expected<void, Error> Encoder::emit_lambda(const parser::AstNode& node) {
   let_scope_.resize(let_scope_.size() - n);
   shapes_.unbind(n);
   RETURN_IF_ERROR(status);
+  emit_space(node, parser::WhitespaceSlot::kBeforeText);
   return emit_hidden_call_tail(n + 2, "Lambda(too many parameters)", kPtgValueClass);
 }
 
@@ -259,6 +263,7 @@ Expected<void, Error> Encoder::emit_let(const parser::AstNode& node, std::uint8_
   let_scope_.resize(let_scope_.size() - n);
   shapes_.unbind(n);
   RETURN_IF_ERROR(status);
+  emit_space(node, parser::WhitespaceSlot::kBeforeText);
   return emit_hidden_call_tail(1U + (2U * n) + 1U, "LetBinding(too many bindings)", cls);
 }
 

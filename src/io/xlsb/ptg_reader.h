@@ -187,7 +187,8 @@ using SxNameOperandHook = FunctionRef<Expected<parser::AstNode*, Error>(std::uin
 /// text; before an operator token, the operator; before a `PtgUminus` or
 /// `PtgUplus`, spaces (type 0) or line feeds (type 1) precede the sign. Before a `PtgParen` or a
 /// call token, spaces (type 4), line feeds (type 5), or line feeds then
-/// spaces precede the `)`, and on a `PtgParen` spaces before an open
+/// spaces precede the `)`; before a call token, types 1 and 0 after them
+/// precede the function name; and on a `PtgParen` spaces before an open
 /// parenthesis (type 2), written first, precede its `(`. Any other
 /// placement, type or sequence is dropped.
 ///

@@ -807,7 +807,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
     std::uint8_t type;
     std::uint8_t count;
   };
-  constexpr std::uint32_t kMaxPendingSpaces = 3;
+  constexpr std::uint32_t kMaxPendingSpaces = 4;
   std::uint32_t pending_spaces = 0;
   PendingSpace pending[kMaxPendingSpaces] = {};
 
@@ -820,6 +820,7 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
     parser::WhitespaceSlot slot = parser::WhitespaceSlot::kBeforeText;
     std::uint16_t index = 0;
     bool paren = false;
+    bool call = false;
     switch (kind) {
       case PtgKind::Int:
       case PtgKind::Num:
@@ -871,38 +872,40 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
       case PtgKind::Func:
       case PtgKind::FuncVar:
       case PtgKind::Attr:
-        if (node->kind() != parser::NodeKind::Call) {
+        if (node->kind() != parser::NodeKind::Call && node->kind() != parser::NodeKind::LetBinding &&
+            node->kind() != parser::NodeKind::Lambda) {
           return;
         }
-        slot = parser::WhitespaceSlot::kBeforeClose;
+        call = true;
         break;
       default:
         return;
     }
-    const std::uint8_t spaces_type = ptg_space_type(slot, false);
-    const std::uint8_t feeds_type = ptg_space_type(slot, true);
-    // Spaces before a pair's `(`, then line feeds, then spaces, each at most once.
+    parser::WhitespaceRun runs[kMaxPendingSpaces] = {};
     std::uint32_t at = 0;
-    if (paren && pending[at].type == kPtgSpaceBeforeOpen) {
-      ++at;
-    }
-    for (const std::uint8_t type : {feeds_type, spaces_type}) {
-      if (at < pending_spaces && pending[at].type == type) {
+    // Takes the next attr when it is a run of `ch` at `where`.
+    const auto take = [&](parser::WhitespaceSlot where, char ch) {
+      if (at < pending_spaces && pending[at].type == ptg_space_type(where, ch == '\n')) {
+        runs[at] = {node, where, index, ch, pending[at].count};
         ++at;
       }
+    };
+    // Spaces before a pair's `(` or the runs before a call's `)`, then line feeds, then spaces, each at most once.
+    if (paren) {
+      take(parser::WhitespaceSlot::kBeforeOpen, ' ');
     }
+    if (call) {
+      take(parser::WhitespaceSlot::kBeforeClose, '\n');
+      take(parser::WhitespaceSlot::kBeforeClose, ' ');
+    }
+    take(slot, '\n');
+    take(slot, ' ');
     if (at != pending_spaces) {
       return;
     }
     for (std::uint32_t i = 0; i < pending_spaces; ++i) {
-      const PendingSpace& p = pending[i];
-      if (p.count == 0) {
-        continue;
-      }
-      if (paren && p.type == kPtgSpaceBeforeOpen) {
-        whitespace->push_back({node, parser::WhitespaceSlot::kBeforeOpen, index, ' ', p.count});
-      } else {
-        whitespace->push_back({node, slot, index, p.type == feeds_type ? '\n' : ' ', p.count});
+      if (runs[i].count != 0) {
+        whitespace->push_back(runs[i]);
       }
     }
   };
@@ -1448,7 +1451,15 @@ Expected<parser::AstNode*, Error> decode_ptgs_spelled(
         // the FIRST operand via a preceding `PtgName`, so `cparams`
         // counts that name-ref plus the real arguments.
         if (id == kFutureFunctionId) {
+          const parser::AstNode* callee =
+              cparams != 0 && stack.size() >= cparams ? stack[stack.size() - cparams] : nullptr;
           ASSIGN_OR_RETURN(auto call, decode_future_function(cparams));
+          // A run before a name's call stands ahead of the name token, whose node the call replaces.
+          if (whitespace != nullptr && callee != nullptr && call->kind() == parser::NodeKind::Call) {
+            for (parser::WhitespaceRun& run : *whitespace) {
+              run.node = run.node == callee ? call : run.node;
+            }
+          }
           stack.push_back(call);
           break;
         }

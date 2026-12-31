@@ -85,10 +85,14 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
     RETURN_IF_ERROR(emit_call_arg(node, name, 0U));
     const std::size_t attr_if = emit_attr(PtgAttrKind::If);
     RETURN_IF_ERROR(emit_call_arg(node, name, 1U));
+    if (arity == 2U) {
+      emit_space(node, parser::WhitespaceSlot::kBeforeText);
+    }
     gotos.push_back(emit_attr(PtgAttrKind::Goto));
     RETURN_IF_ERROR(patch_u16(attr_if + 2U, out_.size() - (attr_if + 4U)));
     if (arity == 3U) {
       RETURN_IF_ERROR(emit_call_arg(node, name, 2U));
+      emit_space(node, parser::WhitespaceSlot::kBeforeText);
       gotos.push_back(emit_attr(PtgAttrKind::Goto));
     }
   } else if (strings::case_insensitive_eq(name, "CHOOSE") && arity >= 2U) {
@@ -100,6 +104,9 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
     for (std::uint32_t i = 1; i < arity; ++i) {
       RETURN_IF_ERROR(patch_u16(table + 2U * (i - 1U), out_.size() - table));
       RETURN_IF_ERROR(emit_call_arg(node, name, i));
+      if (i + 1U == arity) {
+        emit_space(node, parser::WhitespaceSlot::kBeforeText);
+      }
       gotos.push_back(emit_attr(PtgAttrKind::Goto));
     }
     RETURN_IF_ERROR(patch_u16(table + 2U * (arity - 1U), out_.size() - table));
@@ -107,6 +114,7 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
     RETURN_IF_ERROR(emit_call_arg(node, name, 0U));
     const std::size_t attr_if_error = emit_attr(PtgAttrKind::IfError);
     RETURN_IF_ERROR(emit_call_arg(node, name, 1U));
+    emit_space(node, parser::WhitespaceSlot::kBeforeText);
     RETURN_IF_ERROR(patch_u16(attr_if_error + 2U, out_.size() - (attr_if_error + 4U)));
     gotos.push_back(emit_attr(PtgAttrKind::Goto));
   } else {
@@ -126,6 +134,10 @@ Expected<void, Error> Encoder::emit_call(const parser::AstNode& node) {
   };
   if (arity == 0U) {
     emit_space(node, parser::WhitespaceSlot::kBeforeClose);
+  }
+  // The run before the name follows the arguments, ahead of the call token or, above, of the last jump to it.
+  if (gotos.empty()) {
+    emit_space(node, parser::WhitespaceSlot::kBeforeText);
   }
   // Excel 365 stores a one-argument SUM as `PtgAttrSum` rather than a call.
   if (arity == 1U && strings::case_insensitive_eq(name, "SUM")) {
@@ -224,6 +236,7 @@ Expected<void, Error> Encoder::emit_future_function_call(const parser::AstNode& 
   if (arity == 0U) {
     emit_space(node, parser::WhitespaceSlot::kBeforeClose);
   }
+  emit_space(node, parser::WhitespaceSlot::kBeforeText);
   // +1 for the name-ref operand.
   return emit_hidden_call_tail(arity + 1, "Call(arity>254, future function)", cls);
 }

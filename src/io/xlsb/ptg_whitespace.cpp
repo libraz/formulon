@@ -73,6 +73,7 @@ void SourceWhitespace::visit(const parser::AstNode& node, bool lead_allowed) {
         visit(node.as_call_arg(0), inside);
         break;
       }
+      lead(node, inside);
       for (std::uint32_t i = 0; i < node.as_call_arity(); ++i) {
         visit(node.as_call_arg(i), true);
       }
@@ -84,15 +85,24 @@ void SourceWhitespace::visit(const parser::AstNode& node, bool lead_allowed) {
       }
       break;
     case parser::NodeKind::LetBinding:
+      lead(node, inside);
       // Binding names take no whitespace; values and the body follow a `,`.
       for (std::uint32_t i = 0; i < node.as_let_binding_count(); ++i) {
         visit(node.as_let_binding_expr(i), true);
       }
       visit(node.as_let_body(), true);
       break;
-    case parser::NodeKind::ImplicitIntersection:
     case parser::NodeKind::Lambda:
+      lead(node, inside);
+      visit(node.as_lambda_body(), false);
+      break;
     case parser::NodeKind::LambdaCall:
+      visit(node.as_lambda_call_callee(), inside);
+      for (std::uint32_t i = 0; i < node.as_lambda_call_arity(); ++i) {
+        visit(node.as_lambda_call_arg(i), false);
+      }
+      break;
+    case parser::NodeKind::ImplicitIntersection:
     case parser::NodeKind::StructuredRef:
     case parser::NodeKind::ErrorPlaceholder:
       parser::any_child_node(node, [this](const parser::AstNode& child) {
