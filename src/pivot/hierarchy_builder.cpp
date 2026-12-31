@@ -13,6 +13,7 @@
 
 #include "eval/text_format/display_text.h"
 #include "pivot/field_grouping.h"
+#include "pivot/item_value_order.h"
 #include "pivot/pivot_cache.h"
 #include "pivot/pivot_index.h"
 #include "pivot/pivot_result.h"
@@ -404,6 +405,36 @@ void ManualOrder::finish() {
     ++kept;
   }
   entries_.erase(entries_.begin() + static_cast<std::ptrdiff_t>(kept), entries_.end());
+}
+
+void order_by_value(std::vector<OrderedHierarchyChild>& entries, const ManualOrder* item_list, bool ascending) {
+  if (entries.size() < 2U) {
+    return;
+  }
+  constexpr std::size_t kUnlisted = static_cast<std::size_t>(-1);
+  std::vector<std::size_t> listed;
+  listed.reserve(entries.size());
+  for (const OrderedHierarchyChild& entry : entries) {
+    listed.push_back(item_list != nullptr ? item_list->find(*entry.key).value_or(kUnlisted) : kUnlisted);
+  }
+  std::vector<std::uint32_t> order;
+  sorted_index_order_ascending(order, listed);
+  apply_index_order(entries, order);
+
+  const auto value_of = [&entries](std::uint32_t at) {
+    return entries[at].node->value_sort_key.value_or(Value::number(0.0));
+  };
+  const auto less = [&value_of](std::uint32_t lhs, std::uint32_t rhs) {
+    return value_less(value_of(lhs), value_of(rhs));
+  };
+  sorted_index_order(order, static_cast<std::uint32_t>(entries.size()), make_index_less(less));
+  std::vector<std::uint32_t> ranks(entries.size());
+  std::uint32_t rank = 0;
+  for (std::size_t i = 0; i < order.size(); ++i) {
+    rank += i != 0U && less(order[i - 1U], order[i]) ? 1U : 0U;
+    ranks[order[i]] = rank;
+  }
+  apply_index_order(entries, value_sort_order(ranks, ascending));
 }
 
 std::optional<std::size_t> ManualOrder::find(const ItemIdentity& identity) const {

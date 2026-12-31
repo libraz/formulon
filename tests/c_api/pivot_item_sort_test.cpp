@@ -228,6 +228,19 @@ TEST(PivotItemSort, ARowWithoutAValueInTheColumnCountsAsZero) {
   }
 }
 
+// The same reports in the order Excel saves, equal amounts included.
+TEST(PivotItemSort, EqualAmountsTakeExcelsOrder) {
+  const Texts zero_first = {"North", "South", "West", "East", "Central"};
+  EXPECT_EQ(RegionsByQ(zero_first, false), (Texts{"South", "North", "East", "West", "Central"}));
+  EXPECT_EQ(RegionsByQ(zero_first, true), (Texts{"Central", "West", "East", "North", "South"}));
+  const Texts empty_first = {"North", "South", "East", "West", "Central"};
+  EXPECT_EQ(RegionsByQ(empty_first, false), (Texts{"South", "North", "West", "East", "Central"}));
+  EXPECT_EQ(RegionsByQ(empty_first, true), (Texts{"Central", "East", "West", "North", "South"}));
+  const Texts seven = {"North", "South", "East", "West", "Central", "Port", "Lake"};
+  EXPECT_EQ(RegionsByQ(seven, false), (Texts{"South", "North", "Port", "Lake", "East", "West", "Central"}));
+  EXPECT_EQ(RegionsByQ(seven, true), (Texts{"Central", "West", "Lake", "Port", "East", "North", "South"}));
+}
+
 TEST(PivotItemSort, ANewItemLeavesTheSortOnItsColumn) {
   Book book;
   ASSERT_NO_FATAL_FAILURE(BuildSortedByQ(book));

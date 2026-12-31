@@ -276,6 +276,9 @@ class LevelBuilder {
     if (!level.value_sort_slot.has_value()) {
       set_item_sort(level, fi);
     }
+    if (level.value_sort_slot.has_value()) {
+      level.item_list = manual_order_for(fi);
+    }
     level.captions = captions_for(fi);
     level.show_detail = details_for(fi);
     if (fi < cache_.fields().size() && has_group_items(cache_.fields()[fi])) {

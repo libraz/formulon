@@ -142,6 +142,8 @@ struct HierLevel {
   bool numbers_draw_general = false;
   /// Set beside `value_sort_slot` when the slot's value is taken within one item of a field on the other axis.
   std::optional<std::pair<std::uint32_t, ItemIdentity>> value_sort_item{};
+  /// Non-null beside `value_sort_slot`: the field's item list, which the sort by value starts from.
+  const ManualOrder* item_list = nullptr;
 };
 
 struct OrderedHierarchyChild {
@@ -150,6 +152,10 @@ struct OrderedHierarchyChild {
   /// The child's authored position when its level sorts manually and `<items>` enumerates its value.
   std::optional<std::size_t> manual_position;
 };
+
+/// Orders `entries`, which arrive in label order, by their value-sort keys as Excel does, starting from `item_list`;
+/// children the list does not hold start behind it.
+void order_by_value(std::vector<OrderedHierarchyChild>& entries, const ManualOrder* item_list, bool ascending);
 
 /// Returns children in the same display order used by both hierarchy
 /// finalisation and subtotal emission. Keeping this comparator in one place
@@ -166,43 +172,33 @@ inline std::vector<OrderedHierarchyChild> ordered_children(HierNode& tree, const
   const bool sort_by_value = depth < levels.size() && levels[depth].value_sort_slot.has_value();
   const ManualOrder* manual_order = depth < levels.size() ? levels[depth].manual_order : nullptr;
 
+  if (manual_order == nullptr && sort_by_value) {
+    order_by_value(entries, levels[depth].item_list, ascending);
+    return entries;
+  }
   // Map order is HierarchyKeyLess with unique keys, so descending is its reverse.
-  if (manual_order == nullptr && !sort_by_value) {
+  if (manual_order == nullptr) {
     if (!ascending) {
       std::reverse(entries.begin(), entries.end());
     }
     return entries;
   }
 
-  if (manual_order != nullptr) {
-    for (OrderedHierarchyChild& entry : entries) {
-      entry.manual_position = manual_order->find(*entry.key);
-    }
+  for (OrderedHierarchyChild& entry : entries) {
+    entry.manual_position = manual_order->find(*entry.key);
   }
   sort_by_index(entries, [&](const OrderedHierarchyChild& lhs, const OrderedHierarchyChild& rhs) {
-    if (manual_order != nullptr) {
-      const bool l_mapped = lhs.manual_position.has_value();
-      const bool r_mapped = rhs.manual_position.has_value();
-      if (l_mapped && r_mapped) {
-        if (*lhs.manual_position != *rhs.manual_position) {
-          return *lhs.manual_position < *rhs.manual_position;
-        }
-        // Equal authored position (a malformed file): fall through to
-        // label order below.
-      } else if (l_mapped != r_mapped) {
-        return l_mapped;  // Authored items sort before ones the file never enumerated.
-      } else if (lhs.node->first_record != rhs.node->first_record) {
-        return lhs.node->first_record < rhs.node->first_record;
+    const bool l_mapped = lhs.manual_position.has_value();
+    const bool r_mapped = rhs.manual_position.has_value();
+    if (l_mapped && r_mapped) {
+      if (*lhs.manual_position != *rhs.manual_position) {
+        return *lhs.manual_position < *rhs.manual_position;
       }
-    }
-    if (sort_by_value && lhs.node->value_sort_key.has_value() && rhs.node->value_sort_key.has_value()) {
-      const ValueLess less;
-      if (less(*lhs.node->value_sort_key, *rhs.node->value_sort_key)) {
-        return ascending;
-      }
-      if (less(*rhs.node->value_sort_key, *lhs.node->value_sort_key)) {
-        return !ascending;
-      }
+      // Equal authored position (a malformed file): fall through to label order below.
+    } else if (l_mapped != r_mapped) {
+      return l_mapped;  // Authored items sort before ones the file never enumerated.
+    } else if (lhs.node->first_record != rhs.node->first_record) {
+      return lhs.node->first_record < rhs.node->first_record;
     }
     const HierarchyKeyLess less;
     return ascending ? less(*lhs.key, *rhs.key) : less(*rhs.key, *lhs.key);
