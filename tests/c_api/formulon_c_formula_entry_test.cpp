@@ -78,6 +78,7 @@ const std::vector<std::string>& RejectedFormulas() {
       "=(1+2",
       "SUM(",
       "=1\t+2",
+      "=1+\tSUM(1,2)",
       "=SUM(1,\r\n2)",
       "=SUM (1)",
       "=SUBTOTAL(9,)",
@@ -151,6 +152,7 @@ const std::vector<std::string>& AcceptedFormulas() {
       "=B1#",
       "=SUM(B1#)",
       "=ANCHORARRAY",
+      "=\"a\tb\"&\"c\"",
   };
   return formulas;
 }
@@ -973,6 +975,110 @@ TEST(FormulonCApiFormulaEntry, UpdateChecksOnlyTheFormulasItSets) {
     ASSERT_EQ(fm_get_last_parse_error(&present, &err), 0);
     EXPECT_EQ(err.code, row.code);
   }
+}
+
+// The setters the refused list above does not run through: a tab outside a text constant is refused and changes
+// nothing, one inside is kept.
+constexpr const char* kTabOutside = "=1+\tSUM(1,2)";
+constexpr const char* kTabInside = "=\"a\tb\"&\"c\"";
+
+TEST(FormulonCApiFormulaEntry, TabInAnArrayOrBlockFormulaIsRefusedOutsideText) {
+  WorkbookGuard wb;
+  MakeWorkbook(&wb);
+  ASSERT_EQ(fm_sheet_set_formula(wb.handle, 0, 0, 0, "=1+2"), 0);
+  const fm_cell_rect_t block{0, 0, 1, 0};
+  fm_cell_entry_t cells[2] = {};
+  cells[0].formula = "=5";
+  cells[1].formula = kTabOutside;
+  ExpectParseRefusal(fm_sheet_set_array_formula(wb.handle, 0, &block, kTabOutside), kTabOutside);
+  ExpectParseRefusal(fm_sheet_set_cell_block(wb.handle, 0, &block, cells, 2), kTabOutside);
+  EXPECT_EQ(GetFormula(wb.handle, 0, 0), "=1+2");
+  EXPECT_EQ(GetFormula(wb.handle, 1, 0), "");
+
+  cells[1].formula = kTabInside;
+  ASSERT_EQ(fm_sheet_set_cell_block(wb.handle, 0, &block, cells, 2), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 1, 0), kTabInside);
+  const fm_cell_rect_t array{0, 2, 1, 2};
+  ASSERT_EQ(fm_sheet_set_array_formula(wb.handle, 0, &array, kTabInside), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 0, 2), kTabInside);
+}
+
+TEST(FormulonCApiFormulaEntry, TabInANameOrRuleFormulaIsRefusedOutsideText) {
+  WorkbookGuard wb;
+  MakeWorkbook(&wb);
+  ASSERT_EQ(SetDefinedName(wb.handle, "Label", kTabInside), 0) << fm_get_last_error_message();
+  fm_defined_name_t name = FM_STRUCT_INIT(fm_defined_name_t);
+  ASSERT_EQ(fm_workbook_get_defined_name_at(wb.handle, 0, &name), 0);
+  EXPECT_STREQ(name.formula, kTabInside);
+
+  const fm_cell_rect_t range{0, 0, 9, 0};
+  const char* id = nullptr;
+  ASSERT_EQ(fm_sheet_add_cf_rule(wb.handle, 0, record_arg(MakeCfRule(&range, kTabInside, nullptr)), &id), 0)
+      << fm_get_last_error_message();
+  const std::string rule_id = id;
+  fm_cf_rule_patch_t rule_patch = FM_STRUCT_INIT(fm_cf_rule_patch_t);
+  rule_patch.formula1_op = FM_PATCH_OP_SET;
+  rule_patch.formula1 = kTabOutside;
+  ExpectParseRefusal(fm_sheet_update_cf_rule(wb.handle, 0, rule_id.c_str(), &rule_patch), kTabOutside);
+  ExpectParseRefusal(fm_sheet_update_cf_rule_at(wb.handle, 0, 0, &rule_patch), kTabOutside);
+  fm_cf_rule_t rule = FM_STRUCT_INIT(fm_cf_rule_t);
+  ASSERT_EQ(fm_sheet_get_cf_rule_at(wb.handle, 0, 0, &rule), 0);
+  EXPECT_STREQ(rule.formula1, kTabInside);
+
+  ThresholdRule scale;
+  BuildThresholdRule(&scale, &range, ThresholdPayload::kColorScale2, 1, kCfvoFormula, kTabOutside);
+  ExpectParseRefusal(fm_sheet_add_cf_rule(wb.handle, 0, &scale.rule, ignored_id()), kTabOutside);
+  std::size_t count = 0;
+  ASSERT_EQ(fm_sheet_get_cf_rule_count(wb.handle, 0, &count), 0);
+  EXPECT_EQ(count, 1U);
+
+  constexpr std::uint8_t kCustom = 7;
+  ASSERT_EQ(
+      fm_sheet_add_validation(wb.handle, 0, record_arg(MakeValidation(&range, kCustom, kTabInside, nullptr)), &id), 0)
+      << fm_get_last_error_message();
+  const std::string validation_id = id;
+  fm_data_validation_patch_t validation_patch = FM_STRUCT_INIT(fm_data_validation_patch_t);
+  validation_patch.formula1_op = FM_PATCH_OP_SET;
+  validation_patch.formula1 = kTabOutside;
+  ExpectParseRefusal(fm_sheet_update_validation(wb.handle, 0, validation_id.c_str(), &validation_patch), kTabOutside);
+  fm_data_validation_t validation = FM_STRUCT_INIT(fm_data_validation_t);
+  ASSERT_EQ(fm_sheet_get_validation_at(wb.handle, 0, 0, &validation), 0);
+  EXPECT_STREQ(validation.formula1, kTabInside);
+}
+
+TEST(FormulonCApiFormulaEntry, TabInATableFormulaIsRefusedOutsideText) {
+  WorkbookGuard wb;
+  MakeTableWorkbook(&wb, "win-365-en_US", "Sales");
+  fm_table_column_patch_t column{};
+  fm_table_patch_t patch = FM_STRUCT_INIT(fm_table_patch_t);
+  patch.totals_row_op = FM_PATCH_OP_SET;
+  patch.totals_row = 1;
+  patch.columns_op = FM_PATCH_OP_SET;
+  patch.columns = &column;
+  patch.columns_count = 1;
+  column.totals_row_function_op = FM_PATCH_OP_SET;
+  column.totals_row_function = FM_TABLE_TOTALS_ROW_FUNCTION_CUSTOM;
+  column.totals_row_formula_op = FM_PATCH_OP_SET;
+  column.totals_row_formula = kTabOutside;
+  ExpectParseRefusal(fm_sheet_update_table(wb.handle, 0, 0, &patch), kTabOutside);
+  EXPECT_FALSE(wb.handle->workbook().tables()[0].totals_row);
+  EXPECT_EQ(GetFormula(wb.handle, 3, 0), "");
+  column.totals_row_formula = kTabInside;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 3, 0), kTabInside);
+
+  column = fm_table_column_patch_t{};
+  column.calculated_formula_op = FM_PATCH_OP_SET;
+  column.calculated_formula = kTabOutside;
+  ExpectParseRefusal(fm_sheet_update_table(wb.handle, 0, 0, &patch), kTabOutside);
+  EXPECT_EQ(GetFormula(wb.handle, 1, 0), "");
+  fm_value_t value{};
+  ASSERT_EQ(fm_sheet_get_value(wb.handle, 0, 1, 0, &value), 0);
+  ASSERT_EQ(value.kind, FM_VALUE_KIND_NUMBER);
+  EXPECT_EQ(value.u.number, 1.0);
+  column.calculated_formula = kTabInside;
+  ASSERT_EQ(fm_sheet_update_table(wb.handle, 0, 0, &patch), 0) << fm_get_last_error_message();
+  EXPECT_EQ(GetFormula(wb.handle, 1, 0), kTabInside);
 }
 
 TEST(FormulonCApiFormulaEntry, EveryFormulaSetterStoresTheEnteredSpelling) {
