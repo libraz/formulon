@@ -262,9 +262,7 @@ void append_fraction_seconds(std::string& out, const DbnumStyle* dbnum, char dec
         parts.fraction_ticks / pow10_capped(static_cast<int>(parts.meaningful_fraction_digits - written)));
     append_zero_pad_dbnum(out, dbnum, fraction.size(), written);
     append_chars_dbnum(out, dbnum, fraction);
-    for (std::size_t k = written; k < digits; ++k) {
-      append_digit_dbnum(out, dbnum, '0');
-    }
+    append_zero_pad_dbnum(out, dbnum, written, digits);
   }
 }
 

@@ -134,7 +134,7 @@ void append_int_dbnum(std::string& out, long long value, const DbnumStyle* style
 }
 
 void append_dbnum_positional(std::string& out, const DbnumStyle* style, std::string_view digits) {
-  if (style == nullptr || style->place_units[0].empty()) {
+  if (!dbnum_writes_numerals(style)) {
     append_chars_dbnum(out, style, digits);
     return;
   }
@@ -161,10 +161,9 @@ bool dbnum_writes_numerals(const DbnumStyle* style) noexcept {
 }
 
 void append_pad2_dbnum(std::string& out, unsigned value, const DbnumStyle* style) {
-  if (value < 10u) {
-    append_digit_dbnum(out, style, '0');
-  }
-  append_int_dbnum(out, static_cast<long long>(value), style);
+  const std::string digits = std::to_string(value);
+  append_zero_pad_dbnum(out, style, digits.size(), 2U);
+  append_chars_dbnum(out, style, digits);
 }
 
 void append_percent(std::string& out, std::string_view fmt, const Token& token) {
@@ -176,12 +175,7 @@ void append_percent(std::string& out, std::string_view fmt, const Token& token) 
 }
 
 bool decimal_digits_all_zero(std::string_view digits) noexcept {
-  for (char ch : digits) {
-    if (ch != '0') {
-      return false;
-    }
-  }
-  return true;
+  return digits.find_first_not_of('0') == std::string_view::npos;
 }
 
 void cap_integer_significant_digits(std::string* digits) {

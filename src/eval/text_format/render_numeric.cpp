@@ -512,9 +512,6 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
     append_digit_dbnum(result, section.digit_style, digit);
   };
 
-  // Helper: emit a single fractional digit with DBNum substitution.
-  auto emit_frac_digit_char = [&](char digit) { append_digit_dbnum(result, section.digit_style, digit); };
-
   for (std::size_t i = 0; i < section.tokens.size(); ++i) {
     const Token& tk = section.tokens[i];
     switch (tk.kind) {
@@ -522,12 +519,9 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
       case Tok::DigitOpt:
       case Tok::DigitPad:
         if (in_exponent) {
-          const std::string* slot = nullptr;
-          if (exponent_token_cursor < exponent_slot_text.size()) {
-            slot = &exponent_slot_text[exponent_token_cursor];
-          }
-          if (slot != nullptr && !slot->empty()) {
-            for (char d : *slot) {
+          const std::string& slot = exponent_slot_text[exponent_token_cursor];
+          if (!slot.empty()) {
+            for (char d : slot) {
               append_digit_dbnum(result, section.digit_style, d);
             }
           } else if (tk.kind == Tok::DigitZero) {
@@ -541,12 +535,8 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
             // An insignificant trailing zero under `#` prints nothing.
           } else if (tk.kind == Tok::DigitPad && frac_cursor >= frac_zero_tail) {
             result.push_back(' ');
-          } else if (frac_cursor < frac_digits_str.size()) {
-            emit_frac_digit_char(frac_digits_str[frac_cursor]);
-          } else if (tk.kind == Tok::DigitZero) {
-            emit_frac_digit_char('0');
-          } else if (tk.kind == Tok::DigitPad) {
-            result.push_back(' ');
+          } else {
+            append_digit_dbnum(result, section.digit_style, frac_digits_str[frac_cursor]);
           }
           ++frac_cursor;
         } else {
@@ -632,9 +622,6 @@ FormatStatus render_numeric(const Section& section, std::string_view fmt, double
           result.push_back('-');
         }
         in_exponent = true;
-        break;
-      case Tok::At:
-        // Text-only sections are dispatched before numeric rendering.
         break;
       default:
         break;
