@@ -2,13 +2,13 @@
 
 #include "eval/spill_potential.h"
 
-#include <array>
-#include <cstddef>
+#include <cstdint>
 #include <string_view>
 #include <vector>
 
 #include "eval/function_registry.h"
 #include "eval/tree_walker_lazy_table.h"
+#include "utils/function_ref.h"
 #include "utils/strings.h"
 
 namespace formulon::eval {
@@ -16,29 +16,6 @@ namespace {
 
 using parser::AstNode;
 using parser::NodeKind;
-
-template <std::size_t N>
-bool in_names(std::string_view name, const std::array<std::string_view, N>& names) noexcept {
-  for (std::string_view candidate : names) {
-    if (strings::case_insensitive_eq(name, candidate)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// Functions whose result is an array regardless of whether their arguments
-// are scalar. This includes eager intrinsic arrays and the lazy dynamic-array
-// family. The list is intentionally an over-approximation: candidate
-// admission is later constrained by committed footprint geometry.
-bool is_intrinsic_array(std::string_view name) noexcept {
-  static constexpr std::array<std::string_view, 31> kNames = {
-      "SEQUENCE",   "RANDARRAY",  "FILTER",    "SORT",     "SORTBY",    "UNIQUE",   "TAKE",     "DROP",
-      "EXPAND",     "HSTACK",     "VSTACK",    "TOCOL",    "TOROW",     "WRAPCOLS", "WRAPROWS", "TRANSPOSE",
-      "CHOOSECOLS", "CHOOSEROWS", "MAKEARRAY", "MAP",      "REDUCE",    "SCAN",     "BYROW",    "BYCOL",
-      "FREQUENCY",  "MUNIT",      "MMULT",     "MINVERSE", "TEXTSPLIT", "GROUPBY",  "PIVOTBY"};
-  return in_names(name, kNames);
-}
 
 SpillPotential combine_potential(SpillPotential lhs, SpillPotential rhs) noexcept {
   if (lhs == SpillPotential::kMaySpill || rhs == SpillPotential::kMaySpill) {
@@ -70,13 +47,12 @@ SpillPotential lookup_let_shape(std::string_view name, const std::vector<LetShap
 SpillPotential spill_potential_impl(const AstNode& root, const FunctionRegistry* registry,
                                     std::vector<LetShape>* let_env) noexcept;
 
-// A call that reduces or answers one value spills only through the arguments it lifts over.
-template <typename Lifts>
+// A call spills through the arguments it lifts over: each of them when `lifts` is empty.
 SpillPotential lifted_potential(const AstNode& call, const FunctionRegistry* registry, std::vector<LetShape>* let_env,
-                                const Lifts& lifts) noexcept {
+                                FunctionRef<bool(std::uint32_t)> lifts) noexcept {
   SpillPotential result = SpillPotential::kNever;
   for (std::uint32_t i = 0; i < call.as_call_arity(); ++i) {
-    if (lifts(i)) {
+    if (!lifts || lifts(i)) {
       result = combine_potential(result, spill_potential_impl(call.as_call_arg(i), registry, let_env));
     }
   }
@@ -118,21 +94,11 @@ SpillPotential spill_potential_impl(const AstNode& root, const FunctionRegistry*
     case NodeKind::LambdaCall:
       // A structured `Table[@col]` is the single-row implicit-intersection
       // form and cannot spill; other structured/name/lambda forms remain
-      // conservative because their expansion is workbook-dependent.
+      // conservative because their expansion is workbook-dependent, and a
+      // lambda's shape follows the values it is called with.
       if (root.kind() == NodeKind::StructuredRef &&
           root.as_structured_ref_modifier() == parser::StructuredRefModifier::At) {
         return SpillPotential::kNever;
-      }
-      if (root.kind() == NodeKind::Lambda) {
-        // A lambda can be invoked in a context that changes its bound
-        // values' shape; retain array potential even when the current body
-        // is syntactically scalar.
-        return SpillPotential::kMaySpill;
-      }
-      if (root.kind() == NodeKind::LambdaCall) {
-        // User-defined lambda result shape is registry/name-environment
-        // dependent; conservatively retain it as a possible producer.
-        return SpillPotential::kMaySpill;
       }
       return SpillPotential::kMaySpill;
     case NodeKind::ImplicitIntersection:
@@ -168,17 +134,14 @@ SpillPotential spill_potential_impl(const AstNode& root, const FunctionRegistry*
         case LazyResultShape::kArray:
           return SpillPotential::kMaySpill;
         case LazyResultShape::kReduce:
-        case LazyResultShape::kScalar:
-          return lifted_potential(root, registry, let_env, [lazy](std::uint32_t i) {
+        case LazyResultShape::kScalar: {
+          const auto lifts = [lazy](std::uint32_t i) {
             return param_in_set(lazy->lift_params, i) || param_in_set(lazy->value_lifts, i);
-          });
-        case LazyResultShape::kBroadcast: {
-          SpillPotential result = SpillPotential::kNever;
-          for (std::uint32_t i = 0; i < root.as_call_arity(); ++i) {
-            result = combine_potential(result, spill_potential_impl(root.as_call_arg(i), registry, let_env));
-          }
-          return result;
+          };
+          return lifted_potential(root, registry, let_env, lifts);
         }
+        case LazyResultShape::kBroadcast:
+          return lifted_potential(root, registry, let_env, nullptr);
         case LazyResultShape::kNotLazy:
           break;
       }
@@ -190,23 +153,16 @@ SpillPotential spill_potential_impl(const AstNode& root, const FunctionRegistry*
             case FunctionDef::ResultShape::kReduce:
             case FunctionDef::ResultShape::kScalar: {
               const std::uint32_t arity = root.as_call_arity();
-              return lifted_potential(root, registry, let_env, [def, arity](std::uint32_t i) {
+              const auto lifts = [def, arity](std::uint32_t i) {
                 return (def->first_arg_scalar && i == 0U) || (def->last_arg_scalar && i > 0U && i + 1U == arity);
-              });
+              };
+              return lifted_potential(root, registry, let_env, lifts);
             }
-            case FunctionDef::ResultShape::kBroadcast: {
-              SpillPotential result = SpillPotential::kNever;
-              for (std::uint32_t i = 0; i < root.as_call_arity(); ++i) {
-                result = combine_potential(result, spill_potential_impl(root.as_call_arg(i), registry, let_env));
-              }
-              return result;
-            }
+            case FunctionDef::ResultShape::kBroadcast:
+              return lifted_potential(root, registry, let_env, nullptr);
             case FunctionDef::ResultShape::kAuto:
               return SpillPotential::kMaySpill;
           }
-        }
-        if (is_intrinsic_array(name)) {
-          return SpillPotential::kMaySpill;
         }
         // Unknown/custom calls are array-capable by contract. A missing
         // registry entry is still conservative because a host can supply it
