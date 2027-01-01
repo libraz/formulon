@@ -30,6 +30,14 @@ namespace eval {
 class EvalContext;
 class FunctionRegistry;
 
+struct DelimiterSet {
+  std::vector<std::string> needles;  // the non-empty elements
+  bool has_empty = false;
+};
+
+/// Adds the `n` delimiter cells to `out`. Returns the first error by position, blank when there is none.
+Value collect_delimiters(const Value* cells, std::size_t n, DelimiterSet& out);
+
 /// Next hit of any of `needles` (none empty) in `hay` at or after `scan`, or npos; the longest needle at the earliest
 /// position wins and `scan` advances past it. With `fold`, code points compare under simple case folding.
 std::size_t next_delimiter_hit(std::string_view hay, const std::vector<std::string>& needles, bool fold,

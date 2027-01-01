@@ -51,11 +51,6 @@ struct TextMatchResult {
   std::size_t match_end_byte = 0;  // one past the last byte of the match
 };
 
-struct DelimiterSet {
-  std::vector<std::string> needles;  // the non-empty elements
-  bool has_empty = false;
-};
-
 // Case-folded code point at `text[i]`; a malformed byte folds to a value no code point takes.
 std::uint32_t folded_code_point(std::string_view text, std::size_t i, std::size_t* bytes) {
   const std::uint32_t cp = decode_utf8_step(text, i, bytes);
@@ -84,6 +79,24 @@ std::size_t folded_match_end(std::string_view hay, std::size_t pos, std::string_
 }
 
 }  // namespace
+
+Value collect_delimiters(const Value* cells, std::size_t n, DelimiterSet& out) {
+  for (std::size_t i = 0; i < n; ++i) {
+    if (cells[i].is_error()) {
+      return cells[i];
+    }
+    auto text = coerce_to_text(cells[i]);
+    if (!text) {
+      return Value::error(text.error());
+    }
+    if (text.value().empty()) {
+      out.has_empty = true;
+    } else {
+      out.needles.push_back(std::move(text.value()));
+    }
+  }
+  return Value::blank();
+}
 
 std::size_t next_delimiter_hit(std::string_view hay, const std::vector<std::string>& needles, bool fold,
                                std::size_t& scan) {
@@ -163,7 +176,7 @@ TextMatchResult find_text_instance(std::string_view text, const DelimiterSet& de
   return hits[instance_num > 0 ? wanted - 1U : hits.size() - wanted];
 }
 
-// Reads the delimiter argument as a set of any shape. The first error element by position is the result.
+// Reads the delimiter argument as a set of any shape.
 Value read_delimiter_set(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
                          const EvalContext& ctx, DelimiterSet& out) {
   const Value v = eval_node_as_array(node, arena, registry, ctx);
@@ -174,21 +187,7 @@ Value read_delimiter_set(const parser::AstNode& node, Arena& arena, const Functi
     cells = arr->cells;
     n = static_cast<std::size_t>(arr->rows) * static_cast<std::size_t>(arr->cols);
   }
-  for (std::size_t i = 0; i < n; ++i) {
-    if (cells[i].is_error()) {
-      return cells[i];
-    }
-    auto text = coerce_to_text(cells[i]);
-    if (!text) {
-      return Value::error(text.error());
-    }
-    if (text.value().empty()) {
-      out.has_empty = true;
-    } else {
-      out.needles.push_back(std::move(text.value()));
-    }
-  }
-  return Value::blank();
+  return collect_delimiters(cells, n, out);
 }
 
 // The optional (instance_num, match_mode, match_end, if_not_found) arguments.

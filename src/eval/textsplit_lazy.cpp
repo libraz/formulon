@@ -27,84 +27,45 @@ namespace eval {
 
 namespace {
 
-// Reads a delimiter argument (col or row) into its list of strings, setting
-// *has_empty when any element reads as "" (an empty string or a blank cell),
-// which the caller refuses once every delimiter error has had its turn. 2D
-// delimiter arrays surface `#VALUE!` because the orientation is ambiguous.
-// Errors propagate via *out_err.
-std::vector<std::string> extract_delimiters(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
-                                            const EvalContext& ctx, Value* out_err, bool* has_empty) {
-  std::vector<std::string> result;
+// Reads a delimiter argument (col or row) into `out`, whose empty element the caller refuses once every delimiter error
+// has had its turn. 2D delimiter arrays surface `#VALUE!` because the orientation is ambiguous.
+Value read_split_delimiters(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry,
+                            const EvalContext& ctx, DelimiterSet& out) {
   const Value v = eval_delimiters_as_array(node, arena, registry, ctx);
   if (v.is_error()) {
-    *out_err = v;
-    return result;
+    return v;
   }
   const ArrayValue* arr = v.as_array();
   // Reject 2D delimiter arrays. A degenerate 1x1 is fine (it's how a
   // scalar reaches us through `eval_node_as_array`); 1xN or Mx1 are also
   // fine and represent "any of these strings".
   if (arr->rows > 1U && arr->cols > 1U) {
-    *out_err = Value::error(ErrorCode::Value);
-    return result;
+    return Value::error(ErrorCode::Value);
   }
-  const std::size_t n = static_cast<std::size_t>(arr->rows) * static_cast<std::size_t>(arr->cols);
-  for (std::size_t i = 0; i < n; ++i) {
-    const Value& cell = arr->cells[i];
-    if (cell.is_error()) {
-      *out_err = cell;
-      return result;
-    }
-    auto t = coerce_to_text(cell);
-    if (!t) {
-      *out_err = Value::error(t.error());
-      return result;
-    }
-    if (t.value().empty()) {
-      *has_empty = true;
-    } else {
-      result.push_back(std::move(t.value()));
-    }
-  }
-  return result;
+  return collect_delimiters(arr->cells, static_cast<std::size_t>(arr->rows) * static_cast<std::size_t>(arr->cols), out);
 }
 
 // Splits `text` at every hit of `needles`, compared under simple case folding with `fold`; no needles leave one token.
-std::vector<std::string> split_by_any(std::string_view text, const std::vector<std::string>& needles, bool fold) {
+// `skip_empty` leaves the empty tokens out.
+std::vector<std::string> split_by_any(std::string_view text, const std::vector<std::string>& needles, bool fold,
+                                      bool skip_empty) {
   std::vector<std::string> tokens;
+  const auto keep = [&](std::string_view token) {
+    if (!skip_empty || !token.empty()) {
+      tokens.emplace_back(token);
+    }
+  };
   std::size_t start = 0;
   std::size_t scan = 0;
   if (!needles.empty()) {
     for (std::size_t hit = next_delimiter_hit(text, needles, fold, scan); hit != std::string_view::npos;
          hit = next_delimiter_hit(text, needles, fold, scan)) {
-      tokens.emplace_back(text.substr(start, hit - start));
+      keep(text.substr(start, hit - start));
       start = scan;
     }
   }
-  tokens.emplace_back(text.substr(start));
+  keep(text.substr(start));
   return tokens;
-}
-
-// Reads an int-valued optional arg with a default. Validates against the
-// allowed value set. Errors propagate via *out_err and the function
-// returns the default value (caller must check *out_err first).
-int read_int_opt(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                 int default_value, Value* out_err) {
-  double n = 0.0;
-  if (!eval_number_arg(node, arena, registry, ctx, n, *out_err)) {
-    return default_value;
-  }
-  // Saturated before the caller's whitelist check, so a huge argument narrows defined.
-  return truncate_saturated_int(n);
-}
-
-bool read_bool_opt(const parser::AstNode& node, Arena& arena, const FunctionRegistry& registry, const EvalContext& ctx,
-                   bool default_value, Value* out_err) {
-  bool b = false;
-  if (!eval_bool_arg(node, arena, registry, ctx, b, *out_err)) {
-    return default_value;
-  }
-  return b;
 }
 
 }  // namespace
@@ -126,42 +87,40 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
   // An omitted delimiter is absent; an empty element in a given one, or
   // both delimiters absent, is #VALUE! once both have been read.
   Value err = Value::blank();
-  bool has_empty = false;
   const bool has_col = !is_omitted_arg(call.as_call_arg(1));
-  std::vector<std::string> col_delims;
+  DelimiterSet col_delims;
   if (has_col) {
-    col_delims = extract_delimiters(call.as_call_arg(1), arena, registry, ctx, &err, &has_empty);
+    err = read_split_delimiters(call.as_call_arg(1), arena, registry, ctx, col_delims);
     if (err.is_error()) {
       return err;
     }
   }
 
   const bool has_row = call_arg_supplied(call, 2U);
-  std::vector<std::string> row_delims;
+  DelimiterSet row_delims;
   if (has_row) {
-    row_delims = extract_delimiters(call.as_call_arg(2), arena, registry, ctx, &err, &has_empty);
+    err = read_split_delimiters(call.as_call_arg(2), arena, registry, ctx, row_delims);
     if (err.is_error()) {
       return err;
     }
   }
-  if (has_empty || (!has_col && !has_row)) {
+  if (col_delims.has_empty || row_delims.has_empty || (!has_col && !has_row)) {
     return Value::error(ErrorCode::Value);
   }
 
   bool ignore_empty = false;
-  if (arity >= 4U) {
-    ignore_empty = read_bool_opt(call.as_call_arg(3), arena, registry, ctx, false, &err);
-    if (err.is_error()) {
-      return err;
-    }
+  if (arity >= 4U && !eval_bool_arg(call.as_call_arg(3), arena, registry, ctx, ignore_empty, err)) {
+    return err;
   }
 
   int match_mode = 0;
   if (arity >= 5U) {
-    match_mode = read_int_opt(call.as_call_arg(4), arena, registry, ctx, 0, &err);
-    if (err.is_error()) {
+    double mode = 0.0;
+    if (!eval_number_arg(call.as_call_arg(4), arena, registry, ctx, mode, err)) {
       return err;
     }
+    // Saturated before the whitelist check, so a huge argument narrows defined.
+    match_mode = truncate_saturated_int(mode);
     if (match_mode != 0 && match_mode != 1) {
       return Value::error(ErrorCode::Value);
     }
@@ -181,51 +140,23 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
 
   // Split into rows first. When the row delimiter is omitted, we have a
   // single row containing the whole text.
-  const std::vector<std::string> raw_rows = split_by_any(text, row_delims, case_insensitive);
+  const std::vector<std::string> raw_rows = split_by_any(text, row_delims.needles, case_insensitive, ignore_empty);
 
   // Then split each row into columns. Track each row's column tokens; the
   // output column count is the widest row.
   std::vector<std::vector<std::string>> grid;
   grid.reserve(raw_rows.size());
   for (const auto& row : raw_rows) {
-    std::vector<std::string> cols = split_by_any(row, col_delims, case_insensitive);
-    if (ignore_empty) {
-      auto write = cols.begin();
-      for (auto read = cols.begin(); read != cols.end(); ++read) {
-        if (!read->empty()) {
-          if (write != read) {
-            *write = std::move(*read);
-          }
-          ++write;
-        }
-      }
-      cols.erase(write, cols.end());
+    std::vector<std::string> cols = split_by_any(row, col_delims.needles, case_insensitive, ignore_empty);
+    // Only `ignore_empty` can leave a row with no column; such a row is dropped.
+    if (!cols.empty()) {
+      grid.push_back(std::move(cols));
     }
-    grid.push_back(std::move(cols));
-  }
-
-  if (ignore_empty) {
-    // Drop rows whose every column is empty (ie. nothing left after the
-    // per-row filter).
-    auto write = grid.begin();
-    for (auto read = grid.begin(); read != grid.end(); ++read) {
-      if (!read->empty()) {
-        if (write != read) {
-          *write = std::move(*read);
-        }
-        ++write;
-      }
-    }
-    grid.erase(write, grid.end());
   }
 
   // Mac Excel surfaces #CALC! when ignore_empty wipes the grid clean.
   if (grid.empty()) {
-    if (ignore_empty) {
-      note_calc_sub_type(3U);
-    } else {
-      note_unknown_error_origin();
-    }
+    note_calc_sub_type(3U);
     return Value::error(ErrorCode::Calc);
   }
 
@@ -234,9 +165,6 @@ Value eval_textsplit_lazy(const parser::AstNode& call, Arena& arena, const Funct
     if (row.size() > out_cols) {
       out_cols = row.size();
     }
-  }
-  if (out_cols == 0U) {
-    out_cols = 1U;
   }
   const std::size_t out_rows = grid.size();
 
